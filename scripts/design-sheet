@@ -1,0 +1,9 @@
+#!/usr/bin/env bash
+# Draws the design sheet that a JSON file describes, as .claude/skills/design-sheet/SKILL.md says, and prints its path.
+# It exits 1, saying why in one sentence, when a mark stands on nothing that was measured.
+set -euo pipefail
+cd "$(dirname "$0")/.." || exit 1
+# shellcheck source=scripts/shared_shell/entry.sh
+source scripts/shared_shell/entry.sh
+match_lock_files
+uv run --locked python scripts/behind_commands/design_sheet.py "$@"

@@ -1,10 +1,9 @@
 #!/usr/bin/env bash
-# Runs the Tests named, each a test file, a Screen's whole name or part of a test's name; a name after a file is looked
-# for in that file alone. It says how each went as it finishes; exits 1 if a test failed or hung, 2 if a name is refused.
+# Runs the Tests named, each a test file or part of a test's name; a name after a file is looked for in that file alone.
+# It says how each went as it finishes; exits 1 if a test failed or hung, 2 if a name is refused.
 set -euo pipefail
 cd "$(dirname "$0")/.." || exit 1
 # shellcheck source=scripts/shared_shell/entry.sh
 source scripts/shared_shell/entry.sh
 match_lock_files
-needs webkit
 uv run --locked python scripts/running_tests/check_runs.py tests "$@"

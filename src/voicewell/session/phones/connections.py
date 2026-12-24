@@ -15,13 +15,14 @@ from voicewell.session.phones.messages import (
     AUDIO_PATH,
     NOT_LET_IN,
     TEXT_PATH,
-    Arrived,
     TappedToRecord,
     TimingCheck,
     TimingCheckAnswered,
     ToPhone,
+    read_arrival,
     read_from_phone,
-    read_from_recorder,
+    read_tap,
+    read_timing_answer,
     sound_heard,
 )
 from voicewell.shared.wire import written
@@ -58,9 +59,7 @@ class ArrivingRecording:
                 sound = sound_heard(message["bytes"])
                 yield sound if self._samples is None else sound[: max(0, self._samples - taken)]
                 taken += len(sound)
-            elif message.get("text") is not None and isinstance(
-                answer := read_from_recorder(message["text"]), TimingCheckAnswered
-            ):
+            elif (answer := read_timing_answer(message["text"])) is not None:
                 yield answer
 
     async def check_timing(self, number: int) -> None:
@@ -120,10 +119,10 @@ def phone_connections(
         await websocket.accept()
         phone = _TextConnection(websocket)
         try:
-            first = read_from_phone(await websocket.receive_text())
+            arrived = read_arrival(await websocket.receive_text())
         except WebSocketDisconnect:
             return
-        if not isinstance(first, Arrived) or not await phones.let_in(first.key, phone):
+        if arrived is None or not await phones.let_in(arrived.key, phone):
             await websocket.close(NOT_LET_IN)
             return
         audio_keys.add(phone.audio_key)
@@ -134,7 +133,6 @@ def phone_connections(
                 if message is not None:
                     phones.heard_from(phone, message)
         except WebSocketDisconnect:
-            # The Phone went away; nothing of it is kept.
             return
         finally:
             sending.cancel()
@@ -143,11 +141,11 @@ def phone_connections(
     async def hear(websocket: WebSocket) -> None:
         await websocket.accept()
         try:
-            tapped = read_from_recorder(await websocket.receive_text())
+            tapped = read_tap(await websocket.receive_text())
         except WebSocketDisconnect:
             return
         if (
-            not isinstance(tapped, TappedToRecord)
+            tapped is None
             or tapped.audio_key not in audio_keys
             or (name := tapped.name or secrets.token_urlsafe(8)) in names
         ):

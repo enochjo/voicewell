@@ -1,5 +1,5 @@
 """The Mac half of the make-stored-model-outputs command: choosing the Clips to hear, splitting them across GPUs so each ends
-before its 2-hour stop, and renting those GPUs with this checkout's code, never two for one Clip."""
+before RunPod stops it, and renting those GPUs with this checkout's code, never two for one Clip."""
 
 import asyncio
 import json
@@ -27,6 +27,7 @@ from voicewell.gpus import (
     RunPodFailed,
     packed_code,
 )
+from voicewell.session.config import Config
 from voicewell.shared.clock import Clock
 from voicewell.shared.desk_link import SESSION_MEMORY_GB
 from voicewell.shared.settings import as_environment
@@ -43,15 +44,15 @@ _OURS = "voicewell-benchmark-"
 _ASKED_AGAIN_AFTER = timedelta(seconds=10)
 
 # Measured: the first round of 14 Dec heard about 62 Clips on an RTX A4000 in the 7,000 s between installing and
-# its 2-hour stop, about 112 s each (the 10 Dec rental's 49 s a clip was not borne out).
+# being stopped.
 _EACH_CLIP = timedelta(seconds=112)
 # Guessed: a quarter more for a slower Card, and 15 minutes to rent, start, install and load the models, over twice
 # the slowest start measured.
 _EACH_CLIP_AT_WORST = _EACH_CLIP * 1.25
 _START = timedelta(minutes=15)
 _CLIPS_PER_GPU = (LONGEST_RUN - _START) // _EACH_CLIP_AT_WORST
-# A GPU ends this long before its 2-hour stop, to keep its log and exit, so RunPod deletes it: a GPU RunPod stops is
-# only stopped, still billing for its disk until ended by hand. RunPod stops it usually within 90 s of the stop.
+# A GPU ends this long before RunPod would stop it, to keep its log and exit, so RunPod deletes it: one RunPod stops
+# bills on for its disk until ended by hand. RunPod stops it usually within 90 s of when it was asked to.
 _ENDING = timedelta(minutes=5)
 
 
@@ -65,16 +66,18 @@ class _HearingSettings:
     hearing_stopped_at: str
 
 
-def hear_on_gpus(mac: Mac, test_sets: KeptTestSets, language: str, gpus: Gpus, secrets: Mapping[str, str]) -> str:
-    """Rents GPUs to hear every Clip of the Test set of `language` that doesn't replay yet, `secrets` going to them alone, and
-    says what was rented, or is hearing already. Raises Stopped when one it needs can't be."""
+def hear_on_gpus(
+    mac: Mac, test_sets: KeptTestSets, language: str, shipped: Config, gpus: Gpus, secrets: Mapping[str, str]
+) -> str:
+    """Rents GPUs to hear every Clip of the Test set of `language` that doesn't replay yet by the `shipped` Config, `secrets`
+    going to them alone, and says what was rented, or is hearing already. Raises Stopped when one it needs can't be."""
     clips = test_sets.clips(language)
     # Held until all are rented, so a second command beside this one finds them.
     with mac.turn("scripts/bench make-stored-model-outputs"):
         # Before what replays is looked for: a GPU gone by now has kept all it heard.
         if hearing := asyncio.run(_hearing(gpus)):
             return _under_way(hearing, mac.clock)
-        replaying = StoredModelOutputsOnShelf(mac).replaying(clips)
+        replaying = StoredModelOutputsOnShelf(mac).replaying(clips, shipped)
         to_hear = [clip.name for clip in clips if clip.name not in replaying]
         if not to_hear:
             return "Every Clip already has Stored model outputs that replay, so no GPU was rented."
@@ -159,7 +162,7 @@ async def _listed(gpus: Gpus, clock: Clock, name: str) -> RentedGpu | None:
 
 
 def _shares(to_hear: Sequence[str]) -> list[tuple[str, ...]]:
-    """`to_hear` split across as few GPUs as end before their 2-hour stop, as evenly as whole Clips allow, the larger
+    """`to_hear` split across as few GPUs as end before RunPod stops them, as evenly as whole Clips allow, the larger
     shares first."""
     gpus = math.ceil(len(to_hear) / _CLIPS_PER_GPU)
     each, larger = divmod(len(to_hear), gpus)

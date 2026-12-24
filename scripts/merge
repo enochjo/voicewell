@@ -15,7 +15,6 @@ with the branch it merges into (main, in real use). It runs nothing on this Mac.
      on GitHub (a merge commit, never a rewrite of history). That push starts a fresh run.
   2. It waits for GitHub's checks on the branch's latest commit: about 5 minutes when a
      run is needed (PR #163's first run), a few seconds for a documents-only pull request.
-     They leave out the Screens, which the change's author tests on the Mac.
   3. If a check is red, it refuses, saying which check failed and where to read it.
   4. If every check is green, it merges in the repo's usual way (squash).
 
@@ -37,7 +36,7 @@ esac
 pr=$1
 # shellcheck source=scripts/shared_shell/entry.sh
 source scripts/shared_shell/entry.sh
-needs gh
+command -v gh >/dev/null 2>&1 || entry_misses "gh, GitHub's command line,"
 match_lock_files
 
 refuse() { printf '\nRefused: %s\n' "$1" >&2; exit 1; }
@@ -72,14 +71,14 @@ behind() {
 }
 
 # Prints "pending", "none", "green", or "red" followed by one line per failed check: its name, result and page. It is
-# green only once every awaited job has a run.
+# green only once every awaited job has a run. Each check's newest run counts, and a skipped one, as a draft's is, is none.
 checks() {
   # shellcheck disable=SC2016 # the $ names are jq's, which gh reads, not the shell's
   gh api "repos/{owner}/{repo}/commits/$1/check-runs?per_page=100" --jq '
-    .check_runs as $runs
+    [.check_runs | group_by(.name)[] | max_by(.id) | select(.conclusion != "skipped")] as $runs
     | if ($runs | length) == 0 then "none"
       elif any($runs[]; .status != "completed") then "pending"
-      else [$runs[] | select(.conclusion | IN("success", "neutral", "skipped") | not)] as $red
+      else [$runs[] | select(.conclusion | IN("success", "neutral") | not)] as $red
         | if ($red | length) > 0 then "red", ($red[] | "  \(.name): \(.conclusion), read it at \(.html_url)")
           elif ('"$awaited"' - [$runs[].name] | length) > 0 then "pending"
           else "green" end

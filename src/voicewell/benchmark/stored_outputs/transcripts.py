@@ -16,18 +16,18 @@ from voicewell.benchmark.test_set import Clip
 from voicewell.played_table import Happened
 from voicewell.session.bubbles import BubbleEvent
 from voicewell.session.config import SHIPPED_CONFIG, Config
-from voicewell.session.transcript import SHIPPED_SCORERS, learned_numbers
+from voicewell.session.transcript import LEARNED_NUMBERS, SHIPPED_SCORERS
 
 # All of Voicewell's code that can change what a Transcript tells of a Clip, wider than it need be, so that an entry is made
 # again more often than needed but never wrongly taken again; and what is left out, as labels hold what is played of it.
 _CODE = Path(voicewell.__file__).parent
 _CHANGES_IT = ("session", "shared", "played_table", "benchmark/test_set", "benchmark/stored_outputs")
 _LEFT_OUT = ("session/bubbles", "benchmark/test_set/material")
-_LABELLED = (SHIPPED_CONFIG, Path(learned_numbers.__file__))
+_LABELLED = (SHIPPED_CONFIG, LEARNED_NUMBERS)
 # The libraries that code runs on, as locked.
 _LOCKED = _CODE.parents[1] / "uv.lock"
-# How many entries are kept of a Clip's play, the latest used: more than a sweep of Configs played at once, so that the sweep
-# played again takes them all. About half a MB each. Guessed.
+# How many entries are kept of a Clip's play, the latest used: more than a sweep of Configs, so that the sweep played again
+# takes them all. About half a MB each. Guessed.
 _KEPT_OF_A_PLAY = 16
 _KEPT = ".pickle"
 
@@ -46,15 +46,14 @@ class Transcripts:
         with contextlib.suppress(FileNotFoundError):
             # Pickled, as it reads back only what this Mac's Benchmark wrote, labelled by the very code reading it.
             told: tuple[Happened, ...] = pickle.loads(kept.read_bytes())
-            # Marked used now, so no run lets it go while in use.
+            # Marked used now, as only the latest used are kept.
             os.utime(kept)
             return told
         played = await self._stored_outputs.played(clip, config, SHIPPED_SCORERS)
         told = tuple(each for each in played.happened if not isinstance(each.event, BubbleEvent.__value__))
         written_whole(kept, pickle.dumps(told))
         for old in sorted(kept.parent.glob(f"*{_KEPT}"), key=_last_used, reverse=True)[_KEPT_OF_A_PLAY:]:
-            # Another run may let it go first.
-            old.unlink(missing_ok=True)
+            old.unlink()
         return told
 
     def _label(self, clip: Clip, config: Config) -> str:
@@ -88,8 +87,5 @@ def _code_fingerprint() -> str:
 
 
 def _last_used(file: Path) -> float:
-    """When `file` was last written or taken again, by the Mac's file times; the earliest of all if another run let it go."""
-    try:
-        return file.stat().st_mtime
-    except FileNotFoundError:
-        return float("-inf")
+    """When `file` was last written or taken again, by the Mac's file times."""
+    return file.stat().st_mtime

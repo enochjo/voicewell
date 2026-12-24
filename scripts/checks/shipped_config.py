@@ -13,5 +13,7 @@ if __name__ == "__main__":
         config = shipped_config()
     except ConfigProblems as problems:
         sys.exit(problems.said(f"The shipped Config, {SHIPPED_CONFIG.relative_to(ROOT)},"))
-    if (model := config.translation.model) not in PRICES:
-        sys.exit(f"{model}, which the shipped Config translates with, has no price in front_desk/credits/tabs.py")
+    if (model := config.translation.model) != next(iter(PRICES)):
+        sys.exit(
+            f"{model}, which the shipped Config translates with, isn't the first priced in front_desk/credits/tabs.py"
+        )

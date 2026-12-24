@@ -30,7 +30,7 @@ from voicewell.gpus import Gpus
 from voicewell.gpus.runpod.adapter import RunPodAdapter
 from voicewell.session.bubbles.translator.adapter import HaikuTranslator
 from voicewell.session.config import TranslationSection
-from voicewell.session.transcript import learned_numbers
+from voicewell.session.transcript import LEARNED_NUMBERS
 from voicewell.shared.clock.adapter import SystemClock
 from voicewell.shared.home_shelf.adapter import BENCHMARK_FOLDER, TigrisHomeShelf
 from voicewell.shared.languages import LANGUAGES
@@ -98,10 +98,9 @@ def bench(words: Sequence[str], outside: Outside) -> str:
 
             return make_clips(test_sets, mac.benchmark_folder / "sources")
         case [word, language] if word == _MAKE_STORED_MODEL_OUTPUTS and language in LANGUAGES:
-            # They are heard, and checked to replay, by the shipped Config, so it must play before any GPU is rented.
-            PlayedConfig.read(None)
+            shipped = PlayedConfig.read(None).config
             gpus, secrets = outside.gpus()
-            return hear_on_gpus(mac, test_sets, language, gpus, secrets)
+            return hear_on_gpus(mac, test_sets, language, shipped, gpus, secrets)
         case [word, *_] if word == _MAKE_STORED_MODEL_OUTPUTS:
             raise Stopped(f"Give scripts/bench {word} the code of the Source language whose Test set it is for.")
         case [word] if word == _FIT_SCORERS:
@@ -188,7 +187,7 @@ def main() -> None:
         quality_estimator=MetricX(),
         gpus=gpus,
         code=_this_checkout,
-        learned_numbers=Path(learned_numbers.__file__),
+        learned_numbers=LEARNED_NUMBERS,
         show=_shown_in_the_browser,
     )
     try:

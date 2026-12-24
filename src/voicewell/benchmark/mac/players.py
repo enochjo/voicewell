@@ -7,7 +7,7 @@ import multiprocessing
 import threading
 import warnings
 from collections.abc import Awaitable, Callable, Coroutine, Mapping, Sequence
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import Future, ThreadPoolExecutor
 from multiprocessing.connection import Connection
 from typing import Any
 
@@ -25,7 +25,7 @@ def played_in_parallel[T](
     and asking `translator` through the one it is handed. Whatever `play` or `translator` raises is raised at once."""
     context = multiprocessing.get_context("fork")
     ends = [context.Pipe() for _ in range(min(at_a_time, len(names)))]
-    # The models' idle worker threads hold no lock a player needs, so copying past them is safe.
+    # The threads it warns of are macOS's own, seen to be doing nothing, so they hold no lock a player needs.
     with warnings.catch_warnings():
         warnings.filterwarnings("ignore", "This process .* is multi-threaded, use of fork", DeprecationWarning)
         players = [context.Process(target=_player, args=(child, each_at_once, play), daemon=True) for _, child in ends]
@@ -98,7 +98,7 @@ async def _served[T](
             case _:
                 raise AssertionError(f"A player said {said!r}.")
 
-    # Seen by its process, as its connection stays open: a player the Mac killed for want of memory would be waited on for good.
+    # A player the Mac killed for want of memory is seen only by its process ending: its connection stays open.
     def died(player: Connection) -> None:
         loop.remove_reader(players[player])
         if not finished.done():
@@ -152,43 +152,26 @@ class _AskingTheMac:
     def __init__(self, mac: Connection) -> None:
         self._mac = mac
         self._numbers = itertools.count()
-        # Each request still waited on, by its number: the loop that asked, and what its answer is set on.
-        self._waiting: dict[int, tuple[asyncio.AbstractEventLoop, asyncio.Future[Any]]] = {}
+        # What each request not yet answered has its answer set on, by its number.
+        self._waiting: dict[int, Future[Translation | None]] = {}
         self._saying = threading.Lock()
-        # Held while one is answered or given up. Not the lock above, as whoever says something long waits for the Mac to
-        # hear it, and the Mac may be waiting to be heard itself.
-        self._answering = threading.Lock()
 
     async def translate(self, request: ToTranslate) -> Translation | None:
-        loop = asyncio.get_running_loop()
-        answered = loop.create_future()
+        answered: Future[Translation | None] = Future()
         with self._saying:
             number = next(self._numbers)
-            self._waiting[number] = (loop, answered)
+            self._waiting[number] = answered
             self._mac.send(("translate", number, request))
-        try:
-            answer: Translation | None = await answered
-        finally:
-            # Given up, as past its time limit, it may be answered once its loop is closed.
-            with self._answering:
-                del self._waiting[number]
-        return answer
+        return await asyncio.wrap_future(answered)
 
     def said(self, saying: object) -> None:
         """Says `saying` to the Benchmark's own process, whole, whichever name's thread says it."""
         with self._saying:
             self._mac.send(saying)
 
-    def answered(self, number: int, answer: object) -> None:
-        """The answer to the request numbered `number`, as the Benchmark's own process sends it, handed to its loop; nothing for
-        one given up."""
-        with self._answering:
-            if (asked := self._waiting.get(number)) is not None:
-                loop, waiting = asked
-                loop.call_soon_threadsafe(_told, waiting, answer)
-
-
-def _told(waiting: asyncio.Future[Any], answer: object) -> None:
-    # It may have been given up a moment ago.
-    if not waiting.done():
-        waiting.set_result(answer)
+    def answered(self, number: int, answer: Translation | None) -> None:
+        """The answer to the request numbered `number`, as the Benchmark's own process sends it, handed to whoever asked, unless
+        they gave it up."""
+        asked = self._waiting.pop(number)
+        if asked.set_running_or_notify_cancel():
+            asked.set_result(answer)

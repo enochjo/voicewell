@@ -1,9 +1,8 @@
 ## Testing
 
-- Run tests only with `scripts/test <name>…`: a file, a Screen, or part of a test's name.
-- Before a pull request, test every Screen you touched.
-- Look changed? Check the contact sheets, run `design-review`, attach the sheets to the pull request.
-- zsh: quote patterns holding `*`.
+- Run tests only with `scripts/test <name>…`.
+- See the app with `scripts/picture "<moment>"`.
+- Before you open a pull request, mark one ready or post a picture, read `docs/agents/pull-requests.md`.
 
 ## Agent skills
 

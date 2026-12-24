@@ -1,13 +1,14 @@
 """Who said it: every rule about which Voice each Local speaker is, and so each word and Saved line, in one place, so
 the rest of the Transcript asks only it about voices."""
 
-from collections.abc import Iterator, Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 
 from voicewell.session.hearing import Heard
 from voicewell.session.transcript.changes import VoiceName
 from voicewell.session.transcript.drift import DriftWatch
 from voicewell.session.transcript.events import (
+    LeftBy,
     LocalSpeakerAsked,
     SpeakerDecided,
     SpeakersAsked,
@@ -55,18 +56,20 @@ class Moved:
 
 
 class WhoSaidIt:
-    """Who said each word and line of a session: each Phone's Local speakers, each in its likeliest Voice by the Voice
-    decision, asked again whenever its pooled speech changes; the Group's Enrolled voices are Voices from the start. A
-    voice is numbered, so shown, once a word is kept for it. A Voice name given to two voices merges them, as does a
-    voice's last Local speaker moving into another."""
+    """Who said each word and line of a session: each Phone's Local speakers, each in its likeliest Voice by the Voice decision,
+    asked again whenever its pooled speech changes; the Group's Enrolled voices are Voices from the start. A voice is numbered,
+    so shown, once a word is kept for it. A Voice name given to two voices merges them, as does a voice's last Local speaker
+    moving into another. `follow` is told each merge and move as it is made, for the rest of the Transcript to go on by."""
 
     def __init__(
         self,
         enrolled: tuple[EnrolledVoice, ...],
         decision: VoiceDecisionNumbers,
         remembered_seconds: float,
+        follow: Callable[[Merged | Moved], None],
         watcher: Watcher,
     ) -> None:
+        self._follow = follow
         self._watcher = watcher
         self._remembered_seconds = remembered_seconds
         self._phones: dict[str, Phone] = {}
@@ -82,9 +85,8 @@ class WhoSaidIt:
         # How many of each Local speaker's Turns whoever watches was told are its voice's.
         self._told_given: dict[LocalSpeaker, int] = {}
 
-    def hear(self, heard: Sequence[Heard]) -> Iterator[Merged | Moved]:
-        """Hears `heard`'s Turns, putting each Local speaker in its likeliest Voice, and gives each merge and move as it is
-        made. Each is followed before the next is asked for, as following one may number a voice."""
+    def hear(self, heard: Sequence[Heard]) -> None:
+        """Hears `heard`'s Turns, putting each Local speaker in its likeliest Voice."""
         heard_now = [local for one in heard for local in self._hear_phone(one)]
         if self._watcher.keeps:
             self._watcher.saw(SpeakersAsked(tuple(_asked(local) for local in self._locals)))
@@ -96,13 +98,13 @@ class WhoSaidIt:
             for other in self._voices.heard_at_once_in_its_voice(local)
         )
         for local in sorted(leaving, key=lambda local: -local.pooled.seconds):
-            yield from self._revisit(local)
+            self._revisit(local)
         for local in to_ask({local: local.pooled for local in self._locals}, self._asked):
             if local.voice is None:
                 answer = self._voices.join(local)
                 self._tell_decided(local, None, answer)
             else:
-                yield from self._revisit(local)
+                self._revisit(local)
         self._drift.watch(self._locals, self._called)
         if self._watcher.keeps:
             for local in self._locals:
@@ -143,12 +145,12 @@ class WhoSaidIt:
         """`voice`'s number, or None while no word is kept for it."""
         return self._numbers.get(voice)
 
-    def name(self, number: int, name: str) -> Iterator[Merged]:
-        """Gives the Voice numbered `number` the Voice name `name`, and gives each merge it makes, each followed before the
-        next is asked for. A number no voice has now, such as one just merged into another, names nobody."""
+    def name(self, number: int, name: str) -> None:
+        """Gives the Voice numbered `number` the Voice name `name`. A number no voice has now, such as one just merged into another,
+        names nobody."""
         for voice in [one for one, its in self._numbers.items() if its == number and one in self._voices]:
             for merged, into in self._voices.name(voice, name):
-                yield from self._merged(merged, into, named_alike=True)
+                self._merged(merged, into, None)
 
     def changed_elsewhere(self, voice_id: str, voice: EnrolledVoice | None) -> None:
         """Follows a change made elsewhere to the Enrolled voice whose id is `voice_id`: now `voice`, or forgotten."""
@@ -176,30 +178,30 @@ class WhoSaidIt:
                 self._watcher.saw(TurnFound(local.phone, local.speaker, *ended))
         return [local for local, _ in talked]
 
-    def _revisit(self, local: LocalSpeaker) -> Iterator[Merged | Moved]:
-        """Asks the Voice decision again of `local`, in a voice already, and gives its move, if its likeliest answer is
-        now another voice: a merge if its voice held nothing more."""
+    def _revisit(self, local: LocalSpeaker) -> None:
+        """Asks the Voice decision again of `local`, in a voice already, and moves it, if its likeliest answer is now another
+        voice: a merge if its voice held nothing more."""
         was = local.voice
         assert was is not None
         if (answer := self._voices.revisit(local)) is None:
             return
         self._tell_decided(local, was, answer)
         if was in self._voices:
-            yield Moved(was, answer.voice, local, self._voices.locals_of(was))
+            self._follow(Moved(was, answer.voice, local, self._voices.locals_of(was)))
         else:
-            yield from self._merged(was, answer.voice, named_alike=False)
+            self._merged(was, answer.voice, LeftBy(local.phone, local.speaker))
         if self._watcher.keeps:
             forgotten = len(local.stretches) - len(local.remembered)
             self._tell_given(local, local.stretches[forgotten : self._told_given.get(local, 0)])
 
-    def _merged(self, merged: int, into: int, *, named_alike: bool) -> Iterator[Merged]:
-        """Numbers `into`, which `merged` was merged into among the voices, and gives the merge, made as a person gave both one
-        name, or else as its last Local speaker moved."""
-        told = VoicesMerged(self._called(merged), self._called(into), named_alike)
+    def _merged(self, merged: int, into: int, left_by: LeftBy | None) -> None:
+        """Numbers `into`, which `merged` was merged into among the voices as `left_by` moved, or, with None, as a person gave both
+        one name."""
+        told = VoicesMerged(self._called(merged), self._called(into), left_by)
         was, now = self._numbers.get(merged), self._numbers.get(into)
         if was is not None and now is None:
             self._numbers[into] = was
-        yield Merged(merged, into, was, now)
+        self._follow(Merged(merged, into, was, now))
         self._watcher.saw(told)
 
     def _tell_decided(self, local: LocalSpeaker, was: int | None, answer: Answer) -> None:

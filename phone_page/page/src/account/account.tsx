@@ -55,34 +55,39 @@ export function Account({ open }: { readonly open: AccountRow | null }) {
       tapped={(name) =>
         happened(name === "sign_out" ? { kind: "sign_out_tapped" } : { kind: "account_row_tapped", row: name })
       }
-      rows={[
-        creditsRowOf(account),
-        ...(latest === undefined
-          ? []
-          : [row("receipt", <ReceiptIcon />, "Latest receipt", <ReceiptInShort receipt={latest} />, latest.total)]),
-        row(
-          "refund",
-          <RefundIcon />,
-          "Refund",
-          <RowSays line={refund.line} note={refund.note}>
-            {refund.button === null ? null : (
-              <DangerButton onClick={refund.button.ready ? () => happened({ kind: "refund_tapped" }) : null}>
-                {refund.button.says}
+      cards={[
+        // Its money, apart from the ways to leave.
+        [
+          creditsRowOf(account),
+          ...(latest === undefined
+            ? []
+            : [row("receipt", <ReceiptIcon />, "Latest receipt", <ReceiptInShort receipt={latest} />, latest.total)]),
+          row(
+            "refund",
+            <RefundIcon />,
+            "Refund",
+            <RowSays line={refund.line} note={refund.note}>
+              {refund.button === null ? null : (
+                <DangerButton onClick={refund.button.ready ? () => happened({ kind: "refund_tapped" }) : null}>
+                  {refund.button.says}
+                </DangerButton>
+              )}
+            </RowSays>,
+          ),
+        ],
+        [
+          row("sign_out", <SignOutIcon />, "Sign out", null),
+          row(
+            "delete_account",
+            <TrashIcon />,
+            "Delete Account",
+            <RowSays line={DELETING_DOES} note={deletion.note}>
+              <DangerButton onClick={deletion.ready ? () => happened({ kind: "delete_account_tapped" }) : null}>
+                Delete Account
               </DangerButton>
-            )}
-          </RowSays>,
-        ),
-        row("sign_out", <SignOutIcon />, "Sign out", null),
-        row(
-          "delete_account",
-          <TrashIcon />,
-          "Delete Account",
-          <RowSays line={DELETING_DOES} note={deletion.note}>
-            <DangerButton onClick={deletion.ready ? () => happened({ kind: "delete_account_tapped" }) : null}>
-              Delete Account
-            </DangerButton>
-          </RowSays>,
-        ),
+            </RowSays>,
+          ),
+        ],
       ]}
     />
   );

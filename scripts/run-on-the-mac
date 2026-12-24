@@ -1,10 +1,7 @@
 #!/usr/bin/env bash
-# Runs Voicewell on the Mac to try in a browser, with RunPod faked so nothing is rented or paid for. Open the link it
-# prints and sign in with the owner's Google account; Ctrl-C stops it.
+# Serves the faked Voicewell on this Mac, to try in a browser. It needs no account and costs nothing. Open the
+# address it prints; Ctrl-C stops it. --help says what else it takes.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-# shellcheck source=scripts/shared_shell/accounts.sh
-source scripts/shared_shell/accounts.sh
 
-scripts/build-phone-page
-GOOGLE_CLIENT_ID=$(setting GOOGLE_CLIENT_ID) OWNER_EMAIL=$(setting OWNER_EMAIL) uv run --locked on-the-mac
+uv run --locked on-the-mac "$@"

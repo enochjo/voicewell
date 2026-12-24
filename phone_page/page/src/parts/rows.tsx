@@ -1,6 +1,6 @@
 // A list of choices, on Start for the Account and in the Menu for a session. Each is a row that opens in place, or does
 // what it says at once. Its look is rows.css.
-import { type ReactNode, useRef } from "react";
+import { Fragment, type ReactNode, useRef } from "react";
 import { type Timed, useChanged, useSent } from "../look/motion";
 import { FoldIcon } from "./icons";
 import "./rows.css";
@@ -18,25 +18,38 @@ export interface RowShown<Name extends string> {
   readonly opens: ReactNode;
 }
 
-/** The list of `rows`, the one named `open` open, or none, folding as `folds` says. A tap calls `tapped` with its row. */
+/** The list of rows on each of `cards`, the one named `open` open, or none, folding as `folds` says. A tap calls `tapped`
+ * with its row. */
 export function Rows<Name extends string>({
-  rows,
+  cards,
   open,
   folds,
   tapped,
 }: {
-  readonly rows: readonly RowShown<Name>[];
+  readonly cards: readonly (readonly RowShown<Name>[])[];
   readonly open: Name | null;
   readonly folds: Timed;
   readonly tapped: (name: Name) => void;
 }) {
   return (
     <div className="rows">
-      {rows.map((row) => (
-        <Row key={row.name} row={row} open={row.name === open} folds={folds} onClick={() => tapped(row.name)} />
+      {cards.map((rows, at) => (
+        <Fragment key={at}>
+          {at === 0 ? null : <CardsApart folds={folds} />}
+          {rows.map((row) => (
+            <Row key={row.name} row={row} open={row.name === open} folds={folds} onClick={() => tapped(row.name)} />
+          ))}
+        </Fragment>
       ))}
     </div>
   );
+}
+
+// What parts a card from the one over it. It moves with the rows around it.
+function CardsApart({ folds }: { readonly folds: Timed }) {
+  const apart = useRef<HTMLDivElement>(null);
+  useSent(() => [[apart.current, apart.current?.offsetTop ?? 0]], folds);
+  return <div className="cards-apart" ref={apart} />;
 }
 
 function Row({

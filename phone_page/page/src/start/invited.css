@@ -1,0 +1,27 @@
+/* The invitation (invited.tsx), larger than Start's sentence. */
+@import "../look/tokens.css";
+
+/* Always three lines tall or more, so the longest language's name moves nothing under a Group's name on one. */
+.sentence:has(> .invited-to) {
+  min-height: calc(3 * var(--sentence-line));
+  font-size: var(--text-invitation);
+}
+/* A long name wraps, and only one too long for three lines is cut short. */
+.sentence > .invited-to {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  white-space: normal;
+}
+.invited-reading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+}
+/* With its margins, as tall as its line, on either one. */
+.invited-reading > .sentence-pick {
+  margin-block: var(--pick-line-gap);
+}
+.invited-reading.unchosen > .sentence-pick {
+  font-size: var(--text-unchosen);
+}

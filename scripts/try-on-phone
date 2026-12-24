@@ -1,7 +1,0 @@
-#!/usr/bin/env bash
-# Serves the try page on the Wi-Fi for the owner's phone, over plain HTTP, and prints its address and a QR code of it:
-# scan it, pick a Screen and keep tapping. Edits to the Phone page show on the phone as they're saved; Ctrl-C stops it.
-set -euo pipefail
-cd "$(dirname "$0")/.."
-
-uv run --locked node scripts/behind_commands/try_on_phone.mjs

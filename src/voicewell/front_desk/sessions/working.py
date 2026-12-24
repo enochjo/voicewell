@@ -201,17 +201,16 @@ class Working:
 
     async def _sweep_gpus(self) -> None:
         """Ends every session's GPU that no session has, such as one rented long after its rental's answer was lost."""
-        listed = await self._gpus.rented()
-        # Read after the list came, as a session is written down before its GPU is rented.
-        had = {session.name for session in self._kept.not_gone()}
-        for gpu in listed:
-            if gpu.name.startswith(SESSIONS) and gpu.name not in had:
-                await self._gpus.end(gpu.name)
+        rented = [gpu.name for gpu in await self._gpus.rented() if gpu.name.startswith(SESSIONS)]
+        for name in self._no_sessions(rented):
+            await self._gpus.end(name)
 
     async def _sweep_tunnels(self) -> None:
         """Removes every tunnel no session has, such as one Cloudflare failed to remove."""
-        listed = await self._cloudflare.tunnel_names()
+        for name in self._no_sessions(await self._cloudflare.tunnel_names()):
+            await self._cloudflare.remove_tunnel(name)
+
+    def _no_sessions(self, listed: list[str]) -> list[str]:
+        """Which of the names `listed` no session has. Each session is written down before anything gets its name."""
         had = {session.name for session in self._kept.not_gone()}
-        for name in listed:
-            if name not in had:
-                await self._cloudflare.remove_tunnel(name)
+        return [name for name in listed if name not in had]

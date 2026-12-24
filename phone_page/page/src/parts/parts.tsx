@@ -24,7 +24,7 @@ const filled = (look: string) =>
 /** Main button: the one thing to do here, filled blue. With a null `onClick`, this and each button below can't be tapped
  * yet, and is grey. */
 export const MainButton = filled("main");
-/** @public Quiet button: a second thing to do, paler. */
+/** Quiet button: a second thing to do, paler. */
 export const QuietButton = filled("quiet");
 /** Danger button: what ends, deletes or can't be undone, filled red. */
 export const DangerButton = filled("danger");
@@ -74,7 +74,7 @@ export function Choice({
   onClick,
 }: {
   readonly children: string;
-  readonly is: "chosen" | "another" | "adds";
+  readonly is: "chosen" | "another";
   readonly madeName: boolean;
   readonly onClick: () => void;
 }) {
@@ -82,7 +82,7 @@ export function Choice({
     <button
       type="button"
       className={madeName ? `choice made-name ${is}` : `choice ${is}`}
-      aria-pressed={is === "adds" ? undefined : is === "chosen"}
+      aria-pressed={is === "chosen"}
       onClick={onClick}
     >
       {children}

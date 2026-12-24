@@ -1,6 +1,6 @@
 // A session's Menu: a card of its choices, pulled out by a narrow tab in the page's right margin. The tab shows whether
 // the mic is on. Its look is menu.css.
-import { type ReactNode, type RefObject, useEffect, useId, useRef, useState } from "react";
+import { type ReactNode, type RefObject, useId, useRef, useState } from "react";
 import { creditsRow } from "../account/account";
 import { type MenuRow, type MenuShown, menuShown } from "../core/menu";
 import type { Place, PlaceOf } from "../core/place";
@@ -66,7 +66,6 @@ export function Menu({
   const slides = useChanged(whole, "transform", SLIDES, [out, leaves], () => {
     if (!out) {
       setLifted(false);
-      setPulledPast(null);
       gone();
     }
     if (leaves) {
@@ -90,16 +89,10 @@ export function Menu({
       happened({ kind: "menu_pulled", out: goesOut });
     },
   });
-  // Its session may end under the finger. Pulled from shut, the page never came to be dimmed, so nothing else lets it go.
-  useEffect(() => {
-    if (leaves) {
-      veil.current?.letGo();
-    }
-  }, [leaves, veil]);
   const pointsBack = pulledPast ?? out;
   useChanged(arrow, "transform", TURNS, [pointsBack]);
   const open = menu?.shown.open ?? null;
-  const folds = useFolds(open, { language: menu?.shown.speaks ?? null });
+  const folds = useFolds(open, { language: menu?.place.speaks ?? null });
   // As a row opens, the card's middle stays put: its two ends keep their size and move apart.
   const half = () => (card.current?.offsetHeight ?? 0) / 2;
   useSent(
@@ -157,7 +150,7 @@ export function Menu({
                 open={open}
                 folds={folds}
                 tapped={(row) => happened(row === "mic" ? { kind: "mic_tapped" } : { kind: "menu_row_tapped", row })}
-                rows={shown.rows.flatMap((row) => rowOf(row, menu.place, shown, signIn))}
+                cards={[shown.rows.flatMap((row) => rowOf(row, menu.place, shown, signIn))]}
               />
             </div>
           </div>

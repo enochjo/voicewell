@@ -11,12 +11,11 @@ from voicewell.session.bubbles import BubbleNow, Bubbles, BubblesChanged
 from voicewell.session.bubbles.translator import Translator
 from voicewell.session.config import TranslationSection
 from voicewell.session.phones.messages import (
-    Arrived,
     Bubble,
     BubbleGone,
     Corrected,
     EndSession,
-    FromPhone,
+    FromPhoneLetIn,
     HostsCredits,
     LanguageChosen,
     LetIn,
@@ -133,7 +132,7 @@ class Phones:
             phone.tell(SessionEnded())
         return True
 
-    def heard_from(self, phone: Phone, message: FromPhone) -> None:
+    def heard_from(self, phone: Phone, message: FromPhoneLetIn) -> None:
         """`phone`, one here, said `message`."""
         match message:
             case LanguageChosen(language):
@@ -146,9 +145,6 @@ class Phones:
                 # A Guest's Phone can't end the session for everyone, so its ask is dropped.
                 if self._here[phone].hosts:
                     self._end_session()
-            case Arrived():
-                # It is here already.
-                pass
 
     def left(self, phone: Phone) -> None:
         """`phone` left; every other is told, and the language it read is read on in for a while."""

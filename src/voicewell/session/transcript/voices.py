@@ -1,10 +1,10 @@
 """Voices: each voice's speech pooled, and every rule about Voice names and the Group's Enrolled voices, which are
 voices from the session's start, in one place."""
 
+import enum
 import uuid
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass, field
-from types import MappingProxyType
+from dataclasses import dataclass, field, replace
 
 import numpy as np
 import numpy.typing as npt
@@ -13,10 +13,10 @@ from voicewell.session.transcript.local_speakers import LocalSpeaker
 from voicewell.session.transcript.voice_decision import Pooled, VoiceDecisionNumbers, at_once
 from voicewell.shared.desk_link import EnrolledVoice
 
-# How much a Enrolled voice's start-of-session copy weighs in its voice, as seconds of speech, a whole voice's, so live
+# How much an Enrolled voice's start-of-session copy weighs in its voice, as seconds of speech, a whole voice's, so live
 # speech soon outweighs it. An unmeasured starting value (ADR 186).
 SEEDED_SECONDS = 10.0
-# The Updating line, a likeness, so one wrong match doesn't change who a Enrolled voice sounds like: where about
+# The Updating line, a likeness, so one wrong match doesn't change who an Enrolled voice sounds like: where about
 # 1 in 1,000 pairs of strangers' pooled voices pass (measured).
 UPDATING_LINE = 0.63
 
@@ -26,15 +26,13 @@ type _Vector = npt.NDArray[np.float64]
 class Voices:
     """The Voices made so far, numbered from 1 in the order made, the first one per `enrolled` voice, named.
     One Voice name is one person: names differing only in capitals and end spaces are one, and a name given to two
-    voices merges them. A voice renamed takes its Enrolled voice with it, the
-    same voice under the new name, unless the new name has one already."""
+    voices merges them. A voice renamed takes its Enrolled voice with it, the same voice under the new name, unless the new
+    name has one already."""
 
     def __init__(self, enrolled: Sequence[EnrolledVoice], decision: VoiceDecisionNumbers) -> None:
         self._decision = decision
         # Each named voice's Voice name, as last given, in the order first named.
-        self._names: dict[int, str] = {}
-        # The named voices whose name came with them from the Group's Enrolled voices, not given by a person.
-        self._seeded: set[int] = set()
+        self._names: dict[int, _Name] = {}
         # The Group's Enrolled voices as given at the start of the session, the ones each refresh is half of, by
         # their names as compared.
         self._enrolled = {_compared(voice.name): voice for voice in enrolled}
@@ -42,25 +40,19 @@ class Voices:
         self._kept = {_compared(voice.name): voice for voice in enrolled}
         # The Group's Enrolled voices as last given, or as changed elsewhere since, by their ids.
         self._given = {voice.id: voice for voice in enrolled}
-        # The named voices whose Enrolled voice was forgotten elsewhere, kept again only once a person names them.
-        self._unkept: set[int] = set()
         # Each voice made and not merged into another, with its Local speakers.
         self._voices: dict[int, PooledVoice] = {}
         self._made = 0
         for voice in enrolled:
             # As if heard just as the session started, a whole voice's worth, though no Local speaker is in it yet.
             seed = np.array(voice.voiceprint)
-            seeded = self._new()
-            self._voices[seeded] = PooledVoice(
-                seed=SEEDED_SECONDS * seed / np.linalg.norm(seed), seed_seconds=SEEDED_SECONDS
-            )
-            self._names[seeded] = voice.name
-            self._seeded.add(seeded)
+            seeded = self._new(Pooled(SEEDED_SECONDS * seed / np.linalg.norm(seed), SEEDED_SECONDS))
+            self._names[seeded] = _Name(voice.name, _Refreshes.IF_ALIKE)
 
-    def _new(self) -> int:
-        """A new voice, with no Local speaker yet."""
+    def _new(self, seed: Pooled | None = None) -> int:
+        """A new voice, with no Local speaker yet, of the start-of-session copy `seed` if it has one."""
         self._made += 1
-        self._voices[self._made] = PooledVoice()
+        self._voices[self._made] = PooledVoice(seed)
         return self._made
 
     def join(self, local: LocalSpeaker) -> "Answer":
@@ -129,19 +121,17 @@ class Voices:
         if not name.strip():
             return []
         merges: list[tuple[int, int]] = []
-        same = [one for one, given in self._names.items() if one != voice and _compared(given) == _compared(name)]
+        same = [one for one, given in self._names.items() if one != voice and _compared(given.text) == _compared(name)]
         for other in same:
             merges.append(self._merged(voice, other))
             voice = merges[-1][1]
-        was = _compared(self._names.get(voice, name))
+        was = _compared(self._names[voice].text if voice in self._names else name)
         if was != _compared(name) and (renamed := self._kept.pop(was, None)):
             # A name put right: the same Enrolled voice, unless the new name has one.
             self._kept.setdefault(_compared(name), _renamed(renamed, name))
             if (given := self._enrolled.pop(was, None)) is not None:
                 self._enrolled.setdefault(_compared(name), _renamed(given, name))
-        self._names[voice] = name.strip()
-        self._seeded.discard(voice)
-        self._unkept.discard(voice)
+        self._names[voice] = _Name(name.strip(), _Refreshes.ALWAYS)
         return merges
 
     def changed_elsewhere(self, voice_id: str, voice: EnrolledVoice | None) -> None:
@@ -157,24 +147,23 @@ class Voices:
             return
         del self._kept[was]
         given = self._enrolled.pop(was, None)
-        holding = [number for number, name in self._names.items() if _compared(name) == was]
+        holding = [number for number, name in self._names.items() if _compared(name.text) == was]
         if voice is None:
             for number in holding:
                 if not self._voices[number].locals:
                     del self._voices[number], self._names[number]
-                    self._seeded.discard(number)
                 else:
-                    self._unkept.add(number)
+                    self._names[number] = replace(self._names[number], refreshes=_Refreshes.NEVER)
             return
         self._kept[_compared(voice.name)] = voice
         if given is not None:
             self._enrolled[_compared(voice.name)] = voice
         for number in holding:
-            self._names[number] = voice.name
+            self._names[number] = replace(self._names[number], text=voice.name)
 
     def named(self) -> Mapping[int, str]:
-        """Each named voice's Voice name, by the voice, as it stands now; it follows later names."""
-        return MappingProxyType(self._names)
+        """Each named voice's Voice name, by the voice, as it stands now."""
+        return {voice: name.text for voice, name in self._names.items()}
 
     def enrolled_changed(self) -> tuple[tuple[EnrolledVoice, ...], tuple[str, ...]]:
         """The Group's Enrolled voices to keep that are new or changed since last given, and the id of each to forget.
@@ -191,24 +180,22 @@ class Voices:
         voice heard, if any, and each new name a person gave."""
         for voice, name in self._names.items():
             summed = self._voices[voice].speech()
-            if summed is None or voice in self._unkept:
+            if summed is None or name.refreshes is _Refreshes.NEVER:
                 continue
             pooled = summed / np.linalg.norm(summed)
-            given = self._enrolled.get(_compared(name))
-            if voice in self._seeded:
-                # Only a Enrolled voice given at the start is ever seeded; joined by sound alone, its speech refreshes
-                # it only if it sounds like it.
-                assert given is not None
-                if _likeness(pooled, np.array(given.voiceprint)) < UPDATING_LINE:
-                    continue
+            given = self._enrolled.get(_compared(name.text))
+            if name.refreshes is _Refreshes.IF_ALIKE and (
+                given is None or _likeness(pooled, np.array(given.voiceprint)) < UPDATING_LINE
+            ):
+                continue
             if given is not None:
                 # Half from the start-of-session copy at every keep, so refreshes don't compound in a session.
                 start = np.array(given.voiceprint)
                 pooled = (start / np.linalg.norm(start) + pooled) / 2
-            kept = self._kept.get(_compared(name))
-            # A Enrolled voice keeps its id for good; a new one gets one never given before.
+            kept = self._kept.get(_compared(name.text))
+            # An Enrolled voice keeps its id for good; a new one gets one never given before.
             voice_id = uuid.uuid4().hex if kept is None else kept.id
-            self._kept[_compared(name)] = EnrolledVoice(voice_id, name, tuple(pooled.tolist()))
+            self._kept[_compared(name.text)] = EnrolledVoice(voice_id, name.text, tuple(pooled.tolist()))
 
     def _merged(self, one: int, other: int) -> tuple[int, int]:
         """Merges the one of `one` and `other` holding less speech, or else the later made, into the other, and gives
@@ -225,26 +212,38 @@ class Voices:
         self._voices[into].take(self._voices.pop(merged))
         if (name := self._names.pop(merged, None)) is not None and into not in self._names:
             self._names[into] = name
-            if merged in self._seeded:
-                self._seeded.add(into)
-            if merged in self._unkept:
-                self._unkept.add(into)
-        self._seeded.discard(merged)
-        self._unkept.discard(merged)
+
+
+class _Refreshes(enum.Enum):
+    """Whether a named voice's speech refreshes the Enrolled voice of its name."""
+
+    # A person gave it the name.
+    ALWAYS = enum.auto()
+    # Its name came with it from the Group's Enrolled voices.
+    IF_ALIKE = enum.auto()
+    # Its Enrolled voice was forgotten elsewhere, until a person names it.
+    NEVER = enum.auto()
+
+
+@dataclass(frozen=True)
+class _Name:
+    """A voice's Voice name, `text`, and how its speech `refreshes` the Enrolled voice of that name."""
+
+    text: str
+    refreshes: _Refreshes
 
 
 @dataclass
 class PooledVoice:
-    """One voice's Local speakers, whose speech is pooled as each Local speaker pools its own. A voice of a Enrolled voice
-    also holds its start-of-session copy, `seed`, weighed as `seed_seconds` of speech."""
+    """One voice's Local speakers, whose speech is pooled as each Local speaker pools its own. A voice of an Enrolled voice
+    also holds its start-of-session copy, `seed`, weighed as so many seconds of speech."""
 
+    seed: Pooled | None
     locals: list[LocalSpeaker] = field(default_factory=list)
-    seed: _Vector | None = None
-    seed_seconds: float = 0.0
 
     @property
     def all_seconds(self) -> float:
-        return sum(local.pooled.seconds for local in self.locals) + self.seed_seconds
+        return sum(local.pooled.seconds for local in self.locals) + (0.0 if self.seed is None else self.seed.seconds)
 
     def speech(self) -> _Vector | None:
         """Its Local speakers' speech pooled, without its start-of-session copy; None before any."""
@@ -255,15 +254,14 @@ class PooledVoice:
         with nothing else."""
         parts = [local.pooled for local in self.locals if local is not but]
         if self.seed is not None:
-            parts.append(Pooled(self.seed, self.seed_seconds))
+            parts.append(self.seed)
         return Pooled.together(parts) if parts else None
 
     def take(self, other: "PooledVoice") -> None:
         """Takes `other`'s Local speakers, and its start-of-session copy, into this voice."""
         self.locals += other.locals
         if other.seed is not None:
-            self.seed = other.seed.copy() if self.seed is None else self.seed + other.seed
-        self.seed_seconds += other.seed_seconds
+            self.seed = other.seed if self.seed is None else Pooled.together([self.seed, other.seed])
 
 
 @dataclass(frozen=True)

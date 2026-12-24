@@ -1,15 +1,13 @@
 // The Viewer's columns: the left column, the phone and the current-time panel, each resized by the handle beside it, and
 // what fills the rest, under a row that heads them.
 import { type ReactNode, useEffect, useState } from "react";
-import { INK } from "./looks";
+import { INK, PHONE } from "./looks";
 
 // The title row's height, in px, and the gap under it.
 const TITLE_ROW = 44;
 const UNDER_TITLE = 10;
 // A handle's column, in px: room for its grip and to catch the pointer.
 const HANDLE = 14;
-// The iPhone 14 Pro's screen, in points, whose shape the phone keeps at any width.
-const PHONE = { width: 393, height: 852 };
 // The room kept under the phone for its picker and Who is who, in px. Guessed.
 const UNDER_THE_PHONE = 200;
 // Each column's width, in px, at first, and the least and most it can be dragged to; the phone's most is as wide as the
@@ -22,7 +20,8 @@ const COLUMNS = {
 
 type Column = keyof typeof COLUMNS;
 
-// The columns' height, in px: the window's, less the title row's, but never so short the phone can't be read.
+// The columns' height, in px: the window's, less the page's margins and the title row, or, guessed, the least at which
+// the phone can be read.
 function columnsHeight(): number {
   return Math.max(660, window.innerHeight - 16) - TITLE_ROW - UNDER_TITLE;
 }

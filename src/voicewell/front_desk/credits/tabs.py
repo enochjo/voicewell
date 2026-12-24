@@ -16,7 +16,7 @@ __all__ = ["PRICES", "ModelPrice", "Receipt", "SessionCost", "Tabs"]
 
 # How many minutes of a GPU a Host's Credits must cover to start a session on it.
 FIRST_MINUTES = 10
-# What Haiku's translations in a session's first 10 minutes may cost, in US cents, on top of its GPU's. Guessed.
+# What Haiku's translations in those minutes may cost, in US cents, on top of its GPU's. Guessed.
 HAIKU_ALLOWANCE_CENTS = 10
 
 _MINUTE = timedelta(minutes=1)
@@ -31,8 +31,8 @@ class ModelPrice:
     output_dollars: Decimal
 
 
-# Every model a running session may translate with, by Anthropic's name, the shipped Config's first. Haiku's price is for
-# prompts up to 100,000 tokens (platform.claude.com/docs/en/about-claude/pricing, 18 Dec 2026).
+# Every model a running session may translate with, by Anthropic's name. Haiku's price is for prompts up to 100,000
+# tokens (platform.claude.com/docs/en/about-claude/pricing, 18 Dec 2026).
 PRICES: Mapping[str, ModelPrice] = {
     "claude-haiku-5-5": ModelPrice("Haiku 5.5", Decimal("0.10"), Decimal("0.50")),
 }
@@ -106,8 +106,8 @@ class Tabs:
             )
 
     def open(self, session: SessionNumber, host: AccountId, group_name: str) -> None:
-        """Opens the Tab of the new `session`, held for the Group named `group_name`. Open it in the block that writes the
-        session, as until it is closed or dropped its Host can't be refunded or deleted."""
+        """Opens the Tab of the new `session`, held for the Group named `group_name`. Until it is closed or dropped, its Host
+        can't be refunded or deleted."""
         with self._database.changing() as tables:
             tab = OpenTab(group_name, self._ledger.held(host).cents, HaikuUse(next(iter(PRICES)), 0, 0), False)
             tables.execute("INSERT INTO tabs VALUES (?, ?, TRUE, ?)", (session, host, written(tab)))
@@ -127,7 +127,7 @@ class Tabs:
         """Why the Host of `session` can't have it on a GPU costing `dollars_per_hour`, in words for them, or None when their
         Credits cover its first minutes."""
         needed = math.ceil(_gpu_cents(dollars_per_hour, FIRST_MINUTES)) + HAIKU_ALLOWANCE_CENTS
-        host, _kept = self._tab(session)
+        host, _tab = self._open_tab(session)
         held = self._ledger.held(host).cents
         if held >= needed:
             return None
@@ -138,24 +138,22 @@ class Tabs:
 
     def charge(self, session: SessionNumber, cost: SessionCost) -> int:
         """Has the Host pay for each minute of the GPU begun by now, and for Haiku. Answers how many whole minutes more their
-        Credits cover. Those may go below nothing. A closed Tab charges nothing more."""
+        Credits cover. Those may go below nothing."""
         with self._database.changing() as tables:
-            host, tab = self._tab(session)
-            if isinstance(tab, OpenTab):
-                haiku = _most(tab.haiku, cost.haiku)
-                minutes = (self._clock.now() - cost.rented_at) // _MINUTE + 1
-                self._ledger.bring_to(host, session, _Figures.of(cost, minutes, haiku).total_cents)
-                tab = OpenTab(tab.group, tab.credits_before, haiku, self._minutes_left(host, cost) < 1)
-                tables.execute("UPDATE tabs SET kept = ? WHERE session = ?", (written(tab), session))
-            return self._minutes_left(host, cost)
+            host, tab = self._open_tab(session)
+            haiku = _most(tab.haiku, cost.haiku)
+            minutes = (self._clock.now() - cost.rented_at) // _MINUTE + 1
+            self._ledger.bring_to(host, session, _Figures.of(cost, minutes, haiku).total_cents)
+            minutes_left = max(0, math.floor(self._ledger.held(host).cents * 60 / (cost.dollars_per_hour * 100)))
+            tab = OpenTab(tab.group, tab.credits_before, haiku, out_of_credits=minutes_left < 1)
+            tables.execute("UPDATE tabs SET kept = ? WHERE session = ?", (written(tab), session))
+        return minutes_left
 
     def close(self, session: SessionNumber, cost: SessionCost, ended_at: datetime) -> None:
         """Charges as `charge` does, but until `ended_at`, paying back any minute charged beyond it, and makes the Tab the
-        Receipt. The first close stands."""
+        Receipt."""
         with self._database.changing() as tables:
-            host, tab = self._tab(session)
-            if isinstance(tab, Receipt):
-                return
+            host, tab = self._open_tab(session)
             haiku = _most(tab.haiku, cost.haiku)
             price = PRICES[haiku.model]
             figures = _Figures.of(cost, math.ceil((ended_at - cost.rented_at) / _MINUTE), haiku)
@@ -206,14 +204,10 @@ class Tabs:
         rows = self._database.read(f"SELECT kept FROM tabs WHERE {condition} AND NOT open ORDER BY session DESC", value)
         return tuple(read_any_version(kept, Receipt) for (kept,) in rows)
 
-    def _tab(self, session: SessionNumber) -> tuple[AccountId, OpenTab | Receipt]:
-        """The Host of `session`, and its Tab."""
+    def _open_tab(self, session: SessionNumber) -> tuple[AccountId, OpenTab]:
+        """The Host of `session`, and its Tab, not yet closed."""
         ((host, kept),) = self._database.read("SELECT host, kept FROM tabs WHERE session = ?", session)
-        return host, read_any_version(kept, OpenTab | Receipt)
-
-    def _minutes_left(self, host: AccountId, cost: SessionCost) -> int:
-        """How many whole minutes more of the GPU `host`'s Credits cover."""
-        return max(0, math.floor(self._ledger.held(host).cents * 60 / (cost.dollars_per_hour * 100)))
+        return host, read_any_version(kept, OpenTab)
 
 
 @dataclass(frozen=True)

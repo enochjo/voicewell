@@ -54,8 +54,8 @@ export function InviteLink({ place }: { readonly place: Place }) {
 // The empty space, in modules, a camera needs around a QR code to find its edges, as its standard (ISO/IEC 18004) asks.
 const QUIET_MODULES = 4;
 
-// `link` as a QR code, or a blank square of the same size while that is null. Kept, as the Menu holds one too, and is drawn
-// anew at each move of a finger pulling it.
+// `link` as a QR code, or a blank square of the same size while that is null. Kept, as working one out takes about a
+// millisecond, and the page is drawn anew at each stretch of sound its mic hears.
 const QrCode = memo(function QrCode({ link }: { readonly link: string | null }) {
   const { data, size: cells } = encode(link ?? "", { border: QUIET_MODULES });
   // One path of a 1×1 square per dark cell, so the code draws as one shape with no seams between cells.

@@ -1,6 +1,6 @@
 // The value of a token of tokens.css as a number, for code that works things out from it.
 
-/** @public Milliseconds in a second, as the browser's clocks and timers count. */
+/** Milliseconds in a second, as the browser's clocks and timers count. */
 export const MS_PER_SECOND = 1000;
 
 /** The token `name` as it applies to the page now, as a number: a timing in seconds, a length in CSS pixels. */

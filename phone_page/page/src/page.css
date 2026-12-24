@@ -36,8 +36,9 @@ button,
 input {
   font: inherit;
 }
-/* A button is bare until its own part gives it a shape. */
+/* A button is bare until its own part gives it a shape. An iPhone would colour its words blue. */
 button {
+  color: inherit;
   border: none;
   padding: 0;
   background: none;

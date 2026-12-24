@@ -1,6 +1,6 @@
 # Design standards
 
-The rules a change to the Phone page's look is held to at review. As in `CODING_STANDARDS.md`, what a Static check or the drawing test wholly holds isn't here: it says so when it fails. Each rule names its source. A reviewer never accepts a breach of a ★ rule.
+The rules a change to the Phone page's look is held to at review. What a Static check wholly holds isn't here: it says so when it fails. Each rule names its source. A reviewer never accepts a breach of a ★ rule.
 
 ## Look
 

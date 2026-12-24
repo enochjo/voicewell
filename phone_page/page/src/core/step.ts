@@ -24,7 +24,7 @@ export type Handlers<Each extends { readonly kind: string }> = {
   ) => Step;
 };
 
-/** @public Something the page does. */
+/** Something the page does. */
 export type Effect =
   // Its answer comes back as front_desk_answered. As it asks to buy, it opens a tab for Stripe's Checkout page.
   | AskEffect
@@ -38,21 +38,19 @@ export type Effect =
   // Close that tab, as no Checkout page came to show in it.
   | { readonly kind: "close_checkout" }
   // Connect to the session, saying `first` once open. Each message comes back as message_arrived, and the close as
-  // connection_closed. It closes if it isn't open `within` seconds.
+  // connection_closed. It closes if it isn't open in time.
   | {
       readonly kind: "connect";
       readonly connection: "text";
-      readonly within: number;
       readonly address: string;
       readonly first: Arrived;
     }
   // Ask for the mic and connect, then come back as recorder_started; or as recorder_failed, with the mic let go, as when
-  // it isn't connected `within` seconds of getting the mic. From then on each stretch heard comes back as mic_heard, each
+  // it isn't connected in time once it has the mic. From then on each stretch heard comes back as mic_heard, each
   // message as recorder_message_arrived, the phone stopping the mic as recorder_stopped, and the close as connection_closed.
   | {
       readonly kind: "record";
       readonly connection: "audio";
-      readonly within: number;
       readonly mic: MediaTrackConstraints;
       readonly address: string;
     }

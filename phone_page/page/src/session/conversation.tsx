@@ -4,7 +4,7 @@ import { type BubbleShown, type ConversationPart, feedShown, listeningLine } fro
 import { type Arrival, FADES_IN, type Timed, useCameIn, usePulsing } from "../look/motion";
 import { motionTime } from "../look/token_values";
 import { PersonIcon } from "../parts/icons";
-import { useClock } from "../world/page_given";
+import { clock } from "../world/clock";
 import { Message, VoicewellsBubble } from "./message";
 import { markedAs } from "./session_parts";
 import "./conversation.css";
@@ -66,27 +66,25 @@ function Said({
   readonly circleTapped: ((bubble: number) => void) | null;
 }) {
   // Its Voice's colour. While unnamed, that is grey and a dashed "?"; with no voice yet, plain and a person.
-  const look = voice === null ? "" : voice.letter === null ? "unnamed" : `speaker-${voice.colour}`;
+  const look = voice === null ? "" : voice.letter === null ? "unnamed" : `named speaker-${voice.colour}`;
   const circle = (
     <Circle
       // A new letter is a new circle, so it fades in.
       key={voice === null ? "person" : (voice.letter ?? "unnamed")}
-      look={look}
-      names={voice?.name ?? ""}
-      tapped={circleTapped === null || voice === null ? null : () => circleTapped(id)}
+      names={circleTapped === null || voice === null ? null : { name: voice.name, tapped: () => circleTapped(id) }}
     >
       {voice === null ? <PersonIcon /> : (voice.letter ?? "?")}
     </Circle>
   );
   return (
-    <li className={opensRun ? "" : "continues"}>
+    <li className={opensRun ? look : `continues ${look}`}>
       <Message
         circle={<div {...markedAs(`circle ${id}`)}>{opensRun ? circle : null}</div>}
         rises={justSaid}
         continues={!opensRun}
       >
         {voice === null || !opensRun ? null : (
-          <div className={`speaker ${look}`}>
+          <div className="speaker">
             {voice.corrected ? <Corrected>{voice.name}</Corrected> : <span>{voice.name}</span>}
           </div>
         )}
@@ -111,16 +109,12 @@ function Said({
   );
 }
 
-// The circle of the Voice shown as `names`, a button to name it unless `tapped` is null.
+// The circle beside a Bubble: a button that `names` its Voice, shown as `name` so far, or null for no button.
 function Circle({
-  look,
   names,
-  tapped,
   children,
 }: {
-  readonly look: string;
-  readonly names: string;
-  readonly tapped: (() => void) | null;
+  readonly names: { readonly name: string; readonly tapped: () => void } | null;
   readonly children: ReactNode;
 }) {
   const circle = useRef<HTMLElement | null>(null);
@@ -128,12 +122,12 @@ function Circle({
     circle.current = element;
   };
   useCameIn(circle, FADES_IN);
-  return tapped === null ? (
-    <span className={`circle ${look}`} ref={drawn}>
+  return names === null ? (
+    <span className="circle" ref={drawn}>
       {children}
     </span>
   ) : (
-    <button type="button" className={`circle ${look}`} aria-label={`Name ${names}`} onClick={tapped} ref={drawn}>
+    <button type="button" className="circle" aria-label={`Name ${names.name}`} onClick={names.tapped} ref={drawn}>
       {children}
     </button>
   );
@@ -185,7 +179,6 @@ function Typed({
     typed.current = { text, letters: Math.min(typed.current.letters, text.length) };
   }
   const [, redraw] = useState(0);
-  const clock = useClock();
   useLayoutEffect(() => {
     const letterTime = motionTime("--motion-typing-letter");
     const from = typed.current.letters;
@@ -206,7 +199,7 @@ function Typed({
       }
     });
     return stop;
-  }, [text, clock]);
+  }, [text]);
   const shown = Math.ceil(typed.current.letters);
   if (corrected.length === 0) {
     return text.slice(0, shown);

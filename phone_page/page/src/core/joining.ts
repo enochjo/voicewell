@@ -5,7 +5,6 @@ import type { LetIn } from "../world/session_messages";
 import { nothingSaid } from "./conversation";
 import { endedLine, lettingGoOf } from "./ending";
 import {
-  ANSWERED_WITHIN,
   type AnswerHandlers,
   ASKED_AGAIN_AFTER,
   type AskEffect,
@@ -80,8 +79,7 @@ export const joiningHandlers: Handlers<JoiningHappening> = {
     const { group } = signIn;
     const speaks = chosen(place.speaks);
     return {
-      // How it is going is asked only once it is answered.
-      place: startingUp({ speaks, key, session: "start_tap", pace: paceAtFirst(at) }).place,
+      place: startingUp({ speaks, key, session: "start_tap", pace: paceAtFirst(at) }),
       effects: [
         // Before it asks, so a page opened again before it is answered gets back to this start.
         keeping({ key, lastStart: { group, speaks } }),
@@ -127,7 +125,7 @@ export const joiningAnswers: AnswerHandlers<"start_session" | "follow_start", Pl
       // The start, or the session already starting or live for the Group, which this page joins as a Guest's.
       case "your_session": {
         const key = answer.hosting ? host_key : answer.guest_key;
-        const waiting = startingUp({ speaks, key, session: answer, pace });
+        const waiting = waitingOn(startingUp({ speaks, key, session: answer, pace }));
         return { place: waiting.place, effects: [keeping({ key }), ...waiting.effects] };
       }
       case "all_rooms_busy":
@@ -166,21 +164,25 @@ const allRoomsBusy = "Every computer is busy. Try again in a few minutes.";
 export function opened(address: string, speaks: string | null, key: Kept["key"]): Step {
   const guestKey = invitedBy(address);
   if (guestKey !== null) {
-    return startingUp({ speaks, key: guestKey, session: "invite_link", invited: { choosing: false } });
+    return waitingOn(startingUp({ speaks, key: guestKey, session: "invite_link", invited: { choosing: false } }));
   }
-  return key === null ? { place: atStart(speaks), effects: [] } : startingUp({ speaks, key, session: "kept_key" });
+  return key === null
+    ? { place: atStart(speaks), effects: [] }
+    : waitingOn(startingUp({ speaks, key, session: "kept_key" }));
 }
 
-// The page, with what it `knows` of a start, asks how it is going in `after` seconds.
-function startingUp(
-  knows: Pick<StartingUp, "speaks" | "key" | "session"> & Partial<StartingUp>,
-  after = 0,
-): { readonly place: StartingUp; readonly effects: Step["effects"] } {
+// The place of a page that `knows` this of a start, and nothing else yet.
+function startingUp(knows: Pick<StartingUp, "speaks" | "key" | "session"> & Partial<StartingUp>): StartingUp {
   const nothingElse = { stage: null, pace: null, invited: null, lost: null, silent: false, copied: false };
+  return { ...nothingElse, ...knows, kind: "starting_up" };
+}
+
+// The page on `place` asks how its start is going in `after` seconds.
+function waitingOn(place: StartingUp, after = 0): Step {
   return {
-    place: { ...nothingElse, ...knows, kind: "starting_up" },
+    place,
     effects: [
-      following(knows.key, after),
+      following(place.key, after),
       { kind: "later", seconds: after + SILENT_AFTER, happening: { kind: "still_unanswered" } },
     ],
   };
@@ -232,7 +234,6 @@ function sentIn(place: StartingUp, { session, address }: Ready): Step {
       {
         kind: "connect",
         connection: "text",
-        within: ANSWERED_WITHIN,
         address: connectionAddress("text", address),
         first: { kind: "arrived", key: place.key },
       },
@@ -268,12 +269,12 @@ function afterClosed(place: Place, connection: Connection): Step {
   const recorder = place.kind === "joining" ? (place.lost ?? { kind: "waiting" }) : place.recorder;
   // A mic that was on needs a tap to come on again.
   const lost = micWanted(recorder) ? ({ kind: "off_but_wanted" } as const) : recorder;
-  const again = startingUp({ speaks, key, session, invited, copied, lost }, ASKED_AGAIN_AFTER);
+  const again = waitingOn(startingUp({ speaks, key, session, invited, copied, lost }), ASKED_AGAIN_AFTER);
   return { place: again.place, effects: [...lettingGoOf(place), ...again.effects] };
 }
 
-// What You're invited says.
-interface InvitedShown {
+/** What You're invited says. */
+export interface InvitedShown {
   readonly group: string;
   readonly speaks: string;
   // Whether the languages are open to choose from.

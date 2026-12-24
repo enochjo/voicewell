@@ -22,7 +22,7 @@ export function problemsShown(place: PlaceOf<"in_session">): readonly ProblemSho
   const micOff: ProblemShown = {
     kind: "mic",
     line: "Your mic is off, so nobody can read what you say.",
-    button: { label: "Turn on mic", tapped: { kind: "record_tapped" } },
+    button: { label: "Turn on mic", tapped: { kind: "mic_tapped" } },
   };
   return [...(place.creditsLow ? [low] : []), ...(place.recorder.kind === "off_but_wanted" ? [micOff] : [])];
 }

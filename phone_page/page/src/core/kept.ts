@@ -13,7 +13,7 @@ export interface Kept {
 
 const NOTHING_KEPT: Kept = { signIn: null, key: null, lastStart: null };
 
-/** @public A change of what the browser keeps. All else stays as it is by then, as another tab may have changed it. */
+/** A change of what the browser keeps. All else stays as it is by then, as another tab may have changed it. */
 export type KeepEffect =
   // Keep what `change` holds.
   | { readonly kind: "keep"; readonly change: Partial<Kept> }

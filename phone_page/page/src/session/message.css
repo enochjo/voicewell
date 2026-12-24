@@ -25,6 +25,7 @@
 }
 /* Who said it. */
 .speaker {
+  color: var(--speaker-ink, inherit);
   font-size: var(--text-name);
   font-weight: var(--weight-strong);
 }
@@ -37,6 +38,7 @@
   height: var(--circle);
   border-radius: var(--round);
   background: var(--speaker-fill, var(--bubble));
+  color: var(--speaker-ink, inherit);
   font-size: var(--text-name);
   font-weight: var(--weight-strong);
 }
@@ -73,11 +75,4 @@ button.circle::after {
 }
 .voicewell-says > p {
   margin: 0;
-}
-.waiting-dot {
-  flex-shrink: 0;
-  width: var(--waiting-dot);
-  height: var(--waiting-dot);
-  border-radius: var(--round);
-  background: var(--accent);
 }

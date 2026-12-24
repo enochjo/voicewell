@@ -1,13 +1,13 @@
 /* A place that says itself in one sentence (sentence.tsx). */
 @import "../look/tokens.css";
 
-/* As tall as the page between Safari's controls, with its button at the end. The keyboard lies over it, so moves nothing. */
+/* At least as tall as the page between Safari's controls, with its button at the end. The keyboard moves nothing. */
 .place {
   display: flex;
   flex-direction: column;
   gap: var(--place-gap);
   box-sizing: border-box;
-  height: var(--page-height);
+  min-height: var(--page-height);
   padding: var(--page-top) var(--page-right) var(--place-bottom) var(--page-left);
 }
 .place-head {
@@ -41,15 +41,6 @@
   display: flex;
   align-items: center;
   min-height: var(--sentence-line);
-}
-.sentence-line.two {
-  flex-wrap: wrap;
-  align-content: flex-start;
-  min-height: calc(2 * var(--sentence-line));
-}
-/* With its margins, as tall as its line, on either one. */
-.sentence-line.two > .sentence-pick {
-  margin-block: var(--pick-line-gap);
 }
 .sentence-words {
   flex-shrink: 0;

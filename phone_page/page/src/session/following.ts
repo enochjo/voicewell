@@ -3,8 +3,7 @@
 import { type RefObject, useLayoutEffect, useRef } from "react";
 import { FOLDS, useSent } from "../look/motion";
 import { motionTime, tokenNumber } from "../look/token_values";
-import type { Clock } from "../world/clock";
-import { useClock } from "../world/page_given";
+import { clock } from "../world/clock";
 import { whenItsEndMoves } from "../world/visible_height";
 import { partIn, standingIn } from "./session_parts";
 
@@ -19,16 +18,15 @@ const LONGEST_FRAME = 0.1;
 /** Shows the end of `session` when drawn, and again as `conversing` changes. Then glides after it, unless `held` or its
  * reader scrolled up. The function returned takes a reader still followed there at once. */
 export function useFollowing(session: RefObject<HTMLElement | null>, conversing: boolean, held: boolean): () => void {
-  const clock = useClock();
   const isHeld = useRef(held);
   const following = useRef<Following | null>(null);
   useLayoutEffect(() => {
     if (session.current === null) {
       return;
     }
-    following.current = followingOf(session.current, clock, () => isHeld.current);
+    following.current = followingOf(session.current, () => isHeld.current);
     return following.current.stop;
-  }, [clock, session, conversing]);
+  }, [session, conversing]);
   useLayoutEffect(() => {
     if (isHeld.current !== held) {
       isHeld.current = held;
@@ -59,10 +57,10 @@ interface Following {
 }
 
 // Shows the end of `session`, then follows it until stopped.
-function followingOf(session: HTMLElement, clock: Clock, held: () => boolean): Following {
-  window.scrollBy(0, toItsEnd(session));
+function followingOf(session: HTMLElement, held: () => boolean): Following {
   const conversation = partIn(session, "conversation");
-  const reader = readerOf(session, clock);
+  const reader = readerOf(session, held);
+  reader.takenOn(toItsEnd(session));
   const problems = problemsUnder(conversation, session);
   // Whether the reader is at the newest words, and whether the page is now on its way to them.
   let following = true;
@@ -72,13 +70,11 @@ function followingOf(session: HTMLElement, clock: Clock, held: () => boolean): F
 
   // Takes in how the reader moved the page since it was last looked at.
   const look = () => {
-    // Under what is open over it the reader can't move it, though Safari may, for the keyboard.
+    const scrolledUp = reader.moved() < 0;
     if (held()) {
       gliding = false;
-      reader.moveIsOurs();
       return;
     }
-    const scrolledUp = reader.moved() < 0;
     if (toItsEnd(session) < NEAR_THE_END) {
       following = true;
     } else if (scrolledUp) {
@@ -115,11 +111,10 @@ function followingOf(session: HTMLElement, clock: Clock, held: () => boolean): F
     const closed = (left: number) => Math.min(left, Math.max(1, left * share));
     last = now;
     if (gliding && now - reader.lastTouched() >= LEFT_TO_THE_READER) {
-      window.scrollBy(0, Math.sign(gap) * closed(Math.abs(gap)));
+      reader.takenOn(Math.sign(gap) * closed(Math.abs(gap)));
     }
     // Both close alike, so what is wrong stands still on the screen as the page follows.
     problems.liftTo(problems.lifted() - closed(problems.lifted()));
-    reader.moveIsOurs();
   };
 
   const stopHearing = whenItsEndMoves(conversation === null ? [session] : [session, conversation], endMoved);
@@ -130,8 +125,7 @@ function followingOf(session: HTMLElement, clock: Clock, held: () => boolean): F
       look();
       if (following && !held()) {
         gliding = false;
-        window.scrollBy(0, toItsEnd(session));
-        reader.moveIsOurs();
+        reader.takenOn(toItsEnd(session));
       }
     },
     stop: () => {
@@ -144,8 +138,8 @@ function followingOf(session: HTMLElement, clock: Clock, held: () => boolean): F
   };
 }
 
-// Tells the reader's own moves of the page from ours and the browser's.
-function readerOf(session: HTMLElement, clock: Clock) {
+// Tells the reader's own moves of the page from ours and the browser's. While it is `held`, none is the reader's.
+function readerOf(session: HTMLElement, held: () => boolean) {
   // How tall the session and what shows of the page are, as one value to compare.
   const sizesNow = () => `${session.offsetHeight} in ${tokenNumber("--visible-height")}`;
   let stood = window.scrollY;
@@ -154,7 +148,7 @@ function readerOf(session: HTMLElement, clock: Clock) {
   const touched = () => {
     lastTouched = clock.now();
   };
-  const moveIsOurs = () => {
+  const standsHere = () => {
     stood = window.scrollY;
     sizes = sizesNow();
   };
@@ -163,24 +157,28 @@ function readerOf(session: HTMLElement, clock: Clock) {
     window.addEventListener(touch, touched, { passive: true, signal: heard.signal });
   }
   return {
-    // How far down, in CSS pixels, the reader moved the page since the last call here or to moveIsOurs.
+    // How far down, in CSS pixels, the reader moved the page since this was last asked.
     moved: () => {
       const by = window.scrollY - stood;
-      // As sizes change, the browser itself moves a page left past its end back to it.
-      if (sizesNow() !== sizes) {
-        moveIsOurs();
+      // As sizes change, the browser itself moves a page left past its end back to it. Under what is open over the page,
+      // Safari may move it for the keyboard.
+      if (held() || sizesNow() !== sizes) {
+        standsHere();
         return 0;
       }
       // A slow finger moves it less than a pixel a frame, so its moves add up until they count.
       if (Math.abs(by) < 1) {
         return 0;
       }
-      moveIsOurs();
+      standsHere();
       touched();
       return by;
     },
-    // The page stands where it now does by no move of the reader's.
-    moveIsOurs,
+    // Scrolls the page down by `by` CSS pixels for the reader.
+    takenOn: (by: number) => {
+      window.scrollBy(0, by);
+      standsHere();
+    },
     lastTouched: () => lastTouched,
     leave: () => heard.abort(),
   };

@@ -1,6 +1,5 @@
-"""`tests <name>...` runs the Tests named. `all-but-screens`, for GitHub's workflow alone, runs every one but the Screens'.
-Both say how each test file, Screen and failure went as it comes, and fail when a test fails or the run hits its Hang
-stop."""
+"""`tests <name>...` runs the Tests named. `all`, for GitHub's workflow alone, runs every one but the iPhone's. Both say
+how each test file and failure went as it comes, and fail when a test fails or the run hits its Hang stop."""
 
 import ast
 import json
@@ -12,7 +11,6 @@ import subprocess
 import sys
 import time
 from dataclasses import dataclass
-from functools import cache
 from pathlib import Path
 
 from checkout import ROOT, SEAM_TEST, kept_files
@@ -23,13 +21,10 @@ HANG_STOP_SECONDS = 10 * 60
 # Stopping a test runner takes seconds, so one still going half a minute after Ctrl-C is stuck in stopping too.
 STOP_GRACE_SECONDS = 30
 
+# The simulated iPhone is only on the Mac.
+ON_THE_IPHONE = "src/voicewell/test_on_the_mac.py"
+
 VITEST = str(ROOT / "node_modules/.bin/vitest")
-# The one test file that tests Screens, each by its name.
-SCREENS_FILE = "phone_page/page.drawn.test.ts"
-# Names for it the Screens to test, one a line; it tests every one when unset.
-SCREENS_SETTING = "VOICEWELL_DRAWING_SCREENS"
-# Has scripts/running_tests/vitest_progress.mjs say each test as it passes, for the file whose tests each take a while.
-EACH_PASS_SETTING = "VOICEWELL_SAYS_EACH_PASS"
 
 
 @dataclass(frozen=True)
@@ -53,15 +48,8 @@ class SomeTests:
     tests: tuple[Test, ...]
 
 
-@dataclass(frozen=True)
-class SomeScreens:
-    """The Screens picked, one at least, by name."""
-
-    names: tuple[str, ...]
-
-
 # What to run of one test file.
-type Picked = WholeFile | SomeTests | SomeScreens
+type Picked = WholeFile | SomeTests
 
 
 class Refused(Exception):
@@ -72,18 +60,6 @@ def test_files() -> list[str]:
     """Every test file git would keep, the Python ones first."""
     tests = [path for path in kept_files() if SEAM_TEST.search(path)]
     return sorted(tests, key=lambda path: (not path.endswith(".py"), path))
-
-
-@cache
-def every_screen() -> tuple[str, ...]:
-    """Every Screen's name, as the Harness lists them."""
-    asked = """
-const { runnerImport } = await import("vite");
-const { module } = await runnerImport("./phone_page/harness/src/harness.ts");
-console.log(JSON.stringify(module.SCREENS));
-process.exit();"""
-    listed = subprocess.run(["node", "-e", asked], cwd=ROOT, stdout=subprocess.PIPE, text=True, check=True).stdout
-    return tuple(str(name) for name in json.loads(listed))
 
 
 def tests_in(files: list[str]) -> list[Test]:
@@ -129,17 +105,9 @@ def picked(names: list[str]) -> dict[str, Picked]:
             within = path
             picks[path] = WholeFile()
             continue
-        if within in (None, SCREENS_FILE) and name in every_screen():
-            picks[SCREENS_FILE] = with_screen(picks.get(SCREENS_FILE), name)
-            continue
         tests = one_files_tests(name, tests_in([within] if within else files), within, files)
         picks[tests[0].file] = with_tests(picks.get(tests[0].file), tests)
     return picks
-
-
-def with_screen(before: Picked | None, name: str) -> SomeScreens:
-    """The Screen `name` beside those picked `before`."""
-    return SomeScreens((*(before.names if isinstance(before, SomeScreens) else ()), name))
 
 
 def with_tests(before: Picked | None, tests: list[Test]) -> SomeTests:
@@ -163,8 +131,6 @@ def one_files_tests(part: str, tests: list[Test], within: str | None, files: lis
             f'"{part}" is in the names of tests in {len(holding)} files:\n{counted}\n'
             f'Give more of the name, or the file before it: scripts/test {holding[0]} "{part}"'
         )
-    if holding == [SCREENS_FILE]:
-        raise Refused(f'"{part}" is only in what is tested with a Screen: name a whole Screen.\n{screens_named()}')
     return matching
 
 
@@ -172,19 +138,12 @@ def what_can_be_named(files: list[str]) -> str:
     return "\n".join(
         [
             "Name one or more of:",
-            '  a Screen, by its whole name: scripts/test "Host at Start"',
             '  part of a test\'s name: scripts/test "<part>"',
             f'  part of a test\'s name in one file: scripts/test {files[0]} "<part>"',
-            f"  every Screen, only when a change touches them all: scripts/test {SCREENS_FILE}",
             "  a test file:",
-            *(f"    {file}" for file in files if file != SCREENS_FILE),
-            screens_named(),
+            *(f"    {file}" for file in files),
         ]
     )
-
-
-def screens_named() -> str:
-    return "\n".join(["The Screens are:", *(f"  {screen}" for screen in every_screen())])
 
 
 def run(picks: dict[str, Picked]) -> int:
@@ -211,14 +170,7 @@ def run(picks: dict[str, Picked]) -> int:
 def run_until_hang_stop(file: str, its: Picked, hang_stop_at: float) -> bool | None:
     """Whether what was picked of one test file passes, its test runner saying each failure as it comes; None if it
     was still running at the Hang stop, and so was stopped, as by Ctrl-C."""
-    ours = {SCREENS_SETTING, EACH_PASS_SETTING}
-    surroundings = {name: value for name, value in os.environ.items() if name not in ours}
-    if file == SCREENS_FILE:
-        surroundings[EACH_PASS_SETTING] = "1"
-    if isinstance(its, SomeScreens):
-        surroundings[SCREENS_SETTING] = "\n".join(its.names)
-    command = command_of(file, its)
-    with subprocess.Popen(command, cwd=ROOT, env=surroundings) as process:
+    with subprocess.Popen(command_of(file, its), cwd=ROOT) as process:
         try:
             return process.wait(timeout=max(hang_stop_at - time.monotonic(), 0)) == 0
         except subprocess.TimeoutExpired:
@@ -241,8 +193,6 @@ def command_of(file: str, its: Picked) -> list[str]:
             return [*pytest, *(test.picked_by for test in tests)]
         case SomeTests(tests):
             return [*vitest, f"--testNamePattern=^(?:{'|'.join(re.escape(test.picked_by) for test in tests)})$"]
-        case SomeScreens():
-            return vitest
 
 
 def say(said: str) -> None:
@@ -260,13 +210,13 @@ def as_duration(seconds: float) -> str:
 
 if __name__ == "__main__":
     match sys.argv[1:]:
-        case ["all-but-screens"]:
+        case ["all"]:
             if platform.system() == "Darwin":
                 sys.exit("Only GitHub runs this. Name what your change touches: scripts/test says what can be named.")
-            with a_run(started_as(), say):
-                sys.exit(run({file: WholeFile() for file in test_files() if file != SCREENS_FILE}))
+            with a_run(started_as()):
+                sys.exit(run({file: WholeFile() for file in test_files() if file != ON_THE_IPHONE}))
         case ["tests", *names]:
-            with a_run(started_as(), say):
+            with a_run(started_as()):
                 try:
                     picks = picked(names)
                 except Refused as refused:
@@ -274,4 +224,4 @@ if __name__ == "__main__":
                     sys.exit(2)
                 sys.exit(run(picks))
         case _:
-            sys.exit("Usage: check_runs.py tests <name>... | all-but-screens")
+            sys.exit("Usage: check_runs.py tests <name>... | all")

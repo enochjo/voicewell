@@ -11,10 +11,10 @@ export type Asked<Name extends AskName = AskName> = OneIn<(typeof asks)[Name]["a
 /** @public What the Front desk may answer it. */
 export type AnswerTo<Name extends AskName> = OneIn<(typeof asks)[Name]["answers"]>;
 
-/** @public How long the Front desk, or a session, has to answer, in seconds, before the page takes it as unreached. Guessed. */
+/** How long the Front desk, or a session, has to answer, in seconds, before the page takes it as unreached. Guessed. */
 export const ANSWERED_WITHIN = 15;
 
-/** @public Ask the Front desk in `after` seconds. Its answer, or that none came in time, comes back as Answered. */
+/** Ask the Front desk in `after` seconds. Its answer, or that none came in time, comes back as Answered. */
 export interface AskEffect {
   readonly kind: "ask_front_desk";
   readonly asked: Asked;

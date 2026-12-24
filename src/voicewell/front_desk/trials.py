@@ -14,7 +14,7 @@ import tempfile
 from base64 import b64encode
 from collections.abc import Mapping
 from concurrent.futures import ProcessPoolExecutor
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime, timedelta
 from decimal import ROUND_HALF_UP, Decimal
 from pathlib import Path
@@ -22,46 +22,33 @@ from random import Random
 from typing import TYPE_CHECKING
 
 import httpx2
-from starlette.types import ASGIApp
 
 from voicewell.front_desk.accounts.google import GoogleAccount
-from voicewell.front_desk.accounts.google.fake import FakeGoogleSignIn
-from voicewell.front_desk.command import desk_command
-from voicewell.front_desk.credits.stripe.fake import FakeStripe
 from voicewell.front_desk.credits.tabs import Receipt
-from voicewell.front_desk.main import STRIPE_PATH, Outside, assembled
-from voicewell.front_desk.sessions import (
-    GivenToSessions,
-    OnItsWay,
-    Ready,
-    SessionOver,
-    StartFailed,
-    YourSession,
-)
-from voicewell.front_desk.sessions.cloudflare.fake import FakeCloudflare
+from voicewell.front_desk.faked import FakedVoicewell, Line
+from voicewell.front_desk.main import STRIPE_PATH
+from voicewell.front_desk.sessions import OnItsWay, Ready, SessionOver, StartFailed, YourSession
 from voicewell.front_desk.website import asks
 from voicewell.front_desk.website.asks import Ask
-from voicewell.gpus import Card, GpuState, RentedGpu, RunPodFailed
-from voicewell.gpus.runpod.fake import FakeGpu, FakeRunPod, Trouble
+from voicewell.gpus import LEFT_OUT_FOR, Card, GpuState, RentedGpu, RunPodFailed
+from voicewell.gpus.runpod.fake import FakeGpu, Trouble
 from voicewell.shared.clock.stepped import SteppedClock
 from voicewell.shared.desk_link import EnrolledVoice, HaikuUse, Orders, SessionOrder, keep_calling_in
 from voicewell.shared.desk_link.adapter import FrontDeskOverTheWeb
-from voicewell.shared.home_shelf.fake import FakeHomeShelf
 from voicewell.shared.settings import read_settings
 from voicewell.shared.wire import read_any_version, written
 
 if TYPE_CHECKING:
     from _typeshed import DataclassInstance
 
-ADDRESS = "https://desk.test"
 CARDS = (
     Card("NVIDIA RTX A4000", Decimal("0.25"), 16, "NVIDIA"),
     Card("NVIDIA RTX A5000", Decimal("0.5774404761904761904761904762"), 24, "NVIDIA"),
     Card("NVIDIA L4", Decimal("0.98"), 24, "NVIDIA"),
 )
 MINUTE = timedelta(minutes=1)
-# The longest RunPod leaves out a GPU that runs, less than the 2 minutes it is given.
-LEFT_OUT_AT_MOST = 100
+# The longest RunPod leaves out a GPU that runs, with time left to look for it again. Guessed.
+LEFT_OUT_AT_MOST = LEFT_OUT_FOR - timedelta(seconds=20)
 # Within this of a session's end its GPU is gone, while nothing fails: a minute to hear so, half a minute to leave, and the
 # rest for RunPod to list it and to answer.
 GONE_WITHIN = timedelta(minutes=5)
@@ -105,15 +92,16 @@ class MadeUpSession:
     haiku: HaikuUse = HaikuUse("claude-haiku-5-5", 0, 0)
 
 
-class Evening:
+class Evening(FakedVoicewell):
     """One evening at the Front desk, on a clock of its own, its every chance following from its `number`. `faults` says what
     went wrong that never may, and `story` what happened."""
 
     def __init__(self, number: int, disk: Path) -> None:
+        self._clock = SteppedClock.settling()
+        super().__init__(self._clock, disk, self._session)
         self.faults: list[str] = []
         self.story: list[str] = []
         self._random = Random(number)
-        self._clock = SteppedClock.settling()
         # How often this evening an ask is lost on its way, or its answer is, and how often a session fails by itself.
         self._lost = self._random.choice((0, 0.02, 0.1, 0.25))
         self._fails = self._random.choice((0, 0.1, 0.4))
@@ -140,38 +128,21 @@ class Evening:
         # Which one serves behind each tunnel.
         self._serving: dict[str, str] = {}
         self._invites: list[str] = []
-        # The Front desk, while it is up.
-        self._desk: ASGIApp | None = None
-        self._google = FakeGoogleSignIn("client")
-        self._stripe = FakeStripe(test_mode=False)
-        self._runpod = FakeRunPod(self._clock, CARDS, program=self._session)
-        self._runpod.has_free = lambda _card: self._calm or self._random.random() < 0.8
-        self._runpod.trouble = self._runpods_trouble
-        self._runpod.takes = lambda _ask: self._takes(self._slow)
-        self._runpod.shows = self._shown
+        self.runpod.cards_offered = list(CARDS)
+        self.runpod.has_free = lambda _card: self._calm or self._random.random() < 0.8
+        self.runpod.trouble = self._runpods_trouble
+        self.runpod.takes = lambda _ask: self._takes(self._slow)
+        self.runpod.shows = self._shown
         # Each GPU's spells of being left out of RunPod's list, or shown as stopped, though it runs.
         self._spells: dict[str, list[tuple[datetime, datetime, bool]]] = {}
-        self._cloudflare = FakeCloudflare(self._clock)
-        self._cloudflare.fails = lambda: not self._calm and self._random.random() < 0.04
-        self._cloudflare.takes = lambda: self._takes(slow=0.05)
-        self._cloudflare.serves = self._reached
-        self._outside = Outside(
-            clock=self._clock,
-            runpod=self._runpod,
-            cloudflare=self._cloudflare,
-            google=self._google,
-            stripe=self._stripe,
-            shelf=FakeHomeShelf(self._clock),
-            disk=disk,
-            phone_page=disk,
-            owner_email="owner@voicewell.test",
-            given_to_sessions=GivenToSessions(ADDRESS, "anthropic-key", "hf-token"),
-        )
+        self.cloudflare.fails = lambda: not self._calm and self._random.random() < 0.04
+        self.cloudflare.takes = lambda: self._takes(slow=0.05)
+        self.cloudflare.serves = self._reached
 
     async def play(self) -> int:
         """Plays the evening to its end, and says how many GPUs it rented."""
         await self._clock.run_until(self._evening())
-        return len(self._runpod.gpus)
+        return len(self.runpod.gpus)
 
     async def _evening(self) -> None:
         desk = asyncio.create_task(self._front_desk())
@@ -179,26 +150,25 @@ class Evening:
         await asyncio.gather(*(self._host(host) for host in self._hosts))
         self._tell("everyone goes home, and nothing fails any more")
         self._calm = True
-        self._stripe.unreachable = self._stripe.loses_answers = False
+        self.stripe.unreachable = self.stripe.loses_answers = False
         # Long enough for the longest session to end itself, and for the hourly sweep after it.
         await self._clock.sleep(timedelta(hours=4).total_seconds())
         await self._check()
         for task in (desk, *others):
             task.cancel()
         await asyncio.gather(desk, *others, return_exceptions=True)
+        await self.closes()
 
     # What goes wrong outside.
 
     async def _front_desk(self) -> None:
         """Serves the Front desk, stopping it at any moment and starting it again on the same disk."""
         while True:
-            desk = assembled(self._outside)
-            self._desk = desk.web_app()
-            async with desk.running():
-                await self._clock.sleep(self._random.expovariate(1 / self._stays_up))
-                if self._calm:
-                    await asyncio.Event().wait()
-                self._desk = None
+            await self.opens()
+            await self._clock.sleep(self._random.expovariate(1 / self._stays_up))
+            if self._calm:
+                return
+            await self.closes()
             down = self._random.uniform(1, 40) if self._random.random() < 0.7 else self._random.uniform(40, 400)
             self._out.append((self._clock.now(), self._clock.now() + timedelta(seconds=down)))
             self._tell(f"the Front desk stops for {down:.0f} s")
@@ -211,13 +181,13 @@ class Evening:
             await self._clock.sleep(self._random.expovariate(1 / 2400))
             if self._calm:
                 return
-            self._stripe.unreachable, self._stripe.loses_answers = self._random.choice(((True, False), (False, True)))
+            self.stripe.unreachable, self.stripe.loses_answers = self._random.choice(((True, False), (False, True)))
             away = self._random.uniform(5, 360)
             self._runpod_back_at = self._clock.now() + timedelta(seconds=away)
             self._out.append((self._clock.now(), self._runpod_back_at))
             self._tell(f"RunPod and Stripe are out of reach for {away:.0f} s")
             await self._clock.sleep(away)
-            self._stripe.unreachable = self._stripe.loses_answers = False
+            self.stripe.unreachable = self.stripe.loses_answers = False
 
     def _runpods_trouble(self, ask: str) -> Trouble | None:
         if self._calm:
@@ -245,7 +215,7 @@ class Evening:
             self._spells[gpu.gpu] = [
                 (
                     start,
-                    start + timedelta(seconds=self._random.uniform(5, LEFT_OUT_AT_MOST)),
+                    start + timedelta(seconds=self._random.uniform(5, LEFT_OUT_AT_MOST.total_seconds())),
                     self._random.random() < 0.6,
                 )
                 for start in starts
@@ -256,7 +226,7 @@ class Evening:
                 self._spells[gpu.gpu].append((gpu.rented_at, listed_at, True))
         for start, end, left_out in self._spells[gpu.gpu]:
             if start <= self._clock.now() < end:
-                return None if left_out else RentedGpu(**{**vars(gpu), "state": GpuState.STOPPED})
+                return None if left_out else replace(gpu, state=GpuState.STOPPED)
         return gpu
 
     def _reached(self, name: str) -> bool:
@@ -269,15 +239,14 @@ class Evening:
         return True
 
     async def carried(self, request: httpx2.Request) -> httpx2.Response:
-        """The Front desk's answer to `request`, unless either is lost on its way."""
+        """The Front desk's answer to `request`, unless either is lost on its way, or it breaks a promise, which is told."""
         asked_lost, answer_lost = (not self._calm and self._random.random() < self._lost for _ in range(2))
-        if self._desk is None or asked_lost:
+        if not self.is_open or asked_lost:
             await self._clock.sleep(self._random.choice((0.1, 10)))
-            raise httpx2.ConnectError("the made-up line lost the ask")
+            raise httpx2.ConnectError("the ask was lost")
         asked_at = self._clock.now()
         try:
-            answer = await httpx2.ASGITransport(self._desk).handle_async_request(request)
-            await answer.aread()
+            answer = await super().carried(request)
         except Exception as failed:  # noqa: BLE001 - whatever it is, the Front desk failed an ask, which is told
             self._fault(f"the Front desk failed {request.url.path}: {failed!r}")
             return httpx2.Response(500)
@@ -287,7 +256,7 @@ class Evening:
         if self._clock.now() != asked_at:
             self._fault(f"{request.url.path} kept its asker waiting on the network")
         if answer_lost:
-            raise httpx2.ReadTimeout("the made-up line lost the answer")
+            raise httpx2.ReadTimeout("the answer was lost")
         return answer
 
     # A session, on its rented GPU.
@@ -296,7 +265,7 @@ class Evening:
         """What runs on the GPU given `settings`: the start script, then the session, which may fail at any moment."""
         order = read_settings(settings, SessionOrder)
         session = self._sessions[order.host_key]
-        name = next(gpu.name for gpu in self._runpod.gpus if gpu.settings["SESSION_SECRET"] == order.session_secret)
+        name = next(gpu.name for gpu in self.runpod.gpus if gpu.settings["SESSION_SECRET"] == order.session_secret)
         try:
             await self._clock.sleep(self._random.uniform(10, 60))
             if not await self._code_fetched(settings):
@@ -325,16 +294,16 @@ class Evening:
         name, value = settings["CODE_HEADER"].split(": ")
         for wait in (1, 2, 4, 8, 16, 32):
             with contextlib.suppress(httpx2.TransportError):
-                async with httpx2.AsyncClient(transport=Line(self)) as client:
-                    if (await client.get(settings["CODE_ADDRESS"], headers={name: value})).status_code == 200:
-                        return True
+                asked = httpx2.Request("GET", settings["CODE_ADDRESS"], headers={name: value})
+                if (await Line(self).handle_async_request(asked)).status_code == 200:
+                    return True
             await self._clock.sleep(wait)
         return False
 
     async def _serves(self, name: str, order: SessionOrder, session: MadeUpSession) -> None:
         """The session itself, from when it can let Phones in until it has ended and saved its voices, or failed."""
         ended = self._running[order.host_key] = asyncio.get_running_loop().create_future()
-        alone = False
+        line = Line(self)
 
         def told(orders: Orders) -> None:
             if orders.end and not ended.done():
@@ -342,7 +311,7 @@ class Evening:
                 self._tell(f"{name} is told to end")
                 ended.set_result(self._clock.now())
 
-        front_desk = FrontDeskOverTheWeb(order, lambda: Line(self, cut=alone))
+        front_desk = FrontDeskOverTheWeb(order, lambda: line)
         calling = asyncio.create_task(keep_calling_in(front_desk, self._clock, lambda: session.haiku, ended, told))
         try:
             ends_itself_at = self._clock.now() + timedelta(minutes=self._random.expovariate(1 / 60))
@@ -365,9 +334,9 @@ class Evening:
                         self._tell(f"{name} fails")
                         return
                     # The road to the Front desk is gone, or back, and the session runs on.
-                    session.was_alone, alone = True, not alone
+                    session.was_alone, line.cut = True, not line.cut
                     fails_at += timedelta(minutes=self._random.uniform(1, 30))
-                    self._tell(f"{name} is {'cut off from' if alone else 'back with'} the Front desk")
+                    self._tell(f"{name} is {'cut off from' if line.cut else 'back with'} the Front desk")
             session.ended_at = ended.result()
             heard, _ = await asyncio.wait(
                 (calling, asyncio.ensure_future(self._clock.sleep(240))), return_when="FIRST_COMPLETED"
@@ -384,7 +353,7 @@ class Evening:
     async def _host(self, host: Host) -> None:
         """One Host's evening: some money, and a few sessions, sometimes one after another in several Groups."""
         while not host.sign_in:
-            shown = await self._insisted(asks.SIGN_IN, asks.SignIn(self._google.signed(host.person)))
+            shown = await self._insisted(asks.SIGN_IN, asks.SignIn(self.google.signed(host.person)))
             host.sign_in = shown.sign_in if isinstance(shown, asks.AccountShown) else ""
         while not (await self._account(host)).groups:
             await self._asked(asks.MAKE_GROUP, asks.MakeGroup(host.sign_in, f"Group of {host.person.name}"))
@@ -471,14 +440,13 @@ class Evening:
         opened = await self._insisted(asks.BUY, asks.Buy(host.sign_in, self._random.randint(0, 3)))
         assert isinstance(opened, asks.CheckoutOpened)
         await self._clock.sleep(self._random.uniform(5, 100))
-        cents = self._stripe.checkouts[opened.address][1]
-        body, headers = self._stripe.pay(opened.address, fee_cents=100)
+        cents = self.stripe.checkouts[opened.address][1]
+        body, headers = self.stripe.pay(opened.address, fee_cents=100)
         told = 0
         # Stripe tells of a payment until it is answered, and sometimes once more.
         while told < self._random.randint(1, 2):
             with contextlib.suppress(httpx2.TransportError):
-                async with httpx2.AsyncClient(base_url=ADDRESS, transport=Line(self)) as client:
-                    told += (await client.post(STRIPE_PATH, content=body, headers=headers)).status_code == 200
+                told += (await Line(self).asks("POST", STRIPE_PATH, body, headers)).status_code == 200
             await self._clock.sleep(5)
         # What is left after the fee and the Cut of a tenth.
         host.given += (cents - 100) * 9 // 10
@@ -496,34 +464,31 @@ class Evening:
                     if (host := self._random.choice(self._hosts)).sign_in:
                         self._gift(host, self._random.choice((5, 50, 500)))
                 case "cap":
-                    self._scripts_desk("cap", str(self._random.randint(1, 5)))
+                    self.owner_runs("cap", str(self._random.randint(1, 5)))
                 case "end":
                     self._owner_ends_one()
                 case "look":
                     for words in (["accounts"], ["voices"], ["log"]):
                         with contextlib.suppress(SystemExit):
-                            self._scripts_desk(*words)
+                            self.owner_runs(*words)
 
     def _owner_ends_one(self) -> None:
-        listed = re.findall(r"Session (\d+): (.*), hosted by (\S+), started", self._scripts_desk("sessions"))
+        listed = re.findall(r"Session (\d+): (.*), hosted by (\S+), started", self.owner_runs("sessions"))
         if not listed:
             return
         number, group, email = self._random.choice(listed)
         started = [one for one in self._sessions.values() if (one.group, one.host.person.email) == (group, email)]
         # Which one it is isn't known while a page still waits to hear whether it started another.
         if all(one.hosted for one in started):
-            self._scripts_desk("end", number)
+            self.owner_runs("end", number)
             started[-1].end_asked_at = started[-1].end_asked_at or self._clock.now()
             started[-1].end_answered_at = started[-1].end_answered_at or self._clock.now()
             self._tell(f"the owner ends session {number}, of {group}")
 
     def _gift(self, host: Host, cents: int) -> None:
-        self._scripts_desk("gift", host.person.email, f"{cents / 100:.2f}", "for", "the", "evening")
+        self.owner_runs("gift", host.person.email, f"{cents / 100:.2f}", "for", "the", "evening")
         host.given += cents
         host.money_came_at = self._clock.now()
-
-    def _scripts_desk(self, *words: str) -> str:
-        return desk_command(words, assembled(self._outside))
 
     async def _account(self, host: Host) -> asks.AccountShown:
         shown = await self._insisted(asks.SEE_ACCOUNT, asks.SeeAccount(host.sign_in))
@@ -539,8 +504,7 @@ class Evening:
     async def _asked[Asked: DataclassInstance, Answer](self, ask: Ask[Asked, Answer], asked: Asked) -> Answer | None:
         """What a page is answered that makes `ask` once, or None when that gets lost."""
         try:
-            async with httpx2.AsyncClient(base_url=ADDRESS, transport=Line(self)) as client:
-                answer = await client.post(ask.path, content=written(asked))
+            answer = await Line(self).asks("POST", ask.path, written(asked))
         except httpx2.TransportError:
             return None
         if answer.status_code != 200:
@@ -550,13 +514,13 @@ class Evening:
     # What never may be, whatever happened.
 
     async def _check(self) -> None:
-        for gpu in self._runpod.still_rented:
+        for gpu in self.runpod.still_rented:
             self._fault(f"the GPU {gpu.name} is rented for ever")
-        for name in self._cloudflare.tunnels:
+        for name in self.cloudflare.tunnels:
             self._fault(f"the tunnel {name} is left for ever")
         paid: dict[str, int] = {host.sign_in: 0 for host in self._hosts}
         for key, session in self._sessions.items():
-            gpus = [gpu for gpu in self._runpod.gpus if gpu.settings["HOST_KEY"] == key]
+            gpus = [gpu for gpu in self.runpod.gpus if gpu.settings["HOST_KEY"] == key]
             on = await self._insisted(asks.FOLLOW_START, asks.FollowStart(key))
             if not isinstance(on, SessionOver | StartFailed):
                 self._fault(f"a session of {session.group} is never over")
@@ -642,7 +606,7 @@ class Evening:
             self._fault(f"{host.person.name} still can't be refunded")
             return
         await self._clock.sleep(60)
-        refunded = sum(sum(self._stripe.refunds.get(payment, ())) for payment in host.payments)
+        refunded = sum(sum(self.stripe.refunds.get(payment, ())) for payment in host.payments)
         if _cents(shown.credits) != host.given - paid - refunded:
             self._fault(
                 f"{host.person.name} got {host.given}, paid {paid} and was refunded {refunded} cents, but holds {shown.credits}"
@@ -660,19 +624,6 @@ class Evening:
     def _fault(self, what: str) -> None:
         self.faults.append(what)
         self._tell(f"FAULT: {what}")
-
-
-class Line(httpx2.AsyncBaseTransport):
-    """A line to the Front desk of `evening`, on which asks and answers get lost, all of them while `cut`."""
-
-    def __init__(self, evening: Evening, *, cut: bool = False) -> None:
-        self._evening = evening
-        self._cut = cut
-
-    async def handle_async_request(self, request: httpx2.Request) -> httpx2.Response:
-        if self._cut:
-            raise httpx2.ConnectError("the made-up line is cut")
-        return await self._evening.carried(request)
 
 
 def _cents(worded: str) -> int:

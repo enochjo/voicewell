@@ -4,7 +4,7 @@ the session's clock; a Local speaker is its Phone, by name, and its Diarizer spe
 from dataclasses import dataclass
 from typing import Literal
 
-from voicewell.session.transcript.changes import Word
+from voicewell.session.transcript.changes import Line, Word
 from voicewell.session.transcript.word_scorer import HeardWord
 
 
@@ -63,13 +63,21 @@ class SpeakerDecided:
 
 
 @dataclass(frozen=True)
+class LeftBy:
+    """The Local speaker a voice was left empty by."""
+
+    phone: str
+    speaker: int
+
+
+@dataclass(frozen=True)
 class VoicesMerged:
-    """The voice `merged` became part of `into`, as a person gave both one name, or, unless `named_alike`, as the last Local
-    speaker in it had just been put in the other."""
+    """The voice `merged` became part of `into`, as `left_by`, the last Local speaker in it, was put in the other, or, with None,
+    as a person gave both one name."""
 
     merged: VoiceThen
     into: VoiceThen
-    named_alike: bool
+    left_by: LeftBy | None
 
 
 @dataclass(frozen=True)
@@ -191,9 +199,9 @@ type Cut = Paused | TooLong | CutShort
 
 @dataclass(frozen=True)
 class LineSaved:
-    """The line `line` was saved, as `why` says."""
+    """`line` was saved, as `why` says."""
 
-    line: int
+    line: Line
     why: Cut
 
 

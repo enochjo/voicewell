@@ -22,7 +22,7 @@ export function BecomeAMember({
   }
   const ready = signIn.kind === "signed_in" && shown.kind !== "asking";
   return (
-    <RowSays line={membershipOffer} note={shown.kind === "offered" ? null : shown.text}>
+    <RowSays line={membershipOffer} note={shown.note}>
       {shown.kind === "member" ? (
         then
       ) : signIn.kind === "signed_out" ? (

@@ -13,7 +13,7 @@ export function Panel<Name extends string>({
 }: {
   readonly open: Name | null;
   readonly holds: Readonly<Record<Name, ReactNode>>;
-  readonly chosen: Partial<Readonly<Record<Name, string | null>>>;
+  readonly chosen: Partial<Readonly<Record<Name, string | number | null>>>;
 }) {
   const surface = useRef<HTMLDivElement>(null);
   const held = useRef<HTMLDivElement>(null);

@@ -5,11 +5,12 @@ import type { Place } from "../core/place";
 import { startUpShown } from "../core/start_up";
 import { FOLDS, GIVES_WAY, type Timed, useChanged, useKeptUntilGone, useSent } from "../look/motion";
 import { tokenNumber } from "../look/token_values";
-import { useClock, usePage } from "../world/page_given";
+import { clock } from "../world/clock";
+import { usePage } from "../world/page_given";
 import "./start_up.css";
 
 // Between two looks at how far the start has got, the bar fills on at one speed.
-const FILLS: Timed = { lasts: "--motion-fill", eases: "steady", forGood: true };
+const FILLS: Timed = { lasts: "--motion-fill", eases: "steady" };
 // The bar grows up into the button. The words over it go first, and the button's own come last.
 const GROWS: Timed = { lasts: "--motion-grow", eases: "growing" };
 const SAYS_ITS_OWN: Timed = { lasts: "--motion-take-over", waits: "--motion-grown-enough", eases: "gently" };
@@ -18,7 +19,7 @@ const fillStep = () => tokenNumber("--fill-step");
 
 /** How the start `place` waits on is going, then Join session once it is ready. It folds away once nothing is waited on. */
 export function StartUp({ place }: { readonly place: Place }) {
-  const [kept, gone] = useKeptUntilGone(startUpShown(place, useClock().now()));
+  const [kept, gone] = useKeptUntilGone(startUpShown(place, clock.now()));
   // Drawn afresh for each start, so nothing of the last one shows.
   return kept === null ? null : <Foot place={place} foldedAway={gone} />;
 }
@@ -26,10 +27,6 @@ export function StartUp({ place }: { readonly place: Place }) {
 // The Bubble's foot while `place` waits. It folds away after that, and is then `foldedAway`.
 function Foot({ place, foldedAway }: { readonly place: Place; readonly foldedAway: () => void }) {
   const { happened } = usePage();
-  const clock = useClock();
-  // A bar no one has seen yet, as the session was ready at once, needn't grow.
-  const drawnAt = useRef(clock.now());
-  const grows = clock.now() > drawnAt.current ? GROWS : null;
   const surface = useRef<HTMLDivElement>(null);
   const held = useRef<HTMLDivElement>(null);
   const words = useRef<HTMLDivElement>(null);
@@ -49,9 +46,9 @@ function Foot({ place, foldedAway }: { readonly place: Place; readonly foldedAwa
     const lookedAgain = () => setLooks((times) => times + 1);
     lookedAgain();
     return clock.every(fillStep(), lookedAgain);
-  }, [clock, ready, waits]);
-  useChanged(words, "opacity", grows && GIVES_WAY, [ready]);
-  useChanged(label, "opacity", grows && SAYS_ITS_OWN, [ready]);
+  }, [ready, waits]);
+  useChanged(words, "opacity", GIVES_WAY, [ready]);
+  useChanged(label, "opacity", SAYS_ITS_OWN, [ready]);
   useSent(() => [[surface.current, "top", held.current]], waits ? null : FOLDS, foldedAway);
   if (shown === null) {
     return null;
@@ -73,9 +70,9 @@ function Foot({ place, foldedAway }: { readonly place: Place; readonly foldedAwa
             type="button"
             className={ready ? "join-button ready" : "join-button"}
             inert={!ready}
-            onClick={() => happened({ kind: "record_tapped" })}
+            onClick={() => happened({ kind: "mic_tapped" })}
           >
-            <LoadingBar ready={ready} filled={filled} grows={grows} />
+            <LoadingBar ready={ready} filled={filled} />
             <span className="join-label" ref={label}>
               Join session
             </span>
@@ -86,35 +83,26 @@ function Foot({ place, foldedAway }: { readonly place: Place; readonly foldedAwa
   );
 }
 
-// The button, `filled` from 0 to 1, showing only its lowest edge until `ready`, then growing as `grows` says, or at once.
-// It stays still: what cuts it off slides up, and each corner goes from the bar's roundness to the button's.
-function LoadingBar({
-  ready,
-  filled,
-  grows,
-}: {
-  readonly ready: boolean;
-  readonly filled: number;
-  readonly grows: Timed | null;
-}) {
+// The button, `filled` from 0 to 1, showing only its lowest edge until `ready`, then growing. It stays still: what cuts it
+// off slides up, and each corner goes from the bar's roundness to the button's.
+function LoadingBar({ ready, filled }: { readonly ready: boolean; readonly filled: number }) {
   const fill = useRef<HTMLSpanElement>(null);
-  useChanged(fill, "transform", ready ? grows : FILLS, [filled, ready]);
-  const growing = { ready, grows };
+  useChanged(fill, "transform", ready ? GROWS : FILLS, [filled, ready]);
   return (
     <>
-      <Growing look="bar-cut" {...growing}>
-        <Growing look="loading-bar" {...growing}>
+      <Growing look="bar-cut" ready={ready}>
+        <Growing look="loading-bar" ready={ready}>
           {/* biome-ignore lint/style/noInlineStyles: only how far the bar is filled, known as the page runs. */}
           <span className="bar-fill" ref={fill} style={{ transform: `scaleX(${filled})` }} />
         </Growing>
       </Growing>
       {/* Over what cuts it, not in it, as a cut between two pixels would leave a line of the button's colour. */}
-      <Growing look="bar-top" {...growing}>
-        <Growing look="bar-corner top-left" {...growing} />
-        <Growing look="bar-corner top-right" {...growing} />
+      <Growing look="bar-top" ready={ready}>
+        <Growing look="bar-corner top-left" ready={ready} />
+        <Growing look="bar-corner top-right" ready={ready} />
       </Growing>
-      <Growing look="bar-corner bottom-left" {...growing} />
-      <Growing look="bar-corner bottom-right" {...growing} />
+      <Growing look="bar-corner bottom-left" ready={ready} />
+      <Growing look="bar-corner bottom-right" ready={ready} />
     </>
   );
 }
@@ -123,16 +111,14 @@ function LoadingBar({
 function Growing({
   look,
   ready,
-  grows,
   children,
 }: {
   readonly look: string;
   readonly ready: boolean;
-  readonly grows: Timed | null;
   readonly children?: ReactNode;
 }) {
   const part = useRef<HTMLSpanElement>(null);
-  useChanged(part, "transform", grows, [ready]);
+  useChanged(part, "transform", GROWS, [ready]);
   return (
     <span className={ready ? `${look} ready` : look} ref={part}>
       {children}

@@ -1,9 +1,6 @@
-# Sourced first by every entry command, from the checkout's root, again doing nothing: it then runs match_lock_files, and
-# needs for each tool outside the lock files. It writes the command's record to voicewell-entry-commands.tsv in the git
-# directory as the command ends, when a command that waited for the Mac says so last, naming whom for.
+# Sourced by every entry command as it starts, from the checkout's root. As the command ends, this says each wait for the
+# Mac, naming whom for, and adds the command's record to voicewell-entry-commands.tsv in the git directory.
 # shellcheck shell=bash
-
-[[ -z ${entry_started:-} ]] || return 0
 
 entry_now() { perl -MTime::HiRes=time -e 'printf "%.2f", time'; }
 
@@ -15,24 +12,16 @@ entry_shared="$(git rev-parse --path-format=absolute --git-common-dir)"
 # The tree the command runs on, as its record names it.
 VOICEWELL_TREE="$(git rev-parse 'HEAD^{tree}')"
 [[ -z "$(git status --porcelain)" ]] || VOICEWELL_TREE+=" with uncommitted changes"
-# A run waiting for the Mac adds a line to this file: its seconds, a tab, and whom it waited for. A command started by
-# another in the same checkout adds its waits to its parent's, which says them.
-entry_waits_above=""
-[[ ${VOICEWELL_WAITS_IN:-} != "$(pwd -P)" ]] || entry_waits_above=${VOICEWELL_WAITS:-}
-VOICEWELL_WAITS=$(mktemp) VOICEWELL_WAITS_IN=$(pwd -P)
-export VOICEWELL_WAITS VOICEWELL_WAITS_IN
-entry_finishers=()
+# Where memory_budget.py adds each wait: its seconds, a tab, and whom it was for.
+VOICEWELL_WAITS=$(mktemp)
+export VOICEWELL_WAITS
 trap 'entry_ends $?' EXIT
 
-# Has the command, as it ends, run `finisher` with its exit status, before its record is written and its waits said.
-entry_finally() { entry_finishers+=("$1"); }
-
 entry_ends() {
-  local status=$1 finisher waited outcome log
-  for finisher in ${entry_finishers[@]+"${entry_finishers[@]}"}; do "$finisher" "$status"; done
+  local status=$1 waited outcome log
   [[ -z $entry_setup_since ]] || entry_setup_ends
   waited=$(awk -F '\t' '{ s += $1 } END { printf "%.2f", s }' "$VOICEWELL_WAITS")
-  if [[ -n $entry_waits_above ]]; then cat "$VOICEWELL_WAITS" >>"$entry_waits_above"; else cut -f 2 "$VOICEWELL_WAITS"; fi
+  cut -f 2 "$VOICEWELL_WAITS"
   rm -f "$VOICEWELL_WAITS"
   outcome="failed (exit $status)"
   ((status != 0)) || outcome=succeeded
@@ -91,21 +80,6 @@ installing through the link would replace the other checkout's. Remove the link 
 it installs this checkout's own in seconds."
   fi
   command -v uv >/dev/null 2>&1 || entry_misses uv
-}
-
-# Ends the command, naming scripts/set-up, when this tool outside the lock files is missing: webkit or gh.
-needs() {
-  entry_setup_begins
-  case $1 in
-    webkit)
-      uv run --locked node -e \
-        'process.exit(require("fs").existsSync(require("playwright").webkit.executablePath()) ? 0 : 1)' \
-        || entry_misses WebKit
-      ;;
-    gh) command -v gh >/dev/null 2>&1 || entry_misses "gh, GitHub's command line," ;;
-    *) entry_refuses "needs knows no tool $1." ;;
-  esac
-  entry_setup_ends
 }
 
 entry_refuses() {

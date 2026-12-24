@@ -1,7 +1,5 @@
-// Vitest's reporter for check_runs.py, beside it: says each failure in full as it happens, each test as it passes
-// where that program sets VOICEWELL_SAYS_EACH_PASS, and what the tests print, then how many tests passed.
-
-const SAYS_EACH_PASS = process.env.VOICEWELL_SAYS_EACH_PASS !== undefined;
+// Vitest's reporter for check_runs.py, beside it: says each failure in full as it happens, and what the tests
+// print, then how many tests passed.
 
 export default class Progress {
   onInit(vitest) {
@@ -23,8 +21,6 @@ export default class Progress {
     if (state === "failed") {
       console.log(`FAILED  ${test.module.relativeModuleId} > ${test.fullName}`);
       this.#said(errors);
-    } else if (SAYS_EACH_PASS) {
-      console.log(`passed  ${test.name}`);
     }
   }
 

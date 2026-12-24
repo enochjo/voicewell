@@ -2,6 +2,7 @@
 of it told to whoever watches."""
 
 import asyncio
+import logging
 from collections.abc import Callable
 
 from voicewell.session.bubbles.events import (
@@ -13,6 +14,8 @@ from voicewell.session.bubbles.events import (
 from voicewell.session.bubbles.translator import ToTranslate, Translation, Translator
 from voicewell.session.watcher import Watcher
 from voicewell.shared.clock import Clock
+
+log = logging.getLogger(__name__)
 
 
 class Asking:
@@ -32,11 +35,16 @@ class Asking:
         translation as soon as it arrives, or None once the translator fails or the time limit passes."""
 
         async def asked() -> None:
-            answered(await self._translated(request, showing))
+            translation = await self._translated(request, showing)
+            try:
+                answered(translation)
+            except Exception:
+                log.exception("A translation couldn't be shown")
+                raise
+            self._out.discard(asking)
 
         asking = asyncio.create_task(asked())
         self._out.add(asking)
-        asking.add_done_callback(self._done)
 
     def unseen(self, request: ToTranslate, translation: Translation) -> None:
         """Tells that `translation`, the answer to `request`, showed nothing."""
@@ -47,12 +55,6 @@ class Asking:
         showing an answer did."""
         while self._out:
             await asyncio.gather(*self._out)
-            # A gather of answers all in answers at once, before their own callbacks have taken them out of `_out`.
-            await asyncio.sleep(0)
-
-    def _done(self, asking: asyncio.Task[None]) -> None:
-        if not asking.cancelled() and asking.exception() is None:
-            self._out.discard(asking)
 
     async def _translated(self, request: ToTranslate, showing: str) -> Translation | None:
         sent = self._clock.now()

@@ -1,7 +1,6 @@
 // The mic of a Phone in its session: turned on and off, and what it hears sent on.
 import { read } from "../world/read";
-import { type ToRecorder, toRecorder } from "../world/session_messages";
-import { ANSWERED_WITHIN } from "./front_desk";
+import { toRecorder } from "../world/session_messages";
 import { chosen, speaking } from "./languages";
 import { hasJoined, type Place, type PlaceOf } from "./place";
 import { assertShowing, connectionAddress, type Handlers, type Step, unchanged } from "./step";
@@ -25,8 +24,6 @@ export function micWanted({ kind }: RecorderPart): boolean {
 
 /** Something that happened to the mic. */
 export type MicHappening =
-  // The person tapped Join session once it was ready, or Turn on mic, to record.
-  | { readonly kind: "record_tapped" }
   // The mic and the audio connection opened, recording at `rate` samples a second from when the page's own clock read
   // `at`, in seconds.
   | { readonly kind: "recorder_started"; readonly rate: number; readonly at: number }
@@ -38,18 +35,11 @@ export type MicHappening =
   | { readonly kind: "recorder_stopped" }
   // The mic heard `samples`, the next stretch since the last: one channel, each from -1 to 1 of its full scale.
   | { readonly kind: "mic_heard"; readonly samples: Float32Array }
-  // The person tapped Mic, to record, or to stop.
+  // The person tapped Join session once it was ready, Turn on mic, or Mic: to record, or to stop.
   | { readonly kind: "mic_tapped" };
 
 /** What the page does on each. */
 export const micHandlers: Handlers<MicHappening> = {
-  record_tapped: (place) => {
-    assertShowing(place, "in_session");
-    if (!["waiting", "ready", "off_but_wanted"].includes(place.recorder.kind)) {
-      throw new Error(`The person tapped to record while the recorder was ${place.recorder.kind}`);
-    }
-    return hasJoined(place) ? startRecording(place) : joinedRecording(place);
-  },
   recorder_started: (place, { rate, at }) => {
     assertRecorder(place, "record_starting");
     return {
@@ -64,12 +54,14 @@ export const micHandlers: Handlers<MicHappening> = {
     };
   },
   recorder_message_arrived: (place, { text, at }) => {
-    const message = read(text, toRecorder);
-    if (message === null) {
+    const check = read(text, toRecorder);
+    if (check === null) {
       return unchanged(place);
     }
     assertRecorder(place, "recording");
-    return afterRecorderTold(place, message, at);
+    // Answered at once, so the round trip measures the network rather than the page.
+    const message = { kind: "timing_check_answered", number: check.number, at } as const;
+    return { place, effects: [{ kind: "tell_session", connection: "audio", message }] };
   },
   recorder_failed: (place) => {
     assertRecorder(place, "record_starting");
@@ -89,28 +81,22 @@ export const micHandlers: Handlers<MicHappening> = {
   },
   mic_tapped: (place) => {
     assertShowing(place, "in_session");
-    return afterMic(place);
+    switch (place.recorder.kind) {
+      case "waiting":
+        return hasJoined(place) ? startRecording(place) : joinedRecording(place);
+      case "ready":
+      case "off_but_wanted":
+        return startRecording(place);
+      case "record_starting":
+        return unchanged(place);
+      case "recording":
+        return {
+          place: { ...place, recorder: { kind: "ready" } },
+          effects: [{ kind: "let_go", connection: "audio" }],
+        };
+    }
   },
 };
-
-// Mic was tapped on `place`. A tap while the mic is still opening for an earlier one waits for it.
-function afterMic(place: PlaceOf<"in_session">): Step {
-  switch (place.recorder.kind) {
-    // The Menu, which holds Mic, comes with joining.
-    case "waiting":
-      throw new Error("The person tapped Mic before joining the session");
-    case "ready":
-    case "off_but_wanted":
-      return startRecording(place);
-    case "record_starting":
-      return unchanged(place);
-    case "recording":
-      return {
-        place: { ...place, recorder: { kind: "ready" } },
-        effects: [{ kind: "let_go", connection: "audio" }],
-      };
-  }
-}
 
 /** A Guest's page on `place` joins its session, telling it the language its person chose, and starts the mic. */
 export function joinedRecording(place: PlaceOf<"in_session">): Step {
@@ -125,7 +111,6 @@ function startRecording(place: PlaceOf<"in_session">): Step {
       {
         kind: "record",
         connection: "audio",
-        within: ANSWERED_WITHIN,
         mic: rawMic,
         address: connectionAddress("audio", place.address),
       },
@@ -136,7 +121,7 @@ function startRecording(place: PlaceOf<"in_session">): Step {
 // The mic with the browser's own clean-up switched off, and no rate asked, so it records at the phone's own.
 const rawMic: MediaTrackConstraints = { echoCancellation: false, noiseSuppression: false, autoGainControl: false };
 
-// The most a sample may be, sent as a signed 16-bit whole number.
+// The mic's full scale, as a signed 16-bit whole number counts it.
 const FULL_SCALE = 32_768;
 
 // `samples`, each from -1 to 1 of the mic's full scale, as the session takes them: signed 16-bit whole numbers, least byte
@@ -148,23 +133,6 @@ function audioFrame(samples: Float32Array): ArrayBuffer {
     frame.setInt16(index * Int16Array.BYTES_PER_ELEMENT, whole, true);
   });
   return frame.buffer;
-}
-
-function afterRecorderTold(place: Place, message: ToRecorder, at: number): Step {
-  switch (message.kind) {
-    // Answered at once, so the round trip measures the network rather than the page.
-    case "timing_check":
-      return {
-        place,
-        effects: [
-          {
-            kind: "tell_session",
-            connection: "audio",
-            message: { kind: "timing_check_answered", number: message.number, at },
-          },
-        ],
-      };
-  }
 }
 
 // A happening for a recorder that is `kind` is a bug at any other time.

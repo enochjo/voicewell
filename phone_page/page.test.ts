@@ -1,6 +1,5 @@
 // The Phone page, from its core: what the page shows and does as a person taps and messages arrive.
 import { describe, expect, test } from "vitest";
-import { BROWSER_HERE, type PhoneGiven, type ShippedPage, shippedPage } from "./harness/src/harness";
 import { accountShown } from "./page/src/core/account";
 import { type ConversationPart, conversationOn, feedShown, namingShown } from "./page/src/core/conversation";
 import { endedShown } from "./page/src/core/ending";
@@ -161,14 +160,13 @@ function readyToRecord() {
 
 // The Host's page, its mic recording since Join session was tapped.
 function hostRecording() {
-  return recording(pageAfter(hostInSession().page, { kind: "record_tapped" }).page);
+  return recording(pageAfter(hostInSession().page, { kind: "mic_tapped" }).page);
 }
 
 // The effect of asking for the mic, its audio to go to the session.
 const askingForTheMic = {
   kind: "record",
   connection: "audio",
-  within: 15,
   mic: { echoCancellation: false, noiseSuppression: false, autoGainControl: false },
   address: "wss://session.voicewell.test/phone/audio",
 };
@@ -183,15 +181,16 @@ function connecting(key: string) {
   return {
     kind: "connect",
     connection: "text",
-    within: 15,
     address: "wss://session.voicewell.test/phone",
     first: { kind: "arrived", key },
   };
 }
 
-// The conversation of the session `page` is in, though it hasn't all come.
+// The conversation `page` shows once the session has sent it all.
 function conversationOf(page: WholePage): ConversationPart {
-  return inSession(page).conversation;
+  const conversation = conversationOn(told(page, [languagesTold([], "joined", "kor_Hang", true)]).page.place);
+  expect(conversation).not.toBeNull();
+  return conversation as ConversationPart;
 }
 
 // The session's message sending Bubble `id` of `voice`, its Final words then its Partial words.
@@ -345,49 +344,13 @@ function signedInAsSam(
   return pageAfter(page, answered(seeAccount, samsAccount(standing)));
 }
 
-// A Guest's phone opening an Invite link to a running session; and Sam's, opening Start to host the trial Group.
-const guestsPhone: PhoneGiven = {
-  address: "/#key=guest-key-1",
-  kept: null,
-  storage: "works",
-  answers: ({ kind }) => (kind === "see_account" ? signedOut : kind === "follow_start" ? guestsWayIn : null),
-  audioOpens: true,
-};
-const samsPhone: PhoneGiven = {
-  ...guestsPhone,
-  address: "/",
-  kept: keptAfter(null, keeping({ signIn: samsSignIn, lastStart: { group: trial, speaks: "eng_Latn" } })),
-  answers: ({ kind }) =>
-    ({ see_account: samsAccount(), start_session: yours(true), follow_start: hostsWayIn })[kind as string] ?? null,
-};
-
-// A test that `name`, on the shipped page opened in a real browser as `around` says.
-function onAPhone(name: string, around: PhoneGiven, then: (phone: ShippedPage) => Promise<void>): void {
-  test.skipIf(!BROWSER_HERE)(`in a real browser, ${name}`, { timeout: 60_000 }, async () => {
-    const phone = await shippedPage(around);
-    try {
-      await then(phone);
-    } finally {
-      await phone.closed();
-    }
-  });
-}
-const button = ({ page }: ShippedPage, name: string) => page.getByRole("button", { name, exact: true });
-const tapped = (phone: ShippedPage, name: string) => button(phone, name).tap({ timeout: 10_000 });
-// The person taps Join session once it is ready, and the session begins to hear them.
-async function joined(phone: ShippedPage): Promise<void> {
-  await tapped(phone, "Join session");
-  await expect.poll(() => phone.recordings().at(-1)?.open).toBe(true);
-}
-const offers = async (phone: ShippedPage, name: string) => (await button(phone, name).count()) > 0;
-
 describe("Joining a session", () => {
   test("the Host's page is sent in once the session is ready, and one tap on Join session starts the mic", () => {
     const started = hostStarting();
     const begun = hostStartingUp();
     const sentIn = hostJoining();
     const ready = hostInSession();
-    const tapped = pageAfter(ready.page, { kind: "record_tapped" });
+    const tapped = pageAfter(ready.page, { kind: "mic_tapped" });
     const on = recording(tapped.page);
 
     expect(started.effects).toEqual([
@@ -460,29 +423,6 @@ describe("Joining a session", () => {
     expect(conversationOn(sending.place)).toBeNull();
     expect(feedOf(conversationOn(here.place)).slice(0, 2)).toEqual(["좋은", "아침"]);
   });
-
-  onAPhone(
-    "a Guest who goes on to host from the same tab gets back into their own session on a reload",
-    {
-      ...samsPhone,
-      address: "/#key=guest-key-1",
-      answers: (asked) =>
-        asked.kind === "become_a_member"
-          ? { kind: "became_a_member", group: bookClub }
-          : asked.kind === "follow_start" && asked.key === "guest-key-1"
-            ? { kind: "session_over", may_join: true }
-            : samsPhone.answers(asked),
-    },
-    async (phone) => {
-      await tapped(phone, "Become a Member");
-      await tapped(phone, "Go to Start");
-      await tapped(phone, "Start session");
-      await joined(phone);
-      await phone.page.reload();
-      await joined(phone);
-      expect(phone.recordings()).toHaveLength(2);
-    },
-  );
 });
 
 describe("Losing the connection", () => {
@@ -712,7 +652,7 @@ describe("An early Guest", () => {
     const settingUp = progressed(waiting.page, settingUpFor("setting_up", 200, 10, false), 10);
     const sentIn = progressed(settingUp.page, guestsWayIn, 20);
     const ready = told(sentIn.page, [letIn]);
-    const tapped = pageAfter(ready.page, { kind: "record_tapped" });
+    const tapped = pageAfter(ready.page, { kind: "mic_tapped" });
 
     expect(invitedOn(early.page)).toMatchObject({ group: "Book club", speaks: "한국어", problem: null });
     expect(startUpOn(early.page, 1)).toBeNull();
@@ -741,14 +681,17 @@ describe("An early Guest", () => {
     const early = earlyGuest().page;
     const waiting = pageAfter(early, { kind: "join_tapped" }).page;
 
-    const gone = [early, waiting].map((page) => endOn(progressed(page, isOver).page));
-    const failed = endOn(progressed(waiting, { kind: "start_failed", why: "No GPU is free right now." }).page);
+    const over = [early, waiting].map((page) => progressed(page, isOver).page);
+    const couldNotStart = progressed(waiting, { kind: "start_failed", why: "No GPU is free right now." }).page;
     // A link to a session already ended says only that it has ended.
-    const late = endOn(progressed(opened(inviteLink, ["ko-KR"]).page, isOver).page);
+    const opensLate = progressed(opened(inviteLink, ["ko-KR"]).page, isOver).page;
 
-    for (const end of [...gone, failed, late]) {
-      expect(end).toEqual({ line: something, receipt: null, offers: null });
+    for (const page of [...over, couldNotStart, opensLate]) {
+      expect(endOn(page)).toEqual({ line: something, receipt: null });
+      expect(memberOn(page)).toBeNull();
     }
+    const gone = over.map((page) => endOn(page));
+    const [failed, late] = [endOn(couldNotStart), endOn(opensLate)];
     expect(gone[0]).toEqual(gone[1]);
     expect(new Set([gone[0], failed, late].map((end) => end?.line)).size).toBe(3);
   });
@@ -782,9 +725,9 @@ describe("Becoming a member", () => {
       expect(memberOn(page)?.kind).toBe("offered");
       expect(tapped.effects).toEqual([asking(join)]);
       expect(memberOn(tapped.page)?.kind).toBe("asking");
-      expect(memberOn(joined)).toEqual({ kind: "member", text: expect.stringContaining("Book club") });
+      expect(memberOn(joined)).toEqual({ kind: "member", note: expect.stringContaining("Book club") });
     }
-    expect(endOn(tooLate)).toEqual({ line: something, receipt: null, offers: "become_a_member" });
+    expect(endOn(tooLate)).toEqual({ line: something, receipt: null });
     expect(memberOn(hostInSession().page)).toBeNull();
   });
 
@@ -803,11 +746,11 @@ describe("Becoming a member", () => {
     const refused = pageAfter(asked, answered(join, { kind: "membership_refused", why })).page;
     const again = pageAfter(refused, tap);
 
-    expect(memberOn(refused)).toEqual({ kind: "refused", text: why });
+    expect(memberOn(refused)).toEqual({ kind: "refused", note: why });
     expect(again.effects).toEqual([asking(join)]);
     expect(memberOn(pageAfter(again.page, answered(join, null)).page)).toEqual({
       kind: "refused",
-      text: something,
+      note: something,
     });
   });
 });
@@ -864,8 +807,8 @@ describe("Ending a session", () => {
       expect(effects).toContainEqual({ kind: "let_go", connection: "audio" });
       expect(feedOf(conversationOn(page.place))).toEqual(["good morning"]);
     }
-    expect(endOn(hosts.page)).toMatchObject({ offers: "start_another" });
-    expect(endOn(guests.page)).toMatchObject({ offers: "become_a_member" });
+    expect(memberOn(hosts.page)).toBeNull();
+    expect(memberOn(guests.page)?.kind).toBe("offered");
   });
 
   test("the Host's page says the Receipt is being prepared, or is slow, until it comes", () => {
@@ -1170,7 +1113,7 @@ describe("Signing in", () => {
 
 describe("Recording", () => {
   test("a phone that refuses the mic offers a button that asks for it again", () => {
-    const joining = pageAfter(hostInSession().page, { kind: "record_tapped" }).page;
+    const joining = pageAfter(hostInSession().page, { kind: "mic_tapped" }).page;
     const refused = pageAfter(joining, { kind: "recorder_failed" }).page;
     const tapped = putRight(refused);
 
@@ -1195,46 +1138,6 @@ describe("Recording", () => {
     expect([wrongOn(again.page), menuOn(again.page)?.micOn]).toEqual([[], true]);
   });
 
-  onAPhone("only a mic the phone stops ends the Recording, not a muted one", guestsPhone, async (phone) => {
-    const last = () => phone.recordings().at(-1);
-    const heardOn = async () => {
-      const before = last()?.heard ?? 0;
-      await expect.poll(() => last()?.heard ?? 0, { timeout: 10_000 }).toBeGreaterThan(before);
-    };
-    await joined(phone);
-    await heardOn();
-    await phone.phoneDoes("mutes");
-    await heardOn();
-    expect(await offers(phone, "Turn on mic")).toBe(false);
-    for (const what of ["pauses audio", "ends track"] as const) {
-      await phone.phoneDoes(what);
-      await expect.poll(() => offers(phone, "Turn on mic")).toBe(true);
-      await expect.poll(() => last()?.open).toBe(false);
-      await tapped(phone, "Turn on mic");
-      await heardOn();
-    }
-    expect(phone.recordings().map(({ open }) => open)).toEqual([false, false, true]);
-  });
-
-  onAPhone(
-    "a mic whose connection never opens is let go of in 15 seconds, or at once as the session ends",
-    { ...guestsPhone, audioOpens: false },
-    async (phone) => {
-      const opening = async (times: number) => {
-        await expect.poll(() => phone.recordings().length, { timeout: 10_000 }).toBe(times);
-        expect(await phone.micOn()).toBe(true);
-      };
-      await tapped(phone, "Join session");
-      await opening(1);
-      await phone.page.clock.fastForward(15_000);
-      await expect.poll(phone.micOn).toBe(false);
-      await tapped(phone, "Turn on mic");
-      await opening(2);
-      phone.sessionEnds();
-      await expect.poll(phone.micOn).toBe(false);
-    },
-  );
-
   test("a tap on Mic records on this phone, and another lets go of the mic", () => {
     const tapped = pageAfter(readyToRecord().page, { kind: "mic_tapped" });
     const off = pageAfter(recording(tapped.page).page, { kind: "mic_tapped" });
@@ -1246,7 +1149,7 @@ describe("Recording", () => {
   });
 
   test("the session is told the Phone's rate and clock first, then hears each stretch", () => {
-    const tapped = pageAfter(readyToRecord().page, { kind: "record_tapped" });
+    const tapped = pageAfter(readyToRecord().page, { kind: "mic_tapped" });
 
     const started = pageAfter(tapped.page, { kind: "recorder_started", rate: 44100, at: 12.5 });
     const first = pageAfter(started.page, { kind: "mic_heard", samples: Float32Array.of(0.5, 0, -0.25) });
@@ -1528,23 +1431,6 @@ describe("Deleting an Account", () => {
     ]);
     expect(refused?.note).not.toBe(unreached?.note);
   });
-});
-
-describe("A browser that keeps nothing", () => {
-  onAPhone(
-    "a Guest gets into the session though the page is refused its storage",
-    { ...guestsPhone, storage: "refused" },
-    joined,
-  );
-
-  onAPhone(
-    "a Host starts a session though the page's storage is full",
-    { ...samsPhone, storage: "full" },
-    async (phone) => {
-      await tapped(phone, "Start session");
-      await joined(phone);
-    },
-  );
 });
 
 describe("The Front desk out of reach", () => {

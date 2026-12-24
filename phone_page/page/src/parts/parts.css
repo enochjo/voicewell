@@ -29,18 +29,11 @@
   background: var(--track);
   color: var(--dim);
 }
-/* Google's sign-in button, which draws itself; a plain one stands in for it off a real phone. */
+/* Google's sign-in button, which draws itself. */
 .google-button {
   display: flex;
   justify-content: center;
   min-height: var(--button);
-}
-.google-button > button {
-  width: 100%;
-  border: var(--google-border);
-  border-radius: var(--button-r);
-  background: var(--google-fill);
-  color: var(--google-ink);
 }
 /* A field a name is typed in. */
 .field {
@@ -78,9 +71,6 @@
   color: var(--accent);
   font-weight: var(--weight-strong);
 }
-.choice.adds {
-  color: var(--accent);
-}
 /* A switch: a white knob on grey, with green fading in over the grey as it goes on. */
 .switch {
   display: block;
@@ -116,7 +106,7 @@
 .switch.on > .switch-knob {
   transform: translateX(var(--switch-goes));
 }
-/* A name people made, such as a Group's. Only this, and what the naming card quotes, may be cut short. */
+/* A name people made, such as a Group's, cut short where it is too long. */
 .made-name {
   min-width: 0;
   overflow: hidden;

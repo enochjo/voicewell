@@ -52,8 +52,8 @@ def _shown(cited: str, attached: set[Path]) -> bool:
         return at.resolve() in attached
     if named.is_absolute():
         return False
-    screens = (top / "phone_page/shots").rglob(named.name)
-    ending_so = [path for path in screens if path.parts[-len(named.parts) :] == named.parts]
+    pictured = (top / "phone_page/pictures").rglob(named.name)
+    ending_so = [path for path in pictured if path.parts[-len(named.parts) :] == named.parts]
     return not ending_so or any(picture.resolve() in attached for picture in ending_so)
 
 

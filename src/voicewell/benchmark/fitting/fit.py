@@ -17,7 +17,7 @@ from voicewell.benchmark.scoring.alignment import COLLAR_SECONDS, scored_text
 from voicewell.benchmark.test_set import Word
 from voicewell.session.transcript import Scorers, VoiceDecisionNumbers
 from voicewell.session.transcript.voice_decision import Pooled, at_once, inputs_of, to_ask
-from voicewell.session.transcript.word_scorer import Kind, Spot, WordScorerNumbers, spots_of
+from voicewell.session.transcript.word_scorer import Spot, WordScorerNumbers, spots_of
 
 # The most rounds a fit takes, and the largest step of a fit settled: guessed, not measured, as a fit settles in a
 # handful of rounds and a smaller step moves no number rounded to 4 places.
@@ -79,8 +79,8 @@ def _word_choices(examples: TrainingExamples) -> list[Choice]:
         for place, spot in enumerate(spots):
             said = lined_up.get(place)
             answers = [
-                candidate.kind is Kind.NOTHING
-                if said is None
+                said is None
+                if candidate.spelling is None
                 else scored_text(candidate.spelling, examples.language) == said
                 for candidate in spot.candidates
             ]
@@ -96,7 +96,9 @@ def _lined_up(spots: Sequence[Spot], reference: Sequence[Word], language: str) -
     tcpWER's collar, then most others given a spot whose middle lies within them, then spots nearest their words."""
     said = [(cleaned, word) for word in reference if (cleaned := scored_text(word.text, language))]
     middles = [spot.middle for spot in spots]
-    spellings = [{scored_text(c.spelling, language) for c in spot.candidates if c.kind is Kind.WORD} for spot in spots]
+    spellings = [
+        {scored_text(c.spelling, language) for c in spot.candidates if c.spelling is not None} for spot in spots
+    ]
     # The best line-up of the said words so far ending at each spot, kept as a running best by spot, so each said word
     # finds the best before its spots in a few steps rather than one per spot.
     best: list[tuple[tuple[int, int, float], int]] = [((0, 0, 0.0), -1)] * (len(spots) + 1)

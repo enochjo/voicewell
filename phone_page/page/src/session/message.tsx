@@ -1,6 +1,6 @@
 // One Bubble and the circle of whoever said it on its right, Voicewell included.
 import { type ReactNode, type Ref, useRef } from "react";
-import { type Arrival, type Timed, useCameIn, usePulsing } from "../look/motion";
+import { type Arrival, useCameIn } from "../look/motion";
 import "./message.css";
 
 const RISES: Arrival = {
@@ -49,13 +49,4 @@ export function VoicewellsBubble({ rises, children }: { readonly rises: boolean;
       {children}
     </Message>
   );
-}
-
-const WAITS: Timed = { lasts: "--motion-wait", eases: "gently" };
-
-/** A small blue dot, dimming and coming back while it is `going`. */
-export function WaitingDot({ going = true }: { readonly going?: boolean }) {
-  const dot = useRef<HTMLSpanElement>(null);
-  usePulsing(dot, "var(--wait-dim)", WAITS, going);
-  return <span className="waiting-dot" ref={dot} aria-hidden="true" />;
 }

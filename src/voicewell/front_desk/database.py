@@ -42,8 +42,7 @@ class Database:
         self._clock = clock
         if not self._path.exists():
             self._put_back()
-        # Only one thread uses it, but in tests not the one that made it.
-        self._connection = sqlite3.connect(self._path, check_same_thread=False)
+        self._connection = sqlite3.connect(self._path)
         self._connection.row_factory = sqlite3.Row
         self._connection.execute("PRAGMA journal_mode = WAL")
         # Each change is on the disk before it is answered, so a restart loses none.
@@ -74,7 +73,7 @@ class Database:
     @contextmanager
     def changing(self) -> Iterator[sqlite3.Connection]:
         """The database, for no one else to change until the block ends. Its changes are kept together, or none if it fails. A
-        block inside another is part of it. Never wait inside one: what ran meanwhile would be part of it too."""
+        block inside another is part of it."""
         if self._connection.in_transaction:
             yield self._connection
             return
@@ -85,7 +84,7 @@ class Database:
 
     @asynccontextmanager
     async def running(self) -> AsyncIterator[None]:
-        """Until the block ends, keeps the Home shelf's copy up to date, at most a minute behind."""
+        """Until the block ends, keeps the Home shelf's copy up to date."""
         copying = asyncio.create_task(self._copying())
         try:
             yield

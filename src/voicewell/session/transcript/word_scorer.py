@@ -3,17 +3,14 @@ candidates for what was said there and the inputs the word scorer weighs them by
 build them the same way, so the scorer is taught exactly what it is asked."""
 
 import bisect
-import enum
 import math
 from collections import Counter
 from collections.abc import Iterable
-from dataclasses import dataclass, fields
+from dataclasses import dataclass
 
 __all__ = [
-    "INPUTS",
     "Candidate",
     "HeardWord",
-    "Kind",
     "Spot",
     "WordScorerNumbers",
     "spots_of",
@@ -38,42 +35,14 @@ class HeardWord:
         return (self.start + self.end) / 2
 
 
-class Kind(enum.Enum):
-    """What a candidate says was said at a spot: a word, or nothing said here."""
-
-    WORD = "word"
-    NOTHING = "nothing"
-
-
-# Every input the word scorer weighs a candidate by, in order, with the kind of candidate it is weighed for, each kept
-# as it lowered the Cross-validated Word error rate (#1041); WordScorerNumbers holds a number of each name.
-INPUTS: dict[str, Kind] = {
-    "nothing_start": Kind.NOTHING,
-    # The speech model's sureness in it, a chance, on the Phone surest of it.
-    "word_sureness": Kind.WORD,
-}
-
-
 @dataclass(frozen=True)
 class Candidate:
-    """One answer to "what was said at this spot?": its kind, its spelling for a word ("" otherwise), and the inputs
-    the word scorer weighs it by, one for each of INPUTS, in their order."""
+    """One answer to "what was said at this spot?": the `spelling` of a word, or None for nothing said here; and the two
+    `inputs` the word scorer weighs it by: 1 for nothing said here, else 0; and the speech model's sureness in a word, a
+    chance, on the Phone surest of it, else 0."""
 
-    kind: Kind
-    spelling: str
-    inputs: tuple[float, ...]
-
-    @classmethod
-    def of(cls, kind: Kind, spelling: str, **inputs: float) -> "Candidate":
-        """The candidate of `kind` and `spelling` with `inputs`, its own kind's inputs by name: its kind's starting
-        point, if it has one, 1, and every other input 0."""
-        assert all(INPUTS[name] is kind for name in inputs), "a candidate is weighed only by its own kind's inputs"
-        start = f"{kind.value}_start"
-        return cls(kind, spelling, tuple(1.0 if name == start else inputs.get(name, 0.0) for name in INPUTS))
-
-    def input(self, name: str) -> float:
-        """Its input named `name`, one of INPUTS."""
-        return self.inputs[list(INPUTS).index(name)]
+    spelling: str | None
+    inputs: tuple[float, float]
 
 
 @dataclass(frozen=True)
@@ -91,9 +60,10 @@ class Spot:
 
 @dataclass(frozen=True)
 class WordScorerNumbers:
-    """The word scorer's learned numbers: one weight for each of INPUTS, by the same name. A spot's candidates share its
-    chance by their weights, and the likeliest is shown."""
+    """The word scorer's learned numbers: one weight for each of a candidate's inputs, in their order. A spot's candidates share
+    its chance by their weights, and the likeliest is shown."""
 
+    # Each kept as it lowered the Cross-validated Word error rate (#1041).
     nothing_start: float
     word_sureness: float
 
@@ -109,11 +79,8 @@ class WordScorerNumbers:
         return max(spot.candidates, key=self._weight)
 
     def _weight(self, candidate: Candidate) -> float:
-        weights: dict[str, float] = vars(self)
-        return sum(weights[name] * x for name, x in zip(INPUTS, candidate.inputs, strict=True))
-
-
-assert [field.name for field in fields(WordScorerNumbers)] == list(INPUTS), "one learned number for each input"
+        nothing, sureness = candidate.inputs
+        return self.nothing_start * nothing + self.word_sureness * sureness
 
 
 def surest(heard: Iterable[HeardWord]) -> HeardWord:
@@ -212,6 +179,6 @@ def _spot(lining: _Lining) -> Spot:
     # Most heard first, so of words weighed alike, the one more Grid runs heard is shown.
     heard = Counter(word.spelling for word in words)
     spellings = sorted(sureness, key=lambda spelling: (-heard[spelling], spelling))
-    candidates = [Candidate.of(Kind.WORD, spelling, word_sureness=sureness[spelling]) for spelling in spellings]
-    candidates.append(Candidate.of(Kind.NOTHING, ""))
+    candidates = [Candidate(spelling, (0.0, sureness[spelling])) for spelling in spellings]
+    candidates.append(Candidate(None, (1.0, 0.0)))
     return Spot(lining.start, lining.end, lining.middle, tuple(candidates), tuple(words))

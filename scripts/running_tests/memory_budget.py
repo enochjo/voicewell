@@ -1,9 +1,7 @@
 """Test runs share the Mac's memory through one budget: a run reserves what it will use, waits only while the Mac's runs
-would hold more, and gives it back as it ends, even by crashing. Each wait is said as it begins, naming whom for, and
-again, with its length, last: by the entry command the run is part of, or else by the run. A second run from a checkout already running one is refused. Off the
-Mac nothing reserves."""
-
-# No pytest import, or the shape check would take this for a test.
+would hold more, and gives it back as it ends, even by crashing. Each wait is said as it begins, naming whom for, and again,
+with its length, last, by the entry command the run is part of. A second run from a checkout already running one is
+refused. Off the Mac nothing reserves."""
 
 from __future__ import annotations
 
@@ -11,6 +9,7 @@ import fcntl
 import json
 import os
 import re
+import subprocess
 import sys
 import time
 import tomllib
@@ -18,20 +17,21 @@ from collections.abc import Callable, Iterator
 from contextlib import ExitStack, contextmanager
 from dataclasses import dataclass
 from pathlib import Path
-from typing import IO, Any
+from typing import IO, TYPE_CHECKING, Any
 
 from checkout import ROOT
 
-# What test runs on the Mac may hold of its memory at once, and what a WebKit browser and each page it opens hold, in
-# MB: "budget-mb", "webkit-browser-mb" and "webkit-page-mb".
-MEMORY: dict[str, int] = tomllib.loads((ROOT / "pyproject.toml").read_text())["tool"]["voicewell"]["memory"]
+if TYPE_CHECKING:
+    import pytest
+
+# What test runs on the Mac may hold of its memory at once, in MB.
+BUDGET_MB: int = tomllib.loads((ROOT / "pyproject.toml").read_text())["tool"]["voicewell"]["memory"]["budget-mb"]
 
 # Outside every checkout, so every checkout and worktree reserves from the one budget.
 MAC_LEDGER = Path("/tmp/voicewell-memory-budget")
 # Set for the programs a run starts, naming the run, so what it starts reserves as part of it.
 RUN_SETTING = "VOICEWELL_RUN"
-# Names the file the entry command this run is part of adds each wait to, its seconds then whom it waited for, one a
-# line, tab apart.
+# Names the file each wait is added to, for the entry command to say: its seconds, a tab, and whom it was for.
 WAITS_SETTING = "VOICEWELL_WAITS"
 # How often a waiting run looks again whether it fits; guessed, well under a run's length.
 LOOK_AGAIN_SECONDS = 0.5
@@ -55,15 +55,16 @@ class Reservation:
 
     def grown(self, megabytes: int) -> None:
         """Holds `megabytes` more, first waiting while that would put the Mac's runs over the budget."""
-        if self.grown_if_fits(megabytes):
+        if self._grown_if_fits(megabytes):
             return
         waited_from = time.monotonic()
         whom = self._other_holders()
         self._say(f"Waiting for the Mac's memory, held by {whom}.")
-        while not self.grown_if_fits(megabytes):
+        while not self._grown_if_fits(megabytes):
             time.sleep(LOOK_AGAIN_SECONDS)
         waited = time.monotonic() - waited_from
-        self._told(waited, f"this run waited {waited:.0f} s for {whom}")
+        with open(os.environ[WAITS_SETTING], "a") as waits:
+            waits.write(f"{waited:.2f}\tthis run waited {waited:.0f} s for {whom}\n")
 
     def _other_holders(self) -> str:
         assert self._entry is not None
@@ -72,40 +73,25 @@ class Reservation:
         runs = {(held["run"], held["checkout"]) for held in live if held["holds"] > 0 and held["run"] != self._run}
         return " and ".join(f"run {run} in {checkout}" for run, checkout in sorted(runs)) or "a run that has ended"
 
-    def grown_if_fits(self, megabytes: int) -> bool:
+    def _grown_if_fits(self, megabytes: int) -> bool:
         """Holds `megabytes` more if the Mac's runs then hold no more than the budget, or no other run holds any."""
         if self._entry is None or megabytes == 0:
             return True
         with _locked(self._entry.parent):
             live = _live(self._entry.parent)
             others = sum(held["holds"] for held in live if held["run"] != self._run)
-            if others > 0 and sum(held["holds"] for held in live) + megabytes > MEMORY["budget-mb"]:
+            if others > 0 and sum(held["holds"] for held in live) + megabytes > BUDGET_MB:
                 return False
             mine = json.loads(self._entry.read_text())
             mine["holds"] += megabytes
             self._entry.write_text(json.dumps(mine))
             return True
 
-    def _told(self, seconds: float, wait: str) -> None:
-        """Gives a wait to the entry command the run is part of, or else keeps it with the run, to say at its end."""
-        if waits := os.environ.get(WAITS_SETTING):
-            with open(waits, "a") as record:
-                record.write(f"{seconds:.2f}\t{wait}\n")
-            return
-        assert self._entry is not None
-        with _locked(self._entry.parent):
-            for held in _live(self._entry.parent):
-                if held["run"] == self._run and held["starts_run"]:
-                    entry = self._entry.parent / held["file"]
-                    started = json.loads(entry.read_text())
-                    started["waits"].append(wait)
-                    entry.write_text(json.dumps(started))
-
 
 @contextmanager
-def a_run(command: str, say: Callable[[str], None] = print_to_stderr, run: int | None = None) -> Iterator[Reservation]:
-    """This program's part of a run, holding nothing yet: of the run that started it, else a run of its own, named by
-    `run` or this program. A run of its own is refused, exiting, while another from this checkout runs or waits."""
+def a_run(command: str, say: Callable[[str], None] = print_to_stderr) -> Iterator[Reservation]:
+    """This program's part of a run, holding nothing yet: of the run that started it, else a run of its own. A
+    run of its own is refused, exiting, while another from this checkout runs or waits."""
     if sys.platform != "darwin":
         yield Reservation(None, 0, say)
         return
@@ -114,7 +100,7 @@ def a_run(command: str, say: Callable[[str], None] = print_to_stderr, run: int |
         live = _live(MAC_LEDGER)
         joined = os.environ.get(RUN_SETTING, "")
         starts_run = not any(str(held["run"]) == joined for held in live)
-        named = (run or os.getpid()) if starts_run else int(joined)
+        named = os.getpid() if starts_run else int(joined)
         if starts_run:
             for held in live:
                 if held["checkout"] == str(ROOT) and held["starts_run"]:
@@ -125,23 +111,15 @@ def a_run(command: str, say: Callable[[str], None] = print_to_stderr, run: int |
         handle = stack.enter_context(_entry_held(MAC_LEDGER))
         entry = Path(handle.name)
         record = {"run": named, "checkout": str(ROOT), "command": command, "holds": 0, "starts_run": starts_run}
-        entry.write_text(json.dumps({**record, "file": entry.name, "waits": []}))
+        entry.write_text(json.dumps(record))
         held_entry = stack.pop_all()
     with held_entry:
-        before = os.environ.get(RUN_SETTING)
         os.environ[RUN_SETTING] = str(named)
         try:
             yield Reservation(entry, named, say)
         finally:
-            if before is None:
-                os.environ.pop(RUN_SETTING, None)
-            else:
-                os.environ[RUN_SETTING] = before
             with _locked(MAC_LEDGER):
-                waits = json.loads(entry.read_text())["waits"]
                 entry.unlink()
-            for wait in waits:
-                say(wait)
 
 
 @contextmanager
@@ -184,20 +162,15 @@ def started_as() -> str:
 _run = ExitStack()
 
 
-def started_by_no_name() -> bool:
-    """Whether this run of the Tests is on the Mac and scripts/test didn't start it, saying why that is refused."""
+def pytest_cmdline_main(config: pytest.Config) -> int | None:
+    """Refuses a pytest on the Mac that scripts/test didn't start."""
     if sys.platform != "darwin" or RUN_SETTING in os.environ:
-        return False
+        return None
     print_to_stderr("Tests run only by name, through scripts/test, which says what can be named.")
-    return True
+    return 4
 
 
-def pytest_cmdline_main(config: Any) -> int | None:
-    """Refuses a pytest that scripts/test didn't start."""
-    return 4 if started_by_no_name() else None
-
-
-def pytest_configure(config: Any) -> None:
+def pytest_configure(config: pytest.Config) -> None:
     capturing = config.pluginmanager.getplugin("capturemanager")
 
     def say(said: str) -> None:
@@ -218,28 +191,13 @@ def _seam_size(test: Path) -> int:
     return int(size.group(1)) if size else 0
 
 
-def pytest_unconfigure(config: Any) -> None:
+def pytest_unconfigure(config: pytest.Config) -> None:
     _run.close()
 
 
-def _held_until_input_ends(reservation: Reservation) -> None:
-    """Says "held" and the run's name, then reserves one more WebKit page for each line read, answering "yes" or "no"."""
-    print(f"held {os.environ[RUN_SETTING]}" if RUN_SETTING in os.environ else "held", flush=True)
-    for _line in sys.stdin:
-        print("yes" if reservation.grown_if_fits(MEMORY["webkit-page-mb"]) else "no", flush=True)
-
-
 if __name__ == "__main__":
-    # A part held by a program of its own until its input ends: a Vitest run of the Tests, another run, or a WebKit browser.
-    match sys.argv[1:]:
-        case ["tests", *_] if started_by_no_name():
-            sys.exit(4)
-        case ["tests" | "run", pid, *vitest_started_as]:
-            with a_run(" ".join(vitest_started_as), run=int(pid)) as reservation:
-                _held_until_input_ends(reservation)
-        case ["webkit"]:
-            with a_run("a WebKit browser") as reservation:
-                reservation.grown(MEMORY["webkit-browser-mb"] + MEMORY["webkit-page-mb"])
-                _held_until_input_ends(reservation)
-        case _:
-            sys.exit("Usage: memory_budget.py tests <pid> <command>... | run <pid> <command>... | webkit")
+    # Runs a command as a run of its own, holding what it is said to use.
+    megabytes, *command = sys.argv[1:]
+    with a_run(" ".join(command)) as held:
+        held.grown(int(megabytes))
+        sys.exit(subprocess.run(command, check=False).returncode)

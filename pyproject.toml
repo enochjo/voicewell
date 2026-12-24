@@ -9,7 +9,8 @@ dependencies = []
 [project.scripts]
 front-desk = "voicewell.front_desk.main:main"
 desk = "voicewell.front_desk.command:main"
-on-the-mac = "voicewell.on_the_mac:main"
+on-the-mac = "voicewell.on_the_mac.main:main"
+picture = "voicewell.on_the_mac.command:main"
 bench = "voicewell.benchmark.command:main"
 gpus = "voicewell.gpus.command:main"
 
@@ -63,6 +64,8 @@ dev = [
     "types-regex==2026.11.25.20261127",
     # Checks every shell script, in the Static checks.
     "shellcheck-py==0.11.0.1",
+    # Draws the design sheets.
+    "pillow==13.0.0",
 ]
 # PyTorch, pinned to match RunPod's template, so a GPU keeps the template's copy; torchaudio is
 # built for one torch only. On Linux it comes in two builds that can't be installed together: a GPU installs
@@ -236,17 +239,11 @@ module = [
 ]
 ignore_missing_imports = true
 
-# The Mac's memory that test runs share at once, in MB (scripts/running_tests/memory_budget.py): runs reserve
-# from it, and one waits only while the runs on the Mac would hold more. Measured on the 8 GB Mac in December 2026.
+# The Mac's memory that test runs share at once, in MB (scripts/running_tests/memory_budget.py).
 [tool.voicewell.memory]
-# Guessed: the 8 GB less what macOS and the agents themselves hold, about 3 GB by vm_stat.
-budget-mb = 5000
-# A WebKit browser and the Vitest run driving it, held while Screens are drawn: WebKit's processes, 389 MB with one page
-# open, less a page; and Vitest's, 490 MB at most, by ps sampled every 2 s through a run of every Screen.
-webkit-browser-mb = 660
-# Each page open: WebKit's processes held 2852 MB at most with 12 pages open over a run of every Screen, by ps sampled
-# every 2 s, 2463 MB more than with one open, over 11 pages.
-webkit-page-mb = 225
+# Guessed: the 8 GB less what macOS and the agents themselves hold, about 3 GB by vm_stat, and the simulated iPhone, which
+# stays on, about 1 GB.
+budget-mb = 4000
 
 # scripts/test runs pytest; on the Mac, one started any other way is refused (scripts/running_tests/memory_budget.py).
 [tool.pytest.ini_options]
@@ -274,7 +271,7 @@ type = "layers"
 containers = ["voicewell"]
 exhaustive = true
 layers = [
-    "(test_front_desk) | (test_session) | (test_benchmark)",
+    "(test_front_desk) | (test_session) | (test_benchmark) | (test_on_the_mac)",
     "benchmark | on_the_mac",
     "played_table",
     "front_desk | session",
@@ -283,10 +280,10 @@ layers = [
 ]
 
 [[tool.importlinter.contracts]]
-name = "Only Voicewell on the Mac uses the Front desk"
+name = "Only the faked Voicewell uses the Front desk"
 type = "protected"
 protected_modules = ["voicewell.front_desk"]
-allowed_importers = ["voicewell.on_the_mac", "voicewell.test_front_desk"]
+allowed_importers = ["voicewell.on_the_mac.*", "voicewell.test_front_desk"]
 
 [[tool.importlinter.contracts]]
 name = "A session knows nothing of GPUs being rented"
@@ -299,7 +296,7 @@ name = "The Front desk imports one way"
 type = "layers"
 containers = ["voicewell.front_desk"]
 exhaustive = true
-layers = ["trials", "command", "main", "website", "sessions", "credits | groups | accounts", "database"]
+layers = ["trials", "faked", "command", "main", "website", "sessions", "credits | groups | accounts", "database"]
 
 [[tool.importlinter.contracts]]
 name = "What decides on a session waits for nothing"
@@ -347,7 +344,7 @@ protected_modules = ["voicewell.**.adapter"]
 allowed_importers = [
     "voicewell.*.main",
     "voicewell.*.command",
-    "voicewell.on_the_mac",
+    "voicewell.on_the_mac.served",
     # What a GPU rented by the Benchmark runs.
     "voicewell.benchmark.stored_outputs.on_the_gpu",
     # A made-up session reaches the Front desk through a real one's end of the link, and so do the tests.
@@ -364,7 +361,7 @@ type = "protected"
 protected_modules = ["subprocess", "socket"]
 allowed_importers = [
     "voicewell.**.adapter",
-    "voicewell.on_the_mac",
+    "voicewell.on_the_mac.*",
     "voicewell.benchmark.command",
     # It commits to a checkout of its own, as the owner would before a run.
     "voicewell.test_benchmark",
@@ -395,7 +392,12 @@ ignore_imports = ["voicewell.played_table -> voicewell.shared.desk_link.fake"]
 name = "The Front desk's image can do without what no deployed program loads"
 type = "forbidden"
 source_modules = ["voicewell.front_desk.main", "voicewell.front_desk.command", "voicewell.session.main"]
-forbidden_modules = ["voicewell.played_table", "voicewell.on_the_mac", "voicewell.front_desk.trials"]
+forbidden_modules = [
+    "voicewell.played_table",
+    "voicewell.on_the_mac",
+    "voicewell.front_desk.faked",
+    "voicewell.front_desk.trials",
+]
 
 # Every program is a seam (ADR 193): a test, a file named test_*, imports a Voicewell module only where one is an
 # interface. A port's own module is one too, as its fake is beside it.
@@ -408,6 +410,7 @@ interfaces = [
     "voicewell.front_desk.*",
     "voicewell.session.*",
     "voicewell.shared.*",
+    "voicewell.on_the_mac.*",
     "voicewell.**.command",
     # What is said to a program over the web, and the two ends of the link between the two.
     "voicewell.front_desk.website.asks",

@@ -24,6 +24,9 @@ export const MOVED_COLOUR: Readonly<Record<WholeRunMark["moved"], string>> = {
   "about the same": STILL,
 };
 
+// The iPhone 14 Pro's screen, in points, whose shape the phone keeps at any width.
+export const PHONE = { width: 393, height: 852 };
+
 export const PANEL = {
   boxSizing: "border-box",
   overflowY: "auto",

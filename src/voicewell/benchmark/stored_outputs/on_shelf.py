@@ -4,7 +4,7 @@ to keep one, on a GPU; and, on the Mac, copying them there and playing Clips bac
 import asyncio
 import hashlib
 import json
-from collections.abc import Iterable, Sequence
+from collections.abc import Sequence
 from dataclasses import asdict
 from datetime import UTC
 from pathlib import Path
@@ -76,12 +76,10 @@ class StoredModelOutputsOnShelf:
             listed = names[0] if len(names) == 1 else f"{', '.join(names[:-1])} and {names[-1]}"
             raise _needs_hearing(f"{listed} {'have' if len(names) > 1 else 'has'}", unheard[0])
 
-    def replaying(self, clips: Iterable[Clip]) -> frozenset[str]:
+    def replaying(self, clips: Sequence[Clip], config: Config) -> frozenset[str]:
         """The name of each of `clips` with Stored model outputs kept that replay for today's models; each kept one is copied
-        onto the Mac and played back to find out, about 3 s a Clip."""
-        clips = tuple(clips)
+        onto the Mac and played back by `config` to find out, about 3 s a Clip."""
         self._copy(clips)
-        config = shipped_config()
         return frozenset(
             clip.name for clip in clips if asyncio.run(self._played_back(clip, config, SHIPPED_SCORERS)) is not None
         )
@@ -108,7 +106,7 @@ class StoredModelOutputsOnShelf:
                 return played
         return None
 
-    def _copy(self, clips: Iterable[Clip]) -> None:
+    def _copy(self, clips: Sequence[Clip]) -> None:
         """Copies onto the Mac the Stored model outputs of `clips` heard with today's models that it lacks, one copied before
         never fetched again."""
         for clip in clips:
@@ -117,14 +115,10 @@ class StoredModelOutputsOnShelf:
                 if not name.endswith(_HEARD_ON):
                     continue
                 kept = name.removesuffix(_HEARD_ON)
-                as_copied = f"{kept.removeprefix(way)}{_OUTPUTS}"
-                # Found by its name after when it was kept, which Stored model outputs kept again change.
-                folder = self._folder(clip)
-                if any(folder.glob(f"*-{as_copied}")):
-                    continue
-                # Named first by when it was kept, so the Mac's copies sort as the Home shelf's do.
-                copy = folder / f"{at.astimezone(UTC):%Y%m%dT%H%M%S%f}-{as_copied}"
-                written_whole(copy, self._mac.shelf.get(f"{kept}{_OUTPUTS}"))
+                # Named first by when it was kept, so the Mac's copies sort oldest first.
+                copy = self._folder(clip) / f"{at.astimezone(UTC):%Y%m%dT%H%M%S%f}-{kept.removeprefix(way)}{_OUTPUTS}"
+                if not copy.exists():
+                    written_whole(copy, self._mac.shelf.get(f"{kept}{_OUTPUTS}"))
 
     def _folder(self, clip: Clip) -> Path:
         """Where the Mac keeps its copies of `clip`'s, whether it has any yet."""

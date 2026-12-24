@@ -1,6 +1,6 @@
 // The whole page: its place and its sign-in, what each does on whatever happens, and what a change in one means for the
 // other (CODING_STANDARDS.md, functional core, imperative shell). Each part of the page answers its own happenings in a file
-// beside this one, and joins in here by a line of PlaceHappening and PLACE_HANDLERS.
+// beside this one.
 import { read } from "../world/read";
 import { type ToPhone, toPhone } from "../world/session_messages";
 import { askedAgain } from "./account";
@@ -34,6 +34,9 @@ export interface PageStep {
 /** @public Something that happened to the page: what a person did, or what the World brought. */
 export type Happening = PlaceHappening | SignInHappening;
 
+/** Tells the page that something happened. */
+export type Happened = (happening: Happening) => void;
+
 type PlaceHappening =
   | ToldHappening
   | Answered
@@ -53,7 +56,7 @@ interface ToldHappening {
   readonly text: string;
 }
 
-/** @public What the page opens on: its whole address, the device's languages, most preferred first, and what the browser keeps
+/** What the page opens on: its whole address, the device's languages, most preferred first, and what the browser keeps
  * for it, as last kept, null for nothing yet. */
 export interface PageOpening {
   readonly address: string;

@@ -8,7 +8,6 @@ import logging
 import math
 import os
 import sys
-import threading
 import time
 from collections.abc import Callable, Iterator, Sequence
 from dataclasses import dataclass
@@ -61,8 +60,8 @@ CGROUPS = Path("/sys/fs/cgroup")
 
 
 class GpuModels:
-    """The GPU listener's three models at their pinned builds, loaded once on this machine's GPU and shared by every
-    session it hears, downloaded first with HF_TOKEN's key if missing.
+    """The GPU listener's three models at their pinned builds, loaded once on this machine's GPU for each session it
+    hears, one after another, downloaded first with HF_TOKEN's key if missing.
     Made once per program; holds the program's CPU threads to the `cores_offered` by this machine. Stops the program,
     saying why, before downloading anything when this machine has no GPU: the models never run on a CPU."""
 
@@ -72,12 +71,9 @@ class GpuModels:
                 "The GPU listener can't start: PyTorch finds no working GPU on this machine, and the models never run "
                 "on a CPU"
             )
-        cores = _cores_offered(_affinity(), CGROUPS)
+        cores = _cores_offered()
         log.info("This machine offers hearing %d CPU cores", cores)
         self.cores_offered = cores
-        # Held through each trip, so the sessions sharing these models hear one trip at a time, as when every trip
-        # ran on the event loop, and each trip's measures are its own.
-        self.in_use = threading.Lock()
         # Left alone, the library starts a CPU thread per core of the whole host, which fight over the few cores a
         # container offers; held to those, the CPU's busy share halved (measured).
         torch.set_num_threads(cores)
@@ -113,18 +109,16 @@ class GpuModels:
         self.voiceprint_model = VoiceprintModel(self.device, _PRECISION[VOICEPRINT_MODEL_PRECISION])
 
 
-def _inferring(models: GpuModels, hear: Callable[[], list[Heard]]) -> list[Heard]:
-    """What `hear` heard, once no other session's trip holds `models`, with torch keeping no record for training,
-    which holds only in the thread it is set in."""
-    with models.in_use, torch.inference_mode():
+def _inferring(hear: Callable[[], list[Heard]]) -> list[Heard]:
+    """What `hear` heard, with torch keeping no record for training, which holds only in the thread it is set in."""
+    with torch.inference_mode():
         return hear()
 
 
 class _GpuSessionModels:
-    """The Models' seam's adapter: `models`, shared by every session on this machine, as one session hears through
-    them, each Phone's Diarizer memory of its speakers its own. A trip runs off the event loop when `off_the_loop`, so
-    a live session's arrivals and timing checks go on while the models work; otherwise it holds the loop, as a replay
-    does."""
+    """The Models' seam's adapter: `models`, as one session hears through them, each Phone's Diarizer memory of its
+    speakers its own. A trip runs off the event loop when `off_the_loop`, so a live session's arrivals and timing checks
+    go on while the models work; otherwise it holds the loop, as a replay does."""
 
     def __init__(self, models: GpuModels, off_the_loop: bool) -> None:
         self._models = models
@@ -140,20 +134,16 @@ class _GpuSessionModels:
         """What `hear` heard, with every measure of how this machine spent the trip."""
         started = _machine_seconds()
         self._watch = watch = _Stopwatch()
-        heard = (
-            await asyncio.to_thread(_inferring, self._models, hear)
-            if self._off_the_loop
-            else _inferring(self._models, hear)
-        )
+        heard = await asyncio.to_thread(_inferring, hear) if self._off_the_loop else _inferring(hear)
         ended, cpu_used = _machine_seconds(), time.process_time()
         cores = self._models.cores_offered
         since = ended - self._last_ended
-        gpu = watch.gpu()
+        gpu, transcribing = watch.gpu()
         spent = Spent(
             trip=round(ended - started, 3),
             preparing=round(watch.preparing.seconds, 3),
             gpu=round(gpu, 3),
-            transcribing=round(watch.gpu(transcribing=True), 3),
+            transcribing=round(transcribing, 3),
             reading_out=round(watch.reading_out.seconds, 3),
             cores_offered=cores,
             cpu_busy=round((cpu_used - self._cpu_used) / (since * cores), 3),
@@ -260,12 +250,12 @@ class _GpuSessionModels:
 
 
 class GpuListener(Listening):
-    """The Listener the app is tuned for: one session's hearing over `models`, which every session on this machine
-    shares. A Phone's last second is never diarized: the Diarizer needs about a second after a frame to hear it. A live
-    session's trips run off the event loop, `off_the_loop`, so arrivals keep their true times; the Benchmark's making of
-    Stored model outputs holds it, so its hearing replays on the Mac as it was heard."""
+    """The Listener the app is tuned for: one session's hearing over `models`. A Phone's last second is never diarized: the
+    Diarizer needs about a second after a frame to hear it. A live session's trips run off the event loop, `off_the_loop`,
+    so arrivals keep their true times; the Benchmark's making of Stored model outputs holds it, so its hearing replays on
+    the Mac as it was heard."""
 
-    def __init__(self, models: GpuModels, off_the_loop: bool = True) -> None:
+    def __init__(self, models: GpuModels, off_the_loop: bool) -> None:
         super().__init__(_GpuSessionModels(models, off_the_loop))
 
 
@@ -276,17 +266,17 @@ def _affinity() -> int:
     raise AssertionError("a GPU to hear on, on a machine that isn't Linux")
 
 
-def _cores_offered(affinity: int, cgroups: Path) -> int:
-    """The whole cores the process may use: the fewest of `affinity` and every container CPU limit under `cgroups`, in
-    cgroup v2's layout or v1's, rounded down."""
-    limits = [affinity]
+def _cores_offered() -> int:
+    """The whole cores the process may use: the fewest of those it may run on and every container CPU limit, in cgroup v2's
+    layout or v1's, rounded down."""
+    limits = [_affinity()]
     # cgroup v2: "<quota> <period>", or "max <period>" for no limit.
-    for v2 in cgroups.glob("cpu.max"):
+    for v2 in CGROUPS.glob("cpu.max"):
         quota, period = v2.read_text().split()
         if quota != "max":
             limits.append(math.floor(int(quota) / int(period)))
     # cgroup v1: a folder for each set of controllers holding the cpu one; a quota of -1 is no limit.
-    for v1 in cgroups.glob("*/cpu.cfs_quota_us"):
+    for v1 in CGROUPS.glob("*/cpu.cfs_quota_us"):
         microseconds = int(v1.read_text())
         if microseconds > 0:
             limits.append(math.floor(microseconds / int((v1.parent / "cpu.cfs_period_us").read_text())))
@@ -350,8 +340,7 @@ class _Rows:
 
 
 class _Stopwatch:
-    """Where one Shared trip's time goes on this machine: the CPU's `preparing` and `reading_out`, and the GPU's work,
-    read only once the trip has read out what the GPU gave, so timing never waits for the GPU."""
+    """Where one Shared trip's time goes on this machine: the CPU's `preparing` and `reading_out`, and the GPU's work."""
 
     def __init__(self) -> None:
         self.preparing = _CpuStretches()
@@ -368,12 +357,13 @@ class _Stopwatch:
         end.record()
         self._marks.append((start, end, transcribing))
 
-    def gpu(self, transcribing: bool | None = None) -> float:
-        """How long, in seconds, the GPU worked on the trip's stretches, or only those `transcribing` or not when it
-        says. Asked only once everything they gave has been read out."""
-        return float(
-            sum(start.elapsed_time(end) for start, end, its in self._marks if transcribing in (None, its)) / 1000
-        )
+    def gpu(self) -> tuple[float, float]:
+        """How long, in seconds, the GPU worked on the trip's stretches, and on those of them the speech model's, once it has
+        done them all."""
+        for _, end, _ in self._marks:
+            end.synchronize()
+        worked = [(start.elapsed_time(end) / 1000, transcribing) for start, end, transcribing in self._marks]
+        return sum(seconds for seconds, _ in worked), sum(seconds for seconds, transcribing in worked if transcribing)
 
 
 class _CpuStretches:

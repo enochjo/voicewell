@@ -1,7 +1,7 @@
 // The one reader of what arrives from the Front desk and the session: it is taken only when it is exactly a record that may
 // arrive there. The records are generated into front_desk_asks.ts and session_messages.ts.
 
-/** @public What a field holds. Records are named by their kinds. */
+/** What a field holds. Records are named by their kinds. */
 export type FieldType =
   | "text"
   | "number"
@@ -12,23 +12,23 @@ export type FieldType =
   | { readonly list: FieldType }
   | { readonly orNone: FieldType };
 
-/** @public What each field of a record holds, but its kind, by the record's kind. */
+/** What each field of a record holds, but its kind, by the record's kind. */
 export type Records = Readonly<Record<string, Readonly<Record<string, FieldType>>>>;
 
 interface AnyRecord {
   readonly kind: string;
 }
 
-/** @public What may arrive in one place: any one record of `kinds`, each listed in `records`. */
+/** What may arrive in one place: any one record of `kinds`, each listed in `records`. */
 export interface OneOf<One extends AnyRecord> {
   readonly records: Records;
   readonly kinds: readonly One["kind"][];
 }
 
-/** @public The type of what may arrive as `Expected`, a OneOf. */
+/** The type of what may arrive as `Expected`, a OneOf. */
 export type OneIn<Expected> = Expected extends OneOf<infer One> ? One : never;
 
-/** @public What may arrive in one place. Only the generated files make one. */
+/** What may arrive in one place. Only the generated files make one. */
 export function oneOf<One extends AnyRecord>(records: Records, kinds: readonly One["kind"][]): OneOf<One> {
   return { records, kinds };
 }

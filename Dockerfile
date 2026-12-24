@@ -12,8 +12,6 @@ RUN uv sync --locked --no-default-groups --group dev --no-install-project
 COPY package.json package-lock.json ./
 # One install for every program, so npm reads each one's manifest; only the Page is built.
 COPY phone_page/page/package.json phone_page/page/
-COPY phone_page/scripted/package.json phone_page/scripted/
-COPY phone_page/harness/package.json phone_page/harness/
 COPY src/voicewell/benchmark/viewer/page/package.json src/voicewell/benchmark/viewer/page/
 RUN uv run npm ci --no-audit --no-fund
 COPY vite.config.ts tsconfig.base.json ./

@@ -4,12 +4,13 @@ import { type RefObject, useEffect, useLayoutEffect, useRef, useState } from "re
 import { ReceiptPaper } from "../account/receipt";
 import { type EndedShown, endedShown } from "../core/ending";
 import type { PlaceOf } from "../core/place";
-import { GIVES_WAY, TAKES_OVER, type Timed, useCameIn, useChanged, useSent } from "../look/motion";
+import { GIVES_WAY, TAKES_OVER, type Timed, useCameIn, useChanged, usePulsing, useSent } from "../look/motion";
 import { motionTime } from "../look/token_values";
 import { MainButton } from "../parts/parts";
-import { useClock, usePage } from "../world/page_given";
+import { clock } from "../world/clock";
+import { usePage } from "../world/page_given";
 import { BecomeAMember } from "./become_a_member";
-import { Message, VOICEWELLS_CIRCLE, VOICEWELLS_NAME, VoicewellsBubble, WaitingDot } from "./message";
+import { Message, VOICEWELLS_CIRCLE, VOICEWELLS_NAME, VoicewellsBubble } from "./message";
 import { standingIn } from "./session_parts";
 import "./ending.css";
 
@@ -33,17 +34,15 @@ export function Ending(given: EndingGiven) {
   if (place.hosted !== null) {
     return <HostsEnding {...given} />;
   }
-  const { line, offers } = endedShown(place, true);
+  const { line } = endedShown(place, true);
   return (
     <VoicewellsBubble rises={comes}>
       <div className="voicewell-says ended-guest" role="status">
         <p>{line}</p>
-        {offers === null ? null : (
-          <BecomeAMember
-            place={place}
-            then={<MainButton onClick={() => happened({ kind: "start_another_tapped" })}>Go to Start</MainButton>}
-          />
-        )}
+        <BecomeAMember
+          place={place}
+          then={<MainButton onClick={() => happened({ kind: "start_another_tapped" })}>Go to Start</MainButton>}
+        />
       </div>
     </VoicewellsBubble>
   );
@@ -51,12 +50,11 @@ export function Ending(given: EndingGiven) {
 
 function HostsEnding({ place, session, comes, toTheEnd }: EndingGiven) {
   const { happened } = usePage();
-  const clock = useClock();
   const bubble = useRef<HTMLDivElement>(null);
   const sheet = useRef<HTMLDivElement>(null);
   const circle = useRef<HTMLDivElement>(null);
   const [read, setRead] = useState(!comes);
-  useEffect(() => clock.after(motionTime("--motion-prepared"), () => setRead(true)), [clock]);
+  useEffect(() => clock.after(motionTime("--motion-prepared"), () => setRead(true)), []);
   const tall = () => bubble.current?.getBoundingClientRect().height ?? 0;
   const before = tall();
   useLayoutEffect(() => {
@@ -122,4 +120,13 @@ function Line({ told, first, over }: { readonly told: ToldOf; readonly first: bo
       <span>{told.says}</span>
     </p>
   );
+}
+
+const WAITS: Timed = { lasts: "--motion-wait", eases: "gently" };
+
+// The dot beside a line that waits, dimming and coming back while it is `going`.
+function WaitingDot({ going }: { readonly going: boolean }) {
+  const dot = useRef<HTMLSpanElement>(null);
+  usePulsing(dot, "var(--wait-dim)", WAITS, going);
+  return <span className="waiting-dot" ref={dot} aria-hidden="true" />;
 }

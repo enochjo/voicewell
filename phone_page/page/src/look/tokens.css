@@ -23,8 +23,8 @@
   /* The look is light only, whatever the phone's own setting. */
   color-scheme: only light;
 
-  /* Colours: a white page; grey for Bubbles, panels, circles with no voice yet and the balance; and white again for what
-     stands on those or over the page */
+  /* Colours: a white page; grey for Bubbles of nobody named, panels, circles with no voice yet and the balance; and white
+     again for what stands on those or over the page */
   --page: #fff;
   --bubble: #f1f2f5;
   --surface: #fff;
@@ -50,9 +50,10 @@
   /* The Menu's tab, in the page's margin */
   --tab: #dfe2ea;
 
-  /* Under what lies over the page: the dark over the page, and what the page's own colour comes to. Then the shadow */
-  --veil: rgba(0, 0, 0, 0.32);
-  --page-dimmed: #adadad;
+  /* Under what lies over the page: how dark it gets, the dark over it, and the page's own colour under that. Then the shadow */
+  --dimmed-by: 32%;
+  --veil: rgb(0 0 0 / var(--dimmed-by));
+  --page-dimmed: color-mix(in srgb, #000 var(--dimmed-by), var(--page));
   --over-shadow: 0 6px 28px rgba(0, 0, 0, 0.2);
   /* The Menu's shadow, its blur half of what a box-shadow's would be; and the room it needs to fade out in */
   --menu-shadow: drop-shadow(-6px 0 14px rgba(0, 0, 0, 0.2));
@@ -65,11 +66,6 @@
 
   /* A QR code's squares */
   --qr-ink: #000;
-
-  /* Google's button, as Google asks it to look */
-  --google-fill: #fff;
-  --google-border: 1px solid #747775;
-  --google-ink: #1f1f1f;
 
   /* Speaker colours, from the palette prototype (#1110): six of one OKLCH family, only the hue changing. They keep clear of
      green, red and yellow, which mean something else. The deeper shades read at WCAG AA on a Bubble */
@@ -85,6 +81,9 @@
   --speaker-5-fill: #f8ddce;
   --speaker-6: #4c6676;
   --speaker-6-fill: #d9e5ed;
+  /* How much of its fill colours a named Voice's Bubble, the rest being the page: the owner's choice, by eye. The dim words
+     read at WCAG AA on all six, and would no longer at 60% */
+  --speaker-tint: 45%;
 
   /* How much shows of what fades */
   --shown: 1;
@@ -113,8 +112,13 @@
   --font-receipt: ui-monospace, "SF Mono", Menlo, monospace;
   --line-receipt: round(1.5em, 1px);
   --line-receipt-rule: round(1.17em, 1px);
-  /* A sentence's lines never wrap, so it is no larger than fits "a new Group, reading in" */
-  --text-sentence: min(1.706em, 8.2vw);
+  /* Start's sentence, whose lines never wrap, so it is no larger than fits "a new Group, reading in" */
+  --text-sentence: min(1.706em, 7.9vw);
+  /* The invitation, larger, as it greets a Guest: the owner's choice, by eye. Its lines wrap, and it is no larger than
+     keeps each language's name on one */
+  --text-invitation: min(2.4em, 10.4vw);
+  /* "a language you choose" in it, no larger than keeps to one line */
+  --text-unchosen: min(1em, 8vw);
   /* Any smaller than 16px, and iOS zooms in on a field */
   --text-input: max(16px, 1em);
   --line: 1.35;
@@ -150,9 +154,20 @@
   /* Between Voicewell's last line and what it says of the Receipt */
   --told-gap: 4px;
   /* Inside the panel, and round a field in it; between its two columns */
-  --panel-in: 10px 14px;
+  --panel-in-end: 10px;
+  --panel-in-side: 14px;
+  --panel-in: var(--panel-in-end) var(--panel-in-side);
   --panel-in-field: calc(var(--panel-r) - var(--field-r));
+  /* Round the Groups, which start as far in as anything the panel holds; and all of the panel that isn't the Groups */
+  --groups-in-top: max(0px, var(--panel-in-end) - var(--panel-in-field));
+  --groups-in: var(--groups-in-top) calc(var(--panel-in-side) - var(--panel-in-field)) var(--space-m);
+  --groups-around: calc(2 * var(--panel-in-field) + var(--groups-in-top) + var(--space-m) + var(--button-quiet));
+  /* All the room the panel has, for what is in it; and the least it has, as on a phone on its side: three Groups and all round them */
+  --panel-room: 100cqh;
+  --panel-least: calc(var(--groups-around) + 3 * var(--choice));
   --choice-gap: 10px;
+  /* Between two cards in the panel */
+  --card-gap: var(--space-m);
   /* So little that "Bahasa Indonesia", in bold once chosen, keeps to one line in the Menu */
   --choice-in: 4px;
   /* Either side of a word to tap in a sentence */
@@ -173,7 +188,7 @@
   --receipt-gap: 8px;
   --receipt-halves: 18px;
   --receipt-half-least: min(100%, 11em);
-  /* How far one part of a Bubble laps over the next */
+  /* How far one part of a surface laps over the next, so no gap shows between them */
   --seam: 1px;
 
   /* The naming card: inside it, under its title, round its field, and how wide it is */
@@ -196,7 +211,15 @@
   --menu-tab-icon: 14px;
   --menu-mic-top: 11px;
   --arrow-to-middle: 3.125%;
-  --menu-least: calc(2 * var(--menu-in-top) + 2.7em + var(--space-s) + 4 * var(--row));
+  --menu-least: calc(
+    2 *
+    var(--menu-in-top) +
+    (var(--text-title) + var(--text-small)) *
+    var(--line) +
+    var(--space-s) +
+    4 *
+    var(--row)
+  );
 
   /* Lines, and the ring that is an unnamed Voice's circle */
   --separator-width: 0.5px;
@@ -209,6 +232,8 @@
   --bubble-r: 20px;
   --bubble-r-sharp: 4px;
   --panel-r: 18px;
+  /* What cuts a card's corner round: the page over all outside its curve */
+  --card-corner-cut: transparent calc(var(--panel-r) - 0.5px), var(--page) calc(var(--panel-r) + 0.5px);
   --over-r: 22px;
   --button-r: 14px;
   --quiet-r: 12px;
@@ -288,7 +313,7 @@
   --page-left: calc(var(--safe-area-left) + var(--space-l));
   --place-bottom: calc(var(--safe-area-bottom) + var(--place-gap));
 
-  /* Layers, bottom to top: under a Bubble's words, what dims the page, and what the page is dimmed for */
+  /* Layers, bottom to top: under the rest of what holds it, what dims the page, and what the page is dimmed for */
   --layer-under: -1;
   --layer-veil: 1;
   --layer-over: 2;
@@ -349,14 +374,16 @@
 
 /* A short page, such as the newer iPhone SE's: tighter, so all but the conversation still fits (visible_height.ts). */
 :root.tight {
-  --text-sentence: min(1.47em, 8.2vw);
+  --text-sentence: min(1.47em, 7.9vw);
+  --text-invitation: min(1.67em, 10.4vw);
   --line-sentence: 1.38;
   --place-gap: 12px;
   --head: 34px;
   --row: 40px;
-  --row-inside: 35px;
+  --row-inside: 32px;
   --choice: 30px;
-  --panel-in: 4px 14px;
+  --panel-in-end: 4px;
+  --card-gap: var(--space-s);
   --row-under-in: 0 0 8px;
   --menu-in-top: 12px;
   --menu-shadow: drop-shadow(-4px 0 5px rgba(0, 0, 0, 0.2));

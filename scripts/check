@@ -51,6 +51,11 @@ front_desk_loads_with_its_own_libraries() {
     python -c 'import voicewell.front_desk.main, voicewell.front_desk.command'
 }
 
+# Built and looked into together, as what is looked into must be this checkout's page.
+phone_page_builds_with_no_fake() {
+  scripts/build-phone-page && uv run --locked python scripts/checks/shipped_page.py
+}
+
 # Every other check runs on the locked libraries, so a stale lock file is the one thing to fix first, checked before the
 # setup, which a stale one would stop without saying its rule.
 may_install
@@ -105,20 +110,20 @@ check js-lint "the Phone page's format and lint" \
   "the formatter decides layout, no code breaks the linter's bug rules, even one it only warns of, or forces a type on a value, a program uses only its own libraries and what others mark @public, no files import each other in a circle, each folder of the Page only those phone_page_folders.grit lets it, the Page reaches the browser only through the World, its code makes nothing scroll in a box or stay pinned to the screen, and one module alone hears its sizes change." \
   "run uv run node_modules/.bin/biome check --write, then change what is left as each message above says. Where a rule misreads correct code, put a biome-ignore naming it there, and say why." \
   uv run --locked node_modules/.bin/biome ci --colors=off --error-on-warnings .
-# Each program is checked against only the names its environment has and the programs it may use (tsconfig.json), so
-# the shipped Page can't take in the try page or the Harness. Forced: a past build's types are never trusted.
+# Each program is checked against only the names its environment has and the programs it may use (tsconfig.json).
+# Forced: a past build's types are never trusted.
 check js-types "the Phone page's types" \
   "every JS program passes the type checker, using only the names its environment has and the programs its tsconfig.json lets it use." \
-  "correct the type or the code at each line above; the Page never uses the try page or the Harness." \
+  "correct the type or the code at each line above." \
   uv run --locked node_modules/.bin/tsc --build --force
 check look-tokens "the Phone page's look uses only its tokens, in phone_page/page/src/look/tokens.css, and stays edge to edge" \
   "every colour, size, space, corner and timing is a named token in phone_page/page/src/look/tokens.css, motion runs only through motion.ts, and a place scrolls as the whole page, with nothing new pinned to the screen." \
   "use the token that has this job, or add one to tokens.css; move a transition or keyframes into motion.ts; let what scrolls or is pinned scroll with the page." \
   uv run --locked node_modules/.bin/stylelint "phone_page/page/src/**/*.css"
-check phone-page-builds "the Phone page builds" \
-  "the shipped Phone page builds, as a deploy would only find out after merging." \
-  "correct the code the build names above." \
-  scripts/build-phone-page
+check phone-page-builds "the Phone page builds, with nothing faked in it" \
+  "the shipped Phone page builds, as a deploy would only find out after merging, and holds no fake sign-in or mic." \
+  "correct the code the build names above. Keep a fake in src/voicewell/on_the_mac, which puts it in the page only as it serves it there." \
+  phone_page_builds_with_no_fake
 check viewer-builds "the Viewer builds" \
   "the Benchmark's Viewer builds." \
   "correct the code the build names above." \
@@ -136,7 +141,7 @@ check front-desk-libraries "the Front desk loads with only its own libraries" \
   "stop the Front desk importing what is missing above, or, if it needs it, add it to pyproject.toml's front-desk group." \
   front_desk_loads_with_its_own_libraries
 check front-desk-image "the Front desk's image leaves out what no deployed program loads" \
-  "the Front desk's image holds nothing that only tests, the trials, the Benchmark or Voicewell on the Mac load." \
+  "the Front desk's image holds nothing that only tests, the trials, the Benchmark or the faked Voicewell load." \
   "add each path named above to .dockerignore." \
   uv run --locked python scripts/checks/deployed_image.py
 check shape "every test is named as one, so its runner finds it, each folder offers only what is used, and scripts/ itself holds only commands" \

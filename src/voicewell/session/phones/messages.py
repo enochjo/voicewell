@@ -54,13 +54,19 @@ class EndSession:
     """The Host confirmed that the session ends for everyone. From a Guest's Phone it does nothing."""
 
 
-type FromPhone = Arrived | LanguageChosen | NameVoice | EndSession
+type FromPhoneLetIn = LanguageChosen | NameVoice | EndSession
+type FromPhone = Arrived | FromPhoneLetIn
 
 
-def read_from_phone(text: str) -> FromPhone | None:
-    """What a Phone said as `text` on its text connection, or None. A language no Phone is offered is nothing said, as the
-    session would pay to translate into it."""
-    said = read_exactly(text, FromPhone)
+def read_arrival(text: str) -> Arrived | None:
+    """A Phone's first message, said as `text` on its text connection, or None."""
+    return read_exactly(text, Arrived)
+
+
+def read_from_phone(text: str) -> FromPhoneLetIn | None:
+    """What a Phone let in said as `text` on its text connection, or None. A language no Phone is offered is nothing said, as
+    the session would pay to translate into it."""
+    said = read_exactly(text, FromPhoneLetIn)
     return None if isinstance(said, LanguageChosen) and said.language not in READABLE else said
 
 
@@ -197,10 +203,15 @@ class TimingCheck:
 type ToRecorder = TimingCheck
 
 
-def read_from_recorder(text: str) -> FromRecorder | None:
-    """What a Phone said as `text` on its audio connection, or None. A tap at none of RATES is nothing said."""
-    said = read_exactly(text, FromRecorder)
-    return None if isinstance(said, TappedToRecord) and said.rate not in RATES else said
+def read_tap(text: str) -> TappedToRecord | None:
+    """A Recording's first message, said as `text`, or None. A tap at none of RATES is nothing said."""
+    tapped = read_exactly(text, TappedToRecord)
+    return tapped if tapped is not None and tapped.rate in RATES else None
+
+
+def read_timing_answer(text: str) -> TimingCheckAnswered | None:
+    """What a Phone said as `text` beside its sound, or None."""
+    return read_exactly(text, TimingCheckAnswered)
 
 
 # Sound goes as binary messages after TappedToRecord, in the order heard and with no gap: once a mic pauses, its

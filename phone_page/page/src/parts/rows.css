@@ -3,6 +3,39 @@
 
 .rows {
   position: relative;
+  isolation: isolate;
+}
+/* What parts one card from the next, on the one surface that holds both: the page between them and round their corners. It
+   lies under the rows, so covers none. */
+.cards-apart {
+  position: relative;
+  z-index: var(--layer-under);
+  height: var(--card-gap);
+  margin: var(--panel-in-end) calc(-1 * var(--panel-in-side));
+  background: var(--page);
+}
+.cards-apart::before,
+.cards-apart::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: calc(var(--panel-r) + var(--seam));
+  background-position: left, right;
+  background-repeat: no-repeat;
+  background-size: var(--panel-r);
+}
+.cards-apart::before {
+  bottom: calc(100% - var(--seam));
+  background-image:
+    radial-gradient(circle at top right, var(--card-corner-cut)),
+    radial-gradient(circle at top left, var(--card-corner-cut));
+}
+.cards-apart::after {
+  top: calc(100% - var(--seam));
+  background-image:
+    radial-gradient(circle at bottom right, var(--card-corner-cut)),
+    radial-gradient(circle at bottom left, var(--card-corner-cut));
 }
 .row-head {
   position: relative;

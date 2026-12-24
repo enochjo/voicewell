@@ -1,12 +1,12 @@
-// The Page's browser names reached through window, self or globalThis, held by biome.jsonc as it holds the bare names:
-// only the Real World and the clock reach the browser's storage, network, devices and timers.
+// What the Phone page reaches through window, self or globalThis, held by biome.jsonc as it holds the bare names: only the
+// World and the clock reach more of the browser than what moves the page and hears it touched.
 language js
 
 `$scope.$name` where {
   $scope <: or { `window`, `self`, `globalThis` },
-  $name <: or { `setTimeout`, `setInterval`, `clearTimeout`, `clearInterval`, `requestAnimationFrame`, `cancelAnimationFrame`, `requestIdleCallback`, `cancelIdleCallback`, `queueMicrotask`, `performance`, `Date`, `navigator`, `location`, `history`, `localStorage`, `sessionStorage`, `indexedDB`, `caches`, `cookieStore`, `fetch`, `XMLHttpRequest`, `WebSocket`, `EventSource`, `BroadcastChannel`, `AudioContext`, `AudioWorkletNode`, `MediaRecorder`, `Notification`, `open`, `alert`, `confirm`, `prompt` },
+  ! $name <: or { `scrollY`, `scrollBy`, `addEventListener`, `removeEventListener`, `visualViewport` },
   register_diagnostic(
     span=$name,
-    message="The browser is reached only through the World, which the Real World holds."
+    message="The browser is reached only through the World, phone_page/page/src/world/world.ts."
   )
 }

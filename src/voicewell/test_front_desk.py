@@ -14,8 +14,7 @@ import tarfile
 import traceback
 from base64 import b64encode
 from collections.abc import Callable, Coroutine, Mapping
-from concurrent.futures import ThreadPoolExecutor
-from contextlib import AsyncExitStack
+from concurrent.futures import Future, ThreadPoolExecutor, wait
 from dataclasses import asdict, replace
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
@@ -25,25 +24,20 @@ from urllib.parse import parse_qsl
 
 import httpx2
 import pytest
-from starlette.applications import Starlette
 
 from voicewell.front_desk.accounts.google import GoogleAccount
-from voicewell.front_desk.accounts.google.fake import FakeGoogleSignIn
-from voicewell.front_desk.command import desk_command
 from voicewell.front_desk.credits import BuyOffer
-from voicewell.front_desk.credits.stripe.fake import FakeStripe
+from voicewell.front_desk.faked import ADDRESS, FakedVoicewell, Line
 from voicewell.front_desk.groups import Group, GroupId
-from voicewell.front_desk.main import STRIPE_PATH, Outside, assembled, real_outside
+from voicewell.front_desk.main import STRIPE_PATH, real_outside
 from voicewell.front_desk.sessions import (
     AllRoomsBusy,
-    GivenToSessions,
     OnItsWay,
     Ready,
     SessionOver,
     StartFailed,
     YourSession,
 )
-from voicewell.front_desk.sessions.cloudflare.fake import FakeCloudflare
 from voicewell.front_desk.trials import played
 from voicewell.front_desk.website import asks
 from voicewell.front_desk.website.asks import Ask
@@ -63,14 +57,12 @@ from voicewell.shared.desk_link import (
     secret_header,
 )
 from voicewell.shared.desk_link.adapter import FrontDeskOverTheWeb
-from voicewell.shared.home_shelf.fake import FakeHomeShelf
 from voicewell.shared.settings import read_settings
 from voicewell.shared.wire import read_exactly, written
 
 if TYPE_CHECKING:
     from _typeshed import DataclassInstance
 
-ADDRESS = "https://voicewell.test"
 # A cent a minute.
 A5000 = Card("NVIDIA RTX A5000", Decimal("0.60"), 24, "NVIDIA")
 HAIKU = "claude-haiku-5-5"
@@ -80,29 +72,17 @@ BOOTS_IN = 10
 NEVER = 1e6
 
 
-class Voicewell:
-    """The Front desk on the systems `outside`, open or not, with the sessions running on the GPUs it rented."""
+class Voicewell(FakedVoicewell):
+    """The faked Voicewell of one test, on a clock the test moves on, with the sessions running on the GPUs it rented."""
 
-    def __init__(self, outside: Outside, clock: SteppedClock) -> None:
-        self.outside = outside
-        self.clock = clock
-        # What it serves, while it is open.
-        self.app: Starlette | None = None
-        self._open = AsyncExitStack[bool | None]()
+    def __init__(self, disk: Path) -> None:
+        self.clock = SteppedClock.settling()
+        super().__init__(self.clock, disk, self._on_a_gpu)
+        self.runpod.cards_offered = [A5000]
+        self.cloudflare.serves = lambda name: any(one.gpu.name == name and one.serves for one in self.sessions)
         # Every session whose GPU has begun, in the order they did, and how many seconds after being rented the next is ready.
         self.sessions: list[OnItsGpu] = []
         self.ready_in: float = 90
-
-    async def opens(self) -> None:
-        """Starts the Front desk's program, for the first time or again, on what the last one left on its disk."""
-        app = assembled(self.outside).web_app()
-        # As the server that runs it does, which starts its work.
-        await self._open.enter_async_context(app.router.lifespan_context(app))
-        self.app = app
-
-    async def closes(self) -> None:
-        self.app = None
-        await self._open.aclose()
 
     async def passes(self, *, minutes: float = 0, seconds: float = 0) -> None:
         await self.clock.run_on(minutes * 60 + seconds)
@@ -111,46 +91,11 @@ class Voicewell:
         """Lets time pass until so long after midnight."""
         await self.clock.run_on((at(minutes, seconds) - self.clock.now()).total_seconds())
 
-    def owner_runs(self, *words: str) -> str:
-        """What scripts/desk prints, run beside the Front desk."""
-        return desk_command(words, assembled(self.outside))
-
     async def told_by_stripe(self, body: bytes, headers: Mapping[str, str]) -> int:
-        async with httpx2.AsyncClient(base_url=ADDRESS, transport=Line(self)) as client:
-            return (await client.post(STRIPE_PATH, content=body, headers=dict(headers))).status_code
+        return (await Line(self).asks("POST", STRIPE_PATH, body, headers)).status_code
 
     async def fetches_the_code(self, secret: str) -> httpx2.Response:
-        async with httpx2.AsyncClient(base_url=ADDRESS, transport=Line(self)) as client:
-            return await client.get(CODE_PATH, headers=secret_header(secret))
-
-
-class Evening(Voicewell):
-    """Voicewell on fakes of all that lies outside it."""
-
-    def __init__(self, disk: Path) -> None:
-        clock = SteppedClock.settling()
-        self.runpod = FakeRunPod(clock, [A5000], program=self._on_a_gpu)
-        self.cloudflare = FakeCloudflare(clock)
-        self.cloudflare.serves = lambda name: any(one.gpu.name == name and one.serves for one in self.sessions)
-        self.google = FakeGoogleSignIn("voicewell-client")
-        self.stripe = FakeStripe(test_mode=False)
-        self.shelf = FakeHomeShelf(clock)
-        given = GivenToSessions(ADDRESS, "anthropic-key", "hf-token")
-        super().__init__(
-            Outside(
-                clock=clock,
-                runpod=self.runpod,
-                cloudflare=self.cloudflare,
-                google=self.google,
-                stripe=self.stripe,
-                shelf=self.shelf,
-                disk=disk,
-                phone_page=disk,
-                owner_email="owner@voicewell.test",
-                given_to_sessions=given,
-            ),
-            clock,
-        )
+        return await Line(self).asks("GET", CODE_PATH, headers=secret_header(secret))
 
     async def signed_in(self, name: str) -> "Page":
         """The page of a Phone that `name` just signed in on."""
@@ -199,8 +144,7 @@ class Page:
         return (await self._answered(ask, asked)).status_code == 400
 
     async def _answered(self, ask: Ask[Any, Any], asked: "DataclassInstance") -> httpx2.Response:
-        async with httpx2.AsyncClient(base_url=ADDRESS, transport=Line(self._voicewell)) as client:
-            return await client.post(ask.path, content=written(asked))
+        return await Line(self._voicewell).asks("POST", ask.path, written(asked))
 
     async def account(self) -> asks.AccountShown:
         shown = await self.ask(asks.SEE_ACCOUNT, asks.SeeAccount(self.sign_in))
@@ -251,12 +195,11 @@ class OnItsGpu:
         self._voicewell = voicewell
         self.gpu = gpu
         self.order = read_settings(settings, SessionOrder)
-        self.front_desk = FrontDeskOverTheWeb(self.order, lambda: Line(voicewell, self))
+        # Its way to the Front desk, which a test cuts, or loses answers on.
+        self.line = Line(voicewell)
+        self.front_desk = FrontDeskOverTheWeb(self.order, lambda: self.line)
         # Whether Phones could be let in, once it is set up.
         self.serves = False
-        # Set, nothing it says reaches the Front desk; and how many answers of the Front desk's next get lost.
-        self.cut_off = False
-        self.answers_to_lose = 0
         # Haiku's use so far, and what the Front desk last told it, with when it was told to end.
         self.haiku = HaikuUse(HAIKU, 0, 0)
         self.orders: Orders | None = None
@@ -292,42 +235,35 @@ class OnItsGpu:
             self.ends()
 
 
-class Line(httpx2.AsyncBaseTransport):
-    """The way to the Front desk, for a Phone page, Stripe or a `session`."""
+class WaitedFor(ThreadPoolExecutor):
+    """Threads whose work is done before anything else happens, such as a copy of the database before the clock moves on."""
 
-    def __init__(self, voicewell: Voicewell, session: OnItsGpu | None = None) -> None:
-        self._voicewell = voicewell
-        self._session = session
-
-    async def handle_async_request(self, request: httpx2.Request) -> httpx2.Response:
-        if self._voicewell.app is None or (self._session is not None and self._session.cut_off):
-            raise httpx2.ConnectError("the Front desk can't be reached")
-        answer = await httpx2.ASGITransport(self._voicewell.app).handle_async_request(request)
-        await answer.aread()
-        if self._session is not None and self._session.answers_to_lose:
-            self._session.answers_to_lose -= 1
-            raise httpx2.ReadTimeout("the Front desk's answer was lost")
-        return answer
+    def submit[**Given, Done](
+        self, fn: Callable[Given, Done], /, *args: Given.args, **kwargs: Given.kwargs
+    ) -> Future[Done]:
+        done = super().submit(fn, *args, **kwargs)
+        wait((done,))
+        return done
 
 
 def on_an_evening[**Given](
-    story: Callable[Concatenate[Evening, Given], Coroutine[Any, Any, None]],
+    story: Callable[Concatenate[Voicewell, Given], Coroutine[Any, Any, None]],
 ) -> Callable[..., None]:
-    """Makes a test of `story`, which plays on an Evening of its own whose Front desk has just opened."""
+    """Makes a test of `story`, which plays on a Voicewell of its own whose Front desk has just opened."""
 
     def test(tmp_path: Path, *args: Given.args, **kwargs: Given.kwargs) -> None:
         async def told() -> None:
-            asyncio.get_running_loop().set_default_executor(ThreadPoolExecutor(1))
-            evening = Evening(tmp_path)
-            await evening.opens()
-            await story(evening, *args, **kwargs)
-            await evening.closes()
+            asyncio.get_running_loop().set_default_executor(WaitedFor())
+            voicewell = Voicewell(tmp_path)
+            await voicewell.opens()
+            await story(voicewell, *args, **kwargs)
+            await voicewell.closes()
 
         asyncio.run(told())
 
     functools.update_wrapper(test, story)
     takes = inspect.signature(story)
-    _evening, *given = takes.parameters.values()
+    _voicewell, *given = takes.parameters.values()
     folder = inspect.Parameter("tmp_path", inspect.Parameter.POSITIONAL_OR_KEYWORD)
     # What pytest reads to know what to hand it.
     test.__signature__ = takes.replace(parameters=[folder, *given])  # type: ignore[attr-defined]  # a function takes one
@@ -378,7 +314,7 @@ def a_receipt(ended_at: datetime, **figures: object) -> dict[str, object]:
 
 
 @on_an_evening
-async def test_each_phone_signs_in_with_google_and_stays_so_until_that_phone_signs_out(v: Evening) -> None:
+async def test_each_phone_signs_in_with_google_and_stays_so_until_that_phone_signs_out(v: Voicewell) -> None:
     phone, tablet = await v.signed_in("Enoch"), await v.signed_in("Enoch")
     made = await phone.makes("  독서 모임 ")
     await v.closes()
@@ -398,7 +334,7 @@ async def test_each_phone_signs_in_with_google_and_stays_so_until_that_phone_sig
 
 
 @on_an_evening
-async def test_a_group_shows_to_its_members_alone_and_only_they_start_its_sessions(v: Evening) -> None:
+async def test_a_group_shows_to_its_members_alone_and_only_they_start_its_sessions(v: Voicewell) -> None:
     host, stranger = await v.host("Enoch"), await v.host("Sam")
 
     assert (await host.account()).groups == (host.group,)
@@ -413,7 +349,7 @@ async def test_a_group_shows_to_its_members_alone_and_only_they_start_its_sessio
 
 
 @on_an_evening
-async def test_a_start_is_followed_until_the_session_answers_at_its_address(v: Evening) -> None:
+async def test_a_start_is_followed_until_the_session_answers_at_its_address(v: Voicewell) -> None:
     cheapest = Card("NVIDIA RTX A4000", Decimal("0.25"), 16, "NVIDIA")
     v.runpod.cards_offered = [
         A5000,
@@ -459,7 +395,7 @@ async def test_a_start_is_followed_until_the_session_answers_at_its_address(v: E
 
 
 @on_an_evening
-async def test_however_often_start_is_tapped_one_gpu_is_rented(v: Evening) -> None:
+async def test_however_often_start_is_tapped_one_gpu_is_rented(v: Voicewell) -> None:
     host = await v.host()
     # Tapped twice at once on one Phone, and on a second Phone, which joins as a Guest.
     first, again, elsewhere = await asyncio.gather(host.starts(FIRST), host.starts(FIRST), host.starts(SECOND))
@@ -481,7 +417,7 @@ async def test_however_often_start_is_tapped_one_gpu_is_rented(v: Evening) -> No
 
 @pytest.mark.parametrize("lost_to", ["the network", "a restart"])
 @on_an_evening
-async def test_a_start_goes_on_though_runpods_answer_to_the_rental_is_lost(v: Evening, lost_to: str) -> None:
+async def test_a_start_goes_on_though_runpods_answer_to_the_rental_is_lost(v: Voicewell, lost_to: str) -> None:
     host = await v.host()
     v.runpod.takes = lambda ask: 20 if ask == "rent" else 0
     if lost_to == "the network":
@@ -507,7 +443,7 @@ async def test_a_start_goes_on_though_runpods_answer_to_the_rental_is_lost(v: Ev
 
 @pytest.mark.parametrize("why", ["none free", "refused", "RunPod out of reach", "no tunnel"])
 @on_an_evening
-async def test_a_start_that_gets_no_gpu_fails_costs_nothing_and_leaves_nothing(v: Evening, why: str) -> None:
+async def test_a_start_that_gets_no_gpu_fails_costs_nothing_and_leaves_nothing(v: Voicewell, why: str) -> None:
     # Free all the same, but a hundredth of a cent over the $1 an hour that may be paid.
     too_dear = Card("NVIDIA RTX PRO 5000 Blackwell", Decimal("1.0001"), 48, "NVIDIA")
     v.runpod.cards_offered = [too_dear, A5000]
@@ -539,7 +475,7 @@ async def test_a_start_that_gets_no_gpu_fails_costs_nothing_and_leaves_nothing(v
 
 
 @on_an_evening
-async def test_a_start_needs_credits_for_10_minutes_on_the_cheapest_card_with_a_gpu_free(v: Evening) -> None:
+async def test_a_start_needs_credits_for_10_minutes_on_the_cheapest_card_with_a_gpu_free(v: Voicewell) -> None:
     ada = Card("NVIDIA RTX 2000 Ada", Decimal("0.24"), 16, "NVIDIA")
     a4000 = Card("NVIDIA RTX A4000", Decimal("0.25"), 16, "NVIDIA")
     v.runpod.cards_offered = [A5000, a4000, ada]
@@ -566,7 +502,7 @@ async def test_a_start_needs_credits_for_10_minutes_on_the_cheapest_card_with_a_
 
 
 @on_an_evening
-async def test_a_host_who_can_afford_no_session_keeps_no_one_else_out(v: Evening) -> None:
+async def test_a_host_who_can_afford_no_session_keeps_no_one_else_out(v: Voicewell) -> None:
     payer, broke = await v.host("Enoch"), await v.host("Sam", gift="0.10")
     v.owner_runs("cap", "1")
     # As long as Cloudflare takes to make a tunnel, a start would hold the only place.
@@ -591,7 +527,7 @@ async def test_a_host_who_can_afford_no_session_keeps_no_one_else_out(v: Evening
 
 
 @on_an_evening
-async def test_a_start_not_ready_in_10_minutes_fails_is_paid_for_and_loses_its_gpu(v: Evening) -> None:
+async def test_a_start_not_ready_in_10_minutes_fails_is_paid_for_and_loses_its_gpu(v: Voicewell) -> None:
     host = await v.host()
     v.ready_in = NEVER
     await host.starts(FIRST)
@@ -619,7 +555,9 @@ async def test_a_start_not_ready_in_10_minutes_fails_is_paid_for_and_loses_its_g
 
 
 @on_an_evening
-async def test_a_session_that_got_ready_while_the_front_desk_was_down_is_not_cut_off_at_10_minutes(v: Evening) -> None:
+async def test_a_session_that_got_ready_while_the_front_desk_was_down_is_not_cut_off_at_10_minutes(
+    v: Voicewell,
+) -> None:
     host = await v.host()
     v.ready_in = 180
     hosts = await host.starts(FIRST)
@@ -637,7 +575,7 @@ async def test_a_session_that_got_ready_while_the_front_desk_was_down_is_not_cut
 
 
 @on_an_evening
-async def test_a_start_cancelled_while_its_gpu_is_still_being_rented_costs_nothing_and_ends_it(v: Evening) -> None:
+async def test_a_start_cancelled_while_its_gpu_is_still_being_rented_costs_nothing_and_ends_it(v: Voicewell) -> None:
     host = await v.host()
     v.runpod.takes = lambda ask: 20 if ask == "rent" else 0
     hosts = await host.starts(FIRST)
@@ -656,7 +594,7 @@ async def test_a_start_cancelled_while_its_gpu_is_still_being_rented_costs_nothi
 
 
 @on_an_evening
-async def test_a_cancelled_start_costs_the_minutes_begun_though_its_gpu_takes_long_to_end(v: Evening) -> None:
+async def test_a_cancelled_start_costs_the_minutes_begun_though_its_gpu_takes_long_to_end(v: Voicewell) -> None:
     host = await v.host()
     v.ready_in = NEVER
     await host.starts(FIRST)
@@ -693,7 +631,7 @@ async def test_a_cancelled_start_costs_the_minutes_begun_though_its_gpu_takes_lo
 
 
 @on_an_evening
-async def test_our_code_goes_only_to_the_gpu_of_a_session_that_is_starting(v: Evening) -> None:
+async def test_our_code_goes_only_to_the_gpu_of_a_session_that_is_starting(v: Voicewell) -> None:
     host = await v.host()
     v.ready_in = 180
     await host.starts(FIRST)
@@ -717,7 +655,7 @@ async def test_our_code_goes_only_to_the_gpu_of_a_session_that_is_starting(v: Ev
 
 
 @on_an_evening
-async def test_an_invite_lets_a_guest_in_and_into_the_group_and_gives_no_power_over_the_session(v: Evening) -> None:
+async def test_an_invite_lets_a_guest_in_and_into_the_group_and_gives_no_power_over_the_session(v: Voicewell) -> None:
     host = await v.host()
     key = (await host.starts(FIRST)).guest_key
     guest, late, too_late = await v.signed_in("Sam"), await v.signed_in("Ann"), await v.signed_in("Bob")
@@ -753,7 +691,7 @@ async def test_an_invite_lets_a_guest_in_and_into_the_group_and_gives_no_power_o
 
 
 @on_an_evening
-async def test_a_host_pays_for_each_minute_begun_and_all_of_haiku_once_until_the_end(v: Evening) -> None:
+async def test_a_host_pays_for_each_minute_begun_and_all_of_haiku_once_until_the_end(v: Voicewell) -> None:
     host = await v.host()
     v.ready_in = 210
     await host.starts(FIRST)
@@ -770,7 +708,7 @@ async def test_a_host_pays_for_each_minute_begun_and_all_of_haiku_once_until_the
 
     # It ends at 11:55, on a road that is down until 13:05, in its 14th minute.
     await v.until(11, 52)
-    session.cut_off = True
+    session.line.cut = True
     await v.until(11, 55)
     session.haiku = HaikuUse(HAIKU, 3_000_000, 600_000)
     session.ends()
@@ -778,7 +716,7 @@ async def test_a_host_pays_for_each_minute_begun_and_all_of_haiku_once_until_the
     assert (await host.account()).credits == "$4.67"
     assert await host.receipt(FIRST) is None
     # Its last report is made twice, as the first answer is lost.
-    session.cut_off, session.answers_to_lose = False, 1
+    session.line.cut, session.line.answers_to_lose = False, 1
     await v.until(13, 10)
 
     # Ready at 3:30, in the 4th minute, and over in the 12th. Haiku read 3 million tokens for 30 cents and wrote
@@ -808,7 +746,9 @@ async def test_a_host_pays_for_each_minute_begun_and_all_of_haiku_once_until_the
 
 
 @on_an_evening
-async def test_a_tapped_end_stops_the_bill_at_once_and_leaves_time_to_save_voices_across_a_restart(v: Evening) -> None:
+async def test_a_tapped_end_stops_the_bill_at_once_and_leaves_time_to_save_voices_across_a_restart(
+    v: Voicewell,
+) -> None:
     host = await v.host()
     await host.starts(FIRST)
     await v.until(5, 4)
@@ -851,11 +791,13 @@ async def test_a_tapped_end_stops_the_bill_at_once_and_leaves_time_to_save_voice
 
 @pytest.mark.parametrize("ended_by", ["its Host", "the owner"])
 @on_an_evening
-async def test_a_session_that_never_says_it_ended_is_paid_for_until_it_was_asked_to(v: Evening, ended_by: str) -> None:
+async def test_a_session_that_never_says_it_ended_is_paid_for_until_it_was_asked_to(
+    v: Voicewell, ended_by: str
+) -> None:
     host = await v.host()
     await host.starts(FIRST)
     await v.until(5, 5)
-    v.sessions[0].cut_off = True
+    v.sessions[0].line.cut = True
     await v.until(5, 30)
     if ended_by == "its Host":
         await host.ends(FIRST)
@@ -874,7 +816,7 @@ async def test_a_session_that_never_says_it_ended_is_paid_for_until_it_was_asked
 
 @pytest.mark.parametrize("noticed_by", ["the Front desk", "its Host"])
 @on_an_evening
-async def test_a_session_whose_gpu_went_is_paid_for_until_last_seen(v: Evening, noticed_by: str) -> None:
+async def test_a_session_whose_gpu_went_is_paid_for_until_last_seen(v: Voicewell, noticed_by: str) -> None:
     host = await v.host()
     await host.starts(FIRST)
     await v.until(5, 5)
@@ -895,7 +837,7 @@ async def test_a_session_whose_gpu_went_is_paid_for_until_last_seen(v: Evening, 
 
 
 @on_an_evening
-async def test_a_gpu_runpod_stopped_at_2_hours_still_bills_so_it_is_ended(v: Evening) -> None:
+async def test_a_gpu_runpod_stopped_at_2_hours_still_bills_so_it_is_ended(v: Voicewell) -> None:
     host = await v.host()
     v.ready_in = 85
     # It should have ended itself by now.
@@ -912,7 +854,7 @@ async def test_a_gpu_runpod_stopped_at_2_hours_still_bills_so_it_is_ended(v: Eve
 
 
 @on_an_evening
-async def test_no_live_session_is_ended_for_what_runpod_or_a_lost_call_makes_it_seem(v: Evening) -> None:
+async def test_no_live_session_is_ended_for_what_runpod_or_a_lost_call_makes_it_seem(v: Voicewell) -> None:
     host = await v.host()
     hosts = await host.starts(FIRST)
     await v.until(2)
@@ -920,12 +862,12 @@ async def test_no_live_session_is_ended_for_what_runpod_or_a_lost_call_makes_it_
     v.runpod.shows = lambda _gpu: None
     await v.until(6)
     # Its calls are lost, and RunPod says for over a minute that it stopped.
-    v.sessions[0].cut_off, v.runpod.shows = True, lambda gpu: replace(gpu, state=GpuState.STOPPED)
+    v.sessions[0].line.cut, v.runpod.shows = True, lambda gpu: replace(gpu, state=GpuState.STOPPED)
     await v.until(8, 30)
     v.runpod.shows = lambda gpu: gpu
     await v.until(10)
     # RunPod is out of reach.
-    v.sessions[0].cut_off, v.runpod.trouble = False, lambda _ask: Trouble.NOT_REACHED
+    v.sessions[0].line.cut, v.runpod.trouble = False, lambda _ask: Trouble.NOT_REACHED
     await v.until(19, 30)
 
     assert await host.follows(FIRST) == Ready(hosts, f"https://{v.runpod.gpus[0].name}.voicewell.test")
@@ -936,7 +878,7 @@ async def test_no_live_session_is_ended_for_what_runpod_or_a_lost_call_makes_it_
 
 
 @on_an_evening
-async def test_two_groups_sessions_run_side_by_side_and_on_across_a_restart_each_paid_by_its_host(v: Evening) -> None:
+async def test_two_groups_sessions_run_side_by_side_and_on_across_a_restart_each_paid_by_its_host(v: Voicewell) -> None:
     enoch, sam = await v.host("Enoch"), await v.host("Sam")
     await enoch.starts(FIRST)
     await v.until(2)
@@ -959,7 +901,7 @@ async def test_two_groups_sessions_run_side_by_side_and_on_across_a_restart_each
 
 
 @on_an_evening
-async def test_a_host_running_out_of_credits_is_warned_may_add_some_and_is_ended_with_none_left(v: Evening) -> None:
+async def test_a_host_running_out_of_credits_is_warned_may_add_some_and_is_ended_with_none_left(v: Voicewell) -> None:
     host = await v.host(gift="0.20")
     await host.starts(FIRST)
     lows = []
@@ -995,7 +937,7 @@ async def test_a_host_running_out_of_credits_is_warned_may_add_some_and_is_ended
 
 
 @on_an_evening
-async def test_haikus_last_minute_may_take_credits_below_nothing_which_the_next_purchase_covers(v: Evening) -> None:
+async def test_haikus_last_minute_may_take_credits_below_nothing_which_the_next_purchase_covers(v: Voicewell) -> None:
     host = await v.host(gift="0.20")
     await host.starts(FIRST)
     await v.until(1, 55)
@@ -1015,7 +957,7 @@ async def test_haikus_last_minute_may_take_credits_below_nothing_which_the_next_
 
 
 @on_an_evening
-async def test_a_groups_voices_reach_its_own_sessions_alone_and_are_kept_until_the_last_moment(v: Evening) -> None:
+async def test_a_groups_voices_reach_its_own_sessions_alone_and_are_kept_until_the_last_moment(v: Voicewell) -> None:
     enoch, sam = await v.host("Enoch"), await v.host("Sam")
     await enoch.starts(FIRST)
     await sam.starts(SECOND)
@@ -1041,7 +983,7 @@ async def test_a_groups_voices_reach_its_own_sessions_alone_and_are_kept_until_t
 
 
 @on_an_evening
-async def test_the_newest_change_to_a_voice_stands_whoever_made_it(v: Evening) -> None:
+async def test_the_newest_change_to_a_voice_stands_whoever_made_it(v: Voicewell) -> None:
     host = await v.host()
     await host.starts(FIRST)
     await v.until(2)
@@ -1050,7 +992,7 @@ async def test_the_newest_change_to_a_voice_stands_whoever_made_it(v: Evening) -
     await session.keep_voice(BOB)
 
     # Renamed twice quickly, the first answer being lost.
-    v.sessions[0].answers_to_lose = 1
+    v.sessions[0].line.answers_to_lose = 1
     assert await session.keep_voice(replace(ANN, name="Anna")) is None
     assert await session.keep_voice(replace(ANN, name="Annie")) == replace(ANN, name="Annie")
     # Renamed in the Group's next session, while this one is still leaving.
@@ -1068,13 +1010,13 @@ async def test_the_newest_change_to_a_voice_stands_whoever_made_it(v: Evening) -
 # Buying Credits.
 
 
-async def buys(v: Evening, page: Page, offer: int, fee_cents: int) -> None:
+async def buys(v: Voicewell, page: Page, offer: int, fee_cents: int) -> None:
     """Buys the offer numbered `offer`, of which Stripe takes `fee_cents`."""
     assert await v.told_by_stripe(*v.stripe.pay(await page.opens_checkout(offer), fee_cents)) == 200
 
 
 @on_an_evening
-async def test_buying_adds_what_is_left_after_stripes_real_fee_and_the_cut_once_per_payment(v: Evening) -> None:
+async def test_buying_adds_what_is_left_after_stripes_real_fee_and_the_cut_once_per_payment(v: Voicewell) -> None:
     page = await v.signed_in("Sam")
     # Of $10, Stripe's 2.9% and 30 cents are 59 cents, and the Cut is 94.1 of the 941 left. Half a cent of a fee goes to
     # Stripe, and of the Cut to the buyer.
@@ -1101,7 +1043,7 @@ async def test_buying_adds_what_is_left_after_stripes_real_fee_and_the_cut_once_
 
 
 @on_an_evening
-async def test_while_stripe_takes_test_cards_only_the_owner_may_buy(v: Evening) -> None:
+async def test_while_stripe_takes_test_cards_only_the_owner_may_buy(v: Voicewell) -> None:
     v.stripe.test_mode = True
     stranger, owner = await v.signed_in("Sam"), await v.signed_in("Owner")
 
@@ -1116,7 +1058,7 @@ async def test_while_stripe_takes_test_cards_only_the_owner_may_buy(v: Evening) 
 
 
 @on_an_evening
-async def test_a_refund_returns_the_unspent_bought_credits_newest_purchase_first_and_no_gift(v: Evening) -> None:
+async def test_a_refund_returns_the_unspent_bought_credits_newest_purchase_first_and_no_gift(v: Voicewell) -> None:
     host = await v.host(gift="0.20")
     # $8.47, then $4.10.
     await buys(v, host, 1, fee_cents=59)
@@ -1144,12 +1086,12 @@ async def test_a_refund_returns_the_unspent_bought_credits_newest_purchase_first
 
 
 @on_an_evening
-async def test_what_a_session_gives_back_goes_to_bought_credits_first_then_gifts(v: Evening) -> None:
+async def test_what_a_session_gives_back_goes_to_bought_credits_first_then_gifts(v: Voicewell) -> None:
     host = await v.host(gift="0.20")
     await buys(v, host, 1, fee_cents=59)
     await host.starts(FIRST)
     await v.until(18, 25)
-    v.sessions[0].cut_off = True
+    v.sessions[0].line.cut = True
     await v.until(18, 30)
     v.sessions[0].ends()
     await v.until(21, 30)
@@ -1157,7 +1099,7 @@ async def test_what_a_session_gives_back_goes_to_bought_credits_first_then_gifts
     account = await host.account()
     assert (account.credits, account.refundable) == ("$8.45", "$8.45")
     # It ended in its 19th.
-    v.sessions[0].cut_off = False
+    v.sessions[0].line.cut = False
     await v.until(21, 35)
     account = await host.account()
     assert (account.credits, account.refundable) == ("$8.48", "$8.47")
@@ -1168,7 +1110,7 @@ async def test_what_a_session_gives_back_goes_to_bought_credits_first_then_gifts
 @pytest.mark.parametrize("asked", ["a refund", "a deletion"])
 @on_an_evening
 async def test_money_asked_back_is_refunded_exactly_once_though_stripe_fails(
-    v: Evening, failing: str, asked: str
+    v: Voicewell, failing: str, asked: str
 ) -> None:
     page = await v.signed_in("Sam")
     await buys(v, page, 1, fee_cents=59)
@@ -1199,7 +1141,7 @@ async def test_money_asked_back_is_refunded_exactly_once_though_stripe_fails(
 
 
 @on_an_evening
-async def test_deleting_an_account_refunds_it_and_leaves_nothing_of_it_to_whoever_signs_in_next(v: Evening) -> None:
+async def test_deleting_an_account_refunds_it_and_leaves_nothing_of_it_to_whoever_signs_in_next(v: Voicewell) -> None:
     guest, host = await v.signed_in("Ann"), await v.host("Enoch")
     shared, alone = host.group, await host.makes("Family")
     await buys(v, host, 1, fee_cents=59)
@@ -1246,7 +1188,7 @@ async def test_deleting_an_account_refunds_it_and_leaves_nothing_of_it_to_whoeve
 
 
 @on_an_evening
-async def test_the_owner_gives_gifts_and_takes_back_what_is_unspent(v: Evening) -> None:
+async def test_the_owner_gives_gifts_and_takes_back_what_is_unspent(v: Voicewell) -> None:
     page = await v.signed_in("Sam")
     await v.signed_in("Enoch")
     assert amounts(v.owner_runs("gift", "sam@voicewell.test", "$5", "for testing")) == ["$5.00", "$5.00"]
@@ -1266,7 +1208,7 @@ async def test_the_owner_gives_gifts_and_takes_back_what_is_unspent(v: Evening) 
 
 
 @on_an_evening
-async def test_the_owner_sees_and_ends_sessions_and_sets_how_many_there_may_be(v: Evening) -> None:
+async def test_the_owner_sees_and_ends_sessions_and_sets_how_many_there_may_be(v: Voicewell) -> None:
     enoch, sam = await v.host("Enoch"), await v.host("Sam")
     v.owner_runs("cap", "1")
     await enoch.starts(FIRST)
@@ -1292,7 +1234,7 @@ async def test_the_owner_sees_and_ends_sessions_and_sets_how_many_there_may_be(v
 
 
 @on_an_evening
-async def test_the_owner_can_read_why_a_start_crashed_after_runpod_deleted_its_gpu(v: Evening) -> None:
+async def test_the_owner_can_read_why_a_start_crashed_after_runpod_deleted_its_gpu(v: Voicewell) -> None:
     host = await v.host()
     v.ready_in = NEVER
     await host.starts(FIRST)
@@ -1315,7 +1257,7 @@ async def test_the_owner_can_read_why_a_start_crashed_after_runpod_deleted_its_g
 
 
 @on_an_evening
-async def test_what_no_session_has_is_swept_up_within_the_hour_and_nothing_else_is(v: Evening) -> None:
+async def test_what_no_session_has_is_swept_up_within_the_hour_and_nothing_else_is(v: Voicewell) -> None:
     host = await v.host()
     await host.starts(FIRST)
     await v.until(5)
@@ -1341,7 +1283,7 @@ async def test_what_no_session_has_is_swept_up_within_the_hour_and_nothing_else_
 
 @on_an_evening
 async def test_a_lost_disk_loses_at_most_a_minute_and_a_copy_that_cant_be_made_stops_nothing(
-    v: Evening, tmp_path_factory: pytest.TempPathFactory
+    v: Voicewell, tmp_path_factory: pytest.TempPathFactory
 ) -> None:
     v.shelf.unreachable = True
     host = await v.host()
@@ -1350,13 +1292,10 @@ async def test_a_lost_disk_loses_at_most_a_minute_and_a_copy_that_cant_be_made_s
     await v.until(3)
     v.sessions[0].ends()
     # The last change is long past, and its copy failed, but is tried until it is made.
-    for minutes in (10, 12):
-        await v.until(minutes)
-        await a_copy_begun_is_made()
+    await v.until(12)
     assert v.shelf.files == {}
     v.shelf.unreachable = False
     await v.until(13)
-    await a_copy_begun_is_made()
     await v.closes()
 
     v.outside = replace(v.outside, disk=tmp_path_factory.mktemp("new-disk"))
@@ -1373,13 +1312,12 @@ async def test_a_lost_disk_loses_at_most_a_minute_and_a_copy_that_cant_be_made_s
 
 @on_an_evening
 async def test_what_was_under_way_as_the_disk_was_lost_still_comes_to_its_end(
-    v: Evening, tmp_path_factory: pytest.TempPathFactory
+    v: Voicewell, tmp_path_factory: pytest.TempPathFactory
 ) -> None:
     enoch, sam, ann = await v.host("Enoch"), await v.host("Sam"), await v.host("Ann", gift="0.01")
     await buys(v, ann, 1, fee_cents=59)
     await enoch.starts(FIRST)
     await v.until(5)
-    await a_copy_begun_is_made()
     last_copy = dict(v.shelf.files)
     # Begun since: a session, and a refund that Stripe made.
     await sam.starts(SECOND)
@@ -1387,7 +1325,6 @@ async def test_what_was_under_way_as_the_disk_was_lost_still_comes_to_its_end(
     await v.until(5, 30)
     assert (len(v.runpod.still_rented), v.stripe.refunds) == (2, {"pi_1": [847]})
     await v.closes()
-    await a_copy_begun_is_made()
     v.shelf.files = last_copy
     v.outside = replace(v.outside, disk=tmp_path_factory.mktemp("new-disk"))
     await v.until(7)
@@ -1411,11 +1348,6 @@ async def test_what_was_under_way_as_the_disk_was_lost_still_comes_to_its_end(
     await v.passes(minutes=1)
     assert isinstance(again, asks.AccountShown) and again.credits == "$0.01"
     assert v.stripe.refunds == {"pi_1": [847]}
-
-
-async def a_copy_begun_is_made() -> None:
-    """Waits out the one thread that copies are made on, which the clock doesn't wait for."""
-    await asyncio.to_thread(lambda: None)
 
 
 def test_scripts_gpus_ends_any_gpu_but_a_live_sessions() -> None:
@@ -1599,9 +1531,9 @@ def on_the_real_adapters(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> tup
     }
     for name, value in settings.items():
         monkeypatch.setenv(name, value)
-    clock = SteppedClock.settling()
-    outside = replace(real_outside(), clock=clock, shelf=FakeHomeShelf(clock), disk=tmp_path, phone_page=tmp_path)
-    return Voicewell(outside, clock), suppliers
+    v = Voicewell(tmp_path)
+    v.outside = replace(real_outside(), clock=v.clock, shelf=v.shelf, disk=tmp_path, phone_page=tmp_path)
+    return v, suppliers
 
 
 async def signed_in_with_credits(v: Voicewell) -> Page:
@@ -1740,8 +1672,7 @@ def test_a_sign_in_that_google_fails_leaves_nothing_in_the_log_to_sign_in_with(
     assert token not in logged
 
 
-# All of it at once, at random. A full run takes minutes, so is started by hand:
-# uv run python -m voicewell.front_desk.trials 1000
+# All of it at once, at random.
 
 
 def test_no_gpu_and_no_cent_goes_astray_on_evenings_when_much_goes_wrong() -> None:

@@ -18,7 +18,6 @@
   padding: var(--bubble-in);
   padding-bottom: var(--seam);
 }
-/* It laps over the slot, so no gap shows between them. */
 .ended-foot {
   position: relative;
   margin-top: calc(-1 * var(--seam));
@@ -44,4 +43,11 @@
 }
 .ended-told > .over {
   opacity: 0;
+}
+.waiting-dot {
+  flex-shrink: 0;
+  width: var(--waiting-dot);
+  height: var(--waiting-dot);
+  border-radius: var(--round);
+  background: var(--accent);
 }

@@ -15,7 +15,7 @@ const STILL_LIFTING = 60;
 
 // The Menu's side of a pull.
 interface Pulled {
-  /** Whether a finger may pull it now. Once false, a pull under way moves it no further and never lets it go. */
+  /** Whether a finger may pull it now. Once false, a pull under way lets it go, back in. */
   readonly able: boolean;
   /** Whether it rests out. */
   readonly out: boolean;
@@ -38,11 +38,18 @@ interface Press {
  * from anywhere. A tap still reaches what is tapped, but not the one that ends a pull. */
 export function usePull(menu: RefObject<HTMLElement | null>, tab: RefObject<HTMLElement | null>, pulled: Pulled): void {
   const now = useRef(pulled);
+  const pressing = useRef<Press | null>(null);
   useLayoutEffect(() => {
     now.current = pulled;
+    const press = pressing.current;
+    if (!pulled.able && press !== null) {
+      pressing.current = null;
+      if (press.pulledTo !== null) {
+        pulled.letGo(false);
+      }
+    }
   });
   useLayoutEffect(() => {
-    let press: Press | null = null;
     let liftedAt = Number.NEGATIVE_INFINITY;
     const pressed = (event: PointerEvent) => {
       const { able, out } = now.current;
@@ -53,11 +60,12 @@ export function usePull(menu: RefObject<HTMLElement | null>, tab: RefObject<HTML
       const edge = document.documentElement.clientWidth;
       if (onTab || out || edge - event.clientX < NEAR_THE_EDGE) {
         const shareThen = (edge - menu.current.getBoundingClientRect().left) / menu.current.offsetWidth;
-        press = { from: event, onTab, shareThen, pulledTo: null };
+        pressing.current = { from: event, onTab, shareThen, pulledTo: null };
       }
     };
     const moved = (event: PointerEvent) => {
-      if (press === null || !isSameFinger(event, press.from) || menu.current === null || !now.current.able) {
+      const press = pressing.current;
+      if (press === null || !isSameFinger(event, press.from) || menu.current === null) {
         return;
       }
       const across = event.clientX - press.from.clientX;
@@ -68,7 +76,7 @@ export function usePull(menu: RefObject<HTMLElement | null>, tab: RefObject<HTML
         }
         // It scrolls instead.
         if (Math.abs(down) > Math.abs(across) && !press.onTab) {
-          press = null;
+          pressing.current = null;
           return;
         }
       }
@@ -77,12 +85,13 @@ export function usePull(menu: RefObject<HTMLElement | null>, tab: RefObject<HTML
     };
     // Lifted, or taken over by Safari, as when it scrolls.
     const ended = (event: PointerEvent) => {
+      const press = pressing.current;
       if (press === null || !isSameFinger(event, press.from)) {
         return;
       }
       const { from, pulledTo } = press;
-      press = null;
-      if (pulledTo !== null && now.current.able) {
+      pressing.current = null;
+      if (pulledTo !== null) {
         const across = event.clientX - from.clientX;
         const fast = event.type === "pointerup" && Math.abs(across) / (event.timeStamp - from.timeStamp) > FAST;
         liftedAt = event.timeStamp;

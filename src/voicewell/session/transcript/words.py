@@ -13,7 +13,7 @@ from voicewell.session.transcript.changes import Word
 from voicewell.session.transcript.decoding import Decoder
 from voicewell.session.transcript.events import CandidateWeighed, SpotWeighed, WordDropped, WordsTaken
 from voicewell.session.transcript.who_said_it import Merged, Moved, WhoSaidIt
-from voicewell.session.transcript.word_scorer import HeardWord, Kind, Spot, WordScorerNumbers, spots_of, surest
+from voicewell.session.transcript.word_scorer import HeardWord, Spot, WordScorerNumbers, spots_of, surest
 from voicewell.session.watcher import Watcher
 from voicewell.shared.languages import LANGUAGES
 
@@ -156,16 +156,12 @@ class Words:
 
     def _shown(self, spot: Spot) -> HeardWord | None:
         """The word shown at `spot`, as the Phone surest of it heard it, or None for nothing said there."""
-        shown = self._scorer.shown(spot)
-        match shown.kind:
-            case Kind.NOTHING:
-                return None
-            case Kind.WORD:
-                return surest(word for word in spot.heard if word.spelling == shown.spelling)
+        spelling = self._scorer.shown(spot).spelling
+        return None if spelling is None else surest(word for word in spot.heard if word.spelling == spelling)
 
     def _tell_weighed(self, spot: Spot, shown: HeardWord | None) -> None:
         weighed = [
-            CandidateWeighed(candidate.spelling if candidate.kind is Kind.WORD else None, chance)
+            CandidateWeighed(candidate.spelling, chance)
             for candidate, chance in zip(spot.candidates, self._scorer.chances(spot), strict=True)
         ]
         likeliest_first = tuple(sorted(weighed, key=lambda candidate: -candidate.chance))

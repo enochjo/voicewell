@@ -191,9 +191,10 @@ class Lines:
         line = self._open.pop(voice)
         line.provisional = ()
         said_at, ends_at = line.words[0].start, line.words[-1].end
-        self._kept[line.id] = Line(line.id, self._who.number(voice), tuple(line.words), (), said_at, ends_at, True)
+        saved = Line(line.id, self._who.number(voice), tuple(line.words), (), said_at, ends_at, True)
+        self._kept[line.id] = saved
         self._saved.append(line.id)
-        self._watcher.saw(LineSaved(line.id, why))
+        self._watcher.saw(LineSaved(saved, why))
 
     def _move(self, lines: Sequence[Line], was: int, number: int, *, merged: bool) -> None:
         for line in lines:

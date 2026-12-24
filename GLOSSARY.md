@@ -19,16 +19,12 @@ One of the three things the **Phone page** shows: Start, You're invited, and the
 _Avoid_: View, or Screen, which also means what is open on or over one
 
 **Screen**:
-Anything the **Phone page** can stand on: a **Place**, or what is open on or over one, such as the **Menu**. Each has a name on one list, and a **Scene** that opens the page on it directly.
+Anything the **Phone page** can stand on: a **Place**, or what is open on or over one, such as the **Menu**.
 _Avoid_: View, state
 
 **Menu**:
 A session's choices, on a card pulled out by its tab at the screen's right edge. Only a session has one; what belongs to the Account is on Start.
 _Avoid_: Settings, drawer
-
-**Keyline**:
-One of the few lines that everything on a **Screen** lines up on.
-_Avoid_: Guide, grid line
 
 **Front desk**:
 The website where people sign in and start sessions.
@@ -216,6 +212,22 @@ What `scripts/test` runs, each playing a program to see that it keeps one promis
 **Hang stop**:
 The time after which a stuck run of the **Tests** is stopped.
 
+**Faked Voicewell**:
+The real **Front desk** with everything outside it faked, so it needs no account and costs nothing. Its **Tests** and random trials use it directly, on a clock that skips ahead; `scripts/run-on-the-mac` serves it to a browser, with the shipped **Phone page** and real sessions.
+_Avoid_: Mock server, test rig
+
+**Finger**:
+What taps, swipes and types on the simulated iPhone, finding things by their names on its screen.
+_Avoid_: Driver, robot
+
+**Moment**:
+A state of the app that `scripts/picture` opens on the simulated iPhone by name, such as "Credits low". It is always the real app, really in that state.
+_Avoid_: Scene, fixture
+
+**Design sheet**:
+One picture of a **Screen** as it is today, with what lines up marked, beside up to three ideas for it, each really built. The owner chooses by number.
+_Avoid_: Mock-up, contact sheet
+
 **Played table**:
 A whole session and its **Phones**, played by code on a clock that moves only when asked, for a session's **Tests** and the **Benchmark**.
 
@@ -267,37 +279,5 @@ One thing a **Benchmark** run got wrong that a reader would notice, such as a wo
 The page that shows one **Benchmark** run beside the one before it, with its **Errors** and the real **Phone page**.
 
 **World**:
-Everything outside the **Phone page** that it acts on and hears from: the **Front desk**, the session, the mic, the browser's storage and its clock, met through one interface.
+Everything outside the **Phone page** that it acts on and hears from: the **Front desk**, the session, the mic and the browser's storage, met through one interface.
 _Avoid_: Environment, backend
-
-**Real World**:
-The **World** the shipped **Phone page** lives in, reaching the real **Front desk**, session and phone.
-_Avoid_: Production
-
-**Scripted World**:
-The **World** in checks and on the **try page**: it plays a **Scene**, then answers the page as the **Front desk** and the session would, on a clock that moves only when stepped.
-_Avoid_: Mock, fake server
-
-**Try page**:
-The **Phone page** opened in the **Scripted World** on a **Screen** picked by name, for a person to tap through on the Mac or their phone, and for the drawing test to check.
-_Avoid_: Playground, storybook
-
-**Stress state**:
-One way the **Harness** draws a **Screen**: the standard one, on the owner's size of iPhone at the default text size, or one that strains it, with a smaller iPhone, the largest text, the longest figures, the keyboard up or Safari's toolbar collapsed.
-_Avoid_: Variant
-
-**Scene**:
-What opens the Phone page on a named **Screen**, for checks and the try page. It plays taps and the Front desk's and session's answers through the page's real state machine.
-_Avoid_: Fixture, mock-up
-
-**Shot**:
-A picture of a **Screen** in one **Stress state**, once it stands still, as a check draws it.
-_Avoid_: Screenshot, golden
-
-**Contact sheet**:
-One picture gathering the **Shots** of one **Screen**, in every **Stress state**, each under its name.
-_Avoid_: Overview, gallery
-
-**Harness**:
-What draws each **Screen**, standing still, in every **Stress state**, and says what is wrong with its layout. For a design review it pictures and measures a **Screen**, and draws a reviewer's marks on the picture.
-_Avoid_: Fixture, helpers, test utils

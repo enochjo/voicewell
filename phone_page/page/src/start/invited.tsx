@@ -1,35 +1,28 @@
-// You're invited: "Join Family, reading in English", the button that does it, and the languages to choose from.
+// You're invited: "Join Family, reading in English", the button that does it, and the languages to choose from. Its look
+// is invited.css.
 
-import { invitedShown } from "../core/joining";
-import type { PlaceOf } from "../core/place";
+import type { InvitedShown } from "../core/joining";
 import { LanguageChoices, MainButton } from "../parts/parts";
-import { Pick, SentenceLine, SentencePlace } from "../parts/sentence";
+import { Pick, SentencePlace } from "../parts/sentence";
 import { usePage } from "../world/page_given";
 import { Panel } from "./panel";
+import "./invited.css";
 
-/** You're invited on `place`, where a Guest's page shows it. */
-export function Invited({ place }: { readonly place: PlaceOf<"starting_up" | "joining" | "in_session"> }) {
+/** You're invited, as `shown`, to someone whose My language has the code `speaks`, null until they choose one. */
+export function Invited({ shown, speaks }: { readonly shown: InvitedShown; readonly speaks: string | null }) {
   const { happened } = usePage();
-  const shown = invitedShown(place);
-  if (shown === null) {
-    return null;
-  }
-  const { group, speaks, choosing, problem } = shown;
+  const { group, speaks: language, choosing, problem } = shown;
   return (
     <SentencePlace
       sentence={
         <>
-          <SentenceLine room={1}>
-            {"Join "}
-            <span className="made-name">{group}</span>,
-          </SentenceLine>
-          {/* As tall as Start's, so the longest language's name moves nothing. */}
-          <SentenceLine room={2}>
-            {"reading in "}
+          <span className="invited-to made-name">Join {group},</span>
+          <span className={speaks === null ? "invited-reading unchosen" : "invited-reading"}>
+            <span className="sentence-words">{"reading in "}</span>
             <Pick madeName={false} open={choosing} onClick={() => happened({ kind: "invited_languages_tapped" })}>
-              {speaks}
+              {language}
             </Pick>
-          </SentenceLine>
+          </span>
         </>
       }
       line={problem}
@@ -43,7 +36,7 @@ export function Invited({ place }: { readonly place: PlaceOf<"starting_up" | "jo
         open={choosing ? "languages" : null}
         chosen={{ languages: speaks }}
         holds={{
-          languages: <LanguageChoices speaks={place.speaks} />,
+          languages: <LanguageChoices speaks={speaks} />,
         }}
       />
     </SentencePlace>

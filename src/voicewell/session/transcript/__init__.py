@@ -1,15 +1,14 @@
 """The Transcript: a session's lines in order, each a Voice's, made from what Hearing hears at each beat. Beside each change,
 whoever watches is told why it was made, in the events of `events`."""
 
-from collections.abc import Iterable
 from dataclasses import dataclass
+from pathlib import Path
 
 from voicewell.session.config import WordsAndLines
 from voicewell.session.hearing import HeardBeat
 from voicewell.session.transcript.changes import Line, SpeechMoved, TranscriptChange
 from voicewell.session.transcript.decoding import Decoder, RememberedDecoding
 from voicewell.session.transcript.events import TranscriptEvent
-from voicewell.session.transcript.learned_numbers import VOICE_DECISION, WORD_SCORER
 from voicewell.session.transcript.lines import Lines
 from voicewell.session.transcript.voice_decision import VoiceDecisionNumbers
 from voicewell.session.transcript.who_said_it import Merged, Moved, WhoSaidIt
@@ -17,8 +16,10 @@ from voicewell.session.transcript.word_scorer import WordScorerNumbers
 from voicewell.session.transcript.words import Words
 from voicewell.session.watcher import Watcher
 from voicewell.shared.desk_link import EnrolledVoice
+from voicewell.shared.wire import read_any_version
 
 __all__ = [
+    "LEARNED_NUMBERS",
     "SHIPPED_SCORERS",
     "Line",
     "RememberedDecoding",
@@ -28,7 +29,6 @@ __all__ = [
     "TranscriptChange",
     "TranscriptEvent",
     "VoiceDecisionNumbers",
-    "WordScorerNumbers",
 ]
 
 
@@ -41,8 +41,10 @@ class Scorers:
     word_scorer: WordScorerNumbers
 
 
-# What every real session plays by.
-SHIPPED_SCORERS = Scorers(VOICE_DECISION, WORD_SCORER)
+# The Scorers every real session plays by, written by scripts/bench fit-scorers, which fits them on every Clip of English's
+# Test set, labelled from the Reference.
+LEARNED_NUMBERS = Path(__file__).with_name("learned_numbers.json")
+SHIPPED_SCORERS = read_any_version(LEARNED_NUMBERS.read_text(), Scorers)
 
 
 class Transcript:
@@ -58,7 +60,7 @@ class Transcript:
         remembered: RememberedDecoding | None,
         watcher: Watcher,
     ) -> None:
-        self._who = WhoSaidIt(enrolled, scorers.voice_decision, entries.turns_remembered_seconds, watcher)
+        self._who = WhoSaidIt(enrolled, scorers.voice_decision, entries.turns_remembered_seconds, self._follow, watcher)
         self._words = Words(
             Decoder(entries, remembered), scorers.word_scorer, self._who, entries.line_pause_seconds, watcher
         )
@@ -70,7 +72,7 @@ class Transcript:
         """Takes a beat as Hearing hands it on, in a session whose Source languages are `source_languages` just now, such as
         "eng_Latn", and answers with what it changed. Words already heard stay as they were written."""
         # Who is talking is settled before the words are picked, so each word goes to its own voice's row.
-        self._follow(self._who.hear(heard_beat.heard))
+        self._who.hear(heard_beat.heard)
         self._lines.take(heard_beat, self._words.take(heard_beat, source_languages))
         return self._changed()
 
@@ -84,7 +86,7 @@ class Transcript:
     def name(self, voice: int, name: str) -> TranscriptChange:
         """Gives the Voice numbered `voice` the Voice name `name`, and answers with what it changed. A number
         no voice has now, such as one just merged into another, names nobody."""
-        self._follow(self._who.name(voice, name))
+        self._who.name(voice, name)
         return self._changed()
 
     def changed_elsewhere(self, voice_id: str, voice: EnrolledVoice | None) -> TranscriptChange:
@@ -93,10 +95,9 @@ class Transcript:
         self._who.changed_elsewhere(voice_id, voice)
         return self._changed()
 
-    def _follow(self, changes: Iterable[Merged | Moved]) -> None:
-        for change in changes:
-            self._words.follow(change)
-            self._lines.follow(change)
+    def _follow(self, change: Merged | Moved) -> None:
+        self._words.follow(change)
+        self._lines.follow(change)
 
     def _changed(self) -> TranscriptChange:
         moved, lines = self._lines.changed()

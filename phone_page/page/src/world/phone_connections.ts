@@ -1,12 +1,13 @@
 // The Phone's connections to its session: the text one, and the audio one, which has the mic that is heard on it.
 /// <reference types="vite/client" />
 
+import { ANSWERED_WITHIN } from "../core/front_desk";
 import type { Connection, Effect } from "../core/step";
-import { realClock } from "./clock";
+import type { Happened } from "../core/whole_page";
+import { clock } from "./clock";
 // Vite's build bundles the worklet into a file of its own and gives its address. Only the build: Vite's dev server
 // would add an importScripts call to it, which a worklet doesn't have, so the page is always built (run-on-the-mac).
 import recorderWorkletAddress from "./recorder_worklet.ts?worker&url";
-import type { Happened } from "./world";
 
 type EffectOf<Kind extends Effect["kind"]> = Extract<Effect, { readonly kind: Kind }>;
 
@@ -30,7 +31,7 @@ interface Held {
 /** The connections of a page told what comes by `happened`, none open yet. */
 export function phoneConnections(happened: Happened): PhoneConnections {
   const held = new Map<Connection, Held>();
-  const { now, after } = realClock;
+  const { now, after } = clock;
 
   function hold(connection: Connection, its: Held): void {
     held.set(connection, its);
@@ -51,10 +52,10 @@ export function phoneConnections(happened: Happened): PhoneConnections {
   }
 
   return {
-    connect: ({ connection, address, within, first }) => {
+    connect: ({ connection, address, first }) => {
       const socket = new WebSocket(address);
       // Closed while still opening, a connection comes back as closed.
-      const stopWaiting = after(within, () => socket.close());
+      const stopWaiting = after(ANSWERED_WITHIN, () => socket.close());
       socket.addEventListener("open", () => {
         stopWaiting();
         socket.send(JSON.stringify(first));
@@ -95,10 +96,7 @@ export function phoneConnections(happened: Happened): PhoneConnections {
             open,
             whileHeld(connection, its, (samples) => happened({ kind: "mic_heard", samples })),
           );
-          whenStopped(
-            open,
-            whileHeld<void>(connection, its, () => happened({ kind: "recorder_stopped" })),
-          );
+          void stoppedByPhone(open).then(whileHeld(connection, its, () => happened({ kind: "recorder_stopped" })));
         }),
         whileHeld(connection, opening, () => {
           held.delete(connection);
@@ -136,21 +134,23 @@ function heardWith({ mic, audio, recorder }: OpenRecorder, then: (samples: Float
   recorder.connect(audio.destination);
 }
 
-// Calls `then` once the phone has stopped the mic of an open recorder: its audio no longer runs, as during a phone call, or
-// its track has ended. A muted mic does neither, and hears silence. It may call it more than once.
-function whenStopped({ mic, audio }: OpenRecorder, then: () => void): void {
-  const tracks = mic.getAudioTracks();
-  const looked = () => {
-    if (audio.state !== "running" || tracks.some(({ readyState }) => readyState === "ended")) {
-      then();
+// Resolves once the phone has stopped the mic of an open recorder: its audio no longer runs, as during a phone call, or
+// its track has ended. A muted mic does neither, and hears silence.
+function stoppedByPhone({ mic, audio }: OpenRecorder): Promise<void> {
+  return new Promise((stops) => {
+    const tracks = mic.getAudioTracks();
+    const looked = () => {
+      if (audio.state !== "running" || tracks.some(({ readyState }) => readyState === "ended")) {
+        stops();
+      }
+    };
+    audio.addEventListener("statechange", looked);
+    for (const track of tracks) {
+      track.addEventListener("ended", looked);
     }
-  };
-  audio.addEventListener("statechange", looked);
-  for (const track of tracks) {
-    track.addEventListener("ended", looked);
-  }
-  // It may have stopped while its connection opened.
-  looked();
+    // It may have stopped while its connection opened.
+    looked();
+  });
 }
 
 function stopped(mic: MediaStream): void {
@@ -164,9 +164,9 @@ function stopped(mic: MediaStream): void {
 const AUDIO_STARTS_WITHIN = 2;
 
 // The mic, asked for as `ask` says, its audio running, and the audio connection at `address`, open. All of it, open or
-// opening, is let go of as `lettingGo` aborts, which it does if any can't be opened, or not `within` seconds of the mic.
+// opening, is let go of as `lettingGo` aborts, which it does if any can't be opened, or not in time once it has the mic.
 async function openRecorder(
-  { mic: ask, address, within }: EffectOf<"record">,
+  { mic: ask, address }: EffectOf<"record">,
   lettingGo: AbortController,
 ): Promise<OpenRecorder> {
   const { signal } = lettingGo;
@@ -188,7 +188,7 @@ async function openRecorder(
       opening.then(opened, failed);
       signal.addEventListener("abort", failed);
     });
-  const stopWaiting = realClock.after(within, () => lettingGo.abort());
+  const stopWaiting = clock.after(ANSWERED_WITHIN, () => lettingGo.abort());
   try {
     const micRate = mic.getAudioTracks()[0]?.getSettings().sampleRate;
     // Run the page's audio at the mic's own rate, so the browser converts nothing. Firefox doesn't say its
@@ -200,7 +200,7 @@ async function openRecorder(
     await unlessLetGo(
       new Promise<void>((started, failed) => {
         running.then(started, failed);
-        realClock.after(AUDIO_STARTS_WITHIN, () => failed(new Error("The phone didn't start the page's audio")));
+        clock.after(AUDIO_STARTS_WITHIN, () => failed(new Error("The phone didn't start the page's audio")));
       }),
     );
     const connecting = new WebSocket(address);

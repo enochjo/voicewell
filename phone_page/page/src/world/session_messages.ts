@@ -4,7 +4,7 @@
 import { oneOf, type Records } from "./read";
 
 /** @public */
-export type FromPhone = Arrived | LanguageChosen | NameVoice | EndSession;
+export type FromPhone = Arrived | FromPhoneLetIn;
 
 /** @public
  * A Phone's first message: the `key` it was given, the session's Host key or its Guests' key. Either works for as long as
@@ -14,6 +14,9 @@ export interface Arrived {
   readonly kind: "arrived";
   readonly key: string;
 }
+
+/** @public */
+export type FromPhoneLetIn = LanguageChosen | NameVoice | EndSession;
 
 /** @public
  * The Phone's reader chose `language`, by its code, as My language: from now on it reads in it, and the session hears it

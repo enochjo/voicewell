@@ -686,6 +686,37 @@ class TestNamingAVoice:
             assert who_said(host) == [("Ann", "shall we start")]
 
     @played
+    async def test_one_of_two_people_remembered_under_one_name_can_be_renamed(self) -> None:
+        # Two sessions of the Group ran at once, and in each a new voice was named Ann.
+        front_desk = FakeFrontDesk()
+        for person in ("Ann", "Bob"):
+            script, meanwhile = [Said(person, 1.0, "shall we start", ROOM)], FakeFrontDesk()
+            async with a_session(script, front_desk=meanwhile) as session:
+                host = await the_host(session)
+                await host.tap(sound_at(script, "host"))
+                await session.play_for(7)
+                await host.name_voice(1, "Ann")
+                await session.play_for(1)
+            front_desk.voices_kept |= meanwhile.voices_kept
+        script = [
+            Said("Ann", 1.0, "good morning", ROOM),
+            Said("Bob", 5.0, "morning to you", ROOM),
+            Said("Ann", 12.0, "shall we start", ROOM),
+        ]
+        async with a_session(script, front_desk=front_desk) as session:
+            host = await the_host(session)
+            await host.tap(sound_at(script, "host"))
+            await session.play_for(10)
+            await host.name_voice(2, "Anna")
+            await session.play_for(12)
+
+            assert who_said(host) == [
+                ("Ann", "good morning"),
+                ("Anna", "morning to you"),
+                ("Ann", "shall we start"),
+            ]
+
+    @played
     async def test_when_the_groups_voices_cant_be_read_the_host_alone_is_told_and_nothing_it_remembers_is_changed(
         self,
     ) -> None:

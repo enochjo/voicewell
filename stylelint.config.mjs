@@ -9,8 +9,10 @@ const useAToken = "use a token from phone_page/page/src/look/tokens.css";
 // must end, shadow and all, above Safari's controls.
 const APPROVED = {
   scrolls: [
-    // What is open in Start's panel: at larger text, or with more Groups than fit.
+    // What is open in Start's panel, at larger text.
     ".panel-leaf.open",
+    // The Groups there, when there are more than fit, so that creating another stays in sight.
+    ".groups-list",
     // The Menu's rows, at larger text.
     ".menu-list",
   ],
@@ -112,15 +114,12 @@ export default {
       { "/^(transform|animation|transition)/": ["/(?<![\\w-])\\.?\\d/"] },
       { message: (property, value) => `A raw number in "${value}" of "${property}": ${useAToken}` },
     ],
-    // Motion runs only through the motion module, which steps it on the page's clock.
+    // Motion runs only through the motion module, which keeps to the motion tokens and to Reduce motion.
     "property-disallowed-list": [
       ["/^transition/", "/^animation/"],
-      { message: "Motion runs through phone_page/page/src/look/motion.ts, on the page's clock" },
+      { message: "Motion runs through phone_page/page/src/look/motion.ts" },
     ],
-    "at-rule-disallowed-list": [
-      ["keyframes"],
-      { message: "Motion runs through phone_page/page/src/look/motion.ts, on the page's clock" },
-    ],
+    "at-rule-disallowed-list": [["keyframes"], { message: "Motion runs through phone_page/page/src/look/motion.ts" }],
     // Sizes that go by the page's height change in use, as Safari's controls show and shrink; `tight` doesn't.
     "media-feature-name-disallowed-list": [
       ["/height$/", "/aspect-ratio$/"],

@@ -1,0 +1,10 @@
+#!/usr/bin/env bash
+# Opens the faked Voicewell in a moment on the simulated iPhone, taps what is named after it in turn, and says where it put
+# the full-size picture and all measured on it: scripts/picture "In session" "Menu". --help lists the moments.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+# shellcheck source=scripts/shared_shell/entry.sh
+source scripts/shared_shell/entry.sh
+match_lock_files
+# A picture in session holds 390 MB at most, by /usr/bin/time on 24 December 2026.
+uv run --locked python scripts/running_tests/memory_budget.py 400 picture "$@"

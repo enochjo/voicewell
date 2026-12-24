@@ -24,7 +24,7 @@ def main() -> None:
     saying why, when the machine has no working GPU."""
     log_to_output()
     order, how = read_settings(os.environ, SessionOrder), as_shipped()
-    asyncio.run(serve(order, how, GpuListener(GpuModels()), SESSION_PORT))
+    asyncio.run(serve(order, how, GpuListener(GpuModels(), off_the_loop=True), SESSION_PORT))
 
 
 async def serve(order: SessionOrder, how: HowPlayed, listener: Listener, port: int) -> None:

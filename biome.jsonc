@@ -1,12 +1,13 @@
 {
   "$schema": "./node_modules/@biomejs/biome/configuration_schema.json",
   "vcs": { "enabled": true, "clientKind": "git", "useIgnoreFile": true },
-  // The Phone page's tool: its code, the Benchmark's Viewer, each program's test beside it, and the configs. Documents
-  // are left as written, and so are the types generated from Python, which are checked against their definitions.
+  // The Phone page's tool: its code, the Benchmark's Viewer, the faked Voicewell's scripts, each program's test beside
+  // it, and the configs. The types generated from Python are left as written.
   "files": {
     "includes": [
       "phone_page/**",
       "src/voicewell/benchmark/viewer/page/**",
+      "src/voicewell/on_the_mac/**",
       "!phone_page/page/src/world/front_desk_asks.ts",
       "!phone_page/page/src/world/session_messages.ts",
       "!src/voicewell/benchmark/viewer/page/viewer_file.ts",
@@ -24,7 +25,7 @@
       // Bug-catching rules only, as ruff's in pyproject.toml. Style-opinion rules, and complexity and
       // length limits, stay off (CODING_STANDARDS.md, Make modules deep). Accessibility is on: a person notices it.
       "preset": "none",
-      // A program imports only the libraries its own package.json declares, so the Harness's can't reach the Page. Every
+      // A program imports only the libraries its own package.json declares, so one's can't reach another. Every
       // program is a seam: another program, or a test beside it, imports only what it marks @public, its interface.
       "correctness": {
         "recommended": true,
@@ -55,7 +56,7 @@
   // page's own look, is a named constant that says whose it is.
   "overrides": [
     {
-      "includes": ["phone_page/page/src/**", "phone_page/scripted/src/**"],
+      "includes": ["phone_page/page/src/**"],
       "linter": { "rules": { "style": { "noInlineStyles": "error", "noMagicNumbers": "error" } } },
       // No word the page shows is written with an ellipsis, and its code pins nothing and makes nothing scroll in a box.
       "plugins": ["./scripts/checks/phone_page_words.grit", "./scripts/checks/phone_page_edge_to_edge.grit"]
@@ -66,12 +67,12 @@
       "linter": { "rules": { "correctness": { "noPrivateImports": "off" } } },
       "plugins": ["./scripts/checks/phone_page_folders.grit"]
     },
-    // The Page meets the browser's storage, network, devices and timers only through the World, so the Scripted World
-    // can stand in for all of them: only the Real World, its Phone connections and the clock name them.
+    // The Page meets the browser's storage, network, devices and timers only through the World: it, its Phone
+    // connections and the clock alone name them.
     {
       "includes": [
         "phone_page/page/src/**",
-        "!phone_page/page/src/world/real_world.ts",
+        "!phone_page/page/src/world/world.ts",
         "!phone_page/page/src/world/phone_connections.ts",
         "!phone_page/page/src/world/clock.ts"
       ],
@@ -82,38 +83,38 @@
               "level": "error",
               "options": {
                 "deniedGlobals": {
-                  "setTimeout": "Time is read through the page's clock, which the World hands in.",
-                  "setInterval": "Time is read through the page's clock, which the World hands in.",
-                  "clearTimeout": "Time is read through the page's clock, which the World hands in.",
-                  "clearInterval": "Time is read through the page's clock, which the World hands in.",
-                  "requestAnimationFrame": "Time is read through the page's clock, which the World hands in.",
-                  "cancelAnimationFrame": "Time is read through the page's clock, which the World hands in.",
-                  "requestIdleCallback": "Time is read through the page's clock, which the World hands in.",
-                  "cancelIdleCallback": "Time is read through the page's clock, which the World hands in.",
-                  "queueMicrotask": "Time is read through the page's clock, which the World hands in.",
-                  "performance": "Time is read through the page's clock, which the World hands in.",
-                  "Date": "Time is read through the page's clock, which the World hands in.",
-                  "navigator": "The browser is reached only through the World, which the Real World holds.",
-                  "location": "The browser is reached only through the World, which the Real World holds.",
-                  "history": "The browser is reached only through the World, which the Real World holds.",
-                  "localStorage": "The browser is reached only through the World, which the Real World holds.",
-                  "sessionStorage": "The browser is reached only through the World, which the Real World holds.",
-                  "indexedDB": "The browser is reached only through the World, which the Real World holds.",
-                  "caches": "The browser is reached only through the World, which the Real World holds.",
-                  "cookieStore": "The browser is reached only through the World, which the Real World holds.",
-                  "fetch": "The browser is reached only through the World, which the Real World holds.",
-                  "XMLHttpRequest": "The browser is reached only through the World, which the Real World holds.",
-                  "WebSocket": "The browser is reached only through the World, which the Real World holds.",
-                  "EventSource": "The browser is reached only through the World, which the Real World holds.",
-                  "BroadcastChannel": "The browser is reached only through the World, which the Real World holds.",
-                  "AudioContext": "The browser is reached only through the World, which the Real World holds.",
-                  "AudioWorkletNode": "The browser is reached only through the World, which the Real World holds.",
-                  "MediaRecorder": "The browser is reached only through the World, which the Real World holds.",
-                  "Notification": "The browser is reached only through the World, which the Real World holds.",
-                  "open": "The browser is reached only through the World, which the Real World holds.",
-                  "alert": "The browser is reached only through the World, which the Real World holds.",
-                  "confirm": "The browser is reached only through the World, which the Real World holds.",
-                  "prompt": "The browser is reached only through the World, which the Real World holds."
+                  "setTimeout": "Time is read through the page's clock, phone_page/page/src/world/clock.ts.",
+                  "setInterval": "Time is read through the page's clock, phone_page/page/src/world/clock.ts.",
+                  "clearTimeout": "Time is read through the page's clock, phone_page/page/src/world/clock.ts.",
+                  "clearInterval": "Time is read through the page's clock, phone_page/page/src/world/clock.ts.",
+                  "requestAnimationFrame": "Time is read through the page's clock, phone_page/page/src/world/clock.ts.",
+                  "cancelAnimationFrame": "Time is read through the page's clock, phone_page/page/src/world/clock.ts.",
+                  "requestIdleCallback": "Time is read through the page's clock, phone_page/page/src/world/clock.ts.",
+                  "cancelIdleCallback": "Time is read through the page's clock, phone_page/page/src/world/clock.ts.",
+                  "queueMicrotask": "Time is read through the page's clock, phone_page/page/src/world/clock.ts.",
+                  "performance": "Time is read through the page's clock, phone_page/page/src/world/clock.ts.",
+                  "Date": "Time is read through the page's clock, phone_page/page/src/world/clock.ts.",
+                  "navigator": "The browser is reached only through the World, phone_page/page/src/world/world.ts.",
+                  "location": "The browser is reached only through the World, phone_page/page/src/world/world.ts.",
+                  "history": "The browser is reached only through the World, phone_page/page/src/world/world.ts.",
+                  "localStorage": "The browser is reached only through the World, phone_page/page/src/world/world.ts.",
+                  "sessionStorage": "The browser is reached only through the World, phone_page/page/src/world/world.ts.",
+                  "indexedDB": "The browser is reached only through the World, phone_page/page/src/world/world.ts.",
+                  "caches": "The browser is reached only through the World, phone_page/page/src/world/world.ts.",
+                  "cookieStore": "The browser is reached only through the World, phone_page/page/src/world/world.ts.",
+                  "fetch": "The browser is reached only through the World, phone_page/page/src/world/world.ts.",
+                  "XMLHttpRequest": "The browser is reached only through the World, phone_page/page/src/world/world.ts.",
+                  "WebSocket": "The browser is reached only through the World, phone_page/page/src/world/world.ts.",
+                  "EventSource": "The browser is reached only through the World, phone_page/page/src/world/world.ts.",
+                  "BroadcastChannel": "The browser is reached only through the World, phone_page/page/src/world/world.ts.",
+                  "AudioContext": "The browser is reached only through the World, phone_page/page/src/world/world.ts.",
+                  "AudioWorkletNode": "The browser is reached only through the World, phone_page/page/src/world/world.ts.",
+                  "MediaRecorder": "The browser is reached only through the World, phone_page/page/src/world/world.ts.",
+                  "Notification": "The browser is reached only through the World, phone_page/page/src/world/world.ts.",
+                  "open": "The browser is reached only through the World, phone_page/page/src/world/world.ts.",
+                  "alert": "The browser is reached only through the World, phone_page/page/src/world/world.ts.",
+                  "confirm": "The browser is reached only through the World, phone_page/page/src/world/world.ts.",
+                  "prompt": "The browser is reached only through the World, phone_page/page/src/world/world.ts."
                 }
               }
             }

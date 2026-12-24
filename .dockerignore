@@ -7,8 +7,6 @@
 !vite.config.ts
 !tsconfig.base.json
 !phone_page/page/
-!phone_page/scripted/package.json
-!phone_page/harness/package.json
 !scripts/build-phone-page
 !src/
 **/__pycache__/
@@ -16,5 +14,6 @@
 **/test_*.py
 # What no deployed program loads, as one of pyproject.toml's import rules says.
 src/voicewell/played_table/
-src/voicewell/on_the_mac.py
+src/voicewell/on_the_mac/
+src/voicewell/front_desk/faked.py
 src/voicewell/front_desk/trials.py

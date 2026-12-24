@@ -193,23 +193,22 @@ class Sessions:
 
     def end(self, host_key: str) -> None:
         """Ends the session whose Host key is `host_key`, or its start, if it isn't over. Its Host pays for nothing after now."""
-        session = self._kept.with_key(host_key)
-        # A Guests' key is given away in every Invite link, so ends nothing.
-        if session is not None and session.host_key == host_key:
+        session = self._kept.with_host_key(host_key)
+        if session is not None:
             self._end(session.number)
 
     def group_open_to(self, guest_key: str) -> Group | None:
         """The Group of the session whose Guests' key is `guest_key`, while they may become its Members: from when the session
         is live until a while after its end."""
-        session = self._kept.with_key(guest_key)
-        if session is None or session.guest_key != guest_key:
+        session = self._kept.with_guest_key(guest_key)
+        if session is None or not life.may_be_joined(session.stage, self._clock.now()):
             return None
-        return session.group if life.may_be_joined(session.stage, self._clock.now()) else None
+        return session.group
 
     def receipt(self, host_key: str) -> Receipt | None:
         """The Receipt of the session whose Host key is `host_key`, once it is made."""
-        session = self._kept.with_key(host_key)
-        return self._tabs.receipt(session.number) if session is not None and session.host_key == host_key else None
+        session = self._kept.with_host_key(host_key)
+        return None if session is None else self._tabs.receipt(session.number)
 
     # What a session's GPU asks, as desk_link's DeskJobs says.
 

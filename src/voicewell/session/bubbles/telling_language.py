@@ -15,7 +15,7 @@ __all__ = ["LanguageTeller"]
 # GlotLID v4's pinned build, Apache 2.0 plus notices, run on the processor; the full model, not the small one, far less
 # accurate on short text (measured).
 _GLOTLID = "cis-lmu/glotlid"
-_GLOTLID_REVISION = "3895306d5b941d8847d61ab162f68be3aac1964e"
+_GLOTLID_REVISION = "239893c93463dda1119e118891efe60ccf0062bf"
 _GLOTLID_FILE = "model_v4.bin"
 
 

@@ -132,14 +132,12 @@ export interface EndedShown {
     readonly says: string;
     readonly came: Receipt | null;
   } | null;
-  // What its button offers, or null for no button.
-  readonly offers: "start_another" | "become_a_member" | null;
 }
 
 /** @public What Voicewell says last on `place`. Until it has been `read` that the Receipt is being prepared, one that has come
  * waits. */
 export function endedShown(place: PlaceOf<"session_ended">, read: boolean): EndedShown {
-  const { membership, notStarted } = place;
+  const { notStarted } = place;
   const hosted: Hosted | null =
     read || place.hosted === null || cameOf(place.hosted) === null
       ? place.hosted
@@ -147,7 +145,6 @@ export function endedShown(place: PlaceOf<"session_ended">, read: boolean): Ende
   return {
     line: hosted?.endedHere && cameOf(hosted) === null ? "Ending the session." : ENDED_LINES[notStarted ?? "started"],
     receipt: hosted === null ? null : receiptTold(hosted),
-    offers: hosted !== null ? "start_another" : membership !== null ? "become_a_member" : null,
   };
 }
 

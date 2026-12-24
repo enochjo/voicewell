@@ -37,11 +37,10 @@ export function SentencePlace({
   );
 }
 
-/** One line of a sentence, of words and Picks. Where it is too long, a name people made is cut short. With `room` for 2 it
- * is always two lines tall, and wraps instead. */
-export function SentenceLine({ room, children }: { readonly room: 1 | 2; readonly children: ReactNode }) {
+/** One line of a sentence, of words and Picks. Where it is too long, a name people made is cut short. */
+export function SentenceLine({ children }: { readonly children: ReactNode }) {
   return (
-    <span className={room === 1 ? "sentence-line" : "sentence-line two"}>
+    <span className="sentence-line">
       {Children.map(children, (part) =>
         typeof part === "string" ? <span className="sentence-words">{part}</span> : part,
       )}

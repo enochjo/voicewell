@@ -17,7 +17,7 @@ from voicewell.shared.wire import read_any_version, written
 # The most of a start's log that is kept, its end, in characters, as the whole database is copied after changes. Guessed.
 LOG_KEPT = 100_000
 # How many of the most recent starts a start is expected to take as long as, and how long it is expected to take, in
-# seconds, before there is any.
+# seconds, before there is any. Guessed.
 RECENT_STARTS = 10
 FIRST_START_SECONDS = 3 * 60
 
@@ -68,7 +68,6 @@ class KeptSessions:
                     SESSIONS + secrets.token_hex(8),
                     secrets.token_hex(32),
                     host_key,
-                    # Never the length of a Host key, so nobody can start a session of their own with an invite's.
                     secrets.token_urlsafe(24),
                     host,
                     group.id,
@@ -109,6 +108,14 @@ class KeptSessions:
     def with_key(self, key: str) -> Session | None:
         """The session whose Host or Guests' key is `key`."""
         return next(iter(self._where("? IN (host_key, guest_key)", key)), None)
+
+    def with_host_key(self, host_key: str) -> Session | None:
+        """The session whose Host key is `host_key`."""
+        return next(iter(self._where("host_key = ?", host_key)), None)
+
+    def with_guest_key(self, guest_key: str) -> Session | None:
+        """The session whose Guests' key is `guest_key`."""
+        return next(iter(self._where("guest_key = ?", guest_key)), None)
 
     def carrying(self, secret: str) -> Session | None:
         """The session whose GPU shows `secret`, until that GPU is gone."""

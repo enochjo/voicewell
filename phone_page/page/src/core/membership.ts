@@ -58,24 +58,21 @@ function afterAsked(answer: AnswerTo<"become_a_member"> | null): Membership {
 export const membershipOffer =
   "Become a Member to host this Group's sessions too. Your voice is recognised either way.";
 
-/** @public What Become a Member on `place` shows: the offer, or how asking went. Null on the Host's page. */
+/** @public What Become a Member on `place` shows, with how asking went as its `note`. Null on the Host's page. */
 export function membershipShown(place: {
   readonly membership: Membership | null;
-}): { readonly kind: Membership["kind"]; readonly text: string } | null {
+}): { readonly kind: Membership["kind"]; readonly note: string | null } | null {
   const membership = place.membership;
   switch (membership?.kind) {
     case undefined:
       return null;
     case "offered":
-      return {
-        kind: "offered",
-        text: membershipOffer,
-      };
+      return { kind: "offered", note: null };
     case "asking":
-      return { kind: "asking", text: "Joining" };
+      return { kind: "asking", note: "Joining" };
     case "refused":
-      return { kind: "refused", text: membership.why };
+      return { kind: "refused", note: membership.why };
     case "member":
-      return { kind: "member", text: `You're a Member of ${membership.group}. It's on your Start now.` };
+      return { kind: "member", note: `You're a Member of ${membership.group}. It's on your Start now.` };
   }
 }

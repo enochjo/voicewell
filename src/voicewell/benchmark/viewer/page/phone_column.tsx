@@ -2,7 +2,7 @@
 import { Fragment, useMemo } from "react";
 import { Conversation, type Place } from "../../../../../phone_page/page/src/shown_elsewhere";
 import { whoIsWho } from "./clip_shown";
-import { BAD, CONTROL, GOOD, HEADED_PANEL, INK, MUTED } from "./looks";
+import { BAD, CONTROL, GOOD, HEADED_PANEL, INK, MUTED, PHONE } from "./looks";
 import type { Player } from "./player";
 import { VoiceChip } from "./said";
 import { Stepper } from "./stepper";
@@ -39,12 +39,20 @@ export function PhoneColumn({
   );
 }
 
-// The real Phone page showing `place`, in an iPhone 14 Pro's shape `width` px wide, all of it scaled to that width.
-// Only a session is drawn; any other place leaves it blank.
+// The real Phone page showing `place`, in PHONE's shape `width` px wide, all of it scaled to that width.
+// Blank until the session lets the Phone in.
 function Phone({ width, place }: { readonly width: number; readonly place: Place }) {
   return (
-    // Never grown or shrunk by what it shows or where it sits: a long transcript would otherwise stretch its frame.
-    <div style={{ width, aspectRatio: "393 / 852", containerType: "inline-size", flex: "none", minHeight: 0 }}>
+    // A long Transcript would otherwise stretch its frame.
+    <div
+      style={{
+        width,
+        aspectRatio: PHONE.width / PHONE.height,
+        containerType: "inline-size",
+        flex: "none",
+        minHeight: 0,
+      }}
+    >
       <div
         style={{
           width: "100%",
@@ -52,7 +60,6 @@ function Phone({ width, place }: { readonly width: number; readonly place: Place
           boxSizing: "border-box",
           border: "3cqw solid #111",
           borderRadius: "14cqw",
-          // The Phone page's own background, which its grey Bubbles sit on.
           background: "var(--page)",
           position: "relative",
           display: "flex",

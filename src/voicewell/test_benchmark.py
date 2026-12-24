@@ -142,7 +142,7 @@ class Owner:
             quality_estimator=self.estimator,
             gpus=lambda: (Gpus(self.runpod, self.clock), SECRETS),
             code=lambda: PlayedOn("abc1234", unsaved_changes=False),
-            learned_numbers=folder / "learned_numbers.py",
+            learned_numbers=folder / "learned_numbers.json",
             show=self._shown.append,
         )
         self._clips: dict[str, Tiny] = {}

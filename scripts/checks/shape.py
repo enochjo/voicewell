@@ -21,7 +21,7 @@ def looks_like_a_test(path: str) -> bool:
     file = Path(path)
     if TEST_FILE_NAME.match(file.name) or TEST_FOLDERS.intersection(file.parts[:-1]):
         return True
-    if file.suffix == ".py":
+    if file.suffix == ".py" and file.parts[0] == "src":
         # pytest runs only files named as tests, so a test function elsewhere never runs; using pytest is what shows one.
         tree = ast.parse((ROOT / file).read_text(), filename=path)
         return any(

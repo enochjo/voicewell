@@ -11,7 +11,7 @@ from dataclasses import dataclass
 import numpy as np
 import torch
 
-from voicewell.session.hearing.build import RATE
+from voicewell.session.hearing.build import DIARIZER_FRAME_SAMPLES, RATE
 from voicewell.session.hearing.listener import Guess, Heard, Spent, Trip, Voiceprint, Window
 from voicewell.session.hearing.listener.listening import DiarizerStep, Listening, Streaming, Stretch
 
@@ -30,14 +30,15 @@ TRANSCRIBING_GPU_SECONDS_PER_PHONE_SECOND = 0.05
 # The chance the scripted Diarizer gives each speaker at a frame where two or more talk at once: above even, short of
 # sure, as the real Diarizer is less sure of two people at once. Chosen, not measured.
 TALKING_AT_ONCE = 0.6
-# How the real Diarizer steps through a Phone's audio in the GPU listener's pinned low-latency mode, as its processor
-# gives it: 10 ms frames, 72 to a step, so talking is known about a second behind the sound.
-REAL_STREAMING = Streaming(frame_samples=160, frames_per_step=72, first_chunk=16_680, chunk=17_040, reach_back=256)
+# How the real Diarizer steps through a Phone's audio, as the processor of its pinned build says, so that talking is known
+# about a second behind the sound.
+REAL_STREAMING = Streaming(DIARIZER_FRAME_SAMPLES, frames_per_step=72, first_chunk=16_680, chunk=17_040, reach_back=256)
 # The rate the sound of a script is made at, the rate Phones send at most often.
 SOUND_RATE = 48_000
-# How many numbers the scripted voiceprint model gives, and each voiceprint's shares of every voice's, its person's and
-# its stretch's own: one person's about 0.6 alike, two people's 0.15, so the Voice decision tells them. Chosen.
-VOICEPRINT_NUMBERS = 264
+# How many numbers the scripted voiceprint model gives to each way a voice sounds. Chosen.
+WAY_NUMBERS = 400
+# Each voiceprint's shares of every voice's way, its person's and its stretch's own: one person's about 0.6 alike, two people's
+# about 0.15, so the Voice decision tells them. Chosen.
 EVERYONE_SHARE = 0.15
 PERSON_SHARE = 0.45
 STRETCH_SHARE = 0.4
@@ -46,22 +47,18 @@ STRETCH_SHARE = 0.4
 VOICE_UNSURE_PERSON_SHARE = 0.4
 VOICE_UNSURE_SHARE = 0.15
 VOICE_UNSURE_STRETCH_SHARE = 0.3
-# How many numbers a person's own way may be, and as many how they sound when unsure: each person's one number is
-# chosen by their name, so two names may share one and sound alike; a script that has two such people fails at once.
-PERSONS_NUMBERS = 80
-STRETCHS_OWN = 1 + 2 * PERSONS_NUMBERS
 
 
 @dataclass(frozen=True)
 class Said:
-    """One line of the fake's script: `speaker` says `words` from `at` session seconds, half a second a word, heard by
-    the Phones in `heard_by` at the loudness given. `voice_unsure` voiceprints sound unsure; `murmured_over` is the chance
-    the Diarizer gives each other speaker of talking too; unless `marked`, it gives nobody any."""
+    """One line of the fake's script: `speaker` says `words` from `at` session seconds, half a second a word, heard by the Phones in
+    `heard_by` at the loudness given, or by every Phone at one. `voice_unsure` voiceprints sound unsure; `murmured_over` is the
+    chance the Diarizer gives each other speaker of talking too; unless `marked`, it gives nobody any."""
 
     speaker: str
     at: float
     words: str
-    heard_by: Mapping[str, float]
+    heard_by: Mapping[str, float] | float
     voice_unsure: bool = False
     murmured_over: float = 0.0
     marked: bool = True
@@ -71,11 +68,16 @@ class Said:
         """Where the line ends, in seconds after the session's start."""
         return self.at + len(self.words.split()) * WORD_SECONDS
 
+    def loudness(self, phone: str) -> float:
+        """How loud the Phone named `phone` hears it, 0 when it doesn't."""
+        return self.heard_by.get(phone, 0) if isinstance(self.heard_by, Mapping) else self.heard_by
+
 
 class FakeListener(Listening):
-    """A Listener that hears only its script, in any audio loud enough over a word, with the Listener's own rules as in
-    the GPU listener. A Phone's speakers are numbered in the order the script first gives them; it reports `builds`. Given `fails_at_beat`, counted from 1, its
-    models raise ModelsFailed in the trip carrying that beat, as a GPU failing mid-session does."""
+    """A Listener that hears only its script, in any audio loud enough over a word, with the Listener's own rules as in the GPU
+    listener. A line added to the script before its sound arrives is heard too. A Phone's speakers are numbered as the script
+    first gives them; it reports `builds`. In the trip carrying the beat `fails_at_beat`, counted from 1, its models raise
+    ModelsFailed, as a GPU failing mid-session does."""
 
     def __init__(
         self,
@@ -98,9 +100,9 @@ def sound_at(script: Sequence[Said], phone: str, background: float = 0.0) -> Cal
         times = torch.from_numpy(at)
         sound = background * _voice(f"the hiss of Phone {phone}", times)
         for said in script:
-            if phone in said.heard_by:
+            if loudness := said.loudness(phone):
                 talking = (times >= said.at) & (times < said.end)
-                sound += talking * said.heard_by[phone] * _voice(said.speaker, times)
+                sound += talking * loudness * _voice(said.speaker, times)
         return (sound * 32767).round().short().numpy()
 
     return hears
@@ -126,6 +128,14 @@ def _voice(speaker: str, times: torch.Tensor) -> torch.Tensor:
     return sounds
 
 
+def _way(of: str, share: float) -> torch.Tensor:
+    """The way a voice sounds known by `of`, such as a person's name, alike in every script and session, as `share` of a
+    voiceprint."""
+    way = torch.randn(WAY_NUMBERS, generator=torch.Generator().manual_seed(zlib.crc32(of.encode())))
+    shared: torch.Tensor = math.sqrt(share) * way / way.norm()
+    return shared
+
+
 class _ScriptedModels:
     """The Models' seam's fake: models that hear only a script."""
 
@@ -139,17 +149,12 @@ class _ScriptedModels:
         self._script = script
         self._fails_at_beat = fails_at_beat
         self.builds = builds
-        speakers = {said.speaker for said in script}
-        self._persons_number = {speaker: zlib.crc32(speaker.encode()) % PERSONS_NUMBERS for speaker in speakers}
-        assert len(set(self._persons_number.values())) == len(speakers), f"two of {speakers} would sound alike"
 
     async def trip(self, windows: Sequence[Window], hear: Callable[[], list[Heard]]) -> Trip:
         if any(window.beat == self._fails_at_beat for window in windows):
             raise ModelsFailed(f"the scripted models fail at beat {self._fails_at_beat}")
         owed = sum(window.diarizer_owed for window in windows) / RATE
-        transcribing = (
-            TRANSCRIBING_GPU_SECONDS_PER_PHONE_SECOND * sum(window.diarizer_owed for window in windows) / RATE
-        )
+        transcribing = TRANSCRIBING_GPU_SECONDS_PER_PHONE_SECOND * owed
         gpu = LISTENING_GPU_SECONDS_PER_PHONE_SECOND * owed + transcribing
         spent = Spent(
             trip=0.0,
@@ -165,7 +170,7 @@ class _ScriptedModels:
 
     def _lines(self, phone: str) -> list[Said]:
         """The lines the Phone named `phone` hears, in the script's order."""
-        return [said for said in self._script if phone in said.heard_by]
+        return [said for said in self._script if said.loudness(phone)]
 
     def _marked(self, phone: str) -> list[Said]:
         """The lines the Phone named `phone` hears that its Diarizer marks, in the script's order."""
@@ -197,23 +202,14 @@ class _ScriptedModels:
         return [self._voiceprint(stretch) for stretch in stretches]
 
     def _voiceprint(self, stretch: Stretch) -> Voiceprint:
-        # A speaker's own number is chosen by their name alone, so they sound alike in every script and session.
         speaker = self._speakers(stretch.phone)[stretch.speaker]
-        seed = f"{stretch.phone} {speaker} {stretch.starts_at} {len(stretch.samples)}"
-        heard = torch.randn(
-            VOICEPRINT_NUMBERS - STRETCHS_OWN, generator=torch.Generator().manual_seed(zlib.crc32(seed.encode()))
-        )
-        person = self._persons_number[speaker]
-        values = torch.zeros(VOICEPRINT_NUMBERS)
-        values[0] = math.sqrt(EVERYONE_SHARE)
+        own = f"{stretch.phone} {speaker} {stretch.starts_at} {len(stretch.samples)}"
         if self._unsure(stretch, speaker):
-            values[1 + person] = math.sqrt(VOICE_UNSURE_PERSON_SHARE)
-            values[1 + PERSONS_NUMBERS + person] = math.sqrt(VOICE_UNSURE_SHARE)
-            values[STRETCHS_OWN:] = math.sqrt(VOICE_UNSURE_STRETCH_SHARE) * heard / heard.norm()
+            person, unsure, stretchs = VOICE_UNSURE_PERSON_SHARE, VOICE_UNSURE_SHARE, VOICE_UNSURE_STRETCH_SHARE
         else:
-            values[1 + person] = math.sqrt(PERSON_SHARE)
-            values[STRETCHS_OWN:] = math.sqrt(STRETCH_SHARE) * heard / heard.norm()
-        return Voiceprint(tuple(values.tolist()))
+            person, unsure, stretchs = PERSON_SHARE, 0.0, STRETCH_SHARE
+        ways = (_way(speaker, person), _way(speaker, unsure), _way(own, stretchs))
+        return Voiceprint((math.sqrt(EVERYONE_SHARE), *torch.cat(ways).tolist()))
 
     def _unsure(self, stretch: Stretch, speaker: str) -> bool:
         """Whether `stretch`, of `speaker`, lies mostly within a voice_unsure line of theirs its Phone hears."""
@@ -236,7 +232,7 @@ class _ScriptedModels:
             for number, word in enumerate(said.words.split()):
                 start = said.at + number * WORD_SECONDS
                 if window.starts_at <= start and start + WORD_SECONDS <= ends_at and self._sounds(window, start):
-                    words.append((said.heard_by[window.phone], start, word))
+                    words.append((said.loudness(window.phone), start, word))
         moments: list[tuple[Guess, ...]] = []
         for number in range(int((ends_at - window.starts_at) / MOMENT_SECONDS)):
             start = window.starts_at + number * MOMENT_SECONDS
@@ -255,13 +251,11 @@ class _ScriptedModels:
             return (Guess(" ", 0.0), Guess("", -10.0))
         letters = len(word)
         letter = moment * letters // LETTER_MOMENTS
-        # The letter's first moment, letter * LETTER_MOMENTS / letters rounded up; there nothing is guessed if the
-        # letter repeats the one before, so both are written.
-        first = math.ceil(letter * LETTER_MOMENTS / letters)
-        guess = "" if moment == first and letter and word[letter] == word[letter - 1] else word[letter]
-        if guess == "":
+        # A letter that repeats the one before begins with nothing guessed, so both are written.
+        begins = moment == math.ceil(letter * LETTER_MOMENTS / letters)
+        if begins and letter and word[letter] == word[letter - 1]:
             return (Guess("", 0.0),)
-        return (Guess(guess, 0.0), Guess("", -10.0))
+        return (Guess(word[letter], 0.0), Guess("", -10.0))
 
     @staticmethod
     def _sounds(window: Window, start: float) -> bool:

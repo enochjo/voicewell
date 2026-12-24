@@ -6,36 +6,36 @@ import type { PlaceOf } from "../core/place";
 import { groupsShown, startShown } from "../core/start";
 import { Choice, Choices, GoogleButton, LanguageChoices, MainButton, NameField, QuietButton } from "../parts/parts";
 import { Pick, SentenceLine, SentencePlace } from "../parts/sentence";
-import { useClock, usePage } from "../world/page_given";
+import { clock } from "../world/clock";
+import { usePage } from "../world/page_given";
 import { Panel } from "./panel";
 import "./start.css";
 
 /** Start on `place`. */
 export function Start({ place }: { readonly place: PlaceOf<"start"> }) {
   const { happened, world, signIn } = usePage();
-  const clock = useClock();
   const { group, speaks, problem, button } = startShown(place, signIn);
   const { open } = place;
   const opens = group?.opens ?? null;
-  const chosenGroup = group?.name ?? null;
+  const chosenGroup = signIn.kind === "signed_in" ? (signIn.group?.id ?? null) : null;
   const groupTapped = opens === null ? null : () => happened({ kind: "panel_tapped", opens });
   return (
     <SentencePlace
       corner={<Balance open={open === "account"} />}
       sentence={
         <>
-          <SentenceLine room={1}>Start a session with</SentenceLine>
+          <SentenceLine>Start a session with</SentenceLine>
           {group === null ? (
-            <SentenceLine room={1}>anyone, reading in </SentenceLine>
+            <SentenceLine>anyone, reading in </SentenceLine>
           ) : (
-            <SentenceLine room={1}>
+            <SentenceLine>
               <Pick madeName open={open === "groups" || open === "new_group"} onClick={groupTapped}>
                 {group.name}
               </Pick>
               {", reading in "}
             </SentenceLine>
           )}
-          <SentenceLine room={1}>
+          <SentenceLine>
             <Pick
               madeName={false}
               open={open === "languages"}
@@ -63,7 +63,7 @@ export function Start({ place }: { readonly place: PlaceOf<"start"> }) {
     >
       <Panel
         open={open}
-        chosen={{ groups: chosenGroup, new_group: chosenGroup, languages: speaks }}
+        chosen={{ groups: chosenGroup, new_group: chosenGroup, languages: place.speaks }}
         holds={{
           groups: <Groups />,
           new_group: <NewGroup open={open === "new_group"} making={groupsShown(signIn).making} />,
@@ -75,25 +75,27 @@ export function Start({ place }: { readonly place: PlaceOf<"start"> }) {
   );
 }
 
-// The Account's Groups, and creating another.
+// The Account's Groups, which alone scroll when there are more than fit, over the button to create another.
 function Groups() {
   const { happened, signIn } = usePage();
   return (
-    <Choices>
-      {groupsShown(signIn).groups.map(({ chosen, ...group }) => (
-        <Choice
-          key={group.id}
-          madeName
-          is={chosen ? "chosen" : "another"}
-          onClick={() => happened({ kind: "group_chosen", group })}
-        >
-          {group.name}
-        </Choice>
-      ))}
-      <Choice is="adds" madeName={false} onClick={() => happened({ kind: "panel_tapped", opens: "new_group" })}>
-        + Create Group
-      </Choice>
-    </Choices>
+    <div className="groups">
+      <div className="groups-list">
+        <Choices>
+          {groupsShown(signIn).groups.map(({ chosen, ...group }) => (
+            <Choice
+              key={group.id}
+              madeName
+              is={chosen ? "chosen" : "another"}
+              onClick={() => happened({ kind: "group_chosen", group })}
+            >
+              {group.name}
+            </Choice>
+          ))}
+        </Choices>
+      </div>
+      <QuietButton onClick={() => happened({ kind: "panel_tapped", opens: "new_group" })}>+ Create Group</QuietButton>
+    </div>
   );
 }
 

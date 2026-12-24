@@ -1,12 +1,12 @@
-/* The form to create a Group (start.tsx), on one line, so it is clear of the keyboard on a small phone. */
+/* Start's Groups (start.tsx), and the form to create one, on one line, so it is clear of the keyboard on a small phone. */
 @import "../look/tokens.css";
 
 .new-group {
   display: flex;
   gap: var(--space-s);
 }
-/* As far in on every side, so its corners are concentric with the panel's. */
-.panel-leaf:has(> .new-group) {
+/* As far in on every side, so their corners are concentric with the panel's. */
+.panel-leaf:has(> .new-group, > .groups) {
   padding: var(--panel-in-field);
 }
 .new-group > .field {
@@ -19,4 +19,14 @@
 .new-group > .quiet-button {
   width: auto;
   padding: 0 var(--space-l);
+}
+/* The Groups show whole rows alone, however tall the phone, so no name is cut in two. */
+.groups-list {
+  max-height: round(down, var(--panel-room) - var(--groups-around), var(--choice));
+  margin: var(--groups-in);
+  overflow-x: clip;
+  overflow-y: auto;
+}
+.groups-list::-webkit-scrollbar {
+  display: none;
 }
