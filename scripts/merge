@@ -8,21 +8,18 @@ usage() {
   cat <<'EOF'
 Usage: scripts/merge <pull request number>
 
-Merges a pull request only once GitHub's checks are green on a branch that is up to date
-with the branch it merges into (main, in real use). It runs nothing on this Mac.
+Merges a pull request only once GitHub's checks are green on its latest commit.
+It runs nothing on this Mac, and starts no new run on GitHub.
 
-  1. If main has moved since the branch last took it in, it brings the branch up to date
-     on GitHub (a merge commit, never a rewrite of history). That push starts a fresh run.
-  2. It waits for GitHub's checks on the branch's latest commit: about 5 minutes when a
-     run is needed (PR #163's first run), a few seconds for a documents-only pull request.
-  3. If a check is red, it refuses, saying which check failed and where to read it.
-  4. If every check is green, it merges in the repo's usual way (squash).
+  1. It waits for GitHub's checks on the branch's latest commit, if they are still running.
+  2. If a check is red, it refuses, saying which check failed and where to read it.
+  3. If every check is green, it merges in the repo's usual way (squash).
 
-While the Tests are switched off on GitHub, it still does step 1, then says
-"The Tests are switched off; merging without them" and merges at once, skipping 2 and 3.
+While the Tests are switched off on GitHub, it says "The Tests are switched off; merging
+without them" and merges at once.
 
-It refuses, without merging, when the update hits a conflict (fix it on the branch and push),
-when the pull request is a draft, closed or already merged, or when no check starts.
+It refuses, without merging, when the branch conflicts with the one it merges into, when the
+pull request is a draft, closed or already merged, or when no check starts.
 Run it again after fixing what it refused for.
 
 Exit: 0 merged, 1 refused, 2 used wrongly.
@@ -63,13 +60,6 @@ workflow_state=$(gh api "repos/{owner}/{repo}/actions/workflows/tests.yml" --jq 
 [[ $workflow_state != active ]] || switched_on=true awaited='["tests"]'
 look="Look at $url/checks"
 
-# How many of the base branch's commits the pull request's latest commit lacks.
-behind() {
-  local base_sha
-  base_sha=$(gh api "repos/{owner}/{repo}/commits/heads/$base" --jq .sha)
-  gh api "repos/{owner}/{repo}/compare/$base_sha...$1" --jq .behind_by
-}
-
 # Prints "pending", "none", "green", or "red" followed by one line per failed check: its name, result and page. It is
 # green only once every awaited job has a run. Each check's newest run counts, and a skipped one, as a draft's is, is none.
 checks() {
@@ -87,25 +77,6 @@ checks() {
 
 while true; do
   sha=$(head_sha) short=${sha:0:7}
-
-  # Up to date with the base branch, so two changes that pass alone but break together are caught.
-  lag=$(behind "$sha")
-  if (( lag > 0 )); then
-    say "$base has $lag commit(s) the branch lacks: bringing the branch up to date on GitHub."
-    if ! update=$(gh pr update-branch "$pr" 2>&1); then
-      refuse "bringing #$pr up to date with $base stopped on a conflict, or failed: $update
-Merge $base into the branch, resolve the conflict, push, and run this again."
-    fi
-    # GitHub showed the new commit on the pull request within 6 seconds of the update (PR #167); allow a minute.
-    for _ in $(seq 30); do
-      updated=$(head_sha)
-      [[ $updated != "$sha" ]] && break
-      sleep 2
-    done
-    [[ $updated != "$sha" ]] || refuse "GitHub reported the update but #$pr still shows $short after a minute."
-    sha=$updated short=${sha:0:7}
-    say "The branch is now at $short; a fresh run starts on it."
-  fi
 
   if [[ $switched_on != true ]]; then
     say "The Tests are switched off; merging without them."
@@ -138,17 +109,10 @@ ${result#*$'\n'}
 Fix the branch, push, and run this again."
   fi
 
-  # The base branch may have moved during the wait; if so, take it in and wait again.
-  lag=$(behind "$sha")
-  (( lag == 0 )) || { say "$base moved during the wait."; continue; }
   break
 done
 
-# GitHub refuses if the branch moved since the checks ran, or since it was brought up to date.
-if [[ $switched_on == true ]]; then
-  say "Green on $short and up to date with $base: merging (squash)."
-else
-  say "$short is up to date with $base: merging (squash)."
-fi
+# GitHub refuses if the branch moved since the checks ran, or conflicts with the base branch.
+say "Merging $short (squash)."
 gh pr merge "$pr" --squash --match-head-commit "$sha" || refuse "GitHub would not merge #$pr; see the message above."
 say "Merged #$pr into $base."
