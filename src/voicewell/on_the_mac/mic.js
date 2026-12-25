@@ -1,5 +1,3 @@
-// A fake mic, run in the Phone page before its own script. It hears a steady tone, over which a session's fake listener
-// hears whatever is said.
 (() => {
   let tone = null;
   const getUserMedia = async () => {

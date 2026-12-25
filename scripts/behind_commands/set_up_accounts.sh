@@ -1,10 +1,6 @@
 #!/usr/bin/env bash
-# `scripts/accounts set-up`: walks the owner, step by step, through setting up every outside account Voicewell needs, saving
-# its keys in the Mac's Keychain. Made with the /wizard skill: its library is above the STAGES marker, the steps below.
 
 set -euo pipefail
-
-# ── Wizard library: the same in every wizard ──────────────────────────────
 
 if [[ -t 1 ]] && command -v tput >/dev/null 2>&1 && [[ "$(tput colors 2>/dev/null || echo 0)" -ge 8 ]]; then
   BOLD=$(tput bold); DIM=$(tput dim); RESET=$(tput sgr0)
@@ -13,22 +9,18 @@ else
   BOLD=""; DIM=""; RESET=""; BLUE=""; GREEN=""; YELLOW=""
 fi
 
-# Author sets this at the top of the stages section.
 TOTAL_STAGES=0
 
 _STAGE_INDEX=0
-WRITTEN_SECRET=() # secret NAMEs set this run
-SKIPPED=()        # things we couldn't do (e.g. gh missing)
+WRITTEN_SECRET=()
+SKIPPED=()
 
-# _clear wipes the terminal so only the current step is on screen. No-op when
-# output isn't a terminal, so piped logs stay readable.
 _clear() {
   [[ -t 1 ]] || return 0
   if command -v tput >/dev/null 2>&1 && tput clear 2>/dev/null; then return 0; fi
   printf '\033[2J\033[3J\033[H'
 }
 
-# banner "Title" shows the opening frame: what this wizard does.
 banner() {
   _clear
   printf '\n%s%s  %s%s\n' "$BOLD" "$BLUE" "$1" "$RESET"
@@ -39,8 +31,6 @@ banner() {
   pause "Ready to start?"
 }
 
-# stage "Name" clears the screen, then announces a stage and shows progress.
-# Clearing keeps only the current step on screen.
 stage() {
   _clear
   _STAGE_INDEX=$((_STAGE_INDEX + 1))
@@ -48,14 +38,11 @@ stage() {
     "$BOLD" "$BLUE" "$_STAGE_INDEX" "$TOTAL_STAGES" "$1" "$RESET"
 }
 
-# say "..." prints a plain instruction line.
 say()  { printf '  %s\n' "$1"; }
-# step "..." is a numbered-feeling action the human takes in the browser.
 step() { printf '  %s•%s %s\n' "$BLUE" "$RESET" "$1"; }
 note() { printf '  %s%s%s\n' "$DIM" "$1" "$RESET"; }
 warn() { printf '  %s⚠ %s%s\n' "$YELLOW" "$1" "$RESET"; }
 
-# open_url URL opens it in the human's browser, cross-platform incl. WSL.
 open_url() {
   local url="$1"
   printf '  %s↗ opening%s %s\n' "$GREEN" "$RESET" "$url"
@@ -67,22 +54,17 @@ open_url() {
   } >/dev/null 2>&1 || warn "couldn't open a browser, so visit it manually: $url"
 }
 
-# pause "msg" waits for the human to confirm they've done the manual part.
 pause() {
   printf '  %s%s%s ' "$DIM" "${1:-Press Enter to continue}" "$RESET"
   read -r _ || true
 }
 
-# ask KEY "Prompt" reads a value into $KEY. Visible input (non-secret), edited
-# with Readline. Fails at EOF with no input.
 ask() {
   local key="$1" prompt="$2" input="" s=$'\001' e=$'\002'
-  # Readline needs the colour codes wrapped in \001..\002 to place the cursor.
   read -e -r -p "  $s$BOLD$e$prompt$s$RESET$e " input || [[ -n "$input" ]] || return 1
   printf -v "$key" '%s' "$input"
 }
 
-# ask_secret KEY "Prompt" is like ask, but input is hidden.
 ask_secret() {
   local key="$1" prompt="$2" input="" rc=0
   printf '  %s%s%s ' "$BOLD" "$prompt" "$RESET"
@@ -92,8 +74,6 @@ ask_secret() {
   printf -v "$key" '%s' "$input"
 }
 
-# set_secret NAME VALUE sets a GitHub Actions repo secret via gh. Falls back
-# to a warning (and records it) if gh is unavailable or unauthenticated.
 set_secret() {
   local name="$1" value="$2"
   if command -v gh >/dev/null 2>&1 && gh auth status >/dev/null 2>&1; then
@@ -107,7 +87,6 @@ set_secret() {
   warn "skipped GitHub secret $name: gh not ready; set it later"
 }
 
-# finish clears, then shows a closing summary of everything configured.
 finish() {
   _clear
   printf '\n%s%s  ✓ Setup complete%s\n' "$BOLD" "$GREEN" "$RESET"
@@ -119,34 +98,22 @@ finish() {
   printf '\n'
 }
 
-# ── STAGES: one stage() per step, TOTAL_STAGES of them ─────────────────────
-# Every stage stays inside run_wizard: bash parses it whole before the first prompt, so an edit mid-run can't break it.
-
-# Keys live in the Mac's Keychain, never in a file in the repo; `scripts/accounts check` reads them there.
 to_keychain() {
   security add-generic-password -U -s "$1" -a "$USER" -w "$2"
   printf '  %s✓ saved%s %s in the Mac Keychain\n' "$GREEN" "$RESET" "$1"
 }
-# The domain, the Keychain, the Front desk's app and what it holds are known to scripts/shared_shell/accounts.sh alone.
-# shellcheck source=scripts/shared_shell/accounts.sh
-source "$(dirname "$0")/../shared_shell/accounts.sh"
-# paste_key NAME "Prompt" asks, hidden, until something is pasted, and saves it in the Keychain as NAME.
+source scripts/shared_shell/accounts.sh
 paste_key() {
   local pasted=""
   until ask_secret pasted "$2" && [[ -n "$pasted" ]]; do :; done
   to_keychain "$1" "$pasted"
 }
-# paste_google_client asks for the Google sign-in client's ID, shown, and secret, hidden, until each is given, and
-# saves them in the Keychain as voicewell-google-client-id and voicewell-google-client-secret.
 paste_google_client() {
   local id=""
   until ask id "Paste the Client ID:" && [[ -n "$id" ]]; do :; done
   to_keychain voicewell-google-client-id "$id"
   paste_key voicewell-google-client-secret "Paste the Client secret (hidden):"
 }
-# paste_tigris_key asks for the name of the Home shelf's Tigris bucket, shown, and a key to it, hidden, until each is
-# given, and saves them in the Keychain as tigris-home-bucket, tigris-home-key-id and tigris-home-secret.
-# shellcheck disable=SC2329 # run by its name, through paste_until_works
 paste_tigris_key() {
   local bucket=""
   until ask bucket "The bucket's name:" && [[ -n "$bucket" ]]; do :; done
@@ -154,10 +121,7 @@ paste_tigris_key() {
   paste_key tigris-home-key-id "Paste the Access Key ID (hidden):"
   paste_key tigris-home-secret "Paste the Secret Access Key (hidden):"
 }
-# works ACCOUNT asks `scripts/accounts check`, the one probe of each account, whether ACCOUNT is ready.
 works() { "$ACCOUNTS_REPO/scripts/accounts" check "$1" >/dev/null; }
-# paste_until_works ACCOUNT REFUSED ACCEPTED PASTE... runs PASTE, which saves ACCOUNT's keys, until ACCOUNT works, warning
-# REFUSED, each line of it, before each new try, then says ACCEPTED.
 paste_until_works() {
   local account=$1 refused=$2 accepted=$3 line; shift 3
   "$@"
@@ -168,8 +132,6 @@ paste_until_works() {
   printf '  %s✓ %s%s\n' "$GREEN" "$accepted" "$RESET"
 }
 
-# stage_settings stages every setting the Front desk reads on Fly, by its standard input, so no value reaches the process
-# list. They go live with the next deploy. With any missing it stages none, as an empty one would replace one that works.
 stage_settings() {
   local name value lines="" missing=()
   for name in $(settings_of desk); do
@@ -185,12 +147,10 @@ stage_settings() {
   printf '  %s✓ staged%s every setting on the Front desk: %s\n' "$GREEN" "$RESET" "$(settings_of desk | xargs)"
 }
 
-# put_dns_record TYPE NAME CONTENT PROXIED sets NAME's DNS record of TYPE to CONTENT, proxied by Cloudflare or not.
 put_dns_record() {
   local zone record body
   zone=$(cloudflare_zone)
   record=$(cloudflare "zones/$zone/dns_records?type=$1&name=$2" | jq -r '.result[0].id // empty')
-  # Cloudflare sets a proxied record's TTL itself, which 1 asks for.
   body=$(jq -nc --arg type "$1" --arg name "$2" --arg content "$3" --argjson proxied "$4" \
     '{type: $type, name: $name, content: $content, proxied: $proxied, ttl: (if $proxied then 1 else 60 end)}')
   if [[ -n "$record" ]]; then
@@ -198,14 +158,11 @@ put_dns_record() {
   else cloudflare "zones/$zone/dns_records" -f -X POST -H 'content-type: application/json' --data "$body" >/dev/null; fi
 }
 
-# point_domain TYPE ADDRESS sets the domain's own DNS record of TYPE to ADDRESS, unproxied, as Fly's certificate needs.
 point_domain() {
   put_dns_record "$1" "$DOMAIN" "$2" false
   printf '  %s✓ pointed%s %s %s at %s\n' "$GREEN" "$RESET" "$DOMAIN" "$1" "$2"
 }
 
-# put_runpod_secrets gives RunPod each session secret the Keychain holds and RunPod lacks or holds stale, replacing a
-# stale one, as RunPod can't change a secret's value.
 put_runpod_secrets() {
   local held secret name id body
   held=$(runpod_secrets_held)
@@ -223,8 +180,6 @@ put_runpod_secrets() {
   done
 }
 
-# register_stripe_webhook has Stripe tell STRIPE_WEBHOOK_URL of each paid Checkout page, saving its signing secret as
-# stripe-test-webhook-secret; Stripe shows it only once, so a webhook whose secret the Keychain lacks is replaced.
 register_stripe_webhook() {
   local held made
   held=$(stripe_webhook)
@@ -379,8 +334,12 @@ else
   step "Under Buckets, find the Home shelf's bucket. If there is none yet, create one and keep it private."
   step "Under Access Keys, create one named voicewell with Editor access to that bucket only."
   step "Copy its Access Key ID and Secret Access Key. Tigris shows the secret only once."
-  paste_until_works tigris "Tigris refuses that key for that bucket. Check the bucket's name and the key's Editor access, then try again." \
-    "Tigris accepts the key for the Home shelf" paste_tigris_key
+  paste_tigris_key
+  until works tigris; do
+    warn "Tigris refuses that key for that bucket. Check the bucket's name and the key's Editor access, then try again."
+    paste_tigris_key
+  done
+  printf '  %s✓ Tigris accepts the key for the Home shelf%s\n' "$GREEN" "$RESET"
 fi
 pause
 
@@ -403,7 +362,6 @@ app=$(front_desk_app)
 fly status -a "$app" >/dev/null 2>&1 || fly apps create "$app" --org personal
 register_stripe_webhook
 stage_settings
-# The disk its database lives on, beside its one machine, in fly.toml's region.
 if ! front_desk_disk_made; then
   fly volumes create "$(front_desk_disk)" -a "$app" --region "$(sed -n 's/^primary_region = "\(.*\)"$/\1/p' "$ACCOUNTS_REPO/fly.toml")" \
     --size 1 --yes >/dev/null

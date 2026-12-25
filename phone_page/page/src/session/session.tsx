@@ -1,39 +1,38 @@
-// The session, from the tap that starts it until after its end: one conversation down the page. Voicewell speaks in it
-// first, last, and about whatever is wrong.
-import { type ReactNode, useLayoutEffect, useRef, useState } from "react";
+import { type ReactNode, useRef, useState } from "react";
 import { conversationOn, namingShown } from "../core/conversation";
 import { menuShown } from "../core/menu";
 import type { Place, PlaceOf } from "../core/place";
 import { startWaitedOn } from "../core/start_up";
-import { FOLDS, useChanged, useKeptUntilGone, useSent } from "../look/motion";
+import { useChanged } from "../look/hooks/changed";
+import { useLastDrawn } from "../look/hooks/last_drawn";
+import { useSent } from "../look/hooks/sent";
+import { FOLDS, useKeptUntilGone } from "../look/motion";
 import { usePage } from "../world/page_given";
 import { Conversation } from "./conversation";
 import { Ending } from "./ending";
-import { useFollowing } from "./following";
+import { followingOf } from "./following";
+import { useFollowing } from "./hooks/following";
 import { Invitation } from "./invitation";
 import { Menu } from "./menu";
 import { NamingCard } from "./naming_card";
 import { Problems } from "./problems";
 import { partIn } from "./session_parts";
-import { type Dimming, Veil } from "./veil";
+import { useDimming, Veil } from "./veil";
 import "./session.css";
 
-/** The session on `place`. */
 export function Session({ place }: { readonly place: Exclude<Place, PlaceOf<"start">> }) {
   const { happened } = usePage();
   const session = useRef<HTMLElement>(null);
-  const veil = useRef<Dimming>(null);
   const naming = namingShown(place);
   const menuOut = menuShown(place)?.out === true;
-  // Each lies over the page until it has gone back where it came from.
+  const dimming = useDimming(naming !== null || menuOut);
   const [card, cardGone] = useKeptUntilGone(naming);
   const [menuOver, menuGone] = useKeptUntilGone(menuOut || null);
   const under = card !== null || menuOver !== null;
-  // A page first drawn with its session over shows its end as it stands.
   const [sawItEnd] = useState(place.kind !== "session_ended");
   const waits = startWaitedOn(place);
   const conversation = waits ? null : conversationOn(place);
-  const toTheEnd = useFollowing(session, conversation !== null, under);
+  const toTheEnd = useFollowing(followingOf, session, conversation !== null, under);
   return (
     <>
       <main className="session" ref={session} inert={under}>
@@ -48,7 +47,6 @@ export function Session({ place }: { readonly place: Exclude<Place, PlaceOf<"sta
             />
           )}
           {place.kind === "in_session" ? <Problems place={place} held={under} session={session} /> : null}
-          {/* Said once the Menu is out of the way. */}
           {place.kind === "session_ended" && menuOver === null ? (
             <Ending place={place} session={session} comes={sawItEnd} toTheEnd={toTheEnd} />
           ) : null}
@@ -57,9 +55,9 @@ export function Session({ place }: { readonly place: Exclude<Place, PlaceOf<"sta
       <Veil
         shows={naming !== null || menuOut}
         tapped={() => happened(naming === null ? { kind: "menu_pulled", out: false } : { kind: "naming_shut" })}
-        dimming={veil}
+        veil={dimming.veil}
       />
-      <Menu place={place} under={card !== null} veil={veil} gone={menuGone} />
+      <Menu place={place} under={card !== null} dimming={dimming} gone={menuGone} />
       {card === null ? null : (
         <NamingCard
           open={naming !== null}
@@ -73,17 +71,11 @@ export function Session({ place }: { readonly place: Exclude<Place, PlaceOf<"sta
   );
 }
 
-// The rest of the session. As the start stops being waited on, it fades in where there was nothing, and comes up with the
-// start-up folding away over it.
 function BelowInvitation({ waits, children }: { readonly waits: boolean; readonly children: ReactNode }) {
   const below = useRef<HTMLDivElement>(null);
-  const waited = useRef(waits);
-  const foldsUp = waited.current && !waits;
-  useLayoutEffect(() => {
-    waited.current = waits;
-  });
+  const foldsUp = useLastDrawn(waits) && !waits;
   useSent(() => [[below.current, "top"]], foldsUp ? FOLDS : null);
-  useChanged(below, "opacity", FOLDS, [waits]);
+  useChanged(below, { look: "opacity", ...FOLDS }, waits);
   return (
     <div className={waits ? "below-invitation waits" : "below-invitation"} ref={below}>
       {children}

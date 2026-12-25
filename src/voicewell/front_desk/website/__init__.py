@@ -1,13 +1,8 @@
-"""The website: answers every ask a Phone page makes, having found out once who asks, and serves the page itself."""
-
 from collections.abc import Awaitable, Callable
-from pathlib import Path
-from typing import TYPE_CHECKING
 
 from starlette.requests import Request
 from starlette.responses import Response
-from starlette.routing import BaseRoute, Mount, Route
-from starlette.staticfiles import StaticFiles
+from starlette.routing import Route
 
 from voicewell.front_desk.accounts import Account, Accounts
 from voicewell.front_desk.credits import Credits, Statement
@@ -52,6 +47,7 @@ from voicewell.front_desk.website.asks import (
     MakeGroup,
     MembershipRefused,
     NoReceiptYet,
+    Record,
     Refund,
     SeeAccount,
     SeeReceipt,
@@ -63,35 +59,19 @@ from voicewell.front_desk.website.asks import (
 )
 from voicewell.shared.wire import read_exactly, written
 
-if TYPE_CHECKING:
-    from _typeshed import DataclassInstance
-
 
 class Website:
-    """The page built into the folder `page`, and the answer to each ask on the list in `asks`. Its owner is whoever signs in
-    with `owner_email`. The jobs below answer None for what no page of ours would ask."""
-
     def __init__(
-        self,
-        database: Database,
-        accounts: Accounts,
-        groups: Groups,
-        credits: Credits,
-        sessions: Sessions,
-        owner_email: str,
-        page: Path,
+        self, database: Database, accounts: Accounts, groups: Groups, credits: Credits, sessions: Sessions
     ) -> None:
         self._database = database
         self._accounts = accounts
         self._groups = groups
         self._credits = credits
         self._sessions = sessions
-        self._owner_email = owner_email
-        self._page = page
 
     @property
-    def routes(self) -> list[BaseRoute]:
-        """Where the website answers. The page's comes last, as it takes every path left."""
+    def routes(self) -> list[Route]:
         return [
             _answered(SEE_ACCOUNT, self._see_account),
             _answered(SIGN_IN, self._sign_in),
@@ -105,10 +85,9 @@ class Website:
             _answered(FOLLOW_START, self._follow_start),
             _answered(END_OR_CANCEL, self._end_or_cancel),
             _answered(SEE_RECEIPT, self._see_receipt),
-            Mount("/", StaticFiles(directory=self._page, html=True)),
         ]
 
-    def _answered_signed_in[Asked: BySomeoneSignedIn, Answer: DataclassInstance](
+    def _answered_signed_in[Asked: BySomeoneSignedIn, Answer: Record](
         self, ask: Ask[Asked, Answer | SignedOut], job: Callable[[Asked, Account], Awaitable[Answer | SignedOut | None]]
     ) -> Route:
         async def by_account(asked: Asked) -> Answer | SignedOut | None:
@@ -188,14 +167,12 @@ class Website:
         )
 
     def _may_buy(self, account: Account, money: Statement) -> bool:
-        # While Stripe takes test cards, a stranger buying could run real GPUs on fake money.
-        return money.real_money or account.email == self._owner_email
+        return money.real_money or self._accounts.is_the_owners(account)
 
 
-def _answered[Asked, Answer: DataclassInstance](
+def _answered[Asked: Record, Answer: Record](
     ask: Ask[Asked, Answer], job: Callable[[Asked], Awaitable[Answer | None]]
 ) -> Route:
-    """The route where `job` answers `ask`."""
 
     async def answered(request: Request) -> Response:
         asked = read_exactly((await request.body()).decode(errors="replace"), ask.asked)

@@ -1,5 +1,3 @@
-/* The Phone page as a whole, in the phone's own font at the size its text-size setting asks for. The Viewer, which draws
-   only the feed, doesn't load this. */
 @import "./look/tokens.css";
 
 :root {
@@ -9,11 +7,9 @@ html {
   font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   font-size: var(--text-root);
 }
-/* On iPhone, the system font keyword sets the body size from the text-size setting, and every text size follows it. */
 @supports (font: -apple-system-body) {
   html {
-    /* biome-ignore lint/a11y/useGenericFontNames: iOS's system font keyword, which follows the text-size setting */
-    font: -apple-system-body;
+    font: var(--text-phone);
   }
 }
 body {
@@ -22,21 +18,17 @@ body {
   line-height: var(--line);
   -webkit-tap-highlight-color: transparent;
 }
-/* The veil covers this, so it is as long as the page. */
 #page {
   position: relative;
 }
-/* The page runs under the clock and Safari's controls, which take its colour. */
 html {
   background: var(--page);
-  /* Rubber-banding past its top or bottom would carry the pinned parts away. */
   overscroll-behavior: none;
 }
 button,
 input {
   font: inherit;
 }
-/* A button is bare until its own part gives it a shape. An iPhone would colour its words blue. */
 button {
   color: inherit;
   border: none;

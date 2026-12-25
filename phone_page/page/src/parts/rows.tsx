@@ -1,25 +1,19 @@
-// A list of choices, on Start for the Account and in the Menu for a session. Each is a row that opens in place, or does
-// what it says at once. Its look is rows.css.
 import { Fragment, type ReactNode, useRef } from "react";
-import { type Timed, useChanged, useSent } from "../look/motion";
+import { useChanged } from "../look/hooks/changed";
+import type { Timed } from "../look/hooks/looks";
+import { useSent } from "../look/hooks/sent";
 import { FoldIcon } from "./icons";
 import "./rows.css";
 
-/** One row, by its `name`. */
 export interface RowShown<Name extends string> {
   readonly name: Name;
   readonly icon: ReactNode;
   readonly label: string;
-  /** Whether it ends, deletes or can't be undone, so is red. */
   readonly danger: boolean;
-  /** What stands at its end, such as its value, or null. */
   readonly end: ReactNode;
-  /** What it opens on, under it; null for one a tap does at once. */
   readonly opens: ReactNode;
 }
 
-/** The list of rows on each of `cards`, the one named `open` open, or none, folding as `folds` says. A tap calls `tapped`
- * with its row. */
 export function Rows<Name extends string>({
   cards,
   open,
@@ -34,7 +28,7 @@ export function Rows<Name extends string>({
   return (
     <div className="rows">
       {cards.map((rows, at) => (
-        <Fragment key={at}>
+        <Fragment key={rows[0]?.name}>
           {at === 0 ? null : <CardsApart folds={folds} />}
           {rows.map((row) => (
             <Row key={row.name} row={row} open={row.name === open} folds={folds} onClick={() => tapped(row.name)} />
@@ -45,7 +39,6 @@ export function Rows<Name extends string>({
   );
 }
 
-// What parts a card from the one over it. It moves with the rows around it.
 function CardsApart({ folds }: { readonly folds: Timed }) {
   const apart = useRef<HTMLDivElement>(null);
   useSent(() => [[apart.current, apart.current?.offsetTop ?? 0]], folds);
@@ -67,11 +60,9 @@ function Row({
   const cut = useRef<HTMLDivElement>(null);
   const held = useRef<HTMLDivElement>(null);
   const fold = useRef<HTMLSpanElement>(null);
-  // How much shows of what is under it. While it stays open, that never shrinks back.
   const shown = () => cut.current?.parentElement?.offsetHeight ?? 0;
   const before = shown();
   const uncovered = () => (open ? Math.max(before, shown()) : shown());
-  // Rows move to their new places, while `cut` uncovers `held` from the top down. `held` itself stands still.
   useSent(
     () => [
       [row.current, row.current?.offsetTop ?? 0],
@@ -79,7 +70,7 @@ function Row({
     ],
     folds,
   );
-  useChanged(fold, "transform", folds, [open]);
+  useChanged(fold, { look: "transform", ...folds }, open);
   return (
     <div className="row" ref={row}>
       <button
@@ -112,8 +103,6 @@ function Row({
   );
 }
 
-/** What most rows open on: a short `line` over what it is about. A `note` on how that went takes the line's place, and at
- * least its room, so what is under it stays put. */
 export function RowSays({
   line,
   note,

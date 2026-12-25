@@ -1,6 +1,3 @@
-// Vitest's reporter for check_runs.py, beside it: says each failure in full as it happens, and what the tests
-// print, then how many tests passed.
-
 export default class Progress {
   onInit(vitest) {
     this.vitest = vitest;
@@ -24,7 +21,6 @@ export default class Progress {
     }
   }
 
-  // A file, or a group of tests, that failed outside any test.
   onTestSuiteResult(suite) {
     this.#said(suite.errors());
   }
@@ -35,7 +31,6 @@ export default class Progress {
   onTestRunEnd(_files, unhandled) {
     this.#said(unhandled);
     console.log(`${this.passed} passed, ${this.failed} failed`);
-    // As pytest does, so a run that tested nothing never counts as a pass.
     if (this.passed + this.failed === 0) {
       process.exitCode = 1;
     }

@@ -1,11 +1,9 @@
-// What a run shows first: a grid with a square for each Condition, a card for each that moved, and those about the same
-// in one line; and how a figure moved, as the whole run's list says it too.
 import { type ReactNode, useState } from "react";
 import { BAD, GOOD, INK, MOVED_COLOUR, MUTED, NEW_PILL, RULE, STILL, TABULAR } from "./looks";
 import { conditionAt, type Standing } from "./run_shown";
-import type { FirstSquare, ViewerRun, WholeRunMark } from "./viewer_file";
+import type { ViewedRun } from "./viewed_run";
+import type { FirstSquare, WholeRunMark } from "./viewer_file";
 
-// How each way a Condition moved looks as a square of the grid: its sign, background and ink.
 const SQUARE: Readonly<
   Record<FirstSquare["moved"], { readonly sign: string; readonly background: string; readonly ink: string }>
 > = {
@@ -14,22 +12,21 @@ const SQUARE: Readonly<
   "about the same": { sign: "·", background: "#eceef2", ink: INK },
 };
 
-// The run's first view, under its verdict. A square or card goes to its Condition.
-export function FirstView({ run, goTo }: { readonly run: ViewerRun; readonly goTo: (standing: Standing) => void }) {
+export function FirstView({ run, goTo }: { readonly run: ViewedRun; readonly goTo: (standing: Standing) => void }) {
   const { squares, cards, steady } = run.first_view;
   return (
     <div style={{ padding: "6px 10px", fontSize: 13 }}>
       <Fold title="Grid of every Condition" openAtFirst>
         <table style={{ borderCollapse: "separate", borderSpacing: 3, fontSize: 12 }}>
           <tbody>
-            {squares.map(({ name, moved, new_errors }) => (
+            {squares.map(({ name, moved, new_errors, clip }) => (
               <tr key={name}>
                 <th style={{ textAlign: "left", fontWeight: 600 }}>{name}</th>
                 <td style={{ padding: 0 }}>
                   <button
                     type="button"
                     title={`${name}: ${moved}`}
-                    onClick={() => goTo(conditionAt(run, name))}
+                    onClick={() => goTo(conditionAt(run, clip))}
                     style={{
                       width: "100%",
                       minWidth: 34,
@@ -59,7 +56,7 @@ export function FirstView({ run, goTo }: { readonly run: ViewerRun; readonly goT
           <span>small number: new Errors</span>
         </div>
       </Fold>
-      {cards.map(({ name, moved, new_errors, marks }) => (
+      {cards.map(({ name, moved, new_errors, marks, clip }) => (
         <div
           key={name}
           style={{
@@ -83,7 +80,7 @@ export function FirstView({ run, goTo }: { readonly run: ViewerRun; readonly goT
           ))}
           <button
             type="button"
-            onClick={() => goTo(conditionAt(run, name))}
+            onClick={() => goTo(conditionAt(run, clip))}
             style={{
               border: "none",
               background: "none",
@@ -111,7 +108,6 @@ export function FirstView({ run, goTo }: { readonly run: ViewerRun; readonly goT
   );
 }
 
-// `children` under their `title`, which folds and unfolds them.
 function Fold({
   title,
   openAtFirst = false,
@@ -150,8 +146,6 @@ function Fold({
   );
 }
 
-// A figure, by `name`, and its move since the last run, as the run's comparison judged it; the figure alone with no last
-// run.
 export function Moved({ name, mark }: { readonly name: string; readonly mark: WholeRunMark }) {
   const { last_run, this_run, moved } = mark;
   return (

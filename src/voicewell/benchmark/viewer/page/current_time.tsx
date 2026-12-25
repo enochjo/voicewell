@@ -1,14 +1,11 @@
-// The current-time panel: what is told of the moment under the timeline's red line.
-import { useEffect, useRef } from "react";
 import { type CurrentTimeShown, INSIDE_NEAR } from "./clip_shown";
-import { BAD, ENTRY, GOOD, INK, PANEL, STILL, scrollTo } from "./looks";
+import { useScrollToLit } from "./hooks/scrolling";
+import { BAD, ENTRY, GOOD, INK, PANEL, STILL } from "./looks";
 import { SaidWords, VoiceChip } from "./said";
 import { clock } from "./session_clock";
 import type { Lane } from "./viewer_file";
 
-// How anything selected is lit in the current-time panel.
 const LIT = { background: "#fff3c4", outline: `2px solid ${INK}`, borderRadius: 4 } as const;
-// Each lane as the current-time panel names it, and its colour.
 const LANE_LOOK: Readonly<Record<Lane, { readonly name: string; readonly colour: string }>> = {
   Hearing: { name: "Heard", colour: "#2b7bd6" },
   "Who said it": { name: "Who said it", colour: "#8e44ad" },
@@ -16,8 +13,6 @@ const LANE_LOOK: Readonly<Record<Lane, { readonly name: string; readonly colour:
   Translation: { name: "Translation", colour: "#d68a00" },
 };
 
-// The current-time panel at the Reference's second `now`: what was being said, what the phone had just shown, and what happened
-// inside near it, each lit while what it explains is `selected`, and scrolled to; a moment clicked asks to `select` it.
 export function CurrentTimePanel({
   panel,
   now,
@@ -32,18 +27,7 @@ export function CurrentTimePanel({
   readonly select: (key: string, at: number) => void;
 }) {
   const lit = (litBy: readonly string[]) => selected !== null && litBy.includes(selected);
-  const list = useRef<HTMLDivElement>(null);
-  // Once a selection shows here, the panel scrolls to its first lit entry, once, and only itself, never the page.
-  const scrolledFor = useRef<string | null>(null);
-  useEffect(() => {
-    const box = list.current;
-    const entry = box?.querySelector<HTMLElement>("[data-lit]");
-    if (box == null || entry == null || scrolledFor.current === selected) {
-      return;
-    }
-    scrolledFor.current = selected;
-    scrollTo(box, entry);
-  });
+  const list = useScrollToLit(selected);
   const part = (name: string) => (
     <div
       style={{
@@ -111,7 +95,7 @@ export function CurrentTimePanel({
             key={litBy[0]}
             data-lit={lit(litBy) ? "" : undefined}
             onMouseDown={(event) => event.preventDefault()}
-            onClick={() => select(litBy[0] as string, goTo)}
+            onClick={() => select(litBy[0], goTo)}
             style={{
               ...ENTRY,
               fontSize: 12,

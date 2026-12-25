@@ -1,14 +1,10 @@
-"""The Listener's Replay: Stored model outputs, made by a Listener that keeps what it heard, and answered from
-on the Mac for the Benchmark, refused when the session asks other beats or places than were kept."""
-
 import base64
 import gzip
 import json
 import sys
 from array import array
 from collections.abc import Iterable, Iterator, Sequence
-from dataclasses import asdict, dataclass
-from typing import Any
+from dataclasses import dataclass
 
 from voicewell.session.hearing import HeardWith
 from voicewell.session.hearing.listener import (
@@ -23,8 +19,6 @@ from voicewell.session.hearing.listener import (
     Window,
 )
 
-# How far, in 16 kHz samples, a beat may fall from where Stored model outputs kept it and still replay: rounding moves
-# it 1-2, a real Clock match change 8-130 (measured on real phones). Up to 16 with measurements.
 PLACE_LIMIT_SAMPLES = 8
 
 FORMAT = "stored model outputs 8"
@@ -32,10 +26,6 @@ FORMAT = "stored model outputs 8"
 
 @dataclass(frozen=True)
 class KeptBeat:
-    """What the Listener heard of the Phone named `phone` at the `beat`th beat of the Hearing grid, where that beat
-    fell in its audio, as Window gives it, and the seconds its GPU worked `listening` to the window and `transcribing`
-    it."""
-
     phone: str
     beat: int
     place: int
@@ -46,20 +36,16 @@ class KeptBeat:
 
 @dataclass(frozen=True)
 class StoredModelOutputs:
-    """One Clip's Stored model outputs: what was heard at every beat of every Phone, what it was heard with, and a
-    fingerprint of the clip's audio given by whoever made it."""
-
     heard_with: HeardWith
     audio: str
     beats: tuple[KeptBeat, ...]
 
     def written(self) -> bytes:
-        """The hearing as it is kept, read back whole by `read`."""
         return gzip.compress(
             json.dumps(
                 {
                     "format": FORMAT,
-                    "heard_with": asdict(self.heard_with),
+                    "heard_with": self.heard_with.kept(),
                     "audio": self.audio,
                     "beats": [
                         [
@@ -85,12 +71,9 @@ class StoredModelOutputs:
 
     @staticmethod
     def read(written: bytes) -> "StoredModelOutputs":
-        """The hearing `written` gave."""
-        kept: dict[str, Any] = json.loads(gzip.decompress(written))
+        kept = json.loads(gzip.decompress(written))
         assert kept["format"] == FORMAT, f"Stored model outputs kept as {kept['format']}"
         builds = tuple(kept["heard_with"].pop("builds"))
-        # A hearing holds over a million guesses with a few dozen spellings, each spelling kept once rather than once a
-        # guess, and each beat let go of as it is read: replaying a Clip on the Mac is held back by memory.
         beats = kept.pop("beats")
         return StoredModelOutputs(
             HeardWith(builds, **kept["heard_with"]),
@@ -117,19 +100,21 @@ class StoredModelOutputs:
         )
 
 
-def _written_guesses(guesses: Sequence[Guesses]) -> list[Any]:
-    return [[g.start, g.end, [[guess.spelling, guess.score] for guess in g.likeliest]] for g in guesses]
+type _WrittenGuesses = tuple[float, float, list[tuple[str, float]]]
+type _WrittenChances = tuple[float, float, int, str]
 
 
-def _read_guesses(written: list[Any]) -> tuple[Guesses, ...]:
+def _written_guesses(guesses: Sequence[Guesses]) -> list[_WrittenGuesses]:
+    return [(g.start, g.end, [(guess.spelling, guess.score) for guess in g.likeliest]) for g in guesses]
+
+
+def _read_guesses(written: Sequence[_WrittenGuesses]) -> tuple[Guesses, ...]:
     return tuple(
         Guesses(start, end, tuple(Guess(sys.intern(spelling), score) for spelling, score in likeliest))
         for start, end, likeliest in written
     )
 
 
-# A voiceprint's numbers and the Diarizer's chances kept as single-precision floats, as the models give them, in text:
-# about a quarter of the room written out as decimals takes.
 def _written_numbers(numbers: Iterable[float]) -> str:
     return base64.b64encode(array("f", numbers).tobytes()).decode()
 
@@ -138,10 +123,9 @@ def _read_numbers(written: str) -> "array[float]":
     return array("f", base64.b64decode(written))
 
 
-# The chances frame after frame, with how many frames.
-def _written_chances(chances: DiarizerChances) -> list[Any]:
+def _written_chances(chances: DiarizerChances) -> _WrittenChances:
     numbers = _written_numbers(chance for frame in chances.frames for chance in frame)
-    return [chances.start, chances.end, len(chances.frames), numbers]
+    return chances.start, chances.end, len(chances.frames), numbers
 
 
 def _read_chances(start: float, end: float, frames: int, written: str) -> DiarizerChances:
@@ -150,18 +134,13 @@ def _read_chances(start: float, end: float, frames: int, written: str) -> Diariz
     return DiarizerChances(start, end, tuple(tuple(numbers[n * speakers : (n + 1) * speakers]) for n in range(frames)))
 
 
-def _letting_go(rows: list[Any]) -> Iterator[Any]:
-    """Each of `rows` in turn, each let go of by `rows` once the next is asked for."""
-    for number, row in enumerate(rows):
-        rows[number] = None
-        yield row
+def _letting_go[Row](rows: list[Row]) -> Iterator[Row]:
+    rows.reverse()
+    while rows:
+        yield rows.pop()
 
 
 class StoredModelOutputsMaker:
-    """A Listener that hears through `listener` and keeps everything it heard, beat by beat, as `kept` gives it. Each
-    beat keeps a share of its trip's GPU work, listening and transcribing apart, by the audio its window owed the
-    Diarizer: a trip's windows are heard together, so no window's own time is known."""
-
     def __init__(self, listener: Listener) -> None:
         self._listener = listener
         self.builds = listener.builds
@@ -169,7 +148,6 @@ class StoredModelOutputsMaker:
 
     async def hear(self, windows: Sequence[Window]) -> Trip:
         trip = await self._listener.hear(windows)
-        # Hearings are recorded only through the GPU listener or the Listener's fake, both of which spend on a GPU.
         assert trip.spent is not None, "Stored model outputs made through a Listener that spends nothing"
         owed = sum(window.diarizer_owed for window in windows)
         listening, transcribing = trip.spent.gpu - trip.spent.transcribing, trip.spent.transcribing
@@ -181,19 +159,13 @@ class StoredModelOutputsMaker:
         return trip
 
     def kept(self) -> tuple[KeptBeat, ...]:
-        """Every beat heard so far, in the order heard."""
         return tuple(self._kept)
 
 
 class Replay:
-    """A Listener that answers from `hearing` alone, whatever the audio holds, each window with what was kept for its
-    Phone at its beat. Once a beat is asked that was never kept, but for the one after a Phone's last, or falls more than
-    PLACE_LIMIT_SAMPLES from where it was kept, the replay is refused, `replayed` false, and all after is heard as nothing."""
-
     def __init__(self, hearing: StoredModelOutputs) -> None:
         self.builds = hearing.heard_with.builds
         self._kept = {(beat.phone, beat.beat): beat for beat in hearing.beats}
-        # The beat after each Phone's last, by its name.
         self._after = {beat.phone: beat.beat + 1 for beat in sorted(hearing.beats, key=lambda beat: beat.beat)}
         self._asked: set[tuple[str, int]] = set()
         self._refused = False
@@ -203,7 +175,6 @@ class Replay:
 
     def _answer(self, window: Window) -> Heard:
         if window.beat == self._after.get(window.phone) and not self._refused:
-            # Outputs made before the end of a Recording was heard lack its last beat, and say nothing of it.
             return Heard(window.phone, (), (), ())
         kept = self._kept.get((window.phone, window.beat))
         self._asked.add((window.phone, window.beat))
@@ -213,5 +184,4 @@ class Replay:
         return kept.heard
 
     def replayed(self) -> bool:
-        """Whether every beat was answered as kept, once the session is over: not when a beat kept was never asked."""
         return not self._refused and self._asked == set(self._kept)

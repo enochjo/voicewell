@@ -204,7 +204,7 @@ One ask of Haiku to translate a **Bubble**'s new **Final words** into one **Targ
 ### Testing
 
 **Static checks**:
-The rules `scripts/check` holds the code to without running it.
+What `scripts/check` holds the code to without running the **Tests**, beyond the rules in `lint/`, which `scripts/lint` holds.
 
 **Tests**:
 What `scripts/test` runs, each playing a program to see that it keeps one promise.

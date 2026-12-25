@@ -1,43 +1,42 @@
-// The parts more than one place of the Phone page is drawn with: its buttons, a field for a name, choices and a switch.
-// Their look is parts.css.
-import { type ReactNode, type Ref, useEffect, useRef } from "react";
+import { type ReactNode, type Ref, useCallback, useRef } from "react";
 import { nameOf } from "../core/languages";
-import { TURNS, useChanged } from "../look/motion";
+import { useChanged } from "../look/hooks/changed";
+import { TURNS } from "../look/motion";
 import { usePage } from "../world/page_given";
 import { targetLanguages } from "../world/session_messages";
 import "./parts.css";
 
-const filled = (look: string) =>
-  function Filled({ children, onClick }: { readonly children: ReactNode; readonly onClick: (() => void) | null }) {
-    return (
-      <button
-        type="button"
-        className={`${look}-button button`}
-        disabled={onClick === null}
-        onClick={onClick ?? undefined}
-      >
-        {children}
-      </button>
-    );
-  };
-
-/** Main button: the one thing to do here, filled blue. With a null `onClick`, this and each button below can't be tapped
- * yet, and is grey. */
-export const MainButton = filled("main");
-/** Quiet button: a second thing to do, paler. */
-export const QuietButton = filled("quiet");
-/** Danger button: what ends, deletes or can't be undone, filled red. */
-export const DangerButton = filled("danger");
-
-/** Google's sign-in button for the client `clientId`. */
-export function GoogleButton({ clientId }: { readonly clientId: string }) {
-  const { world } = usePage();
-  const parent = useRef<HTMLDivElement>(null);
-  useEffect(() => world.showGoogleButton(parent.current as HTMLDivElement, clientId), [world, clientId]);
-  return <div ref={parent} className="google-button" />;
+interface ButtonGiven {
+  readonly children: ReactNode;
+  readonly onClick: (() => void) | null;
 }
 
-/** The `field` a name is typed in, starting on `name`. `label` says whose. */
+function Filled({ look, children, onClick }: ButtonGiven & { readonly look: string }) {
+  return (
+    <button
+      type="button"
+      className={`${look}-button button`}
+      disabled={onClick === null}
+      onClick={onClick ?? undefined}
+    >
+      {children}
+    </button>
+  );
+}
+
+export const MainButton = (given: ButtonGiven) => <Filled look="main" {...given} />;
+export const QuietButton = (given: ButtonGiven) => <Filled look="quiet" {...given} />;
+export const DangerButton = (given: ButtonGiven) => <Filled look="danger" {...given} />;
+
+export function GoogleButton({ clientId }: { readonly clientId: string }) {
+  const { world } = usePage();
+  const drawn = useCallback(
+    (parent: HTMLDivElement | null) => (parent === null ? undefined : world.showGoogleButton(parent, clientId)),
+    [world, clientId],
+  );
+  return <div ref={drawn} className="google-button" />;
+}
+
 export function NameField({
   field,
   label,
@@ -61,12 +60,10 @@ export function NameField({
   );
 }
 
-/** Choices in two columns, each a Choice. */
 export function Choices({ children }: { readonly children: ReactNode }) {
   return <div className="choices">{children}</div>;
 }
 
-/** One choice. `madeName` says people made its name. */
 export function Choice({
   children,
   is,
@@ -90,7 +87,6 @@ export function Choice({
   );
 }
 
-/** Every Target language to choose My language from, by its name in its own script, the one with the code `speaks` marked. */
 export function LanguageChoices({ speaks }: { readonly speaks: string | null }) {
   const { happened } = usePage();
   return (
@@ -109,12 +105,11 @@ export function LanguageChoices({ speaks }: { readonly speaks: string | null }) 
   );
 }
 
-/** A switch, `on` or off. It only shows which: the row it ends takes the tap. */
 export function Switch({ on }: { readonly on: boolean }) {
   const fill = useRef<HTMLSpanElement>(null);
   const knob = useRef<HTMLSpanElement>(null);
-  useChanged(fill, "opacity", TURNS, [on]);
-  useChanged(knob, "transform", TURNS, [on]);
+  useChanged(fill, { look: "opacity", ...TURNS }, on);
+  useChanged(knob, { look: "transform", ...TURNS }, on);
   return (
     <span className={on ? "switch on" : "switch"} role="img" aria-label={on ? "On" : "Off"}>
       <span className="switch-fill" ref={fill} />

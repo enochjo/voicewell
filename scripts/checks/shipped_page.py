@@ -1,6 +1,4 @@
-"""Checks that the built Phone page signs in with the real Google, and holds none of the fakes the faked Voicewell puts in it
-as it serves it. Prints what is wrong, and exits 1 if anything is."""
-
+import subprocess
 import sys
 
 from checkout import ROOT
@@ -9,7 +7,6 @@ from voicewell.on_the_mac.served import GOOGLES_SCRIPT
 
 BUILT = ROOT / "phone_page/dist"
 FAKES = ROOT / "src/voicewell/on_the_mac"
-# What gives each fake away: its address, the fake Google's button and the fake mic's sound.
 MARKS = (b"/faked/", b"a fake Google", b"createOscillator")
 
 
@@ -24,6 +21,7 @@ def breaches() -> list[str]:
 
 
 if __name__ == "__main__":
+    subprocess.run([ROOT / "scripts/build-phone-page"], check=True)
     found = breaches()
     print("\n".join(found))
     sys.exit(1 if found else 0)

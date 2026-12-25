@@ -1,4 +1,3 @@
-/* A Receipt (receipt.tsx): whole, as a till prints one; and in short, in the page's own look. */
 @import "../look/tokens.css";
 
 .receipt {
@@ -22,7 +21,6 @@
 .receipt-name {
   text-align: center;
 }
-/* Letter spacing puts room after its last letter, so its first gets the same. */
 .receipt > .receipt-name {
   padding-left: var(--receipt-letter-spacing);
   font-size: var(--text-receipt-name);
@@ -46,7 +44,6 @@
 .receipt > .receipt-line.total {
   font-size: var(--text-receipt-total);
 }
-/* More characters than fit across. The rest wrap, and are cut off. */
 .receipt-rule {
   overflow: hidden;
   height: var(--line-receipt-rule);

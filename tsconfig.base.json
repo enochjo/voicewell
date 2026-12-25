@@ -1,7 +1,4 @@
 {
-  // What every program's type check shares, each program's own tsconfig.json adding its environment and the programs it
-  // may use. Strict, plus the checks that catch bugs strict leaves out, as mypy's are in pyproject.toml. Only types are
-  // written, out of the way, so a program using another reads what that one offers.
   "compilerOptions": {
     "strict": true,
     "noUncheckedIndexedAccess": true,

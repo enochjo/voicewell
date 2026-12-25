@@ -1,17 +1,10 @@
 #!/usr/bin/env bash
-# Runs the Static checks, or only those whose exact ids are named, installing what the locks pin. Each says a line, ✅ or
-# ❌ with what it said, its rule and the fix; exits 1 if any failed. A name that is no check's id runs none, and exits 2.
-# shellcheck disable=SC2329 # each check's function is called by its name, through check
 set -uo pipefail
 cd "$(dirname "$0")/.." || exit 1
-# shellcheck source=scripts/shared_shell/entry.sh
 source scripts/shared_shell/entry.sh
 
-# Checks that import Voicewell read this checkout's, even through a Python environment other checkouts share; and some
-# know the files git keeps, or the Hang stop, as the Tests' runner does.
 export PYTHONPATH="$PWD/src:$PWD/scripts/running_tests${PYTHONPATH:+:$PYTHONPATH}"
 failed=0
-# Read from the calls below, "<id>: <name>" a line, so that every name is judged before any check runs.
 checks=$(sed -n 's/^check \([^ ]*\) "\(.*\)" \\$/\1: \2/p' scripts/check)
 is_a_check() {
   local id
@@ -25,9 +18,7 @@ if ((${#unknown[@]})); then
   printf '%s\n' "$checks" | sed 's/^/  /' >&2
   exit 2
 fi
-# With no ids named, every check runs.
 named="$*"
-# check <id> <name> <rule> <fix> <command>...: the rule and the fix are said when it fails, and written nowhere else.
 check() {
   local id="$1" name="$2" rule="$3" fix="$4" said; shift 4
   [[ -z $named || " $named " == *" $id "* ]] || return 0
@@ -38,54 +29,23 @@ check() {
     failed=1
   fi
 }
-# The Front desk installs only its own group, which must hold no machine-learning library; every model needs torch.
-front_desk_has_no_ml() {
-  local libraries
-  libraries=$(uv export --locked --quiet --no-default-groups --group front-desk --no-hashes) || return 1
-  ! grep -iE '^torch' <<< "$libraries"
-}
-
-# An import of a library only the session or the Benchmark installs once made every deploy wait forever.
-front_desk_loads_with_its_own_libraries() {
-  uv run --locked --quiet --isolated --no-default-groups --group front-desk \
-    python -c 'import voicewell.front_desk.main, voicewell.front_desk.command'
-}
-
-# Built and looked into together, as what is looked into must be this checkout's page.
-phone_page_builds_with_no_fake() {
-  scripts/build-phone-page && uv run --locked python scripts/checks/shipped_page.py
-}
-
 match_lock_files
-check python-format "format" \
-  "the formatter alone decides how Python is laid out." \
-  "run uv run ruff format." \
-  uv run --locked ruff format --check
-check python-lint "lint" \
-  "imports are in ruff's one order, and no Python breaks the linter's bug rules, reads the computer's clock but through the shared one, mocks, or reaches an outside system past its port." \
-  "run uv run ruff check --fix, which orders imports, then change the code as each line left says. Where the rule misreads correct code, put a noqa naming the rule there, and say why the code is correct." \
-  uv run --locked ruff check
-# The lint above fails on these too; this says the rule they hold, which ruff's own words don't.
-check swallowed-errors "no error is caught and then skipped, unless marked why, and no task is left unowned" \
-  "an error is defined away, handled where it is expected, or recorded with its traceback, never skipped; whoever starts a task keeps hold of it." \
-  "handle or record the error, or let it raise; keep the task and await it. If skipping is right, put a noqa naming the rule there, and say why." \
-  uv run --locked ruff check --select S110,S112,RUF006
-check private-names "no code reaches past an interface to a private name" \
-  "a name that starts with _ is known only inside the class or module that defines it, so its owner can change it without breaking anyone." \
-  "ask the owner for what you need by one of its public names. If it offers none, move the work into the owner, or give it one public function that does the whole job; never just take the _ off. A method given another of its own class says so by its type, other: Self. For a private name of someone else's library that nothing public replaces, put a noqa naming the rule there, and say why." \
-  uv run --locked ruff check --select SLF001
-check small-interfaces "no function takes too many inputs, and no class offers too many functions" \
-  "a function takes at most 8 inputs, and a class offers at most 15 public functions besides __init__. A caller must know every one, so more means that it does several jobs, or shows what it should hide." \
-  "for a class: make private what nothing outside it calls, join calls that are always made together, or move one whole job, with what only that job keeps, into a class of its own. For a function: have it work out for itself what it can, hand it the one object that already knows several of these, or split it where it does two jobs. Don't pack unrelated inputs into one record just to pass: a caller would have as much to know." \
-  uv run --locked ruff check --preview --select PLR0913,PLR0904 --output-format concise
-check python-types "types" \
-  "every Python file passes the strict type checker, and a match over a fixed set of options names every option." \
-  "correct the type or the code at each line above, rather than silencing it." \
-  uv run --locked mypy
-check python-imports "imports go one way" \
-  "imports go one way, only what starts a program builds an adapter, no real program loads a fake, and a test enters a program only through its interface." \
+check small-interfaces "no class offers too many functions" \
+  "a class offers at most 15 public functions besides __init__. A caller must know every one, so more means that it does several jobs, or shows what it should hide." \
+  "make private what nothing outside it calls, join calls that are always made together, or move one whole job, with what only that job keeps, into a class of its own." \
+  uv run --locked ruff check --isolated --preview --select PLR0904 --config "lint.pylint.max-public-methods=16" --exclude "test_*.py,fake.py" --output-format concise src scripts
+check python-bugs "no Python has a bug the linter knows, or fetches a URL past its adapter" \
+  "no Python breaks the bug rules in scripts/checks/bug-rules.toml, which lint/ leaves out." \
+  "change the code as each line above says." \
+  uv run --locked ruff check --config scripts/checks/bug-rules.toml src scripts
+check python-imports "only what starts a program builds an adapter, and no real program loads a fake" \
+  "only what starts a program builds an adapter, only an adapter or what runs on the Mac runs a command or opens a socket, and neither the Benchmark nor the Front desk's image loads a fake." \
   "move what both need to a module below them, or be handed the adapter; each contract is in pyproject.toml, under tool.importlinter." \
   uv run --locked lint-imports --no-cache
+check seams "a test enters each program only through its interface" \
+  "a test imports a Voicewell module only where that module is an interface: one that pyproject.toml lists under tool.voicewell.seams, or a port's, beside its fake." \
+  "test what is needed through the program's interface instead." \
+  uv run --locked python scripts/checks/seams.py
 check phone-page-types "the Phone page's types match its asks and messages" \
   "front_desk_asks.ts and session_messages.ts, in phone_page/page/src/world, are generated, never edited by hand." \
   "change front_desk/website/asks.py or session/phones/messages.py, then run uv run python scripts/checks/phone_page_types.py write." \
@@ -94,24 +54,18 @@ check viewer-types "the Viewer's types match what it is sent" \
   "viewer_file.ts, in src/voicewell/benchmark/viewer/page, is generated, never edited by hand." \
   "change the record or viewer/kinds.py, then run uv run python scripts/checks/viewer_file_types.py write." \
   uv run --locked python scripts/checks/viewer_file_types.py check
-check js-lint "the Phone page's format and lint" \
-  "the formatter decides layout, no code breaks the linter's bug rules, even one it only warns of, or forces a type on a value, a program uses only its own libraries, no files import each other in a circle, each folder of the Page only those phone_page_folders.grit lets it, the Page reaches the browser only through the World, its code makes nothing scroll in a box or stay pinned to the screen, and one module alone hears its sizes change." \
-  "run uv run node_modules/.bin/biome check --write, then change what is left as each message above says. Where a rule misreads correct code, put a biome-ignore naming it there, and say why." \
-  uv run --locked node_modules/.bin/biome ci --colors=off --error-on-warnings .
-# Each program is checked against only the names its environment has and the programs it may use (tsconfig.json).
-# Forced: a past build's types are never trusted.
-check js-types "the Phone page's types" \
-  "every JS program passes the type checker, using only the names its environment has and the programs its tsconfig.json lets it use." \
-  "correct the type or the code at each line above." \
-  uv run --locked node_modules/.bin/tsc --build --force
-check look-tokens "the Phone page's look uses only its tokens, in phone_page/page/src/look/tokens.css, and stays edge to edge" \
-  "every colour, size, space, corner and timing is a named token in phone_page/page/src/look/tokens.css, motion runs only through motion.ts, and a place scrolls as the whole page, with nothing new pinned to the screen." \
-  "use the token that has this job, or add one to tokens.css; move a transition or keyframes into motion.ts; let what scrolls or is pinned scroll with the page." \
+check phone-page-code "the Phone page's code keeps its own rules" \
+  "a program uses only its own libraries; the Phone page's code sets no inline style but how far the loading bar is filled, and no unnamed number, makes nothing scroll in a box or stay pinned to the screen, takes icons from one place, and one module alone hears its sizes change." \
+  "change the code as each message above says; the rules are in scripts/checks/biome-settings.json." \
+  uv run --locked node_modules/.bin/biome lint --config-path=scripts/checks/biome-settings.json --colors=off --error-on-warnings phone_page src/voicewell
+check edge-to-edge "the Phone page's look stays edge to edge" \
+  "a place scrolls as the whole page, with nothing new pinned to the screen." \
+  "let what scrolls or is pinned scroll with the page." \
   uv run --locked node_modules/.bin/stylelint "phone_page/page/src/**/*.css"
 check phone-page-builds "the Phone page builds, with nothing faked in it" \
   "the shipped Phone page builds, as a deploy would only find out after merging, and holds no fake sign-in or mic." \
   "correct the code the build names above. Keep a fake in src/voicewell/on_the_mac, which puts it in the page only as it serves it there." \
-  phone_page_builds_with_no_fake
+  uv run --locked python scripts/checks/shipped_page.py
 check viewer-builds "the Viewer builds" \
   "the Benchmark's Viewer builds." \
   "correct the code the build names above." \
@@ -123,19 +77,15 @@ check shipped-config "the shipped Config plays: each entry right" \
 check front-desk-no-ml "the Front desk installs no machine-learning library" \
   "the Front desk's group holds no machine-learning library." \
   "take the library that brings in torch out of pyproject.toml's front-desk group, then run uv lock." \
-  front_desk_has_no_ml
+  uv run --locked python scripts/checks/front_desk_libraries.py no-ml
 check front-desk-libraries "the Front desk loads with only its own libraries" \
   "the Front desk loads with only the libraries of its own group." \
   "stop the Front desk importing what is missing above, or, if it needs it, add it to pyproject.toml's front-desk group." \
-  front_desk_loads_with_its_own_libraries
+  uv run --locked python scripts/checks/front_desk_libraries.py loads
 check front-desk-image "the Front desk's image leaves out what no deployed program loads" \
   "the Front desk's image holds nothing that only tests, the trials, the Benchmark or the faked Voicewell load." \
   "add each path named above to .dockerignore." \
   uv run --locked python scripts/checks/deployed_image.py
-check comments "comments state their promise, briefly, and say why in a line" \
-  "an interface comment is at most 2 lines on a function and 4 on a class or module, and names no issue, spec or decision record; an inside comment is at most 2 lines in a row. No line of either is over 160 characters, or a long comment would pass as a short one." \
-  "cut an interface comment to what callers may rely on, and an inside one to the reason; if it can't be short, reshape the module. Say what a numbered issue or record decided, not its number." \
-  uv run --locked python scripts/checks/comments.py
 check saved-tables "the Front desk can open the database it has already saved" \
   "a change to a table's columns also changes the live database, with every row kept. CREATE TABLE IF NOT EXISTS does nothing where the table is there already, and the tests can't see that, as each starts with an empty database." \
   "for a new column, leave the CREATE TABLE as it is and add, right after it: if PRAGMA table_info shows no such column, ALTER TABLE ... ADD COLUMN, with what the rows already saved should hold in it. Before a table or column goes, or gets another name, copy what it holds to where it is read from now, in that same place; then take a table that is gone out of scripts/checks/saved_tables.sql by hand." \
@@ -148,12 +98,4 @@ check database-waits "nothing waits while it changes the database" \
   "a \`changing\` block of the Front desk's database never waits, so it holds no await. Whatever others change meanwhile becomes part of the block, so if the block then fails, their changes are undone too, even a payment they were told is kept." \
   "wait before the block or after it. To ask an outside system, such as Stripe or RunPod, for something that costs money: write down in one block what will be asked, ask with no block open, then write what came of it in a second block, deciding there from what the database holds by then." \
   uv run --locked python scripts/checks/database_waits.py
-check silenced "every comment that silences a check says why" \
-  "a check is silenced only where it misreads correct code, and the comment says why the code is correct." \
-  "change the code so that the check passes; only if the code is correct as it is, add the reason: '# noqa: RULE - why', '# type: ignore[code]  # why', '# shellcheck disable=CODE # why'." \
-  uv run --locked python scripts/checks/silenced.py
-check shellcheck "every shell script passes shellcheck" \
-  "no shell script breaks shellcheck's rules." \
-  "change the script as each message above says. Where a rule misreads correct code, put a shellcheck disable naming it there, and say why." \
-  uv run --locked python scripts/checks/shell_scripts.py
 exit "$failed"

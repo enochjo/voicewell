@@ -1,7 +1,3 @@
-"""scripts/bench fit-scorers: the Voice decision and the word scorer fitted on every Clip of English's Test set, their numbers
-written into the learned numbers' file as the app ships them. It makes no reading of its own: the Diarization benchmark
-is the reading."""
-
 from pathlib import Path
 
 from voicewell.benchmark.fitting.cross_validation import SOURCE_LANGUAGE
@@ -17,8 +13,6 @@ from voicewell.shared.wire import written
 
 
 def fit_scorers(mac: Mac, test_sets: KeptTestSets, config: Config, written_to: Path) -> str:
-    """Fits the Voice decision and the word scorer on English's Test set, played by `config`; writes their numbers into the
-    learned numbers' file `written_to`, and says so. Raises Stopped, naming each Clip with no Stored model outputs."""
     clips = test_sets.clips(SOURCE_LANGUAGE)
     stored_outputs = StoredModelOutputsOnShelf(mac)
     stored_outputs.copy_every(clips)

@@ -1,9 +1,8 @@
-// The Viewer's left column, one accordion of the whole run and the Clip viewed: its first view, its worst-estimated
-// Clauses, how every figure moved, its Errors by kind, and the Clip's scores.
-import { Fragment, type ReactNode, useEffect, useRef } from "react";
+import { Fragment, type ReactNode } from "react";
 import { figuresSaid } from "./clip_shown";
 import { FirstView, Moved } from "./first_view";
-import { ENTRY, HEADED_PANEL, INK, MUTED, NEW_PILL, RULE, STATUS_COLOUR, STILL, scrollTo } from "./looks";
+import { useScrollToChosen } from "./hooks/scrolling";
+import { ENTRY, HEADED_PANEL, INK, MUTED, NEW_PILL, RULE, STATUS_COLOUR, STILL } from "./looks";
 import {
   atError,
   errorsByKind,
@@ -15,13 +14,11 @@ import {
   WORST_ESTIMATED,
   worstEstimated,
 } from "./run_shown";
-import type { ViewerClip, ViewerRun } from "./viewer_file";
+import type { ViewedRun } from "./viewed_run";
+import type { ViewerClip } from "./viewer_file";
 
-// An accordion header's least height, in px.
 const HEADER = 38;
 
-// One section at a time is open, the one `standing` names, scrolled to the Error opened; a header clicked asks to
-// `unfold` its own, or none. A click on anything in a section asks to `goTo` where it says.
 export function LeftColumn({
   run,
   clip,
@@ -30,7 +27,7 @@ export function LeftColumn({
   goTo,
   unfold,
 }: {
-  readonly run: ViewerRun;
+  readonly run: ViewedRun;
   readonly clip: ViewerClip;
   readonly showing: ReadonlySet<Status>;
   readonly standing: Standing;
@@ -39,12 +36,7 @@ export function LeftColumn({
 }) {
   const kinds = errorsByKind(run, showing);
   const { error, unfolded } = standing;
-  const chosen = useRef<HTMLButtonElement>(null);
-  useEffect(() => {
-    if (error !== null && chosen.current?.parentElement != null) {
-      scrollTo(chosen.current.parentElement, chosen.current);
-    }
-  }, [error]);
+  const chosen = useScrollToChosen(error);
   const sections: readonly { key: string; title: string; aside: ReactNode; body: ReactNode }[] = [
     {
       key: FIRST_VIEW,
@@ -77,7 +69,7 @@ export function LeftColumn({
         const isChosen = error?.error === shown.error;
         return (
           <ErrorEntry
-            key={`${shown.error.place} ${shown.error.status} ${shown.error.from_s}`}
+            key={`${shown.error.clip.name} ${shown.error.status} ${shown.error.from_s}`}
             run={run}
             shown={shown}
             chosen={isChosen ? chosen : null}
@@ -130,7 +122,6 @@ export function LeftColumn({
               >
                 ▸
               </span>
-              {/* What is beside the title goes under it when both don't fit. */}
               <span
                 style={{ flex: 1, minWidth: 0, display: "flex", flexWrap: "wrap", alignItems: "center", columnGap: 8 }}
               >
@@ -140,7 +131,6 @@ export function LeftColumn({
             </button>
             <div
               style={{
-                // The open one takes all the room the headers leave, sliding as it changes.
                 flex: `${isOpen ? 1 : 0} 1 0px`,
                 minHeight: 0,
                 transition: "flex-grow 260ms ease",
@@ -158,19 +148,17 @@ export function LeftColumn({
   );
 }
 
-// The few words beside a section's title.
 function Quiet({ children }: { readonly children: ReactNode }) {
   return <span style={{ color: MUTED, fontWeight: 400, fontSize: 12 }}>{children}</span>;
 }
 
-// An Error in its kind's list; the one opened, held by `chosen`, also says what the last run and this one showed there.
 function ErrorEntry({
   run,
   shown,
   chosen,
   open,
 }: {
-  readonly run: ViewerRun;
+  readonly run: ViewedRun;
   readonly shown: ShownError;
   readonly chosen: React.RefObject<HTMLButtonElement | null> | null;
   readonly open: () => void;
@@ -208,8 +196,7 @@ function ErrorEntry({
   );
 }
 
-// Each Condition's worst-estimated Clauses, worst first.
-function WorstEstimated({ run, goTo }: { readonly run: ViewerRun; readonly goTo: (standing: Standing) => void }) {
+function WorstEstimated({ run, goTo }: { readonly run: ViewedRun; readonly goTo: (standing: Standing) => void }) {
   return (
     <div style={{ padding: "6px 0" }}>
       {worstEstimated(run).map(({ condition, clauses }) => (
@@ -238,15 +225,13 @@ function WorstEstimated({ run, goTo }: { readonly run: ViewerRun; readonly goTo:
   );
 }
 
-// How many of the run's figures got better, worse and stayed about the same.
-function movedCounted(run: ViewerRun): string {
+function movedCounted(run: ViewedRun): string {
   return (["better", "worse", "about the same"] as const)
     .map((how) => `${run.whole_run.filter(({ moved }) => moved === how).length} ${how}`)
     .join(" · ");
 }
 
-// How each figure moved since the last run, by Condition.
-function WholeRun({ run }: { readonly run: ViewerRun }) {
+function WholeRun({ run }: { readonly run: ViewedRun }) {
   return (
     <div style={{ padding: "6px 10px" }}>
       {[...new Set(run.whole_run.map(({ condition }) => condition))].map((condition) => (
@@ -263,7 +248,6 @@ function WholeRun({ run }: { readonly run: ViewerRun }) {
   );
 }
 
-// The Clip's scores in this run, a row per Metric.
 function ClipScores({ clip }: { readonly clip: ViewerClip }) {
   const cell = { padding: "3px 8px", borderBottom: "1px solid #f0f0f0" } as const;
   return (

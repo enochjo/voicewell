@@ -1,18 +1,12 @@
-"""The fake of a session's port to the Front desk, for a session's tests."""
-
 from voicewell.shared.desk_link import EnrolledVoice, Orders, SessionNow, VoiceForgotten
 
 
 class FakeFrontDesk:
-    """A Front desk that answers while `reachable`, with `orders`, and keeps each call it answered in `heard`. `voices_kept`
-    holds the Group's Enrolled voices by id: changing it is changing them elsewhere."""
-
     def __init__(self) -> None:
         self.reachable = True
         self.orders = Orders(credits_low=False, end=False)
         self.heard: list[SessionNow] = []
         self.voices_kept: dict[str, EnrolledVoice] = {}
-        # Each voice as the session last read or kept it, by its id.
         self._known: dict[str, EnrolledVoice] = {}
 
     async def call_in(self, now: SessionNow) -> Orders | None:

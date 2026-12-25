@@ -1,5 +1,3 @@
-/* Voicewell's last Bubble (ending.tsx). To a Host, a sheet with the Receipt comes out of a slot over the Bubble's foot,
-   where the button stands. The sheet and the foot draw the Bubble between them. */
 @import "../look/tokens.css";
 
 .bubble:has(> .ended-slot) {
@@ -24,7 +22,6 @@
   border-radius: 0 0 var(--bubble-r) var(--bubble-r);
   padding: var(--space-m) var(--bubble-in-side) var(--bubble-in-bottom);
 }
-/* To a Guest: the offer stands with its button, apart from the line over it. */
 .voicewell-says.ended-guest {
   gap: var(--space-m);
 }

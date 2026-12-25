@@ -1,6 +1,3 @@
-"""scripts/bench, the Benchmark's one command: it plays either benchmark, shows a run, makes the Test set and its Stored model
-outputs, and fits the scorers. `bench` does what its words ask on the outside systems it is handed; `main` hands it the real ones."""
-
 import asyncio
 import logging
 import os
@@ -56,28 +53,17 @@ _COMMANDS = (
 
 @dataclass(frozen=True)
 class Outside:
-    """All that lies outside the Benchmark. What costs money, or needs a key, is made only when it is asked for."""
-
-    # The Mac: its Home shelf, its Benchmark folder and its clock.
     mac: Mac
-    # The folder naming each Source language's Test set.
     material: Path
-    # Translates as a session playing these entries does.
     translator: Callable[[TranslationSection], SaysWhatItSends]
     quality_estimator: QualityEstimator
-    # The GPUs to rent, and the secrets that go to them alone, as environment variables.
     gpus: Callable[[], tuple[Gpus, Mapping[str, str]]]
-    # What the checkout this code runs from holds.
     code: Callable[[], PlayedOn]
-    # Where the numbers the app ships are written.
     learned_numbers: Path
-    # Shows a web page to whoever asked, until they stop it.
     show: Callable[[ASGIApp], None]
 
 
 def bench(words: Sequence[str], outside: Outside) -> str:
-    """Does what `words` ask, and gives what it did, as said for the owner. Raises Stopped, with nothing kept, when it can't,
-    listing the commands for no command or an unknown one."""
     mac, test_sets = outside.mac, KeptTestSets(outside.material, outside.mac.shelf, outside.mac.test_sets)
     match words:
         case [word, *config] if word == DIARIZATION and len(config) <= 1:
@@ -93,14 +79,13 @@ def bench(words: Sequence[str], outside: Outside) -> str:
         case [word] if word == _VIEW:
             raise Stopped("Give scripts/bench view a run folder, or the name of a run.")
         case [word] if word == _MAKE_CLIPS:
-            # Only here, as nothing else simulates a room.
             from voicewell.benchmark.test_set.making import make_clips
 
             return make_clips(test_sets, mac.benchmark_folder / "sources")
         case [word, language] if word == _MAKE_STORED_MODEL_OUTPUTS and language in LANGUAGES:
             shipped = PlayedConfig.read(None).config
             gpus, secrets = outside.gpus()
-            return hear_on_gpus(mac, test_sets, language, shipped, gpus, secrets)
+            return hear_on_gpus(mac, test_sets.clips(language), shipped, gpus, secrets)
         case [word, *_] if word == _MAKE_STORED_MODEL_OUTPUTS:
             raise Stopped(f"Give scripts/bench {word} the code of the Source language whose Test set it is for.")
         case [word] if word == _FIT_SCORERS:
@@ -110,13 +95,10 @@ def bench(words: Sequence[str], outside: Outside) -> str:
 
 
 def _config(asked: Sequence[str]) -> PlayedConfig:
-    """The Config in the file `asked` names, or the shipped one."""
     return PlayedConfig.read(Path(asked[0]) if asked else None)
 
 
 def _direction(asked: Sequence[str], test_sets: KeptTestSets) -> TranslationDirection:
-    """The one Translation direction `asked` names as "from→to". Raises Stopped, in one line, for none, an unknown
-    code, a language into itself, or a Source language with no Clips."""
     direction = TranslationDirection.written_as(asked[0]) if asked else None
     if direction is None:
         raise Stopped("Give scripts/bench translation a Translation direction, such as eng_Latn→kor_Hang.")
@@ -143,29 +125,21 @@ def _run_said(run: RunFolder) -> str:
 
 @dataclass(frozen=True)
 class _MacBenchmarkFolder:
-    """The Mac's Benchmark folder, kept out of git and shared by every checkout."""
-
     mac_benchmark_folder: str
 
 
 @dataclass(frozen=True)
 class _Translating:
-    """The Anthropic key, for translating as the app does; read only by the Translation benchmark."""
-
     anthropic_api_key: str
 
 
 @dataclass(frozen=True)
 class _Renting:
-    """Read only to rent GPUs: RunPod's key stays on the Mac, and the Hugging Face key goes only to the GPUs' model
-    downloads."""
-
     runpod_api_key: str
     huggingface_token: str
 
 
 def main() -> None:
-    """scripts/bench: prints what `bench` did, or exits 1 saying why it couldn't. Each setting is an environment variable."""
     log_to_output(logging.WARNING)
     home, folder = read_settings(os.environ, HomeShelfSettings, _MacBenchmarkFolder)
     shelf = TigrisHomeShelf(home.tigris_home_bucket, BENCHMARK_FOLDER, home.tigris_home_key_id, home.tigris_home_secret)
@@ -176,7 +150,6 @@ def main() -> None:
 
     def gpus() -> tuple[Gpus, Mapping[str, str]]:
         renting = read_settings(os.environ, _Renting)
-        # The Hugging Face key goes as HF_TOKEN, the name the models' downloads read it by.
         secrets = as_environment(home) | {"HF_TOKEN": renting.huggingface_token}
         return Gpus(RunPodAdapter(renting.runpod_api_key), clock), secrets
 
@@ -197,7 +170,6 @@ def main() -> None:
 
 
 def _shown_in_the_browser(page: ASGIApp) -> None:
-    """Serves `page` on the Mac alone and opens it in the browser, until stopped."""
     listening = socket.create_server(("127.0.0.1", 0))
     address = f"http://127.0.0.1:{listening.getsockname()[1]}/"
     print(f"The Viewer is at {address}. Ctrl-C stops it.", flush=True)
@@ -206,8 +178,6 @@ def _shown_in_the_browser(page: ASGIApp) -> None:
 
 
 def _this_checkout() -> PlayedOn:
-    """The commit this checkout is at, and whether it holds unsaved changes, untracked files included, which a run keeps
-    so a later run can name it."""
     commit, status = (
         subprocess.run(
             ["git", *asked], cwd=Path(__file__).parent, capture_output=True, text=True, check=True

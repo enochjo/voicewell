@@ -1,13 +1,9 @@
 #!/usr/bin/env bash
-# The Benchmark on the Mac: diarization, translation <from>→<to>, view <run>, make-clips, make-stored-model-outputs <code> or
-# fit-scorers; alone, or given anything else, it lists these commands.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-# shellcheck source=scripts/shared_shell/accounts.sh
 source scripts/shared_shell/accounts.sh
 
 if [[ ${1:-} == view ]]; then
-  # The Viewer is built apart from the Phone page, so it never ships with the Front desk.
   uv run --locked node_modules/.bin/vite build --config vite.viewer.config.ts --logLevel warn
 fi
 

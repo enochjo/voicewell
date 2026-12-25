@@ -1,12 +1,8 @@
-// The finger on the simulated iPhone: a UI test that asserts nothing. It asks this folder's __init__.py for one thing to do at
-// a time, does it in Safari, and answers with nothing, or with all the screen holds where what it was to find isn't there.
 import XCTest
 
 private struct Ask: Decodable {
   let does: String
-  // A web address, a name on the screen, what to type, which way to swipe, or the file a picture goes in.
   let what: String
-  // How many seconds it may take to show.
   let within: Double
 }
 
@@ -28,8 +24,6 @@ final class Finger: XCTestCase {
     }
   }
 
-  // The next thing to do, given how the last went, or none once no run has had any for 10 minutes. Until then it stays for the
-  // next run, as it and Safari take long to start.
   private func asked(having said: String) -> Ask? {
     let ends = Date(timeIntervalSinceNow: 600)
     while Date() < ends {
@@ -59,7 +53,6 @@ final class Finger: XCTestCase {
     let shown = page.descendants(matching: .any)
     switch ask.does {
     case "open":
-      // Only a Safari it opened itself can be touched.
       if !opened { safari.terminate() }
       opened = true
       safari.open(URL(string: ask.what)!)
@@ -84,7 +77,6 @@ final class Finger: XCTestCase {
   }
 
   @MainActor private func there(_ element: XCUIElement, _ ask: Ask) throws -> XCUIElement {
-    // XCTest's own wait looks only once a second.
     let ends = Date(timeIntervalSinceNow: ask.within)
     while !element.exists {
       guard Date() < ends else { throw NotThere() }
@@ -93,7 +85,6 @@ final class Finger: XCTestCase {
     return element
   }
 
-  // What still moves, such as a row folding open, would be tapped where it no longer is.
   @MainActor private func still(_ element: XCUIElement) -> XCUIElement {
     var before = element.frame
     while true {
@@ -104,7 +95,6 @@ final class Finger: XCTestCase {
     }
   }
 
-  // The whole screen at full size, once it stands still, or as it is where something never does.
   @MainActor private func pictured(_ ask: Ask) -> Data {
     let ends = Date(timeIntervalSinceNow: ask.within)
     var before = Data()

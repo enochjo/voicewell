@@ -1,15 +1,9 @@
-"""The Home shelf port's one fake, for tests."""
-
 from datetime import datetime
 
 from voicewell.shared.clock import Clock
 
 
 class FakeHomeShelf:
-    """A Home shelf folder kept in memory, keeping each file at the time on `clock`. `files` holds every file kept in
-    its folder, by its name; changing it is someone else changing the shelf. While `unreachable`, every ask of it
-    fails, as when Tigris can't be reached."""
-
     def __init__(self, clock: Clock) -> None:
         self.files: dict[str, bytes] = {}
         self.unreachable = False

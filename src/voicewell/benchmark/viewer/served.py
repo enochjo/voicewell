@@ -1,10 +1,5 @@
-"""The Viewer served: a whole run, beside the last run it was compared with, as their folders keep them, with its Errors, shown in
-step with a Phone's Recording."""
-
-from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
 
 from starlette.applications import Starlette
 from starlette.requests import Request
@@ -12,7 +7,7 @@ from starlette.responses import FileResponse, PlainTextResponse, Response
 from starlette.routing import Mount, Route
 from starlette.staticfiles import StaticFiles
 
-from voicewell.benchmark.parts.metric import WholeRunMark
+from voicewell.benchmark.parts.metric import KeptCondition, WholeRunMark
 from voicewell.benchmark.parts.part import BenchmarkPart, Metrics
 from voicewell.benchmark.viewer.errors import ErrorFound, errors_found
 from voicewell.benchmark.viewer.first_view import FirstView, WorstEstimated, first_view, marks, worst_estimated
@@ -20,32 +15,25 @@ from voicewell.benchmark.viewer.kept import ViewerFile
 from voicewell.shared.languages import LANGUAGES
 from voicewell.shared.wire import written
 
-# The Viewer's page, built by scripts/bench view before it serves it.
 _PAGE = Path(__file__).parent / "page" / "dist"
 
 
 @dataclass(frozen=True)
 class KeptRun:
-    """What a run kept: its results, as its folder holds them, and its Viewer file."""
-
-    results: Mapping[str, Any]
+    name: str
+    config_said: str
+    conditions: tuple[KeptCondition, ...]
     file: ViewerFile
 
 
 @dataclass(frozen=True)
 class ViewerLanguage:
-    """A language of a run: its code, and its name in English, as the Viewer labels it."""
-
     code: str
     name: str
 
 
 @dataclass(frozen=True)
 class ViewerRun:
-    """What the Viewer shows of a run: its folder's name and its part; the lines naming the last run, or saying there is
-    none, and its Config; its Source language, then any Target language; how each figure moved; its Errors, in order; what
-    it shows first; its worst-estimated Clauses; and the last run's Viewer file, None for none, and its own."""
-
     run: str
     benchmark: BenchmarkPart
     compared_with: str
@@ -59,25 +47,22 @@ class ViewerRun:
     this_run: ViewerFile
 
 
-def viewer_page(
-    name: str, metrics: Metrics, compared_with: str, config: str, last: KeptRun | None, this: KeptRun
-) -> Starlette:
-    """The Viewer of the run `name`, read by `metrics`: `this`, beside the `last` run it was compared with, if that is still kept,
-    with the lines naming that and its Config; and each Phone's Recording to stream."""
+def viewer_page(metrics: Metrics, compared_with: str, last: KeptRun | None, this: KeptRun) -> Starlette:
     direction = metrics.identity.direction
     last_file = None if last is None else last.file
     errors = errors_found(last_file, this.file, metrics.identity)
-    moved = marks(metrics, None if last is None else last.results, this.results)
+    whole_run = marks(metrics, None if last is None else last.conditions, this.conditions)
     codes = (metrics.identity.source, *(() if direction is None else (direction.target,)))
+    languages = tuple(ViewerLanguage(code, LANGUAGES[code].english_name) for code in codes)
     shown = ViewerRun(
-        name,
+        this.name,
         metrics.identity.part,
         compared_with,
-        config,
-        tuple(ViewerLanguage(code, LANGUAGES[code].english_name) for code in codes),
-        moved,
+        this.config_said,
+        languages,
+        whole_run,
         errors,
-        first_view(this.file, metrics, moved, errors, last is not None),
+        first_view(this.file, metrics, whole_run, errors, last is not None),
         worst_estimated(this.file),
         last_file,
         this.file,

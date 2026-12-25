@@ -1,16 +1,13 @@
-// One Bubble and the circle of whoever said it on its right, Voicewell included.
 import { type ReactNode, type Ref, useRef } from "react";
-import { type Arrival, useCameIn } from "../look/motion";
+import { type Arrival, useCameIn } from "../look/hooks/came_in";
+import { timed } from "../look/motion";
 import "./message.css";
 
 const RISES: Arrival = {
   from: { opacity: 0, transform: "translateY(var(--rise-from))" },
-  lasts: "--motion-rise",
-  eases: "gently",
+  ...timed("--motion-rise", "gently"),
 };
 
-/** One message: a Bubble, and what stands in its `circle`'s place. It `rises` in if it has just come, `continues` a Voice's
- * run close under the one before, and takes the whole column if `wide`. `bubble` is given the Bubble's element. */
 export function Message({
   circle,
   rises,
@@ -41,7 +38,6 @@ export function Message({
 export const VOICEWELLS_CIRCLE = <span className="circle voicewell">V</span>;
 export const VOICEWELLS_NAME = <div className="speaker voicewell">Voicewell</div>;
 
-/** What Voicewell itself says in the conversation, under its own name and circle. It `rises` in if it has just come. */
 export function VoicewellsBubble({ rises, children }: { readonly rises: boolean; readonly children: ReactNode }) {
   return (
     <Message circle={VOICEWELLS_CIRCLE} rises={rises} wide>

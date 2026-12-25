@@ -1,33 +1,33 @@
-// Voicewell's last word once a session has ended. Its Host is told the Receipt is being prepared, then the Receipt unrolls
-// over a button that stands still. A Guest is offered to become a Member. Its look is ending.css.
-import { type RefObject, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { type RefObject, useRef, useState } from "react";
 import { ReceiptPaper } from "../account/receipt";
 import { type EndedShown, endedShown } from "../core/ending";
 import type { PlaceOf } from "../core/place";
-import { GIVES_WAY, TAKES_OVER, type Timed, useCameIn, useChanged, usePulsing, useSent } from "../look/motion";
+import { useCameIn } from "../look/hooks/came_in";
+import { useChanged } from "../look/hooks/changed";
+import { usePulsing } from "../look/hooks/pulsing";
+import { useResized } from "../look/hooks/resized";
+import { useSent } from "../look/hooks/sent";
+import { GIVES_WAY, TAKES_OVER, timed } from "../look/motion";
 import { motionTime } from "../look/token_values";
 import { MainButton } from "../parts/parts";
 import { clock } from "../world/clock";
 import { usePage } from "../world/page_given";
 import { BecomeAMember } from "./become_a_member";
+import { usePreparingRead } from "./hooks/preparing_read";
 import { Message, VOICEWELLS_CIRCLE, VOICEWELLS_NAME, VoicewellsBubble } from "./message";
 import { standingIn } from "./session_parts";
 import "./ending.css";
 
-const UNROLLS: Timed = { lasts: "--motion-unroll", eases: "unrolling" };
+const UNROLLS = timed("--motion-unroll", "unrolling");
+const oncePreparingIsRead = (then: () => void) => clock.after(motionTime("--motion-prepared"), then);
 
-/** What an Ending takes. */
 interface EndingGiven {
   readonly place: PlaceOf<"session_ended">;
-  /** The session it stands at the end of. */
   readonly session: RefObject<HTMLElement | null>;
-  /** Whether it has just come, rather than being there when the page was first drawn. */
   readonly comes: boolean;
-  /** Takes a reader at the session's end on to its new end. */
   readonly toTheEnd: () => void;
 }
 
-/** That the session on `place` has ended, and what its Host or a Guest may do next. */
 export function Ending(given: EndingGiven) {
   const { place, comes } = given;
   const { happened } = usePage();
@@ -53,17 +53,9 @@ function HostsEnding({ place, session, comes, toTheEnd }: EndingGiven) {
   const bubble = useRef<HTMLDivElement>(null);
   const sheet = useRef<HTMLDivElement>(null);
   const circle = useRef<HTMLDivElement>(null);
-  const [read, setRead] = useState(!comes);
-  useEffect(() => clock.after(motionTime("--motion-prepared"), () => setRead(true)), []);
+  const read = usePreparingRead(!comes, oncePreparingIsRead);
   const tall = () => bubble.current?.getBoundingClientRect().height ?? 0;
-  const before = tall();
-  useLayoutEffect(() => {
-    if (tall() !== before) {
-      toTheEnd();
-    }
-  });
-  // As the Bubble grows taller, its sheet comes out over its foot. For a reader at the end, the foot stays still and all
-  // above goes up; for others, the foot goes down.
+  useResized(tall, toTheEnd);
   useSent(
     () => [
       ...standingIn(session.current),
@@ -95,7 +87,6 @@ function HostsEnding({ place, session, comes, toTheEnd }: EndingGiven) {
 
 type ToldOf = NonNullable<EndedShown["receipt"]>;
 
-// What the Host is told of the Receipt. Each line gives way to the next in the same place, which keeps the tallest's room.
 function Told({ receipt }: { readonly receipt: ToldOf }) {
   const [told, setTold] = useState([receipt]);
   if (!told.some(({ stage }) => stage === receipt.stage)) {
@@ -113,7 +104,7 @@ function Told({ receipt }: { readonly receipt: ToldOf }) {
 function Line({ told, first, over }: { readonly told: ToldOf; readonly first: boolean; readonly over: boolean }) {
   const line = useRef<HTMLParagraphElement>(null);
   useCameIn(line, first ? null : { from: { opacity: 0 }, ...TAKES_OVER });
-  useChanged(line, "opacity", GIVES_WAY, [over]);
+  useChanged(line, { look: "opacity", ...GIVES_WAY }, over);
   return (
     <p className={over ? "over" : undefined} inert={over} ref={line}>
       {told.stage === "come" ? null : <WaitingDot going={!over} />}
@@ -122,9 +113,8 @@ function Line({ told, first, over }: { readonly told: ToldOf; readonly first: bo
   );
 }
 
-const WAITS: Timed = { lasts: "--motion-wait", eases: "gently" };
+const WAITS = timed("--motion-wait", "gently");
 
-// The dot beside a line that waits, dimming and coming back while it is `going`.
 function WaitingDot({ going }: { readonly going: boolean }) {
   const dot = useRef<HTMLSpanElement>(null);
   usePulsing(dot, "var(--wait-dim)", WAITS, going);

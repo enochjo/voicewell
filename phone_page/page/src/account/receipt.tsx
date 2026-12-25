@@ -1,13 +1,12 @@
-// A Receipt: whole at the end of its session, and in short in the Account. Its look is receipt.css.
 import type { ReactNode } from "react";
 import { type ReceiptShown, receiptShown } from "../core/receipt";
+import { clock } from "../world/clock";
 import type { Receipt } from "../world/front_desk_asks";
 import "./receipt.css";
 
 const inWords = (receipt: Receipt): ReceiptShown =>
-  receiptShown(receipt, Intl.DateTimeFormat().resolvedOptions().timeZone);
+  receiptShown(receipt, Intl.DateTimeFormat().resolvedOptions().timeZone, clock.momentWritten);
 
-/** `receipt`, as a till prints it. */
 export function ReceiptPaper({ receipt }: { readonly receipt: Receipt }) {
   const shown = inWords(receipt);
   return (
@@ -37,7 +36,6 @@ export function ReceiptPaper({ receipt }: { readonly receipt: Receipt }) {
   );
 }
 
-/** What `receipt` charged for, in short. */
 export function ReceiptInShort({ receipt }: { readonly receipt: Receipt }) {
   const shown = inWords(receipt);
   return (
@@ -56,7 +54,6 @@ export function ReceiptInShort({ receipt }: { readonly receipt: Receipt }) {
   );
 }
 
-// One line of a Receipt: what it is `of`, and what that `is`.
 function Line({
   kind = "figure",
   of,
@@ -73,7 +70,6 @@ function Line({
   );
 }
 
-// A line ruled across the paper in a till's own characters.
 function Rule({ double = false }: { readonly double?: boolean }) {
   return <div className={double ? "receipt-rule double" : "receipt-rule"} aria-hidden />;
 }

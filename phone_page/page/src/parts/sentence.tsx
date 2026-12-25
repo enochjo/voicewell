@@ -1,9 +1,6 @@
-// A place that says what will happen in one sentence. A tap changes some of its words. Its look is sentence.css.
 import { Children, type ReactNode } from "react";
 import "./sentence.css";
 
-/** A place that isn't a conversation: Voicewell's name with `corner` across from it, `sentence`, `children`, and at its
- * end its one `button`, under a short `line` on what is in the way, or null. */
 export function SentencePlace({
   corner,
   sentence,
@@ -37,7 +34,6 @@ export function SentencePlace({
   );
 }
 
-/** One line of a sentence, of words and Picks. Where it is too long, a name people made is cut short. */
 export function SentenceLine({ children }: { readonly children: ReactNode }) {
   return (
     <span className="sentence-line">
@@ -48,8 +44,6 @@ export function SentenceLine({ children }: { readonly children: ReactNode }) {
   );
 }
 
-/** Words in a sentence that a tap changes, `open` while what they opened is. `madeName` says people made that name. With a
- * null `onClick` they can't be tapped yet, and are grey. */
 export function Pick({
   children,
   madeName,

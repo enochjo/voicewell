@@ -1,9 +1,6 @@
-"""The GPU listener: the Listener's adapter, Listening over the app's pinned models on this
-machine's GPU, in Shared trips; and those models, the Models' seam's adapter, which only loads and calls
-them."""
-
 import asyncio
 import contextlib
+import functools
 import logging
 import math
 import os
@@ -12,12 +9,25 @@ import time
 from collections.abc import Callable, Iterator, Sequence
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
+from typing import Protocol, Self
 
 import torch
-from transformers import AutoModelForAudioFrameClassification, AutoModelForCTC, AutoProcessor
+from transformers import (
+    AutoModelForAudioFrameClassification,
+    AutoModelForCTC,
+    AutoProcessor,
+    PreTrainedModel,
+    PreTrainedTokenizerBase,
+)
+from transformers.models.nemotron3_diarization.configuration_nemotron3_diarization import (
+    Nemotron3DiarizationStreamingConfig,
+)
 from transformers.models.nemotron3_diarization.modeling_nemotron3_diarization import (
+    Nemotron3DiarizationForAudioFrameClassification,
     Nemotron3DiarizationSpeakerCache,
+)
+from transformers.models.nemotron3_diarization.processing_nemotron3_diarization import (
+    Nemotron3DiarizationProcessor,
 )
 
 from voicewell.session.hearing.build import (
@@ -45,26 +55,29 @@ from voicewell.session.hearing.listener.listening import (
     Stretch,
 )
 from voicewell.session.hearing.listener.voiceprint_model import VoiceprintModel
+from voicewell.shared.clock import MachineClock
 
 log = logging.getLogger(__name__)
-_machine_seconds = time.perf_counter  # noqa: TID251 - an adapter may reach the machine, and this times the machine's own work, not the session's moments
 
-# The most windows the speech model hears in one run: a trip catching up carries hundreds, and ranking every token at
-# every moment of them all at once ran a 24 GB Card out of memory. An unmeasured starting value.
 WINDOWS_AT_ONCE = 16
-# Each precision the models' builds name, as torch has it.
 _PRECISION = {"half precision": torch.float16, "full precision": torch.float32}
 
-# Where Linux mounts the machine's cgroups, which hold its container's CPU limits.
 CGROUPS = Path("/sys/fs/cgroup")
 
 
-class GpuModels:
-    """The GPU listener's three models at their pinned builds, loaded once on this machine's GPU for each session it
-    hears, one after another, downloaded first with HF_TOKEN's key if missing.
-    Made once per program; holds the program's CPU threads to the `cores_offered` by this machine. Stops the program,
-    saying why, before downloading anything when this machine has no GPU: the models never run on a CPU."""
+class _SpeechProcessor(Protocol):
+    tokenizer: PreTrainedTokenizerBase
 
+
+class _GpuMoment(Protocol):
+    def record(self) -> None: ...
+
+    def synchronize(self) -> None: ...
+
+    def elapsed_time(self, end: Self, /) -> float: ...
+
+
+class GpuModels:
     def __init__(self) -> None:
         if not torch.cuda.is_available():
             sys.exit(
@@ -74,29 +87,33 @@ class GpuModels:
         cores = _cores_offered()
         log.info("This machine offers hearing %d CPU cores", cores)
         self.cores_offered = cores
-        # Left alone, the library starts a CPU thread per core of the whole host, which fight over the few cores a
-        # container offers; held to those, the CPU's busy share halved (measured).
         torch.set_num_threads(cores)
         self.device = torch.device("cuda")
-        self.speech_model: Any = AutoModelForCTC.from_pretrained(
+        speech_model = AutoModelForCTC.from_pretrained(
             SPEECH_MODEL, revision=SPEECH_MODEL_REVISION, dtype=_PRECISION[SPEECH_MODEL_PRECISION]
         )
-        self.speech_model.to(self.device).eval()
-        tokenizer = AutoProcessor.from_pretrained(SPEECH_MODEL, revision=SPEECH_MODEL_REVISION).tokenizer
-        silent = {*tokenizer.all_special_ids, self.speech_model.config.blank_token_id}
-        # What each of the speech model's tokens adds to what was said: its letters, a word break " ", or nothing.
+        speech_model.to(self.device).eval()
+        self.speech_model: PreTrainedModel = speech_model
+        speech_processor: Callable[[str], _SpeechProcessor] = functools.partial(
+            AutoProcessor.from_pretrained, revision=SPEECH_MODEL_REVISION
+        )
+        tokenizer = speech_processor(SPEECH_MODEL).tokenizer
+        silent = {*tokenizer.all_special_ids, speech_model.config.blank_token_id}
         self.spellings = [
             "" if number in silent else token
             for number, token in enumerate(tokenizer.convert_ids_to_tokens(list(range(len(tokenizer)))))
         ]
-        self.diarizer: Any = AutoModelForAudioFrameClassification.from_pretrained(
+        diarizer = AutoModelForAudioFrameClassification.from_pretrained(
             DIARIZER, revision=DIARIZER_REVISION, dtype=_PRECISION[DIARIZER_PRECISION]
         )
-        self.diarizer.to(self.device).eval()
-        # Read for its streaming steps' sizes and its view's settings only; the view is made on the GPU.
-        processor: Any = AutoProcessor.from_pretrained(DIARIZER, revision=DIARIZER_REVISION)
+        diarizer.to(self.device).eval()
+        self.diarizer: Nemotron3DiarizationForAudioFrameClassification = diarizer
+        self.diarizer_streaming: Nemotron3DiarizationStreamingConfig = diarizer.config.streaming_config
+        diarizer_processor: Callable[[str], Nemotron3DiarizationProcessor] = functools.partial(
+            AutoProcessor.from_pretrained, revision=DIARIZER_REVISION
+        )
+        processor = diarizer_processor(DIARIZER)
         processor.set_streaming_mode(DIARIZER_MODE)
-        # A step's own frames, without the look-ahead after them that its next step opens with.
         self.chunk_frames: int = processor.num_mel_frames_per_step // processor.subsampling_factor
         self.streaming = Streaming(
             frame_samples=DIARIZER_FRAME_SAMPLES,
@@ -110,32 +127,27 @@ class GpuModels:
 
 
 def _inferring(hear: Callable[[], list[Heard]]) -> list[Heard]:
-    """What `hear` heard, with torch keeping no record for training, which holds only in the thread it is set in."""
     with torch.inference_mode():
         return hear()
 
 
 class _GpuSessionModels:
-    """The Models' seam's adapter: `models`, as one session hears through them, each Phone's Diarizer memory of its
-    speakers its own. A trip runs off the event loop when `off_the_loop`, so a live session's arrivals and timing checks
-    go on while the models work; otherwise it holds the loop, as a replay does."""
-
-    def __init__(self, models: GpuModels, off_the_loop: bool) -> None:
+    def __init__(self, models: GpuModels, clock: MachineClock, off_the_loop: bool) -> None:
         self._models = models
+        self._clock = clock
         self._off_the_loop = off_the_loop
         self.builds = BUILDS
         self.streaming = models.streaming
         self._memories: dict[str, Nemotron3DiarizationSpeakerCache] = {}
-        self._watch = _Stopwatch()
-        self._last_ended = _machine_seconds()
+        self._watch = _Stopwatch(clock)
+        self._last_ended = clock.machine_seconds()
         self._cpu_used = time.process_time()
 
     async def trip(self, windows: Sequence[Window], hear: Callable[[], list[Heard]]) -> Trip:
-        """What `hear` heard, with every measure of how this machine spent the trip."""
-        started = _machine_seconds()
-        self._watch = watch = _Stopwatch()
+        started = self._clock.machine_seconds()
+        self._watch = watch = _Stopwatch(self._clock)
         heard = await asyncio.to_thread(_inferring, hear) if self._off_the_loop else _inferring(hear)
-        ended, cpu_used = _machine_seconds(), time.process_time()
+        ended, cpu_used = self._clock.machine_seconds(), time.process_time()
         cores = self._models.cores_offered
         since = ended - self._last_ended
         gpu, transcribing = watch.gpu()
@@ -153,8 +165,6 @@ class _GpuSessionModels:
         return Trip(heard, spent)
 
     def transcribe(self, windows: Sequence[Window]) -> list[tuple[tuple[Guess, ...], ...]]:
-        """Each window's guesses at each of the speech model's moments, the likeliest first with their log scores; a
-        window too short to hear has none."""
         watch = self._watch
         ranked_of: list[tuple[tuple[Guess, ...], ...]] = [() for _ in windows]
         by_length: dict[int, list[int]] = {}
@@ -172,16 +182,12 @@ class _GpuSessionModels:
                     self._models.device, _PRECISION[SPEECH_NORM_PRECISION]
                 )
             with watch.on_gpu(transcribing=True):
-                # Each window to zero mean and unit variance, as the speech model's own processor does.
                 heard = torch.nn.functional.layer_norm(heard, (length,), eps=SPEECH_NORM_GUARD)
                 logits = self._models.speech_model(
                     input_values=heard[:, None].to(self._models.speech_model.dtype)
                 ).logits
-                # Log scores, never plain chances, which the decoder misreads.
                 scores = logits.float().log_softmax(dim=-1)
-                # Likeliest first, equal scores by the lowest token, so a GPU picks the same guesses every time.
                 ranked = (-scores).sort(dim=-1, stable=True)
-                # Every token number is exact as a float32, so scores and tokens go back together.
                 together = torch.stack((-ranked.values[..., :GUESSES], ranked.indices[..., :GUESSES].float()))
             with watch.reading_out:
                 picked = together.cpu()
@@ -196,18 +202,15 @@ class _GpuSessionModels:
         return ranked_of
 
     def diarize(self, steps: Sequence[DiarizerStep]) -> list[torch.Tensor]:
-        """Each step's chances from one run of the Diarizer, each step hearing just what it would alone, after its
-        Phone's memory of its speakers."""
         watch = self._watch
         diarizer = self._models.diarizer
         chunk_frames = self._models.chunk_frames
         with watch.preparing:
             rows = self._models.diarizer_view.rows(steps)
             memories = [
-                self._memories.get(step.phone) or Nemotron3DiarizationSpeakerCache(diarizer.config.streaming_config)
+                self._memories.get(step.phone) or Nemotron3DiarizationSpeakerCache(self._models.diarizer_streaming)
                 for step in steps
             ]
-        # The memories' updates stay in the GPU's stretch: each is the GPU's work, given one Phone at a time.
         with watch.on_gpu():
             chunk_embeds = diarizer.model.audio_tower.embedder(self._models.diarizer_view(rows))
             _, frames, hidden = chunk_embeds.shape
@@ -250,32 +253,22 @@ class _GpuSessionModels:
 
 
 class GpuListener(Listening):
-    """The Listener the app is tuned for: one session's hearing over `models`. A Phone's last second is never diarized: the
-    Diarizer needs about a second after a frame to hear it. A live session's trips run off the event loop, `off_the_loop`,
-    so arrivals keep their true times; the Benchmark's making of Stored model outputs holds it, so its hearing replays on
-    the Mac as it was heard."""
-
-    def __init__(self, models: GpuModels, off_the_loop: bool) -> None:
-        super().__init__(_GpuSessionModels(models, off_the_loop))
+    def __init__(self, models: GpuModels, clock: MachineClock, off_the_loop: bool) -> None:
+        super().__init__(_GpuSessionModels(models, clock, off_the_loop))
 
 
 def _affinity() -> int:
-    """How many cores the process may run on. Only Linux says, and a machine with a GPU to hear on runs Linux."""
     if sys.platform == "linux":
         return len(os.sched_getaffinity(0))
     raise AssertionError("a GPU to hear on, on a machine that isn't Linux")
 
 
 def _cores_offered() -> int:
-    """The whole cores the process may use: the fewest of those it may run on and every container CPU limit, in cgroup v2's
-    layout or v1's, rounded down."""
     limits = [_affinity()]
-    # cgroup v2: "<quota> <period>", or "max <period>" for no limit.
     for v2 in CGROUPS.glob("cpu.max"):
         quota, period = v2.read_text().split()
         if quota != "max":
             limits.append(math.floor(int(quota) / int(period)))
-    # cgroup v1: a folder for each set of controllers holding the cpu one; a quota of -1 is no limit.
     for v1 in CGROUPS.glob("*/cpu.cfs_quota_us"):
         microseconds = int(v1.read_text())
         if microseconds > 0:
@@ -284,12 +277,7 @@ def _cores_offered() -> int:
 
 
 class _DiarizerView:
-    """The Diarizer's view of the sound: each streaming step's chunk as the log-mel frames the Diarizer hears, made for
-    every Phone's step together on `device`, as the pinned library's processor makes them one chunk at a time on the
-    CPU, give or take rounding. Each step gets its frames and their look-ahead, nothing more."""
-
-    def __init__(self, processor: Any, device: torch.device) -> None:
-        # The library's processor's settings and its filter bank, copied from its pinned build.
+    def __init__(self, processor: Nemotron3DiarizationProcessor, device: torch.device) -> None:
         extractor = processor.feature_extractor
         self._device = device
         self._preemphasis: float = extractor.preemphasis
@@ -297,26 +285,19 @@ class _DiarizerView:
         self._hop: int = extractor.hop_length
         self._window = torch.hann_window(extractor.win_length, periodic=False, device=device)
         self._mel_filters = extractor.mel_filters.to(device)
-        # Each chunk is laid in a row a later chunk's length, so every chunk's view is made in one transform.
         self._row: int = processor.num_samples_per_audio_chunk
 
     def rows(self, steps: Sequence[DiarizerStep]) -> "_Rows":
-        """Each of `steps`' chunks laid in a row, in the order given, sent to the device: the CPU's part."""
         rows = torch.zeros(len(steps), self._row)
         ends = []
         for n, step in enumerate(steps):
-            # A first chunk's centred frames reach half a transform before it, over silence.
             start = self._n_fft // 2 if step.first_frame == 0 else 0
             rows[n, start : start + len(step.samples)] = step.samples
             ends.append(start + len(step.samples))
         return _Rows(rows.to(self._device), torch.tensor(ends, device=self._device))
 
     def __call__(self, laid: "_Rows") -> torch.Tensor:
-        """Each step's frames, from its chunk laid in a row by `rows`: one row of frames per step, the same number for
-        every step. The device's part."""
         rows = laid.rows
-        # Each chunk's sound is sharpened by itself alone, its first sample kept, and the silence after a first
-        # chunk left silent, as the processor does.
         sharpened = torch.cat([rows[:, :1], rows[:, 1:] - self._preemphasis * rows[:, :-1]], dim=1)
         heard = torch.arange(self._row, device=self._device)[None] < laid.ends[:, None]
         spectrum = torch.stft(
@@ -333,33 +314,26 @@ class _DiarizerView:
 
 @dataclass(frozen=True)
 class _Rows:
-    """Several steps' chunks laid in rows on the device, and where each chunk's samples end in its row."""
-
     rows: torch.Tensor
     ends: torch.Tensor
 
 
 class _Stopwatch:
-    """Where one Shared trip's time goes on this machine: the CPU's `preparing` and `reading_out`, and the GPU's work."""
-
-    def __init__(self) -> None:
-        self.preparing = _CpuStretches()
-        self.reading_out = _CpuStretches()
-        # Each stretch's marks, and whether it was the speech model's.
-        self._marks: list[tuple[torch.cuda.Event, torch.cuda.Event, bool]] = []
+    def __init__(self, clock: MachineClock) -> None:
+        self.preparing = _CpuStretches(clock)
+        self.reading_out = _CpuStretches(clock)
+        self._marks: list[tuple[_GpuMoment, _GpuMoment, bool]] = []
 
     @contextlib.contextmanager
     def on_gpu(self, transcribing: bool = False) -> Iterator[None]:
-        """A stretch of the GPU's work to time, `transcribing` when it is the speech model's."""
-        start, end = torch.cuda.Event(enable_timing=True), torch.cuda.Event(enable_timing=True)
+        moment: Callable[[], _GpuMoment] = functools.partial(torch.cuda.Event, enable_timing=True)
+        start, end = moment(), moment()
         start.record()
         yield
         end.record()
         self._marks.append((start, end, transcribing))
 
     def gpu(self) -> tuple[float, float]:
-        """How long, in seconds, the GPU worked on the trip's stretches, and on those of them the speech model's, once it has
-        done them all."""
         for _, end, _ in self._marks:
             end.synchronize()
         worked = [(start.elapsed_time(end) / 1000, transcribing) for start, end, transcribing in self._marks]
@@ -367,15 +341,13 @@ class _Stopwatch:
 
 
 class _CpuStretches:
-    """Stretches of the CPU's work of one kind, each timed while inside it, adding up to `seconds` on the machine's own
-    counter rather than the session's clock."""
-
-    def __init__(self) -> None:
+    def __init__(self, clock: MachineClock) -> None:
+        self._clock = clock
         self.seconds = 0.0
         self._started = 0.0
 
     def __enter__(self) -> None:
-        self._started = _machine_seconds()
+        self._started = self._clock.machine_seconds()
 
     def __exit__(self, *_: object) -> None:
-        self.seconds += _machine_seconds() - self._started
+        self.seconds += self._clock.machine_seconds() - self._started

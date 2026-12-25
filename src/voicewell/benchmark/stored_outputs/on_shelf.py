@@ -1,15 +1,12 @@
-"""Stored model outputs of Clips, kept on the Home shelf by the audio they heard and how they heard it: hearing a Clip
-to keep one, on a GPU; and, on the Mac, copying them there and playing Clips back from the copies, free."""
-
 import asyncio
 import hashlib
 import json
 from collections.abc import Sequence
-from dataclasses import asdict
 from datetime import UTC
 from pathlib import Path
 
 import numpy as np
+import numpy.typing as npt
 
 from voicewell.benchmark.mac import Mac, Stopped
 from voicewell.benchmark.mac.remembered import Remembered, written_whole
@@ -20,25 +17,23 @@ from voicewell.benchmark.stored_outputs.replay import (
     StoredModelOutputsMaker,
 )
 from voicewell.benchmark.test_set import Clip
-from voicewell.played_table import Mic, Phone, Played, table
+from voicewell.played_table import AnsweredAfter, Mic, Phone, Played, table
 from voicewell.session import HowPlayed
 from voicewell.session.bubbles.translator import ToTranslate
 from voicewell.session.config import Config, shipped_config
 from voicewell.session.hearing import HeardWith, Listener, heard_with
 from voicewell.session.hearing.build import BUILDS
 from voicewell.session.transcript import SHIPPED_SCORERS, RememberedDecoding, Scorers
+from voicewell.shared.clock.stepped import SettlingLoop
 from voicewell.shared.desk_link import HaikuUse
 from voicewell.shared.home_shelf import HomeShelf
 
-# Stored model outputs count as kept once their _HEARD_ON, written last and only looked for by name, is.
 _STORED_OUTPUTS = "stored-model-outputs/"
 _OUTPUTS = ".json.gz"
 _HEARD_ON = ".heard-on.json"
 
 
 class NothingTranslated:
-    """A translator never answering, for playing a Clip whose translations nobody reads."""
-
     used = HaikuUse("nobody", 0, 0)
 
     async def translate(self, request: ToTranslate) -> None:
@@ -46,10 +41,8 @@ class NothingTranslated:
 
 
 def hear(shelf: HomeShelf, clip: Clip, listener: Listener) -> None:
-    """Hears `clip` through `listener` and keeps its Stored model outputs on `shelf` at once; one already kept of the
-    same audio, way and places, on any Card, is never replaced."""
     making = StoredModelOutputsMaker(listener)
-    asyncio.run(_played(clip, making, shipped_config(), SHIPPED_SCORERS, None))
+    asyncio.run(_played(clip, making, shipped_config(), SHIPPED_SCORERS, None), loop_factory=SettlingLoop)
     outputs = StoredModelOutputs(heard_with(making.builds), clip.audio, making.kept())
     way = _way(clip, outputs.heard_with)
     name = f"{way}{_fingerprint([[beat.phone, beat.beat, beat.place] for beat in outputs.beats])}"
@@ -60,16 +53,11 @@ def hear(shelf: HomeShelf, clip: Clip, listener: Listener) -> None:
 
 
 class StoredModelOutputsOnShelf:
-    """The Stored model outputs kept on `mac`'s Home shelf heard with today's models, played back from the Mac's copies."""
-
     def __init__(self, mac: Mac) -> None:
         self._mac = mac
-        # Made once, before any process playing at once starts.
-        self._decoding = Remembered[bytes](mac.remembered_decoding, "decoded", "key", "words")
+        self._decoding = Remembered(mac.remembered_decoding, "decoded", "key", "words", bytes)
 
     def copy_every(self, clips: Sequence[Clip]) -> None:
-        """Copies onto the Mac the Stored model outputs of every one of `clips` that it lacks. Raises Stopped, naming each
-        Clip with none heard with today's models."""
         self._copy(clips)
         if unheard := [clip for clip in clips if not self.copies(clip)]:
             names = [clip.name for clip in unheard]
@@ -77,20 +65,17 @@ class StoredModelOutputsOnShelf:
             raise _needs_hearing(f"{listed} {'have' if len(names) > 1 else 'has'}", unheard[0])
 
     def replaying(self, clips: Sequence[Clip], config: Config) -> frozenset[str]:
-        """The name of each of `clips` with Stored model outputs kept that replay for today's models; each kept one is copied
-        onto the Mac and played back by `config` to find out, about 3 s a Clip."""
         self._copy(clips)
         return frozenset(
-            clip.name for clip in clips if asyncio.run(self._played_back(clip, config, SHIPPED_SCORERS)) is not None
+            clip.name
+            for clip in clips
+            if asyncio.run(self._played_back(clip, config, SHIPPED_SCORERS), loop_factory=SettlingLoop) is not None
         )
 
     def copies(self, clip: Clip) -> list[Path]:
-        """The Mac's copies of `clip`'s Stored model outputs, oldest first."""
         return sorted(self._folder(clip).glob(f"*{_OUTPUTS}"))
 
     async def played(self, clip: Clip, config: Config, scorers: Scorers) -> Played:
-        """`clip` played through a whole session by `config` and `scorers`, translating nothing, from the oldest Stored model
-        outputs that replay. Raises Stopped when none does."""
         if (played := await self._played_back(clip, config, scorers)) is None:
             raise _needs_hearing(f"{clip.name} has", clip)
         return played
@@ -107,31 +92,27 @@ class StoredModelOutputsOnShelf:
         return None
 
     def _copy(self, clips: Sequence[Clip]) -> None:
-        """Copies onto the Mac the Stored model outputs of `clips` heard with today's models that it lacks, one copied before
-        never fetched again."""
         for clip in clips:
             way = _way(clip, _heard_with_today())
             for name, at in self._mac.shelf.kept_at(way).items():
                 if not name.endswith(_HEARD_ON):
                     continue
                 kept = name.removesuffix(_HEARD_ON)
-                # Named first by when it was kept, so the Mac's copies sort oldest first.
                 copy = self._folder(clip) / f"{at.astimezone(UTC):%Y%m%dT%H%M%S%f}-{kept.removeprefix(way)}{_OUTPUTS}"
                 if not copy.exists():
                     written_whole(copy, self._mac.shelf.get(f"{kept}{_OUTPUTS}"))
 
     def _folder(self, clip: Clip) -> Path:
-        """Where the Mac keeps its copies of `clip`'s, whether it has any yet."""
         return self._mac.stored_outputs / _way(clip, _heard_with_today()).removeprefix(_STORED_OUTPUTS)
 
 
 async def _played(
     clip: Clip, listener: Listener, config: Config, scorers: Scorers, decoding: RememberedDecoding | None
 ) -> Played:
-    """`clip` played through a whole session hearing through `listener`, its first Phone the Host's, each reading as heard,
-    until all is heard."""
     how = HowPlayed(config, scorers, frozenset(clip.source_languages))
-    async with table(listener, NothingTranslated(), how, decoding=decoding) as playing:
+    async with table(
+        listener, lambda clock: AnsweredAfter(0.0, NothingTranslated(), clock), how, decoding=decoding
+    ) as playing:
         phones: list[Phone] = []
         for each in clip.phones:
             key = playing.order.guest_key if phones else playing.order.host_key
@@ -146,8 +127,7 @@ async def _played(
         return playing.played
 
 
-def _recorded(sound: np.ndarray) -> Mic:
-    """A mic that hears `sound`, sample for sample."""
+def _recorded(sound: npt.NDArray[np.int16]) -> Mic:
     return lambda first, moments: sound[first : first + len(moments)]
 
 
@@ -163,10 +143,7 @@ def _heard_with_today() -> HeardWith:
 
 
 def _way(clip: Clip, heard_with: HeardWith) -> str:
-    """Filed first by the Source languages `clip` was heard as, such as "eng_Latn+kor_Hang", so the same audio heard as
-    another language is kept apart."""
-    # Holds their format, so code keeping another format never reads or writes over these Stored model outputs.
-    way = _fingerprint([asdict(heard_with), FORMAT])
+    way = _fingerprint([heard_with.kept(), FORMAT])
     return f"{_STORED_OUTPUTS}{'+'.join(sorted(clip.source_languages))}/{clip.audio}/{way}/"
 
 

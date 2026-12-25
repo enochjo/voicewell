@@ -1,0 +1,307 @@
+import asyncio
+import functools
+import hashlib
+import re
+from base64 import b64encode
+from collections.abc import Callable, Coroutine, Mapping
+from concurrent.futures import Future, ThreadPoolExecutor, wait
+from dataclasses import asdict
+from datetime import UTC, datetime, timedelta
+from decimal import Decimal
+from pathlib import Path
+from typing import Concatenate, Protocol
+
+import httpx2
+import pytest
+
+from voicewell.front_desk.accounts.google import GoogleAccount
+from voicewell.front_desk.faked import FakedVoicewell, Line
+from voicewell.front_desk.groups import Group, GroupId
+from voicewell.front_desk.main import STRIPE_PATH
+from voicewell.front_desk.sessions import OnItsWay, Ready, SessionOver, StartFailed, YourSession
+from voicewell.front_desk.website import asks
+from voicewell.front_desk.website.asks import Ask, Record
+from voicewell.gpus import Card
+from voicewell.gpus.runpod.fake import FakeGpu
+from voicewell.shared.clock.stepped import SettlingLoop, SteppedClock
+from voicewell.shared.desk_link import (
+    CODE_PATH,
+    EnrolledVoice,
+    HaikuUse,
+    Orders,
+    SessionOrder,
+    keep_calling_in,
+    secret_header,
+)
+from voicewell.shared.desk_link.adapter import FrontDeskOverTheWeb
+from voicewell.shared.settings import read_settings
+from voicewell.shared.wire import read_exactly, written
+
+A5000 = Card("NVIDIA RTX A5000", Decimal("0.60"), 24, "NVIDIA")
+HAIKU = "claude-haiku-5-5"
+ANN, BOB = EnrolledVoice("ann", "Ann", (0.5, 0.25)), EnrolledVoice("bob", "Bob", (0.25, 0.5))
+BOOTS_IN = 10
+NEVER = 1e6
+
+
+class Voicewell(FakedVoicewell):
+    def __init__(self, disk: Path) -> None:
+        self.clock = SteppedClock.settling()
+        super().__init__(self.clock, disk, self._on_a_gpu)
+        self.runpod.offers(A5000)
+        self.cloudflare.serves(self.is_served)
+        self.sessions: list[OnItsGpu] = []
+        self.ready_in: float = 90
+
+    def is_served(self, name: str) -> bool:
+        return any(one.gpu.name == name and one.serves for one in self.sessions)
+
+    async def passes(self, *, minutes: float = 0, seconds: float = 0) -> None:
+        await self.clock.run_on(minutes * 60 + seconds)
+
+    async def until(self, minutes: int, seconds: int = 0) -> None:
+        await self.clock.run_on((at(minutes, seconds) - self.clock.now()).total_seconds())
+
+    async def told_by_stripe(self, body: bytes, headers: Mapping[str, str]) -> int:
+        return (await Line(self).asks("POST", STRIPE_PATH, body, headers)).status_code
+
+    async def fetches_the_code(self, secret: str) -> httpx2.Response:
+        return await Line(self).asks("GET", CODE_PATH, headers=secret_header(secret))
+
+    async def signed_in(self, name: str) -> "Page":
+        page = Page(self)
+        shown = await page.ask(asks.SIGN_IN, asks.SignIn(self.google.signed(google_account(name))))
+        assert isinstance(shown, asks.AccountShown)
+        page.sign_in = shown.sign_in
+        return page
+
+    async def host(self, name: str = "Enoch", gift: str = "5") -> "Page":
+        page = await self.signed_in(name)
+        page.group = await page.makes("Book club")
+        self.owner_runs("gift", google_account(name).email, gift, "to try it")
+        return page
+
+    async def _on_a_gpu(self, settings: Mapping[str, str]) -> None:
+        gpu = next(gpu for gpu in self.runpod.gpus if gpu.settings is settings)
+        if "SESSION_SECRET" not in settings:
+            await asyncio.Event().wait()
+        session = OnItsGpu(self, gpu, settings)
+        self.sessions.append(session)
+        await session.runs(self.ready_in)
+
+
+class Page:
+    def __init__(self, voicewell: Voicewell) -> None:
+        self._voicewell = voicewell
+        self.sign_in = ""
+        self.group = Group(GroupId(0), "")
+
+    async def ask[Asked: Record, Answer: Record](self, ask: Ask[Asked, Answer], asked: Asked) -> Answer:
+        answer = await self._answered(ask.path, asked)
+        assert answer.status_code == 200, f"{asked} was refused"
+        read = read_exactly(answer.text, ask.answers)
+        assert read is not None, f"{asked} was answered {answer.text}"
+        return read
+
+    async def is_refused[Asked: Record, Answer: Record](self, ask: Ask[Asked, Answer], asked: Asked) -> bool:
+        return (await self._answered(ask.path, asked)).status_code == 400
+
+    async def _answered(self, path: str, asked: Record) -> httpx2.Response:
+        return await Line(self._voicewell).asks("POST", path, written(asked))
+
+    async def account(self) -> asks.AccountShown:
+        shown = await self.ask(asks.SEE_ACCOUNT, asks.SeeAccount(self.sign_in))
+        assert isinstance(shown, asks.AccountShown)
+        return shown
+
+    async def makes(self, group: str) -> Group:
+        made = await self.ask(asks.MAKE_GROUP, asks.MakeGroup(self.sign_in, group))
+        assert isinstance(made, asks.GroupMade)
+        return made.group
+
+    async def starts(self, key: str) -> YourSession:
+        started = await self.ask(asks.START_SESSION, asks.StartSession(self.sign_in, self.group.id, key))
+        assert isinstance(started, YourSession)
+        return started
+
+    async def follows(self, key: str) -> OnItsWay | Ready | StartFailed | SessionOver:
+        return await self.ask(asks.FOLLOW_START, asks.FollowStart(key))
+
+    async def ends(self, key: str) -> None:
+        await self.ask(asks.END_OR_CANCEL, asks.EndOrCancel(key))
+
+    async def receipt(self, key: str) -> dict[str, object] | None:
+        answer = await self.ask(asks.SEE_RECEIPT, asks.SeeReceipt(key))
+        return None if isinstance(answer, asks.NoReceiptYet) else asdict(answer)
+
+    async def joins(self, guest_key: str) -> asks.BecameAMember | asks.MembershipRefused | asks.SignedOut:
+        return await self.ask(asks.BECOME_A_MEMBER, asks.BecomeAMember(self.sign_in, guest_key))
+
+    async def opens_checkout(self, offer: int) -> str:
+        opened = await self.ask(asks.BUY, asks.Buy(self.sign_in, offer))
+        assert isinstance(opened, asks.CheckoutOpened)
+        return opened.address
+
+    async def refunds(self) -> asks.AccountShown | asks.EndSessionFirst | asks.SignedOut:
+        return await self.ask(asks.REFUND, asks.Refund(self.sign_in))
+
+    async def deletes_the_account(self) -> asks.EndSessionFirst | asks.SignedOut:
+        return await self.ask(asks.DELETE_ACCOUNT, asks.DeleteAccount(self.sign_in))
+
+
+class OnItsGpu:
+    def __init__(self, voicewell: Voicewell, gpu: FakeGpu, settings: Mapping[str, str]) -> None:
+        self._voicewell = voicewell
+        self.gpu = gpu
+        self.order = read_settings(settings, SessionOrder)
+        self.line = Line(voicewell)
+        self.front_desk = FrontDeskOverTheWeb(self.order, lambda: self.line)
+        self.serves = False
+        self.haiku = HaikuUse(HAIKU, 0, 0)
+        self.orders: Orders | None = None
+        self.told_to_end_at: datetime | None = None
+        self._ended: asyncio.Future[datetime] = asyncio.get_running_loop().create_future()
+        self.last_voice: EnrolledVoice | None = None
+        self.hangs = False
+
+    async def runs(self, ready_in: float) -> None:
+        await self._voicewell.clock.sleep(BOOTS_IN)
+        if (await self._voicewell.fetches_the_code(self.order.session_secret)).status_code != 200:
+            await self._voicewell.clock.sleep(90)
+            return
+        await self._voicewell.clock.sleep(ready_in - BOOTS_IN)
+        self.serves = True
+        await keep_calling_in(self.front_desk, self._voicewell.clock, lambda: self.haiku, self._ended, self._told)
+        await self._voicewell.clock.sleep(20)
+        if self.last_voice is not None:
+            await self.front_desk.keep_voice(self.last_voice)
+        if self.hangs:
+            await asyncio.Event().wait()
+
+    def ends(self) -> None:
+        self._ended.set_result(self._voicewell.clock.now())
+
+    def _told(self, orders: Orders) -> None:
+        self.orders = orders
+        if orders.end and not self._ended.done():
+            self.told_to_end_at = self._voicewell.clock.now()
+            self.ends()
+
+
+class WaitedFor(ThreadPoolExecutor):
+    def submit[**Given, Done](
+        self, fn: Callable[Given, Done], /, *args: Given.args, **kwargs: Given.kwargs
+    ) -> Future[Done]:
+        done = super().submit(fn, *args, **kwargs)
+        wait((done,))
+        return done
+
+
+@pytest.fixture
+def voicewell(tmp_path: Path) -> Voicewell:
+    return Voicewell(tmp_path)
+
+
+class Told[**Given](Protocol):
+    def __call__(self, v: Voicewell, *args: Given.args, **kwargs: Given.kwargs) -> None: ...
+
+
+def on_an_evening[**Given](
+    story: Callable[Concatenate[Voicewell, Given], Coroutine[object, object, None]],
+) -> Told[Given]:
+
+    def test(v: Voicewell, *args: Given.args, **kwargs: Given.kwargs) -> None:
+        async def told() -> None:
+            asyncio.get_running_loop().set_default_executor(WaitedFor())
+            await v.opens()
+            await story(v, *args, **kwargs)
+            await v.closes()
+
+        asyncio.run(told(), loop_factory=SettlingLoop)
+
+    functools.update_wrapper(test, story)
+    return test
+
+
+def google_account(name: str) -> GoogleAccount:
+    return GoogleAccount(f"google-{name}", name, f"{name.lower()}@voicewell.test")
+
+
+def a_key(seed: str) -> str:
+    return b64encode(hashlib.sha256(seed.encode()).digest()).decode()
+
+
+FIRST, SECOND = a_key("first"), a_key("second")
+
+
+def at(minutes: int, seconds: int = 0) -> datetime:
+    return datetime(2026, 1, 1, tzinfo=UTC) + timedelta(minutes=minutes, seconds=seconds)
+
+
+def amounts(said: str) -> list[str]:
+    return re.findall(r"-?\$\d+\.\d\d", said)
+
+
+v = voicewell
+
+
+@on_an_evening
+async def test_each_phone_signs_in_with_google_and_stays_so_until_that_phone_signs_out(v: Voicewell) -> None:
+    phone, tablet = await v.signed_in("Enoch"), await v.signed_in("Enoch")
+    made = await phone.makes("  독서 모임 ")
+    await v.closes()
+    await v.opens()
+    signed_out = asks.SignedOut("voicewell-client")
+
+    assert await phone.ask(asks.SIGN_OUT, asks.SignOut(phone.sign_in)) == signed_out
+
+    assert await phone.ask(asks.SEE_ACCOUNT, asks.SeeAccount(phone.sign_in)) == signed_out
+    assert await phone.ask(asks.START_SESSION, asks.StartSession(phone.sign_in, made.id, FIRST)) == signed_out
+    assert await phone.refunds() == signed_out
+    assert await phone.deletes_the_account() == signed_out
+    assert made.name == "독서 모임"
+    assert (await tablet.account()).groups == (made,)
+    assert v.runpod.gpus == []
+
+
+@on_an_evening
+async def test_a_group_shows_to_its_members_alone_and_only_they_start_its_sessions(v: Voicewell) -> None:
+    host, stranger = await v.host("Enoch"), await v.host("Sam")
+
+    assert (await host.account()).groups == (host.group,)
+    assert (await stranger.account()).groups == (stranger.group,)
+    for group in (host.group.id, GroupId(99)):
+        assert await stranger.is_refused(asks.START_SESSION, asks.StartSession(stranger.sign_in, group, FIRST))
+    await v.passes(minutes=5)
+    assert v.runpod.gpus == []
+
+
+@on_an_evening
+async def test_an_invite_lets_a_guest_in_and_into_the_group_and_gives_no_power_over_the_session(v: Voicewell) -> None:
+    host = await v.host()
+    key = (await host.starts(FIRST)).guest_key
+    guest, late, too_late = await v.signed_in("Sam"), await v.signed_in("Ann"), await v.signed_in("Bob")
+    await v.until(1)
+    assert isinstance(await guest.joins(key), asks.MembershipRefused)
+    await v.until(2)
+
+    await guest.ends(key)
+    assert await guest.receipt(key) is None
+    assert isinstance(await guest.joins("made-up"), asks.MembershipRefused)
+    assert isinstance(await guest.joins(FIRST), asks.MembershipRefused)
+    assert (await guest.account()).groups == ()
+    assert await guest.joins(key) == await guest.joins(key) == asks.BecameAMember(host.group)
+    assert (await guest.account()).groups == (await host.account()).groups == (host.group,)
+    assert await guest.follows("made-up") == SessionOver(may_join=False)
+
+    await v.until(10)
+    assert isinstance(await guest.follows(key), Ready)
+    await host.ends(FIRST)
+    await v.until(39, 59)
+    assert await late.follows(key) == SessionOver(may_join=True)
+    assert await host.follows(FIRST) == SessionOver(may_join=False)
+    assert await late.joins(key) == asks.BecameAMember(host.group)
+    await v.until(40, 30)
+    assert await too_late.follows(key) == SessionOver(may_join=False)
+    assert isinstance(await too_late.joins(key), asks.MembershipRefused)
+    assert await late.receipt(key) is None

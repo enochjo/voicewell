@@ -1,6 +1,4 @@
 #!/usr/bin/env bash
-# Starts the finger on the iPhone $3, in place of any other, and leaves it running, asking at the address $2 what to do. The
-# folder $1 gets Apple's own empty test runner app, with finger.swift built in, and the file xcodebuild starts it by.
 set -euo pipefail
 cd "$(dirname "$0")"
 platform="$(xcode-select -p)/Platforms/iPhoneSimulator.platform/Developer"
@@ -8,7 +6,6 @@ runner=$1/Finger-Runner.app
 test=$runner/PlugIns/Finger.xctest
 
 pkill -f "$1/finger.xctestrun" || true
-# Every run opens a tab, and Safari would keep them all.
 xcrun simctl terminate "$3" com.apple.mobilesafari 2>/dev/null || true
 home=$(xcrun simctl getenv "$3" HOME)
 rm -f "$home"/Library/Safari/SafariTabs.db*

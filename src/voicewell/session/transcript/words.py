@@ -1,5 +1,3 @@
-"""The words of a session: every Phone's heard words, each row of one voice's lined up, picked from and made final."""
-
 import bisect
 import math
 from collections import defaultdict
@@ -11,7 +9,7 @@ import regex
 from voicewell.session.hearing import Beat, Heard, HeardBeat
 from voicewell.session.transcript.changes import Word
 from voicewell.session.transcript.decoding import Decoder
-from voicewell.session.transcript.events import CandidateWeighed, SpotWeighed, WordDropped, WordsTaken
+from voicewell.session.transcript.events import CandidateWeighed, SpotWeighed, TranscriptEvent, WordDropped, WordsTaken
 from voicewell.session.transcript.who_said_it import Merged, Moved, WhoSaidIt
 from voicewell.session.transcript.word_scorer import HeardWord, Spot, WordScorerNumbers, spots_of, surest
 from voicewell.session.watcher import Watcher
@@ -19,8 +17,6 @@ from voicewell.shared.languages import LANGUAGES
 
 
 class FinalWord(NamedTuple):
-    """A word final now, and its voice."""
-
     word: Word
     voice: int
 
@@ -30,16 +26,11 @@ class FinalWord(NamedTuple):
 
 
 class Picked(NamedTuple):
-    """The words picked at a beat: those `final` now, in the order said, and each voice's that may still change."""
-
     final: list[FinalWord]
     provisional: dict[int, list[Word]]
 
 
 class _FinalSpot(NamedTuple):
-    """A spot made final: from `start` to `end`, its surest word heard on the Phone named `phone`, at the pick
-    counted from 0, `pick`."""
-
     start: float
     end: float
     phone: str
@@ -47,32 +38,27 @@ class _FinalSpot(NamedTuple):
 
 
 class Words:
-    """Picks what each voice said from every Phone's heard words. A word is final once every Grid run hearing it is heard,
-    on every Phone that keeps up; one arriving late, where its voice's words are final already, is dropped. Words are written in
-    the Source languages' own scripts and those they borrow where the speech model heard any, else in its likeliest."""
-
     def __init__(
-        self, decoder: Decoder, scorer: WordScorerNumbers, who: WhoSaidIt, line_pause_seconds: float, watcher: Watcher
+        self,
+        decoder: Decoder,
+        scorer: WordScorerNumbers,
+        who: WhoSaidIt,
+        line_pause_seconds: float,
+        watcher: Watcher[TranscriptEvent],
     ) -> None:
         self._decoder = decoder
         self._line_pause_seconds = line_pause_seconds
         self._scorer = scorer
         self._who = who
         self._watcher = watcher
-        # Every word heard and not yet picked from or dropped, with how many picks came before it arrived.
         self._heard: dict[HeardWord, int] = {}
         self._picks = 0
-        # The name of each Phone still heard, and the latest beat heard: every Phone that keeps up was heard at it.
         self._phones: set[str] = set()
         self._latest = Beat(0)
-        # Each spot made final, by its voice, in order of start; and the longest of them, so those a spot overlaps are
-        # found among the few starting just before it ends.
         self._final_spots: dict[int, list[_FinalSpot]] = defaultdict(list)
         self._longest_spot = 0.0
 
     def take(self, heard_beat: HeardBeat, source_languages: frozenset[str]) -> Picked:
-        """Picks from every word heard so far, `heard_beat`'s with them, written as `source_languages` are, once Who said it
-        has heard its Turns."""
         self._latest = max(self._latest, heard_beat.beat)
         for heard in heard_beat.heard:
             self._phones.add(heard.phone)
@@ -81,22 +67,18 @@ class Words:
         return self._pick(heard_beat.beat)
 
     def heard_to_the_end(self, phone: str) -> Picked:
-        """Picks again now that every Grid run of `phone` is heard, as with no other Phone still heard, every word is final."""
         self._phones.discard(phone)
         return self._pick(self._latest)
 
     @property
     def final_to(self) -> float:
-        """Up to where every word is final."""
         return self._latest.heard_to
 
     @property
     def heard_to(self) -> float:
-        """How far every Phone that keeps up was heard, or infinity with none still heard."""
         return self._latest.at if self._phones else math.inf
 
     def follow(self, change: Merged | Moved) -> None:
-        """Has the words made final go on as the voice's they are now."""
         match change:
             case Merged(merged, into):
                 self._final_spots[into] += self._final_spots.pop(merged, [])
@@ -140,14 +122,11 @@ class Words:
         return picked
 
     def _heard_again(self, spot: Spot, beat: Beat) -> bool:
-        """Whether a word of `spot`, heard at `beat`, is heard again at its Phone's next, as one cut off by the end of its
-        window may be: when many beats of a Phone are heard late, the next follows at once."""
         return spot.end >= beat.heard_to and any(
             word.grid_run == beat.number and word.phone in self._phones for word in spot.heard
         )
 
     def _rows(self) -> dict[int, list[HeardWord]]:
-        """Each voice's row of the words not yet picked from; those heard where nobody was yet heard talking wait."""
         rows: dict[int, list[HeardWord]] = defaultdict(list)
         for word in self._heard:
             if (voice := self._who.voice_of(word.phone, word.start, word.end)) is not None:
@@ -155,7 +134,6 @@ class Words:
         return rows
 
     def _shown(self, spot: Spot) -> HeardWord | None:
-        """The word shown at `spot`, as the Phone surest of it heard it, or None for nothing said there."""
         spelling = self._scorer.shown(spot).spelling
         return None if spelling is None else surest(word for word in spot.heard if word.spelling == spelling)
 
@@ -176,8 +154,6 @@ class Words:
         self._longest_spot = max(self._longest_spot, spot.end - spot.start)
 
     def _final_already(self, voice: int, spot: Spot) -> _FinalSpot | None:
-        """A spot of `voice`'s row, made final before any of `spot`'s words arrived, that `spot` overlaps, or that begins less
-        than a line's pause after another it follows: said within one line, it has no place left in it. None if there is none."""
         arrived = min(self._heard[heard] for heard in spot.heard)
         made = self._final_spots[voice]
         after = place = bisect.bisect_left(made, spot.end, key=lambda made_spot: made_spot.start)
@@ -191,7 +167,6 @@ class Words:
         return None
 
     def _words_of(self, heard: Heard, beat: Beat, source_languages: frozenset[str]) -> list[HeardWord]:
-        """The words `heard`'s Phone heard in its Grid run at `beat`."""
         in_their_scripts = _written_in(source_languages)
         return [
             HeardWord(heard.phone, beat.number, word.text, word.start, word.end, word.sureness)
@@ -202,15 +177,11 @@ class Words:
 
 
 def _word(shown: HeardWord, beat: Beat) -> Word:
-    """`shown` as a line holds it, picked at `beat`."""
     return Word(shown.spelling, shown.start, shown.end, beat.at, shown.phone)
 
 
 @cache
 def _written_in(source_languages: frozenset[str]) -> regex.Pattern[str]:
-    """Matches what is written only in scripts `source_languages` write in, their own or borrowed, and in what every script
-    shares: digits, punctuation, marks."""
-    # Unicode's Common and Inherited scripts hold what every script shares.
     scripts = {"Zyyy", "Zinh"}
     for code in source_languages:
         scripts.update(LANGUAGES[code].scripts, LANGUAGES[code].borrows)

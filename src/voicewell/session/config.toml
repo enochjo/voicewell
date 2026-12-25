@@ -1,65 +1,23 @@
-# The shipped Config: every Hyperparameter, kept in one place (docs/adr/0182).
-# The app plays it from the next session started after it is merged; a Benchmark run plays it unless given another.
-# Each entry keeps the reason for its value and where that value came from. What the GPU hears with is in the code
-# instead, as no replay of Stored model outputs can try another value.
-
-# Words and lines: how words are picked and cut into Saved lines.
 [words_and_lines]
-# A Saved line is cut where its speech pauses this long, in seconds.
-# An untuned starting value (a line closes 0.7 s into a pause).
 line_pause_seconds = 0.7
-# The longest line length: a Saved line is cut before a word that would take it past this many seconds from its first
-# word's start. An unmeasured starting value.
 longest_line_seconds = 20.0
-# Decoding: how many of the speech model's guesses at each stretch are kept (at most as many as it gives), and how many
-# candidate texts (at least 1). Tuned with English's word list, since deleted (#428, #1277); keeping 8 guesses without it
-# did no better on the Diarization benchmark.
 kept_guesses = 3
 beam = 50
-# How long, in seconds, Turns and the Diarizer's frames are remembered: longer than any word, than a beat's window and
-# than the longest line length.
 turns_remembered_seconds = 60.0
 
-# Translation: when and how Bubbles are asked of Haiku.
 [translation]
-# How long a Bubble's person pauses, in seconds of speech, for their Bubble to end. Guessed: about twice the pause a
-# Saved line is cut at, so breaths usually stay under it and a pause to think goes over it.
 bubble_pause_seconds = 1.5
-# The longest a Bubble runs, in seconds of speech from its first word, before its person's next Live line begins a new
-# one. Guessed: the longest Saved line.
 longest_bubble_seconds = 20.0
-# Seconds of speech on a Live line in another language than its voice's open Bubble that begin a new Bubble, so nothing
-# shown is taken back; a shorter line joins, a few dropped-in words. Guessed, untested on the Benchmark.
 other_language_seconds = 2.0
-# Seconds of a Bubble's new final speech since its last Translation request that request again mid-sentence: the 6
-# English words measured best, as languages share meaning per second.
 request_after_seconds = 2.5
-# How long a Translation request may take before it is given up, in seconds on the session's clock. The prototypes'
-# limit for an answer in clauses; none of their requests timed out.
 time_limit_seconds = 4.0
-# How far back the meeting sent with each Translation request reaches, in seconds on the session's clock.
-# Guessed.
 meeting_seconds = 120.0
-# The model Haiku is asked as, the only one asked with the Anthropic key; scripts/accounts check checks the key
-# reaches it.
 model = "claude-haiku-5-5"
-# The longest answer asked for, in tokens: room for a long stretch of speech translated at
-# once; 1,024 cut a Quick look clip's off mid-answer.
 most_tokens = 16384
-# Haiku's thinking, as Anthropic's Messages API names its type, "disabled" or "adaptive", the two asked for without a
-# budget of thinking tokens: off, as good in the prototypes at half the cost and twice the speed of thinking.
 thinking = "disabled"
-# When two clauses next to each other in an answer say much the same, so they are shown as one: the same, one inside
-# the other if the shorter has at least `repeat_least_letters` letters, or sharing at least `repeat_likeness` of their
-# letter pairs. They cut shown repeats from 18.6 to 1.1 per 100 clauses in the prototype's runs.
 repeat_least_letters = 3
 repeat_likeness = 0.6
-# The share of the tied languages' likelihood GlotLID's choice must hold to settle which of the Source languages sharing
-# a script a Bubble is in. An unmeasured starting value: "中国", written alike in Chinese and Japanese, gets about half.
 shared_script_sureness = 0.75
-# Haiku's instructions for a Translation request, `{source_language}` and `{target_language}` standing for the two
-# codes, and `{form}` for the form it fills in. One prompt for every Translation direction, naming no language but by
-# its code; as measured in the prototypes, but for no longer asking which clauses are ready.
 translating_instructions = """\
 You translate live speech in a meeting, as it is being said, for a reader who doesn't know the speaker's language. \
 Translate from the language written with the ISO 639-3 and ISO 15924 codes {source_language} into the one written \
@@ -76,11 +34,6 @@ as who said it, that it is denied, or that it is a question.
 Translate only the words given: don't guess what comes next, and don't correct or fill in words.
 Answer by filling in {form}."""
 
-# How a run plays: a Benchmark run's speed, never its results.
 [how_a_run_plays]
-# Players a run forks, each playing its Clips in a process of its own. Measured 2026-12-17 on the owner's Mac, one run
-# alone: 3 players 42 s, 2 players 57 s, neither swapping; more runs at once, each with fewer players, swapped (#1001).
 players = 3
-# Clips a player plays at once, so the Test set's Clip plays wait on fresh Haiku together: with all fresh on the owner's
-# Mac, after played in 472 s taking turns, about 90 s all at once, its longest Clip's Haiku waits (#963).
 clips_a_player_plays_at_once = 7

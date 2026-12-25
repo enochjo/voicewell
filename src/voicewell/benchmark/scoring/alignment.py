@@ -1,9 +1,6 @@
-"""Lining up the words a Clip's people said with those shown, as MeetEval does for tcpWER and greedy tcORC-WER, or in
-characters for a language scored in them. Nothing outside knows MeetEval."""
-
 import functools
-from collections.abc import Sequence
-from typing import Any, NamedTuple, TypedDict
+from collections.abc import Mapping, Sequence
+from typing import NamedTuple
 
 import numpy as np
 import scipy.optimize
@@ -18,14 +15,10 @@ from meeteval.wer.wer.time_constrained import time_constrained_siso_levenshtein_
 
 from voicewell.benchmark.scoring.units import scoring_units
 
-# A word counts as right only if the Transcript places it within this many seconds of when it was said: CHiME-8's
-# tolerance, set by the decision "Words are scored by tcpWER".
 COLLAR_SECONDS = 5.0
 
 
 class TimedWord(NamedTuple):
-    """A word said by, or shown under the Voice, `whose`, from `start` to `end`, in seconds."""
-
     whose: str
     text: str
     start: float
@@ -33,26 +26,13 @@ class TimedWord(NamedTuple):
 
 
 class Unit(NamedTuple):
-    """One scoring unit, a word or a character, of the word at place `word` among those lined up, cleaned up."""
-
     text: str
     word: int
 
 
-class _Segment(TypedDict):
-    """One word as MeetEval takes it, in its own keys, and as it hands it back; `word` is its place among those lined
-    up."""
+type _Segment = dict[str, str | float]
 
-    session_id: str
-    speaker: str
-    words: str
-    start_time: float
-    end_time: float
-    word: int
-
-
-# How both alignments have MeetEval time each word.
-_TIMED: dict[str, Any] = {
+_TIMED: dict[str, object] = {
     "reference_sort": "segment",
     "hypothesis_sort": "segment",
     "remove_empty_segments": False,
@@ -62,21 +42,14 @@ _TIMED: dict[str, Any] = {
 }
 
 
-# Kept, as the word scorer's fit cleans each spelling again at every spot it is heard at.
 @functools.cache
 def scored_text(text: str, language: str) -> str:
-    """`text`, written in `language`, as it is scored: cleaned up, each scoring unit, a word or a character, one
-    space-separated word of it, as MeetEval scores them; "" if nothing is left."""
     return " ".join(scoring_units(text, language))
 
 
-# MeetEval's meeteval.wer.tcpwer for one session, from its own public parts and settings, without its refusal past 20
-# speakers, which a split Transcript or a Clip of many speakers passes.
 def person_by_voice(
     said: Sequence[TimedWord], shown: Sequence[TimedWord], language: str
 ) -> list[tuple[Unit | None, Unit | None]]:
-    """Each unit of the words `said`, in `language`, with the one `shown` tcpWER matched it to, either None when it found
-    none, over every pair of a person and the Voice paired with them."""
     people, voices, _, _ = preprocess(
         SegLST(_segments(said, language)),
         SegLST(_segments(shown, language) or [_NOTHING_SHOWN]),
@@ -93,7 +66,9 @@ def person_by_voice(
     ]
 
 
-def _paired(people: dict[Any, SegLST], voices: dict[Any, SegLST]) -> list[tuple[Any, Any]]:
+def _paired(
+    people: Mapping[str | None, SegLST], voices: Mapping[str | None, SegLST]
+) -> list[tuple[str | None, str | None]]:
     side = max(len(people), len(voices))
     padded_people = [*people, *[None] * (side - len(people))]
     padded_voices = [*voices, *[None] * (side - len(voices))]
@@ -126,8 +101,6 @@ def _aligned(said: SegLST, shown: SegLST) -> list[tuple[Unit | None, Unit | None
 def any_voice(
     said: Sequence[TimedWord], shown: Sequence[TimedWord], language: str
 ) -> tuple[dict[tuple[int, int], str], int]:
-    """Greedy tcORC-WER, each word `said`, in `language`, free to go to any Voice: the Voice of each unit shown right, by
-    its word's place and its own in the word; and how many units `shown` nobody said."""
     words, streams, _, _ = preprocess(
         SegLST(_segments(said, language)),
         SegLST(_segments(shown, language) or [_NOTHING_SHOWN]),
@@ -139,11 +112,9 @@ def any_voice(
     )
     grouped = streams.groupby("speaker")
 
-    # Zipped as MeetEval zips them, not strictly: an empty segment's words and times can differ in length.
-    def units(word: Any) -> list[tuple[Any, float, float]]:
+    def units(word: Mapping[str, Sequence[float]]) -> list[tuple[float, float, float]]:
         return list(zip(word["words"], word["start_time"], word["end_time"], strict=False))
 
-    # Each unit timed, with its word's place, and, of a word said, its own in the word.
     said_words = [[(unit, (word["word"], part)) for part, unit in enumerate(units(word))] for word in words]
     shown_words = [[(unit, word["word"]) for word in stream for unit in units(word)] for stream in grouped.values()]
     errors, assignment = greedy_time_constrained_combination_matching(
@@ -167,29 +138,28 @@ def any_voice(
             elif voice is None or given[person][0][0] != stream[voice][0][0]:
                 wrong += 1
             else:
-                # MeetEval numbers the voices, so each is named again by the word shown.
                 right[given[person][1]] = shown[stream[voice][1]].whose
     assert wrong + inserted == errors, "greedy tcORC-WER's alignments count its wrong words"
     return right, inserted
 
 
-# MeetEval scores sessions; each Clip is scored alone, as one.
-_SESSION = "clip"
-# MeetEval takes a session with no segment for a missing one, so a Transcript with no words is one empty segment.
-_NOTHING_SHOWN = _Segment(session_id=_SESSION, speaker="nobody", words="", start_time=0.0, end_time=0.0, word=0)
+def _segment(word: TimedWord, cleaned: str, place: int) -> _Segment:
+    return {
+        "session_id": "clip",
+        "speaker": word.whose,
+        "words": cleaned,
+        "start_time": word.start,
+        "end_time": word.end,
+        "word": place,
+    }
+
+
+_NOTHING_SHOWN = _segment(TimedWord("nobody", "", 0.0, 0.0), "", 0)
 
 
 def _segments(words: Sequence[TimedWord], language: str) -> list[_Segment]:
-    """Each of `words` with text left once cleaned up, its text the units `language` is scored in."""
     return [
-        _Segment(
-            session_id=_SESSION,
-            speaker=word.whose,
-            words=cleaned,
-            start_time=word.start,
-            end_time=word.end,
-            word=place,
-        )
+        _segment(word, cleaned, place)
         for place, word in enumerate(words)
         if (cleaned := scored_text(word.text, language))
     ]

@@ -1,20 +1,15 @@
-// The words said and the voices shown, drawn alike on the timeline, in the current-time panel and in Who is who.
 import type { SaidWord } from "./clip_shown";
 import { BAD } from "./looks";
 import { errorKinds } from "./viewer_file";
 
-// Each real speaker's colour, in the order Who is who gives them, wherever they show; and a voice no one is yet.
 const SPEAKER_COLOURS = ["#2b7bd6", "#8e44ad", "#1e9e5a", "#d68a00", "#c2185b", "#0f8b8d", "#6b4f2a", "#555"];
 export const UNSETTLED = "#9aa0aa";
 
-// The colour of one of `speakers`, undefined for no one yet.
 export function speakerColour(speakers: readonly string[], speaker: string | undefined): string {
-  return speaker === undefined
-    ? UNSETTLED
-    : (SPEAKER_COLOURS[speakers.indexOf(speaker) % SPEAKER_COLOURS.length] as string);
+  const place = speaker === undefined ? -1 : speakers.indexOf(speaker);
+  return SPEAKER_COLOURS[place % SPEAKER_COLOURS.length] ?? UNSETTLED;
 }
 
-// A voice as the phone names it, in its speaker's colour.
 export function VoiceChip({ voice, colour }: { readonly voice: string; readonly colour: string }) {
   return (
     <span
@@ -36,12 +31,9 @@ export function VoiceChip({ voice, colour }: { readonly voice: string; readonly 
   );
 }
 
-// The Reference's `words`, each marked with what became of it; a substitution followed by what was shown, when
-// `instead`.
 export function SaidWords({ words, instead }: { readonly words: readonly SaidWord[]; readonly instead: boolean }) {
   return words.map((word, place) => (
-    // A turn's words never move, so a word is known by its place.
-    <span key={place}>
+    <span key={word.saidAt}>
       {place > 0 ? " " : ""}
       <span style={word.fate === null ? undefined : errorKinds[word.fate].word.style} title={word.told || undefined}>
         {word.text}

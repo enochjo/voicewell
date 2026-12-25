@@ -1,38 +1,30 @@
-"""Source meetings a Test set is made from: the AMI meetings' own recordings, each Speaker in a headset of their own, their Turns
-timed word by word by hand; and which of them a Clip takes, laid from its start."""
-
 import re
-import xml.etree.ElementTree as ElementTree
 import zipfile
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
+from xml.etree import ElementTree
 
 import numpy as np
+import numpy.typing as npt
 import soundfile
 
 from voicewell.benchmark.test_set import Turn, Word
 
-# Where AMI keeps its meetings' words, in its folder, and how its files name things.
 _ANNOTATIONS = "ami_public_manual_1.6.2.zip"
 _NITE = "{http://nite.sourceforge.net/}"
-# How many samples a second its headsets' audio holds.
 SOURCE_RATE = 16_000
 
-# The longest a silence between Turns is kept, drawn for each: after the same Speaker, and after the other. Guessed as
-# natural pauses, the same Speaker's as for the earlier Clips where 2 to 4 Speakers talk (git tag big-tables-archive).
 OWN_PAUSE_SECONDS = (0.2, 1.2)
 BETWEEN_SPEAKERS_SECONDS = (0.0, 1.0)
 _FIRST_AT_SECONDS = 0.5
-# Picking where a Clip's Turns start, the most Turns win, short replies being where one person splits; each second a
-# removed person talks over counts as this many Turns fewer, as their voice is faint in the Speaker's headset. Guessed.
 _TALKED_OVER_COUNTS = 2.0
+
+type Sound = npt.NDArray[np.float64]
 
 
 @dataclass(frozen=True)
 class Stretch:
-    """One Turn of a Speaker in a Source meeting, in seconds of it, heard in the audio of their `headset`."""
-
     speaker: str
     meeting: str
     turn: Turn
@@ -49,8 +41,6 @@ class Stretch:
 
 @dataclass(frozen=True)
 class Placed:
-    """A Stretch in a Clip, from `at_s` seconds after its start."""
-
     stretch: Stretch
     at_s: float
 
@@ -61,9 +51,7 @@ class Placed:
 
 def read_ami(
     folder: Path, meetings: tuple[str, ...], language: str
-) -> tuple[dict[str, list[Stretch]], Callable[[Stretch], np.ndarray]]:
-    """Each Speaker of the Source meetings `meetings`, by their name there, with their turns in order, each a stretch
-    heard in their headset, and how to read a stretch's speech; a turn with an untimed word is left out."""
+) -> tuple[dict[str, list[Stretch]], Callable[[Stretch], Sound]]:
     theirs: dict[str, list[Stretch]] = {}
     with zipfile.ZipFile(folder / _ANNOTATIONS) as annotations:
         listed = ElementTree.fromstring(annotations.read("corpusResources/meetings.xml"))
@@ -77,7 +65,7 @@ def read_ami(
                 turns = _ami_turns(annotations, f"{name}.{listed_speaker.get('nxt_agent')}", speaker, language)
                 theirs.setdefault(speaker, []).extend(Stretch(speaker, name, turn, headset) for turn in turns)
 
-    def speech(stretch: Stretch) -> np.ndarray:
+    def speech(stretch: Stretch) -> Sound:
         samples, _ = soundfile.read(
             folder / "audio" / f"{stretch.headset}.wav",
             start=round(stretch.start_s * SOURCE_RATE),
@@ -118,17 +106,17 @@ def in_real_order(
     people: Sequence[str],
     clip_seconds: float,
 ) -> list[Placed]:
-    """`people`'s Turns in `meeting` in their real order, every other Speaker's left out and each silence shortened to a
-    natural pause, as many as fit in `clip_seconds`: from where they take the most Turns that nobody removed talks over."""
     said = sorted(
         (stretch for speaker in people for stretch in theirs[speaker] if stretch.meeting == meeting),
         key=lambda stretch: stretch.start_s,
     )
     removed = [
-        stretch for speaker, stretches in theirs.items() if speaker not in people for stretch in stretches
+        stretch
+        for speaker, stretches in theirs.items()
+        if speaker not in people
+        for stretch in stretches
         if stretch.meeting == meeting
-    ]  # fmt: skip
-    # One draw for each silence before a Turn, so every start shortens a silence alike.
+    ]
     draws = rng.uniform(size=len(said))
 
     def worth(plan: list[Placed]) -> float:
@@ -144,14 +132,12 @@ def in_real_order(
     return max(plans, key=worth)
 
 
-def _laid(said: list[Stretch], draws: np.ndarray, clip_seconds: float) -> list[Placed]:
-    """`said` laid from the clip's start in order, each silence cut to its drawn pause, while they fit."""
+def _laid(said: list[Stretch], draws: npt.NDArray[np.float64], clip_seconds: float) -> list[Placed]:
     plan: list[Placed] = []
     cut = 0.0
     for stretch, draw in zip(said, draws, strict=True):
         if plan:
             last = max(plan, key=lambda placed: placed.stretch.end_s).stretch
-            # A Speaker's next Turn never starts before their last ends, so nobody talks over themselves.
             if any(p.stretch.speaker == stretch.speaker and p.stretch.end_s > stretch.start_s for p in plan):
                 continue
             least, most = OWN_PAUSE_SECONDS if last.speaker == stretch.speaker else BETWEEN_SPEAKERS_SECONDS

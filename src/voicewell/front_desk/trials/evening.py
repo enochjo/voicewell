@@ -1,0 +1,112 @@
+import asyncio
+import json
+from datetime import timedelta
+from decimal import Decimal
+from pathlib import Path
+
+import httpx2
+
+from voicewell.front_desk.faked import FakedVoicewell
+from voicewell.front_desk.trials.asking import Asking
+from voicewell.front_desk.trials.check import Check
+from voicewell.front_desk.trials.hosts import Hosts
+from voicewell.front_desk.trials.luck import Luck
+from voicewell.front_desk.trials.on_a_gpu import MadeUpSessions
+from voicewell.front_desk.trials.owner import Owner
+from voicewell.front_desk.trials.story import Story
+from voicewell.front_desk.website import asks
+from voicewell.gpus import Card
+from voicewell.shared.clock.stepped import SteppedClock
+
+CARDS = (
+    Card("NVIDIA RTX A4000", Decimal("0.25"), 16, "NVIDIA"),
+    Card("NVIDIA RTX A5000", Decimal("0.5774404761904761904761904762"), 24, "NVIDIA"),
+    Card("NVIDIA L4", Decimal("0.98"), 24, "NVIDIA"),
+)
+
+
+class Evening(FakedVoicewell):
+    def __init__(self, number: int, disk: Path) -> None:
+        self._clock = SteppedClock.settling()
+        self.story = Story(self._clock)
+        self._luck = luck = Luck(number, self.story)
+        self._sessions = MadeUpSessions(self, luck, self.story)
+        super().__init__(self._clock, disk, self._sessions.runs)
+        asking = Asking(self, self.story)
+        self._hosts = Hosts(self._sessions, asking)
+        self._owner = Owner(self._sessions, self._hosts)
+        self._check = Check(self._sessions, asking)
+        self.runpod.offers(*CARDS)
+        self.runpod.has_free(lambda _card: luck.calm or luck.random.random() < 0.8)
+        self.runpod.meets(luck.runpods_trouble)
+        self.runpod.takes(lambda _ask: luck.runpod_takes())
+        self.runpod.shows(luck.shown)
+        self.cloudflare.fails(lambda: not luck.calm and luck.random.random() < 0.04)
+        self.cloudflare.takes(luck.cloudflare_takes)
+        self.cloudflare.serves(self._sessions.is_reached)
+
+    async def play(self) -> int:
+        await self._clock.run_until(self._evening())
+        return len(self.runpod.gpus)
+
+    async def _evening(self) -> None:
+        desk = asyncio.create_task(self._front_desk())
+        others = []
+        if self._luck.restless:
+            others = [asyncio.create_task(self._suppliers()), asyncio.create_task(self._owner.spends_the_evening())]
+        await asyncio.gather(*(self._hosts.spends_the_evening(host) for host in self._hosts.every))
+        self.story.tell("everyone goes home, and nothing fails any more")
+        self._luck.calm = True
+        self.stripe.answers_again()
+        await self._clock.sleep(timedelta(hours=4).total_seconds())
+        await self._check.everything(self._hosts.every)
+        for task in (desk, *others):
+            task.cancel()
+        await asyncio.gather(desk, *others, return_exceptions=True)
+        await self.closes()
+
+    async def _front_desk(self) -> None:
+        random = self._luck.random
+        while True:
+            await self.opens()
+            await self._clock.sleep(random.expovariate(1 / self._luck.stays_up))
+            if self._luck.calm:
+                return
+            await self.closes()
+            down = random.uniform(1, 40) if random.random() < 0.7 else random.uniform(40, 400)
+            self._luck.goes_out(down)
+            self.story.tell(f"the Front desk stops for {down:.0f} s")
+            await self._clock.sleep(down)
+            self.story.tell("the Front desk is up again")
+
+    async def _suppliers(self) -> None:
+        random = self._luck.random
+        while True:
+            await self._clock.sleep(random.expovariate(1 / 2400))
+            if self._luck.calm:
+                return
+            random.choice((self.stripe.goes_out_of_reach, self.stripe.loses_its_answers))()
+            away = random.uniform(5, 360)
+            self._luck.runpod_goes_out(away)
+            self.story.tell(f"RunPod and Stripe are out of reach for {away:.0f} s")
+            await self._clock.sleep(away)
+            self.stripe.answers_again()
+
+    async def carried(self, request: httpx2.Request) -> httpx2.Response:
+        asked_lost, answer_lost = (self._luck.loses_an_ask() for _ in range(2))
+        if not self.is_open or asked_lost:
+            await self._clock.sleep(self._luck.random.choice((0.1, 10)))
+            raise httpx2.ConnectError("the ask was lost")
+        asked_at = self._clock.now()
+        (answer,) = await asyncio.gather(super().carried(request), return_exceptions=True)
+        if isinstance(answer, BaseException):
+            self.story.fault(f"the Front desk failed {request.url.path}: {answer!r}")
+            return httpx2.Response(500)
+        if request.url.path == asks.START_SESSION.path:
+            started = self._sessions.by_key[json.loads(request.content)["host_key"]]
+            started.started_at = started.started_at or asked_at
+        if self._clock.now() != asked_at:
+            self.story.fault(f"{request.url.path} kept its asker waiting on the network")
+        if answer_lost:
+            raise httpx2.ReadTimeout("the answer was lost")
+        return answer

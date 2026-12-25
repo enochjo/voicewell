@@ -1,6 +1,4 @@
 #!/usr/bin/env bash
-# Serves the faked Voicewell on this Mac, to try in a browser. It needs no account and costs nothing. Open the
-# address it prints; Ctrl-C stops it. --help says what else it takes.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 

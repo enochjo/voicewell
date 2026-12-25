@@ -1,0 +1,59 @@
+from collections.abc import Awaitable
+from dataclasses import dataclass, field
+from datetime import UTC, datetime
+from decimal import Decimal
+
+import httpx2
+
+from voicewell.front_desk.accounts.google import GoogleAccount
+from voicewell.front_desk.faked import FakedVoicewell, Line
+from voicewell.front_desk.trials.story import Story
+from voicewell.front_desk.website import asks
+from voicewell.front_desk.website.asks import Ask, Record
+from voicewell.shared.wire import read_any_version, written
+
+LONG_BEFORE = datetime.min.replace(tzinfo=UTC)
+
+
+@dataclass
+class Host:
+    person: GoogleAccount
+    sign_in: str = ""
+    given: int = 0
+    payments: list[str] = field(default_factory=list)
+    money_came_at: datetime = LONG_BEFORE
+
+
+def cents_in(worded: str) -> int:
+    return int(Decimal(worded.replace("$", "")) * 100)
+
+
+async def unless_lost(answer: Awaitable[httpx2.Response]) -> httpx2.Response | None:
+    try:
+        return await answer
+    except httpx2.TransportError:
+        return None
+
+
+class Asking:
+    def __init__(self, voicewell: FakedVoicewell, story: Story) -> None:
+        self._voicewell = voicewell
+        self._story = story
+
+    async def account(self, host: Host) -> asks.AccountShown:
+        shown = await self.insisted(asks.SEE_ACCOUNT, asks.SeeAccount(host.sign_in))
+        assert isinstance(shown, asks.AccountShown), "a Host stays signed in all evening"
+        return shown
+
+    async def insisted[Asked: Record, Answer: Record](self, ask: Ask[Asked, Answer], asked: Asked) -> Answer:
+        while (answer := await self.asked(ask, asked)) is None:
+            await self._story.clock.sleep(2)
+        return answer
+
+    async def asked[Asked: Record, Answer: Record](self, ask: Ask[Asked, Answer], asked: Asked) -> Answer | None:
+        answer = await unless_lost(Line(self._voicewell).asks("POST", ask.path, written(asked)))
+        if answer is None:
+            return None
+        if answer.status_code != 200:
+            self._story.fault(f"{asked} was answered {answer.status_code}")
+        return read_any_version(answer.text, ask.answers)

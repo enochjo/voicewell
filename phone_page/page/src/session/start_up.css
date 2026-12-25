@@ -1,8 +1,5 @@
-/* How the start is going, then Join session (start_up.tsx), --start-up tall whichever shows. */
 @import "../look/tokens.css";
 
-/* The Bubble's whole foot, from where its bottom corners begin. It lies under the invitation, and only its buttons can be
-   touched. */
 .start-up {
   position: relative;
   z-index: var(--layer-under);
@@ -23,7 +20,6 @@
   position: relative;
   height: var(--button);
 }
-/* Joined, the Bubble is short at once. Its old foot goes up over its new one, cut off where that begins. */
 .start-up.folding {
   position: absolute;
   top: calc(100% - var(--bubble-r));
@@ -32,7 +28,6 @@
   margin: 0;
   overflow: hidden;
 }
-/* What is after it comes up as it folds. The browser would undo that by scrolling, to hold what is read still. */
 .session:has(.start-up.folding) {
   overflow-anchor: none;
 }
@@ -67,7 +62,6 @@
   font-weight: var(--weight-strong);
   color: var(--accent);
 }
-/* Room for a finger around it. */
 .start-up-cancel::before {
   content: "";
   position: absolute;
@@ -83,7 +77,6 @@
   font-weight: var(--weight-strong);
   color: var(--on-accent);
 }
-/* The whole button, cut off above its lowest edge until it is ready. */
 .bar-cut,
 .bar-top,
 .loading-bar {
@@ -107,8 +100,6 @@
 .bar-corner.ready {
   transform: none;
 }
-/* What rounds a corner: the Bubble's colour over all outside its curve. It reaches a little past the button's edges, so
-   none of the button's colour shows there. */
 .bar-corner {
   position: absolute;
   width: calc(var(--button-r) + var(--corner-past));

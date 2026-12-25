@@ -1,4 +1,3 @@
-/* The conversation (conversation.tsx): Bubbles, a Voice's run close together, and notes among them. */
 @import "../look/tokens.css";
 
 .feed {
@@ -12,8 +11,6 @@
 .feed > .continues {
   margin-top: calc(var(--run-gap) - var(--message-gap));
 }
-/* A Voice's colours, for all it says: its circle's fill, paler on its Bubbles, and a deeper shade for its letter and name.
-   Unnamed, it is grey, its circle a dashed ring. */
 .unnamed {
   --speaker-ink: var(--dim);
 }
@@ -48,7 +45,6 @@
   --speaker-fill: var(--speaker-6-fill);
   --speaker-ink: var(--speaker-6);
 }
-/* What a correction just changed: its glow is a layer of its own behind its words, so each fades by itself. */
 .corrected {
   position: relative;
 }
@@ -62,13 +58,11 @@
 .corrected-words {
   position: relative;
 }
-/* With Reduce motion the glow doesn't fade: it shows for as long as the change counts as just made. */
 @media (prefers-reduced-motion: no-preference) {
   .corrected-glow {
     opacity: 0;
   }
 }
-/* Partial words. Final ones are plain. */
 .partial {
   text-decoration-line: underline;
   text-decoration-style: var(--partial-line);
@@ -84,7 +78,6 @@
   font-size: var(--text-small);
   color: var(--dim);
 }
-/* A strip rather than a border, which Safari rounds down to nothing at some places on the screen. */
 .beneath::before {
   content: "";
   display: block;
@@ -97,16 +90,13 @@
   font-size: var(--text-caption);
   color: var(--dim);
 }
-/* A block, so a wrapped note's lines are as close as its small text asks. */
 .note-words {
   display: block;
 }
-/* Centred over the Bubbles, its lines about equally long, so a wrapped one still reads as centred. */
 .note {
   margin-block: var(--space-s);
   padding-right: calc(var(--circle-column) + var(--space-s));
   text-align: center;
   text-wrap: balance;
-  /* A language's name stays whole, in scripts that would break anywhere. */
   word-break: keep-all;
 }

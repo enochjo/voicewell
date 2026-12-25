@@ -1,13 +1,11 @@
-// The player bar over the timeline: play, the time, the scrubber with a marker for each Error, and stepping through them.
 import { useState } from "react";
+import type { Player } from "./hooks/use_player";
 import { INK, MUTED, RULE, STATUS_COLOUR } from "./looks";
-import type { Player } from "./player";
 import { hop, type ShownError } from "./run_shown";
 import { clock, sessionAt } from "./session_clock";
 import { Stepper } from "./stepper";
 import type { ViewerPhone } from "./viewer_file";
 
-// Play or Pause, round; the space bar does the same.
 function PlayButton({ playing, toggle }: { readonly playing: boolean; readonly toggle: () => void }) {
   return (
     <button
@@ -19,7 +17,6 @@ function PlayButton({ playing, toggle }: { readonly playing: boolean; readonly t
         width: 34,
         height: 34,
         flex: "none",
-        // A button's own padding would push the icon off the middle.
         padding: 0,
         borderRadius: "50%",
         border: "none",
@@ -35,8 +32,6 @@ function PlayButton({ playing, toggle }: { readonly playing: boolean; readonly t
   );
 }
 
-// Play and Pause drawn at one size, which text arrows aren't. Play's triangle sits a little right of the box's middle,
-// so its weight looks centred.
 function Icon({ shape, colour }: { readonly shape: "play" | "pause"; readonly colour: string }) {
   const drawn = { play: "M2.5 0 L10.5 6 L2.5 12 Z", pause: "M1.5 0 H4.5 V12 H1.5 Z M7.5 0 H10.5 V12 H7.5 Z" };
   return (
@@ -46,20 +41,16 @@ function Icon({ shape, colour }: { readonly shape: "play" | "pause"; readonly co
   );
 }
 
-// Play, the time, the scrubber and stepping through the `errors` in the Clip playing, in one row, the one `opened` marked;
-// the scrubber is hatched before the tap of `phone`, whose Recording plays.
 export function PlayerBar({
   errors,
   opened,
   open,
   player,
-  phone,
 }: {
   readonly errors: readonly ShownError[];
   readonly opened: ShownError | null;
   readonly open: (error: ShownError) => void;
   readonly player: Player;
-  readonly phone: ViewerPhone;
 }) {
   const previous = hop(errors, opened, player.moment, -1);
   const next = hop(errors, opened, player.moment, 1);
@@ -90,7 +81,7 @@ export function PlayerBar({
         opened={opened}
         open={open}
         seek={player.seek}
-        phone={phone}
+        phone={player.heard}
       />
       <Stepper
         noun="Error"
@@ -115,22 +106,17 @@ export function PlayerBar({
   );
 }
 
-// Where the scrubber's track runs, in px from its top.
 const TRACK_Y = 26;
 
-// The percentage of a slider to `end` a moment `at` falls, held to the slider.
 function shareOf(at: number, end: number): number {
   return Math.max(0, Math.min(1, at / Math.max(end, 1))) * 100;
 }
 
-// What the track before `phone`'s tap, at the session's moment `tap`, says at `now`.
 function silenceSaid(phone: ViewerPhone, tap: number, now: number): string {
   const starts = now < tap ? ` · starts in ${Math.ceil(tap - now)} s` : "";
   return `No audio before ${clock(tap)}: ${phone.name} hadn't started recording${starts}`;
 }
 
-// The scrubber over the session to its `end` at `now`, hatched before `phone`'s tap, a marker for each of `errors` above
-// it, the one `opened` marked. Dragging asks to `seek`; a marker hovered says its Error, and clicked asks to `open` it.
 function Scrubber({
   now,
   end,
@@ -176,8 +162,7 @@ function Scrubber({
         }
       }}
       onPointerDown={(event) => {
-        // A marker's own click opens its Error.
-        if ((event.target as HTMLElement).closest("[data-tick]") !== null) {
+        if (event.target instanceof Element && event.target.closest("[data-tick]") !== null) {
           return;
         }
         event.currentTarget.setPointerCapture(event.pointerId);
@@ -331,7 +316,6 @@ function Scrubber({
               fontSize: 10,
               fontWeight: 700,
               letterSpacing: 0.5,
-              // Still there's grey would vanish on the dark card.
               color: hovered.error.status === "still there" ? "#cbd5e1" : STATUS_COLOUR[hovered.error.status],
             }}
           >

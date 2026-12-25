@@ -1,16 +1,9 @@
-# Installs what the Tests (tests.yml) run on, after the checkout.
 name: Install
 description: Python and its libraries, and the Phone page's libraries, from the lock files.
 
 runs:
   using: composite
   steps:
-    # Python and its libraries from the lock files, as scripts/set-up installs them, downloaded afresh each run. The
-    # default groups hold PyTorch's CPU-only build, so this machine, which has no GPU, skips its NVIDIA libraries,
-    # and every later `uv run --locked` keeps it (pyproject.toml). The
-    # uv cache is off: saving its 3.25 GB after the checks ran the machine out of disk and failed a passing run (run
-    # 46343478255), and restoring it saved nothing: 69 s (run 46346248925), where downloading took 59 s and 66 s
-    # (runs 46339774238 and 46343478255).
     - uses: astral-sh/setup-uv@v10.4.0
       with:
         enable-cache: false

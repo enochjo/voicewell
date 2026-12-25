@@ -1,17 +1,15 @@
-// The Account, opened in Start's panel by its balance. Its look is account.css.
-import type { ReactNode } from "react";
 import { type AccountShown, accountShown } from "../core/account";
+import type { AccountRow } from "../core/place";
 import type { SignIn } from "../core/sign_in";
-import type { AccountRow } from "../core/start";
 import { FOLDS, useKeptUntilGone } from "../look/motion";
 import { CreditsIcon, PersonIcon, ReceiptIcon, RefundIcon, SignOutIcon, TrashIcon } from "../parts/icons";
 import { DangerButton, QuietButton } from "../parts/parts";
 import { RowSays, type RowShown, Rows } from "../parts/rows";
+import type { Receipt } from "../world/front_desk_asks";
 import { usePage } from "../world/page_given";
 import { ReceiptInShort } from "./receipt";
 import "./account.css";
 
-/** The balance at a place's corner, while signed in. A tap opens the Account in the panel, or shuts it while `open`. */
 export function Balance({ open }: { readonly open: boolean }) {
   const { happened, signIn } = usePage();
   const account = accountShown(signIn);
@@ -29,8 +27,6 @@ export function Balance({ open }: { readonly open: boolean }) {
   );
 }
 
-/** The rows of the Account signed in to, the one named `open` open. Signed out, it shows as it last was, while the panel
- * shuts on it. */
 export function Account({ open }: { readonly open: AccountRow | null }) {
   const { happened, signIn } = usePage();
   const signedInTo = accountShown(signIn);
@@ -39,15 +35,38 @@ export function Account({ open }: { readonly open: AccountRow | null }) {
     return null;
   }
   const { account } = shown;
-  const row = (
-    name: AccountRow | "sign_out",
-    icon: ReactNode,
-    label: string,
-    opens: ReactNode,
-    end: ReactNode = null,
-  ): RowShown<AccountRow | "sign_out"> => ({ name, icon, label, danger: name === "delete_account", end, opens });
   const { refund, deletion } = account;
   const [latest] = account.receipts;
+  const refundRow: RowShown<"refund"> = {
+    name: "refund",
+    icon: <RefundIcon />,
+    label: "Refund",
+    danger: false,
+    end: null,
+    opens: (
+      <RowSays line={refund.line} note={refund.note}>
+        {refund.button === null ? null : (
+          <DangerButton onClick={refund.button.ready ? () => happened({ kind: "refund_tapped" }) : null}>
+            {refund.button.says}
+          </DangerButton>
+        )}
+      </RowSays>
+    ),
+  };
+  const deleteRow: RowShown<"delete_account"> = {
+    name: "delete_account",
+    icon: <TrashIcon />,
+    label: "Delete Account",
+    danger: true,
+    end: null,
+    opens: (
+      <RowSays line={DELETING_DOES} note={deletion.note}>
+        <DangerButton onClick={deletion.ready ? () => happened({ kind: "delete_account_tapped" }) : null}>
+          Delete Account
+        </DangerButton>
+      </RowSays>
+    ),
+  };
   return (
     <Rows
       open={shown.open}
@@ -56,48 +75,36 @@ export function Account({ open }: { readonly open: AccountRow | null }) {
         happened(name === "sign_out" ? { kind: "sign_out_tapped" } : { kind: "account_row_tapped", row: name })
       }
       cards={[
-        // Its money, apart from the ways to leave.
-        [
-          creditsRowOf(account),
-          ...(latest === undefined
-            ? []
-            : [row("receipt", <ReceiptIcon />, "Latest receipt", <ReceiptInShort receipt={latest} />, latest.total)]),
-          row(
-            "refund",
-            <RefundIcon />,
-            "Refund",
-            <RowSays line={refund.line} note={refund.note}>
-              {refund.button === null ? null : (
-                <DangerButton onClick={refund.button.ready ? () => happened({ kind: "refund_tapped" }) : null}>
-                  {refund.button.says}
-                </DangerButton>
-              )}
-            </RowSays>,
-          ),
-        ],
-        [
-          row("sign_out", <SignOutIcon />, "Sign out", null),
-          row(
-            "delete_account",
-            <TrashIcon />,
-            "Delete Account",
-            <RowSays line={DELETING_DOES} note={deletion.note}>
-              <DangerButton onClick={deletion.ready ? () => happened({ kind: "delete_account_tapped" }) : null}>
-                Delete Account
-              </DangerButton>
-            </RowSays>,
-          ),
-        ],
+        [creditsRowOf(account), ...(latest === undefined ? [] : [receiptRow(latest)]), refundRow],
+        [signOutRow, deleteRow],
       ]}
     />
   );
 }
 
+const signOutRow: RowShown<"sign_out"> = {
+  name: "sign_out",
+  icon: <SignOutIcon />,
+  label: "Sign out",
+  danger: false,
+  end: null,
+  opens: null,
+};
+
+function receiptRow(receipt: Receipt): RowShown<"receipt"> {
+  return {
+    name: "receipt",
+    icon: <ReceiptIcon />,
+    label: "Latest receipt",
+    danger: false,
+    end: receipt.total,
+    opens: <ReceiptInShort receipt={receipt} />,
+  };
+}
+
 const DELETING_DOES =
   "Your bought Credits go back to your card. Groups with no other Member go too, with their voices. This can't be undone.";
 
-/** The Credits row for a session's Menu: how many the Account has, opening on what it may buy. None while `signIn` is
- * signed in to none. */
 export function creditsRow(signIn: SignIn): readonly RowShown<"credits">[] {
   const account = accountShown(signIn);
   return account === null ? [] : [creditsRowOf(account)];

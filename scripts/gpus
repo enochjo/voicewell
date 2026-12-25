@@ -1,9 +1,6 @@
 #!/usr/bin/env bash
-# Lists, reads the log of, and ends the GPUs rented on the RunPod account, run by hand on the Mac; scripts/gpus --help
-# says how. A live session's GPU is never ended here.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-# shellcheck source=scripts/shared_shell/accounts.sh
 source scripts/shared_shell/accounts.sh
 
 RUNPOD_API_KEY="$(setting RUNPOD_API_KEY || true)" exec uv run --locked gpus "$@"

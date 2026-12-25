@@ -1,18 +1,14 @@
-"""The one shared clock: every reading of the time, and every wait, goes through it."""
-
 from datetime import datetime
 from typing import Protocol
 
-__all__ = ["Clock"]
+__all__ = ["Clock", "MachineClock"]
 
 
 class Clock(Protocol):
-    """The time as the program sees it. A program is handed one clock as it starts and reads the time nowhere else."""
+    def now(self) -> datetime: ...
 
-    def now(self) -> datetime:
-        """The current moment, in UTC."""
-        ...
+    async def sleep(self, seconds: float) -> None: ...
 
-    async def sleep(self, seconds: float) -> None:
-        """Returns once `seconds` have passed on this clock."""
-        ...
+
+class MachineClock(Protocol):
+    def machine_seconds(self) -> float: ...

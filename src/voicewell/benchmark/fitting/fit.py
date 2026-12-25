@@ -1,8 +1,3 @@
-"""Fitting the Voice decision and the word scorer: Clips' training examples in, their Coefficients out. Both are asked as
-the app asks them: the decision of each Local speaker as its speech grows, against Voices of one Speaker each by the
-Reference; the word scorer of every spot of each Speaker's row, lined up by the app's own code, never of rows
-who-said-it made."""
-
 import bisect
 from collections import defaultdict
 from collections.abc import Sequence
@@ -19,23 +14,15 @@ from voicewell.session.transcript import Scorers, VoiceDecisionNumbers
 from voicewell.session.transcript.voice_decision import Pooled, at_once, inputs_of, to_ask
 from voicewell.session.transcript.word_scorer import Spot, WordScorerNumbers, spots_of
 
-# The most rounds a fit takes, and the largest step of a fit settled: guessed, not measured, as a fit settles in a
-# handful of rounds and a smaller step moves no number rounded to 4 places.
 _MOST_ROUNDS = 100
 _SETTLED = 1e-10
-# Added to each weight's curvature so it can always be solved, and so Clips that tell people apart perfectly still give
-# finite weights: about one example's worth, too little to move a fit that has an answer. Guessed.
 _SOLVABLE = 1e-3
 
-type _Vector = npt.NDArray[np.float64]
 type _Matrix = npt.NDArray[np.float64]
 
 
 @dataclass(frozen=True)
 class Choice:
-    """One choice a scorer makes, as the Reference answers it: each answer's inputs, one row each; the right answer's place;
-    and how much it weighs."""
-
     inputs: _Matrix
     right: int
     weight: float
@@ -43,20 +30,15 @@ class Choice:
 
 @dataclass(frozen=True)
 class Choices:
-    """Every choice one Clip asks of the Voice decision, and of the word scorer."""
-
     voices: tuple[Choice, ...]
     words: tuple[Choice, ...]
 
 
 def choices_of(examples: TrainingExamples) -> Choices:
-    """Every choice one Clip asks of either scorer, answered by its Reference."""
     return Choices(tuple(_voice_choices(examples.local_speakers)), tuple(_word_choices(examples)))
 
 
 def fitted(clips: Sequence[Choices]) -> Scorers:
-    """Both scorers' most likely Coefficients on the choices of `clips`, finite even if they lean all one way, as the app
-    shows the likeliest. Raises Stopped for Clips with no Local speaker said by a Speaker, or no word heard."""
     voices = [choice for clip in clips for choice in clip.voices]
     if not voices:
         raise Stopped(
@@ -70,8 +52,6 @@ def fitted(clips: Sequence[Choices]) -> Scorers:
 
 
 def _word_choices(examples: TrainingExamples) -> list[Choice]:
-    """Every spot of one Clip's Speakers' rows, lined up as the app weighs them beat by beat, answered by the word said
-    there by the Reference: its candidate, or nothing said here if none; one where no candidate was said is left out."""
     made = []
     for spoken in examples.rows:
         spots = sorted((spot for words in spoken.weighed for spot in spots_of(words)), key=lambda spot: spot.middle)
@@ -84,7 +64,6 @@ def _word_choices(examples: TrainingExamples) -> list[Choice]:
                 else scored_text(candidate.spelling, examples.language) == said
                 for candidate in spot.candidates
             ]
-            # A wrong word shown there costs the Word error rate what showing nothing does, so the spot teaches nothing.
             if any(answers):
                 inputs = np.array([candidate.inputs for candidate in spot.candidates])
                 made.append(Choice(inputs, answers.index(True), 1.0))
@@ -92,15 +71,11 @@ def _word_choices(examples: TrainingExamples) -> list[Choice]:
 
 
 def _lined_up(spots: Sequence[Spot], reference: Sequence[Word], language: str) -> dict[int, str]:
-    """The word of `reference`, cleaned up, at each of `spots` it lines up with, by place, in order: most shown right within
-    tcpWER's collar, then most others given a spot whose middle lies within them, then spots nearest their words."""
     said = [(cleaned, word) for word in reference if (cleaned := scored_text(word.text, language))]
     middles = [spot.middle for spot in spots]
     spellings = [
         {scored_text(c.spelling, language) for c in spot.candidates if c.spelling is not None} for spot in spots
     ]
-    # The best line-up of the said words so far ending at each spot, kept as a running best by spot, so each said word
-    # finds the best before its spots in a few steps rather than one per spot.
     best: list[tuple[tuple[int, int, float], int]] = [((0, 0, 0.0), -1)] * (len(spots) + 1)
     pairs: list[tuple[int, int, int]] = []
 
@@ -137,12 +112,9 @@ def _lined_up(spots: Sequence[Spot], reference: Sequence[Word], language: str) -
 
 
 def _voice_choices(local_speakers: Sequence[LocalSpeakerExample]) -> list[Choice]:
-    """Every Voice decision one Clip asks: each Local speaker at each beat its speech grew, against someone new, then one
-    Voice per Speaker of the others decided by then, as the app asks; each Local speaker weighs 1 over its beats."""
     by_beat: dict[int, list[LocalSpeakerExample]] = defaultdict(list)
     for one in local_speakers:
         by_beat[one.beat].append(one)
-    # The order the app first decides them in, and each beat it is asked again at, its speech grown.
     decided: dict[tuple[str, int], int] = {}
     first: dict[tuple[str, int], int] = {}
     seconds: dict[tuple[str, int], float] = {}
@@ -175,8 +147,6 @@ def _voice_choices(local_speakers: Sequence[LocalSpeakerExample]) -> list[Choice
 
 
 def _fit(choices: Sequence[Choice]) -> list[float]:
-    """The conditional logit's Coefficients most likely given `choices`, to 4 places."""
-    # Choices with as many answers are weighed together, as one block.
     by_size: dict[int, list[Choice]] = defaultdict(list)
     for choice in choices:
         by_size[len(choice.inputs)].append(choice)

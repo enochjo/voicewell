@@ -1,55 +1,34 @@
-"""The saved tables' check: opens a database made from saved_tables.sql, the tables the live one may still hold, with today's
-Front desk, and fails, naming each table, when it then isn't what a new one would be. `write` adds new tables to the list."""
-
 import sqlite3
 import sys
 import tempfile
+from collections.abc import Mapping
 from contextlib import closing
 from pathlib import Path
 
 from checkout import ROOT
 
-from voicewell.front_desk.accounts.google.fake import FakeGoogleSignIn
-from voicewell.front_desk.credits.stripe.fake import FakeStripe
-from voicewell.front_desk.main import Outside, assembled
-from voicewell.front_desk.sessions import GivenToSessions
-from voicewell.front_desk.sessions.cloudflare.fake import FakeCloudflare
-from voicewell.gpus.runpod.fake import FakeRunPod
+from voicewell.front_desk.faked import FakedVoicewell
+from voicewell.front_desk.main import assembled
 from voicewell.shared.clock.stepped import SteppedClock
-from voicewell.shared.home_shelf.fake import FakeHomeShelf
 
 LIST = ROOT / "scripts/checks/saved_tables.sql"
-# What the live database's file is called. Said here again on purpose: under another name, it would start empty.
 LIVE_NAME = "front_desk.sqlite3"
 
 
+async def no_program(_settings: Mapping[str, str]) -> None:
+    return
+
+
 def opened_by_the_front_desk(disk: Path) -> None:
-    """Has today's Front desk open the database on `disk`, making or changing its tables as it starts."""
-    clock = SteppedClock()
-    assembled(
-        Outside(
-            clock=clock,
-            runpod=FakeRunPod(clock),
-            cloudflare=FakeCloudflare(clock),
-            google=FakeGoogleSignIn("client"),
-            stripe=FakeStripe(test_mode=True),
-            shelf=FakeHomeShelf(clock),
-            disk=disk,
-            phone_page=disk,
-            owner_email="owner@voicewell.test",
-            given_to_sessions=GivenToSessions("https://voicewell.test", "", ""),
-        )
-    )
+    assembled(FakedVoicewell(SteppedClock(), disk, no_program).outside)
 
 
 def tables_in(database: sqlite3.Connection) -> dict[str, str]:
-    """The statement that made each table, by its name."""
     query = "SELECT name, sql FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY rowid"
     return dict(database.execute(query).fetchall())
 
 
 def columns_of(database: sqlite3.Connection, table: str) -> list[str]:
-    """Each column of `table` as SQL would declare it, in order, then each set of columns no two rows may share."""
     columns = [
         f"{name} {kind}{' NOT NULL' * needed}{'' if default is None else f' DEFAULT {default}'}{' PRIMARY KEY' * (key > 0)}"
         for _, name, kind, needed, default, key in database.execute(f"PRAGMA table_info({table})")
@@ -63,7 +42,6 @@ def columns_of(database: sqlite3.Connection, table: str) -> list[str]:
 
 
 def breach_in(table: str, new: sqlite3.Connection, live: sqlite3.Connection) -> str | None:
-    """What would go wrong with the rows the live database holds in `table`, if anything."""
     if table not in tables_in(new):
         return f"{table}: the rows saved in it are lost, as the Front desk makes no such table any more"
     if table not in tables_in(live) or not live.execute(f"SELECT 1 FROM {table}").fetchone():
@@ -85,7 +63,6 @@ def check_saved_tables(*, write: bool) -> int:
             live.executescript(LIST.read_text())
             saved = list(tables_in(live))
             for table in saved:
-                # One row, of a value every kind of column takes.
                 values = ", ".join("1" for _ in live.execute(f"PRAGMA table_info({table})"))
                 live.execute(f"INSERT INTO {table} VALUES ({values})")
             live.commit()

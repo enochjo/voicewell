@@ -1,9 +1,6 @@
-// Previous and Next, wherever something is stepped through.
 import type { ReactNode } from "react";
 import { INK, RULE } from "./looks";
 
-// Previous and Next around `children` in one frame, stepping through things named `noun`; an end with none to step to
-// is greyed.
 export function Stepper({
   noun,
   previous,
@@ -59,7 +56,6 @@ export function Stepper({
   );
 }
 
-// An arrow of Previous and Next, drawn at one size.
 function Chevron({ way }: { readonly way: "left" | "right" }) {
   return (
     <svg width="8" height="12" viewBox="0 0 8 12" aria-hidden="true">

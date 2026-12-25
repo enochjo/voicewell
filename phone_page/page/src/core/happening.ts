@@ -1,0 +1,93 @@
+import type { Group } from "../world/front_desk_asks";
+import type { Answered } from "./front_desk";
+import type { AccountRow, MenuRow, StartOpen } from "./place";
+
+export type Connection = "text" | "audio";
+
+export type Happening = PlaceHappening | SignInHappening;
+
+export type Happened = (happening: Happening) => void;
+
+export type PlaceHappening =
+  | ToldHappening
+  | Answered
+  | LanguageHappening
+  | StartHappening
+  | JoiningHappening
+  | MicHappening
+  | ConversationHappening
+  | MenuHappening
+  | InvitationHappening
+  | EndingHappening
+  | MembershipHappening;
+
+interface ToldHappening {
+  readonly kind: "message_arrived";
+  readonly text: string;
+}
+
+export type LanguageHappening = { readonly kind: "speaks_chosen"; readonly language: string };
+
+export type StartHappening =
+  | { readonly kind: "panel_tapped"; readonly opens: StartOpen }
+  | { readonly kind: "account_row_tapped"; readonly row: AccountRow }
+  | GroupChosen;
+
+export type JoiningHappening =
+  | { readonly kind: "start_tapped"; readonly key: string; readonly at: number }
+  | { readonly kind: "cancel_tapped" }
+  | { readonly kind: "still_unanswered" }
+  | { readonly kind: "join_tapped" }
+  | { readonly kind: "invited_languages_tapped" }
+  | { readonly kind: "connection_closed"; readonly connection: Connection };
+
+export type MicHappening =
+  | { readonly kind: "recorder_started"; readonly rate: number; readonly at: number }
+  | { readonly kind: "recorder_message_arrived"; readonly text: string; readonly at: number }
+  | { readonly kind: "recorder_failed" }
+  | { readonly kind: "recorder_stopped" }
+  | { readonly kind: "mic_heard"; readonly samples: Float32Array }
+  | { readonly kind: "mic_tapped" };
+
+export type ConversationHappening =
+  | { readonly kind: "just_corrected_over"; readonly correction: number }
+  | { readonly kind: "circle_tapped"; readonly bubble: number }
+  | { readonly kind: "name_saved"; readonly name: string }
+  | { readonly kind: "naming_shut" };
+
+export type MenuHappening =
+  | { readonly kind: "menu_pulled"; readonly out: boolean }
+  | { readonly kind: "menu_row_tapped"; readonly row: MenuRow }
+  | { readonly kind: "buy_credits_tapped" };
+
+export type InvitationHappening =
+  | { readonly kind: "copy_link_tapped"; readonly link: string }
+  | { readonly kind: "share_link_tapped"; readonly link: string }
+  | { readonly kind: "link_copied" }
+  | { readonly kind: "copied_over" };
+
+export type EndingHappening =
+  | { readonly kind: "end_confirmed" }
+  | { readonly kind: "receipt_slow" }
+  | { readonly kind: "start_another_tapped" };
+
+export type MembershipHappening = { readonly kind: "become_member_tapped" };
+
+export type SignInHappening =
+  | Answered
+  | { readonly kind: "sign_in_unanswered" }
+  | { readonly kind: "google_signed_in"; readonly idToken: string }
+  | { readonly kind: "sign_out_tapped" }
+  | AccountHappening;
+
+export type AccountHappening =
+  | { readonly kind: "buy_tapped"; readonly offer: number }
+  | { readonly kind: "refund_tapped" }
+  | { readonly kind: "delete_account_tapped" }
+  | GroupChosen
+  | { readonly kind: "group_named"; readonly name: string };
+
+interface GroupChosen {
+  readonly kind: "group_chosen";
+  readonly group: Group;
+}

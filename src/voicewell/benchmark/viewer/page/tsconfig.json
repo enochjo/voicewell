@@ -1,11 +1,10 @@
 {
-  // The Viewer's page, in the browser; it uses the Page to draw what a phone showed.
   "extends": "../../../../../tsconfig.base.json",
   "compilerOptions": {
     "lib": ["es2023", "dom", "dom.iterable"],
     "types": [],
     "outDir": "../../../../../node_modules/.cache/types/viewer-page"
   },
-  "include": ["*.ts", "*.tsx"],
+  "include": ["*.ts", "*.tsx", "hooks"],
   "references": [{ "path": "../../../../../phone_page/page" }]
 }

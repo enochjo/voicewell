@@ -1,9 +1,6 @@
 #!/usr/bin/env bash
-# Sets up a machine for Voicewell: the tools the lock files don't hold (uv, gh), a browser agents can drive, and
-# the git hooks: a commit is tidied, and a push to main or one failing the Static checks is refused. Safe to run again.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-# shellcheck source=scripts/shared_shell/entry.sh
 source scripts/shared_shell/entry.sh
 
 if ! command -v uv >/dev/null 2>&1; then
@@ -25,7 +22,6 @@ fi
 match_lock_files
 git config core.hooksPath scripts/git-hooks
 
-# A browser agents can drive; browse finds it only through CHROME_PATH, so this machine's settings name it.
 uv run --locked npx playwright install chromium
 main_checkout=$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")
 uv run --locked node -e '
@@ -35,6 +31,6 @@ const settings = fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, "utf8"))
 settings.env = { ...settings.env, CHROME_PATH: require("playwright").chromium.executablePath() };
 fs.writeFileSync(file, JSON.stringify(settings, null, 2) + "\n");' "$main_checkout"
 
-echo "✅ Set up. Every commit is now tidied. Every push runs the Static checks (no tests) and refuses a push to main."
+echo "✅ Set up. Every commit is now tidied. Every push runs scripts/lint and the Static checks (no tests), and a push to main is refused."
 echo "   GitHub runs every Test but the iPhone's, for each pull request marked ready, while they are switched on there; scripts/test runs those you name here."
 echo "   Run scripts/run-on-the-mac to try Voicewell in a browser, all outside it faked."

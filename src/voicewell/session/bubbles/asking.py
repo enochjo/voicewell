@@ -1,11 +1,9 @@
-"""Asking the translator: each request within the time limit, all still out kept hold of, and each request and what came
-of it told to whoever watches."""
-
 import asyncio
 import logging
 from collections.abc import Callable
 
 from voicewell.session.bubbles.events import (
+    BubbleEvent,
     TranslationAnswered,
     TranslationAsked,
     TranslationFailed,
@@ -19,20 +17,16 @@ log = logging.getLogger(__name__)
 
 
 class Asking:
-    """Asks `translator`, giving each request up once `time_limit_seconds` have passed on `clock`, the session's, so the
-    Benchmark's clock counts the translator's real time."""
-
-    def __init__(self, translator: Translator, clock: Clock, time_limit_seconds: float, watcher: Watcher) -> None:
+    def __init__(
+        self, translator: Translator, clock: Clock, time_limit_seconds: float, watcher: Watcher[BubbleEvent]
+    ) -> None:
         self._translator = translator
         self._clock = clock
         self._time_limit_seconds = time_limit_seconds
         self._watcher = watcher
-        # Every request not yet answered, and every one that failed, to fail whoever waits for them.
         self._out: set[asyncio.Task[None]] = set()
 
     def ask(self, request: ToTranslate, showing: str, answered: Callable[[Translation | None], None]) -> None:
-        """Asks for `request`, its Bubble already showing `showing`, and returns at once. `answered` is told the
-        translation as soon as it arrives, or None once the translator fails or the time limit passes."""
 
         async def asked() -> None:
             translation = await self._translated(request, showing)
@@ -47,12 +41,9 @@ class Asking:
         self._out.add(asking)
 
     def unseen(self, request: ToTranslate, translation: Translation) -> None:
-        """Tells that `translation`, the answer to `request`, showed nothing."""
         self._watcher.saw(TranslationUnseen(request, translation))
 
     async def all_answered(self) -> None:
-        """Returns once every request so far, and every one made as they were answered, is answered or given up. Fails if
-        showing an answer did."""
         while self._out:
             await asyncio.gather(*self._out)
 
@@ -73,7 +64,6 @@ class Asking:
         return translation
 
     async def _within_the_limit(self, request: ToTranslate) -> Translation | None:
-        """The translator's answer to `request`; raises TimeoutError once the time limit passes on the session's clock."""
 
         async def end_at_time_limit(limit: asyncio.Timeout) -> None:
             await self._clock.sleep(self._time_limit_seconds)

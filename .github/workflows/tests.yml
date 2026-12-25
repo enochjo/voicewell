@@ -1,5 +1,3 @@
-# Runs every Test but the iPhone's, which only the Mac has, on GitHub's standard Linux machine, once a pull request is
-# marked ready and on each push after that. The Tests can be switched off and on (gh workflow disable / enable).
 name: Tests
 
 on:
@@ -10,7 +8,6 @@ concurrency:
   group: tests-${{ github.event.pull_request.number }}
   cancel-in-progress: true
 
-# It needs no secret, and only reads the repository.
 permissions:
   contents: read
 
@@ -18,17 +15,13 @@ jobs:
   tests:
     if: ${{ !github.event.pull_request.draft }}
     runs-on: ubuntu-24.04
-    # A last guard against a run that hangs, longer than the Hang stop.
     timeout-minutes: 15
     steps:
-      # GitHub checks out the pull request merged into its target, whose first parent is the target's tip.
       - uses: actions/checkout@v7.0.1
         with:
           fetch-depth: 2
           persist-credentials: false
 
-      # A run skipped by a path filter would leave the pull request waiting forever, so a documents-only pull request
-      # still runs, and passes here without the tests.
       - name: Find what the pull request changes
         id: changed
         run: |

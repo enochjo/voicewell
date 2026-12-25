@@ -1,6 +1,3 @@
-"""The database's check: fails, naming each place, when code waits inside a `changing` block of the Front desk's database,
-or hands an open one to a caller, who could wait inside it."""
-
 import ast
 import sys
 from collections.abc import Iterator
@@ -18,7 +15,6 @@ def changes_the_database(block: ast.AST) -> bool:
 
 
 def run_inside(block: ast.AST) -> Iterator[ast.AST]:
-    """Everything run inside `block`, so not what a function only defined there does once called."""
     for inner in ast.iter_child_nodes(block):
         if not isinstance(inner, ast.FunctionDef | ast.AsyncFunctionDef | ast.Lambda):
             yield inner

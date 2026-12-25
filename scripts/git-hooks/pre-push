@@ -1,46 +1,50 @@
 #!/usr/bin/env bash
-# The push gate: refuses any push to main, and any push whose changes fail the Static checks; only documents go unchecked.
-# A push that merges in main counts main's files, one sharing no history all its files; git push --no-verify skips it.
 set -euo pipefail
-# The checkout being pushed from, which in a worktree is not the one holding this hook.
 cd "$(git rev-parse --show-toplevel)"
-# It needs no library itself: the Static checks set themselves up, and only if they run.
-# shellcheck source=scripts/shared_shell/entry.sh
-source "$(dirname "${BASH_SOURCE[0]}")/../shared_shell/entry.sh"
+source scripts/shared_shell/entry.sh
 
-# A deleted ref's local commit, and a new branch's remote commit, are all zeros.
 remote="$1"
-to_check=()
+pushed=()
+only_documents=true
 while read -r _local_ref local_sha remote_ref remote_sha; do
   if [[ "$remote_ref" == refs/heads/main ]]; then
-    echo "Push refused: main gets changes only through a pull request that passes the Static checks and the Tests on GitHub."
+    echo "Push refused: main gets changes only through a pull request that keeps every lint rule and passes the Static checks and the Tests on GitHub."
     echo "To push to main deliberately anyway, the owner can run: git push --no-verify"
     exit 1
   fi
   [[ "$local_sha" =~ ^0+$ ]] && continue
-  # A new branch is compared with the newest of its commits the remote already has.
+  pushed+=("$local_sha")
   if [[ "$remote_sha" =~ ^0+$ ]]; then
-    # shellcheck disable=SC2046 # each of the remote's branch tips is its own argument, and a commit id has no space
-    if ! remote_sha=$(git merge-base "$local_sha" $(git for-each-ref --format='%(objectname)' "refs/remotes/$remote") 2>/dev/null); then
+    tips=("$local_sha")
+    while read -r tip; do tips+=("$tip"); done < <(git for-each-ref --format='%(objectname)' "refs/remotes/$remote")
+    if ((${#tips[@]} == 1)) || ! remote_sha=$(git merge-base "${tips[@]}" 2>/dev/null); then
       echo "$remote_ref: this branch shares no history with the remote, so all its files count as changed."
-      # Git's empty tree, which every file differs from.
       remote_sha=$(git hash-object -t tree /dev/null)
     fi
   fi
-  [[ "$(scripts/what-changed "$remote_sha" "$local_sha")" == documents ]] || to_check+=("$local_sha")
+  [[ "$(scripts/what-changed "$remote_sha" "$local_sha")" == documents ]] || only_documents=false
 done
-if ((${#to_check[@]} == 0)); then
-  echo "Only documents changed, or nothing: skipping the checks."
+if ((${#pushed[@]} == 0)); then
+  echo "Nothing to check."
   exit 0
 fi
 
-# The checks read the files on disk, so those must be exactly the commit being pushed.
-if [[ -n "$(git status --porcelain)" ]] || [[ "${to_check[*]}" != "$(git rev-parse HEAD)" ]]; then
+if [[ -n "$(git status --porcelain)" ]] || [[ "${pushed[*]}" != "$(git rev-parse HEAD)" ]]; then
   echo "Push refused: the checks can only vouch for a pushed commit that is checked out with nothing uncommitted."
   echo "Commit or set aside your changes, check out what you're pushing, and push again."
   exit 1
 fi
 
+match_lock_files
+if ! scripts/lint; then
+  echo
+  echo "Push refused: a rule in lint/ is broken. Mend it, commit, and push again."
+  exit 1
+fi
+if [[ $only_documents == true ]]; then
+  echo "Only documents changed: skipping the Static checks."
+  exit 0
+fi
 if ! scripts/check; then
   echo
   echo "Push refused: a check failed. Fix it, commit, and push again."

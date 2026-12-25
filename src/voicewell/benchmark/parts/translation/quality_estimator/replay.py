@@ -1,6 +1,3 @@
-"""The Quality estimator's Replay: estimates remembered on the Mac, so a pair of what was said and the translation shown
-for it is estimated once by a given model, ever, and the model is loaded only when some pair is new to it."""
-
 import json
 from collections.abc import Sequence
 from pathlib import Path
@@ -10,17 +7,11 @@ from voicewell.benchmark.parts.translation.quality_estimator import QualityEstim
 
 
 class Replay:
-    """`estimator`, its estimates remembered in the file `file` by its model and the exact pair, (said, translated),
-    naming no language as the model is told none: each pair new to that model is estimated once, all new pairs at once,
-    and the rest are answered from the estimates kept."""
-
     def __init__(self, estimator: QualityEstimator, file: Path) -> None:
         self._estimator = estimator
-        self._kept = Remembered[float](file, "quality_estimates", "pair", "estimate")
+        self._kept = Remembered(file, "quality_estimates", "pair", "estimate", float)
 
     def estimates(self, shown: Sequence[tuple[str, str]]) -> list[float]:
-        """Each of `shown`'s Quality estimate, in order, as the estimator gives it. Raises Stopped, in one line, when
-        some pair is new and the estimator can't be loaded."""
         keys = {pair: json.dumps([self._estimator.model, *pair], ensure_ascii=False) for pair in shown}
         kept = {pair: estimate for pair, key in keys.items() if (estimate := self._kept.recall(key)) is not None}
         new = [pair for pair in keys if pair not in kept]

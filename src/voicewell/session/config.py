@@ -1,15 +1,11 @@
-"""The Config: every Hyperparameter, by section, the shipped one or one a Benchmark run is given. A Config is only ever
-read whole and right: any problem stops the reading, each named, and no entry has a default."""
-
 import dataclasses
 import hashlib
 import json
-import math
 import tomllib
 import typing
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any
 
 __all__ = [
     "SHIPPED_CONFIG",
@@ -21,34 +17,34 @@ __all__ = [
     "shipped_config",
 ]
 
-# The shipped Config, which the live app plays and a Benchmark run given none plays.
 SHIPPED_CONFIG = Path(__file__).with_name("config.toml")
 
 
-def _between(least: float, most: float) -> dict[str, float]:
-    """An entry's metadata: its value is from `least` to `most`, both included."""
-    return {"least": least, "most": most}
+type _Limit[Value] = dict[str, str | Callable[[Value], bool]]
 
 
-def _at_least(least: float) -> dict[str, float]:
-    """An entry's metadata: its value is `least` or more."""
-    return {"least": least, "most": math.inf}
+def _held_to(limit: str, keeps: Callable[[float], bool]) -> _Limit[float]:
+    return {"limit": limit, "keeps": keeps}
 
 
-def _over(least: float) -> dict[str, float]:
-    """An entry's metadata: its value is more than `least`."""
-    return {"over": least}
+def _between(least: float, most: float) -> _Limit[float]:
+    return _held_to(f"from {least:g} to {most:g}", lambda value: least <= value <= most)
 
 
-def _one_of(*values: str) -> dict[str, tuple[str, ...]]:
-    """An entry's metadata: its value is one of `values`."""
-    return {"one_of": values}
+def _at_least(least: float) -> _Limit[float]:
+    return _held_to(f"at least {least:g}", lambda value: least <= value)
+
+
+def _over(least: float) -> _Limit[float]:
+    return _held_to(f"over {least:g}", lambda value: value > least)
+
+
+def _one_of(*values: str) -> _Limit[str]:
+    return {"limit": f"one of {', '.join(map(repr, values))}", "keeps": lambda value: value in values}
 
 
 @dataclass(frozen=True)
 class WordsAndLines:
-    """How words are picked and cut into Saved lines."""
-
     line_pause_seconds: float = field(metadata=_over(0.0))
     longest_line_seconds: float = field(metadata=_over(0.0))
     kept_guesses: int = field(metadata=_at_least(1))
@@ -58,10 +54,6 @@ class WordsAndLines:
 
 @dataclass(frozen=True)
 class TranslationSection:
-    """When and how Bubbles are asked of Haiku: when a Bubble ends and is asked about, what Haiku is sent and how long
-    its answers are waited for, how clauses saying the same are merged, and how sure a language among those sharing a
-    script must be."""
-
     bubble_pause_seconds: float = field(metadata=_between(0.0, 60.0))
     longest_bubble_seconds: float = field(metadata=_between(0.0, 600.0))
     other_language_seconds: float = field(metadata=_between(0.0, 60.0))
@@ -70,7 +62,6 @@ class TranslationSection:
     meeting_seconds: float = field(metadata=_between(0.0, 3600.0))
     model: str
     most_tokens: int = field(metadata=_between(1, 1_000_000))
-    # Only the thinking types asked for without a budget of thinking tokens, which no request sends.
     thinking: str = field(metadata=_one_of("disabled", "adaptive"))
     repeat_least_letters: int = field(metadata=_between(0, 1000))
     repeat_likeness: float = field(metadata=_between(0.0, 1.0))
@@ -80,44 +71,32 @@ class TranslationSection:
 
 @dataclass(frozen=True)
 class HowARunPlays:
-    """How fast a Benchmark run plays, never what it finds: by `players`, each a process of its own, each playing up to
-    `clips_a_player_plays_at_once` Clips at once."""
-
     players: int = field(metadata=_between(1, 8))
     clips_a_player_plays_at_once: int = field(metadata=_between(1, 20))
 
 
 @dataclass(frozen=True)
 class Config:
-    """Every Hyperparameter, by the section it affects."""
-
     words_and_lines: WordsAndLines
     translation: TranslationSection
     how_a_run_plays: HowARunPlays
 
     @property
     def transcript_fingerprint(self) -> str:
-        """Changes when, and only when, an entry that can change a session's Transcript, played with given Coefficients,
-        does."""
         entries = dataclasses.asdict(self.words_and_lines)
         return hashlib.sha256(json.dumps(entries, sort_keys=True).encode()).hexdigest()
 
 
 class ConfigProblems(ValueError):
-    """Why a Config can't be played: each of its `problems`, named, said in one line."""
-
     def __init__(self, problems: list[str]) -> None:
         self.problems = tuple(problems)
         super().__init__(self.said("The Config"))
 
     def said(self, config: str) -> str:
-        """Its problems, in one line, as those of the Config called `config`, such as "The Config"."""
         return f"{config} can't be played: {'; '.join(self.problems)}."
 
 
 def read_config(text: str) -> Config:
-    """The Config `text` writes. Raises ConfigProblems for text that writes none, naming each unknown or missing entry,
-    and each of the wrong type, out of its range or not one of its values."""
     try:
         read = tomllib.loads(text)
     except tomllib.TOMLDecodeError as unreadable:
@@ -131,20 +110,17 @@ def read_config(text: str) -> Config:
 
 
 def shipped_config() -> Config:
-    """The shipped Config, which the live app plays. Raises ConfigProblems as `read_config` does."""
     return read_config(SHIPPED_CONFIG.read_text())
 
 
-def _read(kind: type[Any], table: dict[str, Any], at: str, problems: list[str]) -> Any:
-    """`kind`, a section or the whole Config, from the TOML `table` found at `at`; None after adding each of its
-    problems to `problems`."""
+def _read(kind: type, table: dict[str, object], at: str, problems: list[str]) -> object:
     hints = typing.get_type_hints(kind)
     fields = {each.name: each for each in dataclasses.fields(kind)}
     unknown = "a section" if not at else "an entry"
     for name in sorted(table.keys() - fields.keys()):
         problems.append(f"{at}{name} isn't {unknown} a Config holds")
     before = len(problems)
-    values: dict[str, Any] = {}
+    values: dict[str, object] = {}
     for name, each in fields.items():
         where = f"{at}{name}"
         if name not in table:
@@ -156,17 +132,14 @@ def _read(kind: type[Any], table: dict[str, Any], at: str, problems: list[str]) 
                 values[name] = _read(hint, value, f"{where}.", problems)
             else:
                 problems.append(f"{where} should be a section")
-        elif (problem := _wrong(hint, value, each.metadata)) is not None:
+        elif (problem := _wrong(hint, value, each)) is not None:
             problems.append(f"{where} {problem}")
         else:
-            values[name] = float(value) if hint is float else value
+            values[name] = float(value) if hint is float and isinstance(value, int) else value
     return None if len(problems) > before else kind(**values)
 
 
-def _wrong(hint: type[Any], value: object, metadata: typing.Mapping[str, Any]) -> str | None:
-    """What is wrong with `value` as an entry of type `hint` and range `metadata`, as said after its name; None for
-    nothing."""
-    # TOML writes a whole number without a point, which is a number all the same; a yes or no is never one.
+def _wrong(hint: object, value: object, entry: dataclasses.Field[object]) -> str | None:
     numeric = isinstance(value, int | float) and not isinstance(value, bool)
     if hint is float and not numeric:
         return f"should be a number, not {value!r}"
@@ -174,12 +147,6 @@ def _wrong(hint: type[Any], value: object, metadata: typing.Mapping[str, Any]) -
         return f"should be a whole number, not {value!r}"
     if hint is str and not isinstance(value, str):
         return f"should be text, not {value!r}"
-    if "one_of" in metadata and value not in metadata["one_of"]:
-        return f"should be one of {', '.join(map(repr, metadata['one_of']))}, not {value!r}"
-    if "over" in metadata and not typing.cast(float, value) > metadata["over"]:
-        return f"should be over {metadata['over']:g}, not {value!r}"
-    if "least" in metadata and not metadata["least"] <= typing.cast(float, value) <= metadata["most"]:
-        if metadata["most"] == math.inf:
-            return f"should be at least {metadata['least']:g}, not {value!r}"
-        return f"should be from {metadata['least']:g} to {metadata['most']:g}, not {value!r}"
+    if entry.metadata and not entry.metadata["keeps"](value):
+        return f"should be {entry.metadata['limit']}, not {value!r}"
     return None

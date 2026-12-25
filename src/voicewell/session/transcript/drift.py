@@ -1,6 +1,3 @@
-"""Drift: a Local speaker whose recent speech sounds less like its own than like another Voice's. It is only told to
-whoever watches, never acted on."""
-
 from collections.abc import Callable, Iterable
 
 from voicewell.session.transcript.events import SpeakerDrifted, VoiceThen
@@ -9,25 +6,18 @@ from voicewell.session.transcript.voice_decision import Pooled, VoiceDecisionNum
 from voicewell.session.transcript.voices import Voices
 from voicewell.session.watcher import Watcher
 
-# How far back a Local speaker's recent speech reaches: the 30 s stretches the Test set was found free of drift over
-# (docs/research/trusting-each-phones-local-speakers.md).
 RECENT_SECONDS = 30.0
 
 
 class DriftWatch:
-    """Watches Local speakers for drift, by the Voice decision `decision`, against `voices`."""
-
-    def __init__(self, decision: VoiceDecisionNumbers, voices: Voices, watcher: Watcher) -> None:
+    def __init__(self, decision: VoiceDecisionNumbers, voices: Voices, watcher: Watcher[SpeakerDrifted]) -> None:
         self._decision = decision
         self._voices = voices
         self._watcher = watcher
-        # How many of each Local speaker's Turns had ended when last watched, and whether it was drifting then.
         self._ended: dict[LocalSpeaker, int] = {}
         self._drifting: dict[LocalSpeaker, bool] = {}
 
     def watch(self, locals_: Iterable[LocalSpeaker], called: Callable[[int], VoiceThen]) -> None:
-        """Flags each watched one of `locals_` whose last RECENT_SECONDS of ended Turns start to sound more like another
-        Voice, or someone new, than its speech before them; once, until it sounds like itself again."""
         for local in locals_:
             if len(local.ended) == self._ended.get(local, 0):
                 continue

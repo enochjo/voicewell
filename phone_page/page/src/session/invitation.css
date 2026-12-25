@@ -1,4 +1,3 @@
-/* The Invite link (invitation.tsx). */
 @import "../look/tokens.css";
 
 .invite-link {
@@ -19,7 +18,6 @@
 .invite-link-buttons > .quiet-button {
   flex: 1;
 }
-/* A camera needs white around its squares. */
 .qr {
   display: block;
   align-self: center;

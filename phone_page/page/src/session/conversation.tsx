@@ -1,18 +1,18 @@
-// What everyone says in a session: each Bubble with its Voice's circle on its right, and the notes among them. The Benchmark's Viewer draws it too.
-import { Fragment, type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { type BubbleShown, type ConversationPart, feedShown, listeningLine } from "../core/conversation";
-import { type Arrival, FADES_IN, type Timed, useCameIn, usePulsing } from "../look/motion";
+import { Fragment, type ReactNode, useRef } from "react";
+import { type BubbleShown, feedShown, listeningLine } from "../core/conversation";
+import type { ConversationPart } from "../core/place";
+import { type Arrival, useCameIn } from "../look/hooks/came_in";
+import { usePulsing } from "../look/hooks/pulsing";
+import { FADES_IN, timed } from "../look/motion";
 import { motionTime } from "../look/token_values";
 import { PersonIcon } from "../parts/icons";
 import { clock } from "../world/clock";
+import { useDrawnBefore } from "./hooks/drawn_before";
+import { useTyped } from "./hooks/typed";
 import { Message, VoicewellsBubble } from "./message";
 import { markedAs } from "./session_parts";
 import "./conversation.css";
 
-/** @public
- * `conversation`, or that Voicewell is listening while nothing has been said. A tap on a Voice's circle
- * calls `circleTapped` with the Bubble beside it. While that is null, no circle can be tapped.
- */
 export function Conversation({
   conversation,
   circleTapped,
@@ -20,12 +20,7 @@ export function Conversation({
   readonly conversation: ConversationPart;
   readonly circleTapped: ((bubble: number) => void) | null;
 }) {
-  // Words already there when it is first drawn, on opening or rejoining, were said before: they show whole.
-  const firstDraw = useRef(true);
-  useEffect(() => {
-    firstDraw.current = false;
-  }, []);
-  const justSaid = !firstDraw.current;
+  const justSaid = useDrawnBefore();
   const listening = listeningLine(conversation);
   return (
     <ol className="feed" {...markedAs("conversation")}>
@@ -34,9 +29,9 @@ export function Conversation({
           <VoicewellsBubble rises>{listening}</VoicewellsBubble>
         </li>
       )}
-      {feedShown(conversation).map((item, index) =>
+      {feedShown(conversation).map((item) =>
         item.kind === "note" ? (
-          <li key={`note-${index}`} className="note">
+          <li key={`note-${item.id}`} className="note">
             <span className="note-words">{item.text}</span>
           </li>
         ) : (
@@ -53,9 +48,8 @@ export function Conversation({
   );
 }
 
-// `bubble`, its Voice's name and circle only where it `opensRun`. If `justSaid`, it rises in and its words type in.
 function Said({
-  bubble: { id, voice, runs, cue, beneath, notTranslated },
+  bubble,
   opensRun,
   justSaid,
   circleTapped,
@@ -65,21 +59,16 @@ function Said({
   readonly justSaid: boolean;
   readonly circleTapped: ((bubble: number) => void) | null;
 }) {
-  // Its Voice's colour. While unnamed, that is grey and a dashed "?"; with no voice yet, plain and a person.
-  const look = voice === null ? "" : voice.letter === null ? "unnamed" : `named speaker-${voice.colour}`;
-  const circle = (
-    <Circle
-      // A new letter is a new circle, so it fades in.
-      key={voice === null ? "person" : (voice.letter ?? "unnamed")}
-      names={circleTapped === null || voice === null ? null : { name: voice.name, tapped: () => circleTapped(id) }}
-    >
-      {voice === null ? <PersonIcon /> : (voice.letter ?? "?")}
-    </Circle>
-  );
+  const { id, voice, runs, cue, beneath, notTranslated } = bubble;
+  const look = lookOfVoice(voice);
   return (
     <li className={opensRun ? look : `continues ${look}`}>
       <Message
-        circle={<div {...markedAs(`circle ${id}`)}>{opensRun ? circle : null}</div>}
+        circle={
+          <div {...markedAs(`circle ${id}`)}>
+            {opensRun ? <VoicesCircle bubble={bubble} circleTapped={circleTapped} /> : null}
+          </div>
+        }
         rises={justSaid}
         continues={!opensRun}
       >
@@ -109,7 +98,37 @@ function Said({
   );
 }
 
-// The circle beside a Bubble: a button that `names` its Voice, shown as `name` so far, or null for no button.
+function lookOfVoice(voice: BubbleShown["voice"]): string {
+  if (voice === null) {
+    return "";
+  }
+  return voice.letter === null ? "unnamed" : `named speaker-${voice.colour}`;
+}
+
+function VoicesCircle({
+  bubble: { id, voice },
+  circleTapped,
+}: {
+  readonly bubble: BubbleShown;
+  readonly circleTapped: ((bubble: number) => void) | null;
+}) {
+  if (voice === null) {
+    return (
+      <Circle key="person" names={null}>
+        <PersonIcon />
+      </Circle>
+    );
+  }
+  return (
+    <Circle
+      key={voice.letter ?? "unnamed"}
+      names={circleTapped === null ? null : { name: voice.name, tapped: () => circleTapped(id) }}
+    >
+      {voice.letter ?? "?"}
+    </Circle>
+  );
+}
+
 function Circle({
   names,
   children,
@@ -133,9 +152,8 @@ function Circle({
   );
 }
 
-const GLOWS: Arrival = { from: { opacity: 1 }, lasts: "--motion-glow", eases: "slowing" };
+const GLOWS: Arrival = { from: { opacity: 1 }, ...timed("--motion-glow", "slowing") };
 
-// A word or Voice name a correction just changed. It fades in quickly, and glows a little longer.
 function Corrected({ children }: { readonly children: ReactNode }) {
   const changed = useRef<HTMLSpanElement>(null);
   const glow = useRef<HTMLSpanElement>(null);
@@ -149,9 +167,8 @@ function Corrected({ children }: { readonly children: ReactNode }) {
   );
 }
 
-const PULSES: Timed = { lasts: "--motion-cue", eases: "gently" };
+const PULSES = timed("--motion-cue", "gently");
 
-// The Speaking cue, pulsing for as long as it shows.
 function SpeakingCue({ children }: { readonly children: ReactNode }) {
   const cue = useRef<HTMLSpanElement>(null);
   usePulsing(cue, "var(--cue-dim)", PULSES, true);
@@ -162,8 +179,6 @@ function SpeakingCue({ children }: { readonly children: ReactNode }) {
   );
 }
 
-// `words`, typing in as they come, or first shown whole unless `typesIn`. New words in place of old ones show as far as
-// the old had typed. Those at the places `corrected` glow.
 function Typed({
   words,
   typesIn,
@@ -174,49 +189,49 @@ function Typed({
   readonly corrected: readonly number[];
 }) {
   const text = words.join(" ");
-  const typed = useRef({ text, letters: typesIn ? 0 : text.length });
-  if (typed.current.text !== text) {
-    typed.current = { text, letters: Math.min(typed.current.letters, text.length) };
-  }
-  const [, redraw] = useState(0);
-  useLayoutEffect(() => {
-    const letterTime = motionTime("--motion-typing-letter");
-    const from = typed.current.letters;
-    if (letterTime === 0) {
-      typed.current = { text, letters: text.length };
-      redraw((count) => count + 1);
-      return;
-    }
-    // Fast enough that a burst has typed in within the catch-up time.
-    const perSecond = Math.max(1 / letterTime, (text.length - from) / motionTime("--motion-typing-catch-up"));
-    const start = clock.now();
-    const stop = clock.frames((now) => {
-      const letters = Math.min(text.length, from + (now - start) * perSecond);
-      typed.current = { text, letters };
-      redraw((count) => count + 1);
-      if (letters === text.length) {
-        stop();
-      }
-    });
-    return stop;
-  }, [text]);
-  const shown = Math.ceil(typed.current.letters);
+  const shown = useTyped(text, typesIn, typing);
   if (corrected.length === 0) {
     return text.slice(0, shown);
   }
-  let from = 0;
-  return words.map((word, index) => {
-    const start = from;
-    from += word.length + 1;
+  const startOf = (at: number) => words.slice(0, at).reduce((past, word) => past + word.length + 1, 0);
+  let drawnTo = 0;
+  const marked = corrected.flatMap((at) => {
+    const start = startOf(at);
     if (start >= shown) {
-      return null;
+      return [];
     }
-    const letters = word.slice(0, shown - start);
-    return (
-      <Fragment key={index}>
-        {index === 0 ? "" : " "}
-        {corrected.includes(index) ? <Corrected>{letters}</Corrected> : letters}
-      </Fragment>
-    );
+    const end = Math.min(shown, startOf(at + 1) - 1);
+    const before = text.slice(drawnTo, start);
+    drawnTo = end;
+    return [
+      <Fragment key={at}>
+        {before}
+        <Corrected>{text.slice(start, end)}</Corrected>
+      </Fragment>,
+    ];
   });
+  return (
+    <>
+      {marked}
+      {text.slice(drawnTo, shown)}
+    </>
+  );
+}
+
+function typing(from: number, to: number, typed: (letters: number) => void): () => void {
+  const letterTime = motionTime("--motion-typing-letter");
+  if (letterTime === 0) {
+    typed(to);
+    return () => undefined;
+  }
+  const perSecond = Math.max(1 / letterTime, (to - from) / motionTime("--motion-typing-catch-up"));
+  const start = clock.now();
+  const stop = clock.frames((now) => {
+    const letters = Math.min(to, from + (now - start) * perSecond);
+    typed(letters);
+    if (letters === to) {
+      stop();
+    }
+  });
+  return stop;
 }

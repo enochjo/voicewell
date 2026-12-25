@@ -1,15 +1,13 @@
-// What heads the Viewer's columns: the run's verdict by status, which filters its Errors; and which run and Clip it is.
 import { INK, MUTED, RULE, STATUS_COLOUR } from "./looks";
 import { clipsByCondition, STATUSES, type Status } from "./run_shown";
-import type { ViewerRun } from "./viewer_file";
+import type { ViewedClip, ViewedRun } from "./viewed_run";
 
-// The run's verdict, a pill per status counting its Errors, each a filter of the Errors listed and marked.
 export function StatusFilter({
   run,
   showing,
   setShowing,
 }: {
-  readonly run: ViewerRun;
+  readonly run: ViewedRun;
   readonly showing: ReadonlySet<Status>;
   readonly setShowing: (showing: ReadonlySet<Status>) => void;
 }) {
@@ -62,16 +60,14 @@ export function StatusFilter({
   );
 }
 
-// The title, saying the run's benchmark, with the run, the last run it is compared with and its Config under it; its
-// languages; and the picker of its Clips at the far end, the one named `place` picked; picking asks to `choose`.
 export function TitleRow({
   run,
-  place,
+  clip,
   choose,
 }: {
-  readonly run: ViewerRun;
-  readonly place: string;
-  readonly choose: (place: string) => void;
+  readonly run: ViewedRun;
+  readonly clip: ViewedClip;
+  readonly choose: (clip: ViewedClip) => void;
 }) {
   const benchmark = `${run.benchmark.charAt(0).toUpperCase()}${run.benchmark.slice(1)}`;
   return (
@@ -90,27 +86,31 @@ export function TitleRow({
       </span>
       <span style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 12, color: MUTED }}>
         Clip
-        <ClipPicker run={run} place={place} choose={choose} />
+        <ClipPicker run={run} clip={clip} choose={choose} />
       </span>
     </div>
   );
 }
 
-// The run's Clips to pick from, under their Condition, the one named `place` picked. Picking asks to `choose`.
 function ClipPicker({
   run,
-  place,
+  clip,
   choose,
 }: {
-  readonly run: ViewerRun;
-  readonly place: string;
-  readonly choose: (place: string) => void;
+  readonly run: ViewedRun;
+  readonly clip: ViewedClip;
+  readonly choose: (clip: ViewedClip) => void;
 }) {
   return (
     <select
       aria-label="Clip"
-      value={place}
-      onChange={(event) => choose(event.target.value)}
+      value={clip.name}
+      onChange={(event) => {
+        const chosen = run.clips.find(({ name }) => name === event.target.value);
+        if (chosen !== undefined) {
+          choose(chosen);
+        }
+      }}
       style={{
         appearance: "none",
         height: 32,

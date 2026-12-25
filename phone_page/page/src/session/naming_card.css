@@ -1,12 +1,9 @@
-/* The naming card (naming_card.tsx), pinned over the session. It stands left of the circle tapped and level with it, or
-   higher where the keyboard would cover its end. */
 @import "../look/tokens.css";
 
 .naming {
   position: fixed;
   inset: 0;
   z-index: var(--layer-over);
-  /* A tap beside the card reaches the veil. */
   pointer-events: none;
 }
 .naming-room {
@@ -18,7 +15,6 @@
   height: calc(var(--typed-bottom) - var(--typed-top));
   width: var(--naming-card);
 }
-/* Pushes the card down to the circle, but gives way where the card needs the room. */
 .naming-room::before {
   content: "";
   flex: 0 1 calc(var(--circle-top) - var(--typed-top));
@@ -31,7 +27,6 @@
   background: var(--surface);
   box-shadow: var(--over-shadow);
   pointer-events: auto;
-  /* A finger on it moves nothing under it. */
   touch-action: none;
 }
 .naming.shut .naming-card {
@@ -43,7 +38,6 @@
   font-size: var(--text-title);
   font-weight: var(--weight-strong);
 }
-/* Cut short, so the card fits above the keyboard. */
 .naming-said {
   display: -webkit-box;
   -webkit-box-orient: vertical;

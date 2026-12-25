@@ -1,23 +1,14 @@
-"""The translator's one fake, for a session's tests and the Benchmark's own: one fixed rule that is
-plainly not a translation, so no test leans on answers like a real translator's."""
-
 import asyncio
 
 from voicewell.session.bubbles.translator import Clause, ToTranslate, Translation
 from voicewell.shared.clock import Clock
 from voicewell.shared.desk_link import HaikuUse
 
-# The tokens each answer the fake gives is charged for, read and written.
 TOKENS_READ, TOKENS_WRITTEN = 1000, 200
-# What ends a clause of the fake's answers: a comma or anything that ends a sentence.
 _CLAUSE_ENDS = (",", ".", "?", "!")
 
 
 class FakeTranslator:
-    """A Translator answering one clause per comma or sentence end in capitals tagged with the Target language,
-    "[kor_Hang] GOOD MORNING,", as any `model`; each `delay` s later on `clock`, its tokens summed in
-    `used`; or failing each while `fails`. `requests` holds each Translation request, in order."""
-
     def __init__(
         self,
         clock: Clock,
@@ -34,7 +25,6 @@ class FakeTranslator:
 
     async def translate(self, request: ToTranslate) -> Translation | None:
         self.requests.append(request)
-        # Lets whatever else is asking ask meanwhile, as a real translator's wait would.
         await asyncio.sleep(0)
         await self._clock.sleep(self._delay)
         if self.fails:
@@ -50,6 +40,4 @@ class FakeTranslator:
         return Translation(clauses)
 
     def sent(self, request: ToTranslate) -> str:
-        """The request `request` whole, as the adapter's `sent` gives it: the model it is asked as and every word
-        asked."""
         return f"{self._model!r} {request!r}"

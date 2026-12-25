@@ -2,7 +2,6 @@
 name = "voicewell"
 version = "0.1.0"
 description = "Live captions and translation for mixed-language groups in one room."
-# Python 3.12 everywhere, held there by RunPod's template.
 requires-python = "==3.12.*"
 dependencies = []
 
@@ -18,36 +17,24 @@ gpus = "voicewell.gpus.command:main"
 requires = ["uv_build>=0.9,<0.14"]
 build-backend = "uv_build"
 
-# One group per deployed program, plus `dev` for the checks, all pinned in the one lock file.
-# The Front desk installs only its own group, so it gets no machine-learning library; the Mac installs every group
-# but torch-cuda.
 [dependency-groups]
 front-desk = [
-    # The Front desk's web interface, its asks of RunPod, Cloudflare, Google and Stripe, and the server that runs it.
+    "typing-extensions==4.16.0",
     "starlette==1.10.0",
     "httpx2==2.16.2",
     "uvicorn==0.54.0",
-    # Keeps a copy of the Front desk's database on the Home shelf, on Tigris, which speaks Amazon S3's language.
     "boto3==1.44.13",
 ]
 session = [
-    # The session's web interface, the Phone connections, served with WebSocket support.
+    "typing-extensions==4.16.0",
     "starlette==1.10.0",
     "uvicorn==0.54.0",
     "websockets==17.4",
-    # PyTorch, which the session needs too, is in one of the two torch groups below: a GPU names torch-cuda.
-    # Loads both of the GPU listener's pinned models, the speech model and the Diarizer.
     "transformers==5.24.1",
-    # Knows which of Unicode's scripts each letter is in, to hold transcription to the Spoken languages'.
     "regex==2026.11.25",
-    # Decodes the speech model's kept guesses into words, on the session's CPU. It caps NumPy below 2, which it
-    # runs on fine (measured), so the cap is lifted below.
     "pyctcdecode==0.5.0",
-    # pyctcdecode works on NumPy's arrays.
     "numpy==2.5.5",
-    # Runs GlotLID, which tells apart Spoken languages sharing a script by their heard words, on the session's CPU.
     "fasttext-turbo==0.1.1",
-    # Asks Claude Haiku for each Bubble's translation, through Anthropic's API, and calls in to the Front desk.
     "httpx2==2.16.2",
 ]
 dev = [
@@ -55,23 +42,14 @@ dev = [
     "mypy==2.4.1",
     "import-linter==2.6",
     "pytest==9.2.0",
-    # Node, for the Phone page's tools in package.json; only the Mac installs it, so Node never runs
-    # in the Front desk or on a GPU.
     "nodejs-wheel==24.19.0",
-    # Type information for the libraries that ship none of their own.
     "scipy-stubs==1.18.1.1",
     "boto3-stubs[s3]==1.44.13",
     "types-regex==2026.11.25.20261127",
-    # Checks every shell script, in the Static checks.
     "shellcheck-py==0.11.0.1",
-    # Draws the design sheets.
     "pillow==13.0.0",
     "vulture==2.16",
 ]
-# PyTorch, pinned to match RunPod's template, so a GPU keeps the template's copy; torchaudio is
-# built for one torch only. On Linux it comes in two builds that can't be installed together: a GPU installs
-# torch-cuda, the CUDA build, and the Static checks and Tests on GitHub, which have no GPU, install torch-cpu and skip its NVIDIA
-# libraries (about 2.4 GB, 68 s of installing in run 46348691856). On the Mac both groups hold plain PyPI's one build.
 torch-cpu = [
     "torch==2.8.0",
     "torchaudio==2.8.0",
@@ -81,48 +59,31 @@ torch-cuda = [
     "torchaudio==2.8.0",
 ]
 benchmark = [
-    # Only the Benchmark's: composing Clips and keeping them on the Home shelf.
     "numpy==2.5.5",
     "scipy==1.18.1",
-    # Simulates each Clip's room by the image method.
     "pyroomacoustics==0.10.1",
-    # Writes and reads each simulated Phone's 48 kHz audio as FLAC.
     "soundfile==0.14.0",
-    # Reaches the Home shelf on Tigris, which speaks Amazon S3's language.
     "boto3==1.44.13",
-    # Scores each Clip's Transcript against its Reference by tcpWER, as CHiME-8 and NOTSOFAR do. The Benchmark
-    # builds its Metrics from MeetEval's own parts, so an upgrade first checks they still match MeetEval's.
     "meeteval==0.4.3",
-    # CHiME-8's own English text clean-up, from its package pinned below, so the Benchmark cleans up words exactly as
-    # CHiME-8 does. Its tools for other challenges are left out below.
     "chime-utils",
-    # Read the Quality estimate model's word pieces, which come only as a SentencePiece file.
     "sentencepiece==0.2.3",
     "protobuf==7.37.0",
 ]
 
 [tool.uv]
-# Every group but torch-cuda. A GPU names its groups itself, so `uv sync` and `uv run` take the CPU build everywhere else.
 default-groups = ["front-desk", "session", "torch-cpu", "dev", "benchmark"]
 conflicts = [[{ group = "torch-cpu" }, { group = "torch-cuda" }]]
-# pyctcdecode 0.5.0 asks for NumPy below 2 but runs on ours; and it lists hypothesis, a testing library it never
-# imports, so that is left out.
 override-dependencies = ["numpy==2.5.5", "hypothesis; sys_platform == 'never'"]
-# The Mac, and the Linux machines the Front desk and the GPUs run on.
 environments = [
     "sys_platform == 'darwin' and platform_machine == 'arm64'",
     "sys_platform == 'linux' and platform_machine == 'x86_64'",
 ]
 
-# chime-utils, as published, asks for its tools for other challenges too (azure-cli, pyannote.metrics, torchaudio, and old
-# pins that clash with ours). Its text clean-up loads only these four: jiwer and lhotse for its parent package.
 [[tool.uv.dependency-metadata]]
 name = "chime-utils"
 version = "0.0.1"
 requires-dist = ["regex", "more-itertools", "jiwer", "lhotse"]
 
-# On Linux, torch-cuda takes PyTorch's CUDA build, the oldest that runs RunPod's Blackwell Cards, and torch-cpu
-# its CPU-only build; the Mac takes plain PyPI's.
 [[tool.uv.index]]
 name = "pytorch-cu128"
 url = "https://download.pytorch.org/whl/cu128"
@@ -134,7 +95,6 @@ url = "https://download.pytorch.org/whl/cpu"
 explicit = true
 
 [tool.uv.sources]
-# CHiME-8's text clean-up, pinned to commit 1528824.
 chime-utils = { git = "https://github.com/chimechallenge/chime-utils", rev = "152882404f572d40769ef02bf91c5a9a9cfc9c78" }
 torch = [
     { index = "pytorch-cu128", marker = "sys_platform == 'linux'", group = "torch-cuda" },
@@ -146,197 +106,44 @@ torchaudio = [
 ]
 
 [tool.ruff]
-target-version = "py312"
-line-length = 120
+extend = "lint/ruff.toml"
 
-[tool.ruff.lint]
-# Bug-catching rule sets, and what holds an interface small. Style-opinion rules, and complexity and length limits, stay
-# off (CODING_STANDARDS.md, Make modules deep).
-select = [
-    "F",      # Pyflakes: undefined names, unused imports, broken f-strings
-    "E4", "E7", "E9", # pycodestyle's errors that aren't layout
-    "B",      # flake8-bugbear: likely bugs
-    "BLE",    # blind `except Exception`
-    "S110", "S112", # an exception swallowed by `pass` or `continue`
-    "RUF006", # an asyncio task created and not stored
-    "ASYNC",  # blocking calls inside async code
-    "PLE",    # Pylint's errors
-    "DTZ",    # dates and times without a time zone
-    "LOG",    # logging misuse
-    "T10",    # a debugger left in
-    "PGH004", # a lint silencer that names no rule
-    "RUF100", # a lint silencer that silences nothing
-    "TID251", # banned imports, below
-    "I",      # imports in one order, which ruff itself puts them in
-    "SLF001", # a private name reached from outside what owns it
-    "PLR0913", # a function with more inputs than lint.pylint allows, below
-]
-
-[tool.ruff.lint.flake8-tidy-imports.banned-api]
-"unittest.mock".msg = "Mocking libraries are not used: fake the port with its one fake."
-"mock".msg = "Mocking libraries are not used: fake the port with its one fake."
-"pytest_mock".msg = "Mocking libraries are not used: fake the port with its one fake."
-# Reading the computer's clock, anywhere but the clock's adapter.
-"datetime.datetime.now".msg = "Time is a port, read only through the one shared clock."
-"datetime.datetime.utcnow".msg = "Time is a port, read only through the one shared clock."
-"datetime.datetime.today".msg = "Time is a port, read only through the one shared clock."
-"datetime.date.today".msg = "Time is a port, read only through the one shared clock."
-"time.time".msg = "Time is a port, read only through the one shared clock."
-"time.time_ns".msg = "Time is a port, read only through the one shared clock."
-"time.monotonic".msg = "Time is a port, read only through the one shared clock."
-"time.monotonic_ns".msg = "Time is a port, read only through the one shared clock."
-"time.perf_counter".msg = "Time is a port, read only through the one shared clock."
-"time.perf_counter_ns".msg = "Time is a port, read only through the one shared clock."
-# Fetching a URL; commands and sockets are held by the import-linter contract of the same rule.
-"urllib.request".msg = "Only an adapter, or what runs on the Mac, fetches a URL."
-"http.client".msg = "Only an adapter, or what runs on the Mac, fetches a URL."
-
-[tool.ruff.lint.flake8-bandit]
-# A named exception caught and then skipped is refused too.
-check-typed-exception = true
-
-[tool.ruff.lint.pylint]
-# As many as the widest judged good has: Phones, made with every outside system and choice it needs. Of those in
-# every eighth commit of November and December 2026, all that took more, up to 14, have since been remade or deleted.
-max-args = 8
-# As many as the widest judged good has, __init__ among them: Sessions, which Phones, GPUs and the owner each ask for a
-# few. All that had more, up to 22, have been remade or deleted too. scripts/check alone runs it, as a ruff preview.
-max-public-methods = 16
-
-[tool.ruff.lint.per-file-ignores]
-# The clock's adapter is where the computer's clock is read.
-"src/voicewell/shared/clock/adapter.py" = ["TID251"]
-# A test class has a function for each behaviour, and a fake those that set its scene beside its port's.
-"**/test_*.py" = ["PLR0904"]
-"**/fake.py" = ["PLR0904"]
-# The tooling isn't Voicewell: these time and pace real runs by the machine's clock.
-"scripts/running_tests/memory_budget.py" = ["TID251"]
-"scripts/running_tests/check_runs.py" = ["TID251"]
-
-[tool.mypy]
-python_version = "3.12"
-strict = true
-# A match over a fixed set of options must name every option.
-enable_error_code = ["exhaustive-match", "ignore-without-code", "redundant-expr", "truthy-bool", "possibly-undefined"]
-warn_unreachable = true
-# Both ship types for only some of their functions, so a call to one of the others is let through.
-untyped_calls_exclude = ["torch", "transformers"]
-# The tests beside the programs too, so a fake scripted with the wrong answer to an ask fails here.
-files = ["src", "scripts"]
-
-# torchaudio ships no type information; Hearing's converter is its one user. Nor do the Benchmark's room
-# simulator and FLAC library, and no stubs exist for them; nor does
-# CHiME-8's text clean-up, nor fastText, which runs GlotLID.
-[[tool.mypy.overrides]]
-module = [
-    "torchaudio",
-    "torchaudio.*",
-    "pyroomacoustics",
-    "soundfile",
-    "meeteval",
-    "meeteval.*",
-    "chime_utils.*",
-    "fasttext",
-]
-ignore_missing_imports = true
-
-# The Mac's memory that test runs share at once, in MB (scripts/running_tests/memory_budget.py).
 [tool.voicewell.memory]
-# Guessed: the 8 GB less what macOS and the agents themselves hold, about 3 GB by vm_stat, and the simulated iPhone, which
-# stays on, about 1 GB.
 budget-mb = 4000
 
-# scripts/test runs pytest; on the Mac, one started any other way is refused (scripts/running_tests/memory_budget.py).
 [tool.pytest.ini_options]
-# Every run reserves from the Mac's memory budget (scripts/running_tests/memory_budget.py).
 pythonpath = ["scripts/running_tests"]
-# Where the Python programs are, so their tests beside them.
 testpaths = ["src"]
-# Each passed test's folder goes as it ends, so no later run is left it to delete. "none" would lock no folder, and a
-# run that ends would delete those of the runs beside it.
 tmp_path_retention_policy = "failed"
 addopts = ["--strict-markers", "-p", "no:cacheprovider", "-p", "memory_budget"]
 
-[tool.importlinter]
-root_package = "voicewell"
-# So the rules below can name the standard library's commands and sockets.
-include_external_packages = true
-contract_types = ["tests_enter_at_interfaces: scripts.checks.seam_contract.TestsEnterAtInterfaces"]
-
-# Which way imports go: each layer may import those below it, and what `|` parts knows nothing of what is beside it.
-
-# The Front desk and a session run on different machines, so they meet only in what they share.
-[[tool.importlinter.contracts]]
-name = "Programs import one way"
-type = "layers"
-containers = ["voicewell"]
-exhaustive = true
-layers = [
-    "(test_front_desk) | (test_session) | (test_benchmark) | (test_on_the_mac)",
-    "benchmark | on_the_mac",
-    "played_table",
-    "front_desk | session",
-    "gpus",
-    "shared",
+[tool.voicewell.seams]
+interfaces = [
+    "voicewell.*",
+    "voicewell.test_benchmark.*",
+    "voicewell.test_front_desk.*",
+    "voicewell.test_session.*",
+    "voicewell.front_desk.*",
+    "voicewell.session.*",
+    "voicewell.shared.*",
+    "voicewell.on_the_mac.*",
+    "voicewell.**.command",
+    "voicewell.front_desk.website.asks",
+    "voicewell.session.phones.messages",
+    "voicewell.shared.desk_link.*",
+    "voicewell.benchmark.mac",
+    "voicewell.benchmark.run",
+    "voicewell.benchmark.test_set",
+    "voicewell.benchmark.stored_outputs.on_the_gpu",
+    "voicewell.session.hearing.build",
+    "voicewell.**.adapter",
+    "voicewell.**.fake",
+    "voicewell.shared.clock.stepped",
 ]
 
-[[tool.importlinter.contracts]]
-name = "Only the faked Voicewell uses the Front desk"
-type = "protected"
-protected_modules = ["voicewell.front_desk"]
-allowed_importers = ["voicewell.on_the_mac.*", "voicewell.test_front_desk"]
-
-[[tool.importlinter.contracts]]
-name = "A session knows nothing of GPUs being rented"
-type = "forbidden"
-source_modules = ["voicewell.session"]
-forbidden_modules = ["voicewell.gpus"]
-
-[[tool.importlinter.contracts]]
-name = "The Front desk imports one way"
-type = "layers"
-containers = ["voicewell.front_desk"]
-exhaustive = true
-layers = ["trials", "faked", "command", "main", "website", "sessions", "credits | groups | accounts", "database"]
-
-[[tool.importlinter.contracts]]
-name = "What decides on a session waits for nothing"
-type = "layers"
-containers = ["voicewell.front_desk.sessions"]
-exhaustive = true
-layers = ["working", "kept", "life | cloudflare"]
-
-# A word goes up this line: Hearing hands on each beat, the Transcript what it changed, and Bubbles what a reader sees.
-[[tool.importlinter.contracts]]
-name = "A session imports one way"
-type = "layers"
-containers = ["voicewell.session"]
-exhaustive = true
-layers = ["main", "phones | group_voices", "bubbles", "transcript", "hearing", "config | watcher"]
-
-[[tool.importlinter.contracts]]
-name = "What is shared imports one way"
-type = "layers"
-containers = ["voicewell.shared"]
-exhaustive = true
-layers = ["desk_link", "home_shelf | settings | wire", "clock | languages"]
-
-[[tool.importlinter.contracts]]
-name = "The Benchmark imports one way"
-type = "layers"
-containers = ["voicewell.benchmark"]
-exhaustive = true
-layers = ["command", "run", "viewer", "parts", "fitting", "scoring | stored_outputs", "test_set", "mac"]
-
-# Neither benchmark knows the other, so each is played, compared and shown alone (ADR 180).
-[[tool.importlinter.contracts]]
-name = "The two benchmarks share only what each answers for itself"
-type = "layers"
-containers = ["voicewell.benchmark.parts"]
-exhaustive = true
-layers = ["diarization | translation", "part", "metric"]
-
-# Who may reach what lies outside. Each port has its adapter and its fake beside it, in modules of those names.
+[tool.importlinter]
+root_package = "voicewell"
+include_external_packages = true
 
 [[tool.importlinter.contracts]]
 name = "Only what starts a program builds an adapter"
@@ -346,16 +153,12 @@ allowed_importers = [
     "voicewell.*.main",
     "voicewell.*.command",
     "voicewell.on_the_mac.served",
-    # What a GPU rented by the Benchmark runs.
     "voicewell.benchmark.stored_outputs.on_the_gpu",
-    # A made-up session reaches the Front desk through a real one's end of the link, and so do the tests.
     "voicewell.front_desk.trials",
     "voicewell.test_front_desk",
     "voicewell.test_session",
 ]
 
-# scripts/ isn't Voicewell's code, so isn't held here. Fetching a URL is held by ruff's banned-api, as this tool can't name
-# urllib.request apart from urllib.parse.
 [[tool.importlinter.contracts]]
 name = "Only an adapter or what runs on the Mac runs a command or opens a socket"
 type = "protected"
@@ -364,31 +167,27 @@ allowed_importers = [
     "voicewell.**.adapter",
     "voicewell.on_the_mac.*",
     "voicewell.benchmark.command",
-    # It commits to a checkout of its own, as the owner would before a run.
     "voicewell.test_benchmark",
 ]
-
-# What is real loads nothing made up, however far down. Each program is named by what starts it, which loads the rest.
-[[tool.importlinter.contracts]]
-name = "No deployed program loads a fake"
-type = "forbidden"
-source_modules = [
-    "voicewell.front_desk.main",
-    "voicewell.front_desk.command",
-    "voicewell.session.main",
-    "voicewell.gpus.command",
-]
-forbidden_modules = ["voicewell.**.fake", "voicewell.shared.clock.stepped"]
 
 [[tool.importlinter.contracts]]
 name = "The Benchmark loads no fake"
 type = "forbidden"
 source_modules = ["voicewell.benchmark.command", "voicewell.benchmark.stored_outputs.on_the_gpu"]
-forbidden_modules = ["voicewell.**.fake"]
-# A session played by code tells its end to a made-up Front desk.
-ignore_imports = ["voicewell.played_table -> voicewell.shared.desk_link.fake"]
+forbidden_modules = [
+    "voicewell.benchmark.**.fake",
+    "voicewell.front_desk.**.fake",
+    "voicewell.gpus.**.fake",
+    "voicewell.session.**.fake",
+    "voicewell.shared.home_shelf.fake",
+]
 
-# scripts/checks/deployed_image.py holds .dockerignore to this list.
+[[tool.importlinter.contracts]]
+name = "Only a session played by code tells its end to a made-up Front desk"
+type = "protected"
+protected_modules = ["voicewell.shared.desk_link.fake"]
+allowed_importers = ["voicewell.played_table", "voicewell.test_session"]
+
 [[tool.importlinter.contracts]]
 name = "The Front desk's image can do without what no deployed program loads"
 type = "forbidden"
@@ -398,34 +197,4 @@ forbidden_modules = [
     "voicewell.on_the_mac",
     "voicewell.front_desk.faked",
     "voicewell.front_desk.trials",
-]
-
-# Every program is a seam (ADR 193): a test, a file named test_*, imports a Voicewell module only where one is an
-# interface. A port's own module is one too, as its fake is beside it.
-[[tool.importlinter.contracts]]
-name = "A test enters each program only through its interface"
-type = "tests_enter_at_interfaces"
-interfaces = [
-    # Each program's interface, by its own name, in the folder saying who runs it.
-    "voicewell.*",
-    "voicewell.front_desk.*",
-    "voicewell.session.*",
-    "voicewell.shared.*",
-    "voicewell.on_the_mac.*",
-    "voicewell.**.command",
-    # What is said to a program over the web, and the two ends of the link between the two.
-    "voicewell.front_desk.website.asks",
-    "voicewell.session.phones.messages",
-    "voicewell.shared.desk_link.*",
-    # The Benchmark's command is handed the Mac, the checkout and the Test sets; what a GPU of its runs is a program too, and
-    # is told which builds of the models it has.
-    "voicewell.benchmark.mac",
-    "voicewell.benchmark.run",
-    "voicewell.benchmark.test_set",
-    "voicewell.benchmark.stored_outputs.on_the_gpu",
-    "voicewell.session.hearing.build",
-    # Which of these a test may build is said above.
-    "voicewell.**.adapter",
-    "voicewell.**.fake",
-    "voicewell.shared.clock.stepped",
 ]

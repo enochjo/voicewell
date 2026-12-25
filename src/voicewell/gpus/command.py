@@ -1,5 +1,3 @@
-"""scripts/gpus, on the Mac: lists, reads the log of and ends the GPUs rented on the RunPod account."""
-
 import argparse
 import asyncio
 import os
@@ -18,20 +16,15 @@ from voicewell.shared.settings import read_settings
 
 @dataclass(frozen=True)
 class GpusSettings:
-    """The key to the RunPod account."""
-
     runpod_api_key: str
 
 
 def main() -> None:
-    """Prints what scripts/gpus does with the words it was given. scripts/gpus reads the key from the Keychain."""
     key = read_settings(os.environ, GpusSettings).runpod_api_key
     print(asyncio.run(gpus_command(sys.argv[1:], RunPodAdapter(key), SystemClock())), end="")
 
 
 async def gpus_command(arguments: Sequence[str], runpod: RunPod, clock: Clock) -> str:
-    """What scripts/gpus prints, given its words after the command's name. Stops, saying why, when RunPod doesn't do as
-    asked."""
     parser = argparse.ArgumentParser(prog="scripts/gpus", description="The GPUs rented on the RunPod account.")
     subcommands = parser.add_subparsers(dest="subcommand", required=True)
     subcommands.add_parser("list", help="every GPU rented on the account")
@@ -74,8 +67,6 @@ def _listed(rented: list[RentedGpu], now: datetime) -> str:
 
 async def _ended(named: list[RentedGpu], runpod: RunPod) -> str:
     name = named[0].name
-    # Deliberately no override: ending a live session also means its Ending and the Host's Credits. A stopped one,
-    # such as one RunPod's scheduled stop stopped, is no longer live.
     if name.startswith(SESSIONS) and any(gpu.state is not GpuState.STOPPED for gpu in named):
         sys.exit(
             f"{name} is a session's GPU, so it is left running. Only the Front desk ends a session's GPU, because "

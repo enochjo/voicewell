@@ -1,5 +1,3 @@
-"""A pytest plugin of check_runs.py, beside it: says each failure in full as it happens, not at the end of the run."""
-
 import pytest
 
 

@@ -1,11 +1,5 @@
 # Coding standards
 
-What a reviewer checks by judgment. What a Static check wholly holds isn't here: `scripts/check` says the rule and the fix when it fails.
-
-Read the whole change for the **Must fix** rules first. A change that breaks one doesn't merge. A change that breaks a **Fix or explain** rule is fixed, or its pull request says why not. Report a breach only where you can point to the line.
-
-Write each breach you find in the pull request. If an earlier one lists the same kind, add "Found before: #N". The owner then has it made into a check.
-
 **Words.** A **module** hides a job behind its **interface**, which is all a caller must know to use it. A **port** is the interface to one outside system, such as Stripe or the clock. Its **adapter** reaches the real system, its **fake** stands in for it in tests, and its **Replay** answers from what the real one once said, for the Benchmark. A **program** is a whole with an interface of its own, such as the Front desk, a session, the Benchmark, a JS package, a command or a script; the modules inside one aren't programs. Product concepts use the words of `GLOSSARY.md`.
 
 ## Must fix
@@ -51,7 +45,7 @@ Write each breach you find in the pull request. If an earlier one lists the same
 **13. Use a token for the job it names.** A value in the Phone page's look comes from the token in `phone_page/page/src/look/tokens.css` named for that job, so that changing one job changes only that job. A job with no token gets a new one. Google's sign-in button keeps Google's own look.
 *Breach:* a token borrowed because its value happens to match.
 
-**14. Test a program through its interface, in one file beside it.** Its tests then show how it is used, and its inside stays free to change. Group each feature's tests together. Code kept for tests that isn't a fake is a program of its own (ADR 193).
+**14. Test a program through its interface, in one file or folder beside it.** Its tests then show how it is used, and its inside stays free to change. Group each feature's tests together. Code kept for tests that isn't a fake is a program of its own (ADR 193).
 *Breach:* a test filed with another program's; a name made public only for a test.
 
 **15. Fix breaches, never list them.** A list of known breaches only grows. The exception is one the owner has accepted, listed beside its check with the reason.

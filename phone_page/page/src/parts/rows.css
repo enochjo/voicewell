@@ -1,12 +1,9 @@
-/* A list of rows that open in place (rows.tsx). A row is the same height open or shut. */
 @import "../look/tokens.css";
 
 .rows {
   position: relative;
   isolation: isolate;
 }
-/* What parts one card from the next, on the one surface that holds both: the page between them and round their corners. It
-   lies under the rows, so covers none. */
 .cards-apart {
   position: relative;
   z-index: var(--layer-under);
@@ -57,7 +54,6 @@
   width: var(--icon);
   height: var(--icon);
 }
-/* Always as wide as its words in bold, so turning bold as it opens moves nothing. */
 .row-label {
   flex: none;
 }
@@ -72,8 +68,6 @@
 .row-head[aria-expanded="true"] > .row-label {
   font-weight: var(--weight-strong);
 }
-/* It takes the room left, so a change of value moves nothing. "Bahasa Indonesia" goes on two lines, close enough to keep
-   the row its height. At larger text sizes, a word too long goes under the label. Nothing is cut short. */
 .row-end {
   display: grid;
   flex: 1 0 auto;
@@ -92,7 +86,6 @@
 .row-end > * {
   margin-left: auto;
 }
-/* It stays at the row's end, wherever the value goes. */
 .row-fold {
   display: flex;
   align-items: center;
@@ -109,12 +102,14 @@
 .row-head[aria-expanded="true"] > .row-fold {
   transform: rotate(var(--turned-over));
 }
-/* Shut, what is under a row takes no room: it hangs just above where it opens, all of it cut off. */
 .row-under {
   position: relative;
 }
 .row-cut {
   overflow: hidden;
+}
+.row-held {
+  padding: var(--row-under-in);
 }
 .row-under[inert] > .row-cut {
   position: absolute;
@@ -126,10 +121,6 @@
 .row-under[inert] > .row-cut > .row-held {
   transform: translateY(var(--own-size));
 }
-.row-held {
-  padding: var(--row-under-in);
-}
-/* A main button here is no taller or rounder than the quiet ones. */
 .row-held .main-button {
   min-height: var(--button-quiet);
   border-radius: var(--quiet-r);
@@ -139,7 +130,6 @@
   flex-direction: column;
   gap: var(--space-s);
 }
-/* The line and the note that takes its place lie on each other, so the button under them stays put. */
 .row-line {
   display: grid;
 }
@@ -152,7 +142,6 @@
   color: var(--dim);
   font-size: var(--text-small);
 }
-/* Start's panel holds a tighter list. */
 .panel-leaf .row-head {
   min-height: var(--row-inside);
   font-size: var(--text-row-inside);

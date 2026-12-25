@@ -1,11 +1,11 @@
-// A session's Menu: a card of its choices, pulled out by a narrow tab in the page's right margin. The tab shows whether
-// the mic is on. Its look is menu.css.
-import { type ReactNode, type RefObject, useId, useRef, useState } from "react";
+import { type ReactNode, type Ref, useId, useRef, useState } from "react";
 import { creditsRow } from "../account/account";
-import { type MenuRow, type MenuShown, menuShown } from "../core/menu";
-import type { Place, PlaceOf } from "../core/place";
+import { type MenuShown, menuShown } from "../core/menu";
+import type { MenuRow, Place, PlaceOf } from "../core/place";
 import type { SignIn } from "../core/sign_in";
-import { type Timed, TURNS, useChanged, useFolds, useKeptUntilGone, useSent } from "../look/motion";
+import { useChanged } from "../look/hooks/changed";
+import { useSent } from "../look/hooks/sent";
+import { TURNS, timed, useFolds, useKeptUntilGone } from "../look/motion";
 import {
   BecomeMemberIcon,
   EndSessionIcon,
@@ -20,80 +20,147 @@ import { DangerButton, LanguageChoices, Switch } from "../parts/parts";
 import { RowSays, type RowShown, Rows } from "../parts/rows";
 import { usePage } from "../world/page_given";
 import { BecomeAMember } from "./become_a_member";
+import { usePull } from "./hooks/pull";
 import { InviteLink } from "./invitation";
-import { usePull } from "./pull";
+import { pullsOn } from "./pull";
 import type { Dimming } from "./veil";
 import "./menu.css";
 
-const SLIDES: Timed = { lasts: "--motion-fold", eases: "let-go" };
-// How far out, of 1, its arrow turns to point back; guessed.
+const SLIDES = timed("--motion-fold", "let-go");
 const HALFWAY = 0.5;
 
-/** The Menu, while `place` has one, then until it has slid away. `under` something else, it can't be reached. A finger
- * pulling it dims the page by `veil`. `gone` is called each time it is back in. */
+interface MenuKept {
+  readonly place: PlaceOf<"in_session">;
+  readonly shown: MenuShown;
+}
+
 export function Menu({
   place,
   under,
-  veil,
+  dimming,
   gone,
 }: {
   readonly place: Place;
   readonly under: boolean;
-  readonly veil: RefObject<Dimming | null>;
+  readonly dimming: Dimming;
   readonly gone: () => void;
 }) {
-  const { happened, signIn } = usePage();
+  const { happened } = usePage();
   const title = useId();
-  // Its tab and card, which move as one.
   const whole = useRef<HTMLDivElement>(null);
   const tab = useRef<HTMLButtonElement>(null);
-  const arrow = useRef<HTMLSpanElement>(null);
-  const card = useRef<HTMLDivElement>(null);
-  const upper = useRef<HTMLDivElement>(null);
-  const lower = useRef<HTMLDivElement>(null);
-  const held = useRef<HTMLDivElement>(null);
   const now = menuShown(place);
-  const [menu, slidAway] = useKeptUntilGone(place.kind === "in_session" && now !== null ? { place, shown: now } : null);
-  const leaves = now === null;
-  const out = now?.out === true;
-  // Whether any of it is out past the page's edge, so it casts a shadow.
+  const [menu, slidAway] = useKeptUntilGone<MenuKept>(
+    place.kind === "in_session" && now !== null ? { place, shown: now } : null,
+  );
+  const stands = standsAs(now);
+  const out = stands === "out";
   const [lifted, setLifted] = useState(out);
-  // Whether a finger has it past halfway; null while none pulls it.
   const [pulledPast, setPulledPast] = useState<boolean | null>(null);
   if (out && !lifted) {
     setLifted(true);
   }
-  const slides = useChanged(whole, "transform", SLIDES, [out, leaves], () => {
+  const slides = useChanged(whole, { look: "transform", ...SLIDES }, stands, () => {
     if (!out) {
       setLifted(false);
       gone();
     }
-    if (leaves) {
+    if (stands === "leaves") {
       slidAway();
     }
   });
-  usePull(whole, tab, {
-    able: !under && !leaves,
+  usePull(pullsOn, whole, tab, {
+    able: !under && stands !== "leaves",
     out,
     moved: (share) => {
       const width = whole.current?.offsetWidth ?? 0;
       slides.at(`translateX(${(1 - share) * width}px)`);
-      veil.current?.at(share);
+      dimming.at(share);
       setLifted(true);
       setPulledPast(share > HALFWAY);
     },
     letGo: (goesOut) => {
       slides.letGo();
-      veil.current?.letGo();
+      dimming.letGo();
       setPulledPast(null);
       happened({ kind: "menu_pulled", out: goesOut });
     },
   });
-  const pointsBack = pulledPast ?? out;
-  useChanged(arrow, "transform", TURNS, [pointsBack]);
-  const open = menu?.shown.open ?? null;
-  const folds = useFolds(open, { language: menu?.place.speaks ?? null });
-  // As a row opens, the card's middle stays put: its two ends keep their size and move apart.
+  if (menu === null) {
+    return null;
+  }
+  return (
+    <div className={under ? "menu under" : "menu"} inert={under || stands === "leaves"}>
+      <div
+        className={`menu-whole ${stands}${lifted ? " lifted" : ""}`}
+        role="dialog"
+        aria-modal={out ? true : undefined}
+        aria-labelledby={title}
+        ref={whole}
+      >
+        <MenuTab out={out} micOn={menu.shown.micOn} pointsBack={pulledPast ?? out} tab={tab} />
+        <MenuCard out={out} menu={menu} title={title} />
+      </div>
+    </div>
+  );
+}
+
+function standsAs(menu: MenuShown | null): "leaves" | "out" | "in" {
+  if (menu === null) {
+    return "leaves";
+  }
+  return menu.out ? "out" : "in";
+}
+
+function MenuTab({
+  out,
+  micOn,
+  pointsBack,
+  tab,
+}: {
+  readonly out: boolean;
+  readonly micOn: boolean;
+  readonly pointsBack: boolean;
+  readonly tab: Ref<HTMLButtonElement>;
+}) {
+  const { happened } = usePage();
+  const arrow = useRef<HTMLSpanElement>(null);
+  useChanged(arrow, { look: "transform", ...TURNS }, pointsBack);
+  return (
+    <button
+      type="button"
+      className="menu-tab"
+      aria-label="Menu"
+      aria-description={micOn ? "Mic on" : "Mic off"}
+      aria-expanded={out}
+      onClick={() => happened({ kind: "menu_pulled", out: !out })}
+      ref={tab}
+    >
+      <span className={micOn ? "menu-tab-shape mic-on" : "menu-tab-shape"}>
+        {micOn ? <TabMicIcon /> : <TabMicOffIcon />}
+        <span className={pointsBack ? "menu-arrow back" : "menu-arrow"} ref={arrow}>
+          <TabArrowIcon />
+        </span>
+      </span>
+    </button>
+  );
+}
+
+function MenuCard({
+  out,
+  menu: { place, shown },
+  title,
+}: {
+  readonly out: boolean;
+  readonly menu: MenuKept;
+  readonly title: string;
+}) {
+  const { happened, signIn } = usePage();
+  const card = useRef<HTMLDivElement>(null);
+  const upper = useRef<HTMLDivElement>(null);
+  const lower = useRef<HTMLDivElement>(null);
+  const held = useRef<HTMLDivElement>(null);
+  const folds = useFolds(shown.open, { language: place.speaks });
   const half = () => (card.current?.offsetHeight ?? 0) / 2;
   useSent(
     () => [
@@ -103,64 +170,31 @@ export function Menu({
     ],
     folds,
   );
-  if (menu === null) {
-    return null;
-  }
-  const { shown } = menu;
   return (
-    <div className={under ? "menu under" : "menu"} inert={under || leaves}>
-      <div
-        className={["menu-whole", ...(leaves ? ["leaves"] : out ? ["out"] : []), ...(lifted ? ["lifted"] : [])].join(
-          " ",
-        )}
-        role="dialog"
-        aria-modal={out ? true : undefined}
-        aria-labelledby={title}
-        ref={whole}
-      >
-        <button
-          type="button"
-          className="menu-tab"
-          aria-label="Menu"
-          aria-description={shown.micOn ? "Mic on" : "Mic off"}
-          aria-expanded={out}
-          onClick={() => happened({ kind: "menu_pulled", out: !out })}
-          ref={tab}
-        >
-          <span className={shown.micOn ? "menu-tab-shape mic-on" : "menu-tab-shape"}>
-            {shown.micOn ? <TabMicIcon /> : <TabMicOffIcon />}
-            <span className={pointsBack ? "menu-arrow back" : "menu-arrow"} ref={arrow}>
-              <TabArrowIcon />
-            </span>
-          </span>
-        </button>
-        <div className="menu-card" inert={!out} ref={card}>
-          <div className="menu-surface">
-            <div className="menu-upper" ref={upper} />
-            <div className="menu-between" />
-            <div className="menu-lower" ref={lower} />
-          </div>
-          <div className="menu-list">
-            <div className="menu-held" ref={held}>
-              <h2 className="made-name" id={title}>
-                {shown.group}
-              </h2>
-              <p className="menu-status">{shown.status}</p>
-              <Rows
-                open={open}
-                folds={folds}
-                tapped={(row) => happened(row === "mic" ? { kind: "mic_tapped" } : { kind: "menu_row_tapped", row })}
-                cards={[shown.rows.flatMap((row) => rowOf(row, menu.place, shown, signIn))]}
-              />
-            </div>
-          </div>
+    <div className="menu-card" inert={!out} ref={card}>
+      <div className="menu-surface">
+        <div className="menu-upper" ref={upper} />
+        <div className="menu-between" />
+        <div className="menu-lower" ref={lower} />
+      </div>
+      <div className="menu-list">
+        <div className="menu-held" ref={held}>
+          <h2 className="made-name" id={title}>
+            {shown.group}
+          </h2>
+          <p className="menu-status">{shown.status}</p>
+          <Rows
+            open={shown.open}
+            folds={folds}
+            tapped={(row) => happened(row === "mic" ? { kind: "mic_tapped" } : { kind: "menu_row_tapped", row })}
+            cards={[shown.rows.flatMap((row) => rowOf(row, place, shown, signIn))]}
+          />
         </div>
       </div>
     </div>
   );
 }
 
-// The row `name` of the Menu on `place`; none for Credits until the Account is known.
 function rowOf(
   name: MenuRow | "mic",
   place: PlaceOf<"in_session">,

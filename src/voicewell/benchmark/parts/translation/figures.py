@@ -1,17 +1,13 @@
-"""The Translation benchmark's Metrics, and its figures of a Clip and of a Condition as a run's results keep them: each a
-median and a worst, but a Clip's one Normalized erasure. No figure passes or fails."""
-
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
-from typing import Any
 
 import numpy as np
 
-from voicewell.benchmark.parts.metric import Judged, Metric, number_said, seconds_said
+from voicewell.benchmark.parts.metric import Figure, Judged, Metric, number_said, seconds_said
 from voicewell.benchmark.parts.part import ReadClause
 
 
-def _lower_is_better(name: str, meaning: str, said: Callable[[Any], str]) -> Metric:
+def _lower_is_better(name: str, meaning: str, said: Callable[[Figure], str]) -> Metric:
     judged = Judged({"median": "median", "worst": "worst"}, lambda value, _condition: value)
     return Metric(name, meaning, said, judged)
 
@@ -36,9 +32,6 @@ METRICS = (_LATENCY, _NORMALIZED_ERASURE, _QUALITY_ESTIMATE)
 
 @dataclass(frozen=True)
 class TranslationFigures:
-    """One Clip's figures of the Translation benchmark: its name; each of its Clauses' Latency, in seconds; its
-    Normalized erasure, None when no translation showed; and each Clause its reader was shown."""
-
     name: str
     latencies: tuple[float, ...]
     normalized_erasure: float | None
@@ -46,7 +39,6 @@ class TranslationFigures:
 
     @property
     def estimates(self) -> list[float]:
-        """The Quality estimate of each of its Clauses' forms shown, first and final, as far as estimated."""
         return [
             estimate
             for clause in self.clauses
@@ -54,8 +46,7 @@ class TranslationFigures:
             if estimate is not None
         ]
 
-    def written(self) -> dict[str, Any]:
-        """As a run's results keep it."""
+    def written(self) -> dict[str, object]:
         return {
             "name": self.name,
             _LATENCY.name: _median_and_worst(self.latencies, _MILLISECONDS),
@@ -64,8 +55,7 @@ class TranslationFigures:
         }
 
 
-def of_a_condition(clips: Sequence[TranslationFigures]) -> dict[str, Any]:
-    """Each Metric over a Condition's `clips`, a Clause weighing the same whichever Clip it is of."""
+def of_a_condition(clips: Sequence[TranslationFigures]) -> dict[str, object]:
     erasures = [clip.normalized_erasure for clip in clips if clip.normalized_erasure is not None]
     return {
         _LATENCY.name: _median_and_worst([seconds for clip in clips for seconds in clip.latencies], _MILLISECONDS),
@@ -76,13 +66,11 @@ def of_a_condition(clips: Sequence[TranslationFigures]) -> dict[str, Any]:
     }
 
 
-# The places figures are kept to: a Latency to the millisecond.
 _MILLISECONDS = 3
 _FOUR_PLACES = 4
 
 
-def _median_and_worst(figures: Sequence[float], places: int) -> dict[str, float | None]:
-    """The median and the worst, the highest, of `figures`, lower being better; neither when there are none."""
+def _median_and_worst(figures: Sequence[float], places: int) -> dict[str, Figure]:
     if not figures:
         return {"median": None, "worst": None}
     return {"median": round(float(np.median(figures)), places), "worst": round(max(figures), places)}

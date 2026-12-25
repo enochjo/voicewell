@@ -1,0 +1,362 @@
+import { describe, expect, test } from "vitest";
+import { conversationOn } from "./page/src/core/conversation";
+import { keeping } from "./page/src/core/kept";
+import { type PageStep, pageAfter, type WholePage } from "./page/src/core/whole_page";
+import {
+  answered,
+  aReceipt,
+  asking,
+  askingForTheMic,
+  bubbleOf,
+  connecting,
+  dropped,
+  earlyGuest,
+  endIt,
+  endOn,
+  feedOf,
+  followAsGuest,
+  followAsHost,
+  frontDesk,
+  guestChoosing,
+  guestJoining,
+  guestRecording,
+  guestsWayIn,
+  hostInSession,
+  hostJoining,
+  hostRecording,
+  hostStarting,
+  hostStartingUp,
+  hostsWayIn,
+  invitedOn,
+  inviteLink,
+  inviteOn,
+  isOver,
+  languagesTold,
+  letIn,
+  letInAgain,
+  memberOn,
+  opened,
+  openedAgain,
+  progressed,
+  putRight,
+  readyToRecord,
+  recording,
+  samsAccount,
+  samsPage,
+  seeAccount,
+  seeReceipt,
+  settingUpFor,
+  something,
+  start,
+  startAnswered,
+  startOn,
+  startUpOn,
+  statusOn,
+  tellingLanguage,
+  told,
+  trial,
+  wrongOn,
+  yours,
+} from "./played_page";
+
+describe("Joining a session", () => {
+  test("the Host's page is sent in once the session is ready, and one tap on Join session starts the mic", () => {
+    const started = hostStarting();
+    const begun = hostStartingUp();
+    const sentIn = hostJoining();
+    const ready = hostInSession();
+    const tapped = pageAfter(ready.page, { kind: "mic_tapped" });
+    const on = recording(tapped.page);
+
+    expect(started.effects).toEqual([
+      keeping({ key: "host-key-1", lastStart: { group: trial, speaks: "eng_Latn" } }),
+      asking(start),
+    ]);
+    expect(begun.effects).toMatchObject([keeping({ key: "host-key-1" }), asking(followAsHost), { kind: "later" }]);
+    expect(sentIn.effects).toEqual([connecting("host-key-1")]);
+    expect(ready.effects).toEqual([tellingLanguage("eng_Latn")]);
+    expect(startUpOn(ready.page, 0)).toEqual({ kind: "ready" });
+    expect(tapped.effects).toEqual([askingForTheMic]);
+    expect(on.effects).toMatchObject([{ kind: "tell_session", message: { kind: "tapped_to_record" } }]);
+    expect(startUpOn(on.page, 0)).toBeNull();
+    expect(startUpOn(pageAfter(on.page, { kind: "mic_tapped" }).page, 0)).toBeNull();
+  });
+
+  test("a Guest sees whose session it is and the phone's language, and joins with one tap", () => {
+    const page = opened(inviteLink, ["ko-KR"]);
+    const sentIn = guestJoining();
+    const invited = guestChoosing().page;
+    const open = pageAfter(invited, { kind: "invited_languages_tapped" }).page;
+    const changed = pageAfter(open, { kind: "speaks_chosen", language: "eng_Latn" }).page;
+    const joined = pageAfter(changed, { kind: "join_tapped" });
+
+    expect(page.effects).toContainEqual(asking(followAsGuest));
+    expect(sentIn.effects).toEqual([connecting("guest-key-1")]);
+    expect([page.page, sentIn.page, invited].map((page) => startUpOn(page, 0))).toEqual([null, null, null]);
+    expect(invitedOn(invited)).toEqual({ group: "Book club", speaks: "한국어", choosing: false, problem: null });
+    expect(invitedOn(open)).toMatchObject({ choosing: true });
+    expect(invitedOn(changed)).toMatchObject({ speaks: "English", choosing: false });
+    expect(joined.effects).toEqual([tellingLanguage("eng_Latn"), askingForTheMic]);
+    expect(invitedOn(joined.page)).toBeNull();
+  });
+
+  test("a phone whose language Voicewell doesn't read can't join until one is chosen", () => {
+    const { page } = guestChoosing(["xx-XX"]);
+    const chosen = pageAfter(page, { kind: "speaks_chosen", language: "eng_Latn" }).page;
+
+    expect(invitedOn(page)).toMatchObject({ problem: something });
+    expect(invitedOn(chosen)).toMatchObject({ speaks: "English", problem: null });
+  });
+
+  test("the Host's page opened again goes back to its start, or offers Start once the session is over", () => {
+    const kept = { key: "host-key-1" };
+    const reopened = samsPage(["en-GB"], kept);
+    const before = progressed(hostStartingUp().page, settingUpFor("setting_up", 180, 50), 50).page;
+
+    const waiting = progressed(reopened, settingUpFor("setting_up", 180, 50), 50).page;
+    const over = progressed(reopened, isOver);
+
+    expect(opened(frontDesk, ["en-GB"], kept).effects).toContainEqual(asking(followAsHost));
+    expect(startUpOn(waiting, 60)).toEqual(startUpOn(before, 60));
+    expect(inviteOn(waiting).link).toBe(inviteLink);
+    expect(progressed(waiting, hostsWayIn).effects).toEqual([connecting("host-key-1")]);
+    expect(startOn(over.page)).toMatchObject({ problem: null, button: { ready: true } });
+  });
+
+  test("a Guest who joins late sees all that was said before at once", () => {
+    const sending = told(readyToRecord().page, [
+      languagesTold(["eng_Latn"], "joined", null, true),
+      bubbleOf(1, 1, ["좋은"]),
+      bubbleOf(2, 2, ["아침"]),
+    ]).page;
+    const here = told(sending, [languagesTold(["eng_Latn", "kor_Hang"], "joined", "kor_Hang", true)]).page;
+
+    expect(conversationOn(sending.place)).toBeNull();
+    expect(feedOf(conversationOn(here.place)).slice(0, 2)).toEqual(["좋은", "아침"]);
+  });
+});
+
+describe("Losing the connection", () => {
+  test("a page whose connection drops says so and gets back in by itself, needing a tap only for the mic", () => {
+    const korean = languagesTold(["kor_Hang"], "joined", "kor_Hang", true);
+    const shown = told(guestRecording(), [bubbleOf(1, 1, ["좋은"]), korean]).page;
+
+    const away = dropped(shown);
+    const notYet = progressed(away.page, settingUpFor("setting_up", 180, 200));
+    const sentIn = progressed(notYet.page, guestsWayIn);
+    const again = progressed(dropped(sentIn.page).page, guestsWayIn);
+    const letIn = told(again.page, [letInAgain]);
+    const back = told(letIn.page, [bubbleOf(1, 1, ["좋은", "아침"]), bubbleOf(2, 2, ["안녕"]), korean]).page;
+
+    expect(away.effects).toEqual([
+      { kind: "let_go", connection: "text" },
+      { kind: "let_go", connection: "audio" },
+      asking(followAsGuest, 2),
+      expect.objectContaining({ kind: "later" }),
+    ]);
+    expect(notYet.effects).toEqual([asking(followAsGuest, 2)]);
+    for (const { page } of [away, notYet, sentIn, again]) {
+      expect(startUpOn(page, 200)).toMatchObject({ kind: "filling", cancellable: false });
+      expect(statusOn(page, 200)).toBe(statusOn(away.page, 200));
+      expect(statusOn(page, 200)).not.toBe(statusOn(hostStartingUp().page));
+    }
+    expect(sentIn.effects).toEqual([connecting("guest-key-1")]);
+    expect(letIn.effects).toEqual([tellingLanguage("kor_Hang")]);
+    expect(startUpOn(letIn.page, 200)).toBeNull();
+    expect(feedOf(conversationOn(back.place)).slice(0, 2)).toEqual(["좋은 아침", "안녕"]);
+    expect(wrongOn(back)).toEqual(["mic"]);
+    expect(putRight(back).effects).toEqual([askingForTheMic]);
+    const quiet = progressed(dropped(readyToRecord().page).page, guestsWayIn);
+    expect(wrongOn(told(quiet.page, [letInAgain]).page)).toEqual([]);
+  });
+
+  test("a phone that had yet to join stays on You're invited or gets Join session again", () => {
+    const invited = dropped(guestChoosing().page).page;
+    const host = progressed(dropped(hostInSession().page).page, hostsWayIn).page;
+
+    expect(invitedOn(invited)).toMatchObject({ group: "Book club" });
+    expect(startUpOn(told(host, [letIn]).page, 0)).toEqual({ kind: "ready" });
+  });
+
+  test("a session that ended while the phone was away says so, on Start for its Host", () => {
+    const hosts = progressed(dropped(hostRecording().page).page, isOver).page;
+    const guests = progressed(dropped(guestRecording()).page, isOver).page;
+
+    expect(startOn(hosts).problem).toEqual(something);
+    expect(endOn(guests).line).toBe(endOn(told(guestRecording(), [{ kind: "session_ended" }]).page).line);
+  });
+});
+
+describe("Waiting", () => {
+  test("cancelling a start goes back to Start, and stops the start and its billing", () => {
+    const startingUp = progressed(hostStartingUp().page, settingUpFor("setting_up", 180, 10), 10).page;
+
+    const cancelled = pageAfter(startingUp, { kind: "cancel_tapped" });
+    const confirmed = pageAfter(cancelled.page, answered(endIt, { kind: "billing_stopped" }));
+
+    expect(startUpOn(startingUp, 20)).toMatchObject({ cancellable: true });
+    expect(cancelled.effects).toContainEqual(asking(endIt));
+    expect(pageAfter(hostJoining().page, { kind: "cancel_tapped" }).effects).toEqual([
+      { kind: "let_go", connection: "text" },
+      asking(endIt),
+    ]);
+    expect(startOn(cancelled.page)).toMatchObject({
+      problem: something,
+      button: { kind: "start", ready: false },
+    });
+    expect(startOn(confirmed.page)).toMatchObject({
+      problem: null,
+      button: { kind: "start", ready: true },
+    });
+  });
+
+  test("a Cancel or End that doesn't reach the Front desk is asked again until it does, so billing stops", () => {
+    const cancelled = pageAfter(hostStartingUp().page, { kind: "cancel_tapped" }).page;
+    const ended = pageAfter(hostRecording().page, { kind: "end_confirmed" });
+
+    for (const page of [cancelled, ended.page]) {
+      const unreached = pageAfter(page, answered(endIt, null));
+      expect(unreached).toEqual({ page, effects: [asking(endIt, 2)] });
+    }
+  });
+
+  test("a Cancel that overtakes its start is asked again once the start is answered, so it never runs unseen", () => {
+    const starting = hostStarting().page;
+    const cancelled = pageAfter(starting, { kind: "cancel_tapped" });
+    const stopped = pageAfter(cancelled.page, answered(endIt, { kind: "billing_stopped" }));
+    const heard = stopped.page;
+    const another = pageAfter(heard, { kind: "start_tapped", key: "host-key-2", at: 9 }).page;
+
+    expect(startUpOn(starting, 0)).toMatchObject({ kind: "filling", cancellable: true });
+    expect(cancelled.effects).toEqual([asking(endIt)]);
+    expect(startOn(heard)).toMatchObject({ problem: null, button: { ready: true } });
+    for (const page of [cancelled.page, heard, another]) {
+      for (const answer of [yours(true), null]) {
+        expect(startAnswered(page, answer)).toEqual({ page, effects: [asking(endIt)] });
+      }
+    }
+    expect(openedAgain(frontDesk, hostStarting(), cancelled, stopped).effects).toContainEqual(asking(followAsHost));
+  });
+
+  test("a Host's page opened again in a live session offers no Cancel, which would end it for everyone", () => {
+    const reopened = samsPage(["en-GB"], { key: "host-key-1" });
+    const live = progressed(reopened, hostsWayIn).page;
+    const waited = progressed(progressed(reopened, settingUpFor("setting_up", 180, 50), 50).page, hostsWayIn).page;
+
+    expect(startUpOn(live, 60)).toMatchObject({ kind: "filling", cancellable: false });
+    expect(startUpOn(waited, 60)).toMatchObject({ kind: "filling", cancellable: true });
+  });
+
+  test("a start whose answer is lost is found again, or Start says it never began", () => {
+    const lost = startAnswered(hostStarting().page, null);
+    const found = progressed(lost.page, settingUpFor("renting", 180, 5), 5).page;
+    const never = progressed(lost.page, isOver).page;
+
+    expect(lost.effects).toEqual([asking(followAsHost, 2)]);
+    expect(startUpOn(lost.page, 0)).toMatchObject({ kind: "filling", cancellable: true });
+    expect(progressed(lost.page, null)).toEqual(lost);
+    expect(startUpOn(found, 5)).toMatchObject({ kind: "filling", cancellable: true });
+    expect(statusOn(lost.page)).not.toBe(statusOn(found));
+    expect(startOn(never)).toMatchObject({ problem: something });
+  });
+
+  test("a page opened again before its start was answered gets back to that start, and can cancel it", () => {
+    const starting = hostStarting();
+    const lost = startAnswered(starting.page, null);
+    const reopened = openedAgain(frontDesk, starting, lost);
+    const signedIn = pageAfter(reopened.page, answered(seeAccount, samsAccount())).page;
+    const found = progressed(signedIn, settingUpFor("renting", 180, 5), 5).page;
+
+    expect(reopened.effects).toContainEqual(asking(followAsHost));
+    expect(startUpOn(found, 5)).toMatchObject({ kind: "filling", cancellable: true });
+    expect(pageAfter(found, { kind: "cancel_tapped" }).effects).toEqual([asking(endIt)]);
+    expect(startOn(progressed(signedIn, isOver).page)).toMatchObject({ problem: null, button: { ready: true } });
+  });
+
+  test("a session told as failed or over isn't told again as the page is opened again, and one still going is found", () => {
+    const starting = hostStarting();
+    const begun = startAnswered(starting.page, yours(true));
+    const failed = progressed(begun.page, { kind: "start_failed", why: "Starting a session needs $0.14 of Credits." });
+    const busy = startAnswered(starting.page, { kind: "all_rooms_busy" });
+    const ended = pageAfter(hostRecording().page, { kind: "end_confirmed" });
+    const receiptCame = pageAfter(ended.page, answered(seeReceipt, aReceipt));
+    const joined = startAnswered(starting.page, yours(false));
+    const guests = told(progressed(joined.page, guestsWayIn).page, [letIn, { kind: "session_ended" }]);
+    const another = pageAfter(samsPage(), { kind: "start_tapped", key: "host-key-2", at: 0 });
+    const followed = (...steps: readonly PageStep[]) =>
+      openedAgain(frontDesk, starting, ...steps).effects.flatMap((effect) =>
+        effect.kind === "ask_front_desk" && effect.asked.kind === "follow_start" ? [effect.asked.key] : [],
+      );
+
+    expect(startOn(failed.page).problem).toEqual(something);
+    expect(startOn(openedAgain(frontDesk, starting, begun, failed).page).problem).toBeNull();
+    expect([followed(begun, failed), followed(busy), followed(joined, guests)]).toEqual([[], [], []]);
+    expect([followed(begun, ended), followed(begun, ended, receiptCame)]).toEqual([["host-key-1"], []]);
+    expect(followed(begun, another, failed)).toEqual(["host-key-2"]);
+  });
+
+  test("how far a start has got never goes back", () => {
+    const filledOn = (page: WholePage, at: number) => {
+      const shown = startUpOn(page, at);
+      return shown?.kind === "filling" ? shown.filled : Number.NaN;
+    };
+    const tapped = hostStartingUp().page;
+    const slower = progressed(tapped, settingUpFor("renting", 600, 1), 60).page;
+    const quicker = progressed(slower, settingUpFor("setting_up", 90, 2), 62).page;
+    const sentIn = progressed(quicker, hostsWayIn, 64).page;
+
+    expect(filledOn(tapped, 60)).toBeCloseTo(1 / 3);
+    expect(filledOn(slower, 60)).toBeCloseTo(1 / 3);
+    expect(filledOn(quicker, 62)).toBeGreaterThan(filledOn(slower, 62));
+    expect(filledOn(sentIn, 64)).toBeGreaterThanOrEqual(filledOn(quicker, 64));
+  });
+});
+
+describe("An early Guest", () => {
+  test("waits as the Host does but can't cancel, then taps once more to start the mic", () => {
+    const early = earlyGuest();
+    const waiting = pageAfter(early.page, { kind: "join_tapped" });
+    const settingUp = progressed(waiting.page, settingUpFor("setting_up", 200, 10, false), 10);
+    const sentIn = progressed(settingUp.page, guestsWayIn, 20);
+    const ready = told(sentIn.page, [letIn]);
+    const tapped = pageAfter(ready.page, { kind: "mic_tapped" });
+
+    expect(invitedOn(early.page)).toMatchObject({ group: "Book club", speaks: "한국어", problem: null });
+    expect(startUpOn(early.page, 1)).toBeNull();
+    expect(early.effects).toEqual([asking(followAsGuest, 2)]);
+    expect(waiting.effects).toEqual([]);
+    const waits = [waiting.page, settingUp.page, sentIn.page];
+    for (const page of waits) {
+      expect(startUpOn(page, 20)).toMatchObject({ kind: "filling", cancellable: false });
+    }
+    expect(new Set(waits.map((page) => statusOn(page, 20))).size).toBe(3);
+    expect(startUpOn(ready.page, 30)).toEqual({ kind: "ready" });
+    expect(tapped.effects).toEqual([tellingLanguage("kor_Hang"), askingForTheMic]);
+    expect(startUpOn(tapped.page, 30)).toBeNull();
+  });
+
+  test("who tapped Start session for a Group already starting one waits at once, and can't cancel it", () => {
+    const joined = startAnswered(hostStarting().page, yours(false));
+
+    expect(joined.effects).toContainEqual(keeping({ key: "guest-key-1" }));
+    expect(startUpOn(joined.page, 0)).toMatchObject({ kind: "filling", cancellable: false });
+  });
+
+  test("whose Host ends the session while it starts, or whose start fails, is told which", () => {
+    const early = earlyGuest().page;
+    const waiting = pageAfter(early, { kind: "join_tapped" }).page;
+
+    const over = [early, waiting].map((page) => progressed(page, isOver).page);
+    const couldNotStart = progressed(waiting, { kind: "start_failed", why: "No GPU is free right now." }).page;
+    const opensLate = progressed(opened(inviteLink, ["ko-KR"]).page, isOver).page;
+
+    for (const page of [...over, couldNotStart, opensLate]) {
+      expect(endOn(page)).toEqual({ line: something, receipt: null });
+      expect(memberOn(page)).toBeNull();
+    }
+    const gone = over.map((page) => endOn(page));
+    const [failed, late] = [endOn(couldNotStart), endOn(opensLate)];
+    expect(gone[0]).toEqual(gone[1]);
+    expect(new Set([gone[0], failed, late].map((end) => end?.line)).size).toBe(3);
+  });
+});

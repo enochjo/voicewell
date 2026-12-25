@@ -1,5 +1,3 @@
-// The Phone page hears its sizes change in one place, phone_page/page/src/world/visible_height.ts, held by biome.jsonc: layout
-// places everything by the --visible-height it sets.
 language js
 
 or {
@@ -10,8 +8,5 @@ or {
   JsStringLiteralExpression() as $name where { $name <: r"[\"'](?:resize|orientationchange)[\"']" },
   JsxAttribute(name=$name) where { $name <: r"onResize" }
 } as $heard where {
-  register_diagnostic(
-    span=$heard,
-    message="The page hears its sizes change only in phone_page/page/src/world/visible_height.ts, which gives the style sheets --visible-height. Two listeners placing things by a size disagree as Safari's controls change, and cut something off (#1225). Place this in a style sheet, by --visible-height and ordinary layout."
-  )
+  register_diagnostic(span=$heard, message="The page hears its sizes change only in phone_page/page/src/world/visible_height.ts, which gives the style sheets --visible-height. Two listeners placing things by a size disagree as Safari's controls change, and cut something off (#1225). Place this in a style sheet, by --visible-height and ordinary layout.")
 }

@@ -1,19 +1,13 @@
-# Merging to main deploys the Front desk, even while sessions are live: the new Front desk reloads them from its
-# database and catches up their charges.
-# GitHub holds only FLY_API_TOKEN, a key that can deploy the Front desk's app and nothing else; the Front desk's
-# settings and secrets stay on Fly, kept up to date from the owner's Mac by scripts/accounts set-up.
 name: Deploy the Front desk
 
 on:
   push:
     branches: [main]
 
-# One deploy at a time, in merge order; of several merges waiting behind a deploy, only the newest runs.
 concurrency:
   group: deploy-front-desk
   cancel-in-progress: false
 
-# It reads the repository, and its own past runs to find the last deploy.
 permissions:
   contents: read
   actions: read
@@ -21,17 +15,12 @@ permissions:
 jobs:
   deploy:
     runs-on: ubuntu-24.04
-    # A deploy takes a minute or two; GitHub stops one still running after five.
     timeout-minutes: 5
     env:
       FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
     steps:
       - uses: actions/checkout@v7.0.1
 
-      # Documents change nothing the Front desk runs (scripts/what-changed), so a merge of only documents since the last
-      # deploy deploys nothing. The last run that passed deployed, or found only documents changed since one that did;
-      # a run replaced while waiting behind a deploy did neither, so a merge it held is never skipped. The steps after
-      # this run only for a deploy: that condition is written once, as &deploying, and named as *deploying after.
       - name: Find whether only documents changed since the last deploy
         id: changed
         env:
@@ -58,7 +47,6 @@ jobs:
           echo "APP=$(source scripts/shared_shell/accounts.sh && front_desk_app)" >> "$GITHUB_ENV"
           flyctl deploy --build-only --push --remote-only --image-label "$GITHUB_SHA"
 
-      # One machine only, so the old and new Front desks never run side by side.
       - name: Deploy the image, failing if the Front desk doesn't come up
         if: *deploying
         run: flyctl deploy --ha=false --image "registry.fly.io/$APP:$GITHUB_SHA"

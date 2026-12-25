@@ -1,51 +1,37 @@
-"""One benchmark's Clips across the four Conditions of the 2×2, each played by this checkout's code and scored as the benchmark
-scores it."""
-
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, replace
-from typing import Any
 
 from voicewell.benchmark.mac import Mac
 from voicewell.benchmark.mac.players import played_in_parallel
-from voicewell.benchmark.parts.metric import counted
+from voicewell.benchmark.parts.metric import counted, scores_of
 from voicewell.benchmark.parts.part import Benchmark, Figures, ToPlay
 from voicewell.benchmark.scoring import score
 from voicewell.benchmark.stored_outputs.on_shelf import StoredModelOutputsOnShelf
 from voicewell.benchmark.stored_outputs.transcripts import Transcripts
 from voicewell.benchmark.test_set import Clip, KeptTestSets
-from voicewell.benchmark.viewer.kept import ViewerClip, ViewerFile, viewed
+from voicewell.benchmark.viewer.kept import ClipPlay, ViewerClip, ViewerFile, viewed
 from voicewell.session.bubbles.translator import Translator
 from voicewell.session.config import Config
 
-# A clip player's seconds per second of audio once warm, 3 at a time on the owner's Mac with Haiku answering: measured
-# 0.027 playing the Test set's 10 Clips in their 4 Conditions, 2,339 s of audio, in 21 s (#958).
 _SECONDS_A_PLAYED_SECOND = 0.027
-# A run expected past this many seconds is warned of; past 30 s by a little more than a clip player's share. Guessed.
 _ABOUT_30_S = 33
 
 
 @dataclass(frozen=True)
-class _ClipPlay:
-    """A Clip as one Condition plays it, `clip` being heard by that Condition's Phones alone, under a name alike in every run and
-    unlike any other's."""
-
-    condition: str
-    name: str
-    clip: Clip
+class PlayedRun:
+    results: Mapping[str, object]
+    viewer_file: ViewerFile
+    said: tuple[str, ...]
 
 
 @dataclass(frozen=True)
-class Prepared:
-    """A run of `benchmark` ready to play each of `plays`."""
-
-    benchmark: Benchmark[Any]
+class Prepared[F: Figures]:
+    benchmark: Benchmark[F]
     run: ToPlay
-    plays: tuple[_ClipPlay, ...]
+    plays: tuple[ClipPlay, ...]
 
     def expected(self) -> str:
-        """How long playing it should take, in a line, and in a second one if that is long."""
         audio = [play.clip.seconds() for play in self.plays]
-        # As long as the busiest player, each playing its share or one whole.
         busiest = max(sum(audio) / self.run.config.how_a_run_plays.players, max(audio))
         expected_s = round(_SECONDS_A_PLAYED_SECOND * busiest)
         said = (
@@ -56,50 +42,42 @@ class Prepared:
             return said
         return f"{said}\nThis run is expected to take about {expected_s} s, over about 30 s: it plays anyway."
 
-    def played(self) -> tuple[dict[str, Any], ViewerFile]:
-        """Every Clip played and scored in each Condition: the run's results, and its Viewer file. Raises Stopped if a Clip
-        won't replay."""
+    def played(self) -> PlayedRun:
         config, benchmark, how = self.run.config, self.benchmark, self.run.config.how_a_run_plays
         playing = benchmark.playing(self.run)
         plays = {play.name: play for play in self.plays}
 
-        async def played(name: str, translator: Translator) -> tuple[Figures, ViewerClip]:
+        async def played(name: str, translator: Translator) -> tuple[F, ViewerClip]:
             play = plays[name]
-            clip = play.clip
-            told = await playing.play(clip, translator)
-            scored = score(told, clip)
-            figures: Figures = benchmark.figures(clip, told, scored)
-            time_limit = config.translation.time_limit_seconds
-            return figures, viewed(clip, play.condition, name, told, scored, time_limit)
+            told = await playing.play(play.clip, translator)
+            scored = score(told, play.clip)
+            figures = benchmark.figures(play.clip, told, scored)
+            return figures, viewed(play, told, scored, config.translation.time_limit_seconds)
 
         every = played_in_parallel(
             list(plays), how.players, how.clips_a_player_plays_at_once, playing.translator, played
         )
-        # The benchmark's own work once all have played is done here, outside the forked players.
-        figures, kept_besides = playing.finished([theirs for theirs, _ in every])
-        by_condition: dict[str, list[Figures]] = {}
-        for play, theirs in zip(self.plays, figures, strict=True):
+        finished = playing.finished([theirs for theirs, _ in every])
+        by_condition: dict[str, list[F]] = {}
+        for play, theirs in zip(self.plays, finished.figures, strict=True):
             by_condition.setdefault(play.condition, []).append(theirs)
         results = {
             "conditions": [
                 {"condition": name, "clips": [clip.written() for clip in clips], **benchmark.condition(clips)}
                 for name, clips in by_condition.items()
             ],
-            **kept_besides,
+            **finished.kept_besides,
         }
-        return results, ViewerFile(
-            tuple(self._with_figures(clip, theirs) for (_, clip), theirs in zip(every, figures, strict=True))
-        )
+        clips = (self._with_figures(clip, theirs) for (_, clip), theirs in zip(every, finished.figures, strict=True))
+        return PlayedRun(results, ViewerFile(tuple(clips)), finished.said)
 
-    def _with_figures(self, clip: ViewerClip, figures: Figures) -> ViewerClip:
-        written = figures.written()
-        shown = (metric.shown(written) for metric in self.benchmark.metrics.every)
+    def _with_figures(self, clip: ViewerClip, figures: F) -> ViewerClip:
+        scores = scores_of(figures.written())
+        shown = (metric.shown(scores) for metric in self.benchmark.metrics.every)
         return replace(clip, metrics=tuple(each for each in shown if each is not None), clauses=figures.clauses)
 
 
-def prepared(mac: Mac, test_sets: KeptTestSets, benchmark: Benchmark[Any], config: Config) -> Prepared:
-    """`benchmark` ready to play `config`, its Clips and their Stored model outputs copied onto `mac`. Raises Stopped for no
-    Test set, or a Clip with no Stored model outputs heard with today's models."""
+def prepared[F: Figures](mac: Mac, test_sets: KeptTestSets, benchmark: Benchmark[F], config: Config) -> Prepared[F]:
     clips = test_sets.clips(benchmark.metrics.identity.source)
     stored_outputs = StoredModelOutputsOnShelf(mac)
     stored_outputs.copy_every(clips)
@@ -107,14 +85,12 @@ def prepared(mac: Mac, test_sets: KeptTestSets, benchmark: Benchmark[Any], confi
     return Prepared(benchmark, run, _in_every_condition(clips))
 
 
-def _in_every_condition(clips: Sequence[Clip]) -> tuple[_ClipPlay, ...]:
-    """Each of `clips` in each of its Conditions, by its Speakers and then how many Phones hear it, its first alone or all of
-    them."""
+def _in_every_condition(clips: Sequence[Clip]) -> tuple[ClipPlay, ...]:
     plays = []
     for clip in clips:
         speakers = len({turn.speaker for turn in clip.reference})
         for heard in (clip.heard_by_first_phone_alone(), clip):
             phones = counted(len(heard.phones), "phone")
             condition = f"{counted(speakers, 'speaker')} heard by {phones}"
-            plays.append((speakers, len(heard.phones), _ClipPlay(condition, f"{clip.name}, {phones}", heard)))
+            plays.append((speakers, len(heard.phones), ClipPlay(condition, f"{clip.name}, {phones}", heard)))
     return tuple(play for _, _, play in sorted(plays, key=lambda each: each[:2]))

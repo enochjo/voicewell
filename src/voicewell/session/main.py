@@ -1,6 +1,3 @@
-"""The program a session's GPU runs, from the Front desk's start script: it serves the one session its GPU was rented for,
-then exits, so that the GPU can go."""
-
 import asyncio
 import os
 
@@ -19,16 +16,22 @@ from voicewell.shared.desk_link.adapter import FrontDeskOverTheWeb
 from voicewell.shared.settings import log_to_output, read_settings
 
 
+class _Server(uvicorn.Server):
+    def __init__(self, config: uvicorn.Config, over: asyncio.Event) -> None:
+        super().__init__(config)
+        self._over = over
+
+    async def on_tick(self, counter: int) -> bool:
+        return await super().on_tick(counter) or self._over.is_set()
+
+
 def main() -> None:
-    """Runs the session until it has ended. Stops first naming each setting that is missing or wrong, and before serving,
-    saying why, when the machine has no working GPU."""
     log_to_output()
     order, how = read_settings(os.environ, SessionOrder), as_shipped()
-    asyncio.run(serve(order, how, GpuListener(GpuModels(), off_the_loop=True), SESSION_PORT))
+    asyncio.run(serve(order, how, GpuListener(GpuModels(), SystemClock(), off_the_loop=True), SESSION_PORT))
 
 
 async def serve(order: SessionOrder, how: HowPlayed, listener: Listener, port: int) -> None:
-    """Serves the session `order` asks for to its Phones at `port`, hearing through `listener`, until it has ended."""
     clock = SystemClock()
     outside = Outside(
         listener,
@@ -38,11 +41,10 @@ async def serve(order: SessionOrder, how: HowPlayed, listener: Listener, port: i
         decoding=None,
     )
     session = Session(outside, order, how, NOBODY)
-    # A Phone slow to let go of its connection never keeps the GPU, and its bill, running long after the session ended.
-    server = uvicorn.Server(
-        uvicorn.Config(Starlette(routes=session.routes), host="0.0.0.0", port=port, timeout_graceful_shutdown=10)
-    )
+    over = asyncio.Event()
+    web = Starlette(routes=session.routes)
+    server = _Server(uvicorn.Config(web, host="0.0.0.0", port=port, timeout_graceful_shutdown=10), over)
     async with asyncio.TaskGroup() as running:
         running.create_task(server.serve())
         await session.run()
-        server.should_exit = True
+        over.set()

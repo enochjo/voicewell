@@ -1,52 +1,132 @@
-// Where the Phone page stands: each Place at each of its steps, joined from what each part of the page keeps.
-import type { YourSession } from "../world/front_desk_asks";
-import type { ConversationPart } from "./conversation";
-import type { Ended } from "./ending";
-import type { Invited, Joining, StartingUp } from "./joining";
-import type { Membership } from "./membership";
-import type { MenuPart } from "./menu";
-import type { RecorderPart } from "./mic";
-import type { AtStart } from "./start";
+import type { Receipt, StartStage, YourSession } from "../world/front_desk_asks";
+import type { Bubble } from "../world/session_messages";
 
-/** @public
- * What the page shows, with what it keeps to do next. Of the glossary's three Places, Start is `start`. You're invited is
- * any place that is `invited`, once told its session. The session is the rest.
- */
 export type Place = AtStart | StartingUp | Joining | InSession | Ended;
 
-/** @public The places of kind `Kind`, with what each of those keeps. */
 export type PlaceOf<Kind extends Place["kind"]> = Extract<Place, { readonly kind: Kind }>;
 
-/** What a page keeps of its session, from the first ask about it until the session ends. */
-export interface OfSession {
-  // What gets the page into the session, now and again: the Host key, or the Guests'.
+interface OfSession {
   readonly key: string;
   readonly session: YourSession;
-  // The language its person reads in, null until one is chosen.
   readonly speaks: string | null;
-  // You're invited, on a Guest's page yet to tap Join session.
   readonly invited: Invited | null;
-  // Whether its Invite link was copied just now.
   readonly copied: boolean;
 }
 
 interface InSession extends OfSession {
   readonly kind: "in_session";
-  // Its Session address, and what starts each Recording there.
   readonly address: string;
   readonly audioKey: string;
-  // How many Phones are in it, 0 until told.
   readonly here: number;
   readonly conversation: ConversationPart;
   readonly menu: MenuPart;
   readonly recorder: RecorderPart;
-  // Whether the Host's Credits are low; a Guest's page is never told.
   readonly creditsLow: boolean;
-  // Null on the Host's page.
   readonly membership: Membership | null;
 }
 
-/** Whether the page has joined: the Host's as it is let in, a Guest's by its tap on Join session. */
+export type StartOpen = "groups" | "new_group" | "languages" | "account";
+
+export type AccountRow = "credits" | "receipt" | "refund" | "delete_account";
+
+export interface AtStart {
+  readonly kind: "start";
+  readonly speaks: string | null;
+  readonly problem: string | null;
+  readonly open: StartOpen | null;
+  readonly row: AccountRow | null;
+  readonly cancelling: string | null;
+}
+
+export interface StartUpPace {
+  readonly since: number;
+  readonly expectedSeconds: number;
+}
+
+export interface Invited {
+  readonly choosing: boolean;
+}
+
+interface OnTheWay {
+  readonly pace: StartUpPace | null;
+  readonly lost: RecorderPart | null;
+}
+
+export interface StartingUp extends OnTheWay, Omit<OfSession, "session"> {
+  readonly kind: "starting_up";
+  readonly session: YourSession | "start_tap" | "invite_link" | "kept_key";
+  readonly stage: StartStage | null;
+  readonly silent: boolean;
+}
+
+interface Joining extends OnTheWay, OfSession {
+  readonly kind: "joining";
+  readonly address: string;
+}
+
+export type RecorderPart =
+  | { readonly kind: "waiting" }
+  | { readonly kind: "ready" }
+  | { readonly kind: "record_starting" }
+  | { readonly kind: "off_but_wanted" }
+  | { readonly kind: "recording" };
+
+export interface ConversationPart {
+  readonly bubbles: readonly Bubble[];
+  readonly names: ReadonlyMap<number, string>;
+  readonly notes: readonly Note[];
+  readonly naming: Naming | null;
+  readonly caughtUp: boolean;
+  readonly sourceLanguages: readonly string[];
+  readonly corrections: number;
+  readonly justCorrected: ReadonlyMap<number, JustCorrected>;
+}
+
+export interface Note {
+  readonly id: number;
+  readonly after: number;
+  readonly text: string;
+}
+
+export interface Naming {
+  readonly bubble: number;
+  readonly said: string;
+}
+
+type JustCorrected = { readonly correction: number; readonly change: Change };
+
+export type Change =
+  | { readonly kind: "voice" }
+  | { readonly kind: "words"; readonly words: ReadonlyMap<number, string> };
+
+export type MenuRow = "language" | "invite" | "credits" | "end" | "member";
+
+export interface MenuPart {
+  readonly out: boolean;
+  readonly row: MenuRow | null;
+}
+
+export type Membership =
+  | { readonly kind: "offered" }
+  | { readonly kind: "asking" }
+  | { readonly kind: "refused"; readonly why: string }
+  | { readonly kind: "member"; readonly group: string };
+
+interface Ended {
+  readonly kind: "session_ended";
+  readonly key: string;
+  readonly speaks: string | null;
+  readonly hosted: Hosted | null;
+  readonly membership: Membership | null;
+  readonly notStarted: "ended" | "failed" | null;
+  readonly wasIn: { readonly session: YourSession; readonly conversation: ConversationPart } | null;
+}
+
+export interface Hosted {
+  readonly endedHere: boolean;
+  readonly receipt: "preparing" | "slow" | Receipt;
+}
+
 export function hasJoined({ session, recorder }: PlaceOf<"in_session">): boolean {
   return session.hosting || recorder.kind !== "waiting";
 }

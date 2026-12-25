@@ -1,4 +1,3 @@
-# Only what the Front desk's image is built from (Dockerfile).
 *
 !pyproject.toml
 !uv.lock
@@ -10,10 +9,11 @@
 !scripts/build-phone-page
 !src/
 **/__pycache__/
-# Tests sit beside the programs they test, and no deployed program holds one.
 **/test_*.py
-# What no deployed program loads, as one of pyproject.toml's import rules says.
+src/voicewell/test_front_desk/
+src/voicewell/test_session/
+src/voicewell/test_benchmark/
 src/voicewell/played_table/
 src/voicewell/on_the_mac/
 src/voicewell/front_desk/faked.py
-src/voicewell/front_desk/trials.py
+src/voicewell/front_desk/trials/

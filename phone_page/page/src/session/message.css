@@ -1,4 +1,3 @@
-/* One Bubble with its circle (message.tsx), the circles all down the right edge. */
 @import "../look/tokens.css";
 
 .message {
@@ -23,7 +22,6 @@
 .message.wide > .bubble {
   flex: 1;
 }
-/* Who said it. */
 .speaker {
   color: var(--speaker-ink, inherit);
   font-size: var(--text-name);
@@ -42,7 +40,6 @@
   font-size: var(--text-name);
   font-weight: var(--weight-strong);
 }
-/* Room around one to tap, for a finger. */
 button.circle {
   position: relative;
 }
@@ -55,7 +52,6 @@ button.circle::after {
   width: var(--icon-small);
   height: var(--icon-small);
 }
-/* The circles' column, there beside a Bubble that has none too. */
 .circle-place {
   flex-shrink: 0;
   width: var(--circle-column);
@@ -67,7 +63,6 @@ button.circle::after {
   background: var(--accent);
   color: var(--on-accent);
 }
-/* A line Voicewell says and the button that goes with it, one under the other. */
 .voicewell-says {
   display: flex;
   flex-direction: column;

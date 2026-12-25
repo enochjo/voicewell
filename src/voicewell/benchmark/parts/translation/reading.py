@@ -1,6 +1,3 @@
-"""What a reader beside each Clip's Phones, reading in the Target language, is shown: played from what the Clip's Transcript
-told, straight into the session's own Phones, so that no Clip is heard again for it; and the figures read from that."""
-
 from collections.abc import Mapping, Sequence
 from itertools import groupby
 
@@ -8,7 +5,7 @@ from voicewell.benchmark.parts.part import ReadClause
 from voicewell.benchmark.parts.translation.figures import TranslationFigures
 from voicewell.benchmark.scoring.units import visible_characters
 from voicewell.played_table import Happened, Played, Received, Watching, an_order
-from voicewell.session.bubbles import BubblesChanged, WordAt
+from voicewell.session.bubbles import Bubbles, BubblesChanged, WordAt
 from voicewell.session.bubbles.translator import ToTranslate, Translation, Translator
 from voicewell.session.config import TranslationSection
 from voicewell.session.phones import Phones
@@ -16,8 +13,8 @@ from voicewell.session.phones.messages import LanguageChosen, ToPhone
 from voicewell.session.transcript import TranscriptChange
 from voicewell.shared.clock.stepped import SteppedClock
 
-# The reader's Phone, by its name, as no Phone of a Clip is named.
 READER = "reader"
+ANSWER_SECONDS = 2.0
 
 
 async def played_to(
@@ -25,25 +22,13 @@ async def played_to(
     reads: Mapping[str, str],
     may_hear: frozenset[str],
     translator: Translator,
-    answers_after: float,
     entries: TranslationSection,
 ) -> Played:
-    """A session whose Transcript `told` this, as Phones reading `reads`, by name, are shown it, translated by the Config's
-    `entries`, each answer arriving `answers_after` seconds after it was asked for, until all is."""
     clock = SteppedClock.settling()
     watching = Watching(clock)
     order = an_order(clock)
-    phones = Phones(
-        order,
-        may_hear,
-        _AnsweredAfter(answers_after, translator, clock),
-        clock,
-        entries,
-        # Nobody here names a Voice or ends the session.
-        name_voice=lambda _voice, _name: None,
-        end_session=lambda: None,
-        watcher=watching,
-    )
+    bubbles = Bubbles(may_hear, _AnsweredAfter(ANSWER_SECONDS, translator, clock), clock, entries, watching)
+    phones = Phones(order, may_hear, clock, bubbles, lambda _: None)
     phones.open(voices_read=True)
     plain = {name: _PlainPhone(watching) for name in reads}
     for name, language in reads.items():
@@ -60,8 +45,6 @@ async def played_to(
 
 
 class _PlainPhone:
-    """A Phone that only writes down what it is told, and when."""
-
     audio_key = ""
 
     def __init__(self, watching: Watching) -> None:
@@ -85,15 +68,11 @@ class _AnsweredAfter:
         return await self._clock.done_after(self._seconds, self._translator.translate(request))
 
 
-# A Clause, by where each word it translates is.
 type _At = tuple[WordAt, ...]
-# The translated Clauses on the reader's screen, and the moment it stood so.
 type _Screen = tuple[float, dict[_At, str]]
 
 
-def read_in(target: str, clip: str, played: Played, wait_s: float) -> TranslationFigures:
-    """The figures of the Clip named `clip`, `played`, read in `target`, before Quality estimates: each wait less the
-    translator's fixed one, `wait_s`. A Clause whose words were never saved is left out."""
+def read_in(target: str, clip: str, played: Played) -> TranslationFigures:
     words = {WordAt(line.id, place): word for line in played.saved for place, word in enumerate(line.words)}
     changes = [
         (each.at, each.event)
@@ -103,7 +82,7 @@ def read_in(target: str, clip: str, played: Played, wait_s: float) -> Translatio
     screens = _screens(changes)
 
     def latency(clause: _At, at: float) -> float:
-        return round(at - words[clause[-1]].end - wait_s, 3)
+        return round(at - words[clause[-1]].end - ANSWER_SECONDS, 3)
 
     reached: dict[_At, float] = {}
     for at, change in changes:
@@ -139,7 +118,6 @@ def read_in(target: str, clip: str, played: Played, wait_s: float) -> Translatio
 
 
 def _screens(changes: Sequence[tuple[float, BubblesChanged]]) -> list[_Screen]:
-    """The reader's screen as it stood each moment some of `changes` reached it, all arriving at once shown together."""
     bubbles: dict[int, dict[_At, str]] = {}
     screens: list[_Screen] = []
     for moment, together in groupby(changes, key=lambda change: change[0]):
@@ -153,8 +131,6 @@ def _screens(changes: Sequence[tuple[float, BubblesChanged]]) -> list[_Screen]:
 
 
 def _normalized_erasure(screens: list[_Screen]) -> float | None:
-    """Visible characters taken off `screens`, one after another, over those on the last (Arivazhagan et al. 2020, in
-    characters); None if it shows none. A Clause rewritten counts only its changed middle."""
     taken_back = 0
     was: dict[_At, str] = {}
     for _, screen in screens:
@@ -166,7 +142,6 @@ def _normalized_erasure(screens: list[_Screen]) -> float | None:
 
 
 def _changed(was: str, now: str) -> str:
-    """What of `was` is no longer in `now`: all but what the two begin and end with alike."""
     start = 0
     while start < min(len(was), len(now)) and was[start] == now[start]:
         start += 1

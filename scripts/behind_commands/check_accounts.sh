@@ -1,10 +1,6 @@
 #!/usr/bin/env bash
-# `scripts/accounts check`: proves every outside account Voicewell needs is ready, by one cheap real call to each; exits 1 if
-# any isn't. It spends nothing, never prints a key and changes nothing. Given an account, it checks only that one.
-# shellcheck disable=SC2329 # each check_ function is called by its account's name, from ACCOUNTS
 set -uo pipefail
-# shellcheck source=scripts/shared_shell/accounts.sh
-source "$(dirname "$0")/../shared_shell/accounts.sh"
+source scripts/shared_shell/accounts.sh
 
 ACCOUNTS=(github fly front-desk domain cloudflare runpod runpod-secrets anthropic
   hugging-face google tigris stripe desk)
@@ -13,9 +9,7 @@ TIGRIS=https://fly.storage.tigris.dev
 failed=0
 ok()  { printf '✅ %-16s %s\n' "$1" "$2"; }
 bad() { printf '❌ %-16s %s\n' "$1" "$2"; failed=1; }
-# The HTTP status of a GET whose one secret header comes on stdin, so no key reaches the process list.
 status() { curl -s -o /dev/null -w '%{http_code}' --max-time 15 -H @- "$@"; }
-# need LABEL KEY... tells whether the Keychain holds every KEY, and says which it lacks.
 need() {
   local label=$1 name; shift
   for name in "$@"; do
@@ -37,7 +31,6 @@ check_fly() {
   else bad Fly.io "fly isn't signed in: run fly auth login"; fi
 }
 
-# The Front desk's app holds every setting the Front desk reads and its database's disk, and GitHub the key that deploys it.
 check_front_desk() {
   local app read_there unlisted held missing
   app=$(front_desk_app)
@@ -65,8 +58,6 @@ check_domain() {
   else bad Domain "$DOMAIN isn't served by Cloudflare's nameservers"; fi
 }
 
-# The Front desk makes each session's address with this token, as a tunnel and a DNS record; staging it on Fly is
-# checked with the Front desk's other settings.
 check_cloudflare() {
   local zone account
   need Cloudflare cloudflare-api-token || return 0
@@ -81,14 +72,11 @@ check_cloudflare() {
 
 check_runpod() {
   need Runpod runpod-api-key || return 0
-  # Called directly, as this runs before the app's code is installed. Only an All-access key may run commands on a
-  # GPU: a restricted key with Pods read and write was refused them.
   if [[ "$(status https://api.runpod.io/v2/account <<< "authorization: Bearer $(key runpod-api-key)")" == 200 ]]; then
     ok Runpod "the key has All access, so it can run commands on a GPU"
   else bad Runpod "Runpod refuses the key, or it isn't an All-access key: make one with scripts/accounts set-up"; fi
 }
 
-# A RunPod secret's value can't be read back, which is expected; checks each holds the Keychain's key all the same.
 check_runpod_secrets() {
   local held name wrong=()
   need "Runpod secrets" runpod-api-key || return 0
@@ -103,7 +91,6 @@ check_runpod_secrets() {
 
 check_anthropic() {
   need Anthropic anthropic-api-key || return 0
-  # The model the shipped Config asks Haiku as.
   local haiku
   haiku=$(cd "$ACCOUNTS_REPO" && uv run --locked python -c \
     'from voicewell.session.config import shipped_config; print(shipped_config().translation.model)')
@@ -150,16 +137,33 @@ check_stripe() {
   else ok Stripe "the test-mode key is accepted, and its webhook tells the Front desk of payments"; fi
 }
 
-# The owner's one way to the Accounts, the sessions and the voices Groups remember, which runs on the Front desk's machine.
 check_desk() {
   if "$ACCOUNTS_REPO/scripts/desk" sessions >/dev/null 2>&1; then ok Desk "scripts/desk reaches the running Front desk"
   else bad Desk "scripts/desk sessions fails: run it to see why"; fi
 }
 
+check_account() {
+  case $1 in
+    github) check_github ;;
+    fly) check_fly ;;
+    front-desk) check_front_desk ;;
+    domain) check_domain ;;
+    cloudflare) check_cloudflare ;;
+    runpod) check_runpod ;;
+    runpod-secrets) check_runpod_secrets ;;
+    anthropic) check_anthropic ;;
+    hugging-face) check_hugging_face ;;
+    google) check_google ;;
+    tigris) check_tigris ;;
+    stripe) check_stripe ;;
+    desk) check_desk ;;
+  esac
+}
+
 if (( $# == 0 )); then
-  for account in "${ACCOUNTS[@]}"; do "check_${account//-/_}"; done
+  for account in "${ACCOUNTS[@]}"; do check_account "$account"; done
 elif (( $# == 1 )) && [[ " ${ACCOUNTS[*]} " == *" $1 "* ]]; then
-  "check_${1//-/_}"
+  check_account "$1"
 else
   (IFS="|"; echo "Usage: scripts/accounts check [${ACCOUNTS[*]}]" >&2); exit 2
 fi

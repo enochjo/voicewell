@@ -1,15 +1,12 @@
-// The phone, showing what a Phone showed at the moment, with which one to show, and who is who beneath it.
 import { Fragment, useMemo } from "react";
 import { Conversation, type Place } from "../../../../../phone_page/page/src/shown_elsewhere";
 import { whoIsWho } from "./clip_shown";
+import type { Player } from "./hooks/use_player";
 import { BAD, CONTROL, GOOD, HEADED_PANEL, INK, MUTED, PHONE } from "./looks";
-import type { Player } from "./player";
 import { VoiceChip } from "./said";
 import { Stepper } from "./stepper";
 import type { ViewerClip, ViewerPhone } from "./viewer_file";
 
-// The phone `width` px wide showing `place`, that of the Phone heard, or, while `reading`, of the reader Phone, in
-// `target`, null for a run with none; what picks which, asking to `setReading`; and Who is who.
 export function PhoneColumn({
   width,
   clip,
@@ -33,17 +30,14 @@ export function PhoneColumn({
     <>
       <Phone width={width} place={place} />
       {target === null ? null : <ReaderSwitch target={target} reading={reading} setReading={setReading} />}
-      {reading ? null : <PhonePicker phones={clip.phones} chosen={player.heard} choose={player.hear} />}
+      {reading ? null : <PhonePicker phones={clip.phones} heard={player.heard} choose={player.hear} />}
       <WhoIsWho clip={clip} colourOf={colourOf} />
     </>
   );
 }
 
-// The real Phone page showing `place`, in PHONE's shape `width` px wide, all of it scaled to that width.
-// Blank until the session lets the Phone in.
 function Phone({ width, place }: { readonly width: number; readonly place: Place }) {
   return (
-    // A long Transcript would otherwise stretch its frame.
     <div
       style={{
         width,
@@ -89,8 +83,6 @@ function Phone({ width, place }: { readonly width: number; readonly place: Place
   );
 }
 
-// Whether the phone shows the reader Phone's place, reading in `target`, or a Phone of the Clip's; switching asks to
-// `setReading`. The Recording heard stays the chosen Phone's.
 function ReaderSwitch({
   target,
   reading,
@@ -114,30 +106,29 @@ function ReaderSwitch({
   );
 }
 
-// Which Phone's place and Recording, `chosen` picked, stepped through by Previous and Next; stepping asks to
-// `choose`. A clip heard by one Phone has nothing to step through.
 function PhonePicker({
   phones,
-  chosen,
+  heard,
   choose,
 }: {
   readonly phones: readonly ViewerPhone[];
-  readonly chosen: number;
-  readonly choose: (phone: number) => void;
+  readonly heard: ViewerPhone;
+  readonly choose: (phone: ViewerPhone) => void;
 }) {
   if (phones.length < 2) {
     return null;
   }
-  const phone = phones[chosen] as ViewerPhone;
+  const chosen = phones.indexOf(heard);
+  const [previous, next] = [phones[chosen - 1], phones[chosen + 1]];
   return (
     <div style={{ display: "flex", justifyContent: "center", flex: "none" }}>
       <Stepper
         noun="Phone"
-        previous={chosen > 0 ? () => choose(chosen - 1) : null}
-        next={chosen < phones.length - 1 ? () => choose(chosen + 1) : null}
+        previous={previous === undefined ? null : () => choose(previous)}
+        next={next === undefined ? null : () => choose(next)}
       >
         <span
-          title={phone.name}
+          title={heard.name}
           style={{
             fontSize: 13,
             fontWeight: 600,
@@ -156,7 +147,6 @@ function PhonePicker({
   );
 }
 
-// Who is who, a line per real speaker in their colour, under the phone; scrolls when long.
 function WhoIsWho({ clip, colourOf }: { readonly clip: ViewerClip; readonly colourOf: (speaker: string) => string }) {
   const who = useMemo(() => whoIsWho(clip), [clip]);
   const allOne = who.people.every(({ oneVoice }) => oneVoice);

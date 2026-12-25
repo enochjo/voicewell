@@ -1,74 +1,31 @@
-// The page kept to a session's end. It glides down to the newest words as they come, unless its reader scrolled up. What
-// Voicewell says is wrong stays last under them, and still on the screen as words push it down.
-import { type RefObject, useLayoutEffect, useRef } from "react";
-import { FOLDS, useSent } from "../look/motion";
 import { motionTime, tokenNumber } from "../look/token_values";
 import { clock } from "../world/clock";
 import { whenItsEndMoves } from "../world/visible_height";
-import { partIn, standingIn } from "./session_parts";
+import { hear, scrollDown, scrolledTo } from "../world/world";
+import type { Following } from "./hooks/following";
+import { partIn } from "./session_parts";
 
-// How near the end, in CSS pixels, a reader counts as reading the newest words; guessed.
 const NEAR_THE_END = 60;
-// How long, in seconds, the glide waits after the reader last touched or moved the page, so it never pulls against a
-// finger or Safari's momentum; guessed.
 const LEFT_TO_THE_READER = 0.2;
-// The most one frame of the glide counts for, in seconds, so a page back from the background doesn't leap; guessed.
 const LONGEST_FRAME = 0.1;
 
-/** Shows the end of `session` when drawn, and again as `conversing` changes. Then glides after it, unless `held` or its
- * reader scrolled up. The function returned takes a reader still followed there at once. */
-export function useFollowing(session: RefObject<HTMLElement | null>, conversing: boolean, held: boolean): () => void {
-  const isHeld = useRef(held);
-  const following = useRef<Following | null>(null);
-  useLayoutEffect(() => {
-    if (session.current === null) {
-      return;
-    }
-    following.current = followingOf(session.current, () => isHeld.current);
-    return following.current.stop;
-  }, [session, conversing]);
-  useLayoutEffect(() => {
-    if (isHeld.current !== held) {
-      isHeld.current = held;
-      following.current?.endMoved();
-    }
-  }, [held]);
-  return () => following.current?.toTheEnd();
+export function closeUp(session: HTMLElement): void {
+  const past = -toItsEnd(session);
+  if (past >= 1) {
+    scrollDown(-past);
+  }
 }
 
-/** Closes up what stands around something each time the page is drawn with it `gone` from `session`, never leaving the
- * page past the session's end. */
-export function useClosedUp(session: RefObject<HTMLElement | null>, gone: boolean): void {
-  useLayoutEffect(() => {
-    const past = gone && session.current !== null ? -toItsEnd(session.current) : 0;
-    // Asked to scroll by less than a pixel just as it pulls back a page grown shorter, WebKit was seen to pull it back twice.
-    if (past >= 1) {
-      window.scrollBy(0, -past);
-    }
-  });
-  useSent(() => standingIn(session.current), gone ? FOLDS : null);
-}
-
-interface Following {
-  // The end may have moved, or the page been held or let go.
-  readonly endMoved: () => void;
-  readonly toTheEnd: () => void;
-  readonly stop: () => void;
-}
-
-// Shows the end of `session`, then follows it until stopped.
-function followingOf(session: HTMLElement, held: () => boolean): Following {
-  const conversation = partIn(session, "conversation");
+export function followingOf(session: HTMLElement, conversing: boolean, held: () => boolean): Following {
+  const conversation = conversing ? partIn(session, "conversation") : null;
   const reader = readerOf(session, held);
   reader.takenOn(toItsEnd(session));
   const problems = problemsUnder(conversation, session);
-  // Whether the reader is at the newest words, and whether the page is now on its way to them.
   let following = true;
   let gliding = false;
   let stopFrames: (() => void) | null = null;
   let last = 0;
 
-  // Takes in how the reader moved the page since it was last looked at.
   const look = () => {
     const scrolledUp = reader.moved() < 0;
     if (held()) {
@@ -80,7 +37,6 @@ function followingOf(session: HTMLElement, held: () => boolean): Following {
     } else if (scrolledUp) {
       following = false;
     }
-    // Scrolled up even a little, the page stays put until its end next moves.
     if (scrolledUp) {
       gliding = false;
     }
@@ -105,7 +61,6 @@ function followingOf(session: HTMLElement, held: () => boolean): Following {
       stopFrames = null;
       return;
     }
-    // Each frame closes the same share of what is left, so it glides fast and slows into place; Reduce motion jumps.
     const settles = motionTime("--motion-glide");
     const share = settles === 0 ? 1 : 1 - Math.exp(-Math.min(now - last, LONGEST_FRAME) / settles);
     const closed = (left: number) => Math.min(left, Math.max(1, left * share));
@@ -113,12 +68,12 @@ function followingOf(session: HTMLElement, held: () => boolean): Following {
     if (gliding && now - reader.lastTouched() >= LEFT_TO_THE_READER) {
       reader.takenOn(Math.sign(gap) * closed(Math.abs(gap)));
     }
-    // Both close alike, so what is wrong stands still on the screen as the page follows.
     problems.liftTo(problems.lifted() - closed(problems.lifted()));
   };
 
   const stopHearing = whenItsEndMoves(conversation === null ? [session] : [session, conversation], endMoved);
-  window.addEventListener("scroll", look, { passive: true });
+  const unheard = new AbortController();
+  hear("scroll", look, { passive: true, signal: unheard.signal });
   return {
     endMoved,
     toTheEnd: () => {
@@ -132,41 +87,35 @@ function followingOf(session: HTMLElement, held: () => boolean): Following {
       stopFrames?.();
       problems.liftTo(0);
       stopHearing();
-      window.removeEventListener("scroll", look);
+      unheard.abort();
       reader.leave();
     },
   };
 }
 
-// Tells the reader's own moves of the page from ours and the browser's. While it is `held`, none is the reader's.
 function readerOf(session: HTMLElement, held: () => boolean) {
-  // How tall the session and what shows of the page are, as one value to compare.
   const sizesNow = () => `${session.offsetHeight} in ${tokenNumber("--visible-height")}`;
-  let stood = window.scrollY;
+  let stood = scrolledTo();
   let sizes = sizesNow();
   let lastTouched = Number.NEGATIVE_INFINITY;
   const touched = () => {
     lastTouched = clock.now();
   };
   const standsHere = () => {
-    stood = window.scrollY;
+    stood = scrolledTo();
     sizes = sizesNow();
   };
   const heard = new AbortController();
-  for (const touch of ["touchstart", "touchmove", "wheel"]) {
-    window.addEventListener(touch, touched, { passive: true, signal: heard.signal });
+  for (const touch of ["touchstart", "touchmove", "wheel"] as const) {
+    hear(touch, touched, { passive: true, signal: heard.signal });
   }
   return {
-    // How far down, in CSS pixels, the reader moved the page since this was last asked.
     moved: () => {
-      const by = window.scrollY - stood;
-      // As sizes change, the browser itself moves a page left past its end back to it. Under what is open over the page,
-      // Safari may move it for the keyboard.
+      const by = scrolledTo() - stood;
       if (held() || sizesNow() !== sizes) {
         standsHere();
         return 0;
       }
-      // A slow finger moves it less than a pixel a frame, so its moves add up until they count.
       if (Math.abs(by) < 1) {
         return 0;
       }
@@ -174,9 +123,8 @@ function readerOf(session: HTMLElement, held: () => boolean) {
       touched();
       return by;
     },
-    // Scrolls the page down by `by` CSS pixels for the reader.
     takenOn: (by: number) => {
-      window.scrollBy(0, by);
+      scrollDown(by);
       standsHere();
     },
     lastTouched: () => lastTouched,
@@ -184,10 +132,8 @@ function readerOf(session: HTMLElement, held: () => boolean) {
   };
 }
 
-// What Voicewell says is wrong, under `conversation` in `session`, drawn for a while above its new place as words push it down.
 function problemsUnder(conversation: HTMLElement | null, session: HTMLElement) {
   let stoodHigh = conversation?.offsetHeight ?? 0;
-  // How far above its place it is drawn, in CSS pixels.
   let lifted = 0;
   const liftTo = (by: number) => {
     const problems = partIn(session, "problems");
@@ -199,7 +145,6 @@ function problemsUnder(conversation: HTMLElement | null, session: HTMLElement) {
   return {
     lifted: () => lifted,
     liftTo,
-    // Lifts it by as much as the conversation has grown, so it is drawn where it was.
     pushedDown: () => {
       const high = conversation?.offsetHeight ?? 0;
       liftTo(Math.max(0, lifted + high - stoodHigh));
@@ -208,8 +153,6 @@ function problemsUnder(conversation: HTMLElement | null, session: HTMLElement) {
   };
 }
 
-// How far down, in CSS pixels, to scroll the page for the end of `session` to show. Below 0 where it is scrolled past that
-// end, or, where the whole session fits, past its start.
 function toItsEnd(session: HTMLElement): number {
   const { top, bottom } = session.getBoundingClientRect();
   const hidden = bottom - tokenNumber("--visible-height");

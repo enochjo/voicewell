@@ -1,6 +1,3 @@
-"""Checks that a session can play the shipped Config, which it would find out only once its GPU is rented, and that the
-Front desk can charge for its model. Exits 1, naming each entry that is wrong."""
-
 import sys
 
 from checkout import ROOT

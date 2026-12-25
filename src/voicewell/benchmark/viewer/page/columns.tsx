@@ -1,17 +1,11 @@
-// The Viewer's columns: the left column, the phone and the current-time panel, each resized by the handle beside it, and
-// what fills the rest, under a row that heads them.
-import { type ReactNode, useEffect, useState } from "react";
+import { type ReactNode, useState } from "react";
+import { useWindowHeight } from "./hooks/use_window_height";
 import { INK, PHONE } from "./looks";
 
-// The title row's height, in px, and the gap under it.
 const TITLE_ROW = 44;
 const UNDER_TITLE = 10;
-// A handle's column, in px: room for its grip and to catch the pointer.
 const HANDLE = 14;
-// The room kept under the phone for its picker and Who is who, in px. Guessed.
 const UNDER_THE_PHONE = 200;
-// Each column's width, in px, at first, and the least and most it can be dragged to; the phone's most is as wide as the
-// columns' height lets it be. Guessed.
 const COLUMNS = {
   left: { first: 290, least: 180, most: 600 },
   phone: { first: 290, least: 180 },
@@ -20,14 +14,6 @@ const COLUMNS = {
 
 type Column = keyof typeof COLUMNS;
 
-// The columns' height, in px: the window's, less the page's margins and the title row, or, guessed, the least at which
-// the phone can be read.
-function columnsHeight(): number {
-  return Math.max(660, window.innerHeight - 16) - TITLE_ROW - UNDER_TITLE;
-}
-
-// The columns under the status `filter` and the `title` row: `left`; `phone`, drawn at its width; `main`, taking the
-// rest; and `currentTime`. A handle's double-click sets its column back.
 export function Columns({
   filter,
   title,
@@ -43,12 +29,7 @@ export function Columns({
   readonly main: ReactNode;
   readonly currentTime: ReactNode;
 }) {
-  const [height, setHeight] = useState(columnsHeight);
-  useEffect(() => {
-    const resized = () => setHeight(columnsHeight());
-    window.addEventListener("resize", resized);
-    return () => window.removeEventListener("resize", resized);
-  }, []);
+  const height = Math.max(660, useWindowHeight() - 16) - TITLE_ROW - UNDER_TITLE;
   const [dragged, setDragged] = useState<Readonly<Partial<Record<Column, number>>>>({});
   const width = (column: Column, most: number) =>
     Math.max(COLUMNS[column].least, Math.min(most, dragged[column] ?? COLUMNS[column].first));
@@ -84,8 +65,6 @@ export function Columns({
   );
 }
 
-// A handle beside the column on its left or right, as `column` says: dragging it asks to `resize` that column from its
-// width as shown, and a double-click asks for undefined, its first width.
 function ResizeBar({
   title,
   column,
@@ -110,7 +89,6 @@ function ResizeBar({
         const bar = down.currentTarget;
         const resized = column === "left" ? bar.previousElementSibling : bar.nextElementSibling;
         const start = resized?.getBoundingClientRect().width ?? 0;
-        // A column right of the handle grows as the handle is dragged left.
         const sign = column === "left" ? 1 : -1;
         bar.setPointerCapture(down.pointerId);
         setDragging(true);
@@ -133,7 +111,6 @@ function ResizeBar({
         border: "none",
         cursor: "col-resize",
         touchAction: "none",
-        // The grip, a short pill in the middle; and, hovered or dragged, a line the column's height behind it.
         background: [
           `url("data:image/svg+xml,${encodeURIComponent(
             `<svg xmlns='http://www.w3.org/2000/svg' width='10' height='40'><rect x='1' y='1' width='8' height='38' rx='4' fill='#fff'/><rect x='2' y='2' width='6' height='36' rx='3' fill='${grip}'/></svg>`,

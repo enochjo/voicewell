@@ -1,54 +1,40 @@
-// How the start is going, at the foot of Voicewell's first Bubble. The loading bar is the Join session button all along,
-// showing only its lowest edge. Once the session is ready it grows up into the whole button; joined, it folds away.
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import { type ReactNode, useRef } from "react";
 import type { Place } from "../core/place";
 import { startUpShown } from "../core/start_up";
-import { FOLDS, GIVES_WAY, type Timed, useChanged, useKeptUntilGone, useSent } from "../look/motion";
+import { useChanged } from "../look/hooks/changed";
+import { useSent } from "../look/hooks/sent";
+import { FOLDS, GIVES_WAY, timed, useKeptUntilGone } from "../look/motion";
 import { tokenNumber } from "../look/token_values";
 import { clock } from "../world/clock";
 import { usePage } from "../world/page_given";
+import { useFillSteps } from "./hooks/fill_steps";
 import "./start_up.css";
 
-// Between two looks at how far the start has got, the bar fills on at one speed.
-const FILLS: Timed = { lasts: "--motion-fill", eases: "steady" };
-// The bar grows up into the button. The words over it go first, and the button's own come last.
-const GROWS: Timed = { lasts: "--motion-grow", eases: "growing" };
-const SAYS_ITS_OWN: Timed = { lasts: "--motion-take-over", waits: "--motion-grown-enough", eases: "gently" };
-// How long from one look at how far the start has got to the next, in seconds.
+const FILLS = timed("--motion-fill", "steady");
+const GROWS = timed("--motion-grow", "growing");
+const SAYS_ITS_OWN = timed("--motion-take-over", "gently", "--motion-grown-enough");
 const fillStep = () => tokenNumber("--fill-step");
+const eachFillStep = (step: () => void) => clock.every(fillStep(), step);
 
-/** How the start `place` waits on is going, then Join session once it is ready. It folds away once nothing is waited on. */
 export function StartUp({ place }: { readonly place: Place }) {
   const [kept, gone] = useKeptUntilGone(startUpShown(place, clock.now()));
-  // Drawn afresh for each start, so nothing of the last one shows.
   return kept === null ? null : <Foot place={place} foldedAway={gone} />;
 }
 
-// The Bubble's foot while `place` waits. It folds away after that, and is then `foldedAway`.
 function Foot({ place, foldedAway }: { readonly place: Place; readonly foldedAway: () => void }) {
   const { happened } = usePage();
   const surface = useRef<HTMLDivElement>(null);
   const held = useRef<HTMLDivElement>(null);
   const words = useRef<HTMLDivElement>(null);
   const label = useRef<HTMLSpanElement>(null);
-  const [looks, setLooks] = useState(0);
-  // First drawn at how far it has got, then sent on to how far it will have got by the next look.
-  const now = startUpShown(place, clock.now() + (looks === 0 ? 0 : fillStep()));
+  const steps = useFillSteps(startUpShown(place, clock.now())?.kind === "filling", eachFillStep);
+  const now = startUpShown(place, clock.now() + (steps === 0 ? 0 : fillStep()));
   const waits = now !== null;
   const [shown] = useKeptUntilGone(now);
-  // Its words are kept too, while they give way to the button.
   const [filling] = useKeptUntilGone(now?.kind === "filling" ? now : null);
   const ready = shown?.kind === "ready";
-  useEffect(() => {
-    if (ready || !waits) {
-      return;
-    }
-    const lookedAgain = () => setLooks((times) => times + 1);
-    lookedAgain();
-    return clock.every(fillStep(), lookedAgain);
-  }, [ready, waits]);
-  useChanged(words, "opacity", GIVES_WAY, [ready]);
-  useChanged(label, "opacity", SAYS_ITS_OWN, [ready]);
+  useChanged(words, { look: "opacity", ...GIVES_WAY }, ready);
+  useChanged(label, { look: "opacity", ...SAYS_ITS_OWN }, ready);
   useSent(() => [[surface.current, "top", held.current]], waits ? null : FOLDS, foldedAway);
   if (shown === null) {
     return null;
@@ -83,20 +69,16 @@ function Foot({ place, foldedAway }: { readonly place: Place; readonly foldedAwa
   );
 }
 
-// The button, `filled` from 0 to 1, showing only its lowest edge until `ready`, then growing. It stays still: what cuts it
-// off slides up, and each corner goes from the bar's roundness to the button's.
 function LoadingBar({ ready, filled }: { readonly ready: boolean; readonly filled: number }) {
   const fill = useRef<HTMLSpanElement>(null);
-  useChanged(fill, "transform", ready ? GROWS : FILLS, [filled, ready]);
+  useChanged(fill, { look: "transform", ...(ready ? GROWS : FILLS) }, `${filled} ${ready}`);
   return (
     <>
       <Growing look="bar-cut" ready={ready}>
         <Growing look="loading-bar" ready={ready}>
-          {/* biome-ignore lint/style/noInlineStyles: only how far the bar is filled, known as the page runs. */}
           <span className="bar-fill" ref={fill} style={{ transform: `scaleX(${filled})` }} />
         </Growing>
       </Growing>
-      {/* Over what cuts it, not in it, as a cut between two pixels would leave a line of the button's colour. */}
       <Growing look="bar-top" ready={ready}>
         <Growing look="bar-corner top-left" ready={ready} />
         <Growing look="bar-corner top-right" ready={ready} />
@@ -107,7 +89,6 @@ function LoadingBar({ ready, filled }: { readonly ready: boolean; readonly fille
   );
 }
 
-// One part of the bar, moving from its place in the bar to its place in the button once `ready`.
 function Growing({
   look,
   ready,
@@ -118,7 +99,7 @@ function Growing({
   readonly children?: ReactNode;
 }) {
   const part = useRef<HTMLSpanElement>(null);
-  useChanged(part, "transform", GROWS, [ready]);
+  useChanged(part, { look: "transform", ...GROWS }, ready);
   return (
     <span className={ready ? `${look} ready` : look} ref={part}>
       {children}

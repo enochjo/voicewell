@@ -1,0 +1,64 @@
+import { type RefObject, useLayoutEffect, useRef } from "react";
+import { type Look, lookOf, type Timed } from "./looks";
+
+interface Change extends Timed {
+  readonly look: Look;
+}
+
+interface Holding {
+  at(look: string): void;
+  letGo(): void;
+}
+
+export function useChanged(
+  element: RefObject<HTMLElement | null>,
+  { look, plays }: Change,
+  drawnAs: string | number | boolean,
+  there: () => void = () => undefined,
+): Holding {
+  const isHeld = useRef(false);
+  const lastDrawnAs = useRef(drawnAs);
+  const goes = (from: string | null) => {
+    const drawn = element.current;
+    if (drawn === null || from === null) {
+      return;
+    }
+    stop(drawn, look);
+    if (isHeld.current) {
+      isHeld.current = false;
+      drawn.style[look] = "";
+    }
+    const to = lookOf(drawn, look);
+    if (from === to) {
+      there();
+      return;
+    }
+    void plays(drawn, [{ [look]: from }, { [look]: to }]).finished.then(there, () => undefined);
+  };
+  const before = element.current === null ? null : lookOf(element.current, look);
+  useLayoutEffect(() => {
+    if (!Object.is(lastDrawnAs.current, drawnAs)) {
+      lastDrawnAs.current = drawnAs;
+      goes(before);
+    }
+  });
+  useLayoutEffect(() => () => stop(element.current, look), [element, look]);
+  return {
+    at: (held) => {
+      stop(element.current, look);
+      if (element.current !== null) {
+        isHeld.current = true;
+        element.current.style[look] = held;
+      }
+    },
+    letGo: () => goes(element.current === null ? null : lookOf(element.current, look)),
+  };
+}
+
+function stop(element: HTMLElement | null, look: Look): void {
+  for (const motion of element?.getAnimations() ?? []) {
+    if (motion.effect instanceof KeyframeEffect && motion.effect.getKeyframes().some((frame) => look in frame)) {
+      motion.cancel();
+    }
+  }
+}

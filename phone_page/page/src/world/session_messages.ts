@@ -6,10 +6,7 @@ import { oneOf, type Records } from "./read";
 /** @public */
 export type FromPhone = Arrived | FromPhoneLetIn;
 
-/** @public
- * A Phone's first message: the `key` it was given, the session's Host key or its Guests' key. Either works for as long as
- * the session runs, so a Phone whose connection dropped arrives with it again.
- */
+/** @public */
 export interface Arrived {
   readonly kind: "arrived";
   readonly key: string;
@@ -18,27 +15,20 @@ export interface Arrived {
 /** @public */
 export type FromPhoneLetIn = LanguageChosen | NameVoice | EndSession;
 
-/** @public
- * The Phone's reader chose `language`, by its code, as My language: from now on it reads in it, and the session hears it
- * spoken if it may. Until its first choice a Phone is told no Bubbles and counts as speaking nothing.
- */
+/** @public */
 export interface LanguageChosen {
   readonly kind: "language_chosen";
   readonly language: string;
 }
 
-/** @public
- * Someone at the Phone named the Voice numbered `voice`. Every Phone is then told so.
- */
+/** @public */
 export interface NameVoice {
   readonly kind: "name_voice";
   readonly voice: number;
   readonly name: string;
 }
 
-/** @public
- * The Host confirmed that the session ends for everyone. From a Guest's Phone it does nothing.
- */
+/** @public */
 export interface EndSession {
   readonly kind: "end_session";
 }
@@ -46,11 +36,7 @@ export interface EndSession {
 /** @public */
 export type FromRecorder = TappedToRecord | TimingCheckAnswered;
 
-/** @public
- * The first message of a Recording, with the `audio_key` the Phone was told. The Phone records at `rate` samples a second,
- * and its own clock read `at`, in seconds, at the first sample. A Phone makes one Recording at a time, so this ends its
- * last. Only a Phone played by code gives it a `name`, one no other Recording has had.
- */
+/** @public */
 export interface TappedToRecord {
   readonly kind: "tapped_to_record";
   readonly audio_key: string;
@@ -59,9 +45,7 @@ export interface TappedToRecord {
   readonly name: string | null;
 }
 
-/** @public
- * Answers the TimingCheck numbered `number`, at once, with what the Phone's own clock read then.
- */
+/** @public */
 export interface TimingCheckAnswered {
   readonly kind: "timing_check_answered";
   readonly number: number;
@@ -71,19 +55,13 @@ export interface TimingCheckAnswered {
 /** @public */
 export type ToPhone = LetIn | Bubble | BubbleGone | Corrected | VoiceNamed | SessionLanguages | VoicesNotRead | HostsCredits | SessionEnded;
 
-/** @public
- * The first message to a Phone let in, whose `audio_key` starts each of its Recordings.
- */
+/** @public */
 export interface LetIn {
   readonly kind: "let_in";
   readonly audio_key: string;
 }
 
-/** @public
- * The Bubble `id` as it shows from now on, in the Phone's language; only the same speech in another has its `id`. Its
- * words are `final`, then `partial`, which may still change, and `heard` those a translation is of. It has no `voice` until
- * its first Saved line. More may come while `speaking`, and it is `not_translated` when no Phone speaks its language.
- */
+/** @public */
 export interface Bubble {
   readonly kind: "bubble";
   readonly id: number;
@@ -95,38 +73,27 @@ export interface Bubble {
   readonly not_translated: boolean;
 }
 
-/** @public
- * The Bubble `id` shows no more, as every word it showed was taken back.
- */
+/** @public */
 export interface BubbleGone {
   readonly kind: "bubble_gone";
   readonly id: number;
 }
 
-/** @public
- * Words were found to be another Voice's. Each Bubble that changed is in `bubbles` as it shows from now on, and those now
- * part of another are `gone`, by id. For a moment the Phone marks what changed.
- */
+/** @public */
 export interface Corrected {
   readonly kind: "corrected";
   readonly bubbles: readonly Bubble[];
   readonly gone: readonly number[];
 }
 
-/** @public
- * The Voice numbered `voice` has the Voice name `name` from now on, in Bubbles shown already too.
- */
+/** @public */
 export interface VoiceNamed {
   readonly kind: "voice_named";
   readonly voice: number;
   readonly name: string;
 }
 
-/** @public
- * The session's Source languages are `spoken`, in the order Phones offer them, and `here` Phones are in it, as one made
- * the `change`. `language` is that Phone's, None until it chooses; `yours` says it is this Phone, which by its first
- * choice has been told every Bubble so far.
- */
+/** @public */
 export interface SessionLanguages {
   readonly kind: "session_languages";
   readonly spoken: readonly string[];
@@ -139,24 +106,18 @@ export interface SessionLanguages {
 /** @public */
 export type SessionChange = "joined" | "left" | "changed";
 
-/** @public
- * Tells a Host's Phone that its Group's Enrolled voices couldn't be read, so no one will be recognised or remembered.
- */
+/** @public */
 export interface VoicesNotRead {
   readonly kind: "voices_not_read";
 }
 
-/** @public
- * Tells a Host's Phone, as it is let in and at each change, whether its Credits are `low`, so the session soon ends.
- */
+/** @public */
 export interface HostsCredits {
   readonly kind: "hosts_credits";
   readonly low: boolean;
 }
 
-/** @public
- * The session has ended for everyone, and nothing more is told of it.
- */
+/** @public */
 export interface SessionEnded {
   readonly kind: "session_ended";
 }
@@ -164,9 +125,7 @@ export interface SessionEnded {
 /** @public */
 export type ToRecorder = TimingCheck;
 
-/** @public
- * Asks a Phone what its own clock reads, to be answered at once with the same `number`.
- */
+/** @public */
 export interface TimingCheck {
   readonly kind: "timing_check";
   readonly number: number;

@@ -1,8 +1,3 @@
-/*
- * The Phone page's design tokens: every colour, size, space, corner, shadow and timing it draws with, and the only place
- * a raw value is written. The values are the redesign's prototype's (spec #1232).
- */
-/* Declared as lengths, so the page's code reads them in pixels. */
 @property --safe-area-bottom {
   syntax: "<length>";
   inherits: true;
@@ -20,55 +15,41 @@
 }
 
 :root {
-  /* The look is light only, whatever the phone's own setting. */
   color-scheme: only light;
 
-  /* Colours: a white page; grey for Bubbles of nobody named, panels, circles with no voice yet and the balance; and white
-     again for what stands on those or over the page */
   --page: #fff;
   --bubble: #f1f2f5;
   --surface: #fff;
   --ink: #101114;
   --dim: #686c75;
   --separator: rgba(20, 25, 40, 0.12);
-  /* A button that can't be tapped yet, and a switch that is off */
   --track: #dfe2ea;
-  /* The loading bar yet to fill, on a Bubble */
   --bar-rest: #d4d6dc;
 
-  /* Colours: blue only for what can be tapped, pale on lesser buttons, and for Voicewell itself */
   --accent: #2849d8;
   --on-accent: #fff;
   --accent-wash: #e6eafc;
 
-  /* Colours: red only for what ends, deletes or can't be undone; green only for the mic being on, its mark and its switch */
   --danger: #d93025;
   --on-danger: #fff;
   --mic-on: #1f8f49;
   --switch-on: #2fb15a;
 
-  /* The Menu's tab, in the page's margin */
   --tab: #dfe2ea;
 
-  /* Under what lies over the page: how dark it gets, the dark over it, and the page's own colour under that. Then the shadow */
   --dimmed-by: 32%;
   --veil: rgb(0 0 0 / var(--dimmed-by));
   --page-dimmed: color-mix(in srgb, #000 var(--dimmed-by), var(--page));
   --over-shadow: 0 6px 28px rgba(0, 0, 0, 0.2);
-  /* The Menu's shadow, its blur half of what a box-shadow's would be; and the room it needs to fade out in */
   --menu-shadow: drop-shadow(-6px 0 14px rgba(0, 0, 0, 0.2));
   --menu-shadow-room: 36px;
 
-  /* Colours: yellow means only "just corrected" */
   --corrected: #f5b800;
   --corrected-glow: color-mix(in srgb, var(--corrected) 50%, transparent);
   --glow-spread: 0.15em;
 
-  /* A QR code's squares */
   --qr-ink: #000;
 
-  /* Speaker colours, from the palette prototype (#1110): six of one OKLCH family, only the hue changing. They keep clear of
-     green, red and yellow, which mean something else. The deeper shades read at WCAG AA on a Bubble */
   --speaker-1: #2065a3;
   --speaker-1-fill: #cae6ff;
   --speaker-2: #595bae;
@@ -81,54 +62,39 @@
   --speaker-5-fill: #f8ddce;
   --speaker-6: #4c6676;
   --speaker-6-fill: #d9e5ed;
-  /* How much of its fill colours a named Voice's Bubble, the rest being the page: the owner's choice, by eye. The dim words
-     read at WCAG AA on all six, and would no longer at 60% */
   --speaker-tint: 45%;
 
-  /* How much shows of what fades */
   --shown: 1;
   --cue-dim: 0.25;
   --wait-dim: 0.2;
   --fade-in-from: 0.3;
   --pressed: 0.55;
-  /* An invitation to a session that is over */
   --over-dim: 0.35;
 
-  /* Text sizes, in em of the body size, which follows the phone's text-size setting. An element with a text size must not
-     hold another that sets one, as the two would multiply. */
+  --text-phone: -apple-system-body;
   --text-root: 106.25%;
   --text-caption: 0.75em;
   --text-small: 0.824em;
   --text-name: 0.882em;
-  /* A choice, the balance and Cancel */
   --text-control: 0.882em;
   --text-row-inside: 0.941em;
   --text-title: 1.176em;
-  /* A Receipt's lines, total and heading, its font, and the heights of its lines and its ruled lines. All are whole
-     pixels, so what stands under it stays exactly put as it unrolls */
   --text-receipt: round(0.706em, 1px);
   --text-receipt-total: round(0.941em, 1px);
   --text-receipt-name: round(1.176em, 1px);
   --font-receipt: ui-monospace, "SF Mono", Menlo, monospace;
   --line-receipt: round(1.5em, 1px);
   --line-receipt-rule: round(1.17em, 1px);
-  /* Start's sentence, whose lines never wrap, so it is no larger than fits "a new Group, reading in" */
   --text-sentence: min(1.706em, 7.9vw);
-  /* The invitation, larger, as it greets a Guest: the owner's choice, by eye. Its lines wrap, and it is no larger than
-     keeps each language's name on one */
   --text-invitation: min(2.4em, 10.4vw);
-  /* "a language you choose" in it, no larger than keeps to one line */
   --text-unchosen: min(1em, 8vw);
-  /* Any smaller than 16px, and iOS zooms in on a field */
   --text-input: max(16px, 1em);
   --line: 1.35;
   --line-sentence: 1.42;
   --sentence-line: calc(var(--line-sentence) * 1em);
   --line-pick: 1.3;
-  /* What a word to tap leaves of its line above and below it */
   --pick-line-gap: calc((var(--line-sentence) - var(--line-pick)) / 2 * 1em);
   --line-buy: 1.2;
-  /* So a row's value on two lines is no taller than the smaller iPhone's row */
   --line-value: 1.15;
   --sentence-letter-spacing: -0.4px;
   --cue-letter-spacing: 2px;
@@ -136,72 +102,51 @@
   --weight-strong: 600;
   --weight-plain: 400;
 
-  /* The line under Partial words */
   --partial-line: dotted;
   --partial-line-offset: 0.2em;
 
-  /* Spacing: one scale, its largest step the screen's margin */
   --space-s: 8px;
   --space-m: 12px;
   --space-l: 20px;
   --place-gap: 18px;
-  /* Between messages, and between those of one Voice's run; and inside a Bubble */
   --message-gap: var(--space-m);
   --run-gap: 4px;
   --bubble-in-side: 14px;
   --bubble-in-bottom: 10px;
   --bubble-in: 9px var(--bubble-in-side) var(--bubble-in-bottom);
-  /* Between Voicewell's last line and what it says of the Receipt */
   --told-gap: 4px;
-  /* Inside the panel, and round a field in it; between its two columns */
   --panel-in-end: 10px;
   --panel-in-side: 14px;
   --panel-in: var(--panel-in-end) var(--panel-in-side);
   --panel-in-field: calc(var(--panel-r) - var(--field-r));
-  /* Round the Groups, which start as far in as anything the panel holds; and all of the panel that isn't the Groups */
   --groups-in-top: max(0px, var(--panel-in-end) - var(--panel-in-field));
   --groups-in: var(--groups-in-top) calc(var(--panel-in-side) - var(--panel-in-field)) var(--space-m);
   --groups-around: calc(2 * var(--panel-in-field) + var(--groups-in-top) + var(--space-m) + var(--button-quiet));
-  /* All the room the panel has, for what is in it; and the least it has, as on a phone on its side: three Groups and all round them */
   --panel-room: 100cqh;
   --panel-least: calc(var(--groups-around) + 3 * var(--choice));
   --choice-gap: 10px;
-  /* Between two cards in the panel */
   --card-gap: var(--space-m);
-  /* So little that "Bahasa Indonesia", in bold once chosen, keeps to one line in the Menu */
   --choice-in: 4px;
-  /* Either side of a word to tap in a sentence */
   --pick-in: 7px;
-  /* Inside what a row opens on */
   --row-under-in: 2px 0 12px;
-  /* Between the amounts Credits are bought with, and the least one is wide: enough for "get $43.43", or nearly half where
-     the text is too large for four in a row */
   --buy-gap: 6px;
   --buy-least: clamp(4.2em, (17em - 100%) * 99, 45%);
-  /* Inside the balance, and between its icon and its words */
   --balance-in: 13px;
   --balance-gap: 7px;
 
-  /* Inside a Receipt, and between the two ends of a line; and between the halves of one in short, and the least a half is
-     wide */
   --receipt-in: 12px 10px;
   --receipt-gap: 8px;
   --receipt-halves: 18px;
   --receipt-half-least: min(100%, 11em);
-  /* How far one part of a surface laps over the next, so no gap shows between them */
   --seam: 1px;
 
-  /* The naming card: inside it, under its title, round its field, and how wide it is */
   --over-in: 16px;
   --title-gap: 4px;
   --field-gap: var(--space-m) 0 var(--space-s);
   --naming-card: 270px;
-  /* How small it starts as it grows out of a circle, and how far round that a finger may tap */
   --grown-from: 0.06;
   --circle-tap-room: -6px;
 
-  /* The Menu's card: how wide, and inside it. Its tab: its size, how far round it a finger may reach it, its icons, and how
-     far off the middle its arrow is drawn, 8 of 256 units. And the least the card is tall: its title, status and four rows */
   --menu-card: 318px;
   --menu-in-top: 20px;
   --menu-in: var(--menu-in-top) 18px;
@@ -221,18 +166,14 @@
     var(--row)
   );
 
-  /* Lines, and the ring that is an unnamed Voice's circle */
   --separator-width: 0.5px;
   --waiting-ring: 1.5px dashed var(--dim);
   --field-line: 1.5px solid var(--separator);
   --field-line-typing: 1.5px solid var(--accent);
 
-  /* Corners: a Bubble's is sharp where it meets its circle. "over" is what lies over the page, "quiet" any lesser button,
-     and "pick" a word to tap in a sentence */
   --bubble-r: 20px;
   --bubble-r-sharp: 4px;
   --panel-r: 18px;
-  /* What cuts a card's corner round: the page over all outside its curve */
   --card-corner-cut: transparent calc(var(--panel-r) - 0.5px), var(--page) calc(var(--panel-r) + 0.5px);
   --over-r: 22px;
   --button-r: 14px;
@@ -246,10 +187,8 @@
   --menu-tab-r: 10px 0 0 10px;
   --round: 999px;
 
-  /* Sizes. "head" is the head of a place, and "row-inside" a row in Start's panel */
   --button: 50px;
   --field: 46px;
-  /* A field on one line with its button */
   --field-beside: 44px;
   --button-quiet: 44px;
   --choice: 34px;
@@ -263,48 +202,33 @@
   --switch-in: 3px;
   --switch-goes: 20px;
   --icon-fold: 15px;
-  /* The least a row's value is wide: its longest word */
   --value-least: min-content;
   --qr: 132px;
   --waiting-dot: 9px;
-  /* How the start is going, with the space over it; the Bubble's foot holding it, which laps this far up over what is
-     above; and the words over the loading bar */
   --start-up: calc(var(--space-m) + var(--button));
   --start-up-lap: calc(var(--bubble-r) - var(--bubble-in-bottom));
   --start-up-foot: calc(var(--start-up-lap) + var(--start-up) + var(--bubble-in-bottom));
   --start-up-words: 36px;
-  /* How much of the button the loading bar hides, all but its lowest 6px; and the bar's corners, 3px, as a share of the
-     button's */
   --bar-hidden: calc(var(--button) - 6px);
   --bar-corner: 0.2143;
-  /* What cuts a corner round, and how far it reaches past the button's edges */
   --corner-past: 4px;
   --corner-cut: transparent calc(var(--button-r) - 0.5px), var(--bubble) calc(var(--button-r) + 0.5px);
-  /* A Voice's circle grows with its letter. --circle-column is the same width, in the text around it */
   --circle-ratio: 2.134;
   --circle: calc(var(--circle-ratio) * 1em);
   --circle-column: calc(var(--circle-ratio) * var(--text-name));
 
-  /* The safe area at each edge, clear of the notch and the home bar */
   --safe-area-top: env(safe-area-inset-top);
   --safe-area-right: env(safe-area-inset-right);
   --safe-area-bottom: env(safe-area-inset-bottom);
   --safe-area-left: env(safe-area-inset-left);
-  /* The height that shows between Safari's controls and above the keyboard, kept by visible_height.ts */
   --visible-height: 100dvh;
-  /* The height between Safari's controls, even where the keyboard lies over some of it */
   --page-height: 100dvh;
-  /* The same with all of Safari's controls showing, so it never changes in use */
   --shortest-page: 100svh;
-  /* How much of the page the keyboard covers */
   --keyboard-room: max(0px, var(--page-height) - var(--visible-height));
 
-  /* Where a card typed in stands between: low enough for its shadow to end on the page, and high enough for the keyboard to
-     come up under it on either phone, so it needn't move. A taller keyboard still pushes it up */
   --typed-top: 30px;
   --typed-bottom: min(0.52 * var(--shortest-page), var(--visible-height) - var(--space-m));
 
-  /* How far in from the page's edges a place's content starts and ends, at rest */
   --edge-top: 22px;
   --edge-bottom: 24px;
   --page-top: calc(var(--safe-area-top) + var(--edge-top));
@@ -313,17 +237,13 @@
   --page-left: calc(var(--safe-area-left) + var(--space-l));
   --place-bottom: calc(var(--safe-area-bottom) + var(--place-gap));
 
-  /* Layers, bottom to top: under the rest of what holds it, what dims the page, and what the page is dimmed for */
   --layer-under: -1;
   --layer-veil: 1;
   --layer-over: 2;
 
-  /* A mark turned over once open; and what is shut, or waits to be pulled out, away by its own size */
   --turned-over: 180deg;
   --own-size: 100%;
 
-  /* How motion eases (motion.ts). In turn: folding open or shut, gently in and out, slowing down, at one speed, growing,
-     let go by a finger, and paper unrolling from a till */
   --ease-folding: cubic-bezier(0.4, 0, 0.2, 1);
   --ease-gently: ease;
   --ease-slowing: ease-out;
@@ -331,48 +251,33 @@
   --ease-growing: cubic-bezier(0.3, 0.7, 0.2, 1);
   --ease-let-go: cubic-bezier(0.2, 0.9, 0.3, 1);
   --ease-unrolling: cubic-bezier(0.45, 0, 0.2, 1);
-  /* What every timing below is multiplied by: 0 with Reduce motion */
   --moves: 1;
-  /* Anything opening, closing or changing height */
   --motion-fold: 0.32s;
-  /* What shuts on a choice shows it this long first */
   --motion-chosen: 0.22s;
-  /* Something small turning over: a switch, or the Menu's arrow */
   --motion-turn: 0.2s;
-  /* One thing gives way to another in the same place: the first goes; the second waits, then comes */
   --motion-give-way: 0.1s;
   --motion-overlap: 0.08s;
   --motion-take-over: 0.18s;
-  /* The loading bar fills on from one look at how far the start has got to the next. Once ready it grows into Join session,
-     whose words come when there is room for them */
   --fill-step: 1s;
   --motion-fill: var(--fill-step);
   --motion-grow: 0.5s;
   --motion-grown-enough: 0.2s;
-  /* What grows out of a tap comes into sight while still small */
   --motion-grow-in: 0.18s;
-  /* A new message rises in from a little below its place. The page glides after it, closing most of the gap in this long */
   --motion-rise: 0.4s;
   --rise-from: 16px;
   --motion-glide: 0.11s;
-  /* That a Receipt is being prepared shows at least this long, to be read: guessed. Then the Receipt unrolls */
   --motion-prepared: 1.2s;
   --motion-unroll: 1.1s;
-  /* The invitation greys as its session ends */
   --motion-over: 0.4s;
   --motion-cue: 1.2s;
-  /* The dot beside a line that waits dims and comes back */
   --motion-wait: 2s;
-  /* What has been put right fades before what is around it closes up */
   --motion-go: 0.17s;
   --motion-glow: 2s;
   --motion-fade-in: 0.4s;
-  /* Typing new words in, in seconds: the most one letter takes, and the most typing trails a burst. Guessed. */
   --motion-typing-letter: 0.02s;
   --motion-typing-catch-up: 0.3s;
 }
 
-/* A short page, such as the newer iPhone SE's: tighter, so all but the conversation still fits (visible_height.ts). */
 :root.tight {
   --text-sentence: min(1.47em, 7.9vw);
   --text-invitation: min(1.67em, 10.4vw);
@@ -395,7 +300,6 @@
   --receipt-in: 6px 10px;
 }
 
-/* The phone's Reduce motion setting stills every motion. */
 @media (prefers-reduced-motion: reduce) {
   :root {
     --moves: 0;

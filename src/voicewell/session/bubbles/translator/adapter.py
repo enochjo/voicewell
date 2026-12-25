@@ -1,7 +1,4 @@
-"""The translator's adapter: Claude Haiku, translating live speech, with the Anthropic key."""
-
 import json
-from typing import Any
 
 import httpx2
 
@@ -15,9 +12,9 @@ from voicewell.session.config import TranslationSection
 from voicewell.shared.clock import Clock
 from voicewell.shared.desk_link import HaikuUse
 
-# The one way Haiku answers: a form it must fill in, so its answer is always the translation, clause by clause.
+FORM = "show_clauses"
 CLAUSES = {
-    "name": "show_clauses",
+    "name": FORM,
     "description": "Gives the speech translated clause by clause.",
     "strict": True,
     "input_schema": {
@@ -46,10 +43,6 @@ CLAUSES = {
 
 
 class HaikuTranslator:
-    """Keeps the translator's promises with Claude Haiku, using the account's Anthropic key, which goes to Anthropic
-    and nowhere else, waiting on `clock` before asking again while Anthropic is busy; asking as the Config's `entries`
-    say: its model, instructions, answer caps and thinking. A test hands in `transport`, as to Anthropic."""
-
     def __init__(
         self,
         api_key: str,
@@ -69,25 +62,25 @@ class HaikuTranslator:
         answered = await self._anthropic.asked(_translation_request(request, self._entries))
         if answered is None:
             return None
-        # Any answer but the form filled in, such as one cut off or a refusal, is no translation.
         try:
             (form,) = (block["input"] for block in answered if block["type"] == "tool_use")
-            return Translation(tuple(_clause(clause) for clause in form["clauses"]))
+            match form:
+                case {"clauses": [*clauses]}:
+                    return Translation(tuple(_clause(clause) for clause in clauses))
+                case _:
+                    return None
         except (ValueError, KeyError, TypeError):
             return None
 
     def sent(self, request: ToTranslate) -> str:
-        """The Translation request `request` whole, as Haiku is sent it: its model, its instructions and every word, so
-        two requests giving the same are the same request."""
         body = _translation_request(request, self._entries)
         return json.dumps(as_sent(body, self._entries.model), ensure_ascii=False, sort_keys=True)
 
 
 def _translation_request(request: ToTranslate, entries: TranslationSection) -> dict[str, object]:
-    # The whole answer at once and nothing cached, as measured in the prototypes; each request stands alone.
     instructions = _filled_in(
         entries.translating_instructions,
-        CLAUSES,
+        form=FORM,
         source_language=request.source_language,
         target_language=request.target_language,
     )
@@ -97,35 +90,30 @@ def _translation_request(request: ToTranslate, entries: TranslationSection) -> d
         "system": instructions,
         "messages": [{"role": "user", "content": _request_in_words(request)}],
         "tools": [CLAUSES],
-        "tool_choice": {"type": "tool", "name": CLAUSES["name"]},
+        "tool_choice": {"type": "tool", "name": FORM},
     }
 
 
-def _filled_in(instructions: str, form: dict[str, Any], **codes: str) -> str:
-    """The Config's `instructions` with `{form}` the name of the `form` Haiku fills in, and each other placeholder, such
-    as `{target_language}`, its code in `codes`."""
-    for name, value in {"form": form["name"], **codes}.items():
+def _filled_in(instructions: str, **codes: str) -> str:
+    for name, value in codes.items():
         instructions = instructions.replace(f"{{{name}}}", value)
     return instructions
 
 
-def _clause(clause: dict[str, object]) -> Clause:
-    """One clause of Haiku's answer, one space between words; raises TypeError when it isn't one."""
-    last_word, text = clause["last_word"], clause["translation"]
-    if not isinstance(last_word, int) or not isinstance(text, str):
-        raise TypeError(clause)
-    return Clause(last_word, " ".join(text.split()))
+def _clause(clause: object) -> Clause:
+    match clause:
+        case {"last_word": int(last_word), "translation": str(text)}:
+            return Clause(last_word, " ".join(text.split()))
+        case _:
+            raise TypeError(clause)
 
 
 def _request_in_words(request: ToTranslate) -> str:
-    # Each line goes as a JSON string, quoted speech whose own quotation marks can't end it.
-    # Each speaker is given by their voice's number, a code, never a name.
     meeting = "\n".join(
         f"{_speaker(line.voice)} said: {json.dumps(' '.join(line.words), ensure_ascii=False)}\n"
         f"Translated: {json.dumps(line.translated, ensure_ascii=False)}"
         for line in request.meeting
     )
-    # Numbered by the speech model's own timed words, never by spaces, which some languages don't write between words.
     words = list(request.speech)
     numbered = " ".join(f"{number}:{word}" for number, word in enumerate(words, 1))
     state = (

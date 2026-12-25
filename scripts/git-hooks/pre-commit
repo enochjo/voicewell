@@ -1,12 +1,8 @@
 #!/usr/bin/env bash
-# The commit's tidying: lays out the files being committed. A file only partly staged is left as it is. It never
-# refuses a commit: what it can't tidy is said, and judged at the push.
 set -uo pipefail
-# The checkout being committed in, which in a worktree is not the one holding this hook.
 cd "$(git rev-parse --show-toplevel)" || exit 0
 
 indexes=("$GIT_INDEX_FILE")
-# A commit of named files alone is made from a second index; the lasting one must hold them tidied too.
 [[ $GIT_INDEX_FILE != *next-index-* ]] || indexes+=("$(dirname "$GIT_INDEX_FILE")/index.lock")
 
 stage() {
@@ -15,7 +11,6 @@ stage() {
 }
 
 python=() others=()
-# A file also changed since it was staged is only partly staged.
 while IFS= read -r file; do
   case $file in
     *.py) python+=("$file") ;;
@@ -26,10 +21,8 @@ done < <(git -c core.quotePath=false diff --cached --name-only --diff-filter=d \
   | grep -vxFf <(git -c core.quotePath=false diff --name-only))
 ((${#python[@]} + ${#others[@]})) || exit 0
 
-# In a shell of its own, as setting up ends the shell it can't be done in.
 (
-  # shellcheck source=scripts/shared_shell/entry.sh
-  source "$(dirname "${BASH_SOURCE[0]}")/../shared_shell/entry.sh"
+  source scripts/shared_shell/entry.sh
   match_lock_files
   if ((${#python[@]})); then
     uv run --frozen --quiet ruff check --quiet --select I --fix -- "${python[@]}"
@@ -37,7 +30,6 @@ done < <(git -c core.quotePath=false diff --cached --name-only --diff-filter=d \
     stage "${python[@]}"
   fi
   if ((${#others[@]})); then
-    # biome.jsonc says which of them are the Phone page's.
     uv run --frozen --quiet node_modules/.bin/biome check --write --linter-enabled=false --colors=off \
       --no-errors-on-unmatched --files-ignore-unknown=true "${others[@]}"
     stage "${others[@]}"

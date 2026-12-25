@@ -1,7 +1,5 @@
-/* A place that says itself in one sentence (sentence.tsx). */
 @import "../look/tokens.css";
 
-/* At least as tall as the page between Safari's controls, with its button at the end. The keyboard moves nothing. */
 .place {
   display: flex;
   flex-direction: column;
@@ -36,7 +34,6 @@
   font-size: var(--text-small);
   color: var(--dim);
 }
-/* A line keeps its height whatever its words are. */
 .sentence-line {
   display: flex;
   align-items: center;

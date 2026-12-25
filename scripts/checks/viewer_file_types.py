@@ -1,6 +1,3 @@
-"""Keeps what the Viewer's page knows of a run, its types and each kind of Error, generated from their definitions in Python:
-`write` or `check`."""
-
 from dataclasses import asdict
 
 from generated import ROOT, keep_generated, typescript_file

@@ -1,6 +1,3 @@
-"""Each language's facts, one entry each, by its code, such as "kor_Hang": only codes travel or are kept, and nothing else
-in Voicewell names a language. What is worked out from these facts is worked out by whoever needs it."""
-
 from collections.abc import Mapping
 from dataclasses import KW_ONLY, dataclass
 from enum import Enum, auto
@@ -9,52 +6,35 @@ __all__ = ["LANGUAGES", "READABLE", "SPEAKABLE", "Language", "ScoredIn"]
 
 
 class Offered(Enum):
-    """How far a language is offered: known only here, read on Phones, or spoken in sessions and read too."""
-
     NOT_YET = auto()
     READABLE = auto()
     SPEAKABLE = auto()
 
 
 class ScoredIn(Enum):
-    """The unit Hearing is scored in: words, as tcpWER counts, or visible characters, as tcpCER does; each by what one
-    of its units is, as the owner reads it."""
-
     WORDS = "word"
     CHARACTERS = "character"
 
 
 @dataclass(frozen=True)
 class Language:
-    """What Voicewell knows of one language."""
-
     code: str
-    # Its BCP 47 language subtag, as a browser names the language a device is set to.
     device_tag: str
-    # Its name in its own script, as a reader sees it, and in English, as the owner does.
     own_name: str
     english_name: str
     offered: Offered
     scored_in: ScoredIn
-    # Unicode's scripts, by their ISO 15924 codes, its own words are written in.
     scripts: tuple[str, ...]
     _: KW_ONLY
-    # The scripts it keeps other languages' words in ("AI" in Korean) without them saying anything of the language.
     borrows: tuple[str, ...] = ()
-    # Visible characters it takes to say what English says in one, the median over NTREX-128's news sentences, which
-    # are translated from English; None until measured.
     length_vs_english: float | None = None
-    # GlotLID's label for it, where that isn't its code.
     glotlid_label: str | None = None
-    # Whether it is cleaned up before scoring as CHiME-8 does, so its scores compare with CHiME-8's, not as every other.
     scored_as_chime_8: bool = False
 
 
 _WORDS, _CHARACTERS = ScoredIn.WORDS, ScoredIn.CHARACTERS
 _NOT_YET, _READABLE, _SPEAKABLE = Offered.NOT_YET, Offered.READABLE, Offered.SPEAKABLE
 
-# In the order a Phone offers them: English, then those Haiku is published as translating well. A language not yet on
-# the Phone joins it when it becomes speakable.
 LANGUAGES: Mapping[str, Language] = {
     language.code: language
     for language in (
@@ -129,6 +109,5 @@ LANGUAGES: Mapping[str, Language] = {
     )
 }
 
-# The code of each language a Phone may read in, in the order a Phone offers them; and of each a session may hear spoken.
 READABLE = tuple(code for code, language in LANGUAGES.items() if language.offered is not _NOT_YET)
 SPEAKABLE = tuple(code for code, language in LANGUAGES.items() if language.offered is _SPEAKABLE)

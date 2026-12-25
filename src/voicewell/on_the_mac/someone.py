@@ -1,12 +1,8 @@
-"""Someone else in the faked Voicewell, played by code on a phone of their own, as the simulated iPhone is only one person's.
-They reach it over the web as the Phone page does, and say the same."""
-
 import asyncio
 import secrets
 from base64 import b64encode
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
-from typing import TYPE_CHECKING
 
 import httpx2
 import websockets
@@ -14,7 +10,7 @@ import websockets
 from voicewell.front_desk.groups import Group
 from voicewell.front_desk.sessions import OnItsWay, Ready, YourSession
 from voicewell.front_desk.website import asks
-from voicewell.front_desk.website.asks import Ask
+from voicewell.front_desk.website.asks import Ask, Record
 from voicewell.session.phones.messages import (
     TEXT_PATH,
     Arrived,
@@ -26,22 +22,17 @@ from voicewell.session.phones.messages import (
     SessionEnded,
     ToPhone,
 )
+from voicewell.shared.clock import Clock
 from voicewell.shared.wire import read_exactly, written
 
-if TYPE_CHECKING:
-    from _typeshed import DataclassInstance
-
-# How long anything is waited for, and between two asks of how a start goes, in seconds. Guessed.
 WITHIN = 20
 ASKS_AGAIN_AFTER = 0.2
 
 
 class Someone:
-    """One person and their phone, known to the faked Voicewell at `address` as `name`. Signed in, they are who the iPhone is
-    when it is opened as `name` too."""
-
-    def __init__(self, address: str, name: str) -> None:
+    def __init__(self, address: str, name: str, clock: Clock) -> None:
         self._address = address
+        self._clock = clock
         self._cookie = {"cookie": f"phone={name}"}
         self._web = httpx2.AsyncClient(base_url=address, headers=self._cookie, timeout=WITHIN)
         self._sign_in = ""
@@ -58,7 +49,6 @@ class Someone:
         return made.group
 
     async def starts(self, group: Group) -> tuple[str, YourSession]:
-        """Starts a session for `group`, and answers with its Host key."""
         key = b64encode(secrets.token_bytes(asks.KEY_BYTES)).decode()
         started = await self._asks(asks.START_SESSION, asks.StartSession(self._sign_in, group.id, key))
         assert isinstance(started, YourSession)
@@ -66,9 +56,8 @@ class Someone:
 
     @asynccontextmanager
     async def joins(self, key: str, language: str) -> AsyncIterator["InSession"]:
-        """Gets into the session with `key` once it is ready, reading in `language`, and leaves as this ends."""
-        while isinstance(on := await self._asks(asks.FOLLOW_START, asks.FollowStart(key)), OnItsWay):  # noqa: ASYNC110  # as a page asks
-            await asyncio.sleep(ASKS_AGAIN_AFTER)
+        while isinstance(on := await self._asks(asks.FOLLOW_START, asks.FollowStart(key)), OnItsWay):
+            await self._clock.sleep(ASKS_AGAIN_AFTER)
         assert isinstance(on, Ready), f"the session can't be joined: {on}"
         address = on.address.replace("http", "ws", 1) + TEXT_PATH
         async with websockets.connect(address, additional_headers=self._cookie) as connection:
@@ -77,7 +66,7 @@ class Someone:
             await inside.says(LanguageChosen(language))
             yield inside
 
-    async def _asks[Asked: "DataclassInstance", Answer](self, ask: Ask[Asked, Answer], asked: Asked) -> Answer:
+    async def _asks[Asked: Record, Answer: Record](self, ask: Ask[Asked, Answer], asked: Asked) -> Answer:
         answer = await self._web.post(ask.path, content=written(asked))
         read = read_exactly(answer.text, ask.answers)
         assert read is not None, f"{ask.path} was answered {answer.status_code} {answer.text}"
@@ -85,11 +74,14 @@ class Someone:
 
 
 class InSession:
-    """Someone's phone in a session, on its text `connection`."""
-
     def __init__(self, connection: websockets.ClientConnection) -> None:
         self._connection = connection
         self._bubbles: dict[int, str] = {}
+        self.ended = False
+
+    @property
+    def bubbles(self) -> tuple[str, ...]:
+        return tuple(self._bubbles.values())
 
     async def says(self, message: FromPhone) -> None:
         await self._connection.send(written(message))
@@ -98,20 +90,19 @@ class InSession:
         await self.says(EndSession())
 
     async def reads(self, words: str) -> None:
-        """Waits until a Bubble on it says `words`. Raises TimeoutError when none does."""
         async with asyncio.timeout(WITHIN):
             while not any(words in said for said in self._bubbles.values()):
                 await self._told()
 
     async def sees_it_end(self) -> None:
-        """Waits until it is told that the session has ended. Raises TimeoutError when it isn't."""
         async with asyncio.timeout(WITHIN):
-            while not isinstance(await self._told(), SessionEnded):
-                pass
+            while not self.ended:
+                await self._told()
 
     async def _told(self) -> ToPhone:
         message = read_exactly(str(await self._connection.recv()), ToPhone)
         assert message is not None, "the session said what no Phone page can read"
+        self.ended = self.ended or isinstance(message, SessionEnded)
         changed = message.bubbles if isinstance(message, Corrected) else (message,)
         for bubble in changed:
             if isinstance(bubble, Bubble):

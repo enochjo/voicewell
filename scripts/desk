@@ -1,9 +1,5 @@
 #!/usr/bin/env bash
-# The owner's one command for the Front desk: its Accounts, Gifts and Receipts, its sessions, and the voices its Groups
-# remember. Run by hand on the Mac; scripts/desk --help says how.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-# It runs on the Front desk's machine, on its database, through Fly's own SSH access, so it needs no key of its own.
-# Each word is quoted, so a note of several words arrives whole.
 exec fly ssh console --app voicewell-front-desk --quiet --command "/app/.venv/bin/desk $(printf '%q ' "$@")"

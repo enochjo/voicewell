@@ -1,15 +1,11 @@
-"""Draws a design sheet: today's Screen with its lines and boxes, beside up to three ideas for it."""
-
 import json
 import sys
 from pathlib import Path
-from typing import Any
+from typing import NotRequired, TypedDict
 
 from PIL import Image, ImageDraw, ImageFont
 
-# The pictures have 3 pixels to each CSS pixel, which the measurements are in.
 PIXELS = 3
-# How far apart, in CSS pixels, edges may stand and still be on one line.
 ONE_PLACE = 1
 
 MARGIN = 160
@@ -22,16 +18,36 @@ LINE_COLOURS = {"A": "#d6006e", "B": "#0068e0", "C": "#00824a", "D": "#7a35c9", 
 
 
 def _font(size: int, face: int) -> ImageFont.FreeTypeFont:
-    # A macOS font that has Korean too.
     return ImageFont.truetype("/System/Library/Fonts/AppleSDGothicNeo.ttc", size, index=face)
 
 
 HEADING, WORDS, LETTER, BADGE = _font(104, 6), _font(68, 2), _font(60, 6), _font(52, 6)
 
 
-class Measured:
-    """What the picture shows, by id, with every place in the picture's own pixels."""
+class Line(TypedDict):
+    edges: list[str]
+    says: str
 
+
+class Box(TypedDict):
+    idea: int
+    between: NotRequired[list[str]]
+    around: NotRequired[list[str]]
+
+
+class Idea(TypedDict):
+    picture: str
+    says: str
+
+
+class Sheet(TypedDict):
+    picture: str
+    lines: list[Line]
+    boxes: list[Box]
+    ideas: list[Idea]
+
+
+class Measured:
     def __init__(self, picture: Path) -> None:
         self._things = {thing["id"]: thing for thing in json.loads(picture.with_suffix(".json").read_text())}
 
@@ -41,7 +57,6 @@ class Measured:
         return {side: self._things[name][side] * PIXELS for side in ("left", "top", "right", "bottom")}
 
     def places(self, edges: list[str]) -> tuple[bool, list[float]]:
-        """Whether the edges, such as "words-3.left", are upright, and where each is."""
         sides = {edge.rpartition(".")[2] for edge in edges}
         upright = sides <= {"left", "right"}
         if len(edges) < 2 or not (upright or sides <= {"top", "bottom"}):
@@ -54,7 +69,7 @@ def _listed(edges: list[str]) -> str:
 
 
 def _draw_lines(
-    draw: ImageDraw.ImageDraw, lines: list[Any], measured: Measured, phone: tuple[int, int, int, int]
+    draw: ImageDraw.ImageDraw, lines: list[Line], measured: Measured, phone: tuple[int, int, int, int]
 ) -> None:
     left, top, right, bottom = phone
     marks = []
@@ -66,7 +81,6 @@ def _draw_lines(
             )
             sys.exit(f"Line {letter} has no one place to stand: {stand}.")
         marks.append((upright, sum(places) / len(places), letter, colour))
-    # Letters stand outside the phone, each moved along where it would touch the last.
     clear = {True: 0.0, False: 0.0}
     for upright, place, letter, colour in sorted(marks):
         at = max(place, clear[upright])
@@ -79,7 +93,7 @@ def _draw_lines(
             draw.text((left - 28, top + at), letter, colour, LETTER, anchor="rm")
 
 
-def _draw_box(draw: ImageDraw.ImageDraw, box: Any, measured: Measured, phone: tuple[int, int, int, int]) -> None:
+def _draw_box(draw: ImageDraw.ImageDraw, box: Box, measured: Measured, phone: tuple[int, int, int, int]) -> None:
     gap = box.get("between")
     around = [measured.thing(name) for name in ([edge.rpartition(".")[0] for edge in gap] if gap else box["around"])]
     x0, y0 = min(thing["left"] for thing in around), min(thing["top"] for thing in around)
@@ -106,7 +120,6 @@ def _draw_number(
     draw: ImageDraw.ImageDraw, number: int, centre: tuple[float, float], radius: int, font: ImageFont.FreeTypeFont
 ) -> None:
     draw.circle(centre, radius, ORANGE)
-    # Centred by the figure's own shape, as the font's middle allows for letters that hang lower.
     left, top, right, bottom = draw.textbbox((0, 0), str(number), font)
     draw.text((centre[0] - (left + right) / 2, centre[1] - (top + bottom) / 2), str(number), BACKGROUND, font)
 
@@ -123,7 +136,7 @@ def _wrapped(says: str, width: int) -> list[str]:
 
 
 def main(described: Path) -> None:
-    sheet = json.loads(described.read_text())
+    sheet: Sheet = json.loads(described.read_text())
     lines, boxes, ideas = sheet["lines"], sheet["boxes"], sheet["ideas"]
     if len(lines) > len(LINE_COLOURS) or len(ideas) > 3:
         sys.exit("A sheet holds at most five lines and three ideas.")
@@ -131,12 +144,12 @@ def main(described: Path) -> None:
         sys.exit(f"Every box needs the number of its idea, and there are {len(ideas)} ideas.")
 
     today = described.parent / sheet["picture"]
-    pictures = [Image.open(described.parent / name).convert("RGB") for name in [today, *(i["picture"] for i in ideas)]]
+    files = [today, *(described.parent / idea["picture"] for idea in ideas)]
+    pictures = [Image.open(file).convert("RGB") for file in files]
     wide, high = pictures[0].size
     top = MARGIN + HEADING_ROOM + LETTER_ROOM
     key = [(letter, _wrapped(line["says"], wide - 90)) for letter, line in zip(LINE_COLOURS, lines, strict=False)]
     sentences = [_wrapped(idea["says"], wide) for idea in ideas]
-    # Each caption in the key has a little space after it.
     key_high = sum(len(rows) * TEXT_LINE + 28 for _, rows in key)
     words_high = max([key_high, *(len(rows) * TEXT_LINE for rows in sentences)])
     words_top = top + high + 80

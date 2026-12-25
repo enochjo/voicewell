@@ -1,5 +1,3 @@
-"""Composes a Clip: Speakers' speech played from their seats in a simulated room, as each Phone on its table hears it."""
-
 import hashlib
 import io
 from collections.abc import Callable, Iterator, Sequence
@@ -11,13 +9,12 @@ import soundfile
 from scipy.signal import lfilter, resample_poly
 
 from voicewell.benchmark.test_set import ClipPhone, ComposedClip, Turn, Word
-from voicewell.benchmark.test_set.meetings import SOURCE_RATE, Placed, Stretch
+from voicewell.benchmark.test_set.meetings import SOURCE_RATE, Placed, Sound, Stretch
 from voicewell.played_table import SimulatedPhone
 
 PHONE_RATE = SimulatedPhone.rate
 _LAST_HEARD_FOR_SECONDS = 1.0
 
-# The room and the Phones, as the English Test set's Clips were composed.
 _TALKING_LEVEL = 0.05
 _FADE_SECONDS = 0.01
 _HEAD_HEIGHT = 1.2
@@ -40,7 +37,6 @@ _RUMBLE_HOLDS = 0.98
 _LOUDEST = 0.5
 _TAPS_IN_WITHIN_SECONDS = 1.0
 
-# The ordinary simulated room and its Phones' own settings, each the least and most one is drawn between, judged by listening.
 _ROOM_METRES = ((5.0, 8.0), (4.0, 6.0), (2.5, 3.2))
 _REVERBERATION_SECONDS = (0.3, 0.5)
 _TALKER_LEVEL_DB = (-4.0, 4.0)
@@ -50,7 +46,6 @@ _PHONE_HISS_DBFS = (-75.0, -65.0)
 _PHONE_OFFSET_SECONDS = (-0.08, 0.21)
 _PHONE_DRIFT_PPM = (-100.0, 100.0)
 _ROUND_TRIP_SECONDS = (0.02, 0.2)
-# In this share of Clips, some Phones tap in late, by a share of the Clip.
 _LATE_PHONES_SHARE = 0.5
 _LATE_PHONES = (1, 3)
 _LATE_BY_CLIP_SHARE = (0.05, 0.5)
@@ -59,13 +54,10 @@ type _Spot = list[float]
 
 
 def compose(
-    name: str, seed: int, plan: Sequence[Placed], phones: int, speech: Callable[[Stretch], np.ndarray]
+    name: str, seed: int, plan: Sequence[Placed], phones: int, speech: Callable[[Stretch], Sound]
 ) -> ComposedClip:
-    """The Clip `name` of `plan`, heard by `phones` Phones, alike each time for one `seed`; each stretch's speech, as `speech`
-    gives it, between -1 and 1."""
     rng = np.random.default_rng(seed)
     people = sorted({placed.stretch.speaker for placed in plan})
-    # The last placed, or one it talks over that ends later.
     clip_seconds = max(placed.end_s for placed in plan) + _LAST_HEARD_FOR_SECONDS
     samples = round(clip_seconds * SOURCE_RATE)
     room_size = [float(rng.uniform(*side)) for side in _ROOM_METRES]
@@ -82,7 +74,7 @@ def compose(
     room.add_source(hum_spot, signal=hum)
     room.add_microphone_array(np.array(phone_spots).T)
     room.simulate()
-    heard: np.ndarray = resample_poly(room.mic_array.signals[:, :samples], PHONE_RATE // SOURCE_RATE, 1, axis=1)
+    heard: Sound = resample_poly(room.mic_array.signals[:, :samples], PHONE_RATE // SOURCE_RATE, 1, axis=1)
     heard *= np.array([_gain(db) for db in rng.uniform(*_PHONE_SENSITIVITY_DB, size=len(heard))])[:, None]
     heard *= _LOUDEST / float(np.abs(heard).max())
     return ComposedClip(
@@ -118,16 +110,12 @@ def compose(
 
 
 def _as_placed(placed: Placed) -> Turn:
-    """The Turn of `placed`, timed from its Clip's start."""
     turn, later = placed.stretch.turn, placed.at_s - placed.stretch.start_s
     words = tuple(Word(word.text, round(later + word.start_s, 3), round(later + word.end_s, 3)) for word in turn.words)
     return Turn(turn.speaker, round(later + turn.start_s, 3), round(later + turn.end_s, 3), words, turn.language)
 
 
-def _speaking(
-    samples: int, placed: Sequence[Placed], speech_of: Callable[[Stretch], np.ndarray], level: float
-) -> np.ndarray:
-    """One Speaker's speech in `placed`, each stretch where it is placed, faded in and out, at the loudness `level`."""
+def _speaking(samples: int, placed: Sequence[Placed], speech_of: Callable[[Stretch], Sound], level: float) -> Sound:
     audio = np.zeros(samples)
     fade = round(_FADE_SECONDS * SOURCE_RATE)
     talking = np.zeros(samples, dtype=bool)
@@ -185,7 +173,7 @@ def _on_the_table(rng: np.random.Generator, room_size: list[float], people: int,
     ]
 
 
-def _room_hum(rng: np.random.Generator, room_size: list[float], samples: int) -> tuple[_Spot, np.ndarray]:
+def _room_hum(rng: np.random.Generator, room_size: list[float], samples: int) -> tuple[_Spot, Sound]:
     spot = [
         rng.uniform(_OUT_FROM_A_WALL, room_size[0] - _OUT_FROM_A_WALL),
         rng.uniform(_OUT_FROM_A_WALL, room_size[1] - _OUT_FROM_A_WALL),
@@ -206,10 +194,8 @@ def _room_hum(rng: np.random.Generator, room_size: list[float], samples: int) ->
 
 
 def _recorded_by_phones(
-    rng: np.random.Generator, heard: np.ndarray, clip_seconds: float, clip: str
+    rng: np.random.Generator, heard: Sound, clip_seconds: float, clip: str
 ) -> Iterator[tuple[ClipPhone, bytes]]:
-    """Each Phone of the Clip named `clip`, with its Recording, of what it `heard`. The first is the reference: on the Clip's own
-    clock, from its start."""
     count = len(heard)
     joins = np.concatenate([[0.0], rng.uniform(0, _TAPS_IN_WITHIN_SECONDS, count - 1)])
     if rng.random() < _LATE_PHONES_SHARE:
@@ -223,14 +209,12 @@ def _recorded_by_phones(
     for phone in range(count):
         offset, drift = round(float(offsets[phone]), 6), round(float(drifts[phone]), 3)
         simulated = SimulatedPhone(clock_offset=offset, drift_ppm=drift, round_trips=_ROUND_TRIP_SECONDS)
-        # It taps when the Clip reaches its join, whatever its own clock reads then.
         taps_at = round(float(simulated.own_clock(joins[phone])), 6)
         moments = simulated.moments_of(np.arange(simulated.heard_by(clip_seconds, taps_at)), taps_at)
         audio = np.interp(moments, clip_time, heard[phone])
         audio += rng.normal(0, _gain(rng.uniform(*_PHONE_HISS_DBFS)), len(audio))
         samples = np.clip(np.round(audio * 32767), -32768, 32767).astype(np.int16)
         recorded.append((samples, taps_at, simulated))
-    # Each Phone's seed for its timing checks' draws, drawn after everything else, so it moves no sound.
     for number, seed in enumerate(rng.integers(2**32, size=count), start=1):
         samples, taps_at, simulated = recorded[number - 1]
         flac = io.BytesIO()

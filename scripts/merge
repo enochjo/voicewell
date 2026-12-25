@@ -1,6 +1,4 @@
 #!/usr/bin/env bash
-# The one way agents merge a pull request to main: only once GitHub's Tests are green on it, or switched off. GitHub's
-# own merge button doesn't refuse a red merge; this does. scripts/merge --help says how it behaves.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -31,48 +29,43 @@ case "${1:-}" in
   ''|*[!0-9]*) usage >&2; exit 2 ;;
 esac
 pr=$1
-# shellcheck source=scripts/shared_shell/entry.sh
 source scripts/shared_shell/entry.sh
 command -v gh >/dev/null 2>&1 || entry_misses "gh, GitHub's command line,"
 match_lock_files
 
 refuse() { printf '\nRefused: %s\n' "$1" >&2; exit 1; }
 say() { printf '%s %s\n' "$(date +%H:%M:%S)" "$1"; }
-# A call to GitHub that fails outside the wait refuses too, so the exit codes above hold.
 trap 'refuse "a call to GitHub failed (scripts/merge line $LINENO); see its message above. Nothing was merged."' ERR
 head_sha() { gh pr view "$pr" --json headRefOid --jq .headRefOid; }
 
-# A documents-only PR's checks began within 20 s (PR #167), so 3 minutes without one means none is coming. The run
-# wait outlasts the Tests' own guard, as a Check holds it; the 15 s poll is a guess, well inside GitHub's rate limit.
 start_wait=180 run_wait=3600 poll=15
 
-# Checked here, though GitHub's merge would refuse too, so a closed or draft pull request fails before a long wait.
 read -r state draft base url < <(gh pr view "$pr" --json state,isDraft,baseRefName,url \
   --jq '[.state, .isDraft, .baseRefName, .url] | @tsv') || refuse "can't read pull request #$pr with gh."
 [[ $state == OPEN ]] || refuse "#$pr is $state, not open."
 [[ $draft == false ]] || refuse "#$pr is a draft. Mark it ready first: gh pr ready $pr"
 say "Merging #$pr into $base: $url"
 
-# A switched-on Tests workflow's job is awaited by name, so the wait can't end before its run starts.
 switched_on=false awaited="[]"
 workflow_state=$(gh api "repos/{owner}/{repo}/actions/workflows/tests.yml" --jq .state) \
   || refuse "can't ask GitHub whether tests.yml is switched on."
 [[ $workflow_state != active ]] || switched_on=true awaited='["tests"]'
 look="Look at $url/checks"
 
-# Prints "pending", "none", "green", or "red" followed by one line per failed check: its name, result and page. It is
-# green only once every awaited job has a run. Each check's newest run counts, and a skipped one, as a draft's is, is none.
 checks() {
-  # shellcheck disable=SC2016 # the $ names are jq's, which gh reads, not the shell's
-  gh api "repos/{owner}/{repo}/commits/$1/check-runs?per_page=100" --jq '
-    [.check_runs | group_by(.name)[] | max_by(.id) | select(.conclusion != "skipped")] as $runs
-    | if ($runs | length) == 0 then "none"
-      elif any($runs[]; .status != "completed") then "pending"
-      else [$runs[] | select(.conclusion | IN("success", "neutral") | not)] as $red
-        | if ($red | length) > 0 then "red", ($red[] | "  \(.name): \(.conclusion), read it at \(.html_url)")
-          elif ('"$awaited"' - [$runs[].name] | length) > 0 then "pending"
+  local judged
+  judged=$(cat <<EOF
+    [.check_runs | group_by(.name)[] | max_by(.id) | select(.conclusion != "skipped")] as \$runs
+    | if (\$runs | length) == 0 then "none"
+      elif any(\$runs[]; .status != "completed") then "pending"
+      else [\$runs[] | select(.conclusion | IN("success", "neutral") | not)] as \$red
+        | if (\$red | length) > 0 then "red", (\$red[] | "  \(.name): \(.conclusion), read it at \(.html_url)")
+          elif ($awaited - [\$runs[].name] | length) > 0 then "pending"
           else "green" end
-      end'
+      end
+EOF
+  )
+  gh api "repos/{owner}/{repo}/commits/$1/check-runs?per_page=100" --jq "$judged"
 }
 
 while true; do
@@ -83,7 +76,6 @@ while true; do
     break
   fi
 
-  # A failed call is asked again at the next poll, so one network blip doesn't throw away a long wait.
   say "Waiting for GitHub's checks on $short."
   waited=0 last=""
   while true; do
@@ -112,7 +104,6 @@ Fix the branch, push, and run this again."
   break
 done
 
-# GitHub refuses if the branch moved since the checks ran, or conflicts with the base branch.
 say "Merging $short (squash)."
 gh pr merge "$pr" --squash --match-head-commit "$sha" || refuse "GitHub would not merge #$pr; see the message above."
 say "Merged #$pr into $base."

@@ -1,20 +1,19 @@
-// What is wrong in a session. Voicewell says each in a Bubble of its own at the conversation's end, until it is put right.
-import { type RefObject, useLayoutEffect, useRef, useState } from "react";
+import { type RefObject, useRef, useState } from "react";
 import type { PlaceOf } from "../core/place";
 import { type ProblemShown, problemsShown } from "../core/problems";
-import { type Timed, useChanged } from "../look/motion";
+import { useChanged } from "../look/hooks/changed";
+import { useLastDrawn } from "../look/hooks/last_drawn";
+import { useSent } from "../look/hooks/sent";
+import { FOLDS, timed } from "../look/motion";
 import { QuietButton } from "../parts/parts";
 import { usePage } from "../world/page_given";
-import { useClosedUp } from "./following";
+import { closeUp } from "./following";
+import { useClosedUp } from "./hooks/closed_up";
 import { VoicewellsBubble } from "./message";
-import { markedAs } from "./session_parts";
+import { markedAs, standingIn } from "./session_parts";
 
-const GOES: Timed = { lasts: "--motion-go", eases: "gently" };
+const GOES = timed("--motion-go", "gently");
 
-/**
- * Everything wrong on `place`, at the end of `session`. One put right fades, then what is around it closes up. While the
- * session is `held` still, under what is open over it, that waits.
- */
 export function Problems({
   place,
   held,
@@ -24,17 +23,14 @@ export function Problems({
   readonly held: boolean;
   readonly session: RefObject<HTMLElement | null>;
 }) {
-  // In the order they came, so a new one pushes no other down. Each stays until it has faded.
   const [said, setSaid] = useState<ReadonlyMap<ProblemShown["kind"], ProblemShown>>(new Map());
   const wrong = new Map(problemsShown(place).map((problem) => [problem.kind, problem]));
   if ([...wrong.keys()].some((kind) => !said.has(kind))) {
     setSaid(new Map([...said, ...wrong]));
   }
-  const last = useRef(said.size);
-  useClosedUp(session, said.size < last.current);
-  useLayoutEffect(() => {
-    last.current = said.size;
-  });
+  const gone = said.size < useLastDrawn(said.size);
+  useClosedUp(session, gone, closeUp);
+  useSent(() => standingIn(session.current), gone ? FOLDS : null);
   const drawn = [...said].map(([kind, last]) => (
     <Problem
       key={kind}
@@ -61,7 +57,7 @@ function Problem({
 }) {
   const { happened } = usePage();
   const drawn = useRef<HTMLDivElement>(null);
-  useChanged(drawn, "opacity", GOES, [going], going ? gone : undefined);
+  useChanged(drawn, { look: "opacity", ...GOES }, going, going ? gone : undefined);
   const { tapped } = button;
   return (
     <div className={going ? "problem going" : "problem"} inert={going} ref={drawn} {...markedAs("problem")}>

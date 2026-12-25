@@ -1,17 +1,17 @@
-// Naming a Voice, on a small card over the session. Its look is naming_card.css.
-import { useId, useLayoutEffect, useRef } from "react";
-import { type Arrival, FOLDS, useCameIn, useChanged } from "../look/motion";
+import { useId, useRef } from "react";
+import { type Arrival, useCameIn } from "../look/hooks/came_in";
+import { useChanged } from "../look/hooks/changed";
+import { FOLDS, timed } from "../look/motion";
+import { useFieldLetGo } from "../parts/hooks/field_let_go";
 import { MainButton, NameField } from "../parts/parts";
 import { usePage } from "../world/page_given";
+import { useGrowsFrom } from "./hooks/grows_from";
+import { useUntouched } from "./hooks/untouched";
 import "./naming_card.css";
 
 const GROWS: Arrival = { from: { transform: "scale(var(--grown-from))" }, ...FOLDS };
-const COMES_INTO_SIGHT: Arrival = { from: { opacity: 0 }, lasts: "--motion-grow-in", eases: "gently" };
+const COMES_INTO_SIGHT: Arrival = { from: { opacity: 0 }, ...timed("--motion-grow-in", "gently") };
 
-/**
- * The card naming whoever `said` that. Its field holds `name`, theirs so far, until typed in. The card grows out of
- * `circle()` when first drawn. Once no longer `open`, it shrinks into wherever that then is, and is `gone`.
- */
 export function NamingCard({
   open,
   said,
@@ -30,34 +30,13 @@ export function NamingCard({
   const room = useRef<HTMLDivElement>(null);
   const card = useRef<HTMLFormElement>(null);
   const field = useRef<HTMLInputElement>(null);
-  useLayoutEffect(() => {
-    if (!open) {
-      // The keyboard goes with the card.
-      field.current?.blur();
-    }
-    const from = circle()?.getBoundingClientRect();
-    if (from === undefined || room.current === null || card.current === null) {
-      return;
-    }
-    if (open) {
-      room.current.style.setProperty("--circle-top", `${from.top}px`);
-    }
-    const { left, top } = room.current.getBoundingClientRect();
-    const across = from.left + from.width / 2 - left - card.current.offsetLeft;
-    const down = from.top + from.height / 2 - top - card.current.offsetTop;
-    card.current.style.transformOrigin = `${across}px ${down}px`;
-  }, [open]);
+  useFieldLetGo(field, !open);
+  useGrowsFrom(circle, open, room, card);
   useCameIn(card, GROWS);
   useCameIn(card, COMES_INTO_SIGHT);
-  useChanged(card, "transform", FOLDS, [open], open ? undefined : gone);
-  useChanged(card, "opacity", COMES_INTO_SIGHT, [open]);
-  const was = useRef(name);
-  useLayoutEffect(() => {
-    if (field.current !== null && field.current.value === was.current) {
-      field.current.value = name;
-    }
-    was.current = name;
-  }, [name]);
+  useChanged(card, { look: "transform", ...FOLDS }, open, open ? undefined : gone);
+  useChanged(card, { look: "opacity", ...COMES_INTO_SIGHT }, open);
+  useUntouched(field, name);
   const save = () => happened({ kind: "name_saved", name: field.current?.value ?? "" });
   return (
     <div className={open ? "naming" : "naming shut"} inert={!open}>
