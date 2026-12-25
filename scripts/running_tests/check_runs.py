@@ -6,12 +6,13 @@ import re
 import signal
 import subprocess
 import sys
-import time
 from dataclasses import dataclass
 from pathlib import Path
 
 from checkout import ROOT, SEAM_TEST, kept_files
 from memory_budget import a_run, started_as
+
+from voicewell.shared.clock.adapter import SystemClock
 
 HANG_STOP_SECONDS = 10 * 60
 STOP_GRACE_SECONDS = 30
@@ -19,6 +20,8 @@ STOP_GRACE_SECONDS = 30
 ON_THE_IPHONE = "src/voicewell/test_on_the_mac.py"
 
 VITEST = str(ROOT / "node_modules/.bin/vitest")
+
+seconds = SystemClock().machine_seconds
 
 
 @dataclass(frozen=True)
@@ -129,10 +132,10 @@ def what_can_be_named(files: list[str]) -> str:
 
 
 def run(picks: dict[str, Picked]) -> int:
-    started = time.monotonic()
+    started = seconds()
     outcomes = {}
     for file, its in picks.items():
-        from_here = time.monotonic()
+        from_here = seconds()
         passed = run_until_hang_stop(file, its, started + HANG_STOP_SECONDS)
         if passed is None:
             say(
@@ -141,9 +144,9 @@ def run(picks: dict[str, Picked]) -> int:
             )
             return 1
         outcomes[file] = passed
-        say(f"{'passed' if passed else 'FAILED'}  {file} in {as_duration(time.monotonic() - from_here)}")
+        say(f"{'passed' if passed else 'FAILED'}  {file} in {as_duration(seconds() - from_here)}")
     failed = [file for file, passed in outcomes.items() if not passed]
-    took = as_duration(time.monotonic() - started)
+    took = as_duration(seconds() - started)
     say(f"The Tests failed in {took}, in {', '.join(failed)}." if failed else f"The Tests passed in {took}.")
     return 1 if failed else 0
 
@@ -151,7 +154,7 @@ def run(picks: dict[str, Picked]) -> int:
 def run_until_hang_stop(file: str, its: Picked, hang_stop_at: float) -> bool | None:
     with subprocess.Popen(command_of(file, its), cwd=ROOT) as process:
         try:
-            return process.wait(timeout=max(hang_stop_at - time.monotonic(), 0)) == 0
+            return process.wait(timeout=max(hang_stop_at - seconds(), 0)) == 0
         except subprocess.TimeoutExpired:
             process.send_signal(signal.SIGINT)
             try:

@@ -1,0 +1,16 @@
+id: not-found.hidden
+language: Tsx
+severity: error
+message: This turns the -1 of "not found" into a real place. Handle "not found" first
+rule:
+  kind: call_expression
+  has:
+    field: function
+    kind: member_expression
+    has: { field: property, regex: ^(findIndex|indexOf)$ }
+  inside:
+    stopBy: end
+    kind: arguments
+    inside:
+      kind: call_expression
+      has: { field: function, regex: ^Math\.(max|min)$ }

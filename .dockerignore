@@ -17,3 +17,4 @@ src/voicewell/played_table/
 src/voicewell/on_the_mac/
 src/voicewell/front_desk/faked.py
 src/voicewell/front_desk/trials/
+src/voicewell/shared/locks.py

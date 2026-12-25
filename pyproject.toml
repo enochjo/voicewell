@@ -197,4 +197,5 @@ forbidden_modules = [
     "voicewell.on_the_mac",
     "voicewell.front_desk.faked",
     "voicewell.front_desk.trials",
+    "voicewell.shared.locks",
 ]

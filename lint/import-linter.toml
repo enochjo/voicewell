@@ -1,5 +1,6 @@
 [tool.importlinter]
 root_package = "voicewell"
+include_external_packages = true
 
 [[tool.importlinter.contracts]]
 name = "No circle of folders or of files"
@@ -58,7 +59,13 @@ name = "What is shared imports one way"
 type = "layers"
 containers = ["voicewell.shared"]
 exhaustive = true
-layers = ["desk_link", "home_shelf | settings | wire", "clock | languages"]
+layers = ["desk_link", "home_shelf | settings | wire", "clock | languages | locks"]
+
+[[tool.importlinter.contracts]]
+name = "Only one module locks files"
+type = "protected"
+protected_modules = ["fcntl"]
+allowed_importers = ["voicewell.shared.locks"]
 
 [[tool.importlinter.contracts]]
 name = "The Benchmark imports one way"

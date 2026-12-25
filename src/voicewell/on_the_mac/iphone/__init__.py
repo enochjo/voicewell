@@ -1,13 +1,12 @@
 import asyncio
-import fcntl
 import hashlib
 import json
 import os
 import re
 import sys
 from asyncio.subprocess import DEVNULL, PIPE
-from collections.abc import AsyncIterator, Awaitable, Callable, Iterator
-from contextlib import AsyncExitStack, asynccontextmanager, contextmanager
+from collections.abc import AsyncIterator, Awaitable, Callable
+from contextlib import AsyncExitStack, ExitStack, asynccontextmanager
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Literal
@@ -18,6 +17,7 @@ from starlette.responses import JSONResponse, Response
 from starlette.routing import Route
 
 from voicewell.on_the_mac.web import listens, serving
+from voicewell.shared.locks import tried, waiting
 from voicewell.shared.settings import read_settings
 
 __all__ = ["SHOWS_WITHIN", "FromTheTab", "IPhone", "on_the_iphone"]
@@ -45,7 +45,6 @@ class NotOnTheScreen(Exception):
 
 @dataclass(frozen=True)
 class _Settings:
-    voicewell_waits: str
     voicewell_iphones: int = 1
 
 
@@ -146,51 +145,34 @@ def on_the_iphone[Done](does: Callable[[IPhone], Awaitable[Done]]) -> Done:
 
 @asynccontextmanager
 async def _a_free_one() -> AsyncIterator[_Simulated]:
-    settings = read_settings(os.environ, _Settings)
-    if settings.voicewell_iphones < 1:
+    at_once = read_settings(os.environ, _Settings).voicewell_iphones
+    if at_once < 1:
         raise SystemExit("VOICEWELL_IPHONES is how many simulated iPhones may be used at once, so it is at least 1.")
-    now, said = asyncio.get_running_loop().time, ""
-    waited_from = now()
+    with waiting(asyncio.get_running_loop().time) as waits_for:
+        one, turn = await _taken(at_once, waits_for)
+    with turn:
+        yield one
+
+
+async def _taken(at_once: int, waits_for: Callable[[str], None]) -> tuple[_Simulated, ExitStack]:
     while True:
-        slimmed = await _slimmed(settings.voicewell_iphones)
+        slimmed = await _slimmed(at_once)
         another_runs = any(one.booted for one in slimmed)
-        waits_for = "an iPhone, as other runs are using them all"
+        what = "an iPhone, as other runs are using them all"
         for one in slimmed:
-            with _tried(one.turn) as held:
-                if not held:
+            with ExitStack() as turn:
+                if not turn.enter_context(tried(one.turn)):
                     another_runs = True
                     continue
                 if one.booted or await _starts(one, beside_another=another_runs):
-                    if said:
-                        _log_wait(Path(settings.voicewell_waits), now() - waited_from)
-                    yield one
-                    return
-                waits_for = f'an iPhone in use, or for the memory to start "{one.name}" beside it'
-        if waits_for != said:
-            print(f"Waiting for {waits_for}.", file=sys.stderr, flush=True)
-            said = waits_for
+                    return one, turn.pop_all()
+                what = f'an iPhone in use, or for the memory to start "{one.name}" beside it'
+        waits_for(what)
         await asyncio.sleep(LOOKS_AGAIN_AFTER)
 
 
-def _log_wait(waits: Path, waited: float) -> None:
-    with waits.open("a") as log:
-        log.write(f"{waited:.2f}\tthis run waited {waited:.0f} s for an iPhone\n")
-
-
-@contextmanager
-def _tried(lock: Path) -> Iterator[bool]:
-    with lock.open("a") as file:
-        try:
-            fcntl.flock(file, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        except BlockingIOError:
-            held = False
-        else:
-            held = True
-        yield held
-
-
 async def _starts(one: _Simulated, *, beside_another: bool) -> bool:
-    with _tried(STARTING) as held:
+    with tried(STARTING) as held:
         if not held or (beside_another and not await _has_memory_for_another()):
             return False
         await _run("xcrun", "simctl", "bootstatus", one.udid, "-b")

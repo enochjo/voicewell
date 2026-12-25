@@ -30,10 +30,11 @@ check-typed-exception = true
 "time.monotonic_ns".msg = "Read the time from the shared clock"
 "time.perf_counter".msg = "Read the time from the shared clock"
 "time.perf_counter_ns".msg = "Read the time from the shared clock"
+"fcntl.flock".msg = "Lock files through voicewell.shared.locks, which says and logs each wait"
 "unittest.mock".msg = "Hand in the port's one fake"
 "mock".msg = "Hand in the port's one fake"
 "pytest_mock".msg = "Hand in the port's one fake"
 
 [lint.per-file-ignores]
 "src/voicewell/shared/clock/adapter.py" = ["TID251"]
-"scripts/running_tests/{check_runs,memory_budget}.py" = ["TID251"]
+"src/voicewell/shared/locks.py" = ["TID251"]

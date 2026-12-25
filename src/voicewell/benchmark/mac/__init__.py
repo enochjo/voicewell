@@ -1,5 +1,4 @@
 import contextlib
-import fcntl
 import itertools
 from collections.abc import Iterator
 from dataclasses import dataclass
@@ -7,6 +6,7 @@ from pathlib import Path
 
 from voicewell.shared.clock import Clock
 from voicewell.shared.home_shelf import HomeShelf
+from voicewell.shared.locks import holding, tried, waiting
 
 
 class Stopped(Exception):
@@ -50,16 +50,13 @@ class Mac:
     @contextlib.contextmanager
     def turn(self, whose: str) -> Iterator[None]:
         self.benchmark_folder.mkdir(parents=True, exist_ok=True)
-        with (self.benchmark_folder / "turn-1.lock").open("a+") as turn:
-            try:
-                fcntl.flock(turn, fcntl.LOCK_EX | fcntl.LOCK_NB)
-            except BlockingIOError:
-                turn.seek(0)
-                print(f"Waiting for {turn.read() or 'a run just starting'} to end.", flush=True)
-                fcntl.flock(turn, fcntl.LOCK_EX)
-            turn.truncate(0)
-            turn.write(f"the run of {whose}")
-            turn.flush()
+        turn = self.benchmark_folder / "turn-1.lock"
+        with contextlib.ExitStack() as held:
+            with waiting(lambda: self.clock.now().timestamp()) as waits_for:
+                if not held.enter_context(tried(turn)):
+                    waits_for(f"{turn.read_text() or 'a run just starting'} to end")
+                    held.enter_context(holding(turn))
+            turn.write_text(f"the run of {whose}")
             yield
 
     def new_folder(self, within: Path, named: str) -> Path:
