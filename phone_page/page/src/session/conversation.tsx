@@ -77,14 +77,7 @@ function Said({
             {voice.corrected ? <Corrected>{voice.name}</Corrected> : <span>{voice.name}</span>}
           </div>
         )}
-        {runs.map(({ kind, words, corrected }, at) => (
-          <Fragment key={kind}>
-            {at > 0 ? " " : ""}
-            <span className={kind}>
-              <Typed words={words} typesIn={justSaid} corrected={corrected} />
-            </span>
-          </Fragment>
-        ))}
+        <Typed runs={runs} typesIn={justSaid} />
         {cue === null ? null : (
           <SpeakingCue>
             {runs[0]?.kind === "final" ? " " : ""}
@@ -179,17 +172,32 @@ function SpeakingCue({ children }: { readonly children: ReactNode }) {
   );
 }
 
-function Typed({
+function Typed({ runs, typesIn }: { readonly runs: BubbleShown["runs"]; readonly typesIn: boolean }) {
+  const texts = runs.map(({ words }) => words.join(" "));
+  const shown = useTyped(texts.join(" "), typesIn, typing);
+  return runs.map(({ kind, words, corrected }, at) => {
+    const before = texts.slice(0, at).reduce((past, text) => past + text.length + 1, 0);
+    return (
+      <Fragment key={kind}>
+        {at > 0 ? " " : ""}
+        <span className={kind}>
+          <Run words={words} shown={Math.max(0, shown - before)} corrected={corrected} />
+        </span>
+      </Fragment>
+    );
+  });
+}
+
+function Run({
   words,
-  typesIn,
+  shown,
   corrected,
 }: {
   readonly words: readonly string[];
-  readonly typesIn: boolean;
+  readonly shown: number;
   readonly corrected: readonly number[];
 }) {
   const text = words.join(" ");
-  const shown = useTyped(text, typesIn, typing);
   if (corrected.length === 0) {
     return text.slice(0, shown);
   }
