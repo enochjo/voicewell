@@ -124,15 +124,19 @@ export function recording(page: WholePage): PageStep {
   return pageAfter(page, { kind: "recorder_started", rate: 48000, at: 3 });
 }
 
+export function guestReading(): PageStep {
+  return pageAfter(guestChoosing().page, { kind: "join_tapped", mic: false });
+}
+
 export function guestRecording(): WholePage {
-  return recording(pageAfter(guestChoosing().page, { kind: "join_tapped" }).page).page;
+  return recording(pageAfter(guestChoosing().page, { kind: "join_tapped", mic: true }).page).page;
 }
 export function readyToRecord() {
   return pageAfter(guestRecording(), { kind: "mic_tapped" });
 }
 
 export function hostRecording() {
-  return recording(pageAfter(hostInSession().page, { kind: "mic_tapped" }).page);
+  return recording(pageAfter(hostInSession().page, { kind: "join_tapped", mic: true }).page);
 }
 
 export const askingForTheMic = {
@@ -280,6 +284,7 @@ export function samsAccount(standing: Partial<AccountShown> = {}): AccountShown 
     kind: "account_shown",
     sign_in: samsSignIn,
     groups: [trial, bookClub],
+    voices: [],
     members: [],
     credits: "$5.25",
     refundable: null,

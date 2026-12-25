@@ -2,6 +2,7 @@ import { Fragment, type ReactNode, useRef } from "react";
 import { useChanged } from "../look/hooks/changed";
 import type { Timed } from "../look/hooks/looks";
 import { useSent } from "../look/hooks/sent";
+import { useKeptUntilGone } from "../look/motion";
 import { FoldIcon } from "./icons";
 import "./rows.css";
 
@@ -60,6 +61,7 @@ function Row({
   const cut = useRef<HTMLDivElement>(null);
   const held = useRef<HTMLDivElement>(null);
   const fold = useRef<HTMLSpanElement>(null);
+  const [under, foldedAway] = useKeptUntilGone(opens);
   const shown = () => cut.current?.parentElement?.offsetHeight ?? 0;
   const before = shown();
   const uncovered = () => (open ? Math.max(before, shown()) : shown());
@@ -69,6 +71,7 @@ function Row({
       [cut.current, uncovered(), held.current],
     ],
     folds,
+    opens === null ? foldedAway : undefined,
   );
   useChanged(fold, { look: "transform", ...folds }, open);
   return (
@@ -90,11 +93,11 @@ function Row({
           </span>
         )}
       </button>
-      {opens === null ? null : (
+      {under === null ? null : (
         <div className="row-under" inert={!open}>
           <div className="row-cut" ref={cut}>
             <div className="row-held" ref={held}>
-              {opens}
+              {under}
             </div>
           </div>
         </div>

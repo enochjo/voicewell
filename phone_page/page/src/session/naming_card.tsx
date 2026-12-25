@@ -3,7 +3,7 @@ import { type Arrival, useCameIn } from "../look/hooks/came_in";
 import { useChanged } from "../look/hooks/changed";
 import { FOLDS, timed } from "../look/motion";
 import { useFieldLetGo } from "../parts/hooks/field_let_go";
-import { MainButton, NameField } from "../parts/parts";
+import { MainButton, NameField, Switch } from "../parts/parts";
 import { usePage } from "../world/page_given";
 import { useGrowsFrom } from "./hooks/grows_from";
 import { useUntouched } from "./hooks/untouched";
@@ -16,17 +16,20 @@ export function NamingCard({
   open,
   said,
   name,
+  remember,
   circle,
   gone,
 }: {
   readonly open: boolean;
   readonly said: string;
   readonly name: string;
+  readonly remember: boolean;
   readonly circle: () => Element | null;
   readonly gone: () => void;
 }) {
   const { happened } = usePage();
   const title = useId();
+  const keeps = useId();
   const room = useRef<HTMLDivElement>(null);
   const card = useRef<HTMLFormElement>(null);
   const field = useRef<HTMLInputElement>(null);
@@ -55,6 +58,20 @@ export function NamingCard({
           <h2 id={title}>Who is this?</h2>
           {said === "" ? null : <p className="naming-said">{`“${said}”`}</p>}
           <NameField field={field} label="Their name" name={name} />
+          <button
+            type="button"
+            className="naming-remember"
+            role="switch"
+            aria-checked={remember}
+            aria-describedby={keeps}
+            onClick={() => happened({ kind: "remember_tapped" })}
+          >
+            Remember this voice
+            <Switch on={remember} />
+          </button>
+          <p className="naming-keeps" id={keeps}>
+            Keeps a voiceprint for this Group's next sessions. Ask them first.
+          </p>
           <MainButton onClick={save}>Save</MainButton>
         </form>
       </div>

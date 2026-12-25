@@ -16,7 +16,7 @@ import {
   TabMicIcon,
   TabMicOffIcon,
 } from "../parts/icons";
-import { DangerButton, LanguageChoices, Switch } from "../parts/parts";
+import { DangerButton, LanguageChoices, MainButton, Switch } from "../parts/parts";
 import { RowSays, type RowShown, Rows } from "../parts/rows";
 import { usePage } from "../world/page_given";
 import { BecomeAMember } from "./become_a_member";
@@ -199,11 +199,11 @@ function MenuCard({
 }
 
 function rowOf(
-  name: MenuRow | "mic",
+  name: MenuRow,
   place: PlaceOf<"in_session">,
-  { speaks, micOn }: MenuShown,
+  { speaks, micOn, micAsks }: MenuShown,
   signIn: SignInState,
-): readonly RowShown<MenuRow | "mic">[] {
+): readonly RowShown<MenuRow>[] {
   const row = (icon: ReactNode, label: string, end: ReactNode, opens: ReactNode) => [
     { name, icon, label, danger: name === "end", end, opens },
   ];
@@ -211,7 +211,9 @@ function rowOf(
     case "language":
       return row(<LanguageIcon />, "My language", speaks, <LanguageChoices speaks={place.speaks} />);
     case "mic":
-      return row(<MicIcon />, "Mic", <Switch on={micOn} />, null);
+      return micAsks === null
+        ? row(<MicIcon />, "Mic", <MicSwitch on={micOn} />, null)
+        : row(<MicIcon />, "Mic", "Off", <TurnOnMic asks={micAsks} />);
     case "invite":
       return row(<InviteIcon />, "Invite people", null, <InviteLink place={place} />);
     case "credits":
@@ -221,6 +223,23 @@ function rowOf(
     case "member":
       return row(<BecomeMemberIcon />, "Become a Member", null, <BecomeAMember place={place} />);
   }
+}
+
+function MicSwitch({ on }: { readonly on: boolean }) {
+  return (
+    <span role="img" aria-label={on ? "On" : "Off"}>
+      <Switch on={on} />
+    </span>
+  );
+}
+
+function TurnOnMic({ asks }: { readonly asks: string }) {
+  const { happened } = usePage();
+  return (
+    <RowSays line={asks} note={null}>
+      <MainButton onClick={() => happened({ kind: "turn_on_mic_tapped" })}>Turn on mic</MainButton>
+    </RowSays>
+  );
 }
 
 function EndSession() {

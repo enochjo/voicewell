@@ -1,0 +1,32 @@
+@import "../src/look/tokens.css";
+@import "../src/page.css";
+@import "../src/parts/parts.css";
+@import "../src/parts/sentence.css";
+
+.about {
+  max-width: var(--about-wide);
+  overflow-wrap: break-word;
+}
+.about :is(h2, h3, p, ul, dl, dd) {
+  margin: 0;
+}
+.about h2 {
+  margin-top: var(--about-section-gap);
+  font-size: var(--text-title);
+}
+.about h3 {
+  margin-top: var(--space-m);
+  font-size: inherit;
+}
+.about ul {
+  padding: 0 0 0 var(--space-l);
+}
+.about dt {
+  font-weight: var(--weight-strong);
+}
+.about :is(dd + dt, li + li) {
+  margin-top: var(--space-m);
+}
+.about a {
+  color: var(--accent);
+}

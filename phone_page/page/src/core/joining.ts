@@ -16,7 +16,7 @@ import { invitedBy } from "./invitation";
 import { forgetting, type Kept, keeping } from "./kept";
 import { chooseFirst, chosen, speaking, spokenOn } from "./languages";
 import { menuShut } from "./menu";
-import { joinedRecording, micWanted } from "./mic";
+import { joined, micWanted, whereSoundGoes } from "./mic";
 import { hasJoined, type Invited, type Place, type PlaceOf, type StartingUp } from "./place";
 import { askingToEnd, atStart, cancelling } from "./start";
 import { cancellable, paceAtFirst, paceTold, startWaitedOn } from "./start_up";
@@ -48,10 +48,12 @@ export const joiningHandlers: Handlers<JoiningHappening> = {
   },
   still_unanswered: (place) =>
     place.kind === "starting_up" ? { place: { ...place, silent: true }, effects: [] } : unchanged(place),
-  join_tapped: (place) => {
+  join_tapped: (place, { mic }) => {
+    if (place.kind === "in_session") {
+      return joined({ ...place, invited: null }, mic);
+    }
     assertInvited(place);
-    const joined = { ...place, speaks: chosen(place.speaks), invited: null };
-    return joined.kind === "in_session" ? joinedRecording(joined) : { place: joined, effects: [] };
+    return { place: { ...place, speaks: chosen(place.speaks), invited: null }, effects: [] };
   },
   invited_languages_tapped: (place) => {
     assertInvited(place);
@@ -206,6 +208,7 @@ export interface InvitedShown {
   readonly group: string;
   readonly speaks: string;
   readonly choosing: boolean;
+  readonly micAsks: string;
   readonly problem: string | null;
 }
 
@@ -218,6 +221,7 @@ export function invitedShown(place: Place): InvitedShown | null {
     group: session.group_name,
     speaks: spokenOn(place.speaks),
     choosing: invited.choosing,
+    micAsks: whereSoundGoes(session.hosting),
     problem: place.speaks === null ? chooseFirst : null,
   };
 }

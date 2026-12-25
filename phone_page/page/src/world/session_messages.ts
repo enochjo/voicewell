@@ -26,6 +26,7 @@ export interface NameVoice {
   readonly kind: "name_voice";
   readonly voice: number;
   readonly name: string;
+  readonly remember: boolean;
 }
 
 /** @public */

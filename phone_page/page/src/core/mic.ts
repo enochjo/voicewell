@@ -2,11 +2,18 @@ import { read } from "../world/read";
 import { toRecorder } from "../world/session_messages";
 import type { MicHappening } from "./happening";
 import { chosen, speaking } from "./languages";
-import { hasJoined, type Place, type PlaceOf, type RecorderPart } from "./place";
+import { hasJoined, type Place, type PlaceOf, type RecorderPart, rowTapped } from "./place";
 import { assertShowing, connectionAddress, type Handlers, type Step, unchanged } from "./step";
 
 export function micWanted({ kind }: RecorderPart): boolean {
   return kind === "record_starting" || kind === "recording";
+}
+
+export function whereSoundGoes(hosting: boolean): string {
+  const everyone =
+    "What your mic hears goes to a rented computer, which writes down who says what. " +
+    "The words go to Anthropic to be translated.";
+  return hosting ? `${everyone} Tell anyone here without a phone.` : everyone;
 }
 
 export const micHandlers: Handlers<MicHappening> = {
@@ -51,7 +58,9 @@ export const micHandlers: Handlers<MicHappening> = {
     assertShowing(place, "in_session");
     switch (place.recorder.kind) {
       case "waiting":
-        return hasJoined(place) ? startRecording(place) : joinedRecording(place);
+        throw new Error("The person tapped Mic before joining");
+      case "reading":
+        return { place: { ...place, menu: rowTapped(place.menu, "mic") }, effects: [] };
       case "ready":
       case "off_but_wanted":
         return startRecording(place);
@@ -64,11 +73,17 @@ export const micHandlers: Handlers<MicHappening> = {
         };
     }
   },
+  turn_on_mic_tapped: (place) => {
+    assertRecorder(place, "reading");
+    return startRecording({ ...place, menu: { ...place.menu, row: null } });
+  },
 };
 
-export function joinedRecording(place: PlaceOf<"in_session">): Step {
-  const recording = startRecording(place);
-  return { place: recording.place, effects: [speaking(chosen(place.speaks)), ...recording.effects] };
+export function joined(place: PlaceOf<"in_session">, mic: boolean): Step {
+  assertRecorder(place, "waiting");
+  const telling = hasJoined(place) ? [] : [speaking(chosen(place.speaks))];
+  const step: Step = mic ? startRecording(place) : { place: { ...place, recorder: { kind: "reading" } }, effects: [] };
+  return { place: step.place, effects: [...telling, ...step.effects] };
 }
 
 function startRecording(place: PlaceOf<"in_session">): Step {

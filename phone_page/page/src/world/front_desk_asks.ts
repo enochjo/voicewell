@@ -15,6 +15,7 @@ export interface AccountShown {
   readonly sign_in: string;
   readonly groups: readonly Group[];
   readonly members: readonly Member[];
+  readonly voices: readonly VoiceInGroup[];
   readonly credits: string;
   readonly refundable: string | null;
   readonly refunded: string | null;
@@ -38,6 +39,18 @@ export interface Member {
   readonly name: string;
   readonly you: boolean;
 }
+
+/** @public */
+export interface VoiceInGroup {
+  readonly kind: "voice_in_group";
+  readonly group: number;
+  readonly id: string;
+  readonly name: string;
+  readonly whose: Whose;
+}
+
+/** @public */
+export type Whose = "yours" | "someones" | "nobodys";
 
 /** @public */
 export interface Receipt {
@@ -118,6 +131,23 @@ export interface BecameAMember {
 export interface MembershipRefused {
   readonly kind: "membership_refused";
   readonly why: string;
+}
+
+/** @public */
+export interface SayWhoseVoice {
+  readonly kind: "say_whose_voice";
+  readonly sign_in: string;
+  readonly group: number;
+  readonly voice: string;
+  readonly mine: boolean;
+}
+
+/** @public */
+export interface DeleteVoice {
+  readonly kind: "delete_voice";
+  readonly sign_in: string;
+  readonly group: number;
+  readonly voice: string;
 }
 
 /** @public */
@@ -247,9 +277,10 @@ export interface NoReceiptYet {
 // What the fields of each record read hold.
 const records: Records = {
   see_account: {"sign_in": {"orNone": "text"}},
-  account_shown: {"sign_in": "text", "groups": {"list": {"records": ["group"]}}, "members": {"list": {"records": ["member"]}}, "credits": "text", "refundable": {"orNone": "text"}, "refunded": {"orNone": "text"}, "receipts": {"list": {"records": ["receipt"]}}, "buy_offers": {"list": {"records": ["buy_offer"]}}, "buy_terms": "text"},
+  account_shown: {"sign_in": "text", "groups": {"list": {"records": ["group"]}}, "members": {"list": {"records": ["member"]}}, "voices": {"list": {"records": ["voice_in_group"]}}, "credits": "text", "refundable": {"orNone": "text"}, "refunded": {"orNone": "text"}, "receipts": {"list": {"records": ["receipt"]}}, "buy_offers": {"list": {"records": ["buy_offer"]}}, "buy_terms": "text"},
   group: {"id": "whole number", "name": "text"},
   member: {"group": "whole number", "account": "whole number", "name": "text", "you": "yes or no"},
+  voice_in_group: {"group": "whole number", "id": "text", "name": "text", "whose": {"words": ["yours", "someones", "nobodys"]}},
   receipt: {"group": "text", "started_at": "text", "ended_at": "text", "graphics_card": "text", "hourly_price": "text", "start_up_minutes": "whole number", "start_up_cost": "text", "session_minutes": "whole number", "session_cost": "text", "translator": "text", "input_tokens": "whole number", "input_price": "text", "output_tokens": "whole number", "output_price": "text", "translation_cost": "text", "total": "text", "credits_before": "text", "credits_after": "text", "out_of_credits": "yes or no"},
   buy_offer: {"pays": "text", "gets": "text"},
   signed_out: {"google_client_id": "text"},
@@ -260,6 +291,8 @@ const records: Records = {
   become_a_member: {"sign_in": "text", "guest_key": "text"},
   became_a_member: {"group": {"records": ["group"]}},
   membership_refused: {"why": "text"},
+  say_whose_voice: {"sign_in": "text", "group": "whole number", "voice": "text", "mine": "yes or no"},
+  delete_voice: {"sign_in": "text", "group": "whole number", "voice": "text"},
   remove_member: {"sign_in": "text", "group": "whole number", "account": "whole number", "group_may_go": "yes or no"},
   buy: {"sign_in": "text", "offer": "whole number"},
   checkout_opened: {"address": "text"},
@@ -307,6 +340,16 @@ export const asks = {
     "path": "/groups/join",
     "asked": oneOf<BecomeAMember>(records, ["become_a_member"]),
     "answers": oneOf<BecameAMember | MembershipRefused | SignedOut>(records, ["became_a_member", "membership_refused", "signed_out"]),
+  },
+  "say_whose_voice": {
+    "path": "/voices/whose",
+    "asked": oneOf<SayWhoseVoice>(records, ["say_whose_voice"]),
+    "answers": oneOf<AccountShown | SignedOut>(records, ["account_shown", "signed_out"]),
+  },
+  "delete_voice": {
+    "path": "/voices/delete",
+    "asked": oneOf<DeleteVoice>(records, ["delete_voice"]),
+    "answers": oneOf<AccountShown | SignedOut>(records, ["account_shown", "signed_out"]),
   },
   "remove_member": {
     "path": "/groups/remove",

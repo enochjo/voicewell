@@ -122,6 +122,15 @@ class Page:
         assert isinstance(made, asks.GroupMade)
         return made.group
 
+    async def says_whose_voice(self, group: Group, voice: EnrolledVoice, *, mine: bool) -> None:
+        await self.ask(asks.SAY_WHOSE_VOICE, asks.SayWhoseVoice(self.sign_in, group.id, voice.id, mine))
+
+    async def deletes_voice(self, group: Group, voice: EnrolledVoice) -> None:
+        await self.ask(asks.DELETE_VOICE, asks.DeleteVoice(self.sign_in, group.id, voice.id))
+
+    async def voices(self) -> list[tuple[int, str, str]]:
+        return [(voice.group, voice.name, voice.whose) for voice in (await self.account()).voices]
+
     async def starts(self, key: str) -> YourSession:
         started = await self.ask(asks.START_SESSION, asks.StartSession(self.sign_in, self.group.id, key))
         assert isinstance(started, YourSession)

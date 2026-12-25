@@ -1,4 +1,4 @@
-import type { AccountShown, Group } from "../world/front_desk_asks";
+import type { AccountShown, Group, VoiceInGroup } from "../world/front_desk_asks";
 
 export type SignInState =
   | {
@@ -23,11 +23,17 @@ export type SignInState =
 
 export interface Account extends Omit<AccountShown, "kind"> {
   readonly group: Group | null;
+  readonly chosenVoice: ChosenVoice | null;
   readonly buyNote: string | null;
   readonly refund: RowAsk;
   readonly deletion: RowAsk;
   readonly makingGroup: boolean;
   readonly groupNote: string | null;
+}
+
+export interface ChosenVoice {
+  readonly voice: VoiceInGroup;
+  readonly ask: Exclude<RowAsk, "hosting">;
 }
 
 export type GoogleButtonStage = "offered" | "failed";

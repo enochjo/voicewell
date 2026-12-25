@@ -1,10 +1,12 @@
-import { type ReactNode, useRef } from "react";
+import { type ReactNode, useRef, useState } from "react";
 import type { Place } from "../core/place";
 import { startUpShown } from "../core/start_up";
+import { type Arrival, useCameIn } from "../look/hooks/came_in";
 import { useChanged } from "../look/hooks/changed";
 import { useSent } from "../look/hooks/sent";
 import { FOLDS, GIVES_WAY, timed, useKeptUntilGone } from "../look/motion";
 import { tokenNumber } from "../look/token_values";
+import { QuietButton } from "../parts/parts";
 import { clock } from "../world/clock";
 import { usePage } from "../world/page_given";
 import { useFillSteps } from "./hooks/fill_steps";
@@ -13,6 +15,7 @@ import "./start_up.css";
 const FILLS = timed("--motion-fill", "steady");
 const GROWS = timed("--motion-grow", "growing");
 const SAYS_ITS_OWN = timed("--motion-take-over", "gently", "--motion-grown-enough");
+const COMES_BESIDE_IT: Arrival = { from: { opacity: 0 }, ...SAYS_ITS_OWN };
 const fillStep = () => tokenNumber("--fill-step");
 const eachFillStep = (step: () => void) => clock.every(fillStep(), step);
 
@@ -33,8 +36,9 @@ function Foot({ place, foldedAway }: { readonly place: Place; readonly foldedAwa
   const [shown] = useKeptUntilGone(now);
   const [filling] = useKeptUntilGone(now?.kind === "filling" ? now : null);
   const ready = shown?.kind === "ready";
+  const [grown, setGrown] = useState(ready);
   useChanged(words, { look: "opacity", ...GIVES_WAY }, ready);
-  useChanged(label, { look: "opacity", ...SAYS_ITS_OWN }, ready);
+  useChanged(label, { look: "opacity", ...SAYS_ITS_OWN }, ready, () => setGrown(ready));
   useSent(() => [[surface.current, "top", held.current]], waits ? null : FOLDS, foldedAway);
   if (shown === null) {
     return null;
@@ -44,27 +48,42 @@ function Foot({ place, foldedAway }: { readonly place: Place; readonly foldedAwa
     <div className={waits ? "start-up" : "start-up folding"} inert={!waits}>
       <div className="start-up-surface" ref={surface}>
         <div className="start-up-held" ref={held}>
-          <div className={ready ? "start-up-words over" : "start-up-words"} ref={words} inert={ready}>
-            <span role="status">{filling?.status}</span>
-            {filling?.cancellable ? (
-              <button type="button" className="start-up-cancel" onClick={() => happened({ kind: "cancel_tapped" })}>
-                Cancel
-              </button>
-            ) : null}
+          {shown.micAsks === null ? null : <p className="start-up-asks">{shown.micAsks}</p>}
+          <div className="start-up-join">
+            <div className={ready ? "start-up-words over" : "start-up-words"} ref={words} inert={ready}>
+              <span role="status">{filling?.status}</span>
+              {filling?.cancellable ? (
+                <button type="button" className="start-up-cancel" onClick={() => happened({ kind: "cancel_tapped" })}>
+                  Cancel
+                </button>
+              ) : null}
+            </div>
+            <button
+              type="button"
+              className={ready ? "join-button ready" : "join-button"}
+              inert={!(ready && grown)}
+              onClick={() => happened({ kind: "join_tapped", mic: true })}
+            >
+              <LoadingBar ready={ready} filled={filled} />
+              <span className="join-label" ref={label}>
+                Join session
+              </span>
+            </button>
           </div>
-          <button
-            type="button"
-            className={ready ? "join-button ready" : "join-button"}
-            inert={!ready}
-            onClick={() => happened({ kind: "mic_tapped" })}
-          >
-            <LoadingBar ready={ready} filled={filled} />
-            <span className="join-label" ref={label}>
-              Join session
-            </span>
-          </button>
+          {ready ? <JoinWithoutMic /> : null}
         </div>
       </div>
+    </div>
+  );
+}
+
+function JoinWithoutMic() {
+  const { happened } = usePage();
+  const button = useRef<HTMLDivElement>(null);
+  useCameIn(button, COMES_BESIDE_IT);
+  return (
+    <div className="start-up-without" ref={button}>
+      <QuietButton onClick={() => happened({ kind: "join_tapped", mic: false })}>Join without mic</QuietButton>
     </div>
   );
 }

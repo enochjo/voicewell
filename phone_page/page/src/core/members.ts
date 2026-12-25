@@ -73,7 +73,7 @@ export function membersShown({ member: open }: PlaceOf<"start">, signIn: SignInS
 function leavingDoes(group: string, last: boolean): string {
   return last
     ? `You're its last Member, so ${group} goes too, with its voices. This can't be undone.`
-    : `You won't see ${group} or host its sessions any more. It keeps its voices.`;
+    : `You won't see ${group} or host its sessions any more. It keeps its voices, so delete yours first.`;
 }
 
 function removingDoes(member: string, group: string): string {

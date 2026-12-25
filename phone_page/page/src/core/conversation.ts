@@ -35,18 +35,19 @@ export const conversationHandlers: Handlers<ConversationHappening> = {
         return {};
       }
       const words = [...bubble.final, ...bubble.partial];
-      return { naming: { bubble: id, said: (words.length > 0 ? words : bubble.heard).join(" ") } };
+      return { naming: { bubble: id, said: (words.length > 0 ? words : bubble.heard).join(" "), remember: false } };
     }),
+  remember_tapped: (place) =>
+    changed(place, ({ naming }) => (naming === null ? {} : { naming: { ...naming, remember: !naming.remember } })),
   name_saved: (place, { name: typed }) => {
     const card = namingShown(place);
     if (card === null) {
       return unchanged(place);
     }
+    const { voice, remember } = card;
     const name = typed.trim();
-    const telling: readonly Effect[] =
-      name === ""
-        ? []
-        : [{ kind: "tell_session", connection: "text", message: { kind: "name_voice", voice: card.voice, name } }];
+    const message = { kind: "name_voice", voice, name, remember } as const;
+    const telling: readonly Effect[] = name === "" ? [] : [{ kind: "tell_session", connection: "text", message }];
     return { place: changed(place, () => ({ naming: null })).place, effects: telling };
   },
   naming_shut: (place) => changed(place, () => ({ naming: null })),

@@ -28,7 +28,7 @@ interface InSession extends OfSession {
 
 export type StartOpen = "groups" | "new_group" | "members" | "languages" | "account";
 
-export type AccountRow = "credits" | "receipt" | "refund" | "delete_account";
+export type AccountRow = "credits" | "receipt" | "refund" | "voices" | "delete_account";
 
 export interface AtStart {
   readonly kind: "start";
@@ -68,6 +68,7 @@ interface Joining extends OnTheWay, OfSession {
 
 export type RecorderPart =
   | { readonly kind: "waiting" }
+  | { readonly kind: "reading" }
   | { readonly kind: "ready" }
   | { readonly kind: "record_starting" }
   | { readonly kind: "off_but_wanted"; readonly why: "not_allowed" | "failed" | "stopped" }
@@ -93,6 +94,7 @@ export interface Note {
 export interface Naming {
   readonly bubble: number;
   readonly said: string;
+  readonly remember: boolean;
 }
 
 type JustCorrected = { readonly correction: number; readonly change: BubbleChange };
@@ -101,7 +103,7 @@ export type BubbleChange =
   | { readonly kind: "voice" }
   | { readonly kind: "words"; readonly words: ReadonlyMap<number, string> };
 
-export type MenuRow = "language" | "invite" | "credits" | "end" | "member";
+export type MenuRow = "language" | "mic" | "invite" | "credits" | "end" | "member";
 
 export interface MenuPart {
   readonly out: boolean;
@@ -126,6 +128,10 @@ interface Ended {
 export interface Hosted {
   readonly endedHere: boolean;
   readonly receipt: "preparing" | "slow" | Receipt;
+}
+
+export function rowTapped(menu: MenuPart, row: MenuRow): MenuPart {
+  return { ...menu, row: menu.row === row ? null : row };
 }
 
 export function hasJoined({ session, recorder }: PlaceOf<"in_session">): boolean {

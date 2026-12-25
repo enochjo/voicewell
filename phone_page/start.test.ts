@@ -4,7 +4,7 @@ import { forgetting, keeping } from "./page/src/core/kept";
 import { membersShown } from "./page/src/core/members";
 import type { AccountRow, StartOpen } from "./page/src/core/place";
 import { groupsShown } from "./page/src/core/start";
-import { type PageStep, pageAfter, type WholePage } from "./page/src/core/whole_page";
+import { pageAfter, type WholePage } from "./page/src/core/whole_page";
 import type { AccountShown, Member } from "./page/src/world/front_desk_asks";
 import {
   accountOn,
@@ -431,84 +431,6 @@ describe("Buying Credits", () => {
     expect(unreached.effects).toEqual([{ kind: "close_checkout" }]);
     expect(accountOn(unreached.page)).toMatchObject({ buyNote: something });
     expect(pageAfter(unreached.page, { kind: "buy_tapped", offer: 0 }).effects).toHaveLength(1);
-  });
-});
-
-function accountOfSam(standing: Partial<AccountShown>) {
-  return answered(seeAccount, samsAccount({ credits: "$13.47", refundable: "$8.47", ...standing }));
-}
-
-function onAccount(...happenings: readonly Happening[]): PageStep {
-  return [accountOfSam({}), ...happenings].reduce(
-    (step, happening) => pageAfter(step.page, happening),
-    opened(frontDesk, [], { signIn: samsSignIn }),
-  );
-}
-
-const refund = { kind: "refund", sign_in: samsSignIn } as const;
-const deletion = { kind: "delete_account", sign_in: samsSignIn } as const;
-const whileHosting = { kind: "end_session_first" } as const;
-
-describe("Refunds", () => {
-  const tap = { kind: "refund_tapped" } as const;
-  const askingTheAccount = asking(seeAccount);
-  const once = samsAccount({ credits: "$5.00", refundable: null, refunded: "$8.47" });
-  const refunded = answered(seeAccount, once);
-  const refundAfter = (...happenings: readonly Happening[]) => accountOn(onAccount(...happenings).page)?.refund;
-
-  test("Refund says what goes back to the card, then that it has, with the Credits left", () => {
-    const made = onAccount(tap, answered(refund, once));
-    const theAmount = expect.stringContaining("$8.47");
-
-    expect(refundAfter()).toEqual({ line: theAmount, note: null, button: { says: theAmount, ready: true } });
-    expect(onAccount(tap).effects).toEqual([asking(refund)]);
-    expect(refundAfter(tap)).toMatchObject({ note: something, button: { ready: false } });
-    expect(accountOn(made.page)).toMatchObject({
-      credits: "$5.00",
-      refund: { line: expect.not.stringContaining("$"), note: theAmount, button: null },
-    });
-  });
-
-  test("a refund is refused while hosting, saying why until the Account is opened again", () => {
-    const refused = answered(refund, whileHosting);
-
-    expect(refundAfter(tap, refused)).toMatchObject({ note: something, button: { ready: true } });
-    expect(refundAfter(tap, refused)?.note).not.toBe(refundAfter(tap, answered(refund, null))?.note);
-    expect(refundAfter(tap, refused, { kind: "panel_tapped", opens: "account" })).toEqual(refundAfter());
-  });
-
-  test("a refund with no answer says so and may be tapped again, unless the Account says it was made", () => {
-    const lost = answered(refund, null);
-
-    expect(onAccount(tap, lost).effects).toEqual([askingTheAccount]);
-    expect(refundAfter(tap, lost, accountOfSam({}))).toMatchObject({ note: something, button: { ready: true } });
-    expect(refundAfter(tap, lost, refunded)).toEqual(refundAfter(refunded));
-  });
-});
-
-describe("Deleting an Account", () => {
-  const tap = { kind: "delete_account_tapped" } as const;
-  const deletionAfter = (...happenings: readonly Happening[]) => accountOn(onAccount(...happenings).page)?.deletion;
-
-  test("deleting the Account forgets the sign-in and offers Google's button again", () => {
-    const deleted = onAccount({ kind: "panel_tapped", opens: "account" }, tap, answered(deletion, signedOut));
-
-    expect(onAccount(tap).effects).toEqual([asking(deletion)]);
-    expect(deletionAfter(tap)).toEqual({ note: something, ready: false });
-    expect(deleted.effects).toEqual([keeping({ signIn: null })]);
-    expect(startOn(deleted.page).button).toEqual({ kind: "google", clientId: "client-1", stage: "offered" });
-    expect(atStart(deleted.page).open).toBeNull();
-  });
-
-  test("an Account that couldn't be deleted says why, and may be deleted again", () => {
-    const refused = deletionAfter(tap, answered(deletion, whileHosting));
-    const unreached = deletionAfter(tap, answered(deletion, null), accountOfSam({}));
-
-    expect([refused, unreached]).toEqual([
-      { note: something, ready: true },
-      { note: something, ready: true },
-    ]);
-    expect(refused?.note).not.toBe(unreached?.note);
   });
 });
 

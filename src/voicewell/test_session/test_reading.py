@@ -88,8 +88,8 @@ class TestReading:
 
             assert shown(guest) == ["good morning everyone.", "[kor_Hang] SHALL WE START WITH THE HALL."]
 
-            await host.say(NameVoice(1, "Ann"))
-            await host.say(NameVoice(2, "Ann"))
+            await host.say(NameVoice(1, "Ann", remember=False))
+            await host.say(NameVoice(2, "Ann", remember=False))
 
             assert shown(guest) == ["[kor_Hang] GOOD MORNING EVERYONE. [kor_Hang] SHALL WE START WITH THE HALL."]
 

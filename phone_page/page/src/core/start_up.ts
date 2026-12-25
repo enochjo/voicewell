@@ -1,22 +1,31 @@
 import type { OnItsWay, StartStage } from "../world/front_desk_asks";
-import type { Place, StartUpPace } from "./place";
+import { whereSoundGoes } from "./mic";
+import type { Place, StartingUp, StartUpPace } from "./place";
 
 type StartUpShown =
-  | { readonly kind: "filling"; readonly status: string; readonly filled: number; readonly cancellable: boolean }
-  | { readonly kind: "ready" };
+  | {
+      readonly kind: "filling";
+      readonly status: string;
+      readonly filled: number;
+      readonly cancellable: boolean;
+      readonly micAsks: string | null;
+    }
+  | { readonly kind: "ready"; readonly micAsks: string };
 
 export function startUpShown(place: Place, at: number): StartUpShown | null {
   if (place.kind === "start" || place.kind === "session_ended" || place.invited !== null) {
     return null;
   }
   if (place.kind === "in_session") {
-    return place.recorder.kind === "waiting" ? { kind: "ready" } : null;
+    return place.recorder.kind === "waiting" ? { kind: "ready", micAsks: whereSoundGoes(place.session.hosting) } : null;
   }
   if (place.session === "kept_key") {
     return null;
   }
+  const alreadyAsked = place.lost !== null && place.lost.kind !== "waiting";
+  const micAsks = alreadyAsked ? null : whereSoundGoes(isHosts(place.session));
   const filling = (status: string, filled: number) =>
-    ({ kind: "filling", status, filled, cancellable: cancellable(place) }) as const;
+    ({ kind: "filling", status, filled, cancellable: cancellable(place), micAsks }) as const;
   if (place.lost !== null) {
     return filling(LOST, FILLED_AT_MOST);
   }
@@ -31,7 +40,11 @@ export function cancellable(place: Place): boolean {
   if ((place.kind !== "starting_up" && place.kind !== "joining") || place.pace === null) {
     return false;
   }
-  return typeof place.session === "string" ? place.session === "start_tap" : place.session.hosting;
+  return isHosts(place.session);
+}
+
+function isHosts(session: StartingUp["session"]): boolean {
+  return typeof session === "string" ? session === "start_tap" : session.hosting;
 }
 
 export function startWaitedOn(place: Place): boolean {

@@ -166,7 +166,7 @@ The app's learned choice of which **Voice** a **Local speaker** belongs to, or t
 _Avoid_: Clustering
 
 **Enrolled voice**:
-A named voice a **Group** keeps between sessions.
+A named voice a **Group** keeps between sessions, once someone chooses to remember it. A **Member** can say that one is their own, and it then goes with their **Account**.
 
 ### What was said
 

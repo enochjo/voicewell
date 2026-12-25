@@ -1,0 +1,163 @@
+import { describe, expect, test } from "vitest";
+import type { Happening } from "./page/src/core/happening";
+import { keeping } from "./page/src/core/kept";
+import { type PageStep, pageAfter } from "./page/src/core/whole_page";
+import type { AccountShown } from "./page/src/world/front_desk_asks";
+import {
+  accountOn,
+  answered,
+  asking,
+  atStart,
+  frontDesk,
+  opened,
+  samsAccount,
+  samsSignIn,
+  seeAccount,
+  signedOut,
+  something,
+  startOn,
+} from "./played_page";
+
+function accountOfSam(standing: Partial<AccountShown>) {
+  return answered(seeAccount, samsAccount({ credits: "$13.47", refundable: "$8.47", ...standing }));
+}
+
+function onAccount(...happenings: readonly Happening[]): PageStep {
+  return [accountOfSam({}), ...happenings].reduce(
+    (step, happening) => pageAfter(step.page, happening),
+    opened(frontDesk, [], { signIn: samsSignIn }),
+  );
+}
+
+const refund = { kind: "refund", sign_in: samsSignIn } as const;
+const deletion = { kind: "delete_account", sign_in: samsSignIn } as const;
+const whileHosting = { kind: "end_session_first" } as const;
+
+describe("Refunds", () => {
+  const tap = { kind: "refund_tapped" } as const;
+  const askingTheAccount = asking(seeAccount);
+  const once = samsAccount({ credits: "$5.00", refundable: null, refunded: "$8.47" });
+  const refunded = answered(seeAccount, once);
+  const refundAfter = (...happenings: readonly Happening[]) => accountOn(onAccount(...happenings).page)?.refund;
+
+  test("Refund says what goes back to the card, then that it has, with the Credits left", () => {
+    const made = onAccount(tap, answered(refund, once));
+    const theAmount = expect.stringContaining("$8.47");
+
+    expect(refundAfter()).toEqual({ line: theAmount, note: null, button: { says: theAmount, ready: true } });
+    expect(onAccount(tap).effects).toEqual([asking(refund)]);
+    expect(refundAfter(tap)).toMatchObject({ note: something, button: { ready: false } });
+    expect(accountOn(made.page)).toMatchObject({
+      credits: "$5.00",
+      refund: { line: expect.not.stringContaining("$"), note: theAmount, button: null },
+    });
+  });
+
+  test("a refund is refused while hosting, saying why until the Account is opened again", () => {
+    const refused = answered(refund, whileHosting);
+
+    expect(refundAfter(tap, refused)).toMatchObject({ note: something, button: { ready: true } });
+    expect(refundAfter(tap, refused)?.note).not.toBe(refundAfter(tap, answered(refund, null))?.note);
+    expect(refundAfter(tap, refused, { kind: "panel_tapped", opens: "account" })).toEqual(refundAfter());
+  });
+
+  test("a refund with no answer says so and may be tapped again, unless the Account says it was made", () => {
+    const lost = answered(refund, null);
+
+    expect(onAccount(tap, lost).effects).toEqual([askingTheAccount]);
+    expect(refundAfter(tap, lost, accountOfSam({}))).toMatchObject({ note: something, button: { ready: true } });
+    expect(refundAfter(tap, lost, refunded)).toEqual(refundAfter(refunded));
+  });
+});
+
+describe("Voices", () => {
+  const ann = { kind: "voice_in_group", group: 1, id: "a", name: "Ann", whose: "nobodys" } as const;
+  const bob = { kind: "voice_in_group", group: 2, id: "b", name: "Bob", whose: "someones" } as const;
+  const annIsSams = { ...ann, whose: "yours" } as const;
+  const both = accountOfSam({ voices: [ann, bob] });
+  const samsNow = samsAccount({ voices: [annIsSams, bob] });
+  const annTapped = { kind: "voice_tapped", voice: ann } as const;
+  const [claim, deleteIt] = [{ kind: "whose_voice_tapped" }, { kind: "delete_voice_tapped" }] as const;
+  const annIsMine = { kind: "say_whose_voice", sign_in: samsSignIn, group: 1, voice: "a", mine: true } as const;
+  const deleteAnn = { kind: "delete_voice", sign_in: samsSignIn, group: 1, voice: "a" } as const;
+  const voicesAfter = (...happenings: readonly Happening[]) => {
+    const account = accountOn(onAccount(both, ...happenings).page);
+    const listed = account?.voices.map(({ group, voices }) => [group.name, ...voices.map(({ voice }) => voice.name)]);
+    const chosen = account?.voices.flatMap(({ voices }) => voices.filter((one) => one.chosen));
+    return { listed, chosen: chosen?.map(({ voice }) => voice.name), offers: account?.chosenVoice };
+  };
+
+  test("each Group's voices are listed, and tapping one offers to say it's yours, until it is tapped again", () => {
+    const listed = [
+      ["Trial", "Ann"],
+      ["Book club", "Bob"],
+    ];
+    const free = { line: something, note: null, claim: something, ready: true };
+
+    expect(voicesAfter()).toEqual({ listed, chosen: [], offers: null });
+    expect(voicesAfter(annTapped)).toEqual({ listed, chosen: ["Ann"], offers: free });
+    expect(voicesAfter(annTapped, annTapped)).toEqual({ listed, chosen: [], offers: null });
+    expect(voicesAfter(annTapped, { kind: "voice_tapped", voice: bob })).toEqual({
+      listed,
+      chosen: ["Bob"],
+      offers: { ...free, claim: null },
+    });
+  });
+
+  test("a voice said to be yours can be taken back", () => {
+    const claimed = [annTapped, claim, answered(annIsMine, samsNow)];
+    const offered = voicesAfter(annTapped).offers;
+
+    expect(onAccount(both, annTapped, claim).effects).toEqual([asking(annIsMine)]);
+    expect(voicesAfter(annTapped, claim).offers).toMatchObject({ note: something, ready: false });
+    expect(voicesAfter(...claimed)).toMatchObject({ chosen: ["Ann"], offers: { note: null, ready: true } });
+    expect(voicesAfter(...claimed).offers?.claim).not.toBe(offered?.claim);
+    expect(onAccount(both, ...claimed, claim).effects).toEqual([asking({ ...annIsMine, mine: false })]);
+  });
+
+  test("a deleted voice is gone from the list, and nothing more is offered of it", () => {
+    const gone = answered(deleteAnn, samsAccount({ voices: [bob] }));
+
+    expect(onAccount(both, annTapped, deleteIt).effects).toEqual([asking(deleteAnn)]);
+    expect(voicesAfter(annTapped, deleteIt, gone)).toEqual({
+      listed: [["Book club", "Bob"]],
+      chosen: [],
+      offers: null,
+    });
+  });
+
+  test("an ask with no answer says so and may be tapped again, unless the Account says it was done", () => {
+    const lost = [annTapped, claim, answered(annIsMine, null)];
+
+    expect(onAccount(both, ...lost).effects).toEqual([asking(seeAccount)]);
+    expect(voicesAfter(...lost, both).offers).toMatchObject({ note: something, ready: true });
+    expect(voicesAfter(...lost, both, { kind: "panel_tapped", opens: "account" }).offers?.note).toBeNull();
+    expect(voicesAfter(...lost, answered(seeAccount, samsNow)).offers).toMatchObject({ note: null, ready: true });
+  });
+});
+
+describe("Deleting an Account", () => {
+  const tap = { kind: "delete_account_tapped" } as const;
+  const deletionAfter = (...happenings: readonly Happening[]) => accountOn(onAccount(...happenings).page)?.deletion;
+
+  test("deleting the Account forgets the sign-in and offers Google's button again", () => {
+    const deleted = onAccount({ kind: "panel_tapped", opens: "account" }, tap, answered(deletion, signedOut));
+
+    expect(onAccount(tap).effects).toEqual([asking(deletion)]);
+    expect(deletionAfter(tap)).toEqual({ note: something, ready: false });
+    expect(deleted.effects).toEqual([keeping({ signIn: null })]);
+    expect(startOn(deleted.page).button).toEqual({ kind: "google", clientId: "client-1", stage: "offered" });
+    expect(atStart(deleted.page).open).toBeNull();
+  });
+
+  test("an Account that couldn't be deleted says why, and may be deleted again", () => {
+    const refused = deletionAfter(tap, answered(deletion, whileHosting));
+    const unreached = deletionAfter(tap, answered(deletion, null), accountOfSam({}));
+
+    expect([refused, unreached]).toEqual([
+      { note: something, ready: true },
+      { note: something, ready: true },
+    ]);
+    expect(refused?.note).not.toBe(unreached?.note);
+  });
+});

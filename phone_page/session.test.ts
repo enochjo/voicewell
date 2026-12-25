@@ -164,7 +164,10 @@ describe("Low Credits", () => {
 
 describe("Recording", () => {
   const failed = (why: "not_allowed" | "failed") =>
-    pageAfter(pageAfter(hostInSession().page, { kind: "mic_tapped" }).page, { kind: "recorder_failed", why }).page;
+    pageAfter(pageAfter(hostInSession().page, { kind: "join_tapped", mic: true }).page, {
+      kind: "recorder_failed",
+      why,
+    }).page;
 
   test("a phone that refuses the mic offers a button that asks for it again", () => {
     const refused = failed("not_allowed");
@@ -309,6 +312,7 @@ describe("The Menu", () => {
       status: expect.stringContaining("2"),
       speaks: "English",
       micOn: true,
+      micAsks: null,
       rows: ["language", "mic", "invite", "credits", "end"],
       open: null,
     });
@@ -342,21 +346,36 @@ describe("Naming a voice", () => {
   const naming = () => pageAfter(showingVoice2(), { kind: "circle_tapped", bubble: 4 }).page;
   function cardOn(page: WholePage) {
     const card = namingShown(page.place);
-    return card === null ? null : { said: card.said, name: card.name };
+    return card === null ? null : { said: card.said, name: card.name, remember: card.remember };
   }
 
   test("a Voice's circle opens a card on what it said, and Save tells the session its name", () => {
     const saved = pageAfter(naming(), { kind: "name_saved", name: " Mina " });
     const named = told(saved.page, [{ kind: "voice_named", voice: 2, name: "Mina" }]).page;
 
-    expect(cardOn(naming())).toEqual({ said: "네 좋아요", name: "" });
+    expect(cardOn(naming())).toEqual({ said: "네 좋아요", name: "", remember: false });
     expect(cardOn(saved.page)).toBeNull();
     expect(saved.effects).toEqual([
-      { kind: "tell_session", connection: "text", message: { kind: "name_voice", voice: 2, name: "Mina" } },
+      {
+        kind: "tell_session",
+        connection: "text",
+        message: { kind: "name_voice", voice: 2, name: "Mina", remember: false },
+      },
     ]);
     expect(feedShown(conversationOf(named))[0]).toMatchObject({ bubble: { voice: { name: "Mina" } } });
     expect(cardOn(pageAfter(named, { kind: "circle_tapped", bubble: 4 }).page)?.name).toBe("Mina");
     expect(cardOn(pageAfter(showingVoice2(), { kind: "circle_tapped", bubble: 5 }).page)).toBeNull();
+  });
+
+  test("a Voice is remembered only when that is switched on, which it never is as the card opens", () => {
+    const on = pageAfter(naming(), { kind: "remember_tapped" }).page;
+    const saved = pageAfter(on, { kind: "name_saved", name: "Mina" });
+    const openedAgain = pageAfter(saved.page, { kind: "circle_tapped", bubble: 4 }).page;
+
+    expect(cardOn(on)?.remember).toBe(true);
+    expect(cardOn(pageAfter(on, { kind: "remember_tapped" }).page)?.remember).toBe(false);
+    expect(saved.effects).toMatchObject([{ message: { kind: "name_voice", name: "Mina", remember: true } }]);
+    expect(cardOn(openedAgain)?.remember).toBe(false);
   });
 
   test("shutting the card, saving a blank name or the session ending names no one", () => {

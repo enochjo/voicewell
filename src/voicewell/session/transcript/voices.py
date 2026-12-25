@@ -28,7 +28,7 @@ class Voices:
         for voice in enrolled:
             seed = np.array(voice.voiceprint)
             seeded = self._new(Pooled(SEEDED_SECONDS * seed / np.linalg.norm(seed), SEEDED_SECONDS))
-            self._names[seeded] = _Name(voice.name, _Refreshes.IF_ALIKE)
+            self._names[seeded] = _Name(voice.name, _Refreshes.IF_ALIKE, _compared(voice.name))
 
     def _new(self, seed: Pooled | None = None) -> int:
         self._made += 1
@@ -82,7 +82,7 @@ class Voices:
     def __contains__(self, voice: int) -> bool:
         return voice in self._voices
 
-    def name(self, voice: int, name: str) -> list[tuple[int, int]]:
+    def name(self, voice: int, name: str, *, remember: bool) -> list[tuple[int, int]]:
         if not name.strip():
             return []
         merges: list[tuple[int, int]] = []
@@ -90,12 +90,15 @@ class Voices:
         for other in same:
             merges.append(self._merged(voice, other))
             voice = merges[-1][1]
-        was = _compared(self._names[voice].text if voice in self._names else name)
-        if was != _compared(name) and (renamed := self._kept.pop(was, None)):
+        kept_as = self._names[voice].kept_as if voice in self._names else None
+        if not remember:
+            self._names[voice] = _Name(name.strip(), _Refreshes.NEVER, kept_as)
+            return merges
+        if kept_as is not None and kept_as != _compared(name) and (renamed := self._kept.pop(kept_as, None)):
             self._kept.setdefault(_compared(name), _renamed(renamed, name))
-            if (given := self._enrolled.pop(was, None)) is not None:
+            if (given := self._enrolled.pop(kept_as, None)) is not None:
                 self._enrolled.setdefault(_compared(name), _renamed(given, name))
-        self._names[voice] = _Name(name.strip(), _Refreshes.ALWAYS)
+        self._names[voice] = _Name(name.strip(), _Refreshes.ALWAYS, _compared(name))
         return merges
 
     def changed_elsewhere(self, voice_id: str, voice: EnrolledVoice | None) -> None:
@@ -108,19 +111,21 @@ class Voices:
             return
         del self._kept[was]
         given = self._enrolled.pop(was, None)
-        holding = [number for number, name in self._names.items() if _compared(name.text) == was]
+        holding = [number for number, name in self._names.items() if name.kept_as == was]
         if voice is None:
             for number in holding:
                 if not self._voices[number].locals:
                     del self._voices[number], self._names[number]
                 else:
-                    self._names[number] = replace(self._names[number], refreshes=_Refreshes.NEVER)
+                    self._names[number] = replace(self._names[number], refreshes=_Refreshes.NEVER, kept_as=None)
             return
         self._kept[_compared(voice.name)] = voice
         if given is not None:
             self._enrolled[_compared(voice.name)] = voice
         for number in holding:
-            self._names[number] = replace(self._names[number], text=voice.name)
+            name = self._names[number]
+            text = voice.name if _compared(name.text) == was else name.text
+            self._names[number] = replace(name, text=text, kept_as=_compared(voice.name))
 
     def named(self) -> Mapping[int, str]:
         return {voice: name.text for voice, name in self._names.items()}
@@ -175,6 +180,7 @@ class _Refreshes(enum.Enum):
 class _Name:
     text: str
     refreshes: _Refreshes
+    kept_as: str | None
 
 
 @dataclass

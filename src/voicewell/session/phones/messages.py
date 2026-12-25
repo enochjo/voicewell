@@ -27,6 +27,7 @@ class LanguageChosen:
 class NameVoice:
     voice: int
     name: str
+    remember: bool
 
 
 @dataclass(frozen=True)

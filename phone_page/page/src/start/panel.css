@@ -38,7 +38,13 @@
   min-height: 0;
   overflow-x: clip;
   overflow-y: auto;
+  scroll-padding: var(--panel-in-end) 0;
   opacity: var(--shown);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .panel-leaf {
+    scroll-behavior: smooth;
+  }
 }
 .panel-leaf::-webkit-scrollbar {
   display: none;

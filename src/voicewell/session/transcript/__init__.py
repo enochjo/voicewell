@@ -67,8 +67,8 @@ class Transcript:
         self._lines.heard_to_the_end(phone, self._words.heard_to_the_end(phone))
         return self._changed()
 
-    def name(self, voice: int, name: str) -> TranscriptChange:
-        self._who.name(voice, name)
+    def name(self, voice: int, name: str, *, remember: bool) -> TranscriptChange:
+        self._who.name(voice, name, remember=remember)
         return self._changed()
 
     def changed_elsewhere(self, voice_id: str, voice: EnrolledVoice | None) -> TranscriptChange:

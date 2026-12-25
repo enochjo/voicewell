@@ -50,6 +50,18 @@
 .naming-card > .field {
   margin: var(--field-gap);
 }
+.naming-remember {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  min-height: var(--naming-remember);
+}
+.naming-keeps {
+  margin: 0 0 var(--space-m);
+  color: var(--dim);
+  font-size: var(--text-small);
+}
 .naming-card > .field:focus {
   border: var(--field-line-typing);
 }

@@ -22,6 +22,7 @@ from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from voicewell.front_desk.accounts.google import GoogleAccount
 from voicewell.front_desk.faked import FakedVoicewell, Line
+from voicewell.front_desk.groups import Group
 from voicewell.front_desk.main import PHONE_PAGE, assembled
 from voicewell.on_the_mac.someone import InSession, Someone
 from voicewell.on_the_mac.web import listens, port_of, serving
@@ -34,7 +35,7 @@ from voicewell.session.transcript import NothingRemembered
 from voicewell.session.watcher import NOBODY
 from voicewell.shared.clock import Clock
 from voicewell.shared.clock.adapter import SystemClock
-from voicewell.shared.desk_link import SessionOrder
+from voicewell.shared.desk_link import EnrolledVoice, KeepVoice, SessionOrder
 from voicewell.shared.desk_link.adapter import FrontDeskOverTheWeb
 from voicewell.shared.settings import log_to_output, read_settings
 
@@ -216,6 +217,11 @@ class ServedVoicewell(FakedVoicewell):
         await heard_by.hears_at_once(lasts + SPEAKS_AFTER)
         await heard_by.reads(conversation[-1][1])
         self._room.clock.skips(lasts)
+
+    def remembers(self, group: Group, people: Sequence[str]) -> None:
+        groups = assembled(self.outside).groups
+        for number, person in enumerate(people):
+            groups.change_voice(group.id, KeepVoice(EnrolledVoice(str(number), person, (0.5, 0.25)), version=None))
 
     async def cut(self, name: str) -> None:
         phone = self._phone(name)

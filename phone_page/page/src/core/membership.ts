@@ -39,7 +39,7 @@ function afterAsked(answer: AnswerTo<"become_a_member"> | null): Membership {
 }
 
 export const membershipOffer =
-  "Become a Member to host this Group's sessions too. Your voice is recognised either way.";
+  "Become a Member to host this Group's sessions too. You don't need to be one for the Group to remember your voice.";
 
 export function membershipShown(place: {
   readonly membership: Membership | null;

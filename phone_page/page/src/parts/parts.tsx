@@ -121,7 +121,7 @@ export function Switch({ on }: { readonly on: boolean }) {
   useChanged(fill, { look: "opacity", ...TURNS }, on);
   useChanged(knob, { look: "transform", ...TURNS }, on);
   return (
-    <span className={on ? "switch on" : "switch"} role="img" aria-label={on ? "On" : "Off"}>
+    <span className={on ? "switch on" : "switch"} aria-hidden="true">
       <span className="switch-fill" ref={fill} />
       <span className="switch-knob" ref={knob} />
     </span>

@@ -29,10 +29,17 @@ export function SentencePlace({
           </p>
         )}
         {button}
+        {button === undefined ? null : <AboutLink />}
       </div>
     </main>
   );
 }
+
+const AboutLink = () => (
+  <a className="about-link" href="/about/" target="_blank" rel="noopener">
+    Privacy and support
+  </a>
+);
 
 export function SentenceLine({ children }: { readonly children: ReactNode }) {
   return (

@@ -130,6 +130,13 @@
   --row-under-in: 2px 0 12px;
   --buy-gap: 6px;
   --buy-least: clamp(4.2em, (17em - 100%) * 99, 45%);
+  --voices-apart: var(--space-m);
+  --voices-group-gap: 4px;
+  --chosen-voice-in: var(--space-s) 0 var(--space-m);
+  --about-link: var(--head);
+  --about-link-in: 13px;
+  --about-link-apart: var(--space-s);
+  --about-section-gap: 26px;
   --balance-in: 13px;
   --balance-gap: 7px;
 
@@ -142,6 +149,7 @@
   --over-in: 16px;
   --title-gap: 4px;
   --field-gap: var(--space-m) 0 var(--space-s);
+  --naming-remember: var(--row-inside);
   --naming-card: 270px;
   --grown-from: 0.06;
   --circle-tap-room: -6px;
@@ -201,6 +209,7 @@
   --menu-tab-r: 10px 0 0 10px;
   --round: 999px;
 
+  --about-wide: 42em;
   --button: 50px;
   --field: 46px;
   --field-beside: 44px;
@@ -219,9 +228,7 @@
   --value-least: min-content;
   --qr: 132px;
   --waiting-dot: 9px;
-  --start-up: calc(var(--space-m) + var(--button));
   --start-up-lap: calc(var(--bubble-r) - var(--bubble-in-bottom));
-  --start-up-foot: calc(var(--start-up-lap) + var(--start-up) + var(--bubble-in-bottom));
   --start-up-words: 36px;
   --bar-hidden: calc(var(--button) - 6px);
   --bar-corner: 0.2143;

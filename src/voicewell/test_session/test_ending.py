@@ -55,7 +55,7 @@ class TestEnding:
             assert not has_ended_on(host)
 
             front_desk.reachable = False
-            await host.say(NameVoice(1, "Ann"))
+            await host.say(NameVoice(1, "Ann", remember=True))
             await host.say(EndSession())
 
             assert has_ended_on(host)
@@ -98,7 +98,7 @@ class TestEnding:
         desk = Desk()
         async with ann_heard_by_the_host(desk) as (session, host):
             desk.fails_to_keep_voices = True
-            await host.say(NameVoice(1, "Ann"))
+            await host.say(NameVoice(1, "Ann", remember=True))
             await host.say(EndSession())
             await session.play_for(1)
 
@@ -117,7 +117,7 @@ class TestEnding:
             await host.tap(sound_at(script, "host"))
             await session.play_for(12)
             desk.fails_to_keep_voices = True
-            await host.say(NameVoice(1, "Ann"))
+            await host.say(NameVoice(1, "Ann", remember=True))
             await host.say(EndSession())
             paid_for = len(translator.requests)
             await session.play_for(MINUTE)
@@ -156,7 +156,7 @@ class TestEnding:
             guest = await a_guest(session, "kor_Hang")
             await host.tap(sound_at(script, "host"))
             await session.play_for(9)
-            await guest.say(NameVoice(1, "Ann"))
+            await guest.say(NameVoice(1, "Ann", remember=True))
 
             assert not has_ended_on(host)
 

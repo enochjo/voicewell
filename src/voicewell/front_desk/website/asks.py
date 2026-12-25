@@ -8,7 +8,7 @@ from typing_extensions import TypeForm
 from voicewell.front_desk.credits import BuyOffer
 from voicewell.front_desk.credits.tabs import Receipt
 from voicewell.front_desk.database import AccountId
-from voicewell.front_desk.groups import Group, GroupId
+from voicewell.front_desk.groups import Group, GroupId, VoiceInGroup
 from voicewell.front_desk.sessions import AllRoomsBusy, OnItsWay, Ready, SessionOver, StartFailed, YourSession
 
 KEY_BYTES = 32
@@ -54,6 +54,7 @@ class AccountShown:
     sign_in: str
     groups: tuple[Group, ...]
     members: tuple[Member, ...]
+    voices: tuple[VoiceInGroup, ...]
     credits: str
     refundable: str | None
     refunded: str | None
@@ -90,6 +91,19 @@ class BecameAMember:
 @dataclass(frozen=True)
 class MembershipRefused:
     why: str
+
+
+@dataclass(frozen=True)
+class SayWhoseVoice(BySomeoneSignedIn):
+    group: GroupId
+    voice: str
+    mine: bool
+
+
+@dataclass(frozen=True)
+class DeleteVoice(BySomeoneSignedIn):
+    group: GroupId
+    voice: str
 
 
 @dataclass(frozen=True)
@@ -176,6 +190,8 @@ SIGN_IN = Ask("/sign-in", SignIn, AccountShown | SignedOut)
 SIGN_OUT = Ask("/sign-out", SignOut, SignedOut)
 MAKE_GROUP = Ask("/groups/new", MakeGroup, GroupMade | SignedOut)
 BECOME_A_MEMBER = Ask("/groups/join", BecomeAMember, BecameAMember | MembershipRefused | SignedOut)
+SAY_WHOSE_VOICE = Ask("/voices/whose", SayWhoseVoice, AccountShown | SignedOut)
+DELETE_VOICE = Ask("/voices/delete", DeleteVoice, AccountShown | SignedOut)
 REMOVE_MEMBER = Ask("/groups/remove", RemoveMember, AccountShown | SignedOut)
 BUY = Ask("/buy", Buy, CheckoutOpened | SignedOut)
 REFUND = Ask("/refund", Refund, AccountShown | EndSessionFirst | SignedOut)

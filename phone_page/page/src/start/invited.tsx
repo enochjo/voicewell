@@ -1,5 +1,5 @@
 import type { InvitedShown } from "../core/joining";
-import { LanguageChoices, MainButton } from "../parts/parts";
+import { LanguageChoices, MainButton, QuietButton } from "../parts/parts";
 import { Pick, SentencePlace } from "../parts/sentence";
 import { usePage } from "../world/page_given";
 import { Panel } from "./panel";
@@ -7,7 +7,8 @@ import "./invited.css";
 
 export function Invited({ shown, speaks }: { readonly shown: InvitedShown; readonly speaks: string | null }) {
   const { happened } = usePage();
-  const { group, speaks: language, choosing, problem } = shown;
+  const { group, speaks: language, choosing, micAsks, problem } = shown;
+  const joins = (mic: boolean) => (problem === null ? () => happened({ kind: "join_tapped", mic }) : null);
   return (
     <SentencePlace
       sentence={
@@ -21,11 +22,12 @@ export function Invited({ shown, speaks }: { readonly shown: InvitedShown; reado
           </span>
         </>
       }
-      line={problem}
+      line={problem ?? micAsks}
       button={
-        <MainButton onClick={problem === null ? () => happened({ kind: "join_tapped" }) : null}>
-          Join session
-        </MainButton>
+        <>
+          <MainButton onClick={joins(true)}>Join session</MainButton>
+          <QuietButton onClick={joins(false)}>Join without mic</QuietButton>
+        </>
       }
     >
       <Panel

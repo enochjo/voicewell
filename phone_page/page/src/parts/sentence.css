@@ -29,6 +29,19 @@
   gap: var(--space-m);
   margin-top: auto;
 }
+.about-link {
+  display: flex;
+  align-items: center;
+  align-self: center;
+  height: var(--about-link);
+  margin-top: var(--about-link-apart);
+  border-radius: var(--round);
+  padding: 0 var(--about-link-in);
+  background: var(--bubble);
+  color: var(--ink);
+  font-size: var(--text-control);
+  text-decoration: none;
+}
 .sentence-line {
   display: flex;
   align-items: center;

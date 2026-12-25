@@ -8,7 +8,7 @@ from voicewell.front_desk.accounts import Account, Accounts
 from voicewell.front_desk.credits import Credits, Statement
 from voicewell.front_desk.credits.tabs import Receipt
 from voicewell.front_desk.database import Database
-from voicewell.front_desk.groups import Groups
+from voicewell.front_desk.groups import Group, GroupId, Groups
 from voicewell.front_desk.sessions import (
     AllRoomsBusy,
     OnItsWay,
@@ -22,11 +22,13 @@ from voicewell.front_desk.website.asks import (
     BECOME_A_MEMBER,
     BUY,
     DELETE_ACCOUNT,
+    DELETE_VOICE,
     END_OR_CANCEL,
     FOLLOW_START,
     MAKE_GROUP,
     REFUND,
     REMOVE_MEMBER,
+    SAY_WHOSE_VOICE,
     SEE_ACCOUNT,
     SEE_RECEIPT,
     SIGN_IN,
@@ -41,6 +43,7 @@ from voicewell.front_desk.website.asks import (
     BySomeoneSignedIn,
     CheckoutOpened,
     DeleteAccount,
+    DeleteVoice,
     EndOrCancel,
     EndSessionFirst,
     FollowStart,
@@ -53,6 +56,7 @@ from voicewell.front_desk.website.asks import (
     Record,
     Refund,
     RemoveMember,
+    SayWhoseVoice,
     SeeAccount,
     SeeReceipt,
     SignedOut,
@@ -61,6 +65,7 @@ from voicewell.front_desk.website.asks import (
     StartSession,
     is_a_key,
 )
+from voicewell.shared.desk_link import ForgetVoice
 from voicewell.shared.wire import read_exactly, written
 
 
@@ -82,6 +87,8 @@ class Website:
             _answered(SIGN_OUT, self._sign_out),
             self._answered_signed_in(MAKE_GROUP, self._make_group),
             self._answered_signed_in(BECOME_A_MEMBER, self._become_a_member),
+            self._answered_signed_in(SAY_WHOSE_VOICE, self._say_whose_voice),
+            self._answered_signed_in(DELETE_VOICE, self._delete_voice),
             self._answered_signed_in(REMOVE_MEMBER, self._remove_member),
             self._answered_signed_in(BUY, self._buy),
             self._answered_signed_in(REFUND, self._refund),
@@ -122,6 +129,23 @@ class Website:
         group = self._groups.join(account.id, open_to.id)
         return MembershipRefused("This Group no longer exists.") if group is None else BecameAMember(group)
 
+    async def _say_whose_voice(self, asked: SayWhoseVoice, account: Account) -> AccountShown | None:
+        group = self._group_of(account, asked.group)
+        if group is None:
+            return None
+        if asked.mine:
+            self._groups.claim_voice(account.id, group.id, asked.voice)
+        else:
+            self._groups.disclaim_voice(account.id, group.id, asked.voice)
+        return self._shown(asked.sign_in, account)
+
+    async def _delete_voice(self, asked: DeleteVoice, account: Account) -> AccountShown | None:
+        group = self._group_of(account, asked.group)
+        if group is None:
+            return None
+        self._groups.change_voice(group.id, ForgetVoice(asked.voice, version=None))
+        return self._shown(asked.sign_in, account)
+
     async def _remove_member(self, asked: RemoveMember, account: Account) -> AccountShown:
         self._groups.remove(asked.group, asked.account, by=account.id, group_may_go=asked.group_may_go)
         return self._shown(asked.sign_in, account)
@@ -148,7 +172,7 @@ class Website:
     ) -> YourSession | AllRoomsBusy | NotAMember | None:
         if not is_a_key(asked.host_key):
             return None
-        group = next((group for group in self._groups.of(account.id) if group.id == asked.group), None)
+        group = self._group_of(account, asked.group)
         return NotAMember() if group is None else self._sessions.start(account.id, group, asked.host_key)
 
     async def _follow_start(self, asked: FollowStart) -> OnItsWay | Ready | StartFailed | SessionOver:
@@ -160,6 +184,9 @@ class Website:
 
     async def _see_receipt(self, asked: SeeReceipt) -> Receipt | NoReceiptYet:
         return self._sessions.receipt(asked.host_key) or NoReceiptYet()
+
+    def _group_of(self, account: Account, wanted: GroupId) -> Group | None:
+        return next((group for group in self._groups.of(account.id) if group.id == wanted), None)
 
     def _signed_out(self) -> SignedOut:
         return SignedOut(self._accounts.google_client_id)
@@ -176,6 +203,7 @@ class Website:
                 for group in groups
                 for member in self._groups.members(group.id)
             ),
+            self._groups.voices_known_to(account.id),
             money.credits,
             money.refundable,
             money.refunded,

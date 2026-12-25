@@ -13,6 +13,7 @@ import {
   Trash,
   User,
   UserPlus,
+  UserSound,
 } from "@phosphor-icons/react";
 
 const light = { weight: "light", className: "icon", "aria-hidden": true } as const;
@@ -27,6 +28,7 @@ export const TabMicOffIcon = () => <MicrophoneSlash {...small} />;
 export const TabArrowIcon = () => <CaretLeft {...small} />;
 export const TrashIcon = () => <Trash {...light} />;
 export const InviteIcon = () => <UserPlus {...light} />;
+export const VoicesIcon = () => <UserSound {...light} />;
 export const RefundIcon = () => <ArrowCounterClockwise {...light} />;
 export const SignOutIcon = () => <SignOut {...light} />;
 export const PersonIcon = () => <User {...light} />;

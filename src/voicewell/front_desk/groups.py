@@ -1,11 +1,11 @@
 from dataclasses import dataclass
-from typing import NewType
+from typing import Literal, NewType
 
 from voicewell.front_desk.database import AccountId, Database
 from voicewell.shared.desk_link import EnrolledVoice, KeepVoice, KeptVoice, VoiceChange, VoiceForgotten
 from voicewell.shared.wire import read_any_version, written
 
-__all__ = ["Group", "GroupId", "Groups"]
+__all__ = ["Group", "GroupId", "Groups", "VoiceInGroup"]
 
 GroupId = NewType("GroupId", int)
 
@@ -14,6 +14,17 @@ GroupId = NewType("GroupId", int)
 class Group:
     id: GroupId
     name: str
+
+
+type Whose = Literal["yours", "someones", "nobodys"]
+
+
+@dataclass(frozen=True)
+class VoiceInGroup:
+    group: GroupId
+    id: str
+    name: str
+    whose: Whose
 
 
 class Groups:
@@ -30,6 +41,15 @@ class Groups:
             tables.execute(
                 "CREATE TABLE IF NOT EXISTS voices (group_id INTEGER NOT NULL REFERENCES groups ON DELETE CASCADE, "
                 "id TEXT NOT NULL, version INTEGER NOT NULL, voice TEXT NOT NULL, PRIMARY KEY (group_id, id))"
+            )
+            tables.execute(
+                "CREATE TABLE IF NOT EXISTS own_voices (group_id INTEGER NOT NULL, id TEXT NOT NULL, "
+                "account INTEGER NOT NULL, PRIMARY KEY (group_id, id), "
+                "FOREIGN KEY (group_id, id) REFERENCES voices ON DELETE CASCADE)"
+            )
+            tables.execute(
+                "CREATE TABLE IF NOT EXISTS forgotten_voices (group_id INTEGER NOT NULL REFERENCES groups "
+                "ON DELETE CASCADE, id TEXT NOT NULL, PRIMARY KEY (group_id, id))"
             )
 
     def of(self, account: AccountId) -> tuple[Group, ...]:
@@ -64,11 +84,40 @@ class Groups:
 
     def leave(self, account: AccountId) -> None:
         with self._database.changing():
+            self._forget("(group_id, id) IN (SELECT group_id, id FROM own_voices WHERE account = ?)", account)
             for group in self.of(account):
                 self.remove(group.id, account, by=account, group_may_go=True)
 
     def voices(self, group: GroupId) -> tuple[KeptVoice, ...]:
         return self._voices("group_id = ?", group)
+
+    def voices_known_to(self, account: AccountId) -> tuple[VoiceInGroup, ...]:
+        rows = self._database.read(
+            "SELECT group_id, voice, account FROM voices LEFT JOIN own_voices USING (group_id, id) "
+            "WHERE group_id IN (SELECT group_id FROM members WHERE account = ?) "
+            "ORDER BY group_id, voice ->> 'name' COLLATE NOCASE, id",
+            account,
+        )
+        known = []
+        for group, kept, owner in rows:
+            voice = read_any_version(kept, EnrolledVoice)
+            whose: Whose = "nobodys" if owner is None else "yours" if owner == account else "someones"
+            known.append(VoiceInGroup(group, voice.id, voice.name, whose))
+        return tuple(known)
+
+    def claim_voice(self, account: AccountId, group: GroupId, voice_id: str) -> None:
+        with self._database.changing() as tables:
+            tables.execute(
+                "INSERT INTO own_voices SELECT group_id, id, ? FROM voices WHERE group_id = ? AND id = ? "
+                "ON CONFLICT DO NOTHING",
+                (account, group, voice_id),
+            )
+
+    def disclaim_voice(self, account: AccountId, group: GroupId, voice_id: str) -> None:
+        with self._database.changing() as tables:
+            tables.execute(
+                "DELETE FROM own_voices WHERE account = ? AND group_id = ? AND id = ?", (account, group, voice_id)
+            )
 
     def change_voice(self, group: GroupId, change: VoiceChange) -> KeptVoice | VoiceForgotten:
         with self._database.changing() as tables:
@@ -79,18 +128,29 @@ class Groups:
             if isinstance(change, KeepVoice):
                 if kept is not None and kept.voice == change.voice:
                     return kept
-                if change.version != (None if kept is None else kept.version):
+                if change.version != (None if kept is None else kept.version) or self._forgotten(group, voice_id):
                     return kept or VoiceForgotten()
                 now = KeptVoice(change.voice, (change.version or 0) + 1)
                 tables.execute(
-                    "INSERT OR REPLACE INTO voices VALUES (?, ?, ?, ?)",
+                    "INSERT INTO voices VALUES (?, ?, ?, ?) ON CONFLICT DO UPDATE SET version = excluded.version, "
+                    "voice = excluded.voice",
                     (group, voice_id, now.version, written(now.voice)),
                 )
                 return now
             if kept is not None and change.version not in (None, kept.version):
                 return kept
-            tables.execute("DELETE FROM voices WHERE group_id = ? AND id = ?", (group, voice_id))
+            self._forget("group_id = ? AND id = ?", group, voice_id)
             return VoiceForgotten()
+
+    def _forget(self, condition: str, *values: int | str) -> None:
+        with self._database.changing() as tables:
+            tables.execute(f"INSERT INTO forgotten_voices SELECT group_id, id FROM voices WHERE {condition}", values)
+            tables.execute(f"DELETE FROM voices WHERE {condition}", values)
+
+    def _forgotten(self, group: GroupId, voice_id: str) -> bool:
+        return bool(
+            self._database.read("SELECT 1 FROM forgotten_voices WHERE group_id = ? AND id = ?", group, voice_id)
+        )
 
     def _voices(self, condition: str, *values: int | str) -> tuple[KeptVoice, ...]:
         rows = self._database.read(f"SELECT voice, version FROM voices WHERE {condition} ORDER BY id", *values)

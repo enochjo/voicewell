@@ -108,8 +108,8 @@ class Session:
 
     def _asked(self, by_a_phone: NameVoice | EndSession) -> None:
         match by_a_phone:
-            case NameVoice(voice, name):
-                self._follow(self._transcript.name(voice, name))
+            case NameVoice(voice, name, remember):
+                self._follow(self._transcript.name(voice, name, remember=remember))
             case EndSession():
                 self._end()
 

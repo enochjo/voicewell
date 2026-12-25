@@ -34,3 +34,18 @@
   font-size: var(--text-caption);
   font-weight: var(--weight-plain);
 }
+.groups-voices + .groups-voices {
+  margin-top: var(--voices-apart);
+}
+.voices-group {
+  margin: 0 0 var(--voices-group-gap);
+  font-size: var(--text-small);
+  font-weight: var(--weight-strong);
+}
+.choices:has(> .chosen-voice) {
+  grid-auto-flow: dense;
+}
+.chosen-voice {
+  grid-column: 1 / -1;
+  padding: var(--chosen-voice-in);
+}

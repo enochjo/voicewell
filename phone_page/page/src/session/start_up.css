@@ -3,22 +3,29 @@
 .start-up {
   position: relative;
   z-index: var(--layer-under);
-  height: var(--start-up-foot);
   margin: calc(-1 * var(--start-up-lap)) calc(-1 * var(--bubble-in-side)) calc(-1 * var(--bubble-in-bottom));
   pointer-events: none;
 }
 .start-up-surface {
   box-sizing: border-box;
-  height: 100%;
   overflow: hidden;
-  padding: calc(var(--start-up-lap) + var(--space-m)) var(--bubble-in-side) 0;
+  padding: calc(var(--start-up-lap) + var(--space-l)) var(--bubble-in-side) var(--bubble-in-bottom);
   border-bottom-left-radius: var(--bubble-r);
   border-bottom-right-radius: var(--bubble-r);
   background: var(--bubble);
 }
-.start-up-held {
+.start-up-asks {
+  text-wrap: pretty;
+  margin: 0 0 var(--space-m);
+  color: var(--dim);
+  font-size: var(--text-small);
+}
+.start-up-join {
   position: relative;
   height: var(--button);
+}
+.start-up-without {
+  margin-top: var(--space-m);
 }
 .start-up.folding {
   position: absolute;
@@ -32,10 +39,10 @@
   overflow-anchor: none;
 }
 .start-up.folding > .start-up-surface {
-  transform: translateY(calc(-1 * var(--start-up)));
+  transform: translateY(calc(var(--bubble-r) - var(--own-size)));
 }
 .start-up.folding .start-up-held {
-  transform: translateY(var(--start-up));
+  transform: translateY(calc(var(--own-size) + var(--space-l)));
 }
 .start-up-words {
   display: flex;
@@ -52,7 +59,8 @@
   opacity: 0;
 }
 .start-up-cancel,
-.join-button {
+.join-button,
+.start-up-without {
   pointer-events: auto;
 }
 .start-up-cancel {

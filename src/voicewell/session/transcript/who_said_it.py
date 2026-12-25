@@ -116,9 +116,9 @@ class WhoSaidIt:
     def number_of(self, voice: int) -> int | None:
         return self._numbers.get(voice)
 
-    def name(self, number: int, name: str) -> None:
+    def name(self, number: int, name: str, *, remember: bool) -> None:
         for voice in [one for one, its in self._numbers.items() if its == number and one in self._voices]:
-            for merged, into in self._voices.name(voice, name):
+            for merged, into in self._voices.name(voice, name, remember=remember):
                 self._merged(merged, into, None)
 
     def changed_elsewhere(self, voice_id: str, voice: EnrolledVoice | None) -> None:

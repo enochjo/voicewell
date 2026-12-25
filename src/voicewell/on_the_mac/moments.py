@@ -7,6 +7,7 @@ from dataclasses import dataclass
 from decimal import Decimal
 from pathlib import Path
 
+from voicewell.front_desk.groups import Group
 from voicewell.gpus import Card
 from voicewell.on_the_mac.iphone import SHOWS_WITHIN, FromTheTab, IPhone
 from voicewell.on_the_mac.served import GIFT, ServedVoicewell, Shown, email_of, served
@@ -102,6 +103,23 @@ MANY_GROUPS = (
     "Flatmates",
     "Office",
 )
+VOICES = {
+    GROUP: ("Ann", "Bob", "Cho", "민준", "Alexandria Papadopoulos-Montgomery"),
+    "Neighbours of the old harbour on Saturdays": (
+        "Dana",
+        "Eun-ji",
+        "Femi",
+        "Grandmother",
+        "Hiro",
+        "Ines",
+        "Jonas",
+        "Klara",
+        "Lars",
+        "Mum",
+        "Noor",
+        "Olu",
+    ),
+}
 CARD = Card("NVIDIA RTX A5000", Decimal("0.96"), 24, "NVIDIA")
 LEFT = Decimal("0.08")
 
@@ -129,6 +147,24 @@ async def _start(voicewell: ServedVoicewell, iphone: IPhone) -> AsyncIterator[No
     await _has_groups(voicewell, GROUP)
     await signs_in(voicewell, iphone)
     await iphone.sees(GROUP)
+    yield
+
+
+@asynccontextmanager
+async def _session_ready(voicewell: ServedVoicewell, iphone: IPhone) -> AsyncIterator[None]:
+    async with _start(voicewell, iphone):
+        await iphone.taps("Start session")
+        await iphone.sees("Join without mic")
+        yield
+
+
+@asynccontextmanager
+async def _invited(voicewell: ServedVoicewell, iphone: IPhone) -> AsyncIterator[None]:
+    host = voicewell.someone("host")
+    await host.signs_in()
+    _, started = await host.starts(await host.makes(GROUP))
+    await opens(voicewell, iphone, f"/#key={started.guest_key}")
+    await iphone.sees(f"Join {GROUP}")
     yield
 
 
@@ -204,21 +240,33 @@ async def _many_groups(voicewell: ServedVoicewell, iphone: IPhone) -> AsyncItera
     yield
 
 
-async def _has_groups(voicewell: ServedVoicewell, *names: str) -> None:
+@asynccontextmanager
+async def _voices(voicewell: ServedVoicewell, iphone: IPhone) -> AsyncIterator[None]:
+    for group in await _has_groups(voicewell, *VOICES):
+        voicewell.remembers(group, VOICES[group.name])
+    await signs_in(voicewell, iphone)
+    await iphone.taps(f"Account, ${GIFT}")
+    await iphone.sees("Voices")
+    yield
+
+
+async def _has_groups(voicewell: ServedVoicewell, *names: str) -> list[Group]:
     ann = voicewell.someone(ANN)
     await ann.signs_in()
-    for name in names:
-        await ann.makes(name)
+    return [await ann.makes(name) for name in names]
 
 
 MOMENTS: Mapping[str, Callable[[ServedVoicewell, IPhone], AbstractAsyncContextManager[None]]] = {
     "Start": _start,
+    "Session ready": _session_ready,
+    "You're invited": _invited,
     "In session": _in_session,
     "Long session": _long_session,
     "Credits low": _credits_low,
     "All rooms busy": _all_rooms_busy,
     "Start failed": _start_failed,
     "More Groups than fit": _many_groups,
+    "Voices": _voices,
 }
 
 

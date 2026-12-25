@@ -1,0 +1,180 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>Privacy and support · Voicewell</title>
+    <meta
+      name="description"
+      content="What Voicewell does with your voice, your words and your Account, how to get help, and the models it uses."
+    />
+    <link rel="icon" href="/icon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <link rel="stylesheet" href="./about.css" />
+  </head>
+  <body>
+    <main class="place about">
+      <header class="place-head">Voicewell</header>
+      <h1 class="sentence">Privacy and support</h1>
+      <p>
+        What Voicewell does with what you say and who you are. You can also go straight to
+        <a href="#support">Support</a> or <a href="#models">the models it uses</a>.
+      </p>
+      <p class="quiet-line">Last changed on 25 December 2026.</p>
+
+      <h2 id="privacy">Privacy</h2>
+
+      <h3>In a session</h3>
+      <p>
+        With your mic on, what it hears goes to a computer rented for that one session. That computer writes down the
+        words. It also works out a voiceprint of each voice, which is numbers that say how the voice sounds, to tell
+        people apart. It hears anyone near your phone, so tell them.
+      </p>
+      <p>
+        The sound, words, translations and voiceprints are held in that computer's memory, and go when the session is
+        over. Only a voiceprint, with the name someone gave the voice, can be kept for longer, if they turn on “Remember
+        this voice”. The words also stay on each phone that shows them, until the page is closed.
+      </p>
+      <p>Everyone in the session can read the words, and anyone with its Invite link can join.</p>
+
+      <h3>What Voicewell keeps</h3>
+      <p>This is in Voicewell's database, which the person who runs Voicewell can read.</p>
+      <dl>
+        <dt>Your Account</dt>
+        <dd>
+          Your name, email and account id from Google, and the Groups you belong to. Other Members of those Groups see
+          your name, never your email. Kept until you delete your Account. Your sign-in is kept until you sign out, or
+          don't use it for 90 days.
+        </dd>
+        <dt>Remembered voices</dt>
+        <dd>
+          The name and voiceprint of each voice a Group remembers, so that its next sessions know them. Those sessions
+          also bring the voiceprint up to date. Kept until the voice or its Group is deleted. A deleted voice leaves
+          only a random id, so that a session still going can't bring it back.
+        </dd>
+        <dt>Sessions and payments</dt>
+        <dd>
+          For each session, its Group's name, who hosted it, when it began and ended, the computer it used, how much was
+          translated and what it cost. If it couldn't start, also that computer's log, from before anyone could speak.
+          For money, what you paid, spent and got back, and any Gifts with why they were given. Never who joined, or
+          what was said. These have no end date, as they show what each Host paid and why. Once you delete your Account
+          they carry its number and the Group's name, but not your name or email.
+        </dd>
+        <dt>Backups</dt>
+        <dd>
+          A copy of the database, replaced within about a minute of a change, and snapshots of its disk, each kept for 5
+          days. So what you delete can stay in a backup for up to 5 days.
+        </dd>
+      </dl>
+      <p>
+        Your browser keeps your sign-in, the key to the session you last started, and the Group and language you started
+        it with. Signing out removes the sign-in. Clearing this site's data in your browser removes it all.
+      </p>
+      <p>
+        If you join by an Invite link and don't sign in, none of this is kept about you, unless someone has Voicewell
+        remember your voice.
+      </p>
+
+      <h3>Who receives what</h3>
+      <p>Each name leads to what that company says about privacy.</p>
+      <dl>
+        <dt><a href="https://policies.google.com/privacy">Google</a></dt>
+        <dd>
+          Signs you in, and gives Voicewell your name, email and account id. While you're signed out, Start and any
+          session you join load Google's button, so Google can tell that your phone opened Voicewell.
+        </dd>
+        <dt>
+          <a
+            href="https://privacy.claude.com/en/articles/7996866-how-long-do-you-store-my-organization-s-data"
+            >Anthropic</a
+          >
+        </dt>
+        <dd>
+          Translates. When someone reads in another language, it receives the words, what was said in the two minutes
+          before them with its translation, and which languages these are. It receives no sound. It is told “Speaker 3”,
+          never the name given to a voice, though a name said aloud is among the words. Anthropic says it normally
+          deletes this within 30 days, keeps what it flags as breaking its rules for up to 2 years and its safety scores
+          for up to 7, and keeps things longer where the law asks it to. By default, it
+          <a href="https://privacy.claude.com/en/articles/7996868-is-my-data-used-for-model-training"
+            >doesn't train its models on it</a
+          >.
+        </dd>
+        <dt><a href="https://www.runpod.io/legal/privacy-policy">RunPod</a></dt>
+        <dd>
+          Rents out the computer a session runs on, so the sound, words, translations and voiceprints are there while it
+          lasts, with the voices its Group remembers. Voicewell saves none of them to its disk, which RunPod says is
+          <a href="https://docs.runpod.io/pods/storage/types">cleared when the computer stops</a>.
+        </dd>
+        <dt><a href="https://www.cloudflare.com/privacypolicy/">Cloudflare</a></dt>
+        <dd>Carries the sound and words between your phone and that computer.</dd>
+        <dt><a href="https://fly.io/legal/privacy-policy/">Fly.io</a></dt>
+        <dd>Runs Voicewell's website, and holds its database and the snapshots.</dd>
+        <dt><a href="https://www.tigrisdata.com/docs/legal/privacy-policy/">Tigris</a></dt>
+        <dd>Holds the copy of the database.</dd>
+        <dt><a href="https://stripe.com/privacy">Stripe</a></dt>
+        <dd>
+          Takes payments. You give your card to Stripe, and Voicewell never receives its number. Voicewell keeps only
+          the payment's id and amounts.
+        </dd>
+      </dl>
+      <p>
+        Google, RunPod, Cloudflare, Fly.io and Stripe can also see your phone's internet address, as any website you
+        open can.
+      </p>
+
+      <h3>If you change your mind</h3>
+      <ul>
+        <li>Turn off your mic in the Menu at any time, or join without it.</li>
+        <li>
+          Delete a remembered voice on Start, in your Account, under Voices. Any Member of its Group can. If you say
+          there that a voice is yours, deleting your Account deletes it too. If you leave a Group, its voices stay, so
+          delete yours first.
+        </li>
+        <li>
+          Delete your Account on Start. Your name, email and account id go, with every voice you said is yours, and each
+          Group that has no other Member. Bought Credits you haven't used go back to your card.
+        </li>
+        <li>
+          With no Account, or once you're out of a Group, write to <a href="#support">Support</a> to have your voice
+          deleted. Say the Group's name and the name your voice was given.
+        </li>
+      </ul>
+
+      <h2 id="support">Support</h2>
+      <p>
+        For help, a question about your data, or something that went wrong, write to
+        <a href="mailto:support@voicewell.stream">support@voicewell.stream</a>.
+      </p>
+
+      <h2 id="models">Models Voicewell uses</h2>
+      <dl>
+        <dt><a href="https://huggingface.co/hf-audio/omniasr-ctc-3b-v2">Omnilingual ASR CTC 3B</a></dt>
+        <dd>
+          Hears the words. By Meta, under the
+          <a href="https://www.apache.org/licenses/LICENSE-2.0">Apache License 2.0</a>.
+        </dd>
+        <dt><a href="https://huggingface.co/nvidia/Nemotron-3-Diarization">Nemotron 3 Diarization</a></dt>
+        <dd>Hears who talks when. By NVIDIA, under <a href="https://openmdw.ai/license/1-1/">OpenMDW 1.1</a>.</dd>
+        <dt>
+          <a href="https://huggingface.co/Wespeaker/wespeaker-voxceleb-resnet34-LM">WeSpeaker ResNet34-LM</a>
+        </dt>
+        <dd>
+          Makes the voiceprints. By <a href="https://github.com/wenet-e2e/wespeaker">WeSpeaker</a>, from the WeNet
+          community, trained on VoxCeleb, and used unchanged under
+          <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>.
+        </dd>
+        <dt>
+          <a href="https://huggingface.co/Horizon-Labs/multilingual-punctuation-truecase-small"
+            >multilingual-punctuation-truecase-small</a
+          >
+        </dt>
+        <dd>
+          Gives English its capitals and punctuation. By Horizon Labs, under the
+          <a href="https://www.apache.org/licenses/LICENSE-2.0">Apache License 2.0</a>.
+        </dd>
+        <dt><a href="https://www.anthropic.com/claude/haiku">Claude Haiku</a></dt>
+        <dd>Translates. By Anthropic, which runs it.</dd>
+      </dl>
+    </main>
+  </body>
+</html>

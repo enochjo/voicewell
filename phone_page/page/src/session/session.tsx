@@ -63,6 +63,7 @@ export function Session({ place }: { readonly place: Exclude<Place, PlaceOf<"sta
           open={naming !== null}
           said={card.said}
           name={card.name}
+          remember={card.remember}
           circle={() => (session.current === null ? null : partIn(session.current, `circle ${card.bubble}`))}
           gone={cardGone}
         />

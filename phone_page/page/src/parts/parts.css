@@ -111,6 +111,7 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-button:active {
+button:active,
+.about-link:active {
   opacity: var(--pressed);
 }
