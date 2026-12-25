@@ -233,6 +233,21 @@ class TestSpeaking:
 
             assert who_said(host) == [("Voice 1", "right then"), ("Voice 1", "shall we start")]
 
+    @played
+    async def test_the_first_persons_words_stay_theirs_when_a_second_starts_to_speak(self) -> None:
+        script = [Said("Ann", 1.0, "good morning everyone shall we start", ROOM)]
+        async with a_session(script) as session:
+            host = await the_host(session)
+            await host.tap(sound_at(script, "host"))
+            await session.play_for(5)
+            script.append(Said("Bob", 5.0, "yes we are all here", ROOM))
+            await session.play_for(10)
+
+            assert who_said(host) == [
+                ("Voice 1", "good morning everyone shall we start"),
+                ("Voice 2", "yes we are all here"),
+            ]
+
     @pytest.mark.parametrize(
         ("recording", "leaving"), [(("host", "guest"), "host"), (("host", "guest"), "guest"), (("host",), "host")]
     )

@@ -20,6 +20,7 @@ LISTENING_GPU_SECONDS_PER_PHONE_SECOND = 0.04
 TRANSCRIBING_GPU_SECONDS_PER_PHONE_SECOND = 0.05
 TALKING_AT_ONCE = 0.6
 REAL_STREAMING = Streaming(DIARIZER_FRAME_SAMPLES, frames_per_step=72, first_chunk=16_680, chunk=17_040, reach_back=256)
+REAL_SPEAKERS = 8
 SOUND_RATE = 48_000
 WAY_NUMBERS = 400
 EVERYONE_SHARE = 0.15
@@ -156,7 +157,8 @@ class _ScriptedModels:
                 others = torch.arange(len(speakers)) != column
                 murmured[:, others] = torch.maximum(murmured[:, others], said.murmured_over * talks[:, None])
             at_once = talking.sum(dim=1, keepdim=True) > 1
-            chances.append(torch.maximum(torch.where(at_once, talking * TALKING_AT_ONCE, talking), murmured))
+            heard = torch.maximum(torch.where(at_once, talking * TALKING_AT_ONCE, talking), murmured)
+            chances.append(torch.nn.functional.pad(heard, (0, REAL_SPEAKERS - len(speakers))))
         return chances
 
     def voiceprints(self, stretches: Sequence[Stretch]) -> list[Voiceprint]:
