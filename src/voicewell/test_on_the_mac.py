@@ -1,4 +1,5 @@
 from voicewell.on_the_mac.iphone import on_the_iphone
+from voicewell.on_the_mac.moments import pictured
 from voicewell.on_the_mac.sessions import played
 
 MEMORY_MB = 400
@@ -38,3 +39,22 @@ def test_a_guest_on_the_iphone_joins_a_session_loses_it_gets_back_and_goes_on_to
     assert "[kor_Hang] GOOD MORNING." in session.other_phone.bubbles
     assert session.other_phone.ended
     assert (session.gpus_rented, session.gpus_kept) == (1, 0)
+
+
+def test_a_long_session_can_be_read_far_from_near_and_beside_the_menus_tab() -> None:
+    message = "although the translation"
+    pictures = on_the_iphone(
+        lambda iphone: pictured(
+            "Long session", iphone, [], [("far-from", message), ("near", message), ("beside", message)]
+        )
+    )
+
+    far, near, beside = ({thing["says"]: thing for thing in shown.things} for shown in pictures.values())
+    for things, least, most in ((far, 200, 320), (near, 60, 140), (beside, -20, 20)):
+        words = next(thing for says, thing in things.items() if says.startswith(message))
+        tab = things["Menu"]
+        assert least <= words["top"] - (tab["top"] + tab["bottom"]) / 2 <= most
+        assert len(words["lines"]) > 1
+        assert min(words["lines"]) > 0
+    assert "Name Ann" in beside
+    assert "Name Voice 2" in beside

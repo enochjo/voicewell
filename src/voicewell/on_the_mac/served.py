@@ -8,9 +8,10 @@ import tempfile
 from collections.abc import AsyncIterator, Mapping, Sequence
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, field, replace
-from datetime import datetime
+from datetime import datetime, timedelta
 from decimal import Decimal
 from pathlib import Path
+from typing import Literal, TypedDict
 from urllib.parse import urlencode
 
 import httpx2
@@ -22,7 +23,7 @@ from starlette.types import ASGIApp, Message, Receive, Scope, Send
 from voicewell.front_desk.accounts.google import GoogleAccount
 from voicewell.front_desk.faked import FakedVoicewell, Line
 from voicewell.front_desk.main import PHONE_PAGE, assembled
-from voicewell.on_the_mac.someone import Someone
+from voicewell.on_the_mac.someone import InSession, Someone
 from voicewell.on_the_mac.web import listens, port_of, serving
 from voicewell.session import Outside, Session, as_shipped
 from voicewell.session.bubbles.translator.fake import FakeTranslator
@@ -52,10 +53,21 @@ def email_of(phone: str) -> str:
     return f"{phone}@voicewell.test"
 
 
+class Thing(TypedDict):
+    id: str
+    kind: Literal["control", "icon", "surface", "words"]
+    says: str
+    left: float
+    top: float
+    right: float
+    bottom: float
+    lines: list[float]
+
+
 @dataclass(frozen=True)
 class Shown:
     opened: float
-    things: list[Mapping[str, str | float]]
+    things: list[Thing]
 
 
 @dataclass
@@ -68,10 +80,25 @@ class _Phone:
     copied: str = ""
 
 
+class _SkippingClock:
+    def __init__(self, clock: Clock) -> None:
+        self._clock = clock
+        self._skipped = timedelta(0)
+
+    def now(self) -> datetime:
+        return self._clock.now() + self._skipped
+
+    async def sleep(self, seconds: float) -> None:
+        await self._clock.sleep(seconds)
+
+    def skips(self, seconds: float) -> None:
+        self._skipped += timedelta(seconds=seconds)
+
+
 @dataclass(frozen=True)
 class _Room:
     web: ASGIApp
-    clock: Clock
+    clock: _SkippingClock
     began: datetime
     script: list[Said]
 
@@ -165,6 +192,13 @@ class ServedVoicewell(FakedVoicewell):
         assert self._room is not None, "there is no session to speak in"
         self._room.says(speaker, words)
 
+    async def says_at_once(self, conversation: Sequence[tuple[str, str]], heard_by: InSession) -> None:
+        assert self._room is not None, "there is no session to speak in"
+        lasts = max(self._room.says(speaker, words) for speaker, words in conversation)
+        await heard_by.hears_at_once(lasts + SPEAKS_AFTER)
+        await heard_by.reads(conversation[-1][1])
+        self._room.clock.skips(lasts)
+
     async def cut(self, name: str) -> None:
         phone = self._phone(name)
         phone.line.cut = True
@@ -194,17 +228,18 @@ class ServedVoicewell(FakedVoicewell):
     async def _session(self, settings: Mapping[str, str]) -> None:
         order, how = read_settings(settings, SessionOrder), as_shipped()
         script: list[Said] = []
+        clock = _SkippingClock(self._clock)
         outside = Outside(
             FakeListener(script, BUILDS),
             FakeTranslator(self._clock, delay=0, model=how.config.translation.model),
             FrontDeskOverTheWeb(order, lambda: Line(self)),
-            self._clock,
+            clock,
             decoding=None,
             punctuator=None,
         )
-        began = self._clock.now()
+        began = clock.now()
         session = Session(outside, order, how, NOBODY)
-        self._room = room = _Room(Starlette(routes=session.routes), self._clock, began, script)
+        self._room = room = _Room(Starlette(routes=session.routes), clock, began, script)
         talking = asyncio.create_task(self._talk(room))
         try:
             await session.run()

@@ -20,7 +20,7 @@ from starlette.routing import Route
 from voicewell.on_the_mac.web import listens, serving
 from voicewell.shared.settings import read_settings
 
-__all__ = ["SHOWS_WITHIN", "IPhone", "on_the_iphone"]
+__all__ = ["SHOWS_WITHIN", "FromTheTab", "IPhone", "on_the_iphone"]
 
 NAME = "Voicewell slim"
 START = Path(__file__).with_name("start.sh")
@@ -35,6 +35,8 @@ ANSWERS_WITHIN = 1
 STARTS_WITHIN = 120
 SHOWS_WITHIN = 20
 STILL_WITHIN = 1.5
+
+type FromTheTab = Literal["far-from", "near", "beside"]
 
 
 class NotOnTheScreen(Exception):
@@ -72,6 +74,9 @@ class IPhone:
 
     async def swipes(self, way: Literal["up", "down"]) -> None:
         await self._does("swipe", way)
+
+    async def scrolls(self, words: str, to: FromTheTab) -> None:
+        await self._does(to, words)
 
     async def reloads(self) -> None:
         await self._does("reload", "ReloadButton")

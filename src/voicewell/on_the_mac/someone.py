@@ -1,5 +1,6 @@
 import asyncio
 import secrets
+from array import array
 from base64 import b64encode
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
@@ -11,7 +12,9 @@ from voicewell.front_desk.groups import Group
 from voicewell.front_desk.sessions import OnItsWay, Ready, YourSession
 from voicewell.front_desk.website import asks
 from voicewell.front_desk.website.asks import Ask, Record
+from voicewell.session.hearing.build import RATE
 from voicewell.session.phones.messages import (
+    AUDIO_PATH,
     TEXT_PATH,
     Arrived,
     Bubble,
@@ -19,14 +22,18 @@ from voicewell.session.phones.messages import (
     EndSession,
     FromPhone,
     LanguageChosen,
+    LetIn,
     SessionEnded,
+    TappedToRecord,
     ToPhone,
+    sound_sent,
 )
 from voicewell.shared.clock import Clock
 from voicewell.shared.wire import read_exactly, written
 
 WITHIN = 20
 ASKS_AGAIN_AFTER = 0.2
+SOUND = 3000
 
 
 class Someone:
@@ -59,10 +66,13 @@ class Someone:
         while isinstance(on := await self._asks(asks.FOLLOW_START, asks.FollowStart(key)), OnItsWay):
             await self._clock.sleep(ASKS_AGAIN_AFTER)
         assert isinstance(on, Ready), f"the session can't be joined: {on}"
-        address = on.address.replace("http", "ws", 1) + TEXT_PATH
-        async with websockets.connect(address, additional_headers=self._cookie) as connection:
-            inside = InSession(connection)
-            await inside.says(Arrived(key))
+        address = on.address.replace("http", "ws", 1)
+        async with websockets.connect(address + TEXT_PATH, additional_headers=self._cookie) as connection:
+            await connection.send(written(Arrived(key)))
+            let_in = read_exactly(str(await connection.recv()), ToPhone)
+            assert isinstance(let_in, LetIn), f"the session told a Phone {let_in} before letting it in"
+            audio = websockets.connect(address + AUDIO_PATH, additional_headers=self._cookie)
+            inside = InSession(connection, audio, let_in.audio_key)
             await inside.says(LanguageChosen(language))
             yield inside
 
@@ -74,8 +84,10 @@ class Someone:
 
 
 class InSession:
-    def __init__(self, connection: websockets.ClientConnection) -> None:
+    def __init__(self, connection: websockets.ClientConnection, audio: websockets.connect, audio_key: str) -> None:
         self._connection = connection
+        self._audio = audio
+        self._audio_key = audio_key
         self._bubbles: dict[int, str] = {}
         self.ended = False
 
@@ -85,6 +97,11 @@ class InSession:
 
     async def says(self, message: FromPhone) -> None:
         await self._connection.send(written(message))
+
+    async def hears_at_once(self, seconds: float) -> None:
+        async with self._audio as recording:
+            await recording.send(written(TappedToRecord(self._audio_key, RATE, 0.0, None)))
+            await recording.send(sound_sent(array("h", [SOUND]) * round(seconds * RATE)))
 
     async def ends_it(self) -> None:
         await self.says(EndSession())
