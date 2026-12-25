@@ -56,7 +56,7 @@ async def _as_its_host(playing: _Playing) -> InSession:
     await iphone.taps("Start session")
     await iphone.taps("Join session")
     await playing.pictures("host-3-inviting")
-    guest, key = voicewell.someone("guest"), await copies_key(iphone)
+    guest, key = voicewell.someone("guest"), await copies_key(voicewell, iphone)
     async with guest.joins(key, KOREAN) as guests_phone:
         await iphone.sees("Someone joined, speaking 한국어. It is now translated.")
         voicewell.says("Ann", MORNING)

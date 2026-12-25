@@ -117,10 +117,10 @@ async def signs_in(voicewell: ServedVoicewell, iphone: IPhone) -> None:
     await iphone.sees("Start a session with")
 
 
-async def copies_key(iphone: IPhone) -> str:
+async def copies_key(voicewell: ServedVoicewell, iphone: IPhone) -> str:
     await iphone.taps("Copy link")
     await iphone.sees("Copied")
-    return (await iphone.copied()).partition("#key=")[2]
+    return voicewell.copied_on(ANN).partition("#key=")[2]
 
 
 @asynccontextmanager
@@ -134,7 +134,7 @@ async def _start(voicewell: ServedVoicewell, iphone: IPhone) -> AsyncIterator[No
 @asynccontextmanager
 async def _in_session(voicewell: ServedVoicewell, iphone: IPhone) -> AsyncIterator[None]:
     async with _joined(voicewell, iphone):
-        key = await copies_key(iphone)
+        key = await copies_key(voicewell, iphone)
         async with voicewell.someone("bob").joins(key, KOREAN):
             await iphone.sees("Someone joined")
             for speaker, words in SAID:

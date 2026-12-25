@@ -44,7 +44,8 @@ OWNER = "owner"
 AS = "/faked/as/"
 GOOGLES_SCRIPT = b"https://accounts.google.com/gsi/client"
 FAKES = {
-    f"/faked/{file}": Path(__file__).with_name(file) for file in ("google.js", "mic.js", "things.js", "no_storage.js")
+    f"/faked/{file}": Path(__file__).with_name(file)
+    for file in ("google.js", "mic.js", "things.js", "copied.js", "no_storage.js")
 }
 
 
@@ -76,6 +77,7 @@ class _Phone:
     connections: set[Send] = field(default_factory=set)
     waiting: list[asyncio.Future[Shown]] = field(default_factory=list)
     keeps: bool = True
+    copied: str = ""
 
 
 @dataclass(frozen=True)
@@ -133,6 +135,9 @@ class ServedVoicewell(FakedVoicewell):
         self._phone(phone).waiting.append(told)
         return await told
 
+    def copied_on(self, phone: str) -> str:
+        return self._phone(phone).copied
+
     def _phone(self, name: str) -> _Phone:
         return self._phones.setdefault(name, _Phone(name, Line(self)))
 
@@ -153,6 +158,9 @@ class ServedVoicewell(FakedVoicewell):
             while phone.waiting:
                 phone.waiting.pop().set_result(shown)
             return Response(status_code=204)
+        if path == "/faked/copied":
+            phone.copied = (await request.body()).decode()
+            return Response(status_code=204)
         try:
             answer = await phone.line.asks(request.method, path, await request.body())
         except httpx2.TransportError:
@@ -160,7 +168,7 @@ class ServedVoicewell(FakedVoicewell):
         kind = answer.headers.get("content-type", "")
         content = answer.content.replace(GOOGLES_SCRIPT, b"/faked/google.js")
         if kind.startswith("text/html"):
-            fakes = ["mic.js", "things.js", *([] if phone.keeps else ["no_storage.js"])]
+            fakes = ["mic.js", "things.js", "copied.js", *([] if phone.keeps else ["no_storage.js"])]
             scripts = "".join(f'<script src="/faked/{fake}"></script>' for fake in fakes)
             content = content.replace(b"<head>", f"<head>{scripts}".encode(), 1)
         return Response(content, answer.status_code, {"content-type": kind, "cache-control": "no-store"})
@@ -204,6 +212,7 @@ class ServedVoicewell(FakedVoicewell):
             FrontDeskOverTheWeb(order, lambda: Line(self)),
             self._clock,
             decoding=None,
+            punctuator=None,
         )
         began = self._clock.now()
         session = Session(outside, order, how, NOBODY)

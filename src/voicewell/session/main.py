@@ -6,6 +6,8 @@ import uvicorn
 from starlette.applications import Starlette
 
 from voicewell.session import HowPlayed, Outside, Session, as_shipped
+from voicewell.session.bubbles.punctuator import Punctuator
+from voicewell.session.bubbles.punctuator.adapter import GpuPunctuator
 from voicewell.session.bubbles.translator.adapter import HaikuTranslator
 from voicewell.session.hearing import Listener
 from voicewell.session.hearing.listener.adapter import GpuListener, GpuModels
@@ -28,10 +30,11 @@ class _Server(uvicorn.Server):
 def main() -> None:
     log_to_output()
     order, how = read_settings(os.environ, SessionOrder), as_shipped()
-    asyncio.run(serve(order, how, GpuListener(GpuModels(), SystemClock(), off_the_loop=True), SESSION_PORT))
+    listener = GpuListener(GpuModels(), SystemClock(), off_the_loop=True)
+    asyncio.run(serve(order, how, listener, GpuPunctuator(), SESSION_PORT))
 
 
-async def serve(order: SessionOrder, how: HowPlayed, listener: Listener, port: int) -> None:
+async def serve(order: SessionOrder, how: HowPlayed, listener: Listener, punctuator: Punctuator, port: int) -> None:
     clock = SystemClock()
     outside = Outside(
         listener,
@@ -39,6 +42,7 @@ async def serve(order: SessionOrder, how: HowPlayed, listener: Listener, port: i
         FrontDeskOverTheWeb(order, httpx2.AsyncHTTPTransport),
         clock,
         decoding=None,
+        punctuator=punctuator,
     )
     session = Session(outside, order, how, NOBODY)
     over = asyncio.Event()

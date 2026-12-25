@@ -68,7 +68,7 @@ class TestGettingBackIn:
     ) -> None:
         script = [Said("Ann", 1.0, "good morning everyone.", ROOM), Said("Ben", 4.6, "the train leaves at nine.", ROOM)]
         listener = LateListener(FakeListener(script, ("the Listener's fake",)))
-        async with a_session(listener=listener) as session:
+        async with a_session(listener) as session:
             host, guest = await the_host(session, "eng_Latn"), await a_guest(session, "kor_Hang")
             await host.tap(sound_at(script, "host"))
             await session.play_for(6)

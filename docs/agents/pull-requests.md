@@ -1,7 +1,6 @@
 # Pull requests
 
 - **Open it as a draft.** Mark it ready only once the work is finished: that runs GitHub's Tests, and so does each push after it.
-- **Before marking it ready, if the app changed, play a session**: `scripts/test src/voicewell/test_on_the_mac.py`. Look at its pictures in `phone_page/pictures/session/`.
 
 ## Pictures on GitHub
 

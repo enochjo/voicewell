@@ -1,8 +1,7 @@
 ## Testing
 
-- Run tests only with `scripts/test <name>…`.
-- See the app with `scripts/picture "<moment>"`.
-- Before you open a pull request, mark one ready or post a picture, read `docs/agents/pull-requests.md`.
+- Test only what your change needs, with `scripts/test <name>…`.
+- See the Phone page with `scripts/picture "<moment>"`.
 
 ## Agent skills
 

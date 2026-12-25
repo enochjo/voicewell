@@ -11,7 +11,8 @@ import pytest
 import torch
 
 from voicewell.played_table import AnsweredAfter, Phone, SimulatedPhone, Table, table
-from voicewell.session import HowPlayed, as_shipped
+from voicewell.session import HowPlayed, Outside, as_shipped
+from voicewell.session.bubbles.punctuator import Punctuator
 from voicewell.session.bubbles.translator import MeteredTranslator
 from voicewell.session.bubbles.translator.fake import FakeTranslator
 from voicewell.session.hearing import Listener
@@ -42,19 +43,21 @@ def answering(translator: MeteredTranslator, after: float = 0.3) -> Callable[[St
 
 
 def a_session(
-    script: Sequence[Said] = (),
+    heard: Sequence[Said] | Listener = (),
     *,
-    listener: Listener | None = None,
     front_desk: FrontDesk | None = None,
     translator: Callable[[SteppedClock], MeteredTranslator] | None = None,
     how: HowPlayed | None = None,
+    punctuator: Punctuator | None = None,
 ) -> AbstractAsyncContextManager[Table]:
-    return table(
-        listener or FakeListener(script, ("the Listener's fake",)),
-        translator or answering(FakeTranslator(SteppedClock(), 0)),
-        how or as_shipped(),
-        front_desk=front_desk,
-    )
+    listener = FakeListener(heard, ("the Listener's fake",)) if isinstance(heard, Sequence) else heard
+    translated = translator or answering(FakeTranslator(SteppedClock(), 0))
+
+    def outside(clock: SteppedClock) -> Outside:
+        desk = front_desk or FakeFrontDesk()
+        return Outside(listener, translated(clock), desk, clock, decoding=None, punctuator=punctuator)
+
+    return table(outside, how or as_shipped())
 
 
 async def the_host(session: Table, reads: str = "eng_Latn", name: str = "host") -> Phone:
@@ -233,6 +236,21 @@ class TestSpeaking:
 
             assert who_said(host) == [("Voice 1", "right then"), ("Voice 1", "shall we start")]
 
+    @played
+    async def test_the_first_persons_words_stay_theirs_when_a_second_starts_to_speak(self) -> None:
+        script = [Said("Ann", 1.0, "good morning everyone shall we start", ROOM)]
+        async with a_session(script) as session:
+            host = await the_host(session)
+            await host.tap(sound_at(script, "host"))
+            await session.play_for(5)
+            script.append(Said("Bob", 5.0, "yes we are all here", ROOM))
+            await session.play_for(10)
+
+            assert who_said(host) == [
+                ("Voice 1", "good morning everyone shall we start"),
+                ("Voice 2", "yes we are all here"),
+            ]
+
     @pytest.mark.parametrize(
         ("recording", "leaving"), [(("host", "guest"), "host"), (("host", "guest"), "guest"), (("host",), "host")]
     )
@@ -370,7 +388,7 @@ class TestSpeaking:
 
     @played
     async def test_four_phones_are_still_heard_faster_than_people_talk_after_two_hours_of_turns(self) -> None:
-        async with a_session(listener=TurnsListener()) as session:
+        async with a_session(TurnsListener()) as session:
             phones = [
                 await the_host(session),
                 *[await a_guest(session, name=name) for name in ("guest", "third", "last")],

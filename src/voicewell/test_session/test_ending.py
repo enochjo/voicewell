@@ -6,6 +6,7 @@ import httpx2
 from starlette.applications import Starlette
 
 from voicewell.played_table import Phone, Table, an_order
+from voicewell.session.bubbles.punctuator.fake import FakePunctuator
 from voicewell.session.bubbles.translator.fake import FakeTranslator
 from voicewell.session.hearing.listener.fake import FakeListener, Said, sound_at
 from voicewell.session.phones.messages import EndSession, NameVoice, SessionEnded
@@ -30,6 +31,7 @@ from voicewell.test_session.test_speaking import (
     has_ended_on,
     names_kept,
     played,
+    shown,
     the_host,
 )
 
@@ -126,11 +128,30 @@ class TestEnding:
                 assert isinstance(phone.received[-1].message, SessionEnded)
 
     @played
+    async def test_words_still_being_said_as_it_ends_get_their_closing_mark_before_anyone_is_told_it_has_ended(
+        self,
+    ) -> None:
+        script = [Said("Ann", 1.0, "can you hear me", ROOM)]
+        punctuator = FakePunctuator("Can you hear me?")
+        async with a_session(script, punctuator=punctuator) as session:
+            host = await the_host(session, "eng_Latn")
+            await host.tap(sound_at(script, "host"))
+            await session.play_for(4.5)
+
+            assert shown(host) == ["Can you hear me"]
+            assert host.screen.bubbles[0].partial
+
+            await host.say(EndSession())
+
+            assert shown(host) == ["Can you hear me?"]
+            assert isinstance(host.received[-1].message, SessionEnded)
+
+    @played
     async def test_a_session_that_can_no_longer_hear_ends_as_any_other(self) -> None:
         script = [Said("Ann", 1.0, "good morning everyone.", ROOM)]
         front_desk = FakeFrontDesk()
         listener = FakeListener(script, ("the Listener's fake",), fails_at_beat=7)
-        async with a_session(listener=listener, front_desk=front_desk) as session:
+        async with a_session(listener, front_desk=front_desk) as session:
             host = await the_host(session, "eng_Latn")
             guest = await a_guest(session, "kor_Hang")
             await host.tap(sound_at(script, "host"))

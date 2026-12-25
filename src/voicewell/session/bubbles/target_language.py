@@ -1,28 +1,32 @@
 import bisect
 from collections.abc import Callable, Iterable, Mapping
+from dataclasses import dataclass
 
 from voicewell.session.bubbles.asking import Asking
 from voicewell.session.bubbles.bubble import Bubble, BubbleGone, BubbleNow, BubblesChanged, Untranslated
 from voicewell.session.bubbles.identities import Identities
 from voicewell.session.bubbles.ready_clauses import ready_clauses
 from voicewell.session.bubbles.translator import MeetingLine, ToTranslate, Translation
+from voicewell.session.bubbles.writing import Writing
 from voicewell.session.config import TranslationSection
 from voicewell.session.transcript import Line, SpeechMoved
 
 
+@dataclass(frozen=True)
+class SharedByLanguages:
+    entries: TranslationSection
+    identities: Identities
+    asking: Asking
+    writing: Writing
+
+
 class BubblesIn:
-    def __init__(
-        self,
-        language: str,
-        entries: TranslationSection,
-        identities: Identities,
-        asking: Asking,
-        show: Callable[[BubblesChanged], None],
-    ) -> None:
+    def __init__(self, language: str, shared: SharedByLanguages, show: Callable[[BubblesChanged], None]) -> None:
         self._language = language
-        self._entries = entries
-        self._identities = identities
-        self._asking = asking
+        self._entries = shared.entries
+        self._identities = shared.identities
+        self._asking = shared.asking
+        self._writing = shared.writing
         self._show = show
         self._heard_before: frozenset[int] | None = None
         self._bubbles: dict[int, Bubble] = {}
@@ -32,6 +36,11 @@ class BubblesIn:
     def read(self, lines_heard: Iterable[int]) -> None:
         if self._heard_before is None:
             self._heard_before = frozenset(lines_heard)
+
+    def show_as_ended(self) -> None:
+        ended = [(bubble, self._written(bubble, still_open=False)) for bubble in self._bubbles.values() if bubble.open]
+        if changed := tuple(now for bubble, now in ended if now != self._now(bubble)):
+            self._show(BubblesChanged(self._language, changed, (), correction=False))
 
     def stop(self) -> None:
         if self._heard_before is None:
@@ -95,14 +104,16 @@ class BubblesIn:
         theirs = [bubble for bubble in self._bubbles.values() if known and bubble.speaker == line.voice]
         if late and (ended := self._part_of_ended(line, theirs)) is not None:
             return ended
+        goes_on_from: tuple[str, ...] = ()
         if begun := [bubble for bubble in theirs if bubble.open]:
             last = begun[-1]
-            if (
-                line.said_at - last.ends_at >= self._entries.bubble_pause_seconds
-                or line.said_at - last.said_at > self._entries.longest_bubble_seconds
-            ):
+            switches = self._identities.switches(last, line.texts)
+            if line.said_at - last.ends_at >= self._entries.bubble_pause_seconds:
                 self._end(last)
-            elif not self._identities.switches(last, line.texts):
+            elif line.said_at - last.said_at > self._entries.longest_bubble_seconds:
+                self._end(last)
+                goes_on_from = () if switches else last.words
+            elif not switches:
                 return last
             elif line.ends_at - line.said_at > self._entries.other_language_seconds:
                 self._end(last)
@@ -111,7 +122,7 @@ class BubblesIn:
             else:
                 self._held[line.id] = (last, line)
                 return None
-        bubble = Bubble(self._identities.id_of(line.id), line.said_at)
+        bubble = Bubble(self._identities.id_of(line.id), line.said_at, goes_on_from)
         self._bubbles[bubble.id] = bubble
         return bubble
 
@@ -170,10 +181,20 @@ class BubblesIn:
             self._show(BubblesChanged(self._language, (now,), (), correction=False))
 
     def _now(self, bubble: Bubble) -> BubbleNow:
+        return self._written(bubble, still_open=bubble.open)
+
+    def _written(self, bubble: Bubble, *, still_open: bool) -> BubbleNow:
         source = self._source_language(bubble)
+        words = self._writing.for_a_reader(bubble.words, bubble.goes_on_from, source, still_open=still_open)
+        return self._in_words(bubble, source, words)
+
+    def _as_said(self, bubble: Bubble) -> BubbleNow:
+        return self._in_words(bubble, self._source_language(bubble), bubble.words)
+
+    def _in_words(self, bubble: Bubble, source: str | None, words: tuple[str, ...]) -> BubbleNow:
         if source is None or source == self._language:
-            return bubble.as_heard(not_translated=source is None)
-        return bubble.translated()
+            return bubble.as_heard(words, not_translated=source is None)
+        return bubble.translated(words)
 
     def _source_language(self, bubble: Bubble) -> str | None:
         return self._identities.language_of(bubble, self._last_language(bubble))
@@ -192,11 +213,11 @@ class BubblesIn:
         if asked is None:
             return
         meeting = [
-            (other.said_at, MeetingLine(other.speaker, other.words, " ".join(self._now(other).final)))
+            (other.said_at, MeetingLine(other.speaker, other.words, " ".join(self._as_said(other).final)))
             for other in self._bubbles.values()
             if other is not bubble and other.said_at >= bubble.said_at - self._entries.meeting_seconds
         ]
-        now = bubble.translated()
+        now = bubble.translated(bubble.words)
         showing = " ".join(now.final)
         if now.clauses:
             meeting.append((bubble.said_at, MeetingLine(bubble.speaker, now.heard, showing)))

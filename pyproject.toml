@@ -186,7 +186,7 @@ forbidden_modules = [
 name = "Only a session played by code tells its end to a made-up Front desk"
 type = "protected"
 protected_modules = ["voicewell.shared.desk_link.fake"]
-allowed_importers = ["voicewell.played_table", "voicewell.test_session"]
+allowed_importers = ["voicewell.benchmark.stored_outputs.on_shelf", "voicewell.test_session"]
 
 [[tool.importlinter.contracts]]
 name = "The Front desk's image can do without what no deployed program loads"
