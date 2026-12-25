@@ -2,7 +2,7 @@ target-version = "py312"
 line-length = 120
 
 [lint]
-extend-select = ["ASYNC", "C901", "DTZ", "PLR0913", "RUF006", "S112", "SLF001", "TID251"]
+extend-select = ["ASYNC", "C901", "DTZ", "FBT", "PLR0913", "RUF006", "S112", "SLF001", "TID251"]
 external = ["PLR"]
 
 [lint.flake8-bandit]

@@ -48,12 +48,12 @@ function joinedBreaches(path) {
   const isOfCore = (type) =>
     isNode(type) && ((type.type === "Identifier" && fromCore.has(type.name)) || childrenOf(type).some(isOfCore));
 
-  const membersOf = (type) =>
-    type?.type === "TSTypeLiteral"
-      ? type.members
-      : type?.type === "TSTypeReference"
-        ? shapes.get(type.typeName.name)
-        : null;
+  function membersOf(type) {
+    if (type?.type === "TSTypeLiteral") {
+      return type.members;
+    }
+    return type?.type === "TSTypeReference" ? shapes.get(type.typeName.name) : null;
+  }
 
   function factsGiven(param) {
     const type = param.typeAnnotation?.typeAnnotation;
@@ -83,14 +83,15 @@ function joinedBreaches(path) {
     }
   }
 
-  const partsOf = (node) =>
-    node.type === "LogicalExpression" && JOINS.has(node.operator)
-      ? [...partsOf(node.left), ...partsOf(node.right)]
-      : node.type === "UnaryExpression" && node.operator === "!"
-        ? partsOf(node.argument)
-        : node.type === "ParenthesizedExpression"
-          ? partsOf(node.expression)
-          : [node];
+  function partsOf(node) {
+    if (node.type === "LogicalExpression" && JOINS.has(node.operator)) {
+      return [...partsOf(node.left), ...partsOf(node.right)];
+    }
+    if (node.type === "UnaryExpression" && node.operator === "!") {
+      return partsOf(node.argument);
+    }
+    return node.type === "ParenthesizedExpression" ? partsOf(node.expression) : [node];
+  }
 
   const isYesOrNo = (node) => node.type === "Literal" && typeof node.value === "boolean";
 

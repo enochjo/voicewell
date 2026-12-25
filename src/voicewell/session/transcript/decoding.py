@@ -74,7 +74,7 @@ class Decoder:
         for number, row in enumerate(rows):
             for label, score in row.items():
                 scores[number, label] = score
-        decoder = BeamSearchDecoderCTC(Alphabet(labels, False))
+        decoder = BeamSearchDecoderCTC(Alphabet(labels, is_bpe=False))
         try:
             texts = decoder.decode_beams(scores, beam_width=self._beam)
         finally:

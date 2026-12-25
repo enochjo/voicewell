@@ -16,6 +16,7 @@
         "useMaxParams": "error"
       },
       "style": {
+        "noNestedTernary": "error",
         "noRestrictedImports": {
           "level": "error",
           "options": {
@@ -36,6 +37,7 @@
             "ignoreTypes": false
           }
         },
+        "noShadow": "error",
         "noSkippedTests": "error",
         "noUnusedExpressions": "error",
         "useExpect": "error"

@@ -83,7 +83,8 @@ class Tabs:
 
     def open(self, session: SessionNumber, host: AccountId, group_name: str) -> None:
         with self._database.changing() as tables:
-            tab = OpenTab(group_name, self._ledger.held(host).cents, HaikuUse(next(iter(PRICES)), 0, 0), False)
+            held, haiku = self._ledger.held(host).cents, HaikuUse(next(iter(PRICES)), 0, 0)
+            tab = OpenTab(group_name, held, haiku, out_of_credits=False)
             tables.execute("INSERT INTO tabs VALUES (?, ?, TRUE, ?)", (session, host, written(tab)))
 
     def none_affordable(self, host: AccountId) -> str | None:

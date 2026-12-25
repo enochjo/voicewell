@@ -49,7 +49,7 @@ export function InviteLink({ place }: { readonly place: Place }) {
 
 const QUIET_MODULES = 4;
 
-const QrCode = memo(function QrCode({ link }: { readonly link: string | null }) {
+const QrCode = memo(function QrCodeDrawn({ link }: { readonly link: string | null }) {
   const { data, size: cells } = encode(link ?? "", { border: QUIET_MODULES });
   const dark =
     link === null ? "" : data.flatMap((row, y) => row.flatMap((on, x) => (on ? [`M${x} ${y}h1v1h-1z`] : []))).join("");

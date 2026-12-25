@@ -162,10 +162,10 @@ describe("Low Credits", () => {
     const low = told(hostRecording().page, [{ kind: "hosts_credits", low: true }]).page;
 
     expect(wrongOn(low)).toEqual(["credits"]);
-    const opened = putRight(low);
-    expect(menuOn(opened.page)).toMatchObject({ out: true, open: "credits" });
-    expect(opened.effects).toEqual([asking(seeAccount)]);
-    expect(pageAfter(opened.page, { kind: "menu_row_tapped", row: "credits" }).effects).toEqual([]);
+    const buying = putRight(low);
+    expect(menuOn(buying.page)).toMatchObject({ out: true, open: "credits" });
+    expect(buying.effects).toEqual([asking(seeAccount)]);
+    expect(pageAfter(buying.page, { kind: "menu_row_tapped", row: "credits" }).effects).toEqual([]);
     expect(wrongOn(told(low, [{ kind: "hosts_credits", low: false }]).page)).toEqual([]);
   });
 });

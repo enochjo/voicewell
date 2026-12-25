@@ -187,12 +187,12 @@ function refundSays({ refund, refunded }: Account): string | null {
   return rowSays(refund, "Asking for your refund.");
 }
 
-export function rowSays(ask: RowAsk, asking: string): string | null {
+export function rowSays(ask: RowAsk, whileAsking: string): string | null {
   switch (ask) {
     case null:
       return null;
     case "asking":
-      return asking;
+      return whileAsking;
     case "hosting":
       return "End your session first. If it has just ended, try again in a minute.";
     case "unreached":

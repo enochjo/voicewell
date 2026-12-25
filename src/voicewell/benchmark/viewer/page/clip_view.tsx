@@ -63,7 +63,7 @@ export function ClipView({
           clip={clip}
           place={reading ? shown.readerAt(player.moment) : shown.placeAt(player.heard, player.moment)}
           reading={reading}
-          setReading={(reading) => stand({ ...standing, reading })}
+          setReading={(chosen) => stand({ ...standing, reading: chosen })}
           player={player}
           colourOf={colourOf}
         />

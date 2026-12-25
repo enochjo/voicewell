@@ -17,7 +17,7 @@ export function timelineFrame(
   const middle = TIMELINE_LABELS + (width - TIMELINE_LABELS) / 2;
   const x = (at: number) => middle + (at - view) * pxPerSecond;
   const across = (width - TIMELINE_LABELS) / pxPerSecond;
-  const step = pxPerSecond >= 90 ? 1 : pxPerSecond >= 34 ? 2 : pxPerSecond >= 20 ? 5 : 10;
+  const step = secondsPerMark(pxPerSecond);
   const marks: number[] = [];
   for (let mark = Math.max(0, Math.floor((view - across / 2) / step) * step); mark < view + across / 2 + step; ) {
     marks.push(mark);
@@ -26,6 +26,16 @@ export function timelineFrame(
   const seen = ({ from, to }: { readonly from: number; readonly to: number }) =>
     x(to) > TIMELINE_LABELS - 20 && x(from) < width + 20;
   return { x, across, marks, seen };
+}
+
+function secondsPerMark(pxPerSecond: number): number {
+  if (pxPerSecond >= 90) {
+    return 1;
+  }
+  if (pxPerSecond >= 34) {
+    return 2;
+  }
+  return pxPerSecond >= 20 ? 5 : 10;
 }
 
 const GLIDE_MS = 200;

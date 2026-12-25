@@ -48,9 +48,11 @@ def waiting(now: Callable[[], float]) -> Iterator[Callable[[str], None]]:
         said = what
         print(f"Waiting for {what}.", file=sys.stderr, flush=True)
 
-    yield waits_for
-    log = os.environ.get("VOICEWELL_WAITS")
-    if said and log:
-        waited = now() - since
-        with open(log, "a") as waits:
-            waits.write(f"{waited:.2f}\tthis run waited {waited:.0f} s for {said}\n")
+    try:
+        yield waits_for
+    finally:
+        log = os.environ.get("VOICEWELL_WAITS")
+        if said and log:
+            waited = now() - since
+            with open(log, "a") as waits:
+                waits.write(f"{waited:.2f}\tthis run waited {waited:.0f} s for {said}\n")

@@ -28,7 +28,7 @@ function Viewer({ run }: { readonly run: ViewedRun }) {
   );
 }
 
-const run = viewedRun(await (await fetch("/viewed")).json());
+const viewed = viewedRun(await (await fetch("/viewed")).json());
 const page = document.createElement("div");
 document.body.append(page);
-createRoot(page).render(<Viewer run={run} />);
+createRoot(page).render(<Viewer run={viewed} />);

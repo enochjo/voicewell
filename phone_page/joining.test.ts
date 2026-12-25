@@ -93,7 +93,7 @@ describe("Joining a session", () => {
 
     expect(page.effects).toContainEqual(asking(followAsGuest));
     expect(sentIn.effects).toEqual([connecting("guest-key-1")]);
-    expect([page.page, sentIn.page, invited].map((page) => startUpOn(page, 0))).toEqual([null, null, null]);
+    expect([page.page, sentIn.page, invited].map((each) => startUpOn(each, 0))).toEqual([null, null, null]);
     expect(invitedOn(invited)).toEqual({
       group: "Book club",
       speaks: "한국어",
@@ -199,8 +199,8 @@ describe("Losing the connection", () => {
     const notYet = progressed(away.page, settingUpFor("setting_up", 180, 200));
     const sentIn = progressed(notYet.page, guestsWayIn);
     const again = progressed(dropped(sentIn.page).page, guestsWayIn);
-    const letIn = told(again.page, [letInAgain]);
-    const back = told(letIn.page, [bubbleOf(1, 1, ["좋은", "아침"]), bubbleOf(2, 2, ["안녕"]), korean]).page;
+    const inAgain = told(again.page, [letInAgain]);
+    const back = told(inAgain.page, [bubbleOf(1, 1, ["좋은", "아침"]), bubbleOf(2, 2, ["안녕"]), korean]).page;
 
     expect(away.effects).toEqual([
       { kind: "let_go", connection: "text" },
@@ -215,8 +215,8 @@ describe("Losing the connection", () => {
       expect(statusOn(page, 200)).not.toBe(statusOn(hostStartingUp().page));
     }
     expect(sentIn.effects).toEqual([connecting("guest-key-1")]);
-    expect(letIn.effects).toEqual([tellingLanguage("kor_Hang")]);
-    expect(startUpOn(letIn.page, 200)).toBeNull();
+    expect(inAgain.effects).toEqual([tellingLanguage("kor_Hang")]);
+    expect(startUpOn(inAgain.page, 200)).toBeNull();
     expect(feedOf(conversationOn(back.place)).slice(0, 2)).toEqual(["좋은 아침", "안녕"]);
     expect(wrongOn(back)).toEqual(["mic"]);
     expect(putRight(back).effects).toEqual([askingForTheMic]);

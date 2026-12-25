@@ -22,11 +22,11 @@ class PlayedConfig:
     def read(file: Path | None) -> "PlayedConfig":
         shipped_text, shipped = _read(SHIPPED_CONFIG, f"The shipped Config, {_SHIPPED_IN_THE_CODE},")
         if file is None:
-            return PlayedConfig(None, shipped_text, shipped, True)
+            return PlayedConfig(None, shipped_text, shipped, shipped=True)
         if not file.is_file():
             raise Stopped(f"There is no Config file {file}.")
         text, config = _read(file, f"The Config {file.name}")
-        return PlayedConfig(file.name, text, config, config == shipped)
+        return PlayedConfig(file.name, text, config, shipped=config == shipped)
 
 
 _SHIPPED_IN_THE_CODE = SHIPPED_CONFIG.relative_to(SHIPPED_CONFIG.parents[3])

@@ -1,3 +1,4 @@
+import type { YourSession } from "../world/front_desk_asks";
 import type { InvitationHappening } from "./happening";
 import type { Place } from "./place";
 import { startWaitedOn } from "./start_up";
@@ -32,8 +33,7 @@ interface InviteShown {
 }
 
 export function inviteShown(place: Place, pageAddress: string): InviteShown {
-  const session = place.kind === "start" ? null : place.kind === "session_ended" ? place.wasIn?.session : place.session;
-  const known = typeof session === "object" ? session : null;
+  const known = sessionKnown(place);
   const link = known === null ? null : linkWith(known.guest_key, pageAddress);
   const over = place.kind === "session_ended";
   return {
@@ -43,6 +43,16 @@ export function inviteShown(place: Place, pageAddress: string): InviteShown {
     sends: over ? null : link,
     copyLabel: "copied" in place && place.copied ? "Copied" : "Copy link",
   };
+}
+
+function sessionKnown(place: Place): YourSession | null {
+  if (place.kind === "start") {
+    return null;
+  }
+  if (place.kind === "session_ended") {
+    return place.wasIn?.session ?? null;
+  }
+  return typeof place.session === "object" ? place.session : null;
 }
 
 function linkWith(guestKey: string, pageAddress: string): string {

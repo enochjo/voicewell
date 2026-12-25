@@ -61,7 +61,7 @@ async def test_a_start_is_followed_until_the_session_answers_at_its_address(v: V
     guests = replace(hosts, hosting=False)
     v.cloudflare.serves(lambda _name: False)
 
-    assert hosts == YourSession(True, hosts.guest_key, "Book club")
+    assert hosts == YourSession(hosting=True, guest_key=hosts.guest_key, group_name="Book club")
     await v.until(0, 5)
     assert await host.follows(FIRST) == OnItsWay(hosts, "renting", elapsed_seconds=5, expected_seconds=180)
     await v.until(1, 40)
@@ -91,7 +91,7 @@ async def test_a_start_is_followed_until_the_session_answers_at_its_address(v: V
 async def test_however_often_start_is_tapped_one_gpu_is_rented(v: Voicewell) -> None:
     host = await v.host()
     first, again, elsewhere = await asyncio.gather(host.starts(FIRST), host.starts(FIRST), host.starts(SECOND))
-    assert first == again == YourSession(True, first.guest_key, "Book club")
+    assert first == again == YourSession(hosting=True, guest_key=first.guest_key, group_name="Book club")
     assert elsewhere == replace(first, hosting=False)
     by_invite = asks.StartSession(host.sign_in, host.group.id, first.guest_key)
     assert await host.is_refused(asks.START_SESSION, by_invite)

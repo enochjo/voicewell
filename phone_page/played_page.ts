@@ -62,7 +62,7 @@ export function openedAgain(address: string, ...steps: readonly PageStep[]): Pag
   const kept = steps
     .flatMap(({ effects }) => effects)
     .reduce<string | null>(
-      (text, effect) => (effect.kind === "keep" || effect.kind === "forget_key" ? keptAfter(text, effect) : text),
+      (soFar, effect) => (effect.kind === "keep" || effect.kind === "forget_key" ? keptAfter(soFar, effect) : soFar),
       keptAfter(null, keeping({ signIn: samsSignIn })),
     );
   return pageOpened({ address, languages: ["en-GB"], kept });
@@ -189,9 +189,9 @@ export function languagesTold(
   spoken: readonly string[],
   change: "joined" | "left" | "changed",
   language: string | null,
-  yours: boolean,
+  own: boolean,
 ): object {
-  return { kind: "session_languages", spoken, here: 2, change, language, yours };
+  return { kind: "session_languages", spoken, here: 2, change, language, yours: own };
 }
 
 export function text(words: readonly string[]): string {

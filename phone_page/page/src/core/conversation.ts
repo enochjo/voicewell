@@ -162,7 +162,8 @@ function noteOf(before: readonly string[], message: SessionLanguages, language: 
 }
 
 export function conversationOn(place: Place): ConversationPart | null {
-  const session = place.kind === "session_ended" ? place.wasIn : place.kind === "in_session" ? place : null;
+  const goingOn = place.kind === "in_session" ? place : null;
+  const session = place.kind === "session_ended" ? place.wasIn : goingOn;
   return session?.conversation.caughtUp ? session.conversation : null;
 }
 
@@ -256,7 +257,7 @@ function changeMade(before: Bubble, after: Bubble): BubbleChange | null {
 
 function wordsChanged(was: readonly string[], now: readonly string[]): ReadonlyMap<number, string> {
   const kept = mostKept(was, now);
-  const changed = new Map<number, string>();
+  const words = new Map<number, string>();
   let from = 0;
   for (const [at, word] of now.entries()) {
     while (from < was.length && was[from] !== word && kept(from + 1, at) >= kept(from, at + 1)) {
@@ -265,10 +266,10 @@ function wordsChanged(was: readonly string[], now: readonly string[]): ReadonlyM
     if (was[from] === word) {
       from++;
     } else {
-      changed.set(at, word);
+      words.set(at, word);
     }
   }
-  return changed;
+  return words;
 }
 
 function mostKept(was: readonly string[], now: readonly string[]): (from: number, at: number) => number {

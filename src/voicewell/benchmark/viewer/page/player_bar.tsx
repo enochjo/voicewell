@@ -141,6 +141,7 @@ function Scrubber({
   const tap = sessionAt(phone, 0);
   const tapShare = shareOf(tap, end);
   const hoveredShare = shareOf(hovered?.at ?? 0, end);
+  const shiftBeforeRight = hoveredShare < 25 ? "-8%" : "-50%";
   const at = (event: React.PointerEvent<HTMLDivElement>) => {
     const box = event.currentTarget.getBoundingClientRect();
     return Math.max(0, Math.min(1, (event.clientX - box.left) / box.width)) * end;
@@ -299,7 +300,7 @@ function Scrubber({
             position: "absolute",
             left: `${hoveredShare}%`,
             bottom: "calc(100% + 2px)",
-            transform: `translateX(${hoveredShare > 75 ? "-92%" : hoveredShare < 25 ? "-8%" : "-50%"})`,
+            transform: `translateX(${hoveredShare > 75 ? "-92%" : shiftBeforeRight})`,
             width: 260,
             padding: "8px 10px",
             borderRadius: 8,

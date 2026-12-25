@@ -200,10 +200,10 @@ def _as_json(value: object) -> object:
 
 
 def _parsed[One](text: str, one_of: TypeForm[One], *, exactly: bool) -> One:
-    return _record(_records_in(one_of), json.loads(text), exactly)
+    return _record(_records_in(one_of), json.loads(text), exactly=exactly)
 
 
-def _read(holds: _Holds, value: object, exactly: bool) -> object:
+def _read(holds: _Holds, value: object, *, exactly: bool) -> object:
     match holds:
         case _Plain(read):
             return read(value)
@@ -213,30 +213,30 @@ def _read(holds: _Holds, value: object, exactly: bool) -> object:
             return value
         case _List(each):
             if isinstance(value, list):
-                return tuple(_read(each, one, exactly) for one in value)
+                return tuple(_read(each, one, exactly=exactly) for one in value)
             raise ValueError(f"{value!r} isn't a list")
         case _OrNone(one):
-            return None if value is None else _read(one, value, exactly)
+            return None if value is None else _read(one, value, exactly=exactly)
         case _Records(records):
-            return _record(records, value, exactly)
+            return _record(records, value, exactly=exactly)
 
 
-def _record[One](records: tuple[type[One], ...], value: object, exactly: bool) -> One:
+def _record[One](records: tuple[type[One], ...], value: object, *, exactly: bool) -> One:
     given = dict(value) if isinstance(value, dict) else {}
     kind = given.pop("kind", None)
     for record in records:
         if kind_of(record) == kind:
-            return record(**_held_by(record, given, exactly))
+            return record(**_held_by(record, given, exactly=exactly))
     raise ValueError(f"{kind!r} is none of {', '.join(map(kind_of, records))}")
 
 
-def _held_by(record: type, given: dict[str, object], exactly: bool) -> dict[str, object]:
+def _held_by(record: type, given: dict[str, object], *, exactly: bool) -> dict[str, object]:
     fields = _fields(record)
     if exactly and given.keys() != fields.keys():
         raise ValueError(f"{kind_of(record)} doesn't have the fields {', '.join(given)}")
     if missing := [name for name, (_, has_default) in fields.items() if name not in given and not has_default]:
         raise ValueError(f"{kind_of(record)} has no {', '.join(missing)}")
-    return {name: _read(holds, given[name], exactly) for name, (holds, _) in fields.items() if name in given}
+    return {name: _read(holds, given[name], exactly=exactly) for name, (holds, _) in fields.items() if name in given}
 
 
 class _Printed:

@@ -163,7 +163,7 @@ class Lines:
         line = self._open.pop(voice)
         line.provisional = ()
         said_at, ends_at = line.words[0].start, line.words[-1].end
-        saved = Line(line.id, self._who.number(voice), tuple(line.words), (), said_at, ends_at, True)
+        saved = Line(line.id, self._who.number(voice), tuple(line.words), (), said_at, ends_at, saved=True)
         self._kept[line.id] = saved
         self._saved.append(line.id)
         self._watcher.saw(LineSaved(saved, why))
@@ -203,7 +203,7 @@ class _Live:
             tuple(word.text for word in self.provisional),
             self.said_at,
             words[-1].end if words else self.said_at,
-            False,
+            saved=False,
         )
 
 

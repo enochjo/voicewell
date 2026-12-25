@@ -157,8 +157,10 @@ function overUnseen(place: StartingUp, answer: StartFailed | SessionOver): Place
   if (answer.kind === "start_failed") {
     return atStart(speaks, answer.why);
   }
-  const why = session === "start_tap" ? unreached : lost !== null ? endedLine : null;
-  return atStart(speaks, why);
+  if (session === "start_tap") {
+    return atStart(speaks, unreached);
+  }
+  return atStart(speaks, lost === null ? null : endedLine);
 }
 
 function sentIn(place: StartingUp, { session, address }: Ready): Step {

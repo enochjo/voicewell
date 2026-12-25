@@ -132,7 +132,7 @@ def _inferring(hear: Callable[[], list[Heard]]) -> list[Heard]:
 
 
 class _GpuSessionModels:
-    def __init__(self, models: GpuModels, clock: MachineClock, off_the_loop: bool) -> None:
+    def __init__(self, models: GpuModels, clock: MachineClock, *, off_the_loop: bool) -> None:
         self._models = models
         self._clock = clock
         self._off_the_loop = off_the_loop
@@ -253,8 +253,8 @@ class _GpuSessionModels:
 
 
 class GpuListener(Listening):
-    def __init__(self, models: GpuModels, clock: MachineClock, off_the_loop: bool) -> None:
-        super().__init__(_GpuSessionModels(models, clock, off_the_loop))
+    def __init__(self, models: GpuModels, clock: MachineClock, *, off_the_loop: bool) -> None:
+        super().__init__(_GpuSessionModels(models, clock, off_the_loop=off_the_loop))
 
 
 def _affinity() -> int:
@@ -325,13 +325,15 @@ class _Stopwatch:
         self._marks: list[tuple[_GpuMoment, _GpuMoment, bool]] = []
 
     @contextlib.contextmanager
-    def on_gpu(self, transcribing: bool = False) -> Iterator[None]:
+    def on_gpu(self, *, transcribing: bool = False) -> Iterator[None]:
         moment: Callable[[], _GpuMoment] = functools.partial(torch.cuda.Event, enable_timing=True)
         start, end = moment(), moment()
         start.record()
-        yield
-        end.record()
-        self._marks.append((start, end, transcribing))
+        try:
+            yield
+        finally:
+            end.record()
+            self._marks.append((start, end, transcribing))
 
     def gpu(self) -> tuple[float, float]:
         for _, end, _ in self._marks:

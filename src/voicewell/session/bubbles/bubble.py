@@ -152,7 +152,15 @@ class Bubble:
     def as_heard(self, words: tuple[str, ...], *, not_translated: bool) -> BubbleNow:
         final, words_at = len(self._final_words()), self._all_words_at()
         return BubbleNow(
-            self.id, self.voice, words[:final], words[final:], (), False, not_translated, clauses=(), words_at=words_at
+            self.id,
+            self.voice,
+            final=words[:final],
+            partial=words[final:],
+            heard=(),
+            speaking=False,
+            not_translated=not_translated,
+            clauses=(),
+            words_at=words_at,
         )
 
     def translated(self, words: tuple[str, ...]) -> BubbleNow:

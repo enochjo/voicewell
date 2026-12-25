@@ -134,7 +134,7 @@ describe("Start", () => {
     expect(atStart(pageAfter(refund, { kind: "sign_out_tapped" }).page).open).toBeNull();
     const groupOpenAfter = (...panels: readonly StartOpen[]) =>
       startOn(
-        panels.reduce<WholePage>((page, opens) => pageAfter(page, { kind: "panel_tapped", opens }).page, samsPage()),
+        panels.reduce<WholePage>((soFar, opens) => pageAfter(soFar, { kind: "panel_tapped", opens }).page, samsPage()),
       ).group?.open;
     expect([groupOpenAfter(), groupOpenAfter("groups"), groupOpenAfter("groups", "members")]).toEqual([
       false,
@@ -171,15 +171,15 @@ describe("Start", () => {
 
   test("a session started for a Group the person was removed from says so, and Start shows the Groups left", () => {
     const refused = startAnswered(hostStarting().page, { kind: "not_a_member" });
-    const told = pageAfter(refused.page, answered(seeAccount, samsAccount({ groups: [bookClub] }))).page;
+    const after = pageAfter(refused.page, answered(seeAccount, samsAccount({ groups: [bookClub] }))).page;
 
     expect(refused.effects).toEqual([asking(seeAccount), forgetting("host-key-1")]);
-    expect(startOn(told)).toMatchObject({
+    expect(startOn(after)).toMatchObject({
       group: { name: "Book club" },
       problem: expect.stringContaining("Member"),
       button: { ready: true },
     });
-    expect(startedOn(told)).toEqual(startingWith(2));
+    expect(startedOn(after)).toEqual(startingWith(2));
   });
 
   test("Start with no language chosen says to choose one, and can't start until then", () => {
@@ -284,13 +284,13 @@ describe("A Group's Members", () => {
   });
 
   test("someone removed while looking at a Group's Members sees the Group go, not another's Members", () => {
-    const told = pageAfter(
+    const after = pageAfter(
       tapped(seen(), bob),
       answered(seeAccount, samsAccount({ groups: [bookClub], members: [meInTheClub] })),
     ).page;
 
-    expect(startOn(told)).toMatchObject({ group: { name: "Book club" } });
-    expect(atStart(told).open).toBeNull();
+    expect(startOn(after)).toMatchObject({ group: { name: "Book club" } });
+    expect(atStart(after).open).toBeNull();
   });
 });
 
@@ -360,8 +360,8 @@ describe("Signing in", () => {
   });
 
   test("a page signed out on another phone offers to sign in again, wherever it finds out", () => {
-    const start = samsPage();
-    const tapped = (happening: Happening) => pageAfter(start, happening);
+    const signedInPage = samsPage();
+    const tapped = (happening: Happening) => pageAfter(signedInPage, happening);
     const signInAgain = { kind: "google", clientId: "client-1", stage: "offered" };
     const asks = [
       [tapped({ kind: "panel_tapped", opens: "account" }), seeAccount],

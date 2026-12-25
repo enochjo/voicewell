@@ -96,7 +96,7 @@ class TestReading:
     @pytest.mark.parametrize("late", [True, False], ids=["too slow", "failing"])
     @played
     async def test_a_translation_that_never_comes_leaves_nothing_on_its_way_and_is_not_asked_for_for_ever(
-        self, late: bool
+        self, *, late: bool
     ) -> None:
         script = [Said("Ann", 1.0, "good morning everyone.", ROOM)]
         translator = FakeTranslator(SteppedClock(), 0)

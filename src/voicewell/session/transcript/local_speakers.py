@@ -53,7 +53,7 @@ class LocalSpeaker:
 
 
 class Phone:
-    def __init__(self, name: str, remembered_seconds: float, watched: bool) -> None:
+    def __init__(self, name: str, remembered_seconds: float, *, watched: bool) -> None:
         self._name = name
         self._remembered_seconds = remembered_seconds
         self._watched = watched

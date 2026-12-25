@@ -38,6 +38,7 @@ def _commands(paths: list[PurePath]) -> list[list[str]]:
     knip = [f"{node}knip", "--config=lint/knip.json", "--production", "--include=files,exports,types,enumMembers"]
     return [
         ["ruff", "check", "--config=lint/ruff.toml", "--output-format=concise", "."],
+        ["ruff", "check", "--isolated", "--preview", "--select=RUF075", "--output-format=concise", "."],
         ["ruff", "format", "--config=lint/ruff.toml", "--check", "."],
         ["mypy", "--config-file=lint/mypy.ini", *python],
         ["lint-imports", "--config=lint/import-linter.toml", "--no-cache"],

@@ -129,7 +129,7 @@ class TestSpeaking:
     )
     @played
     async def test_all_said_is_heard_once_though_phones_in_a_room_pause_and_tap_again_one_after_another(
-        self, order: tuple[str, ...], muted_phone: str | None, dies: bool
+        self, order: tuple[str, ...], muted_phone: str | None, *, dies: bool
     ) -> None:
         said = [
             "one two three four",
@@ -291,7 +291,7 @@ class TestSpeaking:
     @pytest.mark.parametrize("round_trips", [(0.02, 0.05), (0.2, 0.3)])
     @played
     async def test_a_phone_whose_sound_can_be_matched_to_no_other_as_the_rest_are_muted_is_soon_heard(
-        self, stops: bool, round_trips: tuple[float, float]
+        self, *, stops: bool, round_trips: tuple[float, float]
     ) -> None:
         script = [Said("Ann", 8.0, "shall we start", {"guest": 0.1})]
         hears = sound_at([Said("Ann", 7.0, "hm hm hm hm hm hm hm", {"guest": 0.1})], "guest")

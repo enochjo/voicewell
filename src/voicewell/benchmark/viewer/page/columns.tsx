@@ -76,7 +76,8 @@ function ResizeBar({
 }) {
   const [dragging, setDragging] = useState(false);
   const [hovered, setHovered] = useState(false);
-  const grip = dragging ? "#64748b" : hovered ? "#94a3b8" : "#d1d5db";
+  const undragged = hovered ? "#94a3b8" : "#d1d5db";
+  const grip = dragging ? "#64748b" : undragged;
   const line = dragging ? "#64748b" : "#cbd5e1";
   return (
     <hr

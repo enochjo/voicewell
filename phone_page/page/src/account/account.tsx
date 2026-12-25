@@ -116,11 +116,11 @@ function Voices({ account: { voices } }: { readonly account: AccountPanelShown }
       line="Your Groups know these people by voice. Tap one to say it's you, or to delete it for good."
       note={null}
     >
-      {voices.map(({ group, voices }) => (
+      {voices.map(({ group, voices: groupsVoices }) => (
         <section key={group.id} className="groups-voices" aria-label={group.name}>
           <h2 className="voices-group made-name">{group.name}</h2>
           <Choices>
-            {voices.map(({ voice, chosen }) => (
+            {groupsVoices.map(({ voice, chosen }) => (
               <Fragment key={voice.id}>
                 <Choice
                   madeName

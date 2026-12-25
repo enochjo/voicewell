@@ -64,14 +64,7 @@ export function whoIsWho(clip: ViewerClip): {
     .map(({ speaker, voices, words_shown }) => ({
       speaker,
       voices: [...voices].sort((one, other) => one - other).map(named),
-      verdict:
-        voices.length === 1
-          ? "✓"
-          : voices.length > 1
-            ? `split ×${voices.length}`
-            : words_shown === 0
-              ? "never shown"
-              : "only under others",
+      verdict: verdictOn(voices.length, words_shown),
       oneVoice: voices.length === 1,
     }));
   const notOne = people.filter(({ oneVoice }) => !oneVoice).length;
@@ -79,6 +72,12 @@ export function whoIsWho(clip: ViewerClip): {
     summary: `${people.length} ${people.length === 1 ? "person" : "people"} · ${notOne === 0 ? "each one voice" : `${notOne} not one voice`}`,
     people,
   };
+}
+
+function verdictOn(voices: number, wordsShown: number): string {
+  const unheard = wordsShown === 0 ? "never shown" : "only under others";
+  const heard = voices === 1 ? "✓" : `split ×${voices}`;
+  return voices === 0 ? unheard : heard;
 }
 
 export function figuresSaid(metric: ScoredMetric): string {

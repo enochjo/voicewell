@@ -47,8 +47,9 @@ export function Panel<Name extends string>({
   );
   const leaves: ReactNode[] = [];
   for (const name in holds) {
+    const swap = name === open ? TAKES_OVER : GIVES_WAY;
     leaves.push(
-      <Leaf key={name} open={name === open} fades={swaps ? (name === open ? TAKES_OVER : GIVES_WAY) : folds}>
+      <Leaf key={name} open={name === open} fades={swaps ? swap : folds}>
         {holds[name]}
       </Leaf>,
     );

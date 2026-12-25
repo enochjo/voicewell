@@ -11,15 +11,15 @@ export function BecomeAMember({ place }: { readonly place: PlaceOf<"in_session">
     return null;
   }
   const ready = mayBecomeAMember(place, signIn);
+  const button =
+    signIn.kind === "signed_out" ? (
+      <GoogleButton clientId={signIn.googleClientId} stage={signIn.googleButton} />
+    ) : (
+      <MainButton onClick={ready ? () => happened({ kind: "become_member_tapped" }) : null}>Become a Member</MainButton>
+    );
   return (
     <RowSays line={membershipOffer} note={shown.note}>
-      {shown.kind === "member" ? null : signIn.kind === "signed_out" ? (
-        <GoogleButton clientId={signIn.googleClientId} stage={signIn.googleButton} />
-      ) : (
-        <MainButton onClick={ready ? () => happened({ kind: "become_member_tapped" }) : null}>
-          Become a Member
-        </MainButton>
-      )}
+      {shown.kind === "member" ? null : button}
     </RowSays>
   );
 }
