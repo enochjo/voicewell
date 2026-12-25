@@ -31,7 +31,7 @@ export const accountHandlers: SignInHandlers<AccountHappening> = {
   }),
 };
 
-export const accountAnswers: SignInAnswers<"buy" | "refund" | "delete_account" | "make_group"> = {
+export const accountAnswers: SignInAnswers<"buy" | "refund" | "delete_account" | "remove_member" | "make_group"> = {
   buy: signedIn((account, answer) =>
     answer === null
       ? { signIn: { ...account, buyNote: "Buying couldn't start. Try again." }, effects: [{ kind: "close_checkout" }] }
@@ -39,6 +39,9 @@ export const accountAnswers: SignInAnswers<"buy" | "refund" | "delete_account" |
   ),
   refund: rowAnswered("refund"),
   delete_account: rowAnswered("deletion"),
+  remove_member: signedIn((account, answer) =>
+    answer === null ? { signIn: account, effects: [askingAccount(account.sign_in)] } : accountTold(account, answer),
+  ),
   make_group: signedIn((account, answer) => {
     if (answer === null) {
       return { signIn: { ...account, makingGroup: false, groupNote: unreached }, effects: [] };
@@ -114,7 +117,7 @@ function refundSays({ refund, refunded }: Account): string | null {
   return rowSays(refund, "Asking for your refund.");
 }
 
-function rowSays(ask: RowAsk, asking: string): string | null {
+export function rowSays(ask: RowAsk, asking: string): string | null {
   switch (ask) {
     case null:
       return null;

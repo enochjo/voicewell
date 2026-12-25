@@ -1,5 +1,6 @@
 import type { Receipt, StartStage, YourSession } from "../world/front_desk_asks";
 import type { Bubble } from "../world/session_messages";
+import type { RowAsk } from "./sign_in";
 
 export type Place = AtStart | StartingUp | Joining | InSession | Ended;
 
@@ -25,7 +26,7 @@ interface InSession extends OfSession {
   readonly membership: Membership | null;
 }
 
-export type StartOpen = "groups" | "new_group" | "languages" | "account";
+export type StartOpen = "groups" | "new_group" | "members" | "languages" | "account";
 
 export type AccountRow = "credits" | "receipt" | "refund" | "delete_account";
 
@@ -35,6 +36,7 @@ export interface AtStart {
   readonly problem: string | null;
   readonly open: StartOpen | null;
   readonly row: AccountRow | null;
+  readonly member: { readonly account: number; readonly ask: Exclude<RowAsk, "hosting"> } | null;
   readonly cancelling: string | null;
 }
 
@@ -68,7 +70,7 @@ export type RecorderPart =
   | { readonly kind: "waiting" }
   | { readonly kind: "ready" }
   | { readonly kind: "record_starting" }
-  | { readonly kind: "off_but_wanted" }
+  | { readonly kind: "off_but_wanted"; readonly why: "not_allowed" | "failed" | "stopped" }
   | { readonly kind: "recording" };
 
 export interface ConversationPart {
@@ -117,7 +119,6 @@ interface Ended {
   readonly key: string;
   readonly speaks: string | null;
   readonly hosted: Hosted | null;
-  readonly membership: Membership | null;
   readonly notStarted: "ended" | "failed" | null;
   readonly wasIn: { readonly session: YourSession; readonly conversation: ConversationPart } | null;
 }

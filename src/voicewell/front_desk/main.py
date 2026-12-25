@@ -11,16 +11,18 @@ from starlette.requests import Request
 from starlette.responses import Response
 from starlette.routing import Mount, Route
 from starlette.staticfiles import StaticFiles
+from starlette.types import ASGIApp
 
 from voicewell.front_desk.accounts import Accounts
 from voicewell.front_desk.accounts.google import GoogleSignIn
-from voicewell.front_desk.accounts.google.adapter import GoogleTokenInfo
+from voicewell.front_desk.accounts.google.adapter import GoogleAdapter
 from voicewell.front_desk.credits import Credits
 from voicewell.front_desk.credits.stripe import Stripe
 from voicewell.front_desk.credits.stripe.adapter import StripeAdapter
 from voicewell.front_desk.credits.tabs import Tabs
 from voicewell.front_desk.database import Database
 from voicewell.front_desk.groups import Groups
+from voicewell.front_desk.guarded import guarded
 from voicewell.front_desk.sessions import GivenToSessions, Rentals, Sessions
 from voicewell.front_desk.sessions.cloudflare import Cloudflare
 from voicewell.front_desk.sessions.cloudflare.adapter import CloudflareAdapter
@@ -63,19 +65,20 @@ class FrontDesk:
     sessions: Sessions
     website: Website
     phone_page: Path
+    any_session_address: str
 
     @asynccontextmanager
     async def running(self) -> AsyncIterator[None]:
         async with self.database.running(), self.credits.running(), self.sessions.running():
             yield
 
-    def web_app(self) -> Starlette:
+    def web_app(self) -> ASGIApp:
 
         async def told_by_stripe(request: Request) -> Response:
             await self.credits.told_by_stripe(await request.body(), request.headers)
             return Response()
 
-        return Starlette(
+        app = Starlette(
             routes=[
                 Route(STRIPE_PATH, told_by_stripe, methods=["POST"]),
                 *desk_end(self.sessions, packed_code()),
@@ -84,11 +87,12 @@ class FrontDesk:
             ],
             lifespan=lambda _app: self.running(),
         )
+        return guarded(app, self.any_session_address)
 
 
 def assembled(outside: Outside) -> FrontDesk:
     database = Database(outside.disk, outside.shelf, outside.clock)
-    accounts = Accounts(database, outside.google, outside.owner_email)
+    accounts = Accounts(database, outside.google, outside.owner_email, outside.clock)
     groups = Groups(database)
     tabs = Tabs(database, outside.clock)
     credits = Credits(database, outside.clock, outside.stripe, tabs)
@@ -96,7 +100,8 @@ def assembled(outside: Outside) -> FrontDesk:
     rentals = Rentals(gpus, outside.cloudflare, outside.clock, outside.given_to_sessions)
     sessions = Sessions(database, groups, tabs, rentals, outside.clock)
     website = Website(database, accounts, groups, credits, sessions)
-    return FrontDesk(database, accounts, groups, credits, sessions, website, outside.phone_page)
+    any_session_address = outside.cloudflare.address("*")
+    return FrontDesk(database, accounts, groups, credits, sessions, website, outside.phone_page, any_session_address)
 
 
 @dataclass(frozen=True)
@@ -119,11 +124,12 @@ def real_outside() -> Outside:
     settings = read_settings(os.environ, FrontDeskSettings)
     domain = urlparse(settings.front_desk_address).hostname
     assert domain is not None, "the Front desk's address names its domain"
+    clock = SystemClock()
     return Outside(
-        clock=SystemClock(),
+        clock=clock,
         runpod=RunPodAdapter(settings.runpod_api_key),
         cloudflare=CloudflareAdapter(settings.cloudflare_api_token, domain),
-        google=GoogleTokenInfo(settings.google_client_id),
+        google=GoogleAdapter(settings.google_client_id, clock),
         stripe=StripeAdapter(settings.stripe_secret_key, settings.stripe_webhook_secret, settings.front_desk_address),
         shelf=TigrisHomeShelf(
             settings.tigris_home_bucket, "", settings.tigris_home_key_id, settings.tigris_home_secret

@@ -219,7 +219,7 @@ function rowOf(
     case "end":
       return row(<EndSessionIcon />, "End session", null, <EndSession />);
     case "member":
-      return row(<BecomeMemberIcon />, "Become a Member", null, <BecomeAMember place={place} then={null} />);
+      return row(<BecomeMemberIcon />, "Become a Member", null, <BecomeAMember place={place} />);
   }
 }
 

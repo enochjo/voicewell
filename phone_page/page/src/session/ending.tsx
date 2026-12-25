@@ -12,7 +12,6 @@ import { motionTime } from "../look/token_values";
 import { MainButton } from "../parts/parts";
 import { clock } from "../world/clock";
 import { usePage } from "../world/page_given";
-import { BecomeAMember } from "./become_a_member";
 import { usePreparingRead } from "./hooks/preparing_read";
 import { Message, VOICEWELLS_CIRCLE, VOICEWELLS_NAME, VoicewellsBubble } from "./message";
 import { standingIn } from "./session_parts";
@@ -39,10 +38,7 @@ export function Ending(given: EndingGiven) {
     <VoicewellsBubble rises={comes}>
       <div className="voicewell-says ended-guest" role="status">
         <p>{line}</p>
-        <BecomeAMember
-          place={place}
-          then={<MainButton onClick={() => happened({ kind: "start_another_tapped" })}>Go to Start</MainButton>}
-        />
+        <MainButton onClick={() => happened({ kind: "start_another_tapped" })}>Go to Start</MainButton>
       </div>
     </VoicewellsBubble>
   );

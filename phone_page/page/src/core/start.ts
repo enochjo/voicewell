@@ -3,11 +3,11 @@ import { type AnswerHandlers, ASKED_AGAIN_AFTER, type AskEffect, asking, stillUn
 import type { StartHappening } from "./happening";
 import { chooseFirst, spokenOn } from "./languages";
 import type { AtStart, Place, PlaceOf, StartOpen } from "./place";
-import type { SignInState } from "./sign_in";
+import type { GoogleButtonStage, SignInState } from "./sign_in";
 import { assertShowing, type Handlers, type Step, unchanged } from "./step";
 
 export function atStart(speaks: string | null, problem: string | null = null): AtStart {
-  return { kind: "start", speaks, problem, open: null, row: null, cancelling: null };
+  return { kind: "start", speaks, problem, open: null, row: null, member: null, cancelling: null };
 }
 
 export function cancelling(speaks: string | null, hostKey: string): Step {
@@ -21,7 +21,8 @@ export function askingToEnd(hostKey: string): AskEffect {
 export const startHandlers: Handlers<StartHappening> = {
   panel_tapped: (place, { opens }) => {
     assertShowing(place, "start");
-    return { place: { ...place, open: place.open === opens ? null : opens }, effects: [] };
+    const member = opens === "members" ? null : place.member;
+    return { place: { ...place, open: place.open === opens ? null : opens, member }, effects: [] };
   },
   account_row_tapped: (place, { row }) => {
     assertShowing(place, "start");
@@ -33,8 +34,14 @@ export const startHandlers: Handlers<StartHappening> = {
   },
 };
 
-export function signedOutOn(place: Place): Place {
-  return place.kind === "start" ? { ...atStart(place.speaks), cancelling: place.cancelling } : place;
+export function signInChangedOn(place: Place, was: SignInState, now: SignInState): Place {
+  if (place.kind !== "start") {
+    return place;
+  }
+  if (was.kind === "signed_in" && now.kind !== "signed_in") {
+    return { ...atStart(place.speaks), cancelling: place.cancelling };
+  }
+  return place.open === "members" && was.group?.id !== now.group?.id ? { ...place, open: null } : place;
 }
 
 export const startAnswers: AnswerHandlers<"make_group" | "end_or_cancel", Place, Step> = {
@@ -57,7 +64,7 @@ interface StartShown {
   readonly speaks: string;
   readonly problem: string | null;
   readonly button:
-    | { readonly kind: "google"; readonly clientId: string }
+    | { readonly kind: "google"; readonly clientId: string; readonly stage: GoogleButtonStage }
     | { readonly kind: "start"; readonly ready: boolean };
 }
 
@@ -77,14 +84,23 @@ export function startShown(place: PlaceOf<"start">, signIn: SignInState): StartS
     case "signing_in":
       return { ...shown, group: null, button: notReady };
     case "signed_out":
-      return { ...shown, group: null, button: { kind: "google", clientId: signIn.googleClientId } };
+      return {
+        ...shown,
+        group: null,
+        button: { kind: "google", clientId: signIn.googleClientId, stage: signIn.googleButton },
+      };
     case "signed_in": {
       const { group } = signIn;
       return {
         ...shown,
         group: {
           name: group?.name ?? "a new Group",
-          opens: group === null || place.open === "new_group" ? "new_group" : "groups",
+          opens:
+            group === null
+              ? "new_group"
+              : place.open === "new_group" || place.open === "members"
+                ? place.open
+                : "groups",
         },
         button: { kind: "start", ready: group !== null && place.speaks !== null && place.cancelling === null },
       };
@@ -116,10 +132,12 @@ function inTheWay(place: PlaceOf<"start">, signIn: SignInState): string | null {
 export function groupsShown(signIn: SignInState): {
   readonly groups: readonly (Group & { readonly chosen: boolean })[];
   readonly making: boolean;
+  readonly membersKnown: boolean;
 } {
   if (signIn.kind !== "signed_in") {
-    return { groups: [], making: false };
+    return { groups: [], making: false, membersKnown: false };
   }
   const groups = signIn.groups.map((group) => ({ ...group, chosen: group.id === signIn.group?.id }));
-  return { groups, making: signIn.makingGroup };
+  const membersKnown = signIn.members.some(({ group }) => group === signIn.group?.id);
+  return { groups, making: signIn.makingGroup, membersKnown };
 }

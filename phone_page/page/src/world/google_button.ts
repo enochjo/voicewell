@@ -2,20 +2,28 @@ export function googleButtonShown(
   parent: HTMLElement,
   clientId: string,
   signedIn: (idToken: string) => void,
+  failed: () => void,
 ): () => void {
   let wanted = true;
-  void loadGoogle().then(({ accounts: { id } }) => {
-    id.initialize({ client_id: clientId, callback: ({ credential }) => signedIn(credential) });
-    if (wanted) {
-      id.renderButton(parent, {
-        theme: "outline",
-        size: "large",
-        text: "continue_with",
-        shape: "rectangular",
-        width: Math.min(parent.clientWidth, WIDEST),
-      });
-    }
-  });
+  void loadGoogle().then(
+    ({ accounts: { id } }) => {
+      id.initialize({ client_id: clientId, callback: ({ credential }) => signedIn(credential) });
+      if (wanted) {
+        id.renderButton(parent, {
+          theme: "outline",
+          size: "large",
+          text: "continue_with",
+          shape: "rectangular",
+          width: Math.min(parent.clientWidth, WIDEST),
+        });
+      }
+    },
+    () => {
+      if (wanted) {
+        failed();
+      }
+    },
+  );
   return () => {
     wanted = false;
   };
@@ -49,7 +57,11 @@ function loadGoogle(): Promise<GoogleIdentity> {
     const script = document.createElement("script");
     script.src = "https://accounts.google.com/gsi/client";
     script.addEventListener("load", () => loaded(google));
-    script.addEventListener("error", failed);
+    script.addEventListener("error", () => {
+      script.remove();
+      googleLoaded = undefined;
+      failed();
+    });
     document.head.append(script);
   });
   return googleLoaded;

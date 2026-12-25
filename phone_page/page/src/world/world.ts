@@ -138,6 +138,11 @@ export function worldOf(happened: Happened): World {
     carryOut,
     newKey: () => btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(keyBytes)))),
     showGoogleButton: (parent, clientId) =>
-      googleButtonShown(parent, clientId, (idToken) => happened({ kind: "google_signed_in", idToken })),
+      googleButtonShown(
+        parent,
+        clientId,
+        (idToken) => happened({ kind: "google_signed_in", idToken }),
+        () => happened({ kind: "google_button_failed" }),
+      ),
   };
 }

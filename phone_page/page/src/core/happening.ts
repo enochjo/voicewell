@@ -1,4 +1,4 @@
-import type { Group } from "../world/front_desk_asks";
+import type { Group, Member } from "../world/front_desk_asks";
 import type { Answered } from "./front_desk";
 import type { AccountRow, MenuRow, StartOpen } from "./place";
 
@@ -13,6 +13,7 @@ export type PlaceHappening =
   | Answered
   | LanguageHappening
   | StartHappening
+  | MembersHappening
   | JoiningHappening
   | MicHappening
   | ConversationHappening
@@ -33,6 +34,10 @@ export type StartHappening =
   | { readonly kind: "account_row_tapped"; readonly row: AccountRow }
   | GroupChosen;
 
+export type MembersHappening =
+  | { readonly kind: "member_tapped"; readonly account: number }
+  | { readonly kind: "remove_member_tapped"; readonly member: Member };
+
 export type JoiningHappening =
   | { readonly kind: "start_tapped"; readonly key: string; readonly at: number }
   | { readonly kind: "cancel_tapped" }
@@ -44,7 +49,7 @@ export type JoiningHappening =
 export type MicHappening =
   | { readonly kind: "recorder_started"; readonly rate: number; readonly at: number }
   | { readonly kind: "recorder_message_arrived"; readonly text: string; readonly at: number }
-  | { readonly kind: "recorder_failed" }
+  | { readonly kind: "recorder_failed"; readonly why: "not_allowed" | "failed" }
   | { readonly kind: "recorder_stopped" }
   | { readonly kind: "mic_heard"; readonly samples: Float32Array }
   | { readonly kind: "mic_tapped" };
@@ -76,6 +81,8 @@ export type MembershipHappening = { readonly kind: "become_member_tapped" };
 export type SignInHappening =
   | Answered
   | { readonly kind: "sign_in_unanswered" }
+  | { readonly kind: "google_button_failed" }
+  | { readonly kind: "google_again_tapped" }
   | { readonly kind: "google_signed_in"; readonly idToken: string }
   | { readonly kind: "sign_out_tapped" }
   | AccountHappening;

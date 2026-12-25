@@ -14,6 +14,7 @@ import {
   bubbleOf,
   conversationOf,
   doneWithBytes,
+  dropped,
   endIt,
   endOn,
   feedOf,
@@ -24,11 +25,14 @@ import {
   hostRecording,
   hostStarting,
   hostStartingUp,
+  hostsWayIn,
   inviteLink,
   inviteOn,
   languagesTold,
+  letInAgain,
   memberOn,
   menuOn,
+  micLineOn,
   opened,
   progressed,
   putRight,
@@ -87,25 +91,38 @@ describe("Becoming a member", () => {
   const signedIn = (page: WholePage) => signedInWithGoogle(pageAfter(page, answered(seeNobodys, signedOut)).page);
   const became = { kind: "became_a_member", group: bookClub } as const;
 
-  test("a Guest becomes a Member of the session's Group during it, after it, or from a link opened just too late", () => {
+  test("a Guest becomes a Member of the session's Group while it is live", () => {
     const inIt = signedIn(readyToRecord().page);
-    const after = told(inIt, [{ kind: "session_ended" }]).page;
-    const tooLate = progressed(signedIn(opened(inviteLink, ["ko-KR"]).page), {
-      kind: "session_over",
-      may_join: true,
-    }).page;
+    const tapped = pageAfter(inIt, tap);
+    const joined = pageAfter(tapped.page, answered(join, became)).page;
 
-    for (const page of [inIt, after, tooLate]) {
-      const tapped = pageAfter(page, tap);
-      const joined = pageAfter(tapped.page, answered(join, became)).page;
-
-      expect(memberOn(page)?.kind).toBe("offered");
-      expect(tapped.effects).toEqual([asking(join)]);
-      expect(memberOn(tapped.page)?.kind).toBe("asking");
-      expect(memberOn(joined)).toEqual({ kind: "member", note: expect.stringContaining("Book club") });
-    }
-    expect(endOn(tooLate)).toEqual({ line: something, receipt: null });
+    expect(memberOn(inIt)?.kind).toBe("offered");
+    expect(tapped.effects).toEqual([asking(join)]);
+    expect(memberOn(tapped.page)?.kind).toBe("asking");
+    expect(memberOn(joined)).toEqual({ kind: "member", note: expect.stringContaining("Book club") });
     expect(memberOn(hostInSession().page)).toBeNull();
+  });
+
+  test("a session that has ended offers no Guest to become a Member, and leads every Guest to Start", () => {
+    const inIt = signedIn(readyToRecord().page);
+    const theEnd = [{ kind: "session_ended" }];
+    const wasThere = told(inIt, theEnd).page;
+    const whileAsking = told(pageAfter(inIt, tap).page, theEnd).page;
+    const opensLate = progressed(signedIn(opened(inviteLink, ["ko-KR"]).page), {
+      kind: "session_over",
+      was_live: true,
+    }).page;
+    const why = "A Group can be joined only while its session is live.";
+    const answers = [became, { kind: "membership_refused", why }, null] as const;
+
+    for (const answer of answers) {
+      expect(pageAfter(whileAsking, answered(join, answer))).toEqual({ page: whileAsking, effects: [] });
+    }
+    for (const page of [wasThere, whileAsking, opensLate]) {
+      expect(memberOn(page)).toBeNull();
+      expect(endOn(page)).toEqual({ line: something, receipt: null });
+      expect(startOn(pageAfter(page, { kind: "start_another_tapped" }).page)).toMatchObject({ problem: null });
+    }
   });
 
   test("a Guest signed out on another phone may sign in and ask again", () => {
@@ -118,7 +135,7 @@ describe("Becoming a member", () => {
   });
 
   test("a refusal or no answer is shown in words, and the Guest may try again", () => {
-    const why = "Only someone in a session, or just after it ends, can join its Group.";
+    const why = "A Group can be joined only while its session is live.";
     const asked = pageAfter(signedIn(readyToRecord().page), tap).page;
     const refused = pageAfter(asked, answered(join, { kind: "membership_refused", why })).page;
     const again = pageAfter(refused, tap);
@@ -146,9 +163,11 @@ describe("Low Credits", () => {
 });
 
 describe("Recording", () => {
+  const failed = (why: "not_allowed" | "failed") =>
+    pageAfter(pageAfter(hostInSession().page, { kind: "mic_tapped" }).page, { kind: "recorder_failed", why }).page;
+
   test("a phone that refuses the mic offers a button that asks for it again", () => {
-    const joining = pageAfter(hostInSession().page, { kind: "mic_tapped" }).page;
-    const refused = pageAfter(joining, { kind: "recorder_failed" }).page;
+    const refused = failed("not_allowed");
     const tapped = putRight(refused);
 
     expect(wrongOn(refused)).toEqual(["mic"]);
@@ -156,6 +175,18 @@ describe("Recording", () => {
     expect(startUpOn(refused, 0)).toBeNull();
     expect(tapped.effects).toMatchObject([{ kind: "record" }]);
     expect(wrongOn(recording(tapped.page).page)).toEqual([]);
+  });
+
+  test("a mic that isn't allowed has words of its own, kept through a lost connection, and no other failure has", () => {
+    const backIn = (page: WholePage) => told(progressed(dropped(page).page, hostsWayIn).page, [letInAgain]).page;
+    const stopped = pageAfter(hostRecording().page, { kind: "recorder_stopped" }).page;
+    const notAllowed = micLineOn(failed("not_allowed"));
+
+    expect(micLineOn(backIn(failed("not_allowed")))).toBe(notAllowed);
+    for (const page of [failed("failed"), stopped, backIn(hostRecording().page)]) {
+      expect(wrongOn(page)).toEqual(["mic"]);
+      expect(micLineOn(page)).not.toBe(notAllowed);
+    }
   });
 
   test("a phone that stops the mic, as for a call, ends the Recording and says so, and a tap starts a new one", () => {
@@ -362,7 +393,7 @@ describe("Ending a session", () => {
     expect(endOn(over).line).not.toBe(endOn(slow).line);
   });
 
-  test("every page lets go of an ended session and keeps its conversation, and only the Host is offered another", () => {
+  test("every page lets go of an ended session and keeps its conversation, whoever's it is", () => {
     const heard = [bubbleOf(0, 1, ["good", "morning"]), languagesTold(["eng_Latn"], "joined", "eng_Latn", true)];
     const hosts = told(told(hostRecording().page, heard).page, [{ kind: "session_ended" }]);
     const guests = told(told(guestRecording(), heard).page, [{ kind: "session_ended" }]);
@@ -372,8 +403,6 @@ describe("Ending a session", () => {
       expect(effects).toContainEqual({ kind: "let_go", connection: "audio" });
       expect(feedOf(conversationOn(page.place))).toEqual(["good morning"]);
     }
-    expect(memberOn(hosts.page)).toBeNull();
-    expect(memberOn(guests.page)?.kind).toBe("offered");
   });
 
   test("the Host's page says the Receipt is being prepared, or is slow, until it comes", () => {

@@ -5,7 +5,7 @@ import { useSent } from "../look/hooks/sent";
 import { FoldIcon } from "./icons";
 import "./rows.css";
 
-export interface RowShown<Name extends string> {
+export interface RowShown<Name extends string | number> {
   readonly name: Name;
   readonly icon: ReactNode;
   readonly label: string;
@@ -14,7 +14,7 @@ export interface RowShown<Name extends string> {
   readonly opens: ReactNode;
 }
 
-export function Rows<Name extends string>({
+export function Rows<Name extends string | number>({
   cards,
   open,
   folds,
@@ -51,7 +51,7 @@ function Row({
   folds,
   onClick,
 }: {
-  readonly row: RowShown<string>;
+  readonly row: RowShown<string | number>;
   readonly open: boolean;
   readonly folds: Timed;
   readonly onClick: () => void;

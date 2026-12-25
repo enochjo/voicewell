@@ -8,6 +8,7 @@ import { Pick, SentenceLine, SentencePlace } from "../parts/sentence";
 import { clock } from "../world/clock";
 import { usePage } from "../world/page_given";
 import { useFieldReady } from "./hooks/field_ready";
+import { Members } from "./members";
 import { Panel } from "./panel";
 import "./start.css";
 
@@ -28,7 +29,7 @@ export function Start({ place }: { readonly place: PlaceOf<"start"> }) {
             <SentenceLine>anyone, reading in </SentenceLine>
           ) : (
             <SentenceLine>
-              <Pick madeName open={open === "groups" || open === "new_group"} onClick={groupTapped}>
+              <Pick madeName open={open !== null && open === opens} onClick={groupTapped}>
                 {group.name}
               </Pick>
               {", reading in "}
@@ -48,7 +49,7 @@ export function Start({ place }: { readonly place: PlaceOf<"start"> }) {
       line={problem}
       button={
         button.kind === "google" ? (
-          <GoogleButton clientId={button.clientId} />
+          <GoogleButton clientId={button.clientId} stage={button.stage} />
         ) : (
           <MainButton
             onClick={
@@ -66,6 +67,7 @@ export function Start({ place }: { readonly place: PlaceOf<"start"> }) {
         holds={{
           groups: <Groups />,
           new_group: <NewGroup open={open === "new_group"} making={groupsShown(signIn).making} />,
+          members: <Members place={place} />,
           account: <Account open={place.row} />,
           languages: <LanguageChoices speaks={place.speaks} />,
         }}
@@ -76,11 +78,12 @@ export function Start({ place }: { readonly place: PlaceOf<"start"> }) {
 
 function Groups() {
   const { happened, signIn } = usePage();
+  const { groups, membersKnown } = groupsShown(signIn);
   return (
     <div className="groups">
       <div className="groups-list">
         <Choices>
-          {groupsShown(signIn).groups.map(({ chosen, ...group }) => (
+          {groups.map(({ chosen, ...group }) => (
             <Choice
               key={group.id}
               madeName
@@ -92,7 +95,12 @@ function Groups() {
           ))}
         </Choices>
       </div>
-      <QuietButton onClick={() => happened({ kind: "panel_tapped", opens: "new_group" })}>+ Create Group</QuietButton>
+      <div className="groups-buttons">
+        <QuietButton onClick={membersKnown ? () => happened({ kind: "panel_tapped", opens: "members" }) : null}>
+          See Members
+        </QuietButton>
+        <QuietButton onClick={() => happened({ kind: "panel_tapped", opens: "new_group" })}>+ Create Group</QuietButton>
+      </div>
     </div>
   );
 }

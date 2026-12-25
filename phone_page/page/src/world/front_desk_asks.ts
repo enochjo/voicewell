@@ -14,6 +14,7 @@ export interface AccountShown {
   readonly kind: "account_shown";
   readonly sign_in: string;
   readonly groups: readonly Group[];
+  readonly members: readonly Member[];
   readonly credits: string;
   readonly refundable: string | null;
   readonly refunded: string | null;
@@ -27,6 +28,15 @@ export interface Group {
   readonly kind: "group";
   readonly id: number;
   readonly name: string;
+}
+
+/** @public */
+export interface Member {
+  readonly kind: "member";
+  readonly group: number;
+  readonly account: number;
+  readonly name: string;
+  readonly you: boolean;
 }
 
 /** @public */
@@ -111,6 +121,15 @@ export interface MembershipRefused {
 }
 
 /** @public */
+export interface RemoveMember {
+  readonly kind: "remove_member";
+  readonly sign_in: string;
+  readonly group: number;
+  readonly account: number;
+  readonly group_may_go: boolean;
+}
+
+/** @public */
 export interface Buy {
   readonly kind: "buy";
   readonly sign_in: string;
@@ -162,6 +181,11 @@ export interface AllRoomsBusy {
 }
 
 /** @public */
+export interface NotAMember {
+  readonly kind: "not_a_member";
+}
+
+/** @public */
 export interface FollowStart {
   readonly kind: "follow_start";
   readonly key: string;
@@ -195,7 +219,7 @@ export interface StartFailed {
 /** @public */
 export interface SessionOver {
   readonly kind: "session_over";
-  readonly may_join: boolean;
+  readonly was_live: boolean;
 }
 
 /** @public */
@@ -223,8 +247,9 @@ export interface NoReceiptYet {
 // What the fields of each record read hold.
 const records: Records = {
   see_account: {"sign_in": {"orNone": "text"}},
-  account_shown: {"sign_in": "text", "groups": {"list": {"records": ["group"]}}, "credits": "text", "refundable": {"orNone": "text"}, "refunded": {"orNone": "text"}, "receipts": {"list": {"records": ["receipt"]}}, "buy_offers": {"list": {"records": ["buy_offer"]}}, "buy_terms": "text"},
+  account_shown: {"sign_in": "text", "groups": {"list": {"records": ["group"]}}, "members": {"list": {"records": ["member"]}}, "credits": "text", "refundable": {"orNone": "text"}, "refunded": {"orNone": "text"}, "receipts": {"list": {"records": ["receipt"]}}, "buy_offers": {"list": {"records": ["buy_offer"]}}, "buy_terms": "text"},
   group: {"id": "whole number", "name": "text"},
+  member: {"group": "whole number", "account": "whole number", "name": "text", "you": "yes or no"},
   receipt: {"group": "text", "started_at": "text", "ended_at": "text", "graphics_card": "text", "hourly_price": "text", "start_up_minutes": "whole number", "start_up_cost": "text", "session_minutes": "whole number", "session_cost": "text", "translator": "text", "input_tokens": "whole number", "input_price": "text", "output_tokens": "whole number", "output_price": "text", "translation_cost": "text", "total": "text", "credits_before": "text", "credits_after": "text", "out_of_credits": "yes or no"},
   buy_offer: {"pays": "text", "gets": "text"},
   signed_out: {"google_client_id": "text"},
@@ -235,6 +260,7 @@ const records: Records = {
   become_a_member: {"sign_in": "text", "guest_key": "text"},
   became_a_member: {"group": {"records": ["group"]}},
   membership_refused: {"why": "text"},
+  remove_member: {"sign_in": "text", "group": "whole number", "account": "whole number", "group_may_go": "yes or no"},
   buy: {"sign_in": "text", "offer": "whole number"},
   checkout_opened: {"address": "text"},
   refund: {"sign_in": "text"},
@@ -243,11 +269,12 @@ const records: Records = {
   start_session: {"sign_in": "text", "group": "whole number", "host_key": "text"},
   your_session: {"hosting": "yes or no", "guest_key": "text", "group_name": "text"},
   all_rooms_busy: {},
+  not_a_member: {},
   follow_start: {"key": "text"},
   on_its_way: {"session": {"records": ["your_session"]}, "stage": {"words": ["renting", "setting_up"]}, "elapsed_seconds": "whole number", "expected_seconds": "whole number"},
   ready: {"session": {"records": ["your_session"]}, "address": "text"},
   start_failed: {"why": "text"},
-  session_over: {"may_join": "yes or no"},
+  session_over: {"was_live": "yes or no"},
   end_or_cancel: {"host_key": "text"},
   billing_stopped: {},
   see_receipt: {"host_key": "text"},
@@ -281,6 +308,11 @@ export const asks = {
     "asked": oneOf<BecomeAMember>(records, ["become_a_member"]),
     "answers": oneOf<BecameAMember | MembershipRefused | SignedOut>(records, ["became_a_member", "membership_refused", "signed_out"]),
   },
+  "remove_member": {
+    "path": "/groups/remove",
+    "asked": oneOf<RemoveMember>(records, ["remove_member"]),
+    "answers": oneOf<AccountShown | SignedOut>(records, ["account_shown", "signed_out"]),
+  },
   "buy": {
     "path": "/buy",
     "asked": oneOf<Buy>(records, ["buy"]),
@@ -299,7 +331,7 @@ export const asks = {
   "start_session": {
     "path": "/sessions",
     "asked": oneOf<StartSession>(records, ["start_session"]),
-    "answers": oneOf<YourSession | AllRoomsBusy | SignedOut>(records, ["your_session", "all_rooms_busy", "signed_out"]),
+    "answers": oneOf<YourSession | AllRoomsBusy | NotAMember | SignedOut>(records, ["your_session", "all_rooms_busy", "not_a_member", "signed_out"]),
   },
   "follow_start": {
     "path": "/sessions/progress",

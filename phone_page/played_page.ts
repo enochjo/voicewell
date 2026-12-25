@@ -93,7 +93,7 @@ const readyFor = (hosting: boolean) =>
   ({ kind: "ready", session: yours(hosting), address: "https://session.voicewell.test" }) as const;
 export const hostsWayIn = readyFor(true);
 export const guestsWayIn = readyFor(false);
-export const isOver = { kind: "session_over", may_join: false } as const;
+export const isOver = { kind: "session_over", was_live: false } as const;
 
 export function hostJoining() {
   return progressed(hostStartingUp().page, hostsWayIn);
@@ -233,6 +233,9 @@ export function endOn({ place }: WholePage, read = true) {
 
 export const wrongOn = (page: WholePage) => problemsShown(inSession(page)).map(({ kind }) => kind);
 
+export const micLineOn = (page: WholePage) =>
+  problemsShown(inSession(page)).find(({ kind }) => kind === "mic")?.line ?? null;
+
 export function putRight(page: WholePage): PageStep {
   const tapped = problemsShown(inSession(page)).find(({ button }) => button.tapped !== null)?.button.tapped;
   if (!tapped) {
@@ -277,6 +280,7 @@ export function samsAccount(standing: Partial<AccountShown> = {}): AccountShown 
     kind: "account_shown",
     sign_in: samsSignIn,
     groups: [trial, bookClub],
+    members: [],
     credits: "$5.25",
     refundable: null,
     refunded: null,

@@ -38,7 +38,7 @@ name = "The Front desk imports one way"
 type = "layers"
 containers = ["voicewell.front_desk"]
 exhaustive = true
-layers = ["trials", "faked", "command", "main", "website", "sessions", "credits | groups | accounts", "database"]
+layers = ["trials", "faked", "command", "main", "website | guarded", "sessions", "credits | groups | accounts", "database"]
 
 [[tool.importlinter.contracts]]
 name = "What decides on a session waits for nothing"

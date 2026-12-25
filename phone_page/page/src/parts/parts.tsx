@@ -1,5 +1,6 @@
 import { type ReactNode, type Ref, useCallback, useRef } from "react";
 import { nameOf } from "../core/languages";
+import type { GoogleButtonStage } from "../core/sign_in";
 import { useChanged } from "../look/hooks/changed";
 import { TURNS } from "../look/motion";
 import { usePage } from "../world/page_given";
@@ -28,13 +29,22 @@ export const MainButton = (given: ButtonGiven) => <Filled look="main" {...given}
 export const QuietButton = (given: ButtonGiven) => <Filled look="quiet" {...given} />;
 export const DangerButton = (given: ButtonGiven) => <Filled look="danger" {...given} />;
 
-export function GoogleButton({ clientId }: { readonly clientId: string }) {
-  const { world } = usePage();
+export function GoogleButton({ clientId, stage }: { readonly clientId: string; readonly stage: GoogleButtonStage }) {
+  const { happened, world } = usePage();
   const drawn = useCallback(
     (parent: HTMLDivElement | null) => (parent === null ? undefined : world.showGoogleButton(parent, clientId)),
     [world, clientId],
   );
-  return <div ref={drawn} className="google-button" />;
+  return stage === "offered" ? (
+    <div ref={drawn} className="google-button" />
+  ) : (
+    <>
+      <p className="quiet-line" role="status">
+        Google's sign-in button couldn't load.
+      </p>
+      <QuietButton onClick={() => happened({ kind: "google_again_tapped" })}>Try again</QuietButton>
+    </>
+  );
 }
 
 export function NameField({

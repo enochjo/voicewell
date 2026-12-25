@@ -1,10 +1,11 @@
 import { describe, expect, test } from "vitest";
 import type { Happening } from "./page/src/core/happening";
-import { keeping } from "./page/src/core/kept";
+import { forgetting, keeping } from "./page/src/core/kept";
+import { membersShown } from "./page/src/core/members";
 import type { AccountRow, StartOpen } from "./page/src/core/place";
 import { groupsShown } from "./page/src/core/start";
 import { type PageStep, pageAfter, type WholePage } from "./page/src/core/whole_page";
-import type { AccountShown } from "./page/src/world/front_desk_asks";
+import type { AccountShown, Member } from "./page/src/world/front_desk_asks";
 import {
   accountOn,
   answered,
@@ -158,6 +159,19 @@ describe("Start", () => {
     }
   });
 
+  test("a session started for a Group the person was removed from says so, and Start shows the Groups left", () => {
+    const refused = startAnswered(hostStarting().page, { kind: "not_a_member" });
+    const told = pageAfter(refused.page, answered(seeAccount, samsAccount({ groups: [bookClub] }))).page;
+
+    expect(refused.effects).toEqual([asking(seeAccount), forgetting("host-key-1")]);
+    expect(startOn(told)).toMatchObject({
+      group: { name: "Book club" },
+      problem: expect.stringContaining("Member"),
+      button: { ready: true },
+    });
+    expect(startedOn(told)).toEqual(startingWith(2));
+  });
+
   test("Start with no language chosen says to choose one, and can't start until then", () => {
     const page = samsPage(["xx-XX"]);
     const chosen = pageAfter(page, { kind: "speaks_chosen", language: "kor_Hang" }).page;
@@ -168,6 +182,105 @@ describe("Start", () => {
       speaks: "한국어",
       button: { kind: "start", ready: true },
     });
+  });
+});
+
+describe("A Group's Members", () => {
+  const member = (group: number, account: number, name: string, you = false) =>
+    ({ kind: "member", group, account, name, you }) as const;
+  const [me, bob, meInTheClub] = [member(1, 7, "Sam", true), member(1, 8, "Bob"), member(2, 7, "Sam", true)];
+  const members = [me, bob, meInTheClub];
+  const remove = ({ group, account }: Member, group_may_go = false) =>
+    ({ kind: "remove_member", sign_in: samsSignIn, group, account, group_may_go }) as const;
+  const seen = (standing: Partial<AccountShown> = {}) =>
+    pageAfter(signedInAsSam({ members, ...standing }).page, { kind: "panel_tapped", opens: "members" }).page;
+  const membersOn = (page: WholePage) => membersShown(atStart(page), page.signIn);
+  const tapped = (page: WholePage, { account }: Member) => pageAfter(page, { kind: "member_tapped", account }).page;
+  const removed = (page: WholePage, whose: Member) =>
+    pageAfter(tapped(page, whose), { kind: "remove_member_tapped", member: whose });
+
+  test("each Member of the chosen Group shows by name, with what removing them or leaving will do", () => {
+    const page = seen();
+    const [mine, bobs] = membersOn(page);
+
+    expect(atStart(page).open).toBe("members");
+    expect(membersOn(page)).toHaveLength(2);
+    expect(bobs).toMatchObject({ ...bob, line: expect.stringContaining("Bob"), note: null, ready: true });
+    expect(mine).toMatchObject({ ...me, line: something, note: null, ready: true });
+    expect(membersOn(samsPage())).toEqual([]);
+    expect(atStart(tapped(page, bob)).member?.account).toBe(bob.account);
+    expect(atStart(tapped(tapped(page, bob), bob)).member).toBeNull();
+  });
+
+  test("the last Member is told that leaving does more than it does for others, and only then may the Group go", () => {
+    const chosen = pageAfter(seen(), { kind: "group_chosen", group: bookClub }).page;
+    const [others] = membersOn(seen({ members: [meInTheClub, member(2, 8, "Bob")], groups: [bookClub] }));
+    const [last] = membersOn(chosen);
+
+    expect(last).toMatchObject({ ...meInTheClub, line: something });
+    expect(last?.line).not.toBe(others?.line);
+    expect(removed(chosen, meInTheClub).effects).toEqual([asking(remove(meInTheClub, true))]);
+    expect(removed(seen(), me).effects).toEqual([asking(remove(me, false))]);
+  });
+
+  test("whoever became the last Member unseen stays, is told so, and leaves with another tap", () => {
+    const asked = removed(seen(), me).page;
+    const kept = pageAfter(asked, answered(remove(me), samsAccount({ members: [me, meInTheClub] }))).page;
+    const [before] = membersOn(asked);
+    const [now] = membersOn(kept);
+
+    expect(atStart(kept)).toMatchObject({ open: "members", member: { account: me.account } });
+    expect(now).toMatchObject({ ready: true });
+    expect(now?.line).not.toBe(before?.line);
+    expect(pageAfter(kept, { kind: "remove_member_tapped", member: me }).effects).toEqual([asking(remove(me, true))]);
+  });
+
+  test("a Member removed goes from the Group, which stays open on those left", () => {
+    const asked = removed(seen(), bob);
+    const gone = pageAfter(asked.page, answered(remove(bob), samsAccount({ members: [me, meInTheClub] }))).page;
+
+    expect(asked.effects).toEqual([asking(remove(bob))]);
+    expect(membersOn(asked.page)).toMatchObject([{ note: null }, { note: something, ready: false }]);
+    expect(membersOn(gone)).toMatchObject([{ ...me, note: null, ready: true }]);
+    expect(atStart(gone)).toMatchObject({ open: "members", member: null });
+  });
+
+  test("whoever leaves a Group starts with another, or with a new one when it was their only one", () => {
+    const left = pageAfter(
+      removed(seen(), me).page,
+      answered(remove(me), samsAccount({ groups: [bookClub], members: [meInTheClub] })),
+    ).page;
+    const onlyOne = seen({ groups: [bookClub], members: [meInTheClub] });
+    const none = pageAfter(
+      removed(onlyOne, meInTheClub).page,
+      answered(remove(meInTheClub, true), samsAccount({ groups: [], members: [] })),
+    ).page;
+
+    expect(startOn(left)).toMatchObject({ group: { name: "Book club", opens: "groups" }, button: { ready: true } });
+    expect(startOn(none)).toMatchObject({ group: { opens: "new_group" }, button: { ready: false } });
+    expect([left, none].map((page) => atStart(page).open)).toEqual([null, null]);
+  });
+
+  test("a removal that gets no answer says so on that Member's row, and may be tapped again", () => {
+    const lost = pageAfter(removed(seen(), bob).page, answered(remove(bob), null));
+    const onAnother = pageAfter(tapped(removed(seen(), bob).page, me), answered(remove(bob), null)).page;
+
+    expect(lost.effects).toEqual([asking(seeAccount)]);
+    expect(membersOn(lost.page)).toMatchObject([{ note: null }, { note: something, ready: true }]);
+    expect(membersOn(onAnother)).toMatchObject([{ note: null }, { note: null }]);
+    expect(pageAfter(lost.page, { kind: "remove_member_tapped", member: bob }).effects).toEqual([asking(remove(bob))]);
+    const wentThrough = pageAfter(lost.page, answered(seeAccount, samsAccount({ members: [me, meInTheClub] }))).page;
+    expect(membersOn(wentThrough)).toHaveLength(1);
+  });
+
+  test("someone removed while looking at a Group's Members sees the Group go, not another's Members", () => {
+    const told = pageAfter(
+      tapped(seen(), bob),
+      answered(seeAccount, samsAccount({ groups: [bookClub], members: [meInTheClub] })),
+    ).page;
+
+    expect(startOn(told)).toMatchObject({ group: { name: "Book club" } });
+    expect(atStart(told).open).toBeNull();
   });
 });
 
@@ -185,8 +298,22 @@ describe("Signing in", () => {
       group: null,
       speaks: "English",
       problem: null,
-      button: { kind: "google", clientId: "client-1" },
+      button: { kind: "google", clientId: "client-1", stage: "offered" },
     });
+  });
+
+  test("a Google button that couldn't load says so and is offered again on a tap, at Start or in a session", () => {
+    const guests = pageAfter(guestRecording(), answered(seeNobodys, signedOut)).page;
+
+    for (const page of [offeredGoogle().page, guests]) {
+      const failed = pageAfter(page, { kind: "google_button_failed" }).page;
+
+      expect(failed.signIn).toMatchObject({ kind: "signed_out", googleButton: "failed" });
+      expect(failed.place).toEqual(page.place);
+      expect(pageAfter(failed, { kind: "google_again_tapped" })).toEqual({ page, effects: [] });
+    }
+    const failedOnStart = pageAfter(offeredGoogle().page, { kind: "google_button_failed" }).page;
+    expect(startOn(failedOnStart).button).toEqual({ kind: "google", clientId: "client-1", stage: "failed" });
   });
 
   test("signing in with Google shows the Account, and lasts after a reload", () => {
@@ -213,7 +340,7 @@ describe("Signing in", () => {
       asking(seeNobodys),
       { kind: "later" },
     ]);
-    expect(startOn(signedOutPage).button).toEqual({ kind: "google", clientId: "client-1" });
+    expect(startOn(signedOutPage).button).toEqual({ kind: "google", clientId: "client-1", stage: "offered" });
     for (const page of [out.page, signedOutPage]) {
       const buy = { kind: "buy", sign_in: samsSignIn, offer: 1 } as const;
       for (const late of [answered(signOut, null), answered(seeAccount, samsAccount()), answered(buy, null)]) {
@@ -225,7 +352,7 @@ describe("Signing in", () => {
   test("a page signed out on another phone offers to sign in again, wherever it finds out", () => {
     const start = samsPage();
     const tapped = (happening: Happening) => pageAfter(start, happening);
-    const signInAgain = { kind: "google", clientId: "client-1" };
+    const signInAgain = { kind: "google", clientId: "client-1", stage: "offered" };
     const asks = [
       [tapped({ kind: "panel_tapped", opens: "account" }), seeAccount],
       [tapped({ kind: "group_named", name: "Choir" }), { kind: "make_group", sign_in: samsSignIn, name: "Choir" }],
@@ -369,7 +496,7 @@ describe("Deleting an Account", () => {
     expect(onAccount(tap).effects).toEqual([asking(deletion)]);
     expect(deletionAfter(tap)).toEqual({ note: something, ready: false });
     expect(deleted.effects).toEqual([keeping({ signIn: null })]);
-    expect(startOn(deleted.page).button).toEqual({ kind: "google", clientId: "client-1" });
+    expect(startOn(deleted.page).button).toEqual({ kind: "google", clientId: "client-1", stage: "offered" });
     expect(atStart(deleted.page).open).toBeNull();
   });
 

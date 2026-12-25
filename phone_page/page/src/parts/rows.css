@@ -56,6 +56,9 @@
 }
 .row-label {
   flex: none;
+  max-width: calc(100% - var(--icon) - var(--icon-fold) - 2 * var(--space-m));
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .row-label::after {
   content: attr(data-strongest) / "";

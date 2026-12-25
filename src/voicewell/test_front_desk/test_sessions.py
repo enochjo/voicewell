@@ -90,7 +90,7 @@ async def test_a_tapped_end_stops_the_bill_at_once_and_leaves_time_to_save_voice
     session.last_voice, session.hangs = ANN, True
 
     await host.ends(FIRST)
-    assert await host.follows(FIRST) == SessionOver(may_join=False)
+    assert await host.follows(FIRST) == SessionOver(was_live=True)
     await v.closes()
     await v.until(8, 5)
     await v.opens()

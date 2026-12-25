@@ -67,6 +67,7 @@ class Database:
 
     @asynccontextmanager
     async def running(self) -> AsyncIterator[None]:
+        self._connection.execute("PRAGMA wal_checkpoint(TRUNCATE)")
         copying = asyncio.create_task(self._copying())
         try:
             yield

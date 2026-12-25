@@ -65,7 +65,7 @@ class StartFailed:
 
 @dataclass(frozen=True)
 class SessionOver:
-    may_join: bool
+    was_live: bool
 
 
 @dataclass(frozen=True)
@@ -124,23 +124,23 @@ class Sessions:
     def progress(self, key: str) -> OnItsWay | Ready | StartFailed | SessionOver:
         session = self._kept.with_key(key)
         if session is None:
-            return SessionOver(may_join=False)
-        yours, now = _yours(session, key), self._clock.now()
+            return SessionOver(was_live=False)
+        yours = _yours(session, key)
         match session.stage:
             case Renting() | SettingUp():
                 got_to = session.stage.got_to if isinstance(session.stage, SettingUp) else "rented"
                 return OnItsWay(
                     yours,
                     "renting" if got_to == "rented" else "setting_up",
-                    elapsed_seconds=int((now - session.started_at).total_seconds()),
+                    elapsed_seconds=int((self._clock.now() - session.started_at).total_seconds()),
                     expected_seconds=self._kept.usual_start_seconds(),
                 )
             case Live():
                 return Ready(yours, self._rentals.address(session))
             case Over(why=str(why)):
                 return StartFailed(why if yours.hosting else life.DID_NOT_START)
-            case Leaving() | Over():
-                return SessionOver(may_join=not yours.hosting and life.may_be_joined(session.stage, now))
+            case Leaving(cost=cost) | Over(cost=cost):
+                return SessionOver(was_live=cost is not None and cost.ready_at is not None)
 
     def end(self, host_key: str) -> None:
         session = self._kept.with_host_key(host_key)
@@ -149,9 +149,7 @@ class Sessions:
 
     def group_open_to(self, guest_key: str) -> Group | None:
         session = self._kept.with_guest_key(guest_key)
-        if session is None or not life.may_be_joined(session.stage, self._clock.now()):
-            return None
-        return session.group
+        return session.group if session is not None and isinstance(session.stage, Live) else None
 
     def receipt(self, host_key: str) -> Receipt | None:
         session = self._kept.with_host_key(host_key)

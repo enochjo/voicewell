@@ -9,13 +9,14 @@ import { invitationHandlers } from "./invitation";
 import { joiningAnswers, joiningHandlers, letIn, opened } from "./joining";
 import { readKept } from "./kept";
 import { languageHandlers, readableOf } from "./languages";
+import { membersAnswers, membersHandlers } from "./members";
 import { membershipAnswers, membershipHandlers } from "./membership";
 import { menuHandlers } from "./menu";
 import { micHandlers } from "./mic";
 import type { Place } from "./place";
 import type { SignInState } from "./sign_in";
 import { checking, signInHandlers } from "./signing_in";
-import { signedOutOn, startAnswers, startHandlers } from "./start";
+import { signInChangedOn, startAnswers, startHandlers } from "./start";
 import { assertShowing, type Effect, type Handlers, type SignInStep, type Step, unchanged } from "./step";
 
 export interface WholePage {
@@ -49,9 +50,8 @@ export function pageAfter({ place, signIn }: WholePage, happening: Happening): P
     ? signInAfter(happening.kind, signIn, happening)
     : { signIn, effects: [] };
   const told = asksAgain(place, placed.place) ? askedAgain(signed.signIn) : { signIn: signed.signIn, effects: [] };
-  const signedOut = signIn.kind === "signed_in" && told.signIn.kind !== "signed_in";
   return {
-    page: { place: signedOut ? signedOutOn(placed.place) : placed.place, signIn: told.signIn },
+    page: { place: signInChangedOn(placed.place, signIn, told.signIn), signIn: told.signIn },
     effects: [...signed.effects, ...told.effects, ...placed.effects],
   };
 }
@@ -94,6 +94,7 @@ function openOn(place: Place): readonly ("account" | "refund" | "credits" | "gro
       return place.row === "refund" ? ["account", "refund"] : ["account"];
     case "groups":
     case "new_group":
+    case "members":
       return ["groups"];
     case "languages":
     case null:
@@ -105,6 +106,7 @@ const allOver = (place: Place) => place.kind === "start" && place.cancelling ===
 
 const PLACE_ANSWERS = {
   ...startAnswers,
+  ...membersAnswers,
   ...joiningAnswers,
   ...endingAnswers,
   ...membershipAnswers,
@@ -113,6 +115,7 @@ const PLACE_ANSWERS = {
 const PLACE_HANDLERS: Handlers<PlaceHappening> = {
   ...languageHandlers,
   ...startHandlers,
+  ...membersHandlers,
   ...joiningHandlers,
   ...micHandlers,
   ...conversationHandlers,

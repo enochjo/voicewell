@@ -7,6 +7,7 @@ from typing_extensions import TypeForm
 
 from voicewell.front_desk.credits import BuyOffer
 from voicewell.front_desk.credits.tabs import Receipt
+from voicewell.front_desk.database import AccountId
 from voicewell.front_desk.groups import Group, GroupId
 from voicewell.front_desk.sessions import AllRoomsBusy, OnItsWay, Ready, SessionOver, StartFailed, YourSession
 
@@ -41,9 +42,18 @@ class SignOut:
 
 
 @dataclass(frozen=True)
+class Member:
+    group: GroupId
+    account: AccountId
+    name: str
+    you: bool
+
+
+@dataclass(frozen=True)
 class AccountShown:
     sign_in: str
     groups: tuple[Group, ...]
+    members: tuple[Member, ...]
     credits: str
     refundable: str | None
     refunded: str | None
@@ -83,6 +93,13 @@ class MembershipRefused:
 
 
 @dataclass(frozen=True)
+class RemoveMember(BySomeoneSignedIn):
+    group: GroupId
+    account: AccountId
+    group_may_go: bool
+
+
+@dataclass(frozen=True)
 class Buy(BySomeoneSignedIn):
     offer: int
 
@@ -111,6 +128,11 @@ class EndSessionFirst:
 class StartSession(BySomeoneSignedIn):
     group: GroupId
     host_key: str
+
+
+@dataclass(frozen=True)
+class NotAMember:
+    pass
 
 
 @dataclass(frozen=True)
@@ -154,10 +176,11 @@ SIGN_IN = Ask("/sign-in", SignIn, AccountShown | SignedOut)
 SIGN_OUT = Ask("/sign-out", SignOut, SignedOut)
 MAKE_GROUP = Ask("/groups/new", MakeGroup, GroupMade | SignedOut)
 BECOME_A_MEMBER = Ask("/groups/join", BecomeAMember, BecameAMember | MembershipRefused | SignedOut)
+REMOVE_MEMBER = Ask("/groups/remove", RemoveMember, AccountShown | SignedOut)
 BUY = Ask("/buy", Buy, CheckoutOpened | SignedOut)
 REFUND = Ask("/refund", Refund, AccountShown | EndSessionFirst | SignedOut)
 DELETE_ACCOUNT = Ask("/account/delete", DeleteAccount, EndSessionFirst | SignedOut)
-START_SESSION = Ask("/sessions", StartSession, YourSession | AllRoomsBusy | SignedOut)
+START_SESSION = Ask("/sessions", StartSession, YourSession | AllRoomsBusy | NotAMember | SignedOut)
 FOLLOW_START = Ask("/sessions/progress", FollowStart, OnItsWay | Ready | StartFailed | SessionOver)
 END_OR_CANCEL = Ask("/sessions/end", EndOrCancel, BillingStopped)
 SEE_RECEIPT = Ask("/sessions/receipt", SeeReceipt, Receipt | NoReceiptYet)

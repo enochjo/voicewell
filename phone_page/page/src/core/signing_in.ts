@@ -67,7 +67,12 @@ export const signInHandlers: SignInHandlers<SignInHappening> = {
     const answer = answerIn(asked.kind, text);
     if (answer?.kind === "signed_out") {
       return {
-        signIn: { kind: "signed_out", googleClientId: answer.google_client_id, group: signIn.group },
+        signIn: {
+          kind: "signed_out",
+          googleClientId: answer.google_client_id,
+          googleButton: "offered",
+          group: signIn.group,
+        },
         effects: [keeping({ signIn: null }), ...(asked.kind === "buy" ? [{ kind: "close_checkout" } as const] : [])],
       };
     }
@@ -77,10 +82,16 @@ export const signInHandlers: SignInHandlers<SignInHappening> = {
     signIn.kind === "checking" || signIn.kind === "signing_in"
       ? { signIn: { ...signIn, silent: true }, effects: [] }
       : unchanged(signIn),
+  google_button_failed: (signIn) => {
+    assertSignedOut(signIn);
+    return { signIn: { ...signIn, googleButton: "failed" }, effects: [] };
+  },
+  google_again_tapped: (signIn) => {
+    assertSignedOut(signIn);
+    return { signIn: { ...signIn, googleButton: "offered" }, effects: [] };
+  },
   google_signed_in: (signIn, { idToken }) => {
-    if (signIn.kind !== "signed_out") {
-      throw new Error(`Google signed the page in while ${signIn.kind}`);
-    }
+    assertSignedOut(signIn);
     return {
       signIn: { kind: "signing_in", idToken, group: signIn.group, silent: false },
       effects: [askingToSignIn(idToken), awaitingSilence],
@@ -95,6 +106,12 @@ export const signInHandlers: SignInHandlers<SignInHappening> = {
     return { signIn: again.signIn, effects: [keeping({ signIn: null }), signingOut, ...again.effects] };
   },
 };
+
+function assertSignedOut(signIn: SignInState): asserts signIn is Extract<SignInState, { readonly kind: "signed_out" }> {
+  if (signIn.kind !== "signed_out") {
+    throw new Error(`The page got a happening for Google's button while ${signIn.kind}`);
+  }
+}
 
 function unchanged(signIn: SignInState): SignInStep {
   return { signIn, effects: [] };

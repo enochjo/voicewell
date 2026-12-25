@@ -61,6 +61,10 @@ class Someone:
         assert isinstance(started, YourSession)
         return key, started
 
+    async def becomes_a_member(self, guest_key: str) -> None:
+        joined = await self._asks(asks.BECOME_A_MEMBER, asks.BecomeAMember(self._sign_in, guest_key))
+        assert isinstance(joined, asks.BecameAMember)
+
     @asynccontextmanager
     async def joins(self, key: str, language: str) -> AsyncIterator["InSession"]:
         while isinstance(on := await self._asks(asks.FOLLOW_START, asks.FollowStart(key)), OnItsWay):

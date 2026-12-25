@@ -7,7 +7,12 @@ export type SignInState =
       readonly group: Group | null;
       readonly silent: boolean;
     }
-  | { readonly kind: "signed_out"; readonly googleClientId: string; readonly group: Group | null }
+  | {
+      readonly kind: "signed_out";
+      readonly googleClientId: string;
+      readonly googleButton: GoogleButtonStage;
+      readonly group: Group | null;
+    }
   | {
       readonly kind: "signing_in";
       readonly idToken: string;
@@ -24,5 +29,7 @@ export interface Account extends Omit<AccountShown, "kind"> {
   readonly makingGroup: boolean;
   readonly groupNote: string | null;
 }
+
+export type GoogleButtonStage = "offered" | "failed";
 
 export type RowAsk = "asking" | "hosting" | "unreached" | null;

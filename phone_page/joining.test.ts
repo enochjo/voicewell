@@ -34,7 +34,6 @@ import {
   languagesTold,
   letIn,
   letInAgain,
-  memberOn,
   opened,
   openedAgain,
   progressed,
@@ -349,11 +348,12 @@ describe("An early Guest", () => {
     const over = [early, waiting].map((page) => progressed(page, isOver).page);
     const couldNotStart = progressed(waiting, { kind: "start_failed", why: "No GPU is free right now." }).page;
     const opensLate = progressed(opened(inviteLink, ["ko-KR"]).page, isOver).page;
+    const sleptThroughIt = progressed(waiting, { ...isOver, was_live: true }).page;
 
     for (const page of [...over, couldNotStart, opensLate]) {
       expect(endOn(page)).toEqual({ line: something, receipt: null });
-      expect(memberOn(page)).toBeNull();
     }
+    expect(endOn(sleptThroughIt)).toEqual(endOn(opensLate));
     const gone = over.map((page) => endOn(page));
     const [failed, late] = [endOn(couldNotStart), endOn(opensLate)];
     expect(gone[0]).toEqual(gone[1]);

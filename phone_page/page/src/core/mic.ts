@@ -32,14 +32,14 @@ export const micHandlers: Handlers<MicHappening> = {
     const message = { kind: "timing_check_answered", number: check.number, at } as const;
     return { place, effects: [{ kind: "tell_session", connection: "audio", message }] };
   },
-  recorder_failed: (place) => {
+  recorder_failed: (place, { why }) => {
     assertRecorder(place, "record_starting");
-    return { place: { ...place, recorder: { kind: "off_but_wanted" } }, effects: [] };
+    return { place: { ...place, recorder: { kind: "off_but_wanted", why } }, effects: [] };
   },
   recorder_stopped: (place) => {
     assertRecorder(place, "recording");
     return {
-      place: { ...place, recorder: { kind: "off_but_wanted" } },
+      place: { ...place, recorder: { kind: "off_but_wanted", why: "stopped" } },
       effects: [{ kind: "let_go", connection: "audio" }],
     };
   },

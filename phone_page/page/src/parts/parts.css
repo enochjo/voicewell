@@ -32,6 +32,11 @@
   justify-content: center;
   min-height: var(--button);
 }
+.quiet-line {
+  margin: 0;
+  color: var(--dim);
+  font-size: var(--text-small);
+}
 .field {
   box-sizing: border-box;
   width: 100%;

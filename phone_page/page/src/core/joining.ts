@@ -76,6 +76,8 @@ export const joiningAnswers: AnswerHandlers<"start_session" | "follow_start", Pl
       }
       case "all_rooms_busy":
         return { place: atStart(speaks, allRoomsBusy), effects: [forgetting(host_key)] };
+      case "not_a_member":
+        return { place: atStart(speaks, notAMember), effects: [forgetting(host_key)] };
       case "signed_out":
         return { place: atStart(speaks), effects: [forgetting(host_key)] };
     }
@@ -100,6 +102,8 @@ export const joiningAnswers: AnswerHandlers<"start_session" | "follow_start", Pl
 };
 
 const allRoomsBusy = "Every computer is busy. Try again in a few minutes.";
+
+const notAMember = "You're no longer a Member of that Group. Start with another.";
 
 export function opened(address: string, speaks: string | null, key: Kept["key"]): Step {
   const guestKey = invitedBy(address);
@@ -138,14 +142,12 @@ function startUpTold(place: StartingUp, answer: OnItsWay, at: number): StartingU
 function overUnseen(place: StartingUp, answer: StartFailed | SessionOver): Place {
   const { key, speaks, session, stage, lost } = place;
   if (session === "invite_link" || (typeof session === "object" && !session.hosting)) {
-    const mayJoin = answer.kind === "session_over" && answer.may_join;
-    const cancelled = !mayJoin && stage !== null ? "ended" : null;
+    const cancelled = answer.kind === "session_over" && !answer.was_live && stage !== null ? "ended" : null;
     return {
       kind: "session_ended",
       key,
       speaks,
       hosted: null,
-      membership: mayJoin ? { kind: "offered" } : null,
       notStarted: answer.kind === "start_failed" ? "failed" : cancelled,
       wasIn: null,
     };
@@ -195,7 +197,7 @@ function afterClosed(place: Place, connection: Connection): Step {
   }
   const { speaks, key, session, invited, copied } = place;
   const recorder = place.kind === "joining" ? (place.lost ?? { kind: "waiting" }) : place.recorder;
-  const lost = micWanted(recorder) ? ({ kind: "off_but_wanted" } as const) : recorder;
+  const lost = micWanted(recorder) ? ({ kind: "off_but_wanted", why: "stopped" } as const) : recorder;
   const again = waitingOn(startingUp({ speaks, key, session, invited, copied, lost }), ASKED_AGAIN_AFTER);
   return { place: again.place, effects: [...lettingGoOf(place), ...again.effects] };
 }

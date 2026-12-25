@@ -83,11 +83,11 @@ What a **Card** must be for Voicewell to rent it: made by NVIDIA, with enough me
 ### People and money
 
 **Group**:
-People who meet together and keep their **Enrolled voices** between sessions.
+People who meet together and keep their **Enrolled voices** between sessions. When its last **Member** leaves, it goes, with those voices.
 _Avoid_: Team, room
 
 **Member**:
-An **Account** that belongs to a **Group** and may host its sessions.
+An **Account** that belongs to a **Group** and may host its sessions. A **Guest** can become one only while a session is Live. Any **Member** may leave, or remove another.
 
 **Account**:
 Someone signed in at the **Front desk** with Google. It belongs to its **Groups** and holds its own **Credits**.

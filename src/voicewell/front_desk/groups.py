@@ -51,10 +51,21 @@ class Groups:
                 tables.execute("INSERT INTO members VALUES (?, ?) ON CONFLICT DO NOTHING", (group, account))
         return joined
 
-    def leave(self, account: AccountId) -> None:
+    def members(self, group: GroupId) -> tuple[AccountId, ...]:
+        rows = self._database.read("SELECT account FROM members WHERE group_id = ? ORDER BY account", group)
+        return tuple(row["account"] for row in rows)
+
+    def remove(self, group: GroupId, member: AccountId, by: AccountId, *, group_may_go: bool) -> None:
         with self._database.changing() as tables:
-            tables.execute("DELETE FROM members WHERE account = ?", (account,))
-            tables.execute("DELETE FROM groups WHERE id NOT IN (SELECT group_id FROM members)")
+            members = self.members(group)
+            if by in members and (group_may_go or members != (member,)):
+                tables.execute("DELETE FROM members WHERE group_id = ? AND account = ?", (group, member))
+                tables.execute("DELETE FROM groups WHERE id NOT IN (SELECT group_id FROM members)")
+
+    def leave(self, account: AccountId) -> None:
+        with self._database.changing():
+            for group in self.of(account):
+                self.remove(group.id, account, by=account, group_may_go=True)
 
     def voices(self, group: GroupId) -> tuple[KeptVoice, ...]:
         return self._voices("group_id = ?", group)

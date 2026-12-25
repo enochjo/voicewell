@@ -2,7 +2,6 @@
 -- `uv run python scripts/checks/saved_tables.py write` adds new ones. Nothing here is ever changed. A table is taken out,
 -- by hand, only once the live database no longer holds it, or what it held is read from elsewhere.
 CREATE TABLE accounts (id INTEGER PRIMARY KEY AUTOINCREMENT, google_id TEXT NOT NULL UNIQUE, name TEXT NOT NULL, email TEXT NOT NULL);
-CREATE TABLE sign_ins (mark TEXT PRIMARY KEY, account INTEGER NOT NULL REFERENCES accounts ON DELETE CASCADE);
 CREATE TABLE groups (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL);
 CREATE TABLE members (group_id INTEGER NOT NULL REFERENCES groups ON DELETE CASCADE, account INTEGER NOT NULL, PRIMARY KEY (group_id, account));
 CREATE TABLE voices (group_id INTEGER NOT NULL REFERENCES groups ON DELETE CASCADE, id TEXT NOT NULL, version INTEGER NOT NULL, voice TEXT NOT NULL, PRIMARY KEY (group_id, id));
@@ -14,3 +13,4 @@ CREATE TABLE closed_accounts (account INTEGER PRIMARY KEY);
 CREATE TABLE sessions (number INTEGER PRIMARY KEY, name TEXT NOT NULL UNIQUE, secret TEXT NOT NULL UNIQUE, host_key TEXT NOT NULL UNIQUE, guest_key TEXT NOT NULL UNIQUE, host INTEGER NOT NULL, group_id INTEGER NOT NULL, group_name TEXT NOT NULL, started_at TEXT NOT NULL, stage TEXT NOT NULL);
 CREATE TABLE start_logs (session INTEGER PRIMARY KEY, log TEXT NOT NULL);
 CREATE TABLE session_cap (cap INTEGER NOT NULL);
+CREATE TABLE hashed_sign_ins (mark_hash TEXT PRIMARY KEY, account INTEGER NOT NULL REFERENCES accounts ON DELETE CASCADE, last_used TEXT NOT NULL);

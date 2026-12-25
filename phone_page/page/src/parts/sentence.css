@@ -29,11 +29,6 @@
   gap: var(--space-m);
   margin-top: auto;
 }
-.place-line {
-  margin: 0;
-  font-size: var(--text-small);
-  color: var(--dim);
-}
 .sentence-line {
   display: flex;
   align-items: center;

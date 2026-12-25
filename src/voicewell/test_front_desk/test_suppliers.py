@@ -3,6 +3,8 @@ import hashlib
 import hmac
 import json
 import traceback
+from base64 import urlsafe_b64encode
+from collections.abc import Callable
 from dataclasses import replace
 from datetime import datetime, timedelta
 from pathlib import Path
@@ -10,12 +12,18 @@ from typing import TypedDict
 from urllib.parse import parse_qsl
 
 import httpx2
+import jwt
 import pytest
+from cryptography.hazmat.primitives.asymmetric import rsa
+from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
+from jwt.algorithms import RSAAlgorithm
 
+from voicewell.front_desk.accounts.google.adapter import GoogleAdapter
 from voicewell.front_desk.faked import ADDRESS, Line
-from voicewell.front_desk.main import real_outside
+from voicewell.front_desk.main import assembled, real_outside
 from voicewell.front_desk.sessions import OnItsWay, Ready, StartFailed
 from voicewell.front_desk.website import asks
+from voicewell.shared.clock.adapter import SystemClock
 from voicewell.shared.clock.stepped import SettlingLoop
 from voicewell.shared.desk_link import (
     HaikuUse,
@@ -24,6 +32,7 @@ from voicewell.shared.desk_link import (
 )
 from voicewell.shared.desk_link.adapter import FrontDeskOverTheWeb
 from voicewell.shared.settings import read_settings
+from voicewell.shared.wire import written
 from voicewell.test_front_desk.test_accounts import FIRST, HAIKU, Page, Voicewell, at
 
 COSTS: dict[str, object] = {"cost": 0.57, "disk": 50, "createdAt": "2026-01-01T00:00:00Z"}
@@ -36,6 +45,8 @@ CATALOG = [
         ("NVIDIA L40", 48, 0.995, True),
     )
 ]
+
+OLD_KEY, NEW_KEY, STRANGERS_KEY = (rsa.generate_private_key(public_exponent=65537, key_size=2048) for _ in range(3))
 
 type Answered = tuple[int, object]
 
@@ -84,6 +95,7 @@ class Suppliers:
         self.refunds: list[dict[str, object]] = []
         self.loses_the_next_refunds_answer = False
         self.google_fails = False
+        self.google_keys = {"old": OLD_KEY}
         self.session_serves = False
 
     @property
@@ -100,8 +112,8 @@ class Suppliers:
     def _answered(self, request: httpx2.Request) -> Answered:
         ask = f"{request.method} {request.url.path}"
         match request.url.host:
-            case "oauth2.googleapis.com" if ask == "GET /tokeninfo":
-                return self._google(request)
+            case "www.googleapis.com" if ask == "GET /oauth2/v3/certs":
+                return self._google()
             case "api.runpod.io":
                 return self._runpod(ask, request)
             case "api.cloudflare.com":
@@ -114,11 +126,15 @@ class Suppliers:
             case _:
                 return nothing_at(ask)
 
-    def _google(self, request: httpx2.Request) -> Answered:
+    def _google(self) -> Answered:
         if self.google_fails:
             return 503, {}
-        said = {"iss": "https://accounts.google.com", "sub": "1", "email": "sam@voicewell.test"}
-        return 200, said | {"aud": request.url.params["id_token"], "email_verified": "true", "name": "Sam"}
+        return 200, {
+            "keys": [
+                RSAAlgorithm.to_jwk(key.public_key(), as_dict=True) | {"kid": key_id, "alg": "RS256", "use": "sig"}
+                for key_id, key in self.google_keys.items()
+            ]
+        }
 
     def _runpod(self, ask: str, request: httpx2.Request) -> Answered:
         match ask:
@@ -211,6 +227,31 @@ def form(request: httpx2.Request) -> dict[str, str]:
     return dict(parse_qsl(request.content.decode()))
 
 
+def says_google(**changed: object) -> dict[str, object]:
+    return {
+        "iss": "https://accounts.google.com",
+        "aud": "voicewell-client",
+        "sub": "1",
+        "email": "sam@voicewell.test",
+        "email_verified": True,
+        "name": "Sam",
+        "exp": SystemClock().now() + timedelta(hours=1),
+    } | changed
+
+
+def signed(said: dict[str, object], key: rsa.RSAPrivateKey = OLD_KEY, key_id: str = "old") -> str:
+    return jwt.encode(said, key, algorithm="RS256", headers={"kid": key_id})
+
+
+def signed_with_the_public_key() -> str:
+    said = says_google(exp=4102444800)
+    parts = ({"alg": "HS256", "kid": "old"}, said)
+    body = ".".join(urlsafe_b64encode(json.dumps(part).encode()).decode().rstrip("=") for part in parts)
+    public = OLD_KEY.public_key().public_bytes(Encoding.PEM, PublicFormat.SubjectPublicKeyInfo)
+    signature = hmac.new(public, body.encode(), hashlib.sha256).digest()
+    return f"{body}.{urlsafe_b64encode(signature).decode().rstrip('=')}"
+
+
 def on_the_real_adapters(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> tuple[Voicewell, Suppliers]:
     suppliers = Suppliers()
 
@@ -241,8 +282,8 @@ def on_the_real_adapters(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> tup
 
 async def signed_in_with_credits(v: Voicewell) -> Page:
     page = Page(v)
-    assert isinstance(await page.ask(asks.SIGN_IN, asks.SignIn("another app's client")), asks.SignedOut)
-    shown = await page.ask(asks.SIGN_IN, asks.SignIn("voicewell-client"))
+    assert isinstance(await page.ask(asks.SIGN_IN, asks.SignIn("made up")), asks.SignedOut)
+    shown = await page.ask(asks.SIGN_IN, asks.SignIn(signed(says_google())))
     assert isinstance(shown, asks.AccountShown)
     page.sign_in = shown.sign_in
     page.group = await page.makes("Book club")
@@ -346,12 +387,78 @@ def test_only_runpods_words_that_none_is_free_move_a_start_on_to_the_next_card(
     assert [gpu["id"] for gpu in suppliers.gpus] == ["other", "cpu"]
 
 
+@pytest.mark.parametrize(
+    "forged",
+    [
+        lambda: signed(says_google(exp=SystemClock().now() - timedelta(minutes=5))),
+        lambda: signed({name: said for name, said in says_google().items() if name != "exp"}),
+        lambda: signed(says_google(aud="another-app")),
+        lambda: signed(says_google(iss="https://accounts.google.com.voicewell.test")),
+        lambda: signed(says_google(email_verified=False)),
+        lambda: signed(says_google(), STRANGERS_KEY),
+        lambda: signed(says_google(), STRANGERS_KEY, "strangers"),
+        lambda: jwt.encode(says_google(), "", algorithm="none", headers={"kid": "old"}),
+        signed_with_the_public_key,
+    ],
+    ids=[
+        "expired",
+        "never expires",
+        "for another app",
+        "another issuer",
+        "email not verified",
+        "another key under Google's name",
+        "another key",
+        "unsigned",
+        "signed with Google's public key as a secret",
+    ],
+)
+def test_only_googles_own_word_for_voicewell_signs_someone_in(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, forged: Callable[[], str]
+) -> None:
+    v, _ = on_the_real_adapters(tmp_path, monkeypatch)
+
+    async def evening() -> None:
+        await v.opens()
+        page = Page(v)
+        assert isinstance(await page.ask(asks.SIGN_IN, asks.SignIn(signed(says_google()))), asks.AccountShown)
+        assert isinstance(await page.ask(asks.SIGN_IN, asks.SignIn(forged())), asks.SignedOut)
+        await v.closes()
+
+    asyncio.run(evening(), loop_factory=SettlingLoop)
+
+
+def test_google_may_change_its_keys_or_be_out_of_reach_for_a_while(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    v, suppliers = on_the_real_adapters(tmp_path, monkeypatch)
+    v.outside = replace(v.outside, google=GoogleAdapter("voicewell-client", v.clock))
+    old, new = signed(says_google()), signed(says_google(), NEW_KEY, "new")
+
+    async def is_let_in(token: str) -> bool:
+        return isinstance(await Page(v).ask(asks.SIGN_IN, asks.SignIn(token)), asks.AccountShown)
+
+    async def evening() -> None:
+        await v.opens()
+        assert await is_let_in(old)
+        suppliers.google_fails = True
+        assert await is_let_in(old)
+        suppliers.google_fails = False
+        suppliers.google_keys = {"new": NEW_KEY}
+        assert await is_let_in(new)
+        suppliers.google_keys = {"newer": STRANGERS_KEY}
+        await v.passes(minutes=61)
+        assert not await is_let_in(new)
+        await v.closes()
+
+    asyncio.run(evening(), loop_factory=SettlingLoop)
+
+
 def test_a_sign_in_that_google_fails_leaves_nothing_in_the_log_to_sign_in_with(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     v, suppliers = on_the_real_adapters(tmp_path, monkeypatch)
     suppliers.google_fails = True
-    token = "the-persons-token"
+    token = signed(says_google())
 
     async def evening() -> str:
         await v.opens()
@@ -363,3 +470,33 @@ def test_a_sign_in_that_google_fails_leaves_nothing_in_the_log_to_sign_in_with(
     logged = asyncio.run(evening(), loop_factory=SettlingLoop)
     assert "503" in logged
     assert token not in logged
+
+
+def test_every_answer_tells_the_browser_what_the_page_may_reach_and_that_no_site_may_frame_it(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    v, suppliers = on_the_real_adapters(tmp_path, monkeypatch)
+    suppliers.google_fails = True
+    (tmp_path / "index.html").write_text("the Phone page")
+    failing = asks.SignIn(signed(says_google()))
+    transport = httpx2.ASGITransport(assembled(v.outside).web_app(), raise_app_exceptions=False)
+
+    async def answers() -> list[httpx2.Response]:
+        async with httpx2.AsyncClient(transport=transport, base_url=ADDRESS) as phone:
+            return [
+                await phone.get("/"),
+                await phone.post(asks.SEE_ACCOUNT.path, content=written(asks.SeeAccount(None))),
+                await phone.post(asks.SEE_ACCOUNT.path, content="unreadable"),
+                await phone.get("/nothing-here"),
+                await phone.post(asks.SIGN_IN.path, content=written(failing)),
+            ]
+
+    answered = asyncio.run(answers())
+    assert [answer.status_code for answer in answered] == [200, 200, 400, 404, 500]
+    for answer in answered:
+        policy = dict(rule.split(" ", 1) for rule in answer.headers["Content-Security-Policy"].split("; "))
+        assert policy["default-src"] == policy["frame-ancestors"] == "'none'"
+        assert "wss://*.voicewell.test" in policy["connect-src"].split()
+        assert "https://accounts.google.com/gsi/client" in policy["script-src"].split()
+        assert answer.headers["Strict-Transport-Security"] == "max-age=31536000"
+        assert answer.headers["X-Frame-Options"] == "DENY"

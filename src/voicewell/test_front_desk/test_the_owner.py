@@ -133,7 +133,7 @@ async def test_what_was_under_way_as_the_disk_was_lost_still_comes_to_its_end(
     await v.until(8)
 
     assert isinstance(await enoch.follows(FIRST), Ready)
-    assert await sam.follows(SECOND) == SessionOver(may_join=False)
+    assert await sam.follows(SECOND) == SessionOver(was_live=False)
     assert (await sam.account()).credits == "$5.00"
     assert [gpu.settings["HOST_KEY"] for gpu in v.runpod.still_rented] == [FIRST]
     assert [*v.cloudflare.tunnels] == [v.runpod.gpus[0].name]

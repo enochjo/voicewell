@@ -3,7 +3,7 @@ from contextlib import AsyncExitStack
 from pathlib import Path
 
 import httpx2
-from starlette.applications import Starlette
+from starlette.types import ASGIApp
 
 from voicewell.front_desk.accounts.google.fake import FakeGoogleSignIn
 from voicewell.front_desk.command import desk_command
@@ -37,7 +37,7 @@ class FakedVoicewell:
             owner_email="owner@voicewell.test",
             given_to_sessions=GivenToSessions(ADDRESS, "anthropic-key", "hf-token"),
         )
-        self._app: Starlette | None = None
+        self._app: ASGIApp | None = None
         self._stops = AsyncExitStack[bool | None]()
 
     @property
@@ -45,9 +45,9 @@ class FakedVoicewell:
         return self._app is not None
 
     async def opens(self) -> None:
-        app = assembled(self.outside).web_app()
-        await self._stops.enter_async_context(app.router.lifespan_context(app))
-        self._app = app
+        desk = assembled(self.outside)
+        await self._stops.enter_async_context(desk.running())
+        self._app = desk.web_app()
 
     async def closes(self) -> None:
         self._app = None

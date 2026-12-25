@@ -60,6 +60,8 @@ class Evening(FakedVoicewell):
         self.stripe.answers_again()
         await self._clock.sleep(timedelta(hours=4).total_seconds())
         await self._check.everything(self._hosts.every)
+        if left := self.owner_runs("voices"):
+            self.story.fault(f"every Account is deleted, and there is still {left}")
         for task in (desk, *others):
             task.cancel()
         await asyncio.gather(desk, *others, return_exceptions=True)

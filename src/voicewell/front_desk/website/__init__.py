@@ -26,6 +26,7 @@ from voicewell.front_desk.website.asks import (
     FOLLOW_START,
     MAKE_GROUP,
     REFUND,
+    REMOVE_MEMBER,
     SEE_ACCOUNT,
     SEE_RECEIPT,
     SIGN_IN,
@@ -45,10 +46,13 @@ from voicewell.front_desk.website.asks import (
     FollowStart,
     GroupMade,
     MakeGroup,
+    Member,
     MembershipRefused,
     NoReceiptYet,
+    NotAMember,
     Record,
     Refund,
+    RemoveMember,
     SeeAccount,
     SeeReceipt,
     SignedOut,
@@ -78,6 +82,7 @@ class Website:
             _answered(SIGN_OUT, self._sign_out),
             self._answered_signed_in(MAKE_GROUP, self._make_group),
             self._answered_signed_in(BECOME_A_MEMBER, self._become_a_member),
+            self._answered_signed_in(REMOVE_MEMBER, self._remove_member),
             self._answered_signed_in(BUY, self._buy),
             self._answered_signed_in(REFUND, self._refund),
             self._answered_signed_in(DELETE_ACCOUNT, self._delete_account),
@@ -113,9 +118,13 @@ class Website:
     async def _become_a_member(self, asked: BecomeAMember, account: Account) -> BecameAMember | MembershipRefused:
         open_to = self._sessions.group_open_to(asked.guest_key)
         if open_to is None:
-            return MembershipRefused("Only someone in a session, or just after it ends, can join its Group.")
+            return MembershipRefused("A Group can be joined only while its session is live.")
         group = self._groups.join(account.id, open_to.id)
         return MembershipRefused("This Group no longer exists.") if group is None else BecameAMember(group)
+
+    async def _remove_member(self, asked: RemoveMember, account: Account) -> AccountShown:
+        self._groups.remove(asked.group, asked.account, by=account.id, group_may_go=asked.group_may_go)
+        return self._shown(asked.sign_in, account)
 
     async def _buy(self, asked: Buy, account: Account) -> CheckoutOpened | None:
         if not self._may_buy(account, self._credits.statement(account.id)):
@@ -134,11 +143,13 @@ class Website:
             self._accounts.delete(account.id)
         return self._signed_out()
 
-    async def _start_session(self, asked: StartSession, account: Account) -> YourSession | AllRoomsBusy | None:
-        group = next((group for group in self._groups.of(account.id) if group.id == asked.group), None)
-        if group is None or not is_a_key(asked.host_key):
+    async def _start_session(
+        self, asked: StartSession, account: Account
+    ) -> YourSession | AllRoomsBusy | NotAMember | None:
+        if not is_a_key(asked.host_key):
             return None
-        return self._sessions.start(account.id, group, asked.host_key)
+        group = next((group for group in self._groups.of(account.id) if group.id == asked.group), None)
+        return NotAMember() if group is None else self._sessions.start(account.id, group, asked.host_key)
 
     async def _follow_start(self, asked: FollowStart) -> OnItsWay | Ready | StartFailed | SessionOver:
         return self._sessions.progress(asked.key)
@@ -155,9 +166,16 @@ class Website:
 
     def _shown(self, sign_in: str, account: Account) -> AccountShown:
         money = self._credits.statement(account.id)
+        groups = self._groups.of(account.id)
+        names = {each.id: each.name for each in self._accounts.every()}
         return AccountShown(
             sign_in,
-            self._groups.of(account.id),
+            groups,
+            tuple(
+                Member(group.id, member, names[member], you=member == account.id)
+                for group in groups
+                for member in self._groups.members(group.id)
+            ),
             money.credits,
             money.refundable,
             money.refunded,

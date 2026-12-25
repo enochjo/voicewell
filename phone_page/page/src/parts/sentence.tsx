@@ -24,7 +24,7 @@ export function SentencePlace({
       {children}
       <div className="place-end">
         {line === null ? null : (
-          <p className="place-line" role="status">
+          <p className="quiet-line" role="status">
             {line}
           </p>
         )}

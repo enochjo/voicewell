@@ -262,7 +262,7 @@ async def test_a_start_cancelled_while_its_gpu_is_still_being_rented_costs_nothi
     await v.until(0, 12)
     assert await host.follows(FIRST) == OnItsWay(hosts, "renting", elapsed_seconds=12, expected_seconds=180)
     await host.ends(FIRST)
-    assert await host.follows(FIRST) == SessionOver(may_join=False)
+    assert await host.follows(FIRST) == SessionOver(was_live=False)
 
     await v.until(1)
     assert len(v.runpod.gpus) == 1

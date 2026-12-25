@@ -24,6 +24,7 @@ front-desk = [
     "httpx2==2.16.2",
     "uvicorn==0.54.0",
     "boto3==1.44.13",
+    "pyjwt[crypto]==2.15.1",
 ]
 session = [
     "typing-extensions==4.16.0",

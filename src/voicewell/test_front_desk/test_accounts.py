@@ -2,9 +2,11 @@ import asyncio
 import functools
 import hashlib
 import re
+import sqlite3
 from base64 import b64encode
 from collections.abc import Callable, Coroutine, Mapping
 from concurrent.futures import Future, ThreadPoolExecutor, wait
+from contextlib import closing
 from dataclasses import asdict
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
@@ -30,6 +32,7 @@ from voicewell.shared.desk_link import (
     HaikuUse,
     Orders,
     SessionOrder,
+    VoiceForgotten,
     keep_calling_in,
     secret_header,
 )
@@ -137,6 +140,12 @@ class Page:
     async def joins(self, guest_key: str) -> asks.BecameAMember | asks.MembershipRefused | asks.SignedOut:
         return await self.ask(asks.BECOME_A_MEMBER, asks.BecomeAMember(self.sign_in, guest_key))
 
+    async def removes(self, member: asks.Member, *, group_may_go: bool = False) -> asks.AccountShown:
+        remove = asks.RemoveMember(self.sign_in, member.group, member.account, group_may_go)
+        shown = await self.ask(asks.REMOVE_MEMBER, remove)
+        assert isinstance(shown, asks.AccountShown)
+        return shown
+
     async def opens_checkout(self, offer: int) -> str:
         opened = await self.ask(asks.BUY, asks.Buy(self.sign_in, offer))
         assert isinstance(opened, asks.CheckoutOpened)
@@ -238,6 +247,10 @@ def at(minutes: int, seconds: int = 0) -> datetime:
     return datetime(2026, 1, 1, tzinfo=UTC) + timedelta(minutes=minutes, seconds=seconds)
 
 
+def saved_on(disk: Path) -> bytes:
+    return b"".join(file.read_bytes() for file in disk.iterdir())
+
+
 def amounts(said: str) -> list[str]:
     return re.findall(r"-?\$\d+\.\d\d", said)
 
@@ -265,13 +278,70 @@ async def test_each_phone_signs_in_with_google_and_stays_so_until_that_phone_sig
 
 
 @on_an_evening
+async def test_a_phone_is_signed_out_after_90_days_unused_and_never_while_in_use(v: Voicewell) -> None:
+    phone, tablet = await v.signed_in("Enoch"), await v.signed_in("Enoch")
+
+    for _use in range(2):
+        await v.closes()
+        await v.passes(minutes=60 * 24 * 60)
+        await v.opens()
+        await phone.account()
+
+    assert await tablet.ask(asks.SEE_ACCOUNT, asks.SeeAccount(tablet.sign_in)) == asks.SignedOut("voicewell-client")
+    await phone.account()
+
+
+@on_an_evening
+async def test_a_phone_in_use_all_day_has_the_database_copied_only_once(v: Voicewell) -> None:
+    phone = await v.signed_in("Enoch")
+    await v.passes(minutes=2)
+    copied = v.shelf.kept_at("")
+
+    for _hour in range(23):
+        await v.passes(minutes=60)
+        await phone.account()
+    assert v.shelf.kept_at("") == copied
+
+    await v.passes(minutes=60)
+    await phone.account()
+    await v.passes(minutes=2)
+    assert v.shelf.kept_at("") != copied
+
+
+@on_an_evening
+async def test_sign_ins_saved_as_they_were_still_work_and_none_can_be_read_back(v: Voicewell, tmp_path: Path) -> None:
+    phone = await v.signed_in("Enoch")
+    await v.closes()
+    marks = [phone.sign_in, *(hashlib.sha256(bytes([number])).hexdigest() for number in range(200))]
+    with closing(sqlite3.connect(tmp_path / "front_desk.sqlite3")) as killed_front_desk:
+        killed_front_desk.execute("DROP TABLE hashed_sign_ins")
+        killed_front_desk.execute(
+            "CREATE TABLE sign_ins (mark TEXT PRIMARY KEY, "
+            "account INTEGER NOT NULL REFERENCES accounts ON DELETE CASCADE)"
+        )
+        killed_front_desk.executemany("INSERT INTO sign_ins VALUES (?, 1)", [(mark,) for mark in marks])
+        killed_front_desk.commit()
+
+        for _start in range(2):
+            await v.opens()
+            await phone.account()
+            tablet = await v.signed_in("Enoch")
+            await v.passes(minutes=2)
+            saved = saved_on(tmp_path) + b"".join(v.shelf.files.values())
+            assert saved.count(b"enoch@voicewell.test") >= 2
+            assert [mark for mark in (*marks, tablet.sign_in) if mark.encode() in saved] == []
+            await v.closes()
+
+
+@on_an_evening
 async def test_a_group_shows_to_its_members_alone_and_only_they_start_its_sessions(v: Voicewell) -> None:
     host, stranger = await v.host("Enoch"), await v.host("Sam")
 
     assert (await host.account()).groups == (host.group,)
     assert (await stranger.account()).groups == (stranger.group,)
     for group in (host.group.id, GroupId(99)):
-        assert await stranger.is_refused(asks.START_SESSION, asks.StartSession(stranger.sign_in, group, FIRST))
+        start = asks.StartSession(stranger.sign_in, group, FIRST)
+        assert await stranger.ask(asks.START_SESSION, start) == asks.NotAMember()
     await v.passes(minutes=5)
     assert v.runpod.gpus == []
 
@@ -280,7 +350,7 @@ async def test_a_group_shows_to_its_members_alone_and_only_they_start_its_sessio
 async def test_an_invite_lets_a_guest_in_and_into_the_group_and_gives_no_power_over_the_session(v: Voicewell) -> None:
     host = await v.host()
     key = (await host.starts(FIRST)).guest_key
-    guest, late, too_late = await v.signed_in("Sam"), await v.signed_in("Ann"), await v.signed_in("Bob")
+    guest, late = await v.signed_in("Sam"), await v.signed_in("Ann")
     await v.until(1)
     assert isinstance(await guest.joins(key), asks.MembershipRefused)
     await v.until(2)
@@ -292,16 +362,77 @@ async def test_an_invite_lets_a_guest_in_and_into_the_group_and_gives_no_power_o
     assert (await guest.account()).groups == ()
     assert await guest.joins(key) == await guest.joins(key) == asks.BecameAMember(host.group)
     assert (await guest.account()).groups == (await host.account()).groups == (host.group,)
-    assert await guest.follows("made-up") == SessionOver(may_join=False)
+    assert await guest.follows("made-up") == SessionOver(was_live=False)
 
     await v.until(10)
     assert isinstance(await guest.follows(key), Ready)
     await host.ends(FIRST)
-    await v.until(39, 59)
-    assert await late.follows(key) == SessionOver(may_join=True)
-    assert await host.follows(FIRST) == SessionOver(may_join=False)
-    assert await late.joins(key) == asks.BecameAMember(host.group)
-    await v.until(40, 30)
-    assert await too_late.follows(key) == SessionOver(may_join=False)
-    assert isinstance(await too_late.joins(key), asks.MembershipRefused)
+    for minutes in (10, 11, 40):
+        await v.until(minutes)
+        assert await late.follows(key) == await host.follows(FIRST) == SessionOver(was_live=True)
+        assert isinstance(await late.joins(key), asks.MembershipRefused)
+    assert (await late.account()).groups == ()
     assert await late.receipt(key) is None
+
+
+@on_an_evening
+async def test_members_see_one_anothers_names_and_any_of_them_may_leave_or_remove_another(v: Voicewell) -> None:
+    host, guest, stranger = await v.host("Enoch"), await v.signed_in("Sam"), await v.host("Ann")
+    key = (await host.starts(FIRST)).guest_key
+    await v.until(2)
+    await guest.joins(key)
+    enoch, sam = (await host.account()).members
+
+    assert [(member.name, member.you) for member in (enoch, sam)] == [("Enoch", True), ("Sam", False)]
+    assert [member.you for member in (await guest.account()).members] == [False, True]
+    for page in (host, guest, stranger):
+        shown = await page.account()
+        assert "@" not in written(shown)
+        assert {member.group for member in shown.members} == {group.id for group in shown.groups}
+
+    assert await stranger.removes(sam) == await stranger.account()
+    assert (await host.account()).members == (enoch, sam)
+
+    for _ in range(2):
+        assert (await host.removes(sam)).members == (enoch,)
+        assert (await guest.account()).groups == ()
+    start = asks.StartSession(guest.sign_in, host.group.id, SECOND)
+    assert await guest.ask(asks.START_SESSION, start) == asks.NotAMember()
+    assert (await guest.removes(enoch)).groups == ()
+    assert (await host.account()).members == (enoch,)
+
+    assert await guest.joins(key) == asks.BecameAMember(host.group)
+    assert (await guest.removes(enoch)).groups == (host.group,)
+    assert (await host.account()).groups == ()
+    for _ in range(2):
+        assert (await guest.removes(sam, group_may_go=True)).groups == ()
+
+
+@on_an_evening
+async def test_a_group_its_last_member_leaves_goes_with_its_voices_and_the_session_they_host_goes_on(
+    v: Voicewell,
+) -> None:
+    host = await v.host()
+    family = await host.makes("Family")
+    key = (await host.starts(FIRST)).guest_key
+    await v.until(2)
+    await v.sessions[0].front_desk.keep_voice(BOB)
+    assert v.owner_runs("voices") == "Group 1, Book club: Bob\nGroup 2, Family: no voices\n"
+    (alone, _) = (await host.account()).members
+
+    assert alone in (await host.removes(alone)).members
+    assert v.owner_runs("voices") == "Group 1, Book club: Bob\nGroup 2, Family: no voices\n"
+
+    assert (await host.removes(alone, group_may_go=True)).groups == (family,)
+
+    assert v.owner_runs("voices") == "Group 2, Family: no voices\n"
+    assert await v.sessions[0].front_desk.keep_voice(ANN) == VoiceForgotten()
+    assert isinstance(await (await v.signed_in("Sam")).joins(key), asks.MembershipRefused)
+    await v.until(10)
+    assert isinstance(await host.follows(FIRST), Ready)
+    await host.ends(FIRST)
+    await v.until(11)
+    receipt = await host.receipt(FIRST)
+    assert receipt is not None and (receipt["group"], receipt["ended_at"]) == ("Book club", at(10))
+    assert [each.total for each in (await host.account()).receipts] == [receipt["total"]]
+    assert v.runpod.still_rented == []

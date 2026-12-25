@@ -13,7 +13,6 @@ LOOKED_FOR_EVERY = timedelta(seconds=10)
 ADDRESS_TRIED_EVERY = timedelta(seconds=2)
 HEARS_WITHIN = timedelta(minutes=1)
 LEAVES_WITHIN = timedelta(seconds=30)
-MAY_JOIN_FOR = timedelta(minutes=30)
 LOW_AT_MINUTES_LEFT = 5
 
 DID_NOT_START = "The session couldn't start. Please try again."
@@ -200,16 +199,6 @@ def unseen(stage: SettingUp | Live, now: datetime) -> bool:
 
 def orders(stage: Stage) -> Orders:
     return Orders(credits_low=isinstance(stage, Live) and stage.credits_low, end=isinstance(stage, Leaving | Over))
-
-
-def may_be_joined(stage: Stage, now: datetime) -> bool:
-    match stage:
-        case Renting() | SettingUp():
-            return False
-        case Live() | Leaving():
-            return True
-        case Over():
-            return stage.cost is not None and stage.cost.ready_at is not None and now < stage.ended_at + MAY_JOIN_FOR
 
 
 def _start_over(now: datetime, why: str | None) -> Over:

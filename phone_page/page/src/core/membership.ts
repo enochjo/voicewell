@@ -5,7 +5,7 @@ import { type Handlers, type Step, unchanged } from "./step";
 
 export const membershipHandlers: Handlers<MembershipHappening> = {
   become_member_tapped: (place, _, signIn) => {
-    if ((place.kind !== "in_session" && place.kind !== "session_ended") || signIn.kind !== "signed_in") {
+    if (place.kind !== "in_session" || signIn.kind !== "signed_in") {
       throw new Error(`The page got a happening for Become a Member while showing ${place.kind}, ${signIn.kind}`);
     }
     if (place.membership?.kind !== "offered" && place.membership?.kind !== "refused") {
@@ -20,7 +20,7 @@ export const membershipHandlers: Handlers<MembershipHappening> = {
 
 export const membershipAnswers: AnswerHandlers<"become_a_member", Place, Step> = {
   become_a_member: (place, answer) =>
-    (place.kind === "in_session" || place.kind === "session_ended") && place.membership?.kind === "asking"
+    place.kind === "in_session" && place.membership?.kind === "asking"
       ? { place: { ...place, membership: afterAsked(answer) }, effects: [] }
       : unchanged(place),
 };

@@ -47,7 +47,7 @@ AS = "/faked/as/"
 GOOGLES_SCRIPT = b"https://accounts.google.com/gsi/client"
 FAKES = {
     f"/faked/{file}": Path(__file__).with_name(file)
-    for file in ("google.js", "mic.js", "things.js", "copied.js", "no_storage.js")
+    for file in ("google.js", "mic.js", "things.js", "copied.js", "no_storage.js", "mic_refused_once.js")
 }
 
 
@@ -86,6 +86,8 @@ class _Phone:
     connections: set[Send] = field(default_factory=set)
     waiting: list[asyncio.Future[Shown]] = field(default_factory=list)
     keeps: bool = True
+    allows_mic: bool = True
+    loads_google: bool = True
     copied: str = ""
 
 
@@ -169,6 +171,8 @@ class ServedVoicewell(FakedVoicewell):
 
     async def _answered(self, phone: _Phone, request: Request) -> Response:
         path = request.url.path
+        if path == "/faked/google.js" and not phone.loads_google:
+            return Response(status_code=404)
         if path in FAKES:
             return FileResponse(FAKES[path])
         if path == "/faked/id_token":
@@ -194,10 +198,13 @@ class ServedVoicewell(FakedVoicewell):
         kind = answer.headers.get("content-type", "")
         content = answer.content.replace(GOOGLES_SCRIPT, b"/faked/google.js")
         if kind.startswith("text/html"):
-            fakes = ["mic.js", "things.js", "copied.js", *([] if phone.keeps else ["no_storage.js"])]
+            fakes = ["mic.js", "things.js", "copied.js"]
+            fakes += [] if phone.keeps else ["no_storage.js"]
+            fakes += [] if phone.allows_mic else ["mic_refused_once.js"]
             scripts = "".join(f'<script src="/faked/{fake}"></script>' for fake in fakes)
             content = content.replace(b"<head>", f"<head>{scripts}".encode(), 1)
-        return Response(content, answer.status_code, {"content-type": kind, "cache-control": "no-store"})
+        del answer.headers["content-length"]
+        return Response(content, answer.status_code, {**answer.headers, "cache-control": "no-store"})
 
     def says(self, speaker: str, words: str) -> None:
         assert self._room is not None, "there is no session to speak in"
@@ -221,6 +228,12 @@ class ServedVoicewell(FakedVoicewell):
 
     def refuses_storage(self, name: str) -> None:
         self._phone(name).keeps = False
+
+    def refuses_mic_once(self, name: str) -> None:
+        self._phone(name).allows_mic = False
+
+    def blocks_google(self, name: str, *, blocked: bool) -> None:
+        self._phone(name).loads_google = not blocked
 
     async def _in_session(self, phone: _Phone, scope: Scope, receive: Receive, send: Send) -> None:
 

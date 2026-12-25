@@ -25,15 +25,17 @@ def test_a_host_whose_iphone_refuses_storage_holds_a_whole_session_with_a_guest(
     assert (session.gpus_rented, session.gpus_kept) == (1, 0)
 
 
-def test_a_guest_on_the_iphone_joins_a_session_loses_it_gets_back_and_goes_on_to_start() -> None:
+def test_a_guest_on_the_iphone_gets_past_a_refused_mic_a_lost_session_and_a_blocked_google() -> None:
     session = on_the_iphone(lambda iphone: played("A whole session as a Guest", iphone))
 
-    invited, talking, connection_lost, ended, start = session.screens.values()
+    invited, mic_refused, talking, connection_lost, ended, google_blocked, start = session.screens.values()
     assert "Book club" in invited
+    assert "isn't allowed to use the mic" in mic_refused
     assert "Good morning." in talking
     assert "Connection lost. Reconnecting." in connection_lost
     assert "We're here." in ended
     assert "The session has ended." in ended
+    assert "couldn't load" in google_blocked
     assert "Start a session with" in start
     assert "Book club" in start
     assert "[kor_Hang] GOOD MORNING" in session.other_phone.bubbles

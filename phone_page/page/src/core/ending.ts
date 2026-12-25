@@ -52,7 +52,7 @@ const RECEIPT_ASKED_AGAIN_AFTER = 0.5;
 const RECEIPT_SLOW_AFTER = 10;
 
 export function sessionEnded(place: PlaceOf<"in_session">, endedHere: boolean): Step {
-  const { key, session, speaks, membership, conversation } = place;
+  const { key, session, speaks, conversation } = place;
   const receiptAsks: readonly Effect[] = [
     asking({ kind: "see_receipt", host_key: key }),
     { kind: "later", seconds: RECEIPT_SLOW_AFTER, happening: { kind: "receipt_slow" } },
@@ -63,7 +63,6 @@ export function sessionEnded(place: PlaceOf<"in_session">, endedHere: boolean): 
       key,
       speaks,
       hosted: session.hosting ? { endedHere, receipt: "preparing" } : null,
-      membership,
       notStarted: null,
       wasIn: { session, conversation },
     },
