@@ -53,6 +53,12 @@ def _read[A: _Settings](kind: type[A], environment: Mapping[str, str], problems:
         if types[field.name] is str:
             values[field.name] = text
             continue
+        if types[field.name] is int:
+            try:
+                values[field.name] = int(text)
+            except ValueError:
+                problems.append(f"{name} isn't a whole number")
+            continue
         assert types[field.name] is datetime, f"a setting can't be of type {types[field.name]}"
         try:
             values[field.name] = datetime.fromisoformat(text)

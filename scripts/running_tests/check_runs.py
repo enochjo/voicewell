@@ -163,6 +163,8 @@ def run_until_hang_stop(file: str, its: Picked, hang_stop_at: float) -> bool | N
 
 def command_of(file: str, its: Picked) -> list[str]:
     pytest = [sys.executable, "-u", "-m", "pytest", "-q", "--no-summary", "-p", "pytest_progress"]
+    if file == ON_THE_IPHONE:
+        pytest.append("--capture=no")
     vitest = [VITEST, "run", "--reporter=./scripts/running_tests/vitest_progress.mjs", file]
     match its:
         case WholeFile():
