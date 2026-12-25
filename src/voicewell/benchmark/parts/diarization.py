@@ -11,7 +11,6 @@ from voicewell.benchmark.fitting.cross_validation import (
     kept_fits,
 )
 from voicewell.benchmark.parts.metric import (
-    Judged,
     Metric,
     ScoredMetric,
     Scores,
@@ -63,52 +62,40 @@ def _voices(voices: float | None) -> str:
 
 
 _COUNT_ERROR = "Speaker count error"
-_HIGHER = Judged({"median": "median", "minimum": "minimum"}, lambda share, _condition: -share)
-_NEARER_THE_SPEAKERS = Judged(
-    {"voices_median": "median voices", "voices_farthest": "farthest voices"},
-    lambda voices, condition: abs(voices - _really_talked(condition)),
-)
 _COVERAGE = Metric(
     "Coverage",
     "Of each Speaker's speech, the share in the one Voice holding most of it; low means a person was split.",
     percent_said,
-    _HIGHER,
 )
 _PURITY = Metric(
     "Purity",
     "Of each Voice's speech, the share said by the one Speaker who said most of it; low means people merged.",
     percent_said,
-    _HIGHER,
 )
 _SPEAKER_COUNT_ERROR = _SpeakerCountError(
     _COUNT_ERROR,
     "How many Voices were shown against how many Speakers really talked.",
     number_said,
-    _NEARER_THE_SPEAKERS,
 )
 _WORD_ERROR_RATE = Metric(
     "Word error rate",
     "Of the words said, the share shown wrong, missed or under the wrong Voice, with words added.",
     percent_said,
-    None,
 )
 _DELETIONS = Metric(
     "Deletions",
     "Of the words said, the share shown on no Phone under any Voice; high means words were dropped.",
     percent_said,
-    None,
 )
 _INSERTIONS = Metric(
     "Insertions",
     "Words shown that nobody said, as a share of the words said; high means wrong words were added.",
     percent_said,
-    None,
 )
 _VOICE_CHANGES = Metric(
     "Voice changes",
     "How many times a reader saw lines already shown move to another Voice; high means flicker.",
     number_said,
-    None,
     of_a_clip="seen",
 )
 

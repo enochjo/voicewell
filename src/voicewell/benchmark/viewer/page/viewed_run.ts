@@ -1,14 +1,4 @@
-import type {
-  ErrorFound,
-  EstimatedClause,
-  FirstCard,
-  FirstSquare,
-  FirstView,
-  ViewerClip,
-  ViewerPhone,
-  ViewerRun,
-  WorstEstimated,
-} from "./viewer_file";
+import type { ErrorFound, EstimatedClause, ViewerClip, ViewerPhone, ViewerRun, WorstEstimated } from "./viewer_file";
 
 type AtLeastOne<One> = readonly [One, ...One[]];
 type InClip<One> = Omit<One, "place"> & { readonly clip: ViewedClip };
@@ -19,19 +9,15 @@ export interface ViewedClip extends ViewerClip {
 
 export type ViewedError = InClip<ErrorFound>;
 
-export interface ViewedRun extends Omit<ViewerRun, "this_run" | "errors" | "first_view" | "worst_estimated"> {
+export interface ViewedRun extends Omit<ViewerRun, "this_run" | "errors" | "worst_estimated"> {
   readonly clips: AtLeastOne<ViewedClip>;
   readonly errors: readonly ViewedError[];
-  readonly first_view: Omit<FirstView, "squares" | "cards"> & {
-    readonly squares: readonly InClip<FirstSquare>[];
-    readonly cards: readonly InClip<FirstCard>[];
-  };
   readonly worst_estimated: readonly (Omit<WorstEstimated, "clauses"> & {
     readonly clauses: readonly InClip<EstimatedClause>[];
   })[];
 }
 
-export function viewedRun({ this_run, errors, first_view, worst_estimated, ...sent }: ViewerRun): ViewedRun {
+export function viewedRun({ this_run, errors, worst_estimated, ...sent }: ViewerRun): ViewedRun {
   const clips = atLeastOne(
     this_run.clips.map((clip) => ({ ...clip, phones: atLeastOne(clip.phones, `Phone in ${clip.name}`) })),
     "Clip",
@@ -47,17 +33,6 @@ export function viewedRun({ this_run, errors, first_view, worst_estimated, ...se
     ...sent,
     clips,
     errors: errors.map(inClip),
-    first_view: {
-      ...first_view,
-      squares: first_view.squares.map(inClip),
-      cards: first_view.cards.map((card) => ({
-        ...card,
-        clip: atLeastOne(
-          clips.filter(({ condition }) => condition === card.name),
-          `Clip with ${card.name}`,
-        )[0],
-      })),
-    },
     worst_estimated: worst_estimated.map((each) => ({ ...each, clauses: each.clauses.map(inClip) })),
   };
 }

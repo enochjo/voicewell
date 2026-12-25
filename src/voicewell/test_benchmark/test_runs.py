@@ -407,13 +407,12 @@ class TestComparing:
             assert not any(figure.startswith("Quality estimate") for figure in condition["moved"])
         assert len(moved) == 2
 
-        for run, latency, wrong, slow in (
-            (first, "about the same", "found", None),
-            (slower, "worse", "still there", "new"),
-            (same, "about the same", "still there", "still there"),
-            (quicker, "better", "still there", "fixed"),
+        for run, wrong, slow in (
+            (first, "found", None),
+            (slower, "still there", "new"),
+            (same, "still there", "still there"),
+            (quicker, "still there", "fixed"),
         ):
             viewed = json.loads(owner.viewed(run))
             errors = {each["error"]: each["status"] for each in viewed["errors"]}
-            assert {mark["moved"] for mark in viewed["whole_run"] if mark["name"] == "Latency, worst"} == {latency}
             assert (errors["substitution"], errors.get("slow")) == (wrong, slow)

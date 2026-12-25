@@ -117,7 +117,7 @@ class RunFolder:
         if this is None:
             raise Stopped(f"{self.path.name} has no Viewer file today's Viewer reads; play it again to view it.")
         last, compared_with = self._compared_with()
-        return viewer_page(self.metrics, compared_with, last, this)
+        return viewer_page(self.metrics.identity, compared_with, last, this)
 
     def _compared_with(self) -> tuple[KeptRun | None, str]:
         named = json.loads((self.path / _COMPARISON).read_text())["last_run"]
@@ -140,7 +140,7 @@ def _as_last_run(run: RunFolder) -> _LastRun:
 def _kept(run: RunFolder) -> KeptRun | None:
     try:
         file = read_any_version((run.path / _VIEWER_FILE).read_text(), ViewerFile)
-        return KeptRun(run.path.name, run.results.config_said, run.results.conditions, file)
+        return KeptRun(run.path.name, run.results.config_said, file)
     except (FileNotFoundError, ValueError):
         return None
 

@@ -1,28 +1,22 @@
-from collections.abc import Callable, Sequence
+from collections.abc import Sequence
 from dataclasses import dataclass
 
 import numpy as np
 
-from voicewell.benchmark.parts.metric import Figure, Judged, Metric, number_said, seconds_said
+from voicewell.benchmark.parts.metric import Figure, Metric, number_said, seconds_said
 from voicewell.benchmark.parts.part import ReadClause
 
-
-def _lower_is_better(name: str, meaning: str, said: Callable[[Figure], str]) -> Metric:
-    judged = Judged({"median": "median", "worst": "worst"}, lambda value, _condition: value)
-    return Metric(name, meaning, said, judged)
-
-
-_LATENCY = _lower_is_better(
+_LATENCY = Metric(
     "Latency",
     "Seconds from a Clause's last word until its translation first reached the reader, less Haiku's fixed wait.",
     seconds_said,
 )
-_NORMALIZED_ERASURE = _lower_is_better(
+_NORMALIZED_ERASURE = Metric(
     "Normalized erasure",
     "Characters taken off the reader's screen, over the characters of the final translations.",
     number_said,
 )
-_QUALITY_ESTIMATE = _lower_is_better(
+_QUALITY_ESTIMATE = Metric(
     "Quality estimate",
     "How far MetricX judges each Clause, as first and finally shown, strays in meaning, 0 to 25, lower is better.",
     number_said,

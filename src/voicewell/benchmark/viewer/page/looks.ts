@@ -1,4 +1,4 @@
-import type { ErrorFound, WholeRunMark } from "./viewer_file";
+import type { ErrorFound } from "./viewer_file";
 
 export const INK = "#111827";
 export const MUTED = "#6b7280";
@@ -14,12 +14,6 @@ export const STATUS_COLOUR: Readonly<Record<ErrorFound["status"], string>> = {
   fixed: GOOD,
   found: AMBER,
 };
-export const MOVED_COLOUR: Readonly<Record<WholeRunMark["moved"], string>> = {
-  better: GOOD,
-  worse: BAD,
-  "about the same": STILL,
-};
-
 export const PHONE = { width: 393, height: 852 };
 
 export const PANEL = {
@@ -64,5 +58,3 @@ export const ENTRY = {
 } as const;
 
 export const NEW_PILL = { background: BAD, color: "#fff", borderRadius: 10, padding: "1px 7px", fontSize: 12 } as const;
-
-export const TABULAR = { fontVariantNumeric: "tabular-nums", whiteSpace: "nowrap" } as const;

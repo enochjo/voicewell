@@ -1,10 +1,8 @@
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
-from typing import Literal
 
 type Figure = float | None
 type Scores = Mapping[tuple[str, str | None], Figure]
-type Moved = Literal["better", "worse", "about the same"]
 
 
 @dataclass(frozen=True)
@@ -34,26 +32,10 @@ class ScoredMetric:
 
 
 @dataclass(frozen=True)
-class WholeRunMark:
-    condition: str
-    name: str
-    last_run: str | None
-    this_run: str
-    moved: Moved
-
-
-@dataclass(frozen=True)
-class Judged:
-    figures: Mapping[str, str]
-    off_by: Callable[[float, Scores], float]
-
-
-@dataclass(frozen=True)
 class Metric:
     name: str
     meaning: str
     said: Callable[[Figure], str]
-    judged: Judged | None
     of_a_clip: str = "share"
 
     def shown(self, clip: Scores) -> ScoredMetric | None:
@@ -75,24 +57,6 @@ class Metric:
             case _:
                 median, worst = (self._beside(then, clip, figure) for figure in ("median", "worst"))
                 return f"{self.name} {median}, worst {worst}"
-
-    def marks(self, then: Scores | None, condition: KeptCondition) -> list[WholeRunMark]:
-        if self.judged is None or not self._figures(condition.scores):
-            return []
-        marks = []
-        for figure, named in self.judged.figures.items():
-            was, now = (then or {}).get((self.name, figure)), condition.scores[self.name, figure]
-            moved: Moved = "about the same"
-            if was is not None and now is not None and was != now:
-                closer = self.judged.off_by(now, condition.scores) < self.judged.off_by(was, condition.scores)
-                moved = "better" if closer else "worse"
-            last_run = None if then is None else self.said(was)
-            marks.append(WholeRunMark(condition.name, f"{self.name}, {named}", last_run, self.said(now), moved))
-        return marks
-
-    @property
-    def headline(self) -> str | None:
-        return None if self.judged is None else f"{self.name}, {next(iter(self.judged.figures.values()))}"
 
     def _figures(self, scores: Scores) -> list[str | None]:
         return [figure for metric, figure in scores if metric == self.name]

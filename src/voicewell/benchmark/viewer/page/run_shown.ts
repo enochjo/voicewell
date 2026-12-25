@@ -13,7 +13,6 @@ export interface ShownError {
   readonly text: string;
 }
 
-export const FIRST_VIEW = "First view";
 export const WORST_ESTIMATED = "Worst-estimated Clauses";
 
 export interface Standing {
@@ -29,13 +28,13 @@ export const atClip = (clip: ViewedClip): Standing => ({
   error: null,
   moment: null,
   reading: false,
-  unfolded: FIRST_VIEW,
+  unfolded: null,
 });
 export const atError = (error: ShownError): Standing => ({
   clip: error.error.clip,
   error,
   moment: error.at,
-  reading: error.error.target !== null,
+  reading: error.error.english_name !== null,
   unfolded: error.kind,
 });
 
@@ -50,7 +49,7 @@ export function clipsByCondition(
 
 function listed(error: ViewedError): ShownError {
   const text = `${error.said} → ${shownText((error.status === "fixed" ? error.last_run : error.this_run) ?? "")}`;
-  const at = sessionAt(error.clip.phones[0], error.target === null ? error.from_s : error.to_s);
+  const at = sessionAt(error.clip.phones[0], error.english_name === null ? error.from_s : error.to_s);
   return { error, kind: errorKinds[error.error].name, at, where: `${error.clip.name} · ${clock(at)}`, text };
 }
 
@@ -93,26 +92,18 @@ export function hop(
 
 export function lastAndThisRun(error: ViewedError, run: ViewedRun): readonly (readonly [string, string])[] {
   const read = (shown: string | null, none: string) => (shown === null ? none : shownText(shown));
-  const target = run.languages.find(({ code }) => code === error.target)?.name;
+  const { english_name } = error;
   const [last, now] =
-    target === undefined
+    english_name === null
       ? ([
           ["The last run", read(error.last_run, "no such turn played")],
           ["This run", read(error.this_run, "no such turn played")],
         ] as const)
       : ([
-          [`${target} in the last run`, error.last_run ?? "no Clause said like it"],
-          [`${target} in this run`, error.this_run ?? "no Clause said like it"],
+          [`${english_name} in the last run`, error.last_run ?? "no Clause said like it"],
+          [`${english_name} in this run`, error.this_run ?? "no Clause said like it"],
         ] as const);
   return run.last_run === null ? [now] : [last, now];
-}
-
-export function conditionAt(run: ViewedRun, clip: ViewedClip): Standing {
-  const [error] = run.errors
-    .filter((each) => each.clip.condition === clip.condition)
-    .map(listed)
-    .sort(asListed);
-  return error === undefined ? atClip(clip) : atError(error);
 }
 
 export interface ShownClause {

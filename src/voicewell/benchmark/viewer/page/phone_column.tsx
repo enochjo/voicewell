@@ -11,7 +11,6 @@ export function PhoneColumn({
   width,
   clip,
   place,
-  target,
   reading,
   setReading,
   player,
@@ -20,7 +19,6 @@ export function PhoneColumn({
   readonly width: number;
   readonly clip: ViewerClip;
   readonly place: Place;
-  readonly target: string | null;
   readonly reading: boolean;
   readonly setReading: (reading: boolean) => void;
   readonly player: Player;
@@ -29,7 +27,7 @@ export function PhoneColumn({
   return (
     <>
       <Phone width={width} place={place} />
-      {target === null ? null : <ReaderSwitch target={target} reading={reading} setReading={setReading} />}
+      {clip.reader.length === 0 ? null : <ReaderSwitch reading={reading} setReading={setReading} />}
       {reading ? null : <PhonePicker phones={clip.phones} heard={player.heard} choose={player.hear} />}
       <WhoIsWho clip={clip} colourOf={colourOf} />
     </>
@@ -84,11 +82,9 @@ function Phone({ width, place }: { readonly width: number; readonly place: Place
 }
 
 function ReaderSwitch({
-  target,
   reading,
   setReading,
 }: {
-  readonly target: string;
   readonly reading: boolean;
   readonly setReading: (reading: boolean) => void;
 }) {
@@ -97,10 +93,9 @@ function ReaderSwitch({
       <button
         type="button"
         onClick={() => setReading(!reading)}
-        title={reading ? "Show the Clip's Phones" : `Show the reader's Phone, reading in ${target}`}
         style={{ ...CONTROL, fontSize: 12, padding: "2px 10px" }}
       >
-        {reading ? `Reader's Phone, in ${target}` : "Show the reader's Phone"}
+        {reading ? "Show the Clip's Phones" : "Show the reader's Phone"}
       </button>
     </div>
   );

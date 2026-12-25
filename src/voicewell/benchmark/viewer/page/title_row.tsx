@@ -81,9 +81,6 @@ export function TitleRow({
         </div>
       </div>
       <span style={{ flex: 1 }} />
-      <span style={{ display: "flex", alignItems: "center", gap: 4, fontSize: 12, color: MUTED }}>
-        {run.languages.map(({ name }) => name).join(" → ")}
-      </span>
       <span style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 12, color: MUTED }}>
         Clip
         <ClipPicker run={run} clip={clip} choose={choose} />

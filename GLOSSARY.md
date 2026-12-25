@@ -276,7 +276,7 @@ How long after a **Clause** is said its translation appears, leaving out the tra
 One thing a **Benchmark** run got wrong that a reader would notice, such as a word shown under another person's **Voice**.
 
 **Viewer**:
-The page that shows one **Benchmark** run beside the one before it, with its **Errors** and the real **Phone page**.
+The page that shows one **Benchmark** run: its **Errors**, compared with the last run's, and the real **Phone page**.
 
 **World**:
 Everything outside the **Phone page** that it acts on and hears from: the **Front desk**, the session, the mic and the browser's storage, met through one interface.

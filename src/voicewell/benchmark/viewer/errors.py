@@ -17,7 +17,7 @@ type ErrorStatus = Literal["new", "still there", "fixed", "found"]
 class ErrorFound:
     error: ErrorKey
     status: ErrorStatus
-    target: str | None
+    english_name: str | None
     place: str
     from_s: float
     to_s: float
@@ -64,7 +64,7 @@ def errors_found(last_run: ViewerFile | None, this_run: ViewerFile, identity: Id
             ErrorFound(
                 kind,
                 status,
-                direction.target if direction is not None and kind in rules else None,
+                LANGUAGES[direction.target].english_name if direction is not None and kind in rules else None,
                 place,
                 found.from_s,
                 found.to_s,

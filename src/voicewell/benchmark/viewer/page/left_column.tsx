@@ -1,12 +1,10 @@
 import { Fragment, type ReactNode } from "react";
 import { figuresSaid } from "./clip_shown";
-import { FirstView, Moved } from "./first_view";
 import { useScrollToChosen } from "./hooks/scrolling";
 import { ENTRY, HEADED_PANEL, INK, MUTED, NEW_PILL, RULE, STATUS_COLOUR, STILL } from "./looks";
 import {
   atError,
   errorsByKind,
-  FIRST_VIEW,
   lastAndThisRun,
   type ShownError,
   type Standing,
@@ -39,22 +37,10 @@ export function LeftColumn({
   const chosen = useScrollToChosen(error);
   const sections: readonly { key: string; title: string; aside: ReactNode; body: ReactNode }[] = [
     {
-      key: FIRST_VIEW,
-      title: run.first_view.verdict,
-      aside: <Quiet>last run → this run</Quiet>,
-      body: <FirstView run={run} goTo={goTo} />,
-    },
-    {
       key: WORST_ESTIMATED,
       title: WORST_ESTIMATED,
       aside: <Quiet>this run, worst first</Quiet>,
       body: <WorstEstimated run={run} goTo={goTo} />,
-    },
-    {
-      key: "Whole run",
-      title: "Every Metric, every Condition",
-      aside: <Quiet>{movedCounted(run)}</Quiet>,
-      body: <WholeRun run={run} />,
     },
     ...kinds.map(({ kind, newCount, errors }) => ({
       key: kind,
@@ -219,29 +205,6 @@ function WorstEstimated({ run, goTo }: { readonly run: ViewedRun; readonly goTo:
               <div>{text}</div>
             </button>
           ))}
-        </div>
-      ))}
-    </div>
-  );
-}
-
-function movedCounted(run: ViewedRun): string {
-  return (["better", "worse", "about the same"] as const)
-    .map((how) => `${run.whole_run.filter(({ moved }) => moved === how).length} ${how}`)
-    .join(" · ");
-}
-
-function WholeRun({ run }: { readonly run: ViewedRun }) {
-  return (
-    <div style={{ padding: "6px 10px" }}>
-      {[...new Set(run.whole_run.map(({ condition }) => condition))].map((condition) => (
-        <div key={condition} style={{ marginBottom: 6 }}>
-          <div style={{ fontSize: 11, color: STILL, marginTop: 4 }}>{condition}</div>
-          {run.whole_run
-            .filter((mark) => mark.condition === condition)
-            .map((mark) => (
-              <Moved key={mark.name} name={mark.name} mark={mark} />
-            ))}
         </div>
       ))}
     </div>

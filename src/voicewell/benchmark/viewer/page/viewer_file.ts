@@ -8,10 +8,7 @@ export interface ViewerRun {
   readonly benchmark: BenchmarkPart;
   readonly compared_with: string;
   readonly config: string;
-  readonly languages: readonly ViewerLanguage[];
-  readonly whole_run: readonly WholeRunMark[];
   readonly errors: readonly ErrorFound[];
-  readonly first_view: FirstView;
   readonly worst_estimated: readonly WorstEstimated[];
   readonly last_run: ViewerFile | null;
   readonly this_run: ViewerFile;
@@ -21,31 +18,11 @@ export interface ViewerRun {
 export type BenchmarkPart = "diarization" | "translation";
 
 /** @public */
-export interface ViewerLanguage {
-  readonly kind: "viewer_language";
-  readonly code: string;
-  readonly name: string;
-}
-
-/** @public */
-export interface WholeRunMark {
-  readonly kind: "whole_run_mark";
-  readonly condition: string;
-  readonly name: string;
-  readonly last_run: string | null;
-  readonly this_run: string;
-  readonly moved: Moved;
-}
-
-/** @public */
-export type Moved = "better" | "worse" | "about the same";
-
-/** @public */
 export interface ErrorFound {
   readonly kind: "error_found";
   readonly error: ErrorKey;
   readonly status: ErrorStatus;
-  readonly target: string | null;
+  readonly english_name: string | null;
   readonly place: string;
   readonly from_s: number;
   readonly to_s: number;
@@ -65,33 +42,6 @@ export type ClauseErrorKey = "explained" | "left_untranslated" | "slow";
 
 /** @public */
 export type ErrorStatus = "new" | "still there" | "fixed" | "found";
-
-/** @public */
-export interface FirstView {
-  readonly kind: "first_view";
-  readonly verdict: string;
-  readonly squares: readonly FirstSquare[];
-  readonly cards: readonly FirstCard[];
-  readonly steady: readonly string[];
-}
-
-/** @public */
-export interface FirstSquare {
-  readonly kind: "first_square";
-  readonly name: string;
-  readonly moved: Moved;
-  readonly new_errors: number;
-  readonly place: string;
-}
-
-/** @public */
-export interface FirstCard {
-  readonly kind: "first_card";
-  readonly name: string;
-  readonly moved: "worse" | "better";
-  readonly new_errors: number;
-  readonly marks: readonly WholeRunMark[];
-}
 
 /** @public */
 export interface WorstEstimated {

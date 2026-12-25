@@ -15,6 +15,7 @@ while IFS= read -r file; do
   case $file in
     *.py) python+=("$file") ;;
     *.md) ;;
+    *.ts) [[ $(head -n 1 <"$file") == "// Generated from "* ]] || others+=("$file") ;;
     *) others+=("$file") ;;
   esac
 done < <(git -c core.quotePath=false diff --cached --name-only --diff-filter=d \

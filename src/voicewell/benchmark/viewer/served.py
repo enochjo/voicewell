@@ -7,12 +7,10 @@ from starlette.responses import FileResponse, PlainTextResponse, Response
 from starlette.routing import Mount, Route
 from starlette.staticfiles import StaticFiles
 
-from voicewell.benchmark.parts.metric import KeptCondition, WholeRunMark
-from voicewell.benchmark.parts.part import BenchmarkPart, Metrics
+from voicewell.benchmark.parts.part import BenchmarkPart, Identity
 from voicewell.benchmark.viewer.errors import ErrorFound, errors_found
-from voicewell.benchmark.viewer.first_view import FirstView, WorstEstimated, first_view, marks, worst_estimated
 from voicewell.benchmark.viewer.kept import ViewerFile
-from voicewell.shared.languages import LANGUAGES
+from voicewell.benchmark.viewer.worst_estimated import WorstEstimated, worst_estimated
 from voicewell.shared.wire import written
 
 _PAGE = Path(__file__).parent / "page" / "dist"
@@ -22,14 +20,7 @@ _PAGE = Path(__file__).parent / "page" / "dist"
 class KeptRun:
     name: str
     config_said: str
-    conditions: tuple[KeptCondition, ...]
     file: ViewerFile
-
-
-@dataclass(frozen=True)
-class ViewerLanguage:
-    code: str
-    name: str
 
 
 @dataclass(frozen=True)
@@ -38,31 +29,21 @@ class ViewerRun:
     benchmark: BenchmarkPart
     compared_with: str
     config: str
-    languages: tuple[ViewerLanguage, ...]
-    whole_run: tuple[WholeRunMark, ...]
     errors: tuple[ErrorFound, ...]
-    first_view: FirstView
     worst_estimated: tuple[WorstEstimated, ...]
     last_run: ViewerFile | None
     this_run: ViewerFile
 
 
-def viewer_page(metrics: Metrics, compared_with: str, last: KeptRun | None, this: KeptRun) -> Starlette:
-    direction = metrics.identity.direction
+def viewer_page(identity: Identity, compared_with: str, last: KeptRun | None, this: KeptRun) -> Starlette:
     last_file = None if last is None else last.file
-    errors = errors_found(last_file, this.file, metrics.identity)
-    whole_run = marks(metrics, None if last is None else last.conditions, this.conditions)
-    codes = (metrics.identity.source, *(() if direction is None else (direction.target,)))
-    languages = tuple(ViewerLanguage(code, LANGUAGES[code].english_name) for code in codes)
+    errors = errors_found(last_file, this.file, identity)
     shown = ViewerRun(
         this.name,
-        metrics.identity.part,
+        identity.part,
         compared_with,
         this.config_said,
-        languages,
-        whole_run,
         errors,
-        first_view(this.file, metrics, whole_run, errors, last is not None),
         worst_estimated(this.file),
         last_file,
         this.file,

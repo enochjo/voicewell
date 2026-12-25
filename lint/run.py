@@ -10,7 +10,7 @@ from lint.rules import is_test, refusals
 
 _TOP = Path(__file__).resolve().parent.parent
 _COLOUR = re.compile(r"\x1b\[[\d;]*m")
-_GENERATED = {"front_desk_asks.ts", "session_messages.ts", "viewer_file.ts", "uv.lock", "package-lock.json"}
+_LOCK_FILES = {"uv.lock", "package-lock.json"}
 
 
 def main() -> int:
@@ -51,7 +51,14 @@ def _paths() -> list[PurePath]:
     command = ("git", "ls-files", "-z", "--cached", "--others", "--exclude-standard")
     listed = subprocess.run(command, cwd=_TOP, check=True, capture_output=True, text=True).stdout
     paths = [PurePath(name) for name in sorted(set(listed.split("\0"))) if (_TOP / name).is_file()]
-    return [path for path in paths if path.name not in _GENERATED]
+    return [path for path in paths if path.name not in _LOCK_FILES and not _is_generated(path)]
+
+
+def _is_generated(path: PurePath) -> bool:
+    if path.suffix != ".ts":
+        return False
+    with (_TOP / path).open("rb") as file:
+        return file.readline().startswith(b"// Generated from ")
 
 
 def _is_shell(path: PurePath) -> bool:

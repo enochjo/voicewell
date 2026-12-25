@@ -62,7 +62,6 @@ export function ClipView({
           width={width}
           clip={clip}
           place={reading ? shown.readerAt(player.moment) : shown.placeAt(player.heard, player.moment)}
-          target={run.languages[1]?.name ?? null}
           reading={reading}
           setReading={(reading) => stand({ ...standing, reading })}
           player={player}
