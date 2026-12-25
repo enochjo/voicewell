@@ -22,6 +22,11 @@
     }
     return { left, right, top, bottom };
   };
+  const linesOf = (node) => {
+    const around = document.createRange();
+    around.selectNode(node);
+    return node instanceof Text ? [...around.getClientRects()].map(({ width }) => width) : [];
+  };
   const things = () => {
     const found = [];
     const count = {};
@@ -34,7 +39,8 @@
       if (shows) {
         count[kind] = (count[kind] ?? 0) + 1;
         const at = { left, top: top + PAGE_STARTS, right, bottom: bottom + PAGE_STARTS };
-        found.push({ id: `${kind}-${count[kind]}`, kind, says: says.replace(/\s+/g, " ").trim().slice(0, 60), ...at });
+        const id = `${kind}-${count[kind]}`;
+        found.push({ id, kind, says: says.replace(/\s+/g, " ").trim().slice(0, 60), ...at, lines: linesOf(node) });
       }
     };
     const isDrawn = (element) =>

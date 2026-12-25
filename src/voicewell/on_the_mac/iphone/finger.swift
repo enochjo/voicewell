@@ -67,12 +67,36 @@ final class Finger: XCTestCase {
       _ = try there(shown.matching(NSPredicate(format: "label CONTAINS %@", ask.what)).firstMatch, ask)
     case "swipe":
       ask.what == "up" ? page.swipeUp() : page.swipeDown()
+    case "far-from":
+      try scroll(ask, belowTheTab: 260)
+    case "near":
+      try scroll(ask, belowTheTab: 100)
+    case "beside":
+      try scroll(ask, belowTheTab: 0)
     case "reload":
       try there(safari.buttons[ask.what], ask).tap()
     case "picture":
       try pictured(ask).write(to: URL(fileURLWithPath: ask.what))
     default:
       fatalError("no finger can \(ask.does)")
+    }
+  }
+
+  @MainActor private func scroll(_ ask: Ask, belowTheTab wanted: CGFloat) throws {
+    let page = safari.webViews.firstMatch
+    let words = try there(page.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", ask.what)).firstMatch, ask)
+    let tab = page.buttons["Menu"]
+    let ends = Date(timeIntervalSinceNow: ask.within)
+    while true {
+      let left = wanted - (words.frame.minY - tab.frame.midY)
+      if abs(left) <= 4 { return }
+      guard Date() < ends else { throw NotThere() }
+      let drag = max(-400, min(400, left + (left > 0 ? 10 : -10)))
+      let from = page.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.5))
+        .withOffset(CGVector(dx: 0, dy: -drag / 2))
+      from.press(
+        forDuration: 0, thenDragTo: from.withOffset(CGVector(dx: 0, dy: drag)), withVelocity: .fast,
+        thenHoldForDuration: 0.3)
     }
   }
 

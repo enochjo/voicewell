@@ -1,12 +1,16 @@
 import asyncio
-from collections.abc import AsyncIterator, Callable, Mapping
+import json
+import re
+from collections.abc import AsyncIterator, Callable, Mapping, Sequence
 from contextlib import AbstractAsyncContextManager, asynccontextmanager
 from decimal import Decimal
+from pathlib import Path
 
 from voicewell.gpus import Card
-from voicewell.on_the_mac.iphone import SHOWS_WITHIN, IPhone
-from voicewell.on_the_mac.served import GIFT, ServedVoicewell, email_of
+from voicewell.on_the_mac.iphone import SHOWS_WITHIN, FromTheTab, IPhone
+from voicewell.on_the_mac.served import GIFT, ServedVoicewell, Shown, email_of, served
 
+PICTURES = Path("phone_page/pictures")
 ANN = "ann"
 GROUP = "Book club"
 KOREAN = "kor_Hang"
@@ -15,6 +19,62 @@ SAID = (
     ("Bob", "yes, I think we are all here."),
     ("Ann", "the train was late again this morning."),
 )
+EVERYONE_SAID = (
+    ("Ann", "good morning everyone, shall we start?"),
+    ("Bob", "yes, I think we are all here."),
+    ("Cho", "almost, Dana is parking the car."),
+)
+THEN_SAID_AT_LENGTH = (
+    ("Ann", "then let us begin with the book."),
+    ("Bob", "I finished it on the train yesterday."),
+    (
+        "Ann",
+        (
+            "wonderful, because this chapter surprised me: everything the grandmother remembered about the village "
+            "turned out to belong to somebody else, and nobody had ever corrected her."
+        ),
+    ),
+    (
+        "Ann",
+        (
+            "her daughter understood immediately, of course, but she waited until the funeral before saying anything "
+            "to the neighbours."
+        ),
+    ),
+    ("Ann", "that silence felt more honest than the apology."),
+    ("Cho", "I cried at that part."),
+    ("Bob", "me too."),
+    (
+        "Cho",
+        (
+            "although the translation sometimes sounded uncomfortable, especially whenever the brothers argued "
+            "about their inheritance beside the harbour."
+        ),
+    ),
+    ("Ann", "which translation did you read?"),
+    ("Cho", "the older one, from the library."),
+    ("Bob", "mine was the newer one."),
+    (
+        "Bob",
+        (
+            "comparing them would be interesting, because the opening paragraph describes completely different "
+            "weather, and afterwards the whole conversation seems friendlier."
+        ),
+    ),
+    (
+        "Bob",
+        "even the grandmother laughs there, which I never expected after reading your version of it.",
+    ),
+    ("Bob", "you will see, it changes everything about her."),
+    ("Ann", "let us compare them next week."),
+    ("Cho", "good idea."),
+    ("Bob", "I can bring both."),
+    ("Ann", "perfect, thank you Bob."),
+    ("Cho", "who is choosing the next book?"),
+    ("Bob", "it is my turn, I believe."),
+    ("Ann", "then surprise us again."),
+)
+SAID_AT_LENGTH_WITHIN = 180
 MANY_GROUPS = (
     "Family",
     "Work",
@@ -73,9 +133,7 @@ async def _start(voicewell: ServedVoicewell, iphone: IPhone) -> AsyncIterator[No
 
 @asynccontextmanager
 async def _in_session(voicewell: ServedVoicewell, iphone: IPhone) -> AsyncIterator[None]:
-    async with _start(voicewell, iphone):
-        await iphone.taps("Start session")
-        await iphone.taps("Join session")
+    async with _joined(voicewell, iphone):
         key = await copies_key(iphone)
         async with voicewell.someone("bob").joins(key, KOREAN):
             await iphone.sees("Someone joined")
@@ -83,6 +141,31 @@ async def _in_session(voicewell: ServedVoicewell, iphone: IPhone) -> AsyncIterat
                 voicewell.says(speaker, words)
             await iphone.sees(SAID[-1][1])
             yield
+
+
+@asynccontextmanager
+async def _long_session(voicewell: ServedVoicewell, iphone: IPhone) -> AsyncIterator[None]:
+    async with _joined(voicewell, iphone):
+        for speaker, words in EVERYONE_SAID:
+            voicewell.says(speaker, words)
+        await iphone.sees(EVERYONE_SAID[-1][1])
+        await iphone.taps("Name Voice 1")
+        await iphone.taps("Their name")
+        await iphone.types("Ann")
+        await iphone.taps("Save")
+        for speaker, words in THEN_SAID_AT_LENGTH:
+            voicewell.says(speaker, words)
+        await iphone.sees(THEN_SAID_AT_LENGTH[-1][1], within=SAID_AT_LENGTH_WITHIN)
+        yield
+
+
+@asynccontextmanager
+async def _joined(voicewell: ServedVoicewell, iphone: IPhone) -> AsyncIterator[None]:
+    async with _start(voicewell, iphone):
+        await iphone.taps("Start session")
+        await iphone.taps("Join session")
+        await iphone.sees("Copy link")
+        yield
 
 
 @asynccontextmanager
@@ -133,8 +216,31 @@ async def _has_groups(voicewell: ServedVoicewell, *names: str) -> None:
 MOMENTS: Mapping[str, Callable[[ServedVoicewell, IPhone], AbstractAsyncContextManager[None]]] = {
     "Start": _start,
     "In session": _in_session,
+    "Long session": _long_session,
     "Credits low": _credits_low,
     "All rooms busy": _all_rooms_busy,
     "Start failed": _start_failed,
     "More Groups than fit": _many_groups,
 }
+
+
+async def pictured(
+    moment: str, iphone: IPhone, taps: Sequence[str], scrolled: Sequence[tuple[FromTheTab, str]]
+) -> Mapping[Path, Shown]:
+    pictures: dict[Path, Shown] = {}
+
+    async def picture(*names: str) -> None:
+        file = PICTURES / ("-".join(re.findall(r"\w+", " ".join([moment, *taps, *names]).lower())) + ".png")
+        await iphone.pictured(file)
+        shown = pictures[file] = await voicewell.shown_on(ANN)
+        file.with_suffix(".json").write_text(json.dumps(shown.things, indent=1, ensure_ascii=False) + "\n")
+
+    async with served(0) as voicewell, MOMENTS[moment](voicewell, iphone):
+        for name in taps:
+            await iphone.taps(name)
+        for place, words in scrolled:
+            await iphone.scrolls(words, place)
+            await picture(place, words)
+        if not scrolled:
+            await picture()
+    return pictures

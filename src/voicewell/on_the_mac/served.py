@@ -11,6 +11,7 @@ from dataclasses import dataclass, field, replace
 from datetime import datetime
 from decimal import Decimal
 from pathlib import Path
+from typing import Literal, TypedDict
 from urllib.parse import urlencode
 
 import httpx2
@@ -51,10 +52,21 @@ def email_of(phone: str) -> str:
     return f"{phone}@voicewell.test"
 
 
+class Thing(TypedDict):
+    id: str
+    kind: Literal["control", "icon", "surface", "words"]
+    says: str
+    left: float
+    top: float
+    right: float
+    bottom: float
+    lines: list[float]
+
+
 @dataclass(frozen=True)
 class Shown:
     opened: float
-    things: list[Mapping[str, str | float]]
+    things: list[Thing]
 
 
 @dataclass

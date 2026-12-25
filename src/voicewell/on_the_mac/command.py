@@ -1,16 +1,11 @@
 import argparse
-import json
-import re
-from collections.abc import Sequence
-from pathlib import Path
+from functools import partial
+from typing import get_args
 
-from voicewell.on_the_mac.iphone import IPhone, on_the_iphone
-from voicewell.on_the_mac.moments import ANN, MOMENTS
-from voicewell.on_the_mac.served import served
+from voicewell.on_the_mac.iphone import FromTheTab, IPhone, on_the_iphone
+from voicewell.on_the_mac.moments import MOMENTS, pictured
 from voicewell.on_the_mac.sessions import PICTURES as SESSION_PICTURES
 from voicewell.on_the_mac.sessions import SESSIONS, played
-
-PICTURES = Path("phone_page/pictures")
 
 
 def main() -> None:
@@ -21,25 +16,28 @@ def main() -> None:
     )
     parser.add_argument("moment", choices=[*MOMENTS, *SESSIONS], metavar="moment", help=f"one of {moments}")
     parser.add_argument("taps", nargs="*", help="the names of what to tap there first, in turn, such as Menu")
+    for place in get_args(FromTheTab.__value__):
+        parser.add_argument(
+            f"--{place}",
+            action="append",
+            dest="scrolled",
+            default=[],
+            metavar="WORDS",
+            type=partial(_placed, place),
+            help=f"scroll the message with these words until it is {place} the Menu's tab, and picture that",
+        )
     words = parser.parse_args()
     if words.moment in MOMENTS:
-        print(on_the_iphone(lambda iphone: _picture(iphone, words.moment, words.taps)))
-    elif words.taps:
-        parser.error("a whole session taps for itself: name only the session")
+        pictures = on_the_iphone(lambda iphone: pictured(words.moment, iphone, words.taps, words.scrolled))
+        print(*(f"{file}\n{file.with_suffix('.json')}" for file in pictures), sep="\n")
+    elif words.taps or words.scrolled:
+        parser.error("a whole session taps and scrolls for itself: name only the session")
     else:
         print(on_the_iphone(lambda iphone: _play(iphone, words.moment)))
 
 
-async def _picture(iphone: IPhone, moment: str, taps: Sequence[str]) -> str:
-    file = PICTURES / ("-".join(re.findall(r"\w+", " ".join([moment, *taps]).lower())) + ".png")
-    async with served(0) as voicewell, MOMENTS[moment](voicewell, iphone):
-        for name in taps:
-            await iphone.taps(name)
-        await iphone.pictured(file)
-        shown = await voicewell.shown_on(ANN)
-        measured = file.with_suffix(".json")
-        measured.write_text(json.dumps(shown.things, indent=1, ensure_ascii=False) + "\n")
-    return f"{file}\n{measured}"
+def _placed(place: FromTheTab, words: str) -> tuple[FromTheTab, str]:
+    return place, words
 
 
 async def _play(iphone: IPhone, whole: str) -> str:

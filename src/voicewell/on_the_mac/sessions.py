@@ -32,7 +32,7 @@ class _Playing:
     async def pictures(self, name: str) -> None:
         await self.iphone.pictured(PICTURES / f"{name}.png")
         shown = await self.voicewell.shown_on(ANN)
-        self.screens[name] = "\n".join(str(thing["says"]) for thing in shown.things)
+        self.screens[name] = "\n".join(thing["says"] for thing in shown.things)
 
 
 async def played(whole: str, iphone: IPhone) -> Played:
