@@ -192,6 +192,7 @@ class ServedVoicewell(FakedVoicewell):
             FrontDeskOverTheWeb(order, lambda: Line(self)),
             self._clock,
             decoding=None,
+            punctuator=None,
         )
         began = self._clock.now()
         session = Session(outside, order, how, NOBODY)

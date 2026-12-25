@@ -5,7 +5,8 @@ from datetime import datetime, timedelta
 
 from starlette.routing import BaseRoute
 
-from voicewell.session.bubbles import BubbleEvent, Bubbles
+from voicewell.session.bubbles import BubbleEvent, Bubbles, Ports
+from voicewell.session.bubbles.punctuator import Punctuator
 from voicewell.session.bubbles.translator import MeteredTranslator
 from voicewell.session.config import Config, shipped_config
 from voicewell.session.group_voices import GroupVoices
@@ -42,6 +43,7 @@ class Outside:
     front_desk: FrontDesk
     clock: Clock
     decoding: RememberedDecoding | None
+    punctuator: Punctuator | None
 
 
 @dataclass(frozen=True)
@@ -65,7 +67,8 @@ class Session:
         self._voices = GroupVoices(outside.front_desk, outside.clock, self._changed_elsewhere)
         self._transcript: Transcript
         self._hearing = Hearing(outside.listener, outside.clock, self._heard, self._heard_to_the_end)
-        bubbles = Bubbles(how.may_hear, outside.translator, outside.clock, how.config.translation, watcher)
+        ports = Ports(outside.translator, outside.punctuator, outside.clock)
+        bubbles = Bubbles(how.may_hear, ports, how.config.translation, watcher)
         self._phones = Phones(order, how.may_hear, outside.clock, bubbles, self._asked)
         self.routes: list[BaseRoute] = phone_connections(self._phones, self._hearing.record)
 

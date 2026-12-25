@@ -30,6 +30,7 @@ class Language:
     length_vs_english: float | None = None
     glotlid_label: str | None = None
     scored_as_chime_8: bool = False
+    punctuated: bool = False
 
 
 _WORDS, _CHARACTERS = ScoredIn.WORDS, ScoredIn.CHARACTERS
@@ -48,6 +49,7 @@ LANGUAGES: Mapping[str, Language] = {
             ("Latn",),
             length_vs_english=1.0,
             scored_as_chime_8=True,
+            punctuated=True,
         ),
         Language("spa_Latn", "es", "Español", "Spanish", _READABLE, _WORDS, ("Latn",), length_vs_english=1.15),
         Language("por_Latn", "pt", "Português", "Portuguese", _READABLE, _WORDS, ("Latn",)),

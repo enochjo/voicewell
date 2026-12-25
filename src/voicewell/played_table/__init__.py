@@ -10,11 +10,9 @@ from starlette.applications import Starlette
 from voicewell.played_table.phone import Mic, NotLetIn, Phone, Received, SimulatedPhone
 from voicewell.session import HowPlayed, Outside, Session, SessionEvent
 from voicewell.session.bubbles.translator import MeteredTranslator, ToTranslate, Translation
-from voicewell.session.hearing import Listener
-from voicewell.session.transcript import Line, RememberedDecoding, TranscriptChange
+from voicewell.session.transcript import Line, TranscriptChange
 from voicewell.shared.clock.stepped import SteppedClock
-from voicewell.shared.desk_link import FrontDesk, HaikuUse, SessionOrder
-from voicewell.shared.desk_link.fake import FakeFrontDesk
+from voicewell.shared.desk_link import HaikuUse, SessionOrder
 
 __all__ = [
     "AnsweredAfter",
@@ -120,21 +118,13 @@ class Table:
 
 
 @contextlib.asynccontextmanager
-async def table(
-    listener: Listener,
-    translator: Callable[[SteppedClock], MeteredTranslator],
-    how: HowPlayed,
-    *,
-    front_desk: FrontDesk | None = None,
-    decoding: RememberedDecoding | None = None,
-) -> AsyncIterator[Table]:
+async def table(outside: Callable[[SteppedClock], Outside], how: HowPlayed) -> AsyncIterator[Table]:
     clock = SteppedClock.settling()
-    outside = Outside(listener, translator(clock), front_desk or FakeFrontDesk(), clock, decoding)
     try:
         async with asyncio.TaskGroup() as group:
             start = _Starting(group)
             try:
-                yield Table(outside, how, clock, start)
+                yield Table(outside(clock), how, clock, start)
             finally:
                 start.cancel_all()
     except BaseExceptionGroup as failed:

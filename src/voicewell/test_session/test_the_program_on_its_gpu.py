@@ -9,6 +9,7 @@ import websockets
 
 from voicewell.played_table import an_order
 from voicewell.session import as_shipped, main
+from voicewell.session.bubbles.punctuator.fake import FakePunctuator
 from voicewell.session.hearing.listener.fake import FakeListener, Said
 from voicewell.session.phones.messages import (
     AUDIO_PATH,
@@ -53,7 +54,8 @@ class TestTheProgramOnItsGpu:
             order = dataclasses.replace(
                 an_order(SteppedClock()), front_desk_address=f"http://127.0.0.1:{desk_port}", end_by=FAR_OFF
             )
-            program = running.create_task(main.serve(order, as_shipped(), listener, port))
+            punctuator = FakePunctuator("Shall we start")
+            program = running.create_task(main.serve(order, as_shipped(), listener, punctuator, port))
             await desk.called.wait()
 
             address = f"ws://127.0.0.1:{port}"
@@ -76,7 +78,7 @@ class TestTheProgramOnItsGpu:
             await asyncio.wait_for(first.wait_closed(), 10)
 
             for phone in (host, guest):
-                assert await asyncio.wait_for(first_words(phone), 30) == ("shall", "we", "start")
+                assert await asyncio.wait_for(first_words(phone), 30) == ("Shall", "we", "start")
 
             await host.send(written(EndSession()))
             for phone in (host, guest):

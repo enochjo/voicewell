@@ -58,9 +58,10 @@ class Untranslated:
 
 
 class Bubble:
-    def __init__(self, id: int, said_at: float) -> None:
+    def __init__(self, id: int, said_at: float, goes_on_from: tuple[str, ...]) -> None:
         self.id = id
         self.said_at = said_at
+        self.goes_on_from = goes_on_from
         self.speaker: int | None = None
         self.voice: int | None = None
         self.open = True
@@ -148,22 +149,22 @@ class Bubble:
         self._shown = self._in_order([*self._shown, *shown])
         return bool(shown)
 
-    def as_heard(self, *, not_translated: bool) -> BubbleNow:
-        words, final = self.words, len(self._final_words())
-        words_at = tuple(WordAt(id, place) for id, line in self._lines.items() for place in range(len(line.texts)))
+    def as_heard(self, words: tuple[str, ...], *, not_translated: bool) -> BubbleNow:
+        final, words_at = len(self._final_words()), self._all_words_at()
         return BubbleNow(
             self.id, self.voice, words[:final], words[final:], (), False, not_translated, clauses=(), words_at=words_at
         )
 
-    def translated(self) -> BubbleNow:
+    def translated(self, words: tuple[str, ...]) -> BubbleNow:
         shown = tuple(at for clause in self._shown for at in clause.words_at)
+        word_at = dict(zip(self._all_words_at(), words, strict=True))
         return BubbleNow(
             self.id,
             self.voice,
             final=tuple(word for clause in self._shown for word in clause.text.split()),
             partial=(),
-            heard=self._words_at(shown),
-            speaking=len(shown) < len(self.words) and (not self._complete or self._asking),
+            heard=tuple(word_at[at] for at in shown),
+            speaking=len(shown) < len(words) and (not self._complete or self._asking),
             not_translated=False,
             clauses=tuple(self._shown),
             words_at=shown,
@@ -172,6 +173,9 @@ class Bubble:
     @property
     def _complete(self) -> bool:
         return not self.open and all(line.saved for line in self._lines.values())
+
+    def _all_words_at(self) -> tuple[WordAt, ...]:
+        return tuple(WordAt(id, place) for id, line in self._lines.items() for place in range(len(line.texts)))
 
     def _final_words(self) -> list[WordAt]:
         final: list[WordAt] = []
@@ -194,10 +198,8 @@ class Bubble:
         if not run:
             return None
         first, last = (self._lines[line].words[place] for line, place in (run[0], run[-1]))
-        return Untranslated(tuple(run), self._words_at(run), finished, starts_at=first.start, ends_at=last.end)
-
-    def _words_at(self, at: Iterable[WordAt]) -> tuple[str, ...]:
-        return tuple(self._lines[line].words[place].text for line, place in at)
+        said = tuple(self._lines[line].words[place].text for line, place in run)
+        return Untranslated(tuple(run), said, finished, starts_at=first.start, ends_at=last.end)
 
     def _in_order(self, clauses: Iterable[ClauseNow]) -> list[ClauseNow]:
         order = {line: number for number, line in enumerate(self._lines)}

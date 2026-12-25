@@ -147,6 +147,7 @@ class Phones:
 
     def say_ended(self) -> None:
         self._ended = True
+        self._bubbles.show_as_ended()
         self._follow_languages()
         self._tell_everyone(SessionEnded())
 

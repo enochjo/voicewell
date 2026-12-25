@@ -18,14 +18,15 @@ from voicewell.benchmark.stored_outputs.replay import (
 )
 from voicewell.benchmark.test_set import Clip
 from voicewell.played_table import AnsweredAfter, Mic, Phone, Played, table
-from voicewell.session import HowPlayed
+from voicewell.session import HowPlayed, Outside
 from voicewell.session.bubbles.translator import ToTranslate
 from voicewell.session.config import Config, shipped_config
 from voicewell.session.hearing import HeardWith, Listener, heard_with
 from voicewell.session.hearing.build import BUILDS
 from voicewell.session.transcript import SHIPPED_SCORERS, RememberedDecoding, Scorers
-from voicewell.shared.clock.stepped import SettlingLoop
+from voicewell.shared.clock.stepped import SettlingLoop, SteppedClock
 from voicewell.shared.desk_link import HaikuUse
+from voicewell.shared.desk_link.fake import FakeFrontDesk
 from voicewell.shared.home_shelf import HomeShelf
 
 _STORED_OUTPUTS = "stored-model-outputs/"
@@ -109,10 +110,11 @@ class StoredModelOutputsOnShelf:
 async def _played(
     clip: Clip, listener: Listener, config: Config, scorers: Scorers, decoding: RememberedDecoding | None
 ) -> Played:
-    how = HowPlayed(config, scorers, frozenset(clip.source_languages))
-    async with table(
-        listener, lambda clock: AnsweredAfter(0.0, NothingTranslated(), clock), how, decoding=decoding
-    ) as playing:
+    def outside(clock: SteppedClock) -> Outside:
+        translator = AnsweredAfter(0.0, NothingTranslated(), clock)
+        return Outside(listener, translator, FakeFrontDesk(), clock, decoding, punctuator=None)
+
+    async with table(outside, HowPlayed(config, scorers, frozenset(clip.source_languages))) as playing:
         phones: list[Phone] = []
         for each in clip.phones:
             key = playing.order.guest_key if phones else playing.order.host_key
