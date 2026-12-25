@@ -1,0 +1,100 @@
+{
+  "plugins": ["stylelint-declaration-strict-value"],
+  "rules": {
+    "scale-unlimited/declaration-strict-value": [
+      [
+        "/color$/",
+        "background",
+        "fill",
+        "stroke",
+        "/^border/",
+        "/^outline/",
+        "box-shadow",
+        "font-size",
+        "letter-spacing",
+        "/^margin/",
+        "/^padding/",
+        "/gap$/",
+        "opacity",
+        "/^inset/",
+        "top",
+        "right",
+        "bottom",
+        "left",
+        "/width$/",
+        "/height$/",
+        "font-weight",
+        "z-index",
+        "line-height"
+      ],
+      {
+        "ignoreValues": ["0", "none", "auto", "100%", "fit-content", "inherit", "transparent", "currentcolor", "solid"],
+        "disableFix": true,
+        "message": "A raw value: use a token from phone_page/page/src/look/tokens.css"
+      }
+    ],
+    "color-no-hex": [
+      true,
+      {
+        "message": "A raw colour: use a token from phone_page/page/src/look/tokens.css"
+      }
+    ],
+    "color-named": [
+      "never",
+      {
+        "message": "A raw colour: use a token from phone_page/page/src/look/tokens.css"
+      }
+    ],
+    "function-disallowed-list": [
+      ["rgb", "rgba", "hsl", "hsla", "hwb", "lab", "lch", "oklab", "oklch", "color"],
+      {
+        "message": "A raw colour: use a token from phone_page/page/src/look/tokens.css"
+      }
+    ],
+    "property-disallowed-list": [
+      ["/^transition/", "/^animation/"],
+      {
+        "message": "Motion runs through phone_page/page/src/look/motion.ts"
+      }
+    ],
+    "at-rule-disallowed-list": [
+      ["keyframes"],
+      {
+        "message": "Motion runs through phone_page/page/src/look/motion.ts"
+      }
+    ],
+    "media-feature-name-disallowed-list": [
+      ["/height$/", "/aspect-ratio$/"],
+      {
+        "message": "A page's height changes in use, as Safari's controls do: write it under :root.tight in tokens.css"
+      }
+    ],
+    "unit-disallowed-list": [
+      ["px", "em", "rem", "ex", "ch", "pt", "vw", "vh", "dvh", "svh", "lvh", "vmin", "vmax", "s", "ms"],
+      {
+        "message": "A raw size or timing: use a token from phone_page/page/src/look/tokens.css"
+      }
+    ],
+    "declaration-property-value-disallowed-list": [
+      {
+        "/^(transform|animation|transition)/": ["/(?<![\\w-])\\.?\\d/"]
+      },
+      {
+        "message": "A raw number: use a token from phone_page/page/src/look/tokens.css"
+      }
+    ]
+  },
+  "overrides": [
+    {
+      "files": ["phone_page/page/src/look/tokens.css"],
+      "rules": {
+        "scale-unlimited/declaration-strict-value": null,
+        "color-no-hex": null,
+        "color-named": null,
+        "function-disallowed-list": null,
+        "unit-disallowed-list": null,
+        "declaration-property-value-disallowed-list": null
+      }
+    }
+  ]
+}

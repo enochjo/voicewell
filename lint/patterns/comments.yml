@@ -1,7 +1,7 @@
 id: comments.py
 language: Python
 severity: error
-message: Delete this comment. Say it with a better name, a test or a decision record
+message: Delete this comment. Fix what it excuses, or put the decision in a decision record
 rule:
   kind: comment
   not:
@@ -13,38 +13,13 @@ id: comments.py-text
 language: Python
 severity: error
 message: This text does nothing, so it is a comment. Delete it
-rule:
-  kind: expression_statement
-  has: { kind: string }
-  not:
-    all:
-      - nthChild: 1
-      - any:
-          - inside: { kind: module }
-          - inside: { kind: block, inside: { any: [{ kind: function_definition }, { kind: class_definition }] } }
+rule: { kind: expression_statement, has: { kind: string } }
 ---
 id: comments.ts
 language: Tsx
 severity: error
-message: Delete this comment. Say it with a better name, a test or a decision record
-rule:
-  kind: comment
-  not:
-    all:
-      - { kind: comment, regex: '^/\*\*' }
-      - not: { kind: comment, regex: "@ts-|biome-ignore" }
-      - precedes:
-          any:
-            - kind: export_statement
-            - kind: function_declaration
-            - kind: class_declaration
-            - kind: interface_declaration
-            - kind: type_alias_declaration
-            - kind: lexical_declaration
-            - kind: method_definition
-            - kind: public_field_definition
-            - kind: property_signature
-            - kind: method_signature
+message: Delete this comment. Fix what it excuses, or put the decision in a decision record
+rule: { kind: comment }
 ---
 id: comments.ts-text
 language: Tsx

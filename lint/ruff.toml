@@ -2,8 +2,8 @@ target-version = "py312"
 line-length = 120
 
 [lint]
-extend-select = ["C901", "PLR0913", "S112", "TID251"]
-external = ["ASYNC", "PLR", "SLF"]
+extend-select = ["ASYNC", "C901", "DTZ", "PLR0913", "RUF006", "S112", "SLF001", "TID251"]
+external = ["PLR"]
 
 [lint.flake8-bandit]
 check-typed-exception = true
@@ -20,3 +20,20 @@ check-typed-exception = true
 "pytest.mark.skip".msg = "Mend the test, or delete it"
 "pytest.mark.skipif".msg = "Mend the test, or delete it"
 "pytest.mark.xfail".msg = "Mend the test, or delete it"
+"datetime.datetime.now".msg = "Read the time from the shared clock"
+"datetime.datetime.utcnow".msg = "Read the time from the shared clock"
+"datetime.datetime.today".msg = "Read the time from the shared clock"
+"datetime.date.today".msg = "Read the time from the shared clock"
+"time.time".msg = "Read the time from the shared clock"
+"time.time_ns".msg = "Read the time from the shared clock"
+"time.monotonic".msg = "Read the time from the shared clock"
+"time.monotonic_ns".msg = "Read the time from the shared clock"
+"time.perf_counter".msg = "Read the time from the shared clock"
+"time.perf_counter_ns".msg = "Read the time from the shared clock"
+"unittest.mock".msg = "Hand in the port's one fake"
+"mock".msg = "Hand in the port's one fake"
+"pytest_mock".msg = "Hand in the port's one fake"
+
+[lint.per-file-ignores]
+"src/voicewell/shared/clock/adapter.py" = ["TID251"]
+"scripts/running_tests/{check_runs,memory_budget}.py" = ["TID251"]

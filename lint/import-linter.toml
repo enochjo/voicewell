@@ -5,3 +5,82 @@ root_package = "voicewell"
 name = "No circle of folders or of files"
 type = "acyclic_siblings"
 ancestors = ["voicewell", "voicewell.**"]
+
+[[tool.importlinter.contracts]]
+name = "Programs import one way"
+type = "layers"
+containers = ["voicewell"]
+exhaustive = true
+layers = [
+    "(test_front_desk) | (test_session) | (test_benchmark) | (test_on_the_mac)",
+    "benchmark | on_the_mac",
+    "played_table",
+    "front_desk | session",
+    "gpus",
+    "shared",
+]
+
+[[tool.importlinter.contracts]]
+name = "Only the faked Voicewell uses the Front desk"
+type = "protected"
+protected_modules = ["voicewell.front_desk"]
+allowed_importers = ["voicewell.on_the_mac.*", "voicewell.test_front_desk"]
+
+[[tool.importlinter.contracts]]
+name = "A session knows nothing of GPUs being rented"
+type = "forbidden"
+source_modules = ["voicewell.session"]
+forbidden_modules = ["voicewell.gpus"]
+
+[[tool.importlinter.contracts]]
+name = "The Front desk imports one way"
+type = "layers"
+containers = ["voicewell.front_desk"]
+exhaustive = true
+layers = ["trials", "faked", "command", "main", "website", "sessions", "credits | groups | accounts", "database"]
+
+[[tool.importlinter.contracts]]
+name = "What decides on a session waits for nothing"
+type = "layers"
+containers = ["voicewell.front_desk.sessions"]
+exhaustive = true
+layers = ["working", "kept", "life | cloudflare"]
+
+[[tool.importlinter.contracts]]
+name = "A session imports one way"
+type = "layers"
+containers = ["voicewell.session"]
+exhaustive = true
+layers = ["main", "phones | group_voices", "bubbles", "transcript", "hearing", "config | watcher"]
+
+[[tool.importlinter.contracts]]
+name = "What is shared imports one way"
+type = "layers"
+containers = ["voicewell.shared"]
+exhaustive = true
+layers = ["desk_link", "home_shelf | settings | wire", "clock | languages"]
+
+[[tool.importlinter.contracts]]
+name = "The Benchmark imports one way"
+type = "layers"
+containers = ["voicewell.benchmark"]
+exhaustive = true
+layers = ["command", "run", "viewer", "parts", "fitting", "scoring | stored_outputs", "test_set", "mac"]
+
+[[tool.importlinter.contracts]]
+name = "The two benchmarks share only what each answers for itself"
+type = "layers"
+containers = ["voicewell.benchmark.parts"]
+exhaustive = true
+layers = ["diarization | translation", "part", "metric"]
+
+[[tool.importlinter.contracts]]
+name = "No deployed program loads a fake"
+type = "forbidden"
+source_modules = [
+    "voicewell.front_desk.main",
+    "voicewell.front_desk.command",
+    "voicewell.session.main",
+    "voicewell.gpus.command",
+]
+forbidden_modules = ["voicewell.**.fake", "voicewell.shared.clock.stepped"]

@@ -1,12 +1,187 @@
 {
-  "vcs": { "enabled": true, "clientKind": "git", "useIgnoreFile": true },
-  "formatter": { "indentStyle": "space", "lineWidth": 120 },
+  "vcs": {
+    "enabled": true,
+    "clientKind": "git",
+    "useIgnoreFile": true
+  },
+  "formatter": {
+    "indentStyle": "space",
+    "lineWidth": 120
+  },
   "linter": {
     "rules": {
       "preset": "recommended",
-      "complexity": { "noExcessiveCognitiveComplexity": "error", "useMaxParams": "error" },
-      "suspicious": { "noImportCycles": { "level": "error", "options": { "ignoreTypes": false } }, "noSkippedTests": "error", "noUnusedExpressions": "error" },
-      "nursery": { "noFloatingPromises": "error", "noUnsafeTypeAssertion": "error" }
+      "complexity": {
+        "noExcessiveCognitiveComplexity": "error",
+        "useMaxParams": "error"
+      },
+      "style": {
+        "noRestrictedImports": {
+          "level": "error",
+          "options": {
+            "paths": {
+              "vitest": {
+                "importNames": ["vi"],
+                "message": "Hand in the port's one fake"
+              }
+            }
+          }
+        }
+      },
+      "suspicious": {
+        "noEmptyBlockStatements": "error",
+        "noImportCycles": {
+          "level": "error",
+          "options": {
+            "ignoreTypes": false
+          }
+        },
+        "noSkippedTests": "error",
+        "noUnusedExpressions": "error",
+        "useExpect": "error"
+      },
+      "nursery": {
+        "noFloatingPromises": "error",
+        "noUnsafeTypeAssertion": "error"
+      }
     }
-  }
+  },
+  "overrides": [
+    {
+      "includes": [
+        "**/phone_page/page/src/**",
+        "!**/phone_page/page/src/world/world.ts",
+        "!**/phone_page/page/src/world/phone_connections.ts",
+        "!**/phone_page/page/src/world/clock.ts"
+      ],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedGlobals": {
+              "level": "error",
+              "options": {
+                "deniedGlobals": {
+                  "setTimeout": "Read the time from the page's clock, world/clock.ts",
+                  "setInterval": "Read the time from the page's clock, world/clock.ts",
+                  "clearTimeout": "Read the time from the page's clock, world/clock.ts",
+                  "clearInterval": "Read the time from the page's clock, world/clock.ts",
+                  "requestAnimationFrame": "Read the time from the page's clock, world/clock.ts",
+                  "cancelAnimationFrame": "Read the time from the page's clock, world/clock.ts",
+                  "requestIdleCallback": "Read the time from the page's clock, world/clock.ts",
+                  "cancelIdleCallback": "Read the time from the page's clock, world/clock.ts",
+                  "queueMicrotask": "Read the time from the page's clock, world/clock.ts",
+                  "performance": "Read the time from the page's clock, world/clock.ts",
+                  "Date": "Read the time from the page's clock, world/clock.ts",
+                  "navigator": "Reach the browser through world/world.ts",
+                  "location": "Reach the browser through world/world.ts",
+                  "history": "Reach the browser through world/world.ts",
+                  "localStorage": "Reach the browser through world/world.ts",
+                  "sessionStorage": "Reach the browser through world/world.ts",
+                  "indexedDB": "Reach the browser through world/world.ts",
+                  "caches": "Reach the browser through world/world.ts",
+                  "cookieStore": "Reach the browser through world/world.ts",
+                  "fetch": "Reach the browser through world/world.ts",
+                  "XMLHttpRequest": "Reach the browser through world/world.ts",
+                  "WebSocket": "Reach the browser through world/world.ts",
+                  "EventSource": "Reach the browser through world/world.ts",
+                  "BroadcastChannel": "Reach the browser through world/world.ts",
+                  "AudioContext": "Reach the browser through world/world.ts",
+                  "AudioWorkletNode": "Reach the browser through world/world.ts",
+                  "MediaRecorder": "Reach the browser through world/world.ts",
+                  "Notification": "Reach the browser through world/world.ts",
+                  "open": "Reach the browser through world/world.ts",
+                  "alert": "Reach the browser through world/world.ts",
+                  "confirm": "Reach the browser through world/world.ts",
+                  "prompt": "Reach the browser through world/world.ts",
+                  "window": "Reach the browser through world/world.ts",
+                  "self": "Reach the browser through world/world.ts",
+                  "globalThis": "Reach the browser through world/world.ts"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "includes": ["**/phone_page/page/src/core/**"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "patterns": [
+                  {
+                    "group": ["../**", "!../world/read", "!../world/front_desk_asks", "!../world/session_messages"],
+                    "message": "Move what both need to a folder they share"
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "includes": ["**/phone_page/page/src/look/**", "**/phone_page/page/src/world/**"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "patterns": [
+                  {
+                    "group": ["../**", "!../look/**", "!../world/**", "!../core/**"],
+                    "message": "Move what both need to a folder they share"
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "includes": ["**/phone_page/page/src/parts/**", "**/phone_page/page/src/account/**"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "patterns": [
+                  {
+                    "group": ["../**", "!../look/**", "!../world/**", "!../core/**", "!../parts/**"],
+                    "message": "Move what both need to a folder they share"
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "includes": ["**/phone_page/page/src/start/**", "**/phone_page/page/src/session/**"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "patterns": [
+                  {
+                    "group": ["../**", "!../look/**", "!../world/**", "!../core/**", "!../parts/**", "!../account/**"],
+                    "message": "Move what both need to a folder they share"
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    }
+  ]
 }

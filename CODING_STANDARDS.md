@@ -45,8 +45,8 @@ Write each breach you find in the pull request. If an earlier one lists the same
 **11. Decide in a functional core, and act in a thin shell.** On the Phone page, pure code turns messages and taps into what to show and do, and the views only draw it and report taps. Rules in pure code can be read and tested without a browser.
 *Breach:* a view that decides what to ask for, or when.
 
-**12. Write comments for what the code can't say.** An interface comment says what callers may rely on, and when it fails, never how it works. An inside comment says why, in a line. A tuned number says how it was measured, or that it was guessed. If a promise can't be short, reshape the module. A change in behaviour changes its comment too.
-*Breach:* a comment that retells the code, repeats a constant's value or is no longer true.
+**12. Write no comments.** A decision goes in an ADR of at most 250 words. Code that needs an excuse gets fixed.
+*Breach:* a comment; a description of a function, class or file.
 
 **13. Use a token for the job it names.** A value in the Phone page's look comes from the token in `phone_page/page/src/look/tokens.css` named for that job, so that changing one job changes only that job. A job with no token gets a new one. Google's sign-in button keeps Google's own look.
 *Breach:* a token borrowed because its value happens to match.
@@ -59,4 +59,4 @@ Write each breach you find in the pull request. If an earlier one lists the same
 
 ## Where these come from
 
-Rules 1 to 5, 9 and 12: Ousterhout, *A Philosophy of Software Design*; 1 and 7 also Parnas on information hiding, and 4 Beck and Fowler on YAGNI. Rules 6, 10 and 14: *Software Engineering at Google*, ch. 12 and 13; Beck, *Test Desiderata*; Cockburn, ports and adapters. Rule 8: Minsky. Rule 11: Bernhardt.
+Rules 1 to 5 and 9: Ousterhout, *A Philosophy of Software Design*; 1 and 7 also Parnas on information hiding, and 4 Beck and Fowler on YAGNI. Rules 6, 10 and 14: *Software Engineering at Google*, ch. 12 and 13; Beck, *Test Desiderata*; Cockburn, ports and adapters. Rule 8: Minsky. Rule 11: Bernhardt. Rule 12: Lauren Tan.

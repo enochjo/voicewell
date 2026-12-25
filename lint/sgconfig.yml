@@ -1,4 +1,4 @@
 ruleDirs:
   - patterns
 languageGlobs:
-  tsx: ["**/*.ts"]
+  tsx: ["**/*.ts", "**/*.js", "**/*.mjs"]

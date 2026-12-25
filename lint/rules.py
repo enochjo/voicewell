@@ -4,7 +4,13 @@ from pathlib import PurePath
 
 _WORD = re.compile(r"\w+(?:['’]\w+)*")
 _HASH = re.compile(r"(?:^|\s)#(?:\s|$)")
-_COMMENTS = {".toml": _HASH, ".yml": _HASH, "": _HASH, ".css": re.compile(r"/\*"), ".html": re.compile("<!--")}
+_SLASHES = re.compile(r"(?:^|\s)//(?:\s|$)")
+_COMMENTS = {
+    **dict.fromkeys((".toml", ".yml", ".sh", ""), _HASH),
+    ".jsonc": _SLASHES,
+    ".css": re.compile(r"/\*"),
+    ".html": re.compile("<!--"),
+}
 _QUIETS = re.compile(
     r"per-file-ignores|continue-on-error|\|\| true|set \+e|:\s*\"off\""
     r"|^(?:extend-)?(?:ignore|exclude|unfixable)\s*="
@@ -14,18 +20,16 @@ _QUIETS = re.compile(
 
 
 def is_test(path: PurePath) -> bool:
-    """Whether it's a test, or a fake that tests use."""
     return re.search(r"^test_|^fake\.py$|\.test\.", path.name) is not None
 
 
 def refusals(path: PurePath, body: str) -> Iterator[str]:
-    """What our own rules refuse in a file, each with its line and how to mend it."""
     mark = _COMMENTS.get(path.suffix)
     is_settings = path.suffix in {".toml", ".json", ".jsonc", ".yml", ".ts"} and path.parts[0] in {path.name, ".github"}
     lines = body.splitlines()
     for place, line in enumerate(map(str.strip, lines), 1):
         if mark is not None and mark.search(line):
-            yield f"{path}:{place}: comments: Delete this comment. Say it with a better name or in a document"
+            yield f"{path}:{place}: comments: Delete this comment. Fix what it excuses, or put the decision in a decision record"
         if is_settings and _QUIETS.search(line):
             yield f"{path}:{place}: silencers: This quiets a tool. Mend what it says instead"
     most = 600 if is_test(path) else 400

@@ -18,7 +18,7 @@ jobs:
   tests:
     if: ${{ !github.event.pull_request.draft }}
     runs-on: ubuntu-24.04
-    # A last guard against a run that hangs; scripts/checks/hang_stop.py fails if it could end before the Hang stop.
+    # A last guard against a run that hangs, longer than the Hang stop.
     timeout-minutes: 15
     steps:
       # GitHub checks out the pull request merged into its target, whose first parent is the target's tip.

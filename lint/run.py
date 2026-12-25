@@ -14,7 +14,6 @@ _GENERATED = {"front_desk_asks.ts", "session_messages.ts", "viewer_file.ts", "uv
 
 
 def main() -> int:
-    """Runs every tool and our own rules, and prints what they refuse."""
     paths = _paths()
     with ThreadPoolExecutor() as pool:
         said = (*_ours(paths), *chain.from_iterable(pool.map(_said, _commands(paths))))
@@ -25,6 +24,9 @@ def main() -> int:
 def _commands(paths: list[PurePath]) -> list[list[str]]:
     python = _ending(paths, ".py")
     page = _ending(paths, ".ts", ".tsx")
+    scripts = _ending(paths, ".js", ".mjs")
+    styles = _ending(paths, ".css")
+    shell = [str(path) for path in paths if _is_shell(path)]
     shipped = [path for path in python if not is_test(PurePath(path))]
     node = "node_modules/.bin/"
     biome = [f"{node}biome", "check", "--config-path=lint/biome-settings.json", "--error-on-warnings"]
@@ -35,11 +37,13 @@ def _commands(paths: list[PurePath]) -> list[list[str]]:
         ["mypy", "--config-file=lint/mypy.ini", *python],
         ["lint-imports", "--config=lint/import-linter.toml", "--no-cache"],
         ["vulture", "--ignore-names=pytest_*", *shipped],
-        [*biome, "--reporter=github", "--max-diagnostics=none", *page, *_ending(paths, ".js", ".mjs", ".css", ".html")],
+        [*biome, "--reporter=github", "--max-diagnostics=none", *page, *scripts, *styles, *_ending(paths, ".html")],
         [f"{node}tsc", "--build", "--force"],
         knip,
-        [f"{node}jscpd", "--reporters=console", "--exit-code=1", *python, *page, *_ending(paths, ".css")],
-        [f"{node}ast-grep", "scan", "--config=lint/sgconfig.yml", "--report-style=short", *python, *page],
+        [f"{node}jscpd", "--reporters=console", "--exit-code=1", *python, *page, *styles],
+        [f"{node}ast-grep", "scan", "--config=lint/sgconfig.yml", "--report-style=short", *python, *page, *scripts],
+        [f"{node}stylelint", "--config=lint/stylelint.json", "--config-basedir=.", "--formatter=unix", *styles],
+        ["shellcheck", "--external-sources", "--format=gcc", *shell],
     ]
 
 
@@ -48,6 +52,13 @@ def _paths() -> list[PurePath]:
     listed = subprocess.run(command, cwd=_TOP, check=True, capture_output=True, text=True).stdout
     paths = [PurePath(name) for name in sorted(set(listed.split("\0"))) if (_TOP / name).is_file()]
     return [path for path in paths if path.name not in _GENERATED]
+
+
+def _is_shell(path: PurePath) -> bool:
+    if path.suffix:
+        return path.suffix == ".sh"
+    with (_TOP / path).open("rb") as file:
+        return re.match(rb"#!.*\b(?:ba|z)?sh\b", file.readline()) is not None
 
 
 def _ending(paths: list[PurePath], *endings: str) -> list[str]:

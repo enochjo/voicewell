@@ -1,8 +1,0 @@
-id: failures.ts
-language: Tsx
-severity: error
-message: This failure is dropped. Say what happens then
-rule:
-  kind: statement_block
-  regex: '^\{\s*\}$'
-  inside: { kind: catch_clause }

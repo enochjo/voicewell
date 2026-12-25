@@ -58,8 +58,8 @@
     {
       "includes": ["phone_page/page/src/**"],
       "linter": { "rules": { "style": { "noInlineStyles": "error", "noMagicNumbers": "error" } } },
-      // No word the page shows is written with an ellipsis, and its code pins nothing and makes nothing scroll in a box.
-      "plugins": ["./scripts/checks/phone_page_words.grit", "./scripts/checks/phone_page_edge_to_edge.grit"]
+      // Its code pins nothing and makes nothing scroll in a box.
+      "plugins": ["./scripts/checks/phone_page_edge_to_edge.grit"]
     },
     // Inside the Page, its folders say who may use what; @public still marks what tests and other programs may use.
     {
