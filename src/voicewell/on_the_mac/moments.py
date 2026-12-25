@@ -14,17 +14,16 @@ PICTURES = Path("phone_page/pictures")
 ANN = "ann"
 GROUP = "Book club"
 KOREAN = "kor_Hang"
+ENGLISH = "eng_Latn"
 SAID = (
     ("Ann", "good morning everyone, shall we start?"),
     ("Bob", "yes, I think we are all here."),
     ("Ann", "the train was late again this morning."),
 )
-EVERYONE_SAID = (
+SAID_AT_LENGTH = (
     ("Ann", "good morning everyone, shall we start?"),
     ("Bob", "yes, I think we are all here."),
     ("Cho", "almost, Dana is parking the car."),
-)
-THEN_SAID_AT_LENGTH = (
     ("Ann", "then let us begin with the book."),
     ("Bob", "I finished it on the train yesterday."),
     (
@@ -71,10 +70,11 @@ THEN_SAID_AT_LENGTH = (
     ("Bob", "I can bring both."),
     ("Ann", "perfect, thank you Bob."),
     ("Cho", "who is choosing the next book?"),
+)
+THEN_SAID = (
     ("Bob", "it is my turn, I believe."),
     ("Ann", "then surprise us again."),
 )
-SAID_AT_LENGTH_WITHIN = 180
 MANY_GROUPS = (
     "Family",
     "Work",
@@ -145,17 +145,21 @@ async def _in_session(voicewell: ServedVoicewell, iphone: IPhone) -> AsyncIterat
 
 @asynccontextmanager
 async def _long_session(voicewell: ServedVoicewell, iphone: IPhone) -> AsyncIterator[None]:
-    async with _joined(voicewell, iphone):
-        for speaker, words in EVERYONE_SAID:
-            voicewell.says(speaker, words)
-        await iphone.sees(EVERYONE_SAID[-1][1])
+    host = voicewell.someone("host")
+    await host.signs_in()
+    host_key, started = await host.starts(await host.makes(GROUP))
+    async with host.joins(host_key, ENGLISH) as hosts_phone:
+        await voicewell.says_at_once(SAID_AT_LENGTH, hosts_phone)
+        await opens(voicewell, iphone, f"/#key={started.guest_key}")
+        await iphone.taps("Join session")
+        await iphone.sees(SAID_AT_LENGTH[-1][1])
         await iphone.taps("Name Voice 1")
         await iphone.taps("Their name")
         await iphone.types("Ann")
         await iphone.taps("Save")
-        for speaker, words in THEN_SAID_AT_LENGTH:
+        for speaker, words in THEN_SAID:
             voicewell.says(speaker, words)
-        await iphone.sees(THEN_SAID_AT_LENGTH[-1][1], within=SAID_AT_LENGTH_WITHIN)
+        await iphone.sees(THEN_SAID[-1][1])
         yield
 
 
