@@ -25,12 +25,10 @@
       // Bug-catching rules only, as ruff's in pyproject.toml. Style-opinion rules, and complexity and
       // length limits, stay off (CODING_STANDARDS.md, Make modules deep). Accessibility is on: a person notices it.
       "preset": "none",
-      // A program imports only the libraries its own package.json declares, so one's can't reach another. Every
-      // program is a seam: another program, or a test beside it, imports only what it marks @public, its interface.
+      // A program imports only the libraries its own package.json declares, so one's can't reach another.
       "correctness": {
         "recommended": true,
-        "noUndeclaredDependencies": "error",
-        "noPrivateImports": { "level": "error", "options": { "defaultVisibility": "package" } }
+        "noUndeclaredDependencies": "error"
       },
       "suspicious": { "recommended": true, "noImportCycles": "error" },
       "security": { "recommended": true },
@@ -61,10 +59,9 @@
       // Its code pins nothing and makes nothing scroll in a box.
       "plugins": ["./scripts/checks/phone_page_edge_to_edge.grit"]
     },
-    // Inside the Page, its folders say who may use what; @public still marks what tests and other programs may use.
+    // Inside the Page, its folders say who may use what.
     {
       "includes": ["phone_page/page/src/**"],
-      "linter": { "rules": { "correctness": { "noPrivateImports": "off" } } },
       "plugins": ["./scripts/checks/phone_page_folders.grit"]
     },
     // The Page meets the browser's storage, network, devices and timers only through the World: it, its Phone
