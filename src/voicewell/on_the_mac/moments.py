@@ -133,7 +133,9 @@ async def _start(voicewell: ServedVoicewell, iphone: IPhone) -> AsyncIterator[No
 
 @asynccontextmanager
 async def _in_session(voicewell: ServedVoicewell, iphone: IPhone) -> AsyncIterator[None]:
-    async with _joined(voicewell, iphone):
+    async with _start(voicewell, iphone):
+        await iphone.taps("Start session")
+        await iphone.taps("Join session")
         key = await copies_key(voicewell, iphone)
         async with voicewell.someone("bob").joins(key, KOREAN):
             await iphone.sees("Someone joined")
@@ -160,15 +162,6 @@ async def _long_session(voicewell: ServedVoicewell, iphone: IPhone) -> AsyncIter
         for speaker, words in THEN_SAID:
             voicewell.says(speaker, words)
         await iphone.sees(THEN_SAID[-1][1])
-        yield
-
-
-@asynccontextmanager
-async def _joined(voicewell: ServedVoicewell, iphone: IPhone) -> AsyncIterator[None]:
-    async with _start(voicewell, iphone):
-        await iphone.taps("Start session")
-        await iphone.taps("Join session")
-        await iphone.sees("Copy link")
         yield
 
 
