@@ -13,6 +13,7 @@ import {
   bookClub,
   bubbleOf,
   conversationOf,
+  coveredOn,
   doneWithBytes,
   dropped,
   endIt,
@@ -30,6 +31,7 @@ import {
   inviteOn,
   languagesTold,
   letInAgain,
+  mayJoinOn,
   memberOn,
   menuOn,
   micLineOn,
@@ -59,7 +61,11 @@ describe("Inviting people", () => {
 
     expect(inviteOn(hostStarting().page).link).toBeNull();
     for (const page of [hostStartingUp().page, hostJoining().page, hostInSession().page, guests, over]) {
-      expect(inviteOn(page)).toMatchObject({ link: inviteLink, over: page === over });
+      expect(inviteOn(page)).toMatchObject({
+        link: inviteLink,
+        over: page === over,
+        sends: page === over ? null : inviteLink,
+      });
     }
   });
 
@@ -101,6 +107,7 @@ describe("Becoming a member", () => {
     expect(memberOn(tapped.page)?.kind).toBe("asking");
     expect(memberOn(joined)).toEqual({ kind: "member", note: expect.stringContaining("Book club") });
     expect(memberOn(hostInSession().page)).toBeNull();
+    expect([inIt, tapped.page, joined, hostInSession().page].map(mayJoinOn)).toEqual([true, false, false, false]);
   });
 
   test("a session that has ended offers no Guest to become a Member, and leads every Guest to Start", () => {
@@ -131,6 +138,7 @@ describe("Becoming a member", () => {
 
     expect(memberOn(out)?.kind).toBe("offered");
     expect(out.signIn.kind).toBe("signed_out");
+    expect(mayJoinOn(out)).toBe(false);
     expect(pageAfter(signedInWithGoogle(out), tap).effects).toEqual([asking(join)]);
   });
 
@@ -327,6 +335,13 @@ describe("The Menu", () => {
     expect(menuOn(guestChoosing().page)).toBeNull();
     expect(menuOn(over)).toBeNull();
     expect(pageAfter(over, { kind: "menu_pulled", out: false })).toEqual({ page: over, effects: [] });
+  });
+
+  test("the conversation is covered while the Menu is out or a Voice is being named, and not otherwise", () => {
+    const talking = told(hostRecording().page, [bubbleOf(4, 2, ["네"])]).page;
+    const naming = pageAfter(talking, { kind: "circle_tapped", bubble: 4 }).page;
+
+    expect([talking, naming, pulledOut(talking)].map(coveredOn)).toEqual([false, true, true]);
   });
 
   test("a row opens in place of the last, and shuts when tapped again or a language is chosen in it", () => {

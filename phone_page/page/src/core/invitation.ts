@@ -1,5 +1,6 @@
 import type { InvitationHappening } from "./happening";
 import type { Place } from "./place";
+import { startWaitedOn } from "./start_up";
 import { type Handlers, unchanged } from "./step";
 
 export const invitationHandlers: Handlers<InvitationHappening> = {
@@ -23,17 +24,23 @@ export function invitedBy(pageAddress: string): string | null {
 }
 
 interface InviteShown {
+  readonly stands: boolean;
   readonly link: string | null;
   readonly over: boolean;
+  readonly sends: string | null;
   readonly copyLabel: "Copy link" | "Copied";
 }
 
 export function inviteShown(place: Place, pageAddress: string): InviteShown {
   const session = place.kind === "start" ? null : place.kind === "session_ended" ? place.wasIn?.session : place.session;
   const known = typeof session === "object" ? session : null;
+  const link = known === null ? null : linkWith(known.guest_key, pageAddress);
+  const over = place.kind === "session_ended";
   return {
-    link: known === null ? null : linkWith(known.guest_key, pageAddress),
-    over: place.kind === "session_ended",
+    stands: known !== null || startWaitedOn(place),
+    link,
+    over,
+    sends: over ? null : link,
     copyLabel: "copied" in place && place.copied ? "Copied" : "Copy link",
   };
 }

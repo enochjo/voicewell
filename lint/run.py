@@ -28,6 +28,7 @@ def main() -> int:
 def _commands(paths: list[PurePath]) -> list[list[str]]:
     python = _ending(paths, ".py")
     page = _ending(paths, ".ts", ".tsx")
+    views = [path for path in page if path.startswith(f"{_PAGE}/") and not path.startswith(f"{_PAGE}/core/")]
     scripts = _ending(paths, ".js", ".mjs")
     styles = _ending(paths, ".css")
     shell = [str(path) for path in paths if _is_shell(path)]
@@ -47,6 +48,7 @@ def _commands(paths: list[PurePath]) -> list[list[str]]:
         [f"{node}jscpd", "--reporters=console", "--exit-code=1", *python, *page, *styles],
         [f"{node}ast-grep", "scan", "--config=lint/sgconfig.yml", "--report-style=short", *python, *page, *scripts],
         [f"{node}stylelint", "--config=lint/stylelint.json", "--config-basedir=.", "--formatter=unix", *styles],
+        ["node", "lint/views.mjs", *views],
         ["shellcheck", "--external-sources", "--format=gcc", *shell],
     ]
 

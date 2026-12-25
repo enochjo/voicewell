@@ -1,9 +1,12 @@
+import asyncio
+import itertools
 import json
 import math
 from base64 import b64encode
 
 from voicewell.front_desk.accounts.google import GoogleAccount
 from voicewell.front_desk.faked import Line
+from voicewell.front_desk.groups import GroupId
 from voicewell.front_desk.main import STRIPE_PATH
 from voicewell.front_desk.sessions import OnItsWay, Ready, SessionOver, StartFailed, YourSession
 from voicewell.front_desk.trials.asking import Asking, Host, cents_in, unless_lost
@@ -11,6 +14,7 @@ from voicewell.front_desk.trials.on_a_gpu import MadeUpSession, MadeUpSessions
 from voicewell.front_desk.website import asks
 
 RECEIPT_WITHIN_SECONDS = 120
+READS_FOR_SECONDS = 20
 STRIPES_STANDARD_FEE_CENTS = {500: 45, 1000: 59, 2000: 88, 5000: 175}
 
 
@@ -24,6 +28,8 @@ class Hosts:
         self._luck = sessions.luck
         self._random = sessions.luck.random
         self._invites: list[str] = []
+        self._numbers = itertools.count(1)
+        self._told_they_are_last: set[GroupId] = set()
         self.every = [
             Host(GoogleAccount(f"google-{one}", f"Host {one}", f"host-{one}@voicewell.test"))
             for one in range(self._random.randint(1, 4))
@@ -48,31 +54,35 @@ class Hosts:
                 await self._asking.insisted(asks.REFUND, asks.Refund(host.sign_in))
             if self._invites and self._random.random() < 0.4:
                 await self._visits(host, self._random.choice(self._invites))
-            if self._random.random() < 0.3:
-                await self._removes_someone(host)
+            if self._random.random() < 0.3 and (groups := (await self._asking.account(host)).groups):
+                await self._removes_someone(host, self._random.choice(groups).id)
             await self._starts(host)
 
-    async def _removes_someone(self, host: Host) -> None:
-        members = (await self._asking.account(host)).members
+    async def _removes_someone(self, host: Host, group: GroupId) -> None:
+        members = [each for each in (await self._asking.account(host)).members if each.group == group]
         if not members:
             return
         going = self._random.choice(members)
         does = "leaves" if going.you else f"removes {going.name} from"
-        self._story.tell(f"{host.person.name} {does} Group {going.group}")
-        last = [each for each in members if each.group == going.group] == [going]
-        remove = asks.RemoveMember(host.sign_in, going.group, going.account, group_may_go=last)
+        self._story.tell(f"{host.person.name} {does} Group {group}")
+        last = members == [going]
+        if last:
+            self._told_they_are_last.add(group)
+        await self._clock.sleep(self._random.expovariate(1 / READS_FOR_SECONDS))
+        remove = asks.RemoveMember(host.sign_in, group, going.account, group_may_go=last)
         shown = await self._asking.insisted(asks.REMOVE_MEMBER, remove)
-        left = (
-            [each for each in shown.members if each.group == going.group]
-            if isinstance(shown, asks.AccountShown)
-            else []
-        )
+        left = [each for each in shown.members if each.group == group] if isinstance(shown, asks.AccountShown) else []
         if going in left and (last or left != [going]):
             self._story.fault("someone removed from a Group is still its Member")
+        is_kept = f"Group {group}, " in self._voicewell.owner_runs("voices")
+        if not is_kept and group not in self._told_they_are_last:
+            self._story.fault(f"Group {group} went, and nobody was told they were its last Member")
 
     async def _starts(self, host: Host) -> None:
         while not (groups := (await self._asking.account(host)).groups):
-            await self._asking.asked(asks.MAKE_GROUP, asks.MakeGroup(host.sign_in, f"Group of {host.person.name}"))
+            await self._asking.asked(
+                asks.MAKE_GROUP, asks.MakeGroup(host.sign_in, f"Group {next(self._numbers)} of {host.person.name}")
+            )
         group = self._random.choice(groups)
         key = b64encode(self._random.randbytes(asks.KEY_BYTES)).decode()
         self._story.tell(f"{host.person.name} starts a session for {group.name}")
@@ -147,6 +157,9 @@ class Hosts:
         joined = await self._asking.insisted(asks.BECOME_A_MEMBER, asks.BecomeAMember(host.sign_in, guest_key))
         if isinstance(on, SessionOver | StartFailed) and isinstance(joined, asks.BecameAMember):
             self._story.fault("a Guest told a session was over became a Member of its Group")
+        if isinstance(joined, asks.BecameAMember) and self._random.random() < 0.5:
+            signed_in = [each for each in self.every if each.sign_in]
+            await asyncio.gather(*(self._removes_someone(each, joined.group.id) for each in signed_in))
         await self._asking.insisted(asks.END_OR_CANCEL, asks.EndOrCancel(guest_key))
 
     async def _buys(self, host: Host) -> None:

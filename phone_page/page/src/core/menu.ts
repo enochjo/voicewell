@@ -1,7 +1,8 @@
+import { namingShown } from "./conversation";
 import type { MenuHappening } from "./happening";
 import { nameOf } from "./languages";
 import { micWanted, whereSoundGoes } from "./mic";
-import { type MenuPart, type MenuRow, type Place, rowTapped } from "./place";
+import { type MenuPart, type MenuRow, type Place, type PlaceOf, rowTapped } from "./place";
 import { type Handlers, type Step, unchanged } from "./step";
 
 export const menuShut: MenuPart = { out: false, row: null };
@@ -46,4 +47,22 @@ export function menuShown(place: Place): MenuShown | null {
       : ["language", "mic", "invite", "member"],
     open: place.menu.row,
   };
+}
+
+export function menuIsOut(place: Place): boolean {
+  return menuShown(place)?.out === true;
+}
+
+export interface MenuInSession {
+  readonly place: PlaceOf<"in_session">;
+  readonly shown: MenuShown;
+}
+
+export function menuInSession(place: Place): MenuInSession | null {
+  const shown = menuShown(place);
+  return place.kind === "in_session" && shown !== null ? { place, shown } : null;
+}
+
+export function isCovered(place: Place): boolean {
+  return namingShown(place) !== null || menuIsOut(place);
 }

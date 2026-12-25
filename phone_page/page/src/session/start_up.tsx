@@ -1,6 +1,6 @@
 import { type ReactNode, useRef, useState } from "react";
 import type { Place } from "../core/place";
-import { startUpShown } from "../core/start_up";
+import { startUpFills, startUpShown } from "../core/start_up";
 import { type Arrival, useCameIn } from "../look/hooks/came_in";
 import { useChanged } from "../look/hooks/changed";
 import { useSent } from "../look/hooks/sent";
@@ -30,7 +30,7 @@ function Foot({ place, foldedAway }: { readonly place: Place; readonly foldedAwa
   const held = useRef<HTMLDivElement>(null);
   const words = useRef<HTMLDivElement>(null);
   const label = useRef<HTMLSpanElement>(null);
-  const steps = useFillSteps(startUpShown(place, clock.now())?.kind === "filling", eachFillStep);
+  const steps = useFillSteps(startUpFills(place), eachFillStep);
   const now = startUpShown(place, clock.now() + (steps === 0 ? 0 : fillStep()));
   const waits = now !== null;
   const [shown] = useKeptUntilGone(now);

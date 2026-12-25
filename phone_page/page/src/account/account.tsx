@@ -1,5 +1,5 @@
 import { Fragment, useRef } from "react";
-import { type AccountPanelShown, accountShown } from "../core/account";
+import { type AccountPanelShown, accountShown, type ChosenVoiceShown } from "../core/account";
 import type { AccountRow } from "../core/place";
 import type { SignInState } from "../core/sign_in";
 import { FOLDS, useKeptUntilGone } from "../look/motion";
@@ -109,7 +109,7 @@ function voicesRow(account: AccountPanelShown): RowShown<"voices"> {
   };
 }
 
-function Voices({ account: { voices, chosenVoice } }: { readonly account: AccountPanelShown }) {
+function Voices({ account: { voices } }: { readonly account: AccountPanelShown }) {
   const { happened } = usePage();
   return (
     <RowSays
@@ -124,12 +124,12 @@ function Voices({ account: { voices, chosenVoice } }: { readonly account: Accoun
               <Fragment key={voice.id}>
                 <Choice
                   madeName
-                  is={chosen ? "chosen" : "another"}
+                  is={chosen === null ? "another" : "chosen"}
                   onClick={() => happened({ kind: "voice_tapped", voice })}
                 >
                   {voice.name}
                 </Choice>
-                {chosen && chosenVoice !== null ? <ChosenVoice chosen={chosenVoice} /> : null}
+                {chosen === null ? null : <ChosenVoice chosen={chosen} />}
               </Fragment>
             ))}
           </Choices>
@@ -139,11 +139,7 @@ function Voices({ account: { voices, chosenVoice } }: { readonly account: Accoun
   );
 }
 
-function ChosenVoice({
-  chosen: { line, note, claim, ready },
-}: {
-  readonly chosen: NonNullable<AccountPanelShown["chosenVoice"]>;
-}) {
+function ChosenVoice({ chosen: { line, note, claim, ready } }: { readonly chosen: ChosenVoiceShown }) {
   const { happened } = usePage();
   const offered = useRef<HTMLDivElement>(null);
   useBroughtIntoView(offered, true);

@@ -47,6 +47,10 @@ function isHosts(session: StartingUp["session"]): boolean {
   return typeof session === "string" ? session === "start_tap" : session.hosting;
 }
 
+export function startUpFills(place: Place): boolean {
+  return startUpShown(place, 0)?.kind === "filling";
+}
+
 export function startWaitedOn(place: Place): boolean {
   return startUpShown(place, 0) !== null;
 }

@@ -1,0 +1,17 @@
+id: views.decide
+language: Tsx
+severity: error
+message: This view works out a decision from what the core shows. Add a function to core/ that says it
+files: ["phone_page/page/src/**"]
+ignores: ["phone_page/page/src/core/**"]
+rule:
+  kind: binary_expression
+  all:
+    - has: { field: operator, regex: "^([!=]==?|[<>]=?)$" }
+    - has:
+        kind: member_expression
+        has:
+          field: object
+          stopBy: { not: { kind: member_expression } }
+          kind: call_expression
+          has: { field: function, kind: identifier, regex: Shown$ }

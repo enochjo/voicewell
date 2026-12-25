@@ -2,7 +2,6 @@ import { memo, useRef } from "react";
 import { encode } from "uqr";
 import { inviteShown } from "../core/invitation";
 import type { Place } from "../core/place";
-import { startWaitedOn } from "../core/start_up";
 import { useChanged } from "../look/hooks/changed";
 import { timed } from "../look/motion";
 import { QuietButton } from "../parts/parts";
@@ -14,7 +13,7 @@ import "./invitation.css";
 
 export function Invitation({ place }: { readonly place: Place }) {
   const { world } = usePage();
-  if (inviteShown(place, world.opening.address).link === null && !startWaitedOn(place)) {
+  if (!inviteShown(place, world.opening.address).stands) {
     return null;
   }
   return (
@@ -32,11 +31,11 @@ const GREYS = timed("--motion-over", "gently");
 
 export function InviteLink({ place }: { readonly place: Place }) {
   const { happened, world } = usePage();
-  const { link, over, copyLabel } = inviteShown(place, world.opening.address);
+  const { link, over, sends, copyLabel } = inviteShown(place, world.opening.address);
   const drawn = useRef<HTMLDivElement>(null);
   useChanged(drawn, { look: "opacity", ...GREYS }, over);
   const tapped = (kind: "share_link_tapped" | "copy_link_tapped") =>
-    link === null || over ? null : () => happened({ kind, link });
+    sends === null ? null : () => happened({ kind, link: sends });
   return (
     <div className={over ? "invite-link over" : "invite-link"} inert={over} ref={drawn}>
       <QrCode link={link} />

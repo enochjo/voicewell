@@ -1,6 +1,6 @@
 import { type ReactNode, useRef, useState } from "react";
 import { conversationOn, namingShown } from "../core/conversation";
-import { menuShown } from "../core/menu";
+import { isCovered, menuIsOut } from "../core/menu";
 import type { Place, PlaceOf } from "../core/place";
 import { startWaitedOn } from "../core/start_up";
 import { useChanged } from "../look/hooks/changed";
@@ -24,8 +24,9 @@ export function Session({ place }: { readonly place: Exclude<Place, PlaceOf<"sta
   const { happened } = usePage();
   const session = useRef<HTMLElement>(null);
   const naming = namingShown(place);
-  const menuOut = menuShown(place)?.out === true;
-  const dimming = useDimming(naming !== null || menuOut);
+  const menuOut = menuIsOut(place);
+  const covered = isCovered(place);
+  const dimming = useDimming(covered);
   const [card, cardGone] = useKeptUntilGone(naming);
   const [menuOver, menuGone] = useKeptUntilGone(menuOut || null);
   const under = card !== null || menuOver !== null;
@@ -53,7 +54,7 @@ export function Session({ place }: { readonly place: Exclude<Place, PlaceOf<"sta
         </BelowInvitation>
       </main>
       <Veil
-        shows={naming !== null || menuOut}
+        shows={covered}
         tapped={() => happened(naming === null ? { kind: "menu_pulled", out: false } : { kind: "naming_shut" })}
         veil={dimming.veil}
       />

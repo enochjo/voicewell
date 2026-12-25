@@ -29,7 +29,7 @@ export function Start({ place }: { readonly place: PlaceOf<"start"> }) {
             <SentenceLine>anyone, reading in </SentenceLine>
           ) : (
             <SentenceLine>
-              <Pick madeName open={open !== null && open === opens} onClick={groupTapped}>
+              <Pick madeName open={group.open} onClick={groupTapped}>
                 {group.name}
               </Pick>
               {", reading in "}

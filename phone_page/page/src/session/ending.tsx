@@ -71,7 +71,7 @@ function HostsEnding({ place, session, comes, toTheEnd }: EndingGiven) {
             {line}
             {receipt === null ? null : <Told receipt={receipt} />}
           </div>
-          {receipt === null || receipt.came === null ? null : <ReceiptPaper receipt={receipt.came} />}
+          {receipt?.came ? <ReceiptPaper receipt={receipt.came} /> : null}
         </div>
       </div>
       <div className="ended-foot">

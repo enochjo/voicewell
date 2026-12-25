@@ -54,7 +54,7 @@ describe("Start", () => {
     const { page } = signedInAsSam({}, { lastStart });
 
     expect(startOn(page)).toEqual({
-      group: { name: "Book club", opens: "groups" },
+      group: { name: "Book club", opens: "groups", open: false },
       speaks: "한국어",
       problem: null,
       button: { kind: "start", ready: true },
@@ -132,6 +132,16 @@ describe("Start", () => {
     expect(atStart(refund)).toMatchObject({ open: "account", row: "refund" });
     expect(atStart(tappedRow(refund, "refund").page)).toMatchObject({ open: "account", row: null });
     expect(atStart(pageAfter(refund, { kind: "sign_out_tapped" }).page).open).toBeNull();
+    const groupOpenAfter = (...panels: readonly StartOpen[]) =>
+      startOn(
+        panels.reduce<WholePage>((page, opens) => pageAfter(page, { kind: "panel_tapped", opens }).page, samsPage()),
+      ).group?.open;
+    expect([groupOpenAfter(), groupOpenAfter("groups"), groupOpenAfter("groups", "members")]).toEqual([
+      false,
+      true,
+      true,
+    ]);
+    expect(groupOpenAfter("languages")).toBe(false);
   });
 
   test("the Account opens on what it holds now, not when the page opened", () => {
@@ -444,7 +454,7 @@ describe("The Front desk out of reach", () => {
     expect(effects).toContainEqual({ kind: "later", seconds: 3, happening: unanswered });
     const button = { kind: "start", ready: false };
     expect(startOn(page)).toEqual({
-      group: { name: something, opens: null },
+      group: { name: something, opens: null, open: false },
       speaks: "English",
       problem: null,
       button,

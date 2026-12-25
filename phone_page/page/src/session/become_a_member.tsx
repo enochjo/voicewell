@@ -1,4 +1,4 @@
-import { membershipOffer, membershipShown } from "../core/membership";
+import { mayBecomeAMember, membershipOffer, membershipShown } from "../core/membership";
 import type { PlaceOf } from "../core/place";
 import { GoogleButton, MainButton } from "../parts/parts";
 import { RowSays } from "../parts/rows";
@@ -10,7 +10,7 @@ export function BecomeAMember({ place }: { readonly place: PlaceOf<"in_session">
   if (shown === null) {
     return null;
   }
-  const ready = signIn.kind === "signed_in" && shown.kind !== "asking";
+  const ready = mayBecomeAMember(place, signIn);
   return (
     <RowSays line={membershipOffer} note={shown.note}>
       {shown.kind === "member" ? null : signIn.kind === "signed_out" ? (

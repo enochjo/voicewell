@@ -212,18 +212,19 @@ export interface AccountPanelShown {
     readonly button: { readonly says: string; readonly ready: boolean } | null;
   };
   readonly voices: readonly GroupsVoicesShown[];
-  readonly chosenVoice: {
-    readonly line: string;
-    readonly note: string | null;
-    readonly claim: string | null;
-    readonly ready: boolean;
-  } | null;
   readonly deletion: { readonly note: string | null; readonly ready: boolean };
+}
+
+export interface ChosenVoiceShown {
+  readonly line: string;
+  readonly note: string | null;
+  readonly claim: string | null;
+  readonly ready: boolean;
 }
 
 interface GroupsVoicesShown {
   readonly group: Group;
-  readonly voices: readonly { readonly voice: VoiceInGroup; readonly chosen: boolean }[];
+  readonly voices: readonly { readonly voice: VoiceInGroup; readonly chosen: ChosenVoiceShown | null }[];
 }
 
 const CLAIMING: Readonly<Record<Whose, { readonly line: string; readonly claim: string | null }>> = {
@@ -232,13 +233,20 @@ const CLAIMING: Readonly<Record<Whose, { readonly line: string; readonly claim: 
   someones: { line: "Someone else said this is their voice.", claim: null },
 };
 
+function chosenShown({ voice, ask }: ChosenVoice): ChosenVoiceShown {
+  return { ...CLAIMING[voice.whose], note: rowSays(ask, "One moment."), ready: ask !== "asking" };
+}
+
 function voicesShown({ groups, voices, chosenVoice }: Account): readonly GroupsVoicesShown[] {
   return groups
     .map((group) => ({
       group,
       voices: voices
         .filter((voice) => voice.group === group.id)
-        .map((voice) => ({ voice, chosen: chosenVoice !== null && isSameVoice(chosenVoice.voice, voice) })),
+        .map((voice) => ({
+          voice,
+          chosen: chosenVoice !== null && isSameVoice(chosenVoice.voice, voice) ? chosenShown(chosenVoice) : null,
+        })),
     }))
     .filter((shown) => shown.voices.length > 0);
 }
@@ -247,7 +255,7 @@ export function accountShown(signIn: SignInState): AccountPanelShown | null {
   if (signIn.kind !== "signed_in") {
     return null;
   }
-  const { credits, receipts, buy_offers: buys, buyNote, buy_terms, refundable, refund, deletion, chosenVoice } = signIn;
+  const { credits, receipts, buy_offers: buys, buyNote, buy_terms, refundable, refund, deletion } = signIn;
   return {
     credits,
     receipts,
@@ -263,14 +271,6 @@ export function accountShown(signIn: SignInState): AccountPanelShown | null {
       button: refundable === null ? null : { says: `Refund ${refundable}`, ready: refund !== "asking" },
     },
     voices: voicesShown(signIn),
-    chosenVoice:
-      chosenVoice === null
-        ? null
-        : {
-            ...CLAIMING[chosenVoice.voice.whose],
-            note: rowSays(chosenVoice.ask, "One moment."),
-            ready: chosenVoice.ask !== "asking",
-          },
     deletion: { note: rowSays(deletion, "Deleting your Account."), ready: deletion !== "asking" },
   };
 }

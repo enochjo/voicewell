@@ -83,8 +83,8 @@ describe("Voices", () => {
   const voicesAfter = (...happenings: readonly Happening[]) => {
     const account = accountOn(onAccount(both, ...happenings).page);
     const listed = account?.voices.map(({ group, voices }) => [group.name, ...voices.map(({ voice }) => voice.name)]);
-    const chosen = account?.voices.flatMap(({ voices }) => voices.filter((one) => one.chosen));
-    return { listed, chosen: chosen?.map(({ voice }) => voice.name), offers: account?.chosenVoice };
+    const chosen = account?.voices.flatMap(({ voices }) => voices.filter((one) => one.chosen !== null));
+    return { listed, chosen: chosen?.map(({ voice }) => voice.name), offers: chosen?.[0]?.chosen ?? null };
   };
 
   test("each Group's voices are listed, and tapping one offers to say it's yours, until it is tapped again", () => {

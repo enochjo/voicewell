@@ -60,7 +60,7 @@ export const startAnswers: AnswerHandlers<"make_group" | "end_or_cancel", Place,
 };
 
 interface StartShown {
-  readonly group: { readonly name: string; readonly opens: StartOpen | null } | null;
+  readonly group: { readonly name: string; readonly opens: StartOpen | null; readonly open: boolean } | null;
   readonly speaks: string;
   readonly problem: string | null;
   readonly button:
@@ -78,7 +78,7 @@ export function startShown(place: PlaceOf<"start">, signIn: SignInState): StartS
     case "checking":
       return {
         ...shown,
-        group: signIn.mark === null ? null : { name: signIn.group?.name ?? "your Group", opens: null },
+        group: signIn.mark === null ? null : { name: signIn.group?.name ?? "your Group", opens: null, open: false },
         button: notReady,
       };
     case "signing_in":
@@ -91,17 +91,11 @@ export function startShown(place: PlaceOf<"start">, signIn: SignInState): StartS
       };
     case "signed_in": {
       const { group } = signIn;
+      const inside = place.open === "new_group" || place.open === "members" ? place.open : "groups";
+      const opens = group === null ? "new_group" : inside;
       return {
         ...shown,
-        group: {
-          name: group?.name ?? "a new Group",
-          opens:
-            group === null
-              ? "new_group"
-              : place.open === "new_group" || place.open === "members"
-                ? place.open
-                : "groups",
-        },
+        group: { name: group?.name ?? "a new Group", opens, open: place.open === opens },
         button: { kind: "start", ready: group !== null && place.speaks !== null && place.cancelling === null },
       };
     }

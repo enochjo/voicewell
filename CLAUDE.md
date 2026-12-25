@@ -3,6 +3,10 @@
 - Test only what your change needs, with `scripts/test <name>…`.
 - See the Phone page with `scripts/picture "<moment>"`.
 
+## Pull requests
+
+Before opening or editing one, read `docs/agents/pull-requests.md`.
+
 ## Agent skills
 
 ### Issue tracker

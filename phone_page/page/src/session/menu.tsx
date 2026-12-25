@@ -1,6 +1,6 @@
 import { type ReactNode, type Ref, useId, useRef, useState } from "react";
 import { creditsRow } from "../account/account";
-import { type MenuShown, menuShown } from "../core/menu";
+import { type MenuInSession, type MenuShown, menuInSession, menuShown } from "../core/menu";
 import type { MenuRow, Place, PlaceOf } from "../core/place";
 import type { SignInState } from "../core/sign_in";
 import { useChanged } from "../look/hooks/changed";
@@ -31,11 +31,6 @@ import "./menu.css";
 const SLIDES = timed("--motion-fold", "let-go");
 const HALFWAY = 0.5;
 
-interface MenuKept {
-  readonly place: PlaceOf<"in_session">;
-  readonly shown: MenuShown;
-}
-
 export function Menu({
   place,
   under,
@@ -52,9 +47,7 @@ export function Menu({
   const whole = useRef<HTMLDivElement>(null);
   const tab = useRef<HTMLButtonElement>(null);
   const now = menuShown(place);
-  const [menu, slidAway] = useKeptUntilGone<MenuKept>(
-    place.kind === "in_session" && now !== null ? { place, shown: now } : null,
-  );
+  const [menu, slidAway] = useKeptUntilGone(menuInSession(place));
   const stands = standsAs(now);
   const out = stands === "out";
   const [lifted, setLifted] = useState(out);
@@ -155,7 +148,7 @@ function MenuCard({
   title,
 }: {
   readonly out: boolean;
-  readonly menu: MenuKept;
+  readonly menu: MenuInSession;
   readonly title: string;
 }) {
   const { happened, signIn } = usePage();

@@ -1,6 +1,7 @@
 import { type AnswerHandlers, type AnswerTo, asking, unreached } from "./front_desk";
 import type { MembershipHappening } from "./happening";
-import type { Membership, Place } from "./place";
+import type { Membership, Place, PlaceOf } from "./place";
+import type { SignInState } from "./sign_in";
 import { type Handlers, type Step, unchanged } from "./step";
 
 export const membershipHandlers: Handlers<MembershipHappening> = {
@@ -57,4 +58,8 @@ export function membershipShown(place: {
     case "member":
       return { kind: "member", note: `You're a Member of ${membership.group}. It's on your Start now.` };
   }
+}
+
+export function mayBecomeAMember({ membership }: PlaceOf<"in_session">, signIn: SignInState): boolean {
+  return signIn.kind === "signed_in" && (membership?.kind === "offered" || membership?.kind === "refused");
 }

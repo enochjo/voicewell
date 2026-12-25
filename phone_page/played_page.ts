@@ -6,8 +6,8 @@ import type { Answered, AnswerTo, Asked, AskName } from "./page/src/core/front_d
 import { inviteShown } from "./page/src/core/invitation";
 import { invitedShown } from "./page/src/core/joining";
 import { type Kept, keeping, keptAfter } from "./page/src/core/kept";
-import { membershipShown } from "./page/src/core/membership";
-import { menuShown } from "./page/src/core/menu";
+import { mayBecomeAMember, membershipShown } from "./page/src/core/membership";
+import { isCovered, menuShown } from "./page/src/core/menu";
 import type { ConversationPart, PlaceOf } from "./page/src/core/place";
 import { problemsShown } from "./page/src/core/problems";
 import { startShown } from "./page/src/core/start";
@@ -224,6 +224,9 @@ export const inviteOn = ({ place }: WholePage): ReturnType<typeof inviteShown> =
 export const menuOn = ({ place }: WholePage) => menuShown(place);
 export const accountOn = ({ signIn }: WholePage) => accountShown(signIn);
 export const memberOn = ({ place }: WholePage) => ("membership" in place ? membershipShown(place) : null);
+
+export const mayJoinOn = (page: WholePage) => mayBecomeAMember(inSession(page), page.signIn);
+export const coveredOn = ({ place }: WholePage) => isCovered(place);
 
 export function statusOn(page: WholePage, at = 0): string | null {
   const shown = startUpOn(page, at);
