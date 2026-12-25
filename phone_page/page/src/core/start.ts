@@ -3,7 +3,7 @@ import { type AnswerHandlers, ASKED_AGAIN_AFTER, type AskEffect, asking, stillUn
 import type { StartHappening } from "./happening";
 import { chooseFirst, spokenOn } from "./languages";
 import type { AtStart, Place, PlaceOf, StartOpen } from "./place";
-import type { SignIn } from "./sign_in";
+import type { SignInState } from "./sign_in";
 import { assertShowing, type Handlers, type Step, unchanged } from "./step";
 
 export function atStart(speaks: string | null, problem: string | null = null): AtStart {
@@ -61,7 +61,7 @@ interface StartShown {
     | { readonly kind: "start"; readonly ready: boolean };
 }
 
-export function startShown(place: PlaceOf<"start">, signIn: SignIn): StartShown {
+export function startShown(place: PlaceOf<"start">, signIn: SignInState): StartShown {
   const shown = {
     speaks: spokenOn(place.speaks),
     problem: place.problem ?? inTheWay(place, signIn),
@@ -92,7 +92,7 @@ export function startShown(place: PlaceOf<"start">, signIn: SignIn): StartShown 
   }
 }
 
-function inTheWay(place: PlaceOf<"start">, signIn: SignIn): string | null {
+function inTheWay(place: PlaceOf<"start">, signIn: SignInState): string | null {
   if (place.cancelling !== null) {
     return "Ending your last session.";
   }
@@ -113,7 +113,7 @@ function inTheWay(place: PlaceOf<"start">, signIn: SignIn): string | null {
   }
 }
 
-export function groupsShown(signIn: SignIn): {
+export function groupsShown(signIn: SignInState): {
   readonly groups: readonly (Group & { readonly chosen: boolean })[];
   readonly making: boolean;
 } {

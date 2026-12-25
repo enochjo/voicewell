@@ -2,7 +2,7 @@ import { type ReactNode, type Ref, useId, useRef, useState } from "react";
 import { creditsRow } from "../account/account";
 import { type MenuShown, menuShown } from "../core/menu";
 import type { MenuRow, Place, PlaceOf } from "../core/place";
-import type { SignIn } from "../core/sign_in";
+import type { SignInState } from "../core/sign_in";
 import { useChanged } from "../look/hooks/changed";
 import { useSent } from "../look/hooks/sent";
 import { TURNS, timed, useFolds, useKeptUntilGone } from "../look/motion";
@@ -202,7 +202,7 @@ function rowOf(
   name: MenuRow | "mic",
   place: PlaceOf<"in_session">,
   { speaks, micOn }: MenuShown,
-  signIn: SignIn,
+  signIn: SignInState,
 ): readonly RowShown<MenuRow | "mic">[] {
   const row = (icon: ReactNode, label: string, end: ReactNode, opens: ReactNode) => [
     { name, icon, label, danger: name === "end", end, opens },

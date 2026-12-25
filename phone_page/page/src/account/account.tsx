@@ -1,6 +1,6 @@
-import { type AccountShown, accountShown } from "../core/account";
+import { type AccountPanelShown, accountShown } from "../core/account";
 import type { AccountRow } from "../core/place";
-import type { SignIn } from "../core/sign_in";
+import type { SignInState } from "../core/sign_in";
 import { FOLDS, useKeptUntilGone } from "../look/motion";
 import { CreditsIcon, PersonIcon, ReceiptIcon, RefundIcon, SignOutIcon, TrashIcon } from "../parts/icons";
 import { DangerButton, QuietButton } from "../parts/parts";
@@ -105,12 +105,12 @@ function receiptRow(receipt: Receipt): RowShown<"receipt"> {
 const DELETING_DOES =
   "Your bought Credits go back to your card. Groups with no other Member go too, with their voices. This can't be undone.";
 
-export function creditsRow(signIn: SignIn): readonly RowShown<"credits">[] {
+export function creditsRow(signIn: SignInState): readonly RowShown<"credits">[] {
   const account = accountShown(signIn);
   return account === null ? [] : [creditsRowOf(account)];
 }
 
-function creditsRowOf(account: AccountShown): RowShown<"credits"> {
+function creditsRowOf(account: AccountPanelShown): RowShown<"credits"> {
   return {
     name: "credits",
     icon: <CreditsIcon />,
@@ -121,7 +121,7 @@ function creditsRowOf(account: AccountShown): RowShown<"credits"> {
   };
 }
 
-function BuyCredits({ account: { buys, buyLine, buyNote } }: { readonly account: AccountShown }) {
+function BuyCredits({ account: { buys, buyLine, buyNote } }: { readonly account: AccountPanelShown }) {
   const { happened } = usePage();
   return (
     <RowSays line={buyLine} note={buyNote}>

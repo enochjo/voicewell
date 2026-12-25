@@ -2,7 +2,7 @@ import type { Bubble, Corrected, SessionLanguages, ToPhone } from "../world/sess
 import type { ConversationHappening } from "./happening";
 import { nameOf } from "./languages";
 import {
-  type Change,
+  type BubbleChange,
   type ConversationPart,
   hasJoined,
   type Naming,
@@ -245,7 +245,7 @@ function voiceShown(named: string | undefined, voice: number, corrected: boolean
   };
 }
 
-function changeMade(before: Bubble, after: Bubble): Change | null {
+function changeMade(before: Bubble, after: Bubble): BubbleChange | null {
   if (before.voice !== after.voice) {
     return { kind: "voice" };
   }

@@ -13,14 +13,14 @@ import { membershipAnswers, membershipHandlers } from "./membership";
 import { menuHandlers } from "./menu";
 import { micHandlers } from "./mic";
 import type { Place } from "./place";
-import type { SignIn } from "./sign_in";
+import type { SignInState } from "./sign_in";
 import { checking, signInHandlers } from "./signing_in";
 import { signedOutOn, startAnswers, startHandlers } from "./start";
 import { assertShowing, type Effect, type Handlers, type SignInStep, type Step, unchanged } from "./step";
 
 export interface WholePage {
   readonly place: Place;
-  readonly signIn: SignIn;
+  readonly signIn: SignInState;
 }
 
 export interface PageStep {
@@ -67,14 +67,14 @@ function placeAfter<Kind extends PlaceHappening["kind"]>(
   kind: Kind,
   place: Place,
   happening: ByKind<PlaceHappening>[Kind],
-  signIn: SignIn,
+  signIn: SignInState,
 ): Step {
   return PLACE_HANDLERS[kind](place, happening, signIn);
 }
 
 function signInAfter<Kind extends SignInHappening["kind"]>(
   kind: Kind,
-  signIn: SignIn,
+  signIn: SignInState,
   happening: ByKind<SignInHappening>[Kind],
 ): SignInStep {
   return signInHandlers[kind](signIn, happening);

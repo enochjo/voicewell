@@ -6,17 +6,21 @@ from concurrent.futures import ThreadPoolExecutor
 from itertools import chain
 from pathlib import Path, PurePath
 
+from lint.between_files import clashes
 from lint.rules import is_test, refusals
 
 _TOP = Path(__file__).resolve().parent.parent
 _COLOUR = re.compile(r"\x1b\[[\d;]*m")
+_PAGE = "phone_page/page/src"
 _LOCK_FILES = {"uv.lock", "package-lock.json"}
 
 
 def main() -> int:
-    paths = _paths()
+    listed = _listed()
+    paths = [path for path in listed if not _is_generated(path)]
+    page = {path: (_TOP / path).read_text() for path in listed if path.is_relative_to(_PAGE)}
     with ThreadPoolExecutor() as pool:
-        said = (*_ours(paths), *chain.from_iterable(pool.map(_said, _commands(paths))))
+        said = (*_ours(paths), *clashes(page), *chain.from_iterable(pool.map(_said, _commands(paths))))
     print(*said or ("Every rule is kept.",), sep="\n")
     return int(bool(said))
 
@@ -47,11 +51,11 @@ def _commands(paths: list[PurePath]) -> list[list[str]]:
     ]
 
 
-def _paths() -> list[PurePath]:
+def _listed() -> list[PurePath]:
     command = ("git", "ls-files", "-z", "--cached", "--others", "--exclude-standard")
     listed = subprocess.run(command, cwd=_TOP, check=True, capture_output=True, text=True).stdout
     paths = [PurePath(name) for name in sorted(set(listed.split("\0"))) if (_TOP / name).is_file()]
-    return [path for path in paths if path.name not in _LOCK_FILES and not _is_generated(path)]
+    return [path for path in paths if path.name not in _LOCK_FILES]
 
 
 def _is_generated(path: PurePath) -> bool:

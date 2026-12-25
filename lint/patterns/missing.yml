@@ -1,0 +1,10 @@
+id: missing.constants
+language: Tsx
+severity: error
+message: A missing list item becomes a constant, which hides that it is missing. Handle what is missing first
+rule:
+  kind: binary_expression
+  all:
+    - has: { field: operator, regex: '^\?\?$' }
+    - has: { field: left, kind: subscript_expression }
+    - has: { field: right, kind: identifier, regex: "^[A-Z][A-Z_]+$" }

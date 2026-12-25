@@ -3,7 +3,7 @@ import { accountAnswers, accountHandlers, accountTold, askingAccount } from "./a
 import { ASKED_AGAIN_AFTER, answerIn, asking, onAnswer, SILENT_AFTER } from "./front_desk";
 import type { SignInHappening } from "./happening";
 import { type Kept, keeping } from "./kept";
-import type { SignIn } from "./sign_in";
+import type { SignInState } from "./sign_in";
 import type { Effect, SignInAnswers, SignInHandlers, SignInStep } from "./step";
 
 const awaitingSilence: Effect = {
@@ -23,7 +23,7 @@ function askingToSignIn(idToken: string, after = 0): Effect {
   return asking({ kind: "sign_in", google_id_token: idToken }, after);
 }
 
-function markHeld(signIn: SignIn): string | null {
+function markHeld(signIn: SignInState): string | null {
   switch (signIn.kind) {
     case "checking":
       return signIn.mark;
@@ -41,7 +41,7 @@ const ANSWERS: SignInAnswers<"see_account" | "sign_in" | keyof typeof accountAns
   sign_in: afterSignIn,
 };
 
-function afterSignIn(signIn: SignIn, answer: AccountShown | null): SignInStep {
+function afterSignIn(signIn: SignInState, answer: AccountShown | null): SignInStep {
   if (answer !== null) {
     return accountTold(signIn, answer);
   }
@@ -96,6 +96,6 @@ export const signInHandlers: SignInHandlers<SignInHappening> = {
   },
 };
 
-function unchanged(signIn: SignIn): SignInStep {
+function unchanged(signIn: SignInState): SignInStep {
   return { signIn, effects: [] };
 }

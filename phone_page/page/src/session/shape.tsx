@@ -73,7 +73,7 @@ export function DashedShape(around: Around) {
 
 function dashesAround(lines: SVGSVGElement, around: BubbleAndCircle): () => void {
   const [ofBubble, ofCircle] = lines.children;
-  const within = tokenNumber("--outline-wide") / 2;
+  const within = Number.parseFloat(getComputedStyle(lines).strokeWidth) / 2;
   const measured = () => {
     const sizes = sizesOf(lines, around);
     const { bubble, circle } = edgesOf(sizes, 0, within);

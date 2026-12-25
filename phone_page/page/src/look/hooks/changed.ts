@@ -1,7 +1,7 @@
 import { type RefObject, useLayoutEffect, useRef } from "react";
 import { type Look, lookOf, type Timed } from "./looks";
 
-interface Change extends Timed {
+interface LookChange extends Timed {
   readonly look: Look;
 }
 
@@ -12,7 +12,7 @@ interface Holding {
 
 export function useChanged(
   element: RefObject<HTMLElement | null>,
-  { look, plays }: Change,
+  { look, plays }: LookChange,
   drawnAs: string | number | boolean,
   there: () => void = () => undefined,
 ): Holding {

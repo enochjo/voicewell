@@ -1,8 +1,8 @@
-import type { AccountShown as AccountTold, EndSessionFirst } from "../world/front_desk_asks";
+import type { AccountShown, EndSessionFirst } from "../world/front_desk_asks";
 import { type AskEffect, asking, unreached } from "./front_desk";
 import type { AccountHappening } from "./happening";
 import { keeping } from "./kept";
-import type { Account, RowAsk, SignIn } from "./sign_in";
+import type { Account, RowAsk, SignInState } from "./sign_in";
 import type { SignInAnswers, SignInHandlers, SignInStep } from "./step";
 
 export const accountHandlers: SignInHandlers<AccountHappening> = {
@@ -48,11 +48,11 @@ export const accountAnswers: SignInAnswers<"buy" | "refund" | "delete_account" |
   }),
 };
 
-type SignedInAs = Extract<SignIn, { readonly kind: "signed_in" }>;
+type SignedInAs = Extract<SignInState, { readonly kind: "signed_in" }>;
 
 function signedIn<Rest extends readonly unknown[]>(
   then: (account: SignedInAs, ...rest: Rest) => SignInStep,
-): (signIn: SignIn, ...rest: Rest) => SignInStep {
+): (signIn: SignInState, ...rest: Rest) => SignInStep {
   return (signIn, ...rest) => {
     if (signIn.kind !== "signed_in") {
       throw new Error(`The page got what comes only while signed in while ${signIn.kind}`);
@@ -62,7 +62,7 @@ function signedIn<Rest extends readonly unknown[]>(
 }
 
 function rowAnswered(row: "refund" | "deletion") {
-  return signedIn((account, answer: AccountTold | EndSessionFirst | null): SignInStep => {
+  return signedIn((account, answer: AccountShown | EndSessionFirst | null): SignInStep => {
     switch (answer?.kind) {
       case undefined:
         return { signIn: { ...account, [row]: "unreached" }, effects: [askingAccount(account.sign_in)] };
@@ -74,7 +74,7 @@ function rowAnswered(row: "refund" | "deletion") {
   });
 }
 
-export function accountTold(signIn: SignIn, answer: AccountTold): SignInStep {
+export function accountTold(signIn: SignInState, answer: AccountShown): SignInStep {
   const { groups } = answer;
   const before = signIn.kind === "signed_in" ? signIn : null;
   return {
@@ -92,7 +92,7 @@ export function accountTold(signIn: SignIn, answer: AccountTold): SignInStep {
   };
 }
 
-export function askedAgain(signIn: SignIn): SignInStep {
+export function askedAgain(signIn: SignInState): SignInStep {
   if (signIn.kind !== "signed_in") {
     return { signIn, effects: [] };
   }
@@ -127,10 +127,10 @@ function rowSays(ask: RowAsk, asking: string): string | null {
   }
 }
 
-export interface AccountShown {
+export interface AccountPanelShown {
   readonly credits: string;
-  readonly receipts: AccountTold["receipts"];
-  readonly buys: AccountTold["buy_offers"];
+  readonly receipts: AccountShown["receipts"];
+  readonly buys: AccountShown["buy_offers"];
   readonly buyLine: string;
   readonly buyNote: string | null;
   readonly refund: {
@@ -141,7 +141,7 @@ export interface AccountShown {
   readonly deletion: { readonly note: string | null; readonly ready: boolean };
 }
 
-export function accountShown(signIn: SignIn): AccountShown | null {
+export function accountShown(signIn: SignInState): AccountPanelShown | null {
   if (signIn.kind !== "signed_in") {
     return null;
   }

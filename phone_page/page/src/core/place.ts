@@ -93,9 +93,9 @@ export interface Naming {
   readonly said: string;
 }
 
-type JustCorrected = { readonly correction: number; readonly change: Change };
+type JustCorrected = { readonly correction: number; readonly change: BubbleChange };
 
-export type Change =
+export type BubbleChange =
   | { readonly kind: "voice" }
   | { readonly kind: "words"; readonly words: ReadonlyMap<number, string> };
 

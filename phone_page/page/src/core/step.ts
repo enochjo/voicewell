@@ -5,7 +5,7 @@ import type { AnswerHandlers, AskEffect, AskName } from "./front_desk";
 import type { Connection, Happening } from "./happening";
 import type { KeepEffect } from "./kept";
 import type { Place, PlaceOf } from "./place";
-import type { SignIn } from "./sign_in";
+import type { SignInState } from "./sign_in";
 
 export interface Step {
   readonly place: Place;
@@ -13,19 +13,19 @@ export interface Step {
 }
 
 export type Handlers<Each extends { readonly kind: string }> = {
-  readonly [Kind in keyof ByKind<Each>]: (place: Place, happening: ByKind<Each>[Kind], signIn: SignIn) => Step;
+  readonly [Kind in keyof ByKind<Each>]: (place: Place, happening: ByKind<Each>[Kind], signIn: SignInState) => Step;
 };
 
 export interface SignInStep {
-  readonly signIn: SignIn;
+  readonly signIn: SignInState;
   readonly effects: readonly Effect[];
 }
 
 export type SignInHandlers<Each extends { readonly kind: string }> = {
-  readonly [Kind in keyof ByKind<Each>]: (signIn: SignIn, happening: ByKind<Each>[Kind]) => SignInStep;
+  readonly [Kind in keyof ByKind<Each>]: (signIn: SignInState, happening: ByKind<Each>[Kind]) => SignInStep;
 };
 
-export type SignInAnswers<Name extends AskName> = AnswerHandlers<Name, SignIn, SignInStep, SignedOut>;
+export type SignInAnswers<Name extends AskName> = AnswerHandlers<Name, SignInState, SignInStep, SignedOut>;
 
 export type Effect =
   | AskEffect

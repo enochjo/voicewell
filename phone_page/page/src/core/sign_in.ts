@@ -1,6 +1,6 @@
 import type { AccountShown, Group } from "../world/front_desk_asks";
 
-export type SignIn =
+export type SignInState =
   | {
       readonly kind: "checking";
       readonly mark: string | null;

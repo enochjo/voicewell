@@ -6,8 +6,14 @@ const SPEAKER_COLOURS = ["#2b7bd6", "#8e44ad", "#1e9e5a", "#d68a00", "#c2185b", 
 export const UNSETTLED = "#9aa0aa";
 
 export function speakerColour(speakers: readonly string[], speaker: string | undefined): string {
-  const place = speaker === undefined ? -1 : speakers.indexOf(speaker);
-  return SPEAKER_COLOURS[place % SPEAKER_COLOURS.length] ?? UNSETTLED;
+  if (speaker === undefined || !speakers.includes(speaker)) {
+    return UNSETTLED;
+  }
+  const colour = SPEAKER_COLOURS[speakers.indexOf(speaker) % SPEAKER_COLOURS.length];
+  if (colour === undefined) {
+    throw new Error("A place counted round the speakers' colours has no colour");
+  }
+  return colour;
 }
 
 export function VoiceChip({ voice, colour }: { readonly voice: string; readonly colour: string }) {
