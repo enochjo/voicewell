@@ -1,6 +1,7 @@
-import { type ReactNode, type Ref, useRef } from "react";
+import { type ReactNode, type RefObject, useRef } from "react";
 import { type Arrival, useCameIn } from "../look/hooks/came_in";
 import { timed } from "../look/motion";
+import { DashedShape, InkedShape } from "./shape";
 import "./message.css";
 
 const RISES: Arrival = {
@@ -12,25 +13,36 @@ export function Message({
   circle,
   rises,
   continues = false,
+  whose = "voicewell",
   wide = false,
-  bubble,
+  bubble: outside,
   children,
 }: {
   readonly circle: ReactNode;
   readonly rises: boolean;
   readonly continues?: boolean;
+  readonly whose?: "named" | "unidentified" | "voicewell";
   readonly wide?: boolean;
-  readonly bubble?: Ref<HTMLDivElement>;
+  readonly bubble?: RefObject<HTMLDivElement | null>;
   readonly children: ReactNode;
 }) {
   const message = useRef<HTMLDivElement>(null);
+  const inside = useRef<HTMLDivElement>(null);
+  const bubble = outside ?? inside;
+  const circlePlace = useRef<HTMLDivElement>(null);
   useCameIn(message, rises ? RISES : null);
+  const looks = ["message", whose, continues && "continues", wide && "wide"];
+  const around = { bubble, circlePlace, continues };
   return (
-    <div className={`message${continues ? " continues" : ""}${wide ? " wide" : ""}`} ref={message}>
+    <div className={looks.filter(Boolean).join(" ")} ref={message}>
       <div className="bubble" ref={bubble}>
         {children}
       </div>
-      <div className="circle-place">{circle}</div>
+      <div className="circle-place" ref={circlePlace}>
+        {circle}
+      </div>
+      {whose === "named" ? <InkedShape {...around} /> : null}
+      {whose === "unidentified" ? <DashedShape {...around} /> : null}
     </div>
   );
 }

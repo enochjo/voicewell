@@ -1,0 +1,28 @@
+@import "../look/tokens.css";
+
+.shape {
+  position: absolute;
+  z-index: var(--layer-under);
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+}
+.shape.dashed {
+  fill: none;
+  stroke: var(--outline-ink);
+  stroke-width: var(--outline-wide);
+}
+.shape.inked {
+  --ink-spent: color-mix(in srgb, var(--speaker-fill) var(--speaker-tint), var(--page));
+}
+.ink {
+  stop-color: color-mix(in srgb, var(--speaker-fill) calc(var(--inked) * 100%), var(--ink-spent));
+}
+.ink-spent {
+  stop-color: var(--ink-spent);
+}
+.ink-of-circle {
+  fill: var(--speaker-fill);
+}

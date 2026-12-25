@@ -7,8 +7,10 @@ import { FADES_IN, timed } from "../look/motion";
 import { motionTime } from "../look/token_values";
 import { PersonIcon } from "../parts/icons";
 import { clock } from "../world/clock";
+import { movesPastTheTab } from "./beside_the_tab";
 import { useDrawnBefore } from "./hooks/drawn_before";
 import { useTyped } from "./hooks/typed";
+import { useWhileItStands } from "./hooks/while_it_stands";
 import { Message, VoicewellsBubble } from "./message";
 import { markedAs } from "./session_parts";
 import "./conversation.css";
@@ -20,10 +22,12 @@ export function Conversation({
   readonly conversation: ConversationPart;
   readonly circleTapped: ((bubble: number) => void) | null;
 }) {
+  const feed = useRef<HTMLOListElement>(null);
+  useWhileItStands(movesPastTheTab, feed, true);
   const justSaid = useDrawnBefore();
   const listening = listeningLine(conversation);
   return (
-    <ol className="feed" {...markedAs("conversation")}>
+    <ol className="feed" ref={feed} {...markedAs("conversation")}>
       {listening === null ? null : (
         <li>
           <VoicewellsBubble rises>{listening}</VoicewellsBubble>
@@ -60,7 +64,7 @@ function Said({
   readonly circleTapped: ((bubble: number) => void) | null;
 }) {
   const { id, voice, runs, cue, beneath, notTranslated } = bubble;
-  const look = lookOfVoice(voice);
+  const { whose, look } = drawnFor(voice);
   return (
     <li className={opensRun ? look : `continues ${look}`}>
       <Message
@@ -71,6 +75,7 @@ function Said({
         }
         rises={justSaid}
         continues={!opensRun}
+        whose={whose}
       >
         {voice === null || !opensRun ? null : (
           <div className="speaker">
@@ -91,11 +96,16 @@ function Said({
   );
 }
 
-function lookOfVoice(voice: BubbleShown["voice"]): string {
+function drawnFor(voice: BubbleShown["voice"]): {
+  readonly whose: "named" | "unidentified";
+  readonly look: string;
+} {
   if (voice === null) {
-    return "";
+    return { whose: "unidentified", look: "" };
   }
-  return voice.letter === null ? "unnamed" : `named speaker-${voice.colour}`;
+  return voice.letter === null
+    ? { whose: "unidentified", look: "unnamed" }
+    : { whose: "named", look: `speaker-${voice.colour}` };
 }
 
 function VoicesCircle({

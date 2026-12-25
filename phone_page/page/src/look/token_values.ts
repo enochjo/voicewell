@@ -27,6 +27,9 @@ export type MotionToken =
   | "--motion-go"
   | "--motion-glow"
   | "--motion-fade-in"
+  | "--motion-nears"
+  | "--motion-dashes-wait"
+  | "--motion-dashes-even"
   | "--motion-typing-letter"
   | "--motion-typing-catch-up";
 

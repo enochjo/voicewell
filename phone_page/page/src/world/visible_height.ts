@@ -22,13 +22,24 @@ export function followVisibleHeight(): void {
 }
 
 export function whenItsEndMoves(elements: readonly HTMLElement[], then: () => void): () => void {
-  const grew = new ResizeObserver(then);
-  for (const element of elements) {
-    grew.observe(element);
-  }
+  const stopHearing = whenResized(elements, then);
   followers.add(then);
   return () => {
-    grew.disconnect();
+    stopHearing();
     followers.delete(then);
   };
+}
+
+export function whenResized(elements: readonly Element[], then: () => void): () => void {
+  const sized = new ResizeObserver(then);
+  for (const element of elements) {
+    sized.observe(element);
+  }
+  return () => sized.disconnect();
+}
+
+export function whenMotionIsSwitched(then: () => void): () => void {
+  const reduced = matchMedia("(prefers-reduced-motion: reduce)");
+  reduced.addEventListener("change", then);
+  return () => reduced.removeEventListener("change", then);
 }

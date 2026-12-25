@@ -1,4 +1,4 @@
-from voicewell.on_the_mac.iphone import on_the_iphone
+from voicewell.on_the_mac.iphone import FromTheTab, on_the_iphone
 from voicewell.on_the_mac.moments import pictured
 from voicewell.on_the_mac.sessions import played
 
@@ -41,20 +41,27 @@ def test_a_guest_on_the_iphone_joins_a_session_loses_it_gets_back_and_goes_on_to
     assert (session.gpus_rented, session.gpus_kept) == (1, 0)
 
 
-def test_a_long_session_can_be_read_far_from_near_and_beside_the_menus_tab() -> None:
-    message = "although the translation"
-    pictures = on_the_iphone(
-        lambda iphone: pictured(
-            "Long session", iphone, [], [("far-from", message), ("near", message), ("beside", message)]
-        )
-    )
+def test_beside_the_menus_tab_a_named_and_an_unnamed_voices_circle_move_alike_and_words_keep_their_lines() -> None:
+    messages = ("although the translation", "wonderful, because", "that silence")
+    places: tuple[FromTheTab, ...] = ("far-from", "near", "beside")
+    scrolled = [(place, message) for message in messages for place in places]
+    pictures = on_the_iphone(lambda iphone: pictured("Long session", iphone, [], scrolled))
 
-    far, near, beside = ({thing["says"]: thing for thing in shown.things} for shown in pictures.values())
-    for things, least, most in ((far, 200, 320), (near, 60, 140), (beside, -20, 20)):
-        words = next(thing for says, thing in things.items() if says.startswith(message))
-        tab = things["Menu"]
+    lines: dict[str, list[list[float]]] = {message: [] for message in messages}
+    circles: dict[str, list[float]] = {message: [] for message in messages[:2]}
+    for (place, message), picture in zip(scrolled, pictures, strict=True):
+        shown = picture.shown
+        words = next(one for one in shown.things if one["kind"] == "words" and one["says"].startswith(message))
+        tab = next(thing for thing in shown.things if thing["says"] == "Menu")
+        least, most = {"far-from": (200, 320), "near": (60, 140), "beside": (-20, 20)}[place]
         assert least <= words["top"] - (tab["top"] + tab["bottom"]) / 2 <= most
-        assert len(words["lines"]) > 1
         assert min(words["lines"]) > 0
-    assert "Name Ann" in beside
-    assert "Name Voice 2" in beside
+        lines[message].append(words["lines"])
+        if message in circles:
+            above = [one for one in shown.things if one["says"].startswith("Name ") and one["top"] < words["top"]]
+            circles[message].append(max(above, key=lambda one: one["top"])["left"])
+    for far, near, beside in lines.values():
+        assert far == near == beside
+    for rests, partly_drawn_in, drawn_in in circles.values():
+        assert rests > partly_drawn_in > drawn_in
+        assert round(rests - drawn_in) == 14

@@ -1,6 +1,7 @@
 import type { RefObject } from "react";
 import { hear } from "../world/world";
 import type { Pulled, Pulling } from "./hooks/pull";
+import { held } from "./share";
 
 const NEAR_THE_EDGE = 44;
 const PULLS_AFTER = 7;
@@ -43,7 +44,7 @@ export function pullsOn(
       pressing = null;
     } else if (goes === "across") {
       const across = event.clientX - pressing.from.clientX;
-      pressing.pulledTo = Math.max(0, Math.min(1, pressing.shareThen - across / menu.current.offsetWidth));
+      pressing.pulledTo = held(pressing.shareThen - across / menu.current.offsetWidth);
       pulled().moved(pressing.pulledTo);
     }
   };

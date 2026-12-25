@@ -14,13 +14,6 @@
 .unnamed {
   --speaker-ink: var(--dim);
 }
-.unnamed .circle {
-  border: var(--waiting-ring);
-  background: transparent;
-}
-.named .bubble {
-  background: color-mix(in srgb, var(--speaker-fill) var(--speaker-tint), var(--page));
-}
 .speaker-1 {
   --speaker-fill: var(--speaker-1-fill);
   --speaker-ink: var(--speaker-1);

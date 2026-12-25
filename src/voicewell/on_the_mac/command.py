@@ -24,12 +24,12 @@ def main() -> None:
             default=[],
             metavar="WORDS",
             type=partial(_placed, place),
-            help=f"scroll the message with these words until it is {place} the Menu's tab, and picture that",
+            help=f"scroll the Bubble with these words until it is {place} the Menu's tab, and picture that",
         )
     words = parser.parse_args()
     if words.moment in MOMENTS:
         pictures = on_the_iphone(lambda iphone: pictured(words.moment, iphone, words.taps, words.scrolled))
-        print(*(f"{file}\n{file.with_suffix('.json')}" for file in pictures), sep="\n")
+        print(*(f"{one.picture}\n{one.measurements}" for one in pictures), sep="\n")
     elif words.taps or words.scrolled:
         parser.error("a whole session taps and scrolls for itself: name only the session")
     else:

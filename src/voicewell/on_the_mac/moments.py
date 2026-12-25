@@ -3,6 +3,7 @@ import json
 import re
 from collections.abc import AsyncIterator, Callable, Mapping, Sequence
 from contextlib import AbstractAsyncContextManager, asynccontextmanager
+from dataclasses import dataclass
 from decimal import Decimal
 from pathlib import Path
 
@@ -221,16 +222,25 @@ MOMENTS: Mapping[str, Callable[[ServedVoicewell, IPhone], AbstractAsyncContextMa
 }
 
 
+@dataclass(frozen=True)
+class Pictured:
+    picture: Path
+    measurements: Path
+    shown: Shown
+
+
 async def pictured(
     moment: str, iphone: IPhone, taps: Sequence[str], scrolled: Sequence[tuple[FromTheTab, str]]
-) -> Mapping[Path, Shown]:
-    pictures: dict[Path, Shown] = {}
+) -> Sequence[Pictured]:
+    pictures: list[Pictured] = []
 
     async def picture(*names: str) -> None:
         file = PICTURES / ("-".join(re.findall(r"\w+", " ".join([moment, *taps, *names]).lower())) + ".png")
         await iphone.pictured(file)
-        shown = pictures[file] = await voicewell.shown_on(ANN)
-        file.with_suffix(".json").write_text(json.dumps(shown.things, indent=1, ensure_ascii=False) + "\n")
+        shown = await voicewell.shown_on(ANN)
+        measurements = file.with_suffix(".json")
+        measurements.write_text(json.dumps(shown.things, indent=1, ensure_ascii=False) + "\n")
+        pictures.append(Pictured(file, measurements, shown))
 
     async with served(0) as voicewell, MOMENTS[moment](voicewell, iphone):
         for name in taps:

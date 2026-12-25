@@ -53,21 +53,28 @@ def email_of(phone: str) -> str:
     return f"{phone}@voicewell.test"
 
 
-class Thing(TypedDict):
+class _Measured(TypedDict):
     id: str
-    kind: Literal["control", "icon", "surface", "words"]
     says: str
     left: float
     top: float
     right: float
     bottom: float
+
+
+class Words(_Measured):
+    kind: Literal["words"]
     lines: list[float]
+
+
+class Part(_Measured):
+    kind: Literal["control", "icon", "surface"]
 
 
 @dataclass(frozen=True)
 class Shown:
     opened: float
-    things: list[Thing]
+    things: list[Words | Part]
 
 
 @dataclass

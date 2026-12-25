@@ -63,6 +63,16 @@ button.circle::after {
   background: var(--accent);
   color: var(--on-accent);
 }
+.message.unidentified,
+.message.named {
+  position: relative;
+  isolation: isolate;
+}
+.message.unidentified > .bubble,
+.message.named > .bubble,
+.message.unidentified .circle {
+  background: none;
+}
 .voicewell-says {
   display: flex;
   flex-direction: column;

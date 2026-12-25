@@ -166,7 +166,22 @@
   );
 
   --separator-width: 0.5px;
-  --waiting-ring: 1.5px dashed var(--dim);
+  --outline-ink: var(--dim);
+  --outline-wide: 1.5px;
+  --dash-spacing: 7.37px;
+  --dash-gap: 0.44;
+  --near-from: 190px;
+  --near-wholly: 24px;
+  --circle-goes: 14px;
+  --melts: 0.4375;
+  --melts-early: 2.2;
+  --swells-by: 0.25;
+  --swells-along: 0.5625;
+  --ink-from: 0.625;
+  --ink-solid: 0.875;
+  --ink-clear: 1.125;
+  --ink-spreads: 184px;
+  --ink-in-once-melted: 2px;
   --field-line: 1.5px solid var(--separator);
   --field-line-typing: 1.5px solid var(--accent);
 
@@ -273,6 +288,9 @@
   --motion-go: 0.17s;
   --motion-glow: 2s;
   --motion-fade-in: 0.4s;
+  --motion-nears: 0.0488s;
+  --motion-dashes-wait: 0.25s;
+  --motion-dashes-even: 0.4s;
   --motion-typing-letter: 0.02s;
   --motion-typing-catch-up: 0.3s;
 }

@@ -20,7 +20,9 @@ import { DangerButton, LanguageChoices, Switch } from "../parts/parts";
 import { RowSays, type RowShown, Rows } from "../parts/rows";
 import { usePage } from "../world/page_given";
 import { BecomeAMember } from "./become_a_member";
+import { drawsInTo } from "./beside_the_tab";
 import { usePull } from "./hooks/pull";
+import { useWhileItStands } from "./hooks/while_it_stands";
 import { InviteLink } from "./invitation";
 import { pullsOn } from "./pull";
 import type { Dimming } from "./veil";
@@ -69,6 +71,7 @@ export function Menu({
       slidAway();
     }
   });
+  useWhileItStands(drawsInTo, tab, stands !== "leaves");
   usePull(pullsOn, whole, tab, {
     able: !under && stands !== "leaves",
     out,

@@ -5,7 +5,10 @@
       return "control";
     }
     if (element.matches("svg")) {
-      return "icon";
+      return element.matches(".shape") ? null : "icon";
+    }
+    if (element.matches(".bubble, .circle")) {
+      return "surface";
     }
     return /, 0\)$/.test(getComputedStyle(element).backgroundColor) ? null : "surface";
   };
@@ -25,12 +28,12 @@
   const linesOf = (node) => {
     const around = document.createRange();
     around.selectNode(node);
-    return node instanceof Text ? [...around.getClientRects()].map(({ width }) => width) : [];
+    return [...around.getClientRects()].map(({ width }) => width);
   };
   const things = () => {
     const found = [];
     const count = {};
-    const add = (kind, node, says) => {
+    const add = (kind, node, says, measured) => {
       const { left, right, top, bottom } = edgesShown(node);
       const shows = right > left && bottom > top && bottom > -PAGE_STARTS && top < innerHeight + PAGE_STARTS;
       if (kind === "control") {
@@ -40,7 +43,7 @@
         count[kind] = (count[kind] ?? 0) + 1;
         const at = { left, top: top + PAGE_STARTS, right, bottom: bottom + PAGE_STARTS };
         const id = `${kind}-${count[kind]}`;
-        found.push({ id, kind, says: says.replace(/\s+/g, " ").trim().slice(0, 60), ...at, lines: linesOf(node) });
+        found.push({ id, kind, says: says.replace(/\s+/g, " ").trim().slice(0, 60), ...at, ...measured });
       }
     };
     const isDrawn = (element) =>
@@ -54,7 +57,7 @@
       }
       for (const node of element.childNodes) {
         if (node instanceof Text && node.data.trim() !== "") {
-          add("words", node, node.data);
+          add("words", node, node.data, { lines: linesOf(node) });
         }
       }
     }
