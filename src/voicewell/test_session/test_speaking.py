@@ -17,7 +17,7 @@ from voicewell.session.bubbles.translator.fake import FakeTranslator
 from voicewell.session.hearing import Listener
 from voicewell.session.hearing.listener import Heard, SpeakerTurn, Trip, Voiceprint, Window
 from voicewell.session.hearing.listener.fake import FakeListener, Said, sound_at
-from voicewell.session.phones.messages import SessionEnded, ToPhone
+from voicewell.session.phones.messages import Bubble, SessionEnded, ToPhone
 from voicewell.shared.clock.stepped import SettlingLoop, SteppedClock
 from voicewell.shared.desk_link import FrontDesk
 from voicewell.shared.desk_link.fake import FakeFrontDesk
@@ -204,6 +204,18 @@ class TestSpeaking:
             await session.play_for(12)
 
             assert all_words(host) == "good morning everyone shall we start right then"
+
+    @played
+    async def test_a_bubble_loses_no_word_as_those_on_both_sides_of_a_pause_within_it_become_final(self) -> None:
+        script = [Said("Ann", 3.25, "so yes", ROOM), Said("Ann", 5.15, "then we begin with the hall", ROOM)]
+        async with a_session(script) as session:
+            host = await the_host(session)
+            await host.tap(sound_at(script, "host"))
+            await session.play_for(14)
+
+            words_shown = [len(bubble.final) + len(bubble.partial) for bubble in told(host, Bubble)]
+            assert words_shown == sorted(words_shown)
+            assert shown(host) == ["so yes then we begin with the hall"]
 
     @pytest.mark.parametrize("next_at", [4.0, 16.0])
     @played

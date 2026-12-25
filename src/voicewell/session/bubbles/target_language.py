@@ -27,6 +27,7 @@ class BubblesIn:
         self._heard_before: frozenset[int] | None = None
         self._bubbles: dict[int, Bubble] = {}
         self._held: dict[int, tuple[Bubble, Line]] = {}
+        self._untold: dict[int, Bubble] = {}
 
     def read(self, lines_heard: Iterable[int]) -> None:
         if self._heard_before is None:
@@ -59,17 +60,23 @@ class BubblesIn:
             if bubble is None:
                 return
         bubble.hear(line)
+        self._untold[bubble.id] = bubble
         if bubble.lines:
-            self._changed(bubble)
+            self._maybe_ask(bubble)
         else:
             del self._bubbles[bubble.id]
-            self._show(BubblesChanged(self._language, (), (BubbleGone(bubble.id, None),), correction=False))
 
     def heard_to(self, moment: float) -> None:
         for bubble in self._bubbles.values():
             held = [line.ends_at for holder, line in self._held.values() if holder is bubble]
             if bubble.open and moment - max([bubble.ends_at, *held]) >= self._entries.bubble_pause_seconds:
                 self._end(bubble)
+        untold, self._untold = self._untold, {}
+        for bubble in untold.values():
+            if bubble.lines:
+                self._tell(bubble)
+            else:
+                self._show(BubblesChanged(self._language, (), (BubbleGone(bubble.id, None),), correction=False))
 
     def given(self, moved: SpeechMoved) -> Mapping[int, BubbleNow | BubbleGone]:
         changed: dict[int, BubbleNow | BubbleGone] = {}
@@ -128,7 +135,7 @@ class BubblesIn:
         bubble.open = False
         self._maybe_ask(bubble)
         if self._now(bubble) != shown:
-            self._tell(bubble)
+            self._untold[bubble.id] = bubble
 
     def _make_one(self, voice: int, moved: set[int]) -> Mapping[int, BubbleNow | BubbleGone]:
         changed: dict[int, BubbleNow | BubbleGone] = {}
@@ -156,10 +163,6 @@ class BubblesIn:
             self._maybe_ask(bubble)
             changed[bubble.id] = self._now(bubble)
         return changed
-
-    def _changed(self, bubble: Bubble) -> None:
-        self._maybe_ask(bubble)
-        self._tell(bubble)
 
     def _tell(self, bubble: Bubble) -> None:
         now = self._now(bubble)
@@ -211,4 +214,5 @@ class BubblesIn:
         if translation is not None and (gone or not showed):
             self._asking.unseen(request, translation)
         if not gone:
-            self._changed(bubble)
+            self._maybe_ask(bubble)
+            self._tell(bubble)
