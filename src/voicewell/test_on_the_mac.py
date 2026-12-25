@@ -13,14 +13,14 @@ def test_a_host_whose_iphone_refuses_storage_holds_a_whole_session_with_a_guest(
     assert "Create" in naming
     assert "Copy link" in inviting
     assert "Someone joined, speaking 한국어. It is now translated." in talking
-    assert "good morning." in talking
-    assert "we're here." in talking
+    assert "Good morning." in talking
+    assert "We're here." in talking
     assert "Book club" in menu
     assert "End session" in menu
     assert "Here's your receipt." in receipt
     assert "$5.00" in receipt
-    assert "good morning." in reading_back
-    assert session.other_phone.bubbles == ("[kor_Hang] GOOD MORNING.", "[kor_Hang] WE'RE HERE.")
+    assert "Good morning." in reading_back
+    assert session.other_phone.bubbles == ("[kor_Hang] GOOD MORNING", "[kor_Hang] WE'RE HERE")
     assert session.other_phone.ended
     assert (session.gpus_rented, session.gpus_kept) == (1, 0)
 
@@ -30,19 +30,19 @@ def test_a_guest_on_the_iphone_joins_a_session_loses_it_gets_back_and_goes_on_to
 
     invited, talking, connection_lost, ended, start = session.screens.values()
     assert "Book club" in invited
-    assert "good morning." in talking
+    assert "Good morning." in talking
     assert "Connection lost. Reconnecting." in connection_lost
-    assert "we're here." in ended
+    assert "We're here." in ended
     assert "The session has ended." in ended
     assert "Start a session with" in start
     assert "Book club" in start
-    assert "[kor_Hang] GOOD MORNING." in session.other_phone.bubbles
+    assert "[kor_Hang] GOOD MORNING" in session.other_phone.bubbles
     assert session.other_phone.ended
     assert (session.gpus_rented, session.gpus_kept) == (1, 0)
 
 
 def test_beside_the_menus_tab_a_named_and_an_unnamed_voices_circle_move_alike_and_words_keep_their_lines() -> None:
-    messages = ("although the translation", "wonderful, because", "that silence")
+    messages = ("Although the translation", "Wonderful, because", "That silence")
     places: tuple[FromTheTab, ...] = ("far-from", "near", "beside")
     scrolled = [(place, message) for message in messages for place in places]
     pictures = on_the_iphone(lambda iphone: pictured("Long session", iphone, [], scrolled))

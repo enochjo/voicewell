@@ -1,18 +1,34 @@
-from voicewell.session.bubbles.punctuator import Case, Mark, Written
+from collections.abc import Sequence
+
+from voicewell.session.bubbles.punctuator import Case, Mark, WordsAsHeard, Written, each_sentence_capitalised
 
 _MARKS: tuple[Mark, ...] = (".", ",", "?")
 
 
 class FakePunctuator:
-    def __init__(self, properly_written: str) -> None:
-        self._known: dict[str, Written] = {}
-        for word in properly_written.split():
-            mark: Mark = next((mark for mark in _MARKS if word.endswith(mark)), "")
-            bare = word.removesuffix(mark)
-            self._known[bare.lower()] = Written(_case_of(bare), mark)
+    def __init__(self, properly_written: list[str]) -> None:
+        self._properly_written = properly_written
 
     def written(self, words: tuple[str, ...]) -> tuple[Written, ...]:
-        return tuple(self._known.get(word, Written("lower", "")) for word in words)
+        return each_sentence_capitalised(self._as_scripted(words))
+
+    def _as_scripted(self, words: tuple[str, ...]) -> Sequence[Written]:
+        script = [_read(word) for text in self._properly_written for word in text.split()]
+        for first in range(len(script)):
+            said = script[first : first + len(words)]
+            if tuple(heard for heard, _ in said) == words:
+                return [written for _, written in said]
+        return WordsAsHeard().written(words)
+
+
+def as_heard(properly_written: str) -> str:
+    return " ".join(heard for heard, _ in map(_read, properly_written.split()))
+
+
+def _read(word: str) -> tuple[str, Written]:
+    mark: Mark = next((mark for mark in _MARKS if word.endswith(mark)), "")
+    bare = word.removesuffix(mark)
+    return bare.lower(), Written(_case_of(bare), mark)
 
 
 def _case_of(word: str) -> Case:

@@ -10,9 +10,9 @@ from voicewell.on_the_mac.someone import InSession
 
 PICTURES = Path("phone_page/pictures/session")
 GPU_GONE_WITHIN = 30
-MORNING, HERE = "good morning.", "we're here."
-MORNING_IN_KOREAN = "[kor_Hang] GOOD MORNING."
-HERE_IN_KOREAN = "[kor_Hang] WE'RE HERE."
+MORNING, HERE = "Good morning.", "We're here."
+MORNING_IN_KOREAN = "[kor_Hang] GOOD MORNING"
+HERE_IN_KOREAN = "[kor_Hang] WE'RE HERE"
 
 
 @dataclass(frozen=True)

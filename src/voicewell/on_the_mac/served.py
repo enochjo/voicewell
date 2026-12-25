@@ -26,9 +26,11 @@ from voicewell.front_desk.main import PHONE_PAGE, assembled
 from voicewell.on_the_mac.someone import InSession, Someone
 from voicewell.on_the_mac.web import listens, port_of, serving
 from voicewell.session import Outside, Session, as_shipped
+from voicewell.session.bubbles.punctuator.fake import FakePunctuator, as_heard
 from voicewell.session.bubbles.translator.fake import FakeTranslator
 from voicewell.session.hearing.build import BUILDS
 from voicewell.session.hearing.listener.fake import FakeListener, Said
+from voicewell.session.transcript import NothingRemembered
 from voicewell.session.watcher import NOBODY
 from voicewell.shared.clock import Clock
 from voicewell.shared.clock.adapter import SystemClock
@@ -108,11 +110,13 @@ class _Room:
     clock: _SkippingClock
     began: datetime
     script: list[Said]
+    written: list[str]
 
     def says(self, speaker: str, words: str) -> float:
         now = (self.clock.now() - self.began).total_seconds()
         at = max(now, self.script[-1].end if self.script else 0) + SPEAKS_AFTER
-        self.script.append(Said(speaker, at, words, LOUDNESS))
+        self.script.append(Said(speaker, at, as_heard(words), LOUDNESS))
+        self.written.append(words)
         return self.script[-1].end - now
 
 
@@ -235,18 +239,19 @@ class ServedVoicewell(FakedVoicewell):
     async def _session(self, settings: Mapping[str, str]) -> None:
         order, how = read_settings(settings, SessionOrder), as_shipped()
         script: list[Said] = []
+        written: list[str] = []
         clock = _SkippingClock(self._clock)
         outside = Outside(
             FakeListener(script, BUILDS),
             FakeTranslator(self._clock, delay=0, model=how.config.translation.model),
             FrontDeskOverTheWeb(order, lambda: Line(self)),
             clock,
-            decoding=None,
-            punctuator=None,
+            decoding=NothingRemembered(),
+            punctuator=FakePunctuator(written),
         )
         began = clock.now()
         session = Session(outside, order, how, NOBODY)
-        self._room = room = _Room(Starlette(routes=session.routes), clock, began, script)
+        self._room = room = _Room(Starlette(routes=session.routes), clock, began, script, written)
         talking = asyncio.create_task(self._talk(room))
         try:
             await session.run()

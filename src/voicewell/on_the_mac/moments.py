@@ -17,64 +17,64 @@ GROUP = "Book club"
 KOREAN = "kor_Hang"
 ENGLISH = "eng_Latn"
 SAID = (
-    ("Ann", "good morning everyone, shall we start?"),
-    ("Bob", "yes, I think we are all here."),
-    ("Ann", "the train was late again this morning."),
+    ("Ann", "Good morning everyone, shall we start?"),
+    ("Bob", "Yes, I think we are all here."),
+    ("Ann", "The train was late again this morning."),
 )
 SAID_AT_LENGTH = (
-    ("Ann", "good morning everyone, shall we start?"),
-    ("Bob", "yes, I think we are all here."),
-    ("Cho", "almost, Dana is parking the car."),
-    ("Ann", "then let us begin with the book."),
+    ("Ann", "Good morning everyone, shall we start?"),
+    ("Bob", "Yes, I think we are all here."),
+    ("Cho", "Almost, Dana is parking the car."),
+    ("Ann", "Then let us begin with the book."),
     ("Bob", "I finished it on the train yesterday."),
     (
         "Ann",
         (
-            "wonderful, because this chapter surprised me: everything the grandmother remembered about the village "
+            "Wonderful, because this chapter surprised me. Everything the grandmother remembered about the village "
             "turned out to belong to somebody else, and nobody had ever corrected her."
         ),
     ),
     (
         "Ann",
         (
-            "her daughter understood immediately, of course, but she waited until the funeral before saying anything "
+            "Her daughter understood immediately, of course, but she waited until the funeral before saying anything "
             "to the neighbours."
         ),
     ),
-    ("Ann", "that silence felt more honest than the apology."),
+    ("Ann", "That silence felt more honest than the apology."),
     ("Cho", "I cried at that part."),
-    ("Bob", "me too."),
+    ("Bob", "Me too."),
     (
         "Cho",
         (
-            "although the translation sometimes sounded uncomfortable, especially whenever the brothers argued "
+            "Although the translation sometimes sounded uncomfortable, especially whenever the brothers argued "
             "about their inheritance beside the harbour."
         ),
     ),
-    ("Ann", "which translation did you read?"),
-    ("Cho", "the older one, from the library."),
-    ("Bob", "mine was the newer one."),
+    ("Ann", "Which translation did you read?"),
+    ("Cho", "The older one, from the library."),
+    ("Bob", "Mine was the newer one."),
     (
         "Bob",
         (
-            "comparing them would be interesting, because the opening paragraph describes completely different "
+            "Comparing them would be interesting, because the opening paragraph describes completely different "
             "weather, and afterwards the whole conversation seems friendlier."
         ),
     ),
     (
         "Bob",
-        "even the grandmother laughs there, which I never expected after reading your version of it.",
+        "Even the grandmother laughs there, which I never expected after reading your version of it.",
     ),
-    ("Bob", "you will see, it changes everything about her."),
-    ("Ann", "let us compare them next week."),
-    ("Cho", "good idea."),
+    ("Bob", "You will see, it changes everything about her."),
+    ("Ann", "Let us compare them next week."),
+    ("Cho", "Good idea."),
     ("Bob", "I can bring both."),
-    ("Ann", "perfect, thank you Bob."),
-    ("Cho", "who is choosing the next book?"),
+    ("Ann", "Perfect, thank you Bob."),
+    ("Cho", "Who is choosing the next book?"),
 )
 THEN_SAID = (
-    ("Bob", "it is my turn, I believe."),
-    ("Ann", "then surprise us again."),
+    ("Bob", "It is my turn, I believe."),
+    ("Ann", "Then surprise us again."),
 )
 MANY_GROUPS = (
     "Family",

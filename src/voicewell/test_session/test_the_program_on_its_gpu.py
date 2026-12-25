@@ -54,7 +54,7 @@ class TestTheProgramOnItsGpu:
             order = dataclasses.replace(
                 an_order(SteppedClock()), front_desk_address=f"http://127.0.0.1:{desk_port}", end_by=FAR_OFF
             )
-            punctuator = FakePunctuator("Shall we start")
+            punctuator = FakePunctuator(["Shall we start"])
             program = running.create_task(main.serve(order, as_shipped(), listener, punctuator, port))
             await desk.called.wait()
 

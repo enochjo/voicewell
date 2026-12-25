@@ -5,7 +5,7 @@ from collections.abc import Mapping
 import torch
 from transformers import AutoModelForTokenClassification, AutoTokenizer, PreTrainedModel, PreTrainedTokenizerBase
 
-from voicewell.session.bubbles.punctuator import Case, Mark, Written
+from voicewell.session.bubbles.punctuator import Case, Mark, Written, each_sentence_capitalised
 
 _MODEL = "Horizon-Labs/multilingual-punctuation-truecase-small"
 _MODEL_REVISION = "7659418dcd2c0e44ecc6da3ea92e8443e3cf0f85"
@@ -31,9 +31,11 @@ class GpuPunctuator:
         labels: list[int] = logits[0].argmax(dim=-1).tolist()
         real = [(end, label) for (start, end), label in zip(read["offset_mapping"], labels, strict=True) if end > start]
         after_each = itertools.accumulate(len(word) + 1 for word in words)
-        return tuple(
-            self._meant[real[bisect.bisect_left(real, after, key=lambda token: token[0]) - 1][1]]
-            for after in after_each
+        return each_sentence_capitalised(
+            [
+                self._meant[real[bisect.bisect_left(real, after, key=lambda token: token[0]) - 1][1]]
+                for after in after_each
+            ]
         )
 
 

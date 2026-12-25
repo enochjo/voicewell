@@ -4,10 +4,10 @@ import asyncio
 from voicewell.on_the_mac.served import served
 
 CONVERSATION = (
-    ("Ann", "good morning everyone, shall we start?"),
-    ("Bob", "yes, I think we are all here."),
-    ("Ann", "the train was late again this morning."),
-    ("Bob", "it is always late when it rains."),
+    ("Ann", "Good morning everyone, shall we start?"),
+    ("Bob", "Yes, I think we are all here."),
+    ("Ann", "The train was late again this morning."),
+    ("Bob", "It is always late when it rains."),
 )
 
 

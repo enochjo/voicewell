@@ -4,7 +4,7 @@ from pathlib import Path
 from voicewell.session.config import WordsAndLines
 from voicewell.session.hearing import HeardBeat
 from voicewell.session.transcript.changes import Line, SpeechMoved, TranscriptChange
-from voicewell.session.transcript.decoding import Decoder, RememberedDecoding
+from voicewell.session.transcript.decoding import DecodedWord, Decoder, NothingRemembered, RememberedDecoding
 from voicewell.session.transcript.events import TranscriptEvent
 from voicewell.session.transcript.lines import Lines
 from voicewell.session.transcript.voice_decision import VoiceDecisionNumbers
@@ -18,7 +18,9 @@ from voicewell.shared.wire import read_any_version
 __all__ = [
     "LEARNED_NUMBERS",
     "SHIPPED_SCORERS",
+    "DecodedWord",
     "Line",
+    "NothingRemembered",
     "RememberedDecoding",
     "Scorers",
     "SpeechMoved",
@@ -45,7 +47,7 @@ class Transcript:
         enrolled: tuple[EnrolledVoice, ...],
         entries: WordsAndLines,
         scorers: Scorers,
-        remembered: RememberedDecoding | None,
+        remembered: RememberedDecoding,
         watcher: Watcher[TranscriptEvent],
     ) -> None:
         self._who = WhoSaidIt(enrolled, scorers.voice_decision, entries.turns_remembered_seconds, self._follow, watcher)

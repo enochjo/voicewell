@@ -1,7 +1,7 @@
 import asyncio
 import hashlib
 import json
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from datetime import UTC
 from pathlib import Path
 
@@ -19,11 +19,12 @@ from voicewell.benchmark.stored_outputs.replay import (
 from voicewell.benchmark.test_set import Clip
 from voicewell.played_table import AnsweredAfter, Mic, Phone, Played, table
 from voicewell.session import HowPlayed, Outside
+from voicewell.session.bubbles.punctuator import WordsAsHeard
 from voicewell.session.bubbles.translator import ToTranslate
 from voicewell.session.config import Config, shipped_config
 from voicewell.session.hearing import HeardWith, Listener, heard_with
 from voicewell.session.hearing.build import BUILDS
-from voicewell.session.transcript import SHIPPED_SCORERS, RememberedDecoding, Scorers
+from voicewell.session.transcript import SHIPPED_SCORERS, DecodedWord, NothingRemembered, RememberedDecoding, Scorers
 from voicewell.shared.clock.stepped import SettlingLoop, SteppedClock
 from voicewell.shared.desk_link import HaikuUse
 from voicewell.shared.desk_link.fake import FakeFrontDesk
@@ -43,7 +44,9 @@ class NothingTranslated:
 
 def hear(shelf: HomeShelf, clip: Clip, listener: Listener) -> None:
     making = StoredModelOutputsMaker(listener)
-    asyncio.run(_played(clip, making, shipped_config(), SHIPPED_SCORERS, None), loop_factory=SettlingLoop)
+    asyncio.run(
+        _played(clip, making, shipped_config(), SHIPPED_SCORERS, NothingRemembered()), loop_factory=SettlingLoop
+    )
     outputs = StoredModelOutputs(heard_with(making.builds), clip.audio, making.kept())
     way = _way(clip, outputs.heard_with)
     name = f"{way}{_fingerprint([[beat.phone, beat.beat, beat.place] for beat in outputs.beats])}"
@@ -53,10 +56,23 @@ def hear(shelf: HomeShelf, clip: Clip, listener: Listener) -> None:
     shelf.put(f"{name}{_HEARD_ON}", b"")
 
 
+class _KeptDecoding:
+    def __init__(self, mac: Mac) -> None:
+        self._kept = Remembered(mac.remembered_decoding, "decoded", "key", "words", bytes)
+
+    def words(self, key: Callable[[], str], decode: Callable[[], list[DecodedWord]]) -> list[DecodedWord]:
+        asked = key()
+        if (kept := self._kept.recall(asked)) is not None:
+            return [DecodedWord(*word) for word in json.loads(kept)]
+        words = decode()
+        self._kept.keep(asked, json.dumps(words).encode())
+        return words
+
+
 class StoredModelOutputsOnShelf:
     def __init__(self, mac: Mac) -> None:
         self._mac = mac
-        self._decoding = Remembered(mac.remembered_decoding, "decoded", "key", "words", bytes)
+        self._decoding = _KeptDecoding(mac)
 
     def copy_every(self, clips: Sequence[Clip]) -> None:
         self._copy(clips)
@@ -108,11 +124,11 @@ class StoredModelOutputsOnShelf:
 
 
 async def _played(
-    clip: Clip, listener: Listener, config: Config, scorers: Scorers, decoding: RememberedDecoding | None
+    clip: Clip, listener: Listener, config: Config, scorers: Scorers, decoding: RememberedDecoding
 ) -> Played:
     def outside(clock: SteppedClock) -> Outside:
         translator = AnsweredAfter(0.0, NothingTranslated(), clock)
-        return Outside(listener, translator, FakeFrontDesk(), clock, decoding, punctuator=None)
+        return Outside(listener, translator, FakeFrontDesk(), clock, decoding, WordsAsHeard())
 
     async with table(outside, HowPlayed(config, scorers, frozenset(clip.source_languages))) as playing:
         phones: list[Phone] = []

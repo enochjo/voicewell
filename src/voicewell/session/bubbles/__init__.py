@@ -28,7 +28,7 @@ __all__ = [
 @dataclass(frozen=True)
 class Ports:
     translator: Translator
-    punctuator: Punctuator | None
+    punctuator: Punctuator
     clock: Clock
 
 

@@ -19,12 +19,6 @@ from pyctcdecode.alphabet import Alphabet
 from pyctcdecode.decoder import BeamSearchDecoderCTC
 
 
-class RememberedDecoding(Protocol):
-    def recall(self, key: str) -> bytes | None: ...
-
-    def keep(self, key: str, words: bytes) -> None: ...
-
-
 @functools.cache
 def _decoding() -> str:
     versions = [importlib.metadata.version(each) for each in ("pyctcdecode", "numpy")]
@@ -38,27 +32,31 @@ class DecodedWord(NamedTuple):
     sureness: float
 
 
+class RememberedDecoding(Protocol):
+    def words(self, key: Callable[[], str], decode: Callable[[], list[DecodedWord]]) -> list[DecodedWord]: ...
+
+
+class NothingRemembered:
+    def words(self, key: Callable[[], str], decode: Callable[[], list[DecodedWord]]) -> list[DecodedWord]:
+        return decode()
+
+
 class Decoder:
-    def __init__(self, entries: WordsAndLines, remembered: RememberedDecoding | None) -> None:
+    def __init__(self, entries: WordsAndLines, remembered: RememberedDecoding) -> None:
         self._remembered = remembered
         self._kept_guesses = entries.kept_guesses
         self._beam = entries.beam
 
     def words(self, window: Sequence[Guesses], preferred: Callable[[str], bool]) -> list[DecodedWord]:
         guesses = [_read(stretch, preferred) for stretch in window]
-        remembered = self._remembered
-        if remembered is None:
-            return self._decoded(window, guesses)
+        return self._remembered.words(lambda: self._key(window, guesses), lambda: self._decoded(window, guesses))
+
+    def _key(self, window: Sequence[Guesses], guesses: Sequence[Sequence[tuple[str, float]]]) -> str:
         read = [
             [float(stretch.start), float(stretch.end), [[spelling, float(score)] for spelling, score in read]]
             for stretch, read in zip(window, guesses, strict=True)
         ]
-        key = hashlib.sha256(json.dumps([_decoding(), [self._kept_guesses, self._beam], read]).encode()).hexdigest()
-        if (kept := remembered.recall(key)) is not None:
-            return [DecodedWord(*word) for word in json.loads(kept)]
-        words = self._decoded(window, guesses)
-        remembered.keep(key, json.dumps(words).encode())
-        return words
+        return hashlib.sha256(json.dumps([_decoding(), [self._kept_guesses, self._beam], read]).encode()).hexdigest()
 
     def _decoded(self, window: Sequence[Guesses], guesses: Sequence[Sequence[tuple[str, float]]]) -> list[DecodedWord]:
         labels = ["", " "]

@@ -164,7 +164,7 @@ class TestReading:
     @played
     async def test_english_is_read_with_capitals_and_punctuation_each_sentence_starting_with_a_capital(self) -> None:
         script = [Said("Ann", 1.0, "good morning everyone did nasa call bob", ROOM)]
-        punctuator = FakePunctuator("good morning, everyone. did NASA call Bob?")
+        punctuator = FakePunctuator(["good morning, everyone. did NASA call Bob?"])
         async with a_session(script, punctuator=punctuator) as session:
             host = await the_host(session, "eng_Latn")
             await host.tap(sound_at(script, "host"))
@@ -179,7 +179,7 @@ class TestReading:
             Said("Ann", 5.0, "the london office next monday", ROOM),
             Said("Ann", 8.5, "now lunch is ready", ROOM),
         ]
-        punctuator = FakePunctuator("we show it to people in the London office next Monday. now lunch is ready.")
+        punctuator = FakePunctuator(["we show it to people in the London office next Monday. now lunch is ready."])
         shipped = as_shipped()
         translation = dataclasses.replace(shipped.config.translation, longest_bubble_seconds=3.0)
         how = dataclasses.replace(shipped, config=dataclasses.replace(shipped.config, translation=translation))
@@ -196,7 +196,7 @@ class TestReading:
             Said("Ann", 1.6, "good morning everyone", ROOM),
             Said("Ann", 4.0, "이번 회의는 작년보다 조금 많이 길어요", ROOM),
         ]
-        async with a_session(script, punctuator=FakePunctuator("Good morning, everyone.")) as session:
+        async with a_session(script, punctuator=FakePunctuator(["Good morning, everyone."])) as session:
             host = await the_host(session, "eng_Latn")
             await a_guest(session, "kor_Hang")
             await host.tap(sound_at(script, "host"))
@@ -214,7 +214,7 @@ class TestReading:
     ) -> None:
         script = [Said("Ann", 1.0, "good morning everyone", ROOM), Said("Minji", 6.0, "안녕하세요 여러분", ROOM)]
         translator = FakeTranslator(SteppedClock(), 0)
-        punctuator = FakePunctuator("Good morning, everyone.")
+        punctuator = FakePunctuator(["Good morning, everyone."])
         async with a_session(script, translator=answering(translator), punctuator=punctuator) as session:
             host, guest = await the_host(session, "eng_Latn"), await a_guest(session, "kor_Hang")
             await host.tap(sound_at(script, "host"))
@@ -233,7 +233,7 @@ class TestReading:
     @played
     async def test_korean_is_read_as_heard_even_where_it_borrows_an_english_word(self) -> None:
         script = [Said("Minji", 1.0, "ai 회의", ROOM)]
-        async with a_session(script, punctuator=FakePunctuator("AI 회의.")) as session:
+        async with a_session(script, punctuator=FakePunctuator(["AI 회의."])) as session:
             host = await the_host(session, "kor_Hang")
             await host.tap(sound_at(script, "host"))
             await session.play_for(8)

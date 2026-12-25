@@ -6,6 +6,7 @@ from voicewell.benchmark.parts.translation.figures import TranslationFigures
 from voicewell.benchmark.scoring.units import visible_characters
 from voicewell.played_table import Happened, Played, Received, Watching, an_order
 from voicewell.session.bubbles import Bubbles, BubblesChanged, Ports, WordAt
+from voicewell.session.bubbles.punctuator import WordsAsHeard
 from voicewell.session.bubbles.translator import ToTranslate, Translation, Translator
 from voicewell.session.config import TranslationSection
 from voicewell.session.phones import Phones
@@ -27,7 +28,7 @@ async def played_to(
     clock = SteppedClock.settling()
     watching = Watching(clock)
     order = an_order(clock)
-    ports = Ports(_AnsweredAfter(ANSWER_SECONDS, translator, clock), punctuator=None, clock=clock)
+    ports = Ports(_AnsweredAfter(ANSWER_SECONDS, translator, clock), WordsAsHeard(), clock)
     bubbles = Bubbles(may_hear, ports, entries, watching)
     phones = Phones(order, may_hear, clock, bubbles, lambda _: None)
     phones.open(voices_read=True)

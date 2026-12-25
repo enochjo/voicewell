@@ -12,13 +12,14 @@ import torch
 
 from voicewell.played_table import AnsweredAfter, Phone, SimulatedPhone, Table, table
 from voicewell.session import HowPlayed, Outside, as_shipped
-from voicewell.session.bubbles.punctuator import Punctuator
+from voicewell.session.bubbles.punctuator import Punctuator, WordsAsHeard
 from voicewell.session.bubbles.translator import MeteredTranslator
 from voicewell.session.bubbles.translator.fake import FakeTranslator
 from voicewell.session.hearing import Listener
 from voicewell.session.hearing.listener import Heard, SpeakerTurn, Trip, Voiceprint, Window
 from voicewell.session.hearing.listener.fake import FakeListener, Said, sound_at
 from voicewell.session.phones.messages import Bubble, SessionEnded, ToPhone
+from voicewell.session.transcript import NothingRemembered
 from voicewell.shared.clock.stepped import SettlingLoop, SteppedClock
 from voicewell.shared.desk_link import FrontDesk
 from voicewell.shared.desk_link.fake import FakeFrontDesk
@@ -55,7 +56,7 @@ def a_session(
 
     def outside(clock: SteppedClock) -> Outside:
         desk = front_desk or FakeFrontDesk()
-        return Outside(listener, translated(clock), desk, clock, decoding=None, punctuator=punctuator)
+        return Outside(listener, translated(clock), desk, clock, NothingRemembered(), punctuator or WordsAsHeard())
 
     return table(outside, how or as_shipped())
 

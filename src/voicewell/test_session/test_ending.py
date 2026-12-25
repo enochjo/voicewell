@@ -132,7 +132,7 @@ class TestEnding:
         self,
     ) -> None:
         script = [Said("Ann", 1.0, "can you hear me", ROOM)]
-        punctuator = FakePunctuator("Can you hear me?")
+        punctuator = FakePunctuator(["Can you hear me?"])
         async with a_session(script, punctuator=punctuator) as session:
             host = await the_host(session, "eng_Latn")
             await host.tap(sound_at(script, "host"))

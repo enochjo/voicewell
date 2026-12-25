@@ -42,8 +42,8 @@ class Outside:
     translator: MeteredTranslator
     front_desk: FrontDesk
     clock: Clock
-    decoding: RememberedDecoding | None
-    punctuator: Punctuator | None
+    decoding: RememberedDecoding
+    punctuator: Punctuator
 
 
 @dataclass(frozen=True)

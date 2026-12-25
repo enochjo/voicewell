@@ -11,6 +11,7 @@ from voicewell.session.bubbles.punctuator.adapter import GpuPunctuator
 from voicewell.session.bubbles.translator.adapter import HaikuTranslator
 from voicewell.session.hearing import Listener
 from voicewell.session.hearing.listener.adapter import GpuListener, GpuModels
+from voicewell.session.transcript import NothingRemembered
 from voicewell.session.watcher import NOBODY
 from voicewell.shared.clock.adapter import SystemClock
 from voicewell.shared.desk_link import SESSION_PORT, SessionOrder
@@ -41,7 +42,7 @@ async def serve(order: SessionOrder, how: HowPlayed, listener: Listener, punctua
         HaikuTranslator(order.anthropic_api_key, clock, how.config.translation),
         FrontDeskOverTheWeb(order, httpx2.AsyncHTTPTransport),
         clock,
-        decoding=None,
+        decoding=NothingRemembered(),
         punctuator=punctuator,
     )
     session = Session(outside, order, how, NOBODY)
