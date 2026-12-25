@@ -1,0 +1,4 @@
+ruleDirs:
+  - patterns
+languageGlobs:
+  tsx: ["**/*.ts"]

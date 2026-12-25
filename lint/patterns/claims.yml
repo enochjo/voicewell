@@ -1,0 +1,23 @@
+id: claims.py
+language: Python
+severity: error
+message: This test checks nothing. Assert what a person would see
+files: ["**/test_*.py"]
+rule:
+  kind: function_definition
+  all:
+    - has: { field: name, kind: identifier, regex: ^test_ }
+    - not: { has: { kind: assert_statement, stopBy: end } }
+    - not: { has: { kind: call, regex: '^pytest\.raises', stopBy: end } }
+---
+id: claims.ts
+language: Tsx
+severity: error
+message: This test checks nothing. Expect what a person would see
+files: ["**/*.test.*"]
+rule:
+  kind: call_expression
+  all:
+    - has: { field: function, regex: '^(test|it)\b', any: [{ kind: identifier }, { kind: member_expression }, { kind: call_expression }] }
+    - inside: { kind: expression_statement }
+    - not: { has: { kind: identifier, regex: ^expect$, stopBy: end } }

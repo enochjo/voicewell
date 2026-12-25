@@ -1,0 +1,68 @@
+import os
+import re
+import subprocess
+from collections.abc import Iterator
+from concurrent.futures import ThreadPoolExecutor
+from itertools import chain
+from pathlib import Path, PurePath
+
+from lint.rules import is_test, refusals
+
+_TOP = Path(__file__).resolve().parent.parent
+_COLOUR = re.compile(r"\x1b\[[\d;]*m")
+_GENERATED = {"front_desk_asks.ts", "session_messages.ts", "viewer_file.ts", "uv.lock", "package-lock.json"}
+
+
+def main() -> int:
+    """Runs every tool and our own rules, and prints what they refuse."""
+    paths = _paths()
+    with ThreadPoolExecutor() as pool:
+        said = (*_ours(paths), *chain.from_iterable(pool.map(_said, _commands(paths))))
+    print(*said or ("Every rule is kept.",), sep="\n")
+    return int(bool(said))
+
+
+def _commands(paths: list[PurePath]) -> list[list[str]]:
+    python = _ending(paths, ".py")
+    page = _ending(paths, ".ts", ".tsx")
+    shipped = [path for path in python if not is_test(PurePath(path))]
+    node = "node_modules/.bin/"
+    biome = [f"{node}biome", "check", "--config-path=lint/biome-settings.json", "--error-on-warnings"]
+    knip = [f"{node}knip", "--config=lint/knip.json", "--production", "--include=files,exports,types,enumMembers"]
+    return [
+        ["ruff", "check", "--config=lint/ruff.toml", "--output-format=concise", "."],
+        ["ruff", "format", "--config=lint/ruff.toml", "--check", "."],
+        ["mypy", "--config-file=lint/mypy.ini", *python],
+        ["lint-imports", "--config=lint/import-linter.toml", "--no-cache"],
+        ["vulture", "--ignore-names=pytest_*", *shipped],
+        [*biome, "--reporter=github", "--max-diagnostics=none", *page, *_ending(paths, ".js", ".mjs", ".css", ".html")],
+        [f"{node}tsc", "--build", "--force"],
+        knip,
+        [f"{node}jscpd", "--reporters=console", "--exit-code=1", *python, *page, *_ending(paths, ".css")],
+        [f"{node}ast-grep", "scan", "--config=lint/sgconfig.yml", "--report-style=short", *python, *page],
+    ]
+
+
+def _paths() -> list[PurePath]:
+    command = ("git", "ls-files", "-z", "--cached", "--others", "--exclude-standard")
+    listed = subprocess.run(command, cwd=_TOP, check=True, capture_output=True, text=True).stdout
+    paths = [PurePath(name) for name in sorted(set(listed.split("\0"))) if (_TOP / name).is_file()]
+    return [path for path in paths if path.name not in _GENERATED]
+
+
+def _ending(paths: list[PurePath], *endings: str) -> list[str]:
+    return [str(path) for path in paths if path.suffix in endings]
+
+
+def _ours(paths: list[PurePath]) -> Iterator[str]:
+    for path in paths:
+        body = (_TOP / path).read_bytes()
+        if b"\0" not in body:
+            yield from refusals(path, body.decode())
+
+
+def _said(command: list[str]) -> list[str]:
+    settings = {**os.environ, "NO_COLOR": "1", "PYTHONPATH": str(_TOP / "src")}
+    ran = subprocess.run(command, cwd=_TOP, env=settings, capture_output=True, text=True, check=False)
+    lines = _COLOUR.sub("", ran.stdout + ran.stderr).splitlines()
+    return [f"{Path(command[0]).name}: {line}" for line in lines if line.strip()] if ran.returncode else []

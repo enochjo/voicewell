@@ -1,0 +1,12 @@
+{
+  "vcs": { "enabled": true, "clientKind": "git", "useIgnoreFile": true },
+  "formatter": { "indentStyle": "space", "lineWidth": 120 },
+  "linter": {
+    "rules": {
+      "preset": "recommended",
+      "complexity": { "noExcessiveCognitiveComplexity": "error", "useMaxParams": "error" },
+      "suspicious": { "noImportCycles": { "level": "error", "options": { "ignoreTypes": false } }, "noSkippedTests": "error", "noUnusedExpressions": "error" },
+      "nursery": { "noFloatingPromises": "error", "noUnsafeTypeAssertion": "error" }
+    }
+  }
+}

@@ -1,0 +1,7 @@
+[tool.importlinter]
+root_package = "voicewell"
+
+[[tool.importlinter.contracts]]
+name = "No circle of folders or of files"
+type = "acyclic_siblings"
+ancestors = ["voicewell", "voicewell.**"]

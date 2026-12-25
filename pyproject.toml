@@ -66,6 +66,7 @@ dev = [
     "shellcheck-py==0.11.0.1",
     # Draws the design sheets.
     "pillow==13.0.0",
+    "vulture==2.16",
 ]
 # PyTorch, pinned to match RunPod's template, so a GPU keeps the template's copy; torchaudio is
 # built for one torch only. On Linux it comes in two builds that can't be installed together: a GPU installs

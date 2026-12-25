@@ -1,0 +1,7 @@
+{
+  "workspaces": {
+    ".": { "entry": ["*.config.ts"], "project": ["*.ts"] },
+    "phone_page/page": { "entry": ["src/page.tsx!", "src/world/recorder_worklet.ts!"], "project": ["src/**/*.{ts,tsx}!"] },
+    "src/voicewell/benchmark/viewer/page": { "entry": ["viewer.tsx!"], "project": ["*.{ts,tsx}!"] }
+  }
+}

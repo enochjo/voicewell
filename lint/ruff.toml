@@ -1,0 +1,22 @@
+target-version = "py312"
+line-length = 120
+
+[lint]
+extend-select = ["C901", "PLR0913", "S112", "TID251"]
+external = ["ASYNC", "PLR", "SLF"]
+
+[lint.flake8-bandit]
+check-typed-exception = true
+
+[lint.flake8-tidy-imports.banned-api]
+"typing.Any".msg = "Name the type"
+"typing.cast".msg = "Check the value where it comes in"
+"typing.TYPE_CHECKING".msg = "Import it openly"
+"typing.no_type_check".msg = "Let mypy read it"
+"contextlib.suppress".msg = "Say what happens when it fails"
+"pytest.skip".msg = "Mend the test, or delete it"
+"pytest.importorskip".msg = "Mend the test, or delete it"
+"pytest.xfail".msg = "Mend the test, or delete it"
+"pytest.mark.skip".msg = "Mend the test, or delete it"
+"pytest.mark.skipif".msg = "Mend the test, or delete it"
+"pytest.mark.xfail".msg = "Mend the test, or delete it"
