@@ -20,7 +20,7 @@ def _image_breaches() -> list[str]:
 
 def _place(module: str) -> str:
     path = f"src/{module.replace('.', '/')}"
-    return f"{path}/" if (ROOT / path).is_dir() else f"{path}.py"
+    return f"{path}/" if (ROOT / path / "__init__.py").is_file() else f"{path}.py"
 
 
 if __name__ == "__main__":

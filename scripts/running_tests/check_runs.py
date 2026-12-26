@@ -5,11 +5,13 @@ import re
 import signal
 import subprocess
 import sys
+import tempfile
 from dataclasses import dataclass
 from pathlib import Path
 
 from checkout import ROOT, SEAM_TEST, kept_files
 from memory_budget import a_run, started_as
+from results import COULDNT_RUN, RESULTS_SETTING, Result, code_now, keep_and_find_unreliable, read
 
 from voicewell.shared.clock.adapter import SystemClock
 
@@ -135,25 +137,61 @@ def _run(picks: dict[str, Picked]) -> int:
     outcomes = {}
     for file, its in picks.items():
         from_here = _seconds()
-        passed = _run_until_hang_stop(file, its, started + _HANG_STOP_SECONDS)
-        if passed is None:
+        ended, unreliable = _run_and_keep_results(file, its, started + _HANG_STOP_SECONDS)
+        if ended is None:
             _say(
                 f"The Tests: still running at {_as_duration(_HANG_STOP_SECONDS)}, the Hang stop, so stopped in {file}. "
                 "It looks stuck, not slow. What it said up to then is above."
             )
             return 1
-        outcomes[file] = passed
-        _say(f"{'passed' if passed else 'FAILED'}  {file} in {_as_duration(_seconds() - from_here)}")
-    failed = [file for file, passed in outcomes.items() if not passed]
+        outcomes[file] = ended
+        said = {0: "passed", COULDNT_RUN: "COULDN'T RUN"}.get(ended, "FAILED")
+        _say("\n".join([f"{said}  {file} in {_as_duration(_seconds() - from_here)}", *unreliable]))
+    failed = [file for file, ended in outcomes.items() if ended not in {0, COULDNT_RUN}]
+    not_run = [file for file, ended in outcomes.items() if ended == COULDNT_RUN]
     took = _as_duration(_seconds() - started)
-    _say(f"The Tests failed in {took}, in {', '.join(failed)}." if failed else f"The Tests passed in {took}.")
-    return 1 if failed else 0
+    if not_run:
+        _say(f"Couldn't run, which says nothing of the code: {', '.join(not_run)}.")
+    if failed:
+        _say(f"The Tests failed in {took}, in {', '.join(failed)}.")
+        return 1
+    if not_run:
+        return 2
+    _say(f"The Tests passed in {took}.")
+    return 0
 
 
-def _run_until_hang_stop(file: str, its: Picked, hang_stop_at: float) -> bool | None:
-    with subprocess.Popen(_command_of(file, its), cwd=ROOT) as process:
+def _run_and_keep_results(file: str, its: Picked, hang_stop_at: float) -> tuple[int | None, list[str]]:
+    with tempfile.TemporaryDirectory() as folder:
+        results = Path(folder) / "results"
+        results.touch()
+        code = code_now()
+        ended = _run_until_hang_stop(file, its, hang_stop_at, results)
+        told = read(results)
+        if ended == COULDNT_RUN and any(one.why_failed is not None for one in told):
+            ended = 1
+        if ended is None:
+            told.append(
+                Result(_to_its_end(file, its), f"still running at {_as_duration(_HANG_STOP_SECONDS)}, the Hang stop")
+            )
+        elif ended == 0:
+            told.append(Result(_to_its_end(file, its), None))
+        return ended, keep_and_find_unreliable(told, code)
+
+
+def _to_its_end(file: str, its: Picked) -> str:
+    match its:
+        case WholeFile():
+            return f"{file}, to its end"
+        case SomeTests(tests):
+            return f"{', '.join(test.picked_by for test in tests)} in {file}, to the end"
+
+
+def _run_until_hang_stop(file: str, its: Picked, hang_stop_at: float, results: Path) -> int | None:
+    settings = {**os.environ, RESULTS_SETTING: str(results), "HF_HUB_OFFLINE": "1"}
+    with subprocess.Popen(_command_of(file, its), cwd=ROOT, env=settings) as process:
         try:
-            return process.wait(timeout=max(hang_stop_at - _seconds(), 0)) == 0
+            return process.wait(timeout=max(hang_stop_at - _seconds(), 0))
         except subprocess.TimeoutExpired:
             process.send_signal(signal.SIGINT)
             try:
@@ -190,6 +228,12 @@ def _as_duration(seconds: float) -> str:
 
 if __name__ == "__main__":
     match sys.argv[1:]:
+        case ["all"] if os.environ.get("GITHUB_ACTIONS") != "true":
+            print(
+                "Only GitHub runs all the Tests. Name those your change touches: scripts/test <name>...",
+                file=sys.stderr,
+            )
+            sys.exit(2)
         case ["all"]:
             with a_run(started_as()):
                 sys.exit(_run({file: WholeFile() for file in _test_files() if file != _ON_THE_IPHONE}))

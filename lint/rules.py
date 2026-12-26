@@ -40,6 +40,7 @@ _ACCEPTED: dict[tuple[str, str], str] = {
 _WORDS = {"Runpod": "RunPod", "provisional": "partial"}
 _MISNAMED = re.compile(rf"(?<![a-z])({'|'.join(_WORDS)})(?![a-z])")
 _ENTRY = ("source scripts/shared_shell/entry.sh", "match_lock_files")
+_GIT_HOOKS = PurePath("scripts/git-hooks")
 _QUOTED = re.compile(r"\"(?:\\.|[^\"\\])*\"|'[^']*'")
 _REPLACES_THE_SHELL = re.compile(
     r"(?:^|&&|\|\||[;&{)!]|\b(?:if|elif|then|else|while|until|do))\s*"
@@ -85,12 +86,12 @@ def comments_below_the_top(path: PurePath, generated: str) -> Iterator[str]:
 
 
 def _unlogged(path: PurePath, lines: list[str]) -> Iterator[str]:
+    may_be_indented = path.parent == _GIT_HOOKS
+    steps = set(map(str.strip, lines) if may_be_indented else lines)
+    line, mend = ("line", "Add it") if may_be_indented else ("unindented line", "Run it outside any subshell")
     for step in _ENTRY:
-        if step not in lines:
-            yield (
-                f"{path}:1: entry-commands: No unindented line is `{step}`, so this installs nothing or goes unlogged. "
-                "Run it outside any subshell"
-            )
+        if step not in steps:
+            yield f"{path}:1: entry-commands: No {line} is `{step}`, so this installs nothing or goes unlogged. {mend}"
     for place, line in enumerate(lines, 1):
         if _REPLACES_THE_SHELL.search(_QUOTED.sub("''", line)):
             yield (
@@ -100,5 +101,5 @@ def _unlogged(path: PurePath, lines: list[str]) -> Iterator[str]:
 
 
 def _is_entry_command(path: PurePath) -> bool:
-    by_name = path.parent == PurePath("scripts") and not path.suffix
+    by_name = path.parent in {PurePath("scripts"), _GIT_HOOKS} and not path.suffix
     return by_name and path.name not in _KEEPS_EMAILS_OUT_OF_THE_LOG | _RUN_BY_OTHER_PROGRAMS

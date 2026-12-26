@@ -1,4 +1,5 @@
 import pytest
+from results import told
 
 
 def pytest_configure(config: pytest.Config) -> None:
@@ -10,9 +11,14 @@ class _Failures:
         self._config = config
 
     def pytest_runtest_logreport(self, report: pytest.TestReport) -> None:
+        if report.failed:
+            told(report.nodeid, _why(report))
+        elif report.when == "call" and report.passed:
+            told(report.nodeid, None)
         self._say(report)
 
     def pytest_collectreport(self, report: pytest.CollectReport) -> None:
+        told(report.nodeid, _why(report) if report.failed else None)
         self._say(report)
 
     def _say(self, report: pytest.TestReport | pytest.CollectReport) -> None:
@@ -24,3 +30,9 @@ class _Failures:
         report.toterminal(terminal)
         for heading, said in report.sections:
             terminal.line(f"{heading}:\n{said}")
+
+
+def _why(report: pytest.TestReport | pytest.CollectReport) -> str:
+    said = [line.strip() for line in report.longreprtext.splitlines() if line.strip()]
+    errors = [line.removeprefix("E").strip() for line in said if line.startswith("E  ")]
+    return next(iter([*errors, *reversed(said)]), "it didn't say")

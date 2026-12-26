@@ -20,7 +20,8 @@ _BUDGET_MB = os.sysconf("SC_PHYS_PAGES") * os.sysconf("SC_PAGE_SIZE") // 2 // 1_
 
 _MACHINE_LEDGER = Path("/tmp/voicewell-memory-budget")
 _LEDGER_LOCK = _MACHINE_LEDGER / "ledger.lock"
-_RUN_SETTING = "VOICEWELL_RUN"
+_ONLY_BY_NAME = json.loads(Path(__file__).with_name("only_by_name.json").read_text())
+_RUN_SETTING: str = _ONLY_BY_NAME["setting"]
 _LOOK_AGAIN_SECONDS = 0.5
 
 _MEMORY_MB = re.compile(r"^MEMORY_MB = (\d+)$", re.MULTILINE)
@@ -78,10 +79,12 @@ def a_run(command: str) -> Iterator[Reservation]:
         if starts_run:
             for held in live:
                 if held["checkout"] == str(ROOT) and held["starts_run"]:
-                    sys.exit(
+                    print(
                         f"This run is refused: run {held['run']} in {ROOT} is already running or waiting from "
-                        f"this checkout ({held['command']}). Wait for it to end, or stop it."
+                        f"this checkout ({held['command']}). Wait for it to end, or stop it.",
+                        file=sys.stderr,
                     )
+                    sys.exit(2)
         entry = _MACHINE_LEDGER / f"{os.getpid()}-{round(_seconds() * 1_000_000_000)}.json"
         stack.enter_context(holding(entry))
         record = {"run": named, "checkout": str(ROOT), "command": command, "holds": 0, "starts_run": starts_run}
@@ -116,8 +119,9 @@ _run = ExitStack()
 def pytest_cmdline_main(config: pytest.Config) -> int | None:
     if _RUN_SETTING in os.environ:
         return None
-    print("Tests run only by name, through scripts/test, which says what can be named.", file=sys.stderr)
-    return 4
+    print(_ONLY_BY_NAME["refusal"], file=sys.stderr)
+    status: int = _ONLY_BY_NAME["status"]
+    return status
 
 
 def pytest_configure(config: pytest.Config) -> None:

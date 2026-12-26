@@ -74,7 +74,8 @@ def _code_fingerprint() -> str:
     for module in sorted({__name__, *imported}):
         if not module.startswith(_CHANGES_NO_LINE):
             named = _SOURCE.joinpath(*module.split("."))
-            file = named / "__init__.py" if named.is_dir() else named.with_suffix(".py")
+            package = named / "__init__.py"
+            file = package if package.is_file() else named.with_suffix(".py")
             hashed.update(f"{module}\n{hashlib.sha256(file.read_bytes()).hexdigest()}\n".encode())
     return hashed.hexdigest()
 

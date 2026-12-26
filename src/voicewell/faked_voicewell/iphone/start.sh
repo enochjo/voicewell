@@ -18,7 +18,7 @@ for key in CFBundleExecutable CFBundleName; do plutil -replace "$key" -string Fi
 plutil -replace CFBundleIdentifier -string local.finger.runner "$runner/Info.plist"
 xcrun --sdk iphonesimulator swiftc -swift-version 5 -target arm64-apple-ios17.0-simulator -module-name Finger \
   -emit-library -Xlinker -bundle -F "$platform/Library/Frameworks" -I "$platform/usr/lib" -L "$platform/usr/lib" \
-  -framework XCTest -framework XCUIAutomation finger.swift -o "$test/Finger"
+  -framework XCTest -framework XCUIAutomation finger.swift -o "$test/Finger" || exit 3
 plutil -create xml1 "$test/Info.plist"
 for entry in CFBundleExecutable=Finger CFBundleIdentifier=local.finger CFBundleName=Finger CFBundlePackageType=BNDL \
   CFBundleVersion=1 CFBundleShortVersionString=1 MinimumOSVersion=17.0; do

@@ -19,6 +19,7 @@ entry_ends() {
   rm -f "$VOICEWELL_WAITS"
   outcome="failed (exit $status)"
   ((status != 0)) || outcome=succeeded
+  ((status != 2)) || outcome="couldn't run (exit 2)"
   log="$entry_shared/voicewell-entry-commands.tsv"
   (set -o noclobber && printf 'started\tcommand\tcheckout\ttree\tsetup s\twait s\trun s\toutcome\n' >"$log") 2>/dev/null || :
   printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$entry_started_at" "$entry_command" "$(pwd -P)" \
@@ -72,7 +73,7 @@ it installs this checkout's own in seconds."
 
 entry_refuses() {
   printf '%s\n' "$1" >&2
-  exit 1
+  exit 2
 }
 
 entry_misses() {

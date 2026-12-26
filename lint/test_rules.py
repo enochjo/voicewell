@@ -210,6 +210,9 @@ def test_a_long_shell_line_kept_in_two_files_is_refused_and_a_short_one_is_not()
         ([], "a.test.ts", ""),
         (["entry-commands"], "scripts/a", "source scripts/shared_shell/entry.sh\nmatch_lock_files\nexec run"),
         ([], "scripts/a", "source scripts/shared_shell/entry.sh\nmatch_lock_files\nrun"),
+        (["entry-commands"], "scripts/a", "source scripts/shared_shell/entry.sh\n  match_lock_files"),
+        (["entry-commands"], "scripts/git-hooks/a", "source scripts/shared_shell/entry.sh\nrun"),
+        ([], "scripts/git-hooks/a", "(\n  source scripts/shared_shell/entry.sh\n  match_lock_files\n)"),
     ],
 )
 def test_a_rule_on_one_file_refuses_its_breach_and_nothing_near_it(rules: list[str], path: str, body: str) -> None:

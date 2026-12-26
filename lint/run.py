@@ -52,10 +52,10 @@ def main() -> int:
                 print(f"{name}: couldn't run, so its rules weren't checked: {' '.join(command[:3])}\n{why}")
             case _:
                 assert_never(outcome)
-    if any(isinstance(outcome, CouldNotRun) for outcome in outcomes):
-        return 2
     if any(isinstance(outcome, Broken) for outcome in outcomes):
         return 1
+    if any(isinstance(outcome, CouldNotRun) for outcome in outcomes):
+        return 2
     print("Every rule is kept.")
     return 0
 

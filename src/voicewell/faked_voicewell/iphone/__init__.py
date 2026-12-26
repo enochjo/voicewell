@@ -20,7 +20,7 @@ from voicewell.faked_voicewell.web import listens, serving
 from voicewell.shared.locks import tried, waiting
 from voicewell.shared.settings import read_settings
 
-__all__ = ["SHOWS_WITHIN_SECONDS", "FromTheTab", "IPhone", "on_the_iphone"]
+__all__ = ["SHOWS_WITHIN_SECONDS", "FromTheTab", "IPhone", "NoIPhone", "on_the_iphone"]
 
 _NAME = "Voicewell slim"
 _START = Path(__file__).with_name("start.sh")
@@ -28,6 +28,7 @@ _TURN = Path("/tmp/voicewell-iphone")
 _STARTING = Path("/tmp/voicewell-iphone-starting")
 _FINGER = Path("/tmp/voicewell-finger")
 _PORT = 47123
+_DOES_NOT_COMPILE = 3
 _TAKES_BYTES = 3_500_000_000
 _NO_PRESSURE = 1
 _LOOKS_AGAIN_AFTER_SECONDS = 1
@@ -40,6 +41,20 @@ type FromTheTab = Literal["far-from", "near", "beside"]
 
 
 class NotOnTheScreen(Exception):
+    pass
+
+
+class NoIPhone(Exception):
+    pass
+
+
+class _CommandFailed(RuntimeError):
+    def __init__(self, said: str, status: int | None) -> None:
+        super().__init__(said)
+        self.status = status
+
+
+class _FingerDoesNotCompile(Exception):
     pass
 
 
@@ -131,7 +146,7 @@ async def _finger_on(one: _Simulated) -> AsyncIterator[_Finger]:
         try:
             await stack.enter_async_context(finger.at(one.port, asks_at, _ANSWERS_WITHIN_SECONDS))
         except TimeoutError:
-            await _run(str(_START), str(one.finger), f"http://127.0.0.1:{one.port}{asks_at}", one.udid)
+            await _started(one, asks_at)
             finger = _Finger()
             try:
                 await stack.enter_async_context(finger.at(one.port, asks_at, _STARTS_WITHIN_SECONDS))
@@ -141,9 +156,22 @@ async def _finger_on(one: _Simulated) -> AsyncIterator[_Finger]:
         yield finger
 
 
+async def _started(one: _Simulated, asks_at: str) -> None:
+    try:
+        await _run(str(_START), str(one.finger), f"http://127.0.0.1:{one.port}{asks_at}", one.udid)
+    except _CommandFailed as failed:
+        if failed.status == _DOES_NOT_COMPILE:
+            raise _FingerDoesNotCompile(str(failed)) from failed
+        raise
+
+
 def on_the_iphone[Done](does: Callable[[IPhone], Awaitable[Done]]) -> Done:
     async def done() -> Done:
-        async with _a_free_one() as one, _the_iphone(one) as iphone:
+        async with AsyncExitStack() as stack:
+            try:
+                iphone = await stack.enter_async_context(_the_iphone(await stack.enter_async_context(_a_free_one())))
+            except (RuntimeError, TimeoutError, SystemExit) as failed:
+                raise NoIPhone(f"The simulated iPhone couldn't be started. {failed}") from failed
             return await does(iphone)
 
     return asyncio.run(done())
@@ -153,7 +181,7 @@ def on_the_iphone[Done](does: Callable[[IPhone], Awaitable[Done]]) -> Done:
 async def _a_free_one() -> AsyncIterator[_Simulated]:
     at_once = read_settings(os.environ, _Settings).voicewell_iphones
     if at_once < 1:
-        raise SystemExit("VOICEWELL_IPHONES is how many simulated iPhones may be used at once, so it is at least 1.")
+        raise NoIPhone("VOICEWELL_IPHONES is how many simulated iPhones may be used at once, so it is at least 1.")
     with waiting(asyncio.get_running_loop().time) as waits_for:
         one, turn = await _taken(at_once, waits_for)
     with turn:
@@ -191,7 +219,7 @@ async def _slimmed(at_once: int) -> list[_Simulated]:
     for number in range(1, at_once + 1):
         name, suffix = (_NAME, "") if number == 1 else (f"{_NAME} {number}", f"-{number}")
         if name not in devices:
-            raise SystemExit(
+            raise NoIPhone(
                 f'There is no simulated iPhone named "{name}" here. On a Mac with Xcode, make it with:\n'
                 f'  simslim create "iPhone 15 Pro" --name "{name}"\n'
                 "  simslim on <the udid that prints> --no-boot\n"
@@ -241,5 +269,6 @@ async def _run(*command: str) -> bytes:
     running = await asyncio.create_subprocess_exec(*command, stdin=DEVNULL, stdout=PIPE, stderr=PIPE)
     printed, complained = await running.communicate()
     if running.returncode:
-        raise RuntimeError(f"{' '.join(command)} failed: {(printed + complained).decode()[-2000:]}")
+        said = f"{' '.join(command)} failed: {(printed + complained).decode()[-2000:]}"
+        raise _CommandFailed(said, running.returncode)
     return printed

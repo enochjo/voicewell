@@ -1,8 +1,9 @@
 import argparse
+import sys
 from functools import partial
 from typing import get_args
 
-from voicewell.faked_voicewell.iphone import FromTheTab, IPhone, on_the_iphone
+from voicewell.faked_voicewell.iphone import FromTheTab, IPhone, NoIPhone, on_the_iphone
 from voicewell.faked_voicewell.moments import MOMENTS, pictured
 from voicewell.faked_voicewell.sessions import PICTURES as SESSION_PICTURES
 from voicewell.faked_voicewell.sessions import SESSIONS, played
@@ -27,6 +28,14 @@ def main() -> None:
             help=f"scroll the Bubble with these words until it is {place} the Menu's tab, and picture that",
         )
     words = parser.parse_args()
+    try:
+        _pictures(parser, words)
+    except NoIPhone as told:
+        print(told, file=sys.stderr)
+        sys.exit(2)
+
+
+def _pictures(parser: argparse.ArgumentParser, words: argparse.Namespace) -> None:
     if words.moment in MOMENTS:
         pictures = on_the_iphone(lambda iphone: pictured(words.moment, iphone, words.taps, words.scrolled))
         print(*(f"{one.picture}\n{one.measurements}" for one in pictures), sep="\n")

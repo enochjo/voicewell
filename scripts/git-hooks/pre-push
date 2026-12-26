@@ -36,17 +36,20 @@ if [[ -n "$(git status --porcelain)" ]] || [[ "${pushed[*]}" != "$(git rev-parse
 fi
 
 match_lock_files
-if ! scripts/lint; then
+status=0
+scripts/lint || status=$?
+if ((status)); then
   echo
   echo "Push refused: a lint rule is broken, or couldn't be checked. Mend what is said above, commit, and push again."
-  exit 1
+  exit "$status"
 fi
 if [[ $only_documents == true ]]; then
   echo "Only documents changed: skipping the Static checks."
   exit 0
 fi
-if ! scripts/check; then
+scripts/check || status=$?
+if ((status)); then
   echo
-  echo "Push refused: a check failed. Fix it, commit, and push again."
-  exit 1
+  echo "Push refused: a check failed, or couldn't be made. Mend what is said above, commit, and push again."
+  exit "$status"
 fi

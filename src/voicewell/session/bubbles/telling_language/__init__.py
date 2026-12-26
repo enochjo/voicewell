@@ -7,7 +7,7 @@ import regex
 
 from voicewell.shared.languages import LANGUAGES
 
-__all__ = ["GLOTLID", "GlotLid", "LanguageTeller", "load_glotlid", "share_a_script"]
+__all__ = ["GLOTLID", "GlotLid", "LanguageTeller", "glotlid_label", "load_glotlid", "share_a_script"]
 
 
 GLOTLID = "cis-lmu/glotlid"
@@ -43,10 +43,14 @@ class LanguageTeller:
             return None
         labels, likelihoods = self._glotlid.predict(" ".join(text.split()), -1)
         read = dict(zip(labels, likelihoods, strict=True))
-        among = {code: float(read.get(f"__label__{LANGUAGES[code].glotlid_label or code}", 0.0)) for code in tied}
+        among = {code: float(read.get(glotlid_label(code), 0.0)) for code in tied}
         best = max(among, key=among.__getitem__)
         total = sum(among.values())
         return best if total > 0 and among[best] / total >= self._sure else None
+
+
+def glotlid_label(code: str) -> str:
+    return f"__label__{LANGUAGES[code].glotlid_label or code}"
 
 
 def share_a_script(codes: frozenset[str]) -> bool:

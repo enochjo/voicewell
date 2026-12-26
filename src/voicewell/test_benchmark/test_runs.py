@@ -1,10 +1,15 @@
 import asyncio
 import json
 import multiprocessing
+import os
+import shutil
+import subprocess
+import sys
 from dataclasses import replace
 from pathlib import Path
 
 import pytest
+from checkout import ROOT
 
 from voicewell.benchmark.command import bench
 from voicewell.benchmark.machine import Stopped
@@ -13,6 +18,15 @@ from voicewell.shared.clock.stepped import SteppedClock
 from voicewell.test_benchmark.owner import CLAUSES, MEETING, PLAIN, SPLIT, TO_KOREAN, Owner, heard, silent
 
 TO_JAPANESE = ("translation", "eng_Latn→jpn_Jpan")
+
+_ONE_RUN = """
+import sys
+from pathlib import Path
+from voicewell.test_benchmark.owner import CLAUSES, TO_KOREAN, heard
+
+if __name__ == "__main__":
+    heard(Path(sys.argv[1]), CLAUSES).run(*TO_KOREAN)
+"""
 
 
 class TestTheFigures:
@@ -60,6 +74,19 @@ class TestPayingOnce:
         assert asked[0] > 0
         assert asked == [asked[0], 0, asked[0], 0]
         assert len(owner.estimator.estimated) == len(set(owner.estimator.estimated)) == 4
+
+    def test_a_run_plays_beside_the_empty_folder_a_deleted_module_leaves(self, tmp_path: Path) -> None:
+        shutil.copytree(ROOT / "src", tmp_path / "src", ignore=shutil.ignore_patterns("__pycache__"))
+        for file in ("pyproject.toml", "uv.lock"):
+            shutil.copy2(ROOT / file, tmp_path)
+        (tmp_path / "src/voicewell/session/watcher/__pycache__").mkdir(parents=True)
+        script = tmp_path / "one_run.py"
+        script.write_text(_ONE_RUN)
+
+        settings = {**os.environ, "PYTHONPATH": str(tmp_path / "src")}
+        command = [sys.executable, str(script), str(tmp_path / "owner")]
+        ran = subprocess.run(command, env=settings, capture_output=True, text=True, check=False)
+        assert ran.returncode == 0, ran.stderr
 
     def test_a_clip_is_heard_on_a_gpu_once_and_none_is_rented_once_every_clip_is(self, tmp_path: Path) -> None:
         owner = Owner(tmp_path, [PLAIN])

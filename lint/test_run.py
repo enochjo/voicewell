@@ -79,7 +79,7 @@ def run(tmp_path_factory: pytest.TempPathFactory, types_read: Path) -> _Run:
     (top / _IMPORTS_ACROSS).write_text("import subprocess\n\nimport voicewell.gpus\n")
     for name in ("one", "two"):
         (top / f"{PAGE}/start/planted_copy_{name}.ts").write_text(f"{_COPIED}\n")
-    return _linted(top, types_read=types_read)
+    return _linted(top, types_read=types_read, tools=os.environ["PATH"])
 
 
 @pytest.fixture(scope="module")
@@ -90,7 +90,15 @@ def run_with_crashes(tmp_path_factory: pytest.TempPathFactory, types_read: Path)
         (commands / name).unlink()
     (commands / "knip").write_text("#!/bin/sh\nexit 3\n")
     (commands / "knip").chmod(0o755)
-    return _linted(top, types_read=types_read)
+    return _linted(top, types_read=types_read, tools=os.environ["PATH"])
+
+
+@pytest.fixture(scope="module")
+def run_with_a_breach_and_few_tools(tmp_path_factory: pytest.TempPathFactory, types_read: Path) -> _Run:
+    top = _copied(tmp_path_factory.mktemp("few_tools"))
+    shutil.rmtree(top / "node_modules/.bin")
+    (top / "planted.toml").write_text("# why\n")
+    return _linted(top, types_read=types_read, tools="/usr/bin:/bin")
 
 
 def _copied(top: Path) -> Path:
@@ -102,8 +110,8 @@ def _copied(top: Path) -> Path:
     return top
 
 
-def _linted(top: Path, *, types_read: Path) -> _Run:
-    settings = {**os.environ, "MYPY_CACHE_DIR": str(types_read)}
+def _linted(top: Path, *, types_read: Path, tools: str) -> _Run:
+    settings = {**os.environ, "MYPY_CACHE_DIR": str(types_read), "PATH": tools}
     ran = subprocess.run(
         [sys.executable, "-m", "lint.run"], cwd=top, env=settings, capture_output=True, text=True, check=False
     )
@@ -149,3 +157,10 @@ def test_nothing_but_what_was_planted_is_refused(run: _Run) -> None:
 def test_a_tool_that_says_nothing_or_is_not_there_never_passes(run_with_crashes: _Run) -> None:
     crashed = re.findall(r"^([\w-]+): couldn't run", run_with_crashes.said, re.MULTILINE)
     assert (run_with_crashes.status, crashed) == (2, ["knip", "jscpd"])
+
+
+def test_a_tool_that_is_not_there_hides_no_breach(run_with_a_breach_and_few_tools: _Run) -> None:
+    ran = run_with_a_breach_and_few_tools
+    assert "planted.toml:1: comments: " in ran.said
+    assert "ruff: couldn't run" in ran.said
+    assert ran.status == 1

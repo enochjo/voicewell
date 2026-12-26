@@ -22,10 +22,16 @@ if ((${#unknown[@]})); then
 fi
 named="$*"
 check() {
-  local id="$1" name="$2" rule="$3" fix="$4" said; shift 4
+  local id="$1" name="$2" rule="$3" fix="$4" said status=0; shift 4
   [[ -z $named || " $named " == *" $id "* ]] || return 0
-  if said=$("$@" 2>&1); then
+  said=$("$@" 2>&1) || status=$?
+  if ((status == 0)); then
     printf '✅ %s\n' "$name"
+  elif ((status == 3)); then
+    printf '➖ Not tried: %s\n%s\n' "$name" "$said"
+  elif ((status == 2)); then
+    printf "⚠️ Couldn't be checked: %s\n%s\n\n" "$name" "$said"
+    ((failed)) || failed=2
   else
     printf '❌ %s\n%s\nThe rule: %s\nTo fix: %s\n\n' "$name" "$said" "$rule" "$fix"
     failed=1
@@ -56,6 +62,10 @@ check shipped-config "the shipped Config plays: each entry right" \
   "a session can play the shipped Config, as it would only find out once its GPU is rented." \
   "correct each entry named above in src/voicewell/session/config.toml." \
   uv run --locked python scripts/checks/shipped_config.py
+check language-model "the model that tells apart languages sharing a script loads and knows them" \
+  "the pinned GlotLID can be fetched, has a label for each language that shares a script, and tells Chinese from Japanese. It is tried once shipped sessions hear languages that share a script, or when this check is named." \
+  "pin a revision of the model that Hugging Face still has, in src/voicewell/session/bubbles/telling_language/__init__.py, or correct glotlid_label in src/voicewell/shared/languages.py." \
+  uv run --locked python scripts/checks/language_model.py "$named"
 check front-desk-no-ml "the Front desk installs no machine-learning library" \
   "the Front desk's group holds no machine-learning library." \
   "take the library that brings in torch out of pyproject.toml's front-desk group, then run uv lock." \

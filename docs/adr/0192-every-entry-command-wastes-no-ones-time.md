@@ -1,9 +1,9 @@
 # 192. Every entry command wastes no one's time
 
-Agents working in parallel worktrees on the one 8 GB Mac spent most of the #1119 run waiting, re-running and working around the tooling, and building #1173 they tested every Screen 48 times for changes to a few. So `scripts/test`, on any machine the one way to run a test, must be told which: those a change touches. Only GitHub's workflow runs all of them, but the iPhone's, once a pull request is marked ready and on each push after. A run says how each test file went as it finishes, each failure as it happens, and when it waits for memory, so a slow run is never taken for a stuck one.
+Agents working in parallel worktrees on one 8 GB Mac spent most of the #1119 run waiting, re-running and working around the tooling. So a run must be told which tests: those a change touches. Only GitHub runs them all, but the iPhone's, once a pull request is marked ready and on each push after.
 
-Every entry command, one the owner or an agent runs by name (such as `scripts/lint`, `scripts/test` and the git hooks), installs from the lock files, switches on the hooks, waits only for memory, and logs its setup, waits and outcome to `voicewell-entry-commands.tsv` in the git directory every worktree shares.
+A run that is refused, or an iPhone that won't start, couldn't run, which is never taken for broken code. A test that fails and then passes on the same code is called unreliable. No test is retried by itself, which would hide that, or downloads a model, as a download that fails says nothing of the code.
 
-Runs share half of the machine's memory, so a bigger one runs more at once. A run alone always starts.
+Runs share half of the machine's memory. A run alone always starts.
 
 We rejected setting up as a step of its own, which instructions forget; one exclusive turn per run, as memory is what is scarce, not turns; and a record of what already passed, worth its upkeep only while whole runs are repeated.

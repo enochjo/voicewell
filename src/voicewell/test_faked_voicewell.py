@@ -1,8 +1,9 @@
 from collections.abc import Awaitable, Callable
 
 import pytest
+from results import COULDNT_RUN
 
-from voicewell.faked_voicewell.iphone import FromTheTab, IPhone, on_the_iphone
+from voicewell.faked_voicewell.iphone import FromTheTab, IPhone, NoIPhone, on_the_iphone
 from voicewell.faked_voicewell.moments import pictured
 from voicewell.faked_voicewell.sessions import played
 
@@ -12,8 +13,8 @@ MEMORY_MB = 400
 def shown_on_the_iphone[Done](does: Callable[[IPhone], Awaitable[Done]]) -> Done:
     try:
         return on_the_iphone(does)
-    except SystemExit as told:
-        pytest.exit(str(told), returncode=1)
+    except NoIPhone as told:
+        pytest.exit(str(told), returncode=COULDNT_RUN)
 
 
 def test_a_host_whose_iphone_refuses_storage_holds_a_whole_session_with_a_guest() -> None:

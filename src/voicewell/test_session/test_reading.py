@@ -7,9 +7,10 @@ import pytest
 
 from voicewell.played_table import Table, table
 from voicewell.session import HowPlayed, Outside, as_shipped
-from voicewell.session.bubbles import GlotLid, load_glotlid
+from voicewell.session.bubbles import GlotLid
 from voicewell.session.bubbles.punctuator import WordsAsHeard
 from voicewell.session.bubbles.punctuator.fake import FakePunctuator
+from voicewell.session.bubbles.telling_language.fake import FakeGlotLid
 from voicewell.session.bubbles.translator.adapter import HaikuTranslator
 from voicewell.session.bubbles.translator.fake import FakeTranslator
 from voicewell.session.hearing.listener.fake import FakeListener, Said, sound_at
@@ -62,10 +63,11 @@ class TestReading:
         shipped = as_shipped()
         how = HowPlayed(shipped.config, shipped.scorers, frozenset({"zho_Hans", "jpn_Jpan"}))
         script = [Said("Li", 1.0, "我们 明天 开会", ROOM), Said("Aoi", 6.0, "会議室", ROOM)]
+        glotlid = FakeGlotLid({"们": "__label__cmn_Hani", "議": "__label__jpn_Jpan"})
         people_are_in = False
 
         def load() -> GlotLid:
-            return refuse_to_load() if people_are_in else load_glotlid()
+            return refuse_to_load() if people_are_in else glotlid
 
         async with a_session_loading(load, script, how) as session:
             people_are_in = True
