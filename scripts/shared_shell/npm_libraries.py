@@ -7,15 +7,15 @@ from pathlib import Path
 from voicewell.shared.clock.adapter import SystemClock
 from voicewell.shared.locks import tried, waiting
 
-_LOOK_AGAIN_SECONDS = 0.5
+_ANOTHER_INSTALLS_SECONDS = 0.5
 
 
 def _match() -> bool:
     record = Path("node_modules/.package-lock.json")
     if not record.exists():
         return False
-    installed = json.loads(record.read_text())["packages"]
-    wanted = json.loads(Path("package-lock.json").read_text())["packages"]
+    installed = json.loads(record.read_text(encoding="utf-8"))["packages"]
+    wanted = json.loads(Path("package-lock.json").read_text(encoding="utf-8"))["packages"]
     return all(wanted.get(path) == entry for path, entry in installed.items()) and all(
         not path or path in installed or entry.get("optional") for path, entry in wanted.items()
     )
@@ -28,7 +28,7 @@ def _installed_in_turn(lock: Path) -> int:
                 if my_turn:
                     return 0 if _match() else _install()
             waits_for("another command to install this checkout's libraries")
-            time.sleep(_LOOK_AGAIN_SECONDS)
+            time.sleep(_ANOTHER_INSTALLS_SECONDS)
 
 
 def _install() -> int:

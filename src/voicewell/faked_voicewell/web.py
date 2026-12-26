@@ -1,7 +1,7 @@
 import asyncio
 import errno
 import socket
-from collections.abc import AsyncIterator, Sequence
+from collections.abc import AsyncGenerator, Sequence
 from contextlib import asynccontextmanager
 
 import uvicorn
@@ -27,9 +27,9 @@ def port_of(listening: Sequence[socket.socket]) -> int:
 
 
 @asynccontextmanager
-async def serving(app: ASGIApp, listening: list[socket.socket]) -> AsyncIterator[None]:
+async def serving(app: ASGIApp, listening: Sequence[socket.socket]) -> AsyncGenerator[None, None]:
     server = uvicorn.Server(uvicorn.Config(app, lifespan="off", log_level="warning"))
-    served = started(server.serve(listening))
+    served = started(server.serve(list(listening)))
     try:
         yield
     finally:
@@ -37,4 +37,4 @@ async def serving(app: ASGIApp, listening: list[socket.socket]) -> AsyncIterator
         await asyncio.wait([served])
         if not served.cancelled():
             served.result()
-        await server.shutdown(listening)
+        await server.shutdown(list(listening))

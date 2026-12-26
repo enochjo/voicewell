@@ -3,6 +3,7 @@ import sqlite3
 from collections.abc import Callable
 from dataclasses import dataclass, replace
 from datetime import datetime
+from typing import Literal
 
 from voicewell.front_desk.credits.tabs import Tabs
 from voicewell.front_desk.database import AccountId, Database, SessionNumber
@@ -29,6 +30,12 @@ class Session:
     group: Group
     started_at: datetime
     stage: Stage
+
+
+@dataclass(frozen=True)
+class StartLog:
+    session: Session
+    logged: str
 
 
 class KeptSessions:
@@ -90,32 +97,34 @@ class KeptSessions:
         return self._tabs.too_dear(number, card.dollars_per_hour)
 
     def numbered(self, number: SessionNumber) -> Session:
-        (session,) = self._where("number = ?", number)
-        return session
+        (row,) = self._database.read("SELECT * FROM sessions WHERE number = ?", number)
+        return _read(row)
 
     def with_key(self, key: str) -> Session | None:
-        return next(iter(self._where("? IN (host_key, guest_key)", key)), None)
+        return self._first("SELECT * FROM sessions WHERE ? IN (host_key, guest_key) ORDER BY number", key)
 
     def with_host_key(self, host_key: HostKey) -> Session | None:
-        return next(iter(self._where("host_key = ?", host_key)), None)
+        return self._first("SELECT * FROM sessions WHERE host_key = ?", host_key)
 
     def with_guest_key(self, guest_key: GuestKey) -> Session | None:
-        return next(iter(self._where("guest_key = ?", guest_key)), None)
+        return self._first("SELECT * FROM sessions WHERE guest_key = ?", guest_key)
 
     def carrying(self, secret: str) -> Session | None:
-        return next(iter(self._where("secret = ? AND stage ->> 'kind' != 'gone'", secret)), None)
+        return self._first("SELECT * FROM sessions WHERE secret = ? AND stage ->> 'kind' != 'gone'", secret)
 
     def on_the_way_or_live(self) -> list[Session]:
-        return self._where("stage ->> 'kind' IN ('renting', 'setting_up', 'live')")
+        return self._every(
+            "SELECT * FROM sessions WHERE stage ->> 'kind' IN ('renting', 'setting_up', 'live') ORDER BY number"
+        )
 
     def not_gone(self) -> list[Session]:
-        return self._where("stage ->> 'kind' != 'gone'")
+        return self._every("SELECT * FROM sessions WHERE stage ->> 'kind' != 'gone' ORDER BY number")
 
-    def _where(self, condition: str, *values: str | int) -> list[Session]:
-        return [
-            _read(row)
-            for row in self._database.read(f"SELECT * FROM sessions WHERE {condition} ORDER BY number", *values)
-        ]
+    def _first(self, query: str, *values: str) -> Session | None:
+        return next((_read(row) for row in self._database.read(query, *values)), None)
+
+    def _every(self, query: str) -> list[Session]:
+        return [_read(row) for row in self._database.read(query)]
 
     def usual_start_seconds(self) -> int:
         ((average,),) = self._database.read(
@@ -129,15 +138,12 @@ class KeptSessions:
         with self._database.changing() as tables:
             tables.execute("INSERT OR REPLACE INTO start_logs VALUES (?, ?)", (number, log[-_LOG_KEPT:]))
 
-    def start_log(self, number: SessionNumber) -> tuple[Session, str] | None:
-        return self._start_log("WHERE session = ?", number)
-
-    def newest_start_log(self) -> tuple[Session, str] | None:
-        return self._start_log("ORDER BY session DESC LIMIT 1")
-
-    def _start_log(self, which: str, *values: int) -> tuple[Session, str] | None:
-        kept = self._database.read(f"SELECT session, log FROM start_logs {which}", *values)
-        return (self.numbered(kept[0]["session"]), kept[0]["log"]) if kept else None
+    def start_log(self, number: SessionNumber | Literal["newest"]) -> StartLog | None:
+        if number == "newest":
+            kept = self._database.read("SELECT session, log FROM start_logs ORDER BY session DESC LIMIT 1")
+        else:
+            kept = self._database.read("SELECT session, log FROM start_logs WHERE session = ?", number)
+        return StartLog(self.numbered(kept[0]["session"]), kept[0]["log"]) if kept else None
 
 
 def _read(row: sqlite3.Row) -> Session:

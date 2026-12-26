@@ -1,5 +1,5 @@
 import dataclasses
-from collections.abc import Iterable, Mapping
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import NamedTuple, Self
 
@@ -66,8 +66,8 @@ class Untranslated:
 
 
 class Bubble:
-    def __init__(self, id: int, said_at: float, goes_on_from: tuple[str, ...]) -> None:
-        self.id = id
+    def __init__(self, bubble_id: int, said_at: float, goes_on_from: tuple[str, ...]) -> None:
+        self.id = bubble_id
         self.said_at = said_at
         self.goes_on_from = goes_on_from
         self.latest_voice: int | None = None
@@ -105,16 +105,18 @@ class Bubble:
     def end_as_final(self) -> None:
         self.open = False
         self._lines = {
-            id: dataclasses.replace(line, partial=(), saved=True) for id, line in self._lines.items() if line.words
+            line.id: dataclasses.replace(line, partial=(), saved=True) for line in self._lines.values() if line.words
         }
 
     def give(self, moved: SpeechMoved) -> bool:
         given = {
-            id for id, line in self._lines.items() if line.voice == moved.was and (moved.merged or id in moved.lines)
+            line.id
+            for line in self._lines.values()
+            if line.voice == moved.was and (moved.merged or line.id in moved.lines)
         }
         self._lines = {
-            id: dataclasses.replace(line, voice=moved.voice) if id in given else line
-            for id, line in self._lines.items()
+            line.id: dataclasses.replace(line, voice=moved.voice) if line.id in given else line
+            for line in self._lines.values()
         }
         whole = self.latest_voice == moved.was and (moved.merged or 2 * len(given) >= len(self._lines))
         if whole:
@@ -191,12 +193,12 @@ class Bubble:
         return not self.open and all(line.saved for line in self._lines.values())
 
     def _all_words_at(self) -> tuple[WordAt, ...]:
-        return tuple(WordAt(id, place) for id, line in self._lines.items() for place in range(len(line.texts)))
+        return tuple(WordAt(line.id, place) for line in self._lines.values() for place in range(len(line.texts)))
 
     def _final_words(self) -> list[WordAt]:
         final: list[WordAt] = []
-        for id, line in self._lines.items():
-            final += [WordAt(id, place) for place in range(len(line.words))]
+        for line in self._lines.values():
+            final += [WordAt(line.id, place) for place in range(len(line.words))]
             if line.partial:
                 break
         return final
@@ -221,7 +223,7 @@ class Bubble:
         order = {line: number for number, line in enumerate(self._lines)}
         return sorted(clauses, key=lambda clause: (order[clause.words_at[0].line], clause.words_at[0].place))
 
-    def _marked_once(self, mine: list[ClauseNow], *, others: list[ClauseNow]) -> list[ClauseNow]:
+    def _marked_once(self, mine: Sequence[ClauseNow], *, others: Sequence[ClauseNow]) -> list[ClauseNow]:
         ours = {clause.words_at for clause in mine}
         joined: list[ClauseNow] = []
         for clause in self._in_order([*mine, *others]):

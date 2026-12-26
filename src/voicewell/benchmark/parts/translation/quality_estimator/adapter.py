@@ -8,7 +8,7 @@ from voicewell.benchmark.machine import Stopped
 
 _MODEL = "google/metricx-24-hybrid-large-v2p6-bfloat16"
 _MODEL_REVISION = "febb720e29a059df2e8af3ffd71dcdc9e0a24910"
-_MODEL_FILES = ["config.json", "pytorch_model.bin"]
+_MODEL_FILES = ("config.json", "pytorch_model.bin")
 _WORD_PIECES = "google/mt5-large"
 _WORD_PIECES_REVISION = "50b7223e98fcd124b0cabb1ec81bc6324c7df107"
 _SCORE_PIECE = 250089
@@ -40,7 +40,7 @@ class MetricX:
 def _load() -> _Estimate:
     try:
         word_pieces = AutoTokenizer.from_pretrained(_WORD_PIECES, revision=_WORD_PIECES_REVISION)
-        kept = snapshot_download(_MODEL, revision=_MODEL_REVISION, allow_patterns=_MODEL_FILES)
+        kept = snapshot_download(_MODEL, revision=_MODEL_REVISION, allow_patterns=[*_MODEL_FILES])
         model: torch.nn.Module = MT5ForConditionalGeneration.from_pretrained(kept, local_files_only=True, dtype="auto")
     except (OSError, ValueError, RuntimeError) as failed:
         raise Stopped(

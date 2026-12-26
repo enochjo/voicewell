@@ -4,7 +4,7 @@ from functools import cache
 
 import regex
 
-from voicewell.shared.languages import LANGUAGES, Language, ScoredIn
+from voicewell.shared.languages import BORROWED_SCRIPTS, LANGUAGES, SCORED_AS_CHIME_8, ScoredIn
 
 __all__ = ["scoring_units", "visible_characters"]
 
@@ -22,17 +22,16 @@ def visible_characters(text: str) -> int:
 
 
 def scoring_units(text: str, *, code: str) -> list[str]:
-    language = LANGUAGES[code]
-    cleaned = _chime_8_clean_up()(text) if language.scored_as_chime_8 else _shared_clean_up(text)
-    match language.scored_in:
+    cleaned = _chime_8_clean_up()(text) if code in SCORED_AS_CHIME_8 else _shared_clean_up(text)
+    match LANGUAGES[code].scored_in:
         case ScoredIn.WORDS:
             return cleaned.split()
         case ScoredIn.CHARACTERS:
-            return [piece for piece in _visible_characters(cleaned, language) if not piece.isspace()]
+            return [piece for piece in _visible_characters(cleaned, code=code) if not piece.isspace()]
 
 
-def _visible_characters(text: str, language: Language) -> list[str]:
-    borrowed = "".join(rf"\p{{sc={script}}}" for script in language.borrows)
+def _visible_characters(text: str, *, code: str) -> list[str]:
+    borrowed = "".join(rf"\p{{sc={script}}}" for script in BORROWED_SCRIPTS.get(code, ()))
     return regex.findall(rf"[{borrowed}]+|\X" if borrowed else r"\X", text)
 
 

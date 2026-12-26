@@ -1,5 +1,6 @@
 import functools
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterable, Mapping, Sequence
+from dataclasses import dataclass
 from typing import NamedTuple
 
 import numpy as np
@@ -30,9 +31,16 @@ class Unit(NamedTuple):
     word: int
 
 
-type _Segment = dict[str, str | float]
+@dataclass(frozen=True)
+class UnderAnyVoice:
+    right: Mapping[tuple[int, int], str]
+    inserted: int
 
-_TIMED: dict[str, object] = {
+
+type _Segment = dict[str, str | float]
+type _Segments = Iterable[_Segment]
+
+_TIMED: Mapping[str, object] = {
     "reference_sort": "segment",
     "hypothesis_sort": "segment",
     "remove_empty_segments": False,
@@ -67,7 +75,7 @@ def person_by_voice(
 
 
 def _paired(
-    people: Mapping[str | None, SegLST], *, voices: Mapping[str | None, SegLST]
+    people: Mapping[str | None, _Segments], *, voices: Mapping[str | None, _Segments]
 ) -> list[tuple[str | None, str | None]]:
     side = max(len(people), len(voices))
     padded_people = [*people, *[None] * (side - len(people))]
@@ -86,21 +94,22 @@ def _paired(
     return [(padded_people[row], padded_voices[column]) for row, column in zip(rows, columns, strict=True)]
 
 
-def _aligned(said: SegLST, *, shown: SegLST) -> list[tuple[Unit | None, Unit | None]]:
-    said, shown = said.filter(lambda word: word["words"]), shown.filter(lambda word: word["words"])
+def _aligned(said: _Segments, *, shown: _Segments) -> list[tuple[Unit | None, Unit | None]]:
+    said, shown = [unit for unit in said if unit["words"]], [unit for unit in shown if unit["words"]]
     counted = time_constrained_levenshtein_distance_with_alignment(
-        said.T["words"], shown.T["words"], said.T["start_time", "end_time"], shown.T["start_time", "end_time"]
+        [unit["words"] for unit in said],
+        [unit["words"] for unit in shown],
+        [(unit["start_time"], unit["end_time"]) for unit in said],
+        [(unit["start_time"], unit["end_time"]) for unit in shown],
     )
-    people, voices = ([Unit(word["words"], word["word"]) for word in words] for words in (said, shown))
+    people, voices = ([Unit(str(unit["words"]), int(unit["word"])) for unit in side] for side in (said, shown))
     return [
         (None if person is None else people[person], None if voice is None else voices[voice])
         for person, voice in counted["alignment"]
     ]
 
 
-def any_voice(
-    said: Sequence[TimedWord], *, shown: Sequence[TimedWord], language: str
-) -> tuple[dict[tuple[int, int], str], int]:
+def any_voice(said: Sequence[TimedWord], *, shown: Sequence[TimedWord], language: str) -> UnderAnyVoice:
     words, streams, _, _ = preprocess(
         SegLST(_segments(said, language)),
         SegLST(_segments(shown, language) or [_NOTHING_SHOWN]),
@@ -140,7 +149,7 @@ def any_voice(
             else:
                 right[given[person][1]] = shown[stream[voice][1]].whose
     assert wrong + inserted == errors, "greedy tcORC-WER's alignments count its wrong words"
-    return right, inserted
+    return UnderAnyVoice(right, inserted)
 
 
 def _segment(word: TimedWord, cleaned: str, place: int) -> _Segment:

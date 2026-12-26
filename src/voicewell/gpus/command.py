@@ -54,7 +54,7 @@ async def gpus_command(arguments: Sequence[str], runpod: RunPod, clock: Clock) -
         sys.exit(f"RunPod didn't answer, so try again in a while ({failed}).")
 
 
-def _listed(rented: list[RentedGpu], now: datetime) -> str:
+def _listed(rented: Sequence[RentedGpu], now: datetime) -> str:
     if not rented:
         return "Nothing is rented on the RunPod account.\n"
     lines = []
@@ -67,7 +67,7 @@ def _listed(rented: list[RentedGpu], now: datetime) -> str:
     return "".join(lines)
 
 
-async def _ended(named: list[RentedGpu], runpod: RunPod) -> str:
+async def _ended(named: Sequence[RentedGpu], runpod: RunPod) -> str:
     name = named[0].name
     if name.startswith(SESSIONS) and any(gpu.state is not GpuState.STOPPED for gpu in named):
         sys.exit(

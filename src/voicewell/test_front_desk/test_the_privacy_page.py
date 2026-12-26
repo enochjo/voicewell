@@ -13,6 +13,6 @@ async def _read_by_a_stranger() -> httpx2.Response:
 def test_anyone_can_read_the_privacy_policy_support_address_and_models_without_signing_in() -> None:
     page = asyncio.run(_read_by_a_stranger())
 
-    assert page.status_code == 200
+    assert page.status_code == httpx2.codes.OK
     for told in ('id="privacy"', "mailto:", "WeSpeaker"):
         assert told in page.text

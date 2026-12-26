@@ -20,6 +20,8 @@ from voicewell.shared.clock.stepped import SteppedClock
 from voicewell.shared.desk_link.fake import FakeFrontDesk
 from voicewell.test_session.playing import MINUTE, ROOM, a_guest, a_session, answering, played, shown, taps, the_host
 
+ASKED_AT_MOST = 2
+
 
 class TestReading:
     @played
@@ -137,7 +139,7 @@ class TestReading:
             await session.play_for(MINUTE)
 
             assert shown(reader) == [""]
-            assert len(translator.requests) <= 2
+            assert len(translator.requests) <= ASKED_AT_MOST
 
     @played
     async def test_words_whose_translation_failed_are_translated_with_those_said_next(self) -> None:
@@ -284,7 +286,7 @@ def refuse_to_load() -> GlotLid:
 def haiku_answering(*answers: httpx2.Response) -> HaikuTranslator:
     coming = iter(answers)
     transport = httpx2.MockTransport(lambda _: next(coming))
-    return HaikuTranslator("a key", SteppedClock(), as_shipped().config.translation, lambda: transport)
+    return HaikuTranslator("a key", SteppedClock(), as_shipped().config.translation, made=lambda: transport)
 
 
 def haikus_answer(

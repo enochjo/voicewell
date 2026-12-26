@@ -1,5 +1,4 @@
-import bisect
-from collections import defaultdict
+from collections import Counter, defaultdict
 from collections.abc import Collection, Sequence
 from dataclasses import dataclass
 
@@ -7,14 +6,15 @@ import numpy as np
 import numpy.typing as npt
 
 from voicewell.benchmark.fitting.examples import LocalSpeakerExample, TrainingExamples, training_examples
+from voicewell.benchmark.fitting.lining_up import lined_up
 from voicewell.benchmark.machine import Stopped
-from voicewell.benchmark.scoring.alignment import COLLAR_SECONDS, scored_text
+from voicewell.benchmark.scoring.alignment import scored_text
 from voicewell.benchmark.stored_outputs.transcripts import Transcripts
-from voicewell.benchmark.test_set import Clip, Word
+from voicewell.benchmark.test_set import Clip
 from voicewell.session.config import Config
 from voicewell.session.transcript import Scorers, VoiceDecisionNumbers
-from voicewell.session.transcript.voice_decision import Pooled, at_once, inputs_of, to_ask
-from voicewell.session.transcript.word_scorer import Spot, WordScorerNumbers, spots_of
+from voicewell.session.transcript.voice_decision import LastAsked, Pooled, at_once, inputs_of
+from voicewell.session.transcript.word_scorer import WordScorerNumbers, spots_of
 
 _MOST_ROUNDS = 100
 _SETTLED = 1e-10
@@ -60,9 +60,9 @@ def _word_choices(examples: TrainingExamples) -> list[Choice]:
     made = []
     for spoken in examples.rows:
         spots = sorted((spot for words in spoken.weighed for spot in spots_of(words)), key=lambda spot: spot.middle)
-        lined_up = _lined_up(spots, spoken.said, examples.language)
+        said_at = lined_up(spots, spoken.said, language=examples.language)
         for place, spot in enumerate(spots):
-            said = lined_up.get(place)
+            said = said_at.get(place)
             answers = [
                 said is None
                 if candidate.spelling is None
@@ -75,81 +75,57 @@ def _word_choices(examples: TrainingExamples) -> list[Choice]:
     return made
 
 
-def _lined_up(spots: Sequence[Spot], reference: Sequence[Word], language: str) -> dict[int, str]:
-    said = [(cleaned, word) for word in reference if (cleaned := scored_text(word.text, language=language))]
-    middles = [spot.middle for spot in spots]
-    spellings = [
-        {scored_text(c.spelling, language=language) for c in spot.candidates if c.spelling is not None}
-        for spot in spots
-    ]
-    best: list[tuple[tuple[int, int, float], int]] = [((0, 0, 0.0), -1)] * (len(spots) + 1)
-    pairs: list[tuple[int, int, int]] = []
+@dataclass(frozen=True)
+class _Decided:
+    place: int
+    beat: int
 
-    def best_before(spot: int) -> tuple[tuple[int, int, float], int]:
-        found = ((0, 0, 0.0), -1)
-        while spot > 0:
-            found = max(found, best[spot])
-            spot -= spot & -spot
-        return found
-
-    for number, (text, word) in enumerate(said):
-        low = bisect.bisect_left(middles, word.start_s - COLLAR_SECONDS)
-        high = bisect.bisect_right(middles, word.end_s + COLLAR_SECONDS)
-        middle = (word.start_s + word.end_s) / 2
-        grown = []
-        for spot in range(low, high):
-            right = text in spellings[spot]
-            if not right and not word.start_s <= middles[spot] <= word.end_s:
-                continue
-            (shown_right, given, apart), before = best_before(spot)
-            grown.append((spot, (shown_right + right, given + 1, apart - abs(middles[spot] - middle)), before))
-        for spot, value, before in grown:
-            pairs.append((number, spot, before))
-            place = spot + 1
-            while place <= len(spots):
-                best[place] = max(best[place], (value, len(pairs) - 1))
-                place += place & -place
-    lined_up = {}
-    _, pair = best_before(len(spots))
-    while pair >= 0:
-        number, spot, pair = pairs[pair]
-        lined_up[spot] = said[number][0]
-    return lined_up
+    def came_before(self, own: "_Decided", *, asked_at: int) -> bool:
+        return self.place < own.place or (self != own and self.beat < asked_at)
 
 
 def _voice_choices(local_speakers: Sequence[LocalSpeakerExample]) -> list[Choice]:
     by_beat: dict[int, list[LocalSpeakerExample]] = defaultdict(list)
     for one in local_speakers:
         by_beat[one.beat].append(one)
-    decided: dict[tuple[str, int], int] = {}
-    first: dict[tuple[str, int], int] = {}
-    seconds: dict[tuple[str, int], float] = {}
-    asked: list[tuple[int, LocalSpeakerExample]] = []
+    decided: dict[tuple[str, int], _Decided] = {}
+    last_asked = LastAsked[tuple[str, int]]()
+    asked: list[LocalSpeakerExample] = []
     for beat, here in sorted(by_beat.items()):
         by_local = {(one.phone, one.speaker): one for one in here}
-        for local in to_ask({local: one.pooled for local, one in by_local.items()}, seconds):
-            decided.setdefault(local, len(decided))
-            first.setdefault(local, beat)
-            asked.append((beat, by_local[local]))
-    beats_asked: dict[tuple[str, int], int] = defaultdict(int)
-    for _, one in asked:
-        beats_asked[one.phone, one.speaker] += 1
+        for local in last_asked.ask_changed({local: one.pooled for local, one in by_local.items()}):
+            decided.setdefault(local, _Decided(len(decided), beat))
+            asked.append(by_local[local])
+    times_asked = Counter((one.phone, one.speaker) for one in asked)
+
+    def had_voices_before(one: LocalSpeakerExample) -> list[LocalSpeakerExample]:
+        own = decided[one.phone, one.speaker]
+        return [
+            other
+            for other in by_beat[one.beat]
+            if decided[other.phone, other.speaker].came_before(own, asked_at=one.beat)
+        ]
+
     made: list[Choice] = []
-    for beat, one in asked:
-        if one.said_by is None:
-            continue
-        local = one.phone, one.speaker
-        before: dict[str, list[LocalSpeakerExample]] = defaultdict(list)
-        for other in by_beat[beat]:
-            key = other.phone, other.speaker
-            if key != local and other.said_by is not None and (decided[key] < decided[local] or first[key] < beat):
-                before[other.said_by].append(other)
-        speakers = [speaker for speaker, theirs in before.items() if not any(at_once(one, o) for o in theirs)]
-        voices = {speaker: Pooled.together(o.pooled for o in before[speaker]) for speaker in speakers}
-        inputs = inputs_of(one.pooled, voices)
-        right = list(inputs).index(one.said_by if one.said_by in voices else None)
-        made.append(Choice(np.array([*inputs.values()]), right, 1 / beats_asked[local]))
+    for one in asked:
+        if one.said_by is not None:
+            voices = _voices_it_could_join(one, had_voices_before(one))
+            inputs = inputs_of(one.pooled, voices)
+            right = list(inputs).index(one.said_by if one.said_by in voices else None)
+            made.append(Choice(np.array([*inputs.values()]), right, 1 / times_asked[one.phone, one.speaker]))
     return made
+
+
+def _voices_it_could_join(one: LocalSpeakerExample, others: Sequence[LocalSpeakerExample]) -> dict[str, Pooled]:
+    by_speaker: dict[str, list[LocalSpeakerExample]] = defaultdict(list)
+    for other in others:
+        if other.said_by is not None:
+            by_speaker[other.said_by].append(other)
+    return {
+        speaker: Pooled.together(other.pooled for other in theirs)
+        for speaker, theirs in by_speaker.items()
+        if not any(at_once(one, other) for other in theirs)
+    }
 
 
 def _fit(choices: Sequence[Choice]) -> list[float]:

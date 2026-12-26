@@ -10,13 +10,14 @@ from voicewell.session.config import Config
 from voicewell.session.transcript import Scorers
 
 _CROSS_VALIDATION = "Cross-validation"
+_FEWEST_CLIPS = 2
 
 
 def cross_validated(clips: Sequence[Clip], transcripts: Transcripts, config: Config) -> Mapping[str, Scorers]:
-    if len(clips) < 2:
+    if len(clips) < _FEWEST_CLIPS:
         raise Stopped(
             f"The Test set holds {len(clips)} Clip, and judging the Voice decision by Cross-validation needs at least "
-            "2, each played with a fit learned from the others, so nothing played."
+            f"{_FEWEST_CLIPS}, each played with a fit learned from the others, so nothing played."
         )
     choices = choices_in(clips, transcripts, config)
     fits = {}

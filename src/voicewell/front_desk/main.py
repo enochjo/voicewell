@@ -1,6 +1,6 @@
 import logging
 import os
-from collections.abc import AsyncIterator, Callable
+from collections.abc import AsyncGenerator, Callable
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from pathlib import Path
@@ -34,7 +34,7 @@ from voicewell.gpus.runpod import RunPod
 from voicewell.gpus.runpod.adapter import RunPodAdapter
 from voicewell.shared.clock import Clock
 from voicewell.shared.clock.adapter import SystemClock
-from voicewell.shared.desk_link.desk_end import desk_end
+from voicewell.shared.desk_link.desk_end import DeskEnd
 from voicewell.shared.home_shelf import HomeShelf
 from voicewell.shared.home_shelf.adapter import TigrisHomeShelf
 from voicewell.shared.settings import log_to_output, read_settings
@@ -70,7 +70,7 @@ class FrontDesk:
     any_session_address: str
 
     @asynccontextmanager
-    async def running(self) -> AsyncIterator[None]:
+    async def running(self) -> AsyncGenerator[None, None]:
         async with self.database.running(), self.credits.running(), self.sessions.running():
             yield
 
@@ -83,7 +83,7 @@ class FrontDesk:
         app = Starlette(
             routes=[
                 Route(STRIPE_PATH, told_by_stripe, methods=["POST"]),
-                *desk_end(self.sessions, packed_code()),
+                *DeskEnd(self.sessions.calling_in, packed_code()).routes,
                 *self.website.routes,
                 Mount("/", StaticFiles(directory=self.phone_page, html=True)),
             ],
@@ -94,16 +94,18 @@ class FrontDesk:
 
 def assembled(outside: Outside) -> FrontDesk:
     database = Database(outside.disk, outside.shelf, outside.clock)
-    accounts = Accounts(database, outside.google, outside.owner_email, outside.clock)
+    accounts = Accounts(database, outside.google, outside.owner_email, clock=outside.clock)
     groups = Groups(database)
     tabs = Tabs(database, outside.clock)
-    credits = Credits(database, outside.clock, outside.stripe, tabs)
+    hosts_credits = Credits(database, outside.clock, outside.stripe, tabs=tabs)
     gpus = Gpus(outside.runpod, outside.clock)
-    rentals = Rentals(gpus, outside.cloudflare, outside.clock, outside.given_to_sessions)
-    sessions = Sessions(database, groups, tabs, rentals, outside.clock)
-    website = Website(database, accounts, groups, credits, sessions)
+    rentals = Rentals(gpus, outside.cloudflare, outside.clock, given=outside.given_to_sessions)
+    sessions = Sessions(database, groups, tabs, rentals=rentals, clock=outside.clock)
+    website = Website(database, accounts, groups, hosts_credits=hosts_credits, sessions=sessions)
     any_session_address = outside.cloudflare.address("*")
-    return FrontDesk(database, accounts, groups, credits, sessions, website, outside.phone_page, any_session_address)
+    return FrontDesk(
+        database, accounts, groups, hosts_credits, sessions, website, outside.phone_page, any_session_address
+    )
 
 
 @dataclass(frozen=True)

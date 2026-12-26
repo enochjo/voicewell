@@ -5,9 +5,9 @@ import json
 import logging
 import subprocess
 import tempfile
-from collections.abc import AsyncIterator, Mapping, Sequence
+from collections.abc import AsyncGenerator, Mapping, Sequence
 from contextlib import asynccontextmanager
-from dataclasses import dataclass, field, replace
+from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
 from decimal import Decimal
 from pathlib import Path
@@ -48,7 +48,7 @@ _OWNER = "owner"
 
 _AS = "/faked/as/"
 GOOGLES_SCRIPT = b"https://accounts.google.com/gsi/client"
-_FAKES = {
+_FAKES: Mapping[str, Path] = {
     f"/faked/{file}": Path(__file__).with_name(file)
     for file in ("google.js", "mic.js", "things.js", "copied.js", "no_storage.js", "mic_refused_once.js")
 }
@@ -79,19 +79,35 @@ class Part(_Measured):
 @dataclass(frozen=True)
 class Shown:
     opened: float
-    things: list[Words | Part]
+    things: Sequence[Words | Part]
 
 
-@dataclass
 class _Phone:
-    name: str
-    line: Line
-    connections: set[Send] = field(default_factory=set)
-    waiting: list[asyncio.Future[Shown]] = field(default_factory=list)
-    keeps: bool = True
-    allows_mic: bool = True
-    loads_google: bool = True
-    copied: str = ""
+    def __init__(self, name: str, line: Line) -> None:
+        self.name = name
+        self.line = line
+        self.connections: set[Send] = set()
+        self.keeps = True
+        self.allows_mic = True
+        self.loads_google = True
+        self.copied = ""
+        self._waiting: list[asyncio.Future[Shown]] = []
+
+    async def shown(self) -> Shown:
+        told: asyncio.Future[Shown] = asyncio.get_running_loop().create_future()
+        self._waiting.append(told)
+        return await told
+
+    def shows(self, shown: Shown) -> None:
+        while self._waiting:
+            self._waiting.pop().set_result(shown)
+
+
+def _fakes_loaded_on(phone: _Phone) -> str:
+    fakes = ["mic.js", "things.js", "copied.js"]
+    fakes += [] if phone.keeps else ["no_storage.js"]
+    fakes += [] if phone.allows_mic else ["mic_refused_once.js"]
+    return "".join(f'<script src="/faked/{fake}"></script>' for fake in fakes)
 
 
 class _SkippingClock:
@@ -109,24 +125,30 @@ class _SkippingClock:
         self._skipped += timedelta(seconds=seconds)
 
 
+class _Script:
+    def __init__(self, clock: Clock) -> None:
+        self._clock = clock
+        self._began = clock.now()
+        self.said: list[Said] = []
+        self.written: list[str] = []
+
+    def says(self, speaker: str, *, words: str) -> float:
+        now = (self._clock.now() - self._began).total_seconds()
+        at = max(now, self.said[-1].end if self.said else 0) + _SPEAKS_AFTER_SECONDS
+        self.said.append(Said(speaker, at, as_heard(words), _LOUDNESS))
+        self.written.append(words)
+        return self.said[-1].end - now
+
+
 @dataclass(frozen=True)
 class _Room:
     web: ASGIApp
     clock: _SkippingClock
-    began: datetime
-    script: list[Said]
-    written: list[str]
-
-    def says(self, speaker: str, *, words: str) -> float:
-        now = (self.clock.now() - self.began).total_seconds()
-        at = max(now, self.script[-1].end if self.script else 0) + _SPEAKS_AFTER_SECONDS
-        self.script.append(Said(speaker, at, as_heard(words), _LOUDNESS))
-        self.written.append(words)
-        return self.script[-1].end - now
+    script: _Script
 
 
 class ServedVoicewell(FakedVoicewell):
-    def __init__(self, clock: Clock, disk: Path, address: str, conversation: Sequence[tuple[str, str]]) -> None:
+    def __init__(self, clock: Clock, disk: Path, address: str, *, conversation: Sequence[tuple[str, str]]) -> None:
         super().__init__(clock, disk, self._session)
         self.address = address
         self._clock = clock
@@ -144,7 +166,7 @@ class ServedVoicewell(FakedVoicewell):
         name = cookie or next(name for name in names if name not in self._phones)
         phone = self._phone(name)
         if scope["type"] == "websocket":
-            await self._in_session(phone, scope, receive, send)
+            await self._in_session(phone, scope, receive=receive, send=send)
             return
         if scope["path"].startswith(_AS):
             becomes = RedirectResponse(Request(scope).query_params.get("then", "/"))
@@ -162,10 +184,8 @@ class ServedVoicewell(FakedVoicewell):
         return Someone(self.address, name=name, clock=self._clock)
 
     async def shown_on(self, phone: str) -> Shown:
-        told: asyncio.Future[Shown] = asyncio.get_running_loop().create_future()
-        self._phone(phone).waiting.append(told)
         async with asyncio.timeout(SHOWS_WITHIN_SECONDS):
-            return await told
+            return await self._phone(phone).shown()
 
     def copied_on(self, phone: str) -> str:
         return self._phone(phone).copied
@@ -174,49 +194,48 @@ class ServedVoicewell(FakedVoicewell):
         return self._phones.setdefault(name, _Phone(name, Line(self)))
 
     async def _answered(self, phone: _Phone, request: Request) -> Response:
-        path = request.url.path
-        if path == "/faked/google.js" and not phone.loads_google:
-            return Response(status_code=404)
-        if path in _FAKES:
-            return FileResponse(_FAKES[path])
-        if path == ID_TOKEN_PATH:
-            person = GoogleAccount(f"google-{phone.name}", phone.name, email_of(phone.name))
-            token = self.google.signed(person)
-            accounts = assembled(self.outside).accounts
-            if person.email not in {account.email for account in accounts.every()}:
-                await accounts.sign_in(token)
-                self.owner_runs("gift", person.email, str(GIFT), "to", "try", "Voicewell", "with")
-            return PlainTextResponse(token)
-        if path == "/faked/things":
-            shown = Shown(**json.loads(await request.body()))
-            while phone.waiting:
-                phone.waiting.pop().set_result(shown)
-            return Response(status_code=204)
-        if path == "/faked/copied":
-            phone.copied = (await request.body()).decode()
-            return Response(status_code=204)
+        match request.url.path:
+            case path if path in _FAKES:
+                blocked = path == "/faked/google.js" and not phone.loads_google
+                return Response(status_code=404) if blocked else FileResponse(_FAKES[path])
+            case path if path == ID_TOKEN_PATH:
+                return PlainTextResponse(await self._signed_in_as(phone))
+            case "/faked/things":
+                phone.shows(Shown(**json.loads(await request.body())))
+                return Response(status_code=204)
+            case "/faked/copied":
+                phone.copied = (await request.body()).decode()
+                return Response(status_code=204)
+            case _:
+                return await self._front_desk_answers(phone, request)
+
+    async def _signed_in_as(self, phone: _Phone) -> str:
+        person = GoogleAccount(f"google-{phone.name}", phone.name, email_of(phone.name))
+        token = self.google.signed(person)
+        accounts = assembled(self.outside).accounts
+        if person.email not in {account.email for account in accounts.every()}:
+            await accounts.sign_in(token)
+            self.owner_runs("gift", person.email, str(GIFT), "to", "try", "Voicewell", "with")
+        return token
+
+    async def _front_desk_answers(self, phone: _Phone, request: Request) -> Response:
         try:
-            answer = await phone.line.asks(request.method, path=path, body=await request.body(), headers={})
+            answer = await phone.line.asks(request.method, path=request.url.path, body=await request.body(), headers={})
         except httpx2.TransportError:
             return Response(status_code=502)
-        kind = answer.headers.get("content-type", "")
         content = answer.content.replace(GOOGLES_SCRIPT, b"/faked/google.js")
-        if kind.startswith("text/html"):
-            fakes = ["mic.js", "things.js", "copied.js"]
-            fakes += [] if phone.keeps else ["no_storage.js"]
-            fakes += [] if phone.allows_mic else ["mic_refused_once.js"]
-            scripts = "".join(f'<script src="/faked/{fake}"></script>' for fake in fakes)
-            content = content.replace(b"<head>", f"<head>{scripts}".encode(), 1)
+        if answer.headers.get("content-type", "").startswith("text/html"):
+            content = content.replace(b"<head>", f"<head>{_fakes_loaded_on(phone)}".encode(), 1)
         del answer.headers["content-length"]
         return Response(content, answer.status_code, {**answer.headers, "cache-control": "no-store"})
 
     def says(self, speaker: str, *, words: str) -> None:
         assert self._room is not None, "there is no session to speak in"
-        self._room.says(speaker, words=words)
+        self._room.script.says(speaker, words=words)
 
     async def says_at_once(self, conversation: Sequence[tuple[str, str]], heard_by: InSession) -> None:
         assert self._room is not None, "there is no session to speak in"
-        lasts = max(self._room.says(speaker, words=words) for speaker, words in conversation)
+        lasts = max(self._room.script.says(speaker, words=words) for speaker, words in conversation)
         await heard_by.hears_at_once(lasts + _SPEAKS_AFTER_SECONDS)
         await heard_by.reads(conversation[-1][1])
         self._room.clock.skips(lasts)
@@ -246,7 +265,7 @@ class ServedVoicewell(FakedVoicewell):
     def blocks_google(self, name: str, *, blocked: bool) -> None:
         self._phone(name).loads_google = not blocked
 
-    async def _in_session(self, phone: _Phone, scope: Scope, receive: Receive, send: Send) -> None:
+    async def _in_session(self, phone: _Phone, scope: Scope, *, receive: Receive, send: Send) -> None:
 
         async def told(message: Message) -> None:
             if send not in phone.connections:
@@ -262,21 +281,19 @@ class ServedVoicewell(FakedVoicewell):
 
     async def _session(self, settings: Mapping[str, str]) -> None:
         order, how = read_settings(settings, SessionOrder), as_shipped()
-        script: list[Said] = []
-        written: list[str] = []
         clock = _SkippingClock(self._clock)
+        script = _Script(clock)
         outside = Outside(
-            FakeListener(script, BUILDS),
+            FakeListener(script.said, BUILDS),
             FakeTranslator(self._clock, delay=0, model=how.config.translation.model),
             FrontDeskOverTheWeb(order, lambda: Line(self)),
             clock,
             decoding=NothingRemembered(),
-            punctuator=FakePunctuator(written),
+            punctuator=FakePunctuator(script.written),
             load_glotlid=load_glotlid,
         )
-        began = clock.now()
-        session = Session(outside, order, how, NOBODY)
-        self._room = room = _Room(Starlette(routes=session.routes), clock, began, script, written)
+        session = Session(outside, order, how, watcher=NOBODY)
+        self._room = room = _Room(Starlette(routes=session.routes), clock, script)
         try:
             async with asyncio.TaskGroup() as together:
                 talking = together.create_task(self._talk(room))
@@ -288,7 +305,7 @@ class ServedVoicewell(FakedVoicewell):
 
     async def _talk(self, room: _Room) -> None:
         for speaker, words in itertools.cycle(self._conversation):
-            await self._clock.sleep(room.says(speaker, words=words))
+            await self._clock.sleep(room.script.says(speaker, words=words))
 
 
 @functools.cache
@@ -297,13 +314,13 @@ def _build_phone_page() -> None:
 
 
 @asynccontextmanager
-async def served(port: int, conversation: Sequence[tuple[str, str]]) -> AsyncIterator[ServedVoicewell]:
+async def served(port: int, conversation: Sequence[tuple[str, str]]) -> AsyncGenerator[ServedVoicewell, None]:
     _build_phone_page()
     log_to_output(logging.WARNING)
     listening = listens(port)
     with tempfile.TemporaryDirectory() as disk:
         address = f"http://localhost:{port_of(listening)}"
-        voicewell = ServedVoicewell(SystemClock(), Path(disk), address, conversation)
+        voicewell = ServedVoicewell(SystemClock(), Path(disk), address, conversation=conversation)
         await voicewell.opens()
         try:
             async with serving(voicewell, listening):

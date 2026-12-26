@@ -8,12 +8,15 @@ type EaseToken = `--ease-${string}`;
 
 type Lasts = MotionToken | number;
 
-export const timed = (lasts: Lasts, eases: EaseToken): Timed => timedAfter(0, lasts, eases);
+export const timed = (lasts: Lasts, eases: EaseToken): Timed => timedAfter({ waits: 0, lasts }, eases);
 
-export function timedAfter(waits: Lasts, lasts: Lasts, eases: EaseToken): Timed {
+export function timedAfter(
+  { waits, lasts }: { readonly waits: Lasts; readonly lasts: Lasts },
+  eases: EaseToken,
+): Timed {
   return {
     plays: (element, keyframes, times) =>
-      element.animate(keyframes, {
+      element.animate([...keyframes], {
         duration: motionTime(lasts) * MS_PER_SECOND,
         delay: motionTime(waits) * MS_PER_SECOND,
         fill: "backwards",
@@ -28,14 +31,14 @@ export const FOLDS = timed("--motion-fold", "--ease-folding");
 export const TURNS = timed("--motion-turn", "--ease-gently");
 
 export const GIVES_WAY = timed("--motion-give-way", "--ease-gently");
-export const TAKES_OVER = timedAfter("--motion-overlap", "--motion-take-over", "--ease-gently");
+export const TAKES_OVER = timedAfter({ waits: "--motion-overlap", lasts: "--motion-take-over" }, "--ease-gently");
 
 export const FADES_IN: Arrival = {
   from: { opacity: "var(--fade-in-from)" },
   ...timed("--motion-fade-in", "--ease-slowing"),
 };
 
-const FOLDS_ONCE_CHOSEN = timedAfter("--motion-chosen", "--motion-fold", "--ease-folding");
+const FOLDS_ONCE_CHOSEN = timedAfter({ waits: "--motion-chosen", lasts: "--motion-fold" }, "--ease-folding");
 
 export function useFolds<Name extends string>(
   open: Name | null,

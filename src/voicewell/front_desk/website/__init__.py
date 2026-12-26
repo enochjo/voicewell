@@ -70,12 +70,12 @@ from voicewell.shared.wire import read_exactly, written
 
 class Website:
     def __init__(
-        self, database: Database, accounts: Accounts, groups: Groups, credits: Credits, sessions: Sessions
+        self, database: Database, accounts: Accounts, groups: Groups, *, hosts_credits: Credits, sessions: Sessions
     ) -> None:
         self._database = database
         self._accounts = accounts
         self._groups = groups
-        self._credits = credits
+        self._credits = hosts_credits
         self._sessions = sessions
 
     @property
@@ -153,7 +153,7 @@ class Website:
     async def _refund(self, asked: Refund, account: Account) -> AccountShown | EndSessionFirst:
         return self._shown(asked.sign_in, account) if self._credits.refund(account.id) else EndSessionFirst()
 
-    async def _delete_account(self, asked: DeleteAccount, account: Account) -> EndSessionFirst | SignedOut:
+    async def _delete_account(self, _asked: DeleteAccount, account: Account) -> EndSessionFirst | SignedOut:
         with self._database.changing():
             if not self._credits.close(account.id):
                 return EndSessionFirst()

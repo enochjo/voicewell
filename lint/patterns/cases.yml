@@ -1,14 +1,12 @@
 id: cases.left-out
 language: Python
 severity: error
-message: This hides the kinds it does nothing for, so one added later is dropped without a word. Name each, and mypy asks about the next
-files: ["src/voicewell/**"]
-ignores: ["src/voicewell/test_*/**", "src/voicewell/test_*.py"]
+message: This treats every kind it doesn't name alike, so one added later is taken in without a word. Name each, and mypy asks about the next
 rule:
   kind: case_clause
   all:
     - has: { kind: case_pattern, regex: ^_$ }
-    - has: { field: consequence, regex: ^(pass|continue|return|return None)$ }
+    - not: { has: { field: consequence, regex: ^(assert_never|raise)\b } }
     - follows:
         stopBy: end
         kind: case_clause

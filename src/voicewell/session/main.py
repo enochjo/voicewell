@@ -25,21 +25,21 @@ def main() -> None:
     log_to_output(logging.INFO)
     order, how = read_settings(os.environ, SessionOrder), as_shipped()
     listener = GpuListener(GpuModels(), SystemClock(), off_the_loop=True)
-    asyncio.run(serve(order, how, listener, GpuPunctuator(), SESSION_PORT))
+    asyncio.run(serve(order, how, listener, punctuator=GpuPunctuator(), port=SESSION_PORT))
 
 
-async def serve(order: SessionOrder, how: HowPlayed, listener: Listener, punctuator: Punctuator, port: int) -> None:
+async def serve(order: SessionOrder, how: HowPlayed, listener: Listener, *, punctuator: Punctuator, port: int) -> None:
     clock = SystemClock()
     outside = Outside(
         listener,
-        HaikuTranslator(order.anthropic_api_key, clock, how.config.translation, httpx2.AsyncHTTPTransport),
+        HaikuTranslator(order.anthropic_api_key, clock, how.config.translation, made=httpx2.AsyncHTTPTransport),
         FrontDeskOverTheWeb(order, httpx2.AsyncHTTPTransport),
         clock,
         decoding=NothingRemembered(),
         punctuator=punctuator,
         load_glotlid=load_glotlid,
     )
-    session = Session(outside, order, how, NOBODY)
+    session = Session(outside, order, how, watcher=NOBODY)
     web = Starlette(routes=session.routes)
     server = uvicorn.Server(uvicorn.Config(web, host="0.0.0.0", port=port, timeout_graceful_shutdown=10))
     async with asyncio.TaskGroup() as running:

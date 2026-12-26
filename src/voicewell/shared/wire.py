@@ -11,13 +11,14 @@ from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from itertools import chain
-from typing import ClassVar, NewType, Protocol, TypeAliasType, Union
+from typing import ClassVar, NewType, Protocol, TypeAliasType, Union, assert_never
 
 from typing_extensions import TypeForm
 
 __all__ = ["kind_of", "read_any_version", "read_exactly", "typescript", "written"]
 
 
+@typing.runtime_checkable
 class _Record(Protocol):
     __dataclass_fields__: ClassVar[dict[str, dataclasses.Field[object]]]
 
@@ -136,14 +137,16 @@ _PLAIN: Mapping[object, _Plain] = {
 
 @functools.cache
 def _held(hint: object) -> _Holds:
-    if isinstance(hint, TypeAliasType):
-        return _held(hint.__value__)
-    if isinstance(hint, NewType):
-        return _held(hint.__supertype__)
+    if isinstance(hint, TypeAliasType | NewType):
+        return _held(hint.__value__ if isinstance(hint, TypeAliasType) else hint.__supertype__)
     if hint in _PLAIN:
         return _PLAIN[hint]
     if isinstance(hint, type) and dataclasses.is_dataclass(hint):
         return _Records((hint,))
+    return _held_by_arguments(hint)
+
+
+def _held_by_arguments(hint: object) -> _Holds:
     origin, args = typing.get_origin(hint), typing.get_args(hint)
     if origin is typing.Literal:
         return _Words(args)
@@ -155,7 +158,7 @@ def _held(hint: object) -> _Holds:
     raise TypeError(f"no record can hold a {hint}")
 
 
-def _one_of(each: list[_Holds]) -> _Holds:
+def _one_of(each: Sequence[_Holds]) -> _Holds:
     if len(each) == 1:
         return each[0]
     records = [one.records for one in each if isinstance(one, _Records)]
@@ -181,7 +184,7 @@ def _fields(record: type) -> Mapping[str, tuple[_Holds, bool]]:
     return {field.name: (_held(hints[field.name]), field.default is not dataclasses.MISSING) for field in fields}
 
 
-def _as_json(value: object) -> object:
+def _as_json(value: Decimal | datetime | timedelta | _Record) -> object:
     match value:
         case Decimal():
             return str(value)
@@ -190,9 +193,11 @@ def _as_json(value: object) -> object:
             return value.astimezone(UTC).isoformat(timespec="milliseconds")
         case timedelta():
             return value.total_seconds()
-        case _:
+        case _Record():
             record: type = type(value)
             return {"kind": kind_of(record)} | {name: getattr(value, name) for name in _fields(record)}
+        case _:
+            assert_never(value)
 
 
 def _parsed[One](text: str, one_of: TypeForm[One], *, exactly: bool) -> One:
@@ -226,7 +231,7 @@ def _record[One](records: tuple[type[One], ...], value: object, *, exactly: bool
     raise ValueError(f"{kind!r} is none of {', '.join(map(kind_of, records))}")
 
 
-def _held_by(record: type, given: dict[str, object], *, exactly: bool) -> dict[str, object]:
+def _held_by(record: type, given: Mapping[str, object], *, exactly: bool) -> dict[str, object]:
     fields = _fields(record)
     if exactly and given.keys() != fields.keys():
         raise ValueError(f"{kind_of(record)} doesn't have the fields {', '.join(given)}")
@@ -248,6 +253,9 @@ class _Printed:
             return hint.__name__
         if typing.get_origin(hint) in (Union, types.UnionType):
             return " | ".join("null" if arg is types.NoneType else self.type_of(arg) for arg in typing.get_args(hint))
+        return self._unnamed_type_of(hint)
+
+    def _unnamed_type_of(self, hint: object) -> str:
         match _held(hint):
             case _Plain(typescript=plain):
                 return plain

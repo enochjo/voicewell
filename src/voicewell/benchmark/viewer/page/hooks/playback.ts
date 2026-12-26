@@ -13,6 +13,8 @@ export interface Played {
   readonly heard: ViewerPhone;
 }
 
+const MS_PER_SECOND = 1000;
+
 export class Playback {
   readonly #recording = new Audio();
   readonly #clip: ViewedClip;
@@ -21,7 +23,7 @@ export class Playback {
   #loaded: ViewerPhone | null = null;
   #time: Time;
 
-  constructor(clip: ViewedClip, end: number, first: number) {
+  constructor(clip: ViewedClip, { end, first }: { readonly end: number; readonly first: number }) {
     this.#clip = clip;
     this.#end = end;
     this.#time = { by: "holding", at: first };
@@ -94,7 +96,7 @@ export class Playback {
       case "holding":
         return time.at;
       case "silence":
-        return time.from + (performance.now() - time.startedAt) / 1000;
+        return time.from + (performance.now() - time.startedAt) / MS_PER_SECOND;
       case "recording":
         return this.#recording.ended ? this.#end : sessionAt(time.phone, this.#recording.currentTime);
     }

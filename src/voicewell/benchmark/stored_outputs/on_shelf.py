@@ -9,7 +9,7 @@ import numpy as np
 import numpy.typing as npt
 
 from voicewell.benchmark.machine import Machine, Stopped
-from voicewell.benchmark.machine.remembered import Remembered, written_whole
+from voicewell.benchmark.machine.remembered import Queries, Remembered, written_whole
 from voicewell.benchmark.stored_outputs.replay import (
     FORMAT,
     Replay,
@@ -35,18 +35,25 @@ _STORED_OUTPUTS = "stored-model-outputs/"
 _OUTPUTS = ".json.gz"
 _HEARD_ON = ".heard-on.json"
 
+_DECODED = Queries(
+    make_table="CREATE TABLE IF NOT EXISTS decoded (key PRIMARY KEY, words NOT NULL)",
+    recall="SELECT words FROM decoded WHERE key = ?",
+    keep="INSERT OR IGNORE INTO decoded (key, words) VALUES (?, ?)",
+)
+
 
 class NothingTranslated:
     used = HaikuUse("nobody", 0, 0)
 
-    async def translate(self, request: ToTranslate) -> None:
+    async def translate(self, _request: ToTranslate) -> None:
         return None
 
 
 def hear(shelf: HomeShelf, clip: Clip, listener: Listener) -> None:
     making = StoredModelOutputsMaker(listener)
     asyncio.run(
-        _played(clip, making, shipped_config(), SHIPPED_SCORERS, NothingRemembered()), loop_factory=SettlingLoop
+        _played(clip, making, shipped_config(), scorers=SHIPPED_SCORERS, decoding=NothingRemembered()),
+        loop_factory=SettlingLoop,
     )
     outputs = StoredModelOutputs(heard_with(making.builds), clip.audio, making.kept())
     way = _way(clip, outputs.heard_with)
@@ -59,7 +66,7 @@ def hear(shelf: HomeShelf, clip: Clip, listener: Listener) -> None:
 
 class _KeptDecoding:
     def __init__(self, machine: Machine) -> None:
-        self._kept = Remembered(machine.remembered_decoding, "decoded", key="key", value="words", kind=bytes)
+        self._kept = Remembered(machine.remembered_decoding, _DECODED, kind=bytes)
 
     def words(self, key: Callable[[], str], decode: Callable[[], list[DecodedWord]]) -> list[DecodedWord]:
         asked = key()
@@ -104,7 +111,7 @@ class StoredModelOutputsOnShelf:
             kept = StoredModelOutputs.read(copy.read_bytes())
             heard = tuple(beat for beat in kept.beats if beat.phone in phones)
             replaying = Replay(StoredModelOutputs(kept.heard_with, kept.audio, heard))
-            played = await _played(clip, replaying, config, scorers, self._decoding)
+            played = await _played(clip, replaying, config, scorers=scorers, decoding=self._decoding)
             if replaying.replayed():
                 return played
         return None
@@ -125,7 +132,7 @@ class StoredModelOutputsOnShelf:
 
 
 async def _played(
-    clip: Clip, listener: Listener, config: Config, scorers: Scorers, decoding: RememberedDecoding
+    clip: Clip, listener: Listener, config: Config, *, scorers: Scorers, decoding: RememberedDecoding
 ) -> Played:
     def outside(clock: SteppedClock) -> Outside:
         front_desk = FakeFrontDesk()

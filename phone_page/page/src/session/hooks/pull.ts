@@ -12,14 +12,14 @@ export interface Pulling {
   readonly stop: () => void;
 }
 
-type Pulls = (menu: RefObject<HTMLElement | null>, tab: RefObject<HTMLElement | null>, pulled: () => Pulled) => Pulling;
+export interface MenuAndTab {
+  readonly menu: RefObject<HTMLElement | null>;
+  readonly tab: RefObject<HTMLElement | null>;
+}
 
-export function usePull(
-  pulls: Pulls,
-  menu: RefObject<HTMLElement | null>,
-  tab: RefObject<HTMLElement | null>,
-  pulled: Pulled,
-): void {
+type Pulls = (parts: MenuAndTab, pulled: () => Pulled) => Pulling;
+
+export function usePull(pulls: Pulls, { menu, tab }: MenuAndTab, pulled: Pulled): void {
   const now = useRef(pulled);
   const pulling = useRef<Pulling | null>(null);
   useLayoutEffect(() => {
@@ -29,7 +29,7 @@ export function usePull(
     }
   });
   useLayoutEffect(() => {
-    pulling.current = pulls(menu, tab, () => now.current);
+    pulling.current = pulls({ menu, tab }, () => now.current);
     return pulling.current.stop;
   }, [pulls, menu, tab]);
 }

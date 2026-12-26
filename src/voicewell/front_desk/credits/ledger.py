@@ -28,9 +28,9 @@ class _Line:
     kind: _Kind
     cents: int
     gift_cents: int
-    session: SessionNumber | None = None
-    payment: str | None = None
-    note: str | None = None
+    session: SessionNumber | None
+    payment: str | None
+    note: str | None
 
 
 @dataclass(frozen=True)
@@ -61,21 +61,24 @@ class Ledger:
             )
 
     def held(self, account: AccountId) -> Held:
-        return self._sum("account = ?", account)
+        (sums,) = self._database.read(
+            "SELECT COALESCE(SUM(cents), 0), COALESCE(SUM(gift_cents), 0) FROM ledger WHERE account = ?", account
+        )
+        return Held(*sums)
 
     def give(self, account: AccountId, cents: int, note: str) -> None:
-        self._add(account, _Line("gift", cents, cents, note=note))
+        self._add(account, _Line("gift", cents, cents, session=None, payment=None, note=note))
 
     def take_back(self, account: AccountId, cents: int, note: str) -> int:
         with self._database.changing():
             taken = min(cents, self.held(account).gift_cents)
             if taken > 0:
-                self._add(account, _Line("gift_taken_back", -taken, -taken, note=note))
+                self._add(account, _Line("gift_taken_back", -taken, -taken, session=None, payment=None, note=note))
         return taken
 
     def bring_to(self, account: AccountId, session: SessionNumber, cents: int) -> None:
         with self._database.changing():
-            so_far = self._sum("session = ?", session)
+            so_far = self._sums_of(session)
             due = cents + so_far.cents
             if due > 0:
                 from_gifts = min(due, self.held(account).gift_cents)
@@ -83,7 +86,7 @@ class Ledger:
                 paid_in_bought = so_far.gift_cents - so_far.cents
                 from_gifts = min(0, due + paid_in_bought)
             if due != 0:
-                self._add(account, _Line("session", -due, -from_gifts, session=session))
+                self._add(account, _Line("session", -due, -from_gifts, session=session, payment=None, note=None))
 
     def add_purchase(self, payment: Payment, cut_cents: int) -> None:
         with self._database.changing() as tables:
@@ -92,8 +95,9 @@ class Ledger:
                 (payment.id, payment.account, payment.paid_cents, payment.fee_cents, cut_cents),
             ).rowcount
             if new:
-                credits = payment.paid_cents - payment.fee_cents - cut_cents
-                self._add(payment.account, _Line("bought", credits, 0, payment=payment.id))
+                bought = payment.paid_cents - payment.fee_cents - cut_cents
+                line = _Line("bought", bought, 0, session=None, payment=payment.id, note=None)
+                self._add(payment.account, line)
 
     def refundable(self, account: AccountId) -> int:
         return sum(cents for _payment, cents, _before in self._refunds_due(account))
@@ -110,7 +114,7 @@ class Ledger:
     def take_to_refund(self, account: AccountId) -> None:
         with self._database.changing() as tables:
             for payment, cents, before in self._refunds_due(account):
-                self._add(account, _Line("refunded", -cents, 0, payment=payment))
+                self._add(account, _Line("refunded", -cents, 0, session=None, payment=payment, note=None))
                 tables.execute(
                     "INSERT INTO refunds_taken VALUES (?, ?, ?, ?, ?)",
                     (f"refund-{payment}-{before}", account, payment, cents, self._clock.now().isoformat()),
@@ -135,18 +139,18 @@ class Ledger:
         held = self.held(account)
         left = held.cents - held.gift_cents
         due = []
-        for payment, credits, before in purchases:
-            cents = min(left, credits - before)
+        for payment, bought, before in purchases:
+            cents = min(left, bought - before)
             if cents > 0:
                 due.append((payment, cents, before))
                 left -= cents
         return due
 
-    def _sum(self, condition: str, value: int) -> Held:
-        ((cents, gift_cents),) = self._database.read(
-            f"SELECT COALESCE(SUM(cents), 0), COALESCE(SUM(gift_cents), 0) FROM ledger WHERE {condition}", value
+    def _sums_of(self, session: SessionNumber) -> Held:
+        (sums,) = self._database.read(
+            "SELECT COALESCE(SUM(cents), 0), COALESCE(SUM(gift_cents), 0) FROM ledger WHERE session = ?", session
         )
-        return Held(cents, gift_cents)
+        return Held(*sums)
 
     def _add(self, account: AccountId, line: _Line) -> None:
         at = self._clock.now().isoformat()

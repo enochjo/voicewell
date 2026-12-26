@@ -1,6 +1,5 @@
-import type { RefObject } from "react";
 import { hear } from "../world/world";
-import type { Pulled, Pulling } from "./hooks/pull";
+import type { MenuAndTab, Pulled, Pulling } from "./hooks/pull";
 import { held } from "./share";
 
 const NEAR_THE_EDGE = 44;
@@ -13,19 +12,15 @@ interface Press {
   readonly from: PointerEvent;
   readonly onTab: boolean;
   readonly shareThen: number;
-  pulledTo: number | null;
+  readonly pulledTo: number | null;
 }
 
-export function pullsOn(
-  menu: RefObject<HTMLElement | null>,
-  tab: RefObject<HTMLElement | null>,
-  pulled: () => Pulled,
-): Pulling {
+export function pullsOn({ menu, tab }: MenuAndTab, pulled: () => Pulled): Pulling {
   let pressing: Press | null = null;
   let liftedAt = Number.NEGATIVE_INFINITY;
   const pressed = (event: PointerEvent) => {
     const { able, out } = pulled();
-    if (!event.isPrimary || !able || menu.current === null) {
+    if (!(event.isPrimary && able) || menu.current === null) {
       return;
     }
     const onTab = event.target instanceof Node && tab.current?.contains(event.target) === true;
@@ -44,8 +39,9 @@ export function pullsOn(
       pressing = null;
     } else if (goes === "across") {
       const across = event.clientX - pressing.from.clientX;
-      pressing.pulledTo = held(pressing.shareThen - across / menu.current.offsetWidth);
-      pulled().moved(pressing.pulledTo, isFarEnough(pressing.pulledTo));
+      const pulledTo = held(pressing.shareThen - across / menu.current.offsetWidth);
+      pressing = { ...pressing, pulledTo };
+      pulled().moved(pulledTo, isFarEnough(pulledTo));
     }
   };
   const ended = (event: PointerEvent) => {

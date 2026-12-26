@@ -9,12 +9,13 @@ _CONSTANT = re.compile(r"[A-Z][A-Z\d_]*")
 _MODULE_IN_A_SCRIPT = re.compile(r"\b(?:from|import)\s+([\w.]+)|\b(\w+(?:\.\w+)+)")
 _WORD = re.compile(r"\w+")
 _ITS_OWN_LOGGER = "logging.getLogger(__name__)"
-_CALLED_BY_NAME = {"main", "MEMORY_MB"}
+_CALLED_BY_NAME = frozenset({"main", "MEMORY_MB"})
 _LENGTHS_OF_TIME = ("_WITHIN", "_AFTER", "_EVERY", "_FOR")
-_STANDS_IN = {"adapter.py", "fake.py", "replay.py", "stepped.py"}
+_STANDS_IN = frozenset({"adapter.py", "fake.py", "replay.py", "stepped.py"})
 _LANGUAGES = PurePath("src/voicewell/shared/languages.py")
 _FAKED = PurePath("src/voicewell/faked_voicewell")
 _READS_SAVED = "read_any_version"
+_FEWEST_LISTED = 3
 _FUNCTIONS = (ast.FunctionDef, ast.AsyncFunctionDef)
 
 
@@ -28,8 +29,10 @@ def misshapes(
     yield from _constants_kept_twice(trees)
     yield from _second_fakes(trees, tests)
     yield from _ids_as_plain_values(trees)
+    saved = _saved_records(trees)
     for path, tree in shipped.items():
         yield from _left_out_inputs(path, tree)
+        yield from _left_out_fields(path, tree, saved)
         yield from _fields_listed_by_hand(path, tree)
         yield from _lengths_without_a_unit(path, tree)
         if path != _LANGUAGES and not path.is_relative_to(_FAKED):
@@ -156,7 +159,7 @@ def _names_taken_from_others(tree: ast.Module) -> Iterator[tuple[str, str]]:
 
 def _fields_listed_by_hand(path: PurePath, tree: ast.Module) -> Iterator[str]:
     for node in ast.walk(tree):
-        if isinstance(node, ast.Dict) and len(node.keys) > 2:
+        if isinstance(node, ast.Dict) and len(node.keys) >= _FEWEST_LISTED:
             listed = [ast.unparse(key) if key else "" for key in node.keys]
             if listed == [repr(ast.unparse(value).removeprefix("self.")) for value in node.values] and all(
                 isinstance(value, ast.Attribute) for value in node.values
@@ -172,33 +175,36 @@ def _lengths_without_a_unit(path: PurePath, tree: ast.Module) -> Iterator[str]:
 
 
 def _constants_kept_twice(trees: Mapping[PurePath, ast.Module]) -> Iterator[str]:
-    first: dict[tuple[PurePath, str, str], tuple[PurePath, int]] = {}
+    first: dict[tuple[str, str], tuple[PurePath, int]] = {}
     for path, tree in trees.items():
         for name, line, value in _constants(tree):
-            kept = first.setdefault((path.parent, name.lstrip("_"), ast.dump(value)), (path, line))
+            kept = first.setdefault((name.lstrip("_"), ast.dump(value)), (path, line))
             if kept[0] != path:
-                yield f"{path}:{line}: names: {kept[0]}:{kept[1]} keeps the same {name}. Keep it in one file of the folder"
+                yield f"{path}:{line}: names: {kept[0]}:{kept[1]} keeps the same {name}. Keep it in one, or name each for its own job"
 
 
 def _second_fakes(trees: Mapping[PurePath, ast.Module], tests: Collection[PurePath]) -> Iterator[str]:
-    ports = {}
-    for path, tree in trees.items():
-        if path.name == "__init__.py" and path.parent / "fake.py" in trees:
-            for port in _classes(tree):
-                if "Protocol" in map(ast.unparse, port.bases) and _asked_of(port):
-                    ports[port.name] = _asked_of(port)
+    ports = _faked_ports(trees)
     fakes = {fake.name for path, tree in trees.items() if path.name in _STANDS_IN for fake in _classes(tree)}
-    for path in tests:
-        if path.name in _STANDS_IN:
-            continue
-        for made in _classes(trees[path]):
-            bases = set(map(ast.unparse, made.bases))
-            stands_for = sorted(bases & fakes) or [port for port, asked in ports.items() if asked <= _asked_of(made)]
-            if "Protocol" not in bases and stands_for:
-                yield (
-                    f"{path}:{made.lineno}: fakes: {made.name} is a second stand-in for {' and '.join(stands_for)}. "
-                    "Give the port's one fake what this needs"
-                )
+    made_in_tests = [(path, made) for path in tests if path.name not in _STANDS_IN for made in _classes(trees[path])]
+    for path, made in made_in_tests:
+        bases = set(map(ast.unparse, made.bases))
+        stands_for = sorted(bases & fakes) or [port for port, asked in ports.items() if asked <= _asked_of(made)]
+        if "Protocol" not in bases and stands_for:
+            yield (
+                f"{path}:{made.lineno}: fakes: {made.name} is a second stand-in for {' and '.join(stands_for)}. "
+                "Give the port's one fake what this needs"
+            )
+
+
+def _faked_ports(trees: Mapping[PurePath, ast.Module]) -> dict[str, set[str]]:
+    return {
+        port.name: _asked_of(port)
+        for path, tree in trees.items()
+        if path.name == "__init__.py" and path.parent / "fake.py" in trees
+        for port in _classes(tree)
+        if "Protocol" in map(ast.unparse, port.bases) and _asked_of(port)
+    }
 
 
 def _ids_as_plain_values(trees: Mapping[PurePath, ast.Module]) -> Iterator[str]:
@@ -250,6 +256,50 @@ def _left_out_inputs(path: PurePath, tree: ast.Module) -> Iterator[str]:
             )
 
 
+def _left_out_fields(path: PurePath, tree: ast.Module, saved: Collection[str]) -> Iterator[str]:
+    for record in _classes(tree):
+        if record.name in saved or not any("dataclass" in ast.unparse(marked) for marked in record.decorator_list):
+            continue
+        for field in record.body:
+            if isinstance(field, ast.AnnAssign) and field.value is not None and _is_a_default(field.value):
+                yield (
+                    f"{path}:{field.lineno}: inputs: {record.name} settles {ast.unparse(field.target)} when whoever makes "
+                    "it leaves it out, and nothing there says so. Require it"
+                )
+
+
+def _is_a_default(value: ast.expr) -> bool:
+    if isinstance(value, ast.Call) and ast.unparse(value.func).rpartition(".")[2] == "field":
+        return any(given.arg in {"default", "default_factory"} for given in value.keywords)
+    return True
+
+
+def _saved_records(trees: Mapping[PurePath, ast.Module]) -> set[str]:
+    types = {
+        name: node
+        for tree in trees.values()
+        for node in tree.body
+        if isinstance(node, ast.ClassDef | ast.TypeAlias)
+        for name in _declared(node)
+    }
+    reads = [node for tree in trees.values() for node in ast.walk(tree) if isinstance(node, ast.Call)]
+    looked_at = [ast.unparse(node.args[1]) for node in reads if ast.unparse(node.func) == _READS_SAVED]
+    saved: set[str] = set()
+    while looked_at:
+        name = looked_at.pop()
+        if name in types and name not in saved:
+            saved.add(name)
+            looked_at.extend(_held_by(types[name]))
+    return saved
+
+
+def _held_by(node: ast.ClassDef | ast.TypeAlias) -> set[str]:
+    if isinstance(node, ast.TypeAlias):
+        return _named_in(node.value)
+    hints = [field.annotation for field in node.body if isinstance(field, ast.AnnAssign)]
+    return set().union(*map(_named_in, (*node.bases, *hints)))
+
+
 def _is_override(function: ast.FunctionDef | ast.AsyncFunctionDef) -> bool:
     return any(ast.unparse(marked).rpartition(".")[2] == "override" for marked in function.decorator_list)
 
@@ -257,7 +307,7 @@ def _is_override(function: ast.FunctionDef | ast.AsyncFunctionDef) -> bool:
 def _marks_of_languages(path: PurePath, tree: ast.Module) -> Iterator[str]:
     for node in ast.walk(tree):
         if isinstance(node, ast.Constant) and isinstance(node.value, str):
-            marks = {mark for mark in node.value if ord(mark) > 127 and unicodedata.category(mark) == "Po"}
+            marks = {mark for mark in node.value if not mark.isascii() and unicodedata.category(mark) == "Po"}
             if len(marks) > 1:
                 yield (
                     f"{path}:{node.lineno}: languages: This lists the marks of some languages, and misses the others'. "

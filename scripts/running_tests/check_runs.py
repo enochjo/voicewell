@@ -6,6 +6,7 @@ import signal
 import subprocess
 import sys
 import tempfile
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -17,6 +18,7 @@ from voicewell.shared.clock.adapter import SystemClock
 
 _HANG_STOP_SECONDS = 10 * 60
 _STOP_GRACE_SECONDS = 30
+_MINUTE_SECONDS = 60
 
 _ON_THE_IPHONE = "src/voicewell/test_faked_voicewell.py"
 _ON_A_MAC = sys.platform == "darwin"
@@ -33,6 +35,12 @@ class _Test:
     file: str
     picked_by: str
     name: str
+
+
+@dataclass(frozen=True)
+class _Ended:
+    status: int | None
+    unreliable: Sequence[str]
 
 
 @dataclass(frozen=True)
@@ -57,7 +65,7 @@ def _test_files() -> list[str]:
     return sorted(tests, key=lambda path: (not path.endswith(".py"), path))
 
 
-def _tests_in(files: list[str]) -> list[_Test]:
+def _tests_in(files: Sequence[str]) -> list[_Test]:
     found = [test for file in files if file.endswith(".py") for test in _python_tests(file)]
     typescript = [file for file in files if not file.endswith(".py")]
     if typescript:
@@ -80,7 +88,7 @@ def _python_tests(file: str) -> list[_Test]:
     ]
 
 
-def _picked(names: list[str]) -> dict[str, _Picked]:
+def _picked(names: Sequence[str]) -> dict[str, _Picked]:
     files = _test_files()
     picks: dict[str, _Picked] = {}
     within: str | None = None
@@ -101,11 +109,11 @@ def _picked(names: list[str]) -> dict[str, _Picked]:
     return picks
 
 
-def _with_tests(before: _Picked | None, tests: list[_Test]) -> _SomeTests:
+def _with_tests(before: _Picked | None, tests: Sequence[_Test]) -> _SomeTests:
     return _SomeTests((*(before.tests if isinstance(before, _SomeTests) else ()), *tests))
 
 
-def _one_files_tests(part: str, tests: list[_Test], *, within: str | None, files: list[str]) -> list[_Test]:
+def _one_files_tests(part: str, tests: Sequence[_Test], *, within: str | None, files: Sequence[str]) -> list[_Test]:
     sought = part.removeprefix("test_").replace("_", " ").lower()
     matching = [test for test in tests if sought in test.name.replace("_", " ").lower()]
     holding = list(dict.fromkeys(test.file for test in matching))
@@ -123,7 +131,7 @@ def _one_files_tests(part: str, tests: list[_Test], *, within: str | None, files
     return matching
 
 
-def _what_can_be_named(files: list[str]) -> str:
+def _what_can_be_named(files: Sequence[str]) -> str:
     return "\n".join(
         [
             "Name one or more of:",
@@ -135,7 +143,7 @@ def _what_can_be_named(files: list[str]) -> str:
     )
 
 
-def _refuse_on_a_crowded_mac(picks: dict[str, _Picked], busy: list[str]) -> None:
+def _refuse_on_a_crowded_mac(picks: Mapping[str, _Picked], busy: Sequence[str]) -> None:
     need_no_iphone = any(file != _ON_THE_IPHONE for file in picks)
     crowded = _ON_A_MAC and len(busy) > _MOST_OTHER_CHECKOUTS_BUSY
     if need_no_iphone and crowded and not os.environ.get(_KEPT_HERE_SETTING):
@@ -146,12 +154,13 @@ def _refuse_on_a_crowded_mac(picks: dict[str, _Picked], busy: list[str]) -> None
         )
 
 
-def _run(picks: dict[str, _Picked]) -> int:
+def _run(picks: Mapping[str, _Picked]) -> int:
     started = _seconds()
     outcomes = {}
     for file, its in picks.items():
         from_here = _seconds()
-        ended, unreliable = _run_and_keep_results(file, its, started + _HANG_STOP_SECONDS)
+        ran = _run_and_keep_results(file, its, started + _HANG_STOP_SECONDS)
+        ended = ran.status
         if ended is None:
             _say(
                 f"The Tests: still running at {_as_duration(_HANG_STOP_SECONDS)}, the Hang stop, so stopped in {file}. "
@@ -160,7 +169,7 @@ def _run(picks: dict[str, _Picked]) -> int:
             return 1
         outcomes[file] = ended
         said = {0: "passed", COULDNT_RUN: "COULDN'T RUN"}.get(ended, "FAILED")
-        _say("\n".join([f"{said}  {file} in {_as_duration(_seconds() - from_here)}", *unreliable]))
+        _say("\n".join([f"{said}  {file} in {_as_duration(_seconds() - from_here)}", *ran.unreliable]))
     failed = [file for file, ended in outcomes.items() if ended not in {0, COULDNT_RUN}]
     not_run = [file for file, ended in outcomes.items() if ended == COULDNT_RUN]
     took = _as_duration(_seconds() - started)
@@ -175,12 +184,12 @@ def _run(picks: dict[str, _Picked]) -> int:
     return 0
 
 
-def _run_and_keep_results(file: str, its: _Picked, hang_stop_at: float) -> tuple[int | None, list[str]]:
+def _run_and_keep_results(file: str, its: _Picked, hang_stop_at: float) -> _Ended:
     with tempfile.TemporaryDirectory() as folder:
         results = Path(folder) / "results"
         results.touch()
         code = code_now()
-        ended = _run_until_hang_stop(file, its, hang_stop_at, results)
+        ended = _run_until_hang_stop(file, its, hang_stop_at, results=results)
         told = read(results)
         if ended == COULDNT_RUN and any(one.why_failed is not None for one in told):
             ended = 1
@@ -190,7 +199,7 @@ def _run_and_keep_results(file: str, its: _Picked, hang_stop_at: float) -> tuple
             )
         elif ended == 0:
             told.append(Result(_to_its_end(file, its), None))
-        return ended, keep_and_find_unreliable(told, code)
+        return _Ended(ended, keep_and_find_unreliable(told, code))
 
 
 def _to_its_end(file: str, its: _Picked) -> str:
@@ -201,7 +210,7 @@ def _to_its_end(file: str, its: _Picked) -> str:
             return f"{', '.join(test.picked_by for test in tests)} in {file}, to the end"
 
 
-def _run_until_hang_stop(file: str, its: _Picked, hang_stop_at: float, results: Path) -> int | None:
+def _run_until_hang_stop(file: str, its: _Picked, hang_stop_at: float, *, results: Path) -> int | None:
     settings = {**os.environ, RESULTS_SETTING: str(results), "HF_HUB_OFFLINE": "1"}
     with subprocess.Popen(_command_of(file, its), cwd=ROOT, env=settings) as process:
         try:
@@ -234,9 +243,9 @@ def _say(said: str) -> None:
 
 
 def _as_duration(seconds: float) -> str:
-    if seconds < 60:
+    if seconds < _MINUTE_SECONDS:
         return f"{seconds:.1f} s"
-    minutes, rest = divmod(round(seconds), 60)
+    minutes, rest = divmod(round(seconds), _MINUTE_SECONDS)
     return f"{minutes} min {rest} s" if rest else f"{minutes} min"
 
 

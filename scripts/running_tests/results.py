@@ -26,13 +26,13 @@ class Result:
 
 
 def told(test: str, *, why_failed: str | None) -> None:
-    with Path(os.environ[RESULTS_SETTING]).open("a") as file:
+    with Path(os.environ[RESULTS_SETTING]).open("a", encoding="utf-8") as file:
         file.write(json.dumps({"test": test, "why": why_failed}) + "\n")
 
 
 def read(path: Path) -> list[Result]:
     results: dict[str, Result] = {}
-    for line in path.read_text().splitlines():
+    for line in path.read_text(encoding="utf-8").splitlines():
         one = json.loads(line)
         if one["test"] not in results or one["why"] is not None:
             results[one["test"]] = Result(one["test"], one["why"])
@@ -72,7 +72,7 @@ def keep_and_find_unreliable(results: Sequence[Result], code: str) -> list[str]:
 def _failures_on(code: str, log: Path) -> dict[str, dict[str, str]]:
     if not log.exists():
         return {}
-    with log.open(newline="") as file:
+    with log.open(encoding="utf-8", newline="") as file:
         rows = csv.DictReader(file, delimiter="\t")
         return {row["test"]: row for row in rows if (row["code"], row["outcome"]) == (code, _FAILED)}
 

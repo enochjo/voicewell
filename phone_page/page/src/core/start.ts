@@ -14,12 +14,12 @@ import type { AccountRow, AtStart, Place, PlaceOf, StartOpen } from "./place";
 import { type GoogleButtonShown, googleButtonOf, type SignInState } from "./sign_in";
 import { assertShowing, type Handlers, type Step, unchanged } from "./step";
 
-export function atStart(speaks: string | null, problem: string | null): AtStart {
+export function atStart({ speaks, problem }: Pick<AtStart, "speaks" | "problem">): AtStart {
   return { kind: "start", speaks, problem, open: null, row: null, member: null, cancelling: null };
 }
 
 export function cancelling(speaks: string | null, hostKey: string): Step {
-  return { place: { ...atStart(speaks, null), cancelling: hostKey }, effects: [askingToEnd(hostKey)] };
+  return { place: { ...atStart({ speaks, problem: null }), cancelling: hostKey }, effects: [askingToEnd(hostKey)] };
 }
 
 export function askingToEnd(hostKey: string): AskEffect {
@@ -42,12 +42,15 @@ export const startHandlers: Handlers<StartHappening> = {
   },
 };
 
-export function signInChangedOn(place: Place, was: SignInState, now: SignInState): Place {
+export function signInChangedOn(
+  place: Place,
+  { was, now }: { readonly was: SignInState; readonly now: SignInState },
+): Place {
   if (place.kind !== "start") {
     return place;
   }
   if (was.kind === "signed_in" && now.kind !== "signed_in") {
-    return { ...atStart(place.speaks, null), cancelling: place.cancelling };
+    return { ...atStart({ speaks: place.speaks, problem: null }), cancelling: place.cancelling };
   }
   return place.open === "members" && was.group?.id !== now.group?.id ? { ...place, open: null } : place;
 }
@@ -57,7 +60,7 @@ export const startAnswers: AnswerHandlers<"make_group" | "end_or_cancel", Place,
     answer?.kind === "group_made" && place.kind === "start" && (place.open === "groups" || place.open === "new_group")
       ? { place: { ...place, open: null }, effects: [] }
       : unchanged(place),
-  end_or_cancel: (place, answer, asked) => {
+  end_or_cancel: (place, answer, { asked }) => {
     if (answer === null) {
       return { place, effects: [askingLater(asked, ASKED_AGAIN_AFTER_SECONDS)] };
     }
@@ -88,32 +91,40 @@ interface StartShown {
 export function startShown(page: PageHeld): StartShown {
   const place = placeIn(page, "start");
   const { signIn } = pageIn(page);
-  const shown = {
+  return {
+    group: groupPicked(place, signIn),
     speaks: spokenOn(place.speaks),
     problem: inTheWay(place, signIn) ?? place.problem,
+    button: buttonOffered(place, signIn),
   };
-  const notReady = { kind: "start", ready: false } as const;
+}
+
+function groupPicked({ open }: PlaceOf<"start">, signIn: SignInState): StartShown["group"] {
   switch (signIn.kind) {
     case "checking":
-      return {
-        ...shown,
-        group: signIn.mark === null ? null : { name: signIn.group?.name ?? "your Group", opens: null, open: false },
-        button: notReady,
-      };
+      return signIn.mark === null ? null : { name: signIn.group?.name ?? "your Group", opens: null, open: false };
     case "signing_in":
-      return { ...shown, group: null, button: notReady };
     case "signed_out":
-      return { ...shown, group: null, button: googleButtonOf(signIn) };
+      return null;
     case "signed_in": {
-      const { group } = signIn;
-      const inside = place.open === "new_group" || place.open === "members" ? place.open : "groups";
-      const opens = group === null ? "new_group" : inside;
-      return {
-        ...shown,
-        group: { name: group?.name ?? "a new Group", opens, open: place.open === opens },
-        button: { kind: "start", ready: group !== null && place.speaks !== null && place.cancelling === null },
-      };
+      if (signIn.group === null) {
+        return { name: "a new Group", opens: "new_group", open: open === "new_group" };
+      }
+      const opens = open === "new_group" || open === "members" ? open : "groups";
+      return { name: signIn.group.name, opens, open: open === opens };
     }
+  }
+}
+
+function buttonOffered({ speaks, cancelling: ending }: PlaceOf<"start">, signIn: SignInState): StartShown["button"] {
+  switch (signIn.kind) {
+    case "checking":
+    case "signing_in":
+      return { kind: "start", ready: false };
+    case "signed_out":
+      return googleButtonOf(signIn);
+    case "signed_in":
+      return { kind: "start", ready: signIn.group !== null && speaks !== null && ending === null };
   }
 }
 

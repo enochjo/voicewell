@@ -10,19 +10,29 @@
   },
   "linter": {
     "rules": {
-      "preset": "recommended",
+      "preset": "all",
       "complexity": {
-        "noExcessiveCognitiveComplexity": "error",
-        "noVoid": "error",
-        "useMaxParams": "error"
+        "noExcessiveCognitiveComplexity": {
+          "level": "error",
+          "options": {
+            "maxAllowedComplexity": 10
+          }
+        },
+        "useMaxParams": {
+          "level": "error",
+          "options": {
+            "max": 3
+          }
+        },
+        "noExcessiveLinesPerFunction": {
+          "level": "error",
+          "options": {
+            "maxLines": 60,
+            "skipBlankLines": true
+          }
+        }
       },
       "style": {
-        "noNestedTernary": "error",
-        "noImplicitBoolean": "error",
-        "useConsistentCurlyBraces": "error",
-        "useConsistentMethodSignatures": "error",
-        "useConsistentTypeDefinitions": "error",
-        "useNumericSeparators": "error",
         "noRestrictedImports": {
           "level": "error",
           "options": {
@@ -34,21 +44,48 @@
               "@phosphor-icons/react": "Take icons from phone_page/page/src/parts/icons.tsx, which keeps the one set in its Light weight"
             }
           }
-        }
+        },
+        "noTernary": "off",
+        "useNamingConvention": "off",
+        "noInlineStyles": "off",
+        "useConsistentTestIt": "off",
+        "useExportsLast": "off",
+        "noJsxLiterals": "off",
+        "noHexColors": "off",
+        "useDefaultSwitchClause": "off",
+        "noReactNativeLiteralColors": "off",
+        "useGlobalThis": "off",
+        "useUnicodeRegex": "off",
+        "useComponentExportOnlyModules": "off",
+        "noIncrementDecrement": "off",
+        "useNamedCaptureGroup": "off",
+        "useDestructuring": "off",
+        "noDefaultExport": "off",
+        "noProcessEnv": "off",
+        "useDomQuerySelector": "off",
+        "noMagicNumbers": "off",
+        "noRestrictedGlobals": "off",
+        "noExcessiveLinesPerFile": {
+          "level": "error",
+          "options": {
+            "maxLines": 400
+          }
+        },
+        "useThisInClassMethods": "off",
+        "noExcessiveClassesPerFile": "off"
       },
       "suspicious": {
-        "noEmptyBlockStatements": "error",
-        "noEqualsToNull": "error",
         "noImportCycles": {
           "level": "error",
           "options": {
             "ignoreTypes": false
           }
         },
-        "noShadow": "error",
-        "noSkippedTests": "error",
-        "noUnusedExpressions": "error",
-        "useExpect": "error"
+        "noReactSpecificProps": "off",
+        "useBaseline": "off",
+        "noConsole": "off",
+        "useGuardForIn": "off",
+        "noLeakedRender": "off"
       },
       "nursery": {
         "noBaseToString": "error",
@@ -57,10 +94,24 @@
         "useAwaitThenable": "error",
         "useExhaustiveSwitchCases": "error",
         "usePromiseRejectErrors": "error",
-        "noUnsafeTypeAssertion": "error"
+        "noUnsafeTypeAssertion": "error",
+        "noNestedTemplateLiterals": "error",
+        "noNegatedArrayPredicate": "error"
       },
       "correctness": {
-        "noUndeclaredDependencies": "error"
+        "noSolidDestructuredProps": "off",
+        "useQwikValidLexicalScope": "off",
+        "noReactNativeRawText": "off",
+        "noProcessGlobal": "off",
+        "noNodejsModules": "off",
+        "useImportExtensions": "off",
+        "noUnresolvedImports": "off"
+      },
+      "performance": {
+        "noJsxPropsBind": "off",
+        "useSolidForComponent": "off",
+        "useTopLevelRegex": "off",
+        "noBarrelFile": "off"
       }
     }
   },
@@ -131,6 +182,16 @@
         }
       },
       "plugins": ["./lint/plugins/edge_to_edge.grit"]
+    },
+    {
+      "includes": ["**/benchmark/viewer/page/**"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noMagicNumbers": "error"
+          }
+        }
+      }
     },
     {
       "includes": ["**/phone_page/page/src/**", "!**/phone_page/page/src/session/start_up.tsx"],

@@ -62,7 +62,9 @@ def as_shipped() -> HowPlayed:
 
 
 class Session:
-    def __init__(self, outside: Outside, order: SessionOrder, how: HowPlayed, watcher: Watcher[SessionEvent]) -> None:
+    def __init__(
+        self, outside: Outside, order: SessionOrder, how: HowPlayed, *, watcher: Watcher[SessionEvent]
+    ) -> None:
         self._outside = outside
         self._order = order
         self._how = how
@@ -70,20 +72,29 @@ class Session:
         self._ended: asyncio.Future[datetime] = asyncio.get_running_loop().create_future()
         self._voices = GroupVoices(outside.front_desk, outside.clock, self._changed_elsewhere)
         self._transcript: Transcript
-        self._hearing = Hearing(outside.listener, outside.clock, self._heard, self._heard_to_the_end)
+        self._hearing = Hearing(outside.listener, outside.clock, self._heard, heard_to_the_end=self._heard_to_the_end)
         ports = Ports(outside.translator, outside.punctuator, outside.load_glotlid, outside.clock)
-        bubbles = functools.partial(Bubbles, how.may_hear, ports, how.config.translation, watcher)
-        self._phones = Phones(order, how.may_hear, outside.clock, bubbles, self._asked)
+        bubbles = functools.partial(
+            Bubbles, may_hear=how.may_hear, ports=ports, entries=how.config.translation, watcher=watcher
+        )
+        self._phones = Phones(order, how.may_hear, outside.clock, bubbles_shown_to=bubbles, asked=self._asked)
         self.routes: list[BaseRoute] = phone_connections(self._phones, self._hearing.record)
 
     async def run(self) -> None:
         enrolled = await self._voices.read()
-        words_and_lines, scorers = self._how.config.words_and_lines, self._how.scorers
-        self._transcript = Transcript(enrolled or (), words_and_lines, scorers, self._outside.decoding, self._watcher)
+        self._transcript = Transcript(
+            enrolled or (),
+            self._how.config.words_and_lines,
+            self._how.scorers,
+            remembered=self._outside.decoding,
+            watcher=self._watcher,
+        )
         self._phones.open(voices_read=enrolled is not None)
         clock, translator = self._outside.clock, self._outside.translator
         calling_in = started(
-            keep_calling_in(self._outside.front_desk, clock, lambda: translator.used, self._ended, self._ordered)
+            keep_calling_in(
+                self._outside.front_desk, clock, lambda: translator.used, ended=self._ended, told=self._ordered
+            )
         )
         try:
             await first_done(

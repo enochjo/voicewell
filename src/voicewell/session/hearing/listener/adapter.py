@@ -6,7 +6,7 @@ import math
 import os
 import sys
 import time
-from collections.abc import Callable, Iterator, Sequence
+from collections.abc import Callable, Generator, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Protocol, Self
@@ -60,7 +60,7 @@ from voicewell.shared.clock import MachineClock
 log = logging.getLogger(__name__)
 
 _WINDOWS_AT_ONCE = 16
-_PRECISION = {"half precision": torch.float16, "full precision": torch.float32}
+_PRECISION: Mapping[str, torch.dtype] = {"half precision": torch.float16, "full precision": torch.float32}
 
 _CGROUPS = Path("/sys/fs/cgroup")
 
@@ -126,7 +126,7 @@ class GpuModels:
         self.voiceprint_model = VoiceprintModel(self.device, _PRECISION[VOICEPRINT_MODEL_PRECISION])
 
 
-def _inferring(hear: Callable[[], list[Heard]]) -> list[Heard]:
+def _inferring(hear: Callable[[], tuple[Heard, ...]]) -> tuple[Heard, ...]:
     with torch.inference_mode():
         return hear()
 
@@ -143,20 +143,20 @@ class _GpuSessionModels:
         self._last_ended = clock.machine_seconds()
         self._cpu_used = time.process_time()
 
-    async def trip(self, windows: Sequence[Window], hear: Callable[[], list[Heard]]) -> Trip:
+    async def trip(self, _windows: Sequence[Window], hear: Callable[[], tuple[Heard, ...]]) -> Trip:
         started = self._clock.machine_seconds()
         self._watch = watch = _Stopwatch(self._clock)
         heard = await asyncio.to_thread(_inferring, hear) if self._off_the_loop else _inferring(hear)
         ended, cpu_used = self._clock.machine_seconds(), time.process_time()
         cores = self._models.cores_offered
         since = ended - self._last_ended
-        gpu, transcribing = watch.gpu()
-        cpu_busy, gpu_busy = (cpu_used - self._cpu_used) / (since * cores), gpu / since
+        gpu = watch.gpu()
+        cpu_busy, gpu_busy = (cpu_used - self._cpu_used) / (since * cores), gpu.worked / since
         spent = Spent(
             trip=round(ended - started, 3),
             preparing=round(watch.preparing.seconds, 3),
-            gpu=round(gpu, 3),
-            transcribing=round(transcribing, 3),
+            gpu=round(gpu.worked, 3),
+            transcribing=round(gpu.transcribing, 3),
             reading_out=round(watch.reading_out.seconds, 3),
             cores_offered=cores,
             cpu_busy=round(cpu_busy, 3),
@@ -203,43 +203,30 @@ class _GpuSessionModels:
         return ranked_of
 
     def diarize(self, steps: Sequence[DiarizerStep]) -> list[torch.Tensor]:
-        watch = self._watch
-        diarizer = self._models.diarizer
-        chunk_frames = self._models.chunk_frames
+        watch, models = self._watch, self._models
         with watch.preparing:
-            rows = self._models.diarizer_view.rows(steps)
+            rows = models.diarizer_view.rows(steps)
             memories = [
-                self._memories.get(step.phone) or Nemotron3DiarizationSpeakerCache(self._models.diarizer_streaming)
+                self._memories.get(step.phone) or Nemotron3DiarizationSpeakerCache(models.diarizer_streaming)
                 for step in steps
             ]
         with watch.on_gpu(transcribing=False):
-            chunk_embeds = diarizer.model.audio_tower.embedder(self._models.diarizer_view(rows))
-            _, frames, hidden = chunk_embeds.shape
-            remembered = [memory.get_embeds(chunk_embeds[n : n + 1]) for n, memory in enumerate(memories)]
-            lengths = [each.shape[1] + frames for each in remembered]
-            longest = max(lengths)
-            heard = chunk_embeds.new_zeros(len(steps), longest, hidden)
-            for n, each in enumerate(remembered):
-                heard[n, : lengths[n]] = torch.cat([each[0], chunk_embeds[n]])
-            mask = (
-                torch.arange(longest, device=heard.device)[None] < torch.tensor(lengths, device=heard.device)[:, None]
+            batch = _after_what_is_remembered(
+                models.diarizer.model.audio_tower.embedder(models.diarizer_view(rows)), memories
             )
-            places = torch.arange(longest, device=heard.device)[None]
-            encoded = diarizer.model.audio_tower(inputs_embeds=heard, attention_mask=mask, position_ids=places)
-            encoded = diarizer.model.proj(encoded.last_hidden_state) * mask[..., None].to(heard.dtype)
-            logits = diarizer.classifier(diarizer.model.upsampler(encoded))
-            per_frame = logits.shape[1] // longest
+            logits = _speaker_logits(models.diarizer, batch)
+            per_frame = logits.shape[1] // batch.frames.shape[1]
             chances = []
             for n, (step, memory) in enumerate(zip(steps, memories, strict=True)):
                 self._memories[step.phone] = memory
                 memory.update(
-                    heard[n : n + 1, : lengths[n]],
-                    logits[n : n + 1, : lengths[n] * per_frame],
-                    diarizer.silence_embeds,
-                    chunk_frames,
+                    batch.frames[n : n + 1, : batch.ends[n]],
+                    logits[n : n + 1, : batch.ends[n] * per_frame],
+                    models.diarizer.silence_embeds,
+                    models.chunk_frames,
                 )
-                start = remembered[n].shape[1] * per_frame
-                chances.append(logits[n, start : start + chunk_frames * per_frame].sigmoid())
+                start = batch.new_from[n] * per_frame
+                chances.append(logits[n, start : start + models.chunk_frames * per_frame].sigmoid())
         with watch.reading_out:
             return [chance.cpu() for chance in chances]
 
@@ -251,6 +238,32 @@ class _GpuSessionModels:
             vectors = [self._models.voiceprint_model(stretch) for stretch in on_gpu]
         with watch.reading_out:
             return [Voiceprint(tuple(values)) for values in (torch.stack(vectors).cpu().tolist() if vectors else [])]
+
+
+@dataclass(frozen=True)
+class _Batch:
+    frames: torch.Tensor
+    new_from: tuple[int, ...]
+    ends: tuple[int, ...]
+
+
+def _after_what_is_remembered(new: torch.Tensor, memories: Sequence[Nemotron3DiarizationSpeakerCache]) -> _Batch:
+    remembered = [memory.get_embeds(new[n : n + 1]) for n, memory in enumerate(memories)]
+    new_from = tuple(each.shape[1] for each in remembered)
+    ends = tuple(start + new.shape[1] for start in new_from)
+    frames = new.new_zeros(len(memories), max(ends), new.shape[2])
+    for n, each in enumerate(remembered):
+        frames[n, : ends[n]] = torch.cat([each[0], new[n]])
+    return _Batch(frames, new_from, ends)
+
+
+def _speaker_logits(diarizer: Nemotron3DiarizationForAudioFrameClassification, batch: _Batch) -> torch.Tensor:
+    places = torch.arange(batch.frames.shape[1], device=batch.frames.device)[None]
+    mask = places < torch.tensor(batch.ends, device=batch.frames.device)[:, None]
+    encoded = diarizer.model.audio_tower(inputs_embeds=batch.frames, attention_mask=mask, position_ids=places)
+    projected = diarizer.model.proj(encoded.last_hidden_state) * mask[..., None].to(batch.frames.dtype)
+    logits: torch.Tensor = diarizer.classifier(diarizer.model.upsampler(projected))
+    return logits
 
 
 class GpuListener(Listening):
@@ -326,7 +339,7 @@ class _Stopwatch:
         self._marks: list[tuple[_GpuMoment, _GpuMoment, bool]] = []
 
     @contextlib.contextmanager
-    def on_gpu(self, *, transcribing: bool) -> Iterator[None]:
+    def on_gpu(self, *, transcribing: bool) -> Generator[None, None, None]:
         moment: Callable[[], _GpuMoment] = functools.partial(torch.cuda.Event, enable_timing=True)
         start, end = moment(), moment()
         start.record()
@@ -336,11 +349,20 @@ class _Stopwatch:
             end.record()
             self._marks.append((start, end, transcribing))
 
-    def gpu(self) -> tuple[float, float]:
+    def gpu(self) -> "_GpuSeconds":
         for _, end, _ in self._marks:
             end.synchronize()
         worked = [(start.elapsed_time(end) / 1000, transcribing) for start, end, transcribing in self._marks]
-        return sum(seconds for seconds, _ in worked), sum(seconds for seconds, transcribing in worked if transcribing)
+        return _GpuSeconds(
+            worked=sum(seconds for seconds, _ in worked),
+            transcribing=sum(seconds for seconds, transcribing in worked if transcribing),
+        )
+
+
+@dataclass(frozen=True)
+class _GpuSeconds:
+    worked: float
+    transcribing: float
 
 
 class _CpuStretches:

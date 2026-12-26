@@ -3,6 +3,7 @@ import re
 import shutil
 import subprocess
 import sys
+from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -15,7 +16,7 @@ _MOCKED = 'import { vi } from "vitest";\n\nexport const planted = vi;\n'
 _PLACE = re.compile(r"^[\w-]+: (?:::\w+ .*?\bfile=)?([\w./-]+\.\w+)[:(,]", re.MULTILINE)
 _SEVENTEEN = "\n".join(f"    def step_{number}(self) -> None: ..." for number in range(17))
 
-_PLANTED = {
+_PLANTED: Mapping[str, tuple[str, str]] = {
     **{
         f"{folder}/planted_mock.ts": (_MOCKED, "Hand in the port's one fake")
         for folder in (
@@ -44,6 +45,11 @@ _PLANTED = {
     "src/voicewell/session/planted_url.py": ("import urllib.request\n", "banned-api"),
     "src/voicewell/session/planted_any.py": ("from typing import Any\n\n_PLANTED: Any = 1\n", "explicit-any"),
     "src/voicewell/session/planted_class.py": (f"class Planted:\n{_SEVENTEEN}\n", "too-many-public-methods"),
+    "src/voicewell/session/planted_exec.py": ('exec("1")\n', "exec-builtin"),
+    f"{PAGE}/start/planted_inputs.ts": (
+        "export const planted = (a: number, b: string, c: boolean, d: null) => [a, b, c, d];\n",
+        "useMaxParams",
+    ),
     "src/voicewell/session/planted_format.py": ("_PLANTED  =  1\n", "unformatted"),
     "src/voicewell/session/planted_dead.py": ("def _planted() -> None: ...\n", "unused function"),
     "src/voicewell/shared/planted_alone.py": ("_PLANTED = 1\n", ": folders: "),

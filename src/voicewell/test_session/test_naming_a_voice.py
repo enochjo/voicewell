@@ -1,4 +1,4 @@
-from collections.abc import AsyncIterator
+from collections.abc import AsyncGenerator, Sequence
 from contextlib import asynccontextmanager
 
 from voicewell.played_table import Phone, Table
@@ -20,6 +20,8 @@ from voicewell.test_session.playing import (
     told,
     who_said,
 )
+
+ALL_SAID_BY_SECONDS = 37
 
 
 class TestNamingAVoice:
@@ -267,7 +269,7 @@ class TestBeingRecognised:
             await taps(host, sound_at(script, "host"))
             await taps(guest, sound_at(script, "guest"))
             names_shown: dict[int, set[str]] = {}
-            while session.now < 37:
+            while session.now < ALL_SAID_BY_SECONDS:
                 await session.play_for(0.5)
                 for bubble, (name, _) in zip(guest.screen.bubbles, who_said(guest), strict=True):
                     if bubble.voice is not None:
@@ -299,7 +301,9 @@ async def remembering_as_ann(person: str) -> FakeFrontDesk:
 
 
 @asynccontextmanager
-async def renamed_elsewhere(script: list[Said], front_desk: FakeFrontDesk) -> AsyncIterator[tuple[Table, Phone]]:
+async def renamed_elsewhere(
+    script: Sequence[Said], front_desk: FakeFrontDesk
+) -> AsyncGenerator[tuple[Table, Phone], None]:
     async with a_session(script, front_desk=front_desk) as session:
         host = await the_host(session)
         await taps(host, sound_at(script, "host"))

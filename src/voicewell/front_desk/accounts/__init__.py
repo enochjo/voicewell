@@ -21,7 +21,7 @@ class Account:
 
 
 class Accounts:
-    def __init__(self, database: Database, google: GoogleSignIn, owner_email: str, clock: Clock) -> None:
+    def __init__(self, database: Database, google: GoogleSignIn, owner_email: str, *, clock: Clock) -> None:
         self._database = database
         self._google = google
         self._owner_email = owner_email

@@ -1,6 +1,6 @@
 import asyncio
 import logging
-from collections.abc import AsyncIterator, Mapping
+from collections.abc import AsyncGenerator, Mapping
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from datetime import datetime, timedelta
@@ -51,7 +51,7 @@ class Statement:
 
 
 class Credits:
-    def __init__(self, database: Database, clock: Clock, stripe: Stripe, tabs: Tabs) -> None:
+    def __init__(self, database: Database, clock: Clock, stripe: Stripe, *, tabs: Tabs) -> None:
         self._database = database
         self._clock = clock
         self._stripe = stripe
@@ -62,7 +62,7 @@ class Credits:
             tables.execute("CREATE TABLE IF NOT EXISTS closed_accounts (account INTEGER PRIMARY KEY)")
 
     @asynccontextmanager
-    async def running(self) -> AsyncIterator[None]:
+    async def running(self) -> AsyncGenerator[None, None]:
         refunding = started(self._refunding())
         try:
             yield

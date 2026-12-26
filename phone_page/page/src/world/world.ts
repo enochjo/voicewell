@@ -34,8 +34,23 @@ function keep(change: KeepEffect): void {
   }
 }
 
-async function share(link: string): Promise<void> {
+function copy(text: string, happened: Happened): void {
+  navigator.clipboard.writeText(text).then(
+    () => happened({ kind: "link_copied" }),
+    () => happened({ kind: "link_not_copied" }),
+  );
+}
+
+async function sharedWithPhone(link: string): Promise<void> {
   await navigator.share({ url: link });
+}
+
+function share(link: string, happened: Happened): void {
+  sharedWithPhone(link).catch(({ name }: Error) => {
+    if (name !== "AbortError") {
+      happened({ kind: "link_not_shared", link });
+    }
+  });
 }
 
 export const scrolledTo = (): number => window.scrollY;
@@ -50,44 +65,61 @@ export function hear<Kind extends keyof WindowEventMap>(
   window.addEventListener(kind, then, how);
 }
 
-export function worldOf(happened: Happened): World {
-  const connections = phoneConnections(happened);
-  let checkoutTab: Window | null = null;
-
-  const { now, after } = clock;
-
-  function askFrontDesk({ asked, after: wait }: AskEffect): void {
-    const answered = (text: string | null) => happened({ kind: "front_desk_answered", asked, text, at: now() });
-    const made = () => {
-      const givingUp = new AbortController();
-      const stopWaiting = after(ANSWERED_WITHIN_SECONDS, () => givingUp.abort());
-      fetch(asks[asked.kind].path, {
-        method: "POST",
-        body: JSON.stringify(asked),
-        signal: givingUp.signal,
-        keepalive: asked.kind === "end_or_cancel",
-      })
-        .then((response) => response.text())
-        .finally(stopWaiting)
-        .then(answered, () => answered(null));
-    };
-    if (wait === 0) {
-      made();
-    } else {
-      after(wait, made);
-    }
+function askFrontDesk({ asked, after: wait }: AskEffect, happened: Happened): void {
+  const answered = (text: string | null) => happened({ kind: "front_desk_answered", asked, text, at: clock.now() });
+  const made = () => {
+    const givingUp = new AbortController();
+    const stopWaiting = clock.after(ANSWERED_WITHIN_SECONDS, () => givingUp.abort());
+    fetch(asks[asked.kind].path, {
+      method: "POST",
+      body: JSON.stringify(asked),
+      signal: givingUp.signal,
+      keepalive: asked.kind === "end_or_cancel",
+    })
+      .then((response) => response.text())
+      .finally(stopWaiting)
+      .then(answered, () => answered(null));
+  };
+  if (wait === 0) {
+    made();
+  } else {
+    clock.after(wait, made);
   }
+}
 
-  function carryOut(effect: Effect): void {
+interface CheckoutTab {
+  readonly open: () => void;
+  readonly goTo: (address: string) => void;
+  readonly close: () => void;
+}
+
+function checkoutTab(): CheckoutTab {
+  let tab: Window | null = null;
+  return {
+    open: () => {
+      tab = window.open("", "_blank");
+    },
+    goTo: (address) => (tab ?? window).location.assign(address),
+    close: () => {
+      tab?.close();
+      tab = null;
+    },
+  };
+}
+
+function carryingOut(happened: Happened): (effect: Effect) => void {
+  const connections = phoneConnections(happened);
+  const checkout = checkoutTab();
+  return (effect) => {
     switch (effect.kind) {
       case "ask_front_desk":
         if (effect.asked.kind === "buy") {
-          checkoutTab = window.open("", "_blank");
+          checkout.open();
         }
-        askFrontDesk(effect);
+        askFrontDesk(effect, happened);
         return;
       case "later":
-        after(effect.seconds, () => happened(effect.happening));
+        clock.after(effect.seconds, () => happened(effect.happening));
         return;
       case "keep":
       case "forget_key":
@@ -97,15 +129,10 @@ export function worldOf(happened: Happened): World {
         window.history.replaceState(null, "", window.location.pathname);
         return;
       case "open_checkout":
-        if (checkoutTab === null) {
-          window.location.assign(effect.address);
-        } else {
-          checkoutTab.location.assign(effect.address);
-        }
+        checkout.goTo(effect.address);
         return;
       case "close_checkout":
-        checkoutTab?.close();
-        checkoutTab = null;
+        checkout.close();
         return;
       case "connect":
         connections.connect(effect);
@@ -123,36 +150,29 @@ export function worldOf(happened: Happened): World {
         connections.letGo(effect.connection);
         return;
       case "copy":
-        navigator.clipboard.writeText(effect.text).then(
-          () => happened({ kind: "link_copied" }),
-          () => happened({ kind: "link_not_copied" }),
-        );
+        copy(effect.text, happened);
         return;
       case "share":
-        share(effect.link).catch(({ name }: Error) => {
-          if (name !== "AbortError") {
-            happened({ kind: "link_not_shared", link: effect.link });
-          }
-        });
+        share(effect.link, happened);
         return;
     }
-  }
+  };
+}
 
+export function worldOf(happened: Happened): World {
   return {
     opening: {
       address: window.location.href,
       languages: navigator.languages,
       kept: kept(),
     },
-    carryOut,
+    carryOut: carryingOut(happened),
     newKey: () => btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(KEY_BYTES)))),
     timeZone: () => Intl.DateTimeFormat().resolvedOptions().timeZone,
     showGoogleButton: (parent, clientId) =>
-      googleButtonShown(
-        parent,
-        clientId,
-        (idToken) => happened({ kind: "google_signed_in", idToken }),
-        () => happened({ kind: "google_button_failed" }),
-      ),
+      googleButtonShown(parent, clientId, {
+        signedIn: (idToken) => happened({ kind: "google_signed_in", idToken }),
+        failed: () => happened({ kind: "google_button_failed" }),
+      }),
   };
 }

@@ -54,9 +54,9 @@ function HostsEnding({ session, comes, toTheEnd }: EndingGiven) {
   useSent(
     () => [
       ...standingIn(session.current),
-      [circle.current, "top", null],
-      [bubble.current, "bottom", null],
-      [sheet.current, -tall(), null],
+      { part: circle.current, line: "top", cuts: null },
+      { part: bubble.current, line: "bottom", cuts: null },
+      { part: sheet.current, line: -tall(), cuts: null },
     ],
     UNROLLS,
     null,
@@ -89,7 +89,7 @@ function HostsEnding({ session, comes, toTheEnd }: EndingGiven) {
 
 function Told({ receipt }: { readonly receipt: ReceiptToldShown }) {
   const [told, setTold] = useState([receipt]);
-  if (!told.some(({ stage }) => stage === receipt.stage)) {
+  if (told.every(({ stage }) => stage !== receipt.stage)) {
     setTold([...told, receipt]);
   }
   return (
@@ -112,7 +112,7 @@ function Line({
 }) {
   const line = useRef<HTMLParagraphElement>(null);
   useCameIn(line, first ? null : { from: { opacity: 0 }, ...TAKES_OVER });
-  useChanged(line, { look: "opacity", ...GIVES_WAY }, over, null);
+  useChanged(line, { look: "opacity", ...GIVES_WAY, there: null }, over);
   return (
     <p className={over ? "over" : undefined} inert={over} ref={line}>
       {told.stage === "come" ? null : <WaitingDot going={!over} />}

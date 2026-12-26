@@ -4,7 +4,7 @@ from functools import partial
 from typing import get_args
 
 from voicewell.faked_voicewell.iphone import FromTheTab, IPhone, NoIPhone, on_the_iphone
-from voicewell.faked_voicewell.moments import MOMENTS, pictured
+from voicewell.faked_voicewell.moments import MOMENTS, Scrolled, pictured
 from voicewell.faked_voicewell.sessions import PICTURES as SESSION_PICTURES
 from voicewell.faked_voicewell.sessions import SESSIONS, played
 
@@ -37,7 +37,9 @@ def main() -> None:
 
 def _pictures(parser: argparse.ArgumentParser, words: argparse.Namespace) -> None:
     if words.moment in MOMENTS:
-        pictures = on_the_iphone(lambda iphone: pictured(words.moment, iphone, words.taps, words.scrolled))
+        pictures = on_the_iphone(
+            lambda iphone: pictured(words.moment, iphone, taps=words.taps, scrolled=words.scrolled)
+        )
         print(*(f"{one.picture}\n{one.measurements}" for one in pictures), sep="\n")
     elif words.taps or words.scrolled:
         parser.error("a whole session taps and scrolls for itself: name only the session")
@@ -45,8 +47,8 @@ def _pictures(parser: argparse.ArgumentParser, words: argparse.Namespace) -> Non
         print(on_the_iphone(lambda iphone: _play(iphone, words.moment)))
 
 
-def _placed(place: FromTheTab, words: str) -> tuple[FromTheTab, str]:
-    return place, words
+def _placed(place: FromTheTab, words: str) -> Scrolled:
+    return Scrolled(place, words)
 
 
 async def _play(iphone: IPhone, whole: str) -> str:

@@ -7,7 +7,7 @@ from typing import Protocol
 import numpy as np
 import numpy.typing as npt
 
-__all__ = ["Heard", "Pooled", "Vector", "VoiceDecisionNumbers", "at_once", "inputs_of", "likeness", "to_ask"]
+__all__ = ["Heard", "LastAsked", "Pooled", "Vector", "VoiceDecisionNumbers", "at_once", "inputs_of", "likeness"]
 
 type Vector = npt.NDArray[np.float64]
 
@@ -41,14 +41,14 @@ def at_once(one: Heard, other: Heard) -> bool:
     return False
 
 
-def to_ask[Local](pooled: Mapping[Local, Pooled], asked: dict[Local, float]) -> list[Local]:
-    changed = sorted(
-        (local for local, each in pooled.items() if asked.get(local) != each.seconds),
-        key=lambda local: -pooled[local].seconds,
-    )
-    for local in changed:
-        asked[local] = pooled[local].seconds
-    return changed
+class LastAsked[Local]:
+    def __init__(self) -> None:
+        self._seconds: dict[Local, float] = {}
+
+    def ask_changed(self, pooled: Mapping[Local, Pooled]) -> list[Local]:
+        changed = [local for local, each in pooled.items() if self._seconds.get(local) != each.seconds]
+        self._seconds.update({local: pooled[local].seconds for local in changed})
+        return sorted(changed, key=lambda local: -pooled[local].seconds)
 
 
 @dataclass(frozen=True)

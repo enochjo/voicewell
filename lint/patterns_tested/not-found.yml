@@ -1,5 +1,8 @@
 id: not-found.hidden
 valid:
   - "const at = list.indexOf(a);"
+  - "const next = (at + 1) % list.length;"
 invalid:
+  - "const next = list.indexOf(a) + 1;"
+  - "const rest = list.slice(list.indexOf(a));"
   - "const at = Math.max(0, list.indexOf(a));"

@@ -1,4 +1,5 @@
 import math
+from collections.abc import Sequence
 from datetime import datetime, timedelta
 from decimal import ROUND_HALF_UP, Decimal
 
@@ -8,9 +9,11 @@ from voicewell.front_desk.trials.asking import Asking, Host, cents_in
 from voicewell.front_desk.trials.on_a_gpu import MadeUpSession, MadeUpSessions
 from voicewell.front_desk.website import asks
 from voicewell.gpus.runpod.fake import FakeGpu
+from voicewell.shared.desk_link import HostKey
 
 _MINUTE = timedelta(minutes=1)
 _GONE_WITHIN = timedelta(minutes=5)
+_LEFT_ONCE_SPENT_CENTS = 5
 
 
 class Check:
@@ -21,21 +24,14 @@ class Check:
         self._luck = sessions.luck
         self._story = sessions.story
 
-    async def everything(self, hosts: list[Host]) -> None:
-        for gpu in self._voicewell.runpod.still_rented:
-            self._story.fault(f"the GPU {gpu.name} is rented for ever")
-        for name in self._voicewell.cloudflare.tunnels:
-            self._story.fault(f"the tunnel {name} is left for ever")
+    async def everything(self, hosts: Sequence[Host]) -> None:
+        self._nothing_is_left()
         paid: dict[str, int] = {host.sign_in: 0 for host in hosts}
         for key, session in self._sessions.by_key.items():
-            gpus = [gpu for gpu in self._voicewell.runpod.gpus if gpu.settings["HOST_KEY"] == key]
-            on = await self._asking.insisted(asks.FOLLOW_START, asks.FollowStart(key))
-            if not isinstance(on, SessionOver | StartFailed):
-                self._story.fault(f"a session of {session.group} is never over")
-            answer = await self._asking.insisted(asks.SEE_RECEIPT, asks.SeeReceipt(key))
-            receipt = answer if isinstance(answer, Receipt) else None
+            receipt = await self._receipt_once_over(key, session)
             if receipt is not None:
                 paid[session.host.sign_in] += cents_in(receipt.total)
+            gpus = [gpu for gpu in self._voicewell.runpod.gpus if gpu.settings["HOST_KEY"] == key]
             if len(gpus) > 1:
                 self._story.fault(f"a session of {session.group} has {len(gpus)} GPUs")
             elif gpus:
@@ -44,6 +40,19 @@ class Check:
                 self._story.fault(f"a session of {session.group} with no GPU has a Receipt")
         for host in hosts:
             await self._money(host, paid[host.sign_in])
+
+    def _nothing_is_left(self) -> None:
+        for gpu in self._voicewell.runpod.still_rented:
+            self._story.fault(f"the GPU {gpu.name} is rented for ever")
+        for name in self._voicewell.cloudflare.tunnels:
+            self._story.fault(f"the tunnel {name} is left for ever")
+
+    async def _receipt_once_over(self, key: HostKey, session: MadeUpSession) -> Receipt | None:
+        on = await self._asking.insisted(asks.FOLLOW_START, asks.FollowStart(key))
+        if not isinstance(on, SessionOver | StartFailed):
+            self._story.fault(f"a session of {session.group} is never over")
+        answer = await self._asking.insisted(asks.SEE_RECEIPT, asks.SeeReceipt(key))
+        return answer if isinstance(answer, Receipt) else None
 
     def _session(self, session: MadeUpSession, gpu: FakeGpu, receipt: Receipt | None) -> None:
         assert session.started_at is not None
@@ -89,7 +98,8 @@ class Check:
         used, billed = session.haiku, (receipt.input_tokens, receipt.output_tokens)
         if billed != (used.input_tokens, used.output_tokens) and (said_all or billed[0] > used.input_tokens):
             self._story.fault(f"{gpu.name} is billed {billed} tokens, and used {used}")
-        had_enough = cents_in(receipt.credits_after) > 5 and session.host.money_came_at < receipt.ended_at
+        money_came_later = session.host.money_came_at >= receipt.ended_at
+        had_enough = cents_in(receipt.credits_after) > _LEFT_ONCE_SPENT_CENTS and not money_came_later
         if receipt.out_of_credits and had_enough:
             self._story.fault(f"{gpu.name} ended for want of Credits, with {receipt.credits_after} left")
         self._sums(gpu, receipt)

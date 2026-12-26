@@ -6,7 +6,7 @@ import regex
 from voicewell.benchmark.parts.part import ReadClause
 from voicewell.benchmark.scoring.units import visible_characters
 from voicewell.benchmark.viewer.kinds import ClauseErrorKey
-from voicewell.shared.languages import LANGUAGES
+from voicewell.shared.languages import BORROWED_SCRIPTS, LANGUAGES, LENGTHS_VS_ENGLISH
 
 type ClauseRule = Callable[[ReadClause], bool]
 
@@ -25,7 +25,7 @@ def rules_for(source: str, *, target: str) -> Mapping[ClauseErrorKey, ClauseRule
 
 
 def _explained(source: str, *, target: str) -> ClauseRule:
-    heard, read = LANGUAGES[source].length_vs_english, LANGUAGES[target].length_vs_english
+    heard, read = LENGTHS_VS_ENGLISH.get(source), LENGTHS_VS_ENGLISH.get(target)
     normal = None if heard is None or read is None else read / heard
 
     def explained(clause: ReadClause) -> bool:
@@ -37,7 +37,9 @@ def _explained(source: str, *, target: str) -> ClauseRule:
     return explained
 
 
-_SCRIPTS = dict.fromkeys(script for each in LANGUAGES.values() for script in (*each.scripts, *each.borrows))
+_SCRIPTS = dict.fromkeys(
+    script for code, each in LANGUAGES.items() for script in (*each.scripts, *BORROWED_SCRIPTS.get(code, ()))
+)
 _WORD = regex.compile(
     "|".join(rf"\p{{sc={script}}}[\p{{sc={script}}}\p{{M}}]*" for script in _SCRIPTS) + r"|\p{L}\p{M}*"
 )

@@ -82,7 +82,7 @@ export const signInHandlers: SignInHandlers<SignInHappening> = {
         effects: [keeping({ signIn: null }), ...(asked.kind === "buy" ? [{ kind: "close_checkout" } as const] : [])],
       };
     }
-    return onAnswer(ANSWERS, signIn, answered, ["signed_out"]) ?? unchanged(signIn);
+    return onAnswer({ handlers: ANSWERS, handled: ["signed_out"] }, signIn, answered) ?? unchanged(signIn);
   },
   sign_in_unanswered: (signIn) =>
     signIn.kind === "checking" || signIn.kind === "signing_in"

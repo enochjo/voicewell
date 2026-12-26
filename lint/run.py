@@ -2,7 +2,7 @@ import os
 import re
 import subprocess
 import sys
-from collections.abc import Iterable
+from collections.abc import Iterable, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from pathlib import Path, PurePath
@@ -60,7 +60,7 @@ def main() -> int:
     return 0
 
 
-def _outcome_of(command: list[str]) -> _Outcome:
+def _outcome_of(command: Sequence[str]) -> _Outcome:
     settings = {**os.environ, "NO_COLOR": "1", "PYTHONPATH": str(TOP / "src")}
     try:
         ran = subprocess.run(command, cwd=TOP, env=settings, capture_output=True, text=True, check=False)
@@ -74,7 +74,7 @@ def _outcome_of(command: list[str]) -> _Outcome:
     return _CouldNotRun(f"exit {ran.returncode}\n{said}".strip())
 
 
-def _commands(paths: list[PurePath]) -> list[list[str]]:
+def _commands(paths: Sequence[PurePath]) -> list[list[str]]:
     python = _ending(paths, ".py")
     page = _ending(paths, ".ts", ".tsx")
     views = [path for path in page if path.startswith(f"{PAGE}/") and not path.startswith(f"{PAGE}/core/")]

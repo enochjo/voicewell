@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { errorsIn, hop, statusesOf } from "./page/run_shown";
+import { errorsAround, errorsIn, statusesOf } from "./page/run_shown";
 import { viewedRun } from "./page/viewed_run";
 import type { ErrorFound, ViewerClip, ViewerFile, ViewerRun } from "./page/viewer_file";
 
@@ -64,7 +64,7 @@ test("Next goes to the first Error still to come, and from an opened one to the 
   });
   const run = viewedRun({ ...withoutErrors, errors: [slow("passed", 10), slow("next", 20), slow("last", 25)] });
   const errors = errorsIn(run, run.clips[0], new Set(["found"]));
-  const next = hop(errors, null, 14, 1);
+  const { next } = errorsAround({ errors, opened: null, now: 14 });
   expect(next?.error.said).toBe("next");
-  expect(hop(errors, next ?? null, 14, 1)?.error.said).toBe("last");
+  expect(errorsAround({ errors, opened: next ?? null, now: 14 }).next?.error.said).toBe("last");
 });

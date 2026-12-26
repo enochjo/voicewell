@@ -15,8 +15,7 @@ _LIST = ROOT / "scripts/checks/saved_tables.sql"
 _LIVE_NAME = "front_desk.sqlite3"
 
 
-async def _no_program(_settings: Mapping[str, str]) -> None:
-    return
+async def _no_program(_settings: Mapping[str, str]) -> None: ...
 
 
 def _opened_by_the_front_desk(disk: Path) -> None:

@@ -5,7 +5,7 @@ from dataclasses import dataclass
 from typing import Literal
 
 from voicewell.benchmark.scoring.alignment import TimedWord, Unit, any_voice, person_by_voice
-from voicewell.benchmark.test_set import Clip
+from voicewell.benchmark.test_set import Clip, Word
 from voicewell.played_table import Played
 from voicewell.session.bubbles import BubblesChanged, BubblesCorrected, WordAt
 from voicewell.session.transcript import Line
@@ -60,65 +60,100 @@ class ClipScore:
         return round(self.words_inserted / self.words_said, 4)
 
 
+@dataclass(frozen=True)
+class _SaidWord:
+    turn: int
+    speaker: str
+    word: Word
+
+    @property
+    def timed(self) -> TimedWord:
+        return TimedWord(self.speaker, self.word.text, self.word.start_s, self.word.end_s)
+
+
+@dataclass(frozen=True)
+class _ShownWord:
+    line: Line
+    at: WordAt
+
+    @property
+    def timed(self) -> TimedWord:
+        word = self.line.words[self.at.place]
+        return TimedWord(str(self.line.voice), word.text, word.start, word.end)
+
+
+@dataclass(frozen=True)
+class _SaidUnit:
+    place: tuple[int, int]
+    said: Unit
+    shown: Unit | None
+
+
 def score(played: Played, clip: Clip) -> ClipScore:
-    language = clip.language
-    said_words = [(number, turn.speaker, word) for number, turn in enumerate(clip.reference) for word in turn.words]
-    said = [TimedWord(speaker, word.text, word.start_s, word.end_s) for _, speaker, word in said_words]
+    said = [_SaidWord(number, turn.speaker, word) for number, turn in enumerate(clip.reference) for word in turn.words]
     lines = sorted(played.saved, key=lambda line: line.words[0].start)
-    shown_words = [(line, WordAt(line.id, place)) for line in lines for place in range(len(line.words))]
-    shown = [
-        TimedWord(str(line.voice), word.text, word.start, word.end)
-        for line, at in shown_words
-        for word in [line.words[at.place]]
-    ]
-    aligned = person_by_voice(said, shown=shown, language=language)
-    right_whoever, inserted = any_voice(said, shown=shown, language=language)
-
-    def said_wrong(person: Unit, *, voice: Unit | None, whoever: str | None) -> WrongWord:
-        turn, _, word = said_words[person.word]
-        if whoever is not None:
-            return WrongWord(
-                "speaker_confusion", turn, person.text, word.start_s, word.end_s, person.text, int(whoever)
-            )
-        if voice is None:
-            return WrongWord("deletion", turn, person.text, word.start_s, word.end_s, "", None)
-        under = shown_words[voice.word][0].voice
-        return WrongWord("substitution", turn, person.text, word.start_s, word.end_s, voice.text, under)
-
-    units: Counter[int] = Counter()
-    wrong: dict[tuple[int, int], WrongWord] = {}
-    first_shown = _first_shown(played, lines, language)
-    waits: dict[int, list[float]] = {line.id: [] for line in lines}
-    for person, voice in aligned:
-        if person is None:
-            continue
-        unit = person.word, units[person.word]
-        units[person.word] += 1
-        if voice is None or person.text != voice.text:
-            wrong[unit] = said_wrong(person, voice=voice, whoever=right_whoever.get(unit))
-        else:
-            _, at = shown_words[voice.word]
-            waits[at.line].append(first_shown[at] - said[person.word].end)
+    shown = [_ShownWord(line, WordAt(line.id, place)) for line in lines for place in range(len(line.words))]
+    said_timed, shown_timed = [each.timed for each in said], [each.timed for each in shown]
+    aligned = person_by_voice(said_timed, shown=shown_timed, language=clip.language)
+    whoever = any_voice(said_timed, shown=shown_timed, language=clip.language)
+    units = _said_units(aligned)
     assert units, "a Reference always has words"
+
+    first_shown = _first_shown(played, lines, clip.language)
+    waits: dict[int, list[float]] = {line.id: [] for line in lines}
+    wrong: list[_SaidUnit] = []
+    for unit in units:
+        if unit.shown is None or unit.shown.text != unit.said.text:
+            wrong.append(unit)
+        else:
+            at = shown[unit.shown.word].at
+            waits[at.line].append(first_shown[at] - said[unit.said.word].word.end_s)
     return ClipScore(
-        units.total(),
+        len(units),
         len(wrong) + sum(person is None for person, _ in aligned),
-        tuple(said for _, said in sorted(wrong.items())),
+        tuple(
+            _wrong_word(unit, said[unit.said.word], shown, whoever=whoever.right.get(unit.place))
+            for unit in sorted(wrong, key=lambda unit: unit.place)
+        ),
         tuple(_shown_line(line, waits[line.id]) for line in lines),
-        _who_is_who([speaker for _, speaker, _ in said_words], right_whoever),
-        inserted,
+        _who_is_who([each.speaker for each in said], whoever.right),
+        whoever.inserted,
     )
+
+
+def _said_units(aligned: Sequence[tuple[Unit | None, Unit | None]]) -> list[_SaidUnit]:
+    parts: Counter[int] = Counter()
+    units = []
+    for person, voice in aligned:
+        if person is not None:
+            units.append(_SaidUnit((person.word, parts[person.word]), person, voice))
+            parts[person.word] += 1
+    return units
+
+
+def _wrong_word(unit: _SaidUnit, said: _SaidWord, shown: Sequence[_ShownWord], *, whoever: str | None) -> WrongWord:
+    text, word = unit.said.text, said.word
+    if whoever is not None:
+        return WrongWord("speaker_confusion", said.turn, text, word.start_s, word.end_s, text, int(whoever))
+    if unit.shown is None:
+        return WrongWord("deletion", said.turn, text, word.start_s, word.end_s, "", None)
+    under = shown[unit.shown.word].line.voice
+    return WrongWord("substitution", said.turn, text, word.start_s, word.end_s, unit.shown.text, under)
 
 
 def _first_shown(played: Played, lines: Sequence[Line], language: str) -> dict[WordAt, float]:
     texts = {WordAt(line.id, place): word.text for line in lines for place, word in enumerate(line.words)}
+    bubbles = (
+        (each.at, bubble)
+        for each in played.happened
+        if isinstance(each.event, BubblesChanged | BubblesCorrected) and each.event.language == language
+        for bubble in each.event.bubbles
+    )
     first: dict[WordAt, float] = {}
-    for each in played.happened:
-        if isinstance(each.event, BubblesChanged | BubblesCorrected) and each.event.language == language:
-            for bubble in each.event.bubbles:
-                for at, text in zip(bubble.words_at, (*bubble.final, *bubble.partial), strict=True):
-                    if texts.get(at) == text:
-                        first.setdefault(at, each.at)
+    for moment, bubble in bubbles:
+        for at, text in zip(bubble.words_at, (*bubble.final, *bubble.partial), strict=True):
+            if texts.get(at) == text:
+                first.setdefault(at, moment)
     return first
 
 

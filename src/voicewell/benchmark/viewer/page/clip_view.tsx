@@ -1,12 +1,13 @@
-import { useMemo, useState } from "react";
+import { useMemo } from "react";
 import { clipShown } from "./clip_shown";
 import { Columns } from "./columns";
 import { CurrentTimePanel } from "./current_time";
+import { usePicked } from "./hooks/use_picked";
 import { usePlayer } from "./hooks/use_player";
 import { LeftColumn } from "./left_column";
 import { PhoneColumn } from "./phone_column";
 import { PlayerBar } from "./player_bar";
-import { atClip, atError, errorsIn, type ShownError, type Standing, type Status } from "./run_shown";
+import { atClip, atError, errorsIn, type Standing, type Status } from "./run_shown";
 import { speakerColour } from "./said";
 import { Timeline } from "./timeline";
 import { StatusFilter, TitleRow } from "./title_row";
@@ -27,19 +28,14 @@ export function ClipView({
 }) {
   const { clip, error, reading } = standing;
   const shown = useMemo(() => clipShown(clip), [clip]);
-  const player = usePlayer(clip, shown.end, standing.moment ?? 0);
+  const player = usePlayer(clip, { end: shown.end, first: standing.moment ?? 0 });
   const goTo = (to: Standing) => {
     stand(to);
     if (to.clip === clip && to.moment !== null) {
       player.seek(to.moment);
     }
   };
-  const [picked, setPicked] = useState<{ readonly key: string; readonly error: ShownError | null } | null>(null);
-  const selected = picked?.error === error ? picked.key : null;
-  const select = (key: string, at: number) => {
-    setPicked({ key, error });
-    player.seek(at);
-  };
+  const { picked, selected, select } = usePicked(error, player.seek);
   const colourOf = (speaker: string | undefined) => speakerColour(shown.speakers, speaker);
   return (
     <Columns

@@ -5,6 +5,7 @@ import os
 import shutil
 import subprocess
 import sys
+from collections.abc import Sequence
 from dataclasses import replace
 from pathlib import Path
 
@@ -18,6 +19,8 @@ from voicewell.shared.clock.stepped import SteppedClock
 from voicewell.test_benchmark.owner import CLAUSES, MEETING, PLAIN, SPLIT, TO_KOREAN, Owner, heard, silent
 
 TO_JAPANESE = ("translation", "eng_Latn→jpn_Jpan")
+
+_BOTH_CONDITIONS: Sequence[str] = ["2 speakers heard by 1 phone", "2 speakers heard by 2 phones"]
 
 _ONE_RUN = """
 import sys
@@ -73,7 +76,12 @@ class TestPayingOnce:
         asked = [len(haiku.requests) for haiku in owner.haiku]
         assert asked[0] > 0
         assert asked == [asked[0], 0, asked[0], 0]
-        assert len(owner.estimator.estimated) == len(set(owner.estimator.estimated)) == 4
+        assert sorted(said for said, _ in owner.estimator.estimated) == [
+            "apple banana cherry,",
+            "dates elder figs grape",
+            "quince rice,",
+            "salt sea umber.",
+        ]
 
     def test_a_run_plays_beside_the_empty_folder_a_deleted_module_leaves(self, tmp_path: Path) -> None:
         shutil.copytree(ROOT / "src", tmp_path / "src", ignore=shutil.ignore_patterns("__pycache__"))
@@ -188,11 +196,11 @@ class TestComparing:
             assert run.last_run == last.folder.name
         nothing_moved, moved = json.loads(same.comparison), json.loads(slower.comparison)["conditions"]
         assert nothing_moved["conditions"] == nothing_moved["clips"] == []
+        assert [condition["condition"] for condition in moved] == _BOTH_CONDITIONS
         for condition in moved:
             was, now = (run.conditions[condition["condition"]].figures["Latency"]["worst"] for run in (first, slower))
             assert condition["moved"]["Latency.worst"] == {"last_run": was, "this_run": now}
             assert not any(figure.startswith("Quality estimate") for figure in condition["moved"])
-        assert len(moved) == 2
 
         for run, wrong, slow in (
             (first, "found", None),
@@ -215,4 +223,4 @@ class TestComparing:
 
         for clip in untranslated["clips"]:
             assert clip["moved"]["Normalized erasure"] == {"last_run": 0, "this_run": None}
-        assert len(untranslated["clips"]) == 2
+        assert [clip["condition"] for clip in untranslated["clips"]] == _BOTH_CONDITIONS

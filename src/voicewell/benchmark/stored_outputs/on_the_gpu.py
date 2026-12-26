@@ -33,6 +33,12 @@ class HomeShelfSettings:
     tigris_home_secret: str
 
 
+@dataclass(frozen=True)
+class _OnTheGpuSettings:
+    order: HearingOrder
+    home: HomeShelfSettings
+
+
 def benchmarks_shelf(settings: HomeShelfSettings) -> TigrisHomeShelf:
     return TigrisHomeShelf(
         settings.tigris_home_bucket,
@@ -47,18 +53,18 @@ def main() -> None:
     from voicewell.shared.clock.adapter import SystemClock
 
     log_to_output(logging.INFO)
-    order, home = read_settings(os.environ, HearingOrder, HomeShelfSettings)
+    settings = read_settings(os.environ, _OnTheGpuSettings)
     models, clock = GpuModels(), SystemClock()
     heard_on_the_gpu(
-        order,
-        KeptTestSets(MATERIAL, benchmarks_shelf(home), Path.cwd() / "test-sets"),
+        settings.order,
+        KeptTestSets(MATERIAL, benchmarks_shelf(settings.home), Path.cwd() / "test-sets"),
         lambda: GpuListener(models, clock, off_the_loop=False),
-        clock,
+        clock=clock,
     )
 
 
 def heard_on_the_gpu(
-    order: HearingOrder, test_sets: KeptTestSets, listener: Callable[[], Listener], clock: Clock
+    order: HearingOrder, test_sets: KeptTestSets, listener: Callable[[], Listener], *, clock: Clock
 ) -> None:
     names = json.loads(order.hearing_clips)
     clips = {clip.name: clip for clip in test_sets.clips(order.hearing_language)}

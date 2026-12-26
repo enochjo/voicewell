@@ -30,6 +30,19 @@ from voicewell.test_front_desk.evening import (
 
 
 @on_an_evening
+async def test_a_smaller_count_of_haikus_work_said_later_gives_no_credits_back(v: Voicewell) -> None:
+    host = await v.host()
+    await host.starts(FIRST)
+    await v.until(5)
+    v.sessions[0].haiku = HaikuUse(HAIKU, 1_000_000, 200_000)
+    await v.until(7, seconds=5)
+    assert (await host.account()).credits == "$4.72"
+
+    await v.sessions[0].front_desk.call_in(SessionNow(HaikuUse(HAIKU, 10, 10), None))
+    assert (await host.account()).credits == "$4.72"
+
+
+@on_an_evening
 async def test_a_host_pays_for_each_minute_begun_and_all_of_haiku_once_until_the_end(v: Voicewell) -> None:
     host = await v.host()
     v.ready_in = 210
@@ -37,11 +50,6 @@ async def test_a_host_pays_for_each_minute_begun_and_all_of_haiku_once_until_the
     await v.until(5)
     (session,) = v.sessions
     session.haiku = HaikuUse(HAIKU, 1_000_000, 200_000)
-    await v.until(7, seconds=5)
-    assert (await host.account()).credits == "$4.72"
-    await session.front_desk.call_in(SessionNow(HaikuUse(HAIKU, 10, 10), None))
-    assert (await host.account()).credits == "$4.72"
-
     await v.until(11, seconds=52)
     session.line.cut = True
     await v.until(11, seconds=55)
@@ -70,12 +78,10 @@ async def test_a_host_pays_for_each_minute_begun_and_all_of_haiku_once_until_the
     await v.until(30)
     account = await host.account()
     assert (account.credits, [asdict(shown) for shown in account.receipts]) == ("$4.28", [receipt])
-    assert v.runpod.still_rented == []
-    assert v.cloudflare.tunnels == {}
+    assert (v.runpod.still_rented, v.cloudflare.tunnels) == ([], {})
     owners = v.owner_runs("receipts", "enoch@voicewell.test")
     assert amounts(owners) == ["$0.60", "$0.04", "$0.08", "$0.10", "$0.50", "$0.60", "$0.72", "$5.00", "$4.28"]
-    assert "3,000,000" in owners
-    assert "600,000" in owners
+    assert all(tokens in owners for tokens in ("3,000,000", "600,000"))
 
 
 @on_an_evening
@@ -99,7 +105,7 @@ async def test_a_tapped_end_stops_the_bill_at_once_and_leaves_time_to_save_voice
 
     assert session.told_to_end_at == at(8, seconds=10)
     assert voices_kept(v) == {1: ["Ann"]}
-    assert len(v.runpod.still_rented) == 2
+    assert [gpu.settings["HOST_KEY"] for gpu in v.runpod.still_rented] == [FIRST, SECOND]
     receipt = a_receipt(
         at(5, seconds=4),
         start_up_minutes=2,

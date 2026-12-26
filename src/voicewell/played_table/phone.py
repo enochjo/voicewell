@@ -1,8 +1,8 @@
-import asyncio
 import math
 from array import array
-from collections.abc import Callable, Coroutine, Mapping
+from collections.abc import Callable, Coroutine, Mapping, MutableMapping
 from dataclasses import dataclass
+from typing import Protocol
 
 import numpy as np
 import numpy.typing as npt
@@ -40,12 +40,11 @@ type Mic = Callable[[int, npt.NDArray[np.float64]], npt.NDArray[np.int16]]
 
 @dataclass(frozen=True)
 class SimulatedPhone:
-    rate: int = 48_000
-    clock_offset: float = 0.0
-    drift_ppm: float = 0.0
-    stamps_late_by: float = 0.0
-    round_trips: tuple[float, float] = (0.0, 0.0)
-    seed: int = 0
+    rate: int
+    clock_offset: float
+    drift_ppm: float
+    round_trips: tuple[float, float]
+    seed: int
 
     def own_clock(self, at: float) -> float:
         return self.clock_offset + at * (1 + self.drift_ppm / 1e6)
@@ -55,6 +54,10 @@ class SimulatedPhone:
 
     def moments_of(self, samples: npt.NDArray[np.int64], tapped_at: float) -> npt.NDArray[np.float64]:
         return (tapped_at + samples / self.rate - self.clock_offset) / (1 + self.drift_ppm / 1e6)
+
+
+MIC_RATE = 48_000
+IN_STEP = SimulatedPhone(MIC_RATE, clock_offset=0.0, drift_ppm=0.0, round_trips=(0.0, 0.0), seed=0)
 
 
 @dataclass(frozen=True)
@@ -73,16 +76,20 @@ class NotLetIn(Exception):
     pass
 
 
-def follow_bubbles(bubbles: dict[int, Bubble], message: ToPhone) -> None:
+class _Started(Protocol):
+    def cancel(self) -> bool: ...
+
+
+def follow_bubbles(bubbles: MutableMapping[int, Bubble], message: ToPhone) -> None:
     match message:
         case Bubble() as bubble:
             bubbles[bubble.id] = bubble
-        case BubbleGone(id):
-            del bubbles[id]
+        case BubbleGone(bubble_id):
+            del bubbles[bubble_id]
         case Corrected(changed, gone):
-            bubbles |= {bubble.id: bubble for bubble in changed}
-            for id in gone:
-                bubbles.pop(id, None)
+            bubbles.update({bubble.id: bubble for bubble in changed})
+            for bubble_id in gone:
+                bubbles.pop(bubble_id, None)
         case LetIn() | VoiceNamed() | SessionLanguages() | VoicesNotRead() | HostsCredits() | SessionEnded():
             pass
 
@@ -93,8 +100,9 @@ class Phone:
         name: str,
         simulated: SimulatedPhone,
         web: ASGIApp,
+        *,
         clock: SteppedClock,
-        start: Callable[[Coroutine[object, object, None]], "asyncio.Task[None]"],
+        start: Callable[[Coroutine[object, object, None]], _Started],
     ) -> None:
         self.name = name
         self.received: list[Received] = []
@@ -108,7 +116,7 @@ class Phone:
         self._audio: Connection | None = None
         self._opened = [self._text]
         start(self._read())
-        self._recording: list[asyncio.Task[None]] = []
+        self._recording: list[_Started] = []
         self._taps = 0
 
     async def arrive(self, key: str) -> None:
@@ -184,8 +192,7 @@ class Phone:
                 self._audio = connection = Connection(self._web, AUDIO_PATH, self._start)
                 self._opened.append(connection)
                 self._recording.append(self._start(self._answer_timing_checks(connection)))
-                stamped = tapped_at + simulated.stamps_late_by
-                connection.send(written(TappedToRecord(self._audio_key, simulated.rate, stamped, recording)))
+                connection.send(written(TappedToRecord(self._audio_key, simulated.rate, tapped_at, recording)))
             if heard > sent and connection is not None:
                 moments = simulated.moments_of(np.arange(sent, heard), tapped_at)
                 samples = np.asarray(hears(sent, moments), dtype=np.int16)

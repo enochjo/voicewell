@@ -9,12 +9,15 @@ export function speakerColour(speakers: readonly string[], speaker: string | und
   if (speaker === undefined) {
     return UNSETTLED;
   }
-  const colour = SPEAKER_COLOURS[speakers.indexOf(speaker) % SPEAKER_COLOURS.length];
+  const place = speakers.indexOf(speaker);
+  const colour = place < 0 ? undefined : SPEAKER_COLOURS[place % SPEAKER_COLOURS.length];
   if (colour === undefined) {
     throw new Error(`${speaker} isn't a Speaker of this Clip`);
   }
   return colour;
 }
+
+export type ColourOf = (speaker: string | undefined) => string;
 
 export function VoiceChip({ voice, colour }: { readonly voice: string; readonly colour: string }) {
   return (

@@ -1,7 +1,11 @@
 import { useLayoutEffect, useRef } from "react";
 import { lookOf, type Timed } from "./looks";
 
-export type Stands = readonly [part: HTMLElement | null, line: "top" | "bottom" | number, cuts: HTMLElement | null];
+export interface Stands {
+  readonly part: HTMLElement | null;
+  readonly line: "top" | "bottom" | number;
+  readonly cuts: HTMLElement | null;
+}
 
 export function useSent(stands: () => readonly Stands[], timed: Timed | null, there: (() => void) | null): void {
   const sent = useRef(new WeakMap<HTMLElement, { readonly by: number; readonly motion: Animation }>());
@@ -23,19 +27,20 @@ export function useSent(stands: () => readonly Stands[], timed: Timed | null, th
       return [motion];
     });
     let going = goes.length;
+    const arrived = () => {
+      going -= 1;
+      if (going === 0) {
+        there?.();
+      }
+    };
     for (const motion of goes) {
-      motion.addEventListener("finish", () => {
-        going -= 1;
-        if (going === 0) {
-          there?.();
-        }
-      });
+      motion.addEventListener("finish", arrived);
     }
   });
 }
 
 function linesDown(stands: readonly Stands[]): readonly (readonly [part: HTMLElement, down: number])[] {
-  return stands.flatMap(([part, line, cuts]) => {
+  return stands.flatMap(({ part, line, cuts }) => {
     if (part === null) {
       return [];
     }

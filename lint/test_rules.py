@@ -1,6 +1,6 @@
 import re
 import subprocess
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping, Sequence
 from pathlib import Path, PurePath
 
 import pytest
@@ -31,7 +31,7 @@ def _rules(said: Iterable[str]) -> list[str]:
     return [line.split(": ")[1] for line in said]
 
 
-def _placed(files: dict[str, str]) -> dict[PurePath, str]:
+def _placed(files: Mapping[str, str]) -> dict[PurePath, str]:
     return {PurePath(path): body for path, body in files.items()}
 
 
@@ -50,6 +50,9 @@ def _placed(files: dict[str, str]) -> dict[PurePath, str]:
         ("names", {"src/a.py": "_WAIT = 1", "src/b.py": "_WAIT = 1"}),
         ("inputs", {"src/a.py": "def _f(one: int | None = None): ..."}),
         ("inputs", {"src/a.py": "def _f(*, one: bool = False): ..."}),
+        ("inputs", {"src/a.py": "@dataclass(frozen=True)\nclass _Told:\n    one: int = 1"}),
+        ("inputs", {"src/a.py": "@dataclass(frozen=True)\nclass _Told:\n    one: list = field(default_factory=list)"}),
+        ("names", {"src/a.py": "_WAIT = 1", "src/x/b.py": "_WAIT = 1"}),
         (
             "ids",
             {
@@ -68,7 +71,7 @@ def _placed(files: dict[str, str]) -> dict[PurePath, str]:
         ("fakes", {"src/bank/__init__.py": _PORT, "src/bank/fake.py": _FAKE, "src/test_a.py": f"{_USED}\n{_FAKE}"}),
     ],
 )
-def test_a_python_rule_refuses_its_breach(rule: str, files: dict[str, str]) -> None:
+def test_a_python_rule_refuses_its_breach(rule: str, files: Mapping[str, str]) -> None:
     python = _placed(files)
     assert _rules(misshapes(python, others={}, tests=[path for path in python if is_test(path)])) == [rule]
 
@@ -101,7 +104,12 @@ def test_a_name_in_what_a_script_says_or_in_another_modules_import_is_no_use_of_
         ({"src/a.py": "log = logging.getLogger(__name__)"}, {}),
         ({"src/a.py": "_a = lambda self: {'x': self.x, 'y': self.y, 'z': self.other}"}, {}),
         ({"src/a.py": "_ANSWERS_WITHIN = timedelta(seconds=5)\n_WAIT_SECONDS = 5"}, {}),
-        ({"src/a.py": "_WAIT = 1", "src/x/b.py": "_WAIT = 1"}, {}),
+        ({"src/a.py": "_WAIT = 1", "src/x/b.py": "_WAIT = 2"}, {}),
+        ({"src/a.py": "@dataclass\nclass _Told:\n    one: int = field(compare=False)"}, {}),
+        (
+            {"src/a.py": "@dataclass\nclass _Told:\n    one: int = 1\n_a = lambda text: read_any_version(text, _Told)"},
+            {},
+        ),
         ({"src/a.py": "@override\ndef _f(one: int | None = None): ..."}, {}),
         ({"src/a.py": "def _f(*, one: bool): ..."}, {}),
         ({"src/a.py": "_HostKey = NewType('HostKey', str)\ndef _f(host_key: _HostKey, key: str): ..."}, {}),
@@ -109,7 +117,7 @@ def test_a_name_in_what_a_script_says_or_in_another_modules_import_is_no_use_of_
         ({"src/bank/__init__.py": _PORT, "src/bank/fake.py": _FAKE, "src/test_a.py": f"{_USED}\nclass Told: ..."}, {}),
     ],
 )
-def test_a_python_rule_lets_the_nearest_right_code_be(files: dict[str, str], others: dict[str, str]) -> None:
+def test_a_python_rule_lets_the_nearest_right_code_be(files: Mapping[str, str], others: Mapping[str, str]) -> None:
     python = _placed(files)
     assert _rules(misshapes(python, others=_placed(others), tests=[path for path in python if is_test(path)])) == []
 
@@ -132,7 +140,7 @@ def test_a_python_rule_lets_the_nearest_right_code_be(files: dict[str, str], oth
         ("folders", {"parts/a.ts": 'import { b } from "../wire/read";'}),
     ],
 )
-def test_a_rule_between_the_pages_files_refuses_its_breach(rule: str, files: dict[str, str]) -> None:
+def test_a_rule_between_the_pages_files_refuses_its_breach(rule: str, files: Mapping[str, str]) -> None:
     assert _rules(clashes(_placed({f"{PAGE}/{path}": body for path, body in files.items()}))) == [rule]
 
 
@@ -153,12 +161,12 @@ def test_a_rule_between_the_pages_files_refuses_its_breach(rule: str, files: dic
         {"page.tsx": 'import { b } from "./session/b";'},
     ],
 )
-def test_a_rule_between_the_pages_files_lets_the_nearest_right_code_be(files: dict[str, str]) -> None:
+def test_a_rule_between_the_pages_files_lets_the_nearest_right_code_be(files: Mapping[str, str]) -> None:
     assert _rules(clashes(_placed({f"{PAGE}/{path}": body for path, body in files.items()}))) == []
 
 
 @pytest.mark.parametrize(("rules", "file"), [(["folders"], "core/place"), ([], "shown_elsewhere")])
-def test_the_viewer_draws_the_page_through_its_one_door(rules: list[str], file: str) -> None:
+def test_the_viewer_draws_the_page_through_its_one_door(rules: Sequence[str], file: str) -> None:
     viewer = {f"{VIEWER}/a.tsx": f'import {{ a }} from "../../../../../{PAGE}/{file}";'}
     assert _rules(past_the_door(_placed(viewer))) == rules
 
@@ -172,7 +180,7 @@ def test_the_viewer_draws_the_page_through_its_one_door(rules: list[str], file: 
         ([], "async def f():\n    with db.reading() as rows:\n        await ask()"),
     ],
 )
-def test_nothing_waits_while_it_changes_the_database(rules: list[str], body: str) -> None:
+def test_nothing_waits_while_it_changes_the_database(rules: Sequence[str], body: str) -> None:
     assert _rules(waits(_placed({"a.py": body}))) == rules
 
 
@@ -196,7 +204,7 @@ def test_a_class_named_twice_in_one_folder_is_refused_and_in_two_folders_is_not(
         ([], {"src/a.py": '_BANK = "https://bank.com"', "README.md": "See https://bank.com"}),
     ],
 )
-def test_an_address_is_kept_in_one_source_file(rules: list[str], files: dict[str, str]) -> None:
+def test_an_address_is_kept_in_one_source_file(rules: Sequence[str], files: Mapping[str, str]) -> None:
     assert _rules(addresses_kept_twice(_placed(files))) == rules
 
 
@@ -212,6 +220,10 @@ def test_a_long_shell_line_kept_in_two_files_is_refused_and_a_short_one_is_not()
         ([], "a.sql", "SELECT 1"),
         (["silencers"], "a.toml", "ignore = ['E501']"),
         ([], "a.toml", "select = ['E501']"),
+        (["silencers"], "lint/ruff.toml", 'ignore = [\n    "eval",\n]'),
+        ([], "lint/ruff.toml", 'ignore = [\n    "print",\n]'),
+        (["silencers"], "lint/biome-settings.json", '"noEval": "off"'),
+        ([], "lint/biome-settings.json", '"noTernary": "off"'),
         (["words"], "a.md", "Runpod rents it"),
         ([], "a.md", "RunPod rents it"),
         (["length"], "a.py", "x\n" * 401),
@@ -228,7 +240,7 @@ def test_a_long_shell_line_kept_in_two_files_is_refused_and_a_short_one_is_not()
         ([], "scripts/git-hooks/a", "(\n  source scripts/shared_shell/entry.sh\n  match_lock_files\n)"),
     ],
 )
-def test_a_rule_on_one_file_refuses_its_breach_and_nothing_near_it(rules: list[str], path: str, body: str) -> None:
+def test_a_rule_on_one_file_refuses_its_breach_and_nothing_near_it(rules: Sequence[str], path: str, body: str) -> None:
     assert _rules(refusals(PurePath(path), body)) == rules
 
 
@@ -240,7 +252,7 @@ def test_a_rule_on_one_file_refuses_its_breach_and_nothing_near_it(rules: list[s
         ([], '// Generated from a.\n// Not edited.\n\nexport const A = "https://a // b";\n'),
     ],
 )
-def test_a_generated_file_has_comments_only_at_its_top(said: list[str], generated: str) -> None:
+def test_a_generated_file_has_comments_only_at_its_top(said: Sequence[str], generated: str) -> None:
     refused = comments_below_the_top(PurePath("a.ts"), generated)
     assert [line.rsplit(": ", 1)[0] for line in refused] == said
 
@@ -254,7 +266,7 @@ def test_a_generated_file_has_comments_only_at_its_top(said: list[str], generate
         ([], "See `src/a.py`"),
     ],
 )
-def test_a_document_names_only_what_is_there(rules: list[str], said: str) -> None:
+def test_a_document_names_only_what_is_there(rules: Sequence[str], said: str) -> None:
     documents = _placed({"docs/adr/0001-a.md": f"# 1. A\n\n{said}"})
     assert _rules(misdirections(documents, [*documents, PurePath("src/a.py")])) == rules
 
@@ -279,7 +291,7 @@ def test_a_view_only_draws_what_the_core_answers(tmp_path: Path, view: str, *, r
 
 def test_each_pattern_has_examples_that_it_refuses_and_lets_be() -> None:
     patterns, examples = (
-        {id for path in (ROOT / "lint" / folder).glob("*.yml") for id in _ID.findall(path.read_text())}
+        {named for path in (ROOT / "lint" / folder).glob("*.yml") for named in _ID.findall(path.read_text())}
         for folder in ("patterns", "patterns_tested")
     )
     assert patterns == examples

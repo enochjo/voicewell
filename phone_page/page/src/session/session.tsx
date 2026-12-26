@@ -26,7 +26,7 @@ export function Session() {
   const [menuOver, menuGone] = useKeptUntilGone(menuOut || null);
   const under = card !== null || menuOver !== null;
   const [sawItEnd] = useState(!ended);
-  const toTheEnd = useFollowing(followingOf, session, conversation !== null, under);
+  const toTheEnd = useFollowing(followingOf, session, { conversing: conversation !== null, held: under });
   return (
     <>
       <main className="session" ref={session} inert={under}>
@@ -61,8 +61,8 @@ export function Session() {
 function BelowInvitation({ waits, children }: { readonly waits: boolean; readonly children: ReactNode }) {
   const below = useRef<HTMLDivElement>(null);
   const foldsUp = useLastDrawn(waits) && !waits;
-  useSent(() => [[below.current, "top", null]], foldsUp ? FOLDS : null, null);
-  useChanged(below, { look: "opacity", ...FOLDS }, waits, null);
+  useSent(() => [{ part: below.current, line: "top", cuts: null }], foldsUp ? FOLDS : null, null);
+  useChanged(below, { look: "opacity", ...FOLDS, there: null }, waits);
   return (
     <div className={waits ? "below-invitation waits" : "below-invitation"} ref={below}>
       {children}

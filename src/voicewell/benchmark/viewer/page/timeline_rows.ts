@@ -39,7 +39,9 @@ export interface PlacedRow {
   readonly height: number;
 }
 
-export function rowsWithin(height: number): Readonly<Record<keyof typeof LOOKS, PlacedRow>> {
+export type PlacedRows = Readonly<Record<keyof typeof LOOKS, PlacedRow>>;
+
+export function rowsWithin(height: number): PlacedRows {
   const usable = height - RULER - ROW_GAP * Object.keys(LOOKS).length;
   let below = RULER;
   const next = ({ share, ...look }: (typeof LOOKS)["said"]): PlacedRow => {

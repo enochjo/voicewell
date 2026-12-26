@@ -24,18 +24,18 @@ _KEPT_OF_A_PLAY = 16
 _KEPT = ".pickle"
 
 
-def every_copied(machine: Machine, clips: Sequence[Clip]) -> tuple[StoredModelOutputsOnShelf, "Transcripts"]:
+def every_copied(machine: Machine, clips: Sequence[Clip]) -> "Transcripts":
     stored_outputs = StoredModelOutputsOnShelf(machine)
     stored_outputs.copy_every(clips)
-    return stored_outputs, Transcripts(machine, stored_outputs)
+    return Transcripts(machine, stored_outputs)
 
 
 class Transcripts:
     def __init__(self, machine: Machine, stored_outputs: StoredModelOutputsOnShelf) -> None:
         self._machine = machine
-        self._stored_outputs = stored_outputs
+        self.stored_outputs = stored_outputs
 
-    async def of(self, clip: Clip, config: Config) -> tuple[Happened, ...]:
+    async def of(self, clip: Clip, config: Config) -> Sequence[Happened]:
         kept = (
             self._machine.transcripts
             / f"{clip.name}, {len(clip.phones)} phones"
@@ -43,7 +43,7 @@ class Transcripts:
         )
         if (remembered := _remembered(kept)) is not None:
             return remembered
-        played = await self._stored_outputs.played(clip, config, SHIPPED_SCORERS)
+        played = await self.stored_outputs.played(clip, config, SHIPPED_SCORERS)
         told = tuple(each for each in played.happened if not isinstance(each.event, BubbleEvent.__value__))
         written_whole(kept, pickle.dumps(told))
         for old in sorted(kept.parent.glob(f"*{_KEPT}"), key=_last_used, reverse=True)[_KEPT_OF_A_PLAY:]:
@@ -53,12 +53,12 @@ class Transcripts:
     def _label(self, clip: Clip, config: Config) -> str:
         played_by = [_code_fingerprint(), config.transcript_fingerprint, repr(SHIPPED_SCORERS)]
         label = hashlib.sha256(repr([*played_by, clip.phones, (clip.language,)]).encode())
-        for copy in self._stored_outputs.copies(clip):
+        for copy in self.stored_outputs.copies(clip):
             label.update(hashlib.sha256(copy.read_bytes()).digest())
         return label.hexdigest()
 
 
-def _remembered(kept: Path) -> tuple[Happened, ...] | None:
+def _remembered(kept: Path) -> Sequence[Happened] | None:
     try:
         told: tuple[Happened, ...] = pickle.loads(kept.read_bytes())
         os.utime(kept)

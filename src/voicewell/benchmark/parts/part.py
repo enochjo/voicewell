@@ -105,7 +105,7 @@ type PlayClip = Callable[[Clip, Translator], Awaitable[Played]]
 
 @dataclass(frozen=True)
 class Finished[F: Figures]:
-    figures: list[F]
+    figures: tuple[F, ...]
     kept_besides: Mapping[str, object]
     said: tuple[str, ...]
 
@@ -114,7 +114,7 @@ class Finished[F: Figures]:
 class Playing[Unfinished, F: Figures]:
     play: PlayClip
     translator: Translator
-    finished: Callable[[list[Unfinished]], Finished[F]]
+    finished: Callable[[Sequence[Unfinished]], Finished[F]]
 
 
 class Benchmark[Unfinished, F: Figures](Protocol):

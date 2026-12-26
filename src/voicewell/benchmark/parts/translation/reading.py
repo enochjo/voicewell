@@ -23,6 +23,7 @@ async def played_to(
     told: Sequence[Happened],
     reads: Mapping[str, str],
     may_hear: frozenset[str],
+    *,
     translator: Translator,
     entries: TranslationSection,
 ) -> Played:
@@ -30,8 +31,8 @@ async def played_to(
     watching = Watching(clock)
     order = an_order(clock)
     ports = Ports(AnsweredAfter(ANSWER_SECONDS, translator, clock), WordsAsHeard(), load_glotlid, clock)
-    bubbles = functools.partial(Bubbles, may_hear, ports, entries, watching)
-    phones = Phones(order, may_hear, clock, bubbles, lambda _: None)
+    bubbles = functools.partial(Bubbles, may_hear=may_hear, ports=ports, entries=entries, watcher=watching)
+    phones = Phones(order, may_hear, clock, bubbles_shown_to=bubbles, asked=lambda _: None)
     phones.open(voices_read=True)
     plain = {name: _PlainPhone(watching) for name in reads}
     for name, language in reads.items():
@@ -116,7 +117,7 @@ def _screens(changes: Sequence[tuple[float, BubblesChanged | BubblesCorrected]])
     return screens
 
 
-def _normalized_erasure(screens: list[_Screen]) -> float | None:
+def _normalized_erasure(screens: Sequence[_Screen]) -> float | None:
     taken_back = 0
     was: dict[_At, str] = {}
     for _, screen in screens:

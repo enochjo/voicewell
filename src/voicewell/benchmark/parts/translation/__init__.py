@@ -2,7 +2,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Protocol
 
-from voicewell.benchmark.machine.remembered import Remembered
+from voicewell.benchmark.machine.remembered import Queries, Remembered
 from voicewell.benchmark.parts.metric import Scores
 from voicewell.benchmark.parts.part import (
     Finished,
@@ -31,6 +31,12 @@ from voicewell.session.bubbles.translator.replay import Replay
 
 _TRANSLATION_REQUESTS = "Translation requests"
 
+_REPLIES = Queries(
+    make_table="CREATE TABLE IF NOT EXISTS replies (ask PRIMARY KEY, reply NOT NULL)",
+    recall="SELECT reply FROM replies WHERE ask = ?",
+    keep="INSERT OR IGNORE INTO replies (ask, reply) VALUES (?, ?)",
+)
+
 
 class SaysWhatItSends(Translator, Protocol):
     def sent(self, request: ToTranslate) -> str: ...
@@ -47,10 +53,10 @@ class TranslationBenchmark:
         return Metrics(Identity(self.direction), METRICS)
 
     def playing(self, run: ToPlay) -> Playing[UnestimatedFigures, TranslationFigures]:
-        kept_replies = Remembered(run.machine.remembered_replies, "replies", key="ask", value="reply", kind=str)
+        kept_replies = Remembered(run.machine.remembered_replies, _REPLIES, kind=str)
         requests = Replay(self.translator, self.translator.sent, kept_replies)
 
-        def finished(played: list[UnestimatedFigures]) -> Finished[TranslationFigures]:
+        def finished(played: Sequence[UnestimatedFigures]) -> Finished[TranslationFigures]:
             estimating = RememberedEstimates(self.quality_estimator, run.machine.remembered_estimates)
             made = {
                 "fresh": requests.fresh,
@@ -63,18 +69,20 @@ class TranslationBenchmark:
         async def play(clip: Clip, translator: Translator) -> Played:
             told = await run.transcripts.of(clip, run.config)
             reads = {**{phone.name: clip.language for phone in clip.phones}, READER: self.direction.target}
-            return await played_to(told, reads, frozenset({clip.language}), translator, run.config.translation)
+            return await played_to(
+                told, reads, frozenset({clip.language}), translator=translator, entries=run.config.translation
+            )
 
         return Playing(play, requests, finished)
 
-    def figures(self, clip: Clip, played: Played, scored: ClipScore) -> UnestimatedFigures:
+    def figures(self, clip: Clip, played: Played, _scored: ClipScore) -> UnestimatedFigures:
         return read_in(self.direction.target, clip=clip.name, played=played)
 
     def condition(self, clips: Sequence[TranslationFigures]) -> Scores:
         return of_a_condition(clips)
 
 
-def _estimated(played: list[UnestimatedFigures], estimating: RememberedEstimates) -> list[TranslationFigures]:
+def _estimated(played: Sequence[UnestimatedFigures], estimating: RememberedEstimates) -> tuple[TranslationFigures, ...]:
     pairs = [
         pair
         for figures in played
@@ -82,7 +90,7 @@ def _estimated(played: list[UnestimatedFigures], estimating: RememberedEstimates
         for pair in ((clause.said, clause.first), (clause.said, clause.final))
     ]
     estimates = iter(estimating.estimates(pairs))
-    return [
+    return tuple(
         TranslationFigures(
             figures.name,
             figures.latencies,
@@ -93,7 +101,7 @@ def _estimated(played: list[UnestimatedFigures], estimating: RememberedEstimates
             ),
         )
         for figures in played
-    ]
+    )
 
 
 def _requests_said(requests: Replay) -> tuple[str, ...]:

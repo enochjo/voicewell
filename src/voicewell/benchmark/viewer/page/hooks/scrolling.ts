@@ -7,7 +7,7 @@ export function useScrollToChosen(error: ShownError | null): RefObject<HTMLButto
     const entry = chosen.current;
     const box = entry?.parentElement ?? null;
     if (error !== null && entry !== null && box !== null) {
-      scrollTo(box, entry);
+      scrollTo({ entry, box });
     }
   }, [error]);
   return chosen;
@@ -23,13 +23,15 @@ export function useScrollToLit(selected: string | null): RefObject<HTMLDivElemen
       return;
     }
     scrolledFor.current = selected;
-    scrollTo(box, entry);
+    scrollTo({ entry, box });
   });
   return list;
 }
 
-function scrollTo(list: HTMLElement, entry: HTMLElement) {
-  if (entry.offsetTop < list.scrollTop || entry.offsetTop + entry.offsetHeight > list.scrollTop + list.clientHeight) {
-    list.scrollTop = entry.offsetTop - list.clientHeight / 4;
+const SHARE_ABOVE_ENTRY = 0.25;
+
+function scrollTo({ entry, box }: { readonly entry: HTMLElement; readonly box: HTMLElement }) {
+  if (entry.offsetTop < box.scrollTop || entry.offsetTop + entry.offsetHeight > box.scrollTop + box.clientHeight) {
+    box.scrollTop = entry.offsetTop - box.clientHeight * SHARE_ABOVE_ENTRY;
   }
 }

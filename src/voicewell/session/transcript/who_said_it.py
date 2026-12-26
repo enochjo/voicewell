@@ -17,8 +17,8 @@ from voicewell.session.transcript.events import (
     WordGiven,
 )
 from voicewell.session.transcript.local_speakers import LocalSpeaker, Phone, Stretch
-from voicewell.session.transcript.voice_decision import VoiceDecisionNumbers, to_ask
-from voicewell.session.transcript.voices import Answer, Voices
+from voicewell.session.transcript.voice_decision import LastAsked, VoiceDecisionNumbers
+from voicewell.session.transcript.voices import Answer, EnrolledChanged, Voices
 from voicewell.session.transcript.word_scorer import HeardWord
 from voicewell.session.watcher import Watcher
 from voicewell.shared.desk_link import EnrolledVoice, VoiceId
@@ -42,15 +42,16 @@ class Moved:
     def took(self, phone: str, start: float, *, end: float) -> bool:
         everyone = (self._local, *self._kept)
         theirs = [one for one in everyone if one.phone == phone] or everyone
-        return max(theirs, key=lambda one: _nearness(one, start, end=end)) is self._local
+        return max(theirs, key=lambda one: (_covered(one, start, end=end), -_apart(one, start, end=end))) is self._local
 
 
 class WhoSaidIt:
     def __init__(
         self,
-        enrolled: tuple[EnrolledVoice, ...],
+        enrolled: Sequence[EnrolledVoice],
         decision: VoiceDecisionNumbers,
         remembered_seconds: float,
+        *,
         follow: Callable[[Merged | Moved], None],
         watcher: Watcher[TranscriptEvent],
     ) -> None:
@@ -59,7 +60,7 @@ class WhoSaidIt:
         self._remembered_seconds = remembered_seconds
         self._phones: dict[str, Phone] = {}
         self._locals: list[LocalSpeaker] = []
-        self._asked: dict[LocalSpeaker, float] = {}
+        self._last_asked = LastAsked[LocalSpeaker]()
         self._voices = Voices(enrolled, decision)
         self._numbers: dict[int, int] = {}
         self._drift = DriftWatch(decision, self._voices, watcher)
@@ -78,7 +79,7 @@ class WhoSaidIt:
         )
         for local in sorted(leaving, key=lambda local: -local.pooled.seconds):
             self._revisit(local)
-        for local in to_ask({local: local.pooled for local in self._locals}, self._asked):
+        for local in self._last_asked.ask_changed({local: local.pooled for local in self._locals}):
             if local.voice is None:
                 answer = self._voices.join(local)
                 self._tell_decided(local, None, answer)
@@ -97,13 +98,12 @@ class WhoSaidIt:
 
     def voice_of(self, phone: str, start: float, *, end: float) -> int | None:
         likeliest = self._phones[phone].speaker_of(start, end=end)
-        return None if likeliest is None else likeliest[0].voice
+        return None if likeliest is None else likeliest.local.voice
 
     def tell_whose(self, word: HeardWord) -> None:
         likeliest = self._phones[word.phone].speaker_of(word.start, end=word.end)
         assert likeliest is not None, "a word picked is a voice's"
-        local, chance = likeliest
-        self._watcher.saw(WordGiven(word, local.speaker, chance))
+        self._watcher.saw(WordGiven(word, likeliest.local.speaker, likeliest.chance))
 
     def talking(self, phone: str, start: float, *, end: float) -> list[tuple[int, float]]:
         return [
@@ -120,19 +120,21 @@ class WhoSaidIt:
 
     def name(self, number: int, name: str, *, remember: bool) -> None:
         for voice in [one for one, its in self._numbers.items() if its == number and one in self._voices]:
-            for merged, into in self._voices.name(voice, name, remember=remember):
-                self._merged(merged, into=into, left_by=None)
+            for merge in self._voices.name(voice, name, remember=remember):
+                self._merged(merge.merged, into=merge.into, left_by=None)
 
     def changed_elsewhere(self, voice_id: VoiceId, voice: EnrolledVoice | None) -> None:
         self._voices.changed_elsewhere(voice_id, voice)
 
-    def changed(self) -> tuple[tuple[VoiceName, ...], tuple[EnrolledVoice, ...], tuple[VoiceId, ...]]:
+    def names_changed(self) -> tuple[VoiceName, ...]:
         given = self._names_given
         self._names_given = {
             self._numbers[voice]: name for voice, name in self._voices.named().items() if voice in self._numbers
         }
-        names = tuple(VoiceName(voice, name) for voice, name in self._names_given.items() if given.get(voice) != name)
-        return names, *self._voices.enrolled_changed()
+        return tuple(VoiceName(voice, name) for voice, name in self._names_given.items() if given.get(voice) != name)
+
+    def enrolled_changed(self) -> EnrolledChanged:
+        return self._voices.enrolled_changed()
 
     def _hear_phone(self, heard: Heard) -> list[LocalSpeaker]:
         if heard.phone not in self._phones:
@@ -190,7 +192,9 @@ def _asked(local: LocalSpeaker) -> LocalSpeakerAsked:
     return LocalSpeakerAsked(local.phone, local.speaker, start, end, tuple(pooled.summed.tolist()), pooled.seconds)
 
 
-def _nearness(local: LocalSpeaker, start: float, *, end: float) -> tuple[float, float]:
-    covered = sum(max(0.0, min(end, to) - max(start, since)) for since, to in local.stretches)
-    nearest = min(max(since - end, start - to, 0.0) for since, to in local.stretches)
-    return covered, -nearest
+def _covered(local: LocalSpeaker, start: float, *, end: float) -> float:
+    return sum(max(0.0, min(end, to) - max(start, since)) for since, to in local.stretches)
+
+
+def _apart(local: LocalSpeaker, start: float, *, end: float) -> float:
+    return min(max(since - end, start - to, 0.0) for since, to in local.stretches)

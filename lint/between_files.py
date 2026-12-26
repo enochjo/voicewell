@@ -16,8 +16,8 @@ _NAMED_TOKEN = re.compile(r"[\"'](--[\w-]+)[\"']")
 PAGE = "phone_page/page/src"
 VIEWER = "src/voicewell/benchmark/viewer/page"
 _DOOR = f"{PAGE}/shown_elsewhere"
-_SHARED = {"look", "parts"}
-_MAY_USE: dict[str, set[str]] = {
+_SHARED = frozenset({"look", "parts"})
+_MAY_USE: Mapping[str, set[str]] = {
     "wire": set(),
     "look": set(),
     "core": {"wire"},
@@ -30,7 +30,7 @@ _MAY_USE: dict[str, set[str]] = {
 _LONG = 40
 _ADDRESS = re.compile(r"(https://[^\s\"'`<>\\{}$()|,;]+)(?=[\s\"'`)|,;]|$)", re.MULTILINE)
 _STANDS_IN = re.compile(r"(?:^|/)(?:faked|played)[_./]")
-_DOCUMENTS = {".md", ".html"}
+_DOCUMENTS = frozenset({".md", ".html"})
 _DECLARED = re.compile(r"^[ \t]*(?:export\s+)?(?:type|interface)\s+(\w+)\s*(?=[<={]|extends\b)", re.MULTILINE)
 _DECLARED_IN_PYTHON = re.compile(r"^(?:class|type)\s+_*(\w+)\s*(?=[(:\[=])", re.MULTILINE)
 

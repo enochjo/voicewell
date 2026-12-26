@@ -1,6 +1,6 @@
 import math
 from array import array
-from dataclasses import dataclass, field
+from collections.abc import Mapping
 
 import torch
 import torchaudio.transforms
@@ -25,7 +25,7 @@ class Timeline:
         self._phones: dict[str, _TimedPhone] = {}
 
     def tapped(self, phone: str, rate: int, own_clock: float, *, at: float) -> None:
-        timed = _TimedPhone(_Converter(rate))
+        timed = _TimedPhone(rate)
         self._phones[phone] = timed
         self._clock_match.tapped(phone, timed.audio, at, tapped_at=own_clock)
         self._start_hearing_placed()
@@ -44,7 +44,7 @@ class Timeline:
 
     def left(self, phone: str, at: float) -> None:
         timed = self._phones[phone]
-        timed.converter = None
+        timed.leave()
         self._clock_match.left(phone, at)
         self._start_hearing_placed()
         run = self._next_run(phone)
@@ -56,7 +56,7 @@ class Timeline:
         self._let_go_once_heard(phone, timed)
 
     def sending(self, phone: str) -> bool:
-        return self._phones[phone].converter is not None
+        return self._phones[phone].sending
 
     def keeps_up(self, phone: str, at: float) -> bool:
         return self._clock_match.keeps_up(phone, at)
@@ -68,13 +68,13 @@ class Timeline:
         return self._next_run(phone).beat
 
     def reached(self, phone: str, beat: Beat) -> bool:
-        places = self._next_run(phone).places
-        if beat in places:
+        run = self._next_run(phone)
+        if beat in run.places:
             return True
         place = self._clock_match.place(phone, beat.at)
         if self._phones[phone].audio.end < place:
             return False
-        places[beat] = place
+        run.reach(beat, place)
         return True
 
     def heard_until(self, phone: str) -> float:
@@ -82,20 +82,17 @@ class Timeline:
 
     def window(self, phone: str) -> Window:
         timed, run = self._phones[phone], self._next_run(phone)
-        beat = run.beat
-        run.beat = beat.next()
-        place = run.places.pop(beat)
-        run.places = {later: at for later, at in run.places.items() if later > beat}
+        beat, heard_to = run.beat, run.last_place
+        place = run.go_on()
         start = max(run.heard_from, place - round(WINDOW_SECONDS * RATE))
         window = Window(
             phone,
             timed.audio.between(start, end=place),
             self._clock_match.time(phone, start),
-            place - run.last_place,
+            place - heard_to,
             beat.number,
             place,
         )
-        run.last_place = place
         timed.audio.needed_from = start
         self._let_go_once_heard(phone, timed)
         return window
@@ -120,8 +117,7 @@ class Timeline:
         beat = Beat.first_from(self._clock_match.time(phone, first_window_ends))
         while self._clock_match.place(phone, beat.at) < first_window_ends:
             beat = beat.next()
-        timed.next_run = _NextRun(beat, heard_from, last_place=heard_from)
-        timed.audio.needed_from = heard_from
+        timed.start_hearing(beat, heard_from)
 
 
 class _PhoneAudio:
@@ -172,24 +168,48 @@ class _PhoneAudio:
         return heard
 
 
-@dataclass
 class _NextRun:
-    beat: Beat
-    heard_from: int
-    last_place: int
-    places: dict[Beat, int] = field(default_factory=dict)
+    def __init__(self, beat: Beat, heard_from: int) -> None:
+        self.beat = beat
+        self.heard_from = heard_from
+        self.last_place = heard_from
+        self._places: dict[Beat, int] = {}
+
+    @property
+    def places(self) -> Mapping[Beat, int]:
+        return self._places
+
+    def reach(self, beat: Beat, place: int) -> None:
+        self._places[beat] = place
+
+    def go_on(self) -> int:
+        heard = self.beat
+        self.beat, self.last_place = heard.next(), self._places[heard]
+        self._places = {later: place for later, place in self._places.items() if later > heard}
+        return self.last_place
 
 
-@dataclass
 class _TimedPhone:
-    converter: "_Converter | None"
-    audio: _PhoneAudio = field(default_factory=_PhoneAudio)
-    next_run: _NextRun | None = None
+    def __init__(self, rate: int) -> None:
+        self.audio = _PhoneAudio()
+        self.next_run: _NextRun | None = None
+        self._converter: _Converter | None = _Converter(rate)
+
+    @property
+    def sending(self) -> bool:
+        return self._converter is not None
 
     def add(self, samples: array[int]) -> None:
-        assert self.converter is not None, "a Recording that has ended hears nothing more"
+        assert self._converter is not None, "a Recording that has ended hears nothing more"
         received = torch.frombuffer(samples, dtype=torch.int16) if samples else torch.zeros(0)
-        self.audio.add(self.converter.convert(received.to(torch.float32) / 32768))
+        self.audio.add(self._converter.convert(received.to(torch.float32) / 32768))
+
+    def start_hearing(self, beat: Beat, heard_from: int) -> None:
+        self.next_run = _NextRun(beat, heard_from)
+        self.audio.needed_from = heard_from
+
+    def leave(self) -> None:
+        self._converter = None
 
 
 class _Converter:

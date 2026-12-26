@@ -37,9 +37,20 @@ class DeskJobs[Session](Protocol):
     def change_voice(self, session: Session, change: VoiceChange) -> KeptVoice | VoiceForgotten: ...
 
 
-def desk_end[Session](jobs: DeskJobs[Session], code: bytes) -> list[BaseRoute]:
-    async def answered(request: Request) -> Response:
-        session = jobs.carrying(secret_carried(request.headers))
+class DeskEnd[Session]:
+    def __init__(self, jobs: DeskJobs[Session], code: bytes) -> None:
+        self._jobs = jobs
+        self._code = code
+
+    @property
+    def routes(self) -> list[BaseRoute]:
+        return [
+            Route(SESSION_PATH, self._answered, methods=["POST"]),
+            Route(CODE_PATH, self._hand_out_the_code),
+        ]
+
+    async def _answered(self, request: Request) -> Response:
+        session = self._jobs.carrying(secret_carried(request.headers))
         if session is None:
             return Response(status_code=401)
         try:
@@ -47,30 +58,22 @@ def desk_end[Session](jobs: DeskJobs[Session], code: bytes) -> list[BaseRoute]:
         except ValueError:
             log.exception("A session said something unreadable")
             return Response(status_code=400)
-        answer = _answer(jobs, session, said)
+        answer = self._answer(session, said)
         if answer is None:
             return Response(status_code=503)
         return Response(written(answer), media_type="application/json")
 
-    async def hand_out_the_code(request: Request) -> Response:
-        session = jobs.carrying(secret_carried(request.headers))
-        if session is None or not jobs.may_have_the_code(session):
+    async def _hand_out_the_code(self, request: Request) -> Response:
+        session = self._jobs.carrying(secret_carried(request.headers))
+        if session is None or not self._jobs.may_have_the_code(session):
             return Response(status_code=401)
-        return Response(code, media_type="application/gzip")
+        return Response(self._code, media_type="application/gzip")
 
-    return [
-        Route(SESSION_PATH, answered, methods=["POST"]),
-        Route(CODE_PATH, hand_out_the_code),
-    ]
-
-
-def _answer[Session](
-    jobs: DeskJobs[Session], session: Session, said: FromSession
-) -> Orders | VoicesKept | KeptVoice | VoiceForgotten | None:
-    match said:
-        case SessionNow():
-            return jobs.heard_from(session, said)
-        case ReadVoices():
-            return VoicesKept(jobs.voices(session))
-        case KeepVoice() | ForgetVoice():
-            return jobs.change_voice(session, said)
+    def _answer(self, session: Session, said: FromSession) -> Orders | VoicesKept | KeptVoice | VoiceForgotten | None:
+        match said:
+            case SessionNow():
+                return self._jobs.heard_from(session, said)
+            case ReadVoices():
+                return VoicesKept(self._jobs.voices(session))
+            case KeepVoice() | ForgetVoice():
+                return self._jobs.change_voice(session, said)

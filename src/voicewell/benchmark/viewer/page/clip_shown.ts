@@ -1,10 +1,12 @@
 import { type ConversationShown, conversationsShown } from "../../../../../phone_page/page/src/shown_elsewhere";
-import type { ViewedClip } from "./viewed_run";
+import type { AtLeastOne, ViewedClip } from "./viewed_run";
 import {
   errorKinds,
   type Lane,
   type Moment,
   type ScoredMetric,
+  type ShownLine,
+  type SpeakerVoices,
   type Turn,
   type ViewerClip,
   type ViewerPhone,
@@ -58,23 +60,21 @@ export function whoIsWho(clip: ViewerClip): {
 } {
   const people = [...clip.score.who_is_who]
     .sort((one, other) => other.words_shown - one.words_shown)
-    .map(({ speaker, voices, words_shown }) => ({
-      speaker,
-      voices: [...voices].sort((one, other) => one - other).map(named),
-      verdict: verdictOn(voices.length, words_shown),
-      oneVoice: voices.length === 1,
+    .map((shown) => ({
+      speaker: shown.speaker,
+      voices: [...shown.voices].sort((one, other) => one - other).map(named),
+      verdict: verdictOn(shown),
+      oneVoice: shown.voices.length === 1,
     }));
   const notOne = people.filter(({ oneVoice }) => !oneVoice).length;
-  return {
-    summary: `${people.length} ${people.length === 1 ? "person" : "people"} · ${notOne === 0 ? "each one voice" : `${notOne} not one voice`}`,
-    people,
-  };
+  const verdict = notOne === 0 ? "each one voice" : `${notOne} not one voice`;
+  return { summary: `${people.length} ${people.length === 1 ? "person" : "people"} · ${verdict}`, people };
 }
 
-function verdictOn(voices: number, wordsShown: number): string {
-  const unheard = wordsShown === 0 ? "never shown" : "only under others";
-  const heard = voices === 1 ? "✓" : `split ×${voices}`;
-  return voices === 0 ? unheard : heard;
+function verdictOn({ voices, words_shown }: SpeakerVoices): string {
+  const unheard = words_shown === 0 ? "never shown" : "only under others";
+  const heard = voices.length === 1 ? "✓" : `split ×${voices.length}`;
+  return voices.length === 0 ? unheard : heard;
 }
 
 export function figuresSaid(metric: ScoredMetric): string {
@@ -87,10 +87,13 @@ export interface SaidWord {
   readonly wrong: { readonly by: WrongWord["by"]; readonly told: string; readonly instead: string | null } | null;
 }
 
-export interface Block {
-  readonly key: string;
+export interface Span {
   readonly from: number;
   readonly to: number;
+}
+
+export interface Block extends Span {
+  readonly key: string;
   readonly layer: number;
   readonly goTo: number;
 }
@@ -106,6 +109,10 @@ interface ShownBlock extends Block {
   readonly words: string;
   readonly wait: { readonly text: string; readonly unshown: boolean };
   readonly mismatch: string | null;
+}
+
+interface HeardBlock extends Block {
+  readonly words: string;
 }
 
 interface TurnGivenToVoiceBlock extends Block {
@@ -128,26 +135,31 @@ export interface SpotBlock extends Block {
 export interface ClipTimeline {
   readonly said: Row<Block & { readonly speaker: string; readonly words: readonly SaidWord[] }>;
   readonly shown: Row<ShownBlock>;
-  readonly heard: Row<Block & { readonly words: string }>;
+  readonly heard: Row<HeardBlock>;
   readonly words: Row<SpotBlock>;
   readonly turnsGivenToVoices: Row<TurnGivenToVoiceBlock>;
   readonly driftFlags: readonly DriftFlagMark[];
 }
 
 const named = (voice: number) => `V${voice}`;
-const namedThen = ({ number, made, name }: VoiceThen) =>
-  number === null ? `#${made}${name === null ? "" : ` ("${name}")`}` : named(number);
+
+function namedThen({ number, made, name }: VoiceThen): string {
+  if (number !== null) {
+    return named(number);
+  }
+  return name === null ? `#${made}` : `#${made} ("${name}")`;
+}
 
 function speakerOf(clip: ViewerClip, voice: number | null): string | undefined {
   return voice === null ? undefined : clip.score.who_is_who.find(({ voices }) => voices.includes(voice))?.speaker;
 }
 
-function givenTo(clip: ViewerClip, speaker: string | undefined, from: number, to: number): string | null {
-  const talker = speakerOver(clip, from, to);
+function givenTo(clip: ViewerClip, speaker: string | undefined, span: Span): string | null {
+  const talker = speakerOver(clip, span);
   return speaker !== undefined && talker !== undefined && talker !== speaker ? talker : null;
 }
 
-function speakerOver(clip: ViewerClip, from: number, to: number): string | undefined {
+function speakerOver(clip: ViewerClip, { from, to }: Span): string | undefined {
   let most = 0;
   let speaker: string | undefined;
   for (const turn of clip.reference) {
@@ -176,10 +188,10 @@ function wrongSaid({ by, shown, voice }: WrongWord): SaidWord["wrong"] {
   return { by, told, instead: by === "substitution" ? shown : null };
 }
 
-function layered<Span extends Omit<Block, "layer">>(
-  spans: readonly Span[],
+function layered<Unplaced extends Omit<Block, "layer">>(
+  spans: readonly Unplaced[],
   least: number,
-): Row<Span & { readonly layer: number }> {
+): Row<Unplaced & { readonly layer: number }> {
   const ends: number[] = [];
   const blocks = spans.map((span) => ({ ...span, layer: 0 }));
   for (const block of [...blocks].sort((one, other) => one.from - other.from)) {
@@ -198,13 +210,6 @@ function insideOf(clip: ViewedClip, phone: string): readonly Moment[] {
 
 function timelineOf(clip: ViewedClip, phone: string): ClipTimeline {
   const inside = insideOf(clip, phone);
-  const lines = new Map<number, { readonly first: Moment; readonly last: Moment }>();
-  for (const each of inside) {
-    const { drawn } = each;
-    if (drawn?.kind === "line_grown") {
-      lines.set(drawn.line, { first: lines.get(drawn.line)?.first ?? each, last: each });
-    }
-  }
   return {
     said: layered(
       clip.reference.map((turn, index) => ({
@@ -221,95 +226,104 @@ function timelineOf(clip: ViewedClip, phone: string): ClipTimeline {
       0,
     ),
     shown: layered(
-      clip.score.lines.map((line, index): Omit<ShownBlock, "layer"> => {
-        const wait = line.appeared_after_s ?? 0;
-        const speaker = speakerOf(clip, line.voice);
-        const voice = named(line.voice);
-        const talker = givenTo(clip, speaker, line.start_s, line.end_s);
-        return {
-          key: `line ${index}`,
-          from: line.start_s + wait,
-          to: line.end_s + wait,
-          goTo: line.start_s + wait + INSIDE,
-          voice,
-          speaker,
-          words: line.words,
-          wait: {
-            text:
-              line.appeared_after_s === null
-                ? "no word of it shown right"
-                : `appeared ${line.appeared_after_s.toFixed(1)} s after it was said`,
-            unshown: line.appeared_after_s === null,
-          },
-          mismatch: talker === null ? null : `${voice} is ${speaker}, but ${talker} said it`,
-        };
-      }),
+      clip.score.lines.map((line, index) => ({ key: `line ${index}`, ...lineShown(clip, line) })),
       LEAST_BLOCK,
     ),
-    heard: layered(
-      [...lines].map(([line, { first, last }]) => ({
-        key: heardKey(line),
-        from: first.at,
-        to: last.at,
-        goTo: first.at + INSIDE,
-        words: last.label,
-      })),
-      LEAST_BLOCK,
-    ),
-    words: layered(
-      clip.moments.flatMap((moment) => {
-        if (moment.drawn?.kind !== "spot_weighed") {
-          return [];
-        }
-        const { start, end, candidates } = moment.drawn;
-        return [
-          {
-            key: insideKey(moment),
-            from: start,
-            to: end,
-            goTo: moment.at,
-            candidates: candidates.map(({ word, chance }, place) => ({ word, chance, isShown: place === 0 })),
-          },
-        ];
-      }),
-      0,
-    ),
+    heard: layered(linesHeard(inside), LEAST_BLOCK),
+    words: layered(clip.moments.flatMap(spotWeighed), 0),
     turnsGivenToVoices: layered(
-      inside.flatMap((moment) => {
-        if (moment.drawn?.kind !== "turn_given") {
-          return [];
-        }
-        const { start, end, voice } = moment.drawn;
-        const speaker = speakerOf(clip, voice.number);
-        return [
-          {
-            key: insideKey(moment),
-            from: start,
-            to: end,
-            goTo: moment.at,
-            voice: namedThen(voice),
-            speaker,
-            unsettled: speaker === undefined,
-            givenToOther: givenTo(clip, speaker, start, end) !== null,
-          },
-        ];
-      }),
+      inside.flatMap((moment) => turnGiven(clip, moment)),
       LEAST_BLOCK,
     ),
-    driftFlags: inside.flatMap((moment) => {
-      if (moment.drawn?.kind !== "speaker_drifted") {
-        return [];
-      }
-      const { sounds_like } = moment.drawn;
-      return [
-        {
-          key: insideKey(moment),
-          at: moment.at,
-          soundsLike: sounds_like === null ? "no known voice" : namedThen(sounds_like),
-        },
-      ];
-    }),
+    driftFlags: inside.flatMap(driftFlagged),
   };
+}
+
+function lineShown(clip: ViewedClip, line: ShownLine): Omit<ShownBlock, "key" | "layer"> {
+  const wait = line.appeared_after_s ?? 0;
+  const speaker = speakerOf(clip, line.voice);
+  const voice = named(line.voice);
+  const talker = givenTo(clip, speaker, { from: line.start_s, to: line.end_s });
+  return {
+    from: line.start_s + wait,
+    to: line.end_s + wait,
+    goTo: line.start_s + wait + INSIDE,
+    voice,
+    speaker,
+    words: line.words,
+    wait:
+      line.appeared_after_s === null
+        ? { text: "no word of it shown right", unshown: true }
+        : { text: `appeared ${line.appeared_after_s.toFixed(1)} s after it was said`, unshown: false },
+    mismatch: talker === null ? null : `${voice} is ${speaker}, but ${talker} said it`,
+  };
+}
+
+function linesHeard(inside: readonly Moment[]): readonly Omit<HeardBlock, "layer">[] {
+  const lines = new Map<number, { readonly first: Moment; readonly last: Moment }>();
+  for (const each of inside) {
+    const { drawn } = each;
+    if (drawn?.kind === "line_grown") {
+      lines.set(drawn.line, { first: lines.get(drawn.line)?.first ?? each, last: each });
+    }
+  }
+  return [...lines].map(([line, { first, last }]) => ({
+    key: heardKey(line),
+    from: first.at,
+    to: last.at,
+    goTo: first.at + INSIDE,
+    words: last.label,
+  }));
+}
+
+function spotWeighed(moment: Moment): readonly Omit<SpotBlock, "layer">[] {
+  if (moment.drawn?.kind !== "spot_weighed") {
+    return [];
+  }
+  const { start, end, candidates } = moment.drawn;
+  return [
+    {
+      key: insideKey(moment),
+      from: start,
+      to: end,
+      goTo: moment.at,
+      candidates: candidates.map(({ word, chance }, place) => ({ word, chance, isShown: place === 0 })),
+    },
+  ];
+}
+
+function turnGiven(clip: ViewedClip, moment: Moment): readonly Omit<TurnGivenToVoiceBlock, "layer">[] {
+  if (moment.drawn?.kind !== "turn_given") {
+    return [];
+  }
+  const { start, end, voice } = moment.drawn;
+  const span = { from: start, to: end };
+  const speaker = speakerOf(clip, voice.number);
+  return [
+    {
+      key: insideKey(moment),
+      ...span,
+      goTo: moment.at,
+      voice: namedThen(voice),
+      speaker,
+      unsettled: speaker === undefined,
+      givenToOther: givenTo(clip, speaker, span) !== null,
+    },
+  ];
+}
+
+function driftFlagged(moment: Moment): readonly DriftFlagMark[] {
+  if (moment.drawn?.kind !== "speaker_drifted") {
+    return [];
+  }
+  const { sounds_like } = moment.drawn;
+  return [
+    {
+      key: insideKey(moment),
+      at: moment.at,
+      soundsLike: sounds_like === null ? "no known voice" : namedThen(sounds_like),
+    },
+  ];
 }
 
 const heardKey = (line: number) => `heard ${line}`;
@@ -321,7 +335,7 @@ export interface CurrentTimeShown {
   readonly saying: readonly {
     readonly speaker: string;
     readonly words: readonly SaidWord[];
-    readonly litBy: readonly [string, ...string[]];
+    readonly litBy: AtLeastOne<string>;
   }[];
   readonly showing: readonly {
     readonly voice: string;
@@ -329,7 +343,7 @@ export interface CurrentTimeShown {
     readonly words: string;
     readonly wait: ShownBlock["wait"];
     readonly mismatch: string | null;
-    readonly litBy: readonly [string, ...string[]];
+    readonly litBy: AtLeastOne<string>;
   }[];
   readonly inside: readonly {
     readonly at: number;
@@ -337,7 +351,7 @@ export interface CurrentTimeShown {
     readonly label: string;
     readonly explanation: string;
     readonly coming: boolean;
-    readonly litBy: readonly [string, ...string[]];
+    readonly litBy: AtLeastOne<string>;
   }[];
 }
 

@@ -1,44 +1,66 @@
 import { useRef } from "react";
+import type { Span } from "./clip_shown";
 
 export const TIMELINE_LABELS = 112;
-export const ZOOMS = [12, 20, 34, 55, 90, 150, 240];
-export const FIRST_ZOOM = 34;
+export const Z_ORDER = { block: 1, driftFlag: 2, selectedBlock: 3, now: 4, labels: 5 };
+const DRAWN_PAST_EDGE = 20;
 
-export function timelineFrame(
-  view: number,
-  width: number,
-  pxPerSecond: number,
-): {
-  readonly x: (at: number) => number;
-  readonly across: number;
-  readonly marks: readonly number[];
-  readonly seen: (span: { readonly from: number; readonly to: number }) => boolean;
-} {
-  const middle = TIMELINE_LABELS + (width - TIMELINE_LABELS) / 2;
-  const x = (at: number) => middle + (at - view) * pxPerSecond;
-  const across = (width - TIMELINE_LABELS) / pxPerSecond;
-  const step = secondsPerMark(pxPerSecond);
-  const marks: number[] = [];
-  for (let mark = Math.max(0, Math.floor((view - across / 2) / step) * step); mark < view + across / 2 + step; ) {
-    marks.push(mark);
-    mark += step;
-  }
-  const seen = ({ from, to }: { readonly from: number; readonly to: number }) =>
-    x(to) > TIMELINE_LABELS - 20 && x(from) < width + 20;
-  return { x, across, marks, seen };
+export interface Zoom {
+  readonly pxPerSecond: number;
+  readonly secondsPerMark: number;
 }
 
-function secondsPerMark(pxPerSecond: number): number {
-  if (pxPerSecond >= 90) {
-    return 1;
+export const FIRST_ZOOM: Zoom = { pxPerSecond: 34, secondsPerMark: 2 };
+const ZOOMS: readonly Zoom[] = [
+  { pxPerSecond: 12, secondsPerMark: 10 },
+  { pxPerSecond: 20, secondsPerMark: 5 },
+  FIRST_ZOOM,
+  { pxPerSecond: 55, secondsPerMark: 2 },
+  { pxPerSecond: 90, secondsPerMark: 1 },
+  { pxPerSecond: 150, secondsPerMark: 1 },
+  { pxPerSecond: 240, secondsPerMark: 1 },
+];
+
+export function zoomedOut(from: Zoom): Zoom {
+  return ZOOMS.findLast(({ pxPerSecond }) => pxPerSecond < from.pxPerSecond) ?? from;
+}
+
+export function zoomedIn(from: Zoom): Zoom {
+  return ZOOMS.find(({ pxPerSecond }) => pxPerSecond > from.pxPerSecond) ?? from;
+}
+
+export interface TimelineFrame {
+  readonly x: (at: number) => number;
+  readonly widthOf: (span: Span) => number;
+  readonly across: number;
+  readonly marks: readonly number[];
+  readonly seen: (span: Span) => boolean;
+}
+
+export function timelineFrame({
+  view,
+  width,
+  zoom: { pxPerSecond, secondsPerMark },
+}: {
+  readonly view: number;
+  readonly width: number;
+  readonly zoom: Zoom;
+}): TimelineFrame {
+  const middle = TIMELINE_LABELS + (width - TIMELINE_LABELS) / 2;
+  const x = (at: number) => middle + (at - view) * pxPerSecond;
+  const widthOf = ({ from, to }: Span) => (to - from) * pxPerSecond;
+  const across = (width - TIMELINE_LABELS) / pxPerSecond;
+  const marks: number[] = [];
+  const firstMark = Math.max(0, Math.floor((view - across / 2) / secondsPerMark) * secondsPerMark);
+  for (let mark = firstMark; mark < view + across / 2 + secondsPerMark; mark += secondsPerMark) {
+    marks.push(mark);
   }
-  if (pxPerSecond >= 34) {
-    return 2;
-  }
-  return pxPerSecond >= 20 ? 5 : 10;
+  const seen = ({ from, to }: Span) => x(to) > TIMELINE_LABELS - DRAWN_PAST_EDGE && x(from) < width + DRAWN_PAST_EDGE;
+  return { x, widthOf, across, marks, seen };
 }
 
 const GLIDE_MS = 200;
+const GLIDE_EASING_POWER = 3;
 
 export function useGlide(
   now: number,
@@ -57,7 +79,7 @@ export function useGlide(
   if (glide.current !== null) {
     const { from, startedAt } = glide.current;
     const share = Math.min(1, Math.max(0, (performance.now() - startedAt) / GLIDE_MS));
-    shownAt.current = from + (now - from) * (1 - (1 - share) ** 3);
+    shownAt.current = from + (now - from) * (1 - (1 - share) ** GLIDE_EASING_POWER);
     if (share >= 1) {
       glide.current = null;
     }

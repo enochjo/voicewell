@@ -25,7 +25,7 @@ class Metric:
     name: str
     meaning: str
     said: Callable[[Figure], str]
-    of_a_clip: str = "share"
+    of_a_clip: str
 
     def shown(self, clip: Scores) -> ScoredMetric | None:
         figures = tuple(

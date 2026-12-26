@@ -123,15 +123,19 @@ class _Doors:
         try:
             async with asyncio.TaskGroup() as talking:
                 sending = talking.create_task(phone.send_told())
-                try:
-                    while True:
-                        message = read_from_phone(await websocket.receive_text())
-                        if message is not None:
-                            self._phones.heard_from(phone, message)
-                except WebSocketDisconnect:
-                    sending.cancel()
+                await self._hear_until_gone(phone, websocket)
+                sending.cancel()
         finally:
             self._phones.left(phone)
+
+    async def _hear_until_gone(self, phone: _TextConnection, websocket: WebSocket) -> None:
+        try:
+            while True:
+                message = read_from_phone(await websocket.receive_text())
+                if message is not None:
+                    self._phones.heard_from(phone, message)
+        except WebSocketDisconnect:
+            return
 
     async def hear(self, websocket: WebSocket) -> None:
         await websocket.accept()

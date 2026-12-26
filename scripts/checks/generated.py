@@ -22,7 +22,7 @@ def keep_generated(files: Mapping[Path, str]) -> None:
 
 
 def _differing(file: Path, text: str) -> str:
-    kept = file.read_text() if file.is_file() else ""
+    kept = file.read_text(encoding="utf-8") if file.is_file() else ""
     name = str(file.relative_to(ROOT))
     before, after = (written.splitlines(keepends=True) for written in (kept, text))
     return "".join(difflib.unified_diff(before, after, name, "generated"))

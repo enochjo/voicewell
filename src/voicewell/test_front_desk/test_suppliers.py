@@ -4,7 +4,7 @@ import hmac
 import json
 import traceback
 from base64 import urlsafe_b64encode
-from collections.abc import Callable
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import replace
 from datetime import datetime, timedelta
 from pathlib import Path
@@ -19,6 +19,7 @@ from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
 from jwt.algorithms import RSAAlgorithm
 
 from voicewell.front_desk.accounts.google.adapter import GoogleAdapter
+from voicewell.front_desk.credits.stripe.fake import StripesCall
 from voicewell.front_desk.faked import ADDRESS, Line
 from voicewell.front_desk.main import assembled, real_outside
 from voicewell.front_desk.sessions import OnItsWay, Ready, StartFailed
@@ -34,8 +35,7 @@ from voicewell.shared.settings import read_settings
 from voicewell.shared.wire import written
 from voicewell.test_front_desk.evening import FIRST, HAIKU, Page, Voicewell, amounts, at, on_an_evening
 
-COSTS: dict[str, object] = {"cost": 0.57, "disk": 50, "createdAt": "2026-01-01T00:00:00Z"}
-CATALOG = [
+CATALOG = tuple(
     {"id": name, "manufacturer": "NVIDIA", "memory": memory, "secure": secure, "price": {"secure": price}}
     for name, memory, price, secure in (
         ("NVIDIA RTX A5000", 24, 0.57, True),
@@ -43,7 +43,7 @@ CATALOG = [
         ("NVIDIA RTX 3090", 24, 0.22, False),
         ("NVIDIA L40", 48, 0.995, True),
     )
-]
+)
 
 OLD_KEY, NEW_KEY, STRANGERS_KEY = (rsa.generate_private_key(public_exponent=65537, key_size=2048) for _ in range(3))
 
@@ -86,8 +86,8 @@ class Suppliers:
         self.asked: list[httpx2.Request] = []
         self.rents: dict[str, Answered] = {}
         self.gpus: list[dict[str, object]] = [
-            {"id": "other", "name": "the owner's own", "status": "ERROR", "gpu": {"id": "NVIDIA A40"}} | COSTS,
-            {"id": "cpu", "name": "no GPU at all", "status": "RUNNING"} | COSTS,
+            a_pod(id="other", name="the owner's own", status="ERROR", gpu={"id": "NVIDIA A40"}),
+            a_pod(id="cpu", name="no GPU at all", status="RUNNING"),
         ]
         self.tunnels: dict[str, Tunnel] = {}
         self.records: dict[str, dict[str, object]] = {}
@@ -112,23 +112,18 @@ class Suppliers:
         return httpx2.Response(status, json=answered, request=request)
 
     def _answered(self, request: httpx2.Request) -> Answered:
-        ask = f"{request.method} {request.url.path}"
-        match request.url.host:
-            case "www.googleapis.com" if ask == "GET /oauth2/v3/certs":
-                return self._google()
-            case "api.runpod.io":
-                return self._runpod(ask, request)
-            case "api.cloudflare.com":
-                ask = ask.replace("/client/v4", "", 1)
-                return self._tunnel(ask, request) if "/cfd_tunnel" in ask else self._zone(ask, request)
-            case "api.stripe.com":
-                return self._stripe(ask, request)
-            case host if ask == "GET /" and host.endswith(".voicewell.test"):
-                return self._through_the_tunnel(host), {}
-            case _:
-                return nothing_at(ask)
+        suppliers = {
+            "www.googleapis.com": self._google,
+            "api.runpod.io": self._runpod,
+            "api.cloudflare.com": self._cloudflare,
+            "api.stripe.com": self._stripe,
+        }
+        supplier = suppliers.get(request.url.host, self._through_the_tunnel)
+        return supplier(f"{request.method} {request.url.path}", request)
 
-    def _google(self) -> Answered:
+    def _google(self, ask: str, _request: httpx2.Request) -> Answered:
+        if ask != "GET /oauth2/v3/certs":
+            return nothing_at(ask)
         if self.google_fails:
             return 503, {}
         return 200, {
@@ -145,9 +140,8 @@ class Suppliers:
             case "POST /v2/pods":
                 rental: Rental = json.loads(request.content)
                 status, answered = self.rents[rental["gpu"]["id"]]
-                if status != 400:
-                    gpu = {"id": "pod-1", "name": rental["name"], "status": "RUNNING", "gpu": rental["gpu"]}
-                    self.gpus.append(gpu | COSTS)
+                if status != httpx2.codes.BAD_REQUEST:
+                    self.gpus.append(a_pod(id="pod-1", name=rental["name"], status="RUNNING", gpu=rental["gpu"]))
                 return status, answered
             case "GET /v2/pods":
                 return 200, {"pods": self.gpus}
@@ -157,26 +151,30 @@ class Suppliers:
             case _:
                 return nothing_at(ask)
 
+    def _cloudflare(self, ask: str, request: httpx2.Request) -> Answered:
+        ask = ask.replace("/client/v4", "", 1)
+        return self._tunnel(ask, request) if "/cfd_tunnel" in ask else self._zone(ask, request)
+
     def _tunnel(self, ask: str, request: httpx2.Request) -> Answered:
+        result: object = {}
         match ask.replace("/accounts/account/cfd_tunnel", "", 1):
             case "POST ":
                 name = json.loads(request.content)["name"]
                 self.tunnels["tunnel-1"] = {"id": "tunnel-1", "name": name, "connected": True, "ingress": []}
-                return 200, {"result": self.tunnels["tunnel-1"]}
+                result = self.tunnels["tunnel-1"]
             case "PUT /tunnel-1/configurations":
                 self.tunnels["tunnel-1"]["ingress"] = json.loads(request.content)["config"]["ingress"]
-                return 200, {"result": {}}
             case "GET /tunnel-1/token":
-                return 200, {"result": "the tunnel's token"}
+                result = "the tunnel's token"
             case "GET ":
-                return 200, {"result": [*self.tunnels.values()]}
+                result = [*self.tunnels.values()]
             case "DELETE /tunnel-1/connections":
                 self.tunnels["tunnel-1"]["connected"] = False
-                return 200, {"result": {}}
             case "DELETE /tunnel-1" if not self.tunnels["tunnel-1"]["connected"]:
-                return 200, {"result": self.tunnels.pop("tunnel-1")}
+                result = self.tunnels.pop("tunnel-1")
             case _:
                 return nothing_at(ask)
+        return 200, {"result": result}
 
     def _zone(self, ask: str, request: httpx2.Request) -> Answered:
         match ask:
@@ -213,12 +211,19 @@ class Suppliers:
             case _:
                 return nothing_at(ask)
 
-    def _through_the_tunnel(self, host: str) -> int:
+    def _through_the_tunnel(self, ask: str, request: httpx2.Request) -> Answered:
+        host = request.url.host
+        if ask != "GET /" or not host.endswith(".voicewell.test"):
+            return nothing_at(ask)
         leads_to = [record["content"] for record in self.records.values() if record["name"] == host]
         rules = self.tunnels["tunnel-1"]["ingress"] if leads_to == ["tunnel-1.cfargotunnel.com"] else []
         if {"hostname": host, "service": "http://localhost:8080"} not in rules:
-            return 530
-        return 200 if self.session_serves else 502
+            return 530, {}
+        return 200 if self.session_serves else 502, {}
+
+
+def a_pod(**said: object) -> dict[str, object]:
+    return {"cost": 0.57, "disk": 50, "createdAt": "2026-01-01T00:00:00Z"} | said
 
 
 def nothing_at(ask: str) -> Answered:
@@ -241,8 +246,8 @@ def says_google(**changed: object) -> dict[str, object]:
     } | changed
 
 
-def signed(said: dict[str, object], key: rsa.RSAPrivateKey = OLD_KEY, key_id: str = "old") -> str:
-    return jwt.encode(said, key, algorithm="RS256", headers={"kid": key_id})
+def signed(said: Mapping[str, object], key: rsa.RSAPrivateKey = OLD_KEY, key_id: str = "old") -> str:
+    return jwt.encode(dict(said), key, algorithm="RS256", headers={"kid": key_id})
 
 
 def signed_with_the_public_key() -> str:
@@ -287,17 +292,16 @@ async def signed_in_with_credits(v: Voicewell) -> Page:
     assert await page.opens_checkout(1) == "https://checkout.stripe.com/1"
     checkout = {"payment_status": "paid", "payment_intent": "pi_1", "client_reference_id": "1"}
     body = json.dumps({"type": "checkout.session.completed", "data": {"object": checkout}}).encode()
-    for secret, credits in ((b"whsec_other", "$0.00"), (b"whsec_1", "$8.47")):
+    for secret, brings_credits_to in ((b"whsec_other", "$0.00"), (b"whsec_1", "$8.47")):
         signature = hmac.new(secret, b"1767225600." + body, hashlib.sha256).hexdigest()
-        await v.told_by_stripe(body, {"Stripe-Signature": f"t=1767225600,v1={signature}"})
-        assert (await page.account()).credits == credits
+        await v.told_by_stripe(StripesCall(body, {"Stripe-Signature": f"t=1767225600,v1={signature}"}))
+        assert (await page.account()).credits == brings_credits_to
     return page
 
 
 @on_an_evening
-async def test_a_whole_evening_is_said_to_each_supplier_in_its_own_words(v: Voicewell, suppliers: Suppliers) -> None:
-    suppliers.rents = {"NVIDIA RTX A4000": NONE_FREE, "NVIDIA RTX A5000": RENTED}
-    host = await signed_in_with_credits(v)
+async def test_a_purchase_is_asked_of_stripe_in_its_own_words(v: Voicewell, suppliers: Suppliers) -> None:
+    await signed_in_with_credits(v)
     (asked,) = suppliers.asked
     checkout = form(asked)
     assert checkout["line_items[0][price_data][unit_amount]"] == "1000"
@@ -305,12 +309,16 @@ async def test_a_whole_evening_is_said_to_each_supplier_in_its_own_words(v: Voic
     assert (checkout["line_items[0][quantity]"], checkout["mode"]) == ("1", "payment")
     assert checkout["client_reference_id"] == "1"
 
-    hosts = await host.starts(FIRST)
+
+@on_an_evening
+async def test_a_gpu_is_asked_of_runpod_in_its_own_words(v: Voicewell, suppliers: Suppliers) -> None:
+    suppliers.rents = {"NVIDIA RTX A4000": NONE_FREE, "NVIDIA RTX A5000": RENTED}
+    await (await signed_in_with_credits(v)).starts(FIRST)
     await v.until(1)
     rentals = suppliers.rentals
     assert [sent["gpu"]["id"] for sent in rentals] == ["NVIDIA RTX A4000", "NVIDIA RTX A5000"]
     rental = rentals[1]
-    name, settings = rental["name"], rental["env"]
+    settings = rental["env"]
     assert (rental["cloud"], rental["gpu"]["count"], rental["disk"]) == ("SECURE", 1, 50)
     assert datetime.fromisoformat(rental["stopAt"]) == at(120)
     assert rental["restarts"] == {"policy": "NEVER", "terminateOnExit": True}
@@ -320,14 +328,23 @@ async def test_a_whole_evening_is_said_to_each_supplier_in_its_own_words(v: Voic
     assert settings["TUNNEL_TOKEN"] == "the tunnel's token"
     assert {"bucket", "key-id", "secret"}.isdisjoint(settings.values())
 
-    order = read_settings(settings, SessionOrder)
-    session = FrontDeskOverTheWeb(order, lambda: Line(v))
+
+@on_an_evening
+async def test_a_session_is_reached_through_cloudflare_and_leaves_no_supplier_anything(
+    v: Voicewell, suppliers: Suppliers
+) -> None:
+    suppliers.rents = {"NVIDIA RTX A4000": NONE_FREE, "NVIDIA RTX A5000": RENTED}
+    host = await signed_in_with_credits(v)
+    hosts = await host.starts(FIRST)
+    await v.until(1)
+    rental = suppliers.rentals[-1]
+    session = FrontDeskOverTheWeb(read_settings(rental["env"], SessionOrder), lambda: Line(v))
     await session.call_in(SessionNow(HaikuUse(HAIKU, 0, 0), None))
     await v.passes(seconds=3)
     assert isinstance(await host.follows(FIRST), OnItsWay)
     suppliers.session_serves = True
     await v.passes(seconds=3)
-    assert await host.follows(FIRST) == Ready(hosts, f"https://{name}.voicewell.test")
+    assert await host.follows(FIRST) == Ready(hosts, f"https://{rental['name']}.voicewell.test")
 
     await v.until(14)
     await session.call_in(SessionNow(HaikuUse(HAIKU, 0, 0), timedelta(0)))
@@ -338,13 +355,17 @@ async def test_a_whole_evening_is_said_to_each_supplier_in_its_own_words(v: Voic
     assert [gpu["id"] for gpu in suppliers.gpus] == ["other", "cpu"]
     assert (suppliers.tunnels, suppliers.records) == ({}, {})
 
+
+@on_an_evening
+async def test_a_refund_whose_answer_from_stripe_is_lost_isnt_made_twice(v: Voicewell, suppliers: Suppliers) -> None:
+    host = await signed_in_with_credits(v)
     suppliers.loses_the_next_refunds_answer = True
     refunded = await host.refunds()
     assert isinstance(refunded, asks.AccountShown)
-    assert refunded.refunded == "$8.34"
-    assert amounts(v.owner_runs("accounts")) == ["$0.00", "$0.00", "$8.34"]
+    assert refunded.refunded == "$8.47"
+    assert amounts(v.owner_runs("accounts")) == ["$0.00", "$0.00", "$8.47"]
     await v.passes(minutes=61)
-    assert [refund["amount"] for refund in suppliers.refunds] == [834]
+    assert [refund["amount"] for refund in suppliers.refunds] == [847]
     assert amounts(v.owner_runs("accounts")) == ["$0.00", "$0.00"]
 
 
@@ -359,7 +380,7 @@ async def test_a_whole_evening_is_said_to_each_supplier_in_its_own_words(v: Voic
 )
 @on_an_evening
 async def test_only_runpods_words_that_none_is_free_move_a_start_on_to_the_next_card(
-    v: Voicewell, suppliers: Suppliers, answered: Answered, tried: list[str]
+    v: Voicewell, suppliers: Suppliers, *, answered: Answered, tried: Sequence[str]
 ) -> None:
     suppliers.rents = dict.fromkeys(("NVIDIA RTX A4000", "NVIDIA RTX A5000"), answered)
     host = await signed_in_with_credits(v)

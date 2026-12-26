@@ -1,0 +1,232 @@
+import { describe, expect, test } from "vitest";
+import type { PageHeld } from "./page/src/core/held";
+import { keeping } from "./page/src/core/kept";
+import { startShown } from "./page/src/core/start";
+import { startUpShown } from "./page/src/core/start_up";
+import { type PageStep, pageAfter } from "./page/src/core/whole_page";
+import {
+  answered,
+  aReceipt,
+  asking,
+  askingForTheMic,
+  earlyGuest,
+  endIt,
+  endOn,
+  FRONT_DESK,
+  followAsGuest,
+  followAsHost,
+  guestsWayIn,
+  hostJoining,
+  hostRecording,
+  hostStarting,
+  hostStartingUp,
+  hostsWayIn,
+  INVITE_LINK,
+  invitedOn,
+  isOver,
+  letIn,
+  opened,
+  openedAgain,
+  progressed,
+  samsAccount,
+  samsPage,
+  seeAccount,
+  seeReceipt,
+  settingUpFor,
+  something,
+  startAnswered,
+  statusOn,
+  tellingLanguage,
+  told,
+  yours,
+} from "./played_page";
+
+describe("Cancelling a start", () => {
+  test("cancelling a start goes back to Start, and stops the start and its billing", () => {
+    const startingUp = progressed(
+      hostStartingUp().page,
+      settingUpFor("setting_up", { expected: 180, elapsed: 10 }),
+      10,
+    ).page;
+
+    const cancelled = pageAfter(startingUp, { kind: "cancel_tapped" });
+    const confirmed = pageAfter(cancelled.page, answered(endIt, { kind: "billing_stopped" }));
+
+    expect(startUpShown(startingUp, 20)).toMatchObject({ cancellable: true });
+    expect(cancelled.effects).toContainEqual(asking(endIt));
+    expect(pageAfter(hostJoining().page, { kind: "cancel_tapped" }).effects).toEqual([
+      { kind: "let_go", connection: "text" },
+      asking(endIt),
+    ]);
+    expect(startShown(cancelled.page)).toMatchObject({
+      problem: something,
+      button: { kind: "start", ready: false },
+    });
+    expect(startShown(confirmed.page)).toMatchObject({
+      problem: null,
+      button: { kind: "start", ready: true },
+    });
+  });
+
+  test("a Cancel or End that doesn't reach the Front desk is asked again until it does, so billing stops", () => {
+    const cancelled = pageAfter(hostStartingUp().page, { kind: "cancel_tapped" }).page;
+    const ended = pageAfter(hostRecording().page, { kind: "end_confirmed" });
+
+    for (const page of [cancelled, ended.page]) {
+      const unreached = pageAfter(page, answered(endIt, null));
+      expect(unreached).toEqual({ page, effects: [asking(endIt, 2)] });
+    }
+  });
+
+  test("a Cancel that overtakes its start is asked again once the start is answered, so it never runs unseen", () => {
+    const starting = hostStarting().page;
+    const cancelled = pageAfter(starting, { kind: "cancel_tapped" });
+    const stopped = pageAfter(cancelled.page, answered(endIt, { kind: "billing_stopped" }));
+    const heard = stopped.page;
+    const another = pageAfter(heard, { kind: "start_tapped", key: "host-key-2", at: 9 }).page;
+
+    expect(startUpShown(starting, 0)).toMatchObject({ kind: "filling", cancellable: true });
+    expect(cancelled.effects).toEqual([asking(endIt)]);
+    expect(startShown(heard)).toMatchObject({ problem: null, button: { ready: true } });
+    for (const page of [cancelled.page, heard, another]) {
+      for (const answer of [yours(true), null]) {
+        expect(startAnswered(page, answer)).toEqual({ page, effects: [asking(endIt)] });
+      }
+    }
+    expect(openedAgain(FRONT_DESK, hostStarting(), cancelled, stopped).effects).toContainEqual(asking(followAsHost));
+  });
+
+  test("a Host's page opened again in a live session offers no Cancel, which would end it for everyone", () => {
+    const reopened = samsPage(["en-GB"], { key: "host-key-1" });
+    const live = progressed(reopened, hostsWayIn).page;
+    const waited = progressed(
+      progressed(reopened, settingUpFor("setting_up", { expected: 180, elapsed: 50 }), 50).page,
+      hostsWayIn,
+    ).page;
+
+    expect(startUpShown(live, 60)).toMatchObject({ kind: "filling", cancellable: false });
+    expect(startUpShown(waited, 60)).toMatchObject({ kind: "filling", cancellable: true });
+  });
+});
+
+describe("Finding a start again", () => {
+  test("a start whose answer is lost is found again, or Start says it never began", () => {
+    const lost = startAnswered(hostStarting().page, null);
+    const found = progressed(lost.page, settingUpFor("renting", { expected: 180, elapsed: 5 }), 5).page;
+    const never = progressed(lost.page, isOver).page;
+
+    expect(lost.effects).toEqual([asking(followAsHost, 2)]);
+    expect(startUpShown(lost.page, 0)).toMatchObject({ kind: "filling", cancellable: true });
+    expect(progressed(lost.page, null)).toEqual(lost);
+    expect(startUpShown(found, 5)).toMatchObject({ kind: "filling", cancellable: true });
+    expect(statusOn(lost.page)).not.toBe(statusOn(found));
+    expect(startShown(never)).toMatchObject({ problem: something });
+  });
+
+  test("a page opened again before its start was answered gets back to that start, and can cancel it", () => {
+    const starting = hostStarting();
+    const lost = startAnswered(starting.page, null);
+    const reopened = openedAgain(FRONT_DESK, starting, lost);
+    const signedIn = pageAfter(reopened.page, answered(seeAccount, samsAccount())).page;
+    const found = progressed(signedIn, settingUpFor("renting", { expected: 180, elapsed: 5 }), 5).page;
+
+    expect(reopened.effects).toContainEqual(asking(followAsHost));
+    expect(startUpShown(found, 5)).toMatchObject({ kind: "filling", cancellable: true });
+    expect(pageAfter(found, { kind: "cancel_tapped" }).effects).toEqual([asking(endIt)]);
+    expect(startShown(progressed(signedIn, isOver).page)).toMatchObject({ problem: null, button: { ready: true } });
+  });
+
+  test("a session told as failed or over isn't told again as the page is opened again, and one still going is found", () => {
+    const starting = hostStarting();
+    const begun = startAnswered(starting.page, yours(true));
+    const failed = progressed(begun.page, { kind: "start_failed", why: "Starting a session needs $0.14 of Credits." });
+    const busy = startAnswered(starting.page, { kind: "all_rooms_busy" });
+    const ended = pageAfter(hostRecording().page, { kind: "end_confirmed" });
+    const receiptCame = pageAfter(ended.page, answered(seeReceipt, aReceipt));
+    const joined = startAnswered(starting.page, yours(false));
+    const guests = told(progressed(joined.page, guestsWayIn).page, [letIn, { kind: "session_ended" }]);
+    const another = pageAfter(samsPage(), { kind: "start_tapped", key: "host-key-2", at: 0 });
+    const followed = (...steps: readonly PageStep[]) =>
+      openedAgain(FRONT_DESK, starting, ...steps).effects.flatMap((effect) =>
+        effect.kind === "ask_front_desk" && effect.asked.kind === "follow_start" ? [effect.asked.key] : [],
+      );
+
+    expect(startShown(failed.page).problem).toEqual(something);
+    expect(startShown(openedAgain(FRONT_DESK, starting, begun, failed).page).problem).toBeNull();
+    expect([followed(begun, failed), followed(busy), followed(joined, guests)]).toEqual([[], [], []]);
+    expect([followed(begun, ended), followed(begun, ended, receiptCame)]).toEqual([["host-key-1"], []]);
+    expect(followed(begun, another, failed)).toEqual(["host-key-2"]);
+  });
+});
+
+describe("How far a start has got", () => {
+  test("how far a start has got never goes back", () => {
+    const filledOn = (page: PageHeld, at: number) => {
+      const shown = startUpShown(page, at);
+      return shown?.kind === "filling" ? shown.filled : Number.NaN;
+    };
+    const tapped = hostStartingUp().page;
+    const slower = progressed(tapped, settingUpFor("renting", { expected: 600, elapsed: 1 }), 60).page;
+    const quicker = progressed(slower, settingUpFor("setting_up", { expected: 90, elapsed: 2 }), 62).page;
+    const sentIn = progressed(quicker, hostsWayIn, 64).page;
+
+    expect(filledOn(tapped, 60)).toBeCloseTo(1 / 3);
+    expect(filledOn(slower, 60)).toBeCloseTo(1 / 3);
+    expect(filledOn(quicker, 62)).toBeGreaterThan(filledOn(slower, 62));
+    expect(filledOn(sentIn, 64)).toBeGreaterThanOrEqual(filledOn(quicker, 64));
+  });
+});
+
+describe("An early Guest", () => {
+  test("waits as the Host does but can't cancel, then taps once more to start the mic", () => {
+    const early = earlyGuest();
+    const waiting = pageAfter(early.page, { kind: "join_tapped", mic: true });
+    const settingUp = progressed(
+      waiting.page,
+      settingUpFor("setting_up", { expected: 200, elapsed: 10, hosting: false }),
+      10,
+    );
+    const sentIn = progressed(settingUp.page, guestsWayIn, 20);
+    const ready = told(sentIn.page, [letIn]);
+    const tapped = pageAfter(ready.page, { kind: "join_tapped", mic: true });
+
+    expect(invitedOn(early.page)).toMatchObject({ group: "Book club", speaks: "한국어", ready: true });
+    expect(startUpShown(early.page, 1)).toBeNull();
+    expect(early.effects).toEqual([asking(followAsGuest, 2)]);
+    expect(waiting.effects).toEqual([]);
+    const waits = [waiting.page, settingUp.page, sentIn.page];
+    for (const page of waits) {
+      expect(startUpShown(page, 20)).toMatchObject({ kind: "filling", cancellable: false });
+    }
+    expect(new Set(waits.map((page) => statusOn(page, 20))).size).toBe(3);
+    expect(startUpShown(ready.page, 30)).toMatchObject({ kind: "ready" });
+    expect(tapped.effects).toEqual([tellingLanguage("kor_Hang"), askingForTheMic]);
+    expect(startUpShown(tapped.page, 30)).toBeNull();
+  });
+
+  test("who tapped Start session for a Group already starting one waits at once, and can't cancel it", () => {
+    const joined = startAnswered(hostStarting().page, yours(false));
+
+    expect(joined.effects).toContainEqual(keeping({ key: "guest-key-1" }));
+    expect(startUpShown(joined.page, 0)).toMatchObject({ kind: "filling", cancellable: false });
+  });
+
+  test("whose Host ends the session while it starts, or whose start fails, is told which", () => {
+    const early = earlyGuest().page;
+    const waiting = pageAfter(early, { kind: "join_tapped", mic: true }).page;
+
+    const over = [early, waiting].map((page) => progressed(page, isOver).page);
+    const couldNotStart = progressed(waiting, { kind: "start_failed", why: "No GPU is free right now." }).page;
+    const opensLate = progressed(opened(INVITE_LINK, ["ko-KR"]).page, isOver).page;
+    const sleptThroughIt = progressed(waiting, { ...isOver, was_live: true }).page;
+
+    for (const page of [...over, couldNotStart, opensLate]) {
+      expect(endOn(page)).toEqual({ line: something, receipt: null });
+    }
+    expect(endOn(sleptThroughIt)).toEqual(endOn(opensLate));
+    const gone = over.map((page) => endOn(page));
+    const [failed, late] = [endOn(couldNotStart), endOn(opensLate)];
+    expect(gone[0]).toEqual(gone[1]);
+    expect(new Set([gone[0], failed, late].map((end) => end?.line)).size).toBe(3);
+  });
+});

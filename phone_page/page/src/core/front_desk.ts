@@ -38,27 +38,30 @@ export type AnswerHandlers<Name extends AskName, Held, Takes, Handled = never> =
   readonly [Each in Name]: (
     held: Held,
     answer: Exclude<AnswerTo<Each>, Handled> | null,
-    asked: Asked<Each>,
-    at: number,
+    to: { readonly asked: Asked<Each>; readonly at: number },
   ) => Takes;
 };
+
+interface Answering<Name extends AskName, Held, Takes, Handled extends AnswerTo<AskName>> {
+  readonly handlers: AnswerHandlers<Name, Held, Takes, Handled>;
+  readonly handled: readonly Handled["kind"][];
+}
 
 export function answerIn<Name extends AskName>(name: Name, text: string | null): AnswerTo<Name> | null {
   return text === null ? null : read(text, readAs[name].answers);
 }
 
 export function onAnswer<Name extends AskName, Held, Takes, Handled extends AnswerTo<AskName>>(
-  handlers: AnswerHandlers<Name, Held, Takes, Handled>,
+  { handlers, handled }: Answering<Name, Held, Takes, Handled>,
   held: Held,
   { asked, text, at }: Answered,
-  handled: readonly Handled["kind"][],
 ): Takes | null {
   if (!isAskedOf(handlers, asked)) {
     return null;
   }
   const name: Name = asked.kind;
   const answer = answerIn(name, text);
-  return answer === null || isLeft(answer, handled) ? handlers[name](held, answer, asked, at) : null;
+  return answer === null || isLeft(answer, handled) ? handlers[name](held, answer, { asked, at }) : null;
 }
 
 function isAskedOf<Name extends AskName>(

@@ -1,12 +1,13 @@
 import gc
 import time
+from dataclasses import replace
 
 import numpy as np
 import numpy.typing as npt
 import pytest
 import torch
 
-from voicewell.played_table import SimulatedPhone
+from voicewell.played_table import IN_STEP
 from voicewell.session.hearing.listener.fake import FakeListener, Said, sound_at
 from voicewell.session.phones.messages import Bubble
 from voicewell.test_session.playing import (
@@ -22,6 +23,8 @@ from voicewell.test_session.playing import (
     told,
     who_said,
 )
+
+MOST_OF_A_MINUTES_SOUND_BYTES = 3_000_000
 
 
 def muted(_first: int, moments: npt.NDArray[np.float64]) -> npt.NDArray[np.int16]:
@@ -54,7 +57,7 @@ class TestSpeaking:
             phones = {
                 "host": await the_host(session),
                 "guest": await a_guest(session),
-                "third": await a_guest(session, name="third", simulated=SimulatedPhone(clock_offset=-9.0)),
+                "third": await a_guest(session, name="third", simulated=replace(IN_STEP, clock_offset=-9.0)),
             }
             for name in order:
                 await taps(phones[name], muted if name == muted_phone else sound_at(script, name))
@@ -207,7 +210,7 @@ class TestSpeaking:
         hears = sound_at([Said("Ann", 7.0, "hm hm hm hm hm hm hm", {"guest": 0.1})], "guest")
         async with a_session(script) as session:
             host = await the_host(session)
-            guest = await a_guest(session, simulated=SimulatedPhone(clock_offset=55.0, round_trips=round_trips))
+            guest = await a_guest(session, simulated=replace(IN_STEP, clock_offset=55.0, round_trips=round_trips))
             await taps(host, muted)
             await session.play_for(4.5)
             await taps(guest, hears)
@@ -293,7 +296,7 @@ class TestSpeaking:
         script = [Said("Ann", 1.0, "good morning everyone", ROOM), Said("Ann", 9.0, "shall we start", ROOM)]
         async with a_session(script) as session:
             host = await the_host(session)
-            broken = await a_guest(session, simulated=SimulatedPhone(rate=1))
+            broken = await a_guest(session, simulated=replace(IN_STEP, rate=1))
             await taps(host, sound_at(script, "host"))
             await taps(broken, sound_at(script, "guest"))
             await session.play_for(15)
@@ -311,7 +314,7 @@ class TestSpeaking:
                 await taps(host, muted)
                 await session.play_for(MINUTE)
 
-                assert sound_held() - before > 3_000_000
+                assert sound_held() - before > MOST_OF_A_MINUTES_SOUND_BYTES
 
                 await host.stop_recording()
                 held_after.append(sound_held())

@@ -2,6 +2,7 @@ import asyncio
 import json
 import math
 from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
 from datetime import timedelta
 from decimal import Decimal
 from pathlib import Path
@@ -22,7 +23,7 @@ from voicewell.gpus import (
     RunPodFailed,
     packed_code,
 )
-from voicewell.session.config import Config
+from voicewell.session.config import shipped_config
 from voicewell.shared.clock import Clock
 from voicewell.shared.settings import as_environment
 
@@ -38,38 +39,48 @@ _CLIPS_PER_GPU = (LONGEST_RUN - _START) // _EACH_CLIP_AT_WORST
 _STOP = f"{LONGEST_RUN // timedelta(hours=1)}-hour stop"
 
 
-def hear_on_gpus(
-    machine: Machine, clips: Sequence[Clip], shipped: Config, gpus: Gpus, secrets: Mapping[str, str]
-) -> str:
+@dataclass(frozen=True)
+class Renting:
+    gpus: Gpus
+    secrets: Mapping[str, str]
+
+
+@dataclass(frozen=True)
+class _Rented:
+    gpu: RentedGpu
+    clips: int
+
+
+def hear_on_gpus(machine: Machine, clips: Sequence[Clip], renting: Renting) -> str:
     with machine.turn("scripts/bench make-stored-model-outputs"):
-        if hearing := asyncio.run(_hearing(gpus)):
+        if hearing := asyncio.run(_hearing(renting.gpus)):
             return _under_way(hearing, machine.clock)
-        replaying = StoredModelOutputsOnShelf(machine).replaying(clips, shipped)
+        replaying = StoredModelOutputsOnShelf(machine).replaying(clips, shipped_config())
         to_hear = [clip for clip in clips if clip.name not in replaying]
         if not to_hear:
             return "Every Clip already has Stored model outputs that replay, so no GPU was rented."
-        return _rented_for(to_hear, machine, gpus, secrets)
+        return _rented_for(to_hear, machine, renting)
 
 
-def _rented_for(to_hear: Sequence[Clip], machine: Machine, gpus: Gpus, secrets: Mapping[str, str]) -> str:
+def _rented_for(to_hear: Sequence[Clip], machine: Machine, renting: Renting) -> str:
     rental = machine.new_folder(machine.benchmark_folder / _RENTALS, f"{machine.clock.now():%Y-%m-%d-%H%M%S}").name
     folder = f"{_RENTALS}/{rental}/"
     machine.shelf.put(f"{folder}{_CODE}", packed_code())
-    rented: list[tuple[RentedGpu, int]] = []
+    rented: list[_Rented] = []
     for number, share in enumerate(_shares(to_hear), start=1):
         ends_by = machine.clock.now() + ENDS_ITSELF_AFTER
         order = HearingOrder(share[0].language, json.dumps([clip.name for clip in share]), ends_by)
         environment = {
-            **secrets,
+            **renting.secrets,
             **as_environment(order),
             "RENTAL_FOLDER": machine.shelf.address(folder),
             "RENTAL_LOG": f"gpu-{number}.log",
             "HEARING_STOPPED_AT": str(math.floor(ends_by.timestamp())),
         }
         name = f"{_OURS}{rental}-{number}"
-        match asyncio.run(_rented(gpus, name, environment)):
+        match asyncio.run(_rented(renting.gpus, name, environment)):
             case RentedGpu() as gpu:
-                rented.append((gpu, len(share)))
+                rented.append(_Rented(gpu, len(share)))
             case NoGpu(why):
                 never_said = (
                     f"RunPod didn't say whether it rented {name}, nor has it listed it since, so no more were rented. "
@@ -118,13 +129,14 @@ def _shares(to_hear: Sequence[Clip]) -> list[tuple[Clip, ...]]:
     return shares
 
 
-def _said(rented: Sequence[tuple[RentedGpu, int]], folder: str) -> str:
-    clips = sum(count for _, count in rented)
+def _said(rented: Sequence[_Rented], folder: str) -> str:
+    clips = sum(each.clips for each in rented)
     each = [
-        f"an {gpu.card} at ${gpu.dollars_per_hour:.2f} an hour for {counted(count, 'Clip')}" for gpu, count in rented
+        f"an {one.gpu.card} at ${one.gpu.dollars_per_hour:.2f} an hour for {counted(one.clips, 'Clip')}"
+        for one in rented
     ]
-    hours = [(_START + _EACH_CLIP * count) / timedelta(hours=1) for _, count in rented]
-    dollars = sum(Decimal(str(hour)) * gpu.dollars_per_hour for hour, (gpu, _) in zip(hours, rented, strict=True))
+    hours = [(_START + _EACH_CLIP * one.clips) / timedelta(hours=1) for one in rented]
+    dollars = sum(Decimal(str(hour)) * one.gpu.dollars_per_hour for hour, one in zip(hours, rented, strict=True))
     return (
         f"Rented {counted(len(rented), 'GPU')} to hear {counted(clips, 'Clip')}: {', and '.join(each)}. "
         f"The longest should take about {max(hours) * 60:.0f} minutes, about ${dollars:.2f} in all, and deletes itself once "

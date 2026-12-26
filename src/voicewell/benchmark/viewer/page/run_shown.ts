@@ -77,17 +77,22 @@ export function errorsIn(run: ViewedRun, clip: ViewedClip, showing: ReadonlySet<
   return run.errors.filter((error) => error.clip === clip && showing.has(error.status)).map(listed);
 }
 
-export function hop(
-  errors: readonly ShownError[],
-  opened: ShownError | null,
-  now: number,
-  by: 1 | -1,
-): ShownError | undefined {
+export function errorsAround({
+  errors,
+  opened,
+  now,
+}: {
+  readonly errors: readonly ShownError[];
+  readonly opened: ShownError | null;
+  readonly now: number;
+}): { readonly previous: ShownError | undefined; readonly next: ShownError | undefined } {
   const place = errors.findIndex(({ error }) => error === opened?.error);
-  if (place >= 0) {
-    return errors[place + by];
-  }
-  return by === 1 ? errors.find(({ error }) => error.at > now) : errors.findLast(({ error }) => error.at < now);
+  return place < 0
+    ? {
+        previous: errors.findLast(({ error }) => error.at < now),
+        next: errors.find(({ error }) => error.at > now),
+      }
+    : { previous: errors[place - 1], next: errors[place + 1] };
 }
 
 export function lastAndThisRun(error: ViewedError, run: ViewedRun): readonly (readonly [string, string])[] {
@@ -113,6 +118,8 @@ export interface ShownClause {
   readonly estimate: string;
 }
 
+const HUNDREDTHS = 100;
+
 export function worstEstimated(
   run: ViewedRun,
 ): readonly { readonly condition: string; readonly clauses: readonly ShownClause[] }[] {
@@ -122,7 +129,7 @@ export function worstEstimated(
       standing: { clip, error: null, moment: at, reading: true, unfolded: "worst_estimated" },
       where: `${clip.name} · ${clock(at)}`,
       text: `${said} → ${shownText(shown)}`,
-      estimate: String(Math.round(estimate * 100) / 100),
+      estimate: String(Math.round(estimate * HUNDREDTHS) / HUNDREDTHS),
     })),
   }));
 }

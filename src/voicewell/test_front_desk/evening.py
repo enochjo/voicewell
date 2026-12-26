@@ -14,6 +14,7 @@ from typing import Concatenate, Protocol, override
 import httpx2
 
 from voicewell.front_desk.accounts.google import GoogleAccount
+from voicewell.front_desk.credits.stripe.fake import StripesCall
 from voicewell.front_desk.faked import FakedVoicewell, Line
 from voicewell.front_desk.groups import Group, GroupId
 from voicewell.front_desk.main import STRIPE_PATH
@@ -72,8 +73,8 @@ class Voicewell(FakedVoicewell):
     async def until(self, minutes: int, *, seconds: int = 0) -> None:
         await self.clock.run_on((at(minutes, seconds=seconds) - self.clock.now()).total_seconds())
 
-    async def told_by_stripe(self, body: bytes, headers: Mapping[str, str]) -> int:
-        return (await Line(self).asks("POST", path=STRIPE_PATH, body=body, headers=headers)).status_code
+    async def told_by_stripe(self, called: StripesCall) -> int:
+        return (await Line(self).asks("POST", path=STRIPE_PATH, body=called.body, headers=called.headers)).status_code
 
     async def fetches_the_code(self, secret: str) -> httpx2.Response:
         return await Line(self).asks("GET", path=CODE_PATH, body=b"", headers=secret_header(secret))
@@ -108,13 +109,13 @@ class Page:
 
     async def ask[Asked: Record, Answer: Record](self, ask: Ask[Asked, Answer], asked: Asked) -> Answer:
         answer = await self._answered(ask.path, asked)
-        assert answer.status_code == 200, f"{asked} was refused"
+        assert answer.status_code == httpx2.codes.OK, f"{asked} was refused"
         read = read_exactly(answer.text, ask.answers)
         assert read is not None, f"{asked} was answered {answer.text}"
         return read
 
     async def is_refused[Asked: Record, Answer: Record](self, ask: Ask[Asked, Answer], asked: Asked) -> bool:
-        return (await self._answered(ask.path, asked)).status_code == 400
+        return (await self._answered(ask.path, asked)).status_code == httpx2.codes.BAD_REQUEST
 
     async def _answered(self, path: str, asked: Record) -> httpx2.Response:
         return await Line(self._voicewell).asks("POST", path=path, body=written(asked), headers={})
@@ -128,9 +129,6 @@ class Page:
         made = await self.ask(asks.MAKE_GROUP, asks.MakeGroup(self.sign_in, group))
         assert isinstance(made, asks.GroupMade)
         return made.group
-
-    async def voices(self) -> list[tuple[int, str, str]]:
-        return [(voice.group, voice.name, voice.whose) for voice in (await self.account()).voices]
 
     async def starts(self, key: HostKey) -> YourSession:
         started = await self.ask(asks.START_SESSION, asks.StartSession(self.sign_in, self.group.id, key))
@@ -185,12 +183,14 @@ class OnItsGpu:
 
     async def runs(self, ready_in: float) -> None:
         await self._voicewell.clock.sleep(BOOTS_IN)
-        if (await self._voicewell.fetches_the_code(self.order.session_secret)).status_code != 200:
+        if (await self._voicewell.fetches_the_code(self.order.session_secret)).status_code != httpx2.codes.OK:
             await self._voicewell.clock.sleep(int(self.gpu.settings["STAYS_SECONDS_AFTER_FAILING"]))
             return
         await self._voicewell.clock.sleep(ready_in - BOOTS_IN)
         self.serves = True
-        await keep_calling_in(self.front_desk, self._voicewell.clock, lambda: self.haiku, self._ended, self._told)
+        await keep_calling_in(
+            self.front_desk, self._voicewell.clock, lambda: self.haiku, ended=self._ended, told=self._told
+        )
         await self._voicewell.clock.sleep(20)
         if self.last_voice is not None:
             await self.front_desk.keep_voice(self.last_voice)
@@ -253,6 +253,10 @@ def at(minutes: int, *, seconds: int = 0) -> datetime:
     return datetime(2026, 1, 1, tzinfo=UTC) + timedelta(minutes=minutes, seconds=seconds)
 
 
+async def voices_shown_to(page: Page) -> list[tuple[int, str, str]]:
+    return [(voice.group, voice.name, voice.whose) for voice in (await page.account()).voices]
+
+
 def voices_kept(v: Voicewell) -> dict[int, list[str]]:
     listed = v.owner_runs("voices").splitlines()
     return {int(re.findall(r"\d+", line)[0]): re.findall(r"\b(?:Ann|Bob)\b", line) for line in listed}
@@ -263,7 +267,7 @@ def amounts(said: str) -> list[str]:
 
 
 async def buys(v: Voicewell, page: Page, offer: int, *, fee_cents: int) -> None:
-    assert await v.told_by_stripe(*v.stripe.pay(await page.opens_checkout(offer), fee_cents)) == 200
+    assert await v.told_by_stripe(v.stripe.pay(await page.opens_checkout(offer), fee_cents)) == httpx2.codes.OK
 
 
 def a_receipt(ended_at: datetime, **figures: object) -> dict[str, object]:

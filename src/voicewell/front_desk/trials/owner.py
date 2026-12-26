@@ -48,6 +48,6 @@ class Owner:
         ]
         if all(one.hosted for one in started):
             self._voicewell.owner_runs("end", number)
-            started[-1].end_asked_at = started[-1].end_asked_at or self._clock.now()
-            started[-1].end_answered_at = started[-1].end_answered_at or self._clock.now()
+            started[-1].is_asked_to_end(self._clock.now())
+            started[-1].is_said_to_end(self._clock.now())
             self._story.tell(f"the owner ends session {number}, of {group}")

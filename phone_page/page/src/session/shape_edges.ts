@@ -21,9 +21,10 @@ export interface Sizes {
   readonly swellsBy: number;
   readonly swellsAlong: number;
   readonly continues: boolean;
+  readonly within: number;
 }
 
-export function sizesOf(lines: Element, { bubble, circlePlace, continues }: BubbleAndCircle): Sizes {
+export function sizesOf(lines: Element, { bubble, circlePlace, continues }: BubbleAndCircle, within: number): Sizes {
   const both = lines.getBoundingClientRect();
   const { right, width: wide, height: high } = bubble.getBoundingClientRect();
   const across = circlePlace.getBoundingClientRect().width;
@@ -44,6 +45,7 @@ export function sizesOf(lines: Element, { bubble, circlePlace, continues }: Bubb
     swellsBy: tokenNumber("--swells-by"),
     swellsAlong: circle * tokenNumber("--swells-along"),
     continues,
+    within,
   };
 }
 
@@ -57,40 +59,40 @@ export interface Edges {
   readonly circle: Outline | null;
 }
 
-export function edgesOf(sizes: Sizes, nearness: number, within: number): Edges {
+export function edgesOf(sizes: Sizes, nearness: number): Edges {
   if (sizes.continues) {
-    return { bubble: restingBubble(sizes, sizes.round, within), circle: null };
+    return { bubble: restingBubble(sizes, sizes.round), circle: null };
   }
   if (nearness === 0) {
     const besideCircle = Math.min(sizes.circle, sizes.high - sizes.round);
-    return { bubble: restingBubble(sizes, besideCircle, within), circle: restingCircle(sizes, within) };
+    return { bubble: restingBubble(sizes, besideCircle), circle: restingCircle(sizes) };
   }
-  return meltedEdges(sizes, nearness, within);
+  return meltedEdges(sizes, nearness);
 }
 
 const alone = (edge: Edge): Outline => ({ ...edge, own: edge.long, joined: 0 });
 
-function restingBubble(sizes: Sizes, starts: number, within: number): Outline {
-  const { right, beside } = sizes;
-  const line = lineFrom([right - within, starts]);
-  aroundTheFarSide(line, sizes, within);
-  line.to([right - beside, within]);
-  line.turn(beside - within, [right - within, beside]);
+function restingBubble(sizes: Sizes, starts: number): Outline {
+  const { right, beside, within } = sizes;
+  const line = lineFrom({ x: right - within, y: starts });
+  aroundTheFarSide(line, sizes);
+  line.to({ x: right - beside, y: within });
+  line.turn(beside - within, { x: right - within, y: beside });
   return alone(line.closed());
 }
 
-function restingCircle({ right, gap, circle }: Sizes, within: number): Outline {
+function restingCircle({ right, gap, circle, within }: Sizes): Outline {
   const [middle, r] = [right + gap + circle, circle - within];
-  const line = lineFrom([middle - r, circle]);
-  line.turn(r, [middle, within]);
-  line.turn(r, [middle + r, circle]);
-  line.turn(r, [middle, circle + r]);
-  line.turn(r, [middle - r, circle]);
+  const line = lineFrom({ x: middle - r, y: circle });
+  line.turn(r, { x: middle, y: within });
+  line.turn(r, { x: middle + r, y: circle });
+  line.turn(r, { x: middle, y: circle + r });
+  line.turn(r, { x: middle - r, y: circle });
   return alone(line.closed());
 }
 
-function meltedEdges(sizes: Sizes, nearness: number, within: number): Edges {
-  const { right, wide, high, round, circle } = sizes;
+function meltedEdges(sizes: Sizes, nearness: number): Edges {
+  const { right, wide, high, round, circle, within } = sizes;
   const melting = meltingAt(sizes, nearness);
   const past = melting.meets - within;
   const melted = {
@@ -99,8 +101,9 @@ function meltedEdges(sizes: Sizes, nearness: number, within: number): Edges {
   };
   const farLeft = right - wide + round;
   const footEnds = Math.max(farLeft, right - Math.max(round, circle * CLEAR_ACROSS));
-  const isClear = ([x, y]: Point) => (y >= circle * CLEAR_DOWN && y <= high - round) || (y > high / 2 && x <= footEnds);
-  const starts: Point = [Math.max(farLeft, right - circle), within];
+  const isClear = ({ x, y }: Point) =>
+    (y >= circle * CLEAR_DOWN && y <= high - round) || (y > high / 2 && x <= footEnds);
+  const starts = { x: Math.max(farLeft, right - circle), y: within };
   const side = [starts, ...walked(melted, starts, isClear)];
   const isJoined = side.some((at) => melting.besideCircle(at) > 0);
   const lowerNeck = crossed(side, isJoined ? melting.besideCircle : melting.beforeNearest);
@@ -108,7 +111,7 @@ function meltedEdges(sizes: Sizes, nearness: number, within: number): Edges {
   for (const point of side.slice(lowerNeck.next)) {
     line.to(point);
   }
-  aroundTheFarSide(line, sizes, within);
+  aroundTheFarSide(line, sizes);
   if (!isJoined) {
     for (const point of side.slice(0, lowerNeck.next)) {
       line.to(point);
@@ -128,9 +131,9 @@ function meltedEdges(sizes: Sizes, nearness: number, within: number): Edges {
 }
 
 function meltedCircle(melted: Melted, { middle, faces, beforeNearest }: Melting, r: number): Outline {
-  const starts: Point = [middle + r - melted.within, r];
+  const starts = { x: middle + r - melted.within, y: r };
   let above = false;
-  const around = walked(melted, starts, ([x, y]) => {
+  const around = walked(melted, starts, ({ x, y }) => {
     above ||= x < middle && y < r;
     return above && x > middle && y >= r;
   });
@@ -149,19 +152,19 @@ function crossed(points: readonly Point[], side: (at: Point) => number): { reado
     throw new Error("The line round a Bubble or its circle never crosses to its other side");
   }
   const share = side(before) / (side(before) - side(after));
-  return { at: [before[0] + (after[0] - before[0]) * share, before[1] + (after[1] - before[1]) * share], next };
+  return { at: { x: before.x + (after.x - before.x) * share, y: before.y + (after.y - before.y) * share }, next };
 }
 
-function aroundTheFarSide(line: Line, { right, wide, high, round }: Sizes, within: number): void {
+function aroundTheFarSide(line: Line, { right, wide, high, round, within }: Sizes): void {
   const [left, foot] = [right - wide, high - within];
-  if (line.at()[0] > right - round) {
-    line.to([right - within, high - round]);
-    line.turn(round - within, [right - round, foot]);
+  if (line.at().x > right - round) {
+    line.to({ x: right - within, y: high - round });
+    line.turn(round - within, { x: right - round, y: foot });
   }
-  line.to([left + round, foot]);
-  line.turn(round - within, [left + within, high - round]);
-  line.to([left + within, round]);
-  line.turn(round - within, [left + round, within]);
+  line.to({ x: left + round, y: foot });
+  line.turn(round - within, { x: left + within, y: high - round });
+  line.to({ x: left + within, y: round });
+  line.turn(round - within, { x: left + round, y: within });
 }
 
 interface Melting {
@@ -178,39 +181,39 @@ function meltingAt(sizes: Sizes, nearness: number): Melting {
   const middle = right + gap + circle - sizes.circleGoes * nearness;
   const melt = sizes.melts * (1 - (1 - nearness) ** sizes.meltsEarly);
   const swell = (gap / 2) * eased(nearness / swellsBy) * (1 - eased((nearness - swellsBy) / (1 - swellsBy)));
-  const fromBubble = ([x, y]: Point): Slope => {
+  const fromBubble = ({ x, y }: Point): Slope => {
     const along = (y - circle) / swellsAlong;
     const swollen = swell * Math.exp(-(along ** 2));
     const isUpper = y < high / 2;
-    const corner = fromCorner(x - right - swollen, isUpper ? -y : y - high, isUpper ? beside : round);
+    const corner = fromCorner({ x: x - right - swollen, y: isUpper ? -y : y - high }, isUpper ? beside : round);
     const leans = (2 * swollen * along) / swellsAlong;
     return { ...corner, down: (isUpper ? -corner.down : corner.down) + corner.across * leans };
   };
-  const fromCircle = ([x, y]: Point): Slope => {
+  const fromCircle = ({ x, y }: Point): Slope => {
     const far = Math.hypot(x - middle, y - circle) || 1;
     return { off: far - circle, across: (x - middle) / far, down: (y - circle) / far };
   };
-  const nearest = fromBubble([middle, circle]);
+  const nearest = fromBubble({ x: middle, y: circle });
   return {
     middle,
     outside: (at) => {
-      const [bubble, other] = [fromBubble(at), fromCircle(at)];
+      const bubble = fromBubble(at);
+      const other = fromCircle(at);
       const share = held((1 + (bubble.off - other.off) / melt) / 2);
-      const mixed = (ofBubble: number, ofCircle: number) => ofBubble + (ofCircle - ofBubble) * share;
       return {
-        off: mixed(bubble.off, other.off) - melt * share * (1 - share),
-        across: mixed(bubble.across, other.across),
-        down: mixed(bubble.down, other.down),
+        off: bubble.off + (other.off - bubble.off) * share - melt * share * (1 - share),
+        across: bubble.across + (other.across - bubble.across) * share,
+        down: bubble.down + (other.down - bubble.down) * share,
       };
     },
     besideCircle: (at) => fromBubble(at).off - fromCircle(at).off,
-    faces: ([x, y]) => (x - middle) * nearest.across + (y - circle) * nearest.down < 0,
-    beforeNearest: ([x, y]) => (x - middle) * nearest.down - (y - circle) * nearest.across,
+    faces: ({ x, y }) => (x - middle) * nearest.across + (y - circle) * nearest.down < 0,
+    beforeNearest: ({ x, y }) => (x - middle) * nearest.down - (y - circle) * nearest.across,
     meets: (melt / 2 - (nearest.off - circle)) / 2,
   };
 }
 
-function fromCorner(x: number, y: number, r: number): Slope {
+function fromCorner({ x, y }: Point, r: number): Slope {
   const [across, down] = [Math.max(x + r, 0), Math.max(y + r, 0)];
   const far = Math.hypot(across, down);
   if (far > 0) {

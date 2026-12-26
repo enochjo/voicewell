@@ -34,7 +34,7 @@ export function Problems({
     <Problem
       key={kind}
       problem={wrong.get(kind) ?? last}
-      going={!held && !wrong.has(kind)}
+      going={!(held || wrong.has(kind))}
       gone={() => setSaid((now) => new Map([...now].filter(([each]) => each !== kind)))}
     />
   ));
@@ -56,7 +56,7 @@ function Problem({
 }) {
   const { happened } = usePage();
   const drawn = useRef<HTMLDivElement>(null);
-  useChanged(drawn, { look: "opacity", ...GOES }, going, going ? gone : null);
+  useChanged(drawn, { look: "opacity", ...GOES, there: going ? gone : null }, going);
   const { tapped } = button;
   return (
     <div className={going ? "problem going" : "problem"} inert={going} ref={drawn} {...markedAs("problem")}>

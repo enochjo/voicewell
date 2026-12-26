@@ -26,6 +26,12 @@ class PlayedRun:
 
 
 @dataclass(frozen=True)
+class _PlayedClip[Unfinished]:
+    figures: Unfinished
+    viewed: ViewerClip
+
+
+@dataclass(frozen=True)
 class Prepared[Unfinished, F: Figures]:
     benchmark: Benchmark[Unfinished, F]
     run: ToPlay
@@ -45,12 +51,11 @@ class Prepared[Unfinished, F: Figures]:
         playing = benchmark.playing(self.run)
         plays = {play.name: play for play in self.plays}
 
-        async def played(name: str, translator: Translator) -> tuple[Unfinished, ViewerClip]:
+        async def played(name: str, translator: Translator) -> _PlayedClip[Unfinished]:
             play = plays[name]
             told = await playing.play(play.clip, translator)
             scored = score(told, play.clip)
-            figures = benchmark.figures(play.clip, told, scored)
-            return figures, viewed(play, told, scored)
+            return _PlayedClip(benchmark.figures(play.clip, told, scored), viewed(play, told, scored))
 
         every = played_in_parallel(
             list(plays),
@@ -59,7 +64,7 @@ class Prepared[Unfinished, F: Figures]:
             translator=playing.translator,
             play=played,
         )
-        finished = playing.finished([theirs for theirs, _ in every])
+        finished = playing.finished([clip.figures for clip in every])
         by_condition: dict[str, list[F]] = {}
         for play, theirs in zip(self.plays, finished.figures, strict=True):
             by_condition.setdefault(play.condition, []).append(theirs)
@@ -67,7 +72,7 @@ class Prepared[Unfinished, F: Figures]:
             KeptCondition(name, benchmark.condition(clips), tuple(KeptClip(clip.name, clip.scores) for clip in clips))
             for name, clips in by_condition.items()
         )
-        clips = (self._with_figures(clip, theirs) for (_, clip), theirs in zip(every, finished.figures, strict=True))
+        clips = (self._with_figures(clip.viewed, theirs) for clip, theirs in zip(every, finished.figures, strict=True))
         return PlayedRun(benchmark.metrics, conditions, finished.kept_besides, ViewerFile(tuple(clips)), finished.said)
 
     def _with_figures(self, clip: ViewerClip, figures: F) -> ViewerClip:
@@ -76,10 +81,11 @@ class Prepared[Unfinished, F: Figures]:
 
 
 def prepared[Unfinished, F: Figures](
-    machine: Machine, test_sets: KeptTestSets, benchmark: Benchmark[Unfinished, F], config: Config
+    machine: Machine, test_sets: KeptTestSets, benchmark: Benchmark[Unfinished, F], *, config: Config
 ) -> Prepared[Unfinished, F]:
     clips = test_sets.clips(benchmark.metrics.identity.source)
-    run = ToPlay(machine, clips, *every_copied(machine, clips), config)
+    transcripts = every_copied(machine, clips)
+    run = ToPlay(machine, clips, transcripts.stored_outputs, transcripts, config)
     return Prepared(benchmark, run, _in_every_condition(clips))
 
 

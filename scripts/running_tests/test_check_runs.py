@@ -2,10 +2,14 @@ import os
 import shutil
 import subprocess
 import sys
+from collections.abc import Sequence
+from dataclasses import dataclass
 from pathlib import Path
 
 import pytest
 from checkout import ROOT
+
+_NOT_RUN = 2
 
 _FAILS_ONCE = """
 from pathlib import Path
@@ -83,6 +87,12 @@ _LEAVES_AN_ERROR_BEHIND_ONCE = (
 )
 
 
+@dataclass(frozen=True)
+class _Ran:
+    status: int
+    said: str
+
+
 class Checkout:
     def __init__(self, top: Path) -> None:
         self._top = top
@@ -113,21 +123,21 @@ class Checkout:
             within="memory_budget.py",
         )
 
-    def tested(self, *files: str) -> tuple[int, str]:
+    def tested(self, *files: str) -> _Ran:
         return self._ran(["tests", *files], on_github="false")
 
     def tested_from_a_test(self, *files: str, status: int, **settings: str) -> str:
         return _RUNS_ANOTHER.format(top=str(self._top), files=files, status=status, settings=settings)
 
-    def all_tested(self, *, on_github: str) -> tuple[int, str]:
+    def all_tested(self, *, on_github: str) -> _Ran:
         return self._ran(["all"], on_github=on_github)
 
-    def _ran(self, asked: list[str], *, on_github: str) -> tuple[int, str]:
+    def _ran(self, asked: Sequence[str], *, on_github: str) -> _Ran:
         alone = {name: value for name, value in os.environ.items() if not name.startswith("VOICEWELL_")}
         alone["GITHUB_ACTIONS"] = on_github
         command = [sys.executable, "scripts/running_tests/check_runs.py", *asked]
         ran = subprocess.run(command, cwd=self._top, env=alone, capture_output=True, text=True, check=False)
-        return ran.returncode, ran.stdout + ran.stderr
+        return _Ran(ran.returncode, ran.stdout + ran.stderr)
 
     def _runner_has(self, line: str, *, instead_of: str, within: str = "check_runs.py") -> None:
         runner = self._top / "scripts/running_tests" / within
@@ -150,10 +160,10 @@ def test_a_test_that_fails_then_passes_on_the_same_code_is_called_unreliable(
     been = tmp_path / "been"
     checkout.holds("test_one.py", body=_FAILS_ONCE.format(been=str(been)))
 
-    failed, _ = checkout.tested("test_one.py")
-    passed, said = checkout.tested("test_one.py")
-    assert (failed, passed) == (1, 0)
-    (unreliable,) = [line for line in said.splitlines() if line.startswith("UNRELIABLE")]
+    failed = checkout.tested("test_one.py")
+    passed = checkout.tested("test_one.py")
+    assert (failed.status, passed.status) == (1, 0)
+    (unreliable,) = [line for line in passed.said.splitlines() if line.startswith("UNRELIABLE")]
     assert "test_it_fails_once" in unreliable
     assert "the wind blew" in unreliable
 
@@ -170,14 +180,14 @@ def test_a_test_that_fails_then_passes_on_the_same_code_is_called_unreliable(
     ids=["a file that can't load", "set-up", "a group's set-up", "a Phone page file that can't load", "a stray error"],
 )
 def test_a_failure_outside_any_test_is_called_unreliable_too(
-    checkout: Checkout, tmp_path: Path, file: str, body: str
+    checkout: Checkout, tmp_path: Path, *, file: str, body: str
 ) -> None:
     checkout.holds(file, body=body.replace("BEEN", str(tmp_path / "been")))
 
-    failed, _ = checkout.tested(file)
-    passed, said = checkout.tested(file)
-    assert (failed, passed) == (1, 0), said
-    (unreliable,) = [line for line in said.splitlines() if line.startswith("UNRELIABLE")]
+    failed = checkout.tested(file)
+    passed = checkout.tested(file)
+    assert (failed.status, passed.status) == (1, 0), passed.said
+    (unreliable,) = [line for line in passed.said.splitlines() if line.startswith("UNRELIABLE")]
     assert "the wind blew" in unreliable
 
 
@@ -185,45 +195,45 @@ def test_a_run_stopped_as_stuck_is_called_unreliable_once_it_ends(checkout: Chec
     checkout.stops_the_stuck_after(seconds=3)
     checkout.holds("test_one.py", body=_STICKS_ONCE.replace("BEEN", str(tmp_path / "been")))
 
-    failed, _ = checkout.tested("test_one.py")
-    passed, said = checkout.tested("test_one.py")
-    assert (failed, passed) == (1, 0), said
-    assert len([line for line in said.splitlines() if line.startswith("UNRELIABLE")]) == 1
+    failed = checkout.tested("test_one.py")
+    passed = checkout.tested("test_one.py")
+    assert (failed.status, passed.status) == (1, 0), passed.said
+    assert len([line for line in passed.said.splitlines() if line.startswith("UNRELIABLE")]) == 1
 
 
 def test_a_test_that_passes_once_its_code_is_mended_is_not(checkout: Checkout) -> None:
     checkout.holds("test_one.py", body=_FAILS)
-    failed, _ = checkout.tested("test_one.py")
+    failed = checkout.tested("test_one.py")
     checkout.holds("test_one.py", body=_FAILS.replace("2", "1"))
-    passed, said = checkout.tested("test_one.py")
+    passed = checkout.tested("test_one.py")
 
-    assert (failed, passed) == (1, 0)
-    assert "UNRELIABLE" not in said
+    assert (failed.status, passed.status) == (1, 0)
+    assert "UNRELIABLE" not in passed.said
 
 
 def test_what_could_not_run_neither_passes_nor_fails_and_hides_no_failure(checkout: Checkout) -> None:
     checkout.holds("test_one.py", body=_CANT_RUN)
     checkout.holds("test_two.py", body=_FAILS)
 
-    assert checkout.tested("test_one.py")[0] == 2
-    assert checkout.tested("test_one.py", "test_two.py")[0] == 1
+    assert checkout.tested("test_one.py").status == _NOT_RUN
+    assert checkout.tested("test_one.py", "test_two.py").status == 1
     checkout.holds("test_one.py", body=_FAILS + _CANT_RUN)
-    assert checkout.tested("test_one.py")[0] == 1
+    assert checkout.tested("test_one.py").status == 1
 
 
 def test_a_second_run_from_one_checkout_is_refused_not_failed(checkout: Checkout) -> None:
     checkout.holds("test_one.py", body=checkout.tested_from_a_test("test_other.py", status=2))
     checkout.holds("test_other.py", body=_FAILS)
 
-    status, said = checkout.tested("test_one.py")
-    assert status == 0, said
+    ran = checkout.tested("test_one.py")
+    assert ran.status == 0, ran.said
 
 
 def test_only_github_runs_all_the_tests(checkout: Checkout) -> None:
     checkout.holds("test_one.py", body=_FAILS)
 
-    assert checkout.all_tested(on_github="false")[0] == 2
-    assert checkout.all_tested(on_github="true")[0] == 1
+    assert checkout.all_tested(on_github="false").status == _NOT_RUN
+    assert checkout.all_tested(on_github="true").status == 1
 
 
 def test_a_mac_with_two_other_checkouts_busy_runs_only_what_needs_the_simulated_iphone_unless_told_to(
@@ -242,9 +252,9 @@ def test_a_mac_with_two_other_checkouts_busy_runs_only_what_needs_the_simulated_
     in_second = ("test_refused.py", "test_iphone.py", "test_kept.py")
     first.holds("test_two_busy.py", body=second.tested_from_a_test(*in_second, status=0))
 
-    assert third.tested("test_one.py")[0] == 0
-    status, said = first.tested("test_one_busy.py", "test_two_busy.py")
-    assert status == 0, said
+    assert third.tested("test_one.py").status == 0
+    ran = first.tested("test_one_busy.py", "test_two_busy.py")
+    assert ran.status == 0, ran.said
 
 
 def test_vitest_refuses_a_run_that_did_not_come_through_the_runner() -> None:
@@ -252,4 +262,4 @@ def test_vitest_refuses_a_run_that_did_not_come_through_the_runner() -> None:
     command = [str(ROOT / "node_modules/.bin/vitest"), "run", "account"]
     ran = subprocess.run(command, cwd=ROOT, env=alone, capture_output=True, text=True, check=False)
 
-    assert ran.returncode == 2
+    assert ran.returncode == _NOT_RUN

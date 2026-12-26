@@ -1,6 +1,6 @@
 import contextlib
 import shutil
-from collections.abc import Iterator
+from collections.abc import Generator
 from pathlib import Path
 
 from voicewell.benchmark.machine import Machine
@@ -18,11 +18,12 @@ def play[Unfinished, F: Figures](
     machine: Machine,
     test_sets: KeptTestSets,
     benchmark: Benchmark[Unfinished, F],
+    *,
     code: PlayedOn,
     config: PlayedConfig,
 ) -> RunFolder:
     started = machine.clock.now()
-    ready = prepared(machine, test_sets, benchmark, config.config)
+    ready = prepared(machine, test_sets, benchmark, config=config.config)
     print(ready.expected(), flush=True)
     readied = machine.clock.now() - started
     identity = benchmark.metrics.identity
@@ -35,12 +36,12 @@ def play[Unfinished, F: Figures](
             played = ready.played()
             took = (machine.clock.now() - began).total_seconds()
             results = RunResults(identity, config.name, config.shipped, began, took, code, played.conditions)
-            folder.keep(results, config.text, played, last, readied.total_seconds() + took)
+            folder.keep(results, config.text, played, last=last, took_seconds=readied.total_seconds() + took)
     return folder
 
 
 @contextlib.contextmanager
-def _kept_only_if_whole(folder: Path) -> Iterator[None]:
+def _kept_only_if_whole(folder: Path) -> Generator[None, None, None]:
     try:
         yield
     except BaseException:

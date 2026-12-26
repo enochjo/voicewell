@@ -1,4 +1,4 @@
-from collections.abc import AsyncIterator
+from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from datetime import datetime
@@ -77,20 +77,45 @@ class FailedStart:
     logged: str
 
 
-class Sessions:
-    def __init__(self, database: Database, groups: Groups, tabs: Tabs, rentals: Rentals, clock: Clock) -> None:
-        self._database = database
+class _CallingIn:
+    def __init__(self, kept: KeptSessions, working: Working, groups: Groups) -> None:
+        self._kept = kept
+        self._working = working
         self._groups = groups
+
+    def carrying(self, session_secret: str) -> Session | None:
+        return self._kept.carrying(session_secret)
+
+    def may_have_the_code(self, session: Session) -> bool:
+        stage = self._kept.change(session.number, life.code_fetched).stage
+        return isinstance(stage, Renting | SettingUp)
+
+    def heard_from(self, session: Session, now: SessionNow) -> Orders | None:
+        stage = self._kept.change(session.number, lambda stage, at: life.called_in(stage, at, now)).stage
+        self._working.wake(session.number)
+        return life.orders(stage, now)
+
+    def voices(self, session: Session) -> tuple[KeptVoice, ...]:
+        return self._groups.voices(session.group.id)
+
+    def change_voice(self, session: Session, change: VoiceChange) -> KeptVoice | VoiceForgotten:
+        return self._groups.change_voice(session.group.id, change)
+
+
+class Sessions:
+    def __init__(self, database: Database, groups: Groups, tabs: Tabs, *, rentals: Rentals, clock: Clock) -> None:
+        self._database = database
         self._tabs = tabs
         self._rentals = rentals
         self._clock = clock
         self._kept = KeptSessions(database, tabs, clock)
         self._working = Working(self._kept, rentals, clock)
+        self.calling_in = _CallingIn(self._kept, self._working, groups)
         with database.changing() as tables:
             tables.execute("CREATE TABLE IF NOT EXISTS session_cap (cap INTEGER NOT NULL)")
 
     @asynccontextmanager
-    async def running(self) -> AsyncIterator[None]:
+    async def running(self) -> AsyncGenerator[None, None]:
         async with self._working.running():
             yield
 
@@ -147,24 +172,6 @@ class Sessions:
         session = self._kept.with_host_key(host_key)
         return None if session is None else self._tabs.receipt(session.number)
 
-    def carrying(self, session_secret: str) -> Session | None:
-        return self._kept.carrying(session_secret)
-
-    def may_have_the_code(self, session: Session) -> bool:
-        stage = self._kept.change(session.number, life.code_fetched).stage
-        return isinstance(stage, Renting | SettingUp)
-
-    def heard_from(self, session: Session, now: SessionNow) -> Orders | None:
-        stage = self._kept.change(session.number, lambda stage, at: life.called_in(stage, at, now)).stage
-        self._working.wake(session.number)
-        return life.orders(stage, now)
-
-    def voices(self, session: Session) -> tuple[KeptVoice, ...]:
-        return self._groups.voices(session.group.id)
-
-    def change_voice(self, session: Session, change: VoiceChange) -> KeptVoice | VoiceForgotten:
-        return self._groups.change_voice(session.group.id, change)
-
     def on_the_way_or_live(self) -> list[Session]:
         return self._kept.on_the_way_or_live()
 
@@ -175,13 +182,13 @@ class Sessions:
         return True
 
     def failed_start(self, number: SessionNumber | Literal["newest"]) -> FailedStart | None:
-        kept = self._kept.newest_start_log() if number == "newest" else self._kept.start_log(number)
-        if kept is None:
+        log = self._kept.start_log(number)
+        if log is None:
             return None
-        session, logged = kept
+        session = log.session
         assert not isinstance(session.stage, Renting), "only a GPU rented logs"
         assert session.stage.cost is not None, "only a GPU rented logs"
-        return FailedStart(session.number, session.group.name, session.stage.cost.card, session.started_at, logged)
+        return FailedStart(session.number, session.group.name, session.stage.cost.card, session.started_at, log.logged)
 
     @property
     def cap(self) -> int:

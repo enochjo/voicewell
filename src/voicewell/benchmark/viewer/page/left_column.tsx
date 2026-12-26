@@ -1,4 +1,4 @@
-import { Fragment, type ReactNode } from "react";
+import type { ReactNode } from "react";
 import { figuresSaid } from "./clip_shown";
 import { useScrollToChosen } from "./hooks/scrolling";
 import { ENTRY, HEADED_PANEL, INK, MUTED, NEW_PILL, RULE, STATUS_COLOUR, STILL } from "./looks";
@@ -16,6 +16,7 @@ import type { ViewedRun } from "./viewed_run";
 import { errorKinds, type ViewerClip } from "./viewer_file";
 
 const HEADER = 38;
+const FIXED_OPACITY = 0.75;
 
 export function LeftColumn({
   run,
@@ -77,60 +78,78 @@ export function LeftColumn({
       {sections.map(({ key, title, aside, body }) => {
         const isOpen = unfolded === key;
         return (
-          <Fragment key={key}>
-            <button
-              type="button"
-              aria-expanded={isOpen}
-              onClick={() => unfold(isOpen ? null : key)}
-              style={{
-                flex: "none",
-                minHeight: HEADER,
-                display: "flex",
-                alignItems: "center",
-                gap: 8,
-                padding: "5px 10px",
-                border: "none",
-                borderBottom: `1px solid ${RULE}`,
-                background: isOpen ? "#e9edf3" : "#f1f3f6",
-                font: "inherit",
-                fontSize: 14,
-                fontWeight: 700,
-                cursor: "pointer",
-                textAlign: "left",
-              }}
-            >
-              <span
-                style={{
-                  display: "inline-block",
-                  transition: "transform 200ms",
-                  transform: isOpen ? "rotate(90deg)" : "none",
-                }}
-              >
-                ▸
-              </span>
-              <span
-                style={{ flex: 1, minWidth: 0, display: "flex", flexWrap: "wrap", alignItems: "center", columnGap: 8 }}
-              >
-                <span style={{ flexGrow: 1 }}>{title}</span>
-                <span style={{ display: "flex", alignItems: "center", gap: 8 }}>{aside}</span>
-              </span>
-            </button>
-            <div
-              style={{
-                flex: `${isOpen ? 1 : 0} 1 0px`,
-                minHeight: 0,
-                transition: "flex-grow 260ms ease",
-                overflowY: "auto",
-                position: "relative",
-                background: "#fff",
-              }}
-            >
-              {body}
-            </div>
-          </Fragment>
+          <Fold key={key} title={title} aside={aside} isOpen={isOpen} toggle={() => unfold(isOpen ? null : key)}>
+            {body}
+          </Fold>
         );
       })}
     </section>
+  );
+}
+
+function Fold({
+  title,
+  aside,
+  isOpen,
+  toggle,
+  children,
+}: {
+  readonly title: string;
+  readonly aside: ReactNode;
+  readonly isOpen: boolean;
+  readonly toggle: () => void;
+  readonly children: ReactNode;
+}) {
+  return (
+    <>
+      <button
+        type="button"
+        aria-expanded={isOpen}
+        onClick={toggle}
+        style={{
+          flex: "none",
+          minHeight: HEADER,
+          display: "flex",
+          alignItems: "center",
+          gap: 8,
+          padding: "5px 10px",
+          border: "none",
+          borderBottom: `1px solid ${RULE}`,
+          background: isOpen ? "#e9edf3" : "#f1f3f6",
+          font: "inherit",
+          fontSize: 14,
+          fontWeight: 700,
+          cursor: "pointer",
+          textAlign: "left",
+        }}
+      >
+        <span
+          style={{
+            display: "inline-block",
+            transition: "transform 200ms",
+            transform: isOpen ? "rotate(90deg)" : "none",
+          }}
+        >
+          ▸
+        </span>
+        <span style={{ flex: 1, minWidth: 0, display: "flex", flexWrap: "wrap", alignItems: "center", columnGap: 8 }}>
+          <span style={{ flexGrow: 1 }}>{title}</span>
+          <span style={{ display: "flex", alignItems: "center", gap: 8 }}>{aside}</span>
+        </span>
+      </button>
+      <div
+        style={{
+          flex: `${isOpen ? 1 : 0} 1 0px`,
+          minHeight: 0,
+          transition: "flex-grow 260ms ease",
+          overflowY: "auto",
+          position: "relative",
+          background: "#fff",
+        }}
+      >
+        {children}
+      </div>
+    </>
   );
 }
 
@@ -169,7 +188,7 @@ function ErrorEntry({
         <span style={{ color: colour, fontWeight: 700 }}>{status.toUpperCase()}</span>
         <span style={{ color: MUTED }}>{shown.where}</span>
       </div>
-      <div style={{ opacity: status === "fixed" ? 0.75 : 1 }}>{shown.text}</div>
+      <div style={{ opacity: status === "fixed" ? FIXED_OPACITY : 1 }}>{shown.text}</div>
       {chosen === null
         ? null
         : lastAndThisRun(shown.error, run).map(([which, text]) => (

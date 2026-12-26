@@ -37,11 +37,11 @@ export function NamingCard({
   const card = useRef<HTMLFormElement>(null);
   const field = useRef<HTMLInputElement>(null);
   useFieldLetGo(field, !open);
-  useGrowsFrom(circle, open, room, card);
+  useGrowsFrom({ circle, room, card }, open);
   useCameIn(card, GROWS);
   useCameIn(card, COMES_INTO_SIGHT);
-  useChanged(card, { look: "transform", ...GROWS }, open, open ? null : gone);
-  useChanged(card, { look: "opacity", ...COMES_INTO_SIGHT }, open, null);
+  useChanged(card, { look: "transform", ...GROWS, there: open ? null : gone }, open);
+  useChanged(card, { look: "opacity", ...COMES_INTO_SIGHT, there: null }, open);
   useUntouched(field, name);
   const save = () => happened({ kind: "name_saved", name: field.current?.value ?? "" });
   return (

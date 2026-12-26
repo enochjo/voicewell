@@ -1,5 +1,6 @@
 import math
-from collections.abc import Mapping
+import sqlite3
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from decimal import ROUND_HALF_UP, Decimal
@@ -15,7 +16,7 @@ __all__ = ["PRICES", "ModelPrice", "Receipt", "SessionCost", "Tabs"]
 _FIRST_MINUTES = 10
 _HAIKU_ALLOWANCE_CENTS = 10
 
-_MINUTE = timedelta(minutes=1)
+_BILLED_UNIT = timedelta(minutes=1)
 
 
 @dataclass(frozen=True)
@@ -98,8 +99,7 @@ class Tabs:
 
     def too_dear(self, session: SessionNumber, dollars_per_hour: Decimal) -> str | None:
         needed = math.ceil(_gpu_cents(dollars_per_hour, _FIRST_MINUTES)) + _HAIKU_ALLOWANCE_CENTS
-        host, _tab = self._open_tab(session)
-        held = self._ledger.held(host).cents
+        held = self._ledger.held(self._host_of(session)).cents
         if held >= needed:
             return None
         return (
@@ -109,9 +109,9 @@ class Tabs:
 
     def charge(self, session: SessionNumber, cost: SessionCost) -> int:
         with self._database.changing() as tables:
-            host, tab = self._open_tab(session)
+            host, tab = self._host_of(session), self._open_tab(session)
             haiku = _most(tab.haiku, heard=cost.haiku)
-            minutes = (self._clock.now() - cost.rented_at) // _MINUTE + 1
+            minutes = (self._clock.now() - cost.rented_at) // _BILLED_UNIT + 1
             self._ledger.bring_to(host, session, _Figures.of(cost, minutes, haiku).total_cents)
             minutes_left = max(0, math.floor(self._ledger.held(host).cents * 60 / (cost.dollars_per_hour * 100)))
             tab = OpenTab(tab.group, tab.credits_before, haiku, out_of_credits=minutes_left < 1)
@@ -120,10 +120,10 @@ class Tabs:
 
     def close(self, session: SessionNumber, cost: SessionCost, ended_at: datetime) -> None:
         with self._database.changing() as tables:
-            host, tab = self._open_tab(session)
+            host, tab = self._host_of(session), self._open_tab(session)
             haiku = _most(tab.haiku, heard=cost.haiku)
             price = PRICES[haiku.model]
-            figures = _Figures.of(cost, math.ceil((ended_at - cost.rented_at) / _MINUTE), haiku)
+            figures = _Figures.of(cost, math.ceil((ended_at - cost.rented_at) / _BILLED_UNIT), haiku)
             self._ledger.bring_to(host, session, figures.total_cents)
             receipt = Receipt(
                 group=tab.group,
@@ -153,21 +153,24 @@ class Tabs:
             tables.execute("DELETE FROM tabs WHERE session = ? AND open", (session,))
 
     def receipt(self, session: SessionNumber) -> Receipt | None:
-        return next(iter(self._receipts("session = ?", session)), None)
+        closed = self._database.read("SELECT kept FROM tabs WHERE session = ? AND NOT open", session)
+        return next(iter(_as_receipts(closed)), None)
 
     def receipts(self, host: AccountId) -> tuple[Receipt, ...]:
-        return self._receipts("host = ?", host)
+        return _as_receipts(
+            self._database.read("SELECT kept FROM tabs WHERE host = ? AND NOT open ORDER BY session DESC", host)
+        )
 
     def any_open(self, host: AccountId) -> bool:
         return bool(self._database.read("SELECT 1 FROM tabs WHERE host = ? AND open", host))
 
-    def _receipts(self, condition: str, value: int) -> tuple[Receipt, ...]:
-        rows = self._database.read(f"SELECT kept FROM tabs WHERE {condition} AND NOT open ORDER BY session DESC", value)
-        return tuple(read_any_version(kept, Receipt) for (kept,) in rows)
+    def _host_of(self, session: SessionNumber) -> AccountId:
+        ((host,),) = self._database.read("SELECT host FROM tabs WHERE session = ?", session)
+        return AccountId(host)
 
-    def _open_tab(self, session: SessionNumber) -> tuple[AccountId, OpenTab]:
-        ((host, kept),) = self._database.read("SELECT host, kept FROM tabs WHERE session = ?", session)
-        return host, read_any_version(kept, OpenTab)
+    def _open_tab(self, session: SessionNumber) -> OpenTab:
+        ((kept,),) = self._database.read("SELECT kept FROM tabs WHERE session = ?", session)
+        return read_any_version(kept, OpenTab)
 
 
 @dataclass(frozen=True)
@@ -182,7 +185,7 @@ class _Figures:
     def of(cls, cost: SessionCost, minutes: int, haiku: HaikuUse) -> "_Figures":
         minutes = start_up = max(1, minutes)
         if cost.ready_at is not None:
-            start_up = min(minutes, max(1, math.ceil((cost.ready_at - cost.rented_at) / _MINUTE)))
+            start_up = min(minutes, max(1, math.ceil((cost.ready_at - cost.rented_at) / _BILLED_UNIT)))
         start_up_cents = _whole_cents(_gpu_cents(cost.dollars_per_hour, start_up))
         session_cents = _whole_cents(_gpu_cents(cost.dollars_per_hour, minutes)) - start_up_cents
         price = PRICES[haiku.model]
@@ -194,6 +197,10 @@ class _Figures:
     @property
     def total_cents(self) -> int:
         return self.start_up_cents + self.session_cents + self.haiku_cents
+
+
+def _as_receipts(rows: Sequence[sqlite3.Row]) -> tuple[Receipt, ...]:
+    return tuple(read_any_version(kept, Receipt) for (kept,) in rows)
 
 
 def _most(so_far: HaikuUse, *, heard: HaikuUse | None) -> HaikuUse:

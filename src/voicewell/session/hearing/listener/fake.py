@@ -73,7 +73,7 @@ class FakeListener(Listening):
             trip = await super().hear(windows)
         else:
             turns = {window.beat: _turns(window.beat, how_many=self.only_turns_a_beat) for window in windows}
-            trip = Trip([Heard(window.phone, (), turns[window.beat], ()) for window in windows], None)
+            trip = Trip(tuple(Heard(window.phone, (), turns[window.beat], ()) for window in windows), None)
         await self.answers.wait()
         return trip
 
@@ -100,7 +100,7 @@ def sound_at(
     script: Sequence[Said], phone: str, background: float = 0.0
 ) -> Callable[[int, npt.NDArray[np.float64]], npt.NDArray[np.int16]]:
 
-    def hears(first: int, at: npt.NDArray[np.float64]) -> npt.NDArray[np.int16]:
+    def hears(_first: int, at: npt.NDArray[np.float64]) -> npt.NDArray[np.int16]:
         times = torch.from_numpy(at)
         sound = background * _voice(f"the hiss of Phone {phone}", times)
         for said in script:
@@ -148,7 +148,7 @@ class _ScriptedModels:
         self._fails_at_beat = fails_at_beat
         self.builds = builds
 
-    async def trip(self, windows: Sequence[Window], hear: Callable[[], list[Heard]]) -> Trip:
+    async def trip(self, windows: Sequence[Window], hear: Callable[[], tuple[Heard, ...]]) -> Trip:
         if any(window.beat == self._fails_at_beat for window in windows):
             raise _ModelsFailed(f"the scripted models fail at beat {self._fails_at_beat}")
         owed = sum(window.diarizer_owed for window in windows) / RATE

@@ -38,39 +38,53 @@ type _Key = tuple[str, ErrorKey, Hashable]
 _IN_ORDER = list(ERROR_KINDS)
 
 
+@dataclass(frozen=True)
+class _LookedThrough:
+    errors: Mapping[_Key, _Found]
+    showed: Mapping[tuple[str, Hashable], str]
+
+    def shown(self, key: _Key) -> str | None:
+        place, _, where = key
+        return self.errors[key].shown if key in self.errors else self.showed.get((place, where))
+
+
 def errors_found(last_run: ViewerFile | None, *, this_run: ViewerFile, identity: Identity) -> tuple[ErrorFound, ...]:
-    if last_run is not None:
-        played = {clip.name for clip in this_run.clips}
-        last_run = ViewerFile(tuple(clip for clip in last_run.clips if clip.name in played))
-    source, direction = identity.source, identity.direction
+    direction = identity.direction
     rules = {} if direction is None else rules_for(direction.source, target=direction.target)
-    last = {} if last_run is None else dict(_diarization(last_run, source)) | dict(_translation(last_run, rules))
-    this = dict(_diarization(this_run, source)) | dict(_translation(this_run, rules))
-    showed_last = {} if last_run is None else _showed(last_run)
-    showed_this = _showed(this_run)
+    read_in = None if direction is None else LANGUAGES[direction.target].english_name
     places = [clip.name for clip in this_run.clips]
-    errors = []
-    for key in dict.fromkeys([*this, *last]):
-        place, kind, where = key
-        was, now = last.get(key), this.get(key)
-        found = now or was
-        assert found is not None, "an Error is found in one run at least"
-        status: ErrorStatus = (
-            "found" if last_run is None else "still there" if was and now else "new" if now else "fixed"
+    this = _looked_through(this_run, identity.source, rules)
+    last = _LookedThrough({}, {})
+    if last_run is not None:
+        played_again = tuple(clip for clip in last_run.clips if clip.name in places)
+        last = _looked_through(ViewerFile(played_again), identity.source, rules)
+
+    def error(key: _Key) -> ErrorFound:
+        place, kind, _ = key
+        found = this.errors[key] if key in this.errors else last.errors[key]
+        return ErrorFound(
+            kind,
+            "found" if last_run is None else _status(was=key in last.errors, now=key in this.errors),
+            read_in if kind in rules else None,
+            place,
+            found.at,
+            found.said,
+            last.shown(key),
+            this.shown(key),
         )
-        errors.append(
-            ErrorFound(
-                kind,
-                status,
-                LANGUAGES[direction.target].english_name if direction is not None and kind in rules else None,
-                place,
-                found.at,
-                found.said,
-                showed_last.get((place, where)) if was is None else was.shown,
-                showed_this.get((place, where)) if now is None else now.shown,
-            )
-        )
+
+    errors = [error(key) for key in dict.fromkeys([*this.errors, *last.errors])]
     return tuple(sorted(errors, key=lambda error: (error.at, places.index(error.place))))
+
+
+def _status(*, was: bool, now: bool) -> ErrorStatus:
+    if was and now:
+        return "still there"
+    return "new" if now else "fixed"
+
+
+def _looked_through(run: ViewerFile, source: str, rules: Mapping[ClauseErrorKey, ClauseRule]) -> _LookedThrough:
+    return _LookedThrough(dict(_diarization(run, source)) | dict(_translation(run, rules)), _showed(run))
 
 
 def _translation(run: ViewerFile, rules: Mapping[ClauseErrorKey, ClauseRule]) -> Iterator[tuple[_Key, _Found]]:

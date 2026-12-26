@@ -1,9 +1,9 @@
-export function googleButtonShown(
-  parent: HTMLElement,
-  clientId: string,
-  signedIn: (idToken: string) => void,
-  failed: () => void,
-): () => void {
+interface Outcomes {
+  readonly signedIn: (idToken: string) => void;
+  readonly failed: () => void;
+}
+
+export function googleButtonShown(parent: HTMLElement, clientId: string, { signedIn, failed }: Outcomes): () => void {
   let wanted = true;
   loadGoogle().then(
     ({ accounts: { id } }) => {
@@ -34,15 +34,18 @@ const WIDEST = 400;
 interface GoogleIdentity {
   readonly accounts: {
     readonly id: {
-      readonly initialize: (options: { client_id: string; callback: (answer: { credential: string }) => void }) => void;
+      readonly initialize: (options: {
+        readonly client_id: string;
+        readonly callback: (answer: { readonly credential: string }) => void;
+      }) => void;
       readonly renderButton: (
         parent: HTMLElement,
         options: {
-          theme: "outline";
-          size: "large";
-          text: "continue_with";
-          shape: "rectangular";
-          width: number;
+          readonly theme: "outline";
+          readonly size: "large";
+          readonly text: "continue_with";
+          readonly shape: "rectangular";
+          readonly width: number;
         },
       ) => void;
     };

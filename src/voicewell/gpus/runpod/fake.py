@@ -1,7 +1,7 @@
 import asyncio
 import itertools
 from collections.abc import Callable, Coroutine, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime
 from decimal import Decimal
 from enum import Enum, auto
@@ -23,7 +23,7 @@ class Trouble(Enum):
 type Ask = Literal["cards", "rent", "rented", "log", "end"]
 
 
-@dataclass
+@dataclass(frozen=True)
 class FakeGpu:
     id: str
     name: str
@@ -32,8 +32,7 @@ class FakeGpu:
     settings: Mapping[str, str]
     rented_at: datetime
     stop_at: datetime
-    ended_at: datetime | None = None
-    task: asyncio.Task[None] | None = None
+    ended_at: datetime | None
 
 
 class FakeRunPod:
@@ -46,8 +45,8 @@ class FakeRunPod:
         self._clock = clock
         self._program = program
         self._ids = (f"gpu-{number}" for number in itertools.count(1))
-        self._rented: dict[str, FakeGpu] = {}
-        self.gpus: list[FakeGpu] = []
+        self._gpus: dict[str, FakeGpu] = {}
+        self.programs: dict[str, asyncio.Task[None]] = {}
         self._offered = tuple(cards)
         self._is_free: Callable[[Card], bool] = lambda _card: True
         self._trouble: Callable[[Ask], Trouble | None] = lambda _ask: None
@@ -70,8 +69,12 @@ class FakeRunPod:
         self._shown = shown
 
     @property
+    def gpus(self) -> list[FakeGpu]:
+        return list(self._gpus.values())
+
+    @property
     def still_rented(self) -> list[FakeGpu]:
-        return list(self._rented.values())
+        return [gpu for gpu in self.gpus if gpu.ended_at is None]
 
     def exits(self, gpu: FakeGpu) -> None:
         if not self._is_stopped(gpu):
@@ -86,23 +89,23 @@ class FakeRunPod:
         def rented() -> str | None:
             if not self._is_free(card):
                 return None
-            gpu = FakeGpu(next(self._ids), name, card, start_script, dict(settings), self._clock.now(), stop_at)
-            self.gpus.append(gpu)
-            self._rented[gpu.id] = gpu
+            now = self._clock.now()
+            gpu = FakeGpu(next(self._ids), name, card, start_script, dict(settings), now, stop_at, ended_at=None)
+            self._gpus[gpu.id] = gpu
             if self._program is not None:
-                gpu.task = started(self._run(gpu, self._program))
+                self.programs[gpu.id] = started(self._run(gpu, self._program))
             return gpu.id
 
         return await self._asked("rent", rented)
 
     async def rented(self) -> list[RentedGpu]:
         return await self._asked(
-            "rented", lambda: [shown for gpu in self._rented.values() if (shown := self._shown(self._listed(gpu)))]
+            "rented", lambda: [shown for gpu in self.still_rented if (shown := self._shown(self._listed(gpu)))]
         )
 
     async def log(self, gpu: str) -> str | None:
         logged = f"System: {gpu} started its container\nContainer: {gpu} is up\n"
-        return await self._asked("log", lambda: logged if gpu in self._rented else None)
+        return await self._asked("log", lambda: logged if self._gpus[gpu].ended_at is None else None)
 
     async def end(self, gpu: str) -> None:
         await self._asked("end", lambda: self._end(gpu))
@@ -135,10 +138,10 @@ class FakeRunPod:
             running.cancel()
 
     def _end(self, gpu: str) -> None:
-        if (ended := self._rented.pop(gpu, None)) is not None:
-            ended.ended_at = self._clock.now()
-            if ended.task is not None:
-                ended.task.cancel()
+        if self._gpus[gpu].ended_at is None:
+            self._gpus[gpu] = replace(self._gpus[gpu], ended_at=self._clock.now())
+            if gpu in self.programs:
+                self.programs[gpu].cancel()
 
     def _is_stopped(self, gpu: FakeGpu) -> bool:
         return self._clock.now() >= gpu.stop_at

@@ -1,3 +1,4 @@
+from collections.abc import Mapping
 from dataclasses import dataclass
 
 from voicewell.benchmark.parts.metric import Scores
@@ -8,21 +9,26 @@ from voicewell.benchmark.said import counted
 
 @dataclass(frozen=True)
 class Moves:
-    conditions: list[dict[str, object]]
-    clips: list[dict[str, object]]
+    conditions: tuple[Mapping[str, object], ...]
+    clips: tuple[Mapping[str, object], ...]
 
 
 def moves(last: RunResults | None, *, now: RunResults) -> Moves:
-    moved = Moves([], [])
     if last is None:
-        return moved
-    for condition in now.conditions:
-        if changed := _moved(last.of_condition(condition.name), this_run=condition.scores):
-            moved.conditions.append({"condition": condition.name, "moved": changed})
-        for clip in condition.clips:
-            if changed := _moved(last.of_clip(condition.name, name=clip.name), this_run=clip.scores):
-                moved.clips.append({"condition": condition.name, "name": clip.name, "moved": changed})
-    return moved
+        return Moves((), ())
+    return Moves(
+        tuple(
+            {"condition": condition.name, "moved": changed}
+            for condition in now.conditions
+            if (changed := _moved(last.of_condition(condition.name), this_run=condition.scores))
+        ),
+        tuple(
+            {"condition": condition.name, "name": clip.name, "moved": changed}
+            for condition in now.conditions
+            for clip in condition.clips
+            if (changed := _moved(last.of_clip(condition.name, name=clip.name), this_run=clip.scores))
+        ),
+    )
 
 
 def said(metrics: Metrics, last: RunResults | None, *, now: RunResults, moved: Moves) -> list[str]:

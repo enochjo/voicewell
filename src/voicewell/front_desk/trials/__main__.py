@@ -14,18 +14,18 @@ def main() -> None:
     parser.add_argument("--at-once", type=int, default=2, help="how many to play at once")
     words = parser.parse_args()
     if words.evening is not None:
-        _, rented, faults, story = played(words.evening)
-        print("\n".join(story))
-        print(f"Evening {words.evening} rented {rented} GPUs and had {len(faults)} faults.")
-        sys.exit(1 if faults else 0)
+        evening = played(words.evening)
+        print("\n".join(evening.story))
+        print(f"Evening {words.evening} rented {evening.gpus_rented} GPUs and had {len(evening.faults)} faults.")
+        sys.exit(1 if evening.faults else 0)
     print(f"Playing evenings {words.first} to {words.first + words.evenings - 1}.")
     gpus = faulty = 0
     with ProcessPoolExecutor(words.at_once) as players:
-        for number, rented, faults, _ in players.map(played, range(words.first, words.first + words.evenings)):
-            gpus += rented
-            faulty += bool(faults)
-            for fault in faults:
-                print(f"Evening {number}: {fault}", flush=True)
+        for evening in players.map(played, range(words.first, words.first + words.evenings)):
+            gpus += evening.gpus_rented
+            faulty += bool(evening.faults)
+            for fault in evening.faults:
+                print(f"Evening {evening.number}: {fault}", flush=True)
     print(f"{words.evenings} evenings, {gpus} GPUs rented, {faulty} evenings with a fault.")
     sys.exit(1 if faulty else 0)
 

@@ -1,13 +1,22 @@
 import asyncio
 import contextlib
 import dataclasses
-from collections.abc import AsyncIterator, Callable, Coroutine, Mapping
+from collections.abc import AsyncGenerator, Callable, Coroutine, Mapping
 from dataclasses import dataclass
 
 from starlette.applications import Starlette
 
 from voicewell.gpus import ENDS_ITSELF_AFTER
-from voicewell.played_table.phone import Mic, NotLetIn, Phone, Received, SimulatedPhone, follow_bubbles
+from voicewell.played_table.phone import (
+    IN_STEP,
+    MIC_RATE,
+    Mic,
+    NotLetIn,
+    Phone,
+    Received,
+    SimulatedPhone,
+    follow_bubbles,
+)
 from voicewell.session import HowPlayed, Outside, Session, SessionEvent
 from voicewell.session.bubbles.translator import MeteredTranslator, ToTranslate, Translation, Translator
 from voicewell.session.transcript import Line, TranscriptChange
@@ -15,6 +24,8 @@ from voicewell.shared.clock.stepped import SteppedClock
 from voicewell.shared.desk_link import GuestKey, HaikuUse, HostKey, SessionOrder
 
 __all__ = [
+    "IN_STEP",
+    "MIC_RATE",
     "AnsweredAfter",
     "Happened",
     "MeteredAnsweredAfter",
@@ -49,9 +60,9 @@ class Played:
         lines: dict[int, Line] = {}
         for change in (each.event for each in self.happened if isinstance(each.event, TranscriptChange)):
             for moved in change.moved:
-                for id in moved.lines:
-                    if id in lines:
-                        lines[id] = dataclasses.replace(lines[id], voice=moved.voice)
+                for line_id in moved.lines:
+                    if line_id in lines:
+                        lines[line_id] = dataclasses.replace(lines[line_id], voice=moved.voice)
             lines |= {line.id: line for line in change.lines if line.saved}
         return tuple(lines.values())
 
@@ -76,6 +87,7 @@ class Table:
         outside: Outside,
         how: HowPlayed,
         clock: SteppedClock,
+        *,
         start: "_Starting",
     ) -> None:
         self.order = an_order(clock)
@@ -83,7 +95,7 @@ class Table:
         self._start = start
         self._watching = Watching(clock)
         self._phones: dict[str, Phone] = {}
-        self._session = Session(outside, self.order, how, self._watching)
+        self._session = Session(outside, self.order, how, watcher=self._watching)
         self._web = Starlette(routes=self._session.routes)
         self._running = start(self._session.run())
 
@@ -102,7 +114,7 @@ class Table:
 
     async def arrive(self, name: str, *, key: str, simulated: SimulatedPhone) -> Phone:
         assert name not in self._phones, f"a Phone named {name} has arrived already"
-        phone = Phone(name, simulated, self._web, self._clock, self._start)
+        phone = Phone(name, simulated, self._web, clock=self._clock, start=self._start)
         await phone.arrive(key)
         self._phones[name] = phone
         return phone
@@ -118,15 +130,11 @@ class Table:
 
 
 @contextlib.asynccontextmanager
-async def table(outside: Callable[[SteppedClock], Outside], how: HowPlayed) -> AsyncIterator[Table]:
+async def table(outside: Callable[[SteppedClock], Outside], how: HowPlayed) -> AsyncGenerator[Table, None]:
     clock = SteppedClock.settling()
     try:
-        async with asyncio.TaskGroup() as group:
-            start = _Starting(group)
-            try:
-                yield Table(outside(clock), how, clock, start)
-            finally:
-                start.cancel_all()
+        async with _starting() as start:
+            yield Table(outside(clock), how, clock, start=start)
     except BaseExceptionGroup as failed:
         match failed.exceptions:
             case (alone,):
@@ -155,6 +163,16 @@ class _Starting:
     def cancel_all(self) -> None:
         for task in self._tasks:
             task.cancel()
+
+
+@contextlib.asynccontextmanager
+async def _starting() -> AsyncGenerator[_Starting, None]:
+    async with asyncio.TaskGroup() as group:
+        start = _Starting(group)
+        try:
+            yield start
+        finally:
+            start.cancel_all()
 
 
 class AnsweredAfter:

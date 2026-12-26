@@ -64,7 +64,7 @@ check shipped-config "the shipped Config plays: each entry right" \
   uv run --locked python scripts/checks/shipped_config.py
 check language-model "the model that tells apart languages sharing a script loads and knows them" \
   "the pinned GlotLID can be fetched, has a label for each language that shares a script, and tells Chinese from Japanese. It is tried once shipped sessions hear languages that share a script, or when this check is named." \
-  "pin a revision of the model that Hugging Face still has, in src/voicewell/session/bubbles/telling_language/__init__.py, or correct glotlid_label in src/voicewell/shared/languages.py." \
+  "pin a revision of the model that Hugging Face still has, in src/voicewell/session/bubbles/telling_language/__init__.py, or correct GLOTLID_LABELS in src/voicewell/shared/languages.py." \
   uv run --locked python scripts/checks/language_model.py "$named"
 check front-desk-no-ml "the Front desk installs no machine-learning library" \
   "the Front desk's group holds no machine-learning library." \

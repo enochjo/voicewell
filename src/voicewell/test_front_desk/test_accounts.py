@@ -72,9 +72,9 @@ async def test_a_sign_in_lasts_past_a_restart_but_cant_be_read_from_what_is_save
     await v.passes(minutes=2)
     await v.closes()
 
-    saved = saved_on(tmp_path) + b"".join(v.shelf.files.values())
-    assert saved.count(b"enoch@voicewell.test") >= 2
-    assert phone.sign_in.encode() not in saved
+    for saved in (saved_on(tmp_path), b"".join(v.shelf.files.values())):
+        assert b"enoch@voicewell.test" in saved
+        assert phone.sign_in.encode() not in saved
 
     await v.opens()
     await phone.account()

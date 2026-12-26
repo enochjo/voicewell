@@ -9,7 +9,7 @@ from voicewell.front_desk.credits.stripe import Payment
 from voicewell.front_desk.database import AccountId
 
 _API = "https://api.stripe.com/v1"
-_WAIT_SECONDS = 30
+_STRIPE_ANSWERS_WITHIN_SECONDS = 30
 _MOST_LISTED = 100
 PAID_AT_CHECKOUT = "checkout.session.completed"
 
@@ -30,7 +30,9 @@ class StripeAdapter:
         self._phone_page_address = phone_page_address
 
     def _client(self) -> httpx2.AsyncClient:
-        return httpx2.AsyncClient(base_url=_API, headers=self._headers, transport=self._made(), timeout=_WAIT_SECONDS)
+        return httpx2.AsyncClient(
+            base_url=_API, headers=self._headers, transport=self._made(), timeout=_STRIPE_ANSWERS_WITHIN_SECONDS
+        )
 
     async def checkout(self, account: AccountId, cents: int) -> str:
         async with self._client() as client:

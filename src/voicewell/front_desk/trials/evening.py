@@ -41,11 +41,11 @@ class Evening(FakedVoicewell):
         self._owner = Owner(self._sessions, self._hosts)
         self._check = Check(self._sessions, asking)
         self.runpod.offers(*_CARDS)
-        self.runpod.has_free(lambda _card: luck.calm or luck.random.random() < 0.8)
+        self.runpod.has_free(lambda _card: luck.calm or luck.happens(chance=0.8))
         self.runpod.meets(luck.runpods_trouble)
         self.runpod.takes(lambda _ask: luck.runpod_takes())
         self.runpod.shows(luck.shown)
-        self.cloudflare.fails(lambda: not luck.calm and luck.random.random() < 0.04)
+        self.cloudflare.fails(lambda: not luck.calm and luck.happens(chance=0.04))
         self.cloudflare.takes(luck.cloudflare_takes)
         self.cloudflare.serves(self._sessions.is_reached)
 
@@ -85,7 +85,7 @@ class Evening(FakedVoicewell):
             if self._luck.calm:
                 return
             await self.closes()
-            down = random.uniform(1, 40) if random.random() < 0.7 else random.uniform(40, 400)
+            down = random.uniform(1, 40) if self._luck.happens(chance=0.7) else random.uniform(40, 400)
             self._luck.goes_out(down)
             self.story.tell(f"the Front desk stops for {down:.0f} s")
             await self._clock.sleep(down)
@@ -116,8 +116,7 @@ class Evening(FakedVoicewell):
             self.story.fault(f"the Front desk failed {request.url.path}: {answer!r}")
             return httpx2.Response(500)
         if request.url.path == asks.START_SESSION.path:
-            started = self._sessions.by_key[json.loads(request.content)["host_key"]]
-            started.started_at = started.started_at or asked_at
+            self._sessions.by_key[json.loads(request.content)["host_key"]].starts(asked_at)
         if self._clock.now() != asked_at:
             self.story.fault(f"{request.url.path} kept its asker waiting on the network")
         if answer_lost:

@@ -3,15 +3,54 @@ line-length = 120
 
 [lint]
 preview = true
-explicit-preview-rules = true
-extend-select = [
-    "ASYNC", "B", "BLE", "C4", "C901", "DTZ", "FBT", "FLY", "FURB", "G", "ICN", "LOG", "PERF", "PGH", "PIE", "PLE",
-    "PLR0904", "PLR0913", "PLW", "PT", "PTH", "PYI", "RET", "RSE", "RUF006", "RUF075", "S112", "SIM", "SLF001", "SLOT", "T10", "TID251",
-    "TRY002", "TRY2", "TRY300", "TRY4", "UP",
+select = ["ALL"]
+ignore = [
+    "D",
+    "TC",
+    "ambiguous-unicode-character-string",
+    "assert",
+    "avoidable-escaped-quote",
+    "f-string-in-exception",
+    "hardcoded-bind-all-interfaces",
+    "hardcoded-password-string",
+    "hardcoded-temp-file",
+    "implicit-namespace-package",
+    "import-outside-top-level",
+    "line-too-long",
+    "literal-membership",
+    "missing-copyright-notice",
+    "missing-trailing-comma",
+    "no-self-use",
+    "non-empty-init-module",
+    "error-suffix-on-exception-name",
+    "print",
+    "raise-vanilla-args",
+    "raw-string-in-exception",
+    "reimplemented-operator",
+    "reimplemented-starmap",
+    "start-process-with-partial-path",
+    "subprocess-without-shell-equals-true",
+    "suspicious-eval-usage",
+    "suspicious-non-cryptographic-random-usage",
+    "suspicious-pickle-import",
+    "suspicious-pickle-usage",
+    "suspicious-subprocess-import",
+    "suspicious-xml-element-tree-usage",
+    "suspicious-xml-etree-import",
 ]
 
+[lint.mccabe]
+max-complexity = 8
+
 [lint.pylint]
-max-public-methods = 16
+max-branches = 8
+max-locals = 15
+max-nested-blocks = 4
+max-positional-args = 3
+max-public-methods = 14
+max-returns = 5
+max-statements = 25
+max-bool-expr = 3
 
 [lint.flake8-bandit]
 check-typed-exception = true
@@ -47,6 +86,7 @@ check-typed-exception = true
 "pytest_mock".msg = "Hand in the port's one fake"
 
 [lint.per-file-ignores]
-"src/voicewell/shared/clock/adapter.py" = ["TID251"]
-"test_*.py" = ["PLR0904"]
-"fake.py" = ["PLR0904"]
+"src/voicewell/shared/clock/adapter.py" = ["banned-api"]
+"test_*.py" = ["too-many-public-methods"]
+"fake.py" = ["too-many-public-methods"]
+"scripts/checks/saved_tables.py" = ["hardcoded-sql-expression"]

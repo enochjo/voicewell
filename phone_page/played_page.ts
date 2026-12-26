@@ -14,6 +14,7 @@ import { sessionShown } from "./page/src/core/session";
 import { startUpShown } from "./page/src/core/start_up";
 import { type PageStep, pageAfter, pageOpened } from "./page/src/core/whole_page";
 import type { AccountShown } from "./page/src/wire/front_desk_asks";
+import type { Bubble, SessionLanguages } from "./page/src/wire/session_messages";
 import { clock } from "./page/src/world/clock";
 
 export const FRONT_DESK = "https://voicewell.test/";
@@ -79,7 +80,13 @@ export function progressed(page: PageHeld, answer: AnswerTo<"follow_start"> | nu
   );
 }
 
-export function settingUpFor(stage: "renting" | "setting_up", expected: number, elapsed: number, hosting = true) {
+interface HowFar {
+  readonly expected: number;
+  readonly elapsed: number;
+  readonly hosting?: boolean;
+}
+
+export function settingUpFor(stage: "renting" | "setting_up", { expected, elapsed, hosting = true }: HowFar) {
   return {
     kind: "on_its_way",
     session: yours(hosting),
@@ -117,7 +124,11 @@ export function guestChoosing(deviceLanguages: readonly string[] = ["ko-KR"]) {
 }
 
 export function earlyGuest(deviceLanguages: readonly string[] = ["ko-KR"]) {
-  return progressed(opened(INVITE_LINK, deviceLanguages).page, settingUpFor("renting", 200, 1, false), 1);
+  return progressed(
+    opened(INVITE_LINK, deviceLanguages).page,
+    settingUpFor("renting", { expected: 200, elapsed: 1, hosting: false }),
+    1,
+  );
 }
 
 export function recording(page: PageHeld): PageStep {
@@ -162,14 +173,20 @@ export function connecting(key: string) {
 export const conversationOn = (page: PageHeld) => sessionShown(page).conversation;
 
 export function conversationOf(page: PageHeld): ConversationShown {
-  const conversation = conversationOn(told(page, [languagesTold([], "joined", "kor_Hang", true)]).page);
+  const conversation = conversationOn(
+    told(page, [languagesTold([], { change: "joined", language: "kor_Hang", yours: true })]).page,
+  );
   if (conversation === null) {
     throw new Error("The page shows no conversation");
   }
   return conversation;
 }
 
-export function bubbleOf(id: number, voice: number | null, final: readonly string[], partial: readonly string[] = []) {
+interface Said extends Pick<Bubble, "id" | "voice" | "final"> {
+  readonly partial?: readonly string[];
+}
+
+export function bubbleOf({ id, voice, final, partial = [] }: Said) {
   return { kind: "bubble", id, voice, final, partial, heard: [], speaking: false, not_translated: false };
 }
 
@@ -196,18 +213,16 @@ export function dropped(page: PageHeld): PageStep {
 
 export function languagesTold(
   spoken: readonly string[],
-  change: "joined" | "left" | "changed",
-  language: string | null,
-  own: boolean,
+  changed: Pick<SessionLanguages, "change" | "language" | "yours">,
 ): object {
-  return { kind: "session_languages", spoken, here: 2, change, language, yours: own };
+  return { kind: "session_languages", spoken, here: 2, ...changed };
 }
 
 export function text(words: readonly string[]): string {
   return words.join(" ");
 }
 
-export function feedOf(conversation: ConversationShown | null): string[] {
+export function feedOf(conversation: ConversationShown | null): readonly string[] {
   if (conversation === null) {
     throw new Error("The page shows no feed");
   }

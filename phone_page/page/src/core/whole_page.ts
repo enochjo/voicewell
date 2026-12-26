@@ -5,7 +5,7 @@ import { conversationHandlers, conversationTold } from "./conversation";
 import { endingAnswers, endingHandlers, sessionEnded } from "./ending";
 import { onAnswer } from "./front_desk";
 import type { Happening, PlaceHappening, SignInHappening } from "./happening";
-import { type PageHeld, pageIn, sealed } from "./held";
+import { type PageHeld, pageIn, sealed, type WholePage } from "./held";
 import { invitationHandlers } from "./invitation";
 import { joiningAnswers, joiningHandlers, letIn, opened } from "./joining";
 import { readKept } from "./kept";
@@ -39,16 +39,17 @@ export function pageOpened({ address, languages, kept: text }: PageOpening): Pag
 }
 
 export function pageAfter(page: PageHeld, happening: Happening): PageStep {
-  const { place, signIn } = pageIn(page);
-  const placed = isOf(PLACE_HANDLERS, happening)
-    ? placeAfter(happening.kind, place, happening, signIn)
-    : unchanged(place);
+  const whole = pageIn(page);
+  const { place, signIn } = whole;
+  const placed = isOf(PLACE_HANDLERS, happening) ? placeAfter(happening.kind, whole, happening) : unchanged(place);
   const signed = isOf(signInHandlers, happening)
     ? signInAfter(happening.kind, signIn, happening)
     : { signIn, effects: [] };
-  const told = asksAgain(place, placed.place) ? askedAgain(signed.signIn) : { signIn: signed.signIn, effects: [] };
+  const told = asksAgain({ was: place, now: placed.place })
+    ? askedAgain(signed.signIn)
+    : { signIn: signed.signIn, effects: [] };
   return {
-    page: sealed({ place: signInChangedOn(placed.place, signIn, told.signIn), signIn: told.signIn }),
+    page: sealed({ place: signInChangedOn(placed.place, { was: signIn, now: told.signIn }), signIn: told.signIn }),
     effects: [...signed.effects, ...told.effects, ...placed.effects],
   };
 }
@@ -62,9 +63,8 @@ function isOf<Kind extends Happening["kind"]>(
 
 function placeAfter<Kind extends PlaceHappening["kind"]>(
   kind: Kind,
-  place: Place,
+  { place, signIn }: WholePage,
   happening: ByKind<PlaceHappening>[Kind],
-  signIn: SignInState,
 ): Step {
   return PLACE_HANDLERS[kind](place, happening, signIn);
 }
@@ -77,9 +77,9 @@ function signInAfter<Kind extends SignInHappening["kind"]>(
   return signInHandlers[kind](signIn, happening);
 }
 
-function asksAgain(was: Place, place: Place): boolean {
+function asksAgain({ was, now }: { readonly was: Place; readonly now: Place }): boolean {
   const before = openOn(was);
-  return openOn(place).some((part) => !before.includes(part)) || (allOver(place) && !allOver(was));
+  return openOn(now).some((part) => !before.includes(part)) || (allOver(now) && !allOver(was));
 }
 
 function openOn(place: Place): readonly ("account" | "refund" | "credits" | "groups")[] {
@@ -124,7 +124,8 @@ const PLACE_HANDLERS: Handlers<PlaceHappening> = {
     const message = read(text, toPhone);
     return message === null ? unchanged(place) : afterTold(place, message);
   },
-  front_desk_answered: (place, answered) => onAnswer(PLACE_ANSWERS, place, answered, []) ?? unchanged(place),
+  front_desk_answered: (place, answered) =>
+    onAnswer({ handlers: PLACE_ANSWERS, handled: [] }, place, answered) ?? unchanged(place),
 };
 
 function afterTold(place: Place, message: ToPhone): Step {

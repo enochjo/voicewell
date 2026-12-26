@@ -33,7 +33,7 @@ export const membersHandlers: Handlers<MembersHappening> = {
 };
 
 export const membersAnswers: AnswerHandlers<"remove_member", Place, Step> = {
-  remove_member: (place, answer, { group, account }) => {
+  remove_member: (place, answer, { asked: { group, account } }) => {
     if (place.kind !== "start" || place.member?.account !== account) {
       return unchanged(place);
     }
@@ -65,7 +65,7 @@ export function membersShown(page: PageHeld): readonly MemberShown[] | null {
     const ask = place.member?.account === member.account ? place.member.ask : null;
     return {
       ...member,
-      line: member.you ? leavingDoes(name, members.length === 1) : removingDoes(member.name, name),
+      line: member.you ? leavingDoes(name, members.length === 1) : removingDoes({ member: member.name, group: name }),
       note: rowSays(ask, member.you ? "Leaving the Group." : "Removing them."),
       ready: ask !== "asking",
     };
@@ -78,6 +78,6 @@ function leavingDoes(group: string, last: boolean): string {
     : `You won't see ${group} or host its sessions any more. It keeps its voices, so delete yours first.`;
 }
 
-function removingDoes(member: string, group: string): string {
+function removingDoes({ member, group }: { readonly member: string; readonly group: string }): string {
   return `${member} won't see ${group} or host its sessions any more. An Invite link lets them join again while a session is live.`;
 }

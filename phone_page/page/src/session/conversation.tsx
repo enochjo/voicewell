@@ -7,7 +7,7 @@ import { PersonIcon } from "../parts/icons";
 import { clock } from "../world/clock";
 import { movesPastTheTab } from "./beside_the_tab";
 import { useDrawnBefore } from "./hooks/drawn_before";
-import { useTyped } from "./hooks/typed";
+import { type Stretch, useTyped } from "./hooks/typed";
 import { useWhileItStands } from "./hooks/while_it_stands";
 import { Message, VoicewellsBubble } from "./message";
 import { pulsing } from "./pulsing";
@@ -76,11 +76,7 @@ function Said({
         whose={whose}
         bubble={null}
       >
-        {voice === null || !opensRun ? null : (
-          <div className="speaker">
-            {voice.corrected ? <Corrected>{voice.name}</Corrected> : <span>{voice.name}</span>}
-          </div>
-        )}
+        {voice === null || !opensRun ? null : <Speaker voice={voice} />}
         <Typed runs={runs} typesIn={justSaid} />
         {cue === null ? null : (
           <SpeakingCue>
@@ -105,6 +101,10 @@ function drawnFor(voice: BubbleShown["voice"]): {
   return voice.named === null
     ? { whose: "unidentified", look: "unnamed" }
     : { whose: "named", look: `speaker-${voice.named.colour}` };
+}
+
+function Speaker({ voice: { name, corrected } }: { readonly voice: NonNullable<BubbleShown["voice"]> }) {
+  return <div className="speaker">{corrected ? <Corrected>{name}</Corrected> : <span>{name}</span>}</div>;
 }
 
 function VoicesCircle({
@@ -235,7 +235,7 @@ function Run({
   );
 }
 
-function typing(from: number, to: number, typed: (letters: number) => void): () => void {
+function typing({ from, to }: Stretch, typed: (letters: number) => void): () => void {
   const letterTime = motionTime("--motion-typing-letter");
   if (letterTime === 0) {
     typed(to);

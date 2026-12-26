@@ -1,7 +1,7 @@
 import asyncio
 import json
 import logging
-from collections.abc import Callable, Iterator, Mapping
+from collections.abc import Callable, Generator, Mapping, MutableSequence
 from contextlib import contextmanager
 from datetime import datetime
 from decimal import Decimal, InvalidOperation
@@ -18,7 +18,7 @@ _CUDA = "12.8"
 _DISK_GB = 50
 _DISK_DOLLARS_PER_GB_HOUR = Decimal("0.10") / (28 * 24)
 _DISK_DOLLARS_PER_HOUR = _DISK_DOLLARS_PER_GB_HOUR * _DISK_GB
-_STATES = {
+_STATES: Mapping[str, GpuState] = {
     "PROVISIONING": GpuState.WAITING,
     "STARTING": GpuState.STARTING,
     "RUNNING": GpuState.RUNNING,
@@ -109,19 +109,7 @@ class RunPodAdapter:
                     if response.status_code == httpx2.codes.NOT_FOUND:
                         return None
                     await _accepted(response)
-                    texts = response.aiter_lines()
-                    while True:
-                        try:
-                            async with asyncio.timeout(_RUNPOD_LOG_QUIET_SECONDS if lines else None):
-                                text = await anext(texts)
-                        except (TimeoutError, StopAsyncIteration):
-                            break
-                        if text.startswith("data:"):
-                            try:
-                                event = json.loads(text.removeprefix("data:"))
-                                lines.append(f"{str(event['source']).capitalize()}: {event['line']}\n")
-                            except (ValueError, KeyError, TypeError):
-                                log.warning("Unreadable event in the RunPod log of %s: %s", gpu, text, exc_info=True)
+                    await _read_until_quiet(response, lines, gpu=gpu)
             except TimeoutError:
                 log.info("The RunPod log of %s is read no further than %s seconds of it", gpu, _RUNPOD_LOG_SECONDS)
         return "".join(lines) or None
@@ -135,11 +123,28 @@ class RunPodAdapter:
 
 
 @contextmanager
-def _failing_as_the_port_says() -> Iterator[None]:
+def _failing_as_the_port_says() -> Generator[None, None, None]:
     try:
         yield
     except (httpx2.HTTPError, ValueError, KeyError, TypeError, InvalidOperation) as failed:
         raise RunPodFailed(f"{type(failed).__name__}: {failed}") from failed
+
+
+async def _read_until_quiet(response: httpx2.Response, lines: MutableSequence[str], *, gpu: str) -> None:
+    texts = response.aiter_lines()
+    while True:
+        try:
+            async with asyncio.timeout(_RUNPOD_LOG_QUIET_SECONDS if lines else None):
+                text = await anext(texts)
+        except (TimeoutError, StopAsyncIteration):
+            return
+        if not text.startswith("data:"):
+            continue
+        try:
+            event = json.loads(text.removeprefix("data:"))
+            lines.append(f"{str(event['source']).capitalize()}: {event['line']}\n")
+        except (ValueError, KeyError, TypeError):
+            log.warning("Unreadable event in the RunPod log of %s: %s", gpu, text, exc_info=True)
 
 
 async def _accepted(response: httpx2.Response) -> httpx2.Response:

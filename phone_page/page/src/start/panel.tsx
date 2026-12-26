@@ -1,4 +1,4 @@
-import { type ReactNode, useRef } from "react";
+import { type ReactNode, type RefObject, useRef } from "react";
 import { useChanged } from "../look/hooks/changed";
 import { useLastDrawn } from "../look/hooks/last_drawn";
 import type { Timed } from "../look/hooks/looks";
@@ -21,48 +21,50 @@ export function Panel<Name extends string>({
   const was = useLastDrawn(open);
   const folds = useFolds(open, chosen);
   const swaps = open !== null && was !== null;
-  const hung = (up: number, tall: number) => {
-    if (surface.current !== null && held.current !== null) {
-      surface.current.style.height = up > 0 ? `${tall}px` : "";
-      surface.current.style.transform = up > 0 ? `translateY(${-up}px)` : "";
-      held.current.style.transform = up > 0 ? `translateY(${up}px)` : "";
-    }
-  };
-  const height = () => {
-    const { current } = surface;
-    if (current === null) {
-      return 0;
-    }
-    const laidOut = current.style.height;
-    current.style.height = "";
-    const own = current.offsetHeight;
-    current.style.height = laidOut;
-    return own;
-  };
-  useResized(height, (before, now) => hung(before - now, before));
+  const height = () => (surface.current === null ? 0 : ownHeight(surface.current));
+  useResized(height, ({ before, now }) => hang({ surface, held }, { up: before - now, tall: before }));
   useSent(
-    () => [[surface.current, height(), held.current]],
+    () => [{ part: surface.current, line: height(), cuts: held.current }],
     folds,
-    () => hung(0, 0),
+    () => hang({ surface, held }, { up: 0, tall: 0 }),
   );
-  const leaves: ReactNode[] = [];
-  for (const name in holds) {
-    const swap = name === open ? TAKES_OVER : GIVES_WAY;
-    leaves.push(
-      <Leaf key={name} open={name === open} fades={swaps ? swap : folds}>
-        {holds[name]}
-      </Leaf>,
-    );
-  }
   return (
     <div className="panel">
       <div className="panel-surface" ref={surface}>
         <div className="panel-held" ref={held}>
-          {leaves}
+          {Object.entries<ReactNode>(holds).map(([name, leaf]) => {
+            const swap = name === open ? TAKES_OVER : GIVES_WAY;
+            return (
+              <Leaf key={name} open={name === open} fades={swaps ? swap : folds}>
+                {leaf}
+              </Leaf>
+            );
+          })}
         </div>
       </div>
     </div>
   );
+}
+
+interface PanelDrawn {
+  readonly surface: RefObject<HTMLElement | null>;
+  readonly held: RefObject<HTMLElement | null>;
+}
+
+function ownHeight(surface: HTMLElement): number {
+  const laidOut = surface.style.height;
+  surface.style.height = "";
+  const own = surface.offsetHeight;
+  surface.style.height = laidOut;
+  return own;
+}
+
+function hang({ surface, held }: PanelDrawn, { up, tall }: { readonly up: number; readonly tall: number }): void {
+  if (surface.current !== null && held.current !== null) {
+    surface.current.style.height = up > 0 ? `${tall}px` : "";
+    surface.current.style.transform = up > 0 ? `translateY(${-up}px)` : "";
+    held.current.style.transform = up > 0 ? `translateY(${up}px)` : "";
+  }
 }
 
 function Leaf({
@@ -75,7 +77,7 @@ function Leaf({
   readonly children: ReactNode;
 }) {
   const leaf = useRef<HTMLDivElement>(null);
-  useChanged(leaf, { look: "opacity", ...fades }, open, null);
+  useChanged(leaf, { look: "opacity", ...fades, there: null }, open);
   return (
     <div className={open ? "panel-leaf open" : "panel-leaf"} ref={leaf} inert={!open}>
       {children}

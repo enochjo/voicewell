@@ -1,11 +1,12 @@
 import { type RefObject, useEffectEvent, useLayoutEffect } from "react";
 
-export function useGrowsFrom(
-  circle: () => Element | null,
-  open: boolean,
-  room: RefObject<HTMLElement | null>,
-  card: RefObject<HTMLElement | null>,
-): void {
+interface GrowingCard {
+  readonly circle: () => Element | null;
+  readonly room: RefObject<HTMLElement | null>;
+  readonly card: RefObject<HTMLElement | null>;
+}
+
+export function useGrowsFrom({ circle, room, card }: GrowingCard, open: boolean): void {
   const grows = useEffectEvent((opens: boolean) => {
     const from = circle()?.getBoundingClientRect();
     if (from === undefined || room.current === null || card.current === null) {

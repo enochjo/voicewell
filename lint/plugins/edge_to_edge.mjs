@@ -30,19 +30,23 @@ const EDGE_TO_EDGE = [
   },
 ];
 
+function selectorOf(declaration) {
+  const selectors = [];
+  for (let at = declaration.parent; at !== undefined; at = at.parent) {
+    if (at.type === "rule") {
+      selectors.unshift(at.selector);
+    }
+  }
+  return selectors.join(" ");
+}
+
 export default stylelint.createPlugin("voicewell/edge-to-edge", () => (root, result) => {
   root.walkDecls((declaration) => {
     const rule = EDGE_TO_EDGE.find(({ property }) => property.test(declaration.prop));
     if (rule === undefined || rule.allowed(declaration.prop).test(declaration.value)) {
       return;
     }
-    const selectors = [];
-    for (let at = declaration.parent; at !== undefined; at = at.parent) {
-      if (at.type === "rule") {
-        selectors.unshift(at.selector);
-      }
-    }
-    const selector = selectors.join(" ");
+    const selector = selectorOf(declaration);
     if (!Object.hasOwn(rule.approved, selector)) {
       const message = rule.message(`${declaration.prop}: ${declaration.value}`, selector);
       stylelint.utils.report({ ruleName: "voicewell/edge-to-edge", result, node: declaration, message });

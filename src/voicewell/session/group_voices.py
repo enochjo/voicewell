@@ -1,6 +1,6 @@
 import asyncio
 import logging
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 
 from voicewell.session.transcript import TranscriptChange
 from voicewell.shared.clock import Clock
@@ -26,7 +26,7 @@ class GroupVoices:
         self._unsaved: dict[VoiceId, EnrolledVoice | None] = {}
         self._saving: asyncio.Task[None] | None = None
 
-    async def read(self) -> tuple[EnrolledVoice, ...] | None:
+    async def read(self) -> Sequence[EnrolledVoice] | None:
         voices = await self._front_desk.voices()
         if voices is None:
             log.error("The Group's Enrolled voices couldn't be read, so none is recognised or remembered")

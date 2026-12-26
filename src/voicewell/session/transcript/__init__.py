@@ -1,3 +1,4 @@
+from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -44,15 +45,22 @@ SHIPPED_SCORERS = read_any_version(LEARNED_NUMBERS.read_text(), Scorers)
 class Transcript:
     def __init__(
         self,
-        enrolled: tuple[EnrolledVoice, ...],
+        enrolled: Sequence[EnrolledVoice],
         entries: WordsAndLines,
         scorers: Scorers,
+        *,
         remembered: RememberedDecoding,
         watcher: Watcher[TranscriptEvent],
     ) -> None:
-        self._who = WhoSaidIt(enrolled, scorers.voice_decision, entries.turns_remembered_seconds, self._follow, watcher)
+        self._who = WhoSaidIt(
+            enrolled, scorers.voice_decision, entries.turns_remembered_seconds, follow=self._follow, watcher=watcher
+        )
         self._words = Words(
-            Decoder(entries, remembered), scorers.word_scorer, self._who, entries.line_pause_seconds, watcher
+            Decoder(entries, remembered),
+            scorers.word_scorer,
+            self._who,
+            line_pause_seconds=entries.line_pause_seconds,
+            watcher=watcher,
         )
         self._lines = Lines(entries, self._who, watcher)
         self._final_to = self._words.final_to
@@ -80,7 +88,10 @@ class Transcript:
         self._lines.follow(change)
 
     def _changed(self) -> TranscriptChange:
-        moved, lines = self._lines.changed()
-        names, keep, forget = self._who.changed()
+        lines = self._lines.changed()
+        names = self._who.names_changed()
+        enrolled = self._who.enrolled_changed()
         final_to, self._final_to = self._final_to, self._words.final_to
-        return TranscriptChange(names, moved, lines, self._words.heard_to, final_to, keep, forget)
+        return TranscriptChange(
+            names, lines.moved, lines.lines, self._words.heard_to, final_to, enrolled.keep, enrolled.forget
+        )

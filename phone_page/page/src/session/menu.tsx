@@ -1,4 +1,4 @@
-import { type ReactNode, type Ref, useId, useRef, useState } from "react";
+import { type Ref, useId, useRef, useState } from "react";
 import { creditsRow } from "../account/account";
 import type { PageHeld } from "../core/held";
 import { languageShown } from "../core/languages";
@@ -57,7 +57,7 @@ export function Menu({
   if (out && !lifted) {
     setLifted(true);
   }
-  const slides = useChanged(whole, { look: "transform", ...SLIDES }, stands, () => {
+  const there = () => {
     if (!out) {
       setLifted(false);
       gone();
@@ -65,25 +65,30 @@ export function Menu({
     if (stands === "leaves") {
       slidAway();
     }
-  });
+  };
+  const slides = useChanged(whole, { look: "transform", ...SLIDES, there }, stands);
   useWhileItStands(drawsInTo, tab, stands !== "leaves");
-  usePull(pullsOn, whole, tab, {
-    able: !under && stands !== "leaves",
-    out,
-    moved: (share, farEnough) => {
-      const width = whole.current?.offsetWidth ?? 0;
-      slides.at(`translateX(${(1 - share) * width}px)`);
-      dimming.at(share);
-      setLifted(true);
-      setPulledPast(farEnough);
+  usePull(
+    pullsOn,
+    { menu: whole, tab },
+    {
+      able: !under && stands !== "leaves",
+      out,
+      moved: (share, farEnough) => {
+        const width = whole.current?.offsetWidth ?? 0;
+        slides.at(`translateX(${(1 - share) * width}px)`);
+        dimming.at(share);
+        setLifted(true);
+        setPulledPast(farEnough);
+      },
+      letGo: (goesOut) => {
+        slides.letGo();
+        dimming.letGo();
+        setPulledPast(null);
+        happened({ kind: "menu_pulled", out: goesOut });
+      },
     },
-    letGo: (goesOut) => {
-      slides.letGo();
-      dimming.letGo();
-      setPulledPast(null);
-      happened({ kind: "menu_pulled", out: goesOut });
-    },
-  });
+  );
   if (menu === null) {
     return null;
   }
@@ -123,7 +128,7 @@ function MenuTab({
 }) {
   const { happened } = usePage();
   const arrow = useRef<HTMLSpanElement>(null);
-  useChanged(arrow, { look: "transform", ...TURNS }, pointsBack, null);
+  useChanged(arrow, { look: "transform", ...TURNS, there: null }, pointsBack);
   return (
     <button
       type="button"
@@ -162,9 +167,9 @@ function MenuCard({
   const half = () => (card.current?.offsetHeight ?? 0) / 2;
   useSent(
     () => [
-      [upper.current, -half(), null],
-      [held.current, -half(), null],
-      [lower.current, half(), null],
+      { part: upper.current, line: -half(), cuts: null },
+      { part: held.current, line: -half(), cuts: null },
+      { part: lower.current, line: half(), cuts: null },
     ],
     folds,
     null,
@@ -198,24 +203,34 @@ function rowOf(
   { speaks, micOn, micAsks }: MenuShown,
   { drawnFrom, now }: { readonly drawnFrom: PageHeld; readonly now: PageHeld },
 ): readonly RowShown<MenuRowShown["name"]>[] {
-  const row = (icon: ReactNode, label: string, end: ReactNode, opens: ReactNode) => [
-    { name, icon, label, danger: name === "end", end, opens, tapped },
+  const row = (drawn: Pick<RowShown<MenuRowShown["name"]>, "icon" | "label" | "end" | "opens">) => [
+    { ...drawn, name, danger: name === "end", tapped },
   ];
   switch (name) {
     case "language":
-      return row(<LanguageIcon />, "My language", speaks, <LanguageChoices page={drawnFrom} />);
+      return row({
+        icon: <LanguageIcon />,
+        label: "My language",
+        end: speaks,
+        opens: <LanguageChoices page={drawnFrom} />,
+      });
     case "mic":
       return micAsks === null
-        ? row(<MicIcon />, "Mic", <MicSwitch on={micOn} />, null)
-        : row(<MicIcon />, "Mic", "Off", <TurnOnMic asks={micAsks} />);
+        ? row({ icon: <MicIcon />, label: "Mic", end: <MicSwitch on={micOn} />, opens: null })
+        : row({ icon: <MicIcon />, label: "Mic", end: "Off", opens: <TurnOnMic asks={micAsks} /> });
     case "invite":
-      return row(<InviteIcon />, "Invite people", null, <InviteLink page={drawnFrom} />);
+      return row({ icon: <InviteIcon />, label: "Invite people", end: null, opens: <InviteLink page={drawnFrom} /> });
     case "credits":
       return creditsRow(now, tapped);
     case "end":
-      return row(<EndSessionIcon />, "End session", null, <EndSession />);
+      return row({ icon: <EndSessionIcon />, label: "End session", end: null, opens: <EndSession /> });
     case "member":
-      return row(<BecomeMemberIcon />, "Become a Member", null, <BecomeAMember page={drawnFrom} />);
+      return row({
+        icon: <BecomeMemberIcon />,
+        label: "Become a Member",
+        end: null,
+        opens: <BecomeAMember page={drawnFrom} />,
+      });
   }
 }
 

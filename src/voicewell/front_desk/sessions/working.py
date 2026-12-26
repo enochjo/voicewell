@@ -1,6 +1,6 @@
 import asyncio
 import logging
-from collections.abc import AsyncIterator, Callable, Coroutine
+from collections.abc import AsyncGenerator, Callable, Coroutine, Sequence
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from datetime import datetime, timedelta
@@ -31,7 +31,7 @@ class GivenToSessions:
 
 
 class Rentals:
-    def __init__(self, gpus: Gpus, cloudflare: Cloudflare, clock: Clock, given: GivenToSessions) -> None:
+    def __init__(self, gpus: Gpus, cloudflare: Cloudflare, clock: Clock, *, given: GivenToSessions) -> None:
         self._gpus = gpus
         self._cloudflare = cloudflare
         self._clock = clock
@@ -105,7 +105,7 @@ class Working:
         self._tasks: dict[SessionNumber, tuple[asyncio.Task[None], asyncio.Event]] = {}
 
     @asynccontextmanager
-    async def running(self) -> AsyncIterator[None]:
+    async def running(self) -> AsyncGenerator[None, None]:
         for session in self._kept.not_gone():
             self._see_through(session, self._look)
         sweeping = started(self._sweep_regularly())
@@ -204,6 +204,6 @@ class Working:
             await self._rentals.end_strays(self._no_sessions)
             await self._clock.sleep(_SWEPT_EVERY.total_seconds())
 
-    def _no_sessions(self, listed: list[str]) -> list[str]:
+    def _no_sessions(self, listed: Sequence[str]) -> list[str]:
         had = {session.name for session in self._kept.not_gone()}
         return [name for name in listed if name not in had]

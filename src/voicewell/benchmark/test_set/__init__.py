@@ -10,7 +10,7 @@ import soundfile
 
 from voicewell.benchmark.machine import Stopped
 from voicewell.benchmark.machine.remembered import written_whole
-from voicewell.played_table import SimulatedPhone
+from voicewell.played_table import MIC_RATE, SimulatedPhone
 from voicewell.shared.home_shelf import HomeShelf
 from voicewell.shared.languages import LANGUAGES
 
@@ -180,6 +180,7 @@ def _read(description: str, folder: Path) -> tuple[Clip, ...]:
                 phone["sha256"],
                 phone["taps_at_own_clock"],
                 SimulatedPhone(
+                    MIC_RATE,
                     clock_offset=phone["clock_offset"],
                     drift_ppm=phone["drift_ppm"],
                     round_trips=(phone["round_trips"][0], phone["round_trips"][1]),

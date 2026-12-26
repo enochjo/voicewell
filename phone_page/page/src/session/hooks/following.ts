@@ -11,8 +11,7 @@ type Follows = (session: HTMLElement, conversing: boolean, held: () => boolean) 
 export function useFollowing(
   follows: Follows,
   session: RefObject<HTMLElement | null>,
-  conversing: boolean,
-  held: boolean,
+  { conversing, held }: { readonly conversing: boolean; readonly held: boolean },
 ): () => void {
   const isHeld = useRef(held);
   const following = useRef<Following | null>(null);

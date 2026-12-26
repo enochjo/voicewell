@@ -36,7 +36,7 @@ def played_in_parallel[T](
     sentinels = {mine: each.sentinel for (mine, _), each in zip(ends, players, strict=True)}
 
     async def served() -> list[T]:
-        return await _Serving[T](names, sentinels, each_at_once, translator).every_played()
+        return await _Serving[T](names, sentinels, each_at_once=each_at_once, translator=translator).every_played()
 
     try:
         return asyncio.run(served())
@@ -51,7 +51,7 @@ def played_in_parallel[T](
 
 class _Serving[T]:
     def __init__(
-        self, names: Sequence[str], players: Mapping[_Player[T], int], each_at_once: int, translator: Translator
+        self, names: Sequence[str], players: Mapping[_Player[T], int], *, each_at_once: int, translator: Translator
     ) -> None:
         self._names = names
         self._players = players

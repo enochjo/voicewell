@@ -2,8 +2,9 @@ import asyncio
 import secrets
 from array import array
 from base64 import b64encode
-from collections.abc import AsyncIterator
+from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
+from dataclasses import dataclass
 
 import httpx2
 import websockets
@@ -39,6 +40,12 @@ _ASKS_AGAIN_AFTER_SECONDS = 0.2
 _SOUND = 3000
 
 
+@dataclass(frozen=True)
+class Started:
+    host_key: HostKey
+    guest_key: GuestKey
+
+
 class Someone:
     def __init__(self, address: str, *, name: str, clock: Clock) -> None:
         self._address = address
@@ -58,18 +65,18 @@ class Someone:
         assert isinstance(made, asks.GroupMade)
         return made.group
 
-    async def starts(self, group: Group) -> tuple[HostKey, YourSession]:
+    async def starts(self, group: Group) -> Started:
         key = HostKey(b64encode(secrets.token_bytes(asks.KEY_BYTES)).decode())
         started = await self._asks(asks.START_SESSION, asks.StartSession(self._sign_in, group.id, key))
         assert isinstance(started, YourSession)
-        return key, started
+        return Started(key, started.guest_key)
 
     async def becomes_a_member(self, guest_key: GuestKey) -> None:
         joined = await self._asks(asks.BECOME_A_MEMBER, asks.BecomeAMember(self._sign_in, guest_key))
         assert isinstance(joined, asks.BecameAMember)
 
     @asynccontextmanager
-    async def joins(self, key: str, *, language: str) -> AsyncIterator["InSession"]:
+    async def joins(self, key: str, *, language: str) -> AsyncGenerator["InSession", None]:
         while isinstance(on := await self._asks(asks.FOLLOW_START, asks.FollowStart(key)), OnItsWay):
             await self._clock.sleep(_ASKS_AGAIN_AFTER_SECONDS)
         assert isinstance(on, Ready), f"the session can't be joined: {on}"

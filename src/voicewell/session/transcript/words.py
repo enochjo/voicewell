@@ -13,7 +13,7 @@ from voicewell.session.transcript.events import CandidateWeighed, SpotWeighed, T
 from voicewell.session.transcript.who_said_it import Merged, Moved, WhoSaidIt
 from voicewell.session.transcript.word_scorer import HeardWord, Spot, WordScorerNumbers, spots_of, surest
 from voicewell.session.watcher import Watcher
-from voicewell.shared.languages import LANGUAGES
+from voicewell.shared.languages import BORROWED_SCRIPTS, LANGUAGES
 
 
 class FinalWord(NamedTuple):
@@ -43,6 +43,7 @@ class Words:
         decoder: Decoder,
         scorer: WordScorerNumbers,
         who: WhoSaidIt,
+        *,
         line_pause_seconds: float,
         watcher: Watcher[TranscriptEvent],
     ) -> None:
@@ -90,7 +91,7 @@ class Words:
 
     def _pick(self, beat: Beat) -> Picked:
         picked = Picked([], {})
-        weighed: list[HeardWord] = []
+        taken: list[HeardWord] = []
         final_to = self.final_to if self._phones else math.inf
         for voice, row in self._rows().items():
             for spot in spots_of(row):
@@ -99,25 +100,16 @@ class Words:
                     if late_for is None and (shown := self._shown(spot)) is not None:
                         picked.partial.setdefault(voice, []).append(_word(shown, beat))
                     continue
-                for heard in spot.heard:
-                    del self._heard[heard]
+                self._let_go_of(spot)
                 if late_for is not None:
-                    self._watcher.saw(
-                        WordDropped(
-                            surest(spot.heard), spot.start, spot.end, late_for.start, late_for.end, late_for.phone
-                        )
-                    )
+                    self._tell_dropped(spot, late_for)
                     continue
-                self._make_final(voice, spot)
-                shown = self._shown(spot)
-                if shown is not None:
+                taken += spot.heard
+                if (shown := self._made_final(voice, spot)) is not None:
                     picked.final.append(FinalWord(_word(shown, beat), voice))
-                if self._watcher.keeps:
-                    weighed += spot.heard
-                    self._tell_weighed(spot, shown)
         self._picks += 1
-        if weighed:
-            self._watcher.saw(WordsTaken(tuple(weighed)))
+        if taken:
+            self._watcher.saw(WordsTaken(tuple(taken)))
         picked.final.sort(key=lambda final: final.start)
         return picked
 
@@ -148,10 +140,23 @@ class Words:
         if shown is not None:
             self._who.tell_whose(shown)
 
-    def _make_final(self, voice: int, spot: Spot) -> None:
+    def _let_go_of(self, spot: Spot) -> None:
+        for heard in spot.heard:
+            del self._heard[heard]
+
+    def _tell_dropped(self, spot: Spot, late_for: _FinalSpot) -> None:
+        self._watcher.saw(
+            WordDropped(surest(spot.heard), spot.start, spot.end, late_for.start, late_for.end, late_for.phone)
+        )
+
+    def _made_final(self, voice: int, spot: Spot) -> HeardWord | None:
         made = _FinalSpot(spot.start, spot.end, surest(spot.heard).phone, self._picks)
         bisect.insort(self._final_spots[voice], made)
         self._longest_spot = max(self._longest_spot, spot.end - spot.start)
+        shown = self._shown(spot)
+        if self._watcher.keeps:
+            self._tell_weighed(spot, shown)
+        return shown
 
     def _final_already(self, voice: int, spot: Spot) -> _FinalSpot | None:
         arrived = min(self._heard[heard] for heard in spot.heard)
@@ -184,5 +189,5 @@ def _word(shown: HeardWord, beat: Beat) -> Word:
 def _written_in(source_languages: frozenset[str]) -> regex.Pattern[str]:
     scripts = {"Zyyy", "Zinh"}
     for code in source_languages:
-        scripts.update(LANGUAGES[code].scripts, LANGUAGES[code].borrows)
+        scripts.update(LANGUAGES[code].scripts, BORROWED_SCRIPTS.get(code, ()))
     return regex.compile("[" + "".join(rf"\p{{sc={script}}}" for script in sorted(scripts)) + "]*")

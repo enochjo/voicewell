@@ -19,9 +19,17 @@ interface Held {
   readonly close: () => void;
 }
 
-export function phoneConnections(happened: Happened): PhoneConnections {
+interface HeldConnections extends Pick<PhoneConnections, "send" | "letGo"> {
+  readonly hold: (connection: Connection, its: Held) => void;
+  readonly whileHeld: <Given>(
+    connection: Connection,
+    its: Held,
+    then: (given: Given) => void,
+  ) => (given: Given) => void;
+}
+
+function heldConnections(happened: Happened): HeldConnections {
   const held = new Map<Connection, Held>();
-  const { now, after } = clock;
 
   function hold(connection: Connection, its: Held): void {
     held.set(connection, its);
@@ -39,6 +47,26 @@ export function phoneConnections(happened: Happened): PhoneConnections {
     };
   }
 
+  return {
+    hold,
+    whileHeld,
+    send: (connection, data) => {
+      const socket = held.get(connection)?.socket;
+      if (!socket) {
+        throw new Error(`The page sent on its ${connection} connection, which it doesn't hold open`);
+      }
+      socket.send(data);
+    },
+    letGo: (connection) => {
+      held.get(connection)?.close();
+      held.delete(connection);
+    },
+  };
+}
+
+export function phoneConnections(happened: Happened): PhoneConnections {
+  const { hold, whileHeld, send, letGo } = heldConnections(happened);
+  const { now, after } = clock;
   return {
     connect: ({ connection, address, first }) => {
       const socket = new WebSocket(address);
@@ -89,22 +117,13 @@ export function phoneConnections(happened: Happened): PhoneConnections {
           );
         }),
         whileHeld(connection, opening, (failure) => {
-          held.delete(connection);
+          letGo(connection);
           happened({ kind: "recorder_failed", why: failure instanceof MicNotAllowed ? "not_allowed" : "failed" });
         }),
       );
     },
-    send: (connection, data) => {
-      const socket = held.get(connection)?.socket;
-      if (!socket) {
-        throw new Error(`The page sent on its ${connection} connection, which it doesn't hold open`);
-      }
-      socket.send(data);
-    },
-    letGo: (connection) => {
-      held.get(connection)?.close();
-      held.delete(connection);
-    },
+    send,
+    letGo,
   };
 }
 

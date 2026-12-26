@@ -17,7 +17,7 @@ export function receiptShown(receipt: Receipt, { zone, momentWritten }: TimeShow
   const { started_at, ended_at, start_up_minutes, session_minutes, input_tokens, output_tokens } = receipt;
   return {
     ...receipt,
-    when: whenShown(momentWritten(started_at), momentWritten(ended_at), zone),
+    when: whenShown({ from: momentWritten(started_at), to: momentWritten(ended_at) }, zone),
     startUp: `Start-up, ${start_up_minutes} min`,
     session: `Session, ${session_minutes} min`,
     tokensIn: counted.format(input_tokens),
@@ -27,7 +27,7 @@ export function receiptShown(receipt: Receipt, { zone, momentWritten }: TimeShow
 
 const counted = new Intl.NumberFormat("en-US");
 
-function whenShown(from: number, to: number, timeZone: string): string {
+function whenShown({ from, to }: { readonly from: number; readonly to: number }, timeZone: string): string {
   const day = new Intl.DateTimeFormat("en-US", { timeZone });
   const time = new Intl.DateTimeFormat("en-US", { hour: "numeric", minute: "2-digit", timeZone });
   const oneDay = day.format(from) === day.format(to);

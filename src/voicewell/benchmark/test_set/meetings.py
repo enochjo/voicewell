@@ -1,6 +1,6 @@
 import re
 import zipfile
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 from xml.etree import ElementTree as ET
@@ -49,9 +49,22 @@ class Placed:
         return self.at_s + self.stretch.end_s - self.stretch.start_s
 
 
-def read_ami(
-    folder: Path, meetings: tuple[str, ...], language: str
-) -> tuple[dict[str, list[Stretch]], Callable[[Stretch], Sound]]:
+@dataclass(frozen=True)
+class Ami:
+    folder: Path
+    stretches: Mapping[str, Sequence[Stretch]]
+
+    def speech(self, stretch: Stretch) -> Sound:
+        samples, _ = soundfile.read(
+            self.folder / "audio" / f"{stretch.headset}.wav",
+            start=round(stretch.start_s * SOURCE_RATE),
+            stop=round(stretch.end_s * SOURCE_RATE),
+            dtype="float64",
+        )
+        return np.asarray(samples)
+
+
+def read_ami(folder: Path, meetings: tuple[str, ...], language: str) -> Ami:
     theirs: dict[str, list[Stretch]] = {}
     with zipfile.ZipFile(folder / _ANNOTATIONS) as annotations:
         listed = ET.fromstring(annotations.read("corpusResources/meetings.xml"))
@@ -66,17 +79,7 @@ def read_ami(
                     annotations, f"{name}.{listed_speaker.get('nxt_agent')}", speaker=speaker, language=language
                 )
                 theirs.setdefault(speaker, []).extend(Stretch(speaker, name, turn, headset) for turn in turns)
-
-    def speech(stretch: Stretch) -> Sound:
-        samples, _ = soundfile.read(
-            folder / "audio" / f"{stretch.headset}.wav",
-            start=round(stretch.start_s * SOURCE_RATE),
-            stop=round(stretch.end_s * SOURCE_RATE),
-            dtype="float64",
-        )
-        return np.asarray(samples)
-
-    return theirs, speech
+    return Ami(folder, theirs)
 
 
 def _ami_turns(annotations: zipfile.ZipFile, agent: str, *, speaker: str, language: str) -> list[Turn]:
@@ -104,6 +107,7 @@ def _ami_turns(annotations: zipfile.ZipFile, agent: str, *, speaker: str, langua
 def in_real_order(
     rng: np.random.Generator,
     theirs: Mapping[str, Sequence[Stretch]],
+    *,
     meeting: str,
     people: Sequence[str],
     clip_seconds: float,
@@ -121,7 +125,7 @@ def in_real_order(
     ]
     draws = rng.uniform(size=len(said))
 
-    def worth(plan: list[Placed]) -> float:
+    def worth(plan: Sequence[Placed]) -> float:
         turns = [sum(p.stretch.speaker == speaker for p in plan) for speaker in people]
         over = sum(
             max(0.0, min(p.stretch.end_s, other.end_s) - max(p.stretch.start_s, other.start_s))
@@ -134,7 +138,7 @@ def in_real_order(
     return max(plans, key=worth)
 
 
-def _laid(said: list[Stretch], draws: npt.NDArray[np.float64], clip_seconds: float) -> list[Placed]:
+def _laid(said: Sequence[Stretch], draws: npt.NDArray[np.float64], clip_seconds: float) -> list[Placed]:
     plan: list[Placed] = []
     cut = 0.0
     for stretch, draw in zip(said, draws, strict=True):

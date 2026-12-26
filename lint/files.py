@@ -3,7 +3,7 @@ import subprocess
 from pathlib import Path, PurePath
 
 TOP = Path(__file__).resolve().parent.parent
-_LOCK_FILES = {"uv.lock", "package-lock.json"}
+_LOCK_FILES = frozenset({"uv.lock", "package-lock.json"})
 
 
 def listed() -> list[PurePath]:

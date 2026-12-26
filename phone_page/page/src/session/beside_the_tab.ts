@@ -9,14 +9,27 @@ const STILL_FOR_SECONDS = 0.1;
 const NEARLY_THERE = 0.001;
 const NEARLY_STILL = 0.01;
 
-interface Nearing {
+interface CircledBubble {
   readonly bubble: Element;
   readonly circleMiddle: () => number;
-  readonly draw: (nearness: number) => void;
-  onScreen: boolean;
-  away: number;
-  nearness: number;
-  speed: number;
+}
+
+interface Motion {
+  readonly nearness: number;
+  readonly speed: number;
+}
+
+interface Frame {
+  readonly passed: number;
+  readonly settles: number;
+}
+
+interface Nearing {
+  readonly motion: () => Motion;
+  readonly seen: (onScreen: boolean) => void;
+  readonly mayMove: () => boolean;
+  readonly hasMoved: (tabAt: number | null) => boolean;
+  readonly hasNeared: (frame: Frame) => boolean;
 }
 
 interface Tab {
@@ -25,7 +38,7 @@ interface Tab {
 }
 
 const bubbles = new Map<Element, Nearing>();
-const leftAt = new WeakMap<Element, { readonly nearness: number; readonly speed: number }>();
+const leftAt = new WeakMap<Element, Motion>();
 let tab: Tab | null = null;
 let stopFrames: (() => void) | null = null;
 let last = 0;
@@ -34,10 +47,7 @@ let movedAt = 0;
 export function drawsInTo(element: HTMLElement): () => void {
   const screen = new IntersectionObserver((seen) => {
     for (const { target, isIntersecting } of seen) {
-      const one = bubbles.get(target);
-      if (one !== undefined) {
-        one.onScreen = isIntersecting;
-      }
+      bubbles.get(target)?.seen(isIntersecting);
     }
     wake();
   });
@@ -56,7 +66,7 @@ export function drawsInTo(element: HTMLElement): () => void {
     screen.disconnect();
     tab = null;
     for (const one of bubbles.values()) {
-      one.onScreen = false;
+      one.seen(false);
     }
     wake();
   };
@@ -71,16 +81,42 @@ export function movesPastTheTab(conversation: HTMLElement): () => void {
 }
 
 export function whenItNears(bubble: Element, circleMiddle: () => number, draw: (nearness: number) => void): () => void {
-  const stands = { bubble, circleMiddle };
-  const moving = leftAt.get(bubble) ?? { nearness: nearnessAt(awayFrom(tabsMiddle(), stands)), speed: 0 };
-  const one = { ...stands, ...moving, draw, onScreen: false, away: 0 };
+  const one = nearing({ bubble, circleMiddle }, draw);
   bubbles.set(bubble, one);
   tab?.screen.observe(bubble);
-  draw(one.nearness);
+  draw(one.motion().nearness);
   return () => {
     tab?.screen.unobserve(bubble);
     bubbles.delete(bubble);
-    leftAt.set(bubble, { nearness: one.nearness, speed: one.speed });
+    leftAt.set(bubble, one.motion());
+  };
+}
+
+function nearing(circled: CircledBubble, draw: (nearness: number) => void): Nearing {
+  let motion = leftAt.get(circled.bubble) ?? { nearness: nearnessAt(awayFrom(tabsMiddle(), circled)), speed: 0 };
+  let onScreen = false;
+  let away = 0;
+  let to = motion.nearness;
+  return {
+    motion: () => motion,
+    seen: (now) => {
+      onScreen = now;
+    },
+    mayMove: () => onScreen || motion.nearness !== 0,
+    hasMoved: (tabAt) => {
+      const was = away;
+      away = awayFrom(tabAt, circled);
+      to = nearnessAt(away);
+      return away !== was;
+    },
+    hasNeared: (frame) => {
+      if (motion.nearness === to && motion.speed === 0) {
+        return false;
+      }
+      motion = followed(motion, to, frame);
+      draw(motion.nearness);
+      return true;
+    },
   };
 }
 
@@ -96,23 +132,12 @@ function framed(now: number): void {
   const passed = Math.min(LONGEST_FRAME, Math.max(0, now - last));
   last = now;
   const middle = tabsMiddle();
-  const near = [...bubbles.values()].filter(({ onScreen, nearness }) => onScreen || nearness !== 0);
-  const settles = motionTime("--motion-nears");
-  const goes = near.map((one) => {
-    const away = awayFrom(middle, one);
-    const moved = away !== one.away;
-    one.away = away;
-    return { one, to: nearnessAt(away), moved };
-  });
-  for (const { one, to, moved } of goes) {
-    const isNearing = one.nearness !== to || one.speed !== 0;
-    if (isNearing) {
-      follow(one, to, { passed, settles });
-      one.draw(one.nearness);
-    }
-    if (isNearing || moved) {
-      movedAt = now;
-    }
+  const near = [...bubbles.values()].filter((one) => one.mayMove());
+  const frame = { passed, settles: motionTime("--motion-nears") };
+  const moved = near.map((one) => one.hasMoved(middle));
+  const neared = near.map((one) => one.hasNeared(frame));
+  if (moved.includes(true) || neared.includes(true)) {
+    movedAt = now;
   }
   if (now - movedAt > STILL_FOR_SECONDS) {
     stopFrames?.();
@@ -128,7 +153,7 @@ function tabsMiddle(): number | null {
   return top + height / 2;
 }
 
-const awayFrom = (middle: number | null, { bubble, circleMiddle }: Pick<Nearing, "bubble" | "circleMiddle">) =>
+const awayFrom = (middle: number | null, { bubble, circleMiddle }: CircledBubble) =>
   middle === null ? Number.POSITIVE_INFINITY : Math.abs(bubble.getBoundingClientRect().top + circleMiddle() - middle);
 
 function nearnessAt(away: number): number {
@@ -136,20 +161,13 @@ function nearnessAt(away: number): number {
   return eased((reach - away) / (reach - tokenNumber("--near-wholly")));
 }
 
-function follow(
-  one: Nearing,
-  to: number,
-  { passed, settles }: { readonly passed: number; readonly settles: number },
-): void {
-  const off = one.nearness - to;
+function followed(was: Motion, to: number, { passed, settles }: Frame): Motion {
+  const off = was.nearness - to;
   const rate = settles === 0 ? 0 : 1 / settles;
-  const heading = one.speed + rate * off;
+  const heading = was.speed + rate * off;
   const left = Math.exp(-rate * passed);
   const nowOff = (off + heading * passed) * left;
-  one.speed = (one.speed - rate * heading * passed) * left;
-  one.nearness = held(to + nowOff);
-  if (settles === 0 || (Math.abs(nowOff) < NEARLY_THERE && Math.abs(one.speed) < NEARLY_STILL)) {
-    one.nearness = to;
-    one.speed = 0;
-  }
+  const speed = (was.speed - rate * heading * passed) * left;
+  const isThere = settles === 0 || (Math.abs(nowOff) < NEARLY_THERE && Math.abs(speed) < NEARLY_STILL);
+  return isThere ? { nearness: to, speed: 0 } : { nearness: held(to + nowOff), speed };
 }

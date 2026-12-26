@@ -3,6 +3,7 @@ import { type Look, lookOf, type Timed } from "./looks";
 
 interface LookChange extends Timed {
   readonly look: Look;
+  readonly there: (() => void) | null;
 }
 
 interface Holding {
@@ -12,11 +13,10 @@ interface Holding {
 
 export function useChanged(
   element: RefObject<HTMLElement | null>,
-  { look, plays }: LookChange,
+  { look, plays, there }: LookChange,
   drawnAs: string | number | boolean,
-  there: (() => void) | null,
 ): Holding {
-  const isHeld = useRef(false);
+  const isHeld = useRef<boolean>(false);
   const lastDrawnAs = useRef(drawnAs);
   const goes = (from: string | null) => {
     const drawn = element.current;

@@ -1,7 +1,8 @@
 import enum
 import uuid
 from collections.abc import Iterable, Mapping, Sequence
-from dataclasses import dataclass, field, replace
+from dataclasses import dataclass, replace
+from typing import Self
 
 import numpy as np
 
@@ -11,6 +12,18 @@ from voicewell.shared.desk_link import EnrolledVoice, VoiceId
 
 _SEEDED_SECONDS = 10.0
 _UPDATING_LINE = 0.63
+
+
+@dataclass(frozen=True)
+class Merge:
+    merged: int
+    into: int
+
+
+@dataclass(frozen=True)
+class EnrolledChanged:
+    keep: tuple[EnrolledVoice, ...]
+    forget: tuple[VoiceId, ...]
 
 
 class Voices:
@@ -33,23 +46,22 @@ class Voices:
         return self._made
 
     def join(self, local: LocalSpeaker) -> "Answer":
-        voice, chance = self._likeliest(local)
-        return self._put(local, voice, chance)
+        return self._put(local, self._likeliest(local))
 
     def revisit(self, local: LocalSpeaker) -> "Answer | None":
         was = local.voice
         assert was is not None, "a Local speaker is revisited once in a voice"
         alone = self._voices[was].heard_without(local) is None
-        voice, chance = self._likeliest(local)
-        if voice == was or (voice is None and alone):
+        likeliest = self._likeliest(local)
+        if likeliest.voice == was or (likeliest.voice is None and alone):
             return None
-        self._voices[was].locals.remove(local)
-        answer = self._put(local, voice, chance)
+        self._voices[was].remove(local)
+        answer = self._put(local, likeliest)
         if alone:
             self._merge(was, into=answer.voice)
         return answer
 
-    def _likeliest(self, local: LocalSpeaker) -> tuple[int | None, float]:
+    def _likeliest(self, local: LocalSpeaker) -> "_Likeliest":
         against = [
             (voice, heard)
             for voice, one in self._voices.items()
@@ -59,11 +71,12 @@ class Voices:
         against.sort(key=lambda one: one[0] == local.voice)
         chances = self._decision.chances(local.pooled, dict(against))
         likeliest = max(chances, key=chances.__getitem__)
-        return likeliest, chances[likeliest]
+        return _Likeliest(likeliest, chances[likeliest])
 
-    def _put(self, local: LocalSpeaker, voice: int | None, chance: float) -> "Answer":
-        answer = Answer(self._new(None) if voice is None else voice, voice is None, chance)
-        self._voices[answer.voice].locals.append(local)
+    def _put(self, local: LocalSpeaker, likeliest: "_Likeliest") -> "Answer":
+        made = likeliest.voice is None
+        answer = Answer(self._new(None) if likeliest.voice is None else likeliest.voice, made, likeliest.chance)
+        self._voices[answer.voice].add(local)
         local.voice = answer.voice
         return answer
 
@@ -80,14 +93,14 @@ class Voices:
     def __contains__(self, voice: int) -> bool:
         return voice in self._voices
 
-    def name(self, voice: int, name: str, *, remember: bool) -> list[tuple[int, int]]:
+    def name(self, voice: int, name: str, *, remember: bool) -> list[Merge]:
         if not name.strip():
             return []
-        merges: list[tuple[int, int]] = []
+        merges: list[Merge] = []
         same = [one for one, given in self._names.items() if one != voice and _compared(given.text) == _compared(name)]
         for other in same:
             merges.append(self._merged(voice, other=other))
-            voice = merges[-1][1]
+            voice = merges[-1].into
         kept_as = self._names[voice].kept_as if voice in self._names else None
         if not remember:
             self._names[voice] = _Name(name.strip(), _Refreshes.NEVER, kept_as)
@@ -107,31 +120,40 @@ class Voices:
         was = next((name for name, kept in self._kept.items() if kept.id == voice_id), None)
         if was is None:
             return
-        del self._kept[was]
-        given = self._enrolled.pop(was, None)
-        holding = [number for number, name in self._names.items() if name.kept_as == was]
         if voice is None:
-            for number in holding:
-                if not self._voices[number].locals:
-                    del self._voices[number], self._names[number]
-                else:
-                    self._names[number] = replace(self._names[number], refreshes=_Refreshes.NEVER, kept_as=None)
-            return
+            self._forget(was)
+        else:
+            self._change(was, voice)
+
+    def _forget(self, kept_as: str) -> None:
+        del self._kept[kept_as]
+        self._enrolled.pop(kept_as, None)
+        for number in self._holding(kept_as):
+            if self._voices[number].locals:
+                self._names[number] = replace(self._names[number], refreshes=_Refreshes.NEVER, kept_as=None)
+            else:
+                del self._voices[number], self._names[number]
+
+    def _change(self, kept_as: str, voice: EnrolledVoice) -> None:
+        del self._kept[kept_as]
         self._kept[_compared(voice.name)] = voice
-        if given is not None:
+        if self._enrolled.pop(kept_as, None) is not None:
             self._enrolled[_compared(voice.name)] = voice
-        for number in holding:
+        for number in self._holding(kept_as):
             name = self._names[number]
-            text = voice.name if _compared(name.text) == was else name.text
+            text = voice.name if _compared(name.text) == kept_as else name.text
             self._names[number] = replace(name, text=text, kept_as=_compared(voice.name))
+
+    def _holding(self, kept_as: str) -> list[int]:
+        return [number for number, name in self._names.items() if name.kept_as == kept_as]
 
     def named(self) -> Mapping[int, str]:
         return {voice: name.text for voice, name in self._names.items()}
 
-    def enrolled_changed(self) -> tuple[tuple[EnrolledVoice, ...], tuple[VoiceId, ...]]:
+    def enrolled_changed(self) -> EnrolledChanged:
         self._refresh()
         given, self._given = self._given, {voice.id: voice for voice in self._kept.values()}
-        return (
+        return EnrolledChanged(
             tuple(voice for voice in self._given.values() if given.get(voice.id) != voice),
             tuple(voice_id for voice_id in given if voice_id not in self._given),
         )
@@ -154,11 +176,11 @@ class Voices:
             voice_id = VoiceId(uuid.uuid4().hex) if kept is None else kept.id
             self._kept[_compared(name.text)] = EnrolledVoice(voice_id, name.text, tuple(pooled.tolist()))
 
-    def _merged(self, one: int, *, other: int) -> tuple[int, int]:
+    def _merged(self, one: int, *, other: int) -> Merge:
         mine, theirs = self._voices[one].all_seconds, self._voices[other].all_seconds
         merged, into = (one, other) if mine < theirs or (mine == theirs and one > other) else (other, one)
         self._merge(merged, into=into)
-        return merged, into
+        return Merge(merged, into)
 
     def _merge(self, merged: int, *, into: int) -> None:
         for local in self._voices[merged].locals:
@@ -181,34 +203,50 @@ class _Name:
     kept_as: str | None
 
 
-@dataclass
 class _PooledVoice:
-    seed: Pooled | None
-    locals: list[LocalSpeaker] = field(default_factory=list)
+    def __init__(self, seed: Pooled | None) -> None:
+        self._seed = seed
+        self._locals: list[LocalSpeaker] = []
+
+    @property
+    def locals(self) -> Sequence[LocalSpeaker]:
+        return self._locals
 
     @property
     def all_seconds(self) -> float:
-        return sum(local.pooled.seconds for local in self.locals) + (0.0 if self.seed is None else self.seed.seconds)
+        return sum(local.pooled.seconds for local in self._locals) + (0.0 if self._seed is None else self._seed.seconds)
 
     def speech(self) -> Vector | None:
-        return Pooled.together(local.pooled for local in self.locals).summed if self.locals else None
+        return Pooled.together(local.pooled for local in self._locals).summed if self._locals else None
 
     def heard(self) -> Pooled | None:
-        return self._with_the_seed(self.locals)
+        return self._with_the_seed(self._locals)
 
     def heard_without(self, one: LocalSpeaker) -> Pooled | None:
-        return self._with_the_seed(local for local in self.locals if local is not one)
+        return self._with_the_seed(local for local in self._locals if local is not one)
 
-    def _with_the_seed(self, locals: Iterable[LocalSpeaker]) -> Pooled | None:
-        parts = [local.pooled for local in locals]
-        if self.seed is not None:
-            parts.append(self.seed)
+    def _with_the_seed(self, heard: Iterable[LocalSpeaker]) -> Pooled | None:
+        parts = [local.pooled for local in heard]
+        if self._seed is not None:
+            parts.append(self._seed)
         return Pooled.together(parts) if parts else None
 
-    def take(self, other: "_PooledVoice") -> None:
-        self.locals += other.locals
-        if other.seed is not None:
-            self.seed = other.seed if self.seed is None else Pooled.together([self.seed, other.seed])
+    def add(self, local: LocalSpeaker) -> None:
+        self._locals.append(local)
+
+    def remove(self, local: LocalSpeaker) -> None:
+        self._locals.remove(local)
+
+    def take(self, other: Self) -> None:
+        self._locals += other._locals
+        if other._seed is not None:
+            self._seed = other._seed if self._seed is None else Pooled.together([self._seed, other._seed])
+
+
+@dataclass(frozen=True)
+class _Likeliest:
+    voice: int | None
+    chance: float
 
 
 @dataclass(frozen=True)

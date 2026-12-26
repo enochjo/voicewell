@@ -2,6 +2,13 @@ import { INK, MUTED, RULE, STATUS_COLOUR } from "./looks";
 import { clipsByCondition, type Status, statusesOf } from "./run_shown";
 import type { ViewedClip, ViewedRun } from "./viewed_run";
 
+const STATUS_BUTTON: Readonly<Record<Status, { readonly said: string; readonly flex: number }>> = {
+  new: { said: "new", flex: 1 },
+  "still there": { said: "still there", flex: 1.6 },
+  fixed: { said: "fixed", flex: 1 },
+  found: { said: "found, with no last run", flex: 1 },
+};
+
 export function StatusFilter({
   run,
   showing,
@@ -11,51 +18,73 @@ export function StatusFilter({
   readonly showing: ReadonlySet<Status>;
   readonly setShowing: (showing: ReadonlySet<Status>) => void;
 }) {
-  const countOf = (status: Status) => run.errors.filter((error) => error.status === status).length;
+  const toggle = (status: Status) => {
+    const next = new Set(showing);
+    if (!next.delete(status)) {
+      next.add(status);
+    }
+    setShowing(next);
+  };
   return (
     <div style={{ display: "flex", gap: 6, alignItems: "center", height: "100%" }}>
-      {statusesOf(run).map((status) => {
-        const on = showing.has(status);
-        const colour = STATUS_COLOUR[status];
-        return (
-          <button
-            key={status}
-            type="button"
-            aria-pressed={on}
-            title={on ? `Hide the ${status} Errors` : `Show the ${status} Errors`}
-            onClick={() => {
-              const next = new Set(showing);
-              if (!next.delete(status)) {
-                next.add(status);
-              }
-              setShowing(next);
-            }}
-            style={{
-              flex: status === "still there" ? 1.6 : 1,
-              height: 30,
-              display: "inline-flex",
-              alignItems: "center",
-              justifyContent: "center",
-              gap: 6,
-              padding: "0 8px",
-              borderRadius: 8,
-              border: `1px solid ${on ? `${colour}55` : RULE}`,
-              background: on ? `${colour}14` : "#fff",
-              color: on ? INK : "#9ca3af",
-              font: "inherit",
-              fontSize: 13,
-              cursor: "pointer",
-              whiteSpace: "nowrap",
-              transition: "background 150ms, border-color 150ms, color 150ms",
-            }}
-          >
-            <span style={{ width: 8, height: 8, borderRadius: 4, background: on ? colour : "#d1d5db" }} />
-            <b style={{ fontVariantNumeric: "tabular-nums" }}>{countOf(status)}</b>
-            <span>{status === "found" ? "found, with no last run" : status}</span>
-          </button>
-        );
-      })}
+      {statusesOf(run).map((status) => (
+        <StatusButton
+          key={status}
+          status={status}
+          count={run.errors.filter((error) => error.status === status).length}
+          on={showing.has(status)}
+          toggle={() => toggle(status)}
+        />
+      ))}
     </div>
+  );
+}
+
+function StatusButton({
+  status,
+  count,
+  on,
+  toggle,
+}: {
+  readonly status: Status;
+  readonly count: number;
+  readonly on: boolean;
+  readonly toggle: () => void;
+}) {
+  const { said, flex } = STATUS_BUTTON[status];
+  const colour = STATUS_COLOUR[status];
+  const look = on
+    ? { edge: `${colour}55`, background: `${colour}14`, words: INK, dot: colour }
+    : { edge: RULE, background: "#fff", words: "#9ca3af", dot: "#d1d5db" };
+  return (
+    <button
+      type="button"
+      aria-pressed={on}
+      title={on ? `Hide the ${status} Errors` : `Show the ${status} Errors`}
+      onClick={toggle}
+      style={{
+        flex,
+        height: 30,
+        display: "inline-flex",
+        alignItems: "center",
+        justifyContent: "center",
+        gap: 6,
+        padding: "0 8px",
+        borderRadius: 8,
+        border: `1px solid ${look.edge}`,
+        background: look.background,
+        color: look.words,
+        font: "inherit",
+        fontSize: 13,
+        cursor: "pointer",
+        whiteSpace: "nowrap",
+        transition: "background 150ms, border-color 150ms, color 150ms",
+      }}
+    >
+      <span style={{ width: 8, height: 8, borderRadius: 4, background: look.dot }} />
+      <b style={{ fontVariantNumeric: "tabular-nums" }}>{count}</b>
+      <span>{said}</span>
+    </button>
   );
 }
 

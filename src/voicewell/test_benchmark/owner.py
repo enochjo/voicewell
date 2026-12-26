@@ -4,7 +4,7 @@ import io
 import json
 import re
 import wave
-from collections.abc import Callable, Iterable, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import timedelta
 from functools import cache
@@ -20,10 +20,11 @@ from voicewell.benchmark.machine import Machine
 from voicewell.benchmark.parts.translation.quality_estimator.fake import FakeQualityEstimator
 from voicewell.benchmark.run import PlayedOn
 from voicewell.benchmark.stored_outputs.on_the_gpu import HearingOrder, heard_on_the_gpu
+from voicewell.benchmark.stored_outputs.renting_gpus import Renting
 from voicewell.benchmark.test_set import ClipPhone, ComposedClip, KeptTestSets, Turn, Word
 from voicewell.gpus import Gpus
 from voicewell.gpus.runpod.fake import FakeGpu, FakeRunPod
-from voicewell.played_table import SimulatedPhone
+from voicewell.played_table import IN_STEP
 from voicewell.session.bubbles.translator.fake import FakeTranslator
 from voicewell.session.config import SHIPPED_CONFIG
 from voicewell.session.hearing.build import BUILDS
@@ -38,7 +39,11 @@ TO_KOREAN = ("translation", "eng_Latn→kor_Hang")
 PHONES = ("phone-1", "phone-2")
 
 
-SECRETS = {"TIGRIS_HOME_BUCKET": "bucket", "TIGRIS_HOME_KEY_ID": "id", "TIGRIS_HOME_SECRET": "secret"}
+_SECRETS: Mapping[str, str] = {
+    "TIGRIS_HOME_BUCKET": "bucket",
+    "TIGRIS_HOME_KEY_ID": "id",
+    "TIGRIS_HOME_SECRET": "secret",
+}
 
 
 @dataclass(frozen=True)
@@ -89,7 +94,7 @@ def silent(name: str, seconds: float) -> Tiny:
 
 def composed(name: str, turns: Iterable[Turn], recordings: Iterable[tuple[str, bytes]]) -> ComposedClip:
     phones = tuple(
-        (ClipPhone(phone, f"{name}/{phone}.flac", hashlib.sha256(sound).hexdigest(), 0.0, SimulatedPhone()), sound)
+        (ClipPhone(phone, f"{name}/{phone}.flac", hashlib.sha256(sound).hexdigest(), 0.0, IN_STEP), sound)
         for phone, sound in recordings
     )
     turns = tuple(turns)
@@ -111,7 +116,7 @@ class Owner:
             material=folder / "material",
             translator=lambda entries: self._reached_haiku(FakeTranslator(self.clock, 0, model=entries.model)),
             quality_estimator=self.estimator,
-            gpus=lambda: (Gpus(self.runpod, self.clock), SECRETS),
+            renting=lambda: Renting(Gpus(self.runpod, self.clock), _SECRETS),
             code=lambda: PlayedOn("abc1234", unsaved_changes=False),
             learned_numbers=folder / "learned_numbers.json",
             show=self._shown.append,
@@ -144,7 +149,7 @@ class Owner:
             heard.append(next(names))
             return FakeListener(self._clips[heard[-1]].heard, BUILDS)
 
-        heard_on_the_gpu(read_settings(gpu.settings, HearingOrder), self._test_sets(gpu.id), listener, self.clock)
+        heard_on_the_gpu(read_settings(gpu.settings, HearingOrder), self._test_sets(gpu.id), listener, clock=self.clock)
         assert self.clock.now() < gpu.stop_at, "RunPod stopped it first, and still bills for it"
         self.runpod.exits(gpu)
         return heard
@@ -199,13 +204,13 @@ class Run:
     @property
     def conditions(self) -> dict[str, "Condition"]:
         conditions = json.loads((self.folder / "results.json").read_text())["conditions"]
-        return {each.pop("condition"): Condition(each.pop("clips"), each) for each in conditions}
+        return {each.pop("condition"): Condition(tuple(each.pop("clips")), each) for each in conditions}
 
 
 @dataclass(frozen=True)
 class Condition:
-    clips: list[dict[str, float]]
-    figures: dict[str, dict[str, float | None]]
+    clips: tuple[Mapping[str, float], ...]
+    figures: Mapping[str, Mapping[str, float | None]]
 
 
 def heard(folder: Path, *clips: Tiny) -> Owner:

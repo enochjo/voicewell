@@ -1,7 +1,7 @@
 import ast
 import re
 import sys
-from collections.abc import Iterator
+from collections.abc import Iterator, Mapping
 
 from checkout import ROOT
 
@@ -13,7 +13,7 @@ _PAGE = ROOT / "phone_page/page/about/index.html"
 _SESSION = ROOT / "src/voicewell/session"
 _CREDITED = re.compile(r'href="https://huggingface\.co/([^"]+)"')
 _SENT_WITH_SPEECH = re.compile(r"what was said in the ([a-z ]+) before")
-_SECONDS_IN = {
+_SECONDS_IN: Mapping[str, float] = {
     "minute": 60.0,
     "two minutes": 120.0,
     "three minutes": 180.0,

@@ -13,5 +13,5 @@ const STANDING: readonly SessionPart[] = ["invitation", "conversation", "problem
 export function standingIn(session: HTMLElement | null): readonly Stands[] {
   const marked = STANDING.map((part) => `[data-part="${part}"]`).join();
   const parts = session?.querySelectorAll<HTMLElement>(marked) ?? [];
-  return [...parts].map((part) => [part, "top", null]);
+  return [...parts].map((part) => ({ part, line: "top", cuts: null }));
 }

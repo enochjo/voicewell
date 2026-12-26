@@ -3,6 +3,8 @@ import { useDrag } from "./hooks/use_drag";
 import { useWindowHeight } from "./hooks/use_window_height";
 import { INK, PHONE } from "./looks";
 
+const LEAST_HEIGHT = 660;
+const PAGE_MARGINS = 16;
 const TITLE_ROW = 44;
 const UNDER_TITLE = 10;
 const HANDLE = 14;
@@ -30,7 +32,7 @@ export function Columns({
   readonly main: ReactNode;
   readonly currentTime: ReactNode;
 }) {
-  const height = Math.max(660, useWindowHeight() - 16) - TITLE_ROW - UNDER_TITLE;
+  const height = Math.max(LEAST_HEIGHT, useWindowHeight() - PAGE_MARGINS) - TITLE_ROW - UNDER_TITLE;
   const [dragged, setDragged] = useState<Readonly<Partial<Record<Column, number>>>>({});
   const width = (column: Column, most: number) =>
     Math.max(COLUMNS[column].least, Math.min(most, dragged[column] ?? COLUMNS[column].first));

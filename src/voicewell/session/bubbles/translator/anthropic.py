@@ -1,5 +1,5 @@
 import logging
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 
 import httpx2
 
@@ -25,7 +25,7 @@ class Anthropic:
         self._made = made
         self.used = HaikuUse(model, 0, 0)
 
-    async def asked(self, request: dict[str, object]) -> list[object] | None:
+    async def asked(self, request: Mapping[str, object]) -> list[object] | None:
         for tried in range(1, _TRIES + 1):
             try:
                 async with httpx2.AsyncClient(

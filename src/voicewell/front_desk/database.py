@@ -2,7 +2,7 @@ import asyncio
 import logging
 import os
 import sqlite3
-from collections.abc import AsyncIterator, Iterator
+from collections.abc import AsyncGenerator, Generator
 from contextlib import asynccontextmanager, closing, contextmanager
 from datetime import timedelta
 from pathlib import Path
@@ -58,7 +58,7 @@ class Database:
         return [sqlite3.Row(found, row) for row in found.fetchall()]
 
     @contextmanager
-    def changing(self) -> Iterator[sqlite3.Connection]:
+    def changing(self) -> Generator[sqlite3.Connection, None, None]:
         if self._connection.in_transaction:
             yield self._connection
             return
@@ -67,7 +67,7 @@ class Database:
             yield self._connection
 
     @asynccontextmanager
-    async def running(self) -> AsyncIterator[None]:
+    async def running(self) -> AsyncGenerator[None, None]:
         self._connection.execute("PRAGMA wal_checkpoint(TRUNCATE)")
         copying = started(self._copying())
         try:
@@ -79,17 +79,14 @@ class Database:
         copied: tuple[int, int] | None = None
         while True:
             try:
-                now = self._changes()
+                ((changes_by_others,),) = self.read("PRAGMA data_version")
+                now = (changes_by_others, self._connection.total_changes)
                 if now != copied:
                     await asyncio.to_thread(self._copy)
                     copied = now
             except Exception:
                 log.exception("Couldn't copy the Front desk's database to the Home shelf; it is tried again")
             await self._clock.sleep(_COPIED_EVERY.total_seconds())
-
-    def _changes(self) -> tuple[int, int]:
-        ((others,),) = self.read("PRAGMA data_version")
-        return others, self._connection.total_changes
 
     def _copy(self) -> None:
         with closing(sqlite3.connect(self._path)) as reading:

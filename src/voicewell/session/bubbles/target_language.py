@@ -1,5 +1,6 @@
 import bisect
-from collections.abc import Callable, Iterable, Mapping
+from collections.abc import Callable, Iterable, Mapping, Sequence
+from collections.abc import Set as AbstractSet
 from dataclasses import dataclass
 
 from voicewell.session.bubbles.asking import Asking
@@ -50,7 +51,7 @@ class BubblesIn:
         self._held.clear()
         for bubble in self._bubbles.values():
             bubble.end_as_final()
-        self._bubbles = {id: bubble for id, bubble in self._bubbles.items() if bubble.lines}
+        self._bubbles = {bubble.id: bubble for bubble in self._bubbles.values() if bubble.lines}
 
     def now(self) -> tuple[BubbleNow, ...]:
         return tuple(self._now(bubble) for bubble in self._bubbles.values())
@@ -126,20 +127,20 @@ class BubblesIn:
         self._bubbles[bubble.id] = bubble
         return bubble
 
-    def _part_of_ended(self, line: Line, theirs: list[Bubble]) -> Bubble | None:
+    def _part_of_ended(self, line: Line, theirs: Sequence[Bubble]) -> Bubble | None:
         in_order = sorted(theirs, key=lambda bubble: bubble.said_at)
         place = bisect.bisect_right(in_order, line.said_at, key=lambda bubble: bubble.said_at)
-        for bubble in in_order[max(place - 1, 0) : place + 1]:
-            apart = max(line.said_at - bubble.ends_at, bubble.said_at - line.ends_at)
-            begins = [line.said_at, *(other.said_at for other in bubble.lines.values())]
-            if (
-                not bubble.open
-                and apart < self._entries.bubble_pause_seconds
-                and max(begins) - min(begins) <= self._entries.longest_bubble_seconds
-                and not self._identities.switches(bubble, line.texts)
-            ):
-                return bubble
-        return None
+        near = in_order[max(place - 1, 0) : place + 1]
+        return next((bubble for bubble in near if not bubble.open and self._has_room_for(line, bubble)), None)
+
+    def _has_room_for(self, line: Line, bubble: Bubble) -> bool:
+        apart = max(line.said_at - bubble.ends_at, bubble.said_at - line.ends_at)
+        begins = [line.said_at, *(other.said_at for other in bubble.lines.values())]
+        return (
+            apart < self._entries.bubble_pause_seconds
+            and max(begins) - min(begins) <= self._entries.longest_bubble_seconds
+            and not self._identities.switches(bubble, line.texts)
+        )
 
     def _end(self, bubble: Bubble) -> None:
         shown = self._now(bubble)
@@ -148,7 +149,7 @@ class BubblesIn:
         if self._now(bubble) != shown:
             self._untold[bubble.id] = bubble
 
-    def _make_one(self, voice: int, moved: set[int]) -> Mapping[int, BubbleNow | BubbleGone]:
+    def _make_one(self, voice: int, moved: AbstractSet[int]) -> Mapping[int, BubbleNow | BubbleGone]:
         changed: dict[int, BubbleNow | BubbleGone] = {}
         made: dict[int, Bubble] = {}
         kept: Bubble | None = None
@@ -158,13 +159,7 @@ class BubblesIn:
             key=lambda bubble: bubble.said_at,
         ):
             kinds.add(bubble.id in moved)
-            if (
-                kept is None
-                or len(kinds) == 1
-                or bubble.said_at - kept.ends_at >= self._entries.bubble_pause_seconds
-                or max(line.said_at for line in bubble.lines.values()) - kept.said_at
-                > self._entries.longest_bubble_seconds
-            ):
+            if kept is None or len(kinds) == 1 or not self._goes_on_soon(kept, then=bubble):
                 kept, kinds = bubble, {bubble.id in moved}
                 continue
             kept.join(bubble)
@@ -175,6 +170,13 @@ class BubblesIn:
             self._maybe_ask(bubble)
             changed[bubble.id] = self._now(bubble)
         return changed
+
+    def _goes_on_soon(self, bubble: Bubble, *, then: Bubble) -> bool:
+        last_begins = max(line.said_at for line in then.lines.values())
+        return (
+            then.said_at - bubble.ends_at < self._entries.bubble_pause_seconds
+            and last_begins - bubble.said_at <= self._entries.longest_bubble_seconds
+        )
 
     def _tell(self, bubble: Bubble) -> None:
         now = self._now(bubble)
@@ -231,10 +233,12 @@ class BubblesIn:
         meeting.sort(key=lambda said: said[0])
         self._identities.keep_language(bubble, self._last_language(bubble))
         request = ToTranslate(asked.said, source, self._language, tuple(line for _, line in meeting), asked.finished)
-        self._asking.ask(request, showing, lambda translation: self._answered(bubble, asked, request, translation))
+        self._asking.ask(
+            request, showing, lambda translation: self._answered(bubble, request, translation, asked=asked)
+        )
 
     def _answered(
-        self, bubble: Bubble, asked: Untranslated, request: ToTranslate, translation: Translation | None
+        self, bubble: Bubble, request: ToTranslate, translation: Translation | None, *, asked: Untranslated
     ) -> None:
         clauses = () if translation is None else translation.clauses
         showed = bubble.answered(asked, ready_clauses(clauses, asked.said, self._entries, finished=asked.finished))

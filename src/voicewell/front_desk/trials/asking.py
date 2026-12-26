@@ -1,5 +1,4 @@
 from collections.abc import Awaitable
-from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from decimal import Decimal
 
@@ -15,13 +14,23 @@ from voicewell.shared.wire import read_any_version, written
 _LONG_BEFORE = datetime.min.replace(tzinfo=UTC)
 
 
-@dataclass
 class Host:
-    person: GoogleAccount
-    sign_in: str = ""
-    given: int = 0
-    payments: list[str] = field(default_factory=list)
-    money_came_at: datetime = _LONG_BEFORE
+    def __init__(self, person: GoogleAccount) -> None:
+        self.person = person
+        self.sign_in = ""
+        self.given = 0
+        self.payments: list[str] = []
+        self.money_came_at = _LONG_BEFORE
+
+    def signs_in(self, sign_in: str) -> None:
+        self.sign_in = sign_in
+
+    def gets(self, cents: int, *, at: datetime) -> None:
+        self.given += cents
+        self.money_came_at = at
+
+    def pays(self, payment: str) -> None:
+        self.payments.append(payment)
 
 
 def cents_in(worded: str) -> int:
@@ -54,6 +63,6 @@ class Asking:
         answer = await unless_lost(Line(self._voicewell).asks("POST", path=ask.path, body=written(asked), headers={}))
         if answer is None:
             return None
-        if answer.status_code != 200:
+        if answer.status_code != httpx2.codes.OK:
             self._story.fault(f"{asked} was answered {answer.status_code}")
         return read_any_version(answer.text, ask.answers)

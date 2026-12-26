@@ -33,7 +33,7 @@ async def test_haikus_last_minute_may_take_credits_below_nothing_which_the_next_
     assert v.sessions[0].told_to_end_at == at(2)
     assert (await host.account()).credits == "-$0.07"
 
-    await v.told_by_stripe(*v.stripe.pay(await host.opens_checkout(1), fee_cents=59))
+    await v.told_by_stripe(v.stripe.pay(await host.opens_checkout(1), fee_cents=59))
     account = await host.account()
     assert (account.credits, account.refundable) == ("$8.40", "$8.40")
 
@@ -53,10 +53,10 @@ async def test_buying_adds_what_is_left_after_stripes_real_fee_and_the_cut_once_
         assert await page.is_refused(asks.BUY, asks.Buy(page.sign_in, no_offer))
     assert len(v.stripe.checkouts) == 1
 
-    body, signature = v.stripe.pay(address, fee_cents=74)
-    await v.told_by_stripe(body, dict.fromkeys(signature, "made up"))
+    called = v.stripe.pay(address, fee_cents=74)
+    await v.told_by_stripe(replace(called, headers=dict.fromkeys(called.headers, "made up")))
     assert (await page.account()).credits == "$0.00"
-    assert [await v.told_by_stripe(body, signature) for _ in range(2)] == [200, 200]
+    assert [await v.told_by_stripe(called) for _ in range(2)] == [200, 200]
     account = await page.account()
     assert (account.credits, account.refundable) == ("$8.33", "$8.33")
 
@@ -69,7 +69,7 @@ async def test_while_stripe_takes_test_cards_only_the_owner_may_buy(v: Voicewell
     assert (await stranger.account()).buy_offers == ()
     assert await stranger.is_refused(asks.BUY, asks.Buy(stranger.sign_in, 1))
     assert v.stripe.checkouts == {}
-    assert len((await owner.account()).buy_offers) == 4
+    assert [offer.pays for offer in (await owner.account()).buy_offers] == ["$5", "$10", "$20", "$50"]
     await owner.opens_checkout(1)
 
 
@@ -152,11 +152,21 @@ async def test_money_asked_back_is_refunded_exactly_once_though_stripe_fails(
 
 
 @on_an_evening
-async def test_deleting_an_account_refunds_it_and_leaves_nothing_of_it_to_whoever_signs_in_next(v: Voicewell) -> None:
-    guest, host = await v.signed_in("Ann"), await v.host("Enoch")
-    shared, alone = host.group, await host.makes("Family")
+async def test_deleting_an_account_refunds_it_and_what_was_still_being_paid(v: Voicewell) -> None:
+    host = await v.host()
     await buys(v, host, 1, fee_cents=59)
     paid_late = await host.opens_checkout(0)
+
+    assert await host.deletes_the_account() == asks.SignedOut("voicewell-client")
+    await v.told_by_stripe(v.stripe.pay(paid_late, fee_cents=45))
+    await v.passes(minutes=1)
+    assert v.stripe.refunds == {"pi_1": [847], "pi_2": [410]}
+
+
+@on_an_evening
+async def test_deleting_an_account_leaves_nothing_of_it_to_whoever_signs_in_next(v: Voicewell) -> None:
+    guest, host = await v.signed_in("Ann"), await v.host("Enoch")
+    shared, alone = host.group, await host.makes("Family")
     invite = (await host.starts(FIRST)).guest_key
     await v.until(2)
     assert await guest.joins(invite) == asks.BecameAMember(shared)
@@ -173,9 +183,6 @@ async def test_deleting_an_account_refunds_it_and_leaves_nothing_of_it_to_whoeve
     assert await host.deletes_the_account() == asks.SignedOut("voicewell-client")
     assert await host.ask(asks.SEE_ACCOUNT, asks.SeeAccount(host.sign_in)) == asks.SignedOut("voicewell-client")
     assert await v.sessions[1].front_desk.keep_voice(replace(ANN, name="Anna")) == VoiceForgotten()
-    await v.told_by_stripe(*v.stripe.pay(paid_late, fee_cents=45))
-    await v.passes(minutes=1)
-    assert v.stripe.refunds == {"pi_1": [847], "pi_2": [410]}
     assert (await guest.account()).groups == (shared,)
 
     for name in ("Sam", "Enoch"):

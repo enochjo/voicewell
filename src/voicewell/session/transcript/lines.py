@@ -1,6 +1,6 @@
 import dataclasses
 from collections.abc import Collection, Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 
 from voicewell.session.config import WordsAndLines
 from voicewell.session.hearing import HeardBeat
@@ -9,6 +9,12 @@ from voicewell.session.transcript.events import Cut, CutShort, LineHeard, LineSa
 from voicewell.session.transcript.who_said_it import Merged, Moved, WhoSaidIt
 from voicewell.session.transcript.words import FinalWord, Picked
 from voicewell.session.watcher import Watcher
+
+
+@dataclass(frozen=True)
+class LinesChanged:
+    moved: tuple[SpeechMoved, ...]
+    lines: tuple[Line, ...]
 
 
 class Lines:
@@ -25,7 +31,7 @@ class Lines:
         self._saved: list[int] = []
         self._ended: list[int] = []
         self._moved: list[SpeechMoved] = []
-        self._heard: dict[int, tuple[_Live, list[Word], list[Word]]] = {}
+        self._heard: dict[int, _NewlyHeard] = {}
 
     def take(self, heard_beat: HeardBeat, picked: Picked) -> None:
         beat = heard_beat.beat
@@ -48,35 +54,38 @@ class Lines:
 
     def follow(self, change: Merged | Moved) -> None:
         match change:
-            case Merged(merged, into, was, now):
-                if merged in self._open and into in self._open:
-                    self._save(merged, CutShort("its voice merging into another that was talking"))
-                elif merged in self._open:
-                    self._open[into] = self._open.pop(merged)
-                self._hand_on_pending(merged, into=into)
-                if was is not None and now is not None:
-                    self._moved = [
-                        dataclasses.replace(earlier, voice=now) if earlier.voice == was else earlier
-                        for earlier in self._moved
-                    ]
-                    self._move(
-                        [line for line in self._kept.values() if line.voice == was], was, number=now, merged=True
-                    )
-            case Moved(was, into):
-                pending = self._pending.get(was)
-                if pending is not None and change.took(pending.phone, pending.said_at, end=pending.said_at):
-                    self._hand_on_pending(was, into=into)
-                if (number := self._who.number_of(was)) is None:
-                    return
-                if was in self._open and _took_most(change, self._open[was].words):
-                    self._save(was, CutShort("its Local speaker moving"))
-                moved = [
-                    line for line in self._kept.values() if line.voice == number and _took_most(change, line.words)
-                ]
-                if moved:
-                    self._move(moved, number, number=self._who.number(into), merged=False)
+            case Merged():
+                self._follow_merge(change)
+            case Moved():
+                self._follow_move(change)
 
-    def changed(self) -> tuple[tuple[SpeechMoved, ...], tuple[Line, ...]]:
+    def _follow_merge(self, change: Merged) -> None:
+        merged, into, was, now = change.merged, change.into, change.was, change.now
+        if merged in self._open and into in self._open:
+            self._save(merged, CutShort("its voice merging into another that was talking"))
+        elif merged in self._open:
+            self._open[into] = self._open.pop(merged)
+        self._hand_on_pending(merged, into=into)
+        if was is not None and now is not None:
+            self._moved = [
+                dataclasses.replace(earlier, voice=now) if earlier.voice == was else earlier for earlier in self._moved
+            ]
+            self._move([line for line in self._kept.values() if line.voice == was], was, number=now, merged=True)
+
+    def _follow_move(self, change: Moved) -> None:
+        was, into = change.was, change.into
+        pending = self._pending.get(was)
+        if pending is not None and change.took(pending.phone, pending.said_at, end=pending.said_at):
+            self._hand_on_pending(was, into=into)
+        if (number := self._who.number_of(was)) is None:
+            return
+        if was in self._open and _took_most(change, self._open[was].words):
+            self._save(was, CutShort("its Local speaker moving"))
+        moved = [line for line in self._kept.values() if line.voice == number and _took_most(change, line.words)]
+        if moved:
+            self._move(moved, number, number=self._who.number(into), merged=False)
+
+    def changed(self) -> LinesChanged:
         saved = sorted((self._kept[line] for line in self._saved), key=lambda line: line.said_at)
         given = self._given
         self._given = {
@@ -88,7 +97,7 @@ class Lines:
         ended = [dataclasses.replace(given[line], voice=None, partial=()) for line in self._ended]
         moved = tuple(self._moved)
         self._saved, self._ended, self._moved = [], [], []
-        return moved, (*saved, *live, *ended)
+        return LinesChanged(moved, (*saved, *live, *ended))
 
     def _add_final(self, final: Sequence[FinalWord]) -> None:
         for word, voice in sorted(final, key=lambda word: word.start):
@@ -102,9 +111,8 @@ class Lines:
                 self._open[voice] = _Live(self._id_of(voice), word.start, word.phone)
                 self._pending.pop(voice, None)
             line = self._open[voice]
-            line.words.append(word)
-            line.phone = word.phone
-            self._heard_of(line)[0].append(word)
+            line.add_final(word)
+            self._heard_of(line).final.append(word)
 
     def _cut_before(self, line: "_Live", word: Word) -> Cut | None:
         least, longest = self._entries.line_pause_seconds, self._entries.longest_line_seconds
@@ -122,19 +130,20 @@ class Lines:
             for voice, since in self._who.talking(phone, beat.middle_to, end=beat.at):
                 talking.setdefault(voice, (since, phone))
         for live in self._open.values():
-            live.partial = ()
+            live.show_partial(())
         first = talking | {voice: (words[0].start, words[0].phone) for voice, words in partial.items()}
         still_heard: set[int] = set()
         for voice in sorted({*partial, *talking}, key=lambda voice: first[voice][0]):
             words = tuple(partial.get(voice, ()))
             line = self._open.get(voice)
             if line is not None and not (words and self._cut_before(line, words[0])):
-                line.partial = words
-                self._heard_of(line)[1].extend(words)
+                line.show_partial(words)
+                self._heard_of(line).partial.extend(words)
                 continue
-            pending = _Live(self._id_of(voice), *first[voice], partial=words)
+            pending = _Live(self._id_of(voice), *first[voice])
+            pending.show_partial(words)
             self._pending[voice] = pending
-            self._heard_of(pending)[1].extend(words)
+            self._heard_of(pending).partial.extend(words)
             still_heard.add(voice)
         for voice, pending in list(self._pending.items()):
             if voice not in still_heard and (pending.phone in phones or pending.partial):
@@ -163,7 +172,7 @@ class Lines:
 
     def _save(self, voice: int, why: Cut) -> None:
         line = self._open.pop(voice)
-        line.partial = ()
+        line.show_partial(())
         said_at, ends_at = line.words[0].start, line.words[-1].end
         saved = Line(line.id, self._who.number(voice), tuple(line.words), (), said_at, ends_at, saved=True)
         self._kept[line.id] = saved
@@ -175,26 +184,36 @@ class Lines:
             self._kept[line.id] = dataclasses.replace(line, voice=number)
         self._moved.append(SpeechMoved(was, number, tuple(line.id for line in lines), merged))
 
-    def _heard_of(self, line: "_Live") -> tuple[list[Word], list[Word]]:
-        _, final, partial = self._heard.setdefault(line.id, (line, [], []))
-        return final, partial
+    def _heard_of(self, line: "_Live") -> "_NewlyHeard":
+        return self._heard.setdefault(line.id, _NewlyHeard(line))
 
     def _tell_heard(self) -> None:
         heard, self._heard = self._heard, {}
         if self._watcher.keeps:
-            for line, final, partial in heard.values():
-                if final or partial:
-                    text = tuple(word.text for word in (*line.words, *line.partial))
-                    self._watcher.saw(LineHeard(line.id, tuple(final), tuple(partial), text))
+            for each in heard.values():
+                if each.final or each.partial:
+                    text = tuple(word.text for word in (*each.line.words, *each.line.partial))
+                    self._watcher.saw(LineHeard(each.line.id, tuple(each.final), tuple(each.partial), text))
 
 
-@dataclass
 class _Live:
-    id: int
-    said_at: float
-    phone: str
-    words: list[Word] = field(default_factory=list)
-    partial: tuple[Word, ...] = ()
+    def __init__(self, line_id: int, said_at: float, phone: str) -> None:
+        self.id = line_id
+        self.said_at = said_at
+        self.phone = phone
+        self.partial: tuple[Word, ...] = ()
+        self._words: list[Word] = []
+
+    @property
+    def words(self) -> Sequence[Word]:
+        return self._words
+
+    def add_final(self, word: Word) -> None:
+        self._words.append(word)
+        self.phone = word.phone
+
+    def show_partial(self, words: tuple[Word, ...]) -> None:
+        self.partial = words
 
     def as_given(self, number: int | None) -> Line:
         words = self.partial or self.words
@@ -207,6 +226,13 @@ class _Live:
             words[-1].end if words else self.said_at,
             saved=False,
         )
+
+
+class _NewlyHeard:
+    def __init__(self, line: _Live) -> None:
+        self.line = line
+        self.final: list[Word] = []
+        self.partial: list[Word] = []
 
 
 def _took_most(moved: Moved, words: Sequence[Word]) -> bool:

@@ -1,5 +1,5 @@
 import sys
-from collections.abc import Iterator
+from collections.abc import Iterator, Sequence
 from pathlib import PurePath
 
 from lint.between_files import (
@@ -48,7 +48,7 @@ def _is_code_of_the_viewer(path: PurePath) -> bool:
     return path.is_relative_to(VIEWER) and path.suffix in {".ts", ".tsx"}
 
 
-def _read(paths: list[PurePath]) -> dict[PurePath, str]:
+def _read(paths: Sequence[PurePath]) -> dict[PurePath, str]:
     return {path: (TOP / path).read_text() for path in paths}
 
 

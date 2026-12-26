@@ -13,16 +13,11 @@ import numpy as np
 from voicewell.session.config import WordsAndLines
 from voicewell.session.hearing import Guesses
 
-logging.getLogger("pyctcdecode").setLevel(logging.ERROR)
-
-from pyctcdecode.alphabet import Alphabet
-from pyctcdecode.decoder import BeamSearchDecoderCTC
-
 
 @functools.cache
 def _decoding() -> str:
     versions = [importlib.metadata.version(each) for each in ("pyctcdecode", "numpy")]
-    return hashlib.sha256(json.dumps([Path(__file__).read_text(), *versions]).encode()).hexdigest()
+    return hashlib.sha256(json.dumps([Path(__file__).read_text(encoding="utf-8"), *versions]).encode()).hexdigest()
 
 
 class DecodedWord(NamedTuple):
@@ -37,7 +32,7 @@ class RememberedDecoding(Protocol):
 
 
 class NothingRemembered:
-    def words(self, key: Callable[[], str], decode: Callable[[], list[DecodedWord]]) -> list[DecodedWord]:
+    def words(self, _key: Callable[[], str], decode: Callable[[], list[DecodedWord]]) -> list[DecodedWord]:
         return decode()
 
 
@@ -46,6 +41,7 @@ class Decoder:
         self._remembered = remembered
         self._kept_guesses = entries.kept_guesses
         self._beam = entries.beam
+        logging.getLogger("pyctcdecode").setLevel(logging.ERROR)
 
     def words(self, window: Sequence[Guesses], preferred: Callable[[str], bool]) -> list[DecodedWord]:
         guesses = [_read(stretch, preferred) for stretch in window]
@@ -59,34 +55,33 @@ class Decoder:
         return hashlib.sha256(json.dumps([_decoding(), [self._kept_guesses, self._beam], read]).encode()).hexdigest()
 
     def _decoded(self, window: Sequence[Guesses], guesses: Sequence[Sequence[tuple[str, float]]]) -> list[DecodedWord]:
-        labels = ["", " "]
-        rows: list[dict[int, float]] = []
-        for read in guesses:
-            row: dict[int, float] = {}
-            for spelling, score in read[: self._kept_guesses]:
-                if spelling not in labels:
-                    labels.append(spelling)
-                row[labels.index(spelling)] = score
-            rows.append(row or {0: 0.0})
-        if not rows:
+        if not guesses:
             return []
-        scores = np.full((len(rows), len(labels)), -math.inf, dtype="float32")
-        for number, row in enumerate(rows):
-            for label, score in row.items():
-                scores[number, label] = score
-        decoder = BeamSearchDecoderCTC(Alphabet(labels, is_bpe=False))
-        try:
-            texts = decoder.decode_beams(scores, beam_width=self._beam)
-        finally:
-            decoder.cleanup()
         words = []
-        _, _, spelt_in, _, _ = texts[0]
-        for word, (first, spelt_to) in spelt_in:
+        for word, (first, spelt_to) in self._likeliest_words(guesses):
             after = max(spelt_to, first + 1)
             if not word.strip():
                 continue
             sureness = _word_sureness(word, guesses[first:after])
             words.append(DecodedWord(word, window[first].start, window[after - 1].end, sureness))
+        return words
+
+    def _likeliest_words(self, guesses: Sequence[Sequence[tuple[str, float]]]) -> list[tuple[str, tuple[int, int]]]:
+        from pyctcdecode.alphabet import Alphabet
+        from pyctcdecode.decoder import BeamSearchDecoderCTC
+
+        kept = [read[: self._kept_guesses] for read in guesses]
+        labels = list(dict.fromkeys(["", " ", *(spelling for read in kept for spelling, _ in read)]))
+        scores = np.full((len(kept), len(labels)), -math.inf, dtype="float32")
+        for row, read in enumerate(kept):
+            for spelling, score in read or [("", 0.0)]:
+                scores[row, labels.index(spelling)] = score
+        decoder = BeamSearchDecoderCTC(Alphabet(labels, is_bpe=False))
+        try:
+            texts = decoder.decode_beams(scores, beam_width=self._beam)
+        finally:
+            decoder.cleanup()
+        _, _, words, _, _ = texts[0]
         return words
 
 

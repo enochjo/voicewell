@@ -56,10 +56,10 @@ def viewer_page(identity: Identity, compared_with: str, last: KeptRun | None, *,
         for phone in clip.phones
     }
 
-    async def viewed(_request: Request) -> Response:
+    def viewed(_request: Request) -> Response:
         return Response(written(shown), media_type="application/json")
 
-    async def recording(request: Request) -> Response:
+    def recording(request: Request) -> Response:
         file = recordings.get((request.path_params["clip"], request.path_params["phone"]))
         return PlainTextResponse("No such Recording", 404) if file is None else FileResponse(file)
 

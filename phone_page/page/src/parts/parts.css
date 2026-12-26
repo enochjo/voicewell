@@ -76,14 +76,12 @@
   position: relative;
   width: var(--switch-wide);
   height: var(--switch-high);
+  background: var(--track);
 }
 .switch,
 .switch-fill,
 .switch-knob {
   border-radius: var(--round);
-}
-.switch {
-  background: var(--track);
 }
 .switch-fill,
 .switch-knob {

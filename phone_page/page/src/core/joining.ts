@@ -65,7 +65,7 @@ export const joiningHandlers: Handlers<JoiningHappening> = {
 };
 
 export const joiningAnswers: AnswerHandlers<"start_session" | "follow_start", Place, Step> = {
-  start_session: (place, answer, { host_key }) => {
+  start_session: (place, answer, { asked: { host_key } }) => {
     if (place.kind !== "starting_up" || place.key !== host_key) {
       return { place, effects: [askingToEnd(host_key)] };
     }
@@ -79,14 +79,14 @@ export const joiningAnswers: AnswerHandlers<"start_session" | "follow_start", Pl
         return { place: waiting.place, effects: [keeping({ key }), ...waiting.effects] };
       }
       case "all_rooms_busy":
-        return { place: atStart(speaks, ALL_ROOMS_BUSY), effects: [forgetting(host_key)] };
+        return { place: atStart({ speaks, problem: ALL_ROOMS_BUSY }), effects: [forgetting(host_key)] };
       case "not_a_member":
-        return { place: atStart(speaks, NOT_A_MEMBER), effects: [forgetting(host_key)] };
+        return { place: atStart({ speaks, problem: NOT_A_MEMBER }), effects: [forgetting(host_key)] };
       case "signed_out":
-        return { place: atStart(speaks, null), effects: [forgetting(host_key)] };
+        return { place: atStart({ speaks, problem: null }), effects: [forgetting(host_key)] };
     }
   },
-  follow_start: (place, answer, { key }, at) => {
+  follow_start: (place, answer, { asked: { key }, at }) => {
     if (place.kind !== "starting_up" || key !== place.key) {
       return unchanged(place);
     }
@@ -115,7 +115,7 @@ export function opened(address: string, speaks: string | null, key: Kept["key"])
     return waitingOn(startingUp({ speaks, key: guestKey, session: "invite_link", invited: { choosing: false } }), 0);
   }
   return key === null
-    ? { place: atStart(speaks, null), effects: [] }
+    ? { place: atStart({ speaks, problem: null }), effects: [] }
     : waitingOn(startingUp({ speaks, key, session: "kept_key" }), 0);
 }
 
@@ -146,21 +146,22 @@ function startUpTold(place: StartingUp, answer: OnItsWay, at: number): StartingU
 function overUnseen(place: StartingUp, answer: StartFailed | SessionOver): Place {
   const { key, speaks, session, stage, lost } = place;
   if (session === "invite_link" || (typeof session === "object" && !session.hosting)) {
-    const cancelled = answer.kind === "session_over" && !answer.was_live && stage !== null ? "ended" : null;
-    return {
-      kind: "session_ended",
-      key,
-      speaks,
-      was: { kind: "unseen", notStarted: answer.kind === "start_failed" ? "failed" : cancelled },
-    };
+    return { kind: "session_ended", key, speaks, was: { kind: "unseen", notStarted: whyNotStarted(answer, stage) } };
   }
   if (answer.kind === "start_failed") {
-    return atStart(speaks, answer.why);
+    return atStart({ speaks, problem: answer.why });
   }
   if (session === "start_tap") {
-    return atStart(speaks, UNREACHED);
+    return atStart({ speaks, problem: UNREACHED });
   }
-  return atStart(speaks, lost === null ? null : ENDED_LINE);
+  return atStart({ speaks, problem: lost === null ? null : ENDED_LINE });
+}
+
+function whyNotStarted(answer: StartFailed | SessionOver, stage: StartingUp["stage"]): "failed" | "ended" | null {
+  if (answer.kind === "start_failed") {
+    return "failed";
+  }
+  return !answer.was_live && stage !== null ? "ended" : null;
 }
 
 function sentIn(place: StartingUp, { session, address }: Ready): Step {

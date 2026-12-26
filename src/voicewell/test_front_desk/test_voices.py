@@ -1,9 +1,9 @@
-from dataclasses import replace
+from dataclasses import dataclass, replace
 
 from voicewell.front_desk.groups import Group
 from voicewell.front_desk.website import asks
 from voicewell.shared.desk_link import EnrolledVoice, VoiceForgotten, VoiceId
-from voicewell.test_front_desk.evening import ANN, BOB, FIRST, SECOND, Page, Voicewell, on_an_evening
+from voicewell.test_front_desk.evening import ANN, BOB, FIRST, SECOND, Page, Voicewell, on_an_evening, voices_shown_to
 
 ANN_LATER = replace(ANN, voiceprint=(0.75, 0.5))
 
@@ -16,39 +16,46 @@ async def deletes_voice(page: Page, group: Group, voice: EnrolledVoice) -> None:
     await page.ask(asks.DELETE_VOICE, asks.DeleteVoice(page.sign_in, group.id, voice.id))
 
 
-async def with_ann_and_bob(v: Voicewell) -> tuple[Page, Page]:
+@dataclass(frozen=True)
+class Members:
+    ann: Page
+    enoch: Page
+
+
+async def with_ann_and_bob(v: Voicewell) -> Members:
     ann, enoch = await v.signed_in("Ann"), await v.host("Enoch")
     invite = (await enoch.starts(FIRST)).guest_key
     await v.passes(minutes=2)
     assert await ann.joins(invite) == asks.BecameAMember(enoch.group)
     for voice in (ANN, BOB):
         await v.sessions[0].front_desk.keep_voice(voice)
-    return ann, enoch
+    return Members(ann, enoch)
 
 
 @on_an_evening
 async def test_members_alone_see_and_delete_their_groups_voices(v: Voicewell) -> None:
-    ann, enoch = await with_ann_and_bob(v)
+    members = await with_ann_and_bob(v)
+    ann, enoch = members.ann, members.enoch
     stranger, group = await v.host("Sam"), enoch.group
     both = [(group.id, "Ann", "nobodys"), (group.id, "Bob", "nobodys")]
 
-    assert await ann.voices() == await enoch.voices() == both
-    assert await stranger.voices() == []
+    assert await voices_shown_to(ann) == await voices_shown_to(enoch) == both
+    assert await voices_shown_to(stranger) == []
     for ask, asked in (
         (asks.DELETE_VOICE, asks.DeleteVoice(stranger.sign_in, group.id, ANN.id)),
         (asks.SAY_WHOSE_VOICE, asks.SayWhoseVoice(stranger.sign_in, group.id, ANN.id, mine=True)),
     ):
         assert await stranger.ask(ask, asked) == await stranger.account()
-    assert await ann.voices() == await enoch.voices() == both
+    assert await voices_shown_to(ann) == await voices_shown_to(enoch) == both
 
     for _ in range(2):
         await deletes_voice(ann, group, BOB)
-    assert await ann.voices() == await enoch.voices() == both[:1]
+    assert await voices_shown_to(ann) == await voices_shown_to(enoch) == both[:1]
 
 
 @on_an_evening
 async def test_a_voice_deleted_during_a_session_isnt_saved_by_it_again(v: Voicewell) -> None:
-    _ann, enoch = await with_ann_and_bob(v)
+    enoch = (await with_ann_and_bob(v)).enoch
     session, cho = v.sessions[0], replace(BOB, id=VoiceId("cho"), name="Cho")
     session.line.answers_to_lose = 1
     assert await session.front_desk.keep_voice(cho) is None
@@ -58,40 +65,43 @@ async def test_a_voice_deleted_during_a_session_isnt_saved_by_it_again(v: Voicew
 
     assert await session.front_desk.keep_voice(ANN_LATER) == VoiceForgotten()
     assert await session.front_desk.keep_voice(cho) == VoiceForgotten()
-    assert await enoch.voices() == [(enoch.group.id, "Bob", "nobodys")]
+    assert await voices_shown_to(enoch) == [(enoch.group.id, "Bob", "nobodys")]
 
 
 @on_an_evening
 async def test_a_voice_is_whoevers_said_so_first_until_they_take_it_back(v: Voicewell) -> None:
-    ann, enoch = await with_ann_and_bob(v)
+    members = await with_ann_and_bob(v)
+    ann, enoch = members.ann, members.enoch
     group = enoch.group
 
     await says_whose_voice(ann, group, ANN, mine=True)
     for mine in (True, False):
         await says_whose_voice(enoch, group, ANN, mine=mine)
 
-    assert await ann.voices() == [(group.id, "Ann", "yours"), (group.id, "Bob", "nobodys")]
-    assert await enoch.voices() == [(group.id, "Ann", "someones"), (group.id, "Bob", "nobodys")]
+    assert await voices_shown_to(ann) == [(group.id, "Ann", "yours"), (group.id, "Bob", "nobodys")]
+    assert await voices_shown_to(enoch) == [(group.id, "Ann", "someones"), (group.id, "Bob", "nobodys")]
 
     await says_whose_voice(ann, group, ANN, mine=False)
     await says_whose_voice(enoch, group, ANN, mine=True)
-    assert await enoch.voices() == [(group.id, "Ann", "yours"), (group.id, "Bob", "nobodys")]
+    assert await voices_shown_to(enoch) == [(group.id, "Ann", "yours"), (group.id, "Bob", "nobodys")]
 
 
 @on_an_evening
 async def test_a_voice_stays_a_persons_own_as_a_session_hears_more_of_it_and_renames_it(v: Voicewell) -> None:
-    ann, enoch = await with_ann_and_bob(v)
+    members = await with_ann_and_bob(v)
+    ann, enoch = members.ann, members.enoch
     await says_whose_voice(ann, enoch.group, ANN, mine=True)
 
     for changed in (ANN_LATER, replace(ANN_LATER, name="Annie")):
         assert await v.sessions[0].front_desk.keep_voice(changed) == changed
 
-    assert await ann.voices() == [(enoch.group.id, "Annie", "yours"), (enoch.group.id, "Bob", "nobodys")]
+    assert await voices_shown_to(ann) == [(enoch.group.id, "Annie", "yours"), (enoch.group.id, "Bob", "nobodys")]
 
 
 @on_an_evening
 async def test_deleting_an_account_takes_its_own_voice_from_every_group_and_no_one_elses(v: Voicewell) -> None:
-    ann, enoch = await with_ann_and_bob(v)
+    members = await with_ann_and_bob(v)
+    ann, enoch = members.ann, members.enoch
     sam = await v.host("Sam")
     invite = (await sam.starts(SECOND)).guest_key
     await v.passes(minutes=2)
@@ -109,5 +119,5 @@ async def test_deleting_an_account_takes_its_own_voice_from_every_group_and_no_o
 
     for session in (ours, theirs):
         assert await session.front_desk.keep_voice(ANN_LATER) == VoiceForgotten()
-    assert await enoch.voices() == [(enoch.group.id, "Bob", "yours")]
-    assert await sam.voices() == []
+    assert await voices_shown_to(enoch) == [(enoch.group.id, "Bob", "yours")]
+    assert await voices_shown_to(sam) == []

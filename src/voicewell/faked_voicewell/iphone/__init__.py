@@ -5,7 +5,7 @@ import os
 import re
 import sys
 from asyncio.subprocess import DEVNULL, PIPE
-from collections.abc import AsyncIterator, Awaitable, Callable
+from collections.abc import AsyncGenerator, Awaitable, Callable
 from contextlib import AsyncExitStack, ExitStack, asynccontextmanager
 from dataclasses import dataclass
 from pathlib import Path
@@ -60,7 +60,7 @@ class _FingerDoesNotCompile(Exception):
 
 @dataclass(frozen=True)
 class _Settings:
-    voicewell_iphones: int = 1
+    voicewell_iphones: int
 
 
 @dataclass(frozen=True)
@@ -71,6 +71,12 @@ class _Simulated:
     turn: Path
     finger: Path
     port: int
+
+
+@dataclass(frozen=True)
+class _Taken:
+    one: _Simulated
+    until: ExitStack
 
 
 class IPhone:
@@ -120,7 +126,7 @@ class _Finger:
         self.said: asyncio.Queue[str] = asyncio.Queue()
 
     @asynccontextmanager
-    async def at(self, port: int, path: str, within: float) -> AsyncIterator[None]:
+    async def at(self, port: int, path: str, within: float) -> AsyncGenerator[None, None]:
         async with serving(Starlette(routes=[Route(path, self._next, methods=["POST"])]), listens(port)):
             try:
                 await asyncio.wait_for(self.said.get(), within)
@@ -138,7 +144,7 @@ class _Finger:
 
 
 @asynccontextmanager
-async def _finger_on(one: _Simulated) -> AsyncIterator[_Finger]:
+async def _finger_on(one: _Simulated) -> AsyncGenerator[_Finger, None]:
     made_of = hashlib.sha256(b"".join(file.read_bytes() for file in (_START, _START.with_name("finger.swift"))))
     asks_at = f"/{made_of.hexdigest()}"
     async with AsyncExitStack() as stack:
@@ -178,17 +184,17 @@ def on_the_iphone[Done](does: Callable[[IPhone], Awaitable[Done]]) -> Done:
 
 
 @asynccontextmanager
-async def _a_free_one() -> AsyncIterator[_Simulated]:
-    at_once = read_settings(os.environ, _Settings).voicewell_iphones
+async def _a_free_one() -> AsyncGenerator[_Simulated, None]:
+    at_once = read_settings({"VOICEWELL_IPHONES": "1", **os.environ}, _Settings).voicewell_iphones
     if at_once < 1:
         raise NoIPhone("VOICEWELL_IPHONES is how many simulated iPhones may be used at once, so it is at least 1.")
     with waiting(asyncio.get_running_loop().time) as waits_for:
-        one, turn = await _taken(at_once, waits_for)
-    with turn:
-        yield one
+        taken = await _taken(at_once, waits_for)
+    with taken.until:
+        yield taken.one
 
 
-async def _taken(at_once: int, waits_for: Callable[[str], None]) -> tuple[_Simulated, ExitStack]:
+async def _taken(at_once: int, waits_for: Callable[[str], None]) -> _Taken:
     while True:
         slimmed = await _slimmed(at_once)
         another_runs = any(one.booted for one in slimmed)
@@ -199,7 +205,7 @@ async def _taken(at_once: int, waits_for: Callable[[str], None]) -> tuple[_Simul
                     another_runs = True
                     continue
                 if one.booted or await _starts(one, beside_another=another_runs):
-                    return one, turn.pop_all()
+                    return _Taken(one, until=turn.pop_all())
                 what = f'an iPhone in use, or for the memory to start "{one.name}" beside it'
         waits_for(what)
         await asyncio.sleep(_LOOKS_AGAIN_AFTER_SECONDS)
@@ -250,7 +256,7 @@ async def _has_memory_for_another() -> bool:
 
 
 @asynccontextmanager
-async def _the_iphone(one: _Simulated) -> AsyncIterator[IPhone]:
+async def _the_iphone(one: _Simulated) -> AsyncGenerator[IPhone, None]:
     await _run("xcrun", "simctl", "bootstatus", one.udid, "-b")
     await _run("simslim", "verify", one.udid)
     keyboard = ("com.apple.keyboard.preferences", "AutomaticMinimizationEnabled", "-bool", "NO")

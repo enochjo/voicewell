@@ -11,16 +11,19 @@ _LATENCY = Metric(
     "Latency",
     "Seconds from a Clause's last word until its translation first reached the reader, less Haiku's fixed wait.",
     seconds_said,
+    of_a_clip="seconds",
 )
 _NORMALIZED_ERASURE = Metric(
     "Normalized erasure",
     "Characters taken off the reader's screen, over the characters of the final translations.",
     number_said,
+    of_a_clip="share",
 )
 _QUALITY_ESTIMATE = Metric(
     "Quality estimate",
     "How far MetricX judges each Clause, as first and finally shown, strays in meaning, 0 to 25, lower is better.",
     number_said,
+    of_a_clip="estimate",
 )
 METRICS = (_LATENCY, _NORMALIZED_ERASURE, _QUALITY_ESTIMATE)
 

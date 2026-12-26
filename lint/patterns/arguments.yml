@@ -20,3 +20,20 @@ rule:
               { stopBy: { kind: typed_parameter }, kind: typed_parameter, has: { kind: identifier, regex: ^one$ } }
   not:
     inside: { kind: parameters, inside: { kind: function_definition, has: { field: name, regex: ^test_ } } }
+---
+id: arguments.mixed-up-on-the-page
+language: Tsx
+severity: error
+message: A caller can swap this with one before it and nothing would say so. Take both in one object, so that callers name them
+note: A pair that may be swapped is named one and other, which says so
+rule:
+  kind: required_parameter
+  all:
+    - has: { field: type, has: { any: [{ pattern: $VALUE }], not: { regex: "^:" } } }
+    - follows:
+        { stopBy: end, kind: required_parameter, has: { field: type, has: { pattern: $VALUE, not: { regex: "^:" } } } }
+    - not:
+        all:
+          - has: { field: pattern, regex: ^other$ }
+          - follows:
+              { stopBy: { kind: required_parameter }, kind: required_parameter, has: { field: pattern, regex: ^one$ } }

@@ -10,8 +10,8 @@ export interface Player extends Played {
   readonly hear: (phone: ViewerPhone) => void;
 }
 
-export function usePlayer(clip: ViewedClip, end: number, first: number): Player {
-  const [playback] = useState(() => new Playback(clip, end, first));
+export function usePlayer(clip: ViewedClip, { end, first }: { readonly end: number; readonly first: number }): Player {
+  const [playback] = useState(() => new Playback(clip, { end, first }));
   const [played, setPlayed] = useState(() => playback.played());
   useEffect(() => {
     let frame = requestAnimationFrame(function each() {

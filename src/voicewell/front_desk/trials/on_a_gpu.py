@@ -1,6 +1,5 @@
 import asyncio
 from collections.abc import Mapping
-from dataclasses import dataclass
 from datetime import datetime, timedelta
 
 import httpx2
@@ -14,136 +13,205 @@ from voicewell.shared.desk_link.adapter import FrontDeskOverTheWeb
 from voicewell.shared.settings import read_settings
 from voicewell.shared.tasks import first_done
 
-_NO_HAIKU = HaikuUse("claude-haiku-5-5", 0, 0)
 
-
-@dataclass
 class MadeUpSession:
-    host: Host
-    group: str
-    started_at: datetime | None = None
-    hosted: bool = False
-    end_asked_at: datetime | None = None
-    end_answered_at: datetime | None = None
-    live_at: datetime | None = None
-    ended_at: datetime | None = None
-    end_heard: bool = False
-    told_at: datetime | None = None
-    failed_at: datetime | None = None
-    cut_off_at: datetime | None = None
-    was_alone: bool = False
-    haiku: HaikuUse = _NO_HAIKU
+    def __init__(self, host: Host, group: str) -> None:
+        self.host = host
+        self.group = group
+        self.started_at: datetime | None = None
+        self.hosted = False
+        self.end_asked_at: datetime | None = None
+        self.end_answered_at: datetime | None = None
+        self.live_at: datetime | None = None
+        self.ended_at: datetime | None = None
+        self.end_heard = False
+        self.told_at: datetime | None = None
+        self.failed_at: datetime | None = None
+        self.cut_off_at: datetime | None = None
+        self.was_alone = False
+        self.haiku = HaikuUse("claude-haiku-5-5", 0, 0)
+
+    def starts(self, at: datetime) -> None:
+        self.started_at = self.started_at or at
+
+    def is_hosted(self) -> None:
+        self.hosted = True
+
+    def is_asked_to_end(self, at: datetime) -> None:
+        self.end_asked_at = self.end_asked_at or at
+
+    def is_said_to_end(self, at: datetime) -> None:
+        self.end_answered_at = self.end_answered_at or at
+
+    def goes_live(self, at: datetime) -> None:
+        self.live_at = at
+
+    def is_told_to_end(self, at: datetime) -> None:
+        self.told_at = at
+
+    def ends(self, at: datetime) -> None:
+        self.ended_at = at
+
+    def is_known_to_have_ended(self) -> None:
+        self.end_heard = True
+
+    def fails(self, at: datetime) -> None:
+        self.failed_at = at
+
+    def loses_its_gpu(self, at: datetime) -> None:
+        if self.ended_at is None and self.failed_at is None:
+            self.cut_off_at = at
+
+    def is_left_alone(self) -> None:
+        self.was_alone = True
+
+    def spends(self, input_tokens: int, *, output_tokens: int) -> None:
+        self.haiku = self.haiku.and_more(input_tokens, output_tokens=output_tokens)
 
 
 class MadeUpSessions:
     def __init__(self, voicewell: FakedVoicewell, luck: Luck, story: Story) -> None:
         self.voicewell = voicewell
         self.luck = luck
-        self._random = luck.random
         self.story = story
-        self._clock = story.clock
         self.by_key: dict[HostKey, MadeUpSession] = {}
-        self._running: dict[HostKey, asyncio.Future[datetime]] = {}
-        self._serving: dict[str, HostKey] = {}
+        self._serving: dict[HostKey, _OnItsGpu] = {}
 
     def is_reached(self, name: str) -> bool:
-        if (key := self._serving.get(name)) is None:
+        reached = next((each for each in self._serving.values() if each.name == name), None)
+        if reached is None:
             return False
-        if self.by_key[key].live_at is None:
-            self.by_key[key].live_at = self._clock.now()
-            self.story.tell(f"{name} is live")
+        reached.is_reached()
         return True
 
     def is_ended_in_itself(self, key: HostKey) -> None:
-        ended = self._running.get(key)
-        if ended is not None and not ended.done():
-            session = self.by_key[key]
-            session.end_asked_at = session.end_asked_at or self._clock.now()
-            ended.set_result(self._clock.now())
+        if key in self._serving:
+            self._serving[key].is_ended_in_itself()
 
     async def runs(self, settings: Mapping[str, str]) -> None:
         order = read_settings(settings, SessionOrder)
-        stays_seconds = int(settings["STAYS_SECONDS_AFTER_FAILING"])
-        session = self.by_key[order.host_key]
-        name = next(
-            gpu.name for gpu in self.voicewell.runpod.gpus if gpu.settings["SESSION_SECRET"] == order.session_secret
-        )
+        its_gpu = _OnItsGpu(self, order, settings)
         try:
-            await self._clock.sleep(self._random.uniform(10, 60))
-            if not await self._code_fetched(settings):
-                session.failed_at = self._clock.now()
-                self.story.tell(f"{name} gets no code")
-                await self._clock.sleep(stays_seconds)
-                return
-            await self._clock.sleep(self._random.uniform(60, 200) if self._random.random() < 0.95 else 700)
-            if self._random.random() < self.luck.fails:
-                session.failed_at = self._clock.now()
-                self.story.tell(f"{name} fails to start")
-                await self._clock.sleep(stays_seconds)
-                return
-            self._serving[name] = order.host_key
-            await self._serves(name, order, session)
+            if await its_gpu.starts():
+                self._serving[order.host_key] = its_gpu
+                await its_gpu.serves()
         except asyncio.CancelledError:
-            if session.ended_at is None and session.failed_at is None:
-                session.cut_off_at = self._clock.now()
-            self.story.tell(f"the GPU of {name} is ended")
+            its_gpu.is_lost()
             raise
         finally:
-            self._serving.pop(name, None)
-            self._running.pop(order.host_key, None)
+            self._serving.pop(order.host_key, None)
 
-    async def _code_fetched(self, settings: Mapping[str, str]) -> bool:
-        name, value = settings["CODE_HEADER"].split(": ")
+
+class _OnItsGpu:
+    def __init__(self, sessions: MadeUpSessions, order: SessionOrder, settings: Mapping[str, str]) -> None:
+        self.name = next(
+            gpu.name for gpu in sessions.voicewell.runpod.gpus if gpu.settings["SESSION_SECRET"] == order.session_secret
+        )
+        self._session = sessions.by_key[order.host_key]
+        self._end_by = order.end_by
+        self._settings = settings
+        self._luck = sessions.luck
+        self._random = sessions.luck.random
+        self._story = sessions.story
+        self._clock = sessions.story.clock
+        self._line = Line(sessions.voicewell)
+        self._front_desk = FrontDeskOverTheWeb(order, lambda: self._line)
+        self._ended: asyncio.Future[datetime] = asyncio.get_running_loop().create_future()
+
+    def is_reached(self) -> None:
+        if self._session.live_at is None:
+            self._session.goes_live(self._clock.now())
+            self._story.tell(f"{self.name} is live")
+
+    def is_ended_in_itself(self) -> None:
+        if not self._ended.done():
+            self._session.is_asked_to_end(self._clock.now())
+            self._ended.set_result(self._clock.now())
+
+    def is_lost(self) -> None:
+        self._session.loses_its_gpu(self._clock.now())
+        self._story.tell(f"the GPU of {self.name} is ended")
+
+    async def starts(self) -> bool:
+        wrong = await self._what_goes_wrong_at_its_start()
+        if wrong is None:
+            return True
+        self._session.fails(self._clock.now())
+        self._story.tell(f"{self.name} {wrong}")
+        await self._clock.sleep(int(self._settings["STAYS_SECONDS_AFTER_FAILING"]))
+        return False
+
+    async def _what_goes_wrong_at_its_start(self) -> str | None:
+        await self._clock.sleep(self._random.uniform(10, 60))
+        if not await self._code_fetched():
+            return "gets no code"
+        await self._clock.sleep(self._random.uniform(60, 200) if self._luck.happens(chance=0.95) else 700)
+        return "fails to start" if self._luck.happens(chance=self._luck.fails) else None
+
+    async def _code_fetched(self) -> bool:
+        name, value = self._settings["CODE_HEADER"].split(": ")
         for wait in (1, 2, 4, 8, 16, 32):
-            asked = httpx2.Request("GET", settings["CODE_ADDRESS"], headers={name: value})
-            answer = await unless_lost(Line(self.voicewell).handle_async_request(asked))
-            if answer is not None and answer.status_code == 200:
+            asked = httpx2.Request("GET", self._settings["CODE_ADDRESS"], headers={name: value})
+            answer = await unless_lost(self._line.handle_async_request(asked))
+            if answer is not None and answer.status_code == httpx2.codes.OK:
                 return True
             await self._clock.sleep(wait)
         return False
 
-    async def _serves(self, name: str, order: SessionOrder, session: MadeUpSession) -> None:
-        ended = self._running[order.host_key] = asyncio.get_running_loop().create_future()
-        line = Line(self.voicewell)
-
-        def told(orders: Orders) -> None:
-            if orders.end and not ended.done():
-                session.told_at = self._clock.now()
-                self.story.tell(f"{name} is told to end")
-                ended.set_result(self._clock.now())
-
-        front_desk = FrontDeskOverTheWeb(order, lambda: line)
+    async def serves(self) -> None:
         async with asyncio.TaskGroup() as group:
-            calling = group.create_task(keep_calling_in(front_desk, self._clock, lambda: session.haiku, ended, told))
-            try:
-                ends_itself_at = self._clock.now() + timedelta(minutes=self._random.expovariate(1 / 60))
-                fails_at = self._clock.now() + timedelta(minutes=self._random.uniform(0, 30))
-                fails, spends = self._random.random() < self.luck.fails, self._random.choice((100, 2_000, 100_000))
-                while not ended.done():
-                    await self._clock.sleep(5)
-                    if ended.done():
-                        break
-                    if session.live_at is not None:
-                        read, wrote = self._random.randint(0, spends), self._random.randint(0, spends) // 5
-                        session.haiku = session.haiku.and_more(read, output_tokens=wrote)
-                    if self._clock.now() >= min(ends_itself_at, order.end_by):
-                        self.story.tell(f"{name} ends by itself")
-                        ended.set_result(self._clock.now())
-                    if fails and self._clock.now() >= fails_at:
-                        if self._random.random() < 0.5:
-                            session.failed_at = self._clock.now()
-                            self.story.tell(f"{name} fails")
-                            return
-                        session.was_alone, line.cut = True, not line.cut
-                        fails_at += timedelta(minutes=self._random.uniform(1, 30))
-                        self.story.tell(f"{name} is {'cut off from' if line.cut else 'back with'} the Front desk")
-                session.ended_at = ended.result()
-                await first_done(calling, self._clock.sleep(240))
-                session.end_heard = calling.done()
-                self.story.tell(
-                    f"{name} has ended, and the Front desk {'knows' if session.end_heard else 'never heard'}"
+            calling = group.create_task(
+                keep_calling_in(
+                    self._front_desk, self._clock, lambda: self._session.haiku, ended=self._ended, told=self._told
                 )
-                await front_desk.keep_voice(EnrolledVoice(VoiceId(name), "Ann", (0.5, 0.25)))
-                await self._clock.sleep(self._random.uniform(0, 10))
+            )
+            try:
+                if await self._goes_on_to_its_end():
+                    await self._says_it_ended(calling)
             finally:
                 calling.cancel()
+
+    def _told(self, orders: Orders) -> None:
+        if orders.end and not self._ended.done():
+            self._session.is_told_to_end(self._clock.now())
+            self._story.tell(f"{self.name} is told to end")
+            self._ended.set_result(self._clock.now())
+
+    async def _goes_on_to_its_end(self) -> bool:
+        ends_itself_at = self._clock.now() + timedelta(minutes=self._random.expovariate(1 / 60))
+        fails_at = self._clock.now() + timedelta(minutes=self._random.uniform(0, 30))
+        has_trouble, spends = self._luck.happens(chance=self._luck.fails), self._random.choice((100, 2_000, 100_000))
+        while not self._ended.done():
+            await self._clock.sleep(5)
+            if self._ended.done():
+                break
+            if self._session.live_at is not None:
+                read, wrote = self._random.randint(0, spends), self._random.randint(0, spends) // 5
+                self._session.spends(read, output_tokens=wrote)
+            if self._clock.now() >= min(ends_itself_at, self._end_by):
+                self._story.tell(f"{self.name} ends by itself")
+                self._ended.set_result(self._clock.now())
+            if has_trouble and self._clock.now() >= fails_at:
+                if self._luck.happens(chance=0.5):
+                    self._session.fails(self._clock.now())
+                    self._story.tell(f"{self.name} fails")
+                    return False
+                fails_at += timedelta(minutes=self._random.uniform(1, 30))
+                self._is_cut_off_or_mended()
+        return True
+
+    def _is_cut_off_or_mended(self) -> None:
+        self._session.is_left_alone()
+        self._line.cut = not self._line.cut
+        self._story.tell(f"{self.name} is {'cut off from' if self._line.cut else 'back with'} the Front desk")
+
+    async def _says_it_ended(self, calling: asyncio.Task[None]) -> None:
+        self._session.ends(self._ended.result())
+        await first_done(calling, self._clock.sleep(240))
+        if calling.done():
+            self._session.is_known_to_have_ended()
+        self._story.tell(
+            f"{self.name} has ended, and the Front desk {'knows' if self._session.end_heard else 'never heard'}"
+        )
+        await self._front_desk.keep_voice(EnrolledVoice(VoiceId(self.name), "Ann", (0.5, 0.25)))
+        await self._clock.sleep(self._random.uniform(0, 10))

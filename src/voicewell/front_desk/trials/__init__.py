@@ -1,6 +1,7 @@
 import asyncio
 import logging
 import tempfile
+from dataclasses import dataclass
 from pathlib import Path
 from typing import override
 
@@ -11,7 +12,7 @@ from voicewell.front_desk.trials.story import Story
 from voicewell.gpus import RunPodFailed
 from voicewell.shared.clock.stepped import SettlingLoop
 
-__all__ = ["played"]
+__all__ = ["Played", "played"]
 
 
 class _Unexpected(logging.Handler):
@@ -26,7 +27,15 @@ class _Unexpected(logging.Handler):
             self._story.faults.append(f"{record.name} logged: {self.format(record)}")
 
 
-def played(number: int) -> tuple[int, int, list[str], list[str]]:
+@dataclass(frozen=True)
+class Played:
+    number: int
+    gpus_rented: int
+    faults: tuple[str, ...]
+    story: tuple[str, ...]
+
+
+def played(number: int) -> Played:
     with tempfile.TemporaryDirectory() as disk:
         evening = Evening(number, Path(disk))
         log = logging.getLogger("voicewell")
@@ -36,4 +45,4 @@ def played(number: int) -> tuple[int, int, list[str], list[str]]:
             rented = asyncio.run(evening.play(), loop_factory=SettlingLoop)
         finally:
             log.removeHandler(hears)
-    return number, rented, evening.story.faults, evening.story.lines
+    return Played(number, rented, tuple(evening.story.faults), tuple(evening.story.lines))

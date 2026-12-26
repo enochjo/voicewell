@@ -1,4 +1,5 @@
 import sys
+from collections.abc import Mapping
 
 from huggingface_hub.errors import (
     HfHubHTTPError,
@@ -12,11 +13,11 @@ from voicewell.session import as_shipped
 from voicewell.session.bubbles.telling_language import LanguageTeller, glotlid_label, load_glotlid, share_a_script
 from voicewell.shared.languages import LANGUAGES
 
-_SAID_IN = {"我们 明天 开会": "zho_Hans", "会議室": "jpn_Jpan"}
+_SAID_IN: Mapping[str, str] = {"我们 明天 开会": "zho_Hans", "会議室": "jpn_Jpan"}
 
 
 def _found_wrong() -> list[str]:
-    known, _ = load_glotlid().predict("a", -1)
+    known = load_glotlid().likelihoods("a")
     sharing = [
         code
         for code in LANGUAGES

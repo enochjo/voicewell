@@ -19,7 +19,7 @@ log = logging.getLogger(__name__)
 
 class Asking:
     def __init__(
-        self, translator: Translator, clock: Clock, time_limit_seconds: float, watcher: Watcher[BubbleEvent]
+        self, translator: Translator, clock: Clock, time_limit_seconds: float, *, watcher: Watcher[BubbleEvent]
     ) -> None:
         self._translator = translator
         self._clock = clock

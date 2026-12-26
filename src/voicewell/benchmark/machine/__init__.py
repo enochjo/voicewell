@@ -1,6 +1,6 @@
 import contextlib
 import itertools
-from collections.abc import Iterator
+from collections.abc import Generator
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -48,7 +48,7 @@ class Machine:
         return self.benchmark_folder / "runs"
 
     @contextlib.contextmanager
-    def turn(self, whose: str) -> Iterator[None]:
+    def turn(self, whose: str) -> Generator[None, None, None]:
         self.benchmark_folder.mkdir(parents=True, exist_ok=True)
         turn = self.benchmark_folder / "turn-1.lock"
         with contextlib.ExitStack() as held:

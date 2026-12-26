@@ -27,7 +27,7 @@ export function InkedShape(around: Around) {
 
 function inkAround(lines: SVGSVGElement, around: BubbleAndCircle): () => void {
   const [gradient, ofBubble, ofCircle] = lines.children;
-  const measured = () => ({ sizes: sizesOf(lines, around), ink: inkFor(around.circlePlace) });
+  const measured = () => ({ sizes: sizesOf(lines, around, 0), ink: inkFor(around.circlePlace) });
   let now = measured();
   return keptDrawn(lines, around, {
     sizes: () => now.sizes,
@@ -36,7 +36,7 @@ function inkAround(lines: SVGSVGElement, around: BubbleAndCircle): () => void {
     },
     draw: (nearness) => {
       const { sizes, ink } = now;
-      const { bubble, circle } = edgesOf(sizes, nearness, 0);
+      const { bubble, circle } = edgesOf(sizes, nearness);
       const spread = ink.clear + ink.spreads * nearness;
       ofBubble?.setAttribute("d", bubble.path);
       ofCircle?.setAttribute("d", nearness === 0 || circle === null ? "" : circle.path);
@@ -75,8 +75,8 @@ function dashesAround(lines: SVGSVGElement, around: BubbleAndCircle): () => void
   const [ofBubble, ofCircle] = lines.children;
   const within = Number.parseFloat(getComputedStyle(lines).strokeWidth) / 2;
   const measured = () => {
-    const sizes = sizesOf(lines, around);
-    const { bubble, circle } = edgesOf(sizes, 0, within);
+    const sizes = sizesOf(lines, around, within);
+    const { bubble, circle } = edgesOf(sizes, 0);
     return { sizes, long: bubble.long, even: evenCount(bubble), circles: circle === null ? 0 : evenCount(circle) };
   };
   let now = measured();
@@ -95,7 +95,7 @@ function dashesAround(lines: SVGSVGElement, around: BubbleAndCircle): () => void
       }
     },
     draw: (nearness) => {
-      const { bubble, circle } = edgesOf(now.sizes, nearness, within);
+      const { bubble, circle } = edgesOf(now.sizes, nearness);
       drawLine(ofBubble, bubble, { own: count, joining: now.circles });
       drawLine(ofCircle, circle, { own: now.circles, joining: 0 });
     },

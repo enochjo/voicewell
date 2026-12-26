@@ -3,7 +3,7 @@ import gzip
 import json
 import sys
 from array import array
-from collections.abc import Iterable, Iterator, Sequence
+from collections.abc import Iterable, Iterator, MutableSequence, Sequence
 from dataclasses import dataclass
 
 from voicewell.session.hearing import HeardWith
@@ -135,7 +135,7 @@ def _read_chances(kept: _WrittenChances) -> DiarizerChances:
     return DiarizerChances(start, end, tuple(tuple(numbers[n * speakers : (n + 1) * speakers]) for n in range(frames)))
 
 
-def _letting_go[Row](rows: list[Row]) -> Iterator[Row]:
+def _letting_go[Row](rows: MutableSequence[Row]) -> Iterator[Row]:
     rows.reverse()
     while rows:
         yield rows.pop()
@@ -175,7 +175,7 @@ class Replay:
         self._refused = False
 
     async def hear(self, windows: Sequence[Window]) -> Trip:
-        return Trip([self._answer(window) for window in windows], None)
+        return Trip(tuple(self._answer(window) for window in windows), None)
 
     def heard_to_the_end(self, phone: str) -> None:
         pass

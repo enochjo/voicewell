@@ -57,7 +57,7 @@ class RunFolder:
         return RunFolder(path)
 
     def keep(
-        self, now: RunResults, config: str, played: PlayedRun, last: "RunFolder | None", took_seconds: float
+        self, now: RunResults, config: str, played: PlayedRun, *, last: "RunFolder | None", took_seconds: float
     ) -> None:
         (self.path / _RESULTS).write_text(now.written(played.kept_besides))
         (self.path / _VIEWER_FILE).write_text(written(played.viewer_file))
@@ -94,17 +94,23 @@ class RunFolder:
         this = _kept(self)
         if this is None:
             raise Stopped(f"{self.path.name} has no Viewer file today's Viewer reads; play it again to view it.")
-        last, compared_with = self._compared_with()
-        return viewer_page(self.results.identity, compared_with, last, this=this)
+        compared = self._compared()
+        return viewer_page(self.results.identity, compared.said, compared.with_run, this=this)
 
-    def _compared_with(self) -> tuple[KeptRun | None, str]:
+    def _compared(self) -> "_Compared":
         named = json.loads((self.path / _COMPARISON).read_text())["last_run"]
         if named is None:
-            return None, _NOTHING_TO_COMPARE
+            return _Compared(None, _NOTHING_TO_COMPARE)
         last = _LastRun(**named)
         if (kept := _kept(RunFolder(self.path.parent / last.run))) is not None:
-            return kept, last.said()
-        return None, f"Run {last.run}, which this run was compared with, can't be shown any more."
+            return _Compared(kept, last.said())
+        return _Compared(None, f"Run {last.run}, which this run was compared with, can't be shown any more.")
+
+
+@dataclass(frozen=True)
+class _Compared:
+    with_run: KeptRun | None
+    said: str
 
 
 _NOTHING_TO_COMPARE = "No last run of this part was kept, so this run is compared with nothing."

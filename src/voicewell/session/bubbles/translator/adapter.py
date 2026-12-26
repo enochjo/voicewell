@@ -1,6 +1,6 @@
 import json
 import logging
-from collections.abc import Callable
+from collections.abc import Callable, Mapping, Sequence
 
 import httpx2
 
@@ -17,7 +17,7 @@ from voicewell.shared.desk_link import HaikuUse
 log = logging.getLogger(__name__)
 
 _FORM = "show_clauses"
-_CLAUSES = {
+_CLAUSES: Mapping[str, object] = {
     "name": _FORM,
     "description": "Gives the speech translated clause by clause.",
     "strict": True,
@@ -52,6 +52,7 @@ class HaikuTranslator:
         api_key: str,
         clock: Clock,
         entries: TranslationSection,
+        *,
         made: Callable[[], httpx2.AsyncBaseTransport],
     ) -> None:
         self._anthropic = Anthropic(api_key, clock, model=entries.model, made=made)
@@ -99,7 +100,7 @@ def _filled_in(instructions: str, **codes: str) -> str:
     return instructions
 
 
-def _translation(answered: list[object]) -> Translation:
+def _translation(answered: Sequence[object]) -> Translation:
     forms = [block for block in answered if isinstance(block, dict) and block.get("type") == "tool_use"]
     match forms:
         case [{"input": {"clauses": [*clauses]}}]:

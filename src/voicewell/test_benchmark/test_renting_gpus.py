@@ -15,6 +15,8 @@ from voicewell.gpus import SESSIONS
 from voicewell.gpus.runpod.fake import A_CARD, Trouble
 from voicewell.test_benchmark.owner import Owner, Tiny, clips_of, heard, silent
 
+_GPUS_FOR_A_HUNDRED_CLIPS = 3
+
 
 def silents(count: int) -> list[Tiny]:
     return [silent(f"clip-{number}", 1 + number / 100) for number in range(1, count + 1)]
@@ -42,7 +44,7 @@ class TestRentingGpus:
         for gpu in gpus:
             assert timedelta(minutes=15) + len(clips_of(gpu)) * timedelta(seconds=112) < timedelta(hours=2)
             assert not gpu.name.startswith(SESSIONS)
-        assert len(gpus) == 3
+        assert len(gpus) == _GPUS_FOR_A_HUNDRED_CLIPS
 
     def test_asked_again_while_its_gpus_still_hear_it_rents_no_more_and_names_them(self, tmp_path: Path) -> None:
         owner = Owner(tmp_path, silents(100))
@@ -53,7 +55,7 @@ class TestRentingGpus:
             )
         )
         hearing = owner.rents()
-        assert len(hearing) == 3
+        assert len(hearing) == _GPUS_FOR_A_HUNDRED_CLIPS
 
         said = bench(["make-stored-model-outputs", "eng_Latn"], owner.outside)
 
@@ -89,7 +91,7 @@ class TestRentingGpus:
         assert owner.runpod.gpus == []
         owner.runpod.has_free(lambda _card: True)
         owner.runpod.meets(lambda _ask: None)
-        assert len(owner.rents()) == 3
+        assert len(owner.rents()) == _GPUS_FOR_A_HUNDRED_CLIPS
 
     def test_it_waits_for_a_run_already_playing_as_two_at_once_make_the_machine_swap(self, tmp_path: Path) -> None:
         owner = heard(tmp_path, *silents(2))

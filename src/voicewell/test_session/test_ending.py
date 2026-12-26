@@ -23,6 +23,8 @@ from voicewell.test_session.playing import (
     the_host,
 )
 
+READ_IN_ONE_REQUEST_TOKENS = 1000
+
 
 class TestEnding:
     @played
@@ -152,7 +154,7 @@ class TestEnding:
             assert has_ended_on(guest)
             assert session.over
             assert front_desk.heard[-1].ended_ago is not None
-            assert front_desk.heard[-1].haiku.input_tokens == 1000
+            assert front_desk.heard[-1].haiku.input_tokens == READ_IN_ONE_REQUEST_TOKENS
             assert names_kept(front_desk) == ["Ann"]
 
     @played

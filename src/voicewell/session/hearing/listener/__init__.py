@@ -81,7 +81,7 @@ class Spent:
 
 @dataclass(frozen=True)
 class Trip:
-    heard: list[Heard]
+    heard: tuple[Heard, ...]
     spent: Spent | None
 
 

@@ -13,15 +13,28 @@ def misdirections(documents: Mapping[PurePath, str], listed: Collection[PurePath
     for number, path in records.items():
         if not documents[path].startswith(f"# {number}. "):
             yield f"{path}:1: adrs: Its heading doesn't start with its own number, {number}"
+    yield from _citing_no_record(documents, records.keys())
+    yield from _naming_no_place(documents, listed)
+
+
+def _citing_no_record(documents: Mapping[PurePath, str], records: Collection[int]) -> Iterator[str]:
+    for path, line, number in _found(_CITED, documents):
+        if int(number) not in records:
+            yield f"{path}:{line}: adrs: There is no ADR {number}"
+
+
+def _naming_no_place(documents: Mapping[PurePath, str], listed: Collection[PurePath]) -> Iterator[str]:
     there = {str(place) for path in listed for place in (path, *path.parents)}
     tops = {path.parts[0] for path in listed}
+    for path, line, named in _found(_IN_CODE_FONT, documents):
+        place = PurePath(named)
+        is_a_place = bool(place.parts) and (place.parts[0] in tops or _FILE.search(named) is not None)
+        if is_a_place and str(place) not in there:
+            yield f"{path}:{line}: adrs: There is no {named}. Name what is there now"
+
+
+def _found(sought: re.Pattern[str], documents: Mapping[PurePath, str]) -> Iterator[tuple[PurePath, int, str]]:
     for path, body in documents.items():
         for line, text in enumerate(body.splitlines(), 1):
-            for number in _CITED.findall(text):
-                if int(number) not in records:
-                    yield f"{path}:{line}: adrs: There is no ADR {number}"
-            for named in _IN_CODE_FONT.findall(text):
-                place = PurePath(named)
-                is_a_place = bool(place.parts) and (place.parts[0] in tops or _FILE.search(named) is not None)
-                if is_a_place and str(place) not in there:
-                    yield f"{path}:{line}: adrs: There is no {named}. Name what is there now"
+            for said in sought.findall(text):
+                yield path, line, said

@@ -28,7 +28,7 @@ from voicewell.session.transcript.events import TurnFound
 class _SpeakerCountError(Metric):
     @override
     def shown(self, clip: Scores) -> ScoredMetric:
-        return ScoredMetric(self.name, self.meaning, (ShownFigure("shown", self._counts_said(clip)),))
+        return ScoredMetric(self.name, self.meaning, (ShownFigure(self.of_a_clip, self._counts_said(clip)),))
 
     @override
     def condition_said(self, then: Scores | None, *, condition: Scores) -> str:
@@ -62,31 +62,37 @@ _COVERAGE = Metric(
     "Coverage",
     "Of each Speaker's speech, the share in the one Voice holding most of it; low means a person was split.",
     percent_said,
+    of_a_clip="share",
 )
 _PURITY = Metric(
     "Purity",
     "Of each Voice's speech, the share said by the one Speaker who said most of it; low means people merged.",
     percent_said,
+    of_a_clip="share",
 )
 _SPEAKER_COUNT_ERROR = _SpeakerCountError(
     _COUNT_ERROR,
     "How many Voices were shown against how many Speakers really talked.",
     number_said,
+    of_a_clip="shown",
 )
 _WORD_ERROR_RATE = Metric(
     "Word error rate",
     "Of the words said, the share shown wrong, missed or under the wrong Voice, with words added.",
     percent_said,
+    of_a_clip="share",
 )
 _DELETIONS = Metric(
     "Deletions",
     "Of the words said, the share shown on no Phone under any Voice; high means words were dropped.",
     percent_said,
+    of_a_clip="share",
 )
 _INSERTIONS = Metric(
     "Insertions",
     "Words shown that nobody said, as a share of the words said; high means wrong words were added.",
     percent_said,
+    of_a_clip="share",
 )
 _VOICE_CHANGES = Metric(
     "Voice changes",
@@ -139,7 +145,7 @@ class DiarizationBenchmark:
             return await run.stored_outputs.played(clip, run.config, fits[clip.name])
 
         said = ("- Stored model outputs were replayed; nothing was translated.", f"- {cross_validation_said(fits)}")
-        return Playing(play, NothingTranslated(), lambda figures: Finished(figures, kept_fits(fits), said))
+        return Playing(play, NothingTranslated(), lambda figures: Finished(tuple(figures), kept_fits(fits), said))
 
     def figures(self, clip: Clip, played: Played, scored: ClipScore) -> DiarizationFigures:
         saved = [(line.voice, line) for line in played.saved if line.voice is not None]

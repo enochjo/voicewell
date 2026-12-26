@@ -27,7 +27,7 @@ from voicewell.test_front_desk.evening import (
 
 
 @on_an_evening
-async def test_a_start_is_followed_until_the_session_answers_at_its_address(v: Voicewell) -> None:
+async def test_a_session_gets_the_cheapest_card_of_nvidias_that_is_big_enough_and_free(v: Voicewell) -> None:
     cheapest = Card("NVIDIA RTX A4000", Decimal("0.25"), 16, "NVIDIA")
     v.runpod.offers(
         A5000,
@@ -37,6 +37,14 @@ async def test_a_start_is_followed_until_the_session_answers_at_its_address(v: V
         Card("AMD Radeon PRO W7800", Decimal("0.20"), 32, "AMD"),
     )
     v.runpod.has_free(lambda card: card.name != "NVIDIA RTX 2000 Ada")
+    await (await v.host()).starts(FIRST)
+    await v.passes(seconds=1)
+
+    assert [gpu.card for gpu in v.runpod.gpus] == [cheapest]
+
+
+@on_an_evening
+async def test_a_start_is_followed_until_the_session_answers_at_its_address(v: Voicewell) -> None:
     host, guest = await v.host(), Page(v)
     hosts = await host.starts(FIRST)
     guests = replace(hosts, hosting=False)
@@ -54,18 +62,22 @@ async def test_a_start_is_followed_until_the_session_answers_at_its_address(v: V
     address = f"https://{gpu.name}.voicewell.test"
     assert await host.follows(FIRST) == Ready(hosts, address)
     assert await guest.follows(hosts.guest_key) == Ready(guests, address)
-    assert gpu.card == cheapest
     order = v.sessions[0].order
     assert (order.host_key, order.guest_key) == (FIRST, hosts.guest_key)
     assert gpu.settings["TUNNEL_TOKEN"] == v.cloudflare.tunnels[gpu.name]
     assert gpu.stop_at == at(120)
     assert at(110) < order.end_by < at(119)
 
-    other = await v.host("Sam")
-    await other.starts(SECOND)
-    following = await other.follows(SECOND)
-    assert isinstance(following, OnItsWay)
-    assert following.expected_seconds == 102
+
+@on_an_evening
+async def test_a_start_is_expected_to_take_as_long_as_the_last_one_took(v: Voicewell) -> None:
+    v.ready_in = 120
+    await (await v.host("Enoch")).starts(FIRST)
+    await v.until(3)
+
+    sam = await v.host("Sam")
+    sams = await sam.starts(SECOND)
+    assert await sam.follows(SECOND) == OnItsWay(sams, "renting", elapsed_seconds=0, expected_seconds=120)
 
 
 @on_an_evening

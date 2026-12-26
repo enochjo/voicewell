@@ -1,0 +1,56 @@
+id: changeable.input
+language: Python
+severity: error
+message: This may change what the caller handed in, and nothing says so. Take a Sequence, a Mapping or an AbstractSet, or say MutableSequence or MutableMapping where changing it is the job
+rule:
+  kind: type
+  regex: ^(list|dict|set|deque|defaultdict|Counter|bytearray)\b
+  inside: { any: [{ kind: typed_parameter }, { kind: typed_default_parameter }] }
+---
+id: changeable.constant
+language: Python
+severity: error
+message: Any file could change this for every other. Make it a tuple or a frozenset, or annotate it as a Mapping
+rule:
+  kind: assignment
+  all:
+    - has: { field: left, not: { regex: ^__all__$ } }
+    - has:
+        field: right
+        any:
+          - { kind: list }
+          - { kind: set }
+          - { kind: dictionary }
+          - { kind: list_comprehension }
+          - { kind: set_comprehension }
+          - { kind: dictionary_comprehension }
+    - not: { has: { field: type, regex: ^(Mapping|Sequence|AbstractSet|Collection)\b } }
+  inside: { kind: expression_statement, inside: { kind: module } }
+---
+id: changeable.on-the-page
+language: Tsx
+severity: error
+message: Whoever is given this can change it for everyone else. Write readonly, ReadonlyMap, ReadonlySet or Readonly<Record>
+files: ["phone_page/**", "src/voicewell/benchmark/viewer/page/**"]
+rule:
+  any:
+    - { kind: property_signature, not: { has: { regex: ^readonly$ } } }
+    - {
+        kind: array_type,
+        not: { inside: { stopBy: { not: { kind: union_type } }, any: [{ kind: readonly_type }, { kind: rest_type }] } },
+      }
+    - { kind: tuple_type, not: { inside: { kind: readonly_type } } }
+    - kind: generic_type
+      has: { field: name, regex: ^(Array|Map|Set|Record)$ }
+      not: { inside: { stopBy: { kind: generic_type }, kind: generic_type, has: { field: name, regex: ^Readonly$ } } }
+  not:
+    {
+      inside:
+        {
+          stopBy: { kind: statement_block },
+          kind: variable_declarator,
+          inside: { stopBy: end, kind: statement_block },
+        },
+    }
+  inside:
+    { stopBy: end, any: [{ kind: type_annotation }, { kind: interface_declaration }, { kind: type_alias_declaration }] }

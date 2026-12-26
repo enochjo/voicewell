@@ -42,7 +42,8 @@ class TestTheViewer:
             assert "elder figs grape hazel" in bubbles.values()
             assert owner.views(run)(f"/recordings/meeting, 2 phones/{phone['name']}") == recording
         saved = [moment for moment in meeting["moments"] if moment["lane"] == "Lines"]
-        assert any("vine wheat" in moment["explanation"] and moment["at"] > 35.5 for moment in saved)
+        vine_wheat_ends_at = 35.5
+        assert any("vine wheat" in moment["explanation"] and moment["at"] > vine_wheat_ends_at for moment in saved)
 
     def test_errors_come_in_the_order_they_show_though_their_words_were_said_in_another(self, tmp_path: Path) -> None:
         shown_late = Line("ann", 0.5, "apple banana cherry, dates elder figs grape")
@@ -76,7 +77,7 @@ class TestTheViewer:
         viewed = json.loads(owner.viewed(new))
 
         assert viewed["last_run"] is None
-        assert len(viewed["this_run"]["clips"]) == 2
+        assert [clip["name"] for clip in viewed["this_run"]["clips"]] == ["clauses, 1 phone", "clauses, 2 phones"]
         with pytest.raises(Stopped):
             owner.viewed(old)
 

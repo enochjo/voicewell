@@ -1,7 +1,7 @@
 import functools
 
 from voicewell.session.bubbles.punctuator import Case, Punctuator
-from voicewell.shared.languages import LANGUAGES
+from voicewell.shared.languages import PUNCTUATED
 
 _ANSWERS_KEPT = 4096
 
@@ -13,7 +13,7 @@ class Writing:
     def for_a_reader(
         self, words: tuple[str, ...], *, goes_on_from: tuple[str, ...], language: str | None, still_open: bool
     ) -> tuple[str, ...]:
-        if language is None or not LANGUAGES[language].punctuated:
+        if language not in PUNCTUATED:
             return words
         speech = (*goes_on_from, *words)
         shown = []

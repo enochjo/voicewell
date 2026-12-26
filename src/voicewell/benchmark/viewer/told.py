@@ -11,6 +11,7 @@ from voicewell.session.bubbles.events import (
     TranslationFailed,
     TranslationUnseen,
 )
+from voicewell.session.bubbles.translator import ToTranslate
 from voicewell.session.transcript import TranscriptChange
 from voicewell.session.transcript.events import (
     Cut,
@@ -52,6 +53,7 @@ class Moment:
 
 
 class _Told(NamedTuple):
+    lane: Lane
     phone: str | None
     label: str
     explanation: str
@@ -60,28 +62,27 @@ class _Told(NamedTuple):
 
 def moments(happened: Sequence[Happened]) -> tuple[Moment, ...]:
     return tuple(
-        Moment(each.at, lane, told.phone, told.label, told.explanation, told.drawn)
+        Moment(each.at, told.lane, told.phone, told.label, told.explanation, told.drawn)
         for each in happened
-        for lane, told in _told(each.event)
+        for told in _told(each.event)
     )
 
 
-def _told(event: SessionEvent) -> Iterator[tuple[Lane, _Told]]:
+def _told(event: SessionEvent) -> Iterator[_Told]:
     match event:
         case SpotWeighed():
-            yield "Hearing", _weighed(event)
+            yield _weighed(event)
         case WordDropped():
-            yield "Hearing", _dropped(event)
+            yield _dropped(event)
         case LineHeard():
-            for told in _line_heard(event):
-                yield "Hearing", told
+            yield from _line_heard(event)
         case TurnFound() | SpeakerDecided() | VoicesMerged() | TurnGiven() | SpeakerDrifted() | WordGiven():
-            yield "Who said it", _who_said_it(event)
+            yield _who_said_it(event)
         case LineSaved(line, why):
             explanation = f'Live line {line.id}, "{" ".join(line.texts)}", was saved: {_why(why)}.'
-            yield "Lines", _Told(line.words[-1].phone, "saved line", explanation)
+            yield _Told("Lines", line.words[-1].phone, "saved line", explanation)
         case LanguageTold() | TranslationAsked() | TranslationAnswered() | TranslationFailed() | TranslationUnseen():
-            yield "Translation", _Told(None, *_translation(event))
+            yield _translation(event)
         case TranscriptChange() | BubblesChanged() | BubblesCorrected() | SpeakersAsked() | WordsTaken():
             pass
 
@@ -93,6 +94,7 @@ def _weighed(spot: SpotWeighed) -> _Told:
         for each in spot.candidates
     )
     return _Told(
+        "Hearing",
         spot.phone,
         "nothing picked" if shown is None else f"word picked: {shown}",
         f"The word scorer weighed what was said from {spot.start:.1f} s to {spot.end:.1f} s: {listed}.",
@@ -104,6 +106,7 @@ def _dropped(dropped: WordDropped) -> _Told:
     match dropped:
         case WordDropped(word, start, end, final_from, final_to, final_on):
             return _Told(
+                "Hearing",
                 word.phone,
                 f"word dropped: {word.spelling}",
                 f'"{word.spelling}", heard from {start:.1f} s to {end:.1f} s, came after its voice\'s words from '
@@ -122,6 +125,7 @@ def _line_heard(heard: LineHeard) -> Iterator[_Told]:
         parts += [f'"{may_change}", which may still change'] if may_change else []
         beat = next(word.final for word in words if word.phone == phone)
         yield _Told(
+            "Hearing",
             phone,
             " ".join(heard.text),
             f"The Grid run at the beat at {beat:.1f} s heard, for Live line {heard.line}: {'; '.join(parts)}.",
@@ -133,8 +137,8 @@ def _who_said_it(
     event: TurnFound | SpeakerDecided | VoicesMerged | TurnGiven | SpeakerDrifted | WordGiven,
 ) -> _Told:
     match event:
-        case TurnFound(phone, _, start, end):
-            return _Told(phone, "turn found", f"The Diarizer marked a turn from {start:.1f} s to {end:.1f} s.")
+        case TurnFound() | TurnGiven() | SpeakerDrifted():
+            return _turn(event)
         case SpeakerDecided():
             return _decided(event)
         case VoicesMerged(merged, into, left_by):
@@ -143,9 +147,32 @@ def _who_said_it(
                 if left_by is None
                 else f"its last Local speaker, {left_by.speaker} on {left_by.phone}, moved"
             )
-            return _Told(None, "voices merged", f"{_called(merged)} was merged into {_called(into)}: {because}.")
+            explanation = f"{_called(merged)} was merged into {_called(into)}: {because}."
+            return _Told("Who said it", None, "voices merged", explanation)
+        case WordGiven(word, speaker, chance):
+            went = f"went to Local speaker {speaker}"
+            because = (
+                f"the Diarizer's likeliest over it, at a mean chance of {chance:.0%}"
+                if chance is not None
+                else "the one last heard there, as the Diarizer gave nobody a chance over it"
+            )
+            return _Told(
+                "Who said it",
+                word.phone,
+                f'"{word.spelling}" {went}',
+                f'"{word.spelling}", heard from {word.start:.1f} s to {word.end:.1f} s, {went}, {because}, and so to its '
+                "voice.",
+            )
+
+
+def _turn(event: TurnFound | TurnGiven | SpeakerDrifted) -> _Told:
+    match event:
+        case TurnFound(phone, _, start, end):
+            explanation = f"The Diarizer marked a turn from {start:.1f} s to {end:.1f} s."
+            return _Told("Who said it", phone, "turn found", explanation)
         case TurnGiven(phone, speaker, start, end, voice):
             return _Told(
+                "Who said it",
                 phone,
                 f"given to {_called(voice)}",
                 f"The turn from {start:.1f} s to {end:.1f} s was given to {_called(voice)}, as its Local speaker "
@@ -155,6 +182,7 @@ def _who_said_it(
         case SpeakerDrifted(phone, speaker, start, end, sounds_like, chance, its_own):
             like = "no known voice" if sounds_like is None else _called(sounds_like)
             return _Told(
+                "Who said it",
                 phone,
                 f"Local speaker {speaker} drifted",
                 f"Local speaker {speaker}'s speech from {start:.1f} s to {end:.1f} s sounds more like {like} than its "
@@ -162,52 +190,47 @@ def _who_said_it(
                 "Only flagged: nothing was split or moved.",
                 event,
             )
-        case WordGiven(word, speaker, chance):
-            went = f"went to Local speaker {speaker}"
-            because = (
-                f"the Diarizer's likeliest over it, at a mean chance of {chance:.0%}"
-                if chance is not None
-                else "the one last heard there, as the Diarizer gave nobody a chance over it"
-            )
-            return _Told(
-                word.phone,
-                f'"{word.spelling}" {went}',
-                f'"{word.spelling}", heard from {word.start:.1f} s to {word.end:.1f} s, {went}, {because}, and so to its '
-                "voice.",
-            )
 
 
 def _translation(
     event: LanguageTold | TranslationAsked | TranslationAnswered | TranslationFailed | TranslationUnseen,
-) -> tuple[str, str]:
+) -> _Told:
     match event:
         case LanguageTold(_, words, _, _, language, kept):
             name = "a language no Phone speaks" if language is None else LANGUAGES[language].english_name
             how = "kept" if kept else "told"
-            return f"language {how}", f'The Bubble "{" ".join(words)}" was {how} to be in {name}.'
+            explanation = f'The Bubble "{" ".join(words)}" was {how} to be in {name}.'
+            return _Told("Translation", None, f"language {how}", explanation)
         case TranslationAsked(request, showing):
             after = f', its Bubble already showing "{showing}"' if showing else ""
-            asked = f'Asked the translator for {request.target_language} of "{" ".join(request.speech)}"{after}.'
-            return "requested", asked
+            explanation = f'Asked the translator for {request.target_language} of "{_speech(request)}"{after}.'
+            return _Told("Translation", None, "requested", explanation)
         case TranslationAnswered(request, answer, seconds):
-            speech = " ".join(request.speech)
-            return "answered", f'Answered after {seconds:.1f} s for "{speech}": "{answer.text}".'
-        case TranslationFailed(request, seconds, time_limit_seconds, too_late):
-            limit = f"the time limit of {time_limit_seconds} s"
-            failed = (
-                f"it timed out at {limit}"
-                if too_late
-                else f"the translator gave no translation, within {limit}, after {seconds:.1f} s, as when it fails "
-                "or refuses"
-            )
-            speech = " ".join(request.speech)
-            return "no answer", f'No answer for "{speech}": {failed}; its words wait for the next request.'
+            explanation = f'Answered after {seconds:.1f} s for "{_speech(request)}": "{answer.text}".'
+            return _Told("Translation", None, "answered", explanation)
+        case TranslationFailed():
+            return _unanswered(event)
         case TranslationUnseen(request, answer):
-            unseen = (
-                f'Never shown: "{answer.text}", for "{" ".join(request.speech)}", as none of its clauses was ready to '
-                "show, or its Bubble's words changed or it ended first."
+            explanation = (
+                f'Never shown: "{answer.text}", for "{_speech(request)}", as none of its clauses was ready to show, or '
+                "its Bubble's words changed or it ended first."
             )
-            return "answer unseen", unseen
+            return _Told("Translation", None, "answer unseen", explanation)
+
+
+def _unanswered(event: TranslationFailed) -> _Told:
+    limit = f"the time limit of {event.time_limit_seconds} s"
+    failed = (
+        f"it timed out at {limit}"
+        if event.too_late
+        else f"the translator gave no translation, within {limit}, after {event.seconds:.1f} s, as when it fails or refuses"
+    )
+    explanation = f'No answer for "{_speech(event.request)}": {failed}; its words wait for the next request.'
+    return _Told("Translation", None, "no answer", explanation)
+
+
+def _speech(request: ToTranslate) -> str:
+    return " ".join(request.speech)
 
 
 def _decided(decided: SpeakerDecided) -> _Told:
@@ -222,6 +245,7 @@ def _decided(decided: SpeakerDecided) -> _Told:
         found, now = "asked again as its speech grew, the Voice decision found it", "now "
     likely = "someone new" if decided.is_new else voice
     return _Told(
+        "Who said it",
         decided.phone,
         f"{speaker} {label}",
         f"{speaker}, heard {decided.seconds:.1f} s so far, {how}: {found} {decided.chance:.2f} likely {likely}, {now}its "

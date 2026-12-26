@@ -6,6 +6,7 @@ import sys
 import types
 import typing
 from collections.abc import Iterator
+from collections.abc import Set as AbstractSet
 
 from checkout import ROOT, SEAM_TEST, kept_files
 
@@ -88,7 +89,7 @@ def _readable_now() -> set[str]:
     return lines
 
 
-def _breaches_of(listed: set[str], *, now: set[str]) -> list[str]:
+def _breaches_of(listed: AbstractSet[str], *, now: AbstractSet[str]) -> list[str]:
     breaches = []
     for line in sorted(listed - now):
         field, _, held_so = line.partition(": ")

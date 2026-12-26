@@ -1,6 +1,6 @@
 import json
 import re
-from collections.abc import AsyncIterator, Callable, Mapping, Sequence
+from collections.abc import AsyncGenerator, Callable, Mapping, Sequence
 from contextlib import AbstractAsyncContextManager, asynccontextmanager
 from dataclasses import dataclass
 from decimal import Decimal
@@ -102,7 +102,7 @@ _MANY_GROUPS = (
     "Flatmates",
     "Office",
 )
-_VOICES = {
+_VOICES: Mapping[str, Sequence[str]] = {
     GROUP: ("Ann", "Bob", "Cho", "민준", "Alexandria Papadopoulos-Montgomery"),
     "Neighbours of the old harbour on Saturdays": (
         "Dana",
@@ -141,7 +141,7 @@ async def copies_key(voicewell: ServedVoicewell, iphone: IPhone) -> str:
 
 
 @asynccontextmanager
-async def _start(voicewell: ServedVoicewell, iphone: IPhone) -> AsyncIterator[None]:
+async def _start(voicewell: ServedVoicewell, iphone: IPhone) -> AsyncGenerator[None, None]:
     await _has_groups(voicewell, GROUP)
     await signs_in(voicewell, iphone)
     await iphone.sees(GROUP)
@@ -149,7 +149,7 @@ async def _start(voicewell: ServedVoicewell, iphone: IPhone) -> AsyncIterator[No
 
 
 @asynccontextmanager
-async def _session_ready(voicewell: ServedVoicewell, iphone: IPhone) -> AsyncIterator[None]:
+async def _session_ready(voicewell: ServedVoicewell, iphone: IPhone) -> AsyncGenerator[None, None]:
     async with _start(voicewell, iphone):
         await iphone.taps("Start session")
         await iphone.sees("Join without mic")
@@ -157,17 +157,17 @@ async def _session_ready(voicewell: ServedVoicewell, iphone: IPhone) -> AsyncIte
 
 
 @asynccontextmanager
-async def _invited(voicewell: ServedVoicewell, iphone: IPhone) -> AsyncIterator[None]:
+async def _invited(voicewell: ServedVoicewell, iphone: IPhone) -> AsyncGenerator[None, None]:
     host = voicewell.someone("host")
     await host.signs_in()
-    _, started = await host.starts(await host.makes(GROUP))
+    started = await host.starts(await host.makes(GROUP))
     await opens(voicewell, iphone, f"/#key={started.guest_key}")
     await iphone.sees(f"Join {GROUP}")
     yield
 
 
 @asynccontextmanager
-async def _in_session(voicewell: ServedVoicewell, iphone: IPhone) -> AsyncIterator[None]:
+async def _in_session(voicewell: ServedVoicewell, iphone: IPhone) -> AsyncGenerator[None, None]:
     async with _start(voicewell, iphone):
         await iphone.taps("Start session")
         await iphone.taps("Join session")
@@ -181,11 +181,11 @@ async def _in_session(voicewell: ServedVoicewell, iphone: IPhone) -> AsyncIterat
 
 
 @asynccontextmanager
-async def _long_session(voicewell: ServedVoicewell, iphone: IPhone) -> AsyncIterator[None]:
+async def _long_session(voicewell: ServedVoicewell, iphone: IPhone) -> AsyncGenerator[None, None]:
     host = voicewell.someone("host")
     await host.signs_in()
-    host_key, started = await host.starts(await host.makes(GROUP))
-    async with host.joins(host_key, language=_ENGLISH) as hosts_phone:
+    started = await host.starts(await host.makes(GROUP))
+    async with host.joins(started.host_key, language=_ENGLISH) as hosts_phone:
         await voicewell.says_at_once(_SAID_AT_LENGTH, hosts_phone)
         await opens(voicewell, iphone, f"/#key={started.guest_key}")
         await iphone.taps("Join session")
@@ -201,7 +201,7 @@ async def _long_session(voicewell: ServedVoicewell, iphone: IPhone) -> AsyncIter
 
 
 @asynccontextmanager
-async def _credits_low(voicewell: ServedVoicewell, iphone: IPhone) -> AsyncIterator[None]:
+async def _credits_low(voicewell: ServedVoicewell, iphone: IPhone) -> AsyncGenerator[None, None]:
     voicewell.runpod.offers(_CARD)
     async with _in_session(voicewell, iphone):
         voicewell.owner_runs("take-back", email_of(ANN), str(GIFT - _LEFT), "to run low")
@@ -210,7 +210,7 @@ async def _credits_low(voicewell: ServedVoicewell, iphone: IPhone) -> AsyncItera
 
 
 @asynccontextmanager
-async def _all_rooms_busy(voicewell: ServedVoicewell, iphone: IPhone) -> AsyncIterator[None]:
+async def _all_rooms_busy(voicewell: ServedVoicewell, iphone: IPhone) -> AsyncGenerator[None, None]:
     bob = voicewell.someone("bob")
     await bob.signs_in()
     await bob.starts(await bob.makes("Work"))
@@ -221,7 +221,7 @@ async def _all_rooms_busy(voicewell: ServedVoicewell, iphone: IPhone) -> AsyncIt
 
 
 @asynccontextmanager
-async def _start_failed(voicewell: ServedVoicewell, iphone: IPhone) -> AsyncIterator[None]:
+async def _start_failed(voicewell: ServedVoicewell, iphone: IPhone) -> AsyncGenerator[None, None]:
     voicewell.runpod.has_free(lambda _card: False)
     async with _start(voicewell, iphone):
         await iphone.taps("Start session")
@@ -230,7 +230,7 @@ async def _start_failed(voicewell: ServedVoicewell, iphone: IPhone) -> AsyncIter
 
 
 @asynccontextmanager
-async def _many_groups(voicewell: ServedVoicewell, iphone: IPhone) -> AsyncIterator[None]:
+async def _many_groups(voicewell: ServedVoicewell, iphone: IPhone) -> AsyncGenerator[None, None]:
     await _has_groups(voicewell, *_MANY_GROUPS)
     await signs_in(voicewell, iphone)
     await iphone.taps(_MANY_GROUPS[0])
@@ -239,7 +239,7 @@ async def _many_groups(voicewell: ServedVoicewell, iphone: IPhone) -> AsyncItera
 
 
 @asynccontextmanager
-async def _voices(voicewell: ServedVoicewell, iphone: IPhone) -> AsyncIterator[None]:
+async def _voices(voicewell: ServedVoicewell, iphone: IPhone) -> AsyncGenerator[None, None]:
     for group in await _has_groups(voicewell, *_VOICES):
         voicewell.remembers(group, _VOICES[group.name])
     await signs_in(voicewell, iphone)
@@ -269,6 +269,12 @@ MOMENTS: Mapping[str, Callable[[ServedVoicewell, IPhone], AbstractAsyncContextMa
 
 
 @dataclass(frozen=True)
+class Scrolled:
+    place: FromTheTab
+    words: str
+
+
+@dataclass(frozen=True)
 class Pictured:
     picture: Path
     measurements: Path
@@ -276,7 +282,7 @@ class Pictured:
 
 
 async def pictured(
-    moment: str, iphone: IPhone, taps: Sequence[str], scrolled: Sequence[tuple[FromTheTab, str]]
+    moment: str, iphone: IPhone, *, taps: Sequence[str], scrolled: Sequence[Scrolled]
 ) -> Sequence[Pictured]:
     pictures: list[Pictured] = []
 
@@ -291,9 +297,9 @@ async def pictured(
     async with served(0, []) as voicewell, MOMENTS[moment](voicewell, iphone):
         for name in taps:
             await iphone.taps(name)
-        for place, words in scrolled:
-            await iphone.scrolls(words, place)
-            await picture(place, words)
+        for to in scrolled:
+            await iphone.scrolls(to.words, to.place)
+            await picture(to.place, to.words)
         if not scrolled:
             await picture()
     return pictures

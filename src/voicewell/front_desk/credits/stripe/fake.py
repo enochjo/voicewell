@@ -3,6 +3,7 @@ import hmac
 import itertools
 import json
 from collections.abc import Mapping
+from dataclasses import dataclass
 from typing import Literal
 
 import httpx2
@@ -12,6 +13,12 @@ from voicewell.front_desk.database import AccountId
 
 _SIGNATURE_HEADER = "Stripe-Signature"
 _SECRET = b"the fake Stripe's signing secret"
+
+
+@dataclass(frozen=True)
+class StripesCall:
+    body: bytes
+    headers: Mapping[str, str]
 
 
 class FakeStripe:
@@ -38,12 +45,12 @@ class FakeStripe:
         self.checkouts[address] = (account, cents)
         return address
 
-    def pay(self, checkout: str, fee_cents: int) -> tuple[bytes, dict[str, str]]:
+    def pay(self, checkout: str, fee_cents: int) -> StripesCall:
         account, cents = self.checkouts[checkout]
         payment = f"pi_{checkout.rsplit('/', 1)[1]}"
         self._paid[payment] = cents
         body = json.dumps({"payment": payment, "account": account, "paid": cents, "fee": fee_cents}).encode()
-        return body, {_SIGNATURE_HEADER: _signed(body)}
+        return StripesCall(body, {_SIGNATURE_HEADER: _signed(body)})
 
     async def paid(self, body: bytes, headers: Mapping[str, str]) -> Payment | None:
         if not hmac.compare_digest(headers.get(_SIGNATURE_HEADER, ""), _signed(body)):

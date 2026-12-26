@@ -1,13 +1,14 @@
 import asyncio
+import dataclasses
 import functools
-from collections.abc import AsyncIterator, Callable, Coroutine, Sequence
+from collections.abc import AsyncGenerator, Callable, Coroutine, Mapping, Sequence
 from contextlib import AbstractAsyncContextManager, asynccontextmanager
 from typing import override
 
 import httpx2
 from starlette.applications import Starlette
 
-from voicewell.played_table import MeteredAnsweredAfter, Mic, Phone, SimulatedPhone, Table, an_order, table
+from voicewell.played_table import IN_STEP, MeteredAnsweredAfter, Mic, Phone, SimulatedPhone, Table, an_order, table
 from voicewell.session import HowPlayed, Outside, as_shipped
 from voicewell.session.bubbles import load_glotlid
 from voicewell.session.bubbles.punctuator import Punctuator, WordsAsHeard
@@ -28,10 +29,10 @@ from voicewell.shared.desk_link import (
     VoiceForgotten,
 )
 from voicewell.shared.desk_link.adapter import FrontDeskOverTheWeb
-from voicewell.shared.desk_link.desk_end import desk_end
+from voicewell.shared.desk_link.desk_end import DeskEnd
 from voicewell.shared.desk_link.fake import FakeFrontDesk
 
-ROOM = {name: 0.1 for phone in ("host", "guest", "third") for name in (phone, f"{phone} 2")}
+ROOM: Mapping[str, float] = {name: 0.1 for phone in ("host", "guest", "third") for name in (phone, f"{phone} 2")}
 
 
 MINUTE = 60.0
@@ -70,7 +71,7 @@ def a_session(
 
 
 async def the_host(session: Table, reads: str = "eng_Latn", *, name: str = "host") -> Phone:
-    phone = await session.arrive(name, key=session.order.host_key, simulated=SimulatedPhone())
+    phone = await session.arrive(name, key=session.order.host_key, simulated=IN_STEP)
     await phone.choose(reads)
     return phone
 
@@ -79,7 +80,7 @@ async def a_guest(
     session: Table, reads: str = "eng_Latn", *, name: str = "guest", simulated: SimulatedPhone | None = None
 ) -> Phone:
     phone = await session.arrive(
-        name, key=session.order.guest_key, simulated=simulated or SimulatedPhone(clock_offset=55.0)
+        name, key=session.order.guest_key, simulated=simulated or dataclasses.replace(IN_STEP, clock_offset=55.0)
     )
     await phone.choose(reads)
     return phone
@@ -134,7 +135,7 @@ class Desk:
         self.calls: list[SessionNow] = []
         self.called = asyncio.Event()
         self.kept: dict[str, KeptVoice] = {}
-        self.web = Starlette(routes=desk_end(self, b""))
+        self.web = Starlette(routes=DeskEnd(self, b"").routes)
 
     def reached_by_a_session(self) -> FrontDeskOverTheWeb:
         return FrontDeskOverTheWeb(an_order(SteppedClock()), lambda: _Line(self))
@@ -180,7 +181,7 @@ class _Line(httpx2.AsyncBaseTransport):
 
 
 @asynccontextmanager
-async def ann_heard_by_the_host(desk: Desk) -> AsyncIterator[tuple[Table, Phone]]:
+async def ann_heard_by_the_host(desk: Desk) -> AsyncGenerator[tuple[Table, Phone], None]:
     script = [Said("Ann", 1.0, "shall we start", ROOM)]
     async with a_session(script, front_desk=desk.reached_by_a_session()) as session:
         host = await the_host(session)

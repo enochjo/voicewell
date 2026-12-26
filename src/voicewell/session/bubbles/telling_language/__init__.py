@@ -1,11 +1,11 @@
 import itertools
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from functools import cache
 from typing import Protocol
 
 import regex
 
-from voicewell.shared.languages import LANGUAGES
+from voicewell.shared.languages import GLOTLID_LABELS, LANGUAGES
 
 __all__ = ["GLOTLID", "GlotLid", "LanguageTeller", "glotlid_label", "load_glotlid", "share_a_script"]
 
@@ -13,10 +13,11 @@ __all__ = ["GLOTLID", "GlotLid", "LanguageTeller", "glotlid_label", "load_glotli
 GLOTLID = "cis-lmu/glotlid"
 _GLOTLID_REVISION = "239893c93463dda1119e118891efe60ccf0062bf"
 _GLOTLID_FILE = "model_v4.bin"
+_EVERY_LABEL = -1
 
 
 class GlotLid(Protocol):
-    def predict(self, text: str, most: int, /) -> tuple[Sequence[str], Sequence[float]]: ...
+    def likelihoods(self, text: str, /) -> Mapping[str, float]: ...
 
 
 class LanguageTeller:
@@ -38,19 +39,18 @@ class LanguageTeller:
             tied = [code for code in LANGUAGES if code in source_languages]
         return last if last in tied else tied[0]
 
-    def _told_apart(self, text: str, tied: list[str]) -> str | None:
+    def _told_apart(self, text: str, tied: Sequence[str]) -> str | None:
         if self._glotlid is None:
             return None
-        labels, likelihoods = self._glotlid.predict(" ".join(text.split()), -1)
-        read = dict(zip(labels, likelihoods, strict=True))
-        among = {code: float(read.get(glotlid_label(code), 0.0)) for code in tied}
+        likelihoods = self._glotlid.likelihoods(" ".join(text.split()))
+        among = {code: likelihoods.get(glotlid_label(code), 0.0) for code in tied}
         best = max(among, key=among.__getitem__)
         total = sum(among.values())
         return best if total > 0 and among[best] / total >= self._sure else None
 
 
 def glotlid_label(code: str) -> str:
-    return f"__label__{LANGUAGES[code].glotlid_label or code}"
+    return f"__label__{GLOTLID_LABELS.get(code, code)}"
 
 
 def share_a_script(codes: frozenset[str]) -> bool:
@@ -63,8 +63,17 @@ def load_glotlid() -> GlotLid:
     import fasttext
     from huggingface_hub import hf_hub_download
 
-    model: GlotLid = fasttext.load_model(hf_hub_download(GLOTLID, _GLOTLID_FILE, revision=_GLOTLID_REVISION))
-    return model
+    model = fasttext.load_model(hf_hub_download(GLOTLID, _GLOTLID_FILE, revision=_GLOTLID_REVISION))
+    return _FastTextGlotLid(model.predict)
+
+
+class _FastTextGlotLid:
+    def __init__(self, predict: Callable[[str, int], tuple[Sequence[str], Sequence[float]]]) -> None:
+        self._predict = predict
+
+    def likelihoods(self, text: str, /) -> Mapping[str, float]:
+        labels, likelihoods = self._predict(text, _EVERY_LABEL)
+        return {label: float(likelihood) for label, likelihood in zip(labels, likelihoods, strict=True)}
 
 
 @cache

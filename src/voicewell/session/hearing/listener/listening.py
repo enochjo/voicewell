@@ -50,7 +50,7 @@ class Models(Protocol):
     builds: tuple[str, ...]
     streaming: Streaming
 
-    async def trip(self, windows: Sequence[Window], hear: Callable[[], list[Heard]]) -> Trip: ...
+    async def trip(self, windows: Sequence[Window], hear: Callable[[], tuple[Heard, ...]]) -> Trip: ...
 
     def transcribe(self, windows: Sequence[Window]) -> list[tuple[tuple[Guess, ...], ...]]: ...
 
@@ -71,14 +71,14 @@ class Listening:
     def heard_to_the_end(self, phone: str) -> None:
         self._streams.pop(phone, None)
 
-    def _heard(self, windows: Sequence[Window]) -> list[Heard]:
+    def _heard(self, windows: Sequence[Window]) -> tuple[Heard, ...]:
         guesses = self._guesses(windows)
-        talks, chances = self._talks(windows)
-        turns = self._with_voiceprints(windows, talks)
-        return [
-            Heard(window.phone, guessed, turned, chanced)
-            for window, guessed, turned, chanced in zip(windows, guesses, turns, chances, strict=True)
-        ]
+        diarized = self._diarized(windows)
+        turns = self._with_voiceprints(windows, [each.talks for each in diarized])
+        return tuple(
+            Heard(window.phone, guessed, turned, each.chances)
+            for window, guessed, turned, each in zip(windows, guesses, turns, diarized, strict=True)
+        )
 
     def _guesses(self, windows: Sequence[Window]) -> list[tuple[Guesses, ...]]:
         guesses: list[tuple[Guesses, ...]] = []
@@ -96,7 +96,7 @@ class Listening:
             )
         return guesses
 
-    def _talks(self, windows: Sequence[Window]) -> tuple[list[list["_Talk"]], list[tuple[DiarizerChances, ...]]]:
+    def _diarized(self, windows: Sequence[Window]) -> list["_Diarized"]:
         talks: list[list[_Talk]] = [[] for _ in windows]
         chances: list[list[DiarizerChances]] = [[] for _ in windows]
         owed: dict[str, list[tuple[int, _DiarizerStream, DiarizerStep]]] = {}
@@ -109,7 +109,7 @@ class Listening:
             for (place, stream, step), frames in zip(together, diarized, strict=True):
                 talks[place] += stream.talks(step, frames)
                 chances[place].append(stream.placed(step, frames))
-        return talks, [tuple(each) for each in chances]
+        return [_Diarized(tuple(talked), tuple(chanced)) for talked, chanced in zip(talks, chances, strict=True)]
 
     def _with_voiceprints(
         self, windows: Sequence[Window], talks: Sequence[Sequence["_Talk"]]
@@ -199,3 +199,9 @@ class _Talk(NamedTuple):
     start: float
     end: float
     since: float
+
+
+@dataclass(frozen=True)
+class _Diarized:
+    talks: tuple[_Talk, ...]
+    chances: tuple[DiarizerChances, ...]

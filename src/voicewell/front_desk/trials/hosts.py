@@ -3,6 +3,9 @@ import itertools
 import json
 import math
 from base64 import b64encode
+from collections.abc import Mapping
+
+import httpx2
 
 from voicewell.front_desk.accounts.google import GoogleAccount
 from voicewell.front_desk.faked import Line
@@ -16,7 +19,8 @@ from voicewell.shared.desk_link import GuestKey, HostKey
 
 _RECEIPT_WITHIN_SECONDS = 120
 _READS_FOR_SECONDS = 20
-_STRIPES_STANDARD_FEE_CENTS = {500: 45, 1000: 59, 2000: 88, 5000: 175}
+_GUEST_LOOKS_AT_MOST = 30
+_STRIPES_STANDARD_FEE_CENTS: Mapping[int, int] = {500: 45, 1000: 59, 2000: 88, 5000: 175}
 
 
 class Hosts:
@@ -38,24 +42,24 @@ class Hosts:
 
     def gift(self, host: Host, cents: int) -> None:
         self._voicewell.owner_runs("gift", host.person.email, f"{cents / 100:.2f}", "for", "the", "evening")
-        host.given += cents
-        host.money_came_at = self._clock.now()
+        host.gets(cents, at=self._clock.now())
 
     async def spends_the_evening(self, host: Host) -> None:
         while not host.sign_in:
             google_id_token = self._voicewell.google.signed(host.person)
             shown = await self._asking.insisted(asks.SIGN_IN, asks.SignIn(google_id_token))
-            host.sign_in = shown.sign_in if isinstance(shown, asks.AccountShown) else ""
+            if isinstance(shown, asks.AccountShown):
+                host.signs_in(shown.sign_in)
         self.gift(host, self._random.choice((10, 16, 30, 100, 2000)))
         for _ in range(self._random.randint(1, 4)):
             await self._clock.sleep(self._random.expovariate(1 / self._luck.waits))
-            if self._random.random() < 0.2:
+            if self._luck.happens(chance=0.2):
                 await self._buys(host)
-            if self._random.random() < 0.15:
+            if self._luck.happens(chance=0.15):
                 await self._asking.insisted(asks.REFUND, asks.Refund(host.sign_in))
-            if self._invites and self._random.random() < 0.4:
+            if self._invites and self._luck.happens(chance=0.4):
                 await self._visits(host, self._random.choice(self._invites))
-            if self._random.random() < 0.3 and (groups := (await self._asking.account(host)).groups):
+            if self._luck.happens(chance=0.3) and (groups := (await self._asking.account(host)).groups):
                 await self._removes_someone(host, self._random.choice(groups).id)
             await self._starts(host)
 
@@ -87,7 +91,7 @@ class Hosts:
         group = self._random.choice(groups)
         key = HostKey(b64encode(self._random.randbytes(asks.KEY_BYTES)).decode())
         self._story.tell(f"{host.person.name} starts a session for {group.name}")
-        cancel_overtakes = self._random.random() < 0.05
+        cancel_overtakes = self._luck.happens(chance=0.05)
         if cancel_overtakes:
             await self._asking.insisted(asks.END_OR_CANCEL, asks.EndOrCancel(key))
         session = self._sessions.by_key[key] = MadeUpSession(host, group.name)
@@ -97,7 +101,7 @@ class Hosts:
             if isinstance(started, YourSession):
                 await self._visits(host, started.guest_key)
             return
-        session.hosted = True
+        session.is_hosted()
         self._invites.append(started.guest_key)
         if cancel_overtakes:
             await self._ends(key)
@@ -106,7 +110,7 @@ class Hosts:
             await self._holds(key)
 
     async def _gets_ready(self, key: HostKey) -> bool:
-        gives_up_after = self._random.uniform(0, 300) if self._random.random() < 0.25 else math.inf
+        gives_up_after = self._random.uniform(0, 300) if self._luck.happens(chance=0.25) else math.inf
         while isinstance(on := await self._asking.insisted(asks.FOLLOW_START, asks.FollowStart(key)), OnItsWay):
             if on.expected_seconds <= 0:
                 self._story.fault(f"a start is expected to take {on.expected_seconds} s")
@@ -130,9 +134,9 @@ class Hosts:
 
     async def _ends(self, key: HostKey) -> None:
         session = self._sessions.by_key[key]
-        session.end_asked_at = session.end_asked_at or self._clock.now()
+        session.is_asked_to_end(self._clock.now())
         await self._asking.insisted(asks.END_OR_CANCEL, asks.EndOrCancel(key))
-        session.end_answered_at = session.end_answered_at or self._clock.now()
+        session.is_said_to_end(self._clock.now())
         self._story.tell(f"{session.host.person.name}'s billing has stopped")
         on = await self._asking.insisted(asks.FOLLOW_START, asks.FollowStart(key))
         if isinstance(on, OnItsWay | Ready):
@@ -152,13 +156,16 @@ class Hosts:
     async def _visits(self, host: Host, guest_key: GuestKey) -> None:
         follow = asks.FollowStart(guest_key)
         looks = 1
-        while isinstance(on := await self._asking.insisted(asks.FOLLOW_START, follow), OnItsWay) and looks < 30:
+        while (
+            isinstance(on := await self._asking.insisted(asks.FOLLOW_START, follow), OnItsWay)
+            and looks < _GUEST_LOOKS_AT_MOST
+        ):
             looks += 1
             await self._clock.sleep(10)
         joined = await self._asking.insisted(asks.BECOME_A_MEMBER, asks.BecomeAMember(host.sign_in, guest_key))
         if isinstance(on, SessionOver | StartFailed) and isinstance(joined, asks.BecameAMember):
             self._story.fault("a Guest told a session was over became a Member of its Group")
-        if isinstance(joined, asks.BecameAMember) and self._random.random() < 0.5:
+        if isinstance(joined, asks.BecameAMember) and self._luck.happens(chance=0.5):
             signed_in = [each for each in self.every if each.sign_in]
             await asyncio.gather(*(self._removes_someone(each, joined.group.id) for each in signed_in))
         await self._asking.insisted(asks.END_OR_CANCEL, asks.EndOrCancel(HostKey(guest_key)))
@@ -175,12 +182,13 @@ class Hosts:
         offered = cents_in(offers[number].pays), cents_in(offers[number].gets)
         if offered[0] != cents or (fee == _STRIPES_STANDARD_FEE_CENTS[cents] and offered[1] != given):
             self._story.fault(f"a Host pays {cents} cents and gets {given}, but was offered {offers[number]}")
-        body, headers = self._voicewell.stripe.pay(opened.address, fee)
+        called = self._voicewell.stripe.pay(opened.address, fee)
         told = 0
         while told < self._random.randint(1, 2):
-            answer = await unless_lost(Line(self._voicewell).asks("POST", path=STRIPE_PATH, body=body, headers=headers))
-            told += answer is not None and answer.status_code == 200
+            answer = await unless_lost(
+                Line(self._voicewell).asks("POST", path=STRIPE_PATH, body=called.body, headers=called.headers)
+            )
+            told += answer is not None and answer.status_code == httpx2.codes.OK
             await self._clock.sleep(5)
-        host.given += given
-        host.payments.append(json.loads(body)["payment"])
-        host.money_came_at = self._clock.now()
+        host.gets(given, at=self._clock.now())
+        host.pays(json.loads(called.body)["payment"])

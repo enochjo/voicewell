@@ -1,6 +1,6 @@
 import argparse
 import sys
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from datetime import datetime
 from decimal import Decimal, InvalidOperation
 
@@ -28,38 +28,38 @@ def desk_command(arguments: Sequence[str], desk: FrontDesk) -> str:
 def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="scripts/desk", description="The owner's way to run the Front desk.")
     subcommands = parser.add_subparsers(dest="subcommand", required=True)
-    subcommands.add_parser(
-        "accounts", help="every Account, with its Credits, its Gifts and any refund Stripe hasn't confirmed"
-    ).set_defaults(answered_by=_accounts)
-    receipts = subcommands.add_parser("receipts", help="every Receipt of the sessions an Account hosted, newest first")
-    receipts.set_defaults(answered_by=_receipts)
+
+    def added(
+        name: str, answered_by: Callable[[FrontDesk, argparse.Namespace], str], *, purpose: str
+    ) -> argparse.ArgumentParser:
+        subcommand = subcommands.add_parser(name, help=purpose)
+        subcommand.set_defaults(answered_by=answered_by)
+        return subcommand
+
+    added(
+        "accounts",
+        _accounts,
+        purpose="every Account, with its Credits, its Gifts and any refund Stripe hasn't confirmed",
+    )
+    receipts = added("receipts", _receipts, purpose="every Receipt of the sessions an Account hosted, newest first")
     receipts.add_argument("email", help="the Account's Google email, as accounts shows it")
     for name, purpose, answered_by in (
         ("gift", "give an Account a Gift", _gift),
         ("take-back", "take back an Account's unspent Gifts", _take_back),
     ):
-        gift = subcommands.add_parser(name, help=purpose)
-        gift.set_defaults(answered_by=answered_by)
+        gift = added(name, answered_by, purpose=purpose)
         gift.add_argument("email", help="the Account's Google email, as accounts shows it")
         gift.add_argument("amount", type=_cents, help="in dollars, such as 5 or 2.50")
         gift.add_argument("note", nargs="+", help="why, kept with it")
-    subcommands.add_parser(
-        "sessions", help="every session starting or live, and the most there may be at once"
-    ).set_defaults(answered_by=_sessions)
-    end = subcommands.add_parser("end", help="end a session, which charges its Host and makes its Receipt as usual")
-    end.set_defaults(answered_by=_end)
+    added("sessions", _sessions, purpose="every session starting or live, and the most there may be at once")
+    end = added("end", _end, purpose="end a session, which charges its Host and makes its Receipt as usual")
     end.add_argument("session", type=_whole_number, help="the session's number, as sessions shows it")
-    log = subcommands.add_parser("log", help="what the GPU of a session that isn't ready, or never was, logged")
-    log.set_defaults(answered_by=_log)
+    log = added("log", _log, purpose="what the GPU of a session that isn't ready, or never was, logged")
     log.add_argument("session", type=_whole_number, nargs="?", help="the session's number; the newest such if left out")
-    cap = subcommands.add_parser("cap", help="set the most sessions that may be starting or live at once")
-    cap.set_defaults(answered_by=_cap)
+    cap = added("cap", _cap, purpose="set the most sessions that may be starting or live at once")
     cap.add_argument("cap", type=_whole_number, help="0 lets no session start")
-    subcommands.add_parser("voices", help="every Group, with the Voice names it remembers").set_defaults(
-        answered_by=_voices
-    )
-    forget = subcommands.add_parser("forget", help="forget a Group's voice for good, at once")
-    forget.set_defaults(answered_by=_forget)
+    added("voices", _voices, purpose="every Group, with the Voice names it remembers")
+    forget = added("forget", _forget, purpose="forget a Group's voice for good, at once")
     forget.add_argument("group", type=_whole_number, help="the Group's number, as voices shows it")
     forget.add_argument("name", nargs="+", help="the voice's Voice name, exactly as voices shows it")
     return parser

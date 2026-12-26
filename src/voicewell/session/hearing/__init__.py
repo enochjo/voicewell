@@ -3,7 +3,7 @@ import dataclasses
 import json
 import logging
 from array import array
-from collections.abc import AsyncIterator, Callable, Mapping
+from collections.abc import AsyncIterator, Callable, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Protocol
 
@@ -95,6 +95,7 @@ class Hearing:
         listener: Listener,
         clock: Clock,
         take: Callable[[HeardBeat], None],
+        *,
         heard_to_the_end: Callable[[str], None],
     ) -> None:
         self._listener = listener
@@ -117,14 +118,18 @@ class Hearing:
         phone = recording.name
         assert phone not in self._tapped, "every Recording has a name of its own"
         try:
-            self._timeline.tapped(phone, recording.rate, recording.at, at=self._now())
-            try:
-                await self._take_in(recording)
-            finally:
-                self._timeline.left(phone, self._now())
-                self._handed_in.set()
+            await self._follow(recording)
         except Exception:
             log.exception("The Recording of %s failed, so it alone has ended", phone)
+
+    async def _follow(self, recording: Recording) -> None:
+        phone = recording.name
+        self._timeline.tapped(phone, recording.rate, recording.at, at=self._now())
+        try:
+            await self._take_in(recording)
+        finally:
+            self._timeline.left(phone, self._now())
+            self._handed_in.set()
 
     async def _take_in(self, recording: Recording) -> None:
         phone = recording.name
@@ -190,7 +195,7 @@ class Hearing:
             self._last_beat_released = beat
         trip = [run for phone in self._heard for run in self._windows_released(phone)]
         trip.sort(key=lambda run: (run[0], self._tapped.index(run[1].phone)))
-        heard = await self._hear_trip([window for _, window in trip]) if trip else []
+        heard = await self._hear_trip([window for _, window in trip]) if trip else ()
         for beat in sorted({beat for beat, _ in trip}):
             at_beat = tuple(what for (b, _), what in zip(trip, heard, strict=True) if b == beat)
             self._take(HeardBeat(beat, at_beat))
@@ -209,7 +214,7 @@ class Hearing:
             runs.append((beat, timeline.window(phone)))
         return runs
 
-    async def _hear_trip(self, windows: list[Window]) -> list[Heard]:
+    async def _hear_trip(self, windows: Sequence[Window]) -> tuple[Heard, ...]:
         now = self._now()
         waited, self._waiting_since = now - (self._waiting_since or now), None
         behind = {

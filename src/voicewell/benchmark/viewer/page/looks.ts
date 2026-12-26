@@ -7,6 +7,7 @@ export const GOOD = "#1a9b5b";
 const AMBER = "#e0a100";
 export const BAD = "#d93b3b";
 export const STILL = "#7a8194";
+export const DRIFT = "#e67e22";
 
 export const STATUS_COLOUR: Readonly<Record<ErrorFound["status"], string>> = {
   new: BAD,
@@ -21,6 +22,10 @@ export const LANE_LOOK: Readonly<Record<Lane, { readonly name: string; readonly 
   Lines: { name: "Saved", colour: "#1e9e5a" },
   Translation: { name: "Translation", colour: "#d68a00" },
 };
+
+export function hatched(colour: string): string {
+  return `repeating-linear-gradient(45deg, #fff 0 4px, ${colour}44 4px 8px)`;
+}
 
 export const PHONE = { width: 393, height: 852 };
 

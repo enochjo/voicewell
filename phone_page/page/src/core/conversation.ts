@@ -87,13 +87,16 @@ export function conversationTold(place: PlaceOf<"in_session">, message: Conversa
         ),
       }));
     case "bubble":
-      return changed(place, ({ bubbles }) => ({ bubbles: bubblesAfter(bubbles, [message], []) }));
+      return changed(place, ({ bubbles }) => ({ bubbles: bubblesAfter(bubbles, { sent: [message], gone: [] }) }));
     case "bubble_gone":
-      return changed(place, ({ bubbles }) => ({ bubbles: bubblesAfter(bubbles, [], [message.id]) }));
+      return changed(place, ({ bubbles }) => ({ bubbles: bubblesAfter(bubbles, { sent: [], gone: [message.id] }) }));
   }
 }
 
-function bubblesAfter(shown: readonly Bubble[], sent: readonly Bubble[], gone: readonly number[]): readonly Bubble[] {
+function bubblesAfter(
+  shown: readonly Bubble[],
+  { sent, gone }: { readonly sent: readonly Bubble[]; readonly gone: readonly number[] },
+): readonly Bubble[] {
   const bubbles = new Map([...shown, ...sent].map((bubble) => [bubble.id, bubble]));
   for (const id of gone) {
     bubbles.delete(id);
@@ -109,14 +112,14 @@ function afterCorrected(place: PlaceOf<"in_session">, { bubbles: sent, gone }: C
   const justCorrected = new Map(before);
   for (const now of sent) {
     const was = bubbles.find((bubble) => bubble.id === now.id);
-    const change = was === undefined ? null : changeMade(was, now);
+    const change = was === undefined ? null : changeMade({ was, now });
     if (change !== null) {
       justCorrected.set(now.id, { correction, change });
     }
   }
   return {
     place: changed(place, () => ({
-      bubbles: bubblesAfter(bubbles, sent, gone),
+      bubbles: bubblesAfter(bubbles, { sent, gone }),
       justCorrected,
       corrections: correction,
     })).place,
@@ -160,8 +163,12 @@ function noteOf(before: readonly string[], message: SessionLanguages, language: 
   const [who, speaks] = message.yours ? ["You", "speak"] : ["Someone", "speaks"];
   const why = message.change === "joined" ? `${who} joined, speaking ${name}.` : `${who} now ${speaks} ${name}.`;
   const gone = before.find((code) => !message.spoken.includes(code));
-  const comes = message.spoken.includes(language) && !before.includes(language) ? " It is now translated." : "";
-  return `${why}${comes}${gone === undefined ? "" : ` ${nameOf(gone)} is no longer translated.`}`;
+  const comes = message.spoken.includes(language) && !before.includes(language);
+  return [
+    why,
+    ...(comes ? ["It is now translated."] : []),
+    ...(gone === undefined ? [] : [`${nameOf(gone)} is no longer translated.`]),
+  ].join(" ");
 }
 
 export function conversationOn(place: Place): ConversationPart | null {
@@ -258,20 +265,25 @@ function voiceShown(named: string | undefined, voice: number, corrected: boolean
   };
 }
 
-function changeMade(before: Bubble, after: Bubble): BubbleChange | null {
-  if (before.voice !== after.voice) {
+interface Corrects<Whole> {
+  readonly was: Whole;
+  readonly now: Whole;
+}
+
+function changeMade({ was, now }: Corrects<Bubble>): BubbleChange | null {
+  if (was.voice !== now.voice) {
     return { kind: "voice" };
   }
-  const words = wordsChanged([...before.final, ...before.partial], [...after.final, ...after.partial]);
+  const words = wordsChanged({ was: [...was.final, ...was.partial], now: [...now.final, ...now.partial] });
   return words.size === 0 ? null : { kind: "words", words };
 }
 
-function wordsChanged(was: readonly string[], now: readonly string[]): ReadonlyMap<number, string> {
-  const kept = mostKept(was, now);
+function wordsChanged({ was, now }: Corrects<readonly string[]>): ReadonlyMap<number, string> {
+  const kept = mostKept({ was, now });
   const words = new Map<number, string>();
   let from = 0;
   for (const [at, word] of now.entries()) {
-    while (from < was.length && was[from] !== word && kept(from + 1, at) >= kept(from, at + 1)) {
+    while (from < was.length && was[from] !== word && kept({ from: from + 1, at }) >= kept({ from, at: at + 1 })) {
       from++;
     }
     if (was[from] === word) {
@@ -283,14 +295,22 @@ function wordsChanged(was: readonly string[], now: readonly string[]): ReadonlyM
   return words;
 }
 
-function mostKept(was: readonly string[], now: readonly string[]): (from: number, at: number) => number {
+interface Left {
+  readonly from: number;
+  readonly at: number;
+}
+
+function mostKept({ was, now }: Corrects<readonly string[]>): (left: Left) => number {
   const rows: number[][] = [];
-  const kept = (from: number, at: number) => rows[from]?.[at] ?? 0;
+  const kept = ({ from, at }: Left) => rows[from]?.[at] ?? 0;
   for (let from = was.length - 1; from >= 0; from--) {
     const row: number[] = [];
     rows[from] = row;
     for (let at = now.length - 1; at >= 0; at--) {
-      row[at] = was[from] === now[at] ? kept(from + 1, at + 1) + 1 : Math.max(kept(from + 1, at), kept(from, at + 1));
+      row[at] =
+        was[from] === now[at]
+          ? kept({ from: from + 1, at: at + 1 }) + 1
+          : Math.max(kept({ from: from + 1, at }), kept({ from, at: at + 1 }));
     }
   }
   return kept;

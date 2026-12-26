@@ -167,7 +167,7 @@ def time_passed(stage: Stage, now: datetime, *, up_since: datetime) -> Stage:
             return stage
 
 
-def gone(stage: Stage, now: datetime) -> Stage:
+def gone(stage: Stage, _now: datetime) -> Stage:
     assert isinstance(stage, Over), "only a session that is over loses its GPU"
     return Gone(stage.ended_at, stage.why, stage.cost, stage.gpu_until)
 

@@ -1,7 +1,7 @@
 import bisect
 import math
 from collections import Counter
-from collections.abc import Iterable
+from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from typing import Literal
 
@@ -71,9 +71,9 @@ def spots_of(row: Iterable[HeardWord]) -> list[Spot]:
     return [_spot(spot) for spot in _line_up(row)]
 
 
-@dataclass
+@dataclass(frozen=True)
 class _Lining:
-    words: list[HeardWord]
+    words: tuple[HeardWord, ...]
 
     @property
     def middle(self) -> float:
@@ -93,30 +93,32 @@ def _line_up(words: Iterable[HeardWord]) -> list[_Lining]:
     for word in words:
         runs.setdefault((word.grid_run, word.phone), []).append(word)
     spots: list[_Lining] = []
-    for run in sorted(runs):
-        _join(spots, sorted(runs[run], key=lambda w: w.middle))
+    for number in sorted(runs):
+        run = sorted(runs[number], key=lambda w: w.middle)
+        where = _where(run, spots)
+        spots[where.start : where.stop] = _joined(run, spots[where.start : where.stop])
     return spots
 
 
-def _join(spots: list[_Lining], run: list[HeardWord]) -> None:
+def _where(run: Sequence[HeardWord], spots: Sequence[_Lining]) -> range:
     over = [i for i, spot in enumerate(spots) if spot.end > run[0].start and spot.start < run[-1].end]
-    low = over[0] if over else bisect.bisect_left([spot.middle for spot in spots], run[0].middle)
-    high = over[-1] + 1 if over else low
-    spots[low:high] = _joined(run, spots[low:high])
+    if over:
+        return range(over[0], over[-1] + 1)
+    between = bisect.bisect_left([spot.middle for spot in spots], run[0].middle)
+    return range(between, between)
 
 
-def _joined(run: list[HeardWord], near: list[_Lining]) -> list[_Lining]:
+def _joined(run: Sequence[HeardWord], near: Sequence[_Lining]) -> list[_Lining]:
     step = _likeliest_steps(run, near)
     joined: list[_Lining] = []
     i, j = len(run), len(near)
     while i or j:
         match step[i][j]:
             case "join":
-                near[j - 1].words.append(run[i - 1])
-                joined.append(near[j - 1])
+                joined.append(_Lining((*near[j - 1].words, run[i - 1])))
                 i, j = i - 1, j - 1
             case "new":
-                joined.append(_Lining([run[i - 1]]))
+                joined.append(_Lining((run[i - 1],)))
                 i -= 1
             case "alone":
                 joined.append(near[j - 1])
@@ -128,7 +130,7 @@ def _joined(run: list[HeardWord], near: list[_Lining]) -> list[_Lining]:
 type _Step = Literal["join", "new", "alone"]
 
 
-def _likeliest_steps(run: list[HeardWord], near: list[_Lining]) -> list[list[_Step]]:
+def _likeliest_steps(run: Sequence[HeardWord], near: Sequence[_Lining]) -> list[list[_Step]]:
     best = [[0.0] * (len(near) + 1) for _ in range(len(run) + 1)]
     step: list[list[_Step]] = [["alone"] * (len(near) + 1) for _ in range(len(run) + 1)]
     for i in range(len(run) + 1):
@@ -162,4 +164,4 @@ def _spot(lining: _Lining) -> Spot:
     spellings = sorted(sureness, key=lambda spelling: (-heard[spelling], spelling))
     candidates = [Candidate(spelling, (0.0, sureness[spelling])) for spelling in spellings]
     candidates.append(Candidate(None, (1.0, 0.0)))
-    return Spot(lining.start, lining.end, lining.middle, tuple(candidates), tuple(words))
+    return Spot(lining.start, lining.end, lining.middle, tuple(candidates), words)

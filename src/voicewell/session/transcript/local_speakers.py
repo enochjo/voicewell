@@ -1,5 +1,6 @@
 import bisect
-from dataclasses import dataclass, field
+from collections.abc import Sequence
+from dataclasses import dataclass
 
 import numpy as np
 
@@ -9,17 +10,37 @@ from voicewell.session.transcript.voice_decision import Pooled
 type Stretch = tuple[float, float]
 
 
-@dataclass(eq=False)
+@dataclass(frozen=True)
+class EndedTurn:
+    stretch: Stretch
+    pooled: Pooled
+
+
+@dataclass(frozen=True)
+class LikeliestSpeaker:
+    local: "LocalSpeaker"
+    chance: float | None
+
+
 class LocalSpeaker:
-    phone: str
-    speaker: int
-    remembered_seconds: float
-    watched: bool
-    voice: int | None = None
-    stretches: list[Stretch] = field(default_factory=list)
-    ended: list[tuple[Stretch, Pooled]] = field(default_factory=list)
-    _latest: Pooled | None = None
-    _before: Pooled | None = None
+    def __init__(self, phone: str, speaker: int, remembered_seconds: float, *, watched: bool) -> None:
+        self.phone = phone
+        self.speaker = speaker
+        self.voice: int | None = None
+        self._remembered_seconds = remembered_seconds
+        self._watched = watched
+        self._stretches: list[Stretch] = []
+        self._ended: list[EndedTurn] = []
+        self._latest: Pooled | None = None
+        self._before: Pooled | None = None
+
+    @property
+    def stretches(self) -> Sequence[Stretch]:
+        return self._stretches
+
+    @property
+    def ended(self) -> Sequence[EndedTurn]:
+        return self._ended
 
     @property
     def pooled(self) -> Pooled:
@@ -29,23 +50,23 @@ class LocalSpeaker:
         return Pooled(self._before.summed + self._latest.summed, self._before.seconds + self._latest.seconds)
 
     @property
-    def remembered(self) -> list[Stretch]:
-        since = self.stretches[-1][1] - self.remembered_seconds
-        return self.stretches[bisect.bisect_right(self.stretches, since, key=lambda turn: turn[1]) :]
+    def remembered(self) -> Sequence[Stretch]:
+        since = self._stretches[-1][1] - self._remembered_seconds
+        return self._stretches[bisect.bisect_right(self._stretches, since, key=lambda turn: turn[1]) :]
 
     def hear(self, part: SpeakerTurn) -> Stretch | None:
         ended = None
-        if self.stretches and self.stretches[-1][1] >= part.start:
-            start, end = self.stretches[-1]
-            self.stretches[-1] = (start, max(end, part.end))
+        if self._stretches and self._stretches[-1][1] >= part.start:
+            start, end = self._stretches[-1]
+            self._stretches[-1] = (start, max(end, part.end))
         else:
             if self._latest is not None:
-                ended = self.stretches[-1]
-                if self.watched:
-                    self.ended.append((ended, self._latest))
+                ended = self._stretches[-1]
+                if self._watched:
+                    self._ended.append(EndedTurn(ended, self._latest))
                 self._before = self.pooled
-            self.stretches.append((part.start, part.end))
-        start, end = self.stretches[-1]
+            self._stretches.append((part.start, part.end))
+        start, end = self._stretches[-1]
         seconds = max(end - start, SHORTEST_VOICEPRINT_SECONDS)
         values = np.array(part.voiceprint.values, dtype=np.float64)
         self._latest = Pooled(values / float(np.linalg.norm(values)) * seconds, seconds)
@@ -73,13 +94,13 @@ class Phone:
         for part in heard.turns:
             if part.speaker not in self.speakers:
                 self.speakers[part.speaker] = LocalSpeaker(
-                    self._name, part.speaker, self._remembered_seconds, self._watched
+                    self._name, part.speaker, self._remembered_seconds, watched=self._watched
                 )
             local = self.speakers[part.speaker]
             talked.append((local, local.hear(part)))
         return talked
 
-    def speaker_of(self, start: float, *, end: float) -> tuple[LocalSpeaker, float | None] | None:
+    def speaker_of(self, start: float, *, end: float) -> LikeliestSpeaker | None:
         if not self.speakers:
             return None
         first, after = bisect.bisect_left(self._frames, start), bisect.bisect_right(self._frames, end)
@@ -87,12 +108,12 @@ class Phone:
             mean = {speaker: sum(frame[speaker] for frame in over) / len(over) for speaker in self.speakers}
             likeliest = max(mean, key=mean.__getitem__)
             if mean[likeliest] > 0:
-                return self.speakers[likeliest], mean[likeliest]
+                return LikeliestSpeaker(self.speakers[likeliest], mean[likeliest])
         middle = (start + end) / 2
         turns = [(turn, speaker) for speaker, local in self.speakers.items() for turn in local.remembered]
         if before := [(min(to, middle), since, speaker) for (since, to), speaker in turns if since <= middle]:
-            return self.speakers[max(before)[2]], None
-        return self.speakers[min((since, speaker) for (since, _), speaker in turns)[1]], None
+            return LikeliestSpeaker(self.speakers[max(before)[2]], None)
+        return LikeliestSpeaker(self.speakers[min((since, speaker) for (since, _), speaker in turns)[1]], None)
 
     def talking(self, start: float, *, end: float) -> list[tuple[LocalSpeaker, float]]:
         return [

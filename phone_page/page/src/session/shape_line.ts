@@ -3,7 +3,10 @@ export interface Edge {
   readonly long: number;
 }
 
-export type Point = readonly [x: number, y: number];
+export interface Point {
+  readonly x: number;
+  readonly y: number;
+}
 
 export interface Line {
   readonly at: () => Point;
@@ -13,8 +16,8 @@ export interface Line {
   readonly closed: () => Edge;
 }
 
-const written = ([x, y]: Point) => `${x.toFixed(2)} ${y.toFixed(2)}`;
-const between = ([x, y]: Point, [toX, toY]: Point) => Math.hypot(toX - x, toY - y);
+const written = ({ x, y }: Point) => `${x.toFixed(2)} ${y.toFixed(2)}`;
+const between = (one: Point, other: Point) => Math.hypot(other.x - one.x, other.y - one.y);
 
 export function lineFrom(starts: Point): Line {
   let at = starts;
@@ -56,12 +59,12 @@ const SETTLED = 0.002;
 const TURNS_LITTLE = 0.9;
 
 export function walked({ outside, within }: Melted, starts: Point, isThere: (at: Point) => boolean): readonly Point[] {
-  const settledFrom = ([x, y]: Point) => {
-    let at: Point = [x, y];
+  const settledFrom = (from: Point) => {
+    let at = from;
     let slope = steepest(outside(at));
     for (let settling = 0; settling < SETTLES_IN; settling++) {
       const far = (slope.off + within) / slope.rises;
-      at = [at[0] - slope.across * far, at[1] - slope.down * far];
+      at = { x: at.x - slope.across * far, y: at.y - slope.down * far };
       slope = steepest(outside(at));
     }
     return { at, slope };
@@ -75,10 +78,10 @@ export function walked({ outside, within }: Melted, starts: Point, isThere: (at:
     const { at, slope } = here;
     let step = STEP;
     do {
-      here = settledFrom([at[0] - slope.down * step, at[1] + slope.across * step]);
+      here = settledFrom({ x: at.x - slope.down * step, y: at.y + slope.across * step });
       step /= 2;
     } while (step > SHORTEST_STEP && !(isSettled(here.slope) && turnsLittle(slope, here.slope)));
-    points.push([here.at[0], Math.max(here.at[1], within)]);
+    points.push({ x: here.at.x, y: Math.max(here.at.y, within) });
   }
   return points;
 
@@ -96,4 +99,4 @@ function steepest({ off, across, down }: Slope): Steepest {
   return { off, across: across / rises, down: down / rises, rises };
 }
 
-const turnsLittle = (from: Slope, to: Slope) => from.across * to.across + from.down * to.down > TURNS_LITTLE;
+const turnsLittle = (one: Slope, other: Slope) => one.across * other.across + one.down * other.down > TURNS_LITTLE;

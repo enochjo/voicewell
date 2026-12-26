@@ -1,10 +1,12 @@
 import { type CurrentTimeShown, INSIDE_NEAR } from "./clip_shown";
 import { useScrollToLit } from "./hooks/scrolling";
 import { BAD, ENTRY, GOOD, INK, LANE_LOOK, PANEL, STILL } from "./looks";
-import { SaidWords, VoiceChip } from "./said";
+import { type ColourOf, SaidWords, VoiceChip } from "./said";
 import { clock } from "./session_clock";
 
 const LIT = { background: "#fff3c4", outline: `2px solid ${INK}`, borderRadius: 4 } as const;
+const COMING_OPACITY = 0.5;
+const WAIT_STYLE = { unshown: { color: BAD, fontWeight: 700 }, shown: { color: GOOD, fontWeight: 400 } } as const;
 
 export function CurrentTimePanel({
   panel,
@@ -15,7 +17,7 @@ export function CurrentTimePanel({
 }: {
   readonly panel: CurrentTimeShown;
   readonly now: number;
-  readonly colourOf: (speaker: string | undefined) => string;
+  readonly colourOf: ColourOf;
   readonly selected: string | null;
   readonly select: (key: string, at: number) => void;
 }) {
@@ -74,9 +76,7 @@ export function CurrentTimePanel({
             <VoiceChip voice={voice} colour={colourOf(speaker)} />
             {words}
             <div style={{ fontSize: 12 }}>
-              <span style={{ color: wait.unshown ? BAD : GOOD, fontWeight: wait.unshown ? 700 : 400 }}>
-                {wait.text}
-              </span>
+              <span style={WAIT_STYLE[wait.unshown ? "unshown" : "shown"]}>{wait.text}</span>
               {mismatch === null ? null : <span style={{ color: BAD }}> · {mismatch}</span>}
             </div>
           </div>
@@ -95,7 +95,7 @@ export function CurrentTimePanel({
               padding: "4px 6px",
               marginBottom: 2,
               borderRadius: 4,
-              opacity: coming && !lit(litBy) ? 0.5 : 1,
+              opacity: coming && !lit(litBy) ? COMING_OPACITY : 1,
               ...(lit(litBy) ? LIT : {}),
             }}
           >

@@ -1,6 +1,6 @@
 import type { ErrorFound, EstimatedClause, ViewerClip, ViewerPhone, ViewerRun, WorstEstimated } from "./viewer_file";
 
-type AtLeastOne<One> = readonly [One, ...One[]];
+export type AtLeastOne<One> = readonly [One, ...One[]];
 type InClip<One> = Omit<One, "place"> & { readonly clip: ViewedClip };
 
 export interface ViewedClip extends ViewerClip {

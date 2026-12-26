@@ -16,8 +16,8 @@ export interface Dimming {
 export function useDimming(shows: boolean): Dimming {
   const page = useRef(document.documentElement);
   const veil = useRef<HTMLButtonElement>(null);
-  const lies = useChanged(veil, { look: "opacity", ...DIMS }, shows, null);
-  const pagesOwn = useChanged(page, { look: "backgroundColor", ...DIMS }, shows, null);
+  const lies = useChanged(veil, { look: "opacity", ...DIMS, there: null }, shows);
+  const pagesOwn = useChanged(page, { look: "backgroundColor", ...DIMS, there: null }, shows);
   return {
     veil,
     at: (share) => {

@@ -27,14 +27,14 @@ export const endingHandlers: Handlers<EndingHappening> = {
     assertShowing(place, "session_ended");
     const { speaks, key, was } = place;
     if (was.kind !== "hosted") {
-      return { place: atStart(speaks, null), effects: [{ kind: "leave_invite" }] };
+      return { place: atStart({ speaks, problem: null }), effects: [{ kind: "leave_invite" }] };
     }
-    return cameOf(was) === null ? cancelling(speaks, key) : { place: atStart(speaks, null), effects: [] };
+    return cameOf(was) === null ? cancelling(speaks, key) : { place: atStart({ speaks, problem: null }), effects: [] };
   },
 };
 
 export const endingAnswers: AnswerHandlers<"see_receipt", Place, Step> = {
-  see_receipt: (place, answer, asked) => {
+  see_receipt: (place, answer, { asked }) => {
     if (place.kind !== "session_ended" || place.was.kind !== "hosted") {
       return unchanged(place);
     }

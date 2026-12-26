@@ -3,6 +3,7 @@ import os
 import re
 import subprocess
 import sys
+from collections.abc import Set as AbstractSet
 from pathlib import Path
 
 _WRITES = re.compile(
@@ -33,10 +34,10 @@ def main() -> None:
 
 
 def _read(named: str) -> str:
-    return Path(named).read_text(errors="replace") if named != "-" and Path(named).is_file() else ""
+    return Path(named).read_text(encoding="utf-8", errors="replace") if named != "-" and Path(named).is_file() else ""
 
 
-def _shown(cited: str, attached: set[Path]) -> bool:
+def _shown(cited: str, attached: AbstractSet[Path]) -> bool:
     top = Path(
         subprocess.run(
             ["git", "rev-parse", "--show-toplevel"], capture_output=True, text=True, check=False

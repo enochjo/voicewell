@@ -1,17 +1,17 @@
 import { FIRST_START_SECONDS, type OnItsWay, type StartStage } from "../wire/front_desk_asks";
 import { type PageHeld, pageIn } from "./held";
 import { whereSoundGoes } from "./mic";
-import type { Place, StartingUp, StartUpPace } from "./place";
+import type { Place, PlaceOf, StartingUp, StartUpPace } from "./place";
 
-type StartUpShown =
-  | {
-      readonly kind: "filling";
-      readonly status: string;
-      readonly filled: number;
-      readonly cancellable: boolean;
-      readonly micAsks: string | null;
-    }
-  | { readonly kind: "ready"; readonly micAsks: string };
+export interface FillingShown {
+  readonly kind: "filling";
+  readonly status: string;
+  readonly filled: number;
+  readonly cancellable: boolean;
+  readonly micAsks: string | null;
+}
+
+type StartUpShown = FillingShown | { readonly kind: "ready"; readonly micAsks: string };
 
 export function startUpShown(page: PageHeld, at: number): StartUpShown | null {
   return startUpOf(pageIn(page).place, at);
@@ -24,21 +24,30 @@ function startUpOf(place: Place, at: number): StartUpShown | null {
   if (place.kind === "in_session") {
     return place.recorder.kind === "waiting" ? { kind: "ready", micAsks: whereSoundGoes(place.session.hosting) } : null;
   }
-  if (place.session === "kept_key") {
-    return null;
-  }
+  return place.session === "kept_key" ? null : fillingOf(place, at);
+}
+
+type Coming = PlaceOf<"starting_up" | "joining">;
+
+function fillingOf(place: Coming, at: number): FillingShown {
   const alreadyAsked = place.lost !== null && place.lost.kind !== "waiting";
-  const micAsks = alreadyAsked ? null : whereSoundGoes(isHosts(place.session));
-  const filling = (status: string, filled: number) =>
-    ({ kind: "filling", status, filled, cancellable: cancellable(place), micAsks }) as const;
+  return {
+    kind: "filling",
+    ...progressOf(place, at),
+    cancellable: cancellable(place),
+    micAsks: alreadyAsked ? null : whereSoundGoes(isHosts(place.session)),
+  };
+}
+
+function progressOf(place: Coming, at: number): Pick<FillingShown, "status" | "filled"> {
   if (place.lost !== null) {
-    return filling(LOST, FILLED_AT_MOST);
+    return { status: LOST, filled: FILLED_AT_MOST };
   }
   if (place.kind === "joining") {
-    return filling(STARTING, place.pace === null ? FILLED_AT_MOST : filledAt(place.pace, at));
+    return { status: STARTING, filled: place.pace === null ? FILLED_AT_MOST : filledAt(place.pace, at) };
   }
   const unheard = typeof place.session === "string" && place.silent;
-  return filling(unheard ? UNREACHED : STAGES[place.stage ?? "renting"], filledAt(place.pace, at));
+  return { status: unheard ? UNREACHED : STAGES[place.stage ?? "renting"], filled: filledAt(place.pace, at) };
 }
 
 export function cancellable(place: Place): boolean {
@@ -62,7 +71,7 @@ export function startWaitedOn(place: Place): boolean {
 
 const UNREACHED = "Trying to reach Voicewell";
 
-const STAGES: Record<StartStage, string> = {
+const STAGES: Readonly<Record<StartStage, string>> = {
   renting: "Finding a computer",
   setting_up: "Setting up the computer",
 };

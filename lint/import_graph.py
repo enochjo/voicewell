@@ -40,7 +40,7 @@ def _shared_with_nobody(graph: grimp.ImportGraph) -> Iterator[str]:
         importers = {user for part in whole for user in graph.find_modules_that_directly_import(part)}
         folders = {user.split(".")[1] for user in importers}
         users = sorted(folder for folder in folders if folder != "shared" and not folder.startswith("test_"))
-        if len(users) < 2:
+        if len(users) <= 1:
             only = "".join(users) or "no program"
             yield f"{_place(module)}:1: folders: Only {only} uses this. Move it into the one folder that does"
 

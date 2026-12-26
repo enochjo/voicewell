@@ -104,6 +104,7 @@ async def keep_calling_in(
     front_desk: FrontDesk,
     clock: Clock,
     haiku: Callable[[], HaikuUse],
+    *,
     ended: asyncio.Future[datetime],
     told: Callable[[Orders], None],
 ) -> None:

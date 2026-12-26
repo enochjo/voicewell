@@ -4,7 +4,6 @@ import type { PageHeld } from "./page/src/core/held";
 import { menuShown } from "./page/src/core/menu";
 import type { MenuRow } from "./page/src/core/place";
 import { receiptShown } from "./page/src/core/receipt";
-import { sessionShown } from "./page/src/core/session";
 import { startShown } from "./page/src/core/start";
 import { startUpShown } from "./page/src/core/start_up";
 import { pageAfter } from "./page/src/core/whole_page";
@@ -13,9 +12,7 @@ import {
   aReceipt,
   asking,
   askingForTheMic,
-  bookClub,
   bubbleOf,
-  conversationOf,
   conversationOn,
   coveredOn,
   doneWithBytes,
@@ -36,19 +33,14 @@ import {
   inviteOn,
   languagesTold,
   letInAgain,
-  memberOn,
   micLineOn,
-  opened,
   progressed,
   putRight,
   readyToRecord,
   recording,
-  samsAccount,
   seeAccount,
-  seeNobodys,
   seeReceipt,
   settingUpFor,
-  signedOut,
   something,
   tellingLanguage,
   told,
@@ -71,12 +63,12 @@ describe("Inviting people", () => {
   });
 
   test("the Host can copy or share the Invite link while the session starts", () => {
-    const startingUp = progressed(hostStartingUp().page, settingUpFor("renting", 200, 1)).page;
+    const startingUp = progressed(hostStartingUp().page, settingUpFor("renting", { expected: 200, elapsed: 1 })).page;
 
     const tapped = pageAfter(startingUp, { kind: "copy_link_tapped", link: INVITE_LINK });
     const shared = pageAfter(startingUp, { kind: "share_link_tapped", link: INVITE_LINK });
     const copied = pageAfter(tapped.page, { kind: "link_copied" });
-    const settingUp = progressed(copied.page, settingUpFor("setting_up", 200, 10), 10).page;
+    const settingUp = progressed(copied.page, settingUpFor("setting_up", { expected: 200, elapsed: 10 }), 10).page;
 
     expect(tapped.effects).toEqual([{ kind: "copy", text: INVITE_LINK }]);
     expect(shared.effects).toEqual([{ kind: "share", link: INVITE_LINK }]);
@@ -104,74 +96,6 @@ describe("Inviting people", () => {
     expect([label, copied]).not.toContain(inviteOn(failed.page).copyLabel);
     expect(failed.effects).toEqual([{ kind: "later", seconds: 2, happening: { kind: "copied_over" } }]);
     expect(inviteOn(pageAfter(failed.page, { kind: "copied_over" }).page).copyLabel).toBe(label);
-  });
-});
-
-describe("Becoming a member", () => {
-  const join = { kind: "become_a_member", sign_in: "sign-in-mark-2", guest_key: "guest-key-1" } as const;
-  const tap = { kind: "become_member_tapped" } as const;
-  const signedInWithGoogle = (page: PageHeld) =>
-    [
-      { kind: "google_signed_in", idToken: "id-token-2" } as const,
-      answered({ kind: "sign_in", google_id_token: "id-token-2" }, samsAccount({ sign_in: "sign-in-mark-2" })),
-    ].reduce((at, happening) => pageAfter(at, happening).page, page);
-  const signedIn = (page: PageHeld) => signedInWithGoogle(pageAfter(page, answered(seeNobodys, signedOut)).page);
-  const became = { kind: "became_a_member", group: bookClub } as const;
-
-  test("a Guest becomes a Member of the session's Group while it is live", () => {
-    const inIt = signedIn(readyToRecord().page);
-    const tapped = pageAfter(inIt, tap);
-    const joined = pageAfter(tapped.page, answered(join, became)).page;
-
-    expect(memberOn(inIt)).toMatchObject({ note: null, button: { kind: "become_a_member", ready: true } });
-    expect(tapped.effects).toEqual([asking(join)]);
-    expect(memberOn(tapped.page)).toMatchObject({ note: something, button: { ready: false } });
-    expect(memberOn(joined)).toMatchObject({ note: expect.stringContaining("Book club"), button: null });
-    expect(memberOn(hostRecording().page)).toBeNull();
-  });
-
-  test("a session that has ended offers no Guest to become a Member, and leads every Guest to Start", () => {
-    const inIt = signedIn(readyToRecord().page);
-    const theEnd = [{ kind: "session_ended" }];
-    const wasThere = told(inIt, theEnd).page;
-    const whileAsking = told(pageAfter(inIt, tap).page, theEnd).page;
-    const opensLate = progressed(signedIn(opened(INVITE_LINK, ["ko-KR"]).page), {
-      kind: "session_over",
-      was_live: true,
-    }).page;
-    const why = "A Group can be joined only while its session is live.";
-    const answers = [became, { kind: "membership_refused", why }, null] as const;
-
-    for (const answer of answers) {
-      expect(pageAfter(whileAsking, answered(join, answer))).toEqual({ page: whileAsking, effects: [] });
-    }
-    for (const page of [wasThere, whileAsking, opensLate]) {
-      expect(memberOn(page)).toBeNull();
-      expect(endOn(page)).toEqual({ line: something, receipt: null });
-      expect(startShown(pageAfter(page, { kind: "start_another_tapped" }).page)).toMatchObject({ problem: null });
-    }
-  });
-
-  test("a Guest signed out on another phone may sign in and ask again", () => {
-    const asked = pageAfter(signedIn(readyToRecord().page), tap).page;
-    const out = pageAfter(asked, answered(join, signedOut)).page;
-
-    expect(memberOn(out)).toMatchObject({ note: null, button: { kind: "google", clientId: "client-1" } });
-    expect(pageAfter(signedInWithGoogle(out), tap).effects).toEqual([asking(join)]);
-  });
-
-  test("a refusal or no answer is shown in words, and the Guest may try again", () => {
-    const why = "A Group can be joined only while its session is live.";
-    const asked = pageAfter(signedIn(readyToRecord().page), tap).page;
-    const refused = pageAfter(asked, answered(join, { kind: "membership_refused", why })).page;
-    const again = pageAfter(refused, tap);
-
-    expect(memberOn(refused)).toMatchObject({ note: why, button: { ready: true } });
-    expect(again.effects).toEqual([asking(join)]);
-    expect(memberOn(pageAfter(again.page, answered(join, null)).page)).toMatchObject({
-      note: something,
-      button: { ready: true },
-    });
   });
 });
 
@@ -263,65 +187,6 @@ describe("Recording", () => {
   });
 });
 
-describe("Showing Bubbles", () => {
-  test("a Bubble sent again is replaced in place, and goes when it ends", () => {
-    const two = told(readyToRecord().page, [bubbleOf(0, null, ["좋은"]), bubbleOf(1, 2, ["네"])]).page;
-    const grown = told(two, [bubbleOf(0, 1, ["좋은", "아침입니다"])]).page;
-    const ended = told(grown, [{ kind: "bubble_gone", id: 0 }]).page;
-
-    expect(feedOf(conversationOf(grown))).toEqual(["좋은 아침입니다", "네"]);
-    expect(feedOf(conversationOf(ended))).toEqual(["네"]);
-  });
-
-  test("a correction joins two Bubbles into one, losing no word, and marks for a moment what it changed", () => {
-    const two = told(readyToRecord().page, [bubbleOf(0, 1, ["좋은"]), bubbleOf(1, 2, ["아침"])]).page;
-    const joined = told(two, [{ kind: "corrected", bubbles: [bubbleOf(0, 1, ["좋은", "아침"])], gone: [1] }]);
-    const later = joined.effects.flatMap((effect) => (effect.kind === "later" ? [effect.happening] : []));
-    const after = later.reduce((page, happening) => pageAfter(page, happening).page, joined.page);
-    const marked = (page: PageHeld) =>
-      conversationOf(page).feed.map((item) => item.kind === "bubble" && item.bubble.runs[0]?.corrected);
-
-    expect(feedOf(conversationOf(joined.page))).toEqual(["좋은 아침"]);
-    expect([marked(joined.page), marked(after)]).toEqual([[[1]], [[]]]);
-  });
-
-  test("the Host's feed says the Group's Voices couldn't be loaded", () => {
-    expect(feedOf(conversationOf(told(hostRecording().page, [{ kind: "voices_not_read" }]).page))).toEqual([something]);
-  });
-
-  test("the feed says who changed the languages spoken, and what that changes in the translation", () => {
-    const { page } = told(hostRecording().page, [
-      languagesTold(["eng_Latn"], "joined", "eng_Latn", true),
-      languagesTold(["eng_Latn", "kor_Hang"], "joined", "kor_Hang", false),
-      languagesTold(["kor_Hang", "khm_Khmr"], "changed", "khm_Khmr", true),
-      languagesTold(["khm_Khmr"], "changed", "spa_Latn", false),
-      languagesTold([], "left", "khm_Khmr", false),
-    ]);
-
-    const languages = ["한국어", "ខ្មែរ", "English", "Español"];
-    const notes = feedOf(conversationOf(page)).map((note) => [
-      ...languages.filter((name) => note.includes(name)).sort((one, other) => note.indexOf(one) - note.indexOf(other)),
-      note.split(". ").length,
-    ]);
-    expect(notes).toEqual([
-      ["한국어", 2],
-      ["ខ្មែរ", "English", 3],
-      ["Español", "한국어", 2],
-      ["ខ្មែរ", 1],
-    ]);
-  });
-
-  test("a Bubble in a language no Phone speaks is marked not translated, and no other is", () => {
-    const { page } = told(readyToRecord().page, [
-      { ...bubbleOf(0, 1, ["bonjour"]), not_translated: true },
-      bubbleOf(1, 1, ["안녕하세요"]),
-    ]);
-
-    const feed = conversationOf(page).feed;
-    expect(feed).toMatchObject([{ bubble: { notTranslated: something } }, { bubble: { notTranslated: null } }]);
-  });
-});
-
 describe("The Menu", () => {
   const pulledOut = (page: PageHeld, ...rows: readonly Exclude<MenuRow, "mic">[]) =>
     rows.reduce<PageHeld>(
@@ -332,7 +197,9 @@ describe("The Menu", () => {
   const offering = (...rows: readonly MenuRow[]) => rows.map((name) => expect.objectContaining({ name }));
 
   test("offers the Host and a Guest what each may do, under the Group's name and how many are here", () => {
-    const here = told(hostRecording().page, [languagesTold(["eng_Latn", "kor_Hang"], "joined", "kor_Hang", false)]);
+    const here = told(hostRecording().page, [
+      languagesTold(["eng_Latn", "kor_Hang"], { change: "joined", language: "kor_Hang", yours: false }),
+    ]);
 
     expect(menuShown(here.page)).toEqual({
       out: false,
@@ -358,7 +225,7 @@ describe("The Menu", () => {
   });
 
   test("the conversation is covered while the Menu is out or a Voice is being named, until the veil is tapped", () => {
-    const talking = told(hostRecording().page, [bubbleOf(4, 2, ["네"])]).page;
+    const talking = told(hostRecording().page, [bubbleOf({ id: 4, voice: 2, final: ["네"] })]).page;
     const naming = pageAfter(talking, { kind: "circle_tapped", bubble: 4 }).page;
     const covered = [naming, pulledOut(talking)];
     const tapped = covered.map((page) => pageAfter(page, { kind: "veil_tapped" }).page);
@@ -375,52 +242,6 @@ describe("The Menu", () => {
     expect(menuShown(pulledOut(host, "end", "end"))?.open).toBeNull();
     expect(menuShown(chosen.page)).toMatchObject({ out: true, open: null, speaks: "한국어" });
     expect(chosen.effects).toEqual([tellingLanguage("kor_Hang")]);
-  });
-});
-
-describe("Naming a voice", () => {
-  const showingVoice2 = () =>
-    told(readyToRecord().page, [bubbleOf(4, 2, ["네"], ["좋아요"]), bubbleOf(5, null, ["음"])]).page;
-  const naming = () => pageAfter(showingVoice2(), { kind: "circle_tapped", bubble: 4 }).page;
-  function cardOn(page: PageHeld) {
-    const card = sessionShown(page).naming;
-    return card === null ? null : { said: card.said, name: card.name, remember: card.remember };
-  }
-
-  test("a Voice's circle opens a card on what it said, and Save tells the session its name", () => {
-    const saved = pageAfter(naming(), { kind: "name_saved", name: "Mina" });
-    const named = told(saved.page, [{ kind: "voice_named", voice: 2, name: "Mina" }]).page;
-
-    expect(cardOn(naming())).toEqual({ said: "네 좋아요", name: "", remember: false });
-    expect(cardOn(saved.page)).toBeNull();
-    expect(saved.effects).toEqual([
-      {
-        kind: "tell_session",
-        connection: "text",
-        message: { kind: "name_voice", voice: 2, name: "Mina", remember: false },
-      },
-    ]);
-    expect(conversationOf(named).feed[0]).toMatchObject({ bubble: { voice: { name: "Mina" } } });
-    expect(cardOn(pageAfter(named, { kind: "circle_tapped", bubble: 4 }).page)?.name).toBe("Mina");
-    expect(cardOn(pageAfter(showingVoice2(), { kind: "circle_tapped", bubble: 5 }).page)).toBeNull();
-  });
-
-  test("a Voice is remembered only when that is switched on, which it never is as the card opens", () => {
-    const on = pageAfter(naming(), { kind: "remember_tapped" }).page;
-    const saved = pageAfter(on, { kind: "name_saved", name: "Mina" });
-    const openedAgain = pageAfter(saved.page, { kind: "circle_tapped", bubble: 4 }).page;
-
-    expect(cardOn(on)?.remember).toBe(true);
-    expect(cardOn(pageAfter(on, { kind: "remember_tapped" }).page)?.remember).toBe(false);
-    expect(saved.effects).toMatchObject([{ message: { kind: "name_voice", name: "Mina", remember: true } }]);
-    expect(cardOn(openedAgain)?.remember).toBe(false);
-  });
-
-  test("shutting the card or the session ending names no one", () => {
-    const shut = pageAfter(naming(), { kind: "veil_tapped" });
-
-    expect([cardOn(shut.page), shut.effects]).toEqual([null, []]);
-    expect(cardOn(told(naming(), [{ kind: "session_ended" }]).page)).toBeNull();
   });
 });
 
@@ -447,7 +268,10 @@ describe("Ending a session", () => {
   });
 
   test("every page lets go of an ended session and keeps its conversation, whoever's it is", () => {
-    const heard = [bubbleOf(0, 1, ["good", "morning"]), languagesTold(["eng_Latn"], "joined", "eng_Latn", true)];
+    const heard = [
+      bubbleOf({ id: 0, voice: 1, final: ["good", "morning"] }),
+      languagesTold(["eng_Latn"], { change: "joined", language: "eng_Latn", yours: true }),
+    ];
     const hosts = told(told(hostRecording().page, heard).page, [{ kind: "session_ended" }]);
     const guests = told(told(guestRecording(), heard).page, [{ kind: "session_ended" }]);
 

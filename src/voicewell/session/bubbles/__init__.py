@@ -1,4 +1,4 @@
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 
 from voicewell.session.bubbles.asking import Asking
@@ -40,15 +40,16 @@ class Ports:
 class Bubbles:
     def __init__(
         self,
+        reader: Callable[[BubblesChanged | BubblesCorrected], None],
+        *,
         may_hear: frozenset[str],
         ports: Ports,
         entries: TranslationSection,
         watcher: Watcher[BubbleEvent],
-        reader: Callable[[BubblesChanged | BubblesCorrected], None],
     ) -> None:
         self._reader = reader
         self._watcher = watcher
-        self._asking = Asking(ports.translator, ports.clock, entries.time_limit_seconds, watcher)
+        self._asking = Asking(ports.translator, ports.clock, entries.time_limit_seconds, watcher=watcher)
         teller = LanguageTeller(may_hear, entries.shared_script_sureness, ports.load_glotlid)
         self._identities = Identities(teller, watcher)
         self._shared = SharedByLanguages(entries, self._identities, self._asking, Writing(ports.punctuator))
@@ -101,7 +102,11 @@ class Bubbles:
         for language, each in changed.items():
             if each:
                 now = tuple(bubble for bubble in each.values() if isinstance(bubble, BubbleNow))
-                gone = tuple(BubbleGone(id, _part_of(id, each)) for id in each if isinstance(each[id], BubbleGone))
+                gone = tuple(
+                    BubbleGone(bubble.id, _part_of(bubble, each))
+                    for bubble in each.values()
+                    if isinstance(bubble, BubbleGone)
+                )
                 self._show(BubblesCorrected(language, now, gone))
 
     def _show(self, told: BubblesChanged | BubblesCorrected) -> None:
@@ -109,7 +114,8 @@ class Bubbles:
         self._reader(told)
 
 
-def _part_of(id: int, changed: dict[int, BubbleNow | BubbleGone]) -> int:
-    while isinstance(bubble := changed[id], BubbleGone):
-        id = bubble.into
-    return id
+def _part_of(gone: BubbleGone, changed: Mapping[int, BubbleNow | BubbleGone]) -> int:
+    bubble: BubbleNow | BubbleGone = gone
+    while isinstance(bubble, BubbleGone):
+        bubble = changed[bubble.into]
+    return bubble.id

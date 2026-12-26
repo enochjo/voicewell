@@ -6,6 +6,8 @@
 html {
   font-family: var(--font-page);
   font-size: var(--text-root);
+  background: var(--page);
+  overscroll-behavior: none;
 }
 body {
   margin: 0;
@@ -15,10 +17,6 @@ body {
 }
 #page {
   position: relative;
-}
-html {
-  background: var(--page);
-  overscroll-behavior: none;
 }
 button,
 input {

@@ -1,4 +1,5 @@
 import sqlite3
+from collections.abc import Mapping
 from contextlib import closing
 from dataclasses import replace
 from pathlib import Path
@@ -148,24 +149,26 @@ async def test_a_database_that_cant_be_read_for_a_while_stops_neither_its_copies
     assert v.shelf.kept_at("") != copied
 
 
+async def goes_on_from(copy: Mapping[str, bytes], v: Voicewell, *, disk: Path) -> None:
+    await v.closes()
+    v.shelf.files = dict(copy)
+    v.outside = replace(v.outside, disk=disk)
+    await v.until(7)
+    await v.opens()
+
+
 @on_an_evening
-async def test_what_was_under_way_as_the_disk_was_lost_still_comes_to_its_end(
+async def test_sessions_under_way_as_the_disk_was_lost_still_come_to_their_end(
     v: Voicewell, tmp_path_factory: pytest.TempPathFactory
 ) -> None:
-    enoch, sam, ann = await v.host("Enoch"), await v.host("Sam"), await v.host("Ann", gift="0.01")
-    await buys(v, ann, 1, fee_cents=59)
+    enoch, sam = await v.host("Enoch"), await v.host("Sam")
     await enoch.starts(FIRST)
     await v.until(5)
     last_copy = dict(v.shelf.files)
     await sam.starts(SECOND)
-    await ann.refunds()
     await v.until(5, seconds=30)
-    assert (len(v.runpod.still_rented), v.stripe.refunds) == (2, {"pi_1": [847]})
-    await v.closes()
-    v.shelf.files = last_copy
-    v.outside = replace(v.outside, disk=tmp_path_factory.mktemp("new-disk"))
-    await v.until(7)
-    await v.opens()
+    assert [gpu.settings["HOST_KEY"] for gpu in v.runpod.still_rented] == [FIRST, SECOND]
+    await goes_on_from(last_copy, v, disk=tmp_path_factory.mktemp("new-disk"))
     await v.until(8)
 
     assert isinstance(await enoch.follows(FIRST), Ready)
@@ -179,6 +182,21 @@ async def test_what_was_under_way_as_the_disk_was_lost_still_comes_to_its_end(
     assert receipt is not None
     assert (receipt["ended_at"], receipt["total"]) == (at(8), "$0.08")
     assert (v.runpod.still_rented, v.cloudflare.tunnels) == ([], {})
+
+
+@on_an_evening
+async def test_a_refund_made_just_before_the_disk_was_lost_isnt_made_again(
+    v: Voicewell, tmp_path_factory: pytest.TempPathFactory
+) -> None:
+    ann = await v.host("Ann", gift="0.01")
+    await buys(v, ann, 1, fee_cents=59)
+    await v.until(5)
+    last_copy = dict(v.shelf.files)
+    await ann.refunds()
+    await v.until(5, seconds=30)
+    assert v.stripe.refunds == {"pi_1": [847]}
+    await goes_on_from(last_copy, v, disk=tmp_path_factory.mktemp("new-disk"))
+
     again = await ann.refunds()
     await v.passes(minutes=1)
     assert isinstance(again, asks.AccountShown)

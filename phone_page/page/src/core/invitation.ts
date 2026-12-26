@@ -46,7 +46,7 @@ interface InviteShown {
 export function inviteShown(page: PageHeld, pageAddress: string): InviteShown {
   const { place } = pageIn(page);
   const guestKey = guestKeyKnown(place);
-  const link = guestKey === null ? null : linkWith(guestKey, pageAddress);
+  const link = guestKey === null ? null : linkWith({ guestKey, pageAddress });
   const over = place.kind === "session_ended";
   return {
     stands: guestKey !== null || startWaitedOn(place),
@@ -67,7 +67,7 @@ function guestKeyKnown(place: Place): string | null {
   return typeof place.session === "object" ? place.session.guest_key : null;
 }
 
-function linkWith(guestKey: string, pageAddress: string): string {
+function linkWith({ guestKey, pageAddress }: { readonly guestKey: string; readonly pageAddress: string }): string {
   const link = new URL(pageAddress);
   link.search = "";
   link.hash = new URLSearchParams({ [GUEST_KEY]: guestKey }).toString();

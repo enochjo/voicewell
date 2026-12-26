@@ -35,13 +35,13 @@ def ready_clauses(
 
 def _repeat(one: str, *, other: str, entries: TranslationSection) -> bool:
     a, b = _letters(one), _letters(other)
-    shorter = min(len(a), len(b))
+    shorter, longer = sorted((a, b), key=len)
     if not shorter:
         return False
-    if a == b or (shorter >= entries.repeat_least_letters and (a in b or b in a)):
+    if a == b or (len(shorter) >= entries.repeat_least_letters and shorter in longer):
         return True
     shared = (_pairs(a) & _pairs(b)).total()
-    return shorter > 1 and 2 * shared / (len(a) + len(b) - 2) >= entries.repeat_likeness
+    return len(shorter) > 1 and 2 * shared / (len(a) + len(b) - 2) >= entries.repeat_likeness
 
 
 def _letters(text: str) -> str:

@@ -26,7 +26,7 @@ class PlayedConfig:
     def read(file: Path) -> "PlayedConfig":
         if not file.is_file():
             raise Stopped(f"There is no Config file {file}.")
-        text = file.read_text()
+        text = file.read_text(encoding="utf-8")
         try:
             config = read_config(text)
         except ConfigProblems as problems:

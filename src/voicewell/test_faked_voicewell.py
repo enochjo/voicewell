@@ -4,10 +4,11 @@ import pytest
 from results import COULDNT_RUN
 
 from voicewell.faked_voicewell.iphone import FromTheTab, IPhone, NoIPhone, on_the_iphone
-from voicewell.faked_voicewell.moments import pictured
+from voicewell.faked_voicewell.moments import Scrolled, pictured
 from voicewell.faked_voicewell.sessions import played
 
 MEMORY_MB = 400
+_CIRCLE_MOVES_PX = 14
 
 
 def shown_on_the_iphone[Done](does: Callable[[IPhone], Awaitable[Done]]) -> Done:
@@ -52,16 +53,16 @@ def test_a_guest_on_the_iphone_gets_past_a_refused_mic_a_lost_session_and_a_bloc
 def test_beside_the_menus_tab_a_named_and_an_unnamed_voices_circle_move_alike_and_words_keep_their_lines() -> None:
     messages = ("Although the translation", "Wonderful, because", "That silence")
     places: tuple[FromTheTab, ...] = ("far-from", "near", "beside")
-    scrolled = [(place, message) for message in messages for place in places]
-    pictures = shown_on_the_iphone(lambda iphone: pictured("Long session", iphone, [], scrolled))
+    scrolled = [Scrolled(place, message) for message in messages for place in places]
+    pictures = shown_on_the_iphone(lambda iphone: pictured("Long session", iphone, taps=[], scrolled=scrolled))
 
     lines: dict[str, list[list[float]]] = {message: [] for message in messages}
     circles: dict[str, list[float]] = {message: [] for message in messages[:2]}
-    for (place, message), picture in zip(scrolled, pictures, strict=True):
-        shown = picture.shown
+    for to, picture in zip(scrolled, pictures, strict=True):
+        message, shown = to.words, picture.shown
         words = next(one for one in shown.things if one["kind"] == "words" and one["says"].startswith(message))
         tab = next(thing for thing in shown.things if thing["says"] == "Menu")
-        least, most = {"far-from": (200, 320), "near": (60, 140), "beside": (-20, 20)}[place]
+        least, most = {"far-from": (200, 320), "near": (60, 140), "beside": (-20, 20)}[to.place]
         assert least <= words["top"] - (tab["top"] + tab["bottom"]) / 2 <= most
         assert min(words["lines"]) > 0
         lines[message].append(words["lines"])
@@ -72,4 +73,4 @@ def test_beside_the_menus_tab_a_named_and_an_unnamed_voices_circle_move_alike_an
         assert far == near == beside
     for rests, partly_drawn_in, drawn_in in circles.values():
         assert rests > partly_drawn_in > drawn_in
-        assert round(rests - drawn_in) == 14
+        assert round(rests - drawn_in) == _CIRCLE_MOVES_PX

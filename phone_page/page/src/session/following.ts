@@ -23,7 +23,6 @@ export function followingOf(session: HTMLElement, conversing: boolean, held: () 
   let following = true;
   let gliding = false;
   let glidesFrom = scrolledTo();
-  let caught: { readonly at: number; readonly stopWaiting: () => void } | null = null;
   let stopFrames: (() => void) | null = null;
   let last = 0;
 
@@ -38,20 +37,13 @@ export function followingOf(session: HTMLElement, conversing: boolean, held: () 
       following = false;
     }
   };
-  const letGo = (caughtAt: number) => {
-    const scrolledUp = caughtAt - scrolledTo() >= 1;
-    caught = null;
+  const reader = readersHold((scrolledUp) => {
     gliding &&= !scrolledUp;
     look(scrolledUp);
-  };
-  const touched = () => {
-    const at = caught?.at ?? scrolledTo();
-    caught?.stopWaiting();
-    caught = { at, stopWaiting: clock.after(LEFT_TO_THE_READER, () => letGo(at)) };
-  };
+  });
   const scrolled = () => {
-    if (caught !== null || (scrolledTo() < glidesFrom && !nearItsEnd())) {
-      touched();
+    if (reader.holds() || (scrolledTo() < glidesFrom && !nearItsEnd())) {
+      reader.touched();
     }
     look(!gliding);
   };
@@ -79,7 +71,7 @@ export function followingOf(session: HTMLElement, conversing: boolean, held: () 
     const share = settles === 0 ? 1 : 1 - Math.exp(-Math.min(now - last, LONGEST_FRAME) / settles);
     const closed = (left: number) => Math.min(left, Math.max(1, left * share));
     last = now;
-    if (gliding && caught === null) {
+    if (gliding && !reader.holds()) {
       scrollDown(Math.sign(gap) * closed(Math.abs(gap)));
     }
     problems.liftTo(problems.lifted() - closed(problems.lifted()));
@@ -88,22 +80,50 @@ export function followingOf(session: HTMLElement, conversing: boolean, held: () 
   const stopHearing = whenItsEndMoves(conversation === null ? [session] : [session, conversation], endMoved);
   const unheard = new AbortController();
   hear("scroll", scrolled, { passive: true, signal: unheard.signal });
-  for (const touch of ["touchstart", "touchmove", "wheel"] as const) {
-    hear(touch, touched, { passive: true, signal: unheard.signal });
-  }
   return {
     endMoved,
     toTheEnd: () => {
       look(false);
-      if (following && caught === null && !held()) {
+      if (following && !(reader.holds() || held())) {
         scrollDown(toItsEnd(session));
       }
     },
     stop: () => {
       stopFrames?.();
-      caught?.stopWaiting();
+      reader.stop();
       problems.liftTo(0);
       stopHearing();
+      unheard.abort();
+    },
+  };
+}
+
+interface ReadersHold {
+  readonly holds: () => boolean;
+  readonly touched: () => void;
+  readonly stop: () => void;
+}
+
+function readersHold(letGo: (scrolledUp: boolean) => void): ReadersHold {
+  let caught: { readonly at: number; readonly stopWaiting: () => void } | null = null;
+  const touched = () => {
+    const at = caught?.at ?? scrolledTo();
+    caught?.stopWaiting();
+    const stopWaiting = clock.after(LEFT_TO_THE_READER, () => {
+      caught = null;
+      letGo(at - scrolledTo() >= 1);
+    });
+    caught = { at, stopWaiting };
+  };
+  const unheard = new AbortController();
+  for (const touch of ["touchstart", "touchmove", "wheel"] as const) {
+    hear(touch, touched, { passive: true, signal: unheard.signal });
+  }
+  return {
+    holds: () => caught !== null,
+    touched,
+    stop: () => {
+      caught?.stopWaiting();
       unheard.abort();
     },
   };

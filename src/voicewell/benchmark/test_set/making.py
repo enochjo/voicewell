@@ -33,13 +33,15 @@ def make_clips(test_sets: KeptTestSets, sources: Path) -> str:
     asked = [(meeting, people) for meeting, *people in (*_ONE_SPEAKER, *_TWO_SPEAKERS)]
     test_meetings = json.loads((test_sets.material / SOURCE_LANGUAGE / "meetings.json").read_text())["test"]
     assert all(meeting in test_meetings for meeting, _ in asked), "every Clip comes from an English Test meeting"
-    theirs, speech = read_ami(sources / "ami", tuple(meeting for meeting, _ in asked), SOURCE_LANGUAGE)
+    ami = read_ami(sources / "ami", tuple(meeting for meeting, _ in asked), SOURCE_LANGUAGE)
     clips = []
     for number, (meeting, people) in enumerate(asked, start=1):
         name = f"{counted(len(people), 'speaker').replace(' ', '-')}-{number}"
         seed = int(np.random.SeedSequence([_SEED, number]).generate_state(1)[0])
-        plan = in_real_order(np.random.default_rng(seed), theirs, meeting, people, _CLIP_SECONDS)
-        clips.append(compose(name, seed, plan, phones=_PHONES, speech=speech))
+        plan = in_real_order(
+            np.random.default_rng(seed), ami.stretches, meeting=meeting, people=people, clip_seconds=_CLIP_SECONDS
+        )
+        clips.append(compose(name, seed, plan, phones=_PHONES, speech=ami.speech))
         print(f"Composed {name} from {meeting}: {len(plan)} Turns.", flush=True)
     holds = (
         f"{len(_ONE_SPEAKER)} one-speaker and {len(_TWO_SPEAKERS)} two-speaker Clips, each heard by {_PHONES} Phones"

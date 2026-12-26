@@ -13,6 +13,7 @@ import {
   SAMS_SIGN_IN,
   samsAccount,
   seeAccount,
+  signedInAsSam,
   signedOut,
   something,
 } from "./played_page";
@@ -31,6 +32,41 @@ function onAccount(...happenings: readonly Happening[]): PageStep {
 const refund = { kind: "refund", sign_in: SAMS_SIGN_IN } as const;
 const deletion = { kind: "delete_account", sign_in: SAMS_SIGN_IN } as const;
 const whileHosting = { kind: "end_session_first" } as const;
+
+describe("Buying Credits", () => {
+  const buy_offers = [
+    { kind: "buy_offer", pays: "$5", gets: "$4.10" },
+    { kind: "buy_offer", pays: "$10", gets: "$8.47" },
+  ] as const;
+  const buy_terms = "Stripe takes its fee, then Voicewell takes 10%.";
+  const buying = signedInAsSam({ buy_offers, buy_terms }).page;
+  const buy = (offer: number) => ({ kind: "buy", sign_in: SAMS_SIGN_IN, offer }) as const;
+  const tapped = pageAfter(buying, { kind: "buy_tapped", offer: 1 });
+
+  test("each amount shows what it gets and what is taken from it, and opens Stripe's Checkout page", () => {
+    const address = "https://checkout.stripe.test/1";
+    const checkout = pageAfter(tapped.page, answered(buy(1), { kind: "checkout_opened", address }));
+
+    expect(accountShown(buying)).toMatchObject({
+      buys: [
+        { kind: "buy_offer", pays: "$5", gets: "$4.10" },
+        { kind: "buy_offer", pays: "$10", gets: "$8.47" },
+      ],
+      buyLine: expect.stringContaining(buy_terms),
+      buyNote: null,
+    });
+    expect(tapped.effects).toEqual([asking(buy(1))]);
+    expect(checkout.effects).toEqual([{ kind: "open_checkout", address }]);
+  });
+
+  test("when Buy gets no answer it says so, and Buy can be tapped again", () => {
+    const unreached = pageAfter(tapped.page, answered(buy(1), null));
+
+    expect(unreached.effects).toEqual([{ kind: "close_checkout" }]);
+    expect(accountShown(unreached.page)).toMatchObject({ buyNote: something });
+    expect(pageAfter(unreached.page, { kind: "buy_tapped", offer: 0 }).effects).toHaveLength(1);
+  });
+});
 
 describe("Refunds", () => {
   const tap = { kind: "refund_tapped" } as const;

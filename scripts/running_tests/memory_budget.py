@@ -4,7 +4,7 @@ import re
 import subprocess
 import sys
 import time
-from collections.abc import Iterator
+from collections.abc import Generator
 from contextlib import ExitStack, contextmanager
 from dataclasses import dataclass
 from pathlib import Path
@@ -22,7 +22,7 @@ _MACHINE_LEDGER = Path("/tmp/voicewell-memory-budget")
 _LEDGER_LOCK = _MACHINE_LEDGER / "ledger.lock"
 _ONLY_BY_NAME = json.loads(Path(__file__).with_name("only_by_name.json").read_text())
 _RUN_SETTING: str = _ONLY_BY_NAME["setting"]
-_LOOK_AGAIN_SECONDS = 0.5
+_MEMORY_FREES_SECONDS = 0.5
 
 _MEMORY_MB = re.compile(r"^MEMORY_MB = (\d+)$", re.MULTILINE)
 
@@ -37,7 +37,7 @@ class _Held(TypedDict):
     starts_run: bool
 
 
-@dataclass
+@dataclass(frozen=True)
 class Reservation:
     _entry: Path
     _run: int
@@ -46,7 +46,7 @@ class Reservation:
         with waiting(_seconds) as waits_for:
             while not self._grown_if_fits(megabytes):
                 waits_for(f"the machine's memory, held by {self._other_holders()}")
-                time.sleep(_LOOK_AGAIN_SECONDS)
+                time.sleep(_MEMORY_FREES_SECONDS)
 
     def _other_holders(self) -> str:
         with holding(_LEDGER_LOCK):
@@ -69,7 +69,7 @@ class Reservation:
 
 
 @contextmanager
-def a_run(command: str) -> Iterator[Reservation]:
+def a_run(command: str) -> Generator[Reservation, None, None]:
     _MACHINE_LEDGER.mkdir(parents=True, exist_ok=True)
     with ExitStack() as stack, holding(_LEDGER_LOCK):
         live = _live(_MACHINE_LEDGER)
@@ -122,7 +122,7 @@ def started_as() -> str:
 _run = ExitStack()
 
 
-def pytest_cmdline_main(config: pytest.Config) -> int | None:
+def pytest_cmdline_main() -> int | None:
     if _RUN_SETTING in os.environ:
         return None
     print(_ONLY_BY_NAME["refusal"], file=sys.stderr)
@@ -144,7 +144,7 @@ def _seam_size(test: Path) -> int:
     return next((int(size[1]) for size in sizes if size), 0)
 
 
-def pytest_unconfigure(config: pytest.Config) -> None:
+def pytest_unconfigure() -> None:
     _run.close()
 
 
