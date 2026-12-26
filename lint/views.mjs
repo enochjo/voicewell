@@ -118,10 +118,9 @@ function joinedBreaches(path) {
   }
 
   function learn({ id, init }, facts) {
-    const isPage = init.type === "CallExpression" && init.callee.name === "usePage";
     const isFact = holdsFact(init, facts);
     for (const name of namesIn(id)) {
-      if (isPage ? name === "signIn" : isFact) {
+      if (isFact) {
         facts.add(name);
       } else {
         facts.delete(name);

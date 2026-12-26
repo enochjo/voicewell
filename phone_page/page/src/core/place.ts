@@ -1,5 +1,5 @@
-import type { Receipt, StartStage, YourSession } from "../world/front_desk_asks";
-import type { Bubble } from "../world/session_messages";
+import type { Receipt, StartStage, YourSession } from "../wire/front_desk_asks";
+import type { Bubble } from "../wire/session_messages";
 import type { RowAsk } from "./sign_in";
 
 export type Place = AtStart | StartingUp | Joining | InSession | Ended;

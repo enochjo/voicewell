@@ -10,6 +10,7 @@ from voicewell.front_desk.groups import Group, GroupId
 from voicewell.front_desk.sessions.life import Live, Over, Renting, SettingUp, Stage, charged
 from voicewell.gpus import SESSIONS, Card
 from voicewell.shared.clock import Clock
+from voicewell.shared.desk_link import GuestKey, HostKey
 from voicewell.shared.wire import read_any_version, written
 
 _LOG_KEPT = 100_000
@@ -22,8 +23,8 @@ class Session:
     number: SessionNumber
     name: str
     secret: str
-    host_key: str
-    guest_key: str
+    host_key: HostKey
+    guest_key: GuestKey
     host: AccountId
     group: Group
     started_at: datetime
@@ -44,7 +45,7 @@ class KeptSessions:
             )
             tables.execute("CREATE TABLE IF NOT EXISTS start_logs (session INTEGER PRIMARY KEY, log TEXT NOT NULL)")
 
-    def add(self, host: AccountId, group: Group, host_key: str) -> Session:
+    def add(self, host: AccountId, group: Group, host_key: HostKey) -> Session:
         with self._database.changing() as tables:
             added = tables.execute(
                 "INSERT INTO sessions (name, secret, host_key, guest_key, host, group_id, group_name, started_at, stage) "
@@ -95,10 +96,10 @@ class KeptSessions:
     def with_key(self, key: str) -> Session | None:
         return next(iter(self._where("? IN (host_key, guest_key)", key)), None)
 
-    def with_host_key(self, host_key: str) -> Session | None:
+    def with_host_key(self, host_key: HostKey) -> Session | None:
         return next(iter(self._where("host_key = ?", host_key)), None)
 
-    def with_guest_key(self, guest_key: str) -> Session | None:
+    def with_guest_key(self, guest_key: GuestKey) -> Session | None:
         return next(iter(self._where("guest_key = ?", guest_key)), None)
 
     def carrying(self, secret: str) -> Session | None:

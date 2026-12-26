@@ -1,9 +1,9 @@
-import type { AccountShown, Member } from "../world/front_desk_asks";
+import type { AccountShown, Member } from "../wire/front_desk_asks";
 import { rowSays } from "./account";
 import { type AnswerHandlers, asking } from "./front_desk";
 import type { MembersHappening } from "./happening";
-import type { Place, PlaceOf } from "./place";
-import type { SignInState } from "./sign_in";
+import { type PageHeld, pageIn, placeIn } from "./held";
+import type { Place } from "./place";
 import { assertShowing, type Handlers, type Step, unchanged } from "./step";
 
 export const membersHandlers: Handlers<MembersHappening> = {
@@ -53,7 +53,9 @@ export interface MemberShown extends Member {
   readonly ready: boolean;
 }
 
-export function membersShown(place: PlaceOf<"start">, signIn: SignInState): readonly MemberShown[] | null {
+export function membersShown(page: PageHeld): readonly MemberShown[] | null {
+  const place = placeIn(page, "start");
+  const { signIn } = pageIn(page);
   if (place.open !== "members" || signIn.kind !== "signed_in" || signIn.group === null) {
     return null;
   }

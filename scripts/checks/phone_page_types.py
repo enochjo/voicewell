@@ -14,7 +14,7 @@ from voicewell.session.phones.messages import (
 from voicewell.shared.languages import LANGUAGES, READABLE
 from voicewell.shared.wire import kind_of, typescript
 
-_WORLD = ROOT / "phone_page/page/src/world"
+_WIRE = ROOT / "phone_page/page/src/wire"
 
 if __name__ == "__main__":
     asks = {kind_of(ask.asked): {"path": ask.path, "asked": ask.asked, "answers": ask.answers} for ask in ASKS}
@@ -28,11 +28,11 @@ if __name__ == "__main__":
     }
     keep_generated(
         {
-            _WORLD / "front_desk_asks.ts": typescript_file(
-                typescript({"asks": asks, "keyBytes": KEY_BYTES, "firstStartSeconds": FIRST_START_SECONDS}),
+            _WIRE / "front_desk_asks.ts": typescript_file(
+                typescript({"asks": asks, "keyBytes": KEY_BYTES, "firstStartSeconds": FIRST_START_SECONDS}, []),
                 module="voicewell.front_desk",
             ),
-            _WORLD / "session_messages.ts": typescript_file(
+            _WIRE / "session_messages.ts": typescript_file(
                 typescript(session, [FromPhone, FromRecorder]), module="voicewell.session.phones.messages"
             ),
         }

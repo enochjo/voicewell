@@ -12,7 +12,7 @@ class _Settings(typing.Protocol):
     __dataclass_fields__: typing.ClassVar[dict[str, dataclasses.Field[object]]]
 
 
-def log_to_output(level: int = logging.INFO) -> None:
+def log_to_output(level: int) -> None:
     logging.basicConfig()
     logging.getLogger("voicewell").setLevel(level)
 
@@ -39,6 +39,10 @@ def _as_text(value: object) -> str:
     return value.isoformat() if isinstance(value, datetime) else str(value)
 
 
+def _plain(hint: object) -> object:
+    return hint.__supertype__ if isinstance(hint, typing.NewType) else hint
+
+
 def _read[A: _Settings](kind: type[A], environment: Mapping[str, str], problems: list[str]) -> A | None:
     types = typing.get_type_hints(kind)
     values: dict[str, object] = {}
@@ -50,16 +54,17 @@ def _read[A: _Settings](kind: type[A], environment: Mapping[str, str], problems:
             if field.default is dataclasses.MISSING:
                 problems.append(f"{name} is missing")
             continue
-        if types[field.name] is str:
+        holds = _plain(types[field.name])
+        if holds is str:
             values[field.name] = text
             continue
-        if types[field.name] is int:
+        if holds is int:
             try:
                 values[field.name] = int(text)
             except ValueError:
                 problems.append(f"{name} isn't a whole number")
             continue
-        assert types[field.name] is datetime, f"a setting can't be of type {types[field.name]}"
+        assert holds is datetime, f"a setting can't be of type {holds}"
         try:
             values[field.name] = datetime.fromisoformat(text)
         except ValueError:

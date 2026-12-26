@@ -44,7 +44,7 @@ def read_any_version[One](text: str, one_of: TypeForm[One]) -> One:
         raise ValueError(str(wrong)) from wrong
 
 
-def typescript(constants: Mapping[str, object], types: Sequence[TypeForm[object]] = ()) -> str:
+def typescript(constants: Mapping[str, object], types: Sequence[TypeForm[object]]) -> str:
     printed = _Printed()
     for hint in types:
         printed.type_of(hint)

@@ -1,4 +1,4 @@
-from voicewell.shared.desk_link import EnrolledVoice, Orders, SessionNow, VoiceForgotten
+from voicewell.shared.desk_link import EnrolledVoice, Orders, SessionNow, VoiceForgotten, VoiceId
 
 
 class FakeFrontDesk:
@@ -6,8 +6,8 @@ class FakeFrontDesk:
         self.reachable = True
         self.orders = Orders(credits_low=False, end=False)
         self.heard: list[SessionNow] = []
-        self.voices_kept: dict[str, EnrolledVoice] = {}
-        self._known: dict[str, EnrolledVoice] = {}
+        self.voices_kept: dict[VoiceId, EnrolledVoice] = {}
+        self._known: dict[VoiceId, EnrolledVoice] = {}
 
     async def call_in(self, now: SessionNow) -> Orders | None:
         if not self.reachable:
@@ -24,10 +24,10 @@ class FakeFrontDesk:
     async def keep_voice(self, voice: EnrolledVoice) -> EnrolledVoice | VoiceForgotten | None:
         return self._changed(voice.id, voice)
 
-    async def forget_voice(self, voice_id: str) -> EnrolledVoice | VoiceForgotten | None:
+    async def forget_voice(self, voice_id: VoiceId) -> EnrolledVoice | VoiceForgotten | None:
         return self._changed(voice_id, None)
 
-    def _changed(self, voice_id: str, to: EnrolledVoice | None) -> EnrolledVoice | VoiceForgotten | None:
+    def _changed(self, voice_id: VoiceId, to: EnrolledVoice | None) -> EnrolledVoice | VoiceForgotten | None:
         if not self.reachable:
             return None
         if self.voices_kept.get(voice_id) == self._known.get(voice_id):

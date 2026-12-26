@@ -1,4 +1,4 @@
-import type { Receipt } from "../world/front_desk_asks";
+import type { Receipt } from "../wire/front_desk_asks";
 
 export interface ReceiptShown extends Receipt {
   readonly when: string;
@@ -8,15 +8,16 @@ export interface ReceiptShown extends Receipt {
   readonly tokensOut: string;
 }
 
-export function receiptShown(
-  receipt: Receipt,
-  timeZone: string,
-  momentWritten: (written: string) => number,
-): ReceiptShown {
+export interface TimeShown {
+  readonly zone: string;
+  readonly momentWritten: (written: string) => number;
+}
+
+export function receiptShown(receipt: Receipt, { zone, momentWritten }: TimeShown): ReceiptShown {
   const { started_at, ended_at, start_up_minutes, session_minutes, input_tokens, output_tokens } = receipt;
   return {
     ...receipt,
-    when: whenShown(momentWritten(started_at), momentWritten(ended_at), timeZone),
+    when: whenShown(momentWritten(started_at), momentWritten(ended_at), zone),
     startUp: `Start-up, ${start_up_minutes} min`,
     session: `Session, ${session_minutes} min`,
     tokensIn: counted.format(input_tokens),

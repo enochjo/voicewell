@@ -1,5 +1,5 @@
 import { Fragment, useMemo } from "react";
-import { Conversation, type Place } from "../../../../../phone_page/page/src/shown_elsewhere";
+import { Conversation, type ConversationShown } from "../../../../../phone_page/page/src/shown_elsewhere";
 import { whoIsWho } from "./clip_shown";
 import type { Player } from "./hooks/use_player";
 import { BAD, CONTROL, GOOD, HEADED_PANEL, INK, MUTED, PHONE } from "./looks";
@@ -10,7 +10,7 @@ import type { ViewerClip, ViewerPhone } from "./viewer_file";
 export function PhoneColumn({
   width,
   clip,
-  place,
+  conversation,
   reading,
   setReading,
   player,
@@ -18,7 +18,7 @@ export function PhoneColumn({
 }: {
   readonly width: number;
   readonly clip: ViewerClip;
-  readonly place: Place;
+  readonly conversation: ConversationShown | null;
   readonly reading: boolean;
   readonly setReading: (reading: boolean) => void;
   readonly player: Player;
@@ -26,7 +26,7 @@ export function PhoneColumn({
 }) {
   return (
     <>
-      <Phone width={width} place={place} />
+      <Phone width={width} conversation={conversation} />
       {clip.reader.length === 0 ? null : <ReaderSwitch reading={reading} setReading={setReading} />}
       {reading ? null : <PhonePicker phones={clip.phones} heard={player.heard} choose={player.hear} />}
       <WhoIsWho clip={clip} colourOf={colourOf} />
@@ -34,7 +34,7 @@ export function PhoneColumn({
   );
 }
 
-function Phone({ width, place }: { readonly width: number; readonly place: Place }) {
+function Phone({ width, conversation }: { readonly width: number; readonly conversation: ConversationShown | null }) {
   return (
     <div
       style={{
@@ -74,7 +74,7 @@ function Phone({ width, place }: { readonly width: number; readonly place: Place
           }}
         />
         <div style={{ flex: 1, minHeight: 0, overflowY: "auto", padding: "15cqw 4cqw 6cqw", fontSize: "4.3cqw" }}>
-          {place.kind === "in_session" ? <Conversation conversation={place.conversation} circleTapped={null} /> : null}
+          {conversation === null ? null : <Conversation conversation={conversation} circleTapped={null} />}
         </div>
       </div>
     </div>

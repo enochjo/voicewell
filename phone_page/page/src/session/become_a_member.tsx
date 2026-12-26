@@ -1,12 +1,11 @@
-import { type MembershipButton, membershipShown } from "../core/membership";
-import type { PlaceOf } from "../core/place";
+import type { PageHeld } from "../core/held";
+import { type MembershipShown, membershipShown } from "../core/membership";
 import { GoogleButton, MainButton } from "../parts/parts";
 import { RowSays } from "../parts/rows";
 import { usePage } from "../world/page_given";
 
-export function BecomeAMember({ place }: { readonly place: PlaceOf<"in_session"> }) {
-  const { signIn } = usePage();
-  const shown = membershipShown(place, signIn);
+export function BecomeAMember({ page }: { readonly page: PageHeld }) {
+  const shown = membershipShown(page);
   if (shown === null) {
     return null;
   }
@@ -18,10 +17,10 @@ export function BecomeAMember({ place }: { readonly place: PlaceOf<"in_session">
   );
 }
 
-function Button({ button }: { readonly button: MembershipButton }) {
+function Button({ button }: { readonly button: NonNullable<MembershipShown["button"]> }) {
   const { happened } = usePage();
   return button.kind === "google" ? (
-    <GoogleButton clientId={button.clientId} stage={button.stage} />
+    <GoogleButton shown={button} />
   ) : (
     <MainButton onClick={button.ready ? () => happened({ kind: "become_member_tapped" }) : null}>
       Become a Member

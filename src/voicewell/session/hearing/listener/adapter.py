@@ -212,7 +212,7 @@ class _GpuSessionModels:
                 self._memories.get(step.phone) or Nemotron3DiarizationSpeakerCache(self._models.diarizer_streaming)
                 for step in steps
             ]
-        with watch.on_gpu():
+        with watch.on_gpu(transcribing=False):
             chunk_embeds = diarizer.model.audio_tower.embedder(self._models.diarizer_view(rows))
             _, frames, hidden = chunk_embeds.shape
             remembered = [memory.get_embeds(chunk_embeds[n : n + 1]) for n, memory in enumerate(memories)]
@@ -247,7 +247,7 @@ class _GpuSessionModels:
         watch = self._watch
         with watch.preparing:
             on_gpu = [stretch.samples.to(self._models.device, torch.float32) for stretch in stretches]
-        with watch.on_gpu():
+        with watch.on_gpu(transcribing=False):
             vectors = [self._models.voiceprint_model(stretch) for stretch in on_gpu]
         with watch.reading_out:
             return [Voiceprint(tuple(values)) for values in (torch.stack(vectors).cpu().tolist() if vectors else [])]
@@ -326,7 +326,7 @@ class _Stopwatch:
         self._marks: list[tuple[_GpuMoment, _GpuMoment, bool]] = []
 
     @contextlib.contextmanager
-    def on_gpu(self, *, transcribing: bool = False) -> Iterator[None]:
+    def on_gpu(self, *, transcribing: bool) -> Iterator[None]:
         moment: Callable[[], _GpuMoment] = functools.partial(torch.cuda.Event, enable_timing=True)
         start, end = moment(), moment()
         start.record()

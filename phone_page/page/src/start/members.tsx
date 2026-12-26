@@ -1,14 +1,14 @@
 import { type MemberShown, membersShown } from "../core/members";
-import type { PlaceOf } from "../core/place";
+import { openShown } from "../core/start";
 import { FOLDS, useKeptUntilGone } from "../look/motion";
 import { PersonIcon, SignOutIcon } from "../parts/icons";
 import { DangerButton } from "../parts/parts";
 import { RowSays, type RowShown, Rows } from "../parts/rows";
 import { usePage } from "../world/page_given";
 
-export function Members({ place }: { readonly place: PlaceOf<"start"> }) {
-  const { happened, signIn } = usePage();
-  const [shown] = useKeptUntilGone(membersShown(place, signIn));
+export function Members() {
+  const { happened, page } = usePage();
+  const [shown] = useKeptUntilGone(membersShown(page));
   if (shown === null) {
     return null;
   }
@@ -30,7 +30,7 @@ export function Members({ place }: { readonly place: PlaceOf<"start"> }) {
   const cards = [shown.filter(({ you }) => !you), shown.filter(({ you }) => you)];
   return (
     <Rows
-      open={place.member?.account ?? null}
+      open={openShown(page).member}
       folds={FOLDS}
       cards={cards.filter(({ length }) => length > 0).map((card) => card.map(row))}
     />

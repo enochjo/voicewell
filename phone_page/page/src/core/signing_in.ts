@@ -1,4 +1,4 @@
-import type { AccountShown } from "../world/front_desk_asks";
+import type { AccountShown } from "../wire/front_desk_asks";
 import { accountAnswers, accountHandlers, accountTold, askingAccount } from "./account";
 import { ASKED_AGAIN_AFTER, answerIn, asking, onAnswer, SILENT_AFTER } from "./front_desk";
 import type { SignInHappening } from "./happening";

@@ -15,10 +15,11 @@ PAGE = "phone_page/page/src"
 VIEWER = "src/voicewell/benchmark/viewer/page"
 _DOOR = f"{PAGE}/shown_elsewhere"
 _SHARED = {"look", "parts"}
-_MAY_USE = {
-    "core": {"world/read", "world/front_desk_asks", "world/session_messages"},
-    "look": {"core", "world"},
-    "world": {"core", "look"},
+_MAY_USE: dict[str, set[str]] = {
+    "wire": set(),
+    "look": set(),
+    "core": {"wire"},
+    "world": {"wire", "core", "look"},
     "parts": {"core", "look", "world"},
     "account": {"core", "look", "world", "parts"},
     "start": {"core", "look", "world", "parts", "account"},
@@ -65,7 +66,7 @@ def _imported_out_of_order(code: Mapping[PurePath, str]) -> Iterator[str]:
         if user == path.name or user not in _MAY_USE:
             continue
         inside = used.relative_to(PAGE) if used.is_relative_to(PAGE) else used
-        if inside.parts[0] != user and _MAY_USE[user].isdisjoint({inside.parts[0], str(inside)}):
+        if inside.parts[0] != user and inside.parts[0] not in _MAY_USE[user]:
             yield f"{path}:{line}: folders: {user}/ may not import {inside}. Move what both need to a folder they share"
 
 

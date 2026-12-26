@@ -1,7 +1,8 @@
 import { describe, expect, test } from "vitest";
 import { conversationOn } from "./page/src/core/conversation";
+import type { WholePage } from "./page/src/core/held";
 import { keeping } from "./page/src/core/kept";
-import { type PageStep, pageAfter, type WholePage } from "./page/src/core/whole_page";
+import { type PageStep, pageAfter } from "./page/src/core/whole_page";
 import {
   answered,
   aReceipt,

@@ -29,6 +29,7 @@ from voicewell.session.phones.messages import (
     sound_sent,
 )
 from voicewell.shared.clock import Clock
+from voicewell.shared.desk_link import GuestKey, HostKey
 from voicewell.shared.wire import read_exactly, written
 
 PHONE_COOKIE = "phone"
@@ -57,13 +58,13 @@ class Someone:
         assert isinstance(made, asks.GroupMade)
         return made.group
 
-    async def starts(self, group: Group) -> tuple[str, YourSession]:
-        key = b64encode(secrets.token_bytes(asks.KEY_BYTES)).decode()
+    async def starts(self, group: Group) -> tuple[HostKey, YourSession]:
+        key = HostKey(b64encode(secrets.token_bytes(asks.KEY_BYTES)).decode())
         started = await self._asks(asks.START_SESSION, asks.StartSession(self._sign_in, group.id, key))
         assert isinstance(started, YourSession)
         return key, started
 
-    async def becomes_a_member(self, guest_key: str) -> None:
+    async def becomes_a_member(self, guest_key: GuestKey) -> None:
         joined = await self._asks(asks.BECOME_A_MEMBER, asks.BecomeAMember(self._sign_in, guest_key))
         assert isinstance(joined, asks.BecameAMember)
 

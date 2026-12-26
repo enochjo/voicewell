@@ -12,7 +12,7 @@ from voicewell.session.transcript.who_said_it import Merged, Moved, WhoSaidIt
 from voicewell.session.transcript.word_scorer import WordScorerNumbers
 from voicewell.session.transcript.words import Words
 from voicewell.session.watcher import Watcher
-from voicewell.shared.desk_link import EnrolledVoice
+from voicewell.shared.desk_link import EnrolledVoice, VoiceId
 from voicewell.shared.wire import read_any_version
 
 __all__ = [
@@ -71,7 +71,7 @@ class Transcript:
         self._who.name(voice, name, remember=remember)
         return self._changed()
 
-    def changed_elsewhere(self, voice_id: str, voice: EnrolledVoice | None) -> TranscriptChange:
+    def changed_elsewhere(self, voice_id: VoiceId, voice: EnrolledVoice | None) -> TranscriptChange:
         self._who.changed_elsewhere(voice_id, voice)
         return self._changed()
 

@@ -80,15 +80,21 @@ class IPhone:
     async def reloads(self) -> None:
         await self._does("reload", what="ReloadButton")
 
-    async def sees(self, words: str, within: float = SHOWS_WITHIN_SECONDS) -> None:
-        await self._does("see", what=words, within=within)
+    async def sees(self, words: str) -> None:
+        await self.sees_within(SHOWS_WITHIN_SECONDS, words)
+
+    async def sees_within(self, seconds: float, words: str) -> None:
+        await self._does_within(seconds, "see", what=words)
 
     async def pictured(self, file: Path) -> None:
-        await self._does("picture", what=await asyncio.to_thread(_room_for, file), within=_STILL_WITHIN_SECONDS)
+        await self._does_within(_STILL_WITHIN_SECONDS, "picture", what=await asyncio.to_thread(_room_for, file))
 
-    async def _does(self, does: str, *, what: str, within: float = SHOWS_WITHIN_SECONDS) -> None:
-        self._finger.asks.put_nowait({"does": does, "what": what, "within": within})
-        if screen := await asyncio.wait_for(self._finger.said.get(), within + _STARTS_WITHIN_SECONDS):
+    async def _does(self, does: str, *, what: str) -> None:
+        await self._does_within(SHOWS_WITHIN_SECONDS, does, what=what)
+
+    async def _does_within(self, seconds: float, does: str, *, what: str) -> None:
+        self._finger.asks.put_nowait({"does": does, "what": what, "within": seconds})
+        if screen := await asyncio.wait_for(self._finger.said.get(), seconds + _STARTS_WITHIN_SECONDS):
             says = dict.fromkeys(re.findall(r"label: '(.*?)'(?:,|$)", screen, re.MULTILINE))
             raise NotOnTheScreen("\n  ".join([f'Can\'t {does} "{what}". The screen has:', *says]))
 

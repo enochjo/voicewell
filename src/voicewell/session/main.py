@@ -1,4 +1,5 @@
 import asyncio
+import logging
 import os
 from typing import override
 
@@ -32,7 +33,7 @@ class _Server(uvicorn.Server):
 
 
 def main() -> None:
-    log_to_output()
+    log_to_output(logging.INFO)
     order, how = read_settings(os.environ, SessionOrder), as_shipped()
     listener = GpuListener(GpuModels(), SystemClock(), off_the_loop=True)
     asyncio.run(serve(order, how, listener, GpuPunctuator(), SESSION_PORT))

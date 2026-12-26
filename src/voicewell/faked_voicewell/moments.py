@@ -124,14 +124,14 @@ _CARD = Card("NVIDIA RTX A5000", Decimal("0.96"), 24, "NVIDIA")
 _LEFT = Decimal("0.08")
 
 
-async def opens(voicewell: ServedVoicewell, iphone: IPhone, page: str = "/") -> None:
+async def opens(voicewell: ServedVoicewell, iphone: IPhone, page: str) -> None:
     await iphone.opens(voicewell.opened_as(ANN, page=page))
     async with asyncio.timeout(SHOWS_WITHIN_SECONDS):
         await voicewell.shown_on(ANN)
 
 
 async def signs_in(voicewell: ServedVoicewell, iphone: IPhone) -> None:
-    await opens(voicewell, iphone)
+    await opens(voicewell, iphone, "/")
     await iphone.taps("Continue with a fake Google")
     await iphone.sees("Start a session with")
 
@@ -207,7 +207,7 @@ async def _credits_low(voicewell: ServedVoicewell, iphone: IPhone) -> AsyncItera
     voicewell.runpod.offers(_CARD)
     async with _in_session(voicewell, iphone):
         voicewell.owner_runs("take-back", email_of(ANN), str(GIFT - _LEFT), "to run low")
-        await iphone.sees("Credits are running low", within=90)
+        await iphone.sees_within(90, "Credits are running low")
         yield
 
 
@@ -290,7 +290,7 @@ async def pictured(
         measurements.write_text(json.dumps(shown.things, indent=1, ensure_ascii=False) + "\n")
         pictures.append(Pictured(file, measurements, shown))
 
-    async with served(0) as voicewell, MOMENTS[moment](voicewell, iphone):
+    async with served(0, []) as voicewell, MOMENTS[moment](voicewell, iphone):
         for name in taps:
             await iphone.taps(name)
         for place, words in scrolled:

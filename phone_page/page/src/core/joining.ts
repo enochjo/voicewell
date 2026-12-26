@@ -1,5 +1,5 @@
-import type { OnItsWay, Ready, SessionOver, StartFailed } from "../world/front_desk_asks";
-import type { LetIn } from "../world/session_messages";
+import type { OnItsWay, Ready, SessionOver, StartFailed } from "../wire/front_desk_asks";
+import type { LetIn } from "../wire/session_messages";
 import { nothingSaid } from "./conversation";
 import { endedLine, lettingGoOf } from "./ending";
 import {
@@ -12,6 +12,7 @@ import {
   unreached,
 } from "./front_desk";
 import type { Connection, JoiningHappening } from "./happening";
+import { type PageHeld, pageIn } from "./held";
 import { invitedBy } from "./invitation";
 import { forgetting, type Kept, keeping } from "./kept";
 import { chooseFirst, chosen, speaking, spokenOn } from "./languages";
@@ -212,7 +213,7 @@ export interface InvitedShown {
   readonly ready: boolean;
 }
 
-export function invitedShown(place: Place): InvitedShown | null {
+function invitedShown(place: Place): InvitedShown | null {
   if (!("invited" in place) || place.invited === null || typeof place.session === "string") {
     return null;
   }
@@ -226,7 +227,26 @@ export function invitedShown(place: Place): InvitedShown | null {
   };
 }
 
-export function unansweredShown(place: Place): { readonly line: string | null } | null {
+type PageShown =
+  | { readonly kind: "unanswered"; readonly line: string | null }
+  | { readonly kind: "invited"; readonly invited: InvitedShown }
+  | { readonly kind: "start" }
+  | { readonly kind: "session" };
+
+export function pageShown(page: PageHeld): PageShown {
+  const { place } = pageIn(page);
+  const unanswered = unansweredShown(place);
+  if (unanswered !== null) {
+    return { kind: "unanswered", ...unanswered };
+  }
+  const invited = invitedShown(place);
+  if (invited !== null) {
+    return { kind: "invited", invited };
+  }
+  return { kind: place.kind === "start" ? "start" : "session" };
+}
+
+function unansweredShown(place: Place): { readonly line: string | null } | null {
   const waits = place.kind === "starting_up" || place.kind === "joining";
   if (!waits || startWaitedOn(place) || invitedShown(place) !== null) {
     return null;

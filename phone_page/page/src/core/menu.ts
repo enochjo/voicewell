@@ -1,8 +1,9 @@
 import { namingShown, namingShut } from "./conversation";
 import type { Happening, MenuHappening } from "./happening";
+import { type PageHeld, pageIn } from "./held";
 import { nameOf } from "./languages";
 import { micWanted, whereSoundGoes } from "./mic";
-import { type MenuPart, type MenuRow, type Place, type PlaceOf, rowTapped } from "./place";
+import { type MenuPart, type MenuRow, type Place, rowTapped } from "./place";
 import { type Handlers, type Step, unchanged } from "./step";
 
 export const menuShut: MenuPart = { out: false, row: null };
@@ -38,7 +39,11 @@ export interface MenuShown {
   readonly open: MenuRow | null;
 }
 
-export function menuShown(place: Place): MenuShown | null {
+export function menuShown(page: PageHeld): MenuShown | null {
+  return menuOf(pageIn(page).place);
+}
+
+export function menuOf(place: Place): MenuShown | null {
   if (place.kind !== "in_session" || place.recorder.kind === "waiting") {
     return null;
   }
@@ -64,17 +69,7 @@ function opening(row: Exclude<MenuRow, "mic">): MenuRowShown {
 }
 
 export function menuIsOut(place: Place): boolean {
-  return menuShown(place)?.out === true;
-}
-
-export interface MenuInSession {
-  readonly place: PlaceOf<"in_session">;
-  readonly shown: MenuShown;
-}
-
-export function menuInSession(place: Place): MenuInSession | null {
-  const shown = menuShown(place);
-  return place.kind === "in_session" && shown !== null ? { place, shown } : null;
+  return menuOf(place)?.out === true;
 }
 
 export function isCovered(place: Place): boolean {

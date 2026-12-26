@@ -10,6 +10,7 @@ from voicewell.front_desk.credits.tabs import Receipt
 from voicewell.front_desk.database import AccountId
 from voicewell.front_desk.groups import Group, GroupId, VoiceInGroup
 from voicewell.front_desk.sessions import AllRoomsBusy, OnItsWay, Ready, SessionOver, StartFailed, YourSession
+from voicewell.shared.desk_link import GuestKey, HostKey, VoiceId
 
 KEY_BYTES = 32
 
@@ -80,7 +81,7 @@ class GroupMade:
 
 @dataclass(frozen=True)
 class BecomeAMember(BySomeoneSignedIn):
-    guest_key: str
+    guest_key: GuestKey
 
 
 @dataclass(frozen=True)
@@ -96,14 +97,14 @@ class MembershipRefused:
 @dataclass(frozen=True)
 class SayWhoseVoice(BySomeoneSignedIn):
     group: GroupId
-    voice: str
+    voice: VoiceId
     mine: bool
 
 
 @dataclass(frozen=True)
 class DeleteVoice(BySomeoneSignedIn):
     group: GroupId
-    voice: str
+    voice: VoiceId
 
 
 @dataclass(frozen=True)
@@ -141,7 +142,7 @@ class EndSessionFirst:
 @dataclass(frozen=True)
 class StartSession(BySomeoneSignedIn):
     group: GroupId
-    host_key: str
+    host_key: HostKey
 
 
 @dataclass(frozen=True)
@@ -156,7 +157,7 @@ class FollowStart:
 
 @dataclass(frozen=True)
 class EndOrCancel:
-    host_key: str
+    host_key: HostKey
 
 
 @dataclass(frozen=True)
@@ -166,7 +167,7 @@ class BillingStopped:
 
 @dataclass(frozen=True)
 class SeeReceipt:
-    host_key: str
+    host_key: HostKey
 
 
 @dataclass(frozen=True)

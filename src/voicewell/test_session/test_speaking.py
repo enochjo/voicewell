@@ -61,7 +61,7 @@ def a_session(
 
 
 async def the_host(session: Table, reads: str = "eng_Latn", *, name: str = "host") -> Phone:
-    phone = await session.arrive(name, key=session.order.host_key)
+    phone = await session.arrive(name, key=session.order.host_key, simulated=SimulatedPhone())
     await phone.choose(reads)
     return phone
 

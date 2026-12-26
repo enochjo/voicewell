@@ -1,13 +1,15 @@
 import type { InvitedShown } from "../core/joining";
+import { languageShown } from "../core/languages";
 import { LanguageChoices, MainButton, QuietButton } from "../parts/parts";
 import { Pick, SentencePlace } from "../parts/sentence";
 import { usePage } from "../world/page_given";
 import { Panel } from "./panel";
 import "./invited.css";
 
-export function Invited({ shown, speaks }: { readonly shown: InvitedShown; readonly speaks: string | null }) {
-  const { happened } = usePage();
-  const { group, speaks: language, choosing, line, ready } = shown;
+export function Invited({ shown }: { readonly shown: InvitedShown }) {
+  const { happened, page } = usePage();
+  const { group, speaks, choosing, line, ready } = shown;
+  const language = languageShown(page);
   const joins = (mic: boolean) => (ready ? () => happened({ kind: "join_tapped", mic }) : null);
   return (
     <SentencePlace
@@ -15,10 +17,10 @@ export function Invited({ shown, speaks }: { readonly shown: InvitedShown; reado
       sentence={
         <>
           <span className="invited-to made-name">Join {group},</span>
-          <span className={speaks === null ? "invited-reading unchosen" : "invited-reading"}>
+          <span className={language === null ? "invited-reading unchosen" : "invited-reading"}>
             <span className="sentence-words">reading in </span>
             <Pick madeName={false} open={choosing} onClick={() => happened({ kind: "invited_languages_tapped" })}>
-              {language}
+              {speaks}
             </Pick>
           </span>
         </>
@@ -33,9 +35,9 @@ export function Invited({ shown, speaks }: { readonly shown: InvitedShown; reado
     >
       <Panel
         open={choosing ? "languages" : null}
-        chosen={{ languages: speaks }}
+        chosen={{ languages: language }}
         holds={{
-          languages: <LanguageChoices speaks={speaks} />,
+          languages: <LanguageChoices page={page} />,
         }}
       />
     </SentencePlace>

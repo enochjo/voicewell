@@ -1,7 +1,9 @@
-import type { AccountShown, EndSessionFirst, Group, VoiceInGroup, Whose } from "../world/front_desk_asks";
+import type { AccountShown, EndSessionFirst, Group, VoiceInGroup, Whose } from "../wire/front_desk_asks";
 import { type AskEffect, type Asked, asking, unreached } from "./front_desk";
 import type { AccountHappening } from "./happening";
+import { type PageHeld, pageIn } from "./held";
 import { keeping } from "./kept";
+import { type ReceiptShown, receiptShown, type TimeShown } from "./receipt";
 import type { Account, ChosenVoice, RowAsk, SignInState } from "./sign_in";
 import type { SignInAnswers, SignInHandlers, SignInStep } from "./step";
 
@@ -202,7 +204,6 @@ export function rowSays(ask: RowAsk, whileAsking: string): string | null {
 
 export interface AccountPanelShown {
   readonly credits: string;
-  readonly receipts: AccountShown["receipts"];
   readonly buys: AccountShown["buy_offers"];
   readonly buyLine: string;
   readonly buyNote: string | null;
@@ -251,14 +252,20 @@ function voicesShown({ groups, voices, chosenVoice }: Account): readonly GroupsV
     .filter((shown) => shown.voices.length > 0);
 }
 
-export function accountShown(signIn: SignInState): AccountPanelShown | null {
+export function latestReceiptShown(page: PageHeld, time: TimeShown): ReceiptShown | null {
+  const { signIn } = pageIn(page);
+  const latest = signIn.kind === "signed_in" ? signIn.receipts[0] : undefined;
+  return latest === undefined ? null : receiptShown(latest, time);
+}
+
+export function accountShown(page: PageHeld): AccountPanelShown | null {
+  const { signIn } = pageIn(page);
   if (signIn.kind !== "signed_in") {
     return null;
   }
-  const { credits, receipts, buy_offers: buys, buyNote, buy_terms, refundable, refund, deletion } = signIn;
+  const { credits, buy_offers: buys, buyNote, buy_terms, refundable, refund, deletion } = signIn;
   return {
     credits,
-    receipts,
     buys,
     buyLine: buys.length === 0 ? "Buying Credits isn't open to your Account yet." : `Buy Credits. ${buy_terms}`,
     buyNote,

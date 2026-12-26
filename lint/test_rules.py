@@ -37,6 +37,21 @@ def _placed(files: dict[str, str]) -> dict[PurePath, str]:
         ("units", {"src/a.py": "_ANSWERS_WITHIN = 5"}),
         ("names", {"src/a.py": "_WAIT = 1", "src/b.py": "_WAIT = 1"}),
         ("inputs", {"src/a.py": "def _f(one: int | None = None): ..."}),
+        ("inputs", {"src/a.py": "def _f(*, one: bool = False): ..."}),
+        (
+            "ids",
+            {
+                "src/a.py": "HostKey = NewType('HostKey', str)\ndef _f(host_key: str): ...",
+                "src/b.py": "from a import HostKey",
+            },
+        ),
+        (
+            "ids",
+            {
+                "src/a.py": "HostKey = NewType('HostKey', str)\nclass _A:\n    old_host_key: str | None",
+                "src/b.py": "from a import HostKey",
+            },
+        ),
         ("languages", {"src/a.py": "_MARKS = '。、'"}),
         ("fakes", {"src/bank/__init__.py": _PORT, "src/bank/fake.py": _FAKE, "src/test_a.py": _FAKE}),
     ],
@@ -58,6 +73,8 @@ def test_a_python_rule_refuses_its_breach(rule: str, files: dict[str, str]) -> N
         ({"src/a.py": "_ANSWERS_WITHIN = timedelta(seconds=5)\n_WAIT_SECONDS = 5"}, {}),
         ({"src/a.py": "_WAIT = 1", "src/x/b.py": "_WAIT = 1"}, {}),
         ({"src/a.py": "@override\ndef _f(one: int | None = None): ..."}, {}),
+        ({"src/a.py": "def _f(*, one: bool): ..."}, {}),
+        ({"src/a.py": "_HostKey = NewType('HostKey', str)\ndef _f(host_key: _HostKey, key: str): ..."}, {}),
         ({"src/a.py": "_MARK = '。'"}, {}),
         ({"src/bank/__init__.py": _PORT, "src/bank/fake.py": _FAKE, "src/test_a.py": "class Told: ..."}, {}),
     ],
@@ -76,10 +93,11 @@ def test_a_python_rule_lets_the_nearest_right_code_be(files: dict[str, str], oth
         ("looks", {"look/a.css": ".speaker-1 {}", "core/a.ts": "const SPEAKER_COLOURS = 2;"}),
         ("names", {"core/a.ts": "type Shown = string;", "start/b.ts": "interface Shown {}"}),
         ("folders", {"parts/a.ts": "", "start/b.ts": 'import { a } from "../parts/a";'}),
-        ("folders", {"core/a.ts": 'import { b } from "../world/clock";'}),
+        ("folders", {"core/a.ts": 'import { b } from "../world/read";'}),
         ("folders", {"look/hooks/a.ts": 'import { b } from "../../session/b";'}),
         ("folders", {"start/a.ts": 'const b = await import("../session/b");'}),
         ("folders", {"new/a.ts": ""}),
+        ("folders", {"parts/a.ts": 'import { b } from "../wire/read";'}),
     ],
 )
 def test_a_rule_between_the_pages_files_refuses_its_breach(rule: str, files: dict[str, str]) -> None:
@@ -97,7 +115,7 @@ def test_a_rule_between_the_pages_files_refuses_its_breach(rule: str, files: dic
             "start/b.ts": 'import { a } from "../parts/a";',
             "session/c.ts": 'import { a } from "../parts/a";',
         },
-        {"core/a.ts": 'import { b } from "../world/read";'},
+        {"core/a.ts": 'import { b } from "../wire/read";'},
         {"look/hooks/a.ts": 'import { b } from "../motion";'},
         {"page.tsx": 'import { b } from "./session/b";'},
     ],

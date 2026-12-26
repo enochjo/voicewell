@@ -7,7 +7,7 @@ import numpy as np
 
 from voicewell.session.transcript.local_speakers import LocalSpeaker
 from voicewell.session.transcript.voice_decision import Pooled, Vector, VoiceDecisionNumbers, at_once
-from voicewell.shared.desk_link import EnrolledVoice
+from voicewell.shared.desk_link import EnrolledVoice, VoiceId
 
 _SEEDED_SECONDS = 10.0
 _UPDATING_LINE = 0.63
@@ -98,7 +98,7 @@ class Voices:
         self._names[voice] = _Name(name.strip(), _Refreshes.ALWAYS, _compared(name))
         return merges
 
-    def changed_elsewhere(self, voice_id: str, voice: EnrolledVoice | None) -> None:
+    def changed_elsewhere(self, voice_id: VoiceId, voice: EnrolledVoice | None) -> None:
         if voice is None:
             self._given.pop(voice_id, None)
         else:
@@ -127,7 +127,7 @@ class Voices:
     def named(self) -> Mapping[int, str]:
         return {voice: name.text for voice, name in self._names.items()}
 
-    def enrolled_changed(self) -> tuple[tuple[EnrolledVoice, ...], tuple[str, ...]]:
+    def enrolled_changed(self) -> tuple[tuple[EnrolledVoice, ...], tuple[VoiceId, ...]]:
         self._refresh()
         given, self._given = self._given, {voice.id: voice for voice in self._kept.values()}
         return (
@@ -150,7 +150,7 @@ class Voices:
                 start = np.array(given.voiceprint)
                 pooled = (start / np.linalg.norm(start) + pooled) / 2
             kept = self._kept.get(_compared(name.text))
-            voice_id = uuid.uuid4().hex if kept is None else kept.id
+            voice_id = VoiceId(uuid.uuid4().hex) if kept is None else kept.id
             self._kept[_compared(name.text)] = EnrolledVoice(voice_id, name.text, tuple(pooled.tolist()))
 
     def _merged(self, one: int, *, other: int) -> tuple[int, int]:

@@ -1,11 +1,13 @@
 import { describe, expect, test } from "vitest";
+import { latestReceiptShown } from "./page/src/core/account";
 import type { Happening } from "./page/src/core/happening";
+import { sealed, type WholePage } from "./page/src/core/held";
 import { forgetting, keeping } from "./page/src/core/kept";
 import { membersShown } from "./page/src/core/members";
 import type { AccountRow, StartOpen } from "./page/src/core/place";
 import { groupsShown } from "./page/src/core/start";
-import { pageAfter, type WholePage } from "./page/src/core/whole_page";
-import type { AccountShown, Member } from "./page/src/world/front_desk_asks";
+import { pageAfter } from "./page/src/core/whole_page";
+import type { AccountShown, Member } from "./page/src/wire/front_desk_asks";
 import {
   accountOn,
   answered,
@@ -20,6 +22,7 @@ import {
   hostRecording,
   hostStarting,
   hostStartingUp,
+  inSeoul,
   menuOn,
   opened,
   progressed,
@@ -68,7 +71,7 @@ describe("Start", () => {
     const chosen = pageAfter(open.page, { kind: "group_chosen", group: trial }).page;
 
     expect(open.effects).toEqual([asking(seeAccount)]);
-    expect(groupsShown(listed.signIn).groups).toEqual([
+    expect(groupsShown(sealed(listed)).groups).toEqual([
       { ...trial, chosen: false },
       { ...bookClub, chosen: true },
     ]);
@@ -92,7 +95,7 @@ describe("Start", () => {
     });
     expect(pageAfter(none, { kind: "group_named", name: "   " }).effects).toEqual([]);
     expect(named.effects).toEqual([asking(makeIt)]);
-    expect(groupsShown(named.page.signIn).making).toBe(true);
+    expect(groupsShown(sealed(named.page)).making).toBe(true);
     expect(pageAfter(named.page, naming).effects).toEqual([]);
     expect(startOn(unreached).problem).toEqual(something);
     expect(atStart(unreached).open).toBe("new_group");
@@ -205,7 +208,7 @@ describe("A Group's Members", () => {
   const tapSeeMembers = { kind: "panel_tapped", opens: "members" } as const;
   const seen = (standing: Partial<AccountShown> = {}) =>
     pageAfter(signedInAsSam({ members, ...standing }).page, tapSeeMembers).page;
-  const membersOn = (page: WholePage) => membersShown(atStart(page), page.signIn) ?? [];
+  const membersOn = (page: WholePage) => membersShown(sealed(page)) ?? [];
   const tapped = (page: WholePage, { account }: Member) => pageAfter(page, { kind: "member_tapped", account }).page;
   const removed = (page: WholePage, whose: Member) =>
     pageAfter(tapped(page, whose), { kind: "remove_member_tapped", member: whose });
@@ -337,7 +340,8 @@ describe("Signing in", () => {
     expect(signedIn.effects).toEqual([keeping({ signIn: samsSignIn })]);
     expect(opened(frontDesk, [], { signIn: samsSignIn }).effects).toContainEqual(asking(seeAccount));
     for (const { page } of [signedIn, signedInAsSam({ receipts: [aReceipt] })]) {
-      expect(accountOn(page)).toMatchObject({ credits: "$5.25", receipts: [aReceipt] });
+      expect(accountOn(page)).toMatchObject({ credits: "$5.25" });
+      expect(latestReceiptShown(sealed(page), inSeoul)).toMatchObject(aReceipt);
     }
   });
 

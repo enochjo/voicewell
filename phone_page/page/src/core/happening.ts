@@ -1,4 +1,4 @@
-import type { Group, Member, VoiceInGroup } from "../world/front_desk_asks";
+import type { Group, Member, VoiceInGroup } from "../wire/front_desk_asks";
 import type { Answered } from "./front_desk";
 import type { AccountRow, MenuRow, StartOpen } from "./place";
 

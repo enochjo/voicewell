@@ -1,6 +1,5 @@
 import { type RefObject, useRef, useState } from "react";
-import type { PlaceOf } from "../core/place";
-import { type ProblemShown, problemsShown } from "../core/problems";
+import type { ProblemShown } from "../core/problems";
 import { useChanged } from "../look/hooks/changed";
 import { useLastDrawn } from "../look/hooks/last_drawn";
 import { useSent } from "../look/hooks/sent";
@@ -15,16 +14,16 @@ import { markedAs, standingIn } from "./session_parts";
 const GOES = timed("--motion-go", "gently");
 
 export function Problems({
-  place,
+  problems,
   held,
   session,
 }: {
-  readonly place: PlaceOf<"in_session">;
+  readonly problems: readonly ProblemShown[];
   readonly held: boolean;
   readonly session: RefObject<HTMLElement | null>;
 }) {
   const [said, setSaid] = useState<ReadonlyMap<ProblemShown["kind"], ProblemShown>>(new Map());
-  const wrong = new Map(problemsShown(place).map((problem) => [problem.kind, problem]));
+  const wrong = new Map(problems.map((problem) => [problem.kind, problem]));
   if ([...wrong.keys()].some((kind) => !said.has(kind))) {
     setSaid(new Map([...said, ...wrong]));
   }

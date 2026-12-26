@@ -1,4 +1,4 @@
-import type { AccountShown, Group, VoiceInGroup } from "../world/front_desk_asks";
+import type { AccountShown, Group, VoiceInGroup } from "../wire/front_desk_asks";
 
 export type SignInState =
   | {
@@ -36,7 +36,7 @@ export interface ChosenVoice {
   readonly ask: Exclude<RowAsk, "hosting">;
 }
 
-export type GoogleButtonStage = "offered" | "failed";
+type GoogleButtonStage = "offered" | "failed";
 
 export interface GoogleButtonShown {
   readonly kind: "google";

@@ -1,10 +1,11 @@
-import { type ByKind, read } from "../world/read";
-import { type ToPhone, toPhone } from "../world/session_messages";
+import { type ByKind, read } from "../wire/read";
+import { type ToPhone, toPhone } from "../wire/session_messages";
 import { askedAgain } from "./account";
 import { conversationHandlers, conversationTold } from "./conversation";
 import { endingAnswers, endingHandlers, sessionEnded } from "./ending";
 import { onAnswer } from "./front_desk";
 import type { Happening, PlaceHappening, SignInHappening } from "./happening";
+import type { WholePage } from "./held";
 import { invitationHandlers } from "./invitation";
 import { joiningAnswers, joiningHandlers, letIn, opened } from "./joining";
 import { readKept } from "./kept";
@@ -18,11 +19,6 @@ import type { SignInState } from "./sign_in";
 import { checking, signInHandlers } from "./signing_in";
 import { signInChangedOn, startAnswers, startHandlers } from "./start";
 import { assertShowing, type Effect, type Handlers, type SignInStep, type Step, unchanged } from "./step";
-
-export interface WholePage {
-  readonly place: Place;
-  readonly signIn: SignInState;
-}
 
 export interface PageStep {
   readonly page: WholePage;

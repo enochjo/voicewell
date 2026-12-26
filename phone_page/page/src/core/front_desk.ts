@@ -1,5 +1,5 @@
-import { asks } from "../world/front_desk_asks";
-import { type OneIn, type OneOf, read } from "../world/read";
+import { asks } from "../wire/front_desk_asks";
+import { type OneIn, type OneOf, read } from "../wire/read";
 
 export type AskName = keyof typeof asks;
 

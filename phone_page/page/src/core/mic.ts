@@ -1,5 +1,5 @@
-import { read } from "../world/read";
-import { toRecorder } from "../world/session_messages";
+import { read } from "../wire/read";
+import { toRecorder } from "../wire/session_messages";
 import type { MicHappening } from "./happening";
 import { chosen, speaking } from "./languages";
 import { hasJoined, type Place, type PlaceOf, type RecorderPart, rowTapped } from "./place";

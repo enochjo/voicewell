@@ -1,10 +1,10 @@
 import { describe, expect, test } from "vitest";
-import { conversationOn, feedShown, namingShown } from "./page/src/core/conversation";
+import { conversationOn, conversationShown, namingShown } from "./page/src/core/conversation";
 import type { AnswerTo } from "./page/src/core/front_desk";
+import type { WholePage } from "./page/src/core/held";
 import type { MenuRow } from "./page/src/core/place";
 import { receiptShown } from "./page/src/core/receipt";
-import { pageAfter, type WholePage } from "./page/src/core/whole_page";
-import { clock } from "./page/src/world/clock";
+import { pageAfter } from "./page/src/core/whole_page";
 import {
   answered,
   aReceipt,
@@ -27,6 +27,7 @@ import {
   hostStarting,
   hostStartingUp,
   hostsWayIn,
+  inSeoul,
   inviteLink,
   inviteOn,
   languagesTold,
@@ -277,7 +278,9 @@ describe("Showing Bubbles", () => {
     const later = joined.effects.flatMap((effect) => (effect.kind === "later" ? [effect.happening] : []));
     const after = later.reduce((page, happening) => pageAfter(page, happening).page, joined.page);
     const marked = (page: WholePage) =>
-      feedShown(conversationOf(page)).map((item) => item.kind === "bubble" && item.bubble.runs[0]?.corrected);
+      conversationShown(conversationOf(page)).feed.map(
+        (item) => item.kind === "bubble" && item.bubble.runs[0]?.corrected,
+      );
 
     expect(feedOf(conversationOf(joined.page))).toEqual(["좋은 아침"]);
     expect([marked(joined.page), marked(after)]).toEqual([[[1]], [[]]]);
@@ -315,7 +318,7 @@ describe("Showing Bubbles", () => {
       bubbleOf(1, 1, ["안녕하세요"]),
     ]);
 
-    const feed = feedShown(conversationOf(page));
+    const feed = conversationShown(conversationOf(page)).feed;
     expect(feed).toMatchObject([{ bubble: { notTranslated: something } }, { bubble: { notTranslated: null } }]);
   });
 });
@@ -398,7 +401,7 @@ describe("Naming a voice", () => {
         message: { kind: "name_voice", voice: 2, name: "Mina", remember: false },
       },
     ]);
-    expect(feedShown(conversationOf(named))[0]).toMatchObject({ bubble: { voice: { name: "Mina" } } });
+    expect(conversationShown(conversationOf(named)).feed[0]).toMatchObject({ bubble: { voice: { name: "Mina" } } });
     expect(cardOn(pageAfter(named, { kind: "circle_tapped", bubble: 4 }).page)?.name).toBe("Mina");
     expect(cardOn(pageAfter(showingVoice2(), { kind: "circle_tapped", bubble: 5 }).page)).toBeNull();
   });
@@ -491,15 +494,15 @@ describe("Ending a session", () => {
   });
 
   test("a Receipt says when the session was in the phone's own time zone", () => {
-    expect(receiptShown(aReceipt, "Asia/Seoul", clock.momentWritten)).toMatchObject({
+    expect(receiptShown(aReceipt, inSeoul)).toMatchObject({
       when: "12/18/2026, 12:00 – 1:16 PM",
       startUp: expect.stringContaining("2 min"),
       session: expect.stringContaining("74 min"),
       tokensIn: "6,000,000",
       tokensOut: "460,000",
     });
-    expect(
-      receiptShown({ ...aReceipt, ended_at: "2026-12-18T15:30:00+00:00" }, "Asia/Seoul", clock.momentWritten).when,
-    ).toBe("12/18/2026, 12:00 PM – 12:30 AM");
+    expect(receiptShown({ ...aReceipt, ended_at: "2026-12-18T15:30:00+00:00" }, inSeoul).when).toBe(
+      "12/18/2026, 12:00 PM – 12:30 AM",
+    );
   });
 });

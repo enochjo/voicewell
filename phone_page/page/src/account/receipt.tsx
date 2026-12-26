@@ -1,17 +1,14 @@
 import type { ReactNode } from "react";
-import { type ReceiptShown, receiptShown } from "../core/receipt";
+import type { ReceiptShown, TimeShown } from "../core/receipt";
 import { clock } from "../world/clock";
-import type { Receipt } from "../world/front_desk_asks";
-import { usePage } from "../world/page_given";
+import type { World } from "../world/world";
 import "./receipt.css";
 
-function useInWords(receipt: Receipt): ReceiptShown {
-  const { world } = usePage();
-  return receiptShown(receipt, world.timeZone(), clock.momentWritten);
+export function timeShown({ timeZone }: World): TimeShown {
+  return { zone: timeZone(), momentWritten: clock.momentWritten };
 }
 
-export function ReceiptPaper({ receipt }: { readonly receipt: Receipt }) {
-  const shown = useInWords(receipt);
+export function ReceiptPaper({ receipt: shown }: { readonly receipt: ReceiptShown }) {
   return (
     <section className="receipt" aria-label="Receipt">
       <p className="receipt-name">VOICEWELL</p>
@@ -39,8 +36,7 @@ export function ReceiptPaper({ receipt }: { readonly receipt: Receipt }) {
   );
 }
 
-export function ReceiptInShort({ receipt }: { readonly receipt: Receipt }) {
-  const shown = useInWords(receipt);
+export function ReceiptInShort({ receipt: shown }: { readonly receipt: ReceiptShown }) {
   return (
     <div className="receipt-short">
       <div>

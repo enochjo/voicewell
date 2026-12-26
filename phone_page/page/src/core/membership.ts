@@ -1,6 +1,7 @@
 import { type AnswerHandlers, type AnswerTo, asking, unreached } from "./front_desk";
 import type { MembershipHappening } from "./happening";
-import type { Membership, Place, PlaceOf } from "./place";
+import { type PageHeld, pageIn, placeIn } from "./held";
+import type { Membership, Place } from "./place";
 import { type GoogleButtonShown, googleButtonOf, type SignInState } from "./sign_in";
 import { type Handlers, type Step, unchanged } from "./step";
 
@@ -42,19 +43,19 @@ function afterAsked(answer: AnswerTo<"become_a_member"> | null): Membership {
 const OFFER =
   "Become a Member to host this Group's sessions too. You don't need to be one for the Group to remember your voice.";
 
-export type MembershipButton = GoogleButtonShown | { readonly kind: "become_a_member"; readonly ready: boolean };
+type MembershipButton = GoogleButtonShown | { readonly kind: "become_a_member"; readonly ready: boolean };
 
-interface MembershipShown {
+export interface MembershipShown {
   readonly offer: string;
   readonly note: string | null;
   readonly button: MembershipButton | null;
 }
 
-export function membershipShown(
-  { membership }: Pick<PlaceOf<"in_session">, "membership">,
-  signIn: SignInState,
-): MembershipShown | null {
-  return membership === null ? null : { offer: OFFER, note: noteOn(membership), button: buttonFor(membership, signIn) };
+export function membershipShown(page: PageHeld): MembershipShown | null {
+  const { membership } = placeIn(page, "in_session");
+  return membership === null
+    ? null
+    : { offer: OFFER, note: noteOn(membership), button: buttonFor(membership, pageIn(page).signIn) };
 }
 
 function noteOn(membership: Membership): string | null {

@@ -25,7 +25,7 @@ _ACCEPTED: dict[tuple[str, str], str] = {
     (
         "lint/ruff.toml",
         "[lint.per-file-ignores]",
-    ): "the real clock and file lock use what no other file may, and a test or fake offers many names",
+    ): "the real clock reads the time, as no other file may, and a test or fake offers many names",
     ("lint/mypy.ini", "ignore_missing_imports = True"): "each library named above it publishes no types",
     (
         "lint/biome-settings.json",

@@ -62,12 +62,6 @@ exhaustive = true
 layers = ["desk_link", "home_shelf | settings | wire", "clock | languages | locks | tasks"]
 
 [[tool.importlinter.contracts]]
-name = "Only one module locks files"
-type = "protected"
-protected_modules = ["fcntl"]
-allowed_importers = ["voicewell.shared.locks"]
-
-[[tool.importlinter.contracts]]
 name = "The Benchmark imports one way"
 type = "layers"
 containers = ["voicewell.benchmark"]

@@ -6,7 +6,7 @@ from voicewell.faked_voicewell.served import served
 
 
 async def _read_by_a_stranger() -> httpx2.Response:
-    async with served(0) as voicewell, httpx2.AsyncClient() as nobodys_browser:
+    async with served(0, []) as voicewell, httpx2.AsyncClient() as nobodys_browser:
         return await nobodys_browser.get(f"{voicewell.address}/about/")
 
 

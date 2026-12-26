@@ -1,8 +1,8 @@
 import { type ReactNode, type Ref, useId, useRef, useState } from "react";
 import { creditsRow } from "../account/account";
-import { type MenuInSession, type MenuRowShown, type MenuShown, menuInSession, menuShown } from "../core/menu";
-import type { MenuRow, Place, PlaceOf } from "../core/place";
-import type { SignInState } from "../core/sign_in";
+import type { PageHeld } from "../core/held";
+import { languageShown } from "../core/languages";
+import { type MenuRowShown, type MenuShown, menuShown } from "../core/menu";
 import { useChanged } from "../look/hooks/changed";
 import { useSent } from "../look/hooks/sent";
 import { TURNS, timed, useFolds, useKeptUntilGone } from "../look/motion";
@@ -30,23 +30,26 @@ import "./menu.css";
 
 const SLIDES = timed("--motion-slide", "let-go");
 
+interface MenuDrawn {
+  readonly page: PageHeld;
+  readonly shown: MenuShown;
+}
+
 export function Menu({
-  place,
   under,
   dimming,
   gone,
 }: {
-  readonly place: Place;
   readonly under: boolean;
   readonly dimming: Dimming;
   readonly gone: () => void;
 }) {
-  const { happened } = usePage();
+  const { happened, page } = usePage();
   const title = useId();
   const whole = useRef<HTMLDivElement>(null);
   const tab = useRef<HTMLButtonElement>(null);
-  const now = menuShown(place);
-  const [menu, slidAway] = useKeptUntilGone(menuInSession(place));
+  const now = menuShown(page);
+  const [menu, slidAway] = useKeptUntilGone<MenuDrawn>(now === null ? null : { page, shown: now });
   const stands = standsAs(now);
   const out = stands === "out";
   const [lifted, setLifted] = useState(out);
@@ -143,19 +146,19 @@ function MenuTab({
 
 function MenuCard({
   out,
-  menu: { place, shown },
+  menu: { page: drawnFrom, shown },
   title,
 }: {
   readonly out: boolean;
-  readonly menu: MenuInSession;
+  readonly menu: MenuDrawn;
   readonly title: string;
 }) {
-  const { signIn } = usePage();
+  const { page } = usePage();
   const card = useRef<HTMLDivElement>(null);
   const upper = useRef<HTMLDivElement>(null);
   const lower = useRef<HTMLDivElement>(null);
   const held = useRef<HTMLDivElement>(null);
-  const folds = useFolds(shown.open, { language: place.speaks });
+  const folds = useFolds(shown.open, { language: languageShown(drawnFrom) });
   const half = () => (card.current?.offsetHeight ?? 0) / 2;
   useSent(
     () => [
@@ -181,7 +184,7 @@ function MenuCard({
           <Rows
             open={shown.open}
             folds={folds}
-            cards={[shown.rows.flatMap((row) => rowOf(row, place, shown, signIn))]}
+            cards={[shown.rows.flatMap((row) => rowOf(row, shown, { drawnFrom, now: page }))]}
           />
         </div>
       </div>
@@ -191,28 +194,27 @@ function MenuCard({
 
 function rowOf(
   { name, tapped }: MenuRowShown,
-  place: PlaceOf<"in_session">,
   { speaks, micOn, micAsks }: MenuShown,
-  signIn: SignInState,
-): readonly RowShown<MenuRow>[] {
+  { drawnFrom, now }: { readonly drawnFrom: PageHeld; readonly now: PageHeld },
+): readonly RowShown<MenuRowShown["name"]>[] {
   const row = (icon: ReactNode, label: string, end: ReactNode, opens: ReactNode) => [
     { name, icon, label, danger: name === "end", end, opens, tapped },
   ];
   switch (name) {
     case "language":
-      return row(<LanguageIcon />, "My language", speaks, <LanguageChoices speaks={place.speaks} />);
+      return row(<LanguageIcon />, "My language", speaks, <LanguageChoices page={drawnFrom} />);
     case "mic":
       return micAsks === null
         ? row(<MicIcon />, "Mic", <MicSwitch on={micOn} />, null)
         : row(<MicIcon />, "Mic", "Off", <TurnOnMic asks={micAsks} />);
     case "invite":
-      return row(<InviteIcon />, "Invite people", null, <InviteLink place={place} />);
+      return row(<InviteIcon />, "Invite people", null, <InviteLink page={drawnFrom} />);
     case "credits":
-      return creditsRow(signIn, tapped);
+      return creditsRow(now, tapped);
     case "end":
       return row(<EndSessionIcon />, "End session", null, <EndSession />);
     case "member":
-      return row(<BecomeMemberIcon />, "Become a Member", null, <BecomeAMember place={place} />);
+      return row(<BecomeMemberIcon />, "Become a Member", null, <BecomeAMember page={drawnFrom} />);
   }
 }
 

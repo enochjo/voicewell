@@ -1,9 +1,11 @@
-import type { Receipt } from "../world/front_desk_asks";
+import type { Receipt } from "../wire/front_desk_asks";
 import { type AnswerHandlers, ASKED_AGAIN_AFTER, asking } from "./front_desk";
 import type { EndingHappening } from "./happening";
+import { type PageHeld, placeIn } from "./held";
 import { forgetting } from "./kept";
 import { micWanted } from "./mic";
 import type { Hosted, Place, PlaceOf } from "./place";
+import { type ReceiptShown, receiptShown, type TimeShown } from "./receipt";
 import { askingToEnd, atStart, cancelling } from "./start";
 import { assertShowing, type Effect, type Handlers, type Step, unchanged } from "./step";
 
@@ -76,16 +78,17 @@ export function lettingGoOf(place: PlaceOf<"joining" | "in_session">): readonly 
   return [{ kind: "let_go", connection: "text" }, ...(mic ? [{ kind: "let_go", connection: "audio" } as const] : [])];
 }
 
-export type ReceiptTold =
+export type ReceiptToldShown =
   | { readonly stage: "preparing" | "slow"; readonly says: string }
-  | { readonly stage: "come"; readonly says: string; readonly came: Receipt };
+  | { readonly stage: "come"; readonly says: string; readonly came: ReceiptShown };
 
 interface EndedShown {
   readonly line: string;
-  readonly receipt: ReceiptTold | null;
+  readonly receipt: ReceiptToldShown | null;
 }
 
-export function endedShown({ was }: PlaceOf<"session_ended">, read: boolean): EndedShown {
+export function endedShown(page: PageHeld, read: boolean, time: TimeShown): EndedShown {
+  const { was } = placeIn(page, "session_ended");
   switch (was.kind) {
     case "unseen":
       return { line: ENDED_LINES[was.notStarted ?? "started"], receipt: null };
@@ -94,15 +97,15 @@ export function endedShown({ was }: PlaceOf<"session_ended">, read: boolean): En
     case "hosted": {
       const told: Hosted = read || cameOf(was) === null ? was : { ...was, receipt: "preparing" };
       const ending = told.endedHere && cameOf(told) === null;
-      return { line: ending ? "Ending the session." : endedLine, receipt: receiptTold(told) };
+      return { line: ending ? "Ending the session." : endedLine, receipt: receiptTold(told, time) };
     }
   }
 }
 
-function receiptTold({ endedHere, receipt }: Hosted): ReceiptTold {
+function receiptTold({ endedHere, receipt }: Hosted, time: TimeShown): ReceiptToldShown {
   if (typeof receipt === "object") {
     const says = receipt.out_of_credits ? "Your Credits ran out. Here's your receipt." : "Here's your receipt.";
-    return { stage: "come", says, came: receipt };
+    return { stage: "come", says, came: receiptShown(receipt, time) };
   }
   switch (receipt) {
     case "preparing":

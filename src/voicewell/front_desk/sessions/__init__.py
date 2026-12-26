@@ -12,7 +12,7 @@ from voicewell.front_desk.sessions.kept import KeptSessions, Session
 from voicewell.front_desk.sessions.life import Leaving, Live, Over, Renting, SettingUp
 from voicewell.front_desk.sessions.working import GivenToSessions, Rentals, Working
 from voicewell.shared.clock import Clock
-from voicewell.shared.desk_link import KeptVoice, Orders, SessionNow, VoiceChange, VoiceForgotten
+from voicewell.shared.desk_link import GuestKey, HostKey, KeptVoice, Orders, SessionNow, VoiceChange, VoiceForgotten
 
 __all__ = [
     "AllRoomsBusy",
@@ -32,7 +32,7 @@ _FIRST_CAP = 5
 @dataclass(frozen=True)
 class YourSession:
     hosting: bool
-    guest_key: str
+    guest_key: GuestKey
     group_name: str
 
 
@@ -102,7 +102,7 @@ class Sessions:
         async with self._working.running():
             yield
 
-    def start(self, host: AccountId, group: Group, host_key: str) -> YourSession | AllRoomsBusy:
+    def start(self, host: AccountId, group: Group, host_key: HostKey) -> YourSession | AllRoomsBusy:
         with self._database.changing():
             known = self._kept.with_key(host_key)
             if known is not None:
@@ -142,16 +142,16 @@ class Sessions:
             case Leaving(cost=cost) | Over(cost=cost):
                 return SessionOver(was_live=cost is not None and cost.ready_at is not None)
 
-    def end(self, host_key: str) -> None:
+    def end(self, host_key: HostKey) -> None:
         session = self._kept.with_host_key(host_key)
         if session is not None:
             self._end(session.number)
 
-    def group_open_to(self, guest_key: str) -> Group | None:
+    def group_open_to(self, guest_key: GuestKey) -> Group | None:
         session = self._kept.with_guest_key(guest_key)
         return session.group if session is not None and isinstance(session.stage, Live) else None
 
-    def receipt(self, host_key: str) -> Receipt | None:
+    def receipt(self, host_key: HostKey) -> Receipt | None:
         session = self._kept.with_host_key(host_key)
         return None if session is None else self._tabs.receipt(session.number)
 

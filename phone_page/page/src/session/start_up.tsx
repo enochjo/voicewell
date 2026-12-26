@@ -1,6 +1,5 @@
 import { type ReactNode, useRef, useState } from "react";
-import type { Place } from "../core/place";
-import { startUpFills, startUpShown } from "../core/start_up";
+import { isShownFilling, startUpShown } from "../core/start_up";
 import { type Arrival, useCameIn } from "../look/hooks/came_in";
 import { useChanged } from "../look/hooks/changed";
 import { useSent } from "../look/hooks/sent";
@@ -19,19 +18,20 @@ const COMES_BESIDE_IT: Arrival = { from: { opacity: 0 }, ...SAYS_ITS_OWN };
 const fillStep = () => tokenNumber("--fill-step");
 const eachFillStep = (step: () => void) => clock.every(fillStep(), step);
 
-export function StartUp({ place }: { readonly place: Place }) {
-  const [kept, gone] = useKeptUntilGone(startUpShown(place, clock.now()));
-  return kept === null ? null : <Foot place={place} foldedAway={gone} />;
+export function StartUp() {
+  const { page } = usePage();
+  const [kept, gone] = useKeptUntilGone(startUpShown(page, clock.now()));
+  return kept === null ? null : <Foot foldedAway={gone} />;
 }
 
-function Foot({ place, foldedAway }: { readonly place: Place; readonly foldedAway: () => void }) {
-  const { happened } = usePage();
+function Foot({ foldedAway }: { readonly foldedAway: () => void }) {
+  const { happened, page } = usePage();
   const surface = useRef<HTMLDivElement>(null);
   const held = useRef<HTMLDivElement>(null);
   const words = useRef<HTMLDivElement>(null);
   const label = useRef<HTMLSpanElement>(null);
-  const steps = useFillSteps(startUpFills(place), eachFillStep);
-  const now = startUpShown(place, clock.now() + (steps === 0 ? 0 : fillStep()));
+  const steps = useFillSteps(isShownFilling(page), eachFillStep);
+  const now = startUpShown(page, clock.now() + (steps === 0 ? 0 : fillStep()));
   const waits = now !== null;
   const [shown] = useKeptUntilGone(now);
   const [filling] = useKeptUntilGone(now?.kind === "filling" ? now : null);

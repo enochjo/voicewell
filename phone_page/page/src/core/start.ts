@@ -1,8 +1,9 @@
-import type { Group } from "../world/front_desk_asks";
+import type { Group } from "../wire/front_desk_asks";
 import { type AnswerHandlers, ASKED_AGAIN_AFTER, type AskEffect, asking, stillUnreached } from "./front_desk";
 import type { StartHappening } from "./happening";
+import { type PageHeld, pageIn, placeIn } from "./held";
 import { chooseFirst, spokenOn } from "./languages";
-import type { AtStart, Place, PlaceOf, StartOpen } from "./place";
+import type { AccountRow, AtStart, Place, PlaceOf, StartOpen } from "./place";
 import { type GoogleButtonShown, googleButtonOf, type SignInState } from "./sign_in";
 import { assertShowing, type Handlers, type Step, unchanged } from "./step";
 
@@ -59,6 +60,17 @@ export const startAnswers: AnswerHandlers<"make_group" | "end_or_cancel", Place,
   },
 };
 
+export interface OpenShown {
+  readonly panel: StartOpen | null;
+  readonly row: AccountRow | null;
+  readonly member: number | null;
+}
+
+export function openShown(page: PageHeld): OpenShown {
+  const { open, row, member } = placeIn(page, "start");
+  return { panel: open, row, member: member?.account ?? null };
+}
+
 interface StartShown {
   readonly group: { readonly name: string; readonly opens: StartOpen | null; readonly open: boolean } | null;
   readonly speaks: string;
@@ -66,7 +78,9 @@ interface StartShown {
   readonly button: GoogleButtonShown | { readonly kind: "start"; readonly ready: boolean };
 }
 
-export function startShown(place: PlaceOf<"start">, signIn: SignInState): StartShown {
+export function startShown(page: PageHeld): StartShown {
+  const place = placeIn(page, "start");
+  const { signIn } = pageIn(page);
   const shown = {
     speaks: spokenOn(place.speaks),
     problem: place.problem ?? inTheWay(place, signIn),
@@ -117,12 +131,13 @@ function inTheWay(place: PlaceOf<"start">, signIn: SignInState): string | null {
   }
 }
 
-export function groupsShown(signIn: SignInState): {
+export function groupsShown(page: PageHeld): {
   readonly groups: readonly (Group & { readonly chosen: boolean })[];
   readonly chosen: number | null;
   readonly making: boolean;
   readonly membersKnown: boolean;
 } {
+  const { signIn } = pageIn(page);
   if (signIn.kind !== "signed_in") {
     return { groups: [], chosen: null, making: false, membersKnown: false };
   }

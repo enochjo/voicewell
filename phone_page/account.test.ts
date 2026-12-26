@@ -2,7 +2,7 @@ import { describe, expect, test } from "vitest";
 import type { Happening } from "./page/src/core/happening";
 import { keeping } from "./page/src/core/kept";
 import { type PageStep, pageAfter } from "./page/src/core/whole_page";
-import type { AccountShown } from "./page/src/world/front_desk_asks";
+import type { AccountShown } from "./page/src/wire/front_desk_asks";
 import {
   accountOn,
   answered,

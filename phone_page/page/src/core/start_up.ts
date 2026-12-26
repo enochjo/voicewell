@@ -1,7 +1,7 @@
-import { firstStartSeconds, type OnItsWay, type StartStage } from "../world/front_desk_asks";
-import { conversationOn } from "./conversation";
+import { firstStartSeconds, type OnItsWay, type StartStage } from "../wire/front_desk_asks";
+import { type PageHeld, pageIn } from "./held";
 import { whereSoundGoes } from "./mic";
-import type { ConversationPart, Place, StartingUp, StartUpPace } from "./place";
+import type { Place, StartingUp, StartUpPace } from "./place";
 
 type StartUpShown =
   | {
@@ -13,7 +13,11 @@ type StartUpShown =
     }
   | { readonly kind: "ready"; readonly micAsks: string };
 
-export function startUpShown(place: Place, at: number): StartUpShown | null {
+export function startUpShown(page: PageHeld, at: number): StartUpShown | null {
+  return startUpOf(pageIn(page).place, at);
+}
+
+function startUpOf(place: Place, at: number): StartUpShown | null {
   if (place.kind === "start" || place.kind === "session_ended" || place.invited !== null) {
     return null;
   }
@@ -48,16 +52,12 @@ function isHosts(session: StartingUp["session"]): boolean {
   return typeof session === "string" ? session === "start_tap" : session.hosting;
 }
 
-export function startUpFills(place: Place): boolean {
-  return startUpShown(place, 0)?.kind === "filling";
+export function isShownFilling(page: PageHeld): boolean {
+  return startUpShown(page, 0)?.kind === "filling";
 }
 
 export function startWaitedOn(place: Place): boolean {
-  return startUpShown(place, 0) !== null;
-}
-
-export function conversationShown(place: Place): ConversationPart | null {
-  return startWaitedOn(place) ? null : conversationOn(place);
+  return startUpOf(place, 0) !== null;
 }
 
 const UNREACHED = "Trying to reach Voicewell";

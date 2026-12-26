@@ -33,7 +33,7 @@ check() {
 }
 match_lock_files
 check phone-page-types "the Phone page's types match its asks and messages" \
-  "front_desk_asks.ts and session_messages.ts, in phone_page/page/src/world, are generated, never edited by hand." \
+  "front_desk_asks.ts and session_messages.ts, in phone_page/page/src/wire, are generated, never edited by hand." \
   "change front_desk/website/asks.py or session/phones/messages.py, then run scripts/check write phone-page-types." \
   uv run --locked python scripts/checks/phone_page_types.py "$doing"
 check viewer-types "the Viewer's types match what it is sent" \

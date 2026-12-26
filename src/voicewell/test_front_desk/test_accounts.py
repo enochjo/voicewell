@@ -27,10 +27,13 @@ from voicewell.shared.clock.stepped import SettlingLoop, SteppedClock
 from voicewell.shared.desk_link import (
     CODE_PATH,
     EnrolledVoice,
+    GuestKey,
     HaikuUse,
+    HostKey,
     Orders,
     SessionOrder,
     VoiceForgotten,
+    VoiceId,
     keep_calling_in,
     secret_header,
 )
@@ -40,7 +43,7 @@ from voicewell.shared.wire import read_exactly, written
 
 A5000 = Card("NVIDIA RTX A5000", Decimal("0.60"), 24, "NVIDIA")
 HAIKU = "claude-haiku-5-5"
-ANN, BOB = EnrolledVoice("ann", "Ann", (0.5, 0.25)), EnrolledVoice("bob", "Bob", (0.25, 0.5))
+ANN, BOB = EnrolledVoice(VoiceId("ann"), "Ann", (0.5, 0.25)), EnrolledVoice(VoiceId("bob"), "Bob", (0.25, 0.5))
 BOOTS_IN = 10
 NEVER = 1e6
 
@@ -129,7 +132,7 @@ class Page:
     async def voices(self) -> list[tuple[int, str, str]]:
         return [(voice.group, voice.name, voice.whose) for voice in (await self.account()).voices]
 
-    async def starts(self, key: str) -> YourSession:
+    async def starts(self, key: HostKey) -> YourSession:
         started = await self.ask(asks.START_SESSION, asks.StartSession(self.sign_in, self.group.id, key))
         assert isinstance(started, YourSession)
         return started
@@ -137,14 +140,14 @@ class Page:
     async def follows(self, key: str) -> OnItsWay | Ready | StartFailed | SessionOver:
         return await self.ask(asks.FOLLOW_START, asks.FollowStart(key))
 
-    async def ends(self, key: str) -> None:
+    async def ends(self, key: HostKey) -> None:
         await self.ask(asks.END_OR_CANCEL, asks.EndOrCancel(key))
 
-    async def receipt(self, key: str) -> dict[str, object] | None:
+    async def receipt(self, key: HostKey) -> dict[str, object] | None:
         answer = await self.ask(asks.SEE_RECEIPT, asks.SeeReceipt(key))
         return None if isinstance(answer, asks.NoReceiptYet) else asdict(answer)
 
-    async def joins(self, guest_key: str) -> asks.BecameAMember | asks.MembershipRefused | asks.SignedOut:
+    async def joins(self, guest_key: GuestKey) -> asks.BecameAMember | asks.MembershipRefused | asks.SignedOut:
         return await self.ask(asks.BECOME_A_MEMBER, asks.BecomeAMember(self.sign_in, guest_key))
 
     async def removes(self, member: asks.Member, *, group_may_go: bool = False) -> asks.AccountShown:
@@ -244,8 +247,8 @@ def google_account(name: str) -> GoogleAccount:
     return GoogleAccount(f"google-{name}", name, f"{name.lower()}@voicewell.test")
 
 
-def a_key(seed: str) -> str:
-    return b64encode(hashlib.sha256(seed.encode()).digest()).decode()
+def a_key(seed: str) -> HostKey:
+    return HostKey(b64encode(hashlib.sha256(seed.encode()).digest()).decode())
 
 
 FIRST, SECOND = a_key("first"), a_key("second")
@@ -357,10 +360,10 @@ async def test_an_invite_lets_a_guest_in_and_into_the_group_and_gives_no_power_o
     assert isinstance(await guest.joins(key), asks.MembershipRefused)
     await v.until(2)
 
-    await guest.ends(key)
-    assert await guest.receipt(key) is None
-    assert isinstance(await guest.joins("made-up"), asks.MembershipRefused)
-    assert isinstance(await guest.joins(FIRST), asks.MembershipRefused)
+    await guest.ends(HostKey(key))
+    assert await guest.receipt(HostKey(key)) is None
+    assert isinstance(await guest.joins(GuestKey("made-up")), asks.MembershipRefused)
+    assert isinstance(await guest.joins(GuestKey(FIRST)), asks.MembershipRefused)
     assert (await guest.account()).groups == ()
     assert await guest.joins(key) == await guest.joins(key) == asks.BecameAMember(host.group)
     assert (await guest.account()).groups == (await host.account()).groups == (host.group,)
@@ -374,7 +377,7 @@ async def test_an_invite_lets_a_guest_in_and_into_the_group_and_gives_no_power_o
         assert await late.follows(key) == await host.follows(FIRST) == SessionOver(was_live=True)
         assert isinstance(await late.joins(key), asks.MembershipRefused)
     assert (await late.account()).groups == ()
-    assert await late.receipt(key) is None
+    assert await late.receipt(HostKey(key)) is None
 
 
 @on_an_evening

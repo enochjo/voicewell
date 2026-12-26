@@ -16,17 +16,24 @@ rule:
           kind: call_expression
           has: { field: function, kind: identifier, regex: Shown$ }
 ---
-id: views.sign-in
+id: views.unfinished
 language: Tsx
 severity: error
-message: This view decides by how signing in stands. Add a function to core/ that says what to show
-files: ["phone_page/page/src/**"]
-ignores: ["phone_page/page/src/core/**"]
+message: A view takes only finished answers from core/, whose names say Shown, and what it reports back. Add a function there that gives what this needs
+files:
+  - phone_page/page/src/account/**
+  - phone_page/page/src/parts/**
+  - phone_page/page/src/session/**
+  - phone_page/page/src/start/**
 rule:
-  kind: member_expression
-  all:
-    - has: { field: object, regex: ^signIn$ }
-    - has: { field: property, regex: ^kind$ }
+  any:
+    - kind: import_specifier
+      not: { has: { field: name, regex: "Shown|^(Happened|Happening|PageHeld)$" } }
+    - kind: namespace_import
+  inside:
+    stopBy: end
+    kind: import_statement
+    has: { field: source, regex: /core/ }
 ---
 id: views.what-a-tap-means
 language: Tsx

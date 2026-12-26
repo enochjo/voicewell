@@ -1,20 +1,23 @@
 import { expect } from "vitest";
 import { accountShown } from "./page/src/core/account";
-import { conversationOn, feedShown } from "./page/src/core/conversation";
+import { conversationOn, conversationShown } from "./page/src/core/conversation";
 import { endedShown } from "./page/src/core/ending";
 import type { Answered, AnswerTo, Asked, AskName } from "./page/src/core/front_desk";
+import { sealed, type WholePage } from "./page/src/core/held";
 import { inviteShown } from "./page/src/core/invitation";
-import { invitedShown } from "./page/src/core/joining";
+import { pageShown } from "./page/src/core/joining";
 import { type Kept, keeping, keptAfter } from "./page/src/core/kept";
 import { membershipShown } from "./page/src/core/membership";
-import { isCovered, menuShown } from "./page/src/core/menu";
+import { menuShown } from "./page/src/core/menu";
 import type { ConversationPart, PlaceOf } from "./page/src/core/place";
 import { problemsShown } from "./page/src/core/problems";
+import { sessionShown } from "./page/src/core/session";
 import { startShown } from "./page/src/core/start";
 import { startUpShown } from "./page/src/core/start_up";
 import { assertShowing } from "./page/src/core/step";
-import { type PageStep, pageAfter, pageOpened, type WholePage } from "./page/src/core/whole_page";
-import type { AccountShown } from "./page/src/world/front_desk_asks";
+import { type PageStep, pageAfter, pageOpened } from "./page/src/core/whole_page";
+import type { AccountShown } from "./page/src/wire/front_desk_asks";
+import { clock } from "./page/src/world/clock";
 
 export const frontDesk = "https://voicewell.test/";
 
@@ -202,7 +205,7 @@ export function feedOf(conversation: ConversationPart | null): string[] {
   if (conversation === null) {
     throw new Error("The page shows no feed");
   }
-  return feedShown(conversation).map((item) =>
+  return conversationShown(conversation).feed.map((item) =>
     item.kind === "note" ? item.text : text(item.bubble.runs.find(({ kind }) => kind === "final")?.words ?? []),
   );
 }
@@ -217,25 +220,30 @@ export function atStart({ place }: WholePage): PlaceOf<"start"> {
   return place;
 }
 
-export const startOn = (page: WholePage): ReturnType<typeof startShown> => startShown(atStart(page), page.signIn);
-export const startUpOn = ({ place }: WholePage, at: number) => startUpShown(place, at);
-export const invitedOn = ({ place }: WholePage) => invitedShown(place);
-export const inviteOn = ({ place }: WholePage): ReturnType<typeof inviteShown> => inviteShown(place, frontDesk);
-export const menuOn = ({ place }: WholePage) => menuShown(place);
-export const accountOn = ({ signIn }: WholePage) => accountShown(signIn);
-export const memberOn = ({ place, signIn }: WholePage): ReturnType<typeof membershipShown> =>
-  "membership" in place ? membershipShown(place, signIn) : null;
+export const startOn = (page: WholePage): ReturnType<typeof startShown> => startShown(sealed(page));
+export const startUpOn = (page: WholePage, at: number) => startUpShown(sealed(page), at);
+export function invitedOn(page: WholePage) {
+  const shown = pageShown(sealed(page));
+  return shown.kind === "invited" ? shown.invited : null;
+}
 
-export const coveredOn = ({ place }: WholePage) => isCovered(place);
+export const inviteOn = (page: WholePage): ReturnType<typeof inviteShown> => inviteShown(sealed(page), frontDesk);
+export const menuOn = (page: WholePage) => menuShown(sealed(page));
+export const accountOn = (page: WholePage) => accountShown(sealed(page));
+export const memberOn = (page: WholePage): ReturnType<typeof membershipShown> =>
+  page.place.kind === "in_session" ? membershipShown(sealed(page)) : null;
+
+export const coveredOn = (page: WholePage) => sessionShown(sealed(page)).covered;
 
 export function statusOn(page: WholePage, at = 0): string | null {
   const shown = startUpOn(page, at);
   return shown?.kind === "filling" ? shown.status : null;
 }
 
-export function endOn({ place }: WholePage, read = true): ReturnType<typeof endedShown> {
-  assertShowing(place, "session_ended");
-  return endedShown(place, read);
+export const inSeoul = { zone: "Asia/Seoul", momentWritten: clock.momentWritten };
+
+export function endOn(page: WholePage, read = true): ReturnType<typeof endedShown> {
+  return endedShown(sealed(page), read, inSeoul);
 }
 
 export const wrongOn = (page: WholePage) => problemsShown(inSession(page)).map(({ kind }) => kind);

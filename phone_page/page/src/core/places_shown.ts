@@ -1,9 +1,11 @@
-import type { Ready } from "../world/front_desk_asks";
-import type { ToPhone } from "../world/session_messages";
+import type { Ready } from "../wire/front_desk_asks";
+import type { ToPhone } from "../wire/session_messages";
+import { type ConversationShown, conversationShown } from "./conversation";
 import type { Happening } from "./happening";
+import type { WholePage } from "./held";
 import { keeping, keptAfter } from "./kept";
 import type { Place } from "./place";
-import { type PageStep, pageAfter, pageOpened, type WholePage } from "./whole_page";
+import { type PageStep, pageAfter, pageOpened } from "./whole_page";
 
 function waiting(): WholePage {
   const key = "the-host-key";
@@ -18,11 +20,10 @@ function waiting(): WholePage {
     .page;
 }
 
-export function placesShown(
+export function conversationsShown(
   received: readonly { readonly at: number; readonly message: ToPhone }[],
-): (at: number) => Place {
+): (at: number) => ConversationShown | null {
   let page = waiting();
-  const opening = page.place;
   const shown: { readonly at: number; readonly place: Place }[] = [];
   const later: { at: number; happening: Happening }[] = [];
   const take = (at: number, step: PageStep) => {
@@ -46,5 +47,8 @@ export function placesShown(
     take(at, pageAfter(page, { kind: "message_arrived", text: JSON.stringify(message) }));
   }
   takeLaterUntil(Number.POSITIVE_INFINITY);
-  return (at) => shown.findLast((step) => step.at <= at)?.place ?? opening;
+  return (at) => {
+    const place = shown.findLast((step) => step.at <= at)?.place;
+    return place?.kind === "in_session" ? conversationShown(place.conversation) : null;
+  };
 }

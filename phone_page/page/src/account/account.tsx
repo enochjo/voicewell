@@ -1,21 +1,21 @@
 import { Fragment, useRef } from "react";
-import { type AccountPanelShown, accountShown, type ChosenVoiceShown } from "../core/account";
+import { type AccountPanelShown, accountShown, type ChosenVoiceShown, latestReceiptShown } from "../core/account";
 import type { Happening } from "../core/happening";
-import type { AccountRow } from "../core/place";
-import type { SignInState } from "../core/sign_in";
+import type { PageHeld } from "../core/held";
+import type { ReceiptShown } from "../core/receipt";
+import type { OpenShown } from "../core/start";
 import { FOLDS, useKeptUntilGone } from "../look/motion";
 import { CreditsIcon, PersonIcon, ReceiptIcon, RefundIcon, SignOutIcon, TrashIcon, VoicesIcon } from "../parts/icons";
 import { Choice, Choices, DangerButton, QuietButton } from "../parts/parts";
 import { RowSays, type RowShown, Rows } from "../parts/rows";
-import type { Receipt } from "../world/front_desk_asks";
 import { usePage } from "../world/page_given";
 import { useBroughtIntoView } from "./hooks/brought_into_view";
-import { ReceiptInShort } from "./receipt";
+import { ReceiptInShort, timeShown } from "./receipt";
 import "./account.css";
 
 export function Balance({ open }: { readonly open: boolean }) {
-  const { happened, signIn } = usePage();
-  const account = accountShown(signIn);
+  const { happened, page } = usePage();
+  const account = accountShown(page);
   return account === null ? null : (
     <button
       type="button"
@@ -30,16 +30,16 @@ export function Balance({ open }: { readonly open: boolean }) {
   );
 }
 
-export function Account({ open }: { readonly open: AccountRow | null }) {
-  const { happened, signIn } = usePage();
-  const signedInTo = accountShown(signIn);
-  const [shown] = useKeptUntilGone(signedInTo === null ? null : { account: signedInTo, open });
+export function Account({ open }: { readonly open: OpenShown["row"] }) {
+  const { happened, page, world } = usePage();
+  const signedInTo = accountShown(page);
+  const latestReceipt = latestReceiptShown(page, timeShown(world));
+  const [shown] = useKeptUntilGone(signedInTo === null ? null : { account: signedInTo, latest: latestReceipt, open });
   if (shown === null) {
     return null;
   }
-  const { account } = shown;
+  const { account, latest } = shown;
   const { refund } = account;
-  const [latest] = account.receipts;
   const refundRow: RowShown<"refund"> = {
     name: "refund",
     icon: <RefundIcon />,
@@ -73,7 +73,7 @@ export function Account({ open }: { readonly open: AccountRow | null }) {
       cards={[
         [
           creditsRowOf(account, { kind: "account_row_tapped", row: "credits" }),
-          ...(latest === undefined ? [] : [receiptRow(latest)]),
+          ...(latest === null ? [] : [receiptRow(latest)]),
           refundRow,
         ],
         [signOutRow, ...(account.voices.length === 0 ? [] : [voicesRow(account)]), deleteRow],
@@ -92,7 +92,7 @@ const signOutRow: RowShown<"sign_out"> = {
   tapped: { kind: "sign_out_tapped" },
 };
 
-function receiptRow(receipt: Receipt): RowShown<"receipt"> {
+function receiptRow(receipt: ReceiptShown): RowShown<"receipt"> {
   return {
     name: "receipt",
     icon: <ReceiptIcon />,
@@ -188,8 +188,8 @@ function Deletion({
   );
 }
 
-export function creditsRow(signIn: SignInState, tapped: Happening): readonly RowShown<"credits">[] {
-  const account = accountShown(signIn);
+export function creditsRow(page: PageHeld, tapped: Happening): readonly RowShown<"credits">[] {
+  const account = accountShown(page);
   return account === null ? [] : [creditsRowOf(account, tapped)];
 }
 

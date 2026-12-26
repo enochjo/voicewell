@@ -12,6 +12,7 @@ from voicewell.front_desk.sessions import OnItsWay, Ready, SessionOver, StartFai
 from voicewell.front_desk.trials.asking import Asking, Host, cents_in, unless_lost
 from voicewell.front_desk.trials.on_a_gpu import MadeUpSession, MadeUpSessions
 from voicewell.front_desk.website import asks
+from voicewell.shared.desk_link import GuestKey, HostKey
 
 _RECEIPT_WITHIN_SECONDS = 120
 _READS_FOR_SECONDS = 20
@@ -27,7 +28,7 @@ class Hosts:
         self._clock = sessions.story.clock
         self._luck = sessions.luck
         self._random = sessions.luck.random
-        self._invites: list[str] = []
+        self._invites: list[GuestKey] = []
         self._numbers = itertools.count(1)
         self._told_they_are_last: set[GroupId] = set()
         self.every = [
@@ -84,7 +85,7 @@ class Hosts:
                 asks.MAKE_GROUP, asks.MakeGroup(host.sign_in, f"Group {next(self._numbers)} of {host.person.name}")
             )
         group = self._random.choice(groups)
-        key = b64encode(self._random.randbytes(asks.KEY_BYTES)).decode()
+        key = HostKey(b64encode(self._random.randbytes(asks.KEY_BYTES)).decode())
         self._story.tell(f"{host.person.name} starts a session for {group.name}")
         cancel_overtakes = self._random.random() < 0.05
         if cancel_overtakes:
@@ -104,7 +105,7 @@ class Hosts:
         if await self._gets_ready(key):
             await self._holds(key)
 
-    async def _gets_ready(self, key: str) -> bool:
+    async def _gets_ready(self, key: HostKey) -> bool:
         gives_up_after = self._random.uniform(0, 300) if self._random.random() < 0.25 else math.inf
         while isinstance(on := await self._asking.insisted(asks.FOLLOW_START, asks.FollowStart(key)), OnItsWay):
             if on.expected_seconds <= 0:
@@ -117,7 +118,7 @@ class Hosts:
             self._story.tell(f"{self._sessions.by_key[key].host.person.name} is told {on}")
         return isinstance(on, Ready)
 
-    async def _holds(self, key: str) -> None:
+    async def _holds(self, key: HostKey) -> None:
         await self._clock.sleep(self._random.expovariate(1 / 900))
         way = self._random.choice(("in the session", "at the Front desk", "both ways", "never"))
         self._story.tell(f"{self._sessions.by_key[key].host.person.name} ends it {way}")
@@ -127,7 +128,7 @@ class Hosts:
             await self._ends(key)
             await self._is_given_a_receipt(key)
 
-    async def _ends(self, key: str) -> None:
+    async def _ends(self, key: HostKey) -> None:
         session = self._sessions.by_key[key]
         session.end_asked_at = session.end_asked_at or self._clock.now()
         await self._asking.insisted(asks.END_OR_CANCEL, asks.EndOrCancel(key))
@@ -139,7 +140,7 @@ class Hosts:
         elif isinstance(on, SessionOver) and on.was_live and session.live_at is None:
             self._story.fault("a session that never was live is said to have been")
 
-    async def _is_given_a_receipt(self, key: str) -> None:
+    async def _is_given_a_receipt(self, key: HostKey) -> None:
         since = self._clock.now()
         while isinstance(await self._asking.insisted(asks.SEE_RECEIPT, asks.SeeReceipt(key)), asks.NoReceiptYet):
             if (self._clock.now() - since).total_seconds() > _RECEIPT_WITHIN_SECONDS:
@@ -148,7 +149,7 @@ class Hosts:
                 return
             await self._clock.sleep(5)
 
-    async def _visits(self, host: Host, guest_key: str) -> None:
+    async def _visits(self, host: Host, guest_key: GuestKey) -> None:
         follow = asks.FollowStart(guest_key)
         looks = 1
         while isinstance(on := await self._asking.insisted(asks.FOLLOW_START, follow), OnItsWay) and looks < 30:
@@ -160,7 +161,7 @@ class Hosts:
         if isinstance(joined, asks.BecameAMember) and self._random.random() < 0.5:
             signed_in = [each for each in self.every if each.sign_in]
             await asyncio.gather(*(self._removes_someone(each, joined.group.id) for each in signed_in))
-        await self._asking.insisted(asks.END_OR_CANCEL, asks.EndOrCancel(guest_key))
+        await self._asking.insisted(asks.END_OR_CANCEL, asks.EndOrCancel(HostKey(guest_key)))
 
     async def _buys(self, host: Host) -> None:
         offers = (await self._asking.account(host)).buy_offers

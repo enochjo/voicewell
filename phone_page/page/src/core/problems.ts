@@ -1,5 +1,5 @@
 import type { Happening } from "./happening";
-import { menuShown } from "./menu";
+import { menuOf } from "./menu";
 import type { PlaceOf, RecorderPart } from "./place";
 
 export interface ProblemShown {
@@ -24,7 +24,7 @@ export function problemsShown(place: PlaceOf<"in_session">): readonly ProblemSho
   const low: ProblemShown = {
     kind: "credits",
     line: "Credits are running low. The session ends when they run out.",
-    button: { label: "Buy Credits", tapped: menuShown(place) === null ? null : { kind: "buy_credits_tapped" } },
+    button: { label: "Buy Credits", tapped: menuOf(place) === null ? null : { kind: "buy_credits_tapped" } },
   };
   const micProblem = (why: WhyOff): ProblemShown => ({
     kind: "mic",

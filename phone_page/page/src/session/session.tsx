@@ -1,8 +1,5 @@
 import { type ReactNode, useRef, useState } from "react";
-import { namingShown } from "../core/conversation";
-import { isCovered, menuIsOut } from "../core/menu";
-import type { Place, PlaceOf } from "../core/place";
-import { conversationShown, startWaitedOn } from "../core/start_up";
+import { sessionShown } from "../core/session";
 import { useChanged } from "../look/hooks/changed";
 import { useLastDrawn } from "../look/hooks/last_drawn";
 import { useSent } from "../look/hooks/sent";
@@ -20,41 +17,33 @@ import { partIn } from "./session_parts";
 import { useDimming, Veil } from "./veil";
 import "./session.css";
 
-export function Session({ place }: { readonly place: Exclude<Place, PlaceOf<"start">> }) {
-  const { happened } = usePage();
+export function Session() {
+  const { happened, page } = usePage();
+  const { naming, menuOut, covered, startWaits, conversation, voicesNameable, problems, ended } = sessionShown(page);
   const session = useRef<HTMLElement>(null);
-  const naming = namingShown(place);
-  const menuOut = menuIsOut(place);
-  const covered = isCovered(place);
   const dimming = useDimming(covered);
   const [card, cardGone] = useKeptUntilGone(naming);
   const [menuOver, menuGone] = useKeptUntilGone(menuOut || null);
   const under = card !== null || menuOver !== null;
-  const [sawItEnd] = useState(place.kind !== "session_ended");
-  const waits = startWaitedOn(place);
-  const conversation = conversationShown(place);
+  const [sawItEnd] = useState(!ended);
   const toTheEnd = useFollowing(followingOf, session, conversation !== null, under);
   return (
     <>
       <main className="session" ref={session} inert={under}>
-        <Invitation place={place} />
-        <BelowInvitation waits={waits}>
+        <Invitation />
+        <BelowInvitation waits={startWaits}>
           {conversation === null ? null : (
             <Conversation
               conversation={conversation}
-              circleTapped={
-                place.kind === "in_session" ? (bubble) => happened({ kind: "circle_tapped", bubble }) : null
-              }
+              circleTapped={voicesNameable ? (bubble) => happened({ kind: "circle_tapped", bubble }) : null}
             />
           )}
-          {place.kind === "in_session" ? <Problems place={place} held={under} session={session} /> : null}
-          {place.kind === "session_ended" && menuOver === null ? (
-            <Ending place={place} session={session} comes={sawItEnd} toTheEnd={toTheEnd} />
-          ) : null}
+          {problems === null ? null : <Problems problems={problems} held={under} session={session} />}
+          {ended && menuOver === null ? <Ending session={session} comes={sawItEnd} toTheEnd={toTheEnd} /> : null}
         </BelowInvitation>
       </main>
       <Veil shows={covered} veil={dimming.veil} />
-      <Menu place={place} under={card !== null} dimming={dimming} gone={menuGone} />
+      <Menu under={card !== null} dimming={dimming} gone={menuGone} />
       {card === null ? null : (
         <NamingCard
           open={naming !== null}

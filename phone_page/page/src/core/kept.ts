@@ -1,5 +1,5 @@
-import { asks, type Group } from "../world/front_desk_asks";
-import { fieldsOf, isOne, oneOf } from "../world/read";
+import { asks, type Group } from "../wire/front_desk_asks";
+import { fieldsOf, isOne, oneOf } from "../wire/read";
 
 export interface Kept {
   readonly signIn: string | null;

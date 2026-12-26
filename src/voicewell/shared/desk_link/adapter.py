@@ -16,6 +16,7 @@ from voicewell.shared.desk_link import (
     SessionNow,
     SessionOrder,
     VoiceForgotten,
+    VoiceId,
     VoicesKept,
     secret_header,
 )
@@ -31,8 +32,8 @@ class FrontDeskOverTheWeb:
         self._address = order.front_desk_address
         self._header = secret_header(order.session_secret)
         self._made = made
-        self._versions: dict[str, int] = {}
-        self._unanswered: dict[str, list[EnrolledVoice]] = {}
+        self._versions: dict[VoiceId, int] = {}
+        self._unanswered: dict[VoiceId, list[EnrolledVoice]] = {}
 
     async def call_in(self, now: SessionNow) -> Orders | None:
         return await self._asked(now, Orders)
@@ -47,11 +48,11 @@ class FrontDeskOverTheWeb:
             self._unanswered.setdefault(voice.id, []).append(voice)
         return answer
 
-    async def forget_voice(self, voice_id: str) -> EnrolledVoice | VoiceForgotten | None:
+    async def forget_voice(self, voice_id: VoiceId) -> EnrolledVoice | VoiceForgotten | None:
         return await self._changed(voice_id, lambda version: ForgetVoice(voice_id, version))
 
     async def _changed(
-        self, voice_id: str, change: Callable[[int | None], KeepVoice | ForgetVoice]
+        self, voice_id: VoiceId, change: Callable[[int | None], KeepVoice | ForgetVoice]
     ) -> EnrolledVoice | VoiceForgotten | None:
         answer = await self._asked(change(self._versions.get(voice_id)), KeptVoice | VoiceForgotten)
         if isinstance(answer, KeptVoice) and answer.voice in self._unanswered.get(voice_id, ()):

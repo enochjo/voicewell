@@ -1,4 +1,5 @@
 import type { InvitationHappening } from "./happening";
+import { type PageHeld, pageIn } from "./held";
 import type { Copying, Place } from "./place";
 import { startWaitedOn } from "./start_up";
 import { type Handlers, type Step, unchanged } from "./step";
@@ -39,7 +40,8 @@ interface InviteShown {
   readonly copyLabel: string;
 }
 
-export function inviteShown(place: Place, pageAddress: string): InviteShown {
+export function inviteShown(page: PageHeld, pageAddress: string): InviteShown {
+  const { place } = pageIn(page);
   const guestKey = guestKeyKnown(place);
   const link = guestKey === null ? null : linkWith(guestKey, pageAddress);
   const over = place.kind === "session_ended";

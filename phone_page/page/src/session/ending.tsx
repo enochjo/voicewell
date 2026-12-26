@@ -1,7 +1,6 @@
 import { type RefObject, useRef, useState } from "react";
-import { ReceiptPaper } from "../account/receipt";
-import { endedShown, type ReceiptTold } from "../core/ending";
-import type { PlaceOf } from "../core/place";
+import { ReceiptPaper, timeShown } from "../account/receipt";
+import { endedShown, type ReceiptToldShown } from "../core/ending";
 import { useCameIn } from "../look/hooks/came_in";
 import { useChanged } from "../look/hooks/changed";
 import { useResized } from "../look/hooks/resized";
@@ -22,16 +21,15 @@ const UNROLLS = timed("--motion-unroll", "unrolling");
 const oncePreparingIsRead = (then: () => void) => clock.after(motionTime("--motion-prepared"), then);
 
 interface EndingGiven {
-  readonly place: PlaceOf<"session_ended">;
   readonly session: RefObject<HTMLElement | null>;
   readonly comes: boolean;
   readonly toTheEnd: () => void;
 }
 
 export function Ending(given: EndingGiven) {
-  const { place, comes } = given;
-  const { happened } = usePage();
-  const { line, receipt } = endedShown(place, true);
+  const { comes } = given;
+  const { happened, page, world } = usePage();
+  const { line, receipt } = endedShown(page, true, timeShown(world));
   if (receipt !== null) {
     return <HostsEnding {...given} />;
   }
@@ -45,8 +43,8 @@ export function Ending(given: EndingGiven) {
   );
 }
 
-function HostsEnding({ place, session, comes, toTheEnd }: EndingGiven) {
-  const { happened } = usePage();
+function HostsEnding({ session, comes, toTheEnd }: EndingGiven) {
+  const { happened, page, world } = usePage();
   const bubble = useRef<HTMLDivElement>(null);
   const sheet = useRef<HTMLDivElement>(null);
   const circle = useRef<HTMLDivElement>(null);
@@ -62,7 +60,7 @@ function HostsEnding({ place, session, comes, toTheEnd }: EndingGiven) {
     ],
     UNROLLS,
   );
-  const { line, receipt } = endedShown(place, read);
+  const { line, receipt } = endedShown(page, read, timeShown(world));
   return (
     <Message
       circle={<div ref={circle}>{VOICEWELLS_CIRCLE}</div>}
@@ -89,7 +87,7 @@ function HostsEnding({ place, session, comes, toTheEnd }: EndingGiven) {
   );
 }
 
-function Told({ receipt }: { readonly receipt: ReceiptTold }) {
+function Told({ receipt }: { readonly receipt: ReceiptToldShown }) {
   const [told, setTold] = useState([receipt]);
   if (!told.some(({ stage }) => stage === receipt.stage)) {
     setTold([...told, receipt]);
@@ -103,7 +101,15 @@ function Told({ receipt }: { readonly receipt: ReceiptTold }) {
   );
 }
 
-function Line({ told, first, over }: { readonly told: ReceiptTold; readonly first: boolean; readonly over: boolean }) {
+function Line({
+  told,
+  first,
+  over,
+}: {
+  readonly told: ReceiptToldShown;
+  readonly first: boolean;
+  readonly over: boolean;
+}) {
   const line = useRef<HTMLParagraphElement>(null);
   useCameIn(line, first ? null : { from: { opacity: 0 }, ...TAKES_OVER });
   useChanged(line, { look: "opacity", ...GIVES_WAY }, over);

@@ -269,7 +269,7 @@ async def test_a_groups_voices_reach_its_own_sessions_alone_and_are_kept_until_t
     assert await ours.front_desk.voices() == ()
     assert await ours.front_desk.keep_voice(BOB) == BOB
     assert await theirs.front_desk.voices() == ()
-    assert await theirs.front_desk.forget_voice("bob") == VoiceForgotten()
+    assert await theirs.front_desk.forget_voice(BOB.id) == VoiceForgotten()
     ours.last_voice = ANN
     ours.ends()
     await v.until(5)

@@ -1,6 +1,6 @@
 from dataclasses import dataclass
 
-from voicewell.shared.desk_link import EnrolledVoice
+from voicewell.shared.desk_link import EnrolledVoice, VoiceId
 
 
 @dataclass(frozen=True)
@@ -49,4 +49,4 @@ class TranscriptChange:
     heard_to: float
     final_to: float
     keep: tuple[EnrolledVoice, ...]
-    forget: tuple[str, ...]
+    forget: tuple[VoiceId, ...]

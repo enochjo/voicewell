@@ -36,7 +36,7 @@ class _Playing:
 
 
 async def played(whole: str, iphone: IPhone) -> Played:
-    async with served(0) as voicewell:
+    async with served(0, []) as voicewell:
         playing = _Playing(voicewell, iphone)
         other_phone = await SESSIONS[whole](playing)
         gpus = voicewell.runpod.gpus

@@ -26,7 +26,7 @@ from voicewell.session.transcript import (
 )
 from voicewell.session.watcher import Watcher
 from voicewell.shared.clock import Clock
-from voicewell.shared.desk_link import EnrolledVoice, FrontDesk, Orders, SessionOrder, keep_calling_in
+from voicewell.shared.desk_link import EnrolledVoice, FrontDesk, Orders, SessionOrder, VoiceId, keep_calling_in
 from voicewell.shared.languages import SPEAKABLE
 from voicewell.shared.tasks import first_done, started
 
@@ -116,7 +116,7 @@ class Session:
             case EndSession():
                 self._end()
 
-    def _changed_elsewhere(self, voice_id: str, voice: EnrolledVoice | None) -> None:
+    def _changed_elsewhere(self, voice_id: VoiceId, voice: EnrolledVoice | None) -> None:
         self._follow(self._transcript.changed_elsewhere(voice_id, voice))
 
     def _follow(self, change: TranscriptChange) -> None:

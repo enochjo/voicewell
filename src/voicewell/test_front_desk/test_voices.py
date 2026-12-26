@@ -1,7 +1,7 @@
 from dataclasses import replace
 
 from voicewell.front_desk.website import asks
-from voicewell.shared.desk_link import VoiceForgotten
+from voicewell.shared.desk_link import VoiceForgotten, VoiceId
 from voicewell.test_front_desk.test_accounts import (
     ANN,
     BOB,
@@ -37,8 +37,8 @@ async def test_members_alone_see_and_delete_their_groups_voices(v: Voicewell) ->
     assert await ann.voices() == await enoch.voices() == both
     assert await stranger.voices() == []
     for ask, asked in (
-        (asks.DELETE_VOICE, asks.DeleteVoice(stranger.sign_in, group.id, "ann")),
-        (asks.SAY_WHOSE_VOICE, asks.SayWhoseVoice(stranger.sign_in, group.id, "ann", mine=True)),
+        (asks.DELETE_VOICE, asks.DeleteVoice(stranger.sign_in, group.id, ANN.id)),
+        (asks.SAY_WHOSE_VOICE, asks.SayWhoseVoice(stranger.sign_in, group.id, ANN.id, mine=True)),
     ):
         assert await stranger.ask(ask, asked) == await stranger.account()
     assert await ann.voices() == await enoch.voices() == both
@@ -51,7 +51,7 @@ async def test_members_alone_see_and_delete_their_groups_voices(v: Voicewell) ->
 @on_an_evening
 async def test_a_voice_deleted_during_a_session_isnt_saved_by_it_again(v: Voicewell) -> None:
     _ann, enoch = await with_ann_and_bob(v)
-    session, cho = v.sessions[0], replace(BOB, id="cho", name="Cho")
+    session, cho = v.sessions[0], replace(BOB, id=VoiceId("cho"), name="Cho")
     session.line.answers_to_lose = 1
     assert await session.front_desk.keep_voice(cho) is None
 

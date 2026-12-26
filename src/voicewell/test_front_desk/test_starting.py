@@ -11,6 +11,7 @@ from voicewell.front_desk.sessions import OnItsWay, Ready, SessionOver, StartFai
 from voicewell.front_desk.website import asks
 from voicewell.gpus import Card
 from voicewell.gpus.runpod.fake import Trouble
+from voicewell.shared.desk_link import HostKey
 from voicewell.test_front_desk.test_accounts import (
     A5000,
     FIRST,
@@ -93,7 +94,7 @@ async def test_however_often_start_is_tapped_one_gpu_is_rented(v: Voicewell) -> 
     first, again, elsewhere = await asyncio.gather(host.starts(FIRST), host.starts(FIRST), host.starts(SECOND))
     assert first == again == YourSession(hosting=True, guest_key=first.guest_key, group_name="Book club")
     assert elsewhere == replace(first, hosting=False)
-    by_invite = asks.StartSession(host.sign_in, host.group.id, first.guest_key)
+    by_invite = asks.StartSession(host.sign_in, host.group.id, HostKey(first.guest_key))
     assert await host.is_refused(asks.START_SESSION, by_invite)
 
     await v.passes(minutes=2)

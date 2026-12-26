@@ -1,7 +1,7 @@
 import { useRef } from "react";
 import { Account, Balance } from "../account/account";
-import type { PlaceOf } from "../core/place";
-import { groupsShown, startShown } from "../core/start";
+import { languageShown } from "../core/languages";
+import { groupsShown, openShown, startShown } from "../core/start";
 import { useFieldLetGo } from "../parts/hooks/field_let_go";
 import { Choice, Choices, GoogleButton, LanguageChoices, MainButton, NameField, QuietButton } from "../parts/parts";
 import { Pick, SentenceLine, SentencePlace } from "../parts/sentence";
@@ -12,12 +12,12 @@ import { Members } from "./members";
 import { Panel } from "./panel";
 import "./start.css";
 
-export function Start({ place }: { readonly place: PlaceOf<"start"> }) {
-  const { happened, world, signIn } = usePage();
-  const { group, speaks, problem, button } = startShown(place, signIn);
-  const { open } = place;
+export function Start() {
+  const { happened, world, page } = usePage();
+  const { group, speaks, problem, button } = startShown(page);
+  const { panel: open, row } = openShown(page);
   const opens = group?.opens ?? null;
-  const { chosen, making } = groupsShown(signIn);
+  const { chosen, making } = groupsShown(page);
   const groupTapped = opens === null ? null : () => happened({ kind: "panel_tapped", opens });
   return (
     <SentencePlace
@@ -49,7 +49,7 @@ export function Start({ place }: { readonly place: PlaceOf<"start"> }) {
       line={problem}
       button={
         button.kind === "google" ? (
-          <GoogleButton clientId={button.clientId} stage={button.stage} />
+          <GoogleButton shown={button} />
         ) : (
           <MainButton
             onClick={
@@ -63,13 +63,13 @@ export function Start({ place }: { readonly place: PlaceOf<"start"> }) {
     >
       <Panel
         open={open}
-        chosen={{ groups: chosen, new_group: chosen, languages: place.speaks }}
+        chosen={{ groups: chosen, new_group: chosen, languages: languageShown(page) }}
         holds={{
           groups: <Groups />,
           new_group: <NewGroup open={open === "new_group"} making={making} />,
-          members: <Members place={place} />,
-          account: <Account open={place.row} />,
-          languages: <LanguageChoices speaks={place.speaks} />,
+          members: <Members />,
+          account: <Account open={row} />,
+          languages: <LanguageChoices page={page} />,
         }}
       />
     </SentencePlace>
@@ -77,8 +77,8 @@ export function Start({ place }: { readonly place: PlaceOf<"start"> }) {
 }
 
 function Groups() {
-  const { happened, signIn } = usePage();
-  const { groups, membersKnown } = groupsShown(signIn);
+  const { happened, page } = usePage();
+  const { groups, membersKnown } = groupsShown(page);
   return (
     <div className="groups">
       <div className="groups-list">

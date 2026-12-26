@@ -1,4 +1,4 @@
-import type { Bubble, Corrected, SessionLanguages, ToPhone } from "../world/session_messages";
+import type { Bubble, Corrected, SessionLanguages, ToPhone } from "../wire/session_messages";
 import type { ConversationHappening } from "./happening";
 import { nameOf } from "./languages";
 import {
@@ -103,7 +103,7 @@ function bubblesAfter(shown: readonly Bubble[], sent: readonly Bubble[], gone: r
   return [...bubbles.values()];
 }
 
-export const CORRECTED_FOR = 2;
+export const correctedShownFor = 2;
 
 function afterCorrected(place: PlaceOf<"in_session">, { bubbles: sent, gone }: Corrected): Step {
   const { bubbles, corrections, justCorrected: before } = place.conversation;
@@ -122,7 +122,7 @@ function afterCorrected(place: PlaceOf<"in_session">, { bubbles: sent, gone }: C
       justCorrected,
       corrections: correction,
     })).place,
-    effects: [{ kind: "later", seconds: CORRECTED_FOR, happening: { kind: "just_corrected_over", correction } }],
+    effects: [{ kind: "later", seconds: correctedShownFor, happening: { kind: "just_corrected_over", correction } }],
   };
 }
 
@@ -169,8 +169,16 @@ export function conversationOn(place: Place): ConversationPart | null {
   return "conversation" in session && session.conversation.caughtUp ? session.conversation : null;
 }
 
-export function listeningLine({ bubbles }: ConversationPart): string | null {
-  return bubbles.length === 0 ? "Listening. Captions show here as people speak." : null;
+export interface ConversationShown {
+  readonly listening: string | null;
+  readonly feed: readonly FeedEntry[];
+}
+
+export function conversationShown(conversation: ConversationPart): ConversationShown {
+  return {
+    listening: conversation.bubbles.length === 0 ? "Listening. Captions show here as people speak." : null,
+    feed: feedShown(conversation),
+  };
 }
 
 type FeedEntry =
@@ -196,7 +204,7 @@ interface VoiceShown {
   readonly corrected: boolean;
 }
 
-export function feedShown(conversation: ConversationPart): readonly FeedEntry[] {
+function feedShown(conversation: ConversationPart): readonly FeedEntry[] {
   const feed: FeedEntry[] = [];
   const unshown = [...conversation.notes];
   let before: Bubble | null = null;
@@ -288,7 +296,7 @@ function mostKept(was: readonly string[], now: readonly string[]): (from: number
   return kept;
 }
 
-interface NamingShown extends Naming {
+export interface NamingShown extends Naming {
   readonly voice: number;
   readonly name: string;
 }

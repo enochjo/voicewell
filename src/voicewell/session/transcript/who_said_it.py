@@ -21,7 +21,7 @@ from voicewell.session.transcript.voice_decision import VoiceDecisionNumbers, to
 from voicewell.session.transcript.voices import Answer, Voices
 from voicewell.session.transcript.word_scorer import HeardWord
 from voicewell.session.watcher import Watcher
-from voicewell.shared.desk_link import EnrolledVoice
+from voicewell.shared.desk_link import EnrolledVoice, VoiceId
 
 
 @dataclass(frozen=True)
@@ -123,10 +123,10 @@ class WhoSaidIt:
             for merged, into in self._voices.name(voice, name, remember=remember):
                 self._merged(merged, into=into, left_by=None)
 
-    def changed_elsewhere(self, voice_id: str, voice: EnrolledVoice | None) -> None:
+    def changed_elsewhere(self, voice_id: VoiceId, voice: EnrolledVoice | None) -> None:
         self._voices.changed_elsewhere(voice_id, voice)
 
-    def changed(self) -> tuple[tuple[VoiceName, ...], tuple[EnrolledVoice, ...], tuple[str, ...]]:
+    def changed(self) -> tuple[tuple[VoiceName, ...], tuple[EnrolledVoice, ...], tuple[VoiceId, ...]]:
         given = self._names_given
         self._names_given = {
             self._numbers[voice]: name for voice, name in self._voices.named().items() if voice in self._numbers

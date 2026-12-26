@@ -1,6 +1,6 @@
-import type { SignedOut } from "../world/front_desk_asks";
-import type { ByKind } from "../world/read";
-import { type Arrived, audioPath, type FromPhone, type FromRecorder, textPath } from "../world/session_messages";
+import type { SignedOut } from "../wire/front_desk_asks";
+import type { ByKind } from "../wire/read";
+import { type Arrived, audioPath, type FromPhone, type FromRecorder, textPath } from "../wire/session_messages";
 import type { AnswerHandlers, AskEffect, AskName } from "./front_desk";
 import type { Connection, Happening } from "./happening";
 import type { KeepEffect } from "./kept";

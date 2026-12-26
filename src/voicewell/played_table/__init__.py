@@ -12,7 +12,7 @@ from voicewell.session import HowPlayed, Outside, Session, SessionEvent
 from voicewell.session.bubbles.translator import MeteredTranslator, ToTranslate, Translation, Translator
 from voicewell.session.transcript import Line, TranscriptChange
 from voicewell.shared.clock.stepped import SteppedClock
-from voicewell.shared.desk_link import HaikuUse, SessionOrder
+from voicewell.shared.desk_link import GuestKey, HaikuUse, HostKey, SessionOrder
 
 __all__ = [
     "AnsweredAfter",
@@ -31,8 +31,6 @@ __all__ = [
     "follow_bubbles",
     "table",
 ]
-
-_USUAL_PHONE = SimulatedPhone()
 
 
 @dataclass(frozen=True)
@@ -102,7 +100,7 @@ class Table:
         received = {name: tuple(phone.received) for name, phone in self._phones.items()}
         return Played(tuple(self._watching.happened), received)
 
-    async def arrive(self, name: str, *, key: str, simulated: SimulatedPhone = _USUAL_PHONE) -> Phone:
+    async def arrive(self, name: str, *, key: str, simulated: SimulatedPhone) -> Phone:
         assert name not in self._phones, f"a Phone named {name} has arrived already"
         phone = Phone(name, simulated, self._web, self._clock, self._start)
         await phone.arrive(key)
@@ -139,7 +137,9 @@ async def table(outside: Callable[[SteppedClock], Outside], how: HowPlayed) -> A
 
 def an_order(clock: SteppedClock) -> SessionOrder:
     end_by = clock.now() + ENDS_ITSELF_AFTER
-    return SessionOrder("session-secret", "https://front-desk.played", "host-key", "guest-key", end_by, "", "")
+    return SessionOrder(
+        "session-secret", "https://front-desk.played", HostKey("host-key"), GuestKey("guest-key"), end_by, "", ""
+    )
 
 
 class _Starting:

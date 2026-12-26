@@ -9,7 +9,7 @@ from voicewell.front_desk.faked import FakedVoicewell, Line
 from voicewell.front_desk.trials.asking import Host, unless_lost
 from voicewell.front_desk.trials.luck import Luck
 from voicewell.front_desk.trials.story import Story
-from voicewell.shared.desk_link import EnrolledVoice, HaikuUse, Orders, SessionOrder, keep_calling_in
+from voicewell.shared.desk_link import EnrolledVoice, HaikuUse, HostKey, Orders, SessionOrder, VoiceId, keep_calling_in
 from voicewell.shared.desk_link.adapter import FrontDeskOverTheWeb
 from voicewell.shared.settings import read_settings
 from voicewell.shared.tasks import first_done
@@ -42,9 +42,9 @@ class MadeUpSessions:
         self._random = luck.random
         self.story = story
         self._clock = story.clock
-        self.by_key: dict[str, MadeUpSession] = {}
-        self._running: dict[str, asyncio.Future[datetime]] = {}
-        self._serving: dict[str, str] = {}
+        self.by_key: dict[HostKey, MadeUpSession] = {}
+        self._running: dict[HostKey, asyncio.Future[datetime]] = {}
+        self._serving: dict[str, HostKey] = {}
 
     def is_reached(self, name: str) -> bool:
         if (key := self._serving.get(name)) is None:
@@ -54,7 +54,7 @@ class MadeUpSessions:
             self.story.tell(f"{name} is live")
         return True
 
-    def is_ended_in_itself(self, key: str) -> None:
+    def is_ended_in_itself(self, key: HostKey) -> None:
         ended = self._running.get(key)
         if ended is not None and not ended.done():
             session = self.by_key[key]
@@ -143,7 +143,7 @@ class MadeUpSessions:
                 self.story.tell(
                     f"{name} has ended, and the Front desk {'knows' if session.end_heard else 'never heard'}"
                 )
-                await front_desk.keep_voice(EnrolledVoice(name, "Ann", (0.5, 0.25)))
+                await front_desk.keep_voice(EnrolledVoice(VoiceId(name), "Ann", (0.5, 0.25)))
                 await self._clock.sleep(self._random.uniform(0, 10))
             finally:
                 calling.cancel()

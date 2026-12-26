@@ -4,7 +4,7 @@ from collections.abc import Callable
 
 from voicewell.session.transcript import TranscriptChange
 from voicewell.shared.clock import Clock
-from voicewell.shared.desk_link import EnrolledVoice, FrontDesk, VoiceForgotten
+from voicewell.shared.desk_link import EnrolledVoice, FrontDesk, VoiceForgotten, VoiceId
 from voicewell.shared.tasks import started
 
 log = logging.getLogger(__name__)
@@ -17,13 +17,13 @@ class GroupVoices:
         self,
         front_desk: FrontDesk,
         clock: Clock,
-        changed_elsewhere: Callable[[str, EnrolledVoice | None], None],
+        changed_elsewhere: Callable[[VoiceId, EnrolledVoice | None], None],
     ) -> None:
         self._front_desk = front_desk
         self._clock = clock
         self._changed_elsewhere = changed_elsewhere
         self._read = False
-        self._unsaved: dict[str, EnrolledVoice | None] = {}
+        self._unsaved: dict[VoiceId, EnrolledVoice | None] = {}
         self._saving: asyncio.Task[None] | None = None
 
     async def read(self) -> tuple[EnrolledVoice, ...] | None:

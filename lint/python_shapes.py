@@ -23,6 +23,7 @@ def misshapes(
     yield from _names_only_their_own_file_uses({**shipped, **fakes}, trees=trees, others=others)
     yield from _constants_kept_twice(trees)
     yield from _second_fakes(trees, tests)
+    yield from _ids_as_plain_values(trees)
     for path, tree in shipped.items():
         yield from _left_out_inputs(path, tree)
         yield from _fields_listed_by_hand(path, tree)
@@ -137,6 +138,36 @@ def _second_fakes(trees: Mapping[PurePath, ast.Module], tests: Collection[PurePa
                 )
 
 
+def _ids_as_plain_values(trees: Mapping[PurePath, ast.Module]) -> Iterator[str]:
+    ids = {name: made for tree in trees.values() for name, made in _id_types(tree)}
+    for path, tree in trees.items():
+        for name, hint, line in _annotated(tree):
+            for spelled, (id_type, plain) in ids.items():
+                if f"_{name}".endswith(f"_{spelled}") and plain in ast.unparse(hint).split(" | "):
+                    yield f"{path}:{line}: ids: {name} is a {id_type}, and as {plain} another could take its place. Say so"
+
+
+def _id_types(tree: ast.Module) -> Iterator[tuple[str, tuple[str, str]]]:
+    for node in tree.body:
+        match node:
+            case ast.Assign(value=ast.Call(func=ast.Name(id="NewType"), args=[ast.Constant(value=str(name)), plain])):
+                yield re.sub(r"(?<!^)(?=[A-Z])", "_", name).lower(), (name, ast.unparse(plain))
+            case _:
+                pass
+
+
+def _annotated(tree: ast.Module) -> Iterator[tuple[str, ast.expr, int]]:
+    for node in ast.walk(tree):
+        match node:
+            case (
+                ast.arg(arg=name, annotation=ast.expr() as hint)
+                | ast.AnnAssign(target=ast.Name(id=name), annotation=hint)
+            ):
+                yield name, hint, node.lineno
+            case _:
+                pass
+
+
 def _classes(tree: ast.Module) -> list[ast.ClassDef]:
     return [node for node in ast.walk(tree) if isinstance(node, ast.ClassDef)]
 
@@ -149,12 +180,11 @@ def _left_out_inputs(path: PurePath, tree: ast.Module) -> Iterator[str]:
     for node in ast.walk(tree):
         if not isinstance(node, _FUNCTIONS) or _is_override(node):
             continue
-        for default in (*node.args.defaults, *node.args.kw_defaults):
-            if isinstance(default, ast.Constant) and default.value is None:
-                yield (
-                    f"{path}:{default.lineno}: inputs: {node.name} does something else when this input is left out. "
-                    "Require it, or write two functions"
-                )
+        for default in filter(None, (*node.args.defaults, *node.args.kw_defaults)):
+            yield (
+                f"{path}:{default.lineno}: inputs: {node.name} settles this when a caller leaves it out, and nothing "
+                "there says so. Require it, or write two functions"
+            )
 
 
 def _is_override(function: ast.FunctionDef | ast.AsyncFunctionDef) -> bool:

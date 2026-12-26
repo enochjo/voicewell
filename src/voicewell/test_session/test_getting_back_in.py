@@ -2,7 +2,7 @@ from collections.abc import Sequence
 
 import pytest
 
-from voicewell.played_table import NotLetIn, Table
+from voicewell.played_table import NotLetIn, SimulatedPhone, Table
 from voicewell.session.bubbles.translator.fake import FakeTranslator
 from voicewell.session.hearing.listener.fake import FakeListener, Said, sound_at
 from voicewell.session.phones.messages import HostsCredits
@@ -28,7 +28,7 @@ class TestGettingBackIn:
         front_desk = FakeFrontDesk()
         async with a_session(front_desk=front_desk) as session:
             with pytest.raises(NotLetIn):
-                await session.arrive("stranger", key="a key of another session")
+                await session.arrive("stranger", key="a key of another session", simulated=SimulatedPhone())
             host, guest = await the_host(session), await a_guest(session)
             await host.leave()
             front_desk.orders = Orders(credits_low=True, end=False)

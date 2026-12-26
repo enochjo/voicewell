@@ -1,5 +1,6 @@
-import { targetLanguageDeviceTags, targetLanguages } from "../world/session_messages";
+import { targetLanguageDeviceTags, targetLanguages } from "../wire/session_messages";
 import type { LanguageHappening } from "./happening";
+import { type PageHeld, pageIn } from "./held";
 import { hasJoined, type Invited } from "./place";
 import type { Effect, Handlers } from "./step";
 
@@ -51,6 +52,21 @@ export function spokenOn(speaks: string | null): string {
 }
 
 export const chooseFirst = "Choose a language first.";
+
+export function languageShown(page: PageHeld): string | null {
+  return pageIn(page).place.speaks;
+}
+
+interface LanguageShown {
+  readonly code: string;
+  readonly name: string;
+  readonly chosen: boolean;
+}
+
+export function languagesShown(page: PageHeld): readonly LanguageShown[] {
+  const speaks = languageShown(page);
+  return Object.entries(targetLanguages).map(([code, name]) => ({ code, name, chosen: code === speaks }));
+}
 
 export function nameOf(code: string): string {
   const names: Readonly<Record<string, string>> = targetLanguages;

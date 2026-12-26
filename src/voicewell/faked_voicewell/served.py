@@ -36,7 +36,7 @@ from voicewell.session.transcript import NothingRemembered
 from voicewell.session.watcher import NOBODY
 from voicewell.shared.clock import Clock
 from voicewell.shared.clock.adapter import SystemClock
-from voicewell.shared.desk_link import EnrolledVoice, KeepVoice, SessionOrder
+from voicewell.shared.desk_link import EnrolledVoice, KeepVoice, SessionOrder, VoiceId
 from voicewell.shared.desk_link.adapter import FrontDeskOverTheWeb
 from voicewell.shared.settings import log_to_output, read_settings
 
@@ -154,7 +154,7 @@ class ServedVoicewell(FakedVoicewell):
         answer.set_cookie(PHONE_COOKIE, name)
         await answer(scope, receive, send)
 
-    def opened_as(self, phone: str, *, page: str = "/") -> str:
+    def opened_as(self, phone: str, *, page: str) -> str:
         return f"{self.address}{_AS}{phone}?{urlencode({'then': page})}"
 
     def someone(self, name: str) -> Someone:
@@ -222,7 +222,9 @@ class ServedVoicewell(FakedVoicewell):
     def remembers(self, group: Group, people: Sequence[str]) -> None:
         groups = assembled(self.outside).groups
         for number, person in enumerate(people):
-            groups.change_voice(group.id, KeepVoice(EnrolledVoice(str(number), person, (0.5, 0.25)), version=None))
+            groups.change_voice(
+                group.id, KeepVoice(EnrolledVoice(VoiceId(str(number)), person, (0.5, 0.25)), version=None)
+            )
 
     async def cut(self, name: str) -> None:
         phone = self._phone(name)
@@ -293,7 +295,7 @@ def _build_phone_page() -> None:
 
 
 @asynccontextmanager
-async def served(port: int, conversation: Sequence[tuple[str, str]] = ()) -> AsyncIterator[ServedVoicewell]:
+async def served(port: int, conversation: Sequence[tuple[str, str]]) -> AsyncIterator[ServedVoicewell]:
     _build_phone_page()
     log_to_output(logging.WARNING)
     listening = listens(port)

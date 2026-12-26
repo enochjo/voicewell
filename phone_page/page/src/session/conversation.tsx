@@ -1,6 +1,5 @@
 import { Fragment, type ReactNode, useRef } from "react";
-import { type BubbleShown, CORRECTED_FOR, feedShown, listeningLine } from "../core/conversation";
-import type { ConversationPart } from "../core/place";
+import { type BubbleShown, type ConversationShown, correctedShownFor } from "../core/conversation";
 import { type Arrival, useCameIn } from "../look/hooks/came_in";
 import { FADES_IN, timed } from "../look/motion";
 import { motionTime } from "../look/token_values";
@@ -16,16 +15,15 @@ import { markedAs } from "./session_parts";
 import "./conversation.css";
 
 export function Conversation({
-  conversation,
+  conversation: { listening, feed: said },
   circleTapped,
 }: {
-  readonly conversation: ConversationPart;
+  readonly conversation: ConversationShown;
   readonly circleTapped: ((bubble: number) => void) | null;
 }) {
   const feed = useRef<HTMLOListElement>(null);
   useWhileItStands(movesPastTheTab, feed, true);
   const justSaid = useDrawnBefore();
-  const listening = listeningLine(conversation);
   return (
     <ol className="feed" ref={feed} {...markedAs("conversation")}>
       {listening === null ? null : (
@@ -33,7 +31,7 @@ export function Conversation({
           <VoicewellsBubble rises={true}>{listening}</VoicewellsBubble>
         </li>
       )}
-      {feedShown(conversation).map((item) =>
+      {said.map((item) =>
         item.kind === "note" ? (
           <li key={`note-${item.id}`} className="note">
             <span className="note-words">{item.text}</span>
@@ -157,7 +155,7 @@ function Circle({
   );
 }
 
-const GLOWS: Arrival = { from: { opacity: 1 }, ...timed(CORRECTED_FOR, "slowing") };
+const GLOWS: Arrival = { from: { opacity: 1 }, ...timed(correctedShownFor, "slowing") };
 
 function Corrected({ children }: { readonly children: ReactNode }) {
   const changed = useRef<HTMLSpanElement>(null);

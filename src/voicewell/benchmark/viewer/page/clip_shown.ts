@@ -1,4 +1,4 @@
-import { type Place, placesShown } from "../../../../../phone_page/page/src/shown_elsewhere";
+import { type ConversationShown, conversationsShown } from "../../../../../phone_page/page/src/shown_elsewhere";
 import { recordingAt, sessionAt } from "./session_clock";
 import type { ViewedClip } from "./viewed_run";
 import {
@@ -14,8 +14,8 @@ import {
 } from "./viewer_file";
 
 export interface ClipShown {
-  readonly placeAt: (phone: ViewerPhone, session: number) => Place;
-  readonly readerAt: (session: number) => Place;
+  readonly conversationAt: (phone: ViewerPhone, session: number) => ConversationShown | null;
+  readonly readerAt: (session: number) => ConversationShown | null;
   readonly end: number;
   readonly timeline: (phone: string) => ClipTimeline;
   readonly currentTime: (phone: string, at: number) => CurrentTimeShown;
@@ -26,10 +26,10 @@ export interface ClipShown {
 
 export function clipShown(clip: ViewedClip): ClipShown {
   const timeline = madeOnce((phone: string) => timelineOf(clip, phone));
-  const placesOn = madeOnce((phone: ViewerPhone) => placesShown(phone.received));
+  const conversationsOn = madeOnce((phone: ViewerPhone) => conversationsShown(phone.received));
   return {
-    placeAt: (phone, session) => placesOn(phone)(session),
-    readerAt: placesShown(clip.reader),
+    conversationAt: (phone, session) => conversationsOn(phone)(session),
+    readerAt: conversationsShown(clip.reader),
     timeline,
     currentTime: (phone, at) => currentTimePanelOf(timeline(phone), insideOf(clip, phone), at),
     toReference: (session) => onReference(clip, session),

@@ -61,7 +61,7 @@ export function ClipView({
         <PhoneColumn
           width={width}
           clip={clip}
-          place={reading ? shown.readerAt(player.moment) : shown.placeAt(player.heard, player.moment)}
+          conversation={reading ? shown.readerAt(player.moment) : shown.conversationAt(player.heard, player.moment)}
           reading={reading}
           setReading={(chosen) => stand({ ...standing, reading: chosen })}
           player={player}

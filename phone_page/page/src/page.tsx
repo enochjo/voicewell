@@ -1,8 +1,8 @@
 import { createRoot, type Root } from "react-dom/client";
 import type { Happened } from "./core/happening";
-import { invitedShown, unansweredShown } from "./core/joining";
-import type { Place } from "./core/place";
-import { type PageStep, pageAfter, pageOpened, type WholePage } from "./core/whole_page";
+import { type PageHeld, sealed, type WholePage } from "./core/held";
+import { pageShown } from "./core/joining";
+import { type PageStep, pageAfter, pageOpened } from "./core/whole_page";
 import { SentencePlace } from "./parts/sentence";
 import { Session } from "./session/session";
 import { Invited } from "./start/invited";
@@ -20,9 +20,10 @@ const happened: Happened = (happening) => take(pageAfter(page, happening));
 
 function take(step: PageStep): void {
   page = step.page;
+  const held = sealed(page);
   root.render(
-    <PageGivenTo value={{ happened, world, signIn: page.signIn }}>
-      <Page place={page.place} />
+    <PageGivenTo value={{ happened, world, page: held }}>
+      <Page held={held} />
     </PageGivenTo>,
   );
   for (const effect of step.effects) {
@@ -30,16 +31,18 @@ function take(step: PageStep): void {
   }
 }
 
-function Page({ place }: { readonly place: Place }) {
-  const unanswered = unansweredShown(place);
-  if (unanswered !== null) {
-    return <SentencePlace corner={null} sentence={null} line={unanswered.line} button={null} />;
+function Page({ held }: { readonly held: PageHeld }) {
+  const shown = pageShown(held);
+  switch (shown.kind) {
+    case "unanswered":
+      return <SentencePlace corner={null} sentence={null} line={shown.line} button={null} />;
+    case "invited":
+      return <Invited shown={shown.invited} />;
+    case "start":
+      return <Start />;
+    case "session":
+      return <Session />;
   }
-  if (place.kind === "start") {
-    return <Start place={place} />;
-  }
-  const invited = invitedShown(place);
-  return invited === null ? <Session place={place} /> : <Invited shown={invited} speaks={place.speaks} />;
 }
 
 function open(): void {

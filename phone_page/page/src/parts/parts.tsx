@@ -1,10 +1,10 @@
 import { type ReactNode, type Ref, useCallback, useRef } from "react";
-import { nameOf } from "../core/languages";
-import type { GoogleButtonStage } from "../core/sign_in";
+import type { PageHeld } from "../core/held";
+import { languagesShown } from "../core/languages";
+import type { GoogleButtonShown } from "../core/sign_in";
 import { useChanged } from "../look/hooks/changed";
 import { TURNS } from "../look/motion";
 import { usePage } from "../world/page_given";
-import { targetLanguages } from "../world/session_messages";
 import "./parts.css";
 
 interface ButtonGiven {
@@ -29,7 +29,7 @@ export const MainButton = (given: ButtonGiven) => <Filled look="main" {...given}
 export const QuietButton = (given: ButtonGiven) => <Filled look="quiet" {...given} />;
 export const DangerButton = (given: ButtonGiven) => <Filled look="danger" {...given} />;
 
-export function GoogleButton({ clientId, stage }: { readonly clientId: string; readonly stage: GoogleButtonStage }) {
+export function GoogleButton({ shown: { clientId, stage } }: { readonly shown: GoogleButtonShown }) {
   const { happened, world } = usePage();
   const drawn = useCallback(
     (parent: HTMLDivElement | null) => (parent === null ? undefined : world.showGoogleButton(parent, clientId)),
@@ -97,18 +97,18 @@ export function Choice({
   );
 }
 
-export function LanguageChoices({ speaks }: { readonly speaks: string | null }) {
+export function LanguageChoices({ page }: { readonly page: PageHeld }) {
   const { happened } = usePage();
   return (
     <Choices>
-      {Object.keys(targetLanguages).map((code) => (
+      {languagesShown(page).map(({ code, name, chosen }) => (
         <Choice
           key={code}
           madeName={false}
-          is={code === speaks ? "chosen" : "another"}
+          is={chosen ? "chosen" : "another"}
           onClick={() => happened({ kind: "speaks_chosen", language: code })}
         >
-          {nameOf(code)}
+          {name}
         </Choice>
       ))}
     </Choices>

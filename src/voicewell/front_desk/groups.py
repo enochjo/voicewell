@@ -2,7 +2,15 @@ from dataclasses import dataclass
 from typing import Literal, NewType
 
 from voicewell.front_desk.database import AccountId, Database
-from voicewell.shared.desk_link import EnrolledVoice, ForgetVoice, KeepVoice, KeptVoice, VoiceChange, VoiceForgotten
+from voicewell.shared.desk_link import (
+    EnrolledVoice,
+    ForgetVoice,
+    KeepVoice,
+    KeptVoice,
+    VoiceChange,
+    VoiceForgotten,
+    VoiceId,
+)
 from voicewell.shared.wire import read_any_version, written
 
 __all__ = ["Group", "GroupId", "Groups", "VoiceInGroup"]
@@ -22,7 +30,7 @@ type Whose = Literal["yours", "someones", "nobodys"]
 @dataclass(frozen=True)
 class VoiceInGroup:
     group: GroupId
-    id: str
+    id: VoiceId
     name: str
     whose: Whose
 
@@ -105,7 +113,7 @@ class Groups:
             known.append(VoiceInGroup(group, voice.id, voice.name, whose))
         return tuple(known)
 
-    def claim_voice(self, group: GroupId, voice_id: str, *, by: AccountId) -> None:
+    def claim_voice(self, group: GroupId, voice_id: VoiceId, *, by: AccountId) -> None:
         with self._database.changing() as tables:
             if by in self.members(group):
                 tables.execute(
@@ -114,14 +122,14 @@ class Groups:
                     (by, group, voice_id),
                 )
 
-    def disclaim_voice(self, group: GroupId, voice_id: str, *, by: AccountId) -> None:
+    def disclaim_voice(self, group: GroupId, voice_id: VoiceId, *, by: AccountId) -> None:
         with self._database.changing() as tables:
             if by in self.members(group):
                 tables.execute(
                     "DELETE FROM own_voices WHERE account = ? AND group_id = ? AND id = ?", (by, group, voice_id)
                 )
 
-    def delete_voice(self, group: GroupId, voice_id: str, *, by: AccountId) -> None:
+    def delete_voice(self, group: GroupId, voice_id: VoiceId, *, by: AccountId) -> None:
         with self._database.changing():
             if by in self.members(group):
                 self.change_voice(group, ForgetVoice(voice_id, version=None))
@@ -154,7 +162,7 @@ class Groups:
             tables.execute(f"INSERT INTO forgotten_voices SELECT group_id, id FROM voices WHERE {condition}", values)
             tables.execute(f"DELETE FROM voices WHERE {condition}", values)
 
-    def _forgotten(self, group: GroupId, voice_id: str) -> bool:
+    def _forgotten(self, group: GroupId, voice_id: VoiceId) -> bool:
         return bool(
             self._database.read("SELECT 1 FROM forgotten_voices WHERE group_id = ? AND id = ?", group, voice_id)
         )

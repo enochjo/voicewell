@@ -2,7 +2,7 @@ import asyncio
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from datetime import datetime, timedelta
-from typing import Protocol
+from typing import NewType, Protocol
 
 from voicewell.shared.clock import Clock
 from voicewell.shared.settings import as_environment
@@ -15,7 +15,9 @@ __all__ = [
     "EnrolledVoice",
     "ForgetVoice",
     "FrontDesk",
+    "GuestKey",
     "HaikuUse",
+    "HostKey",
     "KeepVoice",
     "KeptVoice",
     "Orders",
@@ -23,6 +25,7 @@ __all__ = [
     "SessionOrder",
     "VoiceChange",
     "VoiceForgotten",
+    "VoiceId",
     "keep_calling_in",
     "secret_header",
 ]
@@ -34,12 +37,17 @@ _CALLS_EVERY_SECONDS = 10
 _TELLS_ITS_END_EVERY_SECONDS = 2
 
 
+HostKey = NewType("HostKey", str)
+GuestKey = NewType("GuestKey", str)
+VoiceId = NewType("VoiceId", str)
+
+
 @dataclass(frozen=True)
 class SessionOrder:
     session_secret: str
     front_desk_address: str
-    host_key: str
-    guest_key: str
+    host_key: HostKey
+    guest_key: GuestKey
     end_by: datetime
     anthropic_api_key: str
     hf_token: str
@@ -74,7 +82,7 @@ class Orders:
 
 @dataclass(frozen=True)
 class EnrolledVoice:
-    id: str
+    id: VoiceId
     name: str
     voiceprint: tuple[float, ...]
 
@@ -91,7 +99,7 @@ class FrontDesk(Protocol):
 
     async def keep_voice(self, voice: EnrolledVoice) -> EnrolledVoice | VoiceForgotten | None: ...
 
-    async def forget_voice(self, voice_id: str) -> EnrolledVoice | VoiceForgotten | None: ...
+    async def forget_voice(self, voice_id: VoiceId) -> EnrolledVoice | VoiceForgotten | None: ...
 
 
 async def keep_calling_in(
@@ -138,7 +146,7 @@ class KeepVoice:
 
 @dataclass(frozen=True)
 class ForgetVoice:
-    voice_id: str
+    voice_id: VoiceId
     version: int | None
 
 

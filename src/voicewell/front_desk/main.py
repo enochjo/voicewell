@@ -1,3 +1,4 @@
+import logging
 import os
 from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
@@ -155,5 +156,5 @@ def real_outside(made: Callable[[], httpx2.AsyncBaseTransport]) -> Outside:
 
 
 def main() -> None:
-    log_to_output()
+    log_to_output(logging.INFO)
     uvicorn.run(assembled(real_outside(httpx2.AsyncHTTPTransport)).web_app(), host="0.0.0.0", port=8080)

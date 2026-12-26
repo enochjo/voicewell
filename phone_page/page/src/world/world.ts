@@ -3,8 +3,8 @@ import type { Happened } from "../core/happening";
 import { type KeepEffect, keptAfter } from "../core/kept";
 import type { Effect } from "../core/step";
 import type { PageOpening } from "../core/whole_page";
+import { asks, keyBytes } from "../wire/front_desk_asks";
 import { clock } from "./clock";
-import { asks, keyBytes } from "./front_desk_asks";
 import { googleButtonShown } from "./google_button";
 import { phoneConnections } from "./phone_connections";
 

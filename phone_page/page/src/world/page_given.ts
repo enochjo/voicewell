@@ -1,12 +1,12 @@
 import { createContext, useContext } from "react";
 import type { Happened } from "../core/happening";
-import type { SignInState } from "../core/sign_in";
+import type { PageHeld } from "../core/held";
 import type { World } from "./world";
 
 interface PageGiven {
   readonly happened: Happened;
   readonly world: World;
-  readonly signIn: SignInState;
+  readonly page: PageHeld;
 }
 
 const Given = createContext<PageGiven | null>(null);
