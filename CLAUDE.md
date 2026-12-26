@@ -1,6 +1,6 @@
 ## Where to work
 
-- On a Mac, do only what needs the simulated iPhone or the Keychain. Hand any other task to the cloud with `scripts/cloud <brief file>`.
+- Hand all tasks to the cloud with `scripts/cloud <brief file>` unless simulated iPhone is needed.
 
 ## Linting
 
