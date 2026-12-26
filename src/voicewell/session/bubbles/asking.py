@@ -55,6 +55,7 @@ class Asking:
         try:
             translation = await self._within_the_limit(request)
         except TimeoutError:
+            log.warning("No translation came within %s seconds", self._time_limit_seconds)
             too_late = True
         seconds = (self._clock.now() - sent).total_seconds()
         if translation is None:

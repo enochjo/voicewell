@@ -7,7 +7,7 @@ from typing import Protocol
 import numpy as np
 import numpy.typing as npt
 
-__all__ = ["Heard", "Pooled", "VoiceDecisionNumbers", "at_once", "inputs_of", "to_ask"]
+__all__ = ["Heard", "Pooled", "Vector", "VoiceDecisionNumbers", "at_once", "inputs_of", "to_ask"]
 
 type Vector = npt.NDArray[np.float64]
 

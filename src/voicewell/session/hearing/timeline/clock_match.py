@@ -46,7 +46,7 @@ class _Line:
 
 
 @dataclass
-class _Phone:
+class _MatchedPhone:
     audio: Audio
     tapped_at: float
     began_by: float
@@ -77,12 +77,12 @@ class _Phone:
 
 class ClockMatch:
     def __init__(self) -> None:
-        self._phones: dict[str, _Phone] = {}
-        self._reference: _Phone | None = None
+        self._phones: dict[str, _MatchedPhone] = {}
+        self._reference: _MatchedPhone | None = None
         self._checks_sent = 0
 
     def tapped(self, phone: str, audio: Audio, at: float, tapped_at: float) -> None:
-        self._phones[phone] = _Phone(audio, tapped_at, began_by=at)
+        self._phones[phone] = _MatchedPhone(audio, tapped_at, began_by=at)
         self._keep_a_reference(at)
 
     def heard(self, phone: str, at: float) -> None:
@@ -147,7 +147,7 @@ class ClockMatch:
             self._place(others[0])
             self._reference = others[0]
 
-    def _place(self, matched: _Phone) -> None:
+    def _place(self, matched: _MatchedPhone) -> None:
         if matched.line is None and matched.clock_ahead is None and matched.checks:
             round_trip, matched.clock_ahead = min(matched.checks)
             matched.doubt = round_trip / 2
@@ -155,7 +155,7 @@ class ClockMatch:
                 self._match(matched)
         matched.line = matched.line or matched.rough_line() or matched.line_by_arrival()
 
-    def _match(self, matched: _Phone) -> None:
+    def _match(self, matched: _MatchedPhone) -> None:
         reference = self._reference
         assert reference is not None and reference.line is not None, "the first Phone to tap is the reference"
         if matched is reference or matched.left:
@@ -182,7 +182,7 @@ class ClockMatch:
             every = FIRST_EVERY_SECONDS if not matched.matches else LATER_EVERY_SECONDS
             matched.next_match_end = end + round(every * RATE)
 
-    def _match_window(self, matched: _Phone, line: _Line, start_at: float, end_at: float, sought: range) -> None:
+    def _match_window(self, matched: _MatchedPhone, line: _Line, start_at: float, end_at: float, sought: range) -> None:
         reference = self._reference
         assert reference is not None and reference.line is not None
         heard = reference.audio.between(sought.start, sought.stop)

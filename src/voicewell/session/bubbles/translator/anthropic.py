@@ -1,7 +1,11 @@
+import logging
+
 import httpx2
 
 from voicewell.shared.clock import Clock
 from voicewell.shared.desk_link import HaikuUse
+
+log = logging.getLogger(__name__)
 
 API = "https://api.anthropic.com/v1/messages"
 API_VERSION = "2023-06-01"
@@ -25,7 +29,7 @@ class Anthropic:
         self._transport = transport
         self.used = HaikuUse(model, 0, 0)
 
-    async def asked(self, request: dict[str, object]) -> list[dict[str, object]] | None:
+    async def asked(self, request: dict[str, object]) -> list[object] | None:
         for tried in range(1, _TRIES + 1):
             try:
                 async with httpx2.AsyncClient(
@@ -33,6 +37,7 @@ class Anthropic:
                 ) as client:
                     response = (await client.post(API, json=as_sent(request, self._model))).raise_for_status()
             except httpx2.HTTPError as failed:
+                log.warning("Haiku gave no answer on try %d: %s", tried, _without_the_key(failed))
                 wait = _wait_to_ask_again(failed, tried)
                 if wait is None:
                     return None
@@ -43,11 +48,18 @@ class Anthropic:
                 assert isinstance(usage, dict), f"Anthropic says {usage} was used"
                 self.used = self.used.and_more(usage["input_tokens"], usage["output_tokens"])
                 if answered["stop_reason"] == "max_tokens":
+                    log.warning("Haiku's answer was cut short at %s tokens", request["max_tokens"])
                     return None
                 content = answered["content"]
-                assert isinstance(content, list), f"Anthropic answers {content}"
+                assert isinstance(content, list), f"Anthropic answers with a {type(content).__name__}"
                 return content
         raise AssertionError("the last try never asks again")
+
+
+def _without_the_key(failed: httpx2.HTTPError) -> str:
+    if isinstance(failed, httpx2.HTTPStatusError):
+        return f"status {failed.response.status_code}"
+    return type(failed).__name__
 
 
 def _wait_to_ask_again(failed: httpx2.HTTPError, tried: int) -> float | None:

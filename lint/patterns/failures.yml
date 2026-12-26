@@ -1,0 +1,52 @@
+id: failures.hidden
+language: Python
+severity: error
+message: This hides every failure of this kind, bugs too. Catch only the one you expect, raise it again, or log it with .exception()
+rule:
+  kind: except_clause
+  all:
+    - any:
+        - regex: '^except\s*:'
+        - has:
+            kind: identifier
+            regex: &broad ^(BaseException|Exception|RuntimeError|OSError|IOError|EnvironmentError|LookupError|KeyError|IndexError|TypeError|AttributeError|NameError|AssertionError)$
+            stopBy: &handler { kind: block }
+            not: { inside: { kind: attribute } }
+        - has:
+            kind: attribute
+            all:
+              - has: { field: object, regex: ^builtins$ }
+              - has: { field: attribute, regex: *broad }
+            stopBy: *handler
+    - not:
+        has:
+          kind: block
+          has:
+            stopBy: &elsewhere { any: [{ kind: function_definition }, { kind: class_definition }, { kind: lambda }] }
+            any:
+              - kind: raise_statement
+              - { kind: call, has: { field: function, regex: '^(sys\.exit|(traceback\.)?print_exc)$' } }
+              - kind: call
+                all:
+                  - has: { field: function, kind: attribute, has: { field: attribute, regex: ^exception$ } }
+                  - has: { field: arguments, regex: '^\(\s*[^)\s]' }
+              - kind: keyword_argument
+                all: [{ has: { field: name, regex: ^exc_info$ } }, { has: { field: value, kind: "true" } }]
+    - not:
+        all:
+          - has:
+              field: value
+              kind: as_pattern
+              has: { field: alias, has: { kind: identifier, pattern: $FAILED } }
+          - has:
+              kind: block
+              has:
+                stopBy: end
+                kind: identifier
+                pattern: $FAILED
+                not:
+                  any:
+                    - inside: { kind: attribute, field: attribute }
+                    - inside: { kind: keyword_argument, field: name }
+                    - inside: { kind: assignment, field: left }
+                    - inside: { kind: delete_statement }

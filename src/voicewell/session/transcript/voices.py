@@ -4,16 +4,13 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field, replace
 
 import numpy as np
-import numpy.typing as npt
 
 from voicewell.session.transcript.local_speakers import LocalSpeaker
-from voicewell.session.transcript.voice_decision import Pooled, VoiceDecisionNumbers, at_once
+from voicewell.session.transcript.voice_decision import Pooled, Vector, VoiceDecisionNumbers, at_once
 from voicewell.shared.desk_link import EnrolledVoice
 
 SEEDED_SECONDS = 10.0
 UPDATING_LINE = 0.63
-
-type _Vector = npt.NDArray[np.float64]
 
 
 class Voices:
@@ -192,7 +189,7 @@ class PooledVoice:
     def all_seconds(self) -> float:
         return sum(local.pooled.seconds for local in self.locals) + (0.0 if self.seed is None else self.seed.seconds)
 
-    def speech(self) -> _Vector | None:
+    def speech(self) -> Vector | None:
         return Pooled.together(local.pooled for local in self.locals).summed if self.locals else None
 
     def pooled(self, but: LocalSpeaker | None = None) -> Pooled | None:
@@ -222,5 +219,5 @@ def _compared(name: str) -> str:
     return name.strip().casefold()
 
 
-def _likeness(one: _Vector, other: _Vector) -> float:
+def _likeness(one: Vector, other: Vector) -> float:
     return float(one @ other / (np.linalg.norm(one) * np.linalg.norm(other)))

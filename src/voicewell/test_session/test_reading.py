@@ -139,13 +139,7 @@ class TestReading:
         overloaded = httpx2.Response(529, json={"type": "error"})
         whole = haikus_answer("tool_use", "좋은 아침입니다", input_tokens=1000, output_tokens=200)
         cut_off = haikus_answer("max_tokens", "시작", input_tokens=3000, output_tokens=64)
-        answers = iter([overloaded, whole, cut_off])
-        haiku = HaikuTranslator(
-            "a key",
-            SteppedClock(),
-            as_shipped().config.translation,
-            transport=httpx2.MockTransport(lambda _: next(answers)),
-        )
+        haiku = haiku_answering(overloaded, whole, cut_off)
         script = [Said("Ann", 1.0, "good morning everyone.", ROOM), Said("Ann", 9.0, "shall we start.", ROOM)]
         front_desk = FakeFrontDesk()
         async with a_session(script, translator=answering(haiku), front_desk=front_desk) as session:
@@ -160,6 +154,19 @@ class TestReading:
 
             haiku_told = front_desk.heard[-1].haiku
             assert (haiku_told.input_tokens, haiku_told.output_tokens) == (4000, 264)
+
+    @played
+    async def test_words_haiku_answered_unreadably_are_translated_with_those_said_next(self) -> None:
+        unreadable = haikus_answer("tool_use", None, input_tokens=1000, output_tokens=200)
+        whole = haikus_answer("tool_use", "좋은 아침입니다 시작할까요", input_tokens=1000, output_tokens=200)
+        script = [Said("Ann", 1.0, "good morning everyone. shall we start.", ROOM)]
+        async with a_session(script, translator=answering(haiku_answering(unreadable, whole))) as session:
+            host = await the_host(session, "eng_Latn")
+            reader = await a_guest(session, "kor_Hang")
+            await host.tap(sound_at(script, "host"))
+            await session.play_for(16)
+
+            assert shown(reader) == ["좋은 아침입니다 시작할까요"]
 
     @played
     async def test_english_is_read_with_capitals_and_punctuation_each_sentence_starting_with_a_capital(self) -> None:
@@ -245,7 +252,15 @@ def no_download(*_: object, **__: object) -> str:
     raise AssertionError("a session with people in it stopped to load a model")
 
 
-def haikus_answer(stop_reason: str, translation: str, *, input_tokens: int, output_tokens: int) -> httpx2.Response:
+def haiku_answering(*answers: httpx2.Response) -> HaikuTranslator:
+    coming = iter(answers)
+    transport = httpx2.MockTransport(lambda _: next(coming))
+    return HaikuTranslator("a key", SteppedClock(), as_shipped().config.translation, transport=transport)
+
+
+def haikus_answer(
+    stop_reason: str, translation: str | None, *, input_tokens: int, output_tokens: int
+) -> httpx2.Response:
     form = {"clauses": [{"last_word": 3, "translation": translation}]}
     return httpx2.Response(
         200,

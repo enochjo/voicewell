@@ -7,7 +7,7 @@ from concurrent.futures import ThreadPoolExecutor
 from itertools import chain
 from pathlib import Path, PurePath
 
-from lint.between_files import clashes
+from lint.between_files import clashes, same_names_in_a_folder
 from lint.decision_records import misdirections
 from lint.rules import is_test, refusals
 
@@ -21,8 +21,9 @@ def main() -> int:
     listed = _listed()
     paths = [path for path in listed if not _is_generated(path)]
     page = {path: (_TOP / path).read_text() for path in listed if path.is_relative_to(_PAGE)}
+    python = {path: (_TOP / path).read_text() for path in paths if path.suffix == ".py"}
     documents = {path: (_TOP / path).read_text() for path in listed if _guides(path)}
-    ours = (*_ours(paths), *clashes(page), *misdirections(documents, listed))
+    ours = (*_ours(paths), *clashes(page), *same_names_in_a_folder(python), *misdirections(documents, listed))
     with ThreadPoolExecutor() as pool:
         said = (*ours, *chain.from_iterable(pool.map(_said, _commands(paths))))
     print(*said or ("Every rule is kept.",), sep="\n")

@@ -1,4 +1,5 @@
 import json
+import logging
 
 import httpx2
 
@@ -11,6 +12,8 @@ from voicewell.session.bubbles.translator.anthropic import Anthropic, as_sent
 from voicewell.session.config import TranslationSection
 from voicewell.shared.clock import Clock
 from voicewell.shared.desk_link import HaikuUse
+
+log = logging.getLogger(__name__)
 
 FORM = "show_clauses"
 CLAUSES = {
@@ -63,13 +66,9 @@ class HaikuTranslator:
         if answered is None:
             return None
         try:
-            (form,) = (block["input"] for block in answered if block["type"] == "tool_use")
-            match form:
-                case {"clauses": [*clauses]}:
-                    return Translation(tuple(_clause(clause) for clause in clauses))
-                case _:
-                    return None
-        except (ValueError, KeyError, TypeError):
+            return _translation(answered)
+        except ValueError:
+            log.exception("Haiku's answer can't be read, so it gives no translation")
             return None
 
     def sent(self, request: ToTranslate) -> str:
@@ -100,12 +99,21 @@ def _filled_in(instructions: str, **codes: str) -> str:
     return instructions
 
 
+def _translation(answered: list[object]) -> Translation:
+    forms = [block for block in answered if isinstance(block, dict) and block.get("type") == "tool_use"]
+    match forms:
+        case [{"input": {"clauses": [*clauses]}}]:
+            return Translation(tuple(_clause(clause) for clause in clauses))
+        case _:
+            raise ValueError("it isn't one form that lists its clauses")
+
+
 def _clause(clause: object) -> Clause:
     match clause:
         case {"last_word": int(last_word), "translation": str(text)}:
             return Clause(last_word, " ".join(text.split()))
         case _:
-            raise TypeError(clause)
+            raise ValueError("a clause lacks its last word or its translation")
 
 
 def _request_in_words(request: ToTranslate) -> str:

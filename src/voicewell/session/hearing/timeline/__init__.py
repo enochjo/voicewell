@@ -53,10 +53,10 @@ class Beat:
 class Timeline:
     def __init__(self) -> None:
         self._clock_match = ClockMatch()
-        self._phones: dict[str, _Phone] = {}
+        self._phones: dict[str, _TimedPhone] = {}
 
     def tapped(self, phone: str, rate: int, own_clock: float, at: float) -> None:
-        timed = _Phone(_Converter(rate))
+        timed = _TimedPhone(_Converter(rate))
         self._phones[phone] = timed
         self._clock_match.tapped(phone, timed.audio, at, own_clock)
         self._start_hearing_placed()
@@ -129,7 +129,7 @@ class Timeline:
         self._let_go_once_heard(phone, timed)
         return window
 
-    def _let_go_once_heard(self, phone: str, timed: "_Phone") -> None:
+    def _let_go_once_heard(self, phone: str, timed: "_TimedPhone") -> None:
         assert timed.next_beat is not None, "a Phone that leaves is placed"
         if timed.left and not self.reached(phone, timed.next_beat):
             timed.audio.let_go()
@@ -139,7 +139,7 @@ class Timeline:
             if timed.next_beat is None and self._clock_match.placed(phone):
                 self._start_hearing(phone, timed)
 
-    def _start_hearing(self, phone: str, timed: "_Phone") -> None:
+    def _start_hearing(self, phone: str, timed: "_TimedPhone") -> None:
         heard_from = timed.audio.first
         first_window_ends = heard_from + (round(WINDOW_SECONDS * RATE) if heard_from else 1)
         beat = Beat.first_from(self._clock_match.time(phone, first_window_ends))
@@ -197,7 +197,7 @@ class _PhoneAudio:
 
 
 @dataclass
-class _Phone:
+class _TimedPhone:
     converter: "_Converter"
     audio: _PhoneAudio = field(default_factory=_PhoneAudio)
     left: bool = False
