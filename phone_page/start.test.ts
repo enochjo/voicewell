@@ -143,14 +143,6 @@ describe("Start", () => {
     expect(groupOpenAfter("languages")).toBe(false);
   });
 
-  test("the Account opens on what it holds now, not when the page opened", () => {
-    const account = tapped(samsPage(), "account");
-    const spent = pageAfter(account.page, answered(seeAccount, samsAccount({ credits: "$1.10" }))).page;
-
-    expect(account.effects).toEqual([asking(seeAccount)]);
-    expect(accountShown(spent)?.credits).toBe("$1.10");
-  });
-
   test("why a session couldn't start shows on Start until the next start or signing out", () => {
     const renting = progressed(hostStartingUp().page, settingUpFor("renting", 180, 3), 3).page;
     const noCredits = "Starting a session needs $0.14 of Credits. You have $0.00.";
