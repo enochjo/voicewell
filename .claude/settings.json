@@ -9,6 +9,15 @@
             "command": "uv run --project \"$CLAUDE_PROJECT_DIR\" --frozen --quiet python \"$CLAUDE_PROJECT_DIR\"/scripts/pictures_shown.py"
           }
         ]
+      },
+      {
+        "matcher": "Agent",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "[ \"$(uname)\" != Darwin ] || ! grep -Eq '\"isolation\": ?\"remote\"' || { echo 'isolation \"remote\" has run agents on this same computer without saying so. For the cloud, run scripts/cloud <brief file>. For a separate checkout here, use isolation \"worktree\".' >&2; exit 2; }"
+          }
+        ]
       }
     ]
   },

@@ -1,0 +1,18 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+source scripts/shared_shell/entry.sh
+match_lock_files
+
+[[ -s ${1:-} ]] || entry_refuses "Say what the cloud session should do: scripts/cloud <absolute path of a file with its brief>"
+brief="If \`uname\` says Darwin, stop and say so: this work belongs in the cloud.
+
+$(<"$1")"
+said=$(perl -e 'alarm 90; exec @ARGV' script -q /dev/null claude --cloud "$brief" </dev/null 2>&1) || failed=yes
+if [[ -n ${failed:-} || $said != *"View: https://claude.ai/code/session_"* ]]; then
+  entry_refuses "Claude Code gave no link to a new cloud session. In up to 90 seconds it said:
+$said"
+fi
+printf '%s\n' "$said"
+left=$(git status --short; git log --oneline HEAD --not --remotes)
+[[ -z $left ]] || printf 'It starts from GitHub, so it lacks what is only here:\n%s\n' "$left" >&2

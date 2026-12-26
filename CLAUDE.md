@@ -1,3 +1,7 @@
+## Where to work
+
+- On a Mac, do only what needs the simulated iPhone or the Keychain. Hand any other task to the cloud with `scripts/cloud <brief file>`.
+
 ## Linting
 
 - Run `scripts/lint` as you work, not only before a push. It takes seconds, and each line says how to mend what it found.
