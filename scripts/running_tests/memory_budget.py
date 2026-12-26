@@ -99,6 +99,12 @@ def a_run(command: str) -> Iterator[Reservation]:
                 entry.unlink()
 
 
+def other_checkouts_busy() -> list[str]:
+    _MACHINE_LEDGER.mkdir(parents=True, exist_ok=True)
+    with holding(_LEDGER_LOCK):
+        return sorted({held["checkout"] for held in _live(_MACHINE_LEDGER)} - {str(ROOT)})
+
+
 def _live(ledger: Path) -> list[Held]:
     live = []
     for entry in ledger.glob("*.json"):

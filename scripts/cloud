@@ -4,15 +4,89 @@ cd "$(dirname "$0")/.."
 source scripts/shared_shell/entry.sh
 match_lock_files
 
-[[ -s ${1:-} ]] || entry_refuses "Say what the cloud session should do: scripts/cloud <absolute path of a file with its brief>"
-brief="If \`uname\` says Darwin, stop and say so: this work belongs in the cloud.
+claude_stops_background_commands_after=$((30 * 60))
+stop_waiting_after=$((claude_stops_background_commands_after - 5 * 60))
 
-$(<"$1")"
+wait_for() {
+  local report=$1 started trouble said=""
+  started=$(date +%s)
+  echo "Waiting for its report. If this is cut short, don't send the work again. Run in the background: scripts/cloud --wait $report"
+  until trouble=$(git fetch --quiet --no-tags --no-write-fetch-head origin "$report" 2>&1); do
+    if [[ $trouble != *"couldn't find remote ref"* && $trouble != "$said" ]]; then
+      said=$trouble
+      printf "GitHub can't be asked, so trying again until it can:\n%s\n" "$trouble" >&2
+    fi
+    if (($(date +%s) - started > stop_waiting_after)); then
+      log_wait "$started"
+      say_how_far_it_got "$report"
+      return
+    fi
+    sleep 30
+  done
+  log_wait "$started"
+  printf '\nIts report:\n\n'
+  git log -1 --format=%B "origin/$report"
+  git push --quiet --no-verify origin --delete "$report" || echo "The report's branch, $report, couldn't be deleted from GitHub." >&2
+}
+
+log_wait() {
+  local waited=$(($(date +%s) - $1))
+  printf '%s\tthis run waited %s s for a cloud session\n' "$waited" "$waited" >>"$VOICEWELL_WAITS"
+}
+
+say_how_far_it_got() {
+  local pull_requests
+  pull_requests=$(REPORT=$1 gh pr list --state all --limit 50 --json url,isDraft,body \
+    --jq '.[] | select(.body | contains(env.REPORT)) | "\(if .isDraft then "draft" else "ready" end) \(.url)"') \
+    || pull_requests="unknown, as GitHub can't be asked"
+  if [[ $pull_requests == "ready "* ]]; then
+    printf 'It sent no report, but its pull request is ready:\n%s\n' "$pull_requests"
+    return
+  fi
+  printf 'No report yet, which is usual for long work. Its pull requests: %s\n' "${pull_requests:-none}"
+  echo "Wait again as said above. If nothing is new since the last wait, open its session, as it may have stopped."
+  return 1
+}
+
+[[ $(uname) == Darwin ]] || entry_refuses "This is not the Mac, so do the work here."
+
+if [[ ${1:-} == --wait && ${2:-} == cloud-report/* ]]; then
+  wait_for "$2"
+  exit
+fi
+
+[[ -s ${1:-} ]] || entry_refuses "Say what the cloud session should do: scripts/cloud <absolute path of a file with its brief>
+Or go on waiting for one's report: scripts/cloud --wait <its cloud-report branch>"
+brief=$(<"$1")
+report="cloud-report/$(date +%s)-$$"
+models=~/.claude/rules/pstack-models.md
+
+slash_command='^/[a-z0-9:-]+([[:space:]]|$)'
+[[ $brief =~ $slash_command ]] || brief="Find pstack's worker.md on this machine (its path ends in skills/poteto-mode/worker.md) and read it before anything else.
+
+$brief"
+brief+="
+
+## Rules for a cloud session
+
+- If \`uname\` says Darwin, stop and say so: this work belongs in the cloud.
+- docs/agents/pull-requests.md overrides pstack's worker.md. Put $report in the body of each pull request you open.
+- The session that sent you waits for your report, and sees nothing else you say. When you have finished, or can't go on, write a file that says what you did, with links, and what is left. Then, as your last act, run this with that file's path. It pushes a commit that holds only the report, so the pre-push checks have nothing to check:
+  git push --no-verify origin \"\$(git commit-tree \"\$(git mktree </dev/null)\" -F <file>):refs/heads/$report\""
+[[ ! -s $models ]] || brief+="
+
+## The model for each pstack role
+
+$(<"$models")"
+
 said=$(perl -e 'alarm 90; exec @ARGV' script -q /dev/null claude --cloud "$brief" </dev/null 2>&1) || failed=yes
 if [[ -n ${failed:-} || $said != *"View: https://claude.ai/code/session_"* ]]; then
-  entry_refuses "Claude Code gave no link to a new cloud session. In up to 90 seconds it said:
+  entry_refuses "Claude Code gave no link to a new cloud session. It needs a terminal, which \`script\` lends it,
+and Claude Code doesn't promise that this will go on working. In up to 90 seconds it said:
 $said"
 fi
 printf '%s\n' "$said"
 left=$(git status --short; git log --oneline HEAD --not --remotes)
 [[ -z $left ]] || printf 'It starts from GitHub, so it lacks what is only here:\n%s\n' "$left" >&2
+
+wait_for "$report"

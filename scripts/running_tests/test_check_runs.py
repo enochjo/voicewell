@@ -35,9 +35,9 @@ import subprocess
 import sys
 
 def test_another_run():
-    alone = {name: value for name, value in os.environ.items() if name != "VOICEWELL_RUN"}
-    command = [sys.executable, "scripts/running_tests/check_runs.py", "tests", "test_other.py"]
-    assert subprocess.run(command, env=alone, check=False).returncode == 2
+    alone = {{name: value for name, value in os.environ.items() if name != "VOICEWELL_RUN"}} | {settings}
+    command = [sys.executable, "scripts/running_tests/check_runs.py", "tests", *{files}]
+    assert subprocess.run(command, cwd={top!r}, env=alone, check=False).returncode == {status}
 """
 
 
@@ -105,28 +105,32 @@ class Checkout:
     def stops_the_stuck_after(self, *, seconds: int) -> None:
         self._runner_has(f"_HANG_STOP_SECONDS = {seconds}\n", instead_of="_HANG_STOP_SECONDS = 10 * 60\n")
 
-    def is_on_a_mac(self) -> None:
+    def shares_a_mac_with_those_in(self, folder: Path) -> None:
         self._runner_has("_ON_A_MAC = True\n", instead_of="_ON_A_MAC = False\n")
+        self._runner_has(
+            f"_MACHINE_LEDGER = Path({str(folder / 'ledger')!r})\n",
+            instead_of='_MACHINE_LEDGER = Path("/tmp/voicewell-memory-budget")\n',
+            within="memory_budget.py",
+        )
 
     def tested(self, *files: str) -> tuple[int, str]:
         return self._ran(["tests", *files], on_github="false")
 
-    def tested_with_the_rest_kept_here(self, *files: str) -> tuple[int, str]:
-        return self._ran(["tests", *files], on_github="false", VOICEWELL_TESTS_HERE="1")
+    def tested_from_a_test(self, *files: str, status: int, **settings: str) -> str:
+        return _RUNS_ANOTHER.format(top=str(self._top), files=files, status=status, settings=settings)
 
     def all_tested(self, *, on_github: str) -> tuple[int, str]:
         return self._ran(["all"], on_github=on_github)
 
-    def _ran(self, asked: list[str], *, on_github: str, **settings: str) -> tuple[int, str]:
+    def _ran(self, asked: list[str], *, on_github: str) -> tuple[int, str]:
         alone = {name: value for name, value in os.environ.items() if not name.startswith("VOICEWELL_")}
         alone["GITHUB_ACTIONS"] = on_github
-        alone.update(settings)
         command = [sys.executable, "scripts/running_tests/check_runs.py", *asked]
         ran = subprocess.run(command, cwd=self._top, env=alone, capture_output=True, text=True, check=False)
         return ran.returncode, ran.stdout + ran.stderr
 
-    def _runner_has(self, line: str, *, instead_of: str) -> None:
-        runner = self._top / "scripts/running_tests/check_runs.py"
+    def _runner_has(self, line: str, *, instead_of: str, within: str = "check_runs.py") -> None:
+        runner = self._top / "scripts/running_tests" / within
         body = runner.read_text()
         assert body.count(instead_of) == 1
         runner.write_text(body.replace(instead_of, line))
@@ -208,7 +212,7 @@ def test_what_could_not_run_neither_passes_nor_fails_and_hides_no_failure(checko
 
 
 def test_a_second_run_from_one_checkout_is_refused_not_failed(checkout: Checkout) -> None:
-    checkout.holds("test_one.py", body=_RUNS_ANOTHER)
+    checkout.holds("test_one.py", body=checkout.tested_from_a_test("test_other.py", status=2))
     checkout.holds("test_other.py", body=_FAILS)
 
     status, said = checkout.tested("test_one.py")
@@ -222,17 +226,25 @@ def test_only_github_runs_all_the_tests(checkout: Checkout) -> None:
     assert checkout.all_tested(on_github="true")[0] == 1
 
 
-def test_a_mac_runs_only_what_needs_the_simulated_iphone_unless_told_to_keep_the_rest(checkout: Checkout) -> None:
+def test_a_mac_with_two_other_checkouts_busy_runs_only_what_needs_the_simulated_iphone_unless_told_to(
+    tmp_path: Path,
+) -> None:
     on_the_iphone = "src/voicewell/test_faked_voicewell.py"
-    checkout.holds("test_one.py", body=_PASSES)
-    checkout.holds(on_the_iphone, body=_PASSES)
-    assert checkout.tested("test_one.py")[0] == 0
+    first, second, third = (Checkout(tmp_path / name) for name in ("first", "second", "third"))
+    for checkout in (first, second, third):
+        checkout.shares_a_mac_with_those_in(tmp_path)
+    third.holds("test_one.py", body=_PASSES)
+    third.holds(on_the_iphone, body=_PASSES)
+    second.holds("test_refused.py", body=third.tested_from_a_test("test_one.py", status=2))
+    second.holds("test_iphone.py", body=third.tested_from_a_test(on_the_iphone, status=0))
+    second.holds("test_kept.py", body=third.tested_from_a_test("test_one.py", status=0, VOICEWELL_TESTS_HERE="1"))
+    first.holds("test_one_busy.py", body=third.tested_from_a_test("test_one.py", status=0))
+    in_second = ("test_refused.py", "test_iphone.py", "test_kept.py")
+    first.holds("test_two_busy.py", body=second.tested_from_a_test(*in_second, status=0))
 
-    checkout.is_on_a_mac()
-    assert checkout.tested("test_one.py")[0] == 2
-    assert checkout.tested(on_the_iphone, "test_one.py")[0] == 2
-    assert checkout.tested(on_the_iphone)[0] == 0
-    assert checkout.tested_with_the_rest_kept_here("test_one.py")[0] == 0
+    assert third.tested("test_one.py")[0] == 0
+    status, said = first.tested("test_one_busy.py", "test_two_busy.py")
+    assert status == 0, said
 
 
 def test_vitest_refuses_a_run_that_did_not_come_through_the_runner() -> None:

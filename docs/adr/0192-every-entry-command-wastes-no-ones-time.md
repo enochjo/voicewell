@@ -4,6 +4,6 @@ Agents working in parallel worktrees on one 8 GB Mac spent most of the #1119 run
 
 A run that is refused, or an iPhone that won't start, couldn't run, which is never taken for broken code. A test that fails and then passes on the same code is called unreliable. No test is retried by itself, which would hide that, or downloads a model, as a download that fails says nothing of the code.
 
-Runs share half of the machine's memory. A run alone always starts.
+Runs share half of the machine's memory. A run alone always starts. On a Mac, tests that need no iPhone are refused while two other checkouts are busy, whatever memory those hold, as its log shows tests slowing once several run.
 
 We rejected setting up as a step of its own, which instructions forget; one exclusive turn per run, as memory is what is scarce, not turns; and a record of what already passed, worth its upkeep only while whole runs are repeated.

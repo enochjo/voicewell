@@ -15,7 +15,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "[ \"$(uname)\" != Darwin ] || ! grep -Eq '\"isolation\": ?\"remote\"' || { echo 'isolation \"remote\" has run agents on this same computer without saying so. For the cloud, run scripts/cloud <brief file>. For a separate checkout here, use isolation \"worktree\".' >&2; exit 2; }"
+            "command": "[ \"$(uname)\" != Darwin ] || ! grep -Eq '\"isolation\": ?\"remote\"' || { echo 'isolation \"remote\" has run agents on this same computer without saying so. For the cloud, run scripts/cloud <brief file>. For a separate checkout here, use isolation \"worktree\". Remove this hook once \"remote\" runs in the cloud.' >&2; exit 2; }"
           }
         ]
       }

@@ -1,6 +1,6 @@
 ## Where to work
 
-- Hand all tasks to the cloud with `scripts/cloud <brief file>` unless simulated iPhone is needed.
+- Work here. Send long, well-defined subagent tasks that don't need this Mac to the cloud with `scripts/cloud <brief file>`, in the background.
 
 ## Linting
 

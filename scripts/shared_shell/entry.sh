@@ -14,7 +14,7 @@ trap 'entry_ends $?' EXIT
 entry_ends() {
   local status=$1 waited outcome log
   [[ -z $entry_setup_since ]] || entry_setup_ends
-  waited=$(awk -F '\t' '{ s += $1 } END { printf "%.2f", s }' "$VOICEWELL_WAITS")
+  waited=$(entry_waited)
   cut -f 2 "$VOICEWELL_WAITS"
   rm -f "$VOICEWELL_WAITS"
   outcome="failed (exit $status)"
@@ -29,10 +29,13 @@ entry_ends() {
   exit "$status"
 }
 
+entry_waited() { awk -F '\t' '{ s += $1 } END { printf "%.2f", s }' "$VOICEWELL_WAITS"; }
+
 entry_setup_begins() { entry_setup_since=$(entry_now); }
 
 entry_setup_ends() {
-  entry_setup=$(awk -v t="$entry_setup" -v s="$entry_setup_since" -v e="$(entry_now)" 'BEGIN { printf "%.2f", t + e - s }')
+  entry_setup=$(awk -v t="$entry_setup" -v s="$entry_setup_since" -v e="$(entry_now)" -v w="$(entry_waited)" \
+    'BEGIN { printf "%.2f", t + e - s - w }')
   entry_setup_since=""
 }
 
@@ -45,17 +48,10 @@ match_lock_files() {
   if [[ ${VOICEWELL_LIBRARIES_MATCHED:-} != "$checkout" ]]; then
     uv sync --locked --quiet \
       || entry_refuses "Python's libraries can't be installed from uv.lock; if it needs updating, run uv lock."
-    if ! uv run --locked python -c '
-import json, sys
-wanted = json.load(open("package-lock.json"))["packages"]
-installed = json.load(open("node_modules/.package-lock.json"))["packages"]
-sys.exit(any(wanted.get(path) != entry for path, entry in installed.items())
-         or any(path and path not in installed and not entry.get("optional") for path, entry in wanted.items()))
-' 2>/dev/null; then
-      uv run --locked npm ci --prefer-offline --no-audit --no-fund --loglevel=error >&2 \
-        || entry_refuses "The Phone page's libraries can't be installed from package-lock.json; if it differs from
+    uv run --locked python scripts/shared_shell/npm_libraries.py \
+      "$(git rev-parse --absolute-git-dir)/voicewell-install.lock" \
+      || entry_refuses "The Phone page's libraries can't be installed from package-lock.json; if it differs from
 package.json, run uv run npm install."
-    fi
     export VOICEWELL_LIBRARIES_MATCHED=$checkout
   fi
   entry_setup_ends

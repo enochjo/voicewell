@@ -10,7 +10,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from checkout import ROOT, SEAM_TEST, kept_files
-from memory_budget import a_run, started_as
+from memory_budget import a_run, other_checkouts_busy, started_as
 from results import COULDNT_RUN, RESULTS_SETTING, Result, code_now, keep_and_find_unreliable, read
 
 from voicewell.shared.clock.adapter import SystemClock
@@ -20,6 +20,7 @@ _STOP_GRACE_SECONDS = 30
 
 _ON_THE_IPHONE = "src/voicewell/test_faked_voicewell.py"
 _ON_A_MAC = sys.platform == "darwin"
+_MOST_OTHER_CHECKOUTS_BUSY = 1
 _KEPT_HERE_SETTING = "VOICEWELL_TESTS_HERE"
 
 _VITEST = str(ROOT / "node_modules/.bin/vitest")
@@ -134,13 +135,14 @@ def _what_can_be_named(files: list[str]) -> str:
     )
 
 
-def _refuse_what_belongs_in_the_cloud(picks: dict[str, Picked]) -> None:
-    elsewhere = [file for file in picks if file != _ON_THE_IPHONE]
-    if elsewhere and _ON_A_MAC and not os.environ.get(_KEPT_HERE_SETTING):
+def _refuse_on_a_crowded_mac(picks: dict[str, Picked], busy: list[str]) -> None:
+    need_no_iphone = any(file != _ON_THE_IPHONE for file in picks)
+    crowded = _ON_A_MAC and len(busy) > _MOST_OTHER_CHECKOUTS_BUSY
+    if need_no_iphone and crowded and not os.environ.get(_KEPT_HERE_SETTING):
         raise Refused(
-            f"On a Mac, only tests on the simulated iPhone run. These don't need it: {', '.join(elsewhere)}.\n"
-            "Commit and push what the task needs, then hand it to the cloud: scripts/cloud <brief file>\n"
-            f"If the task itself needs this Mac, put {_KEPT_HERE_SETTING}=1 before the command."
+            f"Tests slow down on this Mac when several checkouts test at once, and these are busy: {', '.join(busy)}.\n"
+            "Try again once one ends. Or commit and push, then hand the task to the cloud: scripts/cloud <brief file>\n"
+            f"If it can't wait and needs this Mac, put {_KEPT_HERE_SETTING}=1 before the command."
         )
 
 
@@ -250,10 +252,11 @@ if __name__ == "__main__":
             with a_run(started_as()):
                 sys.exit(_run({file: WholeFile() for file in _test_files() if file != _ON_THE_IPHONE}))
         case ["tests", *names]:
+            busy = other_checkouts_busy()
             with a_run(started_as()):
                 try:
                     picks = _picked(names)
-                    _refuse_what_belongs_in_the_cloud(picks)
+                    _refuse_on_a_crowded_mac(picks, busy)
                 except Refused as refused:
                     print(refused, file=sys.stderr)
                     sys.exit(2)
