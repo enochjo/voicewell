@@ -46,6 +46,10 @@ _PLANTED: Mapping[str, tuple[str, str]] = {
     "src/voicewell/session/planted_any.py": ("from typing import Any\n\n_PLANTED: Any = 1\n", "explicit-any"),
     "src/voicewell/session/planted_class.py": (f"class Planted:\n{_SEVENTEEN}\n", "too-many-public-methods"),
     "src/voicewell/session/planted_exec.py": ('exec("1")\n', "exec-builtin"),
+    "src/voicewell/front_desk/planted_random.py": (
+        "import random\n\n_PLANTED = random.random()\n",
+        "suspicious-non-cryptographic-random-usage",
+    ),
     f"{PAGE}/start/planted_inputs.ts": (
         "export const planted = (a: number, b: string, c: boolean, d: null) => [a, b, c, d];\n",
         "useMaxParams",

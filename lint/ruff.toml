@@ -11,9 +11,6 @@ ignore = [
     "assert",
     "avoidable-escaped-quote",
     "f-string-in-exception",
-    "hardcoded-bind-all-interfaces",
-    "hardcoded-password-string",
-    "hardcoded-temp-file",
     "implicit-namespace-package",
     "import-outside-top-level",
     "line-too-long",
@@ -30,13 +27,7 @@ ignore = [
     "reimplemented-starmap",
     "start-process-with-partial-path",
     "subprocess-without-shell-equals-true",
-    "suspicious-eval-usage",
-    "suspicious-non-cryptographic-random-usage",
-    "suspicious-pickle-import",
-    "suspicious-pickle-usage",
     "suspicious-subprocess-import",
-    "suspicious-xml-element-tree-usage",
-    "suspicious-xml-etree-import",
 ]
 
 [lint.mccabe]
@@ -90,3 +81,14 @@ check-typed-exception = true
 "test_*.py" = ["too-many-public-methods"]
 "fake.py" = ["too-many-public-methods"]
 "scripts/checks/saved_tables.py" = ["hardcoded-sql-expression"]
+"scripts/checks/saved_records.py" = ["suspicious-eval-usage"]
+"scripts/running_tests/memory_budget.py" = ["hardcoded-temp-file"]
+"src/voicewell/benchmark/stored_outputs/transcripts.py" = ["suspicious-pickle-import", "suspicious-pickle-usage"]
+"src/voicewell/benchmark/test_set/meetings.py" = ["suspicious-xml-element-tree-usage", "suspicious-xml-etree-import"]
+"src/voicewell/faked_voicewell/iphone/__init__.py" = ["hardcoded-temp-file"]
+"src/voicewell/faked_voicewell/someone.py" = ["hardcoded-password-string"]
+"src/voicewell/front_desk/main.py" = ["hardcoded-bind-all-interfaces"]
+"src/voicewell/front_desk/trials/__main__.py" = ["suspicious-non-cryptographic-random-usage"]
+"src/voicewell/front_desk/trials/luck.py" = ["suspicious-non-cryptographic-random-usage"]
+"src/voicewell/session/main.py" = ["hardcoded-bind-all-interfaces"]
+"src/voicewell/test_front_desk/test_suppliers.py" = ["hardcoded-password-string"]

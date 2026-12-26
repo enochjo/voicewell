@@ -31,7 +31,7 @@ _ACCEPTED: Mapping[tuple[str, str], str] = {
     (
         "lint/ruff.toml",
         "[lint.per-file-ignores]",
-    ): "the real clock reads the time, a test or fake offers many names, and a query can't take the name of a table",
+    ): "each file named there does the one job its rule is about, or only looks as if it breaks it",
     ("lint/mypy.ini", "ignore_missing_imports = True"): "each library named above it publishes no types",
     (
         "lint/biome-settings.json",
