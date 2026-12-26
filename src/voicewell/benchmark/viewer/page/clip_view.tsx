@@ -34,13 +34,11 @@ export function ClipView({
       player.seek(to.moment);
     }
   };
-  const now = shown.toReference(player.moment);
-  const scrub = (at: number) => player.seek(shown.fromReference(at));
   const [picked, setPicked] = useState<{ readonly key: string; readonly error: ShownError | null } | null>(null);
   const selected = picked?.error === error ? picked.key : null;
   const select = (key: string, at: number) => {
     setPicked({ key, error });
-    scrub(at);
+    player.seek(at);
   };
   const colourOf = (speaker: string | undefined) => speakerColour(shown.speakers, speaker);
   return (
@@ -79,19 +77,19 @@ export function ClipView({
           <Timeline
             timeline={shown.timeline(player.heard.name)}
             colourOf={colourOf}
-            now={now}
+            now={player.moment}
             playing={player.playing}
             selected={selected}
             select={select}
-            scrub={scrub}
+            scrub={player.seek}
             picked={picked}
           />
         </>
       }
       currentTime={
         <CurrentTimePanel
-          panel={shown.currentTime(player.heard.name, now)}
-          now={now}
+          panel={shown.currentTime(player.heard.name, player.moment)}
+          now={player.moment}
           colourOf={colourOf}
           selected={selected}
           select={select}

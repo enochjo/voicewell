@@ -91,9 +91,9 @@ def _take_back(desk: FrontDesk, words: argparse.Namespace) -> str:
 def _sessions(desk: FrontDesk, _words: argparse.Namespace) -> str:
     emails = {account.id: account.email for account in desk.accounts.every()}
     return f"At most {desk.sessions.cap} sessions may be starting or live at once.\n" + "".join(
-        f"Session {session.number}: {session.group_name}, hosted by {emails[session.host]}, started "
+        f"Session {session.number}: {session.group.name}, hosted by {emails[session.host]}, started "
         f"{_minute(session.started_at)}.\n"
-        for session in desk.sessions.live()
+        for session in desk.sessions.on_the_way_or_live()
     )
 
 

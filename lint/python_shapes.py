@@ -1,11 +1,14 @@
 import ast
+import itertools
 import re
 import unicodedata
 from collections.abc import Collection, Iterator, Mapping
 from pathlib import PurePath
 
 _CONSTANT = re.compile(r"[A-Z][A-Z\d_]*")
+_MODULE_IN_A_SCRIPT = re.compile(r"\b(?:from|import)\s+([\w.]+)|\b(\w+(?:\.\w+)+)")
 _WORD = re.compile(r"\w+")
+_ITS_OWN_LOGGER = "logging.getLogger(__name__)"
 _CALLED_BY_NAME = {"main", "MEMORY_MB"}
 _LENGTHS_OF_TIME = ("_WITHIN", "_AFTER", "_EVERY", "_FOR")
 _STANDS_IN = {"adapter.py", "fake.py", "replay.py", "stepped.py"}
@@ -47,11 +50,13 @@ def _constants(tree: ast.Module) -> Iterator[tuple[str, int, ast.expr]]:
 def _names_only_their_own_file_uses(
     offering: Mapping[PurePath, ast.Module], *, trees: Mapping[PurePath, ast.Module], others: Mapping[PurePath, str]
 ) -> Iterator[str]:
-    said = {word for body in others.values() for word in _WORD.findall(body)}
     used = {name for tree in trees.values() for name in _names_taken_from_others(tree)}
+    for body in others.values():
+        modules = {one or other for one, other in _MODULE_IN_A_SCRIPT.findall(body)}
+        used.update(itertools.product(modules, _WORD.findall(body)))
     for path, tree in offering.items():
         for name, line in _offered(tree):
-            if name not in said and used.isdisjoint((module, name) for module in _ways_to_import(path)):
+            if used.isdisjoint((module, name) for module in _ways_to_import(path)):
                 yield f"{path}:{line}: hidden: No other file uses {name}. Name it _{name}"
 
 
@@ -65,6 +70,8 @@ def _offered(tree: ast.Module) -> Iterator[tuple[str, int]]:
         match node:
             case ast.FunctionDef(name=name) | ast.AsyncFunctionDef(name=name) | ast.AnnAssign(target=ast.Name(id=name)):
                 named = [name]
+            case ast.Assign(value=value) if ast.unparse(value) == _ITS_OWN_LOGGER:
+                named = []
             case ast.Assign(targets=targets):
                 named = [each.id for target in targets for each in ast.walk(target) if isinstance(each, ast.Name)]
             case _:

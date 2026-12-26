@@ -1,21 +1,21 @@
 import type { OnItsWay, Ready, SessionOver, StartFailed } from "../wire/front_desk_asks";
 import type { LetIn } from "../wire/session_messages";
 import { nothingSaid } from "./conversation";
-import { endedLine, lettingGoOf } from "./ending";
+import { ENDED_LINE, lettingGoOf } from "./ending";
 import {
   type AnswerHandlers,
   ASKED_AGAIN_AFTER,
   type AskEffect,
   asking,
   SILENT_AFTER,
-  stillUnreached,
-  unreached,
+  STILL_UNREACHED,
+  UNREACHED,
 } from "./front_desk";
 import type { Connection, JoiningHappening } from "./happening";
 import { type PageHeld, pageIn } from "./held";
 import { invitedBy } from "./invitation";
 import { forgetting, type Kept, keeping } from "./kept";
-import { chooseFirst, chosen, speaking, spokenOn } from "./languages";
+import { CHOOSE_FIRST, chosen, speaking, spokenOn } from "./languages";
 import { menuShut } from "./menu";
 import { joined, micWanted, whereSoundGoes } from "./mic";
 import { hasJoined, type Invited, type Place, type PlaceOf, type StartingUp } from "./place";
@@ -78,9 +78,9 @@ export const joiningAnswers: AnswerHandlers<"start_session" | "follow_start", Pl
         return { place: waiting.place, effects: [keeping({ key }), ...waiting.effects] };
       }
       case "all_rooms_busy":
-        return { place: atStart(speaks, allRoomsBusy), effects: [forgetting(host_key)] };
+        return { place: atStart(speaks, ALL_ROOMS_BUSY), effects: [forgetting(host_key)] };
       case "not_a_member":
-        return { place: atStart(speaks, notAMember), effects: [forgetting(host_key)] };
+        return { place: atStart(speaks, NOT_A_MEMBER), effects: [forgetting(host_key)] };
       case "signed_out":
         return { place: atStart(speaks), effects: [forgetting(host_key)] };
     }
@@ -104,9 +104,9 @@ export const joiningAnswers: AnswerHandlers<"start_session" | "follow_start", Pl
   },
 };
 
-const allRoomsBusy = "Every computer is busy. Try again in a few minutes.";
+const ALL_ROOMS_BUSY = "Every computer is busy. Try again in a few minutes.";
 
-const notAMember = "You're no longer a Member of that Group. Start with another.";
+const NOT_A_MEMBER = "You're no longer a Member of that Group. Start with another.";
 
 export function opened(address: string, speaks: string | null, key: Kept["key"]): Step {
   const guestKey = invitedBy(address);
@@ -157,9 +157,9 @@ function overUnseen(place: StartingUp, answer: StartFailed | SessionOver): Place
     return atStart(speaks, answer.why);
   }
   if (session === "start_tap") {
-    return atStart(speaks, unreached);
+    return atStart(speaks, UNREACHED);
   }
-  return atStart(speaks, lost === null ? null : endedLine);
+  return atStart(speaks, lost === null ? null : ENDED_LINE);
 }
 
 function sentIn(place: StartingUp, { session, address }: Ready): Step {
@@ -222,7 +222,7 @@ function invitedShown(place: Place): InvitedShown | null {
     group: session.group_name,
     speaks: spokenOn(place.speaks),
     choosing: invited.choosing,
-    line: place.speaks === null ? chooseFirst : whereSoundGoes(session.hosting),
+    line: place.speaks === null ? CHOOSE_FIRST : whereSoundGoes(session.hosting),
     ready: place.speaks !== null,
   };
 }
@@ -251,7 +251,7 @@ function unansweredShown(place: Place): { readonly line: string | null } | null 
   if (!waits || startWaitedOn(place) || invitedShown(place) !== null) {
     return null;
   }
-  return { line: place.kind === "starting_up" && place.silent ? stillUnreached : null };
+  return { line: place.kind === "starting_up" && place.silent ? STILL_UNREACHED : null };
 }
 
 function assertInvited(

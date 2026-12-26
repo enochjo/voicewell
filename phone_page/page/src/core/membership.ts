@@ -1,4 +1,4 @@
-import { type AnswerHandlers, type AnswerTo, asking, unreached } from "./front_desk";
+import { type AnswerHandlers, type AnswerTo, asking, UNREACHED } from "./front_desk";
 import type { MembershipHappening } from "./happening";
 import { type PageHeld, pageIn, placeIn } from "./held";
 import type { Membership, Place } from "./place";
@@ -9,9 +9,6 @@ export const membershipHandlers: Handlers<MembershipHappening> = {
   become_member_tapped: (place, _, signIn) => {
     if (place.kind !== "in_session" || signIn.kind !== "signed_in") {
       throw new Error(`The page got a happening for Become a Member while showing ${place.kind}, ${signIn.kind}`);
-    }
-    if (place.membership === null || !mayAsk(place.membership)) {
-      return unchanged(place);
     }
     return {
       place: { ...place, membership: { kind: "asking" } },
@@ -30,7 +27,7 @@ export const membershipAnswers: AnswerHandlers<"become_a_member", Place, Step> =
 function afterAsked(answer: AnswerTo<"become_a_member"> | null): Membership {
   switch (answer?.kind) {
     case undefined:
-      return { kind: "refused", why: unreached };
+      return { kind: "refused", why: UNREACHED };
     case "membership_refused":
       return { kind: "refused", why: answer.why };
     case "became_a_member":

@@ -13,7 +13,6 @@ __all__ = [
     "LEFT_OUT_FOR",
     "LONGEST_RUN",
     "SESSIONS",
-    "AnswerLost",
     "Card",
     "GpuJob",
     "GpuState",
@@ -33,26 +32,22 @@ ENDS_ITSELF_AFTER = LONGEST_RUN - timedelta(minutes=5)
 LEFT_OUT_FOR = timedelta(minutes=2)
 
 _PRICE_LIMIT = Decimal("1.00")
+_MEMORY_GB = 16
 _MAKER = "NVIDIA"
 _ASKED_AGAIN_AFTER = timedelta(seconds=30)
+_LOOKED_FOR_EVERY = timedelta(seconds=10)
 
 
 @dataclass(frozen=True)
 class GpuJob:
     name: str
-    memory_gb: int
     start_script: str
-    settings: Callable[[Card], Mapping[str, str]]
+    settings: Mapping[str, str]
 
 
 @dataclass(frozen=True)
 class NoGpu:
-    why: str
-
-
-@dataclass(frozen=True)
-class AnswerLost:
-    pass
+    why: str | None
 
 
 class Gpus:
@@ -60,7 +55,7 @@ class Gpus:
         self._runpod = runpod
         self._clock = clock
 
-    async def rent(self, job: GpuJob, why_not: Callable[[Card], str | None]) -> RentedGpu | NoGpu | AnswerLost:
+    async def rent(self, job: GpuJob, why_not: Callable[[Card], str | None]) -> RentedGpu | NoGpu:
         try:
             cards = await self._runpod.cards()
         except RunPodFailed:
@@ -69,23 +64,35 @@ class Gpus:
         allowed = [
             card
             for card in cards
-            if card.dollars_per_hour <= _PRICE_LIMIT and card.memory_gb >= job.memory_gb and card.maker == _MAKER
+            if card.dollars_per_hour <= _PRICE_LIMIT and card.memory_gb >= _MEMORY_GB and card.maker == _MAKER
         ]
         for card in sorted(allowed, key=lambda card: card.dollars_per_hour):
             if (why := why_not(card)) is not None:
                 return NoGpu(why)
             now = self._clock.now()
             try:
-                gpu = await self._runpod.rent(job.name, card, job.start_script, job.settings(card), now + LONGEST_RUN)
+                gpu = await self._runpod.rent(job.name, card, job.start_script, job.settings, now + LONGEST_RUN)
             except Refused:
                 log.exception("RunPod refused to rent a GPU for %s", job.name)
                 return NoGpu("No GPU could be rented right now.")
             except RunPodFailed:
                 log.exception("RunPod didn't say whether it rented a GPU for %s", job.name)
-                return AnswerLost()
+                return await self.found(job.name)
             if gpu is not None:
                 return RentedGpu(gpu, job.name, GpuState.WAITING, card.name, card.dollars_per_hour, now)
         return NoGpu("No GPU is free right now.")
+
+    async def found(self, name: str) -> RentedGpu | NoGpu:
+        until = self._clock.now() + LEFT_OUT_FOR
+        while True:
+            try:
+                if (gpu := await self.named(name)) is not None:
+                    return gpu
+            except RunPodFailed:
+                log.exception("RunPod didn't say whether %s is rented; it is asked again", name)
+            if self._clock.now() >= until:
+                return NoGpu(None)
+            await self._clock.sleep(_LOOKED_FOR_EVERY.total_seconds())
 
     async def named(self, name: str) -> RentedGpu | None:
         return next((gpu for gpu in await self._runpod.rented() if gpu.name == name), None)

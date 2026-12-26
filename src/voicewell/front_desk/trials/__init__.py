@@ -22,7 +22,7 @@ class _Unexpected(logging.Handler):
     @override
     def emit(self, record: logging.LogRecord) -> None:
         failed = record.exc_info[1] if record.exc_info else None
-        if not isinstance(failed, RunPodFailed | ConnectionError | httpx2.TransportError):
+        if not isinstance(failed, RunPodFailed | httpx2.TransportError):
             self._story.faults.append(f"{record.name} logged: {self.format(record)}")
 
 

@@ -30,7 +30,7 @@ class DeskJobs[Session](Protocol):
 
     def may_have_the_code(self, session: Session) -> bool: ...
 
-    def heard_from(self, session: Session, now: SessionNow) -> Orders: ...
+    def heard_from(self, session: Session, now: SessionNow) -> Orders | None: ...
 
     def voices(self, session: Session) -> tuple[KeptVoice, ...]: ...
 
@@ -38,16 +38,6 @@ class DeskJobs[Session](Protocol):
 
 
 def desk_end[Session](jobs: DeskJobs[Session], code: bytes) -> list[BaseRoute]:
-
-    def answer(session: Session, said: FromSession) -> Orders | VoicesKept | KeptVoice | VoiceForgotten:
-        match said:
-            case SessionNow():
-                return jobs.heard_from(session, said)
-            case ReadVoices():
-                return VoicesKept(jobs.voices(session))
-            case KeepVoice() | ForgetVoice():
-                return jobs.change_voice(session, said)
-
     async def answered(request: Request) -> Response:
         session = jobs.carrying(secret_carried(request.headers))
         if session is None:
@@ -57,7 +47,10 @@ def desk_end[Session](jobs: DeskJobs[Session], code: bytes) -> list[BaseRoute]:
         except ValueError:
             log.exception("A session said something unreadable")
             return Response(status_code=400)
-        return Response(written(answer(session, said)), media_type="application/json")
+        answer = _answer(jobs, session, said)
+        if answer is None:
+            return Response(status_code=503)
+        return Response(written(answer), media_type="application/json")
 
     async def hand_out_the_code(request: Request) -> Response:
         session = jobs.carrying(secret_carried(request.headers))
@@ -69,3 +62,15 @@ def desk_end[Session](jobs: DeskJobs[Session], code: bytes) -> list[BaseRoute]:
         Route(SESSION_PATH, answered, methods=["POST"]),
         Route(CODE_PATH, hand_out_the_code),
     ]
+
+
+def _answer[Session](
+    jobs: DeskJobs[Session], session: Session, said: FromSession
+) -> Orders | VoicesKept | KeptVoice | VoiceForgotten | None:
+    match said:
+        case SessionNow():
+            return jobs.heard_from(session, said)
+        case ReadVoices():
+            return VoicesKept(jobs.voices(session))
+        case KeepVoice() | ForgetVoice():
+            return jobs.change_voice(session, said)

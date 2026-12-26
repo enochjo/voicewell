@@ -2,9 +2,17 @@
   "workspaces": {
     ".": { "entry": ["*.config.ts"], "project": ["*.ts"] },
     "phone_page/page": {
-      "entry": ["src/page.tsx!", "src/world/recorder_worklet.ts!"],
+      "entry": [
+        "src/page.tsx!",
+        "src/world/recorder_worklet.ts!",
+        "src/wire/front_desk_asks.ts!",
+        "src/wire/session_messages.ts!"
+      ],
       "project": ["src/**/*.{ts,tsx}!"]
     },
-    "src/voicewell/benchmark/viewer/page": { "entry": ["viewer.tsx!"], "project": ["**/*.{ts,tsx}!"] }
+    "src/voicewell/benchmark/viewer/page": {
+      "entry": ["viewer.tsx!", "viewer_file.ts!"],
+      "project": ["**/*.{ts,tsx}!"]
+    }
   }
 }

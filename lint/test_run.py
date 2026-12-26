@@ -48,6 +48,10 @@ _PLANTED = {
     "src/voicewell/session/planted_dead.py": ("def _planted() -> None: ...\n", "unused function"),
     "src/voicewell/shared/planted_alone.py": ("_PLANTED = 1\n", ": folders: "),
     "src/voicewell/test_planted.py": ("import voicewell.session.hearing\n", ": seams: "),
+    "src/voicewell/test_front_desk/test_planted.py": (
+        "import voicewell.test_front_desk.test_accounts\n",
+        "test_accounts is no interface",
+    ),
 }
 _COPIED = "\n".join(f"export const planted{number} = (a: number): number => a * {number} + a;" for number in range(20))
 _IMPORTS_ACROSS = "src/voicewell/session/planted_imports.py"

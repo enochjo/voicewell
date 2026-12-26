@@ -1,4 +1,4 @@
-import { clock, sessionAt } from "./session_clock";
+import { clock } from "./session_clock";
 import type { ViewedClip, ViewedError, ViewedRun } from "./viewed_run";
 
 export type Status = ViewedError["status"];
@@ -10,7 +10,6 @@ export function statusesOf(run: ViewedRun): readonly Status[] {
 
 export interface ShownError {
   readonly error: ViewedError;
-  readonly at: number;
   readonly where: string;
   readonly text: string;
 }
@@ -36,7 +35,7 @@ export const atClip = (clip: ViewedClip): Standing => ({
 export const atError = (shown: ShownError): Standing => ({
   clip: shown.error.clip,
   error: shown,
-  moment: shown.at,
+  moment: shown.error.at,
   reading: shown.error.english_name !== null,
   unfolded: shown.error.error,
 });
@@ -52,25 +51,23 @@ export function clipsByCondition(
 
 function listed(error: ViewedError): ShownError {
   const text = `${error.said} → ${shownText((error.status === "fixed" ? error.last_run : error.this_run) ?? "")}`;
-  const at = sessionAt(error.clip.phones[0], error.english_name === null ? error.from_s : error.to_s);
-  return { error, at, where: `${error.clip.name} · ${clock(at)}`, text };
+  return { error, where: `${error.clip.name} · ${clock(error.at)}`, text };
 }
 
 function shownText(shown: string): string {
   return shown === "" ? "nothing" : shown;
 }
 
-const asListed = (one: ShownError, other: ShownError) =>
-  STATUSES.indexOf(one.error.status) - STATUSES.indexOf(other.error.status) || one.at - other.at;
-
 export function errorsByKind(
   run: ViewedRun,
   showing: ReadonlySet<Status>,
 ): readonly { readonly kind: ErrorKind; readonly newCount: number; readonly errors: readonly ShownError[] }[] {
-  const shown = run.errors.filter(({ status }) => showing.has(status)).map(listed);
+  const shown = STATUSES.filter((status) => showing.has(status)).flatMap((status) =>
+    run.errors.filter((error) => error.status === status).map(listed),
+  );
   return [...new Set(shown.map(({ error }) => error.error))]
     .map((kind) => {
-      const errors = shown.filter(({ error }) => error.error === kind).sort(asListed);
+      const errors = shown.filter(({ error }) => error.error === kind);
       return { kind, newCount: errors.filter(({ error }) => error.status === "new").length, errors };
     })
     .sort((one, other) => other.newCount - one.newCount || other.errors.length - one.errors.length);
@@ -90,7 +87,7 @@ export function hop(
   if (place >= 0) {
     return errors[place + by];
   }
-  return by === 1 ? errors.find(({ at }) => at > now) : errors.findLast(({ at }) => at < now);
+  return by === 1 ? errors.find(({ error }) => error.at > now) : errors.findLast(({ error }) => error.at < now);
 }
 
 export function lastAndThisRun(error: ViewedError, run: ViewedRun): readonly (readonly [string, string])[] {

@@ -3,13 +3,11 @@
 
 import { oneOf, type Records } from "./read";
 
-/** @public */
 export interface SeeAccount {
   readonly kind: "see_account";
   readonly sign_in: string | null;
 }
 
-/** @public */
 export interface AccountShown {
   readonly kind: "account_shown";
   readonly sign_in: string;
@@ -24,14 +22,12 @@ export interface AccountShown {
   readonly buy_terms: string;
 }
 
-/** @public */
 export interface Group {
   readonly kind: "group";
   readonly id: number;
   readonly name: string;
 }
 
-/** @public */
 export interface Member {
   readonly kind: "member";
   readonly group: number;
@@ -40,7 +36,6 @@ export interface Member {
   readonly you: boolean;
 }
 
-/** @public */
 export interface VoiceInGroup {
   readonly kind: "voice_in_group";
   readonly group: number;
@@ -49,10 +44,8 @@ export interface VoiceInGroup {
   readonly whose: Whose;
 }
 
-/** @public */
 export type Whose = "yours" | "someones" | "nobodys";
 
-/** @public */
 export interface Receipt {
   readonly kind: "receipt";
   readonly group: string;
@@ -76,64 +69,54 @@ export interface Receipt {
   readonly out_of_credits: boolean;
 }
 
-/** @public */
 export interface BuyOffer {
   readonly kind: "buy_offer";
   readonly pays: string;
   readonly gets: string;
 }
 
-/** @public */
 export interface SignedOut {
   readonly kind: "signed_out";
   readonly google_client_id: string;
 }
 
-/** @public */
 export interface SignIn {
   readonly kind: "sign_in";
   readonly google_id_token: string;
 }
 
-/** @public */
 export interface SignOut {
   readonly kind: "sign_out";
   readonly sign_in: string;
 }
 
-/** @public */
 export interface MakeGroup {
   readonly kind: "make_group";
   readonly sign_in: string;
   readonly name: string;
 }
 
-/** @public */
 export interface GroupMade {
   readonly kind: "group_made";
   readonly group: Group;
 }
 
-/** @public */
 export interface BecomeAMember {
   readonly kind: "become_a_member";
   readonly sign_in: string;
   readonly guest_key: string;
 }
 
-/** @public */
 export interface BecameAMember {
   readonly kind: "became_a_member";
   readonly group: Group;
 }
 
-/** @public */
 export interface MembershipRefused {
   readonly kind: "membership_refused";
   readonly why: string;
 }
 
-/** @public */
 export interface SayWhoseVoice {
   readonly kind: "say_whose_voice";
   readonly sign_in: string;
@@ -142,7 +125,6 @@ export interface SayWhoseVoice {
   readonly mine: boolean;
 }
 
-/** @public */
 export interface DeleteVoice {
   readonly kind: "delete_voice";
   readonly sign_in: string;
@@ -150,7 +132,6 @@ export interface DeleteVoice {
   readonly voice: string;
 }
 
-/** @public */
 export interface RemoveMember {
   readonly kind: "remove_member";
   readonly sign_in: string;
@@ -159,37 +140,31 @@ export interface RemoveMember {
   readonly group_may_go: boolean;
 }
 
-/** @public */
 export interface Buy {
   readonly kind: "buy";
   readonly sign_in: string;
   readonly offer: number;
 }
 
-/** @public */
 export interface CheckoutOpened {
   readonly kind: "checkout_opened";
   readonly address: string;
 }
 
-/** @public */
 export interface Refund {
   readonly kind: "refund";
   readonly sign_in: string;
 }
 
-/** @public */
 export interface EndSessionFirst {
   readonly kind: "end_session_first";
 }
 
-/** @public */
 export interface DeleteAccount {
   readonly kind: "delete_account";
   readonly sign_in: string;
 }
 
-/** @public */
 export interface StartSession {
   readonly kind: "start_session";
   readonly sign_in: string;
@@ -197,7 +172,6 @@ export interface StartSession {
   readonly host_key: string;
 }
 
-/** @public */
 export interface YourSession {
   readonly kind: "your_session";
   readonly hosting: boolean;
@@ -205,23 +179,19 @@ export interface YourSession {
   readonly group_name: string;
 }
 
-/** @public */
 export interface AllRoomsBusy {
   readonly kind: "all_rooms_busy";
 }
 
-/** @public */
 export interface NotAMember {
   readonly kind: "not_a_member";
 }
 
-/** @public */
 export interface FollowStart {
   readonly kind: "follow_start";
   readonly key: string;
 }
 
-/** @public */
 export interface OnItsWay {
   readonly kind: "on_its_way";
   readonly session: YourSession;
@@ -230,51 +200,42 @@ export interface OnItsWay {
   readonly expected_seconds: number;
 }
 
-/** @public */
 export type StartStage = "renting" | "setting_up";
 
-/** @public */
 export interface Ready {
   readonly kind: "ready";
   readonly session: YourSession;
   readonly address: string;
 }
 
-/** @public */
 export interface StartFailed {
   readonly kind: "start_failed";
   readonly why: string;
 }
 
-/** @public */
 export interface SessionOver {
   readonly kind: "session_over";
   readonly was_live: boolean;
 }
 
-/** @public */
 export interface EndOrCancel {
   readonly kind: "end_or_cancel";
   readonly host_key: string;
 }
 
-/** @public */
 export interface BillingStopped {
   readonly kind: "billing_stopped";
 }
 
-/** @public */
 export interface SeeReceipt {
   readonly kind: "see_receipt";
   readonly host_key: string;
 }
 
-/** @public */
 export interface NoReceiptYet {
   readonly kind: "no_receipt_yet";
 }
 
-// What the fields of each record read hold.
 const records: Records = {
   see_account: {"sign_in": {"orNone": "text"}},
   account_shown: {"sign_in": "text", "groups": {"list": {"records": ["group"]}}, "members": {"list": {"records": ["member"]}}, "voices": {"list": {"records": ["voice_in_group"]}}, "credits": "text", "refundable": {"orNone": "text"}, "refunded": {"orNone": "text"}, "receipts": {"list": {"records": ["receipt"]}}, "buy_offers": {"list": {"records": ["buy_offer"]}}, "buy_terms": "text"},
@@ -314,7 +275,6 @@ const records: Records = {
   no_receipt_yet: {},
 };
 
-/** @public */
 export const asks = {
   "see_account": {
     "path": "/account",
@@ -393,8 +353,6 @@ export const asks = {
   },
 } as const;
 
-/** @public */
-export const keyBytes = 32;
+export const KEY_BYTES = 32;
 
-/** @public */
-export const firstStartSeconds = 180;
+export const FIRST_START_SECONDS = 180;

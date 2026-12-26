@@ -3,6 +3,8 @@ from collections.abc import Iterator, Mapping
 from os.path import normpath
 from pathlib import PurePath
 
+from lint.rules import is_test
+
 _READ = re.compile(r"\b(?:tokenNumber|motionTime)\(\s*\"(--[\w-]+)\"")
 _SET = re.compile(r"\bsetProperty\(\s*\"(--[\w-]+)\"")
 _STYLED = re.compile(r"\bvar\(\s*(--[\w-]+)")
@@ -26,6 +28,9 @@ _MAY_USE: dict[str, set[str]] = {
     "session": {"core", "look", "world", "parts", "account"},
 }
 _LONG = 40
+_ADDRESS = re.compile(r"(https://[^\s\"'`<>\\{}$()|,;]+)(?=[\s\"'`)|,;]|$)", re.MULTILINE)
+_STANDS_IN = re.compile(r"(?:^|/)(?:faked|played)[_./]")
+_DOCUMENTS = {".md", ".html"}
 _DECLARED = re.compile(r"^[ \t]*(?:export\s+)?(?:type|interface)\s+(\w+)\s*(?=[<={]|extends\b)", re.MULTILINE)
 _DECLARED_IN_PYTHON = re.compile(r"^(?:class|type)\s+_*(\w+)\s*(?=[(:\[=])", re.MULTILINE)
 
@@ -107,7 +112,7 @@ def _tokens_in_both(styles: Mapping[PurePath, str], *, code: Mapping[PurePath, s
 def _tokens_never_declared(page: Mapping[PurePath, str], *, code: Mapping[PurePath, str]) -> Iterator[str]:
     sheets = {path: body for path, body in page.items() if path.suffix == ".css"}
     known = {token for token, _, _ in (*_found(_DECLARED_TOKEN, sheets), *_found(_SET, code))}
-    for token, path, line in (*_found(_STYLED, sheets), *_found(_NAMED_TOKEN, code)):
+    for token, path, line in (*_found(_STYLED, page), *_found(_NAMED_TOKEN, code)):
         if token not in known:
             yield f"{path}:{line}: looks: No stylesheet declares {token}, so this reads as nothing. Name one that is there"
 
@@ -119,6 +124,19 @@ def lines_kept_twice(shell: Mapping[PurePath, str]) -> Iterator[str]:
             kept_in, at = first.setdefault(line, (path, number))
             if len(line) >= _LONG and kept_in != path:
                 yield f"{path}:{number}: names: {kept_in}:{at} has the same line. Keep it in one script that both run"
+
+
+def addresses_kept_twice(files: Mapping[PurePath, str]) -> Iterator[str]:
+    first: dict[str, tuple[PurePath, int]] = {}
+    source = {
+        path: body
+        for path, body in files.items()
+        if path.suffix not in _DOCUMENTS and not is_test(path) and not _STANDS_IN.search(str(path))
+    }
+    for address, path, line in _found(_ADDRESS, source):
+        kept_in, at = first.setdefault(address, (path, line))
+        if kept_in != path:
+            yield f"{path}:{line}: names: {kept_in}:{at} keeps {address} too. Keep it in one, and read it from there"
 
 
 def _names_declared_twice(declared: re.Pattern[str], code: Mapping[PurePath, str]) -> Iterator[str]:

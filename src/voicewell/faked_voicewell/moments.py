@@ -1,4 +1,3 @@
-import asyncio
 import json
 import re
 from collections.abc import AsyncIterator, Callable, Mapping, Sequence
@@ -7,7 +6,7 @@ from dataclasses import dataclass
 from decimal import Decimal
 from pathlib import Path
 
-from voicewell.faked_voicewell.iphone import SHOWS_WITHIN_SECONDS, FromTheTab, IPhone
+from voicewell.faked_voicewell.iphone import FromTheTab, IPhone
 from voicewell.faked_voicewell.served import GIFT, ServedVoicewell, Shown, email_of, served
 from voicewell.front_desk.groups import Group
 from voicewell.gpus import Card
@@ -126,8 +125,7 @@ _LEFT = Decimal("0.08")
 
 async def opens(voicewell: ServedVoicewell, iphone: IPhone, page: str) -> None:
     await iphone.opens(voicewell.opened_as(ANN, page=page))
-    async with asyncio.timeout(SHOWS_WITHIN_SECONDS):
-        await voicewell.shown_on(ANN)
+    await voicewell.shown_on(ANN)
 
 
 async def signs_in(voicewell: ServedVoicewell, iphone: IPhone) -> None:

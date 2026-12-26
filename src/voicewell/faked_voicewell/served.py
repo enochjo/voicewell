@@ -20,6 +20,7 @@ from starlette.requests import HTTPConnection, Request
 from starlette.responses import FileResponse, PlainTextResponse, RedirectResponse, Response
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
+from voicewell.faked_voicewell.iphone import SHOWS_WITHIN_SECONDS
 from voicewell.faked_voicewell.someone import ID_TOKEN_PATH, PHONE_COOKIE, InSession, Someone
 from voicewell.faked_voicewell.web import listens, port_of, serving
 from voicewell.front_desk.accounts.google import GoogleAccount
@@ -163,7 +164,8 @@ class ServedVoicewell(FakedVoicewell):
     async def shown_on(self, phone: str) -> Shown:
         told: asyncio.Future[Shown] = asyncio.get_running_loop().create_future()
         self._phone(phone).waiting.append(told)
-        return await told
+        async with asyncio.timeout(SHOWS_WITHIN_SECONDS):
+            return await told
 
     def copied_on(self, phone: str) -> str:
         return self._phone(phone).copied

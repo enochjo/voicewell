@@ -28,14 +28,17 @@ class DriftWatch:
             if not before:
                 continue
             speech = Pooled.together(pooled for _, pooled in recent)
-            others = [(voice, heard) for voice, heard in self._voices.heard() if voice != local.voice]
-            heard = [Pooled.together(before), *(heard for _, heard in others)]
-            likeliest, chance = self._decision.likeliest(speech, heard)
-            was, self._drifting[local] = self._drifting.get(local, False), likeliest != 0
+            assert local.voice is not None, "a Local speaker is given a voice at the beat it is first heard"
+            heard = {local.voice: Pooled.together(before)}
+            heard |= {voice: pooled for voice, pooled in self._voices.heard() if voice != local.voice}
+            chances = self._decision.chances(speech, heard)
+            likeliest = max(chances, key=chances.__getitem__)
+            was, self._drifting[local] = self._drifting.get(local, False), likeliest != local.voice
             if self._drifting[local] and not was:
-                _, chances = self._decision.chances(speech, heard)
-                sounds_like = None if likeliest is None else called(others[likeliest - 1][0])
+                sounds_like = None if likeliest is None else called(likeliest)
                 since = recent[0][0][0]
                 self._watcher.saw(
-                    SpeakerDrifted(local.phone, local.speaker, since, to, sounds_like, chance, its_own=chances[0])
+                    SpeakerDrifted(
+                        local.phone, local.speaker, since, to, sounds_like, chances[likeliest], chances[local.voice]
+                    )
                 )

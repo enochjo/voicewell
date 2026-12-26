@@ -1,125 +1,31 @@
-import asyncio
-import functools
 import gc
 import time
-from collections.abc import Callable, Coroutine, Sequence
-from contextlib import AbstractAsyncContextManager
 
 import numpy as np
 import numpy.typing as npt
 import pytest
 import torch
 
-from voicewell.played_table import MeteredAnsweredAfter, Mic, Phone, SimulatedPhone, Table, table
-from voicewell.session import HowPlayed, Outside, as_shipped
-from voicewell.session.bubbles import load_glotlid
-from voicewell.session.bubbles.punctuator import Punctuator, WordsAsHeard
-from voicewell.session.bubbles.translator import MeteredTranslator
-from voicewell.session.bubbles.translator.fake import FakeTranslator
-from voicewell.session.hearing import Listener
+from voicewell.played_table import SimulatedPhone
 from voicewell.session.hearing.listener.fake import FakeListener, Said, sound_at
-from voicewell.session.phones.messages import Bubble, SessionEnded, ToPhone
-from voicewell.session.transcript import NothingRemembered
-from voicewell.shared.clock.stepped import SettlingLoop, SteppedClock
-from voicewell.shared.desk_link import FrontDesk
-from voicewell.shared.desk_link.fake import FakeFrontDesk
-
-ROOM = {name: 0.1 for phone in ("host", "guest", "third") for name in (phone, f"{phone} 2")}
-MINUTE = 60.0
-
-
-def played[**P](situation: Callable[P, Coroutine[object, object, None]]) -> Callable[P, None]:
-
-    @functools.wraps(situation)
-    def test(*args: P.args, **kwargs: P.kwargs) -> None:
-        asyncio.run(situation(*args, **kwargs), loop_factory=SettlingLoop)
-
-    return test
-
-
-def answering(translator: MeteredTranslator, after: float = 0.3) -> Callable[[SteppedClock], MeteredTranslator]:
-    return lambda clock: MeteredAnsweredAfter(after, translator, clock)
-
-
-def a_session(
-    heard: Sequence[Said] | Listener = (),
-    *,
-    front_desk: FrontDesk | None = None,
-    translator: Callable[[SteppedClock], MeteredTranslator] | None = None,
-    how: HowPlayed | None = None,
-    punctuator: Punctuator | None = None,
-) -> AbstractAsyncContextManager[Table]:
-    listener = FakeListener(heard, ("the Listener's fake",)) if isinstance(heard, Sequence) else heard
-    translated = translator or answering(FakeTranslator(SteppedClock(), 0))
-
-    def outside(clock: SteppedClock) -> Outside:
-        desk = front_desk or FakeFrontDesk()
-        written = punctuator or WordsAsHeard()
-        return Outside(listener, translated(clock), desk, clock, NothingRemembered(), written, load_glotlid)
-
-    return table(outside, how or as_shipped())
-
-
-async def the_host(session: Table, reads: str = "eng_Latn", *, name: str = "host") -> Phone:
-    phone = await session.arrive(name, key=session.order.host_key, simulated=SimulatedPhone())
-    await phone.choose(reads)
-    return phone
-
-
-async def a_guest(
-    session: Table, reads: str = "eng_Latn", *, name: str = "guest", simulated: SimulatedPhone | None = None
-) -> Phone:
-    phone = await session.arrive(
-        name, key=session.order.guest_key, simulated=simulated or SimulatedPhone(clock_offset=55.0)
-    )
-    await phone.choose(reads)
-    return phone
-
-
-async def taps(phone: Phone, hears: Mic) -> None:
-    await phone.tap(hears, phone.now)
+from voicewell.session.phones.messages import Bubble
+from voicewell.test_session.playing import (
+    MINUTE,
+    ROOM,
+    a_guest,
+    a_session,
+    all_words,
+    played,
+    shown,
+    taps,
+    the_host,
+    told,
+    who_said,
+)
 
 
 def muted(_first: int, moments: npt.NDArray[np.float64]) -> npt.NDArray[np.int16]:
     return np.zeros(len(moments), dtype=np.int16)
-
-
-def shown(phone: Phone) -> list[str]:
-    return [
-        " ".join(
-            [
-                *bubble.final,
-                *bubble.partial,
-                *(["…"] if bubble.speaking else []),
-                *(["(not translated)"] if bubble.not_translated else []),
-            ]
-        )
-        for bubble in phone.screen.bubbles
-    ]
-
-
-def who_said(phone: Phone) -> list[tuple[str, str]]:
-    screen = phone.screen
-    return [
-        ("nobody yet" if bubble.voice is None else screen.names.get(bubble.voice, f"Voice {bubble.voice}"), words)
-        for bubble, words in zip(screen.bubbles, shown(phone), strict=True)
-    ]
-
-
-def all_words(phone: Phone) -> str:
-    return " ".join(shown(phone))
-
-
-def told[Told: ToPhone](phone: Phone, kind: type[Told]) -> list[Told]:
-    return [each.message for each in phone.received if isinstance(each.message, kind)]
-
-
-def has_ended_on(phone: Phone) -> bool:
-    return bool(told(phone, SessionEnded))
-
-
-def names_kept(front_desk: FakeFrontDesk) -> list[str]:
-    return sorted(voice.name for voice in front_desk.voices_kept.values())
 
 
 class TestSpeaking:
@@ -365,6 +271,22 @@ class TestSpeaking:
                 "bring the keys.",
                 "is that all.",
             ]
+
+    @played
+    async def test_what_a_second_phone_sent_just_before_its_connection_died_is_heard(self) -> None:
+        script = [Said("Ann", 1.0, "see you all tomorrow", {"guest": 0.1})]
+        async with a_session(script) as session:
+            host, guest = await the_host(session), await a_guest(session)
+            await taps(host, muted)
+            await taps(guest, sound_at(script, "guest"))
+            await session.play_for(0.5)
+            await guest.lose_signal()
+            await session.play_for(4)
+            await guest.leave()
+            await guest.regain_signal()
+            await session.play_for(15)
+
+            assert shown(host) == ["see you all tomorrow"]
 
     @played
     async def test_a_phone_recording_at_a_rate_no_mic_has_ends_alone(self) -> None:

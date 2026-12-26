@@ -19,8 +19,8 @@ _WIRE = ROOT / "phone_page/page/src/wire"
 if __name__ == "__main__":
     asks = {kind_of(ask.asked): {"path": ask.path, "asked": ask.asked, "answers": ask.answers} for ask in ASKS}
     session = {
-        "textPath": TEXT_PATH,
-        "audioPath": AUDIO_PATH,
+        "TEXT_PATH": TEXT_PATH,
+        "AUDIO_PATH": AUDIO_PATH,
         "toPhone": ToPhone,
         "toRecorder": ToRecorder,
         "targetLanguages": {code: LANGUAGES[code].own_name for code in READABLE},
@@ -29,7 +29,7 @@ if __name__ == "__main__":
     keep_generated(
         {
             _WIRE / "front_desk_asks.ts": typescript_file(
-                typescript({"asks": asks, "keyBytes": KEY_BYTES, "firstStartSeconds": FIRST_START_SECONDS}, []),
+                typescript({"asks": asks, "KEY_BYTES": KEY_BYTES, "FIRST_START_SECONDS": FIRST_START_SECONDS}, []),
                 module="voicewell.front_desk",
             ),
             _WIRE / "session_messages.ts": typescript_file(

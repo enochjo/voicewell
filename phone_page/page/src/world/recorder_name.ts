@@ -1,1 +1,1 @@
-export const recorderName = "phone-recorder";
+export const RECORDER_NAME = "phone-recorder";

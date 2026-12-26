@@ -68,9 +68,10 @@ class Groups:
 
     def make(self, account: AccountId, name: str) -> Group:
         with self._database.changing() as tables:
-            ((made,),) = tables.execute("INSERT INTO groups (name) VALUES (?) RETURNING id", (name.strip(),)).fetchall()
-            tables.execute("INSERT INTO members VALUES (?, ?)", (made, account))
-        return Group(made, name.strip())
+            named = "INSERT INTO groups (name) VALUES (?) RETURNING id, name"
+            made = Group(*tables.execute(named, (name.strip(),)).fetchone())
+            tables.execute("INSERT INTO members VALUES (?, ?)", (made.id, account))
+        return made
 
     def join(self, account: AccountId, group: GroupId) -> Group | None:
         with self._database.changing() as tables:

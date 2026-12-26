@@ -6,12 +6,13 @@ from voicewell.session.hearing.listener.fake import Said, sound_at
 from voicewell.session.phones.messages import EndSession, NameVoice, VoicesNotRead
 from voicewell.shared.desk_link import EnrolledVoice
 from voicewell.shared.desk_link.fake import FakeFrontDesk
-from voicewell.test_session.test_ending import Desk, ann_heard_by_the_host
-from voicewell.test_session.test_speaking import (
+from voicewell.test_session.playing import (
     ROOM,
+    Desk,
     a_guest,
     a_session,
     all_words,
+    ann_heard_by_the_host,
     names_kept,
     played,
     taps,
@@ -57,6 +58,23 @@ class TestNamingAVoice:
                 assert len({bubble.voice for bubble in phone.screen.bubbles}) == 1
                 assert {name.lower() for name, _ in who_said(phone)} == {"ann"}
             assert [name.lower() for name in names_kept(front_desk)] == ["ann"]
+
+    @played
+    async def test_a_name_loses_the_spaces_around_it_and_a_blank_one_names_no_one(self) -> None:
+        desk = Desk()
+        async with ann_heard_by_the_host(desk) as (session, host):
+            await host.say(NameVoice(1, "  ", remember=True))
+            await session.play_for(1)
+
+            assert who_said(host) == [("Voice 1", "shall we start")]
+            assert desk.kept == {}
+
+            await host.say(NameVoice(1, " Ann ", remember=True))
+            await host.say(NameVoice(1, "  ", remember=False))
+            await session.play_for(1)
+
+            assert who_said(host) == [("Ann", "shall we start")]
+            assert [kept.voice.name for kept in desk.kept.values()] == ["Ann"]
 
     @played
     async def test_a_name_lasts_for_the_session_alone_until_someone_chooses_to_remember_the_voice(self) -> None:

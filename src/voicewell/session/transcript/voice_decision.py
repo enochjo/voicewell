@@ -7,7 +7,7 @@ from typing import Protocol
 import numpy as np
 import numpy.typing as npt
 
-__all__ = ["Heard", "Pooled", "Vector", "VoiceDecisionNumbers", "at_once", "inputs_of", "to_ask"]
+__all__ = ["Heard", "Pooled", "Vector", "VoiceDecisionNumbers", "at_once", "inputs_of", "likeness", "to_ask"]
 
 type Vector = npt.NDArray[np.float64]
 
@@ -57,24 +57,28 @@ class VoiceDecisionNumbers:
     likeness: float
     speech: float
 
-    def chances(self, local: Pooled, voices: Sequence[Pooled]) -> tuple[float, list[float]]:
-        weights = [self.someone_new] + [
-            self.likeness * alike + self.speech * speech for alike, speech in (inputs_of(local, v) for v in voices)
-        ]
-        top = max(weights)
-        shares = [math.exp(weight - top) for weight in weights]
-        whole = sum(shares)
-        return shares[0] / whole, [share / whole for share in shares[1:]]
-
-    def likeliest(self, local: Pooled, voices: Sequence[Pooled]) -> tuple[int | None, float]:
-        new, chances = self.chances(local, voices)
-        likeliest = max(range(len(chances)), key=lambda at: chances[at], default=None)
-        if likeliest is not None and chances[likeliest] > new:
-            return likeliest, chances[likeliest]
-        return None, new
+    def chances[Voice](self, local: Pooled, voices: Mapping[Voice, Pooled]) -> dict[Voice | None, float]:
+        weights = {
+            answer: self.someone_new * new + self.likeness * alike + self.speech * speech
+            for answer, (new, alike, speech) in inputs_of(local, voices).items()
+        }
+        top = max(weights.values())
+        shares = {answer: math.exp(weight - top) for answer, weight in weights.items()}
+        whole = sum(shares.values())
+        return {answer: share / whole for answer, share in shares.items()}
 
 
-def inputs_of(local: Pooled, voice: Pooled) -> tuple[float, float]:
-    lengths = float(np.linalg.norm(local.summed) * np.linalg.norm(voice.summed))
-    alike = float(local.summed @ voice.summed) / lengths if lengths > 1e-9 else 0.0
-    return alike, math.log(max(min(local.seconds, voice.seconds), 1e-3))
+def inputs_of[Voice](
+    local: Pooled, voices: Mapping[Voice, Pooled]
+) -> Mapping[Voice | None, tuple[float, float, float]]:
+    return {
+        None: (1.0, 0.0, 0.0),
+        **{
+            voice: (0.0, likeness(local.summed, heard.summed), math.log(min(local.seconds, heard.seconds)))
+            for voice, heard in voices.items()
+        },
+    }
+
+
+def likeness(one: Vector, other: Vector) -> float:
+    return float(one @ other / (np.linalg.norm(one) * np.linalg.norm(other)))

@@ -19,8 +19,7 @@ class ErrorFound:
     status: ErrorStatus
     english_name: str | None
     place: str
-    from_s: float
-    to_s: float
+    at: float
     said: str
     last_run: str | None
     this_run: str | None
@@ -28,8 +27,7 @@ class ErrorFound:
 
 @dataclass(frozen=True)
 class _Found:
-    from_s: float
-    to_s: float
+    at: float
     said: str
     shown: str
 
@@ -66,27 +64,23 @@ def errors_found(last_run: ViewerFile | None, this_run: ViewerFile, identity: Id
                 status,
                 LANGUAGES[direction.target].english_name if direction is not None and kind in rules else None,
                 place,
-                found.from_s,
-                found.to_s,
+                found.at,
                 found.said,
                 showed_last.get((place, where)) if was is None else was.shown,
                 showed_this.get((place, where)) if now is None else now.shown,
             )
         )
-    return tuple(
-        sorted(errors, key=lambda error: (places.index(error.place), error.from_s, _IN_ORDER.index(error.error)))
-    )
+    return tuple(sorted(errors, key=lambda error: (error.at, places.index(error.place))))
 
 
 def _translation(run: ViewerFile, rules: Mapping[ClauseErrorKey, ClauseRule]) -> Iterator[tuple[_Key, _Found]]:
     for clip in run.clips:
         for clause in clip.clauses:
-            shown_s = clip.phones[0].recording_at(clause.shown_at)
             for kind, breaks in rules.items():
                 if breaks(clause):
                     yield (
                         (clip.name, kind, _clause_key(clause)),
-                        _Found(clause.from_s, round(shown_s, 3), clause.said, clause.final),
+                        _Found(clause.shown_at, clause.said, clause.final),
                     )
 
 
@@ -129,7 +123,6 @@ def _diarization(run: ViewerFile, source: str) -> Iterator[tuple[_Key, _Found]]:
                 (clip.name, kind, turn),
                 _Found(
                     said[0].start_s,
-                    said[-1].end_s,
                     f"{clip.reference[turn].speaker}: {apart.join(word.said for word in said)}",
                     _shown(said, apart),
                 ),

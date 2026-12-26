@@ -19,7 +19,7 @@
 .message:not(.continues) > .bubble {
   border-top-right-radius: var(--bubble-r-sharp);
 }
-.message.wide > .bubble {
+.message.voicewell > .bubble {
   flex: 1;
 }
 .speaker {

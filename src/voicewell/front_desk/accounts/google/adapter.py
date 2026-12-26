@@ -51,8 +51,5 @@ class GoogleAdapter:
 
 async def _published_keys(transport: httpx2.AsyncBaseTransport) -> dict[str | None, jwt.PyJWK]:
     async with httpx2.AsyncClient(transport=transport, timeout=_WAIT_SECONDS) as client:
-        try:
-            response = (await client.get(_PUBLISHED_KEYS)).raise_for_status()
-        except httpx2.HTTPError as failed:
-            raise ConnectionError("Google didn't give the keys it signs with") from failed
+        response = (await client.get(_PUBLISHED_KEYS)).raise_for_status()
     return {key.key_id: key for key in jwt.PyJWKSet.from_dict(response.json())}

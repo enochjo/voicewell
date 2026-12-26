@@ -1,5 +1,3 @@
-from __future__ import annotations
-
 import json
 import os
 import re
@@ -27,7 +25,7 @@ _LOOK_AGAIN_SECONDS = 0.5
 
 _MEMORY_MB = re.compile(r"^MEMORY_MB = (\d+)$", re.MULTILINE)
 
-seconds = SystemClock().machine_seconds
+_seconds = SystemClock().machine_seconds
 
 
 class Held(TypedDict):
@@ -44,7 +42,7 @@ class Reservation:
     _run: int
 
     def grown(self, megabytes: int) -> None:
-        with waiting(seconds) as waits_for:
+        with waiting(_seconds) as waits_for:
             while not self._grown_if_fits(megabytes):
                 waits_for(f"the machine's memory, held by {self._other_holders()}")
                 time.sleep(_LOOK_AGAIN_SECONDS)
@@ -84,7 +82,7 @@ def a_run(command: str) -> Iterator[Reservation]:
                         f"This run is refused: run {held['run']} in {ROOT} is already running or waiting from "
                         f"this checkout ({held['command']}). Wait for it to end, or stop it."
                     )
-        entry = _MACHINE_LEDGER / f"{os.getpid()}-{round(seconds() * 1_000_000_000)}.json"
+        entry = _MACHINE_LEDGER / f"{os.getpid()}-{round(_seconds() * 1_000_000_000)}.json"
         stack.enter_context(holding(entry))
         record = {"run": named, "checkout": str(ROOT), "command": command, "holds": 0, "starts_run": starts_run}
         entry.write_text(json.dumps(record))

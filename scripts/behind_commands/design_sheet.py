@@ -1,7 +1,7 @@
 import json
 import sys
 from pathlib import Path
-from typing import NotRequired, TypedDict
+from typing import TypedDict, final
 
 from PIL import Image, ImageDraw, ImageFont
 
@@ -29,10 +29,16 @@ class Line(TypedDict):
     says: str
 
 
-class Box(TypedDict):
+@final
+class Around(TypedDict):
     idea: int
-    between: NotRequired[list[str]]
-    around: NotRequired[list[str]]
+    around: list[str]
+
+
+@final
+class Between(TypedDict):
+    idea: int
+    between: list[str]
 
 
 class Idea(TypedDict):
@@ -43,7 +49,7 @@ class Idea(TypedDict):
 class Sheet(TypedDict):
     picture: str
     lines: list[Line]
-    boxes: list[Box]
+    boxes: list[Around | Between]
     ideas: list[Idea]
 
 
@@ -93,9 +99,15 @@ def _draw_lines(
             draw.text((left - 28, top + at), letter, colour, _LETTER, anchor="rm")
 
 
-def _draw_box(draw: ImageDraw.ImageDraw, box: Box, measured: Measured, phone: tuple[int, int, int, int]) -> None:
-    gap = box.get("between")
-    around = [measured.thing(name) for name in ([edge.rpartition(".")[0] for edge in gap] if gap else box["around"])]
+def _draw_box(
+    draw: ImageDraw.ImageDraw, box: Around | Between, measured: Measured, phone: tuple[int, int, int, int]
+) -> None:
+    if "between" in box:
+        gap = box["between"]
+        names = [edge.rpartition(".")[0] for edge in gap]
+    else:
+        gap, names = [], box["around"]
+    around = [measured.thing(name) for name in names]
     x0, y0 = min(thing["left"] for thing in around), min(thing["top"] for thing in around)
     x1, y1 = max(thing["right"] for thing in around), max(thing["bottom"] for thing in around)
     room = 0 if gap else 5 * _PIXELS

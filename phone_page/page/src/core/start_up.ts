@@ -1,4 +1,4 @@
-import { firstStartSeconds, type OnItsWay, type StartStage } from "../wire/front_desk_asks";
+import { FIRST_START_SECONDS, type OnItsWay, type StartStage } from "../wire/front_desk_asks";
 import { type PageHeld, pageIn } from "./held";
 import { whereSoundGoes } from "./mic";
 import type { Place, StartingUp, StartUpPace } from "./place";
@@ -74,7 +74,7 @@ const ON_PACE_UNTIL = 0.8;
 const FILLED_AT_MOST = 0.95;
 
 export function paceAtFirst(at: number): StartUpPace {
-  return { since: at, expectedSeconds: firstStartSeconds };
+  return { since: at, expectedSeconds: FIRST_START_SECONDS };
 }
 
 export function paceTold(was: StartUpPace | null, answer: OnItsWay, at: number): StartUpPace {

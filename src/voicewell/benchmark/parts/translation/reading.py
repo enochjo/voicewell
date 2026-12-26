@@ -88,23 +88,18 @@ def read_in(target: str, *, clip: str, played: Played) -> UnestimatedFigures:
         for where, text in screen.items():
             first.setdefault(where, (moment, text))
             final[where] = text
+
+    def clause_read(where: _At) -> UnestimatedClause:
+        said = " ".join(words[each].text for each in where)
+        from_s, to_s = words[where[0]].start, words[where[-1]].end
+        shown_at, text = first[where]
+        return UnestimatedClause(said, text, final[where], from_s, to_s, shown_at, latency(where, shown_at))
+
     return UnestimatedFigures(
         clip,
         tuple(latency(clause, at) for clause, at in reached.items() if clause and clause[-1] in words),
         _normalized_erasure(screens),
-        tuple(
-            UnestimatedClause(
-                " ".join(words[each].text for each in where),
-                text,
-                final[where],
-                words[where[0]].start,
-                words[where[-1]].end,
-                moment,
-                latency(where, moment),
-            )
-            for where, (moment, text) in first.items()
-            if where and all(each in words for each in where)
-        ),
+        tuple(clause_read(where) for where in first if where and all(each in words for each in where)),
     )
 
 

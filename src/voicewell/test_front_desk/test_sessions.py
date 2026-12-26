@@ -13,7 +13,7 @@ from voicewell.shared.desk_link import (
     VoiceForgotten,
 )
 from voicewell.shared.desk_link.adapter import FrontDeskOverTheWeb
-from voicewell.test_front_desk.test_accounts import (
+from voicewell.test_front_desk.evening import (
     ANN,
     BOB,
     FIRST,
@@ -21,15 +21,12 @@ from voicewell.test_front_desk.test_accounts import (
     SECOND,
     Voicewell,
     a_key,
+    a_receipt,
     amounts,
     at,
     on_an_evening,
     voices_kept,
-    voicewell,
 )
-from voicewell.test_front_desk.test_starting import a_receipt
-
-v = voicewell
 
 
 @on_an_evening

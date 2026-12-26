@@ -5,7 +5,7 @@ from array import array
 from collections.abc import AsyncIterator, Awaitable, Callable
 
 from starlette.routing import BaseRoute, WebSocketRoute
-from starlette.websockets import WebSocket, WebSocketDisconnect
+from starlette.websockets import WebSocket, WebSocketDisconnect, WebSocketDisconnected
 
 from voicewell.session.phones import Phones
 from voicewell.session.phones.messages import (
@@ -16,6 +16,7 @@ from voicewell.session.phones.messages import (
     TimingCheck,
     TimingCheckAnswered,
     ToPhone,
+    ToRecorder,
     read_arrival,
     read_from_phone,
     read_tap,
@@ -25,6 +26,14 @@ from voicewell.session.phones.messages import (
 from voicewell.shared.wire import written
 
 log = logging.getLogger(__name__)
+
+
+async def _sent(websocket: WebSocket, message: ToPhone | ToRecorder) -> bool:
+    try:
+        await websocket.send_text(written(message))
+    except (WebSocketDisconnect, WebSocketDisconnected):
+        return False
+    return True
 
 
 class ArrivingRecording:
@@ -52,7 +61,7 @@ class ArrivingRecording:
                 yield answer
 
     async def check_timing(self, number: int) -> None:
-        await self._websocket.send_text(written(TimingCheck(number)))
+        await _sent(self._websocket, TimingCheck(number))
 
 
 class _TextConnection:
@@ -74,9 +83,8 @@ class _TextConnection:
             while True:
                 message = await self._told.get()
                 try:
-                    await self._websocket.send_text(written(message))
-                except WebSocketDisconnect:
-                    return
+                    if not await _sent(self._websocket, message):
+                        return
                 finally:
                     self._told.task_done()
         finally:

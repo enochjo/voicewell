@@ -26,8 +26,7 @@ from voicewell.session.phones.messages import (
 )
 from voicewell.shared.clock.stepped import SteppedClock
 from voicewell.shared.wire import read_exactly, written
-from voicewell.test_session.test_ending import Desk
-from voicewell.test_session.test_speaking import ROOM, played
+from voicewell.test_session.playing import ROOM, Desk, played
 
 
 class TestTheProgramOnItsGpu:

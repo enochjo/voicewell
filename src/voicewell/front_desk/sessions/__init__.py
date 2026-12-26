@@ -69,14 +69,6 @@ class SessionOver:
 
 
 @dataclass(frozen=True)
-class LiveSession:
-    number: SessionNumber
-    group_name: str
-    host: AccountId
-    started_at: datetime
-
-
-@dataclass(frozen=True)
 class FailedStart:
     number: SessionNumber
     group_name: str
@@ -162,10 +154,10 @@ class Sessions:
         stage = self._kept.change(session.number, life.code_fetched).stage
         return isinstance(stage, Renting | SettingUp)
 
-    def heard_from(self, session: Session, now: SessionNow) -> Orders:
+    def heard_from(self, session: Session, now: SessionNow) -> Orders | None:
         stage = self._kept.change(session.number, lambda stage, at: life.called_in(stage, at, now)).stage
         self._working.wake(session.number)
-        return life.orders(stage)
+        return life.orders(stage, now)
 
     def voices(self, session: Session) -> tuple[KeptVoice, ...]:
         return self._groups.voices(session.group.id)
@@ -173,14 +165,11 @@ class Sessions:
     def change_voice(self, session: Session, change: VoiceChange) -> KeptVoice | VoiceForgotten:
         return self._groups.change_voice(session.group.id, change)
 
-    def live(self) -> list[LiveSession]:
-        return [
-            LiveSession(session.number, session.group.name, session.host, session.started_at)
-            for session in self._kept.on_the_way_or_live()
-        ]
+    def on_the_way_or_live(self) -> list[Session]:
+        return self._kept.on_the_way_or_live()
 
     def end_number(self, number: SessionNumber) -> bool:
-        if number not in (session.number for session in self._kept.on_the_way_or_live()):
+        if number not in (session.number for session in self.on_the_way_or_live()):
             return False
         self._end(number)
         return True

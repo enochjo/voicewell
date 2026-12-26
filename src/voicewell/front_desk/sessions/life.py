@@ -9,7 +9,6 @@ from voicewell.shared.desk_link import Orders, SessionNow
 _START_LIMIT = timedelta(minutes=10)
 _LOOKED_AT_EVERY = timedelta(minutes=1)
 STAYS_AFTER_FAILING = _LOOKED_AT_EVERY * 1.5
-_LOOKED_FOR_EVERY = timedelta(seconds=10)
 _ADDRESS_TRIED_EVERY = timedelta(seconds=2)
 _HEARS_WITHIN = timedelta(minutes=1)
 _LEAVES_WITHIN = timedelta(seconds=30)
@@ -22,7 +21,7 @@ _CREDITS_RAN_OUT = "Your Credits ran out before the session was ready."
 
 @dataclass(frozen=True)
 class Renting:
-    answer_lost_at: datetime | None = None
+    pass
 
 
 @dataclass(frozen=True)
@@ -72,16 +71,12 @@ def rented(stage: Stage, now: datetime, gpu: RentedGpu) -> Stage:
     return listed(SettingUp(cost, now), now, gpu.state)
 
 
-def not_rented(stage: Stage, now: datetime, why: str) -> Stage:
-    return _start_over(now, why) if isinstance(stage, Renting) else stage
+def not_rented(stage: Stage, now: datetime, why: str | None) -> Stage:
+    return _start_over(now, why or DID_NOT_START) if isinstance(stage, Renting) else stage
 
 
 def never_begun(now: datetime, why: str) -> Gone:
     return Gone(now, why, cost=None, gpu_until=now)
-
-
-def answer_lost(stage: Stage, now: datetime) -> Stage:
-    return Renting(now) if isinstance(stage, Renting) else stage
 
 
 def code_fetched(stage: Stage, now: datetime) -> Stage:
@@ -163,8 +158,6 @@ def charged(stage: SettingUp | Live, now: datetime, minutes_left: int) -> Stage:
 
 def time_passed(stage: Stage, now: datetime, *, up_since: datetime) -> Stage:
     match stage:
-        case Renting() if now >= max(stage.answer_lost_at or up_since, up_since) + LEFT_OUT_FOR:
-            return _start_over(now, DID_NOT_START)
         case SettingUp() if now >= max(stage.cost.rented_at + _START_LIMIT, up_since + _HEARS_WITHIN):
             return _set_up_no_more(stage, now, ended_at=stage.cost.rented_at + _START_LIMIT, why=_TOOK_TOO_LONG)
         case Leaving() if now >= _leaves_by(stage, up_since):
@@ -182,7 +175,7 @@ def gone(stage: Stage, now: datetime) -> Stage:
 def next_look(stage: Stage, now: datetime, *, up_since: datetime) -> datetime:
     match stage:
         case Renting():
-            return now + _LOOKED_FOR_EVERY
+            return now
         case SettingUp(got_to="calling_in") if not unseen(stage, now):
             return now + _ADDRESS_TRIED_EVERY
         case SettingUp() | Live():
@@ -197,7 +190,9 @@ def unseen(stage: SettingUp | Live, now: datetime) -> bool:
     return now >= stage.seen_at + _LOOKED_AT_EVERY
 
 
-def orders(stage: Stage) -> Orders:
+def orders(stage: Stage, said: SessionNow) -> Orders | None:
+    if isinstance(stage, Renting) and said.ended_ago is not None:
+        return None
     return Orders(credits_low=isinstance(stage, Live) and stage.credits_low, end=isinstance(stage, Leaving | Over))
 
 

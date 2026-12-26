@@ -1,7 +1,7 @@
 import type { Place, PlaceOf } from "./place";
 import type { SignInState } from "./sign_in";
 
-export interface WholePage {
+interface WholePage {
   readonly place: Place;
   readonly signIn: SignInState;
 }

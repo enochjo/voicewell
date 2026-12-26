@@ -17,7 +17,7 @@ import { pulsing } from "./pulsing";
 import { standingIn } from "./session_parts";
 import "./ending.css";
 
-const UNROLLS = timed("--motion-unroll", "unrolling");
+const UNROLLS = timed("--motion-unroll", "--ease-unrolling");
 const oncePreparingIsRead = (then: () => void) => clock.after(motionTime("--motion-prepared"), then);
 
 interface EndingGiven {
@@ -67,7 +67,6 @@ function HostsEnding({ session, comes, toTheEnd }: EndingGiven) {
       rises={comes}
       continues={false}
       whose="voicewell"
-      wide={true}
       bubble={bubble}
     >
       <div className="ended-slot">
@@ -121,7 +120,7 @@ function Line({
   );
 }
 
-const waits = pulsing("var(--wait-dim)", timed("--motion-wait", "gently"));
+const waits = pulsing("var(--wait-dim)", timed("--motion-wait", "--ease-gently"));
 
 function WaitingDot({ going }: { readonly going: boolean }) {
   const dot = useRef<HTMLSpanElement>(null);

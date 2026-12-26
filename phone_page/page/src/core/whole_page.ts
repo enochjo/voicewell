@@ -5,7 +5,7 @@ import { conversationHandlers, conversationTold } from "./conversation";
 import { endingAnswers, endingHandlers, sessionEnded } from "./ending";
 import { onAnswer } from "./front_desk";
 import type { Happening, PlaceHappening, SignInHappening } from "./happening";
-import type { WholePage } from "./held";
+import { type PageHeld, pageIn, sealed } from "./held";
 import { invitationHandlers } from "./invitation";
 import { joiningAnswers, joiningHandlers, letIn, opened } from "./joining";
 import { readKept } from "./kept";
@@ -21,7 +21,7 @@ import { signInChangedOn, startAnswers, startHandlers } from "./start";
 import { assertShowing, type Effect, type Handlers, type SignInStep, type Step, unchanged } from "./step";
 
 export interface PageStep {
-  readonly page: WholePage;
+  readonly page: PageHeld;
   readonly effects: readonly Effect[];
 }
 
@@ -35,10 +35,11 @@ export function pageOpened({ address, languages, kept: text }: PageOpening): Pag
   const kept = readKept(text);
   const { signIn, effects } = checking(kept);
   const placed = opened(address, kept.lastStart?.speaks ?? readableOf(languages), kept.key);
-  return { page: { place: placed.place, signIn }, effects: [...effects, ...placed.effects] };
+  return { page: sealed({ place: placed.place, signIn }), effects: [...effects, ...placed.effects] };
 }
 
-export function pageAfter({ place, signIn }: WholePage, happening: Happening): PageStep {
+export function pageAfter(page: PageHeld, happening: Happening): PageStep {
+  const { place, signIn } = pageIn(page);
   const placed = isOf(PLACE_HANDLERS, happening)
     ? placeAfter(happening.kind, place, happening, signIn)
     : unchanged(place);
@@ -47,7 +48,7 @@ export function pageAfter({ place, signIn }: WholePage, happening: Happening): P
     : { signIn, effects: [] };
   const told = asksAgain(place, placed.place) ? askedAgain(signed.signIn) : { signIn: signed.signIn, effects: [] };
   return {
-    page: { place: signInChangedOn(placed.place, signIn, told.signIn), signIn: told.signIn },
+    page: sealed({ place: signInChangedOn(placed.place, signIn, told.signIn), signIn: told.signIn }),
     effects: [...signed.effects, ...told.effects, ...placed.effects],
   };
 }

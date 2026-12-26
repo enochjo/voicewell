@@ -76,9 +76,6 @@ receipt.total: str
 receipt.translation_cost: str
 receipt.translator: str
 renting
-renting.answer_lost_at: None
-renting.answer_lost_at: datetime
-renting.answer_lost_at: may be missing
 session_cost
 session_cost.card: str
 session_cost.dollars_per_hour: Decimal

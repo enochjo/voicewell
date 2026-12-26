@@ -6,7 +6,7 @@ import "./message.css";
 
 const RISES: Arrival = {
   from: { opacity: 0, transform: "translateY(var(--rise-from))" },
-  ...timed("--motion-rise", "gently"),
+  ...timed("--motion-rise", "--ease-gently"),
 };
 
 export function Message({
@@ -14,7 +14,6 @@ export function Message({
   rises,
   continues,
   whose,
-  wide,
   bubble: outside,
   children,
 }: {
@@ -22,7 +21,6 @@ export function Message({
   readonly rises: boolean;
   readonly continues: boolean;
   readonly whose: "named" | "unidentified" | "voicewell";
-  readonly wide: boolean;
   readonly bubble: RefObject<HTMLDivElement | null> | null;
   readonly children: ReactNode;
 }) {
@@ -31,7 +29,7 @@ export function Message({
   const bubble = outside ?? inside;
   const circlePlace = useRef<HTMLDivElement>(null);
   useCameIn(message, rises ? RISES : null);
-  const looks = ["message", whose, continues && "continues", wide && "wide"];
+  const looks = ["message", whose, continues && "continues"];
   const around = { bubble, circlePlace, continues };
   return (
     <div className={looks.filter(Boolean).join(" ")} ref={message}>
@@ -52,7 +50,7 @@ export const VOICEWELLS_NAME = <div className="speaker voicewell">Voicewell</div
 
 export function VoicewellsBubble({ rises, children }: { readonly rises: boolean; readonly children: ReactNode }) {
   return (
-    <Message circle={VOICEWELLS_CIRCLE} rises={rises} continues={false} whose="voicewell" wide={true} bubble={null}>
+    <Message circle={VOICEWELLS_CIRCLE} rises={rises} continues={false} whose="voicewell" bubble={null}>
       {VOICEWELLS_NAME}
       {children}
     </Message>

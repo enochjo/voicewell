@@ -3,7 +3,6 @@ from dataclasses import dataclass
 from typing import Protocol
 
 from voicewell.benchmark.machine.remembered import Remembered
-from voicewell.benchmark.machine.said import number_said
 from voicewell.benchmark.parts.metric import Scores
 from voicewell.benchmark.parts.part import (
     Finished,
@@ -23,6 +22,7 @@ from voicewell.benchmark.parts.translation.figures import (
 from voicewell.benchmark.parts.translation.quality_estimator import QualityEstimator
 from voicewell.benchmark.parts.translation.quality_estimator.replay import Replay as RememberedEstimates
 from voicewell.benchmark.parts.translation.reading import ANSWER_SECONDS, READER, played_to, read_in
+from voicewell.benchmark.said import number_said
 from voicewell.benchmark.scoring import ClipScore
 from voicewell.benchmark.test_set import Clip
 from voicewell.played_table import Played
@@ -30,10 +30,6 @@ from voicewell.session.bubbles.translator import ToTranslate, Translator
 from voicewell.session.bubbles.translator.replay import Replay
 
 _TRANSLATION_REQUESTS = "Translation requests"
-
-
-def translation_metrics(direction: TranslationDirection) -> Metrics:
-    return Metrics(Identity(direction), METRICS)
 
 
 class SaysWhatItSends(Translator, Protocol):
@@ -48,7 +44,7 @@ class TranslationBenchmark:
 
     @property
     def metrics(self) -> Metrics:
-        return translation_metrics(self.direction)
+        return Metrics(Identity(self.direction), METRICS)
 
     def playing(self, run: ToPlay) -> Playing[UnestimatedFigures, TranslationFigures]:
         kept_replies = Remembered(run.machine.remembered_replies, "replies", key="ask", value="reply", kind=str)
@@ -66,9 +62,8 @@ class TranslationBenchmark:
 
         async def play(clip: Clip, translator: Translator) -> Played:
             told = await run.transcripts.of(clip, run.config)
-            source = clip.source_languages[0]
-            reads = {**{phone.name: source for phone in clip.phones}, READER: self.direction.target}
-            return await played_to(told, reads, frozenset(clip.source_languages), translator, run.config.translation)
+            reads = {**{phone.name: clip.language for phone in clip.phones}, READER: self.direction.target}
+            return await played_to(told, reads, frozenset({clip.language}), translator, run.config.translation)
 
         return Playing(play, requests, finished)
 

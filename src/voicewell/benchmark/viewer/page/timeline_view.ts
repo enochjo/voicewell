@@ -1,4 +1,4 @@
-import { type PointerEvent as Pressed, useRef } from "react";
+import { useRef } from "react";
 
 export const TIMELINE_LABELS = 112;
 export const ZOOMS = [12, 20, 34, 55, 90, 150, 240];
@@ -68,28 +68,4 @@ export function useGlide(
       last.current = { ...last.current, picked };
     },
   };
-}
-
-const DRAG_PAST = 4;
-
-export function useDrag(begin: () => (moved: number) => void): {
-  readonly onPointerDown: (down: Pressed) => void;
-  readonly dragged: { readonly current: boolean };
-} {
-  const dragged = useRef(false);
-  const onPointerDown = (down: Pressed) => {
-    const drag = begin();
-    dragged.current = false;
-    const move = (event: PointerEvent) => {
-      const moved = event.clientX - down.clientX;
-      if (!dragged.current && Math.abs(moved) <= DRAG_PAST) {
-        return;
-      }
-      dragged.current = true;
-      drag(moved);
-    };
-    window.addEventListener("pointermove", move);
-    window.addEventListener("pointerup", () => window.removeEventListener("pointermove", move), { once: true });
-  };
-  return { onPointerDown, dragged };
 }

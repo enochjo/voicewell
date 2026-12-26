@@ -77,6 +77,6 @@ export const ASKED_AGAIN_AFTER = 2;
 
 export const SILENT_AFTER = 3;
 
-export const unreached = "Voicewell couldn't be reached. Please try again.";
+export const UNREACHED = "Voicewell couldn't be reached. Please try again.";
 
-export const stillUnreached = "Voicewell can't be reached. Trying again.";
+export const STILL_UNREACHED = "Voicewell can't be reached. Trying again.";

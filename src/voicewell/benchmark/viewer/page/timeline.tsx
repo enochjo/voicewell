@@ -1,11 +1,12 @@
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useRef, useState } from "react";
 import type { Block, ClipTimeline, Row, SpotBlock } from "./clip_shown";
+import { useDrag } from "./hooks/use_drag";
 import { useSize } from "./hooks/use_size";
 import { BAD, CONTROL, HEADED_PANEL, INK, LANE_LOOK } from "./looks";
 import { SaidWords, UNSETTLED, VoiceChip } from "./said";
 import { clock } from "./session_clock";
 import { type PlacedRow, ROW_GAP, rowsWithin } from "./timeline_rows";
-import { FIRST_ZOOM, TIMELINE_LABELS, timelineFrame, useDrag, useGlide, ZOOMS } from "./timeline_view";
+import { FIRST_ZOOM, TIMELINE_LABELS, timelineFrame, useGlide, ZOOMS } from "./timeline_view";
 import { errorKinds } from "./viewer_file";
 
 const DRIFT = "#e67e22";
@@ -37,6 +38,7 @@ function hatched(colour: string): string {
 }
 
 const BARE_BELOW = 46;
+const CLICKS_WITHIN_PX = 4;
 
 export function Timeline({
   timeline,
@@ -61,11 +63,13 @@ export function Timeline({
   const [size, measured] = useSize({ width: 900, height: 500 });
   const { view, dontGlide } = useGlide(now, playing, picked);
   const frame = timelineFrame(view, size.width, pxPerSecond);
-  const { onPointerDown, dragged } = useDrag(() => {
-    const from = now;
-    return (moved) => {
+  const dragged = useRef(false);
+  const { onPointerDown } = useDrag(CLICKS_WITHIN_PX, (down) => {
+    dragged.current = false;
+    return (to) => {
+      dragged.current = true;
       dontGlide();
-      scrub(Math.max(0, from - moved / pxPerSecond));
+      scrub(Math.max(0, now - (to.clientX - down.clientX) / pxPerSecond));
     };
   });
   const rows = rowsWithin(size.height);

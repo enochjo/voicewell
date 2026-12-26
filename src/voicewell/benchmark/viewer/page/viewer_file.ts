@@ -1,7 +1,6 @@
 // Generated from voicewell.benchmark.viewer by `scripts/check write`.
 // Not edited by hand: scripts/check fails when this differs from what that generates.
 
-/** @public */
 export interface ViewerRun {
   readonly kind: "viewer_run";
   readonly run: string;
@@ -14,43 +13,34 @@ export interface ViewerRun {
   readonly this_run: ViewerFile;
 }
 
-/** @public */
 export type BenchmarkPart = "diarization" | "translation";
 
-/** @public */
 export interface ErrorFound {
   readonly kind: "error_found";
   readonly error: ErrorKey;
   readonly status: ErrorStatus;
   readonly english_name: string | null;
   readonly place: string;
-  readonly from_s: number;
-  readonly to_s: number;
+  readonly at: number;
   readonly said: string;
   readonly last_run: string | null;
   readonly this_run: string | null;
 }
 
-/** @public */
 export type ErrorKey = WrongBy | "voice_split" | ClauseErrorKey;
 
-/** @public */
 export type WrongBy = "deletion" | "substitution" | "speaker_confusion";
 
-/** @public */
 export type ClauseErrorKey = "explained" | "left_untranslated" | "slow";
 
-/** @public */
 export type ErrorStatus = "new" | "still there" | "fixed" | "found";
 
-/** @public */
 export interface WorstEstimated {
   readonly kind: "worst_estimated";
   readonly condition: string;
   readonly clauses: readonly EstimatedClause[];
 }
 
-/** @public */
 export interface EstimatedClause {
   readonly kind: "estimated_clause";
   readonly place: string;
@@ -60,13 +50,11 @@ export interface EstimatedClause {
   readonly estimate: number;
 }
 
-/** @public */
 export interface ViewerFile {
   readonly kind: "viewer_file";
   readonly clips: readonly ViewerClip[];
 }
 
-/** @public */
 export interface ViewerClip {
   readonly kind: "viewer_clip";
   readonly condition: string;
@@ -80,7 +68,6 @@ export interface ViewerClip {
   readonly clauses: readonly ReadClause[];
 }
 
-/** @public */
 export interface ViewerPhone {
   readonly kind: "viewer_phone";
   readonly recording_at_session_start: number;
@@ -90,23 +77,19 @@ export interface ViewerPhone {
   readonly received: readonly Received[];
 }
 
-/** @public */
 export interface Received {
   readonly kind: "received";
   readonly at: number;
   readonly message: ToPhone;
 }
 
-/** @public */
 export type ToPhone = LetIn | Bubble | BubbleGone | Corrected | VoiceNamed | SessionLanguages | VoicesNotRead | HostsCredits | SessionEnded;
 
-/** @public */
 export interface LetIn {
   readonly kind: "let_in";
   readonly audio_key: string;
 }
 
-/** @public */
 export interface Bubble {
   readonly kind: "bubble";
   readonly id: number;
@@ -118,27 +101,23 @@ export interface Bubble {
   readonly not_translated: boolean;
 }
 
-/** @public */
 export interface BubbleGone {
   readonly kind: "bubble_gone";
   readonly id: number;
 }
 
-/** @public */
 export interface Corrected {
   readonly kind: "corrected";
   readonly bubbles: readonly Bubble[];
   readonly gone: readonly number[];
 }
 
-/** @public */
 export interface VoiceNamed {
   readonly kind: "voice_named";
   readonly voice: number;
   readonly name: string;
 }
 
-/** @public */
 export interface SessionLanguages {
   readonly kind: "session_languages";
   readonly spoken: readonly string[];
@@ -148,26 +127,21 @@ export interface SessionLanguages {
   readonly yours: boolean;
 }
 
-/** @public */
 export type SessionChange = "joined" | "left" | "changed";
 
-/** @public */
 export interface VoicesNotRead {
   readonly kind: "voices_not_read";
 }
 
-/** @public */
 export interface HostsCredits {
   readonly kind: "hosts_credits";
   readonly low: boolean;
 }
 
-/** @public */
 export interface SessionEnded {
   readonly kind: "session_ended";
 }
 
-/** @public */
 export interface Turn {
   readonly kind: "turn";
   readonly speaker: string;
@@ -177,7 +151,6 @@ export interface Turn {
   readonly language: string;
 }
 
-/** @public */
 export interface Word {
   readonly kind: "word";
   readonly text: string;
@@ -185,7 +158,6 @@ export interface Word {
   readonly end_s: number;
 }
 
-/** @public */
 export interface ClipScore {
   readonly kind: "clip_score";
   readonly words_said: number;
@@ -196,7 +168,6 @@ export interface ClipScore {
   readonly words_inserted: number;
 }
 
-/** @public */
 export interface WrongWord {
   readonly kind: "wrong_word";
   readonly by: WrongBy;
@@ -208,7 +179,6 @@ export interface WrongWord {
   readonly voice: number | null;
 }
 
-/** @public */
 export interface ShownLine {
   readonly kind: "shown_line";
   readonly voice: number;
@@ -218,7 +188,6 @@ export interface ShownLine {
   readonly appeared_after_s: number | null;
 }
 
-/** @public */
 export interface SpeakerVoices {
   readonly kind: "speaker_voices";
   readonly speaker: string;
@@ -226,7 +195,6 @@ export interface SpeakerVoices {
   readonly words_shown: number;
 }
 
-/** @public */
 export interface ScoredMetric {
   readonly kind: "scored_metric";
   readonly name: string;
@@ -234,14 +202,12 @@ export interface ScoredMetric {
   readonly figures: readonly ShownFigure[];
 }
 
-/** @public */
 export interface ShownFigure {
   readonly kind: "shown_figure";
   readonly name: string;
   readonly value: string;
 }
 
-/** @public */
 export interface Moment {
   readonly kind: "moment";
   readonly at: number;
@@ -252,16 +218,13 @@ export interface Moment {
   readonly drawn: LineGrown | TurnGiven | SpeakerDrifted | SpotWeighed | null;
 }
 
-/** @public */
 export type Lane = "Hearing" | "Who said it" | "Lines" | "Translation";
 
-/** @public */
 export interface LineGrown {
   readonly kind: "line_grown";
   readonly line: number;
 }
 
-/** @public */
 export interface TurnGiven {
   readonly kind: "turn_given";
   readonly phone: string;
@@ -271,7 +234,6 @@ export interface TurnGiven {
   readonly voice: VoiceThen;
 }
 
-/** @public */
 export interface VoiceThen {
   readonly kind: "voice_then";
   readonly number: number | null;
@@ -279,7 +241,6 @@ export interface VoiceThen {
   readonly name: string | null;
 }
 
-/** @public */
 export interface SpeakerDrifted {
   readonly kind: "speaker_drifted";
   readonly phone: string;
@@ -291,7 +252,6 @@ export interface SpeakerDrifted {
   readonly its_own: number;
 }
 
-/** @public */
 export interface SpotWeighed {
   readonly kind: "spot_weighed";
   readonly phone: string;
@@ -300,14 +260,12 @@ export interface SpotWeighed {
   readonly candidates: readonly CandidateWeighed[];
 }
 
-/** @public */
 export interface CandidateWeighed {
   readonly kind: "candidate_weighed";
   readonly word: string | null;
   readonly chance: number;
 }
 
-/** @public */
 export interface ReadClause {
   readonly kind: "read_clause";
   readonly said: string;
@@ -321,7 +279,6 @@ export interface ReadClause {
   readonly final_estimate: number;
 }
 
-/** @public */
 export const errorKinds = {
   "deletion": {
     "name": "Deletions",

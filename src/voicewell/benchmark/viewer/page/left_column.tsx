@@ -55,7 +55,7 @@ export function LeftColumn({
         const isChosen = error?.error === shown.error;
         return (
           <ErrorEntry
-            key={`${shown.error.clip.name} ${shown.error.status} ${shown.error.from_s}`}
+            key={`${shown.error.clip.name} ${shown.error.status} ${shown.error.at} ${shown.error.said}`}
             run={run}
             shown={shown}
             chosen={isChosen ? chosen : null}

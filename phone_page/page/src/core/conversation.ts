@@ -10,7 +10,7 @@ import {
   type Place,
   type PlaceOf,
 } from "./place";
-import { type Effect, type Handlers, type Step, unchanged } from "./step";
+import { type Handlers, type Step, unchanged } from "./step";
 
 export const nothingSaid: ConversationPart = {
   bubbles: [],
@@ -39,16 +39,14 @@ export const conversationHandlers: Handlers<ConversationHappening> = {
     }),
   remember_tapped: (place) =>
     changed(place, ({ naming }) => (naming === null ? {} : { naming: { ...naming, remember: !naming.remember } })),
-  name_saved: (place, { name: typed }) => {
+  name_saved: (place, { name }) => {
     const card = namingShown(place);
     if (card === null) {
       return unchanged(place);
     }
     const { voice, remember } = card;
-    const name = typed.trim();
     const message = { kind: "name_voice", voice, name, remember } as const;
-    const telling: readonly Effect[] = name === "" ? [] : [{ kind: "tell_session", connection: "text", message }];
-    return { place: namingShut(place).place, effects: telling };
+    return { place: namingShut(place).place, effects: [{ kind: "tell_session", connection: "text", message }] };
   },
 };
 
@@ -103,7 +101,7 @@ function bubblesAfter(shown: readonly Bubble[], sent: readonly Bubble[], gone: r
   return [...bubbles.values()];
 }
 
-export const correctedShownFor = 2;
+export const CORRECTED_SHOWN_FOR = 2;
 
 function afterCorrected(place: PlaceOf<"in_session">, { bubbles: sent, gone }: Corrected): Step {
   const { bubbles, corrections, justCorrected: before } = place.conversation;
@@ -122,7 +120,7 @@ function afterCorrected(place: PlaceOf<"in_session">, { bubbles: sent, gone }: C
       justCorrected,
       corrections: correction,
     })).place,
-    effects: [{ kind: "later", seconds: correctedShownFor, happening: { kind: "just_corrected_over", correction } }],
+    effects: [{ kind: "later", seconds: CORRECTED_SHOWN_FOR, happening: { kind: "just_corrected_over", correction } }],
   };
 }
 

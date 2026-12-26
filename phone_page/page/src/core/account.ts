@@ -1,5 +1,5 @@
 import type { AccountShown, EndSessionFirst, Group, VoiceInGroup, Whose } from "../wire/front_desk_asks";
-import { type AskEffect, type Asked, asking, unreached } from "./front_desk";
+import { type AskEffect, type Asked, asking, UNREACHED } from "./front_desk";
 import type { AccountHappening } from "./happening";
 import { type PageHeld, pageIn } from "./held";
 import { keeping } from "./kept";
@@ -43,13 +43,12 @@ export const accountHandlers: SignInHandlers<AccountHappening> = {
   })),
   group_chosen: signedIn((account, { group }) => ({ signIn: { ...account, group }, effects: [] })),
   group_named: signedIn((account, { name }) => {
-    const named = name.trim();
-    if (named === "" || account.makingGroup) {
+    if (name.trim() === "" || account.makingGroup) {
       return { signIn: account, effects: [] };
     }
     return {
       signIn: { ...account, makingGroup: true, groupNote: null },
-      effects: [asking({ kind: "make_group", sign_in: account.sign_in, name: named })],
+      effects: [asking({ kind: "make_group", sign_in: account.sign_in, name })],
     };
   }),
 };
@@ -69,13 +68,14 @@ export const accountAnswers: SignInAnswers<
   remove_member: signedIn((account, answer) =>
     answer === null ? { signIn: account, effects: [askingAccount(account.sign_in)] } : accountTold(account, answer),
   ),
-  make_group: signedIn((account, answer) => {
-    if (answer === null) {
-      return { signIn: { ...account, makingGroup: false, groupNote: unreached }, effects: [] };
-    }
-    const { group } = answer;
-    return { signIn: { ...account, groups: [...account.groups, group], group, makingGroup: false }, effects: [] };
-  }),
+  make_group: signedIn((account, answer) =>
+    answer === null
+      ? { signIn: { ...account, makingGroup: false, groupNote: UNREACHED }, effects: [] }
+      : {
+          signIn: { ...account, group: answer.group, makingGroup: false },
+          effects: [askingAccount(account.sign_in)],
+        },
+  ),
 };
 
 type SignedInAs = Extract<SignInState, { readonly kind: "signed_in" }>;
@@ -173,6 +173,7 @@ export function askedAgain(signIn: SignInState): SignInStep {
       refund: unread(refund),
       deletion: unread(deletion),
       chosenVoice: chosenVoice === null ? null : { ...chosenVoice, ask: unread(chosenVoice.ask) },
+      groupNote: null,
     },
     effects: [askingAccount(signIn.sign_in)],
   };
@@ -198,7 +199,7 @@ export function rowSays(ask: RowAsk, whileAsking: string): string | null {
     case "hosting":
       return "End your session first. If it has just ended, try again in a minute.";
     case "unreached":
-      return unreached;
+      return UNREACHED;
   }
 }
 

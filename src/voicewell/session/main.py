@@ -1,7 +1,6 @@
 import asyncio
 import logging
 import os
-from typing import override
 
 import httpx2
 import uvicorn
@@ -20,16 +19,6 @@ from voicewell.shared.clock.adapter import SystemClock
 from voicewell.shared.desk_link import SESSION_PORT, SessionOrder
 from voicewell.shared.desk_link.adapter import FrontDeskOverTheWeb
 from voicewell.shared.settings import log_to_output, read_settings
-
-
-class _Server(uvicorn.Server):
-    def __init__(self, config: uvicorn.Config, over: asyncio.Event) -> None:
-        super().__init__(config)
-        self._over = over
-
-    @override
-    async def on_tick(self, counter: int) -> bool:
-        return await super().on_tick(counter) or self._over.is_set()
 
 
 def main() -> None:
@@ -51,10 +40,9 @@ async def serve(order: SessionOrder, how: HowPlayed, listener: Listener, punctua
         load_glotlid=load_glotlid,
     )
     session = Session(outside, order, how, NOBODY)
-    over = asyncio.Event()
     web = Starlette(routes=session.routes)
-    server = _Server(uvicorn.Config(web, host="0.0.0.0", port=port, timeout_graceful_shutdown=10), over)
+    server = uvicorn.Server(uvicorn.Config(web, host="0.0.0.0", port=port, timeout_graceful_shutdown=10))
     async with asyncio.TaskGroup() as running:
         running.create_task(server.serve())
         await session.run()
-        over.set()
+        server.should_exit = True

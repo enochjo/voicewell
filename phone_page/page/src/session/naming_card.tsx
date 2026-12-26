@@ -9,8 +9,11 @@ import { useGrowsFrom } from "./hooks/grows_from";
 import { useUntouched } from "./hooks/untouched";
 import "./naming_card.css";
 
-const GROWS: Arrival = { from: { transform: "scale(var(--grown-from))" }, ...timed("--motion-naming", "folding") };
-const COMES_INTO_SIGHT: Arrival = { from: { opacity: 0 }, ...timed("--motion-grow-in", "gently") };
+const GROWS: Arrival = {
+  from: { transform: "scale(var(--grown-from))" },
+  ...timed("--motion-naming", "--ease-folding"),
+};
+const COMES_INTO_SIGHT: Arrival = { from: { opacity: 0 }, ...timed("--motion-grow-in", "--ease-gently") };
 
 export function NamingCard({
   open,

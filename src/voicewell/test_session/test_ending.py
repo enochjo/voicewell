@@ -1,33 +1,19 @@
-import asyncio
-from collections.abc import AsyncIterator
-from contextlib import asynccontextmanager
-from typing import override
-
-import httpx2
-from starlette.applications import Starlette
-
-from voicewell.played_table import Phone, Table, an_order
 from voicewell.session.bubbles.punctuator.fake import FakePunctuator
 from voicewell.session.bubbles.translator.fake import FakeTranslator
 from voicewell.session.hearing.listener.fake import FakeListener, Said, sound_at
 from voicewell.session.phones.messages import EndSession, NameVoice, SessionEnded
 from voicewell.shared.clock.stepped import SteppedClock
 from voicewell.shared.desk_link import (
-    KeepVoice,
-    KeptVoice,
     Orders,
-    SessionNow,
-    VoiceChange,
-    VoiceForgotten,
 )
-from voicewell.shared.desk_link.adapter import FrontDeskOverTheWeb
-from voicewell.shared.desk_link.desk_end import desk_end
 from voicewell.shared.desk_link.fake import FakeFrontDesk
-from voicewell.test_session.test_speaking import (
+from voicewell.test_session.playing import (
     MINUTE,
     ROOM,
+    Desk,
     a_guest,
     a_session,
+    ann_heard_by_the_host,
     answering,
     has_ended_on,
     names_kept,
@@ -215,62 +201,3 @@ class TestEnding:
             assert has_ended_on(guest)
             assert session.over
             assert front_desk.heard[-1].ended_ago is not None
-
-
-class Desk:
-    def __init__(self) -> None:
-        self.answers_are_lost = False
-        self.fails_to_keep_voices = False
-        self.calls: list[SessionNow] = []
-        self.called = asyncio.Event()
-        self.kept: dict[str, KeptVoice] = {}
-        self.web = Starlette(routes=desk_end(self, b""))
-
-    def reached_by_a_session(self) -> FrontDeskOverTheWeb:
-        return FrontDeskOverTheWeb(an_order(SteppedClock()), lambda: _Line(self))
-
-    def carrying(self, session_secret: str) -> str | None:
-        return session_secret if session_secret == an_order(SteppedClock()).session_secret else None
-
-    def may_have_the_code(self, _session: str) -> bool:
-        return False
-
-    def heard_from(self, _session: str, now: SessionNow) -> Orders:
-        self.calls.append(now)
-        self.called.set()
-        return Orders(credits_low=False, end=False)
-
-    def voices(self, _session: str) -> tuple[KeptVoice, ...]:
-        return tuple(self.kept.values())
-
-    def change_voice(self, _session: str, change: VoiceChange) -> KeptVoice | VoiceForgotten:
-        if self.fails_to_keep_voices:
-            raise OSError("the disk is full")
-        assert isinstance(change, KeepVoice), "no test here has a voice forgotten"
-        kept = self.kept.get(change.voice.id)
-        if kept is None or kept.version == change.version:
-            self.kept[change.voice.id] = KeptVoice(change.voice, 1 if kept is None else kept.version + 1)
-        return self.kept[change.voice.id]
-
-
-class _Line(httpx2.AsyncBaseTransport):
-    def __init__(self, desk: Desk) -> None:
-        self._desk = desk
-        self._answers = httpx2.ASGITransport(app=desk.web, raise_app_exceptions=False)
-
-    @override
-    async def handle_async_request(self, request: httpx2.Request) -> httpx2.Response:
-        answer = await self._answers.handle_async_request(request)
-        if self._desk.answers_are_lost:
-            raise httpx2.ReadError("the answer was lost")
-        return answer
-
-
-@asynccontextmanager
-async def ann_heard_by_the_host(desk: Desk) -> AsyncIterator[tuple[Table, Phone]]:
-    script = [Said("Ann", 1.0, "shall we start", ROOM)]
-    async with a_session(script, front_desk=desk.reached_by_a_session()) as session:
-        host = await the_host(session)
-        await taps(host, sound_at(script, "host"))
-        await session.play_for(7)
-        yield session, host

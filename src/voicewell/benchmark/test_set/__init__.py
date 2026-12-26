@@ -53,7 +53,7 @@ class Clip:
     name: str
     reference: tuple[Turn, ...]
     audio: str
-    source_languages: tuple[str, ...]
+    language: str
     phones: tuple[ClipPhone, ...]
     folder: Path
 
@@ -170,6 +170,7 @@ def _written(clips: Sequence[ComposedClip], language: str) -> str:
 
 def _read(description: str, folder: Path) -> tuple[Clip, ...]:
     described = json.loads(description)
+    (language,) = described["spoken_languages"]
     clips = []
     for clip in described["clips"]:
         phones = tuple(
@@ -200,5 +201,5 @@ def _read(description: str, folder: Path) -> tuple[Clip, ...]:
         )
         sent = [[phone.sha256, []] for phone in phones]
         audio = hashlib.sha256(json.dumps(sent).encode()).hexdigest()
-        clips.append(Clip(clip["name"], turns, audio, tuple(described["spoken_languages"]), phones, folder))
+        clips.append(Clip(clip["name"], turns, audio, language, phones, folder))
     return tuple(clips)

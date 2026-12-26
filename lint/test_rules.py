@@ -6,11 +6,19 @@ from pathlib import Path, PurePath
 import pytest
 from checkout import ROOT
 
-from lint.between_files import PAGE, VIEWER, clashes, lines_kept_twice, past_the_door, same_names_in_a_folder
+from lint.between_files import (
+    PAGE,
+    VIEWER,
+    addresses_kept_twice,
+    clashes,
+    lines_kept_twice,
+    past_the_door,
+    same_names_in_a_folder,
+)
 from lint.database_waits import waits
 from lint.decision_records import misdirections
 from lint.python_shapes import misshapes
-from lint.rules import is_test, refusals
+from lint.rules import comments_below_the_top, is_test, refusals
 
 _ID = re.compile(r"^id: (.+)$", re.MULTILINE)
 _PORT = "class Bank(Protocol):\n    def pay(self) -> None: ..."
@@ -61,6 +69,12 @@ def test_a_python_rule_refuses_its_breach(rule: str, files: dict[str, str]) -> N
     assert _rules(misshapes(python, others={}, tests=[path for path in python if is_test(path)])) == [rule]
 
 
+def test_a_name_in_what_a_script_says_or_in_another_modules_import_is_no_use_of_it() -> None:
+    script = "echo 'Under API Keys, click Create API Key'\npython -c 'from b import API'"
+    python = _placed({"src/a.py": "API = 'https://api.bank.com'"})
+    assert _rules(misshapes(python, others=_placed({"scripts/run.sh": script}), tests=[])) == ["hidden"]
+
+
 @pytest.mark.parametrize(
     ("files", "others"),
     [
@@ -68,7 +82,10 @@ def test_a_python_rule_refuses_its_breach(rule: str, files: dict[str, str]) -> N
         ({"src/x/a.py": "WAIT = 1", "src/b.py": "from x import a\n_b = a.WAIT"}, {}),
         ({"src/x/__init__.py": "WAIT = 1", "src/b.py": "import x\n_b = x.WAIT"}, {}),
         ({"src/a.py": "WAIT = 1"}, {"scripts/run.sh": "python -c 'from a import WAIT'"}),
+        ({"src/x/a.py": "WAIT = 1"}, {"scripts/run.sh": "python -c 'import x.a as a; print(a.WAIT)'"}),
+        ({"src/x/a.py": "def go(): ..."}, {"pyproject.toml": 'go = "x.a:go"'}),
         ({"src/a.py": "def main(): ..."}, {}),
+        ({"src/a.py": "log = logging.getLogger(__name__)"}, {}),
         ({"src/a.py": "_a = lambda self: {'x': self.x, 'y': self.y, 'z': self.other}"}, {}),
         ({"src/a.py": "_ANSWERS_WITHIN = timedelta(seconds=5)\n_WAIT_SECONDS = 5"}, {}),
         ({"src/a.py": "_WAIT = 1", "src/x/b.py": "_WAIT = 1"}, {}),
@@ -89,6 +106,8 @@ def test_a_python_rule_lets_the_nearest_right_code_be(files: dict[str, str], oth
     [
         ("looks", {"look/a.css": ".a { color: var(--gone); }"}),
         ("looks", {"look/a.ts": 'const a = tokenNumber("--gone");'}),
+        ("looks", {"look/a.ts": 'const a = timed("--motion-gone");'}),
+        ("looks", {"look/a.ts": 'const a = "scale(var(--gone))";'}),
         ("looks", {"look/a.css": ".a { --b: 1; top: var(--b); }", "look/a.ts": 'tokenNumber("--b");'}),
         ("looks", {"look/a.css": ".speaker-1 {}", "core/a.ts": "const SPEAKER_COLOURS = 2;"}),
         ("names", {"core/a.ts": "type Shown = string;", "start/b.ts": "interface Shown {}"}),
@@ -108,6 +127,7 @@ def test_a_rule_between_the_pages_files_refuses_its_breach(rule: str, files: dic
     "files",
     [
         {"look/tokens.css": ":root { --there: 1; }", "look/a.css": ".a { top: var(--there); }"},
+        {"look/tokens.css": ":root { --ease-in: ease; }", "look/a.ts": "type Ease = `--ease-${string}`;"},
         {"look/a.css": ".a { top: var(--set); }", "look/a.ts": 'style.setProperty("--set", top);'},
         {"look/a.css": ".speaker-1 {}\n.speaker-2 {}", "core/a.ts": "const SPEAKER_COLOURS = 2;"},
         {
@@ -150,6 +170,23 @@ def test_a_class_named_twice_in_one_folder_is_refused_and_in_two_folders_is_not(
     assert _rules(same_names_in_a_folder(_placed({"a/b.py": "class Told: ...", "c/d.py": "class Told: ..."}))) == []
 
 
+@pytest.mark.parametrize(
+    ("rules", "files"),
+    [
+        (["names"], {"src/a.py": '_BANK = "https://api.bank.com"', "b.sh": "BANK=https://api.bank.com"}),
+        (["names"], {"a.toml": 'url = "https://bank.com/v1"', "b.sh": "ask --at https://bank.com/v1 --now"}),
+        ([], {"src/a.py": '_BANK = "https://api.bank.com/v1"', "b.sh": "ask https://api.bank.com/v2"}),
+        ([], {"src/a.py": '_BANK = "https://api.bank.com/v1"', "b.sh": 'ask "https://api.bank.com/v1/$path"'}),
+        ([], {"src/a.py": '_A, _B = "https://bank.com", "https://bank.com"'}),
+        ([], {"src/a.py": '_BANK = "https://bank.com"', "src/fake.py": 'BANK = "https://bank.com"'}),
+        ([], {"src/a.py": '_BANK = "https://bank.com"', "src/faked.py": 'BANK = "https://bank.com"'}),
+        ([], {"src/a.py": '_BANK = "https://bank.com"', "README.md": "See https://bank.com"}),
+    ],
+)
+def test_an_address_is_kept_in_one_source_file(rules: list[str], files: dict[str, str]) -> None:
+    assert _rules(addresses_kept_twice(_placed(files))) == rules
+
+
 def test_a_long_shell_line_kept_in_two_files_is_refused_and_a_short_one_is_not() -> None:
     assert _rules(lines_kept_twice(_placed({"a.sh": _LONG_LINE, "b.sh": f"  {_LONG_LINE}"}))) == ["names"]
     assert _rules(lines_kept_twice(_placed({"a.sh": "set -euo pipefail", "b.sh": "set -euo pipefail"}))) == []
@@ -177,6 +214,19 @@ def test_a_long_shell_line_kept_in_two_files_is_refused_and_a_short_one_is_not()
 )
 def test_a_rule_on_one_file_refuses_its_breach_and_nothing_near_it(rules: list[str], path: str, body: str) -> None:
     assert _rules(refusals(PurePath(path), body)) == rules
+
+
+@pytest.mark.parametrize(
+    ("said", "generated"),
+    [
+        (["a.ts:4: comments"], "// Generated from a.\n// Not edited.\n\n// Why.\nexport const A = 1;\n"),
+        (["a.ts:3: comments"], "// Generated from a.\n\n/** @public */\nexport const A = 1;\n"),
+        ([], '// Generated from a.\n// Not edited.\n\nexport const A = "https://a // b";\n'),
+    ],
+)
+def test_a_generated_file_has_comments_only_at_its_top(said: list[str], generated: str) -> None:
+    refused = comments_below_the_top(PurePath("a.ts"), generated)
+    assert [line.rsplit(": ", 1)[0] for line in refused] == said
 
 
 @pytest.mark.parametrize(

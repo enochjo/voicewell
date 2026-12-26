@@ -24,7 +24,6 @@ from voicewell.front_desk.main import assembled, real_outside
 from voicewell.front_desk.sessions import OnItsWay, Ready, StartFailed
 from voicewell.front_desk.website import asks
 from voicewell.shared.clock.adapter import SystemClock
-from voicewell.shared.clock.stepped import SettlingLoop
 from voicewell.shared.desk_link import (
     HaikuUse,
     SessionNow,
@@ -33,7 +32,7 @@ from voicewell.shared.desk_link import (
 from voicewell.shared.desk_link.adapter import FrontDeskOverTheWeb
 from voicewell.shared.settings import read_settings
 from voicewell.shared.wire import written
-from voicewell.test_front_desk.test_accounts import FIRST, HAIKU, Page, Voicewell, amounts, at
+from voicewell.test_front_desk.evening import FIRST, HAIKU, Page, Voicewell, amounts, at, on_an_evening
 
 COSTS: dict[str, object] = {"cost": 0.57, "disk": 50, "createdAt": "2026-01-01T00:00:00Z"}
 CATALOG = [
@@ -255,8 +254,9 @@ def signed_with_the_public_key() -> str:
     return f"{body}.{urlsafe_b64encode(signature).decode().rstrip('=')}"
 
 
-def on_the_real_adapters(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> tuple[Voicewell, Suppliers]:
-    suppliers = Suppliers()
+@pytest.fixture
+def suppliers(v: Voicewell, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Suppliers:
+    asked = Suppliers()
     settings = {
         "RUNPOD_API_KEY": "runpod-key",
         "GOOGLE_CLIENT_ID": "voicewell-client",
@@ -273,11 +273,8 @@ def on_the_real_adapters(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> tup
     }
     for name, value in settings.items():
         monkeypatch.setenv(name, value)
-    v = Voicewell(tmp_path)
-    v.outside = replace(
-        real_outside(suppliers.transport), clock=v.clock, shelf=v.shelf, disk=tmp_path, phone_page=tmp_path
-    )
-    return v, suppliers
+    v.outside = replace(real_outside(asked.transport), clock=v.clock, shelf=v.shelf, disk=tmp_path, phone_page=tmp_path)
+    return asked
 
 
 async def signed_in_with_credits(v: Voicewell) -> Page:
@@ -297,66 +294,58 @@ async def signed_in_with_credits(v: Voicewell) -> Page:
     return page
 
 
-def test_a_whole_evening_is_said_to_each_supplier_in_its_own_words(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    v, suppliers = on_the_real_adapters(tmp_path, monkeypatch)
+@on_an_evening
+async def test_a_whole_evening_is_said_to_each_supplier_in_its_own_words(v: Voicewell, suppliers: Suppliers) -> None:
     suppliers.rents = {"NVIDIA RTX A4000": NONE_FREE, "NVIDIA RTX A5000": RENTED}
+    host = await signed_in_with_credits(v)
+    (asked,) = suppliers.asked
+    checkout = form(asked)
+    assert checkout["line_items[0][price_data][unit_amount]"] == "1000"
+    assert checkout["line_items[0][price_data][currency]"] == "usd"
+    assert (checkout["line_items[0][quantity]"], checkout["mode"]) == ("1", "payment")
+    assert checkout["client_reference_id"] == "1"
 
-    async def evening() -> None:
-        await v.opens()
-        host = await signed_in_with_credits(v)
-        (asked,) = suppliers.asked
-        checkout = form(asked)
-        assert checkout["line_items[0][price_data][unit_amount]"] == "1000"
-        assert checkout["line_items[0][price_data][currency]"] == "usd"
-        assert (checkout["line_items[0][quantity]"], checkout["mode"]) == ("1", "payment")
-        assert checkout["client_reference_id"] == "1"
+    hosts = await host.starts(FIRST)
+    await v.until(1)
+    rentals = suppliers.rentals
+    assert [sent["gpu"]["id"] for sent in rentals] == ["NVIDIA RTX A4000", "NVIDIA RTX A5000"]
+    rental = rentals[1]
+    name, settings = rental["name"], rental["env"]
+    assert (rental["cloud"], rental["gpu"]["count"], rental["disk"]) == ("SECURE", 1, 50)
+    assert datetime.fromisoformat(rental["stopAt"]) == at(120)
+    assert rental["restarts"] == {"policy": "NEVER", "terminateOnExit": True}
+    assert rental["cmd"][0].startswith("#!/usr/bin/env bash")
+    assert settings["ANTHROPIC_API_KEY"] == "{{ RUNPOD_SECRET_anthropic }}"
+    assert settings["HF_TOKEN"] == "{{ RUNPOD_SECRET_huggingface }}"
+    assert settings["TUNNEL_TOKEN"] == "the tunnel's token"
+    assert {"bucket", "key-id", "secret"}.isdisjoint(settings.values())
 
-        hosts = await host.starts(FIRST)
-        await v.until(1)
-        rentals = suppliers.rentals
-        assert [sent["gpu"]["id"] for sent in rentals] == ["NVIDIA RTX A4000", "NVIDIA RTX A5000"]
-        rental = rentals[1]
-        name, settings = rental["name"], rental["env"]
-        assert (rental["cloud"], rental["gpu"]["count"], rental["disk"]) == ("SECURE", 1, 50)
-        assert datetime.fromisoformat(rental["stopAt"]) == at(120)
-        assert rental["restarts"] == {"policy": "NEVER", "terminateOnExit": True}
-        assert rental["cmd"][0].startswith("#!/usr/bin/env bash")
-        assert settings["ANTHROPIC_API_KEY"] == "{{ RUNPOD_SECRET_anthropic }}"
-        assert settings["HF_TOKEN"] == "{{ RUNPOD_SECRET_huggingface }}"
-        assert settings["TUNNEL_TOKEN"] == "the tunnel's token"
-        assert {"bucket", "key-id", "secret"}.isdisjoint(settings.values())
+    order = read_settings(settings, SessionOrder)
+    session = FrontDeskOverTheWeb(order, lambda: Line(v))
+    await session.call_in(SessionNow(HaikuUse(HAIKU, 0, 0), None))
+    await v.passes(seconds=3)
+    assert isinstance(await host.follows(FIRST), OnItsWay)
+    suppliers.session_serves = True
+    await v.passes(seconds=3)
+    assert await host.follows(FIRST) == Ready(hosts, f"https://{name}.voicewell.test")
 
-        order = read_settings(settings, SessionOrder)
-        session = FrontDeskOverTheWeb(order, lambda: Line(v))
-        await session.call_in(SessionNow(HaikuUse(HAIKU, 0, 0), None))
-        await v.passes(seconds=3)
-        assert isinstance(await host.follows(FIRST), OnItsWay)
-        suppliers.session_serves = True
-        await v.passes(seconds=3)
-        assert await host.follows(FIRST) == Ready(hosts, f"https://{name}.voicewell.test")
+    await v.until(14)
+    await session.call_in(SessionNow(HaikuUse(HAIKU, 0, 0), timedelta(0)))
+    await v.until(15)
+    receipt = await host.receipt(FIRST)
+    assert receipt is not None
+    assert (receipt["hourly_price"], receipt["total"]) == ("$0.58", "$0.13")
+    assert [gpu["id"] for gpu in suppliers.gpus] == ["other", "cpu"]
+    assert (suppliers.tunnels, suppliers.records) == ({}, {})
 
-        await v.until(14)
-        await session.call_in(SessionNow(HaikuUse(HAIKU, 0, 0), timedelta(0)))
-        await v.until(15)
-        receipt = await host.receipt(FIRST)
-        assert receipt is not None
-        assert (receipt["hourly_price"], receipt["total"]) == ("$0.58", "$0.13")
-        assert [gpu["id"] for gpu in suppliers.gpus] == ["other", "cpu"]
-        assert (suppliers.tunnels, suppliers.records) == ({}, {})
-
-        suppliers.loses_the_next_refunds_answer = True
-        refunded = await host.refunds()
-        assert isinstance(refunded, asks.AccountShown)
-        assert refunded.refunded == "$8.34"
-        assert amounts(v.owner_runs("accounts")) == ["$0.00", "$0.00", "$8.34"]
-        await v.passes(minutes=61)
-        assert [refund["amount"] for refund in suppliers.refunds] == [834]
-        assert amounts(v.owner_runs("accounts")) == ["$0.00", "$0.00"]
-        await v.closes()
-
-    asyncio.run(evening(), loop_factory=SettlingLoop)
+    suppliers.loses_the_next_refunds_answer = True
+    refunded = await host.refunds()
+    assert isinstance(refunded, asks.AccountShown)
+    assert refunded.refunded == "$8.34"
+    assert amounts(v.owner_runs("accounts")) == ["$0.00", "$0.00", "$8.34"]
+    await v.passes(minutes=61)
+    assert [refund["amount"] for refund in suppliers.refunds] == [834]
+    assert amounts(v.owner_runs("accounts")) == ["$0.00", "$0.00"]
 
 
 @pytest.mark.parametrize(
@@ -368,24 +357,18 @@ def test_a_whole_evening_is_said_to_each_supplier_in_its_own_words(
     ],
     ids=["none free", "a wrong ask", "failed"],
 )
-def test_only_runpods_words_that_none_is_free_move_a_start_on_to_the_next_card(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, answered: Answered, tried: list[str]
+@on_an_evening
+async def test_only_runpods_words_that_none_is_free_move_a_start_on_to_the_next_card(
+    v: Voicewell, suppliers: Suppliers, answered: Answered, tried: list[str]
 ) -> None:
-    v, suppliers = on_the_real_adapters(tmp_path, monkeypatch)
     suppliers.rents = dict.fromkeys(("NVIDIA RTX A4000", "NVIDIA RTX A5000"), answered)
-
-    async def evening() -> None:
-        await v.opens()
-        host = await signed_in_with_credits(v)
-        await host.starts(FIRST)
-        await v.until(0, seconds=30)
-        for gpu in suppliers.gpus:
-            gpu["status"] = "ERROR"
-        await v.until(6)
-        assert isinstance(await host.follows(FIRST), StartFailed)
-        await v.closes()
-
-    asyncio.run(evening(), loop_factory=SettlingLoop)
+    host = await signed_in_with_credits(v)
+    await host.starts(FIRST)
+    await v.until(0, seconds=30)
+    for gpu in suppliers.gpus:
+        gpu["status"] = "ERROR"
+    await v.until(6)
+    assert isinstance(await host.follows(FIRST), StartFailed)
     assert [rental["gpu"]["id"] for rental in suppliers.rentals] == tried
     assert [gpu["id"] for gpu in suppliers.gpus] == ["other", "cpu"]
 
@@ -415,70 +398,51 @@ def test_only_runpods_words_that_none_is_free_move_a_start_on_to_the_next_card(
         "signed with Google's public key as a secret",
     ],
 )
-def test_only_googles_own_word_for_voicewell_signs_someone_in(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, forged: Callable[[], str]
-) -> None:
-    v, _ = on_the_real_adapters(tmp_path, monkeypatch)
-
-    async def evening() -> None:
-        await v.opens()
-        page = Page(v)
-        assert isinstance(await page.ask(asks.SIGN_IN, asks.SignIn(signed(says_google()))), asks.AccountShown)
-        assert isinstance(await page.ask(asks.SIGN_IN, asks.SignIn(forged())), asks.SignedOut)
-        await v.closes()
-
-    asyncio.run(evening(), loop_factory=SettlingLoop)
+@pytest.mark.usefixtures("suppliers")
+@on_an_evening
+async def test_only_googles_own_word_for_voicewell_signs_someone_in(v: Voicewell, forged: Callable[[], str]) -> None:
+    page = Page(v)
+    assert isinstance(await page.ask(asks.SIGN_IN, asks.SignIn(signed(says_google()))), asks.AccountShown)
+    assert isinstance(await page.ask(asks.SIGN_IN, asks.SignIn(forged())), asks.SignedOut)
 
 
-def test_google_may_change_its_keys_or_be_out_of_reach_for_a_while(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    v, suppliers = on_the_real_adapters(tmp_path, monkeypatch)
+@on_an_evening
+async def test_google_may_change_its_keys_or_be_out_of_reach_for_a_while(v: Voicewell, suppliers: Suppliers) -> None:
+    await v.closes()
     v.outside = replace(v.outside, google=GoogleAdapter("voicewell-client", v.clock, suppliers.transport))
+    await v.opens()
     old, new = signed(says_google()), signed(says_google(), NEW_KEY, "new")
 
     async def is_let_in(token: str) -> bool:
         return isinstance(await Page(v).ask(asks.SIGN_IN, asks.SignIn(token)), asks.AccountShown)
 
-    async def evening() -> None:
-        await v.opens()
-        assert await is_let_in(old)
-        suppliers.google_fails = True
-        assert await is_let_in(old)
-        suppliers.google_fails = False
-        suppliers.google_keys = {"new": NEW_KEY}
-        assert await is_let_in(new)
-        suppliers.google_keys = {"newer": STRANGERS_KEY}
-        await v.passes(minutes=61)
-        assert not await is_let_in(new)
-        await v.closes()
-
-    asyncio.run(evening(), loop_factory=SettlingLoop)
+    assert await is_let_in(old)
+    suppliers.google_fails = True
+    assert await is_let_in(old)
+    suppliers.google_fails = False
+    suppliers.google_keys = {"new": NEW_KEY}
+    assert await is_let_in(new)
+    suppliers.google_keys = {"newer": STRANGERS_KEY}
+    await v.passes(minutes=61)
+    assert not await is_let_in(new)
 
 
-def test_a_sign_in_that_google_fails_leaves_nothing_in_the_log_to_sign_in_with(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+@on_an_evening
+async def test_a_sign_in_that_google_fails_leaves_nothing_in_the_log_to_sign_in_with(
+    v: Voicewell, suppliers: Suppliers
 ) -> None:
-    v, suppliers = on_the_real_adapters(tmp_path, monkeypatch)
     suppliers.google_fails = True
     token = signed(says_google())
-
-    async def evening() -> str:
-        await v.opens()
-        with pytest.raises(ConnectionError) as failed:
-            await Page(v).ask(asks.SIGN_IN, asks.SignIn(token))
-        await v.closes()
-        return "".join(traceback.format_exception(failed.value))
-
-    logged = asyncio.run(evening(), loop_factory=SettlingLoop)
+    with pytest.raises(httpx2.HTTPStatusError) as failed:
+        await Page(v).ask(asks.SIGN_IN, asks.SignIn(token))
+    logged = "".join(traceback.format_exception(failed.value))
     assert "503" in logged
     assert token not in logged
 
 
 def test_every_answer_tells_the_browser_what_the_page_may_reach_and_that_no_site_may_frame_it(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    v: Voicewell, suppliers: Suppliers, tmp_path: Path
 ) -> None:
-    v, suppliers = on_the_real_adapters(tmp_path, monkeypatch)
     suppliers.google_fails = True
     (tmp_path / "index.html").write_text("the Phone page")
     failing = asks.SignIn(signed(says_google()))

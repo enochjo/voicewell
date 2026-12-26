@@ -8,7 +8,7 @@ _GROUP = ("--no-default-groups", "--group", "front-desk")
 _PROGRAMS = "import voicewell.front_desk.main, voicewell.front_desk.command"
 
 
-def installed() -> str:
+def _installed() -> str:
     export = ["uv", "export", "--locked", "--quiet", *_GROUP, "--no-hashes"]
     return subprocess.run(export, cwd=ROOT, check=True, stdout=subprocess.PIPE, text=True).stdout
 
@@ -16,7 +16,7 @@ def installed() -> str:
 if __name__ == "__main__":
     match sys.argv[1:]:
         case ["no-ml"]:
-            sys.exit("\n".join(re.findall(r"(?im)^torch.*", installed())) or 0)
+            sys.exit("\n".join(re.findall(r"(?im)^torch.*", _installed())) or 0)
         case ["loads"]:
             loads = ["uv", "run", "--locked", "--quiet", "--isolated", *_GROUP, "python", "-c", _PROGRAMS]
             sys.exit(subprocess.run(loads, cwd=ROOT, check=False).returncode)

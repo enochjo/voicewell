@@ -56,7 +56,7 @@ def typescript(constants: Mapping[str, object], types: Sequence[TypeForm[object]
     if printed.read:
         fields = "".join(f"  {kind}: {_literal(each)},\n" for kind, each in printed.read.items())
         parts.insert(0, 'import { oneOf, type Records } from "./read";\n')
-        parts.append(f"// What the fields of each record read hold.\nconst records: Records = {{\n{fields}}};\n")
+        parts.append(f"const records: Records = {{\n{fields}}};\n")
     return "\n".join([*parts, *exported])
 
 

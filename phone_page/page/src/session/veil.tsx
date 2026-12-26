@@ -4,7 +4,7 @@ import { timed } from "../look/motion";
 import { usePage } from "../world/page_given";
 import "./veil.css";
 
-const DIMS = timed("--motion-slide", "gently");
+const DIMS = timed("--motion-slide", "--ease-gently");
 const PERCENT = 100;
 
 export interface Dimming {

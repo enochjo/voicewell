@@ -7,7 +7,6 @@ from pathlib import Path
 from starlette.applications import Starlette
 
 from voicewell.benchmark.machine import Stopped
-from voicewell.benchmark.parts import metrics_of
 from voicewell.benchmark.parts.part import Identity
 from voicewell.benchmark.run import comparison
 from voicewell.benchmark.run.conditions import PlayedRun
@@ -70,7 +69,7 @@ class RunFolder:
             _NOTHING_TO_COMPARE if named is None else named.said(),
             now.config_said,
             "",
-            *comparison.said(metrics_of(now.identity), then, now, moved),
+            *comparison.said(played.metrics, then, now, moved),
             *played.said,
             f"- The run took {round(took_seconds):d} s, {round(now.took_seconds):d} s of it playing.",
         ]

@@ -41,6 +41,7 @@ stage() {
 say()  { printf '  %s\n' "$1"; }
 step() { printf '  %s•%s %s\n' "$BLUE" "$RESET" "$1"; }
 note() { printf '  %s%s%s\n' "$DIM" "$1" "$RESET"; }
+accepted() { printf '  %s✓ %s%s\n' "$GREEN" "$1" "$RESET"; }
 warn() { printf '  %s⚠ %s%s\n' "$YELLOW" "$1" "$RESET"; }
 
 open_url() {
@@ -94,7 +95,7 @@ finish() {
 }
 
 to_keychain() {
-  security add-generic-password -U -s "$1" -a "$USER" -w "$2"
+  security add-generic-password -U -s "$1" -a "$USER" -w "$2" || exit 1
   printf '  %s✓ saved%s %s in the Mac Keychain\n' "$GREEN" "$RESET" "$1"
 }
 source scripts/shared_shell/accounts.sh
@@ -117,14 +118,10 @@ paste_tigris_key() {
   paste_key tigris-home-secret "Paste the Secret Access Key (hidden):"
 }
 works() { "$ACCOUNTS_REPO/scripts/accounts" check "$1" >/dev/null; }
-paste_until_works() {
-  local account=$1 refused=$2 accepted=$3 line; shift 3
-  "$@"
-  until works "$account"; do
-    while IFS= read -r line; do warn "$line"; done <<< "$refused"
-    "$@"
-  done
-  printf '  %s✓ %s%s\n' "$GREEN" "$accepted" "$RESET"
+paste_stripe_key() {
+  local pasted=""
+  until ask_secret pasted "Paste the secret key (hidden):" && is_stripe_test_key "$pasted"; do warn "That isn't a test key."; done
+  to_keychain stripe-test-secret-key "$pasted"
 }
 
 stage_settings() {
@@ -203,8 +200,10 @@ else
   open_url "https://console.runpod.io/user/settings"
   step "Under API Keys, click Create API Key. Name: voicewell"
   step "Permissions: All. Then Create, and copy the key."
-  paste_until_works runpod "RunPod refuses that key, or it isn't an All-access key. Make one with All, then paste it again." \
-    "RunPod accepts the key, with All access" paste_key runpod-api-key "Paste the key (hidden):"
+  until paste_key runpod-api-key "Paste the key (hidden):" && works runpod; do
+    warn "RunPod refuses that key, or it isn't an All-access key. Make one with All, then paste it again."
+  done
+  accepted "RunPod accepts the key, with All access"
 fi
 pause
 
@@ -227,14 +226,10 @@ else
   open_url "https://dashboard.stripe.com/test/apikeys"
   note "If Stripe talks about a 'Sandbox', that is its test mode. Keys with _test_ in them are the right ones."
   step "On the Secret key row, click Reveal test key, then copy it (starts sk_test_)."
-  until ask_secret SK "Paste the secret key (hidden):" && is_stripe_test_key "$SK"; do warn "That isn't a test key."; done
-  to_keychain stripe-test-secret-key "$SK"
-  until stripe_key_works; do
+  until paste_stripe_key && stripe_key_works; do
     warn "Stripe doesn't accept that secret key. Copy it again."
-    until ask_secret SK "Paste the secret key (hidden):" && is_stripe_test_key "$SK"; do :; done
-    to_keychain stripe-test-secret-key "$SK"
   done
-  printf '  %s✓ Stripe accepts the test key%s\n' "$GREEN" "$RESET"
+  accepted "Stripe accepts the test key"
 fi
 pause
 
@@ -252,9 +247,11 @@ else
   note "Edit may be called Write. The review page should list just these three permissions."
   step "Token expiration: No expiration. Client IP address filtering: leave empty."
   step "Review token > Create, then Copy."
-  paste_until_works cloudflare "That token can't reach voicewell.stream's DNS or the account's tunnels. Check its Zone Read, DNS Edit and
-Cloudflare Tunnel Edit rows, then paste it again." \
-    "Cloudflare accepts the token" paste_key cloudflare-api-token "Paste the token (hidden):"
+  until paste_key cloudflare-api-token "Paste the token (hidden):" && works cloudflare; do
+    warn "That token can't reach voicewell.stream's DNS or the account's tunnels. Check its Zone Read, DNS Edit and"
+    warn "Cloudflare Tunnel Edit rows, then paste it again."
+  done
+  accepted "Cloudflare accepts the token"
 fi
 pause
 
@@ -266,8 +263,10 @@ else
   say "It only reads: it can't change anything on your Hugging Face account."
   open_url "https://huggingface.co/settings/tokens"
   step "Create new token. Token type: Read. Name: voicewell. Create token, then copy it."
-  paste_until_works hugging-face "Hugging Face refuses that token. Copy it again." \
-    "Hugging Face accepts the token" paste_key huggingface-token "Paste the token (hidden):"
+  until paste_key huggingface-token "Paste the token (hidden):" && works hugging-face; do
+    warn "Hugging Face refuses that token. Copy it again."
+  done
+  accepted "Hugging Face accepts the token"
 fi
 pause
 
@@ -278,8 +277,10 @@ else
   say "This key lets Voicewell call Claude, Anthropic's AI."
   open_url "https://console.anthropic.com/settings/keys"
   step "Create Key. Name: voicewell. Add, then copy the key (starts sk-ant-)."
-  paste_until_works anthropic "Anthropic refuses that key, or it can't reach Claude Haiku. Copy it again, or make one that can." \
-    "Anthropic accepts the key" paste_key anthropic-api-key "Paste the key (hidden):"
+  until paste_key anthropic-api-key "Paste the key (hidden):" && works anthropic; do
+    warn "Anthropic refuses that key, or it can't reach Claude Haiku. Copy it again, or make one that can."
+  done
+  accepted "Anthropic accepts the key"
 fi
 pause
 
@@ -293,12 +294,10 @@ else
   step "Audience: External."
   step "Clients > Create client. Application type: Web application. Name: Voicewell."
   step "Leave Authorized redirect URIs empty. Create."
-  paste_google_client
-  until google_client_works; do
+  until paste_google_client && google_client_works; do
     warn "Google refuses that client ID and secret together. Copy both from the client again."
-    paste_google_client
   done
-  printf '  %s✓ Google accepts the sign-in client%s\n' "$GREEN" "$RESET"
+  accepted "Google accepts the sign-in client"
 fi
 if [[ -n "$(key voicewell-owner-email)" ]]; then
   say "Sign-in is open to anyone, and your Google email is saved as the owner's: $(key voicewell-owner-email)."
@@ -329,12 +328,10 @@ else
   step "Under Buckets, find the Home shelf's bucket. If there is none yet, create one and keep it private."
   step "Under Access Keys, create one named voicewell with Editor access to that bucket only."
   step "Copy its Access Key ID and Secret Access Key. Tigris shows the secret only once."
-  paste_tigris_key
-  until works tigris; do
+  until paste_tigris_key && works tigris; do
     warn "Tigris refuses that key for that bucket. Check the bucket's name and the key's Editor access, then try again."
-    paste_tigris_key
   done
-  printf '  %s✓ Tigris accepts the key for the Home shelf%s\n' "$GREEN" "$RESET"
+  accepted "Tigris accepts the key for the Home shelf"
 fi
 pause
 
@@ -345,7 +342,7 @@ else
   say "A session's GPU reads the Anthropic key from a RunPod secret, so no account-wide key"
   say "travels with a rental. RunPod never shows a secret again, even to you, which is expected."
   put_runpod_secrets
-  if works runpod-secrets; then printf '  %s✓ RunPod holds every session key%s\n' "$GREEN" "$RESET"
+  if works runpod-secrets; then accepted "RunPod holds every session key"
   else warn "RunPod didn't take every secret: scripts/accounts check runpod-secrets says why."; fi
 fi
 pause

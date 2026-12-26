@@ -1,5 +1,4 @@
 import difflib
-import re
 import sys
 from collections.abc import Mapping
 from pathlib import Path
@@ -7,8 +6,6 @@ from pathlib import Path
 from checkout import ROOT
 
 _WRITE_COMMAND = "scripts/check write"
-
-_EXPORT = re.compile(r"^export (?:async )?(?:function|const|let|class|interface|type|enum) ")
 
 
 def keep_generated(files: Mapping[Path, str]) -> None:
@@ -35,18 +32,5 @@ def typescript_file(typescript: str, *, module: str) -> str:
     return (
         f"// Generated from {module} by `{_WRITE_COMMAND}`.\n"
         f"// Not edited by hand: scripts/check fails when this differs from what that generates.\n\n"
-        f"{_marked_public(typescript)}"
+        f"{typescript}"
     )
-
-
-def _marked_public(typescript: str) -> str:
-    marked: list[str] = []
-    for line in typescript.split("\n"):
-        if _EXPORT.match(line):
-            if marked and marked[-1].rstrip().endswith("*/"):
-                start = max(at for at, kept in enumerate(marked) if kept.lstrip().startswith("/**"))
-                marked[start] = marked[start].replace("/**", "/** @public", 1)
-            else:
-                marked.append("/** @public */")
-        marked.append(line)
-    return "\n".join(marked)

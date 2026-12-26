@@ -11,9 +11,9 @@ import { usePage } from "../world/page_given";
 import { useFillSteps } from "./hooks/fill_steps";
 import "./start_up.css";
 
-const FILLS = timed("--motion-fill", "steady");
-const GROWS = timed("--motion-grow", "growing");
-const SAYS_ITS_OWN = timed("--motion-take-over", "gently", "--motion-grown-enough");
+const FILLS = timed("--motion-fill", "--ease-steady");
+const GROWS = timed("--motion-grow", "--ease-growing");
+const SAYS_ITS_OWN = timed("--motion-take-over", "--ease-gently", "--motion-grown-enough");
 const COMES_BESIDE_IT: Arrival = { from: { opacity: 0 }, ...SAYS_ITS_OWN };
 const fillStep = () => tokenNumber("--fill-step");
 const eachFillStep = (step: () => void) => clock.every(fillStep(), step);

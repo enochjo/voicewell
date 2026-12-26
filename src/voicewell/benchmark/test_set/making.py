@@ -3,7 +3,7 @@ from pathlib import Path
 
 import numpy as np
 
-from voicewell.benchmark.machine.said import counted
+from voicewell.benchmark.said import counted
 from voicewell.benchmark.test_set import KeptTestSets
 from voicewell.benchmark.test_set.meetings import in_real_order, read_ami
 

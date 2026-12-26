@@ -1,8 +1,8 @@
 import type { Group } from "../wire/front_desk_asks";
-import { type AnswerHandlers, ASKED_AGAIN_AFTER, type AskEffect, asking, stillUnreached } from "./front_desk";
+import { type AnswerHandlers, ASKED_AGAIN_AFTER, type AskEffect, asking, STILL_UNREACHED } from "./front_desk";
 import type { StartHappening } from "./happening";
 import { type PageHeld, pageIn, placeIn } from "./held";
-import { chooseFirst, spokenOn } from "./languages";
+import { CHOOSE_FIRST, spokenOn } from "./languages";
 import type { AccountRow, AtStart, Place, PlaceOf, StartOpen } from "./place";
 import { type GoogleButtonShown, googleButtonOf, type SignInState } from "./sign_in";
 import { assertShowing, type Handlers, type Step, unchanged } from "./step";
@@ -83,7 +83,7 @@ export function startShown(page: PageHeld): StartShown {
   const { signIn } = pageIn(page);
   const shown = {
     speaks: spokenOn(place.speaks),
-    problem: place.problem ?? inTheWay(place, signIn),
+    problem: inTheWay(place, signIn) ?? place.problem,
   };
   const notReady = { kind: "start", ready: false } as const;
   switch (signIn.kind) {
@@ -117,7 +117,7 @@ function inTheWay(place: PlaceOf<"start">, signIn: SignInState): string | null {
   switch (signIn.kind) {
     case "checking":
     case "signing_in":
-      return signIn.silent ? stillUnreached : null;
+      return signIn.silent ? STILL_UNREACHED : null;
     case "signed_out":
       return null;
     case "signed_in":
@@ -127,7 +127,7 @@ function inTheWay(place: PlaceOf<"start">, signIn: SignInState): string | null {
       if (signIn.group === null) {
         return "Create a Group first.";
       }
-      return place.speaks === null ? chooseFirst : null;
+      return place.speaks === null ? CHOOSE_FIRST : null;
   }
 }
 
@@ -135,14 +135,13 @@ export function groupsShown(page: PageHeld): {
   readonly groups: readonly (Group & { readonly chosen: boolean })[];
   readonly chosen: number | null;
   readonly making: boolean;
-  readonly membersKnown: boolean;
+  readonly membersReady: boolean;
 } {
   const { signIn } = pageIn(page);
   if (signIn.kind !== "signed_in") {
-    return { groups: [], chosen: null, making: false, membersKnown: false };
+    return { groups: [], chosen: null, making: false, membersReady: false };
   }
   const chosen = signIn.group?.id ?? null;
   const groups = signIn.groups.map((group) => ({ ...group, chosen: group.id === chosen }));
-  const membersKnown = signIn.members.some(({ group }) => group === chosen);
-  return { groups, chosen, making: signIn.makingGroup, membersKnown };
+  return { groups, chosen, making: signIn.makingGroup, membersReady: groups.some((group) => group.chosen) };
 }

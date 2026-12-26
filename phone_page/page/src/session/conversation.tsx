@@ -1,5 +1,5 @@
 import { Fragment, type ReactNode, useRef } from "react";
-import { type BubbleShown, type ConversationShown, correctedShownFor } from "../core/conversation";
+import { type BubbleShown, CORRECTED_SHOWN_FOR, type ConversationShown } from "../core/conversation";
 import { type Arrival, useCameIn } from "../look/hooks/came_in";
 import { FADES_IN, timed } from "../look/motion";
 import { motionTime } from "../look/token_values";
@@ -74,7 +74,6 @@ function Said({
         rises={justSaid}
         continues={!opensRun}
         whose={whose}
-        wide={false}
         bubble={null}
       >
         {voice === null || !opensRun ? null : (
@@ -155,7 +154,7 @@ function Circle({
   );
 }
 
-const GLOWS: Arrival = { from: { opacity: 1 }, ...timed(correctedShownFor, "slowing") };
+const GLOWS: Arrival = { from: { opacity: 1 }, ...timed(CORRECTED_SHOWN_FOR, "--ease-slowing") };
 
 function Corrected({ children }: { readonly children: ReactNode }) {
   const changed = useRef<HTMLSpanElement>(null);
@@ -170,7 +169,7 @@ function Corrected({ children }: { readonly children: ReactNode }) {
   );
 }
 
-const pulses = pulsing("var(--cue-dim)", timed("--motion-cue", "gently"));
+const pulses = pulsing("var(--cue-dim)", timed("--motion-cue", "--ease-gently"));
 
 function SpeakingCue({ children }: { readonly children: ReactNode }) {
   const cue = useRef<HTMLSpanElement>(null);

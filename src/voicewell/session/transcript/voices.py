@@ -6,7 +6,7 @@ from dataclasses import dataclass, field, replace
 import numpy as np
 
 from voicewell.session.transcript.local_speakers import LocalSpeaker
-from voicewell.session.transcript.voice_decision import Pooled, Vector, VoiceDecisionNumbers, at_once
+from voicewell.session.transcript.voice_decision import Pooled, Vector, VoiceDecisionNumbers, at_once, likeness
 from voicewell.shared.desk_link import EnrolledVoice, VoiceId
 
 _SEEDED_SECONDS = 10.0
@@ -57,8 +57,9 @@ class Voices:
             and not any(at_once(local, other) for other in one.locals if other is not local)
         ]
         against.sort(key=lambda one: one[0] == local.voice)
-        likeliest, chance = self._decision.likeliest(local.pooled, [heard for _, heard in against])
-        return (None if likeliest is None else against[likeliest][0]), chance
+        chances = self._decision.chances(local.pooled, dict(against))
+        likeliest = max(chances, key=chances.__getitem__)
+        return likeliest, chances[likeliest]
 
     def _put(self, local: LocalSpeaker, voice: int | None, chance: float) -> "Answer":
         answer = Answer(self._new(None) if voice is None else voice, voice is None, chance)
@@ -143,7 +144,7 @@ class Voices:
             pooled = summed / np.linalg.norm(summed)
             given = self._enrolled.get(_compared(name.text))
             if name.refreshes is _Refreshes.IF_ALIKE and (
-                given is None or _likeness(pooled, np.array(given.voiceprint)) < _UPDATING_LINE
+                given is None or likeness(pooled, np.array(given.voiceprint)) < _UPDATING_LINE
             ):
                 continue
             if given is not None:
@@ -223,7 +224,3 @@ def _renamed(voice: EnrolledVoice, name: str) -> EnrolledVoice:
 
 def _compared(name: str) -> str:
     return name.strip().casefold()
-
-
-def _likeness(one: Vector, other: Vector) -> float:
-    return float(one @ other / (np.linalg.norm(one) * np.linalg.norm(other)))

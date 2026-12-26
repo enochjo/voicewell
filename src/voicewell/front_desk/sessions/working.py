@@ -11,9 +11,9 @@ from voicewell.front_desk.sessions import life
 from voicewell.front_desk.sessions.cloudflare import Cloudflare
 from voicewell.front_desk.sessions.kept import KeptSessions, Session
 from voicewell.front_desk.sessions.life import Gone, Leaving, Live, Over, Renting, SettingUp, Stage
-from voicewell.gpus import ENDS_ITSELF_AFTER, SESSIONS, AnswerLost, Card, GpuJob, Gpus, GpuState, NoGpu, RentedGpu
+from voicewell.gpus import ENDS_ITSELF_AFTER, SESSIONS, Card, GpuJob, Gpus, GpuState, NoGpu, RentedGpu
 from voicewell.shared.clock import Clock
-from voicewell.shared.desk_link import SESSION_MEMORY_GB, SessionOrder
+from voicewell.shared.desk_link import SessionOrder
 from voicewell.shared.tasks import first_done, started, stopped
 
 log = logging.getLogger(__name__)
@@ -37,36 +37,37 @@ class Rentals:
         self._clock = clock
         self._given = given
 
-    async def rent(self, session: Session, why_not: Callable[[Card], str | None]) -> RentedGpu | NoGpu | AnswerLost:
+    async def rent(self, session: Session, why_not: Callable[[Card], str | None]) -> RentedGpu | NoGpu:
         try:
             tunnel_token = await self._cloudflare.make_tunnel(session.name)
         except Exception:
             log.exception("Cloudflare made no tunnel for session %s, so it doesn't start", session.number)
-            return NoGpu(life.DID_NOT_START)
+            return NoGpu(None)
 
-        def environment(_card: Card) -> dict[str, str]:
-            order = SessionOrder(
-                session_secret=session.secret,
-                front_desk_address=self._given.front_desk_address,
-                host_key=session.host_key,
-                guest_key=session.guest_key,
-                end_by=self._clock.now() + ENDS_ITSELF_AFTER,
-                anthropic_api_key=self._given.anthropic_api_key,
-                hf_token=self._given.hf_token,
-            )
-            stays_seconds = int(life.STAYS_AFTER_FAILING.total_seconds())
-            return order.environment() | {
-                "TUNNEL_TOKEN": tunnel_token,
-                "STAYS_SECONDS_AFTER_FAILING": str(stays_seconds),
-            }
-
-        return await self._gpus.rent(GpuJob(session.name, SESSION_MEMORY_GB, _START_SCRIPT, environment), why_not)
+        order = SessionOrder(
+            session_secret=session.secret,
+            front_desk_address=self._given.front_desk_address,
+            host_key=session.host_key,
+            guest_key=session.guest_key,
+            end_by=self._clock.now() + ENDS_ITSELF_AFTER,
+            anthropic_api_key=self._given.anthropic_api_key,
+            hf_token=self._given.hf_token,
+        )
+        settings = {
+            **order.environment(),
+            "TUNNEL_TOKEN": tunnel_token,
+            "STAYS_SECONDS_AFTER_FAILING": str(int(life.STAYS_AFTER_FAILING.total_seconds())),
+        }
+        return await self._gpus.rent(GpuJob(session.name, _START_SCRIPT, settings), why_not)
 
     def address(self, session: Session) -> str:
         return self._cloudflare.address(session.name)
 
     async def reaches(self, session: Session) -> bool:
         return await self._cloudflare.reaches(session.name)
+
+    async def found(self, session: Session) -> RentedGpu | NoGpu:
+        return await self._gpus.found(session.name)
 
     async def gpu_of(self, session: Session) -> RentedGpu | None:
         return await self._gpus.named(session.name)
@@ -146,23 +147,24 @@ class Working:
         await first_done(self._clock.sleep(max(0, (moment - self._clock.now()).total_seconds())), woken.wait())
 
     async def _rent(self, session: Session) -> Stage:
-        rental = await self._rentals.rent(session, lambda card: self._kept.why_not_rent(session.number, card))
+        return self._answered(
+            session,
+            await self._rentals.rent(session, lambda card: self._kept.why_not_rent(session.number, card)),
+        )
+
+    def _answered(self, session: Session, rental: RentedGpu | NoGpu) -> Stage:
         match rental:
             case RentedGpu():
                 log.info("Session %s is on the GPU %s, an %s", session.number, session.name, rental.card)
                 return self._changed(session, lambda stage, now: life.rented(stage, now, rental))
             case NoGpu(why):
                 return self._changed(session, lambda stage, now: life.not_rented(stage, now, why))
-            case AnswerLost():
-                return self._changed(session, life.answer_lost)
 
     async def _look(self, session: Session) -> Stage:
         stage = self._changed(session, lambda stage, now: life.time_passed(stage, now, up_since=self._up_since))
         match stage:
             case Renting():
-                found = await self._rentals.gpu_of(session)
-                if found is not None:
-                    return self._changed(session, lambda stage, now: life.rented(stage, now, found))
+                return self._answered(session, await self._rentals.found(session))
             case SettingUp() | Live():
                 is_calling_in = isinstance(stage, SettingUp) and stage.got_to == "calling_in"
                 if is_calling_in and await self._rentals.reaches(session):

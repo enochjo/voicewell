@@ -82,13 +82,13 @@ export function CurrentTimePanel({
           </div>
         ))}
         {part(`Inside, within ${INSIDE_NEAR} s (${panel.inside.length})`)}
-        {panel.inside.map(({ at, lane, label, explanation, coming, goTo, litBy }) => (
+        {panel.inside.map(({ at, lane, label, explanation, coming, litBy }) => (
           <button
             type="button"
             key={litBy[0]}
             data-lit={lit(litBy) ? "" : undefined}
             onMouseDown={(event) => event.preventDefault()}
-            onClick={() => select(litBy[0], goTo)}
+            onClick={() => select(litBy[0], at)}
             style={{
               ...ENTRY,
               fontSize: 12,

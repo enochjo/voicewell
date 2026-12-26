@@ -10,7 +10,6 @@ from voicewell.shared.tasks import first_done
 
 __all__ = [
     "CODE_PATH",
-    "SESSION_MEMORY_GB",
     "SESSION_PORT",
     "EnrolledVoice",
     "ForgetVoice",
@@ -30,7 +29,6 @@ __all__ = [
     "secret_header",
 ]
 
-SESSION_MEMORY_GB = 16
 SESSION_PORT = 8080
 
 _CALLS_EVERY_SECONDS = 10

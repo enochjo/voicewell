@@ -1,10 +1,9 @@
 from collections.abc import Mapping, Sequence
 from dataclasses import asdict
 
-from voicewell.benchmark.fitting.examples import training_examples
-from voicewell.benchmark.fitting.fit import choices_of, fitted
+from voicewell.benchmark.fitting.fit import choices_in, fitted
 from voicewell.benchmark.machine import Stopped
-from voicewell.benchmark.machine.said import counted
+from voicewell.benchmark.said import counted
 from voicewell.benchmark.stored_outputs.transcripts import Transcripts
 from voicewell.benchmark.test_set import Clip
 from voicewell.session.config import Config
@@ -19,7 +18,7 @@ def cross_validated(clips: Sequence[Clip], transcripts: Transcripts, config: Con
             f"The Test set holds {len(clips)} Clip, and judging the Voice decision by Cross-validation needs at least "
             "2, each played with a fit learned from the others, so nothing played."
         )
-    choices = {each.clip: choices_of(each) for each in training_examples(clips, transcripts, config)}
+    choices = choices_in(clips, transcripts, config)
     fits = {}
     for held_out in choices:
         try:

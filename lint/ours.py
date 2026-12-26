@@ -2,13 +2,21 @@ import sys
 from collections.abc import Iterator
 from pathlib import PurePath
 
-from lint.between_files import PAGE, VIEWER, clashes, lines_kept_twice, past_the_door, same_names_in_a_folder
+from lint.between_files import (
+    PAGE,
+    VIEWER,
+    addresses_kept_twice,
+    clashes,
+    lines_kept_twice,
+    past_the_door,
+    same_names_in_a_folder,
+)
 from lint.database_waits import waits
 from lint.decision_records import misdirections
 from lint.files import TOP, is_generated, is_shell, listed
 from lint.import_graph import misplaced
 from lint.python_shapes import misshapes
-from lint.rules import is_test, refusals
+from lint.rules import comments_below_the_top, is_test, refusals
 
 
 def _breaches() -> Iterator[str]:
@@ -19,10 +27,13 @@ def _breaches() -> Iterator[str]:
     shell = [path for path in paths if is_shell(path)]
     others = [path for path in paths if path.suffix in {".toml", ".yml"}]
     guides = [path for path in every if path.suffix == ".md" and str(path.parent) in {".", "docs/adr", "docs/agents"}]
-    for path in paths:
-        body = (TOP / path).read_bytes()
-        if b"\0" not in body:
-            yield from refusals(path, body.decode())
+    held = {path: (TOP / path).read_bytes() for path in paths}
+    written = {path: body.decode() for path, body in held.items() if b"\0" not in body}
+    for path, body in written.items():
+        yield from refusals(path, body)
+    yield from addresses_kept_twice(written)
+    for path in filter(is_generated, every):
+        yield from comments_below_the_top(path, (TOP / path).read_text())
     yield from clashes(page)
     yield from past_the_door(_read([path for path in paths if _is_code_of_the_viewer(path)]))
     yield from same_names_in_a_folder(python)

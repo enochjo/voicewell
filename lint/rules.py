@@ -14,6 +14,7 @@ _COMMENTS = {
     ".swift": _SLASHES,
     ".txt": _HASH,
 }
+_STARTS_A_COMMENT = re.compile(r"\s*(?://|/\*)")
 _SETTINGS = {".toml", ".ini", ".json", ".jsonc", ".yml", ".ts"}
 _QUIETS = re.compile(
     r"per-file-ignores|continue-on-error|\|\| true|set \+e|:\s*\"off\""
@@ -74,6 +75,13 @@ def refusals(path: PurePath, body: str) -> Iterator[str]:
     words = len(_WORD.findall(body)) if path.match("docs/adr/*.md") else 0
     if words > 250:
         yield f"{path}:1: adrs: {words} words, over 250. Keep the decision and why it was made"
+
+
+def comments_below_the_top(path: PurePath, generated: str) -> Iterator[str]:
+    top, _, below = generated.partition("\n\n")
+    for place, line in enumerate(below.splitlines(), top.count("\n") + 3):
+        if _STARTS_A_COMMENT.match(line):
+            yield f"{path}:{place}: comments: Take this comment out of what generates the file. Only its top says what it is"
 
 
 def _unlogged(path: PurePath, lines: list[str]) -> Iterator[str]:

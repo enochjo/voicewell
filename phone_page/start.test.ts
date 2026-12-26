@@ -1,19 +1,18 @@
 import { describe, expect, test } from "vitest";
-import { latestReceiptShown } from "./page/src/core/account";
+import { accountShown, latestReceiptShown } from "./page/src/core/account";
 import type { Happening } from "./page/src/core/happening";
-import { sealed, type WholePage } from "./page/src/core/held";
+import type { PageHeld } from "./page/src/core/held";
 import { forgetting, keeping } from "./page/src/core/kept";
 import { membersShown } from "./page/src/core/members";
+import { menuShown } from "./page/src/core/menu";
 import type { AccountRow, StartOpen } from "./page/src/core/place";
-import { groupsShown } from "./page/src/core/start";
+import { groupsShown, openShown, startShown } from "./page/src/core/start";
 import { pageAfter } from "./page/src/core/whole_page";
 import type { AccountShown, Member } from "./page/src/wire/front_desk_asks";
 import {
-  accountOn,
   answered,
   aReceipt,
   asking,
-  atStart,
   bookClub,
   endIt,
   followAsHost,
@@ -23,7 +22,7 @@ import {
   hostStarting,
   hostStartingUp,
   inSeoul,
-  menuOn,
+  memberOn,
   opened,
   progressed,
   samsAccount,
@@ -38,25 +37,24 @@ import {
   something,
   start,
   startAnswered,
-  startOn,
   told,
   trial,
 } from "./played_page";
 
 describe("Start", () => {
   const lastStart = { group: bookClub, speaks: "kor_Hang" };
-  const startedOn = (page: WholePage) =>
+  const startedOn = (page: PageHeld) =>
     pageAfter(page, { kind: "start_tapped", key: "host-key-2", at: 0 }).effects.find(
       ({ kind }) => kind === "ask_front_desk",
     );
   const startingWith = (group: number) => asking({ ...start, group, host_key: "host-key-2" });
-  const tapped = (page: WholePage, opens: StartOpen) => pageAfter(page, { kind: "panel_tapped", opens });
-  const tappedRow = (page: WholePage, row: AccountRow) => pageAfter(page, { kind: "account_row_tapped", row });
+  const tapped = (page: PageHeld, opens: StartOpen) => pageAfter(page, { kind: "panel_tapped", opens });
+  const tappedRow = (page: PageHeld, row: AccountRow) => pageAfter(page, { kind: "account_row_tapped", row });
 
   test("a returning Host starts with one tap for the remembered Group and My language", () => {
     const { page } = signedInAsSam({}, { lastStart });
 
-    expect(startOn(page)).toEqual({
+    expect(startShown(page)).toEqual({
       group: { name: "Book club", opens: "groups", open: false },
       speaks: "한국어",
       problem: null,
@@ -71,11 +69,11 @@ describe("Start", () => {
     const chosen = pageAfter(open.page, { kind: "group_chosen", group: trial }).page;
 
     expect(open.effects).toEqual([asking(seeAccount)]);
-    expect(groupsShown(sealed(listed)).groups).toEqual([
+    expect(groupsShown(listed).groups).toEqual([
       { ...trial, chosen: false },
       { ...bookClub, chosen: true },
     ]);
-    expect(atStart(chosen).open).toBeNull();
+    expect(openShown(chosen).panel).toBeNull();
     expect(startedOn(chosen)).toEqual(startingWith(1));
   });
 
@@ -83,25 +81,25 @@ describe("Start", () => {
     const none = signedInAsSam({ groups: [] }).page;
     const makeIt = { kind: "make_group", sign_in: samsSignIn, name: "독서 모임" } as const;
     const itsGroup = { kind: "group", id: 3, name: "독서 모임" } as const;
-    const naming = { kind: "group_named", name: " 독서 모임 " } as const;
+    const naming = { kind: "group_named", name: "독서 모임" } as const;
     const named = pageAfter(tapped(none, "new_group").page, naming);
     const unreached = pageAfter(named.page, answered(makeIt, null)).page;
     const made = pageAfter(named.page, answered(makeIt, { kind: "group_made", group: itsGroup })).page;
 
-    expect(startOn(none)).toMatchObject({
+    expect(startShown(none)).toMatchObject({
       group: { opens: "new_group" },
       problem: something,
       button: { kind: "start", ready: false },
     });
     expect(pageAfter(none, { kind: "group_named", name: "   " }).effects).toEqual([]);
     expect(named.effects).toEqual([asking(makeIt)]);
-    expect(groupsShown(sealed(named.page)).making).toBe(true);
+    expect(groupsShown(named.page).making).toBe(true);
     expect(pageAfter(named.page, naming).effects).toEqual([]);
-    expect(startOn(unreached).problem).toEqual(something);
-    expect(atStart(unreached).open).toBe("new_group");
+    expect(startShown(unreached).problem).toEqual(something);
+    expect(openShown(unreached).panel).toBe("new_group");
     expect(pageAfter(unreached, naming).effects).toHaveLength(1);
-    expect(startOn(made)).toMatchObject({ group: { name: "독서 모임" }, problem: null });
-    expect(atStart(made).open).toBeNull();
+    expect(startShown(made)).toMatchObject({ group: { name: "독서 모임" }, problem: null });
+    expect(openShown(made).panel).toBeNull();
     expect(startedOn(made)).toEqual(startingWith(3));
   });
 
@@ -110,8 +108,8 @@ describe("Start", () => {
     const { page } = opened(frontDesk, ["en-GB"], { signIn: samsSignIn, ...gone });
     const listed = signedInAsSam({}, gone).page;
 
-    expect(startOn(page)).toMatchObject({ group: { name: "Gone" } });
-    expect(startOn(listed)).toMatchObject({ group: { name: "Trial" }, problem: null });
+    expect(startShown(page)).toMatchObject({ group: { name: "Gone" } });
+    expect(startShown(listed)).toMatchObject({ group: { name: "Trial" }, problem: null });
   });
 
   test("Start's panel opens on one thing at a time, and shuts when that is tapped again or chosen in", () => {
@@ -125,19 +123,17 @@ describe("Start", () => {
       { kind: "group_made", group: { kind: "group", id: 3, name: "Choir" } },
     );
 
-    expect([page, groups, languages].map((each) => atStart(each).open)).toEqual([null, "groups", "languages"]);
-    expect(atStart(tapped(groups, "groups").page).open).toBeNull();
-    expect(atStart(pageAfter(languages, { kind: "speaks_chosen", language: "kor_Hang" }).page)).toMatchObject({
-      speaks: "kor_Hang",
-      open: null,
-    });
-    expect(atStart(pageAfter(account, made).page).open).toBe("account");
-    expect(atStart(refund)).toMatchObject({ open: "account", row: "refund" });
-    expect(atStart(tappedRow(refund, "refund").page)).toMatchObject({ open: "account", row: null });
-    expect(atStart(pageAfter(refund, { kind: "sign_out_tapped" }).page).open).toBeNull();
+    expect([page, groups, languages].map((each) => openShown(each).panel)).toEqual([null, "groups", "languages"]);
+    expect(openShown(tapped(groups, "groups").page).panel).toBeNull();
+    const chosen = pageAfter(languages, { kind: "speaks_chosen", language: "kor_Hang" }).page;
+    expect([startShown(chosen).speaks, openShown(chosen).panel]).toEqual(["한국어", null]);
+    expect(openShown(pageAfter(account, made).page).panel).toBe("account");
+    expect(openShown(refund)).toMatchObject({ panel: "account", row: "refund" });
+    expect(openShown(tappedRow(refund, "refund").page)).toMatchObject({ panel: "account", row: null });
+    expect(openShown(pageAfter(refund, { kind: "sign_out_tapped" }).page).panel).toBeNull();
     const groupOpenAfter = (...panels: readonly StartOpen[]) =>
-      startOn(
-        panels.reduce<WholePage>((soFar, opens) => pageAfter(soFar, { kind: "panel_tapped", opens }).page, samsPage()),
+      startShown(
+        panels.reduce<PageHeld>((soFar, opens) => pageAfter(soFar, { kind: "panel_tapped", opens }).page, samsPage()),
       ).group?.open;
     expect([groupOpenAfter(), groupOpenAfter("groups"), groupOpenAfter("groups", "members")]).toEqual([
       false,
@@ -152,7 +148,7 @@ describe("Start", () => {
     const spent = pageAfter(account.page, answered(seeAccount, samsAccount({ credits: "$1.10" }))).page;
 
     expect(account.effects).toEqual([asking(seeAccount)]);
-    expect(accountOn(spent)?.credits).toBe("$1.10");
+    expect(accountShown(spent)?.credits).toBe("$1.10");
   });
 
   test("why a session couldn't start shows on Start until the next start or signing out", () => {
@@ -166,10 +162,28 @@ describe("Start", () => {
     ] as const;
 
     for (const [{ page }, problem] of steps) {
-      expect(startOn(page)).toMatchObject({ problem, button: { ready: true } });
+      expect(startShown(page)).toMatchObject({ problem, button: { ready: true } });
       expect(startedOn(page)).toEqual(startingWith(1));
-      expect(startOn(pageAfter(page, { kind: "sign_out_tapped" }).page).problem).toBeNull();
+      expect(startShown(pageAfter(page, { kind: "sign_out_tapped" }).page).problem).toBeNull();
     }
+  });
+
+  test("what stands in the way now shows in place of why the last start failed, which comes back once it is gone", () => {
+    const busy = startAnswered(hostStarting().page, { kind: "all_rooms_busy" }).page;
+    const named = pageAfter(tapped(busy, "new_group").page, { kind: "group_named", name: "Choir" }).page;
+    const makeIt = { kind: "make_group", sign_in: samsSignIn, name: "Choir" } as const;
+    const unmade = pageAfter(named, answered(makeIt, null)).page;
+    const noGroups = pageAfter(busy, answered(seeAccount, samsAccount({ groups: [] }))).page;
+    const again = pageAfter(unmade, { kind: "start_tapped", key: "host-key-1", at: 0 }).page;
+    const busyAgain = startAnswered(again, { kind: "all_rooms_busy" }).page;
+    const [failed, unreached, first] = [busy, unmade, noGroups].map((page) => startShown(page).problem);
+
+    expect(unreached).toEqual(something);
+    expect(unreached).not.toBe(failed);
+    expect(first).toBe(startShown(signedInAsSam({ groups: [] }).page).problem);
+    expect(first).not.toBe(failed);
+    expect(startShown(pageAfter(noGroups, answered(seeAccount, samsAccount())).page).problem).toBe(failed);
+    expect(startShown(busyAgain).problem).toBe(failed);
   });
 
   test("a session started for a Group the person was removed from says so, and Start shows the Groups left", () => {
@@ -177,7 +191,7 @@ describe("Start", () => {
     const after = pageAfter(refused.page, answered(seeAccount, samsAccount({ groups: [bookClub] }))).page;
 
     expect(refused.effects).toEqual([asking(seeAccount), forgetting("host-key-1")]);
-    expect(startOn(after)).toMatchObject({
+    expect(startShown(after)).toMatchObject({
       group: { name: "Book club" },
       problem: expect.stringContaining("Member"),
       button: { ready: true },
@@ -189,8 +203,8 @@ describe("Start", () => {
     const page = samsPage(["xx-XX"]);
     const chosen = pageAfter(page, { kind: "speaks_chosen", language: "kor_Hang" }).page;
 
-    expect(startOn(page)).toMatchObject({ problem: something, button: { kind: "start", ready: false } });
-    expect(startOn(chosen)).toMatchObject({
+    expect(startShown(page)).toMatchObject({ problem: something, button: { kind: "start", ready: false } });
+    expect(startShown(chosen)).toMatchObject({
       problem: null,
       speaks: "한국어",
       button: { kind: "start", ready: true },
@@ -208,22 +222,22 @@ describe("A Group's Members", () => {
   const tapSeeMembers = { kind: "panel_tapped", opens: "members" } as const;
   const seen = (standing: Partial<AccountShown> = {}) =>
     pageAfter(signedInAsSam({ members, ...standing }).page, tapSeeMembers).page;
-  const membersOn = (page: WholePage) => membersShown(sealed(page)) ?? [];
-  const tapped = (page: WholePage, { account }: Member) => pageAfter(page, { kind: "member_tapped", account }).page;
-  const removed = (page: WholePage, whose: Member) =>
+  const membersOn = (page: PageHeld) => membersShown(page) ?? [];
+  const tapped = (page: PageHeld, { account }: Member) => pageAfter(page, { kind: "member_tapped", account }).page;
+  const removed = (page: PageHeld, whose: Member) =>
     pageAfter(tapped(page, whose), { kind: "remove_member_tapped", member: whose });
 
   test("each Member of the chosen Group shows by name, with what removing them or leaving will do", () => {
     const page = seen();
     const [mine, bobs] = membersOn(page);
 
-    expect(atStart(page).open).toBe("members");
+    expect(openShown(page).panel).toBe("members");
     expect(membersOn(page)).toHaveLength(2);
     expect(bobs).toMatchObject({ ...bob, line: expect.stringContaining("Bob"), note: null, ready: true });
     expect(mine).toMatchObject({ ...me, line: something, note: null, ready: true });
     expect(membersOn(pageAfter(page, tapSeeMembers).page)).toEqual([]);
-    expect(atStart(tapped(page, bob)).member?.account).toBe(bob.account);
-    expect(atStart(tapped(tapped(page, bob), bob)).member).toBeNull();
+    expect(openShown(tapped(page, bob)).member).toBe(bob.account);
+    expect(openShown(tapped(tapped(page, bob), bob)).member).toBeNull();
   });
 
   test("the last Member is told that leaving does more than it does for others, and only then may the Group go", () => {
@@ -244,10 +258,32 @@ describe("A Group's Members", () => {
     const [before] = membersOn(asked);
     const [now] = membersOn(kept);
 
-    expect(atStart(kept)).toMatchObject({ open: "members", member: { account: me.account } });
+    expect(openShown(kept)).toMatchObject({ panel: "members", member: me.account });
     expect(now).toMatchObject({ ready: true });
     expect(now?.line).not.toBe(before?.line);
     expect(pageAfter(kept, { kind: "remove_member_tapped", member: me }).effects).toEqual([asking(remove(me, true))]);
+  });
+
+  test("a Group just made is asked for at once, so it stays chosen and its Members can be seen", () => {
+    const choir = { kind: "group", id: 3, name: "Choir" } as const;
+    const makeIt = { kind: "make_group", sign_in: samsSignIn, name: "Choir" } as const;
+    const naming = pageAfter(signedInAsSam({ members }).page, { kind: "group_named", name: "Choir" }).page;
+    const made = pageAfter(naming, answered(makeIt, { kind: "group_made", group: choir }));
+    const [groups, itsMembers] = [
+      [trial, bookClub, choir],
+      [...members, member(3, 7, "Sam", true)],
+    ];
+    const known = pageAfter(made.page, answered(seeAccount, samsAccount({ groups, members: itsMembers }))).page;
+
+    expect(made.effects).toEqual([asking(seeAccount)]);
+    expect(groupsShown(made.page).membersReady).toBe(false);
+    expect(groupsShown(known).membersReady).toBe(true);
+    expect(startShown(made.page)).toMatchObject({ group: { name: "Choir" }, button: { ready: true } });
+    expect(groupsShown(known)).toMatchObject({
+      groups: [{ chosen: false }, { chosen: false }, { ...choir, chosen: true }],
+      making: false,
+    });
+    expect(membersOn(pageAfter(known, tapSeeMembers).page)).toMatchObject([{ name: "Sam", you: true }]);
   });
 
   test("a Member removed goes from the Group, which stays open on those left", () => {
@@ -257,7 +293,7 @@ describe("A Group's Members", () => {
     expect(asked.effects).toEqual([asking(remove(bob))]);
     expect(membersOn(asked.page)).toMatchObject([{ note: null }, { note: something, ready: false }]);
     expect(membersOn(gone)).toMatchObject([{ ...me, note: null, ready: true }]);
-    expect(atStart(gone)).toMatchObject({ open: "members", member: null });
+    expect(openShown(gone)).toMatchObject({ panel: "members", member: null });
   });
 
   test("whoever leaves a Group starts with another, or with a new one when it was their only one", () => {
@@ -271,9 +307,9 @@ describe("A Group's Members", () => {
       answered(remove(meInTheClub, true), samsAccount({ groups: [], members: [] })),
     ).page;
 
-    expect(startOn(left)).toMatchObject({ group: { name: "Book club", opens: "groups" }, button: { ready: true } });
-    expect(startOn(none)).toMatchObject({ group: { opens: "new_group" }, button: { ready: false } });
-    expect([left, none].map((page) => atStart(page).open)).toEqual([null, null]);
+    expect(startShown(left)).toMatchObject({ group: { name: "Book club", opens: "groups" }, button: { ready: true } });
+    expect(startShown(none)).toMatchObject({ group: { opens: "new_group" }, button: { ready: false } });
+    expect([left, none].map((page) => openShown(page).panel)).toEqual([null, null]);
   });
 
   test("a removal that gets no answer says so on that Member's row, and may be tapped again", () => {
@@ -294,8 +330,8 @@ describe("A Group's Members", () => {
       answered(seeAccount, samsAccount({ groups: [bookClub], members: [meInTheClub] })),
     ).page;
 
-    expect(startOn(after)).toMatchObject({ group: { name: "Book club" } });
-    expect(atStart(after).open).toBeNull();
+    expect(startShown(after)).toMatchObject({ group: { name: "Book club" } });
+    expect(openShown(after).panel).toBeNull();
   });
 });
 
@@ -306,10 +342,10 @@ describe("Signing in", () => {
     const opening = opened(frontDesk, ["en-GB"]);
 
     expect(opening.effects).toContainEqual(asking(seeNobodys));
-    expect(accountOn(opening.page)).toBeNull();
-    expect(startOn(opening.page)).toMatchObject({ group: null, button: { kind: "start", ready: false } });
+    expect(accountShown(opening.page)).toBeNull();
+    expect(startShown(opening.page)).toMatchObject({ group: null, button: { kind: "start", ready: false } });
     expect(offeredGoogle().effects).toEqual([keeping({ signIn: null })]);
-    expect(startOn(offeredGoogle().page)).toEqual({
+    expect(startShown(offeredGoogle().page)).toEqual({
       group: null,
       speaks: "English",
       problem: null,
@@ -320,15 +356,16 @@ describe("Signing in", () => {
   test("a Google button that couldn't load says so and is offered again on a tap, at Start or in a session", () => {
     const guests = pageAfter(guestRecording(), answered(seeNobodys, signedOut)).page;
 
-    for (const page of [offeredGoogle().page, guests]) {
+    for (const [page, buttonOn] of [
+      [offeredGoogle().page, (on: PageHeld) => startShown(on).button],
+      [guests, (on: PageHeld) => memberOn(on)?.button],
+    ] as const) {
       const failed = pageAfter(page, { kind: "google_button_failed" }).page;
 
-      expect(failed.signIn).toMatchObject({ kind: "signed_out", googleButton: "failed" });
-      expect(failed.place).toEqual(page.place);
+      expect(buttonOn(page)).toEqual({ kind: "google", clientId: "client-1", stage: "offered" });
+      expect(buttonOn(failed)).toEqual({ kind: "google", clientId: "client-1", stage: "failed" });
       expect(pageAfter(failed, { kind: "google_again_tapped" })).toEqual({ page, effects: [] });
     }
-    const failedOnStart = pageAfter(offeredGoogle().page, { kind: "google_button_failed" }).page;
-    expect(startOn(failedOnStart).button).toEqual({ kind: "google", clientId: "client-1", stage: "failed" });
   });
 
   test("signing in with Google shows the Account, and lasts after a reload", () => {
@@ -340,8 +377,8 @@ describe("Signing in", () => {
     expect(signedIn.effects).toEqual([keeping({ signIn: samsSignIn })]);
     expect(opened(frontDesk, [], { signIn: samsSignIn }).effects).toContainEqual(asking(seeAccount));
     for (const { page } of [signedIn, signedInAsSam({ receipts: [aReceipt] })]) {
-      expect(accountOn(page)).toMatchObject({ credits: "$5.25" });
-      expect(latestReceiptShown(sealed(page), inSeoul)).toMatchObject(aReceipt);
+      expect(accountShown(page)).toMatchObject({ credits: "$5.25" });
+      expect(latestReceiptShown(page, inSeoul)).toMatchObject(aReceipt);
     }
   });
 
@@ -356,7 +393,7 @@ describe("Signing in", () => {
       asking(seeNobodys),
       { kind: "later" },
     ]);
-    expect(startOn(signedOutPage).button).toEqual({ kind: "google", clientId: "client-1", stage: "offered" });
+    expect(startShown(signedOutPage).button).toEqual({ kind: "google", clientId: "client-1", stage: "offered" });
     for (const page of [out.page, signedOutPage]) {
       const buy = { kind: "buy", sign_in: samsSignIn, offer: 1 } as const;
       for (const late of [answered(signOut, null), answered(seeAccount, samsAccount()), answered(buy, null)]) {
@@ -382,8 +419,8 @@ describe("Signing in", () => {
       const out = pageAfter(page, answered(asked, signedOut));
       const closed = asked.kind === "buy" ? [{ kind: "close_checkout" }] : [];
       expect(out.effects).toEqual(expect.arrayContaining([keeping({ signIn: null }), ...closed]));
-      expect(startOn(out.page)).toEqual({ group: null, speaks: "English", problem: null, button: signInAgain });
-      expect(atStart(out.page).open).toBeNull();
+      expect(startShown(out.page)).toEqual({ group: null, speaks: "English", problem: null, button: signInAgain });
+      expect(openShown(out.page).panel).toBeNull();
     }
   });
 
@@ -394,8 +431,8 @@ describe("Signing in", () => {
     const hosts = pageAfter(credits.page, answered(seeAccount, signedOut)).page;
 
     expect(credits.effects).toContainEqual(asking(seeAccount));
-    expect(accountOn(hosts)).toBeNull();
-    expect(menuOn(hosts)).toMatchObject({ micOn: true });
+    expect(accountShown(hosts)).toBeNull();
+    expect(menuShown(hosts)).toMatchObject({ micOn: true });
     expect(pageAfter(hosts, { kind: "end_confirmed" }).effects).toContainEqual(asking(endIt));
   });
 
@@ -429,7 +466,7 @@ describe("Buying Credits", () => {
     const address = "https://checkout.stripe.test/1";
     const checkout = pageAfter(tapped.page, answered(buy(1), { kind: "checkout_opened", address }));
 
-    expect(accountOn(buying)).toMatchObject({
+    expect(accountShown(buying)).toMatchObject({
       buys: [
         { kind: "buy_offer", pays: "$5", gets: "$4.10" },
         { kind: "buy_offer", pays: "$10", gets: "$8.47" },
@@ -445,7 +482,7 @@ describe("Buying Credits", () => {
     const unreached = pageAfter(tapped.page, answered(buy(1), null));
 
     expect(unreached.effects).toEqual([{ kind: "close_checkout" }]);
-    expect(accountOn(unreached.page)).toMatchObject({ buyNote: something });
+    expect(accountShown(unreached.page)).toMatchObject({ buyNote: something });
     expect(pageAfter(unreached.page, { kind: "buy_tapped", offer: 0 }).effects).toHaveLength(1);
   });
 });
@@ -459,14 +496,14 @@ describe("The Front desk out of reach", () => {
 
     expect(effects).toContainEqual({ kind: "later", seconds: 3, happening: unanswered });
     const button = { kind: "start", ready: false };
-    expect(startOn(page)).toEqual({
+    expect(startShown(page)).toEqual({
       group: { name: something, opens: null, open: false },
       speaks: "English",
       problem: null,
       button,
     });
-    expect(startOn(silent)).toMatchObject({ problem: something, button });
-    expect(startOn(answers)).toMatchObject({ problem: null, button: { kind: "google" } });
+    expect(startShown(silent)).toMatchObject({ problem: something, button });
+    expect(startShown(answers)).toMatchObject({ problem: null, button: { kind: "google" } });
   });
 
   test("an ask that gets no answer, or one that can't be read, is made again 2 seconds later", () => {

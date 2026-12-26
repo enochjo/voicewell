@@ -8,7 +8,7 @@ from voicewell.shared.desk_link import HaikuUse
 
 log = logging.getLogger(__name__)
 
-API = "https://api.anthropic.com/v1/messages"
+_API = "https://api.anthropic.com/v1/messages"
 _API_VERSION = "2023-06-01"
 _WAIT_SECONDS = 300
 _ASK_AGAIN = frozenset({429, 500, 502, 503, 504, 529})
@@ -16,13 +16,8 @@ _TRIES = 4
 _FIRST_WAIT_SECONDS = 2.0
 
 
-def as_sent(request: dict[str, object], model: str) -> dict[str, object]:
-    return request | {"model": model}
-
-
 class Anthropic:
     def __init__(self, api_key: str, clock: Clock, model: str, made: Callable[[], httpx2.AsyncBaseTransport]) -> None:
-        self._model = model
         self._headers = {"x-api-key": api_key, "anthropic-version": _API_VERSION}
         self._clock = clock
         self._made = made
@@ -34,7 +29,7 @@ class Anthropic:
                 async with httpx2.AsyncClient(
                     headers=self._headers, timeout=_WAIT_SECONDS, transport=self._made()
                 ) as client:
-                    response = (await client.post(API, json=as_sent(request, self._model))).raise_for_status()
+                    response = (await client.post(_API, json=request)).raise_for_status()
             except httpx2.HTTPError as failed:
                 log.warning("Haiku gave no answer on try %d: %s", tried, _without_the_key(failed))
                 wait = _wait_to_ask_again(failed, tried)

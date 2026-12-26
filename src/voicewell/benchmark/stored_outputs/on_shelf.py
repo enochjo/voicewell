@@ -17,7 +17,7 @@ from voicewell.benchmark.stored_outputs.replay import (
     StoredModelOutputsMaker,
 )
 from voicewell.benchmark.test_set import Clip
-from voicewell.played_table import MeteredAnsweredAfter, Mic, Phone, Played, table
+from voicewell.played_table import Mic, Phone, Played, table
 from voicewell.session import HowPlayed, Outside
 from voicewell.session.bubbles import load_glotlid
 from voicewell.session.bubbles.punctuator import WordsAsHeard
@@ -128,15 +128,15 @@ async def _played(
     clip: Clip, listener: Listener, config: Config, scorers: Scorers, decoding: RememberedDecoding
 ) -> Played:
     def outside(clock: SteppedClock) -> Outside:
-        translator = MeteredAnsweredAfter(0.0, NothingTranslated(), clock)
-        return Outside(listener, translator, FakeFrontDesk(), clock, decoding, WordsAsHeard(), load_glotlid)
+        front_desk = FakeFrontDesk()
+        return Outside(listener, NothingTranslated(), front_desk, clock, decoding, WordsAsHeard(), load_glotlid)
 
-    async with table(outside, HowPlayed(config, scorers, frozenset(clip.source_languages))) as playing:
+    async with table(outside, HowPlayed(config, scorers, frozenset({clip.language}))) as playing:
         phones: list[Phone] = []
         for each in clip.phones:
             key = playing.order.guest_key if phones else playing.order.host_key
             phone = await playing.arrive(each.name, key=key, simulated=each.simulated)
-            await phone.choose(clip.source_languages[0])
+            await phone.choose(clip.language)
             await phone.tap(_recorded(clip.sound_of(each)), each.taps_at_own_clock)
             phones.append(phone)
         await playing.play_for(clip.seconds())
@@ -153,7 +153,7 @@ def _recorded(sound: npt.NDArray[np.int16]) -> Mic:
 def _needs_hearing(who: str, clip: Clip) -> Stopped:
     return Stopped(
         f"{who} no Stored model outputs that replay for today's models, so nothing was done: make them first with "
-        f"scripts/bench make-stored-model-outputs {clip.source_languages[0]}."
+        f"scripts/bench make-stored-model-outputs {clip.language}."
     )
 
 
@@ -163,7 +163,7 @@ def _heard_with_today() -> HeardWith:
 
 def _way(clip: Clip, heard_with: HeardWith) -> str:
     way = _fingerprint([heard_with.kept(), FORMAT])
-    return f"{_STORED_OUTPUTS}{'+'.join(sorted(clip.source_languages))}/{clip.audio}/{way}/"
+    return f"{_STORED_OUTPUTS}{clip.language}/{clip.audio}/{way}/"
 
 
 def _fingerprint(value: object) -> str:

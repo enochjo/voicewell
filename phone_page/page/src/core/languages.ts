@@ -51,7 +51,7 @@ export function spokenOn(speaks: string | null): string {
   return speaks === null ? "a language you choose" : nameOf(speaks);
 }
 
-export const chooseFirst = "Choose a language first.";
+export const CHOOSE_FIRST = "Choose a language first.";
 
 export function languageShown(page: PageHeld): string | null {
   return pageIn(page).place.speaks;

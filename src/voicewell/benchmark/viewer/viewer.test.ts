@@ -1,7 +1,7 @@
 import { expect, test } from "vitest";
-import { statusesOf } from "./page/run_shown";
+import { errorsIn, hop, statusesOf } from "./page/run_shown";
 import { viewedRun } from "./page/viewed_run";
-import type { ViewerClip, ViewerFile, ViewerRun } from "./page/viewer_file";
+import type { ErrorFound, ViewerClip, ViewerFile, ViewerRun } from "./page/viewer_file";
 
 const clip: ViewerClip = {
   kind: "viewer_clip",
@@ -48,4 +48,23 @@ const withoutErrors: ViewerRun = {
 test("a run with no last run offers no comparison with one, even when it has no Errors", () => {
   expect(statusesOf(viewedRun(withoutErrors))).toEqual(["found"]);
   expect(statusesOf(viewedRun({ ...withoutErrors, last_run: played }))).toEqual(["new", "still there", "fixed"]);
+});
+
+test("Next goes to the first Error still to come, and from an opened one to the one after it", () => {
+  const slow = (said: string, at: number): ErrorFound => ({
+    kind: "error_found",
+    error: "slow",
+    status: "found",
+    english_name: "Korean",
+    place: clip.name,
+    at,
+    said,
+    last_run: null,
+    this_run: "",
+  });
+  const run = viewedRun({ ...withoutErrors, errors: [slow("passed", 10), slow("next", 20), slow("last", 25)] });
+  const errors = errorsIn(run, run.clips[0], new Set(["found"]));
+  const next = hop(errors, null, 14, 1);
+  expect(next?.error.said).toBe("next");
+  expect(hop(errors, next ?? null, 14, 1)?.error.said).toBe("last");
 });

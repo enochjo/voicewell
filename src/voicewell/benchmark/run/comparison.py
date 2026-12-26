@@ -1,9 +1,9 @@
 from dataclasses import dataclass
 
-from voicewell.benchmark.machine.said import counted
 from voicewell.benchmark.parts.metric import Scores
 from voicewell.benchmark.parts.part import Metrics
 from voicewell.benchmark.run.results import KeptCondition, RunResults
+from voicewell.benchmark.said import counted
 
 
 @dataclass(frozen=True)
@@ -59,5 +59,5 @@ def _moved(last_run: Scores, this_run: Scores) -> dict[str, object]:
             "this_run": value,
         }
         for (metric, figure), value in this_run.items()
-        if last_run.get((metric, figure)) != value and (value is not None or figure is not None)
+        if last_run.get((metric, figure)) != value
     }

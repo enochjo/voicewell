@@ -1,6 +1,5 @@
 import asyncio
 import json
-import logging
 import math
 from collections.abc import Mapping, Sequence
 from datetime import timedelta
@@ -8,15 +7,13 @@ from decimal import Decimal
 from pathlib import Path
 
 from voicewell.benchmark.machine import Machine, Stopped
-from voicewell.benchmark.machine.said import counted
+from voicewell.benchmark.said import counted
 from voicewell.benchmark.stored_outputs.on_shelf import StoredModelOutputsOnShelf
 from voicewell.benchmark.stored_outputs.on_the_gpu import HearingOrder
 from voicewell.benchmark.test_set import Clip
 from voicewell.gpus import (
     ENDS_ITSELF_AFTER,
-    LEFT_OUT_FOR,
     LONGEST_RUN,
-    AnswerLost,
     GpuJob,
     Gpus,
     GpuState,
@@ -27,16 +24,12 @@ from voicewell.gpus import (
 )
 from voicewell.session.config import Config
 from voicewell.shared.clock import Clock
-from voicewell.shared.desk_link import SESSION_MEMORY_GB
 from voicewell.shared.settings import as_environment
-
-log = logging.getLogger(__name__)
 
 _START_SCRIPT = (Path(__file__).parent / "job.sh").read_text()
 _CODE = "code.tar.gz"
 _RENTALS = "model-outputs-rentals"
 _OURS = "voicewell-benchmark-"
-_ASKED_AGAIN_AFTER = timedelta(seconds=10)
 
 _EACH_CLIP = timedelta(seconds=112)
 _EACH_CLIP_AT_WORST = _EACH_CLIP * 1.25
@@ -65,7 +58,7 @@ def _rented_for(to_hear: Sequence[Clip], machine: Machine, gpus: Gpus, secrets: 
     rented: list[tuple[RentedGpu, int]] = []
     for number, share in enumerate(_shares(to_hear), start=1):
         ends_by = machine.clock.now() + ENDS_ITSELF_AFTER
-        order = HearingOrder(share[0].source_languages[0], json.dumps([clip.name for clip in share]), ends_by)
+        order = HearingOrder(share[0].language, json.dumps([clip.name for clip in share]), ends_by)
         environment = {
             **secrets,
             **as_environment(order),
@@ -74,16 +67,15 @@ def _rented_for(to_hear: Sequence[Clip], machine: Machine, gpus: Gpus, secrets: 
             "HEARING_STOPPED_AT": str(math.floor(ends_by.timestamp())),
         }
         name = f"{_OURS}{rental}-{number}"
-        match asyncio.run(_rented(gpus, machine.clock, name, environment)):
+        match asyncio.run(_rented(gpus, name, environment)):
             case RentedGpu() as gpu:
                 rented.append((gpu, len(share)))
             case NoGpu(why):
-                raise Stopped(" ".join([why, *([_said(rented, folder)] if rented else [])]))
-            case AnswerLost():
-                raise Stopped(
+                never_said = (
                     f"RunPod didn't say whether it rented {name}, nor has it listed it since, so no more were rented. "
-                    f"Run this again in a while: it rents none while one is still hearing. {_said(rented, folder) if rented else ''}".strip()
+                    "Run this again in a while: it rents none while one is still hearing."
                 )
+                raise Stopped(" ".join([why or never_said, *([_said(rented, folder)] if rented else [])]))
     return _said(rented, folder)
 
 
@@ -109,28 +101,11 @@ def _under_way(hearing: Sequence[RentedGpu], clock: Clock) -> str:
     )
 
 
-async def _rented(
-    gpus: Gpus, clock: Clock, name: str, environment: Mapping[str, str]
-) -> RentedGpu | NoGpu | AnswerLost:
-    job = GpuJob(name, SESSION_MEMORY_GB, _START_SCRIPT, lambda _card: environment)
-    answer = await gpus.rent(job, lambda _card: None)
-    if isinstance(answer, NoGpu):
-        return answer
-    listed = await _listed(gpus, clock, name)
-    return listed if listed is not None and isinstance(answer, AnswerLost) else answer
-
-
-async def _listed(gpus: Gpus, clock: Clock, name: str) -> RentedGpu | None:
-    until = clock.now() + LEFT_OUT_FOR
-    while True:
-        try:
-            if (gpu := await gpus.named(name)) is not None:
-                return gpu
-        except RunPodFailed:
-            log.exception("RunPod didn't say whether %s is rented; it is asked again", name)
-        if clock.now() >= until:
-            return None
-        await clock.sleep(_ASKED_AGAIN_AFTER.total_seconds())
+async def _rented(gpus: Gpus, name: str, environment: Mapping[str, str]) -> RentedGpu | NoGpu:
+    rental = await gpus.rent(GpuJob(name, _START_SCRIPT, environment), lambda _card: None)
+    if isinstance(rental, RentedGpu):
+        await gpus.found(name)
+    return rental
 
 
 def _shares(to_hear: Sequence[Clip]) -> list[tuple[Clip, ...]]:

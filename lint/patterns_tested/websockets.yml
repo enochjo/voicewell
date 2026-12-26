@@ -1,0 +1,10 @@
+id: websockets.gone
+valid:
+  - "async def tell():\n    try:\n        await phone.send_text(said)\n    except WebSocketDisconnect:\n        return"
+  - "async def tell():\n    try:\n        while True:\n            await phone.send_json(said)\n    except (WebSocketDisconnect, ValueError) as gone:\n        tell(gone)"
+  - "async def tell():\n    await phone.send(said)"
+invalid:
+  - "async def tell():\n    await phone.send_text(said)"
+  - "async def tell():\n    try:\n        await phone.send_bytes(sound)\n    except ValueError:\n        return"
+  - "async def tell():\n    try:\n        run()\n    except WebSocketDisconnect:\n        await phone.send_text(said)"
+  - "try:\n    async def tell():\n        await phone.send_text(said)\nexcept WebSocketDisconnect:\n    leave()"

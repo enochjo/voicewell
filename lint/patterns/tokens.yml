@@ -1,0 +1,8 @@
+id: tokens.whole
+language: Tsx
+severity: error
+message: Lint can't look up a token whose name is built from parts. Write its whole name where it is chosen
+files: ["phone_page/page/src/**", "src/voicewell/benchmark/viewer/page/**"]
+rule:
+  kind: template_string
+  regex: '--[\w-]*\$\{'

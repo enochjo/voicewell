@@ -27,7 +27,7 @@ export function Invitation() {
   );
 }
 
-const GREYS = timed("--motion-over", "gently");
+const GREYS = timed("--motion-over", "--ease-gently");
 
 export function InviteLink({ page }: { readonly page: PageHeld }) {
   const { happened, world } = usePage();

@@ -28,7 +28,7 @@ import { pullsOn } from "./pull";
 import type { Dimming } from "./veil";
 import "./menu.css";
 
-const SLIDES = timed("--motion-slide", "let-go");
+const SLIDES = timed("--motion-slide", "--ease-let-go");
 
 interface MenuDrawn {
   readonly page: PageHeld;

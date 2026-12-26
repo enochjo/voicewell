@@ -17,13 +17,17 @@ from voicewell.session.phones.messages import (
     BubbleGone,
     Corrected,
     FromPhone,
+    HostsCredits,
     LanguageChosen,
     LetIn,
+    SessionEnded,
+    SessionLanguages,
     TappedToRecord,
     TimingCheckAnswered,
     ToPhone,
     ToRecorder,
     VoiceNamed,
+    VoicesNotRead,
     sound_sent,
 )
 from voicewell.shared.clock.stepped import SteppedClock
@@ -79,7 +83,7 @@ def follow_bubbles(bubbles: dict[int, Bubble], message: ToPhone) -> None:
             bubbles |= {bubble.id: bubble for bubble in changed}
             for id in gone:
                 bubbles.pop(id, None)
-        case _:
+        case LetIn() | VoiceNamed() | SessionLanguages() | VoicesNotRead() | HostsCredits() | SessionEnded():
             pass
 
 

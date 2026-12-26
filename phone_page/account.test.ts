@@ -1,13 +1,13 @@
 import { describe, expect, test } from "vitest";
+import { accountShown } from "./page/src/core/account";
 import type { Happening } from "./page/src/core/happening";
 import { keeping } from "./page/src/core/kept";
+import { openShown, startShown } from "./page/src/core/start";
 import { type PageStep, pageAfter } from "./page/src/core/whole_page";
 import type { AccountShown } from "./page/src/wire/front_desk_asks";
 import {
-  accountOn,
   answered,
   asking,
-  atStart,
   frontDesk,
   opened,
   samsAccount,
@@ -15,7 +15,6 @@ import {
   seeAccount,
   signedOut,
   something,
-  startOn,
 } from "./played_page";
 
 function accountOfSam(standing: Partial<AccountShown>) {
@@ -38,7 +37,7 @@ describe("Refunds", () => {
   const askingTheAccount = asking(seeAccount);
   const once = samsAccount({ credits: "$5.00", refundable: null, refunded: "$8.47" });
   const refunded = answered(seeAccount, once);
-  const refundAfter = (...happenings: readonly Happening[]) => accountOn(onAccount(...happenings).page)?.refund;
+  const refundAfter = (...happenings: readonly Happening[]) => accountShown(onAccount(...happenings).page)?.refund;
 
   test("Refund says what goes back to the card, then that it has, with the Credits left", () => {
     const made = onAccount(tap, answered(refund, once));
@@ -47,7 +46,7 @@ describe("Refunds", () => {
     expect(refundAfter()).toEqual({ line: theAmount, note: null, button: { says: theAmount, ready: true } });
     expect(onAccount(tap).effects).toEqual([asking(refund)]);
     expect(refundAfter(tap)).toMatchObject({ note: something, button: { ready: false } });
-    expect(accountOn(made.page)).toMatchObject({
+    expect(accountShown(made.page)).toMatchObject({
       credits: "$5.00",
       refund: { line: expect.not.stringContaining("$"), note: theAmount, button: null },
     });
@@ -81,7 +80,7 @@ describe("Voices", () => {
   const annIsMine = { kind: "say_whose_voice", sign_in: samsSignIn, group: 1, voice: "a", mine: true } as const;
   const deleteAnn = { kind: "delete_voice", sign_in: samsSignIn, group: 1, voice: "a" } as const;
   const voicesAfter = (...happenings: readonly Happening[]) => {
-    const account = accountOn(onAccount(both, ...happenings).page);
+    const account = accountShown(onAccount(both, ...happenings).page);
     const listed = account?.voices.map(({ group, voices }) => [group.name, ...voices.map(({ voice }) => voice.name)]);
     const chosen = account?.voices.flatMap(({ voices }) => voices.filter((one) => one.chosen !== null));
     return { listed, chosen: chosen?.map(({ voice }) => voice.name), offers: chosen?.[0]?.chosen ?? null };
@@ -141,7 +140,7 @@ describe("Voices", () => {
 
 describe("Deleting an Account", () => {
   const tap = { kind: "delete_account_tapped" } as const;
-  const deletionAfter = (...happenings: readonly Happening[]) => accountOn(onAccount(...happenings).page)?.deletion;
+  const deletionAfter = (...happenings: readonly Happening[]) => accountShown(onAccount(...happenings).page)?.deletion;
 
   test("deleting the Account forgets the sign-in and offers Google's button again", () => {
     const deleted = onAccount({ kind: "panel_tapped", opens: "account" }, tap, answered(deletion, signedOut));
@@ -149,8 +148,8 @@ describe("Deleting an Account", () => {
     expect(onAccount(tap).effects).toEqual([asking(deletion)]);
     expect(deletionAfter(tap)).toEqual({ note: something, ready: false });
     expect(deleted.effects).toEqual([keeping({ signIn: null })]);
-    expect(startOn(deleted.page).button).toEqual({ kind: "google", clientId: "client-1", stage: "offered" });
-    expect(atStart(deleted.page).open).toBeNull();
+    expect(startShown(deleted.page).button).toEqual({ kind: "google", clientId: "client-1", stage: "offered" });
+    expect(openShown(deleted.page).panel).toBeNull();
   });
 
   test("an Account that couldn't be deleted says why, and may be deleted again", () => {

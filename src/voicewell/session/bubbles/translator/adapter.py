@@ -9,7 +9,7 @@ from voicewell.session.bubbles.translator import (
     ToTranslate,
     Translation,
 )
-from voicewell.session.bubbles.translator.anthropic import Anthropic, as_sent
+from voicewell.session.bubbles.translator.anthropic import Anthropic
 from voicewell.session.config import TranslationSection
 from voicewell.shared.clock import Clock
 from voicewell.shared.desk_link import HaikuUse
@@ -72,8 +72,7 @@ class HaikuTranslator:
             return None
 
     def sent(self, request: ToTranslate) -> str:
-        body = _translation_request(request, self._entries)
-        return json.dumps(as_sent(body, self._entries.model), ensure_ascii=False, sort_keys=True)
+        return json.dumps(_translation_request(request, self._entries), ensure_ascii=False, sort_keys=True)
 
 
 def _translation_request(request: ToTranslate, entries: TranslationSection) -> dict[str, object]:
@@ -84,6 +83,7 @@ def _translation_request(request: ToTranslate, entries: TranslationSection) -> d
         target_language=request.target_language,
     )
     return {
+        "model": entries.model,
         "max_tokens": entries.most_tokens,
         "thinking": {"type": entries.thinking},
         "system": instructions,

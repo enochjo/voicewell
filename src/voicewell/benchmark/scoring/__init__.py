@@ -61,7 +61,7 @@ class ClipScore:
 
 
 def score(played: Played, clip: Clip) -> ClipScore:
-    language = clip.source_languages[0]
+    language = clip.language
     said_words = [(number, turn.speaker, word) for number, turn in enumerate(clip.reference) for word in turn.words]
     said = [TimedWord(speaker, word.text, word.start_s, word.end_s) for _, speaker, word in said_words]
     lines = sorted(played.saved, key=lambda line: line.words[0].start)

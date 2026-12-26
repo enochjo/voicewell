@@ -28,7 +28,7 @@ files:
 rule:
   any:
     - kind: import_specifier
-      not: { has: { field: name, regex: "Shown|^(Happened|Happening|PageHeld)$" } }
+      not: { has: { field: name, regex: "Shown|_SHOWN|^(Happened|Happening|PageHeld)$" } }
     - kind: namespace_import
   inside:
     stopBy: end
@@ -48,3 +48,13 @@ rule:
     inside:
       kind: call_expression
       has: { field: function, regex: ^happened$ }
+---
+id: views.sealed
+language: Tsx
+severity: error
+message: Only core/ opens the page, so nothing else can lean on its private state. Ask a function of core/ whose name says Shown
+files: ["phone_page/**", "src/voicewell/benchmark/viewer/**"]
+ignores: ["phone_page/page/src/core/**"]
+rule:
+  kind: import_specifier
+  has: { field: name, regex: "^(pageIn|placeIn|sealed)$" }

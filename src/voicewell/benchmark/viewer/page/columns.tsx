@@ -1,4 +1,5 @@
 import { type ReactNode, useState } from "react";
+import { useDrag } from "./hooks/use_drag";
 import { useWindowHeight } from "./hooks/use_window_height";
 import { INK, PHONE } from "./looks";
 
@@ -74,7 +75,14 @@ function ResizeBar({
   readonly column: "left" | "right";
   readonly resize: (width: number | undefined) => void;
 }) {
-  const [dragging, setDragging] = useState(false);
+  const { dragging, onPointerDown } = useDrag(0, (down) => {
+    down.preventDefault();
+    const bar = down.currentTarget;
+    const resized = column === "left" ? bar.previousElementSibling : bar.nextElementSibling;
+    const start = resized?.getBoundingClientRect().width ?? 0;
+    const sign = column === "left" ? 1 : -1;
+    return (to) => resize(start + sign * (to.clientX - down.clientX));
+  });
   const [hovered, setHovered] = useState(false);
   const undragged = hovered ? "#94a3b8" : "#d1d5db";
   const grip = dragging ? "#64748b" : undragged;
@@ -85,25 +93,7 @@ function ResizeBar({
       aria-orientation="vertical"
       onPointerEnter={() => setHovered(true)}
       onPointerLeave={() => setHovered(false)}
-      onPointerDown={(down) => {
-        down.preventDefault();
-        const bar = down.currentTarget;
-        const resized = column === "left" ? bar.previousElementSibling : bar.nextElementSibling;
-        const start = resized?.getBoundingClientRect().width ?? 0;
-        const sign = column === "left" ? 1 : -1;
-        bar.setPointerCapture(down.pointerId);
-        setDragging(true);
-        const move = (event: PointerEvent) => resize(start + sign * (event.clientX - down.clientX));
-        bar.addEventListener("pointermove", move);
-        bar.addEventListener(
-          "pointerup",
-          () => {
-            bar.removeEventListener("pointermove", move);
-            setDragging(false);
-          },
-          { once: true },
-        );
-      }}
+      onPointerDown={onPointerDown}
       onDoubleClick={() => resize(undefined)}
       style={{
         height: "100%",

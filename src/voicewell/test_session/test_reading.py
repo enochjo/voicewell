@@ -17,17 +17,7 @@ from voicewell.session.phones.messages import NameVoice
 from voicewell.session.transcript import NothingRemembered
 from voicewell.shared.clock.stepped import SteppedClock
 from voicewell.shared.desk_link.fake import FakeFrontDesk
-from voicewell.test_session.test_speaking import (
-    MINUTE,
-    ROOM,
-    a_guest,
-    a_session,
-    answering,
-    played,
-    shown,
-    taps,
-    the_host,
-)
+from voicewell.test_session.playing import MINUTE, ROOM, a_guest, a_session, answering, played, shown, taps, the_host
 
 
 class TestReading:

@@ -3,25 +3,20 @@
 
 import { oneOf, type Records } from "./read";
 
-/** @public */
 export type FromPhone = Arrived | FromPhoneLetIn;
 
-/** @public */
 export interface Arrived {
   readonly kind: "arrived";
   readonly key: string;
 }
 
-/** @public */
 export type FromPhoneLetIn = LanguageChosen | NameVoice | EndSession;
 
-/** @public */
 export interface LanguageChosen {
   readonly kind: "language_chosen";
   readonly language: string;
 }
 
-/** @public */
 export interface NameVoice {
   readonly kind: "name_voice";
   readonly voice: number;
@@ -29,15 +24,12 @@ export interface NameVoice {
   readonly remember: boolean;
 }
 
-/** @public */
 export interface EndSession {
   readonly kind: "end_session";
 }
 
-/** @public */
 export type FromRecorder = TappedToRecord | TimingCheckAnswered;
 
-/** @public */
 export interface TappedToRecord {
   readonly kind: "tapped_to_record";
   readonly audio_key: string;
@@ -46,23 +38,19 @@ export interface TappedToRecord {
   readonly name: string | null;
 }
 
-/** @public */
 export interface TimingCheckAnswered {
   readonly kind: "timing_check_answered";
   readonly number: number;
   readonly at: number;
 }
 
-/** @public */
 export type ToPhone = LetIn | Bubble | BubbleGone | Corrected | VoiceNamed | SessionLanguages | VoicesNotRead | HostsCredits | SessionEnded;
 
-/** @public */
 export interface LetIn {
   readonly kind: "let_in";
   readonly audio_key: string;
 }
 
-/** @public */
 export interface Bubble {
   readonly kind: "bubble";
   readonly id: number;
@@ -74,27 +62,23 @@ export interface Bubble {
   readonly not_translated: boolean;
 }
 
-/** @public */
 export interface BubbleGone {
   readonly kind: "bubble_gone";
   readonly id: number;
 }
 
-/** @public */
 export interface Corrected {
   readonly kind: "corrected";
   readonly bubbles: readonly Bubble[];
   readonly gone: readonly number[];
 }
 
-/** @public */
 export interface VoiceNamed {
   readonly kind: "voice_named";
   readonly voice: number;
   readonly name: string;
 }
 
-/** @public */
 export interface SessionLanguages {
   readonly kind: "session_languages";
   readonly spoken: readonly string[];
@@ -104,35 +88,28 @@ export interface SessionLanguages {
   readonly yours: boolean;
 }
 
-/** @public */
 export type SessionChange = "joined" | "left" | "changed";
 
-/** @public */
 export interface VoicesNotRead {
   readonly kind: "voices_not_read";
 }
 
-/** @public */
 export interface HostsCredits {
   readonly kind: "hosts_credits";
   readonly low: boolean;
 }
 
-/** @public */
 export interface SessionEnded {
   readonly kind: "session_ended";
 }
 
-/** @public */
 export type ToRecorder = TimingCheck;
 
-/** @public */
 export interface TimingCheck {
   readonly kind: "timing_check";
   readonly number: number;
 }
 
-// What the fields of each record read hold.
 const records: Records = {
   let_in: {"audio_key": "text"},
   bubble: {"id": "whole number", "voice": {"orNone": "whole number"}, "final": {"list": "text"}, "partial": {"list": "text"}, "heard": {"list": "text"}, "speaking": "yes or no", "not_translated": "yes or no"},
@@ -146,19 +123,14 @@ const records: Records = {
   timing_check: {"number": "whole number"},
 };
 
-/** @public */
-export const textPath = "/phone";
+export const TEXT_PATH = "/phone";
 
-/** @public */
-export const audioPath = "/phone/audio";
+export const AUDIO_PATH = "/phone/audio";
 
-/** @public */
 export const toPhone = oneOf<ToPhone>(records, ["let_in", "bubble", "bubble_gone", "corrected", "voice_named", "session_languages", "voices_not_read", "hosts_credits", "session_ended"]);
 
-/** @public */
 export const toRecorder = oneOf<ToRecorder>(records, ["timing_check"]);
 
-/** @public */
 export const targetLanguages = {
   "eng_Latn": "English",
   "spa_Latn": "Español",
@@ -178,7 +150,6 @@ export const targetLanguages = {
   "khm_Khmr": "ខ្មែរ",
 } as const;
 
-/** @public */
 export const targetLanguageDeviceTags = {
   "eng_Latn": "en",
   "spa_Latn": "es",

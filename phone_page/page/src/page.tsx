@@ -1,6 +1,6 @@
 import { createRoot, type Root } from "react-dom/client";
 import type { Happened } from "./core/happening";
-import { type PageHeld, sealed, type WholePage } from "./core/held";
+import type { PageHeld } from "./core/held";
 import { pageShown } from "./core/joining";
 import { type PageStep, pageAfter, pageOpened } from "./core/whole_page";
 import { SentencePlace } from "./parts/sentence";
@@ -14,16 +14,15 @@ import "./page.css";
 
 let root: Root;
 let world: World;
-let page: WholePage;
+let page: PageHeld;
 
 const happened: Happened = (happening) => take(pageAfter(page, happening));
 
 function take(step: PageStep): void {
   page = step.page;
-  const held = sealed(page);
   root.render(
-    <PageGivenTo value={{ happened, world, page: held }}>
-      <Page held={held} />
+    <PageGivenTo value={{ happened, world, page }}>
+      <Page held={page} />
     </PageGivenTo>,
   );
   for (const effect of step.effects) {

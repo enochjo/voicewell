@@ -1,0 +1,8 @@
+id: pointers.followed-by-hand
+valid:
+  - "const { dragging, onPointerDown } = useDrag(0, (down) => (to) => resize(to.clientX - down.clientX));"
+  - "const track = <div onPointerEnter={enter} onMouseMove={hover} />;"
+invalid:
+  - "window.addEventListener('pointermove', move);"
+  - "const track = <div onPointerMove={(event) => seek(at(event))} />;"
+  - "bar.onpointermove = move;"

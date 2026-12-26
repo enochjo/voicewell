@@ -1,7 +1,7 @@
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 
-from voicewell.benchmark.machine.said import number_said
+from voicewell.benchmark.said import number_said
 
 type Figure = float | None
 type Scores = Mapping[tuple[str, str | None], Figure]

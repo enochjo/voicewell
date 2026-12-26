@@ -2,12 +2,12 @@ import type { Ready } from "../wire/front_desk_asks";
 import type { ToPhone } from "../wire/session_messages";
 import { type ConversationShown, conversationShown } from "./conversation";
 import type { Happening } from "./happening";
-import type { WholePage } from "./held";
+import { type PageHeld, pageIn } from "./held";
 import { keeping, keptAfter } from "./kept";
 import type { Place } from "./place";
 import { type PageStep, pageAfter, pageOpened } from "./whole_page";
 
-function waiting(): WholePage {
+function waiting(): PageHeld {
   const key = "the-host-key";
   const { page } = pageOpened({ address: "http://voicewell", languages: [], kept: keptAfter(null, keeping({ key })) });
   const ready = {
@@ -33,7 +33,7 @@ export function conversationsShown(
         later.push({ at: at + effect.seconds, happening: effect.happening });
       }
     }
-    shown.push({ at, place: page.place });
+    shown.push({ at, place: pageIn(page).place });
   };
   const takeLaterUntil = (until: number) => {
     later.sort((one, other) => one.at - other.at);

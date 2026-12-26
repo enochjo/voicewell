@@ -13,7 +13,7 @@ from voicewell.benchmark.command import bench
 from voicewell.benchmark.machine import Stopped
 from voicewell.gpus import SESSIONS
 from voicewell.gpus.runpod.fake import A_CARD, Trouble
-from voicewell.test_benchmark.test_runs import Owner, Tiny, clips_of, heard, silent
+from voicewell.test_benchmark.owner import Owner, Tiny, clips_of, heard, silent
 
 
 def silents(count: int) -> list[Tiny]:

@@ -11,7 +11,7 @@ import { useClosedUp } from "./hooks/closed_up";
 import { VoicewellsBubble } from "./message";
 import { markedAs, standingIn } from "./session_parts";
 
-const GOES = timed("--motion-go", "gently");
+const GOES = timed("--motion-go", "--ease-gently");
 
 export function Problems({
   problems,

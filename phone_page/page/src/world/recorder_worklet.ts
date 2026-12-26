@@ -1,4 +1,4 @@
-import { recorderName } from "./recorder_name";
+import { RECORDER_NAME } from "./recorder_name";
 
 declare abstract class AudioWorkletProcessor {
   readonly port: MessagePort;
@@ -9,7 +9,7 @@ declare function registerProcessor(name: string, processor: new () => AudioWorkl
 const STRETCH = 4096;
 
 registerProcessor(
-  recorderName,
+  RECORDER_NAME,
   class extends AudioWorkletProcessor {
     heard = new Float32Array(STRETCH);
     filled = 0;

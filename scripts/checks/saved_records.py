@@ -41,18 +41,18 @@ def _said_between_machines() -> Iterator[object]:
             yield one
 
 
-def held(hint: object) -> Iterator[object]:
+def _held(hint: object) -> Iterator[object]:
     if isinstance(hint, typing.TypeAliasType):
-        yield from held(hint.__value__)
+        yield from _held(hint.__value__)
     elif isinstance(hint, typing.NewType):
-        yield from held(hint.__supertype__)
+        yield from _held(hint.__supertype__)
     elif typing.get_origin(hint) in (typing.Union, types.UnionType):
         for one in typing.get_args(hint):
-            yield from held(one)
+            yield from _held(one)
     elif typing.get_origin(hint) is typing.Literal:
         yield from typing.get_args(hint)
     elif typing.get_origin(hint) is tuple:
-        yield from held(typing.get_args(hint)[0])
+        yield from _held(typing.get_args(hint)[0])
     else:
         yield hint
 
@@ -63,7 +63,7 @@ def _said_of(record: type) -> Iterator[str]:
     hints = typing.get_type_hints(record)
     for field in dataclasses.fields(record):
         is_list = "a list of " * (typing.get_origin(hints[field.name]) is tuple)
-        for one in held(hints[field.name]):
+        for one in _held(hints[field.name]):
             if one is types.NoneType:
                 yield f"{kind}.{field.name}: None"
             elif isinstance(one, type):
@@ -76,7 +76,7 @@ def _said_of(record: type) -> Iterator[str]:
 
 def _readable_now() -> set[str]:
     lines: set[str] = set()
-    records = [one for root in [*_read_from_the_database(), *_said_between_machines()] for one in held(root)]
+    records = [one for root in [*_read_from_the_database(), *_said_between_machines()] for one in _held(root)]
     seen = set()
     while records:
         record = records.pop()
@@ -84,7 +84,7 @@ def _readable_now() -> set[str]:
             continue
         seen.add(record)
         lines |= set(_said_of(record))
-        records += [one for hint in typing.get_type_hints(record).values() for one in held(hint)]
+        records += [one for hint in typing.get_type_hints(record).values() for one in _held(hint)]
     return lines
 
 

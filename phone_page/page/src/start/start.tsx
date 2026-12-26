@@ -78,7 +78,7 @@ export function Start() {
 
 function Groups() {
   const { happened, page } = usePage();
-  const { groups, membersKnown } = groupsShown(page);
+  const { groups, membersReady } = groupsShown(page);
   return (
     <div className="groups">
       <div className="groups-list">
@@ -96,7 +96,7 @@ function Groups() {
         </Choices>
       </div>
       <div className="groups-buttons">
-        <QuietButton onClick={membersKnown ? () => happened({ kind: "panel_tapped", opens: "members" }) : null}>
+        <QuietButton onClick={membersReady ? () => happened({ kind: "panel_tapped", opens: "members" }) : null}>
           See Members
         </QuietButton>
         <QuietButton onClick={() => happened({ kind: "panel_tapped", opens: "new_group" })}>+ Create Group</QuietButton>

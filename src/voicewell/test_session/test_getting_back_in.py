@@ -9,17 +9,7 @@ from voicewell.session.phones.messages import HostsCredits
 from voicewell.shared.clock.stepped import SteppedClock
 from voicewell.shared.desk_link import Orders
 from voicewell.shared.desk_link.fake import FakeFrontDesk
-from voicewell.test_session.test_speaking import (
-    ROOM,
-    a_guest,
-    a_session,
-    answering,
-    played,
-    shown,
-    taps,
-    the_host,
-    told,
-)
+from voicewell.test_session.playing import ROOM, a_guest, a_session, answering, played, shown, taps, the_host, told
 
 
 class TestGettingBackIn:

@@ -4,7 +4,7 @@ from pathlib import Path
 import pytest
 
 from voicewell.benchmark.machine import Stopped
-from voicewell.test_benchmark.test_runs import CLAUSES, MEETING, PLAIN, SPLIT, TO_KOREAN, heard
+from voicewell.test_benchmark.owner import CLAUSES, MEETING, PLAIN, SPLIT, TO_KOREAN, Line, heard, talking
 
 
 class TestTheViewer:
@@ -18,21 +18,19 @@ class TestTheViewer:
         clips = {clip["name"]: clip for clip in viewed["this_run"]["clips"]}
         assert list(clips) == ["meeting, 1 phone", "plain, 1 phone", "meeting, 2 phones", "plain, 2 phones"]
         found = [
-            (
-                each["place"],
-                each["error"],
-                each["from_s"],
-                each["to_s"],
-                *map(words_alone, (each["said"], each["this_run"])),
-            )
+            (each["place"], each["error"], each["at"], *map(words_alone, (each["said"], each["this_run"])))
             for each in viewed["errors"]
         ]
-        shown_wrong = ("substitution", 6.0, 6.5, "honey", "hazel")
-        missed = ("deletion", 8.5, 10.5, "iris jam kiwi lemon", "")
-        taken_for_ann = ("speaker_confusion", 24.5, 26.5, "nut olive peach quince", "nut olive peach quince")
+        shown_wrong = ("substitution", 6.0, "honey", "hazel")
+        missed = ("deletion", 8.5, "iris jam kiwi lemon", "")
+        taken_for_ann = ("speaker_confusion", 24.5, "nut olive peach quince", "nut olive peach quince")
+        alone, both = "meeting, 1 phone", "meeting, 2 phones"
         assert found == [
-            *(("meeting, 1 phone", *error) for error in (shown_wrong, missed, taken_for_ann)),
-            *(("meeting, 2 phones", *error) for error in (shown_wrong, taken_for_ann)),
+            (alone, *shown_wrong),
+            (both, *shown_wrong),
+            (alone, *missed),
+            (alone, *taken_for_ann),
+            (both, *taken_for_ann),
         ]
 
         meeting = clips["meeting, 2 phones"]
@@ -45,6 +43,21 @@ class TestTheViewer:
             assert owner.views(run)(f"/recordings/meeting, 2 phones/{phone['name']}") == recording
         saved = [moment for moment in meeting["moments"] if moment["lane"] == "Lines"]
         assert any("vine wheat" in moment["explanation"] and moment["at"] > 35.5 for moment in saved)
+
+    def test_errors_come_in_the_order_they_show_though_their_words_were_said_in_another(self, tmp_path: Path) -> None:
+        shown_late = Line("ann", 0.5, "apple banana cherry, dates elder figs grape")
+        misheard = Line("bob", 9.0, "quince rice, salt tea umber.", heard="quince rice, salt sea umber.")
+        owner = heard(tmp_path, talking("late", shown_late, misheard))
+        run = owner.run(*TO_KOREAN, owner.config(bubble_pause_seconds="8.0"))
+
+        errors = [each for each in json.loads(owner.viewed(run))["errors"] if each["place"] == "late, 2 phones"]
+        assert [words_alone(each["said"]) for each in errors if each["error"] != "slow"] == [
+            "apple banana cherry,",
+            "tea",
+            "dates elder figs grape",
+            "quince rice,",
+            "salt sea umber.",
+        ]
 
     def test_each_error_listed_is_in_a_clip_the_run_played_so_it_opens(self, tmp_path: Path) -> None:
         owner = heard(tmp_path, MEETING, PLAIN, SPLIT)

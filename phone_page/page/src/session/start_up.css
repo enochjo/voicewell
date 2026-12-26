@@ -73,7 +73,7 @@
 .start-up-cancel::before {
   content: "";
   position: absolute;
-  inset: calc(-1 * var(--space-m)) calc(-1 * var(--space-m)) 0;
+  inset: var(--cancel-tap-room);
 }
 .join-button {
   position: absolute;

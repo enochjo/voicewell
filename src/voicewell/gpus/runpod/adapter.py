@@ -12,7 +12,7 @@ from voicewell.gpus.runpod import Card, GpuState, Refused, RentedGpu, RunPodFail
 
 log = logging.getLogger(__name__)
 
-API = "https://api.runpod.io/v2"
+_API = "https://api.runpod.io/v2"
 _TEMPLATE_IMAGE = "runpod/pytorch:1.0.2-cu1281-torch280-ubuntu2404"
 _CUDA = "12.8"
 _DISK_GB = 50
@@ -39,7 +39,7 @@ class RunPodAdapter:
         self._headers = {"Authorization": f"Bearer {api_key}"}
 
     def _client(self) -> httpx2.AsyncClient:
-        return httpx2.AsyncClient(base_url=API, headers=self._headers, transport=self._made(), timeout=_WAIT_SECONDS)
+        return httpx2.AsyncClient(base_url=_API, headers=self._headers, transport=self._made(), timeout=_WAIT_SECONDS)
 
     async def cards(self) -> list[Card]:
         with _failing_as_the_port_says():

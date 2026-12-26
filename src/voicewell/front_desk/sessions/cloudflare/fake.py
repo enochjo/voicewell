@@ -1,5 +1,7 @@
 from collections.abc import Callable
 
+import httpx2
+
 from voicewell.shared.clock import Clock
 
 
@@ -49,7 +51,7 @@ class FakeCloudflare:
     async def _asked(self) -> None:
         await self._wait()
         if self._fails():
-            raise ConnectionError("the fake Cloudflare's answer was lost")
+            raise httpx2.ReadTimeout("the fake Cloudflare's answer was lost")
 
     async def _wait(self) -> None:
         if seconds := self._seconds():

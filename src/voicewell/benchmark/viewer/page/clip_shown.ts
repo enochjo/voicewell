@@ -1,5 +1,4 @@
 import { type ConversationShown, conversationsShown } from "../../../../../phone_page/page/src/shown_elsewhere";
-import { recordingAt, sessionAt } from "./session_clock";
 import type { ViewedClip } from "./viewed_run";
 import {
   errorKinds,
@@ -19,8 +18,6 @@ export interface ClipShown {
   readonly end: number;
   readonly timeline: (phone: string) => ClipTimeline;
   readonly currentTime: (phone: string, at: number) => CurrentTimeShown;
-  readonly toReference: (session: number) => number;
-  readonly fromReference: (at: number) => number;
   readonly speakers: readonly string[];
 }
 
@@ -32,9 +29,7 @@ export function clipShown(clip: ViewedClip): ClipShown {
     readerAt: conversationsShown(clip.reader),
     timeline,
     currentTime: (phone, at) => currentTimePanelOf(timeline(phone), insideOf(clip, phone), at),
-    toReference: (session) => onReference(clip, session),
     speakers: [...new Set(clip.reference.map(({ speaker }) => speaker))],
-    fromReference: (at) => sessionAt(clip.phones[0], at),
     end: Math.max(
       0,
       ...clip.moments.map(({ at }) => at),
@@ -197,26 +192,15 @@ function layered<Span extends Omit<Block, "layer">>(
 
 const INSIDE = 0.02;
 
-function onReference(clip: ViewedClip, session: number): number {
-  return recordingAt(clip.phones[0], session);
-}
-
-interface Inside {
-  readonly moment: Moment;
-  readonly at: number;
-}
-
-function insideOf(clip: ViewedClip, phone: string): readonly Inside[] {
-  return clip.moments
-    .filter((moment) => moment.phone === null || moment.phone === phone)
-    .map((moment) => ({ moment, at: onReference(clip, moment.at) }));
+function insideOf(clip: ViewedClip, phone: string): readonly Moment[] {
+  return clip.moments.filter((moment) => moment.phone === null || moment.phone === phone);
 }
 
 function timelineOf(clip: ViewedClip, phone: string): ClipTimeline {
   const inside = insideOf(clip, phone);
-  const lines = new Map<number, { readonly first: Inside; readonly last: Inside }>();
+  const lines = new Map<number, { readonly first: Moment; readonly last: Moment }>();
   for (const each of inside) {
-    const { drawn } = each.moment;
+    const { drawn } = each;
     if (drawn?.kind === "line_grown") {
       lines.set(drawn.line, { first: lines.get(drawn.line)?.first ?? each, last: each });
     }
@@ -268,7 +252,7 @@ function timelineOf(clip: ViewedClip, phone: string): ClipTimeline {
         from: first.at,
         to: last.at,
         goTo: first.at + INSIDE,
-        words: last.moment.label,
+        words: last.label,
       })),
       LEAST_BLOCK,
     ),
@@ -278,13 +262,12 @@ function timelineOf(clip: ViewedClip, phone: string): ClipTimeline {
           return [];
         }
         const { start, end, candidates } = moment.drawn;
-        const at = onReference(clip, moment.at);
         return [
           {
             key: insideKey(moment),
-            from: onReference(clip, start),
-            to: onReference(clip, end),
-            goTo: at,
+            from: start,
+            to: end,
+            goTo: moment.at,
             candidates: candidates.map(({ word, chance }, place) => ({ word, chance, isShown: place === 0 })),
           },
         ];
@@ -292,34 +275,38 @@ function timelineOf(clip: ViewedClip, phone: string): ClipTimeline {
       0,
     ),
     turnsGivenToVoices: layered(
-      inside.flatMap(({ moment, at }) => {
+      inside.flatMap((moment) => {
         if (moment.drawn?.kind !== "turn_given") {
           return [];
         }
         const { start, end, voice } = moment.drawn;
-        const turn = { from: onReference(clip, start), to: onReference(clip, end) };
         const speaker = speakerOf(clip, voice.number);
         return [
           {
             key: insideKey(moment),
-            ...turn,
-            goTo: at,
+            from: start,
+            to: end,
+            goTo: moment.at,
             voice: namedThen(voice),
             speaker,
             unsettled: speaker === undefined,
-            givenToOther: givenTo(clip, speaker, turn.from, turn.to) !== null,
+            givenToOther: givenTo(clip, speaker, start, end) !== null,
           },
         ];
       }),
       LEAST_BLOCK,
     ),
-    driftFlags: inside.flatMap(({ moment, at }) => {
+    driftFlags: inside.flatMap((moment) => {
       if (moment.drawn?.kind !== "speaker_drifted") {
         return [];
       }
       const { sounds_like } = moment.drawn;
       return [
-        { key: insideKey(moment), at, soundsLike: sounds_like === null ? "no known voice" : namedThen(sounds_like) },
+        {
+          key: insideKey(moment),
+          at: moment.at,
+          soundsLike: sounds_like === null ? "no known voice" : namedThen(sounds_like),
+        },
       ];
     }),
   };
@@ -350,7 +337,6 @@ export interface CurrentTimeShown {
     readonly label: string;
     readonly explanation: string;
     readonly coming: boolean;
-    readonly goTo: number;
     readonly litBy: readonly [string, ...string[]];
   }[];
 }
@@ -359,7 +345,7 @@ const SAYING_SLACK = 0.05;
 const JUST_SHOWN = 1;
 export const INSIDE_NEAR = 2;
 
-function currentTimePanelOf(timeline: ClipTimeline, inside: readonly Inside[], at: number): CurrentTimeShown {
+function currentTimePanelOf(timeline: ClipTimeline, inside: readonly Moment[], at: number): CurrentTimeShown {
   return {
     saying: timeline.said.blocks
       .filter(({ from, to }) => from - SAYING_SLACK <= at && at <= to + SAYING_SLACK)
@@ -377,15 +363,14 @@ function currentTimePanelOf(timeline: ClipTimeline, inside: readonly Inside[], a
     inside: inside
       .filter((each) => Math.abs(each.at - at) <= INSIDE_NEAR)
       .sort((one, other) => one.at - other.at)
-      .map(({ moment, at: when }) => {
+      .map((moment) => {
         const line = moment.drawn?.kind === "line_grown" ? moment.drawn.line : null;
         return {
-          at: when,
+          at: moment.at,
           lane: moment.lane,
           label: line === null ? moment.label : `“${moment.label}”`,
           explanation: moment.explanation,
-          coming: when > at,
-          goTo: when,
+          coming: moment.at > at,
           litBy: line === null ? [insideKey(moment)] : [insideKey(moment), heardKey(line)],
         };
       }),

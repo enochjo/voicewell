@@ -3,9 +3,9 @@ from dataclasses import dataclass, replace
 
 from voicewell.benchmark.machine import Machine
 from voicewell.benchmark.machine.players import played_in_parallel
-from voicewell.benchmark.machine.said import counted
-from voicewell.benchmark.parts.part import Benchmark, Figures, ToPlay
+from voicewell.benchmark.parts.part import Benchmark, Figures, Metrics, ToPlay
 from voicewell.benchmark.run.results import KeptClip, KeptCondition
+from voicewell.benchmark.said import counted
 from voicewell.benchmark.scoring import score
 from voicewell.benchmark.stored_outputs.transcripts import every_copied
 from voicewell.benchmark.test_set import Clip, KeptTestSets
@@ -14,11 +14,11 @@ from voicewell.session.bubbles.translator import Translator
 from voicewell.session.config import Config
 
 _SECONDS_A_PLAYED_SECOND = 0.027
-_ABOUT_30_S = 33
 
 
 @dataclass(frozen=True)
 class PlayedRun:
+    metrics: Metrics
     conditions: tuple[KeptCondition, ...]
     kept_besides: Mapping[str, object]
     viewer_file: ViewerFile
@@ -35,13 +35,10 @@ class Prepared[Unfinished, F: Figures]:
         audio = [play.clip.seconds() for play in self.plays]
         busiest = max(sum(audio) / self.run.config.how_a_run_plays.players, *audio)
         expected_s = round(_SECONDS_A_PLAYED_SECOND * busiest)
-        said = (
+        return (
             f"Expected: {round(sum(audio))} s of audio from {counted(len(self.run.clips), 'Clip')} in their Conditions, "
             f"about {expected_s} s once warm."
         )
-        if expected_s <= _ABOUT_30_S:
-            return said
-        return f"{said}\nThis run is expected to take about {expected_s} s, over about 30 s: it plays anyway."
 
     def played(self) -> PlayedRun:
         benchmark, how = self.benchmark, self.run.config.how_a_run_plays
@@ -71,7 +68,7 @@ class Prepared[Unfinished, F: Figures]:
             for name, clips in by_condition.items()
         )
         clips = (self._with_figures(clip, theirs) for (_, clip), theirs in zip(every, finished.figures, strict=True))
-        return PlayedRun(conditions, finished.kept_besides, ViewerFile(tuple(clips)), finished.said)
+        return PlayedRun(benchmark.metrics, conditions, finished.kept_besides, ViewerFile(tuple(clips)), finished.said)
 
     def _with_figures(self, clip: ViewerClip, figures: F) -> ViewerClip:
         shown = (metric.shown(figures.scores) for metric in self.benchmark.metrics.every)

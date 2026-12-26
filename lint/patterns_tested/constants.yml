@@ -1,0 +1,11 @@
+id: constants.named
+valid:
+  - "const WAITS_FOR = 2;"
+  - "export const SAID = 'Try again.';"
+  - "const f = () => { const wait = 2; return wait; };"
+  - "const shown = { wait: 2 };"
+  - "let drawn = 0;"
+invalid:
+  - "const waitsFor = 2;"
+  - "export const said = 'Try again.';"
+  - "const goesBack = -1;"

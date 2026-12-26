@@ -66,7 +66,7 @@ def _examples_of(clip: Clip, told: Sequence[Happened]) -> TrainingExamples:
     said_by = {local: _said_by(sorted(heard.items()), reference) for local, heard in stretches.items()}
     return TrainingExamples(
         clip.name,
-        clip.source_languages[0],
+        clip.language,
         tuple(
             LocalSpeakerExample(
                 beat,

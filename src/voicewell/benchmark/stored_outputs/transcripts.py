@@ -52,7 +52,7 @@ class Transcripts:
 
     def _label(self, clip: Clip, config: Config) -> str:
         played_by = [_code_fingerprint(), config.transcript_fingerprint, repr(SHIPPED_SCORERS)]
-        label = hashlib.sha256(repr([*played_by, clip.phones, clip.source_languages]).encode())
+        label = hashlib.sha256(repr([*played_by, clip.phones, (clip.language,)]).encode())
         for copy in self._stored_outputs.copies(clip):
             label.update(hashlib.sha256(copy.read_bytes()).digest())
         return label.hexdigest()

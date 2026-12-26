@@ -93,11 +93,11 @@ export function endedShown(page: PageHeld, read: boolean, time: TimeShown): Ende
     case "unseen":
       return { line: ENDED_LINES[was.notStarted ?? "started"], receipt: null };
     case "visited":
-      return { line: endedLine, receipt: null };
+      return { line: ENDED_LINE, receipt: null };
     case "hosted": {
       const told: Hosted = read || cameOf(was) === null ? was : { ...was, receipt: "preparing" };
       const ending = told.endedHere && cameOf(told) === null;
-      return { line: ending ? "Ending the session." : endedLine, receipt: receiptTold(told, time) };
+      return { line: ending ? "Ending the session." : ENDED_LINE, receipt: receiptTold(told, time) };
     }
   }
 }
@@ -122,10 +122,10 @@ function receiptTold({ endedHere, receipt }: Hosted, time: TimeShown): ReceiptTo
 
 const cameOf = ({ receipt }: Hosted): Receipt | null => (typeof receipt === "string" ? null : receipt);
 
-export const endedLine = "The session has ended.";
+export const ENDED_LINE = "The session has ended.";
 
 const ENDED_LINES = {
-  started: endedLine,
+  started: ENDED_LINE,
   ended: "The Host ended the session before it started. They can start another.",
   failed: "The session couldn't start. The Host can try again.",
 } as const;

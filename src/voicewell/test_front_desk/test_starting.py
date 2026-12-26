@@ -2,7 +2,6 @@ import asyncio
 import io
 import tarfile
 from dataclasses import replace
-from datetime import datetime
 from decimal import Decimal
 
 import pytest
@@ -12,7 +11,7 @@ from voicewell.front_desk.website import asks
 from voicewell.gpus import Card
 from voicewell.gpus.runpod.fake import Trouble
 from voicewell.shared.desk_link import HostKey
-from voicewell.test_front_desk.test_accounts import (
+from voicewell.test_front_desk.evening import (
     A5000,
     FIRST,
     NEVER,
@@ -20,30 +19,11 @@ from voicewell.test_front_desk.test_accounts import (
     Page,
     Voicewell,
     a_key,
+    a_receipt,
     amounts,
     at,
     on_an_evening,
-    voicewell,
 )
-
-v = voicewell
-
-
-def a_receipt(ended_at: datetime, **figures: object) -> dict[str, object]:
-    return {
-        "group": "Book club",
-        "started_at": at(0),
-        "ended_at": ended_at,
-        "graphics_card": "RTX A5000",
-        "hourly_price": "$0.60",
-        "translator": "Haiku 5.5",
-        "input_tokens": 0,
-        "input_price": "$0.10",
-        "output_tokens": 0,
-        "output_price": "$0.50",
-        "translation_cost": "$0.00",
-        "out_of_credits": False,
-    } | figures
 
 
 @on_an_evening
@@ -127,6 +107,23 @@ async def test_a_start_goes_on_though_runpods_answer_to_the_rental_is_lost(v: Vo
     assert receipt is not None
     assert (receipt["started_at"], receipt["total"]) == (at(0, seconds=10), "$0.03")
     assert len(v.runpod.gpus) == 1
+    assert v.runpod.still_rented == []
+
+
+@on_an_evening
+async def test_a_session_that_ends_before_its_gpu_is_listed_costs_nothing_past_its_end(v: Voicewell) -> None:
+    host = await v.host()
+    v.ready_in = 20
+    v.runpod.meets(lambda ask: Trouble.ANSWER_LOST if ask == "rent" else None)
+    v.runpod.shows(lambda gpu: gpu if v.clock.now() >= at(1, seconds=35) else None)
+    await host.starts(FIRST)
+    await v.until(1, seconds=30)
+    v.sessions[0].ends()
+    await v.until(6)
+
+    receipt = await host.receipt(FIRST)
+    assert receipt is not None
+    assert (receipt["ended_at"], receipt["total"]) == (at(1, seconds=30), "$0.02")
     assert v.runpod.still_rented == []
 
 
@@ -255,10 +252,17 @@ async def test_a_session_that_got_ready_while_the_front_desk_was_down_is_not_cut
     assert len(v.runpod.still_rented) == 1
 
 
+@pytest.mark.parametrize("answer", ["comes late", "is lost, and the GPU isn't listed yet"])
 @on_an_evening
-async def test_a_start_cancelled_while_its_gpu_is_still_being_rented_costs_nothing_and_ends_it(v: Voicewell) -> None:
+async def test_a_start_cancelled_while_its_gpu_is_still_being_rented_costs_nothing_and_ends_it(
+    v: Voicewell, answer: str
+) -> None:
     host = await v.host()
-    v.runpod.takes(lambda ask: 20 if ask == "rent" else 0)
+    if answer == "comes late":
+        v.runpod.takes(lambda ask: 20 if ask == "rent" else 0)
+    else:
+        v.runpod.meets(lambda ask: Trouble.ANSWER_LOST if ask == "rent" else None)
+        v.runpod.shows(lambda gpu: gpu if v.clock.now() >= at(0, seconds=30) else None)
     hosts = await host.starts(FIRST)
     await v.until(0, seconds=12)
     assert await host.follows(FIRST) == OnItsWay(hosts, "renting", elapsed_seconds=12, expected_seconds=180)

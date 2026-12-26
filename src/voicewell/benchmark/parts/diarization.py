@@ -5,7 +5,6 @@ from typing import override
 import numpy as np
 
 from voicewell.benchmark.fitting.cross_validation import cross_validated, cross_validation_said, kept_fits
-from voicewell.benchmark.machine.said import counted, number_said
 from voicewell.benchmark.parts.metric import (
     Figure,
     Metric,
@@ -16,6 +15,7 @@ from voicewell.benchmark.parts.metric import (
     percent_said,
 )
 from voicewell.benchmark.parts.part import Finished, Identity, Metrics, Playing, ReadClause, ToPlay
+from voicewell.benchmark.said import counted, number_said
 from voicewell.benchmark.scoring import ClipScore
 from voicewell.benchmark.stored_outputs.on_shelf import NothingTranslated
 from voicewell.benchmark.test_set import Clip
@@ -95,11 +95,6 @@ _VOICE_CHANGES = Metric(
     of_a_clip="seen",
 )
 
-DIARIZATION_METRICS = Metrics(
-    Identity(None),
-    (_COVERAGE, _PURITY, _SPEAKER_COUNT_ERROR, _WORD_ERROR_RATE, _DELETIONS, _INSERTIONS, _VOICE_CHANGES),
-)
-
 type _Spans = list[tuple[float, float]]
 
 
@@ -132,7 +127,10 @@ class DiarizationFigures:
 
 
 class DiarizationBenchmark:
-    metrics = DIARIZATION_METRICS
+    metrics = Metrics(
+        Identity(None),
+        (_COVERAGE, _PURITY, _SPEAKER_COUNT_ERROR, _WORD_ERROR_RATE, _DELETIONS, _INSERTIONS, _VOICE_CHANGES),
+    )
 
     def playing(self, run: ToPlay) -> Playing[DiarizationFigures, DiarizationFigures]:
         fits = cross_validated(run.clips, run.transcripts, run.config)

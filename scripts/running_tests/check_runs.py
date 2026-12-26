@@ -20,7 +20,7 @@ _ON_THE_IPHONE = "src/voicewell/test_faked_voicewell.py"
 
 _VITEST = str(ROOT / "node_modules/.bin/vitest")
 
-seconds = SystemClock().machine_seconds
+_seconds = SystemClock().machine_seconds
 
 
 @dataclass(frozen=True)
@@ -130,30 +130,30 @@ def _what_can_be_named(files: list[str]) -> str:
     )
 
 
-def run(picks: dict[str, Picked]) -> int:
-    started = seconds()
+def _run(picks: dict[str, Picked]) -> int:
+    started = _seconds()
     outcomes = {}
     for file, its in picks.items():
-        from_here = seconds()
+        from_here = _seconds()
         passed = _run_until_hang_stop(file, its, started + _HANG_STOP_SECONDS)
         if passed is None:
-            say(
+            _say(
                 f"The Tests: still running at {_as_duration(_HANG_STOP_SECONDS)}, the Hang stop, so stopped in {file}. "
                 "It looks stuck, not slow. What it said up to then is above."
             )
             return 1
         outcomes[file] = passed
-        say(f"{'passed' if passed else 'FAILED'}  {file} in {_as_duration(seconds() - from_here)}")
+        _say(f"{'passed' if passed else 'FAILED'}  {file} in {_as_duration(_seconds() - from_here)}")
     failed = [file for file, passed in outcomes.items() if not passed]
-    took = _as_duration(seconds() - started)
-    say(f"The Tests failed in {took}, in {', '.join(failed)}." if failed else f"The Tests passed in {took}.")
+    took = _as_duration(_seconds() - started)
+    _say(f"The Tests failed in {took}, in {', '.join(failed)}." if failed else f"The Tests passed in {took}.")
     return 1 if failed else 0
 
 
 def _run_until_hang_stop(file: str, its: Picked, hang_stop_at: float) -> bool | None:
     with subprocess.Popen(_command_of(file, its), cwd=ROOT) as process:
         try:
-            return process.wait(timeout=max(hang_stop_at - seconds(), 0)) == 0
+            return process.wait(timeout=max(hang_stop_at - _seconds(), 0)) == 0
         except subprocess.TimeoutExpired:
             process.send_signal(signal.SIGINT)
             try:
@@ -177,7 +177,7 @@ def _command_of(file: str, its: Picked) -> list[str]:
             return [*vitest, f"--testNamePattern=^(?:{'|'.join(re.escape(test.picked_by) for test in tests)})$"]
 
 
-def say(said: str) -> None:
+def _say(said: str) -> None:
     print(said, flush=True)
 
 
@@ -192,7 +192,7 @@ if __name__ == "__main__":
     match sys.argv[1:]:
         case ["all"]:
             with a_run(started_as()):
-                sys.exit(run({file: WholeFile() for file in _test_files() if file != _ON_THE_IPHONE}))
+                sys.exit(_run({file: WholeFile() for file in _test_files() if file != _ON_THE_IPHONE}))
         case ["tests", *names]:
             with a_run(started_as()):
                 try:
@@ -200,6 +200,6 @@ if __name__ == "__main__":
                 except Refused as refused:
                     print(refused, file=sys.stderr)
                     sys.exit(2)
-                sys.exit(run(picks))
+                sys.exit(_run(picks))
         case _:
             sys.exit("Usage: check_runs.py tests <name>... | all")

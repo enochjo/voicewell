@@ -3,9 +3,9 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from voicewell.benchmark.machine.said import number_said
 from voicewell.benchmark.parts.metric import Metric, Scores, seconds_said
 from voicewell.benchmark.parts.part import ReadClause, UnestimatedClause
+from voicewell.benchmark.said import number_said
 
 _LATENCY = Metric(
     "Latency",

@@ -1,6 +1,6 @@
 import type { SignedOut } from "../wire/front_desk_asks";
 import type { ByKind } from "../wire/read";
-import { type Arrived, audioPath, type FromPhone, type FromRecorder, textPath } from "../wire/session_messages";
+import { type Arrived, AUDIO_PATH, type FromPhone, type FromRecorder, TEXT_PATH } from "../wire/session_messages";
 import type { AnswerHandlers, AskEffect, AskName } from "./front_desk";
 import type { Connection, Happening } from "./happening";
 import type { KeepEffect } from "./kept";
@@ -58,7 +58,7 @@ export function unchanged(place: Place): Step {
 }
 
 export function connectionAddress(connection: Connection, sessionAddress: string): string {
-  const address = new URL({ text: textPath, audio: audioPath }[connection], sessionAddress);
+  const address = new URL({ text: TEXT_PATH, audio: AUDIO_PATH }[connection], sessionAddress);
   address.protocol = address.protocol === "https:" ? "wss:" : "ws:";
   return address.toString();
 }

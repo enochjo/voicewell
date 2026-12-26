@@ -8,7 +8,7 @@ from voicewell.shared.desk_link import SESSION_PORT
 
 log = logging.getLogger(__name__)
 
-API = "https://api.cloudflare.com/client/v4"
+_API = "https://api.cloudflare.com/client/v4"
 _WAIT_SECONDS = 30
 _NOT_REACHED = (530, 502)
 _REACHED_SECONDS = 5
@@ -21,7 +21,7 @@ class CloudflareAdapter:
         self._domain = domain
 
     def _client(self) -> httpx2.AsyncClient:
-        return httpx2.AsyncClient(base_url=API, headers=self._headers, transport=self._made(), timeout=_WAIT_SECONDS)
+        return httpx2.AsyncClient(base_url=_API, headers=self._headers, transport=self._made(), timeout=_WAIT_SECONDS)
 
     def address(self, name: str) -> str:
         return f"https://{name}.{self._domain}"

@@ -1,20 +1,17 @@
 import { expect } from "vitest";
-import { accountShown } from "./page/src/core/account";
-import { conversationOn, conversationShown } from "./page/src/core/conversation";
+import type { ConversationShown } from "./page/src/core/conversation";
 import { endedShown } from "./page/src/core/ending";
 import type { Answered, AnswerTo, Asked, AskName } from "./page/src/core/front_desk";
-import { sealed, type WholePage } from "./page/src/core/held";
+import type { Happening } from "./page/src/core/happening";
+import type { PageHeld } from "./page/src/core/held";
 import { inviteShown } from "./page/src/core/invitation";
 import { pageShown } from "./page/src/core/joining";
 import { type Kept, keeping, keptAfter } from "./page/src/core/kept";
 import { membershipShown } from "./page/src/core/membership";
 import { menuShown } from "./page/src/core/menu";
-import type { ConversationPart, PlaceOf } from "./page/src/core/place";
-import { problemsShown } from "./page/src/core/problems";
+import type { ProblemShown } from "./page/src/core/problems";
 import { sessionShown } from "./page/src/core/session";
-import { startShown } from "./page/src/core/start";
 import { startUpShown } from "./page/src/core/start_up";
-import { assertShowing } from "./page/src/core/step";
 import { type PageStep, pageAfter, pageOpened } from "./page/src/core/whole_page";
 import type { AccountShown } from "./page/src/wire/front_desk_asks";
 import { clock } from "./page/src/world/clock";
@@ -44,7 +41,7 @@ export const seeReceipt = { kind: "see_receipt", host_key: "host-key-1" } as con
 export const trial = { kind: "group", id: 1, name: "Trial" } as const;
 export const bookClub = { kind: "group", id: 2, name: "Book club" } as const;
 
-export function samsPage(languages: readonly string[] = ["en-GB"], kept: Partial<Kept> = {}): WholePage {
+export function samsPage(languages: readonly string[] = ["en-GB"], kept: Partial<Kept> = {}): PageHeld {
   return signedInAsSam({}, kept, languages).page;
 }
 
@@ -54,7 +51,7 @@ export function hostStarting() {
 
 export const start = { kind: "start_session", sign_in: samsSignIn, group: 1, host_key: "host-key-1" } as const;
 
-export function startAnswered(page: WholePage, answer: AnswerTo<"start_session"> | null) {
+export function startAnswered(page: PageHeld, answer: AnswerTo<"start_session"> | null) {
   return pageAfter(page, answered(start, answer));
 }
 
@@ -75,10 +72,10 @@ export function hostStartingUp() {
   return startAnswered(hostStarting().page, yours(true));
 }
 
-export function progressed(page: WholePage, answer: AnswerTo<"follow_start"> | null, at = 0) {
-  return pageAfter(
+export function progressed(page: PageHeld, answer: AnswerTo<"follow_start"> | null, at = 0) {
+  return afterAll(
     page,
-    answered({ kind: "follow_start", key: "key" in page.place ? page.place.key : "" }, answer, at),
+    [followAsHost, followAsGuest].map((asked) => answered(asked, answer, at)),
   );
 }
 
@@ -123,7 +120,7 @@ export function earlyGuest(deviceLanguages: readonly string[] = ["ko-KR"]) {
   return progressed(opened(inviteLink, deviceLanguages).page, settingUpFor("renting", 200, 1, false), 1);
 }
 
-export function recording(page: WholePage): PageStep {
+export function recording(page: PageHeld): PageStep {
   return pageAfter(page, { kind: "recorder_started", rate: 48_000, at: 3 });
 }
 
@@ -131,7 +128,7 @@ export function guestReading(): PageStep {
   return pageAfter(guestChoosing().page, { kind: "join_tapped", mic: false });
 }
 
-export function guestRecording(): WholePage {
+export function guestRecording(): PageHeld {
   return recording(pageAfter(guestChoosing().page, { kind: "join_tapped", mic: true }).page).page;
 }
 export function readyToRecord() {
@@ -162,8 +159,10 @@ export function connecting(key: string) {
   };
 }
 
-export function conversationOf(page: WholePage): ConversationPart {
-  const conversation = conversationOn(told(page, [languagesTold([], "joined", "kor_Hang", true)]).page.place);
+export const conversationOn = (page: PageHeld) => sessionShown(page).conversation;
+
+export function conversationOf(page: PageHeld): ConversationShown {
+  const conversation = conversationOn(told(page, [languagesTold([], "joined", "kor_Hang", true)]).page);
   if (conversation === null) {
     throw new Error("The page shows no conversation");
   }
@@ -174,17 +173,24 @@ export function bubbleOf(id: number, voice: number | null, final: readonly strin
   return { kind: "bubble", id, voice, final, partial, heard: [], speaking: false, not_translated: false };
 }
 
-export function told(page: WholePage, messages: readonly object[]): PageStep {
-  let step: PageStep = { page, effects: [] };
-  const effects: PageStep["effects"][number][] = [];
-  for (const message of messages) {
-    step = pageAfter(step.page, { kind: "message_arrived", text: JSON.stringify(message) });
-    effects.push(...step.effects);
-  }
-  return { page: step.page, effects };
+function afterAll(page: PageHeld, happenings: readonly Happening[]): PageStep {
+  return happenings.reduce<PageStep>(
+    (soFar, happening) => {
+      const step = pageAfter(soFar.page, happening);
+      return { page: step.page, effects: [...soFar.effects, ...step.effects] };
+    },
+    { page, effects: [] },
+  );
 }
 
-export function dropped(page: WholePage): PageStep {
+export function told(page: PageHeld, messages: readonly object[]): PageStep {
+  return afterAll(
+    page,
+    messages.map((message) => ({ kind: "message_arrived", text: JSON.stringify(message) })),
+  );
+}
+
+export function dropped(page: PageHeld): PageStep {
   return pageAfter(page, { kind: "connection_closed", connection: "text" });
 }
 
@@ -201,58 +207,51 @@ export function text(words: readonly string[]): string {
   return words.join(" ");
 }
 
-export function feedOf(conversation: ConversationPart | null): string[] {
+export function feedOf(conversation: ConversationShown | null): string[] {
   if (conversation === null) {
     throw new Error("The page shows no feed");
   }
-  return conversationShown(conversation).feed.map((item) =>
+  return conversation.feed.map((item) =>
     item.kind === "note" ? item.text : text(item.bubble.runs.find(({ kind }) => kind === "final")?.words ?? []),
   );
 }
 
-function inSession({ place }: WholePage): PlaceOf<"in_session"> {
-  assertShowing(place, "in_session");
-  return place;
-}
-
-export function atStart({ place }: WholePage): PlaceOf<"start"> {
-  assertShowing(place, "start");
-  return place;
-}
-
-export const startOn = (page: WholePage): ReturnType<typeof startShown> => startShown(sealed(page));
-export const startUpOn = (page: WholePage, at: number) => startUpShown(sealed(page), at);
-export function invitedOn(page: WholePage) {
-  const shown = pageShown(sealed(page));
+export function invitedOn(page: PageHeld) {
+  const shown = pageShown(page);
   return shown.kind === "invited" ? shown.invited : null;
 }
 
-export const inviteOn = (page: WholePage): ReturnType<typeof inviteShown> => inviteShown(sealed(page), frontDesk);
-export const menuOn = (page: WholePage) => menuShown(sealed(page));
-export const accountOn = (page: WholePage) => accountShown(sealed(page));
-export const memberOn = (page: WholePage): ReturnType<typeof membershipShown> =>
-  page.place.kind === "in_session" ? membershipShown(sealed(page)) : null;
+export const inviteOn = (page: PageHeld): ReturnType<typeof inviteShown> => inviteShown(page, frontDesk);
+export const memberOn = (page: PageHeld): ReturnType<typeof membershipShown> =>
+  menuShown(page) === null ? null : membershipShown(page);
 
-export const coveredOn = (page: WholePage) => sessionShown(sealed(page)).covered;
+export const coveredOn = (page: PageHeld) => sessionShown(page).covered;
 
-export function statusOn(page: WholePage, at = 0): string | null {
-  const shown = startUpOn(page, at);
+export function statusOn(page: PageHeld, at = 0): string | null {
+  const shown = startUpShown(page, at);
   return shown?.kind === "filling" ? shown.status : null;
 }
 
 export const inSeoul = { zone: "Asia/Seoul", momentWritten: clock.momentWritten };
 
-export function endOn(page: WholePage, read = true): ReturnType<typeof endedShown> {
-  return endedShown(sealed(page), read, inSeoul);
+export function endOn(page: PageHeld, read = true): ReturnType<typeof endedShown> {
+  return endedShown(page, read, inSeoul);
 }
 
-export const wrongOn = (page: WholePage) => problemsShown(inSession(page)).map(({ kind }) => kind);
+function problemsOn(page: PageHeld): readonly ProblemShown[] {
+  const { problems } = sessionShown(page);
+  if (problems === null) {
+    throw new Error("The page shows no session that could have a problem");
+  }
+  return problems;
+}
 
-export const micLineOn = (page: WholePage) =>
-  problemsShown(inSession(page)).find(({ kind }) => kind === "mic")?.line ?? null;
+export const wrongOn = (page: PageHeld) => problemsOn(page).map(({ kind }) => kind);
 
-export function putRight(page: WholePage): PageStep {
-  const tapped = problemsShown(inSession(page)).find(({ button }) => button.tapped !== null)?.button.tapped;
+export const micLineOn = (page: PageHeld) => problemsOn(page).find(({ kind }) => kind === "mic")?.line ?? null;
+
+export function putRight(page: PageHeld): PageStep {
+  const tapped = problemsOn(page).find(({ button }) => button.tapped !== null)?.button.tapped;
   if (!tapped) {
     throw new Error("Voicewell offers no button to tap");
   }

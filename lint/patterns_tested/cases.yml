@@ -1,0 +1,9 @@
+id: cases.left-out
+valid:
+  - "match told:\n    case Bubble():\n        show(told)\n    case BubbleGone() | Corrected():\n        pass"
+  - "match told:\n    case Bubble():\n        show(told)\n    case _:\n        raise ValueError(told)"
+  - "match node:\n    case ast.Assign():\n        show(node)\n    case _:\n        pass"
+  - "match block:\n    case {'type': 'text'}:\n        show(block)\n    case _:\n        pass"
+invalid:
+  - "match told:\n    case Bubble() as bubble:\n        show(bubble)\n    case _:\n        pass"
+  - "match told:\n    case Bubble() | Corrected():\n        show(told)\n    case BubbleGone(id):\n        drop(id)\n    case _:\n        return None"

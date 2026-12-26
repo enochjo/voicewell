@@ -1,15 +1,17 @@
 import bisect
 from collections import defaultdict
-from collections.abc import Sequence
+from collections.abc import Collection, Sequence
 from dataclasses import dataclass
 
 import numpy as np
 import numpy.typing as npt
 
-from voicewell.benchmark.fitting.examples import LocalSpeakerExample, TrainingExamples
+from voicewell.benchmark.fitting.examples import LocalSpeakerExample, TrainingExamples, training_examples
 from voicewell.benchmark.machine import Stopped
 from voicewell.benchmark.scoring.alignment import COLLAR_SECONDS, scored_text
-from voicewell.benchmark.test_set import Word
+from voicewell.benchmark.stored_outputs.transcripts import Transcripts
+from voicewell.benchmark.test_set import Clip, Word
+from voicewell.session.config import Config
 from voicewell.session.transcript import Scorers, VoiceDecisionNumbers
 from voicewell.session.transcript.voice_decision import Pooled, at_once, inputs_of, to_ask
 from voicewell.session.transcript.word_scorer import Spot, WordScorerNumbers, spots_of
@@ -34,11 +36,14 @@ class Choices:
     words: tuple[Choice, ...]
 
 
-def choices_of(examples: TrainingExamples) -> Choices:
-    return Choices(tuple(_voice_choices(examples.local_speakers)), tuple(_word_choices(examples)))
+def choices_in(clips: Sequence[Clip], transcripts: Transcripts, config: Config) -> dict[str, Choices]:
+    return {
+        examples.clip: Choices(tuple(_voice_choices(examples.local_speakers)), tuple(_word_choices(examples)))
+        for examples in training_examples(clips, transcripts, config)
+    }
 
 
-def fitted(clips: Sequence[Choices]) -> Scorers:
+def fitted(clips: Collection[Choices]) -> Scorers:
     voices = [choice for clip in clips for choice in clip.voices]
     if not voices:
         raise Stopped(
@@ -140,10 +145,10 @@ def _voice_choices(local_speakers: Sequence[LocalSpeakerExample]) -> list[Choice
             if key != local and other.said_by is not None and (decided[key] < decided[local] or first[key] < beat):
                 before[other.said_by].append(other)
         speakers = [speaker for speaker, theirs in before.items() if not any(at_once(one, o) for o in theirs)]
-        voices = [Pooled.together(o.pooled for o in before[speaker]) for speaker in speakers]
-        right = speakers.index(one.said_by) + 1 if one.said_by in speakers else 0
-        answers = [[1.0, 0.0, 0.0], *([0.0, *inputs_of(one.pooled, voice)] for voice in voices)]
-        made.append(Choice(np.vstack(answers), right, 1 / beats_asked[local]))
+        voices = {speaker: Pooled.together(o.pooled for o in before[speaker]) for speaker in speakers}
+        inputs = inputs_of(one.pooled, voices)
+        right = list(inputs).index(one.said_by if one.said_by in voices else None)
+        made.append(Choice(np.array([*inputs.values()]), right, 1 / beats_asked[local]))
     return made
 
 

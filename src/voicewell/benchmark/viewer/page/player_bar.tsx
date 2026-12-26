@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useDrag } from "./hooks/use_drag";
 import type { Player } from "./hooks/use_player";
 import { INK, MUTED, RULE, STATUS_COLOUR } from "./looks";
 import { hop, type ShownError } from "./run_shown";
@@ -135,17 +136,21 @@ function Scrubber({
   readonly phone: ViewerPhone;
 }) {
   const [hovered, setHovered] = useState<ShownError | null>(null);
-  const [dragging, setDragging] = useState(false);
   const [pointedAt, setPointedAt] = useState<number | null>(null);
   const share = shareOf(now, end);
   const tap = sessionAt(phone, 0);
   const tapShare = shareOf(tap, end);
-  const hoveredShare = shareOf(hovered?.at ?? 0, end);
+  const hoveredShare = shareOf(hovered?.error.at ?? 0, end);
   const shiftBeforeRight = hoveredShare < 25 ? "-8%" : "-50%";
-  const at = (event: React.PointerEvent<HTMLDivElement>) => {
-    const box = event.currentTarget.getBoundingClientRect();
-    return Math.max(0, Math.min(1, (event.clientX - box.left) / box.width)) * end;
+  const at = (track: HTMLElement, { clientX }: { readonly clientX: number }) => {
+    const box = track.getBoundingClientRect();
+    return Math.max(0, Math.min(1, (clientX - box.left) / box.width)) * end;
   };
+  const { dragging, onPointerDown } = useDrag(0, (down) => {
+    const track = down.currentTarget;
+    seek(at(track, down));
+    return (to) => seek(at(track, to));
+  });
   return (
     <div
       role="slider"
@@ -163,21 +168,11 @@ function Scrubber({
         }
       }}
       onPointerDown={(event) => {
-        if (event.target instanceof Element && event.target.closest("[data-tick]") !== null) {
-          return;
+        if (!(event.target instanceof Element) || event.target.closest("[data-tick]") === null) {
+          onPointerDown(event);
         }
-        event.currentTarget.setPointerCapture(event.pointerId);
-        setDragging(true);
-        seek(at(event));
       }}
-      onPointerMove={(event) => {
-        if (dragging) {
-          seek(at(event));
-        }
-        setPointedAt(at(event));
-      }}
-      onPointerUp={() => setDragging(false)}
-      onPointerCancel={() => setDragging(false)}
+      onMouseMove={(event) => setPointedAt(at(event.currentTarget, event))}
       onPointerLeave={() => setPointedAt(null)}
       style={{
         position: "relative",
@@ -223,9 +218,9 @@ function Scrubber({
         return (
           <button
             type="button"
-            key={`${shown.error.error} ${shown.error.status} ${shown.error.from_s}`}
+            key={`${shown.error.error} ${shown.error.status} ${shown.error.at} ${shown.error.said}`}
             data-tick=""
-            aria-label={`${shown.error.status} ${errorKinds[shown.error.error].name} at ${clock(shown.at)}`}
+            aria-label={`${shown.error.status} ${errorKinds[shown.error.error].name} at ${clock(shown.error.at)}`}
             onPointerEnter={() => setHovered(shown)}
             onPointerLeave={() => setHovered(null)}
             onMouseDown={(event) => event.preventDefault()}
@@ -235,7 +230,7 @@ function Scrubber({
               border: "none",
               background: "transparent",
               position: "absolute",
-              left: `${shareOf(shown.at, end)}%`,
+              left: `${shareOf(shown.error.at, end)}%`,
               top: 4,
               width: 9,
               height: 16,
@@ -321,7 +316,7 @@ function Scrubber({
             }}
           >
             {hovered.error.status.toUpperCase()} · {errorKinds[hovered.error.error].name.toUpperCase()} ·{" "}
-            {clock(hovered.at)}
+            {clock(hovered.error.at)}
           </div>
           <div style={{ marginTop: 3 }}>{hovered.text}</div>
           <div style={{ opacity: 0.55, marginTop: 4, fontSize: 11 }}>Click to open</div>

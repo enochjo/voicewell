@@ -118,9 +118,9 @@ addopts = ["--strict-markers", "-p", "no:cacheprovider", "-p", "memory_budget"]
 [tool.voicewell.seams]
 interfaces = [
     "voicewell.*",
-    "voicewell.test_benchmark.*",
-    "voicewell.test_front_desk.*",
-    "voicewell.test_session.*",
+    "voicewell.test_benchmark.owner",
+    "voicewell.test_front_desk.evening",
+    "voicewell.test_session.playing",
     "voicewell.front_desk.*",
     "voicewell.session.*",
     "voicewell.shared.*",

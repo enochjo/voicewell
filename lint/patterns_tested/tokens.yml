@@ -1,0 +1,8 @@
+id: tokens.whole
+valid:
+  - "type Ease = `--ease-${string}`;"
+  - "style.setProperty('--top', `${top}px`);"
+  - "const a = `var(--top) ${side}`;"
+invalid:
+  - "const a = read(`--ease-${eases}`);"
+  - "const a = `calc(var(--space-${size}) * 2)`;"

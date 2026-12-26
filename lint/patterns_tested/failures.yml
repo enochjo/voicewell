@@ -27,3 +27,12 @@ valid:
 invalid:
   - "asked.catch(() => undefined);"
   - "asked.then(show, () => {});"
+---
+id: failures.not-the-suppliers
+valid:
+  - "raise httpx2.ConnectError('Stripe is out of reach')"
+  - "raise RunPodFailed('RunPod is out of reach') from failed"
+  - "try:\n    ask()\nexcept ConnectionError:\n    tell()\n    raise"
+invalid:
+  - "raise ConnectionError('the answer was lost')"
+  - "raise ConnectionResetError from failed"

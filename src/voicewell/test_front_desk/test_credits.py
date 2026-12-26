@@ -8,26 +8,19 @@ from voicewell.shared.desk_link import (
     HaikuUse,
     VoiceForgotten,
 )
-from voicewell.test_front_desk.test_accounts import (
+from voicewell.test_front_desk.evening import (
     ANN,
     BOB,
     FIRST,
     HAIKU,
     SECOND,
-    Page,
     Voicewell,
     amounts,
     at,
+    buys,
     on_an_evening,
     voices_kept,
-    voicewell,
 )
-
-v = voicewell
-
-
-async def buys(v: Voicewell, page: Page, offer: int, *, fee_cents: int) -> None:
-    assert await v.told_by_stripe(*v.stripe.pay(await page.opens_checkout(offer), fee_cents)) == 200
 
 
 @on_an_evening

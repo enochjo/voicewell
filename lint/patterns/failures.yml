@@ -91,3 +91,9 @@ rule:
     - any:
         - inside: { kind: arguments, inside: { kind: call_expression, has: { field: function, regex: '\.\s*catch$' } } }
         - follows: { stopBy: end, regex: "^,$" }
+---
+id: failures.not-the-suppliers
+language: Python
+severity: error
+message: Nothing catches this. Let the supplier's own failure through, and have a fake raise what its adapter does
+rule: { kind: raise_statement, has: { stopBy: end, kind: identifier, regex: ^Connection(\w+)?Error$ } }

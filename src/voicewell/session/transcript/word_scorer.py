@@ -3,6 +3,7 @@ import math
 from collections import Counter
 from collections.abc import Iterable
 from dataclasses import dataclass
+from typing import Literal
 
 __all__ = [
     "Candidate",
@@ -117,21 +118,24 @@ def _joined(run: list[HeardWord], near: list[_Lining]) -> list[_Lining]:
             case "new":
                 joined.append(_Lining([run[i - 1]]))
                 i -= 1
-            case _:
+            case "alone":
                 joined.append(near[j - 1])
                 j -= 1
     joined.reverse()
     return joined
 
 
-def _likeliest_steps(run: list[HeardWord], near: list[_Lining]) -> list[list[str]]:
+type _Step = Literal["join", "new", "alone"]
+
+
+def _likeliest_steps(run: list[HeardWord], near: list[_Lining]) -> list[list[_Step]]:
     best = [[0.0] * (len(near) + 1) for _ in range(len(run) + 1)]
-    step = [[""] * (len(near) + 1) for _ in range(len(run) + 1)]
+    step: list[list[_Step]] = [["alone"] * (len(near) + 1) for _ in range(len(run) + 1)]
     for i in range(len(run) + 1):
         for j in range(len(near) + 1):
             if i == j == 0:
                 continue
-            options = []
+            options: list[tuple[float, int, _Step]] = []
             if i and j and (gain := _closeness(run[i - 1], near[j - 1])) is not None:
                 options.append((best[i - 1][j - 1] + gain, 2, "join"))
             if i:
