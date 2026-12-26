@@ -58,15 +58,15 @@ class _Told(NamedTuple):
     drawn: LineGrown | TurnGiven | SpeakerDrifted | SpotWeighed | None = None
 
 
-def moments(happened: Sequence[Happened], time_limit: float) -> tuple[Moment, ...]:
+def moments(happened: Sequence[Happened]) -> tuple[Moment, ...]:
     return tuple(
         Moment(each.at, lane, told.phone, told.label, told.explanation, told.drawn)
         for each in happened
-        for lane, told in _told(each.event, time_limit)
+        for lane, told in _told(each.event)
     )
 
 
-def _told(event: SessionEvent, time_limit: float) -> Iterator[tuple[Lane, _Told]]:
+def _told(event: SessionEvent) -> Iterator[tuple[Lane, _Told]]:
     match event:
         case SpotWeighed():
             yield "Hearing", _weighed(event)
@@ -81,7 +81,7 @@ def _told(event: SessionEvent, time_limit: float) -> Iterator[tuple[Lane, _Told]
             explanation = f'Live line {line.id}, "{" ".join(line.texts)}", was saved: {_why(why)}.'
             yield "Lines", _Told(line.words[-1].phone, "saved line", explanation)
         case LanguageTold() | TranslationAsked() | TranslationAnswered() | TranslationFailed() | TranslationUnseen():
-            yield "Translation", _Told(None, *_translation(event, time_limit))
+            yield "Translation", _Told(None, *_translation(event))
         case TranscriptChange() | BubblesChanged() | BubblesCorrected() | SpeakersAsked() | WordsTaken():
             pass
 
@@ -179,7 +179,6 @@ def _who_said_it(
 
 def _translation(
     event: LanguageTold | TranslationAsked | TranslationAnswered | TranslationFailed | TranslationUnseen,
-    time_limit: float,
 ) -> tuple[str, str]:
     match event:
         case LanguageTold(_, words, _, _, language, kept):
@@ -193,8 +192,8 @@ def _translation(
         case TranslationAnswered(request, answer, seconds):
             speech = " ".join(request.speech)
             return "answered", f'Answered after {seconds:.1f} s for "{speech}": "{answer.text}".'
-        case TranslationFailed(request, seconds, too_late):
-            limit = f"the time limit of {time_limit} s"
+        case TranslationFailed(request, seconds, time_limit_seconds, too_late):
+            limit = f"the time limit of {time_limit_seconds} s"
             failed = (
                 f"it timed out at {limit}"
                 if too_late

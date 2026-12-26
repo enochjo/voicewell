@@ -47,13 +47,13 @@ class Refused(Exception):
     pass
 
 
-def test_files() -> list[str]:
+def _test_files() -> list[str]:
     tests = [path for path in kept_files() if SEAM_TEST.search(path)]
     return sorted(tests, key=lambda path: (not path.endswith(".py"), path))
 
 
-def tests_in(files: list[str]) -> list[Test]:
-    found = [test for file in files if file.endswith(".py") for test in python_tests(file)]
+def _tests_in(files: list[str]) -> list[Test]:
+    found = [test for file in files if file.endswith(".py") for test in _python_tests(file)]
     typescript = [file for file in files if not file.endswith(".py")]
     if typescript:
         command = [_VITEST, "list", "--json", "--no-static-parse", *typescript]
@@ -64,7 +64,7 @@ def tests_in(files: list[str]) -> list[Test]:
     return found
 
 
-def python_tests(file: str) -> list[Test]:
+def _python_tests(file: str) -> list[Test]:
     body = ast.parse((ROOT / file).read_text(), filename=file).body
     classes = [node for node in body if isinstance(node, ast.ClassDef) and node.name.startswith("Test")]
     return [
@@ -75,15 +75,15 @@ def python_tests(file: str) -> list[Test]:
     ]
 
 
-def picked(names: list[str]) -> dict[str, Picked]:
-    files = test_files()
+def _picked(names: list[str]) -> dict[str, Picked]:
+    files = _test_files()
     picks: dict[str, Picked] = {}
     within: str | None = None
     if not names:
-        raise Refused(f"Name what to test.\n{what_can_be_named(files)}")
+        raise Refused(f"Name what to test.\n{_what_can_be_named(files)}")
     for name in names:
         if not name.strip() or "*" in name:
-            raise Refused(f'"{name}" names no one thing to test; no * is taken.\n{what_can_be_named(files)}')
+            raise Refused(f'"{name}" names no one thing to test; no * is taken.\n{_what_can_be_named(files)}')
         path = Path(os.path.relpath(ROOT / name, ROOT)).as_posix()
         if path in files:
             if path in picks:
@@ -91,16 +91,16 @@ def picked(names: list[str]) -> dict[str, Picked]:
             within = path
             picks[path] = WholeFile()
             continue
-        tests = one_files_tests(name, tests_in([within] if within else files), within, files)
-        picks[tests[0].file] = with_tests(picks.get(tests[0].file), tests)
+        tests = _one_files_tests(name, _tests_in([within] if within else files), within, files)
+        picks[tests[0].file] = _with_tests(picks.get(tests[0].file), tests)
     return picks
 
 
-def with_tests(before: Picked | None, tests: list[Test]) -> SomeTests:
+def _with_tests(before: Picked | None, tests: list[Test]) -> SomeTests:
     return SomeTests((*(before.tests if isinstance(before, SomeTests) else ()), *tests))
 
 
-def one_files_tests(part: str, tests: list[Test], within: str | None, files: list[str]) -> list[Test]:
+def _one_files_tests(part: str, tests: list[Test], within: str | None, files: list[str]) -> list[Test]:
     sought = part.removeprefix("test_").replace("_", " ").lower()
     matching = [test for test in tests if sought in test.name.replace("_", " ").lower()]
     holding = list(dict.fromkeys(test.file for test in matching))
@@ -108,7 +108,7 @@ def one_files_tests(part: str, tests: list[Test], within: str | None, files: lis
         its = "\n".join(f"  {test.name}" for test in tests)
         raise Refused(f'No test in {within} has "{part}" in its name. Its tests are:\n{its}')
     if not matching:
-        raise Refused(f'Nothing is named "{part}".\n{what_can_be_named(files)}')
+        raise Refused(f'Nothing is named "{part}".\n{_what_can_be_named(files)}')
     if len(holding) > 1:
         counted = "\n".join(f"  {file}: {sum(test.file == file for test in matching)}" for file in holding)
         raise Refused(
@@ -118,7 +118,7 @@ def one_files_tests(part: str, tests: list[Test], within: str | None, files: lis
     return matching
 
 
-def what_can_be_named(files: list[str]) -> str:
+def _what_can_be_named(files: list[str]) -> str:
     return "\n".join(
         [
             "Name one or more of:",
@@ -135,23 +135,23 @@ def run(picks: dict[str, Picked]) -> int:
     outcomes = {}
     for file, its in picks.items():
         from_here = seconds()
-        passed = run_until_hang_stop(file, its, started + _HANG_STOP_SECONDS)
+        passed = _run_until_hang_stop(file, its, started + _HANG_STOP_SECONDS)
         if passed is None:
             say(
-                f"The Tests: still running at {as_duration(_HANG_STOP_SECONDS)}, the Hang stop, so stopped in {file}. "
+                f"The Tests: still running at {_as_duration(_HANG_STOP_SECONDS)}, the Hang stop, so stopped in {file}. "
                 "It looks stuck, not slow. What it said up to then is above."
             )
             return 1
         outcomes[file] = passed
-        say(f"{'passed' if passed else 'FAILED'}  {file} in {as_duration(seconds() - from_here)}")
+        say(f"{'passed' if passed else 'FAILED'}  {file} in {_as_duration(seconds() - from_here)}")
     failed = [file for file, passed in outcomes.items() if not passed]
-    took = as_duration(seconds() - started)
+    took = _as_duration(seconds() - started)
     say(f"The Tests failed in {took}, in {', '.join(failed)}." if failed else f"The Tests passed in {took}.")
     return 1 if failed else 0
 
 
-def run_until_hang_stop(file: str, its: Picked, hang_stop_at: float) -> bool | None:
-    with subprocess.Popen(command_of(file, its), cwd=ROOT) as process:
+def _run_until_hang_stop(file: str, its: Picked, hang_stop_at: float) -> bool | None:
+    with subprocess.Popen(_command_of(file, its), cwd=ROOT) as process:
         try:
             return process.wait(timeout=max(hang_stop_at - seconds(), 0)) == 0
         except subprocess.TimeoutExpired:
@@ -163,7 +163,7 @@ def run_until_hang_stop(file: str, its: Picked, hang_stop_at: float) -> bool | N
             return None
 
 
-def command_of(file: str, its: Picked) -> list[str]:
+def _command_of(file: str, its: Picked) -> list[str]:
     pytest = [sys.executable, "-u", "-m", "pytest", "-q", "--no-summary", "-p", "pytest_progress"]
     if file == _ON_THE_IPHONE:
         pytest.append("--capture=no")
@@ -181,7 +181,7 @@ def say(said: str) -> None:
     print(said, flush=True)
 
 
-def as_duration(seconds: float) -> str:
+def _as_duration(seconds: float) -> str:
     if seconds < 60:
         return f"{seconds:.1f} s"
     minutes, rest = divmod(round(seconds), 60)
@@ -192,11 +192,11 @@ if __name__ == "__main__":
     match sys.argv[1:]:
         case ["all"]:
             with a_run(started_as()):
-                sys.exit(run({file: WholeFile() for file in test_files() if file != _ON_THE_IPHONE}))
+                sys.exit(run({file: WholeFile() for file in _test_files() if file != _ON_THE_IPHONE}))
         case ["tests", *names]:
             with a_run(started_as()):
                 try:
-                    picks = picked(names)
+                    picks = _picked(names)
                 except Refused as refused:
                     print(refused, file=sys.stderr)
                     sys.exit(2)

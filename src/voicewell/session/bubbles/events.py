@@ -31,6 +31,7 @@ class TranslationAnswered:
 class TranslationFailed:
     request: ToTranslate
     seconds: float
+    time_limit_seconds: float
     too_late: bool
 
 

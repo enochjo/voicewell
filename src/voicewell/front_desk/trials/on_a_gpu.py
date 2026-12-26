@@ -63,6 +63,7 @@ class MadeUpSessions:
 
     async def runs(self, settings: Mapping[str, str]) -> None:
         order = read_settings(settings, SessionOrder)
+        stays_seconds = int(settings["STAYS_SECONDS_AFTER_FAILING"])
         session = self.by_key[order.host_key]
         name = next(
             gpu.name for gpu in self.voicewell.runpod.gpus if gpu.settings["SESSION_SECRET"] == order.session_secret
@@ -72,13 +73,13 @@ class MadeUpSessions:
             if not await self._code_fetched(settings):
                 session.failed_at = self._clock.now()
                 self.story.tell(f"{name} gets no code")
-                await self._clock.sleep(90)
+                await self._clock.sleep(stays_seconds)
                 return
             await self._clock.sleep(self._random.uniform(60, 200) if self._random.random() < 0.95 else 700)
             if self._random.random() < self.luck.fails:
                 session.failed_at = self._clock.now()
                 self.story.tell(f"{name} fails to start")
-                await self._clock.sleep(90)
+                await self._clock.sleep(stays_seconds)
                 return
             self._serving[name] = order.host_key
             await self._serves(name, order, session)

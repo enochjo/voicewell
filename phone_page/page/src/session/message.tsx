@@ -12,18 +12,18 @@ const RISES: Arrival = {
 export function Message({
   circle,
   rises,
-  continues = false,
-  whose = "voicewell",
-  wide = false,
+  continues,
+  whose,
+  wide,
   bubble: outside,
   children,
 }: {
   readonly circle: ReactNode;
   readonly rises: boolean;
-  readonly continues?: boolean;
-  readonly whose?: "named" | "unidentified" | "voicewell";
-  readonly wide?: boolean;
-  readonly bubble?: RefObject<HTMLDivElement | null>;
+  readonly continues: boolean;
+  readonly whose: "named" | "unidentified" | "voicewell";
+  readonly wide: boolean;
+  readonly bubble: RefObject<HTMLDivElement | null> | null;
   readonly children: ReactNode;
 }) {
   const message = useRef<HTMLDivElement>(null);
@@ -52,7 +52,7 @@ export const VOICEWELLS_NAME = <div className="speaker voicewell">Voicewell</div
 
 export function VoicewellsBubble({ rises, children }: { readonly rises: boolean; readonly children: ReactNode }) {
   return (
-    <Message circle={VOICEWELLS_CIRCLE} rises={rises} wide={true}>
+    <Message circle={VOICEWELLS_CIRCLE} rises={rises} continues={false} whose="voicewell" wide={true} bubble={null}>
       {VOICEWELLS_NAME}
       {children}
     </Message>

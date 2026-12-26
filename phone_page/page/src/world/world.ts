@@ -34,10 +34,8 @@ function keep(change: KeepEffect): void {
   }
 }
 
-function notShared(refused: DOMException): void {
-  if (refused.name !== "AbortError") {
-    console.warn("The Invite link wasn't shared", refused);
-  }
+async function share(link: string): Promise<void> {
+  await navigator.share({ url: link });
 }
 
 export const scrolledTo = (): number => window.scrollY;
@@ -131,7 +129,11 @@ export function worldOf(happened: Happened): World {
         );
         return;
       case "share":
-        navigator.share?.({ url: effect.link }).catch(notShared);
+        share(effect.link).catch(({ name }: Error) => {
+          if (name !== "AbortError") {
+            happened({ kind: "link_not_shared", link: effect.link });
+          }
+        });
         return;
     }
   }

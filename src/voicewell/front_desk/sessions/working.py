@@ -54,7 +54,11 @@ class Rentals:
                 anthropic_api_key=self._given.anthropic_api_key,
                 hf_token=self._given.hf_token,
             )
-            return order.environment() | {"TUNNEL_TOKEN": tunnel_token}
+            stays_seconds = int(life.STAYS_AFTER_FAILING.total_seconds())
+            return order.environment() | {
+                "TUNNEL_TOKEN": tunnel_token,
+                "STAYS_SECONDS_AFTER_FAILING": str(stays_seconds),
+            }
 
         return await self._gpus.rent(GpuJob(session.name, SESSION_MEMORY_GB, _START_SCRIPT, environment), why_not)
 

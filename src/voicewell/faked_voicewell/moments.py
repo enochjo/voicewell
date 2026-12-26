@@ -7,12 +7,12 @@ from dataclasses import dataclass
 from decimal import Decimal
 from pathlib import Path
 
-from voicewell.faked_voicewell.iphone import SHOWS_WITHIN, FromTheTab, IPhone
+from voicewell.faked_voicewell.iphone import SHOWS_WITHIN_SECONDS, FromTheTab, IPhone
 from voicewell.faked_voicewell.served import GIFT, ServedVoicewell, Shown, email_of, served
 from voicewell.front_desk.groups import Group
 from voicewell.gpus import Card
 
-PICTURES = Path("phone_page/pictures")
+_PICTURES = Path("phone_page/pictures")
 ANN = "ann"
 GROUP = "Book club"
 KOREAN = "kor_Hang"
@@ -121,12 +121,12 @@ _VOICES = {
     ),
 }
 _CARD = Card("NVIDIA RTX A5000", Decimal("0.96"), 24, "NVIDIA")
-LEFT = Decimal("0.08")
+_LEFT = Decimal("0.08")
 
 
 async def opens(voicewell: ServedVoicewell, iphone: IPhone, page: str = "/") -> None:
     await iphone.opens(voicewell.opened_as(ANN, page=page))
-    async with asyncio.timeout(SHOWS_WITHIN):
+    async with asyncio.timeout(SHOWS_WITHIN_SECONDS):
         await voicewell.shown_on(ANN)
 
 
@@ -206,7 +206,7 @@ async def _long_session(voicewell: ServedVoicewell, iphone: IPhone) -> AsyncIter
 async def _credits_low(voicewell: ServedVoicewell, iphone: IPhone) -> AsyncIterator[None]:
     voicewell.runpod.offers(_CARD)
     async with _in_session(voicewell, iphone):
-        voicewell.owner_runs("take-back", email_of(ANN), str(GIFT - LEFT), "to run low")
+        voicewell.owner_runs("take-back", email_of(ANN), str(GIFT - _LEFT), "to run low")
         await iphone.sees("Credits are running low", within=90)
         yield
 
@@ -283,7 +283,7 @@ async def pictured(
     pictures: list[Pictured] = []
 
     async def picture(*names: str) -> None:
-        file = PICTURES / ("-".join(re.findall(r"\w+", " ".join([moment, *taps, *names]).lower())) + ".png")
+        file = _PICTURES / ("-".join(re.findall(r"\w+", " ".join([moment, *taps, *names]).lower())) + ".png")
         await iphone.pictured(file)
         shown = await voicewell.shown_on(ANN)
         measurements = file.with_suffix(".json")

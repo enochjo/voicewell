@@ -10,7 +10,7 @@ import httpx2
 from voicewell.front_desk.credits.stripe import Payment
 from voicewell.front_desk.database import AccountId
 
-SIGNATURE_HEADER = "Stripe-Signature"
+_SIGNATURE_HEADER = "Stripe-Signature"
 _SECRET = b"the fake Stripe's signing secret"
 
 
@@ -43,10 +43,10 @@ class FakeStripe:
         payment = f"pi_{checkout.rsplit('/', 1)[1]}"
         self._paid[payment] = cents
         body = json.dumps({"payment": payment, "account": account, "paid": cents, "fee": fee_cents}).encode()
-        return body, {SIGNATURE_HEADER: _signed(body)}
+        return body, {_SIGNATURE_HEADER: _signed(body)}
 
     async def paid(self, body: bytes, headers: Mapping[str, str]) -> Payment | None:
-        if not hmac.compare_digest(headers.get(SIGNATURE_HEADER, ""), _signed(body)):
+        if not hmac.compare_digest(headers.get(_SIGNATURE_HEADER, ""), _signed(body)):
             return None
         said = json.loads(body)
         return Payment(said["payment"], said["account"], said["paid"], said["fee"])

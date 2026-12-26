@@ -151,6 +151,7 @@ class _GpuSessionModels:
         cores = self._models.cores_offered
         since = ended - self._last_ended
         gpu, transcribing = watch.gpu()
+        cpu_busy, gpu_busy = (cpu_used - self._cpu_used) / (since * cores), gpu / since
         spent = Spent(
             trip=round(ended - started, 3),
             preparing=round(watch.preparing.seconds, 3),
@@ -158,8 +159,8 @@ class _GpuSessionModels:
             transcribing=round(transcribing, 3),
             reading_out=round(watch.reading_out.seconds, 3),
             cores_offered=cores,
-            cpu_busy=round((cpu_used - self._cpu_used) / (since * cores), 3),
-            gpu_busy=round(gpu / since, 3),
+            cpu_busy=round(cpu_busy, 3),
+            gpu_busy=round(gpu_busy, 3),
         )
         self._last_ended, self._cpu_used = ended, cpu_used
         return Trip(heard, spent)

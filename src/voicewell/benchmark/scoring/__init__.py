@@ -71,8 +71,8 @@ def score(played: Played, clip: Clip) -> ClipScore:
         for line, at in shown_words
         for word in [line.words[at.place]]
     ]
-    aligned = person_by_voice(said, shown, language)
-    right_whoever, inserted = any_voice(said, shown, language)
+    aligned = person_by_voice(said, shown=shown, language=language)
+    right_whoever, inserted = any_voice(said, shown=shown, language=language)
 
     def said_wrong(person: Unit, voice: Unit | None, whoever: str | None) -> WrongWord:
         turn, _, word = said_words[person.word]

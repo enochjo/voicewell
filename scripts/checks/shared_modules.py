@@ -5,7 +5,7 @@ import grimp
 _SHARED = "voicewell.shared"
 
 
-def breaches() -> list[str]:
+def _breaches() -> list[str]:
     graph = grimp.build_graph("voicewell", cache_dir=None)
     found = []
     for module in sorted(graph.find_children(_SHARED)):
@@ -19,6 +19,6 @@ def breaches() -> list[str]:
 
 
 if __name__ == "__main__":
-    found = breaches()
+    found = _breaches()
     print("\n".join(found))
     sys.exit(1 if found else 0)

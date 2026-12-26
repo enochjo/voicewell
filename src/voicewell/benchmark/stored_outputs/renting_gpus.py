@@ -8,6 +8,7 @@ from decimal import Decimal
 from pathlib import Path
 
 from voicewell.benchmark.machine import Machine, Stopped
+from voicewell.benchmark.machine.said import counted
 from voicewell.benchmark.stored_outputs.on_shelf import StoredModelOutputsOnShelf
 from voicewell.benchmark.stored_outputs.on_the_gpu import HearingOrder
 from voicewell.benchmark.test_set import Clip
@@ -144,17 +145,15 @@ def _shares(to_hear: Sequence[Clip]) -> list[tuple[Clip, ...]]:
 
 def _said(rented: Sequence[tuple[RentedGpu, int]], folder: str) -> str:
     clips = sum(count for _, count in rented)
-    each = [f"an {gpu.card} at ${gpu.dollars_per_hour:.2f} an hour for {_clips(count)}" for gpu, count in rented]
+    each = [
+        f"an {gpu.card} at ${gpu.dollars_per_hour:.2f} an hour for {counted(count, 'Clip')}" for gpu, count in rented
+    ]
     hours = [(_START + _EACH_CLIP * count) / timedelta(hours=1) for _, count in rented]
     dollars = sum(Decimal(str(hour)) * gpu.dollars_per_hour for hour, (gpu, _) in zip(hours, rented, strict=True))
     return (
-        f"Rented {len(rented)} GPU{'s' * (len(rented) != 1)} to hear {_clips(clips)}: {', and '.join(each)}. "
+        f"Rented {counted(len(rented), 'GPU')} to hear {counted(clips, 'Clip')}: {', and '.join(each)}. "
         f"The longest should take about {max(hours) * 60:.0f} minutes, about ${dollars:.2f} in all, and deletes itself once "
         f"done, or just before its {_STOP}, keeping each Clip's Stored model outputs as it goes; a Clip it had no "
         f"time for is left for the next scripts/bench make-stored-model-outputs. Its log is kept on the Home shelf in "
         f"{folder}."
     )
-
-
-def _clips(count: int) -> str:
-    return f"{count} Clip{'s' * (count != 1)}"

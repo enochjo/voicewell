@@ -13,7 +13,7 @@ _GAP = 200
 _HEADING_ROOM = 260
 _LETTER_ROOM = 90
 _TEXT_LINE = 92
-BACKGROUND, INK, OUTLINE, ORANGE = "#ffffff", "#111111", "#c4c6cc", "#f58a00"
+_BACKGROUND, _INK, _OUTLINE, _ORANGE = "#ffffff", "#111111", "#c4c6cc", "#f58a00"
 _LINE_COLOURS = {"A": "#d6006e", "B": "#0068e0", "C": "#00824a", "D": "#7a35c9", "E": "#a83a00"}
 
 
@@ -21,7 +21,7 @@ def _font(size: int, *, face: int) -> ImageFont.FreeTypeFont:
     return ImageFont.truetype("/System/Library/Fonts/AppleSDGothicNeo.ttc", size, index=face)
 
 
-HEADING, WORDS, LETTER, BADGE = _font(104, face=6), _font(68, face=2), _font(60, face=6), _font(52, face=6)
+_HEADING, _WORDS, _LETTER, _BADGE = _font(104, face=6), _font(68, face=2), _font(60, face=6), _font(52, face=6)
 
 
 class Line(TypedDict):
@@ -87,10 +87,10 @@ def _draw_lines(
         clear[upright] = at + 56
         if upright:
             draw.line((left + place, top - 14, left + place, bottom), colour, 5)
-            draw.text((left + at, top - 24), letter, colour, LETTER, anchor="ms")
+            draw.text((left + at, top - 24), letter, colour, _LETTER, anchor="ms")
         else:
             draw.line((left - 14, top + place, right, top + place), colour, 5)
-            draw.text((left - 28, top + at), letter, colour, LETTER, anchor="rm")
+            draw.text((left - 28, top + at), letter, colour, _LETTER, anchor="rm")
 
 
 def _draw_box(draw: ImageDraw.ImageDraw, box: Box, measured: Measured, phone: tuple[int, int, int, int]) -> None:
@@ -112,23 +112,23 @@ def _draw_box(draw: ImageDraw.ImageDraw, box: Box, measured: Measured, phone: tu
         min(left + x1 + room, right),
         min(top + y1 + room, bottom),
     )
-    draw.rounded_rectangle(corners, 24, outline=ORANGE, width=9)
-    _draw_number(draw, box["idea"], (corners[2] + 8, corners[1] - 8), 38, BADGE)
+    draw.rounded_rectangle(corners, 24, outline=_ORANGE, width=9)
+    _draw_number(draw, box["idea"], (corners[2] + 8, corners[1] - 8), 38, _BADGE)
 
 
 def _draw_number(
     draw: ImageDraw.ImageDraw, number: int, centre: tuple[float, float], radius: int, font: ImageFont.FreeTypeFont
 ) -> None:
-    draw.circle(centre, radius, ORANGE)
+    draw.circle(centre, radius, _ORANGE)
     left, top, right, bottom = draw.textbbox((0, 0), str(number), font)
-    draw.text((centre[0] - (left + right) / 2, centre[1] - (top + bottom) / 2), str(number), BACKGROUND, font)
+    draw.text((centre[0] - (left + right) / 2, centre[1] - (top + bottom) / 2), str(number), _BACKGROUND, font)
 
 
 def _wrapped(says: str, width: int) -> list[str]:
     rows = [""]
     for word in says.split():
         longer = f"{rows[-1]} {word}".strip()
-        if WORDS.getlength(longer) <= width:
+        if _WORDS.getlength(longer) <= width:
             rows[-1] = longer
         else:
             rows.append(word)
@@ -155,18 +155,18 @@ def main(described: Path) -> None:
     words_top = top + high + 80
 
     size = (2 * _MARGIN + len(pictures) * wide + len(ideas) * _GAP, words_top + words_high + _MARGIN)
-    canvas = Image.new("RGB", size, BACKGROUND)
+    canvas = Image.new("RGB", size, _BACKGROUND)
     draw = ImageDraw.Draw(canvas)
     for column, picture in enumerate(pictures):
         left = _MARGIN + column * (wide + _GAP)
         canvas.paste(picture, (left, top))
-        draw.rectangle((left - 3, top - 3, left + wide + 2, top + high + 2), outline=OUTLINE, width=3)
+        draw.rectangle((left - 3, top - 3, left + wide + 2, top + high + 2), outline=_OUTLINE, width=3)
         if column == 0:
-            draw.text((left, _MARGIN + 72), "Today", INK, HEADING, anchor="lm")
+            draw.text((left, _MARGIN + 72), "Today", _INK, _HEADING, anchor="lm")
             continue
-        _draw_number(draw, column, (left + 72, _MARGIN + 72), 72, HEADING)
+        _draw_number(draw, column, (left + 72, _MARGIN + 72), 72, _HEADING)
         for row, words in enumerate(sentences[column - 1]):
-            draw.text((left, words_top + row * _TEXT_LINE), words, INK, WORDS)
+            draw.text((left, words_top + row * _TEXT_LINE), words, _INK, _WORDS)
 
     measured = Measured(today)
     phone = (_MARGIN, top, _MARGIN + wide, top + high)
@@ -175,9 +175,9 @@ def main(described: Path) -> None:
         _draw_box(draw, box, measured, phone)
     y = words_top
     for letter, rows in key:
-        draw.text((_MARGIN, y), letter, _LINE_COLOURS[letter], WORDS)
+        draw.text((_MARGIN, y), letter, _LINE_COLOURS[letter], _WORDS)
         for words in rows:
-            draw.text((_MARGIN + 90, y), words, _LINE_COLOURS[letter], WORDS)
+            draw.text((_MARGIN + 90, y), words, _LINE_COLOURS[letter], _WORDS)
             y += _TEXT_LINE
         y += 28
 

@@ -1,4 +1,5 @@
 import logging
+from collections.abc import Callable
 
 import httpx2
 
@@ -8,26 +9,27 @@ from voicewell.shared.desk_link import SESSION_PORT
 log = logging.getLogger(__name__)
 
 API = "https://api.cloudflare.com/client/v4"
-WAIT_SECONDS = 30
-NOT_REACHED = (530, 502)
+_WAIT_SECONDS = 30
+_NOT_REACHED = (530, 502)
 _REACHED_SECONDS = 5
 
 
 class CloudflareAdapter:
-    def __init__(self, api_token: str, *, domain: str) -> None:
+    def __init__(self, api_token: str, made: Callable[[], httpx2.AsyncBaseTransport], *, domain: str) -> None:
         self._headers = {"Authorization": f"Bearer {api_token}"}
+        self._made = made
         self._domain = domain
 
     def _client(self) -> httpx2.AsyncClient:
-        return httpx2.AsyncClient(base_url=API, headers=self._headers, timeout=WAIT_SECONDS)
+        return httpx2.AsyncClient(base_url=API, headers=self._headers, transport=self._made(), timeout=_WAIT_SECONDS)
 
     def address(self, name: str) -> str:
         return f"https://{name}.{self._domain}"
 
     async def reaches(self, name: str) -> bool:
-        async with httpx2.AsyncClient(timeout=_REACHED_SECONDS) as client:
+        async with httpx2.AsyncClient(transport=self._made(), timeout=_REACHED_SECONDS) as client:
             try:
-                return (await client.get(self.address(name))).status_code not in NOT_REACHED
+                return (await client.get(self.address(name))).status_code not in _NOT_REACHED
             except httpx2.TransportError:
                 return False
 

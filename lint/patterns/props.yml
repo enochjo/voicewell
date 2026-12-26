@@ -1,0 +1,10 @@
+id: props.left-out
+language: Tsx
+severity: error
+message: This part does something else when this is left out, and nothing says so. Require it, and write null or false where there is none
+files: ["phone_page/page/src/**", "src/voicewell/benchmark/viewer/page/**"]
+rule:
+  kind: property_signature
+  all:
+    - has: { regex: '^\?$' }
+    - not: { has: { field: name, regex: ^children$ } }

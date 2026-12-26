@@ -1,0 +1,8 @@
+id: arguments.mixed-up
+valid:
+  - "def f(one: str, *, two: str) -> None: ..."
+  - "def f(one: str, two: int) -> None: ..."
+  - "def f(one: set[str], two: list[str]) -> None: ..."
+invalid:
+  - "def f(one: str, two: str) -> None: ..."
+  - "def f(one: frozenset[str], two: frozenset[str]) -> None: ..."

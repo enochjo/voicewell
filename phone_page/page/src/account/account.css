@@ -7,7 +7,7 @@
   height: var(--head);
   border-radius: var(--round);
   padding: 0 var(--balance-in);
-  background: var(--bubble);
+  background: var(--pill);
   color: var(--ink);
   font-size: var(--text-control);
   font-weight: var(--weight-plain);

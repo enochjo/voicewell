@@ -56,15 +56,14 @@ class Phones:
         order: SessionOrder,
         may_hear: frozenset[str],
         clock: Clock,
-        bubbles: Bubbles,
+        bubbles_shown_to: Callable[[Callable[[BubblesChanged | BubblesCorrected], None]], Bubbles],
         asked: Callable[[NameVoice | EndSession], None],
     ) -> None:
         self._order = order
         self._may_hear = may_hear
         self._clock = clock
         self._asked = asked
-        self._bubbles = bubbles
-        bubbles.show_to(self._show)
+        self._bubbles = bubbles_shown_to(self._show)
         self._here: dict[Phone, _Here] = {}
         self._names: dict[int, str] = {}
         self._emptied_at = clock.now()
@@ -165,7 +164,7 @@ class Phones:
         self._tell_languages(phone, "joined" if before is None else "changed", language)
 
     def _follow_languages(self) -> None:
-        self._bubbles.languages_are(self.source_languages, self._read_now(), kept=frozenset(self._read_on_until))
+        self._bubbles.languages_are(self.source_languages, read=self._read_now(), kept=frozenset(self._read_on_until))
 
     def _read_now(self) -> frozenset[str]:
         if self._ended:

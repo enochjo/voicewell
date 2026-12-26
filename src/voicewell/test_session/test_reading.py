@@ -1,15 +1,20 @@
 import dataclasses
+from collections.abc import Callable, Sequence
+from contextlib import AbstractAsyncContextManager
 
 import httpx2
-import huggingface_hub
 import pytest
 
-from voicewell.session import HowPlayed, as_shipped
+from voicewell.played_table import Table, table
+from voicewell.session import HowPlayed, Outside, as_shipped
+from voicewell.session.bubbles import GlotLid, load_glotlid
+from voicewell.session.bubbles.punctuator import WordsAsHeard
 from voicewell.session.bubbles.punctuator.fake import FakePunctuator
 from voicewell.session.bubbles.translator.adapter import HaikuTranslator
 from voicewell.session.bubbles.translator.fake import FakeTranslator
-from voicewell.session.hearing.listener.fake import Said, sound_at
+from voicewell.session.hearing.listener.fake import FakeListener, Said, sound_at
 from voicewell.session.phones.messages import NameVoice
+from voicewell.session.transcript import NothingRemembered
 from voicewell.shared.clock.stepped import SteppedClock
 from voicewell.shared.desk_link.fake import FakeFrontDesk
 from voicewell.test_session.test_speaking import (
@@ -51,11 +56,10 @@ class TestReading:
 
     @played
     async def test_an_english_word_beside_a_korean_one_is_read_as_korean_without_stopping_to_load_a_model(
-        self, monkeypatch: pytest.MonkeyPatch
+        self,
     ) -> None:
-        monkeypatch.setattr(huggingface_hub, "hf_hub_download", no_download)
         script = [Said("Minji", 1.0, "AI 회의", ROOM), Said("Minji", 6.0, "okay 네", ROOM)]
-        async with a_session(script) as session:
+        async with a_session_loading(refuse_to_load, script, as_shipped()) as session:
             host, guest = await the_host(session, "eng_Latn"), await a_guest(session, "kor_Hang")
             await taps(host, sound_at(script, "host"))
             await session.play_for(12)
@@ -64,14 +68,17 @@ class TestReading:
             assert shown(guest) == ["AI 회의", "okay 네"]
 
     @played
-    async def test_chinese_is_told_from_japanese_where_both_are_written_in_chinese_characters(
-        self, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
+    async def test_chinese_is_told_from_japanese_where_both_are_written_in_chinese_characters(self) -> None:
         shipped = as_shipped()
         how = HowPlayed(shipped.config, shipped.scorers, frozenset({"zho_Hans", "jpn_Jpan"}))
         script = [Said("Li", 1.0, "我们 明天 开会", ROOM), Said("Aoi", 6.0, "会議室", ROOM)]
-        async with a_session(script, how=how) as session:
-            monkeypatch.setattr(huggingface_hub, "hf_hub_download", no_download)
+        people_are_in = False
+
+        def load() -> GlotLid:
+            return refuse_to_load() if people_are_in else load_glotlid()
+
+        async with a_session_loading(load, script, how) as session:
+            people_are_in = True
             host, guest = await the_host(session, "zho_Hans"), await a_guest(session, "jpn_Jpan")
             await taps(host, sound_at(script, "host"))
             await session.play_for(12)
@@ -265,7 +272,18 @@ class TestReading:
             assert shown(host) == ["ai 회의"]
 
 
-def no_download(*_: object, **__: object) -> str:
+def a_session_loading(
+    load: Callable[[], GlotLid], script: Sequence[Said], how: HowPlayed
+) -> AbstractAsyncContextManager[Table]:
+    def outside(clock: SteppedClock) -> Outside:
+        translator = answering(FakeTranslator(SteppedClock(), 0))(clock)
+        listener = FakeListener(script, ("the Listener's fake",))
+        return Outside(listener, translator, FakeFrontDesk(), clock, NothingRemembered(), WordsAsHeard(), load)
+
+    return table(outside, how)
+
+
+def refuse_to_load() -> GlotLid:
     raise AssertionError("a session with people in it stopped to load a model")
 
 

@@ -4,6 +4,7 @@ from dataclasses import asdict
 from voicewell.benchmark.fitting.examples import training_examples
 from voicewell.benchmark.fitting.fit import choices_of, fitted
 from voicewell.benchmark.machine import Stopped
+from voicewell.benchmark.machine.said import counted
 from voicewell.benchmark.stored_outputs.transcripts import Transcripts
 from voicewell.benchmark.test_set import Clip
 from voicewell.session.config import Config
@@ -38,8 +39,7 @@ def kept_fits(fits: Mapping[str, Scorers]) -> dict[str, object]:
 
 
 def cross_validation_said(fits: Mapping[str, Scorers]) -> str:
-    others = len(fits) - 1
     return (
         "Every figure is by Cross-validation: each Clip played with the Voice decision and word scorer fitted on "
-        f"the other {others} Clip{'s' * (others != 1)}."
+        f"the other {counted(len(fits) - 1, 'Clip')}."
     )

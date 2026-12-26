@@ -89,9 +89,7 @@ export function figuresSaid(metric: ScoredMetric): string {
 export interface SaidWord {
   readonly saidAt: number;
   readonly text: string;
-  readonly fate: WrongWord["by"] | null;
-  readonly told: string;
-  readonly instead: string;
+  readonly wrong: { readonly by: WrongWord["by"]; readonly told: string; readonly instead: string | null } | null;
 }
 
 export interface Block {
@@ -112,7 +110,6 @@ interface ShownBlock extends Block {
   readonly speaker: string | undefined;
   readonly words: string;
   readonly wait: { readonly text: string; readonly unshown: boolean };
-  readonly givenToOther: boolean;
   readonly mismatch: string | null;
 }
 
@@ -174,15 +171,14 @@ function saidWords(turn: Turn, wrongWords: readonly WrongWord[]): readonly SaidW
     return {
       saidAt: word.start_s,
       text: word.text,
-      fate: wrong?.by ?? null,
-      told: wrong === undefined ? "" : toldOf(wrong),
-      instead: wrong?.by === "substitution" ? wrong.shown : "",
+      wrong: wrong === undefined ? null : wrongSaid(wrong),
     };
   });
 }
 
-function toldOf({ by, shown, voice }: WrongWord): string {
-  return errorKinds[by].word.told.replace("{shown}", shown).replace("{voice}", `voice ${voice}`);
+function wrongSaid({ by, shown, voice }: WrongWord): SaidWord["wrong"] {
+  const told = errorKinds[by].word.told.replace("{shown}", shown).replace("{voice}", `voice ${voice}`);
+  return { by, told, instead: by === "substitution" ? shown : null };
 }
 
 function layered<Span extends Omit<Block, "layer">>(
@@ -261,7 +257,6 @@ function timelineOf(clip: ViewedClip, phone: string): ClipTimeline {
                 : `appeared ${line.appeared_after_s.toFixed(1)} s after it was said`,
             unshown: line.appeared_after_s === null,
           },
-          givenToOther: talker !== null,
           mismatch: talker === null ? null : `${voice} is ${speaker}, but ${talker} said it`,
         };
       }),

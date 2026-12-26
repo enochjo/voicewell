@@ -40,7 +40,8 @@ _REPLACES_THE_SHELL = re.compile(
     r"(?:\w+=\S*\s+)*\bexec\s+(?!\s|&?[0-9]*[<>]|\{\w+\}[<>])"
 )
 _KEEPS_EMAILS_OUT_OF_THE_LOG = {"desk"}
-_RUN_BY_OTHER_PROGRAMS = {"build-phone-page", "what-changed"}
+_RUN_BY_OTHER_PROGRAMS = {"build-phone-page", "build-viewer", "what-changed"}
+_NEVER_RUN = re.compile(r"\.test\.tsx$|\.spec\.\w+$|_test\.py$")
 
 
 def is_test(path: PurePath) -> bool:
@@ -48,6 +49,8 @@ def is_test(path: PurePath) -> bool:
 
 
 def refusals(path: PurePath, body: str) -> Iterator[str]:
+    if _NEVER_RUN.search(path.name):
+        yield f"{path}:1: tests: Nothing runs a test of this name. Call it test_*.py or *.test.ts"
     mark = _COMMENTS.get(path.suffix)
     is_settings = path.suffix in _SETTINGS and path.parts[0] in {path.name, ".github", "lint", "scripts"}
     lines = body.splitlines()

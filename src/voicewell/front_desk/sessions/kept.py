@@ -128,12 +128,14 @@ class KeptSessions:
         with self._database.changing() as tables:
             tables.execute("INSERT OR REPLACE INTO start_logs VALUES (?, ?)", (number, log[-_LOG_KEPT:]))
 
-    def start_log(self, number: SessionNumber | None) -> tuple[Session, str] | None:
-        query = "SELECT session, log FROM start_logs"
-        if number is None:
-            kept = self._database.read(f"{query} ORDER BY session DESC LIMIT 1")
-        else:
-            kept = self._database.read(f"{query} WHERE session = ?", number)
+    def start_log(self, number: SessionNumber) -> tuple[Session, str] | None:
+        return self._start_log("WHERE session = ?", number)
+
+    def newest_start_log(self) -> tuple[Session, str] | None:
+        return self._start_log("ORDER BY session DESC LIMIT 1")
+
+    def _start_log(self, which: str, *values: int) -> tuple[Session, str] | None:
+        kept = self._database.read(f"SELECT session, log FROM start_logs {which}", *values)
         return (self.numbered(kept[0]["session"]), kept[0]["log"]) if kept else None
 
 

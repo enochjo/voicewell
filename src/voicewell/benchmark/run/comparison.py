@@ -1,8 +1,9 @@
 from dataclasses import dataclass
 
-from voicewell.benchmark.parts.metric import KeptCondition, Scores, counted
+from voicewell.benchmark.machine.said import counted
+from voicewell.benchmark.parts.metric import Scores
 from voicewell.benchmark.parts.part import Metrics
-from voicewell.benchmark.run.results import RunResults
+from voicewell.benchmark.run.results import KeptCondition, RunResults
 
 
 @dataclass(frozen=True)

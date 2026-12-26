@@ -4,6 +4,8 @@ from collections.abc import Sequence
 from datetime import datetime
 from decimal import Decimal, InvalidOperation
 
+import httpx2
+
 from voicewell.front_desk.accounts import Account
 from voicewell.front_desk.credits import Statement, dollars
 from voicewell.front_desk.credits.tabs import Receipt
@@ -14,7 +16,7 @@ from voicewell.shared.desk_link import ForgetVoice
 
 
 def main() -> None:
-    print(desk_command(sys.argv[1:], assembled(real_outside())), end="")
+    print(desk_command(sys.argv[1:], assembled(real_outside(httpx2.AsyncHTTPTransport))), end="")
 
 
 def desk_command(arguments: Sequence[str], desk: FrontDesk) -> str:
@@ -102,7 +104,7 @@ def _end(desk: FrontDesk, words: argparse.Namespace) -> str:
 
 
 def _log(desk: FrontDesk, words: argparse.Namespace) -> str:
-    start = desk.sessions.failed_start(None if words.session is None else SessionNumber(words.session))
+    start = desk.sessions.failed_start("newest" if words.session is None else SessionNumber(words.session))
     if start is None:
         sys.exit("No such log is kept. Only a session that isn't ready, or never was, keeps its GPU's log.")
     return (

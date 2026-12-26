@@ -23,7 +23,7 @@ from voicewell.shared.wire import kind_of, read_any_version, written
 
 log = logging.getLogger(__name__)
 
-ANSWER_SECONDS = 10
+_ANSWER_SECONDS = 10
 
 
 class FrontDeskOverTheWeb:
@@ -68,7 +68,7 @@ class FrontDeskOverTheWeb:
     async def _asked[Answer](self, said: FromSession, one_of: TypeForm[Answer]) -> Answer | None:
         try:
             async with httpx2.AsyncClient(
-                base_url=self._address, headers=self._header, transport=self._made(), timeout=ANSWER_SECONDS
+                base_url=self._address, headers=self._header, transport=self._made(), timeout=_ANSWER_SECONDS
             ) as client:
                 answered = await client.post(SESSION_PATH, content=written(said))
             return read_any_version(answered.raise_for_status().text, one_of)

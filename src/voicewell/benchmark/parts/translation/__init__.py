@@ -1,9 +1,10 @@
 from collections.abc import Sequence
 from dataclasses import dataclass
-from typing import Final, Protocol
+from typing import Protocol
 
 from voicewell.benchmark.machine.remembered import Remembered
-from voicewell.benchmark.parts.metric import number_said
+from voicewell.benchmark.machine.said import number_said
+from voicewell.benchmark.parts.metric import Scores
 from voicewell.benchmark.parts.part import (
     Finished,
     Identity,
@@ -28,12 +29,11 @@ from voicewell.played_table import Played
 from voicewell.session.bubbles.translator import ToTranslate, Translator
 from voicewell.session.bubbles.translator.replay import Replay
 
-TRANSLATION: Final = "translation"
 _TRANSLATION_REQUESTS = "Translation requests"
 
 
 def translation_metrics(direction: TranslationDirection) -> Metrics:
-    return Metrics(Identity(TRANSLATION, direction.source, direction), METRICS)
+    return Metrics(Identity(direction), METRICS)
 
 
 class SaysWhatItSends(Translator, Protocol):
@@ -75,7 +75,7 @@ class TranslationBenchmark:
     def figures(self, clip: Clip, played: Played, scored: ClipScore) -> UnestimatedFigures:
         return read_in(self.direction.target, clip=clip.name, played=played)
 
-    def condition(self, clips: Sequence[TranslationFigures]) -> dict[str, object]:
+    def condition(self, clips: Sequence[TranslationFigures]) -> Scores:
         return of_a_condition(clips)
 
 

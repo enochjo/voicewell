@@ -69,6 +69,20 @@ class NotLetIn(Exception):
     pass
 
 
+def follow_bubbles(bubbles: dict[int, Bubble], message: ToPhone) -> None:
+    match message:
+        case Bubble() as bubble:
+            bubbles[bubble.id] = bubble
+        case BubbleGone(id):
+            del bubbles[id]
+        case Corrected(changed, gone):
+            bubbles |= {bubble.id: bubble for bubble in changed}
+            for id in gone:
+                bubbles.pop(id, None)
+        case _:
+            pass
+
+
 class Phone:
     def __init__(
         self,
@@ -138,19 +152,9 @@ class Phone:
         bubbles: dict[int, Bubble] = {}
         names: dict[int, str] = {}
         for received in self.received:
-            match received.message:
-                case Bubble() as bubble:
-                    bubbles[bubble.id] = bubble
-                case BubbleGone(id):
-                    del bubbles[id]
-                case Corrected(changed, gone):
-                    bubbles |= {bubble.id: bubble for bubble in changed}
-                    for id in gone:
-                        bubbles.pop(id, None)
-                case VoiceNamed(voice, name):
-                    names[voice] = name
-                case _:
-                    pass
+            follow_bubbles(bubbles, received.message)
+            if isinstance(received.message, VoiceNamed):
+                names[received.message.voice] = received.message.name
         return Screen(tuple(bubbles.values()), names)
 
     async def say(self, message: FromPhone) -> None:

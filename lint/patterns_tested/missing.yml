@@ -1,0 +1,5 @@
+id: missing.constants
+valid:
+  - "const a = given ?? USUAL;"
+invalid:
+  - "const a = list[0] ?? USUAL;"

@@ -7,13 +7,13 @@ from voicewell.faked_voicewell.served import GOOGLES_SCRIPT
 
 _BUILT = ROOT / "phone_page/dist"
 _PRIVACY_PAGE = _BUILT / "about/index.html"
-FAKES = ROOT / "src/voicewell/faked_voicewell"
+_FAKES = ROOT / "src/voicewell/faked_voicewell"
 _MARKS = (b"/faked/", b"a fake Google", b"createOscillator")
 
 
-def breaches() -> list[str]:
+def _breaches() -> list[str]:
     built = {path: path.read_bytes() for path in _BUILT.rglob("*") if path.is_file()}
-    fakes = b"".join(path.read_bytes() for path in FAKES.iterdir() if path.is_file())
+    fakes = b"".join(path.read_bytes() for path in _FAKES.iterdir() if path.is_file())
     return [
         *(
             f"{path.relative_to(ROOT)} holds {mark!r}"
@@ -33,6 +33,6 @@ def breaches() -> list[str]:
 
 if __name__ == "__main__":
     subprocess.run([ROOT / "scripts/build-phone-page"], check=True)
-    found = breaches()
+    found = _breaches()
     print("\n".join(found))
     sys.exit(1 if found else 0)

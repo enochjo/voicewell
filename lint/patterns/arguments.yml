@@ -15,4 +15,5 @@ rule:
   not:
     inside: { kind: parameters, inside: { kind: function_definition, has: { field: name, regex: ^test_ } } }
 constraints:
-  VALUE: { regex: ^(str|int|float|bool|bytes|date|datetime|timedelta|Decimal|Path|\w+Id|SessionNumber)$ }
+  VALUE:
+    regex: ^(str|int|float|bool|bytes|date|datetime|timedelta|Decimal|Path|\w+Id|SessionNumber|(frozenset|set|list|tuple|dict|Sequence|Mapping|Collection|Iterable)\[.*\])$

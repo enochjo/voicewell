@@ -5,7 +5,7 @@ from collections.abc import Iterator
 from checkout import ROOT, kept_files
 
 
-def changes_the_database(block: ast.AST) -> bool:
+def _changes_the_database(block: ast.AST) -> bool:
     return isinstance(block, ast.With) and any(
         isinstance(item.context_expr, ast.Call)
         and isinstance(item.context_expr.func, ast.Attribute)
@@ -14,19 +14,19 @@ def changes_the_database(block: ast.AST) -> bool:
     )
 
 
-def run_inside(block: ast.AST) -> Iterator[ast.AST]:
+def _run_inside(block: ast.AST) -> Iterator[ast.AST]:
     for inner in ast.iter_child_nodes(block):
         if not isinstance(inner, ast.FunctionDef | ast.AsyncFunctionDef | ast.Lambda):
             yield inner
-            yield from run_inside(inner)
+            yield from _run_inside(inner)
 
 
-def waits_in(path: str) -> list[str]:
+def _waits_in(path: str) -> list[str]:
     breaches = {}
     for block in ast.walk(ast.parse((ROOT / path).read_text(), filename=path)):
-        if not changes_the_database(block):
+        if not _changes_the_database(block):
             continue
-        for inner in run_inside(block):
+        for inner in _run_inside(block):
             match inner:
                 case ast.Await() | ast.AsyncFor() | ast.AsyncWith() | ast.comprehension(is_async=1):
                     line = inner.target.lineno if isinstance(inner, ast.comprehension) else inner.lineno
@@ -40,7 +40,10 @@ def waits_in(path: str) -> list[str]:
 
 if __name__ == "__main__":
     breaches = [
-        breach for path in kept_files() if path.startswith("src/") and path.endswith(".py") for breach in waits_in(path)
+        breach
+        for path in kept_files()
+        if path.startswith("src/") and path.endswith(".py")
+        for breach in _waits_in(path)
     ]
     print("\n".join(breaches))
     sys.exit(1 if breaches else 0)

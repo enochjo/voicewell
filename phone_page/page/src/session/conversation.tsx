@@ -1,5 +1,5 @@
 import { Fragment, type ReactNode, useRef } from "react";
-import { type BubbleShown, feedShown, listeningLine } from "../core/conversation";
+import { type BubbleShown, CORRECTED_FOR, feedShown, listeningLine } from "../core/conversation";
 import type { ConversationPart } from "../core/place";
 import { type Arrival, useCameIn } from "../look/hooks/came_in";
 import { FADES_IN, timed } from "../look/motion";
@@ -76,6 +76,8 @@ function Said({
         rises={justSaid}
         continues={!opensRun}
         whose={whose}
+        wide={false}
+        bubble={null}
       >
         {voice === null || !opensRun ? null : (
           <div className="speaker">
@@ -155,7 +157,7 @@ function Circle({
   );
 }
 
-const GLOWS: Arrival = { from: { opacity: 1 }, ...timed("--motion-glow", "slowing") };
+const GLOWS: Arrival = { from: { opacity: 1 }, ...timed(CORRECTED_FOR, "slowing") };
 
 function Corrected({ children }: { readonly children: ReactNode }) {
   const changed = useRef<HTMLSpanElement>(null);

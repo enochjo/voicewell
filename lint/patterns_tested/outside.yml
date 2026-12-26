@@ -1,0 +1,20 @@
+id: outside.py
+valid:
+  - "class Outside:\n    clock: Clock"
+  - "class Told:\n    clock: Clock | None"
+invalid:
+  - "class Outside:\n    clock: Clock | None"
+  - "class Ports:\n    clock: Optional[Clock]"
+---
+id: outside.time-zone
+valid:
+  - "world.timeZone();"
+invalid:
+  - "Intl.DateTimeFormat().resolvedOptions().timeZone;"
+---
+id: outside.worklet
+valid:
+  - "registerProcessor(RECORDER, Recorder);"
+invalid:
+  - "registerProcessor('recorder', Recorder);"
+  - "new AudioWorkletNode(context, 'recorder');"

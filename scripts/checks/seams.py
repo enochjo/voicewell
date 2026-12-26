@@ -5,7 +5,7 @@ import grimp
 from checkout import ROOT
 
 
-def breaches() -> list[str]:
+def _breaches() -> list[str]:
     graph = grimp.build_graph("voicewell", cache_dir=None)
     named = tomllib.loads((ROOT / "pyproject.toml").read_text())["tool"]["voicewell"]["seams"]["interfaces"]
     interfaces = {module for expression in named for module in graph.find_matching_modules(expression)}
@@ -35,6 +35,6 @@ def breaches() -> list[str]:
 
 
 if __name__ == "__main__":
-    found = breaches()
+    found = _breaches()
     print("\n".join(found))
     sys.exit(1 if found else 0)

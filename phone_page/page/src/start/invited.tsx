@@ -7,10 +7,11 @@ import "./invited.css";
 
 export function Invited({ shown, speaks }: { readonly shown: InvitedShown; readonly speaks: string | null }) {
   const { happened } = usePage();
-  const { group, speaks: language, choosing, micAsks, problem, ready } = shown;
+  const { group, speaks: language, choosing, line, ready } = shown;
   const joins = (mic: boolean) => (ready ? () => happened({ kind: "join_tapped", mic }) : null);
   return (
     <SentencePlace
+      corner={null}
       sentence={
         <>
           <span className="invited-to made-name">Join {group},</span>
@@ -22,7 +23,7 @@ export function Invited({ shown, speaks }: { readonly shown: InvitedShown; reado
           </span>
         </>
       }
-      line={problem ?? micAsks}
+      line={line}
       button={
         <>
           <MainButton onClick={joins(true)}>Join session</MainButton>

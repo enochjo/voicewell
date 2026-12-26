@@ -1,8 +1,8 @@
 import { type ReactNode, useRef, useState } from "react";
-import { conversationOn, namingShown } from "../core/conversation";
+import { namingShown } from "../core/conversation";
 import { isCovered, menuIsOut } from "../core/menu";
 import type { Place, PlaceOf } from "../core/place";
-import { startWaitedOn } from "../core/start_up";
+import { conversationShown, startWaitedOn } from "../core/start_up";
 import { useChanged } from "../look/hooks/changed";
 import { useLastDrawn } from "../look/hooks/last_drawn";
 import { useSent } from "../look/hooks/sent";
@@ -32,7 +32,7 @@ export function Session({ place }: { readonly place: Exclude<Place, PlaceOf<"sta
   const under = card !== null || menuOver !== null;
   const [sawItEnd] = useState(place.kind !== "session_ended");
   const waits = startWaitedOn(place);
-  const conversation = waits ? null : conversationOn(place);
+  const conversation = conversationShown(place);
   const toTheEnd = useFollowing(followingOf, session, conversation !== null, under);
   return (
     <>

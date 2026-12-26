@@ -18,27 +18,27 @@ export const endingHandlers: Handlers<EndingHappening> = {
     return { place: ended.place, effects: [askingToEnd(place.key), telling, ...ended.effects] };
   },
   receipt_slow: (place) =>
-    place.kind === "session_ended" && place.hosted?.receipt === "preparing"
-      ? { place: { ...place, hosted: { ...place.hosted, receipt: "slow" } }, effects: [] }
+    place.kind === "session_ended" && place.was.kind === "hosted" && place.was.receipt === "preparing"
+      ? { place: { ...place, was: { ...place.was, receipt: "slow" } }, effects: [] }
       : unchanged(place),
   start_another_tapped: (place) => {
     assertShowing(place, "session_ended");
-    const { speaks, key, hosted } = place;
-    if (hosted === null) {
+    const { speaks, key, was } = place;
+    if (was.kind !== "hosted") {
       return { place: atStart(speaks), effects: [{ kind: "leave_invite" }] };
     }
-    return cameOf(hosted) === null ? cancelling(speaks, key) : { place: atStart(speaks), effects: [] };
+    return cameOf(was) === null ? cancelling(speaks, key) : { place: atStart(speaks), effects: [] };
   },
 };
 
 export const endingAnswers: AnswerHandlers<"see_receipt", Place, Step> = {
   see_receipt: (place, answer, asked) => {
-    if (place.kind !== "session_ended" || place.hosted === null) {
+    if (place.kind !== "session_ended" || place.was.kind !== "hosted") {
       return unchanged(place);
     }
     if (answer?.kind === "receipt") {
       return {
-        place: { ...place, hosted: { ...place.hosted, receipt: answer } },
+        place: { ...place, was: { ...place.was, receipt: answer } },
         effects: [forgetting(asked.host_key)],
       };
     }
@@ -53,6 +53,7 @@ const RECEIPT_SLOW_AFTER = 10;
 
 export function sessionEnded(place: PlaceOf<"in_session">, endedHere: boolean): Step {
   const { key, session, speaks, conversation } = place;
+  const wasIn = { guestKey: session.guest_key, conversation };
   const receiptAsks: readonly Effect[] = [
     asking({ kind: "see_receipt", host_key: key }),
     { kind: "later", seconds: RECEIPT_SLOW_AFTER, happening: { kind: "receipt_slow" } },
@@ -62,9 +63,9 @@ export function sessionEnded(place: PlaceOf<"in_session">, endedHere: boolean): 
       kind: "session_ended",
       key,
       speaks,
-      hosted: session.hosting ? { endedHere, receipt: "preparing" } : null,
-      notStarted: null,
-      wasIn: { session, conversation },
+      was: session.hosting
+        ? { ...wasIn, kind: "hosted", endedHere, receipt: "preparing" }
+        : { ...wasIn, kind: "visited" },
     },
     effects: [...lettingGoOf(place), ...(session.hosting ? receiptAsks : [forgetting(key)])],
   };
@@ -84,19 +85,18 @@ interface EndedShown {
   readonly receipt: ReceiptTold | null;
 }
 
-export function endedShown(place: PlaceOf<"session_ended">, read: boolean): EndedShown {
-  const { notStarted } = place;
-  const hosted: Hosted | null =
-    read || place.hosted === null || cameOf(place.hosted) === null
-      ? place.hosted
-      : { ...place.hosted, receipt: "preparing" };
-  return {
-    line:
-      hosted?.endedHere === true && cameOf(hosted) === null
-        ? "Ending the session."
-        : ENDED_LINES[notStarted ?? "started"],
-    receipt: hosted === null ? null : receiptTold(hosted),
-  };
+export function endedShown({ was }: PlaceOf<"session_ended">, read: boolean): EndedShown {
+  switch (was.kind) {
+    case "unseen":
+      return { line: ENDED_LINES[was.notStarted ?? "started"], receipt: null };
+    case "visited":
+      return { line: endedLine, receipt: null };
+    case "hosted": {
+      const told: Hosted = read || cameOf(was) === null ? was : { ...was, receipt: "preparing" };
+      const ending = told.endedHere && cameOf(told) === null;
+      return { line: ending ? "Ending the session." : endedLine, receipt: receiptTold(told) };
+    }
+  }
 }
 
 function receiptTold({ endedHere, receipt }: Hosted): ReceiptTold {

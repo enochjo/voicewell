@@ -9,7 +9,7 @@ else
   BOLD=""; DIM=""; RESET=""; BLUE=""; GREEN=""; YELLOW=""
 fi
 
-TOTAL_STAGES=0
+TOTAL_STAGES=$(grep -c '^stage "' "${BASH_SOURCE[0]}")
 
 _STAGE_INDEX=0
 WRITTEN_SECRET=()
@@ -176,21 +176,21 @@ put_runpod_secrets() {
 }
 
 register_stripe_webhook() {
-  local held made
+  local held made url event
   held=$(stripe_webhook)
   if [[ -n "$held" ]] && key stripe-test-webhook-secret >/dev/null; then return 0; fi
+  url=$(stripe_webhook_url)
+  event=$(stripe_webhook_event)
   [[ -z "$held" ]] || stripe "webhook_endpoints/$held" -X DELETE >/dev/null
-  made=$(stripe webhook_endpoints -X POST --data-urlencode "url=$STRIPE_WEBHOOK_URL" \
-    --data-urlencode 'enabled_events[]=checkout.session.completed' \
+  made=$(stripe webhook_endpoints -X POST --data-urlencode "url=$url" \
+    --data-urlencode "enabled_events[]=$event" \
     --data-urlencode 'description=Voicewell: adds the Credits each payment bought')
   if [[ -z "$(jq -r '.secret // empty' <<< "$made")" ]]; then warn "Stripe wouldn't register the webhook."; return 1; fi
   to_keychain stripe-test-webhook-secret "$(jq -r '.secret' <<< "$made")"
-  printf '  %s✓ registered%s the Stripe webhook to %s\n' "$GREEN" "$RESET" "$STRIPE_WEBHOOK_URL"
+  printf '  %s✓ registered%s the Stripe webhook to %s\n' "$GREEN" "$RESET" "$url"
 }
 
 run_wizard() {
-
-TOTAL_STAGES=11
 
 banner "Voicewell: the accounts set up by hand"
 

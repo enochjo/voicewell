@@ -12,11 +12,11 @@ from checkout import ROOT, SEAM_TEST, kept_files
 from voicewell.shared import desk_link
 from voicewell.shared.wire import kind_of, read_any_version
 
-LIST = ROOT / "scripts/checks/saved_records.txt"
+_LIST = ROOT / "scripts/checks/saved_records.txt"
 _MAY_BE_MISSING = "may be missing"
 
 
-def read_from_the_database() -> Iterator[object]:
+def _read_from_the_database() -> Iterator[object]:
     for path in kept_files():
         if not path.startswith("src/voicewell/front_desk/") or not path.endswith(".py") or "/trials/" in path:
             continue
@@ -35,7 +35,7 @@ def read_from_the_database() -> Iterator[object]:
                     pass
 
 
-def said_between_machines() -> Iterator[object]:
+def _said_between_machines() -> Iterator[object]:
     for one in vars(desk_link).values():
         if dataclasses.is_dataclass(one) and inspect.getmodule(one) is desk_link:
             yield one
@@ -57,7 +57,7 @@ def held(hint: object) -> Iterator[object]:
         yield hint
 
 
-def said_of(record: type) -> Iterator[str]:
+def _said_of(record: type) -> Iterator[str]:
     kind = kind_of(record)
     yield kind
     hints = typing.get_type_hints(record)
@@ -74,21 +74,21 @@ def said_of(record: type) -> Iterator[str]:
             yield f"{kind}.{field.name}: {_MAY_BE_MISSING}"
 
 
-def readable_now() -> set[str]:
+def _readable_now() -> set[str]:
     lines: set[str] = set()
-    records = [one for root in [*read_from_the_database(), *said_between_machines()] for one in held(root)]
+    records = [one for root in [*_read_from_the_database(), *_said_between_machines()] for one in held(root)]
     seen = set()
     while records:
         record = records.pop()
         if record in seen or not dataclasses.is_dataclass(record) or not isinstance(record, type):
             continue
         seen.add(record)
-        lines |= set(said_of(record))
+        lines |= set(_said_of(record))
         records += [one for hint in typing.get_type_hints(record).values() for one in held(hint)]
     return lines
 
 
-def breaches_of(listed: set[str], now: set[str]) -> list[str]:
+def _breaches_of(listed: set[str], *, now: set[str]) -> list[str]:
     breaches = []
     for line in sorted(listed - now):
         field, _, held_so = line.partition(": ")
@@ -108,14 +108,14 @@ def breaches_of(listed: set[str], now: set[str]) -> list[str]:
     return breaches
 
 
-def check_saved_records(*, write: bool) -> int:
-    listed = set(LIST.read_text().splitlines())
-    now = readable_now()
-    if breaches := breaches_of(listed, now):
+def _check_saved_records(*, write: bool) -> int:
+    listed = set(_LIST.read_text().splitlines())
+    now = _readable_now()
+    if breaches := _breaches_of(listed, now=now):
         print("\n".join(breaches))
         return 1
     if write:
-        LIST.write_text("\n".join(sorted(listed | now)) + "\n")
+        _LIST.write_text("\n".join(sorted(listed | now)) + "\n")
     elif now - listed:
         print("New, and not yet listed:", *sorted(now - listed), sep="\n  ")
         print("Run scripts/check write saved-records")
@@ -126,8 +126,8 @@ def check_saved_records(*, write: bool) -> int:
 if __name__ == "__main__":
     match sys.argv[1:]:
         case ["check"]:
-            sys.exit(check_saved_records(write=False))
+            sys.exit(_check_saved_records(write=False))
         case ["write"]:
-            sys.exit(check_saved_records(write=True))
+            sys.exit(_check_saved_records(write=True))
         case _:
             sys.exit("Usage: saved_records.py check | write")

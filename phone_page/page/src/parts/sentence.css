@@ -37,7 +37,7 @@
   margin-top: var(--about-link-apart);
   border-radius: var(--round);
   padding: 0 var(--about-link-in);
-  background: var(--bubble);
+  background: var(--pill);
   color: var(--ink);
   font-size: var(--text-control);
   text-decoration: none;

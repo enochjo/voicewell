@@ -41,4 +41,3 @@ rule:
     inside:
       kind: call_expression
       has: { field: function, regex: ^happened$ }
-      inside: { stopBy: { kind: arrow_function }, kind: arrow_function, regex: '^\(\)' }

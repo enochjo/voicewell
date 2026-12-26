@@ -7,7 +7,7 @@ from concurrent.futures import ThreadPoolExecutor
 from itertools import chain
 from pathlib import Path, PurePath
 
-from lint.between_files import PAGE, clashes, same_names_in_a_folder
+from lint.between_files import PAGE, clashes, lines_kept_twice, same_names_in_a_folder
 from lint.decision_records import misdirections
 from lint.python_shapes import misshapes
 from lint.rules import is_test, refusals
@@ -24,12 +24,14 @@ def main() -> int:
     python = {path: (_TOP / path).read_text() for path in paths if path.suffix == ".py"}
     documents = {path: (_TOP / path).read_text() for path in listed if _guides(path)}
     others = {path: (_TOP / path).read_text() for path in paths if _names_python(path)}
+    shell = {path: (_TOP / path).read_text() for path in paths if _is_shell(path)}
     tests = [path for path in python if is_test(path)]
     ours = (
         *_ours(paths),
         *clashes(page),
         *same_names_in_a_folder(python),
-        *misshapes(python, others, tests),
+        *lines_kept_twice(shell),
+        *misshapes(python, others=others, tests=tests),
         *misdirections(documents, listed),
     )
     with ThreadPoolExecutor() as pool:

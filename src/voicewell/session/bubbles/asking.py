@@ -56,7 +56,7 @@ class Asking:
             too_late = True
         seconds = (self._clock.now() - sent).total_seconds()
         if translation is None:
-            self._watcher.saw(TranslationFailed(request, seconds, too_late))
+            self._watcher.saw(TranslationFailed(request, seconds, self._time_limit_seconds, too_late))
         else:
             self._watcher.saw(TranslationAnswered(request, translation, seconds))
         return translation

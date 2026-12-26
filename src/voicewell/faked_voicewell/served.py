@@ -20,13 +20,14 @@ from starlette.requests import HTTPConnection, Request
 from starlette.responses import FileResponse, PlainTextResponse, RedirectResponse, Response
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
-from voicewell.faked_voicewell.someone import InSession, Someone
+from voicewell.faked_voicewell.someone import ID_TOKEN_PATH, PHONE_COOKIE, InSession, Someone
 from voicewell.faked_voicewell.web import listens, port_of, serving
 from voicewell.front_desk.accounts.google import GoogleAccount
 from voicewell.front_desk.faked import FakedVoicewell, Line
 from voicewell.front_desk.groups import Group
 from voicewell.front_desk.main import PHONE_PAGE, assembled
 from voicewell.session import Outside, Session, as_shipped
+from voicewell.session.bubbles import load_glotlid
 from voicewell.session.bubbles.punctuator.fake import FakePunctuator, as_heard
 from voicewell.session.bubbles.translator.fake import FakeTranslator
 from voicewell.session.hearing.build import BUILDS
@@ -39,14 +40,14 @@ from voicewell.shared.desk_link import EnrolledVoice, KeepVoice, SessionOrder
 from voicewell.shared.desk_link.adapter import FrontDeskOverTheWeb
 from voicewell.shared.settings import log_to_output, read_settings
 
-_SPEAKS_AFTER = 1.0
+_SPEAKS_AFTER_SECONDS = 1.0
 _LOUDNESS = 0.1
 GIFT = Decimal("5.00")
 _OWNER = "owner"
 
-AS = "/faked/as/"
+_AS = "/faked/as/"
 GOOGLES_SCRIPT = b"https://accounts.google.com/gsi/client"
-FAKES = {
+_FAKES = {
     f"/faked/{file}": Path(__file__).with_name(file)
     for file in ("google.js", "mic.js", "things.js", "copied.js", "no_storage.js", "mic_refused_once.js")
 }
@@ -117,7 +118,7 @@ class _Room:
 
     def says(self, speaker: str, *, words: str) -> float:
         now = (self.clock.now() - self.began).total_seconds()
-        at = max(now, self.script[-1].end if self.script else 0) + _SPEAKS_AFTER
+        at = max(now, self.script[-1].end if self.script else 0) + _SPEAKS_AFTER_SECONDS
         self.script.append(Said(speaker, at, as_heard(words), _LOUDNESS))
         self.written.append(words)
         return self.script[-1].end - now
@@ -137,24 +138,24 @@ class ServedVoicewell(FakedVoicewell):
         self.stripe.test_mode = True
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
-        cookie = HTTPConnection(scope).cookies.get("phone")
+        cookie = HTTPConnection(scope).cookies.get(PHONE_COOKIE)
         names = itertools.chain([_OWNER], (f"phone-{number}" for number in itertools.count(2)))
         name = cookie or next(name for name in names if name not in self._phones)
         phone = self._phone(name)
         if scope["type"] == "websocket":
             await self._in_session(phone, scope, receive, send)
             return
-        if scope["path"].startswith(AS):
+        if scope["path"].startswith(_AS):
             becomes = RedirectResponse(Request(scope).query_params.get("then", "/"))
-            becomes.set_cookie("phone", scope["path"].removeprefix(AS))
+            becomes.set_cookie(PHONE_COOKIE, scope["path"].removeprefix(_AS))
             await becomes(scope, receive, send)
             return
         answer = await self._answered(phone, Request(scope, receive))
-        answer.set_cookie("phone", name)
+        answer.set_cookie(PHONE_COOKIE, name)
         await answer(scope, receive, send)
 
     def opened_as(self, phone: str, *, page: str = "/") -> str:
-        return f"{self.address}{AS}{phone}?{urlencode({'then': page})}"
+        return f"{self.address}{_AS}{phone}?{urlencode({'then': page})}"
 
     def someone(self, name: str) -> Someone:
         return Someone(self.address, name=name, clock=self._clock)
@@ -174,9 +175,9 @@ class ServedVoicewell(FakedVoicewell):
         path = request.url.path
         if path == "/faked/google.js" and not phone.loads_google:
             return Response(status_code=404)
-        if path in FAKES:
-            return FileResponse(FAKES[path])
-        if path == "/faked/id_token":
+        if path in _FAKES:
+            return FileResponse(_FAKES[path])
+        if path == ID_TOKEN_PATH:
             person = GoogleAccount(f"google-{phone.name}", phone.name, email_of(phone.name))
             token = self.google.signed(person)
             accounts = assembled(self.outside).accounts
@@ -214,7 +215,7 @@ class ServedVoicewell(FakedVoicewell):
     async def says_at_once(self, conversation: Sequence[tuple[str, str]], heard_by: InSession) -> None:
         assert self._room is not None, "there is no session to speak in"
         lasts = max(self._room.says(speaker, words=words) for speaker, words in conversation)
-        await heard_by.hears_at_once(lasts + _SPEAKS_AFTER)
+        await heard_by.hears_at_once(lasts + _SPEAKS_AFTER_SECONDS)
         await heard_by.reads(conversation[-1][1])
         self._room.clock.skips(lasts)
 
@@ -267,6 +268,7 @@ class ServedVoicewell(FakedVoicewell):
             clock,
             decoding=NothingRemembered(),
             punctuator=FakePunctuator(written),
+            load_glotlid=load_glotlid,
         )
         began = clock.now()
         session = Session(outside, order, how, NOBODY)

@@ -6,7 +6,7 @@ match_lock_files
 source scripts/shared_shell/accounts.sh
 
 if [[ ${1:-} == view ]]; then
-  uv run --locked node_modules/.bin/vite build --config vite.viewer.config.ts --logLevel warn
+  scripts/build-viewer
 fi
 
 settings=()

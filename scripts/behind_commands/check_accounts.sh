@@ -34,7 +34,7 @@ check_fly() {
 check_front_desk() {
   local app read_there unlisted held missing
   app=$(front_desk_app)
-  read_there=$(cd "$ACCOUNTS_REPO" && uv run --locked python -c 'import dataclasses
+  read_there=$(said_by_python 'import dataclasses
 from voicewell.front_desk.main import FrontDeskSettings
 print(*(f.name.upper() for f in dataclasses.fields(FrontDeskSettings)), sep="\n")' 2>/dev/null | sort)
   unlisted=$(comm -23 <(printf '%s\n' "$read_there") <(settings_of desk | sort) | xargs)
@@ -92,7 +92,7 @@ check_runpod_secrets() {
 check_anthropic() {
   need Anthropic anthropic-api-key || return 0
   local haiku
-  haiku=$(cd "$ACCOUNTS_REPO" && uv run --locked python -c \
+  haiku=$(said_by_python \
     'from voicewell.session.config import shipped_config; print(shipped_config().translation.model)')
   if [[ "$(status -H 'anthropic-version: 2023-06-01' "https://api.anthropic.com/v1/models/$haiku" \
       <<< "x-api-key: $(key anthropic-api-key)")" != 200 ]]; then
@@ -131,7 +131,7 @@ check_stripe() {
   elif ! stripe_key_works; then
     bad Stripe "Stripe refuses the key: make one with scripts/accounts set-up"
   elif [[ -z "$(stripe_webhook)" ]]; then
-    bad Stripe "no webhook tells $STRIPE_WEBHOOK_URL of payments: run scripts/accounts set-up"
+    bad Stripe "no webhook tells $(stripe_webhook_url) of payments: run scripts/accounts set-up"
   elif [[ -z "$(key stripe-test-webhook-secret)" ]]; then
     bad Stripe "no 'stripe-test-webhook-secret' in the Keychain: run scripts/accounts set-up"
   else ok Stripe "the test-mode key is accepted, and its webhook tells the Front desk of payments"; fi

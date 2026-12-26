@@ -38,13 +38,15 @@ export function VoiceChip({ voice, colour }: { readonly voice: string; readonly 
 }
 
 export function SaidWords({ words, instead }: { readonly words: readonly SaidWord[]; readonly instead: boolean }) {
-  return words.map((word, place) => (
-    <span key={word.saidAt}>
+  return words.map(({ saidAt, text, wrong }, place) => (
+    <span key={saidAt}>
       {place > 0 ? " " : ""}
-      <span style={word.fate === null ? undefined : errorKinds[word.fate].word.style} title={word.told || undefined}>
-        {word.text}
+      <span style={wrong === null ? undefined : errorKinds[wrong.by].word.style} title={wrong?.told}>
+        {text}
       </span>
-      {instead && word.instead !== "" ? <span style={{ color: BAD, fontSize: "0.8em" }}> →{word.instead}</span> : null}
+      {instead && wrong !== null && wrong.instead !== null ? (
+        <span style={{ color: BAD, fontSize: "0.8em" }}> →{wrong.instead}</span>
+      ) : null}
     </span>
   ));
 }

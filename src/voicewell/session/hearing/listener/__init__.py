@@ -78,18 +78,6 @@ class Spent:
     cpu_busy: float
     gpu_busy: float
 
-    def logged(self) -> dict[str, float]:
-        return {
-            "trip": self.trip,
-            "preparing": self.preparing,
-            "gpu": self.gpu,
-            "transcribing": self.transcribing,
-            "reading_out": self.reading_out,
-            "cores_offered": self.cores_offered,
-            "cpu_busy": self.cpu_busy,
-            "gpu_busy": self.gpu_busy,
-        }
-
 
 @dataclass(frozen=True)
 class Trip:
@@ -101,3 +89,5 @@ class Listener(Protocol):
     builds: tuple[str, ...]
 
     async def hear(self, windows: Sequence[Window]) -> Trip: ...
+
+    def heard_to_the_end(self, phone: str) -> None: ...

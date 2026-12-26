@@ -1,0 +1,18 @@
+id: views.decide
+valid:
+  - "const a = place.kind === 'over';"
+invalid:
+  - "const a = startShown(place).kind === 'over';"
+---
+id: views.sign-in
+valid:
+  - "const a = signInShown(signIn);"
+invalid:
+  - "const a = signIn.kind;"
+---
+id: views.what-a-tap-means
+valid:
+  - "const a = () => happened({ kind: 'tapped', row });"
+invalid:
+  - "const a = () => happened(open ? { kind: 'closed' } : { kind: 'opened' });"
+  - "const a = (row) => happened(row === 'mic' ? { kind: 'mic' } : { kind: 'row', row });"

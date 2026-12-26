@@ -185,8 +185,8 @@ class Sessions:
         self._end(number)
         return True
 
-    def failed_start(self, number: SessionNumber | None) -> FailedStart | None:
-        kept = self._kept.start_log(number)
+    def failed_start(self, number: SessionNumber | Literal["newest"]) -> FailedStart | None:
+        kept = self._kept.newest_start_log() if number == "newest" else self._kept.start_log(number)
         if kept is None:
             return None
         session, logged = kept

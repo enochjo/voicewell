@@ -7,7 +7,7 @@ from voicewell.session.bubbles.events import BubbleEvent
 from voicewell.session.bubbles.identities import Identities
 from voicewell.session.bubbles.punctuator import Punctuator
 from voicewell.session.bubbles.target_language import BubblesIn, SharedByLanguages
-from voicewell.session.bubbles.telling_language import LanguageTeller
+from voicewell.session.bubbles.telling_language import GlotLid, LanguageTeller, load_glotlid
 from voicewell.session.bubbles.translator import Translator
 from voicewell.session.bubbles.writing import Writing
 from voicewell.session.config import TranslationSection
@@ -22,8 +22,10 @@ __all__ = [
     "Bubbles",
     "BubblesChanged",
     "BubblesCorrected",
+    "GlotLid",
     "Ports",
     "WordAt",
+    "load_glotlid",
 ]
 
 
@@ -31,6 +33,7 @@ __all__ = [
 class Ports:
     translator: Translator
     punctuator: Punctuator
+    load_glotlid: Callable[[], GlotLid]
     clock: Clock
 
 
@@ -41,19 +44,18 @@ class Bubbles:
         ports: Ports,
         entries: TranslationSection,
         watcher: Watcher[BubbleEvent],
+        reader: Callable[[BubblesChanged | BubblesCorrected], None],
     ) -> None:
-        self._reader: Callable[[BubblesChanged | BubblesCorrected], None]
+        self._reader = reader
         self._watcher = watcher
         self._asking = Asking(ports.translator, ports.clock, entries.time_limit_seconds, watcher)
-        self._identities = Identities(LanguageTeller(may_hear, entries.shared_script_sureness), watcher)
+        teller = LanguageTeller(may_hear, entries.shared_script_sureness, ports.load_glotlid)
+        self._identities = Identities(teller, watcher)
         self._shared = SharedByLanguages(entries, self._identities, self._asking, Writing(ports.punctuator))
         self._in: dict[str, BubblesIn] = {}
         self._lines_heard: set[int] = set()
 
-    def show_to(self, reader: Callable[[BubblesChanged | BubblesCorrected], None]) -> None:
-        self._reader = reader
-
-    def languages_are(self, spoken: frozenset[str], read: frozenset[str], kept: frozenset[str]) -> None:
+    def languages_are(self, spoken: frozenset[str], *, read: frozenset[str], kept: frozenset[str]) -> None:
         if spoken != self._identities.source_languages:
             for bubbles in self._in.values():
                 bubbles.keep_languages()

@@ -149,9 +149,7 @@ function overUnseen(place: StartingUp, answer: StartFailed | SessionOver): Place
       kind: "session_ended",
       key,
       speaks,
-      hosted: null,
-      notStarted: answer.kind === "start_failed" ? "failed" : cancelled,
-      wasIn: null,
+      was: { kind: "unseen", notStarted: answer.kind === "start_failed" ? "failed" : cancelled },
     };
   }
   if (answer.kind === "start_failed") {
@@ -210,8 +208,7 @@ export interface InvitedShown {
   readonly group: string;
   readonly speaks: string;
   readonly choosing: boolean;
-  readonly micAsks: string;
-  readonly problem: string | null;
+  readonly line: string;
   readonly ready: boolean;
 }
 
@@ -224,8 +221,7 @@ export function invitedShown(place: Place): InvitedShown | null {
     group: session.group_name,
     speaks: spokenOn(place.speaks),
     choosing: invited.choosing,
-    micAsks: whereSoundGoes(session.hosting),
-    problem: place.speaks === null ? chooseFirst : null,
+    line: place.speaks === null ? chooseFirst : whereSoundGoes(session.hosting),
     ready: place.speaks !== null,
   };
 }

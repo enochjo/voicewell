@@ -14,7 +14,7 @@
   max-height: var(--panel-room);
   overflow: hidden;
   border-radius: var(--panel-r);
-  background: var(--bubble);
+  background: var(--panel);
 }
 .panel-held {
   flex: 1 1 auto;

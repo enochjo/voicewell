@@ -1,0 +1,24 @@
+id: comments.py
+valid:
+  - "#!/usr/bin/env python\nx = 1"
+  - "x = '# not one'"
+invalid:
+  - "x = 1\n# why"
+---
+id: comments.py-text
+valid:
+  - "x = 'said'"
+invalid:
+  - "def f():\n    'What it does'\n    return 1"
+---
+id: comments.ts
+valid:
+  - "const a = '// not one';"
+invalid:
+  - "const a = 1; // why"
+---
+id: comments.ts-text
+valid:
+  - "const a = 'said';"
+invalid:
+  - "'said';"

@@ -1,8 +1,10 @@
 import { Fragment, type ReactNode, useRef } from "react";
+import type { Happening } from "../core/happening";
 import { useChanged } from "../look/hooks/changed";
 import type { Timed } from "../look/hooks/looks";
 import { useSent } from "../look/hooks/sent";
 import { useKeptUntilGone } from "../look/motion";
+import { usePage } from "../world/page_given";
 import { FoldIcon } from "./icons";
 import "./rows.css";
 
@@ -13,26 +15,26 @@ export interface RowShown<Name extends string | number> {
   readonly danger: boolean;
   readonly end: ReactNode;
   readonly opens: ReactNode;
+  readonly tapped: Happening;
 }
 
 export function Rows<Name extends string | number>({
   cards,
   open,
   folds,
-  tapped,
 }: {
   readonly cards: readonly (readonly RowShown<Name>[])[];
   readonly open: Name | null;
   readonly folds: Timed;
-  readonly tapped: (name: Name) => void;
 }) {
+  const { happened } = usePage();
   return (
     <div className="rows">
       {cards.map((rows, at) => (
         <Fragment key={rows[0]?.name}>
           {at === 0 ? null : <CardsApart folds={folds} />}
           {rows.map((row) => (
-            <Row key={row.name} row={row} open={row.name === open} folds={folds} onClick={() => tapped(row.name)} />
+            <Row key={row.name} row={row} open={row.name === open} folds={folds} onClick={() => happened(row.tapped)} />
           ))}
         </Fragment>
       ))}

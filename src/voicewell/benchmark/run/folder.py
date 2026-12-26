@@ -1,5 +1,4 @@
 import json
-from collections.abc import Iterable, Mapping
 from dataclasses import asdict, dataclass
 from datetime import datetime
 from functools import cached_property
@@ -9,9 +8,9 @@ from starlette.applications import Starlette
 
 from voicewell.benchmark.machine import Stopped
 from voicewell.benchmark.parts import metrics_of
-from voicewell.benchmark.parts.part import Identity, Metrics
+from voicewell.benchmark.parts.part import Identity
 from voicewell.benchmark.run import comparison
-from voicewell.benchmark.run.played import PlayedConfig, PlayedOn
+from voicewell.benchmark.run.conditions import PlayedRun
 from voicewell.benchmark.run.results import RunResults
 from voicewell.benchmark.viewer.kept import ViewerFile
 from voicewell.benchmark.viewer.served import KeptRun, viewer_page
@@ -22,14 +21,6 @@ _VIEWER_FILE = "viewer.json"
 _CONFIG = "config.toml"
 _COMPARISON = "comparison.json"
 _COMPARISON_SAID = "comparison.md"
-
-
-@dataclass(frozen=True)
-class PlayedBy:
-    began: datetime
-    took_seconds: float
-    code: PlayedOn
-    config: PlayedConfig
 
 
 @dataclass(frozen=True)
@@ -54,7 +45,7 @@ class RunFolder:
     @staticmethod
     def last(runs: Path, identity: Identity) -> "RunFolder | None":
         kept = [RunFolder(path) for path in (runs.iterdir() if runs.is_dir() else ()) if _missing(path) is None]
-        alike = [run for run in kept if run.results.are_of(identity)]
+        alike = [run for run in kept if run.results.identity == identity]
         return max(alike, key=lambda run: run.results.started_at, default=None)
 
     @staticmethod
@@ -66,36 +57,28 @@ class RunFolder:
             raise Stopped(f"{path.name} {missing}, so there is nothing to view.")
         return RunFolder(path)
 
-    def keep(self, identity: Identity, played_by: PlayedBy, figures: Mapping[str, object], viewed: ViewerFile) -> None:
-        results = {
-            **identity.kept(),
-            "config": {"name": played_by.config.name, "shipped": played_by.config.shipped},
-            "started_at": played_by.began.isoformat(),
-            "took_seconds": played_by.took_seconds,
-            "commit": played_by.code.commit,
-            "unsaved_changes": played_by.code.unsaved_changes,
-            **figures,
-        }
-        (self.path / _RESULTS).write_text(json.dumps(results, indent=1) + "\n")
-        (self.path / _VIEWER_FILE).write_text(written(viewed))
-        (self.path / _CONFIG).write_text(played_by.config.text)
-
-    def compare(self, last: "RunFolder | None", took_seconds: float, run_said: Iterable[str]) -> None:
-        then, now = None if last is None else last.results, self.results
+    def keep(
+        self, now: RunResults, config: str, played: PlayedRun, last: "RunFolder | None", took_seconds: float
+    ) -> None:
+        (self.path / _RESULTS).write_text(now.written(played.kept_besides))
+        (self.path / _VIEWER_FILE).write_text(written(played.viewer_file))
+        (self.path / _CONFIG).write_text(config)
+        then = None if last is None else last.results
         moved = comparison.moves(then, now)
         named = None if last is None else _as_last_run(last)
         lines = [
             _NOTHING_TO_COMPARE if named is None else named.said(),
             now.config_said,
             "",
-            *comparison.said(self.metrics, then, now, moved),
-            *run_said,
+            *comparison.said(metrics_of(now.identity), then, now, moved),
+            *played.said,
             f"- The run took {round(took_seconds):d} s, {round(now.took_seconds):d} s of it playing.",
         ]
         (self.path / _COMPARISON_SAID).write_text("\n".join(lines) + "\n")
+        direction = now.identity.direction
         compared = {
             "last_run": None if named is None else asdict(named),
-            "played": {"part": now.part, "direction": now.direction},
+            "played": {"part": now.identity.part, "direction": None if direction is None else str(direction)},
             **asdict(moved),
         }
         (self.path / _COMPARISON).write_text(json.dumps(compared, indent=1) + "\n")
@@ -103,10 +86,6 @@ class RunFolder:
     @cached_property
     def results(self) -> RunResults:
         return RunResults.read((self.path / _RESULTS).read_text())
-
-    @property
-    def metrics(self) -> Metrics:
-        return metrics_of(self.results.direction)
 
     @property
     def comparison_said(self) -> str:
@@ -117,7 +96,7 @@ class RunFolder:
         if this is None:
             raise Stopped(f"{self.path.name} has no Viewer file today's Viewer reads; play it again to view it.")
         last, compared_with = self._compared_with()
-        return viewer_page(self.metrics.identity, compared_with, last, this)
+        return viewer_page(self.results.identity, compared_with, last, this)
 
     def _compared_with(self) -> tuple[KeptRun | None, str]:
         named = json.loads((self.path / _COMPARISON).read_text())["last_run"]

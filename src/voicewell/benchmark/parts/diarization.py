@@ -1,31 +1,28 @@
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
-from typing import Final, override
+from typing import override
 
 import numpy as np
 
 from voicewell.benchmark.fitting.cross_validation import cross_validated, cross_validation_said, kept_fits
+from voicewell.benchmark.machine.said import counted, number_said
 from voicewell.benchmark.parts.metric import (
+    Figure,
     Metric,
     ScoredMetric,
     Scores,
     ShownFigure,
     beside,
-    counted,
-    number_said,
     percent_said,
 )
 from voicewell.benchmark.parts.part import Finished, Identity, Metrics, Playing, ReadClause, ToPlay
 from voicewell.benchmark.scoring import ClipScore
 from voicewell.benchmark.stored_outputs.on_shelf import NothingTranslated
 from voicewell.benchmark.test_set import Clip
-from voicewell.benchmark.test_set.making import SOURCE_LANGUAGE
 from voicewell.played_table import Played
 from voicewell.session.bubbles.translator import Translator
 from voicewell.session.transcript import TranscriptChange
 from voicewell.session.transcript.events import TurnFound
-
-DIARIZATION: Final = "diarization"
 
 
 class _SpeakerCountError(Metric):
@@ -99,7 +96,7 @@ _VOICE_CHANGES = Metric(
 )
 
 DIARIZATION_METRICS = Metrics(
-    Identity(DIARIZATION, SOURCE_LANGUAGE, None),
+    Identity(None),
     (_COVERAGE, _PURITY, _SPEAKER_COUNT_ERROR, _WORD_ERROR_RATE, _DELETIONS, _INSERTIONS, _VOICE_CHANGES),
 )
 
@@ -120,17 +117,17 @@ class DiarizationFigures:
     def clauses(self) -> tuple[ReadClause, ...]:
         return ()
 
-    def written(self) -> dict[str, object]:
+    @property
+    def scores(self) -> Scores:
         return {
-            "name": self.name,
-            "speakers": self.speakers,
-            "voices": self.voices,
-            _COVERAGE.name: self.coverage,
-            **({} if self.purity is None else {_PURITY.name: self.purity}),
-            _WORD_ERROR_RATE.name: round(self.scored.wrong_words / self.scored.words_said, 4),
-            _DELETIONS.name: self.scored.deletions,
-            _INSERTIONS.name: self.scored.insertions,
-            _VOICE_CHANGES.name: self.voice_changes,
+            ("speakers", None): self.speakers,
+            ("voices", None): self.voices,
+            (_COVERAGE.name, None): self.coverage,
+            **({} if self.purity is None else {(_PURITY.name, None): self.purity}),
+            (_WORD_ERROR_RATE.name, None): round(self.scored.wrong_words / self.scored.words_said, 4),
+            (_DELETIONS.name, None): self.scored.deletions,
+            (_INSERTIONS.name, None): self.scored.insertions,
+            (_VOICE_CHANGES.name, None): self.voice_changes,
         }
 
 
@@ -177,26 +174,25 @@ class DiarizationBenchmark:
             _voice_changes(played),
         )
 
-    def condition(self, clips: Sequence[DiarizationFigures]) -> dict[str, object]:
+    def condition(self, clips: Sequence[DiarizationFigures]) -> Scores:
         voices = [clip.voices for clip in clips]
         speakers = clips[0].speakers
-        figures: dict[str, object] = {}
+        figures: dict[tuple[str, str | None], Figure] = {}
         for metric, shares in (
             (_COVERAGE.name, [clip.coverage for clip in clips]),
             (_PURITY.name, [clip.purity for clip in clips if clip.purity is not None]),
         ):
             if shares:
-                figures[metric] = {"median": round(float(np.median(shares)), 4), "minimum": min(shares)}
-        figures[_SPEAKER_COUNT_ERROR.name] = {
-            "speakers": speakers,
-            "voices_median": float(np.median(voices)),
-            "voices_farthest": max(voices, key=lambda shown: (abs(shown - speakers), shown)),
-        }
+                figures[metric, "median"] = round(float(np.median(shares)), 4)
+                figures[metric, "minimum"] = min(shares)
+        figures[_COUNT_ERROR, "speakers"] = speakers
+        figures[_COUNT_ERROR, "voices_median"] = float(np.median(voices))
+        figures[_COUNT_ERROR, "voices_farthest"] = max(voices, key=lambda shown: (abs(shown - speakers), shown))
         wrong, said = sum(clip.scored.wrong_words for clip in clips), sum(clip.scored.words_said for clip in clips)
-        figures[_WORD_ERROR_RATE.name] = {"pooled": round(wrong / said, 4)}
-        figures[_DELETIONS.name] = {"median": round(float(np.median([clip.scored.deletions for clip in clips])), 4)}
-        figures[_INSERTIONS.name] = {"median": round(float(np.median([clip.scored.insertions for clip in clips])), 4)}
-        figures[_VOICE_CHANGES.name] = {"median": float(np.median([clip.voice_changes for clip in clips]))}
+        figures[_WORD_ERROR_RATE.name, "pooled"] = round(wrong / said, 4)
+        figures[_DELETIONS.name, "median"] = round(float(np.median([clip.scored.deletions for clip in clips])), 4)
+        figures[_INSERTIONS.name, "median"] = round(float(np.median([clip.scored.insertions for clip in clips])), 4)
+        figures[_VOICE_CHANGES.name, "median"] = float(np.median([clip.voice_changes for clip in clips]))
         return figures
 
 

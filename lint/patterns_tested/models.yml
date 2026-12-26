@@ -1,0 +1,13 @@
+id: models.unpinned
+valid:
+  - "Model.from_pretrained(name, revision=REVISION)"
+  - "Model.from_pretrained(name, local_files_only=True)"
+invalid:
+  - "Model.from_pretrained(name)"
+  - "asyncio.to_thread(Model.from_pretrained, name)"
+---
+id: models.not-a-commit
+valid:
+  - 'REVISION = "0123456789abcdef0123456789abcdef01234567"'
+invalid:
+  - 'REVISION = "main"'

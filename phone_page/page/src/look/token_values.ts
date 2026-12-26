@@ -2,7 +2,10 @@ export const MS_PER_SECOND = 1000;
 
 export function tokenNumber(name: string): number {
   const value = getComputedStyle(document.documentElement).getPropertyValue(name).trim();
-  const number = Number.parseFloat(value) || 0;
+  const number = Number.parseFloat(value);
+  if (Number.isNaN(number)) {
+    throw new Error(`${name} holds no number: "${value}"`);
+  }
   return value.endsWith("ms") ? number / MS_PER_SECOND : number;
 }
 
@@ -27,7 +30,6 @@ export type MotionToken =
   | "--motion-cue"
   | "--motion-wait"
   | "--motion-go"
-  | "--motion-glow"
   | "--motion-fade-in"
   | "--motion-nears"
   | "--motion-dashes-wait"
@@ -35,4 +37,5 @@ export type MotionToken =
   | "--motion-typing-letter"
   | "--motion-typing-catch-up";
 
-export const motionTime = (name: MotionToken) => tokenNumber(name) * tokenNumber("--moves");
+export const motionTime = (lasts: MotionToken | number) =>
+  (typeof lasts === "number" ? lasts : tokenNumber(lasts)) * tokenNumber("--moves");

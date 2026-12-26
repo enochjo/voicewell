@@ -9,8 +9,11 @@ _STYLED = re.compile(r"\bvar\(\s*(--[\w-]+)")
 _IMPORTED = re.compile(r"\bfrom\s+\"(\.[^\"]+)\"")
 _SPEAKER_STYLED = re.compile(r"^\.speaker-(\d+)\b", re.MULTILINE)
 _SPEAKER_COLOURS = re.compile(r"\bSPEAKER_COLOURS = (\d+)")
+_DECLARED_TOKEN = re.compile(r"(?:^|[;{\s])(--[\w-]+)\s*:")
+_NAMED_TOKEN = re.compile(r"[\"'](--[\w-]+)[\"']")
 PAGE = "phone_page/page/src"
 _SHARED = {"look", "parts"}
+_LONG = 40
 _DECLARED = re.compile(r"^[ \t]*(?:export\s+)?(?:type|interface)\s+(\w+)\s*(?=[<={]|extends\b)", re.MULTILINE)
 _DECLARED_IN_PYTHON = re.compile(r"^(?:class|type)\s+_*(\w+)\s*(?=[(:\[=])", re.MULTILINE)
 
@@ -18,10 +21,11 @@ _DECLARED_IN_PYTHON = re.compile(r"^(?:class|type)\s+_*(\w+)\s*(?=[(:\[=])", re.
 def clashes(page: Mapping[PurePath, str]) -> Iterator[str]:
     styles = {path: body for path, body in page.items() if path.suffix == ".css" and path.name != "tokens.css"}
     code = {path: body for path, body in page.items() if path.suffix in {".ts", ".tsx"}}
-    yield from _tokens_in_both(styles, code)
+    yield from _tokens_in_both(styles, code=code)
+    yield from _tokens_never_declared(page, code=code)
     yield from _names_declared_twice(_DECLARED, code)
     yield from _shared_with_nobody(code)
-    yield from _voices_without_a_colour(styles, code)
+    yield from _voices_without_a_colour(styles, code=code)
 
 
 def same_names_in_a_folder(python: Mapping[PurePath, str]) -> Iterator[str]:
@@ -42,7 +46,7 @@ def _shared_with_nobody(code: Mapping[PurePath, str]) -> Iterator[str]:
             yield f"{path}:1: folders: Only {''.join(folders)}/ uses this. Move it there"
 
 
-def _voices_without_a_colour(styles: Mapping[PurePath, str], code: Mapping[PurePath, str]) -> Iterator[str]:
+def _voices_without_a_colour(styles: Mapping[PurePath, str], *, code: Mapping[PurePath, str]) -> Iterator[str]:
     drawn = {int(number) for number, _, _ in _found(_SPEAKER_STYLED, styles)}
     for given, path, line in _found(_SPEAKER_COLOURS, code):
         if drawn != set(range(1, int(given) + 1)):
@@ -53,7 +57,7 @@ def _folder(path: PurePath) -> str:
     return path.relative_to(PAGE).parts[0]
 
 
-def _tokens_in_both(styles: Mapping[PurePath, str], code: Mapping[PurePath, str]) -> Iterator[str]:
+def _tokens_in_both(styles: Mapping[PurePath, str], *, code: Mapping[PurePath, str]) -> Iterator[str]:
     styled: dict[str, str] = {}
     for token, path, line in _found(_STYLED, styles):
         styled.setdefault(token, f"{path}:{line}")
@@ -64,6 +68,23 @@ def _tokens_in_both(styles: Mapping[PurePath, str], code: Mapping[PurePath, str]
                 f"{path}:{line}: looks: {styled[token]} uses {token} too. "
                 "Read its value here from the element as drawn, or keep it in one of the two"
             )
+
+
+def _tokens_never_declared(page: Mapping[PurePath, str], *, code: Mapping[PurePath, str]) -> Iterator[str]:
+    sheets = {path: body for path, body in page.items() if path.suffix == ".css"}
+    known = {token for token, _, _ in (*_found(_DECLARED_TOKEN, sheets), *_found(_SET, code))}
+    for token, path, line in (*_found(_STYLED, sheets), *_found(_NAMED_TOKEN, code)):
+        if token not in known:
+            yield f"{path}:{line}: looks: No stylesheet declares {token}, so this reads as nothing. Name one that is there"
+
+
+def lines_kept_twice(shell: Mapping[PurePath, str]) -> Iterator[str]:
+    first: dict[str, tuple[PurePath, int]] = {}
+    for path, body in shell.items():
+        for number, line in enumerate(map(str.strip, body.splitlines()), 1):
+            kept_in, at = first.setdefault(line, (path, number))
+            if len(line) >= _LONG and kept_in != path:
+                yield f"{path}:{number}: names: {kept_in}:{at} has the same line. Keep it in one script that both run"
 
 
 def _names_declared_twice(declared: re.Pattern[str], code: Mapping[PurePath, str]) -> Iterator[str]:

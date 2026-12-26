@@ -20,21 +20,21 @@ from voicewell.faked_voicewell.web import listens, serving
 from voicewell.shared.locks import tried, waiting
 from voicewell.shared.settings import read_settings
 
-__all__ = ["SHOWS_WITHIN", "FromTheTab", "IPhone", "on_the_iphone"]
+__all__ = ["SHOWS_WITHIN_SECONDS", "FromTheTab", "IPhone", "on_the_iphone"]
 
 _NAME = "Voicewell slim"
-START = Path(__file__).with_name("start.sh")
+_START = Path(__file__).with_name("start.sh")
 _TURN = Path("/tmp/voicewell-iphone")
-STARTING = Path("/tmp/voicewell-iphone-starting")
+_STARTING = Path("/tmp/voicewell-iphone-starting")
 _FINGER = Path("/tmp/voicewell-finger")
 _PORT = 47123
 _TAKES_BYTES = 3_500_000_000
 _NO_PRESSURE = 1
-_LOOKS_AGAIN_AFTER = 1
-_ANSWERS_WITHIN = 1
-_STARTS_WITHIN = 120
-SHOWS_WITHIN = 20
-_STILL_WITHIN = 1.5
+_LOOKS_AGAIN_AFTER_SECONDS = 1
+_ANSWERS_WITHIN_SECONDS = 1
+_STARTS_WITHIN_SECONDS = 120
+SHOWS_WITHIN_SECONDS = 20
+_STILL_WITHIN_SECONDS = 1.5
 
 type FromTheTab = Literal["far-from", "near", "beside"]
 
@@ -80,15 +80,15 @@ class IPhone:
     async def reloads(self) -> None:
         await self._does("reload", what="ReloadButton")
 
-    async def sees(self, words: str, within: float = SHOWS_WITHIN) -> None:
+    async def sees(self, words: str, within: float = SHOWS_WITHIN_SECONDS) -> None:
         await self._does("see", what=words, within=within)
 
     async def pictured(self, file: Path) -> None:
-        await self._does("picture", what=await asyncio.to_thread(_room_for, file), within=_STILL_WITHIN)
+        await self._does("picture", what=await asyncio.to_thread(_room_for, file), within=_STILL_WITHIN_SECONDS)
 
-    async def _does(self, does: str, *, what: str, within: float = SHOWS_WITHIN) -> None:
+    async def _does(self, does: str, *, what: str, within: float = SHOWS_WITHIN_SECONDS) -> None:
         self._finger.asks.put_nowait({"does": does, "what": what, "within": within})
-        if screen := await asyncio.wait_for(self._finger.said.get(), within + _STARTS_WITHIN):
+        if screen := await asyncio.wait_for(self._finger.said.get(), within + _STARTS_WITHIN_SECONDS):
             says = dict.fromkeys(re.findall(r"label: '(.*?)'(?:,|$)", screen, re.MULTILINE))
             raise NotOnTheScreen("\n  ".join([f'Can\'t {does} "{what}". The screen has:', *says]))
 
@@ -118,17 +118,17 @@ class _Finger:
 
 @asynccontextmanager
 async def _finger_on(one: _Simulated) -> AsyncIterator[_Finger]:
-    made_of = hashlib.sha256(b"".join(file.read_bytes() for file in (START, START.with_name("finger.swift"))))
+    made_of = hashlib.sha256(b"".join(file.read_bytes() for file in (_START, _START.with_name("finger.swift"))))
     asks_at = f"/{made_of.hexdigest()}"
     async with AsyncExitStack() as stack:
         finger = _Finger()
         try:
-            await stack.enter_async_context(finger.at(one.port, asks_at, _ANSWERS_WITHIN))
+            await stack.enter_async_context(finger.at(one.port, asks_at, _ANSWERS_WITHIN_SECONDS))
         except TimeoutError:
-            await _run(str(START), str(one.finger), f"http://127.0.0.1:{one.port}{asks_at}", one.udid)
+            await _run(str(_START), str(one.finger), f"http://127.0.0.1:{one.port}{asks_at}", one.udid)
             finger = _Finger()
             try:
-                await stack.enter_async_context(finger.at(one.port, asks_at, _STARTS_WITHIN))
+                await stack.enter_async_context(finger.at(one.port, asks_at, _STARTS_WITHIN_SECONDS))
             except TimeoutError:
                 print((one.finger / "log").read_text()[-3000:], file=sys.stderr)
                 raise
@@ -168,11 +168,11 @@ async def _taken(at_once: int, waits_for: Callable[[str], None]) -> tuple[_Simul
                     return one, turn.pop_all()
                 what = f'an iPhone in use, or for the memory to start "{one.name}" beside it'
         waits_for(what)
-        await asyncio.sleep(_LOOKS_AGAIN_AFTER)
+        await asyncio.sleep(_LOOKS_AGAIN_AFTER_SECONDS)
 
 
 async def _starts(one: _Simulated, *, beside_another: bool) -> bool:
-    with tried(STARTING) as held:
+    with tried(_STARTING) as held:
         if not held or (beside_another and not await _has_memory_for_another()):
             return False
         await _run("xcrun", "simctl", "bootstatus", one.udid, "-b")

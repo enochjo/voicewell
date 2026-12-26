@@ -1,8 +1,9 @@
 import asyncio
+import dataclasses
 import json
 import logging
 from array import array
-from collections.abc import AsyncIterator, Callable
+from collections.abc import AsyncIterator, Callable, Mapping
 from dataclasses import dataclass
 from typing import Protocol
 
@@ -41,23 +42,22 @@ SHORTEST_VOICEPRINT_SECONDS = SHORTEST_VOICEPRINT / RATE
 @dataclass(frozen=True)
 class HeardWith:
     builds: tuple[str, ...]
-    window_seconds: float
-    times_heard: int
-    converter: int
-    listening: int
+    settings: Mapping[str, float]
 
     def kept(self) -> dict[str, object]:
-        return {
-            "builds": self.builds,
-            "window_seconds": self.window_seconds,
-            "times_heard": self.times_heard,
-            "converter": self.converter,
-            "listening": self.listening,
-        }
+        return {"builds": self.builds, **self.settings}
 
 
 def heard_with(builds: tuple[str, ...]) -> HeardWith:
-    return HeardWith(builds, WINDOW_SECONDS, TIMES_HEARD, CONVERTING_VERSION, LISTENING_VERSION)
+    return HeardWith(
+        builds,
+        {
+            "window_seconds": WINDOW_SECONDS,
+            "times_heard": TIMES_HEARD,
+            "converter": CONVERTING_VERSION,
+            "listening": LISTENING_VERSION,
+        },
+    )
 
 
 class TimingAnswer(Protocol):
@@ -200,6 +200,7 @@ class Hearing:
             if not timeline.sending(phone) and not timeline.reached(phone, timeline.next_beat(phone))
         ]:
             self._heard.remove(phone)
+            self._listener.heard_to_the_end(phone)
             self._heard_to_the_end(phone)
 
     def _windows_released(self, phone: str) -> list[tuple[Beat, Window]]:
@@ -220,7 +221,7 @@ class Hearing:
             "windows": len(windows),
             "waited": round(waited, 3),
             "behind": {phone: round(seconds, 3) for phone, seconds in behind.items()},
-            **(trip.spent.logged() if trip.spent else {}),
+            **(dataclasses.asdict(trip.spent) if trip.spent else {}),
         }
         log.info("Shared trip %s", json.dumps(entry))
         return trip.heard

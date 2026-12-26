@@ -1,0 +1,6 @@
+id: patches.outside
+valid:
+  - "shown['page'] = fake"
+invalid:
+  - "monkeypatch.setattr(module, 'fetch', fake)"
+  - "monkeypatch.setattr('module.fetch', fake)"

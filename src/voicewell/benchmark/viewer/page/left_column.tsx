@@ -6,14 +6,14 @@ import {
   atError,
   errorsByKind,
   lastAndThisRun,
+  type Section,
   type ShownError,
   type Standing,
   type Status,
-  WORST_ESTIMATED,
   worstEstimated,
 } from "./run_shown";
 import type { ViewedRun } from "./viewed_run";
-import type { ViewerClip } from "./viewer_file";
+import { errorKinds, type ViewerClip } from "./viewer_file";
 
 const HEADER = 38;
 
@@ -30,21 +30,21 @@ export function LeftColumn({
   readonly showing: ReadonlySet<Status>;
   readonly standing: Standing;
   readonly goTo: (standing: Standing) => void;
-  readonly unfold: (section: string | null) => void;
+  readonly unfold: (section: Section | null) => void;
 }) {
   const kinds = errorsByKind(run, showing);
   const { error, unfolded } = standing;
   const chosen = useScrollToChosen(error);
-  const sections: readonly { key: string; title: string; aside: ReactNode; body: ReactNode }[] = [
+  const sections: readonly { key: Section; title: string; aside: ReactNode; body: ReactNode }[] = [
     {
-      key: WORST_ESTIMATED,
-      title: WORST_ESTIMATED,
+      key: "worst_estimated",
+      title: "Worst-estimated Clauses",
       aside: <Quiet>this run, worst first</Quiet>,
       body: <WorstEstimated run={run} goTo={goTo} />,
     },
     ...kinds.map(({ kind, newCount, errors }) => ({
       key: kind,
-      title: kind,
+      title: errorKinds[kind].name,
       aside: (
         <>
           {newCount > 0 ? <span style={NEW_PILL}>{newCount} new</span> : null}
@@ -65,7 +65,7 @@ export function LeftColumn({
       }),
     })),
     {
-      key: "Clip scores",
+      key: "clip_scores",
       title: "This clip's scores",
       aside: <Quiet>this run</Quiet>,
       body: <ClipScores clip={clip} />,

@@ -3,7 +3,8 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from voicewell.benchmark.parts.metric import Figure, Metric, number_said, seconds_said
+from voicewell.benchmark.machine.said import number_said
+from voicewell.benchmark.parts.metric import Metric, Scores, seconds_said
 from voicewell.benchmark.parts.part import ReadClause, UnestimatedClause
 
 _LATENCY = Metric(
@@ -40,22 +41,22 @@ class TranslationFigures(UnestimatedFigures):
     def estimates(self) -> list[float]:
         return [estimate for clause in self.clauses for estimate in (clause.first_estimate, clause.final_estimate)]
 
-    def written(self) -> dict[str, object]:
+    @property
+    def scores(self) -> Scores:
         return {
-            "name": self.name,
-            _LATENCY.name: _median_and_worst(self.latencies, _MILLISECONDS),
-            _NORMALIZED_ERASURE.name: self.normalized_erasure,
-            _QUALITY_ESTIMATE.name: _median_and_worst(self.estimates, _FOUR_PLACES),
+            **_median_and_worst(_LATENCY, self.latencies, _MILLISECONDS),
+            (_NORMALIZED_ERASURE.name, None): self.normalized_erasure,
+            **_median_and_worst(_QUALITY_ESTIMATE, self.estimates, _FOUR_PLACES),
         }
 
 
-def of_a_condition(clips: Sequence[TranslationFigures]) -> dict[str, object]:
+def of_a_condition(clips: Sequence[TranslationFigures]) -> Scores:
     erasures = [clip.normalized_erasure for clip in clips if clip.normalized_erasure is not None]
     return {
-        _LATENCY.name: _median_and_worst([seconds for clip in clips for seconds in clip.latencies], _MILLISECONDS),
-        _NORMALIZED_ERASURE.name: _median_and_worst(erasures, _FOUR_PLACES),
-        _QUALITY_ESTIMATE.name: _median_and_worst(
-            [estimate for clip in clips for estimate in clip.estimates], _FOUR_PLACES
+        **_median_and_worst(_LATENCY, [seconds for clip in clips for seconds in clip.latencies], _MILLISECONDS),
+        **_median_and_worst(_NORMALIZED_ERASURE, erasures, _FOUR_PLACES),
+        **_median_and_worst(
+            _QUALITY_ESTIMATE, [estimate for clip in clips for estimate in clip.estimates], _FOUR_PLACES
         ),
     }
 
@@ -64,7 +65,7 @@ _MILLISECONDS = 3
 _FOUR_PLACES = 4
 
 
-def _median_and_worst(figures: Sequence[float], places: int) -> dict[str, Figure]:
-    if not figures:
-        return {"median": None, "worst": None}
-    return {"median": round(float(np.median(figures)), places), "worst": round(max(figures), places)}
+def _median_and_worst(metric: Metric, figures: Sequence[float], places: int) -> Scores:
+    median = round(float(np.median(figures)), places) if figures else None
+    worst = round(max(figures), places) if figures else None
+    return {(metric.name, "median"): median, (metric.name, "worst"): worst}

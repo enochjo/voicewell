@@ -10,7 +10,7 @@ log = logging.getLogger(__name__)
 
 API = "https://api.anthropic.com/v1/messages"
 _API_VERSION = "2023-06-01"
-WAIT_SECONDS = 300
+_WAIT_SECONDS = 300
 _ASK_AGAIN = frozenset({429, 500, 502, 503, 504, 529})
 _TRIES = 4
 _FIRST_WAIT_SECONDS = 2.0
@@ -32,7 +32,7 @@ class Anthropic:
         for tried in range(1, _TRIES + 1):
             try:
                 async with httpx2.AsyncClient(
-                    headers=self._headers, timeout=WAIT_SECONDS, transport=self._made()
+                    headers=self._headers, timeout=_WAIT_SECONDS, transport=self._made()
                 ) as client:
                     response = (await client.post(API, json=as_sent(request, self._model))).raise_for_status()
             except httpx2.HTTPError as failed:

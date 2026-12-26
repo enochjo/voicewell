@@ -15,9 +15,9 @@ from starlette.types import ASGIApp
 
 from voicewell.benchmark.fitting.shipped import fit_scorers
 from voicewell.benchmark.machine import Machine, Stopped
-from voicewell.benchmark.parts.diarization import DIARIZATION, DiarizationBenchmark
-from voicewell.benchmark.parts.part import TranslationDirection
-from voicewell.benchmark.parts.translation import TRANSLATION, SaysWhatItSends, TranslationBenchmark
+from voicewell.benchmark.parts.diarization import DiarizationBenchmark
+from voicewell.benchmark.parts.part import DIARIZATION, TRANSLATION, TranslationDirection
+from voicewell.benchmark.parts.translation import SaysWhatItSends, TranslationBenchmark
 from voicewell.benchmark.parts.translation.quality_estimator import QualityEstimator
 from voicewell.benchmark.parts.translation.quality_estimator.adapter import MetricX
 from voicewell.benchmark.run import PlayedConfig, PlayedOn, RunFolder, play
@@ -28,7 +28,7 @@ from voicewell.benchmark.test_set.making import make_clips
 from voicewell.gpus import Gpus
 from voicewell.gpus.runpod.adapter import RunPodAdapter
 from voicewell.session.bubbles.translator.adapter import HaikuTranslator
-from voicewell.session.config import TranslationSection
+from voicewell.session.config import TranslationSection, shipped_config
 from voicewell.session.transcript import LEARNED_NUMBERS
 from voicewell.shared.clock.adapter import SystemClock
 from voicewell.shared.languages import LANGUAGES
@@ -83,25 +83,25 @@ def bench(words: Sequence[str], outside: Outside) -> str:
         case [word] if word == _MAKE_CLIPS:
             return make_clips(test_sets, machine.benchmark_folder / "sources")
         case [word, language] if word == _MAKE_STORED_MODEL_OUTPUTS and language in LANGUAGES:
-            shipped = PlayedConfig.read(None).config
             gpus, secrets = outside.gpus()
-            return hear_on_gpus(machine, test_sets.clips(language), shipped, gpus, secrets)
+            return hear_on_gpus(machine, test_sets.clips(language), shipped_config(), gpus, secrets)
         case [word, *_] if word == _MAKE_STORED_MODEL_OUTPUTS:
             raise Stopped(f"Give scripts/bench {word} the code of the Source language whose Test set it is for.")
         case [word] if word == _FIT_SCORERS:
-            return fit_scorers(machine, test_sets, PlayedConfig.read(None).config, outside.learned_numbers)
+            return fit_scorers(machine, test_sets, shipped_config(), outside.learned_numbers)
         case _:
             raise Stopped(_COMMANDS)
 
 
 def _config(asked: Sequence[str]) -> PlayedConfig:
-    return PlayedConfig.read(Path(asked[0]) if asked else None)
+    return PlayedConfig.read(Path(asked[0])) if asked else PlayedConfig.the_shipped()
 
 
 def _direction(asked: Sequence[str], test_sets: KeptTestSets) -> TranslationDirection:
-    direction = TranslationDirection.written_as(asked[0]) if asked else None
-    if direction is None:
-        raise Stopped("Give scripts/bench translation a Translation direction, such as eng_Latn→kor_Hang.")
+    try:
+        direction = TranslationDirection.written_as("".join(asked))
+    except ValueError as unread:
+        raise Stopped("Give scripts/bench translation a Translation direction, such as eng_Latn→kor_Hang.") from unread
     for code in (direction.source, direction.target):
         if code not in LANGUAGES:
             raise Stopped(
@@ -151,7 +151,7 @@ def main() -> None:
     def gpus() -> tuple[Gpus, Mapping[str, str]]:
         renting = read_settings(os.environ, _Renting)
         secrets = as_environment(home) | {"HF_TOKEN": renting.huggingface_token}
-        return Gpus(RunPodAdapter(renting.runpod_api_key), clock), secrets
+        return Gpus(RunPodAdapter(renting.runpod_api_key, httpx2.AsyncHTTPTransport), clock), secrets
 
     outside = Outside(
         machine=Machine(benchmarks_shelf(home), Path(folder.benchmark_folder_path), clock),

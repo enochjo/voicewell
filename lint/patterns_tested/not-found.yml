@@ -1,0 +1,5 @@
+id: not-found.hidden
+valid:
+  - "const at = list.indexOf(a);"
+invalid:
+  - "const at = Math.max(0, list.indexOf(a));"

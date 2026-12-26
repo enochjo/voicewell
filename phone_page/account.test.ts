@@ -110,7 +110,10 @@ describe("Voices", () => {
 
     expect(onAccount(both, annTapped, claim).effects).toEqual([asking(annIsMine)]);
     expect(voicesAfter(annTapped, claim).offers).toMatchObject({ note: something, ready: false });
-    expect(voicesAfter(...claimed)).toMatchObject({ chosen: ["Ann"], offers: { note: null, ready: true } });
+    expect(voicesAfter(...claimed)).toMatchObject({
+      chosen: ["Ann"],
+      offers: { note: null, claim: something, ready: true },
+    });
     expect(voicesAfter(...claimed).offers?.claim).not.toBe(offered?.claim);
     expect(onAccount(both, ...claimed, claim).effects).toEqual([asking({ ...annIsMine, mine: false })]);
   });

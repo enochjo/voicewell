@@ -31,10 +31,10 @@ interface EndingGiven {
 export function Ending(given: EndingGiven) {
   const { place, comes } = given;
   const { happened } = usePage();
-  if (place.hosted !== null) {
+  const { line, receipt } = endedShown(place, true);
+  if (receipt !== null) {
     return <HostsEnding {...given} />;
   }
-  const { line } = endedShown(place, true);
   return (
     <VoicewellsBubble rises={comes}>
       <div className="voicewell-says ended-guest" role="status">
@@ -64,7 +64,14 @@ function HostsEnding({ place, session, comes, toTheEnd }: EndingGiven) {
   );
   const { line, receipt } = endedShown(place, read);
   return (
-    <Message circle={<div ref={circle}>{VOICEWELLS_CIRCLE}</div>} rises={comes} wide={true} bubble={bubble}>
+    <Message
+      circle={<div ref={circle}>{VOICEWELLS_CIRCLE}</div>}
+      rises={comes}
+      continues={false}
+      whose="voicewell"
+      wide={true}
+      bubble={bubble}
+    >
       <div className="ended-slot">
         <div className="ended-sheet" ref={sheet}>
           {VOICEWELLS_NAME}

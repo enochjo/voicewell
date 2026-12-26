@@ -1,0 +1,6 @@
+id: effects.outside-hooks
+valid:
+  - "useState(1);"
+invalid:
+  - "useEffect(() => run(), []);"
+  - "React.useLayoutEffect(run);"

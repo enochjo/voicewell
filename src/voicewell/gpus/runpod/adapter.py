@@ -1,7 +1,7 @@
 import asyncio
 import json
 import logging
-from collections.abc import Iterator, Mapping
+from collections.abc import Callable, Iterator, Mapping
 from contextlib import contextmanager
 from datetime import datetime
 from decimal import Decimal, InvalidOperation
@@ -26,19 +26,20 @@ _STATES = {
     "ERROR": GpuState.STOPPED,
 }
 _ENDED = "TERMINATED"
-NONE_FREE = "no longer any instances available"
-WAIT_SECONDS = 40
+_NONE_FREE = "no longer any instances available"
+_WAIT_SECONDS = 40
 _RUNPOD_LOG_LINES = 5000
 _RUNPOD_LOG_QUIET_SECONDS = 0.5
 _RUNPOD_LOG_SECONDS = 5
 
 
 class RunPodAdapter:
-    def __init__(self, api_key: str) -> None:
+    def __init__(self, api_key: str, made: Callable[[], httpx2.AsyncBaseTransport]) -> None:
+        self._made = made
         self._headers = {"Authorization": f"Bearer {api_key}"}
 
     def _client(self) -> httpx2.AsyncClient:
-        return httpx2.AsyncClient(base_url=API, headers=self._headers, timeout=WAIT_SECONDS)
+        return httpx2.AsyncClient(base_url=API, headers=self._headers, transport=self._made(), timeout=_WAIT_SECONDS)
 
     async def cards(self) -> list[Card]:
         with _failing_as_the_port_says():
@@ -73,7 +74,7 @@ class RunPodAdapter:
         with _failing_as_the_port_says():
             async with self._client() as client:
                 response = await client.post("/pods", json=pod)
-            if response.status_code == httpx2.codes.BAD_REQUEST and NONE_FREE in response.text:
+            if response.status_code == httpx2.codes.BAD_REQUEST and _NONE_FREE in response.text:
                 return None
             gpu: str = (await _accepted(response)).json()["id"]
             return gpu

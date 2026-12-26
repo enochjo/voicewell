@@ -8,6 +8,7 @@ from voicewell.shared.desk_link import Orders, SessionNow
 
 _START_LIMIT = timedelta(minutes=10)
 _LOOKED_AT_EVERY = timedelta(minutes=1)
+STAYS_AFTER_FAILING = _LOOKED_AT_EVERY * 1.5
 _LOOKED_FOR_EVERY = timedelta(seconds=10)
 _ADDRESS_TRIED_EVERY = timedelta(seconds=2)
 _HEARS_WITHIN = timedelta(minutes=1)

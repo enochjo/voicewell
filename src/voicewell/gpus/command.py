@@ -6,6 +6,8 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import datetime
 
+import httpx2
+
 from voicewell.gpus import SESSIONS, GpuState, RentedGpu
 from voicewell.gpus.runpod import Refused, RunPod, RunPodFailed
 from voicewell.gpus.runpod.adapter import RunPodAdapter
@@ -21,7 +23,7 @@ class GpusSettings:
 
 def main() -> None:
     key = read_settings(os.environ, GpusSettings).runpod_api_key
-    print(asyncio.run(gpus_command(sys.argv[1:], RunPodAdapter(key), SystemClock())), end="")
+    print(asyncio.run(gpus_command(sys.argv[1:], RunPodAdapter(key, httpx2.AsyncHTTPTransport), SystemClock())), end="")
 
 
 async def gpus_command(arguments: Sequence[str], runpod: RunPod, clock: Clock) -> str:

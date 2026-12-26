@@ -40,8 +40,8 @@ async def test_members_alone_see_and_delete_their_groups_voices(v: Voicewell) ->
         (asks.DELETE_VOICE, asks.DeleteVoice(stranger.sign_in, group.id, "ann")),
         (asks.SAY_WHOSE_VOICE, asks.SayWhoseVoice(stranger.sign_in, group.id, "ann", mine=True)),
     ):
-        assert await stranger.is_refused(ask, asked)
-    assert await ann.voices() == both
+        assert await stranger.ask(ask, asked) == await stranger.account()
+    assert await ann.voices() == await enoch.voices() == both
 
     for _ in range(2):
         await ann.deletes_voice(group, BOB)

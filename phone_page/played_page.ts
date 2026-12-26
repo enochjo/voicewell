@@ -251,7 +251,7 @@ export function putRight(page: WholePage): PageStep {
   return pageAfter(page, tapped);
 }
 
-export const something = expect.any(String);
+export const something = expect.stringMatching(/\S/);
 
 export function doneWithBytes(step: PageStep) {
   return step.effects.map((effect) =>

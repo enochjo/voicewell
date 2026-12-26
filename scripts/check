@@ -72,14 +72,14 @@ check phone-page-builds "the Phone page builds, with nothing faked in it" \
   "the shipped Phone page builds, as a deploy would only find out after merging, and holds no fake sign-in or mic. Its privacy page runs no script." \
   "correct the code the build names above. Keep a fake in src/voicewell/faked_voicewell, which puts it in the page only as it serves it there." \
   uv run --locked python scripts/checks/shipped_page.py
-check privacy-page-models "the privacy page credits the models a session loads" \
-  "phone_page/page/about/index.html links the Hugging Face page of each model that a session loads, and of no other." \
-  "add the model's entry, with who made it and its licence, or take out the one no session loads; then change the page's date." \
-  uv run --locked python scripts/checks/privacy_page_models.py
+check privacy-page "the privacy page says which models a session loads, and how much it sends to be translated" \
+  "phone_page/page/about/index.html links the Hugging Face page of each model that a session loads, and of no other, and says how long before the words to translate a session also sends, as meeting_seconds sets it in src/voicewell/session/config.toml." \
+  "add the model's entry, with who made it and its licence, or take out the one no session loads; say the length the Config sets, in words the check knows; then change the page's date." \
+  uv run --locked python scripts/checks/privacy_page.py
 check viewer-builds "the Viewer builds" \
   "the Benchmark's Viewer builds." \
   "correct the code the build names above." \
-  uv run --locked node_modules/.bin/vite build --config vite.viewer.config.ts --logLevel warn
+  scripts/build-viewer
 check shipped-config "the shipped Config plays: each entry right" \
   "a session can play the shipped Config, as it would only find out once its GPU is rented." \
   "correct each entry named above in src/voicewell/session/config.toml." \

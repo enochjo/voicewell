@@ -1,6 +1,6 @@
 import { type ReactNode, type Ref, useId, useRef, useState } from "react";
 import { creditsRow } from "../account/account";
-import { type MenuInSession, type MenuShown, menuInSession, menuShown } from "../core/menu";
+import { type MenuInSession, type MenuRowShown, type MenuShown, menuInSession, menuShown } from "../core/menu";
 import type { MenuRow, Place, PlaceOf } from "../core/place";
 import type { SignInState } from "../core/sign_in";
 import { useChanged } from "../look/hooks/changed";
@@ -150,7 +150,7 @@ function MenuCard({
   readonly menu: MenuInSession;
   readonly title: string;
 }) {
-  const { happened, signIn } = usePage();
+  const { signIn } = usePage();
   const card = useRef<HTMLDivElement>(null);
   const upper = useRef<HTMLDivElement>(null);
   const lower = useRef<HTMLDivElement>(null);
@@ -181,7 +181,6 @@ function MenuCard({
           <Rows
             open={shown.open}
             folds={folds}
-            tapped={(row) => happened(row === "mic" ? { kind: "mic_tapped" } : { kind: "menu_row_tapped", row })}
             cards={[shown.rows.flatMap((row) => rowOf(row, place, shown, signIn))]}
           />
         </div>
@@ -191,13 +190,13 @@ function MenuCard({
 }
 
 function rowOf(
-  name: MenuRow,
+  { name, tapped }: MenuRowShown,
   place: PlaceOf<"in_session">,
   { speaks, micOn, micAsks }: MenuShown,
   signIn: SignInState,
 ): readonly RowShown<MenuRow>[] {
   const row = (icon: ReactNode, label: string, end: ReactNode, opens: ReactNode) => [
-    { name, icon, label, danger: name === "end", end, opens },
+    { name, icon, label, danger: name === "end", end, opens, tapped },
   ];
   switch (name) {
     case "language":
@@ -209,7 +208,7 @@ function rowOf(
     case "invite":
       return row(<InviteIcon />, "Invite people", null, <InviteLink place={place} />);
     case "credits":
-      return creditsRow(signIn);
+      return creditsRow(signIn, tapped);
     case "end":
       return row(<EndSessionIcon />, "End session", null, <EndSession />);
     case "member":

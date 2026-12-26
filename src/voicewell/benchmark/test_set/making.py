@@ -3,6 +3,7 @@ from pathlib import Path
 
 import numpy as np
 
+from voicewell.benchmark.machine.said import counted
 from voicewell.benchmark.test_set import KeptTestSets
 from voicewell.benchmark.test_set.meetings import in_real_order, read_ami
 
@@ -35,7 +36,7 @@ def make_clips(test_sets: KeptTestSets, sources: Path) -> str:
     theirs, speech = read_ami(sources / "ami", tuple(meeting for meeting, _ in asked), SOURCE_LANGUAGE)
     clips = []
     for number, (meeting, people) in enumerate(asked, start=1):
-        name = f"{len(people)}-speaker{'s' * (len(people) != 1)}-{number}"
+        name = f"{counted(len(people), 'speaker').replace(' ', '-')}-{number}"
         seed = int(np.random.SeedSequence([_SEED, number]).generate_state(1)[0])
         plan = in_real_order(np.random.default_rng(seed), theirs, meeting, people, _CLIP_SECONDS)
         clips.append(compose(name, seed, plan, _PHONES, speech))

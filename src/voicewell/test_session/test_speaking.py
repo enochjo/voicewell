@@ -12,6 +12,7 @@ import torch
 
 from voicewell.played_table import MeteredAnsweredAfter, Mic, Phone, SimulatedPhone, Table, table
 from voicewell.session import HowPlayed, Outside, as_shipped
+from voicewell.session.bubbles import load_glotlid
 from voicewell.session.bubbles.punctuator import Punctuator, WordsAsHeard
 from voicewell.session.bubbles.translator import MeteredTranslator
 from voicewell.session.bubbles.translator.fake import FakeTranslator
@@ -53,7 +54,8 @@ def a_session(
 
     def outside(clock: SteppedClock) -> Outside:
         desk = front_desk or FakeFrontDesk()
-        return Outside(listener, translated(clock), desk, clock, NothingRemembered(), punctuator or WordsAsHeard())
+        written = punctuator or WordsAsHeard()
+        return Outside(listener, translated(clock), desk, clock, NothingRemembered(), written, load_glotlid)
 
     return table(outside, how or as_shipped())
 
@@ -382,12 +384,17 @@ class TestSpeaking:
         async with a_session() as session:
             host = await the_host(session)
             before = sound_held()
+            held_after: list[int] = []
             for _tap in range(5):
                 await taps(host, muted)
                 await session.play_for(MINUTE)
-                await host.stop_recording()
 
-            assert sound_held() - before < 1_000_000
+                assert sound_held() - before > 3_000_000
+
+                await host.stop_recording()
+                held_after.append(sound_held())
+
+            assert held_after[-1] <= held_after[0]
 
     @played
     async def test_four_phones_are_still_heard_faster_than_people_talk_after_two_hours_of_turns(self) -> None:

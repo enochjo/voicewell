@@ -3,7 +3,9 @@ import hashlib
 import os
 import pickle
 from collections.abc import Sequence
-from pathlib import Path, PurePath
+from pathlib import Path
+
+import grimp
 
 import voicewell
 from voicewell.benchmark.machine import Machine
@@ -12,14 +14,12 @@ from voicewell.benchmark.stored_outputs.on_shelf import StoredModelOutputsOnShel
 from voicewell.benchmark.test_set import Clip
 from voicewell.played_table import Happened
 from voicewell.session.bubbles import BubbleEvent
-from voicewell.session.config import SHIPPED_CONFIG, Config
-from voicewell.session.transcript import LEARNED_NUMBERS, SHIPPED_SCORERS
+from voicewell.session.config import Config
+from voicewell.session.transcript import SHIPPED_SCORERS
 
-_CODE = Path(voicewell.__file__).parent
-_CHANGES_IT = ("session", "shared", "played_table", "benchmark/test_set", "benchmark/stored_outputs")
-_LEFT_OUT = ("session/bubbles", "benchmark/test_set/material")
-_LABELLED = (SHIPPED_CONFIG, LEARNED_NUMBERS)
-_LOCKED = _CODE.parents[1] / "uv.lock"
+_CHANGES_NO_LINE = "voicewell.session.bubbles"
+_SOURCE = Path(voicewell.__file__).parents[1]
+_LOCKED = _SOURCE.parent / "uv.lock"
 _KEPT_OF_A_PLAY = 16
 _KEPT = ".pickle"
 
@@ -69,22 +69,13 @@ def _remembered(kept: Path) -> tuple[Happened, ...] | None:
 
 @functools.cache
 def _code_fingerprint() -> str:
-
-    def within(file: PurePath, folders: tuple[str, ...]) -> bool:
-        return any(PurePath(folder) in file.parents for folder in folders)
-
-    code = [
-        file
-        for file in _CODE.rglob("*")
-        if file.is_file()
-        and "__pycache__" not in file.parts
-        and within(file.relative_to(_CODE), _CHANGES_IT)
-        and not within(file.relative_to(_CODE), _LEFT_OUT)
-        and file not in _LABELLED
-    ]
-    hashed = hashlib.sha256()
-    for file in (*sorted(code), _LOCKED):
-        hashed.update(f"{file.relative_to(_LOCKED.parent)}\n{hashlib.sha256(file.read_bytes()).hexdigest()}\n".encode())
+    imported = grimp.build_graph("voicewell", cache_dir=None).find_upstream_modules(__name__)
+    hashed = hashlib.sha256(_LOCKED.read_bytes())
+    for module in sorted({__name__, *imported}):
+        if not module.startswith(_CHANGES_NO_LINE):
+            named = _SOURCE.joinpath(*module.split("."))
+            file = named / "__init__.py" if named.is_dir() else named.with_suffix(".py")
+            hashed.update(f"{module}\n{hashlib.sha256(file.read_bytes()).hexdigest()}\n".encode())
     return hashed.hexdigest()
 
 

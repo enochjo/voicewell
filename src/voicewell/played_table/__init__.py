@@ -7,7 +7,7 @@ from dataclasses import dataclass
 from starlette.applications import Starlette
 
 from voicewell.gpus import ENDS_ITSELF_AFTER
-from voicewell.played_table.phone import Mic, NotLetIn, Phone, Received, SimulatedPhone
+from voicewell.played_table.phone import Mic, NotLetIn, Phone, Received, SimulatedPhone, follow_bubbles
 from voicewell.session import HowPlayed, Outside, Session, SessionEvent
 from voicewell.session.bubbles.translator import MeteredTranslator, ToTranslate, Translation, Translator
 from voicewell.session.transcript import Line, TranscriptChange
@@ -28,6 +28,7 @@ __all__ = [
     "Table",
     "Watching",
     "an_order",
+    "follow_bubbles",
     "table",
 ]
 

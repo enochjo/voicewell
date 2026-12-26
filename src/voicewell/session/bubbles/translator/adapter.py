@@ -17,7 +17,7 @@ from voicewell.shared.desk_link import HaikuUse
 log = logging.getLogger(__name__)
 
 _FORM = "show_clauses"
-CLAUSES = {
+_CLAUSES = {
     "name": _FORM,
     "description": "Gives the speech translated clause by clause.",
     "strict": True,
@@ -88,7 +88,7 @@ def _translation_request(request: ToTranslate, entries: TranslationSection) -> d
         "thinking": {"type": entries.thinking},
         "system": instructions,
         "messages": [{"role": "user", "content": _request_in_words(request)}],
-        "tools": [CLAUSES],
+        "tools": [_CLAUSES],
         "tool_choice": {"type": "tool", "name": _FORM},
     }
 

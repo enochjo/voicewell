@@ -76,7 +76,7 @@ class StoredModelOutputs:
         builds = tuple(kept["heard_with"].pop("builds"))
         beats = kept.pop("beats")
         return StoredModelOutputs(
-            HeardWith(builds, **kept["heard_with"]),
+            HeardWith(builds, kept["heard_with"]),
             kept["audio"],
             tuple(
                 KeptBeat(
@@ -159,6 +159,9 @@ class StoredModelOutputsMaker:
             )
         return trip
 
+    def heard_to_the_end(self, phone: str) -> None:
+        self._listener.heard_to_the_end(phone)
+
     def kept(self) -> tuple[KeptBeat, ...]:
         return tuple(self._kept)
 
@@ -173,6 +176,9 @@ class Replay:
 
     async def hear(self, windows: Sequence[Window]) -> Trip:
         return Trip([self._answer(window) for window in windows], None)
+
+    def heard_to_the_end(self, phone: str) -> None:
+        pass
 
     def _answer(self, window: Window) -> Heard:
         if window.beat == self._after.get(window.phone) and not self._refused:

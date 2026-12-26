@@ -1,6 +1,5 @@
 import { clock, sessionAt } from "./session_clock";
 import type { ViewedClip, ViewedError, ViewedRun } from "./viewed_run";
-import { errorKinds } from "./viewer_file";
 
 export type Status = ViewedError["status"];
 export const STATUSES: readonly Status[] = ["new", "still there", "fixed", "found"];
@@ -11,20 +10,20 @@ export function statusesOf(run: ViewedRun): readonly Status[] {
 
 export interface ShownError {
   readonly error: ViewedError;
-  readonly kind: string;
   readonly at: number;
   readonly where: string;
   readonly text: string;
 }
 
-export const WORST_ESTIMATED = "Worst-estimated Clauses";
+type ErrorKind = ViewedError["error"];
+export type Section = ErrorKind | "worst_estimated" | "clip_scores";
 
 export interface Standing {
   readonly clip: ViewedClip;
   readonly error: ShownError | null;
   readonly moment: number | null;
   readonly reading: boolean;
-  readonly unfolded: string | null;
+  readonly unfolded: Section | null;
 }
 
 export const atClip = (clip: ViewedClip): Standing => ({
@@ -34,12 +33,12 @@ export const atClip = (clip: ViewedClip): Standing => ({
   reading: false,
   unfolded: null,
 });
-export const atError = (error: ShownError): Standing => ({
-  clip: error.error.clip,
-  error,
-  moment: error.at,
-  reading: error.error.english_name !== null,
-  unfolded: error.kind,
+export const atError = (shown: ShownError): Standing => ({
+  clip: shown.error.clip,
+  error: shown,
+  moment: shown.at,
+  reading: shown.error.english_name !== null,
+  unfolded: shown.error.error,
 });
 
 export function clipsByCondition(
@@ -54,7 +53,7 @@ export function clipsByCondition(
 function listed(error: ViewedError): ShownError {
   const text = `${error.said} → ${shownText((error.status === "fixed" ? error.last_run : error.this_run) ?? "")}`;
   const at = sessionAt(error.clip.phones[0], error.english_name === null ? error.from_s : error.to_s);
-  return { error, kind: errorKinds[error.error].name, at, where: `${error.clip.name} · ${clock(at)}`, text };
+  return { error, at, where: `${error.clip.name} · ${clock(at)}`, text };
 }
 
 function shownText(shown: string): string {
@@ -67,11 +66,11 @@ const asListed = (one: ShownError, other: ShownError) =>
 export function errorsByKind(
   run: ViewedRun,
   showing: ReadonlySet<Status>,
-): readonly { readonly kind: string; readonly newCount: number; readonly errors: readonly ShownError[] }[] {
+): readonly { readonly kind: ErrorKind; readonly newCount: number; readonly errors: readonly ShownError[] }[] {
   const shown = run.errors.filter(({ status }) => showing.has(status)).map(listed);
-  return [...new Set(shown.map(({ kind }) => kind))]
+  return [...new Set(shown.map(({ error }) => error.error))]
     .map((kind) => {
-      const errors = shown.filter((each) => each.kind === kind).sort(asListed);
+      const errors = shown.filter(({ error }) => error.error === kind).sort(asListed);
       return { kind, newCount: errors.filter(({ error }) => error.status === "new").length, errors };
     })
     .sort((one, other) => other.newCount - one.newCount || other.errors.length - one.errors.length);
@@ -123,7 +122,7 @@ export function worstEstimated(
   return run.worst_estimated.map(({ condition, clauses }) => ({
     condition,
     clauses: clauses.map(({ clip, at, said, shown, estimate }) => ({
-      standing: { clip, error: null, moment: at, reading: true, unfolded: WORST_ESTIMATED },
+      standing: { clip, error: null, moment: at, reading: true, unfolded: "worst_estimated" },
       where: `${clip.name} · ${clock(at)}`,
       text: `${said} → ${shownText(shown)}`,
       estimate: String(Math.round(estimate * 100) / 100),

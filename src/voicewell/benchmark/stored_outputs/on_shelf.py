@@ -19,6 +19,7 @@ from voicewell.benchmark.stored_outputs.replay import (
 from voicewell.benchmark.test_set import Clip
 from voicewell.played_table import MeteredAnsweredAfter, Mic, Phone, Played, table
 from voicewell.session import HowPlayed, Outside
+from voicewell.session.bubbles import load_glotlid
 from voicewell.session.bubbles.punctuator import WordsAsHeard
 from voicewell.session.bubbles.translator import ToTranslate
 from voicewell.session.config import Config, shipped_config
@@ -128,7 +129,7 @@ async def _played(
 ) -> Played:
     def outside(clock: SteppedClock) -> Outside:
         translator = MeteredAnsweredAfter(0.0, NothingTranslated(), clock)
-        return Outside(listener, translator, FakeFrontDesk(), clock, decoding, WordsAsHeard())
+        return Outside(listener, translator, FakeFrontDesk(), clock, decoding, WordsAsHeard(), load_glotlid)
 
     async with table(outside, HowPlayed(config, scorers, frozenset(clip.source_languages))) as playing:
         phones: list[Phone] = []

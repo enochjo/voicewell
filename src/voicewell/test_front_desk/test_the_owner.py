@@ -119,7 +119,10 @@ async def test_a_database_that_cant_be_read_for_a_while_stops_neither_its_copies
 ) -> None:
     page = await v.signed_in("Sam")
     await buys(v, page, 1, fee_cents=59)
+    v.stripe.goes_out_of_reach()
+    await page.refunds()
     await v.passes(minutes=2)
+    v.stripe.answers_again()
     copied = v.shelf.kept_at("")
     file = tmp_path / "front_desk.sqlite3"
     with closing(sqlite3.connect(file, isolation_level=None)) as disk:
@@ -129,11 +132,11 @@ async def test_a_database_that_cant_be_read_for_a_while_stops_neither_its_copies
         with pytest.raises(sqlite3.DatabaseError):
             await page.account()
         await v.passes(minutes=61)
+        assert v.stripe.refunds == {}
         file.write_bytes(readable)
         disk.execute("UPDATE accounts SET name = 'Samuel'")
 
-    await page.refunds()
-    await v.passes(minutes=2)
+    await v.passes(minutes=61)
     assert v.stripe.refunds == {"pi_1": [847]}
     assert v.shelf.kept_at("") != copied
 

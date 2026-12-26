@@ -1,3 +1,4 @@
+import functools
 from collections.abc import Mapping, Sequence
 from itertools import groupby
 
@@ -5,7 +6,7 @@ from voicewell.benchmark.parts.part import UnestimatedClause
 from voicewell.benchmark.parts.translation.figures import UnestimatedFigures
 from voicewell.benchmark.scoring.units import visible_characters
 from voicewell.played_table import AnsweredAfter, Happened, Played, Received, Watching, an_order
-from voicewell.session.bubbles import BubbleGone, Bubbles, BubblesChanged, BubblesCorrected, Ports, WordAt
+from voicewell.session.bubbles import BubbleGone, Bubbles, BubblesChanged, BubblesCorrected, Ports, WordAt, load_glotlid
 from voicewell.session.bubbles.punctuator import WordsAsHeard
 from voicewell.session.bubbles.translator import Translator
 from voicewell.session.config import TranslationSection
@@ -28,8 +29,8 @@ async def played_to(
     clock = SteppedClock.settling()
     watching = Watching(clock)
     order = an_order(clock)
-    ports = Ports(AnsweredAfter(ANSWER_SECONDS, translator, clock), WordsAsHeard(), clock)
-    bubbles = Bubbles(may_hear, ports, entries, watching)
+    ports = Ports(AnsweredAfter(ANSWER_SECONDS, translator, clock), WordsAsHeard(), load_glotlid, clock)
+    bubbles = functools.partial(Bubbles, may_hear, ports, entries, watching)
     phones = Phones(order, may_hear, clock, bubbles, lambda _: None)
     phones.open(voices_read=True)
     plain = {name: _PlainPhone(watching) for name in reads}

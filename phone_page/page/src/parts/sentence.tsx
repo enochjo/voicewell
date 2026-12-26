@@ -8,10 +8,10 @@ export function SentencePlace({
   button,
   children,
 }: {
-  readonly corner?: ReactNode;
-  readonly sentence?: ReactNode;
+  readonly corner: ReactNode;
+  readonly sentence: ReactNode;
   readonly line: string | null;
-  readonly button?: ReactNode;
+  readonly button: ReactNode;
   readonly children?: ReactNode;
 }) {
   return (
@@ -20,7 +20,7 @@ export function SentencePlace({
         Voicewell
         {corner}
       </header>
-      {sentence === undefined ? null : <h1 className="sentence">{sentence}</h1>}
+      {sentence === null ? null : <h1 className="sentence">{sentence}</h1>}
       {children}
       <div className="place-end">
         {line === null ? null : (
@@ -29,7 +29,7 @@ export function SentencePlace({
           </p>
         )}
         {button}
-        {button === undefined ? null : <AboutLink />}
+        {button === null ? null : <AboutLink />}
       </div>
     </main>
   );

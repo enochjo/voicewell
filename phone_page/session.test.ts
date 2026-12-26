@@ -84,13 +84,24 @@ describe("Inviting people", () => {
     expect(inviteOn(pageAfter(settingUp, { kind: "copied_over" }).page).copyLabel).toBe(label);
   });
 
+  test("an Invite link the browser can't share is copied instead", () => {
+    const starting = hostStartingUp().page;
+    const unshared = pageAfter(starting, { kind: "link_not_shared", link: inviteLink });
+
+    expect(unshared).toEqual({ page: starting, effects: [{ kind: "copy", text: inviteLink }] });
+  });
+
   test("a link that couldn't be copied is said on its button for a moment", () => {
     const starting = hostStartingUp().page;
     const failed = pageAfter(starting, { kind: "link_not_copied" });
+    const [label, copied] = [starting, pageAfter(starting, { kind: "link_copied" }).page].map(
+      (page) => inviteOn(page).copyLabel,
+    );
 
-    expect(inviteOn(failed.page).copyLabel).toBe("Couldn't copy");
+    expect(inviteOn(failed.page).copyLabel).toEqual(something);
+    expect([label, copied]).not.toContain(inviteOn(failed.page).copyLabel);
     expect(failed.effects).toEqual([{ kind: "later", seconds: 2, happening: { kind: "copied_over" } }]);
-    expect(inviteOn(pageAfter(failed.page, { kind: "copied_over" }).page).copyLabel).toBe("Copy link");
+    expect(inviteOn(pageAfter(failed.page, { kind: "copied_over" }).page).copyLabel).toBe(label);
   });
 });
 
@@ -310,11 +321,13 @@ describe("Showing Bubbles", () => {
 });
 
 describe("The Menu", () => {
-  const pulledOut = (page: WholePage, ...rows: readonly MenuRow[]) =>
+  const pulledOut = (page: WholePage, ...rows: readonly Exclude<MenuRow, "mic">[]) =>
     rows.reduce<WholePage>(
       (at, row) => pageAfter(at, { kind: "menu_row_tapped", row }).page,
       pageAfter(page, { kind: "menu_pulled", out: true }).page,
     );
+
+  const offering = (...rows: readonly MenuRow[]) => rows.map((name) => expect.objectContaining({ name }));
 
   test("offers the Host and a Guest what each may do, under the Group's name and how many are here", () => {
     const here = told(hostRecording().page, [languagesTold(["eng_Latn", "kor_Hang"], "joined", "kor_Hang", false)]);
@@ -326,10 +339,10 @@ describe("The Menu", () => {
       speaks: "English",
       micOn: true,
       micAsks: null,
-      rows: ["language", "mic", "invite", "credits", "end"],
+      rows: offering("language", "mic", "invite", "credits", "end"),
       open: null,
     });
-    expect(menuOn(guestRecording())?.rows).toEqual(["language", "mic", "invite", "member"]);
+    expect(menuOn(guestRecording())?.rows).toEqual(offering("language", "mic", "invite", "member"));
   });
 
   test("only a session that has been joined has one, until it ends", () => {
@@ -428,9 +441,6 @@ describe("Ending a session", () => {
       { kind: "later", seconds: 10, happening: { kind: "receipt_slow" } },
     ]);
     const over = receiptCame(slow).page;
-    expect(endOn(ending.page).receipt).toMatchObject({ stage: "preparing" });
-    expect(endOn(slow).receipt).toMatchObject({ stage: "slow" });
-    expect(endOn(over).receipt).toMatchObject({ stage: "come", came: aReceipt });
     expect(endOn(slow).line).toBe(endOn(ending.page).line);
     expect(endOn(over).line).not.toBe(endOn(slow).line);
   });

@@ -6,7 +6,7 @@ from checkout import ROOT
 _LEFT_OUT = "The Front desk's image can do without what no deployed program loads"
 
 
-def image_breaches() -> list[str]:
+def _image_breaches() -> list[str]:
     ignored = set((ROOT / ".dockerignore").read_text().splitlines())
     contracts = tomllib.loads((ROOT / "pyproject.toml").read_text())["tool"]["importlinter"]["contracts"]
     (left_out,) = (contract["forbidden_modules"] for contract in contracts if contract["name"] == _LEFT_OUT)
@@ -24,7 +24,7 @@ def _place(module: str) -> str:
 
 
 if __name__ == "__main__":
-    breaches = image_breaches()
+    breaches = _image_breaches()
     for breach in breaches:
         print(breach)
     sys.exit(1 if breaches else 0)

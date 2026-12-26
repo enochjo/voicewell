@@ -9,7 +9,7 @@ from voicewell.front_desk.trials.on_a_gpu import MadeUpSession, MadeUpSessions
 from voicewell.front_desk.website import asks
 from voicewell.gpus.runpod.fake import FakeGpu
 
-MINUTE = timedelta(minutes=1)
+_MINUTE = timedelta(minutes=1)
 _GONE_WITHIN = timedelta(minutes=5)
 
 
@@ -47,7 +47,7 @@ class Check:
 
     def _session(self, session: MadeUpSession, gpu: FakeGpu, receipt: Receipt | None) -> None:
         assert session.started_at is not None
-        renting_failed = bool(self._luck.out_between(session.started_at, until=gpu.rented_at + 5 * MINUTE))
+        renting_failed = bool(self._luck.out_between(session.started_at, until=gpu.rented_at + 5 * _MINUTE))
         if receipt is None or not receipt.out_of_credits:
             self._ended_for_no_reason(session, gpu, renting_failed=renting_failed)
         self._gone_in_time(session, gpu)
@@ -62,7 +62,7 @@ class Check:
             return
         if session.live_at is not None:
             self._story.fault(f"{gpu.name} was live and well, and was ended")
-        elif stopped_at < gpu.rented_at + 9.5 * MINUTE and not renting_failed:
+        elif stopped_at < gpu.rented_at + 9.5 * _MINUTE and not renting_failed:
             self._story.fault(f"{gpu.name} was starting well, and was ended")
 
     def _gone_in_time(self, session: MadeUpSession, gpu: FakeGpu) -> None:
@@ -70,7 +70,7 @@ class Check:
         if not ends or gpu.ended_at is None:
             return
         out = [
-            min(end, gpu.ended_at) - start + MINUTE
+            min(end, gpu.ended_at) - start + _MINUTE
             for start, end in self._luck.out_between(min(ends), until=gpu.ended_at)
         ]
         gone_within = _GONE_WITHIN + (timedelta(hours=1) if self._luck.rents_unsaid else timedelta(0))
@@ -82,7 +82,7 @@ class Check:
         ended_by = _ended_by(session, gpu.ended_at)
         if receipt.ended_at > ended_by:
             self._story.fault(f"{gpu.name} is billed until {receipt.ended_at}, but ended at {ended_by}")
-        if not timedelta(0) <= gpu.rented_at - receipt.started_at + timedelta(milliseconds=1) <= MINUTE:
+        if not timedelta(0) <= gpu.rented_at - receipt.started_at + timedelta(milliseconds=1) <= _MINUTE:
             self._story.fault(f"{gpu.name} is billed from {receipt.started_at}, but was rented at {gpu.rented_at}")
         ended_alone = session.end_asked_at is None and session.told_at is None
         said_all = session.end_heard and ended_alone and not session.was_alone
@@ -99,7 +99,7 @@ class Check:
         def gpucents_in(minutes: int) -> int:
             return _whole(gpu.card.dollars_per_hour * 100 * minutes / 60)
 
-        lasted = (receipt.ended_at - receipt.started_at) / MINUTE
+        lasted = (receipt.ended_at - receipt.started_at) / _MINUTE
         minutes = receipt.start_up_minutes + receipt.session_minutes
         haiku = _whole((receipt.input_tokens * Decimal("0.1") + receipt.output_tokens * Decimal("0.5")) / 10_000)
         if minutes not in (max(1, math.ceil(lasted)), math.ceil(lasted + 0.0001)):
@@ -127,7 +127,7 @@ class Check:
 
 
 def _ended_by(session: MadeUpSession, gpu_ended_at: datetime) -> datetime:
-    ends = [gpu_ended_at + 1.5 * MINUTE]
+    ends = [gpu_ended_at + 1.5 * _MINUTE]
     if session.end_answered_at is not None:
         ends.append(session.end_answered_at)
     waited_for = session.end_heard and (session.live_at is not None or session.end_asked_at is None)

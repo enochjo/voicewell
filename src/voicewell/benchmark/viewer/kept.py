@@ -45,7 +45,7 @@ class ViewerFile:
     clips: tuple[ViewerClip, ...]
 
 
-def viewed(play: ClipPlay, played: Played, score: ClipScore, time_limit: float) -> ViewerClip:
+def viewed(play: ClipPlay, played: Played, score: ClipScore) -> ViewerClip:
     clip = play.clip
     phones = tuple(
         ViewerPhone(
@@ -65,7 +65,7 @@ def viewed(play: ClipPlay, played: Played, score: ClipScore, time_limit: float) 
         clip.reference,
         score,
         (),
-        moments(played.happened, time_limit),
+        moments(played.happened),
         reader[0] if reader else (),
         (),
     )

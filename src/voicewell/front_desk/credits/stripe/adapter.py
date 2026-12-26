@@ -1,7 +1,7 @@
 import hashlib
 import hmac
 import json
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 
 import httpx2
 
@@ -9,20 +9,28 @@ from voicewell.front_desk.credits.stripe import Payment
 from voicewell.front_desk.database import AccountId
 
 API = "https://api.stripe.com/v1"
-WAIT_SECONDS = 30
+_WAIT_SECONDS = 30
 _MOST_LISTED = 100
-_PAID_AT_CHECKOUT = "checkout.session.completed"
+PAID_AT_CHECKOUT = "checkout.session.completed"
 
 
 class StripeAdapter:
-    def __init__(self, secret_key: str, *, webhook_secret: str, phone_page_address: str) -> None:
+    def __init__(
+        self,
+        secret_key: str,
+        made: Callable[[], httpx2.AsyncBaseTransport],
+        *,
+        webhook_secret: str,
+        phone_page_address: str,
+    ) -> None:
         self.test_mode = "_test_" in secret_key
         self._headers = {"Authorization": f"Bearer {secret_key}"}
+        self._made = made
         self._webhook_secret = webhook_secret.encode()
         self._phone_page_address = phone_page_address
 
     def _client(self) -> httpx2.AsyncClient:
-        return httpx2.AsyncClient(base_url=API, headers=self._headers, timeout=WAIT_SECONDS)
+        return httpx2.AsyncClient(base_url=API, headers=self._headers, transport=self._made(), timeout=_WAIT_SECONDS)
 
     async def checkout(self, account: AccountId, cents: int) -> str:
         async with self._client() as client:
@@ -49,7 +57,7 @@ class StripeAdapter:
             return None
         event = json.loads(body)
         checkout = event["data"]["object"]
-        if event["type"] != _PAID_AT_CHECKOUT or checkout["payment_status"] != "paid":
+        if event["type"] != PAID_AT_CHECKOUT or checkout["payment_status"] != "paid":
             return None
         async with self._client() as client:
             response = await client.get(

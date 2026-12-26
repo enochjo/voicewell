@@ -4,7 +4,7 @@ import { INK, MUTED, RULE, STATUS_COLOUR } from "./looks";
 import { hop, type ShownError } from "./run_shown";
 import { clock, sessionAt } from "./session_clock";
 import { Stepper } from "./stepper";
-import type { ViewerPhone } from "./viewer_file";
+import { errorKinds, type ViewerPhone } from "./viewer_file";
 
 function PlayButton({ playing, toggle }: { readonly playing: boolean; readonly toggle: () => void }) {
   return (
@@ -223,9 +223,9 @@ function Scrubber({
         return (
           <button
             type="button"
-            key={`${shown.kind} ${shown.error.status} ${shown.error.from_s}`}
+            key={`${shown.error.error} ${shown.error.status} ${shown.error.from_s}`}
             data-tick=""
-            aria-label={`${shown.error.status} ${shown.kind} at ${clock(shown.at)}`}
+            aria-label={`${shown.error.status} ${errorKinds[shown.error.error].name} at ${clock(shown.at)}`}
             onPointerEnter={() => setHovered(shown)}
             onPointerLeave={() => setHovered(null)}
             onMouseDown={(event) => event.preventDefault()}
@@ -320,7 +320,8 @@ function Scrubber({
               color: hovered.error.status === "still there" ? "#cbd5e1" : STATUS_COLOUR[hovered.error.status],
             }}
           >
-            {hovered.error.status.toUpperCase()} · {hovered.kind.toUpperCase()} · {clock(hovered.at)}
+            {hovered.error.status.toUpperCase()} · {errorKinds[hovered.error.error].name.toUpperCase()} ·{" "}
+            {clock(hovered.at)}
           </div>
           <div style={{ marginTop: 3 }}>{hovered.text}</div>
           <div style={{ opacity: 0.55, marginTop: 4, fontSize: 11 }}>Click to open</div>

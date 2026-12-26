@@ -125,14 +125,27 @@ interface Ended {
   readonly kind: "session_ended";
   readonly key: string;
   readonly speaks: string | null;
-  readonly hosted: Hosted | null;
-  readonly notStarted: "ended" | "failed" | null;
-  readonly wasIn: { readonly session: YourSession; readonly conversation: ConversationPart } | null;
+  readonly was: Hosted | Visited | Unseen;
 }
 
-export interface Hosted {
+interface WasIn {
+  readonly guestKey: string;
+  readonly conversation: ConversationPart;
+}
+
+export interface Hosted extends WasIn {
+  readonly kind: "hosted";
   readonly endedHere: boolean;
   readonly receipt: "preparing" | "slow" | Receipt;
+}
+
+interface Visited extends WasIn {
+  readonly kind: "visited";
+}
+
+interface Unseen {
+  readonly kind: "unseen";
+  readonly notStarted: "ended" | "failed" | null;
 }
 
 export function rowTapped(menu: MenuPart, row: MenuRow): MenuPart {

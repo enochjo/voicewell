@@ -11,7 +11,7 @@ class Writing:
         self._punctuated = functools.lru_cache(_ANSWERS_KEPT)(punctuator.written)
 
     def for_a_reader(
-        self, words: tuple[str, ...], goes_on_from: tuple[str, ...], language: str | None, *, still_open: bool
+        self, words: tuple[str, ...], *, goes_on_from: tuple[str, ...], language: str | None, still_open: bool
     ) -> tuple[str, ...]:
         if language is None or not LANGUAGES[language].punctuated:
             return words

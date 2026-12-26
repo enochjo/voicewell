@@ -1,11 +1,13 @@
 import asyncio
+import functools
 import logging
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 
 from starlette.routing import BaseRoute
 
-from voicewell.session.bubbles import BubbleEvent, Bubbles, Ports
+from voicewell.session.bubbles import BubbleEvent, Bubbles, GlotLid, Ports
 from voicewell.session.bubbles.punctuator import Punctuator
 from voicewell.session.bubbles.translator import MeteredTranslator
 from voicewell.session.config import Config, shipped_config
@@ -45,6 +47,7 @@ class Outside:
     clock: Clock
     decoding: RememberedDecoding
     punctuator: Punctuator
+    load_glotlid: Callable[[], GlotLid]
 
 
 @dataclass(frozen=True)
@@ -68,8 +71,8 @@ class Session:
         self._voices = GroupVoices(outside.front_desk, outside.clock, self._changed_elsewhere)
         self._transcript: Transcript
         self._hearing = Hearing(outside.listener, outside.clock, self._heard, self._heard_to_the_end)
-        ports = Ports(outside.translator, outside.punctuator, outside.clock)
-        bubbles = Bubbles(how.may_hear, ports, how.config.translation, watcher)
+        ports = Ports(outside.translator, outside.punctuator, outside.load_glotlid, outside.clock)
+        bubbles = functools.partial(Bubbles, how.may_hear, ports, how.config.translation, watcher)
         self._phones = Phones(order, how.may_hear, outside.clock, bubbles, self._asked)
         self.routes: list[BaseRoute] = phone_connections(self._phones, self._hearing.record)
 

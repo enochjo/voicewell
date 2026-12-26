@@ -8,7 +8,7 @@ from voicewell.front_desk.accounts import Account, Accounts
 from voicewell.front_desk.credits import Credits, Statement
 from voicewell.front_desk.credits.tabs import Receipt
 from voicewell.front_desk.database import Database
-from voicewell.front_desk.groups import Group, GroupId, Groups
+from voicewell.front_desk.groups import Groups
 from voicewell.front_desk.sessions import (
     AllRoomsBusy,
     OnItsWay,
@@ -65,7 +65,6 @@ from voicewell.front_desk.website.asks import (
     StartSession,
     is_a_key,
 )
-from voicewell.shared.desk_link import ForgetVoice
 from voicewell.shared.wire import read_exactly, written
 
 
@@ -109,8 +108,9 @@ class Website:
         return _answered(ask, by_account)
 
     async def _see_account(self, asked: SeeAccount) -> AccountShown | SignedOut:
-        account = None if asked.sign_in is None else self._accounts.signed_in(asked.sign_in)
-        return self._signed_out() if account is None or asked.sign_in is None else self._shown(asked.sign_in, account)
+        if asked.sign_in is None or (account := self._accounts.signed_in(asked.sign_in)) is None:
+            return self._signed_out()
+        return self._shown(asked.sign_in, account)
 
     async def _sign_in(self, asked: SignIn) -> AccountShown | SignedOut:
         return await self._see_account(SeeAccount(await self._accounts.sign_in(asked.google_id_token)))
@@ -129,21 +129,15 @@ class Website:
         group = self._groups.join(account.id, open_to.id)
         return MembershipRefused("This Group no longer exists.") if group is None else BecameAMember(group)
 
-    async def _say_whose_voice(self, asked: SayWhoseVoice, account: Account) -> AccountShown | None:
-        group = self._group_of(account, asked.group)
-        if group is None:
-            return None
+    async def _say_whose_voice(self, asked: SayWhoseVoice, account: Account) -> AccountShown:
         if asked.mine:
-            self._groups.claim_voice(account.id, group.id, asked.voice)
+            self._groups.claim_voice(asked.group, asked.voice, by=account.id)
         else:
-            self._groups.disclaim_voice(account.id, group.id, asked.voice)
+            self._groups.disclaim_voice(asked.group, asked.voice, by=account.id)
         return self._shown(asked.sign_in, account)
 
-    async def _delete_voice(self, asked: DeleteVoice, account: Account) -> AccountShown | None:
-        group = self._group_of(account, asked.group)
-        if group is None:
-            return None
-        self._groups.change_voice(group.id, ForgetVoice(asked.voice, version=None))
+    async def _delete_voice(self, asked: DeleteVoice, account: Account) -> AccountShown:
+        self._groups.delete_voice(asked.group, asked.voice, by=account.id)
         return self._shown(asked.sign_in, account)
 
     async def _remove_member(self, asked: RemoveMember, account: Account) -> AccountShown:
@@ -172,7 +166,7 @@ class Website:
     ) -> YourSession | AllRoomsBusy | NotAMember | None:
         if not is_a_key(asked.host_key):
             return None
-        group = self._group_of(account, asked.group)
+        group = next((group for group in self._groups.of(account.id) if group.id == asked.group), None)
         return NotAMember() if group is None else self._sessions.start(account.id, group, asked.host_key)
 
     async def _follow_start(self, asked: FollowStart) -> OnItsWay | Ready | StartFailed | SessionOver:
@@ -184,9 +178,6 @@ class Website:
 
     async def _see_receipt(self, asked: SeeReceipt) -> Receipt | NoReceiptYet:
         return self._sessions.receipt(asked.host_key) or NoReceiptYet()
-
-    def _group_of(self, account: Account, wanted: GroupId) -> Group | None:
-        return next((group for group in self._groups.of(account.id) if group.id == wanted), None)
 
     def _signed_out(self) -> SignedOut:
         return SignedOut(self._accounts.google_client_id)

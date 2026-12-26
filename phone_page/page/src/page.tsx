@@ -33,7 +33,7 @@ function take(step: PageStep): void {
 function Page({ place }: { readonly place: Place }) {
   const unanswered = unansweredShown(place);
   if (unanswered !== null) {
-    return <SentencePlace line={unanswered.line} />;
+    return <SentencePlace corner={null} sentence={null} line={unanswered.line} button={null} />;
   }
   if (place.kind === "start") {
     return <Start place={place} />;

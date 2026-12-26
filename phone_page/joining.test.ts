@@ -98,8 +98,7 @@ describe("Joining a session", () => {
       group: "Book club",
       speaks: "한국어",
       choosing: false,
-      micAsks: something,
-      problem: null,
+      line: something,
       ready: true,
     });
     expect(invitedOn(open)).toMatchObject({ choosing: true });
@@ -111,11 +110,11 @@ describe("Joining a session", () => {
   test("whoever could turn the mic on is told where its sound goes, in the same words, and the Host to tell the room", () => {
     const early = pageAfter(earlyGuest().page, { kind: "join_tapped", mic: false }).page;
     const guests = [
-      invitedOn(guestChoosing().page),
       startUpOn(early, 5),
       startUpOn(told(progressed(early, guestsWayIn).page, [letIn]).page, 5),
       menuOn(guestReading().page),
     ].map((shown) => shown?.micAsks);
+    const invited = invitedOn(guestChoosing().page)?.line;
     const hosts = [
       startUpOn(hostStarting().page, 0),
       startUpOn(hostJoining().page, 5),
@@ -123,7 +122,7 @@ describe("Joining a session", () => {
       menuOn(pageAfter(hostInSession().page, { kind: "join_tapped", mic: false }).page),
     ].map((shown) => shown?.micAsks);
 
-    expect(new Set(guests).size).toBe(1);
+    expect(new Set([invited, ...guests]).size).toBe(1);
     expect(new Set(hosts).size).toBe(1);
     expect(guests[0]).toContain("Anthropic");
     expect(hosts[0]).toContain(guests[0]);
@@ -135,8 +134,9 @@ describe("Joining a session", () => {
     const { page } = guestChoosing(["xx-XX"]);
     const chosen = pageAfter(page, { kind: "speaks_chosen", language: "eng_Latn" }).page;
 
-    expect(invitedOn(page)).toMatchObject({ problem: something, ready: false });
-    expect(invitedOn(chosen)).toMatchObject({ speaks: "English", problem: null, ready: true });
+    expect(invitedOn(page)).toMatchObject({ line: something, ready: false });
+    expect(invitedOn(chosen)).toMatchObject({ speaks: "English", ready: true });
+    expect(invitedOn(page)?.line).not.toBe(invitedOn(chosen)?.line);
   });
 
   test("whoever joins without the mic reads the session and sends no sound, and is asked once more before it turns on", () => {
@@ -385,7 +385,7 @@ describe("An early Guest", () => {
     const ready = told(sentIn.page, [letIn]);
     const tapped = pageAfter(ready.page, { kind: "join_tapped", mic: true });
 
-    expect(invitedOn(early.page)).toMatchObject({ group: "Book club", speaks: "한국어", problem: null });
+    expect(invitedOn(early.page)).toMatchObject({ group: "Book club", speaks: "한국어", ready: true });
     expect(startUpOn(early.page, 1)).toBeNull();
     expect(early.effects).toEqual([asking(followAsGuest, 2)]);
     expect(waiting.effects).toEqual([]);

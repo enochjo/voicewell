@@ -4,7 +4,7 @@ import { parseSync } from "rolldown/utils";
 const SAYS =
   "views: This view joins facts from the core into an answer of its own. Add a function to core/ that gives the answer";
 const FUNCTIONS = new Set(["ArrowFunctionExpression", "FunctionDeclaration", "FunctionExpression"]);
-const JOINS = new Set(["&&", "||"]);
+const JOINS = new Set(["&&", "||", "??"]);
 const FROM_CORE = /(^|\/)core\//;
 
 const isNode = (value) => typeof value?.type === "string";
@@ -93,6 +93,12 @@ function joinedBreaches(path) {
     return node.type === "ParenthesizedExpression" ? partsOf(node.expression) : [node];
   }
 
+  const isNothing = (node) => node.type === "Literal" && node.raw === "null";
+  const asksCore = (node) =>
+    node.type === "CallExpression" && node.callee.type === "Identifier" && fromCore.has(node.callee.name);
+  const isShownOrNot = ({ consequent, alternate }) =>
+    (isNothing(consequent) && asksCore(alternate)) || (asksCore(consequent) && isNothing(alternate));
+
   const isYesOrNo = (node) => node.type === "Literal" && typeof node.value === "boolean";
 
   function joined(node) {
@@ -141,7 +147,8 @@ function joinedBreaches(path) {
     if (node.type === "VariableDeclarator" && node.init !== null) {
       learn(node, facts);
     }
-    const breaks = !within && joined(node).filter((part) => holdsFact(part, facts)).length > 1;
+    const hides = node.type === "ConditionalExpression" && isShownOrNot(node);
+    const breaks = !within && (hides || joined(node).filter((part) => holdsFact(part, facts)).length > 1);
     if (breaks) {
       found.push(`${path}:${body.slice(0, node.start).split("\n").length}: ${SAYS}`);
     }

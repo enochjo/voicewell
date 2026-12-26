@@ -16,22 +16,24 @@ from voicewell.session.hearing.listener import Guess, Heard, SpeakerTurn, Spent,
 from voicewell.session.hearing.listener.listening import DiarizerStep, Listening, Streaming, Stretch
 
 WORD_SECONDS = 0.5
-MOMENT_SECONDS = 1 / 64
-LETTER_MOMENTS = round(WORD_SECONDS / MOMENT_SECONDS) - 1
-SOUND = 0.01
-LISTENING_GPU_SECONDS_PER_PHONE_SECOND = 0.04
-TRANSCRIBING_GPU_SECONDS_PER_PHONE_SECOND = 0.05
-TALKING_AT_ONCE = 0.6
-REAL_STREAMING = Streaming(DIARIZER_FRAME_SAMPLES, frames_per_step=72, first_chunk=16_680, chunk=17_040, reach_back=256)
-REAL_SPEAKERS = 8
-SOUND_RATE = 48_000
-WAY_NUMBERS = 400
-EVERYONE_SHARE = 0.15
-PERSON_SHARE = 0.45
-STRETCH_SHARE = 0.4
-VOICE_UNSURE_PERSON_SHARE = 0.4
-VOICE_UNSURE_SHARE = 0.15
-VOICE_UNSURE_STRETCH_SHARE = 0.3
+_MOMENT_SECONDS = 1 / 64
+_LETTER_MOMENTS = round(WORD_SECONDS / _MOMENT_SECONDS) - 1
+_SOUND = 0.01
+_LISTENING_GPU_SECONDS_PER_PHONE_SECOND = 0.04
+_TRANSCRIBING_GPU_SECONDS_PER_PHONE_SECOND = 0.05
+_TALKING_AT_ONCE = 0.6
+_REAL_STREAMING = Streaming(
+    DIARIZER_FRAME_SAMPLES, frames_per_step=72, first_chunk=16_680, chunk=17_040, reach_back=256
+)
+_REAL_SPEAKERS = 8
+_SOUND_RATE = 48_000
+_WAY_NUMBERS = 400
+_EVERYONE_SHARE = 0.15
+_PERSON_SHARE = 0.45
+_STRETCH_SHARE = 0.4
+_VOICE_UNSURE_PERSON_SHARE = 0.4
+_VOICE_UNSURE_SHARE = 0.15
+_VOICE_UNSURE_STRETCH_SHARE = 0.3
 _TAKING_TURNS = 4
 
 
@@ -113,23 +115,23 @@ def sound_at(
 @functools.cache
 def _hiss(speaker: str, second: int) -> torch.Tensor:
     generator = torch.Generator().manual_seed(zlib.crc32(f"{speaker} {second}".encode()))
-    return torch.randn(SOUND_RATE, generator=generator, dtype=torch.float64)
+    return torch.randn(_SOUND_RATE, generator=generator, dtype=torch.float64)
 
 
 def _voice(speaker: str, times: torch.Tensor) -> torch.Tensor:
-    places = times * SOUND_RATE
+    places = times * _SOUND_RATE
     first = places.floor().long()
-    from_second = int(first.min()) // SOUND_RATE
-    seconds = range(from_second, int(first.max()) // SOUND_RATE + 2)
+    from_second = int(first.min()) // _SOUND_RATE
+    seconds = range(from_second, int(first.max()) // _SOUND_RATE + 2)
     sound = torch.cat([_hiss(speaker, second) for second in seconds])
-    first -= from_second * SOUND_RATE
+    first -= from_second * _SOUND_RATE
     between = places - places.floor()
     sounds: torch.Tensor = sound[first] * (1 - between) + sound[first + 1] * between
     return sounds
 
 
 def _way(of: str, share: float) -> torch.Tensor:
-    way = torch.randn(WAY_NUMBERS, generator=torch.Generator().manual_seed(zlib.crc32(of.encode())))
+    way = torch.randn(_WAY_NUMBERS, generator=torch.Generator().manual_seed(zlib.crc32(of.encode())))
     shared: torch.Tensor = math.sqrt(share) * way / way.norm()
     return shared
 
@@ -141,7 +143,7 @@ class _ScriptedModels:
         builds: tuple[str, ...],
         fails_at_beat: int | None,
     ) -> None:
-        self.streaming = REAL_STREAMING
+        self.streaming = _REAL_STREAMING
         self._script = script
         self._fails_at_beat = fails_at_beat
         self.builds = builds
@@ -150,8 +152,8 @@ class _ScriptedModels:
         if any(window.beat == self._fails_at_beat for window in windows):
             raise ModelsFailed(f"the scripted models fail at beat {self._fails_at_beat}")
         owed = sum(window.diarizer_owed for window in windows) / RATE
-        transcribing = TRANSCRIBING_GPU_SECONDS_PER_PHONE_SECOND * owed
-        gpu = LISTENING_GPU_SECONDS_PER_PHONE_SECOND * owed + transcribing
+        transcribing = _TRANSCRIBING_GPU_SECONDS_PER_PHONE_SECOND * owed
+        gpu = _LISTENING_GPU_SECONDS_PER_PHONE_SECOND * owed + transcribing
         spent = Spent(
             trip=0.0,
             preparing=0.0,
@@ -188,8 +190,8 @@ class _ScriptedModels:
                 others = torch.arange(len(speakers)) != column
                 murmured[:, others] = torch.maximum(murmured[:, others], said.murmured_over * talks[:, None])
             at_once = talking.sum(dim=1, keepdim=True) > 1
-            heard = torch.maximum(torch.where(at_once, talking * TALKING_AT_ONCE, talking), murmured)
-            chances.append(torch.nn.functional.pad(heard, (0, REAL_SPEAKERS - len(speakers))))
+            heard = torch.maximum(torch.where(at_once, talking * _TALKING_AT_ONCE, talking), murmured)
+            chances.append(torch.nn.functional.pad(heard, (0, _REAL_SPEAKERS - len(speakers))))
         return chances
 
     def voiceprints(self, stretches: Sequence[Stretch]) -> list[Voiceprint]:
@@ -199,11 +201,11 @@ class _ScriptedModels:
         speaker = self._speakers(stretch.phone)[stretch.speaker]
         own = f"{stretch.phone} {speaker} {stretch.starts_at} {len(stretch.samples)}"
         if self._unsure(stretch, speaker):
-            person, unsure, stretchs = VOICE_UNSURE_PERSON_SHARE, VOICE_UNSURE_SHARE, VOICE_UNSURE_STRETCH_SHARE
+            person, unsure, stretchs = _VOICE_UNSURE_PERSON_SHARE, _VOICE_UNSURE_SHARE, _VOICE_UNSURE_STRETCH_SHARE
         else:
-            person, unsure, stretchs = PERSON_SHARE, 0.0, STRETCH_SHARE
+            person, unsure, stretchs = _PERSON_SHARE, 0.0, _STRETCH_SHARE
         ways = (_way(speaker, person), _way(speaker, unsure), _way(own, stretchs))
-        return Voiceprint((math.sqrt(EVERYONE_SHARE), *torch.cat(ways).tolist()))
+        return Voiceprint((math.sqrt(_EVERYONE_SHARE), *torch.cat(ways).tolist()))
 
     def _unsure(self, stretch: Stretch, speaker: str) -> bool:
         ends_at = stretch.starts_at + len(stretch.samples) / RATE
@@ -226,22 +228,22 @@ class _ScriptedModels:
                 if window.starts_at <= start and start + WORD_SECONDS <= ends_at and self._sounds(window, start):
                     words.append((said.loudness(window.phone), start, word))
         moments: list[tuple[Guess, ...]] = []
-        for number in range(int((ends_at - window.starts_at) / MOMENT_SECONDS)):
-            start = window.starts_at + number * MOMENT_SECONDS
+        for number in range(int((ends_at - window.starts_at) / _MOMENT_SECONDS)):
+            start = window.starts_at + number * _MOMENT_SECONDS
             guesses: tuple[Guess, ...] = (Guess("", 0.0),)
             for _, word_start, word in sorted(words, key=lambda word: word[0]):
                 if word_start <= start < word_start + WORD_SECONDS:
-                    guesses = self._guesses(word, int((start - word_start) / MOMENT_SECONDS))
+                    guesses = self._guesses(word, int((start - word_start) / _MOMENT_SECONDS))
             moments.append(guesses)
         return tuple(moments)
 
     @staticmethod
     def _guesses(word: str, moment: int) -> tuple[Guess, ...]:
-        if moment == LETTER_MOMENTS:
+        if moment == _LETTER_MOMENTS:
             return (Guess(" ", 0.0), Guess("", -10.0))
         letters = len(word)
-        letter = moment * letters // LETTER_MOMENTS
-        begins = moment == math.ceil(letter * LETTER_MOMENTS / letters)
+        letter = moment * letters // _LETTER_MOMENTS
+        begins = moment == math.ceil(letter * _LETTER_MOMENTS / letters)
         if begins and letter and word[letter] == word[letter - 1]:
             return (Guess("", 0.0),)
         return (Guess(word[letter], 0.0), Guess("", -10.0))
@@ -251,4 +253,4 @@ class _ScriptedModels:
         first = round((start - window.starts_at) * RATE)
         word = window.samples[first : first + round(WORD_SECONDS * RATE)]
         hundredths = word.reshape(-1, RATE // 100)
-        return bool((hundredths.square().mean(dim=1).sqrt() >= SOUND).all())
+        return bool((hundredths.square().mean(dim=1).sqrt() >= _SOUND).all())

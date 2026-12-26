@@ -1,5 +1,5 @@
 import { namingShown, namingShut } from "./conversation";
-import type { MenuHappening } from "./happening";
+import type { Happening, MenuHappening } from "./happening";
 import { nameOf } from "./languages";
 import { micWanted, whereSoundGoes } from "./mic";
 import { type MenuPart, type MenuRow, type Place, type PlaceOf, rowTapped } from "./place";
@@ -22,6 +22,11 @@ function changed(place: Place, change: (menu: MenuPart) => MenuPart): Step {
     : unchanged(place);
 }
 
+export interface MenuRowShown {
+  readonly name: MenuRow;
+  readonly tapped: Happening;
+}
+
 export interface MenuShown {
   readonly out: boolean;
   readonly group: string;
@@ -29,7 +34,7 @@ export interface MenuShown {
   readonly speaks: string;
   readonly micOn: boolean;
   readonly micAsks: string | null;
-  readonly rows: readonly MenuRow[];
+  readonly rows: readonly MenuRowShown[];
   readonly open: MenuRow | null;
 }
 
@@ -46,10 +51,16 @@ export function menuShown(place: Place): MenuShown | null {
     micOn: micWanted(place.recorder),
     micAsks: place.recorder.kind === "reading" ? whereSoundGoes(place.session.hosting) : null,
     rows: place.session.hosting
-      ? ["language", "mic", "invite", "credits", "end"]
-      : ["language", "mic", "invite", "member"],
+      ? [opening("language"), micRow, opening("invite"), opening("credits"), opening("end")]
+      : [opening("language"), micRow, opening("invite"), opening("member")],
     open: place.menu.row,
   };
+}
+
+const micRow: MenuRowShown = { name: "mic", tapped: { kind: "mic_tapped" } };
+
+function opening(row: Exclude<MenuRow, "mic">): MenuRowShown {
+  return { name: row, tapped: { kind: "menu_row_tapped", row } };
 }
 
 export function menuIsOut(place: Place): boolean {

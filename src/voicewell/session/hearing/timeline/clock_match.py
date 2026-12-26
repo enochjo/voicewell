@@ -14,8 +14,8 @@ _SEARCH_SECONDS = 0.25
 _SPEECH_BAND = (100.0, 4000.0)
 _PEAK_DEVIATIONS = 8.0
 _PEAK_HALF_WIDTH = 2
-FIRST_WINDOW_SECONDS, FIRST_EVERY_SECONDS = 3.0, 1.0
-LATER_WINDOW_SECONDS, LATER_EVERY_SECONDS = 10.0, 10.0
+_FIRST_WINDOW_SECONDS, _FIRST_EVERY_SECONDS = 3.0, 1.0
+_LATER_WINDOW_SECONDS, _LATER_EVERY_SECONDS = 10.0, 10.0
 _DRIFT_SPAN_SECONDS = 30.0
 _OFF_THE_LINE_SECONDS = 0.02
 _KEEPS_UP_SECONDS = 1.0
@@ -173,7 +173,7 @@ class ClockMatch:
             if line is None:
                 return
             first_match = not matched.matches
-            window_seconds = FIRST_WINDOW_SECONDS if first_match else LATER_WINDOW_SECONDS
+            window_seconds = _FIRST_WINDOW_SECONDS if first_match else _LATER_WINDOW_SECONDS
             window = round(window_seconds * RATE)
             if matched.next_match_end is None or matched.next_match_end - window < matched.audio.first:
                 matched.next_match_end = matched.audio.first + window
@@ -187,7 +187,7 @@ class ClockMatch:
                 return
             if reference.audio.first <= sought.start and sought.stop <= reference.audio.end:
                 self._match_window(matched, line, start_at, end_at=end_at, sought=sought)
-            every = FIRST_EVERY_SECONDS if not matched.matches else LATER_EVERY_SECONDS
+            every = _FIRST_EVERY_SECONDS if not matched.matches else _LATER_EVERY_SECONDS
             matched.next_match_end = end + round(every * RATE)
 
     def _match_window(

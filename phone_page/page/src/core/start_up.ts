@@ -1,6 +1,7 @@
 import { firstStartSeconds, type OnItsWay, type StartStage } from "../world/front_desk_asks";
+import { conversationOn } from "./conversation";
 import { whereSoundGoes } from "./mic";
-import type { Place, StartingUp, StartUpPace } from "./place";
+import type { ConversationPart, Place, StartingUp, StartUpPace } from "./place";
 
 type StartUpShown =
   | {
@@ -53,6 +54,10 @@ export function startUpFills(place: Place): boolean {
 
 export function startWaitedOn(place: Place): boolean {
   return startUpShown(place, 0) !== null;
+}
+
+export function conversationShown(place: Place): ConversationPart | null {
+  return startWaitedOn(place) ? null : conversationOn(place);
 }
 
 const UNREACHED = "Trying to reach Voicewell";

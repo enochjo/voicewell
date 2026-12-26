@@ -68,7 +68,17 @@ cloudflare() {
   curl -s --max-time 15 -H @- "$@" "https://api.cloudflare.com/client/v4/$path" <<< "authorization: Bearer $(key cloudflare-api-token)"
 }
 
-STRIPE_WEBHOOK_URL="https://$DOMAIN/stripe"
+said_by_python() { (cd "$ACCOUNTS_REPO" && uv run --locked python -c "$1"); }
+
+stripe_webhook_url() {
+  local path
+  path=$(said_by_python 'from voicewell.front_desk.main import STRIPE_PATH; print(STRIPE_PATH)') || return 1
+  printf 'https://%s%s\n' "$DOMAIN" "$path"
+}
+
+stripe_webhook_event() {
+  said_by_python 'from voicewell.front_desk.credits.stripe.adapter import PAID_AT_CHECKOUT; print(PAID_AT_CHECKOUT)'
+}
 
 stripe() {
   local path=$1; shift
@@ -80,8 +90,10 @@ is_stripe_test_key() { [[ "$1" == [sr]k_test_* ]]; }
 stripe_key_works() { stripe balance | jq -e '.object == "balance"' >/dev/null 2>&1; }
 
 stripe_webhook() {
-  stripe "webhook_endpoints?limit=100" | jq -r --arg url "$STRIPE_WEBHOOK_URL" \
-    '[.data[]? | select(.url == $url and (.enabled_events | index("checkout.session.completed")))][0].id // empty' 2>/dev/null
+  local url event
+  url=$(stripe_webhook_url) && event=$(stripe_webhook_event) || return 1
+  stripe "webhook_endpoints?limit=100" | jq -r --arg url "$url" --arg event "$event" \
+    '[.data[]? | select(.url == $url and (.enabled_events | index($event)))][0].id // empty' 2>/dev/null
 }
 
 google_client_works() {

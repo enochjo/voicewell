@@ -68,6 +68,9 @@ class Listening:
     async def hear(self, windows: Sequence[Window]) -> Trip:
         return await self._models.trip(windows, lambda: self._heard(windows))
 
+    def heard_to_the_end(self, phone: str) -> None:
+        self._streams.pop(phone, None)
+
     def _heard(self, windows: Sequence[Window]) -> list[Heard]:
         guesses = self._guesses(windows)
         talks, chances = self._talks(windows)

@@ -103,7 +103,7 @@ function bubblesAfter(shown: readonly Bubble[], sent: readonly Bubble[], gone: r
   return [...bubbles.values()];
 }
 
-const CORRECTED_FOR = 2;
+export const CORRECTED_FOR = 2;
 
 function afterCorrected(place: PlaceOf<"in_session">, { bubbles: sent, gone }: Corrected): Step {
   const { bubbles, corrections, justCorrected: before } = place.conversation;
@@ -165,9 +165,8 @@ function noteOf(before: readonly string[], message: SessionLanguages, language: 
 }
 
 export function conversationOn(place: Place): ConversationPart | null {
-  const goingOn = place.kind === "in_session" ? place : null;
-  const session = place.kind === "session_ended" ? place.wasIn : goingOn;
-  return session?.conversation.caughtUp === true ? session.conversation : null;
+  const session = place.kind === "session_ended" ? place.was : place;
+  return "conversation" in session && session.conversation.caughtUp ? session.conversation : null;
 }
 
 export function listeningLine({ bubbles }: ConversationPart): string | null {

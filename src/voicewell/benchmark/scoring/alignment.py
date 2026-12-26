@@ -48,7 +48,7 @@ def scored_text(text: str, *, language: str) -> str:
 
 
 def person_by_voice(
-    said: Sequence[TimedWord], shown: Sequence[TimedWord], language: str
+    said: Sequence[TimedWord], *, shown: Sequence[TimedWord], language: str
 ) -> list[tuple[Unit | None, Unit | None]]:
     people, voices, _, _ = preprocess(
         SegLST(_segments(said, language)),
@@ -61,13 +61,13 @@ def person_by_voice(
     nobody = SegLST([])
     return [
         pair
-        for person, voice in _paired(people, voices)
+        for person, voice in _paired(people, voices=voices)
         for pair in _aligned(people.get(person, nobody), voices.get(voice, nobody))
     ]
 
 
 def _paired(
-    people: Mapping[str | None, SegLST], voices: Mapping[str | None, SegLST]
+    people: Mapping[str | None, SegLST], *, voices: Mapping[str | None, SegLST]
 ) -> list[tuple[str | None, str | None]]:
     side = max(len(people), len(voices))
     padded_people = [*people, *[None] * (side - len(people))]
@@ -99,7 +99,7 @@ def _aligned(said: SegLST, shown: SegLST) -> list[tuple[Unit | None, Unit | None
 
 
 def any_voice(
-    said: Sequence[TimedWord], shown: Sequence[TimedWord], language: str
+    said: Sequence[TimedWord], *, shown: Sequence[TimedWord], language: str
 ) -> tuple[dict[tuple[int, int], str], int]:
     words, streams, _, _ = preprocess(
         SegLST(_segments(said, language)),

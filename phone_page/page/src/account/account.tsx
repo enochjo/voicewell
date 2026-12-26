@@ -1,5 +1,6 @@
 import { Fragment, useRef } from "react";
 import { type AccountPanelShown, accountShown, type ChosenVoiceShown } from "../core/account";
+import type { Happening } from "../core/happening";
 import type { AccountRow } from "../core/place";
 import type { SignInState } from "../core/sign_in";
 import { FOLDS, useKeptUntilGone } from "../look/motion";
@@ -54,6 +55,7 @@ export function Account({ open }: { readonly open: AccountRow | null }) {
         )}
       </RowSays>
     ),
+    tapped: { kind: "account_row_tapped", row: "refund" },
   };
   const deleteRow: RowShown<"delete_account"> = {
     name: "delete_account",
@@ -62,16 +64,18 @@ export function Account({ open }: { readonly open: AccountRow | null }) {
     danger: true,
     end: null,
     opens: <Deletion open={shown.open === "delete_account"} deletion={account.deletion} />,
+    tapped: { kind: "account_row_tapped", row: "delete_account" },
   };
   return (
     <Rows
       open={shown.open}
       folds={FOLDS}
-      tapped={(name) =>
-        happened(name === "sign_out" ? { kind: "sign_out_tapped" } : { kind: "account_row_tapped", row: name })
-      }
       cards={[
-        [creditsRowOf(account), ...(latest === undefined ? [] : [receiptRow(latest)]), refundRow],
+        [
+          creditsRowOf(account, { kind: "account_row_tapped", row: "credits" }),
+          ...(latest === undefined ? [] : [receiptRow(latest)]),
+          refundRow,
+        ],
         [signOutRow, ...(account.voices.length === 0 ? [] : [voicesRow(account)]), deleteRow],
       ]}
     />
@@ -85,6 +89,7 @@ const signOutRow: RowShown<"sign_out"> = {
   danger: false,
   end: null,
   opens: null,
+  tapped: { kind: "sign_out_tapped" },
 };
 
 function receiptRow(receipt: Receipt): RowShown<"receipt"> {
@@ -95,6 +100,7 @@ function receiptRow(receipt: Receipt): RowShown<"receipt"> {
     danger: false,
     end: receipt.total,
     opens: <ReceiptInShort receipt={receipt} />,
+    tapped: { kind: "account_row_tapped", row: "receipt" },
   };
 }
 
@@ -106,6 +112,7 @@ function voicesRow(account: AccountPanelShown): RowShown<"voices"> {
     danger: false,
     end: null,
     opens: <Voices account={account} />,
+    tapped: { kind: "account_row_tapped", row: "voices" },
   };
 }
 
@@ -181,12 +188,12 @@ function Deletion({
   );
 }
 
-export function creditsRow(signIn: SignInState): readonly RowShown<"credits">[] {
+export function creditsRow(signIn: SignInState, tapped: Happening): readonly RowShown<"credits">[] {
   const account = accountShown(signIn);
-  return account === null ? [] : [creditsRowOf(account)];
+  return account === null ? [] : [creditsRowOf(account, tapped)];
 }
 
-function creditsRowOf(account: AccountPanelShown): RowShown<"credits"> {
+function creditsRowOf(account: AccountPanelShown, tapped: Happening): RowShown<"credits"> {
   return {
     name: "credits",
     icon: <CreditsIcon />,
@@ -194,6 +201,7 @@ function creditsRowOf(account: AccountPanelShown): RowShown<"credits"> {
     danger: false,
     end: account.credits,
     opens: <BuyCredits account={account} />,
+    tapped,
   };
 }
 

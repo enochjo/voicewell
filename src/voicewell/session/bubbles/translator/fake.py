@@ -5,7 +5,7 @@ from voicewell.session.bubbles.translator import Clause, ToTranslate, Translatio
 from voicewell.shared.clock import Clock
 from voicewell.shared.desk_link import HaikuUse
 
-TOKENS_READ, TOKENS_WRITTEN = 1000, 200
+_TOKENS_READ, _TOKENS_WRITTEN = 1000, 200
 _CLAUSE_ENDS = (",", ".", "?", "!")
 
 
@@ -39,7 +39,7 @@ class FakeTranslator:
             Clause(end, " ".join([f"[{request.target_language}]", " ".join(words[start:end]).upper()]))
             for start, end in zip([0, *ends], ends, strict=False)
         )
-        self.used = self.used.and_more(TOKENS_READ, output_tokens=TOKENS_WRITTEN)
+        self.used = self.used.and_more(_TOKENS_READ, output_tokens=_TOKENS_WRITTEN)
         return Translation(clauses)
 
     def sent(self, request: ToTranslate) -> str:

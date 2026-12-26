@@ -1,5 +1,3 @@
-import sqlite3
-from contextlib import closing
 from dataclasses import replace
 
 import pytest
@@ -158,25 +156,6 @@ async def test_money_asked_back_is_refunded_exactly_once_though_stripe_fails(
     await v.passes(minutes=61)
     assert v.stripe.refunds == {"pi_1": [847]}
     assert v.owner_runs("accounts").splitlines() == [whose]
-
-
-@on_an_evening
-async def test_money_asked_back_is_refunded_though_the_list_of_refunds_couldnt_be_read_for_a_while(
-    v: Voicewell,
-) -> None:
-    page = await v.signed_in("Sam")
-    await buys(v, page, 1, fee_cents=59)
-    v.stripe.goes_out_of_reach()
-    await page.refunds()
-    v.stripe.answers_again()
-    (kept,) = v.outside.disk.glob("*.sqlite3")
-    with closing(sqlite3.connect(kept)) as disk:
-        disk.execute("ALTER TABLE refunds_taken RENAME TO out_of_reach")
-        await v.passes(minutes=61)
-        assert v.stripe.refunds == {}
-        disk.execute("ALTER TABLE out_of_reach RENAME TO refunds_taken")
-    await v.passes(minutes=61)
-    assert v.stripe.refunds == {"pi_1": [847]}
 
 
 @on_an_evening

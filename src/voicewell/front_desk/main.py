@@ -1,10 +1,11 @@
 import os
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from pathlib import Path
 from urllib.parse import urlparse
 
+import httpx2
 import uvicorn
 from starlette.applications import Starlette
 from starlette.requests import Request
@@ -120,18 +121,19 @@ class FrontDeskSettings:
     huggingface_token_runpod_secret: str
 
 
-def real_outside() -> Outside:
+def real_outside(made: Callable[[], httpx2.AsyncBaseTransport]) -> Outside:
     settings = read_settings(os.environ, FrontDeskSettings)
     domain = urlparse(settings.front_desk_address).hostname
     assert domain is not None, "the Front desk's address names its domain"
     clock = SystemClock()
     return Outside(
         clock=clock,
-        runpod=RunPodAdapter(settings.runpod_api_key),
-        cloudflare=CloudflareAdapter(settings.cloudflare_api_token, domain=domain),
-        google=GoogleAdapter(settings.google_client_id, clock),
+        runpod=RunPodAdapter(settings.runpod_api_key, made),
+        cloudflare=CloudflareAdapter(settings.cloudflare_api_token, made, domain=domain),
+        google=GoogleAdapter(settings.google_client_id, clock, made),
         stripe=StripeAdapter(
             settings.stripe_secret_key,
+            made,
             webhook_secret=settings.stripe_webhook_secret,
             phone_page_address=settings.front_desk_address,
         ),
@@ -154,4 +156,4 @@ def real_outside() -> Outside:
 
 def main() -> None:
     log_to_output()
-    uvicorn.run(assembled(real_outside()).web_app(), host="0.0.0.0", port=8080)
+    uvicorn.run(assembled(real_outside(httpx2.AsyncHTTPTransport)).web_app(), host="0.0.0.0", port=8080)

@@ -67,12 +67,13 @@ export type ConversationHappening =
 export type MenuHappening =
   | { readonly kind: "menu_pulled"; readonly out: boolean }
   | { readonly kind: "veil_tapped" }
-  | { readonly kind: "menu_row_tapped"; readonly row: MenuRow }
+  | { readonly kind: "menu_row_tapped"; readonly row: Exclude<MenuRow, "mic"> }
   | { readonly kind: "buy_credits_tapped" };
 
 export type InvitationHappening =
   | { readonly kind: "copy_link_tapped"; readonly link: string }
   | { readonly kind: "share_link_tapped"; readonly link: string }
+  | { readonly kind: "link_not_shared"; readonly link: string }
   | { readonly kind: "link_copied" }
   | { readonly kind: "link_not_copied" }
   | { readonly kind: "copied_over" };

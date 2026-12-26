@@ -1,19 +1,22 @@
 import re
 from collections.abc import Awaitable, Callable, Mapping, Sequence
 from dataclasses import dataclass
-from typing import Literal, Protocol, override
+from typing import Final, Literal, Protocol, override
 
 from voicewell.benchmark.machine import Machine
-from voicewell.benchmark.parts.metric import Metric
+from voicewell.benchmark.parts.metric import Metric, Scores
 from voicewell.benchmark.scoring import ClipScore
 from voicewell.benchmark.stored_outputs.on_shelf import StoredModelOutputsOnShelf
 from voicewell.benchmark.stored_outputs.transcripts import Transcripts
 from voicewell.benchmark.test_set import Clip
+from voicewell.benchmark.test_set.making import SOURCE_LANGUAGE
 from voicewell.played_table import Played
 from voicewell.session.bubbles.translator import Translator
 from voicewell.session.config import Config
 from voicewell.shared.languages import LANGUAGES
 
+DIARIZATION: Final = "diarization"
+TRANSLATION: Final = "translation"
 type BenchmarkPart = Literal["diarization", "translation"]
 _ARROW = "→"
 _TYPED_ARROW = re.compile(r"\s*(?:→|->)\s*")
@@ -25,9 +28,9 @@ class TranslationDirection:
     target: str
 
     @staticmethod
-    def written_as(text: str) -> "TranslationDirection | None":
-        codes = _TYPED_ARROW.split(text.strip())
-        return TranslationDirection(codes[0], codes[1]) if len(codes) == 2 else None
+    def written_as(text: str) -> "TranslationDirection":
+        source, target = _TYPED_ARROW.split(text.strip())
+        return TranslationDirection(source, target)
 
     @override
     def __str__(self) -> str:
@@ -39,17 +42,19 @@ class TranslationDirection:
 
 @dataclass(frozen=True)
 class Identity:
-    part: BenchmarkPart
-    source: str
     direction: TranslationDirection | None
+
+    @property
+    def part(self) -> BenchmarkPart:
+        return DIARIZATION if self.direction is None else TRANSLATION
+
+    @property
+    def source(self) -> str:
+        return SOURCE_LANGUAGE if self.direction is None else self.direction.source
 
     @property
     def name(self) -> str:
         return self.part if self.direction is None else f"{self.part}-{self.source}-{self.direction.target}"
-
-    def kept(self) -> dict[str, str]:
-        direction = {} if self.direction is None else {"direction": str(self.direction)}
-        return {"part": self.part, **direction, "languages": self.source}
 
 
 @dataclass(frozen=True)
@@ -77,9 +82,13 @@ class ReadClause(UnestimatedClause):
 
 class Figures(Protocol):
     @property
-    def clauses(self) -> tuple[ReadClause, ...]: ...
+    def name(self) -> str: ...
 
-    def written(self) -> dict[str, object]: ...
+    @property
+    def scores(self) -> Scores: ...
+
+    @property
+    def clauses(self) -> tuple[ReadClause, ...]: ...
 
 
 @dataclass(frozen=True)
@@ -116,4 +125,4 @@ class Benchmark[Unfinished, F: Figures](Protocol):
 
     def figures(self, clip: Clip, played: Played, scored: ClipScore) -> Unfinished: ...
 
-    def condition(self, clips: Sequence[F]) -> dict[str, object]: ...
+    def condition(self, clips: Sequence[F]) -> Scores: ...

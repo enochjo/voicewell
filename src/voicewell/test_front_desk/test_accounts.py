@@ -183,7 +183,7 @@ class OnItsGpu:
     async def runs(self, ready_in: float) -> None:
         await self._voicewell.clock.sleep(BOOTS_IN)
         if (await self._voicewell.fetches_the_code(self.order.session_secret)).status_code != 200:
-            await self._voicewell.clock.sleep(90)
+            await self._voicewell.clock.sleep(int(self.gpu.settings["STAYS_SECONDS_AFTER_FAILING"]))
             return
         await self._voicewell.clock.sleep(ready_in - BOOTS_IN)
         self.serves = True

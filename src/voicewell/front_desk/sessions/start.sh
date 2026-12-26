@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
-trap '[[ $? == 0 ]] || sleep 90' EXIT
+trap '[[ $? == 0 ]] || sleep "$STAYS_SECONDS_AFTER_FAILING"' EXIT
 cd "$(mktemp -d)"
 curl -fsS --retry 5 --retry-all-errors -H @- "$CODE_ADDRESS" <<< "$CODE_HEADER" | tar xz
 echo "Fetched the code in $SECONDS s."

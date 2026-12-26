@@ -8,7 +8,7 @@ import { usePage } from "../world/page_given";
 
 export function Members({ place }: { readonly place: PlaceOf<"start"> }) {
   const { happened, signIn } = usePage();
-  const [shown] = useKeptUntilGone(place.open === "members" ? membersShown(place, signIn) : null);
+  const [shown] = useKeptUntilGone(membersShown(place, signIn));
   if (shown === null) {
     return null;
   }
@@ -25,13 +25,13 @@ export function Members({ place }: { readonly place: PlaceOf<"start"> }) {
         </DangerButton>
       </RowSays>
     ),
+    tapped: { kind: "member_tapped", account: member.account },
   });
   const cards = [shown.filter(({ you }) => !you), shown.filter(({ you }) => you)];
   return (
     <Rows
       open={place.member?.account ?? null}
       folds={FOLDS}
-      tapped={(account) => happened({ kind: "member_tapped", account })}
       cards={cards.filter(({ length }) => length > 0).map((card) => card.map(row))}
     />
   );

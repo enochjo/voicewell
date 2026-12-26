@@ -196,8 +196,11 @@ export function Timeline({
           ),
           title: `${speaker} said this`,
         }))}
-        {drawn(rows.shown, timeline.shown, ({ voice, speaker, words, wait, givenToOther }) => ({
-          style: { border: givenToOther ? `2px solid ${BAD}` : `1px solid ${colourOf(speaker)}`, background: "#fff" },
+        {drawn(rows.shown, timeline.shown, ({ voice, speaker, words, wait, mismatch }) => ({
+          style: {
+            border: mismatch === null ? `1px solid ${colourOf(speaker)}` : `2px solid ${BAD}`,
+            background: "#fff",
+          },
           words: (
             <>
               <VoiceChip voice={voice} colour={colourOf(speaker)} />

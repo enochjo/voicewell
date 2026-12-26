@@ -53,14 +53,14 @@ export interface MemberShown extends Member {
   readonly ready: boolean;
 }
 
-export function membersShown({ member: open }: PlaceOf<"start">, signIn: SignInState): readonly MemberShown[] {
-  if (signIn.kind !== "signed_in" || signIn.group === null) {
-    return [];
+export function membersShown(place: PlaceOf<"start">, signIn: SignInState): readonly MemberShown[] | null {
+  if (place.open !== "members" || signIn.kind !== "signed_in" || signIn.group === null) {
+    return null;
   }
   const { id, name } = signIn.group;
   const members = membersOf(signIn, id);
   return members.map((member) => {
-    const ask = open?.account === member.account ? open.ask : null;
+    const ask = place.member?.account === member.account ? place.member.ask : null;
     return {
       ...member,
       line: member.you ? leavingDoes(name, members.length === 1) : removingDoes(member.name, name),

@@ -6,8 +6,9 @@ from pathlib import Path
 from voicewell.benchmark.machine import Machine
 from voicewell.benchmark.parts.part import Benchmark, Figures
 from voicewell.benchmark.run.conditions import prepared
-from voicewell.benchmark.run.folder import PlayedBy, RunFolder
+from voicewell.benchmark.run.folder import RunFolder
 from voicewell.benchmark.run.played import PlayedConfig, PlayedOn
+from voicewell.benchmark.run.results import RunResults
 from voicewell.benchmark.test_set import KeptTestSets
 
 __all__ = ["PlayedConfig", "PlayedOn", "RunFolder", "play"]
@@ -33,8 +34,8 @@ def play[Unfinished, F: Figures](
             began = machine.clock.now()
             played = ready.played()
             took = (machine.clock.now() - began).total_seconds()
-            folder.keep(identity, PlayedBy(began, took, code, config), played.results, played.viewer_file)
-            folder.compare(last, readied.total_seconds() + took, played.said)
+            results = RunResults(identity, config.name, config.shipped, began, took, code, played.conditions)
+            folder.keep(results, config.text, played, last, readied.total_seconds() + took)
     return folder
 
 

@@ -6,7 +6,7 @@ import { type MotionToken, MS_PER_SECOND, motionTime } from "./token_values";
 
 type Eases = "folding" | "gently" | "slowing" | "steady" | "growing" | "let-go" | "unrolling";
 
-export function timed(lasts: MotionToken, eases: Eases, waits: MotionToken | null = null): Timed {
+export function timed(lasts: MotionToken | number, eases: Eases, waits: MotionToken | null = null): Timed {
   return {
     plays: (element, keyframes, times = 1) =>
       element.animate(keyframes, {

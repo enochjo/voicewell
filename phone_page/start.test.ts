@@ -202,9 +202,10 @@ describe("A Group's Members", () => {
   const members = [me, bob, meInTheClub];
   const remove = ({ group, account }: Member, group_may_go = false) =>
     ({ kind: "remove_member", sign_in: samsSignIn, group, account, group_may_go }) as const;
+  const tapSeeMembers = { kind: "panel_tapped", opens: "members" } as const;
   const seen = (standing: Partial<AccountShown> = {}) =>
-    pageAfter(signedInAsSam({ members, ...standing }).page, { kind: "panel_tapped", opens: "members" }).page;
-  const membersOn = (page: WholePage) => membersShown(atStart(page), page.signIn);
+    pageAfter(signedInAsSam({ members, ...standing }).page, tapSeeMembers).page;
+  const membersOn = (page: WholePage) => membersShown(atStart(page), page.signIn) ?? [];
   const tapped = (page: WholePage, { account }: Member) => pageAfter(page, { kind: "member_tapped", account }).page;
   const removed = (page: WholePage, whose: Member) =>
     pageAfter(tapped(page, whose), { kind: "remove_member_tapped", member: whose });
@@ -217,13 +218,14 @@ describe("A Group's Members", () => {
     expect(membersOn(page)).toHaveLength(2);
     expect(bobs).toMatchObject({ ...bob, line: expect.stringContaining("Bob"), note: null, ready: true });
     expect(mine).toMatchObject({ ...me, line: something, note: null, ready: true });
-    expect(membersOn(samsPage())).toEqual([]);
+    expect(membersOn(pageAfter(page, tapSeeMembers).page)).toEqual([]);
     expect(atStart(tapped(page, bob)).member?.account).toBe(bob.account);
     expect(atStart(tapped(tapped(page, bob), bob)).member).toBeNull();
   });
 
   test("the last Member is told that leaving does more than it does for others, and only then may the Group go", () => {
-    const chosen = pageAfter(seen(), { kind: "group_chosen", group: bookClub }).page;
+    const shut = pageAfter(seen(), { kind: "group_chosen", group: bookClub }).page;
+    const chosen = pageAfter(shut, tapSeeMembers).page;
     const [others] = membersOn(seen({ members: [meInTheClub, member(2, 8, "Bob")], groups: [bookClub] }));
     const [last] = membersOn(chosen);
 

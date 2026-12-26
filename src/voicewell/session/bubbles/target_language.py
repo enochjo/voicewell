@@ -186,7 +186,9 @@ class BubblesIn:
 
     def _written(self, bubble: Bubble, *, still_open: bool) -> BubbleNow:
         source = self._source_language(bubble)
-        words = self._writing.for_a_reader(bubble.words, bubble.goes_on_from, source, still_open=still_open)
+        words = self._writing.for_a_reader(
+            bubble.words, goes_on_from=bubble.goes_on_from, language=source, still_open=still_open
+        )
         return self._in_words(bubble, source, words)
 
     def _as_said(self, bubble: Bubble) -> BubbleNow:

@@ -102,7 +102,10 @@ class Suppliers:
     def rentals(self) -> list[Rental]:
         return [json.loads(asked.content) for asked in self.asked if asked.url == "https://api.runpod.io/v2/pods"]
 
-    async def answer(self, request: httpx2.Request) -> httpx2.Response:
+    def transport(self) -> httpx2.MockTransport:
+        return httpx2.MockTransport(self._answer)
+
+    async def _answer(self, request: httpx2.Request) -> httpx2.Response:
         await request.aread()
         if request.method != "GET":
             self.asked.append(request)
@@ -254,11 +257,6 @@ def signed_with_the_public_key() -> str:
 
 def on_the_real_adapters(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> tuple[Voicewell, Suppliers]:
     suppliers = Suppliers()
-
-    async def answer(_transport: httpx2.AsyncHTTPTransport, request: httpx2.Request) -> httpx2.Response:
-        return await suppliers.answer(request)
-
-    monkeypatch.setattr(httpx2.AsyncHTTPTransport, "handle_async_request", answer)
     settings = {
         "RUNPOD_API_KEY": "runpod-key",
         "GOOGLE_CLIENT_ID": "voicewell-client",
@@ -276,7 +274,9 @@ def on_the_real_adapters(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> tup
     for name, value in settings.items():
         monkeypatch.setenv(name, value)
     v = Voicewell(tmp_path)
-    v.outside = replace(real_outside(), clock=v.clock, shelf=v.shelf, disk=tmp_path, phone_page=tmp_path)
+    v.outside = replace(
+        real_outside(suppliers.transport), clock=v.clock, shelf=v.shelf, disk=tmp_path, phone_page=tmp_path
+    )
     return v, suppliers
 
 
@@ -434,7 +434,7 @@ def test_google_may_change_its_keys_or_be_out_of_reach_for_a_while(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     v, suppliers = on_the_real_adapters(tmp_path, monkeypatch)
-    v.outside = replace(v.outside, google=GoogleAdapter("voicewell-client", v.clock))
+    v.outside = replace(v.outside, google=GoogleAdapter("voicewell-client", v.clock, suppliers.transport))
     old, new = signed(says_google()), signed(says_google(), NEW_KEY, "new")
 
     async def is_let_in(token: str) -> bool:

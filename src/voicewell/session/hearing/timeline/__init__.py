@@ -44,7 +44,7 @@ class Timeline:
 
     def left(self, phone: str, at: float) -> None:
         timed = self._phones[phone]
-        timed.left = True
+        timed.converter = None
         self._clock_match.left(phone, at)
         self._start_hearing_placed()
         run = self._next_run(phone)
@@ -56,7 +56,7 @@ class Timeline:
         self._let_go_once_heard(phone, timed)
 
     def sending(self, phone: str) -> bool:
-        return not self._phones[phone].left
+        return self._phones[phone].converter is not None
 
     def keeps_up(self, phone: str, at: float) -> bool:
         return self._clock_match.keeps_up(phone, at)
@@ -106,7 +106,7 @@ class Timeline:
         return run
 
     def _let_go_once_heard(self, phone: str, timed: "_TimedPhone") -> None:
-        if timed.left and not self.reached(phone, self.next_beat(phone)):
+        if not self.sending(phone) and not self.reached(phone, self.next_beat(phone)):
             timed.audio.let_go()
 
     def _start_hearing_placed(self) -> None:
@@ -182,12 +182,12 @@ class _NextRun:
 
 @dataclass
 class _TimedPhone:
-    converter: "_Converter"
+    converter: "_Converter | None"
     audio: _PhoneAudio = field(default_factory=_PhoneAudio)
-    left: bool = False
     next_run: _NextRun | None = None
 
     def add(self, samples: array[int]) -> None:
+        assert self.converter is not None, "a Recording that has ended hears nothing more"
         received = torch.frombuffer(samples, dtype=torch.int16) if samples else torch.zeros(0)
         self.audio.add(self.converter.convert(received.to(torch.float32) / 32768))
 

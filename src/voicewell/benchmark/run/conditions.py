@@ -3,8 +3,9 @@ from dataclasses import dataclass, replace
 
 from voicewell.benchmark.machine import Machine
 from voicewell.benchmark.machine.players import played_in_parallel
-from voicewell.benchmark.parts.metric import counted, scores_of
+from voicewell.benchmark.machine.said import counted
 from voicewell.benchmark.parts.part import Benchmark, Figures, ToPlay
+from voicewell.benchmark.run.results import KeptClip, KeptCondition
 from voicewell.benchmark.scoring import score
 from voicewell.benchmark.stored_outputs.transcripts import every_copied
 from voicewell.benchmark.test_set import Clip, KeptTestSets
@@ -18,7 +19,8 @@ _ABOUT_30_S = 33
 
 @dataclass(frozen=True)
 class PlayedRun:
-    results: Mapping[str, object]
+    conditions: tuple[KeptCondition, ...]
+    kept_besides: Mapping[str, object]
     viewer_file: ViewerFile
     said: tuple[str, ...]
 
@@ -42,7 +44,7 @@ class Prepared[Unfinished, F: Figures]:
         return f"{said}\nThis run is expected to take about {expected_s} s, over about 30 s: it plays anyway."
 
     def played(self) -> PlayedRun:
-        config, benchmark, how = self.run.config, self.benchmark, self.run.config.how_a_run_plays
+        benchmark, how = self.benchmark, self.run.config.how_a_run_plays
         playing = benchmark.playing(self.run)
         plays = {play.name: play for play in self.plays}
 
@@ -51,7 +53,7 @@ class Prepared[Unfinished, F: Figures]:
             told = await playing.play(play.clip, translator)
             scored = score(told, play.clip)
             figures = benchmark.figures(play.clip, told, scored)
-            return figures, viewed(play, told, scored, config.translation.time_limit_seconds)
+            return figures, viewed(play, told, scored)
 
         every = played_in_parallel(
             list(plays),
@@ -64,19 +66,15 @@ class Prepared[Unfinished, F: Figures]:
         by_condition: dict[str, list[F]] = {}
         for play, theirs in zip(self.plays, finished.figures, strict=True):
             by_condition.setdefault(play.condition, []).append(theirs)
-        results = {
-            "conditions": [
-                {"condition": name, "clips": [clip.written() for clip in clips], **benchmark.condition(clips)}
-                for name, clips in by_condition.items()
-            ],
-            **finished.kept_besides,
-        }
+        conditions = tuple(
+            KeptCondition(name, benchmark.condition(clips), tuple(KeptClip(clip.name, clip.scores) for clip in clips))
+            for name, clips in by_condition.items()
+        )
         clips = (self._with_figures(clip, theirs) for (_, clip), theirs in zip(every, finished.figures, strict=True))
-        return PlayedRun(results, ViewerFile(tuple(clips)), finished.said)
+        return PlayedRun(conditions, finished.kept_besides, ViewerFile(tuple(clips)), finished.said)
 
     def _with_figures(self, clip: ViewerClip, figures: F) -> ViewerClip:
-        scores = scores_of(figures.written())
-        shown = (metric.shown(scores) for metric in self.benchmark.metrics.every)
+        shown = (metric.shown(figures.scores) for metric in self.benchmark.metrics.every)
         return replace(clip, metrics=tuple(each for each in shown if each is not None), clauses=figures.clauses)
 
 

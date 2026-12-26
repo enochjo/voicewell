@@ -2,7 +2,7 @@ from dataclasses import dataclass
 from typing import Literal, NewType
 
 from voicewell.front_desk.database import AccountId, Database
-from voicewell.shared.desk_link import EnrolledVoice, KeepVoice, KeptVoice, VoiceChange, VoiceForgotten
+from voicewell.shared.desk_link import EnrolledVoice, ForgetVoice, KeepVoice, KeptVoice, VoiceChange, VoiceForgotten
 from voicewell.shared.wire import read_any_version, written
 
 __all__ = ["Group", "GroupId", "Groups", "VoiceInGroup"]
@@ -105,19 +105,26 @@ class Groups:
             known.append(VoiceInGroup(group, voice.id, voice.name, whose))
         return tuple(known)
 
-    def claim_voice(self, account: AccountId, group: GroupId, voice_id: str) -> None:
+    def claim_voice(self, group: GroupId, voice_id: str, *, by: AccountId) -> None:
         with self._database.changing() as tables:
-            tables.execute(
-                "INSERT INTO own_voices SELECT group_id, id, ? FROM voices WHERE group_id = ? AND id = ? "
-                "ON CONFLICT DO NOTHING",
-                (account, group, voice_id),
-            )
+            if by in self.members(group):
+                tables.execute(
+                    "INSERT INTO own_voices SELECT group_id, id, ? FROM voices WHERE group_id = ? AND id = ? "
+                    "ON CONFLICT DO NOTHING",
+                    (by, group, voice_id),
+                )
 
-    def disclaim_voice(self, account: AccountId, group: GroupId, voice_id: str) -> None:
+    def disclaim_voice(self, group: GroupId, voice_id: str, *, by: AccountId) -> None:
         with self._database.changing() as tables:
-            tables.execute(
-                "DELETE FROM own_voices WHERE account = ? AND group_id = ? AND id = ?", (account, group, voice_id)
-            )
+            if by in self.members(group):
+                tables.execute(
+                    "DELETE FROM own_voices WHERE account = ? AND group_id = ? AND id = ?", (by, group, voice_id)
+                )
+
+    def delete_voice(self, group: GroupId, voice_id: str, *, by: AccountId) -> None:
+        with self._database.changing():
+            if by in self.members(group):
+                self.change_voice(group, ForgetVoice(voice_id, version=None))
 
     def change_voice(self, group: GroupId, change: VoiceChange) -> KeptVoice | VoiceForgotten:
         with self._database.changing() as tables:

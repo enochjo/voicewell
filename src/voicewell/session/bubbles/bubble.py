@@ -124,7 +124,7 @@ class Bubble:
 
     def join(self, other: Self) -> None:
         self._lines = _in_order_said({**self._lines, **other._lines})
-        self._shown = self._marked_once(self._shown, other._shown)
+        self._shown = self._marked_once(self._shown, others=other._shown)
         self.open = self.open or other.open
         self.voice = next((line.voice for line in self._lines.values() if line.saved), None)
         self._asked = None
@@ -221,7 +221,7 @@ class Bubble:
         order = {line: number for number, line in enumerate(self._lines)}
         return sorted(clauses, key=lambda clause: (order[clause.words_at[0].line], clause.words_at[0].place))
 
-    def _marked_once(self, mine: list[ClauseNow], others: list[ClauseNow]) -> list[ClauseNow]:
+    def _marked_once(self, mine: list[ClauseNow], *, others: list[ClauseNow]) -> list[ClauseNow]:
         ours = {clause.words_at for clause in mine}
         joined: list[ClauseNow] = []
         for clause in self._in_order([*mine, *others]):

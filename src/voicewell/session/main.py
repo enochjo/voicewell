@@ -7,6 +7,7 @@ import uvicorn
 from starlette.applications import Starlette
 
 from voicewell.session import HowPlayed, Outside, Session, as_shipped
+from voicewell.session.bubbles import load_glotlid
 from voicewell.session.bubbles.punctuator import Punctuator
 from voicewell.session.bubbles.punctuator.adapter import GpuPunctuator
 from voicewell.session.bubbles.translator.adapter import HaikuTranslator
@@ -46,6 +47,7 @@ async def serve(order: SessionOrder, how: HowPlayed, listener: Listener, punctua
         clock,
         decoding=NothingRemembered(),
         punctuator=punctuator,
+        load_glotlid=load_glotlid,
     )
     session = Session(outside, order, how, NOBODY)
     over = asyncio.Event()

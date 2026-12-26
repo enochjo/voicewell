@@ -19,6 +19,8 @@
 
   --page: #fff;
   --bubble: #f1f2f5;
+  --panel: #f1f2f5;
+  --pill: #f1f2f5;
   --surface: #fff;
   --ink: #101114;
   --dim: #686c75;
@@ -297,7 +299,6 @@
   --motion-cue: 1.2s;
   --motion-wait: 2s;
   --motion-go: 0.17s;
-  --motion-glow: 2s;
   --motion-fade-in: 0.4s;
   --motion-nears: 0.0488s;
   --motion-dashes-wait: 0.25s;

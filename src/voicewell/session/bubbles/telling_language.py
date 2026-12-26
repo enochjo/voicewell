@@ -1,5 +1,5 @@
 import itertools
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from functools import cache
 from typing import Protocol
 
@@ -7,7 +7,7 @@ import regex
 
 from voicewell.shared.languages import LANGUAGES
 
-__all__ = ["GLOTLID", "LanguageTeller", "share_a_script"]
+__all__ = ["GLOTLID", "GlotLid", "LanguageTeller", "load_glotlid", "share_a_script"]
 
 
 GLOTLID = "cis-lmu/glotlid"
@@ -15,14 +15,14 @@ _GLOTLID_REVISION = "239893c93463dda1119e118891efe60ccf0062bf"
 _GLOTLID_FILE = "model_v4.bin"
 
 
-class _GlotLid(Protocol):
+class GlotLid(Protocol):
     def predict(self, text: str, most: int, /) -> tuple[Sequence[str], Sequence[float]]: ...
 
 
 class LanguageTeller:
-    def __init__(self, may_hear: frozenset[str], sure: float) -> None:
+    def __init__(self, may_hear: frozenset[str], sure: float, load_glotlid: Callable[[], GlotLid]) -> None:
         self._sure = sure
-        self._glotlid = _glotlid() if share_a_script(may_hear) else None
+        self._glotlid = load_glotlid() if share_a_script(may_hear) else None
 
     def language_of(self, text: str, source_languages: frozenset[str], last: str | None) -> str | None:
         runs = {code: len(_own_script_runs(code).findall(text)) for code in source_languages}
@@ -55,11 +55,11 @@ def share_a_script(codes: frozenset[str]) -> bool:
 
 
 @cache
-def _glotlid() -> _GlotLid:
+def load_glotlid() -> GlotLid:
     import fasttext
     from huggingface_hub import hf_hub_download
 
-    model: _GlotLid = fasttext.load_model(hf_hub_download(GLOTLID, _GLOTLID_FILE, revision=_GLOTLID_REVISION))
+    model: GlotLid = fasttext.load_model(hf_hub_download(GLOTLID, _GLOTLID_FILE, revision=_GLOTLID_REVISION))
     return model
 
 

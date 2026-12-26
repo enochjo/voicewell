@@ -1,16 +1,20 @@
-import type { YourSession } from "../world/front_desk_asks";
 import type { InvitationHappening } from "./happening";
 import type { Copying, Place } from "./place";
 import { startWaitedOn } from "./start_up";
 import { type Handlers, type Step, unchanged } from "./step";
 
 export const invitationHandlers: Handlers<InvitationHappening> = {
-  copy_link_tapped: (place, { link }) => ({ place, effects: [{ kind: "copy", text: link }] }),
+  copy_link_tapped: (place, { link }) => copyingLink(place, link),
   share_link_tapped: (place, { link }) => ({ place, effects: [{ kind: "share", link }] }),
+  link_not_shared: (place, { link }) => copyingLink(place, link),
   link_copied: (place) => toldOfCopying(place, "copied"),
   link_not_copied: (place) => toldOfCopying(place, "failed"),
   copied_over: (place) => ({ place: withCopying(place, null) ?? place, effects: [] }),
 };
+
+function copyingLink(place: Place, link: string): Step {
+  return { place, effects: [{ kind: "copy", text: link }] };
+}
 
 const COPYING_TOLD_FOR = 2;
 
@@ -36,11 +40,11 @@ interface InviteShown {
 }
 
 export function inviteShown(place: Place, pageAddress: string): InviteShown {
-  const known = sessionKnown(place);
-  const link = known === null ? null : linkWith(known.guest_key, pageAddress);
+  const guestKey = guestKeyKnown(place);
+  const link = guestKey === null ? null : linkWith(guestKey, pageAddress);
   const over = place.kind === "session_ended";
   return {
-    stands: known !== null || startWaitedOn(place),
+    stands: guestKey !== null || startWaitedOn(place),
     link,
     over,
     sends: over ? null : link,
@@ -48,14 +52,14 @@ export function inviteShown(place: Place, pageAddress: string): InviteShown {
   };
 }
 
-function sessionKnown(place: Place): YourSession | null {
+function guestKeyKnown(place: Place): string | null {
   if (place.kind === "start") {
     return null;
   }
   if (place.kind === "session_ended") {
-    return place.wasIn?.session ?? null;
+    return place.was.kind === "unseen" ? null : place.was.guestKey;
   }
-  return typeof place.session === "object" ? place.session : null;
+  return typeof place.session === "object" ? place.session.guest_key : null;
 }
 
 function linkWith(guestKey: string, pageAddress: string): string {
