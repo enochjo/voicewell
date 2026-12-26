@@ -25,6 +25,8 @@ def test_it_needs_what_is_not_there():
     pytest.exit("no iPhone", returncode=COULDNT_RUN)
 """
 
+_PASSES = "def test_it_passes():\n    pass\n"
+
 _FAILS = "def test_it_fails():\n    assert 1 == 2\n"
 
 _RUNS_ANOTHER = """
@@ -92,30 +94,42 @@ class Checkout:
         for file in ("pyproject.toml", ".gitignore", "vitest.config.ts", "package.json"):
             shutil.copy2(ROOT / file, top)
         (top / "node_modules").symlink_to(ROOT / "node_modules")
+        self._runner_has("_ON_A_MAC = False\n", instead_of='_ON_A_MAC = sys.platform == "darwin"\n')
         self._git("init", "--quiet")
         self._git("add", "pyproject.toml")
 
     def holds(self, file: str, *, body: str) -> None:
+        (self._top / file).parent.mkdir(parents=True, exist_ok=True)
         (self._top / file).write_text(body)
 
     def stops_the_stuck_after(self, *, seconds: int) -> None:
-        runner = self._top / "scripts/running_tests/check_runs.py"
-        body = runner.read_text()
-        assert body.count("_HANG_STOP_SECONDS = 10 * 60\n") == 1
-        runner.write_text(body.replace("_HANG_STOP_SECONDS = 10 * 60\n", f"_HANG_STOP_SECONDS = {seconds}\n"))
+        self._runner_has(f"_HANG_STOP_SECONDS = {seconds}\n", instead_of="_HANG_STOP_SECONDS = 10 * 60\n")
+
+    def is_on_a_mac(self) -> None:
+        self._runner_has("_ON_A_MAC = True\n", instead_of="_ON_A_MAC = False\n")
 
     def tested(self, *files: str) -> tuple[int, str]:
         return self._ran(["tests", *files], on_github="false")
 
+    def tested_with_the_rest_kept_here(self, *files: str) -> tuple[int, str]:
+        return self._ran(["tests", *files], on_github="false", VOICEWELL_TESTS_HERE="1")
+
     def all_tested(self, *, on_github: str) -> tuple[int, str]:
         return self._ran(["all"], on_github=on_github)
 
-    def _ran(self, asked: list[str], *, on_github: str) -> tuple[int, str]:
+    def _ran(self, asked: list[str], *, on_github: str, **settings: str) -> tuple[int, str]:
         alone = {name: value for name, value in os.environ.items() if not name.startswith("VOICEWELL_")}
         alone["GITHUB_ACTIONS"] = on_github
+        alone.update(settings)
         command = [sys.executable, "scripts/running_tests/check_runs.py", *asked]
         ran = subprocess.run(command, cwd=self._top, env=alone, capture_output=True, text=True, check=False)
         return ran.returncode, ran.stdout + ran.stderr
+
+    def _runner_has(self, line: str, *, instead_of: str) -> None:
+        runner = self._top / "scripts/running_tests/check_runs.py"
+        body = runner.read_text()
+        assert body.count(instead_of) == 1
+        runner.write_text(body.replace(instead_of, line))
 
     def _git(self, *words: str) -> None:
         subprocess.run(["git", *words], cwd=self._top, check=True)
@@ -206,6 +220,19 @@ def test_only_github_runs_all_the_tests(checkout: Checkout) -> None:
 
     assert checkout.all_tested(on_github="false")[0] == 2
     assert checkout.all_tested(on_github="true")[0] == 1
+
+
+def test_a_mac_runs_only_what_needs_the_simulated_iphone_unless_told_to_keep_the_rest(checkout: Checkout) -> None:
+    on_the_iphone = "src/voicewell/test_faked_voicewell.py"
+    checkout.holds("test_one.py", body=_PASSES)
+    checkout.holds(on_the_iphone, body=_PASSES)
+    assert checkout.tested("test_one.py")[0] == 0
+
+    checkout.is_on_a_mac()
+    assert checkout.tested("test_one.py")[0] == 2
+    assert checkout.tested(on_the_iphone, "test_one.py")[0] == 2
+    assert checkout.tested(on_the_iphone)[0] == 0
+    assert checkout.tested_with_the_rest_kept_here("test_one.py")[0] == 0
 
 
 def test_vitest_refuses_a_run_that_did_not_come_through_the_runner() -> None:

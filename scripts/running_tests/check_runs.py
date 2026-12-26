@@ -19,6 +19,8 @@ _HANG_STOP_SECONDS = 10 * 60
 _STOP_GRACE_SECONDS = 30
 
 _ON_THE_IPHONE = "src/voicewell/test_faked_voicewell.py"
+_ON_A_MAC = sys.platform == "darwin"
+_KEPT_HERE_SETTING = "VOICEWELL_TESTS_HERE"
 
 _VITEST = str(ROOT / "node_modules/.bin/vitest")
 
@@ -132,6 +134,16 @@ def _what_can_be_named(files: list[str]) -> str:
     )
 
 
+def _refuse_what_belongs_in_the_cloud(picks: dict[str, Picked]) -> None:
+    elsewhere = [file for file in picks if file != _ON_THE_IPHONE]
+    if elsewhere and _ON_A_MAC and not os.environ.get(_KEPT_HERE_SETTING):
+        raise Refused(
+            f"On a Mac, only tests on the simulated iPhone run. These don't need it: {', '.join(elsewhere)}.\n"
+            "Commit and push what the task needs, then hand it to the cloud: scripts/cloud <brief file>\n"
+            f"If the task itself needs this Mac, put {_KEPT_HERE_SETTING}=1 before the command."
+        )
+
+
 def _run(picks: dict[str, Picked]) -> int:
     started = _seconds()
     outcomes = {}
@@ -241,6 +253,7 @@ if __name__ == "__main__":
             with a_run(started_as()):
                 try:
                     picks = _picked(names)
+                    _refuse_what_belongs_in_the_cloud(picks)
                 except Refused as refused:
                     print(refused, file=sys.stderr)
                     sys.exit(2)
