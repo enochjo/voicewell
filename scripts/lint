@@ -1,10 +1,6 @@
-#!/usr/bin/env -S uv run --locked --quiet python
-import sys
-from pathlib import Path
-
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-
-from lint.run import main
-
-if __name__ == "__main__":
-    sys.exit(main())
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+source scripts/shared_shell/entry.sh
+match_lock_files
+uv run --locked python -m lint.run

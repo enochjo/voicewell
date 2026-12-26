@@ -7,7 +7,7 @@ from datetime import timedelta
 from decimal import Decimal
 from pathlib import Path
 
-from voicewell.benchmark.mac import Mac, Stopped
+from voicewell.benchmark.machine import Machine, Stopped
 from voicewell.benchmark.stored_outputs.on_shelf import StoredModelOutputsOnShelf
 from voicewell.benchmark.stored_outputs.on_the_gpu import HearingOrder
 from voicewell.benchmark.test_set import Clip
@@ -43,34 +43,36 @@ _CLIPS_PER_GPU = (LONGEST_RUN - _START) // _EACH_CLIP_AT_WORST
 _ENDING = timedelta(minutes=5)
 
 
-def hear_on_gpus(mac: Mac, clips: Sequence[Clip], shipped: Config, gpus: Gpus, secrets: Mapping[str, str]) -> str:
-    with mac.turn("scripts/bench make-stored-model-outputs"):
+def hear_on_gpus(
+    machine: Machine, clips: Sequence[Clip], shipped: Config, gpus: Gpus, secrets: Mapping[str, str]
+) -> str:
+    with machine.turn("scripts/bench make-stored-model-outputs"):
         if hearing := asyncio.run(_hearing(gpus)):
-            return _under_way(hearing, mac.clock)
-        replaying = StoredModelOutputsOnShelf(mac).replaying(clips, shipped)
+            return _under_way(hearing, machine.clock)
+        replaying = StoredModelOutputsOnShelf(machine).replaying(clips, shipped)
         to_hear = [clip for clip in clips if clip.name not in replaying]
         if not to_hear:
             return "Every Clip already has Stored model outputs that replay, so no GPU was rented."
-        return _rented_for(to_hear, mac, gpus, secrets)
+        return _rented_for(to_hear, machine, gpus, secrets)
 
 
-def _rented_for(to_hear: Sequence[Clip], mac: Mac, gpus: Gpus, secrets: Mapping[str, str]) -> str:
-    rental = mac.new_folder(mac.benchmark_folder / _RENTALS, f"{mac.clock.now():%Y-%m-%d-%H%M%S}").name
+def _rented_for(to_hear: Sequence[Clip], machine: Machine, gpus: Gpus, secrets: Mapping[str, str]) -> str:
+    rental = machine.new_folder(machine.benchmark_folder / _RENTALS, f"{machine.clock.now():%Y-%m-%d-%H%M%S}").name
     folder = f"{_RENTALS}/{rental}/"
-    mac.shelf.put(f"{folder}{_CODE}", packed_code())
+    machine.shelf.put(f"{folder}{_CODE}", packed_code())
     rented: list[tuple[RentedGpu, int]] = []
     for number, share in enumerate(_shares(to_hear), start=1):
-        ends_by = mac.clock.now() + LONGEST_RUN - _ENDING
+        ends_by = machine.clock.now() + LONGEST_RUN - _ENDING
         order = HearingOrder(share[0].source_languages[0], json.dumps([clip.name for clip in share]), ends_by)
         environment = {
             **secrets,
             **as_environment(order),
-            "RENTAL_FOLDER": mac.shelf.address(folder),
+            "RENTAL_FOLDER": machine.shelf.address(folder),
             "RENTAL_LOG": f"gpu-{number}.log",
             "HEARING_STOPPED_AT": str(math.floor(ends_by.timestamp())),
         }
         name = f"{_OURS}{rental}-{number}"
-        match asyncio.run(_rented(gpus, mac.clock, name, environment)):
+        match asyncio.run(_rented(gpus, machine.clock, name, environment)):
             case RentedGpu() as gpu:
                 rented.append((gpu, len(share)))
             case NoGpu(why):

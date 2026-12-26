@@ -8,8 +8,8 @@ from pathlib import Path
 import numpy as np
 import numpy.typing as npt
 
-from voicewell.benchmark.mac import Mac, Stopped
-from voicewell.benchmark.mac.remembered import Remembered, written_whole
+from voicewell.benchmark.machine import Machine, Stopped
+from voicewell.benchmark.machine.remembered import Remembered, written_whole
 from voicewell.benchmark.stored_outputs.replay import (
     FORMAT,
     Replay,
@@ -57,8 +57,8 @@ def hear(shelf: HomeShelf, clip: Clip, listener: Listener) -> None:
 
 
 class _KeptDecoding:
-    def __init__(self, mac: Mac) -> None:
-        self._kept = Remembered(mac.remembered_decoding, "decoded", "key", "words", bytes)
+    def __init__(self, machine: Machine) -> None:
+        self._kept = Remembered(machine.remembered_decoding, "decoded", "key", "words", bytes)
 
     def words(self, key: Callable[[], str], decode: Callable[[], list[DecodedWord]]) -> list[DecodedWord]:
         asked = key()
@@ -70,9 +70,9 @@ class _KeptDecoding:
 
 
 class StoredModelOutputsOnShelf:
-    def __init__(self, mac: Mac) -> None:
-        self._mac = mac
-        self._decoding = _KeptDecoding(mac)
+    def __init__(self, machine: Machine) -> None:
+        self._machine = machine
+        self._decoding = _KeptDecoding(machine)
 
     def copy_every(self, clips: Sequence[Clip]) -> None:
         self._copy(clips)
@@ -111,16 +111,16 @@ class StoredModelOutputsOnShelf:
     def _copy(self, clips: Sequence[Clip]) -> None:
         for clip in clips:
             way = _way(clip, _heard_with_today())
-            for name, at in self._mac.shelf.kept_at(way).items():
+            for name, at in self._machine.shelf.kept_at(way).items():
                 if not name.endswith(_HEARD_ON):
                     continue
                 kept = name.removesuffix(_HEARD_ON)
                 copy = self._folder(clip) / f"{at.astimezone(UTC):%Y%m%dT%H%M%S%f}-{kept.removeprefix(way)}{_OUTPUTS}"
                 if not copy.exists():
-                    written_whole(copy, self._mac.shelf.get(f"{kept}{_OUTPUTS}"))
+                    written_whole(copy, self._machine.shelf.get(f"{kept}{_OUTPUTS}"))
 
     def _folder(self, clip: Clip) -> Path:
-        return self._mac.stored_outputs / _way(clip, _heard_with_today()).removeprefix(_STORED_OUTPUTS)
+        return self._machine.stored_outputs / _way(clip, _heard_with_today()).removeprefix(_STORED_OUTPUTS)
 
 
 async def _played(

@@ -3,7 +3,7 @@ from pathlib import Path
 
 import pytest
 
-from voicewell.benchmark.mac import Stopped
+from voicewell.benchmark.machine import Stopped
 from voicewell.test_benchmark.test_runs import CLAUSES, MEETING, PLAIN, SPLIT, TO_KOREAN, heard
 
 MEMORY_MB = 740

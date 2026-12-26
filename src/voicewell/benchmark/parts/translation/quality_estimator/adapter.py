@@ -4,7 +4,7 @@ import torch
 from huggingface_hub import snapshot_download
 from transformers import AutoTokenizer, MT5ForConditionalGeneration
 
-from voicewell.benchmark.mac import Stopped
+from voicewell.benchmark.machine import Stopped
 
 _MODEL = "google/metricx-24-hybrid-large-v2p6-bfloat16"
 _MODEL_REVISION = "febb720e29a059df2e8af3ffd71dcdc9e0a24910"
@@ -45,7 +45,7 @@ def _load() -> _Estimate:
     except (OSError, ValueError, RuntimeError) as failed:
         raise Stopped(
             f"The Quality estimate model couldn't be downloaded or loaded ({type(failed).__name__}): check the "
-            "Mac is online and has 3 GB free, then run scripts/bench translation again."
+            "machine is online and has 3 GB free, then run scripts/bench translation again."
         ) from failed
     device = torch.device("mps")
     model.to(device).eval()

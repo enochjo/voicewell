@@ -3,7 +3,7 @@ from collections.abc import Awaitable, Callable, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Literal, Protocol
 
-from voicewell.benchmark.mac import Mac
+from voicewell.benchmark.machine import Machine
 from voicewell.benchmark.parts.metric import Metric
 from voicewell.benchmark.scoring import ClipScore
 from voicewell.benchmark.stored_outputs.on_shelf import StoredModelOutputsOnShelf
@@ -79,7 +79,7 @@ class Figures(Protocol):
 
 @dataclass(frozen=True)
 class ToPlay:
-    mac: Mac
+    machine: Machine
     clips: tuple[Clip, ...]
     stored_outputs: StoredModelOutputsOnShelf
     transcripts: Transcripts

@@ -8,8 +8,8 @@ dependencies = []
 [project.scripts]
 front-desk = "voicewell.front_desk.main:main"
 desk = "voicewell.front_desk.command:main"
-on-the-mac = "voicewell.on_the_mac.main:main"
-picture = "voicewell.on_the_mac.command:main"
+run-faked = "voicewell.faked_voicewell.main:main"
+picture = "voicewell.faked_voicewell.command:main"
 bench = "voicewell.benchmark.command:main"
 gpus = "voicewell.gpus.command:main"
 
@@ -109,9 +109,6 @@ torchaudio = [
 [tool.ruff]
 extend = "lint/ruff.toml"
 
-[tool.voicewell.memory]
-budget-mb = 4000
-
 [tool.pytest.ini_options]
 pythonpath = ["scripts/running_tests"]
 testpaths = ["src"]
@@ -127,12 +124,12 @@ interfaces = [
     "voicewell.front_desk.*",
     "voicewell.session.*",
     "voicewell.shared.*",
-    "voicewell.on_the_mac.*",
+    "voicewell.faked_voicewell.*",
     "voicewell.**.command",
     "voicewell.front_desk.website.asks",
     "voicewell.session.phones.messages",
     "voicewell.shared.desk_link.*",
-    "voicewell.benchmark.mac",
+    "voicewell.benchmark.machine",
     "voicewell.benchmark.run",
     "voicewell.benchmark.test_set",
     "voicewell.benchmark.stored_outputs.on_the_gpu",
@@ -153,7 +150,7 @@ protected_modules = ["voicewell.**.adapter"]
 allowed_importers = [
     "voicewell.*.main",
     "voicewell.*.command",
-    "voicewell.on_the_mac.served",
+    "voicewell.faked_voicewell.served",
     "voicewell.benchmark.stored_outputs.on_the_gpu",
     "voicewell.front_desk.trials",
     "voicewell.test_front_desk",
@@ -161,12 +158,12 @@ allowed_importers = [
 ]
 
 [[tool.importlinter.contracts]]
-name = "Only an adapter or what runs on the Mac runs a command or opens a socket"
+name = "Only an adapter or the faked Voicewell runs a command or opens a socket"
 type = "protected"
 protected_modules = ["subprocess", "socket"]
 allowed_importers = [
     "voicewell.**.adapter",
-    "voicewell.on_the_mac.*",
+    "voicewell.faked_voicewell.*",
     "voicewell.benchmark.command",
     "voicewell.test_benchmark",
 ]
@@ -195,7 +192,7 @@ type = "forbidden"
 source_modules = ["voicewell.front_desk.main", "voicewell.front_desk.command", "voicewell.session.main"]
 forbidden_modules = [
     "voicewell.played_table",
-    "voicewell.on_the_mac",
+    "voicewell.faked_voicewell",
     "voicewell.front_desk.faked",
     "voicewell.front_desk.trials",
     "voicewell.shared.locks",

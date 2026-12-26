@@ -7,7 +7,7 @@ from pathlib import Path
 
 from starlette.applications import Starlette
 
-from voicewell.benchmark.mac import Stopped
+from voicewell.benchmark.machine import Stopped
 from voicewell.benchmark.parts import metrics_of
 from voicewell.benchmark.parts.part import Identity, Metrics
 from voicewell.benchmark.run import comparison

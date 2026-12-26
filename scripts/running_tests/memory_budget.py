@@ -6,7 +6,6 @@ import re
 import subprocess
 import sys
 import time
-import tomllib
 from collections.abc import Iterator
 from contextlib import ExitStack, contextmanager
 from dataclasses import dataclass
@@ -19,10 +18,10 @@ from checkout import ROOT
 from voicewell.shared.clock.adapter import SystemClock
 from voicewell.shared.locks import holding, is_held, waiting
 
-BUDGET_MB: int = tomllib.loads((ROOT / "pyproject.toml").read_text())["tool"]["voicewell"]["memory"]["budget-mb"]
+BUDGET_MB = os.sysconf("SC_PHYS_PAGES") * os.sysconf("SC_PAGE_SIZE") // 2 // 1_000_000
 
-MAC_LEDGER = Path("/tmp/voicewell-memory-budget")
-LEDGER_LOCK = MAC_LEDGER / "ledger.lock"
+MACHINE_LEDGER = Path("/tmp/voicewell-memory-budget")
+LEDGER_LOCK = MACHINE_LEDGER / "ledger.lock"
 RUN_SETTING = "VOICEWELL_RUN"
 LOOK_AGAIN_SECONDS = 0.5
 
@@ -41,24 +40,23 @@ class Held(TypedDict):
 
 @dataclass
 class Reservation:
-    _entry: Path | None
+    _entry: Path
     _run: int
 
     def grown(self, megabytes: int) -> None:
         with waiting(seconds) as waits_for:
             while not self._grown_if_fits(megabytes):
-                waits_for(f"the Mac's memory, held by {self._other_holders()}")
+                waits_for(f"the machine's memory, held by {self._other_holders()}")
                 time.sleep(LOOK_AGAIN_SECONDS)
 
     def _other_holders(self) -> str:
-        assert self._entry is not None
         with holding(LEDGER_LOCK):
             live = _live(self._entry.parent)
         runs = {(held["run"], held["checkout"]) for held in live if held["holds"] > 0 and held["run"] != self._run}
         return " and ".join(f"run {run} in {checkout}" for run, checkout in sorted(runs)) or "a run that has ended"
 
     def _grown_if_fits(self, megabytes: int) -> bool:
-        if self._entry is None or megabytes == 0:
+        if megabytes == 0:
             return True
         with holding(LEDGER_LOCK):
             live = _live(self._entry.parent)
@@ -73,12 +71,9 @@ class Reservation:
 
 @contextmanager
 def a_run(command: str) -> Iterator[Reservation]:
-    if sys.platform != "darwin":
-        yield Reservation(None, 0)
-        return
-    MAC_LEDGER.mkdir(parents=True, exist_ok=True)
+    MACHINE_LEDGER.mkdir(parents=True, exist_ok=True)
     with ExitStack() as stack, holding(LEDGER_LOCK):
-        live = _live(MAC_LEDGER)
+        live = _live(MACHINE_LEDGER)
         joined = os.environ.get(RUN_SETTING, "")
         starts_run = not any(str(held["run"]) == joined for held in live)
         named = os.getpid() if starts_run else int(joined)
@@ -89,7 +84,7 @@ def a_run(command: str) -> Iterator[Reservation]:
                         f"This run is refused: run {held['run']} in {ROOT} is already running or waiting from "
                         f"this checkout ({held['command']}). Wait for it to end, or stop it."
                     )
-        entry = MAC_LEDGER / f"{os.getpid()}-{round(seconds() * 1_000_000_000)}.json"
+        entry = MACHINE_LEDGER / f"{os.getpid()}-{round(seconds() * 1_000_000_000)}.json"
         stack.enter_context(holding(entry))
         record = {"run": named, "checkout": str(ROOT), "command": command, "holds": 0, "starts_run": starts_run}
         entry.write_text(json.dumps(record))
@@ -121,7 +116,7 @@ _run = ExitStack()
 
 
 def pytest_cmdline_main(config: pytest.Config) -> int | None:
-    if sys.platform != "darwin" or RUN_SETTING in os.environ:
+    if RUN_SETTING in os.environ:
         return None
     print("Tests run only by name, through scripts/test, which says what can be named.", file=sys.stderr)
     return 4

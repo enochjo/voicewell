@@ -19,7 +19,7 @@ type _FromPlayer[T] = (
     | tuple[Literal["failed"], BaseException]
 )
 type _Player[T] = Connection[_ToPlayer, _FromPlayer[T]]
-type _Mac[T] = Connection[_FromPlayer[T], _ToPlayer]
+type _Parent[T] = Connection[_FromPlayer[T], _ToPlayer]
 
 
 def played_in_parallel[T](
@@ -122,8 +122,8 @@ class _Serving[T]:
             self._finished.set_exception(failure)
 
 
-def _player[T](mac: _Mac[T], each_at_once: int, play: _Play[T]) -> None:
-    asking = _AskingTheMac(mac)
+def _player[T](parent: _Parent[T], each_at_once: int, play: _Play[T]) -> None:
+    asking = _AskingTheParent(parent)
 
     def played(name: str) -> None:
         asking.said(("played", name, asyncio.run(play(name, asking), loop_factory=SettlingLoop)))
@@ -133,16 +133,16 @@ def _player[T](mac: _Mac[T], each_at_once: int, play: _Play[T]) -> None:
             asking.said(("failed", failure))
 
     with ThreadPoolExecutor(each_at_once) as names:
-        while (said := mac.recv()) is not None:
+        while (said := parent.recv()) is not None:
             if isinstance(said, str):
                 names.submit(played, said).add_done_callback(tell_if_failed)
             else:
                 asking.answered(*said)
 
 
-class _AskingTheMac[T]:
-    def __init__(self, mac: _Mac[T]) -> None:
-        self._mac = mac
+class _AskingTheParent[T]:
+    def __init__(self, parent: _Parent[T]) -> None:
+        self._parent = parent
         self._numbers = itertools.count()
         self._waiting: dict[int, Future[Translation | None]] = {}
         self._saying = threading.Lock()
@@ -152,12 +152,12 @@ class _AskingTheMac[T]:
         with self._saying:
             number = next(self._numbers)
             self._waiting[number] = answered
-            self._mac.send(("translate", number, request))
+            self._parent.send(("translate", number, request))
         return await asyncio.wrap_future(answered)
 
     def said(self, saying: _FromPlayer[T]) -> None:
         with self._saying:
-            self._mac.send(saying)
+            self._parent.send(saying)
 
     def answered(self, number: int, answer: Translation | None) -> None:
         asked = self._waiting.pop(number)

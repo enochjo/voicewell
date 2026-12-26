@@ -1,7 +1,7 @@
 import argparse
 import asyncio
 
-from voicewell.on_the_mac.served import served
+from voicewell.faked_voicewell.served import served
 
 CONVERSATION = (
     ("Ann", "Good morning everyone, shall we start?"),
@@ -12,7 +12,7 @@ CONVERSATION = (
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(prog="scripts/run-on-the-mac", description="Voicewell, all outside it faked.")
+    parser = argparse.ArgumentParser(prog="scripts/run-faked", description="Voicewell, all outside it faked.")
     parser.add_argument("--port", type=int, default=8080, help="the port to serve it at, 0 for any that is free")
     words = parser.parse_args()
     try:

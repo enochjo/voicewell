@@ -1,8 +1,8 @@
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, replace
 
-from voicewell.benchmark.mac import Mac
-from voicewell.benchmark.mac.players import played_in_parallel
+from voicewell.benchmark.machine import Machine
+from voicewell.benchmark.machine.players import played_in_parallel
 from voicewell.benchmark.parts.metric import counted, scores_of
 from voicewell.benchmark.parts.part import Benchmark, Figures, ToPlay
 from voicewell.benchmark.scoring import score
@@ -77,11 +77,13 @@ class Prepared[F: Figures]:
         return replace(clip, metrics=tuple(each for each in shown if each is not None), clauses=figures.clauses)
 
 
-def prepared[F: Figures](mac: Mac, test_sets: KeptTestSets, benchmark: Benchmark[F], config: Config) -> Prepared[F]:
+def prepared[F: Figures](
+    machine: Machine, test_sets: KeptTestSets, benchmark: Benchmark[F], config: Config
+) -> Prepared[F]:
     clips = test_sets.clips(benchmark.metrics.identity.source)
-    stored_outputs = StoredModelOutputsOnShelf(mac)
+    stored_outputs = StoredModelOutputsOnShelf(machine)
     stored_outputs.copy_every(clips)
-    run = ToPlay(mac, clips, stored_outputs, Transcripts(mac, stored_outputs), config)
+    run = ToPlay(machine, clips, stored_outputs, Transcripts(machine, stored_outputs), config)
     return Prepared(benchmark, run, _in_every_condition(clips))
 
 

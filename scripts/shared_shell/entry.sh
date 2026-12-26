@@ -66,7 +66,8 @@ may_install() {
 installing through the link would replace the other checkout's. Remove the link (rm node_modules) and run this again;
 it installs this checkout's own in seconds."
   fi
-  command -v uv >/dev/null 2>&1 || entry_misses uv
+  PATH+=":$HOME/.local/bin"
+  command -v uv >/dev/null 2>&1 || entry_misses uv "curl -LsSf https://astral.sh/uv/install.sh | sh"
 }
 
 entry_refuses() {
@@ -75,5 +76,16 @@ entry_refuses() {
 }
 
 entry_misses() {
-  entry_refuses "$1 is missing: run scripts/set-up, which installs it, then run this again."
+  entry_refuses "$1 is missing. Install it, then run this again:
+  $2"
 }
+
+hooks_are_on() { [[ $(git config core.hooksPath) == *scripts/git-hooks ]]; }
+
+switch_hooks_on() {
+  local said
+  hooks_are_on || said=$(git config core.hooksPath scripts/git-hooks 2>&1) || { sleep 1; hooks_are_on; } \
+    || entry_refuses "The Git hooks can't be switched on: $said"
+}
+
+switch_hooks_on

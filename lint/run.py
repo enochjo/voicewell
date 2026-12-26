@@ -1,6 +1,7 @@
 import os
 import re
 import subprocess
+import sys
 from collections.abc import Iterator
 from concurrent.futures import ThreadPoolExecutor
 from itertools import chain
@@ -91,3 +92,7 @@ def _said(command: list[str]) -> list[str]:
     ran = subprocess.run(command, cwd=_TOP, env=settings, capture_output=True, text=True, check=False)
     lines = _COLOUR.sub("", ran.stdout + ran.stderr).splitlines()
     return [f"{Path(command[0]).name}: {line}" for line in lines if line.strip()] if ran.returncode else []
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -7,7 +7,7 @@ usage() {
 Usage: scripts/merge <pull request number>
 
 Merges a pull request only once GitHub's checks are green on its latest commit.
-It runs nothing on this Mac, and starts no new run on GitHub.
+It runs nothing on this machine, and starts no new run on GitHub.
 
   1. It waits for GitHub's checks on the branch's latest commit, if they are still running.
   2. If a check is red, it refuses, saying which check failed and where to read it.
@@ -30,7 +30,8 @@ case "${1:-}" in
 esac
 pr=$1
 source scripts/shared_shell/entry.sh
-command -v gh >/dev/null 2>&1 || entry_misses "gh, GitHub's command line,"
+command -v gh >/dev/null 2>&1 || entry_misses "gh, GitHub's command line," \
+  "brew install gh, or as https://github.com/cli/cli#installation says for this machine"
 match_lock_files
 
 refuse() { printf '\nRefused: %s\n' "$1" >&2; exit 1; }

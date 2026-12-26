@@ -7,7 +7,7 @@ import numpy as np
 import numpy.typing as npt
 
 from voicewell.benchmark.fitting.examples import LocalSpeakerExample, TrainingExamples
-from voicewell.benchmark.mac import Stopped
+from voicewell.benchmark.machine import Stopped
 from voicewell.benchmark.scoring.alignment import COLLAR_SECONDS, scored_text
 from voicewell.benchmark.test_set import Word
 from voicewell.session.transcript import Scorers, VoiceDecisionNumbers

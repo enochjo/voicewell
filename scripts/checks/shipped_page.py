@@ -3,10 +3,10 @@ import sys
 
 from checkout import ROOT
 
-from voicewell.on_the_mac.served import GOOGLES_SCRIPT
+from voicewell.faked_voicewell.served import GOOGLES_SCRIPT
 
 BUILT = ROOT / "phone_page/dist"
-FAKES = ROOT / "src/voicewell/on_the_mac"
+FAKES = ROOT / "src/voicewell/faked_voicewell"
 MARKS = (b"/faked/", b"a fake Google", b"createOscillator")
 
 

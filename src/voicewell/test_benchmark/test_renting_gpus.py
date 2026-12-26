@@ -10,7 +10,7 @@ from pathlib import Path
 import pytest
 
 from voicewell.benchmark.command import bench
-from voicewell.benchmark.mac import Stopped
+from voicewell.benchmark.machine import Stopped
 from voicewell.gpus import SESSIONS
 from voicewell.gpus.runpod.fake import A_CARD, Trouble
 from voicewell.test_benchmark.test_runs import Owner, Tiny, clips_of, heard, silent
@@ -89,12 +89,12 @@ class TestRentingGpus:
         owner.runpod.meets(lambda _ask: None)
         assert len(owner.rents()) == 3
 
-    def test_it_waits_for_a_run_already_playing_as_two_at_once_make_the_mac_swap(self, tmp_path: Path) -> None:
+    def test_it_waits_for_a_run_already_playing_as_two_at_once_make_the_machine_swap(self, tmp_path: Path) -> None:
         owner = heard(tmp_path, *silents(2))
         playing, done = threading.Event(), threading.Event()
 
         def a_run() -> bool:
-            with owner.mac.turn("another run"):
+            with owner.machine.turn("another run"):
                 playing.set()
                 return done.wait(1)
 

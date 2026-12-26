@@ -5,7 +5,7 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from voicewell.benchmark.mac.players import played_in_parallel
+from voicewell.benchmark.machine.players import played_in_parallel
 from voicewell.benchmark.stored_outputs.on_shelf import NothingTranslated
 from voicewell.benchmark.stored_outputs.transcripts import Transcripts
 from voicewell.benchmark.test_set import Clip, Turn, Word

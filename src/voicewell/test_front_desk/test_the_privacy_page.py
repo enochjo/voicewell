@@ -2,7 +2,7 @@ import asyncio
 
 import httpx2
 
-from voicewell.on_the_mac.served import served
+from voicewell.faked_voicewell.served import served
 
 
 async def _read_by_a_stranger() -> httpx2.Response:

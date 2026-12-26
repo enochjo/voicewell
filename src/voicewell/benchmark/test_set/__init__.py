@@ -8,8 +8,8 @@ import numpy as np
 import numpy.typing as npt
 import soundfile
 
-from voicewell.benchmark.mac import Stopped
-from voicewell.benchmark.mac.remembered import written_whole
+from voicewell.benchmark.machine import Stopped
+from voicewell.benchmark.machine.remembered import written_whole
 from voicewell.played_table import SimulatedPhone
 from voicewell.shared.home_shelf import HomeShelf
 from voicewell.shared.languages import LANGUAGES

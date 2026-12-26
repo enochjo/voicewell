@@ -14,7 +14,7 @@ class Stopped(Exception):
 
 
 @dataclass(frozen=True)
-class Mac:
+class Machine:
     shelf: HomeShelf
     benchmark_folder: Path
     clock: Clock

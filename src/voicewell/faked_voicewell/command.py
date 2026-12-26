@@ -2,10 +2,10 @@ import argparse
 from functools import partial
 from typing import get_args
 
-from voicewell.on_the_mac.iphone import FromTheTab, IPhone, on_the_iphone
-from voicewell.on_the_mac.moments import MOMENTS, pictured
-from voicewell.on_the_mac.sessions import PICTURES as SESSION_PICTURES
-from voicewell.on_the_mac.sessions import SESSIONS, played
+from voicewell.faked_voicewell.iphone import FromTheTab, IPhone, on_the_iphone
+from voicewell.faked_voicewell.moments import MOMENTS, pictured
+from voicewell.faked_voicewell.sessions import PICTURES as SESSION_PICTURES
+from voicewell.faked_voicewell.sessions import SESSIONS, played
 
 
 def main() -> None:

@@ -3,10 +3,10 @@ from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from voicewell.on_the_mac.iphone import SHOWS_WITHIN, IPhone
-from voicewell.on_the_mac.moments import ANN, GROUP, KOREAN, copies_key, opens, signs_in
-from voicewell.on_the_mac.served import ServedVoicewell, served
-from voicewell.on_the_mac.someone import InSession
+from voicewell.faked_voicewell.iphone import SHOWS_WITHIN, IPhone
+from voicewell.faked_voicewell.moments import ANN, GROUP, KOREAN, copies_key, opens, signs_in
+from voicewell.faked_voicewell.served import ServedVoicewell, served
+from voicewell.faked_voicewell.someone import InSession
 
 PICTURES = Path("phone_page/pictures/session")
 GPU_GONE_WITHIN = 30

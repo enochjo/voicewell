@@ -3,7 +3,7 @@ from dataclasses import asdict
 
 from voicewell.benchmark.fitting.examples import training_examples
 from voicewell.benchmark.fitting.fit import choices_of, fitted
-from voicewell.benchmark.mac import Stopped
+from voicewell.benchmark.machine import Stopped
 from voicewell.benchmark.stored_outputs.transcripts import Transcripts
 from voicewell.benchmark.test_set import Clip
 from voicewell.session.config import Config

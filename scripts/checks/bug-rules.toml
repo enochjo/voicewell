@@ -5,5 +5,5 @@ select = ["B", "E7", "E9", "F", "LOG", "PLE", "TID251"]
 extend-select = []
 
 [lint.flake8-tidy-imports.banned-api]
-"urllib.request".msg = "Only an adapter, or what runs on the Mac, fetches a URL"
-"http.client".msg = "Only an adapter, or what runs on the Mac, fetches a URL"
+"urllib.request".msg = "Only an adapter, or the faked Voicewell, fetches a URL"
+"http.client".msg = "Only an adapter, or the faked Voicewell, fetches a URL"

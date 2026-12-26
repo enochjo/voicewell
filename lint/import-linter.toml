@@ -13,8 +13,8 @@ type = "layers"
 containers = ["voicewell"]
 exhaustive = true
 layers = [
-    "(test_front_desk) | (test_session) | (test_benchmark) | (test_on_the_mac)",
-    "benchmark | on_the_mac",
+    "(test_front_desk) | (test_session) | (test_benchmark) | (test_faked_voicewell)",
+    "benchmark | faked_voicewell",
     "played_table",
     "front_desk | session",
     "gpus",
@@ -25,7 +25,7 @@ layers = [
 name = "Only the faked Voicewell uses the Front desk"
 type = "protected"
 protected_modules = ["voicewell.front_desk"]
-allowed_importers = ["voicewell.on_the_mac.*", "voicewell.test_front_desk"]
+allowed_importers = ["voicewell.faked_voicewell.*", "voicewell.test_front_desk"]
 
 [[tool.importlinter.contracts]]
 name = "A session knows nothing of GPUs being rented"
@@ -72,7 +72,7 @@ name = "The Benchmark imports one way"
 type = "layers"
 containers = ["voicewell.benchmark"]
 exhaustive = true
-layers = ["command", "run", "viewer", "parts", "fitting", "scoring | stored_outputs", "test_set", "mac"]
+layers = ["command", "run", "viewer", "parts", "fitting", "scoring | stored_outputs", "test_set", "machine"]
 
 [[tool.importlinter.contracts]]
 name = "The two benchmarks share only what each answers for itself"

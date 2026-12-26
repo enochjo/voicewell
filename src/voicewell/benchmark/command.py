@@ -13,7 +13,7 @@ import uvicorn
 from starlette.types import ASGIApp
 
 from voicewell.benchmark.fitting.shipped import fit_scorers
-from voicewell.benchmark.mac import Mac, Stopped
+from voicewell.benchmark.machine import Machine, Stopped
 from voicewell.benchmark.parts.diarization import DIARIZATION, DiarizationBenchmark
 from voicewell.benchmark.parts.part import TranslationDirection
 from voicewell.benchmark.parts.translation import TRANSLATION, SaysWhatItSends, TranslationBenchmark
@@ -44,7 +44,7 @@ _COMMANDS = (
     "  scripts/bench translation <from>→<to> [<config>] the Translation benchmark in that direction, "
     "such as eng_Latn→kor_Hang, playing the Config file given, else the shipped Config\n"
     "  scripts/bench view <run>                         a run in the Viewer\n"
-    "  scripts/bench make-clips                         English's Test set, from its Source meetings on this Mac\n"
+    "  scripts/bench make-clips                         English's Test set, from its Source meetings on this machine\n"
     "  scripts/bench make-stored-model-outputs <code>   a language's Stored model outputs, on rented GPUs\n"
     "  scripts/bench fit-scorers                        the Voice decision and word scorer fitted on the Test "
     "set, their numbers written into the learned numbers' file"
@@ -53,7 +53,7 @@ _COMMANDS = (
 
 @dataclass(frozen=True)
 class Outside:
-    mac: Mac
+    machine: Machine
     material: Path
     translator: Callable[[TranslationSection], SaysWhatItSends]
     quality_estimator: QualityEstimator
@@ -64,32 +64,33 @@ class Outside:
 
 
 def bench(words: Sequence[str], outside: Outside) -> str:
-    mac, test_sets = outside.mac, KeptTestSets(outside.material, outside.mac.shelf, outside.mac.test_sets)
+    machine = outside.machine
+    test_sets = KeptTestSets(outside.material, machine.shelf, machine.test_sets)
     match words:
         case [word, *config] if word == DIARIZATION and len(config) <= 1:
-            return _run_said(play(mac, test_sets, DiarizationBenchmark(), outside.code(), _config(config)))
+            return _run_said(play(machine, test_sets, DiarizationBenchmark(), outside.code(), _config(config)))
         case [word, *asked] if word == TRANSLATION and len(asked) <= 2:
             direction, played = _direction(asked[:1], test_sets), _config(asked[1:])
             translator = outside.translator(played.config.translation)
             benchmark = TranslationBenchmark(direction, translator, outside.quality_estimator)
-            return _run_said(play(mac, test_sets, benchmark, outside.code(), played))
+            return _run_said(play(machine, test_sets, benchmark, outside.code(), played))
         case [word, named] if word == _VIEW:
-            outside.show(RunFolder.named(named, mac.runs).viewer_page())
+            outside.show(RunFolder.named(named, machine.runs).viewer_page())
             return ""
         case [word] if word == _VIEW:
             raise Stopped("Give scripts/bench view a run folder, or the name of a run.")
         case [word] if word == _MAKE_CLIPS:
             from voicewell.benchmark.test_set.making import make_clips
 
-            return make_clips(test_sets, mac.benchmark_folder / "sources")
+            return make_clips(test_sets, machine.benchmark_folder / "sources")
         case [word, language] if word == _MAKE_STORED_MODEL_OUTPUTS and language in LANGUAGES:
             shipped = PlayedConfig.read(None).config
             gpus, secrets = outside.gpus()
-            return hear_on_gpus(mac, test_sets.clips(language), shipped, gpus, secrets)
+            return hear_on_gpus(machine, test_sets.clips(language), shipped, gpus, secrets)
         case [word, *_] if word == _MAKE_STORED_MODEL_OUTPUTS:
             raise Stopped(f"Give scripts/bench {word} the code of the Source language whose Test set it is for.")
         case [word] if word == _FIT_SCORERS:
-            return fit_scorers(mac, test_sets, PlayedConfig.read(None).config, outside.learned_numbers)
+            return fit_scorers(machine, test_sets, PlayedConfig.read(None).config, outside.learned_numbers)
         case _:
             raise Stopped(_COMMANDS)
 
@@ -124,8 +125,8 @@ def _run_said(run: RunFolder) -> str:
 
 
 @dataclass(frozen=True)
-class _MacBenchmarkFolder:
-    mac_benchmark_folder: str
+class _BenchmarkFolderPath:
+    benchmark_folder_path: str
 
 
 @dataclass(frozen=True)
@@ -141,7 +142,7 @@ class _Renting:
 
 def main() -> None:
     log_to_output(logging.WARNING)
-    home, folder = read_settings(os.environ, HomeShelfSettings, _MacBenchmarkFolder)
+    home, folder = read_settings(os.environ, HomeShelfSettings, _BenchmarkFolderPath)
     shelf = TigrisHomeShelf(home.tigris_home_bucket, BENCHMARK_FOLDER, home.tigris_home_key_id, home.tigris_home_secret)
     clock = SystemClock()
 
@@ -154,7 +155,7 @@ def main() -> None:
         return Gpus(RunPodAdapter(renting.runpod_api_key), clock), secrets
 
     outside = Outside(
-        mac=Mac(shelf, Path(folder.mac_benchmark_folder), clock),
+        machine=Machine(shelf, Path(folder.benchmark_folder_path), clock),
         material=MATERIAL,
         translator=translator,
         quality_estimator=MetricX(),

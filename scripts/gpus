@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 set -euo pipefail
 cd "$(dirname "$0")/.."
+source scripts/shared_shell/entry.sh
+match_lock_files
 source scripts/shared_shell/accounts.sh
 
-RUNPOD_API_KEY="$(setting RUNPOD_API_KEY || true)" exec uv run --locked gpus "$@"
+RUNPOD_API_KEY="$(setting RUNPOD_API_KEY || true)" uv run --locked gpus "$@"

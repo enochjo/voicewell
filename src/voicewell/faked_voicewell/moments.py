@@ -7,10 +7,10 @@ from dataclasses import dataclass
 from decimal import Decimal
 from pathlib import Path
 
+from voicewell.faked_voicewell.iphone import SHOWS_WITHIN, FromTheTab, IPhone
+from voicewell.faked_voicewell.served import GIFT, ServedVoicewell, Shown, email_of, served
 from voicewell.front_desk.groups import Group
 from voicewell.gpus import Card
-from voicewell.on_the_mac.iphone import SHOWS_WITHIN, FromTheTab, IPhone
-from voicewell.on_the_mac.served import GIFT, ServedVoicewell, Shown, email_of, served
 
 PICTURES = Path("phone_page/pictures")
 ANN = "ann"

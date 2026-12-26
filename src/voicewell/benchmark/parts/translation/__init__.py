@@ -2,7 +2,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass, replace
 from typing import Final, Protocol
 
-from voicewell.benchmark.mac.remembered import Remembered
+from voicewell.benchmark.machine.remembered import Remembered
 from voicewell.benchmark.parts.metric import number_said
 from voicewell.benchmark.parts.part import Finished, Identity, Metrics, Playing, ToPlay, TranslationDirection
 from voicewell.benchmark.parts.translation.figures import METRICS, TranslationFigures, of_a_condition
@@ -38,11 +38,11 @@ class TranslationBenchmark:
         return translation_metrics(self.direction)
 
     def playing(self, run: ToPlay) -> Playing[TranslationFigures]:
-        kept_replies = Remembered(run.mac.remembered_replies, "replies", "ask", "reply", str)
+        kept_replies = Remembered(run.machine.remembered_replies, "replies", "ask", "reply", str)
         requests = Replay(self.translator, self.translator.sent, kept_replies)
 
         def finished(played: list[TranslationFigures]) -> Finished[TranslationFigures]:
-            estimating = RememberedEstimates(self.quality_estimator, run.mac.remembered_estimates)
+            estimating = RememberedEstimates(self.quality_estimator, run.machine.remembered_estimates)
             made = {
                 "fresh": requests.fresh,
                 "remembered": requests.remembered,

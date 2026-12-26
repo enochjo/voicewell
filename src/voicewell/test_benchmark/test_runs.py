@@ -18,7 +18,7 @@ import soundfile
 from starlette.types import ASGIApp
 
 from voicewell.benchmark.command import Outside, bench
-from voicewell.benchmark.mac import Mac, Stopped
+from voicewell.benchmark.machine import Machine, Stopped
 from voicewell.benchmark.parts.translation.quality_estimator.fake import FakeQualityEstimator
 from voicewell.benchmark.run import PlayedOn
 from voicewell.benchmark.stored_outputs.on_the_gpu import HearingOrder, heard_on_the_gpu
@@ -104,11 +104,11 @@ class Owner:
         self.runpod = FakeRunPod(self.clock)
         self.estimator = FakeQualityEstimator()
         self.haiku: list[FakeTranslator] = []
-        self.mac = Mac(self.shelf, folder / "benchmark", self.clock)
+        self.machine = Machine(self.shelf, folder / "benchmark", self.clock)
         self._folder = folder
         self._shown: list[ASGIApp] = []
         self.outside = Outside(
-            mac=self.mac,
+            machine=self.machine,
             material=folder / "material",
             translator=lambda entries: self._reached_haiku(FakeTranslator(self.clock, 0, model=entries.model)),
             quality_estimator=self.estimator,
@@ -155,10 +155,10 @@ class Owner:
         bench(words, self.outside)
         (kept,) = self.runs() - before
         asyncio.run(self.clock.sleep(60))
-        return Run(self.mac.runs / kept)
+        return Run(self.machine.runs / kept)
 
     def runs(self) -> set[str]:
-        return {run.name for run in self.mac.runs.iterdir()} if self.mac.runs.exists() else set()
+        return {run.name for run in self.machine.runs.iterdir()} if self.machine.runs.exists() else set()
 
     def config(self, **entries: str) -> str:
         text = SHIPPED_CONFIG.read_text()

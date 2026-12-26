@@ -16,7 +16,7 @@ from starlette.requests import Request
 from starlette.responses import JSONResponse, Response
 from starlette.routing import Route
 
-from voicewell.on_the_mac.web import listens, serving
+from voicewell.faked_voicewell.web import listens, serving
 from voicewell.shared.locks import tried, waiting
 from voicewell.shared.settings import read_settings
 
@@ -180,21 +180,33 @@ async def _starts(one: _Simulated, *, beside_another: bool) -> bool:
 
 
 async def _slimmed(at_once: int) -> list[_Simulated]:
-    listed = json.loads(await _run("xcrun", "simctl", "list", "devices", "available", "-j"))["devices"]
-    devices = {one["name"]: one for some in listed.values() for one in some}
+    devices = await _made()
     slimmed = []
     for number in range(1, at_once + 1):
         name, suffix = (NAME, "") if number == 1 else (f"{NAME} {number}", f"-{number}")
         if name not in devices:
             raise SystemExit(
-                f'There is no simulated iPhone named "{name}" on this Mac. Make it with:\n'
+                f'There is no simulated iPhone named "{name}" here. On a Mac with Xcode, make it with:\n'
                 f'  simslim create "iPhone 15 Pro" --name "{name}"\n'
-                "  simslim on <the udid that prints> --no-boot"
+                "  simslim on <the udid that prints> --no-boot\n"
+                "Anywhere else, leave its pictures to the owner, as docs/agents/pull-requests.md says."
             )
         udid, booted = devices[name]["udid"], devices[name]["state"] == "Booted"
         turn, finger = (path.with_name(path.name + suffix) for path in (TURN, FINGER))
         slimmed.append(_Simulated(name, udid, booted, turn, finger, PORT + number - 1))
     return slimmed
+
+
+async def _made() -> dict[str, dict[str, str]]:
+    try:
+        listed = await _run("xcrun", "simctl", "list", "devices", "available", "-j")
+    except FileNotFoundError:
+        return {}
+    except RuntimeError as failed:
+        if 'unable to find utility "simctl"' in str(failed):
+            return {}
+        raise
+    return {one["name"]: one for some in json.loads(listed)["devices"].values() for one in some}
 
 
 async def _has_memory_for_another() -> bool:

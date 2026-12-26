@@ -1,7 +1,7 @@
 from dataclasses import dataclass
 from pathlib import Path
 
-from voicewell.benchmark.mac import Stopped
+from voicewell.benchmark.machine import Stopped
 from voicewell.session.config import SHIPPED_CONFIG, Config, ConfigProblems, read_config
 
 

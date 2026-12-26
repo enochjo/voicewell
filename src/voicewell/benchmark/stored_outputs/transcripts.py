@@ -5,8 +5,8 @@ import pickle
 from pathlib import Path, PurePath
 
 import voicewell
-from voicewell.benchmark.mac import Mac
-from voicewell.benchmark.mac.remembered import written_whole
+from voicewell.benchmark.machine import Machine
+from voicewell.benchmark.machine.remembered import written_whole
 from voicewell.benchmark.stored_outputs.on_shelf import StoredModelOutputsOnShelf
 from voicewell.benchmark.test_set import Clip
 from voicewell.played_table import Happened
@@ -24,12 +24,16 @@ _KEPT = ".pickle"
 
 
 class Transcripts:
-    def __init__(self, mac: Mac, stored_outputs: StoredModelOutputsOnShelf) -> None:
-        self._mac = mac
+    def __init__(self, machine: Machine, stored_outputs: StoredModelOutputsOnShelf) -> None:
+        self._machine = machine
         self._stored_outputs = stored_outputs
 
     async def of(self, clip: Clip, config: Config) -> tuple[Happened, ...]:
-        kept = self._mac.transcripts / f"{clip.name}, {len(clip.phones)} phones" / f"{self._label(clip, config)}{_KEPT}"
+        kept = (
+            self._machine.transcripts
+            / f"{clip.name}, {len(clip.phones)} phones"
+            / f"{self._label(clip, config)}{_KEPT}"
+        )
         if (remembered := _remembered(kept)) is not None:
             return remembered
         played = await self._stored_outputs.played(clip, config, SHIPPED_SCORERS)

@@ -1,7 +1,6 @@
 import ast
 import json
 import os
-import platform
 import re
 import signal
 import subprocess
@@ -17,7 +16,7 @@ from voicewell.shared.clock.adapter import SystemClock
 HANG_STOP_SECONDS = 10 * 60
 STOP_GRACE_SECONDS = 30
 
-ON_THE_IPHONE = "src/voicewell/test_on_the_mac.py"
+ON_THE_IPHONE = "src/voicewell/test_faked_voicewell.py"
 
 VITEST = str(ROOT / "node_modules/.bin/vitest")
 
@@ -192,8 +191,6 @@ def as_duration(seconds: float) -> str:
 if __name__ == "__main__":
     match sys.argv[1:]:
         case ["all"]:
-            if platform.system() == "Darwin":
-                sys.exit("Only GitHub runs this. Name what your change touches: scripts/test says what can be named.")
             with a_run(started_as()):
                 sys.exit(run({file: WholeFile() for file in test_files() if file != ON_THE_IPHONE}))
         case ["tests", *names]:

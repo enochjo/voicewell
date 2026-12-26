@@ -40,7 +40,7 @@ print(*(f.name.upper() for f in dataclasses.fields(FrontDeskSettings)), sep="\n"
   unlisted=$(comm -23 <(printf '%s\n' "$read_there") <(settings_of desk | sort) | xargs)
   held=$(front_desk_settings_held | sort)
   missing=$(comm -23 <(printf '%s\n' "$read_there") <(printf '%s\n' "$held") | xargs)
-  if [[ -z "$read_there" ]]; then bad "Front desk" "can't read the Front desk's settings: run scripts/set-up"
+  if [[ -z "$read_there" ]]; then bad "Front desk" "can't read the Front desk's settings: run scripts/check front-desk-libraries to see why"
   elif [[ -n "$unlisted" ]]; then
     bad "Front desk" "it reads $unlisted, which set-up never sends: add it to SETTINGS in scripts/shared_shell/accounts.sh"
   elif [[ -z "$held" ]]; then bad "Front desk" "Fly has no app $app with settings: run scripts/accounts set-up"

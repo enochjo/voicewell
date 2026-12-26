@@ -20,12 +20,12 @@ from starlette.requests import HTTPConnection, Request
 from starlette.responses import FileResponse, PlainTextResponse, RedirectResponse, Response
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
+from voicewell.faked_voicewell.someone import InSession, Someone
+from voicewell.faked_voicewell.web import listens, port_of, serving
 from voicewell.front_desk.accounts.google import GoogleAccount
 from voicewell.front_desk.faked import FakedVoicewell, Line
 from voicewell.front_desk.groups import Group
 from voicewell.front_desk.main import PHONE_PAGE, assembled
-from voicewell.on_the_mac.someone import InSession, Someone
-from voicewell.on_the_mac.web import listens, port_of, serving
 from voicewell.session import Outside, Session, as_shipped
 from voicewell.session.bubbles.punctuator.fake import FakePunctuator, as_heard
 from voicewell.session.bubbles.translator.fake import FakeTranslator

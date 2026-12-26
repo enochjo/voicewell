@@ -2,7 +2,7 @@ import json
 from collections.abc import Sequence
 from pathlib import Path
 
-from voicewell.benchmark.mac.remembered import Remembered
+from voicewell.benchmark.machine.remembered import Remembered
 from voicewell.benchmark.parts.translation.quality_estimator import QualityEstimator
 
 

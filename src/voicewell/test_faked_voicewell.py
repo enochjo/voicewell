@@ -1,12 +1,23 @@
-from voicewell.on_the_mac.iphone import FromTheTab, on_the_iphone
-from voicewell.on_the_mac.moments import pictured
-from voicewell.on_the_mac.sessions import played
+from collections.abc import Awaitable, Callable
+
+import pytest
+
+from voicewell.faked_voicewell.iphone import FromTheTab, IPhone, on_the_iphone
+from voicewell.faked_voicewell.moments import pictured
+from voicewell.faked_voicewell.sessions import played
 
 MEMORY_MB = 400
 
 
+def shown_on_the_iphone[Done](does: Callable[[IPhone], Awaitable[Done]]) -> Done:
+    try:
+        return on_the_iphone(does)
+    except SystemExit as told:
+        pytest.exit(str(told), returncode=1)
+
+
 def test_a_host_whose_iphone_refuses_storage_holds_a_whole_session_with_a_guest() -> None:
-    session = on_the_iphone(lambda iphone: played("A whole session as its Host", iphone))
+    session = shown_on_the_iphone(lambda iphone: played("A whole session as its Host", iphone))
 
     signed_in, naming, inviting, talking, menu, receipt, reading_back = session.screens.values()
     assert "Start a session with" in signed_in
@@ -26,7 +37,7 @@ def test_a_host_whose_iphone_refuses_storage_holds_a_whole_session_with_a_guest(
 
 
 def test_a_guest_on_the_iphone_gets_past_a_refused_mic_a_lost_session_and_a_blocked_google() -> None:
-    session = on_the_iphone(lambda iphone: played("A whole session as a Guest", iphone))
+    session = shown_on_the_iphone(lambda iphone: played("A whole session as a Guest", iphone))
 
     invited, mic_refused, talking, connection_lost, ended, google_blocked, start = session.screens.values()
     assert "Book club" in invited
@@ -47,7 +58,7 @@ def test_beside_the_menus_tab_a_named_and_an_unnamed_voices_circle_move_alike_an
     messages = ("Although the translation", "Wonderful, because", "That silence")
     places: tuple[FromTheTab, ...] = ("far-from", "near", "beside")
     scrolled = [(place, message) for message in messages for place in places]
-    pictures = on_the_iphone(lambda iphone: pictured("Long session", iphone, [], scrolled))
+    pictures = shown_on_the_iphone(lambda iphone: pictured("Long session", iphone, [], scrolled))
 
     lines: dict[str, list[list[float]]] = {message: [] for message in messages}
     circles: dict[str, list[float]] = {message: [] for message in messages[:2]}

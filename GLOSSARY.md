@@ -213,7 +213,7 @@ What `scripts/test` runs, each playing a program to see that it keeps one promis
 The time after which a stuck run of the **Tests** is stopped.
 
 **Faked Voicewell**:
-The real **Front desk** with everything outside it faked, so it needs no account and costs nothing. Its **Tests** and random trials use it directly, on a clock that skips ahead; `scripts/run-on-the-mac` serves it to a browser, with the shipped **Phone page** and real sessions.
+The real **Front desk** with everything outside it faked, so it needs no account and costs nothing. Its **Tests** and random trials use it directly, on a clock that skips ahead; `scripts/run-faked` serves it to a browser, with the shipped **Phone page** and real sessions.
 _Avoid_: Mock server, test rig
 
 **Finger**:

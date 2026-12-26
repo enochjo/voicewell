@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 set -euo pipefail
 cd "$(dirname "$0")/.."
+source scripts/shared_shell/entry.sh
+match_lock_files
 source scripts/shared_shell/accounts.sh
 
 if [[ ${1:-} == view ]]; then
@@ -9,5 +11,5 @@ fi
 
 settings=()
 for name in $(settings_of bench); do settings+=("$name=$(setting "$name" || true)"); done
-MAC_BENCHMARK_FOLDER="$(benchmark_folder)" \
-  exec env "${settings[@]}" uv run --locked bench "$@"
+BENCHMARK_FOLDER_PATH="$(benchmark_folder)" \
+  env "${settings[@]}" uv run --locked bench "$@"

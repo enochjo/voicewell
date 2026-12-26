@@ -39,7 +39,7 @@ check python-bugs "no Python has a bug the linter knows, or fetches a URL past i
   "change the code as each line above says." \
   uv run --locked ruff check --config scripts/checks/bug-rules.toml src scripts
 check python-imports "only what starts a program builds an adapter, and no real program loads a fake" \
-  "only what starts a program builds an adapter, only an adapter or what runs on the Mac runs a command or opens a socket, and neither the Benchmark nor the Front desk's image loads a fake." \
+  "only what starts a program builds an adapter, only an adapter or the faked Voicewell runs a command or opens a socket, and neither the Benchmark nor the Front desk's image loads a fake." \
   "move what both need to a module below them, or be handed the adapter; each contract is in pyproject.toml, under tool.importlinter." \
   uv run --locked lint-imports --no-cache
 check seams "a test enters each program only through its interface" \
@@ -64,7 +64,7 @@ check edge-to-edge "the Phone page's look stays edge to edge" \
   uv run --locked node_modules/.bin/stylelint "phone_page/page/src/**/*.css"
 check phone-page-builds "the Phone page builds, with nothing faked in it" \
   "the shipped Phone page builds, as a deploy would only find out after merging, and holds no fake sign-in or mic." \
-  "correct the code the build names above. Keep a fake in src/voicewell/on_the_mac, which puts it in the page only as it serves it there." \
+  "correct the code the build names above. Keep a fake in src/voicewell/faked_voicewell, which puts it in the page only as it serves it there." \
   uv run --locked python scripts/checks/shipped_page.py
 check viewer-builds "the Viewer builds" \
   "the Benchmark's Viewer builds." \

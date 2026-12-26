@@ -1,10 +1,12 @@
 #!/usr/bin/env bash
 set -euo pipefail
 cd "$(dirname "$0")/.."
+source scripts/shared_shell/entry.sh
+match_lock_files
 
 case "${1:-}" in
-  set-up) (( $# > 1 )) || exec scripts/behind_commands/set_up_accounts.sh ;;
-  check) shift; exec scripts/behind_commands/check_accounts.sh "$@" ;;
+  set-up) (( $# > 1 )) || { scripts/behind_commands/set_up_accounts.sh; exit; } ;;
+  check) shift; scripts/behind_commands/check_accounts.sh "$@"; exit ;;
 esac
 echo "Usage: scripts/accounts set-up | check [account]" >&2
 exit 2

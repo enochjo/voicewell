@@ -1,6 +1,6 @@
 from collections.abc import Sequence
 
-from voicewell.benchmark.mac import Stopped
+from voicewell.benchmark.machine import Stopped
 
 
 class FakeQualityEstimator:
