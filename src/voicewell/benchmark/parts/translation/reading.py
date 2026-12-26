@@ -1,13 +1,13 @@
 from collections.abc import Mapping, Sequence
 from itertools import groupby
 
-from voicewell.benchmark.parts.part import ReadClause
-from voicewell.benchmark.parts.translation.figures import TranslationFigures
+from voicewell.benchmark.parts.part import UnestimatedClause
+from voicewell.benchmark.parts.translation.figures import UnestimatedFigures
 from voicewell.benchmark.scoring.units import visible_characters
-from voicewell.played_table import Happened, Played, Received, Watching, an_order
-from voicewell.session.bubbles import Bubbles, BubblesChanged, Ports, WordAt
+from voicewell.played_table import AnsweredAfter, Happened, Played, Received, Watching, an_order
+from voicewell.session.bubbles import BubbleGone, Bubbles, BubblesChanged, BubblesCorrected, Ports, WordAt
 from voicewell.session.bubbles.punctuator import WordsAsHeard
-from voicewell.session.bubbles.translator import ToTranslate, Translation, Translator
+from voicewell.session.bubbles.translator import Translator
 from voicewell.session.config import TranslationSection
 from voicewell.session.phones import Phones
 from voicewell.session.phones.messages import LanguageChosen, ToPhone
@@ -28,7 +28,7 @@ async def played_to(
     clock = SteppedClock.settling()
     watching = Watching(clock)
     order = an_order(clock)
-    ports = Ports(_AnsweredAfter(ANSWER_SECONDS, translator, clock), WordsAsHeard(), clock)
+    ports = Ports(AnsweredAfter(ANSWER_SECONDS, translator, clock), WordsAsHeard(), clock)
     bubbles = Bubbles(may_hear, ports, entries, watching)
     phones = Phones(order, may_hear, clock, bubbles, lambda _: None)
     phones.open(voices_read=True)
@@ -60,26 +60,16 @@ class _PlainPhone:
         pass
 
 
-class _AnsweredAfter:
-    def __init__(self, seconds: float, translator: Translator, clock: SteppedClock) -> None:
-        self._seconds = seconds
-        self._translator = translator
-        self._clock = clock
-
-    async def translate(self, request: ToTranslate) -> Translation | None:
-        return await self._clock.done_after(self._seconds, self._translator.translate(request))
-
-
 type _At = tuple[WordAt, ...]
 type _Screen = tuple[float, dict[_At, str]]
 
 
-def read_in(target: str, *, clip: str, played: Played) -> TranslationFigures:
+def read_in(target: str, *, clip: str, played: Played) -> UnestimatedFigures:
     words = {WordAt(line.id, place): word for line in played.saved for place, word in enumerate(line.words)}
     changes = [
         (each.at, each.event)
         for each in played.happened
-        if isinstance(each.event, BubblesChanged) and each.event.language == target
+        if isinstance(each.event, BubblesChanged | BubblesCorrected) and each.event.language == target
     ]
     screens = _screens(changes)
 
@@ -97,12 +87,12 @@ def read_in(target: str, *, clip: str, played: Played) -> TranslationFigures:
         for where, text in screen.items():
             first.setdefault(where, (moment, text))
             final[where] = text
-    return TranslationFigures(
+    return UnestimatedFigures(
         clip,
         tuple(latency(clause, at) for clause, at in reached.items() if clause and clause[-1] in words),
         _normalized_erasure(screens),
         tuple(
-            ReadClause(
+            UnestimatedClause(
                 " ".join(words[each].text for each in where),
                 text,
                 final[where],
@@ -110,8 +100,6 @@ def read_in(target: str, *, clip: str, played: Played) -> TranslationFigures:
                 words[where[-1]].end,
                 moment,
                 latency(where, moment),
-                None,
-                None,
             )
             for where, (moment, text) in first.items()
             if where and all(each in words for each in where)
@@ -119,7 +107,7 @@ def read_in(target: str, *, clip: str, played: Played) -> TranslationFigures:
     )
 
 
-def _screens(changes: Sequence[tuple[float, BubblesChanged]]) -> list[_Screen]:
+def _screens(changes: Sequence[tuple[float, BubblesChanged | BubblesCorrected]]) -> list[_Screen]:
     bubbles: dict[int, dict[_At, str]] = {}
     screens: list[_Screen] = []
     for moment, together in groupby(changes, key=lambda change: change[0]):
@@ -127,7 +115,7 @@ def _screens(changes: Sequence[tuple[float, BubblesChanged]]) -> list[_Screen]:
             for bubble in change.bubbles:
                 bubbles[bubble.id] = {clause.words_at: clause.text for clause in bubble.clauses}
             for gone in change.gone:
-                bubbles.pop(gone.id, None)
+                bubbles.pop(gone.id if isinstance(gone, BubbleGone) else gone, None)
         screens.append((moment, {where: text for clauses in bubbles.values() for where, text in clauses.items()}))
     return screens
 

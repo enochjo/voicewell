@@ -1,6 +1,6 @@
 import enum
 import uuid
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 
 import numpy as np
@@ -9,8 +9,8 @@ from voicewell.session.transcript.local_speakers import LocalSpeaker
 from voicewell.session.transcript.voice_decision import Pooled, Vector, VoiceDecisionNumbers, at_once
 from voicewell.shared.desk_link import EnrolledVoice
 
-SEEDED_SECONDS = 10.0
-UPDATING_LINE = 0.63
+_SEEDED_SECONDS = 10.0
+_UPDATING_LINE = 0.63
 
 
 class Voices:
@@ -24,10 +24,10 @@ class Voices:
         self._made = 0
         for voice in enrolled:
             seed = np.array(voice.voiceprint)
-            seeded = self._new(Pooled(SEEDED_SECONDS * seed / np.linalg.norm(seed), SEEDED_SECONDS))
+            seeded = self._new(Pooled(_SEEDED_SECONDS * seed / np.linalg.norm(seed), _SEEDED_SECONDS))
             self._names[seeded] = _Name(voice.name, _Refreshes.IF_ALIKE, _compared(voice.name))
 
-    def _new(self, seed: Pooled | None = None) -> int:
+    def _new(self, seed: Pooled | None) -> int:
         self._made += 1
         self._voices[self._made] = PooledVoice(seed)
         return self._made
@@ -39,7 +39,7 @@ class Voices:
     def revisit(self, local: LocalSpeaker) -> "Answer | None":
         was = local.voice
         assert was is not None, "a Local speaker is revisited once in a voice"
-        alone = self._voices[was].pooled(but=local) is None
+        alone = self._voices[was].heard_without(local) is None
         voice, chance = self._likeliest(local)
         if voice == was or (voice is None and alone):
             return None
@@ -53,7 +53,7 @@ class Voices:
         against = [
             (voice, heard)
             for voice, one in self._voices.items()
-            if (heard := one.pooled(but=local)) is not None
+            if (heard := one.heard_without(local)) is not None
             and not any(at_once(local, other) for other in one.locals if other is not local)
         ]
         against.sort(key=lambda one: one[0] == local.voice)
@@ -61,7 +61,7 @@ class Voices:
         return (None if likeliest is None else against[likeliest][0]), chance
 
     def _put(self, local: LocalSpeaker, voice: int | None, chance: float) -> "Answer":
-        answer = Answer(self._new() if voice is None else voice, voice is None, chance)
+        answer = Answer(self._new(None) if voice is None else voice, voice is None, chance)
         self._voices[answer.voice].locals.append(local)
         local.voice = answer.voice
         return answer
@@ -74,7 +74,7 @@ class Voices:
         return tuple(self._voices[voice].locals)
 
     def heard(self) -> list[tuple[int, Pooled]]:
-        return [(voice, heard) for voice, one in self._voices.items() if (heard := one.pooled()) is not None]
+        return [(voice, heard) for voice, one in self._voices.items() if (heard := one.heard()) is not None]
 
     def __contains__(self, voice: int) -> bool:
         return voice in self._voices
@@ -143,7 +143,7 @@ class Voices:
             pooled = summed / np.linalg.norm(summed)
             given = self._enrolled.get(_compared(name.text))
             if name.refreshes is _Refreshes.IF_ALIKE and (
-                given is None or _likeness(pooled, np.array(given.voiceprint)) < UPDATING_LINE
+                given is None or _likeness(pooled, np.array(given.voiceprint)) < _UPDATING_LINE
             ):
                 continue
             if given is not None:
@@ -192,8 +192,14 @@ class PooledVoice:
     def speech(self) -> Vector | None:
         return Pooled.together(local.pooled for local in self.locals).summed if self.locals else None
 
-    def pooled(self, but: LocalSpeaker | None = None) -> Pooled | None:
-        parts = [local.pooled for local in self.locals if local is not but]
+    def heard(self) -> Pooled | None:
+        return self._with_the_seed(self.locals)
+
+    def heard_without(self, one: LocalSpeaker) -> Pooled | None:
+        return self._with_the_seed(local for local in self.locals if local is not one)
+
+    def _with_the_seed(self, locals: Iterable[LocalSpeaker]) -> Pooled | None:
+        parts = [local.pooled for local in locals]
         if self.seed is not None:
             parts.append(self.seed)
         return Pooled.together(parts) if parts else None

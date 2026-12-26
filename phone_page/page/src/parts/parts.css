@@ -24,7 +24,7 @@
   color: var(--on-danger);
 }
 .button:disabled {
-  background: var(--track);
+  background: var(--disabled);
   color: var(--dim);
 }
 .google-button {

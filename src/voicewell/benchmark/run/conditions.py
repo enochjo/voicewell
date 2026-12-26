@@ -6,8 +6,7 @@ from voicewell.benchmark.machine.players import played_in_parallel
 from voicewell.benchmark.parts.metric import counted, scores_of
 from voicewell.benchmark.parts.part import Benchmark, Figures, ToPlay
 from voicewell.benchmark.scoring import score
-from voicewell.benchmark.stored_outputs.on_shelf import StoredModelOutputsOnShelf
-from voicewell.benchmark.stored_outputs.transcripts import Transcripts
+from voicewell.benchmark.stored_outputs.transcripts import every_copied
 from voicewell.benchmark.test_set import Clip, KeptTestSets
 from voicewell.benchmark.viewer.kept import ClipPlay, ViewerClip, ViewerFile, viewed
 from voicewell.session.bubbles.translator import Translator
@@ -25,14 +24,14 @@ class PlayedRun:
 
 
 @dataclass(frozen=True)
-class Prepared[F: Figures]:
-    benchmark: Benchmark[F]
+class Prepared[Unfinished, F: Figures]:
+    benchmark: Benchmark[Unfinished, F]
     run: ToPlay
     plays: tuple[ClipPlay, ...]
 
     def expected(self) -> str:
         audio = [play.clip.seconds() for play in self.plays]
-        busiest = max(sum(audio) / self.run.config.how_a_run_plays.players, max(audio))
+        busiest = max(sum(audio) / self.run.config.how_a_run_plays.players, *audio)
         expected_s = round(_SECONDS_A_PLAYED_SECOND * busiest)
         said = (
             f"Expected: {round(sum(audio))} s of audio from {counted(len(self.run.clips), 'Clip')} in their Conditions, "
@@ -47,7 +46,7 @@ class Prepared[F: Figures]:
         playing = benchmark.playing(self.run)
         plays = {play.name: play for play in self.plays}
 
-        async def played(name: str, translator: Translator) -> tuple[F, ViewerClip]:
+        async def played(name: str, translator: Translator) -> tuple[Unfinished, ViewerClip]:
             play = plays[name]
             told = await playing.play(play.clip, translator)
             scored = score(told, play.clip)
@@ -81,13 +80,11 @@ class Prepared[F: Figures]:
         return replace(clip, metrics=tuple(each for each in shown if each is not None), clauses=figures.clauses)
 
 
-def prepared[F: Figures](
-    machine: Machine, test_sets: KeptTestSets, benchmark: Benchmark[F], config: Config
-) -> Prepared[F]:
+def prepared[Unfinished, F: Figures](
+    machine: Machine, test_sets: KeptTestSets, benchmark: Benchmark[Unfinished, F], config: Config
+) -> Prepared[Unfinished, F]:
     clips = test_sets.clips(benchmark.metrics.identity.source)
-    stored_outputs = StoredModelOutputsOnShelf(machine)
-    stored_outputs.copy_every(clips)
-    run = ToPlay(machine, clips, stored_outputs, Transcripts(machine, stored_outputs), config)
+    run = ToPlay(machine, clips, *every_copied(machine, clips), config)
     return Prepared(benchmark, run, _in_every_condition(clips))
 
 

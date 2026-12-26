@@ -54,5 +54,5 @@ def waiting(now: Callable[[], float]) -> Iterator[Callable[[str], None]]:
         log = os.environ.get("VOICEWELL_WAITS")
         if said and log:
             waited = now() - since
-            with open(log, "a") as waits:
+            with Path(log).open("a") as waits:
                 waits.write(f"{waited:.2f}\tthis run waited {waited:.0f} s for {said}\n")

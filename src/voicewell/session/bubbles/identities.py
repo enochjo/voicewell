@@ -32,10 +32,7 @@ class Identities:
 
     def language_of(self, bubble: Bubble, last: str | None) -> str | None:
         was = self._last_told(bubble)
-        if was is not None and was.kept:
-            told = was
-        else:
-            told = _Told(self._told_from(bubble.words, last), kept=False)
+        told = was if was is not None and was.kept else _Told(self._told_from(bubble.words, last), kept=False)
         self._tell(bubble, told, newly=was is None or was.language != told.language)
         return told.language
 

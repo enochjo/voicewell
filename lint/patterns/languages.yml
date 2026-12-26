@@ -2,11 +2,13 @@ id: languages.named
 language: Python
 severity: error
 message: Only shared/languages.py names a language. Pass its code in, or add the fact this needs to its entry there
+note: making.py names English because the Benchmark measures English alone (ADR 180), and the faked Voicewell and the tests play made-up people
 ignores:
   - "**/shared/languages.py"
-  - "**/benchmark/fitting/cross_validation.py"
+  - "**/benchmark/test_set/making.py"
   - "**/faked_voicewell/**"
-  - "**/test_*.py"
+  - "src/voicewell/test_*/**"
+  - "src/voicewell/test_*.py"
 rule: { kind: string_content, regex: "^[a-z]{3}_[A-Z][a-z]{3}$" }
 ---
 id: languages.named-on-the-page

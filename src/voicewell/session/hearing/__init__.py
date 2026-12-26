@@ -6,6 +6,7 @@ from collections.abc import AsyncIterator, Callable
 from dataclasses import dataclass
 from typing import Protocol
 
+from voicewell.session.hearing.beats import TIMES_HEARD, WINDOW_SECONDS, Beat
 from voicewell.session.hearing.build import RATE, SHORTEST_VOICEPRINT
 from voicewell.session.hearing.listener import (
     Guesses,
@@ -15,7 +16,7 @@ from voicewell.session.hearing.listener import (
     Window,
 )
 from voicewell.session.hearing.listener.listening import LISTENING_VERSION
-from voicewell.session.hearing.timeline import CONVERTING_VERSION, TIMES_HEARD, WINDOW_SECONDS, Beat, Timeline
+from voicewell.session.hearing.timeline import CONVERTING_VERSION, Timeline
 from voicewell.shared.clock import Clock
 from voicewell.shared.tasks import started
 
@@ -173,7 +174,7 @@ class Hearing:
 
     async def _hear_ready_beats(self) -> None:
         timeline = self._timeline
-        for phone in [phone for phone in self._getting_ready if timeline.next_beat(phone) is not None]:
+        for phone in [phone for phone in self._getting_ready if timeline.placed(phone)]:
             self._getting_ready.remove(phone)
             self._heard.append(phone)
         while any(timeline.reached(phone, self._last_beat_released.next()) for phone in self._heard):
@@ -181,7 +182,7 @@ class Hearing:
             if any(
                 timeline.keeps_up(phone, self._now()) and not timeline.reached(phone, beat)
                 for phone in self._heard
-                if self._next_beat(phone) <= beat
+                if timeline.next_beat(phone) <= beat
             ):
                 if self._waiting_since is None:
                     self._waiting_since = self._now()
@@ -196,20 +197,15 @@ class Hearing:
         for phone in [
             phone
             for phone in self._heard
-            if not timeline.sending(phone) and not timeline.reached(phone, self._next_beat(phone))
+            if not timeline.sending(phone) and not timeline.reached(phone, timeline.next_beat(phone))
         ]:
             self._heard.remove(phone)
             self._heard_to_the_end(phone)
 
-    def _next_beat(self, phone: str) -> Beat:
-        beat = self._timeline.next_beat(phone)
-        assert beat is not None, "a Phone being heard is placed"
-        return beat
-
     def _windows_released(self, phone: str) -> list[tuple[Beat, Window]]:
-        runs = []
-        while (beat := self._next_beat(phone)) <= self._last_beat_released and self._timeline.reached(phone, beat):
-            runs.append((beat, self._timeline.window(phone)))
+        timeline, runs = self._timeline, []
+        while (beat := timeline.next_beat(phone)) <= self._last_beat_released and timeline.reached(phone, beat):
+            runs.append((beat, timeline.window(phone)))
         return runs
 
     async def _hear_trip(self, windows: list[Window]) -> list[Heard]:

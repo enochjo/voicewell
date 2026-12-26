@@ -9,7 +9,6 @@ from voicewell.benchmark.test_set import Clip
 from voicewell.session.config import Config
 from voicewell.session.transcript import Scorers
 
-SOURCE_LANGUAGE = "eng_Latn"
 _CROSS_VALIDATION = "Cross-validation"
 
 

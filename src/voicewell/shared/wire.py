@@ -178,11 +178,7 @@ def _fields(record: type) -> Mapping[str, tuple[_Holds, bool]]:
     hints = typing.get_type_hints(record)
     fields = dataclasses.fields(record)
     assert all(field.name != "kind" for field in fields), f"{record.__name__} has a field where its kind is written"
-    unset = dataclasses.MISSING
-    return {
-        field.name: (_held(hints[field.name]), field.default is not unset or field.default_factory is not unset)
-        for field in fields
-    }
+    return {field.name: (_held(hints[field.name]), field.default is not dataclasses.MISSING) for field in fields}
 
 
 def _as_json(value: object) -> object:

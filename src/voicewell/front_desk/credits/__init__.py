@@ -11,7 +11,7 @@ from voicewell.front_desk.credits.stripe import Stripe
 from voicewell.front_desk.credits.tabs import Receipt, Tabs
 from voicewell.front_desk.database import AccountId, Database
 from voicewell.shared.clock import Clock
-from voicewell.shared.tasks import first_done, started
+from voicewell.shared.tasks import first_done, started, stopped
 
 __all__ = ["BuyOffer", "Credits", "Statement", "dollars"]
 
@@ -67,7 +67,7 @@ class Credits:
         try:
             yield
         finally:
-            refunding.cancel()
+            await stopped([refunding])
 
     async def _refunding(self) -> None:
         while True:
@@ -96,7 +96,7 @@ class Credits:
             refunded=dollars(refunded) if refunded else None,
             refunds_waiting=tuple(
                 RefundWaiting(refund.payment, dollars(refund.cents), refund.taken_at)
-                for refund in self._ledger.refunds_taken(account)
+                for refund in self._ledger.refunds_taken_from(account)
             ),
             receipts=self._tabs.receipts(account),
             buy_offers=_buy_offers(),

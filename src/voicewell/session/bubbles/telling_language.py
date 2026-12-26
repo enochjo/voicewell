@@ -11,7 +11,7 @@ __all__ = ["GLOTLID", "LanguageTeller", "share_a_script"]
 
 
 GLOTLID = "cis-lmu/glotlid"
-GLOTLID_REVISION = "239893c93463dda1119e118891efe60ccf0062bf"
+_GLOTLID_REVISION = "239893c93463dda1119e118891efe60ccf0062bf"
 _GLOTLID_FILE = "model_v4.bin"
 
 
@@ -59,7 +59,7 @@ def _glotlid() -> _GlotLid:
     import fasttext
     from huggingface_hub import hf_hub_download
 
-    model: _GlotLid = fasttext.load_model(hf_hub_download(GLOTLID, _GLOTLID_FILE, revision=GLOTLID_REVISION))
+    model: _GlotLid = fasttext.load_model(hf_hub_download(GLOTLID, _GLOTLID_FILE, revision=_GLOTLID_REVISION))
     return model
 
 

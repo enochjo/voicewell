@@ -8,6 +8,8 @@ export function tokenNumber(name: string): number {
 
 export type MotionToken =
   | "--motion-fold"
+  | "--motion-slide"
+  | "--motion-naming"
   | "--motion-chosen"
   | "--motion-turn"
   | "--motion-give-way"

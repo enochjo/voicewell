@@ -3,7 +3,7 @@ from dataclasses import dataclass
 from typing import Literal, NamedTuple
 
 from voicewell.played_table import Happened, SessionEvent
-from voicewell.session.bubbles import BubblesChanged
+from voicewell.session.bubbles import BubblesChanged, BubblesCorrected
 from voicewell.session.bubbles.events import (
     LanguageTold,
     TranslationAnswered,
@@ -82,7 +82,7 @@ def _told(event: SessionEvent, time_limit: float) -> Iterator[tuple[Lane, _Told]
             yield "Lines", _Told(line.words[-1].phone, "saved line", explanation)
         case LanguageTold() | TranslationAsked() | TranslationAnswered() | TranslationFailed() | TranslationUnseen():
             yield "Translation", _Told(None, *_translation(event, time_limit))
-        case TranscriptChange() | BubblesChanged() | SpeakersAsked() | WordsTaken():
+        case TranscriptChange() | BubblesChanged() | BubblesCorrected() | SpeakersAsked() | WordsTaken():
             pass
 
 
@@ -113,11 +113,10 @@ def _dropped(dropped: WordDropped) -> _Told:
 
 
 def _line_heard(heard: LineHeard) -> Iterator[_Told]:
-    words = (*heard.final, *heard.provisional)
+    words = (*heard.final, *heard.partial)
     for phone in dict.fromkeys(word.phone for word in words):
         now_final, may_change = (
-            " ".join(word.text for word in heard_so if word.phone == phone)
-            for heard_so in (heard.final, heard.provisional)
+            " ".join(word.text for word in heard_so if word.phone == phone) for heard_so in (heard.final, heard.partial)
         )
         parts = [f'"{now_final}", now final'] if now_final else []
         parts += [f'"{may_change}", which may still change'] if may_change else []

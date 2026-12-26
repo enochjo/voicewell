@@ -71,22 +71,22 @@ check_cloudflare() {
 }
 
 check_runpod() {
-  need Runpod runpod-api-key || return 0
+  need RunPod runpod-api-key || return 0
   if [[ "$(status https://api.runpod.io/v2/account <<< "authorization: Bearer $(key runpod-api-key)")" == 200 ]]; then
-    ok Runpod "the key has All access, so it can run commands on a GPU"
-  else bad Runpod "Runpod refuses the key, or it isn't an All-access key: make one with scripts/accounts set-up"; fi
+    ok RunPod "the key has All access, so it can run commands on a GPU"
+  else bad RunPod "RunPod refuses the key, or it isn't an All-access key: make one with scripts/accounts set-up"; fi
 }
 
 check_runpod_secrets() {
   local held name wrong=()
-  need "Runpod secrets" runpod-api-key || return 0
+  need "RunPod secrets" runpod-api-key || return 0
   held=$(runpod_secrets_held)
   for name in $(keys_in_runpod_secrets); do
     runpod_secret_current "$name" "$held" || wrong+=("$(runpod_secret_name "$name")")
   done
   if (( ${#wrong[@]} )); then
-    bad "Runpod secrets" "RunPod lacks ${wrong[*]}, or holds an older key than the Keychain: run scripts/accounts set-up"
-  else ok "Runpod secrets" "RunPod holds each key a session's GPU reads, by name, each the Keychain's own"; fi
+    bad "RunPod secrets" "RunPod lacks ${wrong[*]}, or holds an older key than the Keychain: run scripts/accounts set-up"
+  else ok "RunPod secrets" "RunPod holds each key a session's GPU reads, by name, each the Keychain's own"; fi
 }
 
 check_anthropic() {
@@ -126,7 +126,7 @@ check_tigris() {
 
 check_stripe() {
   need Stripe stripe-test-secret-key || return 0
-  if [[ "$(key stripe-test-secret-key)" != [sr]k_test_* ]]; then
+  if ! is_stripe_test_key "$(key stripe-test-secret-key)"; then
     bad Stripe "the saved key isn't a test-mode key; only test keys are used until launch"
   elif ! stripe_key_works; then
     bad Stripe "Stripe refuses the key: make one with scripts/accounts set-up"

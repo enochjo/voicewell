@@ -7,15 +7,15 @@ import "./invited.css";
 
 export function Invited({ shown, speaks }: { readonly shown: InvitedShown; readonly speaks: string | null }) {
   const { happened } = usePage();
-  const { group, speaks: language, choosing, micAsks, problem } = shown;
-  const joins = (mic: boolean) => (problem === null ? () => happened({ kind: "join_tapped", mic }) : null);
+  const { group, speaks: language, choosing, micAsks, problem, ready } = shown;
+  const joins = (mic: boolean) => (ready ? () => happened({ kind: "join_tapped", mic }) : null);
   return (
     <SentencePlace
       sentence={
         <>
           <span className="invited-to made-name">Join {group},</span>
           <span className={speaks === null ? "invited-reading unchosen" : "invited-reading"}>
-            <span className="sentence-words">{"reading in "}</span>
+            <span className="sentence-words">reading in </span>
             <Pick madeName={false} open={choosing} onClick={() => happened({ kind: "invited_languages_tapped" })}>
               {language}
             </Pick>

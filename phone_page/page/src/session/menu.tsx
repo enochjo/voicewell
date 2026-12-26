@@ -28,8 +28,7 @@ import { pullsOn } from "./pull";
 import type { Dimming } from "./veil";
 import "./menu.css";
 
-const SLIDES = timed("--motion-fold", "let-go");
-const HALFWAY = 0.5;
+const SLIDES = timed("--motion-slide", "let-go");
 
 export function Menu({
   place,
@@ -68,12 +67,12 @@ export function Menu({
   usePull(pullsOn, whole, tab, {
     able: !under && stands !== "leaves",
     out,
-    moved: (share) => {
+    moved: (share, farEnough) => {
       const width = whole.current?.offsetWidth ?? 0;
       slides.at(`translateX(${(1 - share) * width}px)`);
       dimming.at(share);
       setLifted(true);
-      setPulledPast(share > HALFWAY);
+      setPulledPast(farEnough);
     },
     letGo: (goesOut) => {
       slides.letGo();

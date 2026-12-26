@@ -1,6 +1,3 @@
-# Every record, field and value the live Front desk may have saved, or a session started before a deploy may still say or
-# read. `uv run python scripts/checks/saved_records.py write` adds what is new. A line is taken out, by hand, only once
-# nothing saved holds it and no session that says or reads it still runs, which is 2 hours after the deploy at most.
 enrolled_voice
 enrolled_voice.id: str
 enrolled_voice.name: str

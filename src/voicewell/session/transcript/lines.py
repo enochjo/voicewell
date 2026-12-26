@@ -35,7 +35,7 @@ class Lines:
         for voice in list(self._open):
             if beat.heard_to - self._open[voice].words[-1].end >= pause:
                 self._save(voice, Paused(beat.heard_to - self._open[voice].words[-1].end, pause))
-        self._show_provisional(heard_beat, picked.provisional)
+        self._show_partial(heard_beat, picked.partial)
         self._tell_heard()
 
     def heard_to_the_end(self, phone: str, picked: Picked) -> None:
@@ -85,7 +85,7 @@ class Lines:
             for voice, line in lines.items()
         }
         live = [line for _, line in sorted(self._given.items()) if given.get(line.id) != line]
-        ended = [dataclasses.replace(given[line], voice=None, provisional=()) for line in self._ended]
+        ended = [dataclasses.replace(given[line], voice=None, partial=()) for line in self._ended]
         moved = tuple(self._moved)
         self._saved, self._ended, self._moved = [], [], []
         return moved, (*saved, *live, *ended)
@@ -114,7 +114,7 @@ class Lines:
             return TooLong(length, longest)
         return CutShort("a word picked later but said before its last") if word.start < line.words[-1].start else None
 
-    def _show_provisional(self, heard_beat: HeardBeat, provisional: Mapping[int, Sequence[Word]]) -> None:
+    def _show_partial(self, heard_beat: HeardBeat, partial: Mapping[int, Sequence[Word]]) -> None:
         beat = heard_beat.beat
         phones = [heard.phone for heard in heard_beat.heard]
         talking: dict[int, tuple[float, str]] = {}
@@ -122,22 +122,22 @@ class Lines:
             for voice, since in self._who.talking(phone, beat.middle_to, end=beat.at):
                 talking.setdefault(voice, (since, phone))
         for live in self._open.values():
-            live.provisional = ()
-        first = talking | {voice: (words[0].start, words[0].phone) for voice, words in provisional.items()}
+            live.partial = ()
+        first = talking | {voice: (words[0].start, words[0].phone) for voice, words in partial.items()}
         still_heard: set[int] = set()
-        for voice in sorted({*provisional, *talking}, key=lambda voice: first[voice][0]):
-            words = tuple(provisional.get(voice, ()))
+        for voice in sorted({*partial, *talking}, key=lambda voice: first[voice][0]):
+            words = tuple(partial.get(voice, ()))
             line = self._open.get(voice)
             if line is not None and not (words and self._cut_before(line, words[0])):
-                line.provisional = words
+                line.partial = words
                 self._heard_of(line)[1].extend(words)
                 continue
-            pending = _Live(self._id_of(voice), *first[voice], provisional=words)
+            pending = _Live(self._id_of(voice), *first[voice], partial=words)
             self._pending[voice] = pending
             self._heard_of(pending)[1].extend(words)
             still_heard.add(voice)
         for voice, pending in list(self._pending.items()):
-            if voice not in still_heard and (pending.phone in phones or pending.provisional):
+            if voice not in still_heard and (pending.phone in phones or pending.partial):
                 self._ended.append(self._pending.pop(voice).id)
 
     def _hand_on_pending(self, voice: int, *, into: int) -> None:
@@ -163,7 +163,7 @@ class Lines:
 
     def _save(self, voice: int, why: Cut) -> None:
         line = self._open.pop(voice)
-        line.provisional = ()
+        line.partial = ()
         said_at, ends_at = line.words[0].start, line.words[-1].end
         saved = Line(line.id, self._who.number(voice), tuple(line.words), (), said_at, ends_at, saved=True)
         self._kept[line.id] = saved
@@ -176,16 +176,16 @@ class Lines:
         self._moved.append(SpeechMoved(was, number, tuple(line.id for line in lines), merged))
 
     def _heard_of(self, line: "_Live") -> tuple[list[Word], list[Word]]:
-        _, final, provisional = self._heard.setdefault(line.id, (line, [], []))
-        return final, provisional
+        _, final, partial = self._heard.setdefault(line.id, (line, [], []))
+        return final, partial
 
     def _tell_heard(self) -> None:
         heard, self._heard = self._heard, {}
         if self._watcher.keeps:
-            for line, final, provisional in heard.values():
-                if final or provisional:
-                    text = tuple(word.text for word in (*line.words, *line.provisional))
-                    self._watcher.saw(LineHeard(line.id, tuple(final), tuple(provisional), text))
+            for line, final, partial in heard.values():
+                if final or partial:
+                    text = tuple(word.text for word in (*line.words, *line.partial))
+                    self._watcher.saw(LineHeard(line.id, tuple(final), tuple(partial), text))
 
 
 @dataclass
@@ -194,15 +194,15 @@ class _Live:
     said_at: float
     phone: str
     words: list[Word] = field(default_factory=list)
-    provisional: tuple[Word, ...] = ()
+    partial: tuple[Word, ...] = ()
 
     def as_given(self, number: int | None) -> Line:
-        words = self.provisional or self.words
+        words = self.partial or self.words
         return Line(
             self.id,
             number,
             tuple(self.words),
-            tuple(word.text for word in self.provisional),
+            tuple(word.text for word in self.partial),
             self.said_at,
             words[-1].end if words else self.said_at,
             saved=False,

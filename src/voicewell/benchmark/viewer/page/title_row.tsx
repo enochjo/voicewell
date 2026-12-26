@@ -1,5 +1,5 @@
 import { INK, MUTED, RULE, STATUS_COLOUR } from "./looks";
-import { clipsByCondition, STATUSES, type Status } from "./run_shown";
+import { clipsByCondition, type Status, statusesOf } from "./run_shown";
 import type { ViewedClip, ViewedRun } from "./viewed_run";
 
 export function StatusFilter({
@@ -12,10 +12,9 @@ export function StatusFilter({
   readonly setShowing: (showing: ReadonlySet<Status>) => void;
 }) {
   const countOf = (status: Status) => run.errors.filter((error) => error.status === status).length;
-  const shown = STATUSES.filter((status) => (status === "found") === countOf("found") > 0);
   return (
     <div style={{ display: "flex", gap: 6, alignItems: "center", height: "100%" }}>
-      {shown.map((status) => {
+      {statusesOf(run).map((status) => {
         const on = showing.has(status);
         const colour = STATUS_COLOUR[status];
         return (

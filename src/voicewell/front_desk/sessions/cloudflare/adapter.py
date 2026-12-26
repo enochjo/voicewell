@@ -10,7 +10,7 @@ log = logging.getLogger(__name__)
 API = "https://api.cloudflare.com/client/v4"
 WAIT_SECONDS = 30
 NOT_REACHED = (530, 502)
-REACHED_SECONDS = 5
+_REACHED_SECONDS = 5
 
 
 class CloudflareAdapter:
@@ -25,7 +25,7 @@ class CloudflareAdapter:
         return f"https://{name}.{self._domain}"
 
     async def reaches(self, name: str) -> bool:
-        async with httpx2.AsyncClient(timeout=REACHED_SECONDS) as client:
+        async with httpx2.AsyncClient(timeout=_REACHED_SECONDS) as client:
             try:
                 return (await client.get(self.address(name))).status_code not in NOT_REACHED
             except httpx2.TransportError:

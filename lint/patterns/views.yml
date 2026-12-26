@@ -15,3 +15,30 @@ rule:
           stopBy: { not: { kind: member_expression } }
           kind: call_expression
           has: { field: function, kind: identifier, regex: Shown$ }
+---
+id: views.sign-in
+language: Tsx
+severity: error
+message: This view decides by how signing in stands. Add a function to core/ that says what to show
+files: ["phone_page/page/src/**"]
+ignores: ["phone_page/page/src/core/**"]
+rule:
+  kind: member_expression
+  all:
+    - has: { field: object, regex: ^signIn$ }
+    - has: { field: property, regex: ^kind$ }
+---
+id: views.what-a-tap-means
+language: Tsx
+severity: error
+message: This view decides what a tap means. Report the tap, and let core/ settle it
+files: ["phone_page/page/src/**"]
+ignores: ["phone_page/page/src/core/**"]
+rule:
+  kind: ternary_expression
+  inside:
+    kind: arguments
+    inside:
+      kind: call_expression
+      has: { field: function, regex: ^happened$ }
+      inside: { stopBy: { kind: arrow_function }, kind: arrow_function, regex: '^\(\)' }

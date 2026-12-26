@@ -2,6 +2,7 @@ import functools
 import hashlib
 import os
 import pickle
+from collections.abc import Sequence
 from pathlib import Path, PurePath
 
 import voicewell
@@ -21,6 +22,12 @@ _LABELLED = (SHIPPED_CONFIG, LEARNED_NUMBERS)
 _LOCKED = _CODE.parents[1] / "uv.lock"
 _KEPT_OF_A_PLAY = 16
 _KEPT = ".pickle"
+
+
+def every_copied(machine: Machine, clips: Sequence[Clip]) -> tuple[StoredModelOutputsOnShelf, "Transcripts"]:
+    stored_outputs = StoredModelOutputsOnShelf(machine)
+    stored_outputs.copy_every(clips)
+    return stored_outputs, Transcripts(machine, stored_outputs)
 
 
 class Transcripts:

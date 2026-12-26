@@ -9,6 +9,7 @@ from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
+import httpx2
 import uvicorn
 from starlette.types import ASGIApp
 
@@ -20,16 +21,16 @@ from voicewell.benchmark.parts.translation import TRANSLATION, SaysWhatItSends, 
 from voicewell.benchmark.parts.translation.quality_estimator import QualityEstimator
 from voicewell.benchmark.parts.translation.quality_estimator.adapter import MetricX
 from voicewell.benchmark.run import PlayedConfig, PlayedOn, RunFolder, play
-from voicewell.benchmark.stored_outputs.on_the_gpu import HomeShelfSettings
+from voicewell.benchmark.stored_outputs.on_the_gpu import HomeShelfSettings, benchmarks_shelf
 from voicewell.benchmark.stored_outputs.renting_gpus import hear_on_gpus
 from voicewell.benchmark.test_set import MATERIAL, KeptTestSets
+from voicewell.benchmark.test_set.making import make_clips
 from voicewell.gpus import Gpus
 from voicewell.gpus.runpod.adapter import RunPodAdapter
 from voicewell.session.bubbles.translator.adapter import HaikuTranslator
 from voicewell.session.config import TranslationSection
 from voicewell.session.transcript import LEARNED_NUMBERS
 from voicewell.shared.clock.adapter import SystemClock
-from voicewell.shared.home_shelf.adapter import BENCHMARK_FOLDER, TigrisHomeShelf
 from voicewell.shared.languages import LANGUAGES
 from voicewell.shared.settings import as_environment, log_to_output, read_settings
 
@@ -80,8 +81,6 @@ def bench(words: Sequence[str], outside: Outside) -> str:
         case [word] if word == _VIEW:
             raise Stopped("Give scripts/bench view a run folder, or the name of a run.")
         case [word] if word == _MAKE_CLIPS:
-            from voicewell.benchmark.test_set.making import make_clips
-
             return make_clips(test_sets, machine.benchmark_folder / "sources")
         case [word, language] if word == _MAKE_STORED_MODEL_OUTPUTS and language in LANGUAGES:
             shipped = PlayedConfig.read(None).config
@@ -143,13 +142,11 @@ class _Renting:
 def main() -> None:
     log_to_output(logging.WARNING)
     home, folder = read_settings(os.environ, HomeShelfSettings, _BenchmarkFolderPath)
-    shelf = TigrisHomeShelf(
-        home.tigris_home_bucket, folder=BENCHMARK_FOLDER, key_id=home.tigris_home_key_id, secret=home.tigris_home_secret
-    )
     clock = SystemClock()
 
     def translator(entries: TranslationSection) -> HaikuTranslator:
-        return HaikuTranslator(read_settings(os.environ, _Translating).anthropic_api_key, clock, entries)
+        api_key = read_settings(os.environ, _Translating).anthropic_api_key
+        return HaikuTranslator(api_key, clock, entries, httpx2.AsyncHTTPTransport)
 
     def gpus() -> tuple[Gpus, Mapping[str, str]]:
         renting = read_settings(os.environ, _Renting)
@@ -157,7 +154,7 @@ def main() -> None:
         return Gpus(RunPodAdapter(renting.runpod_api_key), clock), secrets
 
     outside = Outside(
-        machine=Machine(shelf, Path(folder.benchmark_folder_path), clock),
+        machine=Machine(benchmarks_shelf(home), Path(folder.benchmark_folder_path), clock),
         material=MATERIAL,
         translator=translator,
         quality_estimator=MetricX(),

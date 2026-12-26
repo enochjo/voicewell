@@ -25,28 +25,30 @@ export interface ClipShown {
 }
 
 export function clipShown(clip: ViewedClip): ClipShown {
-  const timelines = new Map<string, ClipTimeline>();
-  const timeline = (phone: string) => {
-    const made = timelines.get(phone) ?? timelineOf(clip, phone);
-    timelines.set(phone, made);
-    return made;
-  };
-  const shown = new Map(clip.phones.map((phone) => [phone, placesShown(phone.received)]));
-  const nothingSent = placesShown([]);
-  const reader = placesShown(clip.reader);
+  const timeline = madeOnce((phone: string) => timelineOf(clip, phone));
+  const placesOn = madeOnce((phone: ViewerPhone) => placesShown(phone.received));
   return {
-    placeAt: (phone, session) => (shown.get(phone) ?? nothingSent)(session),
-    readerAt: reader,
+    placeAt: (phone, session) => placesOn(phone)(session),
+    readerAt: placesShown(clip.reader),
     timeline,
     currentTime: (phone, at) => currentTimePanelOf(timeline(phone), insideOf(clip, phone), at),
     toReference: (session) => onReference(clip, session),
-    speakers: [...new Set([...clip.reference, ...clip.score.who_is_who].map(({ speaker }) => speaker))],
+    speakers: [...new Set(clip.reference.map(({ speaker }) => speaker))],
     fromReference: (at) => sessionAt(clip.phones[0], at),
     end: Math.max(
       0,
       ...clip.moments.map(({ at }) => at),
       ...clip.phones.flatMap(({ received }) => received.map(({ at }) => at)),
     ),
+  };
+}
+
+function madeOnce<Of, Made>(make: (of: Of) => Made): (of: Of) => Made {
+  const kept = new Map<Of, Made>();
+  return (of) => {
+    const made = kept.get(of) ?? make(of);
+    kept.set(of, made);
+    return made;
   };
 }
 
@@ -199,9 +201,6 @@ function layered<Span extends Omit<Block, "layer">>(
 
 const INSIDE = 0.02;
 
-const isViewed = (each: { readonly phone: string | null }, phone: string) =>
-  each.phone === null || each.phone === phone;
-
 function onReference(clip: ViewedClip, session: number): number {
   return recordingAt(clip.phones[0], session);
 }
@@ -213,7 +212,7 @@ interface Inside {
 
 function insideOf(clip: ViewedClip, phone: string): readonly Inside[] {
   return clip.moments
-    .filter((moment) => isViewed(moment, phone))
+    .filter((moment) => moment.phone === null || moment.phone === phone)
     .map((moment) => ({ moment, at: onReference(clip, moment.at) }));
 }
 

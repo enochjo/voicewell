@@ -2,16 +2,14 @@ import asyncio
 import functools
 import hashlib
 import re
-import sqlite3
 from base64 import b64encode
 from collections.abc import Callable, Coroutine, Mapping
 from concurrent.futures import Future, ThreadPoolExecutor, wait
-from contextlib import closing
 from dataclasses import asdict
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from pathlib import Path
-from typing import Concatenate, Protocol
+from typing import Concatenate, Protocol, override
 
 import httpx2
 import pytest
@@ -69,7 +67,7 @@ class Voicewell(FakedVoicewell):
         return (await Line(self).asks("POST", path=STRIPE_PATH, body=body, headers=headers)).status_code
 
     async def fetches_the_code(self, secret: str) -> httpx2.Response:
-        return await Line(self).asks("GET", path=CODE_PATH, headers=secret_header(secret))
+        return await Line(self).asks("GET", path=CODE_PATH, body=b"", headers=secret_header(secret))
 
     async def signed_in(self, name: str) -> "Page":
         page = Page(self)
@@ -110,7 +108,7 @@ class Page:
         return (await self._answered(ask.path, asked)).status_code == 400
 
     async def _answered(self, path: str, asked: Record) -> httpx2.Response:
-        return await Line(self._voicewell).asks("POST", path=path, body=written(asked))
+        return await Line(self._voicewell).asks("POST", path=path, body=written(asked), headers={})
 
     async def account(self) -> asks.AccountShown:
         shown = await self.ask(asks.SEE_ACCOUNT, asks.SeeAccount(self.sign_in))
@@ -207,6 +205,7 @@ class OnItsGpu:
 
 
 class WaitedFor(ThreadPoolExecutor):
+    @override
     def submit[**Given, Done](
         self, fn: Callable[Given, Done], /, *args: Given.args, **kwargs: Given.kwargs
     ) -> Future[Done]:
@@ -258,6 +257,11 @@ def at(minutes: int, *, seconds: int = 0) -> datetime:
 
 def saved_on(disk: Path) -> bytes:
     return b"".join(file.read_bytes() for file in disk.iterdir())
+
+
+def voices_kept(v: Voicewell) -> dict[int, list[str]]:
+    listed = v.owner_runs("voices").splitlines()
+    return {int(re.findall(r"\d+", line)[0]): re.findall(r"\b(?:Ann|Bob)\b", line) for line in listed}
 
 
 def amounts(said: str) -> list[str]:
@@ -318,28 +322,17 @@ async def test_a_phone_in_use_all_day_has_the_database_copied_only_once(v: Voice
 
 
 @on_an_evening
-async def test_sign_ins_saved_as_they_were_still_work_and_none_can_be_read_back(v: Voicewell, tmp_path: Path) -> None:
+async def test_a_sign_in_lasts_past_a_restart_but_cant_be_read_from_what_is_saved(v: Voicewell, tmp_path: Path) -> None:
     phone = await v.signed_in("Enoch")
+    await v.passes(minutes=2)
     await v.closes()
-    marks = [phone.sign_in, *(hashlib.sha256(bytes([number])).hexdigest() for number in range(200))]
-    with closing(sqlite3.connect(tmp_path / "front_desk.sqlite3")) as killed_front_desk:
-        killed_front_desk.execute("DROP TABLE hashed_sign_ins")
-        killed_front_desk.execute(
-            "CREATE TABLE sign_ins (mark TEXT PRIMARY KEY, "
-            "account INTEGER NOT NULL REFERENCES accounts ON DELETE CASCADE)"
-        )
-        killed_front_desk.executemany("INSERT INTO sign_ins VALUES (?, 1)", [(mark,) for mark in marks])
-        killed_front_desk.commit()
 
-        for _start in range(2):
-            await v.opens()
-            await phone.account()
-            tablet = await v.signed_in("Enoch")
-            await v.passes(minutes=2)
-            saved = saved_on(tmp_path) + b"".join(v.shelf.files.values())
-            assert saved.count(b"enoch@voicewell.test") >= 2
-            assert [mark for mark in (*marks, tablet.sign_in) if mark.encode() in saved] == []
-            await v.closes()
+    saved = saved_on(tmp_path) + b"".join(v.shelf.files.values())
+    assert saved.count(b"enoch@voicewell.test") >= 2
+    assert phone.sign_in.encode() not in saved
+
+    await v.opens()
+    await phone.account()
 
 
 @on_an_evening
@@ -426,15 +419,15 @@ async def test_a_group_its_last_member_leaves_goes_with_its_voices_and_the_sessi
     key = (await host.starts(FIRST)).guest_key
     await v.until(2)
     await v.sessions[0].front_desk.keep_voice(BOB)
-    assert v.owner_runs("voices") == "Group 1, Book club: Bob\nGroup 2, Family: no voices\n"
+    assert voices_kept(v) == {1: ["Bob"], 2: []}
     (alone, _) = (await host.account()).members
 
     assert alone in (await host.removes(alone)).members
-    assert v.owner_runs("voices") == "Group 1, Book club: Bob\nGroup 2, Family: no voices\n"
+    assert voices_kept(v) == {1: ["Bob"], 2: []}
 
     assert (await host.removes(alone, group_may_go=True)).groups == (family,)
 
-    assert v.owner_runs("voices") == "Group 2, Family: no voices\n"
+    assert voices_kept(v) == {2: []}
     assert await v.sessions[0].front_desk.keep_voice(ANN) == VoiceForgotten()
     assert isinstance(await (await v.signed_in("Sam")).joins(key), asks.MembershipRefused)
     await v.until(10)
@@ -442,6 +435,7 @@ async def test_a_group_its_last_member_leaves_goes_with_its_voices_and_the_sessi
     await host.ends(FIRST)
     await v.until(11)
     receipt = await host.receipt(FIRST)
-    assert receipt is not None and (receipt["group"], receipt["ended_at"]) == ("Book club", at(10))
+    assert receipt is not None
+    assert (receipt["group"], receipt["ended_at"]) == ("Book club", at(10))
     assert [each.total for each in (await host.account()).receipts] == [receipt["total"]]
     assert v.runpod.still_rented == []

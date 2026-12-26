@@ -19,7 +19,7 @@ from voicewell.session.hearing.listener import (
     Window,
 )
 
-PLACE_LIMIT_SAMPLES = 8
+_PLACE_LIMIT_SAMPLES = 8
 
 FORMAT = "stored model outputs 8"
 
@@ -179,7 +179,7 @@ class Replay:
             return Heard(window.phone, (), (), ())
         kept = self._kept.get((window.phone, window.beat))
         self._asked.add((window.phone, window.beat))
-        self._refused = self._refused or kept is None or abs(window.place - kept.place) > PLACE_LIMIT_SAMPLES
+        self._refused = self._refused or kept is None or abs(window.place - kept.place) > _PLACE_LIMIT_SAMPLES
         if self._refused or kept is None:
             return Heard(window.phone, (), (), ())
         return kept.heard

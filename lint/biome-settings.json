@@ -18,6 +18,11 @@
       },
       "style": {
         "noNestedTernary": "error",
+        "noImplicitBoolean": "error",
+        "useConsistentCurlyBraces": "error",
+        "useConsistentMethodSignatures": "error",
+        "useConsistentTypeDefinitions": "error",
+        "useNumericSeparators": "error",
         "noRestrictedImports": {
           "level": "error",
           "options": {
@@ -32,6 +37,7 @@
       },
       "suspicious": {
         "noEmptyBlockStatements": "error",
+        "noEqualsToNull": "error",
         "noImportCycles": {
           "level": "error",
           "options": {
@@ -44,9 +50,13 @@
         "useExpect": "error"
       },
       "nursery": {
+        "noBaseToString": "error",
         "noFloatingPromises": "error",
-        "noUnsafeTypeAssertion": "error",
-        "useExhaustiveSwitchCases": "error"
+        "noMisusedPromises": "error",
+        "useAwaitThenable": "error",
+        "useExhaustiveSwitchCases": "error",
+        "usePromiseRejectErrors": "error",
+        "noUnsafeTypeAssertion": "error"
       }
     }
   },

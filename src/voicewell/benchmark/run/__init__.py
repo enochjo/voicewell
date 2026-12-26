@@ -13,8 +13,12 @@ from voicewell.benchmark.test_set import KeptTestSets
 __all__ = ["PlayedConfig", "PlayedOn", "RunFolder", "play"]
 
 
-def play[F: Figures](
-    machine: Machine, test_sets: KeptTestSets, benchmark: Benchmark[F], code: PlayedOn, config: PlayedConfig
+def play[Unfinished, F: Figures](
+    machine: Machine,
+    test_sets: KeptTestSets,
+    benchmark: Benchmark[Unfinished, F],
+    code: PlayedOn,
+    config: PlayedConfig,
 ) -> RunFolder:
     started = machine.clock.now()
     ready = prepared(machine, test_sets, benchmark, config.config)

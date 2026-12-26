@@ -1,5 +1,6 @@
 import json
 import logging
+from collections.abc import Callable
 
 import httpx2
 
@@ -15,9 +16,9 @@ from voicewell.shared.desk_link import HaikuUse
 
 log = logging.getLogger(__name__)
 
-FORM = "show_clauses"
+_FORM = "show_clauses"
 CLAUSES = {
-    "name": FORM,
+    "name": _FORM,
     "description": "Gives the speech translated clause by clause.",
     "strict": True,
     "input_schema": {
@@ -51,10 +52,9 @@ class HaikuTranslator:
         api_key: str,
         clock: Clock,
         entries: TranslationSection,
-        *,
-        transport: httpx2.AsyncBaseTransport | None = None,
+        made: Callable[[], httpx2.AsyncBaseTransport],
     ) -> None:
-        self._anthropic = Anthropic(api_key, clock, entries.model, transport=transport)
+        self._anthropic = Anthropic(api_key, clock, entries.model, made)
         self._entries = entries
 
     @property
@@ -79,7 +79,7 @@ class HaikuTranslator:
 def _translation_request(request: ToTranslate, entries: TranslationSection) -> dict[str, object]:
     instructions = _filled_in(
         entries.translating_instructions,
-        form=FORM,
+        form=_FORM,
         source_language=request.source_language,
         target_language=request.target_language,
     )
@@ -89,7 +89,7 @@ def _translation_request(request: ToTranslate, entries: TranslationSection) -> d
         "system": instructions,
         "messages": [{"role": "user", "content": _request_in_words(request)}],
         "tools": [CLAUSES],
-        "tool_choice": {"type": "tool", "name": FORM},
+        "tool_choice": {"type": "tool", "name": _FORM},
     }
 
 

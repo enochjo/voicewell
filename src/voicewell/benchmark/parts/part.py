@@ -1,7 +1,7 @@
 import re
 from collections.abc import Awaitable, Callable, Mapping, Sequence
 from dataclasses import dataclass
-from typing import Literal, Protocol
+from typing import Literal, Protocol, override
 
 from voicewell.benchmark.machine import Machine
 from voicewell.benchmark.parts.metric import Metric
@@ -29,6 +29,7 @@ class TranslationDirection:
         codes = _TYPED_ARROW.split(text.strip())
         return TranslationDirection(codes[0], codes[1]) if len(codes) == 2 else None
 
+    @override
     def __str__(self) -> str:
         return f"{self.source}{_ARROW}{self.target}"
 
@@ -58,7 +59,7 @@ class Metrics:
 
 
 @dataclass(frozen=True)
-class ReadClause:
+class UnestimatedClause:
     said: str
     first: str
     final: str
@@ -66,8 +67,12 @@ class ReadClause:
     to_s: float
     shown_at: float
     latency_s: float
-    first_estimate: float | None
-    final_estimate: float | None
+
+
+@dataclass(frozen=True)
+class ReadClause(UnestimatedClause):
+    first_estimate: float
+    final_estimate: float
 
 
 class Figures(Protocol):
@@ -97,18 +102,18 @@ class Finished[F: Figures]:
 
 
 @dataclass(frozen=True)
-class Playing[F: Figures]:
+class Playing[Unfinished, F: Figures]:
     play: PlayClip
     translator: Translator
-    finished: Callable[[list[F]], Finished[F]]
+    finished: Callable[[list[Unfinished]], Finished[F]]
 
 
-class Benchmark[F: Figures](Protocol):
+class Benchmark[Unfinished, F: Figures](Protocol):
     @property
     def metrics(self) -> Metrics: ...
 
-    def playing(self, run: ToPlay) -> Playing[F]: ...
+    def playing(self, run: ToPlay) -> Playing[Unfinished, F]: ...
 
-    def figures(self, clip: Clip, played: Played, scored: ClipScore) -> F: ...
+    def figures(self, clip: Clip, played: Played, scored: ClipScore) -> Unfinished: ...
 
     def condition(self, clips: Sequence[F]) -> dict[str, object]: ...

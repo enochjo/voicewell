@@ -4,7 +4,7 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Protocol
 
-from voicewell.session.bubbles import BubbleNow, Bubbles, BubblesChanged
+from voicewell.session.bubbles import BubbleNow, Bubbles, BubblesChanged, BubblesCorrected
 from voicewell.session.phones.messages import (
     Bubble,
     BubbleGone,
@@ -29,9 +29,9 @@ from voicewell.shared.languages import READABLE
 
 __all__ = ["Phones"]
 
-ENDS_LEFT_EMPTY = timedelta(minutes=5)
+_ENDS_LEFT_EMPTY = timedelta(minutes=5)
 
-READ_ON_FOR = timedelta(minutes=1)
+_READ_ON_FOR = timedelta(minutes=1)
 
 
 class Phone(Protocol):
@@ -69,24 +69,22 @@ class Phones:
         self._names: dict[int, str] = {}
         self._emptied_at = clock.now()
         self._read_on_until: dict[str, datetime] = {}
-        self._open = asyncio.Event()
-        self._voices_read = True
+        self._voices_read: asyncio.Future[bool] = asyncio.get_running_loop().create_future()
         self._credits_low = False
         self._ended = False
 
     def open(self, *, voices_read: bool) -> None:
-        self._voices_read = voices_read
-        self._open.set()
+        self._voices_read.set_result(voices_read)
 
     async def let_in(self, key: str, phone: Phone) -> bool:
-        await self._open.wait()
+        voices_read = await asyncio.shield(self._voices_read)
         if key not in (self._order.host_key, self._order.guest_key):
             return False
         here = _Here(hosts=key == self._order.host_key)
         phone.tell(LetIn(phone.audio_key))
         if here.hosts:
             phone.tell(HostsCredits(self._credits_low))
-            if not self._voices_read:
+            if not voices_read:
                 phone.tell(VoicesNotRead())
         for voice, name in self._names.items():
             phone.tell(VoiceNamed(voice, name))
@@ -111,14 +109,14 @@ class Phones:
         spoke = self._here.pop(phone).reads_in
         self._emptied_at = self._clock.now()
         if spoke is not None:
-            self._read_on_until[spoke] = self._emptied_at + READ_ON_FOR
+            self._read_on_until[spoke] = self._emptied_at + _READ_ON_FOR
         self._tell_languages(phone, "left", spoke)
         self._follow_languages()
 
     async def left_empty(self) -> None:
         while True:
             now = self._clock.now()
-            left = (now if self._here else self._emptied_at) + ENDS_LEFT_EMPTY - now
+            left = (now if self._here else self._emptied_at) + _ENDS_LEFT_EMPTY - now
             if left <= timedelta(0):
                 return
             await self._clock.sleep(left.total_seconds())
@@ -179,19 +177,20 @@ class Phones:
     def _read_here(self) -> frozenset[str]:
         return frozenset(here.reads_in for here in self._here.values() if here.reads_in is not None)
 
-    def _show(self, changed: BubblesChanged) -> None:
+    def _show(self, told: BubblesChanged | BubblesCorrected) -> None:
         for phone, here in self._here.items():
-            if here.reads_in != changed.language:
+            if here.reads_in != told.language:
                 continue
-            if changed.correction:
-                _correct(phone, here, changed)
-                continue
-            for bubble in changed.bubbles:
-                if bubble.id not in here.passed_over:
-                    phone.tell(_sent(bubble))
-            for gone in changed.gone:
-                if gone.id not in here.passed_over:
-                    phone.tell(BubbleGone(gone.id))
+            match told:
+                case BubblesCorrected():
+                    _correct(phone, here, told)
+                case BubblesChanged(_, bubbles, gone):
+                    for bubble in bubbles:
+                        if bubble.id not in here.passed_over:
+                            phone.tell(_sent(bubble))
+                    for id in gone:
+                        if id not in here.passed_over:
+                            phone.tell(BubbleGone(id))
 
     def _tell_languages(self, changed: Phone, change: SessionChange, language: str | None) -> None:
         spoken = self._read_here() & self._may_hear
@@ -204,9 +203,9 @@ class Phones:
             phone.tell(message)
 
 
-def _correct(phone: Phone, here: _Here, correction: BubblesChanged) -> None:
+def _correct(phone: Phone, here: _Here, correction: BubblesCorrected) -> None:
     joined = [{gone.id, gone.into} for gone in correction.gone]
-    here.passed_over -= {id for both in joined if not both <= here.passed_over for id in both if id is not None}
+    here.passed_over -= {id for both in joined if not both <= here.passed_over for id in both}
     bubbles = tuple(_sent(bubble) for bubble in correction.bubbles if bubble.id not in here.passed_over)
     gone = tuple(gone.id for gone in correction.gone if gone.id not in here.passed_over)
     if bubbles or gone:

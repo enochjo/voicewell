@@ -12,9 +12,9 @@ from voicewell.front_desk.trials.story import Story
 from voicewell.shared.desk_link import EnrolledVoice, HaikuUse, Orders, SessionOrder, keep_calling_in
 from voicewell.shared.desk_link.adapter import FrontDeskOverTheWeb
 from voicewell.shared.settings import read_settings
-from voicewell.shared.tasks import first_done, started
+from voicewell.shared.tasks import first_done
 
-NO_HAIKU = HaikuUse("claude-haiku-5-5", 0, 0)
+_NO_HAIKU = HaikuUse("claude-haiku-5-5", 0, 0)
 
 
 @dataclass
@@ -32,7 +32,7 @@ class MadeUpSession:
     failed_at: datetime | None = None
     cut_off_at: datetime | None = None
     was_alone: bool = False
-    haiku: HaikuUse = NO_HAIKU
+    haiku: HaikuUse = _NO_HAIKU
 
 
 class MadeUpSessions:
@@ -112,34 +112,37 @@ class MadeUpSessions:
                 ended.set_result(self._clock.now())
 
         front_desk = FrontDeskOverTheWeb(order, lambda: line)
-        calling = started(keep_calling_in(front_desk, self._clock, lambda: session.haiku, ended, told))
-        try:
-            ends_itself_at = self._clock.now() + timedelta(minutes=self._random.expovariate(1 / 60))
-            fails_at = self._clock.now() + timedelta(minutes=self._random.uniform(0, 30))
-            fails, spends = self._random.random() < self.luck.fails, self._random.choice((100, 2_000, 100_000))
-            while not ended.done():
-                await self._clock.sleep(5)
-                if ended.done():
-                    break
-                if session.live_at is not None:
-                    read, wrote = self._random.randint(0, spends), self._random.randint(0, spends) // 5
-                    session.haiku = session.haiku.and_more(read, output_tokens=wrote)
-                if self._clock.now() >= min(ends_itself_at, order.end_by):
-                    self.story.tell(f"{name} ends by itself")
-                    ended.set_result(self._clock.now())
-                if fails and self._clock.now() >= fails_at:
-                    if self._random.random() < 0.5:
-                        session.failed_at = self._clock.now()
-                        self.story.tell(f"{name} fails")
-                        return
-                    session.was_alone, line.cut = True, not line.cut
-                    fails_at += timedelta(minutes=self._random.uniform(1, 30))
-                    self.story.tell(f"{name} is {'cut off from' if line.cut else 'back with'} the Front desk")
-            session.ended_at = ended.result()
-            await first_done(calling, self._clock.sleep(240))
-            session.end_heard = calling.done()
-            self.story.tell(f"{name} has ended, and the Front desk {'knows' if session.end_heard else 'never heard'}")
-            await front_desk.keep_voice(EnrolledVoice(name, "Ann", (0.5, 0.25)))
-            await self._clock.sleep(self._random.uniform(0, 10))
-        finally:
-            calling.cancel()
+        async with asyncio.TaskGroup() as group:
+            calling = group.create_task(keep_calling_in(front_desk, self._clock, lambda: session.haiku, ended, told))
+            try:
+                ends_itself_at = self._clock.now() + timedelta(minutes=self._random.expovariate(1 / 60))
+                fails_at = self._clock.now() + timedelta(minutes=self._random.uniform(0, 30))
+                fails, spends = self._random.random() < self.luck.fails, self._random.choice((100, 2_000, 100_000))
+                while not ended.done():
+                    await self._clock.sleep(5)
+                    if ended.done():
+                        break
+                    if session.live_at is not None:
+                        read, wrote = self._random.randint(0, spends), self._random.randint(0, spends) // 5
+                        session.haiku = session.haiku.and_more(read, output_tokens=wrote)
+                    if self._clock.now() >= min(ends_itself_at, order.end_by):
+                        self.story.tell(f"{name} ends by itself")
+                        ended.set_result(self._clock.now())
+                    if fails and self._clock.now() >= fails_at:
+                        if self._random.random() < 0.5:
+                            session.failed_at = self._clock.now()
+                            self.story.tell(f"{name} fails")
+                            return
+                        session.was_alone, line.cut = True, not line.cut
+                        fails_at += timedelta(minutes=self._random.uniform(1, 30))
+                        self.story.tell(f"{name} is {'cut off from' if line.cut else 'back with'} the Front desk")
+                session.ended_at = ended.result()
+                await first_done(calling, self._clock.sleep(240))
+                session.end_heard = calling.done()
+                self.story.tell(
+                    f"{name} has ended, and the Front desk {'knows' if session.end_heard else 'never heard'}"
+                )
+                await front_desk.keep_voice(EnrolledVoice(name, "Ann", (0.5, 0.25)))
+                await self._clock.sleep(self._random.uniform(0, 10))
+            finally:
+                calling.cancel()

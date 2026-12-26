@@ -15,8 +15,6 @@ from voicewell.gpus import SESSIONS
 from voicewell.gpus.runpod.fake import A_CARD, Trouble
 from voicewell.test_benchmark.test_runs import Owner, Tiny, clips_of, heard, silent
 
-MEMORY_MB = 740
-
 
 def silents(count: int) -> list[Tiny]:
     return [silent(f"clip-{number}", 1 + number / 100) for number in range(1, count + 1)]

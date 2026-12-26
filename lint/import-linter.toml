@@ -13,7 +13,7 @@ type = "layers"
 containers = ["voicewell"]
 exhaustive = true
 layers = [
-    "(test_front_desk) | (test_session) | (test_benchmark) | (test_faked_voicewell)",
+    "(test_front_desk) | (test_gpus) | (test_session) | (test_benchmark) | (test_faked_voicewell)",
     "benchmark | faked_voicewell",
     "played_table",
     "front_desk | session",

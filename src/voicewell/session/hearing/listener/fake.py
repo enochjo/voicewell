@@ -1,15 +1,18 @@
+import asyncio
 import functools
 import math
 import zlib
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
+from typing import override
 
 import numpy as np
 import numpy.typing as npt
 import torch
 
+from voicewell.session.hearing.beats import Beat
 from voicewell.session.hearing.build import DIARIZER_FRAME_SAMPLES, RATE
-from voicewell.session.hearing.listener import Guess, Heard, Spent, Trip, Voiceprint, Window
+from voicewell.session.hearing.listener import Guess, Heard, SpeakerTurn, Spent, Trip, Voiceprint, Window
 from voicewell.session.hearing.listener.listening import DiarizerStep, Listening, Streaming, Stretch
 
 WORD_SECONDS = 0.5
@@ -29,6 +32,7 @@ STRETCH_SHARE = 0.4
 VOICE_UNSURE_PERSON_SHARE = 0.4
 VOICE_UNSURE_SHARE = 0.15
 VOICE_UNSURE_STRETCH_SHARE = 0.3
+_TAKING_TURNS = 4
 
 
 @dataclass(frozen=True)
@@ -57,6 +61,33 @@ class FakeListener(Listening):
         fails_at_beat: int | None = None,
     ) -> None:
         super().__init__(_ScriptedModels(script, builds, fails_at_beat))
+        self.answers = asyncio.Event()
+        self.answers.set()
+        self.only_turns_a_beat: int | None = None
+
+    @override
+    async def hear(self, windows: Sequence[Window]) -> Trip:
+        if self.only_turns_a_beat is None:
+            trip = await super().hear(windows)
+        else:
+            turns = {window.beat: _turns(window.beat, how_many=self.only_turns_a_beat) for window in windows}
+            trip = Trip([Heard(window.phone, (), turns[window.beat], ()) for window in windows], None)
+        await self.answers.wait()
+        return trip
+
+
+def _turns(beat: int, *, how_many: int) -> tuple[SpeakerTurn, ...]:
+    since, to = Beat(beat - 1).middle_to, Beat(beat).middle_to
+    each = (to - since) / how_many
+    starts = [since + number * each for number in range(how_many)]
+    return tuple(
+        SpeakerTurn(number % _TAKING_TURNS, start, start + each / 2, _one_of_those_taking_turns(number % _TAKING_TURNS))
+        for number, start in enumerate(starts)
+    )
+
+
+def _one_of_those_taking_turns(speaker: int) -> Voiceprint:
+    return Voiceprint(tuple(float(speaker == other) for other in range(_TAKING_TURNS)))
 
 
 class ModelsFailed(Exception):

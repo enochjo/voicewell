@@ -31,8 +31,8 @@ from voicewell.session.phones.messages import (
 from voicewell.shared.clock import Clock
 from voicewell.shared.wire import read_exactly, written
 
-WITHIN = 20
-ASKS_AGAIN_AFTER = 0.2
+_WITHIN = 20
+_ASKS_AGAIN_AFTER = 0.2
 SOUND = 3000
 
 
@@ -41,7 +41,7 @@ class Someone:
         self._address = address
         self._clock = clock
         self._cookie = {"cookie": f"phone={name}"}
-        self._web = httpx2.AsyncClient(base_url=address, headers=self._cookie, timeout=WITHIN)
+        self._web = httpx2.AsyncClient(base_url=address, headers=self._cookie, timeout=_WITHIN)
         self._sign_in = ""
 
     async def signs_in(self) -> None:
@@ -68,7 +68,7 @@ class Someone:
     @asynccontextmanager
     async def joins(self, key: str, *, language: str) -> AsyncIterator["InSession"]:
         while isinstance(on := await self._asks(asks.FOLLOW_START, asks.FollowStart(key)), OnItsWay):
-            await self._clock.sleep(ASKS_AGAIN_AFTER)
+            await self._clock.sleep(_ASKS_AGAIN_AFTER)
         assert isinstance(on, Ready), f"the session can't be joined: {on}"
         address = on.address.replace("http", "ws", 1)
         async with websockets.connect(address + TEXT_PATH, additional_headers=self._cookie) as connection:
@@ -111,12 +111,12 @@ class InSession:
         await self.says(EndSession())
 
     async def reads(self, words: str) -> None:
-        async with asyncio.timeout(WITHIN):
+        async with asyncio.timeout(_WITHIN):
             while not any(words in said for said in self._bubbles.values()):
                 await self._told()
 
     async def sees_it_end(self) -> None:
-        async with asyncio.timeout(WITHIN):
+        async with asyncio.timeout(_WITHIN):
             while not self.ended:
                 await self._told()
 

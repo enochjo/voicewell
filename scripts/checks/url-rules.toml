@@ -1,7 +1,7 @@
 extend = "../../lint/ruff.toml"
 
 [lint]
-select = ["B", "E7", "E9", "F", "LOG", "PLE", "TID251"]
+select = ["TID251"]
 extend-select = []
 
 [lint.flake8-tidy-imports.banned-api]

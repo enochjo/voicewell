@@ -38,12 +38,11 @@ from voicewell.shared.clock.adapter import SystemClock
 from voicewell.shared.desk_link import EnrolledVoice, KeepVoice, SessionOrder
 from voicewell.shared.desk_link.adapter import FrontDeskOverTheWeb
 from voicewell.shared.settings import log_to_output, read_settings
-from voicewell.shared.tasks import started
 
-SPEAKS_AFTER = 1.0
-LOUDNESS = 0.1
+_SPEAKS_AFTER = 1.0
+_LOUDNESS = 0.1
 GIFT = Decimal("5.00")
-OWNER = "owner"
+_OWNER = "owner"
 
 AS = "/faked/as/"
 GOOGLES_SCRIPT = b"https://accounts.google.com/gsi/client"
@@ -118,8 +117,8 @@ class _Room:
 
     def says(self, speaker: str, *, words: str) -> float:
         now = (self.clock.now() - self.began).total_seconds()
-        at = max(now, self.script[-1].end if self.script else 0) + SPEAKS_AFTER
-        self.script.append(Said(speaker, at, as_heard(words), LOUDNESS))
+        at = max(now, self.script[-1].end if self.script else 0) + _SPEAKS_AFTER
+        self.script.append(Said(speaker, at, as_heard(words), _LOUDNESS))
         self.written.append(words)
         return self.script[-1].end - now
 
@@ -132,14 +131,14 @@ class ServedVoicewell(FakedVoicewell):
         self._conversation = conversation
         self._phones: dict[str, _Phone] = {}
         self._room: _Room | None = None
-        self.outside = replace(self.outside, phone_page=PHONE_PAGE, owner_email=email_of(OWNER))
+        self.outside = replace(self.outside, phone_page=PHONE_PAGE, owner_email=email_of(_OWNER))
         self.cloudflare.leads_to(address)
         self.owner_runs("cap", "1")
         self.stripe.test_mode = True
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         cookie = HTTPConnection(scope).cookies.get("phone")
-        names = itertools.chain([OWNER], (f"phone-{number}" for number in itertools.count(2)))
+        names = itertools.chain([_OWNER], (f"phone-{number}" for number in itertools.count(2)))
         name = cookie or next(name for name in names if name not in self._phones)
         phone = self._phone(name)
         if scope["type"] == "websocket":
@@ -194,7 +193,7 @@ class ServedVoicewell(FakedVoicewell):
             phone.copied = (await request.body()).decode()
             return Response(status_code=204)
         try:
-            answer = await phone.line.asks(request.method, path=path, body=await request.body())
+            answer = await phone.line.asks(request.method, path=path, body=await request.body(), headers={})
         except httpx2.TransportError:
             return Response(status_code=502)
         kind = answer.headers.get("content-type", "")
@@ -215,7 +214,7 @@ class ServedVoicewell(FakedVoicewell):
     async def says_at_once(self, conversation: Sequence[tuple[str, str]], heard_by: InSession) -> None:
         assert self._room is not None, "there is no session to speak in"
         lasts = max(self._room.says(speaker, words=words) for speaker, words in conversation)
-        await heard_by.hears_at_once(lasts + SPEAKS_AFTER)
+        await heard_by.hears_at_once(lasts + _SPEAKS_AFTER)
         await heard_by.reads(conversation[-1][1])
         self._room.clock.skips(lasts)
 
@@ -272,11 +271,12 @@ class ServedVoicewell(FakedVoicewell):
         began = clock.now()
         session = Session(outside, order, how, NOBODY)
         self._room = room = _Room(Starlette(routes=session.routes), clock, began, script, written)
-        talking = started(self._talk(room))
         try:
-            await session.run()
+            async with asyncio.TaskGroup() as together:
+                talking = together.create_task(self._talk(room))
+                await session.run()
+                talking.cancel()
         finally:
-            talking.cancel()
             if self._room is room:
                 self._room = None
 

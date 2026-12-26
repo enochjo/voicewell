@@ -1,7 +1,7 @@
 import { type ReactNode, useState } from "react";
 import type { Block, ClipTimeline, Row, SpotBlock } from "./clip_shown";
 import { useSize } from "./hooks/use_size";
-import { BAD, CONTROL, HEADED_PANEL, INK } from "./looks";
+import { BAD, CONTROL, HEADED_PANEL, INK, LANE_LOOK } from "./looks";
 import { SaidWords, UNSETTLED, VoiceChip } from "./said";
 import { clock } from "./session_clock";
 import { type PlacedRow, ROW_GAP, rowsWithin } from "./timeline_rows";
@@ -207,12 +207,12 @@ export function Timeline({
           title: `A Saved line: ${wait.text}`,
         }))}
         {drawn(rows.heard, timeline.heard, ({ words }) => ({
-          style: { border: "1px solid #2b7bd6", background: "#eaf2fc" },
+          style: { border: `1px solid ${LANE_LOOK.Hearing.colour}`, background: "#eaf2fc" },
           words: <>“{words}”</>,
           title: "What the hearing model wrote",
         }))}
         {drawn(rows.words, timeline.words, ({ candidates }) => ({
-          style: { border: "1px solid #2b7bd6", background: "#f5f9fe" },
+          style: { border: `1px solid ${LANE_LOOK.Hearing.colour}`, background: "#f5f9fe" },
           words: candidates[0]?.word ?? "–",
           title: `The word scorer's candidates here: ${candidates.map(candidateSaid).join(", ")}`,
         }))}

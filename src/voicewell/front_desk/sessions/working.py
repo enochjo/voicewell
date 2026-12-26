@@ -11,16 +11,16 @@ from voicewell.front_desk.sessions import life
 from voicewell.front_desk.sessions.cloudflare import Cloudflare
 from voicewell.front_desk.sessions.kept import KeptSessions, Session
 from voicewell.front_desk.sessions.life import Gone, Leaving, Live, Over, Renting, SettingUp, Stage
-from voicewell.gpus import SESSIONS, AnswerLost, Card, GpuJob, Gpus, GpuState, NoGpu, RentedGpu
+from voicewell.gpus import ENDS_ITSELF_AFTER, SESSIONS, AnswerLost, Card, GpuJob, Gpus, GpuState, NoGpu, RentedGpu
 from voicewell.shared.clock import Clock
 from voicewell.shared.desk_link import SESSION_MEMORY_GB, SessionOrder
 from voicewell.shared.tasks import first_done, started, stopped
 
 log = logging.getLogger(__name__)
 
-SWEPT_EVERY = timedelta(hours=1)
-LOOKED_AT_AGAIN_AFTER = timedelta(seconds=10)
-START_SCRIPT = (Path(__file__).parent / "start.sh").read_text()
+_SWEPT_EVERY = timedelta(hours=1)
+_LOOKED_AT_AGAIN_AFTER = timedelta(seconds=10)
+_START_SCRIPT = (Path(__file__).parent / "start.sh").read_text()
 
 
 @dataclass(frozen=True)
@@ -50,13 +50,13 @@ class Rentals:
                 front_desk_address=self._given.front_desk_address,
                 host_key=session.host_key,
                 guest_key=session.guest_key,
-                end_by=self._clock.now() + life.ENDS_ITSELF_AFTER,
+                end_by=self._clock.now() + ENDS_ITSELF_AFTER,
                 anthropic_api_key=self._given.anthropic_api_key,
                 hf_token=self._given.hf_token,
             )
             return order.environment() | {"TUNNEL_TOKEN": tunnel_token}
 
-        return await self._gpus.rent(GpuJob(session.name, SESSION_MEMORY_GB, START_SCRIPT, environment), why_not)
+        return await self._gpus.rent(GpuJob(session.name, SESSION_MEMORY_GB, _START_SCRIPT, environment), why_not)
 
     def address(self, session: Session) -> str:
         return self._cloudflare.address(session.name)
@@ -128,7 +128,7 @@ class Working:
                     next_look = life.next_look(stage, self._clock.now(), up_since=self._up_since)
                 except Exception:
                     log.exception("A look at session %s failed; the next still happens", session.number)
-                    next_look = self._clock.now() + LOOKED_AT_AGAIN_AFTER
+                    next_look = self._clock.now() + _LOOKED_AT_AGAIN_AFTER
                 else:
                     if isinstance(stage, Gone):
                         del self._tasks[session.number]
@@ -196,7 +196,7 @@ class Working:
     async def _sweep_regularly(self) -> None:
         while True:
             await self._rentals.end_strays(self._no_sessions)
-            await self._clock.sleep(SWEPT_EVERY.total_seconds())
+            await self._clock.sleep(_SWEPT_EVERY.total_seconds())
 
     def _no_sessions(self, listed: list[str]) -> list[str]:
         had = {session.name for session in self._kept.not_gone()}

@@ -46,12 +46,7 @@ warn() { printf '  %s⚠ %s%s\n' "$YELLOW" "$1" "$RESET"; }
 open_url() {
   local url="$1"
   printf '  %s↗ opening%s %s\n' "$GREEN" "$RESET" "$url"
-  { if   command -v wslview     >/dev/null 2>&1; then wslview "$url"
-    elif command -v explorer.exe >/dev/null 2>&1; then explorer.exe "$url"
-    elif command -v xdg-open    >/dev/null 2>&1; then xdg-open "$url"
-    elif command -v open        >/dev/null 2>&1; then open "$url"
-    else false; fi
-  } >/dev/null 2>&1 || warn "couldn't open a browser, so visit it manually: $url"
+  open "$url" >/dev/null 2>&1 || warn "couldn't open a browser, so visit it manually: $url"
 }
 
 pause() {
@@ -232,11 +227,11 @@ else
   open_url "https://dashboard.stripe.com/test/apikeys"
   note "If Stripe talks about a 'Sandbox', that is its test mode. Keys with _test_ in them are the right ones."
   step "On the Secret key row, click Reveal test key, then copy it (starts sk_test_)."
-  until ask_secret SK "Paste the secret key (hidden):" && [[ "$SK" == sk_test_* ]]; do warn "That doesn't start with sk_test_."; done
+  until ask_secret SK "Paste the secret key (hidden):" && is_stripe_test_key "$SK"; do warn "That isn't a test key."; done
   to_keychain stripe-test-secret-key "$SK"
   until stripe_key_works; do
     warn "Stripe doesn't accept that secret key. Copy it again."
-    until ask_secret SK "Paste the secret key (hidden):" && [[ "$SK" == sk_test_* ]]; do :; done
+    until ask_secret SK "Paste the secret key (hidden):" && is_stripe_test_key "$SK"; do :; done
     to_keychain stripe-test-secret-key "$SK"
   done
   printf '  %s✓ Stripe accepts the test key%s\n' "$GREEN" "$RESET"

@@ -48,10 +48,13 @@ export const conversationHandlers: Handlers<ConversationHappening> = {
     const name = typed.trim();
     const message = { kind: "name_voice", voice, name, remember } as const;
     const telling: readonly Effect[] = name === "" ? [] : [{ kind: "tell_session", connection: "text", message }];
-    return { place: changed(place, () => ({ naming: null })).place, effects: telling };
+    return { place: namingShut(place).place, effects: telling };
   },
-  naming_shut: (place) => changed(place, () => ({ naming: null })),
 };
+
+export function namingShut(place: Place): Step {
+  return changed(place, () => ({ naming: null }));
+}
 
 function changed(place: Place, change: (conversation: ConversationPart) => Partial<ConversationPart>): Step {
   return place.kind === "in_session"
@@ -164,7 +167,7 @@ function noteOf(before: readonly string[], message: SessionLanguages, language: 
 export function conversationOn(place: Place): ConversationPart | null {
   const goingOn = place.kind === "in_session" ? place : null;
   const session = place.kind === "session_ended" ? place.wasIn : goingOn;
-  return session?.conversation.caughtUp ? session.conversation : null;
+  return session?.conversation.caughtUp === true ? session.conversation : null;
 }
 
 export function listeningLine({ bubbles }: ConversationPart): string | null {
@@ -190,8 +193,7 @@ export interface BubbleShown {
 
 interface VoiceShown {
   readonly name: string;
-  readonly letter: string | null;
-  readonly colour: number;
+  readonly named: { readonly letter: string; readonly colour: number } | null;
   readonly corrected: boolean;
 }
 
@@ -238,11 +240,13 @@ function bubbleShown({ names, justCorrected }: ConversationPart, bubble: Bubble)
 const SPEAKER_COLOURS = 6;
 
 function voiceShown(named: string | undefined, voice: number, corrected: boolean): VoiceShown {
-  const first = named === undefined ? undefined : [...new Intl.Segmenter().segment(named)][0];
+  const [first] = new Intl.Segmenter().segment(named ?? "");
   return {
     name: named ?? `Voice ${voice}`,
-    letter: first?.segment.toLocaleUpperCase() ?? null,
-    colour: ((voice - 1) % SPEAKER_COLOURS) + 1,
+    named:
+      first === undefined
+        ? null
+        : { letter: first.segment.toLocaleUpperCase(), colour: ((voice - 1) % SPEAKER_COLOURS) + 1 },
     corrected,
   };
 }

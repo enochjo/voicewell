@@ -10,6 +10,7 @@
         "/^border/",
         "/^outline/",
         "box-shadow",
+        "font-family",
         "font-size",
         "letter-spacing",
         "/^margin/",

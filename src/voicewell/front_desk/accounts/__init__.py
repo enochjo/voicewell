@@ -9,8 +9,8 @@ from voicewell.shared.clock import Clock
 
 __all__ = ["Account", "Accounts"]
 
-KEPT_UNUSED = timedelta(days=90)
-USE_WRITTEN_EVERY = timedelta(days=1)
+_KEPT_UNUSED = timedelta(days=90)
+_USE_WRITTEN_EVERY = timedelta(days=1)
 
 
 @dataclass(frozen=True)
@@ -35,14 +35,6 @@ class Accounts:
                 "CREATE TABLE IF NOT EXISTS hashed_sign_ins (mark_hash TEXT PRIMARY KEY, "
                 "account INTEGER NOT NULL REFERENCES accounts ON DELETE CASCADE, last_used TEXT NOT NULL)"
             )
-            if tables.execute("SELECT 1 FROM sqlite_master WHERE name = 'sign_ins'").fetchone():
-                now = clock.now().isoformat()
-                unhashed = tables.execute("SELECT mark, account FROM sign_ins").fetchall()
-                tables.executemany(
-                    "INSERT INTO hashed_sign_ins VALUES (?, ?, ?)",
-                    [(_hashed(mark), account, now) for mark, account in unhashed],
-                )
-                tables.execute("DROP TABLE sign_ins")
 
     @property
     def google_client_id(self) -> str:
@@ -72,10 +64,10 @@ class Accounts:
     def signed_in(self, mark: str) -> Account | None:
         mark_hash, now = _hashed(mark), self._clock.now()
         with self._database.changing() as tables:
-            tables.execute("DELETE FROM hashed_sign_ins WHERE last_used < ?", ((now - KEPT_UNUSED).isoformat(),))
+            tables.execute("DELETE FROM hashed_sign_ins WHERE last_used < ?", ((now - _KEPT_UNUSED).isoformat(),))
             tables.execute(
                 "UPDATE hashed_sign_ins SET last_used = ? WHERE mark_hash = ? AND last_used < ?",
-                (now.isoformat(), mark_hash, (now - USE_WRITTEN_EVERY).isoformat()),
+                (now.isoformat(), mark_hash, (now - _USE_WRITTEN_EVERY).isoformat()),
             )
         found = self._database.read(
             "SELECT id, name, email FROM hashed_sign_ins JOIN accounts ON id = account WHERE mark_hash = ?", mark_hash

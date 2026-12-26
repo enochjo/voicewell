@@ -13,7 +13,7 @@ from voicewell.shared import desk_link
 from voicewell.shared.wire import kind_of, read_any_version
 
 LIST = ROOT / "scripts/checks/saved_records.txt"
-MAY_BE_MISSING = "may be missing"
+_MAY_BE_MISSING = "may be missing"
 
 
 def read_from_the_database() -> Iterator[object]:
@@ -70,8 +70,8 @@ def said_of(record: type) -> Iterator[str]:
                 yield f"{kind}.{field.name}: {is_list}{kind_of(one) if dataclasses.is_dataclass(one) else one.__name__}"
             else:
                 yield f"{kind}.{field.name}: {one!r}"
-        if field.default is not dataclasses.MISSING or field.default_factory is not dataclasses.MISSING:
-            yield f"{kind}.{field.name}: {MAY_BE_MISSING}"
+        if field.default is not dataclasses.MISSING:
+            yield f"{kind}.{field.name}: {_MAY_BE_MISSING}"
 
 
 def readable_now() -> set[str]:
@@ -96,31 +96,29 @@ def breaches_of(listed: set[str], now: set[str]) -> list[str]:
         if kind not in now:
             if line == kind:
                 breaches.append(f"{kind}: no record of this name is read any more, so none from before can be")
-        elif held_so == MAY_BE_MISSING:
+        elif held_so == _MAY_BE_MISSING:
             breaches.append(f"{field}: it lost its default, but some records from before don't have it")
         else:
             breaches.append(f"{field}: records from before may hold {held_so} here, which is no longer read")
     known = {line.partition(": ")[0] for line in listed}
     for field in sorted({line.partition(": ")[0] for line in now} - known):
         kind = field.partition(".")[0]
-        if kind in listed and f"{field}: {MAY_BE_MISSING}" not in now:
+        if kind in listed and f"{field}: {_MAY_BE_MISSING}" not in now:
             breaches.append(f"{field}: it is new and has no default, so no {kind} from before it can be read")
     return breaches
 
 
 def check_saved_records(*, write: bool) -> int:
-    lines = LIST.read_text().splitlines()
-    notes = [line for line in lines if line.startswith("#")]
-    listed = set(lines) - set(notes)
+    listed = set(LIST.read_text().splitlines())
     now = readable_now()
     if breaches := breaches_of(listed, now):
         print("\n".join(breaches))
         return 1
     if write:
-        LIST.write_text("\n".join([*notes, *sorted(listed | now)]) + "\n")
+        LIST.write_text("\n".join(sorted(listed | now)) + "\n")
     elif now - listed:
         print("New, and not yet listed:", *sorted(now - listed), sep="\n  ")
-        print("Run uv run python scripts/checks/saved_records.py write")
+        print("Run scripts/check write saved-records")
         return 1
     return 0
 

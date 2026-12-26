@@ -1,4 +1,5 @@
 import asyncio
+from collections.abc import Awaitable, Callable
 
 from voicewell.session.bubbles.translator import Clause, ToTranslate, Translation
 from voicewell.shared.clock import Clock
@@ -16,17 +17,19 @@ class FakeTranslator:
         *,
         model: str = "the fake",
     ) -> None:
-        self._clock = clock
         self._model = model
-        self._delay = delay
+        self._waits: Callable[[], Awaitable[object]] = lambda: clock.sleep(delay)
         self.fails = False
         self.requests: list[ToTranslate] = []
         self.used = HaikuUse(model, 0, 0)
 
+    def answers_after(self, waits: Callable[[], Awaitable[object]]) -> None:
+        self._waits = waits
+
     async def translate(self, request: ToTranslate) -> Translation | None:
         self.requests.append(request)
         await asyncio.sleep(0)
-        await self._clock.sleep(self._delay)
+        await self._waits()
         if self.fails:
             return None
         words = " ".join(request.speech).split()

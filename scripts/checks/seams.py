@@ -24,6 +24,12 @@ def breaches() -> list[str]:
                 for test in tests
                 for imported in graph.find_modules_directly_imported_by(test) - interfaces - ports
             ),
+            *(
+                f"{test} -> {imported}, which starts another program. Move the test beside that one"
+                for test in tests
+                for imported in graph.find_modules_directly_imported_by(test)
+                if imported.endswith((".main", ".command")) and not imported.startswith(f"{programs[test]}.")
+            ),
         ]
     )
 

@@ -12,3 +12,24 @@ rule:
     inside:
       kind: expression_statement
       inside: { kind: block, inside: { kind: class_definition, has: { field: name, regex: ^(Outside|Ports)$ } } }
+---
+id: outside.time-zone
+language: Tsx
+severity: error
+message: Only world/ asks the browser where the person is. Hand the time zone in
+files: ["phone_page/page/src/**"]
+ignores: ["phone_page/page/src/world/**"]
+rule: { kind: property_identifier, regex: ^resolvedOptions$ }
+---
+id: outside.worklet
+language: Tsx
+severity: error
+message: The worklet and the page must say the same name, or the mic never starts. Import one constant in both
+rule:
+  kind: string
+  inside:
+    kind: arguments
+    inside:
+      any:
+        - { kind: call_expression, has: { field: function, regex: ^registerProcessor$ } }
+        - { kind: new_expression, has: { field: constructor, regex: ^AudioWorkletNode$ } }

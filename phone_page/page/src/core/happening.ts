@@ -27,7 +27,10 @@ interface ToldHappening {
   readonly text: string;
 }
 
-export type LanguageHappening = { readonly kind: "speaks_chosen"; readonly language: string };
+export interface LanguageHappening {
+  readonly kind: "speaks_chosen";
+  readonly language: string;
+}
 
 export type StartHappening =
   | { readonly kind: "panel_tapped"; readonly opens: StartOpen }
@@ -59,11 +62,11 @@ export type ConversationHappening =
   | { readonly kind: "just_corrected_over"; readonly correction: number }
   | { readonly kind: "circle_tapped"; readonly bubble: number }
   | { readonly kind: "remember_tapped" }
-  | { readonly kind: "name_saved"; readonly name: string }
-  | { readonly kind: "naming_shut" };
+  | { readonly kind: "name_saved"; readonly name: string };
 
 export type MenuHappening =
   | { readonly kind: "menu_pulled"; readonly out: boolean }
+  | { readonly kind: "veil_tapped" }
   | { readonly kind: "menu_row_tapped"; readonly row: MenuRow }
   | { readonly kind: "buy_credits_tapped" };
 
@@ -79,7 +82,9 @@ export type EndingHappening =
   | { readonly kind: "receipt_slow" }
   | { readonly kind: "start_another_tapped" };
 
-export type MembershipHappening = { readonly kind: "become_member_tapped" };
+export interface MembershipHappening {
+  readonly kind: "become_member_tapped";
+}
 
 export type SignInHappening =
   | Answered

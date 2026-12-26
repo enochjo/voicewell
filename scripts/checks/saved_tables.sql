@@ -1,6 +1,3 @@
--- Every table the live Front desk's database may hold, as it was when first saved, whatever has been added to it since.
--- `uv run python scripts/checks/saved_tables.py write` adds new ones. Nothing here is ever changed. A table is taken out,
--- by hand, only once the live database no longer holds it, or what it held is read from elsewhere.
 CREATE TABLE accounts (id INTEGER PRIMARY KEY AUTOINCREMENT, google_id TEXT NOT NULL UNIQUE, name TEXT NOT NULL, email TEXT NOT NULL);
 CREATE TABLE groups (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL);
 CREATE TABLE members (group_id INTEGER NOT NULL REFERENCES groups ON DELETE CASCADE, account INTEGER NOT NULL, PRIMARY KEY (group_id, account));

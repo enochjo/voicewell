@@ -5,16 +5,16 @@ from typing import NotRequired, TypedDict
 
 from PIL import Image, ImageDraw, ImageFont
 
-PIXELS = 3
-ONE_PLACE = 1
+_PIXELS = 3
+_ONE_PLACE = 1
 
-MARGIN = 160
-GAP = 200
-HEADING_ROOM = 260
-LETTER_ROOM = 90
-TEXT_LINE = 92
+_MARGIN = 160
+_GAP = 200
+_HEADING_ROOM = 260
+_LETTER_ROOM = 90
+_TEXT_LINE = 92
 BACKGROUND, INK, OUTLINE, ORANGE = "#ffffff", "#111111", "#c4c6cc", "#f58a00"
-LINE_COLOURS = {"A": "#d6006e", "B": "#0068e0", "C": "#00824a", "D": "#7a35c9", "E": "#a83a00"}
+_LINE_COLOURS = {"A": "#d6006e", "B": "#0068e0", "C": "#00824a", "D": "#7a35c9", "E": "#a83a00"}
 
 
 def _font(size: int, *, face: int) -> ImageFont.FreeTypeFont:
@@ -54,7 +54,7 @@ class Measured:
     def thing(self, name: str) -> dict[str, float]:
         if name not in self._things:
             sys.exit(f'Nothing called "{name}" was measured in this picture.')
-        return {side: self._things[name][side] * PIXELS for side in ("left", "top", "right", "bottom")}
+        return {side: self._things[name][side] * _PIXELS for side in ("left", "top", "right", "bottom")}
 
     def places(self, edges: list[str]) -> tuple[bool, list[float]]:
         sides = {edge.rpartition(".")[2] for edge in edges}
@@ -73,11 +73,11 @@ def _draw_lines(
 ) -> None:
     left, top, right, bottom = phone
     marks = []
-    for (letter, colour), line in zip(LINE_COLOURS.items(), lines, strict=False):
+    for (letter, colour), line in zip(_LINE_COLOURS.items(), lines, strict=False):
         upright, places = measured.places(line["edges"])
-        if max(places) - min(places) > ONE_PLACE * PIXELS:
+        if max(places) - min(places) > _ONE_PLACE * _PIXELS:
             stand = ", ".join(
-                f"{edge} at {place / PIXELS:g}" for edge, place in zip(line["edges"], places, strict=True)
+                f"{edge} at {place / _PIXELS:g}" for edge, place in zip(line["edges"], places, strict=True)
             )
             sys.exit(f"Line {letter} has no one place to stand: {stand}.")
         marks.append((upright, sum(places) / len(places), letter, colour))
@@ -98,7 +98,7 @@ def _draw_box(draw: ImageDraw.ImageDraw, box: Box, measured: Measured, phone: tu
     around = [measured.thing(name) for name in ([edge.rpartition(".")[0] for edge in gap] if gap else box["around"])]
     x0, y0 = min(thing["left"] for thing in around), min(thing["top"] for thing in around)
     x1, y1 = max(thing["right"] for thing in around), max(thing["bottom"] for thing in around)
-    room = 0 if gap else 5 * PIXELS
+    room = 0 if gap else 5 * _PIXELS
     if gap:
         upright, places = measured.places(gap)
         if upright:
@@ -138,7 +138,7 @@ def _wrapped(says: str, width: int) -> list[str]:
 def main(described: Path) -> None:
     sheet: Sheet = json.loads(described.read_text())
     lines, boxes, ideas = sheet["lines"], sheet["boxes"], sheet["ideas"]
-    if len(lines) > len(LINE_COLOURS) or len(ideas) > 3:
+    if len(lines) > len(_LINE_COLOURS) or len(ideas) > 3:
         sys.exit("A sheet holds at most five lines and three ideas.")
     if any(box["idea"] not in range(1, len(ideas) + 1) for box in boxes):
         sys.exit(f"Every box needs the number of its idea, and there are {len(ideas)} ideas.")
@@ -147,38 +147,38 @@ def main(described: Path) -> None:
     files = [today, *(described.parent / idea["picture"] for idea in ideas)]
     pictures = [Image.open(file).convert("RGB") for file in files]
     wide, high = pictures[0].size
-    top = MARGIN + HEADING_ROOM + LETTER_ROOM
-    key = [(letter, _wrapped(line["says"], wide - 90)) for letter, line in zip(LINE_COLOURS, lines, strict=False)]
+    top = _MARGIN + _HEADING_ROOM + _LETTER_ROOM
+    key = [(letter, _wrapped(line["says"], wide - 90)) for letter, line in zip(_LINE_COLOURS, lines, strict=False)]
     sentences = [_wrapped(idea["says"], wide) for idea in ideas]
-    key_high = sum(len(rows) * TEXT_LINE + 28 for _, rows in key)
-    words_high = max([key_high, *(len(rows) * TEXT_LINE for rows in sentences)])
+    key_high = sum(len(rows) * _TEXT_LINE + 28 for _, rows in key)
+    words_high = max([key_high, *(len(rows) * _TEXT_LINE for rows in sentences)])
     words_top = top + high + 80
 
-    size = (2 * MARGIN + len(pictures) * wide + len(ideas) * GAP, words_top + words_high + MARGIN)
+    size = (2 * _MARGIN + len(pictures) * wide + len(ideas) * _GAP, words_top + words_high + _MARGIN)
     canvas = Image.new("RGB", size, BACKGROUND)
     draw = ImageDraw.Draw(canvas)
     for column, picture in enumerate(pictures):
-        left = MARGIN + column * (wide + GAP)
+        left = _MARGIN + column * (wide + _GAP)
         canvas.paste(picture, (left, top))
         draw.rectangle((left - 3, top - 3, left + wide + 2, top + high + 2), outline=OUTLINE, width=3)
         if column == 0:
-            draw.text((left, MARGIN + 72), "Today", INK, HEADING, anchor="lm")
+            draw.text((left, _MARGIN + 72), "Today", INK, HEADING, anchor="lm")
             continue
-        _draw_number(draw, column, (left + 72, MARGIN + 72), 72, HEADING)
+        _draw_number(draw, column, (left + 72, _MARGIN + 72), 72, HEADING)
         for row, words in enumerate(sentences[column - 1]):
-            draw.text((left, words_top + row * TEXT_LINE), words, INK, WORDS)
+            draw.text((left, words_top + row * _TEXT_LINE), words, INK, WORDS)
 
     measured = Measured(today)
-    phone = (MARGIN, top, MARGIN + wide, top + high)
+    phone = (_MARGIN, top, _MARGIN + wide, top + high)
     _draw_lines(draw, lines, measured, phone)
     for box in boxes:
         _draw_box(draw, box, measured, phone)
     y = words_top
     for letter, rows in key:
-        draw.text((MARGIN, y), letter, LINE_COLOURS[letter], WORDS)
+        draw.text((_MARGIN, y), letter, _LINE_COLOURS[letter], WORDS)
         for words in rows:
-            draw.text((MARGIN + 90, y), words, LINE_COLOURS[letter], WORDS)
-            y += TEXT_LINE
+            draw.text((_MARGIN + 90, y), words, _LINE_COLOURS[letter], WORDS)
+            y += _TEXT_LINE
         y += 28
 
     drawn = described.with_suffix(".png")

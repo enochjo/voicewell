@@ -6,7 +6,7 @@ key() { security find-generic-password -s "$1" -w 2>/dev/null; }
 
 cloudflare_zone() {
   cloudflare "zones?name=$DOMAIN" \
-    | python3 -c 'import json,sys; r=json.load(sys.stdin).get("result") or [{}]; print(r[0].get("id",""))' 2>/dev/null
+    | jq -r '.result[0].id // empty' 2>/dev/null
 }
 
 cloudflare_account() { cloudflare "zones?name=$DOMAIN" | jq -r '.result[0].account.id // empty' 2>/dev/null; }
@@ -75,6 +75,8 @@ stripe() {
   curl -s --max-time 15 -H @- "$@" "https://api.stripe.com/v1/$path" <<< "authorization: Bearer $(key stripe-test-secret-key)"
 }
 
+is_stripe_test_key() { [[ "$1" == [sr]k_test_* ]]; }
+
 stripe_key_works() { stripe balance | jq -e '.object == "balance"' >/dev/null 2>&1; }
 
 stripe_webhook() {
@@ -94,7 +96,7 @@ front_desk_app() { sed -n 's/^app = "\(.*\)"$/\1/p' "$ACCOUNTS_REPO/fly.toml"; }
 
 front_desk_settings_held() {
   fly secrets list -a "$(front_desk_app)" --json 2>/dev/null \
-    | python3 -c 'import json,sys; [print(s["name"]) for s in json.load(sys.stdin)]' 2>/dev/null
+    | jq -r '.[].name' 2>/dev/null
 }
 
 front_desk_disk() { sed -n 's/^source = "\(.*\)"$/\1/p' "$ACCOUNTS_REPO/fly.toml"; }

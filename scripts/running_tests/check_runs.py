@@ -13,12 +13,12 @@ from memory_budget import a_run, started_as
 
 from voicewell.shared.clock.adapter import SystemClock
 
-HANG_STOP_SECONDS = 10 * 60
-STOP_GRACE_SECONDS = 30
+_HANG_STOP_SECONDS = 10 * 60
+_STOP_GRACE_SECONDS = 30
 
-ON_THE_IPHONE = "src/voicewell/test_faked_voicewell.py"
+_ON_THE_IPHONE = "src/voicewell/test_faked_voicewell.py"
 
-VITEST = str(ROOT / "node_modules/.bin/vitest")
+_VITEST = str(ROOT / "node_modules/.bin/vitest")
 
 seconds = SystemClock().machine_seconds
 
@@ -56,7 +56,7 @@ def tests_in(files: list[str]) -> list[Test]:
     found = [test for file in files if file.endswith(".py") for test in python_tests(file)]
     typescript = [file for file in files if not file.endswith(".py")]
     if typescript:
-        command = [VITEST, "list", "--json", "--no-static-parse", *typescript]
+        command = [_VITEST, "list", "--json", "--no-static-parse", *typescript]
         listed = subprocess.run(command, cwd=ROOT, stdout=subprocess.PIPE, text=True, check=True).stdout
         for test in json.loads(listed):
             file = Path(test["file"]).relative_to(ROOT).as_posix()
@@ -65,14 +65,14 @@ def tests_in(files: list[str]) -> list[Test]:
 
 
 def python_tests(file: str) -> list[Test]:
-    found = []
     body = ast.parse((ROOT / file).read_text(), filename=file).body
     classes = [node for node in body if isinstance(node, ast.ClassDef) and node.name.startswith("Test")]
-    for inside, within in [(f"{file}::", body), *((f"{file}::{one.name}::", one.body) for one in classes)]:
-        for node in within:
-            if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef) and node.name.startswith("test_"):
-                found.append(Test(file, inside + node.name, node.name.removeprefix("test_").replace("_", " ")))
-    return found
+    return [
+        Test(file, inside + node.name, node.name.removeprefix("test_").replace("_", " "))
+        for inside, within in [(f"{file}::", body), *((f"{file}::{one.name}::", one.body) for one in classes)]
+        for node in within
+        if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef) and node.name.startswith("test_")
+    ]
 
 
 def picked(names: list[str]) -> dict[str, Picked]:
@@ -135,10 +135,10 @@ def run(picks: dict[str, Picked]) -> int:
     outcomes = {}
     for file, its in picks.items():
         from_here = seconds()
-        passed = run_until_hang_stop(file, its, started + HANG_STOP_SECONDS)
+        passed = run_until_hang_stop(file, its, started + _HANG_STOP_SECONDS)
         if passed is None:
             say(
-                f"The Tests: still running at {as_duration(HANG_STOP_SECONDS)}, the Hang stop, so stopped in {file}. "
+                f"The Tests: still running at {as_duration(_HANG_STOP_SECONDS)}, the Hang stop, so stopped in {file}. "
                 "It looks stuck, not slow. What it said up to then is above."
             )
             return 1
@@ -157,7 +157,7 @@ def run_until_hang_stop(file: str, its: Picked, hang_stop_at: float) -> bool | N
         except subprocess.TimeoutExpired:
             process.send_signal(signal.SIGINT)
             try:
-                process.wait(timeout=STOP_GRACE_SECONDS)
+                process.wait(timeout=_STOP_GRACE_SECONDS)
             except subprocess.TimeoutExpired:
                 process.kill()
             return None
@@ -165,9 +165,9 @@ def run_until_hang_stop(file: str, its: Picked, hang_stop_at: float) -> bool | N
 
 def command_of(file: str, its: Picked) -> list[str]:
     pytest = [sys.executable, "-u", "-m", "pytest", "-q", "--no-summary", "-p", "pytest_progress"]
-    if file == ON_THE_IPHONE:
+    if file == _ON_THE_IPHONE:
         pytest.append("--capture=no")
-    vitest = [VITEST, "run", "--reporter=./scripts/running_tests/vitest_progress.mjs", file]
+    vitest = [_VITEST, "run", "--reporter=./scripts/running_tests/vitest_progress.mjs", file]
     match its:
         case WholeFile():
             return [*pytest, file] if file.endswith(".py") else vitest
@@ -192,7 +192,7 @@ if __name__ == "__main__":
     match sys.argv[1:]:
         case ["all"]:
             with a_run(started_as()):
-                sys.exit(run({file: WholeFile() for file in test_files() if file != ON_THE_IPHONE}))
+                sys.exit(run({file: WholeFile() for file in test_files() if file != _ON_THE_IPHONE}))
         case ["tests", *names]:
             with a_run(started_as()):
                 try:

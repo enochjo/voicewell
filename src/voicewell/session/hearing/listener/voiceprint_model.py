@@ -1,3 +1,5 @@
+from typing import override
+
 import torch
 import torchaudio.compliance.kaldi
 from huggingface_hub import hf_hub_download
@@ -56,6 +58,7 @@ class _ResNet34(torch.nn.Module):
             setattr(self, f"layer{number}", torch.nn.Sequential(*layer))
         self.seg_1 = torch.nn.Linear(2 * (VOICEPRINT_BANDS // 8) * 256, 256)
 
+    @override
     def forward(self, banks: torch.Tensor) -> torch.Tensor:
         heard = torch.relu(self.bn1(self.conv1(banks.transpose(1, 2)[:, None])))
         for number in range(1, 5):
@@ -79,6 +82,7 @@ class _Block(torch.nn.Module):
                 torch.nn.Conv2d(channels_in, width, 1, stride=stride, bias=False), torch.nn.BatchNorm2d(width)
             )
 
+    @override
     def forward(self, heard: torch.Tensor) -> torch.Tensor:
         out = self.bn2(self.conv2(torch.relu(self.bn1(self.conv1(heard)))))
         return torch.relu(out + self.shortcut(heard))

@@ -32,7 +32,7 @@ __all__ = ["HowPlayed", "Outside", "Session", "SessionEvent", "as_shipped"]
 
 log = logging.getLogger(__name__)
 
-GIVES_UP_AFTER = timedelta(minutes=4)
+_GIVES_UP_AFTER = timedelta(minutes=4)
 
 type SessionEvent = TranscriptChange | TranscriptEvent | BubbleEvent
 
@@ -134,7 +134,7 @@ class Session:
 
     async def _leave(self, calling_in: asyncio.Task[None]) -> None:
         leaving = asyncio.gather(calling_in, self._voices.saved(), self._phones.told_all(), return_exceptions=True)
-        await first_done(leaving, self._outside.clock.sleep(GIVES_UP_AFTER.total_seconds()))
+        await first_done(leaving, self._outside.clock.sleep(_GIVES_UP_AFTER.total_seconds()))
         if not leaving.done():
             leaving.cancel()
             log.error(

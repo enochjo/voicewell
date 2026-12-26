@@ -1,8 +1,15 @@
 import stylelint from "stylelint";
 
 const APPROVED = {
-  scrolls: [".panel-leaf.open", ".groups-list", ".menu-list"],
-  pinned: [".naming", ".menu"],
+  scrolls: {
+    ".panel-leaf.open": "what an open panel holds can be too long for it",
+    ".groups-list": "a person's Groups can be too many for the panel",
+    ".menu-list": "the Menu is pinned, and its rows can be too many for it",
+  },
+  pinned: {
+    ".naming": "a Voice is named above the keyboard, over whatever the page shows (ADR 194)",
+    ".menu": "it is pulled out from anywhere on the page (ADR 194)",
+  },
 };
 const addToTheList = "add it to APPROVED in stylelint.config.mjs, with the reason";
 
@@ -36,7 +43,7 @@ const edgeToEdge = stylelint.createPlugin("voicewell/edge-to-edge", () => (root,
       }
     }
     const selector = selectors.join(" ");
-    if (!rule.approved.includes(selector)) {
+    if (!Object.hasOwn(rule.approved, selector)) {
       const message = rule.message(`${declaration.prop}: ${declaration.value}`, selector);
       stylelint.utils.report({ ruleName: "voicewell/edge-to-edge", result, node: declaration, message });
     }

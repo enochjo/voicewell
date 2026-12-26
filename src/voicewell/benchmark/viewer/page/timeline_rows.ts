@@ -1,3 +1,5 @@
+import { LANE_LOOK } from "./looks";
+
 const RULER = 18;
 export const ROW_GAP = 10;
 const LEAST_ROW = 48;
@@ -15,18 +17,17 @@ const LOOKS = {
     share: 0.22,
     colour: "#222",
   },
-  heard: { name: "Heard", sub: "inside: the words as the hearing model wrote them", share: 0.17, colour: "#2b7bd6" },
+  heard: { ...LANE_LOOK.Hearing, sub: "inside: the words as the hearing model wrote them", share: 0.17 },
   words: {
     name: "Words",
     sub: "inside: each spot's word shown, “–” for nothing",
     share: 0.14,
-    colour: "#2b7bd6",
+    colour: LANE_LOOK.Hearing.colour,
   },
   turnsGivenToVoices: {
-    name: "Who said it",
+    ...LANE_LOOK["Who said it"],
     sub: "inside: the voice each turn's Local speaker joined; drift, a turn that sounded like another voice",
     share: 0.21,
-    colour: "#8e44ad",
   },
 };
 

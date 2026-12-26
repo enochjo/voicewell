@@ -3,11 +3,13 @@ from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
 from typing import NamedTuple, Self
 
+import regex
+
 from voicewell.session.bubbles.ready_clauses import ends_a_sentence
 from voicewell.session.bubbles.translator import Clause
 from voicewell.session.transcript import Line, SpeechMoved
 
-_MARKS = ".,?!。，？！、។"
+_MARKS = regex.compile(r"\p{Terminal_Punctuation}+")
 
 
 class WordAt(NamedTuple):
@@ -35,17 +37,23 @@ class BubbleNow:
 
 
 @dataclass(frozen=True)
-class BubbleGone:
-    id: int
-    into: int | None
-
-
-@dataclass(frozen=True)
 class BubblesChanged:
     language: str
     bubbles: tuple[BubbleNow, ...]
+    gone: tuple[int, ...]
+
+
+@dataclass(frozen=True)
+class BubbleGone:
+    id: int
+    into: int
+
+
+@dataclass(frozen=True)
+class BubblesCorrected:
+    language: str
+    bubbles: tuple[BubbleNow, ...]
     gone: tuple[BubbleGone, ...]
-    correction: bool
 
 
 @dataclass(frozen=True)
@@ -62,7 +70,7 @@ class Bubble:
         self.id = id
         self.said_at = said_at
         self.goes_on_from = goes_on_from
-        self.speaker: int | None = None
+        self.latest_voice: int | None = None
         self.voice: int | None = None
         self.open = True
         self._lines: dict[int, Line] = {}
@@ -90,14 +98,14 @@ class Bubble:
         else:
             self._lines = _in_order_said({**self._lines, line.id: line})
         if line.voice is not None:
-            self.speaker = line.voice
+            self.latest_voice = line.voice
         if line.saved and self.voice is None:
             self.voice = line.voice
 
     def end_as_final(self) -> None:
         self.open = False
         self._lines = {
-            id: dataclasses.replace(line, provisional=(), saved=True) for id, line in self._lines.items() if line.words
+            id: dataclasses.replace(line, partial=(), saved=True) for id, line in self._lines.items() if line.words
         }
 
     def give(self, moved: SpeechMoved) -> bool:
@@ -108,9 +116,9 @@ class Bubble:
             id: dataclasses.replace(line, voice=moved.voice) if id in given else line
             for id, line in self._lines.items()
         }
-        whole = self.speaker == moved.was and (moved.merged or 2 * len(given) >= len(self._lines))
+        whole = self.latest_voice == moved.was and (moved.merged or 2 * len(given) >= len(self._lines))
         if whole:
-            self.speaker = moved.voice
+            self.latest_voice = moved.voice
             self.voice = moved.voice if self.voice == moved.was else self.voice
         return whole
 
@@ -189,7 +197,7 @@ class Bubble:
         final: list[WordAt] = []
         for id, line in self._lines.items():
             final += [WordAt(id, place) for place in range(len(line.words))]
-            if line.provisional:
+            if line.partial:
                 break
         return final
 
@@ -218,15 +226,13 @@ class Bubble:
         joined: list[ClauseNow] = []
         for clause in self._in_order([*mine, *others]):
             first, _, rest = clause.text.partition(" ")
-            if (
+            marked_already = (
                 joined
                 and (joined[-1].words_at in ours) != (clause.words_at in ours)
-                and first
-                and not first.strip(_MARKS)
+                and _MARKS.fullmatch(first)
                 and joined[-1].text.endswith(first)
-            ):
-                clause = dataclasses.replace(clause, text=rest)
-            joined.append(clause)
+            )
+            joined.append(dataclasses.replace(clause, text=rest) if marked_already else clause)
         return joined
 
 

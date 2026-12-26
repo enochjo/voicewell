@@ -2,7 +2,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 
 from voicewell.session.bubbles.asking import Asking
-from voicewell.session.bubbles.bubble import BubbleGone, BubbleNow, BubblesChanged, WordAt
+from voicewell.session.bubbles.bubble import BubbleGone, BubbleNow, BubblesChanged, BubblesCorrected, WordAt
 from voicewell.session.bubbles.events import BubbleEvent
 from voicewell.session.bubbles.identities import Identities
 from voicewell.session.bubbles.punctuator import Punctuator
@@ -17,9 +17,11 @@ from voicewell.shared.clock import Clock
 
 __all__ = [
     "BubbleEvent",
+    "BubbleGone",
     "BubbleNow",
     "Bubbles",
     "BubblesChanged",
+    "BubblesCorrected",
     "Ports",
     "WordAt",
 ]
@@ -40,7 +42,7 @@ class Bubbles:
         entries: TranslationSection,
         watcher: Watcher[BubbleEvent],
     ) -> None:
-        self._readers: list[Callable[[BubblesChanged], None]] = []
+        self._reader: Callable[[BubblesChanged | BubblesCorrected], None]
         self._watcher = watcher
         self._asking = Asking(ports.translator, ports.clock, entries.time_limit_seconds, watcher)
         self._identities = Identities(LanguageTeller(may_hear, entries.shared_script_sureness), watcher)
@@ -48,8 +50,8 @@ class Bubbles:
         self._in: dict[str, BubblesIn] = {}
         self._lines_heard: set[int] = set()
 
-    def show_to(self, reader: Callable[[BubblesChanged], None]) -> None:
-        self._readers.append(reader)
+    def show_to(self, reader: Callable[[BubblesChanged | BubblesCorrected], None]) -> None:
+        self._reader = reader
 
     def languages_are(self, spoken: frozenset[str], read: frozenset[str], kept: frozenset[str]) -> None:
         if spoken != self._identities.source_languages:
@@ -98,16 +100,14 @@ class Bubbles:
             if each:
                 now = tuple(bubble for bubble in each.values() if isinstance(bubble, BubbleNow))
                 gone = tuple(BubbleGone(id, _part_of(id, each)) for id in each if isinstance(each[id], BubbleGone))
-                self._show(BubblesChanged(language, now, gone, correction=True))
+                self._show(BubblesCorrected(language, now, gone))
 
-    def _show(self, changed: BubblesChanged) -> None:
-        self._watcher.saw(changed)
-        for reader in self._readers:
-            reader(changed)
+    def _show(self, told: BubblesChanged | BubblesCorrected) -> None:
+        self._watcher.saw(told)
+        self._reader(told)
 
 
 def _part_of(id: int, changed: dict[int, BubbleNow | BubbleGone]) -> int:
     while isinstance(bubble := changed[id], BubbleGone):
-        assert bubble.into is not None, "a move takes back no word"
         id = bubble.into
     return id

@@ -3,6 +3,7 @@ import math
 from collections.abc import Awaitable, Callable
 from contextvars import Context
 from datetime import UTC, datetime, timedelta
+from typing import override
 
 _BEGAN = datetime(2026, 1, 1, tzinfo=UTC)
 
@@ -95,6 +96,7 @@ class SettlingLoop(asyncio.SelectorEventLoop):
         self._asked_to_run = 0
         super().__init__()
 
+    @override
     def call_soon[*Given](
         self, callback: Callable[[*Given], object], *args: *Given, context: Context | None = None
     ) -> asyncio.Handle:

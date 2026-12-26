@@ -40,7 +40,7 @@ class BubblesIn:
     def show_as_ended(self) -> None:
         ended = [(bubble, self._written(bubble, still_open=False)) for bubble in self._bubbles.values() if bubble.open]
         if changed := tuple(now for bubble, now in ended if now != self._now(bubble)):
-            self._show(BubblesChanged(self._language, changed, (), correction=False))
+            self._show(BubblesChanged(self._language, changed, ()))
 
     def stop(self) -> None:
         if self._heard_before is None:
@@ -85,7 +85,7 @@ class BubblesIn:
             if bubble.lines:
                 self._tell(bubble)
             else:
-                self._show(BubblesChanged(self._language, (), (BubbleGone(bubble.id, None),), correction=False))
+                self._show(BubblesChanged(self._language, (), (bubble.id,)))
 
     def given(self, moved: SpeechMoved) -> Mapping[int, BubbleNow | BubbleGone]:
         changed: dict[int, BubbleNow | BubbleGone] = {}
@@ -101,7 +101,7 @@ class BubblesIn:
 
     def _bubble_for(self, line: Line, *, late: bool) -> Bubble | None:
         known = line.voice is not None
-        theirs = [bubble for bubble in self._bubbles.values() if known and bubble.speaker == line.voice]
+        theirs = [bubble for bubble in self._bubbles.values() if known and bubble.latest_voice == line.voice]
         if late and (ended := self._part_of_ended(line, theirs)) is not None:
             return ended
         goes_on_from: tuple[str, ...] = ()
@@ -154,7 +154,8 @@ class BubblesIn:
         kept: Bubble | None = None
         kinds: set[bool] = set()
         for bubble in sorted(
-            (bubble for bubble in self._bubbles.values() if bubble.speaker == voice), key=lambda bubble: bubble.said_at
+            (bubble for bubble in self._bubbles.values() if bubble.latest_voice == voice),
+            key=lambda bubble: bubble.said_at,
         ):
             kinds.add(bubble.id in moved)
             if (
@@ -178,7 +179,7 @@ class BubblesIn:
     def _tell(self, bubble: Bubble) -> None:
         now = self._now(bubble)
         if self._heard_before is not None:
-            self._show(BubblesChanged(self._language, (now,), (), correction=False))
+            self._show(BubblesChanged(self._language, (now,), ()))
 
     def _now(self, bubble: Bubble) -> BubbleNow:
         return self._written(bubble, still_open=bubble.open)
@@ -200,8 +201,12 @@ class BubblesIn:
         return self._identities.language_of(bubble, self._last_language(bubble))
 
     def _last_language(self, bubble: Bubble) -> str | None:
-        before = [other for other in self._bubbles.values() if other.speaker == bubble.speaker and other is not bubble]
-        if not before or bubble.speaker is None:
+        before = [
+            other
+            for other in self._bubbles.values()
+            if other.latest_voice == bubble.latest_voice and other is not bubble
+        ]
+        if not before or bubble.latest_voice is None:
             return None
         return self._identities.last_language_of(max(before, key=lambda other: other.said_at))
 
@@ -213,14 +218,14 @@ class BubblesIn:
         if asked is None:
             return
         meeting = [
-            (other.said_at, MeetingLine(other.speaker, other.words, " ".join(self._as_said(other).final)))
+            (other.said_at, MeetingLine(other.latest_voice, other.words, " ".join(self._as_said(other).final)))
             for other in self._bubbles.values()
             if other is not bubble and other.said_at >= bubble.said_at - self._entries.meeting_seconds
         ]
         now = bubble.translated(bubble.words)
         showing = " ".join(now.final)
         if now.clauses:
-            meeting.append((bubble.said_at, MeetingLine(bubble.speaker, now.heard, showing)))
+            meeting.append((bubble.said_at, MeetingLine(bubble.latest_voice, now.heard, showing)))
         meeting.sort(key=lambda said: said[0])
         self._identities.keep_language(bubble, self._last_language(bubble))
         request = ToTranslate(asked.said, source, self._language, tuple(line for _, line in meeting), asked.finished)

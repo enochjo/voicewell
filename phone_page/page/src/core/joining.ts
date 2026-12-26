@@ -212,6 +212,7 @@ export interface InvitedShown {
   readonly choosing: boolean;
   readonly micAsks: string;
   readonly problem: string | null;
+  readonly ready: boolean;
 }
 
 export function invitedShown(place: Place): InvitedShown | null {
@@ -225,6 +226,7 @@ export function invitedShown(place: Place): InvitedShown | null {
     choosing: invited.choosing,
     micAsks: whereSoundGoes(session.hosting),
     problem: place.speaks === null ? chooseFirst : null,
+    ready: place.speaks !== null,
   };
 }
 

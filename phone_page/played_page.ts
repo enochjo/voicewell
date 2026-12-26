@@ -6,7 +6,7 @@ import type { Answered, AnswerTo, Asked, AskName } from "./page/src/core/front_d
 import { inviteShown } from "./page/src/core/invitation";
 import { invitedShown } from "./page/src/core/joining";
 import { type Kept, keeping, keptAfter } from "./page/src/core/kept";
-import { mayBecomeAMember, membershipShown } from "./page/src/core/membership";
+import { membershipShown } from "./page/src/core/membership";
 import { isCovered, menuShown } from "./page/src/core/menu";
 import type { ConversationPart, PlaceOf } from "./page/src/core/place";
 import { problemsShown } from "./page/src/core/problems";
@@ -121,7 +121,7 @@ export function earlyGuest(deviceLanguages: readonly string[] = ["ko-KR"]) {
 }
 
 export function recording(page: WholePage): PageStep {
-  return pageAfter(page, { kind: "recorder_started", rate: 48000, at: 3 });
+  return pageAfter(page, { kind: "recorder_started", rate: 48_000, at: 3 });
 }
 
 export function guestReading(): PageStep {
@@ -223,9 +223,9 @@ export const invitedOn = ({ place }: WholePage) => invitedShown(place);
 export const inviteOn = ({ place }: WholePage): ReturnType<typeof inviteShown> => inviteShown(place, frontDesk);
 export const menuOn = ({ place }: WholePage) => menuShown(place);
 export const accountOn = ({ signIn }: WholePage) => accountShown(signIn);
-export const memberOn = ({ place }: WholePage) => ("membership" in place ? membershipShown(place) : null);
+export const memberOn = ({ place, signIn }: WholePage): ReturnType<typeof membershipShown> =>
+  "membership" in place ? membershipShown(place, signIn) : null;
 
-export const mayJoinOn = (page: WholePage) => mayBecomeAMember(inSession(page), page.signIn);
 export const coveredOn = ({ place }: WholePage) => isCovered(place);
 
 export function statusOn(page: WholePage, at = 0): string | null {
@@ -233,7 +233,7 @@ export function statusOn(page: WholePage, at = 0): string | null {
   return shown?.kind === "filling" ? shown.status : null;
 }
 
-export function endOn({ place }: WholePage, read = true) {
+export function endOn({ place }: WholePage, read = true): ReturnType<typeof endedShown> {
   assertShowing(place, "session_ended");
   return endedShown(place, read);
 }

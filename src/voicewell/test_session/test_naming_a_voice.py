@@ -14,12 +14,11 @@ from voicewell.test_session.test_speaking import (
     all_words,
     names_kept,
     played,
+    taps,
     the_host,
     told,
     who_said,
 )
-
-MEMORY_MB = 1520
 
 
 class TestNamingAVoice:
@@ -33,7 +32,7 @@ class TestNamingAVoice:
         front_desk = FakeFrontDesk()
         async with a_session(script, front_desk=front_desk) as session:
             host, guest = await the_host(session), await a_guest(session)
-            await host.tap(sound_at(script, "host"))
+            await taps(host, sound_at(script, "host"))
             await session.play_for(15)
             await guest.say(NameVoice(1, "Anm", remember=True))
             await session.play_for(1)
@@ -88,7 +87,7 @@ class TestNamingAVoice:
             front_desk = await remembering_as_ann("Ann")
             async with a_session(script, front_desk=front_desk) as session:
                 host = await the_host(session)
-                await host.tap(sound_at(script, "host"))
+                await taps(host, sound_at(script, "host"))
                 await session.play_for(11)
 
                 assert who_said(host) == [("Ann", "good morning"), ("Voice 2", "morning to you")]
@@ -111,7 +110,7 @@ class TestNamingAVoice:
         script = [Said("Ann", 1.0, "good morning", ROOM)]
         async with a_session(script, front_desk=front_desk) as session:
             host = await the_host(session)
-            await host.tap(sound_at(script, "host"))
+            await taps(host, sound_at(script, "host"))
             await session.play_for(7)
             await host.say(NameVoice(1, "Anna", remember=False))
             await host.say(NameVoice(1, "Anna", remember=True))
@@ -184,7 +183,7 @@ class TestNamingAVoice:
         ]
         async with a_session(script, front_desk=front_desk) as session:
             host = await the_host(session)
-            await host.tap(sound_at(script, "host"))
+            await taps(host, sound_at(script, "host"))
             await session.play_for(10)
             await host.say(NameVoice(2, "Anna", remember=True))
             await session.play_for(12)
@@ -205,7 +204,7 @@ class TestNamingAVoice:
         async with a_session(script, front_desk=front_desk) as session:
             host, guest = await the_host(session), await a_guest(session)
             front_desk.reachable = True
-            await host.tap(sound_at(script, "host"))
+            await taps(host, sound_at(script, "host"))
             await session.play_for(7)
             await host.say(NameVoice(1, "Ann", remember=True))
             await session.play_for(10)
@@ -226,7 +225,7 @@ class TestBeingRecognised:
         ]
         async with a_session(last_time, front_desk=front_desk) as session:
             host = await the_host(session)
-            await host.tap(sound_at(last_time, "host"))
+            await taps(host, sound_at(last_time, "host"))
             await session.play_for(13)
             await host.say(NameVoice(1, "Ann", remember=True))
             await host.say(EndSession())
@@ -247,8 +246,8 @@ class TestBeingRecognised:
         ]
         async with a_session(script, front_desk=front_desk) as session:
             host, guest = await the_host(session), await a_guest(session)
-            await host.tap(sound_at(script, "host"))
-            await guest.tap(sound_at(script, "guest"))
+            await taps(host, sound_at(script, "host"))
+            await taps(guest, sound_at(script, "guest"))
             names_shown: dict[int, set[str]] = {}
             while session.now < 37:
                 await session.play_for(0.5)
@@ -273,7 +272,7 @@ async def remembering_as_ann(person: str) -> FakeFrontDesk:
     last_time, front_desk = [Said(person, 1.0, "shall we start", ROOM)], FakeFrontDesk()
     async with a_session(last_time, front_desk=front_desk) as session:
         host = await the_host(session)
-        await host.tap(sound_at(last_time, "host"))
+        await taps(host, sound_at(last_time, "host"))
         await session.play_for(7)
         await host.say(NameVoice(1, "Ann", remember=True))
         await host.say(EndSession())
@@ -285,7 +284,7 @@ async def remembering_as_ann(person: str) -> FakeFrontDesk:
 async def renamed_elsewhere(script: list[Said], front_desk: FakeFrontDesk) -> AsyncIterator[tuple[Table, Phone]]:
     async with a_session(script, front_desk=front_desk) as session:
         host = await the_host(session)
-        await host.tap(sound_at(script, "host"))
+        await taps(host, sound_at(script, "host"))
         await session.play_for(7)
         await host.say(NameVoice(1, "Ann", remember=True))
         await session.play_for(1)

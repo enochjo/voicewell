@@ -10,7 +10,7 @@ from voicewell.front_desk.website import asks
 from voicewell.gpus.runpod.fake import FakeGpu
 
 MINUTE = timedelta(minutes=1)
-GONE_WITHIN = timedelta(minutes=5)
+_GONE_WITHIN = timedelta(minutes=5)
 
 
 class Check:
@@ -73,7 +73,7 @@ class Check:
             min(end, gpu.ended_at) - start + MINUTE
             for start, end in self._luck.out_between(min(ends), until=gpu.ended_at)
         ]
-        gone_within = GONE_WITHIN + (timedelta(hours=1) if self._luck.rents_unsaid else timedelta(0))
+        gone_within = _GONE_WITHIN + (timedelta(hours=1) if self._luck.rents_unsaid else timedelta(0))
         if gpu.ended_at > min(ends) + gone_within + sum(out, timedelta(0)):
             self._story.fault(f"{gpu.name} ended {gpu.ended_at - min(ends)} after its session")
 

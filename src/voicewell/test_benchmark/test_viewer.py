@@ -6,8 +6,6 @@ import pytest
 from voicewell.benchmark.machine import Stopped
 from voicewell.test_benchmark.test_runs import CLAUSES, MEETING, PLAIN, SPLIT, TO_KOREAN, heard
 
-MEMORY_MB = 740
-
 
 class TestTheViewer:
     def test_it_shows_what_was_said_what_the_phones_showed_and_each_error_where_it_happened(

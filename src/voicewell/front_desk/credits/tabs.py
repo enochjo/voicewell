@@ -12,8 +12,8 @@ from voicewell.shared.wire import read_any_version, written
 
 __all__ = ["PRICES", "ModelPrice", "Receipt", "SessionCost", "Tabs"]
 
-FIRST_MINUTES = 10
-HAIKU_ALLOWANCE_CENTS = 10
+_FIRST_MINUTES = 10
+_HAIKU_ALLOWANCE_CENTS = 10
 
 _MINUTE = timedelta(minutes=1)
 
@@ -89,21 +89,21 @@ class Tabs:
 
     def none_affordable(self, host: AccountId) -> str | None:
         held = self._ledger.held(host).cents
-        if held > HAIKU_ALLOWANCE_CENTS:
+        if held > _HAIKU_ALLOWANCE_CENTS:
             return None
         return (
-            f"You have {dollars(held)} of Credits, which doesn't cover a session's first {FIRST_MINUTES} minutes. Buy "
+            f"You have {dollars(held)} of Credits, which doesn't cover a session's first {_FIRST_MINUTES} minutes. Buy "
             "Credits to start one."
         )
 
     def too_dear(self, session: SessionNumber, dollars_per_hour: Decimal) -> str | None:
-        needed = math.ceil(_gpu_cents(dollars_per_hour, FIRST_MINUTES)) + HAIKU_ALLOWANCE_CENTS
+        needed = math.ceil(_gpu_cents(dollars_per_hour, _FIRST_MINUTES)) + _HAIKU_ALLOWANCE_CENTS
         host, _tab = self._open_tab(session)
         held = self._ledger.held(host).cents
         if held >= needed:
             return None
         return (
-            f"Starting a session needs {dollars(needed)} of Credits, enough for its first {FIRST_MINUTES} minutes. You "
+            f"Starting a session needs {dollars(needed)} of Credits, enough for its first {_FIRST_MINUTES} minutes. You "
             f"have {dollars(held)}. Buy Credits to start one."
         )
 

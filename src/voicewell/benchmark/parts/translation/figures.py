@@ -4,7 +4,7 @@ from dataclasses import dataclass
 import numpy as np
 
 from voicewell.benchmark.parts.metric import Figure, Metric, number_said, seconds_said
-from voicewell.benchmark.parts.part import ReadClause
+from voicewell.benchmark.parts.part import ReadClause, UnestimatedClause
 
 _LATENCY = Metric(
     "Latency",
@@ -25,20 +25,20 @@ METRICS = (_LATENCY, _NORMALIZED_ERASURE, _QUALITY_ESTIMATE)
 
 
 @dataclass(frozen=True)
-class TranslationFigures:
+class UnestimatedFigures:
     name: str
     latencies: tuple[float, ...]
     normalized_erasure: float | None
+    clauses: tuple[UnestimatedClause, ...]
+
+
+@dataclass(frozen=True)
+class TranslationFigures(UnestimatedFigures):
     clauses: tuple[ReadClause, ...]
 
     @property
     def estimates(self) -> list[float]:
-        return [
-            estimate
-            for clause in self.clauses
-            for estimate in (clause.first_estimate, clause.final_estimate)
-            if estimate is not None
-        ]
+        return [estimate for clause in self.clauses for estimate in (clause.first_estimate, clause.final_estimate)]
 
     def written(self) -> dict[str, object]:
         return {

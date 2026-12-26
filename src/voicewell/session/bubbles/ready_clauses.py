@@ -23,8 +23,9 @@ def ready_clauses(
             break
         if ready and _repeat(ready[-1].text, other=clause.text, entries=entries):
             longer = max(clause.text, ready.pop().text, key=lambda text: len(_letters(text)))
-            clause = Clause(clause.last_word, longer)
-        ready.append(clause)
+            ready.append(Clause(clause.last_word, longer))
+        else:
+            ready.append(clause)
     if ready and finished:
         ready[-1] = Clause(len(said), ready[-1].text)
     elif ready and not ends_a_sentence(said[ready[-1].last_word - 1]):

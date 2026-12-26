@@ -5,21 +5,26 @@ from checkout import ROOT
 
 from voicewell.faked_voicewell.served import GOOGLES_SCRIPT
 
-BUILT = ROOT / "phone_page/dist"
-PRIVACY_PAGE = BUILT / "about/index.html"
+_BUILT = ROOT / "phone_page/dist"
+_PRIVACY_PAGE = _BUILT / "about/index.html"
 FAKES = ROOT / "src/voicewell/faked_voicewell"
-MARKS = (b"/faked/", b"a fake Google", b"createOscillator")
+_MARKS = (b"/faked/", b"a fake Google", b"createOscillator")
 
 
 def breaches() -> list[str]:
-    built = {path: path.read_bytes() for path in BUILT.rglob("*") if path.is_file()}
+    built = {path: path.read_bytes() for path in _BUILT.rglob("*") if path.is_file()}
     fakes = b"".join(path.read_bytes() for path in FAKES.iterdir() if path.is_file())
     return [
-        *(f"{path.relative_to(ROOT)} holds {mark!r}" for path, text in built.items() for mark in MARKS if mark in text),
-        *(f"no fake has {mark!r} any more, so this check looks for nothing" for mark in MARKS if mark not in fakes),
+        *(
+            f"{path.relative_to(ROOT)} holds {mark!r}"
+            for path, text in built.items()
+            for mark in _MARKS
+            if mark in text
+        ),
+        *(f"no fake has {mark!r} any more, so this check looks for nothing" for mark in _MARKS if mark not in fakes),
         *(
             ["the privacy page runs a script, so it may not open for everyone"]
-            if b"<script" in built[PRIVACY_PAGE]
+            if b"<script" in built[_PRIVACY_PAGE]
             else []
         ),
         *([] if any(GOOGLES_SCRIPT in text for text in built.values()) else ["nothing built loads Google's script"]),

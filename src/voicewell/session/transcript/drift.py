@@ -6,7 +6,7 @@ from voicewell.session.transcript.voice_decision import Pooled, VoiceDecisionNum
 from voicewell.session.transcript.voices import Voices
 from voicewell.session.watcher import Watcher
 
-RECENT_SECONDS = 30.0
+_RECENT_SECONDS = 30.0
 
 
 class DriftWatch:
@@ -23,8 +23,8 @@ class DriftWatch:
                 continue
             self._ended[local] = len(local.ended)
             to = local.ended[-1][0][1]
-            recent = [(turn, pooled) for turn, pooled in local.ended if turn[1] > to - RECENT_SECONDS]
-            before = [pooled for turn, pooled in local.ended if turn[1] <= to - RECENT_SECONDS]
+            recent = [(turn, pooled) for turn, pooled in local.ended if turn[1] > to - _RECENT_SECONDS]
+            before = [pooled for turn, pooled in local.ended if turn[1] <= to - _RECENT_SECONDS]
             if not before:
                 continue
             speech = Pooled.together(pooled for _, pooled in recent)

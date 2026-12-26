@@ -52,7 +52,7 @@ export const VOICEWELLS_NAME = <div className="speaker voicewell">Voicewell</div
 
 export function VoicewellsBubble({ rises, children }: { readonly rises: boolean; readonly children: ReactNode }) {
   return (
-    <Message circle={VOICEWELLS_CIRCLE} rises={rises} wide>
+    <Message circle={VOICEWELLS_CIRCLE} rises={rises} wide={true}>
       {VOICEWELLS_NAME}
       {children}
     </Message>

@@ -4,10 +4,9 @@ from pathlib import Path
 import numpy as np
 
 from voicewell.benchmark.test_set import KeptTestSets
-from voicewell.benchmark.test_set.composing import compose
 from voicewell.benchmark.test_set.meetings import in_real_order, read_ami
 
-_LANGUAGE = "eng_Latn"
+SOURCE_LANGUAGE = "eng_Latn"
 _SEED = 20261216
 _CLIP_SECONDS = 120.0
 _PHONES = 2
@@ -28,10 +27,12 @@ _TWO_SPEAKERS = (
 
 
 def make_clips(test_sets: KeptTestSets, sources: Path) -> str:
+    from voicewell.benchmark.test_set.composing import compose
+
     asked = [(meeting, people) for meeting, *people in (*_ONE_SPEAKER, *_TWO_SPEAKERS)]
-    test_meetings = json.loads((test_sets.material / _LANGUAGE / "meetings.json").read_text())["test"]
+    test_meetings = json.loads((test_sets.material / SOURCE_LANGUAGE / "meetings.json").read_text())["test"]
     assert all(meeting in test_meetings for meeting, _ in asked), "every Clip comes from an English Test meeting"
-    theirs, speech = read_ami(sources / "ami", tuple(meeting for meeting, _ in asked), _LANGUAGE)
+    theirs, speech = read_ami(sources / "ami", tuple(meeting for meeting, _ in asked), SOURCE_LANGUAGE)
     clips = []
     for number, (meeting, people) in enumerate(asked, start=1):
         name = f"{len(people)}-speaker{'s' * (len(people) != 1)}-{number}"
@@ -42,8 +43,8 @@ def make_clips(test_sets: KeptTestSets, sources: Path) -> str:
     holds = (
         f"{len(_ONE_SPEAKER)} one-speaker and {len(_TWO_SPEAKERS)} two-speaker Clips, each heard by {_PHONES} Phones"
     )
-    fingerprint = test_sets.keep(_LANGUAGE, clips, holds)
+    fingerprint = test_sets.keep(SOURCE_LANGUAGE, clips, holds)
     return (
         f"Kept English's Test set {fingerprint}, {holds}, and named it in the Benchmark's material. Hear it next with "
-        f"scripts/bench make-stored-model-outputs {_LANGUAGE}."
+        f"scripts/bench make-stored-model-outputs {SOURCE_LANGUAGE}."
     )

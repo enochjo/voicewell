@@ -9,6 +9,7 @@ from voicewell.gpus.runpod import Card, GpuState, Refused, RentedGpu, RunPod, Ru
 from voicewell.shared.clock import Clock
 
 __all__ = [
+    "ENDS_ITSELF_AFTER",
     "LEFT_OUT_FOR",
     "LONGEST_RUN",
     "SESSIONS",
@@ -28,6 +29,7 @@ log = logging.getLogger(__name__)
 
 SESSIONS = "voicewell-session-"
 LONGEST_RUN = timedelta(hours=2)
+ENDS_ITSELF_AFTER = LONGEST_RUN - timedelta(minutes=5)
 LEFT_OUT_FOR = timedelta(minutes=2)
 
 _PRICE_LIMIT = Decimal("1.00")

@@ -29,7 +29,7 @@ from voicewell.session.phones.messages import (
 from voicewell.shared.clock.stepped import SteppedClock
 from voicewell.shared.wire import read_exactly, written
 
-SENDS_EVERY_SECONDS = 0.1
+_SENDS_EVERY_SECONDS = 0.1
 
 type Mic = Callable[[int, npt.NDArray[np.float64]], npt.NDArray[np.int16]]
 
@@ -91,6 +91,7 @@ class Phone:
         self._opened = [self._text]
         start(self._read())
         self._recording: list[asyncio.Task[None]] = []
+        self._taps = 0
 
     async def arrive(self, key: str) -> None:
         await self.say(Arrived(key))
@@ -100,10 +101,15 @@ class Phone:
     async def choose(self, language: str) -> None:
         await self.say(LanguageChosen(language))
 
-    async def tap(self, hears: Mic, tapped_at: float | None = None, recording: str | None = None) -> None:
+    @property
+    def now(self) -> float:
+        return self._simulated.own_clock(self._clock.elapsed())
+
+    async def tap(self, hears: Mic, tapped_at: float) -> None:
         self._fall_silent()
-        started = self._simulated.own_clock(self._clock.elapsed()) if tapped_at is None else tapped_at
-        self._recording = [self._start(self._record(hears, started, recording or self.name))]
+        self._taps += 1
+        recording = self.name if self._taps == 1 else f"{self.name} {self._taps}"
+        self._recording = [self._start(self._record(hears, tapped_at, recording))]
         await self._clock.run_on(0)
 
     async def stop_recording(self) -> None:
@@ -161,9 +167,9 @@ class Phone:
     async def _record(self, hears: Mic, tapped_at: float, recording: str) -> None:
         simulated, sent = self._simulated, 0
         connection: Connection | None = None
-        turn = math.ceil(round(self._clock.elapsed() / SENDS_EVERY_SECONDS, 6))
+        turn = math.ceil(round(self._clock.elapsed() / _SENDS_EVERY_SECONDS, 6))
         while True:
-            at = turn * SENDS_EVERY_SECONDS
+            at = turn * _SENDS_EVERY_SECONDS
             await self._clock.sleep(at - self._clock.elapsed())
             heard = simulated.heard_by(at, tapped_at=tapped_at)
             if heard >= 0 and connection is None:

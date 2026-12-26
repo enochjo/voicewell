@@ -5,6 +5,10 @@ import { errorKinds } from "./viewer_file";
 export type Status = ViewedError["status"];
 export const STATUSES: readonly Status[] = ["new", "still there", "fixed", "found"];
 
+export function statusesOf(run: ViewedRun): readonly Status[] {
+  return STATUSES.filter((status) => (status === "found") === (run.last_run === null));
+}
+
 export interface ShownError {
   readonly error: ViewedError;
   readonly kind: string;

@@ -1,10 +1,16 @@
 import re
 from collections.abc import Iterator, Mapping
+from os.path import normpath
 from pathlib import PurePath
 
 _READ = re.compile(r"\b(?:tokenNumber|motionTime)\(\s*\"(--[\w-]+)\"")
 _SET = re.compile(r"\bsetProperty\(\s*\"(--[\w-]+)\"")
 _STYLED = re.compile(r"\bvar\(\s*(--[\w-]+)")
+_IMPORTED = re.compile(r"\bfrom\s+\"(\.[^\"]+)\"")
+_SPEAKER_STYLED = re.compile(r"^\.speaker-(\d+)\b", re.MULTILINE)
+_SPEAKER_COLOURS = re.compile(r"\bSPEAKER_COLOURS = (\d+)")
+PAGE = "phone_page/page/src"
+_SHARED = {"look", "parts"}
 _DECLARED = re.compile(r"^[ \t]*(?:export\s+)?(?:type|interface)\s+(\w+)\s*(?=[<={]|extends\b)", re.MULTILINE)
 _DECLARED_IN_PYTHON = re.compile(r"^(?:class|type)\s+_*(\w+)\s*(?=[(:\[=])", re.MULTILINE)
 
@@ -14,6 +20,8 @@ def clashes(page: Mapping[PurePath, str]) -> Iterator[str]:
     code = {path: body for path, body in page.items() if path.suffix in {".ts", ".tsx"}}
     yield from _tokens_in_both(styles, code)
     yield from _names_declared_twice(_DECLARED, code)
+    yield from _shared_with_nobody(code)
+    yield from _voices_without_a_colour(styles, code)
 
 
 def same_names_in_a_folder(python: Mapping[PurePath, str]) -> Iterator[str]:
@@ -22,6 +30,27 @@ def same_names_in_a_folder(python: Mapping[PurePath, str]) -> Iterator[str]:
         folders.setdefault(path.parent, {})[path] = body
     for files in folders.values():
         yield from _names_declared_twice(_DECLARED_IN_PYTHON, files)
+
+
+def _shared_with_nobody(code: Mapping[PurePath, str]) -> Iterator[str]:
+    users: dict[PurePath, set[str]] = {}
+    for named, path, _ in _found(_IMPORTED, code):
+        users.setdefault(PurePath(normpath(path.parent / named)), set()).add(_folder(path))
+    for path in code:
+        folders = users.get(path.with_suffix(""), set())
+        if _folder(path) in _SHARED and len(folders) == 1 and _folder(path) not in folders:
+            yield f"{path}:1: folders: Only {''.join(folders)}/ uses this. Move it there"
+
+
+def _voices_without_a_colour(styles: Mapping[PurePath, str], code: Mapping[PurePath, str]) -> Iterator[str]:
+    drawn = {int(number) for number, _, _ in _found(_SPEAKER_STYLED, styles)}
+    for given, path, line in _found(_SPEAKER_COLOURS, code):
+        if drawn != set(range(1, int(given) + 1)):
+            yield f"{path}:{line}: looks: This gives Voices {given} colours, but the styles have .speaker-N for {sorted(drawn)}"
+
+
+def _folder(path: PurePath) -> str:
+    return path.relative_to(PAGE).parts[0]
 
 
 def _tokens_in_both(styles: Mapping[PurePath, str], code: Mapping[PurePath, str]) -> Iterator[str]:

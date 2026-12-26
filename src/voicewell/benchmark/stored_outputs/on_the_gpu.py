@@ -8,11 +8,15 @@ from pathlib import Path
 
 from voicewell.benchmark.stored_outputs.on_shelf import hear
 from voicewell.benchmark.test_set import MATERIAL, KeptTestSets
+from voicewell.gpus import LONGEST_RUN
 from voicewell.session.hearing import Listener
 from voicewell.shared.clock import Clock
+from voicewell.shared.home_shelf.adapter import TigrisHomeShelf
 from voicewell.shared.settings import log_to_output, read_settings
 
 log = logging.getLogger(__name__)
+
+_BENCHMARK_FOLDER = "benchmark/"
 
 
 @dataclass(frozen=True)
@@ -29,20 +33,25 @@ class HomeShelfSettings:
     tigris_home_secret: str
 
 
+def benchmarks_shelf(settings: HomeShelfSettings) -> TigrisHomeShelf:
+    return TigrisHomeShelf(
+        settings.tigris_home_bucket,
+        folder=_BENCHMARK_FOLDER,
+        key_id=settings.tigris_home_key_id,
+        secret=settings.tigris_home_secret,
+    )
+
+
 def main() -> None:
     from voicewell.session.hearing.listener.adapter import GpuListener, GpuModels
     from voicewell.shared.clock.adapter import SystemClock
-    from voicewell.shared.home_shelf.adapter import BENCHMARK_FOLDER, TigrisHomeShelf
 
     log_to_output(logging.INFO)
     order, home = read_settings(os.environ, HearingOrder, HomeShelfSettings)
-    shelf = TigrisHomeShelf(
-        home.tigris_home_bucket, folder=BENCHMARK_FOLDER, key_id=home.tigris_home_key_id, secret=home.tigris_home_secret
-    )
     models, clock = GpuModels(), SystemClock()
     heard_on_the_gpu(
         order,
-        KeptTestSets(MATERIAL, shelf, Path.cwd() / "test-sets"),
+        KeptTestSets(MATERIAL, benchmarks_shelf(home), Path.cwd() / "test-sets"),
         lambda: GpuListener(models, clock, off_the_loop=False),
         clock,
     )
@@ -57,7 +66,10 @@ def heard_on_the_gpu(
     for done, name in enumerate(names):
         if clock.now() + longest > order.hearing_ends_by:
             log.warning(
-                "Heard %d of %d Clips; stopping now, so this GPU ends before its 2-hour stop.", done, len(names)
+                "Heard %d of %d Clips; stopping now, so this GPU ends before its %d-hour stop.",
+                done,
+                len(names),
+                LONGEST_RUN // timedelta(hours=1),
             )
             return
         started = clock.now()

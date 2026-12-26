@@ -34,8 +34,6 @@ from voicewell.shared.clock.stepped import SteppedClock
 from voicewell.shared.home_shelf.fake import FakeHomeShelf
 from voicewell.shared.settings import read_settings
 
-MEMORY_MB = 740
-
 TO_KOREAN = ("translation", "eng_Latn→kor_Hang")
 TO_JAPANESE = ("translation", "eng_Latn→jpn_Jpan")
 PHONES = ("phone-1", "phone-2")
@@ -274,16 +272,7 @@ class TestTheFigures:
 
         condition = run.conditions["2 speakers heard by 2 phones"].figures
         viewed = json.loads(owner.viewed(run))
-        reader = viewed["this_run"]["clips"][1]["reader"]
-        clauses = {"CHERRY,": 2.0, "GRAPE": 4.0, "RICE,": 13.5, "UMBER.": 15.0}
-        waited = sorted(
-            next(told["at"] for told in reader if word in told["message"].get("final", ())) - said
-            for word, said in clauses.items()
-        )
-        assert condition["Latency"] == {
-            "median": pytest.approx((waited[1] + waited[2]) / 2 - 2, abs=0.05),
-            "worst": pytest.approx(waited[3] - 2, abs=0.05),
-        }
+        assert condition["Latency"] == {"median": pytest.approx(4.1, abs=0.05), "worst": pytest.approx(4.6, abs=0.05)}
         assert condition["Normalized erasure"] == {"median": 0, "worst": 0}
         assert condition["Quality estimate"] == {"median": 3.04, "worst": 4.05}
         worst = viewed["worst_estimated"][1]["clauses"]
@@ -354,13 +343,14 @@ class TestAStoppedRun:
     ) -> None:
         owner = heard(tmp_path, CLAUSES)
 
-        class KillsThePlayers(SteppedClock):
-            async def sleep(self, seconds: float) -> None:
-                for player in multiprocessing.active_children():
-                    player.kill()
-                await asyncio.sleep(60)
+        async def once_every_player_is_killed() -> None:
+            for player in multiprocessing.active_children():
+                player.kill()
+            await asyncio.Event().wait()
 
-        owner.outside = replace(owner.outside, translator=lambda _entries: FakeTranslator(KillsThePlayers(), 0))
+        haiku = FakeTranslator(SteppedClock(), 0)
+        haiku.answers_after(once_every_player_is_killed)
+        owner.outside = replace(owner.outside, translator=lambda _entries: haiku)
         with pytest.raises(RuntimeError, match="clauses"):
             bench(TO_KOREAN, owner.outside)
 
@@ -369,16 +359,17 @@ class TestAStoppedRun:
     def test_a_run_plays_to_its_end_though_haiku_answers_after_it_was_given_up(self, tmp_path: Path) -> None:
         owner = heard(tmp_path, CLAUSES, PLAIN)
 
-        class AnswersOnceAskedAgain(SteppedClock):
-            waiting: asyncio.Event | None = None
+        asks: list[asyncio.Event] = []
 
-            async def sleep(self, seconds: float) -> None:
-                if self.waiting is not None:
-                    self.waiting.set()
-                self.waiting = asyncio.Event()
-                await self.waiting.wait()
+        async def once_asked_again() -> None:
+            if asks:
+                asks[-1].set()
+            asks.append(asyncio.Event())
+            await asks[-1].wait()
 
-        owner.outside = replace(owner.outside, translator=lambda _entries: FakeTranslator(AnswersOnceAskedAgain(), 0))
+        haiku = FakeTranslator(SteppedClock(), 0)
+        haiku.answers_after(once_asked_again)
+        owner.outside = replace(owner.outside, translator=lambda _entries: haiku)
         gives_up = owner.config(time_limit_seconds="1.0", players="1", clips_a_player_plays_at_once="1")
 
         run = owner.run(*TO_KOREAN, gives_up)

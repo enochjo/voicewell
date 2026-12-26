@@ -4,8 +4,9 @@ import sys
 from collections.abc import Mapping
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[2]
-_WRITE_COMMAND = f"uv run python scripts/checks/{Path(sys.argv[0]).name} write"
+from checkout import ROOT
+
+_WRITE_COMMAND = "scripts/check write"
 
 _EXPORT = re.compile(r"^export (?:async )?(?:function|const|let|class|interface|type|enum) ")
 

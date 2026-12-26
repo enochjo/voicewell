@@ -7,23 +7,31 @@ from concurrent.futures import ThreadPoolExecutor
 from itertools import chain
 from pathlib import Path, PurePath
 
-from lint.between_files import clashes, same_names_in_a_folder
+from lint.between_files import PAGE, clashes, same_names_in_a_folder
 from lint.decision_records import misdirections
+from lint.python_shapes import misshapes
 from lint.rules import is_test, refusals
 
 _TOP = Path(__file__).resolve().parent.parent
 _COLOUR = re.compile(r"\x1b\[[\d;]*m")
-_PAGE = "phone_page/page/src"
 _LOCK_FILES = {"uv.lock", "package-lock.json"}
 
 
 def main() -> int:
     listed = _listed()
     paths = [path for path in listed if not _is_generated(path)]
-    page = {path: (_TOP / path).read_text() for path in listed if path.is_relative_to(_PAGE)}
+    page = {path: (_TOP / path).read_text() for path in listed if path.is_relative_to(PAGE)}
     python = {path: (_TOP / path).read_text() for path in paths if path.suffix == ".py"}
     documents = {path: (_TOP / path).read_text() for path in listed if _guides(path)}
-    ours = (*_ours(paths), *clashes(page), *same_names_in_a_folder(python), *misdirections(documents, listed))
+    others = {path: (_TOP / path).read_text() for path in paths if _names_python(path)}
+    tests = [path for path in python if is_test(path)]
+    ours = (
+        *_ours(paths),
+        *clashes(page),
+        *same_names_in_a_folder(python),
+        *misshapes(python, others, tests),
+        *misdirections(documents, listed),
+    )
     with ThreadPoolExecutor() as pool:
         said = (*ours, *chain.from_iterable(pool.map(_said, _commands(paths))))
     print(*said or ("Every rule is kept.",), sep="\n")
@@ -33,7 +41,7 @@ def main() -> int:
 def _commands(paths: list[PurePath]) -> list[list[str]]:
     python = _ending(paths, ".py")
     page = _ending(paths, ".ts", ".tsx")
-    views = [path for path in page if path.startswith(f"{_PAGE}/") and not path.startswith(f"{_PAGE}/core/")]
+    views = [path for path in page if path.startswith(f"{PAGE}/") and not path.startswith(f"{PAGE}/core/")]
     scripts = _ending(paths, ".js", ".mjs")
     styles = _ending(paths, ".css")
     shell = [str(path) for path in paths if _is_shell(path)]
@@ -68,6 +76,10 @@ def _listed() -> list[PurePath]:
 
 def _guides(path: PurePath) -> bool:
     return path.suffix == ".md" and str(path.parent) in {".", "docs/adr", "docs/agents"}
+
+
+def _names_python(path: PurePath) -> bool:
+    return path.suffix in {".sh", ".toml", ".yml"} or _is_shell(path)
 
 
 def _is_generated(path: PurePath) -> bool:

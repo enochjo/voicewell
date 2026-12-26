@@ -1,17 +1,17 @@
 from starlette.datastructures import MutableHeaders
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
-GOOGLE = "https://accounts.google.com/gsi/"
+_GOOGLE = "https://accounts.google.com/gsi/"
 
 
 def guarded(app: ASGIApp, any_session_address: str) -> ASGIApp:
     any_session = any_session_address.replace("http", "ws", 1)
     policy = {
         "default-src": "'none'",
-        "script-src": f"'self' {GOOGLE}client",
-        "style-src": f"'self' 'unsafe-inline' {GOOGLE}style",
-        "connect-src": f"'self' {GOOGLE} {any_session}",
-        "frame-src": GOOGLE,
+        "script-src": f"'self' {_GOOGLE}client",
+        "style-src": f"'self' 'unsafe-inline' {_GOOGLE}style",
+        "connect-src": f"'self' {_GOOGLE} {any_session}",
+        "frame-src": _GOOGLE,
         "img-src": "'self' data:",
         "base-uri": "'none'",
         "form-action": "'none'",

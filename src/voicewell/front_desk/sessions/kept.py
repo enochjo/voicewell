@@ -12,8 +12,8 @@ from voicewell.gpus import SESSIONS, Card
 from voicewell.shared.clock import Clock
 from voicewell.shared.wire import read_any_version, written
 
-LOG_KEPT = 100_000
-RECENT_STARTS = 10
+_LOG_KEPT = 100_000
+_RECENT_STARTS = 10
 FIRST_START_SECONDS = 3 * 60
 
 
@@ -120,13 +120,13 @@ class KeptSessions:
         ((average,),) = self._database.read(
             "SELECT AVG(unixepoch(ready_at) - unixepoch(started_at)) FROM (SELECT started_at, "
             "stage ->> '$.cost.ready_at' AS ready_at FROM sessions WHERE ready_at IS NOT NULL ORDER BY number DESC LIMIT ?)",
-            RECENT_STARTS,
+            _RECENT_STARTS,
         )
         return FIRST_START_SECONDS if average is None else round(average)
 
     def keep_start_log(self, number: SessionNumber, log: str) -> None:
         with self._database.changing() as tables:
-            tables.execute("INSERT OR REPLACE INTO start_logs VALUES (?, ?)", (number, log[-LOG_KEPT:]))
+            tables.execute("INSERT OR REPLACE INTO start_logs VALUES (?, ?)", (number, log[-_LOG_KEPT:]))
 
     def start_log(self, number: SessionNumber | None) -> tuple[Session, str] | None:
         query = "SELECT session, log FROM start_logs"

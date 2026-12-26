@@ -117,8 +117,7 @@ def _read(kind: type, table: dict[str, object], at: str, problems: list[str]) ->
     hints = typing.get_type_hints(kind)
     fields = {each.name: each for each in dataclasses.fields(kind)}
     unknown = "a section" if not at else "an entry"
-    for name in sorted(table.keys() - fields.keys()):
-        problems.append(f"{at}{name} isn't {unknown} a Config holds")
+    problems.extend(f"{at}{name} isn't {unknown} a Config holds" for name in sorted(table.keys() - fields.keys()))
     before = len(problems)
     values: dict[str, object] = {}
     for name, each in fields.items():

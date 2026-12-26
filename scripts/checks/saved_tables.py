@@ -12,7 +12,7 @@ from voicewell.front_desk.main import assembled
 from voicewell.shared.clock.stepped import SteppedClock
 
 LIST = ROOT / "scripts/checks/saved_tables.sql"
-LIVE_NAME = "front_desk.sqlite3"
+_LIVE_NAME = "front_desk.sqlite3"
 
 
 async def no_program(_settings: Mapping[str, str]) -> None:
@@ -59,7 +59,7 @@ def check_saved_tables(*, write: bool) -> int:
         new_disk, live_disk = Path(folder, "new"), Path(folder, "live")
         new_disk.mkdir()
         live_disk.mkdir()
-        with closing(sqlite3.connect(live_disk / LIVE_NAME)) as live:
+        with closing(sqlite3.connect(live_disk / _LIVE_NAME)) as live:
             live.executescript(LIST.read_text())
             saved = list(tables_in(live))
             for table in saved:
@@ -68,12 +68,12 @@ def check_saved_tables(*, write: bool) -> int:
             live.commit()
         opened_by_the_front_desk(new_disk)
         opened_by_the_front_desk(live_disk)
-        if not (new_disk / LIVE_NAME).is_file():
-            print(f"The Front desk no longer opens {LIVE_NAME}, so it would start with none of what is saved")
+        if not (new_disk / _LIVE_NAME).is_file():
+            print(f"The Front desk no longer opens {_LIVE_NAME}, so it would start with none of what is saved")
             return 1
         with (
-            closing(sqlite3.connect(new_disk / LIVE_NAME)) as new,
-            closing(sqlite3.connect(live_disk / LIVE_NAME)) as live,
+            closing(sqlite3.connect(new_disk / _LIVE_NAME)) as new,
+            closing(sqlite3.connect(live_disk / _LIVE_NAME)) as live,
         ):
             breaches = [breach for table in saved if (breach := breach_in(table, new, live))]
             unlisted = {table: made for table, made in tables_in(new).items() if table not in saved}
@@ -85,7 +85,7 @@ def check_saved_tables(*, write: bool) -> int:
             list_.writelines(f"{made};\n" for made in unlisted.values())
         return 0
     for table in unlisted:
-        print(f"{table}: a new table, not yet listed. Run uv run python scripts/checks/saved_tables.py write")
+        print(f"{table}: a new table, not yet listed. Run scripts/check write saved-tables")
     return 1 if unlisted else 0
 
 

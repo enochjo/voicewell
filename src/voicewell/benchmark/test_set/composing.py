@@ -12,7 +12,7 @@ from voicewell.benchmark.test_set import ClipPhone, ComposedClip, Turn, Word
 from voicewell.benchmark.test_set.meetings import SOURCE_RATE, Placed, Sound, Stretch
 from voicewell.played_table import SimulatedPhone
 
-PHONE_RATE = SimulatedPhone.rate
+_PHONE_RATE = SimulatedPhone.rate
 _LAST_HEARD_FOR_SECONDS = 1.0
 
 _TALKING_LEVEL = 0.05
@@ -74,7 +74,7 @@ def compose(
     room.add_source(hum_spot, signal=hum)
     room.add_microphone_array(np.array(phone_spots).T)
     room.simulate()
-    heard: Sound = resample_poly(room.mic_array.signals[:, :samples], PHONE_RATE // SOURCE_RATE, 1, axis=1)
+    heard: Sound = resample_poly(room.mic_array.signals[:, :samples], _PHONE_RATE // SOURCE_RATE, 1, axis=1)
     heard *= np.array([_gain(db) for db in rng.uniform(*_PHONE_SENSITIVITY_DB, size=len(heard))])[:, None]
     heard *= _LOUDEST / float(np.abs(heard).max())
     return ComposedClip(
@@ -204,7 +204,7 @@ def _recorded_by_phones(
             joins[phone] = rng.uniform(*_LATE_BY_CLIP_SHARE) * clip_seconds
     offsets = np.concatenate([[0.0], rng.uniform(*_PHONE_OFFSET_SECONDS, count - 1)])
     drifts = np.concatenate([[0.0], rng.uniform(*_PHONE_DRIFT_PPM, count - 1)])
-    clip_time = np.arange(heard.shape[1]) / PHONE_RATE
+    clip_time = np.arange(heard.shape[1]) / _PHONE_RATE
     recorded = []
     for phone in range(count):
         offset, drift = round(float(offsets[phone]), 6), round(float(drifts[phone]), 3)
@@ -218,7 +218,7 @@ def _recorded_by_phones(
     for number, seed in enumerate(rng.integers(2**32, size=count), start=1):
         samples, taps_at, simulated = recorded[number - 1]
         flac = io.BytesIO()
-        soundfile.write(flac, samples, PHONE_RATE, format="FLAC", subtype="PCM_16")
+        soundfile.write(flac, samples, _PHONE_RATE, format="FLAC", subtype="PCM_16")
         content = flac.getvalue()
         file = f"{clip}/phone-{number}.flac"
         sha256 = hashlib.sha256(content).hexdigest()

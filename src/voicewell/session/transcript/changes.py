@@ -17,14 +17,14 @@ class Line:
     id: int
     voice: int | None
     words: tuple[Word, ...]
-    provisional: tuple[str, ...]
+    partial: tuple[str, ...]
     said_at: float
     ends_at: float
     saved: bool
 
     @property
     def texts(self) -> tuple[str, ...]:
-        return (*(word.text for word in self.words), *self.provisional)
+        return (*(word.text for word in self.words), *self.partial)
 
 
 @dataclass(frozen=True)

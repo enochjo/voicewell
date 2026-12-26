@@ -45,7 +45,7 @@ export function pullsOn(
     } else if (goes === "across") {
       const across = event.clientX - pressing.from.clientX;
       pressing.pulledTo = held(pressing.shareThen - across / menu.current.offsetWidth);
-      pulled().moved(pressing.pulledTo);
+      pulled().moved(pressing.pulledTo, isFarEnough(pressing.pulledTo));
     }
   };
   const ended = (event: PointerEvent) => {
@@ -58,7 +58,7 @@ export function pullsOn(
       const across = event.clientX - from.clientX;
       const fast = event.type === "pointerup" && Math.abs(across) / (event.timeStamp - from.timeStamp) > FAST;
       liftedAt = event.timeStamp;
-      pulled().letGo(fast ? across < 0 : pulledTo > FAR_ENOUGH);
+      pulled().letGo(fast ? across < 0 : isFarEnough(pulledTo));
     }
   };
   const clicked = (event: MouseEvent) => {
@@ -94,6 +94,8 @@ function wayOf(event: PointerEvent, { from, onTab }: Press): "across" | "down" |
   }
   return down > across && !onTab ? "down" : "across";
 }
+
+const isFarEnough = (share: number) => share > FAR_ENOUGH;
 
 const isSameFinger = (one: PointerEvent, other: PointerEvent) =>
   one.pointerId === other.pointerId && one.pointerType === other.pointerType;

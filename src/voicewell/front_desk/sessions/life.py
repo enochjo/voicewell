@@ -3,21 +3,20 @@ from datetime import datetime, timedelta
 from typing import Literal
 
 from voicewell.front_desk.credits.tabs import SessionCost
-from voicewell.gpus import LEFT_OUT_FOR, LONGEST_RUN, GpuState, RentedGpu
+from voicewell.gpus import LEFT_OUT_FOR, GpuState, RentedGpu
 from voicewell.shared.desk_link import Orders, SessionNow
 
-START_LIMIT = timedelta(minutes=10)
-ENDS_ITSELF_AFTER = LONGEST_RUN - timedelta(minutes=5)
-LOOKED_AT_EVERY = timedelta(minutes=1)
-LOOKED_FOR_EVERY = timedelta(seconds=10)
-ADDRESS_TRIED_EVERY = timedelta(seconds=2)
-HEARS_WITHIN = timedelta(minutes=1)
-LEAVES_WITHIN = timedelta(seconds=30)
-LOW_AT_MINUTES_LEFT = 5
+_START_LIMIT = timedelta(minutes=10)
+_LOOKED_AT_EVERY = timedelta(minutes=1)
+_LOOKED_FOR_EVERY = timedelta(seconds=10)
+_ADDRESS_TRIED_EVERY = timedelta(seconds=2)
+_HEARS_WITHIN = timedelta(minutes=1)
+_LEAVES_WITHIN = timedelta(seconds=30)
+_LOW_AT_MINUTES_LEFT = 5
 
 DID_NOT_START = "The session couldn't start. Please try again."
-TOOK_TOO_LONG = f"The session wasn't ready within {START_LIMIT // timedelta(minutes=1)} minutes. Please try again."
-CREDITS_RAN_OUT = "Your Credits ran out before the session was ready."
+_TOOK_TOO_LONG = f"The session wasn't ready within {_START_LIMIT // timedelta(minutes=1)} minutes. Please try again."
+_CREDITS_RAN_OUT = "Your Credits ran out before the session was ready."
 
 
 @dataclass(frozen=True)
@@ -126,12 +125,12 @@ def called_in(stage: Stage, now: datetime, said: SessionNow) -> Stage:
 def _reported_its_end(stage: Stage, now: datetime, *, ended_at: datetime, said: SessionNow) -> Stage:
     match stage:
         case SettingUp():
-            return Over(ended_at, DID_NOT_START, stage.cost, now + LEAVES_WITHIN)
+            return Over(ended_at, DID_NOT_START, stage.cost, now + _LEAVES_WITHIN)
         case Live():
-            return Over(ended_at, None, replace(stage.cost, haiku=said.haiku), now + LEAVES_WITHIN)
+            return Over(ended_at, None, replace(stage.cost, haiku=said.haiku), now + _LEAVES_WITHIN)
         case Leaving():
             cost = replace(stage.cost, haiku=said.haiku)
-            return Over(min(ended_at, stage.asked_at), None, cost, (stage.told_at or now) + LEAVES_WITHIN)
+            return Over(min(ended_at, stage.asked_at), None, cost, (stage.told_at or now) + _LEAVES_WITHIN)
         case Renting() | Over():
             return stage
 
@@ -155,9 +154,9 @@ def ended_by_hand(stage: Stage, now: datetime) -> Stage:
 def charged(stage: SettingUp | Live, now: datetime, minutes_left: int) -> Stage:
     match stage:
         case SettingUp():
-            return stage if minutes_left > 0 else _set_up_no_more(stage, now, ended_at=now, why=CREDITS_RAN_OUT)
+            return stage if minutes_left > 0 else _set_up_no_more(stage, now, ended_at=now, why=_CREDITS_RAN_OUT)
         case Live():
-            low = minutes_left <= LOW_AT_MINUTES_LEFT
+            low = minutes_left <= _LOW_AT_MINUTES_LEFT
             return replace(stage, credits_low=low) if minutes_left > 0 else ended_by_hand(stage, now)
 
 
@@ -165,8 +164,8 @@ def time_passed(stage: Stage, now: datetime, *, up_since: datetime) -> Stage:
     match stage:
         case Renting() if now >= max(stage.answer_lost_at or up_since, up_since) + LEFT_OUT_FOR:
             return _start_over(now, DID_NOT_START)
-        case SettingUp() if now >= max(stage.cost.rented_at + START_LIMIT, up_since + HEARS_WITHIN):
-            return _set_up_no_more(stage, now, ended_at=stage.cost.rented_at + START_LIMIT, why=TOOK_TOO_LONG)
+        case SettingUp() if now >= max(stage.cost.rented_at + _START_LIMIT, up_since + _HEARS_WITHIN):
+            return _set_up_no_more(stage, now, ended_at=stage.cost.rented_at + _START_LIMIT, why=_TOOK_TOO_LONG)
         case Leaving() if now >= _leaves_by(stage, up_since):
             ran_until = _ran_until(stage.seen_at, ended_at=stage.asked_at) if stage.told_at is None else stage.asked_at
             return Over(ran_until, None, stage.cost, gpu_until=now)
@@ -182,11 +181,11 @@ def gone(stage: Stage, now: datetime) -> Stage:
 def next_look(stage: Stage, now: datetime, *, up_since: datetime) -> datetime:
     match stage:
         case Renting():
-            return now + LOOKED_FOR_EVERY
+            return now + _LOOKED_FOR_EVERY
         case SettingUp(got_to="calling_in") if not unseen(stage, now):
-            return now + ADDRESS_TRIED_EVERY
+            return now + _ADDRESS_TRIED_EVERY
         case SettingUp() | Live():
-            return now + LOOKED_AT_EVERY if unseen(stage, now) else stage.seen_at + LOOKED_AT_EVERY
+            return now + _LOOKED_AT_EVERY if unseen(stage, now) else stage.seen_at + _LOOKED_AT_EVERY
         case Leaving():
             return _leaves_by(stage, up_since)
         case Over():
@@ -194,7 +193,7 @@ def next_look(stage: Stage, now: datetime, *, up_since: datetime) -> datetime:
 
 
 def unseen(stage: SettingUp | Live, now: datetime) -> bool:
-    return now >= stage.seen_at + LOOKED_AT_EVERY
+    return now >= stage.seen_at + _LOOKED_AT_EVERY
 
 
 def orders(stage: Stage) -> Orders:
@@ -210,10 +209,10 @@ def _set_up_no_more(stage: SettingUp, now: datetime, *, ended_at: datetime, why:
 
 
 def _ran_until(seen_at: datetime, *, ended_at: datetime) -> datetime:
-    return ended_at if ended_at < seen_at + LOOKED_AT_EVERY else seen_at
+    return ended_at if ended_at < seen_at + _LOOKED_AT_EVERY else seen_at
 
 
 def _leaves_by(stage: Leaving, up_since: datetime) -> datetime:
     if stage.told_at is None:
-        return max(stage.asked_at, up_since) + HEARS_WITHIN
-    return max(stage.told_at, up_since) + LEAVES_WITHIN
+        return max(stage.asked_at, up_since) + _HEARS_WITHIN
+    return max(stage.told_at, up_since) + _LEAVES_WITHIN

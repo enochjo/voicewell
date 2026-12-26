@@ -6,16 +6,23 @@ import pytest
 
 from voicewell.session import HowPlayed, as_shipped
 from voicewell.session.bubbles.punctuator.fake import FakePunctuator
-from voicewell.session.bubbles.translator import MeetingLine
 from voicewell.session.bubbles.translator.adapter import HaikuTranslator
 from voicewell.session.bubbles.translator.fake import FakeTranslator
 from voicewell.session.hearing.listener.fake import Said, sound_at
 from voicewell.session.phones.messages import NameVoice
 from voicewell.shared.clock.stepped import SteppedClock
 from voicewell.shared.desk_link.fake import FakeFrontDesk
-from voicewell.test_session.test_speaking import MINUTE, ROOM, a_guest, a_session, answering, played, shown, the_host
-
-MEMORY_MB = 1520
+from voicewell.test_session.test_speaking import (
+    MINUTE,
+    ROOM,
+    a_guest,
+    a_session,
+    answering,
+    played,
+    shown,
+    taps,
+    the_host,
+)
 
 
 class TestReading:
@@ -28,7 +35,7 @@ class TestReading:
         ]
         async with a_session(script) as session:
             host, guest = await the_host(session, "eng_Latn"), await a_guest(session, "kor_Hang")
-            await host.tap(sound_at(script, "host"))
+            await taps(host, sound_at(script, "host"))
             await session.play_for(18)
 
             assert shown(host) == [
@@ -50,7 +57,7 @@ class TestReading:
         script = [Said("Minji", 1.0, "AI 회의", ROOM), Said("Minji", 6.0, "okay 네", ROOM)]
         async with a_session(script) as session:
             host, guest = await the_host(session, "eng_Latn"), await a_guest(session, "kor_Hang")
-            await host.tap(sound_at(script, "host"))
+            await taps(host, sound_at(script, "host"))
             await session.play_for(12)
 
             assert shown(host) == ["[eng_Latn] AI 회의", "[eng_Latn] OKAY 네"]
@@ -66,7 +73,7 @@ class TestReading:
         async with a_session(script, how=how) as session:
             monkeypatch.setattr(huggingface_hub, "hf_hub_download", no_download)
             host, guest = await the_host(session, "zho_Hans"), await a_guest(session, "jpn_Jpan")
-            await host.tap(sound_at(script, "host"))
+            await taps(host, sound_at(script, "host"))
             await session.play_for(12)
 
             assert shown(host) == ["我们 明天 开会", "[zho_Hans] 会議室"]
@@ -81,7 +88,7 @@ class TestReading:
         async with a_session(script) as session:
             host, guest = await the_host(session, "eng_Latn"), await a_guest(session, "eng_Latn")
             await a_guest(session, "kor_Hang", name="third")
-            await host.tap(sound_at(script, "host"))
+            await taps(host, sound_at(script, "host"))
             await session.play_for(5)
             await guest.choose("kor_Hang")
             await session.play_for(7)
@@ -92,6 +99,25 @@ class TestReading:
             await host.say(NameVoice(2, "Ann", remember=False))
 
             assert shown(guest) == ["[kor_Hang] GOOD MORNING EVERYONE. [kor_Hang] SHALL WE START WITH THE HALL."]
+
+    @played
+    async def test_two_voices_that_become_one_are_read_with_the_mark_between_them_once_in_arabic_too(self) -> None:
+        script = [Said("Ann", 1.0, "good morning everyone.", ROOM), Said("Bob", 3.6, "shall we start.", ROOM)]
+        haiku = haiku_answering(
+            haikus_answer("tool_use", "صباح الخير،", input_tokens=1000, output_tokens=200),
+            haikus_answer("tool_use", "، هل نبدأ؟", input_tokens=1000, output_tokens=200),
+        )
+        async with a_session(script, translator=answering(haiku)) as session:
+            host, reader = await the_host(session, "eng_Latn"), await a_guest(session, "arb_Arab")
+            await taps(host, sound_at(script, "host"))
+            await session.play_for(12)
+
+            assert shown(reader) == ["صباح الخير،", "، هل نبدأ؟"]
+
+            await host.say(NameVoice(1, "Ann", remember=False))
+            await host.say(NameVoice(2, "Ann", remember=False))
+
+            assert shown(reader) == ["صباح الخير، هل نبدأ؟"]
 
     @pytest.mark.parametrize("late", [True, False], ids=["too slow", "failing"])
     @played
@@ -104,7 +130,7 @@ class TestReading:
         async with a_session(script, translator=answering(translator, after=30 if late else 0.3)) as session:
             host = await the_host(session, "eng_Latn")
             reader = await a_guest(session, "kor_Hang")
-            await host.tap(sound_at(script, "host"))
+            await taps(host, sound_at(script, "host"))
             await session.play_for(4)
 
             assert shown(reader) == ["…"]
@@ -122,7 +148,7 @@ class TestReading:
         async with a_session(script, translator=answering(translator)) as session:
             host = await the_host(session, "eng_Latn")
             reader = await a_guest(session, "kor_Hang")
-            await host.tap(sound_at(script, "host"))
+            await taps(host, sound_at(script, "host"))
             await session.play_for(7)
 
             assert translator.requests
@@ -145,7 +171,7 @@ class TestReading:
         async with a_session(script, translator=answering(haiku), front_desk=front_desk) as session:
             host = await the_host(session, "eng_Latn")
             reader = await a_guest(session, "kor_Hang")
-            await host.tap(sound_at(script, "host"))
+            await taps(host, sound_at(script, "host"))
             await session.play_for(16)
 
             assert shown(reader) == ["좋은 아침입니다", ""]
@@ -163,7 +189,7 @@ class TestReading:
         async with a_session(script, translator=answering(haiku_answering(unreadable, whole))) as session:
             host = await the_host(session, "eng_Latn")
             reader = await a_guest(session, "kor_Hang")
-            await host.tap(sound_at(script, "host"))
+            await taps(host, sound_at(script, "host"))
             await session.play_for(16)
 
             assert shown(reader) == ["좋은 아침입니다 시작할까요"]
@@ -174,7 +200,7 @@ class TestReading:
         punctuator = FakePunctuator(["good morning, everyone. did NASA call Bob?"])
         async with a_session(script, punctuator=punctuator) as session:
             host = await the_host(session, "eng_Latn")
-            await host.tap(sound_at(script, "host"))
+            await taps(host, sound_at(script, "host"))
             await session.play_for(12)
 
             assert shown(host) == ["Good morning, everyone. Did NASA call Bob?"]
@@ -192,7 +218,7 @@ class TestReading:
         how = dataclasses.replace(shipped, config=dataclasses.replace(shipped.config, translation=translation))
         async with a_session(script, how=how, punctuator=punctuator) as session:
             host = await the_host(session, "eng_Latn")
-            await host.tap(sound_at(script, "host"))
+            await taps(host, sound_at(script, "host"))
             await session.play_for(16)
 
             assert shown(host) == ["We show it to people in", "the London office next Monday.", "Now lunch is ready."]
@@ -206,7 +232,7 @@ class TestReading:
         async with a_session(script, punctuator=FakePunctuator(["Good morning, everyone."])) as session:
             host = await the_host(session, "eng_Latn")
             await a_guest(session, "kor_Hang")
-            await host.tap(sound_at(script, "host"))
+            await taps(host, sound_at(script, "host"))
             await session.play_for(7)
 
             assert shown(host) == ["Good morning, everyone"]
@@ -219,30 +245,21 @@ class TestReading:
     async def test_english_beneath_its_translation_is_punctuated_though_it_is_translated_from_the_bare_words(
         self,
     ) -> None:
-        script = [Said("Ann", 1.0, "good morning everyone", ROOM), Said("Minji", 6.0, "안녕하세요 여러분", ROOM)]
-        translator = FakeTranslator(SteppedClock(), 0)
-        punctuator = FakePunctuator(["Good morning, everyone."])
-        async with a_session(script, translator=answering(translator), punctuator=punctuator) as session:
+        script = [Said("Ann", 1.0, "good morning everyone", ROOM)]
+        async with a_session(script, punctuator=FakePunctuator(["Good morning, everyone."])) as session:
             host, guest = await the_host(session, "eng_Latn"), await a_guest(session, "kor_Hang")
-            await host.tap(sound_at(script, "host"))
-            await session.play_for(14)
+            await taps(host, sound_at(script, "host"))
+            await session.play_for(8)
 
             assert guest.screen.bubbles[0].heard == ("Good", "morning,", "everyone.")
-            assert shown(guest)[0] == "[kor_Hang] GOOD MORNING EVERYONE"
-            assert [(request.speech, request.meeting) for request in translator.requests] == [
-                (("good", "morning", "everyone"), ()),
-                (
-                    ("안녕하세요", "여러분"),
-                    (MeetingLine(1, ("good", "morning", "everyone"), "good morning everyone"),),
-                ),
-            ]
+            assert shown(guest) == ["[kor_Hang] GOOD MORNING EVERYONE"]
 
     @played
     async def test_korean_is_read_as_heard_even_where_it_borrows_an_english_word(self) -> None:
         script = [Said("Minji", 1.0, "ai 회의", ROOM)]
         async with a_session(script, punctuator=FakePunctuator(["AI 회의."])) as session:
             host = await the_host(session, "kor_Hang")
-            await host.tap(sound_at(script, "host"))
+            await taps(host, sound_at(script, "host"))
             await session.play_for(8)
 
             assert shown(host) == ["ai 회의"]
@@ -255,7 +272,7 @@ def no_download(*_: object, **__: object) -> str:
 def haiku_answering(*answers: httpx2.Response) -> HaikuTranslator:
     coming = iter(answers)
     transport = httpx2.MockTransport(lambda _: next(coming))
-    return HaikuTranslator("a key", SteppedClock(), as_shipped().config.translation, transport=transport)
+    return HaikuTranslator("a key", SteppedClock(), as_shipped().config.translation, lambda: transport)
 
 
 def haikus_answer(

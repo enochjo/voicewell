@@ -38,4 +38,14 @@ export interface ChosenVoice {
 
 export type GoogleButtonStage = "offered" | "failed";
 
+export interface GoogleButtonShown {
+  readonly kind: "google";
+  readonly clientId: string;
+  readonly stage: GoogleButtonStage;
+}
+
+export function googleButtonOf(signIn: Extract<SignInState, { readonly kind: "signed_out" }>): GoogleButtonShown {
+  return { kind: "google", clientId: signIn.googleClientId, stage: signIn.googleButton };
+}
+
 export type RowAsk = "asking" | "hosting" | "unreached" | null;

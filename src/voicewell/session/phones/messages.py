@@ -10,7 +10,7 @@ AUDIO_PATH = "/phone/audio"
 
 NOT_LET_IN = 4003
 
-RATES = range(8_000, 96_001)
+_RATES = range(8_000, 96_001)
 
 
 @dataclass(frozen=True)
@@ -148,7 +148,7 @@ type ToRecorder = TimingCheck
 
 def read_tap(text: str) -> TappedToRecord | None:
     tapped = read_exactly(text, TappedToRecord)
-    return tapped if tapped is not None and tapped.rate in RATES else None
+    return tapped if tapped is not None and tapped.rate in _RATES else None
 
 
 def read_timing_answer(text: str) -> TimingCheckAnswered | None:

@@ -123,7 +123,7 @@ function Voices({ account: { voices } }: { readonly account: AccountPanelShown }
             {groupsVoices.map(({ voice, chosen }) => (
               <Fragment key={voice.id}>
                 <Choice
-                  madeName
+                  madeName={true}
                   is={chosen === null ? "another" : "chosen"}
                   onClick={() => happened({ kind: "voice_tapped", voice })}
                 >

@@ -1,15 +1,10 @@
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
-from typing import Final
+from typing import Final, override
 
 import numpy as np
 
-from voicewell.benchmark.fitting.cross_validation import (
-    SOURCE_LANGUAGE,
-    cross_validated,
-    cross_validation_said,
-    kept_fits,
-)
+from voicewell.benchmark.fitting.cross_validation import cross_validated, cross_validation_said, kept_fits
 from voicewell.benchmark.parts.metric import (
     Metric,
     ScoredMetric,
@@ -24,6 +19,7 @@ from voicewell.benchmark.parts.part import Finished, Identity, Metrics, Playing,
 from voicewell.benchmark.scoring import ClipScore
 from voicewell.benchmark.stored_outputs.on_shelf import NothingTranslated
 from voicewell.benchmark.test_set import Clip
+from voicewell.benchmark.test_set.making import SOURCE_LANGUAGE
 from voicewell.played_table import Played
 from voicewell.session.bubbles.translator import Translator
 from voicewell.session.transcript import TranscriptChange
@@ -33,15 +29,18 @@ DIARIZATION: Final = "diarization"
 
 
 class _SpeakerCountError(Metric):
+    @override
     def shown(self, clip: Scores) -> ScoredMetric:
         return ScoredMetric(self.name, self.meaning, (ShownFigure("shown", self._counts_said(clip)),))
 
+    @override
     def condition_said(self, then: Scores | None, condition: Scores) -> str:
         speakers = counted(_really_talked(condition), "speaker")
         median = beside(then, condition, lambda scores: _voices(scores.get((self.name, "voices_median"))))
         farthest = beside(then, condition, lambda scores: _voices(scores.get((self.name, "voices_farthest"))))
         return f"{self.name}: {speakers}, median {median}, farthest {farthest}"
 
+    @override
     def clip_said(self, then: Scores | None, clip: Scores) -> str:
         return beside(then, clip, self._counts_said)
 
@@ -138,7 +137,7 @@ class DiarizationFigures:
 class DiarizationBenchmark:
     metrics = DIARIZATION_METRICS
 
-    def playing(self, run: ToPlay) -> Playing[DiarizationFigures]:
+    def playing(self, run: ToPlay) -> Playing[DiarizationFigures, DiarizationFigures]:
         fits = cross_validated(run.clips, run.transcripts, run.config)
 
         async def play(clip: Clip, _translator: Translator) -> Played:

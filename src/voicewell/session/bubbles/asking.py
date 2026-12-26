@@ -67,9 +67,8 @@ class Asking:
             await self._clock.sleep(self._time_limit_seconds)
             limit.reschedule(asyncio.get_running_loop().time())
 
-        async with asyncio.timeout(None) as limit:
-            ending = started(end_at_time_limit(limit))
-            try:
-                return await self._translator.translate(request)
-            finally:
-                ending.cancel()
+        async with asyncio.timeout(None) as limit, asyncio.TaskGroup() as racing:
+            ending = racing.create_task(end_at_time_limit(limit))
+            translation = await self._translator.translate(request)
+            ending.cancel()
+            return translation

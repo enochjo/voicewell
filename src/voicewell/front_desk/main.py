@@ -38,7 +38,7 @@ from voicewell.shared.home_shelf.adapter import TigrisHomeShelf
 from voicewell.shared.settings import log_to_output, read_settings
 
 PHONE_PAGE = Path(__file__).resolve().parents[3] / "phone_page/dist"
-DISK = Path("/data")
+_DISK = Path("/data")
 STRIPE_PATH = "/stripe"
 
 
@@ -141,7 +141,7 @@ def real_outside() -> Outside:
             key_id=settings.tigris_home_key_id,
             secret=settings.tigris_home_secret,
         ),
-        disk=DISK,
+        disk=_DISK,
         phone_page=PHONE_PAGE,
         owner_email=settings.owner_email,
         given_to_sessions=GivenToSessions(

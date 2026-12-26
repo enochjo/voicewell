@@ -3,7 +3,7 @@ import asyncio
 
 from voicewell.faked_voicewell.served import served
 
-CONVERSATION = (
+_CONVERSATION = (
     ("Ann", "Good morning everyone, shall we start?"),
     ("Bob", "Yes, I think we are all here."),
     ("Ann", "The train was late again this morning."),
@@ -22,6 +22,6 @@ def main() -> None:
 
 
 async def _serve(port: int) -> None:
-    async with served(port, CONVERSATION) as voicewell:
+    async with served(port, _CONVERSATION) as voicewell:
         print(f"Open {voicewell.address} to try Voicewell. Ctrl-C stops it.", flush=True)
         await asyncio.Event().wait()

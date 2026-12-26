@@ -22,7 +22,6 @@ from voicewell.session.phones.messages import (
     read_timing_answer,
     sound_heard,
 )
-from voicewell.shared.tasks import started
 from voicewell.shared.wire import written
 
 log = logging.getLogger(__name__)
@@ -106,16 +105,17 @@ class _Doors:
             await websocket.close(NOT_LET_IN)
             return
         self._audio_keys.add(phone.audio_key)
-        sending = started(phone.send_told())
         try:
-            while True:
-                message = read_from_phone(await websocket.receive_text())
-                if message is not None:
-                    self._phones.heard_from(phone, message)
-        except WebSocketDisconnect:
-            return
+            async with asyncio.TaskGroup() as talking:
+                sending = talking.create_task(phone.send_told())
+                try:
+                    while True:
+                        message = read_from_phone(await websocket.receive_text())
+                        if message is not None:
+                            self._phones.heard_from(phone, message)
+                except WebSocketDisconnect:
+                    sending.cancel()
         finally:
-            sending.cancel()
             self._phones.left(phone)
 
     async def hear(self, websocket: WebSocket) -> None:

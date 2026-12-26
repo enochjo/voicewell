@@ -172,6 +172,7 @@ A named voice a **Group** keeps between sessions, once someone chooses to rememb
 
 **Partial words**:
 Heard words that may still change.
+_Avoid_: Provisional
 
 **Final words**:
 Heard words that won't change again.

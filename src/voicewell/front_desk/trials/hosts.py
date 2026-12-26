@@ -13,9 +13,9 @@ from voicewell.front_desk.trials.asking import Asking, Host, cents_in, unless_lo
 from voicewell.front_desk.trials.on_a_gpu import MadeUpSession, MadeUpSessions
 from voicewell.front_desk.website import asks
 
-RECEIPT_WITHIN_SECONDS = 120
-READS_FOR_SECONDS = 20
-STRIPES_STANDARD_FEE_CENTS = {500: 45, 1000: 59, 2000: 88, 5000: 175}
+_RECEIPT_WITHIN_SECONDS = 120
+_READS_FOR_SECONDS = 20
+_STRIPES_STANDARD_FEE_CENTS = {500: 45, 1000: 59, 2000: 88, 5000: 175}
 
 
 class Hosts:
@@ -68,7 +68,7 @@ class Hosts:
         last = members == [going]
         if last:
             self._told_they_are_last.add(group)
-        await self._clock.sleep(self._random.expovariate(1 / READS_FOR_SECONDS))
+        await self._clock.sleep(self._random.expovariate(1 / _READS_FOR_SECONDS))
         remove = asks.RemoveMember(host.sign_in, group, going.account, group_may_go=last)
         shown = await self._asking.insisted(asks.REMOVE_MEMBER, remove)
         left = [each for each in shown.members if each.group == group] if isinstance(shown, asks.AccountShown) else []
@@ -142,7 +142,7 @@ class Hosts:
     async def _is_given_a_receipt(self, key: str) -> None:
         since = self._clock.now()
         while isinstance(await self._asking.insisted(asks.SEE_RECEIPT, asks.SeeReceipt(key)), asks.NoReceiptYet):
-            if (self._clock.now() - since).total_seconds() > RECEIPT_WITHIN_SECONDS:
+            if (self._clock.now() - since).total_seconds() > _RECEIPT_WITHIN_SECONDS:
                 if not self._luck.out_between(since, until=self._clock.now()):
                     self._story.fault("a Host had no Receipt 2 minutes after ending a session")
                 return
@@ -169,10 +169,10 @@ class Hosts:
         assert isinstance(opened, asks.CheckoutOpened)
         await self._clock.sleep(self._random.uniform(5, 100))
         cents = self._voicewell.stripe.checkouts[opened.address][1]
-        fee = self._random.choice((STRIPES_STANDARD_FEE_CENTS[cents], 100))
+        fee = self._random.choice((_STRIPES_STANDARD_FEE_CENTS[cents], 100))
         given = ((cents - fee) * 9 + 5) // 10
         offered = cents_in(offers[number].pays), cents_in(offers[number].gets)
-        if offered[0] != cents or (fee == STRIPES_STANDARD_FEE_CENTS[cents] and offered[1] != given):
+        if offered[0] != cents or (fee == _STRIPES_STANDARD_FEE_CENTS[cents] and offered[1] != given):
             self._story.fault(f"a Host pays {cents} cents and gets {given}, but was offered {offers[number]}")
         body, headers = self._voicewell.stripe.pay(opened.address, fee)
         told = 0

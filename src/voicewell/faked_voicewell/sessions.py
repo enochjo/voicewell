@@ -9,10 +9,10 @@ from voicewell.faked_voicewell.served import ServedVoicewell, served
 from voicewell.faked_voicewell.someone import InSession
 
 PICTURES = Path("phone_page/pictures/session")
-GPU_GONE_WITHIN = 30
+_GPU_GONE_WITHIN = 30
 MORNING, HERE = "Good morning.", "We're here."
-MORNING_IN_KOREAN = "[kor_Hang] GOOD MORNING"
-HERE_IN_KOREAN = "[kor_Hang] WE'RE HERE"
+_MORNING_IN_KOREAN = "[kor_Hang] GOOD MORNING"
+_HERE_IN_KOREAN = "[kor_Hang] WE'RE HERE"
 
 
 @dataclass(frozen=True)
@@ -40,7 +40,7 @@ async def played(whole: str, iphone: IPhone) -> Played:
         playing = _Playing(voicewell, iphone)
         other_phone = await SESSIONS[whole](playing)
         gpus = voicewell.runpod.gpus
-        await asyncio.wait([gpu.task for gpu in gpus if gpu.task is not None], timeout=GPU_GONE_WITHIN)
+        await asyncio.wait([gpu.task for gpu in gpus if gpu.task is not None], timeout=_GPU_GONE_WITHIN)
         return Played(playing.screens, other_phone, len(gpus), len(voicewell.runpod.still_rented))
 
 
@@ -61,13 +61,13 @@ async def _as_its_host(playing: _Playing) -> InSession:
         await iphone.sees("Someone joined, speaking 한국어. It is now translated.")
         voicewell.says("Ann", words=MORNING)
         await iphone.sees(MORNING)
-        await guests_phone.reads(MORNING_IN_KOREAN)
+        await guests_phone.reads(_MORNING_IN_KOREAN)
     voicewell.says("Bob", words=HERE)
     await iphone.sees(HERE)
     await playing.pictures("host-4-talking")
     async with guest.joins(key, language=KOREAN) as guests_phone:
-        await guests_phone.reads(MORNING_IN_KOREAN)
-        await guests_phone.reads(HERE_IN_KOREAN)
+        await guests_phone.reads(_MORNING_IN_KOREAN)
+        await guests_phone.reads(_HERE_IN_KOREAN)
         await iphone.taps("Menu")
         await playing.pictures("host-5-menu")
         await iphone.taps("End session")
@@ -98,7 +98,7 @@ async def _as_a_guest(playing: _Playing) -> InSession:
         await iphone.taps("Turn on mic")
         voicewell.says("Ann", words=MORNING)
         await iphone.sees(MORNING)
-        await hosts_phone.reads(MORNING_IN_KOREAN)
+        await hosts_phone.reads(_MORNING_IN_KOREAN)
         await playing.pictures("guest-2-talking")
 
         await voicewell.cut(ANN)

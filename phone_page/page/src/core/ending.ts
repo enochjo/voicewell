@@ -75,13 +75,13 @@ export function lettingGoOf(place: PlaceOf<"joining" | "in_session">): readonly 
   return [{ kind: "let_go", connection: "text" }, ...(mic ? [{ kind: "let_go", connection: "audio" } as const] : [])];
 }
 
-export interface EndedShown {
+export type ReceiptTold =
+  | { readonly stage: "preparing" | "slow"; readonly says: string }
+  | { readonly stage: "come"; readonly says: string; readonly came: Receipt };
+
+interface EndedShown {
   readonly line: string;
-  readonly receipt: {
-    readonly stage: "preparing" | "slow" | "come";
-    readonly says: string;
-    readonly came: Receipt | null;
-  } | null;
+  readonly receipt: ReceiptTold | null;
 }
 
 export function endedShown(place: PlaceOf<"session_ended">, read: boolean): EndedShown {
@@ -91,26 +91,28 @@ export function endedShown(place: PlaceOf<"session_ended">, read: boolean): Ende
       ? place.hosted
       : { ...place.hosted, receipt: "preparing" };
   return {
-    line: hosted?.endedHere && cameOf(hosted) === null ? "Ending the session." : ENDED_LINES[notStarted ?? "started"],
+    line:
+      hosted?.endedHere === true && cameOf(hosted) === null
+        ? "Ending the session."
+        : ENDED_LINES[notStarted ?? "started"],
     receipt: hosted === null ? null : receiptTold(hosted),
   };
 }
 
-function receiptTold({ endedHere, receipt }: Hosted): EndedShown["receipt"] {
+function receiptTold({ endedHere, receipt }: Hosted): ReceiptTold {
   if (typeof receipt === "object") {
     const says = receipt.out_of_credits ? "Your Credits ran out. Here's your receipt." : "Here's your receipt.";
     return { stage: "come", says, came: receipt };
   }
   switch (receipt) {
     case "preparing":
-      return { stage: "preparing", says: "Preparing your receipt.", came: null };
+      return { stage: "preparing", says: "Preparing your receipt." };
     case "slow":
       return {
         stage: "slow",
         says: endedHere
           ? "This is taking longer than usual. Keep this page open until the session has ended."
           : "Your receipt is taking longer than usual. Once it's ready, it's in your Account too.",
-        came: null,
       };
   }
 }

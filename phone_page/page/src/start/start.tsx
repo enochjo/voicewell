@@ -17,7 +17,7 @@ export function Start({ place }: { readonly place: PlaceOf<"start"> }) {
   const { group, speaks, problem, button } = startShown(place, signIn);
   const { open } = place;
   const opens = group?.opens ?? null;
-  const chosenGroup = signIn.kind === "signed_in" ? (signIn.group?.id ?? null) : null;
+  const { chosen, making } = groupsShown(signIn);
   const groupTapped = opens === null ? null : () => happened({ kind: "panel_tapped", opens });
   return (
     <SentencePlace
@@ -29,10 +29,10 @@ export function Start({ place }: { readonly place: PlaceOf<"start"> }) {
             <SentenceLine>anyone, reading in </SentenceLine>
           ) : (
             <SentenceLine>
-              <Pick madeName open={group.open} onClick={groupTapped}>
+              <Pick madeName={true} open={group.open} onClick={groupTapped}>
                 {group.name}
               </Pick>
-              {", reading in "}
+              <span className="sentence-words">, reading in </span>
             </SentenceLine>
           )}
           <SentenceLine>
@@ -63,10 +63,10 @@ export function Start({ place }: { readonly place: PlaceOf<"start"> }) {
     >
       <Panel
         open={open}
-        chosen={{ groups: chosenGroup, new_group: chosenGroup, languages: place.speaks }}
+        chosen={{ groups: chosen, new_group: chosen, languages: place.speaks }}
         holds={{
           groups: <Groups />,
-          new_group: <NewGroup open={open === "new_group"} making={groupsShown(signIn).making} />,
+          new_group: <NewGroup open={open === "new_group"} making={making} />,
           members: <Members place={place} />,
           account: <Account open={place.row} />,
           languages: <LanguageChoices speaks={place.speaks} />,
@@ -86,7 +86,7 @@ function Groups() {
           {groups.map(({ chosen, ...group }) => (
             <Choice
               key={group.id}
-              madeName
+              madeName={true}
               is={chosen ? "chosen" : "another"}
               onClick={() => happened({ kind: "group_chosen", group })}
             >

@@ -6,8 +6,8 @@ interface LookChange extends Timed {
 }
 
 interface Holding {
-  at(look: string): void;
-  letGo(): void;
+  readonly at: (look: string) => void;
+  readonly letGo: () => void;
 }
 
 export function useChanged(

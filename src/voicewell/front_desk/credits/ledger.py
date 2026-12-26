@@ -1,3 +1,5 @@
+import sqlite3
+from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import datetime
 from typing import Literal
@@ -114,12 +116,11 @@ class Ledger:
                     (f"refund-{payment}-{before}", account, payment, cents, self._clock.now().isoformat()),
                 )
 
-    def refunds_taken(self, account: AccountId | None = None) -> list[RefundTaken]:
-        return [
-            RefundTaken(key, payment, cents, datetime.fromisoformat(taken_at))
-            for key, of, payment, cents, taken_at in self._database.read("SELECT * FROM refunds_taken ORDER BY rowid")
-            if account in (None, of)
-        ]
+    def refunds_taken(self) -> list[RefundTaken]:
+        return _as_refunds(self._database.read("SELECT * FROM refunds_taken ORDER BY rowid"))
+
+    def refunds_taken_from(self, account: AccountId) -> list[RefundTaken]:
+        return _as_refunds(self._database.read("SELECT * FROM refunds_taken WHERE account = ? ORDER BY rowid", account))
 
     def refund_made(self, key: str) -> None:
         with self._database.changing() as tables:
@@ -155,3 +156,9 @@ class Ledger:
                 "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
                 (account, at, line.kind, line.cents, line.gift_cents, line.session, line.payment, line.note),
             )
+
+
+def _as_refunds(rows: Sequence[sqlite3.Row]) -> list[RefundTaken]:
+    return [
+        RefundTaken(row["key"], row["payment"], row["cents"], datetime.fromisoformat(row["taken_at"])) for row in rows
+    ]

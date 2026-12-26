@@ -2,15 +2,16 @@ import { ANSWERED_WITHIN } from "../core/front_desk";
 import type { Connection, Happened } from "../core/happening";
 import type { Effect } from "../core/step";
 import { clock } from "./clock";
+import { recorderName } from "./recorder_name";
 import recorderWorkletAddress from "./recorder_worklet.ts?worker&url";
 
 type EffectOf<Kind extends Effect["kind"]> = Extract<Effect, { readonly kind: Kind }>;
 
 export interface PhoneConnections {
-  connect(effect: EffectOf<"connect">): void;
-  record(effect: EffectOf<"record">): void;
-  send(connection: Connection, data: string | ArrayBuffer): void;
-  letGo(connection: Connection): void;
+  readonly connect: (effect: EffectOf<"connect">) => void;
+  readonly record: (effect: EffectOf<"record">) => void;
+  readonly send: (connection: Connection, data: string | ArrayBuffer) => void;
+  readonly letGo: (connection: Connection) => void;
 }
 
 interface Held {
@@ -181,7 +182,7 @@ async function openRecorder(
     audio = micRate === undefined ? new AudioContext() : new AudioContext({ sampleRate: micRate });
     const running = audio.resume();
     await unlessLetGo(audio.audioWorklet.addModule(recorderWorkletAddress));
-    const recorder = new AudioWorkletNode(audio, "phone-recorder");
+    const recorder = new AudioWorkletNode(audio, recorderName);
     await unlessLetGo(
       new Promise<void>((started, failed) => {
         running.then(started, failed);

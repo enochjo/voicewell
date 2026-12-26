@@ -2,18 +2,21 @@ import type { ReactNode } from "react";
 import { type ReceiptShown, receiptShown } from "../core/receipt";
 import { clock } from "../world/clock";
 import type { Receipt } from "../world/front_desk_asks";
+import { usePage } from "../world/page_given";
 import "./receipt.css";
 
-const inWords = (receipt: Receipt): ReceiptShown =>
-  receiptShown(receipt, Intl.DateTimeFormat().resolvedOptions().timeZone, clock.momentWritten);
+function useInWords(receipt: Receipt): ReceiptShown {
+  const { world } = usePage();
+  return receiptShown(receipt, world.timeZone(), clock.momentWritten);
+}
 
 export function ReceiptPaper({ receipt }: { readonly receipt: Receipt }) {
-  const shown = inWords(receipt);
+  const shown = useInWords(receipt);
   return (
     <section className="receipt" aria-label="Receipt">
       <p className="receipt-name">VOICEWELL</p>
       <p className="receipt-middle made-name">{shown.group}</p>
-      <Rule double />
+      <Rule double={true} />
       <p className="receipt-middle">{shown.when}</p>
       <Rule />
       <Line kind="head" of="Graphics card" is={shown.graphics_card} />
@@ -27,7 +30,7 @@ export function ReceiptPaper({ receipt }: { readonly receipt: Receipt }) {
       <Line of="Cost" is={shown.translation_cost} />
       <Rule />
       <Line kind="total" of="Total" is={shown.total} />
-      <Rule double />
+      <Rule double={true} />
       <Line of="Credits before" is={shown.credits_before} />
       <Line of="Credits left" is={shown.credits_after} />
       <Rule />
@@ -37,7 +40,7 @@ export function ReceiptPaper({ receipt }: { readonly receipt: Receipt }) {
 }
 
 export function ReceiptInShort({ receipt }: { readonly receipt: Receipt }) {
-  const shown = inWords(receipt);
+  const shown = useInWords(receipt);
   return (
     <div className="receipt-short">
       <div>
@@ -71,5 +74,5 @@ function Line({
 }
 
 function Rule({ double = false }: { readonly double?: boolean }) {
-  return <div className={double ? "receipt-rule double" : "receipt-rule"} aria-hidden />;
+  return <div className={double ? "receipt-rule double" : "receipt-rule"} aria-hidden={true} />;
 }

@@ -18,14 +18,14 @@ from checkout import ROOT
 from voicewell.shared.clock.adapter import SystemClock
 from voicewell.shared.locks import holding, is_held, waiting
 
-BUDGET_MB = os.sysconf("SC_PHYS_PAGES") * os.sysconf("SC_PAGE_SIZE") // 2 // 1_000_000
+_BUDGET_MB = os.sysconf("SC_PHYS_PAGES") * os.sysconf("SC_PAGE_SIZE") // 2 // 1_000_000
 
-MACHINE_LEDGER = Path("/tmp/voicewell-memory-budget")
-LEDGER_LOCK = MACHINE_LEDGER / "ledger.lock"
-RUN_SETTING = "VOICEWELL_RUN"
-LOOK_AGAIN_SECONDS = 0.5
+_MACHINE_LEDGER = Path("/tmp/voicewell-memory-budget")
+_LEDGER_LOCK = _MACHINE_LEDGER / "ledger.lock"
+_RUN_SETTING = "VOICEWELL_RUN"
+_LOOK_AGAIN_SECONDS = 0.5
 
-MEMORY_MB = re.compile(r"^MEMORY_MB = (\d+)$", re.MULTILINE)
+_MEMORY_MB = re.compile(r"^MEMORY_MB = (\d+)$", re.MULTILINE)
 
 seconds = SystemClock().machine_seconds
 
@@ -47,10 +47,10 @@ class Reservation:
         with waiting(seconds) as waits_for:
             while not self._grown_if_fits(megabytes):
                 waits_for(f"the machine's memory, held by {self._other_holders()}")
-                time.sleep(LOOK_AGAIN_SECONDS)
+                time.sleep(_LOOK_AGAIN_SECONDS)
 
     def _other_holders(self) -> str:
-        with holding(LEDGER_LOCK):
+        with holding(_LEDGER_LOCK):
             live = _live(self._entry.parent)
         runs = {(held["run"], held["checkout"]) for held in live if held["holds"] > 0 and held["run"] != self._run}
         return " and ".join(f"run {run} in {checkout}" for run, checkout in sorted(runs)) or "a run that has ended"
@@ -58,10 +58,10 @@ class Reservation:
     def _grown_if_fits(self, megabytes: int) -> bool:
         if megabytes == 0:
             return True
-        with holding(LEDGER_LOCK):
+        with holding(_LEDGER_LOCK):
             live = _live(self._entry.parent)
             others = sum(held["holds"] for held in live if held["run"] != self._run)
-            if others > 0 and sum(held["holds"] for held in live) + megabytes > BUDGET_MB:
+            if others > 0 and sum(held["holds"] for held in live) + megabytes > _BUDGET_MB:
                 return False
             mine = json.loads(self._entry.read_text())
             mine["holds"] += megabytes
@@ -71,10 +71,10 @@ class Reservation:
 
 @contextmanager
 def a_run(command: str) -> Iterator[Reservation]:
-    MACHINE_LEDGER.mkdir(parents=True, exist_ok=True)
-    with ExitStack() as stack, holding(LEDGER_LOCK):
-        live = _live(MACHINE_LEDGER)
-        joined = os.environ.get(RUN_SETTING, "")
+    _MACHINE_LEDGER.mkdir(parents=True, exist_ok=True)
+    with ExitStack() as stack, holding(_LEDGER_LOCK):
+        live = _live(_MACHINE_LEDGER)
+        joined = os.environ.get(_RUN_SETTING, "")
         starts_run = not any(str(held["run"]) == joined for held in live)
         named = os.getpid() if starts_run else int(joined)
         if starts_run:
@@ -84,17 +84,17 @@ def a_run(command: str) -> Iterator[Reservation]:
                         f"This run is refused: run {held['run']} in {ROOT} is already running or waiting from "
                         f"this checkout ({held['command']}). Wait for it to end, or stop it."
                     )
-        entry = MACHINE_LEDGER / f"{os.getpid()}-{round(seconds() * 1_000_000_000)}.json"
+        entry = _MACHINE_LEDGER / f"{os.getpid()}-{round(seconds() * 1_000_000_000)}.json"
         stack.enter_context(holding(entry))
         record = {"run": named, "checkout": str(ROOT), "command": command, "holds": 0, "starts_run": starts_run}
         entry.write_text(json.dumps(record))
         held_entry = stack.pop_all()
     with held_entry:
-        os.environ[RUN_SETTING] = str(named)
+        os.environ[_RUN_SETTING] = str(named)
         try:
             yield Reservation(entry, named)
         finally:
-            with holding(LEDGER_LOCK):
+            with holding(_LEDGER_LOCK):
                 entry.unlink()
 
 
@@ -116,7 +116,7 @@ _run = ExitStack()
 
 
 def pytest_cmdline_main(config: pytest.Config) -> int | None:
-    if RUN_SETTING in os.environ:
+    if _RUN_SETTING in os.environ:
         return None
     print("Tests run only by name, through scripts/test, which says what can be named.", file=sys.stderr)
     return 4
@@ -132,8 +132,8 @@ def pytest_configure(config: pytest.Config) -> None:
 
 
 def _seam_size(test: Path) -> int:
-    size = MEMORY_MB.search(test.read_text())
-    return int(size.group(1)) if size else 0
+    sizes = (_MEMORY_MB.search(file.read_text()) for file in (test, test.parent / "__init__.py") if file.is_file())
+    return next((int(size[1]) for size in sizes if size), 0)
 
 
 def pytest_unconfigure(config: pytest.Config) -> None:
@@ -141,7 +141,7 @@ def pytest_unconfigure(config: pytest.Config) -> None:
 
 
 if __name__ == "__main__":
-    megabytes, *command = sys.argv[1:]
+    sized_as, *command = sys.argv[1:]
     with a_run(" ".join(command)) as held:
-        held.grown(int(megabytes))
+        held.grown(_seam_size(ROOT / sized_as))
         sys.exit(subprocess.run(command, check=False).returncode)

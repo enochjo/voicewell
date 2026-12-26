@@ -10,9 +10,10 @@ import { phoneConnections } from "./phone_connections";
 
 export interface World {
   readonly opening: PageOpening;
-  carryOut(effect: Effect): void;
-  newKey(): string;
-  showGoogleButton(parent: HTMLElement, clientId: string): () => void;
+  readonly carryOut: (effect: Effect) => void;
+  readonly newKey: () => string;
+  readonly timeZone: () => string;
+  readonly showGoogleButton: (parent: HTMLElement, clientId: string) => () => void;
 }
 
 const KEPT = "kept";
@@ -30,6 +31,12 @@ function keep(change: KeepEffect): void {
     localStorage.setItem(KEPT, keptAfter(kept(), change));
   } catch (refused) {
     console.warn("This phone keeps nothing for Voicewell", refused);
+  }
+}
+
+function notShared(refused: DOMException): void {
+  if (refused.name !== "AbortError") {
+    console.warn("The Invite link wasn't shared", refused);
   }
 }
 
@@ -124,11 +131,7 @@ export function worldOf(happened: Happened): World {
         );
         return;
       case "share":
-        navigator.share?.({ url: effect.link }).catch((refused: DOMException) => {
-          if (refused.name !== "AbortError") {
-            throw refused;
-          }
-        });
+        navigator.share?.({ url: effect.link }).catch(notShared);
         return;
     }
   }
@@ -141,6 +144,7 @@ export function worldOf(happened: Happened): World {
     },
     carryOut,
     newKey: () => btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(keyBytes)))),
+    timeZone: () => Intl.DateTimeFormat().resolvedOptions().timeZone,
     showGoogleButton: (parent, clientId) =>
       googleButtonShown(
         parent,

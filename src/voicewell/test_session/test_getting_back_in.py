@@ -1,12 +1,9 @@
-import asyncio
 from collections.abc import Sequence
 
 import pytest
 
 from voicewell.played_table import NotLetIn, Table
 from voicewell.session.bubbles.translator.fake import FakeTranslator
-from voicewell.session.hearing import Listener
-from voicewell.session.hearing.listener import Trip, Window
 from voicewell.session.hearing.listener.fake import FakeListener, Said, sound_at
 from voicewell.session.phones.messages import HostsCredits
 from voicewell.shared.clock.stepped import SteppedClock
@@ -19,11 +16,10 @@ from voicewell.test_session.test_speaking import (
     answering,
     played,
     shown,
+    taps,
     the_host,
     told,
 )
-
-MEMORY_MB = 1520
 
 
 class TestGettingBackIn:
@@ -67,10 +63,10 @@ class TestGettingBackIn:
         self,
     ) -> None:
         script = [Said("Ann", 1.0, "good morning everyone.", ROOM), Said("Ben", 4.6, "the train leaves at nine.", ROOM)]
-        listener = LateListener(FakeListener(script, ("the Listener's fake",)))
+        listener = FakeListener(script, ("the Listener's fake",))
         async with a_session(listener) as session:
             host, guest = await the_host(session, "eng_Latn"), await a_guest(session, "kor_Hang")
-            await host.tap(sound_at(script, "host"))
+            await taps(host, sound_at(script, "host"))
             await session.play_for(6)
             listener.answers.clear()
             await session.play_for(3)
@@ -112,19 +108,6 @@ class TestGettingBackIn:
 
 async def a_reader_of_korean_leaves(session: Table, script: Sequence[Said]) -> None:
     host, guest = await the_host(session, "eng_Latn"), await a_guest(session, "kor_Hang")
-    await host.tap(sound_at(script, "host"))
+    await taps(host, sound_at(script, "host"))
     await session.play_for(4)
     await guest.leave()
-
-
-class LateListener:
-    def __init__(self, listener: Listener) -> None:
-        self._listener = listener
-        self.answers = asyncio.Event()
-        self.answers.set()
-        self.builds = listener.builds
-
-    async def hear(self, windows: Sequence[Window]) -> Trip:
-        trip = await self._listener.hear(windows)
-        await self.answers.wait()
-        return trip

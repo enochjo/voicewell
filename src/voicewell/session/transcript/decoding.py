@@ -81,8 +81,8 @@ class Decoder:
             decoder.cleanup()
         words = []
         _, _, spelt_in, _, _ = texts[0]
-        for word, (first, after) in spelt_in:
-            after = max(after, first + 1)
+        for word, (first, spelt_to) in spelt_in:
+            after = max(spelt_to, first + 1)
             if not word.strip():
                 continue
             sureness = _word_sureness(word, guesses[first:after])
@@ -95,9 +95,8 @@ def _read(stretch: Guesses, preferred: Callable[[str], bool]) -> list[tuple[str,
 
 
 def _word_sureness(word: str, stretches: Sequence[Sequence[tuple[str, float]]]) -> float:
-    its = []
-    for guesses in stretches:
-        its.append(
-            max((score for spelling, score in guesses if spelling in word or spelling == " "), default=-math.inf)
-        )
+    its = [
+        max((score for spelling, score in guesses if spelling in word or spelling == " "), default=-math.inf)
+        for guesses in stretches
+    ]
     return math.exp(sum(its) / len(its))

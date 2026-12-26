@@ -31,7 +31,6 @@ import {
   inviteOn,
   languagesTold,
   letInAgain,
-  mayJoinOn,
   memberOn,
   menuOn,
   micLineOn,
@@ -111,12 +110,11 @@ describe("Becoming a member", () => {
     const tapped = pageAfter(inIt, tap);
     const joined = pageAfter(tapped.page, answered(join, became)).page;
 
-    expect(memberOn(inIt)?.kind).toBe("offered");
+    expect(memberOn(inIt)).toMatchObject({ note: null, button: { kind: "become_a_member", ready: true } });
     expect(tapped.effects).toEqual([asking(join)]);
-    expect(memberOn(tapped.page)?.kind).toBe("asking");
-    expect(memberOn(joined)).toEqual({ kind: "member", note: expect.stringContaining("Book club") });
+    expect(memberOn(tapped.page)).toMatchObject({ note: something, button: { ready: false } });
+    expect(memberOn(joined)).toMatchObject({ note: expect.stringContaining("Book club"), button: null });
     expect(memberOn(hostInSession().page)).toBeNull();
-    expect([inIt, tapped.page, joined, hostInSession().page].map(mayJoinOn)).toEqual([true, false, false, false]);
   });
 
   test("a session that has ended offers no Guest to become a Member, and leads every Guest to Start", () => {
@@ -145,9 +143,7 @@ describe("Becoming a member", () => {
     const asked = pageAfter(signedIn(readyToRecord().page), tap).page;
     const out = pageAfter(asked, answered(join, signedOut)).page;
 
-    expect(memberOn(out)?.kind).toBe("offered");
-    expect(out.signIn.kind).toBe("signed_out");
-    expect(mayJoinOn(out)).toBe(false);
+    expect(memberOn(out)).toMatchObject({ note: null, button: { kind: "google", clientId: "client-1" } });
     expect(pageAfter(signedInWithGoogle(out), tap).effects).toEqual([asking(join)]);
   });
 
@@ -157,11 +153,11 @@ describe("Becoming a member", () => {
     const refused = pageAfter(asked, answered(join, { kind: "membership_refused", why })).page;
     const again = pageAfter(refused, tap);
 
-    expect(memberOn(refused)).toEqual({ kind: "refused", note: why });
+    expect(memberOn(refused)).toMatchObject({ note: why, button: { ready: true } });
     expect(again.effects).toEqual([asking(join)]);
-    expect(memberOn(pageAfter(again.page, answered(join, null)).page)).toEqual({
-      kind: "refused",
+    expect(memberOn(pageAfter(again.page, answered(join, null)).page)).toMatchObject({
       note: something,
+      button: { ready: true },
     });
   });
 });
@@ -212,7 +208,7 @@ describe("Recording", () => {
   test("a phone that stops the mic, as for a call, ends the Recording and says so, and a tap starts a new one", () => {
     const stopped = pageAfter(hostRecording().page, { kind: "recorder_stopped" });
     const tapped = putRight(stopped.page);
-    const again = pageAfter(tapped.page, { kind: "recorder_started", rate: 48000, at: 90 });
+    const again = pageAfter(tapped.page, { kind: "recorder_started", rate: 48_000, at: 90 });
 
     expect(stopped.effects).toEqual([{ kind: "let_go", connection: "audio" }]);
     expect(wrongOn(stopped.page)).toEqual(["mic"]);
@@ -234,7 +230,7 @@ describe("Recording", () => {
   test("the session is told the Phone's rate and clock first, then hears each stretch", () => {
     const tapped = pageAfter(readyToRecord().page, { kind: "mic_tapped" });
 
-    const started = pageAfter(tapped.page, { kind: "recorder_started", rate: 44100, at: 12.5 });
+    const started = pageAfter(tapped.page, { kind: "recorder_started", rate: 44_100, at: 12.5 });
     const first = pageAfter(started.page, { kind: "mic_heard", samples: Float32Array.of(0.5, 0, -0.25) });
     const second = pageAfter(first.page, { kind: "mic_heard", samples: Float32Array.of(0, 0.25) });
 
@@ -242,7 +238,7 @@ describe("Recording", () => {
       {
         kind: "tell_session",
         connection: "audio",
-        message: { kind: "tapped_to_record", audio_key: "audio-key-1", rate: 44100, at: 12.5, name: null },
+        message: { kind: "tapped_to_record", audio_key: "audio-key-1", rate: 44_100, at: 12.5, name: null },
       },
     ]);
     expect(doneWithBytes(first)).toEqual([
@@ -346,11 +342,14 @@ describe("The Menu", () => {
     expect(pageAfter(over, { kind: "menu_pulled", out: false })).toEqual({ page: over, effects: [] });
   });
 
-  test("the conversation is covered while the Menu is out or a Voice is being named, and not otherwise", () => {
+  test("the conversation is covered while the Menu is out or a Voice is being named, until the veil is tapped", () => {
     const talking = told(hostRecording().page, [bubbleOf(4, 2, ["네"])]).page;
     const naming = pageAfter(talking, { kind: "circle_tapped", bubble: 4 }).page;
+    const covered = [naming, pulledOut(talking)];
+    const tapped = covered.map((page) => pageAfter(page, { kind: "veil_tapped" }).page);
 
-    expect([talking, naming, pulledOut(talking)].map(coveredOn)).toEqual([false, true, true]);
+    expect(covered.map(coveredOn)).toEqual([true, true]);
+    expect([talking, ...tapped].map(coveredOn)).toEqual([false, false, false]);
   });
 
   test("a row opens in place of the last, and shuts when tapped again or a language is chosen in it", () => {
@@ -403,7 +402,7 @@ describe("Naming a voice", () => {
   });
 
   test("shutting the card, saving a blank name or the session ending names no one", () => {
-    for (const happening of [{ kind: "naming_shut" }, { kind: "name_saved", name: "  " }] as const) {
+    for (const happening of [{ kind: "veil_tapped" }, { kind: "name_saved", name: "  " }] as const) {
       const shut = pageAfter(naming(), happening);
       expect([cardOn(shut.page), shut.effects]).toEqual([null, []]);
     }
@@ -459,10 +458,10 @@ describe("Ending a session", () => {
     expect(notYet.effects).toEqual([asking(seeReceipt, 0.5)]);
     expect(unreached.effects).toEqual([asking(seeReceipt, 2)]);
     expect(endOn(unreached.page).receipt).toMatchObject({ stage: "preparing" });
-    expect(endOn(slow).receipt).toMatchObject({ stage: "slow", came: null });
+    expect(endOn(slow).receipt).toMatchObject({ stage: "slow" });
     expect(kept.effects.filter(({ kind }) => kind === "ask_front_desk")).toEqual([]);
     expect(endOn(kept.page).receipt).toMatchObject({ stage: "come", came: aReceipt });
-    expect(endOn(kept.page, false).receipt).toMatchObject({ came: null });
+    expect(endOn(kept.page, false).receipt).toMatchObject({ stage: "preparing" });
     const ranOut = receiptCame(over.page, { ...aReceipt, out_of_credits: true }).page;
     expect(endOn(ranOut).receipt).toMatchObject({ stage: "come" });
     expect(endOn(ranOut).receipt?.says).not.toBe(endOn(kept.page).receipt?.says);

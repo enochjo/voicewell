@@ -16,13 +16,13 @@ PICTURES = Path("phone_page/pictures")
 ANN = "ann"
 GROUP = "Book club"
 KOREAN = "kor_Hang"
-ENGLISH = "eng_Latn"
-SAID = (
+_ENGLISH = "eng_Latn"
+_SAID = (
     ("Ann", "Good morning everyone, shall we start?"),
     ("Bob", "Yes, I think we are all here."),
     ("Ann", "The train was late again this morning."),
 )
-SAID_AT_LENGTH = (
+_SAID_AT_LENGTH = (
     ("Ann", "Good morning everyone, shall we start?"),
     ("Bob", "Yes, I think we are all here."),
     ("Cho", "Almost, Dana is parking the car."),
@@ -73,11 +73,11 @@ SAID_AT_LENGTH = (
     ("Ann", "Perfect, thank you Bob."),
     ("Cho", "Who is choosing the next book?"),
 )
-THEN_SAID = (
+_THEN_SAID = (
     ("Bob", "It is my turn, I believe."),
     ("Ann", "Then surprise us again."),
 )
-MANY_GROUPS = (
+_MANY_GROUPS = (
     "Family",
     "Work",
     "Neighbours",
@@ -103,7 +103,7 @@ MANY_GROUPS = (
     "Flatmates",
     "Office",
 )
-VOICES = {
+_VOICES = {
     GROUP: ("Ann", "Bob", "Cho", "민준", "Alexandria Papadopoulos-Montgomery"),
     "Neighbours of the old harbour on Saturdays": (
         "Dana",
@@ -120,7 +120,7 @@ VOICES = {
         "Olu",
     ),
 }
-CARD = Card("NVIDIA RTX A5000", Decimal("0.96"), 24, "NVIDIA")
+_CARD = Card("NVIDIA RTX A5000", Decimal("0.96"), 24, "NVIDIA")
 LEFT = Decimal("0.08")
 
 
@@ -176,9 +176,9 @@ async def _in_session(voicewell: ServedVoicewell, iphone: IPhone) -> AsyncIterat
         key = await copies_key(voicewell, iphone)
         async with voicewell.someone("bob").joins(key, language=KOREAN):
             await iphone.sees("Someone joined")
-            for speaker, words in SAID:
+            for speaker, words in _SAID:
                 voicewell.says(speaker, words=words)
-            await iphone.sees(SAID[-1][1])
+            await iphone.sees(_SAID[-1][1])
             yield
 
 
@@ -187,24 +187,24 @@ async def _long_session(voicewell: ServedVoicewell, iphone: IPhone) -> AsyncIter
     host = voicewell.someone("host")
     await host.signs_in()
     host_key, started = await host.starts(await host.makes(GROUP))
-    async with host.joins(host_key, language=ENGLISH) as hosts_phone:
-        await voicewell.says_at_once(SAID_AT_LENGTH, hosts_phone)
+    async with host.joins(host_key, language=_ENGLISH) as hosts_phone:
+        await voicewell.says_at_once(_SAID_AT_LENGTH, hosts_phone)
         await opens(voicewell, iphone, f"/#key={started.guest_key}")
         await iphone.taps("Join session")
-        await iphone.sees(SAID_AT_LENGTH[-1][1])
+        await iphone.sees(_SAID_AT_LENGTH[-1][1])
         await iphone.taps("Name Voice 1")
         await iphone.taps("Their name")
         await iphone.types("Ann")
         await iphone.taps("Save")
-        for speaker, words in THEN_SAID:
+        for speaker, words in _THEN_SAID:
             voicewell.says(speaker, words=words)
-        await iphone.sees(THEN_SAID[-1][1])
+        await iphone.sees(_THEN_SAID[-1][1])
         yield
 
 
 @asynccontextmanager
 async def _credits_low(voicewell: ServedVoicewell, iphone: IPhone) -> AsyncIterator[None]:
-    voicewell.runpod.offers(CARD)
+    voicewell.runpod.offers(_CARD)
     async with _in_session(voicewell, iphone):
         voicewell.owner_runs("take-back", email_of(ANN), str(GIFT - LEFT), "to run low")
         await iphone.sees("Credits are running low", within=90)
@@ -233,17 +233,17 @@ async def _start_failed(voicewell: ServedVoicewell, iphone: IPhone) -> AsyncIter
 
 @asynccontextmanager
 async def _many_groups(voicewell: ServedVoicewell, iphone: IPhone) -> AsyncIterator[None]:
-    await _has_groups(voicewell, *MANY_GROUPS)
+    await _has_groups(voicewell, *_MANY_GROUPS)
     await signs_in(voicewell, iphone)
-    await iphone.taps(MANY_GROUPS[0])
+    await iphone.taps(_MANY_GROUPS[0])
     await iphone.sees("Create Group")
     yield
 
 
 @asynccontextmanager
 async def _voices(voicewell: ServedVoicewell, iphone: IPhone) -> AsyncIterator[None]:
-    for group in await _has_groups(voicewell, *VOICES):
-        voicewell.remembers(group, VOICES[group.name])
+    for group in await _has_groups(voicewell, *_VOICES):
+        voicewell.remembers(group, _VOICES[group.name])
     await signs_in(voicewell, iphone)
     await iphone.taps(f"Account, ${GIFT}")
     await iphone.sees("Voices")

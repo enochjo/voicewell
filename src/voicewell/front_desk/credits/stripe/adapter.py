@@ -10,8 +10,8 @@ from voicewell.front_desk.database import AccountId
 
 API = "https://api.stripe.com/v1"
 WAIT_SECONDS = 30
-MOST_LISTED = 100
-PAID_AT_CHECKOUT = "checkout.session.completed"
+_MOST_LISTED = 100
+_PAID_AT_CHECKOUT = "checkout.session.completed"
 
 
 class StripeAdapter:
@@ -49,7 +49,7 @@ class StripeAdapter:
             return None
         event = json.loads(body)
         checkout = event["data"]["object"]
-        if event["type"] != PAID_AT_CHECKOUT or checkout["payment_status"] != "paid":
+        if event["type"] != _PAID_AT_CHECKOUT or checkout["payment_status"] != "paid":
             return None
         async with self._client() as client:
             response = await client.get(
@@ -62,7 +62,7 @@ class StripeAdapter:
 
     async def refund(self, payment: str, cents: int, key: str) -> None:
         async with self._client() as client:
-            listed = await client.get("/refunds", params={"payment_intent": payment, "limit": MOST_LISTED})
+            listed = await client.get("/refunds", params={"payment_intent": payment, "limit": _MOST_LISTED})
             if any(made["metadata"].get("key") == key for made in listed.raise_for_status().json()["data"]):
                 return
             response = await client.post(

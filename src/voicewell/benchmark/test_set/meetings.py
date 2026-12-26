@@ -3,7 +3,7 @@ import zipfile
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
-from xml.etree import ElementTree
+from xml.etree import ElementTree as ET
 
 import numpy as np
 import numpy.typing as npt
@@ -15,8 +15,8 @@ _ANNOTATIONS = "ami_public_manual_1.6.2.zip"
 _NITE = "{http://nite.sourceforge.net/}"
 SOURCE_RATE = 16_000
 
-OWN_PAUSE_SECONDS = (0.2, 1.2)
-BETWEEN_SPEAKERS_SECONDS = (0.0, 1.0)
+_OWN_PAUSE_SECONDS = (0.2, 1.2)
+_BETWEEN_SPEAKERS_SECONDS = (0.0, 1.0)
 _FIRST_AT_SECONDS = 0.5
 _TALKED_OVER_COUNTS = 2.0
 
@@ -54,7 +54,7 @@ def read_ami(
 ) -> tuple[dict[str, list[Stretch]], Callable[[Stretch], Sound]]:
     theirs: dict[str, list[Stretch]] = {}
     with zipfile.ZipFile(folder / _ANNOTATIONS) as annotations:
-        listed = ElementTree.fromstring(annotations.read("corpusResources/meetings.xml"))
+        listed = ET.fromstring(annotations.read("corpusResources/meetings.xml"))
         for meeting in listed.iter("meeting"):
             name = meeting.get("observation", "")
             if name not in meetings:
@@ -82,14 +82,14 @@ def read_ami(
 def _ami_turns(annotations: zipfile.ZipFile, agent: str, *, speaker: str, language: str) -> list[Turn]:
     words: dict[str, Word | None] = {}
     order: list[str] = []
-    for element in ElementTree.fromstring(annotations.read(f"words/{agent}.words.xml")):
+    for element in ET.fromstring(annotations.read(f"words/{agent}.words.xml")):
         element_id = element.get(f"{_NITE}id", "")
         order.append(element_id)
         start, end = element.get("starttime"), element.get("endtime")
         if element.tag == "w" and element.get("punc") != "true":
             words[element_id] = Word(element.text or "", float(start), float(end)) if start and end else None
     turns = []
-    for segment in ElementTree.fromstring(annotations.read(f"segments/{agent}.segments.xml")).iter("segment"):
+    for segment in ET.fromstring(annotations.read(f"segments/{agent}.segments.xml")).iter("segment"):
         child = segment.find(f"{_NITE}child")
         reached = re.findall(r"id\(([^)]+)\)", child.get("href", "") if child is not None else "")
         if not reached:
@@ -142,7 +142,7 @@ def _laid(said: list[Stretch], draws: npt.NDArray[np.float64], clip_seconds: flo
             last = max(plan, key=lambda placed: placed.stretch.end_s).stretch
             if any(p.stretch.speaker == stretch.speaker and p.stretch.end_s > stretch.start_s for p in plan):
                 continue
-            least, most = OWN_PAUSE_SECONDS if last.speaker == stretch.speaker else BETWEEN_SPEAKERS_SECONDS
+            least, most = _OWN_PAUSE_SECONDS if last.speaker == stretch.speaker else _BETWEEN_SPEAKERS_SECONDS
             cut += max(0.0, stretch.start_s - last.end_s - (least + draw * (most - least)))
         at = _FIRST_AT_SECONDS + stretch.start_s - said[0].start_s - cut
         if at + stretch.end_s - stretch.start_s > clip_seconds:

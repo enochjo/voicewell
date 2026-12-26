@@ -10,13 +10,12 @@ import numpy.typing as npt
 import pytest
 import torch
 
-from voicewell.played_table import AnsweredAfter, Phone, SimulatedPhone, Table, table
+from voicewell.played_table import MeteredAnsweredAfter, Mic, Phone, SimulatedPhone, Table, table
 from voicewell.session import HowPlayed, Outside, as_shipped
 from voicewell.session.bubbles.punctuator import Punctuator, WordsAsHeard
 from voicewell.session.bubbles.translator import MeteredTranslator
 from voicewell.session.bubbles.translator.fake import FakeTranslator
 from voicewell.session.hearing import Listener
-from voicewell.session.hearing.listener import Heard, SpeakerTurn, Trip, Voiceprint, Window
 from voicewell.session.hearing.listener.fake import FakeListener, Said, sound_at
 from voicewell.session.phones.messages import Bubble, SessionEnded, ToPhone
 from voicewell.session.transcript import NothingRemembered
@@ -24,9 +23,7 @@ from voicewell.shared.clock.stepped import SettlingLoop, SteppedClock
 from voicewell.shared.desk_link import FrontDesk
 from voicewell.shared.desk_link.fake import FakeFrontDesk
 
-MEMORY_MB = 1520
-
-ROOM = {name: 0.1 for phone in ("host", "guest", "third") for name in (phone, f"{phone} again")}
+ROOM = {name: 0.1 for phone in ("host", "guest", "third") for name in (phone, f"{phone} 2")}
 MINUTE = 60.0
 
 
@@ -40,7 +37,7 @@ def played[**P](situation: Callable[P, Coroutine[object, object, None]]) -> Call
 
 
 def answering(translator: MeteredTranslator, after: float = 0.3) -> Callable[[SteppedClock], MeteredTranslator]:
-    return lambda clock: AnsweredAfter(after, translator, clock)
+    return lambda clock: MeteredAnsweredAfter(after, translator, clock)
 
 
 def a_session(
@@ -75,6 +72,10 @@ async def a_guest(
     )
     await phone.choose(reads)
     return phone
+
+
+async def taps(phone: Phone, hears: Mic) -> None:
+    await phone.tap(hears, phone.now)
 
 
 def muted(_first: int, moments: npt.NDArray[np.float64]) -> npt.NDArray[np.int16]:
@@ -148,14 +149,13 @@ class TestSpeaking:
                 "third": await a_guest(session, name="third", simulated=SimulatedPhone(clock_offset=-9.0)),
             }
             for name in order:
-                await phones[name].tap(muted if name == muted_phone else sound_at(script, name))
+                await taps(phones[name], muted if name == muted_phone else sound_at(script, name))
                 await session.play_for(0.4)
             await session.play_for(5.3 - session.now)
             for name in order:
                 if not dies:
                     await phones[name].stop_recording()
-                again = f"{name} again"
-                await phones[name].tap(muted if name == muted_phone else sound_at(script, again), recording=again)
+                await taps(phones[name], muted if name == muted_phone else sound_at(script, f"{name} 2"))
                 await session.play_for(6)
             await session.play_for(12)
 
@@ -173,11 +173,11 @@ class TestSpeaking:
         ]
         async with a_session(script) as session:
             host = await the_host(session)
-            await host.tap(sound_at(script, "host"))
+            await taps(host, sound_at(script, "host"))
             await session.play_for(8)
             await host.lose_signal()
-            back = await the_host(session, name="host again")
-            await back.tap(sound_at(script, "host again"))
+            back = await the_host(session, name="host 2")
+            await taps(back, sound_at(script, "host 2"))
             await session.play_for(0.5)
             if noticed == "soon":
                 await host.leave()
@@ -200,11 +200,11 @@ class TestSpeaking:
         ]
         async with a_session(script) as session:
             host = await the_host(session)
-            await host.tap(sound_at(script, "host"))
+            await taps(host, sound_at(script, "host"))
             await session.play_for(4)
             await host.lose_signal()
             await session.play_for(2.6)
-            await host.tap(sound_at(script, "host again"), recording="host again")
+            await taps(host, sound_at(script, "host 2"))
             await session.play_for(0.3)
             await host.regain_signal()
             await session.play_for(12)
@@ -216,7 +216,7 @@ class TestSpeaking:
         script = [Said("Ann", 3.25, "so yes", ROOM), Said("Ann", 5.15, "then we begin with the hall", ROOM)]
         async with a_session(script) as session:
             host = await the_host(session)
-            await host.tap(sound_at(script, "host"))
+            await taps(host, sound_at(script, "host"))
             await session.play_for(14)
 
             words_shown = [len(bubble.final) + len(bubble.partial) for bubble in told(host, Bubble)]
@@ -234,7 +234,7 @@ class TestSpeaking:
         ]
         async with a_session(script) as session:
             host = await the_host(session)
-            await host.tap(sound_at(script, "host"))
+            await taps(host, sound_at(script, "host"))
             await session.play_for(next_at + 8)
 
             assert who_said(host) == [("Voice 1", "right then"), ("Voice 1", "shall we start")]
@@ -244,7 +244,7 @@ class TestSpeaking:
         script = [Said("Ann", 1.0, "good morning everyone shall we start", ROOM)]
         async with a_session(script) as session:
             host = await the_host(session)
-            await host.tap(sound_at(script, "host"))
+            await taps(host, sound_at(script, "host"))
             await session.play_for(5)
             script.append(Said("Bob", 5.0, "yes we are all here", ROOM))
             await session.play_for(10)
@@ -269,7 +269,7 @@ class TestSpeaking:
             phones = {"host": await the_host(session), "guest": await a_guest(session)}
             reader = await a_guest(session, name="third")
             for name in recording:
-                await phones[name].tap(sound_at(script, name))
+                await taps(phones[name], sound_at(script, name))
             await session.play_for(7)
             await phones[leaving].leave()
             await session.play_for(6)
@@ -282,7 +282,7 @@ class TestSpeaking:
         script = [Said("Ann", 1.0, "good morning everyone", ROOM), Said("Ann", 5.0, "shall we start", ROOM)]
         async with a_session(script) as session:
             host = await the_host(session)
-            await host.tap(sound_at(script, "host"))
+            await taps(host, sound_at(script, "host"))
             await session.play_for(6.5 + stops_after)
             await host.stop_recording()
             await session.play_for(4)
@@ -300,9 +300,9 @@ class TestSpeaking:
         async with a_session(script) as session:
             host = await the_host(session)
             guest = await a_guest(session, simulated=SimulatedPhone(clock_offset=55.0, round_trips=round_trips))
-            await host.tap(muted)
+            await taps(host, muted)
             await session.play_for(4.5)
-            await guest.tap(hears)
+            await taps(guest, hears)
             await session.play_for(6)
             if stops:
                 await guest.stop_recording()
@@ -320,8 +320,8 @@ class TestSpeaking:
         async with a_session(script) as session:
             host, guest = await the_host(session, "eng_Latn"), await a_guest(session, "eng_Latn")
             reader = await a_guest(session, "kor_Hang", name="third")
-            await host.tap(sound_at(script, "host"))
-            await guest.tap(sound_at(script, "guest"))
+            await taps(host, sound_at(script, "host"))
+            await taps(guest, sound_at(script, "guest"))
             await session.play_for(6)
             await guest.lose_signal()
             await session.play_for(9)
@@ -346,8 +346,8 @@ class TestSpeaking:
         ]
         async with a_session(script) as session:
             host, guest = await the_host(session), await a_guest(session)
-            await host.tap(sound_at(script, "host"))
-            await guest.tap(sound_at(script, "guest"))
+            await taps(host, sound_at(script, "host"))
+            await taps(guest, sound_at(script, "guest"))
             await session.play_for(6)
             await guest.lose_signal()
             await session.play_for(20)
@@ -370,8 +370,8 @@ class TestSpeaking:
         async with a_session(script) as session:
             host = await the_host(session)
             broken = await a_guest(session, simulated=SimulatedPhone(rate=1))
-            await host.tap(sound_at(script, "host"))
-            await broken.tap(sound_at(script, "guest"))
+            await taps(host, sound_at(script, "host"))
+            await taps(broken, sound_at(script, "guest"))
             await session.play_for(15)
 
             assert broken.left
@@ -382,8 +382,8 @@ class TestSpeaking:
         async with a_session() as session:
             host = await the_host(session)
             before = sound_held()
-            for number in range(5):
-                await host.tap(muted, recording=f"host {number}")
+            for _tap in range(5):
+                await taps(host, muted)
                 await session.play_for(MINUTE)
                 await host.stop_recording()
 
@@ -391,14 +391,16 @@ class TestSpeaking:
 
     @played
     async def test_four_phones_are_still_heard_faster_than_people_talk_after_two_hours_of_turns(self) -> None:
-        async with a_session(TurnsListener()) as session:
+        listener = FakeListener([], ("the Listener's fake",))
+        listener.only_turns_a_beat = 100
+        async with a_session(listener) as session:
             phones = [
                 await the_host(session),
                 *[await a_guest(session, name=name) for name in ("guest", "third", "last")],
             ]
             for phone in phones:
-                await phone.tap(muted)
-            await session.play_for(3600 / TurnsListener.TURNS_A_BEAT * 2)
+                await taps(phone, muted)
+            await session.play_for(72)
             began = time.process_time()
             await session.play_for(4)
 
@@ -409,19 +411,3 @@ def sound_held() -> int:
     gc.collect()
     held = [each.untyped_storage() for each in gc.get_objects() if type(each) is torch.Tensor]
     return sum({storage.data_ptr(): storage.nbytes() for storage in held}.values())
-
-
-class TurnsListener:
-    TURNS_A_BEAT = 100
-    builds: tuple[str, ...] = ("a Listener of Turns alone",)
-
-    async def hear(self, windows: Sequence[Window]) -> Trip:
-        return Trip([Heard(window.phone, (), self._turns(window.beat), ()) for window in windows], None)
-
-    def _turns(self, beat: int) -> tuple[SpeakerTurn, ...]:
-        each = 2 / self.TURNS_A_BEAT
-        starts = [2 * beat - 3 + number * each for number in range(self.TURNS_A_BEAT)]
-        return tuple(
-            SpeakerTurn(number % 4, start, start + each / 2, Voiceprint(tuple(np.eye(4)[number % 4])))
-            for number, start in enumerate(starts)
-        )

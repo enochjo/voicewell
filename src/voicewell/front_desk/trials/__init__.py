@@ -2,6 +2,7 @@ import asyncio
 import logging
 import tempfile
 from pathlib import Path
+from typing import override
 
 import httpx2
 
@@ -18,10 +19,11 @@ class _Unexpected(logging.Handler):
         super().__init__(logging.ERROR)
         self._story = story
 
+    @override
     def emit(self, record: logging.LogRecord) -> None:
         failed = record.exc_info[1] if record.exc_info else None
         if not isinstance(failed, RunPodFailed | ConnectionError | httpx2.TransportError):
-            self._story.faults.append(f"the Front desk logged: {record.getMessage()}: {failed!r}")
+            self._story.faults.append(f"{record.name} logged: {self.format(record)}")
 
 
 def played(number: int) -> tuple[int, int, list[str], list[str]]:

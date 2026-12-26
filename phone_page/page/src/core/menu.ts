@@ -1,4 +1,4 @@
-import { namingShown } from "./conversation";
+import { namingShown, namingShut } from "./conversation";
 import type { MenuHappening } from "./happening";
 import { nameOf } from "./languages";
 import { micWanted, whereSoundGoes } from "./mic";
@@ -8,10 +8,13 @@ import { type Handlers, type Step, unchanged } from "./step";
 export const menuShut: MenuPart = { out: false, row: null };
 
 export const menuHandlers: Handlers<MenuHappening> = {
-  menu_pulled: (place, { out }) => changed(place, (menu) => ({ ...menu, out })),
+  menu_pulled: (place, { out }) => pulled(place, out),
+  veil_tapped: (place) => (namingShown(place) === null ? pulled(place, false) : namingShut(place)),
   menu_row_tapped: (place, { row }) => changed(place, (menu) => rowTapped(menu, row)),
   buy_credits_tapped: (place) => changed(place, () => ({ out: true, row: "credits" })),
 };
+
+const pulled = (place: Place, out: boolean) => changed(place, (menu) => ({ ...menu, out }));
 
 function changed(place: Place, change: (menu: MenuPart) => MenuPart): Step {
   return place.kind === "in_session"

@@ -12,7 +12,7 @@ from voicewell.front_desk.website import asks
 from voicewell.front_desk.website.asks import Ask, Record
 from voicewell.shared.wire import read_any_version, written
 
-LONG_BEFORE = datetime.min.replace(tzinfo=UTC)
+_LONG_BEFORE = datetime.min.replace(tzinfo=UTC)
 
 
 @dataclass
@@ -21,7 +21,7 @@ class Host:
     sign_in: str = ""
     given: int = 0
     payments: list[str] = field(default_factory=list)
-    money_came_at: datetime = LONG_BEFORE
+    money_came_at: datetime = _LONG_BEFORE
 
 
 def cents_in(worded: str) -> int:
@@ -51,7 +51,7 @@ class Asking:
         return answer
 
     async def asked[Asked: Record, Answer: Record](self, ask: Ask[Asked, Answer], asked: Asked) -> Answer | None:
-        answer = await unless_lost(Line(self._voicewell).asks("POST", path=ask.path, body=written(asked)))
+        answer = await unless_lost(Line(self._voicewell).asks("POST", path=ask.path, body=written(asked), headers={}))
         if answer is None:
             return None
         if answer.status_code != 200:

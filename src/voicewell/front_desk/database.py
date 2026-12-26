@@ -11,7 +11,7 @@ from typing import NewType
 
 from voicewell.shared.clock import Clock
 from voicewell.shared.home_shelf import HomeShelf
-from voicewell.shared.tasks import started
+from voicewell.shared.tasks import started, stopped
 
 __all__ = ["AccountId", "Database", "SessionNumber"]
 
@@ -73,7 +73,7 @@ class Database:
         try:
             yield
         finally:
-            copying.cancel()
+            await stopped([copying])
 
     async def _copying(self) -> None:
         copied: tuple[int, int] | None = None

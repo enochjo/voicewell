@@ -59,10 +59,10 @@ from voicewell.shared.clock import MachineClock
 
 log = logging.getLogger(__name__)
 
-WINDOWS_AT_ONCE = 16
+_WINDOWS_AT_ONCE = 16
 _PRECISION = {"half precision": torch.float16, "full precision": torch.float32}
 
-CGROUPS = Path("/sys/fs/cgroup")
+_CGROUPS = Path("/sys/fs/cgroup")
 
 
 class _SpeechProcessor(Protocol):
@@ -172,9 +172,9 @@ class _GpuSessionModels:
             if len(window.samples) >= SHORTEST_WINDOW:
                 by_length.setdefault(len(window.samples), []).append(number)
         runs = [
-            (length, of_length[start : start + WINDOWS_AT_ONCE])
+            (length, of_length[start : start + _WINDOWS_AT_ONCE])
             for length, of_length in by_length.items()
-            for start in range(0, len(of_length), WINDOWS_AT_ONCE)
+            for start in range(0, len(of_length), _WINDOWS_AT_ONCE)
         ]
         for length, numbers in runs:
             with watch.preparing:
@@ -265,11 +265,11 @@ def _affinity() -> int:
 
 def _cores_offered() -> int:
     limits = [_affinity()]
-    for v2 in CGROUPS.glob("cpu.max"):
+    for v2 in _CGROUPS.glob("cpu.max"):
         quota, period = v2.read_text().split()
         if quota != "max":
             limits.append(math.floor(int(quota) / int(period)))
-    for v1 in CGROUPS.glob("*/cpu.cfs_quota_us"):
+    for v1 in _CGROUPS.glob("*/cpu.cfs_quota_us"):
         microseconds = int(v1.read_text())
         if microseconds > 0:
             limits.append(math.floor(microseconds / int((v1.parent / "cpu.cfs_period_us").read_text())))

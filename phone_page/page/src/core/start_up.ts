@@ -1,4 +1,4 @@
-import type { OnItsWay, StartStage } from "../world/front_desk_asks";
+import { firstStartSeconds, type OnItsWay, type StartStage } from "../world/front_desk_asks";
 import { whereSoundGoes } from "./mic";
 import type { Place, StartingUp, StartUpPace } from "./place";
 
@@ -68,10 +68,8 @@ const LOST = "Connection lost. Reconnecting.";
 const ON_PACE_UNTIL = 0.8;
 const FILLED_AT_MOST = 0.95;
 
-const EXPECTED_AT_FIRST_SECONDS = 180;
-
 export function paceAtFirst(at: number): StartUpPace {
-  return { since: at, expectedSeconds: EXPECTED_AT_FIRST_SECONDS };
+  return { since: at, expectedSeconds: firstStartSeconds };
 }
 
 export function paceTold(was: StartUpPace | null, answer: OnItsWay, at: number): StartUpPace {

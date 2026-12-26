@@ -13,24 +13,24 @@ from voicewell.gpus.runpod import Card, GpuState, Refused, RentedGpu, RunPodFail
 log = logging.getLogger(__name__)
 
 API = "https://api.runpod.io/v2"
-TEMPLATE_IMAGE = "runpod/pytorch:1.0.2-cu1281-torch280-ubuntu2404"
-CUDA = "12.8"
-DISK_GB = 50
-DISK_DOLLARS_PER_GB_HOUR = Decimal("0.10") / (28 * 24)
-DISK_DOLLARS_PER_HOUR = DISK_DOLLARS_PER_GB_HOUR * DISK_GB
-STATES = {
+_TEMPLATE_IMAGE = "runpod/pytorch:1.0.2-cu1281-torch280-ubuntu2404"
+_CUDA = "12.8"
+_DISK_GB = 50
+_DISK_DOLLARS_PER_GB_HOUR = Decimal("0.10") / (28 * 24)
+_DISK_DOLLARS_PER_HOUR = _DISK_DOLLARS_PER_GB_HOUR * _DISK_GB
+_STATES = {
     "PROVISIONING": GpuState.WAITING,
     "STARTING": GpuState.STARTING,
     "RUNNING": GpuState.RUNNING,
     "EXITED": GpuState.STOPPED,
     "ERROR": GpuState.STOPPED,
 }
-ENDED = "TERMINATED"
+_ENDED = "TERMINATED"
 NONE_FREE = "no longer any instances available"
 WAIT_SECONDS = 40
-RUNPOD_LOG_LINES = 5000
-RUNPOD_LOG_QUIET_SECONDS = 0.5
-RUNPOD_LOG_SECONDS = 5
+_RUNPOD_LOG_LINES = 5000
+_RUNPOD_LOG_QUIET_SECONDS = 0.5
+_RUNPOD_LOG_SECONDS = 5
 
 
 class RunPodAdapter:
@@ -47,7 +47,7 @@ class RunPodAdapter:
             return [
                 Card(
                     gpu["id"],
-                    Decimal(str(gpu["price"]["secure"])) + DISK_DOLLARS_PER_HOUR,
+                    Decimal(str(gpu["price"]["secure"])) + _DISK_DOLLARS_PER_HOUR,
                     gpu["memory"],
                     gpu["manufacturer"],
                 )
@@ -60,10 +60,10 @@ class RunPodAdapter:
     ) -> str | None:
         pod = {
             "name": name,
-            "image": TEMPLATE_IMAGE,
+            "image": _TEMPLATE_IMAGE,
             "cloud": "SECURE",
-            "gpu": {"id": card.name, "count": 1, "minCudaVersion": CUDA},
-            "disk": DISK_GB,
+            "gpu": {"id": card.name, "count": 1, "minCudaVersion": _CUDA},
+            "disk": _DISK_GB,
             "stopAt": stop_at.isoformat(timespec="seconds"),
             "entrypoint": ["bash", "-c"],
             "cmd": [start_script],
@@ -86,22 +86,22 @@ class RunPodAdapter:
                 RentedGpu(
                     pod["id"],
                     pod["name"],
-                    STATES[pod["status"]],
+                    _STATES[pod["status"]],
                     pod["gpu"]["id"],
-                    Decimal(str(pod["cost"])) + DISK_DOLLARS_PER_GB_HOUR * pod["disk"],
+                    Decimal(str(pod["cost"])) + _DISK_DOLLARS_PER_GB_HOUR * pod["disk"],
                     datetime.fromisoformat(pod["createdAt"]),
                 )
                 for pod in pods
-                if pod["status"] != ENDED and "gpu" in pod
+                if pod["status"] != _ENDED and "gpu" in pod
             ]
 
     async def log(self, gpu: str) -> str | None:
         lines: list[str] = []
-        ask = {"tail": RUNPOD_LOG_LINES}
+        ask = {"tail": _RUNPOD_LOG_LINES}
         with _failing_as_the_port_says():
             try:
                 async with (
-                    asyncio.timeout(RUNPOD_LOG_SECONDS),
+                    asyncio.timeout(_RUNPOD_LOG_SECONDS),
                     self._client() as client,
                     client.stream("GET", f"/pods/{gpu}/logs", params=ask) as response,
                 ):
@@ -111,7 +111,7 @@ class RunPodAdapter:
                     texts = response.aiter_lines()
                     while True:
                         try:
-                            async with asyncio.timeout(RUNPOD_LOG_QUIET_SECONDS if lines else None):
+                            async with asyncio.timeout(_RUNPOD_LOG_QUIET_SECONDS if lines else None):
                                 text = await anext(texts)
                         except (TimeoutError, StopAsyncIteration):
                             break
@@ -120,9 +120,9 @@ class RunPodAdapter:
                                 event = json.loads(text.removeprefix("data:"))
                                 lines.append(f"{str(event['source']).capitalize()}: {event['line']}\n")
                             except (ValueError, KeyError, TypeError):
-                                log.warning("Unreadable event in the Runpod log of %s: %s", gpu, text, exc_info=True)
+                                log.warning("Unreadable event in the RunPod log of %s: %s", gpu, text, exc_info=True)
             except TimeoutError:
-                log.info("The Runpod log of %s is read no further than %s seconds of it", gpu, RUNPOD_LOG_SECONDS)
+                log.info("The RunPod log of %s is read no further than %s seconds of it", gpu, _RUNPOD_LOG_SECONDS)
         return "".join(lines) or None
 
     async def end(self, gpu: str) -> None:

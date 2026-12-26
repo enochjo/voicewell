@@ -30,8 +30,8 @@ __all__ = [
 SESSION_MEMORY_GB = 16
 SESSION_PORT = 8080
 
-CALLS_EVERY_SECONDS = 10
-TELLS_ITS_END_EVERY_SECONDS = 2
+_CALLS_EVERY_SECONDS = 10
+_TELLS_ITS_END_EVERY_SECONDS = 2
 
 
 @dataclass(frozen=True)
@@ -109,9 +109,9 @@ async def keep_calling_in(
             if ended_ago is not None:
                 return
         if ended_ago is not None:
-            await clock.sleep(TELLS_ITS_END_EVERY_SECONDS)
+            await clock.sleep(_TELLS_ITS_END_EVERY_SECONDS)
             continue
-        await first_done(clock.sleep(CALLS_EVERY_SECONDS), ended)
+        await first_done(clock.sleep(_CALLS_EVERY_SECONDS), ended)
 
 
 @dataclass(frozen=True)

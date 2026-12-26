@@ -27,7 +27,7 @@ class FinalWord(NamedTuple):
 
 class Picked(NamedTuple):
     final: list[FinalWord]
-    provisional: dict[int, list[Word]]
+    partial: dict[int, list[Word]]
 
 
 class _FinalSpot(NamedTuple):
@@ -97,7 +97,7 @@ class Words:
                 late_for = self._final_already(voice, spot)
                 if spot.end >= final_to or self._heard_again(spot, beat):
                     if late_for is None and (shown := self._shown(spot)) is not None:
-                        picked.provisional.setdefault(voice, []).append(_word(shown, beat))
+                        picked.partial.setdefault(voice, []).append(_word(shown, beat))
                     continue
                 for heard in spot.heard:
                     del self._heard[heard]

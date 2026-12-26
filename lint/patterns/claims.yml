@@ -9,3 +9,16 @@ rule:
     - has: { field: name, kind: identifier, regex: ^test_ }
     - not: { has: { kind: assert_statement, stopBy: end } }
     - not: { has: { kind: call, regex: '^pytest\.raises', stopBy: end } }
+---
+id: claims.worked-out
+language: Python
+severity: error
+message: This works its answer out, as the code does. Write the expected number by hand
+files: ["**/test_*.py"]
+rule:
+  kind: call
+  all:
+    - has: { field: function, regex: '^pytest\.approx$' }
+    - has:
+        field: arguments
+        has: { nthChild: 1, any: [{ kind: binary_operator }, { kind: call }], has: { kind: identifier, stopBy: end } }

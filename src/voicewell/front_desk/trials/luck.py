@@ -6,8 +6,8 @@ from voicewell.front_desk.trials.story import Story
 from voicewell.gpus import LEFT_OUT_FOR, GpuState, RentedGpu
 from voicewell.gpus.runpod.fake import Trouble
 
-LEFT_OUT_AT_MOST = LEFT_OUT_FOR - timedelta(seconds=20)
-AN_ASK_OUT = timedelta(seconds=30)
+_LEFT_OUT_AT_MOST = LEFT_OUT_FOR - timedelta(seconds=20)
+_AN_ASK_OUT = timedelta(seconds=30)
 
 
 class Luck:
@@ -45,12 +45,12 @@ class Luck:
             return None
         away = self._clock.now() < self._runpod_back_at
         if ask == "rent" and self.rents_unsaid:
-            self.goes_out(AN_ASK_OUT.total_seconds())
+            self.goes_out(_AN_ASK_OUT.total_seconds())
             return Trouble.ANSWER_LOST
         if not away and self.random.random() >= (0.12 if ask == "rent" else 0.03):
             return None
         trouble = self.random.choice((Trouble.NOT_REACHED, Trouble.ANSWER_LOST, *([] if away else [Trouble.REFUSED])))
-        self.goes_out(AN_ASK_OUT.total_seconds())
+        self.goes_out(_AN_ASK_OUT.total_seconds())
         self._story.tell(f"RunPod: {ask} meets {trouble.name}")
         return trouble
 
@@ -71,7 +71,7 @@ class Luck:
             self._spells[gpu.gpu] = [
                 (
                     start,
-                    start + timedelta(seconds=self.random.uniform(5, LEFT_OUT_AT_MOST.total_seconds())),
+                    start + timedelta(seconds=self.random.uniform(5, _LEFT_OUT_AT_MOST.total_seconds())),
                     self.random.random() < 0.6,
                 )
                 for start in starts

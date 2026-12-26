@@ -34,8 +34,8 @@ const WIDEST = 400;
 interface GoogleIdentity {
   readonly accounts: {
     readonly id: {
-      initialize(options: { client_id: string; callback: (answer: { credential: string }) => void }): void;
-      renderButton(
+      readonly initialize: (options: { client_id: string; callback: (answer: { credential: string }) => void }) => void;
+      readonly renderButton: (
         parent: HTMLElement,
         options: {
           theme: "outline";
@@ -44,7 +44,7 @@ interface GoogleIdentity {
           shape: "rectangular";
           width: number;
         },
-      ): void;
+      ) => void;
     };
   };
 }
@@ -60,7 +60,7 @@ function loadGoogle(): Promise<GoogleIdentity> {
     script.addEventListener("error", () => {
       script.remove();
       googleLoaded = undefined;
-      failed();
+      failed(new Error("Google's sign-in script didn't load"));
     });
     document.head.append(script);
   });

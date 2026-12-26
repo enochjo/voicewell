@@ -1,8 +1,10 @@
 import asyncio
 import json
+import logging
 from datetime import timedelta
 from decimal import Decimal
 from pathlib import Path
+from typing import override
 
 import httpx2
 
@@ -17,9 +19,10 @@ from voicewell.front_desk.trials.story import Story
 from voicewell.front_desk.website import asks
 from voicewell.gpus import Card
 from voicewell.shared.clock.stepped import SteppedClock
-from voicewell.shared.tasks import started, stopped
 
-CARDS = (
+log = logging.getLogger(__name__)
+
+_CARDS = (
     Card("NVIDIA RTX A4000", Decimal("0.25"), 16, "NVIDIA"),
     Card("NVIDIA RTX A5000", Decimal("0.5774404761904761904761904762"), 24, "NVIDIA"),
     Card("NVIDIA L4", Decimal("0.98"), 24, "NVIDIA"),
@@ -37,7 +40,7 @@ class Evening(FakedVoicewell):
         self._hosts = Hosts(self._sessions, asking)
         self._owner = Owner(self._sessions, self._hosts)
         self._check = Check(self._sessions, asking)
-        self.runpod.offers(*CARDS)
+        self.runpod.offers(*_CARDS)
         self.runpod.has_free(lambda _card: luck.calm or luck.random.random() < 0.8)
         self.runpod.meets(luck.runpods_trouble)
         self.runpod.takes(lambda _ask: luck.runpod_takes())
@@ -51,10 +54,20 @@ class Evening(FakedVoicewell):
         return len(self.runpod.gpus)
 
     async def _evening(self) -> None:
-        desk = started(self._front_desk())
-        others = []
+        going_on = [self._front_desk()]
         if self._luck.restless:
-            others = [started(self._suppliers()), started(self._owner.spends_the_evening())]
+            going_on += [self._suppliers(), self._owner.spends_the_evening()]
+        try:
+            async with asyncio.TaskGroup() as group:
+                tasks = [group.create_task(each) for each in going_on]
+                await self._until_all_is_over()
+                for task in tasks:
+                    task.cancel()
+        except* Exception:
+            log.exception("The evening broke off")
+        await self.closes()
+
+    async def _until_all_is_over(self) -> None:
         await asyncio.gather(*(self._hosts.spends_the_evening(host) for host in self._hosts.every))
         self.story.tell("everyone goes home, and nothing fails any more")
         self._luck.calm = True
@@ -63,8 +76,6 @@ class Evening(FakedVoicewell):
         await self._check.everything(self._hosts.every)
         if left := self.owner_runs("voices"):
             self.story.fault(f"every Account is deleted, and there is still {left}")
-        await stopped([desk, *others])
-        await self.closes()
 
     async def _front_desk(self) -> None:
         random = self._luck.random
@@ -93,6 +104,7 @@ class Evening(FakedVoicewell):
             await self._clock.sleep(away)
             self.stripe.answers_again()
 
+    @override
     async def carried(self, request: httpx2.Request) -> httpx2.Response:
         asked_lost, answer_lost = (self._luck.loses_an_ask() for _ in range(2))
         if not self.is_open or asked_lost:

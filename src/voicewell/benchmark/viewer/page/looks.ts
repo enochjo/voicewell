@@ -1,4 +1,4 @@
-import type { ErrorFound } from "./viewer_file";
+import type { ErrorFound, Lane } from "./viewer_file";
 
 export const INK = "#111827";
 export const MUTED = "#6b7280";
@@ -14,6 +14,14 @@ export const STATUS_COLOUR: Readonly<Record<ErrorFound["status"], string>> = {
   fixed: GOOD,
   found: AMBER,
 };
+
+export const LANE_LOOK: Readonly<Record<Lane, { readonly name: string; readonly colour: string }>> = {
+  Hearing: { name: "Heard", colour: "#2b7bd6" },
+  "Who said it": { name: "Who said it", colour: "#8e44ad" },
+  Lines: { name: "Saved", colour: "#1e9e5a" },
+  Translation: { name: "Translation", colour: "#d68a00" },
+};
+
 export const PHONE = { width: 393, height: 852 };
 
 export const PANEL = {

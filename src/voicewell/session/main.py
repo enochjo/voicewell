@@ -1,5 +1,6 @@
 import asyncio
 import os
+from typing import override
 
 import httpx2
 import uvicorn
@@ -24,6 +25,7 @@ class _Server(uvicorn.Server):
         super().__init__(config)
         self._over = over
 
+    @override
     async def on_tick(self, counter: int) -> bool:
         return await super().on_tick(counter) or self._over.is_set()
 
@@ -39,7 +41,7 @@ async def serve(order: SessionOrder, how: HowPlayed, listener: Listener, punctua
     clock = SystemClock()
     outside = Outside(
         listener,
-        HaikuTranslator(order.anthropic_api_key, clock, how.config.translation),
+        HaikuTranslator(order.anthropic_api_key, clock, how.config.translation, httpx2.AsyncHTTPTransport),
         FrontDeskOverTheWeb(order, httpx2.AsyncHTTPTransport),
         clock,
         decoding=NothingRemembered(),

@@ -29,8 +29,6 @@ from voicewell.shared.wire import read_exactly, written
 from voicewell.test_session.test_ending import Desk
 from voicewell.test_session.test_speaking import ROOM, played
 
-MEMORY_MB = 1520
-
 
 class TestTheProgramOnItsGpu:
     @played
@@ -73,7 +71,7 @@ class TestTheProgramOnItsGpu:
             broken = await tapped_over_the_web(address, audio_key=guests_audio_key, recording="guest")
             await broken.send(b"odd")
             await asyncio.wait_for(broken.wait_closed(), 10)
-            again = await tapped_over_the_web(address, audio_key=hosts_audio_key, recording="host again")
+            again = await tapped_over_the_web(address, audio_key=hosts_audio_key, recording="host 2")
             running.create_task(sends_noise(again))
             await asyncio.wait_for(first.wait_closed(), 10)
 

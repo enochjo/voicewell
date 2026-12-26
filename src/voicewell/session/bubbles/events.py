@@ -1,6 +1,6 @@
 from dataclasses import dataclass
 
-from voicewell.session.bubbles.bubble import BubblesChanged
+from voicewell.session.bubbles.bubble import BubblesChanged, BubblesCorrected
 from voicewell.session.bubbles.translator import ToTranslate, Translation
 
 
@@ -41,5 +41,11 @@ class TranslationUnseen:
 
 
 type BubbleEvent = (
-    BubblesChanged | LanguageTold | TranslationAsked | TranslationAnswered | TranslationFailed | TranslationUnseen
+    BubblesChanged
+    | BubblesCorrected
+    | LanguageTold
+    | TranslationAsked
+    | TranslationAnswered
+    | TranslationFailed
+    | TranslationUnseen
 )

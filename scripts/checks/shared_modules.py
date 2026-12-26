@@ -2,13 +2,13 @@ import sys
 
 import grimp
 
-SHARED = "voicewell.shared"
+_SHARED = "voicewell.shared"
 
 
 def breaches() -> list[str]:
     graph = grimp.build_graph("voicewell", cache_dir=None)
     found = []
-    for module in sorted(graph.find_children(SHARED)):
+    for module in sorted(graph.find_children(_SHARED)):
         whole = {module, *graph.find_descendants(module)}
         importers = {user for part in whole for user in graph.find_modules_that_directly_import(part)}
         folders = {user.split(".")[1] for user in importers}

@@ -21,6 +21,7 @@ from voicewell.test_front_desk.test_accounts import (
     amounts,
     at,
     on_an_evening,
+    voices_kept,
     voicewell,
 )
 
@@ -62,7 +63,7 @@ async def test_buying_adds_what_is_left_after_stripes_real_fee_and_the_cut_once_
     assert len(v.stripe.checkouts) == 1
 
     body, signature = v.stripe.pay(address, fee_cents=74)
-    await v.told_by_stripe(body, {name: "made up" for name in signature})
+    await v.told_by_stripe(body, dict.fromkeys(signature, "made up"))
     assert (await page.account()).credits == "$0.00"
     assert [await v.told_by_stripe(body, signature) for _ in range(2)] == [200, 200]
     account = await page.account()
@@ -147,7 +148,8 @@ async def test_money_asked_back_is_refunded_exactly_once_though_stripe_fails(
     await v.passes(seconds=1)
     whose, waits = v.owner_runs("accounts").splitlines()
     assert ("sam@voicewell.test" in whose) == (asked == "a refund")
-    assert amounts(waits) == ["$8.47"] and "pi_1" in waits
+    assert amounts(waits) == ["$8.47"]
+    assert "pi_1" in waits
 
     await v.closes()
     await v.opens()
@@ -209,9 +211,7 @@ async def test_deleting_an_account_refunds_it_and_leaves_nothing_of_it_to_whoeve
         account = await newcomer.account()
         assert (account.groups, account.credits, account.refundable, account.receipts) == ((), "$0.00", None, ())
         await newcomer.makes("Family")
-    assert v.owner_runs("voices") == (
-        "Group 1, Book club: Bob\nGroup 3, Family: no voices\nGroup 4, Family: no voices\n"
-    )
+    assert voices_kept(v) == {1: ["Bob"], 3: [], 4: []}
     assert "enoch" not in v.owner_runs("accounts").splitlines()[-1]
     assert amounts(v.owner_runs("accounts").splitlines()[-1]) == ["$4.96", "$4.96"]
 

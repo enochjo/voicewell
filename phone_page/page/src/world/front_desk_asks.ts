@@ -1,4 +1,4 @@
-// Generated from voicewell.front_desk.website.asks by `uv run python scripts/checks/phone_page_types.py write`.
+// Generated from voicewell.front_desk by `scripts/check write`.
 // Not edited by hand: scripts/check fails when this differs from what that generates.
 
 import { oneOf, type Records } from "./read";
@@ -395,3 +395,6 @@ export const asks = {
 
 /** @public */
 export const keyBytes = 32;
+
+/** @public */
+export const firstStartSeconds = 180;

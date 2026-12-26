@@ -53,11 +53,7 @@ export function Session({ place }: { readonly place: Exclude<Place, PlaceOf<"sta
           ) : null}
         </BelowInvitation>
       </main>
-      <Veil
-        shows={covered}
-        tapped={() => happened(naming === null ? { kind: "menu_pulled", out: false } : { kind: "naming_shut" })}
-        veil={dimming.veil}
-      />
+      <Veil shows={covered} veil={dimming.veil} />
       <Menu place={place} under={card !== null} dimming={dimming} gone={menuGone} />
       {card === null ? null : (
         <NamingCard

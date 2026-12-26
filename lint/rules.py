@@ -10,13 +10,29 @@ _COMMENTS = {
     ".jsonc": _SLASHES,
     ".css": re.compile(r"/\*"),
     ".html": re.compile("<!--"),
+    ".sql": re.compile("--"),
+    ".swift": _SLASHES,
+    ".txt": _HASH,
 }
+_SETTINGS = {".toml", ".ini", ".json", ".jsonc", ".yml", ".ts"}
 _QUIETS = re.compile(
     r"per-file-ignores|continue-on-error|\|\| true|set \+e|:\s*\"off\""
     r"|^(?:extend-)?(?:ignore|exclude|unfixable)\s*="
     r"|^(?:ignore_errors|ignore_missing_imports|disable_error_code|follow_imports|ignore_imports)\s*="
     r"|^\"(?:overrides|ignore|ignoreDependencies|ignoreIssues|exclude)\"\s*:"
 )
+_ACCEPTED: dict[tuple[str, str], str] = {
+    (
+        "lint/ruff.toml",
+        "[lint.per-file-ignores]",
+    ): "the real clock and the real file lock use what every other file may not",
+    ("lint/mypy.ini", "ignore_missing_imports = True"): "each library named above it publishes no types",
+    ("lint/biome-settings.json", '"overrides": ['): "it gives each folder of the page rules of its own",
+    ("lint/stylelint.json", '"overrides": ['): "only tokens.css may write a raw value",
+    ("scripts/checks/biome-settings.json", '"overrides": ['): "it holds the Phone page's folders to more rules",
+}
+_WORDS = {"Runpod": "RunPod", "provisional": "partial"}
+_MISNAMED = re.compile(rf"(?<![a-z])({'|'.join(_WORDS)})(?![a-z])")
 _ENTRY = ("source scripts/shared_shell/entry.sh", "match_lock_files")
 _QUOTED = re.compile(r"\"(?:\\.|[^\"\\])*\"|'[^']*'")
 _REPLACES_THE_SHELL = re.compile(
@@ -28,18 +44,20 @@ _RUN_BY_OTHER_PROGRAMS = {"build-phone-page", "what-changed"}
 
 
 def is_test(path: PurePath) -> bool:
-    return re.search(r"^test_|^fake\.py$|\.test\.", path.name) is not None
+    return re.search(r"^src/voicewell/test_|(^|/)test_[^/]*$|/fake\.py$|\.test\.[^/]*$", str(path)) is not None
 
 
 def refusals(path: PurePath, body: str) -> Iterator[str]:
     mark = _COMMENTS.get(path.suffix)
-    is_settings = path.suffix in {".toml", ".json", ".jsonc", ".yml", ".ts"} and path.parts[0] in {path.name, ".github"}
+    is_settings = path.suffix in _SETTINGS and path.parts[0] in {path.name, ".github", "lint", "scripts"}
     lines = body.splitlines()
     for place, line in enumerate(map(str.strip, lines), 1):
         if mark is not None and mark.search(line):
             yield f"{path}:{place}: comments: Delete this comment. Fix what it excuses, or put the decision in a decision record"
-        if is_settings and _QUIETS.search(line):
+        if is_settings and _QUIETS.search(line) and (str(path), line) not in _ACCEPTED:
             yield f"{path}:{place}: silencers: This quiets a tool. Mend what it says instead"
+        for named in _MISNAMED.findall(line) if path.parts[0] != "lint" else ():
+            yield f"{path}:{place}: words: Say {_WORDS[named]}, not {named}, as GLOSSARY.md does"
     if _is_entry_command(path):
         yield from _unlogged(path, lines)
     most = 600 if is_test(path) else 400

@@ -51,6 +51,14 @@ rule:
                     - inside: { kind: assignment, field: left }
                     - inside: { kind: delete_statement }
 ---
+id: failures.one-of-a-group
+language: Python
+severity: error
+message: This drops every failure of the group but one. Raise the group, or unwrap it with except*
+rule:
+  kind: raise_statement
+  has: { kind: subscript, stopBy: end, has: { field: value, kind: attribute, regex: '\.exceptions$' } }
+---
 id: failures.thrown-away
 language: Python
 severity: error

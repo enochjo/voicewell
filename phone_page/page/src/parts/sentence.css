@@ -63,6 +63,6 @@
   color: var(--on-accent);
 }
 .sentence-pick:disabled {
-  background: var(--track);
+  background: var(--disabled);
   color: var(--dim);
 }

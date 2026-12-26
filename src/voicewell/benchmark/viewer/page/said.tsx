@@ -6,12 +6,12 @@ const SPEAKER_COLOURS = ["#2b7bd6", "#8e44ad", "#1e9e5a", "#d68a00", "#c2185b", 
 export const UNSETTLED = "#9aa0aa";
 
 export function speakerColour(speakers: readonly string[], speaker: string | undefined): string {
-  if (speaker === undefined || !speakers.includes(speaker)) {
+  if (speaker === undefined) {
     return UNSETTLED;
   }
   const colour = SPEAKER_COLOURS[speakers.indexOf(speaker) % SPEAKER_COLOURS.length];
   if (colour === undefined) {
-    throw new Error("A place counted round the speakers' colours has no colour");
+    throw new Error(`${speaker} isn't a Speaker of this Clip`);
   }
   return colour;
 }

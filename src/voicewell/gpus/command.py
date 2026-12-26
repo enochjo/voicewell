@@ -28,7 +28,7 @@ async def gpus_command(arguments: Sequence[str], runpod: RunPod, clock: Clock) -
     parser = argparse.ArgumentParser(prog="scripts/gpus", description="The GPUs rented on the RunPod account.")
     subcommands = parser.add_subparsers(dest="subcommand", required=True)
     subcommands.add_parser("list", help="every GPU rented on the account")
-    log = subcommands.add_parser("log", help="one GPU's live Runpod log, its System log and its Container log")
+    log = subcommands.add_parser("log", help="one GPU's live RunPod log, its System log and its Container log")
     log.add_argument("name", help="the GPU's name, as list shows it")
     end = subcommands.add_parser("end", help="end a GPU, so it is billed no more; never a live session's")
     end.add_argument("name", help="the GPU's name, as list shows it; every GPU of that name is ended")
@@ -70,7 +70,7 @@ async def _ended(named: list[RentedGpu], runpod: RunPod) -> str:
     if name.startswith(SESSIONS) and any(gpu.state is not GpuState.STOPPED for gpu in named):
         sys.exit(
             f"{name} is a session's GPU, so it is left running. Only the Front desk ends a session's GPU, because "
-            "ending a session also means its Ending and the Host's Credits."
+            "ending a session also means its Receipt and the Host's Credits."
         )
     for gpu in named:
         await runpod.end(gpu.gpu)

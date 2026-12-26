@@ -9,7 +9,7 @@ from voicewell.shared.tasks import started
 
 log = logging.getLogger(__name__)
 
-SAVE_AGAIN_SECONDS = 5
+_SAVE_AGAIN_SECONDS = 5
 
 
 class GroupVoices:
@@ -55,7 +55,7 @@ class GroupVoices:
             )
             if answer is None:
                 self._unsaved.setdefault(voice_id, voice)
-                await self._clock.sleep(SAVE_AGAIN_SECONDS)
+                await self._clock.sleep(_SAVE_AGAIN_SECONDS)
             elif answer != asked:
                 self._unsaved.pop(voice_id, None)
                 self._changed_elsewhere(voice_id, None if isinstance(answer, VoiceForgotten) else answer)

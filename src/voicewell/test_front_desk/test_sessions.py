@@ -24,6 +24,7 @@ from voicewell.test_front_desk.test_accounts import (
     amounts,
     at,
     on_an_evening,
+    voices_kept,
     voicewell,
 )
 from voicewell.test_front_desk.test_starting import a_receipt
@@ -76,7 +77,8 @@ async def test_a_host_pays_for_each_minute_begun_and_all_of_haiku_once_until_the
     assert v.cloudflare.tunnels == {}
     owners = v.owner_runs("receipts", "enoch@voicewell.test")
     assert amounts(owners) == ["$0.60", "$0.04", "$0.08", "$0.10", "$0.50", "$0.60", "$0.72", "$5.00", "$4.28"]
-    assert "3,000,000" in owners and "600,000" in owners
+    assert "3,000,000" in owners
+    assert "600,000" in owners
 
 
 @on_an_evening
@@ -99,7 +101,7 @@ async def test_a_tapped_end_stops_the_bill_at_once_and_leaves_time_to_save_voice
     await v.until(8, seconds=35)
 
     assert session.told_to_end_at == at(8, seconds=10)
-    assert v.owner_runs("voices") == "Group 1, Book club: Ann\n"
+    assert voices_kept(v) == {1: ["Ann"]}
     assert len(v.runpod.still_rented) == 2
     receipt = a_receipt(
         at(5, seconds=4),
@@ -278,7 +280,7 @@ async def test_a_groups_voices_reach_its_own_sessions_alone_and_are_kept_until_t
     await v.until(7)
 
     assert await v.sessions[2].front_desk.voices() == (ANN, BOB)
-    assert v.owner_runs("voices") == "Group 1, Book club: Ann, Bob\nGroup 2, Book club: no voices\n"
+    assert voices_kept(v) == {1: ["Ann", "Bob"], 2: []}
 
 
 @on_an_evening

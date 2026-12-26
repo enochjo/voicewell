@@ -1,10 +1,9 @@
 import { type RefObject, useRef, useState } from "react";
 import { ReceiptPaper } from "../account/receipt";
-import { type EndedShown, endedShown } from "../core/ending";
+import { endedShown, type ReceiptTold } from "../core/ending";
 import type { PlaceOf } from "../core/place";
 import { useCameIn } from "../look/hooks/came_in";
 import { useChanged } from "../look/hooks/changed";
-import { usePulsing } from "../look/hooks/pulsing";
 import { useResized } from "../look/hooks/resized";
 import { useSent } from "../look/hooks/sent";
 import { GIVES_WAY, TAKES_OVER, timed } from "../look/motion";
@@ -13,7 +12,9 @@ import { MainButton } from "../parts/parts";
 import { clock } from "../world/clock";
 import { usePage } from "../world/page_given";
 import { usePreparingRead } from "./hooks/preparing_read";
+import { useWhileItStands } from "./hooks/while_it_stands";
 import { Message, VOICEWELLS_CIRCLE, VOICEWELLS_NAME, VoicewellsBubble } from "./message";
+import { pulsing } from "./pulsing";
 import { standingIn } from "./session_parts";
 import "./ending.css";
 
@@ -63,7 +64,7 @@ function HostsEnding({ place, session, comes, toTheEnd }: EndingGiven) {
   );
   const { line, receipt } = endedShown(place, read);
   return (
-    <Message circle={<div ref={circle}>{VOICEWELLS_CIRCLE}</div>} rises={comes} wide bubble={bubble}>
+    <Message circle={<div ref={circle}>{VOICEWELLS_CIRCLE}</div>} rises={comes} wide={true} bubble={bubble}>
       <div className="ended-slot">
         <div className="ended-sheet" ref={sheet}>
           {VOICEWELLS_NAME}
@@ -71,7 +72,7 @@ function HostsEnding({ place, session, comes, toTheEnd }: EndingGiven) {
             {line}
             {receipt === null ? null : <Told receipt={receipt} />}
           </div>
-          {receipt?.came ? <ReceiptPaper receipt={receipt.came} /> : null}
+          {receipt?.stage === "come" ? <ReceiptPaper receipt={receipt.came} /> : null}
         </div>
       </div>
       <div className="ended-foot">
@@ -81,9 +82,7 @@ function HostsEnding({ place, session, comes, toTheEnd }: EndingGiven) {
   );
 }
 
-type ToldOf = NonNullable<EndedShown["receipt"]>;
-
-function Told({ receipt }: { readonly receipt: ToldOf }) {
+function Told({ receipt }: { readonly receipt: ReceiptTold }) {
   const [told, setTold] = useState([receipt]);
   if (!told.some(({ stage }) => stage === receipt.stage)) {
     setTold([...told, receipt]);
@@ -97,7 +96,7 @@ function Told({ receipt }: { readonly receipt: ToldOf }) {
   );
 }
 
-function Line({ told, first, over }: { readonly told: ToldOf; readonly first: boolean; readonly over: boolean }) {
+function Line({ told, first, over }: { readonly told: ReceiptTold; readonly first: boolean; readonly over: boolean }) {
   const line = useRef<HTMLParagraphElement>(null);
   useCameIn(line, first ? null : { from: { opacity: 0 }, ...TAKES_OVER });
   useChanged(line, { look: "opacity", ...GIVES_WAY }, over);
@@ -109,10 +108,10 @@ function Line({ told, first, over }: { readonly told: ToldOf; readonly first: bo
   );
 }
 
-const WAITS = timed("--motion-wait", "gently");
+const waits = pulsing("var(--wait-dim)", timed("--motion-wait", "gently"));
 
 function WaitingDot({ going }: { readonly going: boolean }) {
   const dot = useRef<HTMLSpanElement>(null);
-  usePulsing(dot, "var(--wait-dim)", WAITS, going);
+  useWhileItStands(waits, dot, going);
   return <span className="waiting-dot" ref={dot} aria-hidden="true" />;
 }

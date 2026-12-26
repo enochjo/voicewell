@@ -33,7 +33,7 @@ from voicewell.shared.desk_link import (
 from voicewell.shared.desk_link.adapter import FrontDeskOverTheWeb
 from voicewell.shared.settings import read_settings
 from voicewell.shared.wire import written
-from voicewell.test_front_desk.test_accounts import FIRST, HAIKU, Page, Voicewell, at
+from voicewell.test_front_desk.test_accounts import FIRST, HAIKU, Page, Voicewell, amounts, at
 
 COSTS: dict[str, object] = {"cost": 0.57, "disk": 50, "createdAt": "2026-01-01T00:00:00Z"}
 CATALOG = [
@@ -348,10 +348,12 @@ def test_a_whole_evening_is_said_to_each_supplier_in_its_own_words(
 
         suppliers.loses_the_next_refunds_answer = True
         refunded = await host.refunds()
-        assert isinstance(refunded, asks.AccountShown) and refunded.refunded == "$8.34"
+        assert isinstance(refunded, asks.AccountShown)
+        assert refunded.refunded == "$8.34"
+        assert amounts(v.owner_runs("accounts")) == ["$0.00", "$0.00", "$8.34"]
         await v.passes(minutes=61)
         assert [refund["amount"] for refund in suppliers.refunds] == [834]
-        assert "hasn't confirmed" not in v.owner_runs("accounts")
+        assert amounts(v.owner_runs("accounts")) == ["$0.00", "$0.00"]
         await v.closes()
 
     asyncio.run(evening(), loop_factory=SettlingLoop)
@@ -463,7 +465,7 @@ def test_a_sign_in_that_google_fails_leaves_nothing_in_the_log_to_sign_in_with(
 
     async def evening() -> str:
         await v.opens()
-        with pytest.raises(Exception) as failed:
+        with pytest.raises(ConnectionError) as failed:
             await Page(v).ask(asks.SIGN_IN, asks.SignIn(token))
         await v.closes()
         return "".join(traceback.format_exception(failed.value))

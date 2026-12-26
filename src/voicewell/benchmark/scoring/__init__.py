@@ -7,7 +7,7 @@ from typing import Literal
 from voicewell.benchmark.scoring.alignment import TimedWord, Unit, any_voice, person_by_voice
 from voicewell.benchmark.test_set import Clip
 from voicewell.played_table import Played
-from voicewell.session.bubbles import BubblesChanged, WordAt
+from voicewell.session.bubbles import BubblesChanged, BubblesCorrected, WordAt
 from voicewell.session.transcript import Line
 
 __all__ = ["ClipScore", "WrongBy", "WrongWord", "score"]
@@ -114,7 +114,7 @@ def _first_shown(played: Played, lines: Sequence[Line], language: str) -> dict[W
     texts = {WordAt(line.id, place): word.text for line in lines for place, word in enumerate(line.words)}
     first: dict[WordAt, float] = {}
     for each in played.happened:
-        if isinstance(each.event, BubblesChanged) and each.event.language == language:
+        if isinstance(each.event, BubblesChanged | BubblesCorrected) and each.event.language == language:
             for bubble in each.event.bubbles:
                 for at, text in zip(bubble.words_at, (*bubble.final, *bubble.partial), strict=True):
                     if texts.get(at) == text:

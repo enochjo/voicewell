@@ -1,6 +1,7 @@
 import asyncio
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from typing import override
 
 import httpx2
 from starlette.applications import Starlette
@@ -32,10 +33,9 @@ from voicewell.test_session.test_speaking import (
     names_kept,
     played,
     shown,
+    taps,
     the_host,
 )
-
-MEMORY_MB = 1520
 
 
 class TestEnding:
@@ -47,7 +47,7 @@ class TestEnding:
         front_desk = FakeFrontDesk()
         async with a_session(script, front_desk=front_desk) as session:
             host, guest = await the_host(session, "eng_Latn"), await a_guest(session, "kor_Hang")
-            await host.tap(sound_at(script, "host"))
+            await taps(host, sound_at(script, "host"))
             await session.play_for(9)
             await guest.say(EndSession())
             await session.play_for(1)
@@ -114,7 +114,7 @@ class TestEnding:
             script, front_desk=desk.reached_by_a_session(), translator=answering(translator)
         ) as session:
             host, guest = await the_host(session, "eng_Latn"), await a_guest(session, "kor_Hang")
-            await host.tap(sound_at(script, "host"))
+            await taps(host, sound_at(script, "host"))
             await session.play_for(12)
             desk.fails_to_keep_voices = True
             await host.say(NameVoice(1, "Ann", remember=True))
@@ -135,7 +135,7 @@ class TestEnding:
         punctuator = FakePunctuator(["Can you hear me?"])
         async with a_session(script, punctuator=punctuator) as session:
             host = await the_host(session, "eng_Latn")
-            await host.tap(sound_at(script, "host"))
+            await taps(host, sound_at(script, "host"))
             await session.play_for(4.5)
 
             assert shown(host) == ["Can you hear me"]
@@ -154,7 +154,7 @@ class TestEnding:
         async with a_session(listener, front_desk=front_desk) as session:
             host = await the_host(session, "eng_Latn")
             guest = await a_guest(session, "kor_Hang")
-            await host.tap(sound_at(script, "host"))
+            await taps(host, sound_at(script, "host"))
             await session.play_for(9)
             await guest.say(NameVoice(1, "Ann", remember=True))
 
@@ -258,6 +258,7 @@ class _Line(httpx2.AsyncBaseTransport):
         self._desk = desk
         self._answers = httpx2.ASGITransport(app=desk.web, raise_app_exceptions=False)
 
+    @override
     async def handle_async_request(self, request: httpx2.Request) -> httpx2.Response:
         answer = await self._answers.handle_async_request(request)
         if self._desk.answers_are_lost:
@@ -270,6 +271,6 @@ async def ann_heard_by_the_host(desk: Desk) -> AsyncIterator[tuple[Table, Phone]
     script = [Said("Ann", 1.0, "shall we start", ROOM)]
     async with a_session(script, front_desk=desk.reached_by_a_session()) as session:
         host = await the_host(session)
-        await host.tap(sound_at(script, "host"))
+        await taps(host, sound_at(script, "host"))
         await session.play_for(7)
         yield session, host

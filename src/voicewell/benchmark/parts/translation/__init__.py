@@ -1,11 +1,24 @@
 from collections.abc import Sequence
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 from typing import Final, Protocol
 
 from voicewell.benchmark.machine.remembered import Remembered
 from voicewell.benchmark.parts.metric import number_said
-from voicewell.benchmark.parts.part import Finished, Identity, Metrics, Playing, ToPlay, TranslationDirection
-from voicewell.benchmark.parts.translation.figures import METRICS, TranslationFigures, of_a_condition
+from voicewell.benchmark.parts.part import (
+    Finished,
+    Identity,
+    Metrics,
+    Playing,
+    ReadClause,
+    ToPlay,
+    TranslationDirection,
+)
+from voicewell.benchmark.parts.translation.figures import (
+    METRICS,
+    TranslationFigures,
+    UnestimatedFigures,
+    of_a_condition,
+)
 from voicewell.benchmark.parts.translation.quality_estimator import QualityEstimator
 from voicewell.benchmark.parts.translation.quality_estimator.replay import Replay as RememberedEstimates
 from voicewell.benchmark.parts.translation.reading import ANSWER_SECONDS, READER, played_to, read_in
@@ -37,11 +50,11 @@ class TranslationBenchmark:
     def metrics(self) -> Metrics:
         return translation_metrics(self.direction)
 
-    def playing(self, run: ToPlay) -> Playing[TranslationFigures]:
+    def playing(self, run: ToPlay) -> Playing[UnestimatedFigures, TranslationFigures]:
         kept_replies = Remembered(run.machine.remembered_replies, "replies", key="ask", value="reply", kind=str)
         requests = Replay(self.translator, self.translator.sent, kept_replies)
 
-        def finished(played: list[TranslationFigures]) -> Finished[TranslationFigures]:
+        def finished(played: list[UnestimatedFigures]) -> Finished[TranslationFigures]:
             estimating = RememberedEstimates(self.quality_estimator, run.machine.remembered_estimates)
             made = {
                 "fresh": requests.fresh,
@@ -59,14 +72,14 @@ class TranslationBenchmark:
 
         return Playing(play, requests, finished)
 
-    def figures(self, clip: Clip, played: Played, scored: ClipScore) -> TranslationFigures:
+    def figures(self, clip: Clip, played: Played, scored: ClipScore) -> UnestimatedFigures:
         return read_in(self.direction.target, clip=clip.name, played=played)
 
     def condition(self, clips: Sequence[TranslationFigures]) -> dict[str, object]:
         return of_a_condition(clips)
 
 
-def _estimated(played: list[TranslationFigures], estimating: RememberedEstimates) -> list[TranslationFigures]:
+def _estimated(played: list[UnestimatedFigures], estimating: RememberedEstimates) -> list[TranslationFigures]:
     pairs = [
         pair
         for figures in played
@@ -75,10 +88,12 @@ def _estimated(played: list[TranslationFigures], estimating: RememberedEstimates
     ]
     estimates = iter(estimating.estimates(pairs))
     return [
-        replace(
-            figures,
-            clauses=tuple(
-                replace(clause, first_estimate=next(estimates), final_estimate=next(estimates))
+        TranslationFigures(
+            figures.name,
+            figures.latencies,
+            figures.normalized_erasure,
+            tuple(
+                ReadClause(**vars(clause), first_estimate=next(estimates), final_estimate=next(estimates))
                 for clause in figures.clauses
             ),
         )

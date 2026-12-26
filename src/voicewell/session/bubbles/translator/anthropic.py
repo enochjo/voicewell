@@ -1,4 +1,5 @@
 import logging
+from collections.abc import Callable
 
 import httpx2
 
@@ -8,7 +9,7 @@ from voicewell.shared.desk_link import HaikuUse
 log = logging.getLogger(__name__)
 
 API = "https://api.anthropic.com/v1/messages"
-API_VERSION = "2023-06-01"
+_API_VERSION = "2023-06-01"
 WAIT_SECONDS = 300
 _ASK_AGAIN = frozenset({429, 500, 502, 503, 504, 529})
 _TRIES = 4
@@ -20,20 +21,18 @@ def as_sent(request: dict[str, object], model: str) -> dict[str, object]:
 
 
 class Anthropic:
-    def __init__(
-        self, api_key: str, clock: Clock, model: str, *, transport: httpx2.AsyncBaseTransport | None = None
-    ) -> None:
+    def __init__(self, api_key: str, clock: Clock, model: str, made: Callable[[], httpx2.AsyncBaseTransport]) -> None:
         self._model = model
-        self._headers = {"x-api-key": api_key, "anthropic-version": API_VERSION}
+        self._headers = {"x-api-key": api_key, "anthropic-version": _API_VERSION}
         self._clock = clock
-        self._transport = transport
+        self._made = made
         self.used = HaikuUse(model, 0, 0)
 
     async def asked(self, request: dict[str, object]) -> list[object] | None:
         for tried in range(1, _TRIES + 1):
             try:
                 async with httpx2.AsyncClient(
-                    headers=self._headers, timeout=WAIT_SECONDS, transport=self._transport
+                    headers=self._headers, timeout=WAIT_SECONDS, transport=self._made()
                 ) as client:
                     response = (await client.post(API, json=as_sent(request, self._model))).raise_for_status()
             except httpx2.HTTPError as failed:

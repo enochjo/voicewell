@@ -100,6 +100,7 @@ describe("Joining a session", () => {
       choosing: false,
       micAsks: something,
       problem: null,
+      ready: true,
     });
     expect(invitedOn(open)).toMatchObject({ choosing: true });
     expect(invitedOn(changed)).toMatchObject({ speaks: "English", choosing: false });
@@ -134,8 +135,8 @@ describe("Joining a session", () => {
     const { page } = guestChoosing(["xx-XX"]);
     const chosen = pageAfter(page, { kind: "speaks_chosen", language: "eng_Latn" }).page;
 
-    expect(invitedOn(page)).toMatchObject({ problem: something });
-    expect(invitedOn(chosen)).toMatchObject({ speaks: "English", problem: null });
+    expect(invitedOn(page)).toMatchObject({ problem: something, ready: false });
+    expect(invitedOn(chosen)).toMatchObject({ speaks: "English", problem: null, ready: true });
   });
 
   test("whoever joins without the mic reads the session and sends no sound, and is asked once more before it turns on", () => {

@@ -2,7 +2,6 @@ import { Fragment, type ReactNode, useRef } from "react";
 import { type BubbleShown, feedShown, listeningLine } from "../core/conversation";
 import type { ConversationPart } from "../core/place";
 import { type Arrival, useCameIn } from "../look/hooks/came_in";
-import { usePulsing } from "../look/hooks/pulsing";
 import { FADES_IN, timed } from "../look/motion";
 import { motionTime } from "../look/token_values";
 import { PersonIcon } from "../parts/icons";
@@ -12,6 +11,7 @@ import { useDrawnBefore } from "./hooks/drawn_before";
 import { useTyped } from "./hooks/typed";
 import { useWhileItStands } from "./hooks/while_it_stands";
 import { Message, VoicewellsBubble } from "./message";
+import { pulsing } from "./pulsing";
 import { markedAs } from "./session_parts";
 import "./conversation.css";
 
@@ -30,7 +30,7 @@ export function Conversation({
     <ol className="feed" ref={feed} {...markedAs("conversation")}>
       {listening === null ? null : (
         <li>
-          <VoicewellsBubble rises>{listening}</VoicewellsBubble>
+          <VoicewellsBubble rises={true}>{listening}</VoicewellsBubble>
         </li>
       )}
       {feedShown(conversation).map((item) =>
@@ -103,9 +103,9 @@ function drawnFor(voice: BubbleShown["voice"]): {
   if (voice === null) {
     return { whose: "unidentified", look: "" };
   }
-  return voice.letter === null
+  return voice.named === null
     ? { whose: "unidentified", look: "unnamed" }
-    : { whose: "named", look: `speaker-${voice.colour}` };
+    : { whose: "named", look: `speaker-${voice.named.colour}` };
 }
 
 function VoicesCircle({
@@ -124,10 +124,10 @@ function VoicesCircle({
   }
   return (
     <Circle
-      key={voice.letter ?? "unnamed"}
+      key={voice.named?.letter ?? "unnamed"}
       names={circleTapped === null ? null : { name: voice.name, tapped: () => circleTapped(id) }}
     >
-      {voice.letter ?? "?"}
+      {voice.named?.letter ?? "?"}
     </Circle>
   );
 }
@@ -170,11 +170,11 @@ function Corrected({ children }: { readonly children: ReactNode }) {
   );
 }
 
-const PULSES = timed("--motion-cue", "gently");
+const pulses = pulsing("var(--cue-dim)", timed("--motion-cue", "gently"));
 
 function SpeakingCue({ children }: { readonly children: ReactNode }) {
   const cue = useRef<HTMLSpanElement>(null);
-  usePulsing(cue, "var(--cue-dim)", PULSES, true);
+  useWhileItStands(pulses, cue, true);
   return (
     <span className="speaking-cue" ref={cue}>
       {children}

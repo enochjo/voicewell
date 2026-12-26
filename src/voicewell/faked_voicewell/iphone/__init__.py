@@ -22,19 +22,19 @@ from voicewell.shared.settings import read_settings
 
 __all__ = ["SHOWS_WITHIN", "FromTheTab", "IPhone", "on_the_iphone"]
 
-NAME = "Voicewell slim"
+_NAME = "Voicewell slim"
 START = Path(__file__).with_name("start.sh")
-TURN = Path("/tmp/voicewell-iphone")
+_TURN = Path("/tmp/voicewell-iphone")
 STARTING = Path("/tmp/voicewell-iphone-starting")
-FINGER = Path("/tmp/voicewell-finger")
-PORT = 47123
-TAKES_BYTES = 3_500_000_000
-NO_PRESSURE = 1
-LOOKS_AGAIN_AFTER = 1
-ANSWERS_WITHIN = 1
-STARTS_WITHIN = 120
+_FINGER = Path("/tmp/voicewell-finger")
+_PORT = 47123
+_TAKES_BYTES = 3_500_000_000
+_NO_PRESSURE = 1
+_LOOKS_AGAIN_AFTER = 1
+_ANSWERS_WITHIN = 1
+_STARTS_WITHIN = 120
 SHOWS_WITHIN = 20
-STILL_WITHIN = 1.5
+_STILL_WITHIN = 1.5
 
 type FromTheTab = Literal["far-from", "near", "beside"]
 
@@ -84,11 +84,11 @@ class IPhone:
         await self._does("see", what=words, within=within)
 
     async def pictured(self, file: Path) -> None:
-        await self._does("picture", what=await asyncio.to_thread(_room_for, file), within=STILL_WITHIN)
+        await self._does("picture", what=await asyncio.to_thread(_room_for, file), within=_STILL_WITHIN)
 
     async def _does(self, does: str, *, what: str, within: float = SHOWS_WITHIN) -> None:
         self._finger.asks.put_nowait({"does": does, "what": what, "within": within})
-        if screen := await asyncio.wait_for(self._finger.said.get(), within + STARTS_WITHIN):
+        if screen := await asyncio.wait_for(self._finger.said.get(), within + _STARTS_WITHIN):
             says = dict.fromkeys(re.findall(r"label: '(.*?)'(?:,|$)", screen, re.MULTILINE))
             raise NotOnTheScreen("\n  ".join([f'Can\'t {does} "{what}". The screen has:', *says]))
 
@@ -123,12 +123,12 @@ async def _finger_on(one: _Simulated) -> AsyncIterator[_Finger]:
     async with AsyncExitStack() as stack:
         finger = _Finger()
         try:
-            await stack.enter_async_context(finger.at(one.port, asks_at, ANSWERS_WITHIN))
+            await stack.enter_async_context(finger.at(one.port, asks_at, _ANSWERS_WITHIN))
         except TimeoutError:
             await _run(str(START), str(one.finger), f"http://127.0.0.1:{one.port}{asks_at}", one.udid)
             finger = _Finger()
             try:
-                await stack.enter_async_context(finger.at(one.port, asks_at, STARTS_WITHIN))
+                await stack.enter_async_context(finger.at(one.port, asks_at, _STARTS_WITHIN))
             except TimeoutError:
                 print((one.finger / "log").read_text()[-3000:], file=sys.stderr)
                 raise
@@ -168,7 +168,7 @@ async def _taken(at_once: int, waits_for: Callable[[str], None]) -> tuple[_Simul
                     return one, turn.pop_all()
                 what = f'an iPhone in use, or for the memory to start "{one.name}" beside it'
         waits_for(what)
-        await asyncio.sleep(LOOKS_AGAIN_AFTER)
+        await asyncio.sleep(_LOOKS_AGAIN_AFTER)
 
 
 async def _starts(one: _Simulated, *, beside_another: bool) -> bool:
@@ -183,7 +183,7 @@ async def _slimmed(at_once: int) -> list[_Simulated]:
     devices = await _made()
     slimmed = []
     for number in range(1, at_once + 1):
-        name, suffix = (NAME, "") if number == 1 else (f"{NAME} {number}", f"-{number}")
+        name, suffix = (_NAME, "") if number == 1 else (f"{_NAME} {number}", f"-{number}")
         if name not in devices:
             raise SystemExit(
                 f'There is no simulated iPhone named "{name}" here. On a Mac with Xcode, make it with:\n'
@@ -192,8 +192,8 @@ async def _slimmed(at_once: int) -> list[_Simulated]:
                 "Anywhere else, leave its pictures to the owner, as docs/agents/pull-requests.md says."
             )
         udid, booted = devices[name]["udid"], devices[name]["state"] == "Booted"
-        turn, finger = (path.with_name(path.name + suffix) for path in (TURN, FINGER))
-        slimmed.append(_Simulated(name, udid, booted, turn, finger, PORT + number - 1))
+        turn, finger = (path.with_name(path.name + suffix) for path in (_TURN, _FINGER))
+        slimmed.append(_Simulated(name, udid, booted, turn, finger, _PORT + number - 1))
     return slimmed
 
 
@@ -212,7 +212,7 @@ async def _made() -> dict[str, dict[str, str]]:
 async def _has_memory_for_another() -> bool:
     asked = ("kern.memorystatus_vm_pressure_level", "kern.memorystatus_level", "hw.memsize")
     pressure, free_percent, size = map(int, (await _run("sysctl", "-n", *asked)).split())
-    return pressure == NO_PRESSURE and size * free_percent // 100 >= TAKES_BYTES
+    return pressure == _NO_PRESSURE and size * free_percent // 100 >= _TAKES_BYTES
 
 
 @asynccontextmanager

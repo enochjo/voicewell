@@ -1,9 +1,10 @@
 import { type Ref, type RefObject, useRef } from "react";
 import { useChanged } from "../look/hooks/changed";
 import { timed } from "../look/motion";
+import { usePage } from "../world/page_given";
 import "./veil.css";
 
-const DIMS = timed("--motion-fold", "gently");
+const DIMS = timed("--motion-slide", "gently");
 const PERCENT = 100;
 
 export interface Dimming {
@@ -30,22 +31,15 @@ export function useDimming(shows: boolean): Dimming {
   };
 }
 
-export function Veil({
-  shows,
-  tapped,
-  veil,
-}: {
-  readonly shows: boolean;
-  readonly tapped: () => void;
-  readonly veil: Ref<HTMLButtonElement>;
-}) {
+export function Veil({ shows, veil }: { readonly shows: boolean; readonly veil: Ref<HTMLButtonElement> }) {
+  const { happened } = usePage();
   return (
     <button
       type="button"
       className={shows ? "veil shows" : "veil"}
       aria-label="Close"
       inert={!shows}
-      onClick={tapped}
+      onClick={() => happened({ kind: "veil_tapped" })}
       ref={veil}
     />
   );

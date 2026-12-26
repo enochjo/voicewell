@@ -99,7 +99,10 @@ export interface Naming {
   readonly remember: boolean;
 }
 
-type JustCorrected = { readonly correction: number; readonly change: BubbleChange };
+interface JustCorrected {
+  readonly correction: number;
+  readonly change: BubbleChange;
+}
 
 export type BubbleChange =
   | { readonly kind: "voice" }

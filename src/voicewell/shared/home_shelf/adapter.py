@@ -1,9 +1,9 @@
 from datetime import datetime
+from typing import override
 
 import boto3
 
 TIGRIS = "https://fly.storage.tigris.dev"
-BENCHMARK_FOLDER = "benchmark/"
 
 
 class TigrisHomeShelf:
@@ -15,6 +15,7 @@ class TigrisHomeShelf:
             "s3", endpoint_url=TIGRIS, region_name="auto", aws_access_key_id=key_id, aws_secret_access_key=secret
         )
 
+    @override
     def __reduce__(self) -> tuple[type["TigrisHomeShelf"], tuple[str, str, str, str]]:
         return TigrisHomeShelf, (self._bucket, self._folder, *self._credentials)
 

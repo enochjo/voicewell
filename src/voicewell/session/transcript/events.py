@@ -119,7 +119,7 @@ class WordsTaken:
 class LineHeard:
     line: int
     final: tuple[Word, ...]
-    provisional: tuple[Word, ...]
+    partial: tuple[Word, ...]
     text: tuple[str, ...]
 
 

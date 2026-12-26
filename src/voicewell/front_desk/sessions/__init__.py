@@ -26,7 +26,7 @@ __all__ = [
     "YourSession",
 ]
 
-FIRST_CAP = 5
+_FIRST_CAP = 5
 
 
 @dataclass(frozen=True)
@@ -190,13 +190,14 @@ class Sessions:
         if kept is None:
             return None
         session, logged = kept
-        assert not isinstance(session.stage, Renting) and session.stage.cost is not None, "only a GPU rented logs"
+        assert not isinstance(session.stage, Renting), "only a GPU rented logs"
+        assert session.stage.cost is not None, "only a GPU rented logs"
         return FailedStart(session.number, session.group.name, session.stage.cost.card, session.started_at, logged)
 
     @property
     def cap(self) -> int:
         kept = self._database.read("SELECT cap FROM session_cap")
-        return kept[0]["cap"] if kept else FIRST_CAP
+        return kept[0]["cap"] if kept else _FIRST_CAP
 
     @cap.setter
     def cap(self, cap: int) -> None:

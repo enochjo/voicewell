@@ -3,13 +3,13 @@ import contextlib
 import dataclasses
 from collections.abc import AsyncIterator, Callable, Coroutine, Mapping
 from dataclasses import dataclass
-from datetime import timedelta
 
 from starlette.applications import Starlette
 
+from voicewell.gpus import ENDS_ITSELF_AFTER
 from voicewell.played_table.phone import Mic, NotLetIn, Phone, Received, SimulatedPhone
 from voicewell.session import HowPlayed, Outside, Session, SessionEvent
-from voicewell.session.bubbles.translator import MeteredTranslator, ToTranslate, Translation
+from voicewell.session.bubbles.translator import MeteredTranslator, ToTranslate, Translation, Translator
 from voicewell.session.transcript import Line, TranscriptChange
 from voicewell.shared.clock.stepped import SteppedClock
 from voicewell.shared.desk_link import HaikuUse, SessionOrder
@@ -17,6 +17,7 @@ from voicewell.shared.desk_link import HaikuUse, SessionOrder
 __all__ = [
     "AnsweredAfter",
     "Happened",
+    "MeteredAnsweredAfter",
     "Mic",
     "NotLetIn",
     "Phone",
@@ -128,11 +129,15 @@ async def table(outside: Callable[[SteppedClock], Outside], how: HowPlayed) -> A
             finally:
                 start.cancel_all()
     except BaseExceptionGroup as failed:
-        raise failed.exceptions[0] from None
+        match failed.exceptions:
+            case (alone,):
+                raise alone from None
+            case _:
+                raise
 
 
 def an_order(clock: SteppedClock) -> SessionOrder:
-    end_by = clock.now() + timedelta(minutes=115)
+    end_by = clock.now() + ENDS_ITSELF_AFTER
     return SessionOrder("session-secret", "https://front-desk.played", "host-key", "guest-key", end_by, "", "")
 
 
@@ -152,14 +157,20 @@ class _Starting:
 
 
 class AnsweredAfter:
-    def __init__(self, seconds: float, translator: MeteredTranslator, clock: SteppedClock) -> None:
+    def __init__(self, seconds: float, translator: Translator, clock: SteppedClock) -> None:
         self._seconds = seconds
         self._translator = translator
         self._clock = clock
 
-    @property
-    def used(self) -> HaikuUse:
-        return self._translator.used
-
     async def translate(self, request: ToTranslate) -> Translation | None:
         return await self._clock.done_after(self._seconds, self._translator.translate(request))
+
+
+class MeteredAnsweredAfter(AnsweredAfter):
+    def __init__(self, seconds: float, translator: MeteredTranslator, clock: SteppedClock) -> None:
+        super().__init__(seconds, translator, clock)
+        self._metered = translator
+
+    @property
+    def used(self) -> HaikuUse:
+        return self._metered.used

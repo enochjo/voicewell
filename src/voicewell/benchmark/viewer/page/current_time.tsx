@@ -1,17 +1,10 @@
 import { type CurrentTimeShown, INSIDE_NEAR } from "./clip_shown";
 import { useScrollToLit } from "./hooks/scrolling";
-import { BAD, ENTRY, GOOD, INK, PANEL, STILL } from "./looks";
+import { BAD, ENTRY, GOOD, INK, LANE_LOOK, PANEL, STILL } from "./looks";
 import { SaidWords, VoiceChip } from "./said";
 import { clock } from "./session_clock";
-import type { Lane } from "./viewer_file";
 
 const LIT = { background: "#fff3c4", outline: `2px solid ${INK}`, borderRadius: 4 } as const;
-const LANE_LOOK: Readonly<Record<Lane, { readonly name: string; readonly colour: string }>> = {
-  Hearing: { name: "Heard", colour: "#2b7bd6" },
-  "Who said it": { name: "Who said it", colour: "#8e44ad" },
-  Lines: { name: "Saved", colour: "#1e9e5a" },
-  Translation: { name: "Translation", colour: "#d68a00" },
-};
 
 export function CurrentTimePanel({
   panel,
@@ -67,7 +60,7 @@ export function CurrentTimePanel({
             }}
           >
             <b style={{ color: colourOf(speaker) }}>{speaker} </b>
-            <SaidWords words={words} instead />
+            <SaidWords words={words} instead={true} />
           </div>
         ))}
         {part("Just shown on the phone")}

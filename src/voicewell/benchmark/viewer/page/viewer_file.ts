@@ -1,4 +1,4 @@
-// Generated from voicewell.benchmark.viewer by `uv run python scripts/checks/viewer_file_types.py write`.
+// Generated from voicewell.benchmark.viewer by `scripts/check write`.
 // Not edited by hand: scripts/check fails when this differs from what that generates.
 
 /** @public */
@@ -317,8 +317,8 @@ export interface ReadClause {
   readonly to_s: number;
   readonly shown_at: number;
   readonly latency_s: number;
-  readonly first_estimate: number | null;
-  readonly final_estimate: number | null;
+  readonly first_estimate: number;
+  readonly final_estimate: number;
 }
 
 /** @public */

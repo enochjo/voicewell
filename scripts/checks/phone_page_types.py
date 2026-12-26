@@ -1,5 +1,7 @@
-from generated import ROOT, keep_generated, typescript_file
+from checkout import ROOT
+from generated import keep_generated, typescript_file
 
+from voicewell.front_desk.sessions.kept import FIRST_START_SECONDS
 from voicewell.front_desk.website.asks import ASKS, KEY_BYTES
 from voicewell.session.phones.messages import (
     AUDIO_PATH,
@@ -12,7 +14,7 @@ from voicewell.session.phones.messages import (
 from voicewell.shared.languages import LANGUAGES, READABLE
 from voicewell.shared.wire import kind_of, typescript
 
-WORLD = ROOT / "phone_page/page/src/world"
+_WORLD = ROOT / "phone_page/page/src/world"
 
 if __name__ == "__main__":
     asks = {kind_of(ask.asked): {"path": ask.path, "asked": ask.asked, "answers": ask.answers} for ask in ASKS}
@@ -26,10 +28,11 @@ if __name__ == "__main__":
     }
     keep_generated(
         {
-            WORLD / "front_desk_asks.ts": typescript_file(
-                typescript({"asks": asks, "keyBytes": KEY_BYTES}), module="voicewell.front_desk.website.asks"
+            _WORLD / "front_desk_asks.ts": typescript_file(
+                typescript({"asks": asks, "keyBytes": KEY_BYTES, "firstStartSeconds": FIRST_START_SECONDS}),
+                module="voicewell.front_desk",
             ),
-            WORLD / "session_messages.ts": typescript_file(
+            _WORLD / "session_messages.ts": typescript_file(
                 typescript(session, [FromPhone, FromRecorder]), module="voicewell.session.phones.messages"
             ),
         }
