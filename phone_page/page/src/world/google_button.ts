@@ -5,7 +5,7 @@ export function googleButtonShown(
   failed: () => void,
 ): () => void {
   let wanted = true;
-  void loadGoogle().then(
+  loadGoogle().then(
     ({ accounts: { id } }) => {
       id.initialize({ client_id: clientId, callback: ({ credential }) => signedIn(credential) });
       if (wanted) {

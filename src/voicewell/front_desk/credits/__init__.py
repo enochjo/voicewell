@@ -11,6 +11,7 @@ from voicewell.front_desk.credits.stripe import Stripe
 from voicewell.front_desk.credits.tabs import Receipt, Tabs
 from voicewell.front_desk.database import AccountId, Database
 from voicewell.shared.clock import Clock
+from voicewell.shared.tasks import first_done, started
 
 __all__ = ["BuyOffer", "Credits", "Statement", "dollars"]
 
@@ -62,7 +63,7 @@ class Credits:
 
     @asynccontextmanager
     async def running(self) -> AsyncIterator[None]:
-        refunding = asyncio.create_task(self._refunding())
+        refunding = started(self._refunding())
         try:
             yield
         finally:
@@ -71,21 +72,19 @@ class Credits:
     async def _refunding(self) -> None:
         while True:
             self._refund_taken.clear()
-            for refund in self._ledger.refunds_taken():
-                try:
-                    await self._stripe.refund(refund.payment, refund.cents, refund.key)
-                    self._ledger.refund_made(refund.key)
-                except Exception:
-                    log.exception("Stripe didn't say %s was made; it is asked again", refund.key)
-            wakes = [
-                asyncio.ensure_future(self._refund_taken.wait()),
-                asyncio.ensure_future(self._clock.sleep(_REFUND_AGAIN_EVERY.total_seconds())),
-            ]
             try:
-                await asyncio.wait(wakes, return_when=asyncio.FIRST_COMPLETED)
-            finally:
-                for wake in wakes:
-                    wake.cancel()
+                await self._refund_all_taken()
+            except Exception:
+                log.exception("The refunds to make couldn't be read; they are read again")
+            await first_done(self._refund_taken.wait(), self._clock.sleep(_REFUND_AGAIN_EVERY.total_seconds()))
+
+    async def _refund_all_taken(self) -> None:
+        for refund in self._ledger.refunds_taken():
+            try:
+                await self._stripe.refund(refund.payment, refund.cents, refund.key)
+                self._ledger.refund_made(refund.key)
+            except Exception:
+                log.exception("Stripe didn't say %s was made; it is asked again", refund.key)
 
     def statement(self, account: AccountId) -> Statement:
         held = self._ledger.held(account)
@@ -118,7 +117,7 @@ class Credits:
         if payment is None:
             return
         with self._database.changing():
-            self._ledger.add_purchase(payment, _cut(payment.paid_cents, payment.fee_cents))
+            self._ledger.add_purchase(payment, _cut(payment.paid_cents, fee_cents=payment.fee_cents))
             if payment.account in self.closed():
                 self._take_to_refund(payment.account)
 
@@ -154,9 +153,9 @@ def _buy_offers() -> tuple[BuyOffer, ...]:
     offers = []
     for paid in _BUY_AMOUNTS:
         fee = int((paid * _STANDARD_FEE_SHARE).quantize(Decimal(1), ROUND_HALF_UP)) + _STANDARD_FEE_CENTS
-        offers.append(BuyOffer(f"${paid // 100}", dollars(paid - fee - _cut(paid, fee))))
+        offers.append(BuyOffer(f"${paid // 100}", dollars(paid - fee - _cut(paid, fee_cents=fee))))
     return tuple(offers)
 
 
-def _cut(paid_cents: int, fee_cents: int) -> int:
+def _cut(paid_cents: int, *, fee_cents: int) -> int:
     return int((_CUT_SHARE * (paid_cents - fee_cents)).quantize(Decimal(1), ROUND_HALF_DOWN))

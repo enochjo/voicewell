@@ -32,8 +32,8 @@ async def test_the_owner_sees_and_ends_sessions_and_sets_how_many_there_may_be(v
     assert "Session 2" in second and "sam@voicewell.test" in second
     v.owner_runs("end", "2")
     assert v.owner_runs("sessions").splitlines() == [cap, first]
-    await v.until(3, 15)
-    assert v.sessions[1].told_to_end_at == at(3, 10)
+    await v.until(3, seconds=15)
+    assert v.sessions[1].told_to_end_at == at(3, seconds=10)
     assert v.sessions[0].told_to_end_at is None
     assert (await sam.account()).credits == "$4.97"
     with pytest.raises(SystemExit):
@@ -45,13 +45,13 @@ async def test_the_owner_can_read_why_a_start_crashed_after_runpod_deleted_its_g
     host = await v.host()
     v.ready_in = NEVER
     await host.starts(FIRST)
-    await v.until(1, 30)
+    await v.until(1, seconds=30)
     v.runpod.exits(v.runpod.gpus[0])
     await v.until(5)
     assert isinstance(await host.follows(FIRST), StartFailed)
     v.ready_in = 90
     await host.starts(SECOND)
-    await v.until(6, 15)
+    await v.until(6, seconds=15)
     assert "gpu-2 is up" in v.owner_runs("log")
     await v.until(8)
     assert isinstance(await host.follows(SECOND), Ready)
@@ -123,7 +123,7 @@ async def test_what_was_under_way_as_the_disk_was_lost_still_comes_to_its_end(
     last_copy = dict(v.shelf.files)
     await sam.starts(SECOND)
     await ann.refunds()
-    await v.until(5, 30)
+    await v.until(5, seconds=30)
     assert (len(v.runpod.still_rented), v.stripe.refunds) == (2, {"pi_1": [847]})
     await v.closes()
     v.shelf.files = last_copy

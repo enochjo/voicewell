@@ -53,6 +53,6 @@ class RunResults:
     def of_condition(self, name: str) -> Scores:
         return next((condition.scores for condition in self.conditions if condition.name == name), {})
 
-    def of_clip(self, condition: str, name: str) -> Scores:
+    def of_clip(self, condition: str, *, name: str) -> Scores:
         clips = (clip for each in self.conditions if each.name == condition for clip in each.clips)
         return next((clip.scores for clip in clips if clip.name == name), {})

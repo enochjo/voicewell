@@ -27,10 +27,10 @@ if __name__ == "__main__":
     keep_generated(
         {
             WORLD / "front_desk_asks.ts": typescript_file(
-                typescript({"asks": asks, "keyBytes": KEY_BYTES}), "voicewell.front_desk.website.asks"
+                typescript({"asks": asks, "keyBytes": KEY_BYTES}), module="voicewell.front_desk.website.asks"
             ),
             WORLD / "session_messages.ts": typescript_file(
-                typescript(session, [FromPhone, FromRecorder]), "voicewell.session.phones.messages"
+                typescript(session, [FromPhone, FromRecorder]), module="voicewell.session.phones.messages"
             ),
         }
     )

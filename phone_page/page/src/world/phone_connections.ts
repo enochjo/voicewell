@@ -67,7 +67,7 @@ export function phoneConnections(happened: Happened): PhoneConnections {
       const close = () => lettingGo.abort();
       const opening: Held = { socket: null, close };
       hold(connection, opening);
-      void openRecorder(effect, lettingGo).then(
+      openRecorder(effect, lettingGo).then(
         whileHeld(connection, opening, (open) => {
           const its = { socket: open.socket, close };
           hold(connection, its);
@@ -82,7 +82,10 @@ export function phoneConnections(happened: Happened): PhoneConnections {
             open,
             whileHeld(connection, its, (samples) => happened({ kind: "mic_heard", samples })),
           );
-          void stoppedByPhone(open).then(whileHeld(connection, its, () => happened({ kind: "recorder_stopped" })));
+          onceStoppedByPhone(
+            open,
+            whileHeld<void>(connection, its, () => happened({ kind: "recorder_stopped" })),
+          );
         }),
         whileHeld(connection, opening, (failure) => {
           held.delete(connection);
@@ -118,20 +121,20 @@ function heardWith({ mic, audio, recorder }: OpenRecorder, then: (samples: Float
   recorder.connect(audio.destination);
 }
 
-function stoppedByPhone({ mic, audio }: OpenRecorder): Promise<void> {
-  return new Promise((stops) => {
-    const tracks = mic.getAudioTracks();
-    const looked = () => {
-      if (audio.state !== "running" || tracks.some(({ readyState }) => readyState === "ended")) {
-        stops();
-      }
-    };
-    audio.addEventListener("statechange", looked);
-    for (const track of tracks) {
-      track.addEventListener("ended", looked);
+function onceStoppedByPhone({ mic, audio }: OpenRecorder, then: () => void): void {
+  const tracks = mic.getAudioTracks();
+  let isStopped = false;
+  const looked = () => {
+    if (!isStopped && (audio.state !== "running" || tracks.some(({ readyState }) => readyState === "ended"))) {
+      isStopped = true;
+      then();
     }
-    looked();
-  });
+  };
+  audio.addEventListener("statechange", looked);
+  for (const track of tracks) {
+    track.addEventListener("ended", looked);
+  }
+  looked();
 }
 
 function stopped(mic: MediaStream): void {
@@ -164,7 +167,7 @@ async function openRecorder(
   let socket: WebSocket | null = null;
   signal.addEventListener("abort", () => {
     stopped(mic);
-    void audio?.close();
+    audio?.close().catch((refused) => console.warn("The page's audio didn't close", refused));
     socket?.close();
   });
   const unlessLetGo = <Opened>(opening: Promise<Opened>) =>

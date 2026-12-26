@@ -39,10 +39,10 @@ class Moved:
     _local: LocalSpeaker
     _kept: tuple[LocalSpeaker, ...]
 
-    def took(self, phone: str, start: float, end: float) -> bool:
+    def took(self, phone: str, start: float, *, end: float) -> bool:
         everyone = (self._local, *self._kept)
         theirs = [one for one in everyone if one.phone == phone] or everyone
-        return max(theirs, key=lambda one: _nearness(one, start, end)) is self._local
+        return max(theirs, key=lambda one: _nearness(one, start, end=end)) is self._local
 
 
 class WhoSaidIt:
@@ -95,19 +95,21 @@ class WhoSaidIt:
             for local in self._phones[phone].speakers.values():
                 self._watcher.saw(TurnFound(local.phone, local.speaker, *local.stretches[-1]))
 
-    def voice_of(self, phone: str, start: float, end: float) -> int | None:
-        likeliest = self._phones[phone].speaker_of(start, end)
+    def voice_of(self, phone: str, start: float, *, end: float) -> int | None:
+        likeliest = self._phones[phone].speaker_of(start, end=end)
         return None if likeliest is None else likeliest[0].voice
 
     def tell_whose(self, word: HeardWord) -> None:
-        likeliest = self._phones[word.phone].speaker_of(word.start, word.end)
+        likeliest = self._phones[word.phone].speaker_of(word.start, end=word.end)
         assert likeliest is not None, "a word picked is a voice's"
         local, chance = likeliest
         self._watcher.saw(WordGiven(word, local.speaker, chance))
 
-    def talking(self, phone: str, start: float, end: float) -> list[tuple[int, float]]:
+    def talking(self, phone: str, start: float, *, end: float) -> list[tuple[int, float]]:
         return [
-            (local.voice, since) for local, since in self._phones[phone].talking(start, end) if local.voice is not None
+            (local.voice, since)
+            for local, since in self._phones[phone].talking(start, end=end)
+            if local.voice is not None
         ]
 
     def number(self, voice: int) -> int:
@@ -119,7 +121,7 @@ class WhoSaidIt:
     def name(self, number: int, name: str, *, remember: bool) -> None:
         for voice in [one for one, its in self._numbers.items() if its == number and one in self._voices]:
             for merged, into in self._voices.name(voice, name, remember=remember):
-                self._merged(merged, into, None)
+                self._merged(merged, into=into, left_by=None)
 
     def changed_elsewhere(self, voice_id: str, voice: EnrolledVoice | None) -> None:
         self._voices.changed_elsewhere(voice_id, voice)
@@ -152,12 +154,12 @@ class WhoSaidIt:
         if was in self._voices:
             self._follow(Moved(was, answer.voice, local, self._voices.locals_of(was)))
         else:
-            self._merged(was, answer.voice, LeftBy(local.phone, local.speaker))
+            self._merged(was, into=answer.voice, left_by=LeftBy(local.phone, local.speaker))
         if self._watcher.keeps:
             forgotten = len(local.stretches) - len(local.remembered)
             self._tell_given(local, local.stretches[forgotten : self._told_given.get(local, 0)])
 
-    def _merged(self, merged: int, into: int, left_by: LeftBy | None) -> None:
+    def _merged(self, merged: int, *, into: int, left_by: LeftBy | None) -> None:
         told = VoicesMerged(self._called(merged), self._called(into), left_by)
         was, now = self._numbers.get(merged), self._numbers.get(into)
         if was is not None and now is None:
@@ -188,7 +190,7 @@ def _asked(local: LocalSpeaker) -> LocalSpeakerAsked:
     return LocalSpeakerAsked(local.phone, local.speaker, start, end, tuple(pooled.summed.tolist()), pooled.seconds)
 
 
-def _nearness(local: LocalSpeaker, start: float, end: float) -> tuple[float, float]:
+def _nearness(local: LocalSpeaker, start: float, *, end: float) -> tuple[float, float]:
     covered = sum(max(0.0, min(end, to) - max(start, since)) for since, to in local.stretches)
     nearest = min(max(since - end, start - to, 0.0) for since, to in local.stretches)
     return covered, -nearest

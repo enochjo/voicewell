@@ -11,7 +11,7 @@ if __name__ == "__main__":
     keep_generated(
         {
             ROOT / "src/voicewell/benchmark/viewer/page/viewer_file.ts": typescript_file(
-                typescript({"errorKinds": kinds}, [ViewerRun]), "voicewell.benchmark.viewer"
+                typescript({"errorKinds": kinds}, [ViewerRun]), module="voicewell.benchmark.viewer"
             )
         }
     )

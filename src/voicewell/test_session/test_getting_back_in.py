@@ -32,7 +32,7 @@ class TestGettingBackIn:
         front_desk = FakeFrontDesk()
         async with a_session(front_desk=front_desk) as session:
             with pytest.raises(NotLetIn):
-                await session.arrive("stranger", "a key of another session")
+                await session.arrive("stranger", key="a key of another session")
             host, guest = await the_host(session), await a_guest(session)
             await host.leave()
             front_desk.orders = Orders(credits_low=True, end=False)

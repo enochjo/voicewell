@@ -47,7 +47,11 @@ def training_examples(clips: Sequence[Clip], transcripts: Transcripts, config: C
     async def of(name: str, _: Translator) -> TrainingExamples:
         return _examples_of(by_name[name], await transcripts.of(by_name[name], config))
 
-    return tuple(played_in_parallel(list(by_name), config.how_a_run_plays.players, 1, NothingTranslated(), of))
+    return tuple(
+        played_in_parallel(
+            list(by_name), config.how_a_run_plays.players, each_at_once=1, translator=NothingTranslated(), play=of
+        )
+    )
 
 
 def _examples_of(clip: Clip, told: Sequence[Happened]) -> TrainingExamples:

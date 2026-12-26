@@ -47,7 +47,7 @@ class Check:
 
     def _session(self, session: MadeUpSession, gpu: FakeGpu, receipt: Receipt | None) -> None:
         assert session.started_at is not None
-        renting_failed = bool(self._luck.out_between(session.started_at, gpu.rented_at + 5 * MINUTE))
+        renting_failed = bool(self._luck.out_between(session.started_at, until=gpu.rented_at + 5 * MINUTE))
         if receipt is None or not receipt.out_of_credits:
             self._ended_for_no_reason(session, gpu, renting_failed=renting_failed)
         self._gone_in_time(session, gpu)
@@ -70,7 +70,8 @@ class Check:
         if not ends or gpu.ended_at is None:
             return
         out = [
-            min(end, gpu.ended_at) - start + MINUTE for start, end in self._luck.out_between(min(ends), gpu.ended_at)
+            min(end, gpu.ended_at) - start + MINUTE
+            for start, end in self._luck.out_between(min(ends), until=gpu.ended_at)
         ]
         gone_within = GONE_WITHIN + (timedelta(hours=1) if self._luck.rents_unsaid else timedelta(0))
         if gpu.ended_at > min(ends) + gone_within + sum(out, timedelta(0)):

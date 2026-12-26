@@ -75,7 +75,7 @@ class Groups:
         rows = self._database.read("SELECT account FROM members WHERE group_id = ? ORDER BY account", group)
         return tuple(row["account"] for row in rows)
 
-    def remove(self, group: GroupId, member: AccountId, by: AccountId, *, group_may_go: bool) -> None:
+    def remove(self, group: GroupId, member: AccountId, *, by: AccountId, group_may_go: bool) -> None:
         with self._database.changing() as tables:
             members = self.members(group)
             if by in members and (group_may_go or members != (member,)):

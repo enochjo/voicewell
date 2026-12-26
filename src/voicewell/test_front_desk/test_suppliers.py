@@ -376,7 +376,7 @@ def test_only_runpods_words_that_none_is_free_move_a_start_on_to_the_next_card(
         await v.opens()
         host = await signed_in_with_credits(v)
         await host.starts(FIRST)
-        await v.until(0, 30)
+        await v.until(0, seconds=30)
         for gpu in suppliers.gpus:
             gpu["status"] = "ERROR"
         await v.until(6)

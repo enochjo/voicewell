@@ -46,7 +46,7 @@ class Anthropic:
                 answered: dict[str, object] = response.json()
                 usage = answered["usage"]
                 assert isinstance(usage, dict), f"Anthropic says {usage} was used"
-                self.used = self.used.and_more(usage["input_tokens"], usage["output_tokens"])
+                self.used = self.used.and_more(usage["input_tokens"], output_tokens=usage["output_tokens"])
                 if answered["stop_reason"] == "max_tokens":
                     log.warning("Haiku's answer was cut short at %s tokens", request["max_tokens"])
                     return None

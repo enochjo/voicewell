@@ -143,7 +143,9 @@ class _Renting:
 def main() -> None:
     log_to_output(logging.WARNING)
     home, folder = read_settings(os.environ, HomeShelfSettings, _BenchmarkFolderPath)
-    shelf = TigrisHomeShelf(home.tigris_home_bucket, BENCHMARK_FOLDER, home.tigris_home_key_id, home.tigris_home_secret)
+    shelf = TigrisHomeShelf(
+        home.tigris_home_bucket, folder=BENCHMARK_FOLDER, key_id=home.tigris_home_key_id, secret=home.tigris_home_secret
+    )
     clock = SystemClock()
 
     def translator(entries: TranslationSection) -> HaikuTranslator:

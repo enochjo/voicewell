@@ -100,7 +100,7 @@ class Table:
         received = {name: tuple(phone.received) for name, phone in self._phones.items()}
         return Played(tuple(self._watching.happened), received)
 
-    async def arrive(self, name: str, key: str, simulated: SimulatedPhone = _USUAL_PHONE) -> Phone:
+    async def arrive(self, name: str, *, key: str, simulated: SimulatedPhone = _USUAL_PHONE) -> Phone:
         assert name not in self._phones, f"a Phone named {name} has arrived already"
         phone = Phone(name, simulated, self._web, self._clock, self._start)
         await phone.arrive(key)

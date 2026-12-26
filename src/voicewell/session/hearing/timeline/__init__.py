@@ -55,10 +55,10 @@ class Timeline:
         self._clock_match = ClockMatch()
         self._phones: dict[str, _TimedPhone] = {}
 
-    def tapped(self, phone: str, rate: int, own_clock: float, at: float) -> None:
+    def tapped(self, phone: str, rate: int, own_clock: float, *, at: float) -> None:
         timed = _TimedPhone(_Converter(rate))
         self._phones[phone] = timed
-        self._clock_match.tapped(phone, timed.audio, at, own_clock)
+        self._clock_match.tapped(phone, timed.audio, at, tapped_at=own_clock)
         self._start_hearing_placed()
 
     def heard(self, phone: str, samples: array[int], at: float) -> None:
@@ -69,8 +69,8 @@ class Timeline:
     def timing_check(self, phone: str, at: float) -> int | None:
         return self._clock_match.timing_check(phone, at)
 
-    def answered(self, phone: str, number: int, own_clock: float, at: float) -> None:
-        self._clock_match.answered(phone, number, own_clock, at)
+    def answered(self, phone: str, number: int, own_clock: float, *, at: float) -> None:
+        self._clock_match.answered(phone, number, own_clock, at=at)
         self._start_hearing_placed()
 
     def left(self, phone: str, at: float) -> None:
@@ -118,7 +118,7 @@ class Timeline:
         start = max(timed.heard_from, place - round(WINDOW_SECONDS * RATE))
         window = Window(
             phone,
-            timed.audio.between(start, place),
+            timed.audio.between(start, end=place),
             self._clock_match.time(phone, start),
             place - timed.last_place,
             beat.number,
@@ -184,7 +184,7 @@ class _PhoneAudio:
     def let_go(self) -> None:
         self.first, self._room, self._kept_from, self._kept = self.end, torch.zeros(0), 0, 0
 
-    def between(self, start: int, end: int) -> torch.Tensor:
+    def between(self, start: int, *, end: int) -> torch.Tensor:
         assert self.first <= start and end <= self.end, "hearing asked for audio that isn't kept"
         return self._samples[start - self.first : end - self.first]
 

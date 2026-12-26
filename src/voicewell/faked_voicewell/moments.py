@@ -125,7 +125,7 @@ LEFT = Decimal("0.08")
 
 
 async def opens(voicewell: ServedVoicewell, iphone: IPhone, page: str = "/") -> None:
-    await iphone.opens(voicewell.opened_as(ANN, page))
+    await iphone.opens(voicewell.opened_as(ANN, page=page))
     async with asyncio.timeout(SHOWS_WITHIN):
         await voicewell.shown_on(ANN)
 
@@ -174,10 +174,10 @@ async def _in_session(voicewell: ServedVoicewell, iphone: IPhone) -> AsyncIterat
         await iphone.taps("Start session")
         await iphone.taps("Join session")
         key = await copies_key(voicewell, iphone)
-        async with voicewell.someone("bob").joins(key, KOREAN):
+        async with voicewell.someone("bob").joins(key, language=KOREAN):
             await iphone.sees("Someone joined")
             for speaker, words in SAID:
-                voicewell.says(speaker, words)
+                voicewell.says(speaker, words=words)
             await iphone.sees(SAID[-1][1])
             yield
 
@@ -187,7 +187,7 @@ async def _long_session(voicewell: ServedVoicewell, iphone: IPhone) -> AsyncIter
     host = voicewell.someone("host")
     await host.signs_in()
     host_key, started = await host.starts(await host.makes(GROUP))
-    async with host.joins(host_key, ENGLISH) as hosts_phone:
+    async with host.joins(host_key, language=ENGLISH) as hosts_phone:
         await voicewell.says_at_once(SAID_AT_LENGTH, hosts_phone)
         await opens(voicewell, iphone, f"/#key={started.guest_key}")
         await iphone.taps("Join session")
@@ -197,7 +197,7 @@ async def _long_session(voicewell: ServedVoicewell, iphone: IPhone) -> AsyncIter
         await iphone.types("Ann")
         await iphone.taps("Save")
         for speaker, words in THEN_SAID:
-            voicewell.says(speaker, words)
+            voicewell.says(speaker, words=words)
         await iphone.sees(THEN_SAID[-1][1])
         yield
 

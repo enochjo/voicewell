@@ -53,17 +53,19 @@ class Lines:
                     self._save(merged, CutShort("its voice merging into another that was talking"))
                 elif merged in self._open:
                     self._open[into] = self._open.pop(merged)
-                self._hand_on_pending(merged, into)
+                self._hand_on_pending(merged, into=into)
                 if was is not None and now is not None:
                     self._moved = [
                         dataclasses.replace(earlier, voice=now) if earlier.voice == was else earlier
                         for earlier in self._moved
                     ]
-                    self._move([line for line in self._kept.values() if line.voice == was], was, now, merged=True)
+                    self._move(
+                        [line for line in self._kept.values() if line.voice == was], was, number=now, merged=True
+                    )
             case Moved(was, into):
                 pending = self._pending.get(was)
-                if pending is not None and change.took(pending.phone, pending.said_at, pending.said_at):
-                    self._hand_on_pending(was, into)
+                if pending is not None and change.took(pending.phone, pending.said_at, end=pending.said_at):
+                    self._hand_on_pending(was, into=into)
                 if (number := self._who.number_of(was)) is None:
                     return
                 if was in self._open and _took_most(change, self._open[was].words):
@@ -72,7 +74,7 @@ class Lines:
                     line for line in self._kept.values() if line.voice == number and _took_most(change, line.words)
                 ]
                 if moved:
-                    self._move(moved, number, self._who.number(into), merged=False)
+                    self._move(moved, number, number=self._who.number(into), merged=False)
 
     def changed(self) -> tuple[tuple[SpeechMoved, ...], tuple[Line, ...]]:
         saved = sorted((self._kept[line] for line in self._saved), key=lambda line: line.said_at)
@@ -117,7 +119,7 @@ class Lines:
         phones = [heard.phone for heard in heard_beat.heard]
         talking: dict[int, tuple[float, str]] = {}
         for phone in phones:
-            for voice, since in self._who.talking(phone, beat.middle_to, beat.at):
+            for voice, since in self._who.talking(phone, beat.middle_to, end=beat.at):
                 talking.setdefault(voice, (since, phone))
         for live in self._open.values():
             live.provisional = ()
@@ -138,7 +140,7 @@ class Lines:
             if voice not in still_heard and (pending.phone in phones or pending.provisional):
                 self._ended.append(self._pending.pop(voice).id)
 
-    def _hand_on_pending(self, voice: int, into: int) -> None:
+    def _hand_on_pending(self, voice: int, *, into: int) -> None:
         if (pending := self._pending.pop(voice, None)) is None:
             return
         if into in self._pending or into in self._open:
@@ -168,7 +170,7 @@ class Lines:
         self._saved.append(line.id)
         self._watcher.saw(LineSaved(saved, why))
 
-    def _move(self, lines: Sequence[Line], was: int, number: int, *, merged: bool) -> None:
+    def _move(self, lines: Sequence[Line], was: int, *, number: int, merged: bool) -> None:
         for line in lines:
             self._kept[line.id] = dataclasses.replace(line, voice=number)
         self._moved.append(SpeechMoved(was, number, tuple(line.id for line in lines), merged))
@@ -208,4 +210,4 @@ class _Live:
 
 
 def _took_most(moved: Moved, words: Sequence[Word]) -> bool:
-    return 2 * sum(moved.took(word.phone, word.start, word.end) for word in words) > len(words)
+    return 2 * sum(moved.took(word.phone, word.start, end=word.end) for word in words) > len(words)

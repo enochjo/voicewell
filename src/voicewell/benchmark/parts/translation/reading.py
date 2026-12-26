@@ -74,7 +74,7 @@ type _At = tuple[WordAt, ...]
 type _Screen = tuple[float, dict[_At, str]]
 
 
-def read_in(target: str, clip: str, played: Played) -> TranslationFigures:
+def read_in(target: str, *, clip: str, played: Played) -> TranslationFigures:
     words = {WordAt(line.id, place): word for line in played.saved for place, word in enumerate(line.words)}
     changes = [
         (each.at, each.event)
@@ -137,13 +137,13 @@ def _normalized_erasure(screens: list[_Screen]) -> float | None:
     was: dict[_At, str] = {}
     for _, screen in screens:
         for at, text in was.items():
-            taken_back += visible_characters(_changed(text, screen.get(at, "")))
+            taken_back += visible_characters(_changed(text, now=screen.get(at, "")))
         was = screen
     shown = sum(visible_characters(text) for text in was.values())
     return round(taken_back / shown, 4) if shown else None
 
 
-def _changed(was: str, now: str) -> str:
+def _changed(was: str, *, now: str) -> str:
     start = 0
     while start < min(len(was), len(now)) and was[start] == now[start]:
         start += 1

@@ -118,7 +118,7 @@ export function opened(address: string, speaks: string | null, key: Kept["key"])
 }
 
 function startingUp(knows: Pick<StartingUp, "speaks" | "key" | "session"> & Partial<StartingUp>): StartingUp {
-  const nothingElse = { stage: null, pace: null, invited: null, lost: null, silent: false, copied: false };
+  const nothingElse = { stage: null, pace: null, invited: null, lost: null, silent: false, copying: null };
   return { ...nothingElse, ...knows, kind: "starting_up" };
 }
 
@@ -199,10 +199,10 @@ function afterClosed(place: Place, connection: Connection): Step {
   if (place.kind !== "joining" && place.kind !== "in_session") {
     throw new Error(`The page's ${connection} connection closed while showing ${place.kind}`);
   }
-  const { speaks, key, session, invited, copied } = place;
+  const { speaks, key, session, invited, copying } = place;
   const recorder = place.kind === "joining" ? (place.lost ?? { kind: "waiting" }) : place.recorder;
   const lost = micWanted(recorder) ? ({ kind: "off_but_wanted", why: "stopped" } as const) : recorder;
-  const again = waitingOn(startingUp({ speaks, key, session, invited, copied, lost }), ASKED_AGAIN_AFTER);
+  const again = waitingOn(startingUp({ speaks, key, session, invited, copying, lost }), ASKED_AGAIN_AFTER);
   return { place: again.place, effects: [...lettingGoOf(place), ...again.effects] };
 }
 

@@ -56,7 +56,7 @@ export function worldOf(happened: Happened): World {
     const made = () => {
       const givingUp = new AbortController();
       const stopWaiting = after(ANSWERED_WITHIN, () => givingUp.abort());
-      void fetch(asks[asked.kind].path, {
+      fetch(asks[asked.kind].path, {
         method: "POST",
         body: JSON.stringify(asked),
         signal: givingUp.signal,
@@ -118,13 +118,17 @@ export function worldOf(happened: Happened): World {
         connections.letGo(effect.connection);
         return;
       case "copy":
-        void navigator.clipboard.writeText(effect.text).then(
+        navigator.clipboard.writeText(effect.text).then(
           () => happened({ kind: "link_copied" }),
-          () => undefined,
+          () => happened({ kind: "link_not_copied" }),
         );
         return;
       case "share":
-        void navigator.share?.({ url: effect.link }).catch(() => undefined);
+        navigator.share?.({ url: effect.link }).catch((refused: DOMException) => {
+          if (refused.name !== "AbortError") {
+            throw refused;
+          }
+        });
         return;
     }
   }

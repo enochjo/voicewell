@@ -21,7 +21,7 @@ def ready_clauses(
         reached = ready[-1].last_word if ready else 0
         if not reached < clause.last_word <= len(said) or not clause.text:
             break
-        if ready and _repeat(ready[-1].text, clause.text, entries):
+        if ready and _repeat(ready[-1].text, other=clause.text, entries=entries):
             longer = max(clause.text, ready.pop().text, key=lambda text: len(_letters(text)))
             clause = Clause(clause.last_word, longer)
         ready.append(clause)
@@ -32,7 +32,7 @@ def ready_clauses(
     return ready
 
 
-def _repeat(one: str, other: str, entries: TranslationSection) -> bool:
+def _repeat(one: str, *, other: str, entries: TranslationSection) -> bool:
     a, b = _letters(one), _letters(other)
     shorter = min(len(a), len(b))
     if not shorter:

@@ -27,7 +27,7 @@ def _held_to(limit: str, keeps: Callable[[float], bool]) -> _Limit[float]:
     return {"limit": limit, "keeps": keeps}
 
 
-def _between(least: float, most: float) -> _Limit[float]:
+def _between(least: float, *, most: float) -> _Limit[float]:
     return _held_to(f"from {least:g} to {most:g}", lambda value: least <= value <= most)
 
 
@@ -54,25 +54,25 @@ class WordsAndLines:
 
 @dataclass(frozen=True)
 class TranslationSection:
-    bubble_pause_seconds: float = field(metadata=_between(0.0, 60.0))
-    longest_bubble_seconds: float = field(metadata=_between(0.0, 600.0))
-    other_language_seconds: float = field(metadata=_between(0.0, 60.0))
-    request_after_seconds: float = field(metadata=_between(0.0, 60.0))
-    time_limit_seconds: float = field(metadata=_between(0.0, 600.0))
-    meeting_seconds: float = field(metadata=_between(0.0, 3600.0))
+    bubble_pause_seconds: float = field(metadata=_between(0.0, most=60.0))
+    longest_bubble_seconds: float = field(metadata=_between(0.0, most=600.0))
+    other_language_seconds: float = field(metadata=_between(0.0, most=60.0))
+    request_after_seconds: float = field(metadata=_between(0.0, most=60.0))
+    time_limit_seconds: float = field(metadata=_between(0.0, most=600.0))
+    meeting_seconds: float = field(metadata=_between(0.0, most=3600.0))
     model: str
-    most_tokens: int = field(metadata=_between(1, 1_000_000))
+    most_tokens: int = field(metadata=_between(1, most=1_000_000))
     thinking: str = field(metadata=_one_of("disabled", "adaptive"))
-    repeat_least_letters: int = field(metadata=_between(0, 1000))
-    repeat_likeness: float = field(metadata=_between(0.0, 1.0))
-    shared_script_sureness: float = field(metadata=_between(0.0, 1.0))
+    repeat_least_letters: int = field(metadata=_between(0, most=1000))
+    repeat_likeness: float = field(metadata=_between(0.0, most=1.0))
+    shared_script_sureness: float = field(metadata=_between(0.0, most=1.0))
     translating_instructions: str
 
 
 @dataclass(frozen=True)
 class HowARunPlays:
-    players: int = field(metadata=_between(1, 8))
-    clips_a_player_plays_at_once: int = field(metadata=_between(1, 20))
+    players: int = field(metadata=_between(1, most=8))
+    clips_a_player_plays_at_once: int = field(metadata=_between(1, most=20))
 
 
 @dataclass(frozen=True)

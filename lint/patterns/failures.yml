@@ -50,3 +50,36 @@ rule:
                     - inside: { kind: keyword_argument, field: name }
                     - inside: { kind: assignment, field: left }
                     - inside: { kind: delete_statement }
+---
+id: failures.thrown-away
+language: Python
+severity: error
+message: This throws away what each task failed with. Stop tasks through shared/tasks.py, or read each result
+rule:
+  kind: expression_statement
+  has:
+    stopBy: { not: { any: [{ kind: await }, { kind: parenthesized_expression }] } }
+    kind: call
+    all:
+      - has: { field: function, regex: (^|\.)gather$ }
+      - has:
+          field: arguments
+          has:
+            kind: keyword_argument
+            all:
+              [{ has: { field: name, regex: ^return_exceptions$ } }, { not: { has: { field: value, kind: "false" } } }]
+---
+id: failures.hidden-on-the-page
+language: Tsx
+severity: error
+message: This hides every failure of this promise, bugs too. Tell the person, or throw again what isn't expected
+rule:
+  all:
+    - any: [{ kind: arrow_function }, { kind: function_expression }]
+    - has: { field: body, regex: '^(undefined|null|void 0|\{\s*(return(\s+(undefined|null))?;?\s*)?\})$' }
+    - inside:
+        kind: arguments
+        inside: { kind: call_expression, has: { field: function, regex: '\.\s*(then|catch)$' } }
+    - any:
+        - inside: { kind: arguments, inside: { kind: call_expression, has: { field: function, regex: '\.\s*catch$' } } }
+        - follows: { stopBy: end, regex: "^,$" }

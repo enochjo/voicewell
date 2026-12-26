@@ -24,10 +24,16 @@ export function useSent(
       const at = (y: number): Keyframe => ({ transform: `translateY(${y}px)` });
       const motion = timed.plays(part, [at(rests + by), at(rests)]);
       sent.current.set(part, { by, motion });
-      return [motion.finished];
+      return [motion];
     });
-    if (goes.length > 0) {
-      void Promise.all(goes).then(there, () => undefined);
+    let going = goes.length;
+    for (const motion of goes) {
+      motion.addEventListener("finish", () => {
+        going -= 1;
+        if (going === 0) {
+          there();
+        }
+      });
     }
   });
 }

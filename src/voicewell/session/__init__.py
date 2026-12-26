@@ -26,6 +26,7 @@ from voicewell.session.watcher import Watcher
 from voicewell.shared.clock import Clock
 from voicewell.shared.desk_link import EnrolledVoice, FrontDesk, Orders, SessionOrder, keep_calling_in
 from voicewell.shared.languages import SPEAKABLE
+from voicewell.shared.tasks import first_done, started
 
 __all__ = ["HowPlayed", "Outside", "Session", "SessionEvent", "as_shipped"]
 
@@ -78,23 +79,22 @@ class Session:
         self._transcript = Transcript(enrolled or (), words_and_lines, scorers, self._outside.decoding, self._watcher)
         self._phones.open(voices_read=enrolled is not None)
         clock, translator = self._outside.clock, self._outside.translator
-        calling_in = asyncio.create_task(
+        calling_in = started(
             keep_calling_in(self._outside.front_desk, clock, lambda: translator.used, self._ended, self._ordered)
         )
-        ends: list[asyncio.Future[datetime] | asyncio.Future[None]] = [
-            self._ended,
-            calling_in,
-            asyncio.ensure_future(clock.sleep((self._order.end_by - clock.now()).total_seconds())),
-            asyncio.ensure_future(self._phones.left_empty()),
-            asyncio.ensure_future(self._hearing.lost()),
-        ]
         try:
-            await asyncio.wait(ends, return_when=asyncio.FIRST_COMPLETED)
+            await first_done(
+                self._ended,
+                calling_in,
+                clock.sleep((self._order.end_by - clock.now()).total_seconds()),
+                self._phones.left_empty(),
+                self._hearing.lost(),
+            )
             self._end()
             await self._leave(calling_in)
         finally:
-            for end in ends:
-                end.cancel()
+            self._ended.cancel()
+            calling_in.cancel()
 
     async def caught_up(self) -> None:
         await self._hearing.heard_everything()
@@ -134,9 +134,7 @@ class Session:
 
     async def _leave(self, calling_in: asyncio.Task[None]) -> None:
         leaving = asyncio.gather(calling_in, self._voices.saved(), self._phones.told_all(), return_exceptions=True)
-        giving_up = asyncio.ensure_future(self._outside.clock.sleep(GIVES_UP_AFTER.total_seconds()))
-        await asyncio.wait((leaving, giving_up), return_when=asyncio.FIRST_COMPLETED)
-        giving_up.cancel()
+        await first_done(leaving, self._outside.clock.sleep(GIVES_UP_AFTER.total_seconds()))
         if not leaving.done():
             leaving.cancel()
             log.error(

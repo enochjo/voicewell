@@ -62,7 +62,9 @@ def read_ami(
             for listed_speaker in meeting.iter("speaker"):
                 speaker = listed_speaker.get("global_name", "")
                 headset = f"{name}.Headset-{listed_speaker.get('channel')}"
-                turns = _ami_turns(annotations, f"{name}.{listed_speaker.get('nxt_agent')}", speaker, language)
+                turns = _ami_turns(
+                    annotations, f"{name}.{listed_speaker.get('nxt_agent')}", speaker=speaker, language=language
+                )
                 theirs.setdefault(speaker, []).extend(Stretch(speaker, name, turn, headset) for turn in turns)
 
     def speech(stretch: Stretch) -> Sound:
@@ -77,7 +79,7 @@ def read_ami(
     return theirs, speech
 
 
-def _ami_turns(annotations: zipfile.ZipFile, agent: str, speaker: str, language: str) -> list[Turn]:
+def _ami_turns(annotations: zipfile.ZipFile, agent: str, *, speaker: str, language: str) -> list[Turn]:
     words: dict[str, Word | None] = {}
     order: list[str] = []
     for element in ElementTree.fromstring(annotations.read(f"words/{agent}.words.xml")):

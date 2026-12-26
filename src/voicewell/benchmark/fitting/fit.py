@@ -61,7 +61,7 @@ def _word_choices(examples: TrainingExamples) -> list[Choice]:
             answers = [
                 said is None
                 if candidate.spelling is None
-                else scored_text(candidate.spelling, examples.language) == said
+                else scored_text(candidate.spelling, language=examples.language) == said
                 for candidate in spot.candidates
             ]
             if any(answers):
@@ -71,10 +71,11 @@ def _word_choices(examples: TrainingExamples) -> list[Choice]:
 
 
 def _lined_up(spots: Sequence[Spot], reference: Sequence[Word], language: str) -> dict[int, str]:
-    said = [(cleaned, word) for word in reference if (cleaned := scored_text(word.text, language))]
+    said = [(cleaned, word) for word in reference if (cleaned := scored_text(word.text, language=language))]
     middles = [spot.middle for spot in spots]
     spellings = [
-        {scored_text(c.spelling, language) for c in spot.candidates if c.spelling is not None} for spot in spots
+        {scored_text(c.spelling, language=language) for c in spot.candidates if c.spelling is not None}
+        for spot in spots
     ]
     best: list[tuple[tuple[int, int, float], int]] = [((0, 0, 0.0), -1)] * (len(spots) + 1)
     pairs: list[tuple[int, int, int]] = []

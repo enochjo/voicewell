@@ -66,14 +66,14 @@ class TestTheProgramOnItsGpu:
             assert refused.value.rcvd is not None
             assert refused.value.rcvd.code == NOT_LET_IN
 
-            host, hosts_audio_key = await arrived_over_the_web(address, order.host_key)
-            guest, guests_audio_key = await arrived_over_the_web(address, order.guest_key)
-            first = await tapped_over_the_web(address, hosts_audio_key, "host")
+            host, hosts_audio_key = await arrived_over_the_web(address, key=order.host_key)
+            guest, guests_audio_key = await arrived_over_the_web(address, key=order.guest_key)
+            first = await tapped_over_the_web(address, audio_key=hosts_audio_key, recording="host")
             running.create_task(sends_noise(first))
-            broken = await tapped_over_the_web(address, guests_audio_key, "guest")
+            broken = await tapped_over_the_web(address, audio_key=guests_audio_key, recording="guest")
             await broken.send(b"odd")
             await asyncio.wait_for(broken.wait_closed(), 10)
-            again = await tapped_over_the_web(address, hosts_audio_key, "host again")
+            again = await tapped_over_the_web(address, audio_key=hosts_audio_key, recording="host again")
             running.create_task(sends_noise(again))
             await asyncio.wait_for(first.wait_closed(), 10)
 
@@ -100,7 +100,7 @@ async def a_free_port() -> int:
         return port
 
 
-async def arrived_over_the_web(address: str, key: str) -> tuple[websockets.ClientConnection, str]:
+async def arrived_over_the_web(address: str, *, key: str) -> tuple[websockets.ClientConnection, str]:
     text = await websockets.connect(address + TEXT_PATH)
     await text.send(written(Arrived(key)))
     let_in = read_exactly(str(await text.recv()), ToPhone)
@@ -109,7 +109,7 @@ async def arrived_over_the_web(address: str, key: str) -> tuple[websockets.Clien
     return text, let_in.audio_key
 
 
-async def tapped_over_the_web(address: str, audio_key: str, recording: str) -> websockets.ClientConnection:
+async def tapped_over_the_web(address: str, *, audio_key: str, recording: str) -> websockets.ClientConnection:
     audio = await websockets.connect(address + AUDIO_PATH)
     await audio.send(written(TappedToRecord(audio_key, 16_000, 0.0, recording)))
     return audio

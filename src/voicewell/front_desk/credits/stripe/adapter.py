@@ -15,7 +15,7 @@ PAID_AT_CHECKOUT = "checkout.session.completed"
 
 
 class StripeAdapter:
-    def __init__(self, secret_key: str, webhook_secret: str, phone_page_address: str) -> None:
+    def __init__(self, secret_key: str, *, webhook_secret: str, phone_page_address: str) -> None:
         self.test_mode = "_test_" in secret_key
         self._headers = {"Authorization": f"Bearer {secret_key}"}
         self._webhook_secret = webhook_secret.encode()

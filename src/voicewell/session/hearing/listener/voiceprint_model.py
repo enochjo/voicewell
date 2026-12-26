@@ -51,7 +51,7 @@ class _ResNet34(torch.nn.Module):
         for number, (width, blocks) in enumerate(((32, 3), (64, 4), (128, 6), (256, 3)), start=1):
             layer = []
             for block in range(blocks):
-                layer.append(_Block(channels_in, width, 2 if number > 1 and block == 0 else 1))
+                layer.append(_Block(channels_in, width=width, stride=2 if number > 1 and block == 0 else 1))
                 channels_in = width
             setattr(self, f"layer{number}", torch.nn.Sequential(*layer))
         self.seg_1 = torch.nn.Linear(2 * (VOICEPRINT_BANDS // 8) * 256, 256)
@@ -67,7 +67,7 @@ class _ResNet34(torch.nn.Module):
 
 
 class _Block(torch.nn.Module):
-    def __init__(self, channels_in: int, width: int, stride: int) -> None:
+    def __init__(self, channels_in: int, *, width: int, stride: int) -> None:
         super().__init__()
         self.conv1 = torch.nn.Conv2d(channels_in, width, 3, stride=stride, padding=1, bias=False)
         self.bn1 = torch.nn.BatchNorm2d(width)

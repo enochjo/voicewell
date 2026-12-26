@@ -36,7 +36,9 @@ def main() -> None:
 
     log_to_output(logging.INFO)
     order, home = read_settings(os.environ, HearingOrder, HomeShelfSettings)
-    shelf = TigrisHomeShelf(home.tigris_home_bucket, BENCHMARK_FOLDER, home.tigris_home_key_id, home.tigris_home_secret)
+    shelf = TigrisHomeShelf(
+        home.tigris_home_bucket, folder=BENCHMARK_FOLDER, key_id=home.tigris_home_key_id, secret=home.tigris_home_secret
+    )
     models, clock = GpuModels(), SystemClock()
     heard_on_the_gpu(
         order,

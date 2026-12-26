@@ -10,6 +10,7 @@ from typing import Literal
 
 from voicewell.session.bubbles.translator import ToTranslate, Translation, Translator
 from voicewell.shared.clock.stepped import SettlingLoop
+from voicewell.shared.tasks import started, stopped
 
 type _Play[T] = Callable[[str, Translator], Coroutine[object, None, T]]
 type _ToPlayer = str | tuple[int, Translation | None] | None
@@ -23,7 +24,7 @@ type _Parent[T] = Connection[_FromPlayer[T], _ToPlayer]
 
 
 def played_in_parallel[T](
-    names: Sequence[str], at_a_time: int, each_at_once: int, translator: Translator, play: _Play[T]
+    names: Sequence[str], at_a_time: int, *, each_at_once: int, translator: Translator, play: _Play[T]
 ) -> list[T]:
     context = multiprocessing.get_context("fork")
     ends = [context.Pipe() for _ in range(min(at_a_time, len(names)))]
@@ -76,9 +77,7 @@ class _Serving[T]:
             for player, over in self._players.items():
                 self._loop.remove_reader(player.fileno())
                 self._loop.remove_reader(over)
-            for task in self._asking:
-                task.cancel()
-            await asyncio.gather(*self._asking, return_exceptions=True)
+            await stopped(self._asking)
         for player in self._players:
             player.send(None)
         return [self._played[name] for name in self._names]
@@ -91,7 +90,7 @@ class _Serving[T]:
     def _heard_from(self, player: _Player[T]) -> None:
         match player.recv():
             case ("translate", number, request):
-                task = self._loop.create_task(self._answer(player, number, request))
+                task = started(self._answer(player, number, request))
                 self._asking.add(task)
                 task.add_done_callback(self._settled)
             case ("played", name, value):

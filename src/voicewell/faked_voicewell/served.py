@@ -38,6 +38,7 @@ from voicewell.shared.clock.adapter import SystemClock
 from voicewell.shared.desk_link import EnrolledVoice, KeepVoice, SessionOrder
 from voicewell.shared.desk_link.adapter import FrontDeskOverTheWeb
 from voicewell.shared.settings import log_to_output, read_settings
+from voicewell.shared.tasks import started
 
 SPEAKS_AFTER = 1.0
 LOUDNESS = 0.1
@@ -115,7 +116,7 @@ class _Room:
     script: list[Said]
     written: list[str]
 
-    def says(self, speaker: str, words: str) -> float:
+    def says(self, speaker: str, *, words: str) -> float:
         now = (self.clock.now() - self.began).total_seconds()
         at = max(now, self.script[-1].end if self.script else 0) + SPEAKS_AFTER
         self.script.append(Said(speaker, at, as_heard(words), LOUDNESS))
@@ -153,11 +154,11 @@ class ServedVoicewell(FakedVoicewell):
         answer.set_cookie("phone", name)
         await answer(scope, receive, send)
 
-    def opened_as(self, phone: str, page: str = "/") -> str:
+    def opened_as(self, phone: str, *, page: str = "/") -> str:
         return f"{self.address}{AS}{phone}?{urlencode({'then': page})}"
 
     def someone(self, name: str) -> Someone:
-        return Someone(self.address, name, self._clock)
+        return Someone(self.address, name=name, clock=self._clock)
 
     async def shown_on(self, phone: str) -> Shown:
         told: asyncio.Future[Shown] = asyncio.get_running_loop().create_future()
@@ -193,7 +194,7 @@ class ServedVoicewell(FakedVoicewell):
             phone.copied = (await request.body()).decode()
             return Response(status_code=204)
         try:
-            answer = await phone.line.asks(request.method, path, await request.body())
+            answer = await phone.line.asks(request.method, path=path, body=await request.body())
         except httpx2.TransportError:
             return Response(status_code=502)
         kind = answer.headers.get("content-type", "")
@@ -207,13 +208,13 @@ class ServedVoicewell(FakedVoicewell):
         del answer.headers["content-length"]
         return Response(content, answer.status_code, {**answer.headers, "cache-control": "no-store"})
 
-    def says(self, speaker: str, words: str) -> None:
+    def says(self, speaker: str, *, words: str) -> None:
         assert self._room is not None, "there is no session to speak in"
-        self._room.says(speaker, words)
+        self._room.says(speaker, words=words)
 
     async def says_at_once(self, conversation: Sequence[tuple[str, str]], heard_by: InSession) -> None:
         assert self._room is not None, "there is no session to speak in"
-        lasts = max(self._room.says(speaker, words) for speaker, words in conversation)
+        lasts = max(self._room.says(speaker, words=words) for speaker, words in conversation)
         await heard_by.hears_at_once(lasts + SPEAKS_AFTER)
         await heard_by.reads(conversation[-1][1])
         self._room.clock.skips(lasts)
@@ -271,7 +272,7 @@ class ServedVoicewell(FakedVoicewell):
         began = clock.now()
         session = Session(outside, order, how, NOBODY)
         self._room = room = _Room(Starlette(routes=session.routes), clock, began, script, written)
-        talking = asyncio.create_task(self._talk(room))
+        talking = started(self._talk(room))
         try:
             await session.run()
         finally:
@@ -281,7 +282,7 @@ class ServedVoicewell(FakedVoicewell):
 
     async def _talk(self, room: _Room) -> None:
         for speaker, words in itertools.cycle(self._conversation):
-            await self._clock.sleep(room.says(speaker, words))
+            await self._clock.sleep(room.says(speaker, words=words))
 
 
 @functools.cache

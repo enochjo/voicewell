@@ -62,13 +62,13 @@ async def test_a_start_is_followed_until_the_session_answers_at_its_address(v: V
     v.cloudflare.serves(lambda _name: False)
 
     assert hosts == YourSession(hosting=True, guest_key=hosts.guest_key, group_name="Book club")
-    await v.until(0, 5)
+    await v.until(0, seconds=5)
     assert await host.follows(FIRST) == OnItsWay(hosts, "renting", elapsed_seconds=5, expected_seconds=180)
-    await v.until(1, 40)
+    await v.until(1, seconds=40)
     assert await host.follows(FIRST) == OnItsWay(hosts, "setting_up", elapsed_seconds=100, expected_seconds=180)
     assert await guest.follows(hosts.guest_key) == OnItsWay(guests, "setting_up", 100, 180)
     v.cloudflare.serves(v.is_served)
-    await v.until(1, 42)
+    await v.until(1, seconds=42)
     (gpu,) = v.runpod.gpus
     address = f"https://{gpu.name}.voicewell.test"
     assert await host.follows(FIRST) == Ready(hosts, address)
@@ -113,7 +113,7 @@ async def test_a_start_goes_on_though_runpods_answer_to_the_rental_is_lost(v: Vo
     if lost_to == "the network":
         v.runpod.meets(lambda ask: Trouble.ANSWER_LOST if ask == "rent" else None)
     hosts = await host.starts(FIRST)
-    await v.until(0, 15)
+    await v.until(0, seconds=15)
     if lost_to == "a restart":
         await v.closes()
         await v.opens()
@@ -124,7 +124,7 @@ async def test_a_start_goes_on_though_runpods_answer_to_the_rental_is_lost(v: Vo
     await v.until(6)
     receipt = await host.receipt(FIRST)
     assert receipt is not None
-    assert (receipt["started_at"], receipt["total"]) == (at(0, 10), "$0.03")
+    assert (receipt["started_at"], receipt["total"]) == (at(0, seconds=10), "$0.03")
     assert len(v.runpod.gpus) == 1
     assert v.runpod.still_rented == []
 
@@ -214,12 +214,12 @@ async def test_a_start_not_ready_in_10_minutes_fails_is_paid_for_and_loses_its_g
     await host.starts(FIRST)
     await v.until(4)
     await v.closes()
-    await v.until(5, 10)
+    await v.until(5, seconds=10)
     await v.opens()
 
-    await v.until(9, 59)
+    await v.until(9, seconds=59)
     assert isinstance(await host.follows(FIRST), OnItsWay)
-    await v.until(10, 15)
+    await v.until(10, seconds=15)
     assert isinstance(await host.follows(FIRST), StartFailed)
     assert await host.receipt(FIRST) == a_receipt(
         at(10),
@@ -244,9 +244,9 @@ async def test_a_session_that_got_ready_while_the_front_desk_was_down_is_not_cut
     hosts = await host.starts(FIRST)
     await v.until(1)
     await v.closes()
-    await v.until(10, 30)
+    await v.until(10, seconds=30)
     await v.opens()
-    await v.until(10, 45)
+    await v.until(10, seconds=45)
 
     assert await host.follows(FIRST) == Ready(hosts, f"https://{v.runpod.gpus[0].name}.voicewell.test")
     await v.until(20)
@@ -259,7 +259,7 @@ async def test_a_start_cancelled_while_its_gpu_is_still_being_rented_costs_nothi
     host = await v.host()
     v.runpod.takes(lambda ask: 20 if ask == "rent" else 0)
     hosts = await host.starts(FIRST)
-    await v.until(0, 12)
+    await v.until(0, seconds=12)
     assert await host.follows(FIRST) == OnItsWay(hosts, "renting", elapsed_seconds=12, expected_seconds=180)
     await host.ends(FIRST)
     assert await host.follows(FIRST) == SessionOver(was_live=False)
@@ -277,11 +277,11 @@ async def test_a_cancelled_start_costs_the_minutes_begun_though_its_gpu_takes_lo
     host = await v.host()
     v.ready_in = NEVER
     await host.starts(FIRST)
-    await v.until(2, 30)
+    await v.until(2, seconds=30)
     v.runpod.meets(lambda _ask: Trouble.NOT_REACHED)
     await host.ends(FIRST)
     receipt = a_receipt(
-        at(2, 30),
+        at(2, seconds=30),
         start_up_minutes=3,
         start_up_cost="$0.03",
         session_minutes=0,

@@ -28,7 +28,7 @@ class Audio(Protocol):
     @property
     def end(self) -> int: ...
 
-    def between(self, start: int, end: int) -> torch.Tensor: ...
+    def between(self, start: int, *, end: int) -> torch.Tensor: ...
 
     def at(self, places: torch.Tensor) -> torch.Tensor: ...
 
@@ -81,7 +81,7 @@ class ClockMatch:
         self._reference: _MatchedPhone | None = None
         self._checks_sent = 0
 
-    def tapped(self, phone: str, audio: Audio, at: float, tapped_at: float) -> None:
+    def tapped(self, phone: str, audio: Audio, at: float, *, tapped_at: float) -> None:
         self._phones[phone] = _MatchedPhone(audio, tapped_at, began_by=at)
         self._keep_a_reference(at)
 
@@ -104,7 +104,7 @@ class ClockMatch:
         matched.checks_sent[self._checks_sent] = matched.last_check_at = at
         return self._checks_sent
 
-    def answered(self, phone: str, number: int, phone_at: float, at: float) -> None:
+    def answered(self, phone: str, number: int, phone_at: float, *, at: float) -> None:
         matched = self._phones[phone]
         sent_at = matched.checks_sent.pop(number)
         round_trip = at - sent_at
@@ -178,14 +178,16 @@ class ClockMatch:
             if reference.audio.end < sought.stop and not reference.left:
                 return
             if reference.audio.first <= sought.start and sought.stop <= reference.audio.end:
-                self._match_window(matched, line, start_at, end_at, sought)
+                self._match_window(matched, line, start_at, end_at=end_at, sought=sought)
             every = FIRST_EVERY_SECONDS if not matched.matches else LATER_EVERY_SECONDS
             matched.next_match_end = end + round(every * RATE)
 
-    def _match_window(self, matched: _MatchedPhone, line: _Line, start_at: float, end_at: float, sought: range) -> None:
+    def _match_window(
+        self, matched: _MatchedPhone, line: _Line, start_at: float, *, end_at: float, sought: range
+    ) -> None:
         reference = self._reference
         assert reference is not None and reference.line is not None
-        heard = reference.audio.between(sought.start, sought.stop)
+        heard = reference.audio.between(sought.start, end=sought.stop)
         start = round(reference.line.place(start_at))
         places = torch.arange(start, round(reference.line.place(end_at)), dtype=torch.float64)
         times = (places - reference.line.start) / reference.line.pace

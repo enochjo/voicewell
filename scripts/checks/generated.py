@@ -30,7 +30,7 @@ def _differing(file: Path, text: str) -> str:
     return "".join(difflib.unified_diff(before, after, name, "generated"))
 
 
-def typescript_file(typescript: str, module: str) -> str:
+def typescript_file(typescript: str, *, module: str) -> str:
     return (
         f"// Generated from {module} by `{_WRITE_COMMAND}`.\n"
         f"// Not edited by hand: scripts/check fails when this differs from what that generates.\n\n"

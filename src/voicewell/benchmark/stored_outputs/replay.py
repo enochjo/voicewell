@@ -90,7 +90,7 @@ class StoredModelOutputs:
                             SpeakerTurn(speaker, start, end, Voiceprint(tuple(_read_numbers(voiceprint))))
                             for speaker, start, end, voiceprint in turns
                         ),
-                        tuple(_read_chances(*kept) for kept in chances),
+                        tuple(_read_chances(kept) for kept in chances),
                     ),
                     listening,
                     transcribing,
@@ -128,7 +128,8 @@ def _written_chances(chances: DiarizerChances) -> _WrittenChances:
     return chances.start, chances.end, len(chances.frames), numbers
 
 
-def _read_chances(start: float, end: float, frames: int, written: str) -> DiarizerChances:
+def _read_chances(kept: _WrittenChances) -> DiarizerChances:
+    start, end, frames, written = kept
     numbers = _read_numbers(written)
     speakers = len(numbers) // frames
     return DiarizerChances(start, end, tuple(tuple(numbers[n * speakers : (n + 1) * speakers]) for n in range(frames)))

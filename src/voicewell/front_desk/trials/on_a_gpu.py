@@ -12,6 +12,7 @@ from voicewell.front_desk.trials.story import Story
 from voicewell.shared.desk_link import EnrolledVoice, HaikuUse, Orders, SessionOrder, keep_calling_in
 from voicewell.shared.desk_link.adapter import FrontDeskOverTheWeb
 from voicewell.shared.settings import read_settings
+from voicewell.shared.tasks import first_done, started
 
 NO_HAIKU = HaikuUse("claude-haiku-5-5", 0, 0)
 
@@ -111,7 +112,7 @@ class MadeUpSessions:
                 ended.set_result(self._clock.now())
 
         front_desk = FrontDeskOverTheWeb(order, lambda: line)
-        calling = asyncio.create_task(keep_calling_in(front_desk, self._clock, lambda: session.haiku, ended, told))
+        calling = started(keep_calling_in(front_desk, self._clock, lambda: session.haiku, ended, told))
         try:
             ends_itself_at = self._clock.now() + timedelta(minutes=self._random.expovariate(1 / 60))
             fails_at = self._clock.now() + timedelta(minutes=self._random.uniform(0, 30))
@@ -121,8 +122,8 @@ class MadeUpSessions:
                 if ended.done():
                     break
                 if session.live_at is not None:
-                    more = self._random.randint(0, spends), self._random.randint(0, spends) // 5
-                    session.haiku = session.haiku.and_more(*more)
+                    read, wrote = self._random.randint(0, spends), self._random.randint(0, spends) // 5
+                    session.haiku = session.haiku.and_more(read, output_tokens=wrote)
                 if self._clock.now() >= min(ends_itself_at, order.end_by):
                     self.story.tell(f"{name} ends by itself")
                     ended.set_result(self._clock.now())
@@ -135,10 +136,8 @@ class MadeUpSessions:
                     fails_at += timedelta(minutes=self._random.uniform(1, 30))
                     self.story.tell(f"{name} is {'cut off from' if line.cut else 'back with'} the Front desk")
             session.ended_at = ended.result()
-            heard, _ = await asyncio.wait(
-                (calling, asyncio.ensure_future(self._clock.sleep(240))), return_when="FIRST_COMPLETED"
-            )
-            session.end_heard = calling in heard
+            await first_done(calling, self._clock.sleep(240))
+            session.end_heard = calling.done()
             self.story.tell(f"{name} has ended, and the Front desk {'knows' if session.end_heard else 'never heard'}")
             await front_desk.keep_voice(EnrolledVoice(name, "Ann", (0.5, 0.25)))
             await self._clock.sleep(self._random.uniform(0, 10))

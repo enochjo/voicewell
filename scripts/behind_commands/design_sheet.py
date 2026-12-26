@@ -17,11 +17,11 @@ BACKGROUND, INK, OUTLINE, ORANGE = "#ffffff", "#111111", "#c4c6cc", "#f58a00"
 LINE_COLOURS = {"A": "#d6006e", "B": "#0068e0", "C": "#00824a", "D": "#7a35c9", "E": "#a83a00"}
 
 
-def _font(size: int, face: int) -> ImageFont.FreeTypeFont:
+def _font(size: int, *, face: int) -> ImageFont.FreeTypeFont:
     return ImageFont.truetype("/System/Library/Fonts/AppleSDGothicNeo.ttc", size, index=face)
 
 
-HEADING, WORDS, LETTER, BADGE = _font(104, 6), _font(68, 2), _font(60, 6), _font(52, 6)
+HEADING, WORDS, LETTER, BADGE = _font(104, face=6), _font(68, face=2), _font(60, face=6), _font(52, face=6)
 
 
 class Line(TypedDict):

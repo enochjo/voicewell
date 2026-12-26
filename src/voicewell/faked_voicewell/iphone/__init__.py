@@ -63,30 +63,30 @@ class IPhone:
         self._finger = finger
 
     async def opens(self, address: str) -> None:
-        await self._does("open", address)
+        await self._does("open", what=address)
 
     async def taps(self, name: str) -> None:
-        await self._does("tap", name)
+        await self._does("tap", what=name)
 
     async def types(self, words: str) -> None:
-        await self._does("type", words)
+        await self._does("type", what=words)
 
     async def swipes(self, way: Literal["up", "down"]) -> None:
-        await self._does("swipe", way)
+        await self._does("swipe", what=way)
 
     async def scrolls(self, words: str, to: FromTheTab) -> None:
-        await self._does(to, words)
+        await self._does(to, what=words)
 
     async def reloads(self) -> None:
-        await self._does("reload", "ReloadButton")
+        await self._does("reload", what="ReloadButton")
 
     async def sees(self, words: str, within: float = SHOWS_WITHIN) -> None:
-        await self._does("see", words, within)
+        await self._does("see", what=words, within=within)
 
     async def pictured(self, file: Path) -> None:
-        await self._does("picture", await asyncio.to_thread(_room_for, file), STILL_WITHIN)
+        await self._does("picture", what=await asyncio.to_thread(_room_for, file), within=STILL_WITHIN)
 
-    async def _does(self, does: str, what: str, within: float = SHOWS_WITHIN) -> None:
+    async def _does(self, does: str, *, what: str, within: float = SHOWS_WITHIN) -> None:
         self._finger.asks.put_nowait({"does": does, "what": what, "within": within})
         if screen := await asyncio.wait_for(self._finger.said.get(), within + STARTS_WITHIN):
             says = dict.fromkeys(re.findall(r"label: '(.*?)'(?:,|$)", screen, re.MULTILINE))

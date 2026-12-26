@@ -64,7 +64,7 @@ def compose(
     reverberation = float(rng.uniform(*_REVERBERATION_SECONDS))
     absorption, reflections = pra.inverse_sabine(reverberation, room_size)
     room = pra.ShoeBox(room_size, fs=SOURCE_RATE, materials=pra.Material(absorption), max_order=reflections)
-    phone_spots = _on_the_table(rng, room_size, len(people), phones)
+    phone_spots = _on_the_table(rng, room_size, len(people), phones=phones)
     seats = _seats(rng, room_size, len(people))
     levels_db = [float(rng.uniform(*_TALKER_LEVEL_DB)) for _ in people]
     for seat, speaker in enumerate(people):
@@ -161,7 +161,7 @@ def _seats(rng: np.random.Generator, room_size: list[float], people: int) -> lis
     return [heads[seat] for seat in range(people)]
 
 
-def _on_the_table(rng: np.random.Generator, room_size: list[float], people: int, phones: int) -> list[_Spot]:
+def _on_the_table(rng: np.random.Generator, room_size: list[float], people: int, *, phones: int) -> list[_Spot]:
     x, y, half_length, half_width = _table(room_size, people)
     return [
         [
@@ -210,7 +210,7 @@ def _recorded_by_phones(
         offset, drift = round(float(offsets[phone]), 6), round(float(drifts[phone]), 3)
         simulated = SimulatedPhone(clock_offset=offset, drift_ppm=drift, round_trips=_ROUND_TRIP_SECONDS)
         taps_at = round(float(simulated.own_clock(joins[phone])), 6)
-        moments = simulated.moments_of(np.arange(simulated.heard_by(clip_seconds, taps_at)), taps_at)
+        moments = simulated.moments_of(np.arange(simulated.heard_by(clip_seconds, tapped_at=taps_at)), taps_at)
         audio = np.interp(moments, clip_time, heard[phone])
         audio += rng.normal(0, _gain(rng.uniform(*_PHONE_HISS_DBFS)), len(audio))
         samples = np.clip(np.round(audio * 32767), -32768, 32767).astype(np.int16)

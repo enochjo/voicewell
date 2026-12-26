@@ -46,7 +46,7 @@ class Voices:
         self._voices[was].locals.remove(local)
         answer = self._put(local, voice, chance)
         if alone:
-            self._merge(was, answer.voice)
+            self._merge(was, into=answer.voice)
         return answer
 
     def _likeliest(self, local: LocalSpeaker) -> tuple[int | None, float]:
@@ -85,7 +85,7 @@ class Voices:
         merges: list[tuple[int, int]] = []
         same = [one for one, given in self._names.items() if one != voice and _compared(given.text) == _compared(name)]
         for other in same:
-            merges.append(self._merged(voice, other))
+            merges.append(self._merged(voice, other=other))
             voice = merges[-1][1]
         kept_as = self._names[voice].kept_as if voice in self._names else None
         if not remember:
@@ -153,13 +153,13 @@ class Voices:
             voice_id = uuid.uuid4().hex if kept is None else kept.id
             self._kept[_compared(name.text)] = EnrolledVoice(voice_id, name.text, tuple(pooled.tolist()))
 
-    def _merged(self, one: int, other: int) -> tuple[int, int]:
+    def _merged(self, one: int, *, other: int) -> tuple[int, int]:
         mine, theirs = self._voices[one].all_seconds, self._voices[other].all_seconds
         merged, into = (one, other) if mine < theirs or (mine == theirs and one > other) else (other, one)
-        self._merge(merged, into)
+        self._merge(merged, into=into)
         return merged, into
 
-    def _merge(self, merged: int, into: int) -> None:
+    def _merge(self, merged: int, *, into: int) -> None:
         for local in self._voices[merged].locals:
             local.voice = into
         self._voices[into].take(self._voices.pop(merged))

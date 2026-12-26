@@ -19,7 +19,7 @@ def moves(last: RunResults | None, now: RunResults) -> Moves:
         if changed := _moved(last.of_condition(condition.name), condition.scores):
             moved.conditions.append({"condition": condition.name, "moved": changed})
         for clip in condition.clips:
-            if changed := _moved(last.of_clip(condition.name, clip.name), clip.scores):
+            if changed := _moved(last.of_clip(condition.name, name=clip.name), clip.scores):
                 moved.clips.append({"condition": condition.name, "name": clip.name, "moved": changed})
     return moved
 
@@ -45,7 +45,7 @@ def _condition_said(metrics: Metrics, last: RunResults | None, condition: KeptCo
     lines = ["", f"**{condition.name}** ({counted(len(condition.clips), 'Clip')})"]
     lines += [f"- {each}" for each in figures if each is not None]
     for clip in condition.clips:
-        clip_then = None if last is None else last.of_clip(condition.name, clip.name)
+        clip_then = None if last is None else last.of_clip(condition.name, name=clip.name)
         theirs = (metric.clip_said(clip_then, clip.scores) for metric in metrics.every)
         lines.append(f"  - {clip.name}: {'; '.join(each for each in theirs if each is not None)}")
     return lines

@@ -34,7 +34,7 @@ class Luck:
         self.goes_out(seconds)
         self._runpod_back_at = self._clock.now() + timedelta(seconds=seconds)
 
-    def out_between(self, since: datetime, until: datetime) -> list[tuple[datetime, datetime]]:
+    def out_between(self, since: datetime, *, until: datetime) -> list[tuple[datetime, datetime]]:
         return [(start, end) for start, end in self._out if start <= until and end > since]
 
     def loses_an_ask(self) -> bool:

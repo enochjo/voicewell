@@ -12,6 +12,7 @@ from voicewell.session.bubbles.events import (
 from voicewell.session.bubbles.translator import ToTranslate, Translation, Translator
 from voicewell.session.watcher import Watcher
 from voicewell.shared.clock import Clock
+from voicewell.shared.tasks import started
 
 log = logging.getLogger(__name__)
 
@@ -30,14 +31,10 @@ class Asking:
 
         async def asked() -> None:
             translation = await self._translated(request, showing)
-            try:
-                answered(translation)
-            except Exception:
-                log.exception("A translation couldn't be shown")
-                raise
+            answered(translation)
             self._out.discard(asking)
 
-        asking = asyncio.create_task(asked())
+        asking = started(asked())
         self._out.add(asking)
 
     def unseen(self, request: ToTranslate, translation: Translation) -> None:
@@ -71,7 +68,7 @@ class Asking:
             limit.reschedule(asyncio.get_running_loop().time())
 
         async with asyncio.timeout(None) as limit:
-            ending = asyncio.create_task(end_at_time_limit(limit))
+            ending = started(end_at_time_limit(limit))
             try:
                 return await self._translator.translate(request)
             finally:

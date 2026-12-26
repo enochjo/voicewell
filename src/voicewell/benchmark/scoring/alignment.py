@@ -43,8 +43,8 @@ _TIMED: dict[str, object] = {
 
 
 @functools.cache
-def scored_text(text: str, language: str) -> str:
-    return " ".join(scoring_units(text, language))
+def scored_text(text: str, *, language: str) -> str:
+    return " ".join(scoring_units(text, code=language))
 
 
 def person_by_voice(
@@ -161,5 +161,5 @@ def _segments(words: Sequence[TimedWord], language: str) -> list[_Segment]:
     return [
         _segment(word, cleaned, place)
         for place, word in enumerate(words)
-        if (cleaned := scored_text(word.text, language))
+        if (cleaned := scored_text(word.text, language=language))
     ]

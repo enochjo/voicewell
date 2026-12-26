@@ -9,7 +9,7 @@ from voicewell.benchmark.parts.translation.quality_estimator import QualityEstim
 class Replay:
     def __init__(self, estimator: QualityEstimator, file: Path) -> None:
         self._estimator = estimator
-        self._kept = Remembered(file, "quality_estimates", "pair", "estimate", float)
+        self._kept = Remembered(file, "quality_estimates", key="pair", value="estimate", kind=float)
 
     def estimates(self, shown: Sequence[tuple[str, str]]) -> list[float]:
         keys = {pair: json.dumps([self._estimator.model, *pair], ensure_ascii=False) for pair in shown}

@@ -6,6 +6,7 @@ from typing import Protocol
 
 from voicewell.shared.clock import Clock
 from voicewell.shared.settings import as_environment
+from voicewell.shared.tasks import first_done
 
 __all__ = [
     "CODE_PATH",
@@ -55,7 +56,7 @@ class HaikuUse:
     input_tokens: int
     output_tokens: int
 
-    def and_more(self, input_tokens: int, output_tokens: int) -> "HaikuUse":
+    def and_more(self, input_tokens: int, *, output_tokens: int) -> "HaikuUse":
         return HaikuUse(self.model, self.input_tokens + input_tokens, self.output_tokens + output_tokens)
 
 
@@ -110,11 +111,7 @@ async def keep_calling_in(
         if ended_ago is not None:
             await clock.sleep(TELLS_ITS_END_EVERY_SECONDS)
             continue
-        waiting = asyncio.ensure_future(clock.sleep(CALLS_EVERY_SECONDS))
-        try:
-            await asyncio.wait((waiting, ended), return_when=asyncio.FIRST_COMPLETED)
-        finally:
-            waiting.cancel()
+        await first_done(clock.sleep(CALLS_EVERY_SECONDS), ended)
 
 
 @dataclass(frozen=True)

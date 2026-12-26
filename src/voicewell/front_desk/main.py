@@ -128,11 +128,18 @@ def real_outside() -> Outside:
     return Outside(
         clock=clock,
         runpod=RunPodAdapter(settings.runpod_api_key),
-        cloudflare=CloudflareAdapter(settings.cloudflare_api_token, domain),
+        cloudflare=CloudflareAdapter(settings.cloudflare_api_token, domain=domain),
         google=GoogleAdapter(settings.google_client_id, clock),
-        stripe=StripeAdapter(settings.stripe_secret_key, settings.stripe_webhook_secret, settings.front_desk_address),
+        stripe=StripeAdapter(
+            settings.stripe_secret_key,
+            webhook_secret=settings.stripe_webhook_secret,
+            phone_page_address=settings.front_desk_address,
+        ),
         shelf=TigrisHomeShelf(
-            settings.tigris_home_bucket, "", settings.tigris_home_key_id, settings.tigris_home_secret
+            settings.tigris_home_bucket,
+            folder="",
+            key_id=settings.tigris_home_key_id,
+            secret=settings.tigris_home_secret,
         ),
         disk=DISK,
         phone_page=PHONE_PAGE,

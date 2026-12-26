@@ -84,6 +84,15 @@ describe("Inviting people", () => {
     expect(inviteOn(settingUp).copyLabel).not.toBe(label);
     expect(inviteOn(pageAfter(settingUp, { kind: "copied_over" }).page).copyLabel).toBe(label);
   });
+
+  test("a link that couldn't be copied is said on its button for a moment", () => {
+    const starting = hostStartingUp().page;
+    const failed = pageAfter(starting, { kind: "link_not_copied" });
+
+    expect(inviteOn(failed.page).copyLabel).toBe("Couldn't copy");
+    expect(failed.effects).toEqual([{ kind: "later", seconds: 2, happening: { kind: "copied_over" } }]);
+    expect(inviteOn(pageAfter(failed.page, { kind: "copied_over" }).page).copyLabel).toBe("Copy link");
+  });
 });
 
 describe("Becoming a member", () => {

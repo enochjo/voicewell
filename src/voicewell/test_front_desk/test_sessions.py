@@ -39,24 +39,24 @@ async def test_a_host_pays_for_each_minute_begun_and_all_of_haiku_once_until_the
     await v.until(5)
     (session,) = v.sessions
     session.haiku = HaikuUse(HAIKU, 1_000_000, 200_000)
-    await v.until(7, 5)
+    await v.until(7, seconds=5)
     assert (await host.account()).credits == "$4.72"
     await session.front_desk.call_in(SessionNow(HaikuUse(HAIKU, 10, 10), None))
     assert (await host.account()).credits == "$4.72"
 
-    await v.until(11, 52)
+    await v.until(11, seconds=52)
     session.line.cut = True
-    await v.until(11, 55)
+    await v.until(11, seconds=55)
     session.haiku = HaikuUse(HAIKU, 3_000_000, 600_000)
     session.ends()
-    await v.until(13, 5)
+    await v.until(13, seconds=5)
     assert (await host.account()).credits == "$4.67"
     assert await host.receipt(FIRST) is None
     session.line.cut, session.line.answers_to_lose = False, 1
-    await v.until(13, 10)
+    await v.until(13, seconds=10)
 
     receipt = a_receipt(
-        at(11, 55),
+        at(11, seconds=55),
         start_up_minutes=4,
         start_up_cost="$0.04",
         session_minutes=8,
@@ -85,24 +85,24 @@ async def test_a_tapped_end_stops_the_bill_at_once_and_leaves_time_to_save_voice
 ) -> None:
     host = await v.host()
     await host.starts(FIRST)
-    await v.until(5, 4)
+    await v.until(5, seconds=4)
     (session,) = v.sessions
     session.last_voice, session.hangs = ANN, True
 
     await host.ends(FIRST)
     assert await host.follows(FIRST) == SessionOver(was_live=True)
     await v.closes()
-    await v.until(8, 5)
+    await v.until(8, seconds=5)
     await v.opens()
-    await v.until(8, 15)
+    await v.until(8, seconds=15)
     assert (await host.starts(SECOND)).hosting
-    await v.until(8, 35)
+    await v.until(8, seconds=35)
 
-    assert session.told_to_end_at == at(8, 10)
+    assert session.told_to_end_at == at(8, seconds=10)
     assert v.owner_runs("voices") == "Group 1, Book club: Ann\n"
     assert len(v.runpod.still_rented) == 2
     receipt = a_receipt(
-        at(5, 4),
+        at(5, seconds=4),
         start_up_minutes=2,
         start_up_cost="$0.02",
         session_minutes=4,
@@ -112,7 +112,7 @@ async def test_a_tapped_end_stops_the_bill_at_once_and_leaves_time_to_save_voice
         credits_after="$4.94",
     )
     assert await host.receipt(FIRST) == receipt
-    await v.until(8, 41)
+    await v.until(8, seconds=41)
     assert [gpu.settings["HOST_KEY"] for gpu in v.runpod.still_rented] == [SECOND]
     assert [*v.cloudflare.tunnels] == [v.runpod.gpus[1].name]
     await v.until(12)
@@ -127,20 +127,20 @@ async def test_a_session_that_never_says_it_ended_is_paid_for_until_it_was_asked
 ) -> None:
     host = await v.host()
     await host.starts(FIRST)
-    await v.until(5, 5)
+    await v.until(5, seconds=5)
     v.sessions[0].line.cut = True
-    await v.until(5, 30)
+    await v.until(5, seconds=30)
     if ended_by == "its Host":
         await host.ends(FIRST)
     else:
         v.owner_runs("end", "1")
-    await v.until(6, 15)
+    await v.until(6, seconds=15)
     assert len(v.runpod.still_rented) == 1
     await v.until(7)
 
     receipt = await host.receipt(FIRST)
     assert receipt is not None
-    assert (receipt["ended_at"], receipt["total"], receipt["credits_after"]) == (at(5, 30), "$0.06", "$4.94")
+    assert (receipt["ended_at"], receipt["total"], receipt["credits_after"]) == (at(5, seconds=30), "$0.06", "$4.94")
     assert v.runpod.still_rented == []
 
 
@@ -149,10 +149,10 @@ async def test_a_session_that_never_says_it_ended_is_paid_for_until_it_was_asked
 async def test_a_session_whose_gpu_went_is_paid_for_until_last_seen(v: Voicewell, noticed_by: str) -> None:
     host = await v.host()
     await host.starts(FIRST)
-    await v.until(5, 5)
+    await v.until(5, seconds=5)
     v.runpod.exits(v.runpod.gpus[0])
     if noticed_by == "its Host":
-        await v.until(6, 30)
+        await v.until(6, seconds=30)
         await host.ends(FIRST)
     await v.until(9)
 
@@ -170,7 +170,7 @@ async def test_a_gpu_runpod_stopped_at_2_hours_still_bills_so_it_is_ended(v: Voi
     host = await v.host()
     v.ready_in = 85
     await host.starts(FIRST)
-    await v.until(120, 30)
+    await v.until(120, seconds=30)
     assert len(v.runpod.still_rented) == 1
     await v.until(125)
 
@@ -189,12 +189,12 @@ async def test_no_live_session_is_ended_for_what_runpod_or_a_lost_call_makes_it_
     await v.until(6)
     v.sessions[0].line.cut = True
     v.runpod.shows(lambda gpu: replace(gpu, state=GpuState.STOPPED))
-    await v.until(8, 30)
+    await v.until(8, seconds=30)
     v.runpod.shows(lambda gpu: gpu)
     await v.until(10)
     v.sessions[0].line.cut = False
     v.runpod.meets(lambda _ask: Trouble.NOT_REACHED)
-    await v.until(19, 30)
+    await v.until(19, seconds=30)
 
     assert await host.follows(FIRST) == Ready(hosts, f"https://{v.runpod.gpus[0].name}.voicewell.test")
     assert v.sessions[0].told_to_end_at is None
@@ -208,18 +208,18 @@ async def test_two_groups_sessions_run_side_by_side_and_on_across_a_restart_each
     await enoch.starts(FIRST)
     await v.until(2)
     await sam.starts(SECOND)
-    await v.until(5, 5)
+    await v.until(5, seconds=5)
     await v.closes()
-    await v.until(6, 5)
+    await v.until(6, seconds=5)
     await v.opens()
-    await v.until(7, 5)
+    await v.until(7, seconds=5)
 
     ways_in = [await enoch.follows(FIRST), await sam.follows(SECOND)]
     assert [isinstance(way, Ready) and way.address for way in ways_in] == [
         f"https://{gpu.name}.voicewell.test" for gpu in v.runpod.gpus
     ]
     v.sessions[1].ends()
-    await v.until(9, 5)
+    await v.until(9, seconds=5)
     assert [(await page.account()).credits for page in (enoch, sam)] == ["$4.90", "$4.94"]
     assert [gpu.settings["HOST_KEY"] for gpu in v.runpod.still_rented] == [FIRST]
 
@@ -229,18 +229,18 @@ async def test_a_host_running_out_of_credits_is_warned_may_add_some_and_is_ended
     host = await v.host(gift="0.20")
     await host.starts(FIRST)
     lows = []
-    await v.until(13, 59)
+    await v.until(13, seconds=59)
     (session,) = v.sessions
     lows.append(session.orders)
-    await v.until(14, 5)
+    await v.until(14, seconds=5)
     lows.append(session.orders)
     v.owner_runs("gift", "enoch@voicewell.test", "0.05", "to carry on")
-    for moment in (14, 15), (18, 59), (19, 5):
-        await v.until(*moment)
+    for minutes, seconds in (14, 15), (18, 59), (19, 5):
+        await v.until(minutes, seconds=seconds)
         lows.append(session.orders)
-    await v.until(23, 59)
+    await v.until(23, seconds=59)
     assert session.told_to_end_at is None
-    await v.until(24, 5)
+    await v.until(24, seconds=5)
 
     assert lows == [Orders(credits_low=low, end=False) for low in (False, True, False, False, True)]
     assert session.told_to_end_at == at(24)

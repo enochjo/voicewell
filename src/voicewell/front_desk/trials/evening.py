@@ -17,6 +17,7 @@ from voicewell.front_desk.trials.story import Story
 from voicewell.front_desk.website import asks
 from voicewell.gpus import Card
 from voicewell.shared.clock.stepped import SteppedClock
+from voicewell.shared.tasks import started, stopped
 
 CARDS = (
     Card("NVIDIA RTX A4000", Decimal("0.25"), 16, "NVIDIA"),
@@ -50,10 +51,10 @@ class Evening(FakedVoicewell):
         return len(self.runpod.gpus)
 
     async def _evening(self) -> None:
-        desk = asyncio.create_task(self._front_desk())
+        desk = started(self._front_desk())
         others = []
         if self._luck.restless:
-            others = [asyncio.create_task(self._suppliers()), asyncio.create_task(self._owner.spends_the_evening())]
+            others = [started(self._suppliers()), started(self._owner.spends_the_evening())]
         await asyncio.gather(*(self._hosts.spends_the_evening(host) for host in self._hosts.every))
         self.story.tell("everyone goes home, and nothing fails any more")
         self._luck.calm = True
@@ -62,9 +63,7 @@ class Evening(FakedVoicewell):
         await self._check.everything(self._hosts.every)
         if left := self.owner_runs("voices"):
             self.story.fault(f"every Account is deleted, and there is still {left}")
-        for task in (desk, *others):
-            task.cancel()
-        await asyncio.gather(desk, *others, return_exceptions=True)
+        await stopped([desk, *others])
         await self.closes()
 
     async def _front_desk(self) -> None:

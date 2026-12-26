@@ -17,6 +17,7 @@ from voicewell.session.hearing.listener import (
 from voicewell.session.hearing.listener.listening import LISTENING_VERSION
 from voicewell.session.hearing.timeline import CONVERTING_VERSION, TIMES_HEARD, WINDOW_SECONDS, Beat, Timeline
 from voicewell.shared.clock import Clock
+from voicewell.shared.tasks import started
 
 __all__ = [
     "SHORTEST_VOICEPRINT_SECONDS",
@@ -115,7 +116,7 @@ class Hearing:
         phone = recording.name
         assert phone not in self._tapped, "every Recording has a name of its own"
         try:
-            self._timeline.tapped(phone, recording.rate, recording.at, self._now())
+            self._timeline.tapped(phone, recording.rate, recording.at, at=self._now())
             try:
                 await self._take_in(recording)
             finally:
@@ -129,13 +130,13 @@ class Hearing:
         self._tapped.append(phone)
         self._getting_ready.append(phone)
         if self._hearing is None and not self._stopped:
-            self._hearing = asyncio.create_task(self._hear())
+            self._hearing = started(self._hear())
         await self._check_timing(recording)
         async for arrived in recording:
             if isinstance(arrived, array):
                 self._timeline.heard(phone, arrived, self._now())
             else:
-                self._timeline.answered(phone, arrived.number, arrived.at, self._now())
+                self._timeline.answered(phone, arrived.number, arrived.at, at=self._now())
             await self._check_timing(recording)
 
     async def _check_timing(self, recording: Recording) -> None:

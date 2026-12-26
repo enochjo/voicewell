@@ -37,7 +37,7 @@ SOUND = 3000
 
 
 class Someone:
-    def __init__(self, address: str, name: str, clock: Clock) -> None:
+    def __init__(self, address: str, *, name: str, clock: Clock) -> None:
         self._address = address
         self._clock = clock
         self._cookie = {"cookie": f"phone={name}"}
@@ -66,7 +66,7 @@ class Someone:
         assert isinstance(joined, asks.BecameAMember)
 
     @asynccontextmanager
-    async def joins(self, key: str, language: str) -> AsyncIterator["InSession"]:
+    async def joins(self, key: str, *, language: str) -> AsyncIterator["InSession"]:
         while isinstance(on := await self._asks(asks.FOLLOW_START, asks.FollowStart(key)), OnItsWay):
             await self._clock.sleep(ASKS_AGAIN_AFTER)
         assert isinstance(on, Ready), f"the session can't be joined: {on}"

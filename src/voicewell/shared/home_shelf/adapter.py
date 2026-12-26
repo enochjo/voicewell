@@ -7,7 +7,7 @@ BENCHMARK_FOLDER = "benchmark/"
 
 
 class TigrisHomeShelf:
-    def __init__(self, bucket: str, folder: str, key_id: str, secret: str) -> None:
+    def __init__(self, bucket: str, *, folder: str, key_id: str, secret: str) -> None:
         self._bucket = bucket
         self._folder = folder
         self._credentials = (key_id, secret)

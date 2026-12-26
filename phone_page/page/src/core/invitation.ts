@@ -1,22 +1,25 @@
 import type { YourSession } from "../world/front_desk_asks";
 import type { InvitationHappening } from "./happening";
-import type { Place } from "./place";
+import type { Copying, Place } from "./place";
 import { startWaitedOn } from "./start_up";
-import { type Handlers, unchanged } from "./step";
+import { type Handlers, type Step, unchanged } from "./step";
 
 export const invitationHandlers: Handlers<InvitationHappening> = {
   copy_link_tapped: (place, { link }) => ({ place, effects: [{ kind: "copy", text: link }] }),
   share_link_tapped: (place, { link }) => ({ place, effects: [{ kind: "share", link }] }),
-  link_copied: (place) => {
-    const copied = withCopied(place, true);
-    return copied === null
-      ? unchanged(place)
-      : { place: copied, effects: [{ kind: "later", seconds: COPIED_FOR, happening: { kind: "copied_over" } }] };
-  },
-  copied_over: (place) => ({ place: withCopied(place, false) ?? place, effects: [] }),
+  link_copied: (place) => toldOfCopying(place, "copied"),
+  link_not_copied: (place) => toldOfCopying(place, "failed"),
+  copied_over: (place) => ({ place: withCopying(place, null) ?? place, effects: [] }),
 };
 
-const COPIED_FOR = 2;
+const COPYING_TOLD_FOR = 2;
+
+function toldOfCopying(place: Place, copying: Copying): Step {
+  const told = withCopying(place, copying);
+  return told === null
+    ? unchanged(place)
+    : { place: told, effects: [{ kind: "later", seconds: COPYING_TOLD_FOR, happening: { kind: "copied_over" } }] };
+}
 
 const GUEST_KEY = "key";
 
@@ -29,7 +32,7 @@ interface InviteShown {
   readonly link: string | null;
   readonly over: boolean;
   readonly sends: string | null;
-  readonly copyLabel: "Copy link" | "Copied";
+  readonly copyLabel: string;
 }
 
 export function inviteShown(place: Place, pageAddress: string): InviteShown {
@@ -41,7 +44,7 @@ export function inviteShown(place: Place, pageAddress: string): InviteShown {
     link,
     over,
     sends: over ? null : link,
-    copyLabel: "copied" in place && place.copied ? "Copied" : "Copy link",
+    copyLabel: copyLabelFor("copying" in place ? place.copying : null),
   };
 }
 
@@ -62,6 +65,17 @@ function linkWith(guestKey: string, pageAddress: string): string {
   return link.toString();
 }
 
-function withCopied(place: Place, copied: boolean): Place | null {
-  return "copied" in place ? { ...place, copied } : null;
+function withCopying(place: Place, copying: Copying): Place | null {
+  return "copying" in place ? { ...place, copying } : null;
+}
+
+function copyLabelFor(copying: Copying): string {
+  switch (copying) {
+    case "copied":
+      return "Copied";
+    case "failed":
+      return "Couldn't copy";
+    case null:
+      return "Copy link";
+  }
 }

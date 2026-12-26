@@ -1,7 +1,6 @@
 import asyncio
 import itertools
-import traceback
-from collections.abc import Awaitable, Callable, Mapping, Sequence
+from collections.abc import Callable, Coroutine, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime
 from decimal import Decimal
@@ -10,6 +9,7 @@ from typing import Literal
 
 from voicewell.gpus.runpod import Card, GpuState, Refused, RentedGpu, RunPodFailed
 from voicewell.shared.clock import Clock
+from voicewell.shared.tasks import first_done, started
 
 A_CARD = Card("NVIDIA RTX A4000", Decimal("0.25"), 16, "NVIDIA")
 
@@ -41,7 +41,7 @@ class FakeRunPod:
         self,
         clock: Clock,
         cards: Sequence[Card] = (A_CARD,),
-        program: Callable[[Mapping[str, str]], Awaitable[None]] | None = None,
+        program: Callable[[Mapping[str, str]], Coroutine[object, object, None]] | None = None,
     ) -> None:
         self._clock = clock
         self._program = program
@@ -90,7 +90,7 @@ class FakeRunPod:
             self.gpus.append(gpu)
             self._rented[gpu.id] = gpu
             if self._program is not None:
-                gpu.task = asyncio.create_task(self._run(gpu, self._program))
+                gpu.task = started(self._run(gpu, self._program))
             return gpu.id
 
         return await self._asked("rent", rented)
@@ -124,19 +124,15 @@ class FakeRunPod:
         if seconds:
             await self._clock.sleep(seconds)
 
-    async def _run(self, gpu: FakeGpu, program: Callable[[Mapping[str, str]], Awaitable[None]]) -> None:
+    async def _run(self, gpu: FakeGpu, program: Callable[[Mapping[str, str]], Coroutine[object, object, None]]) -> None:
         until_stop = (gpu.stop_at - self._clock.now()).total_seconds()
-        running = asyncio.ensure_future(program(gpu.settings))
-        stop = asyncio.ensure_future(self._clock.sleep(until_stop))
+        running = started(program(gpu.settings))
         try:
-            await asyncio.wait((running, stop), return_when=asyncio.FIRST_COMPLETED)
+            await first_done(running, self._clock.sleep(until_stop))
             if running.done():
-                if (failed := running.exception()) is not None:
-                    traceback.print_exception(failed)
                 self.exits(gpu)
         finally:
             running.cancel()
-            stop.cancel()
 
     def _end(self, gpu: str) -> None:
         if (ended := self._rented.pop(gpu, None)) is not None:

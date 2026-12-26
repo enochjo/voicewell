@@ -59,7 +59,7 @@ name = "What is shared imports one way"
 type = "layers"
 containers = ["voicewell.shared"]
 exhaustive = true
-layers = ["desk_link", "home_shelf | settings | wire", "clock | languages | locks"]
+layers = ["desk_link", "home_shelf | settings | wire", "clock | languages | locks | tasks"]
 
 [[tool.importlinter.contracts]]
 name = "Only one module locks files"

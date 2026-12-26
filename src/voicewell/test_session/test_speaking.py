@@ -61,16 +61,18 @@ def a_session(
     return table(outside, how or as_shipped())
 
 
-async def the_host(session: Table, reads: str = "eng_Latn", name: str = "host") -> Phone:
-    phone = await session.arrive(name, session.order.host_key)
+async def the_host(session: Table, reads: str = "eng_Latn", *, name: str = "host") -> Phone:
+    phone = await session.arrive(name, key=session.order.host_key)
     await phone.choose(reads)
     return phone
 
 
 async def a_guest(
-    session: Table, reads: str = "eng_Latn", name: str = "guest", simulated: SimulatedPhone | None = None
+    session: Table, reads: str = "eng_Latn", *, name: str = "guest", simulated: SimulatedPhone | None = None
 ) -> Phone:
-    phone = await session.arrive(name, session.order.guest_key, simulated or SimulatedPhone(clock_offset=55.0))
+    phone = await session.arrive(
+        name, key=session.order.guest_key, simulated=simulated or SimulatedPhone(clock_offset=55.0)
+    )
     await phone.choose(reads)
     return phone
 

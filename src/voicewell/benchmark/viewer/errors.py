@@ -45,7 +45,7 @@ def errors_found(last_run: ViewerFile | None, this_run: ViewerFile, identity: Id
         played = {clip.name for clip in this_run.clips}
         last_run = ViewerFile(tuple(clip for clip in last_run.clips if clip.name in played))
     source, direction = identity.source, identity.direction
-    rules = {} if direction is None else rules_for(direction.source, direction.target)
+    rules = {} if direction is None else rules_for(direction.source, target=direction.target)
     last = {} if last_run is None else dict(_diarization(last_run, source)) | dict(_translation(last_run, rules))
     this = dict(_diarization(this_run, source)) | dict(_translation(this_run, rules))
     showed_last = {} if last_run is None else _showed(last_run)
@@ -83,7 +83,7 @@ def _translation(run: ViewerFile, rules: Mapping[ClauseErrorKey, ClauseRule]) ->
         for clause in clip.clauses:
             shown_s = clip.phones[0].recording_at(clause.shown_at)
             for kind, breaks in rules.items():
-                if breaks(clause.said, clause.final, clause.latency_s):
+                if breaks(clause):
                     yield (
                         (clip.name, kind, _clause_key(clause)),
                         _Found(clause.from_s, round(shown_s, 3), clause.said, clause.final),
@@ -97,7 +97,7 @@ def _clause_key(clause: ReadClause) -> Hashable:
 def _showed(run: ViewerFile) -> dict[tuple[str, Hashable], str]:
     return {
         **{
-            (clip.name, turn): _lines_over(clip, said.start_s, said.end_s)
+            (clip.name, turn): _lines_over(clip, said.start_s, end_s=said.end_s)
             for clip in run.clips
             for turn, said in enumerate(clip.reference)
         },
@@ -105,7 +105,7 @@ def _showed(run: ViewerFile) -> dict[tuple[str, Hashable], str]:
     }
 
 
-def _lines_over(clip: ViewerClip, start_s: float, end_s: float) -> str:
+def _lines_over(clip: ViewerClip, start_s: float, *, end_s: float) -> str:
     return " · ".join(
         f"voice {line.voice}: {line.words}"
         for line in clip.score.lines

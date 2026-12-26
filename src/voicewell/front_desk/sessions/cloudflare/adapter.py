@@ -14,7 +14,7 @@ REACHED_SECONDS = 5
 
 
 class CloudflareAdapter:
-    def __init__(self, api_token: str, domain: str) -> None:
+    def __init__(self, api_token: str, *, domain: str) -> None:
         self._headers = {"Authorization": f"Bearer {api_token}"}
         self._domain = domain
 
@@ -53,7 +53,7 @@ class CloudflareAdapter:
         async with self._client() as client:
             zone, account = await _zone_and_account(client, self._domain)
             tunnels = await _tunnels(client, account)
-            records = await _records(client, zone, self._domain)
+            records = await _records(client, zone, domain=self._domain)
         return sorted({*tunnels, *records})
 
     async def remove_tunnel(self, name: str) -> None:
@@ -65,7 +65,7 @@ class CloudflareAdapter:
     async def _remove(self, name: str) -> None:
         async with self._client() as client:
             zone, account = await _zone_and_account(client, self._domain)
-            record = (await _records(client, zone, self._domain)).get(name)
+            record = (await _records(client, zone, domain=self._domain)).get(name)
             if record is not None:
                 _result(await client.delete(f"/zones/{zone}/dns_records/{record}"), object)
             tunnel = (await _tunnels(client, account)).get(name)
@@ -91,7 +91,7 @@ async def _tunnels(client: httpx2.AsyncClient, account: str) -> dict[str, str]:
     return {tunnel["name"]: tunnel["id"] for tunnel in found if tunnel["name"].startswith(SESSIONS)}
 
 
-async def _records(client: httpx2.AsyncClient, zone: str, domain: str) -> dict[str, str]:
+async def _records(client: httpx2.AsyncClient, zone: str, *, domain: str) -> dict[str, str]:
     listed = await client.get(f"/zones/{zone}/dns_records", params={"type": "CNAME", "per_page": 5000})
     found = _result(listed, list)
     suffix = f".{domain}"

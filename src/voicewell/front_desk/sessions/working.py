@@ -14,6 +14,7 @@ from voicewell.front_desk.sessions.life import Gone, Leaving, Live, Over, Rentin
 from voicewell.gpus import SESSIONS, AnswerLost, Card, GpuJob, Gpus, GpuState, NoGpu, RentedGpu
 from voicewell.shared.clock import Clock
 from voicewell.shared.desk_link import SESSION_MEMORY_GB, SessionOrder
+from voicewell.shared.tasks import first_done, started, stopped
 
 log = logging.getLogger(__name__)
 
@@ -102,14 +103,11 @@ class Working:
     async def running(self) -> AsyncIterator[None]:
         for session in self._kept.not_gone():
             self._see_through(session, self._look)
-        sweeping = asyncio.create_task(self._sweep_regularly())
+        sweeping = started(self._sweep_regularly())
         try:
             yield
         finally:
-            tasks = [sweeping, *(task for task, _ in self._tasks.values())]
-            for task in tasks:
-                task.cancel()
-            await asyncio.gather(*tasks, return_exceptions=True)
+            await stopped([sweeping, *(task for task, _ in self._tasks.values())])
 
     def begin(self, session: Session) -> None:
         self._see_through(session, self._rent)
@@ -127,7 +125,7 @@ class Working:
                 woken.clear()
                 try:
                     stage = await do(session)
-                    next_look = life.next_look(stage, self._clock.now(), self._up_since)
+                    next_look = life.next_look(stage, self._clock.now(), up_since=self._up_since)
                 except Exception:
                     log.exception("A look at session %s failed; the next still happens", session.number)
                     next_look = self._clock.now() + LOOKED_AT_AGAIN_AFTER
@@ -138,18 +136,10 @@ class Working:
                 do = self._look
                 await self._until(next_look, woken)
 
-        self._tasks[session.number] = (asyncio.create_task(seen_through()), woken)
+        self._tasks[session.number] = (started(seen_through()), woken)
 
     async def _until(self, moment: datetime, woken: asyncio.Event) -> None:
-        waits = [
-            asyncio.ensure_future(self._clock.sleep(max(0, (moment - self._clock.now()).total_seconds()))),
-            asyncio.ensure_future(woken.wait()),
-        ]
-        try:
-            await asyncio.wait(waits, return_when=asyncio.FIRST_COMPLETED)
-        finally:
-            for wait in waits:
-                wait.cancel()
+        await first_done(self._clock.sleep(max(0, (moment - self._clock.now()).total_seconds())), woken.wait())
 
     async def _rent(self, session: Session) -> Stage:
         rental = await self._rentals.rent(session, lambda card: self._kept.why_not_rent(session.number, card))
@@ -163,7 +153,7 @@ class Working:
                 return self._changed(session, life.answer_lost)
 
     async def _look(self, session: Session) -> Stage:
-        stage = self._changed(session, lambda stage, now: life.time_passed(stage, now, self._up_since))
+        stage = self._changed(session, lambda stage, now: life.time_passed(stage, now, up_since=self._up_since))
         match stage:
             case Renting():
                 found = await self._rentals.gpu_of(session)
@@ -187,7 +177,7 @@ class Working:
             await self._keep_start_log(session)
         gpu = await self._rentals.gpu_of(session)
         if gpu is None or gpu.state is GpuState.STOPPED:
-            return self._changed(session, lambda stage, now: life.not_listed(stage, now, self._up_since))
+            return self._changed(session, lambda stage, now: life.not_listed(stage, now, up_since=self._up_since))
         return self._changed(session, lambda stage, now: life.listed(stage, now, gpu.state))
 
     async def _end(self, session: Session, over: Over) -> Stage:

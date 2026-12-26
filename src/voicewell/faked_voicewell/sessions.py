@@ -57,15 +57,15 @@ async def _as_its_host(playing: _Playing) -> InSession:
     await iphone.taps("Join session")
     await playing.pictures("host-3-inviting")
     guest, key = voicewell.someone("guest"), await copies_key(voicewell, iphone)
-    async with guest.joins(key, KOREAN) as guests_phone:
+    async with guest.joins(key, language=KOREAN) as guests_phone:
         await iphone.sees("Someone joined, speaking 한국어. It is now translated.")
-        voicewell.says("Ann", MORNING)
+        voicewell.says("Ann", words=MORNING)
         await iphone.sees(MORNING)
         await guests_phone.reads(MORNING_IN_KOREAN)
-    voicewell.says("Bob", HERE)
+    voicewell.says("Bob", words=HERE)
     await iphone.sees(HERE)
     await playing.pictures("host-4-talking")
-    async with guest.joins(key, KOREAN) as guests_phone:
+    async with guest.joins(key, language=KOREAN) as guests_phone:
         await guests_phone.reads(MORNING_IN_KOREAN)
         await guests_phone.reads(HERE_IN_KOREAN)
         await iphone.taps("Menu")
@@ -86,7 +86,7 @@ async def _as_a_guest(playing: _Playing) -> InSession:
     host = voicewell.someone("host")
     await host.signs_in()
     host_key, started = await host.starts(await host.makes(GROUP))
-    async with host.joins(host_key, KOREAN) as hosts_phone:
+    async with host.joins(host_key, language=KOREAN) as hosts_phone:
         voicewell.refuses_mic_once(ANN)
         voicewell.blocks_google(ANN, blocked=True)
         await opens(voicewell, iphone, f"/#key={started.guest_key}")
@@ -96,7 +96,7 @@ async def _as_a_guest(playing: _Playing) -> InSession:
         await iphone.sees("Turn on mic")
         await playing.pictures("guest-1-mic-refused")
         await iphone.taps("Turn on mic")
-        voicewell.says("Ann", MORNING)
+        voicewell.says("Ann", words=MORNING)
         await iphone.sees(MORNING)
         await hosts_phone.reads(MORNING_IN_KOREAN)
         await playing.pictures("guest-2-talking")
@@ -106,7 +106,7 @@ async def _as_a_guest(playing: _Playing) -> InSession:
         await playing.pictures("guest-3-connection-lost")
         voicewell.mend(ANN)
         await iphone.taps("Turn on mic")
-        voicewell.says("Bob", HERE)
+        voicewell.says("Bob", words=HERE)
         await iphone.sees(HERE)
 
         ann = voicewell.someone(ANN)

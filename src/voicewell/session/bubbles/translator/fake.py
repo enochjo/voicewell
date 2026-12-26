@@ -36,7 +36,7 @@ class FakeTranslator:
             Clause(end, " ".join([f"[{request.target_language}]", " ".join(words[start:end]).upper()]))
             for start, end in zip([0, *ends], ends, strict=False)
         )
-        self.used = self.used.and_more(TOKENS_READ, TOKENS_WRITTEN)
+        self.used = self.used.and_more(TOKENS_READ, output_tokens=TOKENS_WRITTEN)
         return Translation(clauses)
 
     def sent(self, request: ToTranslate) -> str:

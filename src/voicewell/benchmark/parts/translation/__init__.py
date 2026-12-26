@@ -38,7 +38,7 @@ class TranslationBenchmark:
         return translation_metrics(self.direction)
 
     def playing(self, run: ToPlay) -> Playing[TranslationFigures]:
-        kept_replies = Remembered(run.machine.remembered_replies, "replies", "ask", "reply", str)
+        kept_replies = Remembered(run.machine.remembered_replies, "replies", key="ask", value="reply", kind=str)
         requests = Replay(self.translator, self.translator.sent, kept_replies)
 
         def finished(played: list[TranslationFigures]) -> Finished[TranslationFigures]:
@@ -60,7 +60,7 @@ class TranslationBenchmark:
         return Playing(play, requests, finished)
 
     def figures(self, clip: Clip, played: Played, scored: ClipScore) -> TranslationFigures:
-        return read_in(self.direction.target, clip.name, played)
+        return read_in(self.direction.target, clip=clip.name, played=played)
 
     def condition(self, clips: Sequence[TranslationFigures]) -> dict[str, object]:
         return of_a_condition(clips)

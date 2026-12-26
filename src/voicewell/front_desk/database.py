@@ -11,6 +11,7 @@ from typing import NewType
 
 from voicewell.shared.clock import Clock
 from voicewell.shared.home_shelf import HomeShelf
+from voicewell.shared.tasks import started
 
 __all__ = ["AccountId", "Database", "SessionNumber"]
 
@@ -68,7 +69,7 @@ class Database:
     @asynccontextmanager
     async def running(self) -> AsyncIterator[None]:
         self._connection.execute("PRAGMA wal_checkpoint(TRUNCATE)")
-        copying = asyncio.create_task(self._copying())
+        copying = started(self._copying())
         try:
             yield
         finally:
@@ -77,13 +78,13 @@ class Database:
     async def _copying(self) -> None:
         copied: tuple[int, int] | None = None
         while True:
-            now = self._changes()
-            if now != copied:
-                try:
+            try:
+                now = self._changes()
+                if now != copied:
                     await asyncio.to_thread(self._copy)
                     copied = now
-                except Exception:
-                    log.exception("Couldn't copy the Front desk's database to the Home shelf; it is tried again")
+            except Exception:
+                log.exception("Couldn't copy the Front desk's database to the Home shelf; it is tried again")
             await self._clock.sleep(_COPIED_EVERY.total_seconds())
 
     def _changes(self) -> tuple[int, int]:

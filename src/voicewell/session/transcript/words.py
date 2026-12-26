@@ -84,7 +84,7 @@ class Words:
                 self._final_spots[into] += self._final_spots.pop(merged, [])
             case Moved(was, into):
                 for spot in self._final_spots.pop(was, []):
-                    goes_on = into if change.took(spot.phone, spot.start, spot.end) else was
+                    goes_on = into if change.took(spot.phone, spot.start, end=spot.end) else was
                     self._final_spots[goes_on].append(spot)
         self._final_spots[change.into].sort()
 
@@ -129,7 +129,7 @@ class Words:
     def _rows(self) -> dict[int, list[HeardWord]]:
         rows: dict[int, list[HeardWord]] = defaultdict(list)
         for word in self._heard:
-            if (voice := self._who.voice_of(word.phone, word.start, word.end)) is not None:
+            if (voice := self._who.voice_of(word.phone, word.start, end=word.end)) is not None:
                 rows[voice].append(word)
         return rows
 

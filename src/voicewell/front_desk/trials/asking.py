@@ -51,7 +51,7 @@ class Asking:
         return answer
 
     async def asked[Asked: Record, Answer: Record](self, ask: Ask[Asked, Answer], asked: Asked) -> Answer | None:
-        answer = await unless_lost(Line(self._voicewell).asks("POST", ask.path, written(asked)))
+        answer = await unless_lost(Line(self._voicewell).asks("POST", path=ask.path, body=written(asked)))
         if answer is None:
             return None
         if answer.status_code != 200:

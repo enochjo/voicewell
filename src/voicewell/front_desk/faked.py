@@ -1,4 +1,4 @@
-from collections.abc import Awaitable, Callable, Mapping
+from collections.abc import Callable, Coroutine, Mapping
 from contextlib import AsyncExitStack
 from pathlib import Path
 
@@ -19,7 +19,9 @@ ADDRESS = "https://voicewell.test"
 
 
 class FakedVoicewell:
-    def __init__(self, clock: Clock, disk: Path, program: Callable[[Mapping[str, str]], Awaitable[None]]) -> None:
+    def __init__(
+        self, clock: Clock, disk: Path, program: Callable[[Mapping[str, str]], Coroutine[object, object, None]]
+    ) -> None:
         self.runpod = FakeRunPod(clock, program=program)
         self.cloudflare = FakeCloudflare(clock)
         self.google = FakeGoogleSignIn("voicewell-client")
@@ -71,7 +73,7 @@ class Line(httpx2.AsyncBaseTransport):
         self.answers_to_lose = 0
 
     async def asks(
-        self, method: str, path: str, body: bytes | str = b"", headers: Mapping[str, str] | None = None
+        self, method: str, *, path: str, body: bytes | str = b"", headers: Mapping[str, str] | None = None
     ) -> httpx2.Response:
         return await self.handle_async_request(httpx2.Request(method, ADDRESS + path, content=body, headers=headers))
 

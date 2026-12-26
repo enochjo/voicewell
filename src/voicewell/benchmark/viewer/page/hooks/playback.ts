@@ -41,7 +41,11 @@ export class Playback {
 
   follow(): Played {
     if (this.#time.by === "silence" && this.#givenToRecording(this.#now())) {
-      void this.#recording.play();
+      this.#recording.play().catch((refused: DOMException) => {
+        if (refused.name !== "AbortError") {
+          throw refused;
+        }
+      });
     }
     return this.played();
   }

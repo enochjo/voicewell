@@ -10,7 +10,7 @@ from voicewell.session.bubbles.translator import Clause, ToTranslate, Translatio
 class KeptReplies(Protocol):
     def recall(self, key: str) -> str | None: ...
 
-    def keep(self, key: str, value: str) -> None: ...
+    def keep(self, key: str, *, value: str) -> None: ...
 
 
 class Replay:
@@ -38,7 +38,7 @@ class Replay:
                 self.failed += 1
             else:
                 clauses = [[clause.last_word, clause.text] for clause in reply.clauses]
-                self._kept.keep(key, json.dumps(clauses, ensure_ascii=False))
+                self._kept.keep(key, value=json.dumps(clauses, ensure_ascii=False))
             return reply
         finally:
             self._out.pop(key).set()

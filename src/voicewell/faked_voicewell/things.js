@@ -65,6 +65,8 @@
   };
   setInterval(() => {
     const body = JSON.stringify({ opened: performance.timeOrigin, things: things() });
-    fetch("/faked/things", { method: "POST", body }).catch(() => undefined);
+    fetch("/faked/things", { method: "POST", body }).catch((refused) =>
+      console.warn("The faked Voicewell wasn't told what is shown", refused),
+    );
   }, 250);
 })();

@@ -1,3 +1,5 @@
+import sqlite3
+from contextlib import closing
 from dataclasses import replace
 
 import pytest
@@ -25,7 +27,7 @@ from voicewell.test_front_desk.test_accounts import (
 v = voicewell
 
 
-async def buys(v: Voicewell, page: Page, offer: int, fee_cents: int) -> None:
+async def buys(v: Voicewell, page: Page, offer: int, *, fee_cents: int) -> None:
     assert await v.told_by_stripe(*v.stripe.pay(await page.opens_checkout(offer), fee_cents)) == 200
 
 
@@ -33,7 +35,7 @@ async def buys(v: Voicewell, page: Page, offer: int, fee_cents: int) -> None:
 async def test_haikus_last_minute_may_take_credits_below_nothing_which_the_next_purchase_covers(v: Voicewell) -> None:
     host = await v.host(gift="0.20")
     await host.starts(FIRST)
-    await v.until(1, 55)
+    await v.until(1, seconds=55)
     v.sessions[0].haiku = HaikuUse(HAIKU, 1_000_000, 300_000)
     await v.until(3)
     assert v.sessions[0].told_to_end_at == at(2)
@@ -110,15 +112,15 @@ async def test_what_a_session_gives_back_goes_to_bought_credits_first_then_gifts
     host = await v.host(gift="0.20")
     await buys(v, host, 1, fee_cents=59)
     await host.starts(FIRST)
-    await v.until(18, 25)
+    await v.until(18, seconds=25)
     v.sessions[0].line.cut = True
-    await v.until(18, 30)
+    await v.until(18, seconds=30)
     v.sessions[0].ends()
-    await v.until(21, 30)
+    await v.until(21, seconds=30)
     account = await host.account()
     assert (account.credits, account.refundable) == ("$8.45", "$8.45")
     v.sessions[0].line.cut = False
-    await v.until(21, 35)
+    await v.until(21, seconds=35)
     account = await host.account()
     assert (account.credits, account.refundable) == ("$8.48", "$8.47")
     assert amounts(v.owner_runs("accounts")) == ["$8.48", "$0.01"]
@@ -154,6 +156,25 @@ async def test_money_asked_back_is_refunded_exactly_once_though_stripe_fails(
     await v.passes(minutes=61)
     assert v.stripe.refunds == {"pi_1": [847]}
     assert v.owner_runs("accounts").splitlines() == [whose]
+
+
+@on_an_evening
+async def test_money_asked_back_is_refunded_though_the_list_of_refunds_couldnt_be_read_for_a_while(
+    v: Voicewell,
+) -> None:
+    page = await v.signed_in("Sam")
+    await buys(v, page, 1, fee_cents=59)
+    v.stripe.goes_out_of_reach()
+    await page.refunds()
+    v.stripe.answers_again()
+    (kept,) = v.outside.disk.glob("*.sqlite3")
+    with closing(sqlite3.connect(kept)) as disk:
+        disk.execute("ALTER TABLE refunds_taken RENAME TO out_of_reach")
+        await v.passes(minutes=61)
+        assert v.stripe.refunds == {}
+        disk.execute("ALTER TABLE out_of_reach RENAME TO refunds_taken")
+    await v.passes(minutes=61)
+    assert v.stripe.refunds == {"pi_1": [847]}
 
 
 @on_an_evening

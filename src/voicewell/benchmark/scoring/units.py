@@ -21,7 +21,7 @@ def visible_characters(text: str) -> int:
     return len(_GRAPHEME.findall(_SPACE.sub("", text)))
 
 
-def scoring_units(text: str, code: str) -> list[str]:
+def scoring_units(text: str, *, code: str) -> list[str]:
     language = LANGUAGES[code]
     cleaned = _chime_8_clean_up()(text) if language.scored_as_chime_8 else _shared_clean_up(text)
     match language.scored_in:

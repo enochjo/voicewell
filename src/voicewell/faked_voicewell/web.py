@@ -7,6 +7,8 @@ from contextlib import asynccontextmanager
 import uvicorn
 from starlette.types import ASGIApp
 
+from voicewell.shared.tasks import started
+
 
 def listens(port: int) -> list[socket.socket]:
     try:
@@ -27,7 +29,7 @@ def port_of(listening: Sequence[socket.socket]) -> int:
 @asynccontextmanager
 async def serving(app: ASGIApp, listening: list[socket.socket]) -> AsyncIterator[None]:
     server = uvicorn.Server(uvicorn.Config(app, lifespan="off", log_level="warning"))
-    served = asyncio.create_task(server.serve(listening))
+    served = started(server.serve(listening))
     try:
         yield
     finally:

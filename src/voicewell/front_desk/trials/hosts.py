@@ -143,7 +143,7 @@ class Hosts:
         since = self._clock.now()
         while isinstance(await self._asking.insisted(asks.SEE_RECEIPT, asks.SeeReceipt(key)), asks.NoReceiptYet):
             if (self._clock.now() - since).total_seconds() > RECEIPT_WITHIN_SECONDS:
-                if not self._luck.out_between(since, self._clock.now()):
+                if not self._luck.out_between(since, until=self._clock.now()):
                     self._story.fault("a Host had no Receipt 2 minutes after ending a session")
                 return
             await self._clock.sleep(5)
@@ -177,7 +177,7 @@ class Hosts:
         body, headers = self._voicewell.stripe.pay(opened.address, fee)
         told = 0
         while told < self._random.randint(1, 2):
-            answer = await unless_lost(Line(self._voicewell).asks("POST", STRIPE_PATH, body, headers))
+            answer = await unless_lost(Line(self._voicewell).asks("POST", path=STRIPE_PATH, body=body, headers=headers))
             told += answer is not None and answer.status_code == 200
             await self._clock.sleep(5)
         host.given += given

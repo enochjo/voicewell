@@ -33,7 +33,7 @@ export function useChanged(
       there();
       return;
     }
-    void plays(drawn, [{ [look]: from }, { [look]: to }]).finished.then(there, () => undefined);
+    plays(drawn, [{ [look]: from }, { [look]: to }]).addEventListener("finish", there);
   };
   const before = element.current === null ? null : lookOf(element.current, look);
   useLayoutEffect(() => {

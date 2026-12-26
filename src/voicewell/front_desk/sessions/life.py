@@ -98,7 +98,7 @@ def listed(stage: Stage, now: datetime, state: GpuState) -> Stage:
             return stage
 
 
-def not_listed(stage: Stage, now: datetime, up_since: datetime) -> Stage:
+def not_listed(stage: Stage, now: datetime, *, up_since: datetime) -> Stage:
     if not isinstance(stage, SettingUp | Live):
         return stage
     if stage.not_listed_since is None or stage.not_listed_since < up_since:
@@ -111,7 +111,7 @@ def not_listed(stage: Stage, now: datetime, up_since: datetime) -> Stage:
 
 def called_in(stage: Stage, now: datetime, said: SessionNow) -> Stage:
     if said.ended_ago is not None:
-        return _reported_its_end(stage, now, now - said.ended_ago, said)
+        return _reported_its_end(stage, now, ended_at=now - said.ended_ago, said=said)
     match stage:
         case SettingUp():
             return replace(stage, seen_at=now, not_listed_since=None, got_to="calling_in")
@@ -123,7 +123,7 @@ def called_in(stage: Stage, now: datetime, said: SessionNow) -> Stage:
             return stage
 
 
-def _reported_its_end(stage: Stage, now: datetime, ended_at: datetime, said: SessionNow) -> Stage:
+def _reported_its_end(stage: Stage, now: datetime, *, ended_at: datetime, said: SessionNow) -> Stage:
     match stage:
         case SettingUp():
             return Over(ended_at, DID_NOT_START, stage.cost, now + LEAVES_WITHIN)
@@ -145,7 +145,7 @@ def ended_by_hand(stage: Stage, now: datetime) -> Stage:
         case Renting():
             return _start_over(now, None)
         case SettingUp():
-            return _set_up_no_more(stage, now, now, None)
+            return _set_up_no_more(stage, now, ended_at=now, why=None)
         case Live():
             return Leaving(stage.cost, stage.seen_at, asked_at=now)
         case Leaving() | Over():
@@ -155,20 +155,20 @@ def ended_by_hand(stage: Stage, now: datetime) -> Stage:
 def charged(stage: SettingUp | Live, now: datetime, minutes_left: int) -> Stage:
     match stage:
         case SettingUp():
-            return stage if minutes_left > 0 else _set_up_no_more(stage, now, now, CREDITS_RAN_OUT)
+            return stage if minutes_left > 0 else _set_up_no_more(stage, now, ended_at=now, why=CREDITS_RAN_OUT)
         case Live():
             low = minutes_left <= LOW_AT_MINUTES_LEFT
             return replace(stage, credits_low=low) if minutes_left > 0 else ended_by_hand(stage, now)
 
 
-def time_passed(stage: Stage, now: datetime, up_since: datetime) -> Stage:
+def time_passed(stage: Stage, now: datetime, *, up_since: datetime) -> Stage:
     match stage:
         case Renting() if now >= max(stage.answer_lost_at or up_since, up_since) + LEFT_OUT_FOR:
             return _start_over(now, DID_NOT_START)
         case SettingUp() if now >= max(stage.cost.rented_at + START_LIMIT, up_since + HEARS_WITHIN):
-            return _set_up_no_more(stage, now, stage.cost.rented_at + START_LIMIT, TOOK_TOO_LONG)
+            return _set_up_no_more(stage, now, ended_at=stage.cost.rented_at + START_LIMIT, why=TOOK_TOO_LONG)
         case Leaving() if now >= _leaves_by(stage, up_since):
-            ran_until = _ran_until(stage.seen_at, stage.asked_at) if stage.told_at is None else stage.asked_at
+            ran_until = _ran_until(stage.seen_at, ended_at=stage.asked_at) if stage.told_at is None else stage.asked_at
             return Over(ran_until, None, stage.cost, gpu_until=now)
         case Renting() | SettingUp() | Live() | Leaving() | Over():
             return stage
@@ -179,7 +179,7 @@ def gone(stage: Stage, now: datetime) -> Stage:
     return Gone(stage.ended_at, stage.why, stage.cost, stage.gpu_until)
 
 
-def next_look(stage: Stage, now: datetime, up_since: datetime) -> datetime:
+def next_look(stage: Stage, now: datetime, *, up_since: datetime) -> datetime:
     match stage:
         case Renting():
             return now + LOOKED_FOR_EVERY
@@ -205,11 +205,11 @@ def _start_over(now: datetime, why: str | None) -> Over:
     return Over(now, why, cost=None, gpu_until=now)
 
 
-def _set_up_no_more(stage: SettingUp, now: datetime, ended_at: datetime, why: str | None) -> Over:
-    return Over(_ran_until(stage.seen_at, ended_at), why, stage.cost, gpu_until=now)
+def _set_up_no_more(stage: SettingUp, now: datetime, *, ended_at: datetime, why: str | None) -> Over:
+    return Over(_ran_until(stage.seen_at, ended_at=ended_at), why, stage.cost, gpu_until=now)
 
 
-def _ran_until(seen_at: datetime, ended_at: datetime) -> datetime:
+def _ran_until(seen_at: datetime, *, ended_at: datetime) -> datetime:
     return ended_at if ended_at < seen_at + LOOKED_AT_EVERY else seen_at
 
 

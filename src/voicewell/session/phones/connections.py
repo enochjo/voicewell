@@ -22,6 +22,7 @@ from voicewell.session.phones.messages import (
     read_timing_answer,
     sound_heard,
 )
+from voicewell.shared.tasks import started
 from voicewell.shared.wire import written
 
 log = logging.getLogger(__name__)
@@ -105,7 +106,7 @@ class _Doors:
             await websocket.close(NOT_LET_IN)
             return
         self._audio_keys.add(phone.audio_key)
-        sending = asyncio.create_task(phone.send_told())
+        sending = started(phone.send_told())
         try:
             while True:
                 message = read_from_phone(await websocket.receive_text())

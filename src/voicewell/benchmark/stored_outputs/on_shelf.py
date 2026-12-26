@@ -58,7 +58,7 @@ def hear(shelf: HomeShelf, clip: Clip, listener: Listener) -> None:
 
 class _KeptDecoding:
     def __init__(self, machine: Machine) -> None:
-        self._kept = Remembered(machine.remembered_decoding, "decoded", "key", "words", bytes)
+        self._kept = Remembered(machine.remembered_decoding, "decoded", key="key", value="words", kind=bytes)
 
     def words(self, key: Callable[[], str], decode: Callable[[], list[DecodedWord]]) -> list[DecodedWord]:
         asked = key()
@@ -134,7 +134,7 @@ async def _played(
         phones: list[Phone] = []
         for each in clip.phones:
             key = playing.order.guest_key if phones else playing.order.host_key
-            phone = await playing.arrive(each.name, key, each.simulated)
+            phone = await playing.arrive(each.name, key=key, simulated=each.simulated)
             await phone.choose(clip.source_languages[0])
             await phone.tap(_recorded(clip.sound_of(each)), each.taps_at_own_clock)
             phones.append(phone)

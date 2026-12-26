@@ -6,12 +6,14 @@ export type Place = AtStart | StartingUp | Joining | InSession | Ended;
 
 export type PlaceOf<Kind extends Place["kind"]> = Extract<Place, { readonly kind: Kind }>;
 
+export type Copying = "copied" | "failed" | null;
+
 interface OfSession {
   readonly key: string;
   readonly session: YourSession;
   readonly speaks: string | null;
   readonly invited: Invited | null;
-  readonly copied: boolean;
+  readonly copying: Copying;
 }
 
 interface InSession extends OfSession {

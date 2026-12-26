@@ -16,7 +16,7 @@ def written_whole(file: Path, content: bytes) -> None:
 
 
 class Remembered[V]:
-    def __init__(self, file: Path, table: str, key: str, value: str, kind: type[V]) -> None:
+    def __init__(self, file: Path, table: str, *, key: str, value: str, kind: type[V]) -> None:
         file.parent.mkdir(parents=True, exist_ok=True)
         with contextlib.closing(sqlite3.connect(file, timeout=_WAIT_SECONDS)) as connection:
             connection.execute("PRAGMA journal_mode = WAL")

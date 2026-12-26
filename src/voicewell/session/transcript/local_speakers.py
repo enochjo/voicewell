@@ -79,7 +79,7 @@ class Phone:
             talked.append((local, local.hear(part)))
         return talked
 
-    def speaker_of(self, start: float, end: float) -> tuple[LocalSpeaker, float | None] | None:
+    def speaker_of(self, start: float, *, end: float) -> tuple[LocalSpeaker, float | None] | None:
         if not self.speakers:
             return None
         first, after = bisect.bisect_left(self._frames, start), bisect.bisect_right(self._frames, end)
@@ -94,7 +94,7 @@ class Phone:
             return self.speakers[max(before)[2]], None
         return self.speakers[min((since, speaker) for (since, _), speaker in turns)[1]], None
 
-    def talking(self, start: float, end: float) -> list[tuple[LocalSpeaker, float]]:
+    def talking(self, start: float, *, end: float) -> list[tuple[LocalSpeaker, float]]:
         return [
             (local, max(since, start))
             for local in self.speakers.values()

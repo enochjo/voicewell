@@ -5,6 +5,7 @@ from collections.abc import Callable
 from voicewell.session.transcript import TranscriptChange
 from voicewell.shared.clock import Clock
 from voicewell.shared.desk_link import EnrolledVoice, FrontDesk, VoiceForgotten
+from voicewell.shared.tasks import started
 
 log = logging.getLogger(__name__)
 
@@ -38,7 +39,7 @@ class GroupVoices:
         self._unsaved |= {voice.id: voice for voice in change.keep}
         self._unsaved |= dict.fromkeys(change.forget)
         if self._unsaved and (self._saving is None or self._saving.done()):
-            self._saving = asyncio.create_task(self._save())
+            self._saving = started(self._save())
 
     async def saved(self) -> None:
         if self._saving is not None:

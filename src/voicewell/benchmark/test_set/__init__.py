@@ -93,10 +93,10 @@ class KeptTestSets:
         fingerprint = self._fingerprint(language)
         if fingerprint is None:
             raise Stopped(f"{LANGUAGES[language].english_name} has no Test set yet.")
-        self._copy(fingerprint, _DESCRIPTION, fingerprint)
+        self._copy(fingerprint, name=_DESCRIPTION, sha256=fingerprint)
         clips = _read((self.copies / fingerprint / _DESCRIPTION).read_text(), self.copies / fingerprint)
         for phone in (phone for clip in clips for phone in clip.phones):
-            self._copy(fingerprint, phone.file, phone.sha256)
+            self._copy(fingerprint, name=phone.file, sha256=phone.sha256)
         return clips
 
     def keep(self, language: str, clips: Sequence[ComposedClip], holds: str) -> str:
@@ -116,7 +116,7 @@ class KeptTestSets:
         named_in = self.material / language / _NAMED_IN
         return json.loads(named_in.read_text())["test"] if named_in.exists() else None
 
-    def _copy(self, fingerprint: str, name: str, sha256: str) -> None:
+    def _copy(self, fingerprint: str, *, name: str, sha256: str) -> None:
         copy = self.copies / fingerprint / name
         if copy.exists():
             return

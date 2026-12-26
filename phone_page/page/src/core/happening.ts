@@ -71,6 +71,7 @@ export type InvitationHappening =
   | { readonly kind: "copy_link_tapped"; readonly link: string }
   | { readonly kind: "share_link_tapped"; readonly link: string }
   | { readonly kind: "link_copied" }
+  | { readonly kind: "link_not_copied" }
   | { readonly kind: "copied_over" };
 
 export type EndingHappening =

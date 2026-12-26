@@ -46,7 +46,7 @@ class SimulatedPhone:
     def own_clock(self, at: float) -> float:
         return self.clock_offset + at * (1 + self.drift_ppm / 1e6)
 
-    def heard_by(self, at: float, tapped_at: float) -> int:
+    def heard_by(self, at: float, *, tapped_at: float) -> int:
         return math.floor((self.own_clock(at) - tapped_at) * self.rate)
 
     def moments_of(self, samples: npt.NDArray[np.int64], tapped_at: float) -> npt.NDArray[np.float64]:
@@ -165,7 +165,7 @@ class Phone:
         while True:
             at = turn * SENDS_EVERY_SECONDS
             await self._clock.sleep(at - self._clock.elapsed())
-            heard = simulated.heard_by(at, tapped_at)
+            heard = simulated.heard_by(at, tapped_at=tapped_at)
             if heard >= 0 and connection is None:
                 self._audio = connection = Connection(self._web, AUDIO_PATH, self._start)
                 self._opened.append(connection)

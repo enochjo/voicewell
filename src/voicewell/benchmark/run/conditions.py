@@ -55,7 +55,11 @@ class Prepared[F: Figures]:
             return figures, viewed(play, told, scored, config.translation.time_limit_seconds)
 
         every = played_in_parallel(
-            list(plays), how.players, how.clips_a_player_plays_at_once, playing.translator, played
+            list(plays),
+            how.players,
+            each_at_once=how.clips_a_player_plays_at_once,
+            translator=playing.translator,
+            play=played,
         )
         finished = playing.finished([theirs for theirs, _ in every])
         by_condition: dict[str, list[F]] = {}
