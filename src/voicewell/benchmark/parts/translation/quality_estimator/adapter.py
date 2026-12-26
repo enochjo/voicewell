@@ -41,7 +41,7 @@ def _load() -> _Estimate:
     try:
         word_pieces = AutoTokenizer.from_pretrained(_WORD_PIECES, revision=_WORD_PIECES_REVISION)
         kept = snapshot_download(_MODEL, revision=_MODEL_REVISION, allow_patterns=_MODEL_FILES)
-        model: torch.nn.Module = MT5ForConditionalGeneration.from_pretrained(kept, dtype="auto")
+        model: torch.nn.Module = MT5ForConditionalGeneration.from_pretrained(kept, local_files_only=True, dtype="auto")
     except (OSError, ValueError, RuntimeError) as failed:
         raise Stopped(
             f"The Quality estimate model couldn't be downloaded or loaded ({type(failed).__name__}): check the "

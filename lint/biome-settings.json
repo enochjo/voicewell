@@ -106,6 +106,26 @@
       }
     },
     {
+      "includes": ["**/src/voicewell/benchmark/viewer/page/**"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "patterns": [
+                  {
+                    "group": ["**/phone_page/**", "!**/phone_page/page/src/shown_elsewhere"],
+                    "message": "Draw the real Phone page through its one door, phone_page/page/src/shown_elsewhere.ts"
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    {
       "includes": ["**/phone_page/page/src/core/**"],
       "linter": {
         "rules": {

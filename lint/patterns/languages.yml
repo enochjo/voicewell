@@ -1,0 +1,17 @@
+id: languages.named
+language: Python
+severity: error
+message: Only shared/languages.py names a language. Pass its code in, or add the fact this needs to its entry there
+ignores:
+  - "**/shared/languages.py"
+  - "**/benchmark/fitting/cross_validation.py"
+  - "**/faked_voicewell/**"
+  - "**/test_*.py"
+rule: { kind: string_content, regex: "^[a-z]{3}_[A-Z][a-z]{3}$" }
+---
+id: languages.named-on-the-page
+language: Tsx
+severity: error
+message: Only shared/languages.py names a language. Pass its code in, or send the page the fact this needs
+files: ["phone_page/page/**", "src/voicewell/benchmark/viewer/page/**"]
+rule: { kind: string_fragment, regex: "^[a-z]{3}_[A-Z][a-z]{3}$" }

@@ -7,11 +7,11 @@ import regex
 
 from voicewell.shared.languages import LANGUAGES
 
-__all__ = ["LanguageTeller"]
+__all__ = ["GLOTLID", "LanguageTeller", "share_a_script"]
 
 
-_GLOTLID = "cis-lmu/glotlid"
-_GLOTLID_REVISION = "239893c93463dda1119e118891efe60ccf0062bf"
+GLOTLID = "cis-lmu/glotlid"
+GLOTLID_REVISION = "239893c93463dda1119e118891efe60ccf0062bf"
 _GLOTLID_FILE = "model_v4.bin"
 
 
@@ -22,11 +22,7 @@ class _GlotLid(Protocol):
 class LanguageTeller:
     def __init__(self, may_hear: frozenset[str], sure: float) -> None:
         self._sure = sure
-        share_a_script = any(
-            set(LANGUAGES[one].scripts) & set(LANGUAGES[other].scripts)
-            for one, other in itertools.combinations(may_hear, 2)
-        )
-        self._glotlid = _glotlid() if share_a_script else None
+        self._glotlid = _glotlid() if share_a_script(may_hear) else None
 
     def language_of(self, text: str, source_languages: frozenset[str], last: str | None) -> str | None:
         runs = {code: len(_own_script_runs(code).findall(text)) for code in source_languages}
@@ -53,12 +49,17 @@ class LanguageTeller:
         return best if total > 0 and among[best] / total >= self._sure else None
 
 
+def share_a_script(codes: frozenset[str]) -> bool:
+    scripts = [set(LANGUAGES[code].scripts) for code in codes]
+    return any(one & other for one, other in itertools.combinations(scripts, 2))
+
+
 @cache
 def _glotlid() -> _GlotLid:
     import fasttext
     from huggingface_hub import hf_hub_download
 
-    model: _GlotLid = fasttext.load_model(hf_hub_download(_GLOTLID, _GLOTLID_FILE, revision=_GLOTLID_REVISION))
+    model: _GlotLid = fasttext.load_model(hf_hub_download(GLOTLID, _GLOTLID_FILE, revision=GLOTLID_REVISION))
     return model
 
 

@@ -8,6 +8,7 @@ from itertools import chain
 from pathlib import Path, PurePath
 
 from lint.between_files import clashes
+from lint.decision_records import misdirections
 from lint.rules import is_test, refusals
 
 _TOP = Path(__file__).resolve().parent.parent
@@ -20,8 +21,10 @@ def main() -> int:
     listed = _listed()
     paths = [path for path in listed if not _is_generated(path)]
     page = {path: (_TOP / path).read_text() for path in listed if path.is_relative_to(_PAGE)}
+    documents = {path: (_TOP / path).read_text() for path in listed if _guides(path)}
+    ours = (*_ours(paths), *clashes(page), *misdirections(documents, listed))
     with ThreadPoolExecutor() as pool:
-        said = (*_ours(paths), *clashes(page), *chain.from_iterable(pool.map(_said, _commands(paths))))
+        said = (*ours, *chain.from_iterable(pool.map(_said, _commands(paths))))
     print(*said or ("Every rule is kept.",), sep="\n")
     return int(bool(said))
 
@@ -60,6 +63,10 @@ def _listed() -> list[PurePath]:
     listed = subprocess.run(command, cwd=_TOP, check=True, capture_output=True, text=True).stdout
     paths = [PurePath(name) for name in sorted(set(listed.split("\0"))) if (_TOP / name).is_file()]
     return [path for path in paths if path.name not in _LOCK_FILES]
+
+
+def _guides(path: PurePath) -> bool:
+    return path.suffix == ".md" and str(path.parent) in {".", "docs/adr", "docs/agents"}
 
 
 def _is_generated(path: PurePath) -> bool:

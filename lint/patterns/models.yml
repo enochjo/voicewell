@@ -1,0 +1,24 @@
+id: models.unpinned
+language: Python
+severity: error
+message: A model's owner can change it at any time. Pin it with revision=, or say local_files_only=True for one already here
+rule:
+  kind: call
+  all:
+    - any:
+        - has: { field: function, regex: &reads '(^|\.)(from_pretrained|hf_hub_download|snapshot_download)$' }
+        - has: { field: arguments, has: { kind: attribute, regex: *reads } }
+    - not:
+        has:
+          field: arguments
+          has: { kind: keyword_argument, has: { field: name, regex: ^(revision|local_files_only)$ } }
+---
+id: models.not-a-commit
+language: Python
+severity: error
+message: A branch or tag can move. Pin the model to the whole 40-character id of a commit
+rule:
+  kind: assignment
+  all:
+    - has: { field: left, regex: REVISION$ }
+    - not: { has: { field: right, regex: '^"[0-9a-f]{40}"$' } }

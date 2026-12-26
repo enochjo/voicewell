@@ -326,6 +326,7 @@ def test_a_whole_evening_is_said_to_each_supplier_in_its_own_words(
         assert settings["ANTHROPIC_API_KEY"] == "{{ RUNPOD_SECRET_anthropic }}"
         assert settings["HF_TOKEN"] == "{{ RUNPOD_SECRET_huggingface }}"
         assert settings["TUNNEL_TOKEN"] == "the tunnel's token"
+        assert {"bucket", "key-id", "secret"}.isdisjoint(settings.values())
 
         order = read_settings(settings, SessionOrder)
         session = FrontDeskOverTheWeb(order, lambda: Line(v))

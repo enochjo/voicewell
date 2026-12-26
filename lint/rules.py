@@ -17,6 +17,9 @@ _QUIETS = re.compile(
     r"|^(?:ignore_errors|ignore_missing_imports|disable_error_code|follow_imports|ignore_imports)\s*="
     r"|^\"(?:overrides|ignore|ignoreDependencies|ignoreIssues|exclude)\"\s*:"
 )
+_ENTRY = ("source scripts/shared_shell/entry.sh", "match_lock_files")
+_KEEPS_EMAILS_OUT_OF_THE_LOG = {"desk"}
+_RUN_BY_OTHER_PROGRAMS = {"build-phone-page", "what-changed"}
 
 
 def is_test(path: PurePath) -> bool:
@@ -32,9 +35,18 @@ def refusals(path: PurePath, body: str) -> Iterator[str]:
             yield f"{path}:{place}: comments: Delete this comment. Fix what it excuses, or put the decision in a decision record"
         if is_settings and _QUIETS.search(line):
             yield f"{path}:{place}: silencers: This quiets a tool. Mend what it says instead"
+    if _is_entry_command(path):
+        for step in _ENTRY:
+            if step not in map(str.strip, lines):
+                yield f"{path}:1: entry-commands: This never runs `{step}`, so it installs nothing or goes unlogged"
     most = 600 if is_test(path) else 400
     if path.suffix in {".py", ".ts", ".tsx"} and len(lines) > most:
         yield f"{path}:1: length: {len(lines)} lines, over {most}. Split the file by subject"
     words = len(_WORD.findall(body)) if path.match("docs/adr/*.md") else 0
     if words > 250:
         yield f"{path}:1: adrs: {words} words, over 250. Keep the decision and why it was made"
+
+
+def _is_entry_command(path: PurePath) -> bool:
+    by_name = path.parent == PurePath("scripts") and not path.suffix
+    return by_name and path.name not in _KEEPS_EMAILS_OUT_OF_THE_LOG | _RUN_BY_OTHER_PROGRAMS
