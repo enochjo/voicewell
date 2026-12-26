@@ -1,3 +1,7 @@
+## Linting
+
+- Run `scripts/lint` as you work, not only before a push. It takes seconds, and each line says how to mend what it found.
+
 ## Testing
 
 - Test only what your change needs, with `scripts/test <name>…`.

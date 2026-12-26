@@ -11,7 +11,7 @@ const APPROVED = {
     ".menu": "it is pulled out from anywhere on the page (ADR 194)",
   },
 };
-const addToTheList = "add it to APPROVED in stylelint.config.mjs, with the reason";
+const addToTheList = "add it to APPROVED in lint/plugins/edge_to_edge.mjs, with the reason";
 
 const EDGE_TO_EDGE = [
   {
@@ -30,7 +30,7 @@ const EDGE_TO_EDGE = [
   },
 ];
 
-const edgeToEdge = stylelint.createPlugin("voicewell/edge-to-edge", () => (root, result) => {
+export default stylelint.createPlugin("voicewell/edge-to-edge", () => (root, result) => {
   root.walkDecls((declaration) => {
     const rule = EDGE_TO_EDGE.find(({ property }) => property.test(declaration.prop));
     if (rule === undefined || rule.allowed(declaration.prop).test(declaration.value)) {
@@ -49,10 +49,3 @@ const edgeToEdge = stylelint.createPlugin("voicewell/edge-to-edge", () => (root,
     }
   });
 });
-
-export default {
-  plugins: [edgeToEdge],
-  rules: {
-    "voicewell/edge-to-edge": true,
-  },
-};

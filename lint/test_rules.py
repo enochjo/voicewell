@@ -6,7 +6,8 @@ from pathlib import Path, PurePath
 import pytest
 from checkout import ROOT
 
-from lint.between_files import PAGE, clashes, lines_kept_twice, same_names_in_a_folder
+from lint.between_files import PAGE, VIEWER, clashes, lines_kept_twice, past_the_door, same_names_in_a_folder
+from lint.database_waits import waits
 from lint.decision_records import misdirections
 from lint.python_shapes import misshapes
 from lint.rules import is_test, refusals
@@ -75,6 +76,10 @@ def test_a_python_rule_lets_the_nearest_right_code_be(files: dict[str, str], oth
         ("looks", {"look/a.css": ".speaker-1 {}", "core/a.ts": "const SPEAKER_COLOURS = 2;"}),
         ("names", {"core/a.ts": "type Shown = string;", "start/b.ts": "interface Shown {}"}),
         ("folders", {"parts/a.ts": "", "start/b.ts": 'import { a } from "../parts/a";'}),
+        ("folders", {"core/a.ts": 'import { b } from "../world/clock";'}),
+        ("folders", {"look/hooks/a.ts": 'import { b } from "../../session/b";'}),
+        ("folders", {"start/a.ts": 'const b = await import("../session/b");'}),
+        ("folders", {"new/a.ts": ""}),
     ],
 )
 def test_a_rule_between_the_pages_files_refuses_its_breach(rule: str, files: dict[str, str]) -> None:
@@ -92,10 +97,32 @@ def test_a_rule_between_the_pages_files_refuses_its_breach(rule: str, files: dic
             "start/b.ts": 'import { a } from "../parts/a";',
             "session/c.ts": 'import { a } from "../parts/a";',
         },
+        {"core/a.ts": 'import { b } from "../world/read";'},
+        {"look/hooks/a.ts": 'import { b } from "../motion";'},
+        {"page.tsx": 'import { b } from "./session/b";'},
     ],
 )
 def test_a_rule_between_the_pages_files_lets_the_nearest_right_code_be(files: dict[str, str]) -> None:
     assert _rules(clashes(_placed({f"{PAGE}/{path}": body for path, body in files.items()}))) == []
+
+
+@pytest.mark.parametrize(("rules", "file"), [(["folders"], "core/place"), ([], "shown_elsewhere")])
+def test_the_viewer_draws_the_page_through_its_one_door(rules: list[str], file: str) -> None:
+    viewer = {f"{VIEWER}/a.tsx": f'import {{ a }} from "../../../../../{PAGE}/{file}";'}
+    assert _rules(past_the_door(_placed(viewer))) == rules
+
+
+@pytest.mark.parametrize(
+    ("rules", "body"),
+    [
+        (["database"], "async def f():\n    with db.changing() as rows:\n        await ask()"),
+        (["database"], "def f():\n    with db.changing() as rows:\n        yield rows"),
+        ([], "async def f():\n    await ask()\n    with db.changing() as rows:\n        rows.add()"),
+        ([], "async def f():\n    with db.reading() as rows:\n        await ask()"),
+    ],
+)
+def test_nothing_waits_while_it_changes_the_database(rules: list[str], body: str) -> None:
+    assert _rules(waits(_placed({"a.py": body}))) == rules
 
 
 def test_a_class_named_twice_in_one_folder_is_refused_and_in_two_folders_is_not() -> None:

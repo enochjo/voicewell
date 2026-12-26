@@ -32,26 +32,6 @@ check() {
   fi
 }
 match_lock_files
-check small-interfaces "no class offers too many functions" \
-  "a class offers at most 15 public functions besides __init__. A caller must know every one, so more means that it does several jobs, or shows what it should hide." \
-  "make private what nothing outside it calls, join calls that are always made together, or move one whole job, with what only that job keeps, into a class of its own." \
-  uv run --locked ruff check --isolated --preview --select PLR0904 --config "lint.pylint.max-public-methods=16" --exclude "test_*.py,fake.py" --output-format concise src scripts
-check python-urls "no Python fetches a URL past its adapter" \
-  "only an adapter, or the faked Voicewell, fetches a URL." \
-  "change the code as each line above says." \
-  uv run --locked ruff check --config scripts/checks/url-rules.toml src scripts
-check python-imports "only what starts a program builds an adapter, and no real program loads a fake" \
-  "only what starts a program builds an adapter, only an adapter or the faked Voicewell runs a command or opens a socket, and neither the Benchmark nor the Front desk's image loads a fake." \
-  "move what both need to a module below them, or be handed the adapter; each contract is in pyproject.toml, under tool.importlinter." \
-  uv run --locked lint-imports --no-cache
-check seams "a test enters each program only through its interface" \
-  "a program's tests sit beside it, in one file or folder named for it, and import a Voicewell module only where that module is an interface: one that pyproject.toml lists under tool.voicewell.seams, or a port's, beside its fake." \
-  "move the test beside the program it plays, and test what is needed through that program's interface." \
-  uv run --locked python scripts/checks/seams.py
-check shared-modules "what is shared has more than one user" \
-  "a module in src/voicewell/shared is used by at least two of the folders beside it, tests aside, so that a file's path says who may use it." \
-  "move the module into the one folder that uses it." \
-  uv run --locked python scripts/checks/shared_modules.py
 check phone-page-types "the Phone page's types match its asks and messages" \
   "front_desk_asks.ts and session_messages.ts, in phone_page/page/src/world, are generated, never edited by hand." \
   "change front_desk/website/asks.py or session/phones/messages.py, then run scripts/check write phone-page-types." \
@@ -60,14 +40,6 @@ check viewer-types "the Viewer's types match what it is sent" \
   "viewer_file.ts, in src/voicewell/benchmark/viewer/page, is generated, never edited by hand." \
   "change the record or viewer/kinds.py, then run scripts/check write viewer-types." \
   uv run --locked python scripts/checks/viewer_file_types.py "$doing"
-check phone-page-code "the Phone page's code keeps its own rules" \
-  "a program uses only its own libraries; the Phone page's code sets no inline style but how far the loading bar is filled, and no unnamed number, makes nothing scroll in a box or stay pinned to the screen, takes icons from one place, and one module alone hears its sizes change." \
-  "change the code as each message above says; the rules are in scripts/checks/biome-settings.json." \
-  uv run --locked node_modules/.bin/biome lint --config-path=scripts/checks/biome-settings.json --colors=off --error-on-warnings phone_page src/voicewell
-check edge-to-edge "the Phone page's look stays edge to edge" \
-  "a place scrolls as the whole page, with nothing new pinned to the screen." \
-  "let what scrolls or is pinned scroll with the page." \
-  uv run --locked node_modules/.bin/stylelint "phone_page/page/src/**/*.css"
 check phone-page-builds "the Phone page builds, with nothing faked in it" \
   "the shipped Phone page builds, as a deploy would only find out after merging, and holds no fake sign-in or mic. Its privacy page runs no script." \
   "correct the code the build names above. Keep a fake in src/voicewell/faked_voicewell, which puts it in the page only as it serves it there." \
@@ -104,8 +76,4 @@ check saved-records "every record saved, or said between a session and the Front
   "a record already saved, or said by a session older or newer than the Front desk it talks to, is found by the names of its class and fields. So no such name, and no kind of value one may hold, goes or changes, and each new field has a default." \
   "put the old name back, or give the new field a default that is right for the records from before it. If the name must change, first have the Front desk rewrite what is saved as it starts; then, once no session from before that deploy still runs, 2 hours at most, take the old lines out of scripts/checks/saved_records.txt by hand, and say in the pull request how you know that nothing saved or still running holds them." \
   uv run --locked python scripts/checks/saved_records.py "$doing"
-check database-waits "nothing waits while it changes the database" \
-  "a \`changing\` block of the Front desk's database never waits, so it holds no await. Whatever others change meanwhile becomes part of the block, so if the block then fails, their changes are undone too, even a payment they were told is kept." \
-  "wait before the block or after it. To ask an outside system, such as Stripe or RunPod, for something that costs money: write down in one block what will be asked, ask with no block open, then write what came of it in a second block, deciding there from what the database holds by then." \
-  uv run --locked python scripts/checks/database_waits.py
 exit "$failed"

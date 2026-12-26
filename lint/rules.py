@@ -25,11 +25,16 @@ _ACCEPTED: dict[tuple[str, str], str] = {
     (
         "lint/ruff.toml",
         "[lint.per-file-ignores]",
-    ): "the real clock and the real file lock use what every other file may not",
+    ): "the real clock and file lock use what no other file may, and a test or fake offers many names",
     ("lint/mypy.ini", "ignore_missing_imports = True"): "each library named above it publishes no types",
-    ("lint/biome-settings.json", '"overrides": ['): "it gives each folder of the page rules of its own",
-    ("lint/stylelint.json", '"overrides": ['): "only tokens.css may write a raw value",
-    ("scripts/checks/biome-settings.json", '"overrides": ['): "it holds the Phone page's folders to more rules",
+    (
+        "lint/biome-settings.json",
+        '"overrides": [',
+    ): "each rule there bends for the one file that does the job, or is for one page alone",
+    (
+        "lint/stylelint.json",
+        '"overrides": [',
+    ): "only tokens.css may write a raw value, and only the Phone page is held edge to edge",
 }
 _WORDS = {"Runpod": "RunPod", "provisional": "partial"}
 _MISNAMED = re.compile(rf"(?<![a-z])({'|'.join(_WORDS)})(?![a-z])")

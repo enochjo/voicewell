@@ -2,42 +2,76 @@ import os
 import re
 import subprocess
 import sys
-from collections.abc import Iterator
+from collections.abc import Iterable
 from concurrent.futures import ThreadPoolExecutor
-from itertools import chain
+from dataclasses import dataclass
 from pathlib import Path, PurePath
+from typing import assert_never
 
-from lint.between_files import PAGE, clashes, lines_kept_twice, same_names_in_a_folder
-from lint.decision_records import misdirections
-from lint.python_shapes import misshapes
-from lint.rules import is_test, refusals
+from lint.between_files import PAGE
+from lint.files import TOP, is_generated, is_shell, listed
+from lint.rules import is_test
 
-_TOP = Path(__file__).resolve().parent.parent
 _COLOUR = re.compile(r"\x1b\[[\d;]*m")
-_LOCK_FILES = {"uv.lock", "package-lock.json"}
+_NAMES_A_BREACH = re.compile(
+    r"^(?!file:)\S+:\d+:|^\S+\(\d+,\d+\): |^::(?:error|warning) |^Unused |^Clone found| BROKEN$",
+    re.MULTILINE,
+)
+
+
+@dataclass(frozen=True)
+class Kept:
+    pass
+
+
+@dataclass(frozen=True)
+class Broken:
+    said: str
+
+
+@dataclass(frozen=True)
+class CouldNotRun:
+    why: str
+
+
+type Outcome = Kept | Broken | CouldNotRun
 
 
 def main() -> int:
-    listed = _listed()
-    paths = [path for path in listed if not _is_generated(path)]
-    page = {path: (_TOP / path).read_text() for path in listed if path.is_relative_to(PAGE)}
-    python = {path: (_TOP / path).read_text() for path in paths if path.suffix == ".py"}
-    documents = {path: (_TOP / path).read_text() for path in listed if _guides(path)}
-    others = {path: (_TOP / path).read_text() for path in paths if _names_python(path)}
-    shell = {path: (_TOP / path).read_text() for path in paths if _is_shell(path)}
-    tests = [path for path in python if is_test(path)]
-    ours = (
-        *_ours(paths),
-        *clashes(page),
-        *same_names_in_a_folder(python),
-        *lines_kept_twice(shell),
-        *misshapes(python, others=others, tests=tests),
-        *misdirections(documents, listed),
-    )
+    commands = _commands([path for path in listed() if not is_generated(path)])
     with ThreadPoolExecutor() as pool:
-        said = (*ours, *chain.from_iterable(pool.map(_said, _commands(paths))))
-    print(*said or ("Every rule is kept.",), sep="\n")
-    return int(bool(said))
+        outcomes = list(pool.map(_outcome_of, commands))
+    for command, outcome in zip(commands, outcomes, strict=True):
+        name = Path(command[0]).name
+        match outcome:
+            case Kept():
+                pass
+            case Broken(said):
+                print(*(f"{name}: {line}" for line in said.splitlines() if line.strip()), sep="\n")
+            case CouldNotRun(why):
+                print(f"{name}: couldn't run, so its rules weren't checked: {' '.join(command[:3])}\n{why}")
+            case _:
+                assert_never(outcome)
+    if any(isinstance(outcome, CouldNotRun) for outcome in outcomes):
+        return 2
+    if any(isinstance(outcome, Broken) for outcome in outcomes):
+        return 1
+    print("Every rule is kept.")
+    return 0
+
+
+def _outcome_of(command: list[str]) -> Outcome:
+    settings = {**os.environ, "NO_COLOR": "1", "PYTHONPATH": str(TOP / "src")}
+    try:
+        ran = subprocess.run(command, cwd=TOP, env=settings, capture_output=True, text=True, check=False)
+    except FileNotFoundError as missing:
+        return CouldNotRun(str(missing))
+    if ran.returncode == 0:
+        return Kept()
+    said = _COLOUR.sub("", ran.stdout + ran.stderr).strip()
+    if ran.returncode > 0 and _NAMES_A_BREACH.search(said):
+        return Broken(said)
+    return CouldNotRun(f"exit {ran.returncode}\n{said}".strip())
 
 
 def _commands(paths: list[PurePath]) -> list[list[str]]:
@@ -46,19 +80,19 @@ def _commands(paths: list[PurePath]) -> list[list[str]]:
     views = [path for path in page if path.startswith(f"{PAGE}/") and not path.startswith(f"{PAGE}/core/")]
     scripts = _ending(paths, ".js", ".mjs")
     styles = _ending(paths, ".css")
-    shell = [str(path) for path in paths if _is_shell(path)]
+    shell = [str(path) for path in paths if is_shell(path)]
     shipped = [path for path in python if not is_test(PurePath(path))]
     node = "node_modules/.bin/"
-    biome = [f"{node}biome", "check", "--config-path=lint/biome-settings.json", "--error-on-warnings"]
+    biome = [f"{node}biome", "check", "--error-on-warnings", "--reporter=github", "--max-diagnostics=none"]
     knip = [f"{node}knip", "--config=lint/knip.json", "--production", "--include=files,exports,types,enumMembers"]
     return [
+        [sys.executable, "-m", "lint.ours"],
         ["ruff", "check", "--config=lint/ruff.toml", "--output-format=concise", "."],
-        ["ruff", "check", "--isolated", "--preview", "--select=RUF075", "--output-format=concise", "."],
-        ["ruff", "format", "--config=lint/ruff.toml", "--check", "."],
+        ["ruff", "format", "--config=lint/ruff.toml", "--check", "--output-format=concise", "."],
         ["mypy", "--config-file=lint/mypy.ini", *python],
         ["lint-imports", "--config=lint/import-linter.toml", "--no-cache"],
         ["vulture", "--ignore-names=pytest_*", *shipped],
-        [*biome, "--reporter=github", "--max-diagnostics=none", *page, *scripts, *styles, *_ending(paths, ".html")],
+        [*biome, *page, *scripts, *styles, *_ending(paths, ".html")],
         [f"{node}tsc", "--build", "--force"],
         knip,
         [f"{node}jscpd", "--reporters=console", "--exit-code=1", *python, *page, *styles],
@@ -69,51 +103,8 @@ def _commands(paths: list[PurePath]) -> list[list[str]]:
     ]
 
 
-def _listed() -> list[PurePath]:
-    command = ("git", "ls-files", "-z", "--cached", "--others", "--exclude-standard")
-    listed = subprocess.run(command, cwd=_TOP, check=True, capture_output=True, text=True).stdout
-    paths = [PurePath(name) for name in sorted(set(listed.split("\0"))) if (_TOP / name).is_file()]
-    return [path for path in paths if path.name not in _LOCK_FILES]
-
-
-def _guides(path: PurePath) -> bool:
-    return path.suffix == ".md" and str(path.parent) in {".", "docs/adr", "docs/agents"}
-
-
-def _names_python(path: PurePath) -> bool:
-    return path.suffix in {".sh", ".toml", ".yml"} or _is_shell(path)
-
-
-def _is_generated(path: PurePath) -> bool:
-    if path.suffix != ".ts":
-        return False
-    with (_TOP / path).open("rb") as file:
-        return file.readline().startswith(b"// Generated from ")
-
-
-def _is_shell(path: PurePath) -> bool:
-    if path.suffix:
-        return path.suffix == ".sh"
-    with (_TOP / path).open("rb") as file:
-        return re.match(rb"#!.*\b(?:ba|z)?sh\b", file.readline()) is not None
-
-
-def _ending(paths: list[PurePath], *endings: str) -> list[str]:
+def _ending(paths: Iterable[PurePath], *endings: str) -> list[str]:
     return [str(path) for path in paths if path.suffix in endings]
-
-
-def _ours(paths: list[PurePath]) -> Iterator[str]:
-    for path in paths:
-        body = (_TOP / path).read_bytes()
-        if b"\0" not in body:
-            yield from refusals(path, body.decode())
-
-
-def _said(command: list[str]) -> list[str]:
-    settings = {**os.environ, "NO_COLOR": "1", "PYTHONPATH": str(_TOP / "src")}
-    ran = subprocess.run(command, cwd=_TOP, env=settings, capture_output=True, text=True, check=False)
-    lines = _COLOUR.sub("", ran.stdout + ran.stderr).splitlines()
-    return [f"{Path(command[0]).name}: {line}" for line in lines if line.strip()] if ran.returncode else []
 
 
 if __name__ == "__main__":

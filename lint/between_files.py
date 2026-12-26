@@ -6,13 +6,24 @@ from pathlib import PurePath
 _READ = re.compile(r"\b(?:tokenNumber|motionTime)\(\s*\"(--[\w-]+)\"")
 _SET = re.compile(r"\bsetProperty\(\s*\"(--[\w-]+)\"")
 _STYLED = re.compile(r"\bvar\(\s*(--[\w-]+)")
-_IMPORTED = re.compile(r"\bfrom\s+\"(\.[^\"]+)\"")
+_IMPORTED = re.compile(r"\b(?:from|import)\s*\(?\s*\"(\.[^\"]+)\"")
 _SPEAKER_STYLED = re.compile(r"^\.speaker-(\d+)\b", re.MULTILINE)
 _SPEAKER_COLOURS = re.compile(r"\bSPEAKER_COLOURS = (\d+)")
 _DECLARED_TOKEN = re.compile(r"(?:^|[;{\s])(--[\w-]+)\s*:")
 _NAMED_TOKEN = re.compile(r"[\"'](--[\w-]+)[\"']")
 PAGE = "phone_page/page/src"
+VIEWER = "src/voicewell/benchmark/viewer/page"
+_DOOR = f"{PAGE}/shown_elsewhere"
 _SHARED = {"look", "parts"}
+_MAY_USE = {
+    "core": {"world/read", "world/front_desk_asks", "world/session_messages"},
+    "look": {"core", "world"},
+    "world": {"core", "look"},
+    "parts": {"core", "look", "world"},
+    "account": {"core", "look", "world", "parts"},
+    "start": {"core", "look", "world", "parts", "account"},
+    "session": {"core", "look", "world", "parts", "account"},
+}
 _LONG = 40
 _DECLARED = re.compile(r"^[ \t]*(?:export\s+)?(?:type|interface)\s+(\w+)\s*(?=[<={]|extends\b)", re.MULTILINE)
 _DECLARED_IN_PYTHON = re.compile(r"^(?:class|type)\s+_*(\w+)\s*(?=[(:\[=])", re.MULTILINE)
@@ -24,6 +35,7 @@ def clashes(page: Mapping[PurePath, str]) -> Iterator[str]:
     yield from _tokens_in_both(styles, code=code)
     yield from _tokens_never_declared(page, code=code)
     yield from _names_declared_twice(_DECLARED, code)
+    yield from _imported_out_of_order(code)
     yield from _shared_with_nobody(code)
     yield from _voices_without_a_colour(styles, code=code)
 
@@ -34,6 +46,27 @@ def same_names_in_a_folder(python: Mapping[PurePath, str]) -> Iterator[str]:
         folders.setdefault(path.parent, {})[path] = body
     for files in folders.values():
         yield from _names_declared_twice(_DECLARED_IN_PYTHON, files)
+
+
+def past_the_door(viewer: Mapping[PurePath, str]) -> Iterator[str]:
+    for named, path, line in _found(_IMPORTED, viewer):
+        place = normpath(path.parent / named)
+        if place.startswith("phone_page/") and place != _DOOR:
+            yield f"{path}:{line}: folders: Draw the real Phone page through its one door, {_DOOR}.ts"
+
+
+def _imported_out_of_order(code: Mapping[PurePath, str]) -> Iterator[str]:
+    for path in code:
+        if _folder(path) != path.name and _folder(path) not in _MAY_USE:
+            yield f"{path}:1: folders: Say what {_folder(path)}/ may import, in _MAY_USE of lint/between_files.py"
+    for named, path, line in _found(_IMPORTED, code):
+        user = _folder(path)
+        used = PurePath(normpath(path.parent / named))
+        if user == path.name or user not in _MAY_USE:
+            continue
+        inside = used.relative_to(PAGE) if used.is_relative_to(PAGE) else used
+        if inside.parts[0] != user and _MAY_USE[user].isdisjoint({inside.parts[0], str(inside)}):
+            yield f"{path}:{line}: folders: {user}/ may not import {inside}. Move what both need to a folder they share"
 
 
 def _shared_with_nobody(code: Mapping[PurePath, str]) -> Iterator[str]:

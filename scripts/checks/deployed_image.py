@@ -8,7 +8,7 @@ _LEFT_OUT = "The Front desk's image can do without what no deployed program load
 
 def _image_breaches() -> list[str]:
     ignored = set((ROOT / ".dockerignore").read_text().splitlines())
-    contracts = tomllib.loads((ROOT / "pyproject.toml").read_text())["tool"]["importlinter"]["contracts"]
+    contracts = tomllib.loads((ROOT / "lint/import-linter.toml").read_text())["tool"]["importlinter"]["contracts"]
     (left_out,) = (contract["forbidden_modules"] for contract in contracts if contract["name"] == _LEFT_OUT)
     places = (_place(module) for module in left_out)
     return [

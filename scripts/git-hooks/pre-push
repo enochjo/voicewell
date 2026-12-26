@@ -38,7 +38,7 @@ fi
 match_lock_files
 if ! scripts/lint; then
   echo
-  echo "Push refused: a rule in lint/ is broken. Mend it, commit, and push again."
+  echo "Push refused: a lint rule is broken, or couldn't be checked. Mend what is said above, commit, and push again."
   exit 1
 fi
 if [[ $only_documents == true ]]; then

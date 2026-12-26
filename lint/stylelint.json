@@ -1,5 +1,5 @@
 {
-  "plugins": ["stylelint-declaration-strict-value"],
+  "plugins": ["stylelint-declaration-strict-value", "./lint/plugins/edge_to_edge.mjs"],
   "rules": {
     "scale-unlimited/declaration-strict-value": [
       [
@@ -95,6 +95,12 @@
         "function-disallowed-list": null,
         "unit-disallowed-list": null,
         "declaration-property-value-disallowed-list": null
+      }
+    },
+    {
+      "files": ["phone_page/page/src/**/*.css"],
+      "rules": {
+        "voicewell/edge-to-edge": true
       }
     }
   ]

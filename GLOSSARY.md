@@ -204,8 +204,11 @@ One ask of Haiku to translate a **Bubble**'s new **Final words** into one **Targ
 
 ### Testing
 
+**Lint rules**:
+What `scripts/lint` holds the source to by reading it, building and starting nothing.
+
 **Static checks**:
-What `scripts/check` holds the code to without running the **Tests**, beyond the rules in `lint/`, which `scripts/lint` holds.
+What `scripts/check` tries of what is shipped and saved, without running the **Tests**: that it builds, loads, and still reads what is there.
 
 **Tests**:
 What `scripts/test` runs, each playing a program to see that it keeps one promise.

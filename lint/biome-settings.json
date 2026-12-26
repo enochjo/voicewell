@@ -30,7 +30,8 @@
               "vitest": {
                 "importNames": ["vi"],
                 "message": "Hand in the port's one fake"
-              }
+              },
+              "@phosphor-icons/react": "Take icons from phone_page/page/src/parts/icons.tsx, which keeps the one set in its Light weight"
             }
           }
         }
@@ -57,6 +58,9 @@
         "useExhaustiveSwitchCases": "error",
         "usePromiseRejectErrors": "error",
         "noUnsafeTypeAssertion": "error"
+      },
+      "correctness": {
+        "noUndeclaredDependencies": "error"
       }
     }
   },
@@ -118,99 +122,44 @@
       }
     },
     {
-      "includes": ["**/src/voicewell/benchmark/viewer/page/**"],
+      "includes": ["**/phone_page/page/src/**"],
       "linter": {
         "rules": {
           "style": {
-            "noRestrictedImports": {
-              "level": "error",
-              "options": {
-                "patterns": [
-                  {
-                    "group": ["**/phone_page/**", "!**/phone_page/page/src/shown_elsewhere"],
-                    "message": "Draw the real Phone page through its one door, phone_page/page/src/shown_elsewhere.ts"
-                  }
-                ]
-              }
-            }
+            "noMagicNumbers": "error"
+          }
+        }
+      },
+      "plugins": ["./lint/plugins/edge_to_edge.grit"]
+    },
+    {
+      "includes": ["**/phone_page/page/src/**", "!**/phone_page/page/src/session/start_up.tsx"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noInlineStyles": "error"
           }
         }
       }
     },
     {
-      "includes": ["**/phone_page/page/src/core/**"],
-      "linter": {
-        "rules": {
-          "style": {
-            "noRestrictedImports": {
-              "level": "error",
-              "options": {
-                "patterns": [
-                  {
-                    "group": ["../**", "!../world/read", "!../world/front_desk_asks", "!../world/session_messages"],
-                    "message": "Move what both need to a folder they share"
-                  }
-                ]
-              }
-            }
-          }
-        }
-      }
+      "includes": ["**/phone_page/page/src/**", "!**/phone_page/page/src/world/visible_height.ts"],
+      "plugins": ["./lint/plugins/sizes.grit"]
     },
     {
-      "includes": ["**/phone_page/page/src/look/**", "**/phone_page/page/src/world/**"],
+      "includes": ["**/phone_page/page/src/parts/icons.tsx"],
       "linter": {
         "rules": {
           "style": {
             "noRestrictedImports": {
               "level": "error",
               "options": {
-                "patterns": [
-                  {
-                    "group": ["../**", "!../look/**", "!../world/**", "!../core/**"],
-                    "message": "Move what both need to a folder they share"
+                "paths": {
+                  "vitest": {
+                    "importNames": ["vi"],
+                    "message": "Hand in the port's one fake"
                   }
-                ]
-              }
-            }
-          }
-        }
-      }
-    },
-    {
-      "includes": ["**/phone_page/page/src/parts/**", "**/phone_page/page/src/account/**"],
-      "linter": {
-        "rules": {
-          "style": {
-            "noRestrictedImports": {
-              "level": "error",
-              "options": {
-                "patterns": [
-                  {
-                    "group": ["../**", "!../look/**", "!../world/**", "!../core/**", "!../parts/**"],
-                    "message": "Move what both need to a folder they share"
-                  }
-                ]
-              }
-            }
-          }
-        }
-      }
-    },
-    {
-      "includes": ["**/phone_page/page/src/start/**", "**/phone_page/page/src/session/**"],
-      "linter": {
-        "rules": {
-          "style": {
-            "noRestrictedImports": {
-              "level": "error",
-              "options": {
-                "patterns": [
-                  {
-                    "group": ["../**", "!../look/**", "!../world/**", "!../core/**", "!../parts/**", "!../account/**"],
-                    "message": "Move what both need to a folder they share"
-                  }
-                ]
+                }
               }
             }
           }

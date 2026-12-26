@@ -1,9 +1,0 @@
-extend = "../../lint/ruff.toml"
-
-[lint]
-select = ["TID251"]
-extend-select = []
-
-[lint.flake8-tidy-imports.banned-api]
-"urllib.request".msg = "Only an adapter, or the faked Voicewell, fetches a URL"
-"http.client".msg = "Only an adapter, or the faked Voicewell, fetches a URL"

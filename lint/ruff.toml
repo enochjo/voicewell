@@ -2,11 +2,16 @@ target-version = "py312"
 line-length = 120
 
 [lint]
+preview = true
+explicit-preview-rules = true
 extend-select = [
     "ASYNC", "B", "BLE", "C4", "C901", "DTZ", "FBT", "FLY", "FURB", "G", "ICN", "LOG", "PERF", "PGH", "PIE", "PLE",
-    "PLR0913", "PLW", "PT", "PTH", "PYI", "RET", "RSE", "RUF006", "S112", "SIM", "SLF001", "SLOT", "T10", "TID251",
+    "PLR0904", "PLR0913", "PLW", "PT", "PTH", "PYI", "RET", "RSE", "RUF006", "RUF075", "S112", "SIM", "SLF001", "SLOT", "T10", "TID251",
     "TRY002", "TRY2", "TRY300", "TRY4", "UP",
 ]
+
+[lint.pylint]
+max-public-methods = 16
 
 [lint.flake8-bandit]
 check-typed-exception = true
@@ -33,6 +38,8 @@ check-typed-exception = true
 "time.monotonic_ns".msg = "Read the time from the shared clock"
 "time.perf_counter".msg = "Read the time from the shared clock"
 "time.perf_counter_ns".msg = "Read the time from the shared clock"
+"urllib.request".msg = "Fetch a URL through a port's adapter"
+"http.client".msg = "Fetch a URL through a port's adapter"
 "fcntl.flock".msg = "Lock files through voicewell.shared.locks, which says and logs each wait"
 "unittest.mock".msg = "Hand in the port's one fake"
 "mock".msg = "Hand in the port's one fake"
@@ -41,3 +48,5 @@ check-typed-exception = true
 [lint.per-file-ignores]
 "src/voicewell/shared/clock/adapter.py" = ["TID251"]
 "src/voicewell/shared/locks.py" = ["TID251"]
+"test_*.py" = ["PLR0904"]
+"fake.py" = ["PLR0904"]

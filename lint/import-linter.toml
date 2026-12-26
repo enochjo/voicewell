@@ -91,3 +91,58 @@ source_modules = [
     "voicewell.gpus.command",
 ]
 forbidden_modules = ["voicewell.**.fake", "voicewell.shared.clock.stepped"]
+
+[[tool.importlinter.contracts]]
+name = "Only what starts a program builds an adapter"
+type = "protected"
+protected_modules = ["voicewell.**.adapter"]
+allowed_importers = [
+    "voicewell.*.main",
+    "voicewell.*.command",
+    "voicewell.faked_voicewell.served",
+    "voicewell.benchmark.stored_outputs.on_the_gpu",
+    "voicewell.front_desk.trials",
+    "voicewell.test_front_desk",
+    "voicewell.test_session",
+]
+
+[[tool.importlinter.contracts]]
+name = "Only an adapter or the faked Voicewell runs a command or opens a socket"
+type = "protected"
+protected_modules = ["subprocess", "socket"]
+allowed_importers = [
+    "voicewell.**.adapter",
+    "voicewell.faked_voicewell.*",
+    "voicewell.benchmark.command",
+    "voicewell.test_benchmark",
+]
+
+[[tool.importlinter.contracts]]
+name = "The Benchmark loads no fake"
+type = "forbidden"
+source_modules = ["voicewell.benchmark.command", "voicewell.benchmark.stored_outputs.on_the_gpu"]
+forbidden_modules = [
+    "voicewell.benchmark.**.fake",
+    "voicewell.front_desk.**.fake",
+    "voicewell.gpus.**.fake",
+    "voicewell.session.**.fake",
+    "voicewell.shared.home_shelf.fake",
+]
+
+[[tool.importlinter.contracts]]
+name = "Only a session played by code tells its end to a made-up Front desk"
+type = "protected"
+protected_modules = ["voicewell.shared.desk_link.fake"]
+allowed_importers = ["voicewell.benchmark.stored_outputs.on_shelf", "voicewell.test_session"]
+
+[[tool.importlinter.contracts]]
+name = "The Front desk's image can do without what no deployed program loads"
+type = "forbidden"
+source_modules = ["voicewell.front_desk.main", "voicewell.front_desk.command", "voicewell.session.main"]
+forbidden_modules = [
+    "voicewell.played_table",
+    "voicewell.faked_voicewell",
+    "voicewell.front_desk.faked",
+    "voicewell.front_desk.trials",
+    "voicewell.shared.locks",
+]
