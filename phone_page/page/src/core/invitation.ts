@@ -17,13 +17,16 @@ function copyingLink(place: Place, link: string): Step {
   return { place, effects: [{ kind: "copy", text: link }] };
 }
 
-const COPYING_TOLD_FOR = 2;
+const COPYING_TOLD_FOR_SECONDS = 2;
 
 function toldOfCopying(place: Place, copying: Copying): Step {
   const told = withCopying(place, copying);
   return told === null
     ? unchanged(place)
-    : { place: told, effects: [{ kind: "later", seconds: COPYING_TOLD_FOR, happening: { kind: "copied_over" } }] };
+    : {
+        place: told,
+        effects: [{ kind: "later", seconds: COPYING_TOLD_FOR_SECONDS, happening: { kind: "copied_over" } }],
+      };
 }
 
 const GUEST_KEY = "key";

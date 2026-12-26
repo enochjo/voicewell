@@ -1,6 +1,0 @@
-id: props.left-out
-valid:
-  - "interface Props { readonly note: string | null }"
-  - "interface Props { readonly children?: ReactNode }"
-invalid:
-  - "interface Props { readonly note?: string }"

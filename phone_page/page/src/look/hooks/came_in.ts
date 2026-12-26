@@ -14,7 +14,7 @@ export function useCameIn(element: RefObject<HTMLElement | null>, arrival: Arriv
     if (drawn !== null && first !== null) {
       const { from } = first;
       const to = LOOKS.filter((look) => look in from).map((look) => [look, lookOf(drawn, look)]);
-      first.plays(drawn, [from, Object.fromEntries(to)]);
+      first.plays(drawn, [from, Object.fromEntries(to)], 1);
     }
   }, [element, first]);
 }

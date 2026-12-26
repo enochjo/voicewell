@@ -24,36 +24,36 @@ def _font(size: int, *, face: int) -> ImageFont.FreeTypeFont:
 _HEADING, _WORDS, _LETTER, _BADGE = _font(104, face=6), _font(68, face=2), _font(60, face=6), _font(52, face=6)
 
 
-class Line(TypedDict):
+class _Line(TypedDict):
     edges: list[str]
     says: str
 
 
 @final
-class Around(TypedDict):
+class _Around(TypedDict):
     idea: int
     around: list[str]
 
 
 @final
-class Between(TypedDict):
+class _Between(TypedDict):
     idea: int
     between: list[str]
 
 
-class Idea(TypedDict):
+class _Idea(TypedDict):
     picture: str
     says: str
 
 
-class Sheet(TypedDict):
+class _Sheet(TypedDict):
     picture: str
-    lines: list[Line]
-    boxes: list[Around | Between]
-    ideas: list[Idea]
+    lines: list[_Line]
+    boxes: list[_Around | _Between]
+    ideas: list[_Idea]
 
 
-class Measured:
+class _Measured:
     def __init__(self, picture: Path) -> None:
         self._things = {thing["id"]: thing for thing in json.loads(picture.with_suffix(".json").read_text())}
 
@@ -75,7 +75,7 @@ def _listed(edges: list[str]) -> str:
 
 
 def _draw_lines(
-    draw: ImageDraw.ImageDraw, lines: list[Line], measured: Measured, phone: tuple[int, int, int, int]
+    draw: ImageDraw.ImageDraw, lines: list[_Line], measured: _Measured, phone: tuple[int, int, int, int]
 ) -> None:
     left, top, right, bottom = phone
     marks = []
@@ -100,7 +100,7 @@ def _draw_lines(
 
 
 def _draw_box(
-    draw: ImageDraw.ImageDraw, box: Around | Between, measured: Measured, phone: tuple[int, int, int, int]
+    draw: ImageDraw.ImageDraw, box: _Around | _Between, measured: _Measured, phone: tuple[int, int, int, int]
 ) -> None:
     if "between" in box:
         gap = box["between"]
@@ -125,11 +125,11 @@ def _draw_box(
         min(top + y1 + room, bottom),
     )
     draw.rounded_rectangle(corners, 24, outline=_ORANGE, width=9)
-    _draw_number(draw, box["idea"], (corners[2] + 8, corners[1] - 8), 38, _BADGE)
+    _draw_number(draw, box["idea"], (corners[2] + 8, corners[1] - 8), radius=38, font=_BADGE)
 
 
 def _draw_number(
-    draw: ImageDraw.ImageDraw, number: int, centre: tuple[float, float], radius: int, font: ImageFont.FreeTypeFont
+    draw: ImageDraw.ImageDraw, number: int, centre: tuple[float, float], *, radius: int, font: ImageFont.FreeTypeFont
 ) -> None:
     draw.circle(centre, radius, _ORANGE)
     left, top, right, bottom = draw.textbbox((0, 0), str(number), font)
@@ -148,7 +148,7 @@ def _wrapped(says: str, width: int) -> list[str]:
 
 
 def main(described: Path) -> None:
-    sheet: Sheet = json.loads(described.read_text())
+    sheet: _Sheet = json.loads(described.read_text())
     lines, boxes, ideas = sheet["lines"], sheet["boxes"], sheet["ideas"]
     if len(lines) > len(_LINE_COLOURS) or len(ideas) > 3:
         sys.exit("A sheet holds at most five lines and three ideas.")
@@ -176,11 +176,11 @@ def main(described: Path) -> None:
         if column == 0:
             draw.text((left, _MARGIN + 72), "Today", _INK, _HEADING, anchor="lm")
             continue
-        _draw_number(draw, column, (left + 72, _MARGIN + 72), 72, _HEADING)
+        _draw_number(draw, column, (left + 72, _MARGIN + 72), radius=72, font=_HEADING)
         for row, words in enumerate(sentences[column - 1]):
             draw.text((left, words_top + row * _TEXT_LINE), words, _INK, _WORDS)
 
-    measured = Measured(today)
+    measured = _Measured(today)
     phone = (_MARGIN, top, _MARGIN + wide, top + high)
     _draw_lines(draw, lines, measured, phone)
     for box in boxes:

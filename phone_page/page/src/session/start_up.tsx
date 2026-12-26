@@ -3,7 +3,7 @@ import { isShownFilling, startUpShown } from "../core/start_up";
 import { type Arrival, useCameIn } from "../look/hooks/came_in";
 import { useChanged } from "../look/hooks/changed";
 import { useSent } from "../look/hooks/sent";
-import { FOLDS, GIVES_WAY, timed, useKeptUntilGone } from "../look/motion";
+import { FOLDS, GIVES_WAY, timed, timedAfter, useKeptUntilGone } from "../look/motion";
 import { tokenNumber } from "../look/token_values";
 import { QuietButton } from "../parts/parts";
 import { clock } from "../world/clock";
@@ -13,7 +13,7 @@ import "./start_up.css";
 
 const FILLS = timed("--motion-fill", "--ease-steady");
 const GROWS = timed("--motion-grow", "--ease-growing");
-const SAYS_ITS_OWN = timed("--motion-take-over", "--ease-gently", "--motion-grown-enough");
+const SAYS_ITS_OWN = timedAfter("--motion-grown-enough", "--motion-take-over", "--ease-gently");
 const COMES_BESIDE_IT: Arrival = { from: { opacity: 0 }, ...SAYS_ITS_OWN };
 const fillStep = () => tokenNumber("--fill-step");
 const eachFillStep = (step: () => void) => clock.every(fillStep(), step);
@@ -37,7 +37,7 @@ function Foot({ foldedAway }: { readonly foldedAway: () => void }) {
   const [filling] = useKeptUntilGone(now?.kind === "filling" ? now : null);
   const ready = shown?.kind === "ready";
   const [grown, setGrown] = useState(ready);
-  useChanged(words, { look: "opacity", ...GIVES_WAY }, ready);
+  useChanged(words, { look: "opacity", ...GIVES_WAY }, ready, null);
   useChanged(label, { look: "opacity", ...SAYS_ITS_OWN }, ready, () => setGrown(ready));
   useSent(() => [[surface.current, "top", held.current]], waits ? null : FOLDS, foldedAway);
   if (shown === null) {
@@ -90,7 +90,7 @@ function JoinWithoutMic() {
 
 function LoadingBar({ ready, filled }: { readonly ready: boolean; readonly filled: number }) {
   const fill = useRef<HTMLSpanElement>(null);
-  useChanged(fill, { look: "transform", ...(ready ? GROWS : FILLS) }, `${filled} ${ready}`);
+  useChanged(fill, { look: "transform", ...(ready ? GROWS : FILLS) }, `${filled} ${ready}`, null);
   return (
     <>
       <Growing look="bar-cut" ready={ready}>
@@ -118,7 +118,7 @@ function Growing({
   readonly children?: ReactNode;
 }) {
   const part = useRef<HTMLSpanElement>(null);
-  useChanged(part, { look: "transform", ...GROWS }, ready);
+  useChanged(part, { look: "transform", ...GROWS }, ready, null);
   return (
     <span className={ready ? `${look} ready` : look} ref={part}>
       {children}

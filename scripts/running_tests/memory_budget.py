@@ -29,7 +29,7 @@ _MEMORY_MB = re.compile(r"^MEMORY_MB = (\d+)$", re.MULTILINE)
 _seconds = SystemClock().machine_seconds
 
 
-class Held(TypedDict):
+class _Held(TypedDict):
     run: int
     checkout: str
     command: str
@@ -105,7 +105,7 @@ def other_checkouts_busy() -> list[str]:
         return sorted({held["checkout"] for held in _live(_MACHINE_LEDGER)} - {str(ROOT)})
 
 
-def _live(ledger: Path) -> list[Held]:
+def _live(ledger: Path) -> list[_Held]:
     live = []
     for entry in ledger.glob("*.json"):
         if is_held(entry):

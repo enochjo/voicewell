@@ -9,3 +9,11 @@ invalid:
   - "const waitsFor = 2;"
   - "export const said = 'Try again.';"
   - "const goesBack = -1;"
+---
+id: constants.no-unit
+valid:
+  - "const ANSWERED_WITHIN_SECONDS = 15;"
+  - "const COLOURS = 6;"
+invalid:
+  - "const ANSWERED_WITHIN = 15;"
+  - "export const SHOWN_FOR = 0.5;"

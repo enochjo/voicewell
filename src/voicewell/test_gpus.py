@@ -17,7 +17,9 @@ def test_scripts_gpus_ends_any_gpu_but_a_live_sessions() -> None:
         return asyncio.run(gpus_command(words, runpod, clock))
 
     for name, stops_at in ((f"{SESSIONS}1", 120), (f"{SESSIONS}2", 60), ("voicewell-benchmark-1", 120)):
-        asyncio.run(runpod.rent(name, A_CARD, "", {}, clock.now() + timedelta(minutes=stops_at)))
+        asyncio.run(
+            runpod.rent(name, A_CARD, start_script="", settings={}, stop_at=clock.now() + timedelta(minutes=stops_at))
+        )
     asyncio.run(clock.sleep(90 * 60))
 
     live, stopped, benchmark = run("list").splitlines()

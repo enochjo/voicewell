@@ -36,6 +36,13 @@ async def _sent(websocket: WebSocket, message: ToPhone | ToRecorder) -> bool:
     return True
 
 
+async def _refuse(websocket: WebSocket) -> None:
+    try:
+        await websocket.close(NOT_LET_IN)
+    except WebSocketDisconnect:
+        return
+
+
 class ArrivingRecording:
     def __init__(self, name: str, tapped: TappedToRecord, websocket: WebSocket) -> None:
         self.name = name
@@ -110,7 +117,7 @@ class _Doors:
         except WebSocketDisconnect:
             return
         if arrived is None or not await self._phones.let_in(arrived.key, phone):
-            await websocket.close(NOT_LET_IN)
+            await _refuse(websocket)
             return
         self._audio_keys.add(phone.audio_key)
         try:
@@ -138,7 +145,7 @@ class _Doors:
             or (name := tapped.name or secrets.token_urlsafe(8)) in self._names
         ):
             log.warning("A Recording is refused, as its first message doesn't let it in")
-            await websocket.close(NOT_LET_IN)
+            await _refuse(websocket)
             return
         self._names.add(name)
         if (last := self._recordings.get(tapped.audio_key)) is not None:

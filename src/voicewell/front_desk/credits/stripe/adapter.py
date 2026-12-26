@@ -68,7 +68,7 @@ class StripeAdapter:
         fee = payment["latest_charge"]["balance_transaction"]["fee"]
         return Payment(payment["id"], AccountId(int(checkout["client_reference_id"])), payment["amount_received"], fee)
 
-    async def refund(self, payment: str, cents: int, key: str) -> None:
+    async def refund(self, payment: str, cents: int, *, key: str) -> None:
         async with self._client() as client:
             listed = await client.get("/refunds", params={"payment_intent": payment, "limit": _MOST_LISTED})
             if any(made["metadata"].get("key") == key for made in listed.raise_for_status().json()["data"]):

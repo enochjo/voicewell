@@ -13,7 +13,7 @@ export type AnswerTo<Name extends AskName> = AnswersBy[Name];
 
 const readAs: { readonly [Name in AskName]: { readonly answers: OneOf<AnswerTo<Name>> } } = asks;
 
-export const ANSWERED_WITHIN = 15;
+export const ANSWERED_WITHIN_SECONDS = 15;
 
 export interface AskEffect {
   readonly kind: "ask_front_desk";
@@ -28,7 +28,9 @@ export interface Answered {
   readonly at: number;
 }
 
-export function asking(asked: Asked, after = 0): AskEffect {
+export const asking = (asked: Asked): AskEffect => askingLater(asked, 0);
+
+export function askingLater(asked: Asked, after: number): AskEffect {
   return { kind: "ask_front_desk", asked, after };
 }
 
@@ -73,9 +75,9 @@ function isLeft<Answer extends AnswerTo<AskName>, Handled extends AnswerTo<AskNa
   return !handled.includes(answer.kind);
 }
 
-export const ASKED_AGAIN_AFTER = 2;
+export const ASKED_AGAIN_AFTER_SECONDS = 2;
 
-export const SILENT_AFTER = 3;
+export const SILENT_AFTER_SECONDS = 3;
 
 export const UNREACHED = "Voicewell couldn't be reached. Please try again.";
 

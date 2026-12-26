@@ -1,5 +1,5 @@
 import { Fragment, type ReactNode, useRef } from "react";
-import { type BubbleShown, CORRECTED_SHOWN_FOR, type ConversationShown } from "../core/conversation";
+import { type BubbleShown, CORRECTED_SHOWN_FOR_SECONDS, type ConversationShown } from "../core/conversation";
 import { type Arrival, useCameIn } from "../look/hooks/came_in";
 import { FADES_IN, timed } from "../look/motion";
 import { motionTime } from "../look/token_values";
@@ -154,7 +154,7 @@ function Circle({
   );
 }
 
-const GLOWS: Arrival = { from: { opacity: 1 }, ...timed(CORRECTED_SHOWN_FOR, "--ease-slowing") };
+const GLOWS: Arrival = { from: { opacity: 1 }, ...timed(CORRECTED_SHOWN_FOR_SECONDS, "--ease-slowing") };
 
 function Corrected({ children }: { readonly children: ReactNode }) {
   const changed = useRef<HTMLSpanElement>(null);

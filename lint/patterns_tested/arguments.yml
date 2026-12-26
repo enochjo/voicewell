@@ -3,6 +3,12 @@ valid:
   - "def f(one: str, *, two: str) -> None: ..."
   - "def f(one: str, two: int) -> None: ..."
   - "def f(one: set[str], two: list[str]) -> None: ..."
+  - "def f(one: Spot, other: Spot) -> float: ..."
+  - "def f(said: str | None, by: int | None) -> None: ..."
 invalid:
   - "def f(one: str, two: str) -> None: ..."
   - "def f(one: frozenset[str], two: frozenset[str]) -> None: ..."
+  - "def f(last_run: Scores, this_run: Scores) -> None: ..."
+  - "def f(payment: str, cents: int, key: str) -> None: ..."
+  - "def f(then: Scores | None, now: Scores) -> None: ..."
+  - "def f(now: Scores, then: Scores | None) -> None: ..."

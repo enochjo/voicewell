@@ -2,7 +2,6 @@ id: constants.named
 language: Tsx
 severity: error
 message: A number or words that its whole file uses is a constant. Write its name in capitals, LIKE_THIS, as every other is
-files: ["phone_page/page/src/**", "src/voicewell/benchmark/viewer/page/**"]
 rule:
   kind: variable_declarator
   all:
@@ -21,3 +20,13 @@ rule:
       any:
         - kind: program
         - { kind: export_statement, inside: { kind: program } }
+---
+id: constants.no-unit
+language: Tsx
+severity: error
+message: This length doesn't say its unit. End its name in _SECONDS, _MS or _PX
+rule:
+  kind: variable_declarator
+  all:
+    - has: { field: name, kind: identifier, regex: "_(AFTER|EVERY|FOR|WITHIN)$" }
+    - has: { field: value, kind: number }

@@ -50,7 +50,7 @@ class Identities:
         return self._told_from(words, language) != language
 
     def _told_from(self, words: tuple[str, ...], last: str | None) -> str | None:
-        return self._teller.language_of(" ".join(words), self.source_languages, last)
+        return self._teller.language_of(" ".join(words), self.source_languages, last=last)
 
     def _last_told(self, bubble: Bubble) -> _Told | None:
         told = [self._told[line] for line in bubble.lines if line in self._told]

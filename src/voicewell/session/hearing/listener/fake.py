@@ -92,7 +92,7 @@ def _one_of_those_taking_turns(speaker: int) -> Voiceprint:
     return Voiceprint(tuple(float(speaker == other) for other in range(_TAKING_TURNS)))
 
 
-class ModelsFailed(Exception):
+class _ModelsFailed(Exception):
     pass
 
 
@@ -150,7 +150,7 @@ class _ScriptedModels:
 
     async def trip(self, windows: Sequence[Window], hear: Callable[[], list[Heard]]) -> Trip:
         if any(window.beat == self._fails_at_beat for window in windows):
-            raise ModelsFailed(f"the scripted models fail at beat {self._fails_at_beat}")
+            raise _ModelsFailed(f"the scripted models fail at beat {self._fails_at_beat}")
         owed = sum(window.diarizer_owed for window in windows) / RATE
         transcribing = _TRANSCRIBING_GPU_SECONDS_PER_PHONE_SECOND * owed
         gpu = _LISTENING_GPU_SECONDS_PER_PHONE_SECOND * owed + transcribing

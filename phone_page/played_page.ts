@@ -16,7 +16,7 @@ import { type PageStep, pageAfter, pageOpened } from "./page/src/core/whole_page
 import type { AccountShown } from "./page/src/wire/front_desk_asks";
 import { clock } from "./page/src/world/clock";
 
-export const frontDesk = "https://voicewell.test/";
+export const FRONT_DESK = "https://voicewell.test/";
 
 export function opened(address: string, languages: readonly string[] = [], kept: Partial<Kept> = {}): PageStep {
   return pageOpened({ address, languages, kept: keptAfter(null, keeping(kept)) });
@@ -30,8 +30,8 @@ export function answered<Name extends AskName>(asked: Asked<Name>, answer: Answe
   return { kind: "front_desk_answered", asked, text: answer === null ? null : JSON.stringify(answer), at };
 }
 
-export const samsSignIn = "sign-in-mark-1";
-export const seeAccount = { kind: "see_account", sign_in: samsSignIn } as const;
+export const SAMS_SIGN_IN = "sign-in-mark-1";
+export const seeAccount = { kind: "see_account", sign_in: SAMS_SIGN_IN } as const;
 export const seeNobodys = { kind: "see_account", sign_in: null } as const;
 export const followAsHost = { kind: "follow_start", key: "host-key-1" } as const;
 export const followAsGuest = { kind: "follow_start", key: "guest-key-1" } as const;
@@ -49,7 +49,7 @@ export function hostStarting() {
   return pageAfter(samsPage(), { kind: "start_tapped", key: "host-key-1", at: 0 });
 }
 
-export const start = { kind: "start_session", sign_in: samsSignIn, group: 1, host_key: "host-key-1" } as const;
+export const start = { kind: "start_session", sign_in: SAMS_SIGN_IN, group: 1, host_key: "host-key-1" } as const;
 
 export function startAnswered(page: PageHeld, answer: AnswerTo<"start_session"> | null) {
   return pageAfter(page, answered(start, answer));
@@ -63,7 +63,7 @@ export function openedAgain(address: string, ...steps: readonly PageStep[]): Pag
     .flatMap(({ effects }) => effects)
     .reduce<string | null>(
       (soFar, effect) => (effect.kind === "keep" || effect.kind === "forget_key" ? keptAfter(soFar, effect) : soFar),
-      keptAfter(null, keeping({ signIn: samsSignIn })),
+      keptAfter(null, keeping({ signIn: SAMS_SIGN_IN })),
     );
   return pageOpened({ address, languages: ["en-GB"], kept });
 }
@@ -106,10 +106,10 @@ export function hostInSession() {
   return told(hostJoining().page, [letIn]);
 }
 
-export const inviteLink = "https://voicewell.test/#key=guest-key-1";
+export const INVITE_LINK = "https://voicewell.test/#key=guest-key-1";
 
 export function guestJoining(deviceLanguages: readonly string[] = ["ko-KR"]) {
-  return progressed(opened(inviteLink, deviceLanguages).page, guestsWayIn);
+  return progressed(opened(INVITE_LINK, deviceLanguages).page, guestsWayIn);
 }
 
 export function guestChoosing(deviceLanguages: readonly string[] = ["ko-KR"]) {
@@ -117,7 +117,7 @@ export function guestChoosing(deviceLanguages: readonly string[] = ["ko-KR"]) {
 }
 
 export function earlyGuest(deviceLanguages: readonly string[] = ["ko-KR"]) {
-  return progressed(opened(inviteLink, deviceLanguages).page, settingUpFor("renting", 200, 1, false), 1);
+  return progressed(opened(INVITE_LINK, deviceLanguages).page, settingUpFor("renting", 200, 1, false), 1);
 }
 
 export function recording(page: PageHeld): PageStep {
@@ -221,7 +221,7 @@ export function invitedOn(page: PageHeld) {
   return shown.kind === "invited" ? shown.invited : null;
 }
 
-export const inviteOn = (page: PageHeld): ReturnType<typeof inviteShown> => inviteShown(page, frontDesk);
+export const inviteOn = (page: PageHeld): ReturnType<typeof inviteShown> => inviteShown(page, FRONT_DESK);
 export const memberOn = (page: PageHeld): ReturnType<typeof membershipShown> =>
   menuShown(page) === null ? null : membershipShown(page);
 
@@ -292,7 +292,7 @@ export const aReceipt = {
 export function samsAccount(standing: Partial<AccountShown> = {}): AccountShown {
   return {
     kind: "account_shown",
-    sign_in: samsSignIn,
+    sign_in: SAMS_SIGN_IN,
     groups: [trial, bookClub],
     voices: [],
     members: [],
@@ -312,6 +312,6 @@ export function signedInAsSam(
   kept: Partial<Kept> = {},
   languages: readonly string[] = ["en-GB"],
 ): PageStep {
-  const { page } = opened(frontDesk, languages, { signIn: samsSignIn, ...kept });
+  const { page } = opened(FRONT_DESK, languages, { signIn: SAMS_SIGN_IN, ...kept });
   return pageAfter(page, answered(seeAccount, samsAccount(standing)));
 }

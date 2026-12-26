@@ -5,7 +5,7 @@ import { hear } from "../world/world";
 import { eased, held } from "./share";
 
 const LONGEST_FRAME = 0.05;
-const STILL_FOR = 0.1;
+const STILL_FOR_SECONDS = 0.1;
 const NEARLY_THERE = 0.001;
 const NEARLY_STILL = 0.01;
 
@@ -114,7 +114,7 @@ function framed(now: number): void {
       movedAt = now;
     }
   }
-  if (now - movedAt > STILL_FOR) {
+  if (now - movedAt > STILL_FOR_SECONDS) {
     stopFrames?.();
     stopFrames = null;
   }

@@ -12,13 +12,13 @@ class _Failures:
 
     def pytest_runtest_logreport(self, report: pytest.TestReport) -> None:
         if report.failed:
-            told(report.nodeid, _why(report))
+            told(report.nodeid, why_failed=_why(report))
         elif report.when == "call" and report.passed:
-            told(report.nodeid, None)
+            told(report.nodeid, why_failed=None)
         self._say(report)
 
     def pytest_collectreport(self, report: pytest.CollectReport) -> None:
-        told(report.nodeid, _why(report) if report.failed else None)
+        told(report.nodeid, why_failed=_why(report) if report.failed else None)
         self._say(report)
 
     def _say(self, report: pytest.TestReport | pytest.CollectReport) -> None:

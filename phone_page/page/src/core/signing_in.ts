@@ -1,6 +1,6 @@
 import type { AccountShown } from "../wire/front_desk_asks";
 import { accountAnswers, accountHandlers, accountTold, askingAccount } from "./account";
-import { ASKED_AGAIN_AFTER, answerIn, asking, onAnswer, SILENT_AFTER } from "./front_desk";
+import { ASKED_AGAIN_AFTER_SECONDS, answerIn, asking, askingLater, onAnswer, SILENT_AFTER_SECONDS } from "./front_desk";
 import type { SignInHappening } from "./happening";
 import { type Kept, keeping } from "./kept";
 import type { SignInState } from "./sign_in";
@@ -8,7 +8,7 @@ import type { Effect, SignInAnswers, SignInHandlers, SignInStep } from "./step";
 
 const awaitingSilence: Effect = {
   kind: "later",
-  seconds: SILENT_AFTER,
+  seconds: SILENT_AFTER_SECONDS,
   happening: { kind: "sign_in_unanswered" },
 };
 
@@ -19,8 +19,8 @@ export function checking({ signIn: mark, lastStart }: Pick<Kept, "signIn" | "las
   };
 }
 
-function askingToSignIn(idToken: string, after = 0): Effect {
-  return asking({ kind: "sign_in", google_id_token: idToken }, after);
+function askingToSignIn(idToken: string): Effect {
+  return asking({ kind: "sign_in", google_id_token: idToken });
 }
 
 function markHeld(signIn: SignInState): string | null {
@@ -47,9 +47,15 @@ function afterSignIn(signIn: SignInState, answer: AccountShown | null): SignInSt
   }
   switch (signIn.kind) {
     case "checking":
-      return { signIn, effects: [askingAccount(signIn.mark, ASKED_AGAIN_AFTER)] };
+      return {
+        signIn,
+        effects: [askingLater({ kind: "see_account", sign_in: signIn.mark }, ASKED_AGAIN_AFTER_SECONDS)],
+      };
     case "signing_in":
-      return { signIn, effects: [askingToSignIn(signIn.idToken, ASKED_AGAIN_AFTER)] };
+      return {
+        signIn,
+        effects: [askingLater({ kind: "sign_in", google_id_token: signIn.idToken }, ASKED_AGAIN_AFTER_SECONDS)],
+      };
     case "signed_in":
       return unchanged(signIn);
     case "signed_out":

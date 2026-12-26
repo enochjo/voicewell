@@ -54,7 +54,7 @@ class HaikuTranslator:
         entries: TranslationSection,
         made: Callable[[], httpx2.AsyncBaseTransport],
     ) -> None:
-        self._anthropic = Anthropic(api_key, clock, entries.model, made)
+        self._anthropic = Anthropic(api_key, clock, model=entries.model, made=made)
         self._entries = entries
 
     @property

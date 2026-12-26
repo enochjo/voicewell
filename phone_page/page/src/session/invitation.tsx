@@ -33,7 +33,7 @@ export function InviteLink({ page }: { readonly page: PageHeld }) {
   const { happened, world } = usePage();
   const { link, over, sends, copyLabel } = inviteShown(page, world.opening.address);
   const drawn = useRef<HTMLDivElement>(null);
-  useChanged(drawn, { look: "opacity", ...GREYS }, over);
+  useChanged(drawn, { look: "opacity", ...GREYS }, over, null);
   const tapped = (kind: "share_link_tapped" | "copy_link_tapped") =>
     sends === null ? null : () => happened({ kind, link: sends });
   return (

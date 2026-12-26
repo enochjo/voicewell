@@ -110,7 +110,7 @@ class Tabs:
     def charge(self, session: SessionNumber, cost: SessionCost) -> int:
         with self._database.changing() as tables:
             host, tab = self._open_tab(session)
-            haiku = _most(tab.haiku, cost.haiku)
+            haiku = _most(tab.haiku, heard=cost.haiku)
             minutes = (self._clock.now() - cost.rented_at) // _MINUTE + 1
             self._ledger.bring_to(host, session, _Figures.of(cost, minutes, haiku).total_cents)
             minutes_left = max(0, math.floor(self._ledger.held(host).cents * 60 / (cost.dollars_per_hour * 100)))
@@ -121,7 +121,7 @@ class Tabs:
     def close(self, session: SessionNumber, cost: SessionCost, ended_at: datetime) -> None:
         with self._database.changing() as tables:
             host, tab = self._open_tab(session)
-            haiku = _most(tab.haiku, cost.haiku)
+            haiku = _most(tab.haiku, heard=cost.haiku)
             price = PRICES[haiku.model]
             figures = _Figures.of(cost, math.ceil((ended_at - cost.rented_at) / _MINUTE), haiku)
             self._ledger.bring_to(host, session, figures.total_cents)
@@ -196,7 +196,7 @@ class _Figures:
         return self.start_up_cents + self.session_cents + self.haiku_cents
 
 
-def _most(so_far: HaikuUse, heard: HaikuUse | None) -> HaikuUse:
+def _most(so_far: HaikuUse, *, heard: HaikuUse | None) -> HaikuUse:
     if heard is None:
         return so_far
     return HaikuUse(

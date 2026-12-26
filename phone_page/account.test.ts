@@ -8,10 +8,10 @@ import type { AccountShown } from "./page/src/wire/front_desk_asks";
 import {
   answered,
   asking,
-  frontDesk,
+  FRONT_DESK,
   opened,
+  SAMS_SIGN_IN,
   samsAccount,
-  samsSignIn,
   seeAccount,
   signedOut,
   something,
@@ -24,12 +24,12 @@ function accountOfSam(standing: Partial<AccountShown>) {
 function onAccount(...happenings: readonly Happening[]): PageStep {
   return [accountOfSam({}), ...happenings].reduce(
     (step, happening) => pageAfter(step.page, happening),
-    opened(frontDesk, [], { signIn: samsSignIn }),
+    opened(FRONT_DESK, [], { signIn: SAMS_SIGN_IN }),
   );
 }
 
-const refund = { kind: "refund", sign_in: samsSignIn } as const;
-const deletion = { kind: "delete_account", sign_in: samsSignIn } as const;
+const refund = { kind: "refund", sign_in: SAMS_SIGN_IN } as const;
+const deletion = { kind: "delete_account", sign_in: SAMS_SIGN_IN } as const;
 const whileHosting = { kind: "end_session_first" } as const;
 
 describe("Refunds", () => {
@@ -77,8 +77,8 @@ describe("Voices", () => {
   const samsNow = samsAccount({ voices: [annIsSams, bob] });
   const annTapped = { kind: "voice_tapped", voice: ann } as const;
   const [claim, deleteIt] = [{ kind: "whose_voice_tapped" }, { kind: "delete_voice_tapped" }] as const;
-  const annIsMine = { kind: "say_whose_voice", sign_in: samsSignIn, group: 1, voice: "a", mine: true } as const;
-  const deleteAnn = { kind: "delete_voice", sign_in: samsSignIn, group: 1, voice: "a" } as const;
+  const annIsMine = { kind: "say_whose_voice", sign_in: SAMS_SIGN_IN, group: 1, voice: "a", mine: true } as const;
+  const deleteAnn = { kind: "delete_voice", sign_in: SAMS_SIGN_IN, group: 1, voice: "a" } as const;
   const voicesAfter = (...happenings: readonly Happening[]) => {
     const account = accountShown(onAccount(both, ...happenings).page);
     const listed = account?.voices.map(({ group, voices }) => [group.name, ...voices.map(({ voice }) => voice.name)]);

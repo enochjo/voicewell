@@ -1,4 +1,4 @@
-import { ANSWERED_WITHIN } from "../core/front_desk";
+import { ANSWERED_WITHIN_SECONDS } from "../core/front_desk";
 import type { Connection, Happened } from "../core/happening";
 import type { Effect } from "../core/step";
 import { clock } from "./clock";
@@ -42,7 +42,7 @@ export function phoneConnections(happened: Happened): PhoneConnections {
   return {
     connect: ({ connection, address, first }) => {
       const socket = new WebSocket(address);
-      const stopWaiting = after(ANSWERED_WITHIN, () => socket.close());
+      const stopWaiting = after(ANSWERED_WITHIN_SECONDS, () => socket.close());
       socket.addEventListener("open", () => {
         stopWaiting();
         socket.send(JSON.stringify(first));
@@ -152,7 +152,7 @@ function micOpened(ask: MediaTrackConstraints): Promise<MediaStream> {
   });
 }
 
-const AUDIO_STARTS_WITHIN = 2;
+const AUDIO_STARTS_WITHIN_SECONDS = 2;
 
 async function openRecorder(
   { mic: ask, address }: EffectOf<"record">,
@@ -176,7 +176,7 @@ async function openRecorder(
       opening.then(opened, failed);
       signal.addEventListener("abort", failed);
     });
-  const stopWaiting = clock.after(ANSWERED_WITHIN, () => lettingGo.abort());
+  const stopWaiting = clock.after(ANSWERED_WITHIN_SECONDS, () => lettingGo.abort());
   try {
     const micRate = mic.getAudioTracks()[0]?.getSettings().sampleRate;
     audio = micRate === undefined ? new AudioContext() : new AudioContext({ sampleRate: micRate });
@@ -186,7 +186,7 @@ async function openRecorder(
     await unlessLetGo(
       new Promise<void>((started, failed) => {
         running.then(started, failed);
-        clock.after(AUDIO_STARTS_WITHIN, () => failed(new Error("The phone didn't start the page's audio")));
+        clock.after(AUDIO_STARTS_WITHIN_SECONDS, () => failed(new Error("The phone didn't start the page's audio")));
       }),
     );
     const connecting = new WebSocket(address);

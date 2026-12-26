@@ -20,7 +20,7 @@ class Voices:
         self._enrolled = {_compared(voice.name): voice for voice in enrolled}
         self._kept = {_compared(voice.name): voice for voice in enrolled}
         self._given = {voice.id: voice for voice in enrolled}
-        self._voices: dict[int, PooledVoice] = {}
+        self._voices: dict[int, _PooledVoice] = {}
         self._made = 0
         for voice in enrolled:
             seed = np.array(voice.voiceprint)
@@ -29,7 +29,7 @@ class Voices:
 
     def _new(self, seed: Pooled | None) -> int:
         self._made += 1
-        self._voices[self._made] = PooledVoice(seed)
+        self._voices[self._made] = _PooledVoice(seed)
         return self._made
 
     def join(self, local: LocalSpeaker) -> "Answer":
@@ -182,7 +182,7 @@ class _Name:
 
 
 @dataclass
-class PooledVoice:
+class _PooledVoice:
     seed: Pooled | None
     locals: list[LocalSpeaker] = field(default_factory=list)
 
@@ -205,7 +205,7 @@ class PooledVoice:
             parts.append(self.seed)
         return Pooled.together(parts) if parts else None
 
-    def take(self, other: "PooledVoice") -> None:
+    def take(self, other: "_PooledVoice") -> None:
         self.locals += other.locals
         if other.seed is not None:
             self.seed = other.seed if self.seed is None else Pooled.together([self.seed, other.seed])

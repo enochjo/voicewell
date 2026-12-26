@@ -51,7 +51,7 @@ class FakeStripe:
         said = json.loads(body)
         return Payment(said["payment"], said["account"], said["paid"], said["fee"])
 
-    async def refund(self, payment: str, cents: int, key: str) -> None:
+    async def refund(self, payment: str, cents: int, *, key: str) -> None:
         if self._trouble == "out of reach":
             raise httpx2.ConnectError("Stripe can't be reached")
         if key in self._keys:

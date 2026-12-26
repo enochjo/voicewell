@@ -131,14 +131,14 @@ def _read(kind: type, table: dict[str, object], at: str, problems: list[str]) ->
                 values[name] = _read(hint, value, f"{where}.", problems)
             else:
                 problems.append(f"{where} should be a section")
-        elif (problem := _wrong(hint, value, each)) is not None:
+        elif (problem := _wrong(hint, value=value, entry=each)) is not None:
             problems.append(f"{where} {problem}")
         else:
             values[name] = float(value) if hint is float and isinstance(value, int) else value
     return None if len(problems) > before else kind(**values)
 
 
-def _wrong(hint: object, value: object, entry: dataclasses.Field[object]) -> str | None:
+def _wrong(hint: object, *, value: object, entry: dataclasses.Field[object]) -> str | None:
     numeric = isinstance(value, int | float) and not isinstance(value, bool)
     if hint is float and not numeric:
         return f"should be a number, not {value!r}"

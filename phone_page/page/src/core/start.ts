@@ -1,5 +1,12 @@
 import type { Group } from "../wire/front_desk_asks";
-import { type AnswerHandlers, ASKED_AGAIN_AFTER, type AskEffect, asking, STILL_UNREACHED } from "./front_desk";
+import {
+  type AnswerHandlers,
+  ASKED_AGAIN_AFTER_SECONDS,
+  type AskEffect,
+  asking,
+  askingLater,
+  STILL_UNREACHED,
+} from "./front_desk";
 import type { StartHappening } from "./happening";
 import { type PageHeld, pageIn, placeIn } from "./held";
 import { CHOOSE_FIRST, spokenOn } from "./languages";
@@ -7,12 +14,12 @@ import type { AccountRow, AtStart, Place, PlaceOf, StartOpen } from "./place";
 import { type GoogleButtonShown, googleButtonOf, type SignInState } from "./sign_in";
 import { assertShowing, type Handlers, type Step, unchanged } from "./step";
 
-export function atStart(speaks: string | null, problem: string | null = null): AtStart {
+export function atStart(speaks: string | null, problem: string | null): AtStart {
   return { kind: "start", speaks, problem, open: null, row: null, member: null, cancelling: null };
 }
 
 export function cancelling(speaks: string | null, hostKey: string): Step {
-  return { place: { ...atStart(speaks), cancelling: hostKey }, effects: [askingToEnd(hostKey)] };
+  return { place: { ...atStart(speaks, null), cancelling: hostKey }, effects: [askingToEnd(hostKey)] };
 }
 
 export function askingToEnd(hostKey: string): AskEffect {
@@ -40,7 +47,7 @@ export function signInChangedOn(place: Place, was: SignInState, now: SignInState
     return place;
   }
   if (was.kind === "signed_in" && now.kind !== "signed_in") {
-    return { ...atStart(place.speaks), cancelling: place.cancelling };
+    return { ...atStart(place.speaks, null), cancelling: place.cancelling };
   }
   return place.open === "members" && was.group?.id !== now.group?.id ? { ...place, open: null } : place;
 }
@@ -52,7 +59,7 @@ export const startAnswers: AnswerHandlers<"make_group" | "end_or_cancel", Place,
       : unchanged(place),
   end_or_cancel: (place, answer, asked) => {
     if (answer === null) {
-      return { place, effects: [asking(asked, ASKED_AGAIN_AFTER)] };
+      return { place, effects: [askingLater(asked, ASKED_AGAIN_AFTER_SECONDS)] };
     }
     return place.kind === "start" && place.cancelling === asked.host_key
       ? { place: { ...place, cancelling: null }, effects: [] }

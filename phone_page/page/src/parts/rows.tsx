@@ -44,7 +44,7 @@ export function Rows<Name extends string | number>({
 
 function CardsApart({ folds }: { readonly folds: Timed }) {
   const apart = useRef<HTMLDivElement>(null);
-  useSent(() => [[apart.current, apart.current?.offsetTop ?? 0]], folds);
+  useSent(() => [[apart.current, apart.current?.offsetTop ?? 0, null]], folds, null);
   return <div className="cards-apart" ref={apart} />;
 }
 
@@ -69,13 +69,13 @@ function Row({
   const uncovered = () => (open ? Math.max(before, shown()) : shown());
   useSent(
     () => [
-      [row.current, row.current?.offsetTop ?? 0],
+      [row.current, row.current?.offsetTop ?? 0, null],
       [cut.current, uncovered(), held.current],
     ],
     folds,
-    opens === null ? foldedAway : undefined,
+    opens === null ? foldedAway : null,
   );
-  useChanged(fold, { look: "transform", ...folds }, open);
+  useChanged(fold, { look: "transform", ...folds }, open, null);
   return (
     <div className="row" ref={row}>
       <button

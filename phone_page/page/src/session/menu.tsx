@@ -123,7 +123,7 @@ function MenuTab({
 }) {
   const { happened } = usePage();
   const arrow = useRef<HTMLSpanElement>(null);
-  useChanged(arrow, { look: "transform", ...TURNS }, pointsBack);
+  useChanged(arrow, { look: "transform", ...TURNS }, pointsBack, null);
   return (
     <button
       type="button"
@@ -162,11 +162,12 @@ function MenuCard({
   const half = () => (card.current?.offsetHeight ?? 0) / 2;
   useSent(
     () => [
-      [upper.current, -half()],
-      [held.current, -half()],
-      [lower.current, half()],
+      [upper.current, -half(), null],
+      [held.current, -half(), null],
+      [lower.current, half(), null],
     ],
     folds,
+    null,
   );
   return (
     <div className="menu-card" inert={!out} ref={card}>

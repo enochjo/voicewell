@@ -17,7 +17,9 @@ _FIRST_WAIT_SECONDS = 2.0
 
 
 class Anthropic:
-    def __init__(self, api_key: str, clock: Clock, model: str, made: Callable[[], httpx2.AsyncBaseTransport]) -> None:
+    def __init__(
+        self, api_key: str, clock: Clock, *, model: str, made: Callable[[], httpx2.AsyncBaseTransport]
+    ) -> None:
         self._headers = {"x-api-key": api_key, "anthropic-version": _API_VERSION}
         self._clock = clock
         self._made = made

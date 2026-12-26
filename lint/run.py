@@ -20,21 +20,21 @@ _NAMES_A_BREACH = re.compile(
 
 
 @dataclass(frozen=True)
-class Kept:
+class _Kept:
     pass
 
 
 @dataclass(frozen=True)
-class Broken:
+class _Broken:
     said: str
 
 
 @dataclass(frozen=True)
-class CouldNotRun:
+class _CouldNotRun:
     why: str
 
 
-type Outcome = Kept | Broken | CouldNotRun
+type _Outcome = _Kept | _Broken | _CouldNotRun
 
 
 def main() -> int:
@@ -44,34 +44,34 @@ def main() -> int:
     for command, outcome in zip(commands, outcomes, strict=True):
         name = Path(command[0]).name
         match outcome:
-            case Kept():
+            case _Kept():
                 pass
-            case Broken(said):
+            case _Broken(said):
                 print(*(f"{name}: {line}" for line in said.splitlines() if line.strip()), sep="\n")
-            case CouldNotRun(why):
+            case _CouldNotRun(why):
                 print(f"{name}: couldn't run, so its rules weren't checked: {' '.join(command[:3])}\n{why}")
             case _:
                 assert_never(outcome)
-    if any(isinstance(outcome, Broken) for outcome in outcomes):
+    if any(isinstance(outcome, _Broken) for outcome in outcomes):
         return 1
-    if any(isinstance(outcome, CouldNotRun) for outcome in outcomes):
+    if any(isinstance(outcome, _CouldNotRun) for outcome in outcomes):
         return 2
     print("Every rule is kept.")
     return 0
 
 
-def _outcome_of(command: list[str]) -> Outcome:
+def _outcome_of(command: list[str]) -> _Outcome:
     settings = {**os.environ, "NO_COLOR": "1", "PYTHONPATH": str(TOP / "src")}
     try:
         ran = subprocess.run(command, cwd=TOP, env=settings, capture_output=True, text=True, check=False)
     except FileNotFoundError as missing:
-        return CouldNotRun(str(missing))
+        return _CouldNotRun(str(missing))
     if ran.returncode == 0:
-        return Kept()
+        return _Kept()
     said = _COLOUR.sub("", ran.stdout + ran.stderr).strip()
     if ran.returncode > 0 and _NAMES_A_BREACH.search(said):
-        return Broken(said)
-    return CouldNotRun(f"exit {ran.returncode}\n{said}".strip())
+        return _Broken(said)
+    return _CouldNotRun(f"exit {ran.returncode}\n{said}".strip())
 
 
 def _commands(paths: list[PurePath]) -> list[list[str]]:

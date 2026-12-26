@@ -29,7 +29,7 @@ export function Problems({
   }
   const gone = said.size < useLastDrawn(said.size);
   useClosedUp(session, gone, closeUp);
-  useSent(() => standingIn(session.current), gone ? FOLDS : null);
+  useSent(() => standingIn(session.current), gone ? FOLDS : null, null);
   const drawn = [...said].map(([kind, last]) => (
     <Problem
       key={kind}
@@ -56,7 +56,7 @@ function Problem({
 }) {
   const { happened } = usePage();
   const drawn = useRef<HTMLDivElement>(null);
-  useChanged(drawn, { look: "opacity", ...GOES }, going, going ? gone : undefined);
+  useChanged(drawn, { look: "opacity", ...GOES }, going, going ? gone : null);
   const { tapped } = button;
   return (
     <div className={going ? "problem going" : "problem"} inert={going} ref={drawn} {...markedAs("problem")}>

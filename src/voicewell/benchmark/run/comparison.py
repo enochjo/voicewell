@@ -12,20 +12,20 @@ class Moves:
     clips: list[dict[str, object]]
 
 
-def moves(last: RunResults | None, now: RunResults) -> Moves:
+def moves(last: RunResults | None, *, now: RunResults) -> Moves:
     moved = Moves([], [])
     if last is None:
         return moved
     for condition in now.conditions:
-        if changed := _moved(last.of_condition(condition.name), condition.scores):
+        if changed := _moved(last.of_condition(condition.name), this_run=condition.scores):
             moved.conditions.append({"condition": condition.name, "moved": changed})
         for clip in condition.clips:
-            if changed := _moved(last.of_clip(condition.name, name=clip.name), clip.scores):
+            if changed := _moved(last.of_clip(condition.name, name=clip.name), this_run=clip.scores):
                 moved.clips.append({"condition": condition.name, "name": clip.name, "moved": changed})
     return moved
 
 
-def said(metrics: Metrics, last: RunResults | None, now: RunResults, moved: Moves) -> list[str]:
+def said(metrics: Metrics, last: RunResults | None, *, now: RunResults, moved: Moves) -> list[str]:
     clips = {clip.name for condition in now.conditions for clip in condition.clips}
     identity = metrics.identity
     translated = "" if identity.direction is None else f", translated {identity.direction.said()}"
@@ -42,17 +42,17 @@ def said(metrics: Metrics, last: RunResults | None, now: RunResults, moved: Move
 
 def _condition_said(metrics: Metrics, last: RunResults | None, condition: KeptCondition) -> list[str]:
     then = None if last is None else last.of_condition(condition.name)
-    figures = (metric.condition_said(then, condition.scores) for metric in metrics.every)
+    figures = (metric.condition_said(then, condition=condition.scores) for metric in metrics.every)
     lines = ["", f"**{condition.name}** ({counted(len(condition.clips), 'Clip')})"]
     lines += [f"- {each}" for each in figures if each is not None]
     for clip in condition.clips:
         clip_then = None if last is None else last.of_clip(condition.name, name=clip.name)
-        theirs = (metric.clip_said(clip_then, clip.scores) for metric in metrics.every)
+        theirs = (metric.clip_said(clip_then, clip=clip.scores) for metric in metrics.every)
         lines.append(f"  - {clip.name}: {'; '.join(each for each in theirs if each is not None)}")
     return lines
 
 
-def _moved(last_run: Scores, this_run: Scores) -> dict[str, object]:
+def _moved(last_run: Scores, *, this_run: Scores) -> dict[str, object]:
     return {
         metric if figure is None else f"{metric}.{figure}": {
             "last_run": last_run.get((metric, figure)),

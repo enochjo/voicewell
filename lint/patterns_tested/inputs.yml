@@ -1,0 +1,12 @@
+id: inputs.left-out
+valid:
+  - "interface Props { readonly note: string | null }"
+  - "interface Props { readonly children?: ReactNode }"
+  - "function ask(after: number) {}"
+  - "const { after = 0 } = given;"
+invalid:
+  - "interface Props { readonly note?: string }"
+  - "function ask(after = 0) {}"
+  - "const ask = (after?: number) => after;"
+  - "function Row({ open = false }: Props) {}"
+  - "type Stands = readonly [part: Part, cuts?: Part];"

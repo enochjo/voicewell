@@ -35,9 +35,9 @@ class ViewerRun:
     this_run: ViewerFile
 
 
-def viewer_page(identity: Identity, compared_with: str, last: KeptRun | None, this: KeptRun) -> Starlette:
+def viewer_page(identity: Identity, compared_with: str, last: KeptRun | None, *, this: KeptRun) -> Starlette:
     last_file = None if last is None else last.file
-    errors = errors_found(last_file, this.file, identity)
+    errors = errors_found(last_file, this_run=this.file, identity=identity)
     shown = ViewerRun(
         this.name,
         identity.part,

@@ -101,7 +101,7 @@ function bubblesAfter(shown: readonly Bubble[], sent: readonly Bubble[], gone: r
   return [...bubbles.values()];
 }
 
-export const CORRECTED_SHOWN_FOR = 2;
+export const CORRECTED_SHOWN_FOR_SECONDS = 2;
 
 function afterCorrected(place: PlaceOf<"in_session">, { bubbles: sent, gone }: Corrected): Step {
   const { bubbles, corrections, justCorrected: before } = place.conversation;
@@ -120,7 +120,9 @@ function afterCorrected(place: PlaceOf<"in_session">, { bubbles: sent, gone }: C
       justCorrected,
       corrections: correction,
     })).place,
-    effects: [{ kind: "later", seconds: CORRECTED_SHOWN_FOR, happening: { kind: "just_corrected_over", correction } }],
+    effects: [
+      { kind: "later", seconds: CORRECTED_SHOWN_FOR_SECONDS, happening: { kind: "just_corrected_over", correction } },
+    ],
   };
 }
 

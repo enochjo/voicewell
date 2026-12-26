@@ -17,12 +17,12 @@ from voicewell.shared.settings import read_settings
 
 
 @dataclass(frozen=True)
-class GpusSettings:
+class _GpusSettings:
     runpod_api_key: str
 
 
 def main() -> None:
-    key = read_settings(os.environ, GpusSettings).runpod_api_key
+    key = read_settings(os.environ, _GpusSettings).runpod_api_key
     print(asyncio.run(gpus_command(sys.argv[1:], RunPodAdapter(key, httpx2.AsyncHTTPTransport), SystemClock())), end="")
 
 

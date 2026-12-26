@@ -1,13 +1,9 @@
 import { useLayoutEffect, useRef } from "react";
 import { lookOf, type Timed } from "./looks";
 
-export type Stands = readonly [part: HTMLElement | null, line: "top" | "bottom" | number, cuts?: HTMLElement | null];
+export type Stands = readonly [part: HTMLElement | null, line: "top" | "bottom" | number, cuts: HTMLElement | null];
 
-export function useSent(
-  stands: () => readonly Stands[],
-  timed: Timed | null,
-  there: () => void = () => undefined,
-): void {
+export function useSent(stands: () => readonly Stands[], timed: Timed | null, there: (() => void) | null): void {
   const sent = useRef(new WeakMap<HTMLElement, { readonly by: number; readonly motion: Animation }>());
   const stood = new Map(linesDown(stands()));
   useLayoutEffect(() => {
@@ -22,7 +18,7 @@ export function useSent(
       const by = was - down + left;
       const rests = new DOMMatrix(lookOf(part, "transform")).m42;
       const at = (y: number): Keyframe => ({ transform: `translateY(${y}px)` });
-      const motion = timed.plays(part, [at(rests + by), at(rests)]);
+      const motion = timed.plays(part, [at(rests + by), at(rests)], 1);
       sent.current.set(part, { by, motion });
       return [motion];
     });
@@ -31,7 +27,7 @@ export function useSent(
       motion.addEventListener("finish", () => {
         going -= 1;
         if (going === 0) {
-          there();
+          there?.();
         }
       });
     }

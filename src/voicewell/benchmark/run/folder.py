@@ -63,13 +63,13 @@ class RunFolder:
         (self.path / _VIEWER_FILE).write_text(written(played.viewer_file))
         (self.path / _CONFIG).write_text(config)
         then = None if last is None else last.results
-        moved = comparison.moves(then, now)
+        moved = comparison.moves(then, now=now)
         named = None if last is None else _as_last_run(last)
         lines = [
             _NOTHING_TO_COMPARE if named is None else named.said(),
             now.config_said,
             "",
-            *comparison.said(played.metrics, then, now, moved),
+            *comparison.said(played.metrics, then, now=now, moved=moved),
             *played.said,
             f"- The run took {round(took_seconds):d} s, {round(now.took_seconds):d} s of it playing.",
         ]
@@ -95,7 +95,7 @@ class RunFolder:
         if this is None:
             raise Stopped(f"{self.path.name} has no Viewer file today's Viewer reads; play it again to view it.")
         last, compared_with = self._compared_with()
-        return viewer_page(self.results.identity, compared_with, last, this)
+        return viewer_page(self.results.identity, compared_with, last, this=this)
 
     def _compared_with(self) -> tuple[KeptRun | None, str]:
         named = json.loads((self.path / _COMPARISON).read_text())["last_run"]

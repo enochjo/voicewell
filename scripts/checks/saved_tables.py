@@ -41,7 +41,7 @@ def _columns_of(database: sqlite3.Connection, table: str) -> list[str]:
     return columns + sorted(unique)
 
 
-def _breach_in(table: str, new: sqlite3.Connection, live: sqlite3.Connection) -> str | None:
+def _breach_in(table: str, new: sqlite3.Connection, *, live: sqlite3.Connection) -> str | None:
     if table not in _tables_in(new):
         return f"{table}: the rows saved in it are lost, as the Front desk makes no such table any more"
     if table not in _tables_in(live) or not live.execute(f"SELECT 1 FROM {table}").fetchone():
@@ -75,7 +75,7 @@ def _check_saved_tables(*, write: bool) -> int:
             closing(sqlite3.connect(new_disk / _LIVE_NAME)) as new,
             closing(sqlite3.connect(live_disk / _LIVE_NAME)) as live,
         ):
-            breaches = [breach for table in saved if (breach := _breach_in(table, new, live))]
+            breaches = [breach for table in saved if (breach := _breach_in(table, new, live=live))]
             unlisted = {table: made for table, made in _tables_in(new).items() if table not in saved}
     if breaches:
         print("\n".join(breaches))

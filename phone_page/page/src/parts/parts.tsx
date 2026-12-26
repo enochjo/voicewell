@@ -118,8 +118,8 @@ export function LanguageChoices({ page }: { readonly page: PageHeld }) {
 export function Switch({ on }: { readonly on: boolean }) {
   const fill = useRef<HTMLSpanElement>(null);
   const knob = useRef<HTMLSpanElement>(null);
-  useChanged(fill, { look: "opacity", ...TURNS }, on);
-  useChanged(knob, { look: "transform", ...TURNS }, on);
+  useChanged(fill, { look: "opacity", ...TURNS }, on, null);
+  useChanged(knob, { look: "transform", ...TURNS }, on, null);
   return (
     <span className={on ? "switch on" : "switch"} aria-hidden="true">
       <span className="switch-fill" ref={fill} />

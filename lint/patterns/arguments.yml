@@ -1,19 +1,22 @@
 id: arguments.mixed-up
 language: Python
 severity: error
-message: A caller can swap these two and nothing would say so. Put * before the second, so that callers name it
+message: A caller can swap this with one before it and nothing would say so. Put * before it, so that callers name it
+note: A pair that may be swapped is named one and other, which says so
 rule:
   any: [{ kind: typed_parameter }, { kind: typed_default_parameter }]
   all:
-    - has: { field: type, pattern: $VALUE }
+    - has: { field: type, has: { any: [{ pattern: $VALUE | None }, { pattern: $VALUE }] } }
     - follows:
-        stopBy: { any: [{ kind: typed_parameter }, { kind: typed_default_parameter }, { kind: keyword_separator }] }
+        stopBy: end
         any: [{ kind: typed_parameter }, { kind: typed_default_parameter }]
-        has: { field: type, pattern: $VALUE }
+        has: { field: type, has: { any: [{ pattern: $VALUE | None }, { pattern: $VALUE }] } }
     - not: { follows: { stopBy: end, kind: keyword_separator } }
     - not: { has: { any: [{ kind: dictionary_splat_pattern }, { kind: list_splat_pattern }] } }
+    - not:
+        all:
+          - has: { kind: identifier, regex: ^other$ }
+          - follows:
+              { stopBy: { kind: typed_parameter }, kind: typed_parameter, has: { kind: identifier, regex: ^one$ } }
   not:
     inside: { kind: parameters, inside: { kind: function_definition, has: { field: name, regex: ^test_ } } }
-constraints:
-  VALUE:
-    regex: ^(str|int|float|bool|bytes|date|datetime|timedelta|Decimal|Path|\w+Id|SessionNumber|(frozenset|set|list|tuple|dict|Sequence|Mapping|Collection|Iterable)\[.*\])$

@@ -15,8 +15,8 @@ import {
   asking,
   bookClub,
   endIt,
+  FRONT_DESK,
   followAsHost,
-  frontDesk,
   guestRecording,
   hostRecording,
   hostStarting,
@@ -25,9 +25,9 @@ import {
   memberOn,
   opened,
   progressed,
+  SAMS_SIGN_IN,
   samsAccount,
   samsPage,
-  samsSignIn,
   seeAccount,
   seeNobodys,
   seeReceipt,
@@ -79,7 +79,7 @@ describe("Start", () => {
 
   test("a Host with no Group makes one, named in any script, and starts the session for it", () => {
     const none = signedInAsSam({ groups: [] }).page;
-    const makeIt = { kind: "make_group", sign_in: samsSignIn, name: "독서 모임" } as const;
+    const makeIt = { kind: "make_group", sign_in: SAMS_SIGN_IN, name: "독서 모임" } as const;
     const itsGroup = { kind: "group", id: 3, name: "독서 모임" } as const;
     const naming = { kind: "group_named", name: "독서 모임" } as const;
     const named = pageAfter(tapped(none, "new_group").page, naming);
@@ -105,7 +105,7 @@ describe("Start", () => {
 
   test("a remembered Group the Account no longer has gives way to its first", () => {
     const gone = { lastStart: { group: { kind: "group", id: 9, name: "Gone" }, speaks: "eng_Latn" } } as const;
-    const { page } = opened(frontDesk, ["en-GB"], { signIn: samsSignIn, ...gone });
+    const { page } = opened(FRONT_DESK, ["en-GB"], { signIn: SAMS_SIGN_IN, ...gone });
     const listed = signedInAsSam({}, gone).page;
 
     expect(startShown(page)).toMatchObject({ group: { name: "Gone" } });
@@ -119,7 +119,7 @@ describe("Start", () => {
     const account = tapped(page, "account").page;
     const refund = tappedRow(tappedRow(account, "credits").page, "refund").page;
     const made = answered(
-      { kind: "make_group", sign_in: samsSignIn, name: "Choir" },
+      { kind: "make_group", sign_in: SAMS_SIGN_IN, name: "Choir" },
       { kind: "group_made", group: { kind: "group", id: 3, name: "Choir" } },
     );
 
@@ -163,7 +163,7 @@ describe("Start", () => {
   test("what stands in the way now shows in place of why the last start failed, which comes back once it is gone", () => {
     const busy = startAnswered(hostStarting().page, { kind: "all_rooms_busy" }).page;
     const named = pageAfter(tapped(busy, "new_group").page, { kind: "group_named", name: "Choir" }).page;
-    const makeIt = { kind: "make_group", sign_in: samsSignIn, name: "Choir" } as const;
+    const makeIt = { kind: "make_group", sign_in: SAMS_SIGN_IN, name: "Choir" } as const;
     const unmade = pageAfter(named, answered(makeIt, null)).page;
     const noGroups = pageAfter(busy, answered(seeAccount, samsAccount({ groups: [] }))).page;
     const again = pageAfter(unmade, { kind: "start_tapped", key: "host-key-1", at: 0 }).page;
@@ -210,7 +210,7 @@ describe("A Group's Members", () => {
   const [me, bob, meInTheClub] = [member(1, 7, "Sam", true), member(1, 8, "Bob"), member(2, 7, "Sam", true)];
   const members = [me, bob, meInTheClub];
   const remove = ({ group, account }: Member, group_may_go = false) =>
-    ({ kind: "remove_member", sign_in: samsSignIn, group, account, group_may_go }) as const;
+    ({ kind: "remove_member", sign_in: SAMS_SIGN_IN, group, account, group_may_go }) as const;
   const tapSeeMembers = { kind: "panel_tapped", opens: "members" } as const;
   const seen = (standing: Partial<AccountShown> = {}) =>
     pageAfter(signedInAsSam({ members, ...standing }).page, tapSeeMembers).page;
@@ -258,7 +258,7 @@ describe("A Group's Members", () => {
 
   test("a Group just made is asked for at once, so it stays chosen and its Members can be seen", () => {
     const choir = { kind: "group", id: 3, name: "Choir" } as const;
-    const makeIt = { kind: "make_group", sign_in: samsSignIn, name: "Choir" } as const;
+    const makeIt = { kind: "make_group", sign_in: SAMS_SIGN_IN, name: "Choir" } as const;
     const naming = pageAfter(signedInAsSam({ members }).page, { kind: "group_named", name: "Choir" }).page;
     const made = pageAfter(naming, answered(makeIt, { kind: "group_made", group: choir }));
     const [groups, itsMembers] = [
@@ -328,10 +328,10 @@ describe("A Group's Members", () => {
 });
 
 describe("Signing in", () => {
-  const offeredGoogle = () => pageAfter(opened(frontDesk, ["en-GB"]).page, answered(seeNobodys, signedOut));
+  const offeredGoogle = () => pageAfter(opened(FRONT_DESK, ["en-GB"]).page, answered(seeNobodys, signedOut));
 
   test("a page opening signed out asks the Front desk and offers Google's sign-in button", () => {
-    const opening = opened(frontDesk, ["en-GB"]);
+    const opening = opened(FRONT_DESK, ["en-GB"]);
 
     expect(opening.effects).toContainEqual(asking(seeNobodys));
     expect(accountShown(opening.page)).toBeNull();
@@ -366,8 +366,8 @@ describe("Signing in", () => {
     const signedIn = pageAfter(google.page, answered(token, samsAccount({ receipts: [aReceipt] })));
 
     expect(google.effects).toContainEqual(asking(token));
-    expect(signedIn.effects).toEqual([keeping({ signIn: samsSignIn })]);
-    expect(opened(frontDesk, [], { signIn: samsSignIn }).effects).toContainEqual(asking(seeAccount));
+    expect(signedIn.effects).toEqual([keeping({ signIn: SAMS_SIGN_IN })]);
+    expect(opened(FRONT_DESK, [], { signIn: SAMS_SIGN_IN }).effects).toContainEqual(asking(seeAccount));
     for (const { page } of [signedIn, signedInAsSam({ receipts: [aReceipt] })]) {
       expect(accountShown(page)).toMatchObject({ credits: "$5.25" });
       expect(latestReceiptShown(page, inSeoul)).toMatchObject(aReceipt);
@@ -375,7 +375,7 @@ describe("Signing in", () => {
   });
 
   test("signing out takes effect at once, whatever the Front desk answers", () => {
-    const signOut = { kind: "sign_out", sign_in: samsSignIn } as const;
+    const signOut = { kind: "sign_out", sign_in: SAMS_SIGN_IN } as const;
     const out = pageAfter(samsPage(), { kind: "sign_out_tapped" });
     const signedOutPage = pageAfter(out.page, answered(seeNobodys, signedOut)).page;
 
@@ -387,7 +387,7 @@ describe("Signing in", () => {
     ]);
     expect(startShown(signedOutPage).button).toEqual({ kind: "google", clientId: "client-1", stage: "offered" });
     for (const page of [out.page, signedOutPage]) {
-      const buy = { kind: "buy", sign_in: samsSignIn, offer: 1 } as const;
+      const buy = { kind: "buy", sign_in: SAMS_SIGN_IN, offer: 1 } as const;
       for (const late of [answered(signOut, null), answered(seeAccount, samsAccount()), answered(buy, null)]) {
         expect(pageAfter(page, late)).toEqual({ page, effects: [] });
       }
@@ -400,10 +400,10 @@ describe("Signing in", () => {
     const signInAgain = { kind: "google", clientId: "client-1", stage: "offered" };
     const asks = [
       [tapped({ kind: "panel_tapped", opens: "account" }), seeAccount],
-      [tapped({ kind: "group_named", name: "Choir" }), { kind: "make_group", sign_in: samsSignIn, name: "Choir" }],
-      [tapped({ kind: "refund_tapped" }), { kind: "refund", sign_in: samsSignIn }],
-      [tapped({ kind: "buy_tapped", offer: 0 }), { kind: "buy", sign_in: samsSignIn, offer: 0 }],
-      [hostStarting(), { kind: "start_session", sign_in: samsSignIn, group: 1, host_key: "host-key-1" }],
+      [tapped({ kind: "group_named", name: "Choir" }), { kind: "make_group", sign_in: SAMS_SIGN_IN, name: "Choir" }],
+      [tapped({ kind: "refund_tapped" }), { kind: "refund", sign_in: SAMS_SIGN_IN }],
+      [tapped({ kind: "buy_tapped", offer: 0 }), { kind: "buy", sign_in: SAMS_SIGN_IN, offer: 0 }],
+      [hostStarting(), { kind: "start_session", sign_in: SAMS_SIGN_IN, group: 1, host_key: "host-key-1" }],
     ] as const;
 
     for (const [{ page, effects }, asked] of asks) {
@@ -451,7 +451,7 @@ describe("Buying Credits", () => {
   ] as const;
   const buy_terms = "Stripe takes its fee, then Voicewell takes 10%.";
   const buying = signedInAsSam({ buy_offers, buy_terms }).page;
-  const buy = (offer: number) => ({ kind: "buy", sign_in: samsSignIn, offer }) as const;
+  const buy = (offer: number) => ({ kind: "buy", sign_in: SAMS_SIGN_IN, offer }) as const;
   const tapped = pageAfter(buying, { kind: "buy_tapped", offer: 1 });
 
   test("each amount shows what it gets and what is taken from it, and opens Stripe's Checkout page", () => {
@@ -481,7 +481,7 @@ describe("Buying Credits", () => {
 
 describe("The Front desk out of reach", () => {
   test("a page opening says so once the Front desk has been silent for 3 seconds, until it answers", () => {
-    const { page, effects } = opened(frontDesk, ["en-GB"], { signIn: samsSignIn });
+    const { page, effects } = opened(FRONT_DESK, ["en-GB"], { signIn: SAMS_SIGN_IN });
     const unanswered = { kind: "sign_in_unanswered" } as const;
     const silent = pageAfter(page, unanswered).page;
     const answers = pageAfter(silent, answered(seeAccount, signedOut)).page;
@@ -499,7 +499,7 @@ describe("The Front desk out of reach", () => {
   });
 
   test("an ask that gets no answer, or one that can't be read, is made again 2 seconds later", () => {
-    const { page } = opened(frontDesk, ["en-GB"], { signIn: samsSignIn, key: "host-key-1" });
+    const { page } = opened(FRONT_DESK, ["en-GB"], { signIn: SAMS_SIGN_IN, key: "host-key-1" });
 
     for (const text of [null, "<html>Bad Gateway</html>"]) {
       expect(pageAfter(page, { ...answered(seeAccount, null), text }).effects).toEqual([asking(seeAccount, 2)]);

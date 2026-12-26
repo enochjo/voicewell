@@ -24,7 +24,7 @@ class LanguageTeller:
         self._sure = sure
         self._glotlid = load_glotlid() if share_a_script(may_hear) else None
 
-    def language_of(self, text: str, source_languages: frozenset[str], last: str | None) -> str | None:
+    def language_of(self, text: str, source_languages: frozenset[str], *, last: str | None) -> str | None:
         runs = {code: len(_own_script_runs(code).findall(text)) for code in source_languages}
         if any(runs.values()):
             most = max(runs.values())

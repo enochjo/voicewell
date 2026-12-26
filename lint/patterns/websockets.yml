@@ -4,7 +4,12 @@ severity: error
 message: The other end may have gone, and then this raises. Catch WebSocketDisconnect around it
 rule:
   kind: call
-  has: { field: function, kind: attribute, has: { field: attribute, regex: ^send_(text|bytes|json)$ } }
+  has:
+    field: function
+    kind: attribute
+    any:
+      - has: { field: attribute, regex: ^(send|receive)_(text|bytes|json)$ }
+      - all: [{ has: { field: attribute, regex: ^close$ } }, { has: { field: object, regex: "(^|[._])websocket$" } }]
   not:
     inside:
       kind: block

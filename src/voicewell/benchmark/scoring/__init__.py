@@ -74,7 +74,7 @@ def score(played: Played, clip: Clip) -> ClipScore:
     aligned = person_by_voice(said, shown=shown, language=language)
     right_whoever, inserted = any_voice(said, shown=shown, language=language)
 
-    def said_wrong(person: Unit, voice: Unit | None, whoever: str | None) -> WrongWord:
+    def said_wrong(person: Unit, *, voice: Unit | None, whoever: str | None) -> WrongWord:
         turn, _, word = said_words[person.word]
         if whoever is not None:
             return WrongWord(
@@ -95,7 +95,7 @@ def score(played: Played, clip: Clip) -> ClipScore:
         unit = person.word, units[person.word]
         units[person.word] += 1
         if voice is None or person.text != voice.text:
-            wrong[unit] = said_wrong(person, voice, right_whoever.get(unit))
+            wrong[unit] = said_wrong(person, voice=voice, whoever=right_whoever.get(unit))
         else:
             _, at = shown_words[voice.word]
             waits[at.line].append(first_shown[at] - said[person.word].end)

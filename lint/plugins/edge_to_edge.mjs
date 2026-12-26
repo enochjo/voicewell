@@ -11,7 +11,7 @@ const APPROVED = {
     ".menu": "it is pulled out from anywhere on the page (ADR 194)",
   },
 };
-const addToTheList = "add it to APPROVED in lint/plugins/edge_to_edge.mjs, with the reason";
+const ADD_TO_THE_LIST = "add it to APPROVED in lint/plugins/edge_to_edge.mjs, with the reason";
 
 const EDGE_TO_EDGE = [
   {
@@ -19,14 +19,14 @@ const EDGE_TO_EDGE = [
     allowed: (property) => (property.toLowerCase() === "overflow" ? /^(visible|hidden|clip)$/i : /^(visible|clip)$/i),
     approved: APPROVED.scrolls,
     message: (written, selector) =>
-      `"${written}" can make "${selector}" scroll inside a box. A place scrolls as the whole page, so that what scrolls passes under the clock and Safari's controls; in a box it stops short of them. Take this out and let the page scroll; to cut off what sticks out, write "overflow: hidden" or "clip". Only a list too long for its room may scroll itself: if this is one, ${addToTheList}`,
+      `"${written}" can make "${selector}" scroll inside a box. A place scrolls as the whole page, so that what scrolls passes under the clock and Safari's controls; in a box it stops short of them. Take this out and let the page scroll; to cut off what sticks out, write "overflow: hidden" or "clip". Only a list too long for its room may scroll itself: if this is one, ${ADD_TO_THE_LIST}`,
   },
   {
     property: /^position$/i,
     allowed: () => /^(static|relative|absolute)$/i,
     approved: APPROVED.pinned,
     message: (written, selector) =>
-      `"${written}" can pin "${selector}" to the screen. Safari cuts off whatever is pinned, its shadow too, in a hard line where its controls start. Let it scroll with the page, or place it with "position: absolute" inside something that does. If it must stay put, end it and its shadow above Safari's controls, then ${addToTheList}`,
+      `"${written}" can pin "${selector}" to the screen. Safari cuts off whatever is pinned, its shadow too, in a hard line where its controls start. Let it scroll with the page, or place it with "position: absolute" inside something that does. If it must stay put, end it and its shadow above Safari's controls, then ${ADD_TO_THE_LIST}`,
   },
 ];
 

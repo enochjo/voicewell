@@ -1,4 +1,4 @@
-import { ANSWERED_WITHIN, type AskEffect } from "../core/front_desk";
+import { ANSWERED_WITHIN_SECONDS, type AskEffect } from "../core/front_desk";
 import type { Happened } from "../core/happening";
 import { type KeepEffect, keptAfter } from "../core/kept";
 import type { Effect } from "../core/step";
@@ -60,7 +60,7 @@ export function worldOf(happened: Happened): World {
     const answered = (text: string | null) => happened({ kind: "front_desk_answered", asked, text, at: now() });
     const made = () => {
       const givingUp = new AbortController();
-      const stopWaiting = after(ANSWERED_WITHIN, () => givingUp.abort());
+      const stopWaiting = after(ANSWERED_WITHIN_SECONDS, () => givingUp.abort());
       fetch(asks[asked.kind].path, {
         method: "POST",
         body: JSON.stringify(asked),

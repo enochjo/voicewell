@@ -31,8 +31,8 @@ import {
   hostStarting,
   hostStartingUp,
   hostsWayIn,
+  INVITE_LINK,
   inSeoul,
-  inviteLink,
   inviteOn,
   languagesTold,
   letInAgain,
@@ -63,9 +63,9 @@ describe("Inviting people", () => {
     expect(inviteOn(hostStarting().page).link).toBeNull();
     for (const page of [hostStartingUp().page, hostJoining().page, hostInSession().page, guests, over]) {
       expect(inviteOn(page)).toMatchObject({
-        link: inviteLink,
+        link: INVITE_LINK,
         over: page === over,
-        sends: page === over ? null : inviteLink,
+        sends: page === over ? null : INVITE_LINK,
       });
     }
   });
@@ -73,13 +73,13 @@ describe("Inviting people", () => {
   test("the Host can copy or share the Invite link while the session starts", () => {
     const startingUp = progressed(hostStartingUp().page, settingUpFor("renting", 200, 1)).page;
 
-    const tapped = pageAfter(startingUp, { kind: "copy_link_tapped", link: inviteLink });
-    const shared = pageAfter(startingUp, { kind: "share_link_tapped", link: inviteLink });
+    const tapped = pageAfter(startingUp, { kind: "copy_link_tapped", link: INVITE_LINK });
+    const shared = pageAfter(startingUp, { kind: "share_link_tapped", link: INVITE_LINK });
     const copied = pageAfter(tapped.page, { kind: "link_copied" });
     const settingUp = progressed(copied.page, settingUpFor("setting_up", 200, 10), 10).page;
 
-    expect(tapped.effects).toEqual([{ kind: "copy", text: inviteLink }]);
-    expect(shared.effects).toEqual([{ kind: "share", link: inviteLink }]);
+    expect(tapped.effects).toEqual([{ kind: "copy", text: INVITE_LINK }]);
+    expect(shared.effects).toEqual([{ kind: "share", link: INVITE_LINK }]);
     expect(copied.effects).toEqual([{ kind: "later", seconds: 2, happening: { kind: "copied_over" } }]);
     const label = inviteOn(startingUp).copyLabel;
     expect(inviteOn(settingUp).copyLabel).not.toBe(label);
@@ -88,9 +88,9 @@ describe("Inviting people", () => {
 
   test("an Invite link the browser can't share is copied instead", () => {
     const starting = hostStartingUp().page;
-    const unshared = pageAfter(starting, { kind: "link_not_shared", link: inviteLink });
+    const unshared = pageAfter(starting, { kind: "link_not_shared", link: INVITE_LINK });
 
-    expect(unshared).toEqual({ page: starting, effects: [{ kind: "copy", text: inviteLink }] });
+    expect(unshared).toEqual({ page: starting, effects: [{ kind: "copy", text: INVITE_LINK }] });
   });
 
   test("a link that couldn't be copied is said on its button for a moment", () => {
@@ -135,7 +135,7 @@ describe("Becoming a member", () => {
     const theEnd = [{ kind: "session_ended" }];
     const wasThere = told(inIt, theEnd).page;
     const whileAsking = told(pageAfter(inIt, tap).page, theEnd).page;
-    const opensLate = progressed(signedIn(opened(inviteLink, ["ko-KR"]).page), {
+    const opensLate = progressed(signedIn(opened(INVITE_LINK, ["ko-KR"]).page), {
       kind: "session_over",
       was_live: true,
     }).page;

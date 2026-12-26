@@ -61,8 +61,8 @@ export function Session() {
 function BelowInvitation({ waits, children }: { readonly waits: boolean; readonly children: ReactNode }) {
   const below = useRef<HTMLDivElement>(null);
   const foldsUp = useLastDrawn(waits) && !waits;
-  useSent(() => [[below.current, "top"]], foldsUp ? FOLDS : null);
-  useChanged(below, { look: "opacity", ...FOLDS }, waits);
+  useSent(() => [[below.current, "top", null]], foldsUp ? FOLDS : null, null);
+  useChanged(below, { look: "opacity", ...FOLDS }, waits, null);
   return (
     <div className={waits ? "below-invitation waits" : "below-invitation"} ref={below}>
       {children}

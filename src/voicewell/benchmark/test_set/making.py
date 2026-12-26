@@ -39,12 +39,12 @@ def make_clips(test_sets: KeptTestSets, sources: Path) -> str:
         name = f"{counted(len(people), 'speaker').replace(' ', '-')}-{number}"
         seed = int(np.random.SeedSequence([_SEED, number]).generate_state(1)[0])
         plan = in_real_order(np.random.default_rng(seed), theirs, meeting, people, _CLIP_SECONDS)
-        clips.append(compose(name, seed, plan, _PHONES, speech))
+        clips.append(compose(name, seed, plan, phones=_PHONES, speech=speech))
         print(f"Composed {name} from {meeting}: {len(plan)} Turns.", flush=True)
     holds = (
         f"{len(_ONE_SPEAKER)} one-speaker and {len(_TWO_SPEAKERS)} two-speaker Clips, each heard by {_PHONES} Phones"
     )
-    fingerprint = test_sets.keep(SOURCE_LANGUAGE, clips, holds)
+    fingerprint = test_sets.keep(SOURCE_LANGUAGE, clips, holds=holds)
     return (
         f"Kept English's Test set {fingerprint}, {holds}, and named it in the Benchmark's material. Hear it next with "
         f"scripts/bench make-stored-model-outputs {SOURCE_LANGUAGE}."

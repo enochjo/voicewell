@@ -31,15 +31,15 @@ class _SpeakerCountError(Metric):
         return ScoredMetric(self.name, self.meaning, (ShownFigure("shown", self._counts_said(clip)),))
 
     @override
-    def condition_said(self, then: Scores | None, condition: Scores) -> str:
+    def condition_said(self, then: Scores | None, *, condition: Scores) -> str:
         speakers = counted(_really_talked(condition), "speaker")
-        median = beside(then, condition, lambda scores: _voices(scores.get((self.name, "voices_median"))))
-        farthest = beside(then, condition, lambda scores: _voices(scores.get((self.name, "voices_farthest"))))
+        median = beside(then, now=condition, said=lambda scores: _voices(scores.get((self.name, "voices_median"))))
+        farthest = beside(then, now=condition, said=lambda scores: _voices(scores.get((self.name, "voices_farthest"))))
         return f"{self.name}: {speakers}, median {median}, farthest {farthest}"
 
     @override
-    def clip_said(self, then: Scores | None, clip: Scores) -> str:
-        return beside(then, clip, self._counts_said)
+    def clip_said(self, then: Scores | None, *, clip: Scores) -> str:
+        return beside(then, now=clip, said=self._counts_said)
 
     @staticmethod
     def _counts_said(clip: Scores) -> str:

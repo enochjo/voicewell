@@ -75,7 +75,7 @@ function Leaf({
   readonly children: ReactNode;
 }) {
   const leaf = useRef<HTMLDivElement>(null);
-  useChanged(leaf, { look: "opacity", ...fades }, open);
+  useChanged(leaf, { look: "opacity", ...fades }, open, null);
   return (
     <div className={open ? "panel-leaf open" : "panel-leaf"} ref={leaf} inert={!open}>
       {children}

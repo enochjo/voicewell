@@ -40,8 +40,8 @@ export function NamingCard({
   useGrowsFrom(circle, open, room, card);
   useCameIn(card, GROWS);
   useCameIn(card, COMES_INTO_SIGHT);
-  useChanged(card, { look: "transform", ...GROWS }, open, open ? undefined : gone);
-  useChanged(card, { look: "opacity", ...COMES_INTO_SIGHT }, open);
+  useChanged(card, { look: "transform", ...GROWS }, open, open ? null : gone);
+  useChanged(card, { look: "opacity", ...COMES_INTO_SIGHT }, open, null);
   useUntouched(field, name);
   const save = () => happened({ kind: "name_saved", name: field.current?.value ?? "" });
   return (

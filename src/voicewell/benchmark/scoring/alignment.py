@@ -62,7 +62,7 @@ def person_by_voice(
     return [
         pair
         for person, voice in _paired(people, voices=voices)
-        for pair in _aligned(people.get(person, nobody), voices.get(voice, nobody))
+        for pair in _aligned(people.get(person, nobody), shown=voices.get(voice, nobody))
     ]
 
 
@@ -86,7 +86,7 @@ def _paired(
     return [(padded_people[row], padded_voices[column]) for row, column in zip(rows, columns, strict=True)]
 
 
-def _aligned(said: SegLST, shown: SegLST) -> list[tuple[Unit | None, Unit | None]]:
+def _aligned(said: SegLST, *, shown: SegLST) -> list[tuple[Unit | None, Unit | None]]:
     said, shown = said.filter(lambda word: word["words"]), shown.filter(lambda word: word["words"])
     counted = time_constrained_levenshtein_distance_with_alignment(
         said.T["words"], shown.T["words"], said.T["start_time", "end_time"], shown.T["start_time", "end_time"]

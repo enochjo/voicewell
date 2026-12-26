@@ -40,7 +40,7 @@ _STILL_WITHIN_SECONDS = 1.5
 type FromTheTab = Literal["far-from", "near", "beside"]
 
 
-class NotOnTheScreen(Exception):
+class _NotOnTheScreen(Exception):
     pass
 
 
@@ -111,7 +111,7 @@ class IPhone:
         self._finger.asks.put_nowait({"does": does, "what": what, "within": seconds})
         if screen := await asyncio.wait_for(self._finger.said.get(), seconds + _STARTS_WITHIN_SECONDS):
             says = dict.fromkeys(re.findall(r"label: '(.*?)'(?:,|$)", screen, re.MULTILINE))
-            raise NotOnTheScreen("\n  ".join([f'Can\'t {does} "{what}". The screen has:', *says]))
+            raise _NotOnTheScreen("\n  ".join([f'Can\'t {does} "{what}". The screen has:', *says]))
 
 
 class _Finger:

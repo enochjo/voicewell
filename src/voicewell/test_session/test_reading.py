@@ -103,8 +103,8 @@ class TestReading:
     async def test_two_voices_that_become_one_are_read_with_the_mark_between_them_once_in_arabic_too(self) -> None:
         script = [Said("Ann", 1.0, "good morning everyone.", ROOM), Said("Bob", 3.6, "shall we start.", ROOM)]
         haiku = haiku_answering(
-            haikus_answer("tool_use", "صباح الخير،", input_tokens=1000, output_tokens=200),
-            haikus_answer("tool_use", "، هل نبدأ؟", input_tokens=1000, output_tokens=200),
+            haikus_answer("tool_use", translation="صباح الخير،", input_tokens=1000, output_tokens=200),
+            haikus_answer("tool_use", translation="، هل نبدأ؟", input_tokens=1000, output_tokens=200),
         )
         async with a_session(script, translator=answering(haiku)) as session:
             host, reader = await the_host(session, "eng_Latn"), await a_guest(session, "arb_Arab")
@@ -162,8 +162,8 @@ class TestReading:
     @played
     async def test_a_translation_haiku_was_too_busy_for_still_shows_and_the_host_pays_for_one_cut_off(self) -> None:
         overloaded = httpx2.Response(529, json={"type": "error"})
-        whole = haikus_answer("tool_use", "좋은 아침입니다", input_tokens=1000, output_tokens=200)
-        cut_off = haikus_answer("max_tokens", "시작", input_tokens=3000, output_tokens=64)
+        whole = haikus_answer("tool_use", translation="좋은 아침입니다", input_tokens=1000, output_tokens=200)
+        cut_off = haikus_answer("max_tokens", translation="시작", input_tokens=3000, output_tokens=64)
         haiku = haiku_answering(overloaded, whole, cut_off)
         script = [Said("Ann", 1.0, "good morning everyone.", ROOM), Said("Ann", 9.0, "shall we start.", ROOM)]
         front_desk = FakeFrontDesk()
@@ -182,8 +182,10 @@ class TestReading:
 
     @played
     async def test_words_haiku_answered_unreadably_are_translated_with_those_said_next(self) -> None:
-        unreadable = haikus_answer("tool_use", None, input_tokens=1000, output_tokens=200)
-        whole = haikus_answer("tool_use", "좋은 아침입니다 시작할까요", input_tokens=1000, output_tokens=200)
+        unreadable = haikus_answer("tool_use", translation=None, input_tokens=1000, output_tokens=200)
+        whole = haikus_answer(
+            "tool_use", translation="좋은 아침입니다 시작할까요", input_tokens=1000, output_tokens=200
+        )
         script = [Said("Ann", 1.0, "good morning everyone. shall we start.", ROOM)]
         async with a_session(script, translator=answering(haiku_answering(unreadable, whole))) as session:
             host = await the_host(session, "eng_Latn")
@@ -286,7 +288,7 @@ def haiku_answering(*answers: httpx2.Response) -> HaikuTranslator:
 
 
 def haikus_answer(
-    stop_reason: str, translation: str | None, *, input_tokens: int, output_tokens: int
+    stop_reason: str, *, translation: str | None, input_tokens: int, output_tokens: int
 ) -> httpx2.Response:
     form = {"clauses": [{"last_word": 3, "translation": translation}]}
     return httpx2.Response(

@@ -14,6 +14,7 @@ _LENGTHS_OF_TIME = ("_WITHIN", "_AFTER", "_EVERY", "_FOR")
 _STANDS_IN = {"adapter.py", "fake.py", "replay.py", "stepped.py"}
 _LANGUAGES = PurePath("src/voicewell/shared/languages.py")
 _FAKED = PurePath("src/voicewell/faked_voicewell")
+_READS_SAVED = "read_any_version"
 _FUNCTIONS = (ast.FunctionDef, ast.AsyncFunctionDef)
 
 
@@ -55,8 +56,10 @@ def _names_only_their_own_file_uses(
         modules = {one or other for one, other in _MODULE_IN_A_SCRIPT.findall(body)}
         used.update(itertools.product(modules, _WORD.findall(body)))
     for path, tree in offering.items():
-        for name, line in _offered(tree):
-            if used.isdisjoint((module, name) for module in _ways_to_import(path)):
+        ways = _ways_to_import(path)
+        taken = {name for module, name in used if module in ways}
+        for name, line in (*_offered(tree), *_types_nothing_offered_shows(tree, taken)):
+            if name not in taken:
                 yield f"{path}:{line}: hidden: No other file uses {name}. Name it _{name}"
 
 
@@ -79,6 +82,59 @@ def _offered(tree: ast.Module) -> Iterator[tuple[str, int]]:
         for name in named:
             if not name.startswith(("_", "pytest_")) and name not in _CALLED_BY_NAME:
                 yield name, node.lineno
+
+
+def _types_nothing_offered_shows(tree: ast.Module, taken: Collection[str]) -> Iterator[tuple[str, int]]:
+    declared = {name: node for node in tree.body for name in _declared(node)}
+    saved = {
+        name
+        for node in ast.walk(tree)
+        if isinstance(node, ast.Call) and ast.unparse(node.func) == _READS_SAVED
+        for name in _named_in(node)
+    }
+    shown: set[str] = set()
+    looked_at = [name for name in declared if name in taken or name in saved]
+    while looked_at:
+        name = looked_at.pop()
+        if name not in shown:
+            shown.add(name)
+            looked_at.extend(_shown_by(declared[name]) & declared.keys())
+    for name, node in declared.items():
+        if isinstance(node, ast.ClassDef | ast.TypeAlias) and not name.startswith("_") and name not in shown:
+            yield name, node.lineno
+
+
+def _declared(node: ast.stmt) -> list[str]:
+    match node:
+        case ast.ClassDef(name=name) | ast.FunctionDef(name=name) | ast.AsyncFunctionDef(name=name):
+            return [name]
+        case ast.TypeAlias(name=ast.Name(id=name)) | ast.AnnAssign(target=ast.Name(id=name)):
+            return [name]
+        case ast.Assign(targets=targets):
+            return [target.id for target in targets if isinstance(target, ast.Name)]
+        case _:
+            return []
+
+
+def _shown_by(node: ast.stmt) -> set[str]:
+    match node:
+        case ast.FunctionDef(args=args, returns=returns) | ast.AsyncFunctionDef(args=args, returns=returns):
+            return _named_in(args) | (_named_in(returns) if returns else set())
+        case ast.ClassDef(bases=bases, body=body):
+            seen = [each for each in body if not any(_is_hidden(name) for name in _declared(each))]
+            return set().union(*map(_named_in, bases), *map(_shown_by, seen))
+        case _:
+            return _named_in(node)
+
+
+def _is_hidden(name: str) -> bool:
+    return name.startswith("_") and not name.endswith("__")
+
+
+def _named_in(node: ast.AST) -> set[str]:
+    names = {each.id for each in ast.walk(node) if isinstance(each, ast.Name)}
+    quoted = [each.value for each in ast.walk(node) if isinstance(each, ast.Constant) and isinstance(each.value, str)]
+    return names.union(*map(_WORD.findall, quoted))
 
 
 def _names_taken_from_others(tree: ast.Module) -> Iterator[tuple[str, str]]:

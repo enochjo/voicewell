@@ -25,7 +25,7 @@ class Result:
     why_failed: str | None
 
 
-def told(test: str, why_failed: str | None) -> None:
+def told(test: str, *, why_failed: str | None) -> None:
     with Path(os.environ[RESULTS_SETTING]).open("a") as file:
         file.write(json.dumps({"test": test, "why": why_failed}) + "\n")
 

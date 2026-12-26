@@ -71,7 +71,9 @@ class Gpus:
                 return NoGpu(why)
             now = self._clock.now()
             try:
-                gpu = await self._runpod.rent(job.name, card, job.start_script, job.settings, now + LONGEST_RUN)
+                gpu = await self._runpod.rent(
+                    job.name, card, start_script=job.start_script, settings=job.settings, stop_at=now + LONGEST_RUN
+                )
             except Refused:
                 log.exception("RunPod refused to rent a GPU for %s", job.name)
                 return NoGpu("No GPU could be rented right now.")

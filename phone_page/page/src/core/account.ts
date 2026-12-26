@@ -179,8 +179,8 @@ export function askedAgain(signIn: SignInState): SignInStep {
   };
 }
 
-export function askingAccount(mark: string | null, after = 0): AskEffect {
-  return asking({ kind: "see_account", sign_in: mark }, after);
+export function askingAccount(mark: string | null): AskEffect {
+  return asking({ kind: "see_account", sign_in: mark });
 }
 
 function refundSays({ refund, refunded }: Account): string | null {

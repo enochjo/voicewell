@@ -57,7 +57,7 @@ class RunPodAdapter:
             ]
 
     async def rent(
-        self, name: str, card: Card, start_script: str, settings: Mapping[str, str], stop_at: datetime
+        self, name: str, card: Card, *, start_script: str, settings: Mapping[str, str], stop_at: datetime
     ) -> str | None:
         pod = {
             "name": name,

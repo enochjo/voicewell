@@ -1,5 +1,5 @@
 import type { Receipt } from "../wire/front_desk_asks";
-import { type AnswerHandlers, ASKED_AGAIN_AFTER, asking } from "./front_desk";
+import { type AnswerHandlers, ASKED_AGAIN_AFTER_SECONDS, asking, askingLater } from "./front_desk";
 import type { EndingHappening } from "./happening";
 import { type PageHeld, placeIn } from "./held";
 import { forgetting } from "./kept";
@@ -27,9 +27,9 @@ export const endingHandlers: Handlers<EndingHappening> = {
     assertShowing(place, "session_ended");
     const { speaks, key, was } = place;
     if (was.kind !== "hosted") {
-      return { place: atStart(speaks), effects: [{ kind: "leave_invite" }] };
+      return { place: atStart(speaks, null), effects: [{ kind: "leave_invite" }] };
     }
-    return cameOf(was) === null ? cancelling(speaks, key) : { place: atStart(speaks), effects: [] };
+    return cameOf(was) === null ? cancelling(speaks, key) : { place: atStart(speaks, null), effects: [] };
   },
 };
 
@@ -44,21 +44,21 @@ export const endingAnswers: AnswerHandlers<"see_receipt", Place, Step> = {
         effects: [forgetting(asked.host_key)],
       };
     }
-    const after = answer === null ? ASKED_AGAIN_AFTER : RECEIPT_ASKED_AGAIN_AFTER;
-    return { place, effects: [asking(asked, after)] };
+    const after = answer === null ? ASKED_AGAIN_AFTER_SECONDS : RECEIPT_ASKED_AGAIN_AFTER_SECONDS;
+    return { place, effects: [askingLater(asked, after)] };
   },
 };
 
-const RECEIPT_ASKED_AGAIN_AFTER = 0.5;
+const RECEIPT_ASKED_AGAIN_AFTER_SECONDS = 0.5;
 
-const RECEIPT_SLOW_AFTER = 10;
+const RECEIPT_SLOW_AFTER_SECONDS = 10;
 
 export function sessionEnded(place: PlaceOf<"in_session">, endedHere: boolean): Step {
   const { key, session, speaks, conversation } = place;
   const wasIn = { guestKey: session.guest_key, conversation };
   const receiptAsks: readonly Effect[] = [
     asking({ kind: "see_receipt", host_key: key }),
-    { kind: "later", seconds: RECEIPT_SLOW_AFTER, happening: { kind: "receipt_slow" } },
+    { kind: "later", seconds: RECEIPT_SLOW_AFTER_SECONDS, happening: { kind: "receipt_slow" } },
   ];
   return {
     place: {

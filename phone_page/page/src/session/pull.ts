@@ -4,7 +4,7 @@ import type { Pulled, Pulling } from "./hooks/pull";
 import { held } from "./share";
 
 const NEAR_THE_EDGE = 44;
-const PULLS_AFTER = 7;
+const PULLS_AFTER_PX = 7;
 const FAST = 0.4;
 const FAR_ENOUGH = 0.4;
 const STILL_LIFTING = 60;
@@ -89,7 +89,7 @@ export function pullsOn(
 function wayOf(event: PointerEvent, { from, onTab }: Press): "across" | "down" | null {
   const across = Math.abs(event.clientX - from.clientX);
   const down = Math.abs(event.clientY - from.clientY);
-  if (across < PULLS_AFTER && down < PULLS_AFTER) {
+  if (across < PULLS_AFTER_PX && down < PULLS_AFTER_PX) {
     return null;
   }
   return down > across && !onTab ? "down" : "across";

@@ -54,7 +54,7 @@ type _Spot = list[float]
 
 
 def compose(
-    name: str, seed: int, plan: Sequence[Placed], phones: int, speech: Callable[[Stretch], Sound]
+    name: str, seed: int, plan: Sequence[Placed], *, phones: int, speech: Callable[[Stretch], Sound]
 ) -> ComposedClip:
     rng = np.random.default_rng(seed)
     people = sorted({placed.stretch.speaker for placed in plan})

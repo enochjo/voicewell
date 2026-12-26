@@ -8,12 +8,12 @@ id: views.unfinished
 valid:
   - 'import { type MenuShown, menuShown } from "../core/menu";'
   - 'import type { PageHeld } from "../core/held";'
-  - 'import { CORRECTED_SHOWN_FOR } from "../core/conversation";'
+  - 'import { CORRECTED_SHOWN_FOR_SECONDS } from "../core/conversation";'
   - 'import { clock } from "../world/clock";'
 invalid:
   - 'import type { Place } from "../core/place";'
   - 'import { menuShown, isCovered } from "../../core/menu";'
-  - 'import { ASKED_AGAIN_AFTER } from "../core/front_desk";'
+  - 'import { ASKED_AGAIN_AFTER_SECONDS } from "../core/front_desk";'
   - 'import * as place from "../core/place";'
 ---
 id: views.what-a-tap-means

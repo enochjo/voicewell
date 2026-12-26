@@ -38,7 +38,7 @@ type _Key = tuple[str, ErrorKey, Hashable]
 _IN_ORDER = list(ERROR_KINDS)
 
 
-def errors_found(last_run: ViewerFile | None, this_run: ViewerFile, identity: Identity) -> tuple[ErrorFound, ...]:
+def errors_found(last_run: ViewerFile | None, *, this_run: ViewerFile, identity: Identity) -> tuple[ErrorFound, ...]:
     if last_run is not None:
         played = {clip.name for clip in this_run.clips}
         last_run = ViewerFile(tuple(clip for clip in last_run.clips if clip.name in played))

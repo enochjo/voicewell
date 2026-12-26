@@ -47,7 +47,11 @@ class TestRentingGpus:
     def test_asked_again_while_its_gpus_still_hear_it_rents_no_more_and_names_them(self, tmp_path: Path) -> None:
         owner = Owner(tmp_path, silents(100))
         session = f"{SESSIONS}1"
-        asyncio.run(owner.runpod.rent(session, A_CARD, "", {}, owner.clock.now() + timedelta(hours=2)))
+        asyncio.run(
+            owner.runpod.rent(
+                session, A_CARD, start_script="", settings={}, stop_at=owner.clock.now() + timedelta(hours=2)
+            )
+        )
         hearing = owner.rents()
         assert len(hearing) == 3
 

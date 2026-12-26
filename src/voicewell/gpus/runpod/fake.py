@@ -81,7 +81,7 @@ class FakeRunPod:
         return await self._asked("cards", lambda: list(self._offered))
 
     async def rent(
-        self, name: str, card: Card, start_script: str, settings: Mapping[str, str], stop_at: datetime
+        self, name: str, card: Card, *, start_script: str, settings: Mapping[str, str], stop_at: datetime
     ) -> str | None:
         def rented() -> str | None:
             if not self._is_free(card):

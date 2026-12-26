@@ -14,7 +14,7 @@ export function useChanged(
   element: RefObject<HTMLElement | null>,
   { look, plays }: LookChange,
   drawnAs: string | number | boolean,
-  there: () => void = () => undefined,
+  there: (() => void) | null,
 ): Holding {
   const isHeld = useRef(false);
   const lastDrawnAs = useRef(drawnAs);
@@ -30,10 +30,10 @@ export function useChanged(
     }
     const to = lookOf(drawn, look);
     if (from === to) {
-      there();
+      there?.();
       return;
     }
-    plays(drawn, [{ [look]: from }, { [look]: to }]).addEventListener("finish", there);
+    plays(drawn, [{ [look]: from }, { [look]: to }], 1).addEventListener("finish", () => there?.());
   };
   const before = element.current === null ? null : lookOf(element.current, look);
   useLayoutEffect(() => {

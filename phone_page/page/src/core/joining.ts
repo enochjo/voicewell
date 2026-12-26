@@ -4,10 +4,11 @@ import { nothingSaid } from "./conversation";
 import { ENDED_LINE, lettingGoOf } from "./ending";
 import {
   type AnswerHandlers,
-  ASKED_AGAIN_AFTER,
+  ASKED_AGAIN_AFTER_SECONDS,
   type AskEffect,
   asking,
-  SILENT_AFTER,
+  askingLater,
+  SILENT_AFTER_SECONDS,
   STILL_UNREACHED,
   UNREACHED,
 } from "./front_desk";
@@ -71,10 +72,10 @@ export const joiningAnswers: AnswerHandlers<"start_session" | "follow_start", Pl
     const { speaks, pace } = place;
     switch (answer?.kind) {
       case undefined:
-        return { place: { ...place, silent: true }, effects: [following(host_key, ASKED_AGAIN_AFTER)] };
+        return { place: { ...place, silent: true }, effects: [following(host_key, ASKED_AGAIN_AFTER_SECONDS)] };
       case "your_session": {
         const key = answer.hosting ? host_key : answer.guest_key;
-        const waiting = waitingOn(startingUp({ speaks, key, session: answer, pace }));
+        const waiting = waitingOn(startingUp({ speaks, key, session: answer, pace }), 0);
         return { place: waiting.place, effects: [keeping({ key }), ...waiting.effects] };
       }
       case "all_rooms_busy":
@@ -82,14 +83,14 @@ export const joiningAnswers: AnswerHandlers<"start_session" | "follow_start", Pl
       case "not_a_member":
         return { place: atStart(speaks, NOT_A_MEMBER), effects: [forgetting(host_key)] };
       case "signed_out":
-        return { place: atStart(speaks), effects: [forgetting(host_key)] };
+        return { place: atStart(speaks, null), effects: [forgetting(host_key)] };
     }
   },
   follow_start: (place, answer, { key }, at) => {
     if (place.kind !== "starting_up" || key !== place.key) {
       return unchanged(place);
     }
-    const again = [following(key, ASKED_AGAIN_AFTER)];
+    const again = [following(key, ASKED_AGAIN_AFTER_SECONDS)];
     switch (answer?.kind) {
       case undefined:
         return { place, effects: again };
@@ -111,11 +112,11 @@ const NOT_A_MEMBER = "You're no longer a Member of that Group. Start with anothe
 export function opened(address: string, speaks: string | null, key: Kept["key"]): Step {
   const guestKey = invitedBy(address);
   if (guestKey !== null) {
-    return waitingOn(startingUp({ speaks, key: guestKey, session: "invite_link", invited: { choosing: false } }));
+    return waitingOn(startingUp({ speaks, key: guestKey, session: "invite_link", invited: { choosing: false } }), 0);
   }
   return key === null
-    ? { place: atStart(speaks), effects: [] }
-    : waitingOn(startingUp({ speaks, key, session: "kept_key" }));
+    ? { place: atStart(speaks, null), effects: [] }
+    : waitingOn(startingUp({ speaks, key, session: "kept_key" }), 0);
 }
 
 function startingUp(knows: Pick<StartingUp, "speaks" | "key" | "session"> & Partial<StartingUp>): StartingUp {
@@ -123,18 +124,18 @@ function startingUp(knows: Pick<StartingUp, "speaks" | "key" | "session"> & Part
   return { ...nothingElse, ...knows, kind: "starting_up" };
 }
 
-function waitingOn(place: StartingUp, after = 0): Step {
+function waitingOn(place: StartingUp, after: number): Step {
   return {
     place,
     effects: [
       following(place.key, after),
-      { kind: "later", seconds: after + SILENT_AFTER, happening: { kind: "still_unanswered" } },
+      { kind: "later", seconds: after + SILENT_AFTER_SECONDS, happening: { kind: "still_unanswered" } },
     ],
   };
 }
 
 function following(key: string, after: number): AskEffect {
-  return asking({ kind: "follow_start", key }, after);
+  return askingLater({ kind: "follow_start", key }, after);
 }
 
 function startUpTold(place: StartingUp, answer: OnItsWay, at: number): StartingUp {
@@ -201,7 +202,7 @@ function afterClosed(place: Place, connection: Connection): Step {
   const { speaks, key, session, invited, copying } = place;
   const recorder = place.kind === "joining" ? (place.lost ?? { kind: "waiting" }) : place.recorder;
   const lost = micWanted(recorder) ? ({ kind: "off_but_wanted", why: "stopped" } as const) : recorder;
-  const again = waitingOn(startingUp({ speaks, key, session, invited, copying, lost }), ASKED_AGAIN_AFTER);
+  const again = waitingOn(startingUp({ speaks, key, session, invited, copying, lost }), ASKED_AGAIN_AFTER_SECONDS);
   return { place: again.place, effects: [...lettingGoOf(place), ...again.effects] };
 }
 

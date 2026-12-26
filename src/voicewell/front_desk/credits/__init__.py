@@ -81,7 +81,7 @@ class Credits:
     async def _refund_all_taken(self) -> None:
         for refund in self._ledger.refunds_taken():
             try:
-                await self._stripe.refund(refund.payment, refund.cents, refund.key)
+                await self._stripe.refund(refund.payment, refund.cents, key=refund.key)
                 self._ledger.refund_made(refund.key)
             except Exception:
                 log.exception("Stripe didn't say %s was made; it is asked again", refund.key)

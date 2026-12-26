@@ -99,7 +99,7 @@ class KeptTestSets:
             self._copy(fingerprint, name=phone.file, sha256=phone.sha256)
         return clips
 
-    def keep(self, language: str, clips: Sequence[ComposedClip], holds: str) -> str:
+    def keep(self, language: str, clips: Sequence[ComposedClip], *, holds: str) -> str:
         description = _written(clips, language).encode()
         fingerprint = hashlib.sha256(description).hexdigest()
         files = {phone.file: content for clip in clips for phone, content in clip.phones}

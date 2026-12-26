@@ -54,11 +54,12 @@ function HostsEnding({ session, comes, toTheEnd }: EndingGiven) {
   useSent(
     () => [
       ...standingIn(session.current),
-      [circle.current, "top"],
-      [bubble.current, "bottom"],
-      [sheet.current, -tall()],
+      [circle.current, "top", null],
+      [bubble.current, "bottom", null],
+      [sheet.current, -tall(), null],
     ],
     UNROLLS,
+    null,
   );
   const { line, receipt } = endedShown(page, read, timeShown(world));
   return (
@@ -111,7 +112,7 @@ function Line({
 }) {
   const line = useRef<HTMLParagraphElement>(null);
   useCameIn(line, first ? null : { from: { opacity: 0 }, ...TAKES_OVER });
-  useChanged(line, { look: "opacity", ...GIVES_WAY }, over);
+  useChanged(line, { look: "opacity", ...GIVES_WAY }, over, null);
   return (
     <p className={over ? "over" : undefined} inert={over} ref={line}>
       {told.stage === "come" ? null : <WaitingDot going={!over} />}

@@ -125,7 +125,7 @@ class Owner:
 
     def keeps_test_set(self, clips: Sequence[Tiny]) -> None:
         self._clips = {each.clip.name: each for each in clips}
-        self._test_sets("maker").keep("eng_Latn", [each.clip for each in clips], "tiny Clips")
+        self._test_sets("maker").keep("eng_Latn", [each.clip for each in clips], holds="tiny Clips")
 
     def _test_sets(self, machine: str) -> KeptTestSets:
         return KeptTestSets(self._folder / "material", self.shelf, self._folder / machine)

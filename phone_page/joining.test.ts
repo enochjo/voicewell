@@ -17,10 +17,10 @@ import {
   earlyGuest,
   endIt,
   endOn,
+  FRONT_DESK,
   feedOf,
   followAsGuest,
   followAsHost,
-  frontDesk,
   guestChoosing,
   guestJoining,
   guestReading,
@@ -32,8 +32,8 @@ import {
   hostStarting,
   hostStartingUp,
   hostsWayIn,
+  INVITE_LINK,
   invitedOn,
-  inviteLink,
   inviteOn,
   isOver,
   languagesTold,
@@ -85,7 +85,7 @@ describe("Joining a session", () => {
   });
 
   test("a Guest sees whose session it is and the phone's language, and joins with one tap", () => {
-    const page = opened(inviteLink, ["ko-KR"]);
+    const page = opened(INVITE_LINK, ["ko-KR"]);
     const sentIn = guestJoining();
     const invited = guestChoosing().page;
     const open = pageAfter(invited, { kind: "invited_languages_tapped" }).page;
@@ -172,9 +172,9 @@ describe("Joining a session", () => {
     const waiting = progressed(reopened, settingUpFor("setting_up", 180, 50), 50).page;
     const over = progressed(reopened, isOver);
 
-    expect(opened(frontDesk, ["en-GB"], kept).effects).toContainEqual(asking(followAsHost));
+    expect(opened(FRONT_DESK, ["en-GB"], kept).effects).toContainEqual(asking(followAsHost));
     expect(startUpShown(waiting, 60)).toEqual(startUpShown(before, 60));
-    expect(inviteOn(waiting).link).toBe(inviteLink);
+    expect(inviteOn(waiting).link).toBe(INVITE_LINK);
     expect(progressed(waiting, hostsWayIn).effects).toEqual([connecting("host-key-1")]);
     expect(startShown(over.page)).toMatchObject({ problem: null, button: { ready: true } });
   });
@@ -300,7 +300,7 @@ describe("Waiting", () => {
         expect(startAnswered(page, answer)).toEqual({ page, effects: [asking(endIt)] });
       }
     }
-    expect(openedAgain(frontDesk, hostStarting(), cancelled, stopped).effects).toContainEqual(asking(followAsHost));
+    expect(openedAgain(FRONT_DESK, hostStarting(), cancelled, stopped).effects).toContainEqual(asking(followAsHost));
   });
 
   test("a Host's page opened again in a live session offers no Cancel, which would end it for everyone", () => {
@@ -328,7 +328,7 @@ describe("Waiting", () => {
   test("a page opened again before its start was answered gets back to that start, and can cancel it", () => {
     const starting = hostStarting();
     const lost = startAnswered(starting.page, null);
-    const reopened = openedAgain(frontDesk, starting, lost);
+    const reopened = openedAgain(FRONT_DESK, starting, lost);
     const signedIn = pageAfter(reopened.page, answered(seeAccount, samsAccount())).page;
     const found = progressed(signedIn, settingUpFor("renting", 180, 5), 5).page;
 
@@ -349,12 +349,12 @@ describe("Waiting", () => {
     const guests = told(progressed(joined.page, guestsWayIn).page, [letIn, { kind: "session_ended" }]);
     const another = pageAfter(samsPage(), { kind: "start_tapped", key: "host-key-2", at: 0 });
     const followed = (...steps: readonly PageStep[]) =>
-      openedAgain(frontDesk, starting, ...steps).effects.flatMap((effect) =>
+      openedAgain(FRONT_DESK, starting, ...steps).effects.flatMap((effect) =>
         effect.kind === "ask_front_desk" && effect.asked.kind === "follow_start" ? [effect.asked.key] : [],
       );
 
     expect(startShown(failed.page).problem).toEqual(something);
-    expect(startShown(openedAgain(frontDesk, starting, begun, failed).page).problem).toBeNull();
+    expect(startShown(openedAgain(FRONT_DESK, starting, begun, failed).page).problem).toBeNull();
     expect([followed(begun, failed), followed(busy), followed(joined, guests)]).toEqual([[], [], []]);
     expect([followed(begun, ended), followed(begun, ended, receiptCame)]).toEqual([["host-key-1"], []]);
     expect(followed(begun, another, failed)).toEqual(["host-key-2"]);
@@ -413,7 +413,7 @@ describe("An early Guest", () => {
 
     const over = [early, waiting].map((page) => progressed(page, isOver).page);
     const couldNotStart = progressed(waiting, { kind: "start_failed", why: "No GPU is free right now." }).page;
-    const opensLate = progressed(opened(inviteLink, ["ko-KR"]).page, isOver).page;
+    const opensLate = progressed(opened(INVITE_LINK, ["ko-KR"]).page, isOver).page;
     const sleptThroughIt = progressed(waiting, { ...isOver, was_live: true }).page;
 
     for (const page of [...over, couldNotStart, opensLate]) {

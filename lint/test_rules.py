@@ -23,6 +23,7 @@ from lint.rules import comments_below_the_top, is_test, refusals
 _ID = re.compile(r"^id: (.+)$", re.MULTILINE)
 _PORT = "class Bank(Protocol):\n    def pay(self) -> None: ..."
 _FAKE = "class FakeBank:\n    def pay(self) -> None: ..."
+_USED = "from bank import Bank\nfrom bank.fake import FakeBank"
 _LONG_LINE = "vite build --config vite.viewer.config.ts --logLevel warn"
 
 
@@ -41,6 +42,9 @@ def _placed(files: dict[str, str]) -> dict[PurePath, str]:
         ("hidden", {"src/a.py": "ONE, _TWO = 1, 2"}),
         ("hidden", {"src/a.py": "def joined(): ..."}),
         ("hidden", {"src/bank/fake.py": "SIGNED = 'yes'"}),
+        ("hidden", {"src/a.py": "class Told: ..."}),
+        ("hidden", {"src/a.py": "type Told = int | str"}),
+        ("hidden", {"src/a.py": "class Told: ...\ndef f() -> int:\n    return Told()", "src/b.py": "from a import f"}),
         ("fields", {"src/a.py": "_a = lambda self: {'x': self.x, 'y': self.y, 'z': self.z}"}),
         ("units", {"src/a.py": "_ANSWERS_WITHIN = 5"}),
         ("names", {"src/a.py": "_WAIT = 1", "src/b.py": "_WAIT = 1"}),
@@ -61,7 +65,7 @@ def _placed(files: dict[str, str]) -> dict[PurePath, str]:
             },
         ),
         ("languages", {"src/a.py": "_MARKS = '。、'"}),
-        ("fakes", {"src/bank/__init__.py": _PORT, "src/bank/fake.py": _FAKE, "src/test_a.py": _FAKE}),
+        ("fakes", {"src/bank/__init__.py": _PORT, "src/bank/fake.py": _FAKE, "src/test_a.py": f"{_USED}\n{_FAKE}"}),
     ],
 )
 def test_a_python_rule_refuses_its_breach(rule: str, files: dict[str, str]) -> None:
@@ -85,6 +89,15 @@ def test_a_name_in_what_a_script_says_or_in_another_modules_import_is_no_use_of_
         ({"src/x/a.py": "WAIT = 1"}, {"scripts/run.sh": "python -c 'import x.a as a; print(a.WAIT)'"}),
         ({"src/x/a.py": "def go(): ..."}, {"pyproject.toml": 'go = "x.a:go"'}),
         ({"src/a.py": "def main(): ..."}, {}),
+        ({"src/a.py": "class Told: ...\ndef f() -> list[Told]: ...", "src/b.py": "from a import f"}, {}),
+        (
+            {
+                "src/a.py": "class Told: ...\nclass Said:\n    def f(self, one: 'Told'): ...",
+                "src/b.py": "from a import Said",
+            },
+            {},
+        ),
+        ({"src/a.py": "class Told: ...\n_kept = lambda text: read_any_version(text, Told)"}, {}),
         ({"src/a.py": "log = logging.getLogger(__name__)"}, {}),
         ({"src/a.py": "_a = lambda self: {'x': self.x, 'y': self.y, 'z': self.other}"}, {}),
         ({"src/a.py": "_ANSWERS_WITHIN = timedelta(seconds=5)\n_WAIT_SECONDS = 5"}, {}),
@@ -93,7 +106,7 @@ def test_a_name_in_what_a_script_says_or_in_another_modules_import_is_no_use_of_
         ({"src/a.py": "def _f(*, one: bool): ..."}, {}),
         ({"src/a.py": "_HostKey = NewType('HostKey', str)\ndef _f(host_key: _HostKey, key: str): ..."}, {}),
         ({"src/a.py": "_MARK = '。'"}, {}),
-        ({"src/bank/__init__.py": _PORT, "src/bank/fake.py": _FAKE, "src/test_a.py": "class Told: ..."}, {}),
+        ({"src/bank/__init__.py": _PORT, "src/bank/fake.py": _FAKE, "src/test_a.py": f"{_USED}\nclass Told: ..."}, {}),
     ],
 )
 def test_a_python_rule_lets_the_nearest_right_code_be(files: dict[str, str], others: dict[str, str]) -> None:
