@@ -1,4 +1,4 @@
-import type { Bubble, Corrected, SessionLanguages, ToPhone } from "../wire/session_messages";
+import type { Bubble, SessionLanguages, ToPhone, VoiceJoined } from "../wire/session_messages";
 import type { ConversationHappening } from "./happening";
 import { nameOf } from "./languages";
 import { type ConversationPart, hasJoined, type Naming, type Note, type Place, type PlaceOf } from "./place";
@@ -58,7 +58,7 @@ function changed(place: Place, change: (conversation: ConversationPart) => Parti
 type ConversationTold = Extract<
   ToPhone,
   {
-    readonly kind: "session_languages" | "corrected" | "voice_named" | "voices_not_read" | "bubble" | "bubble_gone";
+    readonly kind: "session_languages" | "voice_joined" | "voice_named" | "voices_not_read" | "bubble" | "bubble_gone";
   }
 >;
 
@@ -66,8 +66,8 @@ export function conversationTold(place: PlaceOf<"in_session">, message: Conversa
   switch (message.kind) {
     case "session_languages":
       return afterLanguagesTold(place, message);
-    case "corrected":
-      return afterCorrected(place, message);
+    case "voice_joined":
+      return afterVoiceJoined(place, message);
     case "voice_named":
       return changed(place, ({ names }) => ({ names: new Map(names).set(message.voice, message.name) }));
     case "voices_not_read":
@@ -79,31 +79,24 @@ export function conversationTold(place: PlaceOf<"in_session">, message: Conversa
         ),
       }));
     case "bubble":
-      return changed(place, ({ bubbles }) => ({ bubbles: bubblesAfter({ shown: bubbles, sent: [message] }) }));
+      return changed(place, ({ bubbles }) => ({
+        bubbles: [...new Map([...bubbles, message].map((bubble) => [bubble.id, bubble])).values()],
+      }));
     case "bubble_gone":
       return changed(place, ({ bubbles }) => ({ bubbles: bubbles.filter(({ id }) => id !== message.id) }));
   }
 }
 
-function bubblesAfter({
-  shown,
-  sent,
-}: {
-  readonly shown: readonly Bubble[];
-  readonly sent: readonly Bubble[];
-}): readonly Bubble[] {
-  return [...new Map([...shown, ...sent].map((bubble) => [bubble.id, bubble])).values()];
-}
-
 export const CORRECTED_SHOWN_FOR_SECONDS = 2;
 
-function afterCorrected(place: PlaceOf<"in_session">, { bubbles: sent }: Corrected): Step {
+function afterVoiceJoined(place: PlaceOf<"in_session">, { voice, into }: VoiceJoined): Step {
   const { bubbles, corrections, justCorrected } = place.conversation;
   const correction = corrections + 1;
+  const moved = bubbles.filter((bubble) => bubble.voice === voice);
   return {
     place: changed(place, () => ({
-      bubbles: bubblesAfter({ shown: bubbles, sent }),
-      justCorrected: new Map([...justCorrected, ...sent.map(({ id }) => [id, correction] as const)]),
+      bubbles: bubbles.map((bubble) => (bubble.voice === voice ? { ...bubble, voice: into } : bubble)),
+      justCorrected: new Map([...justCorrected, ...moved.map(({ id }) => [id, correction] as const)]),
       corrections: correction,
     })).place,
     effects: [

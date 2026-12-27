@@ -42,7 +42,7 @@ _ACCEPTED: Mapping[tuple[str, str], str] = {
         '"overrides": [',
     ): "only tokens.css may write a raw value, and only the Phone page is held edge to edge",
 }
-_WORDS: Mapping[str, str] = {"Runpod": "RunPod", "provisional": "partial"}
+_WORDS: Mapping[str, str] = {"Runpod": "RunPod"}
 _MISNAMED = re.compile(rf"(?<![a-z])({'|'.join(_WORDS)})(?![a-z])")
 _ENTRY = ("source scripts/shared_shell/entry.sh", "match_lock_files")
 _GIT_HOOKS = PurePath("scripts/git-hooks")

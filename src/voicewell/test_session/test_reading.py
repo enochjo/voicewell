@@ -63,10 +63,11 @@ class TestReading:
 
             assert shown(guest) == ["good morning everyone", "[kor_Hang] SHALL WE START"]
 
-            await host.say(NameVoice(1, "Ann", remember=False))
             await host.say(NameVoice(2, "Ann", remember=False))
+            await host.say(NameVoice(1, "Ann", remember=False))
 
             assert who_said(host) == [("Ann", "good morning everyone"), ("Ann", "shall we start")]
+            assert who_said(guest) == [("Ann", "good morning everyone"), ("Ann", "[kor_Hang] SHALL WE START")]
 
     @pytest.mark.parametrize("already_read", [True, False])
     @pytest.mark.parametrize("changes_after", [3.0, 4.7])

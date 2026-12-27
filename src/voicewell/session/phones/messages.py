@@ -69,8 +69,9 @@ class BubbleGone:
 
 
 @dataclass(frozen=True)
-class Corrected:
-    bubbles: tuple[Bubble, ...]
+class VoiceJoined:
+    voice: int
+    into: int
 
 
 @dataclass(frozen=True)
@@ -110,7 +111,7 @@ type ToPhone = (
     LetIn
     | Bubble
     | BubbleGone
-    | Corrected
+    | VoiceJoined
     | VoiceNamed
     | SessionLanguages
     | VoicesNotRead

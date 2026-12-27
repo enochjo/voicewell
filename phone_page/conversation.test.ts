@@ -31,7 +31,7 @@ describe("Showing Bubbles", () => {
       bubbleOf({ id: 0, voice: 1, final: ["좋은"] }),
       bubbleOf({ id: 1, voice: 2, final: ["아침"] }),
     ]).page;
-    const joined = told(two, [{ kind: "corrected", bubbles: [bubbleOf({ id: 1, voice: 1, final: ["아침"] })] }]);
+    const joined = told(two, [{ kind: "voice_joined", voice: 2, into: 1 }]);
     const later = joined.effects.flatMap((effect) => (effect.kind === "later" ? [effect.happening] : []));
     const after = later.reduce((page, happening) => pageAfter(page, happening).page, joined.page);
     const marked = (page: PageHeld) =>

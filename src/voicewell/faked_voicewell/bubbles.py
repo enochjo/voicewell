@@ -1,14 +1,15 @@
 from collections.abc import MutableMapping
+from dataclasses import replace
 
 from voicewell.session.phones.messages import (
     Bubble,
     BubbleGone,
-    Corrected,
     HostsCredits,
     LetIn,
     SessionEnded,
     SessionLanguages,
     ToPhone,
+    VoiceJoined,
     VoiceNamed,
     VoicesNotRead,
 )
@@ -20,7 +21,7 @@ def follow_bubbles(bubbles: MutableMapping[int, Bubble], message: ToPhone) -> No
             bubbles[bubble.id] = bubble
         case BubbleGone(bubble_id):
             del bubbles[bubble_id]
-        case Corrected(changed):
-            bubbles.update({bubble.id: bubble for bubble in changed})
+        case VoiceJoined(voice, into):
+            bubbles.update({each.id: replace(each, voice=into) for each in bubbles.values() if each.voice == voice})
         case LetIn() | VoiceNamed() | SessionLanguages() | VoicesNotRead() | HostsCredits() | SessionEnded():
             pass

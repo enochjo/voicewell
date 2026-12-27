@@ -1,7 +1,7 @@
 import asyncio
 from collections.abc import AsyncGenerator, Sequence
 from contextlib import asynccontextmanager
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
 from pathlib import Path
 
@@ -25,7 +25,6 @@ from voicewell.session.phones.messages import (
     Arrived,
     Bubble,
     BubbleGone,
-    Corrected,
     HostsCredits,
     LanguageChosen,
     LetIn,
@@ -33,6 +32,7 @@ from voicewell.session.phones.messages import (
     SessionLanguages,
     TappedToRecord,
     ToPhone,
+    VoiceJoined,
     VoiceNamed,
     VoicesNotRead,
 )
@@ -140,9 +140,9 @@ class _Reader:
                 self.is_in.set()
             case Bubble():
                 self._show(message)
-            case Corrected(bubbles):
-                for bubble in bubbles:
-                    self._show(bubble)
+            case VoiceJoined(voice, into):
+                for bubble in [each.bubble for each in self._shown.values() if each.bubble.voice == voice]:
+                    self._show(replace(bubble, voice=into))
             case BubbleGone(bubble_id):
                 self._shown.pop(bubble_id, None)
             case VoiceNamed() | SessionLanguages() | VoicesNotRead() | HostsCredits() | SessionEnded():

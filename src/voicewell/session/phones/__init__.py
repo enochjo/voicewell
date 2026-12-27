@@ -7,7 +7,6 @@ from voicewell.session.phones.captions import Captions, Show, Turn
 from voicewell.session.phones.messages import (
     Bubble,
     BubbleGone,
-    Corrected,
     EndSession,
     FromPhoneLetIn,
     HostsCredits,
@@ -18,6 +17,7 @@ from voicewell.session.phones.messages import (
     SessionEnded,
     SessionLanguages,
     ToPhone,
+    VoiceJoined,
     VoiceNamed,
     VoicesNotRead,
 )
@@ -55,10 +55,8 @@ class _Here:
     def pass_over(self, bubbles: Iterable[Bubble]) -> None:
         self._passed_over = frozenset(bubble.id for bubble in bubbles)
 
-    def show(self, told: Bubble | BubbleGone | Corrected) -> None:
+    def show(self, told: Bubble | BubbleGone) -> None:
         match told:
-            case Corrected(bubbles):
-                self._phone.tell(Corrected(tuple(each for each in bubbles if each.id not in self._passed_over)))
             case Bubble(speaking=True):
                 self._passed_over -= {told.id}
                 self._phone.tell(told)
@@ -150,6 +148,8 @@ class Phones:
             self._names[voice] = name
             self._tell_everyone(VoiceNamed(voice, name))
         self._captions.joined(change.merged)
+        for merged in change.merged:
+            self._tell_everyone(VoiceJoined(merged.voice, merged.into))
 
     async def caught_up(self) -> None:
         await self._captions.all_written()
@@ -197,7 +197,7 @@ class Phones:
     def _read_here(self) -> frozenset[str]:
         return frozenset(here.reads_in for here in self._here.values() if here.reads_in is not None)
 
-    def _show(self, language: str, told: Bubble | BubbleGone | Corrected) -> None:
+    def _show(self, language: str, told: Bubble | BubbleGone) -> None:
         for here in self._here.values():
             if here.reads_in == language:
                 here.show(told)

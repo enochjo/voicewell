@@ -7,7 +7,7 @@ from dataclasses import dataclass, replace
 
 from voicewell.session.config import CaptionEntries
 from voicewell.session.phones.captions.writer import Said, ToWrite, Writer, Written
-from voicewell.session.phones.messages import Bubble, BubbleGone, Corrected
+from voicewell.session.phones.messages import Bubble, BubbleGone
 from voicewell.session.voices import Merged
 from voicewell.shared.clock import Clock
 from voicewell.shared.tasks import first_done, started
@@ -16,7 +16,7 @@ __all__ = ["Captions", "OpenTurn", "SettledTurn", "Show", "Turn"]
 
 _NOT_SURE = "(?)"
 
-type Show = Callable[[str, Bubble | BubbleGone | Corrected], None]
+type Show = Callable[[str, Bubble | BubbleGone], None]
 
 
 @dataclass(frozen=True)
@@ -93,13 +93,10 @@ class Captions:
         for merged in merges:
             moved = {turn.id for turn in self._turns.values() if turn.voice == merged.voice}
             self._turns |= {turn: replace(self._turns[turn], voice=merged.into) for turn in moved}
-            for language, its in self._in.items():
-                now = tuple(
-                    replace(its.bubbles[turn], voice=merged.into) for turn in sorted(moved & its.bubbles.keys())
-                )
-                its.bubbles |= {bubble.id: bubble for bubble in now}
-                if now:
-                    self._show(language, Corrected(now))
+            for its in self._in.values():
+                its.bubbles |= {
+                    turn: replace(its.bubbles[turn], voice=merged.into) for turn in moved & its.bubbles.keys()
+                }
 
     def end(self) -> None:
         for writing in self._writing:

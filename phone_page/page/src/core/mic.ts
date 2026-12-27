@@ -10,7 +10,7 @@ export function micWanted({ kind }: RecorderPart): boolean {
 export function whereSoundGoes(hosting: boolean): string {
   const everyone =
     "What your mic hears goes to a rented computer, which writes down who says what. " +
-    "The words go to Anthropic to be translated.";
+    "The words go to Anthropic to be written as captions.";
   return hosting ? `${everyone} Tell anyone here without a phone.` : everyone;
 }
 
