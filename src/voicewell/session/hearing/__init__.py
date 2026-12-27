@@ -212,7 +212,7 @@ class Hearing:
             return
         heard = await self._listener.live([ear.stretch(talk, self._number(ear, talk)) for talk in talks])
         for talk, each in zip(talks, heard, strict=True):
-            if any(each.hearings):
+            if each.words:
                 self._take(HeardTurn(self._number(ear, talk), ear.seconds(talk), each, settled=False))
 
     async def _settle(self) -> None:
@@ -222,7 +222,7 @@ class Hearing:
             turns = self._to_settle.copy()
             for (stretch, *_), each in zip(turns, await self._listener.settled(turns), strict=True):
                 seconds = max(0.0, (len(stretch.samples) - 2 * _AROUND_A_TURN) / RATE)
-                heard = any(each.hearings)
+                heard = any((each.words, *each.other_hearings))
                 self._take(HeardTurn(stretch.turn, seconds, each, settled=True) if heard else TurnGone(stretch.turn))
             del self._to_settle[: len(turns)]
             self._rest_if_done()

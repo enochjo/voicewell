@@ -23,8 +23,13 @@ type Show = Callable[[str, Bubble | BubbleGone | Corrected], None]
 class Turn:
     id: int
     voice: int | None
-    hearings: tuple[str, ...]
+    words: str
+    other_hearings: tuple[str, ...]
     settled: bool
+
+    @property
+    def hearings(self) -> tuple[str, ...]:
+        return (*self.other_hearings, self.words)
 
 
 class Captions:
@@ -114,7 +119,7 @@ class Captions:
         meant = self._in[language].meant
         before = [each for each in self._turns.values() if each.id < turn.id and each.settled]
         return tuple(
-            Said(each.voice or 0, meant.get(each.id) or each.hearings[-1])
+            Said(each.voice or 0, meant.get(each.id) or each.words)
             for each in sorted(before, key=lambda each: each.id)[-self._entries.turns_before :]
         )
 
@@ -128,7 +133,7 @@ class Captions:
             self._put(language, _not_written(shown))
         elif written.caption:
             its.meant[turn.id] = written.english
-            heard = now.hearings[-1]
+            heard = now.words
             as_heard = now.settled and _alike(written.caption, hearing=heard) >= self._entries.as_heard_likeness
             self._put(
                 language,
@@ -160,7 +165,7 @@ class _InALanguage:
 
 
 def _on_its_way(turn: Turn, shown: Bubble | None) -> Bubble:
-    heard = tuple(turn.hearings[-1].split())
+    heard = tuple(turn.words.split())
     written = () if shown is None else shown.final
     return Bubble(turn.id, turn.voice, written, (), heard, speaking=True, not_translated=False)
 

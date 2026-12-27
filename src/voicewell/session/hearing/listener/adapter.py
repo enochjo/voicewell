@@ -97,13 +97,12 @@ class GpuListener:
         written = [[words for batch in batches for words in hear(batch)] for hear in passes]
         voices = torch.stack([self._voiceprint(sound.to(self._device)).float() for sound in sounds]).cpu()
         ends = list(itertools.accumulate(len(turn) for turn in turns))
-        return [
-            Heard(
-                tuple(words for each in written for words in each[start:end]),
-                tuple(torch.nn.functional.normalize(voices[start:end], dim=1).mean(dim=0).tolist()),
-            )
-            for start, end in zip([0, *ends], ends, strict=False)
-        ]
+        heard = []
+        for start, end in zip([0, *ends], ends, strict=False):
+            *others, words = [words for each in written for words in each[start:end]]
+            voice = torch.nn.functional.normalize(voices[start:end], dim=1).mean(dim=0)
+            heard.append(Heard(words, tuple(others), tuple(voice.tolist())))
+        return heard
 
 
 def _as_loud(samples: torch.Tensor) -> torch.Tensor:

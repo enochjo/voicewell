@@ -34,7 +34,8 @@ class Stretch:
 
 @dataclass(frozen=True)
 class Heard:
-    hearings: tuple[str, ...]
+    words: str
+    other_hearings: tuple[str, ...]
     voiceprint: tuple[float, ...]
 
 

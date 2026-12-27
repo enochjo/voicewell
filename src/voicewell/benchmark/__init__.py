@@ -1,6 +1,6 @@
 from dataclasses import dataclass
 
-__all__ = ["Caption", "Played", "Screen", "Spoken"]
+__all__ = ["Caption", "Played", "Room", "RoomPhone", "Screen", "Spoken"]
 
 
 @dataclass(frozen=True)
@@ -10,6 +10,18 @@ class Spoken:
     text: str
     start: float
     end: float
+
+
+@dataclass(frozen=True)
+class RoomPhone:
+    delay_seconds: float
+    jitter_seconds: float
+
+
+@dataclass(frozen=True)
+class Room:
+    phones: tuple[RoomPhone, ...]
+    spoken: tuple[Spoken, ...]
 
 
 @dataclass(frozen=True)
