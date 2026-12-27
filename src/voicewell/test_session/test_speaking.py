@@ -1,4 +1,5 @@
 import gc
+from collections.abc import Sequence
 from dataclasses import replace
 
 import numpy as np
@@ -132,6 +133,30 @@ class TestSpeaking:
 
             assert len(two.host.screen.bubbles) == len({"Ann", "Bob"})
             assert not any(bubble.speaking for bubble in two.host.screen.bubbles)
+
+    @pytest.mark.parametrize("phones", [["host"], ["host", "guest"]])
+    @pytest.mark.parametrize(("replies_at", "goes_on_at"), [(4.3, 5.0)])
+    @played
+    async def test_a_quick_reply_shows_between_what_the_other_said_before_and_after_it(
+        self, replies_at: float, goes_on_at: float, phones: Sequence[str]
+    ) -> None:
+        script = [
+            Said("Ann", 1.0, "do you want tea or coffee", ROOM),
+            Said("Bob", replies_at, "tea", ROOM),
+            Said("Ann", goes_on_at, "and you", ROOM),
+        ]
+        async with a_session(script) as session:
+            host, guest = await the_host(session), await a_guest(session)
+            for phone in (host, guest):
+                if phone.name in phones:
+                    await taps(phone, sound_at(script, phone.name))
+            await session.play_for(12)
+
+            assert who_said(host) == [
+                ("Voice 1", "do you want tea or coffee"),
+                ("Voice 2", "tea"),
+                ("Voice 1", "and you"),
+            ]
 
     @played
     async def test_a_sentence_whose_phone_loses_its_signal_halfway_shows_once_through_another(self) -> None:
