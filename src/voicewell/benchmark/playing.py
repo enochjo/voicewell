@@ -140,11 +140,9 @@ class _Reader:
                 self.is_in.set()
             case Bubble():
                 self._show(message)
-            case Corrected(bubbles, gone):
+            case Corrected(bubbles):
                 for bubble in bubbles:
                     self._show(bubble)
-                for bubble_id in gone:
-                    self._shown.pop(bubble_id, None)
             case BubbleGone(bubble_id):
                 self._shown.pop(bubble_id, None)
             case VoiceNamed() | SessionLanguages() | VoicesNotRead() | HostsCredits() | SessionEnded():

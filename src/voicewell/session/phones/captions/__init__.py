@@ -90,7 +90,7 @@ class Captions:
                 )
                 its.bubbles |= {bubble.id: bubble for bubble in now}
                 if now:
-                    self._show(language, Corrected(now, ()))
+                    self._show(language, Corrected(now))
 
     def end(self) -> None:
         for writing in self._writing:
@@ -168,7 +168,7 @@ class _InALanguage:
 def _on_its_way(turn: Turn, shown: Bubble | None) -> Bubble:
     heard = tuple(turn.words.split())
     written = () if shown is None else shown.final
-    return Bubble(turn.id, turn.voice, written, (), heard, speaking=True, not_translated=False)
+    return Bubble(turn.id, turn.voice, written, heard, speaking=True, not_translated=False)
 
 
 def _not_written(bubble: Bubble) -> Bubble:

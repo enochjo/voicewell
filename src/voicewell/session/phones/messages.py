@@ -58,7 +58,6 @@ class Bubble:
     id: int
     voice: int | None
     final: tuple[str, ...]
-    partial: tuple[str, ...]
     heard: tuple[str, ...]
     speaking: bool
     not_translated: bool
@@ -72,7 +71,6 @@ class BubbleGone:
 @dataclass(frozen=True)
 class Corrected:
     bubbles: tuple[Bubble, ...]
-    gone: tuple[int, ...]
 
 
 @dataclass(frozen=True)

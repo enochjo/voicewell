@@ -20,9 +20,7 @@ def follow_bubbles(bubbles: MutableMapping[int, Bubble], message: ToPhone) -> No
             bubbles[bubble.id] = bubble
         case BubbleGone(bubble_id):
             del bubbles[bubble_id]
-        case Corrected(changed, gone):
+        case Corrected(changed):
             bubbles.update({bubble.id: bubble for bubble in changed})
-            for bubble_id in gone:
-                bubbles.pop(bubble_id, None)
         case LetIn() | VoiceNamed() | SessionLanguages() | VoicesNotRead() | HostsCredits() | SessionEnded():
             pass

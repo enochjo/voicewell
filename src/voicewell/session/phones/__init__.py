@@ -57,8 +57,8 @@ class _Here:
 
     def show(self, told: Bubble | BubbleGone | Corrected) -> None:
         match told:
-            case Corrected(bubbles, gone):
-                self._phone.tell(Corrected(tuple(each for each in bubbles if each.id not in self._passed_over), gone))
+            case Corrected(bubbles):
+                self._phone.tell(Corrected(tuple(each for each in bubbles if each.id not in self._passed_over)))
             case Bubble(speaking=True):
                 self._passed_over -= {told.id}
                 self._phone.tell(told)

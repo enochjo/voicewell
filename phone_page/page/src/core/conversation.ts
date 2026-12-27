@@ -1,15 +1,7 @@
 import type { Bubble, Corrected, SessionLanguages, ToPhone } from "../wire/session_messages";
 import type { ConversationHappening } from "./happening";
 import { nameOf } from "./languages";
-import {
-  type BubbleChange,
-  type ConversationPart,
-  hasJoined,
-  type Naming,
-  type Note,
-  type Place,
-  type PlaceOf,
-} from "./place";
+import { type ConversationPart, hasJoined, type Naming, type Note, type Place, type PlaceOf } from "./place";
 import { type Handlers, type Step, unchanged } from "./step";
 
 export const nothingSaid: ConversationPart = {
@@ -26,7 +18,7 @@ export const nothingSaid: ConversationPart = {
 export const conversationHandlers: Handlers<ConversationHappening> = {
   just_corrected_over: (place, { correction }) =>
     changed(place, ({ justCorrected }) => ({
-      justCorrected: new Map([...justCorrected].filter(([, last]) => last.correction !== correction)),
+      justCorrected: new Map([...justCorrected].filter(([, last]) => last !== correction)),
     })),
   circle_tapped: (place, { bubble: id }) =>
     changed(place, (conversation) => {
@@ -34,8 +26,8 @@ export const conversationHandlers: Handlers<ConversationHappening> = {
       if (bubble === undefined) {
         return {};
       }
-      const words = [...bubble.final, ...bubble.partial];
-      return { naming: { bubble: id, said: (words.length > 0 ? words : bubble.heard).join(" "), remember: false } };
+      const words = bubble.final.length > 0 ? bubble.final : bubble.heard;
+      return { naming: { bubble: id, said: words.join(" "), remember: false } };
     }),
   remember_tapped: (place) =>
     changed(place, ({ naming }) => (naming === null ? {} : { naming: { ...naming, remember: !naming.remember } })),
@@ -87,40 +79,31 @@ export function conversationTold(place: PlaceOf<"in_session">, message: Conversa
         ),
       }));
     case "bubble":
-      return changed(place, ({ bubbles }) => ({ bubbles: bubblesAfter(bubbles, { sent: [message], gone: [] }) }));
+      return changed(place, ({ bubbles }) => ({ bubbles: bubblesAfter({ shown: bubbles, sent: [message] }) }));
     case "bubble_gone":
-      return changed(place, ({ bubbles }) => ({ bubbles: bubblesAfter(bubbles, { sent: [], gone: [message.id] }) }));
+      return changed(place, ({ bubbles }) => ({ bubbles: bubbles.filter(({ id }) => id !== message.id) }));
   }
 }
 
-function bubblesAfter(
-  shown: readonly Bubble[],
-  { sent, gone }: { readonly sent: readonly Bubble[]; readonly gone: readonly number[] },
-): readonly Bubble[] {
-  const bubbles = new Map([...shown, ...sent].map((bubble) => [bubble.id, bubble]));
-  for (const id of gone) {
-    bubbles.delete(id);
-  }
-  return [...bubbles.values()];
+function bubblesAfter({
+  shown,
+  sent,
+}: {
+  readonly shown: readonly Bubble[];
+  readonly sent: readonly Bubble[];
+}): readonly Bubble[] {
+  return [...new Map([...shown, ...sent].map((bubble) => [bubble.id, bubble])).values()];
 }
 
 export const CORRECTED_SHOWN_FOR_SECONDS = 2;
 
-function afterCorrected(place: PlaceOf<"in_session">, { bubbles: sent, gone }: Corrected): Step {
-  const { bubbles, corrections, justCorrected: before } = place.conversation;
+function afterCorrected(place: PlaceOf<"in_session">, { bubbles: sent }: Corrected): Step {
+  const { bubbles, corrections, justCorrected } = place.conversation;
   const correction = corrections + 1;
-  const justCorrected = new Map(before);
-  for (const now of sent) {
-    const was = bubbles.find((bubble) => bubble.id === now.id);
-    const change = was === undefined ? null : changeMade({ was, now });
-    if (change !== null) {
-      justCorrected.set(now.id, { correction, change });
-    }
-  }
   return {
     place: changed(place, () => ({
-      bubbles: bubblesAfter(bubbles, { sent, gone }),
-      justCorrected,
+      bubbles: bubblesAfter({ shown: bubbles, sent }),
+      justCorrected: new Map([...justCorrected, ...sent.map(({ id }) => [id, correction] as const)]),
       corrections: correction,
     })).place,
     effects: [
@@ -195,11 +178,7 @@ type FeedEntry =
 export interface BubbleShown {
   readonly id: number;
   readonly voice: VoiceShown | null;
-  readonly runs: readonly {
-    readonly kind: "final" | "partial";
-    readonly words: readonly string[];
-    readonly corrected: readonly number[];
-  }[];
+  readonly caption: string;
   readonly cue: string | null;
   readonly beneath: string | null;
   readonly notTranslated: string | null;
@@ -232,19 +211,11 @@ function noteShown({ id, text }: Note): FeedEntry {
 }
 
 function bubbleShown({ names, justCorrected }: ConversationPart, bubble: Bubble): BubbleShown {
-  const { id, voice, final, partial, heard } = bubble;
-  const change = justCorrected.get(id)?.change;
-  const run = (kind: "final" | "partial", words: readonly string[], from: number) => ({
-    kind,
-    words,
-    corrected: words.flatMap((word, at) =>
-      change?.kind === "words" && change.words.get(from + at) === word ? [at] : [],
-    ),
-  });
+  const { id, voice, final, heard } = bubble;
   return {
     id,
-    voice: voice === null ? null : voiceShown(names.get(voice), voice, change?.kind === "voice"),
-    runs: [run("final", final, 0), run("partial", partial, final.length)].filter(({ words }) => words.length > 0),
+    voice: voice === null ? null : voiceShown(names.get(voice), voice, justCorrected.has(id)),
+    caption: final.join(" "),
     cue: bubble.speaking ? "• • •" : null,
     beneath: heard.length === 0 ? null : heard.join(" "),
     notTranslated: bubble.not_translated ? "This isn't translated." : null,
@@ -263,57 +234,6 @@ function voiceShown(named: string | undefined, voice: number, corrected: boolean
         : { letter: first.segment.toLocaleUpperCase(), colour: ((voice - 1) % SPEAKER_COLOURS) + 1 },
     corrected,
   };
-}
-
-interface Corrects<Whole> {
-  readonly was: Whole;
-  readonly now: Whole;
-}
-
-function changeMade({ was, now }: Corrects<Bubble>): BubbleChange | null {
-  if (was.voice !== now.voice) {
-    return { kind: "voice" };
-  }
-  const words = wordsChanged({ was: [...was.final, ...was.partial], now: [...now.final, ...now.partial] });
-  return words.size === 0 ? null : { kind: "words", words };
-}
-
-function wordsChanged({ was, now }: Corrects<readonly string[]>): ReadonlyMap<number, string> {
-  const kept = mostKept({ was, now });
-  const words = new Map<number, string>();
-  let from = 0;
-  for (const [at, word] of now.entries()) {
-    while (from < was.length && was[from] !== word && kept({ from: from + 1, at }) >= kept({ from, at: at + 1 })) {
-      from++;
-    }
-    if (was[from] === word) {
-      from++;
-    } else {
-      words.set(at, word);
-    }
-  }
-  return words;
-}
-
-interface Left {
-  readonly from: number;
-  readonly at: number;
-}
-
-function mostKept({ was, now }: Corrects<readonly string[]>): (left: Left) => number {
-  const rows: number[][] = [];
-  const kept = ({ from, at }: Left) => rows[from]?.[at] ?? 0;
-  for (let from = was.length - 1; from >= 0; from--) {
-    const row: number[] = [];
-    rows[from] = row;
-    for (let at = now.length - 1; at >= 0; at--) {
-      row[at] =
-        was[from] === now[at]
-          ? kept({ from: from + 1, at: at + 1 }) + 1
-          : Math.max(kept({ from: from + 1, at }), kept({ from, at: at + 1 }));
-    }
-  }
-  return kept;
 }
 
 export interface NamingShown extends Naming {

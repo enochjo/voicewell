@@ -97,7 +97,6 @@ def shown(phone: Phone) -> list[str]:
         " ".join(
             [
                 *bubble.final,
-                *bubble.partial,
                 *(["…"] if bubble.speaking else []),
                 *(["(not translated)"] if bubble.not_translated else []),
             ]
