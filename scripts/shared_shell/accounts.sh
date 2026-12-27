@@ -17,7 +17,6 @@ TIGRIS_HOME_BUCKET               desk        key     tigris-home-bucket
 TIGRIS_HOME_KEY_ID               desk        key     tigris-home-key-id
 TIGRIS_HOME_SECRET               desk        key     tigris-home-secret
 ANTHROPIC_API_KEY                bench       key     anthropic-api-key
-HUGGINGFACE_TOKEN                bench       key     huggingface-token
 ANTHROPIC_KEY_RUNPOD_SECRET      desk        secret  anthropic-api-key
 HUGGINGFACE_TOKEN_RUNPOD_SECRET  desk        secret  huggingface-token
 CLOUDFLARE_API_TOKEN             desk        key     cloudflare-api-token

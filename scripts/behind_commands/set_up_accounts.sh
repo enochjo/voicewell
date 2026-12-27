@@ -322,7 +322,7 @@ stage "Tigris: a key to the Home shelf"
 if works tigris; then
   say "Tigris's key is already saved and can read the Home shelf. Nothing to do here."
 else
-  say "The Home shelf is a Tigris bucket. It holds a copy of the Front desk's database, and the Benchmark's files."
+  say "The Home shelf is a Tigris bucket. It holds a copy of the Front desk's database."
   open_url "https://console.tigris.dev"
   note "If your Tigris account came through Fly, sign in with Fly."
   step "Under Buckets, find the Home shelf's bucket. If there is none yet, create one and keep it private."
