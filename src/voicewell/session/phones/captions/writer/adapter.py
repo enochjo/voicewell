@@ -55,7 +55,7 @@ def _in_words(request: ToWrite) -> str:
 
 
 def _form(language: str) -> Mapping[str, object]:
-    asked = dict.fromkeys((_ENGLISH, language), {"type": "string"})
+    asked = {written: {"type": "string"} for written in (_ENGLISH, language)}
     return {"type": "object", "properties": asked, "required": list(asked), "additionalProperties": False}
 
 
