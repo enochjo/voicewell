@@ -51,6 +51,8 @@ class TurnEntries:
     shown_after_seconds: float = field(metadata=_at_least(0.0))
     clearer_by_decibels: float = field(metadata=_at_least(0.0))
     heard_already: float = field(metadata=_between(0.0, most=1.0))
+    same_speech: float = field(metadata=_between(-1.0, most=1.0))
+    phones_apart_seconds: float = field(metadata=_at_least(0.0))
 
 
 @dataclass(frozen=True)

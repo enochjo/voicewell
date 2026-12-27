@@ -9,7 +9,6 @@ __all__ = ["DiarizerStep", "Heard", "Listener", "Streaming", "Stretch"]
 
 @dataclass(frozen=True)
 class Streaming:
-    frame_samples: int
     frames_per_step: int
     first_chunk: int
     chunk: int
