@@ -9,12 +9,12 @@ from starlette.types import ASGIApp
 from voicewell.front_desk.accounts.google.fake import FakeGoogleSignIn
 from voicewell.front_desk.command import desk_command
 from voicewell.front_desk.credits.stripe.fake import FakeStripe
+from voicewell.front_desk.home_shelf.fake import FakeHomeShelf
 from voicewell.front_desk.main import Outside, assembled
 from voicewell.front_desk.sessions import GivenToSessions
 from voicewell.front_desk.sessions.cloudflare.fake import FakeCloudflare
 from voicewell.gpus.runpod.fake import FakeRunPod
 from voicewell.shared.clock import Clock
-from voicewell.shared.home_shelf.fake import FakeHomeShelf
 
 ADDRESS = "https://voicewell.test"
 

@@ -1,8 +1,7 @@
-from voicewell.session.bubbles.punctuator.fake import FakePunctuator
-from voicewell.session.bubbles.translator.fake import FakeTranslator
 from voicewell.session.hearing.listener.fake import FakeListener, Said, sound_at
+from voicewell.session.phones.captions.writer.fake import FakeWriter
 from voicewell.session.phones.messages import EndSession, NameVoice, SessionEnded
-from voicewell.shared.clock.stepped import SteppedClock
+from voicewell.shared.clock.fake import SteppedClock
 from voicewell.shared.desk_link import (
     Orders,
 )
@@ -14,7 +13,6 @@ from voicewell.test_session.playing import (
     a_guest,
     a_session,
     ann_heard_by_the_host,
-    answering,
     has_ended_on,
     names_kept,
     played,
@@ -23,7 +21,7 @@ from voicewell.test_session.playing import (
     the_host,
 )
 
-READ_IN_ONE_REQUEST_TOKENS = 1000
+READ_FOR_TWO_LANGUAGES_TOKENS = 1200
 
 
 class TestEnding:
@@ -63,7 +61,7 @@ class TestEnding:
             last = front_desk.heard[-1]
             assert last.ended_ago is not None
             assert MINUTE <= last.ended_ago.total_seconds() <= MINUTE + 5
-            assert (last.haiku.input_tokens, last.haiku.output_tokens) == (1000, 200)
+            assert (last.haiku.input_tokens, last.haiku.output_tokens) == (1200, 100)
             assert names_kept(front_desk) == ["Ann"]
 
     @played
@@ -97,48 +95,45 @@ class TestEnding:
     @played
     async def test_once_ended_nothing_said_is_translated_or_told_while_it_waits_to_save_a_voice(self) -> None:
         script = [Said("Ann", 1.0 + 6 * number, f"this is point {number}.", ROOM) for number in range(8)]
-        desk, translator = Desk(), FakeTranslator(SteppedClock(), 0)
-        async with a_session(
-            script, front_desk=desk.reached_by_a_session(), translator=answering(translator)
-        ) as session:
+        desk, writer = Desk(), FakeWriter(SteppedClock(), 0)
+        async with a_session(script, front_desk=desk.reached_by_a_session(), writer=lambda _clock: writer) as session:
             host, guest = await the_host(session, "eng_Latn"), await a_guest(session, "kor_Hang")
             await taps(host, sound_at(script, "host"))
             await session.play_for(12)
             desk.fails_to_keep_voices = True
             await host.say(NameVoice(1, "Ann", remember=True))
             await host.say(EndSession())
-            paid_for = len(translator.requests)
+            paid_for = len(writer.requests)
             await session.play_for(MINUTE)
 
             assert not session.over
-            assert len(translator.requests) == paid_for
+            assert len(writer.requests) == paid_for
             for phone in (host, guest):
                 assert isinstance(phone.received[-1].message, SessionEnded)
 
     @played
-    async def test_words_still_being_said_as_it_ends_get_their_closing_mark_before_anyone_is_told_it_has_ended(
+    async def test_words_not_yet_translated_as_it_ends_are_left_as_heard_before_anyone_is_told_it_has_ended(
         self,
     ) -> None:
         script = [Said("Ann", 1.0, "can you hear me", ROOM)]
-        punctuator = FakePunctuator(["Can you hear me?"])
-        async with a_session(script, punctuator=punctuator) as session:
-            host = await the_host(session, "eng_Latn")
+        async with a_session(script) as session:
+            host, guest = await the_host(session, "eng_Latn"), await a_guest(session, "kor_Hang")
             await taps(host, sound_at(script, "host"))
-            await session.play_for(4.5)
+            await session.play_for(3.5)
 
-            assert shown(host) == ["Can you hear me"]
-            assert host.screen.bubbles[0].partial
+            assert shown(guest) == ["…"]
 
             await host.say(EndSession())
 
-            assert shown(host) == ["Can you hear me?"]
-            assert isinstance(host.received[-1].message, SessionEnded)
+            assert shown(guest) == ["(not translated)"]
+            assert guest.screen.bubbles[0].heard
+            assert isinstance(guest.received[-1].message, SessionEnded)
 
     @played
     async def test_a_session_that_can_no_longer_hear_ends_as_any_other(self) -> None:
         script = [Said("Ann", 1.0, "good morning everyone.", ROOM)]
         front_desk = FakeFrontDesk()
-        listener = FakeListener(script, ("the Listener's fake",), fails_at_beat=7)
+        listener = FakeListener(script, fails_from=12.0)
         async with a_session(listener, front_desk=front_desk) as session:
             host = await the_host(session, "eng_Latn")
             guest = await a_guest(session, "kor_Hang")
@@ -154,7 +149,7 @@ class TestEnding:
             assert has_ended_on(guest)
             assert session.over
             assert front_desk.heard[-1].ended_ago is not None
-            assert front_desk.heard[-1].haiku.input_tokens == READ_IN_ONE_REQUEST_TOKENS
+            assert front_desk.heard[-1].haiku.input_tokens == READ_FOR_TWO_LANGUAGES_TOKENS
             assert names_kept(front_desk) == ["Ann"]
 
     @played

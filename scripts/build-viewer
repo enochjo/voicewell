@@ -1,5 +1,0 @@
-#!/usr/bin/env bash
-set -euo pipefail
-cd "$(dirname "$0")/.."
-
-uv run --locked node_modules/.bin/vite build --config vite.viewer.config.ts --logLevel warn

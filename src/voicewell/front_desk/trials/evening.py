@@ -18,7 +18,7 @@ from voicewell.front_desk.trials.owner import Owner
 from voicewell.front_desk.trials.story import Story
 from voicewell.front_desk.website import asks
 from voicewell.gpus import Card
-from voicewell.shared.clock.stepped import SteppedClock
+from voicewell.shared.clock.fake import SteppedClock
 
 log = logging.getLogger(__name__)
 

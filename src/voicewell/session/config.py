@@ -12,7 +12,6 @@ __all__ = [
     "ConfigProblems",
     "TurnEntries",
     "VoiceEntries",
-    "read_config",
     "shipped_config",
 ]
 
@@ -56,6 +55,7 @@ class VoiceEntries:
     same_voice: float = field(metadata=_between(-1.0, most=1.0))
     one_person: float = field(metadata=_between(-1.0, most=1.0))
     telling_seconds: float = field(metadata=_at_least(0.0))
+    like_nobody: float = field(metadata=_between(-1.0, most=1.0))
 
 
 @dataclass(frozen=True)
@@ -84,7 +84,7 @@ class ConfigProblems(ValueError):
         return f"{config} can't be played: {'; '.join(self.problems)}."
 
 
-def read_config(text: str) -> Config:
+def _read_config(text: str) -> Config:
     try:
         read = tomllib.loads(text)
     except tomllib.TOMLDecodeError as unreadable:
@@ -97,7 +97,7 @@ def read_config(text: str) -> Config:
 
 
 def shipped_config() -> Config:
-    return read_config(SHIPPED_CONFIG.read_text())
+    return _read_config(SHIPPED_CONFIG.read_text())
 
 
 @dataclass(frozen=True)

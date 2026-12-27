@@ -2,14 +2,14 @@ import asyncio
 import difflib
 import unicodedata
 from collections.abc import Callable, Sequence
-from dataclasses import dataclass, field, replace
+from dataclasses import dataclass, replace
 
-from voicewell.session.phones.captions.writer import Said, ToWrite, Writer
 from voicewell.session.config import CaptionEntries
+from voicewell.session.phones.captions.writer import Said, ToWrite, Writer, Written
 from voicewell.session.phones.messages import Bubble, BubbleGone, Corrected
 from voicewell.session.voices import Merged
 from voicewell.shared.clock import Clock
-from voicewell.shared.tasks import started
+from voicewell.shared.tasks import first_done, started
 
 __all__ = ["Captions", "Show", "Turn"]
 
@@ -25,7 +25,7 @@ class Turn:
 
 
 class Captions:
-    def __init__(self, writer: Writer, clock: Clock, entries: CaptionEntries, show: Show) -> None:
+    def __init__(self, writer: Writer, clock: Clock, entries: CaptionEntries, *, show: Show) -> None:
         self._writer = writer
         self._clock = clock
         self._entries = entries
@@ -62,7 +62,9 @@ class Captions:
             moved = {turn.id for turn in self._turns.values() if turn.voice == merged.voice}
             self._turns |= {turn: replace(self._turns[turn], voice=merged.into) for turn in moved}
             for language, its in self._in.items():
-                now = tuple(replace(its.bubbles[turn], voice=merged.into) for turn in sorted(moved & its.bubbles.keys()))
+                now = tuple(
+                    replace(its.bubbles[turn], voice=merged.into) for turn in sorted(moved & its.bubbles.keys())
+                )
                 its.bubbles |= {bubble.id: bubble for bubble in now}
                 if now:
                     self._show(language, Corrected(now, ()))
@@ -81,38 +83,37 @@ class Captions:
     async def _write(self, language: str, turn: Turn) -> None:
         assert turn.voice is not None, "a settled turn has a voice"
         request = ToWrite(language, turn.voice, _each_once(turn.hearings), self._before(language, turn))
-        answer = asyncio.ensure_future(self._writer.write(request))
-        limit = asyncio.ensure_future(self._clock.sleep(self._entries.time_limit_seconds))
+        answer = started(self._writer.write(request))
         try:
-            await asyncio.wait([answer, limit], return_when=asyncio.FIRST_COMPLETED)
+            await first_done(answer, self._clock.sleep(self._entries.time_limit_seconds))
             if not answer.done():
                 self._answered(language, turn, None)
             self._answered(language, turn, await answer)
         finally:
-            limit.cancel()
             answer.cancel()
 
     def _before(self, language: str, turn: Turn) -> tuple[Said, ...]:
-        written = self._in[language].bubbles
+        meant = self._in[language].meant
         before = [each for each in self._turns.values() if each.id < turn.id and each.settled]
         return tuple(
-            Said(each.voice or 0, " ".join(written[each.id].final if each.id in written else ()) or each.hearings[-1])
+            Said(each.voice or 0, meant.get(each.id) or each.hearings[-1])
             for each in sorted(before, key=lambda each: each.id)[-self._entries.turns_before :]
         )
 
-    def _answered(self, language: str, turn: Turn, caption: str | None) -> None:
+    def _answered(self, language: str, turn: Turn, written: Written | None) -> None:
         its = self._in.get(language)
         if its is None or (shown := its.bubbles.get(turn.id)) is None:
             return
-        if caption is None:
+        if written is None:
             self._put(language, _not_written(shown))
-        elif caption:
-            as_heard = _alike(caption, turn.hearings[-1]) >= self._entries.as_heard_likeness
+        elif written.caption:
+            its.meant[turn.id] = written.english
+            as_heard = _alike(written.caption, hearing=turn.hearings[-1]) >= self._entries.as_heard_likeness
             self._put(
                 language,
                 replace(
                     shown,
-                    final=tuple(caption.split()),
+                    final=tuple(written.caption.split()),
                     partial=(),
                     heard=() if as_heard else tuple(turn.hearings[-1].split()),
                     speaking=False,
@@ -128,9 +129,10 @@ class Captions:
         self._show(language, bubble)
 
 
-@dataclass
 class _InALanguage:
-    bubbles: dict[int, Bubble] = field(default_factory=dict)
+    def __init__(self) -> None:
+        self.bubbles: dict[int, Bubble] = {}
+        self.meant: dict[int, str] = {}
 
 
 def _on_its_way(turn: Turn) -> Bubble:
@@ -146,9 +148,9 @@ def _each_once(hearings: Sequence[str]) -> tuple[str, ...]:
     return tuple(dict.fromkeys(hearing for hearing in hearings if hearing))
 
 
-def _alike(caption: str, hearing: str) -> float:
+def _alike(caption: str, *, hearing: str) -> float:
     return difflib.SequenceMatcher(None, _letters(caption), _letters(hearing), autojunk=False).ratio()
 
 
 def _letters(text: str) -> str:
-    return "".join(letter for letter in text.casefold() if unicodedata.category(letter)[0] in "LMN")
+    return "".join(letter for letter in text if unicodedata.category(letter)[0] in "LMN")

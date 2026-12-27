@@ -1,17 +1,16 @@
 import asyncio
-import functools
 import logging
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 
 from starlette.routing import BaseRoute
 
-from voicewell.session.phones.captions import Captions, Turn
-from voicewell.session.phones.captions.writer import Writer
 from voicewell.session.config import Config, shipped_config
 from voicewell.session.group_voices import GroupVoices
 from voicewell.session.hearing import HeardTurn, Hearing, Listener, TurnGone
 from voicewell.session.phones import Phones
+from voicewell.session.phones.captions import Captions, Show, Turn
+from voicewell.session.phones.captions.writer import Writer
 from voicewell.session.phones.connections import phone_connections
 from voicewell.session.phones.messages import EndSession, NameVoice
 from voicewell.session.voices import Voices
@@ -43,11 +42,12 @@ class Session:
         self._ended: asyncio.Future[datetime] = asyncio.get_running_loop().create_future()
         self._group_voices = GroupVoices(outside.front_desk, outside.clock, self._changed_elsewhere)
         self._voices = Voices((), config.voices)
-        self._hearing = Hearing(outside.listener, outside.clock, config.turns, self._heard)
-        captions = functools.partial(Captions, outside.writer, outside.clock, config.captions)
-        self._phones = Phones(
-            order, frozenset(SPEAKABLE), outside.clock, captions_shown_to=captions, asked=self._asked
-        )
+        self._hearing = Hearing(outside.listener, outside.clock, config.turns, take=self._heard)
+
+        def captions(show: Show) -> Captions:
+            return Captions(outside.writer, outside.clock, config.captions, show=show)
+
+        self._phones = Phones(order, frozenset(SPEAKABLE), outside.clock, captions_shown_to=captions, asked=self._asked)
         self.routes: list[BaseRoute] = phone_connections(self._phones, self._hearing.record)
 
     async def run(self) -> None:
@@ -81,13 +81,13 @@ class Session:
         match what:
             case TurnGone(turn):
                 self._phones.heard_nothing(turn)
-            case HeardTurn(turn, _, heard, settled=False):
-                voice = self._voices.sounds_like(heard.voiceprint)
-                self._phones.heard(Turn(turn, voice, heard.hearings, settled=False))
-            case HeardTurn(turn, seconds, heard, settled=True):
-                voice = self._voices.who_said(heard.voiceprint, seconds)
-                self._follow_voices()
-                self._phones.heard(Turn(turn, voice, heard.hearings, settled=True))
+            case HeardTurn(turn, seconds, heard, settled):
+                if settled:
+                    voice: int | None = self._voices.who_said(heard.voiceprint, seconds)
+                    self._follow_voices()
+                else:
+                    voice = self._voices.sounds_like(heard.voiceprint)
+                self._phones.heard(Turn(turn, voice, heard.hearings, settled))
 
     def _asked(self, by_a_phone: NameVoice | EndSession) -> None:
         match by_a_phone:
@@ -118,7 +118,9 @@ class Session:
             self._phones.say_ended()
 
     async def _leave(self, calling_in: asyncio.Task[None]) -> None:
-        leaving = asyncio.gather(calling_in, self._group_voices.saved(), self._phones.told_all(), return_exceptions=True)
+        leaving = asyncio.gather(
+            calling_in, self._group_voices.saved(), self._phones.told_all(), return_exceptions=True
+        )
         await first_done(leaving, self._outside.clock.sleep(_GIVES_UP_AFTER.total_seconds()))
         if not leaving.done():
             leaving.cancel()

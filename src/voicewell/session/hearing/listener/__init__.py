@@ -26,6 +26,7 @@ class DiarizerStep:
 
 @dataclass(frozen=True)
 class Stretch:
+    turn: int
     phone: str
     samples: torch.Tensor
     starts_at: float

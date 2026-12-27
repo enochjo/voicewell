@@ -117,7 +117,7 @@ check_google() {
 check_tigris() {
   need Tigris tigris-home-bucket tigris-home-key-id tigris-home-secret || return 0
   local tigris
-  tigris=$(said_by_python 'from voicewell.shared.home_shelf.adapter import TIGRIS; print(TIGRIS)')
+  tigris=$(said_by_python 'from voicewell.front_desk.home_shelf.adapter import TIGRIS; print(TIGRIS)')
   if [[ "$(curl -s -o /dev/null -w '%{http_code}' --max-time 15 --aws-sigv4 'aws:amz:auto:s3' -K - \
       "$tigris/$(key tigris-home-bucket)?list-type=2&max-keys=1" \
       <<< "user = \"$(key tigris-home-key-id):$(key tigris-home-secret)\"")" == 200 ]]; then

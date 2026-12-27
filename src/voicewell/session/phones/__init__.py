@@ -59,8 +59,9 @@ class _Here:
         match told:
             case Corrected(bubbles, gone):
                 self._phone.tell(Corrected(tuple(each for each in bubbles if each.id not in self._passed_over), gone))
-            case _ if told.id not in self._passed_over:
-                self._phone.tell(told)
+            case Bubble() | BubbleGone():
+                if told.id not in self._passed_over:
+                    self._phone.tell(told)
 
 
 class Phones:
@@ -207,4 +208,3 @@ class Phones:
     def _tell_everyone(self, message: ToPhone) -> None:
         for phone in self._here:
             phone.tell(message)
-

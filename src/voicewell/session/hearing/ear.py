@@ -36,6 +36,7 @@ class Ear:
 
     def choose(self, clearness: Mapping[str, float]) -> str | None:
         best = max(clearness, key=clearness.__getitem__, default=None)
-        if best is None or self._phone not in clearness or clearness[best] > clearness[self._phone] + self._clearer_by:
+        now = None if self._phone is None else clearness.get(self._phone)
+        if best is None or now is None or clearness[best] > now + self._clearer_by:
             self._phone = best
         return self._phone

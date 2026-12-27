@@ -28,20 +28,12 @@ export interface EndSession {
   readonly kind: "end_session";
 }
 
-export type FromRecorder = TappedToRecord | TimingCheckAnswered;
-
 export interface TappedToRecord {
   readonly kind: "tapped_to_record";
   readonly audio_key: string;
   readonly rate: number;
   readonly at: number;
   readonly name: string | null;
-}
-
-export interface TimingCheckAnswered {
-  readonly kind: "timing_check_answered";
-  readonly number: number;
-  readonly at: number;
 }
 
 export type ToPhone = LetIn | Bubble | BubbleGone | Corrected | VoiceNamed | SessionLanguages | VoicesNotRead | HostsCredits | SessionEnded;
@@ -103,13 +95,6 @@ export interface SessionEnded {
   readonly kind: "session_ended";
 }
 
-export type ToRecorder = TimingCheck;
-
-export interface TimingCheck {
-  readonly kind: "timing_check";
-  readonly number: number;
-}
-
 const records: Records = {
   let_in: {"audio_key": "text"},
   bubble: {"id": "whole number", "voice": {"orNone": "whole number"}, "final": {"list": "text"}, "partial": {"list": "text"}, "heard": {"list": "text"}, "speaking": "yes or no", "not_translated": "yes or no"},
@@ -120,7 +105,6 @@ const records: Records = {
   voices_not_read: {},
   hosts_credits: {"low": "yes or no"},
   session_ended: {},
-  timing_check: {"number": "whole number"},
 };
 
 export const TEXT_PATH = "/phone";
@@ -128,8 +112,6 @@ export const TEXT_PATH = "/phone";
 export const AUDIO_PATH = "/phone/audio";
 
 export const toPhone = oneOf<ToPhone>(records, ["let_in", "bubble", "bubble_gone", "corrected", "voice_named", "session_languages", "voices_not_read", "hosts_credits", "session_ended"]);
-
-export const toRecorder = oneOf<ToRecorder>(records, ["timing_check"]);
 
 export const targetLanguages = {
   "eng_Latn": "English",

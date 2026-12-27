@@ -5,11 +5,6 @@ source scripts/shared_shell/entry.sh
 match_lock_files
 source scripts/shared_shell/accounts.sh
 
-if [[ ${1:-} == view ]]; then
-  scripts/build-viewer
-fi
-
 settings=()
 for name in $(settings_of bench); do settings+=("$name=$(setting "$name" || true)"); done
-BENCHMARK_FOLDER_PATH="$(benchmark_folder)" \
-  env "${settings[@]}" uv run --locked bench "$@"
+env "${settings[@]}" uv run --locked bench "$@"

@@ -10,4 +10,3 @@ __pycache__/
 node_modules/
 phone_page/dist/
 phone_page/pictures/
-src/voicewell/benchmark/viewer/page/dist/

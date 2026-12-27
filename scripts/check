@@ -42,30 +42,18 @@ check phone-page-types "the Phone page's types match its asks and messages" \
   "front_desk_asks.ts and session_messages.ts, in phone_page/page/src/wire, are generated, never edited by hand." \
   "change front_desk/website/asks.py or session/phones/messages.py, then run scripts/check write phone-page-types." \
   uv run --locked python scripts/checks/phone_page_types.py "$doing"
-check viewer-types "the Viewer's types match what it is sent" \
-  "viewer_file.ts, in src/voicewell/benchmark/viewer/page, is generated, never edited by hand." \
-  "change the record or viewer/kinds.py, then run scripts/check write viewer-types." \
-  uv run --locked python scripts/checks/viewer_file_types.py "$doing"
 check phone-page-builds "the Phone page builds, with nothing faked in it" \
   "the shipped Phone page builds, as a deploy would only find out after merging, and holds no fake sign-in or mic. Its privacy page runs no script." \
   "correct the code the build names above. Keep a fake in src/voicewell/faked_voicewell, which puts it in the page only as it serves it there." \
   uv run --locked python scripts/checks/shipped_page.py
 check privacy-page "the privacy page says which models a session loads, and how much it sends to be translated" \
-  "phone_page/page/about/index.html links the Hugging Face page of each model that a session loads, and of no other, and says how long before the words to translate a session also sends, as meeting_seconds sets it in src/voicewell/session/config.toml." \
-  "add the model's entry, with who made it and its licence, or take out the one no session loads; say the length the Config sets, in words the check knows; then change the page's date." \
+  "phone_page/page/about/index.html links the Hugging Face page of each model that a session loads, and of no other, and says how many turns before the words a session also sends, as turns_before sets it in src/voicewell/session/config.toml." \
+  "add the model's entry, with who made it and its licence, or take out the one no session loads; say the number the Config sets; then change the page's date." \
   uv run --locked python scripts/checks/privacy_page.py
-check viewer-builds "the Viewer builds" \
-  "the Benchmark's Viewer builds." \
-  "correct the code the build names above." \
-  scripts/build-viewer
 check shipped-config "the shipped Config plays: each entry right" \
   "a session can play the shipped Config, as it would only find out once its GPU is rented." \
   "correct each entry named above in src/voicewell/session/config.toml." \
   uv run --locked python scripts/checks/shipped_config.py
-check language-model "the model that tells apart languages sharing a script loads and knows them" \
-  "the pinned GlotLID can be fetched, has a label for each language that shares a script, and tells Chinese from Japanese. It is tried once shipped sessions hear languages that share a script, or when this check is named." \
-  "pin a revision of the model that Hugging Face still has, in src/voicewell/session/bubbles/telling_language/__init__.py, or correct GLOTLID_LABELS in src/voicewell/shared/languages.py." \
-  uv run --locked python scripts/checks/language_model.py "$named"
 check front-desk-no-ml "the Front desk installs no machine-learning library" \
   "the Front desk's group holds no machine-learning library." \
   "take the library that brings in torch out of pyproject.toml's front-desk group, then run uv lock." \

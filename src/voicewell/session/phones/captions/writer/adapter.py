@@ -4,9 +4,9 @@ from collections.abc import Callable, Mapping, Sequence
 
 import httpx2
 
-from voicewell.session.phones.captions.writer import ToWrite
-from voicewell.session.phones.captions.writer.anthropic import Anthropic
 from voicewell.session.config import CaptionEntries
+from voicewell.session.phones.captions.writer import ToWrite, Written
+from voicewell.session.phones.captions.writer.anthropic import Anthropic
 from voicewell.shared.clock import Clock
 from voicewell.shared.desk_link import HaikuUse
 from voicewell.shared.languages import LANGUAGES
@@ -15,8 +15,8 @@ log = logging.getLogger(__name__)
 
 _CAPTION: Mapping[str, object] = {
     "type": "object",
-    "properties": {"caption": {"type": "string"}},
-    "required": ["caption"],
+    "properties": {"english": {"type": "string"}, "caption": {"type": "string"}},
+    "required": ["english", "caption"],
     "additionalProperties": False,
 }
 
@@ -32,7 +32,7 @@ class HaikuWriter:
     def used(self) -> HaikuUse:
         return self._anthropic.used
 
-    async def write(self, request: ToWrite) -> str | None:
+    async def write(self, request: ToWrite) -> Written | None:
         answered = await self._anthropic.asked(
             {
                 "model": self._entries.model,
@@ -53,15 +53,22 @@ class HaikuWriter:
 
 
 def _in_words(request: ToWrite) -> str:
-    before = "\n".join(f"Voice {said.voice}: {said.text}" for said in request.before)
+    before = "\n".join(f"Voice {said.voice}: {said.english}" for said in request.before)
     hearings = "\n".join(f"- {hearing}" for hearing in request.hearings)
     return f"Conversation so far:\n{before or '(nothing yet)'}\n\nNewest turn, by Voice {request.voice}:\n{hearings}"
 
 
-def _caption(answered: Sequence[object]) -> str:
+def _caption(answered: Sequence[object]) -> Written:
     match answered:
         case [{"type": "text", "text": str(text)}]:
-            match json.loads(text):
-                case {"caption": str(caption)}:
-                    return " ".join(caption.split())
-    raise ValueError("it isn't one caption")
+            return _written(json.loads(text))
+        case _:
+            raise ValueError("it isn't one text")
+
+
+def _written(form: object) -> Written:
+    match form:
+        case {"english": str(english), "caption": str(caption)}:
+            return Written(" ".join(english.split()), " ".join(caption.split()))
+        case _:
+            raise ValueError("it lacks its English or its caption")

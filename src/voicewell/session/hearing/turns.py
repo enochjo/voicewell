@@ -1,4 +1,4 @@
-from collections.abc import Sequence
+from collections.abc import Iterator, Sequence
 from dataclasses import dataclass
 
 import torch
@@ -14,47 +14,52 @@ class Talk:
     last: int
 
 
-@dataclass
-class _Open:
-    first: int
-    last: int
-
-
 class TurnsOnAPhone:
     def __init__(self, entries: TurnEntries) -> None:
         self._entries = entries
-        self._open: dict[int, _Open] = {}
+        self._open: dict[int, Talk] = {}
 
     @property
     def open(self) -> Sequence[Talk]:
-        return [Talk(each.first, each.last) for each in self._open.values()]
+        return tuple(self._open.values())
 
     def take(self, first_frame: int, chances: torch.Tensor) -> list[Talk]:
-        ended: list[Talk] = []
         talking = chances > self._entries.talking
-        for speaker in range(talking.shape[1]):
-            for frame in talking[:, speaker].nonzero()[:, 0].tolist():
-                self._talks(speaker, first_frame + frame, ended)
-            self._end_if_paused(speaker, first_frame + len(chances), ended)
+        ended = [
+            talk
+            for speaker in range(talking.shape[1])
+            for talk in self._ended(
+                speaker,
+                [first_frame + frame for frame in talking[:, speaker].nonzero()[:, 0].tolist()],
+                heard_to=first_frame + len(chances),
+            )
+        ]
         return sorted(ended, key=lambda talk: talk.last)
 
-    def _talks(self, speaker: int, frame: int, ended: list[Talk]) -> None:
-        self._end_if_paused(speaker, frame, ended)
-        turn = self._open.setdefault(speaker, _Open(frame, frame))
-        turn.last = frame + 1
-        if turn.last - turn.first >= self._entries.longest_seconds * _FRAMES_A_SECOND:
-            self._end(speaker, ended)
+    def _ended(self, speaker: int, frames: Sequence[int], *, heard_to: int) -> Iterator[Talk]:
+        for frame in frames:
+            if (paused := self._paused(speaker, by=frame)) is not None:
+                yield from self._end(speaker, paused)
+            talk = Talk(self._open.get(speaker, Talk(frame, frame)).first, frame + 1)
+            self._open[speaker] = talk
+            if _seconds(talk) >= self._entries.longest_seconds:
+                yield from self._end(speaker, talk)
+        if (paused := self._paused(speaker, by=heard_to)) is not None:
+            yield from self._end(speaker, paused)
 
-    def _end_if_paused(self, speaker: int, frame: int, ended: list[Talk]) -> None:
-        turn = self._open.get(speaker)
-        if turn is None:
-            return
-        is_long = turn.last - turn.first >= self._entries.long_seconds * _FRAMES_A_SECOND
+    def _paused(self, speaker: int, *, by: int) -> Talk | None:
+        talk = self._open.get(speaker)
+        if talk is None:
+            return None
+        is_long = _seconds(talk) >= self._entries.long_seconds
         pause = self._entries.pause_seconds_when_long if is_long else self._entries.pause_seconds
-        if frame - turn.last >= pause * _FRAMES_A_SECOND:
-            self._end(speaker, ended)
+        return talk if _seconds(Talk(talk.last, by)) >= pause else None
 
-    def _end(self, speaker: int, ended: list[Talk]) -> None:
-        turn = self._open.pop(speaker)
-        if turn.last - turn.first >= self._entries.shortest_seconds * _FRAMES_A_SECOND:
-            ended.append(Talk(turn.first, turn.last))
+    def _end(self, speaker: int, talk: Talk) -> Iterator[Talk]:
+        del self._open[speaker]
+        if _seconds(talk) >= self._entries.shortest_seconds:
+            yield talk
+
+
+def _seconds(talk: Talk) -> float:
+    return (talk.last - talk.first) / _FRAMES_A_SECOND

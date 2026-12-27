@@ -11,7 +11,6 @@ from voicewell.shared.clock import Clock
 __all__ = [
     "ENDS_ITSELF_AFTER",
     "LEFT_OUT_FOR",
-    "LONGEST_RUN",
     "SESSIONS",
     "Card",
     "GpuJob",
@@ -27,8 +26,8 @@ __all__ = [
 log = logging.getLogger(__name__)
 
 SESSIONS = "voicewell-session-"
-LONGEST_RUN = timedelta(hours=2)
-ENDS_ITSELF_AFTER = LONGEST_RUN - timedelta(minutes=5)
+_LONGEST_RUN = timedelta(hours=2)
+ENDS_ITSELF_AFTER = _LONGEST_RUN - timedelta(minutes=5)
 LEFT_OUT_FOR = timedelta(minutes=2)
 
 _PRICE_LIMIT = Decimal("1.00")
@@ -78,7 +77,7 @@ class Gpus:
         now = self._clock.now()
         try:
             gpu = await self._runpod.rent(
-                job.name, card, start_script=job.start_script, settings=job.settings, stop_at=now + LONGEST_RUN
+                job.name, card, start_script=job.start_script, settings=job.settings, stop_at=now + _LONGEST_RUN
             )
         except Refused:
             log.exception("RunPod refused to rent a GPU for %s", job.name)

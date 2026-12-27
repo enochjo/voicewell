@@ -8,14 +8,13 @@ from typing import override
 import httpx2
 from starlette.applications import Starlette
 
-from voicewell.played_table import IN_STEP, Mic, Phone, SimulatedPhone, Table, an_order, table
 from voicewell.session import Outside
-from voicewell.session.phones.captions.writer import Writer
-from voicewell.session.phones.captions.writer.fake import FakeWriter
 from voicewell.session.hearing import Listener
 from voicewell.session.hearing.listener.fake import FakeListener, Said, sound_at
+from voicewell.session.phones.captions.writer import Writer
+from voicewell.session.phones.captions.writer.fake import FakeWriter
 from voicewell.session.phones.messages import SessionEnded, ToPhone
-from voicewell.shared.clock.stepped import SettlingLoop, SteppedClock
+from voicewell.shared.clock.fake import SettlingLoop, SteppedClock
 from voicewell.shared.desk_link import (
     FrontDesk,
     KeepVoice,
@@ -28,6 +27,7 @@ from voicewell.shared.desk_link import (
 from voicewell.shared.desk_link.adapter import FrontDeskOverTheWeb
 from voicewell.shared.desk_link.desk_end import DeskEnd
 from voicewell.shared.desk_link.fake import FakeFrontDesk
+from voicewell.test_session.played_table import IN_STEP, Mic, Phone, SimulatedPhone, Table, an_order, table
 
 ROOM: Mapping[str, float] = {name: 0.1 for phone in ("host", "guest", "third") for name in (phone, f"{phone} 2")}
 

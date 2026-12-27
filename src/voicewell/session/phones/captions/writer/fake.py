@@ -1,14 +1,12 @@
 import asyncio
-import unicodedata
 from collections.abc import Awaitable, Callable
 
-from voicewell.session.phones.captions.writer import ToWrite
+from voicewell.session.phones.captions.writer import ToWrite, Written
 from voicewell.shared.clock import Clock
 from voicewell.shared.desk_link import HaikuUse
 from voicewell.shared.languages import LANGUAGES
 
 _TOKENS_READ, _TOKENS_WRITTEN = 600, 50
-_SCRIPT_NAMES = {"Latn": "LATIN", "Hang": "HANGUL", "Khmr": "KHMER"}
 
 
 class FakeWriter:
@@ -21,7 +19,7 @@ class FakeWriter:
     def answers_after(self, waits: Callable[[], Awaitable[object]]) -> None:
         self._waits = waits
 
-    async def write(self, request: ToWrite) -> str | None:
+    async def write(self, request: ToWrite) -> Written | None:
         self.requests.append(request)
         await asyncio.sleep(0)
         await self._waits()
@@ -29,9 +27,11 @@ class FakeWriter:
             return None
         self.used = self.used.and_more(_TOKENS_READ, output_tokens=_TOKENS_WRITTEN)
         words = request.hearings[-1]
-        return words if _is_written_in(words, request.language) else f"[{request.language}] {words.upper()}"
+        return Written(
+            words,
+            words if _is_written_in(words, language=request.language) else f"[{request.language}] {words.upper()}",
+        )
 
 
-def _is_written_in(words: str, language: str) -> bool:
-    scripts = {_SCRIPT_NAMES.get(script, script) for script in LANGUAGES[language].scripts}
-    return any(unicodedata.name(letter, "").split()[0] in scripts for letter in words if letter.isalpha())
+def _is_written_in(words: str, *, language: str) -> bool:
+    return any(LANGUAGES[language].writes(letter) for letter in words)

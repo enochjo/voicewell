@@ -6,7 +6,7 @@ import pytest
 from voicewell.gpus import SESSIONS
 from voicewell.gpus.command import gpus_command
 from voicewell.gpus.runpod.fake import A_CARD, FakeRunPod
-from voicewell.shared.clock.stepped import SteppedClock
+from voicewell.shared.clock.fake import SteppedClock
 
 
 def test_scripts_gpus_ends_any_gpu_but_a_live_sessions() -> None:

@@ -20,7 +20,7 @@
         What Voicewell does with what you say and who you are. You can also go straight to
         <a href="#support">Support</a> or <a href="#models">the models it uses</a>.
       </p>
-      <p class="quiet-line">Last changed on 25 December 2026.</p>
+      <p class="quiet-line">Last changed on 27 December 2026.</p>
 
       <h2 id="privacy">Privacy</h2>
 
@@ -90,9 +90,9 @@
           >
         </dt>
         <dd>
-          Translates. When someone reads in another language, it receives the words and which languages these are. With
-          them goes what was said in the two minutes before, with its translation. It receives no sound. It is told
-          “Speaker 3”, never the name given to a voice, though a name said aloud is among the words. Anthropic says it
+          Writes every caption, in the language each person reads. It receives the words heard, whether or not they need
+          translating. With them goes what was said in the 12 turns before. It receives no sound. It is told
+          “Voice 3”, never the name given to a voice, though a name said aloud is among the words. Anthropic says it
           normally deletes this within 30 days. It keeps what it flags as breaking its rules for up to 2 years, and its
           safety scores for up to 7. It keeps things longer where the law asks it to. By default, it
           <a href="https://privacy.claude.com/en/articles/7996868-is-my-data-used-for-model-training"
@@ -151,7 +151,12 @@
       <dl>
         <dt><a href="https://huggingface.co/hf-audio/omniasr-ctc-3b-v2">Omnilingual ASR CTC 3B</a></dt>
         <dd>
-          Hears the words. By Meta, under the
+          Hears the words as they are said. By Meta, under the
+          <a href="https://www.apache.org/licenses/LICENSE-2.0">Apache License 2.0</a>.
+        </dd>
+        <dt><a href="https://huggingface.co/hf-audio/omniasr-llm-1b-v2">Omnilingual ASR LLM 1B</a></dt>
+        <dd>
+          Hears them once more when someone pauses. By Meta, under the
           <a href="https://www.apache.org/licenses/LICENSE-2.0">Apache License 2.0</a>.
         </dd>
         <dt><a href="https://huggingface.co/nvidia/Nemotron-3-Diarization">Nemotron 3 Diarization</a></dt>
@@ -163,15 +168,6 @@
           Makes the voiceprints. By <a href="https://github.com/wenet-e2e/wespeaker">WeSpeaker</a>, from the WeNet
           community, trained on VoxCeleb, and used unchanged under
           <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>.
-        </dd>
-        <dt>
-          <a href="https://huggingface.co/Horizon-Labs/multilingual-punctuation-truecase-small"
-            >multilingual-punctuation-truecase-small</a
-          >
-        </dt>
-        <dd>
-          Gives English its capitals and punctuation. By Horizon Labs, under the
-          <a href="https://www.apache.org/licenses/LICENSE-2.0">Apache License 2.0</a>.
         </dd>
         <dt><a href="https://www.anthropic.com/claude/haiku">Claude Haiku</a></dt>
         <dd>Translates. By Anthropic, which runs it.</dd>

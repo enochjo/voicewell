@@ -23,7 +23,7 @@ from voicewell.front_desk.website import asks
 from voicewell.front_desk.website.asks import Ask, Record
 from voicewell.gpus import Card
 from voicewell.gpus.runpod.fake import FakeGpu
-from voicewell.shared.clock.stepped import SettlingLoop, SteppedClock
+from voicewell.shared.clock.fake import SettlingLoop, SteppedClock
 from voicewell.shared.desk_link import (
     CODE_PATH,
     EnrolledVoice,

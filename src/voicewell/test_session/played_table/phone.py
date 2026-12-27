@@ -1,6 +1,6 @@
 import math
 from array import array
-from collections.abc import Callable, Coroutine, Mapping, MutableMapping
+from collections.abc import Callable, Coroutine, Mapping
 from dataclasses import dataclass
 from typing import Protocol
 
@@ -8,28 +8,23 @@ import numpy as np
 import numpy.typing as npt
 from starlette.types import ASGIApp
 
-from voicewell.played_table.connection import Connection
+from voicewell.faked_voicewell.bubbles import follow_bubbles
 from voicewell.session.phones.messages import (
     AUDIO_PATH,
     TEXT_PATH,
     Arrived,
     Bubble,
-    BubbleGone,
-    Corrected,
     FromPhone,
-    HostsCredits,
     LanguageChosen,
     LetIn,
-    SessionEnded,
-    SessionLanguages,
     TappedToRecord,
     ToPhone,
     VoiceNamed,
-    VoicesNotRead,
     sound_sent,
 )
-from voicewell.shared.clock.stepped import SteppedClock
+from voicewell.shared.clock.fake import SteppedClock
 from voicewell.shared.wire import read_exactly, written
+from voicewell.test_session.played_table.connection import Connection
 
 _SENDS_EVERY_SECONDS = 0.1
 
@@ -74,20 +69,6 @@ class NotLetIn(Exception):
 
 class _Started(Protocol):
     def cancel(self) -> bool: ...
-
-
-def follow_bubbles(bubbles: MutableMapping[int, Bubble], message: ToPhone) -> None:
-    match message:
-        case Bubble() as bubble:
-            bubbles[bubble.id] = bubble
-        case BubbleGone(bubble_id):
-            del bubbles[bubble_id]
-        case Corrected(changed, gone):
-            bubbles.update({bubble.id: bubble for bubble in changed})
-            for bubble_id in gone:
-                bubbles.pop(bubble_id, None)
-        case LetIn() | VoiceNamed() | SessionLanguages() | VoicesNotRead() | HostsCredits() | SessionEnded():
-            pass
 
 
 class Phone:

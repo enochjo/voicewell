@@ -9,12 +9,16 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Protocol
 
+import numpy as np
+import numpy.typing as npt
 import torch
 from transformers import (
     AutoModelForAudioFrameClassification,
     AutoModelForCTC,
     AutoModelForMultimodalLM,
     AutoProcessor,
+    BatchFeature,
+    PreTrainedTokenizerBase,
 )
 from transformers.models.nemotron3_diarization.configuration_nemotron3_diarization import (
     Nemotron3DiarizationStreamingConfig,
@@ -42,6 +46,7 @@ from voicewell.session.hearing.build import (
 )
 from voicewell.session.hearing.listener import DiarizerStep, Heard, Streaming, Stretch
 from voicewell.session.hearing.listener.voiceprint_model import VoiceprintModel
+from voicewell.shared.languages import may_be_heard
 
 log = logging.getLogger(__name__)
 
@@ -83,7 +88,9 @@ class GpuListener:
         self._diarizer.forget(phone)
 
     @torch.inference_mode()
-    def _heard(self, stretches: Sequence[Stretch], passes: "Sequence[_Words]") -> list[Heard]:
+    def _heard(
+        self, stretches: Sequence[Stretch], passes: "Sequence[Callable[[Sequence[torch.Tensor]], list[str]]]"
+    ) -> list[Heard]:
         heard: list[Heard] = []
         for start in range(0, len(stretches), _AT_ONCE):
             sounds = [_as_loud(stretch.samples) for stretch in stretches[start : start + _AT_ONCE]]
@@ -97,45 +104,70 @@ def _as_loud(samples: torch.Tensor) -> torch.Tensor:
     return samples / samples.abs().max().clamp(min=1e-6) * _LOUDEST
 
 
-class _Words(Protocol):
-    def __call__(self, sounds: Sequence[torch.Tensor], /) -> list[str]: ...
+class _WordsProcessor(Protocol):
+    tokenizer: PreTrainedTokenizerBase
+
+    def __call__(self, sounds: Sequence[npt.NDArray[np.float32]], **_options: str | int | bool) -> BatchFeature: ...
+
+    def apply_transcription_request(self, sounds: Sequence[npt.NDArray[np.float32]]) -> BatchFeature: ...
+
+    def decode(self, tokens: torch.Tensor, **_options: bool) -> list[str]: ...
 
 
 class _LiveWords:
     def __init__(self, device: torch.device) -> None:
         self._device = device
-        self._processor = AutoProcessor.from_pretrained(LIVE_MODEL, revision=LIVE_MODEL_REVISION)
+        self._processor = _processor(LIVE_MODEL, revision=LIVE_MODEL_REVISION)
         self._model = AutoModelForCTC.from_pretrained(LIVE_MODEL, revision=LIVE_MODEL_REVISION, dtype=_PRECISION)
         self._model.to(device).eval()
         self._silent = {*self._processor.tokenizer.all_special_ids, self._model.config.blank_token_id}
+        self._letters = _letters(self._processor.tokenizer)
+        self._never_heard = _never_heard(self._letters)
 
     def __call__(self, sounds: Sequence[torch.Tensor]) -> list[str]:
         inputs = self._processor(
             [sound.numpy() for sound in sounds], sampling_rate=RATE, return_tensors="pt", padding=True
         )
-        likeliest = self._model(**inputs.to(self._device, dtype=_PRECISION)).logits.argmax(dim=-1)
+        logits = self._model(**inputs.to(self._device, dtype=_PRECISION)).logits
+        logits[..., self._never_heard] = -torch.inf
         return [
-            self._processor.tokenizer.decode(
-                [token for token in torch.unique_consecutive(tokens).tolist() if token not in self._silent]
+            "".join(
+                self._letters[token] for token in torch.unique_consecutive(tokens).tolist() if token not in self._silent
             ).strip()
-            for tokens in likeliest
+            for tokens in logits.argmax(dim=-1)
         ]
 
 
 class _SettledWords:
     def __init__(self, device: torch.device) -> None:
         self._device = device
-        self._processor = AutoProcessor.from_pretrained(SETTLING_MODEL, revision=SETTLING_MODEL_REVISION)
+        self._processor = _processor(SETTLING_MODEL, revision=SETTLING_MODEL_REVISION)
         self._model = AutoModelForMultimodalLM.from_pretrained(
             SETTLING_MODEL, revision=SETTLING_MODEL_REVISION, dtype=_PRECISION
         )
         self._model.to(device).eval()
+        self._never_heard = _never_heard(_letters(self._processor.tokenizer))
 
     def __call__(self, sounds: Sequence[torch.Tensor]) -> list[str]:
         inputs = self._processor.apply_transcription_request([sound.numpy() for sound in sounds])
         inputs = inputs.to(self._device, dtype=_PRECISION)
-        written = self._model.generate(**inputs, max_new_tokens=MOST_TOKENS)[:, inputs["input_ids"].shape[1] :]
+        written = self._model.generate(**inputs, max_new_tokens=MOST_TOKENS, suppress_tokens=self._never_heard)
+        written = written[:, inputs["input_ids"].shape[1] :]
         return [words.strip() for words in self._processor.decode(written, skip_special_tokens=True)]
+
+
+def _processor(model: str, *, revision: str) -> _WordsProcessor:
+    read: Callable[[str], _WordsProcessor] = functools.partial(AutoProcessor.from_pretrained, revision=revision)
+    return read(model)
+
+
+def _letters(tokenizer: PreTrainedTokenizerBase) -> list[str]:
+    letters = tokenizer.convert_ids_to_tokens(list(range(tokenizer.vocab_size)))
+    return [letters] if isinstance(letters, str) else letters
+
+
+def _never_heard(letters: Sequence[str]) -> list[int]:
+    return [token for token, letter in enumerate(letters) if len(letter) == 1 and not may_be_heard(letter)]
 
 
 class _Diarizer:

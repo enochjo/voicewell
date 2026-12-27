@@ -2,6 +2,7 @@ import enum
 import uuid
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, replace
+from typing import Self
 
 import numpy as np
 import numpy.typing as npt
@@ -30,7 +31,7 @@ class VoicesChanged:
     forget: tuple[VoiceId, ...]
 
 
-@dataclass
+@dataclass(frozen=True)
 class _Sound:
     enrolled: _Vector
     heard: _Vector
@@ -39,6 +40,20 @@ class _Sound:
     @property
     def direction(self) -> _Vector:
         return _direction(self.enrolled + self.heard)
+
+    def and_also(self, other: Self) -> Self:
+        return replace(
+            self,
+            enrolled=self.enrolled + other.enrolled,
+            heard=self.heard + other.heard,
+            seconds=self.seconds + other.seconds,
+        )
+
+
+@dataclass(frozen=True)
+class _Likeliest:
+    voice: int | None
+    likeness: float
 
 
 class _Refreshes(enum.Enum):
@@ -77,25 +92,26 @@ class Voices:
         return self._made
 
     def sounds_like(self, voiceprint: Sequence[float]) -> int | None:
-        voice, likeness = self._likeliest(_direction(np.array(voiceprint)))
-        return voice if likeness >= self._entries.same_voice else None
+        likeliest = self._likeliest(_direction(np.array(voiceprint)))
+        return likeliest.voice if likeliest.likeness >= self._entries.same_voice else None
 
     def who_said(self, voiceprint: Sequence[float], seconds: float) -> int:
-        print_ = _direction(np.array(voiceprint))
-        voice, likeness = self._likeliest(print_)
+        way = _direction(np.array(voiceprint))
+        said = _Sound(np.zeros_like(way), way * seconds, seconds)
+        likeliest = self._likeliest(way)
+        voice = likeliest.voice
         tells = seconds >= self._entries.telling_seconds
-        if voice is None or (tells and likeness < self._entries.same_voice):
-            return self._new(_Sound(np.zeros_like(print_), print_ * seconds, seconds))
+        if voice is None or likeliest.likeness < (self._entries.same_voice if tells else self._entries.like_nobody):
+            return self._new(said)
         if tells:
-            self._sounds[voice].heard += print_ * seconds
-            self._sounds[voice].seconds += seconds
+            self._sounds[voice] = self._sounds[voice].and_also(said)
             voice = self._join_any_now_alike(voice)
         return voice
 
-    def _likeliest(self, voiceprint: _Vector) -> tuple[int | None, float]:
+    def _likeliest(self, voiceprint: _Vector) -> _Likeliest:
         likeness = {voice: float(sound.direction @ voiceprint) for voice, sound in self._sounds.items()}
         voice = max(likeness, key=likeness.__getitem__, default=None)
-        return voice, -1.0 if voice is None else likeness[voice]
+        return _Likeliest(voice, -1.0 if voice is None else likeness[voice])
 
     def _join_any_now_alike(self, voice: int) -> int:
         own = self._sounds[voice].direction
@@ -187,14 +203,10 @@ class Voices:
             self._kept[_compared(name.text)] = EnrolledVoice(voice_id, name.text, tuple(refreshed.tolist()))
 
     def _join(self, one: int, other: int) -> int:
-        def weight(voice: int) -> tuple[bool, float, int]:
-            return voice in self._names, self._sounds[voice].seconds, -voice
-
-        into, joins = (one, other) if weight(one) > weight(other) else (other, one)
-        gone = self._sounds.pop(joins)
-        self._sounds[into].enrolled += gone.enrolled
-        self._sounds[into].heard += gone.heard
-        self._sounds[into].seconds += gone.seconds
+        joins, into = sorted(
+            (one, other), key=lambda voice: (voice in self._names, self._sounds[voice].seconds, -voice)
+        )
+        self._sounds[into] = self._sounds[into].and_also(self._sounds.pop(joins))
         if (name := self._names.pop(joins, None)) is not None:
             self._names.setdefault(into, name)
         self._merged.append(Merged(joins, into))

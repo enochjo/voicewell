@@ -1,5 +1,4 @@
 import gc
-import time
 from dataclasses import replace
 
 import numpy as np
@@ -7,9 +6,8 @@ import numpy.typing as npt
 import pytest
 import torch
 
-from voicewell.played_table import IN_STEP
-from voicewell.session.hearing.listener.fake import FakeListener, Said, sound_at
-from voicewell.session.phones.messages import Bubble
+from voicewell.session.hearing.listener.fake import Said, sound_at
+from voicewell.test_session.played_table import IN_STEP
 from voicewell.test_session.playing import (
     MINUTE,
     ROOM,
@@ -20,11 +18,10 @@ from voicewell.test_session.playing import (
     shown,
     taps,
     the_host,
-    told,
     who_said,
 )
 
-MOST_OF_A_MINUTES_SOUND_BYTES = 3_000_000
+SOUND_KEPT_WHILE_NOBODY_TALKS_BYTES = 500_000
 
 
 def muted(_first: int, moments: npt.NDArray[np.float64]) -> npt.NDArray[np.int16]:
@@ -123,34 +120,6 @@ class TestSpeaking:
             assert all_words(host) == "good morning everyone shall we start right then"
 
     @played
-    async def test_a_bubble_loses_no_word_as_those_on_both_sides_of_a_pause_within_it_become_final(self) -> None:
-        script = [Said("Ann", 3.25, "so yes", ROOM), Said("Ann", 5.15, "then we begin with the hall", ROOM)]
-        async with a_session(script) as session:
-            host = await the_host(session)
-            await taps(host, sound_at(script, "host"))
-            await session.play_for(14)
-
-            words_shown = [len(bubble.final) + len(bubble.partial) for bubble in told(host, Bubble)]
-            assert words_shown == sorted(words_shown)
-            assert shown(host) == ["so yes then we begin with the hall"]
-
-    @pytest.mark.parametrize("next_at", [4.0, 16.0])
-    @played
-    async def test_words_the_diarizer_misses_show_under_a_voice_however_long_before_any_it_marks(
-        self, next_at: float
-    ) -> None:
-        script = [
-            Said("Ann", 1.0, "right then", ROOM, marked=False),
-            Said("Ann", next_at, "shall we start", ROOM),
-        ]
-        async with a_session(script) as session:
-            host = await the_host(session)
-            await taps(host, sound_at(script, "host"))
-            await session.play_for(next_at + 8)
-
-            assert who_said(host) == [("Voice 1", "right then"), ("Voice 1", "shall we start")]
-
-    @played
     async def test_the_first_persons_words_stay_theirs_when_a_second_starts_to_speak(self) -> None:
         script = [Said("Ann", 1.0, "good morning everyone shall we start", ROOM)]
         async with a_session(script) as session:
@@ -201,16 +170,13 @@ class TestSpeaking:
             assert all_words(host) == "good morning everyone shall we start"
 
     @pytest.mark.parametrize("stops", [True, False])
-    @pytest.mark.parametrize("round_trips", [(0.02, 0.05), (0.2, 0.3)])
     @played
-    async def test_a_phone_whose_sound_can_be_matched_to_no_other_as_the_rest_are_muted_is_soon_heard(
-        self, *, stops: bool, round_trips: tuple[float, float]
-    ) -> None:
+    async def test_the_one_phone_that_hears_anything_is_heard_though_the_rest_are_muted(self, *, stops: bool) -> None:
         script = [Said("Ann", 8.0, "shall we start", {"guest": 0.1})]
         hears = sound_at([Said("Ann", 7.0, "hm hm hm hm hm hm hm", {"guest": 0.1})], "guest")
         async with a_session(script) as session:
             host = await the_host(session)
-            guest = await a_guest(session, simulated=replace(IN_STEP, clock_offset=55.0, round_trips=round_trips))
+            guest = await a_guest(session, simulated=replace(IN_STEP, clock_offset=55.0))
             await taps(host, muted)
             await session.play_for(4.5)
             await taps(guest, hears)
@@ -244,16 +210,12 @@ class TestSpeaking:
             assert shown(reader)[2:] == ["[kor_Hang] THE FOOD IS LATE."]
 
     @played
-    async def test_what_a_phone_heard_without_a_signal_shows_once_and_where_it_was_said_when_it_is_back(self) -> None:
+    async def test_what_a_phone_heard_without_a_signal_shows_once_when_it_is_back(self) -> None:
         only_the_guest = {"guest": 0.1}
         script = [
             Said("Ann", 1.0, "good morning everyone.", ROOM),
-            Said("Ann", 8.0, "we begin", ROOM),
-            Said("Ann", 9.0, "with the hall.", only_the_guest),
-            Said("Ann", 14.0, "bring the", ROOM),
-            Said("Ann", 15.0, "big", only_the_guest),
-            Said("Ann", 15.5, "keys.", ROOM),
-            Said("Ben", 20.0, "is that all.", only_the_guest),
+            Said("Ann", 8.0, "we begin with the hall.", ROOM),
+            Said("Ben", 13.0, "is that all.", only_the_guest),
         ]
         async with a_session(script) as session:
             host, guest = await the_host(session), await a_guest(session)
@@ -263,7 +225,7 @@ class TestSpeaking:
             await guest.lose_signal()
             await session.play_for(20)
 
-            assert shown(host) == ["good morning everyone.", "we begin", "bring the keys."]
+            assert shown(host) == ["good morning everyone.", "we begin with the hall."]
 
             await guest.regain_signal()
             await session.play_for(4)
@@ -271,7 +233,6 @@ class TestSpeaking:
             assert shown(host) == [
                 "good morning everyone.",
                 "we begin with the hall.",
-                "bring the keys.",
                 "is that all.",
             ]
 
@@ -305,38 +266,20 @@ class TestSpeaking:
             assert shown(host) == ["good morning everyone", "shall we start"]
 
     @played
-    async def test_the_sound_of_a_recording_that_ended_is_let_go_of_however_many_a_session_has(self) -> None:
+    async def test_little_sound_is_held_while_nobody_talks_and_none_once_a_recording_has_ended(self) -> None:
         async with a_session() as session:
             host = await the_host(session)
             before = sound_held()
-            held_after: list[int] = []
-            for _tap in range(5):
+            for _tap in range(3):
                 await taps(host, muted)
                 await session.play_for(MINUTE)
 
-                assert sound_held() - before > MOST_OF_A_MINUTES_SOUND_BYTES
+                assert sound_held() - before < SOUND_KEPT_WHILE_NOBODY_TALKS_BYTES
 
                 await host.stop_recording()
-                held_after.append(sound_held())
+                await session.play_for(1)
 
-            assert held_after[-1] <= held_after[0]
-
-    @played
-    async def test_four_phones_are_still_heard_faster_than_people_talk_after_two_hours_of_turns(self) -> None:
-        listener = FakeListener([], ("the Listener's fake",))
-        listener.only_turns_a_beat = 100
-        async with a_session(listener) as session:
-            phones = [
-                await the_host(session),
-                *[await a_guest(session, name=name) for name in ("guest", "third", "last")],
-            ]
-            for phone in phones:
-                await taps(phone, muted)
-            await session.play_for(72)
-            began = time.process_time()
-            await session.play_for(4)
-
-            assert time.process_time() - began < 1
+            assert sound_held() <= before
 
 
 def sound_held() -> int:

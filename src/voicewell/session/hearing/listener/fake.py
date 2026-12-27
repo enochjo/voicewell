@@ -11,7 +11,7 @@ import torch
 from voicewell.session.hearing.build import RATE
 from voicewell.session.hearing.listener import DiarizerStep, Heard, Streaming, Stretch
 
-WORD_SECONDS = 0.5
+_WORD_SECONDS = 0.5
 _SOUND = 0.01
 _REAL_SPEAKERS = 8
 _SOUND_RATE = 48_000
@@ -30,7 +30,7 @@ class Said:
 
     @property
     def end(self) -> float:
-        return self.at + len(self.words.split()) * WORD_SECONDS
+        return self.at + len(self.words.split()) * _WORD_SECONDS
 
     def loudness(self, phone: str) -> float:
         return self.heard_by.get(phone, 0) if isinstance(self.heard_by, Mapping) else self.heard_by
@@ -82,7 +82,9 @@ class _ModelsFailed(Exception):
 
 class FakeListener:
     def __init__(self, script: Sequence[Said], *, fails_from: float = math.inf) -> None:
-        self.streaming = Streaming(frame_samples=160, frames_per_step=72, first_chunk=16_680, chunk=17_040, reach_back=256)
+        self.streaming = Streaming(
+            frame_samples=160, frames_per_step=72, first_chunk=16_680, chunk=17_040, reach_back=256
+        )
         self._script = script
         self._fails_from = fails_from
 
@@ -126,7 +128,7 @@ class FakeListener:
 
     def _words(self, stretch: Stretch) -> str:
         words = [
-            (said.at + number * WORD_SECONDS, word)
+            (said.at + number * _WORD_SECONDS, word)
             for said in self._lines(stretch.phone)
             for number, word in enumerate(said.words.split())
         ]

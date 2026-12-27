@@ -9,8 +9,8 @@ from pathlib import Path
 from tempfile import NamedTemporaryFile
 from typing import NewType
 
+from voicewell.front_desk.home_shelf import HomeShelf
 from voicewell.shared.clock import Clock
-from voicewell.shared.home_shelf import HomeShelf
 from voicewell.shared.tasks import started, stopped
 
 __all__ = ["AccountId", "Database", "SessionNumber"]

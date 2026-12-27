@@ -23,7 +23,9 @@ class Sound:
         self._append(self._converter.convert(received.to(torch.float32) / 32768))
         self._starts_at = min(self._starts_at, at - self.end / RATE)
 
-    def add_silence(self, seconds: float) -> None:
+    def end_in_silence(self, seconds: float) -> None:
+        if not self.end:
+            return
         self._append(self._converter.rest())
         self._append(torch.zeros(round(seconds * RATE)))
 

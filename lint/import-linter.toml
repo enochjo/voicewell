@@ -13,9 +13,8 @@ type = "layers"
 containers = ["voicewell"]
 exhaustive = true
 layers = [
-    "(test_front_desk) | (test_gpus) | (test_session) | (test_benchmark) | (test_faked_voicewell)",
+    "(test_front_desk) | (test_gpus) | (test_session) | (test_faked_voicewell)",
     "benchmark | faked_voicewell",
-    "played_table",
     "front_desk | session",
     "gpus",
     "shared",
@@ -38,7 +37,7 @@ name = "The Front desk imports one way"
 type = "layers"
 containers = ["voicewell.front_desk"]
 exhaustive = true
-layers = ["trials", "faked", "command", "main", "website | guarded", "sessions", "credits | groups | accounts", "database"]
+layers = ["trials", "faked", "command", "main", "website | guarded", "sessions", "credits | groups | accounts", "database", "home_shelf"]
 
 [[tool.importlinter.contracts]]
 name = "What decides on a session waits for nothing"
@@ -52,28 +51,21 @@ name = "A session imports one way"
 type = "layers"
 containers = ["voicewell.session"]
 exhaustive = true
-layers = ["main", "phones | group_voices", "bubbles", "transcript", "hearing", "config | watcher"]
+layers = ["main", "phones | group_voices | hearing", "voices", "config"]
 
 [[tool.importlinter.contracts]]
 name = "What is shared imports one way"
 type = "layers"
 containers = ["voicewell.shared"]
 exhaustive = true
-layers = ["desk_link", "home_shelf | machine_memory | settings | wire", "clock | languages | locks | tasks"]
+layers = ["desk_link", "machine_memory | settings | wire", "clock | languages | locks | tasks"]
 
 [[tool.importlinter.contracts]]
 name = "The Benchmark imports one way"
 type = "layers"
 containers = ["voicewell.benchmark"]
 exhaustive = true
-layers = ["command", "run", "viewer", "parts", "fitting", "scoring | stored_outputs", "test_set", "machine", "said"]
-
-[[tool.importlinter.contracts]]
-name = "The two benchmarks share only what each answers for itself"
-type = "layers"
-containers = ["voicewell.benchmark.parts"]
-exhaustive = true
-layers = ["diarization | translation", "part", "metric"]
+layers = ["command", "playing | reading"]
 
 [[tool.importlinter.contracts]]
 name = "No deployed program loads a fake"
@@ -84,7 +76,7 @@ source_modules = [
     "voicewell.session.main",
     "voicewell.gpus.command",
 ]
-forbidden_modules = ["voicewell.**.fake", "voicewell.shared.clock.stepped"]
+forbidden_modules = ["voicewell.**.fake"]
 
 [[tool.importlinter.contracts]]
 name = "Only what starts a program builds an adapter"
@@ -94,7 +86,8 @@ allowed_importers = [
     "voicewell.*.main",
     "voicewell.*.command",
     "voicewell.faked_voicewell.served",
-    "voicewell.benchmark.stored_outputs.on_the_gpu",
+    "voicewell.benchmark.playing",
+    "voicewell.benchmark.reading",
     "voicewell.front_desk.trials",
     "voicewell.test_front_desk",
     "voicewell.test_session",
@@ -107,34 +100,19 @@ protected_modules = ["subprocess", "socket"]
 allowed_importers = [
     "voicewell.**.adapter",
     "voicewell.faked_voicewell.*",
-    "voicewell.benchmark.command",
-    "voicewell.test_benchmark",
-]
-
-[[tool.importlinter.contracts]]
-name = "The Benchmark loads no fake"
-type = "forbidden"
-source_modules = ["voicewell.benchmark.command", "voicewell.benchmark.stored_outputs.on_the_gpu"]
-forbidden_modules = [
-    "voicewell.benchmark.**.fake",
-    "voicewell.front_desk.**.fake",
-    "voicewell.gpus.**.fake",
-    "voicewell.session.**.fake",
-    "voicewell.shared.home_shelf.fake",
 ]
 
 [[tool.importlinter.contracts]]
 name = "Only a session played by code tells its end to a made-up Front desk"
 type = "protected"
 protected_modules = ["voicewell.shared.desk_link.fake"]
-allowed_importers = ["voicewell.benchmark.stored_outputs.on_shelf", "voicewell.test_session"]
+allowed_importers = ["voicewell.test_session"]
 
 [[tool.importlinter.contracts]]
 name = "The Front desk's image can do without what no deployed program loads"
 type = "forbidden"
 source_modules = ["voicewell.front_desk.main", "voicewell.front_desk.command", "voicewell.session.main"]
 forbidden_modules = [
-    "voicewell.played_table",
     "voicewell.faked_voicewell",
     "voicewell.front_desk.faked",
     "voicewell.front_desk.trials",

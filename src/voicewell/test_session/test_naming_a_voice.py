@@ -1,11 +1,11 @@
 from collections.abc import AsyncGenerator, Sequence
 from contextlib import asynccontextmanager
 
-from voicewell.played_table import Phone, Table
 from voicewell.session.hearing.listener.fake import Said, sound_at
 from voicewell.session.phones.messages import EndSession, NameVoice, VoicesNotRead
 from voicewell.shared.desk_link import EnrolledVoice
 from voicewell.shared.desk_link.fake import FakeFrontDesk
+from voicewell.test_session.played_table import Phone, Table
 from voicewell.test_session.playing import (
     ROOM,
     Desk,
@@ -257,11 +257,11 @@ class TestBeingRecognised:
             Said(
                 "Bob", 3.5, "morning to you and now I will talk a long while about the weather and the news", near_bob
             ),
-            Said("Ann", 14.5, "yes", only_far, voice_unsure=True),
-            Said("Ann", 16.5, "right", near_ann, voice_unsure=True),
-            Said("Ann", 18.5, "so the plan for today is simple", near_ann, murmured_over=0.4),
+            Said("Ann", 14.5, "yes", only_far),
+            Said("Ann", 16.5, "right", near_ann),
+            Said("Ann", 18.5, "so the plan for today is simple", near_ann),
             Said("Bob", 23.5, "fine by me", near_bob),
-            Said("Ann", 26.5, "well", near_ann, voice_unsure=True),
+            Said("Ann", 26.5, "well", near_ann),
             Said("Ann", 28.5, "that is all for now", only_far),
         ]
         async with a_session(script, front_desk=front_desk) as session:

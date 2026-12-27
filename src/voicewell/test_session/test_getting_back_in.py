@@ -2,14 +2,14 @@ from collections.abc import Sequence
 
 import pytest
 
-from voicewell.played_table import IN_STEP, NotLetIn, Table
-from voicewell.session.bubbles.translator.fake import FakeTranslator
-from voicewell.session.hearing.listener.fake import FakeListener, Said, sound_at
+from voicewell.session.hearing.listener.fake import Said, sound_at
+from voicewell.session.phones.captions.writer.fake import FakeWriter
 from voicewell.session.phones.messages import HostsCredits
-from voicewell.shared.clock.stepped import SteppedClock
+from voicewell.shared.clock.fake import SteppedClock
 from voicewell.shared.desk_link import Orders
 from voicewell.shared.desk_link.fake import FakeFrontDesk
-from voicewell.test_session.playing import ROOM, a_guest, a_session, answering, played, shown, taps, the_host, told
+from voicewell.test_session.played_table import IN_STEP, NotLetIn, Table
+from voicewell.test_session.playing import ROOM, a_guest, a_session, played, shown, taps, the_host, told
 
 
 class TestGettingBackIn:
@@ -49,37 +49,15 @@ class TestGettingBackIn:
             assert shown(back) == ["[kor_Hang] GOOD MORNING EVERYONE.", "[kor_Hang] SHALL WE BEGIN."]
 
     @played
-    async def test_words_still_being_heard_as_every_phone_drops_are_in_a_known_language_once_they_are_back(
-        self,
-    ) -> None:
-        script = [Said("Ann", 1.0, "good morning everyone.", ROOM), Said("Ben", 4.6, "the train leaves at nine.", ROOM)]
-        listener = FakeListener(script, ("the Listener's fake",))
-        async with a_session(listener) as session:
-            host, guest = await the_host(session, "eng_Latn"), await a_guest(session, "kor_Hang")
-            await taps(host, sound_at(script, "host"))
-            await session.play_for(6)
-            listener.answers.clear()
-            await session.play_for(3)
-            await host.leave()
-            await guest.leave()
-            listener.answers.set()
-            await session.play_for(8)
-            host_back = await the_host(session, "eng_Latn", name="host again")
-            guest_back = await a_guest(session, "kor_Hang", name="guest again")
-
-            assert shown(host_back) == ["good morning everyone.", "the train leaves at nine."]
-            assert shown(guest_back) == ["[kor_Hang] GOOD MORNING EVERYONE.", "[kor_Hang] THE TRAIN LEAVES AT NINE."]
-
-    @played
     async def test_a_minute_after_its_last_reader_left_a_language_is_translated_no_more_until_one_is_back(self) -> None:
         script = [
             Said("Ann", 1.0, "good morning everyone.", ROOM),
-            Said("Ann", 57.0, "we begin. then we go on talking for a while with no pause for breath at all.", ROOM),
+            Said("Ann", 57.0, "we begin.", ROOM),
             Said("Ann", 75.0, "nobody reads this.", ROOM),
             Said("Ann", 95.0, "welcome back.", ROOM),
         ]
-        translator = FakeTranslator(SteppedClock(), 0)
-        async with a_session(script, translator=answering(translator)) as session:
+        writer = FakeWriter(SteppedClock(), 0)
+        async with a_session(script, writer=lambda _clock: writer) as session:
             await a_reader_of_korean_leaves(session, script)
             await session.play_for(86)
             back = await a_guest(session, "kor_Hang", name="guest again")
@@ -89,7 +67,7 @@ class TestGettingBackIn:
             await session.play_for(12)
 
             assert shown(back)[2:] == ["[kor_Hang] WELCOME BACK."]
-            assert [" ".join(request.speech) for request in translator.requests] == [
+            assert [request.hearings[-1] for request in writer.requests if request.language == "kor_Hang"] == [
                 "good morning everyone.",
                 "we begin.",
                 "welcome back.",

@@ -28,8 +28,8 @@ from voicewell.front_desk.faked import FakedVoicewell, Line
 from voicewell.front_desk.groups import Group
 from voicewell.front_desk.main import PHONE_PAGE, assembled
 from voicewell.session import Outside, Session, shipped_config
-from voicewell.session.phones.captions.writer.fake import FakeWriter
 from voicewell.session.hearing.listener.fake import FakeListener, Said
+from voicewell.session.phones.captions.writer.fake import FakeWriter
 from voicewell.shared.clock import Clock
 from voicewell.shared.clock.adapter import SystemClock
 from voicewell.shared.desk_link import EnrolledVoice, KeepVoice, SessionOrder, VoiceId

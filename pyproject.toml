@@ -32,10 +32,7 @@ session = [
     "uvicorn==0.54.0",
     "websockets==17.4",
     "transformers==5.24.1",
-    "regex==2026.11.25",
-    "pyctcdecode==0.5.0",
     "numpy==2.5.5",
-    "fasttext-turbo==0.1.1",
     "httpx2==2.16.2",
 ]
 dev = [
@@ -46,7 +43,6 @@ dev = [
     "nodejs-wheel==24.19.0",
     "scipy-stubs==1.18.1.1",
     "boto3-stubs[s3]==1.44.13",
-    "types-regex==2026.11.25.20261127",
     "shellcheck-py==0.11.0.1",
     "pillow==13.0.0",
     "vulture==2.16",
@@ -60,30 +56,16 @@ torch-cuda = [
     "torchaudio==2.8.0",
 ]
 benchmark = [
-    "numpy==2.5.5",
-    "scipy==1.18.1",
-    "pyroomacoustics==0.10.1",
     "soundfile==0.14.0",
-    "boto3==1.44.13",
-    "meeteval==0.4.3",
-    "chime-utils",
-    "sentencepiece==0.2.3",
-    "protobuf==7.37.0",
 ]
 
 [tool.uv]
 default-groups = ["front-desk", "session", "torch-cpu", "dev", "benchmark"]
 conflicts = [[{ group = "torch-cpu" }, { group = "torch-cuda" }]]
-override-dependencies = ["numpy==2.5.5", "hypothesis; sys_platform == 'never'"]
 environments = [
     "sys_platform == 'darwin' and platform_machine == 'arm64'",
     "sys_platform == 'linux' and platform_machine == 'x86_64'",
 ]
-
-[[tool.uv.dependency-metadata]]
-name = "chime-utils"
-version = "0.0.1"
-requires-dist = ["regex", "more-itertools", "jiwer", "lhotse"]
 
 [[tool.uv.index]]
 name = "pytorch-cu128"
@@ -96,7 +78,6 @@ url = "https://download.pytorch.org/whl/cpu"
 explicit = true
 
 [tool.uv.sources]
-chime-utils = { git = "https://github.com/chimechallenge/chime-utils", rev = "152882404f572d40769ef02bf91c5a9a9cfc9c78" }
 torch = [
     { index = "pytorch-cu128", marker = "sys_platform == 'linux'", group = "torch-cuda" },
     { index = "pytorch-cpu", marker = "sys_platform == 'linux'", group = "torch-cpu" },
@@ -118,9 +99,9 @@ addopts = ["--strict-markers", "-p", "no:cacheprovider", "-p", "run_of_tests"]
 [tool.voicewell.seams]
 interfaces = [
     "voicewell.*",
-    "voicewell.test_benchmark.owner",
     "voicewell.test_front_desk.evening",
     "voicewell.test_session.playing",
+    "voicewell.test_session.played_table",
     "voicewell.front_desk.*",
     "voicewell.session.*",
     "voicewell.shared.*",
@@ -129,12 +110,6 @@ interfaces = [
     "voicewell.front_desk.website.asks",
     "voicewell.session.phones.messages",
     "voicewell.shared.desk_link.*",
-    "voicewell.benchmark.machine",
-    "voicewell.benchmark.run",
-    "voicewell.benchmark.test_set",
-    "voicewell.benchmark.stored_outputs.on_the_gpu",
-    "voicewell.session.hearing.build",
     "voicewell.**.adapter",
     "voicewell.**.fake",
-    "voicewell.shared.clock.stepped",
 ]

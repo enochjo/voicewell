@@ -10,10 +10,9 @@ import pytest
 import websockets
 
 from voicewell.faked_voicewell.web import listens, port_of, serving
-from voicewell.played_table import an_order
-from voicewell.session import as_shipped, main
-from voicewell.session.bubbles.punctuator.fake import FakePunctuator
+from voicewell.session import main
 from voicewell.session.hearing.listener.fake import FakeListener, Said
+from voicewell.session.phones.captions.writer.fake import FakeWriter
 from voicewell.session.phones.messages import (
     AUDIO_PATH,
     NOT_LET_IN,
@@ -27,9 +26,10 @@ from voicewell.session.phones.messages import (
     TappedToRecord,
     ToPhone,
 )
-from voicewell.shared.clock.stepped import SteppedClock
+from voicewell.shared.clock.fake import SteppedClock
 from voicewell.shared.desk_link import SessionOrder
 from voicewell.shared.wire import read_exactly, written
+from voicewell.test_session.played_table import an_order
 from voicewell.test_session.playing import ROOM, Desk, played
 
 
@@ -56,7 +56,7 @@ class TestTheProgramOnItsGpu:
             await asyncio.wait_for(first.wait_closed(), 10)
 
             for phone in (host, guest):
-                assert await asyncio.wait_for(first_words(phone.text), 30) == ("Shall", "we", "start")
+                assert await asyncio.wait_for(first_words(phone.text), 30) == ("shall", "we", "start")
 
             await host.text.send(written(EndSession()))
             for phone in (host, guest):
@@ -85,7 +85,7 @@ class PhoneOverTheWeb:
 
 @asynccontextmanager
 async def the_program(desk: Desk) -> AsyncGenerator[Program, None]:
-    listener = FakeListener([Said("Ann", 5.0, "shall we start", ROOM)], ("the Listener's fake",))
+    listener = FakeListener([Said("Ann", 5.0, "shall we start", ROOM)])
     listening, port = listens(0), await a_free_port()
     order = dataclasses.replace(
         an_order(SteppedClock()),
@@ -93,7 +93,7 @@ async def the_program(desk: Desk) -> AsyncGenerator[Program, None]:
         end_by=FAR_OFF,
     )
     async with serving(desk.web, listening), asyncio.TaskGroup() as running:
-        session = main.serve(order, as_shipped(), listener, punctuator=FakePunctuator(["Shall we start"]), port=port)
+        session = main.serve(order, listener, FakeWriter(SteppedClock(), 0), port=port)
         program = running.create_task(session)
         await desk.called.wait()
         yield Program(f"ws://127.0.0.1:{port}", order, program)
@@ -147,6 +147,6 @@ async def until_told[Told: ToPhone](text: websockets.ClientConnection, kind: typ
 
 
 async def first_words(text: websockets.ClientConnection) -> tuple[str, ...]:
-    while (bubble := await until_told(text, Bubble)).partial or not bubble.voice:
+    while not (bubble := await until_told(text, Bubble)).final:
         pass
     return bubble.final

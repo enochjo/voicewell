@@ -5,7 +5,10 @@ from collections.abc import AsyncGenerator, Callable, Coroutine
 from starlette.applications import Starlette
 
 from voicewell.gpus import ENDS_ITSELF_AFTER
-from voicewell.played_table.phone import (
+from voicewell.session import Outside, Session, shipped_config
+from voicewell.shared.clock.fake import SteppedClock
+from voicewell.shared.desk_link import GuestKey, HostKey, SessionOrder
+from voicewell.test_session.played_table.phone import (
     IN_STEP,
     MIC_RATE,
     Mic,
@@ -13,11 +16,7 @@ from voicewell.played_table.phone import (
     Phone,
     Received,
     SimulatedPhone,
-    follow_bubbles,
 )
-from voicewell.session import Outside, Session, shipped_config
-from voicewell.shared.clock.stepped import SteppedClock
-from voicewell.shared.desk_link import GuestKey, HostKey, SessionOrder
 
 __all__ = [
     "IN_STEP",
@@ -29,7 +28,6 @@ __all__ = [
     "SimulatedPhone",
     "Table",
     "an_order",
-    "follow_bubbles",
     "table",
 ]
 
