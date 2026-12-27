@@ -31,7 +31,7 @@ id: changeable.on-the-page
 language: Tsx
 severity: error
 message: Whoever is given this can change it for everyone else. Write readonly, ReadonlyMap, ReadonlySet or Readonly<Record>
-files: ["phone_page/**", "src/voicewell/benchmark/viewer/page/**"]
+files: ["phone_page/**"]
 rule:
   any:
     - { kind: property_signature, not: { has: { regex: ^readonly$ } } }

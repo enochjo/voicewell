@@ -45,6 +45,8 @@ class TurnEntries:
     long_seconds: float = field(metadata=_over(0.0))
     pause_seconds_when_long: float = field(metadata=_over(0.0))
     longest_seconds: float = field(metadata=_between(1.0, most=30.0))
+    carries_on_within_seconds: float = field(metadata=_at_least(0.0))
+    carries_on_until_seconds: float = field(metadata=_at_least(0.0))
     shown_after_seconds: float = field(metadata=_at_least(0.0))
     clearer_by_decibels: float = field(metadata=_at_least(0.0))
     heard_already: float = field(metadata=_between(0.0, most=1.0))

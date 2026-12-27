@@ -52,7 +52,7 @@ _REPLACES_THE_SHELL = re.compile(
     r"(?:\w+=\S*\s+)*\bexec\s+(?!\s|&?[0-9]*[<>]|\{\w+\}[<>])"
 )
 _KEEPS_EMAILS_OUT_OF_THE_LOG = frozenset({"desk"})
-_RUN_BY_OTHER_PROGRAMS = frozenset({"build-phone-page", "build-viewer", "what-changed"})
+_RUN_BY_OTHER_PROGRAMS = frozenset({"build-phone-page", "what-changed"})
 _MOST_LINES, _MOST_LINES_OF_A_TEST = 400, 600
 _MOST_WORDS_OF_A_RECORD = 250
 _NEVER_RUN = re.compile(r"\.test\.tsx$|\.spec\.\w+$|_test\.py$")

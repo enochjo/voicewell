@@ -1,9 +1,0 @@
-id: pointers.followed-by-hand
-language: Tsx
-severity: error
-message: This follows the pointer by itself, and could go on after the browser cancels it. Follow a drag with useDrag
-files: ["src/voicewell/benchmark/viewer/page/**"]
-ignores: ["src/voicewell/benchmark/viewer/page/hooks/use_drag.ts"]
-rule:
-  any: [{ kind: property_identifier }, { kind: string_fragment }]
-  regex: ^(onPointerMove|onpointermove|pointermove)$

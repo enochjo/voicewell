@@ -45,7 +45,7 @@ class Captions:
     def heard(self, turn: Turn) -> None:
         self._turns[turn.id] = turn
         for language in self._read:
-            self._put(language, _on_its_way(turn))
+            self._put(language, _on_its_way(turn, self._in[language].bubbles.get(turn.id)))
             if turn.settled:
                 writing = started(self._write(language, turn))
                 self._writing.add(writing)
@@ -101,22 +101,24 @@ class Captions:
         )
 
     def _answered(self, language: str, turn: Turn, written: Written | None) -> None:
-        its = self._in.get(language)
-        if its is None or (shown := its.bubbles.get(turn.id)) is None:
+        its, now = self._in.get(language), self._turns.get(turn.id, turn)
+        shown = None if its is None else its.bubbles.get(turn.id)
+        heard_again = now.settled and now.hearings != turn.hearings
+        if its is None or shown is None or heard_again:
             return
         if written is None:
             self._put(language, _not_written(shown))
         elif written.caption:
             its.meant[turn.id] = written.english
-            as_heard = _alike(written.caption, hearing=turn.hearings[-1]) >= self._entries.as_heard_likeness
+            heard = now.hearings[-1]
+            as_heard = now.settled and _alike(written.caption, hearing=heard) >= self._entries.as_heard_likeness
             self._put(
                 language,
                 replace(
                     shown,
                     final=tuple(written.caption.split()),
-                    partial=(),
-                    heard=() if as_heard else tuple(turn.hearings[-1].split()),
-                    speaking=False,
+                    heard=() if as_heard else tuple(heard.split()),
+                    speaking=not now.settled,
                     not_translated=False,
                 ),
             )
@@ -135,9 +137,10 @@ class _InALanguage:
         self.meant: dict[int, str] = {}
 
 
-def _on_its_way(turn: Turn) -> Bubble:
+def _on_its_way(turn: Turn, shown: Bubble | None) -> Bubble:
     heard = tuple(turn.hearings[-1].split())
-    return Bubble(turn.id, turn.voice, (), (), heard, speaking=True, not_translated=False)
+    written = () if shown is None else shown.final
+    return Bubble(turn.id, turn.voice, written, (), heard, speaking=True, not_translated=False)
 
 
 def _not_written(bubble: Bubble) -> Bubble:

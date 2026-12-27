@@ -53,7 +53,7 @@ id: views.sealed
 language: Tsx
 severity: error
 message: Only core/ opens the page, so nothing else can lean on its private state. Ask a function of core/ whose name says Shown
-files: ["phone_page/**", "src/voicewell/benchmark/viewer/**"]
+files: ["phone_page/**"]
 ignores: ["phone_page/page/src/core/**"]
 rule:
   kind: import_specifier

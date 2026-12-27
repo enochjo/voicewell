@@ -10,7 +10,7 @@ from pathlib import Path
 import pytest
 from checkout import ROOT, kept_files
 
-from lint.between_files import PAGE, VIEWER
+from lint.between_files import PAGE
 
 _MOCKED = 'import { vi } from "vitest";\n\nexport const planted = vi;\n'
 _PLACE = re.compile(r"^[\w-]+: (?:::\w+ .*?\bfile=)?([\w./-]+\.\w+)[:(,]", re.MULTILINE)
@@ -22,8 +22,6 @@ _PLANTED: Mapping[str, tuple[str, str]] = {
         for folder in (
             "phone_page",
             *(f"{PAGE}/{name}" for name in ("account", "core", "look", "parts", "session", "start", "world")),
-            "src/voicewell/benchmark/viewer",
-            VIEWER,
         )
     },
     f"{PAGE}/start/planted_icon.ts": ('export { Gear } from "@phosphor-icons/react";\n', "Take icons from"),

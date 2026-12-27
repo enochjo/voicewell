@@ -278,12 +278,10 @@ class TestBeingRecognised:
             assert who_said(guest) == [
                 ("Ann", "good morning"),
                 ("Voice 2", "morning to you and now I will talk a long while about the weather and the news"),
-                ("Ann", "yes"),
-                ("Ann", "right"),
-                ("Ann", "so the plan for today is simple"),
+                ("Ann", "yes right so the plan for today is simple"),
                 ("Voice 2", "fine by me"),
                 ("Ann", "well"),
-                ("Ann", "that is all for now"),
+                ("Ann", "well that is all for now"),
             ]
             assert all(len(names) == 1 for names in names_shown.values())
 

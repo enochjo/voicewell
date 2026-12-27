@@ -71,7 +71,7 @@ class Hearing:
         self._started = clock.now()
         self._phones: dict[str, _Phone] = {}
         self._ear = Ear(entries.clearer_by_decibels)
-        self._counted: list[_Span] = []
+        self._counted: dict[int, _Span] = {}
         self._numbers: dict[tuple[str, int], int] = {}
         self._turns = 0
         self._to_settle: list[Stretch] = []
@@ -161,17 +161,15 @@ class Hearing:
 
     def _end(self, phone: "_Phone", talk: Talk) -> None:
         turn = self._number(phone, talk)
-        del self._numbers[phone.name, talk.first]
-        span = phone.when(talk)
-        if self._already_heard(span):
+        if self._already_heard(turn, phone.when(talk)):
             self._take(TurnGone(turn))
             return
-        self._counted.append(span)
+        self._counted[turn] = phone.when(talk)
         self._to_settle.append(phone.stretch(talk, turn))
         self._ended_some.set()
 
-    def _already_heard(self, span: _Span) -> bool:
-        heard = sum(span.shared_with(other) for other in self._counted)
+    def _already_heard(self, turn: int, span: _Span) -> bool:
+        heard = sum(span.shared_with(other) for counted, other in self._counted.items() if counted != turn)
         return heard > self._entries.heard_already * (span.to - span.since)
 
     def _number(self, phone: "_Phone", talk: Talk) -> int:
@@ -184,7 +182,8 @@ class Hearing:
         talks = [
             talk
             for talk in ear.turns.open
-            if ear.seconds(talk) >= self._entries.shown_after_seconds and not self._already_heard(ear.when(talk))
+            if ear.seconds(talk) >= self._entries.shown_after_seconds
+            and not self._already_heard(self._number(ear, talk), ear.when(talk))
         ]
         if not talks:
             return
@@ -247,7 +246,7 @@ class _Phone:
 
     @property
     def needed_from(self) -> int:
-        first = min([self._next_frame, *(talk.first for talk in self.turns.open)]) * self._frame
+        first = min([self._next_frame, *(talk.first for talk in self.turns.unfinished)]) * self._frame
         return max(0, first - 2 * _AROUND_A_TURN)
 
     def seconds(self, talk: Talk) -> float:

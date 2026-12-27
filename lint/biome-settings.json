@@ -184,16 +184,6 @@
       "plugins": ["./lint/plugins/edge_to_edge.grit"]
     },
     {
-      "includes": ["**/benchmark/viewer/page/**"],
-      "linter": {
-        "rules": {
-          "style": {
-            "noMagicNumbers": "error"
-          }
-        }
-      }
-    },
-    {
       "includes": ["**/phone_page/page/src/**", "!**/phone_page/page/src/session/start_up.tsx"],
       "linter": {
         "rules": {

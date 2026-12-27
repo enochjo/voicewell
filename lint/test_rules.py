@@ -8,11 +8,9 @@ from checkout import ROOT
 
 from lint.between_files import (
     PAGE,
-    VIEWER,
     addresses_kept_twice,
     clashes,
     lines_kept_twice,
-    past_the_door,
     same_names_in_a_folder,
 )
 from lint.database_waits import waits
@@ -24,7 +22,7 @@ _ID = re.compile(r"^id: (.+)$", re.MULTILINE)
 _PORT = "class Bank(Protocol):\n    def pay(self) -> None: ..."
 _FAKE = "class FakeBank:\n    def pay(self) -> None: ..."
 _USED = "from bank import Bank\nfrom bank.fake import FakeBank"
-_LONG_LINE = "vite build --config vite.viewer.config.ts --logLevel warn"
+_LONG_LINE = "vite build --config vite.config.ts --logLevel warn --clearScreen"
 
 
 def _rules(said: Iterable[str]) -> list[str]:
@@ -163,12 +161,6 @@ def test_a_rule_between_the_pages_files_refuses_its_breach(rule: str, files: Map
 )
 def test_a_rule_between_the_pages_files_lets_the_nearest_right_code_be(files: Mapping[str, str]) -> None:
     assert _rules(clashes(_placed({f"{PAGE}/{path}": body for path, body in files.items()}))) == []
-
-
-@pytest.mark.parametrize(("rules", "file"), [(["folders"], "core/place"), ([], "shown_elsewhere")])
-def test_the_viewer_draws_the_page_through_its_one_door(rules: Sequence[str], file: str) -> None:
-    viewer = {f"{VIEWER}/a.tsx": f'import {{ a }} from "../../../../../{PAGE}/{file}";'}
-    assert _rules(past_the_door(_placed(viewer))) == rules
 
 
 @pytest.mark.parametrize(
