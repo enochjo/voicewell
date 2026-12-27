@@ -13,6 +13,8 @@ from voicewell.shared.tasks import started
 def listens(port: int) -> list[socket.socket]:
     try:
         first = socket.create_server(("127.0.0.1", port))
+        if not socket.has_dualstack_ipv6():
+            return [first]
         return [first, socket.create_server(("::1", first.getsockname()[1]), family=socket.AF_INET6)]
     except OSError as error:
         if error.errno != errno.EADDRINUSE:
