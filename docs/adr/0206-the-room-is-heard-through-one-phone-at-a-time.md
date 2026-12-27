@@ -2,7 +2,7 @@
 
 A session listens through the Ear, the Phone on which speech stands out most from the quiet over the last 15 seconds. It changes only for one that is 4 dB clearer, or when the Ear falls silent or falls behind. So people may move, mute, leave, or have no phone at all.
 
-The Ear decides which turns there are. Once one ends, its words are heard through the Phone on which it stood out most, often one nearer the speaker. In four rooms that halved the live pass's errors in Korean and made none meaningfully worse.
+The Ear decides which turns there are (ADR 211 says how each is then heard).
 
 Every Phone has its own Diarizer. A turn that ends on another Phone counts only if the turns other Phones heard cover less than a fifth of it, so a remark only that Phone heard still shows.
 

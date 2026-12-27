@@ -128,7 +128,7 @@ The one **Phone** a session listens through at a moment: the one that hears spee
 _Avoid_: Main phone, primary
 
 **Hearing**:
-What one speech model wrote down of a **Turn**. A settled **Turn** has two.
+What one speech model wrote down of a **Turn** through one **Phone**. A settled **Turn** has two for each **Phone** it was heard through.
 
 **Turn**:
 A stretch in which one person talks. A pause settles it, and it reopens if they carry on soon after.
