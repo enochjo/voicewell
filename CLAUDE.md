@@ -2,10 +2,6 @@
 
 - Work here. Send long, well-defined subagent tasks that don't need this Mac to the cloud with `scripts/cloud <brief file>`, in the background.
 
-## Linting
-
-- Run `scripts/lint` as you work, not only before a push. It takes seconds, and each line says how to mend what it found.
-
 ## Testing
 
 - Test only what your change needs, with `scripts/test <name>…`.
