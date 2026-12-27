@@ -23,10 +23,14 @@ class Clearness:
 
     @property
     def decibels(self) -> float:
-        if not len(self._loudness):
-            return 0.0
-        quiet, loud = self._loudness.quantile(torch.tensor([0.1, 0.9])).clamp(min=_QUIETEST).log10().tolist()
-        return 20 * float(loud - quiet)
+        return self._above_the_quiet(self._loudness.quantile(0.9)) if len(self._loudness) else 0.0
+
+    def of(self, samples: torch.Tensor) -> float:
+        return self._above_the_quiet(samples.square().mean().sqrt()) if len(self._loudness) else 0.0
+
+    def _above_the_quiet(self, loudness: torch.Tensor) -> float:
+        quiet = self._loudness.quantile(0.1).clamp(min=_QUIETEST)
+        return 20 * float((loudness.clamp(min=_QUIETEST) / quiet).log10())
 
 
 class Ear:

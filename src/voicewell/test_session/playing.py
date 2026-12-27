@@ -3,6 +3,7 @@ import dataclasses
 import functools
 from collections.abc import AsyncGenerator, Callable, Coroutine, Mapping, Sequence
 from contextlib import AbstractAsyncContextManager, asynccontextmanager
+from dataclasses import dataclass
 from typing import override
 
 import httpx2
@@ -76,6 +77,19 @@ async def a_guest(
 
 async def taps(phone: Phone, hears: Mic) -> None:
     await phone.tap(hears, phone.now)
+
+
+@dataclass(frozen=True)
+class Two:
+    host: Phone
+    guest: Phone
+
+
+async def heard_by_two(session: Table, script: Sequence[Said], *, hiss: float = 0.0) -> Two:
+    host, guest = await the_host(session), await a_guest(session)
+    await taps(host, sound_at(script, "host"))
+    await taps(guest, sound_at(script, "guest", background=hiss))
+    return Two(host, guest)
 
 
 def shown(phone: Phone) -> list[str]:

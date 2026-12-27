@@ -13,6 +13,8 @@ from voicewell.shared.tasks import first_done, started
 
 __all__ = ["Captions", "Show", "Turn"]
 
+_NOT_SURE = "(?)"
+
 type Show = Callable[[str, Bubble | BubbleGone | Corrected], None]
 
 
@@ -131,7 +133,7 @@ class Captions:
                 language,
                 replace(
                     shown,
-                    final=tuple(written.caption.split()),
+                    final=(*written.caption.split(), *self._doubt(turn)),
                     heard=() if as_heard else tuple(heard.split()),
                     speaking=not now.settled,
                     not_translated=False,
@@ -140,6 +142,10 @@ class Captions:
         else:
             del its.bubbles[turn.id]
             self._show(language, BubbleGone(turn.id))
+
+    def _doubt(self, turn: Turn) -> tuple[str, ...]:
+        is_sure = _alike(turn.hearings[0], hearing=turn.hearings[-1]) >= self._entries.sure_likeness
+        return () if is_sure else (_NOT_SURE,)
 
     def _put(self, language: str, bubble: Bubble) -> None:
         self._in[language].bubbles[bubble.id] = bubble

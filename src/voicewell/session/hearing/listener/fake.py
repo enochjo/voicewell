@@ -2,7 +2,7 @@ import functools
 import math
 import zlib
 from collections.abc import Callable, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 import numpy as np
 import numpy.typing as npt
@@ -27,6 +27,7 @@ class Said:
     at: float
     words: str
     heard_by: Mapping[str, float] | float
+    misheard_as: str | None = None
 
     @property
     def end(self) -> float:
@@ -100,7 +101,12 @@ class FakeListener:
         return [Heard((self._words(stretch),), self._voiceprint(stretch)) for stretch in stretches]
 
     async def settled(self, stretches: Sequence[Stretch]) -> list[Heard]:
-        return await self.live(stretches)
+        misheard = {said.words: said.misheard_as for said in self._script if said.misheard_as is not None}
+        return [
+            replace(heard, hearings=(misheard.get(words, words), words))
+            for heard in await self.live(stretches)
+            for words in heard.hearings
+        ]
 
     def _lines(self, phone: str) -> list[Said]:
         return [said for said in self._script if said.loudness(phone)]

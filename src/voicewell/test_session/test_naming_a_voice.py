@@ -269,7 +269,7 @@ class TestBeingRecognised:
             Said(
                 "Bob", 3.5, "morning to you and now I will talk a long while about the weather and the news", near_bob
             ),
-            Said("Ann", 14.5, "yes", only_far),
+            Said("Ann", 14.5, "yes", near_ann),
             Said("Ann", 16.5, "right", near_ann),
             Said("Ann", 18.5, "so the plan for today is simple", near_ann),
             Said("Bob", 23.5, "fine by me", near_bob),

@@ -14,6 +14,7 @@ from voicewell.test_session.playing import (
     a_guest,
     a_session,
     all_words,
+    heard_by_two,
     played,
     shown,
     taps,
@@ -21,7 +22,7 @@ from voicewell.test_session.playing import (
     who_said,
 )
 
-SOUND_KEPT_WHILE_NOBODY_TALKS_BYTES = 500_000
+SOUND_KEPT_WHILE_NOBODY_TALKS_BYTES = 2_000_000
 
 
 def muted(_first: int, moments: npt.NDArray[np.float64]) -> npt.NDArray[np.int16]:
@@ -126,27 +127,36 @@ class TestSpeaking:
     async def test_who_talks_over_another_leaves_both_with_a_caption(self, bobs: Said) -> None:
         script = [Said("Ann", 1.0, "we will meet in the hall", ROOM), bobs]
         async with a_session(script) as session:
-            host, guest = await the_host(session), await a_guest(session)
-            await taps(host, sound_at(script, "host"))
-            await taps(guest, sound_at(script, "guest"))
+            two = await heard_by_two(session, script)
             await session.play_for(12)
 
-            assert len(host.screen.bubbles) == len({"Ann", "Bob"})
-            assert not any(bubble.speaking for bubble in host.screen.bubbles)
+            assert len(two.host.screen.bubbles) == len({"Ann", "Bob"})
+            assert not any(bubble.speaking for bubble in two.host.screen.bubbles)
 
     @played
     async def test_a_sentence_whose_phone_loses_its_signal_halfway_shows_once_through_another(self) -> None:
         words = "we will all meet in the big hall tomorrow at nine for the whole morning"
         script = [Said("Ann", 4.0, words, {"host": 0.1, "guest": 0.1})]
         async with a_session(script) as session:
-            host, guest = await the_host(session), await a_guest(session)
-            await taps(host, sound_at(script, "host"))
-            await taps(guest, sound_at(script, "guest", background=0.001))
+            two = await heard_by_two(session, script, hiss=0.001)
             await session.play_for(7)
-            await host.lose_signal()
+            await two.host.lose_signal()
             await session.play_for(12)
 
-            assert shown(guest) == [words]
+            assert shown(two.guest) == [words]
+
+    @played
+    async def test_a_turn_is_heard_through_the_phone_nearest_to_who_spoke_it(self) -> None:
+        near_the_guest = {"host": 0.009, "guest": 0.1}
+        script = [
+            Said("Ann", 1.0, "we will meet in the hall", ROOM),
+            Said("Bob", 7.0, "not until nine", near_the_guest),
+        ]
+        async with a_session(script) as session:
+            two = await heard_by_two(session, script, hiss=0.001)
+            await session.play_for(14)
+
+            assert shown(two.host) == ["we will meet in the hall", "not until nine"]
 
     @played
     async def test_a_phone_that_misses_the_end_of_what_another_hears_adds_nothing_of_its_own(self) -> None:
@@ -155,12 +165,10 @@ class TestSpeaking:
             Said("Ann", 4.0, "tomorrow at nine for the whole morning", {"host": 0.1}),
         ]
         async with a_session(script) as session:
-            host, guest = await the_host(session), await a_guest(session)
-            await taps(host, sound_at(script, "host"))
-            await taps(guest, sound_at(script, "guest", background=0.01))
+            two = await heard_by_two(session, script, hiss=0.01)
             await session.play_for(14)
 
-            assert shown(host) == ["we will meet in the hall tomorrow at nine for the whole morning"]
+            assert shown(two.host) == ["we will meet in the hall tomorrow at nine for the whole morning"]
 
     @played
     async def test_who_carries_on_after_a_pause_is_read_at_the_pause_and_then_as_one_with_what_follows(self) -> None:
@@ -275,19 +283,17 @@ class TestSpeaking:
             Said("Ben", 13.0, "is that all.", only_the_guest),
         ]
         async with a_session(script) as session:
-            host, guest = await the_host(session), await a_guest(session)
-            await taps(host, sound_at(script, "host"))
-            await taps(guest, sound_at(script, "guest"))
+            two = await heard_by_two(session, script)
             await session.play_for(6)
-            await guest.lose_signal()
+            await two.guest.lose_signal()
             await session.play_for(20)
 
-            assert shown(host) == ["good morning everyone.", "we begin with the hall."]
+            assert shown(two.host) == ["good morning everyone.", "we begin with the hall."]
 
-            await guest.regain_signal()
+            await two.guest.regain_signal()
             await session.play_for(4)
 
-            assert shown(host) == [
+            assert shown(two.host) == [
                 "good morning everyone.",
                 "we begin with the hall.",
                 "is that all.",

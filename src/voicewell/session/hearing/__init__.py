@@ -20,6 +20,7 @@ log = logging.getLogger(__name__)
 
 _AROUND_A_TURN = RATE // 5
 _KEEPS_UP_WITHIN_SECONDS = 1.5
+_KEPT_FOR_OTHER_PHONES = 18 * RATE
 _SILENCE_AFTER_THE_LAST_WORD = 3.0
 
 
@@ -170,8 +171,14 @@ class Hearing:
             self._take(TurnGone(turn))
             return
         self._counted[turn] = phone.when(talk)
-        self._to_settle.append(phone.stretch(talk, turn))
+        self._to_settle.append(self._through_the_nearest(phone.stretch(talk, turn)))
         self._ended_some.set()
+
+    def _through_the_nearest(self, stretch: Stretch) -> Stretch:
+        others = [phone for phone in self._phones.values() if phone.name != stretch.phone and phone.sound.end]
+        heard = [stretch, *(phone.also_heard(stretch) for phone in others)]
+        whole = [each for each in heard if len(each.samples) == len(stretch.samples)]
+        return max(whole, key=lambda each: self._phones[each.phone].clearness.of(each.samples))
 
     def _already_heard(self, span: _Span, still_heard: Sequence[_Span]) -> bool:
         elsewhere = [other for other in (*self._counted.values(), *still_heard) if other.phone != span.phone]
@@ -262,7 +269,7 @@ class _Phone:
     @property
     def needed_from(self) -> int:
         first = min([self._next_frame, *(talk.first for talk in self.turns.unfinished)]) * self._frame
-        return max(0, first - 2 * _AROUND_A_TURN)
+        return max(0, min(first, self.sound.end - _KEPT_FOR_OTHER_PHONES) - 2 * _AROUND_A_TURN)
 
     @property
     def talking(self) -> Sequence[_Span]:
@@ -278,3 +285,7 @@ class _Phone:
         start = max(0, talk.first * self._frame - _AROUND_A_TURN)
         samples = self.sound.between(start, end=talk.last * self._frame + _AROUND_A_TURN)
         return Stretch(turn, self.name, samples, self.sound.time(start))
+
+    def also_heard(self, stretch: Stretch) -> Stretch:
+        start = self.sound.place(stretch.starts_at)
+        return replace(stretch, phone=self.name, samples=self.sound.between(start, end=start + len(stretch.samples)))

@@ -137,6 +137,19 @@ class TestReading:
             assert (told.input_tokens, told.output_tokens) == (4000, 264)
 
     @played
+    async def test_a_caption_is_marked_unsure_where_the_two_hearings_of_a_turn_disagree(self) -> None:
+        script = [
+            Said("Ann", 1.0, "twelve bags are left", ROOM, "noise owl back"),
+            Said("Ann", 9.0, "we need more", ROOM),
+        ]
+        async with a_session(script) as session:
+            host = await the_host(session, "eng_Latn")
+            await taps(host, sound_at(script, "host"))
+            await session.play_for(16)
+
+            assert shown(host) == ["twelve bags are left (?)", "we need more"]
+
+    @played
     async def test_a_sound_haiku_finds_no_words_in_leaves_no_bubble(self) -> None:
         nothing = haikus_answer("end_turn", caption="", input_tokens=1000, output_tokens=10)
 

@@ -35,6 +35,9 @@ class Sound:
     def time(self, place: int) -> float:
         return self._starts_at + place / RATE
 
+    def place(self, time: float) -> int:
+        return round((time - self._starts_at) * RATE)
+
     def between(self, start: int, *, end: int) -> torch.Tensor:
         return self._kept[max(0, start - self._kept_from) : max(0, end - self._kept_from)]
 

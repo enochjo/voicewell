@@ -67,6 +67,7 @@ class CaptionEntries:
     turns_before: int = field(metadata=_between(0, most=1000))
     time_limit_seconds: float = field(metadata=_over(0.0))
     as_heard_likeness: float = field(metadata=_between(0.0, most=1.0))
+    sure_likeness: float = field(metadata=_between(0.0, most=1.0))
     instructions: str
 
 
