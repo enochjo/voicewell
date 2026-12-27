@@ -1,6 +1,6 @@
 # Coding standards
 
-**Words.** A **module** hides a job behind its **interface**, which is all a caller must know to use it. A **port** is the interface to one outside system, such as Stripe or the clock. Its **adapter** reaches the real system, its **fake** stands in for it in tests, and its **Replay** answers from what the real one once said, for the Benchmark. A **program** is a whole with an interface of its own, such as the Front desk, a session, the Benchmark, a JS package, a command or a script; the modules inside one aren't programs. Product concepts use the words of `GLOSSARY.md`.
+**Words.** A **module** hides a job behind its **interface**, which is all a caller must know to use it. A **port** is the interface to one outside system, such as Stripe or the clock. Its **adapter** reaches the real system, and its **fake** stands in for it in tests. A **program** is a whole with an interface of its own, such as the Front desk, a session, the Benchmark, a JS package, a command or a script; the modules inside one aren't programs. Product concepts use the words of `GLOSSARY.md`.
 
 ## Must fix
 
@@ -33,7 +33,7 @@
 **9. Do the same thing the same way.** A reader who has seen one then knows them all. A better way replaces the old one everywhere, or isn't brought in.
 *Breach:* a second way to name, retry, wait or report a failure beside the one the code has.
 
-**10. Hand outside systems in.** A `main` or the Benchmark gives each module its ports, so that a fake or a Replay can take a real system's place. A port has one adapter and at most one fake, beside it in the module that owns it. Fake only what lies outside the program under test.
+**10. Hand outside systems in.** A `main` or the Benchmark gives each module its ports, so that a fake can take a real system's place. A port has one adapter and at most one fake, beside it in the module that owns it. Fake only what lies outside the program under test.
 *Breach:* a module that builds its own adapter, or falls back to the real one; code that asks which adapter it was given.
 
 **11. Decide in a functional core, and act in a thin shell.** On the Phone page, pure code turns messages and taps into what to show and do, and the views only draw it and report taps. Rules in pure code can be read and tested without a browser.
