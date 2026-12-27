@@ -88,6 +88,7 @@ class FakeListener:
         )
         self._script = script
         self._fails_from = fails_from
+        self.settled_through: list[Stretch] = []
 
     def forget(self, phone: str) -> None:
         pass
@@ -101,6 +102,7 @@ class FakeListener:
         return [Heard(self._words(stretch), (), self._voiceprint(stretch)) for stretch in stretches]
 
     async def settled(self, turns: Sequence[Sequence[Stretch]]) -> list[Heard]:
+        self.settled_through += [stretch for turn in turns for stretch in turn]
         misheard = {said.words: said.misheard_as for said in self._script if said.misheard_as is not None}
         nearest = await self.live([turn[-1] for turn in turns])
         return [replace(heard, other_hearings=(misheard.get(heard.words, heard.words),)) for heard in nearest]

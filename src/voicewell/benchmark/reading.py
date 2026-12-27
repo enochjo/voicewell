@@ -2,159 +2,181 @@ import asyncio
 import json
 import statistics
 from collections import Counter
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 
-from voicewell.benchmark import Caption, Played, Screen, Spoken
-from voicewell.session.phones.captions.writer.anthropic import Anthropic
+from voicewell.benchmark import Caption, Played, ShownIn, Spoken
+from voicewell.shared.anthropic import Anthropic, form
 from voicewell.shared.languages import LANGUAGES
 
-_READER = """You read only {language}. Below is everything your phone showed you while people talked in one room: \
-numbered lines, each with who said it. For every line, retell in English what that person said, as literally as you \
-understood it. If a line makes no sense to you, say so."""
-_JUDGE = """You judge strictly and fairly whether a reader of live captions understood what was said. "said" is what \
-was truly said. "told" is what the reader, who saw only the captions, believes was said; it may also hold words from \
-the turn before or after, which you ignore unless they contradict. Grade 2: the reader has the point and every fact \
-that matters. Grade 1: the gist, with a fact wrong or missing. Grade 0: wrong, missing or nonsense. Say why in a few \
-words."""
-_OVERLAPS_SECONDS = 0.4
-_JUDGED_AT_ONCE = 8
-_AT_ONCE = 12
-_EVERY_FACT = 2
+_FRESH_READER = """You read only {language}. Below is everything your phone showed you while people talked in one \
+room: numbered lines, each with who said it. For every line, give the number of the Voice you believe said it, and \
+retell in English what that person said, as literally as you understood it. If a line makes no sense to you, say so."""
+_JUDGE = """You judge strictly and fairly whether someone who read live captions of a conversation understood what \
+was said. "said" is every turn that was truly said. "retold" is every line they read, as they understood it, having \
+seen only the captions. Each has the second it began. For every turn give:
+- lines: the numbers of all the lines that retell the turn or a part of it, even badly. One line may hold several \
+turns, one turn may be spread over several lines, and a line may hold nothing anyone said.
+- why: the reason for your grade, in a few words.
+- grade: 2 if those lines have the point and every fact that matters, 1 if they have the gist with a fact wrong or \
+missing, 0 if they are wrong or nonsense, or there are none."""
+_MOST_TOKENS = 32_000
+_GIST, _EVERY_FACT = 1, 2
+_WORST = 10
+_COLUMNS = (
+    "Room",
+    "Read in",
+    "Said in",
+    "Turns",
+    "Stray captions",
+    "What and by whom",
+    "Every fact",
+    "Gist",
+    "Right person",
+    "Seconds to caption",
+)
+
+
+@dataclass(frozen=True)
+class Line:
+    caption: Caption
+    credited_to: str | None
+    understood: str
 
 
 @dataclass(frozen=True)
 class Reading:
-    room: str
+    read_in: str
     spoken: Spoken
-    reads: str
-    hearings: tuple[str, ...]
-    captions: tuple[str, ...]
-    told: tuple[str, ...]
+    lines: tuple[Line, ...]
+    strays: tuple[Caption, ...]
     right_person: bool
-    waited: float | None
     grade: int
     why: str
+
+    @property
+    def right(self) -> bool:
+        return self.right_person and self.grade == _EVERY_FACT
+
+    @property
+    def waited(self) -> float | None:
+        shown_at = max((line.caption.shown_at for line in self.lines), default=None)
+        return None if shown_at is None else shown_at - self.spoken.end
 
 
 @dataclass(frozen=True)
-class _Grade:
-    grade: int
-    why: str
+class Read:
+    room: str
+    readings: tuple[Reading, ...]
 
 
-async def read(rooms: Sequence[Played], haiku: Anthropic) -> list[Reading]:
-    asking = _Asking(haiku)
-    readings = await asyncio.gather(
-        *(_read_in(asking, played, screen) for played in rooms for screen in played.screens)
-    )
-    return [each for some in readings for each in some]
+async def read(played: Played, haiku: Anthropic) -> Read:
+    readings = await asyncio.gather(*(_read_in(haiku, played.spoken, shown) for shown in played.shown))
+    return Read(played.room, tuple(each for some in readings for each in some))
 
 
-class _Asking:
-    def __init__(self, haiku: Anthropic) -> None:
-        self._haiku = haiku
-        self._room = asyncio.Semaphore(_AT_ONCE)
-
-    async def __call__(self, system: str, *, asked: str, item: Mapping[str, object], thinks: bool) -> list[object]:
-        schema = _object(items={"type": "array", "items": item})
-        async with self._room:
-            answered = await self._haiku.asked(
-                {
-                    "model": self._haiku.used.model,
-                    "max_tokens": 16_000,
-                    "thinking": {"type": "adaptive" if thinks else "disabled"},
-                    "system": system,
-                    "messages": [{"role": "user", "content": asked}],
-                    "output_config": {"format": {"type": "json_schema", "schema": schema}},
-                }
+async def _read_in(haiku: Anthropic, spoken: Sequence[Spoken], shown: ShownIn) -> list[Reading]:
+    people = _people(spoken, shown.captions)
+    lines = await _retold(haiku, shown, people)
+    judged = await _judged(haiku, spoken, lines)
+    heard_in = {
+        number: {spoken[turn].person for turn, each in judged.items() if number in each.lines} for number in lines
+    }
+    strays: dict[int, list[Caption]] = {}
+    for number, caption in enumerate(shown.captions, 1):
+        if not heard_in.get(number):
+            beside = max(range(len(spoken)), key=lambda turn: _overlap(spoken[turn], caption))
+            strays.setdefault(beside, []).append(caption)
+    readings = []
+    for turn, said in enumerate(spoken):
+        its = [number for number in lines if number in judged[turn].lines]
+        readings.append(
+            Reading(
+                shown.language,
+                said,
+                tuple(lines[number] for number in its),
+                tuple(strays.get(turn, ())),
+                bool(its)
+                and all(
+                    lines[number].credited_to == said.person and heard_in[number] == {said.person} for number in its
+                ),
+                judged[turn].grade,
+                judged[turn].why,
             )
-        assert answered is not None, "Haiku gave a reader no answer"
-        texts = [block["text"] for block in answered if isinstance(block, dict) and block.get("type") == "text"]
-        items: list[object] = json.loads("".join(texts))["items"]
-        return items
+        )
+    return readings
 
 
-def _object(**properties: object) -> dict[str, object]:
-    return {"type": "object", "properties": properties, "required": list(properties), "additionalProperties": False}
-
-
-async def _read_in(asking: _Asking, played: Played, screen: Screen) -> list[Reading]:
-    language, captions = screen.language, screen.captions
-    lines = "\n".join(f"{number}. Voice {each.voice}: {each.text}" for number, each in enumerate(captions, 1))
-    told: dict[int, str] = {}
-    retold = await asking(
-        _READER.format(language=LANGUAGES[language].english_name),
-        asked=lines,
-        item=_object(line={"type": "integer"}, told={"type": "string"}),
+async def _retold(haiku: Anthropic, shown: ShownIn, people: Mapping[int, str]) -> dict[int, Line]:
+    screen = "\n".join(f"{number}. Voice {each.voice}: {each.text}" for number, each in enumerate(shown.captions, 1))
+    items = await _items(
+        haiku,
+        form(line={"type": "integer"}, voice={"type": "integer"}, understood={"type": "string"}),
+        instructions=_FRESH_READER.format(language=LANGUAGES[shown.language].english_name),
+        given=f"Your phone showed:\n{screen}",
         thinks=False,
     )
-    for each in retold:
+    retold: dict[int, tuple[str | None, str]] = {}
+    for each in items:
         match each:
-            case {"line": int(line), "told": str(what)}:
-                told[line - 1] = what
+            case {"line": int(number), "voice": int(voice), "understood": str(understood)}:
+                retold[number] = people.get(voice), understood
             case _:
                 raise ValueError(f"a reader retold a line as {each}")
-    seen = _seen(played.spoken, captions)
-    grades = await _grades(asking, played.spoken, [[told.get(number, "") for number in each.lines] for each in seen])
-    return [
-        Reading(
-            played.room,
-            spoken,
-            language,
-            tuple(hearing for number in each.lines for hearing in captions[number].hearings),
-            tuple(captions[number].text for number in each.lines),
-            tuple(told.get(number, "") for number in each.lines),
-            each.right_person,
-            max((captions[number].shown_at for number in each.lines), default=None),
-            grade.grade,
-            grade.why,
-        )
-        for spoken, each, grade in zip(played.spoken, seen, grades, strict=True)
-    ]
+    return {
+        number: Line(caption, *retold[number]) for number, caption in enumerate(shown.captions, 1) if number in retold
+    }
 
 
 @dataclass(frozen=True)
-class _Seen:
-    lines: tuple[int, ...]
-    right_person: bool
+class _Judged:
+    lines: Collection[object]
+    grade: int
+    why: str
 
 
-def _seen(spoken: Sequence[Spoken], captions: Sequence[Caption]) -> list[_Seen]:
-    people = _people(spoken, captions)
-    seen = []
-    for said in spoken:
-        together = [number for number, each in enumerate(captions) if _overlap(said, each) > _OVERLAPS_SECONDS]
-        theirs = tuple(number for number in together if people.get(captions[number].voice) == said.person)
-        seen.append(_Seen(theirs or tuple(together), bool(theirs)))
-    return seen
-
-
-async def _grades(asking: _Asking, spoken: Sequence[Spoken], told: Sequence[Sequence[str]]) -> list[_Grade]:
-    items = [
-        {"number": number, "said": each.text, "told": some}
-        for number, (each, some) in enumerate(zip(spoken, told, strict=True))
+async def _judged(haiku: Anthropic, spoken: Sequence[Spoken], lines: Mapping[int, Line]) -> dict[int, _Judged]:
+    said = [{"turn": turn, "began": round(each.start, 1), "said": each.text} for turn, each in enumerate(spoken)]
+    retold = [
+        {"line": number, "began": round(each.caption.start, 1), "retold": each.understood}
+        for number, each in lines.items()
     ]
-    form = _object(number={"type": "integer"}, why={"type": "string"}, grade={"type": "integer", "enum": [0, 1, 2]})
-    judged = await asyncio.gather(
-        *(
-            asking(
-                _JUDGE,
-                asked=json.dumps(items[start : start + _JUDGED_AT_ONCE], ensure_ascii=False),
-                item=form,
-                thinks=True,
-            )
-            for start in range(0, len(items), _JUDGED_AT_ONCE)
-        )
+    items = await _items(
+        haiku,
+        form(
+            turn={"type": "integer"},
+            lines={"type": "array", "items": {"type": "integer"}},
+            why={"type": "string"},
+            grade={"type": "integer", "enum": [0, _GIST, _EVERY_FACT]},
+        ),
+        instructions=_JUDGE,
+        given=json.dumps({"said": said, "retold": retold}, ensure_ascii=False),
+        thinks=True,
     )
-    grades: dict[int, _Grade] = {}
-    for each in (one for some in judged for one in some):
+    judged: dict[int, _Judged] = {}
+    for each in items:
         match each:
-            case {"number": int(number), "grade": int(grade), "why": str(why)}:
-                grades[number] = _Grade(grade, why)
+            case {"turn": int(turn), "lines": list(its), "grade": int(grade), "why": str(why)}:
+                judged[turn] = _Judged(its, grade, why)
             case _:
-                raise ValueError(f"the judge graded a line as {each}")
-    return [grades[number] for number in range(len(spoken))]
+                raise ValueError(f"the judge graded a turn as {each}")
+    return judged
+
+
+async def _items(
+    haiku: Anthropic, item: Mapping[str, object], *, instructions: str, given: str, thinks: bool
+) -> list[object]:
+    answered = await haiku.fill_in(
+        form(items={"type": "array", "items": item}),
+        instructions=instructions,
+        given=given,
+        most_tokens=_MOST_TOKENS,
+        thinks=thinks,
+    )
+    assert answered is not None, "Haiku gave the Benchmark no answer"
+    items = answered["items"]
+    assert isinstance(items, list), f"Haiku listed {items}"
+    return items
 
 
 def _overlap(spoken: Spoken, caption: Caption) -> float:
@@ -173,32 +195,76 @@ def _people(spoken: Sequence[Spoken], captions: Sequence[Caption]) -> dict[int, 
     return people
 
 
-def table(readings: Sequence[Reading]) -> str:
+@dataclass(frozen=True)
+class _Group:
+    room: str
+    read_in: str
+    said_in: str
+    readings: Sequence[Reading]
+
+
+def report(rooms: Sequence[Read]) -> str:
     rows = [
-        "| Room | Read in | Said in | Turns | Every fact | Gist | Right person | Seconds to caption |",
-        "|" + "---|" * 8,
+        f"| {' | '.join(_COLUMNS)} |",
+        "|" + "---|" * len(_COLUMNS),
+        *(_row(group) for group in _groups(rooms)),
     ]
-    groups: dict[tuple[str, str, str], list[Reading]] = {}
-    for each in readings:
-        groups.setdefault((each.room, each.reads, each.spoken.language), []).append(each)
-        groups.setdefault(("all", each.reads, each.spoken.language), []).append(each)
-        if each.reads != each.spoken.language:
-            groups.setdefault((each.room, "all translated", ""), []).append(each)
-            groups.setdefault(("all", "all translated", ""), []).append(each)
-    for (room, reads, spoken), some in sorted(groups.items()):
-        waits = [each.waited - each.spoken.end for each in some if each.waited is not None]
-        rows.append(
-            f"| {room} | {_called(reads)} | {_called(spoken)} | {len(some)} | {_share(each.grade == _EVERY_FACT for each in some)} "
-            f"| {_share(each.grade > 0 for each in some)} | {_share(each.right_person for each in some)} "
-            f"| {statistics.median(waits):.1f} (most {max(waits):.1f}) |"
-        )
-    return "\n".join(rows)
+    return "\n".join([*rows, "", *_worst(rooms)])
 
 
-def _called(language: str) -> str:
-    return LANGUAGES[language].english_name if language in LANGUAGES else language
+def _groups(rooms: Sequence[Read]) -> Iterable[_Group]:
+    everything = [reading for room in rooms for reading in room.readings]
+    for room, readings in [("all", everything), *((each.room, each.readings) for each in rooms)]:
+        if translated := [each for each in readings if each.read_in != each.spoken.language]:
+            yield _Group(room, "all translated", "", translated)
+        pairs: dict[tuple[str, str], list[Reading]] = {}
+        for each in readings:
+            pairs.setdefault((_name(each.read_in), _name(each.spoken.language)), []).append(each)
+        for (read_in, said_in), some in sorted(pairs.items()):
+            yield _Group(room, read_in, said_in, some)
 
 
-def _share(right: Iterable[bool]) -> str:
-    each = list(right)
-    return f"{100 * sum(each) / len(each):.0f}%"
+def _row(group: _Group) -> str:
+    each, strays = group.readings, sum(len(reading.strays) for reading in group.readings)
+    turns = len(each)
+    cells = [
+        group.room,
+        group.read_in,
+        group.said_in,
+        str(turns),
+        str(strays),
+        _share(sum(reading.right for reading in each), of=turns + strays),
+        _share(sum(reading.grade == _EVERY_FACT for reading in each), of=turns),
+        _share(sum(reading.grade >= _GIST for reading in each), of=turns),
+        _share(sum(reading.right_person for reading in each), of=turns),
+        _wait([reading.waited for reading in each if reading.waited is not None]),
+    ]
+    return f"| {' | '.join(cells)} |"
+
+
+def _name(language: str) -> str:
+    return LANGUAGES[language].english_name
+
+
+def _share(right: int, *, of: int) -> str:
+    return f"{100 * right / of:.0f}%"
+
+
+def _wait(waits: Sequence[float]) -> str:
+    return f"{statistics.median(waits):.1f} (most {max(waits):.1f})" if waits else "no caption"
+
+
+def _worst(rooms: Sequence[Read]) -> Iterable[str]:
+    wrong = [(room.room, reading) for room in rooms for reading in room.readings if not reading.right or reading.strays]
+    wrong.sort(key=lambda each: (each[1].grade + each[1].right_person, -len(each[1].strays)))
+    yield f"The worst {min(_WORST, len(wrong))} of {len(wrong)} that went wrong:"
+    for room, reading in wrong[:_WORST]:
+        yield f"\n{room}, read in {_name(reading.read_in)}. {reading.why}"
+        yield f"  said by {reading.spoken.person}: {reading.spoken.text}"
+        for line in reading.lines:
+            yield f"  saw under {line.credited_to or 'nobody known'}: {line.caption.text}"
+            yield f"  understood: {line.understood}"
+        if not reading.lines:
+            yield "  saw nothing of it"
+        for stray in reading.strays:
+            yield f"  saw beside it, though nobody said it: {stray.text}"

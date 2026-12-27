@@ -12,6 +12,7 @@ __all__ = [
     "ConfigProblems",
     "TurnEntries",
     "VoiceEntries",
+    "read_config",
     "shipped_config",
 ]
 
@@ -87,9 +88,9 @@ class ConfigProblems(ValueError):
         return f"{config} can't be played: {'; '.join(self.problems)}."
 
 
-def _read_config(text: str) -> Config:
+def read_config(file: Path) -> Config:
     try:
-        read = tomllib.loads(text)
+        read = tomllib.loads(file.read_text(encoding="utf-8"))
     except tomllib.TOMLDecodeError as unreadable:
         raise ConfigProblems([f"its text can't be read ({unreadable})"]) from unreadable
     config = _section(Config, read, at="")
@@ -100,7 +101,7 @@ def _read_config(text: str) -> Config:
 
 
 def shipped_config() -> Config:
-    return _read_config(SHIPPED_CONFIG.read_text())
+    return read_config(SHIPPED_CONFIG)
 
 
 @dataclass(frozen=True)

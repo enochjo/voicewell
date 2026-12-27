@@ -1,10 +1,13 @@
+import json
 import logging
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Sequence
 
 import httpx2
 
 from voicewell.shared.clock import Clock
 from voicewell.shared.desk_link import HaikuUse
+
+__all__ = ["Anthropic", "form"]
 
 log = logging.getLogger(__name__)
 
@@ -16,6 +19,10 @@ _TRIES = 4
 _FIRST_WAIT_SECONDS = 2.0
 
 
+def form(**entries: object) -> Mapping[str, object]:
+    return {"type": "object", "properties": entries, "required": list(entries), "additionalProperties": False}
+
+
 class Anthropic:
     def __init__(
         self, api_key: str, clock: Clock, *, model: str, made: Callable[[], httpx2.AsyncBaseTransport]
@@ -25,7 +32,17 @@ class Anthropic:
         self._made = made
         self.used = HaikuUse(model, 0, 0)
 
-    async def asked(self, request: Mapping[str, object]) -> list[object] | None:
+    async def fill_in(
+        self, asked_for: Mapping[str, object], *, instructions: str, given: str, most_tokens: int, thinks: bool
+    ) -> Mapping[str, object] | None:
+        request = {
+            "model": self.used.model,
+            "max_tokens": most_tokens,
+            "thinking": {"type": "adaptive" if thinks else "disabled"},
+            "system": instructions,
+            "messages": [{"role": "user", "content": given}],
+            "output_config": {"format": {"type": "json_schema", "schema": asked_for}},
+        }
         for tried in range(1, _TRIES + 1):
             try:
                 async with httpx2.AsyncClient(
@@ -44,12 +61,22 @@ class Anthropic:
                 assert isinstance(usage, dict), f"Anthropic says {usage} was used"
                 self.used = self.used.and_more(usage["input_tokens"], output_tokens=usage["output_tokens"])
                 if answered["stop_reason"] == "max_tokens":
-                    log.warning("Haiku's answer was cut short at %s tokens", request["max_tokens"])
+                    log.warning("Haiku's answer was cut short at %s tokens", most_tokens)
                     return None
                 content = answered["content"]
                 assert isinstance(content, list), f"Anthropic answers with a {type(content).__name__}"
-                return content
+                return _filled_in(content)
         raise AssertionError("the last try never asks again")
+
+
+def _filled_in(content: Sequence[object]) -> Mapping[str, object] | None:
+    texts = [str(block["text"]) for block in content if isinstance(block, dict) and block["type"] == "text"]
+    try:
+        filled_in: dict[str, object] = json.loads("".join(texts))
+    except ValueError:
+        log.exception("Haiku's answer can't be read")
+        return None
+    return filled_in
 
 
 def _without_the_key(failed: httpx2.HTTPError) -> str:

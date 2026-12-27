@@ -1,17 +1,13 @@
-import json
-import logging
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable
 
 import httpx2
 
 from voicewell.session.config import CaptionEntries
 from voicewell.session.phones.captions.writer import ToWrite, Written
-from voicewell.session.phones.captions.writer.anthropic import Anthropic
+from voicewell.shared.anthropic import Anthropic, form
 from voicewell.shared.clock import Clock
 from voicewell.shared.desk_link import HaikuUse
 from voicewell.shared.languages import LANGUAGES
-
-log = logging.getLogger(__name__)
 
 _ENGLISH = "english"
 
@@ -29,23 +25,16 @@ class HaikuWriter:
 
     async def write(self, request: ToWrite) -> Written | None:
         language = LANGUAGES[request.language].english_name
-        answered = await self._anthropic.asked(
-            {
-                "model": self._entries.model,
-                "max_tokens": self._entries.most_tokens,
-                "thinking": {"type": "disabled"},
-                "system": self._entries.instructions.replace("{language}", language),
-                "messages": [{"role": "user", "content": _in_words(request)}],
-                "output_config": {"format": {"type": "json_schema", "schema": _form(language.lower())}},
-            }
+        answered = await self._anthropic.fill_in(
+            form(**{written: {"type": "string"} for written in (_ENGLISH, language.lower())}),
+            instructions=self._entries.instructions.replace("{language}", language),
+            given=_in_words(request),
+            most_tokens=self._entries.most_tokens,
+            thinks=False,
         )
         if answered is None:
             return None
-        try:
-            return _caption(answered, language.lower())
-        except ValueError:
-            log.exception("Haiku's answer can't be read, so it gives no caption")
-            return None
+        return Written(_in_one_line(answered[_ENGLISH]), _in_one_line(answered[language.lower()]))
 
 
 def _in_words(request: ToWrite) -> str:
@@ -54,20 +43,5 @@ def _in_words(request: ToWrite) -> str:
     return f"Conversation so far:\n{before or '(nothing yet)'}\n\nNewest turn, by Voice {request.voice}:\n{hearings}"
 
 
-def _form(language: str) -> Mapping[str, object]:
-    asked = {written: {"type": "string"} for written in (_ENGLISH, language)}
-    return {"type": "object", "properties": asked, "required": list(asked), "additionalProperties": False}
-
-
-def _caption(answered: Sequence[object], language: str) -> Written:
-    match answered:
-        case [{"type": "text", "text": str(text)}]:
-            return _written(json.loads(text), language)
-        case _:
-            raise ValueError("it isn't one text")
-
-
-def _written(form: object, language: str) -> Written:
-    if not isinstance(form, dict) or not {_ENGLISH, language} <= form.keys():
-        raise ValueError(f"it lacks its English or its {language}")
-    return Written(" ".join(str(form[_ENGLISH]).split()), " ".join(str(form[language]).split()))
+def _in_one_line(text: object) -> str:
+    return " ".join(str(text).split())

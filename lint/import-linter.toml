@@ -13,8 +13,9 @@ type = "layers"
 containers = ["voicewell"]
 exhaustive = true
 layers = [
-    "(test_front_desk) | (test_gpus) | (test_session) | (test_faked_voicewell)",
-    "benchmark | faked_voicewell",
+    "(test_benchmark) | (test_front_desk) | (test_gpus) | (test_session) | (test_faked_voicewell)",
+    "benchmark",
+    "faked_voicewell",
     "front_desk | session",
     "gpus",
     "shared",
@@ -58,7 +59,7 @@ name = "What is shared imports one way"
 type = "layers"
 containers = ["voicewell.shared"]
 exhaustive = true
-layers = ["desk_link", "machine_memory | settings | wire", "clock | languages | locks | tasks"]
+layers = ["anthropic", "desk_link", "machine_memory | settings | wire", "clock | languages | locks | tasks"]
 
 [[tool.importlinter.contracts]]
 name = "The Benchmark imports one way"
@@ -86,9 +87,8 @@ allowed_importers = [
     "voicewell.*.main",
     "voicewell.*.command",
     "voicewell.faked_voicewell.served",
-    "voicewell.benchmark.playing",
-    "voicewell.benchmark.reading",
     "voicewell.front_desk.trials",
+    "voicewell.test_benchmark",
     "voicewell.test_front_desk",
     "voicewell.test_session",
 ]
@@ -106,7 +106,7 @@ allowed_importers = [
 name = "Only a session played by code tells its end to a made-up Front desk"
 type = "protected"
 protected_modules = ["voicewell.shared.desk_link.fake"]
-allowed_importers = ["voicewell.test_session"]
+allowed_importers = ["voicewell.benchmark.playing", "voicewell.test_session"]
 
 [[tool.importlinter.contracts]]
 name = "The Front desk's image can do without what no deployed program loads"

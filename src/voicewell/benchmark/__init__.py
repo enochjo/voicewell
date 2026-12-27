@@ -1,6 +1,6 @@
 from dataclasses import dataclass
 
-__all__ = ["Caption", "Played", "Room", "RoomPhone", "Screen", "Spoken"]
+__all__ = ["Caption", "Played", "Room", "RoomPhone", "ShownIn", "Spoken"]
 
 
 @dataclass(frozen=True)
@@ -35,7 +35,7 @@ class Caption:
 
 
 @dataclass(frozen=True)
-class Screen:
+class ShownIn:
     language: str
     captions: tuple[Caption, ...]
 
@@ -44,4 +44,4 @@ class Screen:
 class Played:
     room: str
     spoken: tuple[Spoken, ...]
-    screens: tuple[Screen, ...]
+    shown: tuple[ShownIn, ...]
