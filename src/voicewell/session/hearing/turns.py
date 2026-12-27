@@ -1,5 +1,5 @@
 from collections.abc import Iterator, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 import torch
 
@@ -50,11 +50,25 @@ class TurnsOnAPhone:
             for speaker, talk in self._may_carry_on.items()
             if _seconds(talk.last, to=heard_to) <= self._entries.carries_on_within_seconds
         }
-        since = min((talk.last for talk in self.unfinished), default=heard_to)
+        since = min((talk.first for talk in self.unfinished), default=heard_to)
         self._talked = {
             speaker: frozenset(frame for frame in frames if frame >= since) for speaker, frames in self._talked.items()
         }
         return sorted(ended, key=lambda talk: talk.last)
+
+    def alone(self, talk: Talk) -> tuple[Talk, ...]:
+        others = frozenset[int]().union(
+            *(frames for speaker, frames in self._talked.items() if speaker != talk.speaker)
+        )
+        parts: list[Talk] = []
+        for frame in range(talk.first, talk.last):
+            if frame in others:
+                continue
+            if parts and parts[-1].last == frame:
+                parts[-1] = replace(parts[-1], last=frame + 1)
+            else:
+                parts.append(Talk(talk.speaker, frame, frame + 1))
+        return tuple(parts)
 
     def rest(self) -> list[Talk]:
         return [each for talk in self.open for each in self._end(talk)]

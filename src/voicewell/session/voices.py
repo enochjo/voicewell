@@ -101,7 +101,9 @@ class Voices:
         likeliest = self._likeliest(way)
         voice = likeliest.voice
         tells = seconds >= self._entries.telling_seconds
-        if voice is None or likeliest.likeness < (self._entries.same_voice if tells else self._entries.like_nobody):
+        hardly_heard = voice is not None and 0 < self._sounds[voice].seconds < self._entries.telling_seconds
+        needed = self._entries.same_voice if tells and not hardly_heard else self._entries.like_nobody
+        if voice is None or likeliest.likeness < needed:
             return self._new(said)
         if tells:
             self._sounds[voice] = self._sounds[voice].and_also(said)

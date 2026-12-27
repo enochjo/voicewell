@@ -94,7 +94,8 @@ class GpuListener:
         sounds = [_as_loud(stretch.samples) for turn in turns for stretch in turn]
         batches = [sounds[start : start + _AT_ONCE] for start in range(0, len(sounds), _AT_ONCE)]
         written = [[words for batch in batches for words in hear(batch)] for hear in passes]
-        voices = torch.stack([self._voiceprint(sound.to(self._device)).float() for sound in sounds]).cpu()
+        alone = [_as_loud(stretch.samples_alone) for turn in turns for stretch in turn]
+        voices = torch.stack([self._voiceprint(sound.to(self._device)).float() for sound in alone]).cpu()
         ends = list(itertools.accumulate(len(turn) for turn in turns))
         heard = []
         for start, end in zip([0, *ends], ends, strict=False):

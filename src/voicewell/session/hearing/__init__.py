@@ -26,6 +26,7 @@ log = logging.getLogger(__name__)
 _AROUND_A_TURN = RATE // 5
 _KEEPS_UP_WITHIN_SECONDS = 1.5
 _PHONES = 3
+_TELLS_A_VOICE_SECONDS = 0.4
 
 
 class Recording(Protocol):
@@ -41,7 +42,7 @@ class Recording(Protocol):
 @dataclass(frozen=True)
 class HeardTurn:
     id: int
-    seconds: float
+    seconds_alone: float
     heard: Heard
     settled: bool
 
@@ -56,13 +57,19 @@ class _Span:
     phone: "_Phone"
     since: float
     to: float
+    alone: tuple[tuple[float, float], ...]
 
     @property
     def seconds(self) -> float:
         return self.to - self.since
 
     def later_by(self, seconds: float) -> Self:
-        return replace(self, since=self.since + seconds, to=self.to + seconds)
+        alone = tuple((since + seconds, to + seconds) for since, to in self.alone)
+        return replace(self, since=self.since + seconds, to=self.to + seconds, alone=alone)
+
+    @property
+    def seconds_alone(self) -> float:
+        return sum(to - since for since, to in self.alone)
 
 
 def _shared(*spans: _Span) -> float:
@@ -72,7 +79,7 @@ def _shared(*spans: _Span) -> float:
 @dataclass(frozen=True)
 class _Ended:
     turn: int
-    seconds: float
+    seconds_alone: float
     through: tuple[Stretch, ...]
 
 
@@ -205,7 +212,7 @@ class Hearing:
             self._tell(TurnGone(turn))
             return
         self._counted[turn] = said
-        self._to_settle.append(_Ended(turn, talk.seconds, self._through_every_phone(turn, said)))
+        self._to_settle.append(_Ended(turn, said.seconds_alone, self._through_every_phone(turn, said)))
         self._ended_some.set()
 
     def _through_every_phone(self, turn: int, said: _Span) -> tuple[Stretch, ...]:
@@ -215,7 +222,7 @@ class Hearing:
                 stretch = phone.stretch(said.later_by(late), turn)
                 if len(stretch.samples) >= said.seconds * RATE:
                     heard[phone] = stretch
-        clearest_last = sorted(heard, key=lambda phone: phone.clearness.of(heard[phone].samples))
+        clearest_last = sorted(heard, key=lambda phone: phone.clearness.of(heard[phone].samples_alone))
         return tuple(heard[phone] for phone in clearest_last[-_PHONES:])
 
     def _late(self, said: _Span, phone: "_Phone") -> float | None:
@@ -268,7 +275,7 @@ class Hearing:
         heard = await self._listener.live([ear.stretch(ear.when(talk), self._number(ear, talk)) for talk in talks])
         for talk, each in zip(talks, heard, strict=True):
             if each.words:
-                self._tell(HeardTurn(self._number(ear, talk), talk.seconds, each, settled=False))
+                self._tell(HeardTurn(self._number(ear, talk), ear.when(talk).seconds_alone, each, settled=False))
 
     async def _settle(self) -> None:
         while True:
@@ -278,7 +285,9 @@ class Hearing:
             settled = await self._listener.settled([ended.through for ended in turns])
             for ended, each in zip(turns, settled, strict=True):
                 heard = any((each.words, *each.other_hearings))
-                self._tell(HeardTurn(ended.turn, ended.seconds, each, settled=True) if heard else TurnGone(ended.turn))
+                self._tell(
+                    HeardTurn(ended.turn, ended.seconds_alone, each, settled=True) if heard else TurnGone(ended.turn)
+                )
             del self._to_settle[: len(turns)]
             self._rest_if_done()
 
@@ -357,12 +366,16 @@ class _Phone:
         return tuple(self.when(talk) for talk in self.turns.open)
 
     def when(self, talk: Talk) -> _Span:
-        return _Span(self, self._time(talk.first), self._time(talk.last))
+        alone = tuple((self._time(part.first), self._time(part.last)) for part in self.turns.alone(talk))
+        return _Span(self, self._time(talk.first), self._time(talk.last), alone)
 
     def stretch(self, span: _Span, turn: int) -> Stretch:
         start = max(0, self.sound.place(span.since) - _AROUND_A_TURN)
         samples = self.sound.between(start, end=self.sound.place(span.to) + _AROUND_A_TURN)
-        return Stretch(turn, self.name, samples, self.sound.time(start))
+        alone = tuple((self.sound.place(since) - start, self.sound.place(to) - start) for since, to in span.alone)
+        if span.seconds_alone < _TELLS_A_VOICE_SECONDS:
+            alone = ((0, len(samples)),)
+        return Stretch(turn, self.name, samples, alone, self.sound.time(start))
 
     def _time(self, frame: int) -> float:
         return self.sound.time(frame * DIARIZER_FRAME_SAMPLES)

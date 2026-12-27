@@ -168,6 +168,21 @@ class TestSpeaking:
                 ("Voice 1", "and you"),
             ]
 
+    @played
+    async def test_who_talks_over_the_end_of_a_turn_keeps_their_own_voice(self) -> None:
+        script = [
+            Said("Ann", 1.0, "we will all meet tomorrow", ROOM),
+            Said("Bob", 6.0, "the bus leaves the station at nine", 0.04),
+            Said("Ann", 11.0, "then we should pack tonight and sleep early", ROOM),
+            Said("Bob", 13.0, "yes and bring some water too", 0.04),
+        ]
+        async with a_session(script) as session:
+            host = await the_host(session)
+            await taps(host, sound_at(script, "host"))
+            await session.play_for(20)
+
+            assert [voice for voice, _words in who_said(host)] == ["Voice 1", "Voice 2", "Voice 1", "Voice 2"]
+
     @pytest.mark.parametrize("bob", ["no no", "where is my other shoe now then please"])
     @played
     async def test_two_people_talking_at_once_near_different_phones_are_both_read(self, bob: str) -> None:

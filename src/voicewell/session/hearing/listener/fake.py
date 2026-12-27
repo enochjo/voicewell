@@ -128,11 +128,12 @@ class FakeListener:
         return chances
 
     def _voiceprint(self, stretch: Stretch) -> tuple[float, ...]:
-        ends_at = stretch.starts_at + len(stretch.samples) / RATE
         talked: dict[str, float] = {}
         for said in self._lines(stretch.phone):
-            within = min(ends_at, said.end) - max(stretch.starts_at, said.at)
-            talked[said.speaker] = talked.get(said.speaker, 0.0) + max(0.0, within)
+            for start, end in stretch.alone:
+                since, to = stretch.starts_at + start / RATE, stretch.starts_at + end / RATE
+                within = max(0.0, min(to, said.end) - max(since, said.at))
+                talked[said.speaker] = talked.get(said.speaker, 0.0) + within * said.loudness(stretch.phone)
         speaker = max(talked, key=talked.__getitem__)
         own = f"{stretch.phone} {speaker} {stretch.starts_at} {len(stretch.samples)}"
         ways = _way(speaker, _PERSON_SHARE), _way(own, _STRETCH_SHARE)

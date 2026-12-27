@@ -28,7 +28,12 @@ class Stretch:
     turn: int
     phone: str
     samples: torch.Tensor
+    alone: tuple[tuple[int, int], ...]
     starts_at: float
+
+    @property
+    def samples_alone(self) -> torch.Tensor:
+        return torch.cat([self.samples[start:end] for start, end in self.alone])
 
 
 @dataclass(frozen=True)
