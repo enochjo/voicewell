@@ -1,5 +1,4 @@
 import asyncio
-import json
 from collections.abc import AsyncGenerator, Sequence
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
@@ -14,7 +13,7 @@ import uvicorn
 import websockets
 from starlette.applications import Starlette
 
-from voicewell.benchmark import Caption, Played, Screen, Spoken
+from voicewell.benchmark import Caption, Played, Room, RoomPhone, Screen
 from voicewell.session import Outside, Session, shipped_config
 from voicewell.session.hearing import Listener
 from voicewell.session.hearing.build import RATE
@@ -50,16 +49,17 @@ from voicewell.shared.desk_link import (
 )
 from voicewell.shared.languages import SPEAKABLE
 from voicewell.shared.tasks import started, stopped
-from voicewell.shared.wire import read_exactly, written
+from voicewell.shared.wire import read_any_version, read_exactly, written
 
 _LONGEST_ROOM = timedelta(hours=1)
 _SENT_EVERY_SECONDS = 0.1
 _OFF_FOR_SECONDS = 2.0
 _WAITS_AFTER_THE_LAST_WORD = 12.0
+_JITTER = np.random.default_rng(0)
 
 
 async def play(room: Path, listener: Listener, writer: Writer, *, clock: Clock) -> Played:
-    said = json.loads(room.with_suffix(".json").read_text())
+    recorded = read_any_version(room.with_suffix(".json").read_text(), Room)
     sound, rate = soundfile.read(room.with_suffix(".flac"), dtype="int16", always_2d=True)
     noting = _Noting(listener)
     order = SessionOrder("", "", HostKey("host"), GuestKey("guest"), clock.now() + _LONGEST_ROOM, "", "")
@@ -76,15 +76,15 @@ async def play(room: Path, listener: Listener, writer: Writer, *, clock: Clock) 
             await each.is_in.wait()
         began = clock.now()
         await asyncio.gather(
-            *(_Mic(phone, rate, began, clock).records(sound[:, number]) for number, phone in enumerate(phones))
+            *(
+                _Mic(phone, link, rate, began, clock).records(sound[:, number])
+                for number, (phone, link) in enumerate(zip(phones, recorded.phones, strict=True))
+            )
         )
         await clock.sleep(_WAITS_AFTER_THE_LAST_WORD)
         await stopped(reading)
-    spoken = tuple(
-        Spoken(each["who"], each["lang"], each["text"], each["start"], each["end"]) for each in said["turns"]
-    )
     screens = tuple(Screen(each.language, noting.captions(each.shown, session_began, began=began)) for each in readers)
-    return Played(room.stem, spoken, screens)
+    return Played(room.stem, recorded.spoken, screens)
 
 
 @asynccontextmanager
@@ -159,6 +159,7 @@ class _Reader:
 @dataclass(frozen=True)
 class _Mic:
     phone: _Reader
+    link: RoomPhone
     rate: int
     began: datetime
     clock: Clock
@@ -176,7 +177,8 @@ class _Mic:
 
     async def _until(self, place: int) -> None:
         gone = (self.clock.now() - self.began).total_seconds()
-        await self.clock.sleep(max(0.0, place / self.rate - gone))
+        late = self.link.delay_seconds + _JITTER.uniform(0.0, self.link.jitter_seconds)
+        await self.clock.sleep(max(0.0, place / self.rate + late - gone))
 
 
 def _while_on(sound: npt.NDArray[np.int16], rate: int) -> list[range]:
