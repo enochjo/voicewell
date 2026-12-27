@@ -1,0 +1,259 @@
+import asyncio
+import os
+import subprocess
+from collections.abc import Callable, Coroutine, Mapping
+from dataclasses import dataclass
+from datetime import timedelta
+from decimal import Decimal
+from pathlib import Path
+
+import numpy as np
+import numpy.typing as npt
+import pytest
+import soundfile
+
+from voicewell.benchmark import Room, RoomPhone
+from voicewell.benchmark.rooms.cloner.fake import FakeCloner
+from voicewell.benchmark.rooms.command import Outside, Renting, Stopped, run_job
+from voicewell.gpus import Card, Gpus
+from voicewell.gpus.runpod.fake import A_CARD, FakeRunPod, Trouble
+from voicewell.shared.clock.fake import SettlingLoop, SteppedClock
+from voicewell.shared.home_shelf.fake import FakeHomeShelf
+from voicewell.shared.tasks import started
+from voicewell.shared.wire import read_any_version
+
+A5000 = Card("NVIDIA RTX A5000", Decimal("0.30"), 24, "NVIDIA")
+
+TEA = """\
+phone | late | jitter | muted
+1     | 0.10 | 0.02   |
+2     | 0.40 | 0.05   | 4-6, 9-10
+
+person | language | sounds like       | by phone
+Ann    | eng_Latn | en_us/dev/ann.wav | 1
+Bora   | kor_Hang | ko_kr/dev/bo.wav  | 2
+
+after | person | says                                | meaning
+0.5   | Ann    | do you want tea or coffee now Bora  |
+0.2   | Bora   | 저는 차 주세요                         | Tea for me, please.
+-1.0  | Ann    | and there is no sugar left          |
+"""
+
+
+@dataclass(frozen=True)
+class Made:
+    room: Room
+    sound: npt.NDArray[np.float64]
+
+    def loudness(self, start: float, *, to: float) -> list[float]:
+        heard = self.sound[round(start * 24_000) : round(to * 24_000)]
+        each: list[float] = np.sqrt((heard**2).mean(axis=0)).tolist()
+        return each
+
+
+class Bench:
+    def __init__(self, folder: Path) -> None:
+        self.folder = folder
+        self.rooms = folder / "rooms"
+        self.cloner = FakeCloner()
+        self.clock = SteppedClock.settling()
+        self.shelf = FakeHomeShelf(self.clock)
+        self.runpod = FakeRunPod(self.clock, program=self._works)
+        self.gpu: Callable[[Mapping[str, str]], Coroutine[object, object, None]] = self.runs_the_start_script
+        self.cuda_starts_on: frozenset[str] = frozenset({A_CARD.name, A5000.name})
+        self.job_fails_at = "nothing"
+        self.job: asyncio.Task[None] | None = None
+
+    def script(self, text: str = TEA) -> Path:
+        path = self.folder / "tea.txt"
+        path.write_text(text)
+        return path
+
+    def runs(self, job: str, *files: Path) -> None:
+        outside = Outside(
+            cloner=lambda _recordings: self.cloner,
+            renting=lambda: Renting(Gpus(self.runpod, self.clock), self.shelf, self.clock, "haiku-key", "hf-token"),
+            rooms=self.rooms,
+        )
+
+        async def running() -> None:
+            self.job = started(run_job(job, files, outside))
+            await self.clock.run_until(self.job)
+
+        asyncio.run(running(), loop_factory=SettlingLoop)
+
+    def makes(self, text: str = TEA) -> Made:
+        self.runs("make", self.script(text))
+        sound, _rate = soundfile.read(self.rooms / "tea.flac")
+        return Made(read_any_version((self.rooms / "tea.json").read_text(), Room), sound)
+
+    async def _works(self, settings: Mapping[str, str]) -> None:
+        await self.gpu(settings)
+
+    async def runs_the_start_script(self, settings: Mapping[str, str]) -> None:
+        self._starts(settings)
+
+    def _starts(self, settings: Mapping[str, str]) -> None:
+        machine = self.folder / self.runpod.gpus[-1].id
+        links = {name: link for name, link in settings.items() if name.endswith("_LINK")}
+        shelf = {name: machine / name for name in links}
+        machine.mkdir()
+        for name in ("CODE_LINK", "GIVEN_LINK"):
+            shelf[name].write_bytes(self.shelf.read_through(links[name]))
+        for program, does in {
+            "curl": '[[ $* != *file://* ]] || exec /usr/bin/curl "$@"',
+            "uv": "",
+            "sleep": "exec /bin/sleep 0.1",
+            "timeout": 'shift; exec "$@"',
+            "python3": f"""case "$*" in
+              *cuInit*) exit {int(self.runpod.gpus[-1].card.name not in self.cuda_starts_on)} ;;
+              *main*{self.job_fails_at}*) echo "CUDA out of memory"; exit 1 ;;
+              *"main() make given/tea.txt") mkdir -p "$ROOMS"; head -c 9 given/tea.txt > "$ROOMS/tea.flac"; echo '{{}}' > "$ROOMS/tea.json" ;;
+              *"main() play benchmark-data/rooms/tea.json") echo "$ANTHROPIC_API_KEY" > "$ROOMS/tea.played" ;;
+            esac""",
+        }.items():
+            (machine / program).write_text(f"#!/bin/bash\n{does}\n")
+            (machine / program).chmod(0o755)
+        paths = {name: f"file://{path}" for name, path in shelf.items()}
+        subprocess.run(
+            ["bash", "-c", self.runpod.gpus[-1].start_script],
+            env={**settings, **paths, "PATH": f"{machine}:{os.environ['PATH']}", "HOME": str(machine)},
+            timeout=20,
+            check=False,
+        )
+        for name in ("LOG_LINK", "BROKEN_GPU_LINK", "RESULTS_LINK"):
+            if shelf[name].exists():
+                self.shelf.write_through(links[name], shelf[name].read_bytes())
+
+
+@pytest.fixture
+def bench(tmp_path: Path) -> Bench:
+    return Bench(tmp_path)
+
+
+class TestMakingARoom:
+    def test_a_room_says_who_talked_when_with_no_silence_counted_as_talk(self, bench: Bench) -> None:
+        made = bench.makes()
+
+        assert made.room.phones == (RoomPhone(0.10, 0.02), RoomPhone(0.40, 0.05))
+        assert [(each.person, each.language, each.text) for each in made.room.spoken] == [
+            ("Ann", "eng_Latn", "do you want tea or coffee now Bora"),
+            ("Bora", "kor_Hang", "저는 차 주세요"),
+            ("Ann", "eng_Latn", "and there is no sugar left"),
+        ]
+        times = [time for each in made.room.spoken for time in (each.start, each.end)]
+        assert times == pytest.approx([0.5, 4.5, 4.7, 6.2, 5.2, 8.2], abs=0.05)
+        before, talking = made.loudness(0.1, to=0.4), made.loudness(0.6, to=4.0)
+        assert talking[0] > 3 * before[0]
+
+    def test_a_phone_hears_who_sits_by_it_best_and_nothing_while_it_is_muted(self, bench: Bench) -> None:
+        made = bench.makes(TEA.replace("4-6, 9-10", "6.5-7"))
+
+        by_ann, by_bora = made.loudness(0.6, to=4.4), made.loudness(4.75, to=5.15)
+
+        assert by_ann[0] / by_ann[1] > 1.5 * by_bora[0] / by_bora[1]
+        assert made.loudness(6.5, to=7) == [pytest.approx(by_ann[0], rel=0.9), 0]
+
+    def test_two_people_are_never_given_one_persons_voice(self, bench: Bench) -> None:
+        bench.cloner = FakeCloner(same_person_as={"ko_kr/dev/bo.wav": "en_us/dev/ann.wav"})
+
+        with pytest.raises(Stopped, match="Ann and Bora would sound like one person"):
+            bench.makes()
+
+        assert not bench.rooms.exists()
+
+
+class TestRentingAGpu:
+    def test_one_gpu_makes_and_plays_the_rooms_and_is_deleted_once_they_are_brought_back(self, bench: Bench) -> None:
+        bench.runs("make-and-play-on-gpu", bench.script())
+
+        assert {path.name for path in bench.rooms.iterdir()} == {"tea.flac", "tea.json", "tea.played"}
+        assert (bench.rooms / "tea.flac").read_text() == TEA[:9]
+        (gpu,) = bench.runpod.gpus
+        assert gpu.ended_at is not None
+        assert gpu.ended_at - gpu.rented_at < timedelta(minutes=1)
+
+    def test_a_room_made_before_is_played_alone(self, bench: Bench) -> None:
+        bench.makes()
+        made = (bench.rooms / "tea.flac").read_bytes()
+
+        bench.runs("play-on-gpu", bench.rooms / "tea")
+
+        assert (bench.rooms / "tea.played").read_text() == "haiku-key\n"
+        assert (bench.rooms / "tea.flac").read_bytes() == made
+        assert bench.runpod.still_rented == []
+
+    def test_a_gpu_that_only_makes_rooms_gets_no_key_to_haiku(self, bench: Bench) -> None:
+        bench.runs("make-on-gpu", bench.script())
+
+        assert {path.name for path in bench.rooms.iterdir()} == {"tea.flac", "tea.json"}
+        assert "haiku-key" not in bench.runpod.gpus[0].settings.values()
+
+    def test_a_card_whose_cuda_is_broken_is_deleted_before_another_is_rented(self, bench: Bench) -> None:
+        bench.runpod.offers(A_CARD, A5000)
+        bench.cuda_starts_on = frozenset({A5000.name})
+
+        bench.runs("make-on-gpu", bench.script())
+
+        broken, works = bench.runpod.gpus
+        assert (broken.card, works.card) == (A_CARD, A5000)
+        assert broken.ended_at is not None
+        assert broken.ended_at <= works.rented_at
+        assert (bench.rooms / "tea.flac").exists()
+        assert bench.runpod.still_rented == []
+
+    def test_when_playing_fails_the_room_made_is_still_brought_back_and_the_log_says_why(
+        self, bench: Bench, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        bench.job_fails_at = "play"
+
+        with pytest.raises(Stopped, match=r"tea\.played"):
+            bench.runs("make-and-play-on-gpu", bench.script())
+
+        assert (bench.rooms / "tea.flac").exists()
+        assert "CUDA out of memory" in capsys.readouterr().out
+        assert bench.runpod.still_rented == []
+
+    @pytest.mark.parametrize("trouble", ["hangs", "vanishes", "the owner stops it", "RunPod's answer is lost"])
+    def test_the_gpu_is_deleted_whatever_goes_wrong(self, bench: Bench, trouble: str) -> None:
+        async def goes_wrong(_settings: Mapping[str, str]) -> None:
+            if trouble == "vanishes":
+                return
+            if trouble == "the owner stops it":
+                assert bench.job is not None
+                bench.job.cancel()
+            await asyncio.Event().wait()
+
+        bench.gpu = goes_wrong
+        if trouble == "RunPod's answer is lost":
+            bench.runpod.meets(lambda ask: Trouble.ANSWER_LOST if ask == "rent" else None)
+            unlisted = timedelta(minutes=3)
+            bench.runpod.shows(lambda gpu: gpu if bench.clock.now() - gpu.rented_at >= unlisted else None)
+
+        with pytest.raises((Stopped, asyncio.CancelledError)):
+            bench.runs("make-on-gpu", bench.script())
+
+        (gpu,) = bench.runpod.gpus
+        assert gpu.ended_at is not None
+        assert gpu.ended_at - gpu.rented_at < timedelta(minutes=30)
+
+    def test_while_a_gpu_is_at_work_no_second_one_is_rented(self, bench: Bench) -> None:
+        name = "voicewell-benchmark-2026-01-01-1"
+        stop_at = bench.clock.now() + timedelta(hours=2)
+        asyncio.run(bench.runpod.rent(name, A_CARD, start_script="", settings={}, stop_at=stop_at))
+
+        with pytest.raises(Stopped, match=name):
+            bench.runs("make-on-gpu", bench.script())
+
+        assert [gpu.name for gpu in bench.runpod.gpus] == [name]
+
+    @pytest.mark.parametrize(
+        ("right", "wrong"), [("-1.0  | Ann ", "-1.0  | Cho "), ("ko_kr/dev/bo.wav ", "en_us/dev/ann.wav")]
+    )
+    def test_a_script_with_a_stranger_or_a_voice_used_twice_rents_nothing(
+        self, bench: Bench, right: str, wrong: str
+    ) -> None:
+        with pytest.raises(Stopped, match="can't be made into a Room"):
+            bench.runs("make-on-gpu", bench.script(TEA.replace(right, wrong)))
+
+        assert bench.runpod.gpus == []
