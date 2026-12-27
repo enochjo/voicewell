@@ -70,7 +70,7 @@ class OmniVoiceCloner:
         seconds_a_letter = len(person.sound) / HEARD_RATE / _letters(person.words)
         (clip,) = self._model.generate(
             text=text,
-            language=like.split("_")[0],
+            language=like.split("_", 1)[0],
             ref_audio=(person.sound, HEARD_RATE),
             ref_text=person.words,
             duration=max(_SHORTEST_SECONDS, _letters(text) * seconds_a_letter),
