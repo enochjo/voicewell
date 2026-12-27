@@ -121,7 +121,7 @@ class _Reader:
     @property
     def shown(self) -> Sequence[_Shown]:
         return tuple(
-            shown for shown in self._shown.values() if not (shown.bubble.speaking or shown.bubble.not_translated)
+            shown for shown in self._shown.values() if not (shown.bubble.speaking or shown.bubble.not_captioned)
         )
 
     async def read(self) -> None:

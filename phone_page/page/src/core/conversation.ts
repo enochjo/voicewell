@@ -181,7 +181,7 @@ export interface BubbleShown {
   readonly caption: string;
   readonly cue: string | null;
   readonly beneath: string | null;
-  readonly notTranslated: string | null;
+  readonly notCaptioned: string | null;
 }
 
 interface VoiceShown {
@@ -218,7 +218,7 @@ function bubbleShown({ names, justCorrected }: ConversationPart, bubble: Bubble)
     caption: final.join(" "),
     cue: bubble.speaking ? "• • •" : null,
     beneath: heard.length === 0 ? null : heard.join(" "),
-    notTranslated: bubble.not_translated ? "This isn't translated." : null,
+    notCaptioned: bubble.not_captioned ? "These are the words as heard." : null,
   };
 }
 

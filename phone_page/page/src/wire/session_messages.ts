@@ -36,16 +36,7 @@ export interface TappedToRecord {
   readonly name: string | null;
 }
 
-export type ToPhone =
-  | LetIn
-  | Bubble
-  | BubbleGone
-  | Corrected
-  | VoiceNamed
-  | SessionLanguages
-  | VoicesNotRead
-  | HostsCredits
-  | SessionEnded;
+export type ToPhone = LetIn | Bubble | BubbleGone | Corrected | VoiceNamed | SessionLanguages | VoicesNotRead | HostsCredits | SessionEnded;
 
 export interface LetIn {
   readonly kind: "let_in";
@@ -59,7 +50,7 @@ export interface Bubble {
   readonly final: readonly string[];
   readonly heard: readonly string[];
   readonly speaking: boolean;
-  readonly not_translated: boolean;
+  readonly not_captioned: boolean;
 }
 
 export interface BubbleGone {
@@ -103,27 +94,14 @@ export interface SessionEnded {
 }
 
 const records: Records = {
-  let_in: { audio_key: "text" },
-  bubble: {
-    id: "whole number",
-    voice: { orNone: "whole number" },
-    final: { list: "text" },
-    heard: { list: "text" },
-    speaking: "yes or no",
-    not_translated: "yes or no",
-  },
-  bubble_gone: { id: "whole number" },
-  corrected: { bubbles: { list: { records: ["bubble"] } } },
-  voice_named: { voice: "whole number", name: "text" },
-  session_languages: {
-    spoken: { list: "text" },
-    here: "whole number",
-    change: { words: ["joined", "left", "changed"] },
-    language: { orNone: "text" },
-    yours: "yes or no",
-  },
+  let_in: {"audio_key": "text"},
+  bubble: {"id": "whole number", "voice": {"orNone": "whole number"}, "final": {"list": "text"}, "heard": {"list": "text"}, "speaking": "yes or no", "not_captioned": "yes or no"},
+  bubble_gone: {"id": "whole number"},
+  corrected: {"bubbles": {"list": {"records": ["bubble"]}}},
+  voice_named: {"voice": "whole number", "name": "text"},
+  session_languages: {"spoken": {"list": "text"}, "here": "whole number", "change": {"words": ["joined", "left", "changed"]}, "language": {"orNone": "text"}, "yours": "yes or no"},
   voices_not_read: {},
-  hosts_credits: { low: "yes or no" },
+  hosts_credits: {"low": "yes or no"},
   session_ended: {},
 };
 
@@ -131,52 +109,42 @@ export const TEXT_PATH = "/phone";
 
 export const AUDIO_PATH = "/phone/audio";
 
-export const toPhone = oneOf<ToPhone>(records, [
-  "let_in",
-  "bubble",
-  "bubble_gone",
-  "corrected",
-  "voice_named",
-  "session_languages",
-  "voices_not_read",
-  "hosts_credits",
-  "session_ended",
-]);
+export const toPhone = oneOf<ToPhone>(records, ["let_in", "bubble", "bubble_gone", "corrected", "voice_named", "session_languages", "voices_not_read", "hosts_credits", "session_ended"]);
 
 export const targetLanguages = {
-  eng_Latn: "English",
-  spa_Latn: "Español",
-  por_Latn: "Português",
-  ita_Latn: "Italiano",
-  fra_Latn: "Français",
-  ind_Latn: "Bahasa Indonesia",
-  deu_Latn: "Deutsch",
-  arb_Arab: "العربية",
-  zho_Hans: "中文",
-  kor_Hang: "한국어",
-  jpn_Jpan: "日本語",
-  hin_Deva: "हिन्दी",
-  ben_Beng: "বাংলা",
-  swh_Latn: "Kiswahili",
-  yor_Latn: "Yorùbá",
-  khm_Khmr: "ខ្មែរ",
+  "eng_Latn": "English",
+  "spa_Latn": "Español",
+  "por_Latn": "Português",
+  "ita_Latn": "Italiano",
+  "fra_Latn": "Français",
+  "ind_Latn": "Bahasa Indonesia",
+  "deu_Latn": "Deutsch",
+  "arb_Arab": "العربية",
+  "zho_Hans": "中文",
+  "kor_Hang": "한국어",
+  "jpn_Jpan": "日本語",
+  "hin_Deva": "हिन्दी",
+  "ben_Beng": "বাংলা",
+  "swh_Latn": "Kiswahili",
+  "yor_Latn": "Yorùbá",
+  "khm_Khmr": "ខ្មែរ",
 } as const;
 
 export const targetLanguageDeviceTags = {
-  eng_Latn: "en",
-  spa_Latn: "es",
-  por_Latn: "pt",
-  ita_Latn: "it",
-  fra_Latn: "fr",
-  ind_Latn: "id",
-  deu_Latn: "de",
-  arb_Arab: "ar",
-  zho_Hans: "zh",
-  kor_Hang: "ko",
-  jpn_Jpan: "ja",
-  hin_Deva: "hi",
-  ben_Beng: "bn",
-  swh_Latn: "sw",
-  yor_Latn: "yo",
-  khm_Khmr: "km",
+  "eng_Latn": "en",
+  "spa_Latn": "es",
+  "por_Latn": "pt",
+  "ita_Latn": "it",
+  "fra_Latn": "fr",
+  "ind_Latn": "id",
+  "deu_Latn": "de",
+  "arb_Arab": "ar",
+  "zho_Hans": "zh",
+  "kor_Hang": "ko",
+  "jpn_Jpan": "ja",
+  "hin_Deva": "hi",
+  "ben_Beng": "bn",
+  "swh_Latn": "sw",
+  "yor_Latn": "yo",
+  "khm_Khmr": "km",
 } as const;

@@ -142,7 +142,7 @@ class Captions:
                     final=(*written.caption.split(), *self._doubt(turn)),
                     heard=() if as_heard else tuple(heard.split()),
                     speaking=not now.settled,
-                    not_translated=False,
+                    not_captioned=False,
                 ),
             )
         else:
@@ -168,11 +168,11 @@ class _InALanguage:
 def _on_its_way(turn: Turn, shown: Bubble | None) -> Bubble:
     heard = tuple(turn.words.split())
     written = () if shown is None else shown.final
-    return Bubble(turn.id, turn.voice, written, heard, speaking=True, not_translated=False)
+    return Bubble(turn.id, turn.voice, written, heard, speaking=True, not_captioned=False)
 
 
 def _not_written(bubble: Bubble) -> Bubble:
-    return replace(bubble, speaking=False, not_translated=True)
+    return replace(bubble, speaking=False, not_captioned=True)
 
 
 def _each_once(hearings: Sequence[str]) -> tuple[str, ...]:

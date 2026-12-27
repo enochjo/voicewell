@@ -98,7 +98,7 @@ def shown(phone: Phone) -> list[str]:
             [
                 *bubble.final,
                 *(["…"] if bubble.speaking else []),
-                *(["(not translated)"] if bubble.not_translated else []),
+                *(["(not captioned)"] if bubble.not_captioned else []),
             ]
         )
         for bubble in phone.screen.bubbles

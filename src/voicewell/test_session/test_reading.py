@@ -125,7 +125,7 @@ class TestReading:
             await taps(host, sound_at(script, "host"))
             await session.play_for(MINUTE)
 
-            assert shown(host) == ["(not translated)"]
+            assert shown(host) == ["(not captioned)"]
             assert host.screen.bubbles[0].heard == ("good", "morning", "everyone")
             assert len(writer.requests) == 1
 
@@ -150,7 +150,7 @@ class TestReading:
             await taps(host, sound_at(script, "host"))
             await session.play_for(30)
 
-            assert shown(host) == ["좋은 아침입니다", "(not translated)"]
+            assert shown(host) == ["좋은 아침입니다", "(not captioned)"]
             told = front_desk.heard[-1].haiku
             assert (told.input_tokens, told.output_tokens) == (4000, 264)
 

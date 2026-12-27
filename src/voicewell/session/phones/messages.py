@@ -60,7 +60,7 @@ class Bubble:
     final: tuple[str, ...]
     heard: tuple[str, ...]
     speaking: bool
-    not_translated: bool
+    not_captioned: bool
 
 
 @dataclass(frozen=True)

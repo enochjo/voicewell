@@ -125,7 +125,7 @@ class TestEnding:
 
             await host.say(EndSession())
 
-            assert shown(guest) == ["(not translated)"]
+            assert shown(guest) == ["(not captioned)"]
             assert guest.screen.bubbles[0].heard
             assert isinstance(guest.received[-1].message, SessionEnded)
 

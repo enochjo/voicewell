@@ -61,7 +61,7 @@ function Said({
   readonly justSaid: boolean;
   readonly circleTapped: ((bubble: number) => void) | null;
 }) {
-  const { id, voice, caption, cue, beneath, notTranslated } = bubble;
+  const { id, voice, caption, cue, beneath, notCaptioned } = bubble;
   const { whose, look } = drawnFor(voice);
   return (
     <li className={opensRun ? look : `continues ${look}`}>
@@ -85,7 +85,7 @@ function Said({
           </SpeakingCue>
         )}
         {beneath === null ? null : <div className="beneath">{beneath}</div>}
-        {notTranslated === null ? null : <div className="not-translated">{notTranslated}</div>}
+        {notCaptioned === null ? null : <div className="not-captioned">{notCaptioned}</div>}
       </Message>
     </li>
   );
