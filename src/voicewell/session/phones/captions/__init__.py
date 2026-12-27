@@ -12,7 +12,7 @@ from voicewell.session.voices import Merged
 from voicewell.shared.clock import Clock
 from voicewell.shared.tasks import first_done, started
 
-__all__ = ["Captions", "Show", "Turn"]
+__all__ = ["Captions", "OpenTurn", "SettledTurn", "Show", "Turn"]
 
 _NOT_SURE = "(?)"
 
@@ -20,16 +20,25 @@ type Show = Callable[[str, Bubble | BubbleGone | Corrected], None]
 
 
 @dataclass(frozen=True)
-class Turn:
+class OpenTurn:
     id: int
     voice: int | None
     words: str
+
+
+@dataclass(frozen=True)
+class SettledTurn:
+    id: int
+    voice: int
+    words: str
     other_hearings: tuple[str, ...]
-    settled: bool
 
     @property
     def hearings(self) -> tuple[str, ...]:
         return (*self.other_hearings, self.words)
+
+
+type Turn = OpenTurn | SettledTurn
 
 
 class Captions:
@@ -48,7 +57,7 @@ class Captions:
         unfinished = self._unfinished()
         for language in left:
             for turn in unfinished:
-                if not turn.settled and (shown := self._in[language].bubbles.get(turn.id)) is not None:
+                if isinstance(turn, OpenTurn) and (shown := self._in[language].bubbles.get(turn.id)) is not None:
                     self._put(language, _not_written(shown))
         self._in = {language: self._in.get(language) or _InALanguage() for language in sorted(read | kept)}
         for language in begun:
@@ -65,7 +74,7 @@ class Captions:
 
     def _follow(self, language: str, turn: Turn) -> None:
         self._put(language, _on_its_way(turn, self._in[language].bubbles.get(turn.id)))
-        if turn.settled:
+        if isinstance(turn, SettledTurn):
             writing = started(self._write(language, turn))
             self._writing.add(writing)
             writing.add_done_callback(self._writing.discard)
@@ -103,8 +112,7 @@ class Captions:
         if self._writing:
             await asyncio.wait(self._writing)
 
-    async def _write(self, language: str, turn: Turn) -> None:
-        assert turn.voice is not None, "a settled turn has a voice"
+    async def _write(self, language: str, turn: SettledTurn) -> None:
         request = ToWrite(language, turn.voice, _each_once(turn.hearings), self._before(language, turn))
         answer = started(self._writer.write(request))
         try:
@@ -115,18 +123,19 @@ class Captions:
         finally:
             answer.cancel()
 
-    def _before(self, language: str, turn: Turn) -> tuple[Said, ...]:
+    def _before(self, language: str, turn: SettledTurn) -> tuple[Said, ...]:
         meant = self._in[language].meant
-        before = [each for each in self._turns.values() if each.id < turn.id and each.settled]
+        before = [each for each in self._turns.values() if isinstance(each, SettledTurn) and each.id < turn.id]
         return tuple(
-            Said(each.voice or 0, meant.get(each.id) or each.words)
+            Said(each.voice, meant.get(each.id) or each.words)
             for each in sorted(before, key=lambda each: each.id)[-self._entries.turns_before :]
         )
 
-    def _answered(self, language: str, turn: Turn, written: Written | None) -> None:
+    def _answered(self, language: str, turn: SettledTurn, written: Written | None) -> None:
         its, now = self._in.get(language), self._turns.get(turn.id, turn)
         shown = None if its is None else its.bubbles.get(turn.id)
-        heard_again = now.settled and now.hearings != turn.hearings
+        settled = isinstance(now, SettledTurn)
+        heard_again = isinstance(now, SettledTurn) and now.hearings != turn.hearings
         if its is None or shown is None or heard_again:
             return
         if written is None:
@@ -134,14 +143,14 @@ class Captions:
         elif written.caption:
             its.meant[turn.id] = written.english
             heard = now.words
-            as_heard = now.settled and _alike(written.caption, hearing=heard) >= self._entries.as_heard_likeness
+            as_heard = settled and _alike(written.caption, hearing=heard) >= self._entries.as_heard_likeness
             self._put(
                 language,
                 replace(
                     shown,
                     final=(*written.caption.split(), *self._doubt(turn)),
                     heard=() if as_heard else tuple(heard.split()),
-                    speaking=not now.settled,
+                    speaking=not settled,
                     not_captioned=False,
                 ),
             )
@@ -149,7 +158,7 @@ class Captions:
             del its.bubbles[turn.id]
             self._show(language, BubbleGone(turn.id))
 
-    def _doubt(self, turn: Turn) -> tuple[str, ...]:
+    def _doubt(self, turn: SettledTurn) -> tuple[str, ...]:
         with_words = [hearing for hearing in turn.hearings if hearing]
         agree = (_alike(one, hearing=other) for one, other in itertools.combinations(with_words, 2))
         return () if max(agree, default=0.0) >= self._entries.sure_likeness else (_NOT_SURE,)
