@@ -2,6 +2,7 @@ import asyncio
 import json
 import multiprocessing
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -122,16 +123,36 @@ class TestAStoppedRun:
     def test_a_run_that_stops_keeps_nothing_but_what_was_paid_for(self, tmp_path: Path) -> None:
         owner = heard(tmp_path, CLAUSES)
         whole = owner.run(*TO_KOREAN, owner.config(model='"another-haiku"'))
-        owner.estimator.cannot_load = True
+        owner.estimator.stops_at_batch = 0
         owner.estimator.model = "another estimator"
         with pytest.raises(Stopped):
             bench(TO_KOREAN, owner.outside)
 
         assert owner.runs() == {whole.folder.name}
-        owner.estimator.cannot_load = False
+        owner.estimator.stops_at_batch = None
         after = owner.run(*TO_KOREAN)
         assert after.last_run == whole.folder.name
         assert [len(haiku.requests) > 0 for haiku in owner.haiku] == [True, True, False]
+
+    def test_judging_says_how_far_it_is_and_a_run_stopped_midway_goes_on_from_there(
+        self, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        def judged() -> list[tuple[str, str]]:
+            return re.findall(r"^Judged (\d+) of (\d+) ", capsys.readouterr().out, re.MULTILINE)
+
+        owner = heard(tmp_path, CLAUSES)
+        owner.estimator.stops_at_batch = 1
+        with pytest.raises(Stopped):
+            bench(TO_KOREAN, owner.outside)
+        assert judged() == [("0", "4"), ("3", "4")]
+
+        owner.estimator.stops_at_batch = None
+        owner.run(*TO_KOREAN)
+        assert judged() == [("0", "1"), ("1", "1")]
+        assert len(owner.estimator.estimated) == len(set(owner.estimator.estimated))
+
+        owner.run(*TO_KOREAN)
+        assert judged() == []
 
     def test_a_run_killed_part_way_is_never_the_last_run_nor_shown(self, tmp_path: Path) -> None:
         owner = heard(tmp_path, CLAUSES)

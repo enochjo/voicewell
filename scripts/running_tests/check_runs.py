@@ -11,10 +11,11 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from checkout import ROOT, SEAM_TEST, kept_files
-from memory_budget import a_run, other_checkouts_busy, started_as
 from results import COULDNT_RUN, RESULTS_SETTING, Result, code_now, keep_and_find_unreliable, read
+from run_of_tests import a_run_of_tests, started_as
 
 from voicewell.shared.clock.adapter import SystemClock
+from voicewell.shared.machine_memory import other_checkouts_busy
 
 _HANG_STOP_SECONDS = 10 * 60
 _STOP_GRACE_SECONDS = 30
@@ -258,11 +259,11 @@ if __name__ == "__main__":
             )
             sys.exit(2)
         case ["all"]:
-            with a_run(started_as()):
+            with a_run_of_tests(started_as(), megabytes=0):
                 sys.exit(_run({file: _WholeFile() for file in _test_files() if file != _ON_THE_IPHONE}))
         case ["tests", *names]:
             busy = other_checkouts_busy()
-            with a_run(started_as()):
+            with a_run_of_tests(started_as(), megabytes=0):
                 try:
                     picks = _picked(names)
                     _refuse_on_a_crowded_mac(picks, busy)

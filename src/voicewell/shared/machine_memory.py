@@ -1,0 +1,138 @@
+import json
+import os
+import time
+from collections.abc import Generator, Iterable
+from contextlib import AbstractContextManager, ExitStack, contextmanager
+from pathlib import Path
+from typing import TypedDict
+
+from voicewell.shared.clock import MachineClock
+from voicewell.shared.locks import holding, is_held, waiting
+
+__all__ = ["AlreadyRunning", "a_run", "other_checkouts_busy", "the_one_run_here"]
+
+_RUN_SETTING = "VOICEWELL_RUN"
+
+_BUDGET_MB = os.sysconf("SC_PHYS_PAGES") * os.sysconf("SC_PAGE_SIZE") // 2 // 1_000_000
+
+_MACHINE_LEDGER = Path("/tmp/voicewell-memory-budget")
+_LEDGER_LOCK = _MACHINE_LEDGER / "ledger.lock"
+_MEMORY_FREES_SECONDS = 0.5
+
+_CHECKOUT = str(Path(__file__).resolve().parents[3])
+
+
+class AlreadyRunning(Exception):
+    def __init__(self, held: "_Held") -> None:
+        super().__init__(
+            f"run {held['run']} in {held['checkout']} is already running or waiting from this checkout "
+            f"({held['command']})"
+        )
+
+
+class _Held(TypedDict):
+    run: int
+    checkout: str
+    command: str
+    holds: int
+    starts_run: bool
+    wants: int
+    asked_at: float
+
+
+def a_run(command: str, clock: MachineClock, *, megabytes: int) -> AbstractContextManager[None]:
+    return _entered(command, clock, megabytes=megabytes, takes_the_checkout=False)
+
+
+def the_one_run_here(command: str, clock: MachineClock, *, megabytes: int) -> AbstractContextManager[None]:
+    return _entered(command, clock, megabytes=megabytes, takes_the_checkout=True)
+
+
+def other_checkouts_busy() -> list[str]:
+    _MACHINE_LEDGER.mkdir(parents=True, exist_ok=True)
+    with holding(_LEDGER_LOCK):
+        return sorted({held["checkout"] for held in _live() if held["starts_run"]} - {_CHECKOUT})
+
+
+@contextmanager
+def _entered(
+    command: str, clock: MachineClock, *, megabytes: int, takes_the_checkout: bool
+) -> Generator[None, None, None]:
+    _MACHINE_LEDGER.mkdir(parents=True, exist_ok=True)
+    with ExitStack() as stack, holding(_LEDGER_LOCK):
+        live = _live()
+        joined = os.environ.get(_RUN_SETTING, "")
+        joins = any(str(held["run"]) == joined for held in live)
+        starts_run = takes_the_checkout and not joins
+        for held in live if starts_run else []:
+            if held["checkout"] == _CHECKOUT and held["starts_run"]:
+                raise AlreadyRunning(held)
+        run = int(joined) if joins else os.getpid()
+        asked_at = clock.machine_seconds()
+        entry = _MACHINE_LEDGER / f"{os.getpid()}-{round(asked_at * 1_000_000_000)}.json"
+        stack.enter_context(holding(entry))
+        record = _Held(
+            run=run,
+            checkout=_CHECKOUT,
+            command=command,
+            holds=0,
+            starts_run=starts_run,
+            wants=megabytes,
+            asked_at=asked_at,
+        )
+        entry.write_text(json.dumps(record), encoding="utf-8")
+        held_entry = stack.pop_all()
+    with held_entry:
+        os.environ[_RUN_SETTING] = str(run)
+        try:
+            _wait_to_hold(entry, clock)
+            yield
+        finally:
+            with holding(_LEDGER_LOCK):
+                entry.unlink()
+
+
+def _wait_to_hold(entry: Path, clock: MachineClock) -> None:
+    with waiting(clock.machine_seconds) as waits_for:
+        while kept_by := _hold_unless_kept(entry):
+            waits_for(f"the machine's memory, {kept_by}")
+            time.sleep(_MEMORY_FREES_SECONDS)
+
+
+def _hold_unless_kept(entry: Path) -> str | None:
+    with holding(_LEDGER_LOCK):
+        mine = _read(entry)
+        wants = mine["wants"]
+        live = _live()
+        others = [held for held in live if held["run"] != mine["run"]]
+        holders = [held for held in others if held["holds"] > 0]
+        first = [held for held in others if held["wants"] > 0 and held["asked_at"] < mine["asked_at"]]
+        run_holds_some = any(held["holds"] > 0 for held in live if held["run"] == mine["run"])
+        if wants > 0 and holders and sum(held["holds"] for held in live) + wants > _BUDGET_MB:
+            return f"held by {_named(holders)}"
+        if wants > 0 and first and not run_holds_some:
+            return f"asked for first by {_named(first)}"
+        mine["holds"], mine["wants"] = wants, 0
+        entry.write_text(json.dumps(mine), encoding="utf-8")
+        return None
+
+
+def _named(entries: Iterable[_Held]) -> str:
+    runs = sorted({(held["run"], held["checkout"]) for held in entries})
+    return " and ".join(f"run {run} in {checkout}" for run, checkout in runs)
+
+
+def _live() -> list[_Held]:
+    live = []
+    for entry in _MACHINE_LEDGER.glob("*.json"):
+        if is_held(entry):
+            live.append(_read(entry))
+        else:
+            entry.unlink()
+    return live
+
+
+def _read(entry: Path) -> _Held:
+    unsaid_by_older_checkouts = {"wants": 0, "asked_at": 0.0}
+    held: _Held = unsaid_by_older_checkouts | json.loads(entry.read_text(encoding="utf-8"))
+    return held

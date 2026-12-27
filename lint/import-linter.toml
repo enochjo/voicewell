@@ -59,7 +59,7 @@ name = "What is shared imports one way"
 type = "layers"
 containers = ["voicewell.shared"]
 exhaustive = true
-layers = ["desk_link", "home_shelf | settings | wire", "clock | languages | locks | tasks"]
+layers = ["desk_link", "home_shelf | machine_memory | settings | wire", "clock | languages | locks | tasks"]
 
 [[tool.importlinter.contracts]]
 name = "The Benchmark imports one way"
@@ -139,4 +139,5 @@ forbidden_modules = [
     "voicewell.front_desk.faked",
     "voicewell.front_desk.trials",
     "voicewell.shared.locks",
+    "voicewell.shared.machine_memory",
 ]

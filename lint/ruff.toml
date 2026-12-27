@@ -76,13 +76,15 @@ check-typed-exception = true
 "mock".msg = "Hand in the port's one fake"
 "pytest_mock".msg = "Hand in the port's one fake"
 
+[lint.isort]
+known-first-party = ["lint", "voicewell"]
+
 [lint.per-file-ignores]
 "src/voicewell/shared/clock/adapter.py" = ["banned-api"]
 "test_*.py" = ["too-many-public-methods"]
 "fake.py" = ["too-many-public-methods"]
 "scripts/checks/saved_tables.py" = ["hardcoded-sql-expression"]
 "scripts/checks/saved_records.py" = ["suspicious-eval-usage"]
-"scripts/running_tests/memory_budget.py" = ["hardcoded-temp-file"]
 "src/voicewell/benchmark/stored_outputs/transcripts.py" = ["suspicious-pickle-import", "suspicious-pickle-usage"]
 "src/voicewell/benchmark/test_set/meetings.py" = ["suspicious-xml-element-tree-usage", "suspicious-xml-etree-import"]
 "src/voicewell/faked_voicewell/iphone/__init__.py" = ["hardcoded-temp-file"]
@@ -91,4 +93,5 @@ check-typed-exception = true
 "src/voicewell/front_desk/trials/__main__.py" = ["suspicious-non-cryptographic-random-usage"]
 "src/voicewell/front_desk/trials/luck.py" = ["suspicious-non-cryptographic-random-usage"]
 "src/voicewell/session/main.py" = ["hardcoded-bind-all-interfaces"]
+"src/voicewell/shared/machine_memory.py" = ["hardcoded-temp-file"]
 "src/voicewell/test_front_desk/test_suppliers.py" = ["hardcoded-password-string"]

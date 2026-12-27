@@ -22,7 +22,16 @@ class Replay:
         kept = {pair: estimate for pair, key in keys.items() if (estimate := self._kept.recall(key)) is not None}
         new = [pair for pair in keys if pair not in kept]
         if new:
-            for pair, estimate in zip(new, self._estimator.estimates(new), strict=True):
-                self._kept.keep(keys[pair], estimate)
-                kept[pair] = estimate
+            judged = 0
+            _say_judged(judged, new)
+            for batch in self._estimator.estimates(new):
+                for pair, estimate in zip(new[judged : judged + len(batch)], batch, strict=True):
+                    self._kept.keep(keys[pair], estimate)
+                    kept[pair] = estimate
+                judged += len(batch)
+                _say_judged(judged, new)
         return [kept[pair] for pair in shown]
+
+
+def _say_judged(judged: int, new: Sequence[tuple[str, str]]) -> None:
+    print(f"Judged {judged} of {len(new)} translations.", flush=True)

@@ -113,7 +113,7 @@ extend = "lint/ruff.toml"
 pythonpath = ["scripts/running_tests"]
 testpaths = ["src"]
 tmp_path_retention_policy = "failed"
-addopts = ["--strict-markers", "-p", "no:cacheprovider", "-p", "memory_budget"]
+addopts = ["--strict-markers", "-p", "no:cacheprovider", "-p", "run_of_tests"]
 
 [tool.voicewell.seams]
 interfaces = [

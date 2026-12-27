@@ -1,5 +1,5 @@
 {
-  "setting": "VOICEWELL_RUN",
+  "setting": "VOICEWELL_NAMED_TESTS",
   "refusal": "Tests run only by name, through scripts/test, which says what can be named.",
   "status": 2
 }

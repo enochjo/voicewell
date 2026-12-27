@@ -3,4 +3,4 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 source scripts/shared_shell/entry.sh
 match_lock_files
-uv run --locked python scripts/running_tests/memory_budget.py src/voicewell/test_faked_voicewell.py picture "$@"
+uv run --locked python scripts/running_tests/run_of_tests.py src/voicewell/test_faked_voicewell.py picture "$@"

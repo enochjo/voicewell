@@ -199,7 +199,7 @@ def main() -> None:
         machine=Machine(benchmarks_shelf(settings.home), Path(settings.benchmark_folder_path), clock),
         material=MATERIAL,
         translator=translator,
-        quality_estimator=MetricX(),
+        quality_estimator=MetricX(clock),
         renting=renting,
         code=_this_checkout,
         learned_numbers=LEARNED_NUMBERS,

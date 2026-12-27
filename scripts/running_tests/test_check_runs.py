@@ -2,7 +2,9 @@ import os
 import shutil
 import subprocess
 import sys
-from collections.abc import Sequence
+import time
+from collections.abc import Generator, Sequence
+from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -10,6 +12,7 @@ import pytest
 from checkout import ROOT
 
 _NOT_RUN = 2
+_ALL_THE_MEMORY_MB = 1_000_000
 
 _FAILS_ONCE = """
 from pathlib import Path
@@ -66,6 +69,20 @@ def test_it_sticks_once():
         time.sleep(60)
 """
 
+_HOLDS_MEMORY = """
+import time
+from pathlib import Path
+
+MEMORY_MB = {megabytes}
+
+def test_it_holds_until_told():
+    Path("held").touch()
+    while not Path("let_go").exists():
+        time.sleep(0.05)
+"""
+
+_NEEDS_ALL_THE_MEMORY = f"MEMORY_MB = {_ALL_THE_MEMORY_MB}\n\n{_PASSES}"
+
 _IN_VITEST = """
 import { existsSync, writeFileSync } from "node:fs";
 import { beforeAll, describe, test } from "vitest";
@@ -93,6 +110,28 @@ class _Ran:
     said: str
 
 
+class _Started:
+    def __init__(self, process: subprocess.Popen[str]) -> None:
+        self._process = process
+        self._said = ""
+
+    @property
+    def ended(self) -> bool:
+        return self._process.poll() is not None
+
+    def until_it_says(self, part: str) -> str:
+        assert self._process.stdout is not None
+        for line in self._process.stdout:
+            self._said += line
+            if part in line:
+                return line
+        raise AssertionError(f'It ended without saying "{part}": {self._said}')
+
+    def to_its_end(self) -> _Ran:
+        said, _ = self._process.communicate()
+        return _Ran(self._process.returncode, self._said + said)
+
+
 class Checkout:
     def __init__(self, top: Path) -> None:
         self._top = top
@@ -101,6 +140,9 @@ class Checkout:
             top / "scripts/running_tests",
             ignore=shutil.ignore_patterns("test_*", "__pycache__"),
         )
+        for folder in ("lint", "src/voicewell/shared"):
+            shutil.copytree(ROOT / folder, top / folder, ignore=shutil.ignore_patterns("test_*", "__pycache__"))
+        shutil.copy2(ROOT / "src/voicewell/__init__.py", top / "src/voicewell")
         for file in ("pyproject.toml", ".gitignore", "vitest.config.ts", "package.json"):
             shutil.copy2(ROOT / file, top)
         (top / "node_modules").symlink_to(ROOT / "node_modules")
@@ -120,27 +162,62 @@ class Checkout:
         self._runner_has(
             f"_MACHINE_LEDGER = Path({str(folder / 'ledger')!r})\n",
             instead_of='_MACHINE_LEDGER = Path("/tmp/voicewell-memory-budget")\n',
-            within="memory_budget.py",
+            within="src/voicewell/shared/machine_memory.py",
         )
 
     def tested(self, *files: str) -> _Ran:
         return self._ran(["tests", *files], on_github="false")
 
     def tested_from_a_test(self, *files: str, status: int, **settings: str) -> str:
-        return _RUNS_ANOTHER.format(top=str(self._top), files=files, status=status, settings=settings)
+        return _RUNS_ANOTHER.format(
+            top=str(self._top), files=files, status=status, settings=settings | self._its_own_modules
+        )
 
     def all_tested(self, *, on_github: str) -> _Ran:
         return self._ran(["all"], on_github=on_github)
 
-    def _ran(self, asked: Sequence[str], *, on_github: str) -> _Ran:
-        alone = {name: value for name, value in os.environ.items() if not name.startswith("VOICEWELL_")}
-        alone["GITHUB_ACTIONS"] = on_github
-        command = [sys.executable, "scripts/running_tests/check_runs.py", *asked]
-        ran = subprocess.run(command, cwd=self._top, env=alone, capture_output=True, text=True, check=False)
-        return _Ran(ran.returncode, ran.stdout + ran.stderr)
+    def starts_linting(self) -> _Started:
+        self.holds("planted.toml", body="# why\n")
+        return self._started(["-m", "lint.run"], PATH="/usr/bin:/bin")
 
-    def _runner_has(self, line: str, *, instead_of: str, within: str = "check_runs.py") -> None:
-        runner = self._top / "scripts/running_tests" / within
+    def starts_testing(self, *files: str) -> _Started:
+        return self._started(["scripts/running_tests/check_runs.py", "tests", *files])
+
+    @contextmanager
+    def holding_memory(self, *, megabytes: int) -> Generator[None, None, None]:
+        self.holds("test_holds.py", body=_HOLDS_MEMORY.format(megabytes=megabytes))
+        tests = self.starts_testing("test_holds.py")
+        while not (self._top / "held").exists():
+            assert not tests.ended, tests.to_its_end().said
+            time.sleep(0.05)
+        try:
+            yield
+        finally:
+            (self._top / "let_go").touch()
+            assert tests.to_its_end().status == 0
+
+    def _ran(self, asked: Sequence[str], *, on_github: str) -> _Ran:
+        return self._started(["scripts/running_tests/check_runs.py", *asked], GITHUB_ACTIONS=on_github).to_its_end()
+
+    def _started(self, asked: Sequence[str], **settings: str) -> _Started:
+        alone = {name: value for name, value in os.environ.items() if not name.startswith("VOICEWELL_")}
+        return _Started(
+            subprocess.Popen(
+                [sys.executable, *asked],
+                cwd=self._top,
+                env=alone | settings | self._its_own_modules,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.STDOUT,
+                text=True,
+            )
+        )
+
+    @property
+    def _its_own_modules(self) -> dict[str, str]:
+        return {"PYTHONPATH": str(self._top / "src")}
+
+    def _runner_has(self, line: str, *, instead_of: str, within: str = "scripts/running_tests/check_runs.py") -> None:
+        runner = self._top / within
         body = runner.read_text()
         assert body.count(instead_of) == 1
         runner.write_text(body.replace(instead_of, line))
@@ -240,9 +317,7 @@ def test_a_mac_with_two_other_checkouts_busy_runs_only_what_needs_the_simulated_
     tmp_path: Path,
 ) -> None:
     on_the_iphone = "src/voicewell/test_faked_voicewell.py"
-    first, second, third = (Checkout(tmp_path / name) for name in ("first", "second", "third"))
-    for checkout in (first, second, third):
-        checkout.shares_a_mac_with_those_in(tmp_path)
+    first, second, third = _on_one_mac(tmp_path, "first", "second", "third")
     third.holds("test_one.py", body=_PASSES)
     third.holds(on_the_iphone, body=_PASSES)
     second.holds("test_refused.py", body=third.tested_from_a_test("test_one.py", status=2))
@@ -257,8 +332,57 @@ def test_a_mac_with_two_other_checkouts_busy_runs_only_what_needs_the_simulated_
     assert ran.status == 0, ran.said
 
 
+def test_lint_waits_for_the_machines_memory_then_lints(tmp_path: Path) -> None:
+    holder, here = _on_one_mac(tmp_path, "holder", "here")
+
+    with holder.holding_memory(megabytes=_ALL_THE_MEMORY_MB):
+        lints = [checkout.starts_linting() for checkout in (holder, here)]
+        waits = [lint.until_it_says("Waiting for the machine's memory, held by ") for lint in lints]
+
+    assert all(str(tmp_path / "holder") in wait for wait in waits), waits
+    linted = [lint.to_its_end() for lint in lints]
+    assert [lint.status for lint in linted] == [1, 1], linted
+    assert all("planted.toml:1: comments: " in lint.said for lint in linted), linted
+
+
+def test_lint_under_way_here_and_in_other_checkouts_refuses_no_tests(tmp_path: Path) -> None:
+    holder, here, there = _on_one_mac(tmp_path, "holder", "here", "there")
+    here.holds("test_one.py", body=_PASSES)
+
+    with holder.holding_memory(megabytes=_ALL_THE_MEMORY_MB):
+        lints = [checkout.starts_linting() for checkout in (here, there)]
+        for lint in lints:
+            lint.until_it_says("Waiting for ")
+        tested = here.tested("test_one.py")
+
+    assert tested.status == 0, tested.said
+    for lint in lints:
+        lint.to_its_end()
+
+
+def test_memory_goes_to_whoever_asked_first_even_when_a_later_one_would_fit(tmp_path: Path) -> None:
+    holder, first, later = _on_one_mac(tmp_path, "holder", "first", "later")
+    first.holds("test_large.py", body=_NEEDS_ALL_THE_MEMORY)
+
+    with holder.holding_memory(megabytes=1):
+        large = first.starts_testing("test_large.py")
+        large.until_it_says("Waiting for ")
+        lint = later.starts_linting()
+        waits = lint.until_it_says("Waiting for ")
+
+    assert str(tmp_path / "first") in waits
+    assert (large.to_its_end().status, lint.to_its_end().status) == (0, 1)
+
+
+def _on_one_mac(folder: Path, *names: str) -> list[Checkout]:
+    checkouts = [Checkout(folder / name) for name in names]
+    for checkout in checkouts:
+        checkout.shares_a_mac_with_those_in(folder)
+    return checkouts
+
+
 def test_vitest_refuses_a_run_that_did_not_come_through_the_runner() -> None:
-    alone = {name: value for name, value in os.environ.items() if name != "VOICEWELL_RUN"}
+    alone = {name: value for name, value in os.environ.items() if not name.startswith("VOICEWELL_")}
     command = [str(ROOT / "node_modules/.bin/vitest"), "run", "account"]
     ran = subprocess.run(command, cwd=ROOT, env=alone, capture_output=True, text=True, check=False)
 

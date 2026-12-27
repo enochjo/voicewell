@@ -44,6 +44,7 @@ _PLANTED: Mapping[str, tuple[str, str]] = {
     "scripts/planted.sh": ("#!/usr/bin/env bash\necho $1\n", "SC2086"),
     "src/voicewell/session/planted_url.py": ("import urllib.request\n", "banned-api"),
     "src/voicewell/session/planted_any.py": ("from typing import Any\n\n_PLANTED: Any = 1\n", "explicit-any"),
+    "src/voicewell/session/planted_mac.py": ("import select\n\n_PLANTED = select.kqueue()\n", "attr-defined"),
     "src/voicewell/session/planted_class.py": (f"class Planted:\n{_SEVENTEEN}\n", "too-many-public-methods"),
     "src/voicewell/session/planted_exec.py": ('exec("1")\n', "exec-builtin"),
     "src/voicewell/front_desk/planted_random.py": (

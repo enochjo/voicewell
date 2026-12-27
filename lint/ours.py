@@ -41,7 +41,7 @@ def _breaches() -> Iterator[str]:
     yield from misshapes(python, others=_read([*shell, *others]), tests=[path for path in python if is_test(path)])
     yield from waits(python)
     yield from misdirections(_read(guides), every)
-    yield from misplaced()
+    yield from misplaced(python)
 
 
 def _is_code_of_the_viewer(path: PurePath) -> bool:

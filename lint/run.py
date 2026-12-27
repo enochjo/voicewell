@@ -11,7 +11,10 @@ from typing import assert_never
 from lint.between_files import PAGE
 from lint.files import TOP, is_generated, is_shell, listed
 from lint.rules import is_test
+from voicewell.shared.clock.adapter import SystemClock
+from voicewell.shared.machine_memory import a_run
 
+_MEMORY_MB = 2_100
 _COLOUR = re.compile(r"\x1b\[[\d;]*m")
 _NAMES_A_BREACH = re.compile(
     r"^(?!file:)\S+:\d+:|^\S+\(\d+,\d+\): |^::(?:error|warning) |^Unused |^Clone found| BROKEN$",
@@ -38,6 +41,11 @@ type _Outcome = _Kept | _Broken | _CouldNotRun
 
 
 def main() -> int:
+    with a_run("lint", SystemClock(), megabytes=_MEMORY_MB):
+        return _linted()
+
+
+def _linted() -> int:
     commands = _commands([path for path in listed() if not is_generated(path)])
     with ThreadPoolExecutor() as pool:
         outcomes = list(pool.map(_outcome_of, commands))

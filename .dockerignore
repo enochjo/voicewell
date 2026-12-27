@@ -18,3 +18,4 @@ src/voicewell/faked_voicewell/
 src/voicewell/front_desk/faked.py
 src/voicewell/front_desk/trials/
 src/voicewell/shared/locks.py
+src/voicewell/shared/machine_memory.py
