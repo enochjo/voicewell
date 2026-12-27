@@ -131,7 +131,7 @@ _Avoid_: Main phone, primary
 What one speech model wrote down of a **Turn** through one **Phone**. A settled **Turn** has two for each **Phone** it was heard through.
 
 **Turn**:
-A stretch in which one person talks. A pause settles it, and it reopens if they carry on soon after.
+A stretch in which one person talks. A pause settles it, and it reopens if they carry on soon after and nobody else spoke in between.
 
 ### Who said it
 

@@ -10,7 +10,18 @@ from voicewell.session.phones.captions.writer.fake import FakeWriter
 from voicewell.session.phones.messages import NameVoice
 from voicewell.shared.clock.fake import SteppedClock
 from voicewell.shared.desk_link.fake import FakeFrontDesk
-from voicewell.test_session.playing import MINUTE, ROOM, a_guest, a_session, played, shown, taps, the_host, who_said
+from voicewell.test_session.playing import (
+    MINUTE,
+    ROOM,
+    a_guest,
+    a_session,
+    heard_by_two,
+    played,
+    shown,
+    taps,
+    the_host,
+    who_said,
+)
 
 
 class TestReading:
@@ -168,6 +179,15 @@ class TestReading:
             await session.play_for(23)
 
             assert shown(host) == ["twelve bags are left (?)", "we need more", "before the train (?)"]
+
+    @played
+    async def test_a_caption_is_marked_unsure_where_only_silent_hearings_agree(self) -> None:
+        script = [Said("Ann", 1.0, "twelve bags are left", {"host": 0.1, "guest": 0.005}, misheard_as="")]
+        async with a_session(script) as session:
+            two = await heard_by_two(session, script)
+            await session.play_for(9)
+
+            assert shown(two.host) == ["twelve bags are left (?)"]
 
     @played
     async def test_a_sound_haiku_finds_no_words_in_leaves_no_bubble(self) -> None:

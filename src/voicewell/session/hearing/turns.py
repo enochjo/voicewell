@@ -56,6 +56,9 @@ class TurnsOnAPhone:
         }
         return sorted(ended, key=lambda talk: talk.last)
 
+    def rest(self) -> list[Talk]:
+        return [each for talk in self.open for each in self._end(talk)]
+
     def _ended(self, speaker: int, frames: Sequence[int], *, heard_to: int) -> Iterator[Talk]:
         for frame in frames:
             talk = self._open.get(speaker)

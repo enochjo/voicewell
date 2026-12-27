@@ -184,7 +184,7 @@ class _Noting:
 
     async def settled(self, turns: Sequence[Sequence[Stretch]]) -> list[Heard]:
         heard = await self._listener.settled(turns)
-        self.settled_turns |= {turn[0].turn: (turn[0], each) for turn, each in zip(turns, heard, strict=True)}
+        self.settled_turns |= {turn[0].turn: (turn[-1], each) for turn, each in zip(turns, heard, strict=True)}
         return heard
 
     def captions(

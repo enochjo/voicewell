@@ -156,10 +156,16 @@ class Hearing:
             while steps := self._next_steps():
                 await self._hear(steps)
             for name in [name for name, phone in self._phones.items() if phone.left]:
-                self._listener.forget(name)
-                del self._phones[name]
+                self._let_go(name)
             self._forget_what_every_phone_is_past()
             self._rest_if_done()
+
+    def _let_go(self, name: str) -> None:
+        phone = self._phones[name]
+        for talk in phone.turns.rest():
+            self._end(phone, talk)
+        self._listener.forget(name)
+        del self._phones[name]
 
     def _forget_what_every_phone_is_past(self) -> None:
         since = min((phone.past for phone in self._phones.values()), default=math.inf)
@@ -186,14 +192,15 @@ class Hearing:
         for step, chance in by_the_ear_first:
             phone = self._phones[step.phone]
             ended = phone.turns.take(step.first_frame, chance)
-            still_heard = () if ear is None or ear == step.phone else self._phones[ear].talking
             for talk in ended:
-                self._end(phone, talk, still_heard)
+                self._end(phone, talk)
         if ear is not None:
             await self._show_live(self._phones[ear])
 
-    def _end(self, phone: "_Phone", talk: Talk, still_heard: Sequence[_Span]) -> None:
+    def _end(self, phone: "_Phone", talk: Talk) -> None:
         turn, said = self._number(phone, talk), phone.when(talk)
+        ear = None if self._heard_through is None else self._phones.get(self._heard_through)
+        still_heard = () if ear is None or ear is phone else ear.talking
         if turn not in self._counted and self._already_heard(said, still_heard):
             self._tell(TurnGone(turn))
             return
@@ -300,9 +307,11 @@ class _Phone:
         self.left = False
         self._loudness = Loudness()
         self._streaming = streaming
-        self._longest_pause = max(entries.pause_seconds, entries.pause_seconds_when_long)
         self._kept = (
-            entries.longest_seconds + self._longest_pause + _KEEPS_UP_WITHIN_SECONDS + entries.phones_apart_seconds
+            entries.longest_seconds
+            + max(entries.pause_seconds, entries.pause_seconds_when_long)
+            + _KEEPS_UP_WITHIN_SECONDS
+            + entries.phones_apart_seconds
         )
         self._next_frame = 0
 
@@ -314,8 +323,7 @@ class _Phone:
         self._loudness.hear(new)
 
     def leave(self) -> None:
-        a_step = max(self._streaming.first_chunk, self._streaming.chunk) / RATE
-        self.sound.end_in_silence(self._longest_pause + a_step)
+        self.sound.end_in_silence(max(self._streaming.first_chunk, self._streaming.chunk) / RATE)
         self.left = True
 
     @property

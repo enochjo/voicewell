@@ -98,7 +98,7 @@ class GpuListener:
         ends = list(itertools.accumulate(len(turn) for turn in turns))
         heard = []
         for start, end in zip([0, *ends], ends, strict=False):
-            *others, words = [words for each in written for words in each[start:end]]
+            *others, words = sorted((words for each in written for words in each[start:end]), key=bool)
             voice = torch.nn.functional.normalize(voices[start:end], dim=1).mean(dim=0)
             heard.append(Heard(words, tuple(others), tuple(voice.tolist())))
         return heard
