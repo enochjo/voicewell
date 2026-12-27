@@ -133,7 +133,7 @@ class TestReading:
 
 
 def haikus_answer(why_it_stopped: str, *, caption: str, input_tokens: int, output_tokens: int) -> httpx2.Response:
-    form = json.dumps({"english": caption, "caption": caption})
+    form = json.dumps({"english": caption, "korean": caption})
     return httpx2.Response(
         200,
         json={
