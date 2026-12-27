@@ -34,7 +34,6 @@ from transformers.models.nemotron3_diarization.processing_nemotron3_diarization 
 
 from voicewell.session.hearing.build import (
     DIARIZER,
-    DIARIZER_FRAME_SAMPLES,
     DIARIZER_LOG_GUARD,
     DIARIZER_MODE,
     DIARIZER_REVISION,
@@ -190,7 +189,6 @@ class _Diarizer:
         processor.set_streaming_mode(DIARIZER_MODE)
         self._chunk_frames: int = processor.num_mel_frames_per_step // processor.subsampling_factor
         self.streaming = Streaming(
-            frame_samples=DIARIZER_FRAME_SAMPLES,
             frames_per_step=processor.num_mel_frames_per_step,
             first_chunk=processor.num_samples_first_audio_chunk,
             chunk=processor.num_samples_per_audio_chunk,

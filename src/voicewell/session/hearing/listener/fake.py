@@ -8,7 +8,7 @@ import numpy as np
 import numpy.typing as npt
 import torch
 
-from voicewell.session.hearing.build import RATE
+from voicewell.session.hearing.build import DIARIZER_FRAME_SAMPLES, RATE
 from voicewell.session.hearing.listener import DiarizerStep, Heard, Streaming, Stretch
 
 _WORD_SECONDS = 0.5
@@ -47,7 +47,7 @@ def sound_at(
         for said in script:
             if loudness := said.loudness(phone):
                 talking = (times >= said.at) & (times < said.end)
-                sound += talking * loudness * _voice(said.speaker, times)
+                sound += talking * loudness * _voice(f"{said.speaker} {said.words}", times - said.at)
         return (sound * 32767).round().short().numpy()
 
     return hears
@@ -83,9 +83,7 @@ class _ModelsFailed(Exception):
 
 class FakeListener:
     def __init__(self, script: Sequence[Said], *, fails_from: float = math.inf) -> None:
-        self.streaming = Streaming(
-            frame_samples=160, frames_per_step=72, first_chunk=16_680, chunk=17_040, reach_back=256
-        )
+        self.streaming = Streaming(frames_per_step=72, first_chunk=16_680, chunk=17_040, reach_back=256)
         self._script = script
         self._fails_from = fails_from
 
@@ -102,14 +100,23 @@ class FakeListener:
 
     async def settled(self, turns: Sequence[Sequence[Stretch]]) -> list[Heard]:
         misheard = {said.words: said.misheard_as for said in self._script if said.misheard_as is not None}
-        nearest = await self.live([turn[-1] for turn in turns])
-        return [replace(heard, other_hearings=(misheard.get(heard.words, heard.words),)) for heard in nearest]
+        heard = [await self.live(turn) for turn in turns]
+        return [
+            replace(
+                clearest,
+                other_hearings=(
+                    *(misheard.get(each.words, each.words) for each in (*others, clearest)),
+                    *(each.words for each in others),
+                ),
+            )
+            for *others, clearest in heard
+        ]
 
     def _lines(self, phone: str) -> list[Said]:
         return [said for said in self._script if said.loudness(phone)]
 
     def _chances(self, step: DiarizerStep) -> torch.Tensor:
-        frame_seconds = self.streaming.frame_samples / RATE
+        frame_seconds = DIARIZER_FRAME_SAMPLES / RATE
         frames = step.starts_at + torch.arange(self.streaming.frames_per_step, dtype=torch.float64) * frame_seconds
         chances = torch.zeros(len(frames), _REAL_SPEAKERS)
         lines = self._lines(step.phone)

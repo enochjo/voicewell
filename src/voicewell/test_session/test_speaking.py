@@ -1,5 +1,5 @@
 import gc
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import replace
 
 import numpy as np
@@ -122,11 +122,21 @@ class TestSpeaking:
             assert all_words(host) == "good morning everyone shall we start right then"
 
     @pytest.mark.parametrize(
-        "bobs", [Said("Bob", 3.0, "not until nine tomorrow", ROOM), Said("Bob", 1.5, "yes of", ROOM)]
+        ("ann_heard_by", "bobs"),
+        [
+            (ROOM, Said("Bob", 3.0, "not until nine tomorrow", ROOM)),
+            (ROOM, Said("Bob", 1.5, "yes of", ROOM)),
+            (
+                {"host": 0.1, "guest": 0.02},
+                Said("Bob", 1.0, "not until nine tomorrow at noon", {"host": 0.02, "guest": 0.1}),
+            ),
+        ],
     )
     @played
-    async def test_who_talks_over_another_leaves_both_with_a_caption(self, bobs: Said) -> None:
-        script = [Said("Ann", 1.0, "we will meet in the hall", ROOM), bobs]
+    async def test_who_talks_over_another_leaves_both_with_a_caption(
+        self, ann_heard_by: Mapping[str, float], bobs: Said
+    ) -> None:
+        script = [Said("Ann", 1.0, "we will meet in the hall", ann_heard_by), bobs]
         async with a_session(script) as session:
             two = await heard_by_two(session, script)
             await session.play_for(12)
@@ -135,7 +145,7 @@ class TestSpeaking:
             assert not any(bubble.speaking for bubble in two.host.screen.bubbles)
 
     @pytest.mark.parametrize("phones", [["host"], ["host", "guest"]])
-    @pytest.mark.parametrize(("replies_at", "goes_on_at"), [(4.3, 5.0)])
+    @pytest.mark.parametrize(("replies_at", "goes_on_at"), [(4.3, 5.0), (4.0, 4.5)])
     @played
     async def test_a_quick_reply_shows_between_what_the_other_said_before_and_after_it(
         self, replies_at: float, goes_on_at: float, phones: Sequence[str]
@@ -158,6 +168,39 @@ class TestSpeaking:
                 ("Voice 1", "and you"),
             ]
 
+    @pytest.mark.parametrize("bob", ["no no", "where is my other shoe now then please"])
+    @played
+    async def test_two_people_talking_at_once_near_different_phones_are_both_read(self, bob: str) -> None:
+        ann = "we will all meet in the big hall tomorrow at nine for the whole morning"
+        script = [Said("Ann", 4.0, ann, {"host": 0.1}), Said("Bob", 7.0, bob, {"guest": 0.1})]
+        async with a_session(script) as session:
+            two = await heard_by_two(session, script, hiss=0.001)
+            await session.play_for(20)
+
+            assert sorted(shown(two.host)) == sorted([ann, bob])
+
+    @played
+    async def test_a_word_shows_once_though_one_phones_sound_arrives_half_a_second_late(self) -> None:
+        script = [Said("Ann", 1.0, "yes", {"host": 0.1}), Said("Ann", 1.5, "yes", {"guest": 0.1})]
+        async with a_session(script) as session:
+            two = await heard_by_two(session, script)
+            await session.play_for(8)
+
+            assert shown(two.host) == ["yes"]
+
+    @played
+    async def test_words_one_phone_leaves_in_doubt_are_sure_once_a_second_heard_them_too(self) -> None:
+        words, misheard = "we will meet in the hall", "wheel meat inner haul"
+        script = [
+            Said("Ann", 1.0, words, {"host": 0.1}, misheard),
+            Said("Ann", 11.0, words, ROOM, misheard),
+        ]
+        async with a_session(script) as session:
+            two = await heard_by_two(session, script)
+            await session.play_for(20)
+
+            assert shown(two.host) == ["we will meet in the hall (?)", "we will meet in the hall"]
+
     @played
     async def test_a_sentence_whose_phone_loses_its_signal_halfway_shows_once_through_another(self) -> None:
         words = "we will all meet in the big hall tomorrow at nine for the whole morning"
@@ -170,12 +213,15 @@ class TestSpeaking:
 
             assert shown(two.guest) == [words]
 
+    @pytest.mark.parametrize("late", [0.0, 0.5])
     @played
-    async def test_a_turn_is_heard_through_the_phone_nearest_to_who_spoke_it(self) -> None:
-        near_the_guest = {"host": 0.009, "guest": 0.1}
+    async def test_what_the_phone_listened_through_barely_hears_is_read_from_one_that_heard_it_well(
+        self, late: float
+    ) -> None:
         script = [
             Said("Ann", 1.0, "we will meet in the hall", ROOM),
-            Said("Bob", 7.0, "not until nine", near_the_guest),
+            Said("Bob", 7.0, "not until nine", {"host": 0.009}),
+            Said("Bob", 7.0 + late, "not until nine", {"guest": 0.1}),
         ]
         async with a_session(script) as session:
             two = await heard_by_two(session, script, hiss=0.001)

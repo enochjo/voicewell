@@ -10,6 +10,8 @@ carries_on_until_seconds = 9.0
 shown_after_seconds = 0.8
 clearer_by_decibels = 4.0
 heard_already = 0.2
+same_speech = 0.5
+phones_apart_seconds = 0.6
 
 [voices]
 same_voice = 0.45
