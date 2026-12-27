@@ -1,116 +1,86 @@
 # What fresh readers understood of a mixed room
 
-**Conclusion: in three rooms the app had never met, readers who saw only a translation were shown the right person for 99% of turns and got every fact right in 70% of them, a median of 2.9 seconds after the speaker finished. Who said it and how soon are good enough to follow and reply. What was said is not yet right often enough when Khmer is spoken: every fact in 53% of turns.**
+**Conclusion: in two rooms made to be hard, full of quick replies and people talking at once, a reader who saw only a translation got both what was said and who said it right for 60% of turns: every fact for 68%, the right person for 86%. A caption was readable a median of 3.4 seconds after the speaker stopped. In seven easier rooms it was 68% both, 73% and 95%, after 3.0 seconds. So people can follow a conversation and mostly see who is talking, but the goal isn't met: too many facts go wrong, most of all in Khmer, and a reply of under a second is often lost.**
 
-Measured on 27 December 2026 with `scripts/bench` at `59136f30`, on an NVIDIA RTX PRO 4000 with 24 GB, of which about 12 GB was used. Each room was played once, in real time, through the real session over real connections, with the real Haiku.
+Measured on 28 December 2026 with `scripts/bench`, at `a042333a` for the two hard rooms, on a rented NVIDIA RTX A4500 at $0.26 an hour, and with the same session code for the others, on an RTX 2000 Ada. Those are the kinds of card sessions rent. Each room was played once, in real time, through the real session with the real models and the real Haiku.
 
-## How to read the table
+## How to read the tables
 
-A fresh reader, a Haiku that sees only one language's captions, retells each line. A second Haiku, given what was truly said, grades it.
+A fresh reader, a Haiku that sees only one language's captions, says of each line who said it and what they said. A second Haiku, given what was truly said, finds each turn in the reader's lines and grades it (ADR 210).
 
-- **Every fact** is the strict measure: the point and every fact that matters.
-- **Gist** is generous. It let "return the old refrigerator" pass for "hand back the old keys". I read 42 grades by eye: the "every fact" grades were fair.
-- **Right person** means the turn stood under the Voice that is mostly that person.
+- **Both right**: every fact, under the right person, and nobody else's words mixed in. Captions of things nobody said count against it.
+- **Every fact**: the point and every fact that matters. **Gist** is generous.
+- **Right person**: every line that holds the turn is credited to who said it, and holds nobody else's words.
 - **Seconds** run from the end of the speech to the last change of its caption.
 
-Only turns read in another language than they were spoken in are counted. A grade can be the reader's own mistake: one read ninety in a correct Khmer caption as fifty.
+Only turns read in another language than they were spoken in are counted.
 
-## Three rooms the app had never met
+## Two hard rooms
 
-| Room | Translated turns | Right person | Gist | Every fact | Seconds, median | Seconds, most |
-|---|---|---|---|---|---|---|
-| moving | 46 | 96% | 98% | 80% | 2.7 | 5.3 |
-| shop | 44 | 100% | 100% | 66% | 2.9 | 4.8 |
-| real3 | 44 | 100% | 98% | 64% | 3.3 | 5.9 |
-| all | 134 | 99% | 99% | 70% | 2.9 | 5.9 |
-| Read in English | 39 | 100% | 100% | 67% | 2.7 | 4.5 |
-| Read in Korean | 46 | 98% | 98% | 70% | 2.8 | 4.5 |
-| Read in Khmer | 49 | 98% | 98% | 73% | 3.2 | 5.9 |
-| Said in English | 56 | 96% | 100% | 77% | 3.0 | 5.9 |
-| Said in Korean | 42 | 100% | 98% | 76% | 2.8 | 4.8 |
-| Said in Khmer | 36 | 100% | 97% | 53% | 2.9 | 4.5 |
+Six people each, two for each language, with voices no earlier room had. In `quick`, eight short replies come in the middle of someone else's turn, and three phones are 0.1 to 0.4 seconds late. In `overlap`, 6 of 24 turns begin 0.7 to 2 seconds before the last one ends, on four phones.
 
-## Ten rooms used while designing
+| | Turns | Both right | Every fact | Gist | Right person | Seconds, median | Seconds, most |
+|---|---|---|---|---|---|---|---|
+| quick | 48 | 48% | 60% | 96% | 77% | 3.4 | 8.9 |
+| overlap | 48 | 71% | 75% | 94% | 96% | 3.4 | 4.6 |
+| both | 96 | 60% | 68% | 95% | 86% | 3.4 | 8.9 |
+| Said in English | 32 | 72% | 78% | 94% | 84% | 3.5 | 4.6 |
+| Said in Korean | 32 | 66% | 75% | 97% | 88% | 3.1 | 8.9 |
+| Said in Khmer | 32 | 42% | 50% | 94% | 88% | 3.5 | 7.8 |
+| Turns under 1 second | 14 | 21% | 50% | 86% | 43% | 3.1 | 7.8 |
+| Longer turns | 82 | 66% | 71% | 96% | 94% | 3.4 | 8.9 |
 
-| Room | Translated turns | Right person | Gist | Every fact | Seconds, median | Seconds, most |
-|---|---|---|---|---|---|---|
-| dinner | 44 | 100% | 98% | 89% | 3.0 | 5.4 |
-| clinic | 50 | 100% | 98% | 80% | 2.9 | 3.8 |
-| site | 48 | 100% | 92% | 73% | 3.0 | 4.0 |
-| school | 44 | 86% | 82% | 70% | 3.0 | 4.1 |
-| lost | 44 | 86% | 89% | 68% | 2.8 | 6.7 |
-| real1 | 40 | 100% | 98% | 80% | 3.2 | 5.4 |
-| real2 | 48 | 100% | 96% | 75% | 3.4 | 5.5 |
-| six | 72 | 100% | 92% | 72% | 1.9 | 4.7 |
-| ten | 100 | 100% | 96% | 71% | 2.6 | 4.6 |
-| eightphones | 44 | 100% | 100% | 93% | 3.1 | 4.4 |
-| all | 534 | 98% | 94% | 76% | 2.8 | 6.7 |
-| Read in English | 171 | 98% | 91% | 72% | 2.5 | 4.2 |
-| Read in Korean | 178 | 98% | 94% | 78% | 2.8 | 4.7 |
-| Read in Khmer | 185 | 98% | 97% | 78% | 3.1 | 6.7 |
-| Said in English | 192 | 98% | 99% | 86% | 3.1 | 6.7 |
-| Said in Korean | 178 | 98% | 97% | 77% | 2.5 | 4.1 |
-| Said in Khmer | 164 | 98% | 85% | 64% | 2.8 | 4.4 |
+These rooms are no longer unseen. Their first run gave 52% both right, 67% right person and 4.5 seconds, and showed two faults that were then fixed: a voice was judged with other people's words in it, and Haiku filled in short replies from the conversation. Some of the gain is not the app's: some cloned speech in that run went up to three times too fast to follow, which was fixed too.
 
-In school and lost, a short remark sometimes became a new person, and two people who sound alike became one.
+## Seven easier rooms, before and after
 
-## Examples from the three never-met rooms
+"Before" is the app at `59136f30`, scored again the new way. It ran on a faster card, so the seconds don't compare.
 
-Typical:
+| Room | Turns | Both right, before | after | Every fact, before | after | Right person, before | after | Seconds, after |
+|---|---|---|---|---|---|---|---|---|
+| moving | 46 | 78% | 81% | 83% | 85% | 96% | 96% | 3.0 |
+| shop | 44 | 66% | 66% | 66% | 68% | 100% | 95% | 3.1 |
+| real3 | 44 | 68% | 52% | 73% | 57% | 100% | 100% | 3.9 |
+| six | 72 | 73% | 72% | 74% | 75% | 99% | 97% | 2.4 |
+| ten | 100 | 74% | 66% | 79% | 71% | 98% | 97% | 3.1 |
+| lost | 44 | 56% | 70% | 77% | 80% | 70% | 91% | 3.1 |
+| school | 44 | 64% | 68% | 75% | 73% | 80% | 86% | 3.0 |
+| all | 394 | 69% | 68% | 76% | 73% | 93% | 95% | 3.0 |
+
+Overall nothing changed beyond the noise. `lost` gained most, and `real3` and `ten` lost some, which could be chance: one room read twice differs by up to about 10 points.
+
+## Examples from the two hard rooms
 
 | Said | The reader saw | |
 |---|---|---|
-| 냉장고는 누가 옮겨요? 너무 무거운데. (Who's moving the fridge? It's too heavy.) | Who is going to move the refrigerator? It's too heavy. | right |
-| ខ្ញុំឈឺខ្នង ដូច្នេះខ្ញុំមិនអាចលើករបស់ធ្ងន់បានទេ។ (My back hurts so I can't lift heavy things.) | 제가 허리가 아파서 무거운 것은 들 수 없어요. | right |
-| The moving truck is coming at eight on Saturday morning. | 이사 트럭이 토요일 아침 8시에 옵니다. | right |
-| 비가 오면 어떡해요? (What if it rains?) | បើភ្លៀងធ្លាក់ តើយ៉ាងម៉េច? | right |
-| Better than last week. We sold ninety cups of coffee. | 지난주보다 좋았어요, 커피를 아흔 잔 팔았어요. | right |
+| They told me they can't come before Monday. | 월요일 전에는 올 수 없다고 했어요. | right |
+| ខ្ញុំមានសោបន្ទប់នោះ។ ខ្ញុំអាចបិទទឹកបាន។ (I have the key to that flat. I can turn off the water.) | 저한테 그 방 열쇠가 있어요. 제가 물을 잠글 수 있어요. | right |
+| Ninety dollars. | 구십 달러. | right |
+| ខ្ញុំមិនទាន់បានទូរស័ព្ទទៅលោកគ្រូចាន់ទេ។ (I haven't called Teacher Chan yet.) | I haven't called Teacher Chan yet. | right |
 
 The worst:
 
 | Said | The reader saw | What went wrong |
 |---|---|---|
-| The capital of Moldova is Chişinău. The local language is Romanian, but Russian is widely used. | ប៊ីសខេក ត្រូវបានគេពិពណ៌នាថាកំពុងធ្លាក់ចុះទៅក្នុងភាពអនាធិបតេយ្យ។ (?) and then the second sentence | The first sentence repeats an earlier one, about Bishkek sinking into anarchy. It was marked (?). |
-| ខ្ញុំអាចជួយវេចខ្ចប់ចាននៅល្ងាចនេះ។ (I can help pack the dishes this evening.) | 오늘 저녁에 그릇 포장하는 거 도와줄 수 있어요. | An offer that reads as a request. |
-| តើយើងត្រូវប្រគល់សោផ្ទះចាស់នៅពេលណា? (When do we have to hand back the keys to the old house?) | 그럼 언제 오래된 냉장고를 돌려줘야 해요? | The keys became a refrigerator. |
-| ប៉ុន្តែទឹកដោះគោជិតអស់ហើយ។ នៅសល់តែពីរដបទេ។ (The milk has almost run out. Only two bottles left.) | But the fresh milk is all gone, only ten bottles are left. | Two became ten. |
-| 네, 한 판은 야채로 할게요. (Yes, I'll make one of them vegetable.) | Four pizzas, I'll get the vegetable one. | "Yes, one" became "four". |
-| 어제 매출이 어땠어요? (How were yesterday's sales?) | Yesterday's sales were… | A question became half a statement. |
-
-Worse still, in rooms used while designing:
-
-| Said | The reader saw |
-|---|---|
-| អ្នកគួរតែចេញពីសណ្ឋាគារម៉ោងប្រាំព្រឹក ព្រោះផ្លូវស្ទះណាស់។ (You should leave the hotel at five because the traffic is very bad.) | No, the passport is in the safe, there is no need to panic. |
-| គាត់អាយុប្រាំបីឆ្នាំ ប៉ុន្តែគាត់តូច។ (He is eight years old but he is small.) | He is eight years old, but he is not in the choir. |
-
-When Khmer is badly heard, Haiku can write something that fits the conversation and is wrong. "(?)" marks a caption only where no two hearings agree, and it missed both of these. Over all thirteen rooms it stood on 6 of 668 turns, while 32 unmarked ones misled the reader.
-
-## The rooms
-
-| Room | People | Phones | Voices | Seen while designing |
-|---|---|---|---|---|
-| moving | 6 | 3, one leaves | cloned | no |
-| shop | 6 | 4, one off for a while | cloned | no |
-| real3 | 6 | 3, one off halfway | real, FLEURS test set | no |
-| dinner | 5 | 3, one off for a while | cloned | yes |
-| clinic | 6 | 1 | cloned | yes |
-| site | 6 | 4, one leaves and one comes late | cloned | yes |
-| school | 6 | 2 | cloned | yes |
-| lost | 6 | 5, one leaves and one comes late | cloned | yes |
-| real1, real2 | 6 and 8 | 3 and 4 | real, FLEURS | yes |
-| six, ten | 6 and 10 | 4 and 5 | real, LibriSpeech, Zeroth and OpenSLR 42 | yes |
-| eightphones | 5 | 8, copies of dinner's 3 | cloned | yes |
-
-People move between turns, talk over each other in 12 to 20% of turns, and phones differ in loudness by up to 15 dB. The rooms are simulated: 6 by 5 metres, with an echo of 0.4 seconds and noise 13 to 15 dB below the speech.
+| Twenty? | nothing | Said between two halves of someone else's sentence, and lost in every language. |
+| ហេតុអ្វី? (Why?) | nothing of its own | The speaker before and after it was shown as talking without a break. |
+| អរគុណច្រើន។ ខ្ញុំមានតែត្រីនិងបន្លែបន្តិចបន្តួចទេ។ (Thank you very much. I only have some fish and a few vegetables.) | Thank you very much. I only have to say no, not a little, not at all. | Invented. |
+| Take a torch, because the light in there doesn't work. | So I think her doesn't work, because the light in there doesn't work. | Someone else was talking at the same time. |
+| ថ្លៃណាស់។ ឆ្នាំមុនយើងបង់តែហុកសិបដុល្លារទេ។ (That's expensive. Last year we paid only sixty dollars.) | 우리는 육십 달러만 내면 되나요? (Do we have to pay only sixty dollars?) | A complaint became a question. |
+| Number five oh two. Nobody has lived there since June. | 5호나 2호에는 6월 이후로 아무도 살지 않아요. (Nobody has lived in number 5 or 2 since June.) | A wrong number. |
 
 ## What this can't tell
 
-- **No real conversation was measured.** Nobody has a recording of one in these three languages. Real people here read sentences aloud. The conversations are scripts I wrote, spoken by voices cloned from real people with OmniVoice.
-- **Khmer figures from conversations are probably too low.** Even in silence the cloned Khmer voice is misheard in 17 to 18% of characters, against 3 to 6% for cloned Korean and under 1% for English. Real Khmer speakers are the next thing to try.
-- FLEURS doesn't say who its speakers are, so I told them apart by their voices, with the same model the app uses. That makes "right person" easier in real1, real2 and real3.
-- Each room was played once. The same room read twice differs by up to about 10 points.
+- **No real conversation was measured.** Real people here read sentences aloud, and the conversations are scripts spoken by voices cloned from real people. No native speaker has checked the Korean or Khmer.
+- **No fourth language was tried.** Adding one is a small edit (ADR 171), but how well it would be heard is unknown.
+- **Few people are new to the app.** An earlier version of this page called moving, shop and real3 "never met". Moving and shop reused the voices of two rooms used while designing, and real3 probably did too.
+- **People in the seven easier rooms hardly talk over each other.** An earlier version said they do in 12 to 20% of turns. That was how often the simulator tried to. In moving, shop and real3 it is 5 of 67 turns, by a third of a second at most.
+- **Khmer from cloned voices may be harder than real Khmer.** Even in silence it is misheard in 17 to 18% of characters, against 3 to 6% for Korean and under 1% for English.
+- The phones' network is imitated by a fixed delay with some jitter in the hard rooms, and by none in the others.
+- FLEURS doesn't say who its speakers are, so they were told apart by the same voice model the app uses, which makes "right person" easier in real3.
 
 ## What would help most
 
-With perfect hearing, the same Haiku got every fact in 94% of turns in moving and shop, so what is left to gain is in the hearing. LLM 7B at 4 bits took 4.5 GB and 0.66 seconds a turn, but gained 1 point in place of LLM 1B and 4 as a third model, over 226 turns, which is close to noise, for 31 GB more to download at every start.
+- **Short replies.** The Diarizer often marks a reply on one phone and misses it on the one being listened through.
+- **Better hearing.** With perfect hearing, the same Haiku got every fact in 94% of turns in moving and shop. LLM 7B at 4 bits took 4.5 GB and 0.66 seconds a turn, but gained only 1 to 4 points over 226 turns, for 31 GB more to download at every start.
+- **A faster card.** The same rooms waited about 0.3 seconds less on an RTX PRO 4000.
