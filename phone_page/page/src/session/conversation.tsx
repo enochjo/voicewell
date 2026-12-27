@@ -1,4 +1,4 @@
-import { Fragment, type ReactNode, useRef } from "react";
+import { type ReactNode, useRef } from "react";
 import { type BubbleShown, CORRECTED_SHOWN_FOR_SECONDS, type ConversationShown } from "../core/conversation";
 import { type Arrival, useCameIn } from "../look/hooks/came_in";
 import { FADES_IN, timed } from "../look/motion";
@@ -61,7 +61,7 @@ function Said({
   readonly justSaid: boolean;
   readonly circleTapped: ((bubble: number) => void) | null;
 }) {
-  const { id, voice, runs, cue, beneath, notTranslated } = bubble;
+  const { id, voice, caption, cue, beneath, notCaptioned } = bubble;
   const { whose, look } = drawnFor(voice);
   return (
     <li className={opensRun ? look : `continues ${look}`}>
@@ -77,15 +77,15 @@ function Said({
         bubble={null}
       >
         {voice === null || !opensRun ? null : <Speaker voice={voice} />}
-        <Typed runs={runs} typesIn={justSaid} />
+        <Typed caption={caption} typesIn={justSaid} />
         {cue === null ? null : (
           <SpeakingCue>
-            {runs[0]?.kind === "final" ? " " : ""}
+            {caption === "" ? "" : " "}
             {cue}
           </SpeakingCue>
         )}
         {beneath === null ? null : <div className="beneath">{beneath}</div>}
-        {notTranslated === null ? null : <div className="not-translated">{notTranslated}</div>}
+        {notCaptioned === null ? null : <div className="not-captioned">{notCaptioned}</div>}
       </Message>
     </li>
   );
@@ -181,58 +181,8 @@ function SpeakingCue({ children }: { readonly children: ReactNode }) {
   );
 }
 
-function Typed({ runs, typesIn }: { readonly runs: BubbleShown["runs"]; readonly typesIn: boolean }) {
-  const texts = runs.map(({ words }) => words.join(" "));
-  const shown = useTyped(texts.join(" "), typesIn, typing);
-  return runs.map(({ kind, words, corrected }, at) => {
-    const before = texts.slice(0, at).reduce((past, text) => past + text.length + 1, 0);
-    return (
-      <Fragment key={kind}>
-        {at > 0 ? " " : ""}
-        <span className={kind}>
-          <Run words={words} shown={Math.max(0, shown - before)} corrected={corrected} />
-        </span>
-      </Fragment>
-    );
-  });
-}
-
-function Run({
-  words,
-  shown,
-  corrected,
-}: {
-  readonly words: readonly string[];
-  readonly shown: number;
-  readonly corrected: readonly number[];
-}) {
-  const text = words.join(" ");
-  if (corrected.length === 0) {
-    return text.slice(0, shown);
-  }
-  const startOf = (at: number) => words.slice(0, at).reduce((past, word) => past + word.length + 1, 0);
-  let drawnTo = 0;
-  const marked = corrected.flatMap((at) => {
-    const start = startOf(at);
-    if (start >= shown) {
-      return [];
-    }
-    const end = Math.min(shown, startOf(at + 1) - 1);
-    const before = text.slice(drawnTo, start);
-    drawnTo = end;
-    return [
-      <Fragment key={at}>
-        {before}
-        <Corrected>{text.slice(start, end)}</Corrected>
-      </Fragment>,
-    ];
-  });
-  return (
-    <>
-      {marked}
-      {text.slice(drawnTo, shown)}
-    </>
-  );
+function Typed({ caption, typesIn }: { readonly caption: string; readonly typesIn: boolean }) {
+  return <span>{caption.slice(0, useTyped(caption, typesIn, typing))}</span>;
 }
 
 function typing({ from, to }: Stretch, typed: (letters: number) => void): () => void {

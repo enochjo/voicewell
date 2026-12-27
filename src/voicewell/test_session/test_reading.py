@@ -89,6 +89,24 @@ class TestReading:
 
             assert shown(guest) == ["[kor_Hang] GOOD MORNING EVERYONE SHALL WE"]
 
+    @played
+    async def test_who_changes_my_language_in_a_pause_reads_the_rest_of_the_sentence(self) -> None:
+        script = [Said("Ann", 1.0, "we will meet", ROOM), Said("Ann", 3.7, "in the hall tomorrow at nine", ROOM)]
+        async with a_session(script) as session:
+            host, guest = await the_host(session, "eng_Latn"), await a_guest(session, "eng_Latn")
+            await a_guest(session, "kor_Hang", name="third")
+            await taps(host, sound_at(script, "host"))
+            while shown(guest) != ["we will meet"]:
+                await session.play_for(0.1)
+            await guest.choose("kor_Hang")
+            await session.play_for(0.1)
+
+            assert shown(guest) == ["we will meet"]
+
+            await session.play_for(9)
+
+            assert shown(guest) == ["[kor_Hang] WE WILL MEET IN THE HALL TOMORROW AT NINE"]
+
     @pytest.mark.parametrize("late", [True, False], ids=["too slow", "failing"])
     @played
     async def test_a_caption_that_never_comes_leaves_the_words_heard_and_nothing_on_its_way(
@@ -107,7 +125,7 @@ class TestReading:
             await taps(host, sound_at(script, "host"))
             await session.play_for(MINUTE)
 
-            assert shown(host) == ["(not translated)"]
+            assert shown(host) == ["(not captioned)"]
             assert host.screen.bubbles[0].heard == ("good", "morning", "everyone")
             assert len(writer.requests) == 1
 
@@ -132,22 +150,23 @@ class TestReading:
             await taps(host, sound_at(script, "host"))
             await session.play_for(30)
 
-            assert shown(host) == ["좋은 아침입니다", "(not translated)"]
+            assert shown(host) == ["좋은 아침입니다", "(not captioned)"]
             told = front_desk.heard[-1].haiku
             assert (told.input_tokens, told.output_tokens) == (4000, 264)
 
     @played
-    async def test_a_caption_is_marked_unsure_where_the_two_hearings_of_a_turn_disagree(self) -> None:
+    async def test_a_caption_is_marked_unsure_where_no_two_hearings_of_a_turn_agree(self) -> None:
         script = [
             Said("Ann", 1.0, "twelve bags are left", ROOM, "noise owl back"),
             Said("Ann", 9.0, "we need more", ROOM),
+            Said("Ann", 16.0, "before the train", ROOM, ""),
         ]
         async with a_session(script) as session:
             host = await the_host(session, "eng_Latn")
             await taps(host, sound_at(script, "host"))
-            await session.play_for(16)
+            await session.play_for(23)
 
-            assert shown(host) == ["twelve bags are left (?)", "we need more"]
+            assert shown(host) == ["twelve bags are left (?)", "we need more", "before the train (?)"]
 
     @played
     async def test_a_sound_haiku_finds_no_words_in_leaves_no_bubble(self) -> None:

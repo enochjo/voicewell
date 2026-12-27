@@ -49,7 +49,7 @@ class HaikuWriter:
 
 
 def _in_words(request: ToWrite) -> str:
-    before = "\n".join(f"Voice {said.voice}: {said.english}" for said in request.before)
+    before = "\n".join(f"Voice {said.voice}: {said.words}" for said in request.before)
     hearings = "\n".join(f"- {hearing}" for hearing in request.hearings)
     return f"Conversation so far:\n{before or '(nothing yet)'}\n\nNewest turn, by Voice {request.voice}:\n{hearings}"
 

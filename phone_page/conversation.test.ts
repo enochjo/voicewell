@@ -26,21 +26,28 @@ describe("Showing Bubbles", () => {
     expect(feedOf(conversationOf(ended))).toEqual(["네"]);
   });
 
-  test("a correction joins two Bubbles into one, losing no word, and marks for a moment what it changed", () => {
+  test("two Voices found to be one lose no word, and the name that changed is marked for a moment", () => {
     const two = told(readyToRecord().page, [
       bubbleOf({ id: 0, voice: 1, final: ["좋은"] }),
       bubbleOf({ id: 1, voice: 2, final: ["아침"] }),
     ]).page;
-    const joined = told(two, [
-      { kind: "corrected", bubbles: [bubbleOf({ id: 0, voice: 1, final: ["좋은", "아침"] })], gone: [1] },
-    ]);
+    const joined = told(two, [{ kind: "corrected", bubbles: [bubbleOf({ id: 1, voice: 1, final: ["아침"] })] }]);
     const later = joined.effects.flatMap((effect) => (effect.kind === "later" ? [effect.happening] : []));
     const after = later.reduce((page, happening) => pageAfter(page, happening).page, joined.page);
     const marked = (page: PageHeld) =>
-      conversationOf(page).feed.map((item) => item.kind === "bubble" && item.bubble.runs[0]?.corrected);
+      conversationOf(page).feed.map(
+        (item) => item.kind === "bubble" && [item.bubble.voice?.name, item.bubble.voice?.corrected],
+      );
 
-    expect(feedOf(conversationOf(joined.page))).toEqual(["좋은 아침"]);
-    expect([marked(joined.page), marked(after)]).toEqual([[[1]], [[]]]);
+    expect(feedOf(conversationOf(joined.page))).toEqual(["좋은", "아침"]);
+    expect(marked(joined.page)).toEqual([
+      ["Voice 1", false],
+      ["Voice 1", true],
+    ]);
+    expect(marked(after)).toEqual([
+      ["Voice 1", false],
+      ["Voice 1", false],
+    ]);
   });
 
   test("the Host's feed says the Group's Voices couldn't be loaded", () => {
@@ -68,21 +75,21 @@ describe("Showing Bubbles", () => {
     ]);
   });
 
-  test("a Bubble in a language no Phone speaks is marked not translated, and no other is", () => {
+  test("a Bubble that got no caption says so, and no other does", () => {
     const { page } = told(readyToRecord().page, [
-      { ...bubbleOf({ id: 0, voice: 1, final: ["bonjour"] }), not_translated: true },
+      { ...bubbleOf({ id: 0, voice: 1, final: ["bonjour"] }), not_captioned: true },
       bubbleOf({ id: 1, voice: 1, final: ["안녕하세요"] }),
     ]);
 
     const feed = conversationOf(page).feed;
-    expect(feed).toMatchObject([{ bubble: { notTranslated: something } }, { bubble: { notTranslated: null } }]);
+    expect(feed).toMatchObject([{ bubble: { notCaptioned: something } }, { bubble: { notCaptioned: null } }]);
   });
 });
 
 describe("Naming a voice", () => {
   const showingVoice2 = () =>
     told(readyToRecord().page, [
-      bubbleOf({ id: 4, voice: 2, final: ["네"], partial: ["좋아요"] }),
+      bubbleOf({ id: 4, voice: 2, final: ["네", "좋아요"] }),
       bubbleOf({ id: 5, voice: null, final: ["음"] }),
     ]).page;
   const naming = () => pageAfter(showingVoice2(), { kind: "circle_tapped", bubble: 4 }).page;

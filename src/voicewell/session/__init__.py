@@ -9,7 +9,7 @@ from voicewell.session.config import Config, shipped_config
 from voicewell.session.group_voices import GroupVoices
 from voicewell.session.hearing import HeardTurn, Hearing, Listener, TurnGone
 from voicewell.session.phones import Phones
-from voicewell.session.phones.captions import Captions, Show, Turn
+from voicewell.session.phones.captions import Captions, OpenTurn, SettledTurn, Show
 from voicewell.session.phones.captions.writer import Writer
 from voicewell.session.phones.connections import phone_connections
 from voicewell.session.phones.messages import EndSession, NameVoice
@@ -83,11 +83,11 @@ class Session:
                 self._phones.heard_nothing(turn)
             case HeardTurn(turn, seconds, heard, settled):
                 if settled:
-                    voice: int | None = self._voices.who_said(heard.voiceprint, seconds)
+                    voice = self._voices.who_said(heard.voiceprint, seconds)
                     self._follow_voices()
+                    self._phones.heard(SettledTurn(turn, voice, heard.words, heard.other_hearings))
                 else:
-                    voice = self._voices.sounds_like(heard.voiceprint)
-                self._phones.heard(Turn(turn, voice, heard.words, heard.other_hearings, settled))
+                    self._phones.heard(OpenTurn(turn, self._voices.sounds_like(heard.voiceprint), heard.words))
 
     def _asked(self, by_a_phone: NameVoice | EndSession) -> None:
         match by_a_phone:

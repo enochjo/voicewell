@@ -9,7 +9,7 @@ __all__ = ["Said", "ToWrite", "Writer", "Written"]
 @dataclass(frozen=True)
 class Said:
     voice: int
-    english: str
+    words: str
 
 
 @dataclass(frozen=True)

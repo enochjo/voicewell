@@ -48,10 +48,9 @@ export interface Bubble {
   readonly id: number;
   readonly voice: number | null;
   readonly final: readonly string[];
-  readonly partial: readonly string[];
   readonly heard: readonly string[];
   readonly speaking: boolean;
-  readonly not_translated: boolean;
+  readonly not_captioned: boolean;
 }
 
 export interface BubbleGone {
@@ -62,7 +61,6 @@ export interface BubbleGone {
 export interface Corrected {
   readonly kind: "corrected";
   readonly bubbles: readonly Bubble[];
-  readonly gone: readonly number[];
 }
 
 export interface VoiceNamed {
@@ -97,9 +95,9 @@ export interface SessionEnded {
 
 const records: Records = {
   let_in: {"audio_key": "text"},
-  bubble: {"id": "whole number", "voice": {"orNone": "whole number"}, "final": {"list": "text"}, "partial": {"list": "text"}, "heard": {"list": "text"}, "speaking": "yes or no", "not_translated": "yes or no"},
+  bubble: {"id": "whole number", "voice": {"orNone": "whole number"}, "final": {"list": "text"}, "heard": {"list": "text"}, "speaking": "yes or no", "not_captioned": "yes or no"},
   bubble_gone: {"id": "whole number"},
-  corrected: {"bubbles": {"list": {"records": ["bubble"]}}, "gone": {"list": "whole number"}},
+  corrected: {"bubbles": {"list": {"records": ["bubble"]}}},
   voice_named: {"voice": "whole number", "name": "text"},
   session_languages: {"spoken": {"list": "text"}, "here": "whole number", "change": {"words": ["joined", "left", "changed"]}, "language": {"orNone": "text"}, "yours": "yes or no"},
   voices_not_read: {},
