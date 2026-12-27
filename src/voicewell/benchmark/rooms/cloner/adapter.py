@@ -21,7 +21,7 @@ from voicewell.session.hearing.listener.voiceprint_model import VoiceprintModel
 _MODEL = "k2-fsa/OmniVoice"
 _MODEL_REVISION = "3fc979d1cd72492cd679c5ac2611e0d7ac047ba1"
 _FLEURS = "google/fleurs"
-_SHORTEST_SECONDS = 0.5
+_SILENCE_AROUND_SECONDS = 0.4
 _FLEURS_REVISION = "70bb2e84b976b7e960aa89f1c648e09c59f894dd"
 
 
@@ -73,7 +73,7 @@ class OmniVoiceCloner:
             language=like.split("_", 1)[0],
             ref_audio=(person.sound, HEARD_RATE),
             ref_text=person.words,
-            duration=max(_SHORTEST_SECONDS, _letters(text) * seconds_a_letter),
+            duration=_SILENCE_AROUND_SECONDS + _letters(text) * seconds_a_letter,
         )
         return clip
 
