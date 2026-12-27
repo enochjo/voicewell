@@ -120,6 +120,20 @@ class TestSpeaking:
             assert all_words(host) == "good morning everyone shall we start right then"
 
     @played
+    async def test_a_phone_that_misses_the_end_of_what_another_hears_adds_nothing_of_its_own(self) -> None:
+        script = [
+            Said("Ann", 1.0, "we will meet in the hall", ROOM),
+            Said("Ann", 4.0, "tomorrow at nine for the whole morning", {"host": 0.1}),
+        ]
+        async with a_session(script) as session:
+            host, guest = await the_host(session), await a_guest(session)
+            await taps(host, sound_at(script, "host"))
+            await taps(guest, sound_at(script, "guest", background=0.01))
+            await session.play_for(14)
+
+            assert shown(host) == ["we will meet in the hall tomorrow at nine for the whole morning"]
+
+    @played
     async def test_who_carries_on_after_a_pause_is_read_at_the_pause_and_then_as_one_with_what_follows(self) -> None:
         script = [Said("Ann", 1.0, "we will meet", ROOM), Said("Ann", 3.7, "in the hall tomorrow at nine", ROOM)]
         async with a_session(script) as session:

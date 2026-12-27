@@ -153,23 +153,25 @@ class Hearing:
         by_the_ear_first = sorted(zip(steps, chances, strict=True), key=lambda each: each[0].phone != ear)
         for step, chance in by_the_ear_first:
             phone = self._phones[step.phone]
-            for talk in phone.turns.take(step.first_frame, chance):
-                self._end(phone, talk)
+            ended = phone.turns.take(step.first_frame, chance)
+            still_heard = () if ear is None or ear == step.phone else self._phones[ear].talking
+            for talk in ended:
+                self._end(phone, talk, still_heard)
             phone.sound.forget_before(phone.needed_from)
         if ear is not None:
             await self._show_live(self._phones[ear])
 
-    def _end(self, phone: "_Phone", talk: Talk) -> None:
+    def _end(self, phone: "_Phone", talk: Talk, still_heard: "Sequence[_Span]") -> None:
         turn = self._number(phone, talk)
-        if self._already_heard(turn, phone.when(talk)):
+        if turn not in self._counted and self._already_heard(phone.when(talk), still_heard):
             self._take(TurnGone(turn))
             return
         self._counted[turn] = phone.when(talk)
         self._to_settle.append(phone.stretch(talk, turn))
         self._ended_some.set()
 
-    def _already_heard(self, turn: int, span: _Span) -> bool:
-        heard = sum(span.shared_with(other) for counted, other in self._counted.items() if counted != turn)
+    def _already_heard(self, span: _Span, still_heard: Sequence[_Span]) -> bool:
+        heard = sum(span.shared_with(other) for other in (*self._counted.values(), *still_heard))
         return heard > self._entries.heard_already * (span.to - span.since)
 
     def _number(self, phone: "_Phone", talk: Talk) -> int:
@@ -183,7 +185,7 @@ class Hearing:
             talk
             for talk in ear.turns.open
             if ear.seconds(talk) >= self._entries.shown_after_seconds
-            and not self._already_heard(self._number(ear, talk), ear.when(talk))
+            and (self._number(ear, talk) in self._counted or not self._already_heard(ear.when(talk), ()))
         ]
         if not talks:
             return
@@ -248,6 +250,10 @@ class _Phone:
     def needed_from(self) -> int:
         first = min([self._next_frame, *(talk.first for talk in self.turns.unfinished)]) * self._frame
         return max(0, first - 2 * _AROUND_A_TURN)
+
+    @property
+    def talking(self) -> Sequence[_Span]:
+        return tuple(self.when(talk) for talk in self.turns.open)
 
     def seconds(self, talk: Talk) -> float:
         return (talk.last - talk.first) * self._frame / RATE

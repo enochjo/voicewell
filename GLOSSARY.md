@@ -60,17 +60,13 @@ What a program writes about its own running, such as a failure, for the owner to
 What one **Phone** hears from the tap that turns its mic on until the mic goes off. If the phone itself stops the mic, as for a call, that ends the Recording too, and the next tap begins another.
 
 **Source languages**:
-The languages spoken in a session.
+The languages spoken in a session, as its **Phones** are told: those people read in that a session can also hear.
 
 **Target language**:
-The language a person reads a session in. When the session can hear that language, it also becomes one of the session's **Source languages**, so the session listens for it.
+The language a person reads a session in.
 
 **My language**:
 What the **Phone page** calls a person's own **Target language**.
-
-**Translation direction**:
-One **Source language** read in one **Target language**, such as `kor_Hang → eng_Latn`.
-_Avoid_: Language pair
 
 ### Renting a GPU
 
@@ -121,34 +117,26 @@ _Avoid_: Bill, invoice
 
 ### Hearing a session
 
-**Timeline**:
-Every **Recording** in a session, laid on the session's one clock.
-
-**Clock match**:
-How the **Timeline** learns where a **Phone**'s sound falls on the session's clock, by matching it with the sound another **Phone** heard.
-
 **Listener**:
-The three models that hear every **Phone**: one gives the words, one is the **Diarizer**, and one says how each voice sounds.
+The models that hear a session: two of the Omnilingual family give the words, one is the **Diarizer**, and one says how each voice sounds.
 
 **Diarizer**:
 The model that tells who is talking when in one **Recording**, without knowing who they are.
 
-**Hearing grid**:
-The evenly spaced beats of the session's clock at which every **Phone** is heard.
+**Ear**:
+The one **Phone** a session listens through at a moment: the one that hears speech most clearly.
+_Avoid_: Main phone, primary
 
-**Grid run**:
-One hearing of a stretch of one **Phone**'s sound, ending at a beat of the **Hearing grid**. Grid runs overlap, so each moment is heard more than once.
-
-**Shared trip**:
-One trip to the GPU that hears every **Phone**'s **Grid run** at a beat together.
+**Hearing**:
+What one speech model wrote down of a **Turn**. A settled **Turn** has two.
 
 **Turn**:
-A stretch in which one person talks, as the **Diarizer** hears it or a **Reference** records it.
+A stretch in which one person talks. A pause settles it, and it reopens if they carry on soon after.
 
 ### Who said it
 
 **Speaker**:
-A real person talking, as a **Reference** records them.
+A real person talking.
 
 **Voice**:
 The app's guess at one **Speaker**.
@@ -157,50 +145,22 @@ _Avoid_: Speaker, cluster
 **Voice name**:
 The name someone gives a **Voice**. Two **Voices** given one name become one.
 
-**Local speaker**:
-One person the **Diarizer** tells apart in one **Recording**.
-_Avoid_: Slot
-
-**Voice decision**:
-The app's learned choice of which **Voice** a **Local speaker** belongs to, or that it is someone new.
-_Avoid_: Clustering
-
 **Enrolled voice**:
 A named voice a **Group** keeps between sessions, once someone chooses to remember it. A **Member** can say that one is their own, and it then goes with their **Account**.
 
 ### What was said
 
-**Partial words**:
-Heard words that may still change.
-_Avoid_: Provisional
-
-**Final words**:
-Heard words that won't change again.
-
-**Live line**:
-A line still being heard.
-
-**Saved line**:
-A finished stretch of one **Voice**'s speech.
-_Avoid_: Segment
-
-**Transcript**:
-All the lines of a session in order, each under its **Voice**.
-
 **Bubble**:
-What a reader sees of one **Voice**'s speech until it pauses.
+What a reader sees of one **Turn**: its **Caption**, and the words as heard beneath it when they were in another language.
 _Avoid_: Message
+
+**Caption**:
+A **Turn** as Haiku writes it for the readers of one **Target language**, whether or not it was spoken in it.
+_Avoid_: Translation, subtitle
 
 **Voicewell's Bubble**:
 What Voicewell itself says in a session, shown among the **Bubbles**: the invitation first, a problem until it is put right, and the end, with the Host's **Receipt**.
 _Avoid_: Notice, card, banner
-
-**Clause**:
-A short stretch of a **Bubble**'s **Final words**, translated as one piece.
-_Avoid_: Segment, sentence
-
-**Translation request**:
-One ask of Haiku to translate a **Bubble**'s new **Final words** into one **Target language**.
 
 ### Testing
 
@@ -233,27 +193,18 @@ One picture of a **Screen** as it is today, with what lines up marked, beside up
 _Avoid_: Mock-up, contact sheet
 
 **Played table**:
-A whole session and its **Phones**, played by code on a clock that moves only when asked, for a session's **Tests** and the **Benchmark**.
+A whole session and its **Phones**, played by code on a clock that moves only when asked, for a session's **Tests**.
 
 **Benchmark**:
-The tool that measures the app on the **Test set**, in two parts: the Diarization benchmark, for who said what, and the Translation benchmark.
+The tool that plays recorded **Rooms** through a real session and has **Fresh readers** say what they understood.
 _Avoid_: Test suite
 
-**Test set**:
-The stored **Clips** the **Benchmark** plays.
+**Room**:
+A recording of people talking, as several **Phones** heard it, with what was truly said, by whom and when.
+_Avoid_: Clip, scene
 
-**Clip**:
-A short piece of meeting audio, as heard by simulated **Phones**, with its **Reference**.
-
-**Condition**:
-One of the four ways the **Benchmark** plays its **Clips**: 1 or 2 **Speakers**, heard by 1 or 2 **Phones**. All four together are the 2×2.
-
-**Reference**:
-What was really said in a **Clip**, by whom and when.
-_Avoid_: Ground truth
-
-**Stored model outputs**:
-What the models heard of a **Clip**, stored so the **Benchmark** can replay it without a GPU.
+**Fresh reader**:
+A Haiku that sees only one language's **Captions** of a **Room**, and retells them.
 
 **Config**:
 The file of **Hyperparameters** a session or a **Benchmark** run plays by.
@@ -261,26 +212,8 @@ The file of **Hyperparameters** a session or a **Benchmark** run plays by.
 **Hyperparameter**:
 A value a person chose, which the owner can try others of by giving a **Benchmark** run another **Config**.
 
-**Coefficient**:
-A number learned from **Clips**, never set by hand, that the **Voice decision** or the word scorer weighs things by.
-
-**Cross-validation**:
-Judging what was learned from **Clips** fairly: each **Clip** is played with **Coefficients** learned from all the others.
-
-**Metric**:
-One thing the **Benchmark** scores, as a number, such as **Latency**. The **Viewer** says what each one means.
-
-**Quality estimate**:
-How far a model judges a translated **Clause** to stray from what was said. Lower is better.
-
 **Latency**:
-How long after a **Clause** is said its translation appears, leaving out the translator's own wait.
-
-**Error**:
-One thing a **Benchmark** run got wrong that a reader would notice, such as a word shown under another person's **Voice**.
-
-**Viewer**:
-The page that shows one **Benchmark** run: its **Errors**, compared with the last run's, and the real **Phone page**.
+How long after a **Turn** ends its last **Caption** appears.
 
 **World**:
 Everything outside the **Phone page** that it acts on and hears from: the **Front desk**, the session, the mic and the browser's storage, met through one interface.

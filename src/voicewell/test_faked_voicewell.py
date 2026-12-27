@@ -29,7 +29,7 @@ def test_a_host_whose_iphone_refuses_storage_holds_a_whole_session_with_a_guest(
     assert "End session" in menu
     assert "receipt" in receipt
     assert "Good morning." in reading_back
-    assert session.other_phone.bubbles == ("[kor_Hang] GOOD MORNING", "[kor_Hang] WE'RE HERE")
+    assert session.other_phone.bubbles == ("[kor_Hang] GOOD MORNING.", "[kor_Hang] WE'RE HERE.")
     assert session.other_phone.ended
     assert (session.gpus_rented, session.gpus_kept) == (1, 0)
 
@@ -45,7 +45,7 @@ def test_a_guest_on_the_iphone_gets_past_a_refused_mic_a_lost_session_and_a_bloc
     assert "has ended" in ended
     assert "couldn't load" in google_blocked
     assert "Start a session" in start
-    assert "[kor_Hang] GOOD MORNING" in session.other_phone.bubbles
+    assert "[kor_Hang] GOOD MORNING." in session.other_phone.bubbles
     assert session.other_phone.ended
     assert (session.gpus_rented, session.gpus_kept) == (1, 0)
 
