@@ -178,7 +178,7 @@ class Phones:
             for bubble in self._captions.shown_in(language):
                 phone.tell(bubble)
         elif before != language:
-            here.pass_over(self._captions.shown_in(language))
+            here.pass_over(bubble for bubble in self._captions.shown_in(language) if not bubble.speaking)
         self._tell_languages(phone, "joined" if before is None else "changed", language)
 
     def _follow_languages(self) -> None:

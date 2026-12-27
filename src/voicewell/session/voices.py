@@ -76,7 +76,7 @@ class Voices:
         self._names: dict[int, _Name] = {}
         self._enrolled = {_compared(voice.name): voice for voice in enrolled}
         self._kept = dict(self._enrolled)
-        self._given = {voice.id: voice for voice in enrolled}
+        self._given = {voice.id: voice for voice in self._kept.values()}
         self._told: Mapping[int, str] = {}
         self._merged: list[Merged] = []
         self._made = 0
@@ -124,6 +124,8 @@ class Voices:
     def name(self, voice: int, name: str, *, remember: bool) -> None:
         if not name.strip() or voice not in self._sounds:
             return
+        if voice in self._names and self._was_mistaken(voice, name):
+            self._give_back(voice)
         for other in [one for one, given in self._names.items() if _compared(given.text) == _compared(name)]:
             if other != voice:
                 voice = self._join(voice, other)
@@ -136,6 +138,17 @@ class Voices:
             if (given := self._enrolled.pop(kept_as, None)) is not None:
                 self._enrolled.setdefault(_compared(name), replace(given, name=name.strip()))
         self._names[voice] = _Name(name.strip(), _Refreshes.ALWAYS, _compared(name))
+
+    def _was_mistaken(self, voice: int, name: str) -> bool:
+        sound, given = self._sounds[voice], self._names[voice]
+        likeness = float(_direction(sound.enrolled) @ _direction(sound.heard))
+        is_another = given.kept_as is not None and _compared(name) != _compared(given.text)
+        return is_another and sound.seconds > 0 and bool(sound.enrolled.any()) and likeness < self._entries.one_person
+
+    def _give_back(self, voice: int) -> None:
+        sound, nothing = self._sounds[voice], np.zeros_like(self._sounds[voice].heard)
+        self._names[self._new(_Sound(sound.enrolled, nothing, 0.0))] = self._names.pop(voice)
+        self._sounds[voice] = replace(sound, enrolled=nothing)
 
     def changed_elsewhere(self, voice_id: VoiceId, voice: EnrolledVoice | None) -> None:
         if voice is None:

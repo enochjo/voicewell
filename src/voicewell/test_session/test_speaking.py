@@ -119,6 +119,35 @@ class TestSpeaking:
 
             assert all_words(host) == "good morning everyone shall we start right then"
 
+    @pytest.mark.parametrize(
+        "bobs", [Said("Bob", 3.0, "not until nine tomorrow", ROOM), Said("Bob", 1.5, "yes of", ROOM)]
+    )
+    @played
+    async def test_who_talks_over_another_leaves_both_with_a_caption(self, bobs: Said) -> None:
+        script = [Said("Ann", 1.0, "we will meet in the hall", ROOM), bobs]
+        async with a_session(script) as session:
+            host, guest = await the_host(session), await a_guest(session)
+            await taps(host, sound_at(script, "host"))
+            await taps(guest, sound_at(script, "guest"))
+            await session.play_for(12)
+
+            assert len(host.screen.bubbles) == len({"Ann", "Bob"})
+            assert not any(bubble.speaking for bubble in host.screen.bubbles)
+
+    @played
+    async def test_a_sentence_whose_phone_loses_its_signal_halfway_shows_once_through_another(self) -> None:
+        words = "we will all meet in the big hall tomorrow at nine for the whole morning"
+        script = [Said("Ann", 4.0, words, {"host": 0.1, "guest": 0.1})]
+        async with a_session(script) as session:
+            host, guest = await the_host(session), await a_guest(session)
+            await taps(host, sound_at(script, "host"))
+            await taps(guest, sound_at(script, "guest", background=0.001))
+            await session.play_for(7)
+            await host.lose_signal()
+            await session.play_for(12)
+
+            assert shown(guest) == [words]
+
     @played
     async def test_a_phone_that_misses_the_end_of_what_another_hears_adds_nothing_of_its_own(self) -> None:
         script = [

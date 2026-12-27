@@ -36,8 +36,16 @@ class Captions:
         self._writing: set[asyncio.Task[None]] = set()
 
     def languages_are(self, read: frozenset[str], *, kept: frozenset[str]) -> None:
-        self._read = read
+        begun, left, self._read = read - self._read, self._read - read, read
+        unfinished = self._unfinished()
+        for language in left:
+            for turn in unfinished:
+                if not turn.settled and (shown := self._in[language].bubbles.get(turn.id)) is not None:
+                    self._put(language, _not_written(shown))
         self._in = {language: self._in.get(language) or _InALanguage() for language in sorted(read | kept)}
+        for language in begun:
+            for turn in unfinished:
+                self._follow(language, turn)
 
     def shown_in(self, language: str) -> tuple[Bubble, ...]:
         return tuple(self._in[language].bubbles.values())
@@ -45,11 +53,18 @@ class Captions:
     def heard(self, turn: Turn) -> None:
         self._turns[turn.id] = turn
         for language in self._read:
-            self._put(language, _on_its_way(turn, self._in[language].bubbles.get(turn.id)))
-            if turn.settled:
-                writing = started(self._write(language, turn))
-                self._writing.add(writing)
-                writing.add_done_callback(self._writing.discard)
+            self._follow(language, turn)
+
+    def _follow(self, language: str, turn: Turn) -> None:
+        self._put(language, _on_its_way(turn, self._in[language].bubbles.get(turn.id)))
+        if turn.settled:
+            writing = started(self._write(language, turn))
+            self._writing.add(writing)
+            writing.add_done_callback(self._writing.discard)
+
+    def _unfinished(self) -> Sequence[Turn]:
+        on_their_way = {bubble.id for its in self._in.values() for bubble in its.bubbles.values() if bubble.speaking}
+        return tuple(self._turns[turn] for turn in sorted(on_their_way & self._turns.keys()))
 
     def gone(self, turn: int) -> None:
         self._turns.pop(turn, None)

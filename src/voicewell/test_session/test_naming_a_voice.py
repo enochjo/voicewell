@@ -215,6 +215,18 @@ class TestNamingAVoice:
             ]
 
     @played
+    async def test_two_people_remembered_under_one_name_are_both_still_remembered_after_a_session(self) -> None:
+        front_desk = FakeFrontDesk()
+        for person in ("Ann", "Bob"):
+            front_desk.voices_kept |= (await remembering_as_ann(person)).voices_kept
+        kept = dict(front_desk.voices_kept)
+        async with a_session(front_desk=front_desk) as session:
+            await the_host(session)
+            await session.play_for(10)
+
+        assert front_desk.voices_kept == kept
+
+    @played
     async def test_when_the_groups_voices_cant_be_read_the_host_alone_is_told_and_nothing_it_remembers_is_changed(
         self,
     ) -> None:

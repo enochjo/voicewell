@@ -68,6 +68,27 @@ class TestReading:
 
             assert who_said(host) == [("Ann", "good morning everyone"), ("Ann", "shall we start")]
 
+    @pytest.mark.parametrize("already_read", [True, False])
+    @pytest.mark.parametrize("changes_after", [3.0, 4.7])
+    @played
+    async def test_who_changes_my_language_in_the_middle_of_a_turn_reads_it_finished(
+        self, *, already_read: bool, changes_after: float
+    ) -> None:
+        script = [Said("Ann", 1.0, "good morning everyone shall we", ROOM)]
+        async with a_session(script) as session:
+            host, guest = await the_host(session, "eng_Latn"), await a_guest(session, "eng_Latn")
+            if already_read:
+                await a_guest(session, "kor_Hang", name="third")
+            await taps(host, sound_at(script, "host"))
+            await session.play_for(changes_after)
+
+            assert shown(guest) == ["…"]
+
+            await guest.choose("kor_Hang")
+            await session.play_for(8)
+
+            assert shown(guest) == ["[kor_Hang] GOOD MORNING EVERYONE SHALL WE"]
+
     @pytest.mark.parametrize("late", [True, False], ids=["too slow", "failing"])
     @played
     async def test_a_caption_that_never_comes_leaves_the_words_heard_and_nothing_on_its_way(

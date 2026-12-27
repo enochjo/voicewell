@@ -10,8 +10,13 @@ _FRAMES_A_SECOND = 100
 
 @dataclass(frozen=True)
 class Talk:
+    speaker: int
     first: int
     last: int
+
+    @property
+    def seconds(self) -> float:
+        return _seconds(self.first, to=self.last)
 
 
 class TurnsOnAPhone:
@@ -43,7 +48,7 @@ class TurnsOnAPhone:
         self._may_carry_on = {
             speaker: talk
             for speaker, talk in self._may_carry_on.items()
-            if _seconds(Talk(talk.last, heard_to)) <= self._entries.carries_on_within_seconds
+            if _seconds(talk.last, to=heard_to) <= self._entries.carries_on_within_seconds
         }
         return sorted(ended, key=lambda talk: talk.last)
 
@@ -51,9 +56,9 @@ class TurnsOnAPhone:
         for frame in frames:
             if (paused := self._paused(speaker, by=frame)) is not None:
                 yield from self._end(speaker, paused)
-            talk = Talk((self._open.get(speaker) or self._begun(speaker, at=frame)).first, frame + 1)
+            talk = Talk(speaker, (self._open.get(speaker) or self._begun(speaker, at=frame)).first, frame + 1)
             self._open[speaker] = talk
-            if _seconds(talk) >= self._entries.longest_seconds:
+            if talk.seconds >= self._entries.longest_seconds:
                 yield from self._end(speaker, talk)
         if (paused := self._paused(speaker, by=heard_to)) is not None:
             yield from self._end(speaker, paused)
@@ -62,25 +67,25 @@ class TurnsOnAPhone:
         before = self._may_carry_on.pop(speaker, None)
         carries_on = (
             before is not None
-            and _seconds(Talk(before.last, at)) <= self._entries.carries_on_within_seconds
-            and _seconds(Talk(before.first, at)) <= self._entries.carries_on_until_seconds
+            and _seconds(before.last, to=at) <= self._entries.carries_on_within_seconds
+            and _seconds(before.first, to=at) <= self._entries.carries_on_until_seconds
         )
-        return before if before is not None and carries_on else Talk(at, at)
+        return before if before is not None and carries_on else Talk(speaker, at, at)
 
     def _paused(self, speaker: int, *, by: int) -> Talk | None:
         talk = self._open.get(speaker)
         if talk is None:
             return None
-        is_long = _seconds(talk) >= self._entries.long_seconds
+        is_long = talk.seconds >= self._entries.long_seconds
         pause = self._entries.pause_seconds_when_long if is_long else self._entries.pause_seconds
-        return talk if _seconds(Talk(talk.last, by)) >= pause else None
+        return talk if _seconds(talk.last, to=by) >= pause else None
 
     def _end(self, speaker: int, talk: Talk) -> Iterator[Talk]:
         del self._open[speaker]
         self._may_carry_on[speaker] = talk
-        if _seconds(talk) >= self._entries.shortest_seconds:
+        if talk.seconds >= self._entries.shortest_seconds:
             yield talk
 
 
-def _seconds(talk: Talk) -> float:
-    return (talk.last - talk.first) / _FRAMES_A_SECOND
+def _seconds(since: int, *, to: int) -> float:
+    return (to - since) / _FRAMES_A_SECOND

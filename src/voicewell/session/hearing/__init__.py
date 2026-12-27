@@ -2,7 +2,7 @@ import asyncio
 import logging
 from array import array
 from collections.abc import AsyncIterator, Callable, Coroutine, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Protocol, Self
 
 from voicewell.session.config import TurnEntries
@@ -48,6 +48,7 @@ class TurnGone:
 
 @dataclass(frozen=True)
 class _Span:
+    phone: str
     since: float
     to: float
 
@@ -72,7 +73,8 @@ class Hearing:
         self._phones: dict[str, _Phone] = {}
         self._ear = Ear(entries.clearer_by_decibels)
         self._counted: dict[int, _Span] = {}
-        self._numbers: dict[tuple[str, int], int] = {}
+        self._numbers: dict[tuple[str, Talk], int] = {}
+        self._heard_through: str | None = None
         self._turns = 0
         self._to_settle: list[Stretch] = []
         self._work: list[asyncio.Task[None]] = []
@@ -150,6 +152,7 @@ class Hearing:
                 if self._now() - phone.heard_until < _KEEPS_UP_WITHIN_SECONDS
             }
         )
+        self._hears_through(ear)
         by_the_ear_first = sorted(zip(steps, chances, strict=True), key=lambda each: each[0].phone != ear)
         for step, chance in by_the_ear_first:
             phone = self._phones[step.phone]
@@ -171,14 +174,24 @@ class Hearing:
         self._ended_some.set()
 
     def _already_heard(self, span: _Span, still_heard: Sequence[_Span]) -> bool:
-        heard = sum(span.shared_with(other) for other in (*self._counted.values(), *still_heard))
+        elsewhere = [other for other in (*self._counted.values(), *still_heard) if other.phone != span.phone]
+        heard = sum(span.shared_with(other) for other in elsewhere)
         return heard > self._entries.heard_already * (span.to - span.since)
 
     def _number(self, phone: "_Phone", talk: Talk) -> int:
-        if (phone.name, talk.first) not in self._numbers:
+        begun = phone.name, replace(talk, last=talk.first)
+        if begun not in self._numbers:
             self._turns += 1
-            self._numbers[phone.name, talk.first] = self._turns
-        return self._numbers[phone.name, talk.first]
+            self._numbers[begun] = self._turns
+        return self._numbers[begun]
+
+    def _hears_through(self, ear: str | None) -> None:
+        was, self._heard_through = self._heard_through, ear
+        if was is not None and was != ear and was in self._phones:
+            its = self._phones[was]
+            for turn in [self._number(its, talk) for talk in its.turns.open]:
+                if turn not in self._counted:
+                    self._take(TurnGone(turn))
 
     async def _show_live(self, ear: "_Phone") -> None:
         talks = [
@@ -259,7 +272,7 @@ class _Phone:
         return (talk.last - talk.first) * self._frame / RATE
 
     def when(self, talk: Talk) -> _Span:
-        return _Span(self.sound.time(talk.first * self._frame), self.sound.time(talk.last * self._frame))
+        return _Span(self.name, self.sound.time(talk.first * self._frame), self.sound.time(talk.last * self._frame))
 
     def stretch(self, talk: Talk, turn: int) -> Stretch:
         start = max(0, talk.first * self._frame - _AROUND_A_TURN)
