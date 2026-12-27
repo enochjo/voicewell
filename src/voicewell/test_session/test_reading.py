@@ -1,14 +1,10 @@
 import json
-from collections.abc import Sequence
-from dataclasses import replace
-from typing import override
 
 import httpx2
 import pytest
 
 from voicewell.session import shipped_config
-from voicewell.session.hearing.listener import Heard, Stretch
-from voicewell.session.hearing.listener.fake import FakeListener, Said, sound_at
+from voicewell.session.hearing.listener.fake import Said, sound_at
 from voicewell.session.phones.captions.writer.adapter import HaikuWriter
 from voicewell.session.phones.captions.writer.fake import FakeWriter
 from voicewell.session.phones.messages import NameVoice
@@ -159,33 +155,18 @@ class TestReading:
             assert (told.input_tokens, told.output_tokens) == (4000, 264)
 
     @played
-    async def test_a_caption_is_marked_unsure_where_the_two_hearings_of_a_turn_disagree(self) -> None:
+    async def test_a_caption_is_marked_unsure_where_no_two_hearings_of_a_turn_agree(self) -> None:
         script = [
             Said("Ann", 1.0, "twelve bags are left", ROOM, "noise owl back"),
             Said("Ann", 9.0, "we need more", ROOM),
+            Said("Ann", 16.0, "before the train", ROOM, ""),
         ]
         async with a_session(script) as session:
             host = await the_host(session, "eng_Latn")
             await taps(host, sound_at(script, "host"))
-            await session.play_for(16)
+            await session.play_for(23)
 
-            assert shown(host) == ["twelve bags are left (?)", "we need more"]
-
-    @pytest.mark.parametrize("others", [("", "", "noise owl back"), ("", "")], ids=["one disagrees", "none has words"])
-    @played
-    async def test_a_caption_is_marked_unsure_where_only_silent_hearings_agree(self, others: tuple[str, ...]) -> None:
-        class MostlyDeaf(FakeListener):
-            @override
-            async def settled(self, turns: Sequence[Sequence[Stretch]]) -> list[Heard]:
-                return [replace(heard, other_hearings=others) for heard in await super().settled(turns)]
-
-        script = [Said("Ann", 1.0, "twelve bags are left", ROOM)]
-        async with a_session(MostlyDeaf(script)) as session:
-            host = await the_host(session, "eng_Latn")
-            await taps(host, sound_at(script, "host"))
-            await session.play_for(9)
-
-            assert shown(host) == ["twelve bags are left (?)"]
+            assert shown(host) == ["twelve bags are left (?)", "we need more", "before the train (?)"]
 
     @played
     async def test_a_sound_haiku_finds_no_words_in_leaves_no_bubble(self) -> None:
