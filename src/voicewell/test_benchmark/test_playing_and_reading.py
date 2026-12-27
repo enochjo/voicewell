@@ -12,7 +12,7 @@ import numpy.typing as npt
 import soundfile
 
 from voicewell.benchmark import Caption, Played, Room, RoomPhone, ShownIn, Spoken
-from voicewell.benchmark.command import Outside, bench_command
+from voicewell.benchmark.command import Outside, asked_for, bench_command
 from voicewell.session.config import SHIPPED_CONFIG
 from voicewell.session.hearing.listener.fake import FakeListener, Said, sound_at
 from voicewell.session.phones.captions.writer.fake import FakeWriter
@@ -228,7 +228,7 @@ def bench(arguments: Sequence[str], listener: FakeListener, haiku: Answers) -> s
         clock,
     )
     with contextlib.redirect_stdout(io.StringIO()) as said:
-        asyncio.run(bench_command(arguments, outside))
+        asyncio.run(bench_command(asked_for(arguments), outside))
     return said.getvalue()
 
 

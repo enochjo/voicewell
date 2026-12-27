@@ -56,10 +56,21 @@ torch-cuda = [
 ]
 benchmark = [
     "soundfile==0.14.0",
+    "pyroomacoustics==0.11.1",
+    "boto3==1.44.13",
+]
+voices = [
+    "omnivoice==0.2.1",
 ]
 
 [tool.uv]
 default-groups = ["front-desk", "session", "torch-cpu", "dev", "benchmark"]
+override-dependencies = [
+    "gradio ; sys_platform == 'never'",
+    "librosa ; sys_platform == 'never'",
+    "tensorboardx ; sys_platform == 'never'",
+    "webdataset ; sys_platform == 'never'",
+]
 conflicts = [[{ group = "torch-cpu" }, { group = "torch-cuda" }]]
 environments = [
     "sys_platform == 'darwin' and platform_machine == 'arm64'",

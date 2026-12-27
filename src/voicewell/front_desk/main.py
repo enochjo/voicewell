@@ -25,8 +25,6 @@ from voicewell.front_desk.credits.tabs import Tabs
 from voicewell.front_desk.database import Database
 from voicewell.front_desk.groups import Groups
 from voicewell.front_desk.guarded import guarded
-from voicewell.front_desk.home_shelf import HomeShelf
-from voicewell.front_desk.home_shelf.adapter import TigrisHomeShelf
 from voicewell.front_desk.sessions import GivenToSessions, Rentals, Sessions
 from voicewell.front_desk.sessions.cloudflare import Cloudflare
 from voicewell.front_desk.sessions.cloudflare.adapter import CloudflareAdapter
@@ -37,6 +35,8 @@ from voicewell.gpus.runpod.adapter import RunPodAdapter
 from voicewell.shared.clock import Clock
 from voicewell.shared.clock.adapter import SystemClock
 from voicewell.shared.desk_link.desk_end import DeskEnd
+from voicewell.shared.home_shelf import HomeShelf
+from voicewell.shared.home_shelf.adapter import TigrisHomeShelf
 from voicewell.shared.settings import log_to_output, read_settings
 
 PHONE_PAGE = Path(__file__).resolve().parents[3] / "phone_page/dist"

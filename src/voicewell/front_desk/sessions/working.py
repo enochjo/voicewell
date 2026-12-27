@@ -58,7 +58,7 @@ class Rentals:
             "TUNNEL_TOKEN": tunnel_token,
             "STAYS_SECONDS_AFTER_FAILING": str(int(life.STAYS_AFTER_FAILING.total_seconds())),
         }
-        return await self._gpus.rent(GpuJob(session.name, _START_SCRIPT, settings), why_not)
+        return await self._gpus.rent(GpuJob(session.name, _START_SCRIPT, settings), why_not, leaving_out=())
 
     def address(self, session: Session) -> str:
         return self._cloudflare.address(session.name)

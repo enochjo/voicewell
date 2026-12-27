@@ -1,0 +1,38 @@
+phone | late | jitter | muted
+1     | 0.10 | 0.03   |
+2     | 0.25 | 0.05   |
+3     | 0.40 | 0.05   |
+
+person | language | sounds like                          | by phone
+Grace  | eng_Latn | en_us/train/1276621755313580923.wav  | 1
+Dara   | khm_Khmr | km_kh/train/8731474766991507909.wav  | 1
+Tom    | eng_Latn | en_us/train/16232063060273801143.wav | 2
+Sua    | kor_Hang | ko_kr/train/11153527759248564137.wav | 2
+Jihun  | kor_Hang | ko_kr/train/1137479212759168171.wav  | 3
+Sophea | khm_Khmr | km_kh/train/9277030504131513749.wav  | 3
+
+after | person | says | meaning
+0.5   | Grace  | The dinner is on Saturday at six, not seven. |
+0.1   | Sua    | 여섯 시요? | Six o'clock?
+0.1   | Grace  | Yes, six, because the hall closes at ten. |
+0.4   | Dara   | ខ្ញុំនឹងយកបាយមកសម្រាប់មនុស្សម្ភៃនាក់។ | I'll bring rice for twenty people.
+0.1   | Tom    | Twenty? |
+0.1   | Dara   | បាទ ព្រោះមានក្មេងប្រាំពីរនាក់មកដែរ។ | Yes, because seven children are coming too.
+0.4   | Jihun  | 고기는 제가 살게요. 그런데 돼지고기는 안 살 거예요. | I'll buy the meat. But I won't buy pork.
+0.1   | Sophea | ហេតុអ្វី? | Why?
+0.1   | Jihun  | 민호가 못 먹어요. 닭고기로 삼 킬로 살게요. | Minho can't eat it. I'll buy three kilos of chicken.
+0.4   | Tom    | I can drive, but my car only has four seats. |
+0.1   | Sophea | តែបួនកន្លែង? | Only four seats?
+0.1   | Tom    | Right, so someone else has to take the tables. |
+0.3   | Sua    | 탁자는 우리 오빠 트럭으로 옮기면 돼요. | We can move the tables in my older brother's truck.
+0.1   | Grace  | Great. |
+0.1   | Sua    | 그런데 금요일에만 시간이 있대요. | But he says he only has time on Friday.
+0.4   | Sophea | ខ្ញុំមិនទាន់បានទូរស័ព្ទទៅលោកគ្រូចាន់ទេ។ | I haven't called Teacher Chan yet.
+0.1   | Jihun  | 아직 안 했어요? | You haven't yet?
+0.1   | Sophea | ចាស ខ្ញុំនឹងទូរស័ព្ទទៅគាត់យប់នេះម៉ោងប្រាំបី។ គាត់ជាអ្នកកាន់សោសាល។ | That's right, I'll call him tonight at eight. He keeps the key to the hall.
+0.4   | Dara   | យើងត្រូវបង់ថ្លៃសាលអស់ប៉ុន្មាន? | How much do we have to pay for the hall?
+0.1   | Tom    | Ninety dollars. |
+0.1   | Dara   | ថ្លៃណាស់។ ឆ្នាំមុនយើងបង់តែហុកសិបដុល្លារទេ។ | That's expensive. Last year we paid only sixty dollars.
+0.3   | Jihun  | 그럼 한 사람당 칠 달러씩 내요. | Then let's each pay seven dollars.
+0.1   | Grace  | But not the children. |
+0.1   | Jihun  | 네, 애들은 안 내도 돼요. | Right, the children don't have to pay.

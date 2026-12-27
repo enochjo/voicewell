@@ -12,13 +12,13 @@ cloudflare_zone() {
 cloudflare_account() { cloudflare "zones?name=$DOMAIN" | jq -r '.result[0].account.id // empty' 2>/dev/null; }
 
 SETTINGS="
-RUNPOD_API_KEY                   desk        key     runpod-api-key
-TIGRIS_HOME_BUCKET               desk        key     tigris-home-bucket
-TIGRIS_HOME_KEY_ID               desk        key     tigris-home-key-id
-TIGRIS_HOME_SECRET               desk        key     tigris-home-secret
+RUNPOD_API_KEY                   desk,bench  key     runpod-api-key
+TIGRIS_HOME_BUCKET               desk,bench  key     tigris-home-bucket
+TIGRIS_HOME_KEY_ID               desk,bench  key     tigris-home-key-id
+TIGRIS_HOME_SECRET               desk,bench  key     tigris-home-secret
 ANTHROPIC_API_KEY                bench       key     anthropic-api-key
-ANTHROPIC_KEY_RUNPOD_SECRET      desk        secret  anthropic-api-key
-HUGGINGFACE_TOKEN_RUNPOD_SECRET  desk        secret  huggingface-token
+ANTHROPIC_KEY_RUNPOD_SECRET      desk,bench  secret  anthropic-api-key
+HUGGINGFACE_TOKEN_RUNPOD_SECRET  desk,bench  secret  huggingface-token
 CLOUDFLARE_API_TOKEN             desk        key     cloudflare-api-token
 STRIPE_SECRET_KEY                desk        key     stripe-test-secret-key
 STRIPE_WEBHOOK_SECRET            desk        key     stripe-test-webhook-secret

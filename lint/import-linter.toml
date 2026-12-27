@@ -38,7 +38,7 @@ name = "The Front desk imports one way"
 type = "layers"
 containers = ["voicewell.front_desk"]
 exhaustive = true
-layers = ["trials", "faked", "command", "main", "website | guarded", "sessions", "credits | groups | accounts", "database", "home_shelf"]
+layers = ["trials", "faked", "command", "main", "website | guarded", "sessions", "credits | groups | accounts", "database"]
 
 [[tool.importlinter.contracts]]
 name = "What decides on a session waits for nothing"
@@ -59,14 +59,14 @@ name = "What is shared imports one way"
 type = "layers"
 containers = ["voicewell.shared"]
 exhaustive = true
-layers = ["anthropic", "desk_link", "machine_memory | settings | wire", "clock | languages | locks | tasks"]
+layers = ["anthropic", "desk_link | home_shelf", "machine_memory | settings | wire", "clock | languages | locks | tasks"]
 
 [[tool.importlinter.contracts]]
 name = "The Benchmark imports one way"
 type = "layers"
 containers = ["voicewell.benchmark"]
 exhaustive = true
-layers = ["command", "playing | reading"]
+layers = ["command", "playing | reading | rooms"]
 
 [[tool.importlinter.contracts]]
 name = "No deployed program loads a fake"
@@ -87,6 +87,7 @@ allowed_importers = [
     "voicewell.*.main",
     "voicewell.*.command",
     "voicewell.faked_voicewell.served",
+    "voicewell.benchmark.rooms.command",
     "voicewell.front_desk.trials",
     "voicewell.test_benchmark",
     "voicewell.test_front_desk",
@@ -100,6 +101,7 @@ protected_modules = ["subprocess", "socket"]
 allowed_importers = [
     "voicewell.**.adapter",
     "voicewell.faked_voicewell.*",
+    "voicewell.test_benchmark",
 ]
 
 [[tool.importlinter.contracts]]

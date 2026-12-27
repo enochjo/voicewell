@@ -1,5 +1,5 @@
 import logging
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Collection, Mapping
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from decimal import Decimal
@@ -54,7 +54,9 @@ class Gpus:
         self._runpod = runpod
         self._clock = clock
 
-    async def rent(self, job: GpuJob, why_not: Callable[[Card], str | None]) -> RentedGpu | NoGpu:
+    async def rent(
+        self, job: GpuJob, why_not: Callable[[Card], str | None], *, leaving_out: Collection[str]
+    ) -> RentedGpu | NoGpu:
         try:
             cards = await self._runpod.cards()
         except RunPodFailed:
@@ -63,7 +65,10 @@ class Gpus:
         allowed = [
             card
             for card in cards
-            if card.dollars_per_hour <= _PRICE_LIMIT and card.memory_gb >= _MEMORY_GB and card.maker == _MAKER
+            if card.dollars_per_hour <= _PRICE_LIMIT
+            and card.memory_gb >= _MEMORY_GB
+            and card.maker == _MAKER
+            and card.name not in leaving_out
         ]
         for card in sorted(allowed, key=lambda card: card.dollars_per_hour):
             if (why := why_not(card)) is not None:

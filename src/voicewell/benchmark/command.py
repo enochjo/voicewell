@@ -11,6 +11,7 @@ import httpx2
 from voicewell.benchmark import Played
 from voicewell.benchmark.playing import play
 from voicewell.benchmark.reading import read, report
+from voicewell.benchmark.rooms import command as rooms
 from voicewell.session import shipped_config
 from voicewell.session.config import SHIPPED_CONFIG, CaptionEntries, ConfigProblems, read_config
 from voicewell.session.hearing import Listener
@@ -31,6 +32,10 @@ class Outside:
 
 
 def main() -> None:
+    asked = asked_for(sys.argv[1:])
+    if asked.job in rooms.JOBS:
+        rooms.main(asked.job, asked.rooms)
+        return
     key, clock, made = os.environ["ANTHROPIC_API_KEY"], SystemClock(), httpx2.AsyncHTTPTransport
     outside = Outside(
         _on_the_gpu,
@@ -38,7 +43,7 @@ def main() -> None:
         Anthropic(key, clock, model=shipped_config().captions.model, made=made),
         clock,
     )
-    asyncio.run(bench_command(sys.argv[1:], outside))
+    asyncio.run(bench_command(asked, outside))
 
 
 def _on_the_gpu() -> Listener:
@@ -47,17 +52,25 @@ def _on_the_gpu() -> Listener:
     return GpuListener()
 
 
-async def bench_command(arguments: Sequence[str], outside: Outside) -> None:
+def asked_for(arguments: Sequence[str]) -> argparse.Namespace:
     parser = argparse.ArgumentParser(prog="scripts/bench", description="Has fresh readers follow recorded rooms.")
     jobs = parser.add_subparsers(dest="job", required=True)
-    playing = jobs.add_parser("play", help="play rooms through a real session, on a GPU")
+    for name in rooms.JOBS:
+        where = ", on a GPU it rents and deletes" if name.endswith("-on-gpu") else ""
+        does = name.removesuffix("-on-gpu").replace("-", " ")
+        job = jobs.add_parser(name, help=f"{does} rooms{where}")
+        job.add_argument("rooms", nargs="+", type=Path, help="each script, or each room's files without their endings")
+    playing = jobs.add_parser("play", help="play rooms through a real session, on this machine's GPU")
     playing.add_argument(
         "--config", type=Path, default=SHIPPED_CONFIG, help="the Config to play by, if not the shipped"
     )
     reading = jobs.add_parser("read", help="have fresh readers say what they understood of rooms once played")
     for job in (playing, reading):
         job.add_argument("rooms", nargs="+", type=Path, help="each room's files, without their endings")
-    asked = parser.parse_args(arguments)
+    return parser.parse_args(arguments)
+
+
+async def bench_command(asked: argparse.Namespace, outside: Outside) -> None:
     if asked.job == "play":
         await _play(asked.rooms, asked.config, outside)
     else:
