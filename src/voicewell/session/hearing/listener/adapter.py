@@ -1,23 +1,20 @@
 import asyncio
-import contextlib
 import functools
 import logging
 import math
 import os
 import sys
-import time
-from collections.abc import Callable, Generator, Mapping, Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Protocol, Self
+from typing import Protocol
 
 import torch
 from transformers import (
     AutoModelForAudioFrameClassification,
     AutoModelForCTC,
+    AutoModelForMultimodalLM,
     AutoProcessor,
-    PreTrainedModel,
-    PreTrainedTokenizerBase,
 )
 from transformers.models.nemotron3_diarization.configuration_nemotron3_diarization import (
     Nemotron3DiarizationStreamingConfig,
@@ -31,90 +28,130 @@ from transformers.models.nemotron3_diarization.processing_nemotron3_diarization 
 )
 
 from voicewell.session.hearing.build import (
-    BUILDS,
     DIARIZER,
     DIARIZER_FRAME_SAMPLES,
     DIARIZER_LOG_GUARD,
     DIARIZER_MODE,
-    DIARIZER_PRECISION,
     DIARIZER_REVISION,
-    GUESSES,
-    SHORTEST_WINDOW,
-    SPEECH_MODEL,
-    SPEECH_MODEL_PRECISION,
-    SPEECH_MODEL_REVISION,
-    SPEECH_NORM_GUARD,
-    SPEECH_NORM_PRECISION,
-    VOICEPRINT_MODEL_PRECISION,
+    LIVE_MODEL,
+    LIVE_MODEL_REVISION,
+    MOST_TOKENS,
+    RATE,
+    SETTLING_MODEL,
+    SETTLING_MODEL_REVISION,
 )
-from voicewell.session.hearing.listener import Guess, Heard, Spent, Trip, Voiceprint, Window
-from voicewell.session.hearing.listener.listening import (
-    DiarizerStep,
-    Listening,
-    Streaming,
-    Stretch,
-)
+from voicewell.session.hearing.listener import DiarizerStep, Heard, Streaming, Stretch
 from voicewell.session.hearing.listener.voiceprint_model import VoiceprintModel
-from voicewell.shared.clock import MachineClock
 
 log = logging.getLogger(__name__)
 
-_WINDOWS_AT_ONCE = 16
-_PRECISION: Mapping[str, torch.dtype] = {"half precision": torch.float16, "full precision": torch.float32}
-
+_AT_ONCE = 8
+_PRECISION = torch.bfloat16
+_LOUDEST = 0.5
 _CGROUPS = Path("/sys/fs/cgroup")
 
 
-class _SpeechProcessor(Protocol):
-    tokenizer: PreTrainedTokenizerBase
-
-
-class _GpuMoment(Protocol):
-    def record(self) -> None: ...
-
-    def synchronize(self) -> None: ...
-
-    def elapsed_time(self, end: Self, /) -> float: ...
-
-
-class GpuModels:
+class GpuListener:
     def __init__(self) -> None:
         if not torch.cuda.is_available():
             sys.exit(
                 "The GPU listener can't start: PyTorch finds no working GPU on this machine, and the models never run "
                 "on a CPU"
             )
-        cores = _cores_offered()
-        log.info("This machine offers hearing %d CPU cores", cores)
-        self.cores_offered = cores
-        torch.set_num_threads(cores)
-        self.device = torch.device("cuda")
-        speech_model = AutoModelForCTC.from_pretrained(
-            SPEECH_MODEL, revision=SPEECH_MODEL_REVISION, dtype=_PRECISION[SPEECH_MODEL_PRECISION]
+        torch.set_num_threads(_cores_offered())
+        device = torch.device("cuda")
+        self._live_words = _LiveWords(device)
+        self._settled_words = _SettledWords(device)
+        self._diarizer = _Diarizer(device)
+        self._voiceprint = VoiceprintModel(device, torch.float32)
+        self._device = device
+
+    @property
+    def streaming(self) -> Streaming:
+        return self._diarizer.streaming
+
+    async def who_talks(self, steps: Sequence[DiarizerStep]) -> list[torch.Tensor]:
+        return await asyncio.to_thread(self._diarizer, steps)
+
+    async def live(self, stretches: Sequence[Stretch]) -> list[Heard]:
+        return await asyncio.to_thread(self._heard, stretches, [self._live_words])
+
+    async def settled(self, stretches: Sequence[Stretch]) -> list[Heard]:
+        return await asyncio.to_thread(self._heard, stretches, [self._live_words, self._settled_words])
+
+    def forget(self, phone: str) -> None:
+        self._diarizer.forget(phone)
+
+    @torch.inference_mode()
+    def _heard(self, stretches: Sequence[Stretch], passes: "Sequence[_Words]") -> list[Heard]:
+        heard: list[Heard] = []
+        for start in range(0, len(stretches), _AT_ONCE):
+            sounds = [_as_loud(stretch.samples) for stretch in stretches[start : start + _AT_ONCE]]
+            hearings = zip(*(words(sounds) for words in passes), strict=True)
+            voiceprints = [self._voiceprint(sound.to(self._device)).float().tolist() for sound in sounds]
+            heard += [Heard(tuple(each), tuple(voice)) for each, voice in zip(hearings, voiceprints, strict=True)]
+        return heard
+
+
+def _as_loud(samples: torch.Tensor) -> torch.Tensor:
+    return samples / samples.abs().max().clamp(min=1e-6) * _LOUDEST
+
+
+class _Words(Protocol):
+    def __call__(self, sounds: Sequence[torch.Tensor], /) -> list[str]: ...
+
+
+class _LiveWords:
+    def __init__(self, device: torch.device) -> None:
+        self._device = device
+        self._processor = AutoProcessor.from_pretrained(LIVE_MODEL, revision=LIVE_MODEL_REVISION)
+        self._model = AutoModelForCTC.from_pretrained(LIVE_MODEL, revision=LIVE_MODEL_REVISION, dtype=_PRECISION)
+        self._model.to(device).eval()
+        self._silent = {*self._processor.tokenizer.all_special_ids, self._model.config.blank_token_id}
+
+    def __call__(self, sounds: Sequence[torch.Tensor]) -> list[str]:
+        inputs = self._processor(
+            [sound.numpy() for sound in sounds], sampling_rate=RATE, return_tensors="pt", padding=True
         )
-        speech_model.to(self.device).eval()
-        self.speech_model: PreTrainedModel = speech_model
-        speech_processor: Callable[[str], _SpeechProcessor] = functools.partial(
-            AutoProcessor.from_pretrained, revision=SPEECH_MODEL_REVISION
-        )
-        tokenizer = speech_processor(SPEECH_MODEL).tokenizer
-        silent = {*tokenizer.all_special_ids, speech_model.config.blank_token_id}
-        self.spellings = [
-            "" if number in silent else token
-            for number, token in enumerate(tokenizer.convert_ids_to_tokens(list(range(len(tokenizer)))))
+        likeliest = self._model(**inputs.to(self._device, dtype=_PRECISION)).logits.argmax(dim=-1)
+        return [
+            self._processor.tokenizer.decode(
+                [token for token in torch.unique_consecutive(tokens).tolist() if token not in self._silent]
+            ).strip()
+            for tokens in likeliest
         ]
-        diarizer = AutoModelForAudioFrameClassification.from_pretrained(
-            DIARIZER, revision=DIARIZER_REVISION, dtype=_PRECISION[DIARIZER_PRECISION]
+
+
+class _SettledWords:
+    def __init__(self, device: torch.device) -> None:
+        self._device = device
+        self._processor = AutoProcessor.from_pretrained(SETTLING_MODEL, revision=SETTLING_MODEL_REVISION)
+        self._model = AutoModelForMultimodalLM.from_pretrained(
+            SETTLING_MODEL, revision=SETTLING_MODEL_REVISION, dtype=_PRECISION
         )
-        diarizer.to(self.device).eval()
-        self.diarizer: Nemotron3DiarizationForAudioFrameClassification = diarizer
-        self.diarizer_streaming: Nemotron3DiarizationStreamingConfig = diarizer.config.streaming_config
-        diarizer_processor: Callable[[str], Nemotron3DiarizationProcessor] = functools.partial(
+        self._model.to(device).eval()
+
+    def __call__(self, sounds: Sequence[torch.Tensor]) -> list[str]:
+        inputs = self._processor.apply_transcription_request([sound.numpy() for sound in sounds])
+        inputs = inputs.to(self._device, dtype=_PRECISION)
+        written = self._model.generate(**inputs, max_new_tokens=MOST_TOKENS)[:, inputs["input_ids"].shape[1] :]
+        return [words.strip() for words in self._processor.decode(written, skip_special_tokens=True)]
+
+
+class _Diarizer:
+    def __init__(self, device: torch.device) -> None:
+        diarizer = AutoModelForAudioFrameClassification.from_pretrained(
+            DIARIZER, revision=DIARIZER_REVISION, dtype=torch.float32
+        )
+        diarizer.to(device).eval()
+        self._model: Nemotron3DiarizationForAudioFrameClassification = diarizer
+        self._remembering: Nemotron3DiarizationStreamingConfig = diarizer.config.streaming_config
+        made: Callable[[str], Nemotron3DiarizationProcessor] = functools.partial(
             AutoProcessor.from_pretrained, revision=DIARIZER_REVISION
         )
-        processor = diarizer_processor(DIARIZER)
+        processor = made(DIARIZER)
         processor.set_streaming_mode(DIARIZER_MODE)
-        self.chunk_frames: int = processor.num_mel_frames_per_step // processor.subsampling_factor
+        self._chunk_frames: int = processor.num_mel_frames_per_step // processor.subsampling_factor
         self.streaming = Streaming(
             frame_samples=DIARIZER_FRAME_SAMPLES,
             frames_per_step=processor.num_mel_frames_per_step,
@@ -122,122 +159,33 @@ class GpuModels:
             chunk=processor.num_samples_per_audio_chunk,
             reach_back=-processor.audio_chunk_start(0),
         )
-        self.diarizer_view = _DiarizerView(processor, self.device)
-        self.voiceprint_model = VoiceprintModel(self.device, _PRECISION[VOICEPRINT_MODEL_PRECISION])
-
-
-def _inferring(hear: Callable[[], tuple[Heard, ...]]) -> tuple[Heard, ...]:
-    with torch.inference_mode():
-        return hear()
-
-
-class _GpuSessionModels:
-    def __init__(self, models: GpuModels, clock: MachineClock, *, off_the_loop: bool) -> None:
-        self._models = models
-        self._clock = clock
-        self._off_the_loop = off_the_loop
-        self.builds = BUILDS
-        self.streaming = models.streaming
+        self._view = _DiarizerView(processor, device)
         self._memories: dict[str, Nemotron3DiarizationSpeakerCache] = {}
-        self._watch = _Stopwatch(clock)
-        self._last_ended = clock.machine_seconds()
-        self._cpu_used = time.process_time()
 
-    async def trip(self, _windows: Sequence[Window], hear: Callable[[], tuple[Heard, ...]]) -> Trip:
-        started = self._clock.machine_seconds()
-        self._watch = watch = _Stopwatch(self._clock)
-        heard = await asyncio.to_thread(_inferring, hear) if self._off_the_loop else _inferring(hear)
-        ended, cpu_used = self._clock.machine_seconds(), time.process_time()
-        cores = self._models.cores_offered
-        since = ended - self._last_ended
-        gpu = watch.gpu()
-        cpu_busy, gpu_busy = (cpu_used - self._cpu_used) / (since * cores), gpu.worked / since
-        spent = Spent(
-            trip=round(ended - started, 3),
-            preparing=round(watch.preparing.seconds, 3),
-            gpu=round(gpu.worked, 3),
-            transcribing=round(gpu.transcribing, 3),
-            reading_out=round(watch.reading_out.seconds, 3),
-            cores_offered=cores,
-            cpu_busy=round(cpu_busy, 3),
-            gpu_busy=round(gpu_busy, 3),
-        )
-        self._last_ended, self._cpu_used = ended, cpu_used
-        return Trip(heard, spent)
+    def forget(self, phone: str) -> None:
+        self._memories.pop(phone, None)
 
-    def transcribe(self, windows: Sequence[Window]) -> list[tuple[tuple[Guess, ...], ...]]:
-        watch = self._watch
-        ranked_of: list[tuple[tuple[Guess, ...], ...]] = [() for _ in windows]
-        by_length: dict[int, list[int]] = {}
-        for number, window in enumerate(windows):
-            if len(window.samples) >= SHORTEST_WINDOW:
-                by_length.setdefault(len(window.samples), []).append(number)
-        runs = [
-            (length, of_length[start : start + _WINDOWS_AT_ONCE])
-            for length, of_length in by_length.items()
-            for start in range(0, len(of_length), _WINDOWS_AT_ONCE)
+    @torch.inference_mode()
+    def __call__(self, steps: Sequence[DiarizerStep]) -> list[torch.Tensor]:
+        memories = [
+            self._memories.setdefault(step.phone, Nemotron3DiarizationSpeakerCache(self._remembering)) for step in steps
         ]
-        for length, numbers in runs:
-            with watch.preparing:
-                heard = torch.stack([windows[number].samples for number in numbers]).to(
-                    self._models.device, _PRECISION[SPEECH_NORM_PRECISION]
-                )
-            with watch.on_gpu(transcribing=True):
-                heard = torch.nn.functional.layer_norm(heard, (length,), eps=SPEECH_NORM_GUARD)
-                logits = self._models.speech_model(
-                    input_values=heard[:, None].to(self._models.speech_model.dtype)
-                ).logits
-                scores = logits.float().log_softmax(dim=-1)
-                ranked = (-scores).sort(dim=-1, stable=True)
-                together = torch.stack((-ranked.values[..., :GUESSES], ranked.indices[..., :GUESSES].float()))
-            with watch.reading_out:
-                picked = together.cpu()
-                for number, scored, tokens in zip(numbers, picked[0].tolist(), picked[1].tolist(), strict=True):
-                    ranked_of[number] = tuple(
-                        tuple(
-                            Guess(self._models.spellings[int(token)], score)
-                            for token, score in zip(tokens_at, scores_at, strict=True)
-                        )
-                        for scores_at, tokens_at in zip(scored, tokens, strict=True)
-                    )
-        return ranked_of
-
-    def diarize(self, steps: Sequence[DiarizerStep]) -> list[torch.Tensor]:
-        watch, models = self._watch, self._models
-        with watch.preparing:
-            rows = models.diarizer_view.rows(steps)
-            memories = [
-                self._memories.get(step.phone) or Nemotron3DiarizationSpeakerCache(models.diarizer_streaming)
-                for step in steps
-            ]
-        with watch.on_gpu(transcribing=False):
-            batch = _after_what_is_remembered(
-                models.diarizer.model.audio_tower.embedder(models.diarizer_view(rows)), memories
+        batch = _after_what_is_remembered(
+            self._model.model.audio_tower.embedder(self._view(self._view.rows(steps))), memories
+        )
+        logits = _speaker_logits(self._model, batch)
+        per_frame = logits.shape[1] // batch.frames.shape[1]
+        chances = []
+        for n, memory in enumerate(memories):
+            memory.update(
+                batch.frames[n : n + 1, : batch.ends[n]],
+                logits[n : n + 1, : batch.ends[n] * per_frame],
+                self._model.silence_embeds,
+                self._chunk_frames,
             )
-            logits = _speaker_logits(models.diarizer, batch)
-            per_frame = logits.shape[1] // batch.frames.shape[1]
-            chances = []
-            for n, (step, memory) in enumerate(zip(steps, memories, strict=True)):
-                self._memories[step.phone] = memory
-                memory.update(
-                    batch.frames[n : n + 1, : batch.ends[n]],
-                    logits[n : n + 1, : batch.ends[n] * per_frame],
-                    models.diarizer.silence_embeds,
-                    models.chunk_frames,
-                )
-                start = batch.new_from[n] * per_frame
-                chances.append(logits[n, start : start + models.chunk_frames * per_frame].sigmoid())
-        with watch.reading_out:
-            return [chance.cpu() for chance in chances]
-
-    def voiceprints(self, stretches: Sequence[Stretch]) -> list[Voiceprint]:
-        watch = self._watch
-        with watch.preparing:
-            on_gpu = [stretch.samples.to(self._models.device, torch.float32) for stretch in stretches]
-        with watch.on_gpu(transcribing=False):
-            vectors = [self._models.voiceprint_model(stretch) for stretch in on_gpu]
-        with watch.reading_out:
-            return [Voiceprint(tuple(values)) for values in (torch.stack(vectors).cpu().tolist() if vectors else [])]
+            start = batch.new_from[n] * per_frame
+            chances.append(logits[n, start : start + self._chunk_frames * per_frame].sigmoid().cpu())
+        return chances
 
 
 @dataclass(frozen=True)
@@ -264,11 +212,6 @@ def _speaker_logits(diarizer: Nemotron3DiarizationForAudioFrameClassification, b
     projected = diarizer.model.proj(encoded.last_hidden_state) * mask[..., None].to(batch.frames.dtype)
     logits: torch.Tensor = diarizer.classifier(diarizer.model.upsampler(projected))
     return logits
-
-
-class GpuListener(Listening):
-    def __init__(self, models: GpuModels, clock: MachineClock, *, off_the_loop: bool) -> None:
-        super().__init__(_GpuSessionModels(models, clock, off_the_loop=off_the_loop))
 
 
 def _affinity() -> int:
@@ -330,49 +273,3 @@ class _DiarizerView:
 class _Rows:
     rows: torch.Tensor
     ends: torch.Tensor
-
-
-class _Stopwatch:
-    def __init__(self, clock: MachineClock) -> None:
-        self.preparing = _CpuStretches(clock)
-        self.reading_out = _CpuStretches(clock)
-        self._marks: list[tuple[_GpuMoment, _GpuMoment, bool]] = []
-
-    @contextlib.contextmanager
-    def on_gpu(self, *, transcribing: bool) -> Generator[None, None, None]:
-        moment: Callable[[], _GpuMoment] = functools.partial(torch.cuda.Event, enable_timing=True)
-        start, end = moment(), moment()
-        start.record()
-        try:
-            yield
-        finally:
-            end.record()
-            self._marks.append((start, end, transcribing))
-
-    def gpu(self) -> "_GpuSeconds":
-        for _, end, _ in self._marks:
-            end.synchronize()
-        worked = [(start.elapsed_time(end) / 1000, transcribing) for start, end, transcribing in self._marks]
-        return _GpuSeconds(
-            worked=sum(seconds for seconds, _ in worked),
-            transcribing=sum(seconds for seconds, transcribing in worked if transcribing),
-        )
-
-
-@dataclass(frozen=True)
-class _GpuSeconds:
-    worked: float
-    transcribing: float
-
-
-class _CpuStretches:
-    def __init__(self, clock: MachineClock) -> None:
-        self._clock = clock
-        self.seconds = 0.0
-        self._started = 0.0
-
-    def __enter__(self) -> None:
-        self._started = self._clock.machine_seconds()
-
-    def __exit__(self, *_: object) -> None:
-        self.seconds += self._clock.machine_seconds() - self._started

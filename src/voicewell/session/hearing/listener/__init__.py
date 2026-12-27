@@ -1,93 +1,50 @@
 from collections.abc import Sequence
 from dataclasses import dataclass
-from typing import NamedTuple, Protocol
+from typing import Protocol
 
 import torch
 
-__all__ = [
-    "DiarizerChances",
-    "Guess",
-    "Guesses",
-    "Heard",
-    "Listener",
-    "SpeakerTurn",
-    "Trip",
-    "Voiceprint",
-    "Window",
-]
+__all__ = ["DiarizerStep", "Heard", "Listener", "Streaming", "Stretch"]
 
 
 @dataclass(frozen=True)
-class Window:
+class Streaming:
+    frame_samples: int
+    frames_per_step: int
+    first_chunk: int
+    chunk: int
+    reach_back: int
+
+
+@dataclass(frozen=True)
+class DiarizerStep:
+    phone: str
+    samples: torch.Tensor
+    first_frame: int
+    starts_at: float
+
+
+@dataclass(frozen=True)
+class Stretch:
     phone: str
     samples: torch.Tensor
     starts_at: float
-    diarizer_owed: int
-    beat: int
-    place: int
-
-
-class Guess(NamedTuple):
-    spelling: str
-    score: float
-
-
-@dataclass(frozen=True)
-class Guesses:
-    start: float
-    end: float
-    likeliest: tuple[Guess, ...]
-
-
-@dataclass(frozen=True)
-class Voiceprint:
-    values: tuple[float, ...]
-
-
-@dataclass(frozen=True)
-class SpeakerTurn:
-    speaker: int
-    start: float
-    end: float
-    voiceprint: Voiceprint
-
-
-@dataclass(frozen=True)
-class DiarizerChances:
-    start: float
-    end: float
-    frames: tuple[tuple[float, ...], ...]
 
 
 @dataclass(frozen=True)
 class Heard:
-    phone: str
-    guesses: tuple[Guesses, ...]
-    turns: tuple[SpeakerTurn, ...]
-    chances: tuple[DiarizerChances, ...]
-
-
-@dataclass(frozen=True)
-class Spent:
-    trip: float
-    preparing: float
-    gpu: float
-    transcribing: float
-    reading_out: float
-    cores_offered: int
-    cpu_busy: float
-    gpu_busy: float
-
-
-@dataclass(frozen=True)
-class Trip:
-    heard: tuple[Heard, ...]
-    spent: Spent | None
+    hearings: tuple[str, ...]
+    voiceprint: tuple[float, ...]
 
 
 class Listener(Protocol):
-    builds: tuple[str, ...]
+    @property
+    def streaming(self) -> Streaming: ...
 
-    async def hear(self, windows: Sequence[Window]) -> Trip: ...
+    async def who_talks(self, steps: Sequence[DiarizerStep]) -> list[torch.Tensor]: ...
 
-    def heard_to_the_end(self, phone: str) -> None: ...
+    async def live(self, stretches: Sequence[Stretch]) -> list[Heard]: ...
+
+    async def settled(self, stretches: Sequence[Stretch]) -> list[Heard]: ...
+
+    def forget(self, phone: str) -> None: ...

@@ -13,14 +13,10 @@ from voicewell.session.phones.messages import (
     NOT_LET_IN,
     TEXT_PATH,
     TappedToRecord,
-    TimingCheck,
-    TimingCheckAnswered,
     ToPhone,
-    ToRecorder,
     read_arrival,
     read_from_phone,
     read_tap,
-    read_timing_answer,
     sound_heard,
 )
 from voicewell.shared.wire import written
@@ -28,7 +24,7 @@ from voicewell.shared.wire import written
 log = logging.getLogger(__name__)
 
 
-async def _sent(websocket: WebSocket, message: ToPhone | ToRecorder) -> bool:
+async def _sent(websocket: WebSocket, message: ToPhone) -> bool:
     try:
         await websocket.send_text(written(message))
     except (WebSocketDisconnect, WebSocketDisconnected):
@@ -54,7 +50,7 @@ class ArrivingRecording:
     def followed_by(self, tapped: TappedToRecord) -> None:
         self._samples = max(0, round((tapped.at - self.at) * self.rate))
 
-    async def __aiter__(self) -> AsyncIterator[array[int] | TimingCheckAnswered]:
+    async def __aiter__(self) -> AsyncIterator[array[int]]:
         taken = 0
         while self._samples is None or taken < self._samples:
             message = await self._websocket.receive()
@@ -64,11 +60,6 @@ class ArrivingRecording:
                 sound = sound_heard(message["bytes"])
                 yield sound if self._samples is None else sound[: max(0, self._samples - taken)]
                 taken += len(sound)
-            elif (answer := read_timing_answer(message["text"])) is not None:
-                yield answer
-
-    async def check_timing(self, number: int) -> None:
-        await _sent(self._websocket, TimingCheck(number))
 
 
 class _TextConnection:

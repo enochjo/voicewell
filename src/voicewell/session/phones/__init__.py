@@ -3,7 +3,7 @@ from collections.abc import Callable, Iterable
 from datetime import datetime, timedelta
 from typing import Protocol
 
-from voicewell.session.bubbles import BubbleNow, Bubbles, BubblesChanged, BubblesCorrected
+from voicewell.session.phones.captions import Captions, Show, Turn
 from voicewell.session.phones.messages import (
     Bubble,
     BubbleGone,
@@ -21,7 +21,7 @@ from voicewell.session.phones.messages import (
     VoiceNamed,
     VoicesNotRead,
 )
-from voicewell.session.transcript import TranscriptChange
+from voicewell.session.voices import VoicesChanged
 from voicewell.shared.clock import Clock
 from voicewell.shared.desk_link import SessionOrder
 from voicewell.shared.languages import READABLE
@@ -52,28 +52,15 @@ class _Here:
     def choose(self, language: str) -> None:
         self.reads_in = language
 
-    def pass_over(self, bubbles: Iterable[BubbleNow]) -> None:
+    def pass_over(self, bubbles: Iterable[Bubble]) -> None:
         self._passed_over = frozenset(bubble.id for bubble in bubbles)
 
-    def show(self, told: BubblesChanged | BubblesCorrected) -> None:
+    def show(self, told: Bubble | BubbleGone | Corrected) -> None:
         match told:
-            case BubblesCorrected():
-                self._correct(told)
-            case BubblesChanged(_, bubbles, gone):
-                for bubble in bubbles:
-                    if bubble.id not in self._passed_over:
-                        self._phone.tell(_sent(bubble))
-                for bubble_id in gone:
-                    if bubble_id not in self._passed_over:
-                        self._phone.tell(BubbleGone(bubble_id))
-
-    def _correct(self, correction: BubblesCorrected) -> None:
-        joined = [{gone.id, gone.into} for gone in correction.gone]
-        self._passed_over -= {each for both in joined if not both <= self._passed_over for each in both}
-        bubbles = tuple(_sent(bubble) for bubble in correction.bubbles if bubble.id not in self._passed_over)
-        gone = tuple(gone.id for gone in correction.gone if gone.id not in self._passed_over)
-        if bubbles or gone:
-            self._phone.tell(Corrected(bubbles, gone))
+            case Corrected(bubbles, gone):
+                self._phone.tell(Corrected(tuple(each for each in bubbles if each.id not in self._passed_over), gone))
+            case _ if told.id not in self._passed_over:
+                self._phone.tell(told)
 
 
 class Phones:
@@ -83,14 +70,14 @@ class Phones:
         may_hear: frozenset[str],
         clock: Clock,
         *,
-        bubbles_shown_to: Callable[[Callable[[BubblesChanged | BubblesCorrected], None]], Bubbles],
+        captions_shown_to: Callable[[Show], Captions],
         asked: Callable[[NameVoice | EndSession], None],
     ) -> None:
         self._order = order
         self._may_hear = may_hear
         self._clock = clock
         self._asked = asked
-        self._bubbles = bubbles_shown_to(self._show)
+        self._captions = captions_shown_to(self._show)
         self._here: dict[Phone, _Here] = {}
         self._names: dict[int, str] = {}
         self._emptied_at = clock.now()
@@ -147,19 +134,21 @@ class Phones:
                 return
             await self._clock.sleep(left.total_seconds())
 
-    @property
-    def source_languages(self) -> frozenset[str]:
-        return self._read_now() & self._may_hear
-
-    def follow(self, change: TranscriptChange) -> None:
+    def heard(self, turn: Turn) -> None:
         self._follow_languages()
-        for each in change.names:
-            self._names[each.voice] = each.name
-            self._tell_everyone(VoiceNamed(each.voice, each.name))
-        self._bubbles.follow(change)
+        self._captions.heard(turn)
+
+    def heard_nothing(self, turn: int) -> None:
+        self._captions.gone(turn)
+
+    def follow(self, change: VoicesChanged) -> None:
+        for voice, name in change.names.items():
+            self._names[voice] = name
+            self._tell_everyone(VoiceNamed(voice, name))
+        self._captions.joined(change.merged)
 
     async def caught_up(self) -> None:
-        await self._bubbles.translated_everything()
+        await self._captions.all_written()
         await self.told_all()
 
     def credits_are(self, *, low: bool) -> None:
@@ -171,7 +160,7 @@ class Phones:
 
     def say_ended(self) -> None:
         self._ended = True
-        self._bubbles.show_as_ended()
+        self._captions.end()
         self._follow_languages()
         self._tell_everyone(SessionEnded())
 
@@ -185,14 +174,14 @@ class Phones:
         here.choose(language)
         self._follow_languages()
         if before is None:
-            for bubble in self._bubbles.shown_in(language):
-                phone.tell(_sent(bubble))
+            for bubble in self._captions.shown_in(language):
+                phone.tell(bubble)
         elif before != language:
-            here.pass_over(self._bubbles.shown_in(language))
+            here.pass_over(self._captions.shown_in(language))
         self._tell_languages(phone, "joined" if before is None else "changed", language)
 
     def _follow_languages(self) -> None:
-        self._bubbles.languages_are(self.source_languages, read=self._read_now(), kept=frozenset(self._read_on_until))
+        self._captions.languages_are(self._read_now(), kept=frozenset(self._read_on_until))
 
     def _read_now(self) -> frozenset[str]:
         if self._ended:
@@ -204,9 +193,9 @@ class Phones:
     def _read_here(self) -> frozenset[str]:
         return frozenset(here.reads_in for here in self._here.values() if here.reads_in is not None)
 
-    def _show(self, told: BubblesChanged | BubblesCorrected) -> None:
+    def _show(self, language: str, told: Bubble | BubbleGone | Corrected) -> None:
         for here in self._here.values():
-            if here.reads_in == told.language:
+            if here.reads_in == language:
                 here.show(told)
 
     def _tell_languages(self, changed: Phone, change: SessionChange, language: str | None) -> None:
@@ -219,8 +208,3 @@ class Phones:
         for phone in self._here:
             phone.tell(message)
 
-
-def _sent(bubble: BubbleNow) -> Bubble:
-    return Bubble(
-        bubble.id, bubble.voice, bubble.final, bubble.partial, bubble.heard, bubble.speaking, bubble.not_translated
-    )

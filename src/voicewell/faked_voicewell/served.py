@@ -27,14 +27,9 @@ from voicewell.front_desk.accounts.google import GoogleAccount
 from voicewell.front_desk.faked import FakedVoicewell, Line
 from voicewell.front_desk.groups import Group
 from voicewell.front_desk.main import PHONE_PAGE, assembled
-from voicewell.session import Outside, Session, as_shipped
-from voicewell.session.bubbles import load_glotlid
-from voicewell.session.bubbles.punctuator.fake import FakePunctuator, as_heard
-from voicewell.session.bubbles.translator.fake import FakeTranslator
-from voicewell.session.hearing.build import BUILDS
+from voicewell.session import Outside, Session, shipped_config
+from voicewell.session.phones.captions.writer.fake import FakeWriter
 from voicewell.session.hearing.listener.fake import FakeListener, Said
-from voicewell.session.transcript import NothingRemembered
-from voicewell.session.watcher import NOBODY
 from voicewell.shared.clock import Clock
 from voicewell.shared.clock.adapter import SystemClock
 from voicewell.shared.desk_link import EnrolledVoice, KeepVoice, SessionOrder, VoiceId
@@ -130,13 +125,11 @@ class _Script:
         self._clock = clock
         self._began = clock.now()
         self.said: list[Said] = []
-        self.written: list[str] = []
 
     def says(self, speaker: str, *, words: str) -> float:
         now = (self._clock.now() - self._began).total_seconds()
         at = max(now, self.said[-1].end if self.said else 0) + _SPEAKS_AFTER_SECONDS
-        self.said.append(Said(speaker, at, as_heard(words), _LOUDNESS))
-        self.written.append(words)
+        self.said.append(Said(speaker, at, words, _LOUDNESS))
         return self.said[-1].end - now
 
 
@@ -280,19 +273,16 @@ class ServedVoicewell(FakedVoicewell):
             phone.connections.discard(send)
 
     async def _session(self, settings: Mapping[str, str]) -> None:
-        order, how = read_settings(settings, SessionOrder), as_shipped()
+        order, config = read_settings(settings, SessionOrder), shipped_config()
         clock = _SkippingClock(self._clock)
         script = _Script(clock)
         outside = Outside(
-            FakeListener(script.said, BUILDS),
-            FakeTranslator(self._clock, delay=0, model=how.config.translation.model),
+            FakeListener(script.said),
+            FakeWriter(self._clock, delay=0, model=config.captions.model),
             FrontDeskOverTheWeb(order, lambda: Line(self)),
             clock,
-            decoding=NothingRemembered(),
-            punctuator=FakePunctuator(script.written),
-            load_glotlid=load_glotlid,
         )
-        session = Session(outside, order, how, watcher=NOBODY)
+        session = Session(outside, order, config)
         self._room = room = _Room(Starlette(routes=session.routes), clock, script)
         try:
             async with asyncio.TaskGroup() as together:

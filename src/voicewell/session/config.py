@@ -1,6 +1,4 @@
 import dataclasses
-import hashlib
-import json
 import tomllib
 import typing
 from collections.abc import Callable, Mapping, Sequence
@@ -9,10 +7,11 @@ from pathlib import Path
 
 __all__ = [
     "SHIPPED_CONFIG",
+    "CaptionEntries",
     "Config",
     "ConfigProblems",
-    "TranslationSection",
-    "WordsAndLines",
+    "TurnEntries",
+    "VoiceEntries",
     "read_config",
     "shipped_config",
 ]
@@ -39,52 +38,41 @@ def _over(least: float) -> _Limit[float]:
     return _held_to(f"over {least:g}", lambda value: value > least)
 
 
-def _one_of(*values: str) -> _Limit[str]:
-    return {"limit": f"one of {', '.join(map(repr, values))}", "keeps": lambda value: value in values}
+@dataclass(frozen=True)
+class TurnEntries:
+    talking: float = field(metadata=_between(0.0, most=1.0))
+    shortest_seconds: float = field(metadata=_at_least(0.0))
+    pause_seconds: float = field(metadata=_over(0.0))
+    long_seconds: float = field(metadata=_over(0.0))
+    pause_seconds_when_long: float = field(metadata=_over(0.0))
+    longest_seconds: float = field(metadata=_between(1.0, most=30.0))
+    shown_after_seconds: float = field(metadata=_at_least(0.0))
+    clearer_by_decibels: float = field(metadata=_at_least(0.0))
+    heard_already: float = field(metadata=_between(0.0, most=1.0))
 
 
 @dataclass(frozen=True)
-class WordsAndLines:
-    line_pause_seconds: float = field(metadata=_over(0.0))
-    longest_line_seconds: float = field(metadata=_over(0.0))
-    kept_guesses: int = field(metadata=_at_least(1))
-    beam: int = field(metadata=_at_least(1))
-    turns_remembered_seconds: float = field(metadata=_over(0.0))
+class VoiceEntries:
+    same_voice: float = field(metadata=_between(-1.0, most=1.0))
+    one_person: float = field(metadata=_between(-1.0, most=1.0))
+    telling_seconds: float = field(metadata=_at_least(0.0))
 
 
 @dataclass(frozen=True)
-class TranslationSection:
-    bubble_pause_seconds: float = field(metadata=_between(0.0, most=60.0))
-    longest_bubble_seconds: float = field(metadata=_between(0.0, most=600.0))
-    other_language_seconds: float = field(metadata=_between(0.0, most=60.0))
-    request_after_seconds: float = field(metadata=_between(0.0, most=60.0))
-    time_limit_seconds: float = field(metadata=_between(0.0, most=600.0))
-    meeting_seconds: float = field(metadata=_between(0.0, most=3600.0))
+class CaptionEntries:
     model: str
     most_tokens: int = field(metadata=_between(1, most=1_000_000))
-    thinking: str = field(metadata=_one_of("disabled", "adaptive"))
-    repeat_least_letters: int = field(metadata=_between(0, most=1000))
-    repeat_likeness: float = field(metadata=_between(0.0, most=1.0))
-    shared_script_sureness: float = field(metadata=_between(0.0, most=1.0))
-    translating_instructions: str
-
-
-@dataclass(frozen=True)
-class HowARunPlays:
-    players: int = field(metadata=_between(1, most=8))
-    clips_a_player_plays_at_once: int = field(metadata=_between(1, most=20))
+    turns_before: int = field(metadata=_between(0, most=1000))
+    time_limit_seconds: float = field(metadata=_over(0.0))
+    as_heard_likeness: float = field(metadata=_between(0.0, most=1.0))
+    instructions: str
 
 
 @dataclass(frozen=True)
 class Config:
-    words_and_lines: WordsAndLines
-    translation: TranslationSection
-    how_a_run_plays: HowARunPlays
-
-    @property
-    def transcript_fingerprint(self) -> str:
-        entries = dataclasses.asdict(self.words_and_lines)
-        return hashlib.sha256(json.dumps(entries, sort_keys=True).encode()).hexdigest()
+    turns: TurnEntries
+    voices: VoiceEntries
+    captions: CaptionEntries
 
 
 class ConfigProblems(ValueError):

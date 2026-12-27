@@ -129,30 +129,9 @@ class TappedToRecord:
     name: str | None
 
 
-@dataclass(frozen=True)
-class TimingCheckAnswered:
-    number: int
-    at: float
-
-
-type FromRecorder = TappedToRecord | TimingCheckAnswered
-
-
-@dataclass(frozen=True)
-class TimingCheck:
-    number: int
-
-
-type ToRecorder = TimingCheck
-
-
 def read_tap(text: str) -> TappedToRecord | None:
     tapped = read_exactly(text, TappedToRecord)
     return tapped if tapped is not None and tapped.rate in _RATES else None
-
-
-def read_timing_answer(text: str) -> TimingCheckAnswered | None:
-    return read_exactly(text, TimingCheckAnswered)
 
 
 def sound_sent(samples: array[int]) -> bytes:

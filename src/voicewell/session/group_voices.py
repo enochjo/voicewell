@@ -2,7 +2,7 @@ import asyncio
 import logging
 from collections.abc import Callable, Sequence
 
-from voicewell.session.transcript import TranscriptChange
+from voicewell.session.voices import VoicesChanged
 from voicewell.shared.clock import Clock
 from voicewell.shared.desk_link import EnrolledVoice, FrontDesk, VoiceForgotten, VoiceId
 from voicewell.shared.tasks import started
@@ -33,7 +33,7 @@ class GroupVoices:
         self._read = voices is not None
         return voices
 
-    def follow(self, change: TranscriptChange) -> None:
+    def follow(self, change: VoicesChanged) -> None:
         if not self._read:
             return
         self._unsaved |= {voice.id: voice for voice in change.keep}

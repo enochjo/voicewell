@@ -1,5 +1,3 @@
-import { read } from "../wire/read";
-import { toRecorder } from "../wire/session_messages";
 import type { MicHappening } from "./happening";
 import { chosen, speaking } from "./languages";
 import { hasJoined, type Place, type PlaceOf, type RecorderPart, rowTapped } from "./place";
@@ -29,15 +27,6 @@ export const micHandlers: Handlers<MicHappening> = {
         },
       ],
     };
-  },
-  recorder_message_arrived: (place, { text, at }) => {
-    const check = read(text, toRecorder);
-    if (check === null) {
-      return unchanged(place);
-    }
-    assertRecorder(place, "recording");
-    const message = { kind: "timing_check_answered", number: check.number, at } as const;
-    return { place, effects: [{ kind: "tell_session", connection: "audio", message }] };
   },
   recorder_failed: (place, { why }) => {
     assertRecorder(place, "record_starting");

@@ -8,16 +8,13 @@ from typing import override
 import httpx2
 from starlette.applications import Starlette
 
-from voicewell.played_table import IN_STEP, MeteredAnsweredAfter, Mic, Phone, SimulatedPhone, Table, an_order, table
-from voicewell.session import HowPlayed, Outside, as_shipped
-from voicewell.session.bubbles import load_glotlid
-from voicewell.session.bubbles.punctuator import Punctuator, WordsAsHeard
-from voicewell.session.bubbles.translator import MeteredTranslator
-from voicewell.session.bubbles.translator.fake import FakeTranslator
+from voicewell.played_table import IN_STEP, Mic, Phone, SimulatedPhone, Table, an_order, table
+from voicewell.session import Outside
+from voicewell.session.phones.captions.writer import Writer
+from voicewell.session.phones.captions.writer.fake import FakeWriter
 from voicewell.session.hearing import Listener
 from voicewell.session.hearing.listener.fake import FakeListener, Said, sound_at
 from voicewell.session.phones.messages import SessionEnded, ToPhone
-from voicewell.session.transcript import NothingRemembered
 from voicewell.shared.clock.stepped import SettlingLoop, SteppedClock
 from voicewell.shared.desk_link import (
     FrontDesk,
@@ -47,27 +44,18 @@ def played[**P](situation: Callable[P, Coroutine[object, object, None]]) -> Call
     return test
 
 
-def answering(translator: MeteredTranslator, after: float = 0.3) -> Callable[[SteppedClock], MeteredTranslator]:
-    return lambda clock: MeteredAnsweredAfter(after, translator, clock)
-
-
 def a_session(
     heard: Sequence[Said] | Listener = (),
     *,
     front_desk: FrontDesk | None = None,
-    translator: Callable[[SteppedClock], MeteredTranslator] | None = None,
-    how: HowPlayed | None = None,
-    punctuator: Punctuator | None = None,
+    writer: Callable[[SteppedClock], Writer] = lambda clock: FakeWriter(clock, 0.3),
 ) -> AbstractAsyncContextManager[Table]:
-    listener = FakeListener(heard, ("the Listener's fake",)) if isinstance(heard, Sequence) else heard
-    translated = translator or answering(FakeTranslator(SteppedClock(), 0))
+    listener = FakeListener(heard) if isinstance(heard, Sequence) else heard
 
     def outside(clock: SteppedClock) -> Outside:
-        desk = front_desk or FakeFrontDesk()
-        written = punctuator or WordsAsHeard()
-        return Outside(listener, translated(clock), desk, clock, NothingRemembered(), written, load_glotlid)
+        return Outside(listener, writer(clock), front_desk or FakeFrontDesk(), clock)
 
-    return table(outside, how or as_shipped())
+    return table(outside)
 
 
 async def the_host(session: Table, reads: str = "eng_Latn", *, name: str = "host") -> Phone:

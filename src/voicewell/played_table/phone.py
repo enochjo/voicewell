@@ -23,9 +23,7 @@ from voicewell.session.phones.messages import (
     SessionEnded,
     SessionLanguages,
     TappedToRecord,
-    TimingCheckAnswered,
     ToPhone,
-    ToRecorder,
     VoiceNamed,
     VoicesNotRead,
     sound_sent,
@@ -43,8 +41,6 @@ class SimulatedPhone:
     rate: int
     clock_offset: float
     drift_ppm: float
-    round_trips: tuple[float, float]
-    seed: int
 
     def own_clock(self, at: float) -> float:
         return self.clock_offset + at * (1 + self.drift_ppm / 1e6)
@@ -57,7 +53,7 @@ class SimulatedPhone:
 
 
 MIC_RATE = 48_000
-IN_STEP = SimulatedPhone(MIC_RATE, clock_offset=0.0, drift_ppm=0.0, round_trips=(0.0, 0.0), seed=0)
+IN_STEP = SimulatedPhone(MIC_RATE, clock_offset=0.0, drift_ppm=0.0)
 
 
 @dataclass(frozen=True)
@@ -111,7 +107,6 @@ class Phone:
         self._web = web
         self._clock = clock
         self._start = start
-        self._random = np.random.default_rng(simulated.seed)
         self._text = Connection(web, TEXT_PATH, start)
         self._audio: Connection | None = None
         self._opened = [self._text]
@@ -191,7 +186,7 @@ class Phone:
             if heard >= 0 and connection is None:
                 self._audio = connection = Connection(self._web, AUDIO_PATH, self._start)
                 self._opened.append(connection)
-                self._recording.append(self._start(self._answer_timing_checks(connection)))
+                self._recording.append(self._start(self._let_go_once_closed(connection)))
                 connection.send(written(TappedToRecord(self._audio_key, simulated.rate, tapped_at, recording)))
             if heard > sent and connection is not None:
                 moments = simulated.moments_of(np.arange(sent, heard), tapped_at)
@@ -201,17 +196,9 @@ class Phone:
                 sent = heard
             turn += 1
 
-    async def _answer_timing_checks(self, connection: Connection) -> None:
-        async def answer(number: int) -> None:
-            round_trip = float(self._random.uniform(*self._simulated.round_trips))
-            read = self._simulated.own_clock(self._clock.elapsed() + float(self._random.uniform(0, round_trip)))
-            await self._clock.sleep(round_trip)
-            connection.send(written(TimingCheckAnswered(number, read)))
-
-        async for text in connection:
-            check = read_exactly(text, ToRecorder)
-            assert check is not None, f"a Phone page can't read {text}"
-            self._recording.append(self._start(answer(check.number)))
+    async def _let_go_once_closed(self, connection: Connection) -> None:
+        async for _ in connection:
+            pass
         self._let_go()
 
     @property

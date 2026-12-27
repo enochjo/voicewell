@@ -101,12 +101,6 @@ export function phoneConnections(happened: Happened): PhoneConnections {
           const its = { socket: open.socket, close };
           hold(connection, its);
           happened({ kind: "recorder_started", rate: open.audio.sampleRate, at: now() });
-          open.socket.addEventListener(
-            "message",
-            whileHeld(connection, its, ({ data }: MessageEvent<string>) =>
-              happened({ kind: "recorder_message_arrived", text: data, at: now() }),
-            ),
-          );
           heardWith(
             open,
             whileHeld(connection, its, (samples) => happened({ kind: "mic_heard", samples })),
