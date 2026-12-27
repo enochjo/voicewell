@@ -150,8 +150,9 @@ class Captions:
             self._show(language, BubbleGone(turn.id))
 
     def _doubt(self, turn: Turn) -> tuple[str, ...]:
-        agree = (_alike(one, hearing=other) for one, other in itertools.combinations(turn.hearings, 2))
-        return () if max(agree, default=1.0) >= self._entries.sure_likeness else (_NOT_SURE,)
+        with_words = [hearing for hearing in turn.hearings if hearing]
+        agree = (_alike(one, hearing=other) for one, other in itertools.combinations(with_words, 2))
+        return () if max(agree, default=0.0) >= self._entries.sure_likeness else (_NOT_SURE,)
 
     def _put(self, language: str, bubble: Bubble) -> None:
         self._in[language].bubbles[bubble.id] = bubble

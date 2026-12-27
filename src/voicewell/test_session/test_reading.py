@@ -1,10 +1,14 @@
 import json
+from collections.abc import Sequence
+from dataclasses import replace
+from typing import override
 
 import httpx2
 import pytest
 
 from voicewell.session import shipped_config
-from voicewell.session.hearing.listener.fake import Said, sound_at
+from voicewell.session.hearing.listener import Heard, Stretch
+from voicewell.session.hearing.listener.fake import FakeListener, Said, sound_at
 from voicewell.session.phones.captions.writer.adapter import HaikuWriter
 from voicewell.session.phones.captions.writer.fake import FakeWriter
 from voicewell.session.phones.messages import NameVoice
@@ -89,6 +93,24 @@ class TestReading:
 
             assert shown(guest) == ["[kor_Hang] GOOD MORNING EVERYONE SHALL WE"]
 
+    @played
+    async def test_who_changes_my_language_in_a_pause_reads_the_rest_of_the_sentence(self) -> None:
+        script = [Said("Ann", 1.0, "we will meet", ROOM), Said("Ann", 3.7, "in the hall tomorrow at nine", ROOM)]
+        async with a_session(script) as session:
+            host, guest = await the_host(session, "eng_Latn"), await a_guest(session, "eng_Latn")
+            await a_guest(session, "kor_Hang", name="third")
+            await taps(host, sound_at(script, "host"))
+            while shown(guest) != ["we will meet"]:
+                await session.play_for(0.1)
+            await guest.choose("kor_Hang")
+            await session.play_for(0.1)
+
+            assert shown(guest) == ["we will meet"]
+
+            await session.play_for(9)
+
+            assert shown(guest) == ["[kor_Hang] WE WILL MEET IN THE HALL TOMORROW AT NINE"]
+
     @pytest.mark.parametrize("late", [True, False], ids=["too slow", "failing"])
     @played
     async def test_a_caption_that_never_comes_leaves_the_words_heard_and_nothing_on_its_way(
@@ -148,6 +170,22 @@ class TestReading:
             await session.play_for(16)
 
             assert shown(host) == ["twelve bags are left (?)", "we need more"]
+
+    @pytest.mark.parametrize("others", [("", "", "noise owl back"), ("", "")], ids=["one disagrees", "none has words"])
+    @played
+    async def test_a_caption_is_marked_unsure_where_only_silent_hearings_agree(self, others: tuple[str, ...]) -> None:
+        class MostlyDeaf(FakeListener):
+            @override
+            async def settled(self, turns: Sequence[Sequence[Stretch]]) -> list[Heard]:
+                return [replace(heard, other_hearings=others) for heard in await super().settled(turns)]
+
+        script = [Said("Ann", 1.0, "twelve bags are left", ROOM)]
+        async with a_session(MostlyDeaf(script)) as session:
+            host = await the_host(session, "eng_Latn")
+            await taps(host, sound_at(script, "host"))
+            await session.play_for(9)
+
+            assert shown(host) == ["twelve bags are left (?)"]
 
     @played
     async def test_a_sound_haiku_finds_no_words_in_leaves_no_bubble(self) -> None:
