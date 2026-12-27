@@ -229,9 +229,9 @@ class ServedVoicewell(FakedVoicewell):
     async def says_at_once(self, conversation: Sequence[tuple[str, str]], heard_by: InSession) -> None:
         assert self._room is not None, "there is no session to speak in"
         lasts = max(self._room.script.says(speaker, words=words) for speaker, words in conversation)
+        self._room.clock.skips(lasts + _SPEAKS_AFTER_SECONDS)
         await heard_by.hears_at_once(lasts + _SPEAKS_AFTER_SECONDS)
         await heard_by.reads(conversation[-1][1])
-        self._room.clock.skips(lasts)
 
     def remembers(self, group: Group, people: Sequence[str]) -> None:
         groups = assembled(self.outside).groups
