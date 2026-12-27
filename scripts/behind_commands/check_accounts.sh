@@ -92,7 +92,7 @@ check_anthropic() {
   need Anthropic anthropic-api-key || return 0
   local haiku
   haiku=$(said_by_python \
-    'from voicewell.session.config import shipped_config; print(shipped_config().translation.model)')
+    'from voicewell.session.config import shipped_config; print(shipped_config().captions.model)')
   if [[ "$(status -H 'anthropic-version: 2023-06-01' "https://api.anthropic.com/v1/models/$haiku" \
       <<< "x-api-key: $(key anthropic-api-key)")" != 200 ]]; then
     bad Anthropic "Anthropic refuses the key, or it can't reach $haiku: make one with scripts/accounts set-up"

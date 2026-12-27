@@ -51,8 +51,8 @@ check privacy-page "the privacy page says which models a session loads, and how 
   "add the model's entry, with who made it and its licence, or take out the one no session loads; say the number the Config sets; then change the page's date." \
   uv run --locked python scripts/checks/privacy_page.py
 check shipped-config "the shipped Config plays: each entry right" \
-  "a session can play the shipped Config, as it would only find out once its GPU is rented." \
-  "correct each entry named above in src/voicewell/session/config.toml." \
+  "a session can play the shipped Config, as it would only find out once its GPU is rented, and the Config holds each entry that a script reads." \
+  "correct each entry named above in src/voicewell/session/config.toml, or the script that reads one the Config doesn't hold." \
   uv run --locked python scripts/checks/shipped_config.py
 check front-desk-no-ml "the Front desk installs no machine-learning library" \
   "the Front desk's group holds no machine-learning library." \
