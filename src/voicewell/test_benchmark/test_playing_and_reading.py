@@ -1,0 +1,241 @@
+import asyncio
+import contextlib
+import io
+import json
+from collections.abc import Mapping, Sequence
+from dataclasses import replace
+from pathlib import Path
+
+import httpx2
+import numpy as np
+import numpy.typing as npt
+import soundfile
+
+from voicewell.benchmark import Caption, Played, Room, RoomPhone, ShownIn, Spoken
+from voicewell.benchmark.command import Outside, bench_command
+from voicewell.session.config import SHIPPED_CONFIG
+from voicewell.session.hearing.listener.fake import FakeListener, Said, sound_at
+from voicewell.session.phones.captions.writer.fake import FakeWriter
+from voicewell.shared.anthropic import Anthropic
+from voicewell.shared.clock.adapter import SystemClock
+from voicewell.shared.wire import read_any_version, written
+
+RECORDED_AT = 16_000
+SOON_SECONDS = 3.0
+JOINED_WITHIN_SECONDS = 0.3
+
+type Answers = Mapping[str, Sequence[object]]
+
+ENGLISH, KOREAN, KHMER = "eng_Latn", "kor_Hang", "khm_Khmr"
+MORNING = Spoken("Bob", ENGLISH, "Good morning.", 0.0, 1.0)
+QUESTION = Spoken("Ann", ENGLISH, "Do you want tea or coffee?", 2.0, 4.0)
+TEA = Spoken("Bob", ENGLISH, "Tea.", 4.0, 4.5)
+AND_YOU = Spoken("Ann", ENGLISH, "And you?", 4.5, 5.5)
+TEA_TIME = (MORNING, QUESTION, TEA, AND_YOU)
+MORNING_SHOWN = Caption(2, "Good morning.", ("good morning",), 0.0, 1.0, 1.5)
+
+
+class TestReading:
+    def test_one_persons_words_shown_under_another_fail_right_person_for_both(self, tmp_path: Path) -> None:
+        mixed = Caption(1, "Do you want tea or coffee tea and you", ("do you want tea",), 2.0, 5.5, 7.5)
+        haiku: Answers = {
+            "You read only English": [
+                {"line": 1, "voice": 2, "understood": "He says good morning."},
+                {"line": 2, "voice": 1, "understood": "Do you want tea or coffee, tea, and you?"},
+            ],
+            "He says good morning.": [
+                judged(0, lines=[1], grade=2),
+                judged(1, lines=[2], grade=2),
+                judged(2, lines=[2], grade=2),
+                judged(3, lines=[2], grade=2),
+            ],
+        }
+
+        said = reads(tmp_path, TEA_TIME, [MORNING_SHOWN, mixed], haiku=haiku)
+
+        assert "| tea | English | English | 4 | 0 | 25% | 100% | 100% | 25% | 2.5 (most 3.5) |" in said
+        assert "said by Bob: Tea.\n  saw under Ann: Do you want tea or coffee tea and you\n" in said
+
+    def test_turns_each_shown_under_who_said_them_are_all_right(self, tmp_path: Path) -> None:
+        captions = [
+            MORNING_SHOWN,
+            Caption(1, "Do you want tea or coffee?", (), 2.0, 4.0, 5.0),
+            Caption(2, "Tea.", (), 4.0, 4.5, 6.5),
+            Caption(1, "And you?", (), 4.5, 5.5, 8.5),
+        ]
+        haiku: Answers = {
+            "You read only English": [
+                {"line": number, "voice": voice, "understood": f"Line {number} as understood"}
+                for number, voice in ((1, 2), (2, 1), (3, 2), (4, 1))
+            ],
+            "Line 1 as understood": [judged(turn, lines=[turn + 1], grade=2) for turn in range(4)],
+        }
+
+        said = reads(tmp_path, TEA_TIME, captions, haiku=haiku)
+
+        assert "| tea | English | English | 4 | 0 | 100% | 100% | 100% | 100% | 1.5 (most 3.0) |" in said
+        assert "The worst 0 of 0" in said
+
+    def test_a_turn_shown_under_two_people_is_wrong_and_a_caption_nobody_said_counts_against_the_room(
+        self, tmp_path: Path
+    ) -> None:
+        captions = [
+            MORNING_SHOWN,
+            Caption(1, "Do you want tea or coffee?", (), 2.0, 4.0, 5.0),
+            Caption(2, "Tea or coffee?", (), 3.0, 4.0, 5.0),
+            Caption(1, "Thanks for watching.", (), 1.2, 1.8, 3.0),
+        ]
+        haiku: Answers = {
+            "You read only English": [
+                {"line": number, "voice": each.voice, "understood": f"Retold: {each.text}"}
+                for number, each in enumerate(captions, 1)
+            ],
+            "Retold: Good morning.": [judged(0, lines=[1], grade=2), judged(1, lines=[2, 3], grade=2)],
+        }
+
+        said = reads(tmp_path, (MORNING, QUESTION), captions, haiku=haiku)
+
+        assert "| tea | English | English | 2 | 1 | 33% | 100% | 100% | 50% | 0.8 (most 1.0) |" in said
+        assert "saw beside it, though nobody said it: Thanks for watching." in said
+
+    def test_a_room_that_showed_nothing_still_has_its_row_and_is_saved(self, tmp_path: Path) -> None:
+        haiku: Answers = {"You read only English": [], '"retold": []': [judged(0, lines=[], grade=0)]}
+
+        said = reads(tmp_path, (MORNING,), [], haiku=haiku)
+
+        assert "| tea | English | English | 1 | 0 | 0% | 0% | 0% | 0% | no caption |" in said
+        assert "said by Bob: Good morning.\n  saw nothing of it" in said
+        assert "Good morning." in (tmp_path / "tea.read").read_text()
+
+
+GREETINGS = (Said("Ann", 0.5, "good morning everyone", 0.1), Said("Bob", 3.0, "안녕하세요 시작할까요", 0.1))
+
+
+class TestPlaying:
+    def test_a_room_is_played_through_a_session_and_its_readers_scored(self, tmp_path: Path) -> None:
+        room = recorded(tmp_path, GREETINGS, [RoomPhone(0.0, 0.0), RoomPhone(0.05, 0.25)])
+        haiku: Answers = {
+            "You read only English": [
+                {"line": 1, "voice": 1, "understood": "In English: good morning, everyone"},
+                {"line": 2, "voice": 2, "understood": "In English: hello, shall we start?"},
+            ],
+            "You read only Korean": [
+                {"line": 1, "voice": 1, "understood": "In Korean: good morning, everyone"},
+                {"line": 2, "voice": 2, "understood": "In Korean: hello, shall we start?"},
+            ],
+            "You read only Khmer": [
+                {"line": 1, "voice": 1, "understood": "In Khmer: good morning, someone"},
+                {"line": 2, "voice": 1, "understood": "In Khmer: hello, shall we start?"},
+            ],
+            "In English: ": [judged(0, lines=[1], grade=2), judged(1, lines=[2], grade=2)],
+            "In Korean: ": [judged(0, lines=[1], grade=2), judged(1, lines=[2], grade=2)],
+            "In Khmer: ": [judged(0, lines=[1], grade=1), judged(1, lines=[2], grade=2)],
+        }
+
+        bench(["play", str(room)], a_listener(GREETINGS), haiku)
+        said = bench(["read", str(room)], a_listener(GREETINGS), haiku)
+
+        table = [line.split(" | ") for line in said.splitlines() if line.startswith("| greetings")]
+        assert [" | ".join(cells[1:-1]) for cells in table] == [
+            "all translated |  | 4 | 0 | 50% | 75% | 100% | 75%",
+            "English | English | 1 | 0 | 100% | 100% | 100% | 100%",
+            "English | Korean | 1 | 0 | 100% | 100% | 100% | 100%",
+            "Khmer | English | 1 | 0 | 0% | 0% | 100% | 100%",
+            "Khmer | Korean | 1 | 0 | 0% | 100% | 100% | 0%",
+            "Korean | English | 1 | 0 | 100% | 100% | 100% | 100%",
+            "Korean | Korean | 1 | 0 | 100% | 100% | 100% | 100%",
+        ]
+
+    def test_a_phone_on_a_shaky_link_is_heard_in_order_and_without_falling_behind(self, tmp_path: Path) -> None:
+        room = recorded(tmp_path, GREETINGS, [RoomPhone(0.05, 0.25)])
+        listener = a_listener(GREETINGS)
+
+        bench(["play", str(room)], listener, {})
+
+        recording, _rate = soundfile.read(room.with_suffix(".flac"), dtype="float32")
+        assert listener.settled_through
+        for stretch in listener.settled_through:
+            heard = stretch.samples.numpy()[RECORDED_AT // 2 : RECORDED_AT]
+            assert is_a_piece(heard, of=recording)
+        for caption in shown_in(ENGLISH, room):
+            assert caption.shown_at - caption.end < SOON_SECONDS
+
+    def test_a_room_is_played_by_the_config_asked_for(self, tmp_path: Path) -> None:
+        room = recorded(tmp_path, GREETINGS[:1], [RoomPhone(0.0, 0.0)])
+        short_turns = tmp_path / "short turns.toml"
+        short_turns.write_text(
+            SHIPPED_CONFIG.read_text()
+            .replace("longest_seconds = 14.0", "longest_seconds = 1.0")
+            .replace("carries_on_until_seconds = 9.0", "carries_on_until_seconds = 0.0")
+        )
+
+        bench(["play", "--config", str(short_turns), str(room)], a_listener(GREETINGS), {})
+
+        assert [caption.text for caption in shown_in(ENGLISH, room)] == ["good morning", "everyone"]
+
+
+def a_listener(script: Sequence[Said]) -> FakeListener:
+    return FakeListener([replace(said, at=said.at + JOINED_WITHIN_SECONDS) for said in script])
+
+
+def judged(turn: int, *, lines: Sequence[int], grade: int) -> Mapping[str, object]:
+    return {"turn": turn, "lines": lines, "why": "as written by hand", "grade": grade}
+
+
+def reads(
+    folder: Path,
+    spoken: tuple[Spoken, ...],
+    captions: Sequence[Caption],
+    *,
+    haiku: Answers,
+) -> str:
+    room = folder / "tea"
+    room.with_suffix(".played").write_text(written(Played("tea", spoken, (ShownIn(ENGLISH, tuple(captions)),))))
+    return bench(["read", str(room)], FakeListener([]), haiku)
+
+
+def bench(arguments: Sequence[str], listener: FakeListener, haiku: Answers) -> str:
+    clock = SystemClock()
+
+    def answer(request: httpx2.Request) -> httpx2.Response:
+        asked = json.loads(request.content)
+        (items,) = (each for about, each in haiku.items() if about in asked["system"] + asked["messages"][0]["content"])
+        return httpx2.Response(
+            200,
+            json={
+                "content": [{"type": "text", "text": json.dumps({"items": items})}],
+                "stop_reason": "end_turn",
+                "usage": {"input_tokens": 1, "output_tokens": 1},
+            },
+        )
+
+    outside = Outside(
+        lambda: listener,
+        lambda _entries: FakeWriter(clock, 0.1),
+        Anthropic("key", clock, model="the fake", made=lambda: httpx2.MockTransport(answer)),
+        clock,
+    )
+    with contextlib.redirect_stdout(io.StringIO()) as said:
+        asyncio.run(bench_command(arguments, outside))
+    return said.getvalue()
+
+
+def recorded(folder: Path, script: Sequence[Said], phones: Sequence[RoomPhone]) -> Path:
+    room = folder / "greetings"
+    moments = np.arange(round(script[-1].end * RECORDED_AT)) / RECORDED_AT
+    sound = np.stack([sound_at(script, f"phone {number}")(0, moments) for number in range(len(phones))], axis=1)
+    soundfile.write(room.with_suffix(".flac"), sound, RECORDED_AT)
+    languages = {"Ann": ENGLISH, "Bob": KOREAN}
+    spoken = tuple(Spoken(said.speaker, languages[said.speaker], said.words, said.at, said.end) for said in script)
+    room.with_suffix(".json").write_text(written(Room(tuple(phones), spoken)))
+    return room
+
+
+def is_a_piece(heard: npt.NDArray[np.float32], *, of: npt.NDArray[np.float32]) -> bool:
+    starts = np.flatnonzero(of == heard[0])
+    return any(np.array_equal(heard, of[start : start + len(heard)]) for start in starts)
+
+
+def shown_in(language: str, room: Path) -> Sequence[Caption]:
+    played = read_any_version(room.with_suffix(".played").read_text(), Played)
+    return next(shown.captions for shown in played.shown if shown.language == language)

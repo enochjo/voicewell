@@ -1,43 +1,85 @@
 import argparse
 import asyncio
 import os
-from collections.abc import Sequence
+import sys
+from collections.abc import Callable, Sequence
+from dataclasses import dataclass
 from pathlib import Path
 
 import httpx2
 
 from voicewell.benchmark import Played
 from voicewell.benchmark.playing import play
-from voicewell.benchmark.reading import read, table
+from voicewell.benchmark.reading import read, report
 from voicewell.session import shipped_config
+from voicewell.session.config import SHIPPED_CONFIG, CaptionEntries, ConfigProblems, read_config
+from voicewell.session.hearing import Listener
+from voicewell.session.phones.captions.writer import Writer
 from voicewell.session.phones.captions.writer.adapter import HaikuWriter
-from voicewell.session.phones.captions.writer.anthropic import Anthropic
+from voicewell.shared.anthropic import Anthropic
+from voicewell.shared.clock import Clock
 from voicewell.shared.clock.adapter import SystemClock
 from voicewell.shared.wire import read_any_version, written
 
 
+@dataclass(frozen=True)
+class Outside:
+    listener: Callable[[], Listener]
+    writer: Callable[[CaptionEntries], Writer]
+    haiku: Anthropic
+    clock: Clock
+
+
 def main() -> None:
-    parser = argparse.ArgumentParser(prog="scripts/bench", description="Has fresh readers follow recorded rooms.")
-    parser.add_argument(
-        "job", choices=("play", "read"), help="play rooms on a GPU, or have readers read what was shown"
+    key, clock, made = os.environ["ANTHROPIC_API_KEY"], SystemClock(), httpx2.AsyncHTTPTransport
+    outside = Outside(
+        _on_the_gpu,
+        lambda entries: HaikuWriter(key, clock, entries, made=made),
+        Anthropic(key, clock, model=shipped_config().captions.model, made=made),
+        clock,
     )
-    parser.add_argument("rooms", nargs="+", type=Path, help="each room's files, without their endings")
-    asked = parser.parse_args()
-    key = os.environ["ANTHROPIC_API_KEY"]
-    asyncio.run(_play(asked.rooms, key) if asked.job == "play" else _read(asked.rooms, key))
+    asyncio.run(bench_command(sys.argv[1:], outside))
 
 
-async def _play(rooms: Sequence[Path], key: str) -> None:
+def _on_the_gpu() -> Listener:
     from voicewell.session.hearing.listener.adapter import GpuListener
 
-    clock, listener = SystemClock(), GpuListener()
+    return GpuListener()
+
+
+async def bench_command(arguments: Sequence[str], outside: Outside) -> None:
+    parser = argparse.ArgumentParser(prog="scripts/bench", description="Has fresh readers follow recorded rooms.")
+    jobs = parser.add_subparsers(dest="job", required=True)
+    playing = jobs.add_parser("play", help="play rooms through a real session, on a GPU")
+    playing.add_argument(
+        "--config", type=Path, default=SHIPPED_CONFIG, help="the Config to play by, if not the shipped"
+    )
+    reading = jobs.add_parser("read", help="have fresh readers say what they understood of rooms once played")
+    for job in (playing, reading):
+        job.add_argument("rooms", nargs="+", type=Path, help="each room's files, without their endings")
+    asked = parser.parse_args(arguments)
+    if asked.job == "play":
+        await _play(asked.rooms, asked.config, outside)
+    else:
+        await _read(asked.rooms, outside.haiku)
+
+
+async def _play(rooms: Sequence[Path], config_file: Path, outside: Outside) -> None:
+    try:
+        config = read_config(config_file)
+    except ConfigProblems as problems:
+        sys.exit(problems.said(str(config_file)))
+    listener = outside.listener()
     for room in rooms:
-        writer = HaikuWriter(key, clock, shipped_config().captions, made=httpx2.AsyncHTTPTransport)
-        room.with_suffix(".played").write_text(written(await play(room, listener, writer, clock=clock)))
+        played = await play(room, listener, outside.writer(config.captions), config=config, clock=outside.clock)
+        room.with_suffix(".played").write_text(written(played))
         print(f"{room.stem} is played", flush=True)
 
 
-async def _read(rooms: Sequence[Path], key: str) -> None:
-    played = [read_any_version(room.with_suffix(".played").read_text(), Played) for room in rooms]
-    haiku = Anthropic(key, SystemClock(), model=shipped_config().captions.model, made=httpx2.AsyncHTTPTransport)
-    print(table(await read(played, haiku)))
+async def _read(rooms: Sequence[Path], haiku: Anthropic) -> None:
+    all_read = []
+    for room in rooms:
+        its = await read(read_any_version(room.with_suffix(".played").read_text(), Played), haiku)
+        room.with_suffix(".read").write_text(written(its))
+        all_read.append(its)
+    print(report(all_read))
