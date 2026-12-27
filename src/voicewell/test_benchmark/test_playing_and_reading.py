@@ -98,6 +98,18 @@ class TestReading:
         assert "| tea | English | English | 2 | 1 | 33% | 100% | 100% | 50% | 0.8 (most 1.0) |" in said
         assert "saw beside it, though nobody said it: Thanks for watching." in said
 
+    def test_a_turn_is_never_found_in_what_was_said_at_another_time(self, tmp_path: Path) -> None:
+        later = Spoken("Bob", ENGLISH, "Good morning again.", 40.0, 41.0)
+        captions = [Caption(2, "Good morning again.", (), 40.0, 41.0, 42.5)]
+        haiku: Answers = {
+            "You read only English": [{"line": 1, "voice": 2, "understood": "He says good morning again."}],
+            "He says good morning again.": [judged(0, lines=[1], grade=2), judged(1, lines=[1], grade=2)],
+        }
+
+        said = reads(tmp_path, (MORNING, later), captions, haiku=haiku)
+
+        assert "| tea | English | English | 2 | 0 | 50% | 50% | 50% | 50% | 1.5 (most 1.5) |" in said
+
     def test_a_room_that_showed_nothing_still_has_its_row_and_is_saved(self, tmp_path: Path) -> None:
         haiku: Answers = {"You read only English": [], '"retold": []': [judged(0, lines=[], grade=0)]}
 

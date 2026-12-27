@@ -23,6 +23,7 @@ missing, 0 if they are wrong or nonsense, or there are none."""
 _MOST_TOKENS = 32_000
 _GIST, _EVERY_FACT = 1, 2
 _WORST = 10
+_BESIDE_SECONDS = 1.0
 _COLUMNS = (
     "Room",
     "Read in",
@@ -79,9 +80,15 @@ async def _read_in(haiku: Anthropic, spoken: Sequence[Spoken], shown: ShownIn) -
     people = _people(spoken, shown.captions)
     lines = await _retold(haiku, shown, people)
     judged = await _judged(haiku, spoken, lines)
-    heard_in = {
-        number: {spoken[turn].person for turn, each in judged.items() if number in each.lines} for number in lines
+    holding = {
+        turn: [
+            number
+            for number, line in lines.items()
+            if number in judged[turn].lines and _overlap(said, line.caption) > -_BESIDE_SECONDS
+        ]
+        for turn, said in enumerate(spoken)
     }
+    heard_in = {number: {spoken[turn].person for turn, its in holding.items() if number in its} for number in lines}
     strays: dict[int, list[Caption]] = {}
     for number, caption in enumerate(shown.captions, 1):
         if not heard_in.get(number):
@@ -89,7 +96,7 @@ async def _read_in(haiku: Anthropic, spoken: Sequence[Spoken], shown: ShownIn) -
             strays.setdefault(beside, []).append(caption)
     readings = []
     for turn, said in enumerate(spoken):
-        its = [number for number in lines if number in judged[turn].lines]
+        its = holding[turn]
         readings.append(
             Reading(
                 shown.language,
@@ -100,7 +107,7 @@ async def _read_in(haiku: Anthropic, spoken: Sequence[Spoken], shown: ShownIn) -
                 and all(
                     lines[number].credited_to == said.person and heard_in[number] == {said.person} for number in its
                 ),
-                judged[turn].grade,
+                judged[turn].grade if its else 0,
                 judged[turn].why,
             )
         )
