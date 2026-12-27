@@ -21,6 +21,7 @@ log = logging.getLogger(__name__)
 _AROUND_A_TURN = RATE // 5
 _KEEPS_UP_WITHIN_SECONDS = 1.5
 _KEPT_FOR_OTHER_PHONES = 18 * RATE
+_PHONES = 3
 _SILENCE_AFTER_THE_LAST_WORD = 3.0
 
 
@@ -77,7 +78,7 @@ class Hearing:
         self._numbers: dict[tuple[str, Talk], int] = {}
         self._heard_through: str | None = None
         self._turns = 0
-        self._to_settle: list[Stretch] = []
+        self._to_settle: list[tuple[Stretch, ...]] = []
         self._work: list[asyncio.Task[None]] = []
         self._handed_in = asyncio.Event()
         self._ended_some = asyncio.Event()
@@ -171,14 +172,14 @@ class Hearing:
             self._take(TurnGone(turn))
             return
         self._counted[turn] = phone.when(talk)
-        self._to_settle.append(self._through_the_nearest(phone.stretch(talk, turn)))
+        self._to_settle.append(self._through_every_phone(phone.stretch(talk, turn)))
         self._ended_some.set()
 
-    def _through_the_nearest(self, stretch: Stretch) -> Stretch:
+    def _through_every_phone(self, stretch: Stretch) -> tuple[Stretch, ...]:
         others = [phone for phone in self._phones.values() if phone.name != stretch.phone and phone.sound.end]
         heard = [stretch, *(phone.also_heard(stretch) for phone in others)]
         whole = [each for each in heard if len(each.samples) == len(stretch.samples)]
-        return max(whole, key=lambda each: self._phones[each.phone].clearness.of(each.samples))
+        return tuple(sorted(whole, key=lambda each: self._phones[each.phone].clearness.of(each.samples))[-_PHONES:])
 
     def _already_heard(self, span: _Span, still_heard: Sequence[_Span]) -> bool:
         elsewhere = [other for other in (*self._counted.values(), *still_heard) if other.phone != span.phone]
@@ -218,12 +219,12 @@ class Hearing:
         while True:
             await self._ended_some.wait()
             self._ended_some.clear()
-            stretches = self._to_settle.copy()
-            for stretch, each in zip(stretches, await self._listener.settled(stretches), strict=True):
+            turns = self._to_settle.copy()
+            for (stretch, *_), each in zip(turns, await self._listener.settled(turns), strict=True):
                 seconds = max(0.0, (len(stretch.samples) - 2 * _AROUND_A_TURN) / RATE)
                 heard = any(each.hearings)
                 self._take(HeardTurn(stretch.turn, seconds, each, settled=True) if heard else TurnGone(stretch.turn))
-            del self._to_settle[: len(stretches)]
+            del self._to_settle[: len(turns)]
             self._rest_if_done()
 
     def _rest_if_done(self) -> None:

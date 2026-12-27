@@ -204,9 +204,9 @@ class _Noting:
     async def live(self, stretches: Sequence[Stretch]) -> list[Heard]:
         return await self._listener.live(stretches)
 
-    async def settled(self, stretches: Sequence[Stretch]) -> list[Heard]:
-        heard = await self._listener.settled(stretches)
-        self.settled_turns |= {stretch.turn: (stretch, each) for stretch, each in zip(stretches, heard, strict=True)}
+    async def settled(self, turns: Sequence[Sequence[Stretch]]) -> list[Heard]:
+        heard = await self._listener.settled(turns)
+        self.settled_turns |= {turn[0].turn: (turn[0], each) for turn, each in zip(turns, heard, strict=True)}
         return heard
 
     def captions(self, screen: Sequence[_Shown], session_began: datetime, *, began: datetime) -> tuple[Caption, ...]:

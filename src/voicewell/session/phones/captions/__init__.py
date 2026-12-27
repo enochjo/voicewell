@@ -1,5 +1,6 @@
 import asyncio
 import difflib
+import itertools
 import unicodedata
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, replace
@@ -144,8 +145,8 @@ class Captions:
             self._show(language, BubbleGone(turn.id))
 
     def _doubt(self, turn: Turn) -> tuple[str, ...]:
-        is_sure = _alike(turn.hearings[0], hearing=turn.hearings[-1]) >= self._entries.sure_likeness
-        return () if is_sure else (_NOT_SURE,)
+        agree = (_alike(one, hearing=other) for one, other in itertools.combinations(turn.hearings, 2))
+        return () if max(agree, default=1.0) >= self._entries.sure_likeness else (_NOT_SURE,)
 
     def _put(self, language: str, bubble: Bubble) -> None:
         self._in[language].bubbles[bubble.id] = bubble

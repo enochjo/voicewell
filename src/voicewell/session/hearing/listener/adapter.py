@@ -1,5 +1,6 @@
 import asyncio
 import functools
+import itertools
 import logging
 import math
 import os
@@ -79,25 +80,30 @@ class GpuListener:
         return await asyncio.to_thread(self._diarizer, steps)
 
     async def live(self, stretches: Sequence[Stretch]) -> list[Heard]:
-        return await asyncio.to_thread(self._heard, stretches, [self._live_words])
+        return await asyncio.to_thread(self._heard, [[stretch] for stretch in stretches], [self._live_words])
 
-    async def settled(self, stretches: Sequence[Stretch]) -> list[Heard]:
-        return await asyncio.to_thread(self._heard, stretches, [self._live_words, self._settled_words])
+    async def settled(self, turns: Sequence[Sequence[Stretch]]) -> list[Heard]:
+        return await asyncio.to_thread(self._heard, turns, [self._live_words, self._settled_words])
 
     def forget(self, phone: str) -> None:
         self._diarizer.forget(phone)
 
     @torch.inference_mode()
     def _heard(
-        self, stretches: Sequence[Stretch], passes: "Sequence[Callable[[Sequence[torch.Tensor]], list[str]]]"
+        self, turns: Sequence[Sequence[Stretch]], passes: Sequence[Callable[[Sequence[torch.Tensor]], list[str]]]
     ) -> list[Heard]:
-        heard: list[Heard] = []
-        for start in range(0, len(stretches), _AT_ONCE):
-            sounds = [_as_loud(stretch.samples) for stretch in stretches[start : start + _AT_ONCE]]
-            hearings = zip(*(words(sounds) for words in passes), strict=True)
-            voiceprints = [self._voiceprint(sound.to(self._device)).float().tolist() for sound in sounds]
-            heard += [Heard(tuple(each), tuple(voice)) for each, voice in zip(hearings, voiceprints, strict=True)]
-        return heard
+        sounds = [_as_loud(stretch.samples) for turn in turns for stretch in turn]
+        batches = [sounds[start : start + _AT_ONCE] for start in range(0, len(sounds), _AT_ONCE)]
+        written = [[words for batch in batches for words in hear(batch)] for hear in passes]
+        voices = torch.stack([self._voiceprint(sound.to(self._device)).float() for sound in sounds]).cpu()
+        ends = list(itertools.accumulate(len(turn) for turn in turns))
+        return [
+            Heard(
+                tuple(words for each in written for words in each[start:end]),
+                tuple(torch.nn.functional.normalize(voices[start:end], dim=1).mean(dim=0).tolist()),
+            )
+            for start, end in zip([0, *ends], ends, strict=False)
+        ]
 
 
 def _as_loud(samples: torch.Tensor) -> torch.Tensor:

@@ -100,11 +100,12 @@ class FakeListener:
     async def live(self, stretches: Sequence[Stretch]) -> list[Heard]:
         return [Heard((self._words(stretch),), self._voiceprint(stretch)) for stretch in stretches]
 
-    async def settled(self, stretches: Sequence[Stretch]) -> list[Heard]:
+    async def settled(self, turns: Sequence[Sequence[Stretch]]) -> list[Heard]:
         misheard = {said.words: said.misheard_as for said in self._script if said.misheard_as is not None}
+        nearest = await self.live([turn[-1] for turn in turns])
         return [
             replace(heard, hearings=(misheard.get(words, words), words))
-            for heard in await self.live(stretches)
+            for heard in nearest
             for words in heard.hearings
         ]
 

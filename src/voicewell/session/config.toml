@@ -12,8 +12,8 @@ clearer_by_decibels = 4.0
 heard_already = 0.2
 
 [voices]
-same_voice = 0.4
-one_person = 0.5
+same_voice = 0.45
+one_person = 0.6
 telling_seconds = 1.5
 like_nobody = 0.2
 
