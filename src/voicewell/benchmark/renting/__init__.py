@@ -1,16 +1,16 @@
 import io
 import tarfile
-from collections.abc import Collection, Mapping
+from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from pathlib import Path, PurePath
 
-from voicewell.benchmark.rooms import ROOMS, Stopped
+from voicewell.benchmark import ROOMS, Stopped, StoredRoom
 from voicewell.gpus import ENDS_ITSELF_AFTER, GpuJob, Gpus, GpuState, NoGpu, RentedGpu, packed_code
 from voicewell.shared.clock import Clock
 from voicewell.shared.home_shelf import HomeShelf
 
-__all__ = ["Errand", "Renting", "run_on_a_gpu"]
+__all__ = ["Renting", "run_on_a_gpu"]
 
 _START_SCRIPT = (Path(__file__).parent / "on_the_gpu.sh").read_text()
 _OURS = "voicewell-benchmark-"
@@ -35,18 +35,16 @@ class Renting:
 
 
 @dataclass(frozen=True)
-class Errand:
+class _Errand:
     given: Mapping[str, bytes]
-    makes: tuple[str, ...]
-    plays: tuple[str, ...]
-
-    @property
-    def brings(self) -> frozenset[str]:
-        made = {f"{room}{ending}" for room in self.makes for ending in (".flac", ".json")}
-        return frozenset(made | {f"{room}.played" for room in self.plays})
+    jobs: str
+    brings: frozenset[str]
+    works_for: timedelta
+    asks_haiku: bool
 
 
-async def run_on_a_gpu(errand: Errand, renting: Renting, rooms: Path) -> None:
+async def run_on_a_gpu(renting: Renting, folder: Path, *, makes: Sequence[Path], plays: Sequence[Path]) -> None:
+    errand = _errand(makes=makes, plays=plays)
     if already := [
         gpu.name
         for gpu in await renting.gpus.rented()
@@ -61,7 +59,7 @@ async def run_on_a_gpu(errand: Errand, renting: Renting, rooms: Path) -> None:
     renting.shelf.put(f"{_SHELF_FOLDER}{name}/given.tar.gz", _packed(errand.given))
     broken: list[str] = []
     while len(broken) < _CARDS_TRIED:
-        rental = _Rental(errand, renting, rooms, name=name, number=len(broken) + 1)
+        rental = _Rental(errand, renting, folder, name=name, number=len(broken) + 1)
         if (card := await rental.broken_card(leaving_out=broken)) is None:
             return
         print(f"The {card}'s CUDA doesn't start, so another Card is tried.", flush=True)
@@ -69,16 +67,30 @@ async def run_on_a_gpu(errand: Errand, renting: Renting, rooms: Path) -> None:
     raise Stopped(f"CUDA started on none of {', '.join(broken)}. Try again in a while.")
 
 
+def _errand(*, makes: Sequence[Path], plays: Sequence[Path]) -> _Errand:
+    made_there = {script.stem for script in makes}
+    scripts = {f"given/{script.name}": script.read_bytes() for script in makes}
+    made_before = [file for room in plays if room.stem not in made_there for file in StoredRoom(room).recording]
+    jobs = {"make": list(scripts), "play": [str(ROOMS / room.stem) for room in plays]}
+    recordings = {file.name for script in makes for file in StoredRoom(script).recording}
+    return _Errand(
+        given=scripts | {str(ROOMS / file.name): file.read_bytes() for file in made_before},
+        jobs="\n".join("\t".join([job, *files]) for job, files in jobs.items() if files),
+        brings=frozenset(recordings | {StoredRoom(room).played_file.name for room in plays}),
+        works_for=_SET_UP_WITHIN + _EACH_ROOM_WITHIN * (len(makes) + len(plays)),
+        asks_haiku=bool(plays),
+    )
+
+
 class _Rental:
-    def __init__(self, errand: Errand, renting: Renting, rooms: Path, *, name: str, number: int) -> None:
+    def __init__(self, errand: _Errand, renting: Renting, folder: Path, *, name: str, number: int) -> None:
         self._errand = errand
         self._renting = renting
-        self._rooms = rooms
+        self._folder = folder
         self._given = f"{_SHELF_FOLDER}{name}/"
         self._handed_in = f"{_SHELF_FOLDER}{name}/{number}/"
         self._name = f"{_OURS}{name}-{number}"
-        works_for = _SET_UP_WITHIN + _EACH_ROOM_WITHIN * (len(errand.makes) + len(errand.plays))
-        self._ends_at = renting.clock.now() + min(works_for, ENDS_ITSELF_AFTER)
+        self._ends_at = renting.clock.now() + min(errand.works_for, ENDS_ITSELF_AFTER)
 
     async def broken_card(self, *, leaving_out: Collection[str]) -> str | None:
         rental: RentedGpu | NoGpu = NoGpu(None)
@@ -110,12 +122,12 @@ class _Rental:
             "RESULTS_LINK": shelf.link_to_write(self._handed_in + _RESULTS, lasts),
             "BROKEN_GPU_LINK": shelf.link_to_write(self._handed_in + _BROKEN_GPU, lasts),
             "ROOMS": str(ROOMS),
-            "PLAYS": "yes" if self._errand.plays else "no",
+            "JOBS": self._errand.jobs,
             "ENDS_AT": str(int(self._ends_at.timestamp())),
             "STAYS_SECONDS": str(int(_STAYS.total_seconds())),
             "HF_TOKEN": self._renting.hf_token,
         }
-        return settings | ({"ANTHROPIC_API_KEY": self._renting.anthropic_api_key} if self._errand.plays else {})
+        return settings | ({"ANTHROPIC_API_KEY": self._renting.anthropic_api_key} if self._errand.asks_haiku else {})
 
     async def _worked(self) -> bool:
         shelf, clock = self._renting.shelf, self._renting.clock
@@ -139,11 +151,11 @@ class _Rental:
             await clock.sleep(_LOOKED_AT_EVERY.total_seconds())
 
     def _bring_back(self, results: bytes) -> None:
-        self._rooms.mkdir(parents=True, exist_ok=True)
+        self._folder.mkdir(parents=True, exist_ok=True)
         with tarfile.open(fileobj=io.BytesIO(results)) as archive:
             brought = {PurePath(each.name).name: each for each in archive.getmembers()}
             wanted = self._errand.brings
-            archive.extractall(self._rooms, [brought[each] for each in wanted & set(brought)], filter="data")
+            archive.extractall(self._folder, [brought[each] for each in wanted & set(brought)], filter="data")
         if missing := wanted - set(brought):
             raise Stopped(f"The GPU failed before it made {', '.join(sorted(missing))}; its log above says why.")
 

@@ -14,8 +14,7 @@ main() {
   fetched "$GIVEN_LINK"
   bash src/voicewell/gpus/runpod/install.sh --group session --group benchmark --group voices
   echo "Installed in $SECONDS s."
-  [[ ! -d given ]] || bench make given/*.txt
-  [[ $PLAYS == no ]] || bench play "$ROOMS"/*.json
+  while IFS=$'\t' read -r -a job; do bench "${job[@]}"; done <<< "$JOBS"
 }
 
 fetched() { curl -fsS --max-time 300 --retry 5 --retry-all-errors "$1" | tar xz; }

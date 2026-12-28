@@ -2,29 +2,29 @@ import asyncio
 import contextlib
 import io
 import json
+import re
 from collections.abc import Mapping, Sequence
 from dataclasses import replace
 from pathlib import Path
 
 import httpx2
 import numpy as np
-import numpy.typing as npt
-import soundfile
+import pytest
 
-from voicewell.benchmark import Caption, Played, Room, RoomPhone, ShownIn, Spoken
-from voicewell.benchmark.command import Outside, asked_for, bench_command
+from voicewell.benchmark import Caption, MicOff, Played, Room, RoomPhone, ShownIn, Spoken, Stopped, StoredRoom
+from voicewell.benchmark.command import Outside, bench_command
 from voicewell.session.config import SHIPPED_CONFIG
 from voicewell.session.hearing.listener.fake import FakeListener, Said, sound_at
 from voicewell.session.phones.captions.writer.fake import FakeWriter
 from voicewell.shared.anthropic import Anthropic
 from voicewell.shared.clock.adapter import SystemClock
-from voicewell.shared.wire import read_any_version, written
+from voicewell.test_benchmark import never_asked
 
 RECORDED_AT = 16_000
 SOON_SECONDS = 3.0
 JOINED_WITHIN_SECONDS = 0.3
 
-type Answers = Mapping[str, Sequence[object]]
+type Answers = Mapping[str, Sequence[object] | None]
 
 ENGLISH, KOREAN, KHMER = "eng_Latn", "kor_Hang", "khm_Khmr"
 MORNING = Spoken("Bob", ENGLISH, "Good morning.", 0.0, 1.0)
@@ -53,8 +53,10 @@ class TestReading:
 
         said = reads(tmp_path, TEA_TIME, [MORNING_SHOWN, mixed], haiku=haiku)
 
-        assert "| tea | English | English | 4 | 0 | 25% | 100% | 100% | 25% | 2.5 (most 3.5) |" in said
-        assert "said by Bob: Tea.\n  saw under Ann: Do you want tea or coffee tea and you\n" in said
+        assert row_of_tea(said) == ["4", "0", "25%", "100%", "100%", "25%", "2.5 (most 3.5)"]
+        (tea,) = worst(said, naming="Tea.")
+        assert "Bob" in tea
+        assert re.search(r"Ann.*Do you want tea or coffee tea and you", tea)
 
     def test_turns_each_shown_under_who_said_them_are_all_right(self, tmp_path: Path) -> None:
         captions = [
@@ -73,8 +75,8 @@ class TestReading:
 
         said = reads(tmp_path, TEA_TIME, captions, haiku=haiku)
 
-        assert "| tea | English | English | 4 | 0 | 100% | 100% | 100% | 100% | 1.5 (most 3.0) |" in said
-        assert "The worst 0 of 0" in said
+        assert row_of_tea(said) == ["4", "0", "100%", "100%", "100%", "100%", "1.5 (most 3.0)"]
+        assert worst(said, naming="") == []
 
     def test_a_turn_shown_under_two_people_is_wrong_and_a_caption_nobody_said_counts_against_the_room(
         self, tmp_path: Path
@@ -95,8 +97,8 @@ class TestReading:
 
         said = reads(tmp_path, (MORNING, QUESTION), captions, haiku=haiku)
 
-        assert "| tea | English | English | 2 | 1 | 33% | 100% | 100% | 50% | 0.8 (most 1.0) |" in said
-        assert "saw beside it, though nobody said it: Thanks for watching." in said
+        assert row_of_tea(said) == ["2", "1", "33%", "100%", "100%", "50%", "0.8 (most 1.0)"]
+        assert len(worst(said, naming="Thanks for watching.")) == 1
 
     def test_a_turn_is_never_found_in_what_was_said_at_another_time(self, tmp_path: Path) -> None:
         later = Spoken("Bob", ENGLISH, "Good morning again.", 40.0, 41.0)
@@ -108,16 +110,45 @@ class TestReading:
 
         said = reads(tmp_path, (MORNING, later), captions, haiku=haiku)
 
-        assert "| tea | English | English | 2 | 0 | 50% | 50% | 50% | 50% | 1.5 (most 1.5) |" in said
+        assert row_of_tea(said) == ["2", "0", "50%", "50%", "50%", "50%", "1.5 (most 1.5)"]
 
     def test_a_room_that_showed_nothing_still_has_its_row_and_is_saved(self, tmp_path: Path) -> None:
         haiku: Answers = {"You read only English": [], '"retold": []': [judged(0, lines=[], grade=0)]}
 
         said = reads(tmp_path, (MORNING,), [], haiku=haiku)
 
-        assert "| tea | English | English | 1 | 0 | 0% | 0% | 0% | 0% | no caption |" in said
-        assert "said by Bob: Good morning.\n  saw nothing of it" in said
+        assert row_of_tea(said) == ["1", "0", "0%", "0%", "0%", "0%", "no caption"]
+        assert len(worst(said, naming="Good morning.")) == 1
         assert "Good morning." in (tmp_path / "tea.read").read_text()
+
+    @pytest.mark.parametrize(
+        ("reader_says", "left_out"),
+        [([], "line 1"), ([{"line": 1, "voice": 2, "understood": "He asks for tea."}], "turn 0"), (None, "no answer")],
+    )
+    def test_a_room_haiku_doesnt_wholly_answer_for_is_an_error_and_those_read_before_it_are_still_reported(
+        self,
+        tmp_path: Path,
+        capsys: pytest.CaptureFixture[str],
+        *,
+        reader_says: Sequence[object] | None,
+        left_out: str,
+    ) -> None:
+        for name, said, caption in (
+            ("first", MORNING, MORNING_SHOWN),
+            ("second", TEA, Caption(2, "Tea.", (), 4.0, 4.5, 6.5)),
+        ):
+            StoredRoom(tmp_path / name).keep_played(Played(name, (said,), (ShownIn(ENGLISH, (caption,)),)))
+        haiku: Answers = {
+            "Voice 2: Good morning.": [{"line": 1, "voice": 2, "understood": "He says good morning."}],
+            "He says good morning.": [judged(0, lines=[1], grade=2)],
+            "Voice 2: Tea.": reader_says,
+            "He asks for tea.": [],
+        }
+
+        with pytest.raises(Stopped, match=f"second.*{left_out}"):
+            runs_bench(["read", str(tmp_path / "first"), str(tmp_path / "second")], FakeListener([]), haiku)
+
+        assert "| first | English | English | 1 | 0 | 100% |" in capsys.readouterr().out
 
 
 GREETINGS = (Said("Ann", 0.5, "good morning everyone", 0.1), Said("Bob", 3.0, "안녕하세요 시작할까요", 0.1))
@@ -125,7 +156,7 @@ GREETINGS = (Said("Ann", 0.5, "good morning everyone", 0.1), Said("Bob", 3.0, "�
 
 class TestPlaying:
     def test_a_room_is_played_through_a_session_and_its_readers_scored(self, tmp_path: Path) -> None:
-        room = recorded(tmp_path, GREETINGS, [RoomPhone(0.0, 0.0), RoomPhone(0.05, 0.25)])
+        room = recorded(tmp_path, GREETINGS, [RoomPhone(0.0, 0.0, ()), RoomPhone(0.05, 0.25, ())])
         haiku: Answers = {
             "You read only English": [
                 {"line": 1, "voice": 1, "understood": "In English: good morning, everyone"},
@@ -159,26 +190,36 @@ class TestPlaying:
         ]
 
     def test_a_phone_on_a_shaky_link_is_heard_in_order_and_without_falling_behind(self, tmp_path: Path) -> None:
-        room = recorded(tmp_path, GREETINGS, [RoomPhone(0.05, 0.25)])
+        room = recorded(tmp_path, GREETINGS, [RoomPhone(0.05, 0.25, ())])
         listener = a_listener(GREETINGS)
 
         bench(["play", str(room)], listener, {})
 
-        recording, _rate = soundfile.read(room.with_suffix(".flac"), dtype="float32")
-        assert listener.settled_through
-        for stretch in listener.settled_through:
-            heard = stretch.samples.numpy()[RECORDED_AT // 2 : RECORDED_AT]
-            assert is_a_piece(heard, of=recording)
-        for caption in shown_in(ENGLISH, room):
-            assert caption.shown_at - caption.end < SOON_SECONDS
+        captions = shown_in(ENGLISH, room)
+        assert [caption.text for caption in captions] == ["good morning everyone", "[eng_Latn] 안녕하세요 시작할까요"]
+        assert [caption.start for caption in captions] == pytest.approx([0.5, 3.0], abs=0.5)
+        assert all(caption.shown_at - caption.end < SOON_SECONDS for caption in captions)
+
+    def test_nothing_said_while_a_phones_mic_is_off_is_heard(self, tmp_path: Path) -> None:
+        script = (*GREETINGS, Said("Ann", 6.0, "shall we", 0.1))
+        room = recorded(tmp_path, script, [RoomPhone(0.0, 0.0, (MicOff(2.5, 5.5),))])
+
+        bench(["play", str(room)], a_listener(script), {})
+
+        captions = shown_in(ENGLISH, room)
+        assert [caption.text for caption in captions] == ["good morning everyone", "shall we"]
+        assert [caption.start for caption in captions] == pytest.approx([0.5, 6.0], abs=0.5)
 
     def test_a_room_is_played_by_the_config_asked_for(self, tmp_path: Path) -> None:
-        room = recorded(tmp_path, GREETINGS[:1], [RoomPhone(0.0, 0.0)])
+        room = recorded(tmp_path, GREETINGS[:1], [RoomPhone(0.0, 0.0, ())])
+        short = {"longest_seconds": 1.0, "carries_on_until_seconds": 0.0}
         short_turns = tmp_path / "short turns.toml"
         short_turns.write_text(
-            SHIPPED_CONFIG.read_text()
-            .replace("longest_seconds = 14.0", "longest_seconds = 1.0")
-            .replace("carries_on_until_seconds = 9.0", "carries_on_until_seconds = 0.0")
+            re.sub(
+                r"(?m)^(longest_seconds|carries_on_until_seconds) = .*$",
+                lambda entry: f"{entry[1]} = {short[entry[1]]}",
+                SHIPPED_CONFIG.read_text(),
+            )
         )
 
         bench(["play", "--config", str(short_turns), str(room)], a_listener(GREETINGS), {})
@@ -202,16 +243,24 @@ def reads(
     haiku: Answers,
 ) -> str:
     room = folder / "tea"
-    room.with_suffix(".played").write_text(written(Played("tea", spoken, (ShownIn(ENGLISH, tuple(captions)),))))
+    StoredRoom(room).keep_played(Played("tea", spoken, (ShownIn(ENGLISH, tuple(captions)),)))
     return bench(["read", str(room)], FakeListener([]), haiku)
 
 
 def bench(arguments: Sequence[str], listener: FakeListener, haiku: Answers) -> str:
+    with contextlib.redirect_stdout(io.StringIO()) as said:
+        runs_bench(arguments, listener, haiku)
+    return said.getvalue()
+
+
+def runs_bench(arguments: Sequence[str], listener: FakeListener, haiku: Answers) -> None:
     clock = SystemClock()
 
     def answer(request: httpx2.Request) -> httpx2.Response:
         asked = json.loads(request.content)
         (items,) = (each for about, each in haiku.items() if about in asked["system"] + asked["messages"][0]["content"])
+        if items is None:
+            return httpx2.Response(400)
         return httpx2.Response(
             200,
             json={
@@ -224,30 +273,34 @@ def bench(arguments: Sequence[str], listener: FakeListener, haiku: Answers) -> s
     outside = Outside(
         lambda: listener,
         lambda _entries: FakeWriter(clock, 0.1),
-        Anthropic("key", clock, model="the fake", made=lambda: httpx2.MockTransport(answer)),
+        lambda: Anthropic("key", clock, model="the fake", made=lambda: httpx2.MockTransport(answer)),
+        never_asked,
+        never_asked,
         clock,
+        Path("no rooms are made"),
     )
-    with contextlib.redirect_stdout(io.StringIO()) as said:
-        asyncio.run(bench_command(asked_for(arguments), outside))
-    return said.getvalue()
+    asyncio.run(bench_command(arguments, outside))
 
 
 def recorded(folder: Path, script: Sequence[Said], phones: Sequence[RoomPhone]) -> Path:
     room = folder / "greetings"
     moments = np.arange(round(script[-1].end * RECORDED_AT)) / RECORDED_AT
     sound = np.stack([sound_at(script, f"phone {number}")(moments) for number in range(len(phones))], axis=1)
-    soundfile.write(room.with_suffix(".flac"), sound, RECORDED_AT)
     languages = {"Ann": ENGLISH, "Bob": KOREAN}
     spoken = tuple(Spoken(said.speaker, languages[said.speaker], said.words, said.at, said.end) for said in script)
-    room.with_suffix(".json").write_text(written(Room(tuple(phones), spoken)))
+    StoredRoom(room).keep(Room(tuple(phones), spoken), sound / 32768, RECORDED_AT)
     return room
 
 
-def is_a_piece(heard: npt.NDArray[np.float32], *, of: npt.NDArray[np.float32]) -> bool:
-    starts = np.flatnonzero(of == heard[0])
-    return any(np.array_equal(heard, of[start : start + len(heard)]) for start in starts)
+def row_of_tea(said: str) -> list[str]:
+    (row,) = (line for line in said.splitlines() if line.startswith("| tea | English | English |"))
+    return [cell.strip() for cell in row.split("|")[4:-1]]
+
+
+def worst(said: str, *, naming: str) -> list[str]:
+    _table, *paragraphs = said.strip().split("\n\n")
+    return [each for each in paragraphs[1:] if naming in each]
 
 
 def shown_in(language: str, room: Path) -> Sequence[Caption]:
-    played = read_any_version(room.with_suffix(".played").read_text(), Played)
-    return next(shown.captions for shown in played.shown if shown.language == language)
+    return next(shown.captions for shown in StoredRoom(room).played().shown if shown.language == language)

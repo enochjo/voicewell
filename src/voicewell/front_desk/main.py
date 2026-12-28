@@ -142,7 +142,6 @@ def real_outside(made: Callable[[], httpx2.AsyncBaseTransport]) -> Outside:
         ),
         shelf=TigrisHomeShelf(
             settings.tigris_home_bucket,
-            folder="",
             key_id=settings.tigris_home_key_id,
             secret=settings.tigris_home_secret,
         ),

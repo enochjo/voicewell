@@ -7,17 +7,14 @@ from pathlib import Path
 import numpy as np
 import numpy.typing as npt
 import pyroomacoustics
-import soundfile
 
-from voicewell.benchmark import Room, Spoken
-from voicewell.benchmark.rooms import Stopped
+from voicewell.benchmark import Room, Spoken, Stopped, StoredRoom
 from voicewell.benchmark.rooms.cloner import RATE, Cloner
 from voicewell.benchmark.rooms.script import Line, Person, Script
-from voicewell.shared.wire import written
+from voicewell.session.config import shipped_config
 
 __all__ = ["make"]
 
-_ONE_PERSON = 0.6
 _LISTENED_TO_AT_ONCE = RATE // 50
 _QUIETER_THAN_SPEECH_DECIBELS = 25
 _LONGER_THAN_A_CLICK = 5
@@ -53,24 +50,23 @@ class _Turn:
 def make(script: Script, cloner: Cloner, folder: Path) -> Room:
     _refuse_one_voice_for_two_people(script.people, cloner)
     turns = _in_turn(script.lines, cloner)
-    folder.mkdir(parents=True, exist_ok=True)
-    soundfile.write(folder / f"{script.name}.flac", _heard(script, turns), RATE, subtype="PCM_16")
     room = Room(
-        tuple(phone.link for phone in script.phones),
+        script.phones,
         tuple(
             Spoken(turn.line.person.name, turn.line.person.language, turn.line.text, turn.start, turn.end)
             for turn in turns
         ),
     )
-    (folder / f"{script.name}.json").write_text(written(room))
+    StoredRoom(folder / script.name).keep(room, _heard(script, turns), RATE)
     return room
 
 
 def _refuse_one_voice_for_two_people(people: Sequence[Person], cloner: Cloner) -> None:
     voices = {person: np.array(cloner.voiceprint(person.sounds_like)) for person in people}
+    one_person = shipped_config().voices.one_person
     for one, other in combinations(people, 2):
         alike = voices[one] @ voices[other] / (np.linalg.norm(voices[one]) * np.linalg.norm(voices[other]))
-        if alike >= _ONE_PERSON:
+        if alike >= one_person:
             raise Stopped(
                 f"{one.name} and {other.name} would sound like one person: {one.sounds_like} and {other.sounds_like} "
                 f"are {alike:.0%} alike. Give one of them another recording."
@@ -108,9 +104,6 @@ def _heard(script: Script, turns: Sequence[_Turn]) -> _Numbers:
     speech *= _LOUDEST_ON_A_PHONE / np.abs(speech).max()
     noise = _hum(speech.shape) * np.sqrt((speech**2).mean()) * _ratio(-_NOISE_BELOW_SPEECH_DECIBELS)
     heard: _Numbers = (speech + noise) * _ratio(-np.resize(_QUIETER_PHONES_DECIBELS, len(script.phones)))
-    for number, phone in enumerate(script.phones):
-        for start, end in phone.muted:
-            heard[round(start * RATE) : round(end * RATE), number] = 0
     return heard
 
 

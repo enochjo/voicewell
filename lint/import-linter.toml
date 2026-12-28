@@ -67,7 +67,7 @@ name = "The Benchmark imports one way"
 type = "layers"
 containers = ["voicewell.benchmark"]
 exhaustive = true
-layers = ["command", "playing | reading | rooms"]
+layers = ["command", "playing | reading | renting | report | rooms"]
 
 [[tool.importlinter.contracts]]
 name = "No deployed program loads a fake"
@@ -88,7 +88,6 @@ allowed_importers = [
     "voicewell.*.main",
     "voicewell.*.command",
     "voicewell.faked_voicewell.served",
-    "voicewell.benchmark.rooms.command",
     "voicewell.front_desk.trials",
     "voicewell.test_benchmark",
     "voicewell.test_front_desk",

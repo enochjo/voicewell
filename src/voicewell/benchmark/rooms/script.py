@@ -2,17 +2,10 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
-from voicewell.benchmark import RoomPhone
-from voicewell.benchmark.rooms import Stopped
+from voicewell.benchmark import MicOff, RoomPhone, Stopped
 from voicewell.shared.languages import SPEAKABLE
 
-__all__ = ["Line", "Person", "Script", "ScriptPhone", "read_script"]
-
-
-@dataclass(frozen=True)
-class ScriptPhone:
-    link: RoomPhone
-    muted: tuple[tuple[float, float], ...]
+__all__ = ["Line", "Person", "Script", "read_script"]
 
 
 @dataclass(frozen=True)
@@ -33,7 +26,7 @@ class Line:
 @dataclass(frozen=True)
 class Script:
     name: str
-    phones: tuple[ScriptPhone, ...]
+    phones: tuple[RoomPhone, ...]
     people: tuple[Person, ...]
     lines: tuple[Line, ...]
 
@@ -61,10 +54,10 @@ def _rows(table: str) -> list[Mapping[str, str]]:
     return [dict(zip(heading, row, strict=True)) for row in rows]
 
 
-def _phone(row: Mapping[str, str]) -> ScriptPhone:
+def _phone(row: Mapping[str, str]) -> RoomPhone:
     spells = [spell.split("-") for spell in row["muted"].split(",") if spell.strip()]
-    return ScriptPhone(
-        RoomPhone(float(row["late"]), float(row["jitter"])), tuple((float(start), float(end)) for start, end in spells)
+    return RoomPhone(
+        float(row["late"]), float(row["jitter"]), tuple(MicOff(float(start), float(end)) for start, end in spells)
     )
 
 
