@@ -87,7 +87,7 @@ class TestTellingVoicesApart:
             Said("Ann", 1.0, "does everyone have a chair", EVERY_PHONE),
             Said("Bob", 3.25, "yes", EVERY_PHONE),
         ]
-        async with a_session(_HearsYesAsLikeNobody(script)) as session:
+        async with a_session(_HearsShortRepliesAsLikeNobody(script)) as session:
             host = await the_host_hearing(session, script, seconds=8)
 
             assert [voice for voice, _words in who_said(host)] == ["Voice 1", "Voice 1"]
@@ -144,12 +144,12 @@ class TestTellingVoicesApart:
             ]
 
 
-class _HearsYesAsLikeNobody(FakeListener):
+class _HearsShortRepliesAsLikeNobody(FakeListener):
     @override
     async def settled(self, turns: Sequence[EndedTurn]) -> list[Heard | None]:
         return [
             replace(heard, voiceprint=tuple(-each for each in heard.voiceprint))
-            if heard is not None and "yes" in heard.best.split()
+            if heard is not None and turn.clearest.whole.seconds < 1
             else heard
-            for heard in await super().settled(turns)
+            for turn, heard in zip(turns, await super().settled(turns), strict=True)
         ]
