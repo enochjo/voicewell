@@ -6,10 +6,9 @@ from collections.abc import AsyncIterator, Callable, Coroutine, Sequence
 from dataclasses import dataclass
 from typing import Protocol
 
-from voicewell.session.config import TurnEntries
 from voicewell.session.hearing.ear import Ear
 from voicewell.session.hearing.listener import DiarizerStep, Heard, Listener, Stretch
-from voicewell.session.hearing.recording import Recording, Speech
+from voicewell.session.hearing.recording import PHONES_APART_SECONDS, Recording, Speech
 from voicewell.session.hearing.same_speech import TurnsThatCount, through_the_clearest
 from voicewell.session.hearing.turns import Talk
 from voicewell.shared.clock import Clock
@@ -18,6 +17,8 @@ from voicewell.shared.tasks import started
 __all__ = ["HeardTurn", "Hearing", "TurnGone"]
 
 log = logging.getLogger(__name__)
+
+_SHOWN_AFTER_SECONDS = 0.8
 
 
 class ArrivingSound(Protocol):
@@ -55,18 +56,16 @@ class Hearing:
         self,
         listener: Listener,
         clock: Clock,
-        entries: TurnEntries,
         *,
         take: Callable[[HeardTurn | TurnGone], None],
     ) -> None:
         self._listener = listener
         self._clock = clock
-        self._entries = entries
         self._take = take
         self._started = clock.now()
         self._recordings: dict[str, Recording] = {}
-        self._ear = Ear(entries.clearer_by_decibels)
-        self._that_count = TurnsThatCount(entries)
+        self._ear = Ear()
+        self._that_count = TurnsThatCount()
         self._numbers: dict[tuple[str, Talk], int] = {}
         self._shown: set[int] = set()
         self._to_settle: list[_Ended] = []
@@ -89,7 +88,7 @@ class Hearing:
                 now = self._now()
                 if name not in self._recordings:
                     self._recordings[name] = Recording(
-                        name, arriving.rate, self._entries, streaming=self._listener.streaming, starts_at=now
+                        name, arriving.rate, streaming=self._listener.streaming, starts_at=now
                     )
                 self._recordings[name].arrived(samples, at=now)
                 self._something_to_hear()
@@ -145,7 +144,7 @@ class Hearing:
 
     def _forget_what_every_recording_is_past(self) -> None:
         since = min((recording.past for recording in self._recordings.values()), default=math.inf)
-        since -= self._entries.phones_apart_seconds
+        since -= PHONES_APART_SECONDS
         self._that_count.forget_before(since)
         for recording in self._recordings.values():
             recording.forget_before(since)
@@ -201,7 +200,7 @@ class Hearing:
         shown = {
             turn: said
             for turn, said in talking.items()
-            if said.seconds >= self._entries.shown_after_seconds
+            if said.seconds >= _SHOWN_AFTER_SECONDS
             and self._that_count.would_count(turn, said, still_heard=())
             and self._follows_what_is_shown(turn)
         }

@@ -1,4 +1,4 @@
-// Generated from voicewell.session.phones.messages by `scripts/check write`.
+// Generated from voicewell.session.messages by `scripts/check write`.
 // Not edited by hand: scripts/check fails when this differs from what that generates.
 
 import { oneOf, type Records } from "./read";

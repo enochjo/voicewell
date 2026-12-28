@@ -13,9 +13,8 @@ import pytest
 
 from voicewell.benchmark import Caption, MicOff, Played, Room, RoomPhone, ShownIn, Spoken, Stopped, StoredRoom
 from voicewell.benchmark.command import Outside, bench_command
-from voicewell.session.config import SHIPPED_CONFIG
+from voicewell.session.captions.writer.fake import FakeWriter
 from voicewell.session.hearing.listener.fake import FakeListener, Said, sound_at
-from voicewell.session.phones.captions.writer.fake import FakeWriter
 from voicewell.shared.anthropic import Anthropic
 from voicewell.shared.clock.adapter import SystemClock
 from voicewell.test_benchmark import never_asked
@@ -223,22 +222,6 @@ class TestPlaying:
         assert [caption.text for caption in captions] == ["good morning everyone", "shall we"]
         assert [caption.start for caption in captions] == pytest.approx([0.5, 6.0], abs=0.5)
 
-    def test_a_room_is_played_by_the_config_asked_for(self, tmp_path: Path) -> None:
-        room = recorded(tmp_path, GREETINGS[:1], [RoomPhone(0.0, 0.0, ())])
-        short = {"longest_seconds": 1.0, "carries_on_until_seconds": 0.0}
-        short_turns = tmp_path / "short turns.toml"
-        short_turns.write_text(
-            re.sub(
-                r"(?m)^(longest_seconds|carries_on_until_seconds) = .*$",
-                lambda entry: f"{entry[1]} = {short[entry[1]]}",
-                SHIPPED_CONFIG.read_text(),
-            )
-        )
-
-        bench(["play", "--config", str(short_turns), str(room)], a_listener(GREETINGS), {})
-
-        assert [caption.text for caption in shown_in(ENGLISH, room)] == ["good morning", "everyone"]
-
 
 def a_listener(script: Sequence[Said]) -> FakeListener:
     return FakeListener([replace(said, at=said.at + JOINED_WITHIN_SECONDS) for said in script])
@@ -287,8 +270,8 @@ def runs_bench(arguments: Sequence[str], listener: FakeListener, haiku: Answers)
 
     outside = Outside(
         lambda: listener,
-        lambda _entries: FakeWriter(clock, 0.1),
-        lambda: Anthropic("key", clock, model="the fake", made=lambda: httpx2.MockTransport(answer)),
+        lambda: FakeWriter(clock, 0.1),
+        lambda: Anthropic("key", clock, made=lambda: httpx2.MockTransport(answer)),
         never_asked,
         never_asked,
         clock,

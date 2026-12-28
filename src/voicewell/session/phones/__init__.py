@@ -3,8 +3,8 @@ from collections.abc import Callable, Iterable, Mapping
 from datetime import timedelta
 from typing import Protocol
 
-from voicewell.session.phones.captions import Captions, Turn
-from voicewell.session.phones.messages import (
+from voicewell.session.captions import Captions
+from voicewell.session.messages import (
     Bubble,
     BubbleGone,
     EndSession,
@@ -127,21 +127,11 @@ class Phones:
                 return
             await self._clock.sleep(left.total_seconds())
 
-    def heard(self, turn: Turn) -> None:
-        self._captions.heard(turn)
-
-    def heard_nothing(self, turn: int) -> None:
-        self._captions.gone(turn)
-
     def follow(self, change: VoicesChanged) -> None:
         for voice, name in change.names.items():
             self._tell_everyone(VoiceNamed(voice, name))
         for speaker in dict.fromkeys(change.moved.values()):
             self._tell_everyone(SaidBy(speaker, tuple(turn for turn, now in change.moved.items() if now == speaker)))
-
-    async def caught_up(self) -> None:
-        await self._captions.all_written()
-        await self.told_all()
 
     def credits_are(self, *, low: bool) -> None:
         if low != self._credits_low:
@@ -152,7 +142,6 @@ class Phones:
 
     def say_ended(self) -> None:
         self._ended = True
-        self._captions.end()
         self._tell_everyone(SessionEnded())
 
     async def told_all(self) -> None:

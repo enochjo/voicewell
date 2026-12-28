@@ -3,7 +3,7 @@ from generated import keep_generated, typescript_file
 
 from voicewell.front_desk.sessions.kept import FIRST_START_SECONDS
 from voicewell.front_desk.website.asks import ASKS, KEY_BYTES
-from voicewell.session.phones.messages import AUDIO_PATH, TEXT_PATH, FromPhone, TappedToRecord, ToPhone
+from voicewell.session.messages import AUDIO_PATH, TEXT_PATH, FromPhone, TappedToRecord, ToPhone
 from voicewell.shared.languages import LANGUAGES, READABLE
 from voicewell.shared.wire import kind_of, typescript
 
@@ -25,7 +25,7 @@ if __name__ == "__main__":
                 module="voicewell.front_desk",
             ),
             _WIRE / "session_messages.ts": typescript_file(
-                typescript(session, [FromPhone, TappedToRecord]), module="voicewell.session.phones.messages"
+                typescript(session, [FromPhone, TappedToRecord]), module="voicewell.session.messages"
             ),
         }
     )

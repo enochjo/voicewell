@@ -26,6 +26,7 @@ from voicewell.front_desk.sessions import OnItsWay, Ready, StartFailed
 from voicewell.front_desk.website import asks
 from voicewell.shared.clock.adapter import SystemClock
 from voicewell.shared.desk_link import (
+    HAIKU,
     HaikuUse,
     SessionNow,
     SessionOrder,
@@ -33,7 +34,7 @@ from voicewell.shared.desk_link import (
 from voicewell.shared.desk_link.adapter import FrontDeskOverTheWeb
 from voicewell.shared.settings import read_settings
 from voicewell.shared.wire import written
-from voicewell.test_front_desk.evening import FIRST, HAIKU, Page, Voicewell, amounts, at, on_an_evening
+from voicewell.test_front_desk.evening import FIRST, Page, Voicewell, amounts, at, on_an_evening
 
 CATALOG = tuple(
     {"id": name, "manufacturer": "NVIDIA", "memory": memory, "secure": secure, "price": {"secure": price}}

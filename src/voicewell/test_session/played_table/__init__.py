@@ -6,9 +6,8 @@ from starlette.applications import Starlette
 
 from voicewell.gpus import ENDS_ITSELF_AFTER
 from voicewell.session import Outside, Session
-from voicewell.session.config import shipped_config
+from voicewell.session.captions.writer import Writer
 from voicewell.session.hearing.listener.fake import FakeListener
-from voicewell.session.phones.captions.writer import Writer
 from voicewell.shared.clock.fake import SteppedClock
 from voicewell.shared.desk_link import FrontDesk, GuestKey, HostKey, SessionOrder
 from voicewell.test_session.played_table.phone import IN_STEP, Mic, Phone, SimulatedPhone
@@ -31,7 +30,7 @@ class Table:
         self._clock = clock
         self._start = start
         self._phones: dict[str, Phone] = {}
-        session = Session(Outside(listener, writer, front_desk, clock), self.order, shipped_config())
+        session = Session(Outside(listener, writer, front_desk, clock), self.order)
         self._web = Starlette(routes=session.routes)
         self._running = start(session.run())
 

@@ -1,19 +1,19 @@
 import asyncio
 from collections.abc import Awaitable, Callable
 
-from voicewell.session.phones.captions.writer import ToWrite, Written
+from voicewell.session.captions.writer import ToWrite, Written
 from voicewell.shared.clock import Clock
-from voicewell.shared.desk_link import HaikuUse
+from voicewell.shared.desk_link import HAIKU, HaikuUse
 from voicewell.shared.languages import LANGUAGES
 
 _TOKENS_READ, _TOKENS_WRITTEN = 600, 50
 
 
 class FakeWriter:
-    def __init__(self, clock: Clock, delay: float, *, model: str = "the fake") -> None:
+    def __init__(self, clock: Clock, delay: float) -> None:
         self._waits: Callable[[], Awaitable[object]] = lambda: clock.sleep(delay)
         self.fails = False
-        self.used = HaikuUse(model, 0, 0)
+        self.used = HaikuUse(HAIKU, 0, 0)
 
     def answers_after(self, waits: Callable[[], Awaitable[object]]) -> None:
         self._waits = waits

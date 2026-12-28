@@ -4,6 +4,7 @@ import torch
 
 from voicewell.session.hearing.listener import RATE
 
+_CLEARER_BY_DECIBELS = 4.0
 _FRAME = RATE // 50
 _FRAMES_REMEMBERED = 15 * 50
 _QUIETEST = 1e-4
@@ -34,12 +35,11 @@ class Clearness:
 
 
 class Ear:
-    def __init__(self, clearer_by_decibels: float) -> None:
-        self._clearer_by = clearer_by_decibels
+    def __init__(self) -> None:
         self.recording: str | None = None
 
     def choose(self, clearness: Mapping[str, float]) -> None:
         best = max(clearness, key=clearness.__getitem__, default=None)
         now = None if self.recording is None else clearness.get(self.recording)
-        if best is None or now is None or clearness[best] > now + self._clearer_by:
+        if best is None or now is None or clearness[best] > now + _CLEARER_BY_DECIBELS:
             self.recording = best

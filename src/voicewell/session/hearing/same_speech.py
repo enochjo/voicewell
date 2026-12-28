@@ -2,16 +2,15 @@ import itertools
 from collections.abc import Iterable, Sequence
 from dataclasses import replace
 
-from voicewell.session.config import TurnEntries
 from voicewell.session.hearing.listener import Stretch
-from voicewell.session.hearing.recording import Recording, Speech
+from voicewell.session.hearing.recording import PHONES_APART_SECONDS, Recording, Speech
 
+_HEARD_ALREADY = 0.2
 _MOST_RECORDINGS = 3
 
 
 class TurnsThatCount:
-    def __init__(self, entries: TurnEntries) -> None:
-        self._entries = entries
+    def __init__(self) -> None:
         self._counted: dict[int, Speech] = {}
 
     def __contains__(self, turn: int) -> bool:
@@ -30,14 +29,13 @@ class TurnsThatCount:
         self._counted = {turn: said for turn, said in self._counted.items() if said.to >= since}
 
     def _already_heard(self, said: Speech, still_heard: Sequence[Speech]) -> bool:
-        apart = self._entries.phones_apart_seconds
-        around = replace(said, since=said.since - apart, to=said.to + apart)
+        around = replace(said, since=said.since - PHONES_APART_SECONDS, to=said.to + PHONES_APART_SECONDS)
         near: dict[Recording, list[Speech]] = {}
         for other in (*self._counted.values(), *still_heard):
             if other.recording is not said.recording and _shared(other, around):
                 near.setdefault(other.recording, []).append(other)
         heard = sum(_seconds_heard(said, recording, turns) for recording, turns in near.items())
-        return heard > self._entries.heard_already * said.seconds
+        return heard > _HEARD_ALREADY * said.seconds
 
 
 def _seconds_heard(said: Speech, recording: Recording, turns: Sequence[Speech]) -> float:

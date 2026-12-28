@@ -5,10 +5,10 @@ from collections.abc import AsyncGenerator, Callable, Coroutine, Mapping, Sequen
 from contextlib import AbstractAsyncContextManager, asynccontextmanager
 from dataclasses import dataclass
 
+from voicewell.session.captions.writer import Writer
+from voicewell.session.captions.writer.fake import FakeWriter
 from voicewell.session.hearing.listener.fake import FakeListener, Said, sound_at
-from voicewell.session.phones.captions.writer import Writer
-from voicewell.session.phones.captions.writer.fake import FakeWriter
-from voicewell.session.phones.messages import NameVoice, SessionEnded, ToPhone
+from voicewell.session.messages import NameVoice, SessionEnded, ToPhone
 from voicewell.shared.clock.fake import SettlingLoop, SteppedClock
 from voicewell.shared.desk_link import FrontDesk
 from voicewell.shared.desk_link.fake import FakeFrontDesk

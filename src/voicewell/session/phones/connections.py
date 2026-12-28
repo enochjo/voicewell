@@ -7,8 +7,7 @@ from collections.abc import AsyncIterator, Awaitable, Callable
 from starlette.routing import BaseRoute, WebSocketRoute
 from starlette.websockets import WebSocket, WebSocketDisconnect, WebSocketDisconnected
 
-from voicewell.session.phones import Phones
-from voicewell.session.phones.messages import (
+from voicewell.session.messages import (
     AUDIO_PATH,
     NOT_LET_IN,
     TEXT_PATH,
@@ -19,6 +18,7 @@ from voicewell.session.phones.messages import (
     read_tap,
     sound_heard,
 )
+from voicewell.session.phones import Phones
 from voicewell.shared.wire import written
 
 log = logging.getLogger(__name__)

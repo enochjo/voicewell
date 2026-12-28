@@ -8,10 +8,10 @@ from decimal import ROUND_HALF_UP, Decimal
 from voicewell.front_desk.credits.ledger import Ledger, dollars
 from voicewell.front_desk.database import AccountId, Database, SessionNumber
 from voicewell.shared.clock import Clock
-from voicewell.shared.desk_link import HaikuUse
+from voicewell.shared.desk_link import HAIKU, HaikuUse
 from voicewell.shared.wire import read_any_version, written
 
-__all__ = ["PRICES", "ModelPrice", "Receipt", "SessionCost", "Tabs"]
+__all__ = ["Receipt", "SessionCost", "Tabs"]
 
 _FIRST_MINUTES = 10
 _HAIKU_ALLOWANCE_CENTS = 10
@@ -20,14 +20,14 @@ _BILLED_UNIT = timedelta(minutes=1)
 
 
 @dataclass(frozen=True)
-class ModelPrice:
+class _ModelPrice:
     name: str
     input_dollars: Decimal
     output_dollars: Decimal
 
 
-PRICES: Mapping[str, ModelPrice] = {
-    "claude-haiku-5-5": ModelPrice("Haiku 5.5", Decimal("0.10"), Decimal("0.50")),
+_PRICES: Mapping[str, _ModelPrice] = {
+    HAIKU: _ModelPrice("Haiku 5.5", Decimal("0.10"), Decimal("0.50")),
 }
 
 
@@ -84,7 +84,7 @@ class Tabs:
 
     def open(self, session: SessionNumber, host: AccountId, group_name: str) -> None:
         with self._database.changing() as tables:
-            held, haiku = self._ledger.held(host).cents, HaikuUse(next(iter(PRICES)), 0, 0)
+            held, haiku = self._ledger.held(host).cents, HaikuUse(HAIKU, 0, 0)
             tab = OpenTab(group_name, held, haiku, out_of_credits=False)
             tables.execute("INSERT INTO tabs VALUES (?, ?, TRUE, ?)", (session, host, written(tab)))
 
@@ -122,7 +122,7 @@ class Tabs:
         with self._database.changing() as tables:
             host, tab = self._host_of(session), self._open_tab(session)
             haiku = _most(tab.haiku, heard=cost.haiku)
-            price = PRICES[haiku.model]
+            price = _PRICES[haiku.model]
             figures = _Figures.of(cost, math.ceil((ended_at - cost.rented_at) / _BILLED_UNIT), haiku)
             self._ledger.bring_to(host, session, figures.total_cents)
             receipt = Receipt(
@@ -188,7 +188,7 @@ class _Figures:
             start_up = min(minutes, max(1, math.ceil((cost.ready_at - cost.rented_at) / _BILLED_UNIT)))
         start_up_cents = _whole_cents(_gpu_cents(cost.dollars_per_hour, start_up))
         session_cents = _whole_cents(_gpu_cents(cost.dollars_per_hour, minutes)) - start_up_cents
-        price = PRICES[haiku.model]
+        price = _PRICES[haiku.model]
         haiku_cents = _whole_cents(
             (haiku.input_tokens * price.input_dollars + haiku.output_tokens * price.output_dollars) * 100 / 1_000_000
         )

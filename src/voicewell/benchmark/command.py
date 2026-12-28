@@ -19,10 +19,9 @@ from voicewell.benchmark.rooms.making import make
 from voicewell.benchmark.rooms.script import Script, read_script
 from voicewell.gpus import Gpus, RunPodFailed, filled_in_by_runpod
 from voicewell.gpus.runpod.adapter import RunPodAdapter
-from voicewell.session.config import SHIPPED_CONFIG, CaptionEntries, ConfigProblems, read_config, shipped_config
+from voicewell.session.captions.writer import Writer
+from voicewell.session.captions.writer.adapter import HaikuWriter
 from voicewell.session.hearing.listener import Listener
-from voicewell.session.phones.captions.writer import Writer
-from voicewell.session.phones.captions.writer.adapter import HaikuWriter
 from voicewell.shared.anthropic import Anthropic
 from voicewell.shared.clock import Clock
 from voicewell.shared.clock.adapter import SystemClock
@@ -38,7 +37,7 @@ type _Job = Literal["make", "make-on-gpu", "play-on-gpu", "make-and-play-on-gpu"
 @dataclass(frozen=True)
 class Outside:
     listener: Callable[[], Listener]
-    writer: Callable[[CaptionEntries], Writer]
+    writer: Callable[[], Writer]
     haiku: Callable[[], Anthropic]
     cloner: Callable[[Collection[str]], Cloner]
     renting: Callable[[], Renting]
@@ -83,7 +82,7 @@ async def bench_command(arguments: Sequence[str], outside: Outside) -> None:
         case "make-and-play-on-gpu":
             await _on_a_gpu(outside, makes=files, plays=files)
         case "play":
-            await _play([StoredRoom(file) for file in files], asked.config, outside)
+            await _play([StoredRoom(file) for file in files], outside)
         case "read":
             await _read([StoredRoom(file) for file in files], outside.haiku())
 
@@ -102,10 +101,6 @@ def _asked_for(arguments: Sequence[str]) -> argparse.Namespace:
     ):
         asked = jobs.add_parser(job, help=does)
         asked.add_argument("rooms", nargs="+", type=Path, help=given)
-        if job == "play":
-            asked.add_argument(
-                "--config", type=Path, default=SHIPPED_CONFIG, help="the Config to play by, if not the shipped"
-            )
     return parser.parse_args(arguments)
 
 
@@ -123,14 +118,10 @@ async def _on_a_gpu(outside: Outside, *, makes: Sequence[Path], plays: Sequence[
     await run_on_a_gpu(outside.renting(), outside.rooms, makes=makes, plays=plays)
 
 
-async def _play(rooms: Sequence[StoredRoom], config_file: Path, outside: Outside) -> None:
-    try:
-        config = read_config(config_file)
-    except ConfigProblems as problems:
-        raise Stopped(problems.said(str(config_file))) from problems
-    writer, listener = outside.writer(config.captions), outside.listener()
+async def _play(rooms: Sequence[StoredRoom], outside: Outside) -> None:
+    writer, listener = outside.writer(), outside.listener()
     for room in rooms:
-        room.keep_played(await play(room, listener, writer, config=config, clock=outside.clock))
+        room.keep_played(await play(room, listener, writer, clock=outside.clock))
         print(f"{room.name} is played", flush=True)
 
 
@@ -152,17 +143,13 @@ def _on_the_gpu() -> Listener:
     return GpuListener()
 
 
-def _haiku_writer(entries: CaptionEntries) -> Writer:
-    return HaikuWriter(_anthropic_api_key(), SystemClock(), entries, made=httpx2.AsyncHTTPTransport)
+def _haiku_writer() -> Writer:
+    return HaikuWriter(_haiku())
 
 
 def _haiku() -> Anthropic:
-    model = shipped_config().captions.model
-    return Anthropic(_anthropic_api_key(), SystemClock(), model=model, made=httpx2.AsyncHTTPTransport)
-
-
-def _anthropic_api_key() -> str:
-    return read_settings(os.environ, _HaikuSettings).anthropic_api_key
+    api_key = read_settings(os.environ, _HaikuSettings).anthropic_api_key
+    return Anthropic(api_key, SystemClock(), made=httpx2.AsyncHTTPTransport)
 
 
 def _omnivoice(recordings: Collection[str]) -> Cloner:

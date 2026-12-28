@@ -11,8 +11,7 @@ import pyroomacoustics
 from voicewell.benchmark import Room, Spoken, Stopped, StoredRoom
 from voicewell.benchmark.rooms.cloner import RATE, Cloner
 from voicewell.benchmark.rooms.script import Line, Person, Script
-from voicewell.session.config import shipped_config
-from voicewell.session.voices import likeness
+from voicewell.session.voices import sound_like_one_person
 
 __all__ = ["make"]
 
@@ -64,13 +63,11 @@ def make(script: Script, cloner: Cloner, folder: Path) -> Room:
 
 def _refuse_one_voice_for_two_people(people: Sequence[Person], cloner: Cloner) -> None:
     voices = {person: cloner.voiceprint(person.sounds_like) for person in people}
-    one_person = shipped_config().voices.one_person
     for one, other in combinations(people, 2):
-        alike = likeness(voices[one], voices[other])
-        if alike >= one_person:
+        if sound_like_one_person(voices[one], voices[other]):
             raise Stopped(
-                f"{one.name} and {other.name} would sound like one person: {one.sounds_like} and {other.sounds_like} "
-                f"are {alike:.0%} alike. Give one of them another recording."
+                f"{one.name} and {other.name} would sound like one person, as {one.sounds_like} and "
+                f"{other.sounds_like} do. Give one of them another recording."
             )
 
 

@@ -14,10 +14,9 @@ from starlette.applications import Starlette
 from voicewell.benchmark import Caption, MicOff, Played, RoomPhone, ShownIn, StoredRoom
 from voicewell.played_phone import Phone, arrives
 from voicewell.session import Outside, Session
-from voicewell.session.config import Config
+from voicewell.session.captions.writer import Writer
 from voicewell.session.hearing.listener import DiarizerStep, Heard, Listener, Streaming, Stretch
-from voicewell.session.phones.captions.writer import Writer
-from voicewell.session.phones.messages import Bubble, EndSession
+from voicewell.session.messages import Bubble, EndSession
 from voicewell.shared.clock import Clock
 from voicewell.shared.desk_link import GuestKey, HostKey, SessionOrder
 from voicewell.shared.desk_link.fake import FakeFrontDesk
@@ -30,12 +29,12 @@ _SENT_EVERY_SECONDS = 0.1
 _JITTER = np.random.default_rng(0)
 
 
-async def play(room: StoredRoom, listener: Listener, writer: Writer, *, config: Config, clock: Clock) -> Played:
+async def play(room: StoredRoom, listener: Listener, writer: Writer, *, clock: Clock) -> Played:
     recorded = room.recorded()
     noting = _Noting(listener)
     session_began = clock.now()
     order = SessionOrder("", "", HostKey("host"), GuestKey("guest"), session_began + _LONGEST_ROOM, "", "")
-    session = Session(Outside(noting, writer, FakeFrontDesk(), clock), order, config)
+    session = Session(Outside(noting, writer, FakeFrontDesk(), clock), order)
     listening = listens(0)
     address = f"http://127.0.0.1:{port_of(listening)}"
     async with serving(Starlette(routes=session.routes), listening), AsyncExitStack() as here:

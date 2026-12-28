@@ -1,7 +1,7 @@
 from collections.abc import Sequence
 
 from voicewell.session.hearing.listener.fake import Said, sound_at
-from voicewell.session.phones.messages import HostsCredits
+from voicewell.session.messages import HostsCredits
 from voicewell.shared.desk_link import Orders
 from voicewell.shared.desk_link.fake import FakeFrontDesk
 from voicewell.test_session.played_table import Table

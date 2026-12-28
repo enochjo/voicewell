@@ -4,10 +4,10 @@ from collections.abc import Callable, MutableSequence, Sequence
 import httpx2
 import pytest
 
-from voicewell.session.config import shipped_config
+from voicewell.session.captions.writer.adapter import HaikuWriter
+from voicewell.session.captions.writer.fake import FakeWriter
 from voicewell.session.hearing.listener.fake import Said, sound_at
-from voicewell.session.phones.captions.writer.adapter import HaikuWriter
-from voicewell.session.phones.captions.writer.fake import FakeWriter
+from voicewell.shared.anthropic import Anthropic
 from voicewell.shared.clock.fake import SteppedClock
 from voicewell.shared.desk_link.fake import FakeFrontDesk
 from voicewell.test_session.playing import (
@@ -165,7 +165,7 @@ class TestReading:
 
         def written_by(clock: SteppedClock) -> HaikuWriter:
             answering = httpx2.MockTransport(lambda _asked: next(answers))
-            return HaikuWriter("key", clock, shipped_config().captions, made=lambda: answering)
+            return HaikuWriter(Anthropic("key", clock, made=lambda: answering))
 
         async with a_session(script, writer=written_by, front_desk=front_desk) as session:
             host = await the_host(session, "kor_Hang")
@@ -191,7 +191,7 @@ class TestReading:
 
         def written_by(clock: SteppedClock) -> HaikuWriter:
             answering = httpx2.MockTransport(lambda _asked: nothing)
-            return HaikuWriter("key", clock, shipped_config().captions, made=lambda: answering)
+            return HaikuWriter(Anthropic("key", clock, made=lambda: answering))
 
         script = [Said("Ann", 1.0, "hm hm", ROOM)]
         async with a_session(script, writer=written_by) as session:
@@ -273,7 +273,7 @@ def haiku_noting(
         return next(answered)
 
     def written_by(clock: SteppedClock) -> HaikuWriter:
-        return HaikuWriter("key", clock, shipped_config().captions, made=lambda: httpx2.MockTransport(answer))
+        return HaikuWriter(Anthropic("key", clock, made=lambda: httpx2.MockTransport(answer)))
 
     return written_by
 

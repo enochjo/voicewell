@@ -4,7 +4,7 @@
 
 ## Must fix
 
-**1. Keep each design decision in one module.** A format, a rule of the product or a stored layout that two modules know must be changed in both, and one gets forgotten. Split code by what it knows, not by the order its steps run in. The same goes for a fact that changes while the app runs: one place keeps it, and everything else asks for it or is told. For example, only the Front desk keeps how far a session has got, and the Phone page asks. The one exception is the Config, which gathers every Hyperparameter (ADR 182).
+**1. Keep each design decision in one module.** A format, a rule of the product or a stored layout that two modules know must be changed in both, and one gets forgotten. Split code by what it knows, not by the order its steps run in. The same goes for a fact that changes while the app runs: one place keeps it, and everything else asks for it or is told. For example, only the Front desk keeps how far a session has got, and the Phone page asks.
 *Breach:* the same message shape or rule written in two modules; a constant that must be kept equal to another; two places that each keep the same changing fact, with code to bring them back in step.
 
 **2. Make modules deep.** A module does a whole job behind a small interface, so a reader learns little to use much. Merge one that shows about as much as it hides into the module that uses it. Offer a name because callers need the job, never so that a test can reach it.

@@ -5,6 +5,7 @@ import pytest
 from voicewell.front_desk.credits import BuyOffer
 from voicewell.front_desk.website import asks
 from voicewell.shared.desk_link import (
+    HAIKU,
     HaikuUse,
     VoiceForgotten,
 )
@@ -12,7 +13,6 @@ from voicewell.test_front_desk.evening import (
     ANN,
     BOB,
     FIRST,
-    HAIKU,
     SECOND,
     Voicewell,
     amounts,

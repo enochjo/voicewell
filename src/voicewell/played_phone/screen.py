@@ -1,6 +1,6 @@
 from dataclasses import replace
 
-from voicewell.session.phones.messages import (
+from voicewell.session.messages import (
     Bubble,
     BubbleGone,
     HostsCredits,

@@ -119,7 +119,7 @@ interfaces = [
     "voicewell.faked_voicewell.*",
     "voicewell.**.command",
     "voicewell.front_desk.website.asks",
-    "voicewell.session.phones.messages",
+    "voicewell.session.messages",
     "voicewell.shared.desk_link.*",
     "voicewell.**.adapter",
     "voicewell.**.fake",

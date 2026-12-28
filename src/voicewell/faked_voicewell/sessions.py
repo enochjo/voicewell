@@ -7,7 +7,7 @@ from voicewell.faked_voicewell.iphone import SHOWS_WITHIN_SECONDS, IPhone
 from voicewell.faked_voicewell.moments import ANN, GROUP, KOREAN, copies_key, opens, signs_in
 from voicewell.faked_voicewell.served import ServedVoicewell, served
 from voicewell.played_phone import Phone
-from voicewell.session.phones.messages import EndSession
+from voicewell.session.messages import EndSession
 from voicewell.shared.desk_link import GuestKey
 
 PICTURES = Path("phone_page/pictures/session")

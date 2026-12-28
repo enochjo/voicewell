@@ -29,10 +29,9 @@ from voicewell.front_desk.groups import Group
 from voicewell.front_desk.main import PHONE_PAGE, assembled
 from voicewell.played_phone import Phone
 from voicewell.session import Outside, Session
-from voicewell.session.config import shipped_config
+from voicewell.session.captions.writer.fake import FakeWriter
 from voicewell.session.hearing.listener import RATE
 from voicewell.session.hearing.listener.fake import FakeListener, Said
-from voicewell.session.phones.captions.writer.fake import FakeWriter
 from voicewell.shared.clock import Clock
 from voicewell.shared.clock.adapter import SystemClock
 from voicewell.shared.desk_link import EnrolledVoice, KeepVoice, SessionOrder, VoiceId
@@ -279,16 +278,16 @@ class ServedVoicewell(FakedVoicewell):
             phone.connections.discard(send)
 
     async def _session(self, settings: Mapping[str, str]) -> None:
-        order, config = read_settings(settings, SessionOrder), shipped_config()
+        order = read_settings(settings, SessionOrder)
         clock = _SkippingClock(self._clock)
         script = _Script(clock)
         outside = Outside(
             FakeListener(script.said),
-            FakeWriter(self._clock, delay=0, model=config.captions.model),
+            FakeWriter(self._clock, delay=0),
             FrontDeskOverTheWeb(order, lambda: Line(self)),
             clock,
         )
-        session = Session(outside, order, config)
+        session = Session(outside, order)
         self._room = room = _Room(Starlette(routes=session.routes), clock, script)
         try:
             async with asyncio.TaskGroup() as together:

@@ -5,15 +5,14 @@ from datetime import datetime, timedelta
 
 from starlette.routing import BaseRoute
 
-from voicewell.session.config import Config
+from voicewell.session.captions import Captions, Turn
+from voicewell.session.captions.writer import Writer
 from voicewell.session.group_voices import GroupVoices
 from voicewell.session.hearing import HeardTurn, Hearing, TurnGone
 from voicewell.session.hearing.listener import Listener
+from voicewell.session.messages import EndSession, NameVoice
 from voicewell.session.phones import Phones
-from voicewell.session.phones.captions import Captions, Turn
-from voicewell.session.phones.captions.writer import Writer
 from voicewell.session.phones.connections import phone_connections
-from voicewell.session.phones.messages import EndSession, NameVoice
 from voicewell.session.voices import Voices, VoicesChanged
 from voicewell.shared.clock import Clock
 from voicewell.shared.desk_link import FrontDesk, Orders, SessionOrder, keep_calling_in
@@ -35,16 +34,16 @@ class Outside:
 
 
 class Session:
-    def __init__(self, outside: Outside, order: SessionOrder, config: Config) -> None:
+    def __init__(self, outside: Outside, order: SessionOrder) -> None:
         self._outside = outside
         self._order = order
         self._ended: asyncio.Future[datetime] = asyncio.get_running_loop().create_future()
-        self._voices = Voices(config.voices, tell=self._voices_changed)
+        self._voices = Voices(tell=self._voices_changed)
         self._group_voices = GroupVoices(outside.front_desk, outside.clock, self._voices.changed_elsewhere)
-        self._hearing = Hearing(outside.listener, outside.clock, config.turns, take=self._heard)
+        self._hearing = Hearing(outside.listener, outside.clock, take=self._heard)
 
-        captions = Captions(outside.writer, outside.clock, config.captions, who_said=self._voices.who_said)
-        self._phones = Phones(order, captions, outside.clock, asked=self._asked, names=lambda: self._voices.names)
+        self._captions = Captions(outside.writer, outside.clock, who_said=self._voices.who_said)
+        self._phones = Phones(order, self._captions, outside.clock, asked=self._asked, names=lambda: self._voices.names)
         self.routes: list[BaseRoute] = phone_connections(self._phones, self._hearing.record)
 
     async def run(self) -> None:
@@ -71,16 +70,17 @@ class Session:
 
     async def caught_up(self) -> None:
         await self._hearing.heard_everything()
-        await self._phones.caught_up()
+        await self._captions.all_written()
+        await self._phones.told_all()
 
     def _heard(self, what: HeardTurn | TurnGone) -> None:
         match what:
             case TurnGone(turn):
                 self._voices.gone(turn)
-                self._phones.heard_nothing(turn)
+                self._captions.gone(turn)
             case HeardTurn(turn, seconds, heard, settled):
                 self._voices.heard(turn, heard.voiceprint, seconds, settled=settled)
-                self._phones.heard(Turn(turn, heard.hearings, settled))
+                self._captions.heard(Turn(turn, heard.hearings, settled))
 
     def _asked(self, by_a_phone: NameVoice | EndSession) -> None:
         match by_a_phone:
@@ -102,6 +102,7 @@ class Session:
         if not self._ended.done():
             self._ended.set_result(self._outside.clock.now())
             self._hearing.stop()
+            self._captions.end()
             self._phones.say_ended()
 
     async def _leave(self, calling_in: asyncio.Task[None]) -> None:

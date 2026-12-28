@@ -6,7 +6,7 @@ from contextlib import asynccontextmanager
 import websockets
 
 from voicewell.played_phone.screen import Screen
-from voicewell.session.phones.messages import (
+from voicewell.session.messages import (
     AUDIO_PATH,
     TEXT_PATH,
     Arrived,

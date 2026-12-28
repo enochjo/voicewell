@@ -5,7 +5,7 @@ from collections.abc import Callable, Mapping, Sequence
 import httpx2
 
 from voicewell.shared.clock import Clock
-from voicewell.shared.desk_link import HaikuUse
+from voicewell.shared.desk_link import HAIKU, HaikuUse
 
 __all__ = ["Anthropic", "form"]
 
@@ -24,19 +24,17 @@ def form(**entries: object) -> Mapping[str, object]:
 
 
 class Anthropic:
-    def __init__(
-        self, api_key: str, clock: Clock, *, model: str, made: Callable[[], httpx2.AsyncBaseTransport]
-    ) -> None:
+    def __init__(self, api_key: str, clock: Clock, *, made: Callable[[], httpx2.AsyncBaseTransport]) -> None:
         self._headers = {"x-api-key": api_key, "anthropic-version": _API_VERSION}
         self._clock = clock
         self._made = made
-        self.used = HaikuUse(model, 0, 0)
+        self.used = HaikuUse(HAIKU, 0, 0)
 
     async def fill_in(
         self, asked_for: Mapping[str, object], *, instructions: str, given: str, most_tokens: int, thinks: bool
     ) -> Mapping[str, object] | None:
         request = {
-            "model": self.used.model,
+            "model": HAIKU,
             "max_tokens": most_tokens,
             "thinking": {"type": "adaptive" if thinks else "disabled"},
             "system": instructions,

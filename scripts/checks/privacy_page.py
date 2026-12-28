@@ -5,7 +5,7 @@ from collections.abc import Iterator
 
 from checkout import ROOT
 
-from voicewell.session.config import shipped_config
+from voicewell.session.captions import TURNS_BEFORE
 
 _PAGE = ROOT / "phone_page/page/about/index.html"
 _SESSION = ROOT / "src/voicewell/session"
@@ -19,10 +19,9 @@ def _breaches() -> list[str]:
 
 
 def _missaid(page: str) -> Iterator[str]:
-    sent = shipped_config().captions.turns_before
     said = _SENT_WITH_SPEECH.findall(" ".join(page.split()))
-    if said != [str(sent)]:
-        yield f"a session sends Anthropic what was said in the {sent} turns before, but the page says {said}"
+    if said != [str(TURNS_BEFORE)]:
+        yield f"a session sends Anthropic what was said in the {TURNS_BEFORE} turns before, but the page says {said}"
 
 
 def _miscredited(page: str) -> list[str]:

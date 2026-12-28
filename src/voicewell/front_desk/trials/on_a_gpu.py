@@ -8,7 +8,16 @@ from voicewell.front_desk.faked import FakedVoicewell, Line
 from voicewell.front_desk.trials.asking import Host, unless_lost
 from voicewell.front_desk.trials.luck import Luck
 from voicewell.front_desk.trials.story import Story
-from voicewell.shared.desk_link import EnrolledVoice, HaikuUse, HostKey, Orders, SessionOrder, VoiceId, keep_calling_in
+from voicewell.shared.desk_link import (
+    HAIKU,
+    EnrolledVoice,
+    HaikuUse,
+    HostKey,
+    Orders,
+    SessionOrder,
+    VoiceId,
+    keep_calling_in,
+)
 from voicewell.shared.desk_link.adapter import FrontDeskOverTheWeb
 from voicewell.shared.settings import read_settings
 from voicewell.shared.tasks import first_done
@@ -29,7 +38,7 @@ class MadeUpSession:
         self.failed_at: datetime | None = None
         self.cut_off_at: datetime | None = None
         self.was_alone = False
-        self.haiku = HaikuUse("claude-haiku-5-5", 0, 0)
+        self.haiku = HaikuUse(HAIKU, 0, 0)
 
     def starts(self, at: datetime) -> None:
         self.started_at = self.started_at or at

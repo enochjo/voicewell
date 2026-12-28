@@ -8,15 +8,18 @@ from datetime import datetime, timedelta
 from enum import Enum, auto
 from typing import Protocol
 
-from voicewell.session.config import CaptionEntries
-from voicewell.session.phones.captions.writer import Said, ToWrite, Writer, Written
-from voicewell.session.phones.messages import Bubble, BubbleGone
+from voicewell.session.captions.writer import Said, ToWrite, Writer, Written
+from voicewell.session.messages import Bubble, BubbleGone
 from voicewell.shared.clock import Clock
 from voicewell.shared.tasks import first_done, started
 
-__all__ = ["Captions", "Reader", "Turn"]
+__all__ = ["TURNS_BEFORE", "Captions", "Reader", "Turn"]
 
 _NOT_SURE = " (?)"
+TURNS_BEFORE = 12
+_TIME_LIMIT_SECONDS = 8.0
+_AS_HEARD_LIKENESS = 0.5
+_SURE_LIKENESS = 0.7
 _READ_ON_FOR = timedelta(minutes=1)
 
 
@@ -36,13 +39,10 @@ class Turn:
 
 
 class Captions:
-    def __init__(
-        self, writer: Writer, clock: Clock, entries: CaptionEntries, *, who_said: Callable[[int], int | None]
-    ) -> None:
+    def __init__(self, writer: Writer, clock: Clock, *, who_said: Callable[[int], int | None]) -> None:
         self._who_said = who_said
         self._writer = writer
         self._clock = clock
-        self._entries = entries
         self._readers: dict[Reader, str] = {}
         self._read_on_until: dict[str, datetime] = {}
         self._written_in: frozenset[str] = frozenset()
@@ -129,7 +129,7 @@ class Captions:
         )
         answer = started(self._writer.write(request))
         try:
-            await first_done(answer, self._clock.sleep(self._entries.time_limit_seconds))
+            await first_done(answer, self._clock.sleep(_TIME_LIMIT_SECONDS))
             if not answer.done():
                 self._answered(language, turn, None)
             self._answered(language, turn, await answer)
@@ -141,7 +141,7 @@ class Captions:
         before = [each for each in self._turns.values() if each.settled and each.id < turn.id]
         return tuple(
             Said(self._who_said(each.id), meant.get(each.id) or each.words)
-            for each in sorted(before, key=lambda each: each.id)[-self._entries.turns_before :]
+            for each in sorted(before, key=lambda each: each.id)[-TURNS_BEFORE:]
         )
 
     def _answered(self, language: str, turn: Turn, written: Written | None) -> None:
@@ -156,7 +156,7 @@ class Captions:
             self._put(language, now, _not_written(caption))
         elif written.caption:
             its.meant[turn.id] = written.english
-            as_heard = now.settled and _alike(written.caption, hearing=now.words) >= self._entries.as_heard_likeness
+            as_heard = now.settled and _alike(written.caption, hearing=now.words) >= _AS_HEARD_LIKENESS
             progress = _Progress.WRITTEN if now.settled else _Progress.ON_ITS_WAY
             words = written.caption + self._doubt(turn)
             self._put(language, now, _Caption(words, progress, as_heard=as_heard))
@@ -165,7 +165,7 @@ class Captions:
 
     def _doubt(self, turn: Turn) -> str:
         agree = (_alike(one, hearing=other) for one, other in itertools.combinations(turn.hearings, 2))
-        return "" if max(agree, default=0.0) >= self._entries.sure_likeness else _NOT_SURE
+        return "" if max(agree, default=0.0) >= _SURE_LIKENESS else _NOT_SURE
 
     def _put(self, language: str, turn: Turn, caption: "_Caption") -> None:
         self._in[language].captions[turn.id] = caption

@@ -1,6 +1,6 @@
+from voicewell.session.captions.writer.fake import FakeWriter
 from voicewell.session.hearing.listener.fake import FakeListener, Said, sound_at
-from voicewell.session.phones.captions.writer.fake import FakeWriter
-from voicewell.session.phones.messages import EndSession, SessionEnded
+from voicewell.session.messages import EndSession, SessionEnded
 from voicewell.shared.clock.fake import SteppedClock
 from voicewell.shared.desk_link import Orders
 from voicewell.shared.desk_link.fake import FakeFrontDesk

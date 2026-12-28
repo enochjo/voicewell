@@ -53,7 +53,7 @@ name = "A session imports one way"
 type = "layers"
 containers = ["voicewell.session"]
 exhaustive = true
-layers = ["main", "phones | group_voices | hearing", "voices", "config"]
+layers = ["main", "phones", "captions | group_voices | hearing", "messages | voices"]
 
 [[tool.importlinter.contracts]]
 name = "Hearing a session imports one way"

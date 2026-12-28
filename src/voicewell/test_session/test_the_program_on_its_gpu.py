@@ -12,9 +12,9 @@ import websockets
 
 from voicewell.played_phone import Phone, arrives
 from voicewell.session import main
+from voicewell.session.captions.writer.fake import FakeWriter
 from voicewell.session.hearing.listener.fake import FakeListener, Said
-from voicewell.session.phones.captions.writer.fake import FakeWriter
-from voicewell.session.phones.messages import (
+from voicewell.session.messages import (
     AUDIO_PATH,
     NOT_LET_IN,
     TEXT_PATH,

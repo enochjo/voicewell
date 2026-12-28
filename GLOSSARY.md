@@ -210,12 +210,6 @@ _Avoid_: Clip, scene
 **Fresh reader**:
 A Haiku that sees only one language's **Captions** of a **Room**, and retells them.
 
-**Config**:
-The file of **Hyperparameters** a session or a **Benchmark** run plays by.
-
-**Hyperparameter**:
-A value a person chose, which the owner can try others of by giving a **Benchmark** run another **Config**.
-
 **Latency**:
 How long after a **Turn** ends its last **Caption** appears.
 

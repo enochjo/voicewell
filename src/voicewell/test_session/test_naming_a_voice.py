@@ -4,7 +4,7 @@ from contextlib import asynccontextmanager
 import pytest
 
 from voicewell.session.hearing.listener.fake import Said, sound_at
-from voicewell.session.phones.messages import EndSession, NameVoice, VoiceNamed, VoicesNotRead
+from voicewell.session.messages import EndSession, NameVoice, VoiceNamed, VoicesNotRead
 from voicewell.shared.desk_link import EnrolledVoice
 from voicewell.shared.desk_link.fake import FakeFrontDesk
 from voicewell.test_session.desk import Desk

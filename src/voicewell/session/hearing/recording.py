@@ -4,16 +4,18 @@ from typing import Self
 
 import torch
 
-from voicewell.session.config import TurnEntries
 from voicewell.session.hearing.ear import Clearness
 from voicewell.session.hearing.lining_up import Loudness, line_up
 from voicewell.session.hearing.listener import DiarizerStep, Piece, Streaming, Stretch
 from voicewell.session.hearing.sound import Sound
-from voicewell.session.hearing.turns import Talk, TurnsInARecording
+from voicewell.session.hearing.turns import OVER_WITHIN_SECONDS, Talk, TurnsInARecording
 
+PHONES_APART_SECONDS = 0.6
+_SAME_SPEECH = 0.5
 _AROUND_A_TURN_SECONDS = 0.2
 _KEEPS_UP_WITHIN_SECONDS = 1.5
 _TELLS_A_VOICE_SECONDS = 0.4
+_KEPT_SECONDS = OVER_WITHIN_SECONDS + _KEEPS_UP_WITHIN_SECONDS + PHONES_APART_SECONDS
 
 
 @dataclass(frozen=True)
@@ -38,21 +40,14 @@ class Speech:
 
 
 class Recording:
-    def __init__(self, name: str, rate: int, entries: TurnEntries, *, streaming: Streaming, starts_at: float) -> None:
+    def __init__(self, name: str, rate: int, *, streaming: Streaming, starts_at: float) -> None:
         self.name = name
         self.clearness = Clearness()
         self.left = False
-        self._entries = entries
         self._streaming = streaming
         self._sound = Sound(rate, starts_at=starts_at)
         self._loudness = Loudness()
-        self._turns = TurnsInARecording(entries, streaming)
-        self._kept_seconds = (
-            entries.longest_seconds
-            + max(entries.pause_seconds, entries.pause_seconds_when_long)
-            + _KEEPS_UP_WITHIN_SECONDS
-            + entries.phones_apart_seconds
-        )
+        self._turns = TurnsInARecording(streaming)
         self._next_frame = 0
 
     def arrived(self, samples: array[int], *, at: float) -> None:
@@ -92,9 +87,10 @@ class Recording:
         return self._loudness.between(start, end=end)
 
     def late(self, said: Speech) -> float | None:
-        apart = self._entries.phones_apart_seconds
-        lined_up = line_up(said.recording.loudness(said, around=0.0), within=self.loudness(said, around=apart))
-        return lined_up.seconds_late if lined_up.likeness >= self._entries.same_speech else None
+        lined_up = line_up(
+            said.recording.loudness(said, around=0.0), within=self.loudness(said, around=PHONES_APART_SECONDS)
+        )
+        return lined_up.seconds_late if lined_up.likeness >= _SAME_SPEECH else None
 
     def stretch(self, said: Speech, turn: int) -> Stretch:
         return self._stretch(said, turn, self._around(said))
@@ -120,7 +116,7 @@ class Recording:
 
     def forget_before(self, since: float) -> None:
         self._loudness.forget_before(self._sound.place(since))
-        needed = min(self.past, self._heard_until - self._kept_seconds)
+        needed = min(self.past, self._heard_until - _KEPT_SECONDS)
         self._sound.forget_before(self._sound.place(needed - _AROUND_A_TURN_SECONDS))
 
     @property
