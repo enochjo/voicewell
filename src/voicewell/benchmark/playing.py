@@ -196,7 +196,7 @@ class _Noting:
                 Caption(
                     shown.bubble.voice or 0,
                     " ".join(shown.bubble.final),
-                    (*heard.other_hearings, heard.words),
+                    heard.hearings,
                     start,
                     start + len(stretch.samples) / RATE,
                     (shown.at - began).total_seconds(),

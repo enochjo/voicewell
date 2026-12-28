@@ -86,9 +86,9 @@ class Session:
                 if settled:
                     voice = self._voices.who_said(heard.voiceprint, seconds)
                     self._follow_voices()
-                    self._phones.heard(SettledTurn(turn, voice, heard.words, heard.other_hearings))
+                    self._phones.heard(SettledTurn(turn, voice, heard.hearings))
                 else:
-                    self._phones.heard(OpenTurn(turn, self._voices.sounds_like(heard.voiceprint), heard.words))
+                    self._phones.heard(OpenTurn(turn, self._voices.sounds_like(heard.voiceprint), heard.hearings[-1]))
 
     def _asked(self, by_a_phone: NameVoice | EndSession) -> None:
         match by_a_phone:

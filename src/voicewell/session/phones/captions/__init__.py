@@ -30,12 +30,11 @@ class OpenTurn:
 class SettledTurn:
     id: int
     voice: int
-    words: str
-    other_hearings: tuple[str, ...]
+    hearings: tuple[str, ...]
 
     @property
-    def hearings(self) -> tuple[str, ...]:
-        return (*self.other_hearings, self.words)
+    def words(self) -> str:
+        return self.hearings[-1]
 
 
 type Turn = OpenTurn | SettledTurn
@@ -110,7 +109,7 @@ class Captions:
             await asyncio.wait(self._writing)
 
     async def _write(self, language: str, turn: SettledTurn) -> None:
-        request = ToWrite(language, turn.voice, _each_once(turn.hearings), self._before(language, turn))
+        request = ToWrite(language, turn.voice, tuple(dict.fromkeys(turn.hearings)), self._before(language, turn))
         answer = started(self._writer.write(request))
         try:
             await first_done(answer, self._clock.sleep(self._entries.time_limit_seconds))
@@ -156,8 +155,7 @@ class Captions:
             self._show(language, BubbleGone(turn.id))
 
     def _doubt(self, turn: SettledTurn) -> tuple[str, ...]:
-        with_words = [hearing for hearing in turn.hearings if hearing]
-        agree = (_alike(one, hearing=other) for one, other in itertools.combinations(with_words, 2))
+        agree = (_alike(one, hearing=other) for one, other in itertools.combinations(turn.hearings, 2))
         return () if max(agree, default=0.0) >= self._entries.sure_likeness else (_NOT_SURE,)
 
     def _put(self, language: str, bubble: Bubble) -> None:
@@ -179,10 +177,6 @@ def _on_its_way(turn: Turn, shown: Bubble | None) -> Bubble:
 
 def _not_written(bubble: Bubble) -> Bubble:
     return replace(bubble, speaking=False, not_captioned=True)
-
-
-def _each_once(hearings: Sequence[str]) -> tuple[str, ...]:
-    return tuple(dict.fromkeys(hearing for hearing in hearings if hearing))
 
 
 def _alike(caption: str, *, hearing: str) -> float:

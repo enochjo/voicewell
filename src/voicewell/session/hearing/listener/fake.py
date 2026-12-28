@@ -2,7 +2,7 @@ import functools
 import math
 import zlib
 from collections.abc import Callable, Mapping, Sequence
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 
 import numpy as np
 import numpy.typing as npt
@@ -76,6 +76,10 @@ def _way(of: str, share: float) -> torch.Tensor:
     return shared
 
 
+def _with_words(*hearings: str) -> tuple[str, ...]:
+    return tuple(hearing for hearing in hearings if hearing)
+
+
 class _ModelsFailed(Exception):
     pass
 
@@ -98,22 +102,17 @@ class FakeListener:
         return [self._chances(step) for step in steps]
 
     async def live(self, stretches: Sequence[Stretch]) -> list[Heard]:
-        return [Heard(self._words(stretch), (), self._voiceprint(stretch)) for stretch in stretches]
+        return [Heard(_with_words(self._words(stretch)), self._voiceprint(stretch)) for stretch in stretches]
 
     async def settled(self, turns: Sequence[Sequence[Stretch]]) -> list[Heard]:
         self.settled_through += [stretch for turn in turns for stretch in turn]
         misheard = {said.words: said.misheard_as for said in self._script if said.misheard_as is not None}
-        heard = [await self.live(turn) for turn in turns]
-        return [
-            replace(
-                clearest,
-                other_hearings=(
-                    *(misheard.get(each.words, each.words) for each in (*others, clearest)),
-                    *(each.words for each in others),
-                ),
-            )
-            for *others, clearest in heard
-        ]
+        settled = []
+        for turn in turns:
+            words = [self._words(stretch) for stretch in turn]
+            hearings = _with_words(*(misheard.get(each, each) for each in words), *words)
+            settled.append(Heard(hearings, self._voiceprint(turn[-1])))
+        return settled
 
     def _lines(self, phone: str) -> list[Said]:
         return [said for said in self._script if said.loudness(phone)]
