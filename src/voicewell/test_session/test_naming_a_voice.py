@@ -255,9 +255,11 @@ class TestNamingAVoice:
         front_desk = await remembering_as_ann("Ann")
         script = [Said("Ann", 1.0, "good morning to you all", EVERY_PHONE, unlike_themselves=0.6)]
         async with a_session(script, front_desk=front_desk) as session:
+            kept = dict(front_desk.voices_kept)
             host = await the_host_hearing(session, script, seconds=8)
 
             assert who_said(host) == [("Ann", "good morning to you all")]
+            assert front_desk.voices_kept == kept
 
             await host.say(naming(host, 1, "Bob", remember=True))
             await session.play_for(1)
