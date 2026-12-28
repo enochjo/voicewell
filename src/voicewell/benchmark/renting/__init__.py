@@ -68,9 +68,8 @@ async def run_on_a_gpu(renting: Renting, folder: Path, *, makes: Sequence[Path],
 
 
 def _errand(*, makes: Sequence[Path], plays: Sequence[Path]) -> _Errand:
-    made_there = {script.stem for script in makes}
     scripts = {f"given/{script.name}": script.read_bytes() for script in makes}
-    made_before = [file for room in plays if room.stem not in made_there for file in StoredRoom(room).recording]
+    made_before = [] if makes else [file for room in plays for file in StoredRoom(room).recording]
     jobs = {"make": list(scripts), "play": [str(ROOMS / room.stem) for room in plays]}
     recordings = {file.name for script in makes for file in StoredRoom(script).recording}
     return _Errand(
