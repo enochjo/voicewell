@@ -8,7 +8,7 @@ import numpy as np
 import numpy.typing as npt
 import torch
 
-from voicewell.session.hearing.listener import DiarizerStep, Heard, Streaming, Stretch
+from voicewell.session.hearing.listener import DiarizerStep, EndedTurn, Heard, RecordingId, Streaming, Stretch
 
 _WORD_SECONDS = 0.5
 _INTO_A_WORD_SECONDS = 0.125
@@ -55,7 +55,7 @@ def sound_at(
     return hears
 
 
-@functools.cache
+@functools.lru_cache(maxsize=512)
 def _hiss(speaker: str, second: int) -> torch.Tensor:
     generator = torch.Generator().manual_seed(zlib.crc32(f"{speaker} {second}".encode()))
     return torch.randn(_SOUND_RATE, generator=generator, dtype=torch.float64)
@@ -79,10 +79,6 @@ def _way(of: str, share: float) -> torch.Tensor:
     return shared
 
 
-def _with_words(*hearings: str) -> tuple[str, ...]:
-    return tuple(hearing for hearing in hearings if hearing)
-
-
 class _ModelsFailed(Exception):
     pass
 
@@ -99,7 +95,7 @@ class FakeListener:
     def knows(self, phone: str, *, audio_key: str) -> None:
         self._phones[audio_key] = phone
 
-    def forget(self, recording: str) -> None:
+    def forget(self, recording: RecordingId) -> None:
         pass
 
     async def who_talks(self, steps: Sequence[DiarizerStep]) -> list[torch.Tensor]:
@@ -107,24 +103,26 @@ class FakeListener:
             raise _ModelsFailed("the scripted models fail")
         return [self._chances(step) for step in steps]
 
-    async def live(self, stretches: Sequence[Stretch]) -> list[Heard]:
-        return [Heard(_with_words(self._words(stretch)), self._voiceprint(stretch)) for stretch in stretches]
+    async def live(self, stretches: Sequence[Stretch]) -> list[Heard | None]:
+        return [
+            Heard.in_words(best_last=[self._words(stretch)], voiceprint=self._voiceprint(stretch))
+            for stretch in stretches
+        ]
 
-    async def settled(self, turns: Sequence[Sequence[Stretch]]) -> list[Heard]:
+    async def settled(self, turns: Sequence[EndedTurn]) -> list[Heard | None]:
         misheard = {said.words: said.misheard_as for said in self._script if said.misheard_as is not None}
         settled = []
         for turn in turns:
-            words = [self._words(stretch) for stretch in turn]
-            hearings = _with_words(*(misheard.get(each, each) for each in words), *words)
-            settled.append(Heard(hearings, self._voiceprint(turn[-1])))
+            words = [self._words(stretch) for stretch in turn.clearest_last]
+            hearings = [*(misheard.get(each, each) for each in words), *words]
+            settled.append(Heard.in_words(best_last=hearings, voiceprint=self._voiceprint(turn.clearest)))
         return settled
 
-    def _heard_as(self, recording: str) -> str:
-        audio_key, _, number = recording.rpartition(" ")
-        phone = self._phones.get(audio_key, audio_key)
-        return phone if number == "1" else f"{phone} {number}"
+    def _heard_as(self, recording: RecordingId) -> str:
+        phone = self._phones.get(recording.audio_key, recording.audio_key)
+        return phone if recording.number == 1 else f"{phone} {recording.number}"
 
-    def _lines(self, recording: str) -> list[Said]:
+    def _lines(self, recording: RecordingId) -> list[Said]:
         phone = self._heard_as(recording)
         return [said for said in self._script if said.loudness(phone)]
 

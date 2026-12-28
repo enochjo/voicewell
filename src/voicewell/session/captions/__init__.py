@@ -30,12 +30,9 @@ class Reader(Protocol):
 @dataclass(frozen=True)
 class _Turn:
     id: int
-    hearings: tuple[str, ...]
+    words: str
+    other_hearings: tuple[str, ...]
     settled: bool
-
-    @property
-    def words(self) -> str:
-        return self.hearings[-1]
 
 
 class Captions:
@@ -71,8 +68,8 @@ class Captions:
         read_on_until = self._read_on_until.get(language)
         return language in self._readers.values() or (read_on_until is not None and self._clock.now() < read_on_until)
 
-    def heard(self, turn: int, hearings: tuple[str, ...], *, settled: bool) -> None:
-        now = self._turns[turn] = _Turn(turn, hearings, settled)
+    def heard(self, turn: int, words: str, other_hearings: tuple[str, ...], *, settled: bool) -> None:
+        now = self._turns[turn] = _Turn(turn, words, other_hearings, settled)
         for language in self._in:
             if self._is_read(language):
                 self._follow(language, now)
@@ -114,7 +111,11 @@ class Captions:
 
     async def _write(self, language: str, turn: _Turn) -> None:
         request = ToWrite(
-            language, self._who_said(turn.id), tuple(dict.fromkeys(turn.hearings)), self._before(language, turn)
+            language,
+            self._who_said(turn.id),
+            turn.words,
+            tuple(each for each in dict.fromkeys(turn.other_hearings) if each != turn.words),
+            self._before(language, turn),
         )
         answer = started(self._writer.write(request))
         try:
@@ -138,7 +139,7 @@ class Captions:
         if caption is None:
             return
         now = self._turns[turn.id]
-        if now.settled and now.hearings != turn.hearings:
+        if now.settled and now != turn:
             return
         if written is None:
             self._put(language, now, _not_written(caption))
@@ -151,7 +152,9 @@ class Captions:
             self._take_back(language, turn.id)
 
     def _doubt(self, turn: _Turn) -> str:
-        agree = (_alike(one, hearing=other) for one, other in itertools.combinations(turn.hearings, 2))
+        agree = (
+            _alike(one, hearing=other) for one, other in itertools.combinations((*turn.other_hearings, turn.words), 2)
+        )
         return "" if max(agree, default=0.0) >= _SURE_LIKENESS else _NOT_SURE
 
     def _put(self, language: str, turn: _Turn, caption: "_Caption") -> None:

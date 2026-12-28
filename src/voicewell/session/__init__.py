@@ -58,7 +58,7 @@ class Session:
                 calling_in,
                 clock.sleep((self._order.end_by - clock.now()).total_seconds()),
                 self._phones.left_empty(),
-                self._hearing.lost(),
+                self._hearing.over(),
             )
             self._end()
             await self._leave(calling_in)
@@ -77,7 +77,7 @@ class Session:
                 self._captions.gone(turn)
             case HeardTurn(turn, seconds, heard, settled):
                 self._voices.heard(turn, heard.voiceprint, seconds, settled=settled)
-                self._captions.heard(turn, heard.hearings, settled=settled)
+                self._captions.heard(turn, heard.best, heard.others, settled=settled)
 
     def _told_who_is_who(self, who: WhoIsWho) -> None:
         self._phones.follow(who)

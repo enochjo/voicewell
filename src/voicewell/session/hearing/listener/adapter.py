@@ -32,7 +32,7 @@ from transformers.models.nemotron3_diarization.processing_nemotron3_diarization 
     Nemotron3DiarizationProcessor,
 )
 
-from voicewell.session.hearing.listener import RATE, DiarizerStep, Heard, Streaming, Stretch
+from voicewell.session.hearing.listener import RATE, DiarizerStep, EndedTurn, Heard, RecordingId, Streaming, Stretch
 from voicewell.session.hearing.listener.voiceprint_model import VoiceprintModel
 from voicewell.shared.languages import may_be_heard
 
@@ -77,19 +77,20 @@ class GpuListener:
     async def who_talks(self, steps: Sequence[DiarizerStep]) -> list[torch.Tensor]:
         return await asyncio.to_thread(self._diarizer, steps)
 
-    async def live(self, stretches: Sequence[Stretch]) -> list[Heard]:
+    async def live(self, stretches: Sequence[Stretch]) -> list[Heard | None]:
         return await asyncio.to_thread(self._heard, [[stretch] for stretch in stretches], [self._live_words])
 
-    async def settled(self, turns: Sequence[Sequence[Stretch]]) -> list[Heard]:
-        return await asyncio.to_thread(self._heard, turns, [self._live_words, self._settled_words])
+    async def settled(self, turns: Sequence[EndedTurn]) -> list[Heard | None]:
+        clearest_last = [turn.clearest_last for turn in turns]
+        return await asyncio.to_thread(self._heard, clearest_last, [self._live_words, self._settled_words])
 
-    def forget(self, recording: str) -> None:
+    def forget(self, recording: RecordingId) -> None:
         self._diarizer.forget(recording)
 
     @torch.inference_mode()
     def _heard(
         self, turns: Sequence[Sequence[Stretch]], passes: Sequence[Callable[[Sequence[torch.Tensor]], list[str]]]
-    ) -> list[Heard]:
+    ) -> list[Heard | None]:
         sounds = [_as_loud(stretch.whole.samples) for turn in turns for stretch in turn]
         batches = [sounds[start : start + _AT_ONCE] for start in range(0, len(sounds), _AT_ONCE)]
         written = [[words for batch in batches for words in hear(batch)] for hear in passes]
@@ -98,9 +99,9 @@ class GpuListener:
         ends = list(itertools.accumulate(len(turn) for turn in turns))
         heard = []
         for start, end in zip([0, *ends], ends, strict=False):
-            hearings = tuple(words for each in written for words in each[start:end] if words)
             voice = torch.nn.functional.normalize(voices[start:end], dim=1).mean(dim=0)
-            heard.append(Heard(hearings, tuple(voice.tolist())))
+            hearings = (words for each in written for words in each[start:end])
+            heard.append(Heard.in_words(best_last=hearings, voiceprint=tuple(voice.tolist())))
         return heard
 
 
@@ -196,9 +197,9 @@ class _Diarizer:
             reach_back=-processor.audio_chunk_start(0),
         )
         self._view = _DiarizerView(processor, device)
-        self._memories: dict[str, Nemotron3DiarizationSpeakerCache] = {}
+        self._memories: dict[RecordingId, Nemotron3DiarizationSpeakerCache] = {}
 
-    def forget(self, recording: str) -> None:
+    def forget(self, recording: RecordingId) -> None:
         self._memories.pop(recording, None)
 
     @torch.inference_mode()

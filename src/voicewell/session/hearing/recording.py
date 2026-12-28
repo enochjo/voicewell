@@ -5,13 +5,14 @@ from typing import Self
 import torch
 
 from voicewell.session.hearing.ear import Clearness
-from voicewell.session.hearing.lining_up import Loudness, line_up
-from voicewell.session.hearing.listener import DiarizerStep, Piece, Streaming, Stretch
+from voicewell.session.hearing.lining_up import seconds_late
+from voicewell.session.hearing.listener import DiarizerStep, Piece, RecordingId, Streaming, Stretch
 from voicewell.session.hearing.sound import Sound
 from voicewell.session.hearing.turns import OVER_WITHIN_SECONDS, Talk, TurnsInARecording
 
+type TurnKey = tuple[RecordingId, int, int]
+
 PHONES_APART_SECONDS = 0.6
-_SAME_SPEECH = 0.5
 _AROUND_A_TURN_SECONDS = 0.2
 _KEEPS_UP_WITHIN_SECONDS = 1.5
 _TELLS_A_VOICE_SECONDS = 0.4
@@ -21,10 +22,14 @@ _KEPT_SECONDS = OVER_WITHIN_SECONDS + _KEEPS_UP_WITHIN_SECONDS + PHONES_APART_SE
 @dataclass(frozen=True)
 class Speech:
     recording: "Recording"
-    begun: Talk
+    talk: Talk
     since: float
     to: float
     alone: tuple[tuple[float, float], ...]
+
+    @property
+    def turn(self) -> TurnKey:
+        return self.recording.id, self.talk.speaker, self.talk.first
 
     @property
     def seconds(self) -> float:
@@ -40,22 +45,17 @@ class Speech:
 
 
 class Recording:
-    def __init__(self, name: str, rate: int, *, streaming: Streaming, starts_at: float) -> None:
-        self.name = name
+    def __init__(self, recording_id: RecordingId, rate: int, *, streaming: Streaming) -> None:
+        self.id = recording_id
         self.clearness = Clearness()
         self.left = False
         self._streaming = streaming
-        self._sound = Sound(rate, starts_at=starts_at)
-        self._loudness = Loudness()
+        self._sound = Sound(rate)
         self._turns = TurnsInARecording(streaming)
         self._next_frame = 0
 
     def arrived(self, samples: array[int], *, at: float) -> None:
-        before = self._sound.end
-        self._sound.add(samples, at=at)
-        new = self._sound.between(before, end=self._sound.end)
-        self.clearness.hear(new)
-        self._loudness.hear(new)
+        self.clearness.hear(self._sound.add(samples, at=at))
 
     def leave(self) -> None:
         self._sound.end_in_silence(self._streaming.closing_silence)
@@ -70,7 +70,7 @@ class Recording:
         if step.stop > self._sound.end:
             return None
         self._next_frame += self._streaming.frames_per_step
-        return DiarizerStep(self.name, self._sound.between(step.start, end=step.stop), frame, self._time(frame))
+        return DiarizerStep(self.id, self._sound.between(step.start, end=step.stop), frame, self._time(frame))
 
     def ended(self, step: DiarizerStep, chances: torch.Tensor) -> list[Speech]:
         return [self._speech(talk) for talk in self._turns.take(step.first_frame, chances)]
@@ -83,41 +83,35 @@ class Recording:
         return [self._speech(talk) for talk in self._turns.open]
 
     def loudness(self, said: Speech, *, around: float) -> torch.Tensor:
-        start, end = self._sound.place(said.since - around), self._sound.place(said.to + around)
-        return self._loudness.between(start, end=end)
+        return self._sound.loudness(said.since - around, to=said.to + around)
 
     def late(self, said: Speech) -> float | None:
-        lined_up = line_up(
+        return seconds_late(
             said.recording.loudness(said, around=0.0), within=self.loudness(said, around=PHONES_APART_SECONDS)
         )
-        return lined_up.seconds_late if lined_up.likeness >= _SAME_SPEECH else None
 
-    def stretch(self, said: Speech, turn: int) -> Stretch:
-        return self._stretch(said, turn, self._around(said))
+    def stretch(self, said: Speech) -> Stretch:
+        whole = self._around(said)
+        alone = tuple(whole.within(since, to=to) for since, to in said.alone)
+        tells = sum(piece.seconds for piece in alone) >= _TELLS_A_VOICE_SECONDS
+        return Stretch(self.id, whole, alone if tells else (whole,))
 
-    def also_heard(self, said: Speech, turn: int) -> Stretch | None:
+    def also_heard(self, said: Speech) -> Stretch | None:
         if (late := self.late(said)) is None:
             return None
         here = said.later_by(late)
-        whole = self._around(here)
-        return self._stretch(here, turn, whole) if whole.seconds >= said.seconds else None
+        return self.stretch(here) if self._around(here).seconds >= said.seconds else None
 
     def _around(self, said: Speech) -> Piece:
         return self._sound.heard(said.since - _AROUND_A_TURN_SECONDS, to=said.to + _AROUND_A_TURN_SECONDS)
-
-    def _stretch(self, said: Speech, turn: int, whole: Piece) -> Stretch:
-        alone = tuple(whole.within(since, to=to) for since, to in said.alone)
-        tells = sum(piece.seconds for piece in alone) >= _TELLS_A_VOICE_SECONDS
-        return Stretch(turn, self.name, whole, alone if tells else (whole,))
 
     @property
     def past(self) -> float:
         return self._time(min([self._next_frame, *(talk.first for talk in self._turns.unfinished)]))
 
     def forget_before(self, since: float) -> None:
-        self._loudness.forget_before(self._sound.place(since))
         needed = min(self.past, self._heard_until - _KEPT_SECONDS)
-        self._sound.forget_before(self._sound.place(needed - _AROUND_A_TURN_SECONDS))
+        self._sound.forget_before(needed - _AROUND_A_TURN_SECONDS, loudness_before=since - PHONES_APART_SECONDS)
 
     @property
     def _heard_until(self) -> float:
@@ -125,7 +119,7 @@ class Recording:
 
     def _speech(self, talk: Talk) -> Speech:
         alone = tuple((self._time(part.first), self._time(part.last)) for part in self._turns.alone(talk))
-        return Speech(self, replace(talk, last=talk.first), self._time(talk.first), self._time(talk.last), alone)
+        return Speech(self, talk, self._time(talk.first), self._time(talk.last), alone)
 
     def _time(self, frame: int) -> float:
         return self._sound.time(frame * self._streaming.frame_samples)

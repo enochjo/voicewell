@@ -7,6 +7,7 @@ from collections.abc import AsyncIterator, Awaitable, Callable
 from starlette.routing import BaseRoute, WebSocketRoute
 from starlette.websockets import WebSocket, WebSocketDisconnect, WebSocketDisconnected
 
+from voicewell.session.hearing.listener import RecordingId
 from voicewell.session.messages import (
     AUDIO_PATH,
     NOT_LET_IN,
@@ -26,9 +27,8 @@ log = logging.getLogger(__name__)
 
 
 class ArrivingRecording:
-    def __init__(self, number: int, tapped: TappedToRecord, websocket: WebSocket) -> None:
-        self.number = number
-        self.name = f"{tapped.audio_key} {number}"
+    def __init__(self, recording_id: RecordingId, tapped: TappedToRecord, websocket: WebSocket) -> None:
+        self.id = recording_id
         self.rate = tapped.rate
         self.at = tapped.at
         self._websocket = websocket
@@ -113,8 +113,8 @@ class _Doors:
         last = self._last_recordings[tapped.audio_key]
         if last is not None:
             last.followed_by(tapped)
-        recording = ArrivingRecording(1 if last is None else last.number + 1, tapped, websocket)
-        self._last_recordings[tapped.audio_key] = recording
+        recording_id = RecordingId(tapped.audio_key, 1 if last is None else last.id.number + 1)
+        recording = self._last_recordings[tapped.audio_key] = ArrivingRecording(recording_id, tapped, websocket)
         await self._record(recording)
 
 

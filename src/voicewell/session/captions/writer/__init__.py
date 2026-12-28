@@ -16,7 +16,8 @@ class Said:
 class ToWrite:
     language: str
     voice: int | None
-    hearings: tuple[str, ...]
+    best_hearing: str
+    other_hearings: tuple[str, ...]
     before: tuple[Said, ...]
 
 

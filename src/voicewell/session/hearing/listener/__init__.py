@@ -1,12 +1,18 @@
-from collections.abc import Sequence
+from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, replace
 from typing import Protocol, Self
 
 import torch
 
-__all__ = ["RATE", "DiarizerStep", "Heard", "Listener", "Piece", "Streaming", "Stretch"]
+__all__ = ["RATE", "DiarizerStep", "EndedTurn", "Heard", "Listener", "Piece", "RecordingId", "Streaming", "Stretch"]
 
 RATE = 16_000
+
+
+@dataclass(frozen=True)
+class RecordingId:
+    audio_key: str
+    number: int
 
 
 @dataclass(frozen=True)
@@ -31,7 +37,7 @@ class Streaming:
 
 @dataclass(frozen=True)
 class DiarizerStep:
-    recording: str
+    recording: RecordingId
     samples: torch.Tensor
     first_frame: int
     starts_at: float
@@ -53,8 +59,7 @@ class Piece:
 
 @dataclass(frozen=True)
 class Stretch:
-    turn: int
-    recording: str
+    recording: RecordingId
     whole: Piece
     alone: tuple[Piece, ...]
 
@@ -67,9 +72,29 @@ class Stretch:
 
 
 @dataclass(frozen=True)
+class EndedTurn:
+    turn: int
+    clearest: Stretch
+    others: tuple[Stretch, ...]
+
+    @property
+    def clearest_last(self) -> tuple[Stretch, ...]:
+        return (*self.others, self.clearest)
+
+
+@dataclass(frozen=True)
 class Heard:
-    hearings: tuple[str, ...]
+    best: str
+    others: tuple[str, ...]
     voiceprint: tuple[float, ...]
+
+    @classmethod
+    def in_words(cls, *, best_last: Iterable[str], voiceprint: tuple[float, ...]) -> Self | None:
+        match [words for words in best_last if words]:
+            case [*others, best]:
+                return cls(best, tuple(others), voiceprint)
+            case _:
+                return None
 
 
 class Listener(Protocol):
@@ -78,8 +103,8 @@ class Listener(Protocol):
 
     async def who_talks(self, steps: Sequence[DiarizerStep]) -> list[torch.Tensor]: ...
 
-    async def live(self, stretches: Sequence[Stretch]) -> list[Heard]: ...
+    async def live(self, stretches: Sequence[Stretch]) -> list[Heard | None]: ...
 
-    async def settled(self, turns: Sequence[Sequence[Stretch]]) -> list[Heard]: ...
+    async def settled(self, turns: Sequence[EndedTurn]) -> list[Heard | None]: ...
 
-    def forget(self, recording: str) -> None: ...
+    def forget(self, recording: RecordingId) -> None: ...

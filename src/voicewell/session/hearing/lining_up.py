@@ -1,5 +1,4 @@
 import math
-from dataclasses import dataclass
 
 import torch
 import torchaudio.functional
@@ -13,6 +12,7 @@ _LOWEST_HERTZ, _HIGHEST_HERTZ = 100.0, 7000.0
 _LOUDEST_DECIBELS = 20.0
 _QUIETEST = 1e-9
 _SILENCE = 10 * math.log10(_QUIETEST)
+_SAME_SPEECH = 0.5
 
 
 class Loudness:
@@ -49,19 +49,15 @@ class Loudness:
             self._kept_from = step
 
 
-@dataclass(frozen=True)
-class LinedUp:
-    seconds_late: float
-    likeness: float
-
-
-def line_up(said: torch.Tensor, *, within: torch.Tensor) -> LinedUp:
+def seconds_late(said: torch.Tensor, *, within: torch.Tensor) -> float | None:
     steps = said.shape[1]
     one, others = _shape(said[:, None]), _shape(within.unfold(1, steps, 1))
     sizes = (one.square().sum() * others.square().sum(dim=(0, 2))).sqrt()
     likeness = (one * others).sum(dim=(0, 2)) / sizes.clamp(min=1e-6)
     best = int(likeness.argmax())
-    return LinedUp((best - (within.shape[1] - steps) // 2) * _STEP / RATE, float(likeness[best]))
+    if likeness[best] < _SAME_SPEECH:
+        return None
+    return (best - (within.shape[1] - steps) // 2) * _STEP / RATE
 
 
 def _shape(loudness: torch.Tensor) -> torch.Tensor:

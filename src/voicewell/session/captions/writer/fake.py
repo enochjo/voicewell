@@ -24,7 +24,7 @@ class FakeWriter:
         if self.fails:
             return None
         self.used = self.used.and_more(_TOKENS_READ, output_tokens=_TOKENS_WRITTEN)
-        words = request.hearings[-1]
+        words = request.best_hearing
         return Written(
             words,
             words if _is_written_in(words, language=request.language) else f"[{request.language}] {words.upper()}",
