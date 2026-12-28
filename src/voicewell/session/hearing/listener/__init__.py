@@ -31,7 +31,7 @@ class Streaming:
 
 @dataclass(frozen=True)
 class DiarizerStep:
-    phone: str
+    recording: str
     samples: torch.Tensor
     first_frame: int
     starts_at: float
@@ -40,7 +40,7 @@ class DiarizerStep:
 @dataclass(frozen=True)
 class Stretch:
     turn: int
-    phone: str
+    recording: str
     samples: torch.Tensor
     alone: tuple[tuple[int, int], ...]
     starts_at: float
@@ -66,4 +66,4 @@ class Listener(Protocol):
 
     async def settled(self, turns: Sequence[Sequence[Stretch]]) -> list[Heard]: ...
 
-    def forget(self, phone: str) -> None: ...
+    def forget(self, recording: str) -> None: ...

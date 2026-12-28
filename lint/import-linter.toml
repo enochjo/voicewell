@@ -55,6 +55,13 @@ exhaustive = true
 layers = ["main", "phones | group_voices | hearing", "voices", "config"]
 
 [[tool.importlinter.contracts]]
+name = "Hearing a session imports one way"
+type = "layers"
+containers = ["voicewell.session.hearing"]
+exhaustive = true
+layers = ["same_speech", "recording", "ear | lining_up | sound | turns", "listener"]
+
+[[tool.importlinter.contracts]]
 name = "What is shared imports one way"
 type = "layers"
 containers = ["voicewell.shared"]

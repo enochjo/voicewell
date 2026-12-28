@@ -171,8 +171,8 @@ class _Noting:
     def streaming(self) -> Streaming:
         return self._listener.streaming
 
-    def forget(self, phone: str) -> None:
-        self._listener.forget(phone)
+    def forget(self, recording: str) -> None:
+        self._listener.forget(recording)
 
     async def who_talks(self, steps: Sequence[DiarizerStep]) -> list[torch.Tensor]:
         return await self._listener.who_talks(steps)

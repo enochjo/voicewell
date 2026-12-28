@@ -83,8 +83,8 @@ class GpuListener:
     async def settled(self, turns: Sequence[Sequence[Stretch]]) -> list[Heard]:
         return await asyncio.to_thread(self._heard, turns, [self._live_words, self._settled_words])
 
-    def forget(self, phone: str) -> None:
-        self._diarizer.forget(phone)
+    def forget(self, recording: str) -> None:
+        self._diarizer.forget(recording)
 
     @torch.inference_mode()
     def _heard(
@@ -198,13 +198,14 @@ class _Diarizer:
         self._view = _DiarizerView(processor, device)
         self._memories: dict[str, Nemotron3DiarizationSpeakerCache] = {}
 
-    def forget(self, phone: str) -> None:
-        self._memories.pop(phone, None)
+    def forget(self, recording: str) -> None:
+        self._memories.pop(recording, None)
 
     @torch.inference_mode()
     def __call__(self, steps: Sequence[DiarizerStep]) -> list[torch.Tensor]:
         memories = [
-            self._memories.setdefault(step.phone, Nemotron3DiarizationSpeakerCache(self._remembering)) for step in steps
+            self._memories.setdefault(step.recording, Nemotron3DiarizationSpeakerCache(self._remembering))
+            for step in steps
         ]
         batch = _after_what_is_remembered(
             self._model.model.audio_tower.embedder(self._view(self._view.rows(steps))), memories

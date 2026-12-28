@@ -14,7 +14,7 @@ class Talk:
     last: int
 
 
-class TurnsOnAPhone:
+class TurnsInARecording:
     def __init__(self, entries: TurnEntries, streaming: Streaming) -> None:
         self._entries = entries
         self._streaming = streaming

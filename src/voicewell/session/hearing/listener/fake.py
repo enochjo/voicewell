@@ -32,19 +32,19 @@ class Said:
     def end(self) -> float:
         return self.at + len(self.words.split()) * _WORD_SECONDS
 
-    def loudness(self, phone: str) -> float:
-        return self.heard_by.get(phone, 0) if isinstance(self.heard_by, Mapping) else self.heard_by
+    def loudness(self, recording: str) -> float:
+        return self.heard_by.get(recording, 0) if isinstance(self.heard_by, Mapping) else self.heard_by
 
 
 def sound_at(
-    script: Sequence[Said], phone: str, background: float = 0.0
+    script: Sequence[Said], recording: str, background: float = 0.0
 ) -> Callable[[int, npt.NDArray[np.float64]], npt.NDArray[np.int16]]:
 
     def hears(_first: int, at: npt.NDArray[np.float64]) -> npt.NDArray[np.int16]:
         times = torch.from_numpy(at)
-        sound = background * _voice(f"the hiss of Phone {phone}", times)
+        sound = background * _voice(f"the hiss of Phone {recording}", times)
         for said in script:
-            if loudness := said.loudness(phone):
+            if loudness := said.loudness(recording):
                 talking = (times >= said.at) & (times < said.end)
                 sound += talking * loudness * _voice(f"{said.speaker} {said.words}", times - said.at)
         return (sound * 32767).round().short().numpy()
@@ -93,7 +93,7 @@ class FakeListener:
         self._fails_from = fails_from
         self.settled_through: list[Stretch] = []
 
-    def forget(self, phone: str) -> None:
+    def forget(self, recording: str) -> None:
         pass
 
     async def who_talks(self, steps: Sequence[DiarizerStep]) -> list[torch.Tensor]:
@@ -114,14 +114,14 @@ class FakeListener:
             settled.append(Heard(hearings, self._voiceprint(turn[-1])))
         return settled
 
-    def _lines(self, phone: str) -> list[Said]:
-        return [said for said in self._script if said.loudness(phone)]
+    def _lines(self, recording: str) -> list[Said]:
+        return [said for said in self._script if said.loudness(recording)]
 
     def _chances(self, step: DiarizerStep) -> torch.Tensor:
         frame_seconds = self.streaming.seconds(1)
         frames = step.starts_at + torch.arange(self.streaming.frames_per_step, dtype=torch.float64) * frame_seconds
         chances = torch.zeros(len(frames), _REAL_SPEAKERS)
-        lines = self._lines(step.phone)
+        lines = self._lines(step.recording)
         speakers = list(dict.fromkeys(said.speaker for said in lines))
         for said in lines:
             chances[(frames >= said.at) & (frames < said.end), speakers.index(said.speaker)] = 1.0
@@ -129,20 +129,20 @@ class FakeListener:
 
     def _voiceprint(self, stretch: Stretch) -> tuple[float, ...]:
         talked: dict[str, float] = {}
-        for said in self._lines(stretch.phone):
+        for said in self._lines(stretch.recording):
             for start, end in stretch.alone:
                 since, to = stretch.starts_at + start / RATE, stretch.starts_at + end / RATE
                 within = max(0.0, min(to, said.end) - max(since, said.at))
-                talked[said.speaker] = talked.get(said.speaker, 0.0) + within * said.loudness(stretch.phone)
+                talked[said.speaker] = talked.get(said.speaker, 0.0) + within * said.loudness(stretch.recording)
         speaker = max(talked, key=talked.__getitem__)
-        own = f"{stretch.phone} {speaker} {stretch.starts_at} {len(stretch.samples)}"
+        own = f"{stretch.recording} {speaker} {stretch.starts_at} {len(stretch.samples)}"
         ways = _way(speaker, _PERSON_SHARE), _way(own, _STRETCH_SHARE)
         return (math.sqrt(_EVERYONE_SHARE), *torch.cat(ways).tolist())
 
     def _words(self, stretch: Stretch) -> str:
         words = [
             (said.at + number * _WORD_SECONDS, word)
-            for said in self._lines(stretch.phone)
+            for said in self._lines(stretch.recording)
             for number, word in enumerate(said.words.split())
         ]
         return " ".join(word for start, word in sorted(words) if self._sounds(stretch, start))

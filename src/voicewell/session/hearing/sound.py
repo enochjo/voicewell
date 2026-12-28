@@ -8,11 +8,11 @@ from voicewell.session.hearing.listener import RATE
 
 
 class Sound:
-    def __init__(self, rate: int) -> None:
+    def __init__(self, rate: int, *, starts_at: float) -> None:
         self._converter = _Converter(rate)
         self._kept = torch.zeros(0)
         self._kept_from = 0
-        self._starts_at = math.inf
+        self._starts_at = starts_at
 
     @property
     def end(self) -> int:
@@ -24,8 +24,6 @@ class Sound:
         self._starts_at = min(self._starts_at, at - self.end / RATE)
 
     def end_in_silence(self, samples: int) -> None:
-        if not self.end:
-            return
         self._append(self._converter.rest())
         self._append(torch.zeros(samples))
 
