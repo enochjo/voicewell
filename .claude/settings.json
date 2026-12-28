@@ -1,39 +1,49 @@
 {
-  "hooks": {
-    "PreToolUse": [
-      {
-        "matcher": "Bash",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "uv run --project \"$CLAUDE_PROJECT_DIR\" --frozen --quiet python \"$CLAUDE_PROJECT_DIR\"/scripts/pictures_shown.py"
-          }
-        ]
-      },
-      {
-        "matcher": "Agent",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "[ \"$(uname)\" != Darwin ] || ! grep -Eq '\"isolation\": ?\"remote\"' || { echo 'isolation \"remote\" has run agents on this same computer without saying so. For the cloud, run scripts/cloud <brief file>. For a separate checkout here, use isolation \"worktree\". Remove this hook once \"remote\" runs in the cloud.' >&2; exit 2; }"
-          },
-          {
-            "type": "command",
-            "command": "[ \"$(uname)\" != Darwin ] || { asked=$(cat); ! printf '%s' \"$asked\" | grep -Eq '\"isolation\": ?\"worktree\"' || printf '%s' \"$asked\" | grep -Eq 'Needs this Mac: ?[^ <\"\\\\]'; } || { echo 'Work that gets its own checkout belongs in the cloud unless it needs this Mac. Push the branch it starts from, then run scripts/cloud <brief file> in the background. If it needs the simulated iPhone, or files kept only here, add a line to its prompt: Needs this Mac: <what it needs>' >&2; exit 2; }"
-          }
-        ]
-      }
+  "permissions": {
+    "deny": [
+      "mcp__claude-artifacts",
+      "mcp__Claude_Docs",
+      "mcp__Claude_Fleets",
+      "mcp__Claude_Data",
+      "mcp__Meetings",
+      "mcp__claude-in-chrome_*",
+      "ShowOnboardingRolePicker",
+      "ShareOnboardingGuide",
+      "SuggestSkills",
+      "SuggestPluginInstall",
+      "SuggestConnectors",
+      "SearchPlugins",
+      "SearchSkills",
+      "SearchMcpRegistry",
+      "ListSkills",
+      "ListPlugins",
+      "ListConnectors",
+      "SavePlugin",
+      "PublishPlugin",
+      "EnterPlanMode",
+      "ExitPlanMode",
+      "ListAgents",
+      "ReportFindings",
+      "MarkChapter",
+      "NotebookEdit",
+      "DesignSync",
+      "RemoteTrigger"
     ]
   },
-  "permissions": {
-    "allow": [
-      "Bash(scripts/bench)",
-      "Bash(scripts/bench:*)",
-      "Bash(./scripts/bench)",
-      "Bash(./scripts/bench:*)",
-      "Bash(uv run bench:*)",
-      "Bash(uv run --locked bench:*)"
-    ],
-    "deny": []
+  "skillOverrides": {
+    "design-sheet": "user-invocable-only",
+    "design-sync": "off",
+    "code-review": "off",
+    "simplify": "off",
+    "security-review": "off",
+    "run": "off",
+    "init": "off",
+    "claude-api": "off",
+    "dataviz": "off",
+    "plugin-authoring": "off",
+    "update-config": "off",
+    "keybindings-help": "off",
+    "fewer-permission-prompts": "off",
+    "session-start-hook": "off"
   }
 }
