@@ -5,10 +5,10 @@ from voicewell.session.hearing.listener.fake import Said, sound_at
 from voicewell.session.phones.messages import EndSession, NameVoice, VoicesNotRead
 from voicewell.shared.desk_link import EnrolledVoice
 from voicewell.shared.desk_link.fake import FakeFrontDesk
+from voicewell.test_session.desk import Desk
 from voicewell.test_session.played_table import Phone, Table
 from voicewell.test_session.playing import (
     ROOM,
-    Desk,
     a_guest,
     a_session,
     all_words,

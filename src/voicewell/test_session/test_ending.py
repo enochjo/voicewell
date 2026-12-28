@@ -6,10 +6,10 @@ from voicewell.shared.desk_link import (
     Orders,
 )
 from voicewell.shared.desk_link.fake import FakeFrontDesk
+from voicewell.test_session.desk import Desk
 from voicewell.test_session.playing import (
     MINUTE,
     ROOM,
-    Desk,
     a_guest,
     a_session,
     ann_heard_by_the_host,
