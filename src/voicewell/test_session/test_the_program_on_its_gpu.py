@@ -38,9 +38,9 @@ class TestTheProgramOnItsGpu:
         async with the_program(desk) as program:
             address, order = program.address, program.order
 
-            assert await refused_with(address, TEXT_PATH, Arrived("a key of another session")) == NOT_LET_IN
+            assert await refused_with(address, path=TEXT_PATH, first=Arrived("a key of another session")) == NOT_LET_IN
             tapped = TappedToRecord("an audio key of another session", MIC_RATE, 0.0)
-            assert await refused_with(address, AUDIO_PATH, tapped) == NOT_LET_IN
+            assert await refused_with(address, path=AUDIO_PATH, first=tapped) == NOT_LET_IN
 
             async with (
                 arrives(address, key=order.host_key, language="eng_Latn", headers={}) as host,
@@ -95,7 +95,7 @@ async def a_free_port() -> int:
         return port
 
 
-async def refused_with(address: str, path: str, first: Arrived | TappedToRecord) -> int:
+async def refused_with(address: str, *, path: str, first: Arrived | TappedToRecord) -> int:
     async with websockets.connect(address.replace("http", "ws", 1) + path) as stranger:
         await stranger.send(written(first))
         with pytest.raises(websockets.ConnectionClosed) as refused:
