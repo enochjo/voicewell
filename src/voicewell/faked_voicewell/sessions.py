@@ -57,7 +57,7 @@ async def _as_its_host(playing: _Playing) -> Phone:
         await iphone.sees(_MORNING)
         await guests_phone.reads(_MORNING_IN_KOREAN)
     voicewell.says("Bob", words=_HERE)
-    await iphone.sees(_HERE)
+    await iphone.sees("Voice 2")
     await playing.pictures("host-4-talking")
     async with guest.joins(key, language=KOREAN) as guests_phone:
         await guests_phone.reads(_MORNING_IN_KOREAN)
