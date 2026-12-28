@@ -23,8 +23,9 @@ class TestTellingVoicesApart:
                 assert [voice for voice, _words in who_said(phone)] == ["Voice 1", "Voice 2"]
 
             await session.play_for(9)
+            late = await a_guest(session, name="third")
 
-            for phone in (host, guest):
+            for phone in (host, guest, late):
                 assert len(phone.screen.bubbles) == len(BOBS_COLD_CLEARS)
                 assert len({bubble.voice for bubble in phone.screen.bubbles}) == 1
 
