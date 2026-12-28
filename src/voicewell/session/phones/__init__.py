@@ -1,9 +1,9 @@
 import asyncio
 from collections.abc import Callable, Iterable
-from datetime import datetime, timedelta
+from datetime import timedelta
 from typing import Protocol
 
-from voicewell.session.phones.captions import Captions, Show, Turn
+from voicewell.session.phones.captions import Captions, Turn
 from voicewell.session.phones.messages import (
     Bubble,
     BubbleGone,
@@ -24,13 +24,11 @@ from voicewell.session.phones.messages import (
 from voicewell.session.voices import VoicesChanged
 from voicewell.shared.clock import Clock
 from voicewell.shared.desk_link import SessionOrder
-from voicewell.shared.languages import READABLE
+from voicewell.shared.languages import SPEAKABLE
 
 __all__ = ["Phones"]
 
 _ENDS_LEFT_EMPTY = timedelta(minutes=5)
-
-_READ_ON_FOR = timedelta(minutes=1)
 
 
 class Phone(Protocol):
@@ -45,12 +43,8 @@ class Phone(Protocol):
 class _Here:
     def __init__(self, phone: Phone, *, hosts: bool) -> None:
         self.hosts = hosts
-        self.reads_in: str | None = None
         self._phone = phone
         self._passed_over: frozenset[int] = frozenset()
-
-    def choose(self, language: str) -> None:
-        self.reads_in = language
 
     def pass_over(self, bubbles: Iterable[Bubble]) -> None:
         self._passed_over = frozenset(bubble.id for bubble in bubbles)
@@ -69,21 +63,18 @@ class Phones:
     def __init__(
         self,
         order: SessionOrder,
-        may_hear: frozenset[str],
+        captions: Captions,
         clock: Clock,
         *,
-        captions_shown_to: Callable[[Show], Captions],
         asked: Callable[[NameVoice | EndSession], None],
     ) -> None:
         self._order = order
-        self._may_hear = may_hear
         self._clock = clock
         self._asked = asked
-        self._captions = captions_shown_to(self._show)
+        self._captions = captions
         self._here: dict[Phone, _Here] = {}
         self._names: dict[int, str] = {}
         self._emptied_at = clock.now()
-        self._read_on_until: dict[str, datetime] = {}
         self._voices_read: asyncio.Future[bool] = asyncio.get_running_loop().create_future()
         self._credits_low = False
         self._ended = False
@@ -121,12 +112,11 @@ class Phones:
                     self._asked(message)
 
     def left(self, phone: Phone) -> None:
-        spoke = self._here.pop(phone).reads_in
+        here = self._here.pop(phone)
         self._emptied_at = self._clock.now()
-        if spoke is not None:
-            self._read_on_until[spoke] = self._emptied_at + _READ_ON_FOR
-        self._tell_languages(phone, "left", spoke)
-        self._follow_languages()
+        read_in = self._captions.language_of(here)
+        self._captions.left_by(here)
+        self._tell_languages(phone, "left", read_in)
 
     async def left_empty(self) -> None:
         while True:
@@ -137,7 +127,6 @@ class Phones:
             await self._clock.sleep(left.total_seconds())
 
     def heard(self, turn: Turn) -> None:
-        self._follow_languages()
         self._captions.heard(turn)
 
     def heard_nothing(self, turn: int) -> None:
@@ -165,7 +154,6 @@ class Phones:
     def say_ended(self) -> None:
         self._ended = True
         self._captions.end()
-        self._follow_languages()
         self._tell_everyone(SessionEnded())
 
     async def told_all(self) -> None:
@@ -174,37 +162,18 @@ class Phones:
 
     def _chose(self, phone: Phone, language: str) -> None:
         here = self._here[phone]
-        before = here.reads_in
-        here.choose(language)
-        self._follow_languages()
+        before = self._captions.language_of(here)
+        shown = self._captions.read_by(here, language)
         if before is None:
-            for bubble in self._captions.shown_in(language):
+            for bubble in shown:
                 phone.tell(bubble)
         elif before != language:
-            here.pass_over(bubble for bubble in self._captions.shown_in(language) if not bubble.speaking)
+            here.pass_over(bubble for bubble in shown if not bubble.speaking)
         self._tell_languages(phone, "joined" if before is None else "changed", language)
 
-    def _follow_languages(self) -> None:
-        self._captions.languages_are(self._read_now(), kept=frozenset(self._read_on_until))
-
-    def _read_now(self) -> frozenset[str]:
-        if self._ended:
-            return frozenset()
-        now = self._clock.now()
-        just_left = {language for language, until in self._read_on_until.items() if now < until}
-        return self._read_here() | just_left
-
-    def _read_here(self) -> frozenset[str]:
-        return frozenset(here.reads_in for here in self._here.values() if here.reads_in is not None)
-
-    def _show(self, language: str, told: Bubble | BubbleGone) -> None:
-        for here in self._here.values():
-            if here.reads_in == language:
-                here.show(told)
-
     def _tell_languages(self, changed: Phone, change: SessionChange, language: str | None) -> None:
-        spoken = self._read_here() & self._may_hear
-        in_order = tuple(code for code in READABLE if code in spoken)
+        read = {self._captions.language_of(here) for here in self._here.values()}
+        in_order = tuple(code for code in SPEAKABLE if code in read)
         for phone in self._here:
             phone.tell(SessionLanguages(in_order, len(self._here), change, language, phone is changed))
 
