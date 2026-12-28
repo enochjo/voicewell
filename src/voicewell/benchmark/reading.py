@@ -4,7 +4,19 @@ from collections import Counter
 from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass
 
-from voicewell.benchmark import EVERY_FACT, GIST, Caption, Line, Played, Read, Reading, ShownIn, Spoken, Stopped
+from voicewell.benchmark import (
+    EVERY_FACT,
+    GIST,
+    NEITHER,
+    Caption,
+    Line,
+    Played,
+    Read,
+    Reading,
+    ShownIn,
+    Spoken,
+    Stopped,
+)
 from voicewell.shared.anthropic import Anthropic, form
 from voicewell.shared.languages import LANGUAGES
 
@@ -13,14 +25,14 @@ __all__ = ["read"]
 _FRESH_READER = """You read only {language}. Below is everything your phone showed you while people talked in one \
 room: numbered lines, each with who said it. For every line, give the number of the Voice you believe said it, and \
 retell in English what that person said, as literally as you understood it. If a line makes no sense to you, say so."""
-_JUDGE = """You judge strictly and fairly whether someone who read live captions of a conversation understood what \
+_JUDGE = f"""You judge strictly and fairly whether someone who read live captions of a conversation understood what \
 was said. "said" is every turn that was truly said. "retold" is every line they read, as they understood it, having \
 seen only the captions. Each has the second it began. For every turn give:
 - lines: the numbers of all the lines that retell the turn or a part of it, even badly. One line may hold several \
 turns, one turn may be spread over several lines, and a line may hold nothing anyone said.
 - why: the reason for your grade, in a few words.
-- grade: 2 if those lines have the point and every fact that matters, 1 if they have the gist with a fact wrong or \
-missing, 0 if they are wrong or nonsense, or there are none."""
+- grade: {EVERY_FACT} if those lines have the point and every fact that matters, {GIST} if they have the gist with a fact wrong or \
+missing, {NEITHER} if they are wrong or nonsense, or there are none."""
 _MOST_TOKENS = 32_000
 _BESIDE_SECONDS = 1.0
 _ASKS = 3
@@ -62,7 +74,7 @@ _GRADE = _Question(
         turn={"type": "integer"},
         lines={"type": "array", "items": {"type": "integer"}},
         why={"type": "string"},
-        grade={"type": "integer", "enum": [0, GIST, EVERY_FACT]},
+        grade={"type": "integer", "enum": [NEITHER, GIST, EVERY_FACT]},
     ),
     thinks=True,
 )
@@ -101,7 +113,7 @@ async def _read_in(haiku: Anthropic, played: Played, shown: ShownIn) -> list[Rea
                 lines[number].credited_to == said.person and heard_in[number] == {said.person}
                 for number in holding[turn]
             ),
-            grade=judged[turn].grade if holding[turn] else 0,
+            grade=judged[turn].grade if holding[turn] else NEITHER,
             why=judged[turn].why,
         )
         for turn, said in enumerate(spoken)
