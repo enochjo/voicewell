@@ -4,7 +4,7 @@
 
 ## Against main
 
-Both played the same recordings in real time through their own real session, with their own shipped models and Config, three times each, on 28 December 2026. `main` was at `7e56830f`; this was at `fe7c0725` twice and `35f5f268` once. The same readers scored both without being told which was which. This mostly had the slower cards, so its seconds are, if anything, too high.
+Both played the same recordings in real time through their own real session, with their own shipped models and settings, three times each, on 28 December 2026. `main` was at `7e56830f`; this was at `fe7c0725` twice and `35f5f268` once. The same readers scored both without being told which was which. This mostly had the slower cards, so its seconds are, if anything, too high.
 
 | Rooms | Turns | | Both right | Every fact | Right person | Seconds, median |
 |---|---|---|---|---|---|---|
