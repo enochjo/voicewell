@@ -91,7 +91,7 @@ export const CORRECTED_SHOWN_FOR_SECONDS = 2;
 function afterSaidBy(place: PlaceOf<"in_session">, { voice, bubbles: said }: SaidBy): Step {
   const { bubbles, corrections, justCorrected } = place.conversation;
   const correction = corrections + 1;
-  const moved = bubbles.filter((bubble) => said.includes(bubble.id) && bubble.voice !== voice);
+  const moved = bubbles.filter((bubble) => said.includes(bubble.id) && bubble.voice !== null && bubble.voice !== voice);
   return {
     place: changed(place, () => ({
       bubbles: bubbles.map((bubble) => (said.includes(bubble.id) ? { ...bubble, voice } : bubble)),

@@ -44,7 +44,7 @@ class Session:
         self._hearing = Hearing(outside.listener, outside.clock, config.turns, take=self._heard)
 
         captions = Captions(outside.writer, outside.clock, config.captions, who_said=self._voices.who_said)
-        self._phones = Phones(order, captions, outside.clock, asked=self._asked)
+        self._phones = Phones(order, captions, outside.clock, asked=self._asked, names=lambda: self._voices.names)
         self.routes: list[BaseRoute] = phone_connections(self._phones, self._hearing.record)
 
     async def run(self) -> None:

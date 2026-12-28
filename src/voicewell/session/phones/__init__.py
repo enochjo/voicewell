@@ -1,5 +1,5 @@
 import asyncio
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Mapping
 from datetime import timedelta
 from typing import Protocol
 
@@ -67,13 +67,14 @@ class Phones:
         clock: Clock,
         *,
         asked: Callable[[NameVoice | EndSession], None],
+        names: Callable[[], Mapping[int, str]],
     ) -> None:
+        self._names = names
         self._order = order
         self._clock = clock
         self._asked = asked
         self._captions = captions
         self._here: dict[Phone, _Here] = {}
-        self._names: dict[int, str] = {}
         self._emptied_at = clock.now()
         self._voices_read: asyncio.Future[bool] = asyncio.get_running_loop().create_future()
         self._credits_low = False
@@ -92,7 +93,7 @@ class Phones:
             phone.tell(HostsCredits(self._credits_low))
             if not voices_read:
                 phone.tell(VoicesNotRead())
-        for voice, name in self._names.items():
+        for voice, name in self._names().items():
             phone.tell(VoiceNamed(voice, name))
         self._here[phone] = here
         self._tell_languages(phone, "joined", None)
@@ -134,7 +135,6 @@ class Phones:
 
     def follow(self, change: VoicesChanged) -> None:
         for voice, name in change.names.items():
-            self._names[voice] = name
             self._tell_everyone(VoiceNamed(voice, name))
         for speaker in dict.fromkeys(change.moved.values()):
             self._tell_everyone(SaidBy(speaker, tuple(turn for turn, now in change.moved.items() if now == speaker)))
