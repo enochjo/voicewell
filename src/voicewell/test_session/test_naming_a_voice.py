@@ -241,6 +241,24 @@ class TestNamingAVoice:
         assert front_desk.voices_kept == kept
 
     @played
+    async def test_a_voice_renamed_elsewhere_to_the_name_of_another_leaves_both_people_remembered(self) -> None:
+        front_desk = FakeFrontDesk()
+        for person in ("Ann", "Bob"):
+            front_desk.voices_kept |= (await remembering_as_ann(person)).voices_kept
+        ann, bob = front_desk.voices_kept.values()
+        front_desk.voices_kept[bob.id] = EnrolledVoice(bob.id, "Bob", bob.voiceprint)
+        script = [Said("Bob", 3.0, "good morning to you all", ROOM)]
+        async with a_session(script, front_desk=front_desk) as session:
+            host = await the_host(session)
+            await session.play_for(1)
+            front_desk.voices_kept[bob.id] = EnrolledVoice(bob.id, "Ann", bob.voiceprint)
+            await taps(host, sound_at(script, "host"))
+            await session.play_for(10)
+
+            assert who_said(host) == [("Ann", "good morning to you all")]
+            assert front_desk.voices_kept.keys() == {ann.id, bob.id}
+
+    @played
     async def test_when_the_groups_voices_cant_be_read_the_host_alone_is_told_and_nothing_it_remembers_is_changed(
         self,
     ) -> None:

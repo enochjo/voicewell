@@ -10,7 +10,7 @@ import numpy.typing as npt
 from voicewell.session.config import VoiceEntries
 from voicewell.shared.desk_link import EnrolledVoice, VoiceId
 
-__all__ = ["Merged", "Voices", "VoicesChanged"]
+__all__ = ["Merged", "Voices", "VoicesChanged", "likeness"]
 
 _SEEDED_SECONDS = 10.0
 
@@ -66,7 +66,7 @@ class _Refreshes(enum.Enum):
 class _Name:
     text: str
     refreshes: _Refreshes
-    kept_as: str | None
+    kept_as: VoiceId | None
 
 
 class Voices:
@@ -75,22 +75,20 @@ class Voices:
         self._tell = tell
         self._sounds: dict[int, _Sound] = {}
         self._names: dict[int, _Name] = {}
-        self._enrolled: dict[str, EnrolledVoice] = {}
-        self._kept: dict[str, EnrolledVoice] = {}
+        self._starts: dict[VoiceId, _Vector] = {}
+        self._kept: dict[VoiceId, EnrolledVoice] = {}
         self._given: dict[VoiceId, EnrolledVoice] = {}
         self._told: Mapping[int, str] = {}
         self._merged: list[Merged] = []
         self._made = 0
 
     def enroll(self, voices: Sequence[EnrolledVoice]) -> None:
-        self._enrolled = {_compared(voice.name): voice for voice in voices}
-        self._kept = dict(self._enrolled)
-        self._given = {voice.id: voice for voice in self._kept.values()}
+        self._kept = {voice.id: voice for voice in voices}
+        self._given = dict(self._kept)
         for voice in voices:
-            seed = _SEEDED_SECONDS * _direction(np.array(voice.voiceprint))
-            self._names[self._new(_Sound(seed, np.zeros_like(seed), 0.0))] = _Name(
-                voice.name, _Refreshes.IF_ALIKE, _compared(voice.name)
-            )
+            start = self._starts[voice.id] = _direction(np.array(voice.voiceprint))
+            sound = _Sound(_SEEDED_SECONDS * start, np.zeros_like(start), 0.0)
+            self._names[self._new(sound)] = _Name(voice.name, _Refreshes.IF_ALIKE, voice.id)
         self._tell_changes()
 
     def _new(self, sound: _Sound) -> int:
@@ -147,20 +145,32 @@ class Voices:
             if other != voice:
                 voice = self._join(voice, other)
         kept_as = self._names[voice].kept_as if voice in self._names else None
-        if not remember:
+        if remember:
+            self._names[voice] = _Name(name.strip(), _Refreshes.ALWAYS, self._kept_under(name.strip(), kept_as))
+        else:
             self._names[voice] = _Name(name.strip(), _Refreshes.NEVER, kept_as)
-            return
-        if kept_as is not None and kept_as != _compared(name) and (renamed := self._kept.pop(kept_as, None)):
-            self._kept.setdefault(_compared(name), replace(renamed, name=name.strip()))
-            if (given := self._enrolled.pop(kept_as, None)) is not None:
-                self._enrolled.setdefault(_compared(name), replace(given, name=name.strip()))
-        self._names[voice] = _Name(name.strip(), _Refreshes.ALWAYS, _compared(name))
+
+    def _kept_under(self, name: str, kept_as: VoiceId | None) -> VoiceId:
+        named = [voice.id for voice in self._kept.values() if _compared(voice.name) == _compared(name)]
+        if kept_as in self._kept and (kept_as in named or not named):
+            self._kept[kept_as] = replace(self._kept[kept_as], name=name)
+            return kept_as
+        into = named[0] if named else VoiceId(uuid.uuid4().hex)
+        if kept_as in self._kept:
+            del self._kept[kept_as]
+            if kept_as in self._starts:
+                self._starts.setdefault(into, self._starts.pop(kept_as))
+        return into
 
     def _was_mistaken(self, voice: int, name: str) -> bool:
         sound, given = self._sounds[voice], self._names[voice]
-        likeness = float(_direction(sound.enrolled) @ _direction(sound.heard))
         is_another = given.kept_as is not None and _compared(name) != _compared(given.text)
-        return is_another and sound.seconds > 0 and bool(sound.enrolled.any()) and likeness < self._entries.one_person
+        return (
+            is_another
+            and sound.seconds > 0
+            and bool(sound.enrolled.any())
+            and likeness(sound.enrolled, sound.heard) < self._entries.one_person
+        )
 
     def _give_back(self, voice: int) -> None:
         sound, nothing = self._sounds[voice], np.zeros_like(self._sounds[voice].heard)
@@ -172,33 +182,31 @@ class Voices:
             self._given.pop(voice_id, None)
         else:
             self._given[voice_id] = voice
-        was = next((name for name, kept in self._kept.items() if kept.id == voice_id), None)
-        if was is not None and voice is None:
-            self._forget(was)
-        elif was is not None and voice is not None:
-            self._change(was, voice)
+        if voice_id in self._kept:
+            if voice is None:
+                self._forget(voice_id)
+            else:
+                self._change(voice)
         self._tell_changes()
 
-    def _forget(self, kept_as: str) -> None:
+    def _forget(self, kept_as: VoiceId) -> None:
         del self._kept[kept_as]
-        self._enrolled.pop(kept_as, None)
+        self._starts.pop(kept_as, None)
         for number in self._holding(kept_as):
             if self._sounds[number].seconds:
                 self._names[number] = replace(self._names[number], refreshes=_Refreshes.NEVER, kept_as=None)
             else:
                 del self._sounds[number], self._names[number]
 
-    def _change(self, kept_as: str, voice: EnrolledVoice) -> None:
-        del self._kept[kept_as]
-        self._kept[_compared(voice.name)] = voice
-        if self._enrolled.pop(kept_as, None) is not None:
-            self._enrolled[_compared(voice.name)] = voice
-        for number in self._holding(kept_as):
-            name = self._names[number]
-            text = voice.name if _compared(name.text) == kept_as else name.text
-            self._names[number] = replace(name, text=text, kept_as=_compared(voice.name))
+    def _change(self, voice: EnrolledVoice) -> None:
+        was, self._kept[voice.id] = self._kept[voice.id], voice
+        if voice.id in self._starts:
+            self._starts[voice.id] = _direction(np.array(voice.voiceprint))
+        for number in self._holding(voice.id):
+            if _compared(self._names[number].text) == _compared(was.name):
+                self._names[number] = replace(self._names[number], text=voice.name)
 
-    def _holding(self, kept_as: str) -> list[int]:
+    def _holding(self, kept_as: VoiceId) -> list[int]:
         return [number for number, name in self._names.items() if name.kept_as == kept_as]
 
     def _tell_changes(self) -> None:
@@ -206,7 +214,7 @@ class Voices:
         names = {voice: name.text for voice, name in self._names.items()}
         told, self._told = self._told, names
         merged, self._merged = self._merged, []
-        given, self._given = self._given, {voice.id: voice for voice in self._kept.values()}
+        given, self._given = self._given, dict(self._kept)
         self._tell(
             VoicesChanged(
                 {voice: name for voice, name in names.items() if told.get(voice) != name},
@@ -219,19 +227,15 @@ class Voices:
     def _refresh(self) -> None:
         for voice, name in self._names.items():
             sound = self._sounds[voice]
-            if not sound.seconds or name.refreshes is _Refreshes.NEVER:
+            if not sound.seconds or name.kept_as is None or name.refreshes is _Refreshes.NEVER:
                 continue
-            heard = _direction(sound.heard)
-            given = self._enrolled.get(_compared(name.text))
-            start = None if given is None else _direction(np.array(given.voiceprint))
+            start, heard = self._starts.get(name.kept_as), _direction(sound.heard)
             if name.refreshes is _Refreshes.IF_ALIKE and (
-                start is None or float(heard @ start) < self._entries.one_person
+                start is None or likeness(heard, start) < self._entries.one_person
             ):
                 continue
-            kept = self._kept.get(_compared(name.text))
-            voice_id = VoiceId(uuid.uuid4().hex) if kept is None else kept.id
             refreshed = heard if start is None else (start + heard) / 2
-            self._kept[_compared(name.text)] = EnrolledVoice(voice_id, name.text, tuple(refreshed.tolist()))
+            self._kept[name.kept_as] = EnrolledVoice(name.kept_as, name.text, tuple(refreshed.tolist()))
 
     def _join(self, one: int, other: int) -> int:
         joins, into = sorted(
@@ -242,6 +246,10 @@ class Voices:
             self._names.setdefault(into, name)
         self._merged.append(Merged(joins, into))
         return into
+
+
+def likeness(one: Sequence[float] | _Vector, other: Sequence[float] | _Vector) -> float:
+    return float(_direction(np.asarray(one)) @ _direction(np.asarray(other)))
 
 
 def _direction(vector: _Vector) -> _Vector:

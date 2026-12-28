@@ -12,6 +12,7 @@ from voicewell.benchmark import Room, Spoken, Stopped, StoredRoom
 from voicewell.benchmark.rooms.cloner import RATE, Cloner
 from voicewell.benchmark.rooms.script import Line, Person, Script
 from voicewell.session.config import shipped_config
+from voicewell.session.voices import likeness
 
 __all__ = ["make"]
 
@@ -62,10 +63,10 @@ def make(script: Script, cloner: Cloner, folder: Path) -> Room:
 
 
 def _refuse_one_voice_for_two_people(people: Sequence[Person], cloner: Cloner) -> None:
-    voices = {person: np.array(cloner.voiceprint(person.sounds_like)) for person in people}
+    voices = {person: cloner.voiceprint(person.sounds_like) for person in people}
     one_person = shipped_config().voices.one_person
     for one, other in combinations(people, 2):
-        alike = voices[one] @ voices[other] / (np.linalg.norm(voices[one]) * np.linalg.norm(voices[other]))
+        alike = likeness(voices[one], voices[other])
         if alike >= one_person:
             raise Stopped(
                 f"{one.name} and {other.name} would sound like one person: {one.sounds_like} and {other.sounds_like} "
