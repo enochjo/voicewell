@@ -167,6 +167,28 @@ class TestReading:
             assert shown(host) == ["[kor_Hang] GOOD MORNING EVERYONE"]
 
     @played
+    async def test_a_late_caption_of_half_a_sentence_never_replaces_the_whole_one(self) -> None:
+        script = [
+            Said("Ann", 1.0, "we will meet", EVERY_PHONE),
+            Said("Ann", 3.7, "in the hall tomorrow at nine", EVERY_PHONE),
+        ]
+        waits = iter([6.0, 0.3])
+
+        def written_by(clock: SteppedClock) -> FakeWriter:
+            writer = FakeWriter(clock, 0)
+            writer.answers_after(lambda: clock.sleep(next(waits)))
+            return writer
+
+        async with a_session(script, writer=written_by) as session:
+            host = await the_host_hearing(session, script, seconds=9)
+
+            assert shown(host) == ["we will meet in the hall tomorrow at nine"]
+
+            await session.play_for(5)
+
+            assert shown(host) == ["we will meet in the hall tomorrow at nine"]
+
+    @played
     async def test_a_caption_haiku_was_too_busy_for_still_shows_and_the_host_pays_for_one_cut_off(self) -> None:
         answers = iter(
             [

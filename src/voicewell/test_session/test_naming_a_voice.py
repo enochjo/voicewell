@@ -208,7 +208,7 @@ class TestNamingAVoice:
             assert who_said(host) == [("Ann", "shall we start")]
 
     @played
-    async def test_one_of_two_people_remembered_under_one_name_can_be_renamed(self) -> None:
+    async def test_one_of_two_people_remembered_under_one_name_can_be_renamed_and_both_stay(self) -> None:
         front_desk = FakeFrontDesk()
         for person in ("Ann", "Bob"):
             front_desk.voices_kept |= (await remembering_as_ann(person)).voices_kept
@@ -227,6 +227,7 @@ class TestNamingAVoice:
                 ("Anna", "morning to you"),
                 ("Ann", "shall we start"),
             ]
+            assert names_kept(front_desk) == ["Ann", "Anna"]
 
     @played
     async def test_a_person_wrongly_taken_for_another_is_named_without_losing_the_one_remembered(self) -> None:
@@ -385,18 +386,6 @@ class TestNamingAVoice:
 
             assert who_said(host) == [("ann", "good morning to you all")]
             assert set(front_desk.voices_kept) == kept
-
-    @played
-    async def test_two_people_remembered_under_one_name_are_both_still_remembered_after_a_session(self) -> None:
-        front_desk = FakeFrontDesk()
-        for person in ("Ann", "Bob"):
-            front_desk.voices_kept |= (await remembering_as_ann(person)).voices_kept
-        kept = dict(front_desk.voices_kept)
-        async with a_session(front_desk=front_desk) as session:
-            await the_host(session)
-            await session.play_for(10)
-
-        assert front_desk.voices_kept == kept
 
     @played
     async def test_a_voice_renamed_elsewhere_to_the_name_of_another_leaves_both_people_remembered(self) -> None:
