@@ -1,5 +1,5 @@
 import logging
-from collections.abc import Callable, Collection, Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from decimal import Decimal
@@ -54,9 +54,7 @@ class Gpus:
         self._runpod = runpod
         self._clock = clock
 
-    async def rent(
-        self, job: GpuJob, why_not: Callable[[Card], str | None], *, leaving_out: Collection[str]
-    ) -> RentedGpu | NoGpu:
+    async def rent(self, job: GpuJob, why_not: Callable[[Card], str | None]) -> RentedGpu | NoGpu:
         try:
             cards = await self._runpod.cards()
         except RunPodFailed:
@@ -65,18 +63,17 @@ class Gpus:
         allowed = [
             card
             for card in cards
-            if card.dollars_per_hour <= _PRICE_LIMIT
-            and card.memory_gb >= _MEMORY_GB
-            and card.maker == _MAKER
-            and card.name not in leaving_out
+            if card.dollars_per_hour <= _PRICE_LIMIT and card.memory_gb >= _MEMORY_GB and card.maker == _MAKER
         ]
+        refused: str | None = None
         for card in sorted(allowed, key=lambda card: card.dollars_per_hour):
             if (why := why_not(card)) is not None:
-                return NoGpu(why)
+                refused = refused or why
+                continue
             rental = await self._rental_on(card, job)
             if rental is not None:
                 return rental
-        return NoGpu("No GPU is free right now.")
+        return NoGpu(refused or "No GPU is free right now.")
 
     async def _rental_on(self, card: Card, job: GpuJob) -> RentedGpu | NoGpu | None:
         now = self._clock.now()
