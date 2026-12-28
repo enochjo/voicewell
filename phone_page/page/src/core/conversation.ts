@@ -1,4 +1,4 @@
-import type { Bubble, SessionLanguages, ToPhone, VoiceJoined } from "../wire/session_messages";
+import type { Bubble, SaidBy, SessionLanguages, ToPhone } from "../wire/session_messages";
 import type { ConversationHappening } from "./happening";
 import { nameOf } from "./languages";
 import { type ConversationPart, hasJoined, type Naming, type Note, type Place, type PlaceOf } from "./place";
@@ -57,7 +57,7 @@ function changed(place: Place, change: (conversation: ConversationPart) => Parti
 type ConversationTold = Extract<
   ToPhone,
   {
-    readonly kind: "session_languages" | "voice_joined" | "voice_named" | "voices_not_read" | "bubble" | "bubble_gone";
+    readonly kind: "session_languages" | "said_by" | "voice_named" | "voices_not_read" | "bubble" | "bubble_gone";
   }
 >;
 
@@ -65,8 +65,8 @@ export function conversationTold(place: PlaceOf<"in_session">, message: Conversa
   switch (message.kind) {
     case "session_languages":
       return afterLanguagesTold(place, message);
-    case "voice_joined":
-      return afterVoiceJoined(place, message);
+    case "said_by":
+      return afterSaidBy(place, message);
     case "voice_named":
       return changed(place, ({ names }) => ({ names: new Map(names).set(message.voice, message.name) }));
     case "voices_not_read":
@@ -88,13 +88,13 @@ export function conversationTold(place: PlaceOf<"in_session">, message: Conversa
 
 export const CORRECTED_SHOWN_FOR_SECONDS = 2;
 
-function afterVoiceJoined(place: PlaceOf<"in_session">, { voice, into }: VoiceJoined): Step {
+function afterSaidBy(place: PlaceOf<"in_session">, { voice, bubbles: said }: SaidBy): Step {
   const { bubbles, corrections, justCorrected } = place.conversation;
   const correction = corrections + 1;
-  const moved = bubbles.filter((bubble) => bubble.voice === voice);
+  const moved = bubbles.filter((bubble) => said.includes(bubble.id) && bubble.voice !== voice);
   return {
     place: changed(place, () => ({
-      bubbles: bubbles.map((bubble) => (bubble.voice === voice ? { ...bubble, voice: into } : bubble)),
+      bubbles: bubbles.map((bubble) => (said.includes(bubble.id) ? { ...bubble, voice } : bubble)),
       justCorrected: new Map([...justCorrected, ...moved.map(({ id }) => [id, correction] as const)]),
       corrections: correction,
     })).place,
@@ -116,7 +116,7 @@ function afterLanguagesTold(place: PlaceOf<"in_session">, message: SessionLangua
   const isChange = spoken.length !== before.length || spoken.some((code) => !before.includes(code));
   const notes =
     joined && isChange && (before.length > 0 || conversation.caughtUp) && language !== null
-      ? noted(conversation, noteOf(before, message, language))
+      ? noted(conversation, noteOf(message, language))
       : conversation.notes;
   const caughtUp = conversation.caughtUp || (message.yours && message.change === "joined" && language !== null);
   return {
@@ -130,20 +130,17 @@ function afterLanguagesTold(place: PlaceOf<"in_session">, message: SessionLangua
   };
 }
 
-function noteOf(before: readonly string[], message: SessionLanguages, language: string): string {
+function noteOf(message: SessionLanguages, language: string): string {
   const name = nameOf(language);
-  if (message.change === "left") {
-    return `Someone who spoke ${name} left, so it is no longer translated.`;
-  }
   const [who, speaks] = message.yours ? ["You", "speak"] : ["Someone", "speaks"];
-  const why = message.change === "joined" ? `${who} joined, speaking ${name}.` : `${who} now ${speaks} ${name}.`;
-  const gone = before.find((code) => !message.spoken.includes(code));
-  const comes = message.spoken.includes(language) && !before.includes(language);
-  return [
-    why,
-    ...(comes ? ["It is now translated."] : []),
-    ...(gone === undefined ? [] : [`${nameOf(gone)} is no longer translated.`]),
-  ].join(" ");
+  switch (message.change) {
+    case "joined":
+      return `${who} joined, speaking ${name}.`;
+    case "changed":
+      return `${who} now ${speaks} ${name}.`;
+    case "left":
+      return `Someone who spoke ${name} left.`;
+  }
 }
 
 export function conversationOn(place: Place): ConversationPart | null {

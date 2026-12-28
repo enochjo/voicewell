@@ -13,11 +13,11 @@ from voicewell.session.phones.messages import (
     LanguageChosen,
     LetIn,
     NameVoice,
+    SaidBy,
     SessionChange,
     SessionEnded,
     SessionLanguages,
     ToPhone,
-    VoiceJoined,
     VoiceNamed,
     VoicesNotRead,
 )
@@ -136,9 +136,9 @@ class Phones:
         for voice, name in change.names.items():
             self._names[voice] = name
             self._tell_everyone(VoiceNamed(voice, name))
-        self._captions.joined(change.merged)
-        for merged in change.merged:
-            self._tell_everyone(VoiceJoined(merged.voice, merged.into))
+        self._captions.moved(change.moved)
+        for voice in sorted(set(change.moved.values())):
+            self._tell_everyone(SaidBy(voice, tuple(turn for turn, now in change.moved.items() if now == voice)))
 
     async def caught_up(self) -> None:
         await self._captions.all_written()

@@ -75,6 +75,26 @@ class TestTellingVoicesApart:
             assert who_said(host) == [("Voice 1", "does everyone have a chair"), ("Voice 1", "right")]
 
     @played
+    async def test_a_reply_too_short_to_place_moves_to_its_speaker_on_every_phone_once_they_are_known(self) -> None:
+        script = [
+            Said("Ann", 1.0, "does everyone have a chair", ROOM),
+            Said("Bob", 3.25, "yes", ROOM),
+            Said("Bob", 8.0, "but I would like to sit by the window", ROOM),
+        ]
+        async with a_session(script) as session:
+            host, guest = await the_host(session), await a_guest(session, "kor_Hang")
+            await host.tap(sound_at(script, "host"))
+            await session.play_for(7.5)
+
+            for phone in (host, guest):
+                assert [voice for voice, _words in who_said(phone)] == ["Voice 1", "Voice 1"]
+
+            await session.play_for(9)
+
+            for phone in (host, guest):
+                assert [voice for voice, _words in who_said(phone)] == ["Voice 1", "Voice 2", "Voice 2"]
+
+    @played
     async def test_nine_people_are_told_apart(self) -> None:
         said = [
             ("Ann", "I bring the bread"),

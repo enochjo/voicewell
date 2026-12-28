@@ -4,7 +4,7 @@ from contextlib import asynccontextmanager
 import pytest
 
 from voicewell.session.hearing.listener.fake import Said, sound_at
-from voicewell.session.phones.messages import EndSession, NameVoice, VoicesNotRead
+from voicewell.session.phones.messages import EndSession, NameVoice, VoiceNamed, VoicesNotRead
 from voicewell.shared.desk_link import EnrolledVoice
 from voicewell.shared.desk_link.fake import FakeFrontDesk
 from voicewell.test_session.desk import Desk
@@ -243,6 +243,37 @@ class TestNamingAVoice:
 
             assert who_said(host) == [("Bob", "good morning to you all")]
             assert names_kept(front_desk) == ["Ann", "Bob"]
+
+    @played
+    async def test_only_the_remembered_people_who_talk_are_named_to_a_phone(self) -> None:
+        front_desk = await remembering_as_ann("Ann")
+        script = [Said("Bob", 1.0, "good morning to you all", ROOM), Said("Ann", 9.0, "shall we start", ROOM)]
+        async with a_session(script, front_desk=front_desk) as session:
+            host, guest = await the_host(session), await a_guest(session)
+            await host.tap(sound_at(script, "host"))
+            await session.play_for(8)
+
+            assert who_said(guest) == [("Voice 1", "good morning to you all")]
+            assert told(guest, VoiceNamed) == []
+
+            await session.play_for(8)
+
+            assert who_said(guest)[1] == ("Ann", "shall we start")
+
+    @played
+    async def test_naming_someone_as_a_remembered_person_who_has_not_talked_makes_them_that_person(self) -> None:
+        front_desk = await remembering_as_ann("Ann")
+        kept = set(front_desk.voices_kept)
+        script = [Said("Bob", 1.0, "good morning to you all", ROOM)]
+        async with a_session(script, front_desk=front_desk) as session:
+            host = await the_host(session)
+            await host.tap(sound_at(script, "host"))
+            await session.play_for(8)
+            await host.say(NameVoice(1, "ann", remember=True))
+            await session.play_for(1)
+
+            assert who_said(host) == [("ann", "good morning to you all")]
+            assert set(front_desk.voices_kept) == kept
 
     @played
     async def test_two_people_remembered_under_one_name_are_both_still_remembered_after_a_session(self) -> None:

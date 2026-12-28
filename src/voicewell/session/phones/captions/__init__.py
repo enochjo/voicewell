@@ -2,7 +2,7 @@ import asyncio
 import difflib
 import itertools
 import unicodedata
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
 from enum import Enum, auto
@@ -11,7 +11,6 @@ from typing import Protocol
 from voicewell.session.config import CaptionEntries
 from voicewell.session.phones.captions.writer import Said, ToWrite, Writer, Written
 from voicewell.session.phones.messages import Bubble, BubbleGone
-from voicewell.session.voices import Merged
 from voicewell.shared.clock import Clock
 from voicewell.shared.tasks import first_done, started
 
@@ -119,11 +118,8 @@ class Captions:
         for language in self._in:
             self._take_back(language, turn)
 
-    def joined(self, merges: Sequence[Merged]) -> None:
-        for merged in merges:
-            self._turns |= {
-                turn.id: replace(turn, voice=merged.into) for turn in self._turns.values() if turn.voice == merged.voice
-            }
+    def moved(self, voices: Mapping[int, int]) -> None:
+        self._turns |= {turn: replace(self._turns[turn], voice=voices[turn]) for turn in voices.keys() & self._turns}
 
     def end(self) -> None:
         for writing in self._writing:

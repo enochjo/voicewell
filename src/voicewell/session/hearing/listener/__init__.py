@@ -46,7 +46,7 @@ class Piece:
     def seconds(self) -> float:
         return len(self.samples) / RATE
 
-    def within(self, since: float, to: float) -> Self:
+    def within(self, since: float, *, to: float) -> Self:
         first, last = (min(max(0, round((at - self.starts_at) * RATE)), len(self.samples)) for at in (since, to))
         return replace(self, samples=self.samples[first:last], starts_at=self.starts_at + first / RATE)
 

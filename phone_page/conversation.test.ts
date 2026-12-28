@@ -26,12 +26,13 @@ describe("Showing Bubbles", () => {
     expect(feedOf(conversationOf(ended))).toEqual(["네"]);
   });
 
-  test("two Voices found to be one lose no word, and the name that changed is marked for a moment", () => {
-    const two = told(readyToRecord().page, [
+  test("a caption found to be someone else's moves alone, and the name that changed is marked for a moment", () => {
+    const three = told(readyToRecord().page, [
       bubbleOf({ id: 0, voice: 1, caption: "좋은" }),
       bubbleOf({ id: 1, voice: 2, caption: "아침" }),
+      bubbleOf({ id: 2, voice: 2, caption: "네" }),
     ]).page;
-    const joined = told(two, [{ kind: "voice_joined", voice: 2, into: 1 }]);
+    const joined = told(three, [{ kind: "said_by", voice: 1, bubbles: [0, 1] }]);
     const later = joined.effects.flatMap((effect) => (effect.kind === "later" ? [effect.happening] : []));
     const after = later.reduce((page, happening) => pageAfter(page, happening).page, joined.page);
     const marked = (page: PageHeld) =>
@@ -39,14 +40,16 @@ describe("Showing Bubbles", () => {
         (item) => item.kind === "bubble" && [item.bubble.voice?.name, item.bubble.voice?.corrected],
       );
 
-    expect(feedOf(conversationOf(joined.page))).toEqual(["좋은", "아침"]);
+    expect(feedOf(conversationOf(joined.page))).toEqual(["좋은", "아침", "네"]);
     expect(marked(joined.page)).toEqual([
       ["Voice 1", false],
       ["Voice 1", true],
+      ["Voice 2", false],
     ]);
     expect(marked(after)).toEqual([
       ["Voice 1", false],
       ["Voice 1", false],
+      ["Voice 2", false],
     ]);
   });
 
@@ -54,7 +57,7 @@ describe("Showing Bubbles", () => {
     expect(feedOf(conversationOf(told(hostRecording().page, [{ kind: "voices_not_read" }]).page))).toEqual([something]);
   });
 
-  test("the feed says who changed the languages spoken, and what that changes in the translation", () => {
+  test("the feed says who joined, changed language or left", () => {
     const { page } = told(hostRecording().page, [
       languagesTold(["eng_Latn"], { change: "joined", language: "eng_Latn", yours: true }),
       languagesTold(["eng_Latn", "kor_Hang"], { change: "joined", language: "kor_Hang", yours: false }),
@@ -68,9 +71,9 @@ describe("Showing Bubbles", () => {
       note.split(". ").length,
     ]);
     expect(notes).toEqual([
-      ["한국어", 2],
-      ["ខ្មែរ", "English", 3],
-      ["Español", "한국어", 2],
+      ["한국어", 1],
+      ["ខ្មែរ", 1],
+      ["Español", 1],
       ["ខ្មែរ", 1],
     ]);
   });

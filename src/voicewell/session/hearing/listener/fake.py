@@ -8,9 +8,11 @@ import numpy as np
 import numpy.typing as npt
 import torch
 
-from voicewell.session.hearing.listener import RATE, DiarizerStep, Heard, Streaming, Stretch
+from voicewell.session.hearing.listener import DiarizerStep, Heard, Streaming, Stretch
 
 _WORD_SECONDS = 0.5
+_INTO_A_WORD_SECONDS = 0.125
+_TELLS_A_WORD_SECONDS = 0.25
 _SOUND = 0.01
 _REAL_SPEAKERS = 8
 _SOUND_RATE = 48_000
@@ -141,7 +143,7 @@ class FakeListener:
         phone = self._heard_as(stretch.recording)
         for said in self._lines(stretch.recording):
             for piece in stretch.alone:
-                within = piece.within(said.at, said.end).seconds
+                within = piece.within(said.at, to=said.end).seconds
                 sounds = said.speaker, said.unlike_themselves
                 talked[sounds] = talked.get(sounds, 0.0) + within * said.loudness(phone)
         speaker, unlike = max(talked, key=talked.__getitem__)
@@ -160,5 +162,7 @@ class FakeListener:
 
     @staticmethod
     def _sounds(stretch: Stretch, start: float) -> bool:
-        middle = stretch.whole.within(start + 0.1, start + 0.4)
-        return middle.seconds > 0.29 and bool(middle.samples.square().mean().sqrt() >= _SOUND)
+        middle = stretch.whole.within(
+            start + _INTO_A_WORD_SECONDS, to=start + _INTO_A_WORD_SECONDS + _TELLS_A_WORD_SECONDS
+        )
+        return middle.seconds >= _TELLS_A_WORD_SECONDS and bool(middle.samples.square().mean().sqrt() >= _SOUND)

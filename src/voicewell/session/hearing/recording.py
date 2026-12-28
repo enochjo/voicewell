@@ -101,8 +101,8 @@ class Recording:
         return lined_up.seconds_late if lined_up.likeness >= self._entries.same_speech else None
 
     def stretch(self, said: Speech, turn: int) -> Stretch:
-        whole = self._sound.heard(said.since - _AROUND_A_TURN_SECONDS, said.to + _AROUND_A_TURN_SECONDS)
-        alone = tuple(whole.within(since, to) for since, to in said.alone)
+        whole = self._sound.heard(said.since - _AROUND_A_TURN_SECONDS, to=said.to + _AROUND_A_TURN_SECONDS)
+        alone = tuple(whole.within(since, to=to) for since, to in said.alone)
         tells = sum(piece.seconds for piece in alone) >= _TELLS_A_VOICE_SECONDS
         return Stretch(turn, self.name, whole, alone if tells else (whole,))
 

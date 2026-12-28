@@ -79,7 +79,7 @@ class Session:
                 self._phones.heard_nothing(turn)
             case HeardTurn(turn, seconds, heard, settled):
                 if settled:
-                    voice = self._voices.who_said(heard.voiceprint, seconds)
+                    voice = self._voices.who_said(turn, heard.voiceprint, seconds)
                     self._phones.heard(SettledTurn(turn, voice, heard.hearings))
                 else:
                     self._phones.heard(OpenTurn(turn, self._voices.sounds_like(heard.voiceprint), heard.hearings[-1]))

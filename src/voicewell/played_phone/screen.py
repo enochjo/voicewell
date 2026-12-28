@@ -5,10 +5,10 @@ from voicewell.session.phones.messages import (
     BubbleGone,
     HostsCredits,
     LetIn,
+    SaidBy,
     SessionEnded,
     SessionLanguages,
     ToPhone,
-    VoiceJoined,
     VoiceNamed,
     VoicesNotRead,
 )
@@ -37,8 +37,8 @@ class Screen:
                 self._bubbles[bubble.id] = bubble
             case BubbleGone(bubble_id):
                 del self._bubbles[bubble_id]
-            case VoiceJoined(voice, into):
-                self._bubbles |= {each.id: replace(each, voice=into) for each in self.bubbles if each.voice == voice}
+            case SaidBy(voice, bubbles):
+                self._bubbles |= {each.id: replace(each, voice=voice) for each in self.bubbles if each.id in bubbles}
             case VoiceNamed(voice, name):
                 self.names[voice] = name
             case SessionEnded():

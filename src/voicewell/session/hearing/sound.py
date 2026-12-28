@@ -39,8 +39,8 @@ class Sound:
     def between(self, start: int, *, end: int) -> torch.Tensor:
         return self._kept[max(0, start - self._kept_from) : max(0, end - self._kept_from)]
 
-    def heard(self, since: float, to: float) -> Piece:
-        return Piece(self._kept, self.time(self._kept_from)).within(since, to)
+    def heard(self, since: float, *, to: float) -> Piece:
+        return Piece(self._kept, self.time(self._kept_from)).within(since, to=to)
 
     def forget_before(self, place: int) -> None:
         if place > self._kept_from:
