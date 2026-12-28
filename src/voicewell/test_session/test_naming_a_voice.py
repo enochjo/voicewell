@@ -251,6 +251,23 @@ class TestNamingAVoice:
             assert names_kept(front_desk) == ["Ann", "Anna"]
 
     @played
+    async def test_two_people_remembered_under_one_name_can_be_given_it_again(self) -> None:
+        front_desk = FakeFrontDesk()
+        for person in ("Ann", "Bob"):
+            front_desk.voices_kept |= (await remembering_as_ann(person)).voices_kept
+        script = [
+            Said("Ann", 1.0, "good morning to everyone here", EVERY_PHONE),
+            Said("Bob", 6.0, "morning all", EVERY_PHONE),
+        ]
+        async with a_session(script, front_desk=front_desk) as session:
+            host = await the_host_hearing(session, script, seconds=10)
+            await host.say(naming(host, 2, "ann", remember=False))
+
+            assert not host.left
+            assert [bubble.voice for bubble in host.screen.bubbles] == [1, 1]
+            assert who_said(host) == [("ann", "good morning to everyone here"), ("ann", "morning all")]
+
+    @played
     async def test_a_person_wrongly_taken_for_another_is_named_without_losing_the_one_remembered(self) -> None:
         front_desk = await remembering_as_ann("Ann")
         script = [Said("Ann", 1.0, "good morning to you all", EVERY_PHONE, unlike_themselves=0.6)]
