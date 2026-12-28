@@ -1,5 +1,5 @@
 import json
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, MutableSequence, Sequence
 
 import httpx2
 import pytest
@@ -263,7 +263,9 @@ async def sent_to_anthropic(script: Sequence[Said], answers: Sequence[httpx2.Res
     return sent
 
 
-def haiku_noting(sent: list[str], answers: Sequence[httpx2.Response]) -> Callable[[SteppedClock], HaikuWriter]:
+def haiku_noting(
+    sent: MutableSequence[str], answers: Sequence[httpx2.Response]
+) -> Callable[[SteppedClock], HaikuWriter]:
     answered = iter(answers)
 
     def answer(asked: httpx2.Request) -> httpx2.Response:
