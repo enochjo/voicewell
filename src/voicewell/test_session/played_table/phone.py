@@ -28,27 +28,25 @@ from voicewell.test_session.played_table.connection import Connection
 
 _SENDS_EVERY_SECONDS = 0.1
 
-type Mic = Callable[[int, npt.NDArray[np.float64]], npt.NDArray[np.int16]]
+type Mic = Callable[[npt.NDArray[np.float64]], npt.NDArray[np.int16]]
 
 
 @dataclass(frozen=True)
 class SimulatedPhone:
     rate: int
     clock_offset: float
-    drift_ppm: float
 
     def own_clock(self, at: float) -> float:
-        return self.clock_offset + at * (1 + self.drift_ppm / 1e6)
+        return self.clock_offset + at
 
     def heard_by(self, at: float, *, tapped_at: float) -> int:
         return math.floor((self.own_clock(at) - tapped_at) * self.rate)
 
     def moments_of(self, samples: npt.NDArray[np.int64], tapped_at: float) -> npt.NDArray[np.float64]:
-        return (tapped_at + samples / self.rate - self.clock_offset) / (1 + self.drift_ppm / 1e6)
+        return tapped_at + samples / self.rate - self.clock_offset
 
 
-MIC_RATE = 48_000
-IN_STEP = SimulatedPhone(MIC_RATE, clock_offset=0.0, drift_ppm=0.0)
+IN_STEP = SimulatedPhone(48_000, clock_offset=0.0)
 
 
 @dataclass(frozen=True)
@@ -103,15 +101,11 @@ class Phone:
     async def choose(self, language: str) -> None:
         await self.say(LanguageChosen(language))
 
-    @property
-    def now(self) -> float:
-        return self._simulated.own_clock(self._clock.elapsed())
-
-    async def tap(self, hears: Mic, tapped_at: float) -> None:
+    async def tap(self, hears: Mic) -> None:
         self._fall_silent()
         self._taps += 1
         recording = self.name if self._taps == 1 else f"{self.name} {self._taps}"
-        self._recording = [self._start(self._record(hears, tapped_at, recording))]
+        self._recording = [self._start(self._record(hears, recording))]
         await self._clock.run_on(0)
 
     async def stop_recording(self) -> None:
@@ -156,8 +150,9 @@ class Phone:
             self.received.append(Received(self._clock.elapsed(), message))
         self._let_go()
 
-    async def _record(self, hears: Mic, tapped_at: float, recording: str) -> None:
+    async def _record(self, hears: Mic, recording: str) -> None:
         simulated, sent = self._simulated, 0
+        tapped_at = simulated.own_clock(self._clock.elapsed())
         connection: Connection | None = None
         turn = math.ceil(round(self._clock.elapsed() / _SENDS_EVERY_SECONDS, 6))
         while True:
@@ -171,7 +166,7 @@ class Phone:
                 connection.send(written(TappedToRecord(self._audio_key, simulated.rate, tapped_at, recording)))
             if heard > sent and connection is not None:
                 moments = simulated.moments_of(np.arange(sent, heard), tapped_at)
-                samples = np.asarray(hears(sent, moments), dtype=np.int16)
+                samples = np.asarray(hears(moments), dtype=np.int16)
                 if len(samples):
                     connection.send(sound_sent(array("h", samples.tobytes())))
                 sent = heard

@@ -39,9 +39,9 @@ class Said:
 
 def sound_at(
     script: Sequence[Said], phone: str, background: float = 0.0
-) -> Callable[[int, npt.NDArray[np.float64]], npt.NDArray[np.int16]]:
+) -> Callable[[npt.NDArray[np.float64]], npt.NDArray[np.int16]]:
 
-    def hears(_first: int, at: npt.NDArray[np.float64]) -> npt.NDArray[np.int16]:
+    def hears(at: npt.NDArray[np.float64]) -> npt.NDArray[np.int16]:
         times = torch.from_numpy(at)
         sound = background * _voice(f"the hiss of Phone {phone}", times)
         for said in script:

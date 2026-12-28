@@ -32,6 +32,7 @@ from voicewell.test_session.played_table import IN_STEP, Mic, Phone, SimulatedPh
 
 ROOM: Mapping[str, float] = {name: 0.1 for phone in ("host", "guest", "third") for name in (phone, f"{phone} 2")}
 
+_ANOTHER_CLOCK = dataclasses.replace(IN_STEP, clock_offset=55.0)
 
 MINUTE = 60.0
 
@@ -51,12 +52,8 @@ def a_session(
     front_desk: FrontDesk | None = None,
     writer: Callable[[SteppedClock], Writer] = lambda clock: FakeWriter(clock, 0.3),
 ) -> AbstractAsyncContextManager[Table]:
-    listener = FakeListener(heard) if isinstance(heard, Sequence) else heard
-
-    def outside(clock: SteppedClock) -> Outside:
-        return Outside(listener, writer(clock), front_desk or FakeFrontDesk(), clock)
-
-    return table(outside)
+    listener, clock = FakeListener(heard) if isinstance(heard, Sequence) else heard, SteppedClock.settling()
+    return table(Outside(listener, writer(clock), front_desk or FakeFrontDesk(), clock), clock)
 
 
 async def the_host(session: Table, reads: str = "eng_Latn", *, name: str = "host") -> Phone:
@@ -66,17 +63,15 @@ async def the_host(session: Table, reads: str = "eng_Latn", *, name: str = "host
 
 
 async def a_guest(
-    session: Table, reads: str = "eng_Latn", *, name: str = "guest", simulated: SimulatedPhone | None = None
+    session: Table, reads: str = "eng_Latn", *, name: str = "guest", simulated: SimulatedPhone = _ANOTHER_CLOCK
 ) -> Phone:
-    phone = await session.arrive(
-        name, key=session.order.guest_key, simulated=simulated or dataclasses.replace(IN_STEP, clock_offset=55.0)
-    )
+    phone = await session.arrive(name, key=session.order.guest_key, simulated=simulated)
     await phone.choose(reads)
     return phone
 
 
 async def taps(phone: Phone, hears: Mic) -> None:
-    await phone.tap(hears, phone.now)
+    await phone.tap(hears)
 
 
 @dataclass(frozen=True)

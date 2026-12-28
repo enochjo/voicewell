@@ -1,6 +1,6 @@
 import asyncio
 import contextlib
-from collections.abc import AsyncGenerator, Callable, Coroutine
+from collections.abc import AsyncGenerator, Coroutine
 
 from starlette.applications import Starlette
 
@@ -8,28 +8,9 @@ from voicewell.gpus import ENDS_ITSELF_AFTER
 from voicewell.session import Outside, Session, shipped_config
 from voicewell.shared.clock.fake import SteppedClock
 from voicewell.shared.desk_link import GuestKey, HostKey, SessionOrder
-from voicewell.test_session.played_table.phone import (
-    IN_STEP,
-    MIC_RATE,
-    Mic,
-    NotLetIn,
-    Phone,
-    Received,
-    SimulatedPhone,
-)
+from voicewell.test_session.played_table.phone import IN_STEP, Mic, NotLetIn, Phone, SimulatedPhone
 
-__all__ = [
-    "IN_STEP",
-    "MIC_RATE",
-    "Mic",
-    "NotLetIn",
-    "Phone",
-    "Received",
-    "SimulatedPhone",
-    "Table",
-    "an_order",
-    "table",
-]
+__all__ = ["IN_STEP", "Mic", "NotLetIn", "Phone", "SimulatedPhone", "Table", "an_order", "table"]
 
 
 class Table:
@@ -44,9 +25,9 @@ class Table:
         self._clock = clock
         self._start = start
         self._phones: dict[str, Phone] = {}
-        self._session = Session(outside, self.order, shipped_config())
-        self._web = Starlette(routes=self._session.routes)
-        self._running = start(self._session.run())
+        session = Session(outside, self.order, shipped_config())
+        self._web = Starlette(routes=session.routes)
+        self._running = start(session.run())
 
     @property
     def now(self) -> float:
@@ -66,19 +47,15 @@ class Table:
     async def play_for(self, seconds: float) -> None:
         await self._clock.run_on(seconds)
 
-    async def caught_up(self) -> None:
-        await self._clock.run_until(self._session.caught_up())
-
     async def ended(self) -> None:
         await self._clock.run_until(asyncio.shield(self._running))
 
 
 @contextlib.asynccontextmanager
-async def table(outside: Callable[[SteppedClock], Outside]) -> AsyncGenerator[Table, None]:
-    clock = SteppedClock.settling()
+async def table(outside: Outside, clock: SteppedClock) -> AsyncGenerator[Table, None]:
     try:
         async with _starting() as start:
-            yield Table(outside(clock), clock, start=start)
+            yield Table(outside, clock, start=start)
     except BaseExceptionGroup as failed:
         match failed.exceptions:
             case (alone,):

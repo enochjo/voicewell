@@ -235,7 +235,7 @@ def bench(arguments: Sequence[str], listener: FakeListener, haiku: Answers) -> s
 def recorded(folder: Path, script: Sequence[Said], phones: Sequence[RoomPhone]) -> Path:
     room = folder / "greetings"
     moments = np.arange(round(script[-1].end * RECORDED_AT)) / RECORDED_AT
-    sound = np.stack([sound_at(script, f"phone {number}")(0, moments) for number in range(len(phones))], axis=1)
+    sound = np.stack([sound_at(script, f"phone {number}")(moments) for number in range(len(phones))], axis=1)
     soundfile.write(room.with_suffix(".flac"), sound, RECORDED_AT)
     languages = {"Ann": ENGLISH, "Bob": KOREAN}
     spoken = tuple(Spoken(said.speaker, languages[said.speaker], said.words, said.at, said.end) for said in script)

@@ -26,7 +26,7 @@ from voicewell.test_session.playing import (
 SOUND_KEPT_WHILE_NOBODY_TALKS_BYTES = 2_000_000
 
 
-def muted(_first: int, moments: npt.NDArray[np.float64]) -> npt.NDArray[np.int16]:
+def muted(moments: npt.NDArray[np.float64]) -> npt.NDArray[np.int16]:
     return np.zeros(len(moments), dtype=np.int16)
 
 
@@ -327,7 +327,7 @@ class TestSpeaking:
         hears = sound_at([Said("Ann", 7.0, "hm hm hm hm hm hm hm", {"guest": 0.1})], "guest")
         async with a_session(script) as session:
             host = await the_host(session)
-            guest = await a_guest(session, simulated=replace(IN_STEP, clock_offset=55.0))
+            guest = await a_guest(session)
             await taps(host, muted)
             await session.play_for(4.5)
             await taps(guest, hears)
