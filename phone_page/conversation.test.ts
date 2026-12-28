@@ -26,13 +26,14 @@ describe("Showing Bubbles", () => {
     expect(feedOf(conversationOf(ended))).toEqual(["네"]);
   });
 
-  test("a caption found to be someone else's moves alone, and the name that changed is marked for a moment", () => {
-    const three = told(readyToRecord().page, [
+  test("a caption found to be someone else's shows under them, and a name that changed is marked for a moment", () => {
+    const four = told(readyToRecord().page, [
       bubbleOf({ id: 0, voice: 1, caption: "좋은" }),
       bubbleOf({ id: 1, voice: 2, caption: "아침" }),
       bubbleOf({ id: 2, voice: 2, caption: "네" }),
+      bubbleOf({ id: 3, voice: null, caption: "그래요" }),
     ]).page;
-    const joined = told(three, [{ kind: "said_by", voice: 1, bubbles: [0, 1] }]);
+    const joined = told(four, [{ kind: "said_by", voice: 1, bubbles: [0, 1, 3] }]);
     const later = joined.effects.flatMap((effect) => (effect.kind === "later" ? [effect.happening] : []));
     const after = later.reduce((page, happening) => pageAfter(page, happening).page, joined.page);
     const marked = (page: PageHeld) =>
@@ -40,16 +41,18 @@ describe("Showing Bubbles", () => {
         (item) => item.kind === "bubble" && [item.bubble.voice?.name, item.bubble.voice?.corrected],
       );
 
-    expect(feedOf(conversationOf(joined.page))).toEqual(["좋은", "아침", "네"]);
+    expect(feedOf(conversationOf(joined.page))).toEqual(["좋은", "아침", "네", "그래요"]);
     expect(marked(joined.page)).toEqual([
       ["Voice 1", false],
       ["Voice 1", true],
       ["Voice 2", false],
+      ["Voice 1", false],
     ]);
     expect(marked(after)).toEqual([
       ["Voice 1", false],
       ["Voice 1", false],
       ["Voice 2", false],
+      ["Voice 1", false],
     ]);
   });
 
@@ -141,6 +144,14 @@ describe("Naming a voice", () => {
     expect(conversationOf(named).feed[0]).toMatchObject({ bubble: { voice: { name: "Mina" } } });
     expect(cardOn(pageAfter(named, { kind: "circle_tapped", bubble: 4 }).page)?.name).toBe("Mina");
     expect(cardOn(pageAfter(showingVoice2(), { kind: "circle_tapped", bubble: 5 }).page)).toBeNull();
+  });
+
+  test("the card shows the words as heard where there is no caption yet", () => {
+    const { page } = told(readyToRecord().page, [
+      { ...bubbleOf({ id: 4, voice: 2, caption: "" }), heard: "good morning", speaking: true },
+    ]);
+
+    expect(cardOn(pageAfter(page, { kind: "circle_tapped", bubble: 4 }).page)?.said).toBe("good morning");
   });
 
   test("a Voice is remembered only when that is switched on, which it never is as the card opens", () => {
