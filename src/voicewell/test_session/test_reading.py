@@ -266,6 +266,22 @@ class TestWhatAnthropicIsSent:
         assert "we will meet in the hall" in sent
         assert "wheel meat inner haul" in sent
 
+    @played
+    async def test_the_last_hearing_it_is_sent_is_the_best_though_others_agree_with_it(self) -> None:
+        script = [
+            Said("Ann", 1.0, "we will meet", {"host": 0.1, "guest": 0.03}, "wheel meat"),
+            Said("Ann", 2.5, "tomorrow", {"host": 0.1, "guest": 0.015}),
+        ]
+        sent: list[str] = []
+        answers = [haikus_words("we will meet tomorrow")]
+        async with a_session(script, writer=haiku_noting(sent, answers)) as session:
+            await heard_by_two(session, script)
+            await session.play_for(9)
+
+        (asked,) = sent
+        assert "wheel meat" in asked
+        assert asked.rindex("we will meet") == asked.rindex("we will meet tomorrow")
+
 
 async def sent_to_anthropic(script: Sequence[Said], answers: Sequence[httpx2.Response]) -> list[str]:
     sent: list[str] = []

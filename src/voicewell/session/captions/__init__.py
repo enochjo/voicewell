@@ -126,7 +126,8 @@ class Captions:
         request = ToWrite(
             language,
             self._who_said(turn.id),
-            tuple(dict.fromkeys((*turn.other_hearings, turn.words))),
+            turn.words,
+            tuple(each for each in dict.fromkeys(turn.other_hearings) if each != turn.words),
             self._before(language, turn),
         )
         answer = started(self._writer.write(request))
