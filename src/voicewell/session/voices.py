@@ -329,10 +329,7 @@ class Voices:
         if voice is None:
             self._forget(voice_id)
         elif voice_id in self._people:
-            met_as = self._people[voice_id].met_as
-            if met_as is not None and voice.voiceprint != self._as_now_heard()[voice_id].voiceprint:
-                met_as = _direction(np.array(voice.voiceprint))
-            self._people[voice_id] = _Person(voice, met_as)
+            self._people[voice_id] = replace(self._people[voice_id], voice=voice)
         self._tell_all()
 
     def _tell_all(self) -> None:
