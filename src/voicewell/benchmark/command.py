@@ -137,11 +137,14 @@ async def _play(rooms: Sequence[StoredRoom], config_file: Path, outside: Outside
 
 async def _read(rooms: Sequence[StoredRoom], haiku: Anthropic) -> None:
     all_read = []
-    for room in rooms:
-        its = await read(room.played(), haiku)
-        room.keep_read(its)
-        all_read.append(its)
-    print(report(all_read))
+    try:
+        for room in rooms:
+            its = await read(room.played(), haiku)
+            room.keep_read(its)
+            all_read.append(its)
+    finally:
+        if all_read:
+            print(report(all_read))
 
 
 def _on_the_gpu() -> Listener:

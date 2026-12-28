@@ -11,7 +11,7 @@ import httpx2
 import numpy as np
 import pytest
 
-from voicewell.benchmark import Caption, MicOff, Played, Room, RoomPhone, ShownIn, Spoken, StoredRoom
+from voicewell.benchmark import Caption, MicOff, Played, Room, RoomPhone, ShownIn, Spoken, Stopped, StoredRoom
 from voicewell.benchmark.command import Outside, bench_command
 from voicewell.session.config import SHIPPED_CONFIG
 from voicewell.session.hearing.listener.fake import FakeListener, Said, sound_at
@@ -120,6 +120,35 @@ class TestReading:
         assert row_of_tea(said) == ["1", "0", "0%", "0%", "0%", "0%", "no caption"]
         assert len(worst(said, naming="Good morning.")) == 1
         assert "Good morning." in (tmp_path / "tea.read").read_text()
+
+    @pytest.mark.parametrize(
+        ("reader_says", "left_out"),
+        [([], "line 1"), ([{"line": 1, "voice": 2, "understood": "He asks for tea."}], "turn 0"), (None, "no answer")],
+    )
+    def test_a_room_haiku_doesnt_wholly_answer_for_is_an_error_and_those_read_before_it_are_still_reported(
+        self,
+        tmp_path: Path,
+        capsys: pytest.CaptureFixture[str],
+        *,
+        reader_says: Sequence[object] | None,
+        left_out: str,
+    ) -> None:
+        for name, said, caption in (
+            ("first", MORNING, MORNING_SHOWN),
+            ("second", TEA, Caption(2, "Tea.", (), 4.0, 4.5, 6.5)),
+        ):
+            StoredRoom(tmp_path / name).keep_played(Played(name, (said,), (ShownIn(ENGLISH, (caption,)),)))
+        haiku: Answers = {
+            "Voice 2: Good morning.": [{"line": 1, "voice": 2, "understood": "He says good morning."}],
+            "He says good morning.": [judged(0, lines=[1], grade=2)],
+            "Voice 2: Tea.": reader_says,
+            "He asks for tea.": [],
+        }
+
+        with pytest.raises(Stopped, match=f"second.*{left_out}"):
+            runs_bench(["read", str(tmp_path / "first"), str(tmp_path / "second")], FakeListener([]), haiku)
+
+        assert "| first | English | English | 1 | 0 | 100% |" in capsys.readouterr().out
 
 
 GREETINGS = (Said("Ann", 0.5, "good morning everyone", 0.1), Said("Bob", 3.0, "안녕하세요 시작할까요", 0.1))
