@@ -13,7 +13,7 @@ from voicewell.shared.clock.fake import SettlingLoop, SteppedClock
 from voicewell.shared.desk_link import FrontDesk
 from voicewell.shared.desk_link.fake import FakeFrontDesk
 from voicewell.test_session.desk import Desk
-from voicewell.test_session.played_table import IN_STEP, Mic, Phone, SimulatedPhone, Table, table
+from voicewell.test_session.played_table import IN_STEP, Phone, SimulatedPhone, Table, table
 
 ROOM: Mapping[str, float] = {name: 0.1 for phone in ("host", "guest", "third") for name in (phone, f"{phone} 2")}
 
@@ -55,10 +55,6 @@ async def a_guest(
     return phone
 
 
-async def taps(phone: Phone, hears: Mic) -> None:
-    await phone.tap(hears)
-
-
 @dataclass(frozen=True)
 class Two:
     host: Phone
@@ -67,8 +63,8 @@ class Two:
 
 async def heard_by_two(session: Table, script: Sequence[Said], *, hiss: float = 0.0) -> Two:
     host, guest = await the_host(session), await a_guest(session)
-    await taps(host, sound_at(script, "host"))
-    await taps(guest, sound_at(script, "guest", background=hiss))
+    await host.tap(sound_at(script, "host"))
+    await guest.tap(sound_at(script, "guest", background=hiss))
     return Two(host, guest)
 
 
@@ -98,7 +94,7 @@ def all_words(phone: Phone) -> str:
 
 
 def told[Told: ToPhone](phone: Phone, kind: type[Told]) -> list[Told]:
-    return [each.message for each in phone.received if isinstance(each.message, kind)]
+    return [message for message in phone.received if isinstance(message, kind)]
 
 
 def has_ended_on(phone: Phone) -> bool:
@@ -114,6 +110,6 @@ async def ann_heard_by_the_host(desk: Desk) -> AsyncGenerator[tuple[Table, Phone
     script = [Said("Ann", 1.0, "shall we start", ROOM)]
     async with a_session(script, front_desk=desk.reached_by_a_session()) as session:
         host = await the_host(session)
-        await taps(host, sound_at(script, "host"))
+        await host.tap(sound_at(script, "host"))
         await session.play_for(7)
         yield session, host

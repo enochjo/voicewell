@@ -15,7 +15,6 @@ from voicewell.test_session.playing import (
     names_kept,
     played,
     shown,
-    taps,
     the_host,
 )
 
@@ -48,7 +47,7 @@ class TestEnding:
         async with a_session(script, front_desk=front_desk) as session:
             host = await the_host(session, "eng_Latn")
             await a_guest(session, "kor_Hang")
-            await taps(host, sound_at(script, "host"))
+            await host.tap(sound_at(script, "host"))
             await session.play_for(9)
             front_desk.reachable = False
             await host.say(NameVoice(1, "Ann", remember=True))
@@ -100,7 +99,7 @@ class TestEnding:
         desk, writer = Desk(), FakeWriter(SteppedClock(), 0)
         async with a_session(script, front_desk=desk.reached_by_a_session(), writer=lambda _clock: writer) as session:
             host, guest = await the_host(session, "eng_Latn"), await a_guest(session, "kor_Hang")
-            await taps(host, sound_at(script, "host"))
+            await host.tap(sound_at(script, "host"))
             await session.play_for(12)
             desk.fails_to_keep_voices = True
             await host.say(NameVoice(1, "Ann", remember=True))
@@ -111,7 +110,7 @@ class TestEnding:
             assert desk.calls[-1].haiku.input_tokens == TWO_TURNS_READ_IN_TWO_LANGUAGES_TOKENS
             assert writer.used.input_tokens == TWO_TURNS_READ_IN_TWO_LANGUAGES_TOKENS
             for phone in (host, guest):
-                assert isinstance(phone.received[-1].message, SessionEnded)
+                assert isinstance(phone.received[-1], SessionEnded)
 
     @played
     async def test_words_not_yet_translated_as_it_ends_are_left_as_heard_before_anyone_is_told_it_has_ended(
@@ -120,7 +119,7 @@ class TestEnding:
         script = [Said("Ann", 1.0, "can you hear me", ROOM)]
         async with a_session(script) as session:
             host, guest = await the_host(session, "eng_Latn"), await a_guest(session, "kor_Hang")
-            await taps(host, sound_at(script, "host"))
+            await host.tap(sound_at(script, "host"))
             await session.play_for(3.5)
 
             assert shown(guest) == ["…"]
@@ -129,7 +128,7 @@ class TestEnding:
 
             assert shown(guest) == ["(not captioned)"]
             assert guest.screen.bubbles[0].heard
-            assert isinstance(guest.received[-1].message, SessionEnded)
+            assert isinstance(guest.received[-1], SessionEnded)
 
     @played
     async def test_a_session_that_can_no_longer_hear_ends_as_any_other(self) -> None:
@@ -139,7 +138,7 @@ class TestEnding:
         async with a_session(listener, front_desk=front_desk) as session:
             host = await the_host(session, "eng_Latn")
             guest = await a_guest(session, "kor_Hang")
-            await taps(host, sound_at(script, "host"))
+            await host.tap(sound_at(script, "host"))
             await session.play_for(9)
             await guest.say(NameVoice(1, "Ann", remember=True))
 

@@ -1,5 +1,5 @@
 import json
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 
 import httpx2
 import pytest
@@ -19,7 +19,6 @@ from voicewell.test_session.playing import (
     heard_by_two,
     played,
     shown,
-    taps,
     the_host,
     who_said,
 )
@@ -35,7 +34,7 @@ class TestReading:
         ]
         async with a_session(script) as session:
             host, guest = await the_host(session, "eng_Latn"), await a_guest(session, "kor_Hang")
-            await taps(host, sound_at(script, "host"))
+            await host.tap(sound_at(script, "host"))
             await session.play_for(18)
 
             assert shown(host) == [
@@ -56,7 +55,7 @@ class TestReading:
         script = [Said("Ann", 1.0, "good morning everyone shall we start with the hall", ROOM)]
         async with a_session(script) as session:
             host = await the_host(session, "kor_Hang")
-            await taps(host, sound_at(script, "host"))
+            await host.tap(sound_at(script, "host"))
             await session.play_for(4)
 
             (bubble,) = host.screen.bubbles
@@ -68,7 +67,7 @@ class TestReading:
         script = [Said("Ann", 1.0, "good morning everyone", ROOM), Said("Bob", 7.0, "shall we start", ROOM)]
         async with a_session(script) as session:
             host, guest = await the_host(session, "eng_Latn"), await a_guest(session, "eng_Latn")
-            await taps(host, sound_at(script, "host"))
+            await host.tap(sound_at(script, "host"))
             await session.play_for(6)
             await guest.choose("kor_Hang")
             await session.play_for(8)
@@ -89,7 +88,7 @@ class TestReading:
             host, guest = await the_host(session, "eng_Latn"), await a_guest(session, "eng_Latn")
             if already_read:
                 await a_guest(session, "kor_Hang", name="third")
-            await taps(host, sound_at(script, "host"))
+            await host.tap(sound_at(script, "host"))
             await session.play_for(changes_after)
 
             assert shown(guest) == ["…"]
@@ -105,7 +104,7 @@ class TestReading:
         async with a_session(script) as session:
             host, guest = await the_host(session, "eng_Latn"), await a_guest(session, "eng_Latn")
             await a_guest(session, "kor_Hang", name="third")
-            await taps(host, sound_at(script, "host"))
+            await host.tap(sound_at(script, "host"))
             while shown(guest) != ["we will meet"]:
                 await session.play_for(0.1)
             await guest.choose("kor_Hang")
@@ -132,11 +131,25 @@ class TestReading:
 
         async with a_session(script, writer=written_by) as session:
             host = await the_host(session, "kor_Hang")
-            await taps(host, sound_at(script, "host"))
+            await host.tap(sound_at(script, "host"))
             await session.play_for(MINUTE)
 
             assert shown(host) == ["(not captioned)"]
             assert host.screen.bubbles[0].heard == "good morning everyone"
+
+    @played
+    async def test_a_caption_given_up_on_still_shows_once_it_comes(self) -> None:
+        script = [Said("Ann", 1.0, "good morning everyone", ROOM)]
+        async with a_session(script, writer=lambda clock: FakeWriter(clock, 12)) as session:
+            host = await the_host(session, "kor_Hang")
+            await host.tap(sound_at(script, "host"))
+            await session.play_for(13)
+
+            assert shown(host) == ["(not captioned)"]
+
+            await session.play_for(5)
+
+            assert shown(host) == ["[kor_Hang] GOOD MORNING EVERYONE"]
 
     @played
     async def test_a_caption_haiku_was_too_busy_for_still_shows_and_the_host_pays_for_one_cut_off(self) -> None:
@@ -156,7 +169,7 @@ class TestReading:
 
         async with a_session(script, writer=written_by, front_desk=front_desk) as session:
             host = await the_host(session, "kor_Hang")
-            await taps(host, sound_at(script, "host"))
+            await host.tap(sound_at(script, "host"))
             await session.play_for(30)
 
             assert shown(host) == ["좋은 아침입니다", "(not captioned)"]
@@ -183,7 +196,7 @@ class TestReading:
         script = [Said("Ann", 1.0, "hm hm", ROOM)]
         async with a_session(script, writer=written_by) as session:
             host = await the_host(session, "eng_Latn")
-            await taps(host, sound_at(script, "host"))
+            await host.tap(sound_at(script, "host"))
             await session.play_for(9)
 
             assert shown(host) == []
@@ -217,12 +230,20 @@ class TestWhatAnthropicIsSent:
     @played
     async def test_it_is_told_no_name_given_to_a_voice(self) -> None:
         script = [Said("Ann", 1.0, "good morning everyone", ROOM), Said("Ann", 9.0, "shall we start", ROOM)]
-        sent = await sent_to_anthropic(
-            script, [haikus_words("good morning everyone"), haikus_words("shall we start")], voice_1_is="Rosalind"
-        )
+        sent: list[str] = []
+        answers = [haikus_words("good morning everyone"), haikus_words("shall we start")]
+        async with a_session(script, writer=haiku_noting(sent, answers)) as session:
+            host = await the_host(session, "eng_Latn")
+            await host.tap(sound_at(script, "host"))
+            await session.play_for(6)
+            await host.say(NameVoice(1, "Rosalind", remember=False))
+            await session.play_for(9)
 
-        assert "good morning everyone" in sent[-1]
-        assert "Rosalind" not in sent[-1]
+            assert who_said(host) == [("Rosalind", "good morning everyone"), ("Rosalind", "shall we start")]
+
+        _, second = sent
+        assert "good morning everyone" in second
+        assert "Rosalind" not in second
 
     @played
     async def test_it_is_sent_every_hearing_of_a_turn(self) -> None:
@@ -233,10 +254,16 @@ class TestWhatAnthropicIsSent:
         assert "wheel meat inner haul" in sent
 
 
-async def sent_to_anthropic(
-    script: Sequence[Said], answers: Sequence[httpx2.Response], *, voice_1_is: str = ""
-) -> list[str]:
+async def sent_to_anthropic(script: Sequence[Said], answers: Sequence[httpx2.Response]) -> list[str]:
     sent: list[str] = []
+    async with a_session(script, writer=haiku_noting(sent, answers)) as session:
+        host = await the_host(session, "eng_Latn")
+        await host.tap(sound_at(script, "host"))
+        await session.play_for(script[-1].end + 6)
+    return sent
+
+
+def haiku_noting(sent: list[str], answers: Sequence[httpx2.Response]) -> Callable[[SteppedClock], HaikuWriter]:
     answered = iter(answers)
 
     def answer(asked: httpx2.Request) -> httpx2.Response:
@@ -246,13 +273,7 @@ async def sent_to_anthropic(
     def written_by(clock: SteppedClock) -> HaikuWriter:
         return HaikuWriter("key", clock, shipped_config().captions, made=lambda: httpx2.MockTransport(answer))
 
-    async with a_session(script, writer=written_by) as session:
-        host = await the_host(session, "eng_Latn")
-        await taps(host, sound_at(script, "host"))
-        await session.play_for(6)
-        await host.say(NameVoice(1, voice_1_is, remember=False))
-        await session.play_for(script[-1].end)
-    return sent
+    return written_by
 
 
 def haikus_words(words: str) -> httpx2.Response:

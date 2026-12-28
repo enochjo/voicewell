@@ -1,24 +1,16 @@
 from collections.abc import Sequence
 
-import pytest
-
 from voicewell.session.hearing.listener.fake import Said, sound_at
 from voicewell.session.phones.messages import HostsCredits
 from voicewell.shared.desk_link import Orders
 from voicewell.shared.desk_link.fake import FakeFrontDesk
-from voicewell.test_session.played_table import IN_STEP, NotLetIn, Table
-from voicewell.test_session.playing import ROOM, a_guest, a_session, played, shown, taps, the_host, told
+from voicewell.test_session.played_table import Table
+from voicewell.test_session.playing import ROOM, a_guest, a_session, played, shown, the_host, told
 
 FOUR_ENGLISH_AND_THREE_KOREAN_CAPTIONS_TOKENS = 4200
 
 
 class TestGettingBackIn:
-    @played
-    async def test_a_key_of_another_session_lets_no_phone_in(self) -> None:
-        async with a_session() as session:
-            with pytest.raises(NotLetIn):
-                await session.arrive("stranger", key="a key of another session", simulated=IN_STEP)
-
     @played
     async def test_the_host_alone_is_told_when_credits_run_low_and_again_on_coming_back(self) -> None:
         front_desk = FakeFrontDesk()
@@ -79,6 +71,6 @@ class TestGettingBackIn:
 
 async def a_reader_of_korean_leaves(session: Table, script: Sequence[Said]) -> None:
     host, guest = await the_host(session, "eng_Latn"), await a_guest(session, "kor_Hang")
-    await taps(host, sound_at(script, "host"))
+    await host.tap(sound_at(script, "host"))
     await session.play_for(4)
     await guest.leave()

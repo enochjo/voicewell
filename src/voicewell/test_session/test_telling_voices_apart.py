@@ -1,6 +1,6 @@
 from voicewell.session.hearing.listener.fake import Said, sound_at
 from voicewell.session.phones.messages import NameVoice
-from voicewell.test_session.playing import ROOM, a_guest, a_session, played, taps, the_host, who_said
+from voicewell.test_session.playing import ROOM, a_guest, a_session, played, the_host, who_said
 
 HOARSE = 0.8
 CLEARING = 0.3
@@ -16,7 +16,7 @@ class TestTellingVoicesApart:
     async def test_two_voices_that_prove_to_sound_alike_become_one_on_every_phone(self) -> None:
         async with a_session(BOBS_COLD_CLEARS) as session:
             host, guest = await the_host(session), await a_guest(session, "kor_Hang")
-            await taps(host, sound_at(BOBS_COLD_CLEARS, "host"))
+            await host.tap(sound_at(BOBS_COLD_CLEARS, "host"))
             await session.play_for(10.5)
 
             for phone in (host, guest):
@@ -33,7 +33,7 @@ class TestTellingVoicesApart:
     async def test_two_voices_with_names_stay_two_though_they_come_to_sound_alike(self) -> None:
         async with a_session(BOBS_COLD_CLEARS) as session:
             host = await the_host(session)
-            await taps(host, sound_at(BOBS_COLD_CLEARS, "host"))
+            await host.tap(sound_at(BOBS_COLD_CLEARS, "host"))
             await session.play_for(10.5)
             await host.say(NameVoice(1, "Bob", remember=False))
             await host.say(NameVoice(2, "Rob", remember=False))
@@ -51,7 +51,7 @@ class TestTellingVoicesApart:
         ]
         async with a_session(script) as session:
             host = await the_host(session)
-            await taps(host, sound_at(script, "host"))
+            await host.tap(sound_at(script, "host"))
             await session.play_for(19)
 
             assert who_said(host) == [
@@ -69,7 +69,7 @@ class TestTellingVoicesApart:
         ]
         async with a_session(script) as session:
             host = await the_host(session)
-            await taps(host, sound_at(script, "host"))
+            await host.tap(sound_at(script, "host"))
             await session.play_for(11)
 
             assert who_said(host) == [("Voice 1", "does everyone have a chair"), ("Voice 1", "right")]
@@ -91,7 +91,7 @@ class TestTellingVoicesApart:
         script = [Said(who, 1.0 + 4 * number, words, ROOM) for number, (who, words) in enumerate(said)]
         async with a_session(script) as session:
             host = await the_host(session)
-            await taps(host, sound_at(script, "host"))
+            await host.tap(sound_at(script, "host"))
             await session.play_for(46)
 
             assert [voice for voice, _words in who_said(host)] == [

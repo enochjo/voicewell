@@ -46,16 +46,6 @@ class SimulatedPhone:
 IN_STEP = SimulatedPhone(48_000, clock_offset=0.0)
 
 
-@dataclass(frozen=True)
-class Received:
-    at: float
-    message: ToPhone
-
-
-class NotLetIn(Exception):
-    pass
-
-
 class _Started(Protocol):
     def cancel(self) -> bool: ...
 
@@ -72,7 +62,7 @@ class Phone:
     ) -> None:
         self.name = name
         self.screen = Screen()
-        self.received: list[Received] = []
+        self.received: list[ToPhone] = []
         self.left = False
         self._simulated = simulated
         self._web = web
@@ -86,8 +76,7 @@ class Phone:
 
     async def arrive(self, key: str) -> None:
         await self.say(Arrived(key))
-        if self.left:
-            raise NotLetIn
+        assert not self.left, f"the session didn't let {self.name} in"
 
     async def choose(self, language: str) -> None:
         await self.say(LanguageChosen(language))
@@ -124,7 +113,7 @@ class Phone:
 
     async def _read(self) -> None:
         async for text in self._text:
-            self.received.append(Received(self._clock.elapsed(), self.screen.follow(text)))
+            self.received.append(self.screen.follow(text))
         self._let_go()
 
     async def _record(self, hears: Mic) -> None:

@@ -11,9 +11,9 @@ from voicewell.session.hearing.listener.fake import FakeListener
 from voicewell.session.phones.captions.writer import Writer
 from voicewell.shared.clock.fake import SteppedClock
 from voicewell.shared.desk_link import FrontDesk, GuestKey, HostKey, SessionOrder
-from voicewell.test_session.played_table.phone import IN_STEP, Mic, NotLetIn, Phone, SimulatedPhone
+from voicewell.test_session.played_table.phone import IN_STEP, Mic, Phone, SimulatedPhone
 
-__all__ = ["IN_STEP", "Mic", "NotLetIn", "Phone", "SimulatedPhone", "Table", "an_order", "table"]
+__all__ = ["IN_STEP", "Mic", "Phone", "SimulatedPhone", "Table", "an_order", "table"]
 
 
 class Table:
