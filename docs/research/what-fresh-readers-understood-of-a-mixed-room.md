@@ -1,6 +1,31 @@
 # What fresh readers understood of a mixed room
 
-**Conclusion: in two rooms made to be hard, full of quick replies and people talking at once, a reader who saw only a translation got both what was said and who said it right for 57% of turns: every fact for 71%, the right person for 83%. A caption was readable a median of 3.4 seconds after the speaker stopped. On a cheaper card it was 51%. In seven easier rooms, each played once, it was 68% both, 73% and 95%, after 3.0 seconds. So people can follow a conversation and mostly see who is talking, but the goal isn't met: too many facts go wrong, most of all in Khmer, and a reply of under a second is often lost.**
+**Conclusion: in twelve mixed-language rooms, a reader who saw only a translation got both what was said and who said it right for 69% of turns, against 45% on `main`, and had the final translation a median of 3.2 seconds after the speaker stopped, against 5.8. In two rooms neither had met, it was 67% against 41%. In English meetings the two are level. The goal isn't met: too many facts go wrong, most of all in Khmer, and a reply of under a second is often lost.**
+
+## Against main
+
+Both played the same recordings in real time through their own real session, with their own shipped models and Config, three times each, on 28 December 2026. `main` was at `7e56830f`; this was at `fe7c0725` twice and `35f5f268` once. The same readers scored both without being told which was which. This mostly had the slower cards, so its seconds are, if anything, too high.
+
+| Rooms | Turns | | Both right | Every fact | Right person | Seconds, median |
+|---|---|---|---|---|---|---|
+| All 12 mixed-language rooms | 1908 | `main` | 45% | 57% | 81% | 5.8 |
+| | | this | 69% | 75% | 94% | 3.2 |
+| 2 of those that neither had met | 288 | `main` | 41% | 50% | 83% | 6.3 |
+| | | this | 67% | 74% | 94% | 3.7 |
+| 5 English meetings, one speaker | 822 | `main` | 58% | 58% | 84% | 8.6 |
+| | | this | 61% | 68% | 77% | 10.6 |
+| 5 English meetings, two speakers | 1014 | `main` | 31% | 43% | 52% | 5.8 |
+| | | this | 30% | 44% | 54% | 4.9 |
+
+The meetings are `main`'s own Clips, read in Korean and Khmer. In the mixed rooms, turns said in Khmer went from 30% to 56% both right, Korean from 46% to 77% and English from 58% to 75%. Replies of under a second were lost in 56% of cases on `main` and 15% here.
+
+`main` was better at three things:
+
+- **Your own language was final sooner**: 2.3 seconds against 3.1 in the mixed rooms, and 3.4 against 6.4 in the meetings.
+- **Nobody was invented in the meetings.** Here two of the ten showed one person too many. In the mixed rooms `main` showed too few in two rooms and one too many in a third; this showed one too many in two.
+- **It never lost a session.** This did, on 3 of the 10 meetings, when a phone's mic came on just as someone began to talk. That is fixed, and those meetings have since played through three times.
+
+The rest of this page is about this version alone, before that fix, and isn't compared with `main`.
 
 Measured on 28 December 2026 with `scripts/bench`, at `3e7b84e8` for the two hard rooms, each played three times, and at `a042333a` for the others, each played once. Every room was played in real time, on the kinds of card sessions rent, through the real session with the real models and the real Haiku.
 
