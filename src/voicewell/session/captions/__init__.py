@@ -54,15 +54,19 @@ class Captions:
         return self._readers.get(reader)
 
     def read_by(self, reader: Reader, language: str) -> tuple[Bubble, ...]:
+        self._stops_reading(reader)
         self._readers[reader] = language
         self._follow_readers()
         return tuple(self._bubble(self._turns[turn], caption) for turn, caption in self._in[language].captions.items())
 
     def left_by(self, reader: Reader) -> None:
+        self._stops_reading(reader)
+        self._follow_readers()
+
+    def _stops_reading(self, reader: Reader) -> None:
         language = self._readers.pop(reader, None)
         if language is not None:
             self._read_on_until[language] = self._clock.now() + _READ_ON_FOR
-        self._follow_readers()
 
     def _follow_readers(self) -> None:
         now = self._clock.now()
@@ -75,10 +79,8 @@ class Captions:
                 caption = self._in[language].captions.get(turn.id)
                 if not turn.settled and caption is not None:
                     self._put(language, turn, _not_written(caption))
-        self._in = {
-            language: self._in.get(language) or _InALanguage() for language in sorted(read | self._read_on_until.keys())
-        }
-        for language in begun:
+        for language in sorted(begun):
+            self._in.setdefault(language, _InALanguage())
             for turn in unfinished:
                 self._follow(language, turn)
 
@@ -145,9 +147,9 @@ class Captions:
         )
 
     def _answered(self, language: str, turn: Turn, written: Written | None) -> None:
-        its = self._in.get(language)
-        caption = None if its is None else its.captions.get(turn.id)
-        if its is None or caption is None:
+        its = self._in[language]
+        caption = its.captions.get(turn.id)
+        if caption is None:
             return
         now = self._turns[turn.id]
         if now.settled and now.hearings != turn.hearings:

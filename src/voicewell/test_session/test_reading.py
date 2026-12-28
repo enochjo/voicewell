@@ -99,6 +99,19 @@ class TestReading:
             assert shown(guest) == ["[kor_Hang] GOOD MORNING EVERYONE SHALL WE"]
 
     @played
+    async def test_a_language_its_reader_left_still_shows_who_comes_to_it_what_was_said(self) -> None:
+        script = [Said("Ann", 1.0, "good morning everyone", ROOM)]
+        async with a_session(script) as session:
+            host = await the_host(session, "eng_Latn")
+            await host.tap(sound_at(script, "host"))
+            await session.play_for(6)
+            await host.choose("kor_Hang")
+
+            guest = await a_guest(session, "eng_Latn")
+
+            assert shown(guest) == ["good morning everyone"]
+
+    @played
     async def test_who_changes_my_language_in_a_pause_reads_the_rest_of_the_sentence(self) -> None:
         script = [Said("Ann", 1.0, "we will meet", ROOM), Said("Ann", 3.7, "in the hall tomorrow at nine", ROOM)]
         async with a_session(script) as session:
