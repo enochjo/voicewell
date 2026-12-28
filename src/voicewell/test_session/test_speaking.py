@@ -389,12 +389,12 @@ class TestSpeaking:
     async def test_words_said_just_before_a_mic_is_turned_off_are_heard(self, stops_after: float) -> None:
         script = [
             Said("Ann", 1.0, "good morning everyone", EVERY_PHONE),
-            Said("Ann", 5.0, "shall we start", EVERY_PHONE),
+            Said("Ann", 5.2, "shall we start", EVERY_PHONE),
         ]
         async with a_session(script) as session:
             host = await the_host(session)
             await host.tap(sound_at(script, "host"))
-            await session.play_for(6.5 + stops_after)
+            await session.play_for(6.7 + stops_after)
             await host.stop_recording()
             await session.play_for(4)
 
