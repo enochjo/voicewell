@@ -46,7 +46,7 @@ check phone-page-builds "the Phone page builds, with nothing faked in it" \
   "the shipped Phone page builds, as a deploy would only find out after merging, and holds no fake sign-in or mic. Its privacy page runs no script." \
   "correct the code the build names above. Keep a fake in src/voicewell/faked_voicewell, which puts it in the page only as it serves it there." \
   uv run --locked python scripts/checks/shipped_page.py
-check privacy-page "the privacy page says which models a session loads, and how much it sends to be translated" \
+check privacy-page "the privacy page says which models a session loads, and how much it sends to be captioned" \
   "phone_page/page/about/index.html links the Hugging Face page of each model that a session loads, and of no other, and says how many turns before the words a session also sends, as TURNS_BEFORE sets it in src/voicewell/session/captions/__init__.py." \
   "add the model's entry, with who made it and its licence, or take out the one no session loads; say the number TURNS_BEFORE sets; then change the page's date." \
   uv run --locked python scripts/checks/privacy_page.py
