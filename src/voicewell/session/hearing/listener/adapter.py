@@ -207,9 +207,7 @@ class _Diarizer:
             self._memories.setdefault(step.recording, Nemotron3DiarizationSpeakerCache(self._remembering))
             for step in steps
         ]
-        batch = _after_what_is_remembered(
-            self._model.model.audio_tower.embedder(self._view(self._view.rows(steps))), memories
-        )
+        batch = _after_what_is_remembered(self._model.model.audio_tower.embedder(self._view(steps)), memories)
         logits = _speaker_logits(self._model, batch)
         per_frame = logits.shape[1] // batch.frames.shape[1]
         chances = []
@@ -281,21 +279,16 @@ class _DiarizerView:
         self._mel_filters = extractor.mel_filters.to(device)
         self._row: int = processor.num_samples_per_audio_chunk
 
-    def rows(self, steps: Sequence[DiarizerStep]) -> "_Rows":
-        rows = torch.zeros(len(steps), self._row)
-        ends = []
+    def __call__(self, steps: Sequence[DiarizerStep]) -> torch.Tensor:
+        rows, heard = torch.zeros(len(steps), self._row), torch.zeros(len(steps), self._row, dtype=torch.bool)
         for n, step in enumerate(steps):
             start = self._n_fft // 2 if step.first_frame == 0 else 0
             rows[n, start : start + len(step.samples)] = step.samples
-            ends.append(start + len(step.samples))
-        return _Rows(rows.to(self._device), torch.tensor(ends, device=self._device))
-
-    def __call__(self, laid: "_Rows") -> torch.Tensor:
-        rows = laid.rows
+            heard[n, : start + len(step.samples)] = True
+        rows = rows.to(self._device)
         sharpened = torch.cat([rows[:, :1], rows[:, 1:] - self._preemphasis * rows[:, :-1]], dim=1)
-        heard = torch.arange(self._row, device=self._device)[None] < laid.ends[:, None]
         spectrum = torch.stft(
-            sharpened * heard,
+            sharpened * heard.to(self._device),
             self._n_fft,
             hop_length=self._hop,
             win_length=len(self._window),
@@ -304,9 +297,3 @@ class _DiarizerView:
             return_complex=True,
         )
         return torch.log(self._mel_filters @ spectrum.abs().pow(2) + _DIARIZER_LOG_GUARD).transpose(1, 2)
-
-
-@dataclass(frozen=True)
-class _Rows:
-    rows: torch.Tensor
-    ends: torch.Tensor
