@@ -7,7 +7,17 @@ from pathlib import Path, PurePath
 
 from voicewell.benchmark import ROOMS, Stopped, StoredRoom
 from voicewell.benchmark.rooms.script import Script
-from voicewell.gpus import ENDS_ITSELF_AFTER, Card, GpuJob, Gpus, GpuState, NoGpu, RentedGpu, packed_code
+from voicewell.gpus import (
+    ENDS_ITSELF_AFTER,
+    Card,
+    GpuJob,
+    Gpus,
+    GpuState,
+    HeldByRunPod,
+    NoGpu,
+    RentedGpu,
+    packed_code,
+)
 from voicewell.shared.clock import Clock
 from voicewell.shared.home_shelf import HomeShelf, HomeShelfFailed
 
@@ -31,8 +41,6 @@ class Renting:
     gpus: Gpus
     shelf: HomeShelf
     clock: Clock
-    anthropic_api_key: str
-    hf_token: str
 
 
 @dataclass(frozen=True)
@@ -128,9 +136,9 @@ class _Rental:
             "JOBS": self._errand.jobs,
             "ENDS_AT": str(int((self._ends_at - _HANDED_IN_WITHIN).timestamp())),
             "STAYS_SECONDS": str(int(_STAYS.total_seconds())),
-            "HF_TOKEN": self._renting.hf_token,
+            "HF_TOKEN": HeldByRunPod.HUGGING_FACE_KEY,
         }
-        return settings | ({"ANTHROPIC_API_KEY": self._renting.anthropic_api_key} if self._errand.asks_haiku else {})
+        return settings | ({"HAIKU_API_KEY": HeldByRunPod.ANTHROPIC_KEY} if self._errand.asks_haiku else {})
 
     async def _worked(self) -> bool:
         clock = self._renting.clock

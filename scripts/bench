@@ -3,8 +3,4 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 source scripts/shared_shell/entry.sh
 match_lock_files
-source scripts/shared_shell/accounts.sh
-
-settings=()
-for name in $(settings_of bench); do settings+=("$name=$(setting "$name" || true)"); done
-env "${settings[@]}" uv run --locked bench "$@"
+uv run --locked bench "$@"

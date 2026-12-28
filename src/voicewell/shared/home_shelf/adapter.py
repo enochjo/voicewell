@@ -7,7 +7,7 @@ from botocore.exceptions import BotoCoreError, ClientError
 
 from voicewell.shared.home_shelf import HomeShelfFailed
 
-TIGRIS = "https://fly.storage.tigris.dev"
+_TIGRIS = "https://fly.storage.tigris.dev"
 
 
 @contextmanager
@@ -22,7 +22,7 @@ class TigrisHomeShelf:
     def __init__(self, bucket: str, *, key_id: str, secret: str) -> None:
         self._bucket = bucket
         self._s3 = boto3.client(
-            "s3", endpoint_url=TIGRIS, region_name="auto", aws_access_key_id=key_id, aws_secret_access_key=secret
+            "s3", endpoint_url=_TIGRIS, region_name="auto", aws_access_key_id=key_id, aws_secret_access_key=secret
         )
 
     def put(self, name: str, content: bytes) -> None:

@@ -146,7 +146,6 @@ class Checkout:
         for file in ("pyproject.toml", ".gitignore", "vitest.config.ts", "package.json"):
             shutil.copy2(ROOT / file, top)
         (top / "node_modules").symlink_to(ROOT / "node_modules")
-        self._runner_has("_ON_A_MAC = False\n", instead_of='_ON_A_MAC = sys.platform == "darwin"\n')
         self._git("init", "--quiet")
         self._git("add", "pyproject.toml")
 
@@ -157,8 +156,7 @@ class Checkout:
     def stops_the_stuck_after(self, *, seconds: int) -> None:
         self._runner_has(f"_HANG_STOP_SECONDS = {seconds}\n", instead_of="_HANG_STOP_SECONDS = 10 * 60\n")
 
-    def shares_a_mac_with_those_in(self, folder: Path) -> None:
-        self._runner_has("_ON_A_MAC = True\n", instead_of="_ON_A_MAC = False\n")
+    def shares_a_machine_with_those_in(self, folder: Path) -> None:
         self._runner_has(
             f"_MACHINE_LEDGER = Path({str(folder / 'ledger')!r})\n",
             instead_of='_MACHINE_LEDGER = Path("/tmp/voicewell-memory-budget")\n',
@@ -168,10 +166,8 @@ class Checkout:
     def tested(self, *files: str) -> _Ran:
         return self._ran(["tests", *files], on_github="false")
 
-    def tested_from_a_test(self, *files: str, status: int, **settings: str) -> str:
-        return _RUNS_ANOTHER.format(
-            top=str(self._top), files=files, status=status, settings=settings | self._its_own_modules
-        )
+    def tested_from_a_test(self, *files: str, status: int) -> str:
+        return _RUNS_ANOTHER.format(top=str(self._top), files=files, status=status, settings=self._its_own_modules)
 
     def all_tested(self, *, on_github: str) -> _Ran:
         return self._ran(["all"], on_github=on_github)
@@ -313,27 +309,8 @@ def test_only_github_runs_all_the_tests(checkout: Checkout) -> None:
     assert checkout.all_tested(on_github="true").status == 1
 
 
-def test_a_mac_with_two_other_checkouts_busy_runs_only_what_needs_the_simulated_iphone_unless_told_to(
-    tmp_path: Path,
-) -> None:
-    on_the_iphone = "src/voicewell/test_faked_voicewell.py"
-    first, second, third = _on_one_mac(tmp_path, "first", "second", "third")
-    third.holds("test_one.py", body=_PASSES)
-    third.holds(on_the_iphone, body=_PASSES)
-    second.holds("test_refused.py", body=third.tested_from_a_test("test_one.py", status=2))
-    second.holds("test_iphone.py", body=third.tested_from_a_test(on_the_iphone, status=0))
-    second.holds("test_kept.py", body=third.tested_from_a_test("test_one.py", status=0, VOICEWELL_TESTS_HERE="1"))
-    first.holds("test_one_busy.py", body=third.tested_from_a_test("test_one.py", status=0))
-    in_second = ("test_refused.py", "test_iphone.py", "test_kept.py")
-    first.holds("test_two_busy.py", body=second.tested_from_a_test(*in_second, status=0))
-
-    assert third.tested("test_one.py").status == 0
-    ran = first.tested("test_one_busy.py", "test_two_busy.py")
-    assert ran.status == 0, ran.said
-
-
 def test_lint_waits_for_the_machines_memory_then_lints(tmp_path: Path) -> None:
-    holder, here = _on_one_mac(tmp_path, "holder", "here")
+    holder, here = _on_one_machine(tmp_path, "holder", "here")
 
     with holder.holding_memory(megabytes=_ALL_THE_MEMORY_MB):
         lints = [checkout.starts_linting() for checkout in (holder, here)]
@@ -346,7 +323,7 @@ def test_lint_waits_for_the_machines_memory_then_lints(tmp_path: Path) -> None:
 
 
 def test_lint_under_way_here_and_in_other_checkouts_refuses_no_tests(tmp_path: Path) -> None:
-    holder, here, there = _on_one_mac(tmp_path, "holder", "here", "there")
+    holder, here, there = _on_one_machine(tmp_path, "holder", "here", "there")
     here.holds("test_one.py", body=_PASSES)
 
     with holder.holding_memory(megabytes=_ALL_THE_MEMORY_MB):
@@ -361,7 +338,7 @@ def test_lint_under_way_here_and_in_other_checkouts_refuses_no_tests(tmp_path: P
 
 
 def test_memory_goes_to_whoever_asked_first_even_when_a_later_one_would_fit(tmp_path: Path) -> None:
-    holder, first, later = _on_one_mac(tmp_path, "holder", "first", "later")
+    holder, first, later = _on_one_machine(tmp_path, "holder", "first", "later")
     first.holds("test_large.py", body=_NEEDS_ALL_THE_MEMORY)
 
     with holder.holding_memory(megabytes=1):
@@ -374,10 +351,10 @@ def test_memory_goes_to_whoever_asked_first_even_when_a_later_one_would_fit(tmp_
     assert (large.to_its_end().status, lint.to_its_end().status) == (0, 1)
 
 
-def _on_one_mac(folder: Path, *names: str) -> list[Checkout]:
+def _on_one_machine(folder: Path, *names: str) -> list[Checkout]:
     checkouts = [Checkout(folder / name) for name in names]
     for checkout in checkouts:
-        checkout.shares_a_mac_with_those_in(folder)
+        checkout.shares_a_machine_with_those_in(folder)
     return checkouts
 
 

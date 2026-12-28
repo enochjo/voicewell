@@ -10,13 +10,12 @@ from voicewell.front_desk.groups import Group, Groups
 from voicewell.front_desk.sessions import life
 from voicewell.front_desk.sessions.kept import KeptSessions, Session
 from voicewell.front_desk.sessions.life import Leaving, Live, Over, Renting, SettingUp
-from voicewell.front_desk.sessions.working import GivenToSessions, Rentals, Working
+from voicewell.front_desk.sessions.working import Rentals, Working
 from voicewell.shared.clock import Clock
 from voicewell.shared.desk_link import GuestKey, HostKey, KeptVoice, Orders, SessionNow, VoiceChange, VoiceForgotten
 
 __all__ = [
     "AllRoomsBusy",
-    "GivenToSessions",
     "OnItsWay",
     "Ready",
     "Rentals",

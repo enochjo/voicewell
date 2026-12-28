@@ -16,8 +16,8 @@ from voicewell.benchmark.report import report
 from voicewell.benchmark.rooms.cloner import Cloner
 from voicewell.benchmark.rooms.making import make
 from voicewell.benchmark.rooms.script import read_script
-from voicewell.gpus import Gpus, RunPodFailed, filled_in_by_runpod
-from voicewell.gpus.runpod.adapter import RunPodAdapter
+from voicewell.gpus import Gpus, RunPodFailed
+from voicewell.gpus.runpod.adapter import runpod_with_the_clouds_key
 from voicewell.session.captions.writer import Writer
 from voicewell.session.captions.writer.adapter import HaikuWriter
 from voicewell.session.hearing.listener import Listener
@@ -28,6 +28,8 @@ from voicewell.shared.home_shelf.adapter import TigrisHomeShelf
 from voicewell.shared.settings import read_settings
 
 __all__ = ["Outside", "Renting", "bench_command", "main"]
+
+_SHELF_BUCKET = "voicewell-benchmark"
 
 
 @dataclass(frozen=True)
@@ -43,17 +45,13 @@ class Outside:
 
 @dataclass(frozen=True)
 class _HaikuSettings:
-    anthropic_api_key: str
+    haiku_api_key: str
 
 
 @dataclass(frozen=True)
-class _RentingSettings:
-    runpod_api_key: str
-    tigris_home_bucket: str
-    tigris_home_key_id: str
-    tigris_home_secret: str
-    anthropic_key_runpod_secret: str
-    huggingface_token_runpod_secret: str
+class _ShelfSettings:
+    benchmark_shelf_key_id: str
+    benchmark_shelf_secret: str
 
 
 def main() -> None:
@@ -143,7 +141,7 @@ def _haiku_writer() -> Writer:
 
 
 def _haiku() -> Anthropic:
-    api_key = read_settings(os.environ, _HaikuSettings).anthropic_api_key
+    api_key = read_settings(os.environ, _HaikuSettings).haiku_api_key
     return Anthropic(api_key, SystemClock(), made=httpx2.AsyncHTTPTransport)
 
 
@@ -154,13 +152,11 @@ def _omnivoice(recordings: Collection[str]) -> Cloner:
 
 
 def _renting() -> Renting:
-    settings, clock = read_settings(os.environ, _RentingSettings), SystemClock()
+    settings, clock = read_settings(os.environ, _ShelfSettings), SystemClock()
     return Renting(
-        gpus=Gpus(RunPodAdapter(settings.runpod_api_key, httpx2.AsyncHTTPTransport), clock),
+        gpus=Gpus(runpod_with_the_clouds_key(), clock),
         shelf=TigrisHomeShelf(
-            settings.tigris_home_bucket, key_id=settings.tigris_home_key_id, secret=settings.tigris_home_secret
+            _SHELF_BUCKET, key_id=settings.benchmark_shelf_key_id, secret=settings.benchmark_shelf_secret
         ),
         clock=clock,
-        anthropic_api_key=filled_in_by_runpod(settings.anthropic_key_runpod_secret),
-        hf_token=filled_in_by_runpod(settings.huggingface_token_runpod_secret),
     )

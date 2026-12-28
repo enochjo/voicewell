@@ -49,7 +49,6 @@ class SessionOrder:
     guest_key: GuestKey
     end_by: datetime
     anthropic_api_key: str
-    hf_token: str
 
     def environment(self) -> dict[str, str]:
         ((name, value),) = secret_header(self.session_secret).items()

@@ -1,6 +1,7 @@
 import asyncio
 import json
 import logging
+import os
 from collections.abc import Callable, Generator, Mapping, MutableSequence
 from contextlib import contextmanager
 from datetime import datetime
@@ -33,10 +34,14 @@ _RUNPOD_LOG_QUIET_SECONDS = 0.5
 _RUNPOD_LOG_SECONDS = 5
 
 
+def runpod_with_the_clouds_key() -> "RunPodAdapter":
+    return RunPodAdapter(None, lambda: httpx2.AsyncHTTPTransport(proxy=os.environ.get("HTTPS_PROXY")))
+
+
 class RunPodAdapter:
-    def __init__(self, api_key: str, made: Callable[[], httpx2.AsyncBaseTransport]) -> None:
+    def __init__(self, api_key: str | None, made: Callable[[], httpx2.AsyncBaseTransport]) -> None:
         self._made = made
-        self._headers = {"Authorization": f"Bearer {api_key}"}
+        self._headers = {} if api_key is None else {"Authorization": f"Bearer {api_key}"}
 
     def _client(self) -> httpx2.AsyncClient:
         return httpx2.AsyncClient(base_url=_API, headers=self._headers, transport=self._made(), timeout=_WAIT_SECONDS)

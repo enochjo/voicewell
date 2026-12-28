@@ -214,7 +214,7 @@ class Suppliers:
 
     def _through_the_tunnel(self, ask: str, request: httpx2.Request) -> Answered:
         host = request.url.host
-        if ask != "GET /" or not host.endswith(".voicewell.test"):
+        if ask != "GET /" or not host.endswith(".voicewell.stream"):
             return nothing_at(ask)
         leads_to = [record["content"] for record in self.records.values() if record["name"] == host]
         rules = self.tunnels["tunnel-1"]["ingress"] if leads_to == ["tunnel-1.cfargotunnel.com"] else []
@@ -267,15 +267,12 @@ def suppliers(v: Voicewell, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> 
         "RUNPOD_API_KEY": "runpod-key",
         "GOOGLE_CLIENT_ID": "voicewell-client",
         "OWNER_EMAIL": "owner@voicewell.test",
-        "FRONT_DESK_ADDRESS": ADDRESS,
         "STRIPE_SECRET_KEY": "sk_live_1",
         "STRIPE_WEBHOOK_SECRET": "whsec_1",
         "CLOUDFLARE_API_TOKEN": "cloudflare-token",
         "TIGRIS_HOME_BUCKET": "bucket",
         "TIGRIS_HOME_KEY_ID": "key-id",
         "TIGRIS_HOME_SECRET": "secret",
-        "ANTHROPIC_KEY_RUNPOD_SECRET": "anthropic",
-        "HUGGINGFACE_TOKEN_RUNPOD_SECRET": "huggingface",
     }
     for name, value in settings.items():
         monkeypatch.setenv(name, value)
@@ -324,8 +321,8 @@ async def test_a_gpu_is_asked_of_runpod_in_its_own_words(v: Voicewell, suppliers
     assert datetime.fromisoformat(rental["stopAt"]) == at(120)
     assert rental["restarts"] == {"policy": "NEVER", "terminateOnExit": True}
     assert rental["cmd"][0].startswith("#!/usr/bin/env bash")
-    assert settings["ANTHROPIC_API_KEY"] == "{{ RUNPOD_SECRET_anthropic }}"
-    assert settings["HF_TOKEN"] == "{{ RUNPOD_SECRET_huggingface }}"
+    assert settings["ANTHROPIC_API_KEY"] == "{{ RUNPOD_SECRET_anthropic_api_key }}"
+    assert settings["HF_TOKEN"] == "{{ RUNPOD_SECRET_huggingface_token }}"
     assert settings["TUNNEL_TOKEN"] == "the tunnel's token"
     assert {"bucket", "key-id", "secret"}.isdisjoint(settings.values())
 
@@ -345,7 +342,7 @@ async def test_a_session_is_reached_through_cloudflare_and_leaves_no_supplier_an
     assert isinstance(await host.follows(FIRST), OnItsWay)
     suppliers.session_serves = True
     await v.passes(seconds=3)
-    assert await host.follows(FIRST) == Ready(hosts, f"https://{rental['name']}.voicewell.test")
+    assert await host.follows(FIRST) == Ready(hosts, f"https://{rental['name']}.voicewell.stream")
 
     await v.until(14)
     await session.call_in(SessionNow(HaikuUse(HAIKU, 0, 0), timedelta(0)))
@@ -485,7 +482,7 @@ def test_every_answer_tells_the_browser_what_the_page_may_reach_and_that_no_site
     for answer in answered:
         policy = dict(rule.split(" ", 1) for rule in answer.headers["Content-Security-Policy"].split("; "))
         assert policy["default-src"] == policy["frame-ancestors"] == "'none'"
-        assert "wss://*.voicewell.test" in policy["connect-src"].split()
+        assert "wss://*.voicewell.stream" in policy["connect-src"].split()
         assert "https://accounts.google.com/gsi/client" in policy["script-src"].split()
         assert answer.headers["Strict-Transport-Security"] == "max-age=31536000"
         assert answer.headers["X-Frame-Options"] == "DENY"

@@ -76,7 +76,7 @@ class Bench:
     def runs(self, job: str, *files: Path) -> None:
         outside = Outside(
             cloner=lambda _recordings: self.cloner,
-            renting=lambda: Renting(Gpus(self.runpod, self.clock), self.shelf, self.clock, "haiku-key", "hf-token"),
+            renting=lambda: Renting(Gpus(self.runpod, self.clock), self.shelf, self.clock),
             clock=self.clock,
             rooms=self.rooms,
             listener=never_asked,
@@ -117,7 +117,7 @@ class Bench:
             "python3": f"""case "$*" in
               *cuInit*) exit {int(self.runpod.gpus[-1].card in self.broken)} ;;
               *"main() make given/tea.txt") mkdir -p "$ROOMS"; head -c 9 given/tea.txt > "$ROOMS/tea.flac"; echo '{{}}' > "$ROOMS/tea.json" ;;
-              *"main() play benchmark-data/rooms/tea") {self.play_goes} && cat "$ROOMS/tea.flac" "$ROOMS/tea.json" && echo "$ANTHROPIC_API_KEY" > "$ROOMS/tea.played" ;;
+              *"main() play benchmark-data/rooms/tea") {self.play_goes} && cat "$ROOMS/tea.flac" "$ROOMS/tea.json" && echo "$HAIKU_API_KEY" > "$ROOMS/tea.played" ;;
             esac""",
         }.items():
             (machine / program).write_text(f"#!/bin/bash\n{does}\n")
@@ -192,7 +192,7 @@ class TestRentingAGpu:
 
         bench.runs("play-on-gpu", bench.rooms / "tea")
 
-        assert (bench.rooms / "tea.played").read_text() == "haiku-key\n"
+        assert (bench.rooms / "tea.played").read_text() == "{{ RUNPOD_SECRET_anthropic_api_key }}\n"
         assert (bench.rooms / "tea.flac").read_bytes() == made
         assert bench.runpod.still_rented == []
 
@@ -223,7 +223,7 @@ class TestRentingAGpu:
         bench.runs("make-on-gpu", bench.script())
 
         assert {path.name for path in bench.rooms.iterdir()} == {"tea.flac", "tea.json"}
-        assert "haiku-key" not in bench.runpod.gpus[0].settings.values()
+        assert "{{ RUNPOD_SECRET_anthropic_api_key }}" not in bench.runpod.gpus[0].settings.values()
 
     def test_a_card_whose_cuda_is_broken_is_deleted_before_another_is_rented(self, bench: Bench) -> None:
         bench.runpod.offers(A_CARD, A5000)

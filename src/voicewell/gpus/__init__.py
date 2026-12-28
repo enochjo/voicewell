@@ -5,7 +5,15 @@ from datetime import datetime, timedelta
 from decimal import Decimal
 
 from voicewell.gpus.code import packed_code
-from voicewell.gpus.runpod import Card, GpuState, Refused, RentedGpu, RunPod, RunPodFailed, filled_in_by_runpod
+from voicewell.gpus.runpod import (
+    Card,
+    GpuState,
+    HeldByRunPod,
+    Refused,
+    RentedGpu,
+    RunPod,
+    RunPodFailed,
+)
 from voicewell.shared.clock import Clock
 
 __all__ = [
@@ -16,10 +24,10 @@ __all__ = [
     "GpuJob",
     "GpuState",
     "Gpus",
+    "HeldByRunPod",
     "NoGpu",
     "RentedGpu",
     "RunPodFailed",
-    "filled_in_by_runpod",
     "packed_code",
 ]
 

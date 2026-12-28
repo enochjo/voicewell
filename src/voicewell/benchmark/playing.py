@@ -33,7 +33,7 @@ async def play(room: StoredRoom, listener: Listener, writer: Writer, *, clock: C
     recorded = room.recorded()
     noting = _Noting(listener)
     session_began = clock.now()
-    order = SessionOrder("", "", HostKey("host"), GuestKey("guest"), session_began + _LONGEST_ROOM, "", "")
+    order = SessionOrder("", "", HostKey("host"), GuestKey("guest"), session_began + _LONGEST_ROOM, "")
     session = Session(Outside(noting, writer, FakeFrontDesk(), clock), order)
     listening = listens(0)
     address = f"http://127.0.0.1:{port_of(listening)}"

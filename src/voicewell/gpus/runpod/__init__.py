@@ -5,7 +5,12 @@ from decimal import Decimal
 from enum import StrEnum
 from typing import Protocol
 
-__all__ = ["Card", "GpuState", "Refused", "RentedGpu", "RunPod", "RunPodFailed", "filled_in_by_runpod"]
+__all__ = ["Card", "GpuState", "HeldByRunPod", "Refused", "RentedGpu", "RunPod", "RunPodFailed"]
+
+
+class HeldByRunPod(StrEnum):
+    ANTHROPIC_KEY = "{{ RUNPOD_SECRET_anthropic_api_key }}"
+    HUGGING_FACE_KEY = "{{ RUNPOD_SECRET_huggingface_token }}"
 
 
 @dataclass(frozen=True)
@@ -39,10 +44,6 @@ class RunPodFailed(Exception):
 
 class Refused(RunPodFailed):
     pass
-
-
-def filled_in_by_runpod(secret: str) -> str:
-    return f"{{{{ RUNPOD_SECRET_{secret} }}}}"
 
 
 class RunPod(Protocol):
