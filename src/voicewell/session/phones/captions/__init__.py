@@ -2,7 +2,7 @@ import asyncio
 import difflib
 import itertools
 import unicodedata
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
 from enum import Enum, auto
@@ -14,7 +14,7 @@ from voicewell.session.phones.messages import Bubble, BubbleGone
 from voicewell.shared.clock import Clock
 from voicewell.shared.tasks import first_done, started
 
-__all__ = ["Captions", "OpenTurn", "Reader", "SettledTurn", "Turn"]
+__all__ = ["Captions", "Reader", "Turn"]
 
 _NOT_SURE = " (?)"
 _READ_ON_FOR = timedelta(minutes=1)
@@ -25,28 +25,21 @@ class Reader(Protocol):
 
 
 @dataclass(frozen=True)
-class OpenTurn:
+class Turn:
     id: int
-    voice: int | None
-    words: str
-
-
-@dataclass(frozen=True)
-class SettledTurn:
-    id: int
-    voice: int
     hearings: tuple[str, ...]
+    settled: bool
 
     @property
     def words(self) -> str:
         return self.hearings[-1]
 
 
-type Turn = OpenTurn | SettledTurn
-
-
 class Captions:
-    def __init__(self, writer: Writer, clock: Clock, entries: CaptionEntries) -> None:
+    def __init__(
+        self, writer: Writer, clock: Clock, entries: CaptionEntries, *, who_said: Callable[[int], int | None]
+    ) -> None:
+        self._who_said = who_said
         self._writer = writer
         self._clock = clock
         self._entries = entries
@@ -63,7 +56,7 @@ class Captions:
     def read_by(self, reader: Reader, language: str) -> tuple[Bubble, ...]:
         self._readers[reader] = language
         self._follow_readers()
-        return tuple(_bubble(self._turns[turn], caption) for turn, caption in self._in[language].captions.items())
+        return tuple(self._bubble(self._turns[turn], caption) for turn, caption in self._in[language].captions.items())
 
     def left_by(self, reader: Reader) -> None:
         language = self._readers.pop(reader, None)
@@ -80,7 +73,7 @@ class Captions:
         for language in left:
             for turn in unfinished:
                 caption = self._in[language].captions.get(turn.id)
-                if isinstance(turn, OpenTurn) and caption is not None:
+                if not turn.settled and caption is not None:
                     self._put(language, turn, _not_written(caption))
         self._in = {
             language: self._in.get(language) or _InALanguage() for language in sorted(read | self._read_on_until.keys())
@@ -99,7 +92,7 @@ class Captions:
         before = self._in[language].captions.get(turn.id)
         words = "" if before is None else before.words
         self._put(language, turn, _Caption(words, _Progress.ON_ITS_WAY, as_heard=False))
-        if isinstance(turn, SettledTurn):
+        if turn.settled:
             writing = started(self._write(language, turn))
             self._writing.add(writing)
             writing.add_done_callback(self._writing.discard)
@@ -118,9 +111,6 @@ class Captions:
         for language in self._in:
             self._take_back(language, turn)
 
-    def moved(self, voices: Mapping[int, int]) -> None:
-        self._turns |= {turn: replace(self._turns[turn], voice=voices[turn]) for turn in voices.keys() & self._turns}
-
     def end(self) -> None:
         for writing in self._writing:
             writing.cancel()
@@ -133,8 +123,10 @@ class Captions:
         if self._writing:
             await asyncio.wait(self._writing)
 
-    async def _write(self, language: str, turn: SettledTurn) -> None:
-        request = ToWrite(language, turn.voice, tuple(dict.fromkeys(turn.hearings)), self._before(language, turn))
+    async def _write(self, language: str, turn: Turn) -> None:
+        request = ToWrite(
+            language, self._who_said(turn.id), tuple(dict.fromkeys(turn.hearings)), self._before(language, turn)
+        )
         answer = started(self._writer.write(request))
         try:
             await first_done(answer, self._clock.sleep(self._entries.time_limit_seconds))
@@ -144,41 +136,50 @@ class Captions:
         finally:
             answer.cancel()
 
-    def _before(self, language: str, turn: SettledTurn) -> tuple[Said, ...]:
+    def _before(self, language: str, turn: Turn) -> tuple[Said, ...]:
         meant = self._in[language].meant
-        before = [each for each in self._turns.values() if isinstance(each, SettledTurn) and each.id < turn.id]
+        before = [each for each in self._turns.values() if each.settled and each.id < turn.id]
         return tuple(
-            Said(each.voice, meant.get(each.id) or each.words)
+            Said(self._who_said(each.id), meant.get(each.id) or each.words)
             for each in sorted(before, key=lambda each: each.id)[-self._entries.turns_before :]
         )
 
-    def _answered(self, language: str, turn: SettledTurn, written: Written | None) -> None:
+    def _answered(self, language: str, turn: Turn, written: Written | None) -> None:
         its = self._in.get(language)
         caption = None if its is None else its.captions.get(turn.id)
         if its is None or caption is None:
             return
         now = self._turns[turn.id]
-        settled = isinstance(now, SettledTurn)
-        if isinstance(now, SettledTurn) and now.hearings != turn.hearings:
+        if now.settled and now.hearings != turn.hearings:
             return
         if written is None:
             self._put(language, now, _not_written(caption))
         elif written.caption:
             its.meant[turn.id] = written.english
-            as_heard = settled and _alike(written.caption, hearing=now.words) >= self._entries.as_heard_likeness
-            progress = _Progress.WRITTEN if settled else _Progress.ON_ITS_WAY
+            as_heard = now.settled and _alike(written.caption, hearing=now.words) >= self._entries.as_heard_likeness
+            progress = _Progress.WRITTEN if now.settled else _Progress.ON_ITS_WAY
             words = written.caption + self._doubt(turn)
             self._put(language, now, _Caption(words, progress, as_heard=as_heard))
         else:
             self._take_back(language, turn.id)
 
-    def _doubt(self, turn: SettledTurn) -> str:
+    def _doubt(self, turn: Turn) -> str:
         agree = (_alike(one, hearing=other) for one, other in itertools.combinations(turn.hearings, 2))
         return "" if max(agree, default=0.0) >= self._entries.sure_likeness else _NOT_SURE
 
     def _put(self, language: str, turn: Turn, caption: "_Caption") -> None:
         self._in[language].captions[turn.id] = caption
-        self._show(language, _bubble(turn, caption))
+        self._show(language, self._bubble(turn, caption))
+
+    def _bubble(self, turn: Turn, caption: "_Caption") -> Bubble:
+        return Bubble(
+            turn.id,
+            self._who_said(turn.id),
+            caption.words,
+            "" if caption.as_heard else turn.words,
+            speaking=caption.progress is _Progress.ON_ITS_WAY,
+            not_captioned=caption.progress is _Progress.NOT_WRITTEN,
+        )
 
     def _take_back(self, language: str, turn: int) -> None:
         if self._in[language].captions.pop(turn, None) is not None:
@@ -207,17 +208,6 @@ class _InALanguage:
     def __init__(self) -> None:
         self.captions: dict[int, _Caption] = {}
         self.meant: dict[int, str] = {}
-
-
-def _bubble(turn: Turn, caption: _Caption) -> Bubble:
-    return Bubble(
-        turn.id,
-        turn.voice,
-        caption.words,
-        "" if caption.as_heard else turn.words,
-        speaking=caption.progress is _Progress.ON_ITS_WAY,
-        not_captioned=caption.progress is _Progress.NOT_WRITTEN,
-    )
 
 
 def _not_written(caption: _Caption) -> _Caption:

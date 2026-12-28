@@ -1,6 +1,5 @@
 from voicewell.session.hearing.listener.fake import Said, sound_at
-from voicewell.session.phones.messages import NameVoice
-from voicewell.test_session.playing import ROOM, a_guest, a_session, played, the_host, who_said
+from voicewell.test_session.playing import ROOM, a_guest, a_session, naming, played, the_host, who_said
 
 HOARSE = 0.8
 CLEARING = 0.3
@@ -35,8 +34,8 @@ class TestTellingVoicesApart:
             host = await the_host(session)
             await host.tap(sound_at(BOBS_COLD_CLEARS, "host"))
             await session.play_for(10.5)
-            await host.say(NameVoice(1, "Bob", remember=False))
-            await host.say(NameVoice(2, "Rob", remember=False))
+            await host.say(naming(host, 1, "Bob", remember=False))
+            await host.say(naming(host, 2, "Rob", remember=False))
             await session.play_for(9)
 
             assert who_said(host)[:2] == [("Bob", "good morning to everyone"), ("Rob", "shall we start now")]

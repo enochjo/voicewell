@@ -136,9 +136,8 @@ class Phones:
         for voice, name in change.names.items():
             self._names[voice] = name
             self._tell_everyone(VoiceNamed(voice, name))
-        self._captions.moved(change.moved)
-        for voice in sorted(set(change.moved.values())):
-            self._tell_everyone(SaidBy(voice, tuple(turn for turn, now in change.moved.items() if now == voice)))
+        for speaker in dict.fromkeys(change.moved.values()):
+            self._tell_everyone(SaidBy(speaker, tuple(turn for turn, now in change.moved.items() if now == speaker)))
 
     async def caught_up(self) -> None:
         await self._captions.all_written()

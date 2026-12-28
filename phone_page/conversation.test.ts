@@ -124,7 +124,7 @@ describe("Naming a voice", () => {
       {
         kind: "tell_session",
         connection: "text",
-        message: { kind: "name_voice", voice: 2, name: "Mina", remember: false },
+        message: { kind: "name_voice", bubble: 4, name: "Mina", remember: false },
       },
     ]);
     expect(conversationOf(named).feed[0]).toMatchObject({ bubble: { voice: { name: "Mina" } } });

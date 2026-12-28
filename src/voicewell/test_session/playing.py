@@ -8,7 +8,7 @@ from dataclasses import dataclass
 from voicewell.session.hearing.listener.fake import FakeListener, Said, sound_at
 from voicewell.session.phones.captions.writer import Writer
 from voicewell.session.phones.captions.writer.fake import FakeWriter
-from voicewell.session.phones.messages import SessionEnded, ToPhone
+from voicewell.session.phones.messages import NameVoice, SessionEnded, ToPhone
 from voicewell.shared.clock.fake import SettlingLoop, SteppedClock
 from voicewell.shared.desk_link import FrontDesk
 from voicewell.shared.desk_link.fake import FakeFrontDesk
@@ -87,6 +87,11 @@ def who_said(phone: Phone) -> list[tuple[str, str]]:
         ("nobody yet" if bubble.voice is None else screen.names.get(bubble.voice, f"Voice {bubble.voice}"), words)
         for bubble, words in zip(screen.bubbles, shown(phone), strict=True)
     ]
+
+
+def naming(phone: Phone, voice: int, name: str, *, remember: bool) -> NameVoice:
+    bubble = next(bubble.id for bubble in phone.screen.bubbles if bubble.voice == voice)
+    return NameVoice(bubble, name, remember)
 
 
 def all_words(phone: Phone) -> str:

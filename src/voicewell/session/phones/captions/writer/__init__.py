@@ -8,14 +8,14 @@ __all__ = ["Said", "ToWrite", "Writer", "Written"]
 
 @dataclass(frozen=True)
 class Said:
-    voice: int
+    voice: int | None
     words: str
 
 
 @dataclass(frozen=True)
 class ToWrite:
     language: str
-    voice: int
+    voice: int | None
     hearings: tuple[str, ...]
     before: tuple[Said, ...]
 

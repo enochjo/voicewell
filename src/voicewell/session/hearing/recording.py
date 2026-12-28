@@ -7,7 +7,7 @@ import torch
 from voicewell.session.config import TurnEntries
 from voicewell.session.hearing.ear import Clearness
 from voicewell.session.hearing.lining_up import Loudness, line_up
-from voicewell.session.hearing.listener import DiarizerStep, Streaming, Stretch
+from voicewell.session.hearing.listener import DiarizerStep, Piece, Streaming, Stretch
 from voicewell.session.hearing.sound import Sound
 from voicewell.session.hearing.turns import Talk, TurnsInARecording
 
@@ -87,10 +87,6 @@ class Recording:
     def open(self) -> list[Speech]:
         return [self._speech(talk) for talk in self._turns.open]
 
-    @property
-    def to_show(self) -> list[Speech]:
-        return [self._speech(talk) for talk in self._turns.to_show]
-
     def loudness(self, said: Speech, *, around: float) -> torch.Tensor:
         start, end = self._sound.place(said.since - around), self._sound.place(said.to + around)
         return self._loudness.between(start, end=end)
@@ -101,7 +97,19 @@ class Recording:
         return lined_up.seconds_late if lined_up.likeness >= self._entries.same_speech else None
 
     def stretch(self, said: Speech, turn: int) -> Stretch:
-        whole = self._sound.heard(said.since - _AROUND_A_TURN_SECONDS, to=said.to + _AROUND_A_TURN_SECONDS)
+        return self._stretch(said, turn, self._around(said))
+
+    def also_heard(self, said: Speech, turn: int) -> Stretch | None:
+        if (late := self.late(said)) is None:
+            return None
+        here = said.later_by(late)
+        whole = self._around(here)
+        return self._stretch(here, turn, whole) if whole.seconds >= said.seconds else None
+
+    def _around(self, said: Speech) -> Piece:
+        return self._sound.heard(said.since - _AROUND_A_TURN_SECONDS, to=said.to + _AROUND_A_TURN_SECONDS)
+
+    def _stretch(self, said: Speech, turn: int, whole: Piece) -> Stretch:
         alone = tuple(whole.within(since, to=to) for since, to in said.alone)
         tells = sum(piece.seconds for piece in alone) >= _TELLS_A_VOICE_SECONDS
         return Stretch(turn, self.name, whole, alone if tells else (whole,))

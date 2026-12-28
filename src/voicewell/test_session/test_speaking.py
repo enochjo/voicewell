@@ -442,6 +442,27 @@ class TestSpeaking:
             ]
 
     @played
+    async def test_a_phone_back_long_after_a_turn_the_others_hardly_heard_has_it_read(self) -> None:
+        said = [
+            Said("Ann", 1.0, "good morning everyone", ROOM),
+            Said("Ben", 13.0, "is that all for today", {"guest": 0.1}),
+            Said("Ann", 45.0, "right then", ROOM),
+        ]
+        faintly = [said[0], Said("Ben", 13.0, "is that all for today", {"host": 0.02}), said[2]]
+        async with a_session(said) as session:
+            host, guest = await the_host(session), await a_guest(session)
+            await host.tap(sound_at(faintly, "host"))
+            await guest.tap(sound_at(said, "guest"))
+            await session.play_for(12)
+            await guest.lose_signal()
+            await session.play_for(25)
+            await guest.regain_signal()
+            await session.play_for(13)
+
+            assert not session.over
+            assert sorted(shown(host)) == ["good morning everyone", "is that all for today", "right then"]
+
+    @played
     async def test_what_a_second_phone_sent_just_before_its_connection_died_is_heard(self) -> None:
         script = [Said("Ann", 1.0, "see you all tomorrow", {"guest": 0.1})]
         async with a_session(script) as session:

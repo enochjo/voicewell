@@ -8,7 +8,6 @@ from voicewell.session.config import shipped_config
 from voicewell.session.hearing.listener.fake import Said, sound_at
 from voicewell.session.phones.captions.writer.adapter import HaikuWriter
 from voicewell.session.phones.captions.writer.fake import FakeWriter
-from voicewell.session.phones.messages import NameVoice
 from voicewell.shared.clock.fake import SteppedClock
 from voicewell.shared.desk_link.fake import FakeFrontDesk
 from voicewell.test_session.playing import (
@@ -17,6 +16,7 @@ from voicewell.test_session.playing import (
     a_guest,
     a_session,
     heard_by_two,
+    naming,
     played,
     shown,
     the_host,
@@ -72,8 +72,8 @@ class TestReading:
             await guest.choose("kor_Hang")
             await session.play_for(8)
 
-            await host.say(NameVoice(2, "Ann", remember=False))
-            await host.say(NameVoice(1, "Ann", remember=False))
+            await host.say(naming(host, 2, "Ann", remember=False))
+            await host.say(naming(host, 1, "Ann", remember=False))
 
             assert who_said(guest) == [("Ann", "good morning everyone"), ("Ann", "[kor_Hang] SHALL WE START")]
 
@@ -236,7 +236,7 @@ class TestWhatAnthropicIsSent:
             host = await the_host(session, "eng_Latn")
             await host.tap(sound_at(script, "host"))
             await session.play_for(6)
-            await host.say(NameVoice(1, "Rosalind", remember=False))
+            await host.say(naming(host, 1, "Rosalind", remember=False))
             await session.play_for(9)
 
             assert who_said(host) == [("Rosalind", "good morning everyone"), ("Rosalind", "shall we start")]

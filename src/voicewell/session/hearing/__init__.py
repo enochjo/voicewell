@@ -197,18 +197,20 @@ class Hearing:
 
     async def _show_live(self) -> None:
         ear = self._through_the_ear
-        talking = {} if ear is None else {self._number(said): said for said in ear.to_show}
+        talking = {} if ear is None else {self._number(said): said for said in ear.open}
         shown = {
             turn: said
             for turn, said in talking.items()
-            if self._that_count.would_count(turn, said, still_heard=()) and self._follows_what_is_shown(turn)
+            if said.seconds >= self._entries.shown_after_seconds
+            and self._that_count.would_count(turn, said, still_heard=())
+            and self._follows_what_is_shown(turn)
         }
         if not shown:
             return
-        heard = await self._listener.live([said.recording.stretch(said, turn) for turn, said in shown.items()])
-        for (turn, said), each in zip(shown.items(), heard, strict=True):
+        stretches = [said.recording.stretch(said, turn) for turn, said in shown.items()]
+        for stretch, each in zip(stretches, await self._listener.live(stretches), strict=True):
             if each.hearings:
-                self._tell(HeardTurn(turn, said.seconds_alone, each, settled=False))
+                self._tell(HeardTurn(stretch.turn, shown[stretch.turn].seconds_alone, each, settled=False))
 
     async def _settle(self) -> None:
         while True:

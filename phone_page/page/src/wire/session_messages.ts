@@ -19,7 +19,7 @@ export interface LanguageChosen {
 
 export interface NameVoice {
   readonly kind: "name_voice";
-  readonly voice: number;
+  readonly bubble: number;
   readonly name: string;
   readonly remember: boolean;
 }
@@ -59,7 +59,7 @@ export interface BubbleGone {
 
 export interface SaidBy {
   readonly kind: "said_by";
-  readonly voice: number;
+  readonly voice: number | null;
   readonly bubbles: readonly number[];
 }
 
@@ -97,7 +97,7 @@ const records: Records = {
   let_in: {"audio_key": "text"},
   bubble: {"id": "whole number", "voice": {"orNone": "whole number"}, "caption": "text", "heard": "text", "speaking": "yes or no", "not_captioned": "yes or no"},
   bubble_gone: {"id": "whole number"},
-  said_by: {"voice": "whole number", "bubbles": {"list": "whole number"}},
+  said_by: {"voice": {"orNone": "whole number"}, "bubbles": {"list": "whole number"}},
   voice_named: {"voice": "whole number", "name": "text"},
   session_languages: {"spoken": {"list": "text"}, "here": "whole number", "change": {"words": ["joined", "left", "changed"]}, "language": {"orNone": "text"}, "yours": "yes or no"},
   voices_not_read: {},

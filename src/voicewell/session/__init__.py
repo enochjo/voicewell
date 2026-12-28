@@ -10,7 +10,7 @@ from voicewell.session.group_voices import GroupVoices
 from voicewell.session.hearing import HeardTurn, Hearing, TurnGone
 from voicewell.session.hearing.listener import Listener
 from voicewell.session.phones import Phones
-from voicewell.session.phones.captions import Captions, OpenTurn, SettledTurn
+from voicewell.session.phones.captions import Captions, Turn
 from voicewell.session.phones.captions.writer import Writer
 from voicewell.session.phones.connections import phone_connections
 from voicewell.session.phones.messages import EndSession, NameVoice
@@ -43,7 +43,7 @@ class Session:
         self._group_voices = GroupVoices(outside.front_desk, outside.clock, self._voices.changed_elsewhere)
         self._hearing = Hearing(outside.listener, outside.clock, config.turns, take=self._heard)
 
-        captions = Captions(outside.writer, outside.clock, config.captions)
+        captions = Captions(outside.writer, outside.clock, config.captions, who_said=self._voices.who_said)
         self._phones = Phones(order, captions, outside.clock, asked=self._asked)
         self.routes: list[BaseRoute] = phone_connections(self._phones, self._hearing.record)
 
@@ -76,18 +76,16 @@ class Session:
     def _heard(self, what: HeardTurn | TurnGone) -> None:
         match what:
             case TurnGone(turn):
+                self._voices.gone(turn)
                 self._phones.heard_nothing(turn)
             case HeardTurn(turn, seconds, heard, settled):
-                if settled:
-                    voice = self._voices.who_said(turn, heard.voiceprint, seconds)
-                    self._phones.heard(SettledTurn(turn, voice, heard.hearings))
-                else:
-                    self._phones.heard(OpenTurn(turn, self._voices.sounds_like(heard.voiceprint), heard.hearings[-1]))
+                self._voices.heard(turn, heard.voiceprint, seconds, settled=settled)
+                self._phones.heard(Turn(turn, heard.hearings, settled))
 
     def _asked(self, by_a_phone: NameVoice | EndSession) -> None:
         match by_a_phone:
-            case NameVoice(voice, name, remember):
-                self._voices.name(voice, name, remember=remember)
+            case NameVoice(bubble, name, remember):
+                self._voices.name(bubble, name, remember=remember)
             case EndSession():
                 self._end()
 

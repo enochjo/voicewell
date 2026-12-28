@@ -25,7 +25,7 @@ class LanguageChosen:
 
 @dataclass(frozen=True)
 class NameVoice:
-    voice: int
+    bubble: int
     name: str
     remember: bool
 
@@ -70,7 +70,7 @@ class BubbleGone:
 
 @dataclass(frozen=True)
 class SaidBy:
-    voice: int
+    voice: int | None
     bubbles: tuple[int, ...]
 
 

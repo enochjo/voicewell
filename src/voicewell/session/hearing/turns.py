@@ -27,10 +27,6 @@ class TurnsInARecording:
         return tuple(self._open.values())
 
     @property
-    def to_show(self) -> Sequence[Talk]:
-        return tuple(talk for talk in self.open if self._lasts(talk) >= self._entries.shown_after_seconds)
-
-    @property
     def unfinished(self) -> Sequence[Talk]:
         return (*self._open.values(), *self._may_carry_on.values())
 

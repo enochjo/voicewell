@@ -53,9 +53,7 @@ def _shared(*said: Speech) -> float:
 def through_the_clearest(turn: int, said: Speech, recordings: Iterable[Recording]) -> tuple[Stretch, ...]:
     heard = {said.recording: said.recording.stretch(said, turn)}
     for recording in recordings:
-        if recording is not said.recording and (late := recording.late(said)) is not None:
-            stretch = recording.stretch(said.later_by(late), turn)
-            if stretch.whole.seconds >= said.seconds:
-                heard[recording] = stretch
+        if recording is not said.recording and (stretch := recording.also_heard(said, turn)) is not None:
+            heard[recording] = stretch
     clearest_last = sorted(heard, key=lambda recording: recording.clearness.of(heard[recording].samples_alone))
     return tuple(heard[recording] for recording in clearest_last[-_MOST_RECORDINGS:])

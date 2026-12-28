@@ -35,8 +35,8 @@ export const conversationHandlers: Handlers<ConversationHappening> = {
     if (card === null) {
       return unchanged(place);
     }
-    const { voice, remember } = card;
-    const message = { kind: "name_voice", voice, name, remember } as const;
+    const { bubble, remember } = card;
+    const message = { kind: "name_voice", bubble, name, remember } as const;
     return { place: namingShut(place).place, effects: [{ kind: "tell_session", connection: "text", message }] };
   },
 };

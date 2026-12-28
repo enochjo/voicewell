@@ -1,6 +1,6 @@
 from voicewell.session.hearing.listener.fake import FakeListener, Said, sound_at
 from voicewell.session.phones.captions.writer.fake import FakeWriter
-from voicewell.session.phones.messages import EndSession, NameVoice, SessionEnded
+from voicewell.session.phones.messages import EndSession, SessionEnded
 from voicewell.shared.clock.fake import SteppedClock
 from voicewell.shared.desk_link import Orders
 from voicewell.shared.desk_link.fake import FakeFrontDesk
@@ -13,6 +13,7 @@ from voicewell.test_session.playing import (
     ann_heard_by_the_host,
     has_ended_on,
     names_kept,
+    naming,
     played,
     shown,
     the_host,
@@ -50,7 +51,7 @@ class TestEnding:
             await host.tap(sound_at(script, "host"))
             await session.play_for(9)
             front_desk.reachable = False
-            await host.say(NameVoice(1, "Ann", remember=True))
+            await host.say(naming(host, 1, "Ann", remember=True))
             await host.say(EndSession())
             await session.play_for(MINUTE)
 
@@ -85,7 +86,7 @@ class TestEnding:
         desk = Desk()
         async with ann_heard_by_the_host(desk) as (session, host):
             desk.fails_to_keep_voices = True
-            await host.say(NameVoice(1, "Ann", remember=True))
+            await host.say(naming(host, 1, "Ann", remember=True))
             await host.say(EndSession())
             await session.play_for(1)
 
@@ -102,7 +103,7 @@ class TestEnding:
             await host.tap(sound_at(script, "host"))
             await session.play_for(12)
             desk.fails_to_keep_voices = True
-            await host.say(NameVoice(1, "Ann", remember=True))
+            await host.say(naming(host, 1, "Ann", remember=True))
             await host.say(EndSession())
             await session.play_for(MINUTE)
 
@@ -140,7 +141,7 @@ class TestEnding:
             guest = await a_guest(session, "kor_Hang")
             await host.tap(sound_at(script, "host"))
             await session.play_for(9)
-            await guest.say(NameVoice(1, "Ann", remember=True))
+            await guest.say(naming(guest, 1, "Ann", remember=True))
 
             assert not has_ended_on(host)
 
