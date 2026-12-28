@@ -3,7 +3,7 @@ from collections.abc import Iterable, Sequence
 from dataclasses import replace
 
 from voicewell.session.hearing.listener import EndedTurn
-from voicewell.session.hearing.recording import PHONES_APART_SECONDS, Recording, Speech
+from voicewell.session.hearing.recording import PHONES_APART_SECONDS, Recording, Speech, TurnKey
 
 _HEARD_ALREADY = 0.2
 _MOST_RECORDINGS = 3
@@ -11,19 +11,19 @@ _MOST_RECORDINGS = 3
 
 class TurnsThatCount:
     def __init__(self) -> None:
-        self._counted: dict[int, Speech] = {}
+        self._counted: dict[TurnKey, Speech] = {}
 
-    def __contains__(self, turn: int) -> bool:
-        return turn in self._counted
+    def __contains__(self, said: Speech) -> bool:
+        return said.turn in self._counted
 
-    def count(self, turn: int, said: Speech, *, still_heard: Sequence[Speech]) -> bool:
-        counts = self.would_count(turn, said, still_heard=still_heard)
+    def count(self, said: Speech, *, still_heard: Sequence[Speech]) -> bool:
+        counts = self.would_count(said, still_heard=still_heard)
         if counts:
-            self._counted[turn] = said
+            self._counted[said.turn] = said
         return counts
 
-    def would_count(self, turn: int, said: Speech, *, still_heard: Sequence[Speech]) -> bool:
-        return turn in self._counted or not self._already_heard(said, still_heard)
+    def would_count(self, said: Speech, *, still_heard: Sequence[Speech]) -> bool:
+        return said in self or not self._already_heard(said, still_heard)
 
     def forget_before(self, since: float) -> None:
         self._counted = {turn: said for turn, said in self._counted.items() if said.to >= since - PHONES_APART_SECONDS}

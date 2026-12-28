@@ -63,9 +63,6 @@ class Stretch:
     whole: Piece
     alone: tuple[Piece, ...]
 
-    def __post_init__(self) -> None:
-        assert any(piece.seconds for piece in self.alone), "a Stretch holds sound of whoever it is of"
-
     @property
     def samples_alone(self) -> torch.Tensor:
         return torch.cat([piece.samples for piece in self.alone])

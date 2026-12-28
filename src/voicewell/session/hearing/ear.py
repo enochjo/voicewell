@@ -2,7 +2,7 @@ from collections.abc import Mapping
 
 import torch
 
-from voicewell.session.hearing.listener import RATE, RecordingId
+from voicewell.session.hearing.listener import RATE
 
 _CLEARER_BY_DECIBELS = 4.0
 _FRAME = RATE // 50
@@ -27,19 +27,16 @@ class Clearness:
         return self._above_the_quiet(self._loudness.quantile(0.9)) if len(self._loudness) else 0.0
 
     def of(self, samples: torch.Tensor) -> float:
-        return self._above_the_quiet(samples.square().mean().sqrt()) if len(self._loudness) else 0.0
+        return self._above_the_quiet(samples.square().mean().sqrt())
 
     def _above_the_quiet(self, loudness: torch.Tensor) -> float:
         quiet = self._loudness.quantile(0.1).clamp(min=_QUIETEST)
         return 20 * float((loudness.clamp(min=_QUIETEST) / quiet).log10())
 
 
-class Ear:
-    def __init__(self) -> None:
-        self.recording: RecordingId | None = None
-
-    def choose(self, clearness: Mapping[RecordingId, float]) -> None:
-        best = max(clearness, key=clearness.__getitem__, default=None)
-        now = None if self.recording is None else clearness.get(self.recording)
-        if best is None or now is None or clearness[best] > now + _CLEARER_BY_DECIBELS:
-            self.recording = best
+def the_ear[Recorded](before: Recorded | None, clearness: Mapping[Recorded, float]) -> Recorded | None:
+    clearest = max(clearness, key=clearness.__getitem__, default=None)
+    now = None if before is None else clearness.get(before)
+    if clearest is None or now is None or clearness[clearest] > now + _CLEARER_BY_DECIBELS:
+        return clearest
+    return before

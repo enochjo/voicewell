@@ -6,9 +6,11 @@ import torch
 
 from voicewell.session.hearing.ear import Clearness
 from voicewell.session.hearing.lining_up import seconds_late
-from voicewell.session.hearing.listener import DiarizerStep, Piece, RecordingId, Streaming, Stretch
+from voicewell.session.hearing.listener import DiarizerStep, RecordingId, Streaming, Stretch
 from voicewell.session.hearing.sound import Sound
 from voicewell.session.hearing.turns import OVER_WITHIN_SECONDS, Talk, TurnsInARecording
+
+type TurnKey = tuple[RecordingId, int, int]
 
 PHONES_APART_SECONDS = 0.6
 _AROUND_A_TURN_SECONDS = 0.2
@@ -20,10 +22,14 @@ _KEPT_SECONDS = OVER_WITHIN_SECONDS + _KEEPS_UP_WITHIN_SECONDS + PHONES_APART_SE
 @dataclass(frozen=True)
 class Speech:
     recording: "Recording"
-    begun: Talk
+    talk: Talk
     since: float
     to: float
     alone: tuple[tuple[float, float], ...]
+
+    @property
+    def turn(self) -> TurnKey:
+        return self.recording.id, self.talk.speaker, self.talk.first
 
     @property
     def seconds(self) -> float:
@@ -85,22 +91,16 @@ class Recording:
         )
 
     def stretch(self, said: Speech) -> Stretch:
-        return self._stretch(said, self._around(said))
+        whole = self._sound.heard(said.since - _AROUND_A_TURN_SECONDS, to=said.to + _AROUND_A_TURN_SECONDS)
+        alone = tuple(whole.within(since, to=to) for since, to in said.alone)
+        tells = sum(piece.seconds for piece in alone) >= _TELLS_A_VOICE_SECONDS
+        return Stretch(self.id, whole, alone if tells else (whole,))
 
     def also_heard(self, said: Speech) -> Stretch | None:
         if (late := self.late(said)) is None:
             return None
-        here = said.later_by(late)
-        whole = self._around(here)
-        return self._stretch(here, whole) if whole.seconds >= said.seconds else None
-
-    def _around(self, said: Speech) -> Piece:
-        return self._sound.heard(said.since - _AROUND_A_TURN_SECONDS, to=said.to + _AROUND_A_TURN_SECONDS)
-
-    def _stretch(self, said: Speech, whole: Piece) -> Stretch:
-        alone = tuple(whole.within(since, to=to) for since, to in said.alone)
-        tells = sum(piece.seconds for piece in alone) >= _TELLS_A_VOICE_SECONDS
-        return Stretch(self.id, whole, alone if tells else (whole,))
+        stretch = self.stretch(said.later_by(late))
+        return stretch if stretch.whole.seconds >= said.seconds else None
 
     @property
     def past(self) -> float:
@@ -116,7 +116,7 @@ class Recording:
 
     def _speech(self, talk: Talk) -> Speech:
         alone = tuple((self._time(part.first), self._time(part.last)) for part in self._turns.alone(talk))
-        return Speech(self, replace(talk, last=talk.first), self._time(talk.first), self._time(talk.last), alone)
+        return Speech(self, talk, self._time(talk.first), self._time(talk.last), alone)
 
     def _time(self, frame: int) -> float:
         return self._sound.time(frame * self._streaming.frame_samples)

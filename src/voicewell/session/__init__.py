@@ -60,7 +60,7 @@ class Session:
                 calling_in,
                 clock.sleep((self._order.end_by - clock.now()).total_seconds()),
                 self._phones.left_empty(),
-                self._hearing.lost(),
+                self._hearing.over(),
             )
             self._end()
             await self._leave(calling_in)
