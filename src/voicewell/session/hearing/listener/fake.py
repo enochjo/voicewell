@@ -27,6 +27,7 @@ class Said:
     words: str
     heard_by: Mapping[str, float] | float
     misheard_as: str | None = None
+    unlike_themselves: float = 0.0
 
     @property
     def end(self) -> float:
@@ -134,21 +135,23 @@ class FakeListener:
         lines = self._lines(step.recording)
         speakers = list(dict.fromkeys(said.speaker for said in lines))
         for said in lines:
-            chances[(frames >= said.at) & (frames < said.end), speakers.index(said.speaker)] = 1.0
+            chances[(frames >= said.at) & (frames < said.end), speakers.index(said.speaker) % _REAL_SPEAKERS] = 1.0
         return chances
 
     def _voiceprint(self, stretch: Stretch) -> tuple[float, ...]:
-        talked: dict[str, float] = {}
+        talked: dict[tuple[str, float], float] = {}
         phone = self._heard_as(stretch.recording)
         for said in self._lines(stretch.recording):
             for start, end in stretch.alone:
                 since, to = stretch.starts_at + start / RATE, stretch.starts_at + end / RATE
                 within = max(0.0, min(to, said.end) - max(since, said.at))
-                talked[said.speaker] = talked.get(said.speaker, 0.0) + within * said.loudness(phone)
-        speaker = max(talked, key=talked.__getitem__)
+                sounds = said.speaker, said.unlike_themselves
+                talked[sounds] = talked.get(sounds, 0.0) + within * said.loudness(phone)
+        speaker, unlike = max(talked, key=talked.__getitem__)
+        usual, other = _way(speaker, _PERSON_SHARE), _way(f"{speaker} unlike themselves", _PERSON_SHARE)
+        person = math.sqrt(1 - unlike) * usual + math.sqrt(unlike) * other
         own = f"{phone} {speaker} {stretch.starts_at} {len(stretch.samples)}"
-        ways = _way(speaker, _PERSON_SHARE), _way(own, _STRETCH_SHARE)
-        return (math.sqrt(_EVERYONE_SHARE), *torch.cat(ways).tolist())
+        return (math.sqrt(_EVERYONE_SHARE), *torch.cat([person, _way(own, _STRETCH_SHARE)]).tolist())
 
     def _words(self, stretch: Stretch) -> str:
         words = [
