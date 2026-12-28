@@ -1,10 +1,10 @@
 from collections.abc import Sequence
-from dataclasses import dataclass
-from typing import Protocol
+from dataclasses import dataclass, replace
+from typing import Protocol, Self
 
 import torch
 
-__all__ = ["RATE", "DiarizerStep", "Heard", "Listener", "Streaming", "Stretch"]
+__all__ = ["RATE", "DiarizerStep", "Heard", "Listener", "Piece", "Streaming", "Stretch"]
 
 RATE = 16_000
 
@@ -38,16 +38,32 @@ class DiarizerStep:
 
 
 @dataclass(frozen=True)
-class Stretch:
-    turn: int
-    recording: str
+class Piece:
     samples: torch.Tensor
-    alone: tuple[tuple[int, int], ...]
     starts_at: float
 
     @property
+    def seconds(self) -> float:
+        return len(self.samples) / RATE
+
+    def within(self, since: float, to: float) -> Self:
+        first, last = (min(max(0, round((at - self.starts_at) * RATE)), len(self.samples)) for at in (since, to))
+        return replace(self, samples=self.samples[first:last], starts_at=self.starts_at + first / RATE)
+
+
+@dataclass(frozen=True)
+class Stretch:
+    turn: int
+    recording: str
+    whole: Piece
+    alone: tuple[Piece, ...]
+
+    def __post_init__(self) -> None:
+        assert any(piece.seconds for piece in self.alone), "a Stretch holds sound of whoever it is of"
+
+    @property
     def samples_alone(self) -> torch.Tensor:
-        return torch.cat([self.samples[start:end] for start, end in self.alone])
+        return torch.cat([piece.samples for piece in self.alone])
 
 
 @dataclass(frozen=True)

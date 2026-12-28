@@ -3,7 +3,7 @@ from collections.abc import Iterable, Sequence
 from dataclasses import replace
 
 from voicewell.session.config import TurnEntries
-from voicewell.session.hearing.listener import RATE, Stretch
+from voicewell.session.hearing.listener import Stretch
 from voicewell.session.hearing.recording import Recording, Speech
 
 _MOST_RECORDINGS = 3
@@ -55,7 +55,7 @@ def through_the_clearest(turn: int, said: Speech, recordings: Iterable[Recording
     for recording in recordings:
         if recording is not said.recording and (late := recording.late(said)) is not None:
             stretch = recording.stretch(said.later_by(late), turn)
-            if len(stretch.samples) >= said.seconds * RATE:
+            if stretch.whole.seconds >= said.seconds:
                 heard[recording] = stretch
     clearest_last = sorted(heard, key=lambda recording: recording.clearness.of(heard[recording].samples_alone))
     return tuple(heard[recording] for recording in clearest_last[-_MOST_RECORDINGS:])

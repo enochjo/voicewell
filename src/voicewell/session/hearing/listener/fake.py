@@ -140,15 +140,14 @@ class FakeListener:
         talked: dict[tuple[str, float], float] = {}
         phone = self._heard_as(stretch.recording)
         for said in self._lines(stretch.recording):
-            for start, end in stretch.alone:
-                since, to = stretch.starts_at + start / RATE, stretch.starts_at + end / RATE
-                within = max(0.0, min(to, said.end) - max(since, said.at))
+            for piece in stretch.alone:
+                within = piece.within(said.at, said.end).seconds
                 sounds = said.speaker, said.unlike_themselves
                 talked[sounds] = talked.get(sounds, 0.0) + within * said.loudness(phone)
         speaker, unlike = max(talked, key=talked.__getitem__)
         usual, other = _way(speaker, _PERSON_SHARE), _way(f"{speaker} unlike themselves", _PERSON_SHARE)
         person = math.sqrt(1 - unlike) * usual + math.sqrt(unlike) * other
-        own = f"{phone} {speaker} {stretch.starts_at} {len(stretch.samples)}"
+        own = f"{phone} {speaker} {stretch.whole.starts_at} {stretch.whole.seconds}"
         return (math.sqrt(_EVERYONE_SHARE), *torch.cat([person, _way(own, _STRETCH_SHARE)]).tolist())
 
     def _words(self, stretch: Stretch) -> str:
@@ -161,6 +160,5 @@ class FakeListener:
 
     @staticmethod
     def _sounds(stretch: Stretch, start: float) -> bool:
-        first = round((start - stretch.starts_at) * RATE)
-        middle = stretch.samples[max(0, first + RATE // 10) : max(0, first + RATE * 4 // 10)]
-        return len(middle) == RATE * 3 // 10 and bool(middle.square().mean().sqrt() >= _SOUND)
+        middle = stretch.whole.within(start + 0.1, start + 0.4)
+        return middle.seconds > 0.29 and bool(middle.samples.square().mean().sqrt() >= _SOUND)

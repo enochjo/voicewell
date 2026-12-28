@@ -90,7 +90,7 @@ class GpuListener:
     def _heard(
         self, turns: Sequence[Sequence[Stretch]], passes: Sequence[Callable[[Sequence[torch.Tensor]], list[str]]]
     ) -> list[Heard]:
-        sounds = [_as_loud(stretch.samples) for turn in turns for stretch in turn]
+        sounds = [_as_loud(stretch.whole.samples) for turn in turns for stretch in turn]
         batches = [sounds[start : start + _AT_ONCE] for start in range(0, len(sounds), _AT_ONCE)]
         written = [[words for batch in batches for words in hear(batch)] for hear in passes]
         alone = [_as_loud(stretch.samples_alone) for turn in turns for stretch in turn]

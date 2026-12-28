@@ -231,6 +231,26 @@ class TestSpeaking:
 
             assert sorted(shown(two.host)) == sorted([ann, bob])
 
+    @pytest.mark.parametrize("on_at", [2.8, 2.9, 3.0, 3.05, 3.1, 3.15, 3.2, 3.3, 3.5, 4.5])
+    @played
+    async def test_everyone_is_still_read_whenever_a_second_mic_is_turned_on(self, on_at: float) -> None:
+        script = [
+            Said("Ann", 3.0, "we could start with the hall", ROOM),
+            Said("Bob", 9.0, "and then move the chairs", ROOM),
+        ]
+        async with a_session(script) as session:
+            host, guest = await the_host(session), await a_guest(session)
+            await host.tap(sound_at(script, "host"))
+            await session.play_for(on_at)
+            await guest.tap(sound_at(script, "guest"))
+            await session.play_for(16 - on_at)
+
+            assert not session.over
+            assert who_said(guest) == [
+                ("Voice 1", "we could start with the hall"),
+                ("Voice 2", "and then move the chairs"),
+            ]
+
     @played
     async def test_a_word_shows_once_though_one_phones_sound_arrives_half_a_second_late(self) -> None:
         script = [Said("Ann", 1.0, "yes", {"host": 0.1}), Said("Ann", 1.5, "yes", {"guest": 0.1})]

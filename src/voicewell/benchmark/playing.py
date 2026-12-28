@@ -15,7 +15,7 @@ from voicewell.benchmark import Caption, MicOff, Played, RoomPhone, ShownIn, Sto
 from voicewell.played_phone import Phone, arrives
 from voicewell.session import Outside, Session
 from voicewell.session.config import Config
-from voicewell.session.hearing.listener import RATE, DiarizerStep, Heard, Listener, Streaming, Stretch
+from voicewell.session.hearing.listener import DiarizerStep, Heard, Listener, Streaming, Stretch
 from voicewell.session.phones.captions.writer import Writer
 from voicewell.session.phones.messages import Bubble, EndSession
 from voicewell.shared.clock import Clock
@@ -145,14 +145,14 @@ class _Noting:
         for shown in shown_on_a_phone:
             stretch, heard = self.settled_turns[shown.bubble.id]
             assert shown.bubble.voice is not None, "a settled Turn has a Voice"
-            start = stretch.starts_at - (began - session_began).total_seconds()
+            start = stretch.whole.starts_at - (began - session_began).total_seconds()
             captions.append(
                 Caption(
                     shown.bubble.voice,
                     shown.bubble.caption,
                     heard.hearings,
                     start,
-                    start + len(stretch.samples) / RATE,
+                    start + stretch.whole.seconds,
                     (shown.at - began).total_seconds(),
                 )
             )

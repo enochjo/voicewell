@@ -7,11 +7,11 @@ import torch
 from voicewell.session.config import TurnEntries
 from voicewell.session.hearing.ear import Clearness
 from voicewell.session.hearing.lining_up import Loudness, line_up
-from voicewell.session.hearing.listener import RATE, DiarizerStep, Streaming, Stretch
+from voicewell.session.hearing.listener import DiarizerStep, Streaming, Stretch
 from voicewell.session.hearing.sound import Sound
 from voicewell.session.hearing.turns import Talk, TurnsInARecording
 
-_AROUND_A_TURN = RATE // 5
+_AROUND_A_TURN_SECONDS = 0.2
 _KEEPS_UP_WITHIN_SECONDS = 1.5
 _TELLS_A_VOICE_SECONDS = 0.4
 
@@ -101,12 +101,10 @@ class Recording:
         return lined_up.seconds_late if lined_up.likeness >= self._entries.same_speech else None
 
     def stretch(self, said: Speech, turn: int) -> Stretch:
-        start = max(0, self._sound.place(said.since) - _AROUND_A_TURN)
-        samples = self._sound.between(start, end=self._sound.place(said.to) + _AROUND_A_TURN)
-        alone = tuple((self._sound.place(since) - start, self._sound.place(to) - start) for since, to in said.alone)
-        if said.seconds_alone < _TELLS_A_VOICE_SECONDS:
-            alone = ((0, len(samples)),)
-        return Stretch(turn, self.name, samples, alone, self._sound.time(start))
+        whole = self._sound.heard(said.since - _AROUND_A_TURN_SECONDS, said.to + _AROUND_A_TURN_SECONDS)
+        alone = tuple(whole.within(since, to) for since, to in said.alone)
+        tells = sum(piece.seconds for piece in alone) >= _TELLS_A_VOICE_SECONDS
+        return Stretch(turn, self.name, whole, alone if tells else (whole,))
 
     @property
     def past(self) -> float:
@@ -115,7 +113,7 @@ class Recording:
     def forget_before(self, since: float) -> None:
         self._loudness.forget_before(self._sound.place(since))
         needed = min(self.past, self._heard_until - self._kept_seconds)
-        self._sound.forget_before(self._sound.place(needed) - _AROUND_A_TURN)
+        self._sound.forget_before(self._sound.place(needed - _AROUND_A_TURN_SECONDS))
 
     @property
     def _heard_until(self) -> float:
