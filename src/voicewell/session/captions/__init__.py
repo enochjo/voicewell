@@ -30,12 +30,9 @@ class Reader(Protocol):
 @dataclass(frozen=True)
 class Turn:
     id: int
-    hearings: tuple[str, ...]
+    words: str
+    other_hearings: tuple[str, ...]
     settled: bool
-
-    @property
-    def words(self) -> str:
-        return self.hearings[-1]
 
 
 class Captions:
@@ -127,7 +124,10 @@ class Captions:
 
     async def _write(self, language: str, turn: Turn) -> None:
         request = ToWrite(
-            language, self._who_said(turn.id), tuple(dict.fromkeys(turn.hearings)), self._before(language, turn)
+            language,
+            self._who_said(turn.id),
+            tuple(dict.fromkeys((*turn.other_hearings, turn.words))),
+            self._before(language, turn),
         )
         answer = started(self._writer.write(request))
         try:
@@ -152,7 +152,7 @@ class Captions:
         if caption is None:
             return
         now = self._turns[turn.id]
-        if now.settled and now.hearings != turn.hearings:
+        if now.settled and now != turn:
             return
         if written is None:
             self._put(language, now, _not_written(caption))
@@ -166,7 +166,9 @@ class Captions:
             self._take_back(language, turn.id)
 
     def _doubt(self, turn: Turn) -> str:
-        agree = (_alike(one, hearing=other) for one, other in itertools.combinations(turn.hearings, 2))
+        agree = (
+            _alike(one, hearing=other) for one, other in itertools.combinations((*turn.other_hearings, turn.words), 2)
+        )
         return "" if max(agree, default=0.0) >= _SURE_LIKENESS else _NOT_SURE
 
     def _put(self, language: str, turn: Turn, caption: "_Caption") -> None:

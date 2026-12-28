@@ -15,7 +15,7 @@ from voicewell.benchmark import Caption, MicOff, Played, RoomPhone, ShownIn, Sto
 from voicewell.played_phone import Phone, arrives
 from voicewell.session import Outside, Session
 from voicewell.session.captions.writer import Writer
-from voicewell.session.hearing.listener import DiarizerStep, Heard, Listener, RecordingId, Streaming, Stretch
+from voicewell.session.hearing.listener import DiarizerStep, EndedTurn, Heard, Listener, RecordingId, Streaming, Stretch
 from voicewell.session.messages import Bubble, EndSession
 from voicewell.shared.clock import Clock
 from voicewell.shared.desk_link import GuestKey, HostKey, SessionOrder
@@ -129,12 +129,14 @@ class _Noting:
     async def who_talks(self, steps: Sequence[DiarizerStep]) -> list[torch.Tensor]:
         return await self._listener.who_talks(steps)
 
-    async def live(self, stretches: Sequence[Stretch]) -> list[Heard]:
+    async def live(self, stretches: Sequence[Stretch]) -> list[Heard | None]:
         return await self._listener.live(stretches)
 
-    async def settled(self, turns: Sequence[Sequence[Stretch]]) -> list[Heard]:
+    async def settled(self, turns: Sequence[EndedTurn]) -> list[Heard | None]:
         heard = await self._listener.settled(turns)
-        self.settled_turns |= {turn[0].turn: (turn[-1], each) for turn, each in zip(turns, heard, strict=True)}
+        self.settled_turns |= {
+            turn.turn: (turn.clearest, each) for turn, each in zip(turns, heard, strict=True) if each is not None
+        }
         return heard
 
     def captions(
@@ -149,7 +151,7 @@ class _Noting:
                 Caption(
                     shown.bubble.voice,
                     shown.bubble.caption,
-                    heard.hearings,
+                    (*heard.others, heard.best),
                     start,
                     start + stretch.whole.seconds,
                     (shown.at - began).total_seconds(),

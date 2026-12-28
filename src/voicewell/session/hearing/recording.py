@@ -92,23 +92,23 @@ class Recording:
         )
         return lined_up.seconds_late if lined_up.likeness >= _SAME_SPEECH else None
 
-    def stretch(self, said: Speech, turn: int) -> Stretch:
-        return self._stretch(said, turn, self._around(said))
+    def stretch(self, said: Speech) -> Stretch:
+        return self._stretch(said, self._around(said))
 
-    def also_heard(self, said: Speech, turn: int) -> Stretch | None:
+    def also_heard(self, said: Speech) -> Stretch | None:
         if (late := self.late(said)) is None:
             return None
         here = said.later_by(late)
         whole = self._around(here)
-        return self._stretch(here, turn, whole) if whole.seconds >= said.seconds else None
+        return self._stretch(here, whole) if whole.seconds >= said.seconds else None
 
     def _around(self, said: Speech) -> Piece:
         return self._sound.heard(said.since - _AROUND_A_TURN_SECONDS, to=said.to + _AROUND_A_TURN_SECONDS)
 
-    def _stretch(self, said: Speech, turn: int, whole: Piece) -> Stretch:
+    def _stretch(self, said: Speech, whole: Piece) -> Stretch:
         alone = tuple(whole.within(since, to=to) for since, to in said.alone)
         tells = sum(piece.seconds for piece in alone) >= _TELLS_A_VOICE_SECONDS
-        return Stretch(turn, self.id, whole, alone if tells else (whole,))
+        return Stretch(self.id, whole, alone if tells else (whole,))
 
     @property
     def past(self) -> float:

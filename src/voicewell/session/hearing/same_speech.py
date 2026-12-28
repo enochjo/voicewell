@@ -2,7 +2,7 @@ import itertools
 from collections.abc import Iterable, Sequence
 from dataclasses import replace
 
-from voicewell.session.hearing.listener import Stretch
+from voicewell.session.hearing.listener import EndedTurn
 from voicewell.session.hearing.recording import PHONES_APART_SECONDS, Recording, Speech
 
 _HEARD_ALREADY = 0.2
@@ -48,10 +48,11 @@ def _shared(*said: Speech) -> float:
     return max(0.0, min(each.to for each in said) - max(each.since for each in said))
 
 
-def through_the_clearest(turn: int, said: Speech, recordings: Iterable[Recording]) -> tuple[Stretch, ...]:
-    heard = {said.recording: said.recording.stretch(said, turn)}
+def through_the_clearest(turn: int, said: Speech, recordings: Iterable[Recording]) -> EndedTurn:
+    heard = {said.recording: said.recording.stretch(said)}
     for recording in recordings:
-        if recording is not said.recording and (stretch := recording.also_heard(said, turn)) is not None:
+        if recording is not said.recording and (stretch := recording.also_heard(said)) is not None:
             heard[recording] = stretch
     clearest_last = sorted(heard, key=lambda recording: recording.clearness.of(heard[recording].samples_alone))
-    return tuple(heard[recording] for recording in clearest_last[-_MOST_RECORDINGS:])
+    *others, clearest = (heard[recording] for recording in clearest_last[-_MOST_RECORDINGS:])
+    return EndedTurn(turn, clearest, tuple(others))

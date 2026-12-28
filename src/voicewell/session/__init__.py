@@ -80,7 +80,7 @@ class Session:
                 self._captions.gone(turn)
             case HeardTurn(turn, seconds, heard, settled):
                 self._voices.heard(turn, heard.voiceprint, seconds, settled=settled)
-                self._captions.heard(Turn(turn, heard.hearings, settled))
+                self._captions.heard(Turn(turn, heard.best, heard.others, settled))
 
     def _asked(self, by_a_phone: NameVoice | EndSession) -> None:
         match by_a_phone:
