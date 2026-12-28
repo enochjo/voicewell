@@ -58,8 +58,8 @@ class Captions:
         if is_new:
             for turn in self._unfinished():
                 self._follow(language, turn)
-        for turn in tuple(captions) if before is None else self._on_their_way_in(before):
-            reader.tell(self._told_of(language, turn))
+        for shown in tuple(captions) if before is None else self._on_their_way_in(before):
+            reader.tell(self._told_of(language, shown))
 
     def left_by(self, reader: Reader) -> None:
         language = self._readers.pop(reader, None)

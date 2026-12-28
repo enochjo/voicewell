@@ -1,4 +1,5 @@
 import itertools
+import math
 import uuid
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, replace
@@ -147,7 +148,7 @@ class Voices:
 
     def _needed(self, said: _Turn, known_seconds: float) -> float:
         if said.seconds < _LITTLE_SECONDS:
-            return 0.0
+            return -math.inf
         return self._needed_from(min(said.seconds, known_seconds))
 
     def _needed_from(self, seconds: float) -> float:
@@ -255,24 +256,17 @@ class Voices:
             self._say(turn, voice=voice)
         self._turns[turn] = replace(self._turns[turn], named=True)
         people = self._still_them(voice, text=text)
-        here = [other for other in self._sounds() if self._is_called(other, text)]
-        for other in here:
+        for other in [other for other in self._sounds() if other != voice and self._is_called(other, text)]:
             people = (*self._names[other].people, *people)
-            if other != voice:
-                voice = self._join(voice, other)
-        called_so = [known for known, person in self._people.items() if _same(person.voice.name, as_=text)]
-        them = next((each for each in (*people, *called_so) if each in called_so), next(iter(people), None))
+            voice = self._join(voice, other)
         if remember:
-            for person in people:
-                if person not in (them, *called_so):
-                    self._forget(person)
-            self._recognise(voice, self._remember(turn, text, them))
+            self._recognise(voice, self._remember(turn, text, people))
         else:
-            everyone = tuple(dict.fromkeys(person for person in (*people, them) if person is not None))
-            for person in everyone:
+            people = tuple(dict.fromkeys((*people, *self._likeliest_called(text, people))))
+            for person in people:
                 self._let_go_of(person)
                 self._people[person] = replace(self._people[person], voice=as_heard[person])
-            self._names[voice] = _NamedForNow(text, everyone)
+            self._names[voice] = _NamedForNow(text, people)
         self._look_again()
 
     def _text(self, name: _Remembered | _NamedForNow) -> str:
@@ -316,11 +310,21 @@ class Voices:
         self._let_go_of(person)
         self._people.pop(person, None)
 
-    def _remember(self, turn: int, name: str, them: VoiceId | None) -> VoiceId:
-        if them is None:
-            them = VoiceId(uuid.uuid4().hex)
-            voiceprint = tuple(self._turns[turn].direction.tolist())
-            self._people[them] = _Person(EnrolledVoice(them, name, voiceprint), None)
+    def _likeliest_called(self, text: str, people: Sequence[VoiceId]) -> tuple[VoiceId, ...]:
+        called_so = [known for known, person in self._people.items() if _same(person.voice.name, as_=text)]
+        return (*(person for person in people if person in called_so), *called_so, *people)[:1]
+
+    def _remember(self, turn: int, name: str, people: Sequence[VoiceId]) -> VoiceId:
+        match self._likeliest_called(name, people):
+            case (them,):
+                pass
+            case _:
+                them = VoiceId(uuid.uuid4().hex)
+                voiceprint = tuple(self._turns[turn].direction.tolist())
+                self._people[them] = _Person(EnrolledVoice(them, name, voiceprint), None)
+        for person in {*people} - {them}:
+            if not _same(self._people[person].voice.name, as_=name):
+                self._forget(person)
         was = self._people[them]
         self._people[them] = replace(was, voice=replace(was.voice, name=name))
         return them
