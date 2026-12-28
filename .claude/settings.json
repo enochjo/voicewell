@@ -9,19 +9,6 @@
             "command": "uv run --project \"$CLAUDE_PROJECT_DIR\" --frozen --quiet python \"$CLAUDE_PROJECT_DIR\"/scripts/pictures_shown.py"
           }
         ]
-      },
-      {
-        "matcher": "Agent",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "[ \"$(uname)\" != Darwin ] || ! grep -Eq '\"isolation\": ?\"remote\"' || { echo 'isolation \"remote\" has run agents on this same computer without saying so. For the cloud, run scripts/cloud <brief file>. For a separate checkout here, use isolation \"worktree\". Remove this hook once \"remote\" runs in the cloud.' >&2; exit 2; }"
-          },
-          {
-            "type": "command",
-            "command": "[ \"$(uname)\" != Darwin ] || { asked=$(cat); ! printf '%s' \"$asked\" | grep -Eq '\"isolation\": ?\"worktree\"' || printf '%s' \"$asked\" | grep -Eq 'Needs this Mac: ?[^ <\"\\\\]'; } || { echo 'Work that gets its own checkout belongs in the cloud unless it needs this Mac. Push the branch it starts from, then run scripts/cloud <brief file> in the background. If it needs the simulated iPhone, or files kept only here, add a line to its prompt: Needs this Mac: <what it needs>' >&2; exit 2; }"
-          }
-        ]
       }
     ]
   },
@@ -34,6 +21,22 @@
       "Bash(uv run bench:*)",
       "Bash(uv run --locked bench:*)"
     ],
-    "deny": []
+    "deny": [
+      "EnterPlanMode",
+      "ExitPlanMode",
+      "DesignSync",
+      "NotebookEdit",
+      "SendMessage",
+      "PushNotification",
+      "RemoteTrigger",
+      "ReportFindings",
+      "ScheduleWakeup",
+      "AskUserQuestion",
+      "CronCreate",
+      "CronDelete",
+      "CronList",
+      "mcp__claude-in-chrome_*",
+      "ShareOnboardingGuide"
+    ]
   }
 }
