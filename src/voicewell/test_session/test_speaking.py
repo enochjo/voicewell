@@ -287,6 +287,30 @@ class TestSpeaking:
             assert shown(two.host) == ["we will meet in the hall", "not until nine"]
 
     @played
+    async def test_the_words_shown_as_heard_are_those_of_the_phone_that_heard_best(self) -> None:
+        said = [Said("Ann", 1.0, "we will meet in the hall", {"host": 0.02, "guest": 0.1})]
+        heard = [
+            Said("Ann", 1.0, "we will eat in the hall", {"host": 0.02}),
+            Said("Ann", 1.0, "we will meet in the hall", {"guest": 0.1}),
+        ]
+        async with a_session(heard) as session:
+            host, guest = await the_host(session, "kor_Hang"), await a_guest(session)
+            await host.tap(sound_at(said, "host"))
+            await guest.tap(sound_at(said, "guest"))
+            await session.play_for(9)
+
+            assert [bubble.heard for bubble in host.screen.bubbles] == ["we will meet in the hall"]
+
+    @played
+    async def test_who_talks_long_is_read_at_a_shorter_pause(self) -> None:
+        long = "we could start with the hall and then move every chair before lunch"
+        script = [Said("Ann", 1.0, long, EVERY_PHONE), Said("Ann", 7.95, "because rain is coming", EVERY_PHONE)]
+        async with a_session(script) as session:
+            host = await the_host_hearing(session, script, seconds=9.5)
+
+            assert shown(host) == [f"{long} …"]
+
+    @played
     async def test_a_phone_that_misses_the_end_of_what_another_hears_adds_nothing_of_its_own(self) -> None:
         script = [
             Said("Ann", 1.0, "we will meet in the hall", EVERY_PHONE),
