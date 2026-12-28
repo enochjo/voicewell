@@ -26,7 +26,7 @@ class TurnsThatCount:
         return turn in self._counted or not self._already_heard(said, still_heard)
 
     def forget_before(self, since: float) -> None:
-        self._counted = {turn: said for turn, said in self._counted.items() if said.to >= since}
+        self._counted = {turn: said for turn, said in self._counted.items() if said.to >= since - PHONES_APART_SECONDS}
 
     def _already_heard(self, said: Speech, still_heard: Sequence[Speech]) -> bool:
         around = replace(said, since=said.since - PHONES_APART_SECONDS, to=said.to + PHONES_APART_SECONDS)

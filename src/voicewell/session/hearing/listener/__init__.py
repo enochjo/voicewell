@@ -4,7 +4,7 @@ from typing import Protocol, Self
 
 import torch
 
-__all__ = ["RATE", "DiarizerStep", "Heard", "Listener", "Piece", "RecordingId", "Streaming", "Stretch", "EndedTurn"]
+__all__ = ["RATE", "DiarizerStep", "EndedTurn", "Heard", "Listener", "Piece", "RecordingId", "Streaming", "Stretch"]
 
 RATE = 16_000
 

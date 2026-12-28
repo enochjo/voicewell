@@ -8,7 +8,7 @@ from typing import Protocol
 
 from voicewell.session.hearing.ear import Ear
 from voicewell.session.hearing.listener import DiarizerStep, EndedTurn, Heard, Listener, RecordingId
-from voicewell.session.hearing.recording import PHONES_APART_SECONDS, Recording, Speech
+from voicewell.session.hearing.recording import Recording, Speech
 from voicewell.session.hearing.same_speech import TurnsThatCount, through_the_clearest
 from voicewell.session.hearing.turns import Talk
 from voicewell.shared.clock import Clock
@@ -86,7 +86,7 @@ class Hearing:
                 now = self._now()
                 if arriving.id not in self._recordings:
                     self._recordings[arriving.id] = Recording(
-                        arriving.id, arriving.rate, streaming=self._listener.streaming, starts_at=now
+                        arriving.id, arriving.rate, streaming=self._listener.streaming
                     )
                 self._recordings[arriving.id].arrived(samples, at=now)
                 self._something_to_hear()
@@ -142,7 +142,6 @@ class Hearing:
 
     def _forget_what_every_recording_is_past(self) -> None:
         since = min((recording.past for recording in self._recordings.values()), default=math.inf)
-        since -= PHONES_APART_SECONDS
         self._that_count.forget_before(since)
         for recording in self._recordings.values():
             recording.forget_before(since)

@@ -4,24 +4,29 @@ from array import array
 import torch
 import torchaudio.transforms
 
+from voicewell.session.hearing.lining_up import Loudness
 from voicewell.session.hearing.listener import RATE, Piece
 
 
 class Sound:
-    def __init__(self, rate: int, *, starts_at: float) -> None:
+    def __init__(self, rate: int) -> None:
         self._converter = _Converter(rate)
+        self._loudness = Loudness()
         self._kept = torch.zeros(0)
         self._kept_from = 0
-        self._starts_at = starts_at
+        self._starts_at = math.inf
 
     @property
     def end(self) -> int:
         return self._kept_from + len(self._kept)
 
-    def add(self, samples: array[int], *, at: float) -> None:
+    def add(self, samples: array[int], *, at: float) -> torch.Tensor:
         received = torch.frombuffer(samples, dtype=torch.int16) if samples else torch.zeros(0)
-        self._append(self._converter.convert(received.to(torch.float32) / 32768))
+        new = self._converter.convert(received.to(torch.float32) / 32768)
+        self._append(new)
+        self._loudness.hear(new)
         self._starts_at = min(self._starts_at, at - self.end / RATE)
+        return new
 
     def end_in_silence(self, samples: int) -> None:
         self._append(self._converter.rest())
@@ -33,19 +38,24 @@ class Sound:
     def time(self, place: int) -> float:
         return self._starts_at + place / RATE
 
-    def place(self, time: float) -> int:
-        return round((time - self._starts_at) * RATE)
-
     def between(self, start: int, *, end: int) -> torch.Tensor:
         return self._kept[max(0, start - self._kept_from) : max(0, end - self._kept_from)]
 
     def heard(self, since: float, *, to: float) -> Piece:
         return Piece(self._kept, self.time(self._kept_from)).within(since, to=to)
 
-    def forget_before(self, place: int) -> None:
+    def loudness(self, since: float, *, to: float) -> torch.Tensor:
+        return self._loudness.between(self._place(since), end=self._place(to))
+
+    def forget_before(self, time: float, *, loudness_before: float) -> None:
+        self._loudness.forget_before(self._place(loudness_before))
+        place = self._place(time)
         if place > self._kept_from:
             self._kept = self._kept[place - self._kept_from :].clone()
             self._kept_from = place
+
+    def _place(self, time: float) -> int:
+        return round((time - self._starts_at) * RATE)
 
 
 class _Converter:
