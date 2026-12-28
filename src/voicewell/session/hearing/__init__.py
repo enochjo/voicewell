@@ -132,9 +132,8 @@ class Hearing:
     def _end_what_nobody_else_still_hears(self) -> None:
         now = self._now()
         heard = [said for recording in self._recordings.values() if recording.keeps_up(now) for said in recording.open]
-        for said in self._that_count.waiting:
-            if self._that_count.would_count(said, still_heard=heard):
-                self._end(said)
+        for said in self._that_count.gave_way_to_none_of(heard):
+            self._end(said)
 
     def _forget_what_every_recording_is_past(self) -> None:
         since = min((recording.past for recording in self._recordings.values()), default=math.inf)
