@@ -9,8 +9,6 @@ from typing import override
 import httpx2
 from starlette.applications import Starlette
 
-from voicewell.session import Outside
-from voicewell.session.hearing import Listener
 from voicewell.session.hearing.listener.fake import FakeListener, Said, sound_at
 from voicewell.session.phones.captions.writer import Writer
 from voicewell.session.phones.captions.writer.fake import FakeWriter
@@ -47,13 +45,13 @@ def played[**P](situation: Callable[P, Coroutine[object, object, None]]) -> Call
 
 
 def a_session(
-    heard: Sequence[Said] | Listener = (),
+    heard: Sequence[Said] | FakeListener = (),
     *,
     front_desk: FrontDesk | None = None,
     writer: Callable[[SteppedClock], Writer] = lambda clock: FakeWriter(clock, 0.3),
 ) -> AbstractAsyncContextManager[Table]:
     listener, clock = FakeListener(heard) if isinstance(heard, Sequence) else heard, SteppedClock.settling()
-    return table(Outside(listener, writer(clock), front_desk or FakeFrontDesk(), clock), clock)
+    return table(listener, writer(clock), front_desk or FakeFrontDesk(), clock=clock)
 
 
 async def the_host(session: Table, reads: str = "eng_Latn", *, name: str = "host") -> Phone:

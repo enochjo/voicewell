@@ -23,7 +23,7 @@ export const micHandlers: Handlers<MicHappening> = {
         {
           kind: "tell_session",
           connection: "audio",
-          message: { kind: "tapped_to_record", audio_key: place.audioKey, rate, at, name: null },
+          message: { kind: "tapped_to_record", audio_key: place.audioKey, rate, at },
         },
       ],
     };

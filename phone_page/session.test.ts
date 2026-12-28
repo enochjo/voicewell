@@ -175,7 +175,7 @@ describe("Recording", () => {
       {
         kind: "tell_session",
         connection: "audio",
-        message: { kind: "tapped_to_record", audio_key: "audio-key-1", rate: 44_100, at: 12.5, name: null },
+        message: { kind: "tapped_to_record", audio_key: "audio-key-1", rate: 44_100, at: 12.5 },
       },
     ]);
     expect(doneWithBytes(first)).toEqual([

@@ -40,8 +40,9 @@ async def _refuse(websocket: WebSocket) -> None:
 
 
 class ArrivingRecording:
-    def __init__(self, name: str, tapped: TappedToRecord, websocket: WebSocket) -> None:
-        self.name = name
+    def __init__(self, number: int, tapped: TappedToRecord, websocket: WebSocket) -> None:
+        self.number = number
+        self.name = f"{tapped.audio_key} {number}"
         self.rate = tapped.rate
         self.at = tapped.at
         self._websocket = websocket
@@ -97,7 +98,6 @@ class _Doors:
         self._phones = phones
         self._record = record
         self._audio_keys: set[str] = set()
-        self._names: set[str] = set()
         self._recordings: dict[str, ArrivingRecording] = {}
 
     async def talk(self, websocket: WebSocket) -> None:
@@ -134,18 +134,15 @@ class _Doors:
             tapped = read_tap(await websocket.receive_text())
         except WebSocketDisconnect:
             return
-        if (
-            tapped is None
-            or tapped.audio_key not in self._audio_keys
-            or (name := tapped.name or secrets.token_urlsafe(8)) in self._names
-        ):
+        if tapped is None or tapped.audio_key not in self._audio_keys:
             log.warning("A Recording is refused, as its first message doesn't let it in")
             await _refuse(websocket)
             return
-        self._names.add(name)
-        if (last := self._recordings.get(tapped.audio_key)) is not None:
+        last = self._recordings.get(tapped.audio_key)
+        if last is not None:
             last.followed_by(tapped)
-        recording = self._recordings[tapped.audio_key] = ArrivingRecording(name, tapped, websocket)
+        number = 1 if last is None else last.number + 1
+        recording = self._recordings[tapped.audio_key] = ArrivingRecording(number, tapped, websocket)
         await self._record(recording)
 
 

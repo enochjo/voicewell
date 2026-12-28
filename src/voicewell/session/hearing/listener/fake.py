@@ -86,7 +86,11 @@ class FakeListener:
         self.streaming = Streaming(frames_per_step=72, first_chunk=16_680, chunk=17_040, reach_back=256)
         self._script = script
         self._fails_from = fails_from
+        self._phones: dict[str, str] = {}
         self.settled_through: list[Stretch] = []
+
+    def knows(self, phone: str, *, audio_key: str) -> None:
+        self._phones[audio_key] = phone
 
     def forget(self, phone: str) -> None:
         pass
@@ -114,7 +118,13 @@ class FakeListener:
             for *others, clearest in heard
         ]
 
-    def _lines(self, phone: str) -> list[Said]:
+    def _heard_as(self, recording: str) -> str:
+        audio_key, _, number = recording.rpartition(" ")
+        phone = self._phones.get(audio_key, audio_key)
+        return phone if number == "1" else f"{phone} {number}"
+
+    def _lines(self, recording: str) -> list[Said]:
+        phone = self._heard_as(recording)
         return [said for said in self._script if said.loudness(phone)]
 
     def _chances(self, step: DiarizerStep) -> torch.Tensor:
@@ -129,13 +139,14 @@ class FakeListener:
 
     def _voiceprint(self, stretch: Stretch) -> tuple[float, ...]:
         talked: dict[str, float] = {}
+        phone = self._heard_as(stretch.phone)
         for said in self._lines(stretch.phone):
             for start, end in stretch.alone:
                 since, to = stretch.starts_at + start / RATE, stretch.starts_at + end / RATE
                 within = max(0.0, min(to, said.end) - max(since, said.at))
-                talked[said.speaker] = talked.get(said.speaker, 0.0) + within * said.loudness(stretch.phone)
+                talked[said.speaker] = talked.get(said.speaker, 0.0) + within * said.loudness(phone)
         speaker = max(talked, key=talked.__getitem__)
-        own = f"{stretch.phone} {speaker} {stretch.starts_at} {len(stretch.samples)}"
+        own = f"{phone} {speaker} {stretch.starts_at} {len(stretch.samples)}"
         ways = _way(speaker, _PERSON_SHARE), _way(own, _STRETCH_SHARE)
         return (math.sqrt(_EVERYONE_SHARE), *torch.cat(ways).tolist())
 

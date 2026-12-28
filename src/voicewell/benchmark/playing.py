@@ -145,7 +145,7 @@ class _Mic:
             await self._until(on.start)
             async with websockets.connect(self.phone.address + AUDIO_PATH) as audio:
                 tapped_at = (self.clock.now() - self.began).total_seconds()
-                await audio.send(written(TappedToRecord(self.phone.audio_key, self.rate, tapped_at, None)))
+                await audio.send(written(TappedToRecord(self.phone.audio_key, self.rate, tapped_at)))
                 for place in range(on.start, on.stop, step):
                     await self._until(min(on.stop, place + step))
                     piece = sound[place : min(on.stop, place + step)]

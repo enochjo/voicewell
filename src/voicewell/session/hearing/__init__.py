@@ -125,7 +125,7 @@ class Hearing:
                 phone.arrived(samples, at=self._now())
                 self._something_to_hear()
         except Exception:
-            log.exception("The Recording of %s failed, so it alone has ended", recording.name)
+            log.exception("A Recording failed, so it alone has ended")
         finally:
             phone.leave()
             self._something_to_hear()

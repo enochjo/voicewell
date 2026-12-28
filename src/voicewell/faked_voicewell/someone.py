@@ -114,7 +114,7 @@ class InSession:
 
     async def hears_at_once(self, seconds: float) -> None:
         async with self._audio as recording:
-            await recording.send(written(TappedToRecord(self._audio_key, RATE, 0.0, None)))
+            await recording.send(written(TappedToRecord(self._audio_key, RATE, 0.0)))
             await recording.send(sound_sent(array("h", [_SOUND]) * round(seconds * RATE)))
 
     async def ends_it(self) -> None:

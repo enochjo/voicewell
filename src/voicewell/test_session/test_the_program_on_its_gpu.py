@@ -30,7 +30,7 @@ from voicewell.shared.clock.fake import SteppedClock
 from voicewell.shared.desk_link import SessionOrder
 from voicewell.shared.wire import read_exactly, written
 from voicewell.test_session.played_table import an_order
-from voicewell.test_session.playing import ROOM, Desk, played
+from voicewell.test_session.playing import Desk, played
 
 
 class TestTheProgramOnItsGpu:
@@ -46,12 +46,12 @@ class TestTheProgramOnItsGpu:
 
             host = await arrived_over_the_web(address, key=program.order.host_key)
             guest = await arrived_over_the_web(address, key=program.order.guest_key)
-            first = await tapped_over_the_web(address, audio_key=host.audio_key, recording="host")
+            first = await tapped_over_the_web(address, audio_key=host.audio_key)
             talking.create_task(sends_noise(first))
-            broken = await tapped_over_the_web(address, audio_key=guest.audio_key, recording="guest")
+            broken = await tapped_over_the_web(address, audio_key=guest.audio_key)
             await broken.send(b"odd")
             await asyncio.wait_for(broken.wait_closed(), 10)
-            again = await tapped_over_the_web(address, audio_key=host.audio_key, recording="host 2")
+            again = await tapped_over_the_web(address, audio_key=host.audio_key)
             talking.create_task(sends_noise(again))
             await asyncio.wait_for(first.wait_closed(), 10)
 
@@ -85,7 +85,7 @@ class PhoneOverTheWeb:
 
 @asynccontextmanager
 async def the_program(desk: Desk) -> AsyncGenerator[Program, None]:
-    listener = FakeListener([Said("Ann", 5.0, "shall we start", ROOM)])
+    listener = FakeListener([Said("Ann", 5.0, "shall we start", 0.1)])
     listening, port = listens(0), await a_free_port()
     order = dataclasses.replace(
         an_order(SteppedClock()),
@@ -123,9 +123,9 @@ async def arrived_over_the_web(address: str, *, key: str) -> PhoneOverTheWeb:
     return PhoneOverTheWeb(text, let_in.audio_key)
 
 
-async def tapped_over_the_web(address: str, *, audio_key: str, recording: str) -> websockets.ClientConnection:
+async def tapped_over_the_web(address: str, *, audio_key: str) -> websockets.ClientConnection:
     audio = await websockets.connect(address + AUDIO_PATH)
-    await audio.send(written(TappedToRecord(audio_key, 16_000, 0.0, recording)))
+    await audio.send(written(TappedToRecord(audio_key, 16_000, 0.0)))
     return audio
 
 

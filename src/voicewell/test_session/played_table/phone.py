@@ -91,7 +91,6 @@ class Phone:
         self._opened = [self._text]
         start(self._read())
         self._recording: list[_Started] = []
-        self._taps = 0
 
     async def arrive(self, key: str) -> None:
         await self.say(Arrived(key))
@@ -103,9 +102,7 @@ class Phone:
 
     async def tap(self, hears: Mic) -> None:
         self._fall_silent()
-        self._taps += 1
-        recording = self.name if self._taps == 1 else f"{self.name} {self._taps}"
-        self._recording = [self._start(self._record(hears, recording))]
+        self._recording = [self._start(self._record(hears))]
         await self._clock.run_on(0)
 
     async def stop_recording(self) -> None:
@@ -150,7 +147,7 @@ class Phone:
             self.received.append(Received(self._clock.elapsed(), message))
         self._let_go()
 
-    async def _record(self, hears: Mic, recording: str) -> None:
+    async def _record(self, hears: Mic) -> None:
         simulated, sent = self._simulated, 0
         tapped_at = simulated.own_clock(self._clock.elapsed())
         connection: Connection | None = None
@@ -163,7 +160,7 @@ class Phone:
                 self._audio = connection = Connection(self._web, AUDIO_PATH, self._start)
                 self._opened.append(connection)
                 self._recording.append(self._start(self._let_go_once_closed(connection)))
-                connection.send(written(TappedToRecord(self._audio_key, simulated.rate, tapped_at, recording)))
+                connection.send(written(TappedToRecord(self.audio_key, simulated.rate, tapped_at)))
             if heard > sent and connection is not None:
                 moments = simulated.moments_of(np.arange(sent, heard), tapped_at)
                 samples = np.asarray(hears(moments), dtype=np.int16)
@@ -178,7 +175,7 @@ class Phone:
         self._let_go()
 
     @property
-    def _audio_key(self) -> str:
+    def audio_key(self) -> str:
         first = self.received[0].message
         assert isinstance(first, LetIn), f"the session told a Phone {first} before letting it in"
         return first.audio_key

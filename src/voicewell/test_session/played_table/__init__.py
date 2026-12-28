@@ -6,8 +6,10 @@ from starlette.applications import Starlette
 
 from voicewell.gpus import ENDS_ITSELF_AFTER
 from voicewell.session import Outside, Session, shipped_config
+from voicewell.session.hearing.listener.fake import FakeListener
+from voicewell.session.phones.captions.writer import Writer
 from voicewell.shared.clock.fake import SteppedClock
-from voicewell.shared.desk_link import GuestKey, HostKey, SessionOrder
+from voicewell.shared.desk_link import FrontDesk, GuestKey, HostKey, SessionOrder
 from voicewell.test_session.played_table.phone import IN_STEP, Mic, NotLetIn, Phone, SimulatedPhone
 
 __all__ = ["IN_STEP", "Mic", "NotLetIn", "Phone", "SimulatedPhone", "Table", "an_order", "table"]
@@ -16,16 +18,19 @@ __all__ = ["IN_STEP", "Mic", "NotLetIn", "Phone", "SimulatedPhone", "Table", "an
 class Table:
     def __init__(
         self,
-        outside: Outside,
-        clock: SteppedClock,
+        listener: FakeListener,
+        writer: Writer,
+        front_desk: FrontDesk,
         *,
+        clock: SteppedClock,
         start: "_Starting",
     ) -> None:
         self.order = an_order(clock)
+        self._listener = listener
         self._clock = clock
         self._start = start
         self._phones: dict[str, Phone] = {}
-        session = Session(outside, self.order, shipped_config())
+        session = Session(Outside(listener, writer, front_desk, clock), self.order, shipped_config())
         self._web = Starlette(routes=session.routes)
         self._running = start(session.run())
 
@@ -41,6 +46,7 @@ class Table:
         assert name not in self._phones, f"a Phone named {name} has arrived already"
         phone = Phone(name, simulated, self._web, clock=self._clock, start=self._start)
         await phone.arrive(key)
+        self._listener.knows(name, audio_key=phone.audio_key)
         self._phones[name] = phone
         return phone
 
@@ -52,10 +58,12 @@ class Table:
 
 
 @contextlib.asynccontextmanager
-async def table(outside: Outside, clock: SteppedClock) -> AsyncGenerator[Table, None]:
+async def table(
+    listener: FakeListener, writer: Writer, front_desk: FrontDesk, *, clock: SteppedClock
+) -> AsyncGenerator[Table, None]:
     try:
         async with _starting() as start:
-            yield Table(outside, clock, start=start)
+            yield Table(listener, writer, front_desk, clock=clock, start=start)
     except BaseExceptionGroup as failed:
         match failed.exceptions:
             case (alone,):

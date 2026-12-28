@@ -33,7 +33,6 @@ export interface TappedToRecord {
   readonly audio_key: string;
   readonly rate: number;
   readonly at: number;
-  readonly name: string | null;
 }
 
 export type ToPhone = LetIn | Bubble | BubbleGone | VoiceJoined | VoiceNamed | SessionLanguages | VoicesNotRead | HostsCredits | SessionEnded;

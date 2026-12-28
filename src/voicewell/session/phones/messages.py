@@ -125,7 +125,6 @@ class TappedToRecord:
     audio_key: str
     rate: int
     at: float
-    name: str | None
 
 
 def read_tap(text: str) -> TappedToRecord | None:
