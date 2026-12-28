@@ -24,6 +24,12 @@ from voicewell.test_session.playing import (
 )
 
 ALL_SAID_BY_SECONDS = 37
+ANN_WHILE_BOB_TALKS_LOUDLY = (
+    Said("Ann", 1.0, "good morning to you all", {"host": 0.05}),
+    Said("Ann", 9.0, "we will all meet in the hall tomorrow at nine", {"host": 0.05}),
+    Said("Bob", 11.5, "no no no no", {"guest": 0.3}),
+    Said("Ann", 22.0, "shall we start with the hall", {"host": 0.05}),
+)
 
 
 class TestNamingAVoice:
@@ -342,6 +348,25 @@ class TestNamingAVoice:
             assert front_desk.voices_kept == kept
 
     @played
+    async def test_a_name_given_while_someone_talks_stays_though_their_caption_goes_for_a_while(self) -> None:
+        async with heard_by_a_far_and_a_near_mic() as (session, host):
+            await session.play_for(10.75)
+            await host.say(NameVoice(host.screen.bubbles[1].id, "Ann", remember=True))
+            await session.play_for(19)
+
+            assert sorted(name for name, _ in who_said(host)) == ["Ann", "Ann", "Ann", "Voice 2"]
+
+    @played
+    async def test_a_phone_that_arrives_late_is_told_every_name_the_others_were(self) -> None:
+        async with heard_by_a_far_and_a_near_mic(await remembering_as_ann("Ann")) as (session, host):
+            await session.play_for(13.75)
+            late = await a_guest(session, name="third")
+            await session.play_for(16)
+
+            assert who_said(late) == who_said(host)
+            assert [name for name, _ in who_said(late)].count("Ann") == len(who_said(late)) - 1
+
+    @played
     async def test_only_the_remembered_people_who_talk_are_named_to_a_phone(self) -> None:
         front_desk = await remembering_as_ann("Ann")
         script = [Said("Bob", 1.0, "good morning to you all", ROOM), Said("Ann", 9.0, "shall we start", ROOM)]
@@ -472,6 +497,18 @@ class TestBeingRecognised:
                 ("Ann", "well that is all for now"),
             ]
             assert list(names_shown.values()) == [{"Ann"}, {"Voice 2"}, {"Ann"}, {"Voice 2"}, {"Ann"}, {"Ann"}]
+
+
+@asynccontextmanager
+async def heard_by_a_far_and_a_near_mic(
+    front_desk: FakeFrontDesk | None = None,
+) -> AsyncGenerator[tuple[Table, Phone], None]:
+    script = ANN_WHILE_BOB_TALKS_LOUDLY
+    async with a_session(script, front_desk=front_desk) as session:
+        host, guest = await the_host(session), await a_guest(session)
+        await host.tap(sound_at(script, "host", background=0.002))
+        await guest.tap(sound_at(script, "guest", background=0.0002))
+        yield session, host
 
 
 async def remembering_as_ann(person: str) -> FakeFrontDesk:
