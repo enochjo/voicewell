@@ -5,13 +5,11 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 from pathlib import Path, PurePath
 
-from botocore.exceptions import BotoCoreError
-
 from voicewell.benchmark import ROOMS, Stopped, StoredRoom
 from voicewell.benchmark.rooms.script import Script
 from voicewell.gpus import ENDS_ITSELF_AFTER, Card, GpuJob, Gpus, GpuState, NoGpu, RentedGpu, packed_code
 from voicewell.shared.clock import Clock
-from voicewell.shared.home_shelf import HomeShelf
+from voicewell.shared.home_shelf import HomeShelf, HomeShelfFailed
 
 __all__ = ["Renting", "run_on_a_gpu"]
 
@@ -141,8 +139,8 @@ class _Rental:
             try:
                 if (worked := self._handed_in_whether_it_worked()) is not None:
                     return worked
-            except BotoCoreError as unreachable:
-                print(f"The Home shelf can't be reached, so it is asked again: {unreachable}", flush=True)
+            except HomeShelfFailed as failed:
+                print(f"{failed}. It is asked again.", flush=True)
             else:
                 if isinstance(gpu, NoGpu) or gpu.state is GpuState.STOPPED:
                     raise Stopped("The GPU stopped before it handed anything in.")

@@ -1,7 +1,11 @@
 from datetime import timedelta
 from typing import Protocol
 
-__all__ = ["HomeShelf"]
+__all__ = ["HomeShelf", "HomeShelfFailed"]
+
+
+class HomeShelfFailed(Exception):
+    pass
 
 
 class HomeShelf(Protocol):

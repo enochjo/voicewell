@@ -5,11 +5,11 @@ from dataclasses import replace
 from pathlib import Path
 
 import pytest
-from botocore.exceptions import EndpointConnectionError
 
 from voicewell.front_desk.sessions import AllRoomsBusy, Ready, SessionOver, StartFailed
 from voicewell.front_desk.website import asks
 from voicewell.gpus import SESSIONS
+from voicewell.shared.home_shelf import HomeShelfFailed
 from voicewell.test_front_desk.evening import (
     A5000,
     FIRST,
@@ -112,7 +112,7 @@ async def test_a_lost_disk_loses_at_most_a_minute_and_a_copy_that_cant_be_made_s
 
     v.outside = replace(v.outside, disk=tmp_path_factory.mktemp("new-disk"))
     v.shelf.unreachable = True
-    with pytest.raises(EndpointConnectionError):
+    with pytest.raises(HomeShelfFailed):
         await v.opens()
     v.shelf.unreachable = False
     await v.opens()

@@ -1,8 +1,7 @@
 from datetime import datetime, timedelta
 
-from botocore.exceptions import EndpointConnectionError
-
 from voicewell.shared.clock import Clock
+from voicewell.shared.home_shelf import HomeShelfFailed
 
 _READS = "https://shelf.fake/reads/"
 _WRITES = "https://shelf.fake/writes/"
@@ -55,4 +54,4 @@ class FakeHomeShelf:
 
     def _reached(self) -> None:
         if self.unreachable:
-            raise EndpointConnectionError(endpoint_url="https://shelf.fake/")
+            raise HomeShelfFailed("the faked Home shelf is out of reach")

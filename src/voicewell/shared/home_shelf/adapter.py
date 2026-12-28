@@ -1,8 +1,21 @@
+from collections.abc import Generator
+from contextlib import contextmanager
 from datetime import timedelta
 
 import boto3
+from botocore.exceptions import BotoCoreError, ClientError
+
+from voicewell.shared.home_shelf import HomeShelfFailed
 
 TIGRIS = "https://fly.storage.tigris.dev"
+
+
+@contextmanager
+def _asked() -> Generator[None, None, None]:
+    try:
+        yield
+    except (BotoCoreError, ClientError) as failed:
+        raise HomeShelfFailed(f"The Home shelf gave no answer: {failed}") from failed
 
 
 class TigrisHomeShelf:
@@ -13,14 +26,17 @@ class TigrisHomeShelf:
         )
 
     def put(self, name: str, content: bytes) -> None:
-        self._s3.put_object(Bucket=self._bucket, Key=name, Body=content)
+        with _asked():
+            self._s3.put_object(Bucket=self._bucket, Key=name, Body=content)
 
     def names(self, folder: str) -> list[str]:
-        pages = self._s3.get_paginator("list_objects_v2").paginate(Bucket=self._bucket, Prefix=folder)
-        return [kept["Key"] for page in pages for kept in page.get("Contents", [])]
+        with _asked():
+            pages = self._s3.get_paginator("list_objects_v2").paginate(Bucket=self._bucket, Prefix=folder)
+            return [kept["Key"] for page in pages for kept in page.get("Contents", [])]
 
     def get(self, name: str) -> bytes:
-        return self._s3.get_object(Bucket=self._bucket, Key=name)["Body"].read()
+        with _asked():
+            return self._s3.get_object(Bucket=self._bucket, Key=name)["Body"].read()
 
     def link_to_read(self, name: str, lasts: timedelta) -> str:
         return self._s3.generate_presigned_url(
