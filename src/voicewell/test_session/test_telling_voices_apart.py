@@ -77,6 +77,17 @@ class TestTellingVoicesApart:
             assert who_said(host) == [("Voice 1", "does everyone have a chair"), ("Voice 1", "right")]
 
     @played
+    async def test_a_reply_under_half_a_second_makes_no_new_person_however_it_sounds(self) -> None:
+        script = [
+            Said("Ann", 1.0, "does everyone have a chair", EVERY_PHONE),
+            Said("Bob", 3.25, "yes", EVERY_PHONE, unlike_everyone=True),
+        ]
+        async with a_session(script) as session:
+            host = await the_host_hearing(session, script, seconds=8)
+
+            assert [voice for voice, _words in who_said(host)] == ["Voice 1", "Voice 1"]
+
+    @played
     async def test_a_reply_too_short_to_place_moves_to_its_speaker_on_every_phone_once_they_are_known(self) -> None:
         script = [
             Said("Ann", 1.0, "does everyone have a chair", EVERY_PHONE),

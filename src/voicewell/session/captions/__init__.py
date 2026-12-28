@@ -24,7 +24,7 @@ _READ_ON_FOR = timedelta(minutes=1)
 
 
 class Reader(Protocol):
-    def show(self, told: Bubble | BubbleGone) -> None: ...
+    def tell(self, message: Bubble | BubbleGone) -> None: ...
 
 
 @dataclass(frozen=True)
@@ -49,7 +49,8 @@ class Captions:
     def language_of(self, reader: Reader) -> str | None:
         return self._readers.get(reader)
 
-    def read_by(self, reader: Reader, language: str) -> tuple[Bubble, ...]:
+    def read_by(self, reader: Reader, language: str) -> None:
+        before = self._readers.get(reader)
         is_new = not self._is_read(language)
         self.left_by(reader)
         self._readers[reader] = language
@@ -57,7 +58,8 @@ class Captions:
         if is_new:
             for turn in self._unfinished():
                 self._follow(language, turn)
-        return tuple(self._bubble(self._turns[turn], caption) for turn, caption in captions.items())
+        for shown in tuple(captions) if before is None else self._on_their_way_in(before):
+            reader.tell(self._told_of(language, shown))
 
     def left_by(self, reader: Reader) -> None:
         language = self._readers.pop(reader, None)
@@ -84,13 +86,12 @@ class Captions:
 
     def _unfinished(self) -> Sequence[_Turn]:
         on_their_way = {
-            turn
-            for language, captions in self._in.items()
-            if self._is_read(language)
-            for turn, caption in captions.items()
-            if caption.progress is _Progress.ON_ITS_WAY
+            turn for language in self._in if self._is_read(language) for turn in self._on_their_way_in(language)
         }
         return tuple(self._turns[turn] for turn in sorted(on_their_way))
+
+    def _on_their_way_in(self, language: str) -> Sequence[int]:
+        return [turn for turn, caption in self._in[language].items() if caption.progress is _Progress.ON_ITS_WAY]
 
     def gone(self, turn: int) -> None:
         self._turns.pop(turn, None)
@@ -101,9 +102,8 @@ class Captions:
         for writing in self._writing:
             writing.cancel()
         for language, captions in self._in.items():
-            for turn, caption in captions.items():
-                if caption.progress is _Progress.ON_ITS_WAY:
-                    self._put(language, self._turns[turn], _not_written(caption))
+            for turn in self._on_their_way_in(language):
+                self._put(language, self._turns[turn], _not_written(captions[turn]))
 
     async def all_written(self) -> None:
         if self._writing:
@@ -159,26 +159,29 @@ class Captions:
 
     def _put(self, language: str, turn: _Turn, caption: "_Caption") -> None:
         self._in[language][turn.id] = caption
-        self._show(language, self._bubble(turn, caption))
+        self._show(language, turn.id)
 
-    def _bubble(self, turn: _Turn, caption: "_Caption") -> Bubble:
+    def _told_of(self, language: str, turn: int) -> Bubble | BubbleGone:
+        caption = self._in[language].get(turn)
+        if caption is None:
+            return BubbleGone(turn)
         return Bubble(
-            turn.id,
-            self._who_said(turn.id),
+            turn,
+            self._who_said(turn),
             caption.words,
-            "" if caption.as_heard else turn.words,
+            "" if caption.as_heard else self._turns[turn].words,
             speaking=caption.progress is _Progress.ON_ITS_WAY,
             not_captioned=caption.progress is _Progress.NOT_WRITTEN,
         )
 
     def _take_back(self, language: str, turn: int) -> None:
         if self._in[language].pop(turn, None) is not None:
-            self._show(language, BubbleGone(turn))
+            self._show(language, turn)
 
-    def _show(self, language: str, told: Bubble | BubbleGone) -> None:
+    def _show(self, language: str, turn: int) -> None:
         for reader, reads in self._readers.items():
             if reads == language:
-                reader.show(told)
+                reader.tell(self._told_of(language, turn))
 
 
 class _Progress(Enum):

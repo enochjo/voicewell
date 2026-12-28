@@ -11,7 +11,7 @@ import numpy.typing as npt
 import torch
 from starlette.applications import Starlette
 
-from voicewell.benchmark import Caption, MicOff, Played, RoomPhone, ShownIn, StoredRoom
+from voicewell.benchmark import Caption, MicOff, Played, RoomPhone, ShownIn, Stopped, StoredRoom
 from voicewell.played_phone import Phone, arrives
 from voicewell.session import Outside, Session
 from voicewell.session.captions.writer import Writer
@@ -54,7 +54,8 @@ async def play(room: StoredRoom, listener: Listener, writer: Writer, *, clock: C
                 )
             )
         )
-        await session.caught_up()
+        if not await session.caught_up():
+            raise Stopped(f"The session ended before {room.name} did, so nothing is kept; its log above says why.")
         await phones[0].says(EndSession())
         await asyncio.gather(*reading, running)
     shown = (noting.captions(each.result(), session_began, began=began) for each in reading[: len(SPEAKABLE)])

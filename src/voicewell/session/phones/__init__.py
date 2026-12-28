@@ -1,12 +1,10 @@
 import asyncio
-from collections.abc import Callable, Iterable, Mapping
+from collections.abc import Callable, Mapping
 from datetime import timedelta
 from typing import Protocol
 
 from voicewell.session.captions import Captions
 from voicewell.session.messages import (
-    Bubble,
-    BubbleGone,
     EndSession,
     FromPhoneLetIn,
     HostsCredits,
@@ -40,25 +38,6 @@ class Phone(Protocol):
     async def told_all(self) -> None: ...
 
 
-class _Here:
-    def __init__(self, phone: Phone, *, hosts: bool) -> None:
-        self.hosts = hosts
-        self._phone = phone
-        self._passed_over: frozenset[int] = frozenset()
-
-    def pass_over(self, bubbles: Iterable[Bubble]) -> None:
-        self._passed_over = frozenset(bubble.id for bubble in bubbles)
-
-    def show(self, told: Bubble | BubbleGone) -> None:
-        match told:
-            case Bubble(speaking=True):
-                self._passed_over -= {told.id}
-                self._phone.tell(told)
-            case Bubble() | BubbleGone():
-                if told.id not in self._passed_over:
-                    self._phone.tell(told)
-
-
 class Phones:
     def __init__(
         self,
@@ -74,7 +53,7 @@ class Phones:
         self._voices = voices
         self._clock = clock
         self._end = end
-        self._here: dict[Phone, _Here] = {}
+        self._here: dict[Phone, bool] = {}
         self._emptied_at = clock.now()
         self._voices_read: asyncio.Future[bool] = asyncio.get_running_loop().create_future()
         self._told_who_said: Mapping[int, int | None] = {}
@@ -89,15 +68,15 @@ class Phones:
         voices_read = await asyncio.shield(self._voices_read)
         if key not in (self._order.host_key, self._order.guest_key):
             return False
-        here = _Here(phone, hosts=key == self._order.host_key)
+        hosts = key == self._order.host_key
         phone.tell(LetIn(phone.audio_key))
-        if here.hosts:
+        if hosts:
             phone.tell(HostsCredits(self._credits_low))
             if not voices_read:
                 phone.tell(VoicesNotRead())
         for voice, name in self._told_names.items():
             phone.tell(VoiceNamed(voice, name))
-        self._here[phone] = here
+        self._here[phone] = hosts
         self._tell_languages(phone, "joined", None)
         if self._ended:
             phone.tell(SessionEnded())
@@ -111,14 +90,14 @@ class Phones:
             case NameVoice(bubble, name, remember):
                 self._voices.name(bubble, name, remember=remember)
             case EndSession():
-                if self._here[phone].hosts:
+                if self._here[phone]:
                     self._end()
 
     def left(self, phone: Phone) -> None:
-        here = self._here.pop(phone)
+        del self._here[phone]
         self._emptied_at = self._clock.now()
-        read_in = self._captions.language_of(here)
-        self._captions.left_by(here)
+        read_in = self._captions.language_of(phone)
+        self._captions.left_by(phone)
         self._tell_languages(phone, "left", read_in)
 
     async def left_empty(self) -> None:
@@ -145,8 +124,8 @@ class Phones:
     def credits_are(self, *, low: bool) -> None:
         if low != self._credits_low:
             self._credits_low = low
-            for phone, here in self._here.items():
-                if here.hosts:
+            for phone, hosts in self._here.items():
+                if hosts:
                     phone.tell(HostsCredits(low))
 
     def say_ended(self) -> None:
@@ -158,18 +137,12 @@ class Phones:
             await phone.told_all()
 
     def _chose(self, phone: Phone, language: str) -> None:
-        here = self._here[phone]
-        before = self._captions.language_of(here)
-        shown = self._captions.read_by(here, language)
-        if before is None:
-            for bubble in shown:
-                phone.tell(bubble)
-        elif before != language:
-            here.pass_over(bubble for bubble in shown if not bubble.speaking)
+        before = self._captions.language_of(phone)
+        self._captions.read_by(phone, language)
         self._tell_languages(phone, "joined" if before is None else "changed", language)
 
     def _tell_languages(self, changed: Phone, change: SessionChange, language: str | None) -> None:
-        read = {self._captions.language_of(here) for here in self._here.values()}
+        read = {self._captions.language_of(phone) for phone in self._here}
         in_order = tuple(code for code in SPEAKABLE if code in read)
         for phone in self._here:
             phone.tell(SessionLanguages(in_order, len(self._here), change, language, phone is changed))

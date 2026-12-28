@@ -1,4 +1,5 @@
 import itertools
+import math
 import uuid
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, replace
@@ -67,11 +68,15 @@ class _Person:
 class _Remembered:
     person: VoiceId
 
+    @property
+    def people(self) -> tuple[VoiceId, ...]:
+        return (self.person,)
+
 
 @dataclass(frozen=True)
 class _NamedForNow:
     text: str
-    person: VoiceId | None
+    people: tuple[VoiceId, ...]
 
 
 class Voices:
@@ -143,7 +148,7 @@ class Voices:
 
     def _needed(self, said: _Turn, known_seconds: float) -> float:
         if said.seconds < _LITTLE_SECONDS:
-            return 0.0
+            return -math.inf
         return self._needed_from(min(said.seconds, known_seconds))
 
     def _needed_from(self, seconds: float) -> float:
@@ -153,7 +158,7 @@ class Voices:
         if isinstance(who, int):
             return who
         for voice, name in self._names.items():
-            if name.person == who:
+            if who in name.people:
                 return voice
         voice = self._new()
         self._recognise(voice, who)
@@ -167,7 +172,7 @@ class Voices:
         return next(self._numbers)
 
     def _not_among(self, voices: Iterable[int]) -> dict[VoiceId, _Person]:
-        here = {self._names[voice].person for voice in voices if voice in self._names}
+        here = {person for voice in voices if voice in self._names for person in self._names[voice].people}
         return {known: person for known, person in self._people.items() if known not in here}
 
     def _sounds(self) -> dict[int, _Sound]:
@@ -183,9 +188,9 @@ class Voices:
     def _sound(self, voice: int, turns: Sequence[_Turn]) -> _Sound:
         seconds = np.array([turn.seconds for turn in turns])
         heard: _Vector = seconds @ np.array([turn.direction for turn in turns])
-        name = self._names.get(voice)
-        met_as = None if name is None or name.person is None else self._people[name.person].met_as
-        remembered = np.zeros_like(heard) if met_as is None else _REMEMBERED_COUNTS_AS_SECONDS * met_as
+        people = self._names[voice].people if voice in self._names else ()
+        met_as = [met_as for person in people if (met_as := self._people[person].met_as) is not None]
+        remembered: _Vector = _REMEMBERED_COUNTS_AS_SECONDS * np.sum([np.zeros_like(heard), *met_as], axis=0)
         return _Sound(remembered, heard, float(seconds.sum()))
 
     def _move_turns(self) -> bool:
@@ -250,21 +255,18 @@ class Voices:
             voice = self._new()
             self._say(turn, voice=voice)
         self._turns[turn] = replace(self._turns[turn], named=True)
-        still_them = self._still_them(voice, text=text)
-        here = [other for other in self._sounds() if self._is_called(other, text)]
-        for other in here:
-            if other != voice:
-                voice = self._join(voice, other)
-        not_here = self._called(text, self._not_among(self._sounds()))
-        people = [*(self._names[other].person for other in here), still_them, *not_here]
-        person = next((each for each in people if each is not None), None)
+        people = self._still_them(voice, text=text)
+        for other in [other for other in self._sounds() if other != voice and self._is_called(other, text)]:
+            people = (*self._names[other].people, *people)
+            voice = self._join(voice, other)
         if remember:
-            self._recognise(voice, self._remember(turn, text, person))
+            self._recognise(voice, self._remember(turn, text, people))
         else:
-            if person is not None:
+            people = tuple(dict.fromkeys((*people, *self._likeliest_called(text, people))))
+            for person in people:
                 self._let_go_of(person)
                 self._people[person] = replace(self._people[person], voice=as_heard[person])
-            self._names[voice] = _NamedForNow(text, person)
+            self._names[voice] = _NamedForNow(text, people)
         self._look_again()
 
     def _text(self, name: _Remembered | _NamedForNow) -> str:
@@ -286,37 +288,43 @@ class Voices:
             return True
         return said.seconds >= _TELLING_SECONDS and alike >= _SURELY_THEM
 
-    def _still_them(self, voice: int, *, text: str) -> VoiceId | None:
-        was = self._names.get(voice)
-        if was is None or was.person is None:
-            return None
-        met_as = self._people[was.person].met_as
-        if met_as is None or self._is_called(voice, text):
-            return was.person
-        return was.person if _likeness(self._sounds()[voice].heard, met_as) >= _SURELY_THEM else None
-
-    @staticmethod
-    def _called(text: str, people: Mapping[VoiceId, _Person]) -> list[VoiceId]:
-        return [known for known, person in people.items() if _same(person.voice.name, as_=text)]
+    def _still_them(self, voice: int, *, text: str) -> tuple[VoiceId, ...]:
+        if voice not in self._names:
+            return ()
+        heard = self._sounds()[voice].heard
+        return tuple(
+            person
+            for person in self._names[voice].people
+            if self._is_called(voice, text)
+            or (met_as := self._people[person].met_as) is None
+            or _likeness(heard, met_as) >= _SURELY_THEM
+        )
 
     def _let_go_of(self, person: VoiceId) -> None:
         for voice, name in list(self._names.items()):
-            if name.person == person:
-                self._names[voice] = _NamedForNow(self._text(name), None)
+            if person in name.people:
+                others = tuple(other for other in name.people if other != person)
+                self._names[voice] = _NamedForNow(self._text(name), others)
 
     def _forget(self, person: VoiceId) -> None:
         self._let_go_of(person)
         self._people.pop(person, None)
 
-    def _remember(self, turn: int, name: str, person: VoiceId | None) -> VoiceId:
-        called_so = self._called(name, self._people)
-        them = person if person in called_so else next(iter(called_so), person)
-        if person is not None and person != them:
-            self._forget(person)
-        if them is None:
-            them = VoiceId(uuid.uuid4().hex)
-            voiceprint = tuple(self._turns[turn].direction.tolist())
-            self._people[them] = _Person(EnrolledVoice(them, name, voiceprint), None)
+    def _likeliest_called(self, text: str, people: Sequence[VoiceId]) -> tuple[VoiceId, ...]:
+        called_so = [known for known, person in self._people.items() if _same(person.voice.name, as_=text)]
+        return (*(person for person in people if person in called_so), *called_so, *people)[:1]
+
+    def _remember(self, turn: int, name: str, people: Sequence[VoiceId]) -> VoiceId:
+        match self._likeliest_called(name, people):
+            case (them,):
+                pass
+            case _:
+                them = VoiceId(uuid.uuid4().hex)
+                voiceprint = tuple(self._turns[turn].direction.tolist())
+                self._people[them] = _Person(EnrolledVoice(them, name, voiceprint), None)
+        for person in {*people} - {them}:
+            if not _same(self._people[person].voice.name, as_=name):
+                self._forget(person)
         was = self._people[them]
         self._people[them] = replace(was, voice=replace(was.voice, name=name))
         return them
@@ -325,10 +333,7 @@ class Voices:
         if voice is None:
             self._forget(voice_id)
         elif voice_id in self._people:
-            met_as = self._people[voice_id].met_as
-            if met_as is not None and voice.voiceprint != self._as_now_heard()[voice_id].voiceprint:
-                met_as = _direction(np.array(voice.voiceprint))
-            self._people[voice_id] = _Person(voice, met_as)
+            self._people[voice_id] = replace(self._people[voice_id], voice=voice)
         self._tell_all()
 
     def _tell_all(self) -> None:

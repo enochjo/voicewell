@@ -65,10 +65,11 @@ class Session:
         finally:
             calling_in.cancel()
 
-    async def caught_up(self) -> None:
-        await self._hearing.heard_everything()
+    async def caught_up(self) -> bool:
+        heard = await self._hearing.heard_everything()
         await self._captions.all_written()
         await self._phones.told_all()
+        return heard
 
     def _heard(self, what: HeardTurn | TurnGone) -> None:
         match what:

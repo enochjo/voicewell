@@ -7,7 +7,7 @@ import pytest
 from voicewell.session.captions.writer.adapter import HaikuWriter
 from voicewell.session.captions.writer.fake import FakeWriter
 from voicewell.session.hearing.listener.fake import Said, sound_at
-from voicewell.session.messages import SessionLanguages
+from voicewell.session.messages import Bubble, SessionLanguages
 from voicewell.shared.anthropic import Anthropic
 from voicewell.shared.clock.fake import SteppedClock
 from voicewell.shared.desk_link.fake import FakeFrontDesk
@@ -103,6 +103,26 @@ class TestReading:
             assert shown(guest) == ["[kor_Hang] GOOD MORNING EVERYONE SHALL WE"]
 
     @played
+    async def test_who_changes_my_language_to_one_already_written_reads_it_at_once(self) -> None:
+        script = [Said("Ann", 1.0, "good morning everyone", EVERY_PHONE)]
+
+        def written_by(clock: SteppedClock) -> FakeWriter:
+            writer = FakeWriter(clock, 0.3)
+            writer.delay_in["eng_Latn"] = 6.0
+            return writer
+
+        async with a_session(script, writer=written_by) as session:
+            host, guest = await the_host(session, "kor_Hang"), await a_guest(session)
+            await host.tap(sound_at(script, "host"))
+            await session.play_for(5.5)
+
+            assert (shown(host), shown(guest)) == (["[kor_Hang] GOOD MORNING EVERYONE"], ["…"])
+
+            await guest.choose("kor_Hang")
+
+            assert shown(guest) == ["[kor_Hang] GOOD MORNING EVERYONE"]
+
+    @played
     async def test_a_language_its_reader_left_still_shows_who_comes_to_it_what_was_said(self) -> None:
         script = [Said("Ann", 1.0, "good morning everyone", EVERY_PHONE)]
         async with a_session(script) as session:
@@ -172,15 +192,16 @@ class TestReading:
             Said("Ann", 1.0, "we will meet", EVERY_PHONE),
             Said("Ann", 3.7, "in the hall tomorrow at nine", EVERY_PHONE),
         ]
-        waits = iter([6.0, 0.3])
+        writers: list[FakeWriter] = []
 
         def written_by(clock: SteppedClock) -> FakeWriter:
-            writer = FakeWriter(clock, 0)
-            writer.answers_after(lambda: clock.sleep(next(waits)))
-            return writer
+            writers.append(FakeWriter(clock, 6.0))
+            return writers[0]
 
         async with a_session(script, writer=written_by) as session:
-            host = await the_host_hearing(session, script, seconds=9)
+            host = await the_host_hearing(session, script, seconds=5)
+            writers[0].delay = 0.3
+            await session.play_for(4)
 
             assert shown(host) == ["we will meet in the hall tomorrow at nine"]
 
@@ -224,6 +245,7 @@ class TestReading:
         async with a_session(script, writer=haiku(lambda _asked: haikus_words(""))) as session:
             host = await the_host_hearing(session, script, seconds=9)
 
+            assert told(host, Bubble)
             assert shown(host) == []
 
     @played

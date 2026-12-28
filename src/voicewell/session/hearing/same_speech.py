@@ -1,6 +1,6 @@
 import itertools
 from collections.abc import Iterable, Sequence
-from dataclasses import replace
+from dataclasses import dataclass, replace
 
 from voicewell.session.hearing.listener import EndedTurn
 from voicewell.session.hearing.recording import PHONES_APART_SECONDS, Recording, Speech, TurnKey
@@ -9,18 +9,33 @@ _HEARD_ALREADY = 0.2
 _MOST_RECORDINGS = 3
 
 
+@dataclass(frozen=True)
+class _GaveWay:
+    said: Speech
+    to: frozenset[TurnKey]
+
+
 class TurnsThatCount:
     def __init__(self) -> None:
         self._counted: dict[TurnKey, Speech] = {}
+        self._gave_way: dict[TurnKey, _GaveWay] = {}
 
     def __contains__(self, said: Speech) -> bool:
         return said.turn in self._counted
 
     def count(self, said: Speech, *, still_heard: Sequence[Speech]) -> bool:
         counts = self.would_count(said, still_heard=still_heard)
+        self._gave_way.pop(said.turn, None)
         if counts:
             self._counted[said.turn] = said
+            self._gave_way = {turn: each for turn, each in self._gave_way.items() if said.turn not in each.to}
+        elif not self._already_heard(said, ()):
+            self._gave_way[said.turn] = _GaveWay(said, frozenset(other.turn for other in still_heard))
         return counts
+
+    def gave_way_to_none_of(self, still_open: Iterable[Speech]) -> list[Speech]:
+        turns = {said.turn for said in still_open}
+        return [each.said for each in self._gave_way.values() if turns.isdisjoint(each.to)]
 
     def would_count(self, said: Speech, *, still_heard: Sequence[Speech]) -> bool:
         return said in self or not self._already_heard(said, still_heard)

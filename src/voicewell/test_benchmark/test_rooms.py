@@ -196,6 +196,29 @@ class TestRentingAGpu:
         assert (bench.rooms / "tea.flac").read_bytes() == made
         assert bench.runpod.still_rented == []
 
+    def test_a_room_kept_elsewhere_is_played_into_its_own_folder(self, bench: Bench) -> None:
+        bench.makes()
+        elsewhere = bench.rooms.rename(bench.folder / "elsewhere")
+
+        bench.runs("play-on-gpu", elsewhere / "tea")
+
+        assert (elsewhere / "tea.played").exists()
+        assert not bench.rooms.exists()
+
+    def test_a_job_survives_the_home_shelf_being_out_of_reach_for_a_while(self, bench: Bench) -> None:
+        async def works_while_the_shelf_is_away(settings: Mapping[str, str]) -> None:
+            bench.shelf.unreachable = True
+            await bench.clock.sleep(5 * 60)
+            bench.shelf.unreachable = False
+            await bench.runs_the_start_script(settings)
+
+        bench.gpu = works_while_the_shelf_is_away
+
+        bench.runs("make-on-gpu", bench.script())
+
+        assert (bench.rooms / "tea.flac").exists()
+        assert bench.runpod.still_rented == []
+
     def test_a_gpu_that_only_makes_rooms_gets_no_key_to_haiku(self, bench: Bench) -> None:
         bench.runs("make-on-gpu", bench.script())
 
@@ -261,7 +284,7 @@ class TestRentingAGpu:
         bench.runs("make-on-gpu", bench.script())
 
         said = capsys.readouterr().out
-        assert re.findall(r"\$\d+\.\d\d", said) == ["$0.90", "$0.39", "$0.30"]
+        assert re.findall(r"\$\d+\.\d\d", said) == ["$0.90", "$0.42", "$0.30"]
 
     @pytest.mark.parametrize("trouble", ["hangs", "vanishes", "the owner stops it", "RunPod's answer is lost"])
     def test_the_gpu_is_deleted_whatever_goes_wrong(self, bench: Bench, trouble: str) -> None:
@@ -285,6 +308,20 @@ class TestRentingAGpu:
         (gpu,) = bench.runpod.gpus
         assert gpu.ended_at is not None
         assert gpu.ended_at - gpu.rented_at < timedelta(minutes=30)
+
+    def test_a_job_of_many_rooms_that_hangs_is_over_before_runpod_stops_its_gpu(self, bench: Bench) -> None:
+        async def hangs(_settings: Mapping[str, str]) -> None:
+            await asyncio.Event().wait()
+
+        bench.gpu = hangs
+        scripts = [bench.script().rename(bench.folder / f"tea {number}.txt") for number in range(20)]
+
+        with pytest.raises(Stopped):
+            bench.runs("make-on-gpu", *scripts)
+
+        (gpu,) = bench.runpod.gpus
+        assert gpu.ended_at is not None
+        assert gpu.ended_at < gpu.stop_at
 
     def test_while_a_gpu_is_at_work_no_second_one_is_rented(self, bench: Bench) -> None:
         name = "voicewell-benchmark-2026-01-01-1"

@@ -270,6 +270,31 @@ class TestSpeaking:
 
             assert shown(two.guest) == [words]
 
+    @pytest.mark.parametrize("second_mic_on_after", [0.1, 0.7])
+    @played
+    async def test_a_sentence_two_phones_heard_stays_though_one_loses_its_signal_just_after(
+        self, second_mic_on_after: float
+    ) -> None:
+        script = [
+            Said("Ann", 1.0, "we will meet in the hall", EVERY_PHONE),
+            Said("Bob", 9.0, "and then have lunch there", {"guest": 0.1}),
+        ]
+        async with a_session(script) as session:
+            host, guest = await the_host(session), await a_guest(session)
+            await host.tap(sound_at(script, "host"))
+            await session.play_for(second_mic_on_after)
+            await guest.tap(sound_at(script, "guest"))
+            await session.play_for(4.8 - second_mic_on_after)
+            await host.lose_signal()
+            await session.play_for(12)
+
+            assert shown(guest) == ["we will meet in the hall", "and then have lunch there"]
+
+            await host.regain_signal()
+            await session.play_for(4)
+
+            assert shown(guest) == ["we will meet in the hall", "and then have lunch there"]
+
     @pytest.mark.parametrize("late", [0.0, 0.5])
     @played
     async def test_what_the_phone_listened_through_barely_hears_is_read_from_one_that_heard_it_well(
@@ -364,12 +389,12 @@ class TestSpeaking:
     async def test_words_said_just_before_a_mic_is_turned_off_are_heard(self, stops_after: float) -> None:
         script = [
             Said("Ann", 1.0, "good morning everyone", EVERY_PHONE),
-            Said("Ann", 5.0, "shall we start", EVERY_PHONE),
+            Said("Ann", 5.2, "shall we start", EVERY_PHONE),
         ]
         async with a_session(script) as session:
             host = await the_host(session)
             await host.tap(sound_at(script, "host"))
-            await session.play_for(6.5 + stops_after)
+            await session.play_for(6.7 + stops_after)
             await host.stop_recording()
             await session.play_for(4)
 
