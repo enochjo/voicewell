@@ -4,4 +4,4 @@ A Room the Benchmark plays is made from a short text file: its Phones, its peopl
 
 OmniVoice speaks each line in the voice of a real person, from one recording in FLEURS, which has about 100 languages. The script names that recording, so a test Room can be given voices that no Room used in designing had. FLEURS doesn't say who is who, and its `dev` and `test` recordings are of the same five or six people in each of our languages. Its `train` recordings have others. Two people in one Room whose recordings sound like one person are refused.
 
-`quick` and `overlap` are kept to be tested on, with six people found in no other Room. Don't tune anything on them.
+`quick` and `overlap` are kept to be tested on, each with six people found in no other Room. Don't tune anything on them.
