@@ -3,7 +3,7 @@ import json
 import httpx2
 import pytest
 
-from voicewell.session import shipped_config
+from voicewell.session.config import shipped_config
 from voicewell.session.hearing.listener.fake import Said, sound_at
 from voicewell.session.phones.captions.writer.adapter import HaikuWriter
 from voicewell.session.phones.captions.writer.fake import FakeWriter

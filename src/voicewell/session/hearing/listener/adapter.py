@@ -32,23 +32,22 @@ from transformers.models.nemotron3_diarization.processing_nemotron3_diarization 
     Nemotron3DiarizationProcessor,
 )
 
-from voicewell.session.hearing.build import (
-    DIARIZER,
-    DIARIZER_LOG_GUARD,
-    DIARIZER_MODE,
-    DIARIZER_REVISION,
-    LIVE_MODEL,
-    LIVE_MODEL_REVISION,
-    MOST_TOKENS,
-    RATE,
-    SETTLING_MODEL,
-    SETTLING_MODEL_REVISION,
-)
-from voicewell.session.hearing.listener import DiarizerStep, Heard, Streaming, Stretch
+from voicewell.session.hearing.listener import RATE, DiarizerStep, Heard, Streaming, Stretch
 from voicewell.session.hearing.listener.voiceprint_model import VoiceprintModel
 from voicewell.shared.languages import may_be_heard
 
 log = logging.getLogger(__name__)
+
+_LIVE_MODEL = "hf-audio/omniasr-ctc-3b-v2"
+_LIVE_MODEL_REVISION = "e7483763385b84177e31d6c211ba6e95b3be1688"
+_SETTLING_MODEL = "hf-audio/omniasr-llm-1b-v2"
+_SETTLING_MODEL_REVISION = "c1cfc34cf1a37a0e984299d5f079cced85daea57"
+_MOST_TOKENS = 200
+
+_DIARIZER = "nvidia/Nemotron-3-Diarization"
+_DIARIZER_REVISION = "52a432672732425e4c19765b9fec9b5810e6f4ba"
+_DIARIZER_MODE = "low_latency"
+_DIARIZER_LOG_GUARD = 2**-24
 
 _AT_ONCE = 8
 _PRECISION = torch.bfloat16
@@ -68,7 +67,7 @@ class GpuListener:
         self._live_words = _LiveWords(device)
         self._settled_words = _SettledWords(device)
         self._diarizer = _Diarizer(device)
-        self._voiceprint = VoiceprintModel(device, torch.float32)
+        self._voiceprint = VoiceprintModel(device)
         self._device = device
 
     @property
@@ -84,8 +83,8 @@ class GpuListener:
     async def settled(self, turns: Sequence[Sequence[Stretch]]) -> list[Heard]:
         return await asyncio.to_thread(self._heard, turns, [self._live_words, self._settled_words])
 
-    def forget(self, phone: str) -> None:
-        self._diarizer.forget(phone)
+    def forget(self, recording: str) -> None:
+        self._diarizer.forget(recording)
 
     @torch.inference_mode()
     def _heard(
@@ -95,13 +94,13 @@ class GpuListener:
         batches = [sounds[start : start + _AT_ONCE] for start in range(0, len(sounds), _AT_ONCE)]
         written = [[words for batch in batches for words in hear(batch)] for hear in passes]
         alone = [_as_loud(stretch.samples_alone) for turn in turns for stretch in turn]
-        voices = torch.stack([self._voiceprint(sound.to(self._device)).float() for sound in alone]).cpu()
+        voices = torch.stack([self._voiceprint(sound.to(self._device)) for sound in alone]).cpu()
         ends = list(itertools.accumulate(len(turn) for turn in turns))
         heard = []
         for start, end in zip([0, *ends], ends, strict=False):
-            *others, words = sorted((words for each in written for words in each[start:end]), key=bool)
+            hearings = tuple(words for each in written for words in each[start:end] if words)
             voice = torch.nn.functional.normalize(voices[start:end], dim=1).mean(dim=0)
-            heard.append(Heard(words, tuple(others), tuple(voice.tolist())))
+            heard.append(Heard(hearings, tuple(voice.tolist())))
         return heard
 
 
@@ -122,8 +121,8 @@ class _WordsProcessor(Protocol):
 class _LiveWords:
     def __init__(self, device: torch.device) -> None:
         self._device = device
-        self._processor = _processor(LIVE_MODEL, revision=LIVE_MODEL_REVISION)
-        self._model = AutoModelForCTC.from_pretrained(LIVE_MODEL, revision=LIVE_MODEL_REVISION, dtype=_PRECISION)
+        self._processor = _processor(_LIVE_MODEL, revision=_LIVE_MODEL_REVISION)
+        self._model = AutoModelForCTC.from_pretrained(_LIVE_MODEL, revision=_LIVE_MODEL_REVISION, dtype=_PRECISION)
         self._model.to(device).eval()
         self._silent = {*self._processor.tokenizer.all_special_ids, self._model.config.blank_token_id}
         self._letters = _letters(self._processor.tokenizer)
@@ -146,9 +145,9 @@ class _LiveWords:
 class _SettledWords:
     def __init__(self, device: torch.device) -> None:
         self._device = device
-        self._processor = _processor(SETTLING_MODEL, revision=SETTLING_MODEL_REVISION)
+        self._processor = _processor(_SETTLING_MODEL, revision=_SETTLING_MODEL_REVISION)
         self._model = AutoModelForMultimodalLM.from_pretrained(
-            SETTLING_MODEL, revision=SETTLING_MODEL_REVISION, dtype=_PRECISION
+            _SETTLING_MODEL, revision=_SETTLING_MODEL_REVISION, dtype=_PRECISION
         )
         self._model.to(device).eval()
         self._never_heard = _never_heard(_letters(self._processor.tokenizer))
@@ -156,7 +155,7 @@ class _SettledWords:
     def __call__(self, sounds: Sequence[torch.Tensor]) -> list[str]:
         inputs = self._processor.apply_transcription_request([sound.numpy() for sound in sounds])
         inputs = inputs.to(self._device, dtype=_PRECISION)
-        written = self._model.generate(**inputs, max_new_tokens=MOST_TOKENS, suppress_tokens=self._never_heard)
+        written = self._model.generate(**inputs, max_new_tokens=_MOST_TOKENS, suppress_tokens=self._never_heard)
         written = written[:, inputs["input_ids"].shape[1] :]
         return [words.strip() for words in self._processor.decode(written, skip_special_tokens=True)]
 
@@ -178,18 +177,19 @@ def _never_heard(letters: Sequence[str]) -> list[int]:
 class _Diarizer:
     def __init__(self, device: torch.device) -> None:
         diarizer = AutoModelForAudioFrameClassification.from_pretrained(
-            DIARIZER, revision=DIARIZER_REVISION, dtype=torch.float32
+            _DIARIZER, revision=_DIARIZER_REVISION, dtype=torch.float32
         )
         diarizer.to(device).eval()
         self._model: Nemotron3DiarizationForAudioFrameClassification = diarizer
         self._remembering: Nemotron3DiarizationStreamingConfig = diarizer.config.streaming_config
         made: Callable[[str], Nemotron3DiarizationProcessor] = functools.partial(
-            AutoProcessor.from_pretrained, revision=DIARIZER_REVISION
+            AutoProcessor.from_pretrained, revision=_DIARIZER_REVISION
         )
-        processor = made(DIARIZER)
-        processor.set_streaming_mode(DIARIZER_MODE)
+        processor = made(_DIARIZER)
+        processor.set_streaming_mode(_DIARIZER_MODE)
         self._chunk_frames: int = processor.num_mel_frames_per_step // processor.subsampling_factor
         self.streaming = Streaming(
+            frame_samples=processor.feature_extractor.hop_length,
             frames_per_step=processor.num_mel_frames_per_step,
             first_chunk=processor.num_samples_first_audio_chunk,
             chunk=processor.num_samples_per_audio_chunk,
@@ -198,13 +198,14 @@ class _Diarizer:
         self._view = _DiarizerView(processor, device)
         self._memories: dict[str, Nemotron3DiarizationSpeakerCache] = {}
 
-    def forget(self, phone: str) -> None:
-        self._memories.pop(phone, None)
+    def forget(self, recording: str) -> None:
+        self._memories.pop(recording, None)
 
     @torch.inference_mode()
     def __call__(self, steps: Sequence[DiarizerStep]) -> list[torch.Tensor]:
         memories = [
-            self._memories.setdefault(step.phone, Nemotron3DiarizationSpeakerCache(self._remembering)) for step in steps
+            self._memories.setdefault(step.recording, Nemotron3DiarizationSpeakerCache(self._remembering))
+            for step in steps
         ]
         batch = _after_what_is_remembered(
             self._model.model.audio_tower.embedder(self._view(self._view.rows(steps))), memories
@@ -302,7 +303,7 @@ class _DiarizerView:
             center=False,
             return_complex=True,
         )
-        return torch.log(self._mel_filters @ spectrum.abs().pow(2) + DIARIZER_LOG_GUARD).transpose(1, 2)
+        return torch.log(self._mel_filters @ spectrum.abs().pow(2) + _DIARIZER_LOG_GUARD).transpose(1, 2)
 
 
 @dataclass(frozen=True)

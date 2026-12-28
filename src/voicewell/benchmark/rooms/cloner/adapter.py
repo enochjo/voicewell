@@ -15,7 +15,7 @@ from omnivoice import OmniVoice
 
 from voicewell.benchmark import Stopped
 from voicewell.benchmark.rooms.cloner import RATE
-from voicewell.session.hearing.build import RATE as HEARD_RATE
+from voicewell.session.hearing.listener import RATE as HEARD_RATE
 from voicewell.session.hearing.listener.voiceprint_model import VoiceprintModel
 
 _MODEL = "k2-fsa/OmniVoice"
@@ -52,7 +52,7 @@ class OmniVoiceCloner:
                 folder, {PurePath(each).name for each in recordings if str(PurePath(each).parent) == folder}
             )
         }
-        self._voiceprint = VoiceprintModel(torch.device("cpu"), torch.float32)
+        self._voiceprint = VoiceprintModel(torch.device("cpu"))
         torch.manual_seed(0)
         loaded: _Loads = OmniVoice.from_pretrained
         self._model = loaded(

@@ -5,7 +5,8 @@ from collections.abc import AsyncGenerator, Coroutine
 from starlette.applications import Starlette
 
 from voicewell.gpus import ENDS_ITSELF_AFTER
-from voicewell.session import Outside, Session, shipped_config
+from voicewell.session import Outside, Session
+from voicewell.session.config import shipped_config
 from voicewell.session.hearing.listener.fake import FakeListener
 from voicewell.session.phones.captions.writer import Writer
 from voicewell.shared.clock.fake import SteppedClock

@@ -19,9 +19,8 @@ from voicewell.benchmark.rooms.making import make
 from voicewell.benchmark.rooms.script import Script, read_script
 from voicewell.gpus import Gpus, RunPodFailed, filled_in_by_runpod
 from voicewell.gpus.runpod.adapter import RunPodAdapter
-from voicewell.session import shipped_config
-from voicewell.session.config import SHIPPED_CONFIG, CaptionEntries, ConfigProblems, read_config
-from voicewell.session.hearing import Listener
+from voicewell.session.config import SHIPPED_CONFIG, CaptionEntries, ConfigProblems, read_config, shipped_config
+from voicewell.session.hearing.listener import Listener
 from voicewell.session.phones.captions.writer import Writer
 from voicewell.session.phones.captions.writer.adapter import HaikuWriter
 from voicewell.shared.anthropic import Anthropic

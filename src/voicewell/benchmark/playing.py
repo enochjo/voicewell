@@ -15,9 +15,7 @@ from voicewell.benchmark import Caption, MicOff, Played, RoomPhone, ShownIn, Sto
 from voicewell.played_phone import Phone, arrives
 from voicewell.session import Outside, Session
 from voicewell.session.config import Config
-from voicewell.session.hearing import Listener
-from voicewell.session.hearing.build import RATE
-from voicewell.session.hearing.listener import DiarizerStep, Heard, Streaming, Stretch
+from voicewell.session.hearing.listener import RATE, DiarizerStep, Heard, Listener, Streaming, Stretch
 from voicewell.session.phones.captions.writer import Writer
 from voicewell.session.phones.messages import Bubble, EndSession
 from voicewell.shared.clock import Clock
@@ -126,8 +124,8 @@ class _Noting:
     def streaming(self) -> Streaming:
         return self._listener.streaming
 
-    def forget(self, phone: str) -> None:
-        self._listener.forget(phone)
+    def forget(self, recording: str) -> None:
+        self._listener.forget(recording)
 
     async def who_talks(self, steps: Sequence[DiarizerStep]) -> list[torch.Tensor]:
         return await self._listener.who_talks(steps)
@@ -152,7 +150,7 @@ class _Noting:
                 Caption(
                     shown.bubble.voice,
                     shown.bubble.caption,
-                    (*heard.other_hearings, heard.words),
+                    heard.hearings,
                     start,
                     start + len(stretch.samples) / RATE,
                     (shown.at - began).total_seconds(),

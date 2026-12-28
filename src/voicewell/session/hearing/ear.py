@@ -2,7 +2,7 @@ from collections.abc import Mapping
 
 import torch
 
-from voicewell.session.hearing.build import RATE
+from voicewell.session.hearing.listener import RATE
 
 _FRAME = RATE // 50
 _FRAMES_REMEMBERED = 15 * 50
@@ -36,11 +36,10 @@ class Clearness:
 class Ear:
     def __init__(self, clearer_by_decibels: float) -> None:
         self._clearer_by = clearer_by_decibels
-        self._phone: str | None = None
+        self.recording: str | None = None
 
-    def choose(self, clearness: Mapping[str, float]) -> str | None:
+    def choose(self, clearness: Mapping[str, float]) -> None:
         best = max(clearness, key=clearness.__getitem__, default=None)
-        now = None if self._phone is None else clearness.get(self._phone)
+        now = None if self.recording is None else clearness.get(self.recording)
         if best is None or now is None or clearness[best] > now + self._clearer_by:
-            self._phone = best
-        return self._phone
+            self.recording = best

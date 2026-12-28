@@ -2,14 +2,13 @@ import functools
 import math
 import zlib
 from collections.abc import Callable, Mapping, Sequence
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 
 import numpy as np
 import numpy.typing as npt
 import torch
 
-from voicewell.session.hearing.build import DIARIZER_FRAME_SAMPLES, RATE
-from voicewell.session.hearing.listener import DiarizerStep, Heard, Streaming, Stretch
+from voicewell.session.hearing.listener import RATE, DiarizerStep, Heard, Streaming, Stretch
 
 _WORD_SECONDS = 0.5
 _SOUND = 0.01
@@ -33,19 +32,19 @@ class Said:
     def end(self) -> float:
         return self.at + len(self.words.split()) * _WORD_SECONDS
 
-    def loudness(self, phone: str) -> float:
-        return self.heard_by.get(phone, 0) if isinstance(self.heard_by, Mapping) else self.heard_by
+    def loudness(self, recording: str) -> float:
+        return self.heard_by.get(recording, 0) if isinstance(self.heard_by, Mapping) else self.heard_by
 
 
 def sound_at(
-    script: Sequence[Said], phone: str, background: float = 0.0
+    script: Sequence[Said], recording: str, background: float = 0.0
 ) -> Callable[[npt.NDArray[np.float64]], npt.NDArray[np.int16]]:
 
     def hears(at: npt.NDArray[np.float64]) -> npt.NDArray[np.int16]:
         times = torch.from_numpy(at)
-        sound = background * _voice(f"the hiss of Phone {phone}", times)
+        sound = background * _voice(f"the hiss of Phone {recording}", times)
         for said in script:
-            if loudness := said.loudness(phone):
+            if loudness := said.loudness(recording):
                 talking = (times >= said.at) & (times < said.end)
                 sound += talking * loudness * _voice(f"{said.speaker} {said.words}", times - said.at)
         return (sound * 32767).round().short().numpy()
@@ -77,13 +76,19 @@ def _way(of: str, share: float) -> torch.Tensor:
     return shared
 
 
+def _with_words(*hearings: str) -> tuple[str, ...]:
+    return tuple(hearing for hearing in hearings if hearing)
+
+
 class _ModelsFailed(Exception):
     pass
 
 
 class FakeListener:
     def __init__(self, script: Sequence[Said], *, fails_from: float = math.inf) -> None:
-        self.streaming = Streaming(frames_per_step=72, first_chunk=16_680, chunk=17_040, reach_back=256)
+        self.streaming = Streaming(
+            frame_samples=160, frames_per_step=72, first_chunk=16_680, chunk=17_040, reach_back=256
+        )
         self._script = script
         self._fails_from = fails_from
         self._phones: dict[str, str] = {}
@@ -92,7 +97,7 @@ class FakeListener:
     def knows(self, phone: str, *, audio_key: str) -> None:
         self._phones[audio_key] = phone
 
-    def forget(self, phone: str) -> None:
+    def forget(self, recording: str) -> None:
         pass
 
     async def who_talks(self, steps: Sequence[DiarizerStep]) -> list[torch.Tensor]:
@@ -101,22 +106,17 @@ class FakeListener:
         return [self._chances(step) for step in steps]
 
     async def live(self, stretches: Sequence[Stretch]) -> list[Heard]:
-        return [Heard(self._words(stretch), (), self._voiceprint(stretch)) for stretch in stretches]
+        return [Heard(_with_words(self._words(stretch)), self._voiceprint(stretch)) for stretch in stretches]
 
     async def settled(self, turns: Sequence[Sequence[Stretch]]) -> list[Heard]:
         self.settled_through += [stretch for turn in turns for stretch in turn]
         misheard = {said.words: said.misheard_as for said in self._script if said.misheard_as is not None}
-        heard = [await self.live(turn) for turn in turns]
-        return [
-            replace(
-                clearest,
-                other_hearings=(
-                    *(misheard.get(each.words, each.words) for each in (*others, clearest)),
-                    *(each.words for each in others),
-                ),
-            )
-            for *others, clearest in heard
-        ]
+        settled = []
+        for turn in turns:
+            words = [self._words(stretch) for stretch in turn]
+            hearings = _with_words(*(misheard.get(each, each) for each in words), *words)
+            settled.append(Heard(hearings, self._voiceprint(turn[-1])))
+        return settled
 
     def _heard_as(self, recording: str) -> str:
         audio_key, _, number = recording.rpartition(" ")
@@ -128,10 +128,10 @@ class FakeListener:
         return [said for said in self._script if said.loudness(phone)]
 
     def _chances(self, step: DiarizerStep) -> torch.Tensor:
-        frame_seconds = DIARIZER_FRAME_SAMPLES / RATE
+        frame_seconds = self.streaming.seconds(1)
         frames = step.starts_at + torch.arange(self.streaming.frames_per_step, dtype=torch.float64) * frame_seconds
         chances = torch.zeros(len(frames), _REAL_SPEAKERS)
-        lines = self._lines(step.phone)
+        lines = self._lines(step.recording)
         speakers = list(dict.fromkeys(said.speaker for said in lines))
         for said in lines:
             chances[(frames >= said.at) & (frames < said.end), speakers.index(said.speaker)] = 1.0
@@ -139,8 +139,8 @@ class FakeListener:
 
     def _voiceprint(self, stretch: Stretch) -> tuple[float, ...]:
         talked: dict[str, float] = {}
-        phone = self._heard_as(stretch.phone)
-        for said in self._lines(stretch.phone):
+        phone = self._heard_as(stretch.recording)
+        for said in self._lines(stretch.recording):
             for start, end in stretch.alone:
                 since, to = stretch.starts_at + start / RATE, stretch.starts_at + end / RATE
                 within = max(0.0, min(to, said.end) - max(since, said.at))
@@ -153,7 +153,7 @@ class FakeListener:
     def _words(self, stretch: Stretch) -> str:
         words = [
             (said.at + number * _WORD_SECONDS, word)
-            for said in self._lines(stretch.phone)
+            for said in self._lines(stretch.recording)
             for number, word in enumerate(said.words.split())
         ]
         return " ".join(word for start, word in sorted(words) if self._sounds(stretch, start))

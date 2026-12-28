@@ -7,7 +7,6 @@ __all__ = ["LANGUAGES", "READABLE", "SPEAKABLE", "Language", "may_be_heard"]
 
 
 class Offered(Enum):
-    NOT_YET = auto()
     READABLE = auto()
     SPEAKABLE = auto()
 
@@ -25,7 +24,7 @@ class Language:
         return re.fullmatch(f"[{self.letters}]", letter.lower()) is not None
 
 
-_NOT_YET, _READABLE, _SPEAKABLE = Offered.NOT_YET, Offered.READABLE, Offered.SPEAKABLE
+_READABLE, _SPEAKABLE = Offered.READABLE, Offered.SPEAKABLE
 
 LANGUAGES: Mapping[str, Language] = {
     language.code: language
@@ -45,12 +44,11 @@ LANGUAGES: Mapping[str, Language] = {
         Language("ben_Beng", "bn", "বাংলা", "Bengali", _READABLE, r"\u0980-\u09ff"),
         Language("swh_Latn", "sw", "Kiswahili", "Swahili", _READABLE, "a-z"),
         Language("yor_Latn", "yo", "Yorùbá", "Yoruba", _READABLE, r"a-zàáèéẹìíòóọṣùú\u0300\u0301\u0323"),
-        Language("rus_Cyrl", "ru", "Русский", "Russian", _NOT_YET, "а-яё"),
         Language("khm_Khmr", "km", "ខ្មែរ", "Khmer", _SPEAKABLE, r"\u1780-\u17ff"),
     )
 }
 
-READABLE = tuple(code for code, language in LANGUAGES.items() if language.offered is not _NOT_YET)
+READABLE = tuple(LANGUAGES)
 SPEAKABLE = tuple(code for code, language in LANGUAGES.items() if language.offered is _SPEAKABLE)
 
 

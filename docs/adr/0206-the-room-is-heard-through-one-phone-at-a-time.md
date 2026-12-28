@@ -2,7 +2,7 @@
 
 A session listens through the Ear, the Phone on which speech stands out most from the quiet over the last 15 seconds. It changes only for one that is 4 dB clearer, or when the Ear falls silent or falls behind. So people may move, mute, leave, or have no phone.
 
-Every Phone has its own Diarizer. A turn that ends on another Phone counts unless other Phones' turns already cover a fifth of it with the same speech (ADR 211 says how that is told). If the speech differs, only time in which the other Phone heard two people at once counts as covered. Going by time alone lost whoever spoke elsewhere meanwhile: with recorded rooms played in pairs, 113 turns gave 59 Bubbles, and now give 114.
+Every Recording has its own Diarizer. A turn that ends on another Phone counts unless other Phones' turns already cover a fifth of it with the same speech (ADR 211 says how that is told). If the speech differs, only time in which the other Phone heard two people at once counts as covered. Going by time alone lost whoever spoke elsewhere meanwhile: with recorded rooms played in pairs, 113 turns gave 59 Bubbles, and now give 114.
 
 Blending the Phones into one sound was tried first. With three people it gave 83% of turns to the right voice, against 100% through one Phone. Hearing every Phone and merging the words needed clocks matched to the millisecond and a learned word scorer.
 

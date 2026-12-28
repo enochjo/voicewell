@@ -4,7 +4,7 @@ from dataclasses import dataclass
 import torch
 import torchaudio.functional
 
-from voicewell.session.hearing.build import RATE
+from voicewell.session.hearing.listener import RATE
 
 _STEP = RATE // 50
 _WINDOW = RATE // 20

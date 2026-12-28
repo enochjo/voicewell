@@ -4,15 +4,15 @@ from array import array
 import torch
 import torchaudio.transforms
 
-from voicewell.session.hearing.build import RATE
+from voicewell.session.hearing.listener import RATE
 
 
 class Sound:
-    def __init__(self, rate: int) -> None:
+    def __init__(self, rate: int, *, starts_at: float) -> None:
         self._converter = _Converter(rate)
         self._kept = torch.zeros(0)
         self._kept_from = 0
-        self._starts_at = math.inf
+        self._starts_at = starts_at
 
     @property
     def end(self) -> int:
@@ -23,11 +23,9 @@ class Sound:
         self._append(self._converter.convert(received.to(torch.float32) / 32768))
         self._starts_at = min(self._starts_at, at - self.end / RATE)
 
-    def end_in_silence(self, seconds: float) -> None:
-        if not self.end:
-            return
+    def end_in_silence(self, samples: int) -> None:
         self._append(self._converter.rest())
-        self._append(torch.zeros(round(seconds * RATE)))
+        self._append(torch.zeros(samples))
 
     def _append(self, samples: torch.Tensor) -> None:
         self._kept = torch.cat([self._kept, samples])
