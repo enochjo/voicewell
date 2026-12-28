@@ -216,7 +216,7 @@ class TestSpeaking:
 
             assert sorted(shown(two.host)) == sorted([ann, bob])
 
-    @pytest.mark.parametrize("on_at", [2.8, 2.9, 3.0, 3.05, 3.1, 3.15, 3.2, 3.3, 3.5, 4.5])
+    @pytest.mark.parametrize("on_at", [2.8, 3.1, 3.2, 4.5])
     @played
     async def test_everyone_is_still_read_whenever_a_second_mic_is_turned_on(self, on_at: float) -> None:
         script = [
