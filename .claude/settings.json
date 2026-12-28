@@ -43,7 +43,6 @@
     "plugin-authoring": "off",
     "update-config": "off",
     "keybindings-help": "off",
-    "fewer-permission-prompts": "off",
     "session-start-hook": "off"
   }
 }
