@@ -1,6 +1,6 @@
 import enum
 import uuid
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from typing import Self
 
@@ -70,21 +70,28 @@ class _Name:
 
 
 class Voices:
-    def __init__(self, enrolled: Sequence[EnrolledVoice], entries: VoiceEntries) -> None:
+    def __init__(self, entries: VoiceEntries, *, tell: Callable[[VoicesChanged], None]) -> None:
         self._entries = entries
+        self._tell = tell
         self._sounds: dict[int, _Sound] = {}
         self._names: dict[int, _Name] = {}
-        self._enrolled = {_compared(voice.name): voice for voice in enrolled}
-        self._kept = dict(self._enrolled)
-        self._given = {voice.id: voice for voice in self._kept.values()}
+        self._enrolled: dict[str, EnrolledVoice] = {}
+        self._kept: dict[str, EnrolledVoice] = {}
+        self._given: dict[VoiceId, EnrolledVoice] = {}
         self._told: Mapping[int, str] = {}
         self._merged: list[Merged] = []
         self._made = 0
-        for voice in enrolled:
+
+    def enroll(self, voices: Sequence[EnrolledVoice]) -> None:
+        self._enrolled = {_compared(voice.name): voice for voice in voices}
+        self._kept = dict(self._enrolled)
+        self._given = {voice.id: voice for voice in self._kept.values()}
+        for voice in voices:
             seed = _SEEDED_SECONDS * _direction(np.array(voice.voiceprint))
             self._names[self._new(_Sound(seed, np.zeros_like(seed), 0.0))] = _Name(
                 voice.name, _Refreshes.IF_ALIKE, _compared(voice.name)
             )
+        self._tell_changes()
 
     def _new(self, sound: _Sound) -> int:
         self._made += 1
@@ -96,6 +103,11 @@ class Voices:
         return likeliest.voice if likeliest.likeness >= self._entries.same_voice else None
 
     def who_said(self, voiceprint: Sequence[float], seconds: float) -> int:
+        voice = self._add(voiceprint, seconds)
+        self._tell_changes()
+        return voice
+
+    def _add(self, voiceprint: Sequence[float], seconds: float) -> int:
         way = _direction(np.array(voiceprint))
         said = _Sound(np.zeros_like(way), way * seconds, seconds)
         likeliest = self._likeliest(way)
@@ -124,8 +136,11 @@ class Voices:
         return voice
 
     def name(self, voice: int, name: str, *, remember: bool) -> None:
-        if not name.strip() or voice not in self._sounds:
-            return
+        if name.strip() and voice in self._sounds:
+            self._name(voice, name, remember=remember)
+            self._tell_changes()
+
+    def _name(self, voice: int, name: str, *, remember: bool) -> None:
         if voice in self._names and self._was_mistaken(voice, name):
             self._give_back(voice)
         for other in [one for one, given in self._names.items() if _compared(given.text) == _compared(name)]:
@@ -158,12 +173,11 @@ class Voices:
         else:
             self._given[voice_id] = voice
         was = next((name for name, kept in self._kept.items() if kept.id == voice_id), None)
-        if was is None:
-            return
-        if voice is None:
+        if was is not None and voice is None:
             self._forget(was)
-        else:
+        elif was is not None and voice is not None:
             self._change(was, voice)
+        self._tell_changes()
 
     def _forget(self, kept_as: str) -> None:
         del self._kept[kept_as]
@@ -187,17 +201,19 @@ class Voices:
     def _holding(self, kept_as: str) -> list[int]:
         return [number for number, name in self._names.items() if name.kept_as == kept_as]
 
-    def changed(self) -> VoicesChanged:
+    def _tell_changes(self) -> None:
         self._refresh()
         names = {voice: name.text for voice, name in self._names.items()}
         told, self._told = self._told, names
         merged, self._merged = self._merged, []
         given, self._given = self._given, {voice.id: voice for voice in self._kept.values()}
-        return VoicesChanged(
-            {voice: name for voice, name in names.items() if told.get(voice) != name},
-            tuple(merged),
-            tuple(voice for voice in self._given.values() if given.get(voice.id) != voice),
-            tuple(voice_id for voice_id in given if voice_id not in self._given),
+        self._tell(
+            VoicesChanged(
+                {voice: name for voice, name in names.items() if told.get(voice) != name},
+                tuple(merged),
+                tuple(voice for voice in self._given.values() if given.get(voice.id) != voice),
+                tuple(voice_id for voice_id in given if voice_id not in self._given),
+            )
         )
 
     def _refresh(self) -> None:
