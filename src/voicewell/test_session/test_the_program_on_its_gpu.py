@@ -1,10 +1,8 @@
 import asyncio
-import dataclasses
 from array import array
 from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
-from datetime import UTC, datetime
 
 import numpy as np
 import pytest
@@ -33,7 +31,7 @@ from voicewell.test_session.playing import played
 
 class TestTheProgramOnItsGpu:
     @played
-    async def test_it_serves_phones_over_the_web_a_broken_one_failing_alone_and_exits_once_the_session_has_ended(
+    async def test_it_serves_phones_until_the_end_and_a_broken_one_fails_alone(
         self,
     ) -> None:
         desk = Desk()
@@ -68,7 +66,6 @@ class TestTheProgramOnItsGpu:
 
 
 MIC_RATE = 16_000
-FAR_OFF = datetime(2100, 1, 1, tzinfo=UTC)
 
 
 @dataclass(frozen=True)
@@ -82,11 +79,7 @@ class Program:
 async def the_program(desk: Desk) -> AsyncGenerator[Program, None]:
     listener = FakeListener([Said("Ann", 5.0, "shall we start", 0.1)])
     listening, port = listens(0), await a_free_port()
-    order = dataclasses.replace(
-        an_order(SteppedClock()),
-        front_desk_address=f"http://127.0.0.1:{port_of(listening)}",
-        end_by=FAR_OFF,
-    )
+    order = an_order(front_desk_address=f"http://127.0.0.1:{port_of(listening)}")
     async with serving(desk.web, listening), asyncio.TaskGroup() as running:
         session = main.serve(order, listener, FakeWriter(SteppedClock(), 0), port=port)
         program = running.create_task(session)

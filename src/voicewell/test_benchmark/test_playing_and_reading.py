@@ -77,7 +77,7 @@ class TestReading:
         assert row_of_tea(said) == ["4", "0", "100%", "100%", "100%", "100%", "1.5 (most 3.0)"]
         assert worst(said, naming="") == []
 
-    def test_a_turn_shown_under_two_people_is_wrong_and_a_caption_nobody_said_counts_against_the_room(
+    def test_a_turn_shown_under_two_people_and_a_caption_nobody_said_both_count_against_the_room(
         self, tmp_path: Path
     ) -> None:
         captions = [
@@ -124,7 +124,7 @@ class TestReading:
         ("reader_says", "left_out"),
         [([], "line 1"), ([{"line": 1, "voice": 2, "understood": "He asks for tea."}], "turn 0"), (None, "no answer")],
     )
-    def test_a_room_haiku_doesnt_wholly_answer_for_is_an_error_and_those_read_before_it_are_still_reported(
+    def test_a_room_haiku_doesnt_wholly_answer_for_stops_the_reading_and_those_before_it_are_reported(
         self,
         tmp_path: Path,
         capsys: pytest.CaptureFixture[str],

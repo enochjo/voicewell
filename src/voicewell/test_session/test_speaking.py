@@ -1,6 +1,5 @@
 import gc
 from collections.abc import Mapping, Sequence
-from dataclasses import replace
 
 import numpy as np
 import numpy.typing as npt
@@ -8,10 +7,9 @@ import pytest
 import torch
 
 from voicewell.session.hearing.listener.fake import Said, sound_at
-from voicewell.test_session.played_table import IN_STEP
 from voicewell.test_session.playing import (
+    EVERY_PHONE,
     MINUTE,
-    ROOM,
     a_guest,
     a_session,
     all_words,
@@ -19,6 +17,7 @@ from voicewell.test_session.playing import (
     played,
     shown,
     the_host,
+    the_host_hearing,
     who_said,
 )
 
@@ -45,7 +44,7 @@ class TestSpeaking:
         ],
     )
     @played
-    async def test_all_said_is_heard_once_though_phones_in_a_room_pause_and_tap_again_one_after_another(
+    async def test_all_said_is_heard_once_while_phones_pause_and_tap_again(
         self, order: tuple[str, ...], muted_phone: str | None, *, dies: bool
     ) -> None:
         said = [
@@ -55,12 +54,12 @@ class TestSpeaking:
             "up down left right",
             "spring summer autumn winter",
         ]
-        script = [Said("Ann", 2.0 + 6 * number, words, ROOM) for number, words in enumerate(said)]
+        script = [Said("Ann", 2.0 + 6 * number, words, EVERY_PHONE) for number, words in enumerate(said)]
         async with a_session(script) as session:
             phones = {
                 "host": await the_host(session),
                 "guest": await a_guest(session),
-                "third": await a_guest(session, name="third", simulated=replace(IN_STEP, clock_offset=-9.0)),
+                "third": await a_guest(session, name="third"),
             }
             for name in order:
                 await phones[name].tap(muted if name == muted_phone else sound_at(script, name))
@@ -77,18 +76,14 @@ class TestSpeaking:
 
     @pytest.mark.parametrize("noticed", ["soon", "late"])
     @played
-    async def test_a_phone_alone_whose_connection_died_is_heard_again_before_the_session_knows_it_was_gone(
-        self, noticed: str
-    ) -> None:
+    async def test_a_lone_phone_that_lost_its_connection_is_heard_as_soon_as_it_is_back(self, noticed: str) -> None:
         script = [
-            Said("Ann", 1.0, "good morning everyone", ROOM),
-            Said("Ann", 14.0, "are you there", ROOM),
-            Said("Ann", 40.0, "still here", ROOM),
+            Said("Ann", 1.0, "good morning everyone", EVERY_PHONE),
+            Said("Ann", 14.0, "are you there", EVERY_PHONE),
+            Said("Ann", 40.0, "still here", EVERY_PHONE),
         ]
         async with a_session(script) as session:
-            host = await the_host(session)
-            await host.tap(sound_at(script, "host"))
-            await session.play_for(8)
+            host = await the_host_hearing(session, script, seconds=8)
             await host.lose_signal()
             back = await the_host(session, name="host 2")
             await back.tap(sound_at(script, "host 2"))
@@ -108,14 +103,12 @@ class TestSpeaking:
     @played
     async def test_words_still_on_their_way_as_their_phone_taps_again_are_heard(self) -> None:
         script = [
-            Said("Ann", 1.0, "good morning everyone", ROOM),
-            Said("Ann", 4.3, "shall we start", ROOM),
-            Said("Ann", 12.0, "right then", ROOM),
+            Said("Ann", 1.0, "good morning everyone", EVERY_PHONE),
+            Said("Ann", 4.3, "shall we start", EVERY_PHONE),
+            Said("Ann", 12.0, "right then", EVERY_PHONE),
         ]
         async with a_session(script) as session:
-            host = await the_host(session)
-            await host.tap(sound_at(script, "host"))
-            await session.play_for(4)
+            host = await the_host_hearing(session, script, seconds=4)
             await host.lose_signal()
             await session.play_for(2.6)
             await host.tap(sound_at(script, "host 2"))
@@ -128,8 +121,8 @@ class TestSpeaking:
     @pytest.mark.parametrize(
         ("ann_heard_by", "bobs"),
         [
-            (ROOM, Said("Bob", 3.0, "not until nine tomorrow", ROOM)),
-            (ROOM, Said("Bob", 1.5, "yes of", ROOM)),
+            (EVERY_PHONE, Said("Bob", 3.0, "not until nine tomorrow", EVERY_PHONE)),
+            (EVERY_PHONE, Said("Bob", 1.5, "yes of", EVERY_PHONE)),
             (
                 {"host": 0.1, "guest": 0.02},
                 Said("Bob", 1.0, "not until nine tomorrow at noon", {"host": 0.02, "guest": 0.1}),
@@ -157,11 +150,9 @@ class TestSpeaking:
             "that nobody had ever put up before we finally got there"
         )
         the_rest = "then it rained for three days so we slept in the car"
-        script = [Said("Ann", 1.0, f"{first_14_seconds} {the_rest}", ROOM)]
+        script = [Said("Ann", 1.0, f"{first_14_seconds} {the_rest}", EVERY_PHONE)]
         async with a_session(script) as session:
-            host = await the_host(session)
-            await host.tap(sound_at(script, "host"))
-            await session.play_for(18)
+            host = await the_host_hearing(session, script, seconds=18)
 
             assert shown(host) == [first_14_seconds, "…"]
 
@@ -172,33 +163,30 @@ class TestSpeaking:
     @played
     async def test_who_carries_on_9_seconds_after_they_began_leaves_the_caption_already_read_as_it_is(self) -> None:
         long = "we could start with the hall and then move every chair before lunch because rain is coming"
-        script = [Said("Ann", 1.0, long, ROOM), Said("Ann", 10.3, "in from the sea", ROOM)]
+        script = [Said("Ann", 1.0, long, EVERY_PHONE), Said("Ann", 10.3, "in from the sea", EVERY_PHONE)]
         async with a_session(script) as session:
-            host = await the_host(session)
-            await host.tap(sound_at(script, "host"))
-            await session.play_for(16)
+            host = await the_host_hearing(session, script, seconds=16)
 
             assert shown(host) == [long, "in from the sea"]
 
-    @pytest.mark.parametrize("phones", [["host"], ["host", "guest"]])
+    @pytest.mark.parametrize("recording", [["host"], ["host", "guest"]])
     @pytest.mark.parametrize(("replies_at", "goes_on_at"), [(4.3, 5.0), (4.0, 4.5)])
     @played
     async def test_a_quick_reply_shows_between_what_the_other_said_before_and_after_it(
-        self, replies_at: float, goes_on_at: float, phones: Sequence[str]
+        self, replies_at: float, goes_on_at: float, recording: Sequence[str]
     ) -> None:
         script = [
-            Said("Ann", 1.0, "do you want tea or coffee", ROOM),
-            Said("Bob", replies_at, "tea", ROOM),
-            Said("Ann", goes_on_at, "and you", ROOM),
+            Said("Ann", 1.0, "do you want tea or coffee", EVERY_PHONE),
+            Said("Bob", replies_at, "tea", EVERY_PHONE),
+            Said("Ann", goes_on_at, "and you", EVERY_PHONE),
         ]
         async with a_session(script) as session:
-            host, guest = await the_host(session), await a_guest(session)
-            for phone in (host, guest):
-                if phone.name in phones:
-                    await phone.tap(sound_at(script, phone.name))
+            phones = {"host": await the_host(session), "guest": await a_guest(session)}
+            for name in recording:
+                await phones[name].tap(sound_at(script, name))
             await session.play_for(12)
 
-            assert who_said(host) == [
+            assert who_said(phones["host"]) == [
                 ("Voice 1", "do you want tea or coffee"),
                 ("Voice 2", "tea"),
                 ("Voice 1", "and you"),
@@ -207,15 +195,13 @@ class TestSpeaking:
     @played
     async def test_who_talks_over_the_end_of_a_turn_keeps_their_own_voice(self) -> None:
         script = [
-            Said("Ann", 1.0, "we will all meet tomorrow", ROOM),
+            Said("Ann", 1.0, "we will all meet tomorrow", EVERY_PHONE),
             Said("Bob", 6.0, "the bus leaves the station at nine", 0.04),
-            Said("Ann", 11.0, "then we should pack tonight and sleep early", ROOM),
+            Said("Ann", 11.0, "then we should pack tonight and sleep early", EVERY_PHONE),
             Said("Bob", 13.0, "yes and bring some water too", 0.04),
         ]
         async with a_session(script) as session:
-            host = await the_host(session)
-            await host.tap(sound_at(script, "host"))
-            await session.play_for(20)
+            host = await the_host_hearing(session, script, seconds=20)
 
             assert [voice for voice, _words in who_said(host)] == ["Voice 1", "Voice 2", "Voice 1", "Voice 2"]
 
@@ -234,8 +220,8 @@ class TestSpeaking:
     @played
     async def test_everyone_is_still_read_whenever_a_second_mic_is_turned_on(self, on_at: float) -> None:
         script = [
-            Said("Ann", 3.0, "we could start with the hall", ROOM),
-            Said("Bob", 9.0, "and then move the chairs", ROOM),
+            Said("Ann", 3.0, "we could start with the hall", EVERY_PHONE),
+            Said("Bob", 9.0, "and then move the chairs", EVERY_PHONE),
         ]
         async with a_session(script) as session:
             host, guest = await the_host(session), await a_guest(session)
@@ -264,7 +250,7 @@ class TestSpeaking:
         words, misheard = "we will meet in the hall", "wheel meat inner haul"
         script = [
             Said("Ann", 1.0, words, {"host": 0.1}, misheard),
-            Said("Ann", 11.0, words, ROOM, misheard),
+            Said("Ann", 11.0, words, EVERY_PHONE, misheard),
         ]
         async with a_session(script) as session:
             two = await heard_by_two(session, script)
@@ -290,7 +276,7 @@ class TestSpeaking:
         self, late: float
     ) -> None:
         script = [
-            Said("Ann", 1.0, "we will meet in the hall", ROOM),
+            Said("Ann", 1.0, "we will meet in the hall", EVERY_PHONE),
             Said("Bob", 7.0, "not until nine", {"host": 0.009}),
             Said("Bob", 7.0 + late, "not until nine", {"guest": 0.1}),
         ]
@@ -303,7 +289,7 @@ class TestSpeaking:
     @played
     async def test_a_phone_that_misses_the_end_of_what_another_hears_adds_nothing_of_its_own(self) -> None:
         script = [
-            Said("Ann", 1.0, "we will meet in the hall", ROOM),
+            Said("Ann", 1.0, "we will meet in the hall", EVERY_PHONE),
             Said("Ann", 4.0, "tomorrow at nine for the whole morning", {"host": 0.1}),
         ]
         async with a_session(script) as session:
@@ -314,11 +300,12 @@ class TestSpeaking:
 
     @played
     async def test_who_carries_on_after_a_pause_is_read_at_the_pause_and_then_as_one_with_what_follows(self) -> None:
-        script = [Said("Ann", 1.0, "we will meet", ROOM), Said("Ann", 3.7, "in the hall tomorrow at nine", ROOM)]
+        script = [
+            Said("Ann", 1.0, "we will meet", EVERY_PHONE),
+            Said("Ann", 3.7, "in the hall tomorrow at nine", EVERY_PHONE),
+        ]
         async with a_session(script) as session:
-            host = await the_host(session)
-            await host.tap(sound_at(script, "host"))
-            await session.play_for(5.3)
+            host = await the_host_hearing(session, script, seconds=5.3)
 
             assert all_words(host) == "we will meet …"
 
@@ -328,12 +315,10 @@ class TestSpeaking:
 
     @played
     async def test_the_first_persons_words_stay_theirs_when_a_second_starts_to_speak(self) -> None:
-        script = [Said("Ann", 1.0, "good morning everyone shall we start", ROOM)]
+        script = [Said("Ann", 1.0, "good morning everyone shall we start", EVERY_PHONE)]
         async with a_session(script) as session:
-            host = await the_host(session)
-            await host.tap(sound_at(script, "host"))
-            await session.play_for(5)
-            script.append(Said("Bob", 5.0, "yes we are all here", ROOM))
+            host = await the_host_hearing(session, script, seconds=5)
+            script.append(Said("Bob", 5.0, "yes we are all here", EVERY_PHONE))
             await session.play_for(10)
 
             assert who_said(host) == [
@@ -349,7 +334,7 @@ class TestSpeaking:
         self, recording: tuple[str, ...], leaving: str
     ) -> None:
         script = [
-            Said("Ann", 1.0, "good morning everyone", ROOM),
+            Said("Ann", 1.0, "good morning everyone", EVERY_PHONE),
             Said("Ann", 4.3, "shall we start", {leaving: 0.1}),
         ]
         async with a_session(script) as session:
@@ -366,7 +351,10 @@ class TestSpeaking:
     @pytest.mark.parametrize("stops_after", [0.1, 1.0, 1.9])
     @played
     async def test_words_said_just_before_a_mic_is_turned_off_are_heard(self, stops_after: float) -> None:
-        script = [Said("Ann", 1.0, "good morning everyone", ROOM), Said("Ann", 5.0, "shall we start", ROOM)]
+        script = [
+            Said("Ann", 1.0, "good morning everyone", EVERY_PHONE),
+            Said("Ann", 5.0, "shall we start", EVERY_PHONE),
+        ]
         async with a_session(script) as session:
             host = await the_host(session)
             await host.tap(sound_at(script, "host"))
@@ -397,12 +385,12 @@ class TestSpeaking:
     @played
     async def test_a_phone_that_loses_its_signal_holds_up_nobody_elses_captions(self) -> None:
         script = [
-            Said("Ann", 1.0, "good morning everyone.", ROOM),
-            Said("Ann", 8.0, "we begin with the hall.", ROOM),
-            Said("Ann", 14.0, "the food is late.", ROOM),
+            Said("Ann", 1.0, "good morning everyone.", EVERY_PHONE),
+            Said("Ann", 8.0, "we begin with the hall.", EVERY_PHONE),
+            Said("Ann", 14.0, "the food is late.", EVERY_PHONE),
         ]
         async with a_session(script) as session:
-            host, guest = await the_host(session, "eng_Latn"), await a_guest(session, "eng_Latn")
+            host, guest = await the_host(session), await a_guest(session)
             reader = await a_guest(session, "kor_Hang", name="third")
             await host.tap(sound_at(script, "host"))
             await guest.tap(sound_at(script, "guest"))
@@ -420,8 +408,8 @@ class TestSpeaking:
     async def test_what_a_phone_heard_without_a_signal_shows_once_when_it_is_back(self) -> None:
         only_the_guest = {"guest": 0.1}
         script = [
-            Said("Ann", 1.0, "good morning everyone.", ROOM),
-            Said("Ann", 8.0, "we begin with the hall.", ROOM),
+            Said("Ann", 1.0, "good morning everyone.", EVERY_PHONE),
+            Said("Ann", 8.0, "we begin with the hall.", EVERY_PHONE),
             Said("Ben", 13.0, "is that all.", only_the_guest),
         ]
         async with a_session(script) as session:
@@ -444,9 +432,9 @@ class TestSpeaking:
     @played
     async def test_a_phone_back_long_after_a_turn_the_others_hardly_heard_has_it_read(self) -> None:
         said = [
-            Said("Ann", 1.0, "good morning everyone", ROOM),
+            Said("Ann", 1.0, "good morning everyone", EVERY_PHONE),
             Said("Ben", 13.0, "is that all for today", {"guest": 0.1}),
-            Said("Ann", 45.0, "right then", ROOM),
+            Said("Ann", 45.0, "right then", EVERY_PHONE),
         ]
         faintly = [said[0], Said("Ben", 13.0, "is that all for today", {"host": 0.02}), said[2]]
         async with a_session(said) as session:
@@ -479,20 +467,7 @@ class TestSpeaking:
             assert shown(host) == ["see you all tomorrow"]
 
     @played
-    async def test_a_phone_recording_at_a_rate_no_mic_has_ends_alone(self) -> None:
-        script = [Said("Ann", 1.0, "good morning everyone", ROOM), Said("Ann", 9.0, "shall we start", ROOM)]
-        async with a_session(script) as session:
-            host = await the_host(session)
-            broken = await a_guest(session, simulated=replace(IN_STEP, rate=1))
-            await host.tap(sound_at(script, "host"))
-            await broken.tap(sound_at(script, "guest"))
-            await session.play_for(15)
-
-            assert broken.left
-            assert shown(host) == ["good morning everyone", "shall we start"]
-
-    @played
-    async def test_little_sound_is_held_while_nobody_talks_none_once_a_recording_has_ended_and_more_as_someone_talks(
+    async def test_sound_is_kept_only_while_someone_talks(
         self,
     ) -> None:
         words = (

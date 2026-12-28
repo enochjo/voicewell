@@ -1,25 +1,25 @@
 import asyncio
-import dataclasses
 import functools
-from collections.abc import AsyncGenerator, Callable, Coroutine, Mapping, Sequence
-from contextlib import AbstractAsyncContextManager, asynccontextmanager
+from collections.abc import AsyncGenerator, Callable, Coroutine, Sequence
+from contextlib import asynccontextmanager
 from dataclasses import dataclass
 
 from voicewell.session.captions.writer import Writer
 from voicewell.session.captions.writer.fake import FakeWriter
 from voicewell.session.hearing.listener.fake import FakeListener, Said, sound_at
-from voicewell.session.messages import NameVoice, SessionEnded, ToPhone
+from voicewell.session.messages import NameVoice, ToPhone
 from voicewell.shared.clock.fake import SettlingLoop, SteppedClock
 from voicewell.shared.desk_link import FrontDesk
 from voicewell.shared.desk_link.fake import FakeFrontDesk
+from voicewell.shared.tasks import stopped
 from voicewell.test_session.desk import Desk
-from voicewell.test_session.played_table import IN_STEP, Phone, SimulatedPhone, Table, table
+from voicewell.test_session.played_table import Phone, Table
 
-ROOM: Mapping[str, float] = {name: 0.1 for phone in ("host", "guest", "third") for name in (phone, f"{phone} 2")}
-
-_ANOTHER_CLOCK = dataclasses.replace(IN_STEP, clock_offset=55.0)
+EVERY_PHONE = 0.1
 
 MINUTE = 60.0
+
+_THE_HOSTS_CLOCK, _A_GUESTS_CLOCK = 0.0, 55.0
 
 
 def played[**P](situation: Callable[P, Coroutine[object, object, None]]) -> Callable[P, None]:
@@ -31,28 +31,38 @@ def played[**P](situation: Callable[P, Coroutine[object, object, None]]) -> Call
     return test
 
 
-def a_session(
+@asynccontextmanager
+async def a_session(
     heard: Sequence[Said] | FakeListener = (),
     *,
     front_desk: FrontDesk | None = None,
     writer: Callable[[SteppedClock], Writer] = lambda clock: FakeWriter(clock, 0.3),
-) -> AbstractAsyncContextManager[Table]:
+) -> AsyncGenerator[Table, None]:
     listener, clock = FakeListener(heard) if isinstance(heard, Sequence) else heard, SteppedClock.settling()
-    return table(listener, writer(clock), front_desk or FakeFrontDesk(), clock=clock)
+    session = Table(listener, writer(clock), front_desk or FakeFrontDesk(), clock=clock)
+    try:
+        yield session
+    finally:
+        await stopped(session.tasks)
 
 
 async def the_host(session: Table, reads: str = "eng_Latn", *, name: str = "host") -> Phone:
-    phone = await session.arrive(name, key=session.order.host_key, simulated=IN_STEP)
+    phone = await session.arrive(name, key=session.order.host_key, clock_offset=_THE_HOSTS_CLOCK)
     await phone.choose(reads)
     return phone
 
 
-async def a_guest(
-    session: Table, reads: str = "eng_Latn", *, name: str = "guest", simulated: SimulatedPhone = _ANOTHER_CLOCK
-) -> Phone:
-    phone = await session.arrive(name, key=session.order.guest_key, simulated=simulated)
+async def a_guest(session: Table, reads: str = "eng_Latn", *, name: str = "guest") -> Phone:
+    phone = await session.arrive(name, key=session.order.guest_key, clock_offset=_A_GUESTS_CLOCK)
     await phone.choose(reads)
     return phone
+
+
+async def the_host_hearing(session: Table, script: Sequence[Said], *, seconds: float, reads: str = "eng_Latn") -> Phone:
+    host = await the_host(session, reads)
+    await host.tap(sound_at(script, "host"))
+    await session.play_for(seconds)
+    return host
 
 
 @dataclass(frozen=True)
@@ -103,7 +113,7 @@ def told[Told: ToPhone](phone: Phone, kind: type[Told]) -> list[Told]:
 
 
 def has_ended_on(phone: Phone) -> bool:
-    return bool(told(phone, SessionEnded))
+    return phone.screen.ended
 
 
 def names_kept(front_desk: FakeFrontDesk) -> list[str]:
@@ -112,9 +122,6 @@ def names_kept(front_desk: FakeFrontDesk) -> list[str]:
 
 @asynccontextmanager
 async def ann_heard_by_the_host(desk: Desk) -> AsyncGenerator[tuple[Table, Phone], None]:
-    script = [Said("Ann", 1.0, "shall we start", ROOM)]
+    script = [Said("Ann", 1.0, "shall we start", EVERY_PHONE)]
     async with a_session(script, front_desk=desk.reached_by_a_session()) as session:
-        host = await the_host(session)
-        await host.tap(sound_at(script, "host"))
-        await session.play_for(7)
-        yield session, host
+        yield session, await the_host_hearing(session, script, seconds=7)

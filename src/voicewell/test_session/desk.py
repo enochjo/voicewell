@@ -4,7 +4,6 @@ from typing import override
 import httpx2
 from starlette.applications import Starlette
 
-from voicewell.shared.clock.fake import SteppedClock
 from voicewell.shared.desk_link import KeepVoice, KeptVoice, Orders, SessionNow, VoiceChange, VoiceForgotten
 from voicewell.shared.desk_link.adapter import FrontDeskOverTheWeb
 from voicewell.shared.desk_link.desk_end import DeskEnd
@@ -21,10 +20,10 @@ class Desk:
         self.web = Starlette(routes=DeskEnd(self, b"").routes)
 
     def reached_by_a_session(self) -> FrontDeskOverTheWeb:
-        return FrontDeskOverTheWeb(an_order(SteppedClock()), lambda: _Line(self))
+        return FrontDeskOverTheWeb(an_order(), lambda: _Line(self))
 
     def carrying(self, session_secret: str) -> str | None:
-        return session_secret if session_secret == an_order(SteppedClock()).session_secret else None
+        return session_secret if session_secret == an_order().session_secret else None
 
     def may_have_the_code(self, _session: str) -> bool:
         return False
