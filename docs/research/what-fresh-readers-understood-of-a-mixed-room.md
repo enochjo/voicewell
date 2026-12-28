@@ -1,8 +1,8 @@
 # What fresh readers understood of a mixed room
 
-**Conclusion: in two rooms made to be hard, full of quick replies and people talking at once, a reader who saw only a translation got both what was said and who said it right for 60% of turns: every fact for 68%, the right person for 86%. A caption was readable a median of 3.4 seconds after the speaker stopped. In seven easier rooms it was 68% both, 73% and 95%, after 3.0 seconds. So people can follow a conversation and mostly see who is talking, but the goal isn't met: too many facts go wrong, most of all in Khmer, and a reply of under a second is often lost.**
+**Conclusion: in two rooms made to be hard, full of quick replies and people talking at once, a reader who saw only a translation got both what was said and who said it right for 57% of turns: every fact for 71%, the right person for 83%. A caption was readable a median of 3.4 seconds after the speaker stopped. On a cheaper card it was 51%. In seven easier rooms, each played once, it was 68% both, 73% and 95%, after 3.0 seconds. So people can follow a conversation and mostly see who is talking, but the goal isn't met: too many facts go wrong, most of all in Khmer, and a reply of under a second is often lost.**
 
-Measured on 28 December 2026 with `scripts/bench`, at `a042333a` for the two hard rooms, on a rented NVIDIA RTX A4500 at $0.26 an hour, and with the same session code for the others, on an RTX 2000 Ada. Those are the kinds of card sessions rent. Each room was played once, in real time, through the real session with the real models and the real Haiku.
+Measured on 28 December 2026 with `scripts/bench`, at `3e7b84e8` for the two hard rooms, each played three times, and at `a042333a` for the others, each played once. Every room was played in real time, on the kinds of card sessions rent, through the real session with the real models and the real Haiku.
 
 ## How to read the tables
 
@@ -21,16 +21,26 @@ Six people each, two for each language, with voices no earlier room had. In `qui
 
 | | Turns | Both right | Every fact | Gist | Right person | Seconds, median | Seconds, most |
 |---|---|---|---|---|---|---|---|
-| quick | 48 | 48% | 60% | 96% | 77% | 3.4 | 8.9 |
-| overlap | 48 | 71% | 75% | 94% | 96% | 3.4 | 4.6 |
-| both | 96 | 60% | 68% | 95% | 86% | 3.4 | 8.9 |
-| Said in English | 32 | 72% | 78% | 94% | 84% | 3.5 | 4.6 |
-| Said in Korean | 32 | 66% | 75% | 97% | 88% | 3.1 | 8.9 |
-| Said in Khmer | 32 | 42% | 50% | 94% | 88% | 3.5 | 7.8 |
-| Turns under 1 second | 14 | 21% | 50% | 86% | 43% | 3.1 | 7.8 |
-| Longer turns | 82 | 66% | 71% | 96% | 94% | 3.4 | 8.9 |
+| quick | 144 | 48% | 69% | 91% | 69% | 3.4 | 9.0 |
+| overlap | 144 | 65% | 72% | 97% | 97% | 3.4 | 5.5 |
+| both | 288 | 57% | 71% | 94% | 83% | 3.4 | 9.0 |
+| Said in English | 96 | 62% | 77% | 91% | 80% | 3.6 | 7.2 |
+| Said in Korean | 96 | 61% | 74% | 98% | 84% | 3.1 | 9.0 |
+| Said in Khmer | 96 | 48% | 61% | 93% | 85% | 3.6 | 8.0 |
+| Turns under 1 second | 42 | 26% | 71% | 81% | 36% | 3.1 | 7.9 |
+| Longer turns | 246 | 62% | 71% | 96% | 91% | 3.4 | 9.0 |
 
-These rooms are no longer unseen. Their first run gave 52% both right, 67% right person and 4.5 seconds, and showed two faults that were then fixed: a voice was judged with other people's words in it, and Haiku filled in short replies from the conversation. Some of the gain is not the app's: some cloned speech in that run went up to three times too fast to follow, which was fixed too.
+These rooms are no longer unseen: the app was tuned on them.
+
+**One run says little.** An earlier version of this page gave 60% both right and 86% right person, from one run. Played three times each, the same rooms gave:
+
+| Code | Card | Both right, each run | All three | Right person | Seconds, median |
+|---|---|---|---|---|---|
+| `bdbea9c0`, before the code was tidied | RTX 2000 Ada | 48%, 53%, 49% | 50% | 81% | 3.6 |
+| `d404a41a`, after | RTX 2000 Ada | 51%, 52%, 49% | 51% | 81% | 3.6 |
+| `3e7b84e8`, the last | RTX 3090 | 59%, 54%, 58% | 57% | 83% | 3.4 |
+
+So tidying the code changed nothing a reader would notice. The last row's gain may come from its faster card, or from chance.
 
 ## Seven easier rooms, before and after
 
@@ -50,6 +60,8 @@ These rooms are no longer unseen. Their first run gave 52% both right, 67% right
 Overall nothing changed beyond the noise. `lost` gained most, and `real3` and `ten` lost some, which could be chance: one room read twice differs by up to about 10 points.
 
 ## Examples from the two hard rooms
+
+These are from the single run of `a042333a`.
 
 | Said | The reader saw | |
 |---|---|---|
