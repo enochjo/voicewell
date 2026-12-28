@@ -15,7 +15,7 @@ from voicewell.benchmark import Caption, MicOff, Played, RoomPhone, ShownIn, Sto
 from voicewell.played_phone import Phone, arrives
 from voicewell.session import Outside, Session
 from voicewell.session.captions.writer import Writer
-from voicewell.session.hearing.listener import DiarizerStep, Heard, Listener, Streaming, Stretch
+from voicewell.session.hearing.listener import DiarizerStep, Heard, Listener, RecordingId, Streaming, Stretch
 from voicewell.session.messages import Bubble, EndSession
 from voicewell.shared.clock import Clock
 from voicewell.shared.desk_link import GuestKey, HostKey, SessionOrder
@@ -123,7 +123,7 @@ class _Noting:
     def streaming(self) -> Streaming:
         return self._listener.streaming
 
-    def forget(self, recording: str) -> None:
+    def forget(self, recording: RecordingId) -> None:
         self._listener.forget(recording)
 
     async def who_talks(self, steps: Sequence[DiarizerStep]) -> list[torch.Tensor]:

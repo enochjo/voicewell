@@ -8,7 +8,7 @@ import numpy as np
 import numpy.typing as npt
 import torch
 
-from voicewell.session.hearing.listener import DiarizerStep, Heard, Streaming, Stretch
+from voicewell.session.hearing.listener import DiarizerStep, Heard, RecordingId, Streaming, Stretch
 
 _WORD_SECONDS = 0.5
 _INTO_A_WORD_SECONDS = 0.125
@@ -99,7 +99,7 @@ class FakeListener:
     def knows(self, phone: str, *, audio_key: str) -> None:
         self._phones[audio_key] = phone
 
-    def forget(self, recording: str) -> None:
+    def forget(self, recording: RecordingId) -> None:
         pass
 
     async def who_talks(self, steps: Sequence[DiarizerStep]) -> list[torch.Tensor]:
@@ -119,12 +119,11 @@ class FakeListener:
             settled.append(Heard(hearings, self._voiceprint(turn[-1])))
         return settled
 
-    def _heard_as(self, recording: str) -> str:
-        audio_key, _, number = recording.rpartition(" ")
-        phone = self._phones.get(audio_key, audio_key)
-        return phone if number == "1" else f"{phone} {number}"
+    def _heard_as(self, recording: RecordingId) -> str:
+        phone = self._phones.get(recording.audio_key, recording.audio_key)
+        return phone if recording.number == 1 else f"{phone} {recording.number}"
 
-    def _lines(self, recording: str) -> list[Said]:
+    def _lines(self, recording: RecordingId) -> list[Said]:
         phone = self._heard_as(recording)
         return [said for said in self._script if said.loudness(phone)]
 

@@ -32,7 +32,7 @@ from transformers.models.nemotron3_diarization.processing_nemotron3_diarization 
     Nemotron3DiarizationProcessor,
 )
 
-from voicewell.session.hearing.listener import RATE, DiarizerStep, Heard, Streaming, Stretch
+from voicewell.session.hearing.listener import RATE, DiarizerStep, Heard, RecordingId, Streaming, Stretch
 from voicewell.session.hearing.listener.voiceprint_model import VoiceprintModel
 from voicewell.shared.languages import may_be_heard
 
@@ -83,7 +83,7 @@ class GpuListener:
     async def settled(self, turns: Sequence[Sequence[Stretch]]) -> list[Heard]:
         return await asyncio.to_thread(self._heard, turns, [self._live_words, self._settled_words])
 
-    def forget(self, recording: str) -> None:
+    def forget(self, recording: RecordingId) -> None:
         self._diarizer.forget(recording)
 
     @torch.inference_mode()
@@ -196,9 +196,9 @@ class _Diarizer:
             reach_back=-processor.audio_chunk_start(0),
         )
         self._view = _DiarizerView(processor, device)
-        self._memories: dict[str, Nemotron3DiarizationSpeakerCache] = {}
+        self._memories: dict[RecordingId, Nemotron3DiarizationSpeakerCache] = {}
 
-    def forget(self, recording: str) -> None:
+    def forget(self, recording: RecordingId) -> None:
         self._memories.pop(recording, None)
 
     @torch.inference_mode()

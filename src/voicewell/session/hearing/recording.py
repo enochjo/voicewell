@@ -6,7 +6,7 @@ import torch
 
 from voicewell.session.hearing.ear import Clearness
 from voicewell.session.hearing.lining_up import Loudness, line_up
-from voicewell.session.hearing.listener import DiarizerStep, Piece, Streaming, Stretch
+from voicewell.session.hearing.listener import DiarizerStep, Piece, RecordingId, Streaming, Stretch
 from voicewell.session.hearing.sound import Sound
 from voicewell.session.hearing.turns import OVER_WITHIN_SECONDS, Talk, TurnsInARecording
 
@@ -40,8 +40,8 @@ class Speech:
 
 
 class Recording:
-    def __init__(self, name: str, rate: int, *, streaming: Streaming, starts_at: float) -> None:
-        self.name = name
+    def __init__(self, recording_id: RecordingId, rate: int, *, streaming: Streaming, starts_at: float) -> None:
+        self.id = recording_id
         self.clearness = Clearness()
         self.left = False
         self._streaming = streaming
@@ -70,7 +70,7 @@ class Recording:
         if step.stop > self._sound.end:
             return None
         self._next_frame += self._streaming.frames_per_step
-        return DiarizerStep(self.name, self._sound.between(step.start, end=step.stop), frame, self._time(frame))
+        return DiarizerStep(self.id, self._sound.between(step.start, end=step.stop), frame, self._time(frame))
 
     def ended(self, step: DiarizerStep, chances: torch.Tensor) -> list[Speech]:
         return [self._speech(talk) for talk in self._turns.take(step.first_frame, chances)]
@@ -108,7 +108,7 @@ class Recording:
     def _stretch(self, said: Speech, turn: int, whole: Piece) -> Stretch:
         alone = tuple(whole.within(since, to=to) for since, to in said.alone)
         tells = sum(piece.seconds for piece in alone) >= _TELLS_A_VOICE_SECONDS
-        return Stretch(turn, self.name, whole, alone if tells else (whole,))
+        return Stretch(turn, self.id, whole, alone if tells else (whole,))
 
     @property
     def past(self) -> float:

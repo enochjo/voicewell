@@ -4,9 +4,15 @@ from typing import Protocol, Self
 
 import torch
 
-__all__ = ["RATE", "DiarizerStep", "Heard", "Listener", "Piece", "Streaming", "Stretch"]
+__all__ = ["RATE", "DiarizerStep", "Heard", "Listener", "Piece", "RecordingId", "Streaming", "Stretch"]
 
 RATE = 16_000
+
+
+@dataclass(frozen=True)
+class RecordingId:
+    audio_key: str
+    number: int
 
 
 @dataclass(frozen=True)
@@ -31,7 +37,7 @@ class Streaming:
 
 @dataclass(frozen=True)
 class DiarizerStep:
-    recording: str
+    recording: RecordingId
     samples: torch.Tensor
     first_frame: int
     starts_at: float
@@ -54,7 +60,7 @@ class Piece:
 @dataclass(frozen=True)
 class Stretch:
     turn: int
-    recording: str
+    recording: RecordingId
     whole: Piece
     alone: tuple[Piece, ...]
 
@@ -82,4 +88,4 @@ class Listener(Protocol):
 
     async def settled(self, turns: Sequence[Sequence[Stretch]]) -> list[Heard]: ...
 
-    def forget(self, recording: str) -> None: ...
+    def forget(self, recording: RecordingId) -> None: ...

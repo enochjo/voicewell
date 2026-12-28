@@ -7,7 +7,7 @@ from dataclasses import dataclass
 from typing import Protocol
 
 from voicewell.session.hearing.ear import Ear
-from voicewell.session.hearing.listener import DiarizerStep, Heard, Listener, Stretch
+from voicewell.session.hearing.listener import DiarizerStep, Heard, Listener, RecordingId, Stretch
 from voicewell.session.hearing.recording import PHONES_APART_SECONDS, Recording, Speech
 from voicewell.session.hearing.same_speech import TurnsThatCount, through_the_clearest
 from voicewell.session.hearing.turns import Talk
@@ -23,7 +23,7 @@ _SHOWN_AFTER_SECONDS = 0.8
 
 class ArrivingSound(Protocol):
     @property
-    def name(self) -> str: ...
+    def id(self) -> RecordingId: ...
 
     @property
     def rate(self) -> int: ...
@@ -63,10 +63,10 @@ class Hearing:
         self._clock = clock
         self._take = take
         self._started = clock.now()
-        self._recordings: dict[str, Recording] = {}
+        self._recordings: dict[RecordingId, Recording] = {}
         self._ear = Ear()
         self._that_count = TurnsThatCount()
-        self._numbers: dict[tuple[str, Talk], int] = {}
+        self._numbers: dict[tuple[RecordingId, Talk], int] = {}
         self._shown: set[int] = set()
         self._to_settle: list[_Ended] = []
         self._work: list[asyncio.Task[None]] = []
@@ -82,21 +82,20 @@ class Hearing:
             return
         if not self._work:
             self._work = [started(self._until_lost(self._follow())), started(self._until_lost(self._settle()))]
-        name = arriving.name
         try:
             async for samples in arriving:
                 now = self._now()
-                if name not in self._recordings:
-                    self._recordings[name] = Recording(
-                        name, arriving.rate, streaming=self._listener.streaming, starts_at=now
+                if arriving.id not in self._recordings:
+                    self._recordings[arriving.id] = Recording(
+                        arriving.id, arriving.rate, streaming=self._listener.streaming, starts_at=now
                     )
-                self._recordings[name].arrived(samples, at=now)
+                self._recordings[arriving.id].arrived(samples, at=now)
                 self._something_to_hear()
         except Exception:
             log.exception("A Recording failed, so it alone has ended")
         finally:
-            if name in self._recordings:
-                self._recordings[name].leave()
+            if arriving.id in self._recordings:
+                self._recordings[arriving.id].leave()
                 self._something_to_hear()
 
     def stop(self) -> None:
@@ -139,8 +138,8 @@ class Hearing:
         for recording in [recording for recording in self._recordings.values() if recording.left]:
             for said in recording.rest():
                 self._end(said)
-            self._listener.forget(recording.name)
-            del self._recordings[recording.name]
+            self._listener.forget(recording.id)
+            del self._recordings[recording.id]
 
     def _forget_what_every_recording_is_past(self) -> None:
         since = min((recording.past for recording in self._recordings.values()), default=math.inf)
@@ -167,8 +166,8 @@ class Hearing:
         before, now = self._through_the_ear, self._now()
         self._ear.choose(
             {
-                name: recording.clearness.decibels
-                for name, recording in self._recordings.items()
+                each: recording.clearness.decibels
+                for each, recording in self._recordings.items()
                 if recording.keeps_up(now)
             }
         )
@@ -192,7 +191,7 @@ class Hearing:
         self._ended_some.set()
 
     def _number(self, said: Speech) -> int:
-        return self._numbers.setdefault((said.recording.name, said.begun), len(self._numbers) + 1)
+        return self._numbers.setdefault((said.recording.id, said.begun), len(self._numbers) + 1)
 
     async def _show_live(self) -> None:
         ear = self._through_the_ear
