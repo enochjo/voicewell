@@ -98,8 +98,9 @@ class Hearing:
     async def over(self) -> None:
         await first_done(*self._work)
 
-    async def heard_everything(self) -> None:
+    async def heard_everything(self) -> bool:
         await first_done(self._idle.wait(), *self._work)
+        return self._idle.is_set()
 
     def _now(self) -> float:
         return (self._clock.now() - self._started).total_seconds()

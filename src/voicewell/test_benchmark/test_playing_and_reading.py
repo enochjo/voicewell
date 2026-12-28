@@ -2,6 +2,7 @@ import asyncio
 import contextlib
 import io
 import json
+import math
 import re
 from collections.abc import Iterator, Mapping, Sequence
 from dataclasses import replace
@@ -222,9 +223,18 @@ class TestPlaying:
         assert [caption.text for caption in captions] == ["good morning everyone", "shall we"]
         assert [caption.start for caption in captions] == pytest.approx([0.5, 6.0], abs=0.5)
 
+    def test_a_room_whose_session_breaks_down_is_never_kept_as_played(self, tmp_path: Path) -> None:
+        room = recorded(tmp_path, GREETINGS, [RoomPhone(0.0, 0.0, ())])
 
-def a_listener(script: Sequence[Said]) -> FakeListener:
-    return FakeListener([replace(said, at=said.at + JOINED_WITHIN_SECONDS) for said in script])
+        with pytest.raises(Stopped, match="greetings"):
+            bench(["play", str(room)], a_listener(GREETINGS, fails_from=2.5), {})
+
+        assert not StoredRoom(room).played_file.exists()
+
+
+def a_listener(script: Sequence[Said], *, fails_from: float = math.inf) -> FakeListener:
+    heard = [replace(said, at=said.at + JOINED_WITHIN_SECONDS) for said in script]
+    return FakeListener(heard, fails_from=fails_from)
 
 
 def judged(turn: int, *, lines: Sequence[int], grade: int) -> Mapping[str, object]:
