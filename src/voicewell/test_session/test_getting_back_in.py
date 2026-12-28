@@ -5,7 +5,7 @@ from voicewell.session.messages import HostsCredits
 from voicewell.shared.desk_link import Orders
 from voicewell.shared.desk_link.fake import FakeFrontDesk
 from voicewell.test_session.played_table import Table
-from voicewell.test_session.playing import ROOM, a_guest, a_session, played, shown, the_host, told
+from voicewell.test_session.playing import EVERY_PHONE, a_guest, a_session, played, shown, the_host, told
 
 FOUR_ENGLISH_AND_THREE_KOREAN_CAPTIONS_TOKENS = 4200
 
@@ -29,10 +29,13 @@ class TestGettingBackIn:
             assert told(guest, HostsCredits) == []
 
     @played
-    async def test_a_phone_back_within_a_minute_misses_nothing_though_another_read_its_language_for_a_moment(
+    async def test_a_phone_back_within_a_minute_misses_nothing(
         self,
     ) -> None:
-        script = [Said("Ann", 1.0, "good morning everyone.", ROOM), Said("Ann", 15.0, "shall we begin.", ROOM)]
+        script = [
+            Said("Ann", 1.0, "good morning everyone.", EVERY_PHONE),
+            Said("Ann", 15.0, "shall we begin.", EVERY_PHONE),
+        ]
         async with a_session(script) as session:
             await a_reader_of_korean_leaves(session, script)
             await session.play_for(4)
@@ -45,12 +48,12 @@ class TestGettingBackIn:
             assert shown(back) == ["[kor_Hang] GOOD MORNING EVERYONE.", "[kor_Hang] SHALL WE BEGIN."]
 
     @played
-    async def test_a_minute_after_its_last_reader_left_a_language_is_translated_no_more_until_one_is_back(self) -> None:
+    async def test_a_language_nobody_has_read_for_a_minute_is_translated_no_more_until_someone_is_back(self) -> None:
         script = [
-            Said("Ann", 1.0, "good morning everyone.", ROOM),
-            Said("Ann", 57.0, "we begin.", ROOM),
-            Said("Ann", 75.0, "nobody reads this.", ROOM),
-            Said("Ann", 95.0, "welcome back.", ROOM),
+            Said("Ann", 1.0, "good morning everyone.", EVERY_PHONE),
+            Said("Ann", 57.0, "we begin.", EVERY_PHONE),
+            Said("Ann", 75.0, "nobody reads this.", EVERY_PHONE),
+            Said("Ann", 95.0, "welcome back.", EVERY_PHONE),
         ]
         front_desk = FakeFrontDesk()
         async with a_session(script, front_desk=front_desk) as session:
@@ -72,7 +75,7 @@ class TestGettingBackIn:
     async def test_what_was_being_said_as_a_language_stopped_being_translated_is_captioned_once_one_is_back(
         self,
     ) -> None:
-        script = [Said("Ann", 62.0, "we will all meet in the hall tomorrow at nine", ROOM)]
+        script = [Said("Ann", 62.0, "we will all meet in the hall tomorrow at nine", 0.1)]
         async with a_session(script) as session:
             await a_reader_of_korean_leaves(session, script)
             await session.play_for(75)
@@ -83,7 +86,7 @@ class TestGettingBackIn:
 
 
 async def a_reader_of_korean_leaves(session: Table, script: Sequence[Said]) -> None:
-    host, guest = await the_host(session, "eng_Latn"), await a_guest(session, "kor_Hang")
+    host, guest = await the_host(session), await a_guest(session, "kor_Hang")
     await host.tap(sound_at(script, "host"))
     await session.play_for(4)
     await guest.leave()

@@ -53,9 +53,6 @@ _Avoid_: Join link
 The files kept on Tigris: the **Benchmark**'s, and a copy of the **Front desk**'s database.
 _Avoid_: Bucket
 
-**App log**:
-What a program writes about its own running, such as a failure, for the owner to read.
-
 **Recording**:
 What one **Phone** hears from the tap that turns its mic on until the mic goes off. If the phone itself stops the mic, as for a call, that ends the Recording too, and the next tap begins another.
 
@@ -72,9 +69,6 @@ What the **Phone page** calls a person's own **Target language**.
 
 **Card**:
 A kind of GPU that RunPod rents out, with its memory and its price an hour.
-
-**Card rule**:
-What a **Card** must be for Voicewell to rent it: made by NVIDIA, with enough memory, and under the owner's price limit. The cheapest one free is rented.
 
 ### People and money
 
@@ -209,9 +203,6 @@ _Avoid_: Clip, scene
 
 **Fresh reader**:
 A Haiku that sees only one language's **Captions** of a **Room**, and retells them.
-
-**Latency**:
-How long after a **Turn** ends its last **Caption** appears.
 
 **World**:
 Everything outside the **Phone page** that it acts on and hears from: the **Front desk**, the session, the mic and the browser's storage, met through one interface.

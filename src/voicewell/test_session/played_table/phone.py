@@ -1,7 +1,6 @@
 import math
 from array import array
 from collections.abc import Callable, Coroutine
-from dataclasses import dataclass
 from typing import Protocol
 
 import numpy as np
@@ -12,7 +11,6 @@ from voicewell.played_phone.screen import Screen
 from voicewell.session.messages import (
     AUDIO_PATH,
     TEXT_PATH,
-    Arrived,
     FromPhone,
     LanguageChosen,
     TappedToRecord,
@@ -23,27 +21,10 @@ from voicewell.shared.clock.fake import SteppedClock
 from voicewell.shared.wire import written
 from voicewell.test_session.played_table.connection import Connection
 
+_RATE = 48_000
 _SENDS_EVERY_SECONDS = 0.1
 
 type Mic = Callable[[npt.NDArray[np.float64]], npt.NDArray[np.int16]]
-
-
-@dataclass(frozen=True)
-class SimulatedPhone:
-    rate: int
-    clock_offset: float
-
-    def own_clock(self, at: float) -> float:
-        return self.clock_offset + at
-
-    def heard_by(self, at: float, *, tapped_at: float) -> int:
-        return math.floor((self.own_clock(at) - tapped_at) * self.rate)
-
-    def moments_of(self, samples: npt.NDArray[np.int64], tapped_at: float) -> npt.NDArray[np.float64]:
-        return tapped_at + samples / self.rate - self.clock_offset
-
-
-IN_STEP = SimulatedPhone(48_000, clock_offset=0.0)
 
 
 class _Started(Protocol):
@@ -53,30 +34,24 @@ class _Started(Protocol):
 class Phone:
     def __init__(
         self,
-        name: str,
-        simulated: SimulatedPhone,
         web: ASGIApp,
         *,
         clock: SteppedClock,
+        clock_offset: float,
         start: Callable[[Coroutine[object, object, None]], _Started],
     ) -> None:
-        self.name = name
         self.screen = Screen()
         self.received: list[ToPhone] = []
         self.left = False
-        self._simulated = simulated
         self._web = web
         self._clock = clock
+        self._clock_offset = clock_offset
         self._start = start
         self._text = Connection(web, TEXT_PATH, start)
         self._audio: Connection | None = None
         self._opened = [self._text]
         start(self._read())
         self._recording: list[_Started] = []
-
-    async def arrive(self, key: str) -> None:
-        await self.say(Arrived(key))
-        assert not self.left, f"the session didn't let {self.name} in"
 
     async def choose(self, language: str) -> None:
         await self.say(LanguageChosen(language))
@@ -117,24 +92,22 @@ class Phone:
         self._let_go()
 
     async def _record(self, hears: Mic) -> None:
-        simulated, sent = self._simulated, 0
-        tapped_at = simulated.own_clock(self._clock.elapsed())
+        sent = 0
+        tapped_at = self._clock_offset + self._clock.elapsed()
         connection: Connection | None = None
         turn = math.ceil(round(self._clock.elapsed() / _SENDS_EVERY_SECONDS, 6))
         while True:
             at = turn * _SENDS_EVERY_SECONDS
             await self._clock.sleep(at - self._clock.elapsed())
-            heard = simulated.heard_by(at, tapped_at=tapped_at)
+            heard = math.floor((self._clock_offset + at - tapped_at) * _RATE)
             if heard >= 0 and connection is None:
                 self._audio = connection = Connection(self._web, AUDIO_PATH, self._start)
                 self._opened.append(connection)
                 self._recording.append(self._start(self._let_go_once_closed(connection)))
-                connection.send(written(TappedToRecord(self.screen.audio_key, simulated.rate, tapped_at)))
+                connection.send(written(TappedToRecord(self.screen.audio_key, _RATE, tapped_at)))
             if heard > sent and connection is not None:
-                moments = simulated.moments_of(np.arange(sent, heard), tapped_at)
-                samples = np.asarray(hears(moments), dtype=np.int16)
-                if len(samples):
-                    connection.send(sound_sent(array("h", samples.tobytes())))
+                moments = tapped_at + np.arange(sent, heard) / _RATE - self._clock_offset
+                connection.send(sound_sent(array("h", hears(moments).tobytes())))
                 sent = heard
             turn += 1
 

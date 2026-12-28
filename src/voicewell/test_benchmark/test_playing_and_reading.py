@@ -77,26 +77,26 @@ class TestReading:
         assert row_of_tea(said) == ["4", "0", "100%", "100%", "100%", "100%", "1.5 (most 3.0)"]
         assert worst(said, naming="") == []
 
-    def test_a_turn_shown_under_two_people_is_wrong_and_a_caption_nobody_said_counts_against_the_room(
+    def test_a_turn_shown_under_two_people_and_a_caption_nobody_said_both_count_against_the_room(
         self, tmp_path: Path
     ) -> None:
         captions = [
+            Caption(1, "Thanks for watching.", (), 0.0, 0.4, 3.0),
             MORNING_SHOWN,
             Caption(1, "Do you want tea or coffee?", (), 2.0, 4.0, 5.0),
-            Caption(2, "Tea or coffee?", (), 3.0, 4.0, 5.0),
-            Caption(1, "Thanks for watching.", (), 1.2, 1.8, 3.0),
+            Caption(2, "Tea or coffee?", (), 3.0, 4.0, 5.5),
         ]
         haiku: Answers = {
             "You read only English": [
                 {"line": number, "voice": each.voice, "understood": f"Retold: {each.text}"}
                 for number, each in enumerate(captions, 1)
             ],
-            "Retold: Good morning.": [judged(0, lines=[1], grade=2), judged(1, lines=[2, 3], grade=2)],
+            "Retold: Good morning.": [judged(0, lines=[2], grade=2), judged(1, lines=[3, 4], grade=2)],
         }
 
         said = reads(tmp_path, (MORNING, QUESTION), captions, haiku=haiku)
 
-        assert row_of_tea(said) == ["2", "1", "33%", "100%", "100%", "50%", "0.8 (most 1.0)"]
+        assert row_of_tea(said) == ["2", "1", "33%", "100%", "100%", "50%", "1.0 (most 1.5)"]
         assert len(worst(said, naming="Thanks for watching.")) == 1
 
     def test_a_turn_is_never_found_in_what_was_said_at_another_time(self, tmp_path: Path) -> None:
@@ -124,7 +124,7 @@ class TestReading:
         ("reader_says", "left_out"),
         [([], "line 1"), ([{"line": 1, "voice": 2, "understood": "He asks for tea."}], "turn 0"), (None, "no answer")],
     )
-    def test_a_room_haiku_doesnt_wholly_answer_for_is_an_error_and_those_read_before_it_are_still_reported(
+    def test_a_room_haiku_doesnt_wholly_answer_for_stops_the_reading_and_those_before_it_are_reported(
         self,
         tmp_path: Path,
         capsys: pytest.CaptureFixture[str],

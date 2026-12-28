@@ -1,10 +1,8 @@
 import asyncio
-import dataclasses
 from array import array
 from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
-from datetime import UTC, datetime
 
 import numpy as np
 import pytest
@@ -33,14 +31,16 @@ from voicewell.test_session.playing import played
 
 class TestTheProgramOnItsGpu:
     @played
-    async def test_it_serves_phones_over_the_web_a_broken_one_failing_alone_and_exits_once_the_session_has_ended(
+    async def test_it_serves_phones_until_the_end_and_a_broken_one_fails_alone(
         self,
     ) -> None:
         desk = Desk()
         async with the_program(desk) as program:
             address, order = program.address, program.order
 
-            assert await refused_with(address, key="a key of another session") == NOT_LET_IN
+            assert await refused_with(address, path=TEXT_PATH, first=Arrived("a key of another session")) == NOT_LET_IN
+            tapped = TappedToRecord("an audio key of another session", MIC_RATE, 0.0)
+            assert await refused_with(address, path=AUDIO_PATH, first=tapped) == NOT_LET_IN
 
             async with (
                 arrives(address, key=order.host_key, language="eng_Latn", headers={}) as host,
@@ -68,7 +68,6 @@ class TestTheProgramOnItsGpu:
 
 
 MIC_RATE = 16_000
-FAR_OFF = datetime(2100, 1, 1, tzinfo=UTC)
 
 
 @dataclass(frozen=True)
@@ -82,11 +81,7 @@ class Program:
 async def the_program(desk: Desk) -> AsyncGenerator[Program, None]:
     listener = FakeListener([Said("Ann", 5.0, "shall we start", 0.1)])
     listening, port = listens(0), await a_free_port()
-    order = dataclasses.replace(
-        an_order(SteppedClock()),
-        front_desk_address=f"http://127.0.0.1:{port_of(listening)}",
-        end_by=FAR_OFF,
-    )
+    order = an_order(front_desk_address=f"http://127.0.0.1:{port_of(listening)}")
     async with serving(desk.web, listening), asyncio.TaskGroup() as running:
         session = main.serve(order, listener, FakeWriter(SteppedClock(), 0), port=port)
         program = running.create_task(session)
@@ -100,11 +95,11 @@ async def a_free_port() -> int:
         return port
 
 
-async def refused_with(address: str, *, key: str) -> int:
-    async with websockets.connect(address.replace("http", "ws", 1) + TEXT_PATH) as stranger:
-        await stranger.send(written(Arrived(key)))
+async def refused_with(address: str, *, path: str, first: Arrived | TappedToRecord) -> int:
+    async with websockets.connect(address.replace("http", "ws", 1) + path) as stranger:
+        await stranger.send(written(first))
         with pytest.raises(websockets.ConnectionClosed) as refused:
-            await stranger.recv()
+            await asyncio.wait_for(stranger.recv(), 10)
     assert refused.value.rcvd is not None
     return refused.value.rcvd.code
 
