@@ -80,6 +80,27 @@ class TestNamingAVoice:
             assert len({bubble.voice for bubble in host.screen.bubbles}) == 1
             assert [name.lower() for name in names_kept(front_desk)] == ["ann"]
 
+    @pytest.mark.parametrize(("remember", "kept"), [(True, ["Ann"]), (False, ["Ann", "Bob"])])
+    @played
+    async def test_two_remembered_voices_given_one_name_stay_one_person(
+        self, *, remember: bool, kept: Sequence[str]
+    ) -> None:
+        script = [
+            Said("Ann", 1.0, "shall we start the meeting", EVERY_PHONE),
+            Said("Bob", 7.0, "yes please let us begin", EVERY_PHONE),
+            Said("Bob", 14.0, "first of all the hall", EVERY_PHONE),
+        ]
+        front_desk = FakeFrontDesk()
+        async with a_session(script, front_desk=front_desk) as session:
+            host = await the_host_hearing(session, script, seconds=12)
+            await host.say(naming(host, 1, "Ann", remember=True))
+            await host.say(naming(host, 2, "Bob", remember=True))
+            await host.say(naming(host, 2, "Ann", remember=remember))
+            await session.play_for(10)
+
+            assert [name for name, _ in who_said(host)] == ["Ann", "Ann", "Ann"]
+            assert names_kept(front_desk) == kept
+
     @played
     async def test_a_name_loses_the_spaces_around_it_and_a_blank_one_names_no_one(self) -> None:
         desk = Desk()
