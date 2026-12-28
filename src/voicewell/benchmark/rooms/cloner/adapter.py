@@ -13,7 +13,7 @@ import torch
 from huggingface_hub import hf_hub_download, snapshot_download
 from omnivoice import OmniVoice
 
-from voicewell.benchmark.rooms import Stopped
+from voicewell.benchmark import Stopped
 from voicewell.benchmark.rooms.cloner import RATE
 from voicewell.session.hearing.build import RATE as HEARD_RATE
 from voicewell.session.hearing.listener.voiceprint_model import VoiceprintModel

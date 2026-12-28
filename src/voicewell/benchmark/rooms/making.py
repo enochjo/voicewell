@@ -7,14 +7,11 @@ from pathlib import Path
 import numpy as np
 import numpy.typing as npt
 import pyroomacoustics
-import soundfile
 
-from voicewell.benchmark import Room, Spoken
-from voicewell.benchmark.rooms import Stopped
+from voicewell.benchmark import Room, Spoken, Stopped, StoredRoom
 from voicewell.benchmark.rooms.cloner import RATE, Cloner
 from voicewell.benchmark.rooms.script import Line, Person, Script
 from voicewell.session.config import shipped_config
-from voicewell.shared.wire import written
 
 __all__ = ["make"]
 
@@ -53,16 +50,14 @@ class _Turn:
 def make(script: Script, cloner: Cloner, folder: Path) -> Room:
     _refuse_one_voice_for_two_people(script.people, cloner)
     turns = _in_turn(script.lines, cloner)
-    folder.mkdir(parents=True, exist_ok=True)
-    soundfile.write(folder / f"{script.name}.flac", _heard(script, turns), RATE, subtype="PCM_16")
     room = Room(
-        tuple(phone.link for phone in script.phones),
+        script.phones,
         tuple(
             Spoken(turn.line.person.name, turn.line.person.language, turn.line.text, turn.start, turn.end)
             for turn in turns
         ),
     )
-    (folder / f"{script.name}.json").write_text(written(room))
+    StoredRoom(folder / script.name).keep(room, _heard(script, turns), RATE)
     return room
 
 
@@ -109,9 +104,6 @@ def _heard(script: Script, turns: Sequence[_Turn]) -> _Numbers:
     speech *= _LOUDEST_ON_A_PHONE / np.abs(speech).max()
     noise = _hum(speech.shape) * np.sqrt((speech**2).mean()) * _ratio(-_NOISE_BELOW_SPEECH_DECIBELS)
     heard: _Numbers = (speech + noise) * _ratio(-np.resize(_QUIETER_PHONES_DECIBELS, len(script.phones)))
-    for number, phone in enumerate(script.phones):
-        for start, end in phone.muted:
-            heard[round(start * RATE) : round(end * RATE), number] = 0
     return heard
 
 

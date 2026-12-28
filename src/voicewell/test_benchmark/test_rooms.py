@@ -11,17 +11,16 @@ from pathlib import Path
 import numpy as np
 import numpy.typing as npt
 import pytest
-import soundfile
 
-from voicewell.benchmark import Room, RoomPhone
+from voicewell.benchmark import MicOff, Room, RoomPhone, Stopped, StoredRoom
+from voicewell.benchmark.command import Outside, Renting, bench_command
 from voicewell.benchmark.rooms.cloner.fake import FakeCloner
-from voicewell.benchmark.rooms.command import Outside, Renting, Stopped, run_job
 from voicewell.gpus import Card, Gpus
 from voicewell.gpus.runpod.fake import A_CARD, FakeRunPod, Trouble
 from voicewell.shared.clock.fake import SettlingLoop, SteppedClock
 from voicewell.shared.home_shelf.fake import FakeHomeShelf
 from voicewell.shared.tasks import started
-from voicewell.shared.wire import read_any_version
+from voicewell.test_benchmark import never_asked
 
 A5000 = Card("NVIDIA RTX A5000", Decimal("0.30"), 24, "NVIDIA")
 A6000 = Card("NVIDIA RTX A6000", Decimal("0.90"), 48, "NVIDIA")
@@ -78,19 +77,23 @@ class Bench:
         outside = Outside(
             cloner=lambda _recordings: self.cloner,
             renting=lambda: Renting(Gpus(self.runpod, self.clock), self.shelf, self.clock, "haiku-key", "hf-token"),
+            clock=self.clock,
             rooms=self.rooms,
+            listener=never_asked,
+            writer=never_asked,
+            haiku=never_asked,
         )
 
         async def running() -> None:
-            self.job = started(run_job(job, files, outside))
+            self.job = started(bench_command([job, *map(str, files)], outside))
             await self.clock.run_until(self.job)
 
         asyncio.run(running(), loop_factory=SettlingLoop)
 
     def makes(self, text: str = TEA) -> Made:
         self.runs("make", self.script(text))
-        sound, _rate = soundfile.read(self.rooms / "tea.flac")
-        return Made(read_any_version((self.rooms / "tea.json").read_text(), Room), sound)
+        recorded = StoredRoom(self.rooms / "tea").recorded()
+        return Made(recorded.room, recorded.sound / 32768)
 
     async def _works(self, settings: Mapping[str, str]) -> None:
         await self.gpu(settings)
@@ -114,7 +117,7 @@ class Bench:
             "python3": f"""case "$*" in
               *cuInit*) exit {int(self.runpod.gpus[-1].card in self.broken)} ;;
               *"main() make given/tea.txt") mkdir -p "$ROOMS"; head -c 9 given/tea.txt > "$ROOMS/tea.flac"; echo '{{}}' > "$ROOMS/tea.json" ;;
-              *"main() play benchmark-data/rooms/tea.json") {self.play_goes}; echo "$ANTHROPIC_API_KEY" > "$ROOMS/tea.played" ;;
+              *"main() play benchmark-data/rooms/tea") {self.play_goes} && cat "$ROOMS/tea.flac" "$ROOMS/tea.json" && echo "$ANTHROPIC_API_KEY" > "$ROOMS/tea.played" ;;
             esac""",
         }.items():
             (machine / program).write_text(f"#!/bin/bash\n{does}\n")
@@ -138,10 +141,15 @@ def bench(tmp_path: Path) -> Bench:
 
 
 class TestMakingARoom:
-    def test_a_room_says_who_talked_when_with_no_silence_counted_as_talk(self, bench: Bench) -> None:
+    def test_a_room_says_whose_mic_was_off_and_who_talked_when_with_no_silence_counted_as_talk(
+        self, bench: Bench
+    ) -> None:
         made = bench.makes()
 
-        assert made.room.phones == (RoomPhone(0.10, 0.02), RoomPhone(0.40, 0.05))
+        assert made.room.phones == (
+            RoomPhone(0.10, 0.02, ()),
+            RoomPhone(0.40, 0.05, (MicOff(4.0, 6.0), MicOff(9.0, 10.0))),
+        )
         assert [(each.person, each.language, each.text) for each in made.room.spoken] == [
             ("Ann", "eng_Latn", "do you want tea or coffee now Bora"),
             ("Bora", "kor_Hang", "저는 차 주세요"),
@@ -152,18 +160,17 @@ class TestMakingARoom:
         before, talking = made.loudness(0.1, to=0.4), made.loudness(0.6, to=4.0)
         assert talking[0] > 3 * before[0]
 
-    def test_a_phone_hears_who_sits_by_it_best_and_nothing_while_it_is_muted(self, bench: Bench) -> None:
-        made = bench.makes(TEA.replace("4-6, 9-10", "6.5-7"))
+    def test_a_phone_hears_who_sits_by_it_best(self, bench: Bench) -> None:
+        made = bench.makes()
 
         by_ann, by_bora = made.loudness(0.6, to=4.4), made.loudness(4.75, to=5.15)
 
         assert by_ann[0] / by_ann[1] > 1.5 * by_bora[0] / by_bora[1]
-        assert made.loudness(6.5, to=7) == [pytest.approx(by_ann[0], rel=0.9), 0]
 
     def test_two_people_are_never_given_one_persons_voice(self, bench: Bench) -> None:
         bench.cloner = FakeCloner(same_person_as={"ko_kr/dev/bo.wav": "en_us/dev/ann.wav"})
 
-        with pytest.raises(Stopped, match="Ann and Bora would sound like one person"):
+        with pytest.raises(Stopped, match=r"Ann.*Bora"):
             bench.makes()
 
         assert not bench.rooms.exists()
@@ -290,12 +297,13 @@ class TestRentingAGpu:
         assert [gpu.name for gpu in bench.runpod.gpus] == [name]
 
     @pytest.mark.parametrize(
-        ("right", "wrong"), [("-1.0  | Ann ", "-1.0  | Cho "), ("ko_kr/dev/bo.wav ", "en_us/dev/ann.wav")]
+        ("changed", "named"),
+        [(("-1.0  | Ann ", "-1.0  | Cho "), "Cho"), (("ko_kr/dev/bo.wav ", "en_us/dev/ann.wav"), "Ann and Bora")],
     )
     def test_a_script_with_a_stranger_or_a_voice_used_twice_rents_nothing(
-        self, bench: Bench, right: str, wrong: str
+        self, bench: Bench, changed: tuple[str, str], named: str
     ) -> None:
-        with pytest.raises(Stopped, match="can't be made into a Room"):
-            bench.runs("make-on-gpu", bench.script(TEA.replace(right, wrong)))
+        with pytest.raises(Stopped, match=rf"tea\.txt.*{named}"):
+            bench.runs("make-on-gpu", bench.script(TEA.replace(*changed)))
 
         assert bench.runpod.gpus == []

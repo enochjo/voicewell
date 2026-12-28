@@ -1,6 +1,36 @@
 from dataclasses import dataclass
+from pathlib import Path
 
-__all__ = ["Caption", "Played", "Room", "RoomPhone", "ShownIn", "Spoken"]
+import numpy as np
+import numpy.typing as npt
+import soundfile
+
+from voicewell.shared.wire import read_any_version, written
+
+__all__ = [
+    "EVERY_FACT",
+    "GIST",
+    "ROOMS",
+    "Caption",
+    "Line",
+    "MicOff",
+    "Played",
+    "Read",
+    "Reading",
+    "Room",
+    "RoomPhone",
+    "ShownIn",
+    "Spoken",
+    "Stopped",
+    "StoredRoom",
+]
+
+ROOMS = Path("benchmark-data/rooms")
+GIST, EVERY_FACT = 1, 2
+
+
+class Stopped(Exception):
+    pass
 
 
 @dataclass(frozen=True)
@@ -13,9 +43,16 @@ class Spoken:
 
 
 @dataclass(frozen=True)
+class MicOff:
+    start: float
+    end: float
+
+
+@dataclass(frozen=True)
 class RoomPhone:
     delay_seconds: float
     jitter_seconds: float
+    mic_off: tuple[MicOff, ...]
 
 
 @dataclass(frozen=True)
@@ -45,3 +82,62 @@ class Played:
     room: str
     spoken: tuple[Spoken, ...]
     shown: tuple[ShownIn, ...]
+
+
+@dataclass(frozen=True)
+class Line:
+    caption: Caption
+    credited_to: str | None
+    understood: str
+
+
+@dataclass(frozen=True)
+class Reading:
+    read_in: str
+    spoken: Spoken
+    lines: tuple[Line, ...]
+    strays: tuple[Caption, ...]
+    right_person: bool
+    grade: int
+    why: str
+
+
+@dataclass(frozen=True)
+class Read:
+    room: str
+    readings: tuple[Reading, ...]
+
+
+@dataclass(frozen=True)
+class Recorded:
+    room: Room
+    sound: npt.NDArray[np.int16]
+    rate: int
+
+
+class StoredRoom:
+    def __init__(self, path: Path) -> None:
+        self.name = path.stem
+        self.recording = (path.with_suffix(".flac"), path.with_suffix(".json"))
+        self.played_file = path.with_suffix(".played")
+        self._read_file = path.with_suffix(".read")
+
+    def keep(self, room: Room, sound: npt.NDArray[np.float64], rate: int) -> None:
+        sound_file, room_file = self.recording
+        sound_file.parent.mkdir(parents=True, exist_ok=True)
+        soundfile.write(sound_file, sound, rate, subtype="PCM_16")
+        room_file.write_text(written(room))
+
+    def recorded(self) -> Recorded:
+        sound_file, room_file = self.recording
+        sound, rate = soundfile.read(sound_file, dtype="int16", always_2d=True)
+        return Recorded(read_any_version(room_file.read_text(), Room), sound, rate)
+
+    def keep_played(self, played: Played) -> None:
+        self.played_file.write_text(written(played))
+
+    def played(self) -> Played:
+        return read_any_version(self.played_file.read_text(), Played)
+
+    def keep_read(self, read: Read) -> None:
+        self._read_file.write_text(written(read))

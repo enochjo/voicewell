@@ -4,16 +4,14 @@ from array import array
 from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import datetime, timedelta
-from pathlib import Path
 
 import numpy as np
 import numpy.typing as npt
-import soundfile
 import torch
 import websockets
 from starlette.applications import Starlette
 
-from voicewell.benchmark import Caption, Played, Room, RoomPhone, ShownIn
+from voicewell.benchmark import Caption, MicOff, Played, RoomPhone, ShownIn, StoredRoom
 from voicewell.faked_voicewell.bubbles import follow_bubbles
 from voicewell.faked_voicewell.web import listens, port_of, serving
 from voicewell.session import Outside, Session
@@ -40,17 +38,15 @@ from voicewell.shared.desk_link import GuestKey, HostKey, SessionOrder
 from voicewell.shared.desk_link.fake import FakeFrontDesk
 from voicewell.shared.languages import SPEAKABLE
 from voicewell.shared.tasks import started
-from voicewell.shared.wire import read_any_version, read_exactly, written
+from voicewell.shared.wire import read_exactly, written
 
 _LONGEST_ROOM = timedelta(hours=1)
 _SENT_EVERY_SECONDS = 0.1
-_OFF_FOR_SECONDS = 2.0
 _JITTER = np.random.default_rng(0)
 
 
-async def play(room: Path, listener: Listener, writer: Writer, *, config: Config, clock: Clock) -> Played:
-    recorded = read_any_version(room.with_suffix(".json").read_text(), Room)
-    sound, rate = soundfile.read(room.with_suffix(".flac"), dtype="int16", always_2d=True)
+async def play(room: StoredRoom, listener: Listener, writer: Writer, *, config: Config, clock: Clock) -> Played:
+    recorded = room.recorded()
     noting = _Noting(listener)
     session_began = clock.now()
     order = SessionOrder("", "", HostKey("host"), GuestKey("guest"), session_began + _LONGEST_ROOM, "", "")
@@ -62,22 +58,22 @@ async def play(room: Path, listener: Listener, writer: Writer, *, config: Config
         reading = [_Phone(address, order.host_key, language=language, clock=clock) for language in SPEAKABLE]
         recording = [
             _Phone(address, order.host_key, language=language, clock=clock)
-            for language, _ in zip(itertools.cycle(SPEAKABLE), recorded.phones, strict=False)
+            for language, _ in zip(itertools.cycle(SPEAKABLE), recorded.room.phones, strict=False)
         ]
         following = [started(each.follows_the_session()) for each in (*reading, *recording)]
         await asyncio.gather(*(each.is_in.wait() for each in (*reading, *recording)))
         began = clock.now()
         await asyncio.gather(
             *(
-                _Mic(phone, link, rate, began, clock).records(heard)
-                for phone, link, heard in zip(recording, recorded.phones, sound.T, strict=True)
+                _Mic(phone, link, recorded.rate, began, clock).records(heard)
+                for phone, link, heard in zip(recording, recorded.room.phones, recorded.sound.T, strict=True)
             )
         )
         await session.caught_up()
         await reading[0].ends_the_session()
         await asyncio.gather(*following, running)
     shown = tuple(ShownIn(each.language, noting.captions(each.shown, session_began, began=began)) for each in reading)
-    return Played(room.stem, recorded.spoken, shown)
+    return Played(room.name, recorded.room.spoken, shown)
 
 
 @dataclass(frozen=True)
@@ -141,7 +137,7 @@ class _Mic:
 
     async def records(self, sound: npt.NDArray[np.int16]) -> None:
         step = round(_SENT_EVERY_SECONDS * self.rate)
-        for on in _while_on(sound, self.rate):
+        for on in _while_on(self.link.mic_off, samples=len(sound), rate=self.rate):
             await self._until(on.start)
             async with websockets.connect(self.phone.address + AUDIO_PATH) as audio:
                 tapped_at = (self.clock.now() - self.began).total_seconds()
@@ -157,11 +153,12 @@ class _Mic:
         await self.clock.sleep(max(0.0, place / self.rate + late - gone))
 
 
-def _while_on(sound: npt.NDArray[np.int16], rate: int) -> list[range]:
-    heard = np.flatnonzero(sound)
-    breaks = np.flatnonzero(np.diff(heard) > _OFF_FOR_SECONDS * rate)
-    firsts, lasts = [heard[0], *heard[breaks + 1]], [*heard[breaks], heard[-1]]
-    return [range(int(first), int(last)) for first, last in zip(firsts, lasts, strict=True)]
+def _while_on(mic_off: Sequence[MicOff], *, samples: int, rate: int) -> list[range]:
+    off = np.zeros(samples, dtype=bool)
+    for each in mic_off:
+        off[round(each.start * rate) : round(each.end * rate)] = True
+    turned = np.flatnonzero(np.diff(off, prepend=True, append=True)).tolist()
+    return [range(on_at, off_at) for on_at, off_at in itertools.batched(turned, 2)]
 
 
 class _Noting:
