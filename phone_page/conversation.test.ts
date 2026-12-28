@@ -26,6 +26,18 @@ describe("Showing Bubbles", () => {
     expect(feedOf(conversationOf(ended))).toEqual(["네"]);
   });
 
+  test("the words as heard show beneath a translation, and not beneath words said in my own language", () => {
+    const { page } = told(readyToRecord().page, [
+      { ...bubbleOf({ id: 0, voice: 1, caption: "좋은 아침입니다" }), heard: "good morning" },
+      bubbleOf({ id: 1, voice: 2, caption: "네" }),
+    ]);
+
+    expect(conversationOf(page).feed.map((item) => item.kind === "bubble" && item.bubble.beneath)).toEqual([
+      "good morning",
+      null,
+    ]);
+  });
+
   test("two Voices found to be one lose no word, and the name that changed is marked for a moment", () => {
     const two = told(readyToRecord().page, [
       bubbleOf({ id: 0, voice: 1, caption: "좋은" }),
