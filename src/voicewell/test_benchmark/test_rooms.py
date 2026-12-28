@@ -1,5 +1,6 @@
 import asyncio
 import os
+import re
 import subprocess
 from collections.abc import Callable, Coroutine, Mapping
 from dataclasses import dataclass
@@ -23,6 +24,9 @@ from voicewell.shared.tasks import started
 from voicewell.shared.wire import read_any_version
 
 A5000 = Card("NVIDIA RTX A5000", Decimal("0.30"), 24, "NVIDIA")
+A6000 = Card("NVIDIA RTX A6000", Decimal("0.90"), 48, "NVIDIA")
+L4 = Card("NVIDIA L4", Decimal("0.40"), 24, "NVIDIA")
+TIME_TO_WORK = timedelta(hours=1)
 
 TEA = """\
 phone | late | jitter | muted
@@ -60,8 +64,9 @@ class Bench:
         self.shelf = FakeHomeShelf(self.clock)
         self.runpod = FakeRunPod(self.clock, program=self._works)
         self.gpu: Callable[[Mapping[str, str]], Coroutine[object, object, None]] = self.runs_the_start_script
-        self.cuda_starts_on: frozenset[str] = frozenset({A_CARD.name, A5000.name})
-        self.job_fails_at = "nothing"
+        self.broken: tuple[Card, ...] = ()
+        self.play_goes = "true"
+        self.left_to_work = TIME_TO_WORK
         self.job: asyncio.Task[None] | None = None
 
     def script(self, text: str = TEA) -> Path:
@@ -91,9 +96,9 @@ class Bench:
         await self.gpu(settings)
 
     async def runs_the_start_script(self, settings: Mapping[str, str]) -> None:
-        self._starts(settings)
+        await self.clock.sleep(self._stays_after_working(settings))
 
-    def _starts(self, settings: Mapping[str, str]) -> None:
+    def _stays_after_working(self, settings: Mapping[str, str]) -> float:
         machine = self.folder / self.runpod.gpus[-1].id
         links = {name: link for name, link in settings.items() if name.endswith("_LINK")}
         shelf = {name: machine / name for name in links}
@@ -103,13 +108,13 @@ class Bench:
         for program, does in {
             "curl": '[[ $* != *file://* ]] || exec /usr/bin/curl "$@"',
             "uv": "",
-            "sleep": "exec /bin/sleep 0.1",
-            "timeout": 'shift; exec "$@"',
+            "sleep": 'echo "$1" > "$HOME/last sleep"; exec /bin/sleep 0.1',
+            "date": f'echo "$((ENDS_AT - {int(self.left_to_work.total_seconds())}))"',
+            "timeout": """exec perl -e 'alarm shift; exec @ARGV' "$@" """,
             "python3": f"""case "$*" in
-              *cuInit*) exit {int(self.runpod.gpus[-1].card.name not in self.cuda_starts_on)} ;;
-              *main*{self.job_fails_at}*) echo "CUDA out of memory"; exit 1 ;;
+              *cuInit*) exit {int(self.runpod.gpus[-1].card in self.broken)} ;;
               *"main() make given/tea.txt") mkdir -p "$ROOMS"; head -c 9 given/tea.txt > "$ROOMS/tea.flac"; echo '{{}}' > "$ROOMS/tea.json" ;;
-              *"main() play benchmark-data/rooms/tea.json") echo "$ANTHROPIC_API_KEY" > "$ROOMS/tea.played" ;;
+              *"main() play benchmark-data/rooms/tea.json") {self.play_goes}; echo "$ANTHROPIC_API_KEY" > "$ROOMS/tea.played" ;;
             esac""",
         }.items():
             (machine / program).write_text(f"#!/bin/bash\n{does}\n")
@@ -124,6 +129,7 @@ class Bench:
         for name in ("LOG_LINK", "BROKEN_GPU_LINK", "RESULTS_LINK"):
             if shelf[name].exists():
                 self.shelf.write_through(links[name], shelf[name].read_bytes())
+        return float((machine / "last sleep").read_text())
 
 
 @pytest.fixture
@@ -191,7 +197,7 @@ class TestRentingAGpu:
 
     def test_a_card_whose_cuda_is_broken_is_deleted_before_another_is_rented(self, bench: Bench) -> None:
         bench.runpod.offers(A_CARD, A5000)
-        bench.cuda_starts_on = frozenset({A5000.name})
+        bench.broken = (A_CARD,)
 
         bench.runs("make-on-gpu", bench.script())
 
@@ -205,7 +211,7 @@ class TestRentingAGpu:
     def test_when_playing_fails_the_room_made_is_still_brought_back_and_the_log_says_why(
         self, bench: Bench, capsys: pytest.CaptureFixture[str]
     ) -> None:
-        bench.job_fails_at = "play"
+        bench.play_goes = 'echo "CUDA out of memory"; exit 1'
 
         with pytest.raises(Stopped, match=r"tea\.played"):
             bench.runs("make-and-play-on-gpu", bench.script())
@@ -213,6 +219,42 @@ class TestRentingAGpu:
         assert (bench.rooms / "tea.flac").exists()
         assert "CUDA out of memory" in capsys.readouterr().out
         assert bench.runpod.still_rented == []
+
+    def test_a_gpu_whose_job_hangs_stops_it_in_time_to_hand_in_the_room_made(self, bench: Bench) -> None:
+        bench.play_goes = "exec /bin/sleep 30"
+        bench.left_to_work = timedelta(seconds=1)
+
+        with pytest.raises(Stopped, match=r"tea\.played"):
+            bench.runs("make-and-play-on-gpu", bench.script())
+
+        assert (bench.rooms / "tea.flac").exists()
+        assert bench.runpod.still_rented == []
+
+    def test_no_fourth_gpu_is_rented_once_cuda_starts_on_none_of_three_cards(self, bench: Bench) -> None:
+        bench.runpod.offers(A_CARD, A5000, L4, A6000)
+        bench.broken = (A_CARD, A5000, L4)
+
+        with pytest.raises(Stopped) as stopped:
+            bench.runs("make-on-gpu", bench.script())
+
+        assert [gpu.card for gpu in bench.runpod.gpus] == [A_CARD, A5000, L4]
+        assert all(card.name in str(stopped.value) for card in (A_CARD, A5000, L4))
+        assert bench.runpod.still_rented == []
+
+    def test_the_owner_is_told_the_most_a_gpu_can_cost_and_then_what_it_did(
+        self, bench: Bench, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        async def works_for_20_minutes(settings: Mapping[str, str]) -> None:
+            await bench.clock.sleep(20 * 60)
+            await bench.runs_the_start_script(settings)
+
+        bench.runpod.offers(A6000)
+        bench.gpu = works_for_20_minutes
+
+        bench.runs("make-on-gpu", bench.script())
+
+        said = capsys.readouterr().out
+        assert re.findall(r"\$\d+\.\d\d", said) == ["$0.90", "$0.39", "$0.30"]
 
     @pytest.mark.parametrize("trouble", ["hangs", "vanishes", "the owner stops it", "RunPod's answer is lost"])
     def test_the_gpu_is_deleted_whatever_goes_wrong(self, bench: Bench, trouble: str) -> None:
