@@ -38,11 +38,11 @@ At [claude.ai/code](https://claude.ai/code), in the environment `voicewell`, who
 | Network secret for | Where it is made | What it must allow |
 |---|---|---|
 | `api.runpod.io` | RunPod, as above | All |
-| `api.machines.dev` | Fly, under the app's Tokens | Deploy of this one app, for `scripts/desk` |
+| `api.machines.dev` | Fly, under the app's Tokens | Deploy of this one app, for `scripts/desk`. Made by `fly tokens create deploy`; its first word, `FlyV1`, goes in the secret's Prefix in place of `Bearer`, and the rest in its Token |
 
 | Environment variable | Where it is made | Why Claude must see it |
 |---|---|---|
 | `HAIKU_API_KEY` | Anthropic, as above, with a low spending limit | No network secret reaches Anthropic, and the cloud hides any `ANTHROPIC_API_KEY` |
-| `BENCHMARK_SHELF_KEY_ID`, `BENCHMARK_SHELF_SECRET` | Tigris, as Editor of the bucket `voicewell-benchmark`, and of no other | Each request is signed with them |
+| `BENCHMARK_SHELF_KEY_ID`, `BENCHMARK_SHELF_SECRET` | Tigris, as a read-write access key of the bucket `voicewell-benchmark`, and of no other | Each request is signed with them |
 
 The Mac holds no key.
