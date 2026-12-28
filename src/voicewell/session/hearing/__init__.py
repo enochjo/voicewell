@@ -161,6 +161,8 @@ class Hearing:
             for said in before.open:
                 if said not in self._that_count:
                     self._tell(TurnGone(self._number(said)))
+            for said in self._that_count.waiting:
+                self._end(said)
 
     @property
     def _open_on_the_ear(self) -> Sequence[Speech]:

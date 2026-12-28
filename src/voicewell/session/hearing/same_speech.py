@@ -12,6 +12,7 @@ _MOST_RECORDINGS = 3
 class TurnsThatCount:
     def __init__(self) -> None:
         self._counted: dict[TurnKey, Speech] = {}
+        self._waiting: dict[TurnKey, Speech] = {}
 
     def __contains__(self, said: Speech) -> bool:
         return said.turn in self._counted
@@ -20,7 +21,15 @@ class TurnsThatCount:
         counts = self.would_count(said, still_heard=still_heard)
         if counts:
             self._counted[said.turn] = said
+        waiting = self._waiting if counts else self._waiting | {said.turn: said}
+        self._waiting = {
+            turn: each for turn, each in waiting.items() if each not in self and not self._already_heard(each, ())
+        }
         return counts
+
+    @property
+    def waiting(self) -> tuple[Speech, ...]:
+        return tuple(self._waiting.values())
 
     def would_count(self, said: Speech, *, still_heard: Sequence[Speech]) -> bool:
         return said in self or not self._already_heard(said, still_heard)
