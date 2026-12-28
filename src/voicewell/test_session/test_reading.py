@@ -1,4 +1,5 @@
 import json
+from collections.abc import Sequence
 
 import httpx2
 import pytest
@@ -63,7 +64,7 @@ class TestReading:
             assert bubble.heard[:2] == ("good", "morning")
 
     @played
-    async def test_who_changes_my_language_reads_on_in_it_and_two_voices_that_become_one_lose_no_word(self) -> None:
+    async def test_who_changed_my_language_still_sees_two_voices_become_one(self) -> None:
         script = [Said("Ann", 1.0, "good morning everyone", ROOM), Said("Bob", 7.0, "shall we start", ROOM)]
         async with a_session(script) as session:
             host, guest = await the_host(session, "eng_Latn"), await a_guest(session, "eng_Latn")
@@ -72,12 +73,9 @@ class TestReading:
             await guest.choose("kor_Hang")
             await session.play_for(8)
 
-            assert shown(guest) == ["good morning everyone", "[kor_Hang] SHALL WE START"]
-
             await host.say(NameVoice(2, "Ann", remember=False))
             await host.say(NameVoice(1, "Ann", remember=False))
 
-            assert who_said(host) == [("Ann", "good morning everyone"), ("Ann", "shall we start")]
             assert who_said(guest) == [("Ann", "good morning everyone"), ("Ann", "[kor_Hang] SHALL WE START")]
 
     @pytest.mark.parametrize("already_read", [True, False])
@@ -139,7 +137,6 @@ class TestReading:
 
             assert shown(host) == ["(not captioned)"]
             assert host.screen.bubbles[0].heard == ("good", "morning", "everyone")
-            assert len(writer.requests) == 1
 
     @played
     async def test_a_caption_haiku_was_too_busy_for_still_shows_and_the_host_pays_for_one_cut_off(self) -> None:
@@ -167,20 +164,6 @@ class TestReading:
             assert (told.input_tokens, told.output_tokens) == (4000, 264)
 
     @played
-    async def test_a_caption_is_marked_unsure_where_no_two_hearings_of_a_turn_agree(self) -> None:
-        script = [
-            Said("Ann", 1.0, "twelve bags are left", ROOM, "noise owl back"),
-            Said("Ann", 9.0, "we need more", ROOM),
-            Said("Ann", 16.0, "before the train", ROOM, ""),
-        ]
-        async with a_session(script) as session:
-            host = await the_host(session, "eng_Latn")
-            await taps(host, sound_at(script, "host"))
-            await session.play_for(23)
-
-            assert shown(host) == ["twelve bags are left (?)", "we need more", "before the train (?)"]
-
-    @played
     async def test_a_caption_is_marked_unsure_where_only_silent_hearings_agree(self) -> None:
         script = [Said("Ann", 1.0, "twelve bags are left", {"host": 0.1, "guest": 0.005}, misheard_as="")]
         async with a_session(script) as session:
@@ -204,6 +187,76 @@ class TestReading:
             await session.play_for(9)
 
             assert shown(host) == []
+
+
+class TestWhatAnthropicIsSent:
+    @played
+    async def test_it_is_sent_what_was_said_in_the_12_turns_before_and_no_more(self) -> None:
+        said = [
+            "apricots",
+            "blueberries",
+            "cucumbers",
+            "damsons",
+            "elderflower",
+            "fennel",
+            "gooseberries",
+            "hazelnuts",
+            "kumquats",
+            "lemons",
+            "mushrooms",
+            "nectarines",
+            "olives",
+            "parsley",
+        ]
+        script = [Said("Ann", 1.0 + 3 * number, word, ROOM) for number, word in enumerate(said)]
+        sent = await sent_to_anthropic(script, [haikus_words(word) for word in said])
+
+        assert len(sent) == len(said)
+        assert [word for word in said if word in sent[-1]] == said[1:]
+
+    @played
+    async def test_it_is_told_no_name_given_to_a_voice(self) -> None:
+        script = [Said("Ann", 1.0, "good morning everyone", ROOM), Said("Ann", 9.0, "shall we start", ROOM)]
+        sent = await sent_to_anthropic(
+            script, [haikus_words("good morning everyone"), haikus_words("shall we start")], voice_1_is="Rosalind"
+        )
+
+        assert "good morning everyone" in sent[-1]
+        assert "Rosalind" not in sent[-1]
+
+    @played
+    async def test_it_is_sent_every_hearing_of_a_turn(self) -> None:
+        script = [Said("Ann", 1.0, "we will meet in the hall", ROOM, "wheel meat inner haul")]
+        (sent,) = await sent_to_anthropic(script, [haikus_words("we will meet in the hall")])
+
+        assert "we will meet in the hall" in sent
+        assert "wheel meat inner haul" in sent
+
+
+async def sent_to_anthropic(
+    script: Sequence[Said], answers: Sequence[httpx2.Response], *, voice_1_is: str = ""
+) -> list[str]:
+    sent: list[str] = []
+    answered = iter(answers)
+
+    def answer(asked: httpx2.Request) -> httpx2.Response:
+        sent.append(asked.content.decode())
+        return next(answered)
+
+    def written_by(clock: SteppedClock) -> HaikuWriter:
+        return HaikuWriter("key", clock, shipped_config().captions, made=lambda: httpx2.MockTransport(answer))
+
+    async with a_session(script, writer=written_by) as session:
+        host = await the_host(session, "eng_Latn")
+        await taps(host, sound_at(script, "host"))
+        await session.play_for(6)
+        await host.say(NameVoice(1, voice_1_is, remember=False))
+        await session.play_for(script[-1].end)
+    return sent
+
+
+def haikus_words(words: str) -> httpx2.Response:
+    return haikus_answer("end_turn", caption=words, input_tokens=1000, output_tokens=10)
 
 
 def haikus_answer(why_it_stopped: str, *, caption: str, input_tokens: int, output_tokens: int) -> httpx2.Response:

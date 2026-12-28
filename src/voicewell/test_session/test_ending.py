@@ -2,9 +2,7 @@ from voicewell.session.hearing.listener.fake import FakeListener, Said, sound_at
 from voicewell.session.phones.captions.writer.fake import FakeWriter
 from voicewell.session.phones.messages import EndSession, NameVoice, SessionEnded
 from voicewell.shared.clock.fake import SteppedClock
-from voicewell.shared.desk_link import (
-    Orders,
-)
+from voicewell.shared.desk_link import Orders
 from voicewell.shared.desk_link.fake import FakeFrontDesk
 from voicewell.test_session.playing import (
     MINUTE,
@@ -22,35 +20,39 @@ from voicewell.test_session.playing import (
 )
 
 READ_FOR_TWO_LANGUAGES_TOKENS = 1200
+TWO_TURNS_READ_IN_TWO_LANGUAGES_TOKENS = 2400
 
 
 class TestEnding:
     @played
-    async def test_the_host_alone_ends_it_for_everyone_and_the_last_name_and_the_bill_reach_a_front_desk_that_was_away(
-        self,
-    ) -> None:
-        script = [Said("Ann", 1.0, "good morning everyone.", ROOM)]
+    async def test_the_host_alone_ends_it_for_everyone(self) -> None:
         front_desk = FakeFrontDesk()
-        async with a_session(script, front_desk=front_desk) as session:
-            host, guest = await the_host(session, "eng_Latn"), await a_guest(session, "kor_Hang")
-            await taps(host, sound_at(script, "host"))
-            await session.play_for(9)
+        async with a_session(front_desk=front_desk) as session:
+            host, guest = await the_host(session), await a_guest(session)
             await guest.say(EndSession())
             await session.play_for(1)
 
             assert not has_ended_on(host)
 
             front_desk.reachable = False
-            await host.say(NameVoice(1, "Ann", remember=True))
             await host.say(EndSession())
-
-            assert has_ended_on(host)
-            assert has_ended_on(guest)
-
             late = await a_guest(session, name="third")
 
-            assert has_ended_on(late)
+            for phone in (host, guest, late):
+                assert has_ended_on(phone)
 
+    @played
+    async def test_the_last_name_and_the_bill_reach_a_front_desk_that_was_away_as_it_ended(self) -> None:
+        script = [Said("Ann", 1.0, "good morning everyone.", ROOM)]
+        front_desk = FakeFrontDesk()
+        async with a_session(script, front_desk=front_desk) as session:
+            host = await the_host(session, "eng_Latn")
+            await a_guest(session, "kor_Hang")
+            await taps(host, sound_at(script, "host"))
+            await session.play_for(9)
+            front_desk.reachable = False
+            await host.say(NameVoice(1, "Ann", remember=True))
+            await host.say(EndSession())
             await session.play_for(MINUTE)
 
             assert not session.over
@@ -103,11 +105,11 @@ class TestEnding:
             desk.fails_to_keep_voices = True
             await host.say(NameVoice(1, "Ann", remember=True))
             await host.say(EndSession())
-            paid_for = len(writer.requests)
             await session.play_for(MINUTE)
 
             assert not session.over
-            assert len(writer.requests) == paid_for
+            assert desk.calls[-1].haiku.input_tokens == TWO_TURNS_READ_IN_TWO_LANGUAGES_TOKENS
+            assert writer.used.input_tokens == TWO_TURNS_READ_IN_TWO_LANGUAGES_TOKENS
             for phone in (host, guest):
                 assert isinstance(phone.received[-1].message, SessionEnded)
 

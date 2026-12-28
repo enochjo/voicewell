@@ -3,22 +3,26 @@ from collections.abc import Sequence
 import pytest
 
 from voicewell.session.hearing.listener.fake import Said, sound_at
-from voicewell.session.phones.captions.writer.fake import FakeWriter
 from voicewell.session.phones.messages import HostsCredits
-from voicewell.shared.clock.fake import SteppedClock
 from voicewell.shared.desk_link import Orders
 from voicewell.shared.desk_link.fake import FakeFrontDesk
 from voicewell.test_session.played_table import IN_STEP, NotLetIn, Table
 from voicewell.test_session.playing import ROOM, a_guest, a_session, played, shown, taps, the_host, told
 
+FOUR_ENGLISH_AND_THREE_KOREAN_CAPTIONS_TOKENS = 4200
+
 
 class TestGettingBackIn:
     @played
-    async def test_a_key_lets_a_phone_in_again_and_again_and_any_other_key_never(self) -> None:
-        front_desk = FakeFrontDesk()
-        async with a_session(front_desk=front_desk) as session:
+    async def test_a_key_of_another_session_lets_no_phone_in(self) -> None:
+        async with a_session() as session:
             with pytest.raises(NotLetIn):
                 await session.arrive("stranger", key="a key of another session", simulated=IN_STEP)
+
+    @played
+    async def test_the_host_alone_is_told_when_credits_run_low_and_again_on_coming_back(self) -> None:
+        front_desk = FakeFrontDesk()
+        async with a_session(front_desk=front_desk) as session:
             host, guest = await the_host(session), await a_guest(session)
             await host.leave()
             front_desk.orders = Orders(credits_low=True, end=False)
@@ -56,8 +60,8 @@ class TestGettingBackIn:
             Said("Ann", 75.0, "nobody reads this.", ROOM),
             Said("Ann", 95.0, "welcome back.", ROOM),
         ]
-        writer = FakeWriter(SteppedClock(), 0)
-        async with a_session(script, writer=lambda _clock: writer) as session:
+        front_desk = FakeFrontDesk()
+        async with a_session(script, front_desk=front_desk) as session:
             await a_reader_of_korean_leaves(session, script)
             await session.play_for(86)
             back = await a_guest(session, "kor_Hang", name="guest again")
@@ -67,11 +71,10 @@ class TestGettingBackIn:
             await session.play_for(12)
 
             assert shown(back)[2:] == ["[kor_Hang] WELCOME BACK."]
-            assert [request.hearings[-1] for request in writer.requests if request.language == "kor_Hang"] == [
-                "good morning everyone.",
-                "we begin.",
-                "welcome back.",
-            ]
+
+            await session.play_for(10)
+
+            assert front_desk.heard[-1].haiku.input_tokens == FOUR_ENGLISH_AND_THREE_KOREAN_CAPTIONS_TOKENS
 
 
 async def a_reader_of_korean_leaves(session: Table, script: Sequence[Said]) -> None:

@@ -13,14 +13,12 @@ class FakeWriter:
     def __init__(self, clock: Clock, delay: float, *, model: str = "the fake") -> None:
         self._waits: Callable[[], Awaitable[object]] = lambda: clock.sleep(delay)
         self.fails = False
-        self.requests: list[ToWrite] = []
         self.used = HaikuUse(model, 0, 0)
 
     def answers_after(self, waits: Callable[[], Awaitable[object]]) -> None:
         self._waits = waits
 
     async def write(self, request: ToWrite) -> Written | None:
-        self.requests.append(request)
         await asyncio.sleep(0)
         await self._waits()
         if self.fails:
