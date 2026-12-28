@@ -26,19 +26,22 @@ class Line:
 @dataclass(frozen=True)
 class Script:
     name: str
+    text: str
     phones: tuple[RoomPhone, ...]
     people: tuple[Person, ...]
     lines: tuple[Line, ...]
 
 
 def read_script(path: Path) -> Script:
+    text = path.read_text(encoding="utf-8")
     try:
-        phones, people, lines = (_rows(table) for table in path.read_text(encoding="utf-8").strip().split("\n\n"))
+        phones, people, lines = (_rows(table) for table in text.strip().split("\n\n"))
         numbers = [row["phone"] for row in phones]
         by_name = {row["person"]: _person(row, numbers) for row in people}
         _refuse_a_shared_recording(tuple(by_name.values()))
         return Script(
             path.stem,
+            text,
             tuple(_phone(row) for row in phones),
             tuple(by_name.values()),
             tuple(Line(float(row["after"]), by_name[row["person"]], row["says"]) for row in lines),

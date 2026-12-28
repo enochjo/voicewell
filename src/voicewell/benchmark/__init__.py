@@ -10,6 +10,7 @@ from voicewell.shared.wire import read_any_version, written
 __all__ = [
     "EVERY_FACT",
     "GIST",
+    "NEITHER",
     "ROOMS",
     "Caption",
     "Line",
@@ -26,7 +27,7 @@ __all__ = [
 ]
 
 ROOMS = Path("benchmark-data/rooms")
-GIST, EVERY_FACT = 1, 2
+NEITHER, GIST, EVERY_FACT = 0, 1, 2
 
 
 class Stopped(Exception):

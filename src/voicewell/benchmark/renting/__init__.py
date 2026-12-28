@@ -6,7 +6,8 @@ from datetime import datetime, timedelta
 from pathlib import Path, PurePath
 
 from voicewell.benchmark import ROOMS, Stopped, StoredRoom
-from voicewell.gpus import ENDS_ITSELF_AFTER, GpuJob, Gpus, GpuState, NoGpu, RentedGpu, packed_code
+from voicewell.benchmark.rooms.script import Script
+from voicewell.gpus import ENDS_ITSELF_AFTER, Card, GpuJob, Gpus, GpuState, NoGpu, RentedGpu, packed_code
 from voicewell.shared.clock import Clock
 from voicewell.shared.home_shelf import HomeShelf
 
@@ -43,7 +44,7 @@ class _Errand:
     asks_haiku: bool
 
 
-async def run_on_a_gpu(renting: Renting, folder: Path, *, makes: Sequence[Path], plays: Sequence[Path]) -> None:
+async def run_on_a_gpu(renting: Renting, folder: Path, *, makes: Sequence[Script], plays: Sequence[StoredRoom]) -> None:
     errand = _errand(makes=makes, plays=plays)
     if already := [
         gpu.name
@@ -60,22 +61,23 @@ async def run_on_a_gpu(renting: Renting, folder: Path, *, makes: Sequence[Path],
     broken: list[str] = []
     while len(broken) < _CARDS_TRIED:
         rental = _Rental(errand, renting, folder, name=name, number=len(broken) + 1)
-        if (card := await rental.broken_card(leaving_out=broken)) is None:
+        if (card := await rental.broken_card(known=broken)) is None:
             return
         print(f"The {card}'s CUDA doesn't start, so another Card is tried.", flush=True)
         broken.append(card)
     raise Stopped(f"CUDA started on none of {', '.join(broken)}. Try again in a while.")
 
 
-def _errand(*, makes: Sequence[Path], plays: Sequence[Path]) -> _Errand:
-    scripts = {f"given/{script.name}": script.read_bytes() for script in makes}
-    made_before = [] if makes else [file for room in plays for file in StoredRoom(room).recording]
-    jobs = {"make": list(scripts), "play": [str(ROOMS / room.stem) for room in plays]}
-    recordings = {file.name for script in makes for file in StoredRoom(script).recording}
+def _errand(*, makes: Sequence[Script], plays: Sequence[StoredRoom]) -> _Errand:
+    scripts = {f"given/{script.name}.txt": script.text.encode() for script in makes}
+    made = {script.name for script in makes}
+    made_before = [file for room in plays if room.name not in made for file in room.recording]
+    jobs = {"make": list(scripts), "play": [str(ROOMS / room.name) for room in plays]}
+    recordings = {file.name for name in made for file in StoredRoom(ROOMS / name).recording}
     return _Errand(
         given=scripts | {str(ROOMS / file.name): file.read_bytes() for file in made_before},
         jobs="\n".join("\t".join([job, *files]) for job, files in jobs.items() if files),
-        brings=frozenset(recordings | {StoredRoom(room).played_file.name for room in plays}),
+        brings=frozenset(recordings | {room.played_file.name for room in plays}),
         works_for=_SET_UP_WITHIN + _EACH_ROOM_WITHIN * (len(makes) + len(plays)),
         asks_haiku=bool(plays),
     )
@@ -91,12 +93,14 @@ class _Rental:
         self._name = f"{_OURS}{name}-{number}"
         self._ends_at = renting.clock.now() + min(errand.works_for, ENDS_ITSELF_AFTER)
 
-    async def broken_card(self, *, leaving_out: Collection[str]) -> str | None:
+    async def broken_card(self, *, known: Collection[str]) -> str | None:
+        def why_not(card: Card) -> str | None:
+            broken = f"CUDA doesn't start on the {card.name}, and no other Card is free. Try again in a while."
+            return broken if card.name in known else None
+
         rental: RentedGpu | NoGpu = NoGpu(None)
         try:
-            rental = await self._renting.gpus.rent(
-                GpuJob(self._name, _START_SCRIPT, self._settings()), lambda _card: None, leaving_out=leaving_out
-            )
+            rental = await self._renting.gpus.rent(GpuJob(self._name, _START_SCRIPT, self._settings()), why_not)
             if isinstance(rental, NoGpu):
                 raise Stopped(rental.why or "RunPod didn't say whether it rented a GPU. Try again in a while.")
             minutes = (self._ends_at - rental.rented_at) // timedelta(minutes=1)

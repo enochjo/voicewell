@@ -144,10 +144,7 @@ def test_a_breach_is_refused_where_it_is_planted(run: _Run, path: str) -> None:
     assert any(says in line for line in said), said
 
 
-@pytest.mark.parametrize(
-    "contract",
-    ["A session knows nothing of GPUs being rented", "Only an adapter or the faked Voicewell runs a command or opens"],
-)
+@pytest.mark.parametrize("contract", ["A session knows nothing of GPUs being rented", "Only an adapter"])
 def test_an_import_across_programs_is_refused(run: _Run, contract: str) -> None:
     assert re.search(rf"^lint-imports: {contract}.* BROKEN$", run.said, re.MULTILINE)
 
