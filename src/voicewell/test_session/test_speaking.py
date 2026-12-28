@@ -24,10 +24,15 @@ from voicewell.test_session.playing import (
 )
 
 SOUND_KEPT_WHILE_NOBODY_TALKS_BYTES = 2_000_000
+TEN_SECONDS_OF_SPEECH_BYTES = 320_000
 
 
 def muted(_first: int, moments: npt.NDArray[np.float64]) -> npt.NDArray[np.int16]:
     return np.zeros(len(moments), dtype=np.int16)
+
+
+def humming(_first: int, moments: npt.NDArray[np.float64]) -> npt.NDArray[np.int16]:
+    return (3000 * np.sin(2 * np.pi * 200 * moments)).astype(np.int16)
 
 
 class TestSpeaking:
@@ -133,7 +138,7 @@ class TestSpeaking:
         ],
     )
     @played
-    async def test_who_talks_over_another_leaves_both_with_a_caption(
+    async def test_who_talks_over_another_leaves_all_each_said_captioned_under_a_voice_of_their_own(
         self, ann_heard_by: Mapping[str, float], bobs: Said
     ) -> None:
         script = [Said("Ann", 1.0, "we will meet in the hall", ann_heard_by), bobs]
@@ -141,8 +146,41 @@ class TestSpeaking:
             two = await heard_by_two(session, script)
             await session.play_for(12)
 
-            assert len(two.host.screen.bubbles) == len({"Ann", "Bob"})
-            assert not any(bubble.speaking for bubble in two.host.screen.bubbles)
+            anns, bobs_own = two.host.screen.bubbles
+            assert anns.voice != bobs_own.voice
+            assert not any(bubble.speaking or bubble.not_captioned for bubble in (anns, bobs_own))
+            assert {"we", "will", "meet", "in", "the", "hall"} <= set(anns.final)
+            assert set(bobs.words.split()) <= set(bobs_own.final)
+
+    @played
+    async def test_who_talks_on_without_a_pause_is_read_after_14_seconds_and_the_rest_in_a_second_bubble(self) -> None:
+        first_14_seconds = (
+            "last summer we drove all the way down to the coast with two dogs and a tent "
+            "that nobody had ever put up before we finally got there"
+        )
+        the_rest = "then it rained for three days so we slept in the car"
+        script = [Said("Ann", 1.0, f"{first_14_seconds} {the_rest}", ROOM)]
+        async with a_session(script) as session:
+            host = await the_host(session)
+            await taps(host, sound_at(script, "host"))
+            await session.play_for(18)
+
+            assert shown(host) == [first_14_seconds, "…"]
+
+            await session.play_for(9)
+
+            assert shown(host) == [first_14_seconds, the_rest]
+
+    @played
+    async def test_who_carries_on_9_seconds_after_they_began_leaves_the_caption_already_read_as_it_is(self) -> None:
+        long = "we could start with the hall and then move every chair before lunch because rain is coming"
+        script = [Said("Ann", 1.0, long, ROOM), Said("Ann", 10.3, "in from the sea", ROOM)]
+        async with a_session(script) as session:
+            host = await the_host(session)
+            await taps(host, sound_at(script, "host"))
+            await session.play_for(16)
+
+            assert shown(host) == [long, "in from the sea"]
 
     @pytest.mark.parametrize("phones", [["host"], ["host", "guest"]])
     @pytest.mark.parametrize(("replies_at", "goes_on_at"), [(4.3, 5.0), (4.0, 4.5)])
@@ -415,8 +453,14 @@ class TestSpeaking:
             assert shown(host) == ["good morning everyone", "shall we start"]
 
     @played
-    async def test_little_sound_is_held_while_nobody_talks_and_none_once_a_recording_has_ended(self) -> None:
-        async with a_session() as session:
+    async def test_little_sound_is_held_while_nobody_talks_none_once_a_recording_has_ended_and_more_as_someone_talks(
+        self,
+    ) -> None:
+        words = (
+            "last summer we drove all the way down to the coast with two dogs and a tent that nobody had put up before"
+        )
+        talks_at = 3 * (MINUTE + 1) + 1
+        async with a_session([Said("Ann", talks_at, words, 0.1)]) as session:
             host = await the_host(session)
             before = sound_held()
             for _tap in range(3):
@@ -429,6 +473,11 @@ class TestSpeaking:
                 await session.play_for(1)
 
             assert sound_held() <= before
+
+            await taps(host, humming)
+            await session.play_for(11)
+
+            assert sound_held() - before >= TEN_SECONDS_OF_SPEECH_BYTES
 
 
 def sound_held() -> int:
