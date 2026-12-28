@@ -142,7 +142,7 @@ describe("Joining with the mic or without", () => {
     for (const [language, { page }] of Object.entries(both)) {
       const reads = told(page, [
         languagesTold([language], { change: "joined", language, yours: true }),
-        bubbleOf({ id: 1, voice: 1, final: ["좋은"] }),
+        bubbleOf({ id: 1, voice: 1, caption: "좋은" }),
       ]).page;
       const out = pageAfter(reads, { kind: "menu_pulled", out: true }).page;
       const asked = pageAfter(out, { kind: "mic_tapped" });
@@ -183,8 +183,8 @@ describe("Coming late or again", () => {
   test("a Guest who joins late sees all that was said before at once", () => {
     const sending = told(readyToRecord().page, [
       languagesTold(["eng_Latn"], { change: "joined", language: null, yours: true }),
-      bubbleOf({ id: 1, voice: 1, final: ["좋은"] }),
-      bubbleOf({ id: 2, voice: 2, final: ["아침"] }),
+      bubbleOf({ id: 1, voice: 1, caption: "좋은" }),
+      bubbleOf({ id: 2, voice: 2, caption: "아침" }),
     ]).page;
     const here = told(sending, [
       languagesTold(["eng_Latn", "kor_Hang"], { change: "joined", language: "kor_Hang", yours: true }),
@@ -198,7 +198,7 @@ describe("Coming late or again", () => {
 describe("Losing the connection", () => {
   test("a page whose connection drops says so and gets back in by itself, needing a tap only for the mic", () => {
     const korean = languagesTold(["kor_Hang"], { change: "joined", language: "kor_Hang", yours: true });
-    const shown = told(guestRecording(), [bubbleOf({ id: 1, voice: 1, final: ["좋은"] }), korean]).page;
+    const shown = told(guestRecording(), [bubbleOf({ id: 1, voice: 1, caption: "좋은" }), korean]).page;
 
     const away = dropped(shown);
     const notYet = progressed(away.page, settingUpFor("setting_up", { expected: 180, elapsed: 200 }));
@@ -206,8 +206,8 @@ describe("Losing the connection", () => {
     const again = progressed(dropped(sentIn.page).page, guestsWayIn);
     const inAgain = told(again.page, [letInAgain]);
     const back = told(inAgain.page, [
-      bubbleOf({ id: 1, voice: 1, final: ["좋은", "아침"] }),
-      bubbleOf({ id: 2, voice: 2, final: ["안녕"] }),
+      bubbleOf({ id: 1, voice: 1, caption: "좋은 아침" }),
+      bubbleOf({ id: 2, voice: 2, caption: "안녕" }),
       korean,
     ]).page;
 

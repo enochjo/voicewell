@@ -57,8 +57,8 @@ class LetIn:
 class Bubble:
     id: int
     voice: int | None
-    final: tuple[str, ...]
-    heard: tuple[str, ...]
+    caption: str
+    heard: str
     speaking: bool
     not_captioned: bool
 

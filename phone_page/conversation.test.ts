@@ -16,10 +16,10 @@ import {
 describe("Showing Bubbles", () => {
   test("a Bubble sent again is replaced in place, and goes when it ends", () => {
     const two = told(readyToRecord().page, [
-      bubbleOf({ id: 0, voice: null, final: ["좋은"] }),
-      bubbleOf({ id: 1, voice: 2, final: ["네"] }),
+      bubbleOf({ id: 0, voice: null, caption: "좋은" }),
+      bubbleOf({ id: 1, voice: 2, caption: "네" }),
     ]).page;
-    const grown = told(two, [bubbleOf({ id: 0, voice: 1, final: ["좋은", "아침입니다"] })]).page;
+    const grown = told(two, [bubbleOf({ id: 0, voice: 1, caption: "좋은 아침입니다" })]).page;
     const ended = told(grown, [{ kind: "bubble_gone", id: 0 }]).page;
 
     expect(feedOf(conversationOf(grown))).toEqual(["좋은 아침입니다", "네"]);
@@ -28,8 +28,8 @@ describe("Showing Bubbles", () => {
 
   test("two Voices found to be one lose no word, and the name that changed is marked for a moment", () => {
     const two = told(readyToRecord().page, [
-      bubbleOf({ id: 0, voice: 1, final: ["좋은"] }),
-      bubbleOf({ id: 1, voice: 2, final: ["아침"] }),
+      bubbleOf({ id: 0, voice: 1, caption: "좋은" }),
+      bubbleOf({ id: 1, voice: 2, caption: "아침" }),
     ]).page;
     const joined = told(two, [{ kind: "voice_joined", voice: 2, into: 1 }]);
     const later = joined.effects.flatMap((effect) => (effect.kind === "later" ? [effect.happening] : []));
@@ -77,8 +77,8 @@ describe("Showing Bubbles", () => {
 
   test("a Bubble that got no caption says so, and no other does", () => {
     const { page } = told(readyToRecord().page, [
-      { ...bubbleOf({ id: 0, voice: 1, final: ["bonjour"] }), not_captioned: true },
-      bubbleOf({ id: 1, voice: 1, final: ["안녕하세요"] }),
+      { ...bubbleOf({ id: 0, voice: 1, caption: "bonjour" }), not_captioned: true },
+      bubbleOf({ id: 1, voice: 1, caption: "안녕하세요" }),
     ]);
 
     const feed = conversationOf(page).feed;
@@ -89,8 +89,8 @@ describe("Showing Bubbles", () => {
 describe("Naming a voice", () => {
   const showingVoice2 = () =>
     told(readyToRecord().page, [
-      bubbleOf({ id: 4, voice: 2, final: ["네", "좋아요"] }),
-      bubbleOf({ id: 5, voice: null, final: ["음"] }),
+      bubbleOf({ id: 4, voice: 2, caption: "네 좋아요" }),
+      bubbleOf({ id: 5, voice: null, caption: "음" }),
     ]).page;
   const naming = () => pageAfter(showingVoice2(), { kind: "circle_tapped", bubble: 4 }).page;
   function cardOn(page: PageHeld) {

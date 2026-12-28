@@ -26,8 +26,7 @@ export const conversationHandlers: Handlers<ConversationHappening> = {
       if (bubble === undefined) {
         return {};
       }
-      const words = bubble.final.length > 0 ? bubble.final : bubble.heard;
-      return { naming: { bubble: id, said: words.join(" "), remember: false } };
+      return { naming: { bubble: id, said: bubble.caption || bubble.heard, remember: false } };
     }),
   remember_tapped: (place) =>
     changed(place, ({ naming }) => (naming === null ? {} : { naming: { ...naming, remember: !naming.remember } })),
@@ -204,13 +203,13 @@ function noteShown({ id, text }: Note): FeedEntry {
 }
 
 function bubbleShown({ names, justCorrected }: ConversationPart, bubble: Bubble): BubbleShown {
-  const { id, voice, final, heard } = bubble;
+  const { id, voice, caption, heard } = bubble;
   return {
     id,
     voice: voice === null ? null : voiceShown(names.get(voice), voice, justCorrected.has(id)),
-    caption: final.join(" "),
+    caption,
     cue: bubble.speaking ? "• • •" : null,
-    beneath: heard.length === 0 ? null : heard.join(" "),
+    beneath: heard === "" ? null : heard,
     notCaptioned: bubble.not_captioned ? "These are the words as heard." : null,
   };
 }

@@ -107,7 +107,7 @@ class InSession:
 
     @property
     def bubbles(self) -> tuple[str, ...]:
-        return tuple(" ".join(bubble.final) for bubble in self._bubbles.values())
+        return tuple(bubble.caption for bubble in self._bubbles.values())
 
     async def says(self, message: FromPhone) -> None:
         await self._connection.send(written(message))

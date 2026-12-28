@@ -56,7 +56,7 @@ class TestTheProgramOnItsGpu:
             await asyncio.wait_for(first.wait_closed(), 10)
 
             for phone in (host, guest):
-                assert await asyncio.wait_for(first_words(phone.text), 30) == ("shall", "we", "start")
+                assert await asyncio.wait_for(first_words(phone.text), 30) == "shall we start"
 
             await host.text.send(written(EndSession()))
             for phone in (host, guest):
@@ -146,7 +146,7 @@ async def until_told[Told: ToPhone](text: websockets.ClientConnection, kind: typ
             return message
 
 
-async def first_words(text: websockets.ClientConnection) -> tuple[str, ...]:
-    while not (bubble := await until_told(text, Bubble)).final:
+async def first_words(text: websockets.ClientConnection) -> str:
+    while not (bubble := await until_told(text, Bubble)).caption:
         pass
-    return bubble.final
+    return bubble.caption

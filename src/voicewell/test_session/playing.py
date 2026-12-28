@@ -91,7 +91,7 @@ def shown(phone: Phone) -> list[str]:
     return [
         " ".join(
             [
-                *bubble.final,
+                *([bubble.caption] if bubble.caption else []),
                 *(["…"] if bubble.speaking else []),
                 *(["(not captioned)"] if bubble.not_captioned else []),
             ]

@@ -182,8 +182,8 @@ export function conversationOf(page: PageHeld): ConversationShown {
   return conversation;
 }
 
-export function bubbleOf({ id, voice, final }: Pick<Bubble, "id" | "voice" | "final">) {
-  return { kind: "bubble", id, voice, final, heard: [], speaking: false, not_captioned: false };
+export function bubbleOf({ id, voice, caption }: Pick<Bubble, "id" | "voice" | "caption">) {
+  return { kind: "bubble", id, voice, caption, heard: "", speaking: false, not_captioned: false };
 }
 
 function afterAll(page: PageHeld, happenings: readonly Happening[]): PageStep {

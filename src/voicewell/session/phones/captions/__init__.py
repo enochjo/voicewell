@@ -14,7 +14,7 @@ from voicewell.shared.tasks import first_done, started
 
 __all__ = ["Captions", "OpenTurn", "SettledTurn", "Show", "Turn"]
 
-_NOT_SURE = "(?)"
+_NOT_SURE = " (?)"
 
 type Show = Callable[[str, Bubble | BubbleGone], None]
 
@@ -145,8 +145,8 @@ class Captions:
                 language,
                 replace(
                     shown,
-                    final=(*written.caption.split(), *self._doubt(turn)),
-                    heard=() if as_heard else tuple(heard.split()),
+                    caption=written.caption + self._doubt(turn),
+                    heard="" if as_heard else heard,
                     speaking=not settled,
                     not_captioned=False,
                 ),
@@ -155,10 +155,10 @@ class Captions:
             del its.bubbles[turn.id]
             self._show(language, BubbleGone(turn.id))
 
-    def _doubt(self, turn: SettledTurn) -> tuple[str, ...]:
+    def _doubt(self, turn: SettledTurn) -> str:
         with_words = [hearing for hearing in turn.hearings if hearing]
         agree = (_alike(one, hearing=other) for one, other in itertools.combinations(with_words, 2))
-        return () if max(agree, default=0.0) >= self._entries.sure_likeness else (_NOT_SURE,)
+        return "" if max(agree, default=0.0) >= self._entries.sure_likeness else _NOT_SURE
 
     def _put(self, language: str, bubble: Bubble) -> None:
         self._in[language].bubbles[bubble.id] = bubble
@@ -172,9 +172,8 @@ class _InALanguage:
 
 
 def _on_its_way(turn: Turn, shown: Bubble | None) -> Bubble:
-    heard = tuple(turn.words.split())
-    written = () if shown is None else shown.final
-    return Bubble(turn.id, turn.voice, written, heard, speaking=True, not_captioned=False)
+    written = "" if shown is None else shown.caption
+    return Bubble(turn.id, turn.voice, written, turn.words, speaking=True, not_captioned=False)
 
 
 def _not_written(bubble: Bubble) -> Bubble:

@@ -47,8 +47,8 @@ export interface Bubble {
   readonly kind: "bubble";
   readonly id: number;
   readonly voice: number | null;
-  readonly final: readonly string[];
-  readonly heard: readonly string[];
+  readonly caption: string;
+  readonly heard: string;
   readonly speaking: boolean;
   readonly not_captioned: boolean;
 }
@@ -96,7 +96,7 @@ export interface SessionEnded {
 
 const records: Records = {
   let_in: {"audio_key": "text"},
-  bubble: {"id": "whole number", "voice": {"orNone": "whole number"}, "final": {"list": "text"}, "heard": {"list": "text"}, "speaking": "yes or no", "not_captioned": "yes or no"},
+  bubble: {"id": "whole number", "voice": {"orNone": "whole number"}, "caption": "text", "heard": "text", "speaking": "yes or no", "not_captioned": "yes or no"},
   bubble_gone: {"id": "whole number"},
   voice_joined: {"voice": "whole number", "into": "whole number"},
   voice_named: {"voice": "whole number", "name": "text"},

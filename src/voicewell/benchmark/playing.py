@@ -127,7 +127,7 @@ class _Phone:
         before = dict(self._bubbles)
         follow_bubbles(self._bubbles, message)
         for bubble in self._bubbles.values():
-            if bubble.id not in before or before[bubble.id].final != bubble.final:
+            if bubble.id not in before or before[bubble.id].caption != bubble.caption:
                 self._written_at[bubble.id] = self._clock.now()
 
 
@@ -197,7 +197,7 @@ class _Noting:
             captions.append(
                 Caption(
                     shown.bubble.voice or 0,
-                    " ".join(shown.bubble.final),
+                    shown.bubble.caption,
                     (*heard.other_hearings, heard.words),
                     start,
                     start + len(stretch.samples) / RATE,

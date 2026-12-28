@@ -47,8 +47,8 @@ class TestReading:
                 "안녕하세요 시작할까요",
                 "[kor_Hang] សួស្តី អ្នក ទាំងអស់គ្នា",
             ]
-            assert guest.screen.bubbles[0].heard == ("good", "morning", "everyone")
-            assert guest.screen.bubbles[1].heard == ()
+            assert guest.screen.bubbles[0].heard == "good morning everyone"
+            assert not guest.screen.bubbles[1].heard
 
     @played
     async def test_words_show_as_they_are_said_before_any_caption(self) -> None:
@@ -60,7 +60,7 @@ class TestReading:
 
             (bubble,) = host.screen.bubbles
             assert bubble.speaking
-            assert bubble.heard[:2] == ("good", "morning")
+            assert bubble.heard.startswith("good morning")
 
     @played
     async def test_who_changes_my_language_reads_on_in_it_and_two_voices_that_become_one_lose_no_word(self) -> None:
@@ -138,7 +138,7 @@ class TestReading:
             await session.play_for(MINUTE)
 
             assert shown(host) == ["(not captioned)"]
-            assert host.screen.bubbles[0].heard == ("good", "morning", "everyone")
+            assert host.screen.bubbles[0].heard == "good morning everyone"
             assert len(writer.requests) == 1
 
     @played
