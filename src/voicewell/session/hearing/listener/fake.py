@@ -30,6 +30,7 @@ class Said:
     heard_by: Mapping[str, float] | float
     misheard_as: str | None = None
     unlike_themselves: float = 0.0
+    unlike_everyone: bool = False
 
     @property
     def end(self) -> float:
@@ -137,18 +138,19 @@ class FakeListener:
         return chances
 
     def _voiceprint(self, stretch: Stretch) -> tuple[float, ...]:
-        talked: dict[tuple[str, float], float] = {}
+        talked: dict[tuple[str, float, bool], float] = {}
         phone = self._heard_as(stretch.recording)
         for said in self._lines(stretch.recording):
             for piece in stretch.alone:
                 within = piece.within(said.at, to=said.end).seconds
-                sounds = said.speaker, said.unlike_themselves
+                sounds = said.speaker, said.unlike_themselves, said.unlike_everyone
                 talked[sounds] = talked.get(sounds, 0.0) + within * said.loudness(phone)
-        speaker, unlike = max(talked, key=talked.__getitem__)
+        speaker, unlike, unlike_everyone = max(talked, key=talked.__getitem__)
         usual, other = _way(speaker, _PERSON_SHARE), _way(f"{speaker} unlike themselves", _PERSON_SHARE)
         person = math.sqrt(1 - unlike) * usual + math.sqrt(unlike) * other
         own = f"{phone} {speaker} {stretch.whole.starts_at} {stretch.whole.seconds}"
-        return (math.sqrt(_EVERYONE_SHARE), *torch.cat([person, _way(own, _STRETCH_SHARE)]).tolist())
+        everyone = -math.sqrt(_EVERYONE_SHARE) if unlike_everyone else math.sqrt(_EVERYONE_SHARE)
+        return (everyone, *torch.cat([person, _way(own, _STRETCH_SHARE)]).tolist())
 
     def _words(self, stretch: Stretch) -> str:
         words = [

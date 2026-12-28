@@ -1,9 +1,4 @@
-from collections.abc import Sequence
-from dataclasses import replace
-from typing import override
-
-from voicewell.session.hearing.listener import EndedTurn, Heard
-from voicewell.session.hearing.listener.fake import FakeListener, Said, sound_at
+from voicewell.session.hearing.listener.fake import Said, sound_at
 from voicewell.test_session.playing import (
     EVERY_PHONE,
     a_guest,
@@ -85,9 +80,9 @@ class TestTellingVoicesApart:
     async def test_a_reply_under_half_a_second_makes_no_new_person_however_it_sounds(self) -> None:
         script = [
             Said("Ann", 1.0, "does everyone have a chair", EVERY_PHONE),
-            Said("Bob", 3.25, "yes", EVERY_PHONE),
+            Said("Bob", 3.25, "yes", EVERY_PHONE, unlike_everyone=True),
         ]
-        async with a_session(_HearsShortRepliesAsLikeNobody(script)) as session:
+        async with a_session(script) as session:
             host = await the_host_hearing(session, script, seconds=8)
 
             assert [voice for voice, _words in who_said(host)] == ["Voice 1", "Voice 1"]
@@ -142,14 +137,3 @@ class TestTellingVoicesApart:
                 "Voice 9",
                 "Voice 1",
             ]
-
-
-class _HearsShortRepliesAsLikeNobody(FakeListener):
-    @override
-    async def settled(self, turns: Sequence[EndedTurn]) -> list[Heard | None]:
-        return [
-            replace(heard, voiceprint=tuple(-each for each in heard.voiceprint))
-            if heard is not None and turn.clearest.whole.seconds < 1
-            else heard
-            for turn, heard in zip(turns, await super().settled(turns), strict=True)
-        ]
