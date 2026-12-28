@@ -52,7 +52,7 @@ async def _as_its_host(playing: _Playing) -> Phone:
     await _starts_with_a_new_group(playing)
     guest, key = voicewell.someone("guest"), await copies_key(voicewell, iphone)
     async with guest.joins(key, language=KOREAN) as guests_phone:
-        await iphone.sees("Someone joined, speaking 한국어. It is now translated.")
+        await iphone.sees("Someone joined, speaking 한국어.")
         voicewell.says("Ann", words=_MORNING)
         await iphone.sees(_MORNING)
         await guests_phone.reads(_MORNING_IN_KOREAN)
