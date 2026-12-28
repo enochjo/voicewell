@@ -10,10 +10,9 @@ from voicewell.session.captions.writer import Writer
 from voicewell.session.group_voices import GroupVoices
 from voicewell.session.hearing import HeardTurn, Hearing, TurnGone
 from voicewell.session.hearing.listener import Listener
-from voicewell.session.messages import EndSession, NameVoice
 from voicewell.session.phones import Phones
 from voicewell.session.phones.connections import phone_connections
-from voicewell.session.voices import Voices, VoicesChanged
+from voicewell.session.voices import Voices, WhoIsWho
 from voicewell.shared.clock import Clock
 from voicewell.shared.desk_link import FrontDesk, Orders, SessionOrder, keep_calling_in
 from voicewell.shared.tasks import first_done, started
@@ -38,12 +37,11 @@ class Session:
         self._outside = outside
         self._order = order
         self._ended: asyncio.Future[datetime] = asyncio.get_running_loop().create_future()
-        self._voices = Voices(tell=self._voices_changed)
+        self._voices = Voices(tell=self._told_who_is_who)
         self._group_voices = GroupVoices(outside.front_desk, outside.clock, self._voices.changed_elsewhere)
         self._hearing = Hearing(outside.listener, outside.clock, take=self._heard)
-
         self._captions = Captions(outside.writer, outside.clock, who_said=self._voices.who_said)
-        self._phones = Phones(order, self._captions, outside.clock, asked=self._asked, names=lambda: self._voices.names)
+        self._phones = Phones(order, self._captions, self._voices, clock=outside.clock, end=self._end)
         self.routes: list[BaseRoute] = phone_connections(self._phones, self._hearing.record)
 
     async def run(self) -> None:
@@ -65,7 +63,6 @@ class Session:
             self._end()
             await self._leave(calling_in)
         finally:
-            self._ended.cancel()
             calling_in.cancel()
 
     async def caught_up(self) -> None:
@@ -82,16 +79,9 @@ class Session:
                 self._voices.heard(turn, heard.voiceprint, seconds, settled=settled)
                 self._captions.heard(turn, heard.hearings, settled=settled)
 
-    def _asked(self, by_a_phone: NameVoice | EndSession) -> None:
-        match by_a_phone:
-            case NameVoice(bubble, name, remember):
-                self._voices.name(bubble, name, remember=remember)
-            case EndSession():
-                self._end()
-
-    def _voices_changed(self, change: VoicesChanged) -> None:
-        self._phones.follow(change)
-        self._group_voices.follow(change)
+    def _told_who_is_who(self, who: WhoIsWho) -> None:
+        self._phones.follow(who)
+        self._group_voices.follow(who.remembered)
 
     def _ordered(self, orders: Orders) -> None:
         self._phones.credits_are(low=orders.credits_low)

@@ -21,7 +21,7 @@ from voicewell.session.messages import (
     VoiceNamed,
     VoicesNotRead,
 )
-from voicewell.session.voices import VoicesChanged
+from voicewell.session.voices import Voices, WhoIsWho
 from voicewell.shared.clock import Clock
 from voicewell.shared.desk_link import SessionOrder
 from voicewell.shared.languages import SPEAKABLE
@@ -64,19 +64,21 @@ class Phones:
         self,
         order: SessionOrder,
         captions: Captions,
-        clock: Clock,
+        voices: Voices,
         *,
-        asked: Callable[[NameVoice | EndSession], None],
-        names: Callable[[], Mapping[int, str]],
+        clock: Clock,
+        end: Callable[[], None],
     ) -> None:
-        self._names = names
         self._order = order
-        self._clock = clock
-        self._asked = asked
         self._captions = captions
+        self._voices = voices
+        self._clock = clock
+        self._end = end
         self._here: dict[Phone, _Here] = {}
         self._emptied_at = clock.now()
         self._voices_read: asyncio.Future[bool] = asyncio.get_running_loop().create_future()
+        self._told_who_said: Mapping[int, int | None] = {}
+        self._told_names: dict[int, str] = {}
         self._credits_low = False
         self._ended = False
 
@@ -93,7 +95,7 @@ class Phones:
             phone.tell(HostsCredits(self._credits_low))
             if not voices_read:
                 phone.tell(VoicesNotRead())
-        for voice, name in self._names().items():
+        for voice, name in self._told_names.items():
             phone.tell(VoiceNamed(voice, name))
         self._here[phone] = here
         self._tell_languages(phone, "joined", None)
@@ -106,11 +108,11 @@ class Phones:
             case LanguageChosen(language):
                 if not self._ended:
                     self._chose(phone, language)
-            case NameVoice():
-                self._asked(message)
+            case NameVoice(bubble, name, remember):
+                self._voices.name(bubble, name, remember=remember)
             case EndSession():
                 if self._here[phone].hosts:
-                    self._asked(message)
+                    self._end()
 
     def left(self, phone: Phone) -> None:
         here = self._here.pop(phone)
@@ -127,11 +129,18 @@ class Phones:
                 return
             await self._clock.sleep(left.total_seconds())
 
-    def follow(self, change: VoicesChanged) -> None:
-        for voice, name in change.names.items():
-            self._tell_everyone(VoiceNamed(voice, name))
-        for speaker in dict.fromkeys(change.moved.values()):
-            self._tell_everyone(SaidBy(speaker, tuple(turn for turn, now in change.moved.items() if now == speaker)))
+    def follow(self, who: WhoIsWho) -> None:
+        for named, name in who.names.items():
+            if self._told_names.get(named) != name:
+                self._told_names[named] = name
+                self._tell_everyone(VoiceNamed(named, name))
+        moved: dict[int | None, list[int]] = {}
+        for turn, voice in who.said.items():
+            if self._told_who_said.get(turn, voice) != voice:
+                moved.setdefault(voice, []).append(turn)
+        self._told_who_said = who.said
+        for speaker, turns in moved.items():
+            self._tell_everyone(SaidBy(speaker, tuple(turns)))
 
     def credits_are(self, *, low: bool) -> None:
         if low != self._credits_low:
