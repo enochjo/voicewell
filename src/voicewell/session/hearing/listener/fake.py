@@ -93,7 +93,6 @@ class FakeListener:
         self._script = script
         self._fails_from = fails_from
         self._phones: dict[str, str] = {}
-        self.settled_through: list[Stretch] = []
 
     def knows(self, phone: str, *, audio_key: str) -> None:
         self._phones[audio_key] = phone
@@ -110,7 +109,6 @@ class FakeListener:
         return [Heard(_with_words(self._words(stretch)), self._voiceprint(stretch)) for stretch in stretches]
 
     async def settled(self, turns: Sequence[Sequence[Stretch]]) -> list[Heard]:
-        self.settled_through += [stretch for turn in turns for stretch in turn]
         misheard = {said.words: said.misheard_as for said in self._script if said.misheard_as is not None}
         settled = []
         for turn in turns:
