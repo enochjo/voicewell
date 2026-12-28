@@ -2,7 +2,7 @@ from collections.abc import Mapping
 
 import torch
 
-from voicewell.session.hearing.build import RATE
+from voicewell.session.hearing.listener import RATE
 
 _FRAME = RATE // 50
 _FRAMES_REMEMBERED = 15 * 50

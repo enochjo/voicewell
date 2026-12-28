@@ -6,8 +6,9 @@ import httpx2
 import uvicorn
 from starlette.applications import Starlette
 
-from voicewell.session import Outside, Session, shipped_config
-from voicewell.session.hearing import Listener
+from voicewell.session import Outside, Session
+from voicewell.session.config import shipped_config
+from voicewell.session.hearing.listener import Listener
 from voicewell.session.hearing.listener.adapter import GpuListener
 from voicewell.session.phones.captions.writer import Writer
 from voicewell.session.phones.captions.writer.adapter import HaikuWriter

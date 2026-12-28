@@ -18,9 +18,7 @@ from voicewell.faked_voicewell.bubbles import follow_bubbles
 from voicewell.faked_voicewell.web import listens, port_of, serving
 from voicewell.session import Outside, Session
 from voicewell.session.config import Config
-from voicewell.session.hearing import Listener
-from voicewell.session.hearing.build import RATE
-from voicewell.session.hearing.listener import DiarizerStep, Heard, Streaming, Stretch
+from voicewell.session.hearing.listener import RATE, DiarizerStep, Heard, Listener, Streaming, Stretch
 from voicewell.session.phones.captions.writer import Writer
 from voicewell.session.phones.messages import (
     AUDIO_PATH,

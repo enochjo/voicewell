@@ -8,8 +8,7 @@ import numpy as np
 import numpy.typing as npt
 import torch
 
-from voicewell.session.hearing.build import DIARIZER_FRAME_SAMPLES, RATE
-from voicewell.session.hearing.listener import DiarizerStep, Heard, Streaming, Stretch
+from voicewell.session.hearing.listener import RATE, DiarizerStep, Heard, Streaming, Stretch
 
 _WORD_SECONDS = 0.5
 _SOUND = 0.01
@@ -83,7 +82,9 @@ class _ModelsFailed(Exception):
 
 class FakeListener:
     def __init__(self, script: Sequence[Said], *, fails_from: float = math.inf) -> None:
-        self.streaming = Streaming(frames_per_step=72, first_chunk=16_680, chunk=17_040, reach_back=256)
+        self.streaming = Streaming(
+            frame_samples=160, frames_per_step=72, first_chunk=16_680, chunk=17_040, reach_back=256
+        )
         self._script = script
         self._fails_from = fails_from
         self.settled_through: list[Stretch] = []
@@ -118,7 +119,7 @@ class FakeListener:
         return [said for said in self._script if said.loudness(phone)]
 
     def _chances(self, step: DiarizerStep) -> torch.Tensor:
-        frame_seconds = DIARIZER_FRAME_SAMPLES / RATE
+        frame_seconds = self.streaming.seconds(1)
         frames = step.starts_at + torch.arange(self.streaming.frames_per_step, dtype=torch.float64) * frame_seconds
         chances = torch.zeros(len(frames), _REAL_SPEAKERS)
         lines = self._lines(step.phone)

@@ -10,7 +10,7 @@ import httpx2
 from starlette.applications import Starlette
 
 from voicewell.session import Outside
-from voicewell.session.hearing import Listener
+from voicewell.session.hearing.listener import Listener
 from voicewell.session.hearing.listener.fake import FakeListener, Said, sound_at
 from voicewell.session.phones.captions.writer import Writer
 from voicewell.session.phones.captions.writer.fake import FakeWriter

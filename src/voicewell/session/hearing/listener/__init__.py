@@ -4,15 +4,29 @@ from typing import Protocol
 
 import torch
 
-__all__ = ["DiarizerStep", "Heard", "Listener", "Streaming", "Stretch"]
+__all__ = ["RATE", "DiarizerStep", "Heard", "Listener", "Streaming", "Stretch"]
+
+RATE = 16_000
 
 
 @dataclass(frozen=True)
 class Streaming:
+    frame_samples: int
     frames_per_step: int
     first_chunk: int
     chunk: int
     reach_back: int
+
+    def step(self, first_frame: int) -> range:
+        start = max(0, first_frame * self.frame_samples - self.reach_back)
+        return range(start, start + (self.chunk if first_frame else self.first_chunk))
+
+    def seconds(self, frames: int) -> float:
+        return frames * self.frame_samples / RATE
+
+    @property
+    def closing_silence(self) -> int:
+        return max(self.first_chunk, self.chunk)
 
 
 @dataclass(frozen=True)

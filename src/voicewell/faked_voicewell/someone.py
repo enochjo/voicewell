@@ -14,7 +14,7 @@ from voicewell.front_desk.groups import Group
 from voicewell.front_desk.sessions import OnItsWay, Ready, YourSession
 from voicewell.front_desk.website import asks
 from voicewell.front_desk.website.asks import Ask, Record
-from voicewell.session.hearing.build import RATE
+from voicewell.session.hearing.listener import RATE
 from voicewell.session.phones.messages import (
     AUDIO_PATH,
     TEXT_PATH,

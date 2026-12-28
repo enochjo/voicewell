@@ -10,16 +10,15 @@ from typing import Protocol, Self
 import torch
 
 from voicewell.session.config import TurnEntries
-from voicewell.session.hearing.build import DIARIZER_FRAME_SAMPLES, RATE
 from voicewell.session.hearing.ear import Clearness, Ear
 from voicewell.session.hearing.lining_up import Loudness, line_up
-from voicewell.session.hearing.listener import DiarizerStep, Heard, Listener, Streaming, Stretch
+from voicewell.session.hearing.listener import RATE, DiarizerStep, Heard, Listener, Streaming, Stretch
 from voicewell.session.hearing.sound import Sound
 from voicewell.session.hearing.turns import Talk, TurnsOnAPhone
 from voicewell.shared.clock import Clock
 from voicewell.shared.tasks import started
 
-__all__ = ["HeardTurn", "Hearing", "Listener", "TurnGone"]
+__all__ = ["HeardTurn", "Hearing", "TurnGone"]
 
 log = logging.getLogger(__name__)
 
@@ -265,9 +264,8 @@ class Hearing:
     async def _show_live(self, ear: "_Phone") -> None:
         talks = [
             talk
-            for talk in ear.turns.open
-            if talk.seconds >= self._entries.shown_after_seconds
-            and (self._number(ear, talk) in self._counted or not self._already_heard(ear.when(talk), ()))
+            for talk in ear.turns.to_show
+            if (self._number(ear, talk) in self._counted or not self._already_heard(ear.when(talk), ()))
             and self._follows_what_is_shown(self._number(ear, talk))
         ]
         if not talks:
@@ -312,7 +310,7 @@ class _Phone:
         self.name = recording.name
         self.sound = Sound(recording.rate)
         self.clearness = Clearness()
-        self.turns = TurnsOnAPhone(entries)
+        self.turns = TurnsOnAPhone(entries, streaming)
         self.left = False
         self._loudness = Loudness()
         self._streaming = streaming
@@ -332,7 +330,7 @@ class _Phone:
         self._loudness.hear(new)
 
     def leave(self) -> None:
-        self.sound.end_in_silence(max(self._streaming.first_chunk, self._streaming.chunk) / RATE)
+        self.sound.end_in_silence(self._streaming.closing_silence)
         self.left = True
 
     @property
@@ -340,13 +338,12 @@ class _Phone:
         return self.sound.time(self.sound.end)
 
     def next_step(self) -> DiarizerStep | None:
-        streaming, frame = self._streaming, self._next_frame
-        begin = max(0, frame * DIARIZER_FRAME_SAMPLES - streaming.reach_back)
-        end = begin + (streaming.chunk if frame else streaming.first_chunk)
-        if end > self.sound.end:
+        frame = self._next_frame
+        step = self._streaming.step(frame)
+        if step.stop > self.sound.end:
             return None
-        self._next_frame += streaming.frames_per_step
-        return DiarizerStep(self.name, self.sound.between(begin, end=end), frame, self._time(frame))
+        self._next_frame += self._streaming.frames_per_step
+        return DiarizerStep(self.name, self.sound.between(step.start, end=step.stop), frame, self._time(frame))
 
     @property
     def past(self) -> float:
@@ -378,4 +375,4 @@ class _Phone:
         return Stretch(turn, self.name, samples, alone, self.sound.time(start))
 
     def _time(self, frame: int) -> float:
-        return self.sound.time(frame * DIARIZER_FRAME_SAMPLES)
+        return self.sound.time(frame * self._streaming.frame_samples)

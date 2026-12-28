@@ -5,9 +5,10 @@ from datetime import datetime, timedelta
 
 from starlette.routing import BaseRoute
 
-from voicewell.session.config import Config, shipped_config
+from voicewell.session.config import Config
 from voicewell.session.group_voices import GroupVoices
-from voicewell.session.hearing import HeardTurn, Hearing, Listener, TurnGone
+from voicewell.session.hearing import HeardTurn, Hearing, TurnGone
+from voicewell.session.hearing.listener import Listener
 from voicewell.session.phones import Phones
 from voicewell.session.phones.captions import Captions, OpenTurn, SettledTurn, Show
 from voicewell.session.phones.captions.writer import Writer
@@ -19,7 +20,7 @@ from voicewell.shared.desk_link import EnrolledVoice, FrontDesk, Orders, Session
 from voicewell.shared.languages import SPEAKABLE
 from voicewell.shared.tasks import first_done, started
 
-__all__ = ["Outside", "Session", "shipped_config"]
+__all__ = ["Outside", "Session"]
 
 log = logging.getLogger(__name__)
 

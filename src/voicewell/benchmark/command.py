@@ -12,9 +12,8 @@ from voicewell.benchmark import Played
 from voicewell.benchmark.playing import play
 from voicewell.benchmark.reading import read, report
 from voicewell.benchmark.rooms import command as rooms
-from voicewell.session import shipped_config
-from voicewell.session.config import SHIPPED_CONFIG, CaptionEntries, ConfigProblems, read_config
-from voicewell.session.hearing import Listener
+from voicewell.session.config import SHIPPED_CONFIG, CaptionEntries, ConfigProblems, read_config, shipped_config
+from voicewell.session.hearing.listener import Listener
 from voicewell.session.phones.captions.writer import Writer
 from voicewell.session.phones.captions.writer.adapter import HaikuWriter
 from voicewell.shared.anthropic import Anthropic
