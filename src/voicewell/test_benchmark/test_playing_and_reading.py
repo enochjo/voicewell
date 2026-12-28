@@ -203,14 +203,14 @@ class TestPlaying:
         ]
 
     def test_a_phone_on_a_shaky_link_is_heard_in_order_and_without_falling_behind(self, tmp_path: Path) -> None:
-        room = recorded(tmp_path, GREETINGS, [RoomPhone(0.05, 0.25, ())])
-        listener = a_listener(GREETINGS)
+        room = recorded(tmp_path, GREETINGS, [RoomPhone(2.0, 0.25, ())])
+        listener = a_listener([replace(said, at=said.at + 2.0) for said in GREETINGS])
 
         bench(["play", str(room)], listener, {})
 
         captions = shown_in(ENGLISH, room)
         assert [caption.text for caption in captions] == ["good morning everyone", "[eng_Latn] 안녕하세요 시작할까요"]
-        assert [caption.start for caption in captions] == pytest.approx([0.5, 3.0], abs=0.5)
+        assert [caption.start for caption in captions] == pytest.approx([2.5, 5.0], abs=0.5)
         assert all(caption.shown_at - caption.end < SOON_SECONDS for caption in captions)
 
     def test_nothing_said_while_a_phones_mic_is_off_is_heard(self, tmp_path: Path) -> None:

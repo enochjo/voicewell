@@ -309,6 +309,20 @@ class TestRentingAGpu:
         assert gpu.ended_at is not None
         assert gpu.ended_at - gpu.rented_at < timedelta(minutes=30)
 
+    def test_a_job_of_many_rooms_that_hangs_is_over_before_runpod_stops_its_gpu(self, bench: Bench) -> None:
+        async def hangs(_settings: Mapping[str, str]) -> None:
+            await asyncio.Event().wait()
+
+        bench.gpu = hangs
+        scripts = [bench.script().rename(bench.folder / f"tea {number}.txt") for number in range(20)]
+
+        with pytest.raises(Stopped):
+            bench.runs("make-on-gpu", *scripts)
+
+        (gpu,) = bench.runpod.gpus
+        assert gpu.ended_at is not None
+        assert gpu.ended_at < gpu.stop_at
+
     def test_while_a_gpu_is_at_work_no_second_one_is_rented(self, bench: Bench) -> None:
         name = "voicewell-benchmark-2026-01-01-1"
         stop_at = bench.clock.now() + timedelta(hours=2)

@@ -7,7 +7,7 @@ import pytest
 from voicewell.session.captions.writer.adapter import HaikuWriter
 from voicewell.session.captions.writer.fake import FakeWriter
 from voicewell.session.hearing.listener.fake import Said, sound_at
-from voicewell.session.messages import SessionLanguages
+from voicewell.session.messages import Bubble, SessionLanguages
 from voicewell.shared.anthropic import Anthropic
 from voicewell.shared.clock.fake import SteppedClock
 from voicewell.shared.desk_link.fake import FakeFrontDesk
@@ -245,6 +245,7 @@ class TestReading:
         async with a_session(script, writer=haiku(lambda _asked: haikus_words(""))) as session:
             host = await the_host_hearing(session, script, seconds=9)
 
+            assert told(host, Bubble)
             assert shown(host) == []
 
     @played
