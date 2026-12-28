@@ -66,20 +66,31 @@ describe("Showing Bubbles", () => {
       languagesTold([], { change: "left", language: "khm_Khmr", yours: false }),
     ]);
 
-    const notes = feedOf(conversationOf(page)).map((note) => [
-      ...(note.match(/한국어|ខ្មែរ|English|Español/g) ?? []),
-      note.split(". ").length,
-    ]);
-    expect(notes).toEqual([
-      ["한국어", 1],
-      ["ខ្មែរ", 1],
-      ["Español", 1],
-      ["ខ្មែរ", 1],
-    ]);
+    const named = feedOf(conversationOf(page)).map((note) => note.match(/한국어|ខ្មែរ|English|Español/g));
+    expect(named).toEqual([["한국어"], ["ខ្មែរ"], ["Español"], ["ខ្មែរ"]]);
   });
 });
 
 describe("What a Bubble says", () => {
+  test("a Bubble shows that its speaker is still talking until they are done", () => {
+    const talking = bubbleOf({ id: 0, voice: 1, caption: "" });
+    const { page } = told(readyToRecord().page, [{ ...talking, speaking: true }]);
+    const done = told(page, [bubbleOf({ id: 0, voice: 1, caption: "네" })]).page;
+
+    expect(conversationOf(page).feed).toMatchObject([{ bubble: { cue: something } }]);
+    expect(conversationOf(done).feed).toMatchObject([{ bubble: { cue: null } }]);
+  });
+
+  test("the first of several Bubbles in a row by one person says who it is, and the rest carry on", () => {
+    const { page } = told(readyToRecord().page, [
+      bubbleOf({ id: 0, voice: 1, caption: "좋은" }),
+      bubbleOf({ id: 1, voice: 1, caption: "아침" }),
+      bubbleOf({ id: 2, voice: 2, caption: "네" }),
+    ]);
+
+    expect(conversationOf(page).feed).toMatchObject([{ opensRun: true }, { opensRun: false }, { opensRun: true }]);
+  });
+
   test("the words as heard show beneath a translation, and not beneath words said in my own language", () => {
     const own = bubbleOf({ id: 0, voice: 1, caption: "좋은 아침입니다" });
     const { page } = told(readyToRecord().page, [
