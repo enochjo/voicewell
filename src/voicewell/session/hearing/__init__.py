@@ -116,6 +116,7 @@ class Hearing:
             while steps := self._next_steps():
                 await self._hear(steps)
             self._let_go_of_what_has_ended()
+            self._end_what_nobody_else_still_hears()
             self._forget_what_every_recording_is_past()
             self._rest_if_done()
 
@@ -127,6 +128,13 @@ class Hearing:
             del self._recordings[recording.id]
             if recording is self._ear:
                 self._ear = None
+
+    def _end_what_nobody_else_still_hears(self) -> None:
+        now = self._now()
+        heard = [said for recording in self._recordings.values() if recording.keeps_up(now) for said in recording.open]
+        for said in self._that_count.waiting:
+            if self._that_count.would_count(said, still_heard=heard):
+                self._end(said)
 
     def _forget_what_every_recording_is_past(self) -> None:
         since = min((recording.past for recording in self._recordings.values()), default=math.inf)
@@ -162,8 +170,6 @@ class Hearing:
             for said in before.open:
                 if said not in self._that_count:
                     self._tell(TurnGone(self._number(said)))
-            for said in self._that_count.waiting:
-                self._end(said)
 
     @property
     def _open_on_the_ear(self) -> Sequence[Speech]:
