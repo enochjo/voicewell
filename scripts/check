@@ -27,8 +27,6 @@ check() {
   said=$("$@" 2>&1) || status=$?
   if ((status == 0)); then
     printf '✅ %s\n' "$name"
-  elif ((status == 3)); then
-    printf '➖ Not tried: %s\n%s\n' "$name" "$said"
   elif ((status == 2)); then
     printf "⚠️ Couldn't be checked: %s\n%s\n\n" "$name" "$said"
     ((failed)) || failed=2
