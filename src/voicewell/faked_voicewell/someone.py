@@ -1,34 +1,16 @@
-import asyncio
 import secrets
-from array import array
 from base64 import b64encode
 from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 
 import httpx2
-import websockets
 
-from voicewell.faked_voicewell.bubbles import follow_bubbles
 from voicewell.front_desk.groups import Group
 from voicewell.front_desk.sessions import OnItsWay, Ready, YourSession
 from voicewell.front_desk.website import asks
 from voicewell.front_desk.website.asks import Ask, Record
-from voicewell.session.hearing.build import RATE
-from voicewell.session.phones.messages import (
-    AUDIO_PATH,
-    TEXT_PATH,
-    Arrived,
-    Bubble,
-    EndSession,
-    FromPhone,
-    LanguageChosen,
-    LetIn,
-    SessionEnded,
-    TappedToRecord,
-    ToPhone,
-    sound_sent,
-)
+from voicewell.played_phone import Phone, arrives
 from voicewell.shared.clock import Clock
 from voicewell.shared.desk_link import GuestKey, HostKey
 from voicewell.shared.wire import read_exactly, written
@@ -37,7 +19,6 @@ PHONE_COOKIE = "phone"
 ID_TOKEN_PATH = "/faked/id_token"
 _WITHIN_SECONDS = 20
 _ASKS_AGAIN_AFTER_SECONDS = 0.2
-_SOUND = 3000
 
 
 @dataclass(frozen=True)
@@ -76,62 +57,15 @@ class Someone:
         assert isinstance(joined, asks.BecameAMember)
 
     @asynccontextmanager
-    async def joins(self, key: str, *, language: str) -> AsyncGenerator["InSession", None]:
+    async def joins(self, key: str, *, language: str) -> AsyncGenerator[Phone, None]:
         while isinstance(on := await self._asks(asks.FOLLOW_START, asks.FollowStart(key)), OnItsWay):
             await self._clock.sleep(_ASKS_AGAIN_AFTER_SECONDS)
         assert isinstance(on, Ready), f"the session can't be joined: {on}"
-        address = on.address.replace("http", "ws", 1)
-        async with websockets.connect(address + TEXT_PATH, additional_headers=self._cookie) as connection:
-            await connection.send(written(Arrived(key)))
-            let_in = read_exactly(str(await connection.recv()), ToPhone)
-            assert isinstance(let_in, LetIn), f"the session told a Phone {let_in} before letting it in"
-            audio = websockets.connect(address + AUDIO_PATH, additional_headers=self._cookie)
-            inside = InSession(connection, audio, let_in.audio_key)
-            await inside.says(LanguageChosen(language))
-            yield inside
+        async with arrives(on.address, key=key, language=language, headers=self._cookie) as phone:
+            yield phone
 
     async def _asks[Asked: Record, Answer: Record](self, ask: Ask[Asked, Answer], asked: Asked) -> Answer:
         answer = await self._web.post(ask.path, content=written(asked))
         read = read_exactly(answer.text, ask.answers)
         assert read is not None, f"{ask.path} was answered {answer.status_code} {answer.text}"
         return read
-
-
-class InSession:
-    def __init__(self, connection: websockets.ClientConnection, audio: websockets.connect, audio_key: str) -> None:
-        self._connection = connection
-        self._audio = audio
-        self._audio_key = audio_key
-        self._bubbles: dict[int, Bubble] = {}
-        self.ended = False
-
-    @property
-    def bubbles(self) -> tuple[str, ...]:
-        return tuple(bubble.caption for bubble in self._bubbles.values())
-
-    async def says(self, message: FromPhone) -> None:
-        await self._connection.send(written(message))
-
-    async def hears_at_once(self, seconds: float) -> None:
-        async with self._audio as recording:
-            await recording.send(written(TappedToRecord(self._audio_key, RATE, 0.0)))
-            await recording.send(sound_sent(array("h", [_SOUND]) * round(seconds * RATE)))
-
-    async def ends_it(self) -> None:
-        await self.says(EndSession())
-
-    async def reads(self, words: str) -> None:
-        async with asyncio.timeout(_WITHIN_SECONDS):
-            while not any(words in said for said in self.bubbles):
-                await self._told()
-
-    async def sees_it_end(self) -> None:
-        async with asyncio.timeout(_WITHIN_SECONDS):
-            while not self.ended:
-                await self._told()
-
-    async def _told(self) -> None:
-        message = read_exactly(str(await self._connection.recv()), ToPhone)
-        assert message is not None, "the session said what no Phone page can read"
-        self.ended = self.ended or isinstance(message, SessionEnded)
-        follow_bubbles(self._bubbles, message)

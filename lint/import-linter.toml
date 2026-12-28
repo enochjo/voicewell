@@ -16,6 +16,7 @@ layers = [
     "(test_benchmark) | (test_front_desk) | (test_gpus) | (test_session) | (test_faked_voicewell)",
     "benchmark",
     "faked_voicewell",
+    "played_phone",
     "front_desk | session",
     "gpus",
     "shared",
@@ -59,7 +60,7 @@ name = "What is shared imports one way"
 type = "layers"
 containers = ["voicewell.shared"]
 exhaustive = true
-layers = ["anthropic", "desk_link | home_shelf", "machine_memory | settings | wire", "clock | languages | locks | tasks"]
+layers = ["anthropic", "desk_link | home_shelf", "machine_memory | serving | settings | wire", "clock | languages | locks | tasks"]
 
 [[tool.importlinter.contracts]]
 name = "The Benchmark imports one way"
@@ -95,12 +96,13 @@ allowed_importers = [
 ]
 
 [[tool.importlinter.contracts]]
-name = "Only an adapter or the faked Voicewell runs a command or opens a socket"
+name = "Only an adapter, the faked Voicewell or what serves on this machine runs a command or opens a socket"
 type = "protected"
 protected_modules = ["subprocess", "socket"]
 allowed_importers = [
     "voicewell.**.adapter",
     "voicewell.faked_voicewell.*",
+    "voicewell.shared.serving",
     "voicewell.test_benchmark",
 ]
 
@@ -118,6 +120,8 @@ forbidden_modules = [
     "voicewell.faked_voicewell",
     "voicewell.front_desk.faked",
     "voicewell.front_desk.trials",
+    "voicewell.played_phone",
     "voicewell.shared.locks",
     "voicewell.shared.machine_memory",
+    "voicewell.shared.serving",
 ]

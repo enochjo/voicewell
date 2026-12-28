@@ -192,6 +192,10 @@ _Avoid_: Scene, fixture
 One picture of a **Screen** as it is today, with what lines up marked, beside up to three ideas for it, each really built. The owner chooses by number.
 _Avoid_: Mock-up, contact sheet
 
+**Played phone**:
+A **Phone** played by code. It talks to a session over the web as a real one does, for the **Faked Voicewell**, the **Benchmark** and the **Tests**.
+_Avoid_: Client, bot
+
 **Played table**:
 A whole session and its **Phones**, played by code on a clock that moves only when asked, for a session's **Tests**.
 

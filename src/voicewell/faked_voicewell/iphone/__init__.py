@@ -16,8 +16,8 @@ from starlette.requests import Request
 from starlette.responses import JSONResponse, Response
 from starlette.routing import Route
 
-from voicewell.faked_voicewell.web import listens, serving
 from voicewell.shared.locks import tried, waiting
+from voicewell.shared.serving import listens, serving
 from voicewell.shared.settings import read_settings
 
 __all__ = ["SHOWS_WITHIN_SECONDS", "FromTheTab", "IPhone", "NoIPhone", "on_the_iphone"]

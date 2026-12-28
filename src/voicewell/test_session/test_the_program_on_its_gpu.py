@@ -1,5 +1,6 @@
 import asyncio
 import dataclasses
+from array import array
 from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
@@ -9,7 +10,7 @@ import numpy as np
 import pytest
 import websockets
 
-from voicewell.faked_voicewell.web import listens, port_of, serving
+from voicewell.played_phone import Phone, arrives
 from voicewell.session import main
 from voicewell.session.hearing.listener.fake import FakeListener, Said
 from voicewell.session.phones.captions.writer.fake import FakeWriter
@@ -18,19 +19,16 @@ from voicewell.session.phones.messages import (
     NOT_LET_IN,
     TEXT_PATH,
     Arrived,
-    Bubble,
     EndSession,
-    LanguageChosen,
-    LetIn,
-    SessionEnded,
     TappedToRecord,
-    ToPhone,
 )
 from voicewell.shared.clock.fake import SteppedClock
 from voicewell.shared.desk_link import SessionOrder
-from voicewell.shared.wire import read_exactly, written
+from voicewell.shared.serving import listens, port_of, serving
+from voicewell.shared.wire import written
+from voicewell.test_session.desk import Desk
 from voicewell.test_session.played_table import an_order
-from voicewell.test_session.playing import Desk, played
+from voicewell.test_session.playing import played
 
 
 class TestTheProgramOnItsGpu:
@@ -39,34 +37,37 @@ class TestTheProgramOnItsGpu:
         self,
     ) -> None:
         desk = Desk()
-        async with the_program(desk) as program, asyncio.TaskGroup() as talking:
-            address = program.address
+        async with the_program(desk) as program:
+            address, order = program.address, program.order
 
             assert await refused_with(address, key="a key of another session") == NOT_LET_IN
 
-            host = await arrived_over_the_web(address, key=program.order.host_key)
-            guest = await arrived_over_the_web(address, key=program.order.guest_key)
-            first = await tapped_over_the_web(address, audio_key=host.audio_key)
-            talking.create_task(sends_noise(first))
-            broken = await tapped_over_the_web(address, audio_key=guest.audio_key)
-            await broken.send(b"odd")
-            await asyncio.wait_for(broken.wait_closed(), 10)
-            again = await tapped_over_the_web(address, audio_key=host.audio_key)
-            talking.create_task(sends_noise(again))
-            await asyncio.wait_for(first.wait_closed(), 10)
+            async with (
+                arrives(address, key=order.host_key, language="eng_Latn", headers={}) as host,
+                arrives(address, key=order.guest_key, language="eng_Latn", headers={}) as guest,
+                asyncio.TaskGroup() as talking,
+            ):
+                begun = asyncio.Event()
+                first = talking.create_task(records_until_closed(host, begun))
+                await begun.wait()
+                await breaks_its_recording(address, audio_key=guest.screen.audio_key)
+                talking.create_task(records_until_closed(host, asyncio.Event()))
+                await asyncio.wait_for(first, 10)
 
-            for phone in (host, guest):
-                assert await asyncio.wait_for(first_words(phone.text), 30) == "shall we start"
+                for phone in (host, guest):
+                    await phone.reads("shall we start")
+                    assert phone.captions == ("shall we start",)
 
-            await host.text.send(written(EndSession()))
-            for phone in (host, guest):
-                await asyncio.wait_for(until_told(phone.text, SessionEnded), 10)
-            await asyncio.wait_for(program.running, 20)
+                await host.says(EndSession())
+                for phone in (host, guest):
+                    await phone.sees_it_end()
+                await asyncio.wait_for(program.running, 20)
 
             assert desk.calls[0].ended_ago is None
             assert desk.calls[-1].ended_ago is not None
 
 
+MIC_RATE = 16_000
 FAR_OFF = datetime(2100, 1, 1, tzinfo=UTC)
 
 
@@ -75,12 +76,6 @@ class Program:
     address: str
     order: SessionOrder
     running: asyncio.Task[None]
-
-
-@dataclass(frozen=True)
-class PhoneOverTheWeb:
-    text: websockets.ClientConnection
-    audio_key: str
 
 
 @asynccontextmanager
@@ -96,7 +91,7 @@ async def the_program(desk: Desk) -> AsyncGenerator[Program, None]:
         session = main.serve(order, listener, FakeWriter(SteppedClock(), 0), port=port)
         program = running.create_task(session)
         await desk.called.wait()
-        yield Program(f"ws://127.0.0.1:{port}", order, program)
+        yield Program(f"http://127.0.0.1:{port}", order, program)
 
 
 async def a_free_port() -> int:
@@ -106,47 +101,28 @@ async def a_free_port() -> int:
 
 
 async def refused_with(address: str, *, key: str) -> int:
-    stranger = await websockets.connect(address + TEXT_PATH)
-    await stranger.send(written(Arrived(key)))
-    with pytest.raises(websockets.ConnectionClosed) as refused:
-        await stranger.recv()
+    async with websockets.connect(address.replace("http", "ws", 1) + TEXT_PATH) as stranger:
+        await stranger.send(written(Arrived(key)))
+        with pytest.raises(websockets.ConnectionClosed) as refused:
+            await stranger.recv()
     assert refused.value.rcvd is not None
     return refused.value.rcvd.code
 
 
-async def arrived_over_the_web(address: str, *, key: str) -> PhoneOverTheWeb:
-    text = await websockets.connect(address + TEXT_PATH)
-    await text.send(written(Arrived(key)))
-    let_in = read_exactly(str(await text.recv()), ToPhone)
-    assert isinstance(let_in, LetIn)
-    await text.send(written(LanguageChosen("eng_Latn")))
-    return PhoneOverTheWeb(text, let_in.audio_key)
+async def breaks_its_recording(address: str, *, audio_key: str) -> None:
+    async with websockets.connect(address.replace("http", "ws", 1) + AUDIO_PATH) as audio:
+        await audio.send(written(TappedToRecord(audio_key, MIC_RATE, 0.0)))
+        await audio.send(b"odd")
+        await asyncio.wait_for(audio.wait_closed(), 10)
 
 
-async def tapped_over_the_web(address: str, *, audio_key: str) -> websockets.ClientConnection:
-    audio = await websockets.connect(address + AUDIO_PATH)
-    await audio.send(written(TappedToRecord(audio_key, 16_000, 0.0)))
-    return audio
-
-
-async def sends_noise(audio: websockets.ClientConnection) -> None:
-    noise = np.random.default_rng(0).normal(0, 3000, 1600).astype(np.int16).tobytes()
+async def records_until_closed(phone: Phone, begun: asyncio.Event) -> None:
+    noise = array("h", np.random.default_rng(0).normal(0, 3000, MIC_RATE // 10).astype(np.int16).tobytes())
     try:
-        while True:
-            await audio.send(noise)
-            await asyncio.sleep(0.1)
+        async with phone.records(rate=MIC_RATE, at=0.0) as hears:
+            begun.set()
+            while True:
+                await hears(noise)
+                await asyncio.sleep(0.1)
     except websockets.ConnectionClosed:
         return
-
-
-async def until_told[Told: ToPhone](text: websockets.ClientConnection, kind: type[Told]) -> Told:
-    while True:
-        message = read_exactly(str(await text.recv()), ToPhone)
-        if isinstance(message, kind):
-            return message
-
-
-async def first_words(text: websockets.ClientConnection) -> str:
-    while not (bubble := await until_told(text, Bubble)).caption:
-        pass
-    return bubble.caption

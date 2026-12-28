@@ -1,6 +1,6 @@
 import math
 from array import array
-from collections.abc import Callable, Coroutine, Mapping
+from collections.abc import Callable, Coroutine
 from dataclasses import dataclass
 from typing import Protocol
 
@@ -8,22 +8,19 @@ import numpy as np
 import numpy.typing as npt
 from starlette.types import ASGIApp
 
-from voicewell.faked_voicewell.bubbles import follow_bubbles
+from voicewell.played_phone.screen import Screen
 from voicewell.session.phones.messages import (
     AUDIO_PATH,
     TEXT_PATH,
     Arrived,
-    Bubble,
     FromPhone,
     LanguageChosen,
-    LetIn,
     TappedToRecord,
     ToPhone,
-    VoiceNamed,
     sound_sent,
 )
 from voicewell.shared.clock.fake import SteppedClock
-from voicewell.shared.wire import read_exactly, written
+from voicewell.shared.wire import written
 from voicewell.test_session.played_table.connection import Connection
 
 _SENDS_EVERY_SECONDS = 0.1
@@ -55,12 +52,6 @@ class Received:
     message: ToPhone
 
 
-@dataclass(frozen=True)
-class Screen:
-    bubbles: tuple[Bubble, ...]
-    names: Mapping[int, str]
-
-
 class NotLetIn(Exception):
     pass
 
@@ -80,6 +71,7 @@ class Phone:
         start: Callable[[Coroutine[object, object, None]], _Started],
     ) -> None:
         self.name = name
+        self.screen = Screen()
         self.received: list[Received] = []
         self.left = False
         self._simulated = simulated
@@ -126,25 +118,13 @@ class Phone:
             connection.regain_signal()
         await self._clock.run_on(0)
 
-    @property
-    def screen(self) -> Screen:
-        bubbles: dict[int, Bubble] = {}
-        names: dict[int, str] = {}
-        for received in self.received:
-            follow_bubbles(bubbles, received.message)
-            if isinstance(received.message, VoiceNamed):
-                names[received.message.voice] = received.message.name
-        return Screen(tuple(bubbles.values()), names)
-
     async def say(self, message: FromPhone) -> None:
         self._text.send(written(message))
         await self._clock.run_on(0)
 
     async def _read(self) -> None:
         async for text in self._text:
-            message = read_exactly(text, ToPhone)
-            assert message is not None, f"a Phone page can't read {text}"
-            self.received.append(Received(self._clock.elapsed(), message))
+            self.received.append(Received(self._clock.elapsed(), self.screen.follow(text)))
         self._let_go()
 
     async def _record(self, hears: Mic) -> None:
@@ -160,7 +140,7 @@ class Phone:
                 self._audio = connection = Connection(self._web, AUDIO_PATH, self._start)
                 self._opened.append(connection)
                 self._recording.append(self._start(self._let_go_once_closed(connection)))
-                connection.send(written(TappedToRecord(self.audio_key, simulated.rate, tapped_at)))
+                connection.send(written(TappedToRecord(self.screen.audio_key, simulated.rate, tapped_at)))
             if heard > sent and connection is not None:
                 moments = simulated.moments_of(np.arange(sent, heard), tapped_at)
                 samples = np.asarray(hears(moments), dtype=np.int16)
@@ -173,12 +153,6 @@ class Phone:
         async for _ in connection:
             pass
         self._let_go()
-
-    @property
-    def audio_key(self) -> str:
-        first = self.received[0].message
-        assert isinstance(first, LetIn), f"the session told a Phone {first} before letting it in"
-        return first.audio_key
 
     def _fall_silent(self) -> None:
         for task in self._recording:

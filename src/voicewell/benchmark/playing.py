@@ -1,7 +1,8 @@
 import asyncio
 import itertools
 from array import array
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
+from contextlib import AsyncExitStack
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from pathlib import Path
@@ -10,37 +11,24 @@ import numpy as np
 import numpy.typing as npt
 import soundfile
 import torch
-import websockets
 from starlette.applications import Starlette
 
 from voicewell.benchmark import Caption, Played, Room, RoomPhone, ShownIn
-from voicewell.faked_voicewell.bubbles import follow_bubbles
-from voicewell.faked_voicewell.web import listens, port_of, serving
+from voicewell.played_phone import Phone, arrives
 from voicewell.session import Outside, Session
 from voicewell.session.config import Config
 from voicewell.session.hearing import Listener
 from voicewell.session.hearing.build import RATE
 from voicewell.session.hearing.listener import DiarizerStep, Heard, Streaming, Stretch
 from voicewell.session.phones.captions.writer import Writer
-from voicewell.session.phones.messages import (
-    AUDIO_PATH,
-    TEXT_PATH,
-    Arrived,
-    Bubble,
-    EndSession,
-    LanguageChosen,
-    LetIn,
-    SessionEnded,
-    TappedToRecord,
-    ToPhone,
-    sound_sent,
-)
+from voicewell.session.phones.messages import Bubble, EndSession
 from voicewell.shared.clock import Clock
 from voicewell.shared.desk_link import GuestKey, HostKey, SessionOrder
 from voicewell.shared.desk_link.fake import FakeFrontDesk
 from voicewell.shared.languages import SPEAKABLE
+from voicewell.shared.serving import listens, port_of, serving
 from voicewell.shared.tasks import started
-from voicewell.shared.wire import read_any_version, read_exactly, written
+from voicewell.shared.wire import read_any_version
 
 _LONGEST_ROOM = timedelta(hours=1)
 _SENT_EVERY_SECONDS = 0.1
@@ -56,28 +44,27 @@ async def play(room: Path, listener: Listener, writer: Writer, *, config: Config
     order = SessionOrder("", "", HostKey("host"), GuestKey("guest"), session_began + _LONGEST_ROOM, "", "")
     session = Session(Outside(noting, writer, FakeFrontDesk(), clock), order, config)
     listening = listens(0)
-    address = f"ws://127.0.0.1:{port_of(listening)}"
-    async with serving(Starlette(routes=session.routes), listening):
+    address = f"http://127.0.0.1:{port_of(listening)}"
+    async with serving(Starlette(routes=session.routes), listening), AsyncExitStack() as here:
         running = started(session.run())
-        reading = [_Phone(address, order.host_key, language=language, clock=clock) for language in SPEAKABLE]
-        recording = [
-            _Phone(address, order.host_key, language=language, clock=clock)
-            for language, _ in zip(itertools.cycle(SPEAKABLE), recorded.phones, strict=False)
+        languages = (*SPEAKABLE, *itertools.islice(itertools.cycle(SPEAKABLE), len(recorded.phones)))
+        phones = [
+            await here.enter_async_context(arrives(address, key=order.host_key, language=language, headers={}))
+            for language in languages
         ]
-        following = [started(each.follows_the_session()) for each in (*reading, *recording)]
-        await asyncio.gather(*(each.is_in.wait() for each in (*reading, *recording)))
+        reading = [started(_read_to_the_end(phone, clock)) for phone in phones]
         began = clock.now()
         await asyncio.gather(
             *(
                 _Mic(phone, link, rate, began, clock).records(heard)
-                for phone, link, heard in zip(recording, recorded.phones, sound.T, strict=True)
+                for phone, link, heard in zip(phones[len(SPEAKABLE) :], recorded.phones, sound.T, strict=True)
             )
         )
         await session.caught_up()
-        await reading[0].ends_the_session()
-        await asyncio.gather(*following, running)
-    shown = tuple(ShownIn(each.language, noting.captions(each.shown, session_began, began=began)) for each in reading)
-    return Played(room.stem, recorded.spoken, shown)
+        await phones[0].says(EndSession())
+        await asyncio.gather(*reading, running)
+    shown = (noting.captions(each.result(), session_began, began=began) for each in reading[: len(SPEAKABLE)])
+    return Played(room.stem, recorded.spoken, tuple(map(ShownIn, SPEAKABLE, shown)))
 
 
 @dataclass(frozen=True)
@@ -86,54 +73,23 @@ class _Shown:
     at: datetime
 
 
-class _Phone:
-    def __init__(self, address: str, key: HostKey, *, language: str, clock: Clock) -> None:
-        self.address = address
-        self.language = language
-        self.audio_key = ""
-        self.is_in = asyncio.Event()
-        self._key = key
-        self._clock = clock
-        self._text: websockets.ClientConnection
-        self._bubbles: dict[int, Bubble] = {}
-        self._written_at: dict[int, datetime] = {}
-
-    @property
-    def shown(self) -> Sequence[_Shown]:
-        return tuple(
-            _Shown(bubble, self._written_at[bubble.id])
-            for bubble in self._bubbles.values()
-            if not (bubble.speaking or bubble.not_captioned)
-        )
-
-    async def follows_the_session(self) -> None:
-        async with websockets.connect(self.address + TEXT_PATH) as self._text:
-            await self._text.send(written(Arrived(self._key)))
-            await self._text.send(written(LanguageChosen(self.language)))
-            async for received in self._text:
-                message = read_exactly(str(received), ToPhone)
-                assert message is not None, f"a Phone page can't read {received!r}"
-                if isinstance(message, SessionEnded):
-                    return
-                if isinstance(message, LetIn):
-                    self.audio_key = message.audio_key
-                    self.is_in.set()
-                self._show(message)
-
-    async def ends_the_session(self) -> None:
-        await self._text.send(written(EndSession()))
-
-    def _show(self, message: ToPhone) -> None:
-        before = dict(self._bubbles)
-        follow_bubbles(self._bubbles, message)
-        for bubble in self._bubbles.values():
-            if bubble.id not in before or before[bubble.id].caption != bubble.caption:
-                self._written_at[bubble.id] = self._clock.now()
+async def _read_to_the_end(phone: Phone, clock: Clock) -> Sequence[_Shown]:
+    written_at: dict[int, datetime] = {}
+    captions: Mapping[int, str] = {}
+    while not phone.screen.ended:
+        await phone.is_told()
+        before, captions = captions, {bubble.id: bubble.caption for bubble in phone.screen.bubbles}
+        written_at |= {bubble: clock.now() for bubble, _ in captions.items() - before.items()}
+    return tuple(
+        _Shown(bubble, written_at[bubble.id])
+        for bubble in phone.screen.bubbles
+        if not (bubble.speaking or bubble.not_captioned)
+    )
 
 
 @dataclass(frozen=True)
 class _Mic:
-    phone: _Phone
+    phone: Phone
     link: RoomPhone
     rate: int
     began: datetime
@@ -143,13 +99,12 @@ class _Mic:
         step = round(_SENT_EVERY_SECONDS * self.rate)
         for on in _while_on(sound, self.rate):
             await self._until(on.start)
-            async with websockets.connect(self.phone.address + AUDIO_PATH) as audio:
-                tapped_at = (self.clock.now() - self.began).total_seconds()
-                await audio.send(written(TappedToRecord(self.phone.audio_key, self.rate, tapped_at)))
+            tapped_at = (self.clock.now() - self.began).total_seconds()
+            async with self.phone.records(rate=self.rate, at=tapped_at) as hears:
                 for place in range(on.start, on.stop, step):
-                    await self._until(min(on.stop, place + step))
-                    piece = sound[place : min(on.stop, place + step)]
-                    await audio.send(sound_sent(array("h", piece.tobytes())))
+                    end = min(on.stop, place + step)
+                    await self._until(end)
+                    await hears(array("h", sound[place:end].tobytes()))
 
     async def _until(self, place: int) -> None:
         gone = (self.clock.now() - self.began).total_seconds()

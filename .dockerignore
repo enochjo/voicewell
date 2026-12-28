@@ -15,5 +15,7 @@ src/voicewell/test_session/
 src/voicewell/faked_voicewell/
 src/voicewell/front_desk/faked.py
 src/voicewell/front_desk/trials/
+src/voicewell/played_phone/
 src/voicewell/shared/locks.py
 src/voicewell/shared/machine_memory.py
+src/voicewell/shared/serving.py

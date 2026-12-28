@@ -46,7 +46,7 @@ class Table:
         assert name not in self._phones, f"a Phone named {name} has arrived already"
         phone = Phone(name, simulated, self._web, clock=self._clock, start=self._start)
         await phone.arrive(key)
-        self._listener.knows(name, audio_key=phone.audio_key)
+        self._listener.knows(name, audio_key=phone.screen.audio_key)
         self._phones[name] = phone
         return phone
 

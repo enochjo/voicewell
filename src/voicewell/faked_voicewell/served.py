@@ -5,6 +5,7 @@ import json
 import logging
 import subprocess
 import tempfile
+from array import array
 from collections.abc import AsyncGenerator, Mapping, Sequence
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, replace
@@ -21,23 +22,26 @@ from starlette.responses import FileResponse, PlainTextResponse, RedirectRespons
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from voicewell.faked_voicewell.iphone import SHOWS_WITHIN_SECONDS
-from voicewell.faked_voicewell.someone import ID_TOKEN_PATH, PHONE_COOKIE, InSession, Someone
-from voicewell.faked_voicewell.web import listens, port_of, serving
+from voicewell.faked_voicewell.someone import ID_TOKEN_PATH, PHONE_COOKIE, Someone
 from voicewell.front_desk.accounts.google import GoogleAccount
 from voicewell.front_desk.faked import FakedVoicewell, Line
 from voicewell.front_desk.groups import Group
 from voicewell.front_desk.main import PHONE_PAGE, assembled
+from voicewell.played_phone import Phone
 from voicewell.session import Outside, Session, shipped_config
+from voicewell.session.hearing.build import RATE
 from voicewell.session.hearing.listener.fake import FakeListener, Said
 from voicewell.session.phones.captions.writer.fake import FakeWriter
 from voicewell.shared.clock import Clock
 from voicewell.shared.clock.adapter import SystemClock
 from voicewell.shared.desk_link import EnrolledVoice, KeepVoice, SessionOrder, VoiceId
 from voicewell.shared.desk_link.adapter import FrontDeskOverTheWeb
+from voicewell.shared.serving import listens, port_of, serving
 from voicewell.shared.settings import log_to_output, read_settings
 
 _SPEAKS_AFTER_SECONDS = 1.0
 _LOUDNESS = 0.1
+_STEADY_SOUND = 3000
 GIFT = Decimal("5.00")
 _OWNER = "owner"
 
@@ -226,11 +230,12 @@ class ServedVoicewell(FakedVoicewell):
         assert self._room is not None, "there is no session to speak in"
         self._room.script.says(speaker, words=words)
 
-    async def says_at_once(self, conversation: Sequence[tuple[str, str]], heard_by: InSession) -> None:
+    async def says_at_once(self, conversation: Sequence[tuple[str, str]], heard_by: Phone) -> None:
         assert self._room is not None, "there is no session to speak in"
         lasts = max(self._room.script.says(speaker, words=words) for speaker, words in conversation)
         self._room.clock.skips(lasts + _SPEAKS_AFTER_SECONDS)
-        await heard_by.hears_at_once(lasts + _SPEAKS_AFTER_SECONDS)
+        async with heard_by.records(rate=RATE, at=0.0) as hears:
+            await hears(array("h", [_STEADY_SOUND]) * round((lasts + _SPEAKS_AFTER_SECONDS) * RATE))
         await heard_by.reads(conversation[-1][1])
 
     def remembers(self, group: Group, people: Sequence[str]) -> None:
