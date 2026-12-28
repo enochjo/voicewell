@@ -23,6 +23,7 @@ turns, one turn may be spread over several lines, and a line may hold nothing an
 missing, 0 if they are wrong or nonsense, or there are none."""
 _MOST_TOKENS = 32_000
 _BESIDE_SECONDS = 1.0
+_ASKS = 3
 
 
 @dataclass(frozen=True)
@@ -141,23 +142,24 @@ class _Asking:
     async def about_each[Answer](
         self, numbers: Collection[int], question: _Question[Answer], *, instructions: str, given: str
     ) -> dict[int, Answer]:
-        answered = await self.haiku.fill_in(
-            form(items={"type": "array", "items": question.form}),
-            instructions=instructions,
-            given=given,
-            most_tokens=_MOST_TOKENS,
-            thinks=question.thinks,
-        )
-        if answered is None:
-            raise Stopped(f"{self.reading}: Haiku gave no answer. Read it again.")
-        items = answered["items"]
-        assert isinstance(items, list), f"Haiku listed {items}"
-        answers = {each[question.about]: question.answer(**each) for each in items}
-        if left_out := [str(number) for number in numbers if number not in answers]:
-            raise Stopped(
-                f"{self.reading}: Haiku said nothing of {question.about} {', '.join(left_out)}. Read it again."
+        answers: dict[int, Answer] = {}
+        for _ in range(_ASKS):
+            answered = await self.haiku.fill_in(
+                form(items={"type": "array", "items": question.form}),
+                instructions=instructions,
+                given=given,
+                most_tokens=_MOST_TOKENS,
+                thinks=question.thinks,
             )
-        return {number: answers[number] for number in numbers}
+            if answered is None:
+                raise Stopped(f"{self.reading}: Haiku gave no answer. Read it again.")
+            items = answered["items"]
+            assert isinstance(items, list), f"Haiku listed {items}"
+            answers = {each[question.about]: question.answer(**each) for each in items}
+            if answers.keys() >= set(numbers):
+                return {number: answers[number] for number in numbers}
+        left_out = ", ".join(str(number) for number in numbers if number not in answers)
+        raise Stopped(f"{self.reading}: Haiku said nothing of {question.about} {left_out}. Read it again.")
 
 
 def _is_beside(spoken: Spoken, caption: Caption) -> bool:

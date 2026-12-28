@@ -3,7 +3,7 @@ import contextlib
 import io
 import json
 import re
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterator, Mapping, Sequence
 from dataclasses import replace
 from pathlib import Path
 
@@ -24,7 +24,7 @@ RECORDED_AT = 16_000
 SOON_SECONDS = 3.0
 JOINED_WITHIN_SECONDS = 0.3
 
-type Answers = Mapping[str, Sequence[object] | None]
+type Answers = Mapping[str, Sequence[object] | Iterator[Sequence[object]] | None]
 
 ENGLISH, KOREAN, KHMER = "eng_Latn", "kor_Hang", "khm_Khmr"
 MORNING = Spoken("Bob", ENGLISH, "Good morning.", 0.0, 1.0)
@@ -150,6 +150,19 @@ class TestReading:
 
         assert "| first | English | English | 1 | 0 | 100% |" in capsys.readouterr().out
 
+    def test_haiku_is_asked_again_for_what_it_left_out(self, tmp_path: Path) -> None:
+        said = reads(
+            tmp_path,
+            (MORNING,),
+            [MORNING_SHOWN],
+            haiku={
+                "Voice 2: Good morning.": iter([[], [{"line": 1, "voice": 2, "understood": "He says good morning."}]]),
+                "He says good morning.": iter([[], [judged(0, lines=[1], grade=2)]]),
+            },
+        )
+
+        assert row_of_tea(said)[:3] == ["1", "0", "100%"]
+
 
 GREETINGS = (Said("Ann", 0.5, "good morning everyone", 0.1), Said("Bob", 3.0, "안녕하세요 시작할까요", 0.1))
 
@@ -261,6 +274,8 @@ def runs_bench(arguments: Sequence[str], listener: FakeListener, haiku: Answers)
         (items,) = (each for about, each in haiku.items() if about in asked["system"] + asked["messages"][0]["content"])
         if items is None:
             return httpx2.Response(400)
+        if isinstance(items, Iterator):
+            items = next(items)
         return httpx2.Response(
             200,
             json={
