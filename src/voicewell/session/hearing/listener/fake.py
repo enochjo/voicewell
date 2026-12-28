@@ -55,7 +55,7 @@ def sound_at(
     return hears
 
 
-@functools.cache
+@functools.lru_cache(maxsize=512)
 def _hiss(speaker: str, second: int) -> torch.Tensor:
     generator = torch.Generator().manual_seed(zlib.crc32(f"{speaker} {second}".encode()))
     return torch.randn(_SOUND_RATE, generator=generator, dtype=torch.float64)
