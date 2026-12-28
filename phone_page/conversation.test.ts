@@ -26,17 +26,6 @@ describe("Showing Bubbles", () => {
     expect(feedOf(conversationOf(ended))).toEqual(["네"]);
   });
 
-  test("the words as heard show beneath a translation, and not beneath words said in my own language", () => {
-    const own = bubbleOf({ id: 0, voice: 1, caption: "좋은 아침입니다" });
-    const { page } = told(readyToRecord().page, [
-      { ...own, heard: "good morning" },
-      { ...own, id: 1 },
-    ]);
-    const beneath = conversationOf(page).feed.map((item) => item.kind === "bubble" && item.bubble.beneath);
-
-    expect(beneath).toEqual(["good morning", null]);
-  });
-
   test("two Voices found to be one lose no word, and the name that changed is marked for a moment", () => {
     const two = told(readyToRecord().page, [
       bubbleOf({ id: 0, voice: 1, caption: "좋은" }),
@@ -84,6 +73,19 @@ describe("Showing Bubbles", () => {
       ["Español", "한국어", 2],
       ["ខ្មែរ", 1],
     ]);
+  });
+});
+
+describe("What a Bubble says", () => {
+  test("the words as heard show beneath a translation, and not beneath words said in my own language", () => {
+    const own = bubbleOf({ id: 0, voice: 1, caption: "좋은 아침입니다" });
+    const { page } = told(readyToRecord().page, [
+      { ...own, heard: "good morning" },
+      { ...own, id: 1 },
+    ]);
+    const beneath = conversationOf(page).feed.map((item) => item.kind === "bubble" && item.bubble.beneath);
+
+    expect(beneath).toEqual(["good morning", null]);
   });
 
   test("a Bubble that got no caption says so, and no other does", () => {
