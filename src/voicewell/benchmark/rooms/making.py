@@ -13,11 +13,11 @@ from voicewell.benchmark import Room, Spoken
 from voicewell.benchmark.rooms import Stopped
 from voicewell.benchmark.rooms.cloner import RATE, Cloner
 from voicewell.benchmark.rooms.script import Line, Person, Script
+from voicewell.session.config import shipped_config
 from voicewell.shared.wire import written
 
 __all__ = ["make"]
 
-_ONE_PERSON = 0.6
 _LISTENED_TO_AT_ONCE = RATE // 50
 _QUIETER_THAN_SPEECH_DECIBELS = 25
 _LONGER_THAN_A_CLICK = 5
@@ -68,9 +68,10 @@ def make(script: Script, cloner: Cloner, folder: Path) -> Room:
 
 def _refuse_one_voice_for_two_people(people: Sequence[Person], cloner: Cloner) -> None:
     voices = {person: np.array(cloner.voiceprint(person.sounds_like)) for person in people}
+    one_person = shipped_config().voices.one_person
     for one, other in combinations(people, 2):
         alike = voices[one] @ voices[other] / (np.linalg.norm(voices[one]) * np.linalg.norm(voices[other]))
-        if alike >= _ONE_PERSON:
+        if alike >= one_person:
             raise Stopped(
                 f"{one.name} and {other.name} would sound like one person: {one.sounds_like} and {other.sounds_like} "
                 f"are {alike:.0%} alike. Give one of them another recording."

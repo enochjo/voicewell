@@ -86,7 +86,6 @@ def _renting() -> Renting:
         gpus=Gpus(RunPodAdapter(settings.runpod_api_key, httpx2.AsyncHTTPTransport), clock),
         shelf=TigrisHomeShelf(
             settings.tigris_home_bucket,
-            folder="",
             key_id=settings.tigris_home_key_id,
             secret=settings.tigris_home_secret,
         ),

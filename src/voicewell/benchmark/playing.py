@@ -193,10 +193,11 @@ class _Noting:
         captions = []
         for shown in shown_on_a_phone:
             stretch, heard = self.settled_turns[shown.bubble.id]
+            assert shown.bubble.voice is not None, "a settled Turn has a Voice"
             start = stretch.starts_at - (began - session_began).total_seconds()
             captions.append(
                 Caption(
-                    shown.bubble.voice or 0,
+                    shown.bubble.voice,
                     " ".join(shown.bubble.final),
                     (*heard.other_hearings, heard.words),
                     start,
