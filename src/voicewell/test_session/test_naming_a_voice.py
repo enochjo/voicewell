@@ -24,6 +24,7 @@ from voicewell.test_session.playing import (
     who_said,
 )
 
+THE_PAUSE_IS_OVER_BY_SECONDS = 12
 ALL_SAID_BY_SECONDS = 37
 ANN_WHILE_BOB_TALKS_LOUDLY = (
     Said("Ann", 1.0, "good morning to you all", {"host": 0.05}),
@@ -311,7 +312,7 @@ class TestNamingAVoice:
         async with a_session(script) as session:
             host = await the_host_hearing(session, script, seconds=3.9)
             seen = set()
-            while session.now < ALL_SAID_BY_SECONDS:
+            while session.now < THE_PAUSE_IS_OVER_BY_SECONDS:
                 await session.play_for(0.1)
                 seen |= {name for name, _ in who_said(host)}
 

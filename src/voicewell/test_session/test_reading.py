@@ -123,8 +123,10 @@ class TestReading:
             host, guest = await the_host(session), await a_guest(session)
             await a_guest(session, "kor_Hang", name="third")
             await host.tap(sound_at(script, "host"))
-            while shown(guest) != ["we will meet"]:
-                await session.play_for(0.1)
+            await session.play_for(4.5)
+
+            assert shown(guest) == ["we will meet"]
+
             await guest.choose("kor_Hang")
             await session.play_for(0.1)
 
