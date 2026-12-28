@@ -68,6 +68,19 @@ class TestGettingBackIn:
 
             assert front_desk.heard[-1].haiku.input_tokens == FOUR_ENGLISH_AND_THREE_KOREAN_CAPTIONS_TOKENS
 
+    @played
+    async def test_what_was_being_said_as_a_language_stopped_being_translated_is_captioned_once_one_is_back(
+        self,
+    ) -> None:
+        script = [Said("Ann", 62.0, "we will all meet in the hall tomorrow at nine", ROOM)]
+        async with a_session(script) as session:
+            await a_reader_of_korean_leaves(session, script)
+            await session.play_for(75)
+            back = await a_guest(session, "kor_Hang", name="guest again")
+            await session.play_for(2)
+
+            assert shown(back) == ["[kor_Hang] WE WILL ALL MEET IN THE HALL TOMORROW AT NINE"]
+
 
 async def a_reader_of_korean_leaves(session: Table, script: Sequence[Said]) -> None:
     host, guest = await the_host(session, "eng_Latn"), await a_guest(session, "kor_Hang")

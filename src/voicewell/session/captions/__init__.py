@@ -13,7 +13,7 @@ from voicewell.session.messages import Bubble, BubbleGone
 from voicewell.shared.clock import Clock
 from voicewell.shared.tasks import first_done, started
 
-__all__ = ["TURNS_BEFORE", "Captions", "Reader", "Turn"]
+__all__ = ["TURNS_BEFORE", "Captions", "Reader"]
 
 _NOT_SURE = " (?)"
 TURNS_BEFORE = 12
@@ -28,7 +28,7 @@ class Reader(Protocol):
 
 
 @dataclass(frozen=True)
-class Turn:
+class _Turn:
     id: int
     hearings: tuple[str, ...]
     settled: bool
@@ -45,65 +45,52 @@ class Captions:
         self._clock = clock
         self._readers: dict[Reader, str] = {}
         self._read_on_until: dict[str, datetime] = {}
-        self._written_in: frozenset[str] = frozenset()
-        self._in: dict[str, _InALanguage] = {}
-        self._turns: dict[int, Turn] = {}
+        self._in: dict[str, dict[int, _Caption]] = {}
+        self._turns: dict[int, _Turn] = {}
         self._writing: set[asyncio.Task[None]] = set()
 
     def language_of(self, reader: Reader) -> str | None:
         return self._readers.get(reader)
 
     def read_by(self, reader: Reader, language: str) -> tuple[Bubble, ...]:
-        self._stops_reading(reader)
+        is_new = not self._is_read(language)
+        self.left_by(reader)
         self._readers[reader] = language
-        self._follow_readers()
-        return tuple(self._bubble(self._turns[turn], caption) for turn, caption in self._in[language].captions.items())
+        captions = self._in.setdefault(language, {})
+        if is_new:
+            for turn in self._unfinished():
+                self._follow(language, turn)
+        return tuple(self._bubble(self._turns[turn], caption) for turn, caption in captions.items())
 
     def left_by(self, reader: Reader) -> None:
-        self._stops_reading(reader)
-        self._follow_readers()
-
-    def _stops_reading(self, reader: Reader) -> None:
         language = self._readers.pop(reader, None)
         if language is not None:
             self._read_on_until[language] = self._clock.now() + _READ_ON_FOR
 
-    def _follow_readers(self) -> None:
-        now = self._clock.now()
-        read = frozenset(self._readers.values())
-        read |= {language for language, until in self._read_on_until.items() if now < until}
-        begun, left, self._written_in = read - self._written_in, self._written_in - read, read
-        unfinished = self._unfinished()
-        for language in left:
-            for turn in unfinished:
-                caption = self._in[language].captions.get(turn.id)
-                if not turn.settled and caption is not None:
-                    self._put(language, turn, _not_written(caption))
-        for language in sorted(begun):
-            self._in.setdefault(language, _InALanguage())
-            for turn in unfinished:
-                self._follow(language, turn)
+    def _is_read(self, language: str) -> bool:
+        read_on_until = self._read_on_until.get(language)
+        return language in self._readers.values() or (read_on_until is not None and self._clock.now() < read_on_until)
 
-    def heard(self, turn: Turn) -> None:
-        self._follow_readers()
-        self._turns[turn.id] = turn
-        for language in self._written_in:
-            self._follow(language, turn)
+    def heard(self, turn: int, hearings: tuple[str, ...], *, settled: bool) -> None:
+        now = self._turns[turn] = _Turn(turn, hearings, settled)
+        for language in self._in:
+            if self._is_read(language):
+                self._follow(language, now)
 
-    def _follow(self, language: str, turn: Turn) -> None:
-        before = self._in[language].captions.get(turn.id)
-        words = "" if before is None else before.words
-        self._put(language, turn, _Caption(words, _Progress.ON_ITS_WAY, as_heard=False))
+    def _follow(self, language: str, turn: _Turn) -> None:
+        before = self._in[language].get(turn.id, _NOTHING_YET)
+        self._put(language, turn, replace(before, progress=_Progress.ON_ITS_WAY, as_heard=False))
         if turn.settled:
             writing = started(self._write(language, turn))
             self._writing.add(writing)
             writing.add_done_callback(self._writing.discard)
 
-    def _unfinished(self) -> Sequence[Turn]:
+    def _unfinished(self) -> Sequence[_Turn]:
         on_their_way = {
             turn
-            for its in self._in.values()
-            for turn, caption in its.captions.items()
+            for language, captions in self._in.items()
+            if self._is_read(language)
+            for turn, caption in captions.items()
             if caption.progress is _Progress.ON_ITS_WAY
         }
         return tuple(self._turns[turn] for turn in sorted(on_their_way))
@@ -116,8 +103,8 @@ class Captions:
     def end(self) -> None:
         for writing in self._writing:
             writing.cancel()
-        for language, its in self._in.items():
-            for turn, caption in its.captions.items():
+        for language, captions in self._in.items():
+            for turn, caption in captions.items():
                 if caption.progress is _Progress.ON_ITS_WAY:
                     self._put(language, self._turns[turn], _not_written(caption))
 
@@ -125,7 +112,7 @@ class Captions:
         if self._writing:
             await asyncio.wait(self._writing)
 
-    async def _write(self, language: str, turn: Turn) -> None:
+    async def _write(self, language: str, turn: _Turn) -> None:
         request = ToWrite(
             language, self._who_said(turn.id), tuple(dict.fromkeys(turn.hearings)), self._before(language, turn)
         )
@@ -138,17 +125,16 @@ class Captions:
         finally:
             answer.cancel()
 
-    def _before(self, language: str, turn: Turn) -> tuple[Said, ...]:
-        meant = self._in[language].meant
+    def _before(self, language: str, turn: _Turn) -> tuple[Said, ...]:
+        captions = self._in[language]
         before = [each for each in self._turns.values() if each.settled and each.id < turn.id]
         return tuple(
-            Said(self._who_said(each.id), meant.get(each.id) or each.words)
+            Said(self._who_said(each.id), captions.get(each.id, _NOTHING_YET).meant or each.words)
             for each in sorted(before, key=lambda each: each.id)[-TURNS_BEFORE:]
         )
 
-    def _answered(self, language: str, turn: Turn, written: Written | None) -> None:
-        its = self._in[language]
-        caption = its.captions.get(turn.id)
+    def _answered(self, language: str, turn: _Turn, written: Written | None) -> None:
+        caption = self._in[language].get(turn.id)
         if caption is None:
             return
         now = self._turns[turn.id]
@@ -157,23 +143,22 @@ class Captions:
         if written is None:
             self._put(language, now, _not_written(caption))
         elif written.caption:
-            its.meant[turn.id] = written.english
             as_heard = now.settled and _alike(written.caption, hearing=now.words) >= _AS_HEARD_LIKENESS
             progress = _Progress.WRITTEN if now.settled else _Progress.ON_ITS_WAY
             words = written.caption + self._doubt(turn)
-            self._put(language, now, _Caption(words, progress, as_heard=as_heard))
+            self._put(language, now, _Caption(words, written.english, progress, as_heard))
         else:
             self._take_back(language, turn.id)
 
-    def _doubt(self, turn: Turn) -> str:
+    def _doubt(self, turn: _Turn) -> str:
         agree = (_alike(one, hearing=other) for one, other in itertools.combinations(turn.hearings, 2))
         return "" if max(agree, default=0.0) >= _SURE_LIKENESS else _NOT_SURE
 
-    def _put(self, language: str, turn: Turn, caption: "_Caption") -> None:
-        self._in[language].captions[turn.id] = caption
+    def _put(self, language: str, turn: _Turn, caption: "_Caption") -> None:
+        self._in[language][turn.id] = caption
         self._show(language, self._bubble(turn, caption))
 
-    def _bubble(self, turn: Turn, caption: "_Caption") -> Bubble:
+    def _bubble(self, turn: _Turn, caption: "_Caption") -> Bubble:
         return Bubble(
             turn.id,
             self._who_said(turn.id),
@@ -184,7 +169,7 @@ class Captions:
         )
 
     def _take_back(self, language: str, turn: int) -> None:
-        if self._in[language].captions.pop(turn, None) is not None:
+        if self._in[language].pop(turn, None) is not None:
             self._show(language, BubbleGone(turn))
 
     def _show(self, language: str, told: Bubble | BubbleGone) -> None:
@@ -202,14 +187,12 @@ class _Progress(Enum):
 @dataclass(frozen=True)
 class _Caption:
     words: str
+    meant: str
     progress: _Progress
     as_heard: bool
 
 
-class _InALanguage:
-    def __init__(self) -> None:
-        self.captions: dict[int, _Caption] = {}
-        self.meant: dict[int, str] = {}
+_NOTHING_YET = _Caption("", "", _Progress.ON_ITS_WAY, as_heard=False)
 
 
 def _not_written(caption: _Caption) -> _Caption:
