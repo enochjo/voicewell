@@ -5,8 +5,9 @@ import { pageKeyIn } from "./front_desk";
 import type { InvitationHappening } from "./happening";
 import { type PageHeld, pageIn } from "./held";
 import { changes, type StepTo, stays } from "./machine";
-import { seenIn } from "./over";
-import { sessionTold } from "./place";
+import { guestKeyIn } from "./over";
+import type { PlaceOf } from "./place";
+import { sessionTold } from "./session_known";
 import { startWaitedOn } from "./start_up";
 import { type AtPlaces, type Handlers, mayComeLate, mayComeLateAndStill, onlyHappensAt } from "./step";
 
@@ -53,19 +54,22 @@ export function inviteShown(page: PageHeld, pageAddress: URL): InviteShown | nul
     case "start":
       return null;
     case "starting_up":
+      return openShown(place, linkWith({ guestKey: sessionTold(place.known)?.guest_key ?? null, pageAddress }));
     case "joining":
-    case "in_session": {
-      const link = linkWith({ guestKey: sessionTold(place.session)?.guest_key ?? null, pageAddress });
-      return link === null && !startWaitedOn(place)
-        ? null
-        : { kind: "open", link, copyLabel: copyLabelFor(place.copying) };
-    }
+    case "in_session":
+      return openShown(place, linkWith({ guestKey: place.ready.session.guest_key, pageAddress }));
     case "session_ended": {
-      const link = linkWith({ guestKey: seenIn(place.was)?.guestKey ?? null, pageAddress });
+      const link = linkWith({ guestKey: guestKeyIn(place.was), pageAddress });
       return link === null ? null : { kind: "over", link, copyLabel: COPY_LINK };
     }
   }
 }
+
+const openShown = (
+  place: PlaceOf<"starting_up" | "joining" | "in_session">,
+  link: string | null,
+): InviteShown | null =>
+  link === null && !startWaitedOn(place) ? null : { kind: "open", link, copyLabel: copyLabelFor(place.copying) };
 
 interface LinkWith {
   readonly guestKey: GuestKey | null;

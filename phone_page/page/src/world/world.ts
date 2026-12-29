@@ -1,6 +1,7 @@
 import type { Effect } from "../core/effect";
 import { ANSWERED_WITHIN_SECONDS, type AskEffect, isSentAsThePageCloses } from "../core/front_desk";
 import type { Hears } from "../core/happening";
+import { eachToDo, type PageStep } from "../core/held";
 import { type KeepEffect, type Kept, keptAfter, NOTHING_KEPT, readKept } from "../core/kept";
 import type { PageOpening } from "../core/whole_page";
 import { asks, KEY_BYTES } from "../wire/front_desk_asks";
@@ -11,7 +12,12 @@ import { unlessRefused } from "./refused";
 
 export interface World {
   readonly opening: PageOpening;
-  readonly carryOut: (effect: Effect) => void;
+  readonly carryOut: (step: PageStep) => void;
+  readonly views: WorldOfViews;
+}
+
+export interface WorldOfViews {
+  readonly address: URL;
   readonly newKey: () => string;
   readonly timeZone: () => string;
   readonly showGoogleButton: (parent: HTMLElement, clientId: string) => () => void;
@@ -70,31 +76,24 @@ export function hear<Kind extends keyof WindowEventMap>(
   window.addEventListener(kind, then, how);
 }
 
-function askFrontDesk({ asked, after: wait }: AskEffect, happened: Hears): void {
+function askFrontDesk({ asked }: AskEffect, happened: Hears): void {
   const answered = (text: string | null) => happened({ kind: "front_desk_answered", asked, text, at: clock.now() });
-  const made = () => {
-    const givingUp = new AbortController();
-    const stopWaiting = clock.after(ANSWERED_WITHIN_SECONDS, () => givingUp.abort());
-    fetch(asks[asked.kind].path, {
-      method: "POST",
-      body: JSON.stringify(asked),
-      signal: givingUp.signal,
-      keepalive: isSentAsThePageCloses(asked),
-    })
-      .then((response) => response.text())
-      .finally(stopWaiting)
-      .then(answered, (failure: unknown) => {
-        if (!(failure instanceof TypeError)) {
-          unlessRefused(failure);
-        }
-        answered(null);
-      });
-  };
-  if (wait === 0) {
-    made();
-  } else {
-    clock.after(wait, made);
-  }
+  const givingUp = new AbortController();
+  const stopWaiting = clock.after(ANSWERED_WITHIN_SECONDS, () => givingUp.abort());
+  fetch(asks[asked.kind].path, {
+    method: "POST",
+    body: JSON.stringify(asked),
+    signal: givingUp.signal,
+    keepalive: isSentAsThePageCloses(asked),
+  })
+    .then((response) => response.text())
+    .finally(stopWaiting)
+    .then(answered, (failure: unknown) => {
+      if (!(failure instanceof TypeError)) {
+        unlessRefused(failure);
+      }
+      answered(null);
+    });
 }
 
 interface CheckoutTab {
@@ -120,10 +119,10 @@ function checkoutTab(): CheckoutTab {
   };
 }
 
-function carryingOut(happened: Hears): (effect: Effect) => void {
+function carryingOut(happened: Hears): (step: PageStep) => void {
   const connections = phoneConnections(happened);
   const checkout = checkoutTab();
-  return (effect) => {
+  const carryOut = (effect: Effect): void => {
     switch (effect.kind) {
       case "ask_front_desk":
         askFrontDesk(effect, happened);
@@ -170,18 +169,19 @@ function carryingOut(happened: Hears): (effect: Effect) => void {
         return;
     }
   };
+  return (step) => eachToDo(step, carryOut);
 }
 
 export function worldOf(happened: Hears): World {
+  const address = new URL(window.location.href);
   return {
-    opening: {
-      address: new URL(window.location.href),
-      languages: navigator.languages,
-      kept: kept(),
-    },
+    opening: { address, languages: navigator.languages, kept: kept() },
     carryOut: carryingOut(happened),
-    newKey: () => btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(KEY_BYTES)))),
-    timeZone: () => Intl.DateTimeFormat().resolvedOptions().timeZone,
-    showGoogleButton: googleButtons(happened),
+    views: {
+      address,
+      newKey: () => btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(KEY_BYTES)))),
+      timeZone: () => Intl.DateTimeFormat().resolvedOptions().timeZone,
+      showGoogleButton: googleButtons(happened),
+    },
   };
 }

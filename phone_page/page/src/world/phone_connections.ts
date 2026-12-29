@@ -30,10 +30,10 @@ interface HeldConnections extends Pick<PhoneConnections, "send" | "letGo"> {
 }
 
 function heldConnections(happened: Hears): HeldConnections {
-  const held = new Map<Connection, Held>();
+  const held: Record<Connection, Held | null> = { text: null, audio: null };
 
   function hold(connection: Connection, its: Held): void {
-    held.set(connection, its);
+    held[connection] = its;
     its.socket?.addEventListener(
       "close",
       whileHeld(connection, its, () => happened({ kind: "connection_closed" })),
@@ -42,7 +42,7 @@ function heldConnections(happened: Hears): HeldConnections {
 
   function whileHeld<Given>(connection: Connection, its: Held, then: (given: Given) => void): (given: Given) => void {
     return (given) => {
-      if (held.get(connection) === its) {
+      if (held[connection] === its) {
         then(given);
       }
     };
@@ -52,15 +52,15 @@ function heldConnections(happened: Hears): HeldConnections {
     hold,
     whileHeld,
     send: (connection, data) => {
-      const socket = held.get(connection)?.socket;
+      const socket = held[connection]?.socket;
       if (!socket) {
         throw new Error(`The page sent on its ${connection} connection, which it doesn't hold open`);
       }
       socket.send(data);
     },
     letGo: (connection) => {
-      held.get(connection)?.close();
-      held.delete(connection);
+      held[connection]?.close();
+      held[connection] = null;
     },
   };
 }

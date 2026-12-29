@@ -3,9 +3,11 @@ import {
   isArrowFunction,
   isBinaryExpression,
   isBindingElement,
+  isBlock,
   isCallExpression,
   isConditionalExpression,
   isExpression,
+  isFunctionDeclaration,
   isFunctionExpression,
   isIdentifier,
   isIfStatement,
@@ -29,8 +31,6 @@ import {
   isMember,
   isWords,
   memberOf,
-  ofItsOwn,
-  within,
   wordsIn,
 } from "./reading.mjs";
 
@@ -46,10 +46,6 @@ const HANDED_IN = {
   newKey: "chance is handed in, as core/ has none",
   typedIn: "what somebody typed stands in the field until it is told",
 };
-const BRANCHES = new Set([
-  ...[SyntaxKind.IfStatement, SyntaxKind.ConditionalExpression, SyntaxKind.SwitchStatement, SyntaxKind.TryStatement],
-  ...[SyntaxKind.ForOfStatement, SyntaxKind.ForInStatement, SyntaxKind.ForStatement, SyntaxKind.WhileStatement],
-]);
 const JOINS = new Set([SyntaxKind.AmpersandAmpersandToken, SyntaxKind.BarBarToken, SyntaxKind.QuestionQuestionToken]);
 const DEEPEST = 3;
 
@@ -158,26 +154,26 @@ function strays(node, page) {
 const isDropped = (node, page) =>
   isCallExpression(node) && isTold(page.typeOf(node), page) && !isGivenOn(outermost(node));
 
-const functionAround = (node) => around(node, isFunction);
+const isStopped = (statement, page) => /^\w+\.preventDefault\(\);$/.test(page.text(statement));
 
-const isUnderAChoice = (call, teller) =>
-  around(call, (each) => each === teller || BRANCHES.has(each.kind) || isJoined(each)) !== teller;
-
-const leavesEarly = (call, teller) =>
-  [...ofItsOwn(teller)].some(
-    (node) =>
-      isIfStatement(node) &&
-      node.pos < call.pos &&
-      [node.thenStatement, ...within(node.thenStatement)].some((each) => isReturnStatement(each)),
-  );
-
-const isAChoice = (call, page) => {
-  if (!(isCallExpression(call) && isTold(page.typeOf(call), page))) {
-    return false;
+function onlyTells(teller, page) {
+  if (!isBlock(teller.body)) {
+    return isCallExpression(bare(teller.body));
   }
-  const teller = functionAround(call);
-  return teller !== undefined && (isUnderAChoice(call, teller) || leavesEarly(call, teller));
-};
+  const statements = [...teller.body.statements];
+  const last = statements.pop();
+  return (
+    statements.every((each) => isStopped(each, page)) &&
+    isReturnStatement(last) &&
+    last.expression !== undefined &&
+    isCallExpression(bare(last.expression))
+  );
+}
+
+const doesMoreThanTell = (node, page) =>
+  isFunction(node) &&
+  isTeller(page.typeOf(isFunctionDeclaration(node) ? node.name : node), page) &&
+  !onlyTells(node, page);
 
 const isHappening = (type, page) =>
   type !== undefined &&
@@ -319,10 +315,10 @@ export const reports = [
   },
   {
     id: "views.chooses",
-    says: "This view chooses what a tap means. Report the one tap there was, its kind and each of its fields as core/ gave them, and let core/ settle what follows",
+    says: "A tap is told to core/ and nothing else is done here, or chosen, as only core/ settles what follows. Write () => happened({ ... }) alone, with its kind and each of its fields as core/ gave them",
     finds: (node, page) =>
       isLooked(page) &&
       !Object.hasOwn(REPORTS_A_TOUCH, page.path) &&
-      (isAChoice(node, page) || isWorkedOut(node, page)),
+      (doesMoreThanTell(node, page) || isWorkedOut(node, page)),
   },
 ];

@@ -3,24 +3,25 @@ import { type ToPhone, toPhone } from "../wire/session_messages";
 import { askedAgain } from "./account";
 import { conversationHandlers, conversationTold } from "./conversation";
 import { endingAnswers, endingHandlers, endingTold } from "./ending";
-import { type Answered, answerIn, isAskedOf, type Replied } from "./front_desk";
+import { type Answered, answerIn, asking, isAskedOf, type Replied } from "./front_desk";
 import type { Happening, PlaceHappening, SignInHappening } from "./happening";
-import { type PageHeld, type PageStep, pageIn, sealed, sealedAtFirst, type WholePage } from "./held";
+import { type PageHeld, type PageStep, pageBegun, pageMoved, type WholePage } from "./held";
 import { invitationHandlers } from "./invitation";
-import { joiningAnswers, joiningHandlers, joiningTold, opened } from "./joining";
+import { joiningAnswers, joiningHandlers, joiningTold, openedAt } from "./joining";
 import type { Kept } from "./kept";
 import { languageHandlers } from "./languages";
+import { isEnding } from "./last_session";
 import { changes, type StepTo, stays } from "./machine";
 import { membersAnswers, membersHandlers } from "./members";
 import { membershipAnswers, membershipHandlers } from "./membership";
 import { menuHandlers } from "./menu";
 import { micHandlers } from "./mic";
-import type { Place, PlaceOf } from "./place";
+import { isOut, type Place, type PlaceOf } from "./place";
 import { readableOf } from "./readable";
 import type { SignInState } from "./sign_in";
 import { checking, signInAnswered, signInHandlers } from "./signing_in";
-import { signInChanged, startAnswers, startHandlers } from "./start";
-import { type Handlers, onlyHappensAt, type PlaceAnswers, stepOf } from "./step";
+import { signInChanged, signInNoted, startAnswers, startHandlers } from "./start";
+import { type Handlers, mayComeLateAndStill, onlyHappensAt, type PlaceAnswers, stepOf } from "./step";
 
 export interface PageOpening {
   readonly address: URL;
@@ -30,20 +31,22 @@ export interface PageOpening {
 
 export function pageOpened({ address, languages, kept }: PageOpening): PageStep {
   const speaks = kept.lastStart?.speaks ?? readableOf(languages);
-  return sealedAtFirst({ place: opened({ address, speaks, key: kept.key }), signIn: checking(kept) });
+  return pageBegun({ place: openedAt({ address, speaks, key: kept.key }), signIn: checking(kept) });
 }
 
 export function pageAfter(page: PageHeld, happening: Happening): PageStep {
-  const was = pageIn(page);
-  const stepped = sealed({ place: placeAfter(was, happening), signIn: signInAfter(was.signIn, happening) });
-  const settled = onceChanged({ was, now: pageIn(stepped.page) });
-  return { page: settled.page, effects: [...stepped.effects, ...settled.effects] };
-}
-
-function onceChanged({ was, now: { place, signIn } }: Readonly<Record<"was" | "now", WholePage>>): PageStep {
-  return sealed({
-    place: stepOf(signInChanged, place, { was: was.signIn, now: signIn }),
-    signIn: asksAgain({ was: was.place, now: place }) ? stepOf(askedAgain, signIn) : stays(signIn, []),
+  return pageMoved(page, {
+    notes: noted,
+    first: ({ place, signIn }) => ({
+      place: placeAfter({ place, signIn }, happening),
+      signIn: signInAfter(signIn, happening),
+    }),
+    next: ({ place, signIn }, before) => ({
+      place: stepOf(signInChanged, place, { was: before, now: signInNoted(signIn) }),
+      signIn: asksAgain({ was: before, now: noted({ place, signIn }) })
+        ? stepOf(askedAgain, signIn)
+        : stays(signIn, []),
+    }),
   });
 }
 
@@ -100,69 +103,86 @@ function isOf<Each extends { readonly kind: string }, Kind extends Each["kind"]>
   return told.kind in handlers;
 }
 
-function asksAgain({ was, now }: { readonly was: Place; readonly now: Place }): boolean {
-  const before = openOn(was);
-  return openOn(now).some((part) => !before.includes(part)) || (allOver(now) && !allOver(was));
+const noted = ({ place, signIn }: WholePage) => ({
+  ...signInNoted(signIn),
+  ...openOn(place),
+  isAllOver: isAllOver(place),
+});
+
+const asksAgain = ({ was, now }: Readonly<Record<"was" | "now", ReturnType<typeof noted>>>): boolean =>
+  (now.onAccount && !was.onAccount) ||
+  (now.onRefund && !was.onRefund) ||
+  (now.onCredits && !was.onCredits) ||
+  (now.onGroups && !was.onGroups) ||
+  (now.isAllOver && !was.isAllOver);
+
+interface OpenNow {
+  readonly onAccount: boolean;
+  readonly onRefund: boolean;
+  readonly onCredits: boolean;
+  readonly onGroups: boolean;
 }
 
-function openOn(place: Place): readonly ("account" | "refund" | "credits" | "groups")[] {
+const NOTHING_OPEN: OpenNow = { onAccount: false, onRefund: false, onCredits: false, onGroups: false };
+
+function openOn(place: Place): OpenNow {
   switch (place.kind) {
     case "start":
       return openAtStart(place);
     case "in_session":
-      return isOnCredits(place) ? ["credits"] : [];
+      return { ...NOTHING_OPEN, onCredits: isOnCredits(place) };
     case "starting_up":
     case "joining":
     case "session_ended":
-      return [];
+      return NOTHING_OPEN;
   }
 }
 
-function isOnCredits({ menu }: PlaceOf<"in_session">): boolean {
-  switch (menu.row) {
+function isOnCredits({ menu, row }: PlaceOf<"in_session">): boolean {
+  switch (row.kind) {
     case "credits":
-      return menu.out;
+      return isOut(menu);
     case "language":
     case "mic":
     case "invite":
     case "end":
     case "member":
-    case null:
+    case "shut":
       return false;
   }
 }
 
 function isOnRefund({ row }: PlaceOf<"start">): boolean {
-  switch (row) {
+  switch (row.kind) {
     case "refund":
       return true;
     case "credits":
     case "receipt":
     case "voices":
     case "delete_account":
-    case null:
+    case "shut":
       return false;
   }
 }
 
-function openAtStart(place: PlaceOf<"start">): ReturnType<typeof openOn> {
-  switch (place.open) {
+function openAtStart(place: PlaceOf<"start">): OpenNow {
+  switch (place.open.kind) {
     case "account":
-      return isOnRefund(place) ? ["account", "refund"] : ["account"];
+      return { ...NOTHING_OPEN, onAccount: true, onRefund: isOnRefund(place) };
     case "groups":
     case "new_group":
     case "members":
-      return ["groups"];
+      return { ...NOTHING_OPEN, onGroups: true };
     case "languages":
-    case null:
-      return [];
+    case "shut":
+      return NOTHING_OPEN;
   }
 }
 
-function allOver(place: Place): boolean {
+function isAllOver(place: Place): boolean {
   switch (place.kind) {
     case "start":
-      return place.cancelling === null;
+      return !isEnding(place.last);
     case "starting_up":
     case "joining":
     case "in_session":
@@ -202,6 +222,7 @@ const PLACE_HANDLERS: Handlers<PlaceTold> = {
   ...conversationTold,
   ...endingTold,
   hosts_credits: onlyHappensAt({
-    in_session: (place, { low }) => changes(place, { creditsLow: low }, []),
+    in_session: (place, credits) => changes(place, { credits }, []),
   }),
+  time_to_ask: mayComeLateAndStill((_, { asked }) => [asking(asked)], {}),
 };

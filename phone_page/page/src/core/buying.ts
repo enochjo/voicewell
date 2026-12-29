@@ -1,5 +1,5 @@
 import type { AskEffect } from "./front_desk";
-import { type Beginning, type Into, machine, type StateOf, type StepTo, stays } from "./machine";
+import { type Beginning, machine, type StateOf, type StepTo, stays } from "./machine";
 
 type BuyingStands = { readonly kind: "idle" } | { readonly kind: "asking" } | { readonly kind: "failed" };
 
@@ -13,8 +13,6 @@ export type Buying = StateOf<BuyingStands>;
 
 type BuyingAt<Kind extends Buying["kind"]> = Extract<Buying, { readonly kind: Kind }>;
 
-type LeadsBuyingTo<Kind extends Buying["kind"]> = BuyingAt<Into<BuyingLeadsTo, Kind>>;
-
 const { begins, goes } = machine<BuyingStands, BuyingLeadsTo, "idle">({
   idle: [],
   asking: [{ kind: "close_checkout" }],
@@ -23,14 +21,20 @@ const { begins, goes } = machine<BuyingStands, BuyingLeadsTo, "idle">({
 
 export const nothingBought: Beginning<BuyingAt<"idle">> = begins({ kind: "idle" }, []);
 
-export const buyingAsked = (was: LeadsBuyingTo<"asking">, ask: AskEffect): StepTo<BuyingAt<"asking">> =>
-  goes(was, { kind: "asking" }, [{ kind: "begin_checkout" }, ask]);
+export function buyingAsked(was: Buying, ask: AskEffect): StepTo<BuyingAt<"asking">> {
+  switch (was.kind) {
+    case "idle":
+    case "failed":
+      return goes(was, { kind: "asking" }, [{ kind: "begin_checkout" }, ask]);
+    case "asking":
+      return stays(was, []);
+  }
+}
 
 export const buyingOffered = (was: BuyingAt<"asking">, address: string): StepTo<BuyingAt<"idle">> =>
   goes(was, { kind: "idle" }, [{ kind: "open_checkout", address }]);
 
-export const buyingFailed = (was: LeadsBuyingTo<"failed">): StepTo<BuyingAt<"failed">> =>
-  goes(was, { kind: "failed" }, []);
+export const buyingFailed = (was: BuyingAt<"asking">): StepTo<BuyingAt<"failed">> => goes(was, { kind: "failed" }, []);
 
 export function buyingRead(was: Buying): StepTo<Buying> {
   switch (was.kind) {

@@ -1,5 +1,6 @@
 import {
   isArrayLiteralExpression,
+  isCallExpression,
   isIdentifier,
   isNewExpression,
   isObjectLiteralExpression,
@@ -8,7 +9,7 @@ import {
   isStringLiteral,
   isVariableDeclaration,
 } from "typescript/unstable/ast/is";
-import { bare, isAtTheTop, isChanged, isInAType, isMember, memberOf } from "./reading.mjs";
+import { around, bare, isChanged, isFunction, isInAType, isMember, memberOf } from "./reading.mjs";
 import { changedByCall } from "./state.mjs";
 
 const GIVEN_NOTHING = new Set([
@@ -26,12 +27,19 @@ const isRead = (node) => {
   return !(isAName || isInAType(node));
 };
 
+const isRunHere = (fn) => fn !== undefined && isCallExpression(fn.parent) && isMember(fn.parent.expression);
+
+const ownerOf = (node) => {
+  const fn = around(node, isFunction);
+  return isRunHere(fn) ? ownerOf(fn) : fn;
+};
+
 const isFresh = (node, page) => {
   if (isNewExpression(node) || isArrayLiteralExpression(node)) {
     return true;
   }
   const declared = isIdentifier(node) ? page.declarationOf(node) : undefined;
-  if (declared === undefined || !isVariableDeclaration(declared) || isAtTheTop(declared)) {
+  if (declared === undefined || !isVariableDeclaration(declared) || ownerOf(declared) !== ownerOf(node)) {
     return false;
   }
   const begun = declared.initializer === undefined ? undefined : bare(declared.initializer);

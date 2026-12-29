@@ -6,7 +6,9 @@ import { blanks } from "./page/blanks.mjs";
 import { byCode } from "./page/by_code.mjs";
 import { core } from "./page/core.mjs";
 import { drawing } from "./page/drawing.mjs";
+import { elements } from "./page/elements.mjs";
 import { failures } from "./page/failures.mjs";
+import { fields } from "./page/fields.mjs";
 import { flags } from "./page/flags.mjs";
 import { ids } from "./page/ids.mjs";
 import { kinds } from "./page/kinds.mjs";
@@ -32,7 +34,6 @@ import {
 } from "./page/sheets.mjs";
 import { shown } from "./page/shown.mjs";
 import { small } from "./page/small.mjs";
-import { stages } from "./page/stages.mjs";
 import { state } from "./page/state.mjs";
 import { tests } from "./page/tests.mjs";
 import { Page } from "./page/typed.mjs";
@@ -43,7 +44,7 @@ import { Drawn } from "./page/worn.mjs";
 const RULES = [
   ...machines,
   ...moves,
-  ...stages,
+  ...fields,
   ...tests,
   ...small,
   ...failures,
@@ -62,6 +63,7 @@ const RULES = [
   ...kinds,
   ...reports,
   ...drawing,
+  ...elements,
   ...outside,
   ...lies,
   ...state,

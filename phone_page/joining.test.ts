@@ -4,9 +4,9 @@ import { keeping } from "./page/src/core/kept";
 import { menuShown } from "./page/src/core/menu";
 import { startShown } from "./page/src/core/start";
 import { startUpShown } from "./page/src/core/start_up";
-import { pageAfter } from "./page/src/core/whole_page";
 import {
   asking,
+  askingAfter,
   askingForTheMic,
   bubbleOf,
   caughtUp,
@@ -41,6 +41,7 @@ import {
   letIn,
   letInAgain,
   opened,
+  pageAfter,
   progressed,
   putRight,
   readyToRecord,
@@ -216,12 +217,12 @@ describe("Losing the connection", () => {
     ]).page;
 
     expect(away.effects).toEqual([
-      asking(followAsGuest, 2),
+      askingAfter(2, followAsGuest),
       expect.objectContaining({ kind: "later" }),
       { kind: "let_go", connection: "audio" },
       { kind: "let_go", connection: "text" },
     ]);
-    expect(notYet.effects).toEqual([asking(followAsGuest, 2)]);
+    expect(notYet.effects).toEqual([askingAfter(2, followAsGuest)]);
     for (const { page } of [away, notYet, sentIn, again]) {
       expect(startUpShown(page, 200)).toMatchObject({ kind: "filling", cancellable: false });
       expect(statusOn(page, 200)).toBe(statusOn(away.page, 200));

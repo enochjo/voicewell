@@ -1,0 +1,128 @@
+import {
+  isCallExpression,
+  isIdentifier,
+  isImportSpecifier,
+  isJsxAttribute,
+  isNewExpression,
+} from "typescript/unstable/ast/is";
+import { bare, isChanged, isInAType, isMember, memberOf } from "./reading.mjs";
+
+const TOLD_BY_CODE = {
+  "account/hooks/brought_into_view.ts": {
+    does: ["scrollIntoView"],
+    why: "a row that opens under the screen's edge is brought into sight",
+  },
+  "look/motion.ts": { does: ["animate"], why: "every motion begins here, by the times tokens.css gives" },
+  "parts/hooks/field_let_go.ts": { does: ["blur"], why: "the keyboard goes once what was typed is sent" },
+  "session/hooks/grown.ts": { does: ["inert"], why: "a button that is still growing isn't tapped by mistake" },
+  "session/hooks/untouched.ts": {
+    does: ["value"],
+    why: "a name told since is shown, unless somebody has begun to type",
+  },
+  "session/hooks/words.ts": { does: ["replaceChildren"], why: "words that don't move are written at once" },
+  "session/word_line.ts": {
+    does: ["append", "insertBefore", "remove", "replaceChildren", "textContent"],
+    why: "words are typed letter by letter into a line that React doesn't draw again",
+  },
+  "start/hooks/field_ready.ts": {
+    does: ["focus", "value"],
+    why: "a panel's field is empty and ready each time it opens",
+  },
+  "world/google_button.ts": {
+    does: ["append", "remove", "src"],
+    why: "Google's button comes with a script of Google's",
+  },
+  "world/visible_height.ts": { does: ["dispatchEvent"], why: "it says that the page's visible end has moved" },
+};
+const LISTENS = {
+  "page.tsx": { to: ["addEventListener"], why: "the page is drawn once its styles are there" },
+  "session/beside_the_tab.ts": {
+    to: ["IntersectionObserver", "frames", "hear", "whenItsEndMoves", "whenMotionIsSwitched", "whenResized"],
+    why: "a circle makes way for the Menu's tab as either moves",
+  },
+  "session/bubble_slides.ts": { to: ["frames"], why: "words slide on with the bubble they stand in" },
+  "session/following.ts": {
+    to: ["after", "frames", "hear", "whenItsEndMoves"],
+    why: "the page follows what is said, until a finger scrolls it",
+  },
+  "session/hooks/tapped.ts": { to: ["addEventListener"], why: "a bubble is tapped, but not by a finger choosing text" },
+  "session/pull.ts": { to: ["hear"], why: "a finger that pulls the Menu is followed past every element" },
+  "session/shape.tsx": { to: ["after", "frames", "whenResized"], why: "a line round a bubble follows its size" },
+  "session/start_up.tsx": { to: ["every"], why: "the loading bar moves a step at a time" },
+  "session/words_drawn.ts": { to: ["after", "frames"], why: "words are typed on at a pace" },
+};
+const BY_CLASS_OR_NAME = new Set([
+  ...["className", "removeAttribute", "removeEventListener", "setAttribute", "setAttributeNS", "toggleAttribute"],
+]);
+const ONLY_ASKS = new Set([
+  ...["closest", "contains", "getAnimations", "getAttribute", "getBoundingClientRect", "getClientRects", "matches"],
+  ...["querySelector", "querySelectorAll"],
+]);
+const HEARD = new Set(["addEventListener", "matchMedia", "requestAnimationFrame", "setInterval", "setTimeout"]);
+const HEARD_OF_WORLD = new Set([
+  ...["after", "every", "frames", "hear", "whenItsEndMoves", "whenMotionIsSwitched", "whenResized"],
+]);
+const WATCHES = /^(?:Intersection|Mutation|Performance|Resize)Observer$/;
+
+export const CHECKS_FOR_ITSELF = new Set([
+  ...["max", "maxLength", "min", "minLength", "noValidate", "pattern", "required", "step"],
+]);
+
+const isAnElement = (type, page) => type !== undefined && page.partsOf(type).some((part) => page.has(part, "tagName"));
+
+const isAMotion = (type, page) => page.partsOf(type).some((part) => part.getSymbol()?.name === "Animation");
+
+function toldTo(node, page) {
+  const whole = isCallExpression(node) ? bare(node.expression) : node;
+  if (!isMember(whole) || isInAType(whole) || !isAnElement(page.typeOf(whole.expression), page)) {
+    return null;
+  }
+  const name = memberOf(whole);
+  const isKnownElsewhere = BY_CLASS_OR_NAME.has(name) || HEARD.has(name);
+  const isAct = isCallExpression(node) ? !ONLY_ASKS.has(name) : isChanged(node);
+  return isAct && !isKnownElsewhere ? name : null;
+}
+
+const isToldUnlisted = (node, page) => {
+  const name = page.isIn("core/", "wire/") ? null : toldTo(node, page);
+  return name !== null && !(TOLD_BY_CODE[page.path]?.does ?? []).includes(name);
+};
+
+const isOfAMotion = (node, page) =>
+  isMember(node.parent) && node.parent.name === node && isAMotion(page.typeOf(node.parent.expression), page);
+
+function heardBy(node, page) {
+  if (isNewExpression(node) && WATCHES.test(page.text(node.expression))) {
+    return page.text(node.expression);
+  }
+  if (!isIdentifier(node) || isInAType(node) || isImportSpecifier(node.parent)) {
+    return null;
+  }
+  const isHeard = page.isGlobal(node)
+    ? HEARD.has(node.text) && !isOfAMotion(node, page)
+    : HEARD_OF_WORLD.has(page.symbolOf(node)?.name) && page.sourceOf(node)?.startsWith("world/") === true;
+  return isHeard ? page.symbolOf(node).name : null;
+}
+
+const isHeardUnlisted = (node, page) => {
+  const name = page.isIn("core/", "wire/", "world/") ? null : heardBy(node, page);
+  return name !== null && !(LISTENS[page.path]?.to ?? []).includes(name);
+};
+
+export const elements = [
+  {
+    id: "views.checks",
+    says: "The browser would refuse what was typed here by itself, in its own words, and core/ would never hear of it. Report what was typed as it is, and let core/ settle whether it will do, and what to say",
+    finds: (node, page) => isJsxAttribute(node) && CHECKS_FOR_ITSELF.has(page.text(node.name)),
+  },
+  {
+    id: "views.told",
+    says: "This tells an element something behind the back of React and core/, which go on drawing it as it was. Draw it from what a function of core/ shows, whose name says Shown. If only a motion or a field being typed in needs it, name it in TOLD_BY_CODE of lint/page/elements.mjs, with why",
+    finds: (node, page) => isToldUnlisted(node, page),
+  },
+  {
+    id: "views.listens",
+    says: "This hears or times something that core/ never learns of. A tap goes on a button's onClick. What comes after a while is core/'s later effect, whose happening settles what is shown. If only a motion follows it, name it in LISTENS of lint/page/elements.mjs, with why",
+    finds: (node, page) => isHeardUnlisted(node, page),
+  },
+];

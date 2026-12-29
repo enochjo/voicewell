@@ -18,7 +18,6 @@ export const ANSWERED_WITHIN_SECONDS = 15;
 export interface AskEffect {
   readonly kind: "ask_front_desk";
   readonly asked: Asked;
-  readonly after: number;
 }
 
 export interface Answered {
@@ -28,11 +27,7 @@ export interface Answered {
   readonly at: number;
 }
 
-export const asking = (asked: Asked): AskEffect => askingLater(asked, 0);
-
-export function askingLater(asked: Asked, after: number): AskEffect {
-  return { kind: "ask_front_desk", asked, after };
-}
+export const asking = (asked: Asked): AskEffect => ({ kind: "ask_front_desk", asked });
 
 export interface Replied<Name extends AskName> {
   readonly asked: Asked<Name>;

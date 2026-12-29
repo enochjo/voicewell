@@ -80,7 +80,7 @@ const GIVEN_BACK = {
   "world/clock.ts": { names: ["clock"], why: "it asks the browser the time each time" },
   "world/page_given.ts": { names: ["PageGivenTo", "usePage"], why: "it hands on the page as core/ last gave it" },
   "world/world.ts": {
-    names: ["newKey", "opening", "scrolledTo", "timeZone", "worldOf"],
+    names: ["address", "newKey", "opening", "scrolledTo", "timeZone", "views", "worldOf"],
     why: "the browser alone knows them, and is asked each time but for what the page was opened with",
   },
 };
@@ -193,7 +193,7 @@ function givesSomething(type, page) {
 function asksOffered(node) {
   if (isPropertySignatureDeclaration(node)) {
     const offers = around(node, isInterfaceDeclaration);
-    return offers !== undefined && offers === node.parent && offers.name.text === "World" ? node.name.text : null;
+    return offers !== undefined && offers === node.parent && /^World/.test(offers.name.text) ? node.name.text : null;
   }
   const isOffered =
     (isFunctionDeclaration(node) || isVariableDeclaration(node)) && isAtTheTop(node) && isExported(node);

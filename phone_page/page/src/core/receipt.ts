@@ -1,27 +1,27 @@
 import type { HostKey, Receipt } from "../wire/front_desk_asks";
 import { asking } from "./front_desk";
-import { type Beginning, type Into, machine, type StateOf, type StepTo, stays } from "./machine";
+import { type Beginning, machine, type StateOf, type StepTo, stays } from "./machine";
 
 type ReceiptStands =
   | { readonly kind: "preparing" }
   | { readonly kind: "come_early"; readonly receipt: Receipt }
   | { readonly kind: "awaited" }
   | { readonly kind: "slow" }
-  | { readonly kind: "come"; readonly receipt: Receipt; readonly after: "come_early" | "awaited" | "slow" };
+  | { readonly kind: "come"; readonly receipt: Receipt }
+  | { readonly kind: "come_late"; readonly receipt: Receipt };
 
 interface ReceiptLeadsTo {
   readonly preparing: "come_early" | "awaited";
   readonly come_early: "come";
   readonly awaited: "slow" | "come";
-  readonly slow: "come";
+  readonly slow: "come_late";
   readonly come: never;
+  readonly come_late: never;
 }
 
 export type ReceiptPart = StateOf<ReceiptStands>;
 
 export type ReceiptAt<Kind extends ReceiptPart["kind"]> = Extract<ReceiptPart, { readonly kind: Kind }>;
-
-type LeadsReceiptTo<Kind extends ReceiptPart["kind"]> = ReceiptAt<Into<ReceiptLeadsTo, Kind>>;
 
 const { begins, goes } = machine<ReceiptStands, ReceiptLeadsTo, "preparing">(null);
 
@@ -41,10 +41,11 @@ export function receiptOncePreparingRead(was: ReceiptPart): StepTo<ReceiptPart> 
     case "preparing":
       return goes(was, { kind: "awaited" }, []);
     case "come_early":
-      return comeAfter(was, was.receipt);
+      return goes(was, { kind: "come", receipt: was.receipt }, []);
     case "awaited":
     case "slow":
     case "come":
+    case "come_late":
       return stays(was, []);
   }
 }
@@ -57,6 +58,7 @@ export function receiptOnceSlow(was: ReceiptPart): StepTo<ReceiptPart> {
     case "come_early":
     case "slow":
     case "come":
+    case "come_late":
       return stays(was, []);
   }
 }
@@ -64,18 +66,16 @@ export function receiptOnceSlow(was: ReceiptPart): StepTo<ReceiptPart> {
 export function receiptCome(
   was: ReceiptAt<"preparing" | "awaited" | "slow">,
   receipt: Receipt,
-): StepTo<ReceiptAt<"come_early" | "come">> {
+): StepTo<ReceiptAt<"come_early" | "come" | "come_late">> {
   switch (was.kind) {
     case "preparing":
       return goes(was, { kind: "come_early", receipt }, []);
     case "awaited":
+      return goes(was, { kind: "come", receipt }, []);
     case "slow":
-      return comeAfter(was, receipt);
+      return goes(was, { kind: "come_late", receipt }, []);
   }
 }
-
-const comeAfter = (was: LeadsReceiptTo<"come">, receipt: Receipt): StepTo<ReceiptAt<"come">> =>
-  goes(was, { kind: "come", receipt, after: was.kind }, []);
 
 export interface ReceiptShown extends Receipt {
   readonly when: string;

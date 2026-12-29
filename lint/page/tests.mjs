@@ -45,7 +45,7 @@ const TAKEN_FROM = [
   { from: /^\.\/played_page$/, takes: /./ },
   {
     from: /\/core\/[a-z_]+$/,
-    takes: /^(?:[a-z]\w*Shown|pageAfter|pageOpened|forgetting|keeping|keptAfter|readKept|NOTHING_KEPT)$/,
+    takes: /^(?:[a-z]\w*Shown|eachToDo|pageAfter|pageOpened|forgetting|keeping|keptAfter|readKept|NOTHING_KEPT)$/,
   },
 ];
 const PLAYS_THE_PAGE = {

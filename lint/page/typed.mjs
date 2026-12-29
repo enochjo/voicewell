@@ -106,11 +106,6 @@ export class Page {
     return named?.path.includes(`${SRC}${folder}`) === true;
   }
 
-  nameOf(type) {
-    const { name, declarations } = type.getAliasSymbol() ?? type.getSymbol();
-    return `${declarations[0]?.path} ${name} ${declarations[0]?.pos}`;
-  }
-
   has(type, name) {
     return this.#checker.getPropertyOfType(type, name) !== undefined;
   }
@@ -143,6 +138,14 @@ export class Page {
     return (
       type.isIntersectionType() &&
       this.#checker.getPropertiesOfType(type).some(({ name }) => name.startsWith("__@NAMED"))
+    );
+  }
+
+  isAStep(type) {
+    return this.partsOf(type).some((part) =>
+      this.fieldsOf(part)
+        .filter(([{ name }]) => name.startsWith("__@MADE"))
+        .some(([, made]) => this.partsOf(this.fieldOf(made, "how")).some(({ value }) => value === "moved")),
     );
   }
 

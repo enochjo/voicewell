@@ -7,11 +7,11 @@ import { receiptShown } from "./page/src/core/receipt";
 import { coveredShown } from "./page/src/core/session";
 import { startShown } from "./page/src/core/start";
 import { startUpShown } from "./page/src/core/start_up";
-import { pageAfter } from "./page/src/core/whole_page";
 import {
   answered,
   aReceipt,
   asking,
+  askingAfter,
   askingForTheMic,
   bubbleOf,
   caughtUp,
@@ -36,6 +36,7 @@ import {
   letInAgain,
   micLineOn,
   oncePreparingRead,
+  pageAfter,
   progressed,
   putRight,
   readyToRecord,
@@ -294,8 +295,8 @@ describe("Ending a session", () => {
     const kept = receiptCame(slow);
 
     expect(over.effects).toContainEqual(asking(seeReceipt));
-    expect(notYet.effects).toEqual([asking(seeReceipt, 0.5)]);
-    expect(unreached.effects).toEqual([asking(seeReceipt, 2)]);
+    expect(notYet.effects).toEqual([askingAfter(0.5, seeReceipt)]);
+    expect(unreached.effects).toEqual([askingAfter(2, seeReceipt)]);
     expect(receiptLineOn(unreached.page)).toMatchObject({ stage: "preparing" });
     expect(receiptLineOn(slow)).toMatchObject({ stage: "slow" });
     expect(kept.effects.filter(({ kind }) => kind === "ask_front_desk")).toEqual([]);

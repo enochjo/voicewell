@@ -1,10 +1,9 @@
 import { describe, expect, test } from "vitest";
 import { accountShown } from "./page/src/core/account";
 import type { Happening } from "./page/src/core/happening";
-import type { PageStep } from "./page/src/core/held";
+
 import { keeping } from "./page/src/core/kept";
 import { openShown, startShown } from "./page/src/core/start";
-import { pageAfter } from "./page/src/core/whole_page";
 import type { AccountShown } from "./page/src/wire/front_desk_asks";
 import {
   answered,
@@ -12,6 +11,8 @@ import {
   askOf,
   FRONT_DESK,
   opened,
+  type PageStep,
+  pageAfter,
   SAMS_SIGN_IN,
   samsAccount,
   seeAccount,

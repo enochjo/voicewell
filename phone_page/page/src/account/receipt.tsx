@@ -2,10 +2,10 @@ import type { ReactNode } from "react";
 import type { ReceiptShown, TimeShown } from "../core/receipt";
 import { worn } from "../look/worn";
 import { clock } from "../world/clock";
-import type { World } from "../world/world";
+import type { WorldOfViews } from "../world/world";
 import "./receipt.css";
 
-export function timeShown({ timeZone }: World): TimeShown {
+export function timeShown({ timeZone }: WorldOfViews): TimeShown {
   return { zone: timeZone(), momentWritten: clock.momentWritten };
 }
 

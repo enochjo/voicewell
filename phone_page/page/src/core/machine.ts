@@ -23,13 +23,13 @@ interface AnyPart extends Part, State {
 
 export type StateOf<Each extends State> = Each extends State ? Each & StandsAs<Each["kind"]> : never;
 
-export type LeadsOf<Each extends State> = { readonly [Kind in Each["kind"]]: Each["kind"] };
+export type LeadsOf<Each extends State> = { readonly [Kind in Each["kind"]]: Exclude<Each["kind"], Kind> };
 
 interface Whole<Held> {
   readonly held: Held;
 }
 
-export type Into<Leads, To> = {
+type Into<Leads, To> = {
   readonly [From in keyof Leads]: From extends To ? never : Whole<To> extends Whole<Leads[From]> ? From : never;
 }[keyof Leads];
 
@@ -63,7 +63,11 @@ type CarriedIn<From, Fields> = {
   >;
 };
 
-type MovedIn<Fields> = { readonly [Name in keyof Fields]: PartsAs<Fields[Name], StepTo<PartIn<Fields[Name]>>> };
+type NeverUntold<Held> = Whole<PartIn<Held>> extends Whole<never> ? Exclude<Held, null> : Held;
+
+type MovedIn<Fields> = {
+  readonly [Name in keyof Fields]: PartsAs<NeverUntold<Fields[Name]>, StepTo<PartIn<Fields[Name]>>>;
+};
 
 type Unchanging = "kind" | typeof STANDS_AS;
 
@@ -123,17 +127,33 @@ export function stays<Each extends State & Part>(state: Each, effects: readonly 
   return { [MADE]: { to: state, effects, how: "moved" } };
 }
 
-export function movesOrBegins<Each extends State & Part>(
-  was: Each | null,
-  moves: (was: Each) => StepTo<Each>,
-  beginning: Beginning<Each>,
-): StepTo<Each> {
-  return was === null ? { [MADE]: { ...beginning[MADE], how: "moved" } } : moves(was);
-}
-
 export function taken<Each>({ [MADE]: { to, effects } }: StepTo<Each> | Beginning<Each>): Taken<Each> {
   return { to, effects };
 }
+
+type Standing<Kind extends string> = { readonly kind: Kind } & StandsAs<Kind>;
+
+export type OneOpen<Row extends string> = Standing<Row | "shut">;
+
+export const openIn = <Row extends string>({ kind }: OneOpen<Row>): Row | null => (kind === "shut" ? null : kind);
+
+const openAt = <Kind extends string>(kind: Kind): Standing<Kind> & AnyPart => ({
+  kind,
+  [ONCE_LEFT]: [],
+  [STANDS_AS]: kind,
+});
+
+export const opened = <Row extends string>(_: OneOpen<Row>, row: Row): StepTo<Standing<Row>> => ({
+  [MADE]: { to: openAt(row), effects: [], how: "moved" },
+});
+
+export const shut = (_: Part): StepTo<Standing<"shut">> => ({
+  [MADE]: { to: openAt("shut"), effects: [], how: "moved" },
+});
+
+export const shutAtFirst: Beginning<Standing<"shut">> = {
+  [MADE]: { to: openAt("shut"), effects: [], how: "begun" },
+};
 
 type Loose = Readonly<Record<string, unknown>>;
 
@@ -150,7 +170,7 @@ function putTogether({ from, to, effects }: Putting): Taken<Loose> {
     return !(now === was || isMade(now));
   });
   return {
-    to: Object.fromEntries(Object.entries(given).map(([name, now]) => [name, opened(now)])),
+    to: Object.fromEntries(Object.entries(given).map(([name, now]) => [name, outOf(now)])),
     effects: [
       ...effects,
       ...Object.values(given).flatMap((each) => (isMade(each) ? each[MADE].effects : [])),
@@ -159,7 +179,7 @@ function putTogether({ from, to, effects }: Putting): Taken<Loose> {
   };
 }
 
-const opened = (given: unknown): unknown => (isMade(given) ? given[MADE].to : given);
+const outOf = (given: unknown): unknown => (isMade(given) ? given[MADE].to : given);
 
 function leaving({ from, next }: { readonly from: object; readonly next: object }): readonly Effect[] {
   const still = isPart(next) ? next[ONCE_LEFT] : [];

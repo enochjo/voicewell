@@ -10,13 +10,15 @@ export interface WholePage {
 
 const SEAL: unique symbol = Symbol("only core/ opens this");
 
+const TO_DO: unique symbol = Symbol("only core/held.ts opens this");
+
 export interface PageHeld {
   readonly [SEAL]: WholePage;
 }
 
 export interface PageStep {
   readonly page: PageHeld;
-  readonly effects: readonly Effect[];
+  readonly [TO_DO]: readonly Effect[];
 }
 
 interface PageBegun {
@@ -24,19 +26,39 @@ interface PageBegun {
   readonly signIn: Beginning<SignInState>;
 }
 
-export const sealedAtFirst = ({ place, signIn }: PageBegun): PageStep => together(taken(signIn), taken(place));
+export const pageBegun = ({ place, signIn }: PageBegun): PageStep => together(taken(signIn), taken(place), []);
 
 interface PageStepped {
   readonly place: StepTo<Place>;
   readonly signIn: StepTo<SignInState>;
 }
 
-export const sealed = ({ place, signIn }: PageStepped): PageStep => together(taken(signIn), taken(place));
+type Facts = Readonly<Record<string, string | number | boolean | null>>;
 
-const together = (signIn: Taken<SignInState>, place: Taken<Place>): PageStep => ({
+interface TwoMoves<Noted extends Facts> {
+  readonly notes: (page: WholePage) => Noted;
+  readonly first: (page: WholePage) => PageStepped;
+  readonly next: (page: WholePage, before: Noted) => PageStepped;
+}
+
+export function pageMoved<Noted extends Facts>(held: PageHeld, { notes, first, next }: TwoMoves<Noted>): PageStep {
+  const was = held[SEAL];
+  const once = first(was);
+  const [signIn, place] = [taken(once.signIn), taken(once.place)];
+  const settled = next({ signIn: signIn.to, place: place.to }, notes(was));
+  return together(taken(settled.signIn), taken(settled.place), [...signIn.effects, ...place.effects]);
+}
+
+const together = (signIn: Taken<SignInState>, place: Taken<Place>, before: readonly Effect[]): PageStep => ({
   page: { [SEAL]: { place: place.to, signIn: signIn.to } },
-  effects: [...signIn.effects, ...place.effects],
+  [TO_DO]: [...before, ...signIn.effects, ...place.effects],
 });
+
+export function eachToDo(step: PageStep, carryOut: (effect: Effect) => void): void {
+  for (const effect of step[TO_DO]) {
+    carryOut(effect);
+  }
+}
 
 export function pageIn(held: PageHeld): WholePage {
   return held[SEAL];

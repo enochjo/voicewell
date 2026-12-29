@@ -1,233 +1,238 @@
 import { SyntaxKind } from "typescript/unstable/ast";
 import {
-  isBinaryExpression,
+  isArrowFunction,
+  isBindingElement,
   isCallExpression,
   isConditionalExpression,
   isFunctionDeclaration,
   isIdentifier,
   isImportSpecifier,
+  isInterfaceDeclaration,
   isObjectLiteralExpression,
   isParameterDeclaration,
+  isPropertyAssignment,
   isPropertySignatureDeclaration,
-  isSourceFile,
-  isTypeAliasDeclaration,
-  isTypeLiteralNode,
-  isTypeReferenceNode,
+  isReturnStatement,
+  isSpreadAssignment,
   isVariableDeclaration,
-  isVariableStatement,
 } from "typescript/unstable/ast/is";
-import { TypeFlags } from "typescript/unstable/sync";
-import { around, bare, isInAType, isMember, nameCalled } from "./reading.mjs";
+import { standsOf } from "./fields.mjs";
+import {
+  around,
+  bare,
+  isFunction,
+  isInAType,
+  isMember,
+  isWords,
+  memberOf,
+  nameCalled,
+  within,
+  wordsIn,
+} from "./reading.mjs";
 
-const EITHER = new Set([SyntaxKind.QuestionQuestionToken, SyntaxKind.BarBarToken, SyntaxKind.AmpersandAmpersandToken]);
-const MAKES_MACHINES = new Set(["core/machine.ts", "core/step.ts", "core/held.ts"]);
+const TAKES_STEPS_APART = new Set(["core/machine.ts", "core/step.ts", "core/held.ts"]);
 const ONLY_IN = {
-  pageAfter: { path: "page.tsx", inside: ["happened"] },
-  pageOpened: { path: "page.tsx", inside: ["open"] },
-  sealed: { path: "core/whole_page.ts", inside: ["pageAfter", "onceChanged"] },
-  sealedAtFirst: { path: "core/whole_page.ts", inside: ["pageOpened"] },
-  taken: { path: "core/held.ts", inside: ["sealed", "sealedAtFirst"] },
+  eachToDo: { path: "world/world.ts", inside: "carryingOut" },
+  pageAfter: { path: "page.tsx", inside: "happened" },
+  pageBegun: { path: "core/whole_page.ts", inside: "pageOpened" },
+  pageMoved: { path: "core/whole_page.ts", inside: "pageAfter" },
+  pageOpened: { path: "page.tsx", inside: "open" },
+  taken: { path: "core/held.ts", inside: null },
 };
-const WHOLE_PAGE = new Set(["PageHeld", "PageStep"]);
-
-export function eitherOf(node) {
-  const value = bare(node);
-  if (isConditionalExpression(value)) {
-    return [value.whenTrue, value.whenFalse].flatMap(eitherOf);
-  }
-  return isBinaryExpression(value) && EITHER.has(value.operatorToken.kind)
-    ? [value.left, value.right].flatMap(eitherOf)
-    : [value];
-}
-
-const FLAGS_APART = {
-  creditsLow: "the Host's Credits run low whatever is open",
-  "conversation.caughtUp.naming.remember": "whether to remember a voice is asked only while its card is open",
-  "menu.out": "the Menu keeps the row it had open while it is in, and hides nothing else that is so",
-  endedHere: "how a session ended is settled as it ends, and never changes",
+const HELD_BY = {
+  begin_checkout: "core/buying.ts",
+  close_checkout: "core/buying.ts",
+  connect: "core/place.ts",
+  "let_go audio": "core/recorder.ts",
+  "let_go text": "core/place.ts",
+  open_checkout: "core/buying.ts",
+  record: "core/recorder.ts",
+  send_audio: "core/recorder.ts",
 };
+const BRANCHES = new Set([
+  ...[SyntaxKind.IfStatement, SyntaxKind.ConditionalExpression, SyntaxKind.SwitchStatement, SyntaxKind.TryStatement],
+  ...[
+    SyntaxKind.ForOfStatement,
+    SyntaxKind.ForStatement,
+    SyntaxKind.WhileStatement,
+    SyntaxKind.AmpersandAmpersandToken,
+  ],
+  ...[SyntaxKind.BarBarToken, SyntaxKind.QuestionQuestionToken, SyntaxKind.QuestionDotToken],
+]);
 
-const isHandedOver = (literal) =>
-  around(
-    literal,
-    (each) => isParameterDeclaration(each) || isTypeReferenceNode(each) || isFunctionDeclaration(each),
-  ) !== undefined;
-
-const isOneState = (type, page) =>
+const holdsAStep = (type, page) =>
+  page.isAStep(type) ||
   page
     .partsOf(type)
-    .every(
-      (part) => (page.isState(part) && !page.fieldIsIn(part, "kind", page.path)) || (part.flags & TypeFlags.Null) !== 0,
+    .some(
+      (part) => part.isObjectType() && page.isOurs(part) && page.fieldsOf(part).some(([, each]) => page.isAStep(each)),
     );
 
-function holdsAState(type, page, seen = new Set()) {
-  return page.partsOf(type).some((part) => {
-    if (seen.has(part.id)) {
-      return false;
-    }
-    seen.add(part.id);
-    return (
-      page.isState(part) ||
-      [...page.argumentsOf(part), ...page.answersOf(part)].some((each) => holdsAState(each, page, seen)) ||
-      (isOurRecord(part, page) &&
-        page.fieldsOf(part).some(([, each]) => each !== undefined && holdsAState(each, page, seen)))
-    );
-  });
-}
+const settled = (node) => {
+  const { parent } = node;
+  const isPassedOn = bare(parent) !== parent || (isConditionalExpression(parent) && parent.condition !== node);
+  return isPassedOn ? settled(parent) : node;
+};
 
-const isInAMachine = (record, page) => {
-  const statement = around(record, ({ parent }) => parent !== undefined && isSourceFile(parent)) ?? record;
-  return statement.parent.statements.some(
-    (each) => isVariableStatement(each) && /\bmachine<[^(]*\(/.test(page.text(each)),
+const isAnswered = (node) =>
+  isReturnStatement(node.parent) || (isArrowFunction(node.parent) && node.parent.body === node);
+
+const isWrittenOver = (spread, page) => {
+  const names = page.fieldNames(page.typeOf(spread.expression));
+  return spread.parent.properties.some(
+    (each) => each !== spread && each.name !== undefined && names.includes(page.text(each.name)),
   );
 };
 
-function keepsAState(node, page) {
-  if (!isPropertySignatureDeclaration(node) || MAKES_MACHINES.has(page.path)) {
-    return false;
+function goesWhereItIsMade(node, page) {
+  const whole = settled(node);
+  const { parent } = whole;
+  if (isAnswered(whole) || isPropertyAssignment(parent)) {
+    return true;
   }
-  const type = page.typeOf(node);
-  const isInline = isTypeLiteralNode(node.parent) && isHandedOver(node.parent);
-  if (type === undefined || isInline || !holdsAState(type, page)) {
-    return false;
+  if (isSpreadAssignment(parent)) {
+    return !isWrittenOver(parent, page);
   }
-  return !(isOneState(type, page) && isInAMachine(node, page));
+  return isCallExpression(parent) && !page.isAStep(page.typeOf(whole));
 }
 
-const isOurRecord = (part, page) =>
-  part.isObjectType() &&
-  page.fieldsOf(part).length > 0 &&
-  page.fieldNames(part).every((name) => page.isOurField(part, name));
+const isMadeHere = (node) => isCallExpression(node) || isObjectLiteralExpression(node);
 
-const insideOf = (part, page) =>
-  [...page.argumentsOf(part), ...(isOurRecord(part, page) ? page.fieldsOf(part).map(([, each]) => each) : [])].filter(
-    (each) => each !== undefined,
-  );
+const isNamedStep = (node, page) =>
+  (isVariableDeclaration(node) || isParameterDeclaration(node) || isBindingElement(node)) &&
+  node.name !== undefined &&
+  isIdentifier(node.name) &&
+  holdsAStep(page.typeOf(node.name), page);
 
-function partsHeld(type, page, seen) {
-  return page
-    .partsOf(type)
-    .filter((part) => !(seen.has(part.id) || page.isState(part)))
-    .flatMap((part) => {
-      const its = isOurRecord(part, page) && page.isDeclaredIn(part, "core/") ? [page.nameOf(part)] : [];
-      const known = new Set([...seen, part.id]);
-      return [...its, ...insideOf(part, page).flatMap((each) => partsHeld(each, page, known))];
-    });
+const isLost = (node, page) =>
+  page.isIn("core/") &&
+  !TAKES_STEPS_APART.has(page.path) &&
+  (isNamedStep(node, page) ||
+    (isMadeHere(node) && holdsAStep(page.typeOf(node), page) && !goesWhereItIsMade(node, page)));
+
+const machinesIn = (page) => [...within(page.file)].filter((node) => standsOf(node, page) !== undefined);
+
+function kindsOf(node, page) {
+  const kind = page.fieldOf(page.boundOf(page.typeOf(node)), "kind");
+  return kind === undefined ? [] : wordsIn(page.boundOf(kind), page);
 }
 
-const namesAState = (node, page) =>
-  isTypeAliasDeclaration(node) && page.isIn("core/") && page.text(node.type).startsWith("StateOf<");
+const nameOfCall = (node) => (isMember(node.expression) ? memberOf(node.expression) : nameCalled(node));
 
-function keepsAPartTwice(node, page) {
-  if (!namesAState(node, page)) {
-    return false;
-  }
-  const type = page.typeOf(node.name);
-  return page.partsOf(type).some((state) => {
-    if (!page.isState(state)) {
-      return false;
-    }
-    const held = page.fieldsOf(state).flatMap(([, each]) => partsHeld(each, page, new Set()));
-    return new Set(held).size < held.length;
+const ledTo = (page) =>
+  page.askedOnce(`leads used in ${page.path}`, () => {
+    const goes = [...within(page.file)].filter((node) => isCallExpression(node) && nameOfCall(node) === "goes");
+    return new Set(
+      goes.flatMap(({ arguments: [from, to] }) =>
+        kindsOf(from, page).flatMap((was) => kindsOf(to, page).map((now) => `${was} ${now}`)),
+      ),
+    );
   });
+
+const isATable = (node, page) =>
+  isInterfaceDeclaration(node.parent) &&
+  machinesIn(page).some((call) => page.text(standsOf(call, page)[1]) === node.parent.name.text);
+
+const leadsNowhere = (node, page) =>
+  page.isIn("core/") &&
+  isPropertySignatureDeclaration(node) &&
+  isATable(node, page) &&
+  wordsIn(page.typeOf(node.type), page).some((to) => !ledTo(page).has(`${page.text(node.name)} ${to}`));
+
+const HOLDS = new Set(Object.keys(HELD_BY).map((each) => each.split(" ")[0]));
+
+function doneTo(word, page) {
+  const { parent } = word.parent;
+  const its = parent.properties?.find((each) => each.name !== undefined && page.text(each.name) === "connection");
+  return Object.hasOwn(HELD_BY, word.text) ? word.text : `${word.text} ${bare(its?.initializer ?? word).text}`;
 }
+
+const isAnotherMachines = (node, page) =>
+  page.isIn("core/") &&
+  isWords(node) &&
+  HOLDS.has(node.text) &&
+  !isInAType(node) &&
+  HELD_BY[doneTo(node, page)] !== page.path;
 
 const isNamed = (node, name) =>
   (isFunctionDeclaration(node) && node.name?.text === name) ||
   (isVariableDeclaration(node) && isIdentifier(node.name) && node.name.text === name);
 
-const isRenamed = (node, page) =>
-  isImportSpecifier(node) && node.propertyName !== undefined && Object.hasOwn(ONLY_IN, page.text(node.propertyName));
-
 function isUsedElsewhere(node, page) {
-  if (!(isIdentifier(node) && Object.hasOwn(ONLY_IN, node.text)) || page.path === "" || isInAType(node)) {
+  if (
+    !isIdentifier(node) ||
+    page.path === "" ||
+    isInAType(node) ||
+    !Object.hasOwn(ONLY_IN, page.symbolOf(node)?.name)
+  ) {
     return false;
   }
-  const { path, inside } = ONLY_IN[node.text];
-  if (page.sourceOf(node) === page.path || !/^core\/(?:held|machine|whole_page)\.ts$/.test(page.sourceOf(node) ?? "")) {
+  const { path, inside } = ONLY_IN[page.symbolOf(node).name];
+  const from = page.sourceOf(node);
+  if (from === page.path || !/^core\/(?:held|machine|whole_page)\.ts$/.test(from ?? "")) {
     return false;
   }
   if (page.path !== path) {
     return true;
   }
-  const isHandedStraightOn = path !== "page.tsx" || isCallExpression(node.parent.parent);
-  return !(
-    isImportSpecifier(node.parent) ||
-    (nameCalled(node.parent) === node.text &&
-      isHandedStraightOn &&
-      around(node, (each) => inside.some((name) => isNamed(each, name))))
+  return !(isImportSpecifier(node.parent) || inside === null || around(node, (each) => isNamed(each, inside)));
+}
+
+const isAPageStep = (type, page) => page.partsOf(type).some((part) => part.getSymbol()?.name === "PageStep");
+
+const isHeldPage = (type, page) => page.partsOf(type).some((part) => part.getSymbol()?.name === "PageHeld");
+
+const isStatementOf = (node, fn) => node.parent.parent?.parent === fn;
+
+function takesAPageStep(fn, page) {
+  const [step] = fn.parameters;
+  if (step === undefined || !isAPageStep(page.typeOf(step), page)) {
+    return true;
+  }
+  const inside = [...within(fn)];
+  const carries = inside.filter((node) => isCallExpression(node) && nameOfCall(node) === "carryOut");
+  return (
+    inside.every(({ kind }) => !BRANCHES.has(kind)) &&
+    carries.length === 1 &&
+    isStatementOf(carries[0], fn) &&
+    page.text(carries[0].arguments[0]) === page.text(step.name)
   );
 }
 
-const isAStepWrittenOut = (node, page) =>
-  isObjectLiteralExpression(node) &&
-  page.partsOf(page.meantBy(node)).some((part) => part.getSymbol()?.name === "PageStep");
-
-function keepsAPage(node, page) {
-  if (page.path !== "page.tsx" || !isVariableDeclaration(node)) {
-    return page.path === "page.tsx" && isAStepWrittenOut(node, page);
-  }
-  const held = page.partsOf(page.typeOf(node)).some((part) => WHOLE_PAGE.has(part.getSymbol()?.name));
-  return held && !(isIdentifier(node.name) && node.name.text === "page" && node.initializer === undefined);
-}
-
-const isAFlag = (type, page) =>
-  page.partsOf(type).every((part) => (part.flags & (TypeFlags.Boolean | TypeFlags.BooleanLiteral)) !== 0);
-
-function flagsIn(record, page, { path, seen }) {
-  return page.fieldsOf(record).flatMap(([{ name }, type]) => {
-    const at = [...path, name];
-    if (type === undefined) {
-      return [];
-    }
-    if (isAFlag(type, page)) {
-      return [at.join(".")];
-    }
-    return page
-      .partsOf(type)
-      .filter((part) => isOfCore(part, page) && !seen.has(part.id))
-      .flatMap((part) => flagsIn(part, page, { path: at, seen: new Set([...seen, part.id]) }));
-  });
-}
-
-const isOfCore = (part, page) => !page.isState(part) && isOurRecord(part, page) && page.isDeclaredIn(part, "core/");
-
-function hidesAFlag(node, page) {
-  if (!namesAState(node, page)) {
+function strandsTheStep(node, page) {
+  if (page.path !== "page.tsx") {
     return false;
   }
-  return page
-    .partsOf(page.typeOf(node.name))
-    .filter((state) => page.isState(state))
-    .map((state) => flagsIn(state, page, { path: [], seen: new Set() }))
-    .some((flags) => flags.length > 1 && flags.some((each) => !Object.hasOwn(FLAGS_APART, each)));
+  if (isFunction(node)) {
+    return !takesAPageStep(node, page);
+  }
+  if (isVariableDeclaration(node)) {
+    const type = page.typeOf(node);
+    const isThePage = isIdentifier(node.name) && node.name.text === "page" && node.initializer === undefined;
+    return isAPageStep(type, page) || (isHeldPage(type, page) && !isThePage);
+  }
+  return isCallExpression(node) && isAPageStep(page.typeOf(node), page) && !isCallExpression(node.parent);
 }
-
-const isBegunFromNothing = (node, page) =>
-  isCallExpression(node) &&
-  nameCalled(node) === "movesOrBegins" &&
-  page.sourceOf(bare(node.expression)) === "core/machine.ts" &&
-  !isMember(bare(node.arguments[0] ?? node));
 
 export const moves = [
   {
-    id: "machines.begun",
-    says: "A machine that stands is never begun again, and this doesn't say whether it does. Hand movesOrBegins() the very field it stands in, as from.member",
-    finds: (node, page) => page.isIn("core/") && isBegunFromNothing(node, page),
+    id: "machines.step",
+    says: "A step is a move and all that has to be done with it, and one that is kept in a name, or left here, can be lost or taken twice. Make it right where it goes: give it back, or put it in the field of the state it belongs to",
+    finds: (node, page) => isLost(node, page),
   },
   {
-    id: "machines.flags",
-    says: "A state here has two yes-or-no fields or more, counting those of the records it holds, and some of the ways they stand never happen together. Make the new one a kind of the machine it belongs to, or a machine of its own. If it may go with any of the others, name it in FLAGS_APART of lint/page/moves.mjs, with why",
-    finds: (node, page) => hidesAFlag(node, page),
+    id: "machines.lead",
+    says: "No move in this file goes this way, so the table allows what nothing does. Take the kind out of the table, or write the move that needs it",
+    finds: (node, page) => leadsNowhere(node, page),
   },
   {
-    id: "machines.kept",
-    says: "What a state was, kept here, could be put back later past every table. Keep the one fact that is needed from it",
-    finds: (node, page) => page.isIn("core/") && (keepsAState(node, page) || keepsAPartTwice(node, page)),
+    id: "machines.holds",
+    says: "A machine holds this, and lets go of it as it moves on, so done from elsewhere the two would part. Ask that machine for a move whose effects do it, from the file named for it in HELD_BY of lint/page/moves.mjs",
+    finds: (node, page) => isAnotherMachines(node, page),
   },
   {
     id: "machines.page",
-    says: "The page is opened once and stepped in one place, page.tsx, which holds only the last answer, and only core/held.ts takes a step apart. Report what happened, and draw from the page as it stands",
-    finds: (node, page) => isUsedElsewhere(node, page) || isRenamed(node, page) || keepsAPage(node, page),
+    says: "The page is opened and stepped in one place. page.tsx hands each step whole to take(), which keeps its page, draws it and has world/ carry out all of it, whatever else is so. Report what happened, and give an effect in core/",
+    finds: (node, page) => isUsedElsewhere(node, page) || strandsTheStep(node, page),
   },
 ];

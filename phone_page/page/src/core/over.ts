@@ -1,35 +1,28 @@
 import type { GuestKey, HostKey } from "../wire/front_desk_asks";
-import { type Beginning, machine, type StateOf } from "./machine";
+import { type Beginning, changes, machine, type StateOf, type StepTo } from "./machine";
 import { type ReceiptPart, receiptPreparing } from "./receipt";
-import type { ConversationPart } from "./said";
 
-interface WasIn {
-  readonly guestKey: GuestKey;
-  readonly conversation: ConversationPart;
-}
-
-interface Hosted extends WasIn {
-  readonly kind: "hosted";
+interface Hosted {
   readonly key: HostKey;
-  readonly endedHere: boolean;
+  readonly guestKey: GuestKey;
   readonly receipt: ReceiptPart;
 }
 
-interface Visited extends WasIn {
-  readonly kind: "visited";
-}
-
-interface Unseen {
-  readonly kind: "unseen";
-  readonly notStarted: "ended" | "failed" | null;
-}
-
-type OverStands = Hosted | Visited | Unseen;
+type OverStands =
+  | ({ readonly kind: "ended_here" } & Hosted)
+  | ({ readonly kind: "hosted" } & Hosted)
+  | { readonly kind: "visited"; readonly guestKey: GuestKey }
+  | { readonly kind: "unseen" }
+  | { readonly kind: "ended_unseen" }
+  | { readonly kind: "failed_unseen" };
 
 interface OverLeadsTo {
+  readonly ended_here: never;
   readonly hosted: never;
   readonly visited: never;
   readonly unseen: never;
+  readonly ended_unseen: never;
+  readonly failed_unseen: never;
 }
 
 export type SessionWas = StateOf<OverStands>;
@@ -38,20 +31,54 @@ export type SessionWasAt<Kind extends SessionWas["kind"]> = Extract<SessionWas, 
 
 const { begins } = machine<OverStands, OverLeadsTo, SessionWas["kind"]>(null);
 
-export const wasUnseen = (notStarted: Unseen["notStarted"]): Beginning<SessionWasAt<"unseen">> =>
-  begins({ kind: "unseen", notStarted }, []);
+type UnseenKind = "unseen" | "ended_unseen" | "failed_unseen";
 
-export const wasVisited = (was: WasIn): Beginning<SessionWasAt<"visited">> => begins({ ...was, kind: "visited" }, []);
+export const wasUnseen: Readonly<Record<UnseenKind, Beginning<SessionWasAt<UnseenKind>>>> = {
+  unseen: begins({ kind: "unseen" }, []),
+  ended_unseen: begins({ kind: "ended_unseen" }, []),
+  failed_unseen: begins({ kind: "failed_unseen" }, []),
+};
 
-export const wasHosted = (was: Omit<Hosted, "kind" | "receipt">): Beginning<SessionWasAt<"hosted">> =>
-  begins({ ...was, kind: "hosted", receipt: receiptPreparing(was.key) }, []);
+export const wasVisited = (guestKey: GuestKey): Beginning<SessionWasAt<"visited">> =>
+  begins({ kind: "visited", guestKey }, []);
 
-export function seenIn(was: SessionWas): SessionWasAt<"hosted" | "visited"> | null {
+type Keys = Pick<Hosted, "key" | "guestKey">;
+
+export const wasHosted = ({ key, guestKey }: Keys): Beginning<SessionWasAt<"hosted">> =>
+  begins({ kind: "hosted", key, guestKey, receipt: receiptPreparing(key) }, []);
+
+export const wasEndedHere = ({ key, guestKey }: Keys): Beginning<SessionWasAt<"ended_here">> =>
+  begins({ kind: "ended_here", key, guestKey, receipt: receiptPreparing(key) }, []);
+
+export const receiptMoved = (
+  was: SessionWasAt<"hosted" | "ended_here">,
+  moves: (receipt: ReceiptPart) => StepTo<ReceiptPart>,
+): StepTo<SessionWas> => changes(was, { receipt: moves(was.receipt) }, []);
+
+export function hostedIn(was: SessionWas): SessionWasAt<"hosted" | "ended_here"> | null {
   switch (was.kind) {
     case "hosted":
-    case "visited":
+    case "ended_here":
       return was;
+    case "visited":
     case "unseen":
+    case "ended_unseen":
+    case "failed_unseen":
       return null;
   }
 }
+
+export function guestKeyIn(was: SessionWas): GuestKey | null {
+  switch (was.kind) {
+    case "hosted":
+    case "ended_here":
+    case "visited":
+      return was.guestKey;
+    case "unseen":
+    case "ended_unseen":
+    case "failed_unseen":
+      return null;
+  }
+}
+
+export const ENDED_LINE = "The session has ended.";

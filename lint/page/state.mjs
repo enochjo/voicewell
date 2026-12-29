@@ -25,6 +25,7 @@ import {
   isVariableDeclaration,
   isVariableDeclarationList,
 } from "typescript/unstable/ast/is";
+import { TypeFlags } from "typescript/unstable/sync";
 import {
   around,
   bare,
@@ -48,23 +49,19 @@ const CONTEXTS = {
   "session/hooks/session_motions.ts": "it hands a session's parts the motions they share",
 };
 const KEPT_FOR_MOTION = {
-  "look/hooks/came_in.ts useCameIn": "how a part arrives is settled as it is first drawn",
-  "look/hooks/changed.ts useChanged": "a look moves from what was drawn last, or from where a finger holds it",
-  "session/hooks/coming.ts useComingLater": "what is there at first doesn't rise",
-  "session/hooks/coming.ts useComingUnless": "what stood when it was first drawn doesn't rise",
-  "session/hooks/each_kept.ts useEachKeptUntilGone": "a problem put right is drawn until it has faded",
-  "session/hooks/following.ts useFollowing": "the page glides on from where the last frame left it",
-  "session/hooks/grown.ts useInertUntilGrown": "a button that is still growing isn't tapped by mistake",
-  "look/hooks/kept.ts useKeptUntilGone": "what is leaving is drawn until its motion ends",
-  "look/hooks/last_drawn.ts useLastDrawn": "a motion starts from what was drawn last",
-  "look/hooks/kept.ts useLastShown": "what is leaving keeps what it last said",
-  "session/hooks/lifted.ts useLifted": "the Menu has its shadow while a finger or a motion holds it",
-  "session/hooks/session_motions.ts useNewSessionMotions": "a session's parts move together",
-  "session/hooks/pull.ts usePull": "a finger's pull outlasts each drawing",
-  "look/hooks/sent.ts useSent": "a part sent on again starts from where its motion had brought it",
-  "session/hooks/shown_ahead.ts useShownAhead": "the loading bar starts empty, then moves a step at a time",
-  "session/hooks/untouched.ts useUntouched": "a field somebody has typed in is left alone",
-  "session/hooks/words.ts useWords": "words are typed on from those that stand",
+  "look/hooks/came_in.ts first": "how a part arrives is settled as it is first drawn",
+  "look/hooks/changed.ts isHeld": "a look moves on from where a finger holds it",
+  "look/hooks/kept.ts kept": "what is leaving is drawn until its motion ends",
+  "look/hooks/kept.ts last": "what is leaving keeps what it last said",
+  "look/hooks/last_drawn.ts last": "a motion starts from what was drawn last",
+  "look/hooks/sent.ts sent": "a part sent on again starts from where its motion had brought it",
+  "session/hooks/coming.ts comes": "what is there at first doesn't rise",
+  "session/hooks/each_kept.ts all": "a problem put right is drawn until it has faded",
+  "session/hooks/following.ts isHeld": "the page stands still while something lies over it",
+  "session/hooks/grown.ts hasGrown": "a button that is still growing isn't tapped by mistake",
+  "session/hooks/lifted.ts now": "the Menu has its shadow while a finger or a motion holds it",
+  "session/hooks/pull.ts now": "a finger's pull outlasts each drawing",
+  "session/hooks/shown_ahead.ts steps": "the loading bar starts empty, then moves a step at a time",
 };
 const DRAWS_AGAIN = new Set([
   ...["look/hooks/kept.ts useKeptUntilGone", "session/hooks/each_kept.ts useEachKeptUntilGone"],
@@ -90,14 +87,21 @@ export function rootOf(node) {
   return isMember(node) ? rootOf(bare(node.expression)) : node;
 }
 
-const isMotions = (node, page) => {
-  const fn = around(node, (each) => isFunction(each) && isAtTheTop(each));
-  return fn?.name !== undefined && Object.hasOwn(KEPT_FOR_MOTION, `${page.path} ${fn.name.text}`);
-};
-
 const isReacts = (call, page, name) => isCallExpression(call) && page.symbolOf(bare(call.expression))?.name === name;
 
-const isElement = (type, page) => page.partsOf(type).some((part) => page.has(part, "tagName"));
+const isNothing = ({ flags }) => (flags & (TypeFlags.Null | TypeFlags.Undefined | TypeFlags.Void)) !== 0;
+
+const onlyActs = (type, page) =>
+  type.isObjectType() &&
+  page.isOurs(type) &&
+  page.fieldsOf(type).length > 0 &&
+  page.fieldsOf(type).every(([, held]) => page.answersOf(held).length > 0 || onlyActs(held, page));
+
+const isAnElementOrAMotion = (type, page) =>
+  page.partsOf(type).every((part) => isNothing(part) || page.has(part, "tagName") || onlyActs(part, page));
+
+const isKeptForMotion = ({ parent }, page) =>
+  isVariableDeclaration(parent) && Object.hasOwn(KEPT_FOR_MOTION, `${page.path} ${page.text(parent.name)}`);
 
 function refHeld(call, page) {
   const [held] = page.fieldsOf(page.typeOf(call)).filter(([{ name }]) => name === "current");
@@ -210,13 +214,21 @@ export const state = [
   },
   {
     id: "state.ref",
-    says: "A ref in a view holds only the element it draws, as useRef<HTMLElement>(null). What the page knows goes in core/. If only motion needs this, write a hook in hooks/, and say why in KEPT_FOR_MOTION of lint/page/state.mjs",
+    says: "A ref holds only an element, as useRef<HTMLElement>(null), or what moves one, whose fields are all functions. What the page knows goes in core/. If a motion can't start without this, keep it in a hook of hooks/, and name it in KEPT_FOR_MOTION of lint/page/state.mjs, with why",
     finds: (node, page) => {
       if (isReacts(node, page, "useCallback")) {
         return !isFunction(bare(node.arguments[0] ?? node));
       }
-      return isReacts(node, page, "useRef") && !isMotions(node, page) && !isElement(refHeld(node, page), page);
+      return (
+        isReacts(node, page, "useRef") &&
+        !(isAnElementOrAMotion(refHeld(node, page), page) || isKeptForMotion(node, page))
+      );
     },
+  },
+  {
+    id: "state.memo",
+    says: "React would go on drawing what was so, whenever this comparison forgets a field. Take the comparison out, and hand in no more than is drawn",
+    finds: (node, page) => isReacts(node, page, "memo") && node.arguments.length > 1,
   },
   {
     id: "state.set",

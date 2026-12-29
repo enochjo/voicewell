@@ -1,5 +1,5 @@
 import type { Effect } from "./effect";
-import { type Beginning, type Into, machine, type StateOf, type StepTo, stays } from "./machine";
+import { type Beginning, machine, type StateOf, type StepTo, stays } from "./machine";
 
 type CopyingStands = { readonly kind: "untold" } | { readonly kind: "copied" } | { readonly kind: "failed" };
 
@@ -12,8 +12,6 @@ interface CopyingLeadsTo {
 export type Copying = StateOf<CopyingStands>;
 
 type CopyingAt<Kind extends Copying["kind"]> = Extract<Copying, { readonly kind: Kind }>;
-
-type LeadsCopyingTo<Kind extends Copying["kind"]> = CopyingAt<Into<CopyingLeadsTo, Kind>>;
 
 const { begins, goes } = machine<CopyingStands, CopyingLeadsTo, "untold">(null);
 
@@ -47,13 +45,11 @@ export function copyingOver(was: Copying): StepTo<Copying> {
   switch (was.kind) {
     case "copied":
     case "failed":
-      return untold(was);
+      return goes(was, { kind: "untold" }, []);
     case "untold":
       return stays(was, []);
   }
 }
-
-const untold = (was: LeadsCopyingTo<"untold">): StepTo<CopyingAt<"untold">> => goes(was, { kind: "untold" }, []);
 
 export function copyLabelFor({ kind }: Copying): string {
   switch (kind) {

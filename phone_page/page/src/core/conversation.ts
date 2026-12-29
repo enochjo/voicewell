@@ -1,59 +1,42 @@
 import type { Bubble, LanguagesChanged, SaidBy, ToPhone, TurnId, VoiceNumber } from "../wire/session_messages";
-import type { Effect } from "./effect";
 import type { ConversationHappening } from "./happening";
 import { type PageHeld, pageIn } from "./held";
 import { changes, type StepTo, stays } from "./machine";
-import { seenIn } from "./over";
-import { type Place, type PlaceOf, sessionOn } from "./place";
+import { cardIn, type NamingCard, namingOpened, namingShut, namingWithout, rememberTapped } from "./naming";
+import { type Place, sessionOn } from "./place";
 import { nameOf } from "./readable";
-import type { ConversationPart, Naming, Note } from "./said";
+import { type ConversationPart, conversationCaughtUp, type Note, onceCaughtUp } from "./said";
 import { type AtPlaces, type Handlers, mayComeLate, onlyHappensAt } from "./step";
 
-type Change<Told extends readonly unknown[]> = (
-  conversation: ConversationPart,
-  ...told: Told
-) => Partial<ConversationPart>;
+type Moves<Told extends readonly unknown[]> = (was: ConversationPart, ...told: Told) => StepTo<ConversationPart>;
 
-const inSession = <Told extends readonly unknown[]>(change: Change<Told>): AtPlaces<Told> => ({
-  in_session: (place, ...told) => conversationNow(place, change(place.conversation, ...told), []),
+const inSession = <Told extends readonly unknown[]>(moves: Moves<Told>): AtPlaces<Told> => ({
+  in_session: (place, ...told) => changes(place, { conversation: moves(place.conversation, ...told) }, []),
 });
 
-const inOrAfterSession = <Told extends readonly unknown[]>(change: Change<Told>): AtPlaces<Told> => ({
-  ...inSession(change),
-  session_ended: (place, ...told) => {
-    const was = seenIn(place.was);
-    if (was === null) {
-      return stays(place, []);
-    }
-    const conversation = { ...was.conversation, ...change(was.conversation, ...told) };
-    return changes(place, { was: changes(was, { conversation }, []) }, []);
-  },
+const inOrAfterSession = <Told extends readonly unknown[]>(moves: Moves<Told>): AtPlaces<Told> => ({
+  ...inSession(moves),
+  session_ended: (place, ...told) => changes(place, { conversation: moves(place.conversation, ...told) }, []),
 });
 
 export const conversationHandlers: Handlers<ConversationHappening> = {
   just_corrected_over: mayComeLate(
-    inOrAfterSession(({ justCorrected }, { correction }) => ({
-      justCorrected: new Map([...justCorrected].filter(([, last]) => last !== correction)),
-    })),
-  ),
-  circle_tapped: onlyHappensAt(
-    inSession(({ bubbles, caughtUp }, { bubble: id }) =>
-      caughtUp !== null && bubbles.some((bubble) => bubble.id === id) ? naming({ bubble: id, remember: false }) : {},
+    inOrAfterSession((was, { correction }) =>
+      changes(was, { justCorrected: new Map([...was.justCorrected].filter(([, last]) => last !== correction)) }, []),
     ),
   ),
+  circle_tapped: onlyHappensAt({
+    in_session: (place, { bubble: id }) =>
+      onceCaughtUp(place.conversation)?.bubbles.some((bubble) => bubble.id === id) === true
+        ? changes(place, { naming: namingOpened(place.naming, id) }, [])
+        : stays(place, []),
+  }),
   bubble_tapped: onlyHappensAt(
-    inOrAfterSession(({ originalsShown }, { bubble }) => ({
-      originalsShown: originalsShown.has(bubble)
-        ? new Set([...originalsShown].filter((id) => id !== bubble))
-        : new Set([...originalsShown, bubble]),
-    })),
+    inOrAfterSession((was, { bubble }) => changes(was, { originalsShown: flipped(was.originalsShown, bubble) }, [])),
   ),
-  remember_tapped: onlyHappensAt(
-    inSession(({ caughtUp }) => {
-      const card = caughtUp?.naming ?? null;
-      return card === null ? {} : naming({ ...card, remember: !card.remember });
-    }),
-  ),
+  remember_tapped: onlyHappensAt({
+    in_session: (place) => changes(place, { naming: rememberTapped(place.naming) }, []),
+  }),
   name_saved: onlyHappensAt({
     in_session: (place, { name }) => {
       const card = namingShown(place);
@@ -62,23 +45,15 @@ export const conversationHandlers: Handlers<ConversationHappening> = {
       }
       const { bubble, remember } = card;
       const message = { kind: "name_voice", bubble, name, remember } as const;
-      return namingShut(place, [{ kind: "tell_session", connection: "text", message }]);
+      return changes(place, { naming: namingShut(place.naming) }, [
+        { kind: "tell_session", connection: "text", message },
+      ]);
     },
   }),
 };
 
-const naming = (card: Naming | null): Partial<ConversationPart> => ({ caughtUp: { naming: card } });
-
-export const namingShut = (place: PlaceOf<"in_session">, effects: readonly Effect[]): StepTo<PlaceOf<"in_session">> =>
-  conversationNow(place, place.conversation.caughtUp === null ? {} : naming(null), effects);
-
-function conversationNow(
-  place: PlaceOf<"in_session">,
-  change: Partial<ConversationPart>,
-  effects: readonly Effect[],
-): StepTo<PlaceOf<"in_session">> {
-  return changes(place, { conversation: { ...place.conversation, ...change } }, effects);
-}
+const flipped = (shown: ReadonlySet<TurnId>, bubble: TurnId): ReadonlySet<TurnId> =>
+  new Set(shown.has(bubble) ? [...shown].filter((id) => id !== bubble) : [...shown, bubble]);
 
 type ConversationTold = Extract<
   ToPhone,
@@ -96,42 +71,48 @@ type ConversationTold = Extract<
 >;
 
 export const conversationTold: Handlers<ConversationTold> = {
-  caught_up: onlyHappensAt(inSession(({ caughtUp }) => ({ caughtUp: caughtUp ?? { naming: null } }))),
-  people_here: onlyHappensAt({ in_session: (place, { count }) => changes(place, { here: count }, []) }),
-  languages_changed: onlyHappensAt(inSession((conversation, message) => ({ notes: noted(conversation, message) }))),
-  said_by: onlyHappensAt({ in_session: afterSaidBy }),
+  caught_up: onlyHappensAt(inSession(conversationCaughtUp)),
+  people_here: onlyHappensAt({ in_session: (place, here) => changes(place, { here }, []) }),
+  languages_changed: onlyHappensAt(inSession(noted)),
+  said_by: onlyHappensAt(inSession(afterSaidBy)),
   voice_named: onlyHappensAt(
-    inSession(({ names }, { voice, name }) => ({ names: new Map([...names, [voice, name]]) })),
+    inSession((was, { voice, name }) => changes(was, { names: new Map([...was.names, [voice, name]]) }, [])),
   ),
-  voices_not_read: onlyHappensAt(inSession((conversation, message) => ({ notes: noted(conversation, message) }))),
+  voices_not_read: onlyHappensAt(inSession(noted)),
   bubble: onlyHappensAt(
-    inSession(({ bubbles }, message) => ({
-      bubbles: [...new Map([...bubbles, message].map((bubble) => [bubble.id, bubble])).values()],
-    })),
+    inSession((was, message) => {
+      const bubbles = new Map([...was.bubbles, message].map((bubble) => [bubble.id, bubble]));
+      return changes(was, { bubbles: [...bubbles.values()] }, []);
+    }),
   ),
-  bubble_gone: onlyHappensAt(
-    inSession(({ bubbles, caughtUp }, gone) => ({
-      bubbles: bubbles.filter(({ id }) => id !== gone.id),
-      caughtUp: caughtUp?.naming?.bubble === gone.id ? { naming: null } : caughtUp,
-    })),
-  ),
+  bubble_gone: onlyHappensAt({
+    in_session: (place, gone) => {
+      const { conversation, naming } = place;
+      const bubbles = conversation.bubbles.filter(({ id }) => id !== gone.id);
+      return changes(
+        place,
+        { conversation: changes(conversation, { bubbles }, []), naming: namingWithout(naming, gone.id) },
+        [],
+      );
+    },
+  }),
 };
 
 export const CORRECTED_SHOWN_FOR_SECONDS = 2;
 
-function afterSaidBy(place: PlaceOf<"in_session">, { voice, bubbles }: SaidBy): StepTo<PlaceOf<"in_session">> {
-  const { justCorrected } = place.conversation;
-  const saidBy = new Map([...place.conversation.saidBy, ...bubbles.map((id) => [id, voice] as const)]);
+function afterSaidBy(was: ConversationPart, { voice, bubbles }: SaidBy): StepTo<ConversationPart> {
+  const { justCorrected } = was;
+  const saidBy = new Map([...was.saidBy, ...bubbles.map((id) => [id, voice] as const)]);
   const moved = bubbles.filter((id) => {
-    const was = voiceOf(place.conversation, id);
-    return was !== null && was !== voice;
+    const before = voiceOf(was, id);
+    return before !== null && before !== voice;
   });
   if (moved.length === 0) {
-    return conversationNow(place, { saidBy }, []);
+    return changes(was, { saidBy }, []);
   }
   const correction = 1 + Math.max(0, ...justCorrected.values());
   const corrected = new Map([...justCorrected, ...moved.map((id) => [id, correction] as const)]);
-  return conversationNow(place, { saidBy, justCorrected: corrected }, [
+  return changes(was, { saidBy, justCorrected: corrected }, [
     { kind: "later", seconds: CORRECTED_SHOWN_FOR_SECONDS, happening: { kind: "just_corrected_over", correction } },
   ]);
 }
@@ -140,9 +121,10 @@ function voiceOf({ saidBy }: ConversationPart, bubble: TurnId): VoiceNumber | nu
   return saidBy.get(bubble) ?? null;
 }
 
-function noted({ notes, bubbles }: ConversationPart, told: Note["told"]): readonly Note[] {
+function noted(was: ConversationPart, told: Note["told"]): StepTo<ConversationPart> {
+  const { notes, bubbles } = was;
   const after = bubbles.reduce<TurnId | null>((last, { id }) => (last === null || id > last ? id : last), null);
-  return [...notes, { id: notes.length, after, told }];
+  return changes(was, { notes: [...notes, { id: notes.length, after, told }] }, []);
 }
 
 function noteSays(told: Note["told"]): string {
@@ -168,16 +150,10 @@ function changeSays({ change, language, yours }: LanguagesChanged): string {
 }
 
 export function conversationOn(place: Place): ConversationPart | null {
-  const conversation = conversationHeld(place);
-  return conversation === null || conversation.caughtUp === null ? null : conversation;
-}
-
-function conversationHeld(place: Place): ConversationPart | null {
   switch (place.kind) {
     case "in_session":
-      return place.conversation;
     case "session_ended":
-      return seenIn(place.was)?.conversation ?? null;
+      return onceCaughtUp(place.conversation);
     case "start":
     case "starting_up":
     case "joining":
@@ -284,17 +260,18 @@ function voiceShown(named: string | null, voice: VoiceNumber, corrected: boolean
 
 export const voicesNameableShown = (page: PageHeld): boolean => sessionOn(pageIn(page).place) !== null;
 
-export interface NamingShown extends Naming {
+export interface NamingShown extends NamingCard {
   readonly said: string;
   readonly name: string | null;
 }
 
 export function namingShown(place: Place): NamingShown | null {
-  const conversation = sessionOn(place)?.conversation ?? null;
-  const card = conversation?.caughtUp?.naming ?? null;
-  if (conversation === null || card === null) {
+  const session = sessionOn(place);
+  const card = session === null ? null : cardIn(session.naming);
+  if (session === null || card === null) {
     return null;
   }
+  const { conversation } = session;
   const { names, bubbles } = conversation;
   const voice = voiceOf(conversation, card.bubble);
   const bubble = bubbles.find(({ id }) => id === card.bubble);

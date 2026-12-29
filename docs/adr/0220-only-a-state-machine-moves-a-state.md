@@ -2,15 +2,20 @@
 
 A session's Stage could be set by whatever function a caller handed in, and a tap on the Phone page could lead from any Place to any other. Rules against each shape of a hidden state let the next shape through.
 
-So each state that changes has one machine: a function `after(state, happened, now)`. Everything else says **what happened**, never what the state should now be. The rest is refused unless a short list allows it:
+So each state that changes has one machine. Everything else says **what happened**, never what the state should now be. The rest is refused unless a list allows it.
 
-- **What may change:** a place that keeps what a machine gave, or a fact named in `lint/facts_that_change.py`.
-- **What may be saved:** the tables and columns in `lint/what_is_saved.py`.
-- **What may be done with a state** outside its machine: name its kind in a match, or hand it on whole. What follows from it is answered beside the machine.
+In Python a machine is a function `after(state, happened, now)`:
 
-The Stage is `src/voicewell/front_desk/sessions/life/`, and `KeptSessions.change` alone saves it. A Session doesn't hold its Stage, so nobody can use an old one.
+- **What may change** is what a machine gave, or a fact named in `lint/facts_that_change.py`.
+- **What may be saved** is in `lint/what_is_saved.py`.
+- **Outside its machine** a state is matched by kind, or handed on whole. What follows from it is answered beside the machine.
 
-On the Phone page, `phone_page/page/src/core/machine.ts` puts a mark on each state that no other code can make. A move is sealed with what must be done, so no effect is dropped.
+On the Phone page, `phone_page/page/src/core/machine.ts` marks each state as no other code can:
+
+- **A field of a state** is an id, a record as it was told, or a machine's own part.
+- **A step** is a move sealed with its effects, so none is dropped.
+- **`world/`** does what each effect says, and tells `core/` what happened.
+- **A tap** only tells. One that can't happen there throws, as a bug.
 
 We rejected a library, as types refuse a wrong move before the code runs.
 

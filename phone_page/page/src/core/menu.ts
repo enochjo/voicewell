@@ -1,27 +1,35 @@
-import { namingShown, namingShut } from "./conversation";
+import { namingShown } from "./conversation";
 import type { MenuHappening, MenuRow, Reported } from "./happening";
 import { type PageHeld, pageIn } from "./held";
-import { changes } from "./machine";
+import { changes, opened, openIn, shut } from "./machine";
 import { whereSoundGoes } from "./mic";
-import { type MenuPart, type Place, type PlaceOf, sessionOn } from "./place";
+import { namingShut } from "./naming";
+import { isOut, type Place, type PlaceOf, sessionOn } from "./place";
 import { nameOf } from "./readable";
 import { micWanted } from "./recorder";
 import { type Handlers, onlyHappensAt } from "./step";
 
-const menuNow = (place: PlaceOf<"in_session">, menu: Partial<MenuPart>) =>
-  changes(place, { menu: { ...place.menu, ...menu } }, []);
-
 export const menuHandlers: Handlers<MenuHappening> = {
-  menu_pulled: onlyHappensAt({ in_session: (place, { out }) => menuNow(place, { out }) }),
-  menu_tab_tapped: onlyHappensAt({ in_session: (place) => menuNow(place, { out: !place.menu.out }) }),
+  menu_pulled: onlyHappensAt({
+    in_session: (place, { out }) => changes(place, { menu: out ? opened(place.menu, "out") : shut(place.menu) }, []),
+  }),
+  menu_tab_tapped: onlyHappensAt({
+    in_session: (place) =>
+      changes(place, { menu: isOut(place.menu) ? shut(place.menu) : opened(place.menu, "out") }, []),
+  }),
   veil_tapped: onlyHappensAt({
-    in_session: (place) => (namingShown(place) === null ? menuNow(place, { out: false }) : namingShut(place, [])),
+    in_session: (place) =>
+      namingShown(place) === null
+        ? changes(place, { menu: shut(place.menu) }, [])
+        : changes(place, { naming: namingShut(place.naming) }, []),
   }),
   menu_row_tapped: onlyHappensAt({
-    in_session: (place, { row }) => menuNow(place, { row: place.menu.row === row ? null : row }),
+    in_session: (place, { row }) =>
+      changes(place, { row: place.row.kind === row ? shut(place.row) : opened(place.row, row) }, []),
   }),
   menu_button_tapped: onlyHappensAt({
-    in_session: (place, { opens }) => menuNow(place, { out: true, row: opens }),
+    in_session: (place, { opens }) =>
+      changes(place, { menu: opened(place.menu, "out"), row: opened(place.row, opens) }, []),
   }),
 };
 
@@ -58,9 +66,10 @@ export function menuOf(place: Place): MenuShown | null {
     case "waiting":
       return null;
     case "reading":
-      return menuWith(inSession, { kind: "asks", asks: whereSoundGoes(inSession.session.hosting) });
+      return menuWith(inSession, { kind: "asks", asks: whereSoundGoes(inSession.ready.session.hosting) });
     case "ready":
     case "record_starting":
+    case "not_allowed":
     case "off_but_wanted":
     case "recording":
       return menuWith(inSession, { kind: "switch", on: micWanted(inSession.recorder) });
@@ -68,18 +77,22 @@ export function menuOf(place: Place): MenuShown | null {
 }
 
 function menuWith(place: PlaceOf<"in_session">, mic: MicShown): MenuShown {
-  const { here } = place;
+  const {
+    ready: { session },
+    here,
+  } = place;
+  const count = here?.count ?? 0;
   const micRow = mic.kind === "asks" ? opening("mic") : micSwitch;
   return {
-    out: place.menu.out,
-    group: place.session.group_name,
-    status: here === 0 ? "Translating" : `Translating · ${here} here`,
+    out: isOut(place.menu),
+    group: session.group_name,
+    status: count === 0 ? "Translating" : `Translating · ${count} here`,
     speaks: place.speaks === null ? "Choose one" : nameOf(place.speaks),
     mic,
-    rows: place.session.hosting
+    rows: session.hosting
       ? [opening("language"), micRow, opening("invite"), opening("credits"), endRow]
       : [opening("language"), micRow, opening("invite"), opening("member")],
-    open: place.menu.row,
+    open: openIn(place.row),
   };
 }
 

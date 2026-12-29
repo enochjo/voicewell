@@ -1,13 +1,13 @@
 import { describe, expect, test } from "vitest";
-import type { PageHeld, PageStep } from "./page/src/core/held";
+import type { PageHeld } from "./page/src/core/held";
 import { keeping } from "./page/src/core/kept";
 import { startShown } from "./page/src/core/start";
 import { startUpShown } from "./page/src/core/start_up";
-import { pageAfter } from "./page/src/core/whole_page";
 import {
   answered,
   aReceipt,
   asking,
+  askingAfter,
   askingForTheMic,
   earlyGuest,
   endIt,
@@ -32,6 +32,8 @@ import {
   letIn,
   opened,
   openedAgain,
+  type PageStep,
+  pageAfter,
   progressed,
   samsAccount,
   samsPage,
@@ -78,7 +80,7 @@ describe("Cancelling a start", () => {
 
     for (const page of [cancelled, ended.page]) {
       const unreached = pageAfter(page, answered(endIt, null));
-      expect(unreached).toEqual({ page, effects: [asking(endIt, 2)] });
+      expect(unreached).toEqual({ page, effects: [askingAfter(2, endIt)] });
     }
   });
 
@@ -119,7 +121,7 @@ describe("Finding a start again", () => {
     const found = progressed(lost.page, settingUpFor("renting", { expected: 180, elapsed: 5 }), 5).page;
     const never = progressed(lost.page, isOver).page;
 
-    expect(lost.effects).toEqual([asking(followAsHost, 2)]);
+    expect(lost.effects).toEqual([askingAfter(2, followAsHost)]);
     expect(startUpShown(lost.page, 0)).toMatchObject({ kind: "filling", cancellable: true });
     expect(progressed(lost.page, null)).toEqual(lost);
     expect(startUpShown(found, 5)).toMatchObject({ kind: "filling", cancellable: true });
@@ -196,7 +198,7 @@ describe("An early Guest", () => {
 
     expect(invitedOn(early.page)).toMatchObject({ group: "Book club", speaks: "한국어", ready: true });
     expect(startUpShown(early.page, 1)).toBeNull();
-    expect(early.effects).toEqual([asking(followAsGuest, 2)]);
+    expect(early.effects).toEqual([askingAfter(2, followAsGuest)]);
     expect(waiting.effects).toEqual([]);
     const waits = [waiting.page, settingUp.page, sentIn.page];
     for (const page of waits) {

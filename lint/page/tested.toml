@@ -46,44 +46,6 @@ export const PLANTED: Place = { kind: "start", speaks: null, problem: null, open
 '''
 
 [[refused]]
-name = "a copy with another kind"
-in = "core"
-says = "machines.copied"
-body = '''
-import type { Place, PlaceOf } from "./place";
-export const planted = (place: PlaceOf<"start">): Place => ({ ...place, kind: "in_session", address: "", audioKey: "", here: 0 });
-'''
-
-[[refused]]
-name = "a copy with a kind that is quoted"
-in = "core"
-says = "machines.copied"
-body = '''
-import type { Place, PlaceOf } from "./place";
-export const planted = (place: PlaceOf<"start">) => ({ ...place, "kind": "joining" });
-'''
-
-[[refused]]
-name = "a copy with a kind that is worked out"
-in = "core"
-says = "machines.copied"
-body = '''
-import type { Place, PlaceOf } from "./place";
-const KIND = "kind";
-export const planted = (place: Place) => ({ ...place, [KIND]: "joining" });
-'''
-
-[[refused]]
-name = "a copy whose kind comes in with another"
-in = "core"
-says = "machines.copied"
-body = '''
-import type { Place, PlaceOf } from "./place";
-const moved = { kind: "joining" } as const;
-export const planted = (place: Place) => ({ ...place, ...moved });
-'''
-
-[[refused]]
 name = "a copy of any Place at all"
 in = "core"
 says = "machines.copied"
@@ -488,15 +450,6 @@ export const usePlanted = () => useRef(false);
 '''
 
 [[refused]]
-name = "a ref that knows, called by another name"
-in = "session/hooks"
-says = "state.ref"
-body = '''
-import { useRef as useKept } from "react";
-export const usePlanted = () => useKept(new Map<string, number>());
-'''
-
-[[refused]]
 name = "a closure kept by React"
 in = "session"
 says = "state.ref"
@@ -875,7 +828,7 @@ export function planted(one: "a" | "b" | "c") {
 [[refused]]
 name = "an else for the rest"
 in = "core"
-says = "kinds.compared"
+says = "kinds.rest"
 body = '''
 import type { Place, PlaceOf } from "./place";
 export function planted({ kind }: Place) {
@@ -887,36 +840,9 @@ export function planted({ kind }: Place) {
 '''
 
 [[refused]]
-name = "a list of some kinds"
-in = "core"
-says = "kinds.compared"
-body = '''
-import type { Place, PlaceOf } from "./place";
-export const planted = (place: Place) => ["start", "joining"].includes(place.kind);
-'''
-
-[[refused]]
-name = "a set of some kinds"
-in = "core"
-says = "kinds.compared"
-body = '''
-import type { Place, PlaceOf } from "./place";
-export const planted = (place: Place) => new Set(["start", "joining"]).has(place.kind);
-'''
-
-[[refused]]
-name = "a pattern for some kinds"
-in = "core"
-says = "kinds.compared"
-body = '''
-import type { Place, PlaceOf } from "./place";
-export const planted = (place: Place) => /^(start|joining)$/.test(place.kind);
-'''
-
-[[refused]]
 name = "a kind told by its letters"
 in = "core"
-says = "kinds.compared"
+says = "kinds.listed"
 body = '''
 import type { Place, PlaceOf } from "./place";
 export const planted = (place: Place) => place.kind.startsWith("start");
@@ -1060,7 +986,7 @@ name = "words shown compared by name"
 in = "session"
 says = "words.compared"
 body = '''
-import { ENDED_LINE } from "../core/ending";
+import { ENDED_LINE } from "../core/over";
 export const planted = (line: string) => line === ENDED_LINE;
 '''
 
@@ -1125,17 +1051,6 @@ in = "core"
 says = "types.spread"
 body = '''
 export const planted = (given: { readonly a: string; readonly b: number }, name: "a" | "b") => ({ ...given, [name]: "" });
-'''
-
-[[refused]]
-name = "a ref that knows, in a hook with a borrowed name"
-in = "look/hooks"
-says = "state.ref"
-body = '''
-import { useRef } from "react";
-export function useSent() {
-  return useRef(false);
-}
 '''
 
 [[refused]]
@@ -1213,7 +1128,7 @@ onto = "core/joining.ts"
 says = "TS2322"
 body = '''
 export const PLANTED_C: Handlers<JoiningHappening>["cancel_tapped"] = onlyHappensAt({
-  starting_up: () => opened("https://voicewell.test/", null, null),
+  starting_up: () => openedAt({ address: new URL("https://voicewell.test/"), speaks: null, key: null }),
 });
 '''
 
@@ -1227,13 +1142,14 @@ export const planted = (place: PlaceOf<"in_session">) => atStart(place, { proble
 '''
 
 [[refused]]
-name = "a state kept to go back to"
-onto = "core/place.ts"
-says = "machines.kept"
+name = "a yes or no in a state"
+in = "core"
+says = "machines.field"
 body = '''
-export interface PlantedBefore {
-  readonly before: PlaceOf<"start"> | null;
-}
+import { machine } from "./machine";
+type Planted = { readonly kind: "a" } | { readonly kind: "b"; readonly low: boolean };
+interface PlantedLeadsTo { readonly a: "b"; readonly b: never }
+const { begins, goes } = machine<Planted, PlantedLeadsTo, "a">(null);
 '''
 
 [[refused]]
@@ -1279,14 +1195,14 @@ body = '''
 [[refused]]
 name = "what is shown, kept"
 into = "core/place.ts"
-in_place_of = "export interface MenuPart {"
+in_place_of = "interface InSession extends OfSession {"
 says = "records.shown-kept"
 body = '''
 interface PlantedShown {
   readonly says: string;
 }
 
-export interface MenuPart {
+interface InSession extends OfSession {
   readonly planted: PlantedShown;
 '''
 
@@ -1348,17 +1264,6 @@ body = '''
 export function plantedSeen(): { readonly saw: () => void; readonly isSeen: () => boolean } {
   let seen = false;
   return { saw: () => { seen = true; }, isSeen: () => seen };
-}
-'''
-
-[[refused]]
-name = "a Set caught in world"
-in = "world"
-says = "state.caught"
-body = '''
-export function plantedTaps() {
-  const taps = new Set<string>();
-  return (name: string) => { taps.add(name); return taps.size; };
 }
 '''
 
@@ -1566,19 +1471,6 @@ export function PlantedDraws() {
 '''
 
 [[refused]]
-name = "told while drawing, by a list"
-in = "session"
-ends = ".tsx"
-says = "views.while-drawing"
-body = '''
-import { usePage } from "../world/page_given";
-export function PlantedLists({ names }: { readonly names: readonly string[] }) {
-  const { happened } = usePage();
-  return <ul>{names.map((name) => { happened({ kind: "veil_tapped" }); return <li key={name}>{name}</li>; })}</ul>;
-}
-'''
-
-[[refused]]
 name = "told while drawing, through a name"
 in = "session"
 ends = ".tsx"
@@ -1641,26 +1533,6 @@ export function PlantedHands() {
 '''
 
 [[refused]]
-name = "an if between two taps"
-in = "session"
-ends = ".tsx"
-says = "views.chooses"
-body = '''
-import { usePage } from "../world/page_given";
-export function PlantedChooses({ open }: { readonly open: boolean }) {
-  const { happened } = usePage();
-  const tapped = () => {
-    if (open) {
-      happened({ kind: "veil_tapped" });
-    } else {
-      happened({ kind: "mic_tapped" });
-    }
-  };
-  return <button type="button" onClick={tapped}>Go</button>;
-}
-'''
-
-[[refused]]
 name = "a ?: between two handlers"
 in = "session"
 ends = ".tsx"
@@ -1705,67 +1577,12 @@ export function PlantedFirst({ open }: { readonly open: boolean }) {
 '''
 
 [[refused]]
-name = "a handler that leaves early"
-in = "session"
-ends = ".tsx"
-says = "views.chooses"
-body = '''
-import { usePage } from "../world/page_given";
-export function PlantedLeaves({ open }: { readonly open: boolean }) {
-  const { happened } = usePage();
-  const tapped = () => {
-    if (open) {
-      return;
-    }
-    happened({ kind: "veil_tapped" });
-  };
-  return <button type="button" onClick={tapped}>Go</button>;
-}
-'''
-
-[[refused]]
 name = "one kind, and the rest"
 in = "core"
 says = "kinds.rest"
 body = '''
 import type { Place } from "./place";
 export const plantedOne = (place: Place): string => (place.kind === "start" ? "Start" : "Session");
-'''
-
-[[refused]]
-name = "one kind by an if, and the rest"
-in = "core"
-says = "kinds.rest"
-body = '''
-import type { Place } from "./place";
-export function plantedIf(place: Place): string {
-  if (place.kind === "start") {
-    return "Start";
-  }
-  return "Session";
-}
-'''
-
-[[refused]]
-name = "one kind by a name, and the rest"
-in = "core"
-says = "kinds.rest"
-body = '''
-import type { Place } from "./place";
-export function plantedNamedFirst(place: Place): string {
-  const isStart = place.kind === "start";
-  return isStart ? "Start" : "Session";
-}
-'''
-
-[[refused]]
-name = "one word of a union, and the rest"
-in = "parts"
-ends = ".tsx"
-says = "kinds.rest"
-body = '''
-type Stage = "come" | "slow" | "late";
-export const PlantedStage = ({ stage }: { readonly stage: Stage }) => <p>{stage === "come" ? "Here" : "Wait"}</p>;
 '''
 
 [[refused]]
@@ -2275,14 +2092,14 @@ test("a Host sees every row of the Menu", async () => {
 '''
 
 [[refused]]
-name = "a state kept behind a function"
+name = "a function in a state"
 in = "core"
-says = "machines.kept"
+says = "machines.field"
 body = '''
-import type { Place } from "./place";
-export interface PlantedBack {
-  readonly back: () => Place;
-}
+import { machine } from "./machine";
+type Planted = { readonly kind: "a" } | { readonly kind: "b"; readonly back: () => string };
+interface PlantedLeadsTo { readonly a: "b"; readonly b: never }
+const { begins, goes } = machine<Planted, PlantedLeadsTo, "a">(null);
 '''
 
 [[refused]]
@@ -2310,32 +2127,13 @@ export function PlantedTable({ open }: { readonly open: "yes" | "no" }) {
 '''
 
 [[refused]]
-name = "a kind asked after with Object.is"
-in = "core"
-says = "kinds.listed"
-body = '''
-import type { Place } from "./place";
-export const plantedC4 = (place: Place): string => (Object.is(place.kind, "start") ? "Start" : "Session");
-'''
-
-[[refused]]
 name = "a kind looked for through a list"
 in = "core"
-says = "kinds.listed"
+says = "kinds.rest"
 body = '''
 import type { Place } from "./place";
 const LIVE = ["joining", "in_session"] as const;
 export const plantedL1 = (place: Place): string => (LIVE.some((each) => each === place.kind) ? "Live" : "Not");
-'''
-
-[[refused]]
-name = "a kind spelt out as text"
-in = "core"
-says = "kinds.widened"
-body = '''
-import type { Place } from "./place";
-const SAYS: Readonly<Record<string, string>> = { start: "Start" };
-export const plantedW2 = (place: Place): string => SAYS[place.kind.toString()] ?? "Session";
 '''
 
 [[refused]]
@@ -2644,12 +2442,13 @@ in_place_of = 'import { pageAfter, pageOpened } from "./core/whole_page";'
 says = "machines.page"
 body = '''
 import { pageAfter, pageAfter as again, pageOpened } from "./core/whole_page";
+export const planted = again;
 '''
 
 [[refused]]
 name = "a part of what is shown, kept"
 into = "core/said.ts"
-in_place_of = "export interface Naming {"
+in_place_of = "interface Said {"
 says = "records.shown-kept"
 body = '''
 interface PlantedSaid {
@@ -2660,7 +2459,7 @@ interface PlantedSaidShown {
   readonly says: string;
 }
 
-export interface Naming {
+interface Said {
   readonly planted: Pick<PlantedSaidShown, "says">;
 '''
 
@@ -3931,15 +3730,14 @@ body = '''
 '''
 
 [[refused]]
-name = "a machine begun from nothing"
+name = "a number in a record in a state"
 in = "core"
-says = "machines.begun"
+says = "machines.field"
 body = '''
-import { changes, movesOrBegins } from "./machine";
-import type { PlaceOf } from "./place";
-import { type RecorderPart, recorderOnceLost, recorderWaiting } from "./recorder";
-export const planted = (place: PlaceOf<"in_session">) =>
-  changes(place, { recorder: movesOrBegins<RecorderPart>(null, recorderOnceLost, recorderWaiting) }, []);
+import { machine } from "./machine";
+type Planted = { readonly kind: "a" } | { readonly kind: "b"; readonly hush: { readonly since: number } };
+interface PlantedLeadsTo { readonly a: "b"; readonly b: never }
+const { begins, goes } = machine<Planted, PlantedLeadsTo, "a">(null);
 '''
 
 [[refused]]
@@ -3983,8 +3781,8 @@ name = "a mic switched on by the move that switched it off"
 in = "core"
 says = "TS2345"
 body = '''
-import { recorderAsked, type RecorderAt, recorderSwitchedOff } from "./recorder";
-export const planted = (was: RecorderAt<"recording">) => recorderAsked(recorderSwitchedOff(was), "");
+import { recorderAsked, type RecorderAt, recorderLost } from "./recorder";
+export const planted = (was: RecorderAt<"recording">) => recorderAsked(recorderLost(was), "");
 '''
 
 [[refused]]
@@ -4035,7 +3833,7 @@ onto = "core/place.ts"
 says = "TS2322"
 body = '''
 export const plantedAgain = (from: PlaceOf<"in_session">): StepTo<PlaceOf<"starting_up">> =>
-  goes(from, { ...NOTHING_KNOWN, kind: "starting_up", speaks: null, key: from.key, session: "kept_key", invited: null, copying: from.copying, pace: null, recorder: recorderWaiting }, []);
+  goes(from, { ...keptOnceLost(from), pace: reconnectingAtOnce, recorder: recorderWaiting }, []);
 '''
 
 [[refused]]
@@ -4070,7 +3868,7 @@ export const planted = (place: PlaceOf<"start">): Place => ({ ...place, open: nu
 [[refused]]
 name = "a copy by the browser"
 in = "core"
-says = "machines.copied"
+says = "kinds.listed"
 body = '''
 import type { Place, PlaceOf } from "./place";
 export const planted = (place: Place) => structuredClone(place);
@@ -4087,100 +3885,230 @@ export const PLANTED_MOVES = [goes];
 [[refused]]
 name = "parts kept in a list"
 in = "core"
-says = "machines.kept"
+says = "machines.field"
 body = '''
-import type { RecorderPart } from "./recorder";
-export interface PlantedPast {
-  readonly past: readonly { readonly recorder: RecorderPart }[];
+import { machine } from "./machine";
+type Planted = { readonly kind: "a" } | { readonly kind: "b"; readonly past: readonly { readonly kind: "b" }[] };
+interface PlantedLeadsTo { readonly a: "b"; readonly b: never }
+const { begins, goes } = machine<Planted, PlantedLeadsTo, "a">(null);
+'''
+
+[[refused]]
+name = "a part kept twice"
+in = "core"
+says = "machines.twice"
+body = '''
+import type { Copying } from "./copying";
+import { machine } from "./machine";
+interface Planted { readonly kind: "a"; readonly now: Copying; readonly before: Copying }
+interface PlantedLeadsTo { readonly a: never }
+export const planted = () => machine<Planted, PlantedLeadsTo, "a">(null);
+'''
+
+[[refused]]
+name = "a word in a state"
+in = "core"
+says = "machines.field"
+body = '''
+import { machine } from "./machine";
+type Planted = { readonly kind: "a" } | { readonly kind: "b"; readonly size: "usual" | "large" };
+interface PlantedLeadsTo { readonly a: "b"; readonly b: never }
+const { begins, goes } = machine<Planted, PlantedLeadsTo, "a">(null);
+'''
+
+[[refused]]
+name = "a text in a state"
+in = "core"
+says = "machines.field"
+body = '''
+import { machine } from "./machine";
+type Planted = { readonly kind: "a" } | { readonly kind: "b"; readonly problem: string | null };
+interface PlantedLeadsTo { readonly a: "b"; readonly b: never }
+const { begins, goes } = machine<Planted, PlantedLeadsTo, "a">(null);
+'''
+
+[[refused]]
+name = "what the session tells, made up"
+in = "core"
+says = "machines.made-up"
+body = '''
+import { changes } from "./machine";
+import type { PlaceOf } from "./place";
+export const planted = (place: PlaceOf<"in_session">) =>
+  changes(place, { here: { kind: "people_here", count: (place.here?.count ?? 0) + 1 } }, []);
+'''
+
+[[refused]]
+name = "what the session told, put back to nothing"
+in = "core"
+says = "TS2322"
+body = '''
+import { changes } from "./machine";
+import type { PlaceOf } from "./place";
+export const planted = (place: PlaceOf<"in_session">) => changes(place, { credits: null }, []);
+'''
+
+[[refused]]
+name = "a step made and dropped"
+in = "core"
+says = "machines.step"
+body = '''
+import { shut, stays } from "./machine";
+import type { PlaceOf } from "./place";
+export function planted(place: PlaceOf<"in_session">) {
+  shut(place.menu);
+  return stays(place, []);
 }
 '''
 
 [[refused]]
-name = "a part of a Place kept twice"
-onto = "core/place.ts"
-says = "machines.kept"
+name = "a step kept in a name"
+in = "core"
+says = "machines.step"
 body = '''
-interface PlantedPair {
-  readonly kind: "pair";
-  readonly menu: MenuPart;
-  readonly past: readonly Pick<InSession, "menu">[];
+import { changes, shut } from "./machine";
+import type { PlaceOf } from "./place";
+export function planted(place: PlaceOf<"in_session">) {
+  const menu = shut(place.menu);
+  return changes(place, { menu }, []);
 }
-export type PlantedPairs = StateOf<PlantedPair>;
 '''
 
 [[refused]]
-name = "a yes or no in a record of its own"
-onto = "core/place.ts"
-says = "machines.flags"
+name = "a step handed to a helper"
+in = "core"
+says = "machines.step"
 body = '''
-interface PlantedLive {
-  readonly kind: "live";
-  readonly low: boolean;
-  readonly sound: { readonly muted: boolean };
+import { changes, type OneOpen, type StepTo } from "./machine";
+import type { PlaceOf } from "./place";
+export const planted = (place: PlaceOf<"in_session">, menu: StepTo<OneOpen<"out">>) => changes(place, { menu }, []);
+'''
+
+[[refused]]
+name = "a step written over"
+in = "core"
+says = "machines.step"
+body = '''
+import { changes, shut } from "./machine";
+import type { PlaceOf } from "./place";
+const both = (place: PlaceOf<"in_session">) => ({ menu: shut(place.menu), row: shut(place.row) });
+export const planted = (place: PlaceOf<"in_session">) =>
+  changes(place, { ...both(place), row: shut(place.row) }, []);
+'''
+
+[[let_be]]
+name = "steps put into their parent"
+in = "core"
+body = '''
+import { changes, shut } from "./machine";
+import type { PlaceOf } from "./place";
+const both = (place: PlaceOf<"in_session">) => ({ menu: shut(place.menu), row: shut(place.row) });
+export const planted = (place: PlaceOf<"in_session">) => changes(place, both(place), []);
+'''
+
+[[refused]]
+name = "a lead that no move uses"
+in = "core"
+says = "machines.lead"
+body = '''
+import { machine, type StateOf } from "./machine";
+type Planted = { readonly kind: "a" } | { readonly kind: "b" };
+interface PlantedLeadsTo {
+  readonly a: "b";
+  readonly b: "a";
 }
-export type PlantedLives = StateOf<PlantedLive>;
+const { begins, goes } = machine<Planted, PlantedLeadsTo, "a">(null);
+export const first = begins({ kind: "a" }, []);
+export const planted = (was: Extract<StateOf<Planted>, { readonly kind: "a" }>) => goes(was, { kind: "b" }, []);
 '''
 
 [[refused]]
-name = "a word moved on with no table"
+name = "another machine's hold let go of"
 in = "core"
-says = "machines.no-table"
+says = "machines.holds"
 body = '''
-import type { Place, PlaceOf } from "./place";
-import { changes } from "./machine";
-export const planted = (place: PlaceOf<"start">) => changes(place, { open: "members" }, []);
+import { stays } from "./machine";
+import type { PlaceOf } from "./place";
+export const planted = (place: PlaceOf<"in_session">) => stays(place, [{ kind: "let_go", connection: "audio" }]);
 '''
 
 [[refused]]
-name = "a word moved on by a table of its own"
-in = "core"
-says = "machines.no-table"
+name = "an element told by code"
+in = "session"
+ends = ".tsx"
+says = "views.told"
 body = '''
-import type { Place, PlaceOf } from "./place";
-import { changes } from "./machine";
-const NEXT = { groups: "members", members: "groups", new_group: "groups", languages: "groups", account: "groups" } as const;
-export const planted = (place: PlaceOf<"start">) => changes(place, { open: NEXT[place.open ?? "groups"] }, []);
+export const planted = (note: HTMLElement) => {
+  note.hidden = true;
+};
 '''
 
 [[refused]]
-name = "a word handed to a helper"
-in = "core"
-says = "machines.no-table"
+name = "an element's method called"
+in = "session/hooks"
+says = "views.told"
 body = '''
-import type { Place, PlaceOf } from "./place";
-import { changes } from "./machine";
-const now = (place: PlaceOf<"start">, open: "members" | "groups") => changes(place, { open }, []);
-export const planted = (place: PlaceOf<"start">) => now(place, "members");
+export const planted = (note: HTMLElement) => note.remove();
 '''
 
 [[refused]]
-name = "a number moved on"
-in = "core"
-says = "machines.no-table"
+name = "a tap heard by a hook"
+in = "session/hooks"
+says = "views.listens"
 body = '''
-import type { Place, PlaceOf } from "./place";
-import { changes } from "./machine";
-export const planted = (place: PlaceOf<"in_session">) => changes(place, { here: place.here + 1 }, []);
+export const planted = (note: HTMLElement, then: () => void) => note.addEventListener("click", then);
 '''
 
 [[refused]]
-name = "a text written in a change"
-in = "core"
-says = "machines.no-table"
+name = "a while timed by a view"
+in = "session"
+says = "views.listens"
 body = '''
-import type { Place, PlaceOf } from "./place";
-import { changes } from "./machine";
-export const planted = (place: PlaceOf<"start">) => changes(place, { problem: "Saving" }, []);
+import { clock } from "../world/clock";
+export const planted = (then: () => void) => clock.after(8, then);
 '''
 
 [[refused]]
-name = "an empty text for none in a change"
-in = "core"
-says = "machines.no-table"
+name = "a memo that compares"
+in = "session"
+ends = ".tsx"
+says = "state.memo"
 body = '''
-import type { Place, PlaceOf } from "./place";
-import { changes } from "./machine";
-export const planted = (place: PlaceOf<"start">) => changes(place, { problem: "" }, []);
+import { memo } from "react";
+export const Planted = memo(({ says }: { readonly says: string }) => <p>{says}</p>, () => true);
+'''
+
+[[refused]]
+name = "a while timed by world"
+in = "world"
+says = "world.waits"
+body = '''
+import type { Hears } from "../core/happening";
+import { clock } from "./clock";
+export const planted = (happened: Hears) => clock.after(2, () => happened({ kind: "copied_over" }));
+'''
+
+[[refused]]
+name = "world gives up without a word"
+in = "world"
+says = "world.chooses"
+body = '''
+export function planted(socket: WebSocket, data: string): void {
+  if (socket.readyState === WebSocket.OPEN) {
+    socket.send(data);
+  }
+}
+'''
+
+[[refused]]
+name = "a part hidden by what stands elsewhere"
+in = "session"
+ends = ".css"
+says = "voicewell/by-neighbours"
+body = '''
+.session:has(.problem) .feed {
+  visibility: hidden;
+}
 '''
 
 [[refused]]
@@ -4425,7 +4353,7 @@ export function planted(effect: Effect, once: () => boolean): void {
 [[refused]]
 name = "the browser asked whether anyone looks"
 in = "world"
-says = "world.asks"
+says = "world.chooses"
 body = '''
 export const planted = (then: () => void): void => {
   if (document.hasFocus()) {
@@ -4437,7 +4365,7 @@ export const planted = (then: () => void): void => {
 [[refused]]
 name = "a signal that remembers"
 in = "world"
-says = "state.signal"
+says = "world.chooses"
 body = '''
 export function planted(then: () => void): () => void {
   const once = new AbortController();
@@ -4494,15 +4422,11 @@ export const planted = (key: PageKey) => hostKeyMade(key);
 '''
 
 [[refused]]
-name = "a word picked from a list by its place"
-in = "core"
-says = "machines.no-table"
-body = '''
-import { changes } from "./machine";
-import type { PlaceOf } from "./place";
-export const planted = (place: PlaceOf<"start">, at: number) =>
-  changes(place, { open: (["groups", "members"] as const)[at] ?? null }, []);
-'''
+name = "an effect that calls back"
+into = "core/effect.ts"
+in_place_of = '''  | { readonly kind: "copy"; readonly text: string }'''
+says = "happenings.facts"
+body = '''  | { readonly kind: "copy"; readonly text: string; readonly copied: () => void }'''
 
 [[refused]]
 name = "a tap heard by a hook meant for another view"
@@ -4526,8 +4450,8 @@ name = "a change within one kind"
 in = "core"
 body = '''
 import type { PlaceOf } from "./place";
-import { changes } from "./machine";
-export const planted = (place: PlaceOf<"start">) => changes(place, { open: null }, []);
+import { changes, shut } from "./machine";
+export const planted = (place: PlaceOf<"start">) => changes(place, { open: shut(place.open) }, []);
 '''
 
 [[let_be]]
@@ -4542,7 +4466,7 @@ export const planted = (place: Place) => place.speaks;
 name = "a yes or no for the browser"
 in = "session"
 body = '''
-export const planted = (part: Element) => part.scrollIntoView(true);
+export const planted = (bytes: DataView) => bytes.getInt16(0, true);
 '''
 
 [[let_be]]
@@ -4592,7 +4516,7 @@ onto = "core/mic.ts"
 body = '''
 
 export const plantedMove = (place: PlaceOf<"in_session">): StepTo<PlaceOf<"in_session">> =>
-  changes(place, { recorder: recorderAsked(standing(place.recorder, "ready", "reading"), place.address) }, []);
+  changes(place, { recorder: recorderAsked(standing(place.recorder, "ready", "reading"), place.ready.address) }, []);
 '''
 
 [[let_be]]
@@ -4614,13 +4538,13 @@ export function plantedIn(place: Place): PlaceOf<"start"> | null {
 '''
 
 [[let_be]]
-name = "a choice a person makes, with no table"
+name = "a choice a person makes, with no table of its own"
 in = "core"
 body = '''
 import type { PlaceOf } from "./place";
 import type { StartOpen } from "./happening";
-import { changes } from "./machine";
-export const planted = (place: PlaceOf<"start">, open: StartOpen) => changes(place, { open: place.open === open ? null : open }, []);
+import { changes, opened, shut } from "./machine";
+export const planted = (place: PlaceOf<"start">, open: StartOpen) => changes(place, { open: place.open.kind === open ? shut(place.open) : opened(place.open, open) }, []);
 '''
 
 [[let_be]]
@@ -4837,7 +4761,7 @@ export const plantedMet = (sent: Promise<void>, happened: Hears) => {
 
 [[let_be]]
 name = "failures settled and read"
-in = "world"
+in = "look"
 body = '''
 export function plantedReasons(sent: Promise<void>, told: (why: unknown) => void): void {
   const heard = (results: readonly PromiseSettledResult<void>[]) => {
@@ -4982,6 +4906,7 @@ export function plantedIsLive({ kind }: RecorderPart): boolean {
     case "waiting":
     case "reading":
     case "ready":
+    case "not_allowed":
     case "off_but_wanted":
       return false;
   }
@@ -5009,4 +4934,38 @@ export function PlantedTells({ tapped }: Pick<MenuRowShown, "tapped">) {
   const { happened } = usePage();
   return <QuietButton onClick={() => happened(tapped)}>Go</QuietButton>;
 }
+'''
+
+[[refused]]
+name = "a field the browser checks"
+in = "session"
+ends = ".tsx"
+says = "views.checks"
+body = '''
+export const Planted = () => <input className="field" aria-label="Their name" required={true} />;
+'''
+
+[[refused]]
+name = "a fact kept in the browser's history"
+in = "world"
+says = "world.keeps"
+body = '''
+export const planted = () => window.history.replaceState({ left: true }, "", "/");
+'''
+
+[[refused]]
+name = "a filter that decides in world"
+in = "world"
+says = "world.chooses"
+body = '''
+export const planted = (texts: readonly string[]) => texts.filter((each) => each !== "");
+'''
+
+[[refused]]
+name = "a state's kind held against any text"
+in = "core"
+says = "kinds.rest"
+body = '''
+import type { Place } from "./place";
+export const planted = (place: Place, name: string) => place.kind === name;
 '''

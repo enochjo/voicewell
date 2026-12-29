@@ -1,16 +1,21 @@
+import type { BecameAMember, MembershipRefused } from "../wire/front_desk_asks";
 import type { AskEffect } from "./front_desk";
-import { type Beginning, type Into, machine, type StateOf, type StepTo } from "./machine";
+import { type Beginning, machine, type StateOf, type StepTo } from "./machine";
 
 type OfferStands =
+  | { readonly kind: "hosting" }
   | { readonly kind: "offered" }
   | { readonly kind: "asking" }
-  | { readonly kind: "refused"; readonly why: string }
-  | { readonly kind: "member"; readonly group: string };
+  | { readonly kind: "refused"; readonly told: MembershipRefused }
+  | { readonly kind: "unreached" }
+  | { readonly kind: "member"; readonly told: BecameAMember };
 
 interface OfferLeadsTo {
+  readonly hosting: never;
   readonly offered: "asking";
-  readonly asking: "offered" | "refused" | "member";
+  readonly asking: "offered" | "refused" | "unreached" | "member";
   readonly refused: "asking";
+  readonly unreached: "asking";
   readonly member: never;
 }
 
@@ -18,20 +23,27 @@ export type Membership = StateOf<OfferStands>;
 
 export type MembershipAt<Kind extends Membership["kind"]> = Extract<Membership, { readonly kind: Kind }>;
 
-type LeadsOfferTo<Kind extends Membership["kind"]> = MembershipAt<Into<OfferLeadsTo, Kind>>;
-
-const { begins, goes } = machine<OfferStands, OfferLeadsTo, "offered">(null);
+const { begins, goes } = machine<OfferStands, OfferLeadsTo, "offered" | "hosting">(null);
 
 export const membershipOffered: Beginning<MembershipAt<"offered">> = begins({ kind: "offered" }, []);
 
-export const membershipAsked = (was: LeadsOfferTo<"asking">, ask: AskEffect): StepTo<MembershipAt<"asking">> =>
-  goes(was, { kind: "asking" }, [ask]);
+export const membershipOfHost: Beginning<MembershipAt<"hosting">> = begins({ kind: "hosting" }, []);
 
-export const membershipOfferedAgain = (was: LeadsOfferTo<"offered">): StepTo<MembershipAt<"offered">> =>
+export const membershipAsked = (
+  was: MembershipAt<"offered" | "refused" | "unreached">,
+  ask: AskEffect,
+): StepTo<MembershipAt<"asking">> => goes(was, { kind: "asking" }, [ask]);
+
+export const membershipOfferedAgain = (was: MembershipAt<"asking">): StepTo<MembershipAt<"offered">> =>
   goes(was, { kind: "offered" }, []);
 
-export const membershipRefused = (was: LeadsOfferTo<"refused">, why: string): StepTo<MembershipAt<"refused">> =>
-  goes(was, { kind: "refused", why }, []);
+export const membershipRefused = (
+  was: MembershipAt<"asking">,
+  told: MembershipRefused,
+): StepTo<MembershipAt<"refused">> => goes(was, { kind: "refused", told }, []);
 
-export const membershipGiven = (was: LeadsOfferTo<"member">, group: string): StepTo<MembershipAt<"member">> =>
-  goes(was, { kind: "member", group }, []);
+export const membershipUnreached = (was: MembershipAt<"asking">): StepTo<MembershipAt<"unreached">> =>
+  goes(was, { kind: "unreached" }, []);
+
+export const membershipGiven = (was: MembershipAt<"asking">, told: BecameAMember): StepTo<MembershipAt<"member">> =>
+  goes(was, { kind: "member", told }, []);

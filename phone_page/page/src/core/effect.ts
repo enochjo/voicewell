@@ -1,5 +1,5 @@
 import { type Arrived, AUDIO_PATH, type FromPhone, type TappedToRecord, TEXT_PATH } from "../wire/session_messages";
-import type { AskEffect } from "./front_desk";
+import type { AskEffect, Asked } from "./front_desk";
 import type { Connection, Due } from "./happening";
 import type { KeepEffect } from "./kept";
 
@@ -29,6 +29,12 @@ export type Effect =
   | { readonly kind: "let_go"; readonly connection: Connection }
   | { readonly kind: "copy"; readonly text: string }
   | { readonly kind: "share"; readonly link: string };
+
+export const askingLater = (asked: Asked, seconds: number): Effect => ({
+  kind: "later",
+  seconds,
+  happening: { kind: "time_to_ask", asked },
+});
 
 export function connectionAddress(connection: Connection, sessionAddress: string): string {
   const address = new URL({ text: TEXT_PATH, audio: AUDIO_PATH }[connection], sessionAddress);

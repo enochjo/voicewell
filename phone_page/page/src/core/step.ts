@@ -1,7 +1,7 @@
 import type { ByKind } from "../wire/read";
 import type { Effect } from "./effect";
 import type { AnswerTo, AskName, Replied } from "./front_desk";
-import type { Reported } from "./happening";
+import type { Due } from "./happening";
 import { type LeadsOf, type State, type StateOf, type StepTo, standing, stays } from "./machine";
 import type { Place, PlaceLeadsTo } from "./place";
 import type { SignInLeadsTo, SignInState } from "./sign_in";
@@ -10,7 +10,7 @@ type HandledAt<Each extends State, Leads extends LeadsOf<Each>, Told extends rea
   readonly [Kind in Each["kind"]]?: (
     state: Extract<Each, { readonly kind: Kind }>,
     ...told: Told
-  ) => StepTo<Extract<Each, { readonly kind: Leads[Kind] }>>;
+  ) => StepTo<Extract<Each, { readonly kind: Kind | Leads[Kind] }>>;
 };
 
 type Elsewhere<Each extends State, Told extends readonly unknown[]> = (state: Each, ...told: Told) => readonly Effect[];
@@ -29,12 +29,20 @@ type Handler<Each extends State, Leads extends LeadsOf<Each>, Told extends reado
   | OnlyThere<Each, Leads, Told>
   | PerhapsLate<Each, Leads, Told>;
 
+const COMES_LATE = {
+  link_copied: "a phone copies when it can, and the link may have left the page by then",
+  link_not_copied: "a phone may refuse only after the link has left the page",
+  link_not_shared: "a phone's share sheet stays open for as long as a person looks at it",
+} as const;
+
+type MayComeLate = Due["kind"] | keyof typeof COMES_LATE;
+
 type HandlerOf<
   Kind,
   Each extends State,
   Leads extends LeadsOf<Each>,
   Told extends readonly unknown[],
-> = Kind extends Reported["kind"] ? OnlyThere<Each, Leads, Told> : Handler<Each, Leads, Told>;
+> = Kind extends MayComeLate ? Handler<Each, Leads, Told> : OnlyThere<Each, Leads, Told>;
 
 export type AtPlaces<Told extends readonly unknown[]> = HandledAt<Place, PlaceLeadsTo, Told>;
 

@@ -1,11 +1,11 @@
 import { createContext, useContext } from "react";
 import type { Reports } from "../core/happening";
 import type { PageHeld } from "../core/held";
-import type { World } from "./world";
+import type { WorldOfViews } from "./world";
 
 interface PageGiven {
   readonly happened: Reports;
-  readonly world: World;
+  readonly world: WorldOfViews;
   readonly page: PageHeld;
   readonly drawAgain: () => void;
 }

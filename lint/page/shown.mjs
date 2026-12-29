@@ -13,8 +13,7 @@ import {
   isVariableDeclaration,
 } from "typescript/unstable/ast/is";
 import { TypeFlags } from "typescript/unstable/sync";
-import { eitherOf } from "./moves.mjs";
-import { bare, isEqualTo, isMember, isWords, memberOf, nameCalled } from "./reading.mjs";
+import { bare, eitherOf, isEqualTo, isMember, isWords, memberOf, nameCalled } from "./reading.mjs";
 
 const SPELLS_A_WORD = /\p{L}{3}/u;
 const LOOKS_INSIDE = new Set(["endsWith", "startsWith"]);

@@ -8,75 +8,22 @@ import {
   isDefaultClause,
   isElementAccessExpression,
   isIdentifier,
-  isNewExpression,
   isPropertyAccessExpression,
   isRegularExpressionLiteral,
   isSwitchStatement,
   isTemplateExpression,
-  isTypeOfExpression,
 } from "typescript/unstable/ast/is";
 import { TypeFlags } from "typescript/unstable/sync";
 import { isYesOrNo } from "./flags.mjs";
-import { around, bare, isEqualTo, isFunction, isMember, isWords, memberOf, ofItsOwn } from "./reading.mjs";
+import { bare, isEqualTo, isMember, isWords, memberOf } from "./reading.mjs";
 import { jobsOf } from "./token_jobs.mjs";
 
 const LOOKS_FOR = new Set(["endsWith", "includes", "indexOf", "is", "match", "search", "startsWith", "test"]);
-const READS_LETTERS = new Set([
-  ...["at", "charAt", "endsWith", "includes", "indexOf", "match", "search", "slice", "split", "startsWith"],
-]);
 const HANDS_ON = new Set(["apply", "bind", "call"]);
 const HOLDS_A_GAP = /\p{L} | \p{L}/u;
 
 const isTemplatePart = ({ kind }) =>
   kind === SyntaxKind.TemplateHead || kind === SyntaxKind.TemplateMiddle || kind === SyntaxKind.TemplateTail;
-
-const subjectOf = (node, page) => page.text(bare(node)).replaceAll("?.", ".");
-
-function wordCompared(node, page) {
-  const sides = [bare(node.left), bare(node.right)];
-  const word = sides.find(isWords);
-  const subject = sides.find((each) => !isWords(each));
-  const isOne = word !== undefined && subject !== undefined && !isTypeOfExpression(subject);
-  return isOne ? [[subjectOf(subject, page), word.text]] : [];
-}
-
-function wordsListed(call, page) {
-  const callee = bare(call.expression);
-  const [sought] = call.arguments;
-  if (sought === undefined || !["has", "includes"].includes(memberOf(callee))) {
-    return [];
-  }
-  const holder = bare(callee.expression);
-  const listed = isNewExpression(holder) ? bare(holder.arguments?.[0] ?? holder) : holder;
-  return isArrayLiteralExpression(listed)
-    ? listed.elements.filter(isWords).map(({ text }) => [subjectOf(sought, page), text])
-    : [];
-}
-
-function wordsTried(node, page) {
-  if (isBinaryExpression(node) && isEqualTo(node)) {
-    return wordCompared(node, page);
-  }
-  return isCallExpression(node) ? wordsListed(node, page) : [];
-}
-
-function* triedIn(fn, page) {
-  for (const node of ofItsOwn(fn)) {
-    for (const [subject, word] of wordsTried(node, page)) {
-      yield { node, subject, word };
-    }
-  }
-}
-
-function hasTriedAnother(node, page) {
-  const tried = wordsTried(node, page);
-  if (tried.length === 0) {
-    return false;
-  }
-  const fn = around(node, (each) => isFunction(each) || each.parent === undefined);
-  const before = [...triedIn(fn, page)].filter((each) => each.node.pos <= node.pos);
-  return tried.some(([subject, word]) => before.some((each) => each.subject === subject && each.word !== word));
-}
 
 const isAWordOfASet = (node, page) => {
   const parts = page
@@ -84,23 +31,6 @@ const isAWordOfASet = (node, page) => {
     .filter(({ flags }) => (flags & (TypeFlags.Undefined | TypeFlags.Null)) === 0);
   return parts.length > 1 && parts.every((part) => part.isStringLiteralType());
 };
-
-const ORDERS = new Set([
-  ...[SyntaxKind.LessThanToken, SyntaxKind.GreaterThanToken],
-  ...[SyntaxKind.LessThanEqualsToken, SyntaxKind.GreaterThanEqualsToken],
-]);
-
-function looksInside(node, page) {
-  if (isBinaryExpression(node) && ORDERS.has(node.operatorToken.kind)) {
-    return isAWordOfASet(node.left, page);
-  }
-  const callee = isCallExpression(node) ? bare(node.expression) : null;
-  if (callee === null || !isMember(callee)) {
-    return false;
-  }
-  const byPattern = memberOf(callee) === "test" && node.arguments.some((each) => isAWordOfASet(each, page));
-  return byPattern || (READS_LETTERS.has(memberOf(callee)) && isAWordOfASet(callee.expression, page));
-}
 
 const isLookedUpInSome = (node, page) =>
   isElementAccessExpression(node) &&
@@ -225,9 +155,8 @@ export const answers = [
   },
   {
     id: "kinds.compared",
-    says: "This asks after two or more words of one thing, and treats the rest alike. Write a switch that names every one",
-    finds: (node, page) =>
-      hasTriedAnother(node, page) || looksInside(node, page) || isSwitchOnTruth(node) || isLookedUpInSome(node, page),
+    says: "This asks after some of a known few words, and treats the rest alike. Write a switch that names every one",
+    finds: (node, page) => isSwitchOnTruth(node) || isLookedUpInSome(node, page),
   },
   {
     id: "kinds.shape",

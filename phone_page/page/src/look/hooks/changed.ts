@@ -1,4 +1,5 @@
 import { type RefObject, useLayoutEffect, useRef } from "react";
+import { useLastDrawn } from "./last_drawn";
 import { arrived, type Look, lookOf, type OnceThere, type Timed, type Whether } from "./looks";
 
 interface LookChange extends Timed {
@@ -17,7 +18,7 @@ export function useChanged<Drawn extends string | number | boolean | Whether>(
   drawnAs: Drawn,
 ): Holding {
   const isHeld = useRef<boolean>(false);
-  const lastDrawnAs = useRef(drawnAs);
+  const lastDrawnAs = useLastDrawn(drawnAs);
   const goes = (from: string | null) => {
     const drawn = element.current;
     if (drawn === null || from === null) {
@@ -37,8 +38,7 @@ export function useChanged<Drawn extends string | number | boolean | Whether>(
   };
   const before = element.current === null ? null : lookOf(element.current, look);
   useLayoutEffect(() => {
-    if (!Object.is(lastDrawnAs.current, drawnAs)) {
-      lastDrawnAs.current = drawnAs;
+    if (!Object.is(lastDrawnAs, drawnAs)) {
       goes(before);
     }
   });

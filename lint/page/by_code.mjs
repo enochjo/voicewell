@@ -12,6 +12,7 @@ import {
   isPropertyAssignment,
   isVariableDeclaration,
 } from "typescript/unstable/ast/is";
+import { CHECKS_FOR_ITSELF } from "./elements.mjs";
 import { around, bare, isChanged, isMember, isWords, memberOf, nameCalled, within } from "./reading.mjs";
 
 const LOOKS_SET = {
@@ -153,7 +154,7 @@ function isAWrongAttribute(node, page) {
   }
   const name = page.text(node.name);
   const tag = node.parent.parent;
-  return !(mayTell(name, tag, page) || (name === "style" && setsStyleWell(node, page)));
+  return !(CHECKS_FOR_ITSELF.has(name) || mayTell(name, tag, page) || (name === "style" && setsStyleWell(node, page)));
 }
 
 const isAPiece = ({ kind }) =>

@@ -1,9 +1,10 @@
 import { expect } from "vitest";
 import type { ConversationShown } from "./page/src/core/conversation";
+import type { Effect } from "./page/src/core/effect";
 import { endedShown } from "./page/src/core/ending";
 import type { Answered, AnswerTo, Asked, AskName } from "./page/src/core/front_desk";
 import type { Happening } from "./page/src/core/happening";
-import type { PageHeld, PageStep } from "./page/src/core/held";
+import { eachToDo, type PageHeld, type PageStep as Step } from "./page/src/core/held";
 import { inviteShown } from "./page/src/core/invitation";
 import { pageShown } from "./page/src/core/joining";
 import { type Kept, keptAfter, NOTHING_KEPT, readKept } from "./page/src/core/kept";
@@ -12,7 +13,7 @@ import { menuShown } from "./page/src/core/menu";
 import type { ProblemShown } from "./page/src/core/problems";
 import { sessionShown } from "./page/src/core/session";
 import { startUpShown } from "./page/src/core/start_up";
-import { pageAfter, pageOpened } from "./page/src/core/whole_page";
+import { pageOpened, pageAfter as stepped } from "./page/src/core/whole_page";
 import {
   type AccountShown,
   asks,
@@ -31,17 +32,31 @@ import {
 } from "./page/src/wire/session_messages";
 import { clock } from "./page/src/world/clock";
 
+function played(step: Step): { readonly page: PageHeld; readonly effects: readonly Effect[] } {
+  const effects: Effect[] = [];
+  eachToDo(step, (effect) => effects.push(effect));
+  return { page: step.page, effects };
+}
+
+export type PageStep = ReturnType<typeof played>;
+
+export const pageAfter = (page: PageHeld, happening: Happening): PageStep => played(stepped(page, happening));
+
 export const FRONT_DESK = "https://voicewell.test/";
 
 const storedAs = (kept: Kept) => readKept(JSON.stringify(kept));
 
 export function opened(address: string, languages: readonly string[] = [], kept: Partial<Kept> = {}): PageStep {
-  return pageOpened({ address: new URL(address), languages, kept: storedAs({ ...NOTHING_KEPT, ...kept }) });
+  return played(pageOpened({ address: new URL(address), languages, kept: storedAs({ ...NOTHING_KEPT, ...kept }) }));
 }
 
-export function asking(asked: Asked, after = 0) {
-  return { kind: "ask_front_desk", asked, after };
-}
+export const asking = (asked: Asked) => ({ kind: "ask_front_desk", asked });
+
+export const askingAfter = (seconds: number, asked: Asked) => ({
+  kind: "later",
+  seconds,
+  happening: { kind: "time_to_ask", asked },
+});
 
 export function answered<Name extends AskName>(asked: Asked<Name>, answer: AnswerTo<Name> | null, at = 0): Answered {
   return { kind: "front_desk_answered", asked, text: answer === null ? null : JSON.stringify(answer), at };
@@ -124,7 +139,7 @@ export function openedAgain(address: string, ...steps: readonly PageStep[]): Pag
       (soFar, effect) => (effect.kind === "keep" || effect.kind === "forget_key" ? keptAfter(soFar, effect) : soFar),
       { ...NOTHING_KEPT, signIn: SAMS_SIGN_IN },
     );
-  return pageOpened({ address: new URL(address), languages: ["en-GB"], kept: storedAs(kept) });
+  return played(pageOpened({ address: new URL(address), languages: ["en-GB"], kept: storedAs(kept) }));
 }
 
 export function hostStartingUp() {
@@ -229,7 +244,6 @@ export function connecting(key: string) {
 }
 
 export const conversationOn = (page: PageHeld) => sessionShown(page).conversation;
-
 export function conversationOf(page: PageHeld): ConversationShown {
   const conversation = conversationOn(told(page, [caughtUp]).page);
   if (conversation === null) {

@@ -9,36 +9,13 @@ import {
   isVariableDeclaration,
 } from "typescript/unstable/ast/is";
 import { TypeFlags } from "typescript/unstable/sync";
+import { isOfAState } from "./fields.mjs";
 import { isAtTheTop, isFunction } from "./reading.mjs";
 
 const APART = {
   "core/kept.ts Kept": {
     fields: ["signIn", "key", "lastStart"],
     why: "a phone keeps who signed in, the session it is in and how the last one began, each on its own",
-  },
-  "core/place.ts AtStart": {
-    fields: ["speaks", "problem", "open", "row", "member", "cancelling"],
-    why: "each row stays open in its panel while the panel is shut, and a last session ends whatever is open",
-  },
-  "core/place.ts OfSession": {
-    fields: ["speaks", "invited"],
-    why: "people choose a language, answer the Invite and copy its link in any order",
-  },
-  "core/place.ts InSession": {
-    fields: ["speaks", "invited", "membership", "creditsLow"],
-    why: "becoming a Member, copying the link, changing language and running low come in any order",
-  },
-  "core/place.ts OnTheWay": {
-    fields: ["pace"],
-    why: "a session can be on its way for the first time or again, at a pace known or not",
-  },
-  "core/place.ts Joining": {
-    fields: ["speaks", "invited", "pace"],
-    why: "a session joined again after a lost connection keeps whatever of these there was",
-  },
-  "core/place.ts StartingUp": {
-    fields: ["speaks", "invited", "pace", "stage", "silent"],
-    why: "the Front desk may be slow at any stage, first start or not, whatever the person is doing",
   },
   "core/conversation.ts BubbleShown": {
     fields: ["voice", "original"],
@@ -64,10 +41,6 @@ const APART = {
     fields: ["out", "open"],
     why: "a row stays open while the Menu is in",
   },
-  "core/place.ts MenuPart": {
-    fields: ["out", "row"],
-    why: "a row stays open while the Menu is in",
-  },
   "core/session.ts SessionShown": {
     fields: ["naming", "menuOut", "conversation", "underWay"],
     why: "the Menu or a card may lie over a session that has said nothing yet, goes on or has ended",
@@ -75,18 +48,6 @@ const APART = {
   "core/session.ts UnderWayShown": {
     fields: ["waits", "problems"],
     why: "Credits can run low while the Start-up still waits for whoever joined",
-  },
-  "core/sign_in.ts Account": {
-    fields: ["group", "chosenVoice", "refundable", "refunded"],
-    why: "choosing a Group, choosing a voice and buying have nothing to do with one another",
-  },
-  "core/sign_in.ts SigningIn": {
-    fields: ["mark", "group", "silent", "chosenVoice", "refundable", "refunded"],
-    why: "a phone that kept no mark can still know its last Group, and the Front desk may be slow for any",
-  },
-  "core/sign_in.ts AccountTold": {
-    fields: ["group", "refundable", "refunded"],
-    why: "choosing a Group and buying have nothing to do with one another",
   },
   "core/joining.ts OpenedWith": {
     fields: ["speaks", "key"],
@@ -111,6 +72,18 @@ const APART = {
   "core/start_up.ts FillingShown": {
     fields: ["cancellable", "micAsks"],
     why: "only the Host may cancel, and whoever waits is asked for the mic but once",
+  },
+  "core/start.ts SignInNoted": {
+    fields: ["isSignedIn", "group"],
+    why: "a phone knows its last Group whether or not anyone is signed in",
+  },
+  "core/whole_page.ts OpenNow": {
+    fields: ["onAccount", "onRefund", "onCredits", "onGroups"],
+    why: "openOn makes this from the one place that is open, to be compared with the next",
+  },
+  "core/whole_page.ts noted": {
+    fields: ["isSignedIn", "group", "onAccount", "onRefund", "onCredits", "onGroups", "isAllOver"],
+    why: "it notes a few plain facts of the page before a step, as the page itself can't be put back",
   },
   "look/hooks/sent.ts Stands": {
     fields: ["part", "cuts"],
@@ -171,6 +144,10 @@ const APART = {
   "session/words.tsx ShowsOriginal": {
     fields: ["shown", "comes"],
     why: "the words as heard can be shown of a Bubble that came long ago or just now",
+  },
+  "world/phone_connections.ts heldConnections.held": {
+    fields: ["text", "audio"],
+    why: "a phone reads the session whether or not its mic is heard",
   },
   "start/start.tsx NewGroup": {
     fields: ["open", "making"],
@@ -246,7 +223,7 @@ const eithersOfType = (type, page, isMeant) =>
     );
 
 function mayContradict(record, page) {
-  if (!isARecord(record) || page.isIn("wire/")) {
+  if (!isARecord(record) || page.isIn("wire/") || record.members?.some((each) => isOfAState(each, page))) {
     return false;
   }
   const known = APART[`${page.path} ${nameOf(record)}`]?.fields ?? [];

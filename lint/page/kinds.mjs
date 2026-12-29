@@ -1,38 +1,26 @@
 import { SyntaxKind } from "typescript/unstable/ast";
 import {
-  isArrayLiteralExpression,
   isBinaryExpression,
+  isBindingElement,
   isCallExpression,
   isElementAccessExpression,
   isIdentifier,
-  isNewExpression,
   isParameterDeclaration,
   isTypeOfExpression,
   isVariableDeclaration,
 } from "typescript/unstable/ast/is";
 import { TypeFlags } from "typescript/unstable/sync";
-import { mayBe } from "./flows.mjs";
-import {
-  around,
-  bare,
-  isAtTheTop,
-  isEqualTo,
-  isInAType,
-  isMember,
-  isWords,
-  memberOf,
-  within,
-  wordsIn,
-} from "./reading.mjs";
+import { around, bare, isEqualTo, isFunction, isInAType, isMember, isWords, memberOf, wordsIn } from "./reading.mjs";
 
-const GOES_THROUGH = new Set(["every", "filter", "find", "findIndex", "some"]);
-const LOOKS_UP = new Set(["get", "has", "includes", "indexOf"]);
 const LOOKS_HANDLERS_UP = {
   "core/front_desk.ts": "it finds which handlers an ask is for, and their types name every ask",
   "core/whole_page.ts": "it finds which handlers a happening is for, and their types name every happening",
 };
+const MACHINERY = new Set(["core/machine.ts", "core/step.ts"]);
 
 const isAFewWords = (type, page) => type !== undefined && wordsIn(type, page).length > 1;
+
+const isAWordOfAFew = (node, page) => isAFewWords(page.typeOf(node), page);
 
 const isOurs = (node, page) => !isMember(node) || page.isOurField(page.typeOf(node.expression), memberOf(node) ?? "");
 
@@ -65,86 +53,71 @@ function leftOver(node, page) {
   return wordsIn(page.typeOf(asked), page).filter((each) => each !== word).length;
 }
 
-const isAWordHandedIn = (node, page) => {
-  const declared = isIdentifier(bare(node)) ? page.declarationOf(bare(node)) : undefined;
-  return declared !== undefined && isParameterDeclaration(declared) && mayBe(node, page).some(isWords);
-};
+const isTakenFromAPattern = (node) => isBindingElement(node) || /Pattern$/.test(SyntaxKind[node.kind]);
 
-const isAskedByAHelper = (node, page) =>
-  [node.left, node.right].every((each) => wordsIn(page.typeOf(each), page).length > 2) &&
-  [node.left, node.right].some((each) => isAWordHandedIn(each, page));
-
-const isTheRest = (node, page) =>
-  isBinaryExpression(node) && isEqualTo(node) && (leftOver(node, page) > 1 || isAskedByAHelper(node, page));
-
-function isWrittenOut(holder, page) {
-  if (isArrayLiteralExpression(holder) || isNewExpression(holder)) {
-    return true;
+function isHandedIn(node, page) {
+  const declared = isIdentifier(node) ? page.declarationOf(node) : undefined;
+  if (declared === undefined || page.isGlobal(node)) {
+    return false;
   }
-  const declared = isIdentifier(holder) ? page.declarationOf(holder) : undefined;
-  return declared !== undefined && isVariableDeclaration(declared) && isAtTheTop(declared);
+  const root = isBindingElement(declared) ? around(declared, (each) => !isTakenFromAPattern(each)) : declared;
+  if (isVariableDeclaration(root)) {
+    return root.initializer === undefined;
+  }
+  const isToldIt = [node, declared.parent].some((each) => page.isDeclaredIn(page.typeOf(each), "core/happening.ts"));
+  return isParameterDeclaration(root) && !isToldIt;
 }
 
-const comparesAFew = (call, page) =>
-  [...within(call)].some(
-    (node) =>
-      isBinaryExpression(node) &&
-      isEqualTo(node) &&
-      [node.left, node.right].every((each) => isAFewWords(page.typeOf(each), page)),
-  );
-
-function isLookedUp(node, page) {
-  const callee = isCallExpression(node) ? bare(node.expression) : null;
-  if (callee === null || !isMember(callee)) {
-    return false;
-  }
-  if (memberOf(callee) === "is" && page.text(callee.expression) === "Object") {
-    return node.arguments.some((each) => isAFewWords(page.typeOf(each), page));
-  }
-  if (GOES_THROUGH.has(memberOf(callee))) {
-    return isWrittenOut(bare(callee.expression), page) && comparesAFew(node, page);
-  }
-  if (!LOOKS_UP.has(memberOf(callee))) {
-    return false;
-  }
+const isAskedByAHelper = (node, page) => {
+  const sides = [bare(node.left), bare(node.right)];
   return (
-    isWrittenOut(bare(callee.expression), page) && node.arguments.some((each) => isAFewWords(page.typeOf(each), page))
+    sides.every((each) => wordOf(each, page) === null && isAWordOfAFew(each, page)) &&
+    sides.some((each) => wordsIn(page.typeOf(each), page).length > 2) &&
+    sides.some((each) => isHandedIn(each, page))
+  );
+};
+
+const isAnyText = (type, page) => page.partsOf(type).some(({ flags }) => (flags & TypeFlags.String) !== 0);
+
+const isHeldAgainstText = ({ left, right }, page) =>
+  [left, right].some((each) => memberOf(bare(each)) === "kind" && wordsIn(page.typeOf(each), page).length > 2) &&
+  [left, right].some((each) => isAnyText(page.typeOf(each), page));
+
+const isTheRest = (node, page) =>
+  isBinaryExpression(node) &&
+  isEqualTo(node) &&
+  (leftOver(node, page) > 1 || isAskedByAHelper(node, page) || isHeldAgainstText(node, page));
+
+const isAStateOrAWord = (node, page) => isAWordOfAFew(node, page) || page.isState(page.typeOf(node));
+
+function isHandedOutside(node, page) {
+  if (!isCallExpression(node) || page.isOurCall(node) || MACHINERY.has(page.path)) {
+    return false;
+  }
+  const callee = bare(node.expression);
+  return (
+    node.arguments.some((each) => !isFunction(bare(each)) && isAStateOrAWord(each, page)) ||
+    (isMember(callee) && isAWordOfAFew(callee.expression, page))
   );
 }
 
 const isFoundAmong = (node, page) =>
   isBinaryExpression(node) &&
   node.operatorToken.kind === SyntaxKind.InKeyword &&
-  isAFewWords(page.typeOf(node.left), page) &&
-  isWrittenOut(bare(node.right), page) &&
+  isAWordOfAFew(node.left, page) &&
+  page.isOurs(page.typeOf(node.right)) &&
   !Object.hasOwn(LOOKS_HANDLERS_UP, page.path);
-
-const isAnyText = (type, page) => page.partsOf(type).some(({ flags }) => (flags & TypeFlags.String) !== 0);
-
-const isAsText = (node) => isCallExpression(node) && isIdentifier(node.expression) && node.expression.text === "String";
-
-const isSpelt = (node, page) =>
-  isCallExpression(node) &&
-  isMember(node.expression) &&
-  ["toString", "valueOf"].includes(memberOf(node.expression)) &&
-  isAFewWords(page.typeOf(node.expression.expression), page);
 
 const isDrawn = (node) =>
   around(node, ({ kind }) => kind === SyntaxKind.JsxAttribute || kind === SyntaxKind.TemplateExpression) !== undefined;
 
 function isWidened(node, page) {
-  if (isSpelt(node, page)) {
-    return true;
-  }
-  if (isAsText(node)) {
-    return node.arguments.some((each) => isAFewWords(page.typeOf(each), page));
-  }
   const isLookedFor = isElementAccessExpression(node.parent) && node.parent.argumentExpression === node;
   if (!(isIdentifier(node) || isMember(node)) || isInAType(node) || isDrawn(node) || isLookedFor) {
     return false;
   }
   const meant = page.meantBy(node);
-  return meant !== undefined && isAnyText(meant, page) && isAFewWords(page.typeOf(node), page);
+  return meant !== undefined && isAnyText(meant, page) && isAWordOfAFew(node, page);
 }
 
 export const kinds = [
@@ -155,8 +128,8 @@ export const kinds = [
   },
   {
     id: "kinds.listed",
-    says: "This looks a kind up among some, and treats the rest alike. Write a switch that names every one, or a Record that must hold every one",
-    finds: (node, page) => isLookedUp(node, page) || isFoundAmong(node, page),
+    says: "This hands a state, or a word from a known few, to something that treats every one alike, so one added later is taken in without a word. Write a switch that names every one, beside its machine if it is a state's, or a Record that must hold every one",
+    finds: (node, page) => isHandedOutside(node, page) || isFoundAmong(node, page),
   },
   {
     id: "kinds.widened",

@@ -1,11 +1,11 @@
 import type { Bubble, LanguagesChanged, ToPhone, TurnId, VoiceNumber } from "../wire/session_messages";
+import { type Beginning, machine, type StateOf, type StepTo, stays } from "./machine";
 
-export interface ConversationPart {
+interface Said {
   readonly bubbles: readonly Bubble[];
   readonly saidBy: ReadonlyMap<TurnId, VoiceNumber | null>;
   readonly names: ReadonlyMap<VoiceNumber, string>;
   readonly notes: readonly Note[];
-  readonly caughtUp: OnceCaughtUp | null;
   readonly justCorrected: ReadonlyMap<TurnId, number>;
   readonly originalsShown: ReadonlySet<TurnId>;
 }
@@ -16,21 +16,54 @@ export interface Note {
   readonly told: LanguagesChanged | Extract<ToPhone, { readonly kind: "voices_not_read" }>;
 }
 
-interface OnceCaughtUp {
-  readonly naming: Naming | null;
+interface CatchingUp extends Said {
+  readonly kind: "catching_up";
 }
 
-export interface Naming {
-  readonly bubble: TurnId;
-  readonly remember: boolean;
+interface OnceCaughtUp extends Said {
+  readonly kind: "caught_up";
 }
 
-export const nothingSaid: ConversationPart = {
-  bubbles: [],
-  saidBy: new Map<TurnId, VoiceNumber | null>(),
-  names: new Map<VoiceNumber, string>(),
-  notes: [],
-  caughtUp: null,
-  justCorrected: new Map<TurnId, number>(),
-  originalsShown: new Set<TurnId>(),
-};
+interface SaidLeadsTo {
+  readonly catching_up: "caught_up";
+  readonly caught_up: never;
+}
+
+export type ConversationPart = StateOf<CatchingUp | OnceCaughtUp>;
+
+type ConversationAt<Kind extends ConversationPart["kind"]> = Extract<ConversationPart, { readonly kind: Kind }>;
+
+const { begins, goes } = machine<CatchingUp | OnceCaughtUp, SaidLeadsTo, "catching_up">(null);
+
+export const nothingSaid: Beginning<ConversationAt<"catching_up">> = begins(
+  {
+    kind: "catching_up",
+    bubbles: [],
+    saidBy: new Map<TurnId, VoiceNumber | null>(),
+    names: new Map<VoiceNumber, string>(),
+    notes: [],
+    justCorrected: new Map<TurnId, number>(),
+    originalsShown: new Set<TurnId>(),
+  },
+  [],
+);
+
+export function conversationCaughtUp(was: ConversationPart): StepTo<ConversationAt<"caught_up">> {
+  switch (was.kind) {
+    case "catching_up": {
+      const { bubbles, saidBy, names, notes, justCorrected, originalsShown } = was;
+      return goes(was, { kind: "caught_up", bubbles, saidBy, names, notes, justCorrected, originalsShown }, []);
+    }
+    case "caught_up":
+      return stays(was, []);
+  }
+}
+
+export function onceCaughtUp(conversation: ConversationPart): ConversationPart | null {
+  switch (conversation.kind) {
+    case "catching_up":
+      return null;
+    case "caught_up":
+      return conversation;
+  }
+}

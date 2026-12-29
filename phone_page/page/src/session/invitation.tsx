@@ -14,7 +14,7 @@ import "./invitation.css";
 
 export function Invitation() {
   const { world, page } = usePage();
-  if (inviteShown(page, world.opening.address) === null) {
+  if (inviteShown(page, world.address) === null) {
     return null;
   }
   return (
@@ -32,7 +32,7 @@ const GREYS = timed("--motion-over", "--ease-gently");
 
 export function InviteLink({ page }: { readonly page: PageHeld }) {
   const { happened, world } = usePage();
-  const shown = inviteShown(page, world.opening.address);
+  const shown = inviteShown(page, world.address);
   const over = shown?.kind === "over";
   const drawn = useRef<HTMLDivElement>(null);
   useChanged(drawn, { look: "opacity", ...GREYS, there: null }, over);

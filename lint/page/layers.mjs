@@ -186,6 +186,7 @@ function noteReported(node, page) {
 
 const READ_BY_OTHERS = {
   "core/machine.ts": "a record there is only a shape to hold two types against each other",
+  "core/row_ask.ts": "what is asked for is there for the types, so that one ask is never settled by another",
   "world/google_button.ts": "Google's script reads what it is told there",
 };
 

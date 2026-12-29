@@ -46,14 +46,12 @@ function open(): void {
   function take(step: PageStep): void {
     page = step.page;
     drawAgain();
-    for (const effect of step.effects) {
-      world.carryOut(effect);
-    }
+    world.carryOut(step);
   }
 
   function drawAgain(): void {
     root.render(
-      <PageGivenTo value={{ happened: reported, world, page, drawAgain }}>
+      <PageGivenTo value={{ happened: reported, world: world.views, page, drawAgain }}>
         <Page held={page} />
       </PageGivenTo>,
     );

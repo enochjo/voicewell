@@ -2,7 +2,6 @@ import { describe, expect, test } from "vitest";
 import type { PageHeld } from "./page/src/core/held";
 import { membersShown } from "./page/src/core/members";
 import { groupsShown, openShown, startShown } from "./page/src/core/start";
-import { pageAfter } from "./page/src/core/whole_page";
 import type { AccountShown, Member } from "./page/src/wire/front_desk_asks";
 import {
   answered,
@@ -16,6 +15,7 @@ import {
   memberOf,
   memberOn,
   opened,
+  pageAfter,
   progressed,
   readyToRecord,
   SAMS_SIGN_IN,

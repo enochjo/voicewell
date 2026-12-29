@@ -1,75 +1,69 @@
 import { type AskEffect, UNREACHED } from "./front_desk";
-import { type Beginning, changes, type Into, machine, type StateOf, type StepTo, stays } from "./machine";
+import { type Beginning, machine, type StateOf, type StepTo, stays } from "./machine";
 
-interface Row<Of> {
+interface What<Of extends string> {
   readonly of: Of;
 }
 
-type RowAskStands<Of> =
-  | { readonly kind: "idle"; readonly row: Row<Of> }
-  | { readonly kind: "asking"; readonly row: Row<Of> }
-  | { readonly kind: "hosting"; readonly row: Row<Of> }
-  | { readonly kind: "unreached"; readonly row: Row<Of> };
+type AskStands<Of extends string> =
+  | { readonly kind: "idle"; readonly what: What<Of> }
+  | { readonly kind: "asking"; readonly what: What<Of> }
+  | { readonly kind: "hosting"; readonly what: What<Of> }
+  | { readonly kind: "unreached"; readonly what: What<Of> };
 
-interface RowAskLeadsTo {
+interface AskLeadsTo {
   readonly idle: "asking" | "unreached";
   readonly asking: "idle" | "hosting" | "unreached";
   readonly hosting: "idle" | "asking";
   readonly unreached: "idle" | "asking";
 }
 
-export type RowAsk<Of> = StateOf<RowAskStands<Of>>;
+export type Ask<Of extends string> = StateOf<AskStands<Of>>;
 
-type RowAskAt<Kind extends RowAsk<unknown>["kind"], Of> = Extract<RowAsk<Of>, { readonly kind: Kind }>;
+type AskAt<Kind extends Ask<string>["kind"], Of extends string> = Extract<Ask<Of>, { readonly kind: Kind }>;
 
-type LeadsRowAskTo<Kind extends RowAsk<unknown>["kind"], Of> = RowAskAt<Into<RowAskLeadsTo, Kind>, Of>;
+const asks = <Of extends string>() => machine<AskStands<Of>, AskLeadsTo, "idle">(null);
 
-const rows = <Of>() => machine<RowAskStands<Of>, RowAskLeadsTo, "idle">(null);
+export const nothingAsked = <const Of extends string>(of: Of): Beginning<AskAt<"idle", Of>> =>
+  asks<Of>().begins({ kind: "idle", what: { of } }, []);
 
-export const nothingAsked = <const Of>(of: Of): Beginning<RowAsk<Of>> =>
-  rows<Of>().begins({ kind: "idle", row: { of } }, []);
-
-export function rowAsked<Of>(was: RowAsk<Of>, ask: AskEffect): StepTo<RowAskAt<"asking", Of>> | null {
+export function rowAsked<Of extends string>(was: Ask<Of>, ask: AskEffect): StepTo<AskAt<"asking", Of>> {
   switch (was.kind) {
     case "idle":
     case "hosting":
     case "unreached":
-      return rows<Of>().goes(was, { kind: "asking", row: was.row }, [ask]);
+      return asks<Of>().goes(was, { kind: "asking", what: was.what }, [ask]);
     case "asking":
-      return null;
+      return stays(was, []);
   }
 }
 
-export const rowHosting = <Of>(was: LeadsRowAskTo<"hosting", Of>): StepTo<RowAskAt<"hosting", Of>> =>
-  rows<Of>().goes(was, { kind: "hosting", row: was.row }, []);
+export const rowHosting = <Of extends string>(was: AskAt<"asking", Of>): StepTo<AskAt<"hosting", Of>> =>
+  asks<Of>().goes(was, { kind: "hosting", what: was.what }, []);
 
-export const rowSettled = <Of>(was: RowAsk<Of>): StepTo<RowAsk<Of>> => rowTurnedTo(was, was.row.of);
-
-export function rowTurnedTo<Of>(was: RowAsk<Of>, of: Of): StepTo<RowAsk<Of>> {
+export function rowSettled<Of extends string>(was: Ask<Of>): StepTo<AskAt<"idle", Of>> {
   switch (was.kind) {
     case "asking":
     case "hosting":
     case "unreached":
-      return rows<Of>().goes(was, { kind: "idle", row: { of } }, []);
+      return asks<Of>().goes(was, { kind: "idle", what: was.what }, []);
     case "idle":
-      return changes(was, { row: { of } }, []);
+      return stays(was, []);
   }
 }
 
-export const rowStill = <Of>(was: RowAsk<Of>, of: Of): StepTo<RowAsk<Of>> => changes(was, { row: { of } }, []);
-
-export function rowUnreached<Of>(was: RowAsk<Of>): StepTo<RowAsk<Of>> {
+export function rowUnreached<Of extends string>(was: Ask<Of>): StepTo<Ask<Of>> {
   switch (was.kind) {
     case "idle":
     case "asking":
-      return rows<Of>().goes(was, { kind: "unreached", row: was.row }, []);
+      return asks<Of>().goes(was, { kind: "unreached", what: was.what }, []);
     case "hosting":
     case "unreached":
       return stays(was, []);
   }
 }
 
-export function rowRead<Of>(was: RowAsk<Of>): StepTo<RowAsk<Of>> {
+export function rowRead<Of extends string>(was: Ask<Of>): StepTo<Ask<Of>> {
   switch (was.kind) {
     case "asking":
       return stays(was, []);
@@ -80,7 +74,7 @@ export function rowRead<Of>(was: RowAsk<Of>): StepTo<RowAsk<Of>> {
   }
 }
 
-export function isAsking({ kind }: Pick<RowAsk<unknown>, "kind">): boolean {
+export function isAsking({ kind }: Pick<Ask<string>, "kind">): boolean {
   switch (kind) {
     case "asking":
       return true;
@@ -97,10 +91,10 @@ export type AskShown =
   | { readonly kind: "ready"; readonly note: string | null }
   | { readonly kind: "asking"; readonly note: string };
 
-export const askShown = (ask: Pick<RowAsk<unknown>, "kind">, whileAsking: string): AskShown =>
+export const askShown = (ask: Pick<Ask<string>, "kind">, whileAsking: string): AskShown =>
   isAsking(ask) ? { kind: "asking", note: whileAsking } : { kind: "ready", note: rowSays(ask, null) };
 
-export function rowSays({ kind }: Pick<RowAsk<unknown>, "kind">, whileAsking: string | null): string | null {
+export function rowSays({ kind }: Pick<Ask<string>, "kind">, whileAsking: string | null): string | null {
   switch (kind) {
     case "idle":
       return null;

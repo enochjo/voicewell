@@ -1,6 +1,6 @@
 import type { AccountId, Group, Member, VoiceInGroup } from "../wire/front_desk_asks";
 import type { Language, TurnId } from "../wire/session_messages";
-import type { Answered } from "./front_desk";
+import type { Answered, Asked } from "./front_desk";
 
 export type StartOpen = "groups" | "new_group" | "members" | "languages" | "account";
 
@@ -40,9 +40,10 @@ export type Reported =
 
 type Heard = ToldHappening | Answered | JoiningHeard | MicHeard | InvitationHeard | SignInHeard;
 
-export type Due = JoiningDue | ConversationDue | InvitationDue | EndingDue | SignInDue;
+export type Due = AskDue | JoiningDue | ConversationDue | InvitationDue | EndingDue | SignInDue;
 
 export type PlaceHappening =
+  | AskDue
   | LanguageHappening
   | StartHappening
   | MembersHappening
@@ -57,6 +58,11 @@ export type PlaceHappening =
 interface ToldHappening {
   readonly kind: "message_arrived";
   readonly text: string;
+}
+
+interface AskDue {
+  readonly kind: "time_to_ask";
+  readonly asked: Asked;
 }
 
 export interface LanguageHappening {

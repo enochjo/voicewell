@@ -5,12 +5,12 @@ import type { PageHeld } from "./page/src/core/held";
 import { forgetting, keeping } from "./page/src/core/kept";
 import { menuShown } from "./page/src/core/menu";
 import { groupsShown, openShown, startShown } from "./page/src/core/start";
-import { pageAfter } from "./page/src/core/whole_page";
 import type { Group } from "./page/src/wire/front_desk_asks";
 import {
   answered,
   aReceipt,
   asking,
+  askingAfter,
   askOf,
   bookClub,
   ENGLISH,
@@ -27,6 +27,7 @@ import {
   KOREAN,
   memberOn,
   opened,
+  pageAfter,
   progressed,
   SAMS_SIGN_IN,
   samsAccount,
@@ -362,8 +363,10 @@ describe("The Front desk out of reach", () => {
     const { page } = opened(FRONT_DESK, ["en-GB"], { signIn: SAMS_SIGN_IN, key: HOSTS_KEY });
 
     for (const text of [null, "<html>Bad Gateway</html>"]) {
-      expect(pageAfter(page, { ...answered(seeAccount, null), text }).effects).toEqual([asking(seeAccount, 2)]);
-      expect(pageAfter(page, { ...answered(followAsHost, null), text }).effects).toEqual([asking(followAsHost, 2)]);
+      expect(pageAfter(page, { ...answered(seeAccount, null), text }).effects).toEqual([askingAfter(2, seeAccount)]);
+      expect(pageAfter(page, { ...answered(followAsHost, null), text }).effects).toEqual([
+        askingAfter(2, followAsHost),
+      ]);
     }
   });
 });

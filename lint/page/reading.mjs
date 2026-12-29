@@ -2,7 +2,9 @@ import { SyntaxKind } from "typescript/unstable/ast";
 import {
   isArrowFunction,
   isAsExpression,
+  isBinaryExpression,
   isCallExpression,
+  isConditionalExpression,
   isElementAccessExpression,
   isFunctionDeclaration,
   isFunctionExpression,
@@ -79,6 +81,18 @@ export function bare(node) {
   const wraps =
     isParenthesizedExpression(node) || isAsExpression(node) || isSatisfiesExpression(node) || isNonNullExpression(node);
   return wraps ? bare(node.expression) : node;
+}
+
+const EITHER = new Set([SyntaxKind.QuestionQuestionToken, SyntaxKind.BarBarToken, SyntaxKind.AmpersandAmpersandToken]);
+
+export function eitherOf(node) {
+  const value = bare(node);
+  if (isConditionalExpression(value)) {
+    return [value.whenTrue, value.whenFalse].flatMap(eitherOf);
+  }
+  return isBinaryExpression(value) && EITHER.has(value.operatorToken.kind)
+    ? [value.left, value.right].flatMap(eitherOf)
+    : [value];
 }
 
 export function memberOf(node) {

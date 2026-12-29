@@ -1,11 +1,14 @@
+import type { Receipt } from "../wire/front_desk_asks";
 import type { SessionEnded } from "../wire/session_messages";
-import { ASKED_AGAIN_AFTER_SECONDS, askingLater, hostsKey } from "./front_desk";
+import { askingLater } from "./effect";
+import { ASKED_AGAIN_AFTER_SECONDS, hostsKey } from "./front_desk";
 import type { EndingHappening } from "./happening";
 import { type PageHeld, placeIn } from "./held";
 import { forgetting } from "./kept";
+import { lastSettled } from "./last_session";
 import { changes, type StepTo, stays } from "./machine";
-import type { SessionWasAt } from "./over";
-import { atStart, endedHosting, endedVisiting, type PlaceOf } from "./place";
+import { ENDED_LINE, hostedIn, receiptMoved, type SessionWas } from "./over";
+import { atStart, endedByHost, endedHosting, endedVisiting } from "./place";
 import {
   type ReceiptAt,
   type ReceiptPart,
@@ -20,36 +23,35 @@ import { askingToEnd, cancelling } from "./start";
 import { type AtPlaces, type Handlers, mayComeLate, onlyHappensAt, type PlaceAnswers } from "./step";
 
 const receiptNow = (moves: (was: ReceiptPart) => StepTo<ReceiptPart>): AtPlaces<readonly []> => ({
-  session_ended: (place) => {
-    const was = hostedIn(place);
-    return was === null
-      ? stays(place, [])
-      : changes(place, { was: changes(was, { receipt: moves(was.receipt) }, []) }, []);
-  },
+  session_ended: (place) => changes(place, { was: receiptIn(place.was, moves) }, []),
 });
+
+function receiptIn(was: SessionWas, moves: (was: ReceiptPart) => StepTo<ReceiptPart>): StepTo<SessionWas> {
+  const hosted = hostedIn(was);
+  return hosted === null ? stays(was, []) : receiptMoved(hosted, moves);
+}
 
 export const endingHandlers: Handlers<EndingHappening> = {
   end_confirmed: onlyHappensAt({
     in_session: (place) => {
-      if (!place.session.hosting) {
+      const { hosting } = place.ready.session;
+      if (!hosting) {
         throw new Error("The page got End session, but isn't the Host's");
       }
-      const key = hostsKey({ key: place.key, hosting: place.session.hosting });
+      const key = hostsKey({ key: place.key, hosting });
       const telling = { kind: "tell_session", connection: "text", message: { kind: "end_session" } } as const;
-      return endedHosting(place, { key, endedHere: true }, [askingToEnd(key), telling]);
+      return endedByHost(place, key, [askingToEnd(key), telling]);
     },
   }),
   preparing_read: mayComeLate(receiptNow(receiptOncePreparingRead)),
   receipt_slow: mayComeLate(receiptNow(receiptOnceSlow)),
   start_another_tapped: onlyHappensAt({
     session_ended: (place) => {
-      const was = hostedIn(place);
+      const was = hostedIn(place.was);
       if (was === null) {
-        return atStart(place, { problem: null, cancelling: null }, [{ kind: "leave_invite" }]);
+        return atStart(place, lastSettled, [{ kind: "leave_invite" }]);
       }
-      return awaited(was.receipt) === null
-        ? atStart(place, { problem: null, cancelling: null }, [])
-        : cancelling(place, was.key);
+      return awaited(was.receipt) === null ? atStart(place, lastSettled, []) : cancelling(place, was.key);
     },
   }),
 };
@@ -57,30 +59,21 @@ export const endingHandlers: Handlers<EndingHappening> = {
 export const endingAnswers: PlaceAnswers<"see_receipt"> = {
   see_receipt: mayComeLate({
     session_ended: (place, answer, { asked }) => {
-      const was = hostedIn(place);
+      const was = hostedIn(place.was);
       const receipt = was === null ? null : awaited(was.receipt);
       if (was === null || receipt === null) {
         return stays(place, []);
       }
       if (answer?.kind === "receipt") {
-        const come = changes(was, { receipt: receiptCome(receipt, answer) }, []);
-        return changes(place, { was: come }, [forgetting(asked.host_key)]);
+        return changes(place, { was: receiptMoved(was, () => receiptCome(receipt, answer)) }, [
+          forgetting(asked.host_key),
+        ]);
       }
       const after = answer === null ? ASKED_AGAIN_AFTER_SECONDS : RECEIPT_ASKED_AGAIN_AFTER_SECONDS;
       return stays(place, [askingLater(asked, after)]);
     },
   }),
 };
-
-function hostedIn({ was }: PlaceOf<"session_ended">): SessionWasAt<"hosted"> | null {
-  switch (was.kind) {
-    case "hosted":
-      return was;
-    case "visited":
-    case "unseen":
-      return null;
-  }
-}
 
 function awaited(receipt: ReceiptPart): ReceiptAt<"preparing" | "awaited" | "slow"> | null {
   switch (receipt.kind) {
@@ -90,6 +83,7 @@ function awaited(receipt: ReceiptPart): ReceiptAt<"preparing" | "awaited" | "slo
       return receipt;
     case "come_early":
     case "come":
+    case "come_late":
       return null;
   }
 }
@@ -99,8 +93,8 @@ const RECEIPT_ASKED_AGAIN_AFTER_SECONDS = 0.5;
 export const endingTold: Handlers<SessionEnded> = {
   session_ended: onlyHappensAt({
     in_session: (place) =>
-      place.session.hosting
-        ? endedHosting(place, { key: hostsKey({ key: place.key, hosting: true }), endedHere: false }, [])
+      place.ready.session.hosting
+        ? endedHosting(place, hostsKey({ key: place.key, hosting: true }))
         : endedVisiting(place, [forgetting(place.key)]),
   }),
 };
@@ -129,18 +123,28 @@ export function endedShown(page: PageHeld, time: TimeShown): EndedShown {
   const { was } = placeIn(page, "session_ended");
   switch (was.kind) {
     case "unseen":
-      return { kind: "guests", line: ENDED_LINES[was.notStarted ?? "started"] };
     case "visited":
       return { kind: "guests", line: ENDED_LINE };
+    case "ended_unseen":
+      return { kind: "guests", line: "The Host ended the session before it started. They can start another." };
+    case "failed_unseen":
+      return { kind: "guests", line: "The session couldn't start. The Host can try again." };
     case "hosted":
-      return hostedShown(was, time);
+      return hostedShown(was.receipt, { line: ENDED_LINE, ifSlow: SLOW_TO_COME }, time);
+    case "ended_here":
+      return hostedShown(was.receipt, { line: "Ending the session.", ifSlow: SLOW_TO_END }, time);
   }
 }
 
-function hostedShown({ endedHere, receipt }: SessionWasAt<"hosted">, time: TimeShown): EndedShown {
-  const waiting = { kind: "hosts", line: endedHere ? "Ending the session." : ENDED_LINE, come: null } as const;
+interface WhileWaiting {
+  readonly line: string;
+  readonly ifSlow: string;
+}
+
+function hostedShown(receipt: ReceiptPart, { line, ifSlow }: WhileWaiting, time: TimeShown): EndedShown {
+  const waiting = { kind: "hosts", line, come: null } as const;
   const preparing = { kind: "waits", stage: "preparing", says: "Preparing your receipt." } as const;
-  const slow = { kind: "waits", stage: "slow", says: endedHere ? SLOW_TO_END : SLOW_TO_COME } as const;
+  const slow = { kind: "waits", stage: "slow", says: ifSlow } as const;
   switch (receipt.kind) {
     case "preparing":
     case "come_early":
@@ -154,30 +158,24 @@ function hostedShown({ endedHere, receipt }: SessionWasAt<"hosted">, time: TimeS
           { ...slow, over: false },
         ],
       };
-    case "come": {
-      const waited = wasSlow(receipt) ? [preparing, slow] : [preparing];
-      return {
-        kind: "hosts",
-        line: ENDED_LINE,
-        said: [
-          ...waited.map((line) => ({ ...line, over: true })),
-          { kind: "here", says: receipt.receipt.out_of_credits ? RAN_OUT : HERE },
-        ],
-        come: receiptShown(receipt.receipt, time),
-      };
-    }
+    case "come":
+      return comeShown(receipt.receipt, [preparing], time);
+    case "come_late":
+      return comeShown(receipt.receipt, [preparing, slow], time);
   }
 }
 
-function wasSlow({ after }: ReceiptAt<"come">): boolean {
-  switch (after) {
-    case "slow":
-      return true;
-    case "come_early":
-    case "awaited":
-      return false;
-  }
-}
+type Waited = Omit<Extract<ReceiptLineShown, { readonly kind: "waits" }>, "over">;
+
+const comeShown = (receipt: Receipt, waited: readonly Waited[], time: TimeShown): EndedShown => ({
+  kind: "hosts",
+  line: ENDED_LINE,
+  said: [
+    ...waited.map((each) => ({ ...each, over: true })),
+    { kind: "here", says: receipt.out_of_credits ? RAN_OUT : HERE },
+  ],
+  come: receiptShown(receipt, time),
+});
 
 const SLOW_TO_END = "This is taking longer than usual. Keep this page open until the session has ended.";
 
@@ -186,11 +184,3 @@ const SLOW_TO_COME = "Your receipt is taking longer than usual. Once it's ready,
 const HERE = "Here's your receipt.";
 
 const RAN_OUT = `Your Credits ran out. ${HERE}`;
-
-export const ENDED_LINE = "The session has ended.";
-
-const ENDED_LINES = {
-  started: ENDED_LINE,
-  ended: "The Host ended the session before it started. They can start another.",
-  failed: "The session couldn't start. The Host can try again.",
-} as const;

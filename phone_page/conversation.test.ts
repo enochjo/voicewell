@@ -1,7 +1,6 @@
 import { describe, expect, test } from "vitest";
 import type { PageHeld } from "./page/src/core/held";
 import { sessionShown } from "./page/src/core/session";
-import { pageAfter } from "./page/src/core/whole_page";
 import { changesShown } from "./page/src/core/word_changes";
 import { lineShown, typingShown, type WordShown } from "./page/src/core/words";
 import {
@@ -13,6 +12,7 @@ import {
   KHMER,
   KOREAN,
   languagesChanged,
+  pageAfter,
   readyToRecord,
   SPANISH,
   saidBy,

@@ -1,4 +1,4 @@
-import { type Beginning, type Into, machine, type StateOf, type StepTo, stays } from "./machine";
+import { type Beginning, machine, type StateOf, type StepTo, stays } from "./machine";
 
 type GoogleStands = { readonly kind: "offered" } | { readonly kind: "failed" };
 
@@ -10,8 +10,6 @@ interface GoogleLeadsTo {
 export type GoogleButton = StateOf<GoogleStands>;
 
 type GoogleButtonAt<Kind extends GoogleButton["kind"]> = Extract<GoogleButton, { readonly kind: Kind }>;
-
-type LeadsGoogleTo<Kind extends GoogleButton["kind"]> = GoogleButtonAt<Into<GoogleLeadsTo, Kind>>;
 
 const { begins, goes } = machine<GoogleStands, GoogleLeadsTo, "offered">(null);
 
@@ -26,5 +24,5 @@ export function googleFailed(was: GoogleButton): StepTo<GoogleButtonAt<"failed">
   }
 }
 
-export const googleOfferedAgain = (was: LeadsGoogleTo<"offered">): StepTo<GoogleButtonAt<"offered">> =>
+export const googleOfferedAgain = (was: GoogleButtonAt<"failed">): StepTo<GoogleButtonAt<"offered">> =>
   goes(was, { kind: "offered" }, []);

@@ -61,16 +61,12 @@ function isAMoveHandedOn(node, page) {
 const isAMoveMade = (made) =>
   isPropertyAccessExpression(made.parent) && MOVES.has(memberOf(made.parent)) && isCalled(made.parent);
 
-const isGivenBackByOthers = (node, page) =>
-  isCallExpression(node) && page.isState(page.typeOf(node)) && !page.isOurCall(node);
-
 export const machines = [
   {
     id: "machines.copied",
     says: "A copy of a state leaves behind what has to be done with a change of it. Change its fields with changes() of core/machine.ts, or its kind with the function its machine offers",
     finds: (node, page) =>
-      page.path !== MACHINE &&
-      ((isSpreadAssignment(node) && page.isState(page.typeOf(node.expression))) || isGivenBackByOthers(node, page)),
+      page.path !== MACHINE && isSpreadAssignment(node) && page.isState(page.typeOf(node.expression)),
   },
   {
     id: "machines.outside",

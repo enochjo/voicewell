@@ -1,28 +1,27 @@
 import { type Language, targetLanguages } from "../wire/session_messages";
 import type { LanguageHappening } from "./happening";
 import { type PageHeld, pageIn } from "./held";
-import { type Invited, invitedLanguageChosen } from "./invited";
-import { changes } from "./machine";
+import { invitedLanguageChosen } from "./invited";
+import { changes, shut } from "./machine";
 import { hasJoined, speaking } from "./place";
 import { languageIn, nameOf } from "./readable";
 import { type Handlers, onlyHappensAt } from "./step";
 
 export const languageHandlers: Handlers<LanguageHappening> = {
   speaks_chosen: onlyHappensAt({
-    start: (place, { language }) => changes(place, { speaks: language, open: null }, []),
-    starting_up: (place, { language }) => changes(place, { speaks: language, invited: chosenOn(place) }, []),
-    joining: (place, { language }) => changes(place, { speaks: language, invited: chosenOn(place) }, []),
+    start: (place, { language }) => changes(place, { speaks: language, open: shut(place.open) }, []),
+    starting_up: (place, { language }) =>
+      changes(place, { speaks: language, invited: invitedLanguageChosen(place.invited) }, []),
+    joining: (place, { language }) =>
+      changes(place, { speaks: language, invited: invitedLanguageChosen(place.invited) }, []),
     in_session: (place, { language }) =>
       changes(
         place,
-        { speaks: language, invited: chosenOn(place), menu: { ...place.menu, row: null } },
+        { speaks: language, invited: invitedLanguageChosen(place.invited), row: shut(place.row) },
         hasJoined(place) ? [speaking(language)] : [],
       ),
   }),
 };
-
-const chosenOn = ({ invited }: { readonly invited: Invited | null }) =>
-  invited === null ? null : invitedLanguageChosen(invited);
 
 export function chosen(speaks: Language | null): Language {
   if (speaks === null) {
