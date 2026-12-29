@@ -5,10 +5,18 @@ from collections.abc import Set as AbstractSet
 from mypy.types import AnyType
 
 from lint.breach import Breach
-from lint.machines import COPIES, Seen, machines_in
+from lint.machines import COPIES, Seen, machines_in, several_kept
 from lint.moves_inside import badly_moved, moves_in
-from lint.typed import TypedFile, functions_of, is_called, is_text, values_given, values_of
-from lint.unions import Classes, fields_of, functions_in
+from lint.rules import stands_in
+from lint.typed import TypedFile, functions_of, is_called, values_given, values_of
+from lint.unions import Classes, fields_of, functions_in, is_a_record
+
+_WRITES_DOWN = frozenset(
+    {
+        *("builtins.repr", "builtins.str", "dataclasses.asdict", "dataclasses.astuple", "json.dumps"),
+        "voicewell.shared.wire.written",
+    }
+)
 
 
 def broken_machines(classes: Classes) -> Iterator[Breach]:
@@ -21,6 +29,19 @@ def broken_machines(classes: Classes) -> Iterator[Breach]:
                 yield from _made_outside(Seen(file, machine, classes))
                 yield from _moved_outside(Seen(file, machine, classes))
         yield from _asked_twice(home)
+    for file in classes.files:
+        if not stands_in(file.path):
+            yield from _kept_without_a_machine(file, classes)
+
+
+def _kept_without_a_machine(file: TypedFile, classes: Classes) -> Iterator[Breach]:
+    for kept in several_kept(file, classes):
+        if not any(kept.kinds <= machine.states for machine in machines_in(classes)):
+            says = (
+                f"{kept.fact} is one of several kinds, and nothing says which may follow which. Give it a machine, as "
+                "voicewell.front_desk.sessions.life is, that says what each leads to"
+            )
+            yield Breach("machines", file.path, kept.line, f"{file.module}.{kept.fact}", says)
 
 
 def _badly_declared(home: Seen) -> Iterator[Breach]:
@@ -28,6 +49,14 @@ def _badly_declared(home: Seen) -> Iterator[Breach]:
     if not home.machine.name:
         line = min(home.classes.line_of[state] for state in home.machine.states)
         yield home.breach(line, f"{called} change into one another. Name them together, as type X = ...")
+    for line, made in home.file.classes.items():
+        only_says_what_is = is_a_record(made) or made.is_protocol or made.is_enum
+        if not only_says_what_is and not made.is_newtype:
+            says = (
+                f"{made.name} stands beside the moves of {called}, and could move one by itself. Leave only records and "
+                "functions here, and keep what changes in a module that asks this one"
+            )
+            yield home.breach(line, says)
     for state in sorted(home.machine.states):
         if "dataclass" not in ours[state].metadata:
             says = f"{ours[state].name} is a state of {called}, and can be changed in place. Make it a frozen dataclass"
@@ -59,7 +88,8 @@ def _makes_one(seen: Seen, call: ast.Call) -> bool:
 
 
 def _writes_one_down(seen: Seen, call: ast.Call) -> bool:
-    return is_text(seen.file.type_of(call)) and any(seen.is_one(seen.file.type_of(each)) for each in values_given(call))
+    holds_one = any(seen.is_one(seen.file.type_of(each)) for each in values_given(call))
+    return holds_one and seen.file.asked(call.func) in _WRITES_DOWN
 
 
 def _goes_straight_out(seen: Seen, call: ast.Call) -> bool:

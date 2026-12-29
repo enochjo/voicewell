@@ -1,12 +1,12 @@
 import ast
-from collections.abc import Iterator
+from collections.abc import Iterator, Sequence
 from dataclasses import dataclass
 
-from mypy.types import CallableType, Type, TypeVarType
+from mypy.types import CallableType, LiteralType, Type, TypeVarType, UnionType, get_proper_type
 
 from lint.breach import Breach
 from lint.machines import COPIES, Seen, listed
-from lint.typed import functions_of, is_any, is_text, only_asks
+from lint.typed import TypedFile, functions_of, is_any, is_text, only_asks, values_in
 from lint.unions import answer_of, fields_of, functions_in
 
 
@@ -23,8 +23,16 @@ class Move:
 
     @property
     def keeps_its_kind(self) -> bool:
-        given = self.signature.ret_type
-        return isinstance(given, TypeVarType) and given in self.signature.arg_types
+        return any(isinstance(each, TypeVarType) and each in self.signature.arg_types for each in self._given)
+
+    @property
+    def leads_elsewhere(self) -> Sequence[Type]:
+        return [each for each in self._given if not isinstance(each, TypeVarType)]
+
+    @property
+    def _given(self) -> Sequence[Type]:
+        given = get_proper_type(answer_of(self.signature))
+        return given.items if isinstance(given, UnionType) else [given]
 
 
 def moves_in(seen: Seen) -> Iterator[Move]:
@@ -48,6 +56,14 @@ def badly_moved(seen: Seen) -> Iterator[Breach]:
             yield from _badly_begun(seen, move)
             if not move.name.startswith("_"):
                 (read if move.leads_to == seen.machine.states else begin).append(move)
+    for event in dict.fromkeys(event for move in decide for event in events_of(seen, move.signature)):
+        yield from _event_that_settles_it(seen, event)
+    yield from _more_than_one(seen, decide=decide, begin=begin, read=read)
+
+
+def _more_than_one(
+    seen: Seen, *, decide: Sequence[Move], begin: Sequence[Move], read: Sequence[Move]
+) -> Iterator[Breach]:
     for does, moves in (("move", decide), ("begin", begin), ("read", read)):
         for move in moves[1:]:
             says = f"{moves[0].name} may {does} any {seen.machine.called} already, and one is all there may be. Put this inside it"
@@ -58,7 +74,7 @@ def _led_back(seen: Seen) -> Iterator[Breach]:
     moves = list(moves_in(seen))
     if not seen.machine.name or not any(_reads_back(move) for move in moves):
         return
-    order = seen.classes.in_order(seen.machine.name)
+    order = seen.machine.in_order
     for move in moves:
         for state in move.leads_from if len(move.leads_from) == 1 else ():
             earlier = {to for to in move.leads_to & set(order) if order.index(to) < order.index(state)}
@@ -75,6 +91,11 @@ def _reads_back(move: Move) -> bool:
     return not move.leads_from and any(is_text(held) for held in move.signature.arg_types[: len(given)])
 
 
+def events_of(seen: Seen, signature: CallableType) -> Iterator[str]:
+    for held in signature.arg_types:
+        yield from () if seen.is_one(held) else seen.classes.one_of(held)
+
+
 def _told_what_to_be(seen: Seen, move: Move) -> Iterator[Breach]:
     told = [held for held in move.signature.arg_types if not seen.is_one(held)]
     carries_one = any(seen.carries(name, frozenset()) for held in told for name in seen.classes.held_in(held))
@@ -88,6 +109,24 @@ def _told_what_to_be(seen: Seen, move: Move) -> Iterator[Breach]:
         yield seen.breach(move.function.lineno, says)
 
 
+def _event_that_settles_it(seen: Seen, event: str) -> Iterator[Breach]:
+    made = seen.classes.ours[event]
+    for name, held in fields_of(made).items() if made.module_name == seen.machine.home else ():
+        words = [value for value in values_in(held) if isinstance(value, LiteralType) and isinstance(value.value, str)]
+        if len(words) > 1:
+            says = (
+                f"The {name} of {made.name} is one of several words, so whoever tells it picks what follows. Name an event "
+                "for each thing that can happen"
+            )
+            yield seen.breach(seen.classes.line_of[event], says)
+        if any(functions_in(held)):
+            says = (
+                f"The {name} of {made.name} is a function, so this machine could ask outside halfway. Ask first, and tell "
+                "the machine the answer"
+            )
+            yield seen.breach(seen.classes.line_of[event], says)
+
+
 def _functions_told(seen: Seen, held: Type) -> Iterator[CallableType]:
     yield from functions_in(held)
     for name in seen.classes.held_in(held):
@@ -99,7 +138,7 @@ def _badly_begun(seen: Seen, move: Move) -> Iterator[Breach]:
     if seen.is_one(answer_of(move.signature)) != move.leads_to:
         yield _hides_a_state(seen, move)
     elif move.leads_to != seen.machine.states:
-        yield from _says_too_much(seen, move)
+        yield from _says_too_much(seen, move, move.leads_to)
 
 
 def _badly_led_on(seen: Seen, move: Move) -> Iterator[Breach]:
@@ -108,12 +147,14 @@ def _badly_led_on(seen: Seen, move: Move) -> Iterator[Breach]:
     elif move.leads_from == seen.machine.states:
         yield from _decided_in_place(seen, move)
     elif move.keeps_its_kind:
-        return
+        yield from _says_too_much(
+            seen, move, frozenset(state for each in move.leads_elsewhere for state in seen.is_one(each))
+        )
     elif len(move.leads_from) > 1:
         says = f"This leads from {listed(move.leads_from)}, so it doesn't say where each can go. Write one for each"
         yield seen.breach(move.function.lineno, says)
     else:
-        yield from _says_too_much(seen, move)
+        yield from _says_too_much(seen, move, move.leads_to)
 
 
 def _hides_a_state(seen: Seen, move: Move) -> Breach:
@@ -133,9 +174,15 @@ def _decided_in_place(seen: Seen, move: Move) -> Iterator[Breach]:
     says = f"This makes a state from any {seen.machine.called}, so nothing says which may lead to it. Make it where one leads on"
     for node in ast.walk(move.function):
         if isinstance(node, ast.Call):
-            comes_from_nothing = seen.holds(seen.file.type_of(node)) and not _asks_for_one(seen, node)
+            gives_one = seen.holds(seen.file.type_of(node)) and not _begins(seen.file, node)
+            comes_from_nothing = gives_one and not _asks_for_one(seen, node)
             if comes_from_nothing or seen.is_named_by(node.func) or seen.file.asked(node.func) in COPIES:
                 yield seen.breach(node.lineno, says)
+
+
+def _begins(file: TypedFile, node: ast.Call) -> bool:
+    case = next((each for each in file.around(node) if isinstance(each, ast.match_case)), None)
+    return case is not None and isinstance(case.pattern, ast.MatchSingleton)
 
 
 def _asks_for_one(seen: Seen, call: ast.Call) -> bool:
@@ -145,17 +192,15 @@ def _asks_for_one(seen: Seen, call: ast.Call) -> bool:
     return any(map(seen.holds, asked.arg_types))
 
 
-def _says_too_much(seen: Seen, move: Move) -> Iterator[Breach]:
+def _says_too_much(seen: Seen, move: Move, leads_to: frozenset[str]) -> Iterator[Breach]:
     if isinstance(move.function, ast.Lambda):
         given = [move.function.body]
     else:
         given = [node.value for node in _own_returns(move.function) if node.value is not None]
     held = [seen.file.type_of(each) for each in given]
-    never = move.leads_to - {state for each in held for state in seen.is_one(each)}
+    never = leads_to - {state for each in held for state in seen.is_one(each)}
     if never or any(is_any(each) for each in held):
-        says = (
-            f"This says it can lead to {listed(never or move.leads_to)}, and it never does. Name only what can follow"
-        )
+        says = f"This says it can lead to {listed(never or leads_to)}, and it never does. Name only what can follow"
         yield seen.breach(move.function.lineno, says)
 
 

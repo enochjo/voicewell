@@ -2,13 +2,16 @@
 def read[One](text: str, one_of: type[One] | object) -> One:
     raise ValueError(text)
 
+def read_any_version[One](text: str, one_of: type[One]) -> One:
+    raise ValueError(text)
+
 def written(one: object) -> str:
     return repr(one)
 
 === src/voicewell/shop/life.py
 from dataclasses import dataclass, replace
 
-from voicewell.shared.wire import read
+from voicewell.shared.wire import read, read_any_version
 
 @dataclass(frozen=True)
 class Open:
@@ -37,6 +40,9 @@ type Happened = Pushed | Burnt
 def begun() -> Open:
     return Open(0)
 
+def was_open(text: str) -> bool:
+    return isinstance(read_any_version(text, Open), Open)
+
 def door_saved(text: str) -> Door:
     return read(text, Door)
 
@@ -61,7 +67,11 @@ def _after_shut(door: Shut, happened: Happened) -> Shut | Gone:
     return Gone(door.seen) if isinstance(happened, Burnt) else door
 
 def is_shut(door: Door) -> bool:
-    return isinstance(door, Shut | Gone)
+    match door:
+        case Shut() | Gone():
+            return True
+        case Open():
+            return False
 
 === src/voicewell/shop/database.py
 import sqlite3
@@ -86,7 +96,7 @@ from collections.abc import Mapping
 
 from voicewell.shared.wire import written
 from voicewell.shop.database import Database
-from voicewell.shop.life import Door, Gone, Happened, after, begun, door_saved
+from voicewell.shop.life import Door, Gone, Happened, Open, Shut, after, begun, door_saved
 
 class KeptDoors:
     def __init__(self, database: Database) -> None:
@@ -111,12 +121,20 @@ class KeptDoors:
             tables.execute("UPDATE doors SET door = ? WHERE id = ?", (written(door), number))
         return door
 
+    def forget_old(self, most: int) -> None:
+        with self._database.changing() as tables:
+            tables.execute("DELETE FROM doors WHERE door ->> 'kind' = 'gone' AND id < ?", (most,))
+
     def numbered(self, number: int) -> Door:
         ((text,),) = self._database.read("SELECT door FROM doors WHERE id = ?", number)
         return door_saved(text)
 
     def is_gone(self, number: int) -> bool:
-        return isinstance(self.numbered(number), Gone)
+        match self.numbered(number):
+            case Gone():
+                return True
+            case Open() | Shut():
+                return False
 
 === src/voicewell/shop/__init__.py
 import argparse
@@ -232,7 +250,7 @@ import logging
 import sqlite3
 from collections.abc import Sequence
 from dataclasses import dataclass
-from typing import Literal, NewType
+from typing import NewType
 
 log = logging.getLogger(__name__)
 
@@ -241,7 +259,7 @@ TillId = NewType("TillId", int)
 @dataclass(frozen=True)
 class Till:
     id: TillId
-    lamp: Literal["lit", "dark"]
+    room: str
 
 @dataclass(frozen=True)
 class Sum:
@@ -270,8 +288,8 @@ class Tills:
     def _is_now(self, till: Till) -> None:
         self._tills[till.id] = till
 
-    def lit(self, till: TillId) -> bool:
-        return self._tills[till].lamp == "lit"
+    def room(self, till: TillId) -> str:
+        return self._tills[till].room
 
 def counted(rows: Sequence[sqlite3.Row], times: int) -> int:
     return len(rows) * times
@@ -294,3 +312,133 @@ def is_a_number(text: str) -> bool:
         log.info("%s isn't a number: %s", text, failed)
         return False
     return True
+
+=== src/voicewell/shop/lamp_life.py
+from dataclasses import dataclass, replace
+from typing import NewType
+
+LampId = NewType("LampId", int)
+
+@dataclass(frozen=True)
+class Lit:
+    since: float
+    warm_since: float | None
+
+@dataclass(frozen=True)
+class Warm:
+    since: float
+
+@dataclass(frozen=True)
+class Dark:
+    since: float
+
+type LampNow = Lit | Warm | Dark
+
+@dataclass(frozen=True)
+class Switched:
+    at: float
+
+@dataclass(frozen=True)
+class Broke:
+    pass
+
+type LampHappening = Switched | Broke
+
+def after(lamp: LampNow | None, happened: LampHappening) -> LampNow | None:
+    then: LampNow | None
+    match lamp:
+        case None:
+            then = _after_none(happened)
+        case Lit():
+            then = _after_lit(lamp, happened)
+        case Warm():
+            then = _after_warm(lamp, happened)
+        case Dark():
+            then = _after_dark(lamp, happened)
+    return then
+
+def _after_none(happened: LampHappening) -> Dark | None:
+    match happened:
+        case Switched(at):
+            return Dark(at)
+        case Broke():
+            return None
+
+def _after_lit(lamp: Lit, happened: LampHappening) -> Lit | Warm | None:
+    match happened:
+        case Switched(at) if lamp.warm_since is not None and lamp.warm_since < at:
+            return Warm(at)
+        case Switched(at):
+            return replace(lamp, warm_since=at)
+        case Broke():
+            return None
+
+def _after_warm(lamp: Warm, happened: LampHappening) -> Warm | Dark | None:
+    match happened:
+        case Switched():
+            return _cools(lamp, happened)
+        case Broke():
+            return None
+
+def _after_dark(lamp: Dark, happened: LampHappening) -> Dark | Lit | None:
+    match happened:
+        case Switched(at):
+            return Lit(at, None) if at > lamp.since else lamp
+        case Broke():
+            return None
+
+def _cools[One: Warm | Dark](lamp: One, happened: Switched) -> One | Dark:
+    return Dark(happened.at) if happened.at > lamp.since else replace(lamp, since=happened.at)
+
+=== src/voicewell/shop/lamps.py
+import asyncio
+from collections.abc import Callable
+from dataclasses import dataclass
+
+from voicewell.shop.lamp_life import Broke, Dark, LampHappening, LampId, LampNow, Lit, Switched, Warm, after
+
+def is_lit(lamp: LampNow | None) -> bool:
+    match lamp:
+        case Lit():
+            return True
+        case None | Warm() | Dark():
+            return False
+
+@dataclass(frozen=True)
+class Sold:
+    lamp: LampId
+    name: str
+    now: LampNow
+
+class Lamps:
+    def __init__(self) -> None:
+        self._lamps: dict[LampId, LampNow] = {}
+        self._cancels: dict[LampId, Callable[[], object]] = {}
+
+    def now(self, lamp: LampId) -> LampNow | None:
+        return self._lamps.get(lamp)
+
+    def happens(self, lamp: LampId, happened: LampHappening) -> None:
+        before = self._lamps.get(lamp)
+        now = after(before, happened)
+        if now is before:
+            return
+        if now is None:
+            del self._lamps[lamp]
+        else:
+            self._lamps[lamp] = now
+
+    def breaks(self, lamp: LampId) -> None:
+        self.happens(lamp, Broke())
+
+    def lasts(self, lamp: LampId, cancel: Callable[[], object]) -> None:
+        self._cancels[lamp] = cancel
+
+async def tended(lamps: Lamps, lamp: LampId) -> bool:
+    if is_lit(lamps.now(lamp)):
+        await asyncio.sleep(1)
+        lamps.happens(lamp, Switched(1.0))
+    if not is_lit(lamps.now(lamp)):
+        await asyncio.sleep(1)
+        lamps.breaks(lamp)
+    return is_lit(lamps.now(lamp))

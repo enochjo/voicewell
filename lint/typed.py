@@ -160,7 +160,11 @@ def _typed_file(path: PurePath, body: str, *, file: MypyFile, types: Mapping[Exp
     return TypedFile(
         path,
         ast.parse(body),
-        {place: type_ for place, at in placed.items() if (type_ := types.get(at)) is not None},
+        {
+            (at.line, at.column, at.end_line, at.end_column): type_
+            for at in reversed(expressions)
+            if (type_ := types.get(at)) is not None
+        },
         {name: kept.node for name, kept in file.names.items() if isinstance(kept.node, TypeInfo)},
         {
             name: kept.node
@@ -170,7 +174,7 @@ def _typed_file(path: PurePath, body: str, *, file: MypyFile, types: Mapping[Exp
         {place: at.node.fullname for place, at in placed.items() if isinstance(at, RefExpr) and at.node is not None},
         {
             (node.line, node.column): node.type
-            for node in nodes
+            for node in reversed(nodes)
             if isinstance(node, FuncDef) and isinstance(node.type, CallableType)
         },
         {node.line: node.info for node in nodes if isinstance(node, ClassDef)},

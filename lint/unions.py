@@ -69,7 +69,7 @@ class Classes:
             for held, line in _hints(file):
                 for value in (held, *_inside(held)):
                     members = self.one_of(value)
-                    if len(members) > 1 and not any(members <= union.members for union in unions):
+                    if len(members) > 1 and not _is_made_of(members, unions):
                         unions.append(Union("", self._home_of(members), members, file.path, line))
         return unions
 
@@ -89,6 +89,13 @@ class Classes:
 
     def _home_of(self, members: AbstractSet[str]) -> str:
         return self.ours[min(members)].module_name
+
+
+def _is_made_of(members: frozenset[str], unions: Sequence[Union]) -> bool:
+    is_inside_one = any(members <= union.members for union in unions)
+    return is_inside_one or members == frozenset[str]().union(
+        *(union.members for union in unions if union.name and union.members <= members)
+    )
 
 
 def _name_of(value: Type) -> str:

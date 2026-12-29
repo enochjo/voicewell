@@ -98,10 +98,24 @@ def renamed_to(sql: str, columns: AbstractSet[str]) -> Iterator[str]:
 
 
 def takes_only_its_key(sql: str) -> bool:
-    words = [word.upper() for word in _words_of(sql)]
-    asked = words[words.index("WHERE") + 1 :] if "WHERE" in words else []
-    each = " ".join(asked).split(" AND ")
+    each = re.split(r"(?i) AND ", " ".join(_asked_in(sql)))
     return all(re.fullmatch(r"\w+ = (?:\?|:\w+)", one) for one in each)
+
+
+def takes_only(sql: str, *, kind: str) -> bool:
+    each = [] if " OR " in (asked := " ".join(_asked_in(sql))).upper() else re.split(r"(?i) AND ", asked)
+    return any(re.fullmatch(rf"\w+ ->> 'kind' = '{kind}'", one) for one in each)
+
+
+def _asked_in(sql: str) -> Sequence[str]:
+    words = _words_of(sql)
+    return words[next((place for place, word in enumerate(words, 1) if word.upper() == "WHERE"), len(words)) :]
+
+
+def columns_changed_in(sql: str) -> list[str]:
+    words = _words_of(sql)
+    begun = next((place for place, word in enumerate(words) if word.upper() == "SET"), len(words))
+    return [one[0] for one in _items(words[begun + 1 :]) if one]
 
 
 def table_added_to(sql: str) -> str | None:
@@ -120,3 +134,11 @@ def table_changed_in(sql: str) -> str | None:
 def table_taken_from(sql: str) -> str | None:
     words = _words_of(sql)
     return _table_at(words, 2) if words[0].upper() == "DELETE" else None
+
+
+def table_written_in(sql: str) -> str | None:
+    words = _words_of(sql)
+    upper = [word.upper() for word in words]
+    if upper[0] in {"INSERT", "REPLACE"}:
+        return _table_at(words, upper.index("INTO") + 1)
+    return table_changed_in(sql) or table_taken_from(sql)

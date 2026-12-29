@@ -36,14 +36,14 @@ def _that_take_sql(files: Sequence[TypedFile]) -> dict[str, int]:
         grown = False
         for file in files:
             for function in (node for node in file.nodes if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef)):
-                name, place = _full_name(file, function), _handed_on(file, function, takes)
+                name, place = full_name_of(file, function), _handed_on(file, function, takes)
                 if place is not None and name not in takes:
                     takes[name] = place
                     grown = True
     return takes
 
 
-def _full_name(file: TypedFile, function: Function) -> str:
+def full_name_of(file: TypedFile, function: Function) -> str:
     holder = file.holders.get(function)
     within = f"{holder.name}." if isinstance(holder, ast.ClassDef) else ""
     return f"{file.module}.{within}{function.name}"
@@ -117,7 +117,7 @@ class _Sql:
         if within is None or not isinstance(sql, ast.Name):
             return False
         inputs = [each.arg for each in within.args.args if each.arg not in {"self", "cls"}]
-        place = self._takes.get(_full_name(self._file, within))
+        place = self._takes.get(full_name_of(self._file, within))
         return place is not None and inputs[place] == sql.id
 
     def _is_handed_on(self, node: ast.expr) -> bool:

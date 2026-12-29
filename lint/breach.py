@@ -72,7 +72,7 @@ class Breach:
 
 def unless_accepted(breaches: Iterable[Breach]) -> Iterator[str]:
     met = set[tuple[str, str]]()
-    for breach in breaches:
+    for breach in dict.fromkeys(breaches):
         accepted = (breach.rule, breach.about)
         met.add(accepted)
         if accepted not in _ACCEPTED:

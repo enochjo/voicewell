@@ -10,12 +10,14 @@ from lint.claimed import types_only_claimed
 from lint.deciders import deciders_that_reach_out
 from lint.failures import failures_told_as_nothing
 from lint.files import TOP, is_shell, listed
+from lint.given import states_kept_otherwise
 from lint.hidden_states import hidden_states
 from lint.ids import ids_let_go
 from lint.kept import facts_with_two_keepers
 from lint.moves_outside import broken_machines
 from lint.outside import reaches_outside
 from lint.owned import state_changed_from_outside
+from lint.rows import kinds_picked_in_sql, kinds_read_as_text, rows_changed_beside_a_move
 from lint.saved import states_saved_otherwise
 from lint.shallow import shallows
 from lint.statements import Statement, statements_in
@@ -26,30 +28,33 @@ from lint.unions import Classes
 from lint.words_for_states import states_told_in_words
 from lint.yes_or_no import flags_handed_over
 
+_OF_WHAT_MAY_BE = (
+    *(broken_machines, deciders_that_reach_out, hidden_states),
+    *(states_kept_otherwise, kinds_told_apart_by_ifs),
+)
+_OF_ROWS = (
+    *(states_saved_otherwise, kept_beside_a_state, rows_changed_beside_a_move),
+    *(kinds_picked_in_sql, kinds_read_as_text),
+)
+_OF_FILES = (
+    *(states_told_in_words, state_changed_from_outside, facts_with_two_keepers, back_doors, flags_handed_over),
+    *(blanks_for_nothing, failures_told_as_nothing, ids_let_go, reaches_outside, types_only_claimed),
+    claims_that_cant_fail,
+)
+
 
 def breaches_by_type(files: Sequence[TypedFile]) -> Iterator[Breach]:
     classes = Classes(files)
     found = list(statements_in(files))
     statements = [each for each in found if isinstance(each, Statement)]
+    for rule in _OF_WHAT_MAY_BE:
+        yield from rule(classes)
+    for rule_of_rows in _OF_ROWS:
+        yield from rule_of_rows(classes, statements)
     yield from (each for each in found if isinstance(each, Breach))
-    yield from broken_machines(classes)
-    yield from deciders_that_reach_out(classes)
-    yield from hidden_states(classes)
-    yield from states_told_in_words(files)
-    yield from kinds_told_apart_by_ifs(classes)
-    yield from state_changed_from_outside(files)
-    yield from facts_with_two_keepers(files)
-    yield from back_doors(files)
     yield from sql_breaches(files, statements)
-    yield from states_saved_otherwise(classes, statements)
-    yield from kept_beside_a_state(classes, statements)
-    yield from flags_handed_over(files)
-    yield from blanks_for_nothing(files)
-    yield from failures_told_as_nothing(files)
-    yield from ids_let_go(files)
-    yield from reaches_outside(files)
-    yield from types_only_claimed(files)
-    yield from claims_that_cant_fail(files)
+    for rule_of_files in _OF_FILES:
+        yield from rule_of_files(files)
 
 
 def _said() -> Iterator[str]:

@@ -56,7 +56,7 @@ from voicewell.shop.life import Burnt, Door, Gone, Open, Shut, after
 def go(doors: tuple[Door, ...]) -> list[Door]:
     return [*doors]
 
-=== machines: a state in a class that sets it
+=== machines and saved: a state in a class that sets it
 from dataclasses import dataclass
 @dataclass(frozen=True)
 class Lit: ...
@@ -685,7 +685,6 @@ from datetime import datetime
 class Late:
     def __init__(self, now: Callable[[], datetime]) -> None: ...
 
-
 === kept: a store through the class of what is held
 class Told:
     def __init__(self) -> None:
@@ -1008,6 +1007,7 @@ from collections.abc import Callable
 from datetime import datetime
 class Late:
     def __init__(self, now: Callable[[str], datetime]) -> None: ...
+
 === ids: an id of nobody
 from typing import NewType
 DoorId = NewType("DoorId", int)
@@ -1028,3 +1028,226 @@ from functools import partial
 def does(loud: int, what: str) -> str:
     return what.upper() if loud else what
 partial(does, 1)("rings")
+
+=== saved: a state kept as it was handed over
+from voicewell.shop.lamp_life import LampId, LampNow
+class Shelf:
+    def __init__(self) -> None:
+        self._lamps: dict[LampId, LampNow] = {}
+    def is_now(self, lamp: LampId, now: LampNow) -> None:
+        self._lamps[lamp] = now
+
+=== saved: a state taken away without asking
+from voicewell.shop.lamp_life import LampId, LampNow
+class Shelf:
+    def __init__(self) -> None:
+        self._lamps: dict[LampId, LampNow] = {}
+    def breaks(self, lamp: LampId) -> None:
+        self._lamps.pop(lamp, None)
+
+=== saved: every state set at once
+from voicewell.shop.lamp_life import LampId, LampNow
+class Shelf:
+    def __init__(self) -> None:
+        self._lamps: dict[LampId, LampNow] = {}
+    def goes_dark(self) -> None:
+        self._lamps = {}
+
+=== machines and saved: a state that only a machine may follow, kept by who makes it
+from dataclasses import dataclass
+@dataclass(frozen=True)
+class Lit: ...
+@dataclass(frozen=True)
+class Dark: ...
+type Light = Lit | Dark
+class Shelf:
+    def __init__(self) -> None:
+        self._lights: dict[str, Light] = {}
+    def lights(self, name: str) -> None:
+        self._lights[name] = Lit()
+
+=== beside: a second copy of what holds a state
+from voicewell.shop.lamps import Lamps, Sold
+class Shown:
+    def __init__(self, lamps: Lamps) -> None:
+        self._lamps = lamps
+        self._last: dict[str, Sold] = {}
+    def of(self, name: str, sold: Sold) -> None:
+        self._last[name] = sold
+
+=== beside: a time by the id of what has a state
+from voicewell.shop.lamp_life import LampId
+class Paused:
+    def __init__(self) -> None:
+        self._since: dict[LampId, float] = {}
+    def pauses(self, lamp: LampId, at: float) -> None:
+        self._since[lamp] = at
+
+=== beside: a yes or no in a record that holds a state
+from dataclasses import dataclass
+from voicewell.shop.lamp_life import LampId, LampNow
+@dataclass(frozen=True)
+class Shown:
+    lamp: LampId
+    now: LampNow
+    is_lit: bool
+
+=== saved: a state put in the record of another
+from dataclasses import replace
+from voicewell.shop.lamps import Sold
+def swapped(one: Sold, other: Sold) -> Sold:
+    return replace(one, now=other.now)
+
+=== machines: an event that is one of several words
+from dataclasses import dataclass
+from typing import Literal
+@dataclass(frozen=True)
+class On: ...
+@dataclass(frozen=True)
+class Off: ...
+type Fan = On | Off
+@dataclass(frozen=True)
+class Moved:
+    to: Literal["on", "off"]
+def after(fan: Fan, happened: Moved) -> Fan:
+    match fan:
+        case On():
+            return _after_on(fan, happened)
+        case Off():
+            return fan
+def _after_on(fan: On, happened: Moved) -> On | Off:
+    match happened.to:
+        case "on":
+            return fan
+        case "off":
+            return Off()
+
+=== machines: an event that asks outside
+from collections.abc import Callable
+from dataclasses import dataclass
+@dataclass(frozen=True)
+class On: ...
+@dataclass(frozen=True)
+class Off: ...
+type Fan = On | Off
+@dataclass(frozen=True)
+class Checked:
+    is_cold: Callable[[], bool]
+def after(fan: Fan, happened: Checked) -> Fan:
+    match fan:
+        case On():
+            return _after_on(fan, happened)
+        case Off():
+            return fan
+def _after_on(fan: On, happened: Checked) -> On | Off:
+    return Off() if happened.is_cold() else fan
+
+=== machines: a class beside the moves
+from dataclasses import dataclass
+@dataclass(frozen=True)
+class On: ...
+@dataclass(frozen=True)
+class Off: ...
+type Fan = On | Off
+def after(fan: Fan) -> Fan:
+    match fan:
+        case On():
+            return _after_on(fan)
+        case Off():
+            return fan
+def _after_on(_fan: On) -> Off:
+    return Off()
+class Fans:
+    def said(self) -> str:
+        return "fans"
+
+=== beside and machines: a count in the class that keeps states
+from voicewell.shop.lamp_life import LampHappening, LampId, LampNow, after
+class Counted:
+    def __init__(self) -> None:
+        self._lamps: dict[LampId, LampNow] = {}
+        self._ever = 0
+    def happens(self, lamp: LampId, happened: LampHappening) -> None:
+        now = after(self._lamps.get(lamp), happened)
+        if now is not None:
+            self._lamps[lamp] = now
+        self._ever = len(self._lamps)
+
+=== beside: states kept in a list as they were
+from voicewell.shop.lamp_life import LampNow
+class Were:
+    def __init__(self) -> None:
+        self._were: list[LampNow] = []
+    def was(self, now: LampNow) -> None:
+        self._were.append(now)
+
+=== beside: a count by a key that holds the id
+from voicewell.shop.lamp_life import LampId
+class Tries:
+    def __init__(self) -> None:
+        self._tries: dict[tuple[str, LampId], int] = {}
+    def tries(self, room: str, lamp: LampId) -> None:
+        self._tries[room, lamp] = 1
+
+=== beside: a time by a name of what has a state
+from voicewell.shop.lamps import Sold
+class Names:
+    def __init__(self) -> None:
+        self._since: dict[str, float] = {}
+    def begins(self, sold: Sold, at: float) -> None:
+        self._since[sold.name] = at
+
+=== beside: a handle asked as a yes or no
+import asyncio
+from voicewell.shop.lamp_life import LampId
+class Paused:
+    def __init__(self) -> None:
+        self._paused: dict[LampId, asyncio.Event] = {}
+    def is_paused(self, lamp: LampId) -> bool:
+        return self._paused[lamp].is_set()
+
+=== beside: a state remembered by a decorator
+import functools
+from voicewell.shop.lamp_life import LampId, LampNow
+from voicewell.shop.lamps import Lamps
+@functools.cache
+def seen(lamps: Lamps, lamp: LampId) -> LampNow | None:
+    return lamps.now(lamp)
+
+=== beside: a state kept as any object
+from voicewell.shop.lamp_life import LampNow
+class Any:
+    def __init__(self) -> None:
+        self._last: dict[str, object] = {}
+    def shows(self, name: str, now: LampNow) -> None:
+        self._last[name] = now
+
+=== beside: a row by the name of what has a state
+from voicewell.shop.database import Database
+from voicewell.shop.lamps import Sold
+def _made(on: Database) -> None:
+    on.read("CREATE TABLE IF NOT EXISTS held (name TEXT PRIMARY KEY, at INTEGER NOT NULL)")
+def holds(on: Database, sold: Sold) -> None:
+    on.read("INSERT INTO held VALUES (?, ?)", sold.name, 1)
+
+=== beside: ids kept for every function
+from voicewell.shop.lamp_life import LampId
+_PAUSED = set[LampId]()
+
+=== back-doors: a function whose types no check can read
+def same[One: (int, str)](one: One) -> One:
+    return one
+
+=== machines: a state kept as a dictionary
+import dataclasses
+from voicewell.shop.lamp_life import Lit
+def said(lamp: Lit) -> object:
+    return dataclasses.asdict(lamp)
+
+=== machines: one of several events kept, with no machine
+from voicewell.shop.lamp_life import LampHappening
+class Last:
+    def __init__(self) -> None:
+        self._last: dict[str, LampHappening] = {}
+    def happened(self, name: str, happened: LampHappening) -> None:
+        self._last[name] = happened

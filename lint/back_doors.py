@@ -57,6 +57,11 @@ def _doors(file: TypedFile, node: ast.AST) -> Iterator[tuple[str, str]]:
             yield name, f"{name} reaches inside what Python keeps to itself. {_INSTEAD}"
         case ast.Constant(value=str(name)) if _is_inner(name) and isinstance(file.holders.get(node), ast.Call):
             yield name, f"{name} reaches inside what Python keeps to itself. {_INSTEAD}"
+        case ast.TypeVar(name=name, bound=ast.Tuple()):
+            yield (
+                name,
+                f"mypy keeps no types of what is inside a function of {name}, so no check reads it. Bound it: {name}: A | B",
+            )
         case ast.ClassDef():
             yield from _acts_when_set(node)
         case ast.Call(func=ast.Name(id="getattr")) if not stands_in(file.path):

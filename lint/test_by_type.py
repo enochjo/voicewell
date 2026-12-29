@@ -26,6 +26,10 @@ def _said(files: Mapping[str, str]) -> list[Breach]:
     return [*breaches_by_type(typed(python)), *catch_alls(python)]
 
 
+def _rules(title: str) -> set[str]:
+    return {*title.partition(": ")[0].split(" and ")}
+
+
 def _path(title: str) -> str:
     planted = title.partition(": ")[2]
     folder = "session" if planted.startswith("a decider") else "shop"
@@ -52,14 +56,14 @@ def test_a_program_that_keeps_every_rule_is_let_be() -> None:
 
 @pytest.mark.parametrize("title", _REFUSED)
 def test_a_breach_is_refused_where_it_stands(refused: Sequence[Breach], title: str) -> None:
-    assert {breach.rule for breach in refused if str(breach.path) == _path(title)} == {title.partition(": ")[0]}
+    assert {breach.rule for breach in refused if str(breach.path) == _path(title)} == _rules(title)
 
 
 @pytest.mark.parametrize("title", _REFUSED_IN_ITS_OWN_FILE)
 def test_a_breach_in_the_module_that_may_do_the_rest_is_refused(title: str) -> None:
-    rule, _, path = title.split(": ")
+    _, _, path = title.split(": ")
     said = _said({**_RIGHT, path: f"{_RIGHT[path]}\n{_REFUSED_IN_ITS_OWN_FILE[title]}"})
-    assert {breach.rule for breach in said if str(breach.path) == path} == {rule}
+    assert {breach.rule for breach in said if str(breach.path) == path} == _rules(title)
 
 
 _KEPT = "src/voicewell/shop/kept.py"
