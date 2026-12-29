@@ -1098,6 +1098,74 @@ from voicewell.shop.lamps import Sold
 def swapped(one: Sold, other: Sold) -> Sold:
     return replace(one, now=other.now)
 
+=== states: a state told from another by what is written in it
+from voicewell.shop.lamp_life import Dark
+_NEVER = 0.0
+def was_never_lit(lamp: Dark) -> bool:
+    return lamp.since == _NEVER
+
+=== states: a state handed on as a yes or no
+from dataclasses import dataclass
+from voicewell.shop.lamp_life import LampNow, Lit
+@dataclass(frozen=True)
+class Row:
+    lit: bool
+def row(now: LampNow) -> Row:
+    return Row(isinstance(now, Lit))
+
+=== states: a word inside a state
+from dataclasses import dataclass
+from typing import Literal
+@dataclass(frozen=True)
+class On:
+    how: Literal["low", "high"]
+@dataclass(frozen=True)
+class Off: ...
+type Fan = On | Off
+def after(fan: Fan) -> Fan:
+    match fan:
+        case On():
+            return _after_on(fan)
+        case Off():
+            return fan
+def _after_on(fan: On) -> On | Off:
+    return fan if fan.how == "low" else Off()
+
+=== states: two unsure things inside a state
+from dataclasses import dataclass
+@dataclass(frozen=True)
+class On:
+    since: int | None
+    is_low: bool
+@dataclass(frozen=True)
+class Off: ...
+type Fan = On | Off
+def after(fan: Fan) -> Fan:
+    match fan:
+        case On():
+            return _after_on(fan)
+        case Off():
+            return fan
+def _after_on(_fan: On) -> Off:
+    return Off()
+
+=== states: a missing thing that a machine turns on
+from dataclasses import dataclass
+@dataclass(frozen=True)
+class On:
+    asked_at: int | None
+@dataclass(frozen=True)
+class Off: ...
+type Fan = On | Off
+def after(fan: Fan) -> Fan:
+    match fan:
+        case On():
+            return _after_on(fan)
+        case Off():
+            return fan
+def _after_on(fan: On) -> On | Off:
+    return fan if fan.asked_at is None else Off()
+
 === machines: an event that is one of several words
 from dataclasses import dataclass
 from typing import Literal
@@ -1233,6 +1301,29 @@ def holds(on: Database, sold: Sold) -> None:
 === beside: ids kept for every function
 from voicewell.shop.lamp_life import LampId
 _PAUSED = set[LampId]()
+
+=== states: a count handed on from a state
+from voicewell.shop.lamp_life import LampNow
+from voicewell.shop.lamps import is_lit
+class Count:
+    def __init__(self) -> None:
+        self._count = 0
+    def more(self, lit: int) -> None:
+        self._count += lit
+def counts(count: Count, now: LampNow) -> None:
+    count.more(int(is_lit(now)))
+
+=== states: a kept record whose word is changed
+from dataclasses import dataclass, replace
+from typing import Literal
+@dataclass(frozen=True)
+class Pace:
+    how: Literal["slow", "fast"]
+class Walks:
+    def __init__(self) -> None:
+        self._pace = Pace("slow")
+    def hurries(self) -> None:
+        self._pace = replace(self._pace, how="fast")
 
 === back-doors: a function whose types no check can read
 def same[One: (int, str)](one: One) -> One:

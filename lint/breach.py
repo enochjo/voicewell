@@ -9,6 +9,11 @@ _READ_BY_OLDER_PAGES = (
     "a Phone page opened before a deploy refuses a Bubble whose caption is missing, and its reader would see no words "
     "at all until the caption came"
 )
+_LIFE = "voicewell.front_desk.sessions.life"
+_OVER_FOR_ANY_REASON = (
+    "it may end before or after its GPU is rented, and by itself or as someone asked, so every pair of the two can "
+    "happen, and a record of each would rule nothing out"
+)
 _SHAPE = "voicewell.test_session.played_orders.shape"
 _ACCEPTED: Mapping[tuple[str, str], str] = {
     ("back-doors", f"{_SHAPE}: __closure__"): _READS_A_PLAY,
@@ -42,6 +47,12 @@ _ACCEPTED: Mapping[tuple[str, str], str] = {
         "nothing makes one any more. A row saved before a session's Stage said this holds it, and stage_saved in "
         "front_desk/sessions/life.py leads it on as it is read. It goes once no such row can be left"
     ),
+    ("states", f"{_LIFE}.Live: not_listed_since, credits_low"): (
+        "RunPod may leave a GPU out of its list however much its host has left to pay with, so every pair of the two can "
+        "happen, and a record of each would rule nothing out"
+    ),
+    ("states", f"{_LIFE}.Over: why, cost"): _OVER_FOR_ANY_REASON,
+    ("states", f"{_LIFE}.Gone: why, cost"): _OVER_FOR_ANY_REASON,
     ("states", "voicewell.session.messages.Bubble"): (
         "there are no words as heard to show beneath a caption in the language that was spoken, however far along it "
         "is, so every pair of the two can happen"

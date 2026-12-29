@@ -11,6 +11,7 @@ from lint.deciders import deciders_that_reach_out
 from lint.failures import failures_told_as_nothing
 from lint.files import TOP, is_shell, listed
 from lint.given import states_kept_otherwise
+from lint.hidden_in_a_state import states_inside_a_state
 from lint.hidden_states import hidden_states
 from lint.ids import ids_let_go
 from lint.kept import facts_with_two_keepers
@@ -29,7 +30,7 @@ from lint.words_for_states import states_told_in_words
 from lint.yes_or_no import flags_handed_over
 
 _OF_WHAT_MAY_BE = (
-    *(broken_machines, deciders_that_reach_out, hidden_states),
+    *(broken_machines, deciders_that_reach_out, hidden_states, states_inside_a_state),
     *(states_kept_otherwise, kinds_told_apart_by_ifs),
 )
 _OF_ROWS = (
