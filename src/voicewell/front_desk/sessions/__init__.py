@@ -9,8 +9,20 @@ from voicewell.front_desk.database import AccountId, Database, SessionNumber
 from voicewell.front_desk.groups import Group, Groups
 from voicewell.front_desk.sessions import life
 from voicewell.front_desk.sessions.kept import FIRST_START_SECONDS, KeptSessions, Session
-from voicewell.front_desk.sessions.life import Leaving, Live, Over, Renting, SettingUp
+from voicewell.front_desk.sessions.life import (
+    CalledIn,
+    EndedByHand,
+    Gone,
+    GpuSeen,
+    Leaving,
+    Live,
+    NeverBegun,
+    Over,
+    Renting,
+    SettingUp,
+)
 from voicewell.front_desk.sessions.working import Alarms, Rentals, StartSettings, Working
+from voicewell.gpus import GpuState
 from voicewell.shared.clock import Clock
 from voicewell.shared.desk_link import GuestKey, HostKey, KeptVoice, Orders, SessionNow, VoiceChange, VoiceForgotten
 
@@ -96,11 +108,11 @@ class _CallingIn:
         return self._kept.carrying(session_secret)
 
     def may_have_the_code(self, session: Session) -> bool:
-        stage = self._kept.change(session.number, life.code_fetched).stage
+        stage = self._kept.change(session.number, GpuSeen(GpuState.RUNNING)).stage
         return isinstance(stage, Renting | SettingUp)
 
     def heard_from(self, session: Session, now: SessionNow) -> Orders | None:
-        stage = self._kept.change(session.number, lambda stage, at: life.called_in(stage, at, now)).stage
+        stage = self._kept.change(session.number, CalledIn(now)).stage
         self._alarms.ring(session.number)
         return life.orders(stage, now)
 
@@ -143,7 +155,7 @@ class Sessions:
                 return AllRoomsBusy()
             started = self._kept.add(host, group, host_key)
             if why is not None:
-                self._kept.change(started.number, lambda _stage, now: life.never_begun(now, why))
+                self._kept.change(started.number, NeverBegun(why))
                 return _yours(started, host_key)
         self._working.begin(started)
         return _yours(started, host_key)
@@ -164,9 +176,9 @@ class Sessions:
                 )
             case Live():
                 return Ready(yours, self._rentals.address(session))
-            case Over(why=str(why)):
+            case Over(why=str(why)) | Gone(why=str(why)):
                 return StartFailed(why if yours.hosting else life.DID_NOT_START)
-            case Leaving(cost=cost) | Over(cost=cost):
+            case Leaving(cost=cost) | Over(cost=cost) | Gone(cost=cost):
                 return SessionOver(was_live=cost is not None and cost.ready_at is not None)
 
     def end(self, host_key: HostKey) -> None:
@@ -208,14 +220,13 @@ class Sessions:
         kept = self._database.read("SELECT cap FROM session_cap")
         return kept[0]["cap"] if kept else _FIRST_CAP
 
-    @cap.setter
-    def cap(self, cap: int) -> None:
+    def allow_at_most(self, cap: int) -> None:
         with self._database.changing() as tables:
             tables.execute("DELETE FROM session_cap")
             tables.execute("INSERT INTO session_cap VALUES (?)", (cap,))
 
     def _end(self, number: SessionNumber) -> None:
-        self._kept.change(number, life.ended_by_hand)
+        self._kept.change(number, EndedByHand())
         self._alarms.ring(number)
 
 

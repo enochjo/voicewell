@@ -113,7 +113,7 @@ def _log(desk: FrontDesk, words: argparse.Namespace) -> str:
 
 
 def _cap(desk: FrontDesk, words: argparse.Namespace) -> str:
-    desk.sessions.cap = words.cap
+    desk.sessions.allow_at_most(words.cap)
     return f"At most {words.cap} sessions may now be starting or live at once.\n"
 
 
