@@ -2,6 +2,8 @@ import { SyntaxKind } from "typescript/unstable/ast";
 import { SymbolFlags, TypeFlags } from "typescript/unstable/sync";
 import { SRC, within } from "./reading.mjs";
 
+const ONLY_TO_SHOW = new Set(["MadeName", "Money"]);
+
 export class Page {
   #checker;
   #file;
@@ -141,6 +143,17 @@ export class Page {
     );
   }
 
+  isToShow(type) {
+    const brand = this.isNamed(type)
+      ? this.fieldsOf(type).find(([{ name }]) => name.startsWith("__@NAMED"))?.[1]
+      : undefined;
+    return brand?.isStringLiteralType() === true && ONLY_TO_SHOW.has(brand.value);
+  }
+
+  isDrawable(type) {
+    return this.partsOf(type).some((part) => /^React(?:Element|Portal)$/.test(part.getSymbol()?.name ?? ""));
+  }
+
   isAStep(type) {
     return this.partsOf(type).some((part) =>
       this.fieldsOf(part)
@@ -185,6 +198,10 @@ export class Page {
       (type.flags & generic) !== 0 ||
       (type.isIntersectionType() && type.getTypes().some((each) => this.isGeneric(each)))
     );
+  }
+
+  nameOfPlain(type) {
+    return this.#checker.typeToString(type);
   }
 
   boundOf(type) {
@@ -273,6 +290,10 @@ export class Page {
 
   isOurCall(node) {
     return this.#checker.getResolvedSignature(node)?.declaration?.path.includes("/phone_page/") === true;
+  }
+
+  namesTaken(call) {
+    return (this.#checker.getResolvedSignature(call)?.getParameters() ?? []).map(({ name }) => name);
   }
 
   givenTo(type) {

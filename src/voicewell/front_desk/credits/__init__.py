@@ -11,7 +11,7 @@ from voicewell.front_desk.credits.stripe import Stripe
 from voicewell.front_desk.credits.tabs import Receipt, SessionCost, Tabs
 from voicewell.front_desk.database import AccountId, Database
 from voicewell.shared.clock import Clock
-from voicewell.shared.money import dollars, whole_dollars
+from voicewell.shared.money import Money, dollars, whole_dollars
 from voicewell.shared.tasks import first_done, started, stopped, tried
 
 __all__ = ["BuyOffer", "Credits", "Receipt", "SessionCost", "Statement", "Tabs"]
@@ -25,23 +25,23 @@ _REFUND_AGAIN_EVERY = timedelta(hours=1)
 
 @dataclass(frozen=True)
 class BuyOffer:
-    pays: str
-    gets: str
+    pays: Money
+    gets: Money
 
 
 @dataclass(frozen=True)
 class RefundWaiting:
     payment: str
-    amount: str
+    amount: Money
     asked_at: datetime
 
 
 @dataclass(frozen=True)
 class Statement:
-    credits: str
-    unspent_gifts: str
-    refundable: str | None
-    refunded: str | None
+    credits: Money
+    unspent_gifts: Money
+    refundable: Money | None
+    refunded: Money | None
     refunds_waiting: tuple[RefundWaiting, ...]
     receipts: tuple[Receipt, ...]
     buy_offers: tuple[BuyOffer, ...]
@@ -51,7 +51,7 @@ class Statement:
 
 @dataclass(frozen=True)
 class TakenBack:
-    taken: str
+    taken: Money
     left: Statement
 
 

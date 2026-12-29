@@ -4,19 +4,9 @@
   display: flex;
   gap: var(--space-s);
 }
-.panel-leaf:has(> .new-group, > .groups) {
-  padding: var(--panel-in-field);
-}
 .new-group > .field {
   flex: 1;
-  width: auto;
   min-width: 0;
-  height: var(--field-beside);
-  border: none;
-}
-.new-group > .quiet-button {
-  width: auto;
-  padding: 0 var(--space-l);
 }
 .groups-buttons {
   display: grid;

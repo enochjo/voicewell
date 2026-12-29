@@ -9,6 +9,7 @@ import {
   isIdentifier,
   isIfStatement,
   isInterfaceDeclaration,
+  isObjectLiteralExpression,
   isPrefixUnaryExpression,
   isPropertySignatureDeclaration,
   isReturnStatement,
@@ -18,41 +19,57 @@ import {
   isWhileStatement,
 } from "typescript/unstable/ast/is";
 import { TypeFlags } from "typescript/unstable/sync";
+import { excepted } from "./excepted.mjs";
 import { around, bare, isInAType, isMember, memberOf } from "./reading.mjs";
 
-const ONLY_THE_PHONE_KNOWS = {
-  'failure instanceof DOMException && failure.name === "AbortError"': "a person closed the phone's own share sheet",
-  "failure instanceof MicNotAllowed": "the phone alone says why it opened no mic, and core/ is told which it was",
-  "failure instanceof TypeError": "a browser says only this way that nothing answered, and anything else is a bug",
-  "held[connection] === its": "sound and messages may still be on their way from a connection that was let go of",
-  "held[connection]?.close": "core/ lets go of a mic that may have failed already",
-  "held[connection]?.socket": "nothing can be sent before the connection is open, which throws",
-  "its.socket?.addEventListener": "a mic is held before it has a connection to listen to",
-  '!isStopped && (audio.state !== "running" || tracks.some(({ readyState }) => readyState === "ended"))':
+const ONLY_THE_PHONE_KNOWS = excepted("ONLY_THE_PHONE_KNOWS of lint/page/world.mjs", {
+  "world/google_button.ts": {
+    names: ["wanted", "loading ??= googleLoaded(() => { loading = null; })"],
+    why: "Google's script comes once, however many buttons are drawn, and a button may be gone before it has come",
+  },
+  "world/phone_connections.ts held[connection] === its":
+    "sound and messages may still be on their way from a connection that was let go of",
+  "world/phone_connections.ts held[connection]?.close": "core/ lets go of a mic that may have failed already",
+  "world/phone_connections.ts held[connection]?.socket":
+    "nothing can be sent before the connection is open, which throws",
+  "world/phone_connections.ts its.socket?.addEventListener": "a mic is held before it has a connection to listen to",
+  'world/phone_connections.ts typeof data === "string"': "the browser gives what a session sends no type",
+  "world/phone_connections.ts failure instanceof MicNotAllowed":
+    "the phone alone says why it opened no mic, and core/ is told which it was",
+  "world/phone_connections.ts failure instanceof RecorderFailed":
+    "core/ is told that the mic didn't open, and what isn't one of its known failures is a bug to throw as well",
+  "world/phone_connections.ts data instanceof Float32Array": "the browser gives what a worklet sends no type",
+  'world/phone_connections.ts !isStopped && (audio.state !== "running" || tracks.some(({ readyState }) => readyState === "ended"))':
     "a phone says in several ways, or twice, that it has stopped the mic, and core/ is told once",
-  "data instanceof Float32Array": "the browser gives what a worklet sends no type",
-  'typeof data === "string"': "the browser gives what a session sends no type",
-  "signal.aborted": "the mic may be let go of while the phone still asks whether it may be used",
-  "audio?.close": "the mic may be let go of before its sound was begun",
-  "socket?.close": "the mic may be let go of before its connection was begun",
-  "mic.getAudioTracks()[0]?.getSettings": "a phone may say nothing of its mic",
-  "micRate === undefined": "some phones don't say how fast their mic records",
-  "tab?.close": "the browser may have opened no tab for Checkout",
-  "tab ?? window": "Checkout opens here where the browser opened no tab for it",
-  "viewport === null": "an old browser doesn't say how much of the page it leaves in sight",
-  wanted: "Google's button may be gone before Google's script has come",
-  "loading ??= googleLoaded(() => { loading = null; })": "Google's script comes once, however many buttons are drawn",
-};
-const WAITS_FOR = {
-  ANSWERED_WITHIN_SECONDS: "a connection that nothing answers has to fail, for core/ to hear of it",
-  AUDIO_STARTS_WITHIN_SECONDS: "a phone can leave the page's sound unstarted, and never say so",
-  "effect.seconds": "core/ says how long",
-};
+  "world/phone_connections.ts signal.aborted":
+    "the mic may be let go of while the phone still asks whether it may be used",
+  "world/phone_connections.ts": {
+    names: ["audio?.close", "socket?.close"],
+    why: "the mic may be let go of before its sound or its connection was begun",
+  },
+  "world/phone_connections.ts mic.getAudioTracks()[0]?.getSettings": "a phone may say nothing at all of its mic",
+  "world/phone_connections.ts micRate === undefined": "some phones don't say how fast their mic records",
+  "world/visible_height.ts viewport === null": "an old browser doesn't say how much of the page it leaves in sight",
+  'world/world.ts failure instanceof DOMException && failure.name === "AbortError"':
+    "a person closed the phone's own share sheet",
+  "world/world.ts failure instanceof TypeError":
+    "a browser says only this way that nothing answered, and anything else is a bug",
+  "world/world.ts tab?.close": "the browser may have opened no tab for Checkout",
+  "world/world.ts tab ?? window": "Checkout opens here where the browser opened no tab for it",
+});
+const WAITS_FOR = excepted("WAITS_FOR of lint/page/world.mjs", {
+  "world/phone_connections.ts ANSWERED_WITHIN_SECONDS":
+    "a connection that nothing answers has to fail, for core/ to hear of it",
+  "world/phone_connections.ts AUDIO_STARTS_WITHIN_SECONDS":
+    "a phone can leave the page's sound unstarted, and never say so",
+  "world/world.ts ANSWERED_WITHIN_SECONDS": "an ask that nothing answers has to fail, for core/ to hear of it",
+  "world/world.ts effect.seconds": "core/ says how long, and is told once it is over",
+});
 const KEEPS_ON_THE_PHONE = new Set(["caches", "cookieStore", "indexedDB", "localStorage", "sessionStorage"]);
-const KEEPS_WHAT_CORE_SAYS = {
+const KEEPS_WHAT_CORE_SAYS = excepted("KEEPS_WHAT_CORE_SAYS of lint/page/world.mjs", {
   "world/world.ts keep": "it writes down what core/ gives to be kept",
   "world/world.ts kept": "it reads that back as the page opens, for core/ to settle by",
-};
+});
 const PLAIN =
   TypeFlags.StringLike | TypeFlags.NumberLike | TypeFlags.BooleanLike | TypeFlags.Null | TypeFlags.Undefined;
 const THE_BROWSERS_FACTS = new Set(["ArrayBuffer", "Float32Array", "MediaTrackConstraints"]);
@@ -80,18 +97,18 @@ const isTestOf = (node, parent) =>
   (isConditionalExpression(parent) && parent.condition === node);
 
 const isPartOfAnother = (node) =>
-  isJoined(node.parent) || isTestOf(node, node.parent) || bare(node.parent) !== node.parent;
+  bare(node.parent) === node.parent
+    ? isJoined(node.parent) || isTestOf(node, node.parent)
+    : isPartOfAnother(node.parent);
 
 const isLeftToFail = (node) => (isIfStatement(node) ? onlyFails(node) : isThrowStatement(node.parent));
 
 const PICKS_SOME = new Set(["every", "filter", "find", "findLast", "some"]);
 
 const isAskedAlone = (node) =>
-  isCallExpression(node)
-    ? PICKS_SOME.has(memberOf(node.expression)) && !isPartOfAnother(node)
-    : isJoined(node)
-      ? !isPartOfAnother(node)
-      : isMember(node) && node.questionDotToken !== undefined;
+  isJoined(node) || (isCallExpression(node) && PICKS_SOME.has(memberOf(node.expression)))
+    ? !isPartOfAnother(node)
+    : isMember(node) && node.questionDotToken !== undefined;
 
 function askedIn(node, page) {
   if (isIfStatement(node) || isConditionalExpression(node)) {
@@ -111,7 +128,7 @@ const plainly = (asked, page) => {
 
 function decides(node, page) {
   const asked = page.isIn("world/") && page.path !== "world/recorder_worklet.ts" ? askedIn(node, page) : null;
-  return asked !== null && !Object.hasOwn(ONLY_THE_PHONE_KNOWS, plainly(asked, page));
+  return asked !== null && !ONLY_THE_PHONE_KNOWS.lets(`${page.path} ${plainly(asked, page)}`);
 }
 
 const keepsTime = (node, page) =>
@@ -119,7 +136,7 @@ const keepsTime = (node, page) =>
   page.path !== "world/clock.ts" &&
   isCallExpression(node) &&
   WAITS.has(memberOf(node.expression) ?? page.text(node.expression)) &&
-  !Object.hasOwn(WAITS_FOR, page.text(node.arguments[0]));
+  !WAITS_FOR.lets(`${page.path} ${page.text(node.arguments[0])}`);
 
 const doesMore = (node, page) =>
   isCaseClause(node) &&
@@ -141,7 +158,7 @@ const isKeptOnThePhone = (node, page) =>
   KEEPS_ON_THE_PHONE.has(node.text) &&
   page.isGlobal(node) &&
   !((isMember(node.parent) && node.parent.expression !== node) || isInAType(node)) &&
-  !Object.hasOwn(KEEPS_WHAT_CORE_SAYS, `${page.path} ${around(node, isFunctionDeclaration)?.name?.text}`);
+  !KEEPS_WHAT_CORE_SAYS.lets(`${page.path} ${around(node, isFunctionDeclaration)?.name?.text}`);
 
 const isOfOurFields = (part, page) => page.fieldNames(part).every((name) => page.isOurField(part, name));
 
@@ -181,7 +198,24 @@ const isToldOrDone = (node, page) =>
 const carriesMore = (node, page) =>
   isToldOrDone(node, page) && node.name.text !== undefined && !isAFact(page.typeOf(node.name), page);
 
+const waitsForEver = (node, page) =>
+  isIdentifier(node) &&
+  node.text === "fetch" &&
+  page.isGlobal(node) &&
+  !isInAType(node) &&
+  around(node, isFunctionDeclaration)?.name?.text !== "answerInTime";
+
+const saysWhenToStop = ({ arguments: [, told] }) =>
+  told !== undefined && isObjectLiteralExpression(told) && told.properties.at(-1)?.name?.text === "signal";
+
 export const world = [
+  {
+    id: "world.called-off",
+    says: "Nothing calls this off, so on a bad line a person waits for ever. Ask with answerInTime in world/world.ts, which gives up by the signal it hands to fetch last of all",
+    finds: (node, page) =>
+      waitsForEver(node, page) ||
+      (isCallExpression(node) && page.text(node.expression) === "fetch" && !saysWhenToStop(node)),
+  },
   {
     id: "world.keeps",
     says: "What the phone keeps, core/ gives with a keep effect and reads back as the page opens, in core/kept.ts. Add this to Kept there",

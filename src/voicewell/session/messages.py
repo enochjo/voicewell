@@ -5,6 +5,7 @@ from typing import Literal
 from voicewell.session.ids import AudioKey, TurnId, VoiceNumber
 from voicewell.shared.desk_link import PageKey
 from voicewell.shared.languages import READABLE, Language
+from voicewell.shared.names import MadeName
 from voicewell.shared.wire import Unreadable, read_exactly
 
 TEXT_PATH = "/phone"
@@ -94,7 +95,7 @@ class SaidBy:
 @dataclass(frozen=True)
 class VoiceNamed:
     voice: VoiceNumber
-    name: str
+    name: MadeName
 
 
 @dataclass(frozen=True)

@@ -9,7 +9,6 @@ ignore = [
     "TC",
     "ambiguous-unicode-character-string",
     "assert",
-    "avoidable-escaped-quote",
     "complex-structure",
     "f-string-in-exception",
     "implicit-namespace-package",
@@ -29,7 +28,6 @@ ignore = [
     "start-process-with-partial-path",
     "subprocess-without-shell-equals-true",
     "suspicious-subprocess-import",
-    "too-many-branches",
     "too-many-public-methods",
     "too-many-return-statements",
 ]
@@ -85,6 +83,5 @@ known-first-party = ["lint", "voicewell"]
 "src/voicewell/front_desk/main.py" = ["hardcoded-bind-all-interfaces"]
 "src/voicewell/front_desk/trials/__main__.py" = ["suspicious-non-cryptographic-random-usage"]
 "src/voicewell/front_desk/trials/luck.py" = ["suspicious-non-cryptographic-random-usage"]
-"src/voicewell/session/main.py" = ["hardcoded-bind-all-interfaces"]
 "src/voicewell/shared/machine_memory.py" = ["hardcoded-temp-file"]
 "src/voicewell/test_front_desk/test_suppliers.py" = ["hardcoded-password-string"]

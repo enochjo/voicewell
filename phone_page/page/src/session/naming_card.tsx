@@ -60,8 +60,8 @@ export function NamingCard({
           ref={card}
         >
           <h2 id={title}>Who is this?</h2>
-          <p className="naming-said">{`“${said}”`}</p>
-          <NameField field={field} label="Their name" name={name} />
+          <p className="naming-said">{said}</p>
+          <NameField field={field} label="Their name" name={name} stands="alone" />
           <button
             type="button"
             className="naming-remember"

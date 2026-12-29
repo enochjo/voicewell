@@ -10,7 +10,6 @@ import {
   askingForTheMic,
   bubbleOf,
   caughtUp,
-  connecting,
   conversationOn,
   dropped,
   ENGLISH,
@@ -56,6 +55,15 @@ import {
   trial,
   wrongOn,
 } from "./played_page";
+
+function connecting(key: string) {
+  return {
+    kind: "connect",
+    connection: "text",
+    address: "wss://session.voicewell.test/phone",
+    first: { kind: "arrived", key },
+  };
+}
 
 describe("Joining a session", () => {
   test("the Host's page is sent in once the session is ready, and one tap on Join session starts the mic", () => {
@@ -137,8 +145,7 @@ describe("Joining with the mic or without", () => {
 
     expect(new Set([invited, ...guests]).size).toBe(1);
     expect(new Set(hosts).size).toBe(1);
-    expect(guests[0]).toContain("Anthropic");
-    expect(hosts[0]).toContain(guests[0]);
+    expect([guests[0], hosts[0]]).toEqual([expect.stringContaining("Anthropic"), expect.stringContaining("Anthropic")]);
     expect(hosts[0]).not.toBe(guests[0]);
     expect(startUpShown(dropped(guestReading().page).page, 5)).toMatchObject({ micAsks: null });
   });

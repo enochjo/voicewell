@@ -17,6 +17,7 @@ import {
   isVariableDeclaration,
 } from "typescript/unstable/ast/is";
 import { TypeFlags } from "typescript/unstable/sync";
+import { excepted } from "./excepted.mjs";
 import {
   around,
   bare,
@@ -34,7 +35,7 @@ import {
 } from "./reading.mjs";
 import { changedByCall, rootOf } from "./state.mjs";
 
-const KEPT_OUTSIDE = {
+const KEPT_OUTSIDE = excepted("KEPT_OUTSIDE of lint/page/knows.mjs", {
   "page.tsx": { names: ["page"], why: "it is the one page, and machines.page lets it hold only core's last answer" },
   "world/clock.ts": { names: ["frame"], why: "it is the frame asked for next, so that it can be called off" },
   "world/google_button.ts": {
@@ -64,10 +65,6 @@ const KEPT_OUTSIDE = {
     names: ["count", "nearness", "now", "stopEvening", "stopSliding"],
     why: "a line is drawn again from how its bubble was last measured",
   },
-  "session/shape_dashes.ts": {
-    names: ["drawnTo"],
-    why: "it is how far one line has been dashed, while it is worked out",
-  },
   "session/shape_edges.ts": { names: ["above"], why: "it is a turn found while one line is worked out" },
   "session/shape_line.ts": { names: ["at", "long", "path"], why: "a line is written point by point, and then is done" },
   "session/word_line.ts": { names: ["drawn", "stop"], why: "words are typed on from the letters that stand" },
@@ -75,18 +72,18 @@ const KEPT_OUTSIDE = {
     names: ["stopNext", "turnsOver", "unfinished"],
     why: "the next word is typed once the one before has been",
   },
-};
-const GIVEN_BACK = {
+});
+const GIVEN_BACK = excepted("GIVEN_BACK of lint/page/knows.mjs", {
   "world/clock.ts": { names: ["clock"], why: "it asks the browser the time each time" },
   "world/page_given.ts": { names: ["PageGivenTo", "usePage"], why: "it hands on the page as core/ last gave it" },
   "world/world.ts": {
     names: ["address", "newKey", "opening", "scrolledTo", "timeZone", "views", "worldOf"],
     why: "the browser alone knows them, and is asked each time but for what the page was opened with",
   },
-};
-const READ_AS_DRAWN = {
+});
+const READ_AS_DRAWN = excepted("READ_AS_DRAWN of lint/page/knows.mjs", {
   "page.tsx": {
-    names: ["getElementById", "querySelector"],
+    names: ["querySelector"],
     why: "index.html holds the place to draw in, and the styles that must load first",
   },
   "parts/parts.tsx": { names: ["value"], why: "what somebody types is the browser's until they send it" },
@@ -96,7 +93,7 @@ const READ_AS_DRAWN = {
     why: "a motion finds the parts it moves here",
   },
   "session/word_line.ts": { names: ["textContent"], why: "a word is written again only when its letters change" },
-};
+});
 
 const HOLDERS = new Set(["Array", "Map", "Set", "WeakMap", "WeakSet", "WeakRef"]);
 const RUNS_AT_ONCE = new Set([
@@ -122,8 +119,6 @@ const DOCUMENT_KNOWS = new Set([
   ...["activeElement", "cookie", "hidden", "lastModified", "readyState", "referrer", "title", "URL", "visibilityState"],
 ]);
 const REACHES_THE_BROWSER = new Set(["world/world.ts", "world/phone_connections.ts", "world/clock.ts"]);
-
-const isListed = (table, name, page) => (table[page.path]?.names ?? []).includes(name);
 
 const isAContainer = (value) =>
   isArrayLiteralExpression(value) ||
@@ -164,8 +159,8 @@ const isKeptOutside = (node, page) =>
   isVariableDeclaration(node) &&
   isIdentifier(node.name) &&
   !(page.isIn("core/", "wire/") || isAtTheTop(node)) &&
-  !isListed(KEPT_OUTSIDE, node.name.text, page) &&
-  isRemembered(node, page);
+  isRemembered(node, page) &&
+  !KEPT_OUTSIDE.lets(`${page.path} ${node.name.text}`);
 
 const isExported = (node) =>
   (node.modifiers ?? []).some(({ kind }) => kind === SyntaxKind.ExportKeyword) ||
@@ -202,11 +197,12 @@ function asksOffered(node) {
 
 function isRemembering(node, page) {
   const name = page.isIn("world/") ? asksOffered(node) : null;
-  if (name === null || isListed(GIVEN_BACK, name, page)) {
+  if (name === null) {
     return false;
   }
   const type = page.typeOf(node.name);
-  return (isPropertySignatureDeclaration(node) && page.answersOf(type).length === 0) || givesSomething(type, page);
+  const isAFact = isPropertySignatureDeclaration(node) && page.answersOf(type).length === 0;
+  return (isAFact || givesSomething(type, page)) && !GIVEN_BACK.lets(`${page.path} ${name}`);
 }
 
 const isAnElement = (type, page) => type !== undefined && page.partsOf(type).some((part) => page.has(part, "nodeType"));
@@ -242,7 +238,7 @@ function readsAsDrawn(node, page) {
 
 const isReadAsDrawn = (node, page) => {
   const name = page.isIn("core/", "wire/") ? null : readsAsDrawn(node, page);
-  return name !== null && !isListed(READ_AS_DRAWN, name, page);
+  return name !== null && !READ_AS_DRAWN.lets(`${page.path} ${name}`);
 };
 
 const isPlain = (type, page) =>

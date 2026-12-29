@@ -3,6 +3,7 @@ import shutil
 import subprocess
 import tomllib
 from collections.abc import Callable, Mapping, Sequence
+from os.path import normpath
 from pathlib import Path, PurePath
 
 import pytest
@@ -25,7 +26,7 @@ def _named(plant: _Plant) -> str:
 
 def _planted_as(plant: _Plant) -> str:
     if "onto" in plant or "into" in plant:
-        return f"{PAGE}/{plant.get('onto', plant.get('into'))}"
+        return normpath(f"{PAGE}/{plant.get('onto', plant.get('into'))}")
     if plant["in"] == "tests":
         return f"phone_page/{_named(plant)}.test.ts"
     return f"{PAGE}/{plant['in']}/{_named(plant)}{plant.get('ends', '.ts')}"
@@ -58,14 +59,12 @@ def said(tmp_path_factory: pytest.TempPathFactory) -> Callable[[_Plant], Sequenc
     for plant in _PLANTS:
         file = top / _planted_as(plant)
         file.write_text(_written(plant, old=file.read_text() if file.exists() else ""))
-    styles = {path for path in map(_planted_as, _PLANTS) if path.endswith(".css")}
     ran = [
         subprocess.run(command, cwd=top, capture_output=True, text=True, check=False)
         for command in (
             ["node", str(ROOT / "lint/page.mjs"), str(top)],
             [f"{_BIN}/tsc", "-p", "phone_page/page", "--outDir", str(top / "types")],
             [f"{_BIN}/ast-grep", "scan", f"--config={ROOT}/lint/sgconfig.yml", "--report-style=short", "phone_page"],
-            [f"{_BIN}/stylelint", "--config=lint/stylelint.json", "--config-basedir=.", "--formatter=unix", *styles],
         )
     ]
     assert [each.stderr for each in ran[:2]] == ["", ""]
@@ -86,7 +85,11 @@ def test_good_code_near_a_rule_of_the_page_is_let_be(said: Callable[[_Plant], Se
 
 def test_every_rule_of_the_page_is_seen_to_refuse() -> None:
     written = "".join(path.read_text() for path in (ROOT / "lint/page").glob("*.mjs"))
-    assert set(re.findall(r'^    id: "(.+)",$', written, re.MULTILINE)) <= {each["says"] for each in _TESTED["refused"]}
+    named = {
+        *re.findall(r'^    id: "(.+)",$', written, re.MULTILINE),
+        *re.findall(r"yield.*?\}: ([a-z]+\.[a-z-]+): ", written),
+    }
+    assert named - {each["says"] for each in _TESTED["refused"]} == set()
 
 
 _DRAWS = 'export const Row = () => <p className="row">Hi</p>;'

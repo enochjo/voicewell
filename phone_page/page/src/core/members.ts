@@ -1,4 +1,4 @@
-import type { AccountShown, GroupId, Member } from "../wire/front_desk_asks";
+import type { AccountShown, GroupId, MadeName, Member } from "../wire/front_desk_asks";
 import { asking } from "./front_desk";
 import { groupIn } from "./group_picked";
 import type { MembersHappening } from "./happening";
@@ -91,12 +91,12 @@ export function membersShown(page: PageHeld): MembersShown | null {
   return { others: shown.filter(({ you }) => !you), you: shown.filter(({ you }) => you) };
 }
 
-function leavingDoes(group: string, last: boolean): string {
+function leavingDoes(group: MadeName, last: boolean): string {
   return last
     ? `You're its last Member, so ${group} goes too, with its voices. ${CANT_BE_UNDONE}`
     : `You won't see ${group} or host its sessions any more. It keeps its voices, so delete yours first.`;
 }
 
-function removingDoes({ member, group }: { readonly member: string; readonly group: string }): string {
+function removingDoes({ member, group }: { readonly member: MadeName; readonly group: MadeName }): string {
   return `${member} won't see ${group} or host its sessions any more. An Invite link lets them join again while a session is live.`;
 }

@@ -21,12 +21,13 @@ from voicewell.shared.desk_link import (
     keep_calling_in,
 )
 from voicewell.shared.desk_link.adapter import FrontDeskOverTheWeb
+from voicewell.shared.names import MadeName
 from voicewell.shared.settings import read_settings
 from voicewell.shared.tasks import Failed, first_done
 
 
 class MadeUpSession:
-    def __init__(self, host: Host, group: str) -> None:
+    def __init__(self, host: Host, group: MadeName) -> None:
         self.host = host
         self.group = group
         self.started_at: datetime | None = None

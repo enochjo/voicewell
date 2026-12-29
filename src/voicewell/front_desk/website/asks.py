@@ -11,6 +11,8 @@ from voicewell.front_desk.database import AccountId
 from voicewell.front_desk.groups import Group, GroupId, VoiceInGroup
 from voicewell.front_desk.sessions import AllRoomsBusy, OnItsWay, Ready, SessionOver, StartFailed, YourSession
 from voicewell.shared.desk_link import GuestKey, HostKey, PageKey, VoiceId
+from voicewell.shared.money import Money
+from voicewell.shared.names import MadeName
 
 KEY_BYTES = 32
 _LOOKS_LIKE_A_KEY = re.compile(r"(?:[A-Za-z\d+/]{4})*(?:[A-Za-z\d+/]{2}==|[A-Za-z\d+/]{3}=)?", re.ASCII)
@@ -44,7 +46,7 @@ class SignOut:
 class Member:
     group: GroupId
     account: AccountId
-    name: str
+    name: MadeName
     you: bool
 
 
@@ -54,9 +56,9 @@ class AccountShown:
     groups: tuple[Group, ...]
     members: tuple[Member, ...]
     voices: tuple[VoiceInGroup, ...]
-    credits: str
-    refundable: str | None
-    refunded: str | None
+    credits: Money
+    refundable: Money | None
+    refunded: Money | None
     receipts: tuple[Receipt, ...]
     buy_offers: tuple[BuyOffer, ...]
     buy_terms: str

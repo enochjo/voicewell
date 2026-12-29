@@ -4,7 +4,8 @@ from datetime import datetime
 
 from voicewell.front_desk.credits.costs import BILLED_UNIT, PRICES, Figures, SessionCost, whole_cents
 from voicewell.shared.desk_link import HAIKU, HaikuUse
-from voicewell.shared.money import dollars, dollars_of
+from voicewell.shared.money import Money, dollars, dollars_of
+from voicewell.shared.names import MadeName
 from voicewell.shared.wire import read_any_version
 
 _IS_CLOSED = "a Tab that is closed is charged no more"
@@ -12,7 +13,7 @@ _IS_CLOSED = "a Tab that is closed is charged no more"
 
 @dataclass(frozen=True)
 class OpenTab:
-    group: str
+    group: MadeName
     credits_before: int
     haiku: HaikuUse
     out_of_credits: bool
@@ -20,24 +21,24 @@ class OpenTab:
 
 @dataclass(frozen=True)
 class Receipt:
-    group: str
+    group: MadeName
     started_at: datetime
     ended_at: datetime
     graphics_card: str
-    hourly_price: str
+    hourly_price: Money
     start_up_minutes: int
-    start_up_cost: str
+    start_up_cost: Money
     session_minutes: int
-    session_cost: str
+    session_cost: Money
     translator: str
     input_tokens: int
-    input_price: str
+    input_price: Money
     output_tokens: int
-    output_price: str
-    translation_cost: str
-    total: str
-    credits_before: str
-    credits_after: str
+    output_price: Money
+    translation_cost: Money
+    total: Money
+    credits_before: Money
+    credits_after: Money
     out_of_credits: bool
 
 
@@ -65,7 +66,7 @@ class NothingRented:
 type TabHappening = ChargedSoFar | ChargedInAll | NothingRented
 
 
-def begun(group: str, credits_before: int) -> OpenTab:
+def begun(group: MadeName, credits_before: int) -> OpenTab:
     return OpenTab(group, credits_before, HaikuUse(HAIKU, 0, 0), out_of_credits=False)
 
 

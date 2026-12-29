@@ -11,111 +11,117 @@
   "linter": {
     "rules": {
       "preset": "all",
-      "complexity": {
-        "noExcessiveCognitiveComplexity": {
-          "level": "error",
-          "options": {
-            "maxAllowedComplexity": 10
-          }
-        },
-        "useMaxParams": {
-          "level": "error",
-          "options": {
-            "max": 3
-          }
-        },
-        "noExcessiveLinesPerFunction": {
-          "level": "error",
-          "options": {
-            "maxLines": 60,
-            "skipBlankLines": true
-          }
-        }
-      },
-      "style": {
-        "noRestrictedImports": {
-          "level": "error",
-          "options": {
-            "paths": {
-              "vitest": {
-                "importNames": ["vi"],
-                "message": "Hand in the port's one fake"
-              },
-              "@phosphor-icons/react": "Take icons from phone_page/page/src/parts/icons.tsx, which keeps the one set in its Light weight"
-            }
-          }
-        },
-        "noTernary": "off",
-        "useNamingConvention": "off",
-        "noInlineStyles": "off",
-        "useConsistentTestIt": "off",
-        "useExportsLast": "off",
-        "noJsxLiterals": "off",
-        "noHexColors": "off",
-        "useDefaultSwitchClause": "off",
-        "noReactNativeLiteralColors": "off",
-        "useGlobalThis": "off",
-        "useUnicodeRegex": "off",
-        "useComponentExportOnlyModules": "off",
-        "noIncrementDecrement": "off",
-        "useNamedCaptureGroup": "off",
-        "useDestructuring": "off",
-        "noDefaultExport": "off",
-        "noProcessEnv": "off",
-        "useDomQuerySelector": "off",
-        "noMagicNumbers": "off",
-        "noRestrictedGlobals": "off",
-        "noExcessiveLinesPerFile": {
-          "level": "error",
-          "options": {
-            "maxLines": 400
-          }
-        },
-        "useThisInClassMethods": "off",
-        "noExcessiveClassesPerFile": "off"
-      },
-      "suspicious": {
-        "noImportCycles": {
-          "level": "error",
-          "options": {
-            "ignoreTypes": false
-          }
-        },
-        "noReactSpecificProps": "off",
-        "useBaseline": "off",
-        "noConsole": "off",
-        "useGuardForIn": "off",
-        "noLeakedRender": "off"
-      },
-      "nursery": {
-        "noBaseToString": "error",
-        "noFloatingPromises": "error",
-        "noMisusedPromises": "error",
-        "useAwaitThenable": "error",
-        "useExhaustiveSwitchCases": "error",
-        "usePromiseRejectErrors": "error",
-        "noUnsafeTypeAssertion": "error",
-        "noNestedTemplateLiterals": "error",
-        "noNegatedArrayPredicate": "error"
-      },
-      "correctness": {
-        "noSolidDestructuredProps": "off",
-        "useQwikValidLexicalScope": "off",
-        "noReactNativeRawText": "off",
-        "noProcessGlobal": "off",
-        "noNodejsModules": "off",
-        "useImportExtensions": "off",
-        "noUnresolvedImports": "off"
-      },
-      "performance": {
-        "noJsxPropsBind": "off",
-        "useSolidForComponent": "off",
-        "useTopLevelRegex": "off",
-        "noBarrelFile": "off"
-      }
+      "a11y": "error",
+      "complexity": "error",
+      "correctness": "error",
+      "performance": "error",
+      "security": "error",
+      "style": "error",
+      "suspicious": "error"
     }
   },
   "overrides": [
+    {
+      "includes": ["**"],
+      "linter": {
+        "rules": {
+          "complexity": {
+            "noExcessiveCognitiveComplexity": {
+              "level": "error",
+              "options": {
+                "maxAllowedComplexity": 10
+              }
+            },
+            "useMaxParams": {
+              "level": "error",
+              "options": {
+                "max": 3
+              }
+            },
+            "noExcessiveLinesPerFunction": {
+              "level": "error",
+              "options": {
+                "maxLines": 60,
+                "skipBlankLines": true
+              }
+            }
+          },
+          "correctness": {
+            "noSolidDestructuredProps": "off",
+            "useQwikValidLexicalScope": "off",
+            "noReactNativeRawText": "off",
+            "noProcessGlobal": "off",
+            "noNodejsModules": "off",
+            "useImportExtensions": "off",
+            "noUnresolvedImports": "off"
+          },
+          "nursery": {
+            "noBaseToString": "error",
+            "noFloatingPromises": "error",
+            "noMisusedPromises": "error",
+            "useAwaitThenable": "error",
+            "useExhaustiveSwitchCases": "error",
+            "usePromiseRejectErrors": "error",
+            "noUnsafeTypeAssertion": "error",
+            "noNestedTemplateLiterals": "error",
+            "noNegatedArrayPredicate": "error"
+          },
+          "performance": {
+            "noJsxPropsBind": "off",
+            "useSolidForComponent": "off",
+            "useTopLevelRegex": "off"
+          },
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "paths": {
+                  "vitest": {
+                    "importNames": ["vi"],
+                    "message": "Hand in the port's one fake"
+                  },
+                  "@phosphor-icons/react": "Take icons from phone_page/page/src/parts/icons.tsx, which keeps the one set in its Light weight"
+                }
+              }
+            },
+            "noTernary": "off",
+            "useNamingConvention": "off",
+            "noInlineStyles": "off",
+            "useConsistentTestIt": "off",
+            "useExportsLast": "off",
+            "noJsxLiterals": "off",
+            "noHexColors": "off",
+            "useDefaultSwitchClause": "off",
+            "useGlobalThis": "off",
+            "useUnicodeRegex": "off",
+            "useComponentExportOnlyModules": "off",
+            "useNamedCaptureGroup": "off",
+            "noDefaultExport": "off",
+            "noProcessEnv": "off",
+            "noMagicNumbers": "off",
+            "noRestrictedGlobals": "off",
+            "noExcessiveLinesPerFile": {
+              "level": "error",
+              "options": {
+                "maxLines": 400
+              }
+            },
+            "useThisInClassMethods": "off",
+            "noExcessiveClassesPerFile": "off"
+          },
+          "suspicious": {
+            "noImportCycles": {
+              "level": "error",
+              "options": {
+                "ignoreTypes": false
+              }
+            },
+            "noReactSpecificProps": "off",
+            "useBaseline": "off"
+          }
+        }
+      }
+    },
     {
       "includes": [
         "**/phone_page/page/src/**",
@@ -164,7 +170,8 @@
                   "prompt": "Reach the browser through world/world.ts",
                   "window": "Reach the browser through world/world.ts",
                   "self": "Reach the browser through world/world.ts",
-                  "globalThis": "Reach the browser through world/world.ts"
+                  "globalThis": "Reach the browser through world/world.ts",
+                  "console": "Nobody using Voicewell reads this. Tell core/ what happened by a happening, and let a view show it. Throw what is a bug"
                 }
               }
             }
@@ -180,12 +187,11 @@
             "noMagicNumbers": "error"
           }
         }
-      },
-      "plugins": ["./lint/plugins/edge_to_edge.grit"]
+      }
     },
     {
       "includes": ["**/phone_page/page/src/**", "!**/phone_page/page/src/world/visible_height.ts"],
-      "plugins": ["./lint/plugins/sizes.grit"]
+      "plugins": ["./lint/sizes.grit"]
     },
     {
       "includes": ["**/phone_page/page/src/parts/icons.tsx"],
@@ -203,6 +209,39 @@
                 }
               }
             }
+          }
+        }
+      }
+    },
+    {
+      "includes": ["**/lint/**"],
+      "linter": {
+        "rules": {
+          "security": {
+            "noSecrets": "off"
+          },
+          "suspicious": {
+            "noBitwiseOperators": "off"
+          }
+        }
+      }
+    },
+    {
+      "includes": ["**/phone_page/*.test.ts"],
+      "linter": {
+        "rules": {
+          "security": {
+            "noSecrets": "off"
+          }
+        }
+      }
+    },
+    {
+      "includes": ["**/scripts/running_tests/**", "**/faked_voicewell/things.js"],
+      "linter": {
+        "rules": {
+          "suspicious": {
+            "noConsole": "off"
           }
         }
       }

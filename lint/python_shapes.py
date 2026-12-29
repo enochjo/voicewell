@@ -1,9 +1,12 @@
 import ast
 import itertools
+import json
 import re
 import unicodedata
 from collections.abc import Collection, Iterator, Mapping
 from pathlib import PurePath
+
+from lint.files import TOP
 
 _CONSTANT = re.compile(r"[A-Z][A-Z\d_]*")
 _MODULE_IN_A_SCRIPT = re.compile(r"\b(?:from|import)\s+([\w.]+)|\b(\w+(?:\.\w+)+)")
@@ -17,14 +20,8 @@ _FAKED = PurePath("src/voicewell/faked_voicewell")
 _READS_SAVED = "read_any_version"
 _FEWEST_LISTED = 3
 _WORD_OF_A_NAME = re.compile(r"[a-z]+|[A-Z][a-z]*")
-_DOES_ANYTHING = frozenset({"do", "execute", "handle", "handler", "helper", "manage", "manager", "perform", "process"})
-_SAYS_NOTHING = frozenset(
-    {
-        *("content", "data", "do", "execute", "handle", "handler", "helper", "info", "item", "items", "manage"),
-        *("manager", "object", "perform", "process", "processor", "result", "results", "stuff", "temp", "thing"),
-        *("things", "tmp", "update", "util", "utils", "value", "values", "wrapper"),
-    }
-)
+_VAGUE = json.loads((TOP / "lint/vague_names.json").read_text())
+_DOES_ANYTHING, _SAYS_NOTHING = frozenset(_VAGUE["does_anything"]), frozenset(_VAGUE["says_nothing"])
 _FUNCTIONS = (ast.FunctionDef, ast.AsyncFunctionDef)
 
 

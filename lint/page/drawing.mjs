@@ -16,6 +16,7 @@ import {
   isVariableDeclarationList,
 } from "typescript/unstable/ast/is";
 import { TypeFlags } from "typescript/unstable/sync";
+import { excepted } from "./excepted.mjs";
 import { around, bare, isEqualTo, isFunction, isInAType, isMember, memberOf, namesOf, wordsIn } from "./reading.mjs";
 
 const WEIGHS = new Set([
@@ -25,14 +26,14 @@ const WEIGHS = new Set([
 ]);
 const RUNS_AT_ONCE = new Set(["filter", "flatMap", "forEach", "map"]);
 const GOES_THROUGH = new Set(["entries", "flatMap", "map", "values"]);
-const GIVES_MORE = {
+const GIVES_MORE = excepted("GIVES_MORE of lint/page/drawing.mjs", {
   useEachKeptUntilGone: "a problem put right is drawn until it has faded",
   useKeptUntilGone: "what is leaving is drawn until its motion ends",
   useLastShown: "what is leaving keeps what it last said",
   useNewSessionMotions: "a session's parts share what moves them, which measures them",
   useSessionMotions: "a session's parts share what moves them, which measures them",
   useShownAhead: "the loading bar is drawn where its next step takes it",
-};
+});
 
 const DEEPEST = 6;
 
@@ -184,7 +185,7 @@ function givesAFact(node, page) {
   }
   const callee = bare(node.expression);
   const isAHook = isIdentifier(callee) && /\/hooks\/(?!looks\.ts$)/.test(page.sourceOf(callee) ?? "");
-  return isAHook && !Object.hasOwn(GIVES_MORE, callee.text) && !onlyMoves(page.typeOf(node), page);
+  return isAHook && !onlyMoves(page.typeOf(node), page) && !GIVES_MORE.lets(callee.text);
 }
 
 const isWornElsewhere = (node, page) =>

@@ -116,6 +116,9 @@ export function phoneConnections(happened: Hears): PhoneConnections {
         whileHeld(connection, opening, (failure: unknown) => {
           letGo(connection);
           happened({ kind: "recorder_failed", why: failure instanceof MicNotAllowed ? "not_allowed" : "failed" });
+          if (!(failure instanceof RecorderFailed)) {
+            unlessRefused(failure);
+          }
         }),
       );
     },
@@ -164,7 +167,9 @@ function stopped(mic: MediaStream): void {
   }
 }
 
-class MicNotAllowed extends Error {}
+class RecorderFailed extends Error {}
+
+class MicNotAllowed extends RecorderFailed {}
 
 function micOpened(ask: MediaTrackConstraints): Promise<MediaStream> {
   return navigator.mediaDevices.getUserMedia({ audio: ask }).catch((refused: unknown) => {
@@ -194,7 +199,7 @@ async function openRecorder(
   const unlessLetGo = <Opened>(opening: Promise<Opened>) =>
     new Promise<Opened>((opened, failed) => {
       opening.then(opened, failed);
-      signal.addEventListener("abort", failed);
+      signal.addEventListener("abort", () => failed(new RecorderFailed("The recorder was let go of")));
     });
   const stopWaiting = clock.after(ANSWERED_WITHIN_SECONDS, () => lettingGo.abort());
   try {
@@ -206,7 +211,9 @@ async function openRecorder(
     await unlessLetGo(
       new Promise<void>((started, failed) => {
         running.then(started, failed);
-        clock.after(AUDIO_STARTS_WITHIN_SECONDS, () => failed(new Error("The phone didn't start the page's audio")));
+        clock.after(AUDIO_STARTS_WITHIN_SECONDS, () =>
+          failed(new RecorderFailed("The phone didn't start the page's audio")),
+        );
       }),
     );
     const connecting = new WebSocket(address);
@@ -214,7 +221,7 @@ async function openRecorder(
     await unlessLetGo(
       new Promise((opened, failed) => {
         connecting.addEventListener("open", opened);
-        connecting.addEventListener("error", failed);
+        connecting.addEventListener("error", () => failed(new RecorderFailed("The session wasn't reached")));
       }),
     );
     return { mic, audio, recorder, socket };

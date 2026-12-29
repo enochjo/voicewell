@@ -21,6 +21,7 @@ import {
   isShorthandPropertyAssignment,
   isVariableDeclaration,
 } from "typescript/unstable/ast/is";
+import { excepted } from "./excepted.mjs";
 import {
   around,
   bare,
@@ -35,17 +36,17 @@ import {
 } from "./reading.mjs";
 
 const TAPPED_ON = { button: "onClick", form: "onSubmit" };
-const REPORTS_A_TOUCH = {
+const REPORTS_A_TOUCH = excepted("REPORTS_A_TOUCH of lint/page/reports.mjs", {
   "session/hooks/tapped.ts": "the words of a bubble are tapped, but not by a finger that is choosing text",
   "session/hooks/pull.ts": "a finger that pulls the Menu is followed until it lifts, past every element",
   "session/pull.ts": "it is what follows that finger",
-};
+});
 const TOUCHES = { useTapped: "session/conversation.tsx", usePull: "session/menu.tsx" };
-const HANDED_IN = {
+const HANDED_IN = excepted("HANDED_IN of lint/page/reports.mjs", {
   now: "the page is told the time, as core/ has no clock",
   newKey: "chance is handed in, as core/ has none",
   typedIn: "what somebody typed stands in the field until it is told",
-};
+});
 const JOINS = new Set([SyntaxKind.AmpersandAmpersandToken, SyntaxKind.BarBarToken, SyntaxKind.QuestionQuestionToken]);
 const DEEPEST = 3;
 
@@ -98,7 +99,7 @@ const calledName = (call) => {
 const isATouch = (call, page) =>
   isCallExpression(call) &&
   TOUCHES[calledName(call)] === page.path &&
-  Object.hasOwn(REPORTS_A_TOUCH, page.sourceOf(bare(call.expression)) ?? "");
+  REPORTS_A_TOUCH.names(page.sourceOf(bare(call.expression)) ?? "");
 
 const isOurTag = (attribute) => /^[A-Z]/.test(attribute.parent.parent.tagName.text ?? "");
 
@@ -224,7 +225,7 @@ function isPlain(node, page) {
     return isSettledBefore(value, page);
   }
   return isCallExpression(value)
-    ? Object.hasOwn(HANDED_IN, calledName(value)) || page.sourceOf(rootOfCall(value))?.startsWith("core/") === true
+    ? HANDED_IN.lets(calledName(value)) || page.sourceOf(rootOfCall(value))?.startsWith("core/") === true
     : [SyntaxKind.TrueKeyword, SyntaxKind.FalseKeyword, SyntaxKind.NullKeyword].includes(value.kind);
 }
 
@@ -285,9 +286,7 @@ function isHeardOtherwise(node, page) {
   );
 }
 
-const onlyMoves = (page) =>
-  (page.isAHook || page.isIn("look/") || !page.file.fileName.endsWith(".tsx")) &&
-  !Object.hasOwn(REPORTS_A_TOUCH, page.path);
+const onlyMoves = (page) => page.isAHook || page.isIn("look/") || !page.file.fileName.endsWith(".tsx");
 
 export const reports = [
   {
@@ -295,7 +294,7 @@ export const reports = [
     says: "This reports something when nobody has tapped, as the page is drawn, moves or waits, so drawing could change what is drawn. A function that reports goes only on a button's onClick or a form's onSubmit, or to a component that says it gives Told, and gives back what it told. What the page itself learns, world/ tells core/",
     finds: (node, page) =>
       isLooked(page) &&
-      !Object.hasOwn(REPORTS_A_TOUCH, page.path) &&
+      !REPORTS_A_TOUCH.names(page.path) &&
       !onlyMoves(page) &&
       (isDropped(node, page) || strays(node, page)),
   },
@@ -306,7 +305,8 @@ export const reports = [
       isLooked(page) &&
       onlyMoves(page) &&
       isIdentifier(node) &&
-      (page.symbolOf(node)?.name === "Told" || isTeller(page.typeOf(node), page) || isTold(page.typeOf(node), page)),
+      (page.symbolOf(node)?.name === "Told" || isTeller(page.typeOf(node), page) || isTold(page.typeOf(node), page)) &&
+      !REPORTS_A_TOUCH.lets(page.path),
   },
   {
     id: "views.heard",
@@ -317,8 +317,6 @@ export const reports = [
     id: "views.chooses",
     says: "A tap is told to core/ and nothing else is done here, or chosen, as only core/ settles what follows. Write () => happened({ ... }) alone, with its kind and each of its fields as core/ gave them",
     finds: (node, page) =>
-      isLooked(page) &&
-      !Object.hasOwn(REPORTS_A_TOUCH, page.path) &&
-      (doesMoreThanTell(node, page) || isWorkedOut(node, page)),
+      isLooked(page) && (doesMoreThanTell(node, page) || isWorkedOut(node, page)) && !REPORTS_A_TOUCH.names(page.path),
   },
 ];

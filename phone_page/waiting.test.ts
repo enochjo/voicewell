@@ -176,10 +176,12 @@ describe("How far a start has got", () => {
     const quicker = progressed(slower, settingUpFor("setting_up", { expected: 90, elapsed: 2 }), 62).page;
     const sentIn = progressed(quicker, hostsWayIn, 64).page;
 
-    expect(filledOn(tapped, 60)).toBeCloseTo(1 / 3);
-    expect(filledOn(slower, 60)).toBeCloseTo(1 / 3);
-    expect(filledOn(quicker, 62)).toBeGreaterThan(filledOn(slower, 62));
-    expect(filledOn(sentIn, 64)).toBeGreaterThanOrEqual(filledOn(quicker, 64));
+    expect(filledOn(tapped, 60)).toBeCloseTo(0.3333);
+    expect(filledOn(slower, 60)).toBeCloseTo(0.3333);
+    expect(filledOn(slower, 62)).toBeCloseTo(0.3367);
+    expect(filledOn(quicker, 62)).toBeCloseTo(0.9757);
+    expect(filledOn(quicker, 64)).toBeCloseTo(0.976);
+    expect(filledOn(sentIn, 64)).toBeCloseTo(0.976);
   });
 });
 

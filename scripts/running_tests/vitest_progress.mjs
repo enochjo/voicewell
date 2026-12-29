@@ -16,7 +16,7 @@ export default class Progress {
     if (state === "skipped") {
       return;
     }
-    this[state]++;
+    this[state] += 1;
     const name = `${test.module.relativeModuleId} > ${test.fullName}`;
     this.#told(name, state, errors);
     if (state === "failed") {

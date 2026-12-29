@@ -9,6 +9,7 @@ from voicewell.front_desk.website.asks import KEY_BYTES, Ask
 from voicewell.session.messages import AUDIO_PATH, TEXT_PATH, FromPhone, LanguageChosen, TappedToRecord, ToPhone
 from voicewell.shared.desk_link import PageKey
 from voicewell.shared.languages import LANGUAGES, READABLE
+from voicewell.shared.names import MadeName
 from voicewell.shared.wire import kind_of, typescript
 
 _WIRE = ROOT / "phone_page/page/src/wire"
@@ -37,7 +38,7 @@ if __name__ == "__main__":
                 module="voicewell.front_desk",
             ),
             _WIRE / "session_messages.ts": typescript_file(
-                typescript(session, [FromPhone, TappedToRecord], told_in={"./front_desk_asks": [PageKey]}),
+                typescript(session, [FromPhone, TappedToRecord], told_in={"./front_desk_asks": [PageKey, MadeName]}),
                 module="voicewell.session.messages",
             ),
         }

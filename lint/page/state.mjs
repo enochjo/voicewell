@@ -26,6 +26,7 @@ import {
   isVariableDeclarationList,
 } from "typescript/unstable/ast/is";
 import { TypeFlags } from "typescript/unstable/sync";
+import { excepted } from "./excepted.mjs";
 import {
   around,
   bare,
@@ -44,11 +45,11 @@ const REACT = new Set([
   ...["Children", "Fragment", "memo", "useCallback", "useEffect", "useEffectEvent", "useId", "useLayoutEffect"],
   "useRef",
 ]);
-const CONTEXTS = {
+const CONTEXTS = excepted("CONTEXTS of lint/page/state.mjs", {
   "world/page_given.ts": "it hands the whole page the one page page.tsx holds",
   "session/hooks/session_motions.ts": "it hands a session's parts the motions they share",
-};
-const KEPT_FOR_MOTION = {
+});
+const KEPT_FOR_MOTION = excepted("KEPT_FOR_MOTION of lint/page/state.mjs", {
   "look/hooks/came_in.ts first": "how a part arrives is settled as it is first drawn",
   "look/hooks/changed.ts isHeld": "a look moves on from where a finger holds it",
   "look/hooks/kept.ts kept": "what is leaving is drawn until its motion ends",
@@ -62,15 +63,15 @@ const KEPT_FOR_MOTION = {
   "session/hooks/lifted.ts now": "the Menu has its shadow while a finger or a motion holds it",
   "session/hooks/pull.ts now": "a finger's pull outlasts each drawing",
   "session/hooks/shown_ahead.ts steps": "the loading bar starts empty, then moves a step at a time",
-};
+});
 const DRAWS_AGAIN = new Set([
   ...["look/hooks/kept.ts useKeptUntilGone", "session/hooks/each_kept.ts useEachKeptUntilGone"],
   ...["session/hooks/shown_ahead.ts useShownAhead", "session/hooks/lifted.ts useLifted"],
 ]);
-const STARTS_THE_PAGE = {
+const STARTS_THE_PAGE = excepted("STARTS_THE_PAGE of lint/page/state.mjs", {
   "page.tsx": "the browser runs it to open the page",
   "world/recorder_worklet.ts": "the browser runs it to begin the mic's worklet, in a world of its own",
-};
+});
 const HOLDERS = new Set(["Array", "Map", "Set", "WeakMap", "WeakSet", "WeakRef", "Object"]);
 const UNCHANGING = new Set(["Symbol", "createContext", "memo"]);
 const CHANGES = new Set([
@@ -101,7 +102,7 @@ const isAnElementOrAMotion = (type, page) =>
   page.partsOf(type).every((part) => isNothing(part) || page.has(part, "tagName") || onlyActs(part, page));
 
 const isKeptForMotion = ({ parent }, page) =>
-  isVariableDeclaration(parent) && Object.hasOwn(KEPT_FOR_MOTION, `${page.path} ${page.text(parent.name)}`);
+  isVariableDeclaration(parent) && KEPT_FOR_MOTION.lets(`${page.path} ${page.text(parent.name)}`);
 
 function refHeld(call, page) {
   const [held] = page.fieldsOf(page.typeOf(call)).filter(([{ name }]) => name === "current");
@@ -198,7 +199,7 @@ export const state = [
         return false;
       }
       const name = (node.propertyName ?? node.name).text;
-      return !(REACT.has(name) || (/^(?:create|use)Context$/.test(name) && Object.hasOwn(CONTEXTS, path)));
+      return !(REACT.has(name) || (/^(?:create|use)Context$/.test(name) && CONTEXTS.lets(path)));
     },
   },
   {
@@ -275,8 +276,7 @@ export const state = [
   {
     id: "state.starts",
     says: "This runs once as the file loads, and what it leaves behind has no owner. Do it in a function that page.tsx starts",
-    finds: (node, page) =>
-      isExpressionStatement(node) && isSourceFile(node.parent) && !Object.hasOwn(STARTS_THE_PAGE, page.path),
+    finds: (node, page) => isExpressionStatement(node) && isSourceFile(node.parent) && !STARTS_THE_PAGE.lets(page.path),
   },
   {
     id: "state.class",

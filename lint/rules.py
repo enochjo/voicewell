@@ -38,10 +38,6 @@ _ACCEPTED: Mapping[tuple[str, str], str] = {
         "lint/biome-settings.json",
         '"overrides": [',
     ): "each rule there bends for the one file that does the job, or is for one page alone",
-    (
-        "lint/stylelint.json",
-        '"overrides": [',
-    ): "only tokens.css may write a raw value, and only the Phone page is held edge to edge",
 }
 _WORDS: Mapping[str, str] = {"Runpod": "RunPod"}
 _MISNAMED = re.compile(rf"(?<![a-z])({'|'.join(_WORDS)})(?![a-z])")

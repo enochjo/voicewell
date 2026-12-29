@@ -23,8 +23,8 @@ export function ReceiptPaper({ receipt: shown }: { readonly receipt: ReceiptShow
       <Line kind="figure" of={shown.session} is={shown.session_cost} />
       <Rule />
       <Line kind="head" of="Translation" is={shown.translator} />
-      <Line kind="figure" of={`${shown.tokensIn} tokens in`} is={`${shown.input_price}/million`} />
-      <Line kind="figure" of={`${shown.tokensOut} tokens out`} is={`${shown.output_price}/million`} />
+      <Line kind="figure" of={shown.saidIn} is={shown.perMillionIn} />
+      <Line kind="figure" of={shown.saidOut} is={shown.perMillionOut} />
       <Line kind="figure" of="Cost" is={shown.translation_cost} />
       <Rule />
       <Line kind="total" of="Total" is={shown.total} />
@@ -41,7 +41,7 @@ export function ReceiptInShort({ receipt: shown }: { readonly receipt: ReceiptSh
   return (
     <div className="receipt-short">
       <div>
-        <Line kind="head" of={shown.graphics_card} is={`${shown.hourly_price}/hour`} />
+        <Line kind="head" of={shown.graphics_card} is={shown.perHour} />
         <Line kind="figure" of={shown.startUp} is={shown.start_up_cost} />
         <Line kind="figure" of={shown.session} is={shown.session_cost} />
       </div>
@@ -54,6 +54,8 @@ export function ReceiptInShort({ receipt: shown }: { readonly receipt: ReceiptSh
   );
 }
 
+const LOOKS_AS = { figure: null, head: "head", total: "total" } as const;
+
 function Line({
   kind,
   of,
@@ -64,7 +66,7 @@ function Line({
   readonly is: ReactNode;
 }) {
   return (
-    <p className={worn("receipt-line", kind)}>
+    <p className={worn("receipt-line", LOOKS_AS[kind])}>
       <span>{of}</span> <span>{is}</span>
     </p>
   );

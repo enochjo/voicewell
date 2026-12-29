@@ -25,7 +25,7 @@ interface PerhapsLate<Each extends State, Leads extends LeadsOf<Each>, Told exte
   readonly elsewhere: Elsewhere<Each, Told>;
 }
 
-type Handler<Each extends State, Leads extends LeadsOf<Each>, Told extends readonly unknown[]> =
+type OnlyThereOrLate<Each extends State, Leads extends LeadsOf<Each>, Told extends readonly unknown[]> =
   | OnlyThere<Each, Leads, Told>
   | PerhapsLate<Each, Leads, Told>;
 
@@ -42,11 +42,11 @@ type HandlerOf<
   Each extends State,
   Leads extends LeadsOf<Each>,
   Told extends readonly unknown[],
-> = Kind extends MayComeLate ? Handler<Each, Leads, Told> : OnlyThere<Each, Leads, Told>;
+> = Kind extends MayComeLate ? OnlyThereOrLate<Each, Leads, Told> : OnlyThere<Each, Leads, Told>;
 
 export type AtPlaces<Told extends readonly unknown[]> = HandledAt<Place, PlaceLeadsTo, Told>;
 
-export type PlaceHandler<Told extends readonly unknown[]> = Handler<Place, PlaceLeadsTo, Told>;
+export type PlaceHandler<Told extends readonly unknown[]> = OnlyThereOrLate<Place, PlaceLeadsTo, Told>;
 
 export type Handlers<Each extends State> = {
   readonly [Kind in keyof ByKind<Each>]: HandlerOf<
@@ -61,7 +61,7 @@ export type PlaceAnswers<Name extends AskName> = {
   readonly [Each in Name]: PlaceHandler<readonly [answer: AnswerTo<Each> | null, to: Replied<Each>]>;
 };
 
-export type SignInHandler<Told extends readonly unknown[]> = Handler<SignInState, SignInLeadsTo, Told>;
+export type SignInHandler<Told extends readonly unknown[]> = OnlyThereOrLate<SignInState, SignInLeadsTo, Told>;
 
 export type SignInTapped<Told extends readonly unknown[]> = OnlyThere<SignInState, SignInLeadsTo, Told>;
 
@@ -97,7 +97,7 @@ export const { onlyHappensAt: onlyHappensWhile, mayComeLate: mayComeLateWhile } 
 >();
 
 export function stepOf<Each extends StateOf<State>, Leads extends LeadsOf<Each>, Told extends readonly unknown[]>(
-  { at, elsewhere }: Handler<Each, Leads, Told>,
+  { at, elsewhere }: OnlyThereOrLate<Each, Leads, Told>,
   state: Each,
   ...told: Told
 ): StepTo<Each> {

@@ -9,151 +9,136 @@ import {
   isVariableDeclaration,
 } from "typescript/unstable/ast/is";
 import { TypeFlags } from "typescript/unstable/sync";
+import { excepted } from "./excepted.mjs";
 import { isOfAState } from "./fields.mjs";
 import { isAtTheTop, isFunction } from "./reading.mjs";
 
-const APART = {
+const APART = excepted("APART of lint/page/records.mjs", {
   "core/kept.ts Kept": {
-    fields: ["signIn", "key", "lastStart"],
+    names: ["signIn", "key", "lastStart"],
     why: "a phone keeps who signed in, the session it is in and how the last one began, each on its own",
   },
   "core/conversation.ts BubbleShown": {
-    fields: ["voice", "original"],
+    names: ["voice", "original"],
     why: "words may be shown in translation, or not, whoever is thought to have said them",
   },
   "core/conversation.ts NamingShown": {
-    fields: ["name", "remember"],
+    names: ["name", "remember"],
     why: "a Voice may have a name already, and be remembered from now on or not",
   },
   "core/conversation.ts VoiceShown": {
-    fields: ["named", "corrected"],
+    names: ["named", "corrected"],
     why: "a Bubble can go to another Voice whether or not anyone has named it",
   },
   "core/joining.ts InvitedShown": {
-    fields: ["choosing", "ready"],
+    names: ["choosing", "ready"],
     why: "a language can be chosen again once one has been",
   },
   "core/membership.ts MembershipShown": {
-    fields: ["note", "button"],
+    names: ["note", "button"],
     why: "a note says how the last ask went, whether or not there is anything left to tap",
   },
   "core/menu.ts MenuShown": {
-    fields: ["out", "open"],
+    names: ["out", "open"],
     why: "a row stays open while the Menu is in",
   },
   "core/session.ts SessionShown": {
-    fields: ["naming", "menuOut", "conversation", "underWay"],
+    names: ["naming", "menuOut", "conversation", "underWay"],
     why: "the Menu or a card may lie over a session that has said nothing yet, goes on or has ended",
   },
   "core/session.ts UnderWayShown": {
-    fields: ["waits", "problems"],
+    names: ["waits", "problems"],
     why: "Credits can run low while the Start-up still waits for whoever joined",
   },
   "core/joining.ts OpenedWith": {
-    fields: ["speaks", "key"],
+    names: ["speaks", "key"],
     why: "a phone can know its language whether or not it was in a session",
   },
   "core/start.ts PanelsShown": {
-    fields: ["groups", "new_group", "members", "languages", "account"],
+    names: ["groups", "new_group", "members", "languages", "account"],
     why: "each panel is drawn by its own part, and whichIsOpen makes this from the one that is open",
   },
   "core/start.ts OpenShown": {
-    fields: ["panel", "row", "member"],
+    names: ["panel", "row", "member"],
     why: "each row stays open in its panel while the panel is shut",
   },
   "core/start.ts StartShown": {
-    fields: ["group", "problem"],
+    names: ["group", "problem"],
     why: "something can be in the way of a start whether or not the Group is known",
   },
   "core/start.ts groupsShown": {
-    fields: ["chosen", "making"],
+    names: ["chosen", "making"],
     why: "another Group can be made while one is chosen",
   },
   "core/start_up.ts FillingShown": {
-    fields: ["cancellable", "micAsks"],
+    names: ["cancellable", "micAsks"],
     why: "only the Host may cancel, and whoever waits is asked for the mic but once",
   },
   "core/start.ts SignInNoted": {
-    fields: ["isSignedIn", "group"],
+    names: ["isSignedIn", "group"],
     why: "a phone knows its last Group whether or not anyone is signed in",
   },
   "core/whole_page.ts OpenNow": {
-    fields: ["onAccount", "onRefund", "onCredits", "onGroups"],
+    names: ["onAccount", "onRefund", "onCredits", "onGroups"],
     why: "openOn makes this from the one place that is open, to be compared with the next",
   },
   "core/whole_page.ts noted": {
-    fields: ["isSignedIn", "group", "onAccount", "onRefund", "onCredits", "onGroups", "isAllOver"],
+    names: ["isSignedIn", "group", "onAccount", "onRefund", "onCredits", "onGroups", "isAllOver"],
     why: "it notes a few plain facts of the page before a step, as the page itself can't be put back",
   },
   "look/hooks/sent.ts Stands": {
-    fields: ["part", "cuts"],
+    names: ["part", "cuts"],
     why: "an element is null until it is drawn, and only some cut off what sticks out",
   },
   "session/hooks/words.ts DrawnWith": {
-    fields: ["unfinished", "translated"],
+    names: ["unfinished", "translated"],
     why: "words can be on their way still, whether or not they are in translation",
   },
   "parts/hooks/uncovered.ts Folding": {
-    fields: ["open", "foldedAway"],
+    names: ["open", "foldedAway"],
     why: "whoever draws what is under a row may ask to hear that it has folded, open or not",
   },
   "parts/under.tsx Under": {
-    fields: ["open", "foldedAway"],
+    names: ["open", "foldedAway"],
     why: "whoever draws what is under a row may ask to hear that it has folded, open or not",
   },
-  "session/conversation.tsx Said": {
-    fields: ["opensRun", "justSaid"],
-    why: "words come in as others stop talking, or go on",
-  },
   "session/hooks/following.ts useFollowing": {
-    fields: ["conversing", "held"],
+    names: ["conversing", "held"],
     why: "something can lie over the page before or after anyone has spoken",
   },
   "session/hooks/pull.ts Pulled": {
-    fields: ["able", "out"],
+    names: ["able", "out"],
     why: "the Menu can't be pulled while a Voice is named over it, in or out",
   },
   "session/hooks/words.ts Says": {
-    fields: ["unfinished", "turnsOver", "moves"],
-    why: "words can be half said, take the place of those heard, and come before anyone looks, in any mix",
-  },
-  "session/hooks/words.ts useWords": {
-    fields: ["unfinished", "moves", "translated"],
+    names: ["unfinished", "turnsOver", "moves"],
     why: "words can be half said, take the place of those heard, and come before anyone looks, in any mix",
   },
   "session/menu.tsx MenuTab": {
-    fields: ["out", "micOn", "pointsBack"],
+    names: ["out", "micOn"],
     why: "the mic is on or off wherever the Menu stands, and the arrow turns as a finger passes halfway",
   },
   "session/naming_card.tsx NamingCard": {
-    fields: ["open", "name", "remember"],
+    names: ["open", "name", "remember"],
     why: "the card fades out with what stood on it",
   },
   "session/pull.ts Press": {
-    fields: ["onTab", "pulledTo"],
+    names: ["onTab", "pulledTo"],
     why: "a finger on the tab, or beside it, may not have pulled yet",
   },
   "session/start_up.tsx WhileFilling": {
-    fields: ["filling", "over"],
+    names: ["filling", "over"],
     why: "what was said while the session started fades out once it has",
   },
-  "session/words.tsx Words": {
-    fields: ["original", "justSaid"],
-    why: "words just said may be in translation or not",
-  },
-  "session/words.tsx ShowsOriginal": {
-    fields: ["shown", "comes"],
-    why: "the words as heard can be shown of a Bubble that came long ago or just now",
-  },
   "world/phone_connections.ts heldConnections.held": {
-    fields: ["text", "audio"],
+    names: ["text", "audio"],
     why: "a phone reads the session whether or not its mic is heard",
   },
   "start/start.tsx NewGroup": {
-    fields: ["open", "making"],
+    names: ["open", "making"],
     why: "a Group goes on being made while its panel is shut",
   },
-};
+});
 
 const isAFlag = ({ flags }) => (flags & (TypeFlags.Boolean | TypeFlags.BooleanLiteral)) !== 0;
 
@@ -226,8 +211,10 @@ function mayContradict(record, page) {
   if (!isARecord(record) || page.isIn("wire/") || record.members?.some((each) => isOfAState(each, page))) {
     return false;
   }
-  const known = APART[`${page.path} ${nameOf(record)}`]?.fields ?? [];
-  return eithersOf(record, page).some((names) => names.length > 1 && names.some((each) => !known.includes(each)));
+  const named = `${page.path} ${nameOf(record)}`;
+  return eithersOf(record, page)
+    .filter((names) => names.length > 1)
+    .some((names) => !APART.letsAll(names.map((each) => `${named} ${each}`)));
 }
 
 export const records = [

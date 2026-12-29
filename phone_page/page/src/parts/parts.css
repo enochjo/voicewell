@@ -19,6 +19,18 @@
   background: var(--accent-wash);
   color: var(--accent-text);
 }
+.quiet-button.short {
+  width: auto;
+  padding: 0 var(--space-l);
+}
+.quiet-button.of-two-lines {
+  padding: 0;
+  line-height: var(--line-buy);
+}
+.row .main-button {
+  min-height: var(--button-quiet);
+  border-radius: var(--quiet-r);
+}
 .danger-button {
   background: var(--danger);
   color: var(--on-danger);
@@ -49,12 +61,24 @@
   color: var(--ink);
   font-size: var(--text-input);
 }
+.field:focus {
+  border: var(--field-line-typing);
+}
+.field.beside-a-button {
+  width: auto;
+  height: var(--field-beside);
+}
+.field.beside-a-button,
+.field.beside-a-button:focus {
+  border: none;
+}
 .field::placeholder {
   color: var(--dim);
   opacity: var(--shown);
 }
 .choices {
   display: grid;
+  grid-auto-flow: dense;
   grid-template-columns: 1fr 1fr;
   column-gap: var(--choice-gap);
 }
@@ -102,8 +126,4 @@
 }
 .switch.on > .switch-knob {
   transform: translateX(var(--switch-goes));
-}
-button:active,
-.about-link:active {
-  opacity: var(--pressed);
 }

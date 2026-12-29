@@ -49,12 +49,12 @@ const removed = (page: PageHeld, whose: Member) =>
 describe("A Group's Members", () => {
   test("each Member of the chosen Group shows by name, with what removing them or leaving will do", () => {
     const page = seen();
-    const [mine, bobs] = membersOn(page);
 
     expect(openShown(page).panel).toBe("members");
-    expect(membersOn(page)).toHaveLength(2);
-    expect(bobs).toMatchObject({ ...bob, line: expect.stringContaining("Bob"), ask: { kind: "ready", note: null } });
-    expect(mine).toMatchObject({ ...me, line: something, ask: { kind: "ready", note: null } });
+    expect(membersOn(page)).toMatchObject([
+      { ...me, line: something, ask: { kind: "ready", note: null } },
+      { ...bob, line: expect.stringContaining("Bob"), ask: { kind: "ready", note: null } },
+    ]);
     expect(membersOn(pageAfter(page, tapSeeMembers).page)).toEqual([]);
     expect(openShown(tapped(page, bob)).member).toBe(bob.account);
     expect(openShown(tapped(tapped(page, bob), bob)).member).toBeNull();
@@ -112,7 +112,7 @@ describe("Removing a Member", () => {
     ]);
     expect(pageAfter(lost.page, { kind: "remove_member_tapped", member: bob }).effects).toEqual([asking(remove(bob))]);
     const wentThrough = pageAfter(lost.page, answered(seeAccount, samsAccount({ members: [me, meInTheClub] }))).page;
-    expect(membersOn(wentThrough)).toHaveLength(1);
+    expect(membersOn(wentThrough)).toMatchObject([me]);
   });
 
   test("someone removed while looking at a Group's Members sees the Group go, not another's Members", () => {

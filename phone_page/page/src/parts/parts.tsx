@@ -5,6 +5,7 @@ import { languagesShown } from "../core/languages";
 import type { GoogleButtonShown } from "../core/sign_in";
 import { useChanged } from "../look/hooks/changed";
 import { TURNS } from "../look/motion";
+import { worn } from "../look/worn";
 import { usePage } from "../world/page_given";
 import type { Holds } from "./sentence";
 import "./parts.css";
@@ -14,22 +15,21 @@ interface ButtonGiven {
   readonly onClick: (() => Told) | null;
 }
 
-function Filled({ look, children, onClick }: ButtonGiven & { readonly look: string }) {
+type ButtonLook = "main-button" | "quiet-button" | "quiet-button short" | "quiet-button of-two-lines" | "danger-button";
+
+function Filled({ look, children, onClick }: ButtonGiven & { readonly look: ButtonLook }) {
   return (
-    <button
-      type="button"
-      className={`${look}-button button`}
-      disabled={onClick === null}
-      onClick={onClick ?? undefined}
-    >
+    <button type="button" className={`${look} button`} disabled={onClick === null} onClick={onClick ?? undefined}>
       {children}
     </button>
   );
 }
 
-export const MainButton = (given: ButtonGiven) => <Filled look="main" {...given} />;
-export const QuietButton = (given: ButtonGiven) => <Filled look="quiet" {...given} />;
-export const DangerButton = (given: ButtonGiven) => <Filled look="danger" {...given} />;
+export const MainButton = (given: ButtonGiven) => <Filled look="main-button" {...given} />;
+export const QuietButton = (given: ButtonGiven) => <Filled look="quiet-button" {...given} />;
+export const ShortButton = (given: ButtonGiven) => <Filled look="quiet-button short" {...given} />;
+export const TwoLineButton = (given: ButtonGiven) => <Filled look="quiet-button of-two-lines" {...given} />;
+export const DangerButton = (given: ButtonGiven) => <Filled look="danger-button" {...given} />;
 
 export function GoogleButton({ shown: { clientId, stage } }: { readonly shown: GoogleButtonShown }) {
   const { happened, world } = usePage();
@@ -53,15 +53,17 @@ export function NameField({
   field,
   label,
   name,
+  stands,
 }: {
   readonly field: RefObject<HTMLInputElement | null>;
   readonly label: string;
   readonly name: string | null;
+  readonly stands: "alone" | "beside_a_button";
 }) {
   return (
     <input
       ref={field}
-      className="field"
+      className={stands === "alone" ? "field" : "field beside-a-button"}
       aria-label={label}
       placeholder={label}
       defaultValue={name ?? undefined}
@@ -89,7 +91,7 @@ export function Choice({
   holds,
   onClick,
 }: {
-  readonly children: string;
+  readonly children: ReactNode;
   readonly is: "chosen" | "another";
   readonly holds: Holds;
   readonly onClick: () => Told;
@@ -97,7 +99,7 @@ export function Choice({
   return (
     <button
       type="button"
-      className={holds === "made_name" ? `choice made-name ${is}` : `choice ${is}`}
+      className={worn("choice", holds === "made_name" ? "made-name" : null, is === "chosen" ? "chosen" : null)}
       aria-pressed={is === "chosen"}
       onClick={onClick}
     >

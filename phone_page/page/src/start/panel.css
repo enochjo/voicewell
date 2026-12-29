@@ -51,6 +51,9 @@
     scroll-behavior: smooth;
   }
 }
+.panel-leaf:has(> .new-group, > .groups) {
+  padding: var(--panel-in-field);
+}
 .panel-leaf::-webkit-scrollbar {
   display: none;
 }

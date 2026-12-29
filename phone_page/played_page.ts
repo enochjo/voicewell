@@ -20,6 +20,7 @@ import {
   records as frontDesks,
   type Group,
   type Member,
+  type Receipt,
   type VoiceInGroup,
   type YourSession,
 } from "./page/src/wire/front_desk_asks";
@@ -83,6 +84,10 @@ export const memberOf = (fields: object): Member =>
 
 export const voiceOf = (fields: object): VoiceInGroup =>
   readAs({ kind: "voice_in_group", ...fields }, oneOf<VoiceInGroup>(frontDesks, ["voice_in_group"]));
+
+const receiptOf = (fields: object): Receipt => readAs(fields, oneOf<Receipt>(frontDesks, ["receipt"]));
+
+const accountOf = (fields: object): AccountShown => readAs(fields, oneOf<AccountShown>(frontDesks, ["account_shown"]));
 
 export const turn = (id: number) =>
   readAs(
@@ -234,15 +239,6 @@ export function tellingLanguage(language: string) {
   return { kind: "tell_session", connection: "text", message: { kind: "language_chosen", language } };
 }
 
-export function connecting(key: string) {
-  return {
-    kind: "connect",
-    connection: "text",
-    address: "wss://session.voicewell.test/phone",
-    first: { kind: "arrived", key },
-  };
-}
-
 export const conversationOn = (page: PageHeld) => sessionShown(page).conversation;
 export function conversationOf(page: PageHeld): ConversationShown {
   const conversation = conversationOn(told(page, [caughtUp]).page);
@@ -349,7 +345,7 @@ export function doneWithBytes(step: PageStep) {
   );
 }
 
-export const aReceipt = {
+export const aReceipt = receiptOf({
   kind: "receipt",
   group: "Trial",
   started_at: "2026-12-18T03:00:00+00:00",
@@ -370,10 +366,10 @@ export const aReceipt = {
   credits_before: "$14.24",
   credits_after: "$12.40",
   out_of_credits: false,
-} as const;
+});
 
-export function samsAccount(standing: Partial<AccountShown> = {}): AccountShown {
-  return {
+export const samsAccount = (standing: object = {}): AccountShown =>
+  accountOf({
     kind: "account_shown",
     sign_in: SAMS_SIGN_IN,
     groups: [trial, bookClub],
@@ -386,12 +382,12 @@ export function samsAccount(standing: Partial<AccountShown> = {}): AccountShown 
     buy_offers: [],
     buy_terms: "",
     ...standing,
-  };
-}
+  });
+
 export const signedOut = { kind: "signed_out", google_client_id: "client-1" } as const;
 
 export function signedInAsSam(
-  standing: Partial<AccountShown> = {},
+  standing: object = {},
   kept: Partial<Kept> = {},
   languages: readonly string[] = ["en-GB"],
 ): PageStep {

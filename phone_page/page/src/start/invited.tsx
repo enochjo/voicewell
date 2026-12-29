@@ -14,18 +14,20 @@ export function Invited({ shown }: { readonly shown: InvitedShown }) {
     <SentencePlace
       corner={null}
       sentence={
-        <>
+        <span className="invited">
           <span className="invited-to made-name">Join {group},</span>
-          <span className={language === null ? "invited-reading unchosen" : "invited-reading"}>
+          <span className="invited-reading">
             <SentenceWords>{READING_IN}</SentenceWords>
-            <Pick
-              holds="own_words"
-              picking={{ open: choosing, tapped: () => happened({ kind: "invited_languages_tapped" }) }}
-            >
-              {speaks}
-            </Pick>
+            <span className={language === null ? "invited-pick unchosen" : "invited-pick"}>
+              <Pick
+                holds="own_words"
+                picking={{ open: choosing, tapped: () => happened({ kind: "invited_languages_tapped" }) }}
+              >
+                {speaks}
+              </Pick>
+            </span>
           </span>
-        </>
+        </span>
       }
       line={line}
       button={

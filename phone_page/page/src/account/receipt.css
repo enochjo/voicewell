@@ -8,7 +8,7 @@
   font-family: var(--font-receipt);
 }
 .receipt > p,
-.receipt-short p {
+.receipt-line {
   margin: 0;
   line-height: var(--line-receipt);
 }
@@ -60,6 +60,6 @@
 }
 .receipt-short {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(var(--receipt-half-least), 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(var(--receipt-side-least), 1fr));
   gap: 0 var(--receipt-halves-gap);
 }

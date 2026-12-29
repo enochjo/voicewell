@@ -2,12 +2,7 @@
   "workspaces": {
     ".": { "entry": ["*.config.ts"], "project": ["*.ts"] },
     "phone_page/page": {
-      "entry": [
-        "src/page.tsx!",
-        "src/world/recorder_worklet.ts!",
-        "src/wire/front_desk_asks.ts!",
-        "src/wire/session_messages.ts!"
-      ],
+      "entry": ["src/wire/front_desk_asks.ts!", "src/wire/session_messages.ts!"],
       "project": ["src/**/*.{ts,tsx}!"]
     }
   }

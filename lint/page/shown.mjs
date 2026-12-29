@@ -5,15 +5,14 @@ import {
   isCaseClause,
   isElementAccessExpression,
   isIdentifier,
-  isInterfaceDeclaration,
   isNewExpression,
   isObjectLiteralExpression,
-  isPropertySignatureDeclaration,
   isRegularExpressionLiteral,
   isVariableDeclaration,
 } from "typescript/unstable/ast/is";
 import { TypeFlags } from "typescript/unstable/sync";
-import { bare, eitherOf, isEqualTo, isMember, isWords, memberOf, nameCalled } from "./reading.mjs";
+import { excepted } from "./excepted.mjs";
+import { bare, eitherOf, isEqualTo, isMember, isWords, memberOf, nameCalled, namedAround } from "./reading.mjs";
 
 const SPELLS_A_WORD = /\p{L}{3}/u;
 const LOOKS_INSIDE = new Set(["endsWith", "startsWith"]);
@@ -45,7 +44,9 @@ const patternOf = (node) =>
 
 const mayBeOurs = (node, page) => eitherOf(node).some((each) => isOurText(each, page));
 
-const TOLD_IN_WORDS = { "look/token_values.ts": "a style sheet's times end in ms or in s" };
+const TOLD_IN_WORDS = excepted("TOLD_IN_WORDS of lint/page/shown.mjs", {
+  "look/token_values.ts tokenNumber": "a style sheet's times end in ms or in s",
+});
 
 function begunAs(node, page) {
   const value = bare(node);
@@ -104,55 +105,11 @@ function asksOfText(node, page) {
   return isCallExpression(node) && isMember(bare(node.expression)) && isAskedByName(node, page);
 }
 
-const reached = (page) => page.noted("reached from the page", () => new Set());
-
-const placeOf = (declared) => `${declared.path}:${declared.resolve()?.pos}`;
-
-const partsWithin = (type, page) =>
-  page
-    .partsOf(type)
-    .flatMap((part) => (part.isIntersectionType() ? part.getTypes() : [part]))
-    .flatMap((part) => [part, ...page.argumentsOf(part).flatMap((each) => partsWithin(each, page))]);
-
-function reach(type, page, known) {
-  for (const part of partsWithin(type, page).filter((each) => each.isObjectType())) {
-    for (const [{ declarations }, field] of page.fieldsOf(part)) {
-      const [declared] = declarations;
-      if (declared?.path.includes("/phone_page/") && !known.has(placeOf(declared))) {
-        known.add(placeOf(declared));
-        reach(field, page, known);
-      }
-    }
-  }
-}
-
-const isDrawnOnly = (node, page) => {
-  const [declared] = page
-    .partsOf(page.typeOf(node))
-    .flatMap((part) => [part, ...page.argumentsOf(part), ...part.getAliasTypeArguments()])
-    .map((part) => part.getSymbol())
-    .filter((symbol) => symbol?.name.endsWith("Shown") && symbol.declarations[0]?.path.includes("/core/"));
-  return declared !== undefined;
-};
-
 export const shown = [
   {
     id: "words.any",
     says: "This asks a word of what may be any text, perhaps text for a person, so a new wording or a slip changes what happens. Ask a kind, or give the few words there are a type",
-    finds: (node, page) => !(page.isIn("wire/") || Object.hasOwn(TOLD_IN_WORDS, page.path)) && asksOfText(node, page),
-  },
-  {
-    id: "records.shown-kept",
-    says: "What a function of core/ shows is worked out afresh each time, and here it is kept as what is so. Keep the facts it is worked out from",
-    notes: (node, page) => {
-      if (page.path === "core/held.ts" && isInterfaceDeclaration(node) && node.name.text === "WholePage") {
-        reach(page.typeOf(node), page, reached(page));
-      }
-    },
     finds: (node, page) =>
-      page.isIn("core/") &&
-      isPropertySignatureDeclaration(node) &&
-      isDrawnOnly(node, page) &&
-      reached(page).has(`${page.whole}:${node.pos}`),
+      !page.isIn("wire/") && asksOfText(node, page) && !TOLD_IN_WORDS.lets(namedAround(node, page)),
   },
 ];

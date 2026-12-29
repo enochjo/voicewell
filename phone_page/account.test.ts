@@ -4,7 +4,7 @@ import type { Happening } from "./page/src/core/happening";
 
 import { keeping } from "./page/src/core/kept";
 import { openShown, startShown } from "./page/src/core/start";
-import type { AccountShown } from "./page/src/wire/front_desk_asks";
+
 import {
   answered,
   asking,
@@ -22,7 +22,7 @@ import {
   voiceOf,
 } from "./played_page";
 
-function accountOfSam(standing: Partial<AccountShown>) {
+function accountOfSam(standing: object) {
   return answered(seeAccount, samsAccount({ credits: "$13.47", refundable: "$8.47", ...standing }));
 }
 

@@ -1,8 +1,5 @@
 @import "../look/tokens.css";
 
-html:has(.veil.shows) {
-  background: var(--page-dimmed);
-}
 .veil {
   position: absolute;
   inset: 0;

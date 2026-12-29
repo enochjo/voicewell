@@ -1,4 +1,4 @@
-import type { AccountId, Group, GroupId, HostKey } from "../wire/front_desk_asks";
+import type { AccountId, Group, GroupId, HostKey, MadeName } from "../wire/front_desk_asks";
 import { askingLater, type Effect } from "./effect";
 import { type AnswerTo, ASKED_AGAIN_AFTER_SECONDS, type AskEffect, asking, type Replied } from "./front_desk";
 import { groupIn } from "./group_picked";
@@ -159,7 +159,7 @@ interface PickShown {
 }
 
 interface StartShown {
-  readonly group: { readonly name: string; readonly picks: PickShown | null } | null;
+  readonly group: { readonly name: MadeName | "your Group" | "a new Group"; readonly picks: PickShown | null } | null;
   readonly speaks: string;
   readonly problem: string | null;
   readonly button: GoogleButtonShown | { readonly kind: "start"; readonly ready: boolean };

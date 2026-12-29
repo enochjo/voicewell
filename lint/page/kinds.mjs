@@ -12,10 +12,6 @@ import {
 import { TypeFlags } from "typescript/unstable/sync";
 import { around, bare, isEqualTo, isFunction, isInAType, isMember, isWords, memberOf, wordsIn } from "./reading.mjs";
 
-const LOOKS_HANDLERS_UP = {
-  "core/front_desk.ts": "it finds which handlers an ask is for, and their types name every ask",
-  "core/whole_page.ts": "it finds which handlers a happening is for, and their types name every happening",
-};
 const MACHINERY = new Set(["core/machine.ts", "core/step.ts"]);
 
 const isAFewWords = (type, page) => type !== undefined && wordsIn(type, page).length > 1;
@@ -105,8 +101,7 @@ const isFoundAmong = (node, page) =>
   isBinaryExpression(node) &&
   node.operatorToken.kind === SyntaxKind.InKeyword &&
   isAWordOfAFew(node.left, page) &&
-  page.isOurs(page.typeOf(node.right)) &&
-  !Object.hasOwn(LOOKS_HANDLERS_UP, page.path);
+  page.isOurs(page.typeOf(node.right));
 
 const isDrawn = (node) =>
   around(node, ({ kind }) => kind === SyntaxKind.JsxAttribute || kind === SyntaxKind.TemplateExpression) !== undefined;

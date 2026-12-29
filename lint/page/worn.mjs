@@ -281,6 +281,7 @@ const isAClassList = (node) =>
   memberOf(bare(bare(node.expression).expression)) === "classList";
 
 function classesByCode(node) {
-  const said = isAClassName(node) ? [node.right] : isAClassList(node) ? node.arguments : [];
+  const added = isAClassList(node) ? node.arguments : [];
+  const said = isAClassName(node) ? [node.right] : added;
   return said.filter(isWords).flatMap(({ text }) => text.split(/\s+/));
 }

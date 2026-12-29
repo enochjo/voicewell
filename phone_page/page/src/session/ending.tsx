@@ -32,7 +32,7 @@ export function Ending(given: EndingGiven) {
   }
   return (
     <VoicewellsBubble comes={comes}>
-      <div className="voicewell-says ended-guest" role="status">
+      <div className="voicewell-says last" role="status">
         <p>{shown.line}</p>
         <MainButton onClick={() => happened({ kind: "start_another_tapped" })}>Go to Start</MainButton>
       </div>
@@ -68,7 +68,7 @@ function HostsEnding({ session, comes, toTheEnd }: EndingGiven) {
       comes={comes}
       run="opens"
       whose="voicewell"
-      bubble={bubble}
+      bubble={{ holds: "sheets", drawn: bubble }}
     >
       <div className="ended-slot">
         <div className="ended-sheet" ref={sheet}>

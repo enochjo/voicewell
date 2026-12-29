@@ -58,8 +58,12 @@ async function sharedWithPhone(link: string): Promise<void> {
 
 function share(link: string, happened: Hears): void {
   sharedWithPhone(link).catch((failure: unknown) => {
-    if (!(failure instanceof DOMException && failure.name === "AbortError")) {
-      happened({ kind: "link_not_shared", link });
+    if (failure instanceof DOMException && failure.name === "AbortError") {
+      return;
+    }
+    happened({ kind: "link_not_shared", link });
+    if (!(failure instanceof TypeError)) {
+      unlessRefused(failure);
     }
   });
 }
@@ -76,24 +80,26 @@ export function hear<Kind extends keyof WindowEventMap>(
   window.addEventListener(kind, then, how);
 }
 
-function askFrontDesk({ asked }: AskEffect, happened: Hears): void {
-  const answered = (text: string | null) => happened({ kind: "front_desk_answered", asked, text, at: clock.now() });
+function answerInTime(path: string, ask: Omit<RequestInit, "signal">): Promise<string> {
   const givingUp = new AbortController();
   const stopWaiting = clock.after(ANSWERED_WITHIN_SECONDS, () => givingUp.abort());
-  fetch(asks[asked.kind].path, {
+  return fetch(path, { ...ask, signal: givingUp.signal })
+    .then((response) => response.text())
+    .finally(stopWaiting);
+}
+
+function askFrontDesk({ asked }: AskEffect, happened: Hears): void {
+  const answered = (text: string | null) => happened({ kind: "front_desk_answered", asked, text, at: clock.now() });
+  answerInTime(asks[asked.kind].path, {
     method: "POST",
     body: JSON.stringify(asked),
-    signal: givingUp.signal,
     keepalive: isSentAsThePageCloses(asked),
-  })
-    .then((response) => response.text())
-    .finally(stopWaiting)
-    .then(answered, (failure: unknown) => {
-      if (!(failure instanceof TypeError)) {
-        unlessRefused(failure);
-      }
-      answered(null);
-    });
+  }).then(answered, (failure: unknown) => {
+    if (!(failure instanceof TypeError)) {
+      unlessRefused(failure);
+    }
+    answered(null);
+  });
 }
 
 interface CheckoutTab {

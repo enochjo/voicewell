@@ -11,8 +11,10 @@ import type { Place } from "./place";
 import { type ProblemShown, problemsShown } from "./problems";
 import { startWaitedOn } from "./start_up";
 
+export type WaitsShown = "alone" | "under_problems";
+
 interface UnderWayShown {
-  readonly waits: boolean;
+  readonly waits: WaitsShown | null;
   readonly problems: readonly ProblemShown[] | null;
 }
 
@@ -40,15 +42,19 @@ export function coveredShown(page: PageHeld): boolean {
 }
 
 function underWayAt(place: Place): UnderWayShown | null {
-  const waits = startWaitedOn(place);
   switch (place.kind) {
     case "session_ended":
       return null;
     case "in_session":
-      return { waits, problems: problemsShown(place) };
+      return withProblems(place, problemsShown(place));
     case "start":
     case "starting_up":
     case "joining":
-      return { waits, problems: null };
+      return { waits: startWaitedOn(place) ? "alone" : null, problems: null };
   }
+}
+
+function withProblems(place: Place, problems: readonly ProblemShown[]): UnderWayShown {
+  const waits = problems.length === 0 ? "alone" : "under_problems";
+  return { waits: startWaitedOn(place) ? waits : null, problems };
 }

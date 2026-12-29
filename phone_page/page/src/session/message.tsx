@@ -31,26 +31,26 @@ export function Message({
   comes,
   run,
   whose,
-  bubble: outside,
+  bubble: { holds, drawn },
   children,
 }: {
   readonly circle: ReactNode;
   readonly comes: Whether;
   readonly run: "opens" | "continues";
   readonly whose: DrawnFor;
-  readonly bubble: RefObject<HTMLDivElement | null> | null;
+  readonly bubble: { readonly holds: "words" | "sheets"; readonly drawn: RefObject<HTMLDivElement | null> | null };
   readonly children: ReactNode;
 }) {
   const message = useRef<HTMLDivElement>(null);
   const inside = useRef<HTMLDivElement>(null);
-  const bubble = outside ?? inside;
+  const bubble = drawn ?? inside;
   const circlePlace = useRef<HTMLDivElement>(null);
   useCameIn(message, RISES, comes);
   const continues = run === "continues";
   const around = { bubble, circlePlace, continues };
   return (
     <div className={worn("message", whose, continues ? "continues" : null)} ref={message}>
-      <div className="bubble" ref={bubble} {...markedAs("bubble")}>
+      <div className={holds === "sheets" ? "bubble holds-sheets" : "bubble"} ref={bubble} {...markedAs("bubble")}>
         {children}
       </div>
       <div className="circle-place" ref={circlePlace}>
@@ -66,7 +66,13 @@ export const VOICEWELLS_NAME = <div className="speaker voicewell">Voicewell</div
 
 export function VoicewellsBubble({ comes, children }: { readonly comes: Whether; readonly children: ReactNode }) {
   return (
-    <Message circle={VOICEWELLS_CIRCLE} comes={comes} run="opens" whose="voicewell" bubble={null}>
+    <Message
+      circle={VOICEWELLS_CIRCLE}
+      comes={comes}
+      run="opens"
+      whose="voicewell"
+      bubble={{ holds: "words", drawn: null }}
+    >
       {VOICEWELLS_NAME}
       {children}
     </Message>

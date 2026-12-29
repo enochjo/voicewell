@@ -11,13 +11,13 @@ import {
 } from "typescript/unstable/ast/is";
 import { around, bare, functionCalled, isFunction, isMember, isWords, memberOf, ofItsOwn, within } from "./reading.mjs";
 
-const TELLS = new Set(["Hears", "Reports"]);
-
-const isTold = (node, page) =>
-  isCallExpression(node) && TELLS.has(page.typeOf(bare(node.expression))?.getAliasSymbol()?.name);
+const EVERY_FAILURE = new Set(["Error", "Object"]);
 
 const isAskedByClass = ({ expression }) =>
-  [expression, ...within(expression)].some(({ operatorToken }) => operatorToken?.kind === SyntaxKind.InstanceOfKeyword);
+  [expression, ...within(expression)].some(
+    ({ operatorToken, right }) =>
+      operatorToken?.kind === SyntaxKind.InstanceOfKeyword && !EVERY_FAILURE.has(bare(right).text),
+  );
 
 function isThrownWell(node, body) {
   const test = around(node, (each) => each === body || isIfStatement(each));
@@ -28,7 +28,7 @@ function isThrownWell(node, body) {
 
 function goesOn(body, page, seen = new Set()) {
   return [body, ...ofItsOwn(body)].some((node) => {
-    if ((node.kind === SyntaxKind.ThrowStatement && isThrownWell(node, body)) || isTold(node, page)) {
+    if (node.kind === SyntaxKind.ThrowStatement && isThrownWell(node, body)) {
       return true;
     }
     const inner = functionCalled(node, page);
@@ -124,7 +124,7 @@ function isHeardByWindow({ parent }) {
 export const failures = [
   {
     id: "failures.unmet",
-    says: "Whatever went wrong here, a bug too, ends as if nothing had. Read the failure, throw again any but the one expected, told by instanceof, and report that one as a happening",
+    says: "Whatever goes wrong here, a bug too, is taken for the one failure expected, and reporting it doesn't tell them apart. Throw again any but that one, told by instanceof with its own class, as unlessRefused does, and then report that one as a happening",
     finds: (node, page) => isUnmet(node, page),
   },
   {

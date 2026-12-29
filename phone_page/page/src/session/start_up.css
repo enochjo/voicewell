@@ -35,9 +35,6 @@
   margin: 0;
   overflow: hidden;
 }
-.session:has(.start-up.folding) {
-  overflow-anchor: none;
-}
 .start-up.folding > .start-up-surface {
   transform: translateY(calc(var(--start-up-tucked) - var(--own-size)));
 }

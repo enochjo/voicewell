@@ -98,12 +98,14 @@ describe("Inviting people", () => {
   test("a link that couldn't be copied is said on its button for a moment", () => {
     const starting = hostStartingUp().page;
     const failed = pageAfter(starting, { kind: "link_not_copied" });
+    const cantCopy = inviteOn(failed.page)?.copyLabel;
     const [label, copied] = [starting, pageAfter(starting, { kind: "link_copied" }).page].map(
       (page) => inviteOn(page)?.copyLabel,
     );
 
-    expect(inviteOn(failed.page)?.copyLabel).toEqual(something);
-    expect([label, copied]).not.toContain(inviteOn(failed.page)?.copyLabel);
+    expect(cantCopy).toEqual(something);
+    expect(cantCopy).not.toBe(label);
+    expect(cantCopy).not.toBe(copied);
     expect(failed.effects).toEqual([{ kind: "later", seconds: 2, happening: { kind: "copied_over" } }]);
     expect(inviteOn(pageAfter(failed.page, { kind: "copied_over" }).page)?.copyLabel).toBe(label);
   });

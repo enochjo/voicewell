@@ -81,8 +81,13 @@ export interface ReceiptShown extends Receipt {
   readonly when: string;
   readonly startUp: string;
   readonly session: string;
+  readonly perHour: string;
   readonly tokensIn: string;
   readonly tokensOut: string;
+  readonly saidIn: string;
+  readonly saidOut: string;
+  readonly perMillionIn: string;
+  readonly perMillionOut: string;
 }
 
 export interface TimeShown {
@@ -92,13 +97,19 @@ export interface TimeShown {
 
 export function receiptShown(receipt: Receipt, { zone, momentWritten }: TimeShown): ReceiptShown {
   const { started_at, ended_at, start_up_minutes, session_minutes, input_tokens, output_tokens } = receipt;
+  const [tokensIn, tokensOut] = [counted.format(input_tokens), counted.format(output_tokens)];
   return {
     ...receipt,
     when: whenShown({ from: momentWritten(started_at), to: momentWritten(ended_at) }, zone),
     startUp: `Start-up, ${start_up_minutes} min`,
     session: `Session, ${session_minutes} min`,
-    tokensIn: counted.format(input_tokens),
-    tokensOut: counted.format(output_tokens),
+    perHour: `${receipt.hourly_price}/hour`,
+    tokensIn,
+    tokensOut,
+    saidIn: `${tokensIn} tokens in`,
+    saidOut: `${tokensOut} tokens out`,
+    perMillionIn: `${receipt.input_price}/million`,
+    perMillionOut: `${receipt.output_price}/million`,
   };
 }
 

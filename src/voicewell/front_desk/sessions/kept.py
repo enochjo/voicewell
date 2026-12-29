@@ -26,6 +26,7 @@ from voicewell.front_desk.sessions.life import (
 from voicewell.gpus import SESSIONS, Card
 from voicewell.shared.clock import Clock
 from voicewell.shared.desk_link import GuestKey, HostKey, PageKey
+from voicewell.shared.names import MadeName
 from voicewell.shared.wire import written
 
 _LOG_KEPT = 100_000
@@ -60,7 +61,7 @@ class _Row:
     guest_key: GuestKey
     host: AccountId
     group_id: GroupId
-    group_name: str
+    group_name: MadeName
     started_at: datetime
     stage: str
 

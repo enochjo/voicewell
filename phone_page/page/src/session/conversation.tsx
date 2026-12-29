@@ -77,7 +77,7 @@ function Said({
         comes={comes}
         run={opensRun ? "opens" : "continues"}
         whose={whose}
-        bubble={drawn}
+        bubble={{ holds: "words", drawn }}
       >
         {voice === null || !opensRun ? null : <Speaker voice={voice} />}
         <Words
@@ -153,7 +153,7 @@ function VoicesCircle({ bubble: { id, voice } }: { readonly bubble: BubbleShown 
       key={voice.named?.letter ?? "unnamed"}
       names={
         voicesNameableShown(page)
-          ? { name: voice.name, tapped: () => happened({ kind: "circle_tapped", bubble: id }) }
+          ? { nameIt: voice.nameIt, tapped: () => happened({ kind: "circle_tapped", bubble: id }) }
           : null
       }
     >
@@ -163,7 +163,7 @@ function VoicesCircle({ bubble: { id, voice } }: { readonly bubble: BubbleShown 
 }
 
 interface CircleNames {
-  readonly name: string;
+  readonly nameIt: string;
   readonly tapped: () => Told;
 }
 
@@ -181,23 +181,17 @@ function PlainCircle({ children }: { readonly children: ReactNode }) {
   );
 }
 
-function NamingCircle({
-  names: { name, tapped },
-  children,
-}: {
-  readonly names: CircleNames;
-  readonly children: ReactNode;
-}) {
+function NamingCircle({ names, children }: { readonly names: CircleNames; readonly children: ReactNode }) {
   const circle = useRef<HTMLButtonElement>(null);
   useCameIn(circle, FADES_IN, RISING);
   return (
-    <button type="button" className="circle" aria-label={`Name ${name}`} onClick={tapped} ref={circle}>
+    <button type="button" className="circle" aria-label={names.nameIt} onClick={names.tapped} ref={circle}>
       {children}
     </button>
   );
 }
 
-const GLOWS: Arrival = { from: { opacity: 1 }, ...asLongAs(CORRECTED_SHOWN_FOR_SECONDS, "--ease-slowing") };
+const GLOWS: Arrival = { from: { opacity: 1 }, ...asLongAs(CORRECTED_SHOWN_FOR_SECONDS) };
 
 function Corrected({ children }: { readonly children: ReactNode }) {
   const changed = useRef<HTMLSpanElement>(null);

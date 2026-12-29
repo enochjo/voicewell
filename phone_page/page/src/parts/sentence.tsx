@@ -63,7 +63,7 @@ export function Pick({
   holds,
   picking,
 }: {
-  readonly children: string;
+  readonly children: ReactNode;
   readonly holds: Holds;
   readonly picking: { readonly open: boolean; readonly tapped: () => Told } | null;
 }) {

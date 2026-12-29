@@ -79,10 +79,17 @@ button.circle::after {
 .message.unidentified .circle {
   background: none;
 }
+.bubble.holds-sheets {
+  padding: 0;
+  background: none;
+}
 .voicewell-says {
   display: flex;
   flex-direction: column;
   gap: var(--space-s);
+}
+.voicewell-says.last {
+  gap: var(--space-m);
 }
 .voicewell-says > p {
   margin: 0;

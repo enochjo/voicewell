@@ -50,7 +50,7 @@ def typescript(
     constants: Mapping[str, object],
     types: Sequence[TypeForm[object]],
     *,
-    told_in: Mapping[str, Sequence[TypeAliasType]],
+    told_in: Mapping[str, Sequence[type | TypeAliasType]],
 ) -> str:
     printed = _Printed(told_in)
     for hint in types:
@@ -63,7 +63,7 @@ def typescript(
 
 
 class _Printed:
-    def __init__(self, told_in: Mapping[str, Sequence[TypeAliasType]]) -> None:
+    def __init__(self, told_in: Mapping[str, Sequence[type | TypeAliasType]]) -> None:
         self._told_in: Mapping[str, str] = {hint.__name__: file for file, hints in told_in.items() for hint in hints}
         self._imported: dict[str, str] = {}
         self._types: dict[str, str] = {}
@@ -77,7 +77,10 @@ class _Printed:
             fields = "".join(f"  {kind}: {_literal(each)},\n" for kind, each in self._read.items())
             parts.append(f"export const records = {{\n{fields}}} as const satisfies Records;\n")
         used = [*(["type Named"] if self._names else []), *(["oneOf", "type Records"] if self._read else [])]
-        imported = [f'import type {{ {name} }} from "{file}";\n' for name, file in self._imported.items()]
+        taken = {
+            file: [name for name, its in self._imported.items() if its == file] for file in self._imported.values()
+        }
+        imported = [f'import type {{ {", ".join(sorted(names))} }} from "{file}";\n' for file, names in taken.items()]
         imported += [f'import {{ {", ".join(used)} }} from "./read";\n'] if used else []
         return "\n".join(["".join(imported), *parts, *exported])
 

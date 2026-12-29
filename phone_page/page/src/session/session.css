@@ -10,7 +10,7 @@
   flex: 1;
   padding-bottom: var(--page-bottom);
 }
-.below-invitation.waits:empty {
+.below-invitation.waits {
   opacity: 0;
 }
 .session {
@@ -19,6 +19,9 @@
   padding: var(--page-top) var(--page-right) 0 var(--page-left);
   margin-bottom: var(--keyboard-room);
   background: var(--page);
+}
+.session:has(.start-up.folding) {
+  overflow-anchor: none;
 }
 .problems {
   display: flex;

@@ -1,4 +1,5 @@
 import {
+  isBinaryExpression,
   isBindingElement,
   isBlock,
   isCallExpression,
@@ -23,10 +24,11 @@ import {
   isVariableStatement,
 } from "typescript/unstable/ast/is";
 import { TypeFlags } from "typescript/unstable/sync";
-import { around, bare, isAtTheTop, isFunction, isWords, namesOf, returnsOf, within } from "./reading.mjs";
+import { excepted } from "./excepted.mjs";
+import { around, bare, isAtTheTop, isChanged, isFunction, isWords, namesOf, returnsOf, within } from "./reading.mjs";
 
 const HAPPENINGS = "core/happening.ts";
-const BUTTONS = {
+const BUTTONS = excepted("BUTTONS of lint/page/layers.mjs", {
   "account/account.tsx Balance": "it is the Account's own mark at the top of Start, and shows the Credits left",
   "session/conversation.tsx NamingCircle": "it is a Voice's circle, which is tapped to name the Voice",
   "session/menu.tsx MenuTab": "it is the tab that the Menu is pulled out by",
@@ -35,7 +37,7 @@ const BUTTONS = {
   "session/start_up.tsx WhileFilling": "it stands in the line that says how far the session has got",
   "session/veil.tsx Veil": "the whole darkened page is what is tapped",
   "session/words.tsx ShowsOriginal": "it is a mark at the end of a caption's words",
-};
+});
 
 const isTag = (node) => isJsxOpeningElement(node) || isJsxSelfClosingElement(node);
 
@@ -122,8 +124,8 @@ function isOnlyHandedOn(input, fn, page) {
   const tops = returnsOf(fn).map((each) => bare(each).openingElement ?? bare(each));
   const told = namesOf(input, page).map(toldTo);
   const tags = told.map((each) => each?.parent.parent);
-  const isSame = told.length > 0 && told.every((each) => each?.name.text === input.text);
-  const isToOurs = isSame && tags.every((tag) => page.sourceOf(tag.tagName) !== null && !tops.includes(tag));
+  const isAllTold = told.length > 0 && told.every((each) => each !== null);
+  const isToOurs = isAllTold && tags.every((tag) => page.sourceOf(tag.tagName) !== null && !tops.includes(tag));
   return isToOurs && new Set(tags.map((tag) => page.text(tag.tagName))).size === 1;
 }
 
@@ -161,16 +163,61 @@ function fieldsReadBy(node, page) {
     const name = (node.propertyName ?? node.name)?.text;
     return name === undefined ? [] : fieldsNamed(page.typeOf(node.parent), name, page);
   }
-  return isJsxSpreadAttribute(node) || isSpreadAssignment(node)
+  if (isBinaryExpression(node) && isChanged(node.left) && isObjectLiteralExpression(bare(node.left))) {
+    return bare(node.left).properties.flatMap(({ name }) =>
+      fieldsNamed(page.typeOf(node.right), page.text(name), page),
+    );
+  }
+  return isJsxSpreadAttribute(node) && page.sourceOf(node.parent.parent.tagName) === null
     ? page.partsOf(page.typeOf(node.expression)).flatMap((part) => page.fieldsOf(part).map(([field]) => field))
     : [];
 }
 
+const handedOnAs = (page) => page.noted("fields spread", () => new Map());
+
+const placesOf = (field) =>
+  (field?.declarations ?? []).filter(({ path }) => path.includes("/phone_page/")).map(placeOf);
+
+function noteSpread(spread, page) {
+  const meant = page.meantBy(spread.parent) ?? page.typeOf(spread.expression);
+  for (const [field] of page.partsOf(page.typeOf(spread.expression)).flatMap((part) => page.fieldsOf(part))) {
+    const becomes = fieldsNamed(meant, field.name, page).flatMap(placesOf);
+    for (const place of placesOf(field)) {
+      handedOnAs(page).set(place, [...(handedOnAs(page).get(place) ?? []), ...becomes]);
+    }
+  }
+}
+
+const isReadAt = (place, page, seen = new Set()) =>
+  read(page).has(place) ||
+  (handedOnAs(page).get(place) ?? []).some(
+    (each) => !seen.has(each) && isReadAt(each, page, new Set([...seen, place, each])),
+  );
+
 function noteReads(node, page) {
+  if (isSpreadAssignment(node)) {
+    noteSpread(node, page);
+  }
   for (const field of fieldsReadBy(node, page)) {
     noteRead(field, page);
   }
 }
+
+const made = (page) => page.noted("kinds made", () => new Set());
+
+function noteMade(node, page) {
+  if (page.isIn("core/") && isPropertyAssignment(node) && page.text(node.name) === "kind") {
+    made(page).add(bare(node.initializer).text);
+  }
+}
+
+const EFFECTS = new Set(["core/effect.ts", "core/kept.ts"]);
+
+const isUnmade = (node, page) =>
+  EFFECTS.has(page.path) &&
+  isPropertySignatureDeclaration(node) &&
+  page.text(node.name) === "kind" &&
+  page.partsOf(page.typeOf(node.type)).some((part) => !made(page).has(part.value));
 
 function noteReported(node, page) {
   if (!(isPropertyAssignment(node) && page.text(node.name) === "kind" && isObjectLiteralExpression(node.parent))) {
@@ -184,19 +231,19 @@ function noteReported(node, page) {
   }
 }
 
-const READ_BY_OTHERS = {
+const READ_BY_OTHERS = excepted("READ_BY_OTHERS of lint/page/layers.mjs", {
   "core/machine.ts": "a record there is only a shape to hold two types against each other",
   "core/row_ask.ts": "what is asked for is there for the types, so that one ask is never settled by another",
   "world/google_button.ts": "Google's script reads what it is told there",
-};
+});
 
 const isATable = (field) =>
   /LeadsTo$/.test(around(field, isInterfaceDeclaration)?.name.text ?? "") || !isIdentifier(field.name);
 
 const isUnread = (node, page) =>
   isPropertySignatureDeclaration(node) &&
-  !(page.isIn("wire/") || Object.hasOwn(READ_BY_OTHERS, page.path) || isATable(node) || node.name.text === "kind") &&
-  !read(page).has(`${page.whole}:${node.pos}`);
+  !(page.isIn("wire/") || isATable(node) || node.name.text === "kind") &&
+  !(isReadAt(`${page.whole}:${node.pos}`, page) || READ_BY_OTHERS.lets(page.path));
 
 const isUnreported = (node, page) =>
   page.path === HAPPENINGS &&
@@ -208,9 +255,9 @@ const isAText = (type, page) =>
   type !== undefined &&
   page
     .partsOf(type)
-    .some((part) => (part.flags & (TypeFlags.StringLike | TypeFlags.NumberLike)) !== 0 || part.isStringLiteralType());
+    .some((part) => (part.flags & (TypeFlags.StringLike | TypeFlags.NumberLike)) !== 0 || page.isToShow(part));
 
-function saysSomething(node, page) {
+export function saysSomething(node, page) {
   if (isJsxText(node)) {
     return node.text.trim() !== "";
   }
@@ -241,7 +288,7 @@ const isAButton = (node, page) =>
   (/^(?:a|button)$/.test(page.text(node.tagName)) ||
     (/^[a-z]/.test(page.text(node.tagName)) && node.attributes.properties.some((each) => isToldToBeOne(each, page))));
 
-function componentAround(node, page) {
+export function componentAround(node, page) {
   const fn = around(node, isAComponent);
   return `${page.path} ${fn === undefined ? "" : nameOf(fn)}`;
 }
@@ -264,6 +311,12 @@ export const layers = [
     finds: (node, page) => isUnread(node, page),
   },
   {
+    id: "layers.unmade",
+    says: "world/ carries out this effect, and nothing in core/ ever gives it. Take it out, and what carries it out",
+    notes: (node, page) => noteMade(node, page),
+    finds: (node, page) => isUnmade(node, page),
+  },
+  {
     id: "layers.unreported",
     says: "core/ handles this happening, and nothing ever reports it. Take it and its handler out",
     notes: (node, page) => noteReported(node, page),
@@ -272,8 +325,7 @@ export const layers = [
   {
     id: "parts.button",
     says: "Buttons and links are drawn by parts/, so that all of them look and answer alike. Use MainButton, QuietButton, DangerButton or Choice. If this one is like no other, name it in BUTTONS of lint/page/layers.mjs, with why",
-    finds: (node, page) =>
-      isAButton(node, page) && !page.isIn("parts/") && !Object.hasOwn(BUTTONS, componentAround(node, page)),
+    finds: (node, page) => isAButton(node, page) && !page.isIn("parts/") && !BUTTONS.lets(componentAround(node, page)),
   },
   {
     id: "parts.bare",

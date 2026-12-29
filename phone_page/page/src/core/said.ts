@@ -1,10 +1,11 @@
+import type { MadeName } from "../wire/front_desk_asks";
 import type { Bubble, LanguagesChanged, ToPhone, TurnId, VoiceNumber } from "../wire/session_messages";
 import { type Beginning, machine, type StateOf, type StepTo, stays } from "./machine";
 
 interface Said {
   readonly bubbles: readonly Bubble[];
   readonly saidBy: ReadonlyMap<TurnId, VoiceNumber | null>;
-  readonly names: ReadonlyMap<VoiceNumber, string>;
+  readonly names: ReadonlyMap<VoiceNumber, MadeName>;
   readonly notes: readonly Note[];
   readonly justCorrected: ReadonlyMap<TurnId, number>;
   readonly originalsShown: ReadonlySet<TurnId>;
@@ -40,7 +41,7 @@ export const nothingSaid: Beginning<ConversationAt<"catching_up">> = begins(
     kind: "catching_up",
     bubbles: [],
     saidBy: new Map<TurnId, VoiceNumber | null>(),
-    names: new Map<VoiceNumber, string>(),
+    names: new Map<VoiceNumber, MadeName>(),
     notes: [],
     justCorrected: new Map<TurnId, number>(),
     originalsShown: new Set<TurnId>(),

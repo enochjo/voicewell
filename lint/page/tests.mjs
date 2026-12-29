@@ -30,13 +30,10 @@ const MAY_NOT_RUN = new Set([
   ...[SyntaxKind.IfStatement, SyntaxKind.ConditionalExpression, SyntaxKind.CatchClause, SyntaxKind.CaseClause],
   ...[SyntaxKind.ForStatement, SyntaxKind.ForInStatement, SyntaxKind.WhileStatement],
 ]);
-const NEVER_LESS = new Set(["toBeGreaterThan", "toBeGreaterThanOrEqual"]);
-const COUNTS = new Set(["length", "size"]);
-const SAME = new Set(["toBe", "toBeCloseTo", "toContain", "toContainEqual", "toEqual", "toMatchObject"]);
+const SAME = new Set(["toBe", "toBeCloseTo", "toContainEqual", "toEqual", "toMatchObject"]);
 
-const CHECKS = new Set([
-  ...["toBe", "toBeCloseTo", "toBeGreaterThan", "toBeGreaterThanOrEqual", "toBeLessThan", "toBeLessThanOrEqual"],
-  ...["toBeNull", "toContain", "toContainEqual", "toEqual", "toHaveLength", "toMatchObject", "toThrow"],
+export const CHECKS = new Set([
+  ...["toBe", "toBeCloseTo", "toBeNull", "toContainEqual", "toEqual", "toMatchObject", "toThrow"],
 ]);
 const EXPECTED_BY = new Set(["arrayContaining", "not", "objectContaining", "stringContaining", "stringMatching"]);
 const RUNS = new Set(["describe", "it", "test"]);
@@ -54,16 +51,17 @@ const PLAYS_THE_PAGE = {
 };
 const PUTS_TOGETHER = new Set(["concat", "join", "replace", "replaceAll"]);
 
-const isATest = (page) => page.whole.endsWith(".test.ts");
+export const isATest = (page) => page.whole.endsWith(".test.ts");
 
 const rootOf = (node) => (isMember(node) || isCallExpression(node) ? rootOf(bare(node.expression)) : node);
 
-const isNamedCall = (node, names) => {
+export const isNamedCall = (node, names) => {
   const root = isCallExpression(node) ? rootOf(node) : null;
   return root !== null && isIdentifier(root) && names.includes(root.text);
 };
 
-const isAnExpect = (node) => isNamedCall(node, ["expect"]) && isMember(bare(node.expression)) && !isMember(node.parent);
+export const isAnExpect = (node) =>
+  isNamedCall(node, ["expect"]) && isMember(bare(node.expression)) && !isMember(node.parent);
 
 function isSure(list, page) {
   const value = bare(list);
@@ -178,7 +176,11 @@ function isCheckedOddly(node) {
   if (isIdentifier(holder)) {
     return (holder.text === "expect" && !EXPECTED_BY.has(name)) || RUNS.has(holder.text);
   }
-  return /^(?:to[A-Z]|resolves|rejects)/.test(name) && isAnyName(rootOf(node), "expect") && !CHECKS.has(name);
+  const isOfAnExpect = isAnyName(rootOf(node), "expect");
+  if (name === "not" && isCallExpression(holder)) {
+    return isOfAnExpect && !(isMember(node.parent) && memberOf(node.parent) === "toBe");
+  }
+  return /^(?:to[A-Z]|resolves|rejects)/.test(name) && isOfAnExpect && !CHECKS.has(name);
 }
 
 const ASKS = new Set([
@@ -203,17 +205,9 @@ function isWorkedOut(checked, page) {
   );
 }
 
-const isMerelyThere = (node, page) => {
-  const said = page.text(bare(node.expression));
-  return (
-    /\.not\s*\.(?:toBeNull|toThrow)$/.test(said) ||
-    (/\.not\s*\.to\w+$/.test(said) && node.arguments.some((each) => /^(?:null|undefined)$/.test(page.text(each))))
-  );
-};
-
 const asksNoAnswer = (node, page) => {
   const checked = isAnExpect(node) ? expectedOf(node) : undefined;
-  return checked !== undefined && (isWorkedOut(checked, page) || isMerelyThere(node, page));
+  return checked !== undefined && isWorkedOut(checked, page);
 };
 
 const isRunWithAnOption = (node) =>
@@ -278,8 +272,7 @@ const isAnyText = (node, page) =>
 
 function asksTooLittle({ checked, against, matcher, page }) {
   const isLoose = matcher === "toMatchObject" && against !== undefined && isEmptied(bare(against));
-  const isAnyLength = matcher === "toHaveLength" && isAnyText(checked, page);
-  return isLoose || isAnyLength || asksOnlyItsType(checked, page);
+  return isLoose || asksOnlyItsType(checked, page);
 }
 
 const isAnEmptyList = (node) => isArrayLiteralExpression(node) && node.elements.length === 0;
@@ -299,16 +292,8 @@ function cannotFail(node, page) {
   }
   const matcher = memberOf(bare(node.expression));
   const [against] = node.arguments;
-  const isCounted = isMember(bare(checked)) && COUNTS.has(memberOf(bare(checked)));
-  const isNeverLess =
-    NEVER_LESS.has(matcher) && isCounted && against !== undefined && /^(?:0|-\d+)$/.test(page.text(against));
   const isItself = SAME.has(matcher) && against !== undefined && writtenAs(against, page) === writtenAs(checked, page);
-  return (
-    isWrittenOut(checked, page) ||
-    asksTooLittle({ checked, against, matcher, page }) ||
-    (isNeverLess && !(matcher === "toBeGreaterThan" && page.text(against) === "0")) ||
-    isItself
-  );
+  return isWrittenOut(checked, page) || asksTooLittle({ checked, against, matcher, page }) || isItself;
 }
 
 function guessesATime(node, page) {
@@ -344,7 +329,7 @@ export const tests = [
   {
     id: "claims.odd",
     everywhere: true,
-    says: "This checks less than it seems to, or lets a test be passed over. Run it with test alone, wait for nothing, and check with toEqual, toMatchObject, toBe and the like against the few things a person would notice, written by hand",
+    says: "This checks less than it seems to, or lets a test be passed over. Run it with test alone, wait for nothing, and check with toEqual, toMatchObject, toContainEqual, toBe, toBeCloseTo or toBeNull what a person would notice, written out by hand. Two answers that must differ are told apart by not.toBe",
     finds: (node, page) =>
       page.path === "" && (isCheckedOddly(node) || isRunWithAnOption(node) || asksNoAnswer(node, page)),
   },

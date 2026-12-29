@@ -1,7 +1,7 @@
 from collections.abc import Mapping
 
-_WHY: Mapping[str, tuple[str, ...]] = {
-    "We hold the opposite": (
+WHY: Mapping[str, tuple[str, ...]] = {
+    "The rest of our code holds the opposite, on purpose": (
         "D",
         "missing-copyright-notice",
         "useDefaultSwitchClause",
@@ -11,16 +11,17 @@ _WHY: Mapping[str, tuple[str, ...]] = {
         "TC",
     ),
     "mypy, tsc, the formatter or a rule of ours holds it already": (
+        "noHexColors",
         "noInlineStyles",
         "line-too-long",
         "missing-trailing-comma",
-        "avoidable-escaped-quote",
         "useNamingConvention",
         "noUnresolvedImports",
+        "noExcessiveClassesPerFile",
+        "useThisInClassMethods",
     ),
     "lint/sizes.py holds it, and says when a match is the mend": (
         "complex-structure",
-        "too-many-branches",
         "too-many-public-methods",
         "too-many-return-statements",
     ),
@@ -34,11 +35,8 @@ _WHY: Mapping[str, tuple[str, ...]] = {
         "raw-string-in-exception",
         "reimplemented-operator",
         "reimplemented-starmap",
-        "noIncrementDecrement",
         "noJsxPropsBind",
-        "noLeakedRender",
         "noTernary",
-        "useDestructuring",
         "useNamedCaptureGroup",
         "useTopLevelRegex",
         "useUnicodeRegex",
@@ -50,18 +48,13 @@ _WHY: Mapping[str, tuple[str, ...]] = {
         "useGlobalThis",
     ),
     "It is for a library or a place we don't use": (
-        "noBarrelFile",
-        "noReactNativeLiteralColors",
         "noReactNativeRawText",
         "noReactSpecificProps",
         "noSolidDestructuredProps",
         "useBaseline",
         "useComponentExportOnlyModules",
-        "useDomQuerySelector",
         "useQwikValidLexicalScope",
         "useSolidForComponent",
-        "noExcessiveClassesPerFile",
-        "useThisInClassMethods",
     ),
     "Our own programs do this on purpose": (
         "implicit-namespace-package",
@@ -70,17 +63,37 @@ _WHY: Mapping[str, tuple[str, ...]] = {
         "start-process-with-partial-path",
         "subprocess-without-shell-equals-true",
         "suspicious-subprocess-import",
-        "noConsole",
         "noDefaultExport",
         "noNodejsModules",
         "noProcessEnv",
         "noProcessGlobal",
-        "useGuardForIn",
     ),
+    "It takes a long list of names for a key, and lint and tests are full of them": ("noSecrets",),
+    "TypeScript marks its types by bits, which lint reads": ("noBitwiseOperators",),
+    "What this prints is read in a terminal, where whoever ran it looks": ("noConsole",),
     "Turned on below only where it belongs": (
-        "noHexColors",
         "noMagicNumbers",
         "noRestrictedGlobals",
     ),
 }
-LEFT_OFF = frozenset(name for names in _WHY.values() for name in names)
+LEFT_OFF = frozenset(name for names in WHY.values() for name in names)
+BEGINS: Mapping[str, str] = {
+    "*.config.ts": "the tools find their own settings by the name of the file",
+    "src/wire/front_desk_asks.ts!": "it is written from Python, and holds each type that is said, used by the page or not",
+    "src/wire/session_messages.ts!": "it is written from Python, and holds each type that is said, used by the page or not",
+}
+LET_BE: Mapping[str, str] = {
+    "phone_page/page/src/world/clock.ts": "it is the page's clock, which alone asks the browser the time",
+    "phone_page/page/src/world/phone_connections.ts": "it holds the page's connections and its mic, which are the browser's",
+    "phone_page/page/src/world/visible_height.ts": "it alone hears the page's sizes change, and tells the sheets",
+    "phone_page/page/src/world/world.ts": "it is the one place where the page reaches the browser",
+    "scripts/checks/saved_records.py": "it reads back what it printed itself, from a file of ours",
+    "scripts/checks/saved_tables.py": "it compares our own tables, and nobody hands it any name",
+    "src/voicewell/faked_voicewell/someone.py": "its sign-in is made up, and opens nothing real",
+    "src/voicewell/front_desk/main.py": "Fly reaches the Front desk from outside its machine",
+    "src/voicewell/front_desk/trials/__main__.py": "a trial is made up by chance, and played again from its seed",
+    "src/voicewell/front_desk/trials/luck.py": "a trial is made up by chance, and played again from its seed",
+    "src/voicewell/shared/clock/adapter.py": "it is the clock, which alone asks the machine the time",
+    "src/voicewell/shared/machine_memory.py": "every checkout on one machine must find the same file",
+    "src/voicewell/test_front_desk/test_suppliers.py": "its keys are made up, and open nothing real",
+}

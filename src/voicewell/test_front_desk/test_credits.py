@@ -8,6 +8,7 @@ from voicewell.shared.desk_link import (
     HAIKU,
     HaikuUse,
 )
+from voicewell.shared.money import Money
 from voicewell.test_front_desk.evening import (
     ANN,
     BOB,
@@ -41,10 +42,10 @@ async def test_haikus_last_minute_may_take_credits_below_nothing_which_the_next_
 async def test_buying_adds_what_is_left_after_stripes_real_fee_and_the_cut_once_per_payment(v: Voicewell) -> None:
     page = await v.signed_in("Sam")
     assert (await page.account()).buy_offers == (
-        BuyOffer("$5", "$4.10"),
-        BuyOffer("$10", "$8.47"),
-        BuyOffer("$20", "$17.21"),
-        BuyOffer("$50", "$43.43"),
+        BuyOffer(Money("$5"), Money("$4.10")),
+        BuyOffer(Money("$10"), Money("$8.47")),
+        BuyOffer(Money("$20"), Money("$17.21")),
+        BuyOffer(Money("$50"), Money("$43.43")),
     )
     address = await page.opens_checkout(1)
     assert [cents for _account, cents in v.stripe.checkouts.values()] == [1000]

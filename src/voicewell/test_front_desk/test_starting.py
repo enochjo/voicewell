@@ -17,6 +17,7 @@ from voicewell.front_desk.website import asks
 from voicewell.gpus import Card
 from voicewell.gpus.runpod.fake import FakeGpu, Trouble
 from voicewell.shared.desk_link import HostKey
+from voicewell.shared.names import MadeName
 from voicewell.test_front_desk.evening import (
     A5000,
     FIRST,
@@ -56,7 +57,7 @@ async def test_a_start_is_followed_until_the_session_answers_at_its_address(v: V
     guests = replace(hosts, hosting=False)
     v.cloudflare.serves(lambda _name: False)
 
-    assert hosts == YourSession(hosting=True, guest_key=hosts.guest_key, group_name="Book club")
+    assert hosts == YourSession(hosting=True, guest_key=hosts.guest_key, group_name=MadeName("Book club"))
     await v.until(0, seconds=5)
     assert await host.follows(FIRST) == OnItsWay(hosts, "renting", elapsed_seconds=5, expected_seconds=180)
     await v.until(1, seconds=40)
@@ -90,7 +91,7 @@ async def test_a_start_is_expected_to_take_as_long_as_the_last_one_took(v: Voice
 async def test_however_often_start_is_tapped_one_gpu_is_rented(v: Voicewell) -> None:
     host = await v.host()
     first, again, elsewhere = await asyncio.gather(host.starts(FIRST), host.starts(FIRST), host.starts(SECOND))
-    assert first == again == YourSession(hosting=True, guest_key=first.guest_key, group_name="Book club")
+    assert first == again == YourSession(hosting=True, guest_key=first.guest_key, group_name=MadeName("Book club"))
     assert elsewhere == replace(first, hosting=False)
     by_invite = asks.StartSession(host.sign_in, host.group.id, HostKey(first.guest_key))
     assert await host.is_refused(asks.START_SESSION, by_invite)

@@ -5,6 +5,8 @@ from pathlib import PurePath
 from lint.between_files import (
     PAGE,
     addresses_kept_twice,
+    given_to_nobody,
+    libraries_nobody_loads,
     lines_kept_twice,
     on_the_page,
     same_names_in_a_folder,
@@ -41,6 +43,8 @@ def _breaches() -> Iterator[str]:
     for path in filter(is_generated, every):
         yield from comments_below_the_top(path, (TOP / path).read_text())
     yield from on_the_page(page)
+    yield from given_to_nobody(every, site=page)
+    yield from libraries_nobody_loads(written)
     yield from lines_kept_twice(_read(shell))
     yield from misshapes(python, others=_read([*shell, *others]), tests=[path for path in python if is_test(path)])
     yield from _in_python(python)

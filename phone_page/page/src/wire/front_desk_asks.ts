@@ -16,9 +16,9 @@ export interface AccountShown {
   readonly groups: readonly Group[];
   readonly members: readonly Member[];
   readonly voices: readonly VoiceInGroup[];
-  readonly credits: string;
-  readonly refundable: string | null;
-  readonly refunded: string | null;
+  readonly credits: Money;
+  readonly refundable: Money | null;
+  readonly refunded: Money | null;
   readonly receipts: readonly Receipt[];
   readonly buy_offers: readonly BuyOffer[];
   readonly buy_terms: string;
@@ -27,16 +27,18 @@ export interface AccountShown {
 export interface Group {
   readonly kind: "group";
   readonly id: GroupId;
-  readonly name: string;
+  readonly name: MadeName;
 }
 
 export type GroupId = Named<number, "GroupId">;
+
+export type MadeName = Named<string, "MadeName">;
 
 export interface Member {
   readonly kind: "member";
   readonly group: GroupId;
   readonly account: AccountId;
-  readonly name: string;
+  readonly name: MadeName;
   readonly you: boolean;
 }
 
@@ -46,7 +48,7 @@ export interface VoiceInGroup {
   readonly kind: "voice_in_group";
   readonly group: GroupId;
   readonly id: VoiceId;
-  readonly name: string;
+  readonly name: MadeName;
   readonly whose: Whose;
 }
 
@@ -54,33 +56,35 @@ export type VoiceId = Named<string, "VoiceId">;
 
 export type Whose = "yours" | "someones" | "nobodys";
 
+export type Money = Named<string, "Money">;
+
 export interface Receipt {
   readonly kind: "receipt";
-  readonly group: string;
+  readonly group: MadeName;
   readonly started_at: string;
   readonly ended_at: string;
   readonly graphics_card: string;
-  readonly hourly_price: string;
+  readonly hourly_price: Money;
   readonly start_up_minutes: number;
-  readonly start_up_cost: string;
+  readonly start_up_cost: Money;
   readonly session_minutes: number;
-  readonly session_cost: string;
+  readonly session_cost: Money;
   readonly translator: string;
   readonly input_tokens: number;
-  readonly input_price: string;
+  readonly input_price: Money;
   readonly output_tokens: number;
-  readonly output_price: string;
-  readonly translation_cost: string;
-  readonly total: string;
-  readonly credits_before: string;
-  readonly credits_after: string;
+  readonly output_price: Money;
+  readonly translation_cost: Money;
+  readonly total: Money;
+  readonly credits_before: Money;
+  readonly credits_after: Money;
   readonly out_of_credits: boolean;
 }
 
 export interface BuyOffer {
   readonly kind: "buy_offer";
-  readonly pays: string;
-  readonly gets: string;
+  readonly pays: Money;
+  readonly gets: Money;
 }
 
 export interface SignedOut {
@@ -188,7 +192,7 @@ export interface YourSession {
   readonly kind: "your_session";
   readonly hosting: boolean;
   readonly guest_key: GuestKey;
-  readonly group_name: string;
+  readonly group_name: MadeName;
 }
 
 export interface AllRoomsBusy {

@@ -13,6 +13,7 @@ from voicewell.shared.desk_link import (
     voice_saved,
     what_stands,
 )
+from voicewell.shared.names import MadeName
 from voicewell.shared.wire import read_any_version, read_rows, written
 
 __all__ = ["Group", "GroupId", "Groups", "VoiceInGroup"]
@@ -23,7 +24,7 @@ GroupId = NewType("GroupId", int)
 @dataclass(frozen=True)
 class Group:
     id: GroupId
-    name: str
+    name: MadeName
 
 
 type Whose = Literal["yours", "someones", "nobodys"]
@@ -33,7 +34,7 @@ type Whose = Literal["yours", "someones", "nobodys"]
 class VoiceInGroup:
     group: GroupId
     id: VoiceId
-    name: str
+    name: MadeName
     whose: Whose
 
 
@@ -100,7 +101,7 @@ class Groups:
 
     def make(self, account: AccountId, name: str) -> Group:
         with self._database.changing() as tables:
-            added = tables.execute("INSERT INTO groups (name) VALUES (?) RETURNING id, name", (name.strip(),))
+            added = tables.execute("INSERT INTO groups (name) VALUES (?) RETURNING id, name", (MadeName(name.strip()),))
             (made,) = read_rows(added, Group)
             tables.execute("INSERT INTO members VALUES (?, ?)", (made.id, account))
         return made
@@ -152,7 +153,7 @@ class Groups:
         for row in rows:
             voice = read_any_version(row.voice, EnrolledVoice)
             whose: Whose = "nobodys" if row.account is None else "yours" if row.account == account else "someones"
-            known.append(VoiceInGroup(row.group_id, voice.id, voice.name, whose))
+            known.append(VoiceInGroup(row.group_id, voice.id, MadeName(voice.name), whose))
         return tuple(known)
 
     def claim_voice(self, group: GroupId, voice_id: VoiceId, *, by: AccountId) -> None:

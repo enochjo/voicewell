@@ -2,7 +2,7 @@ import { lineShown, type TypingShown, typedShown, typingShown, type WordShown } 
 import { timed } from "../look/motion";
 import type { BubbleSlides } from "./bubble_slides";
 import { pulsing } from "./pulsing";
-import { partAround } from "./session_parts";
+import { bubbleAround } from "./session_parts";
 
 const GROWS = timed("--motion-bubble-grows", "--ease-growing");
 const COMES = timed("--motion-word-comes", "--ease-slowing");
@@ -57,7 +57,7 @@ export function wordLine(line: HTMLElement, slides: BubbleSlides, isUnfinished: 
       if (drawn.length === 0) {
         change();
       } else {
-        slides.slidesAsItChanges(partAround(line, "bubble"), GROWS, change);
+        slides.slidesAsItChanges(bubbleAround(line), GROWS, change);
       }
       for (const { element } of drawn.filter(({ word, letters }) => letters > 0 && !kept.has(word.id))) {
         COMES.plays(element, [{ opacity: "var(--fade-in-from)" }, { opacity: 1 }], 1);

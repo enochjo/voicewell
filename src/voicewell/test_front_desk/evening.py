@@ -40,6 +40,7 @@ from voicewell.shared.desk_link import (
     secret_header,
 )
 from voicewell.shared.desk_link.adapter import FrontDeskOverTheWeb
+from voicewell.shared.names import MadeName
 from voicewell.shared.settings import read_settings
 from voicewell.shared.wire import Unreadable, read_exactly, written
 
@@ -105,7 +106,7 @@ class Page:
     def __init__(self, voicewell: Voicewell) -> None:
         self._voicewell = voicewell
         self.sign_in = SignInMark("")
-        self.group = Group(GroupId(0), "")
+        self.group = Group(GroupId(0), MadeName(""))
 
     async def ask[Asked: Record, Answer: Record](self, ask: Ask[Asked, Answer], asked: Asked) -> Answer:
         answer = await self._answered(ask.path, asked)

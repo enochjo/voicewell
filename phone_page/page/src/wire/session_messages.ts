@@ -1,7 +1,7 @@
 // Generated from voicewell.session.messages by `scripts/check write`.
 // Not edited by hand: scripts/check fails when this differs from what that generates.
 
-import type { PageKey } from "./front_desk_asks";
+import type { MadeName, PageKey } from "./front_desk_asks";
 import { type Named, oneOf, type Records } from "./read";
 
 export type FromPhone = Arrived | FromPhoneLetIn;
@@ -75,7 +75,7 @@ export type VoiceNumber = Named<number, "VoiceNumber">;
 export interface VoiceNamed {
   readonly kind: "voice_named";
   readonly voice: VoiceNumber;
-  readonly name: string;
+  readonly name: MadeName;
 }
 
 export interface CaughtUp {

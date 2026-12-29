@@ -26,8 +26,8 @@ const timing = (seconds: () => Seconds, eases: EaseToken): Timed => ({
 export const timed = (lasts: MotionToken, eases: EaseToken): Timed =>
   timing(() => ({ waits: 0, lasts: motionTime(lasts) }), eases);
 
-export const asLongAs = (seconds: number, eases: EaseToken): Timed =>
-  timing(() => ({ waits: 0, lasts: moving(seconds) }), eases);
+export const asLongAs = (seconds: number): Timed =>
+  timing(() => ({ waits: 0, lasts: moving(seconds) }), "--ease-slowing");
 
 interface Waits {
   readonly waits: MotionToken;

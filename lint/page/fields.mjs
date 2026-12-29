@@ -7,9 +7,10 @@ import {
   isVariableDeclaration,
 } from "typescript/unstable/ast/is";
 import { TypeFlags } from "typescript/unstable/sync";
+import { excepted } from "./excepted.mjs";
 import { bare, SRC, wordsIn } from "./reading.mjs";
 
-const KEPT_AS_IT_IS = {
+const KEPT_AS_IT_IS = excepted("KEPT_AS_IT_IS of lint/page/fields.mjs", {
   "core/place.ts speaks": "the language a person reads. None is chosen at first, and types let none be put back",
   "core/place.ts here": "how many people the session last said are here, or null until it says",
   "core/place.ts credits": "what the session last said of the Host's Credits, or null until it says",
@@ -22,7 +23,8 @@ const KEPT_AS_IT_IS = {
   "core/said.ts notes": "what the session told between Bubbles, each once, for good",
   "core/said.ts justCorrected": "which correction moved a Bubble last, so that a timer clears its own alone",
   "core/said.ts originalsShown": "each Bubble shows its words as heard or not on its own, and any tap may turn either",
-};
+});
+
 export function standsOf(node, page) {
   const callee = isCallExpression(node) && page.isIn("core/") ? bare(node.expression) : undefined;
   const isIt = callee !== undefined && isIdentifier(callee) && page.symbolOf(callee)?.name === "machine";
@@ -56,9 +58,9 @@ function walk(type, page, isWrapped) {
       const place = placeOf(declared.path, declared.resolve().pos);
       const [file] = place.split(":");
       stood(page).add(place);
-      const isListed = Object.hasOwn(KEPT_AS_IT_IS, `${file} ${field.name}`);
       const isAlwaysOne = page.partsOf(held).length === 1 && held.isStringLiteralType();
-      if (!(isListed || isAlwaysOne || page.partsOf(held).every((each) => mayStand(each, page, isWrapped)))) {
+      const mayBeHeld = isAlwaysOne || page.partsOf(held).every((each) => mayStand(each, page, isWrapped));
+      if (!(mayBeHeld || KEPT_AS_IT_IS.lets(`${file} ${field.name}`))) {
         hidden(page).add(place);
       }
     }

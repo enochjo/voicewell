@@ -43,6 +43,7 @@ from voicewell.shared.desk_link import (
     VoiceChange,
     VoiceForgotten,
 )
+from voicewell.shared.names import MadeName
 
 __all__ = [
     "FIRST_START_SECONDS",
@@ -64,7 +65,7 @@ _FIRST_CAP = 5
 class YourSession:
     hosting: bool
     guest_key: GuestKey
-    group_name: str
+    group_name: MadeName
 
 
 @dataclass(frozen=True)
@@ -102,7 +103,7 @@ class SessionOver:
 @dataclass(frozen=True)
 class Listed:
     number: SessionNumber
-    group_name: str
+    group_name: MadeName
     host: AccountId
     started_at: datetime
 
@@ -110,7 +111,7 @@ class Listed:
 @dataclass(frozen=True)
 class FailedStart:
     number: SessionNumber
-    group_name: str
+    group_name: MadeName
     card: str
     started_at: datetime
     logged: str

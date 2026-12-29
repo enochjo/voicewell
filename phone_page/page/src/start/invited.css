@@ -1,10 +1,11 @@
 @import "../look/tokens.css";
 
-.sentence:has(> .invited-to) {
+.invited {
+  display: block;
   min-height: var(--invited-least);
   font-size: var(--text-invitation);
 }
-.sentence > .invited-to {
+.invited > .invited-to {
   display: -webkit-box;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 3;
@@ -15,9 +16,12 @@
   flex-wrap: wrap;
   align-items: center;
 }
-.invited-reading > .sentence-pick {
-  margin-block: var(--pick-line-gap);
+.invited-pick {
+  display: flex;
 }
-.invited-reading.unchosen > .sentence-pick {
+.invited-pick.unchosen {
   font-size: var(--text-unchosen);
+}
+.invited-pick > .sentence-pick {
+  margin-block: var(--pick-line-gap);
 }

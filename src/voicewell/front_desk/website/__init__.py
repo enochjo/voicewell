@@ -64,6 +64,7 @@ from voicewell.front_desk.website.asks import (
     StartSession,
     is_a_key,
 )
+from voicewell.shared.names import MadeName
 from voicewell.shared.wire import Unreadable, read_exactly, written
 
 
@@ -198,7 +199,7 @@ class Website:
             sign_in,
             groups,
             tuple(
-                Member(group.id, member, names[member], you=member == account.id)
+                Member(group.id, member, MadeName(names[member]), you=member == account.id)
                 for group in groups
                 for member in self._groups.members(group.id)
             ),

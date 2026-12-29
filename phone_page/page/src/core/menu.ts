@@ -1,3 +1,4 @@
+import type { MadeName } from "../wire/front_desk_asks";
 import { namingShown } from "./conversation";
 import type { MenuHappening, MenuRow, Reported } from "./happening";
 import { type PageHeld, pageIn } from "./held";
@@ -43,7 +44,7 @@ type MicShown = { readonly kind: "asks"; readonly asks: string } | { readonly ki
 
 export interface MenuShown {
   readonly out: boolean;
-  readonly group: string;
+  readonly group: MadeName;
   readonly status: string;
   readonly speaks: string;
   readonly mic: MicShown;
@@ -81,12 +82,11 @@ function menuWith(place: PlaceOf<"in_session">, mic: MicShown): MenuShown {
     ready: { session },
     here,
   } = place;
-  const count = here?.count ?? 0;
   const micRow = mic.kind === "asks" ? opening("mic") : micSwitch;
   return {
     out: isOut(place.menu),
     group: session.group_name,
-    status: count === 0 ? "Translating" : `Translating · ${count} here`,
+    status: here === null || here.count === 0 ? "Translating" : `Translating · ${here.count} here`,
     speaks: place.speaks === null ? "Choose one" : nameOf(place.speaks),
     mic,
     rows: session.hosting
@@ -100,7 +100,7 @@ const micSwitch: MenuRowShown = { name: "mic", danger: false, tapped: { kind: "m
 
 const endRow: MenuRowShown = { name: "end", danger: true, tapped: { kind: "menu_row_tapped", row: "end" } };
 
-function opening(row: MenuRow): MenuRowShown {
+function opening(row: Exclude<MenuRow, "end">): MenuRowShown {
   return { name: row, danger: false, tapped: { kind: "menu_row_tapped", row } };
 }
 

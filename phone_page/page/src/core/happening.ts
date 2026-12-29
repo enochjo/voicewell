@@ -87,9 +87,13 @@ type JoiningReported =
   | { readonly kind: "join_tapped"; readonly mic: boolean }
   | { readonly kind: "invited_languages_tapped" };
 
-type JoiningHeard = { readonly kind: "connection_closed" };
+interface JoiningHeard {
+  readonly kind: "connection_closed";
+}
 
-type JoiningDue = { readonly kind: "still_unanswered" };
+interface JoiningDue {
+  readonly kind: "still_unanswered";
+}
 
 export type MicHappening = MicReported | MicHeard;
 
@@ -109,7 +113,10 @@ type ConversationReported =
   | { readonly kind: "remember_tapped" }
   | { readonly kind: "name_saved"; readonly name: string };
 
-type ConversationDue = { readonly kind: "just_corrected_over"; readonly correction: number };
+interface ConversationDue {
+  readonly kind: "just_corrected_over";
+  readonly correction: number;
+}
 
 export type MenuHappening =
   | { readonly kind: "menu_pulled"; readonly out: boolean }
@@ -129,7 +136,9 @@ type InvitationHeard =
   | { readonly kind: "link_copied" }
   | { readonly kind: "link_not_copied" };
 
-type InvitationDue = { readonly kind: "copied_over" };
+interface InvitationDue {
+  readonly kind: "copied_over";
+}
 
 export type EndingHappening = EndingReported | EndingDue;
 
@@ -149,7 +158,9 @@ type SignInHeard =
   | { readonly kind: "google_button_failed" }
   | { readonly kind: "google_signed_in"; readonly idToken: string };
 
-type SignInDue = { readonly kind: "sign_in_unanswered" };
+interface SignInDue {
+  readonly kind: "sign_in_unanswered";
+}
 
 export type AccountHappening =
   | { readonly kind: "buy_tapped"; readonly offer: number }

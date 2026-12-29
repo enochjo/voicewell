@@ -9,6 +9,7 @@ import {
   isFunctionDeclaration,
   isFunctionExpression,
   isIdentifier,
+  isInterfaceDeclaration,
   isMethodDeclaration,
   isNonNullExpression,
   isNoSubstitutionTemplateLiteral,
@@ -18,6 +19,7 @@ import {
   isSatisfiesExpression,
   isSourceFile,
   isStringLiteral,
+  isTypeAliasDeclaration,
   isTypeNode,
   isVariableDeclaration,
 } from "typescript/unstable/ast/is";
@@ -63,10 +65,17 @@ export function around(node, isSought) {
 
 export const isAtTheTop = (node) => around(node, isFunction) === undefined;
 
+const NAMES_WHAT_IT_HOLDS = [
+  isFunctionDeclaration,
+  isInterfaceDeclaration,
+  isTypeAliasDeclaration,
+  isVariableDeclaration,
+];
+
 export function namedAround(node, page) {
   let named = "";
   for (let at = node; at !== undefined; at = at.parent) {
-    if ((isFunctionDeclaration(at) || isVariableDeclaration(at)) && at.name !== undefined && isIdentifier(at.name)) {
+    if (NAMES_WHAT_IT_HOLDS.some((is) => is(at)) && at.name !== undefined && isIdentifier(at.name)) {
       named = at.name.text;
     }
   }

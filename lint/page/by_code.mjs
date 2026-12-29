@@ -13,41 +13,43 @@ import {
   isVariableDeclaration,
 } from "typescript/unstable/ast/is";
 import { CHECKS_FOR_ITSELF } from "./elements.mjs";
+import { excepted } from "./excepted.mjs";
+import { wrongLink } from "./links.mjs";
 import { around, bare, isChanged, isMember, isWords, memberOf, nameCalled, within } from "./reading.mjs";
 
-const LOOKS_SET = {
+const LOOKS_SET = excepted("LOOKS_SET of lint/page/by_code.mjs", {
   "look/hooks/changed.ts": {
-    sets: ["backgroundColor", "opacity", "transform"],
+    names: ["backgroundColor", "opacity", "transform"],
     why: "a look stays where a finger holds it, until its motion goes on from there",
   },
   "session/bubble_slides.ts": {
-    sets: ["margin-bottom"],
+    names: ["margin-bottom"],
     why: "a bubble keeps the room it was measured to take until its motion has begun",
   },
-  "session/following.ts": { sets: ["transform"], why: "a problem is lifted as far as the words above it have grown" },
+  "session/following.ts": { names: ["transform"], why: "a problem is lifted as far as the words above it have grown" },
   "session/hooks/grows_from.ts": {
-    sets: ["--circle-top", "transformOrigin"],
+    names: ["--circle-top", "transformOrigin"],
     why: "the naming card grows out of the circle that was tapped, wherever it stands",
   },
   "session/invitation.tsx": {
-    sets: ["d", "shapeRendering", "viewBox"],
+    names: ["d", "shapeRendering", "viewBox"],
     why: "a QR code's squares are worked out from its link",
   },
   "session/shape.tsx": {
-    sets: ["--inked", "cx", "cy", "d", "fill", "gradientUnits", "offset", "r", "stroke-dasharray", "translate"],
+    names: ["--inked", "cx", "cy", "d", "fill", "gradientUnits", "offset", "r", "stroke-dasharray", "translate"],
     why: "a line round a bubble follows how it was measured, and how near the tab it is",
   },
-  "session/start_up.tsx": { sets: ["transform"], why: "the bar is as full as the session is near" },
+  "session/start_up.tsx": { names: ["transform"], why: "the bar is as full as the session is near" },
   "session/word_line.ts": {
-    sets: ["cue", "typing", "untyped", "word"],
+    names: ["cue", "typing", "untyped", "word"],
     why: "words are typed into a line that React doesn't draw again",
   },
-  "start/panel.tsx": { sets: ["height", "transform"], why: "a panel hangs at the height it had until it has folded" },
+  "start/panel.tsx": { names: ["height", "transform"], why: "a panel hangs at the height it had until it has folded" },
   "world/visible_height.ts": {
-    sets: ["--visible-height", "tight"],
+    names: ["--visible-height", "tight"],
     why: "only the browser knows how much of the page it leaves in sight",
   },
-};
+});
 const ATTRIBUTES = new RegExp(
   `^(?:aria-[a-z]+|data-[a-z]+|${[
     ...["alt", "autoCapitalize", "autoComplete", "className", "defaultValue", "dir", "disabled", "enterKeyHint"],
@@ -63,13 +65,16 @@ const NEVER = new Set([
   ...["adoptedStyleSheets", "attributeStyleMap", "cssText", "innerHTML", "insertAdjacentHTML", "insertRule"],
   ...["outerHTML", "setHTMLUnsafe", "styleSheets"],
 ]);
-const NEVER_DRAWN = new Set(["center", "font", "link", "style"]);
+const DRAWN_WITH = new Set([
+  ...["a", "button", "div", "form", "h1", "h2", "header", "input", "li", "main", "ol", "p", "section", "span"],
+  ...["path", "radialGradient", "stop", "svg"],
+]);
 const KEEPS_STILL = new Set(["0", "1"]);
 const WAITS = new Set(["after", "every"]);
 
 const isTag = (node) => isJsxOpeningElement(node) || isJsxSelfClosingElement(node);
 
-const mayBeSet = (name, page) => (LOOKS_SET[page.path]?.sets ?? []).includes(name);
+const mayBeSet = (name, page) => LOOKS_SET.lets(`${page.path} ${name}`);
 
 const isOneNot = (names, page) => names.some((name) => !mayBeSet(name, page));
 
@@ -206,24 +211,20 @@ function valueSet(node, page) {
 const isTimedByHand = (node, page) =>
   nameCalled(node) === "asLongAs" && page.sourceOf(bare(node.arguments[0] ?? node))?.startsWith("core/") !== true;
 
-const MOVE_TOGETHER = {
-  "--motion-slide": {
-    in: ["session/menu.tsx", "session/veil.tsx"],
-    why: "the page darkens for as long as the Menu slides",
-  },
-  "--motion-take-over": {
-    in: ["look/motion.ts", "session/conversation.tsx", "session/start_up.tsx"],
-    why: "whatever takes another's place does so as fast, wherever it is",
-  },
-  "--motion-word-comes": {
-    in: ["session/word_line.ts", "session/words_drawn.ts"],
-    why: "a line is written plainly once its last word has come",
-  },
-};
+const MOVE_TOGETHER = excepted("MOVE_TOGETHER of lint/page/by_code.mjs", {
+  "session/menu.tsx --motion-slide": "the page darkens for as long as the Menu slides",
+  "session/veil.tsx --motion-slide": "the page darkens for as long as the Menu slides",
+  "look/motion.ts --motion-take-over": "whatever takes another's place does so as fast, wherever it is",
+  "session/conversation.tsx --motion-take-over": "words as heard take the place of others, as fast as anything does",
+  "session/start_up.tsx --motion-take-over":
+    "the button's label takes the place of the bar's, as fast as anything does",
+  "session/word_line.ts --motion-word-comes": "a line is written plainly once its last word has come",
+  "session/words_drawn.ts --motion-word-comes": "a line is written plainly once its last word has come",
+});
 
 const isAMotions = (node) => isWords(node) && node.text.startsWith("--motion-");
 
-const movesWithOthers = ({ text }, page) => (MOVE_TOGETHER[text]?.in ?? []).includes(page.path);
+const movesWithOthers = ({ text }, page) => MOVE_TOGETHER.lets(`${page.path} ${text}`);
 
 const moved = (page) => page.noted("motions", () => new Map());
 
@@ -248,8 +249,24 @@ export const byCode = [
       isAWrongCall(node, page) ||
       isAWrongClass(node, page) ||
       isAWrongAttribute(node, page) ||
-      (isMember(node) && NEVER.has(memberOf(node))) ||
-      (isTag(node) && NEVER_DRAWN.has(page.text(node.tagName))),
+      (isMember(node) && NEVER.has(memberOf(node))),
+  },
+  {
+    id: "looks.tags",
+    says: `The page is drawn with a few tags alone, so that all it says is found, dressed and read aloud alike: ${[...DRAWN_WITH].join(", ")}. A look, a gap or a new line comes from a class`,
+    finds: (node, page) =>
+      isTag(node) && /^[a-z]/.test(page.text(node.tagName)) && !DRAWN_WITH.has(page.text(node.tagName)),
+  },
+  {
+    id: "links.dead",
+    says: "This link leads nowhere lint can follow. Write its whole address here: a page of ours, or one that opens by https",
+    finds: (node, page) => {
+      if (!isJsxAttribute(node) || page.text(node.name) !== "href") {
+        return false;
+      }
+      const told = node.initializer;
+      return !(told !== undefined && isWords(told) && wrongLink(told.text, new Set()) === null);
+    },
   },
   {
     id: "looks.typed-in",

@@ -62,6 +62,3 @@
   color: var(--dim);
   font-size: var(--text-small);
 }
-.naming-card > .field:focus {
-  border: var(--field-line-typing);
-}

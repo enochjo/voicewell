@@ -17,22 +17,31 @@ import {
   isVariableDeclaration,
 } from "typescript/unstable/ast/is";
 import { TypeFlags } from "typescript/unstable/sync";
-import { around, isInAType } from "./reading.mjs";
+import { excepted } from "./excepted.mjs";
+import { around, isInAType, namedAround } from "./reading.mjs";
 
-const TRUSTED_GUARDS = {
-  "wire/read.ts": "it checks every field of what it reads",
-  "core/machine.ts": "it compares the very kind it names",
-  "core/front_desk.ts": "it looks the ask up among the handlers it is for",
-  "core/signing_in.ts": "it compares the very kind it leaves out",
-  "core/whole_page.ts": "it looks the happening up among the handlers it is for",
-};
-const TRUSTED_DECLARATIONS = {
-  "wire/read.ts": "NAMED marks a type alone, and is never there while the page runs",
-  "world/google_button.ts": "Google's script puts google on the page, and publishes no types",
-  "world/recorder_worklet.ts": "TypeScript's own types leave out what a worklet is given",
-};
+const TRUSTED_GUARDS = excepted("TRUSTED_GUARDS of lint/page/lies.mjs", {
+  "wire/read.ts": { names: ["OneOf", "oneOf"], why: "it checks every field of what it reads" },
+  "core/machine.ts": {
+    names: ["machine", "isAt", "isMade", "isPart"],
+    why: "it compares the very kind it names, or looks for the mark only a machine puts there",
+  },
+  "core/front_desk.ts isAskedOf": "it looks the ask up among the handlers it is for",
+  "core/signing_in.ts isSignedIn": "it compares the very kind it leaves out",
+  "core/whole_page.ts isOf": "it looks the happening up among the handlers it is for",
+});
+const TRUSTED_DECLARATIONS = excepted("TRUSTED_DECLARATIONS of lint/page/lies.mjs", {
+  "wire/read.ts NAMED": "NAMED marks a type alone, and is never there while the page runs",
+  "world/google_button.ts google": "Google's script puts google on the page, and publishes no types",
+  "world/recorder_worklet.ts": {
+    names: ["AudioWorkletProcessor", "registerProcessor"],
+    why: "TypeScript's own types leave out what a worklet is given",
+  },
+});
 const HARMLESS = new Set(["entries", "freeze", "hasOwn", "is", "keys", "values"]);
-const PUTS_STATES_TOGETHER = { "core/machine.ts": "fromEntries" };
+const PUTS_STATES_TOGETHER = excepted("PUTS_STATES_TOGETHER of lint/page/lies.mjs", {
+  "core/machine.ts fromEntries": "a machine puts together what its table of moves names, and checks each",
+});
 const UNTYPED = new Set(["Function", "Proxy", "Reflect", "eval"]);
 
 const isGlobalNamed = (node, page, names) =>
@@ -42,6 +51,8 @@ const isReadAsAValue = ({ parent, text }) =>
   !(isPropertyAccessExpression(parent) && parent.name.text === text && parent.expression.text !== text);
 
 const isKnownName = (type) => type.isLiteralType() || (type.flags & TypeFlags.UniqueESSymbol) !== 0;
+
+const nameDeclared = ({ parent }) => (parent.name ?? parent.declarationList?.declarations[0]?.name)?.text ?? "";
 
 export const lies = [
   {
@@ -57,7 +68,7 @@ export const lies = [
     id: "types.guard",
     everywhere: true,
     says: "Nothing checks that a hand-written guard is true. Compare the kind where it is needed, and the types follow",
-    finds: (node, page) => isTypePredicateNode(node) && !Object.hasOwn(TRUSTED_GUARDS, page.path),
+    finds: (node, page) => isTypePredicateNode(node) && !TRUSTED_GUARDS.lets(namedAround(node, page)),
   },
   {
     id: "types.any",
@@ -95,7 +106,7 @@ export const lies = [
     finds: (node, page) =>
       isModuleDeclaration(node) ||
       page.path.endsWith(".d.ts") ||
-      (node.kind === SyntaxKind.DeclareKeyword && !Object.hasOwn(TRUSTED_DECLARATIONS, page.path)),
+      (node.kind === SyntaxKind.DeclareKeyword && !TRUSTED_DECLARATIONS.lets(`${page.path} ${nameDeclared(node)}`)),
   },
   {
     id: "types.overloaded",
@@ -120,7 +131,7 @@ export const lies = [
       (isGlobalNamed(node, page, new Set(["Object"])) &&
         !(
           isPropertyAccessExpression(node.parent) &&
-          (HARMLESS.has(node.parent.name.text) || PUTS_STATES_TOGETHER[page.path] === node.parent.name.text)
+          (HARMLESS.has(node.parent.name.text) || PUTS_STATES_TOGETHER.lets(`${page.path} ${node.parent.name.text}`))
         )),
   },
   {

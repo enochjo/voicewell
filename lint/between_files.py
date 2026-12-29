@@ -28,6 +28,9 @@ _PAGES = frozenset({"index.html", "about/index.html"})
 _READ_BY_A_TOOL = frozenset({".ts", ".tsx", ".css", ".html", ".json", ".svg", ".png"})
 PAGE = "phone_page/page/src"
 _SITE = PurePath("phone_page/page")
+_PUBLIC = _SITE / "public"
+_LIBRARY = re.compile(r"^    \"([^\"]+)\": \"[\d^~]", re.MULTILINE)
+_LOADS_A_LIBRARY = frozenset({".py", ".mjs", ".js", ".ts", ".tsx"})
 _SHARED = frozenset({"look", "parts"})
 _MAY_USE: Mapping[str, set[str]] = {
     "wire": set(),
@@ -71,6 +74,22 @@ def _unread(paths: Iterable[PurePath]) -> Iterator[str]:
     for path in paths:
         if path.is_relative_to("phone_page") and path.suffix not in _READ_BY_A_TOOL:
             yield f"{path}:1: files: No tool checks a {path.suffix} file of the page. Write it as .ts, .tsx or .css"
+
+
+def given_to_nobody(paths: Iterable[PurePath], *, site: Mapping[PurePath, str]) -> Iterator[str]:
+    named = "\n".join(body for path, body in site.items() if not path.is_relative_to(_PUBLIC))
+    for path in paths:
+        if path.is_relative_to(_PUBLIC) and f'"/{path.relative_to(_PUBLIC)}"' not in named:
+            yield f"{path}:1: files: Anyone can load this from the site, and no page names it. Take it out"
+
+
+def libraries_nobody_loads(written: Mapping[PurePath, str]) -> Iterator[str]:
+    code = "\n".join(body for path, body in written.items() if path.suffix in _LOADS_A_LIBRARY)
+    for path, body in written.items():
+        for library, _, line in _found(_LIBRARY, {path: body}) if path.name == "package.json" else ():
+            known_as = {library.removeprefix("@types/"), *library.removeprefix("@").split("/")}
+            if not any(re.search(rf"[\"'/}}]{re.escape(name)}[\"'/]", code) for name in known_as):
+                yield f"{path}:{line}: files: Nothing loads {library}, and everyone installs it. Take it out, and run npm install"
 
 
 def _tokens_worn_by_nothing(site: Mapping[PurePath, str]) -> Iterator[str]:

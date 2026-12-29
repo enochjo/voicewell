@@ -13,10 +13,10 @@ export function partIn(session: HTMLElement | null, part: SessionPart): HTMLElem
   return session?.querySelector<HTMLElement>(`[data-part="${part}"]`) ?? null;
 }
 
-export function partAround(inside: HTMLElement, part: BubblePart): HTMLElement {
-  const around = inside.closest<HTMLElement>(`[data-part="${part}"]`);
+export function bubbleAround(inside: HTMLElement): HTMLElement {
+  const around = inside.closest<HTMLElement>('[data-part="bubble"]');
   if (around === null) {
-    throw new Error(`Drawn outside a session's ${part}`);
+    throw new Error("Drawn outside a session's bubble");
   }
   return around;
 }

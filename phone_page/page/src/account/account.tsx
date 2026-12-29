@@ -13,7 +13,7 @@ import type { OpenShown } from "../core/start";
 import { useLastShown } from "../look/hooks/kept";
 import { FOLDS } from "../look/motion";
 import { CreditsIcon, PersonIcon, ReceiptIcon, RefundIcon, SignOutIcon, TrashIcon, VoicesIcon } from "../parts/icons";
-import { Choice, Choices, DangerButton, QuietButton } from "../parts/parts";
+import { Choice, Choices, DangerButton, QuietButton, TwoLineButton } from "../parts/parts";
 import { RowSays, type RowShown, Rows } from "../parts/rows";
 import { usePage } from "../world/page_given";
 import { useBroughtIntoView, useBroughtIntoViewOnceOpen } from "./hooks/brought_into_view";
@@ -29,7 +29,7 @@ export function Balance({ open }: { readonly open: boolean }) {
     <button
       type="button"
       className="balance"
-      aria-label={`Account, ${account.credits}`}
+      aria-label={account.called}
       aria-expanded={open}
       onClick={() => happened({ kind: "panel_tapped", opens: "account" })}
     >
@@ -213,11 +213,11 @@ function BuyCredits({ account: { buys, buyLine, buyNote } }: { readonly account:
     <RowSays line={buyLine} note={buyNote}>
       {buys.length === 0 ? null : (
         <div className="buys">
-          {buys.map(({ pays, gets }, offer) => (
-            <QuietButton key={pays} onClick={() => happened({ kind: "buy_tapped", offer })}>
+          {buys.map(({ pays, gets, offer }) => (
+            <TwoLineButton key={offer} onClick={() => happened({ kind: "buy_tapped", offer })}>
               {pays}
               <span className="buy-gets">get {gets}</span>
-            </QuietButton>
+            </TwoLineButton>
           ))}
         </div>
       )}

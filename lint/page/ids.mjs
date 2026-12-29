@@ -20,39 +20,38 @@ import {
   isVariableDeclaration,
 } from "typescript/unstable/ast/is";
 import { TypeFlags } from "typescript/unstable/sync";
+import { excepted } from "./excepted.mjs";
 import { around, bare, isEqualTo, isFunction, isInAType, isMember, memberOf, namedAround, within } from "./reading.mjs";
 
 const READERS = new Set(["fieldsOf", "is", "oneOf", "read"]);
 const GENERATED = new Set(["wire/front_desk_asks.ts", "wire/read.ts", "wire/session_messages.ts"]);
-const READS_FROM_OUTSIDE = {
-  "core/kept.ts": "what the phone keeps is text from an older page",
-  "core/readable.ts": "a language's code, as the phone kept it or our own list spells it",
-  "core/front_desk.ts": "the Front desk's answers, and a key the phone was given",
-  "core/whole_page.ts": "what a session says",
-};
-const TAKEN_FROM_TEXT = {
-  hostKeyMade: {
-    "core/joining.ts": "chance made it for the start that was tapped, whose Host this phone is",
+const READS_FROM_OUTSIDE = excepted("READS_FROM_OUTSIDE of lint/page/ids.mjs", {
+  "core/front_desk.ts": {
+    names: ["answerIn", "hostKeyMade", "hostsKey", "pageKeyIn", "signInMarkIn"],
+    why: "the Front desk's answers and each key are checked here, once, before any of the page has them",
   },
-  languageIn: {
-    "core/kept.ts": "the phone kept the language somebody last read in",
-    "core/languages.ts": "each language there is to choose is read from our own list",
-  },
-  pageKeyIn: {
-    "core/invitation.ts": "the Invite link the page was opened with holds the key",
-    "core/kept.ts": "the phone kept the key of the session it was in",
-  },
-  signInMarkIn: { "core/kept.ts": "the phone kept the mark of who signed in" },
-};
+  "core/kept.ts": { names: ["aGroup", "readKept"], why: "what the phone keeps is text from an older page" },
+  "core/readable.ts languageIn": "a language's code is as the phone kept it, or as our own list spells it",
+  "core/whole_page.ts messageIn": "what a session says comes as text, and is checked here once",
+});
+const TAKEN_FROM_TEXT = excepted("TAKEN_FROM_TEXT of lint/page/ids.mjs", {
+  "core/joining.ts hostKeyMade": "chance made it for the start that was tapped, whose Host this phone is",
+  "core/kept.ts languageIn": "the phone kept the language somebody last read in",
+  "core/languages.ts languageIn": "each language there is to choose is read from our own list",
+  "core/invitation.ts pageKeyIn": "the Invite link the page was opened with holds the key",
+  "core/kept.ts pageKeyIn": "the phone kept the key of the session it was in",
+  "core/kept.ts signInMarkIn": "the phone kept the mark of who signed in",
+});
+const TAKES_FROM_TEXT = new Set(["hostKeyMade", "languageIn", "pageKeyIn", "signInMarkIn"]);
 const READ_IN = new Set(["core/front_desk.ts", "core/readable.ts"]);
 const PICKS_BY_PLACE = new Set(["at", "charAt", "slice", "splice", "toSpliced", "with"]);
 
 const isTakenElsewhere = (node, page) =>
   isIdentifier(node) &&
-  Object.hasOwn(TAKEN_FROM_TEXT, node.text) &&
+  TAKES_FROM_TEXT.has(node.text) &&
   READ_IN.has(page.sourceOf(node)) &&
   page.path !== page.sourceOf(node) &&
-  !Object.hasOwn(TAKEN_FROM_TEXT[node.text], page.path);
+  !TAKEN_FROM_TEXT.lets(`${page.path} ${node.text}`);
 
 const isReadElsewhere = (node, page) =>
   isIdentifier(node) &&
@@ -60,9 +59,11 @@ const isReadElsewhere = (node, page) =>
   !isImportSpecifier(node.parent) &&
   READERS.has(node.text) &&
   page.sourceOf(node) === "wire/read.ts" &&
-  !(GENERATED.has(page.path) || Object.hasOwn(READS_FROM_OUTSIDE, page.path));
+  !(GENERATED.has(page.path) || READS_FROM_OUTSIDE.lets(namedAround(node, page)));
 
-const isAnId = (type, page) => page.partsOf(type).some((part) => page.isNamed(part));
+const isAnId = (type, page) => page.partsOf(type).some((part) => page.isNamed(part) && !page.isToShow(part));
+
+const isAText = (type, page) => page.partsOf(type).some((part) => page.isToShow(part));
 
 const isAnyValue = (type, page) =>
   page.partsOf(type).some((part) => (part.flags & (TypeFlags.String | TypeFlags.Number)) !== 0 && !page.isNamed(part));
@@ -82,7 +83,12 @@ const isHeld = (given, wanted, page) =>
 
 const mayBeAnId = (type, page) => isAnId(type, page) || (page.isGeneric(type) && isAnyValue(page.boundOf(type), page));
 
-function loosens(given, wanted, page) {
+const losesItsName = (given, wanted, page) =>
+  (mayBeAnId(given, page) || (isAText(given, page) && !(page.isDrawable(wanted) || isAText(wanted, page)))) &&
+  !page.isGeneric(wanted) &&
+  isAnyValue(wanted, page);
+
+export function loosens(given, wanted, page) {
   if (given === undefined || wanted === undefined || given.id === wanted.id) {
     return false;
   }
@@ -90,10 +96,20 @@ function loosens(given, wanted, page) {
 }
 
 const loosensInside = (given, wanted, page) =>
-  (mayBeAnId(given, page) && !page.isGeneric(wanted) && isAnyValue(wanted, page)) ||
+  losesItsName(given, wanted, page) ||
   page
     .partsOf(given)
-    .some((from) => page.partsOf(wanted).some((to) => from.isObjectType() && loosensWithin(from, to, page)));
+    .some((from) =>
+      page
+        .partsOf(wanted)
+        .some((to) => from.isObjectType() && !areOfOtherKinds(from, to, page) && loosensWithin(from, to, page)),
+    );
+
+function areOfOtherKinds(from, to, page) {
+  const [one, other] = [from, to].map((each) => page.fieldOf(each, "kind"));
+  const isSaid = [one, other].every((kind) => kind?.isStringLiteralType() === true);
+  return isSaid && one.value !== other.value;
+}
 
 function loosensWithin(from, to, page) {
   if (!to.isObjectType() || page.isGeneric(to)) {
@@ -184,10 +200,10 @@ const isLoosened = (node, page) =>
 
 const SPELT = new Set(["join", "toFixed", "toString", "valueOf"]);
 const MAKES_TEXT = new Set(["BigInt", "Number", "String"]);
-const WRITTEN_WITH = {
+const WRITTEN_WITH = excepted("WRITTEN_WITH of lint/page/ids.mjs", {
   "core/conversation.ts voiceShown": "a Voice that nobody has named is called by its number",
   "session/session_parts.ts circleOf": "a motion finds the circle it grows from by the Turn drawn beside it",
-};
+});
 
 const holdsIds = (type, page) =>
   isAnId(type, page) || page.partsOf(type).some((part) => page.argumentsOf(part).some((each) => isAnId(each, page)));
@@ -248,15 +264,16 @@ const SUMS = new Set([
   ...[SyntaxKind.PlusToken, SyntaxKind.MinusToken, SyntaxKind.AsteriskToken, SyntaxKind.SlashToken],
   ...[SyntaxKind.PercentToken, SyntaxKind.PlusEqualsToken, SyntaxKind.MinusEqualsToken],
 ]);
-const COUNTED = {
-  "core/conversation.ts": "Voices are numbered in the order they first speak, and wear the colours there are in turn",
-};
+const COUNTED = excepted("COUNTED of lint/page/ids.mjs", {
+  "core/conversation.ts voiceShown":
+    "Voices are numbered in the order they first speak, and wear the colours there are in turn",
+});
 
 const isCounted = (node, page) =>
   isBinaryExpression(node) &&
   SUMS.has(node.operatorToken.kind) &&
-  !Object.hasOwn(COUNTED, page.path) &&
-  [node.left, node.right].some((each) => isAnId(page.typeOf(each), page));
+  [node.left, node.right].some((each) => isAnId(page.typeOf(each), page)) &&
+  !COUNTED.lets(namedAround(node, page));
 
 export const ids = [
   {
@@ -266,16 +283,14 @@ export const ids = [
   },
   {
     id: "ids.loosened",
-    says: "This takes an id as any number or text, so another id could be handed in its place. Say which id it is in the type",
+    says: "This takes an id, an amount of money or a name somebody made as any text or number, so another could be handed in its place, or it could be cut, summed or compared there. Say which it is in the type. What is only drawn is ReactNode",
     finds: (node, page) => isLoosened(node, page),
   },
   {
     id: "ids.in-text",
     says: "An id made part of a text can be taken for any other, and one text can stand for two of them. Compare each id by itself. If a person reads it, name the function in WRITTEN_WITH of lint/page/ids.mjs, with why",
     finds: (node, page) =>
-      !(page.isIn("wire/") || Object.hasOwn(WRITTEN_WITH, namedAround(node, page))) &&
-      isSpelt(node, page) &&
-      !isDrawn(node, page),
+      !page.isIn("wire/") && isSpelt(node, page) && !isDrawn(node, page) && !WRITTEN_WITH.lets(namedAround(node, page)),
   },
   {
     id: "ids.as-a-place",

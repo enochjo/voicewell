@@ -1,4 +1,4 @@
-import type { AccountShown, Group, SignedOut, SignInMark, VoiceInGroup, Whose } from "../wire/front_desk_asks";
+import type { AccountShown, Group, Money, SignedOut, SignInMark, VoiceInGroup, Whose } from "../wire/front_desk_asks";
 import { buyingAsked, buyingFailed, buyingOffered, buyingRead, buyingSays } from "./buying";
 import { type AnswerTo, type AskEffect, type Asked, type AskName, asking } from "./front_desk";
 import { groupAmong, groupTapped } from "./group_picked";
@@ -226,8 +226,9 @@ function refundAskShown({ refund, told: { refunded } }: Account): AskShown {
 }
 
 export interface AccountPanelShown {
-  readonly credits: string;
-  readonly buys: AccountShown["buy_offers"];
+  readonly credits: Money;
+  readonly called: string;
+  readonly buys: readonly (AccountShown["buy_offers"][number] & { readonly offer: number })[];
   readonly buyLine: string;
   readonly buyNote: string | null;
   readonly refund: {
@@ -308,7 +309,8 @@ export function accountShown(page: PageHeld): AccountPanelShown | null {
   const { credits, buy_offers: buys, buy_terms, refundable } = told;
   return {
     credits,
-    buys,
+    called: `Account, ${credits}`,
+    buys: buys.map((each, offer) => ({ ...each, offer })),
     buyLine: buys.length === 0 ? "Buying Credits isn't open to your Account yet." : `Buy Credits. ${buy_terms}`,
     buyNote: buyingSays(buying),
     refund: {

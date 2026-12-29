@@ -28,7 +28,7 @@ function Page({ held }: { readonly held: PageHeld }) {
 
 function open(): void {
   followVisibleHeight();
-  const drawnIn = document.getElementById("page");
+  const drawnIn = document.querySelector("#page");
   if (drawnIn === null) {
     throw new Error("index.html has nowhere to draw the page");
   }
@@ -44,7 +44,7 @@ function open(): void {
   };
 
   function take(step: PageStep): void {
-    page = step.page;
+    ({ page } = step);
     drawAgain();
     world.carryOut(step);
   }

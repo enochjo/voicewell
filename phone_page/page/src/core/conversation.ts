@@ -1,3 +1,4 @@
+import type { MadeName } from "../wire/front_desk_asks";
 import type { Bubble, LanguagesChanged, SaidBy, ToPhone, TurnId, VoiceNumber } from "../wire/session_messages";
 import type { ConversationHappening } from "./happening";
 import { type PageHeld, pageIn } from "./held";
@@ -189,6 +190,7 @@ type EndShown = { readonly kind: "on_its_way" } | { readonly kind: "ended"; read
 
 interface VoiceShown {
   readonly name: string;
+  readonly nameIt: string;
   readonly named: { readonly letter: string; readonly colour: number } | null;
   readonly corrected: boolean;
 }
@@ -198,9 +200,11 @@ function feedShown(conversation: ConversationPart): readonly FeedEntry[] {
   const unshown = [...conversation.notes];
   let before: VoiceNumber | null | undefined;
   for (const bubble of conversation.bubbles) {
-    for (let note = unshown[0]; note !== undefined && isBefore(note, bubble); note = unshown[0]) {
+    let [note] = unshown;
+    while (note !== undefined && isBefore(note, bubble)) {
       feed.push(noteShown(note));
       unshown.shift();
+      [note] = unshown;
       before = undefined;
     }
     const voice = voiceOf(conversation, bubble.id);
@@ -248,12 +252,18 @@ function endShown({ caption, progress }: Bubble): EndShown {
 
 const SPEAKER_COLOURS = 6;
 
-function voiceShown(named: string | null, voice: VoiceNumber, corrected: boolean): VoiceShown {
-  const [first] = new Intl.Segmenter("en").segment(named ?? "");
+function firstLetter(name: MadeName): string | null {
+  const [first] = new Intl.Segmenter("en").segment(name);
+  return first === undefined ? null : first.segment.toUpperCase();
+}
+
+function voiceShown(named: MadeName | null, voice: VoiceNumber, corrected: boolean): VoiceShown {
+  const name = named === null ? `Voice ${voice}` : `${named}`;
+  const letter = named === null ? null : firstLetter(named);
   return {
-    name: named ?? `Voice ${voice}`,
-    named:
-      first === undefined ? null : { letter: first.segment.toUpperCase(), colour: ((voice - 1) % SPEAKER_COLOURS) + 1 },
+    name,
+    nameIt: `Name ${name}`,
+    named: letter === null ? null : { letter, colour: ((voice - 1) % SPEAKER_COLOURS) + 1 },
     corrected,
   };
 }
@@ -264,6 +274,8 @@ export interface NamingShown extends NamingCard {
   readonly said: string;
   readonly name: string | null;
 }
+
+const typedAs = (name: MadeName | null): string | null => (name === null ? null : `${name}`);
 
 export function namingShown(place: Place): NamingShown | null {
   const session = sessionOn(place);
@@ -277,5 +289,5 @@ export function namingShown(place: Place): NamingShown | null {
   const bubble = bubbles.find(({ id }) => id === card.bubble);
   return voice === null || bubble === undefined
     ? null
-    : { ...card, said: wordsOn(bubble), name: names.get(voice) ?? null };
+    : { ...card, said: `“${wordsOn(bubble)}”`, name: typedAs(names.get(voice) ?? null) };
 }

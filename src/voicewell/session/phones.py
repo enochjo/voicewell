@@ -25,6 +25,7 @@ from voicewell.session.messages import (
 from voicewell.session.voices import Voices
 from voicewell.shared.desk_link import PageKey, SessionOrder
 from voicewell.shared.languages import Language
+from voicewell.shared.names import MadeName
 
 __all__ = ["Phones"]
 
@@ -133,7 +134,7 @@ class Phones:
             if not self._session.voices_read:
                 yield VoicesNotRead()
         for voice, name in self._voices.names.items():
-            yield VoiceNamed(voice, name)
+            yield VoiceNamed(voice, MadeName(name))
         said_by = self._voices.said_by
         for by in dict.fromkeys(said_by.values()):
             yield SaidBy(by, tuple(turn for turn, voice in said_by.items() if voice == by))

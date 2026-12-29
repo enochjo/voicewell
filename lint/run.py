@@ -92,11 +92,17 @@ def _commands(paths: Sequence[PurePath]) -> list[list[str]]:
     shipped = [path for path in python if not is_test(PurePath(path))]
     node = "node_modules/.bin/"
     biome = [f"{node}biome", "check", "--error-on-warnings", "--reporter=github", "--max-diagnostics=none"]
-    knip = [f"{node}knip", "--config=lint/knip.json", "--production", "--include=files,exports,types,enumMembers"]
+    knip = [
+        f"{node}knip",
+        "--config=lint/knip.json",
+        "--production",
+        "--include=files,exports,types,enumMembers,dependencies,unlisted,unresolved",
+    ]
     return [
         [sys.executable, "-m", "lint.ours"],
         [sys.executable, "-m", "lint.same_answers"],
         [sys.executable, "-m", "lint.by_type"],
+        [sys.executable, "-m", "lint.needless"],
         ["ruff", "check", "--config=lint/ruff.toml", "--output-format=concise", "."],
         ["ruff", "format", "--config=lint/ruff.toml", "--check", "--output-format=concise", "."],
         ["mypy", "--config-file=lint/mypy.ini", *python],
@@ -107,7 +113,6 @@ def _commands(paths: Sequence[PurePath]) -> list[list[str]]:
         knip,
         [f"{node}jscpd", "--reporters=console", "--exit-code=1", *python, *page, *styles],
         [f"{node}ast-grep", "scan", "--config=lint/sgconfig.yml", "--report-style=short", *python, *page, *scripts],
-        [f"{node}stylelint", "--config=lint/stylelint.json", "--config-basedir=.", "--formatter=unix", *styles],
         ["node", "lint/views.mjs", *views],
         ["node", "lint/page.mjs"],
         ["shellcheck", "--external-sources", "--format=gcc", *shell],

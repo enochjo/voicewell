@@ -125,7 +125,7 @@ describe("Making a Group", () => {
     expect(pageAfter(named.page, naming).effects).toEqual([]);
     expect(startShown(unreached).problem).toEqual(something);
     expect(openShown(unreached).panel).toBe("new_group");
-    expect(pageAfter(unreached, naming).effects).toHaveLength(1);
+    expect(pageAfter(unreached, naming).effects).toEqual([asking(makeIt)]);
     expect(startShown(made)).toMatchObject({ group: { name: "독서 모임" }, problem: null });
     expect(openShown(made).panel).toBeNull();
     expect(startedOn(made)).toEqual(startingWith(itsGroup));

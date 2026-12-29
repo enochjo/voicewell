@@ -1,5 +1,5 @@
 import { type ReactNode, useRef } from "react";
-import { coveredShown, sessionShown } from "../core/session";
+import { coveredShown, sessionShown, type WaitsShown } from "../core/session";
 import { useChanged } from "../look/hooks/changed";
 import { useKeptUntilGone } from "../look/hooks/kept";
 import { useTimedSince } from "../look/hooks/last_drawn";
@@ -37,7 +37,7 @@ export function Session() {
     <SessionMotionsGivenTo value={useNewSessionMotions()}>
       <main className="session" ref={session} inert={under}>
         <Invitation />
-        <BelowInvitation waits={underWay?.waits ?? false}>
+        <BelowInvitation waits={underWay?.waits ?? null}>
           {conversation === null ? null : <Conversation conversation={conversation} />}
           {problems === null ? null : <Problems problems={problems} held={under} session={session} />}
           {ended && menuOver === null ? <Ending session={session} comes={endingComes} toTheEnd={toTheEnd} /> : null}
@@ -59,13 +59,13 @@ export function Session() {
   );
 }
 
-function BelowInvitation({ waits, children }: { readonly waits: boolean; readonly children: ReactNode }) {
+function BelowInvitation({ waits, children }: { readonly waits: WaitsShown | null; readonly children: ReactNode }) {
   const below = useRef<HTMLDivElement>(null);
-  const foldsUp = useTimedSince(waits, (waited) => (waited && !waits ? FOLDS : null));
+  const foldsUp = useTimedSince(waits, (waited) => (waited !== null && waits === null ? FOLDS : null));
   useSent(() => [{ part: below.current, line: "top", cuts: null }], foldsUp, null);
-  useChanged(below, { look: "opacity", ...FOLDS, there: null }, waits);
+  useChanged(below, { look: "opacity", ...FOLDS, there: null }, waits !== null);
   return (
-    <div className={waits ? "below-invitation waits" : "below-invitation"} ref={below}>
+    <div className={waits === "alone" ? "below-invitation waits" : "below-invitation"} ref={below}>
       {children}
     </div>
   );

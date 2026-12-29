@@ -25,10 +25,6 @@
   grid-template-columns: repeat(auto-fit, minmax(var(--buy-least), 1fr));
   gap: var(--buy-gap);
 }
-.buys > .quiet-button {
-  padding: 0;
-  line-height: var(--line-buy);
-}
 .buy-gets {
   display: block;
   font-size: var(--text-caption);
@@ -41,9 +37,6 @@
   margin: 0 0 var(--voices-group-gap);
   font-size: var(--text-small);
   font-weight: var(--weight-strong);
-}
-.choices:has(> .chosen-voice) {
-  grid-auto-flow: dense;
 }
 .chosen-voice {
   grid-column: 1 / -1;

@@ -1,9 +1,5 @@
 @import "../look/tokens.css";
 
-.bubble:has(> .ended-slot) {
-  padding: 0;
-  background: none;
-}
 .ended-slot {
   overflow: hidden;
 }
@@ -21,9 +17,6 @@
   margin-top: calc(-1 * var(--seam));
   border-radius: 0 0 var(--bubble-r) var(--bubble-r);
   padding: var(--space-m) var(--bubble-in-side) var(--bubble-in-bottom);
-}
-.voicewell-says.ended-guest {
-  gap: var(--space-m);
 }
 .ended-told {
   display: grid;

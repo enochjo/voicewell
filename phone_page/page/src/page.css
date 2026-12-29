@@ -28,6 +28,13 @@ button {
   padding: 0;
   background: none;
 }
+button:active,
+a:active {
+  opacity: var(--pressed);
+}
+html:has(.veil.shows) {
+  background: var(--page-dimmed);
+}
 .made-name {
   min-width: 0;
   overflow: hidden;

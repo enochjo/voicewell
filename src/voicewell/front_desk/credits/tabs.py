@@ -22,6 +22,7 @@ from voicewell.front_desk.credits.tab_life import (
 from voicewell.front_desk.database import AccountId, Database, SessionNumber
 from voicewell.shared.clock import Clock
 from voicewell.shared.money import dollars
+from voicewell.shared.names import MadeName
 from voicewell.shared.wire import written
 
 __all__ = ["Receipt", "SessionCost", "Tabs"]
@@ -58,7 +59,7 @@ class Tabs:
             if database.read(_Column, "SELECT name FROM pragma_table_info('tabs') WHERE name = 'open'"):
                 tables.execute("ALTER TABLE tabs DROP COLUMN open")
 
-    def open(self, session: SessionNumber, host: AccountId, group_name: str) -> None:
+    def open(self, session: SessionNumber, host: AccountId, group_name: MadeName) -> None:
         with self._database.changing() as tables:
             tab = begun(group_name, self._ledger.held(host).cents)
             tables.execute("INSERT INTO tabs VALUES (?, ?, ?)", (session, host, written(tab)))

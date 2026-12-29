@@ -21,7 +21,7 @@ from voicewell.gpus import (
 )
 from voicewell.shared.clock import Clock
 from voicewell.shared.home_shelf import HomeShelf, HomeShelfFailed
-from voicewell.shared.money import dollars_of
+from voicewell.shared.money import Money, dollars_of
 from voicewell.shared.settings import as_environment
 from voicewell.shared.shipped import shipped_beside
 from voicewell.shared.tasks import Failed
@@ -204,6 +204,6 @@ def _whether_it_worked(handed_in: _HandedIn) -> bool | Failed | None:
         return Failed()
 
 
-def _cost(gpu: RentedGpu, until: datetime) -> str:
+def _cost(gpu: RentedGpu, until: datetime) -> Money:
     seconds = int((until - gpu.rented_at).total_seconds())
     return dollars_of(gpu.dollars_per_hour * seconds / 3600)

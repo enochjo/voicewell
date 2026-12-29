@@ -130,7 +130,7 @@ describe("What a Bubble says", () => {
       bubbleOf({ id: 1, caption: "안녕하세요" }),
     ]);
 
-    const feed = conversationOf(page).feed;
+    const { feed } = conversationOf(page);
     expect(feedOf(conversationOf(page))).toEqual(["good morning", "안녕하세요"]);
     expect(feed).toMatchObject([
       { bubble: { ends: { notCaptioned: something } } },
@@ -145,12 +145,14 @@ describe("What a Bubble says", () => {
       { ...bubbleOf({ id: 0, caption: cutShort.caption }), heard: cutShort.heard, progress: "not_captioned" },
       { ...saying("good morning"), id: 1, progress: "not_captioned" },
     ]);
-    const [first, second] = conversationOf(page).feed.map((item) => item.kind === "bubble" && item.bubble.ends);
+    const [first, second] = conversationOf(page).feed.map((item) =>
+      item.kind === "bubble" && item.bubble.ends.kind === "ended" ? item.bubble.ends.notCaptioned : null,
+    );
 
     expect(feedOf(conversationOf(page))).toEqual([cutShort.caption, "good morning"]);
     expect(originalOn(page)).toEqual({ words: cutShort.heard, shown: false });
-    expect(first).toEqual({ kind: "ended", notCaptioned: something });
-    expect(first).not.toEqual(second);
+    expect([first, second]).toEqual([something, something]);
+    expect(first).not.toBe(second);
   });
 });
 
@@ -212,7 +214,7 @@ describe("Naming a voice", () => {
     const saved = pageAfter(naming(), { kind: "name_saved", name: "Mina" });
     const named = told(saved.page, [{ kind: "voice_named", voice: 2, name: "Mina" }]).page;
 
-    expect(cardOn(naming())).toEqual({ said: "네 좋아요", name: null, remember: false });
+    expect(cardOn(naming())).toEqual({ said: "“네 좋아요”", name: null, remember: false });
     expect(cardOn(saved.page)).toBeNull();
     expect(saved.effects).toEqual([
       {
@@ -233,8 +235,8 @@ describe("Naming a voice", () => {
       { ...bubbleOf({ id: 4, caption: "좋은 아침이에요" }), heard: "Good morning." },
     ]).page;
 
-    expect(cardOn(open)?.said).toBe("good mourning");
-    expect(cardOn(translated)?.said).toBe("좋은 아침이에요");
+    expect(cardOn(open)?.said).toBe("“good mourning”");
+    expect(cardOn(translated)?.said).toBe("“좋은 아침이에요”");
   });
 
   test("a Voice is remembered only when that is switched on, which it never is as the card opens", () => {

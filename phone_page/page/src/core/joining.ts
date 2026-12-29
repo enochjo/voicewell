@@ -1,4 +1,4 @@
-import type { OnItsWay, PageKey, SessionOver, StartFailed, YourSession } from "../wire/front_desk_asks";
+import type { MadeName, OnItsWay, PageKey, SessionOver, StartFailed, YourSession } from "../wire/front_desk_asks";
 import type { Language, LetIn } from "../wire/session_messages";
 import { askingLater, type Effect } from "./effect";
 import { ASKED_AGAIN_AFTER_SECONDS, asking, hostKeyMade, hostsKey } from "./front_desk";
@@ -233,7 +233,7 @@ function afterClosed(place: PlaceOf<"joining" | "in_session">): StepTo<PlaceOf<"
 export const JOINS_SHOWN = { withMic: "Join session", withoutMic: "Join without mic" } as const;
 
 export interface InvitedShown {
-  readonly group: string;
+  readonly group: MadeName;
   readonly speaks: string;
   readonly choosing: boolean;
   readonly line: string;

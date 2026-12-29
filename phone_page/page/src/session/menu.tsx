@@ -89,7 +89,7 @@ export function Menu({
   return (
     <div className={under ? "menu under" : "menu"} inert={under || leaves}>
       <div
-        className={worn("menu-whole", stands, isSo(lifted) ? "lifted" : null)}
+        className={worn("menu-whole", LOOKS_AS[stands], isSo(lifted) ? "lifted" : null)}
         role="dialog"
         aria-modal={out ? true : undefined}
         aria-labelledby={title}
@@ -101,6 +101,8 @@ export function Menu({
     </div>
   );
 }
+
+const LOOKS_AS = { in: null, out: "out", leaves: "leaves" } as const;
 
 function standsAs(menu: MenuShown | null): "leaves" | "out" | "in" {
   if (menu === null) {
@@ -133,8 +135,8 @@ function MenuTab({
       onClick={() => happened({ kind: "menu_tab_tapped" })}
       ref={tab}
     >
-      <span className={micOn ? "menu-tab-shape mic-on" : "menu-tab-shape"}>
-        {micOn ? <TabMicIcon /> : <TabMicOffIcon />}
+      <span className="menu-tab-shape">
+        <span className={micOn ? "menu-mic mic-on" : "menu-mic"}>{micOn ? <TabMicIcon /> : <TabMicOffIcon />}</span>
         <span className={worn("menu-arrow", isSo(pointsBack) ? "back" : null)} ref={arrow}>
           <TabArrowIcon />
         </span>

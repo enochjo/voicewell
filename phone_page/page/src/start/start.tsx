@@ -11,6 +11,7 @@ import {
   MainButton,
   NameField,
   QuietButton,
+  ShortButton,
   typedIn,
 } from "../parts/parts";
 import { Pick, READING_IN, SentenceLine, SentencePlace } from "../parts/sentence";
@@ -136,8 +137,8 @@ function NewGroup({ open, making }: { readonly open: boolean; readonly making: b
         return create();
       }}
     >
-      <NameField field={field} label="Name of the Group" name={null} />
-      <QuietButton onClick={making ? null : create}>Create</QuietButton>
+      <NameField field={field} label="Name of the Group" name={null} stands="beside_a_button" />
+      <ShortButton onClick={making ? null : create}>Create</ShortButton>
     </form>
   );
 }

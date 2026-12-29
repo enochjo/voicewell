@@ -120,12 +120,16 @@ function LoadingBar({ ready, filled }: { readonly ready: boolean; readonly fille
   );
 }
 
+type Corner = "top-left" | "top-right" | "bottom-left" | "bottom-right";
+
+type GrowingPart = "bar-cut" | "loading-bar" | "bar-top" | `bar-corner ${Corner}`;
+
 function Growing({
   look,
   ready,
   children,
 }: {
-  readonly look: string;
+  readonly look: GrowingPart;
   readonly ready: boolean;
   readonly children?: ReactNode;
 }) {

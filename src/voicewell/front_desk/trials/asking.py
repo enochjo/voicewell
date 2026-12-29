@@ -10,6 +10,7 @@ from voicewell.front_desk.faked import FakedVoicewell, Line
 from voicewell.front_desk.trials.story import Story
 from voicewell.front_desk.website import asks
 from voicewell.front_desk.website.asks import Ask, Record
+from voicewell.shared.money import Money
 from voicewell.shared.tasks import Failed
 from voicewell.shared.wire import read_any_version, written
 
@@ -44,7 +45,7 @@ class Host:
         self.payments.append(payment)
 
 
-def cents_in(worded: str) -> int:
+def cents_in(worded: Money) -> int:
     return int(Decimal(worded.replace("$", "")) * 100)
 
 

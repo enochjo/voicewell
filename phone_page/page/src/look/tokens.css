@@ -36,7 +36,7 @@
   --on-accent: var(--white);
   --accent-wash: #e6eafc;
 
-  --danger: #d93025;
+  --danger: #d22c21;
   --danger-text: var(--danger);
   --on-danger: var(--white);
   --mic-on: #1f8f49;
@@ -53,7 +53,7 @@
 
   --corrected: #f5b800;
   --corrected-glow: color-mix(in srgb, var(--corrected) 50%, transparent);
-  --glow-spread: 0.15em;
+  --corrected-shadow: 0 0 0 0.15em var(--corrected-glow);
 
   --qr-ink: var(--black);
 
@@ -68,7 +68,7 @@
   --speaker-5: #8d5737;
   --speaker-5-fill: #f8ddce;
   --speaker-6: #4c6676;
-  --speaker-6-fill: #d9e5ed;
+  --speaker-6-fill: #d2e9f0;
   --speaker-tint: 45%;
   --speaker-ink: currentcolor;
   --speaker-fill: var(--bubble);
@@ -95,7 +95,7 @@
   --line-receipt: round(1.5em, 1px);
   --line-receipt-rule: round(1.17em, 1px);
   --text-sentence: min(1.706em, 7.9vw);
-  --text-invitation: min(2.4em, 10.4vw);
+  --text-invitation: min(2.4rem, 10.4vw);
   --text-unchosen: min(1em, 8vw);
   --text-input: max(16px, 1em);
   --line: 1.35;
@@ -153,7 +153,7 @@
   --receipt-name-in: var(--receipt-letter-spacing);
   --receipt-rule: var(--line-receipt-rule);
   --receipt-halves-gap: 18px;
-  --receipt-half-least: min(100%, 11em);
+  --receipt-side-least: min(100%, 11em);
   --seam: 1px;
   --past-the-seam: calc(100% - var(--seam));
 
@@ -347,7 +347,7 @@
 
 :root.tight {
   --text-sentence: min(1.47em, 7.9vw);
-  --text-invitation: min(1.67em, 10.4vw);
+  --text-invitation: min(1.67rem, 10.4vw);
   --line-sentence: 1.38;
   --place-gap: 12px;
   --head: 34px;

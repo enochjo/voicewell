@@ -54,24 +54,27 @@
   border-radius: var(--menu-tab-r);
   background: var(--tab);
 }
+.menu-mic > .icon,
 .menu-arrow > .icon {
   display: block;
   width: 100%;
   height: 100%;
+}
+.menu-arrow > .icon {
   transform: translateX(var(--arrow-to-middle));
 }
-.menu-tab-shape > .icon,
+.menu-mic,
 .menu-arrow {
   position: absolute;
   left: var(--menu-tab-icon-at);
   width: var(--menu-tab-icon);
   height: var(--menu-tab-icon);
 }
-.menu-tab-shape > .icon {
+.menu-mic {
   top: var(--menu-mic-top);
   color: var(--dim);
 }
-.menu-tab-shape.mic-on > .icon {
+.menu-mic.mic-on {
   color: var(--mic-on);
 }
 .menu-arrow {

@@ -62,7 +62,7 @@ export function walked({ outside, within }: Melted, starts: Point, isThere: (at:
   const settledFrom = (from: Point) => {
     let at = from;
     let slope = steepest(outside(at));
-    for (let settling = 0; settling < SETTLES_IN; settling++) {
+    for (let settling = 0; settling < SETTLES_IN; settling += 1) {
       const far = (slope.off + within) / slope.rises;
       at = { x: at.x - slope.across * far, y: at.y - slope.down * far };
       slope = steepest(outside(at));

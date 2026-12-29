@@ -14,6 +14,7 @@ import {
   isTemplateExpression,
 } from "typescript/unstable/ast/is";
 import { TypeFlags } from "typescript/unstable/sync";
+import { excepted } from "./excepted.mjs";
 import { isYesOrNo } from "./flags.mjs";
 import { bare, isEqualTo, isMember, isWords, memberOf } from "./reading.mjs";
 import { jobsOf } from "./token_jobs.mjs";
@@ -92,9 +93,9 @@ function looksFor(node) {
   return [holder, ...node.arguments.map(bare), ...(isArrayLiteralExpression(holder) ? holder.elements.map(bare) : [])];
 }
 
-const BLANK_FROM_THE_SESSION = {
+const BLANK_FROM_THE_SESSION = excepted("BLANK_FROM_THE_SESSION of lint/page/answers.mjs", {
   "core/conversation.ts caption": "a session started before a deploy still sends no caption as an empty one",
-};
+});
 
 const fieldRead = (node, page) => {
   if (isPropertyAccessExpression(node)) {
@@ -112,7 +113,7 @@ const isOurText = (node, page) => {
     of !== undefined &&
     page.isOurField(of, name) &&
     page.partsOf(page.typeOf(bare(node))).every((part) => (part.flags & TypeFlags.StringLike) !== 0) &&
-    !Object.hasOwn(BLANK_FROM_THE_SESSION, `${page.path} ${name}`)
+    !BLANK_FROM_THE_SESSION.lets(`${page.path} ${name}`)
   );
 };
 
