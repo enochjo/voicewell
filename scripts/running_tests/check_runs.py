@@ -183,7 +183,7 @@ def _run_and_keep_results(file: str, its: _Picked, hang_stop_at: float) -> _Ende
         code = code_now()
         ended = _run_until_hang_stop(file, its, hang_stop_at, results=results)
         told = read(results)
-        if ended == COULDNT_RUN and any(one.why_failed is not None for one in told):
+        if ended == COULDNT_RUN and any(one.why is not None for one in told):
             ended = 1
         if ended is None:
             told.append(
