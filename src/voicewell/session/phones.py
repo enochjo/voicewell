@@ -4,7 +4,7 @@ from typing import Protocol
 
 from voicewell.session.asks import Asks, ItsSession
 from voicewell.session.captions import Captions
-from voicewell.session.ids import TurnId, VoiceNumber
+from voicewell.session.ids import AudioKey, TurnId, VoiceNumber
 from voicewell.session.messages import (
     CaughtUp,
     EndSession,
@@ -23,7 +23,7 @@ from voicewell.session.messages import (
     VoicesNotRead,
 )
 from voicewell.session.voices import Voices
-from voicewell.shared.desk_link import SessionOrder
+from voicewell.shared.desk_link import PageKey, SessionOrder
 
 __all__ = ["Phones"]
 
@@ -35,7 +35,7 @@ type _Fact = LetIn | HostsCredits | VoicesNotRead | VoiceNamed | SaidBy | People
 
 class Phone(Protocol):
     @property
-    def audio_key(self) -> str: ...
+    def audio_key(self) -> AudioKey: ...
 
     def tell(self, message: ToPhone) -> None: ...
 
@@ -89,7 +89,7 @@ class Phones:
     def here(self) -> Sequence[Phone]:
         return tuple(self._here)
 
-    def let_in(self, key: str, phone: Phone) -> bool:
+    def let_in(self, key: PageKey, phone: Phone) -> bool:
         if key not in (self._order.host_key, self._order.guest_key):
             return False
         self._stop_waiting_for_someone()

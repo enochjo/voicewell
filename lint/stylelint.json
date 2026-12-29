@@ -1,6 +1,7 @@
 {
   "plugins": [
     "stylelint-declaration-strict-value",
+    "./lint/plugins/only_tokens.mjs",
     "./lint/plugins/edge_to_edge.mjs",
     "./lint/plugins/token_jobs.mjs",
     "./lint/plugins/scrolls_smoothly.mjs"
@@ -8,6 +9,7 @@
   "rules": {
     "scale-unlimited/declaration-strict-value": [
       [
+        "/^--/",
         "/color$/",
         "background",
         "fill",
@@ -15,6 +17,7 @@
         "/^border/",
         "/^outline/",
         "box-shadow",
+        "font",
         "font-family",
         "font-size",
         "letter-spacing",
@@ -44,20 +47,8 @@
         "message": "A raw value: use a token from phone_page/page/src/look/tokens.css"
       }
     ],
-    "color-no-hex": [
-      true,
-      {
-        "message": "A raw colour: use a token from phone_page/page/src/look/tokens.css"
-      }
-    ],
     "color-named": [
       "never",
-      {
-        "message": "A raw colour: use a token from phone_page/page/src/look/tokens.css"
-      }
-    ],
-    "function-disallowed-list": [
-      ["rgb", "rgba", "hsl", "hsla", "hwb", "lab", "lch", "oklab", "oklch", "color"],
       {
         "message": "A raw colour: use a token from phone_page/page/src/look/tokens.css"
       }
@@ -78,32 +69,6 @@
       ["/height$/", "/aspect-ratio$/"],
       {
         "message": "A page's height changes in use, as Safari's controls do: write it under :root.tight in tokens.css"
-      }
-    ],
-    "declaration-property-value-disallowed-list": [
-      {
-        "/^(transform|animation|transition|rotate|scale|translate)/": ["/(?<![\\w-])\\.?\\d/"],
-        "/./": ["/(?<![\\w-])\\d*\\.\\d/", "/^(calc|min|max|clamp)\\((?!.*var\\()/"]
-      },
-      {
-        "message": "A raw number: use a token from phone_page/page/src/look/tokens.css"
-      }
-    ],
-    "declaration-property-value-allowed-list": [
-      {
-        "flex": ["none", "1", "1 0 auto", "1 1 auto", "/^0 1 calc\\(var\\(/"],
-        "/^grid-(template|auto)-(columns|rows)$/": ["1fr 1fr", "/^(repeat\\(auto-fit, )?(minmax\\()?var\\(--/"],
-        "/^transform-origin$/": ["left", "right", "/^(calc\\()?var\\(--/"],
-        "/^--/": ["/var\\(--/"]
-      },
-      {
-        "message": "A raw size: use a token from phone_page/page/src/look/tokens.css"
-      }
-    ],
-    "unit-allowed-list": [
-      ["%", "fr"],
-      {
-        "message": "A raw size or timing: use a token from phone_page/page/src/look/tokens.css"
       }
     ],
     "selector-pseudo-class-disallowed-list": [
@@ -140,15 +105,10 @@
   },
   "overrides": [
     {
-      "files": ["phone_page/page/src/look/tokens.css"],
+      "files": ["phone_page/page/src/look/palette.css", "phone_page/page/src/look/tokens.css"],
       "rules": {
         "scale-unlimited/declaration-strict-value": null,
-        "color-no-hex": null,
-        "color-named": null,
-        "function-disallowed-list": null,
-        "declaration-property-value-disallowed-list": null,
-        "unit-allowed-list": null,
-        "declaration-property-value-allowed-list": null
+        "color-named": null
       }
     },
     {
@@ -156,14 +116,16 @@
       "rules": {
         "voicewell/edge-to-edge": true,
         "voicewell/token-jobs": true,
-        "voicewell/scrolls-smoothly": true
+        "voicewell/scrolls-smoothly": true,
+        "voicewell/only-tokens": true
       }
     },
     {
       "files": ["phone_page/page/about/*.css"],
       "rules": {
         "voicewell/token-jobs": true,
-        "voicewell/scrolls-smoothly": true
+        "voicewell/scrolls-smoothly": true,
+        "voicewell/only-tokens": true
       }
     }
   ]

@@ -120,14 +120,14 @@ function newWord(): HTMLElement {
 }
 
 function write({ word, element, letters }: Drawn): void {
-  const { typed, whole, isPartTyped } = typedShown(word, letters);
-  element.classList.toggle("typing", isPartTyped);
+  const { typed, rest } = typedShown(word, letters);
+  element.classList.toggle("typing", rest?.begun ?? false);
   writeIn(element.firstElementChild?.firstChild ?? null, typed);
-  writeIn(element.lastElementChild, whole);
+  writeIn(element.lastElementChild, rest?.of ?? null);
 }
 
-function writeIn(part: Node | null, words: string): void {
-  if (part && part.textContent !== words) {
+function writeIn(part: Node | null, words: string | null): void {
+  if (part && part.textContent !== (words ?? "")) {
     part.textContent = words;
   }
 }
@@ -153,6 +153,7 @@ function crossings(one: readonly Drawn[], other: readonly Drawn[]): readonly Cro
 
 function newIn(one: readonly Drawn[], other: readonly Drawn[]): readonly Crossing["gone"][] {
   const kept = new Set(other.map(({ word }) => word.id));
-  const ends = [...one.keys()].filter((at) => kept.has(one[at]?.word.id ?? -1));
-  return [...ends, one.length].map((end, n) => one.slice((ends[n - 1] ?? -1) + 1, end).map(standing));
+  const ends = one.flatMap(({ word }, at) => (kept.has(word.id) ? [at] : []));
+  const starts = [0, ...ends.map((end) => end + 1)];
+  return starts.map((start, n) => one.slice(start, ends[n]).map(standing));
 }

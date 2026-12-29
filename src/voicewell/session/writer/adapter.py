@@ -2,7 +2,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, make_dataclass
 
 from voicewell.session.writer import Said, ToRead, ToTranslate
-from voicewell.shared.anthropic import Anthropic, ToFillIn
+from voicewell.shared.anthropic import Anthropic, HaikuFailed, ToFillIn
 from voicewell.shared.desk_link import HaikuUse
 from voicewell.shared.languages import LANGUAGES
 
@@ -50,7 +50,7 @@ class HaikuWriter:
     def used(self) -> HaikuUse:
         return self._anthropic.used
 
-    async def readings(self, request: ToRead) -> tuple[str, ...] | None:
+    async def readings(self, request: ToRead) -> tuple[str, ...]:
         language = LANGUAGES[request.language].english_name
         asked = ToFillIn(
             _Read,
@@ -63,11 +63,10 @@ class HaikuWriter:
             most_tokens=_MOST_TOKENS,
             thinks=False,
         )
-        if (answered := await self._anthropic.fill_in(asked)) is None:
-            return None
+        answered = await self._anthropic.fill_in(asked)
         return tuple(words for reading in answered.readings if (words := _in_one_line(reading)))
 
-    async def translated(self, request: ToTranslate) -> str | None:
+    async def translated(self, request: ToTranslate) -> str:
         language = LANGUAGES[request.into].english_name
         asked = ToFillIn(
             _TRANSLATED[request.into],
@@ -81,7 +80,10 @@ class HaikuWriter:
             thinks=False,
         )
         answered = await self._anthropic.fill_in(asked)
-        return None if answered is None else _in_one_line(getattr(answered, language.lower())) or None
+        translated = _in_one_line(getattr(answered, language.lower()))
+        if not translated:
+            raise HaikuFailed(f"Haiku gave no {language}")
+        return translated
 
 
 def _after(before: Sequence[Said], newest: str, its_words: Sequence[str]) -> str:

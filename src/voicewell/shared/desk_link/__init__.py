@@ -23,7 +23,7 @@ from voicewell.shared.desk_link.voices import (
     voice_saved,
     what_stands,
 )
-from voicewell.shared.tasks import first_done
+from voicewell.shared.tasks import Failed, first_done
 from voicewell.shared.wire import read_any_version, written
 
 __all__ = [
@@ -40,6 +40,7 @@ __all__ = [
     "KeepVoice",
     "KeptVoice",
     "Orders",
+    "PageKey",
     "SessionNow",
     "SessionOrder",
     "VoiceAnswer",
@@ -62,6 +63,7 @@ _TELLS_ITS_END_EVERY_SECONDS = 2
 
 HostKey = NewType("HostKey", str)
 GuestKey = NewType("GuestKey", str)
+type PageKey = HostKey | GuestKey
 
 
 @dataclass(frozen=True)
@@ -100,13 +102,13 @@ class Orders:
 
 
 class FrontDesk(Protocol):
-    async def call_in(self, now: SessionNow) -> Orders | None: ...
+    async def call_in(self, now: SessionNow) -> Orders | Failed: ...
 
-    async def voices(self) -> tuple[EnrolledVoice, ...] | None: ...
+    async def voices(self) -> tuple[EnrolledVoice, ...] | Failed: ...
 
-    async def keep_voice(self, voice: EnrolledVoice) -> VoiceAnswer | None: ...
+    async def keep_voice(self, voice: EnrolledVoice) -> VoiceAnswer | Failed: ...
 
-    async def forget_voice(self, voice_id: VoiceId) -> VoiceAnswer | None: ...
+    async def forget_voice(self, voice_id: VoiceId) -> VoiceAnswer | Failed: ...
 
 
 async def keep_calling_in(
@@ -120,7 +122,7 @@ async def keep_calling_in(
     while True:
         ended_ago = clock.now() - ended.result() if ended.done() else None
         orders = await front_desk.call_in(SessionNow(haiku(), ended_ago))
-        if orders is not None:
+        if not isinstance(orders, Failed):
             told(orders)
             if ended_ago is not None:
                 return
@@ -145,8 +147,9 @@ def secret_header(session_secret: str) -> dict[str, str]:
     return {"Authorization": f"Bearer {session_secret}"}
 
 
-def _secret_carried(headers: Mapping[str, str]) -> str:
-    return headers.get("Authorization", "").removeprefix("Bearer ")
+def _secret_carried(headers: Mapping[str, str]) -> str | None:
+    carried = headers.get("Authorization")
+    return None if carried is None else carried.removeprefix("Bearer ")
 
 
 class DeskJobs[Session](Protocol):
@@ -177,7 +180,8 @@ class DeskEnd[Session]:
         self, path: str, job: Callable[[Request, Session], Awaitable[Response]], *, method: str
     ) -> Route:
         async def by_session(request: Request) -> Response:
-            session = self._jobs.carrying(_secret_carried(request.headers))
+            secret = _secret_carried(request.headers)
+            session = None if secret is None else self._jobs.carrying(secret)
             return Response(status_code=401) if session is None else await job(request, session)
 
         return Route(path, by_session, methods=[method])

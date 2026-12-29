@@ -1,4 +1,6 @@
 === src/voicewell/shared/wire.py
+import sqlite3
+
 def read[One](text: str, one_of: type[One] | object) -> One:
     raise ValueError(text)
 
@@ -7,6 +9,12 @@ def read_any_version[One](text: str, one_of: type[One]) -> One:
 
 def written(one: object) -> str:
     return repr(one)
+
+def read_rows[Row](found: sqlite3.Cursor, a: type[Row]) -> list[Row]:
+    raise ValueError(f"{found} {a}")
+
+def read_answer[One](text: str, a: type[One]) -> One:
+    raise ValueError(f"{text} {a}")
 
 === src/voicewell/shop/life.py
 from dataclasses import dataclass, replace
@@ -73,18 +81,20 @@ def is_shut(door: Door) -> bool:
         case Open():
             return False
 
-=== src/voicewell/shop/database.py
+=== src/voicewell/front_desk/database.py
 import sqlite3
-from collections.abc import Generator
+from collections.abc import Generator, Sequence
 from contextlib import contextmanager
+
+from voicewell.shared.wire import read_rows
 
 class Database:
     def __init__(self) -> None:
         self._connection = sqlite3.connect("shop.sqlite3")
         self._connection.execute("PRAGMA foreign_keys = ON")
 
-    def read(self, query: str, *values: str | int) -> list[sqlite3.Row]:
-        return self._connection.execute(query, values).fetchall()
+    def read[Row](self, a: type[Row], query: str, *values: str | int) -> Sequence[Row]:
+        return read_rows(self._connection.execute(query, values), a)
 
     @contextmanager
     def changing(self) -> Generator[sqlite3.Connection, None, None]:
@@ -93,10 +103,15 @@ class Database:
 
 === src/voicewell/shop/kept.py
 from collections.abc import Mapping
+from dataclasses import dataclass
 
 from voicewell.shared.wire import written
-from voicewell.shop.database import Database
+from voicewell.front_desk.database import Database
 from voicewell.shop.life import Door, Gone, Happened, Open, Shut, after, begun, door_saved
+
+@dataclass(frozen=True)
+class KeptDoor:
+    door: str
 
 class KeptDoors:
     def __init__(self, database: Database) -> None:
@@ -108,7 +123,7 @@ class KeptDoors:
 
     @property
     def asked(self) -> Mapping[int, int]:
-        return self._asked
+        return dict(self._asked)
 
     def add(self) -> None:
         with self._database.changing() as tables:
@@ -126,8 +141,8 @@ class KeptDoors:
             tables.execute("DELETE FROM doors WHERE door ->> 'kind' = 'gone' AND id < ?", (most,))
 
     def numbered(self, number: int) -> Door:
-        ((text,),) = self._database.read("SELECT door FROM doors WHERE id = ?", number)
-        return door_saved(text)
+        (kept,) = self._database.read(KeptDoor, "SELECT door FROM doors WHERE id = ?", number)
+        return door_saved(kept.door)
 
     def is_gone(self, number: int) -> bool:
         match self.numbered(number):
@@ -245,12 +260,14 @@ class SystemClock:
         return datetime.datetime.now(datetime.UTC)
 
 === src/voicewell/shop/near.py
-import json
 import logging
-import sqlite3
+import sys
 from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import NewType
+
+from voicewell.shared.tasks import Failed
+from voicewell.shared.wire import read_answer
 
 log = logging.getLogger(__name__)
 
@@ -291,27 +308,73 @@ class Tills:
     def room(self, till: TillId) -> str:
         return self._tills[till].room
 
-def counted(rows: Sequence[sqlite3.Row], times: int) -> int:
-    return len(rows) * times
+def counted(tills: Sequence[Till], times: int) -> int:
+    return len(tills) * times
 
-def twice(rows: Sequence[sqlite3.Row]) -> int:
-    return counted(rows, 2)
+def twice(tills: Sequence[Till]) -> int:
+    return counted(tills, 2)
 
-def read(text: str) -> Sum | None:
+@dataclass(frozen=True)
+class NotWholeNumber:
+    typed: str
+
+def sum_in(text: str) -> Sum | Failed:
     try:
-        held = json.loads(text)
+        return read_answer(text, Sum)
     except ValueError:
         log.exception("The text can't be read")
-        return None
-    return Sum(int(held["cents"]), str(held["says"]))
+        return Failed()
 
-def is_a_number(text: str) -> bool:
+def ringing() -> str:
+    return "rings"
+
+def number_in(text: str) -> int | NotWholeNumber:
     try:
-        int(text)
+        return int(text)
     except ValueError as failed:
         log.info("%s isn't a number: %s", text, failed)
-        return False
-    return True
+        return NotWholeNumber(text)
+
+def number_kept_in(text: str) -> int:
+    try:
+        return int(text)
+    except ValueError as failed:
+        if "digits" in str(failed):
+            raise
+        sys.exit(f"{text} isn't a number")
+
+=== src/voicewell/shop/named.py
+_SESSIONS = "shop-session-"
+
+def begins_so(name: str) -> bool:
+    return name.startswith(_SESSIONS)
+
+=== src/voicewell/shared/tasks.py
+import asyncio
+import logging
+from collections.abc import Awaitable, Coroutine
+from dataclasses import dataclass
+
+log = logging.getLogger(__name__)
+
+@dataclass(frozen=True)
+class Failed:
+    pass
+
+def started[T](work: Coroutine[object, object, T]) -> asyncio.Task[T]:
+    return asyncio.create_task(work)
+
+async def tried[T](work: Awaitable[T], *, if_it_fails: str) -> T | Failed:
+    try:
+        return await work
+    except Exception:
+        log.exception("%s", if_it_fails)
+        return Failed()
+
+=== src/voicewell/shared/web.py
+class Site:
+    async def get(self, path: str) -> str:
+        return path
 
 === src/voicewell/shop/lamp_life.py
 from dataclasses import dataclass, replace
@@ -391,8 +454,7 @@ def _cools[One: Warm | Dark](lamp: One, happened: Switched) -> One | Dark:
     return Dark(happened.at) if happened.at > lamp.since else replace(lamp, since=happened.at)
 
 === src/voicewell/shop/lamps.py
-import asyncio
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 
 from voicewell.shop.lamp_life import Broke, Dark, LampHappening, LampId, LampNow, Lit, Switched, Warm, after
@@ -434,11 +496,11 @@ class Lamps:
     def lasts(self, lamp: LampId, cancel: Callable[[], object]) -> None:
         self._cancels[lamp] = cancel
 
-async def tended(lamps: Lamps, lamp: LampId) -> bool:
+async def tended(lamps: Lamps, lamp: LampId, rests: Callable[[], Awaitable[None]]) -> bool:
     if is_lit(lamps.now(lamp)):
-        await asyncio.sleep(1)
+        await rests()
         lamps.happens(lamp, Switched(1.0))
     if not is_lit(lamps.now(lamp)):
-        await asyncio.sleep(1)
+        await rests()
         lamps.breaks(lamp)
     return is_lit(lamps.now(lamp))

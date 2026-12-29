@@ -1,10 +1,10 @@
-import json
 import os
 import re
 import subprocess
 import sys
 from collections.abc import Generator
 from contextlib import ExitStack, contextmanager
+from dataclasses import dataclass
 from pathlib import Path
 
 import pytest
@@ -12,8 +12,17 @@ from checkout import ROOT
 
 from voicewell.shared.clock.adapter import SystemClock
 from voicewell.shared.machine_memory import AlreadyRunning, the_one_run_here
+from voicewell.shared.wire import read_answer
 
-_ONLY_BY_NAME = json.loads(Path(__file__).with_name("only_by_name.json").read_text())
+
+@dataclass(frozen=True)
+class _OnlyByName:
+    setting: str
+    refusal: str
+    status: int
+
+
+_ONLY_BY_NAME = read_answer(Path(__file__).with_name("only_by_name.json").read_text(), _OnlyByName)
 
 _MEMORY_MB = re.compile(r"^MEMORY_MB = (\d+)$", re.MULTILINE)
 
@@ -26,7 +35,7 @@ def a_run_of_tests(command: str, *, megabytes: int) -> Generator[None, None, Non
         except AlreadyRunning as other:
             print(f"This run is refused: {other}. Wait for it to end, or stop it.", file=sys.stderr)
             sys.exit(2)
-        os.environ[_ONLY_BY_NAME["setting"]] = "1"
+        os.environ[_ONLY_BY_NAME.setting] = "1"
         yield
 
 
@@ -38,10 +47,10 @@ _run = ExitStack()
 
 
 def pytest_cmdline_main() -> int | None:
-    if _ONLY_BY_NAME["setting"] in os.environ:
+    if _ONLY_BY_NAME.setting in os.environ:
         return None
-    print(_ONLY_BY_NAME["refusal"], file=sys.stderr)
-    status: int = _ONLY_BY_NAME["status"]
+    print(_ONLY_BY_NAME.refusal, file=sys.stderr)
+    status: int = _ONLY_BY_NAME.status
     return status
 
 

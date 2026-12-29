@@ -28,6 +28,7 @@ import {
   INVITE_LINK,
   invitedOn,
   isOver,
+  KOREAN,
   letIn,
   opened,
   openedAgain,
@@ -203,7 +204,7 @@ describe("An early Guest", () => {
     }
     expect(new Set(waits.map((page) => statusOn(page, 20))).size).toBe(3);
     expect(startUpShown(ready.page, 30)).toMatchObject({ kind: "ready" });
-    expect(tapped.effects).toEqual([tellingLanguage("kor_Hang"), askingForTheMic]);
+    expect(tapped.effects).toEqual([tellingLanguage(KOREAN), askingForTheMic]);
     expect(startUpShown(tapped.page, 30)).toBeNull();
   });
 
@@ -224,7 +225,7 @@ describe("An early Guest", () => {
     const sleptThroughIt = progressed(waiting, { ...isOver, was_live: true }).page;
 
     for (const page of [...over, couldNotStart, opensLate]) {
-      expect(endOn(page)).toEqual({ line: something, said: null, come: null });
+      expect(endOn(page)).toEqual({ kind: "guests", line: something });
     }
     expect(endOn(sleptThroughIt)).toEqual(endOn(opensLate));
     const gone = over.map((page) => endOn(page));

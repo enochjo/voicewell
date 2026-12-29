@@ -1,6 +1,5 @@
 import ast
-from collections.abc import Iterator, Mapping
-from collections.abc import Set as AbstractSet
+from collections.abc import Mapping
 
 from lint.typed import TypedFile
 
@@ -17,12 +16,8 @@ def imported_into(file: TypedFile) -> dict[str, tuple[str, int]]:
     return found
 
 
-def reached_by(
-    file: TypedFile, node: ast.AST, *, imported: Mapping[str, tuple[str, int]], banned: AbstractSet[str]
-) -> Iterator[tuple[str, int]]:
-    if isinstance(node, ast.Name | ast.Attribute):
-        first, _, rest = ast.unparse(node).partition(".")
-        whole = f"{imported[first][0]}.{rest}".rstrip(".") if first in imported else ""
-        is_outermost = not isinstance(file.holders.get(node), ast.Attribute)
-        if is_outermost and any(whole == one or whole.startswith(f"{one}.") for one in banned):
-            yield whole, node.lineno
+def whole_name(file: TypedFile, node: ast.expr, imported: Mapping[str, tuple[str, int]]) -> str | None:
+    if isinstance(file.holders.get(node), ast.Attribute):
+        return None
+    first, _, rest = ast.unparse(node).partition("(")[0].partition(".")
+    return f"{imported[first][0]}.{rest}".rstrip(".") if first in imported else None

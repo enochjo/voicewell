@@ -1,16 +1,3 @@
-id: claims.py
-valid:
-  - "def test_it():\n    assert said() == 1"
-  - "def test_it():\n    with pytest.raises(ValueError):\n        said()"
-invalid:
-  - "def test_it():\n    said()"
----
-id: claims.worked-out
-valid:
-  - "assert cost == pytest.approx(1.5)"
-invalid:
-  - "assert cost == pytest.approx(minutes * price)"
----
 id: claims.may-be-empty
 valid:
   - "expect(words.map((word) => word.late)).toEqual([false, false]);"

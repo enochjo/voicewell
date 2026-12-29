@@ -10,7 +10,8 @@ _WHY: Mapping[str, tuple[str, ...]] = {
         "non-empty-init-module",
         "TC",
     ),
-    "mypy, tsc or the formatter holds it already": (
+    "mypy, tsc, the formatter or a rule of ours holds it already": (
+        "noInlineStyles",
         "line-too-long",
         "missing-trailing-comma",
         "avoidable-escaped-quote",
@@ -78,7 +79,6 @@ _WHY: Mapping[str, tuple[str, ...]] = {
     ),
     "Turned on below only where it belongs": (
         "noHexColors",
-        "noInlineStyles",
         "noMagicNumbers",
         "noRestrictedGlobals",
     ),

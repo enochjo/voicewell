@@ -14,6 +14,7 @@ from voicewell.session.turn_life import (
     Pauses,
     ReadAs,
     ReadAsNothing,
+    ReadFailed,
     ReadLate,
     Sentence,
     TurnHappening,
@@ -24,6 +25,7 @@ from voicewell.session.turn_life import (
 )
 from voicewell.session.voices import Voices
 from voicewell.session.writer import Said, ToRead
+from voicewell.shared.tasks import Failed
 
 __all__ = ["TURNS_BEFORE", "Turns"]
 
@@ -114,23 +116,26 @@ class Turns:
         strongest = max(habits.values(), default=0.0)
         return max(fits, key=lambda each: fits[each] + max(habits[each] - strongest, -_MOST_HABIT))
 
-    def _suggested(self, choice: _Choice, readings: tuple[str, ...] | None) -> None:
-        if readings is None:
-            self._chosen(choice, None)
+    def _suggested(self, choice: _Choice, readings: tuple[str, ...] | Failed) -> None:
+        if isinstance(readings, Failed):
+            self._chosen(choice, readings)
         elif not readings:
             self._happens(choice.turn, ReadAsNothing(choice.sentence))
         elif sentence_of(self._turns.get(choice.turn)) is choice.sentence:
             language = choice.sentence.language
             self._asks.judged(choice.heard, readings, language=language, then=partial(self._chosen, choice))
 
-    def _chosen(self, choice: _Choice, read: Sequence[HeardAs] | None) -> None:
+    def _chosen(self, choice: _Choice, read: Sequence[HeardAs] | Failed) -> None:
         sentence, hearings = choice.sentence, choice.hearings
-        best_read = max(read or (), key=_worth_as_read, default=hearings[0])
+        if isinstance(read, Failed):
+            self._happens(choice.turn, ReadFailed(sentence))
+            return
+        best_read = max(read, key=_worth_as_read, default=hearings[0])
         best = best_read if _worth_as_read(best_read) >= hearings[0].fit else hearings[0]
         chosen = replace(
             sentence,
             said=replace(sentence.said, words=best.words),
-            or_perhaps=_or_perhaps(best, _fittest_first([*(read or ()), *hearings])),
+            or_perhaps=_or_perhaps(best, _fittest_first([*read, *hearings])),
             in_doubt=_in_doubt(best),
         )
         self._happens(choice.turn, ReadAs(sentence, chosen))

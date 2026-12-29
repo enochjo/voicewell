@@ -1,4 +1,5 @@
 import { type ReactNode, useRef } from "react";
+import { JOINS_SHOWN } from "../core/joining";
 import { type FillingShown, isShownFilling, startUpShown } from "../core/start_up";
 import { type Arrival, useCameIn } from "../look/hooks/came_in";
 import { useChanged } from "../look/hooks/changed";
@@ -59,7 +60,7 @@ function Foot({ foldedAway }: { readonly foldedAway: () => void }) {
             >
               <LoadingBar ready={ready} filled={filled} />
               <span className="join-label" ref={label}>
-                Join session
+                {JOINS_SHOWN.withMic}
               </span>
             </button>
           </div>
@@ -92,7 +93,7 @@ function JoinWithoutMic() {
   useCameIn(button, COMES_BESIDE_IT);
   return (
     <div className="start-up-without" ref={button}>
-      <QuietButton onClick={() => happened({ kind: "join_tapped", mic: false })}>Join without mic</QuietButton>
+      <QuietButton onClick={() => happened({ kind: "join_tapped", mic: false })}>{JOINS_SHOWN.withoutMic}</QuietButton>
     </div>
   );
 }

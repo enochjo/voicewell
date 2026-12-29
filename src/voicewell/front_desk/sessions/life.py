@@ -1,8 +1,8 @@
 from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
+from typing import Literal
 
 from voicewell.front_desk.credits import SessionCost
-from voicewell.front_desk.sessions.stages_before import Leaving, SettingUp
 from voicewell.gpus import LEFT_OUT_FOR, GpuState, RentedGpu
 from voicewell.shared.desk_link import SessionNow
 from voicewell.shared.wire import read_any_version
@@ -155,6 +155,22 @@ type _OfItsGpu = Rented | NotRented | CodeFetched | GpuSeen | GpuNotListed | Log
 type Happened = _OfItsGpu | NeverBegun | CalledIn | Reached | EndedByHand | Charged | TimePassed
 
 
+@dataclass(frozen=True)
+class SettingUp:
+    cost: SessionCost
+    seen_at: datetime
+    not_listed_since: datetime | None = None
+    got_to: Literal["rented", "running", "calling_in"] = "rented"
+
+
+@dataclass(frozen=True)
+class Leaving:
+    cost: SessionCost
+    seen_at: datetime
+    asked_at: datetime
+    told_at: datetime | None = None
+
+
 def begun() -> Renting:
     return Renting()
 
@@ -183,9 +199,10 @@ def _setting_up_before(saved: SettingUp) -> Booting | Loading | NearlyReady:
 
 
 def _leaving_before(saved: Leaving) -> AskedToEnd | ToldToEnd:
-    if saved.told_at is None:
-        return AskedToEnd(saved.cost, saved.seen_at, saved.asked_at)
-    return ToldToEnd(saved.cost, saved.asked_at, saved.told_at)
+    asked_at, told_at = saved.asked_at, saved.told_at
+    return (
+        AskedToEnd(saved.cost, saved.seen_at, asked_at) if told_at is None else ToldToEnd(saved.cost, asked_at, told_at)
+    )
 
 
 def after(stage: Stage, happened: Happened, now: datetime) -> Stage:

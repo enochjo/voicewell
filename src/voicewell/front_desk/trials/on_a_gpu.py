@@ -22,7 +22,7 @@ from voicewell.shared.desk_link import (
 )
 from voicewell.shared.desk_link.adapter import FrontDeskOverTheWeb
 from voicewell.shared.settings import read_settings
-from voicewell.shared.tasks import first_done
+from voicewell.shared.tasks import Failed, first_done
 
 
 class MadeUpSession:
@@ -165,7 +165,7 @@ class _OnItsGpu:
         for wait in (1, 2, 4, 8, 16, 32):
             asked = httpx2.Request("GET", code.code_address, headers={name: value})
             answer = await unless_lost(self._line.handle_async_request(asked))
-            if answer is not None and answer.status_code == httpx2.codes.OK:
+            if not isinstance(answer, Failed) and answer.status_code == httpx2.codes.OK:
                 return True
             await self._clock.sleep(wait)
         return False
@@ -225,5 +225,5 @@ class _OnItsGpu:
         self._story.tell(
             f"{self.name} has ended, and the Front desk {'knows' if self._session.end_heard else 'never heard'}"
         )
-        await self._front_desk.keep_voice(EnrolledVoice(VoiceId(self.name), "Ann", (0.5, 0.25)))
         await self._clock.sleep(self._random.uniform(0, 10))
+        await self._front_desk.keep_voice(EnrolledVoice(VoiceId(self.name), "Ann", (0.5, 0.25)))

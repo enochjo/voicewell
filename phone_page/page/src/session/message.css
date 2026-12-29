@@ -26,7 +26,7 @@
   flex: 1;
 }
 .speaker {
-  color: var(--speaker-ink, inherit);
+  color: var(--speaker-ink);
   font-size: var(--text-name);
   font-weight: var(--weight-strong);
 }
@@ -38,8 +38,8 @@
   width: var(--circle);
   height: var(--circle);
   border-radius: var(--round);
-  background: var(--speaker-fill, var(--bubble));
-  color: var(--speaker-ink, inherit);
+  background: var(--speaker-fill);
+  color: var(--speaker-ink);
   font-size: var(--text-name);
   font-weight: var(--weight-strong);
 }
@@ -70,6 +70,9 @@ button.circle::after {
 .message.named {
   position: relative;
   isolation: isolate;
+}
+.message.named {
+  --cue-fill: var(--speaker-ink);
 }
 .message.unidentified > .bubble,
 .message.named > .bubble,

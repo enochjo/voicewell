@@ -8,23 +8,19 @@ import {
   isDefaultClause,
   isElementAccessExpression,
   isIdentifier,
-  isInterfaceDeclaration,
   isNewExpression,
   isPropertyAccessExpression,
   isRegularExpressionLiteral,
   isSwitchStatement,
   isTemplateExpression,
-  isTypeAliasDeclaration,
-  isTypeLiteralNode,
   isTypeOfExpression,
-  isTypeReferenceNode,
 } from "typescript/unstable/ast/is";
 import { TypeFlags } from "typescript/unstable/sync";
 import { isYesOrNo } from "./flags.mjs";
 import { around, bare, isEqualTo, isFunction, isMember, isWords, memberOf, ofItsOwn } from "./reading.mjs";
 import { jobsOf } from "./token_jobs.mjs";
 
-const LOOKS_FOR = new Set(["endsWith", "includes", "indexOf", "match", "search", "startsWith", "test"]);
+const LOOKS_FOR = new Set(["endsWith", "includes", "indexOf", "is", "match", "search", "startsWith", "test"]);
 const READS_LETTERS = new Set([
   ...["at", "charAt", "endsWith", "includes", "indexOf", "match", "search", "slice", "split", "startsWith"],
 ]);
@@ -166,24 +162,6 @@ function looksFor(node) {
   return [holder, ...node.arguments.map(bare), ...(isArrayLiteralExpression(holder) ? holder.elements.map(bare) : [])];
 }
 
-const isYesOrNoWord = (type) => type.isStringLiteralType() && /^(?:yes|no|on|off|true|false)$/.test(type.value);
-
-const isYesOrNoType = (type, page) =>
-  page
-    .partsOf(type)
-    .some((part) => (part.flags & (TypeFlags.Boolean | TypeFlags.BooleanLiteral)) !== 0 || isYesOrNoWord(part));
-
-const nameOf = (node) =>
-  isInterfaceDeclaration(node) || isTypeAliasDeclaration(node)
-    ? node.name.text
-    : (around(node, isTypeAliasDeclaration)?.name.text ?? "");
-
-const isAStateRecord = (node) =>
-  isInterfaceDeclaration(node) ||
-  isTypeAliasDeclaration(node) ||
-  (isTypeLiteralNode(node) && around(node, isFunction) === undefined) ||
-  (isTypeReferenceNode(node) && /Record$/.test(node.typeName.text ?? ""));
-
 const BLANK_FROM_THE_SESSION = {
   "core/conversation.ts caption": "a session started before a deploy still sends no caption as an empty one",
 };
@@ -209,6 +187,11 @@ const isOurText = (node, page) => {
 };
 
 const isNoText = (node) => isWords(bare(node)) && bare(node).text === "";
+
+const isUnread = (node, page) =>
+  page
+    .partsOf(page.typeOf(node))
+    .some(({ flags }) => (flags & (TypeFlags.NonPrimitive | TypeFlags.Unknown | TypeFlags.Any)) !== 0);
 
 export const answers = [
   {
@@ -251,7 +234,16 @@ export const answers = [
       isBinaryExpression(node) &&
       node.operatorToken.kind === SyntaxKind.InKeyword &&
       isWords(bare(node.left)) &&
-      !page.isIn("wire/"),
+      !(page.isIn("wire/") || isUnread(node.right, page)),
+  },
+  {
+    id: "outside.shape",
+    says: "This works out by hand what came from outside, and checks only the part it looks at. Read it with oneOf in wire/read.ts, which checks every field",
+    finds: (node, page) =>
+      isBinaryExpression(node) &&
+      node.operatorToken.kind === SyntaxKind.InKeyword &&
+      !page.isIn("wire/") &&
+      isUnread(node.right, page),
   },
   {
     id: "flags.handed-on",
@@ -259,19 +251,6 @@ export const answers = [
     says: "This calls a function round the back, where lint can't see what it is given. Call it",
     finds: (node, page) =>
       isMember(node) && HANDS_ON.has(memberOf(node)) && page.givenTo(page.typeOf(node.expression)).length > 0,
-  },
-  {
-    id: "records.flags",
-    says: "Two yes-or-no fields make four states, and some of them never happen. Name the states that do, as one field whose kind or word says which",
-    finds: (node, page) => {
-      if (!(page.isIn("core/") && isAStateRecord(node)) || nameOf(node).endsWith("Shown")) {
-        return false;
-      }
-      return page
-        .partsOf(page.typeOf(isTypeAliasDeclaration(node) ? node.type : node))
-        .filter((part) => part.isObjectType() || part.isIntersectionType())
-        .some((part) => page.fieldsOf(part).filter(([, each]) => isYesOrNoType(each, page)).length > 1);
-    },
   },
   {
     id: "words.compared",

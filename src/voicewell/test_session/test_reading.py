@@ -59,7 +59,7 @@ class TestReading:
                 "[kor_Hang] សួស្តី អ្នក ទាំងអស់គ្នា",
             ]
             assert guest.screen.bubbles[0].heard == "good morning everyone"
-            assert not guest.screen.bubbles[1].heard
+            assert guest.screen.bubbles[1].heard is None
 
     @played
     async def test_words_show_as_they_are_said_before_any_caption(self) -> None:

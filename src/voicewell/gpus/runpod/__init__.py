@@ -5,7 +5,7 @@ from decimal import Decimal
 from enum import StrEnum
 from typing import Literal, Protocol
 
-__all__ = ["Card", "GpuState", "HeldByRunPod", "Refused", "RentedGpu", "RunPod", "RunPodFailed"]
+__all__ = ["Card", "GpuState", "HeldByRunPod", "NoLog", "NoneFree", "Refused", "RentedGpu", "RunPod", "RunPodFailed"]
 
 
 class HeldByRunPod(StrEnum):
@@ -38,6 +38,16 @@ class RentedGpu:
     rented_at: datetime
 
 
+@dataclass(frozen=True)
+class NoneFree:
+    pass
+
+
+@dataclass(frozen=True)
+class NoLog:
+    pass
+
+
 class RunPodFailed(Exception):
     pass
 
@@ -51,10 +61,10 @@ class RunPod(Protocol):
 
     async def rent(
         self, name: str, card: Card, *, start_script: str, settings: Mapping[str, str], stop_at: datetime
-    ) -> str | None: ...
+    ) -> str | NoneFree: ...
 
     async def rented(self) -> list[RentedGpu]: ...
 
-    async def log(self, gpu: str) -> str | None: ...
+    async def log(self, gpu: str) -> str | NoLog: ...
 
     async def end(self, gpu: str) -> None: ...

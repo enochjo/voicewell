@@ -89,8 +89,8 @@ _KEPT = "src/voicewell/shop/kept.py"
             '        with self._database.changing() as tables:\n            tables.execute("UPDATE',
             '        if number > 5:\n            return door\n        with self._database.changing() as tables:\n            tables.execute("UPDATE',
         ),
-        ("door_saved(text)", "door_saved(text.replace('gone', 'open'))"),
-        ("return door_saved(text)", "text = f'{text}'\n        return door_saved(text)"),
+        ("door_saved(kept.door)", "door_saved(kept.door.replace('gone', 'open'))"),
+        ("return door_saved(kept.door)", "text = f'{kept.door}'\n        return door_saved(text)"),
     ],
 )
 def test_a_state_is_saved_and_read_just_as_its_machine_gave_it(as_it_is: str, otherwise: str) -> None:
@@ -145,10 +145,25 @@ def test_an_exception_nothing_needs_is_refused() -> None:
         ("count is not None", False),
         ("found is not None", True),
         ("found or True", False),
+        ("found", False),
+        ("not found", False),
+        ("found == ringing()", False),
+        ("found == f'{count * 2}'", False),
+        ("count == len(rung) * 2 + count", False),
+        ("count == count_of(rung)", True),
+        ("bell.broken", False),
+        ("bool(rung)", False),
+        ("found != ''", False),
+        ("found == told_before", False),
     ],
 )
-def test_a_claim_that_cant_fail_is_refused(claims: str, *, can_fail: bool) -> None:
+def test_a_claim_that_cant_fail_or_asks_the_code_is_refused(claims: str, *, can_fail: bool) -> None:
     path = "src/voicewell/test_near.py"
-    body = f"def test_rings(count: int, rung: list[int], found: str | None) -> None:\n    assert {claims}\n"
+    body = (
+        "from voicewell.shop.fake import FakeBell\nfrom voicewell.shop.near import ringing\n"
+        "def count_of(rung: list[int]) -> int: ...\n"
+        "def test_rings(count: int, rung: list[int], found: str | None, bell: FakeBell) -> None:\n"
+        f"    bell.broken = True\n    told_before = ringing()\n    assert {claims}\n"
+    )
     said = _said({**_RIGHT, path: body})
     assert [breach.rule for breach in said if str(breach.path) == path] == ["claims"] * (not can_fail)

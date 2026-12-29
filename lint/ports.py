@@ -28,6 +28,7 @@ def stood_in_for_twice(python: Mapping[PurePath, str]) -> Iterator[str]:
         if path.name == "fake.py" and path.parent / "adapter.py" not in trees:
             yield f"{path}:1: ports: Nothing outside is reached here, so there is nothing to fake. Play the real thing"
         yield from _one_more_stand_in(path, _classes(tree), ports)
+        yield from _keeps_count_of_its_calls(path, tree) if path.name == "fake.py" else ()
         for made in _classes(tree) if path.name != "fake.py" else ():
             if based_on := sorted(_bases(made) & fakes):
                 yield (
@@ -40,6 +41,24 @@ def stood_in_for_twice(python: Mapping[PurePath, str]) -> Iterator[str]:
                     f"{path}:{node.lineno}: ports: This asks whether it was given {' or '.join(sorted(asked_of & beside))}. "
                     "Ask the port for what it needs, whichever it was given"
                 )
+
+
+def _keeps_count_of_its_calls(path: PurePath, tree: ast.Module) -> Iterator[str]:
+    for node in ast.walk(tree):
+        match node:
+            case (
+                ast.AugAssign(target=ast.Attribute(value=ast.Name(id="self"), attr=kept), value=ast.Constant(value=1))
+                | ast.Call(
+                    func=ast.Attribute(value=ast.Attribute(value=ast.Name(id="self"), attr=kept), attr="append"),
+                    args=[ast.Constant()],
+                )
+            ) if not kept.startswith("_"):
+                yield (
+                    f"{path}:{node.lineno}: ports: {kept} says which calls were made, which nobody outside can see. Keep "
+                    "what came of them, as the real thing would"
+                )
+            case _:
+                pass
 
 
 def _one_more_stand_in(

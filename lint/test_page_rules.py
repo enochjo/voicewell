@@ -58,7 +58,7 @@ def said(tmp_path_factory: pytest.TempPathFactory) -> Callable[[_Plant], Sequenc
     for plant in _PLANTS:
         file = top / _planted_as(plant)
         file.write_text(_written(plant, old=file.read_text() if file.exists() else ""))
-    styles = [str(path.relative_to(top)) for path in (top / PAGE).rglob("planted_*.css")]
+    styles = {path for path in map(_planted_as, _PLANTS) if path.endswith(".css")}
     ran = [
         subprocess.run(command, cwd=top, capture_output=True, text=True, check=False)
         for command in (
@@ -98,15 +98,6 @@ _OPENS = '<script type="module" src="/src/page.tsx"></script>'
     ("rules", "files"),
     [
         ([], {}),
-        (["looks"], {"src/parts/more.css": ".row { margin: 0; }\n.gone { margin: 0; }"}),
-        ([], {"src/parts/more.css": ".row-3 { margin: 0; }", "src/session/b.ts": "const a = `row-${n}`;"}),
-        (
-            [],
-            {
-                "src/parts/more.css": ".quiet-row { margin: 0; }",
-                "src/session/b.ts": 'const a = [`${look}-row`, "quiet"];',
-            },
-        ),
         (["looks"], {"src/look/tokens.css": ":root {\n  --unused: 1px;\n}"}),
         (["files"], {"src/core/a.mts": ""}),
         (["files"], {"src/core/a.jsx": ""}),
@@ -116,7 +107,7 @@ _OPENS = '<script type="module" src="/src/page.tsx"></script>'
         (["files"], {"about/index.html": _OPENS}),
     ],
 )
-def test_the_page_is_drawn_from_files_that_tools_read_and_wears_every_style(
+def test_the_page_is_drawn_from_files_that_tools_read_and_uses_every_token(
     rules: Sequence[str], files: Mapping[str, str]
 ) -> None:
     right = {"index.html": _OPENS, "src/session/a.tsx": _DRAWS, "src/look/tokens.css": _WORN}

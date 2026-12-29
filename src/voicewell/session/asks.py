@@ -4,6 +4,7 @@ from typing import Protocol
 from voicewell.session.listener import Heard, HeardAs
 from voicewell.session.writer import ToRead, ToTranslate
 from voicewell.shared.desk_link import EnrolledVoice, VoiceAnswer, VoiceId
+from voicewell.shared.tasks import Failed
 
 __all__ = ["Asks", "ItsSession", "in_time"]
 
@@ -12,20 +13,25 @@ _LATE_AFTER_SECONDS = 8.0
 
 class Asks(Protocol):
     def readings(
-        self, request: ToRead, then: Callable[[tuple[str, ...] | None], None], *, if_late: Callable[[], None]
+        self, request: ToRead, then: Callable[[tuple[str, ...] | Failed], None], *, if_late: Callable[[], None]
     ) -> None: ...
 
     def judged(
-        self, heard: Heard, readings: Sequence[str], *, language: str, then: Callable[[Sequence[HeardAs] | None], None]
+        self,
+        heard: Heard,
+        readings: Sequence[str],
+        *,
+        language: str,
+        then: Callable[[Sequence[HeardAs] | Failed], None],
     ) -> None: ...
 
     def translated(
-        self, request: ToTranslate, then: Callable[[str | None], None], *, if_late: Callable[[], None]
+        self, request: ToTranslate, then: Callable[[str | Failed], None], *, if_late: Callable[[], None]
     ) -> None: ...
 
-    def keep_voice(self, voice: EnrolledVoice, then: Callable[[VoiceAnswer | None], None]) -> None: ...
+    def keep_voice(self, voice: EnrolledVoice, then: Callable[[VoiceAnswer | Failed], None]) -> None: ...
 
-    def forget_voice(self, voice_id: VoiceId, then: Callable[[VoiceAnswer | None], None]) -> None: ...
+    def forget_voice(self, voice_id: VoiceId, then: Callable[[VoiceAnswer | Failed], None]) -> None: ...
 
     def new_voice_id(self) -> VoiceId: ...
 

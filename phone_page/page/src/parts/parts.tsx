@@ -1,4 +1,4 @@
-import { type ReactNode, type Ref, useCallback, useRef } from "react";
+import { type ReactNode, type Ref, type RefObject, useCallback, useRef } from "react";
 import type { PageHeld } from "../core/held";
 import { languagesShown } from "../core/languages";
 import type { GoogleButtonShown } from "../core/sign_in";
@@ -55,7 +55,7 @@ export function NameField({
 }: {
   readonly field: Ref<HTMLInputElement>;
   readonly label: string;
-  readonly name: string;
+  readonly name: string | null;
 }) {
   return (
     <input
@@ -63,12 +63,19 @@ export function NameField({
       className="field"
       aria-label={label}
       placeholder={label}
-      defaultValue={name}
+      defaultValue={name ?? undefined}
       autoCapitalize="words"
       autoComplete="off"
       enterKeyHint="done"
     />
   );
+}
+
+export function typedIn(field: RefObject<HTMLInputElement | null>): string {
+  if (field.current === null) {
+    throw new Error("Nobody can have typed in a field that isn't drawn");
+  }
+  return field.current.value;
 }
 
 export function Choices({ children }: { readonly children: ReactNode }) {
@@ -102,12 +109,12 @@ export function LanguageChoices({ page }: { readonly page: PageHeld }) {
   const { happened } = usePage();
   return (
     <Choices>
-      {languagesShown(page).map(({ code, name, chosen }) => (
+      {languagesShown(page).map(({ language, name, chosen }) => (
         <Choice
-          key={code}
+          key={language}
           holds="own_words"
           is={chosen ? "chosen" : "another"}
-          onClick={() => happened({ kind: "speaks_chosen", language: code })}
+          onClick={() => happened({ kind: "speaks_chosen", language })}
         >
           {name}
         </Choice>

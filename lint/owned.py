@@ -7,7 +7,7 @@ from mypy.types import AnyType, CallableType
 from lint.breach import Breach
 from lint.origins import Origins
 from lint.rules import stands_in
-from lint.typed import FUNCTIONS, TypedFile, everything_in, holds_changeable, is_of_a_library, values_in
+from lint.typed import TypedFile, holds_changeable, is_of_a_library, values_in
 from lint.waiting import CHANGES
 
 _CHANGED_FROM_OUTSIDE = frozenset({"heapq", "bisect", "random"})
@@ -41,7 +41,9 @@ class _Changes:
                 says = "This calls something else self, so what it changes is hidden. Name it for what it is"
                 yield self._breach(node, says)
             if isinstance(node, ast.Return | ast.Yield) and self._is_shipped() and self._gives_away_its_own(node):
-                says = "Whoever gets this could change what is kept. Say that it gives a Sequence, a Mapping or an AbstractSet"
+                says = (
+                    "Whoever gets this holds what is kept, and sees it change. Give a copy, as tuple() or dict() makes"
+                )
                 yield self._breach(node, says)
         if self._is_shipped():
             yield from self._open_to_all()
@@ -94,17 +96,11 @@ class _Changes:
         if given.value is None or (isinstance(given.value, ast.Call) and _takes_out(given.value)):
             return False
         held = self._file.type_of(given.value)
-        is_changeable = held is not None and holds_changeable(held) and self._gives_as_changeable(given)
-        return is_changeable and any(
-            self._origins.is_itself(owner) for owner, _ in self._origins.comes_from(given.value, frozenset())
+        return (
+            held is not None
+            and holds_changeable(held)
+            and any(self._origins.is_itself(owner) for owner, _ in self._origins.comes_from(given.value, frozenset()))
         )
-
-    def _gives_as_changeable(self, returned: ast.AST) -> bool:
-        function = next(outer for outer in self._file.around(returned) if isinstance(outer, FUNCTIONS))
-        signature = self._file.signature(function)
-        if signature is None or isinstance(returned, ast.Return):
-            return signature is None or holds_changeable(signature.ret_type)
-        return any(holds_changeable(each) for each in everything_in(signature.ret_type, into_functions=False))
 
     def _breach(self, node: ast.expr | ast.stmt, says: str) -> Breach:
         return Breach("owned", self._file.path, node.lineno, f"{self._file.module}: {ast.unparse(node)}", says)

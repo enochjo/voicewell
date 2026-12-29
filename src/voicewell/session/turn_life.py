@@ -80,17 +80,22 @@ class ReadAs:
     sentence: Sentence
 
 
+@dataclass(frozen=True)
+class ReadFailed:
+    about: Sentence
+
+
 type _Heard = GoesOn | Pauses | GoesAway
-type TurnHappening = _Heard | ReadLate | ReadAsNothing | ReadAs
+type TurnHappening = _Heard | ReadLate | ReadFailed | ReadAsNothing | ReadAs
 
 
 def after(turn: TurnNow | None, happened: TurnHappening) -> TurnNow | None:
     then: TurnNow | None
     match turn:
         case None:
-            then = _after_nothing(happened)
+            then = _before_it_pauses(None, happened)
         case StillSaid():
-            then = _after_still_said(turn, happened)
+            then = _before_it_pauses(turn, happened)
         case LookedInto():
             then = _after_looked_into(turn, happened)
         case SettledForNow():
@@ -110,19 +115,13 @@ def _as_heard(happened: _Heard) -> StillSaid | LookedInto | None:
             return None
 
 
-def _after_nothing(happened: TurnHappening) -> StillSaid | LookedInto | None:
+def _before_it_pauses[Said: StillSaid | None](
+    turn: Said, happened: TurnHappening
+) -> StillSaid | LookedInto | Said | None:
     match happened:
         case GoesOn() | Pauses() | GoesAway():
             return _as_heard(happened)
-        case ReadLate() | ReadAsNothing() | ReadAs():
-            return None
-
-
-def _after_still_said(turn: StillSaid, happened: TurnHappening) -> StillSaid | LookedInto | None:
-    match happened:
-        case GoesOn() | Pauses() | GoesAway():
-            return _as_heard(happened)
-        case ReadLate() | ReadAsNothing() | ReadAs():
+        case ReadLate() | ReadFailed() | ReadAsNothing() | ReadAs():
             return turn
 
 
@@ -132,7 +131,7 @@ def _after_looked_into(
     match happened:
         case ReadLate(about) if about is turn.sentence:
             return SettledForNow(turn.sentence)
-        case GoesOn() | Pauses() | GoesAway() | ReadLate() | ReadAsNothing() | ReadAs():
+        case GoesOn() | Pauses() | GoesAway() | ReadLate() | ReadFailed() | ReadAsNothing() | ReadAs():
             return _until_it_is_read(turn, happened)
 
 
@@ -142,11 +141,13 @@ def _until_it_is_read[Unread: LookedInto | SettledForNow](
     match happened:
         case GoesOn() | Pauses() | GoesAway():
             return _as_heard(happened)
+        case ReadFailed(about) if about is turn.sentence:
+            return Settled(turn.sentence)
         case ReadAsNothing(about) if about is turn.sentence:
             return None
         case ReadAs(about, sentence) if about is turn.sentence:
             return Settled(sentence)
-        case ReadLate() | ReadAsNothing() | ReadAs():
+        case ReadLate() | ReadFailed() | ReadAsNothing() | ReadAs():
             return turn
 
 
@@ -154,7 +155,7 @@ def _after_settled(turn: Settled, happened: TurnHappening) -> StillSaid | Looked
     match happened:
         case GoesOn() | Pauses() | GoesAway():
             return _as_heard(happened)
-        case ReadLate() | ReadAsNothing() | ReadAs():
+        case ReadLate() | ReadFailed() | ReadAsNothing() | ReadAs():
             return turn
 
 

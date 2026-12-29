@@ -3,6 +3,7 @@ from collections.abc import Sequence
 from datetime import datetime, timedelta
 from decimal import ROUND_HALF_UP, Decimal
 
+from voicewell.front_desk.accounts import SignInMark
 from voicewell.front_desk.credits import Receipt
 from voicewell.front_desk.sessions import SessionOver, StartFailed
 from voicewell.front_desk.trials.asking import Asking, Host, cents_in
@@ -27,7 +28,7 @@ class Check:
 
     async def everything(self, hosts: Sequence[Host]) -> None:
         self._nothing_is_left()
-        paid: dict[str, int] = {host.sign_in: 0 for host in hosts}
+        paid: dict[SignInMark, int] = {host.sign_in: 0 for host in hosts}
         for key, session in self._sessions.by_key.items():
             receipt = await self._receipt_once_over(key, session)
             if receipt is not None:
@@ -51,7 +52,7 @@ class Check:
             self._story.fault(f"the tunnel {name} is left for ever")
 
     async def _receipt_once_over(self, key: HostKey, session: MadeUpSession) -> Receipt | None:
-        on = await self._asking.insisted(asks.FOLLOW_START, asks.FollowStart(str(key)))
+        on = await self._asking.insisted(asks.FOLLOW_START, asks.FollowStart(key))
         if not isinstance(on, SessionOver | StartFailed):
             self._story.fault(f"a session of {session.group} is never over")
         answer = await self._asking.insisted(asks.SEE_RECEIPT, asks.SeeReceipt(key))

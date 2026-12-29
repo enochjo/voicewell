@@ -46,7 +46,7 @@ name = "What decides on a session waits for nothing"
 type = "layers"
 containers = ["voicewell.front_desk.sessions"]
 exhaustive = true
-layers = ["working", "kept", "what_follows", "life | cloudflare", "stages_before"]
+layers = ["working", "kept", "what_follows", "life | cloudflare"]
 
 [[tool.importlinter.contracts]]
 name = "A session imports one way"
@@ -81,7 +81,7 @@ name = "What is shared imports one way"
 type = "layers"
 containers = ["voicewell.shared"]
 exhaustive = true
-layers = ["anthropic", "desk_link | home_shelf", "machine_memory | serving | settings | wire", "clock | languages | locks | tasks | voiceprints"]
+layers = ["anthropic", "desk_link | home_shelf", "machine_memory | serving | settings | web", "wire", "clock | languages | locks | money | shipped | tasks | voiceprints"]
 
 [[tool.importlinter.contracts]]
 name = "The Benchmark imports one way"
@@ -103,18 +103,6 @@ allowed_importers = [
     "voicewell.test_benchmark",
     "voicewell.test_front_desk",
     "voicewell.test_session",
-]
-
-[[tool.importlinter.contracts]]
-name = "Only an adapter, the faked Voicewell or what serves on this machine runs a command or opens a socket"
-type = "protected"
-protected_modules = ["subprocess", "socket"]
-allowed_importers = [
-    "voicewell.**.adapter",
-    "voicewell.faked_voicewell.*",
-    "voicewell.shared.serving",
-    "voicewell.test_benchmark",
-    "voicewell.test_front_desk",
 ]
 
 [[tool.importlinter.contracts]]

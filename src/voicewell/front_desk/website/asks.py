@@ -1,33 +1,33 @@
+import re
 from base64 import b64decode
 from dataclasses import Field, dataclass
 from typing import ClassVar, Protocol
 
 from typing_extensions import TypeForm
 
+from voicewell.front_desk.accounts import SignInMark
 from voicewell.front_desk.credits import BuyOffer, Receipt
 from voicewell.front_desk.database import AccountId
 from voicewell.front_desk.groups import Group, GroupId, VoiceInGroup
 from voicewell.front_desk.sessions import AllRoomsBusy, OnItsWay, Ready, SessionOver, StartFailed, YourSession
-from voicewell.shared.desk_link import GuestKey, HostKey, VoiceId
+from voicewell.shared.desk_link import GuestKey, HostKey, PageKey, VoiceId
 
 KEY_BYTES = 32
+_LOOKS_LIKE_A_KEY = re.compile(r"(?:[A-Za-z\d+/]{4})*(?:[A-Za-z\d+/]{2}==|[A-Za-z\d+/]{3}=)?", re.ASCII)
 
 
 def is_a_key(key: HostKey) -> bool:
-    try:
-        return len(b64decode(key, validate=True)) == KEY_BYTES
-    except ValueError:
-        return False
+    return _LOOKS_LIKE_A_KEY.fullmatch(key) is not None and len(b64decode(key)) == KEY_BYTES
 
 
 @dataclass(frozen=True)
 class BySomeoneSignedIn:
-    sign_in: str
+    sign_in: SignInMark
 
 
 @dataclass(frozen=True)
 class SeeAccount:
-    sign_in: str | None
+    sign_in: SignInMark | None
 
 
 @dataclass(frozen=True)
@@ -37,7 +37,7 @@ class SignIn:
 
 @dataclass(frozen=True)
 class SignOut:
-    sign_in: str
+    sign_in: SignInMark
 
 
 @dataclass(frozen=True)
@@ -50,7 +50,7 @@ class Member:
 
 @dataclass(frozen=True)
 class AccountShown:
-    sign_in: str
+    sign_in: SignInMark
     groups: tuple[Group, ...]
     members: tuple[Member, ...]
     voices: tuple[VoiceInGroup, ...]
@@ -150,7 +150,7 @@ class NotAMember:
 
 @dataclass(frozen=True)
 class FollowStart:
-    key: str
+    key: PageKey
 
 
 @dataclass(frozen=True)

@@ -1,5 +1,5 @@
 import type { AccountId, GuestKey, HostKey, PageKey, Ready, StartStage, YourSession } from "../wire/front_desk_asks";
-import type { AudioKey, Bubble, TurnId, VoiceNumber } from "../wire/session_messages";
+import type { AudioKey, Bubble, Language, TurnId, VoiceNumber } from "../wire/session_messages";
 import { type Beginning, begun, type Into, machine, type StateOf } from "./machine";
 import { type Membership, membershipOffered } from "./offer";
 import { type ReceiptPart, receiptPreparing } from "./receipt";
@@ -27,7 +27,7 @@ export type Copying = "copied" | "failed" | null;
 interface OfSession {
   readonly key: PageKey;
   readonly session: YourSession;
-  readonly speaks: string | null;
+  readonly speaks: Language | null;
   readonly invited: Invited | null;
   readonly copying: Copying;
 }
@@ -50,7 +50,7 @@ export type AccountRow = "credits" | "receipt" | "refund" | "voices" | "delete_a
 
 interface AtStart {
   readonly kind: "start";
-  readonly speaks: string | null;
+  readonly speaks: Language | null;
   readonly problem: string | null;
   readonly open: StartOpen | null;
   readonly row: AccountRow | null;
@@ -94,8 +94,7 @@ export interface ConversationPart {
   readonly saidBy: ReadonlyMap<TurnId, VoiceNumber | null>;
   readonly names: ReadonlyMap<VoiceNumber, string>;
   readonly notes: readonly Note[];
-  readonly naming: Naming | null;
-  readonly caughtUp: boolean;
+  readonly caughtUp: OnceCaughtUp | null;
   readonly corrections: number;
   readonly justCorrected: ReadonlyMap<TurnId, number>;
   readonly originalsShown: ReadonlySet<TurnId>;
@@ -103,8 +102,12 @@ export interface ConversationPart {
 
 export interface Note {
   readonly id: number;
-  readonly after: number;
+  readonly after: TurnId | null;
   readonly text: string;
+}
+
+interface OnceCaughtUp {
+  readonly naming: Naming | null;
 }
 
 export interface Naming {
@@ -122,7 +125,7 @@ export interface MenuPart {
 interface Ended {
   readonly kind: "session_ended";
   readonly key: PageKey;
-  readonly speaks: string | null;
+  readonly speaks: Language | null;
   readonly was: Hosted | Visited | Unseen;
 }
 
@@ -150,7 +153,7 @@ const { begins, goes } = machine<Where, PlaceLeadsTo, "start" | "starting_up">()
 
 const NOTHING_OPEN = { open: null, row: null, member: null, cancelling: null } as const;
 
-export function openedAtStart(speaks: string | null): Beginning<PlaceOf<"start">> {
+export function openedAtStart(speaks: Language | null): Beginning<PlaceOf<"start">> {
   return begins({ ...NOTHING_OPEN, kind: "start", speaks, problem: null });
 }
 

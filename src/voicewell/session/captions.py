@@ -39,6 +39,7 @@ from voicewell.session.spoken_words import said_since
 from voicewell.session.turn_life import TurnNow, is_in_doubt, may_still_change, sentence_of, words_of
 from voicewell.session.turns import Turns
 from voicewell.session.writer import ToTranslate
+from voicewell.shared.tasks import Failed
 
 __all__ = ["Captions", "Reader"]
 
@@ -209,8 +210,8 @@ class Captions:
     def _ask(self, language: str, turn: TurnId, question: Question) -> None:
         about = question.about
 
-        def answered(words: str | None) -> None:
-            if words is None:
+        def answered(words: str | Failed) -> None:
+            if isinstance(words, Failed):
                 nothing_came()
             else:
                 self._learnt(language, turn, Came(about, words))

@@ -1,5 +1,4 @@
 import csv
-import json
 import os
 import shutil
 import subprocess
@@ -11,6 +10,7 @@ from pathlib import Path
 from checkout import ROOT
 
 from voicewell.shared.clock.adapter import SystemClock
+from voicewell.shared.wire import read_answer, written
 
 COULDNT_RUN = 75
 RESULTS_SETTING = "VOICEWELL_TEST_RESULTS"
@@ -22,20 +22,20 @@ _FAILED, _PASSED_AFTER = "failed", "passed on the code it failed on"
 @dataclass(frozen=True)
 class Result:
     test: str
-    why_failed: str | None
+    why: str | None
 
 
 def told(test: str, *, why_failed: str | None) -> None:
     with Path(os.environ[RESULTS_SETTING]).open("a", encoding="utf-8") as file:
-        file.write(json.dumps({"test": test, "why": why_failed}) + "\n")
+        file.write(written(Result(test, why_failed)) + "\n")
 
 
 def read(path: Path) -> list[Result]:
     results: dict[str, Result] = {}
     for line in path.read_text(encoding="utf-8").splitlines():
-        one = json.loads(line)
-        if one["test"] not in results or one["why"] is not None:
-            results[one["test"]] = Result(one["test"], one["why"])
+        one = read_answer(line, Result)
+        if one.test not in results or one.why is not None:
+            results[one.test] = one
     return list(results.values())
 
 
@@ -55,8 +55,8 @@ def keep_and_find_unreliable(results: Sequence[Result], code: str) -> list[str]:
     at = SystemClock().now().astimezone().isoformat(timespec="seconds")
     rows, unreliable = [], []
     for one in results:
-        if one.why_failed is not None:
-            rows.append((at, str(ROOT), code, one.test, _FAILED, one.why_failed))
+        if one.why is not None:
+            rows.append((at, str(ROOT), code, one.test, _FAILED, one.why))
         elif before := failed_before.get(one.test):
             rows.append((at, str(ROOT), code, one.test, _PASSED_AFTER, before["why"]))
             unreliable.append(

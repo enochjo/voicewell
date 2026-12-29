@@ -1,4 +1,3 @@
-import logging
 from collections.abc import Callable
 from dataclasses import dataclass
 
@@ -6,8 +5,8 @@ import httpx2
 
 from voicewell.gpus import SESSIONS
 from voicewell.shared.desk_link import SESSION_PORT
-
-log = logging.getLogger(__name__)
+from voicewell.shared.web import Json, NoAnswer, Site
+from voicewell.shared.wire import read_answer
 
 _API = "https://api.cloudflare.com/client/v4"
 _CLOUDFLARE_ANSWERS_WITHIN_SECONDS = 30
@@ -16,101 +15,105 @@ _REACHED_SECONDS = 5
 
 
 @dataclass(frozen=True)
-class _Zone:
-    domain: str
+class _Account:
     id: str
-    account: str
+
+
+@dataclass(frozen=True)
+class _Zone:
+    id: str
+    account: _Account
+
+
+@dataclass(frozen=True)
+class _Zones:
+    result: tuple[_Zone, ...]
+
+
+@dataclass(frozen=True)
+class _Named:
+    id: str
+    name: str
+
+
+@dataclass(frozen=True)
+class _Made:
+    result: _Named
+
+
+@dataclass(frozen=True)
+class _Listed:
+    result: tuple[_Named, ...]
+
+
+@dataclass(frozen=True)
+class _Token:
+    result: str
 
 
 class CloudflareAdapter:
     def __init__(self, api_token: str, made: Callable[[], httpx2.AsyncBaseTransport], *, domain: str) -> None:
-        self._headers = {"Authorization": f"Bearer {api_token}"}
         self._made = made
-        self._domain = domain
-
-    def _client(self) -> httpx2.AsyncClient:
-        return httpx2.AsyncClient(
-            base_url=_API, headers=self._headers, transport=self._made(), timeout=_CLOUDFLARE_ANSWERS_WITHIN_SECONDS
+        self._cloudflare = Site(
+            _API, made, {"Authorization": f"Bearer {api_token}"}, _CLOUDFLARE_ANSWERS_WITHIN_SECONDS
         )
+        self._domain = domain
 
     def address(self, name: str) -> str:
         return f"https://{name}.{self._domain}"
 
     async def reaches(self, name: str) -> bool:
-        async with httpx2.AsyncClient(transport=self._made(), timeout=_REACHED_SECONDS) as client:
-            try:
-                return (await client.get(self.address(name))).status_code not in _NOT_REACHED
-            except httpx2.TransportError:
-                return False
+        status = await Site(self.address(name), self._made, {}, _REACHED_SECONDS).status()
+        return not isinstance(status, NoAnswer) and status not in _NOT_REACHED
 
     async def make_tunnel(self, name: str) -> str:
         host = f"{name}.{self._domain}"
-        async with self._client() as client:
-            zone = await _zone(client, self._domain)
-            made = await client.post(
-                f"/accounts/{zone.account}/cfd_tunnel", json={"name": name, "config_src": "cloudflare"}
-            )
-            tunnel = _result(made, dict)["id"]
-            ingress = [
-                {"hostname": host, "service": f"http://localhost:{SESSION_PORT}"},
-                {"service": "http_status:404"},
-            ]
-            configured = await client.put(
-                f"/accounts/{zone.account}/cfd_tunnel/{tunnel}/configurations", json={"config": {"ingress": ingress}}
-            )
-            _result(configured, object)
-            record = {"type": "CNAME", "name": host, "content": f"{tunnel}.cfargotunnel.com", "proxied": True}
-            _result(await client.post(f"/zones/{zone.id}/dns_records", json=record), object)
-            return _result(await client.get(f"/accounts/{zone.account}/cfd_tunnel/{tunnel}/token"), str)
+        zone = await self._zone()
+        made = await self._cloudflare.post(
+            f"/accounts/{zone.account.id}/cfd_tunnel", Json({"name": name, "config_src": "cloudflare"})
+        )
+        tunnel = read_answer(made, _Made).result.id
+        ingress = [
+            {"hostname": host, "service": f"http://localhost:{SESSION_PORT}"},
+            {"service": "http_status:404"},
+        ]
+        await self._cloudflare.put(
+            f"/accounts/{zone.account.id}/cfd_tunnel/{tunnel}/configurations", Json({"config": {"ingress": ingress}})
+        )
+        record = {"type": "CNAME", "name": host, "content": f"{tunnel}.cfargotunnel.com", "proxied": True}
+        await self._cloudflare.post(f"/zones/{zone.id}/dns_records", Json(record))
+        token = await self._cloudflare.get(f"/accounts/{zone.account.id}/cfd_tunnel/{tunnel}/token", {})
+        return read_answer(token, _Token).result
 
     async def tunnel_names(self) -> list[str]:
-        async with self._client() as client:
-            zone = await _zone(client, self._domain)
-            tunnels = await _tunnels(client, zone)
-            records = await _records(client, zone)
-        return sorted({*tunnels, *records})
+        zone = await self._zone()
+        return sorted({*await self._tunnels(zone), *await self._records(zone)})
 
     async def remove_tunnel(self, name: str) -> None:
-        try:
-            await self._remove(name)
-        except Exception:
-            log.exception("Cloudflare didn't remove the tunnel %s and its address", name)
+        zone = await self._zone()
+        record = (await self._records(zone)).get(name)
+        if record is not None:
+            await self._cloudflare.take_away(f"/zones/{zone.id}/dns_records/{record}")
+        tunnel = (await self._tunnels(zone)).get(name)
+        if tunnel is not None:
+            await self._cloudflare.take_away(f"/accounts/{zone.account.id}/cfd_tunnel/{tunnel}/connections")
+            await self._cloudflare.take_away(f"/accounts/{zone.account.id}/cfd_tunnel/{tunnel}")
 
-    async def _remove(self, name: str) -> None:
-        async with self._client() as client:
-            zone = await _zone(client, self._domain)
-            record = (await _records(client, zone)).get(name)
-            if record is not None:
-                _result(await client.delete(f"/zones/{zone.id}/dns_records/{record}"), object)
-            tunnel = (await _tunnels(client, zone)).get(name)
-            if tunnel is not None:
-                _result(await client.delete(f"/accounts/{zone.account}/cfd_tunnel/{tunnel}/connections"), object)
-                _result(await client.delete(f"/accounts/{zone.account}/cfd_tunnel/{tunnel}"), object)
+    async def _zone(self) -> _Zone:
+        (zone,) = read_answer(await self._cloudflare.get("/zones", {"name": self._domain}), _Zones).result
+        return zone
 
+    async def _tunnels(self, zone: _Zone) -> dict[str, str]:
+        listed = await self._cloudflare.get(
+            f"/accounts/{zone.account.id}/cfd_tunnel", {"is_deleted": "false", "per_page": 1000}
+        )
+        return {made.name: made.id for made in read_answer(listed, _Listed).result if made.name.startswith(SESSIONS)}
 
-def _result[Kind](response: httpx2.Response, kind: type[Kind]) -> Kind:
-    result = response.raise_for_status().json()["result"]
-    assert isinstance(result, kind), f"Cloudflare answers {response.url} with a {kind.__name__}"
-    return result
-
-
-async def _zone(client: httpx2.AsyncClient, domain: str) -> _Zone:
-    (zone,) = _result(await client.get("/zones", params={"name": domain}), list)
-    return _Zone(domain, zone["id"], zone["account"]["id"])
-
-
-async def _tunnels(client: httpx2.AsyncClient, zone: _Zone) -> dict[str, str]:
-    listed = await client.get(f"/accounts/{zone.account}/cfd_tunnel", params={"is_deleted": "false", "per_page": 1000})
-    found = _result(listed, list)
-    return {tunnel["name"]: tunnel["id"] for tunnel in found if tunnel["name"].startswith(SESSIONS)}
-
-
-async def _records(client: httpx2.AsyncClient, zone: _Zone) -> dict[str, str]:
-    listed = await client.get(f"/zones/{zone.id}/dns_records", params={"type": "CNAME", "per_page": 5000})
-    found = _result(listed, list)
-    suffix = f".{zone.domain}"
-    return {
-        record["name"].removesuffix(suffix): record["id"]
-        for record in found
-        if record["name"].startswith(SESSIONS) and record["name"].endswith(suffix)
-    }
+    async def _records(self, zone: _Zone) -> dict[str, str]:
+        listed = await self._cloudflare.get(f"/zones/{zone.id}/dns_records", {"type": "CNAME", "per_page": 5000})
+        suffix = f".{self._domain}"
+        return {
+            made.name.removesuffix(suffix): made.id
+            for made in read_answer(listed, _Listed).result
+            if made.name.startswith(SESSIONS) and made.name.endswith(suffix)
+        }

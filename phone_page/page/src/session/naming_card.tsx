@@ -3,7 +3,7 @@ import { type Arrival, useCameIn } from "../look/hooks/came_in";
 import { useChanged } from "../look/hooks/changed";
 import { timed } from "../look/motion";
 import { useFieldLetGo } from "../parts/hooks/field_let_go";
-import { MainButton, NameField, Switch } from "../parts/parts";
+import { MainButton, NameField, Switch, typedIn } from "../parts/parts";
 import { usePage } from "../world/page_given";
 import { useGrowsFrom } from "./hooks/grows_from";
 import { useUntouched } from "./hooks/untouched";
@@ -25,7 +25,7 @@ export function NamingCard({
 }: {
   readonly open: boolean;
   readonly said: string;
-  readonly name: string;
+  readonly name: string | null;
   readonly remember: boolean;
   readonly circle: () => Element | null;
   readonly gone: () => void;
@@ -43,7 +43,7 @@ export function NamingCard({
   useChanged(card, { look: "transform", ...GROWS, there: open ? null : gone }, open);
   useChanged(card, { look: "opacity", ...COMES_INTO_SIGHT, there: null }, open);
   useUntouched(field, name);
-  const save = () => happened({ kind: "name_saved", name: field.current?.value ?? "" });
+  const save = () => happened({ kind: "name_saved", name: typedIn(field) });
   return (
     <div className={open ? "naming" : "naming shut"} inert={!open}>
       <div className="naming-room" ref={room}>

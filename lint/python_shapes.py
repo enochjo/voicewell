@@ -16,6 +16,15 @@ _LANGUAGES = PurePath("src/voicewell/shared/languages.py")
 _FAKED = PurePath("src/voicewell/faked_voicewell")
 _READS_SAVED = "read_any_version"
 _FEWEST_LISTED = 3
+_WORD_OF_A_NAME = re.compile(r"[a-z]+|[A-Z][a-z]*")
+_DOES_ANYTHING = frozenset({"do", "execute", "handle", "handler", "helper", "manage", "manager", "perform", "process"})
+_SAYS_NOTHING = frozenset(
+    {
+        *("content", "data", "do", "execute", "handle", "handler", "helper", "info", "item", "items", "manage"),
+        *("manager", "object", "perform", "process", "processor", "result", "results", "stuff", "temp", "thing"),
+        *("things", "tmp", "update", "util", "utils", "value", "values", "wrapper"),
+    }
+)
 _FUNCTIONS = (ast.FunctionDef, ast.AsyncFunctionDef)
 
 
@@ -36,6 +45,7 @@ def misshapes(
         yield from _left_out_fields(path, tree, saved)
         yield from _fields_listed_by_hand(path, tree)
         yield from _lengths_without_a_unit(path, tree)
+        yield from _named_for_nothing(path, tree)
         if path != _LANGUAGES and not path.is_relative_to(_FAKED):
             yield from _marks_of_languages(path, tree)
 
@@ -173,6 +183,14 @@ def _lengths_without_a_unit(path: PurePath, tree: ast.Module) -> Iterator[str]:
         is_a_number = isinstance(value, ast.Constant) and isinstance(value.value, int | float)
         if is_a_number and name.endswith(_LENGTHS_OF_TIME):
             yield f"{path}:{line}: units: {name} doesn't say its unit. Make it a timedelta, or end its name in _SECONDS"
+
+
+def _named_for_nothing(path: PurePath, tree: ast.Module) -> Iterator[str]:
+    for node in ast.walk(tree):
+        if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef | ast.ClassDef):
+            words = [word.lower() for word in _WORD_OF_A_NAME.findall(node.name)]
+            if _SAYS_NOTHING.issuperset(words) and (len(words) > 1 or _DOES_ANYTHING.issuperset(words)):
+                yield f"{path}:{node.lineno}: names: {node.name} says nothing of what this does. Name it for its job"
 
 
 def _constants_kept_twice(trees: Mapping[PurePath, ast.Module]) -> Iterator[str]:

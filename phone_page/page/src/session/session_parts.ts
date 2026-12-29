@@ -1,13 +1,16 @@
+import type { BubbleShown } from "../core/conversation";
 import type { Stands } from "../look/hooks/sent";
 
-type SessionPart = "invitation" | "conversation" | "problems" | "problem" | `circle ${number}` | BubblePart;
+type SessionPart = "invitation" | "conversation" | "problems" | "problem" | `circle ${string}` | BubblePart;
 
 type BubblePart = "bubble" | "speaker" | "said" | "shows original" | "not captioned";
 
+export const circleOf = (turn: BubbleShown["id"]): SessionPart => `circle ${turn}`;
+
 export const markedAs = (part: SessionPart) => ({ "data-part": part });
 
-export function partIn(session: HTMLElement, part: SessionPart): HTMLElement | null {
-  return session.querySelector(`[data-part="${part}"]`);
+export function partIn(session: HTMLElement | null, part: SessionPart): HTMLElement | null {
+  return session?.querySelector<HTMLElement>(`[data-part="${part}"]`) ?? null;
 }
 
 export function partAround(inside: HTMLElement, part: BubblePart): HTMLElement {

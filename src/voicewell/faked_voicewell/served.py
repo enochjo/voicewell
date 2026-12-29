@@ -1,7 +1,6 @@
 import asyncio
 import functools
 import itertools
-import json
 import logging
 import subprocess
 import tempfile
@@ -12,7 +11,7 @@ from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
 from decimal import Decimal
 from pathlib import Path
-from typing import Literal, TypedDict
+from typing import Literal
 from urllib.parse import urlencode
 
 import httpx2
@@ -38,6 +37,7 @@ from voicewell.shared.desk_link import EnrolledVoice, KeepVoice, SessionOrder, V
 from voicewell.shared.desk_link.adapter import FrontDeskOverTheWeb
 from voicewell.shared.serving import listens, port_of, serving
 from voicewell.shared.settings import log_to_output, read_settings
+from voicewell.shared.wire import read_answer
 
 _SPEAKS_AFTER_SECONDS = 1.0
 _LOUDNESS = 0.1
@@ -57,28 +57,22 @@ def email_of(phone: str) -> str:
     return f"{phone}@voicewell.test"
 
 
-class _Measured(TypedDict):
+@dataclass(frozen=True)
+class Thing:
     id: str
+    kind: Literal["words", "control", "icon", "surface"]
     says: str
     left: float
     top: float
     right: float
     bottom: float
-
-
-class Words(_Measured):
-    kind: Literal["words"]
-    lines: list[float]
-
-
-class Part(_Measured):
-    kind: Literal["control", "icon", "surface"]
+    lines: tuple[float, ...]
 
 
 @dataclass(frozen=True)
 class Shown:
     opened: float
-    things: Sequence[Words | Part]
+    things: tuple[Thing, ...]
 
 
 class _Phone:
@@ -193,7 +187,7 @@ class ServedVoicewell(FakedVoicewell):
     async def _answered(self, phone: _Phone, request: Request) -> Response:
         path = request.url.path
         if path == "/faked/things":
-            phone.shows(Shown(**json.loads(await request.body())))
+            phone.shows(read_answer((await request.body()).decode(), Shown))
             return Response(status_code=204)
         if path == "/faked/copied":
             phone.copied = (await request.body()).decode()
@@ -220,7 +214,7 @@ class ServedVoicewell(FakedVoicewell):
         except httpx2.TransportError:
             return Response(status_code=502)
         content = answer.content.replace(GOOGLES_SCRIPT, b"/faked/google.js")
-        if answer.headers.get("content-type", "").startswith("text/html"):
+        if "text/html" in str(answer.headers.get("content-type")):
             content = content.replace(b"<head>", f"<head>{_fakes_loaded_on(phone)}".encode(), 1)
         del answer.headers["content-length"]
         return Response(content, answer.status_code, {**answer.headers, "cache-control": "no-store"})

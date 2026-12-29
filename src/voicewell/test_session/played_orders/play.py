@@ -8,7 +8,7 @@ from functools import partial
 from voicewell.played_phone import Screen
 from voicewell.session.conversation import Conversation
 from voicewell.session.hearing import LiveTurn, SettledTurn, TurnGone
-from voicewell.session.ids import TurnId
+from voicewell.session.ids import AudioKey, TurnId
 from voicewell.session.listener import HeardAs, HeardLive
 from voicewell.session.messages import CaughtUp, EndSession, FromPhoneLetIn, LanguageChosen, NameVoice, ToPhone
 from voicewell.shared.desk_link import Orders
@@ -59,7 +59,7 @@ class _MadeUpHeard:
 
 
 class PlayedPhone:
-    def __init__(self, audio_key: str) -> None:
+    def __init__(self, audio_key: AudioKey) -> None:
         self.audio_key = audio_key
         self.screen = Screen()
         self.language: str | None = None
@@ -209,9 +209,9 @@ class Play:
         self._conversation.phones.heard_from(phone, message)
 
     def _arrives(self, name: str) -> None:
-        phone = self._phones[name] = PlayedPhone(name)
+        phone = self._phones[name] = PlayedPhone(AudioKey(name))
         key = self._order.host_key if name == self._cast.phones[0] else self._order.guest_key
-        self._conversation.phones.let_in(str(key), phone)
+        self._conversation.phones.let_in(key, phone)
 
     def _leaves(self, name: str) -> None:
         self._conversation.phones.left(self._phones.pop(name))

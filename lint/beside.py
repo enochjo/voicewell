@@ -13,7 +13,7 @@ from lint.rules import stands_in
 from lint.saved import tables_with_a_state
 from lint.sql_words import columns_changed_in, table_added_to, table_changed_in
 from lint.statements import Statement
-from lint.typed import TypedFile, called, everything_in, holds_changeable, is_yes_or_no, values_in
+from lint.typed import TypedFile, called, everything_in, is_yes_or_no, values_in
 from lint.unions import Classes, fields_of, is_a_record
 from lint.waiting import changing
 
@@ -36,7 +36,6 @@ def kept_beside_a_state(classes: Classes, statements: Sequence[Statement]) -> It
             for keeper in (node for node in file.nodes if isinstance(node, ast.ClassDef)):
                 yield from beside.kept_by(file, keeper)
             yield from beside.flags_among_handles(file)
-            yield from beside.kept_for_all(file)
     yield from _rows_beside_a_state(classes, statements, beside.with_a_state)
 
 
@@ -76,15 +75,6 @@ class _Beside:
                         yield Breach("beside", file.path, node.lineno, f"{file.module}: {ast.unparse(node)}", says)
                 case _:
                     pass
-
-    def kept_for_all(self, file: TypedFile) -> Iterator[Breach]:
-        for step in (each for each in file.tree.body if isinstance(each, ast.Assign | ast.AnnAssign)):
-            for name in step.targets if isinstance(step, ast.Assign) else [step.target]:
-                held = file.type_of(name)
-                inside = [] if held is None or not holds_changeable(held) else everything_in(held, into_functions=False)
-                if any(map(self._has_a_state, inside)):
-                    says = f"{ast.unparse(name)} says more of what has a state, for any function to change. {_INSTEAD}"
-                    yield Breach("beside", file.path, step.lineno, f"{file.module}.{ast.unparse(name)}", says)
 
     def _has_a_state(self, held: Type) -> bool:
         key = get_proper_type(held)

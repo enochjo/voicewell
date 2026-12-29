@@ -43,12 +43,16 @@ const AboutLink = () => (
   </a>
 );
 
+export const READING_IN = "reading in ";
+
+export const SentenceWords = ({ children }: { readonly children: string }) => (
+  <span className="sentence-words">{children}</span>
+);
+
 export function SentenceLine({ children }: { readonly children: ReactNode }) {
   return (
     <span className="sentence-line">
-      {Children.map(children, (part) =>
-        typeof part === "string" ? <span className="sentence-words">{part}</span> : part,
-      )}
+      {Children.map(children, (part) => (typeof part === "string" ? <SentenceWords>{part}</SentenceWords> : part))}
     </span>
   );
 }
@@ -56,21 +60,19 @@ export function SentenceLine({ children }: { readonly children: ReactNode }) {
 export function Pick({
   children,
   holds,
-  open,
-  onClick,
+  picking,
 }: {
   readonly children: string;
   readonly holds: Holds;
-  readonly open: boolean;
-  readonly onClick: (() => void) | null;
+  readonly picking: { readonly open: boolean; readonly tapped: () => void } | null;
 }) {
   return (
     <button
       type="button"
       className={holds === "made_name" ? "sentence-pick made-name" : "sentence-pick"}
-      aria-expanded={open}
-      disabled={onClick === null}
-      onClick={onClick ?? undefined}
+      aria-expanded={picking?.open ?? false}
+      disabled={picking === null}
+      onClick={picking?.tapped}
     >
       {children}
     </button>

@@ -9,6 +9,7 @@ export class Page {
   #holding = new Map();
   #giving = new Map();
   #noted;
+  #answered = new Map();
 
   constructor(checker, { file, path, noted }) {
     this.#noted = noted;
@@ -34,6 +35,14 @@ export class Page {
       this.#noted.set(name, begins());
     }
     return this.#noted.get(name);
+  }
+
+  askedOnce(question, ask) {
+    if (!this.#answered.has(question)) {
+      this.#answered.set(question, false);
+      this.#answered.set(question, ask());
+    }
+    return this.#answered.get(question);
   }
 
   within(node) {
@@ -73,6 +82,12 @@ export class Page {
   fieldOf(type, name) {
     const field = this.#checker.getPropertyOfType(type, name);
     return field === undefined ? undefined : this.#checker.getTypeOfSymbol(field);
+  }
+
+  fieldIn(type, name) {
+    return this.partsOf(type)
+      .map((part) => this.#checker.getPropertyOfType(part, name))
+      .find((field) => field !== undefined);
   }
 
   answersOf(type) {
@@ -120,6 +135,10 @@ export class Page {
     );
   }
 
+  isNothing({ flags }) {
+    return (flags & (TypeFlags.Null | TypeFlags.Undefined)) !== 0;
+  }
+
   isAny(type) {
     return (type.flags & TypeFlags.Any) !== 0;
   }
@@ -152,6 +171,10 @@ export class Page {
       (type.flags & generic) !== 0 ||
       (type.isIntersectionType() && type.getTypes().some((each) => this.isGeneric(each)))
     );
+  }
+
+  boundOf(type) {
+    return this.#checker.getBaseConstraintOfType(type) ?? type;
   }
 
   #asked(answers, type, ask) {

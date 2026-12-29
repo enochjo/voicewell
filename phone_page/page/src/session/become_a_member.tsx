@@ -4,6 +4,8 @@ import { GoogleButton, MainButton } from "../parts/parts";
 import { RowSays } from "../parts/rows";
 import { usePage } from "../world/page_given";
 
+export const BECOME_A_MEMBER = "Become a Member";
+
 export function BecomeAMember({ page }: { readonly page: PageHeld }) {
   const shown = membershipShown(page);
   if (shown === null) {
@@ -23,7 +25,7 @@ function Button({ button }: { readonly button: NonNullable<MembershipShown["butt
     <GoogleButton shown={button} />
   ) : (
     <MainButton onClick={button.ready ? () => happened({ kind: "become_member_tapped" }) : null}>
-      Become a Member
+      {BECOME_A_MEMBER}
     </MainButton>
   );
 }

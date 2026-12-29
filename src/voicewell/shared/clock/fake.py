@@ -35,7 +35,7 @@ class SteppedClock:
         waiting = asyncio.ensure_future(done)
         await self._settle()
         while not waiting.done():
-            assert self._sleeping, "nothing sleeps on the clock, so what is waited for would never come"
+            assert len(self._sleeping) > 0, "nothing sleeps on the clock, so what is waited for would never come"
             await self._step(self._until_woken())
         return await waiting
 

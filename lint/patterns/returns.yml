@@ -5,7 +5,7 @@ message: Only the order says which part is which, so a caller can swap them. Giv
 rule:
   kind: type
   regex: ^tuple\[
-  not: { regex: '\.\.\.\]( \| None)?$' }
+  not: { regex: '\.\.\.\]( \| \w+)*$' }
   inside:
     kind: function_definition
     field: return_type

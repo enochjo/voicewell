@@ -10,7 +10,7 @@ from lint.rules import stands_in
 from lint.saved import tables_with_a_state
 from lint.sql_words import columns_changed_in, table_changed_in, table_written_in
 from lint.statements import Statement, full_name_of
-from lint.typed import TypedFile, functions_by_name
+from lint.typed import TypedFile, functions_by_name, is_text
 from lint.unions import Classes
 
 _IN_QUOTES = re.compile(r"'(\w+)'")
@@ -61,18 +61,21 @@ def kinds_read_as_text(classes: Classes, statements: Sequence[Statement]) -> Ite
         lines = [statement.line] if _TAKES_THE_KIND.search(statement.sql) else []
         if table_changed_in(statement.sql) in holds:
             columns = columns_changed_in(statement.sql)
-            read = [
-                node for node in statement.file.nodes if isinstance(node, ast.Subscript) and _names(node) in columns
+            read = [node for node in statement.file.nodes if isinstance(node, ast.Attribute)]
+            lines += [
+                node.lineno
+                for node in read
+                if _is_kept_text(statement.file, node, columns)
+                and not _goes_to_a_machine(classes, statement.file, node)
             ]
-            lines += [node.lineno for node in read if not _goes_to_a_machine(classes, statement.file, node)]
         yield from (Breach("saved", statement.file.path, line, statement.file.module, says) for line in lines)
 
 
-def _names(node: ast.Subscript) -> object:
-    return node.slice.value if isinstance(node.slice, ast.Constant) else None
+def _is_kept_text(file: TypedFile, node: ast.Attribute, columns: Sequence[str]) -> bool:
+    return node.attr in columns and is_text(file.type_of(node))
 
 
-def _goes_to_a_machine(classes: Classes, file: TypedFile, node: ast.Subscript) -> bool:
+def _goes_to_a_machine(classes: Classes, file: TypedFile, node: ast.Attribute) -> bool:
     job, outer = job_around(classes, file, node), file.holders.get(node)
     return job is not None and isinstance(outer, ast.Call) and job.asks(outer) is not None
 

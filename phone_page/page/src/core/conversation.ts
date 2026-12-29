@@ -1,7 +1,8 @@
 import type { Bubble, LanguagesChanged, SaidBy, ToPhone, TurnId, VoiceNumber } from "../wire/session_messages";
 import type { ConversationHappening } from "./happening";
-import { nameOf } from "./languages";
+import { type PageHeld, pageIn } from "./held";
 import { type ConversationPart, type Naming, type Note, type Place, type PlaceOf, seenIn, sessionOn } from "./place";
+import { nameOf } from "./readable";
 import { type AtPlaces, type Handlers, mayComeLate, onlyHappensAt, type StepTo } from "./step";
 
 export const nothingSaid: ConversationPart = {
@@ -9,8 +10,7 @@ export const nothingSaid: ConversationPart = {
   saidBy: new Map<TurnId, VoiceNumber | null>(),
   names: new Map<VoiceNumber, string>(),
   notes: [],
-  naming: null,
-  caughtUp: false,
+  caughtUp: null,
   corrections: 0,
   justCorrected: new Map<TurnId, number>(),
   originalsShown: new Set<TurnId>(),
@@ -44,8 +44,8 @@ export const conversationHandlers: Handlers<ConversationHappening> = {
     })),
   ),
   circle_tapped: onlyHappensAt(
-    inSession(({ bubbles }, { bubble: id }) =>
-      bubbles.some((bubble) => bubble.id === id) ? { naming: { bubble: id, remember: false } } : {},
+    inSession(({ bubbles, caughtUp }, { bubble: id }) =>
+      caughtUp !== null && bubbles.some((bubble) => bubble.id === id) ? naming({ bubble: id, remember: false }) : {},
     ),
   ),
   bubble_tapped: onlyHappensAt(
@@ -56,7 +56,10 @@ export const conversationHandlers: Handlers<ConversationHappening> = {
     })),
   ),
   remember_tapped: onlyHappensAt(
-    inSession(({ naming }) => (naming === null ? {} : { naming: { ...naming, remember: !naming.remember } })),
+    inSession(({ caughtUp }) => {
+      const card = caughtUp?.naming ?? null;
+      return card === null ? {} : naming({ ...card, remember: !card.remember });
+    }),
   ),
   name_saved: onlyHappensAt({
     in_session: (place, { name }) => {
@@ -71,8 +74,10 @@ export const conversationHandlers: Handlers<ConversationHappening> = {
   }),
 };
 
+const naming = (card: Naming | null): Partial<ConversationPart> => ({ caughtUp: { naming: card } });
+
 export function namingShut(place: PlaceOf<"in_session">): PlaceOf<"in_session"> {
-  return changed(place, { naming: null });
+  return changed(place, place.conversation.caughtUp === null ? {} : naming(null));
 }
 
 function changed(place: PlaceOf<"in_session">, change: Partial<ConversationPart>): PlaceOf<"in_session"> {
@@ -95,7 +100,7 @@ type ConversationTold = Extract<
 >;
 
 export const conversationTold: Handlers<ConversationTold> = {
-  caught_up: onlyHappensAt(inSession(() => ({ caughtUp: true }))),
+  caught_up: onlyHappensAt(inSession(({ caughtUp }) => ({ caughtUp: caughtUp ?? { naming: null } }))),
   people_here: onlyHappensAt({ in_session: (place, { count }) => ({ to: { ...place, here: count }, effects: [] }) }),
   languages_changed: onlyHappensAt(
     inSession((conversation, message) => ({ notes: noted(conversation, noteOf(message)) })),
@@ -119,9 +124,9 @@ export const conversationTold: Handlers<ConversationTold> = {
     })),
   ),
   bubble_gone: onlyHappensAt(
-    inSession(({ bubbles, naming }, gone) => ({
+    inSession(({ bubbles, caughtUp }, gone) => ({
       bubbles: bubbles.filter(({ id }) => id !== gone.id),
-      naming: naming?.bubble === gone.id ? null : naming,
+      caughtUp: caughtUp?.naming?.bubble === gone.id ? { naming: null } : caughtUp,
     })),
   ),
 };
@@ -156,7 +161,8 @@ function voiceOf({ saidBy }: ConversationPart, bubble: TurnId): VoiceNumber | nu
 }
 
 function noted({ notes, bubbles }: ConversationPart, text: string): readonly Note[] {
-  return [...notes, { id: notes.length, after: Math.max(-1, ...bubbles.map(({ id }) => id)), text }];
+  const after = bubbles.reduce<TurnId | null>((last, { id }) => (last === null || id > last ? id : last), null);
+  return [...notes, { id: notes.length, after, text }];
 }
 
 function noteOf({ change, language, yours }: LanguagesChanged): string {
@@ -174,7 +180,7 @@ function noteOf({ change, language, yours }: LanguagesChanged): string {
 
 export function conversationOn(place: Place): ConversationPart | null {
   const conversation = conversationHeld(place);
-  return conversation?.caughtUp ? conversation : null;
+  return conversation === null || conversation.caughtUp === null ? null : conversation;
 }
 
 function conversationHeld(place: Place): ConversationPart | null {
@@ -212,10 +218,11 @@ export interface BubbleShown {
   readonly id: TurnId;
   readonly voice: VoiceShown | null;
   readonly words: string;
-  readonly unfinished: boolean;
+  readonly ends: EndShown;
   readonly original: { readonly words: string; readonly shown: boolean } | null;
-  readonly notCaptioned: string | null;
 }
+
+type EndShown = { readonly kind: "on_its_way" } | { readonly kind: "ended"; readonly notCaptioned: string | null };
 
 interface VoiceShown {
   readonly name: string;
@@ -228,7 +235,7 @@ function feedShown(conversation: ConversationPart): readonly FeedEntry[] {
   const unshown = [...conversation.notes];
   let before: VoiceNumber | null | undefined;
   for (const bubble of conversation.bubbles) {
-    for (let note = unshown[0]; note !== undefined && note.after < bubble.id; note = unshown[0]) {
+    for (let note = unshown[0]; note !== undefined && isBefore(note, bubble); note = unshown[0]) {
       feed.push(noteShown(note));
       unshown.shift();
       before = undefined;
@@ -240,12 +247,14 @@ function feedShown(conversation: ConversationPart): readonly FeedEntry[] {
   return [...feed, ...unshown.map(noteShown)];
 }
 
+const isBefore = ({ after }: Note, { id }: Bubble) => after === null || after < id;
+
 function noteShown({ id, text }: Note): FeedEntry {
   return { kind: "note", id, text };
 }
 
 function bubbleShown(conversation: ConversationPart, bubble: Bubble): BubbleShown {
-  const { id, caption, heard, progress } = bubble;
+  const { id, caption, heard } = bubble;
   const { names, justCorrected, originalsShown } = conversation;
   const voice = voiceOf(conversation, id);
   const isTranslated = caption !== "" && caption !== heard;
@@ -253,21 +262,24 @@ function bubbleShown(conversation: ConversationPart, bubble: Bubble): BubbleShow
     id,
     voice: voice === null ? null : voiceShown(names.get(voice) ?? null, voice, justCorrected.has(id)),
     words: wordsOn(bubble),
-    unfinished: progress === "on_its_way",
+    ends: endShown(bubble),
     original: heard !== null && isTranslated ? { words: heard, shown: originalsShown.has(id) } : null,
-    notCaptioned: whyNotCaptioned(bubble),
   };
 }
 
-const wordsOn = ({ caption, heard }: Bubble) => caption || (heard ?? "");
+const wordsOn = ({ caption, heard }: Bubble) => (caption === "" && heard !== null ? heard : caption);
 
-function whyNotCaptioned({ caption, progress }: Bubble): string | null {
+function endShown({ caption, progress }: Bubble): EndShown {
   switch (progress) {
     case "on_its_way":
+      return { kind: "on_its_way" };
     case "written":
-      return null;
+      return { kind: "ended", notCaptioned: null };
     case "not_captioned":
-      return caption === "" ? "These are the words as heard." : "The session ended before this was finished.";
+      return {
+        kind: "ended",
+        notCaptioned: caption === "" ? "These are the words as heard." : "The session ended before this was finished.",
+      };
   }
 }
 
@@ -283,20 +295,23 @@ function voiceShown(named: string | null, voice: VoiceNumber, corrected: boolean
   };
 }
 
+export const voicesNameableShown = (page: PageHeld): boolean => sessionOn(pageIn(page).place) !== null;
+
 export interface NamingShown extends Naming {
   readonly said: string;
-  readonly name: string;
+  readonly name: string | null;
 }
 
 export function namingShown(place: Place): NamingShown | null {
   const conversation = sessionOn(place)?.conversation ?? null;
-  if (conversation === null || conversation.naming === null) {
+  const card = conversation?.caughtUp?.naming ?? null;
+  if (conversation === null || card === null) {
     return null;
   }
-  const { naming, names, bubbles } = conversation;
-  const voice = voiceOf(conversation, naming.bubble);
-  const bubble = bubbles.find(({ id }) => id === naming.bubble);
+  const { names, bubbles } = conversation;
+  const voice = voiceOf(conversation, card.bubble);
+  const bubble = bubbles.find(({ id }) => id === card.bubble);
   return voice === null || bubble === undefined
     ? null
-    : { ...naming, said: wordsOn(bubble), name: names.get(voice) ?? "" };
+    : { ...card, said: wordsOn(bubble), name: names.get(voice) ?? null };
 }
