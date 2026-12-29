@@ -24,13 +24,9 @@ import {
   isVariableDeclaration,
 } from "typescript/unstable/ast/is";
 import { TypeFlags } from "typescript/unstable/sync";
-import { around, bare, isFunction, isInAType, isMember, isWords, memberOf } from "./reading.mjs";
+import { around, bare, isEqualTo, isFunction, isInAType, isMember, isWords, memberOf, ofItsOwn } from "./reading.mjs";
 import { jobsOf } from "./token_jobs.mjs";
 
-const EQUALS = new Set([
-  ...[SyntaxKind.EqualsEqualsEqualsToken, SyntaxKind.ExclamationEqualsEqualsToken],
-  ...[SyntaxKind.EqualsEqualsToken, SyntaxKind.ExclamationEqualsToken],
-]);
 const LOOKS_FOR = new Set(["endsWith", "includes", "indexOf", "match", "search", "startsWith", "test"]);
 const READS_LETTERS = new Set([
   ...["at", "charAt", "endsWith", "includes", "indexOf", "match", "search", "slice", "split", "startsWith"],
@@ -93,7 +89,7 @@ function wordsListed(call, page) {
 }
 
 function wordsTried(node, page) {
-  if (isBinaryExpression(node) && EQUALS.has(node.operatorToken.kind)) {
+  if (isBinaryExpression(node) && isEqualTo(node)) {
     return wordCompared(node, page);
   }
   return isCallExpression(node) ? wordsListed(node, page) : [];
@@ -103,19 +99,6 @@ function* triedIn(fn, page) {
   for (const node of ofItsOwn(fn)) {
     for (const [subject, word] of wordsTried(node, page)) {
       yield { node, subject, word };
-    }
-  }
-}
-
-function* ofItsOwn(node) {
-  const inner = [];
-  node.forEachChild((child) => {
-    inner.push(child);
-  });
-  for (const child of inner) {
-    yield child;
-    if (!isFunction(child)) {
-      yield* ofItsOwn(child);
     }
   }
 }
@@ -200,7 +183,7 @@ const isASentence = (node, page) => {
 };
 
 function looksFor(node) {
-  if (isBinaryExpression(node) && EQUALS.has(node.operatorToken.kind)) {
+  if (isBinaryExpression(node) && isEqualTo(node)) {
     return [bare(node.left), bare(node.right)];
   }
   if (isCaseClause(node)) {
@@ -269,8 +252,7 @@ export const answers = [
       const { left, right, operatorToken } = node;
       return (
         (operatorToken.kind === SyntaxKind.BarBarToken && isOurText(left, page)) ||
-        (EQUALS.has(operatorToken.kind) &&
-          ((isNoText(right) && isOurText(left, page)) || (isNoText(left) && isOurText(right, page))))
+        (isEqualTo(node) && ((isNoText(right) && isOurText(left, page)) || (isNoText(left) && isOurText(right, page))))
       );
     },
   },

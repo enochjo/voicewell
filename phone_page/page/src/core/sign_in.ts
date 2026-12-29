@@ -64,8 +64,13 @@ export function signedInTo(from: LeadsSignInTo<"signed_in">, told: AccountTold):
     }
     case "checking":
     case "signing_in": {
-      const asks = { refund: begun(nothingAsked), deletion: begun(nothingAsked), makingGroup: false };
-      return goes(from, { ...told, ...asks, kind: "signed_in" });
+      return goes(from, {
+        ...told,
+        kind: "signed_in",
+        refund: begun(nothingAsked),
+        deletion: begun(nothingAsked),
+        makingGroup: false,
+      });
     }
   }
 }

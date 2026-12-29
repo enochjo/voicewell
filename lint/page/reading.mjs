@@ -12,10 +12,12 @@ import {
   isNoSubstitutionTemplateLiteral,
   isParenthesizedExpression,
   isPropertyAccessExpression,
+  isReturnStatement,
   isSatisfiesExpression,
   isSourceFile,
   isStringLiteral,
   isTypeNode,
+  isVariableDeclaration,
 } from "typescript/unstable/ast/is";
 import { SymbolFlags, TypeFlags } from "typescript/unstable/sync";
 
@@ -34,6 +36,19 @@ export function* within(node) {
   for (const child of inner) {
     yield child;
     yield* within(child);
+  }
+}
+
+export function* ofItsOwn(node) {
+  const inner = [];
+  node.forEachChild((child) => {
+    inner.push(child);
+  });
+  for (const child of inner) {
+    yield child;
+    if (!isFunction(child)) {
+      yield* ofItsOwn(child);
+    }
   }
 }
 
@@ -93,6 +108,32 @@ export function isChanged(node) {
   }
 }
 
+const EQUALS = new Set([
+  ...[SyntaxKind.EqualsEqualsEqualsToken, SyntaxKind.ExclamationEqualsEqualsToken],
+  ...[SyntaxKind.EqualsEqualsToken, SyntaxKind.ExclamationEqualsToken],
+]);
+
+export const isEqualTo = ({ operatorToken }) => EQUALS.has(operatorToken.kind);
+
+export const returnsOf = (fn) =>
+  isArrowFunction(fn) && fn.body.kind !== SyntaxKind.Block
+    ? [fn.body]
+    : [...ofItsOwn(fn)]
+        .filter((node) => isReturnStatement(node) && node.expression !== undefined)
+        .map((each) => each.expression);
+
+export function functionCalled(call, page) {
+  const callee = isCallExpression(call) ? bare(call.expression) : null;
+  if (callee === null || !isIdentifier(callee) || page.isGlobal(callee)) {
+    return null;
+  }
+  const declared = page.declarationOf(callee);
+  const fn = declared !== undefined && isVariableDeclaration(declared) ? declared.initializer : declared;
+  return fn !== undefined && isFunction(fn) ? fn : null;
+}
+
+export const isStepped = (type, page) => page.fieldNames(type).some((name) => name.startsWith("__@STEPPED"));
+
 export const nameCalled = (node) =>
   isCallExpression(node) && isIdentifier(bare(node.expression)) ? bare(node.expression).text : null;
 
@@ -102,8 +143,10 @@ export class Page {
   #states = new Map();
   #holding = new Map();
   #giving = new Map();
+  #noted;
 
-  constructor(checker, { file, path }) {
+  constructor(checker, { file, path, noted }) {
+    this.#noted = noted;
     this.#checker = checker;
     this.#file = file;
     this.path = path;
@@ -119,6 +162,17 @@ export class Page {
 
   get isAHook() {
     return this.path.includes("/hooks/");
+  }
+
+  noted(name, begins) {
+    if (!this.#noted.has(name)) {
+      this.#noted.set(name, begins());
+    }
+    return this.#noted.get(name);
+  }
+
+  within(node) {
+    return within(node);
   }
 
   text(node) {
@@ -145,6 +199,28 @@ export class Page {
     const fields = this.#checker.getPropertiesOfType(type);
     const types = this.#checker.getTypeOfSymbol(fields);
     return fields.map((field, at) => [field, types[at]]);
+  }
+
+  fieldNames(type) {
+    return this.#checker.getPropertiesOfType(type).map(({ name }) => name);
+  }
+
+  fieldOf(type, name) {
+    const field = this.#checker.getPropertyOfType(type, name);
+    return field === undefined ? undefined : this.#checker.getTypeOfSymbol(field);
+  }
+
+  answerOf(fn) {
+    const signature = this.#checker.getSignatureFromDeclaration(fn);
+    return signature === undefined ? undefined : this.#checker.getReturnTypeOfSignature(signature);
+  }
+
+  machineOf(type) {
+    const [part] = this.partsOf(type).filter((each) => this.isState(each));
+    const known = this.isGeneric(part) ? (this.#checker.getBaseConstraintOfType(part) ?? part) : part;
+    const [one] = this.partsOf(known);
+    const [declared] = this.#checker.getPropertyOfType(one, "kind")?.declarations ?? [];
+    return declared === undefined ? "" : declared.path.slice(declared.path.lastIndexOf(SRC) + SRC.length);
   }
 
   has(type, name) {

@@ -19,6 +19,7 @@ import {
   isNewExpression,
   isObjectLiteralExpression,
   isPropertyDeclaration,
+  isSatisfiesExpression,
   isSourceFile,
   isStringLiteral,
   isVariableDeclaration,
@@ -27,6 +28,7 @@ import {
 import {
   around,
   bare,
+  functionCalled,
   isAtTheTop,
   isChanged,
   isFunction,
@@ -118,19 +120,9 @@ function keepsAnything(fn, page, seen = new Set()) {
     if (isNewExpression(node)) {
       return HOLDERS.has(node.expression.text);
     }
-    const inner = isCallExpression(node) ? functionCalled(node, page) : null;
+    const inner = functionCalled(node, page);
     return inner !== null && keepsAnything(inner, page, seen);
   });
-}
-
-function functionCalled(call, page) {
-  const callee = bare(call.expression);
-  if (!isIdentifier(callee) || page.isGlobal(callee)) {
-    return null;
-  }
-  const declared = page.declarationOf(callee);
-  const fn = declared !== undefined && isVariableDeclaration(declared) ? declared.initializer : declared;
-  return fn !== undefined && isFunction(fn) ? fn : null;
 }
 
 const isIntls = (callee, page) => isMember(callee) && page.text(callee.expression) === "Intl";
@@ -147,7 +139,10 @@ function isCallThatKeepsNothing(call, page) {
   return isIdentifier(callee) && isBindingElement(page.declarationOf(callee) ?? callee);
 }
 
-const isConst = (value, page) => isAsExpression(value) && page.text(value.type) === "const";
+const isConst = (value, page) =>
+  isSatisfiesExpression(value)
+    ? isConst(value.expression, page)
+    : isAsExpression(value) && page.text(value.type) === "const";
 
 function keepsNothing({ initializer, type }, page) {
   const makes = [initializer, ...within(initializer)].filter(

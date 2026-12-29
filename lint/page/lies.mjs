@@ -16,6 +16,7 @@ import {
   isTypePredicateNode,
   isVariableDeclaration,
 } from "typescript/unstable/ast/is";
+import { TypeFlags } from "typescript/unstable/sync";
 import { around, isInAType } from "./reading.mjs";
 
 const TRUSTED_GUARDS = {
@@ -38,6 +39,8 @@ const isGlobalNamed = (node, page, names) =>
 
 const isReadAsAValue = ({ parent, text }) =>
   !(isPropertyAccessExpression(parent) && parent.name.text === text && parent.expression.text !== text);
+
+const isKnownName = (type) => type.isLiteralType() || (type.flags & TypeFlags.UniqueESSymbol) !== 0;
 
 export const lies = [
   {
@@ -128,7 +131,7 @@ export const lies = [
           (isSpreadAssignment(each) && page.isGeneric(page.typeOf(each.expression))) ||
           (each.name !== undefined &&
             isComputedPropertyName(each.name) &&
-            !page.typeOf(each.name.expression).isLiteralType()),
+            !isKnownName(page.typeOf(each.name.expression))),
       ),
   },
 ];

@@ -185,9 +185,17 @@ type OnceLost = (recorder: RecorderPart) => RecorderPart;
 
 export function startingAgain(from: PlaceOf<"joining" | "in_session">, onceLost: OnceLost): PlaceOf<"starting_up"> {
   const { speaks, key, session, invited, copying } = from;
-  const recorder = from.kind === "joining" ? from.lost : from.recorder;
-  const lost = recorder === null ? begun(recorderWaiting) : onceLost(recorder);
-  return goes(from, { ...NOTHING_KNOWN, kind: "starting_up", speaks, key, session, invited, copying, lost });
+  const was = from.kind === "joining" ? from.lost : from.recorder;
+  return goes(from, {
+    ...NOTHING_KNOWN,
+    kind: "starting_up",
+    speaks,
+    key,
+    session,
+    invited,
+    copying,
+    lost: was === null ? begun(recorderWaiting) : onceLost(was),
+  });
 }
 
 export function joiningOf(from: PlaceOf<"starting_up">, { session, address }: Ready): PlaceOf<"joining"> {
@@ -200,37 +208,35 @@ type LetInWith = Pick<InSession, "audioKey" | "conversation" | "menu">;
 export function inSession(from: PlaceOf<"joining">, letInWith: LetInWith): PlaceOf<"in_session"> {
   const { key, speaks, invited, copying, session, address, lost } = from;
   const known = { key, speaks, invited, copying, session, address };
-  const recorder = lost ?? begun(recorderWaiting);
-  const membership = session.hosting ? null : begun(membershipOffered);
   return goes(from, {
     ...known,
     ...letInWith,
     kind: "in_session",
     here: 0,
     creditsLow: false,
-    recorder,
-    membership,
+    recorder: lost ?? begun(recorderWaiting),
+    membership: session.hosting ? null : begun(membershipOffered),
   });
 }
 
-function endedAs(from: LeadsPlaceTo<"session_ended">, was: Ended["was"]): PlaceOf<"session_ended"> {
-  const { key, speaks } = from;
-  return goes(from, { kind: "session_ended", key, speaks, was });
-}
+const overOn = ({ key, speaks }: LeadsPlaceTo<"session_ended">) => ({ kind: "session_ended", key, speaks }) as const;
 
 export function endedUnseen(from: PlaceOf<"starting_up">, notStarted: Unseen["notStarted"]): PlaceOf<"session_ended"> {
-  return endedAs(from, { kind: "unseen", notStarted });
+  return goes(from, { ...overOn(from), was: { kind: "unseen", notStarted } });
 }
 
 export function endedVisiting(from: PlaceOf<"in_session">): PlaceOf<"session_ended"> {
-  return endedAs(from, { ...wasIn(from), kind: "visited" });
+  return goes(from, { ...overOn(from), was: { ...wasIn(from), kind: "visited" } });
 }
 
 export function endedHosting(
   from: PlaceOf<"in_session">,
   { endedHere }: Pick<Hosted, "endedHere">,
 ): PlaceOf<"session_ended"> {
-  return endedAs(from, { ...wasIn(from), kind: "hosted", endedHere, receipt: begun(receiptPreparing) });
+  return goes(from, {
+    ...overOn(from),
+    was: { ...wasIn(from), kind: "hosted", endedHere, receipt: begun(receiptPreparing) },
+  });
 }
 
 const wasIn = ({ session, conversation }: PlaceOf<"in_session">): WasIn => ({

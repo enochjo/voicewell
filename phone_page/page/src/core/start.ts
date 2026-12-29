@@ -53,20 +53,16 @@ export const startHandlers: Handlers<StartHappening> = {
   group_chosen: onlyHappensAt({ start: (place) => ({ to: { ...place, open: null }, effects: [] }) }),
 };
 
-interface SignInChange {
-  readonly was: SignInState;
-  readonly now: SignInState;
-}
-
-export const signInChanged: PlaceHandler<readonly [SignInChange]> = mayComeLate({
-  start: (place, { was, now }) => {
-    if (isSignedIn(was) && !isSignedIn(now)) {
-      return { to: signedOutOn(place), effects: [] };
-    }
-    const isAnothers = place.open === "members" && was.group?.id !== now.group?.id;
-    return { to: isAnothers ? { ...place, open: null } : place, effects: [] };
-  },
-});
+export const signInChanged: PlaceHandler<readonly [change: { readonly was: SignInState; readonly now: SignInState }]> =
+  mayComeLate({
+    start: (place, { was, now }) => {
+      if (isSignedIn(was) && !isSignedIn(now)) {
+        return { to: signedOutOn(place), effects: [] };
+      }
+      const isAnothers = place.open === "members" && was.group?.id !== now.group?.id;
+      return { to: isAnothers ? { ...place, open: null } : place, effects: [] };
+    },
+  });
 
 const isSignedIn = ({ kind }: SignInState) => kind === "signed_in";
 
