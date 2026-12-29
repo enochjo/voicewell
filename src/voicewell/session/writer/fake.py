@@ -5,6 +5,7 @@ from voicewell.session.writer import ToRead, ToTranslate
 from voicewell.shared.anthropic import HaikuFailed
 from voicewell.shared.clock import Clock
 from voicewell.shared.desk_link import HAIKU, HaikuUse
+from voicewell.shared.languages import Language
 
 _TOKENS_READ, _TOKENS_WRITTEN = 600, 50
 
@@ -15,7 +16,7 @@ class FakeWriter:
         clock: Clock,
         delay: float,
         *,
-        delay_in: Mapping[str, float] = {},
+        delay_in: Mapping[Language, float] = {},
         suggests: Callable[[ToRead], tuple[str, ...]] = lambda request: request.hearings,
         fails: Callable[[ToRead | ToTranslate], bool] = lambda _request: False,
     ) -> None:

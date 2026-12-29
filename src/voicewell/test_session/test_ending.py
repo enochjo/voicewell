@@ -7,6 +7,7 @@ from voicewell.shared.desk_link import Orders
 from voicewell.shared.desk_link.fake import FakeFrontDesk
 from voicewell.test_session.playing import (
     EVERY_PHONE,
+    KOREAN,
     MINUTE,
     a_guest,
     a_session,
@@ -48,7 +49,7 @@ class TestEnding:
         front_desk = FakeFrontDesk()
         async with a_session(script, front_desk=front_desk) as session:
             host = await the_host(session)
-            await a_guest(session, "kor_Hang")
+            await a_guest(session, KOREAN)
             await host.tap(sound_at(script, "host"))
             await session.play_for(9)
             front_desk.reachable = False
@@ -100,7 +101,7 @@ class TestEnding:
         script = [Said("Ann", 1.0 + 6 * number, f"this is point {number}.", EVERY_PHONE) for number in range(8)]
         front_desk, writer = FakeFrontDesk(), FakeWriter(SystemClock(), 0)
         async with a_session(script, front_desk=front_desk, writer=lambda _clock: writer) as session:
-            host, guest = await the_host(session), await a_guest(session, "kor_Hang")
+            host, guest = await the_host(session), await a_guest(session, KOREAN)
             await host.tap(sound_at(script, "host"))
             await session.play_for(12)
             front_desk.fails_to_keep_voices = True
@@ -120,7 +121,7 @@ class TestEnding:
     ) -> None:
         script = [Said("Ann", 1.0, "can you hear me", EVERY_PHONE)]
         async with a_session(script) as session:
-            host, guest = await the_host(session), await a_guest(session, "kor_Hang")
+            host, guest = await the_host(session), await a_guest(session, KOREAN)
             await host.tap(sound_at(script, "host"))
             await session.play_for(3.5)
 
@@ -145,7 +146,7 @@ class TestEnding:
             return writers[0]
 
         async with a_session(script, front_desk=front_desk, writer=written_by) as session:
-            host = await the_host_hearing(session, script, seconds=3.6, reads="kor_Hang")
+            host = await the_host_hearing(session, script, seconds=3.6, reads=KOREAN)
             writers[0].delay = MINUTE
             await session.play_for(4)
             front_desk.reachable = False
@@ -165,7 +166,7 @@ class TestEnding:
         listener = FakeListener(script, fails_from=12.0)
         async with a_session(listener, front_desk=front_desk) as session:
             host = await the_host(session)
-            guest = await a_guest(session, "kor_Hang")
+            guest = await a_guest(session, KOREAN)
             await host.tap(sound_at(script, "host"))
             await session.play_for(9)
             await guest.say(naming(guest, 1, "Ann", remember=True))

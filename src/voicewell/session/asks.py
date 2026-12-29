@@ -4,6 +4,7 @@ from typing import Protocol
 from voicewell.session.listener import Heard, HeardAs
 from voicewell.session.writer import ToRead, ToTranslate
 from voicewell.shared.desk_link import EnrolledVoice, VoiceAnswer, VoiceId
+from voicewell.shared.languages import Language
 from voicewell.shared.tasks import Failed
 
 __all__ = ["Asks", "ItsSession", "in_time"]
@@ -21,7 +22,7 @@ class Asks(Protocol):
         heard: Heard,
         readings: Sequence[str],
         *,
-        language: str,
+        language: Language,
         then: Callable[[Sequence[HeardAs] | Failed], None],
     ) -> None: ...
 

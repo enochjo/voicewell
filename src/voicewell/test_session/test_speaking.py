@@ -9,6 +9,7 @@ import torch
 from voicewell.session.listener.fake import Said, sound_at
 from voicewell.test_session.playing import (
     EVERY_PHONE,
+    KOREAN,
     MINUTE,
     a_guest,
     a_session,
@@ -331,7 +332,7 @@ class TestSpeaking:
             Said("Ann", 1.0, "we will meet in the hall", {"guest": 0.1}),
         ]
         async with a_session(heard) as session:
-            host, guest = await the_host(session, "kor_Hang"), await a_guest(session)
+            host, guest = await the_host(session, KOREAN), await a_guest(session)
             await host.tap(sound_at(said, "host"))
             await guest.tap(sound_at(said, "guest"))
             await session.play_for(9)
@@ -430,7 +431,7 @@ class TestSpeaking:
         ]
         async with a_session(script) as session:
             host, guest = await the_host(session), await a_guest(session)
-            reader = await a_guest(session, "kor_Hang", name="third")
+            reader = await a_guest(session, KOREAN, name="third")
             await host.tap(sound_at(script, "host"))
             await guest.tap(sound_at(script, "guest"))
             await session.play_for(6)

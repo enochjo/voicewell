@@ -39,6 +39,7 @@ from voicewell.session.spoken_words import said_since
 from voicewell.session.turn_life import TurnNow, is_in_doubt, may_still_change, sentence_of, words_of
 from voicewell.session.turns import Turns
 from voicewell.session.writer import ToTranslate
+from voicewell.shared.languages import Language
 from voicewell.shared.tasks import Failed
 
 __all__ = ["Captions", "Reader"]
@@ -60,7 +61,7 @@ class _BubblesRead:
     def awaited(self) -> Sequence[TurnId]:
         return [turn for turn, bubble in self._bubbles.items() if is_awaited(bubble)]
 
-    def reads_instead(self, language: str, *, before: str, still_to_come: AbstractSet[TurnId]) -> None:
+    def reads_instead(self, language: Language, *, before: Language, still_to_come: AbstractSet[TurnId]) -> None:
         for turn in list(self._bubbles):
             self._happens(turn, ReadsInstead(language, before, turn in still_to_come))
 
@@ -71,7 +72,7 @@ class _BubblesRead:
     def drop(self, turn: TurnId) -> None:
         self._happens(turn, LeftWithItsTurn())
 
-    def show(self, turn: TurnId, in_language: Callable[[str], Bubble], *, theirs: str) -> None:
+    def show(self, turn: TurnId, in_language: Callable[[Language], Bubble], *, theirs: Language) -> None:
         if (before := self._bubbles.get(turn)) is not None:
             language = language_of(before, theirs=theirs)
             in_theirs = in_language(theirs) if language != theirs and is_awaited(before) else None
@@ -92,10 +93,10 @@ class _BubblesRead:
 
 @dataclass(frozen=True)
 class _Reads:
-    language: str
+    language: Language
     bubbles: _BubblesRead
 
-    def waits_for(self, turn: TurnId, language: str) -> bool:
+    def waits_for(self, turn: TurnId, language: Language) -> bool:
         return language == self.language and turn in self.bubbles.awaited
 
 
@@ -105,14 +106,14 @@ class Captions:
         self._turns = turns
         self._session = session
         self._readers: dict[Reader, _Reads] = {}
-        self._read_on: dict[str, Callable[[], object]] = {}
-        self._in: defaultdict[str, dict[TurnId, CaptionNow]] = defaultdict(dict)
+        self._read_on: dict[Language, Callable[[], object]] = {}
+        self._in: defaultdict[Language, dict[TurnId, CaptionNow]] = defaultdict(dict)
 
-    def language_of(self, reader: Reader) -> str | None:
+    def language_of(self, reader: Reader) -> Language | None:
         reads = self._readers.get(reader)
         return None if reads is None else reads.language
 
-    def read_by(self, reader: Reader, language: str) -> None:
+    def read_by(self, reader: Reader, language: Language) -> None:
         before = self._readers.get(reader)
         self.left_by(reader)
         captions = self._in[language]
@@ -133,11 +134,11 @@ class Captions:
         self._readers[reader] = _Reads(language, bubbles)
         self._bring_up_to_date(self._turns.in_order(captions), [language])
 
-    def _begin(self, language: str, turns: Iterable[TurnId]) -> None:
+    def _begin(self, language: Language, turns: Iterable[TurnId]) -> None:
         for turn in turns:
             self._happens(language, turn, IsFollowed())
 
-    def _happens(self, language: str, turn: TurnId, happened: CaptionHappening) -> None:
+    def _happens(self, language: Language, turn: TurnId, happened: CaptionHappening) -> None:
         now = caption_life.after(self._in[language].get(turn), happened)
         if now is None:
             self._in[language].pop(turn, None)
@@ -151,7 +152,7 @@ class Captions:
                 _READ_ON_FOR_SECONDS, partial(self._read_no_more, reads.language)
             )
 
-    def _read_no_more(self, language: str) -> None:
+    def _read_no_more(self, language: Language) -> None:
         del self._read_on[language]
 
     def changed(self, turn: TurnId) -> None:
@@ -172,10 +173,10 @@ class Captions:
         every = {turn for captions in self._in.values() for turn in captions}
         self._bring_up_to_date(self._turns.in_order(every), ())
 
-    def _is_read(self, language: str) -> bool:
+    def _is_read(self, language: Language) -> bool:
         return language in self._read_on or any(each.language == language for each in self._readers.values())
 
-    def _is_waited_for(self, turn: TurnId, language: str) -> bool:
+    def _is_waited_for(self, turn: TurnId, language: Language) -> bool:
         return language in self._read_on or any(each.waits_for(turn, language) for each in self._readers.values())
 
     def _on_their_way(self) -> AbstractSet[TurnId]:
@@ -188,7 +189,7 @@ class Captions:
         }
         return coming.union(self._turns.still_changing())
 
-    def _bring_up_to_date(self, turns: Sequence[TurnId], languages: Iterable[str]) -> None:
+    def _bring_up_to_date(self, turns: Sequence[TurnId], languages: Iterable[Language]) -> None:
         for language in languages:
             for turn in turns:
                 self._caption(language, turn)
@@ -196,7 +197,7 @@ class Captions:
             for reads in self._readers.values():
                 reads.bubbles.show(turn, partial(self._bubble, turn), theirs=reads.language)
 
-    def _caption(self, language: str, turn: TurnId) -> None:
+    def _caption(self, language: Language, turn: TurnId) -> None:
         sentence = sentence_of(self._turns.now(turn))
         if sentence is None:
             return
@@ -207,7 +208,7 @@ class Captions:
             if asks(self._in[language].get(turn), question):
                 self._ask(language, turn, question)
 
-    def _ask(self, language: str, turn: TurnId, question: Question) -> None:
+    def _ask(self, language: Language, turn: TurnId, question: Question) -> None:
         about = question.about
 
         def answered(words: str | Failed) -> None:
@@ -222,12 +223,12 @@ class Captions:
         request = ToTranslate(language, about.said, about.or_perhaps, about.before)
         self._asks.translated(request, answered, if_late=nothing_came)
 
-    def _learnt(self, language: str, turn: TurnId, happened: CaptionHappening) -> None:
+    def _learnt(self, language: Language, turn: TurnId, happened: CaptionHappening) -> None:
         self._happens(language, turn, happened)
         if turn in self._in[language]:
             self._bring_up_to_date([turn], [language])
 
-    def _progress(self, language: str, turn: TurnId) -> Progress:
+    def _progress(self, language: Language, turn: TurnId) -> Progress:
         now = self._turns.now(turn)
         sentence = sentence_of(now)
         progress = "on_its_way" if sentence is None else progress_of(self._in[language][turn], sentence)
@@ -235,7 +236,7 @@ class Captions:
             return _once_it_is_over(progress)
         return "on_its_way" if may_still_change(now) else progress
 
-    def _bubble(self, turn: TurnId, language: str) -> Bubble:
+    def _bubble(self, turn: TurnId, language: Language) -> Bubble:
         now, last, progress = self._turns.now(turn), self._in[language][turn].last, self._progress(language, turn)
         assert now is not None, "a Bubble goes with its turn"
         heard = words_of(now)

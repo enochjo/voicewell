@@ -11,6 +11,7 @@ from voicewell.session.writer import Writer
 from voicewell.session.writer.fake import FakeWriter
 from voicewell.shared.clock.fake import SettlingLoop, SteppedClock
 from voicewell.shared.desk_link.fake import FakeFrontDesk
+from voicewell.shared.languages import Language
 from voicewell.shared.tasks import stopped
 from voicewell.test_session.played_table import HeldPhone, Table
 
@@ -18,6 +19,8 @@ EVERY_PHONE = 0.1
 
 MINUTE = 60.0
 
+ENGLISH, KOREAN, KHMER = Language("eng_Latn"), Language("kor_Hang"), Language("khm_Khmr")
+SPANISH, GERMAN = Language("spa_Latn"), Language("deu_Latn")
 _THE_HOSTS_CLOCK, _A_GUESTS_CLOCK = 0.0, 55.0
 
 
@@ -45,16 +48,16 @@ async def a_session(
         await stopped(session.tasks)
 
 
-async def the_host(session: Table, reads: str = "eng_Latn", *, name: str = "host") -> HeldPhone:
+async def the_host(session: Table, reads: Language = ENGLISH, *, name: str = "host") -> HeldPhone:
     return await session.arrive(name, key=session.order.host_key, language=reads, clock_offset=_THE_HOSTS_CLOCK)
 
 
-async def a_guest(session: Table, reads: str = "eng_Latn", *, name: str = "guest") -> HeldPhone:
+async def a_guest(session: Table, reads: Language = ENGLISH, *, name: str = "guest") -> HeldPhone:
     return await session.arrive(name, key=session.order.guest_key, language=reads, clock_offset=_A_GUESTS_CLOCK)
 
 
 async def the_host_hearing(
-    session: Table, script: Sequence[Said], *, seconds: float, reads: str = "eng_Latn"
+    session: Table, script: Sequence[Said], *, seconds: float, reads: Language = ENGLISH
 ) -> HeldPhone:
     host = await the_host(session, reads)
     await host.tap(sound_at(script, "host"))

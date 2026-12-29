@@ -2,6 +2,7 @@ from dataclasses import dataclass
 
 from voicewell.session.messages import Progress
 from voicewell.session.turn_life import Sentence
+from voicewell.shared.languages import Language
 
 
 @dataclass(frozen=True)
@@ -49,7 +50,7 @@ class IsFollowed:
 @dataclass(frozen=True)
 class IsSaidAs:
     sentence: Sentence
-    into: str
+    into: Language
 
 
 @dataclass(frozen=True)

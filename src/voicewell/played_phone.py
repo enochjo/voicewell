@@ -30,6 +30,7 @@ from voicewell.session.messages import (
 )
 from voicewell.shared.clock import Clock
 from voicewell.shared.desk_link import PageKey
+from voicewell.shared.languages import Language
 from voicewell.shared.wire import Unreadable, read_exactly, written
 
 __all__ = ["Phone", "Screen", "arrives", "heard_in_real_time", "over_the_web"]
@@ -122,7 +123,7 @@ class Phone:
 
 
 @asynccontextmanager
-async def arrives(connect: Connect, *, key: PageKey, language: str) -> AsyncGenerator[Phone, None]:
+async def arrives(connect: Connect, *, key: PageKey, language: Language) -> AsyncGenerator[Phone, None]:
     async with connect(TEXT_PATH) as text:
         phone = Phone(text, connect)
         await phone.says(Arrived(key))

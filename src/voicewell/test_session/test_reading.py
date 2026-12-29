@@ -15,8 +15,13 @@ from voicewell.shared.anthropic.fake import FakeAnthropic
 from voicewell.shared.clock.fake import SteppedClock
 from voicewell.shared.desk_link.fake import FakeFrontDesk
 from voicewell.test_session.playing import (
+    ENGLISH,
     EVERY_PHONE,
+    GERMAN,
+    KHMER,
+    KOREAN,
     MINUTE,
+    SPANISH,
     a_guest,
     a_session,
     naming,
@@ -44,7 +49,7 @@ class TestReading:
             Said("Dara", 10.0, "សួស្តី អ្នក ទាំងអស់គ្នា", EVERY_PHONE),
         ]
         async with a_session(script) as session:
-            host, guest = await the_host(session), await a_guest(session, "kor_Hang")
+            host, guest = await the_host(session), await a_guest(session, KOREAN)
             await host.tap(sound_at(script, "host"))
             await session.play_for(18)
 
@@ -65,7 +70,7 @@ class TestReading:
     async def test_words_show_as_they_are_said_before_any_caption(self) -> None:
         script = [Said("Ann", 1.0, "good morning everyone shall we start with the hall", EVERY_PHONE)]
         async with a_session(script) as session:
-            host = await the_host_hearing(session, script, seconds=4, reads="kor_Hang")
+            host = await the_host_hearing(session, script, seconds=4, reads=KOREAN)
 
             (bubble,) = host.screen.bubbles
             assert bubble.progress == "on_its_way"
@@ -81,7 +86,7 @@ class TestReading:
             host, guest = await the_host(session), await a_guest(session)
             await host.tap(sound_at(script, "host"))
             await session.play_for(6)
-            await guest.choose("kor_Hang")
+            await guest.choose(KOREAN)
             await session.play_for(8)
 
             await host.say(naming(host, 2, "Ann", remember=False))
@@ -99,13 +104,13 @@ class TestReading:
         async with a_session(script) as session:
             host, guest = await the_host(session), await a_guest(session)
             if already_read:
-                await a_guest(session, "kor_Hang", name="third")
+                await a_guest(session, KOREAN, name="third")
             await host.tap(sound_at(script, "host"))
             await session.play_for(changes_after)
 
             assert shown(guest) == ["…"]
 
-            await guest.choose("kor_Hang")
+            await guest.choose(KOREAN)
             await session.play_for(8)
 
             assert shown(guest) == ["[kor_Hang] GOOD MORNING EVERYONE SHALL WE"]
@@ -113,15 +118,15 @@ class TestReading:
     @played
     async def test_who_changes_my_language_to_one_already_written_reads_it_at_once(self) -> None:
         script = [Said("Minji", 1.0, "안녕하세요 시작할까요", EVERY_PHONE)]
-        slow_in_english = functools.partial(FakeWriter, delay=0.3, delay_in={"eng_Latn": 6.0})
+        slow_in_english = functools.partial(FakeWriter, delay=0.3, delay_in={ENGLISH: 6.0})
         async with a_session(script, writer=slow_in_english) as session:
-            host, guest = await the_host(session, "khm_Khmr"), await a_guest(session)
+            host, guest = await the_host(session, KHMER), await a_guest(session)
             await host.tap(sound_at(script, "host"))
             await session.play_for(5.5)
 
             assert (shown(host), shown(guest)) == (["[khm_Khmr] 안녕하세요 시작할까요"], ["…"])
 
-            await guest.choose("khm_Khmr")
+            await guest.choose(KHMER)
 
             assert shown(guest) == ["[khm_Khmr] 안녕하세요 시작할까요"]
 
@@ -130,7 +135,7 @@ class TestReading:
         script = [Said("Ann", 1.0, "good morning everyone", EVERY_PHONE)]
         async with a_session(script) as session:
             host = await the_host_hearing(session, script, seconds=6)
-            await host.choose("kor_Hang")
+            await host.choose(KOREAN)
 
             guest = await a_guest(session)
 
@@ -140,7 +145,7 @@ class TestReading:
     async def test_more_is_said_to_be_coming_until_the_words_can_change_no_more(self) -> None:
         script = [Said("Ann", 1.0, "twelve bags are left", EVERY_PHONE, misheard_as="shelf bags or lift")]
         async with a_session(script, writer=suggesting("Twelve bags are left.")) as session:
-            guest = await a_guest(session, "kor_Hang")
+            guest = await a_guest(session, KOREAN)
             host = await the_host_hearing(session, script, seconds=4.6)
 
             assert shown(host) == ["shelf bags or lift …"]
@@ -155,7 +160,7 @@ class TestReading:
     async def test_a_caption_whose_words_could_still_have_changed_is_finished_by_the_end(self) -> None:
         script = [Said("Ann", 1.0, "good morning everyone", EVERY_PHONE)]
         async with a_session(script, writer=suggesting("Good morning, everyone.")) as session:
-            guest = await a_guest(session, "kor_Hang")
+            guest = await a_guest(session, KOREAN)
             host = await the_host_hearing(session, script, seconds=4)
 
             assert (shown(host), shown(guest)) == (["good morning everyone …"], ["[kor_Hang] GOOD MORNING EVERYONE …"])
@@ -173,7 +178,7 @@ class TestReading:
         writer = functools.partial(FakeWriter, delay=10 * MINUTE if late else 0.3, fails=lambda _request: not late)
         async with a_session(script, writer=writer) as session:
             guest = await a_guest(session)
-            host = await the_host_hearing(session, script, seconds=MINUTE, reads="kor_Hang")
+            host = await the_host_hearing(session, script, seconds=MINUTE, reads=KOREAN)
 
             assert shown(guest) == ["good morning everyone"]
             assert shown(host) == ["(not captioned)"]
@@ -182,9 +187,9 @@ class TestReading:
     @played
     async def test_a_caption_given_up_on_still_shows_once_it_comes(self) -> None:
         script = [Said("Ann", 1.0, "good morning everyone", EVERY_PHONE)]
-        slow_in_korean = functools.partial(FakeWriter, delay=0.3, delay_in={"kor_Hang": 12.0})
+        slow_in_korean = functools.partial(FakeWriter, delay=0.3, delay_in={KOREAN: 12.0})
         async with a_session(script, writer=slow_in_korean) as session:
-            host = await the_host_hearing(session, script, seconds=13.5, reads="kor_Hang")
+            host = await the_host_hearing(session, script, seconds=13.5, reads=KOREAN)
 
             assert shown(host) == ["(not captioned)"]
 
@@ -215,7 +220,7 @@ class TestReading:
         ]
         front_desk = FakeFrontDesk()
         async with a_session(script, writer=over_the_web(answer), front_desk=front_desk) as session:
-            host = await the_host_hearing(session, script, seconds=30, reads="kor_Hang")
+            host = await the_host_hearing(session, script, seconds=30, reads=KOREAN)
 
             assert shown(host) == ["좋은 아침입니다", "(not captioned)"]
             paid = front_desk.heard[-1].haiku
@@ -225,7 +230,7 @@ class TestReading:
     async def test_words_that_hardly_fit_the_sound_are_marked_unsure_in_every_language(self) -> None:
         script = [Said("Ann", 1.0, "twelve bags are left", EVERY_PHONE, misheard_as="shelf bags or lift")]
         async with a_session(script) as session:
-            host, guest = await the_host(session), await a_guest(session, "kor_Hang")
+            host, guest = await the_host(session), await a_guest(session, KOREAN)
             await host.tap(sound_at(script, "host"))
             await session.play_for(9)
 
@@ -248,7 +253,7 @@ class TestReading:
         ]
         front_desk, writer = FakeFrontDesk(), suggesting("Ninety dollars.", "Twelve bags are left.")
         async with a_session(script, writer=writer, front_desk=front_desk) as session:
-            host = await the_host_hearing(session, script, seconds=3.6, reads="kor_Hang")
+            host = await the_host_hearing(session, script, seconds=3.6, reads=KOREAN)
 
             assert shown(host) == ["[kor_Hang] NINETY DOLLARS …"]
 
@@ -270,7 +275,7 @@ class TestReading:
 
             assert shown(host) == ["hm hm …"]
 
-            await host.choose("kor_Hang")
+            await host.choose(KOREAN)
             await session.play_for(6)
 
             assert shown(host) == []
@@ -278,10 +283,10 @@ class TestReading:
     @played
     async def test_who_comes_to_a_new_language_just_after_a_sentence_need_not_wait_for_haikus_readings(self) -> None:
         script = [Said("Ann", 1.0, "good morning", EVERY_PHONE)]
-        slow_to_read = functools.partial(FakeWriter, delay=25.0, delay_in={"kor_Hang": 0.3})
+        slow_to_read = functools.partial(FakeWriter, delay=25.0, delay_in={KOREAN: 0.3})
         async with a_session(script, writer=slow_to_read) as session:
             await the_host_hearing(session, script, seconds=3.6)
-            guest = await a_guest(session, "kor_Hang")
+            guest = await a_guest(session, KOREAN)
             await session.play_for(1)
 
             assert shown(guest) == ["[kor_Hang] GOOD MORNING …"]
@@ -289,24 +294,24 @@ class TestReading:
     @played
     async def test_who_changes_from_a_language_they_came_back_to_still_reads_what_was_being_said(self) -> None:
         script = [Said("Ann", 57.5, "we will meet in the hall", EVERY_PHONE)]
-        slow = functools.partial(FakeWriter, delay=0.3, delay_in={"spa_Latn": 30.0})
+        slow = functools.partial(FakeWriter, delay=0.3, delay_in={SPANISH: 30.0})
         async with a_session(script, writer=slow) as session:
-            guest = await a_guest(session, "spa_Latn")
-            await guest.choose("kor_Hang")
+            guest = await a_guest(session, SPANISH)
+            await guest.choose(KOREAN)
             await the_host_hearing(session, script, seconds=66)
-            await a_guest(session, "deu_Latn", name="third")
-            await guest.choose("spa_Latn")
+            await a_guest(session, GERMAN, name="third")
+            await guest.choose(SPANISH)
             await session.play_for(0.5)
-            await guest.choose("deu_Latn")
+            await guest.choose(GERMAN)
             await session.play_for(3)
 
             assert shown(guest) == ["[deu_Latn] WE WILL MEET IN THE HALL"]
 
     @played
     async def test_a_caption_that_fails_only_after_its_sentence_went_on_is_tried_again_too(self) -> None:
-        slow = functools.partial(FakeWriter, delay=0.3, delay_in={"kor_Hang": 4.0}, fails=fails_until_it_goes_on)
+        slow = functools.partial(FakeWriter, delay=0.3, delay_in={KOREAN: 4.0}, fails=fails_until_it_goes_on)
         async with a_session(GOES_ON, writer=slow) as session:
-            host = await the_host_hearing(session, GOES_ON, seconds=14, reads="kor_Hang")
+            host = await the_host_hearing(session, GOES_ON, seconds=14, reads=KOREAN)
 
             assert shown(host) == ["[kor_Hang] WE WILL MEET ..."]
 
@@ -319,7 +324,7 @@ class TestReading:
             return False
 
         async with a_session(script, writer=functools.partial(FakeWriter, delay=0.3, fails=breaks_down)) as session:
-            host = await the_host_hearing(session, script, seconds=6, reads="kor_Hang")
+            host = await the_host_hearing(session, script, seconds=6, reads=KOREAN)
 
             assert shown(host) == ["(not captioned)"]
             assert host.screen.bubbles[0].heard == "we will meet"
@@ -333,7 +338,7 @@ class TestReading:
             return writers[0]
 
         async with a_session(GOES_ON, writer=written_by) as session:
-            host = await the_host_hearing(session, GOES_ON, seconds=3.4, reads="kor_Hang")
+            host = await the_host_hearing(session, GOES_ON, seconds=3.4, reads=KOREAN)
             writers[0].delay = 0.3
             await session.play_for(9)
 
@@ -342,13 +347,13 @@ class TestReading:
     @played
     async def test_a_finished_caption_stays_until_the_one_in_the_new_language_comes(self) -> None:
         script = [Said("Ann", 1.0, "good morning everyone", EVERY_PHONE)]
-        slow = functools.partial(FakeWriter, delay=1.0, delay_in={"kor_Hang": 5.0})
+        slow = functools.partial(FakeWriter, delay=1.0, delay_in={KOREAN: 5.0})
         async with a_session(script, writer=slow) as session:
             host = await the_host_hearing(session, script, seconds=3.5)
 
             assert shown(host) == ["good morning everyone …"]
 
-            await host.choose("kor_Hang")
+            await host.choose(KOREAN)
             await session.play_for(3)
 
             assert shown(host) == ["good morning everyone"]
@@ -367,12 +372,12 @@ class TestReading:
         misheard_at_first = functools.partial(
             FakeWriter,
             delay=2.0,
-            delay_in={"kor_Hang": 0.3},
+            delay_in={KOREAN: 0.3},
             suggests=lambda _asked: ("Twelve bags are left.",),
             fails=fails,
         )
         async with a_session(script, writer=misheard_at_first) as session:
-            host = await the_host_hearing(session, script, seconds=4.4, reads="kor_Hang")
+            host = await the_host_hearing(session, script, seconds=4.4, reads=KOREAN)
 
             assert shown(host) == ["[kor_Hang] SHELF BAGS OR LIFT …"]
 
@@ -393,8 +398,8 @@ class TestReading:
     async def test_every_reader_sees_the_same_words_as_heard_once_they_are_spelled_right(self) -> None:
         script = [Said("Ann", 1.0, "icecream please", EVERY_PHONE)]
         async with a_session(script, writer=suggesting("Ice cream, please.")) as session:
-            guest = await a_guest(session, "khm_Khmr")
-            host = await the_host_hearing(session, script, seconds=9, reads="kor_Hang")
+            guest = await a_guest(session, KHMER)
+            host = await the_host_hearing(session, script, seconds=9, reads=KOREAN)
 
             assert [bubble.heard for bubble in host.screen.bubbles] == ["Ice cream, please."]
             assert [bubble.heard for bubble in guest.screen.bubbles] == ["Ice cream, please."]
@@ -416,7 +421,7 @@ class TestReading:
             Said("Ann", 19.0, "nay", EVERY_PHONE, sounds_like="네"),
         ]
         async with a_session(script) as session:
-            host = await the_host_hearing(session, script, seconds=26, reads="kor_Hang")
+            host = await the_host_hearing(session, script, seconds=26, reads=KOREAN)
 
             assert [bubble.heard for bubble in host.screen.bubbles] == [
                 None,
@@ -436,7 +441,7 @@ class TestReading:
         )
         script = [Said("Ann", 1.0, "good morning", EVERY_PHONE)]
         async with a_session(script, writer=lambda _clock: HaikuWriter(haiku)) as session:
-            guest, third = await a_guest(session, "kor_Hang"), await a_guest(session, "khm_Khmr", name="third")
+            guest, third = await a_guest(session, KOREAN), await a_guest(session, KHMER, name="third")
             host = await the_host_hearing(session, script, seconds=6)
 
             assert (shown(host), shown(guest), shown(third)) == (
@@ -448,20 +453,20 @@ class TestReading:
     @played
     async def test_everyone_is_told_when_the_languages_people_speak_here_change(self) -> None:
         async with a_session() as session:
-            host, guest = await the_host(session), await a_guest(session, "kor_Hang")
-            third = await a_guest(session, "kor_Hang", name="third")
+            host, guest = await the_host(session), await a_guest(session, KOREAN)
+            third = await a_guest(session, KOREAN, name="third")
             await third.leave()
-            await guest.choose("spa_Latn")
+            await guest.choose(SPANISH)
             await guest.leave()
 
             assert told(host, LanguagesChanged) == [
-                LanguagesChanged("joined", "kor_Hang", yours=False),
-                LanguagesChanged("changed", "spa_Latn", yours=False),
-                LanguagesChanged("left", "spa_Latn", yours=False),
+                LanguagesChanged("joined", KOREAN, yours=False),
+                LanguagesChanged("changed", SPANISH, yours=False),
+                LanguagesChanged("left", SPANISH, yours=False),
             ]
             assert told(guest, LanguagesChanged) == [
-                LanguagesChanged("joined", "kor_Hang", yours=True),
-                LanguagesChanged("changed", "spa_Latn", yours=True),
+                LanguagesChanged("joined", KOREAN, yours=True),
+                LanguagesChanged("changed", SPANISH, yours=True),
             ]
 
 
@@ -513,7 +518,7 @@ class TestWhatAnthropicIsSent:
 
 def suggesting(*readings: str) -> Callable[[SteppedClock], FakeWriter]:
     return functools.partial(
-        FakeWriter, delay=2.0, delay_in={"kor_Hang": 0.3, "khm_Khmr": 0.3}, suggests=lambda _asked: readings
+        FakeWriter, delay=2.0, delay_in={KOREAN: 0.3, KHMER: 0.3}, suggests=lambda _asked: readings
     )
 
 

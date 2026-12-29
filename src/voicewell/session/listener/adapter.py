@@ -11,6 +11,7 @@ import torch
 from voicewell.session.listener import DiarizerStep, HeardAs, HeardLive, Streaming, Stretch
 from voicewell.session.listener.diarizer import Diarizer
 from voicewell.session.listener.speech_models import SpeechModels, WordsHeard
+from voicewell.shared.languages import Language
 from voicewell.shared.voiceprints import VoiceprintModel
 
 _LOUDEST = 0.5
@@ -71,7 +72,7 @@ class _HeardOnTheGpu:
     def hearings(self) -> Sequence[HeardAs]:
         return self.words.hearings
 
-    async def judged(self, readings: Sequence[str], *, language: str) -> Sequence[HeardAs]:
+    async def judged(self, readings: Sequence[str], *, language: Language) -> Sequence[HeardAs]:
         return await asyncio.to_thread(self.words.judged, [(language, words) for words in readings])
 
 

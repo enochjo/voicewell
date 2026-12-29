@@ -5,18 +5,19 @@ from functools import cached_property
 
 from voicewell.session.spoken_words import letters
 from voicewell.session.writer import Said
+from voicewell.shared.languages import Language
 
 
 @dataclass(frozen=True)
 class Sentence:
-    language: str
+    language: Language
     said: Said
     or_perhaps: tuple[str, ...]
     before: tuple[Said, ...]
     in_doubt: bool
     start: datetime
     end: datetime
-    fits: Mapping[str, float]
+    fits: Mapping[Language, float]
 
     def same_words_as(self, other: "Sentence") -> bool:
         return self.language == other.language and self.letters == other.letters
