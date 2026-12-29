@@ -280,6 +280,14 @@ describe("Words that change where they stand", () => {
     });
   });
 
+  test("words heard differently change all at once, however many take their place", () => {
+    expect(corrected({ from: "it entered airforce service", to: "It entered Air Force service" })).toEqual({
+      stages: ["It entered Air Force service"],
+      typed: "",
+      stays: "It entered service",
+    });
+  });
+
   test("a capital or a comma doesn't make a word a new one", () => {
     expect(corrected({ from: "sorry the train was late", to: "Sorry, the train was late." })).toEqual({
       stages: ["Sorry, the train was late."],
