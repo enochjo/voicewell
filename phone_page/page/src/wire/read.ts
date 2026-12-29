@@ -78,7 +78,10 @@ export function read<One extends AnyRecord>(text: string, { is }: OneOf<One>): O
   let value: unknown;
   try {
     value = JSON.parse(text);
-  } catch {
+  } catch (failure) {
+    if (!(failure instanceof SyntaxError)) {
+      throw failure;
+    }
     return null;
   }
   return is(value) ? value : null;

@@ -8,13 +8,14 @@ import type { Happening, PlaceHappening, SignInHappening } from "./happening";
 import { type PageHeld, pageIn, sealed, sealedAtFirst, type WholePage } from "./held";
 import { invitationHandlers } from "./invitation";
 import { joiningAnswers, joiningHandlers, joiningTold, opened } from "./joining";
-import { readKept } from "./kept";
-import { languageHandlers, readableOf } from "./languages";
+import type { Kept } from "./kept";
+import { languageHandlers } from "./languages";
 import { membersAnswers, membersHandlers } from "./members";
 import { membershipAnswers, membershipHandlers } from "./membership";
 import { menuHandlers } from "./menu";
 import { micHandlers } from "./mic";
 import type { Place, PlaceOf } from "./place";
+import { readableOf } from "./readable";
 import type { SignInState } from "./sign_in";
 import { checking, signInAnswered, signInHandlers } from "./signing_in";
 import { signInChanged, startAnswers, startHandlers } from "./start";
@@ -28,11 +29,10 @@ export interface PageStep {
 export interface PageOpening {
   readonly address: string;
   readonly languages: readonly string[];
-  readonly kept: string | null;
+  readonly kept: Kept;
 }
 
-export function pageOpened({ address, languages, kept: text }: PageOpening): PageStep {
-  const kept = readKept(text);
+export function pageOpened({ address, languages, kept }: PageOpening): PageStep {
   const signed = checking(kept);
   const placed = opened(address, kept.lastStart?.speaks ?? readableOf(languages), kept.key);
   return {

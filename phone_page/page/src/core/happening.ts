@@ -1,5 +1,5 @@
 import type { AccountId, Group, Member, VoiceInGroup } from "../wire/front_desk_asks";
-import type { TurnId } from "../wire/session_messages";
+import type { Language, TurnId } from "../wire/session_messages";
 import type { Answered } from "./front_desk";
 import type { AccountRow, MenuRow, StartOpen } from "./place";
 
@@ -48,7 +48,7 @@ interface ToldHappening {
 
 export interface LanguageHappening {
   readonly kind: "speaks_chosen";
-  readonly language: string;
+  readonly language: Language;
 }
 
 export type StartHappening =

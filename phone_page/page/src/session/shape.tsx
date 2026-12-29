@@ -160,7 +160,11 @@ function keptDrawn(
 }
 
 function drawLine(line: Element | null, outline: Outline | null, counts: Counts): void {
-  const { path, dashes } = outline === null ? { path: "", dashes: "" } : dashed(outline, counts);
+  if (outline === null) {
+    line?.removeAttribute("d");
+    return;
+  }
+  const { path, dashes } = dashed(outline, counts);
   line?.setAttribute("d", path);
   line?.setAttribute("stroke-dasharray", dashes);
 }

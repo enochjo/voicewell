@@ -1,13 +1,8 @@
 import { SyntaxKind } from "typescript/unstable/ast";
 import {
   isArrayLiteralExpression,
-  isBlock,
   isCallExpression,
-  isCatchClause,
-  isExpressionStatement,
-  isFunctionDeclaration,
   isHeritageClause,
-  isIdentifier,
   isInterfaceDeclaration,
   isLiteralTypeNode,
   isParameterDeclaration,
@@ -15,66 +10,8 @@ import {
   isRegularExpressionLiteral,
   isTypeReferenceNode,
   isUnionTypeNode,
-  isVariableDeclaration,
 } from "typescript/unstable/ast/is";
-import { around, bare, isAtTheTop, isFunction, isMember, isWords, memberOf, within } from "./reading.mjs";
-
-const ONLY_LOGGED = {
-  "world/phone_connections.ts openRecorder": "sound that won't close is let go of all the same, and nobody hears it",
-  "world/world.ts keep": "a phone that keeps nothing still works, and only opens afresh",
-};
-const NOTHING_READ = {
-  "wire/read.ts read": "that text can't be read is the answer, and whoever asks must meet it",
-  "world/world.ts kept": "a phone that lets nothing be kept has kept nothing",
-};
-const FAILS = new Set(["catch", "then"]);
-
-function isAllowed(table, node, page) {
-  const named = around(node, (each) => isFunctionDeclaration(each));
-  return named !== undefined && Object.hasOwn(table, `${page.path} ${named.name?.text}`);
-}
-
-const isALog = (node) => {
-  const callee = isCallExpression(node) ? bare(node.expression) : null;
-  return callee !== null && isMember(callee) && isIdentifier(callee.expression) && callee.expression.text === "console";
-};
-
-const stepsOf = ({ body }) =>
-  isBlock(body)
-    ? body.statements.map((each) => (isExpressionStatement(each) ? bare(each.expression) : each))
-    : [bare(body)];
-
-const onlyLogs = (body) => {
-  const steps = stepsOf({ body });
-  return steps.length > 0 && steps.every(isALog);
-};
-
-function meetsAFailure(fn) {
-  const call = fn.parent;
-  if (!(isCallExpression(call) && isMember(bare(call.expression)))) {
-    return false;
-  }
-  const name = memberOf(bare(call.expression));
-  return FAILS.has(name) && (name === "catch" || call.arguments.indexOf(fn) === 1);
-}
-
-const isLoggedByName = (node, page) => {
-  const [, failed] = isCallExpression(node) ? node.arguments : [];
-  const callee = isCallExpression(node) ? bare(node.expression) : null;
-  const met = callee !== null && isMember(callee) && memberOf(callee) === "catch" ? node.arguments[0] : failed;
-  const named = met !== undefined && isIdentifier(met) && callee !== null && FAILS.has(memberOf(callee));
-  const fn = named ? page.declarationOf(met) : undefined;
-  const does = fn !== undefined && isVariableDeclaration(fn) ? fn.initializer : fn;
-  return does !== undefined && isFunction(does) && onlyLogs(does.body);
-};
-
-const isOnlyLogged = (node, page) =>
-  isLoggedByName(node, page) ||
-  (isCatchClause(node) ? onlyLogs(node.block) : isFunction(node) && meetsAFailure(node) && onlyLogs(node.body));
-
-const meetsIt = ({ kind }) => kind === SyntaxKind.CallExpression || kind === SyntaxKind.ThrowStatement;
-
-const isSwallowed = (node) => isCatchClause(node) && ![...within(node.block)].some(meetsIt);
+import { around, bare, isAtTheTop, isFunction, isMember, isWords, memberOf } from "./reading.mjs";
 
 const remembersItsPlace = (node) =>
   isRegularExpressionLiteral(node) &&
@@ -137,16 +74,6 @@ const written = (page) => page.noted("unions written", () => new Map());
 const placeOf = (node, page) => `${page.path}:${node.pos}`;
 
 export const small = [
-  {
-    id: "failures.only-logged",
-    says: "Nobody reads this phone's log, so whoever waits is never told. Report a happening, and let core/ say so",
-    finds: (node, page) => isOnlyLogged(node, page) && !isAllowed(ONLY_LOGGED, node, page),
-  },
-  {
-    id: "failures.swallowed",
-    says: "This gives the same answer for every failure, bugs too. Catch the one that is expected, and throw the rest again",
-    finds: (node, page) => isSwallowed(node) && !isAllowed(NOTHING_READ, node, page),
-  },
   {
     id: "state.pattern",
     says: "A pattern with the flag g or y goes on from where it last found something, so it answers differently each time. Write it where it is used, or take the flag out",

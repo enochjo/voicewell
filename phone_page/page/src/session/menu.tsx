@@ -2,11 +2,12 @@ import { type Ref, useId, useRef } from "react";
 import { creditsRow } from "../account/account";
 import type { PageHeld } from "../core/held";
 import { languageShown } from "../core/languages";
-import { type MenuRowShown, type MenuShown, menuShown } from "../core/menu";
+import { type MenuRowShown, type MenuShown, menuShown, micOnShown } from "../core/menu";
 import { useChanged } from "../look/hooks/changed";
 import { useKeptUntilGone } from "../look/hooks/kept";
 import { useSent } from "../look/hooks/sent";
 import { TURNS, timed, useFolds } from "../look/motion";
+import { worn } from "../look/worn";
 import {
   BecomeMemberIcon,
   EndSessionIcon,
@@ -56,7 +57,7 @@ export function Menu({
   const leaves = now === null;
   const out = now?.out === true;
   const stands = standsAs(now);
-  const { lifted, pulledPast, pulled, letGo, landed } = useLifted(out, drawAgain);
+  const { lift, pulled, letGo, landed } = useLifted(out, drawAgain);
   const there = () => {
     if (!out) {
       landed();
@@ -94,13 +95,13 @@ export function Menu({
   return (
     <div className={under ? "menu under" : "menu"} inert={under || leaves}>
       <div
-        className={`menu-whole ${stands}${lifted ? " lifted" : ""}`}
+        className={worn("menu-whole", stands, lift === null ? null : "lifted")}
         role="dialog"
         aria-modal={out ? true : undefined}
         aria-labelledby={title}
         ref={whole}
       >
-        <MenuTab out={out} micOn={menu.shown.micOn} pointsBack={pulledPast ?? out} tab={tab} />
+        <MenuTab out={out} micOn={micOnShown(menu.shown)} pointsBack={lift?.pulledPast ?? out} tab={tab} />
         <MenuCard out={out} menu={menu} title={title} />
       </div>
     </div>
@@ -199,7 +200,7 @@ function MenuCard({
 
 function rowOf(
   { name, tapped }: MenuRowShown,
-  { speaks, micOn, micAsks }: MenuShown,
+  { speaks, mic }: MenuShown,
   { drawnFrom, now }: { readonly drawnFrom: PageHeld; readonly now: PageHeld },
 ): readonly RowShown<MenuRowShown["name"]>[] {
   const row = (drawn: Pick<RowShown<MenuRowShown["name"]>, "icon" | "label" | "end" | "opens">) => [
@@ -214,9 +215,9 @@ function rowOf(
         opens: <LanguageChoices page={drawnFrom} />,
       });
     case "mic":
-      return micAsks === null
-        ? row({ icon: <MicIcon />, label: "Mic", end: <MicSwitch on={micOn} />, opens: null })
-        : row({ icon: <MicIcon />, label: "Mic", end: "Off", opens: <TurnOnMic asks={micAsks} /> });
+      return mic.kind === "switch"
+        ? row({ icon: <MicIcon />, label: "Mic", end: <MicSwitch on={mic.on} />, opens: null })
+        : row({ icon: <MicIcon />, label: "Mic", end: "Off", opens: <TurnOnMic asks={mic.asks} /> });
     case "invite":
       return row({ icon: <InviteIcon />, label: "Invite people", end: null, opens: <InviteLink page={drawnFrom} /> });
     case "credits":

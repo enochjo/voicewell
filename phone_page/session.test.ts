@@ -4,6 +4,7 @@ import type { PageHeld } from "./page/src/core/held";
 import { menuShown } from "./page/src/core/menu";
 import type { MenuRow } from "./page/src/core/place";
 import { receiptShown } from "./page/src/core/receipt";
+import { coveredShown } from "./page/src/core/session";
 import { startShown } from "./page/src/core/start";
 import { startUpShown } from "./page/src/core/start_up";
 import { pageAfter } from "./page/src/core/whole_page";
@@ -15,7 +16,6 @@ import {
   bubbleOf,
   caughtUp,
   conversationOn,
-  coveredOn,
   doneWithBytes,
   dropped,
   endIt,
@@ -32,6 +32,7 @@ import {
   INVITE_LINK,
   inSeoul,
   inviteOn,
+  KOREAN,
   letInAgain,
   micLineOn,
   PREPARING_UNREAD,
@@ -51,17 +52,21 @@ import {
   wrongOn,
 } from "./played_page";
 
+const micOn = (page: PageHeld) => {
+  const mic = menuShown(page)?.mic;
+  return mic?.kind === "switch" && mic.on;
+};
+
 describe("Inviting people", () => {
   test("the Host, from the Front desk's first answer on, and a Guest show the same Invite link", () => {
     const guests = readyToRecord().page;
     const over = told(guests, [{ kind: "session_ended" }]).page;
 
-    expect(inviteOn(hostStarting().page).link).toBeNull();
+    expect(inviteOn(hostStarting().page)?.link).toBeNull();
     for (const page of [hostStartingUp().page, hostJoining().page, hostInSession().page, guests, over]) {
       expect(inviteOn(page)).toMatchObject({
+        kind: page === over ? "over" : "open",
         link: INVITE_LINK,
-        over: page === over,
-        sends: page === over ? null : INVITE_LINK,
       });
     }
   });
@@ -77,9 +82,9 @@ describe("Inviting people", () => {
     expect(tapped.effects).toEqual([{ kind: "copy", text: INVITE_LINK }]);
     expect(shared.effects).toEqual([{ kind: "share", link: INVITE_LINK }]);
     expect(copied.effects).toEqual([{ kind: "later", seconds: 2, happening: { kind: "copied_over" } }]);
-    const label = inviteOn(startingUp).copyLabel;
-    expect(inviteOn(settingUp).copyLabel).not.toBe(label);
-    expect(inviteOn(pageAfter(settingUp, { kind: "copied_over" }).page).copyLabel).toBe(label);
+    const label = inviteOn(startingUp)?.copyLabel;
+    expect(inviteOn(settingUp)?.copyLabel).not.toBe(label);
+    expect(inviteOn(pageAfter(settingUp, { kind: "copied_over" }).page)?.copyLabel).toBe(label);
   });
 
   test("an Invite link the browser can't share is copied instead", () => {
@@ -93,13 +98,13 @@ describe("Inviting people", () => {
     const starting = hostStartingUp().page;
     const failed = pageAfter(starting, { kind: "link_not_copied" });
     const [label, copied] = [starting, pageAfter(starting, { kind: "link_copied" }).page].map(
-      (page) => inviteOn(page).copyLabel,
+      (page) => inviteOn(page)?.copyLabel,
     );
 
-    expect(inviteOn(failed.page).copyLabel).toEqual(something);
-    expect([label, copied]).not.toContain(inviteOn(failed.page).copyLabel);
+    expect(inviteOn(failed.page)?.copyLabel).toEqual(something);
+    expect([label, copied]).not.toContain(inviteOn(failed.page)?.copyLabel);
     expect(failed.effects).toEqual([{ kind: "later", seconds: 2, happening: { kind: "copied_over" } }]);
-    expect(inviteOn(pageAfter(failed.page, { kind: "copied_over" }).page).copyLabel).toBe(label);
+    expect(inviteOn(pageAfter(failed.page, { kind: "copied_over" }).page)?.copyLabel).toBe(label);
   });
 });
 
@@ -128,7 +133,7 @@ describe("Recording", () => {
     const tapped = putRight(refused);
 
     expect(wrongOn(refused)).toEqual(["mic"]);
-    expect(menuShown(refused)?.micOn).toBe(false);
+    expect(micOn(refused)).toBe(false);
     expect(startUpShown(refused, 0)).toBeNull();
     expect(tapped.effects).toMatchObject([{ kind: "record" }]);
     expect(wrongOn(recording(tapped.page).page)).toEqual([]);
@@ -153,10 +158,10 @@ describe("Recording", () => {
 
     expect(stopped.effects).toEqual([{ kind: "let_go", connection: "audio" }]);
     expect(wrongOn(stopped.page)).toEqual(["mic"]);
-    expect(menuShown(stopped.page)?.micOn).toBe(false);
+    expect(micOn(stopped.page)).toBe(false);
     expect(tapped.effects).toEqual([askingForTheMic]);
     expect(again.effects).toMatchObject([{ message: { kind: "tapped_to_record", audio_key: "audio-key-1", at: 90 } }]);
-    expect([wrongOn(again.page), menuShown(again.page)?.micOn]).toEqual([[], true]);
+    expect([wrongOn(again.page), micOn(again.page)]).toEqual([[], true]);
   });
 
   test("a tap on Mic records on this phone, and another lets go of the mic", () => {
@@ -165,7 +170,7 @@ describe("Recording", () => {
 
     expect(tapped.effects).toEqual([askingForTheMic]);
     expect(off.effects).toEqual([{ kind: "let_go", connection: "audio" }]);
-    expect([tapped.page, off.page].map((page) => menuShown(page)?.micOn)).toEqual([true, false]);
+    expect([tapped.page, off.page].map(micOn)).toEqual([true, false]);
   });
 
   test("the session is told the Phone's rate and clock first, then hears each stretch", () => {
@@ -208,8 +213,7 @@ describe("The Menu", () => {
       group: "Book club",
       status: expect.stringContaining("2"),
       speaks: "English",
-      micOn: true,
-      micAsks: null,
+      mic: { kind: "switch", on: true },
       rows: offering("language", "mic", "invite", "credits", "end"),
       open: null,
     });
@@ -227,23 +231,23 @@ describe("The Menu", () => {
   });
 
   test("the conversation is covered while the Menu is out or a Voice is being named, until the veil is tapped", () => {
-    const talking = told(hostRecording().page, [bubbleOf({ id: 4, caption: "네" }), saidBy(2, 4)]).page;
+    const talking = told(hostRecording().page, [caughtUp, bubbleOf({ id: 4, caption: "네" }), saidBy(2, 4)]).page;
     const naming = pageAfter(talking, { kind: "circle_tapped", bubble: turn(4) }).page;
     const covered = [naming, pulledOut(talking)];
     const tapped = covered.map((page) => pageAfter(page, { kind: "veil_tapped" }).page);
 
-    expect(covered.map(coveredOn)).toEqual([true, true]);
-    expect([talking, ...tapped].map(coveredOn)).toEqual([false, false, false]);
+    expect(covered.map(coveredShown)).toEqual([true, true]);
+    expect([talking, ...tapped].map(coveredShown)).toEqual([false, false, false]);
   });
 
   test("a row opens in place of the last, and shuts when tapped again or a language is chosen in it", () => {
     const host = hostRecording().page;
-    const chosen = pageAfter(pulledOut(host, "language"), { kind: "speaks_chosen", language: "kor_Hang" });
+    const chosen = pageAfter(pulledOut(host, "language"), { kind: "speaks_chosen", language: KOREAN });
 
     expect(menuShown(pulledOut(host, "credits", "end"))).toMatchObject({ out: true, open: "end" });
     expect(menuShown(pulledOut(host, "end", "end"))?.open).toBeNull();
     expect(menuShown(chosen.page)).toMatchObject({ out: true, open: null, speaks: "한국어" });
-    expect(chosen.effects).toEqual([tellingLanguage("kor_Hang")]);
+    expect(chosen.effects).toEqual([tellingLanguage(KOREAN)]);
   });
 });
 
@@ -291,14 +295,14 @@ describe("Ending a session", () => {
     expect(over.effects).toContainEqual(asking(seeReceipt));
     expect(notYet.effects).toEqual([asking(seeReceipt, 0.5)]);
     expect(unreached.effects).toEqual([asking(seeReceipt, 2)]);
-    expect(receiptLineOn(unreached.page)?.stage).toBe("preparing");
-    expect(receiptLineOn(slow)?.stage).toBe("slow");
+    expect(receiptLineOn(unreached.page)).toMatchObject({ stage: "preparing" });
+    expect(receiptLineOn(slow)).toMatchObject({ stage: "slow" });
     expect(kept.effects.filter(({ kind }) => kind === "ask_front_desk")).toEqual([]);
-    expect(receiptLineOn(kept.page)?.stage).toBe("come");
-    expect(endOn(kept.page).come).toMatchObject(aReceipt);
-    expect(receiptLineOn(kept.page, PREPARING_UNREAD)?.stage).toBe("preparing");
+    expect(receiptLineOn(kept.page)).toMatchObject({ kind: "here" });
+    expect(endOn(kept.page)).toMatchObject({ kind: "hosts", come: aReceipt });
+    expect(receiptLineOn(kept.page, PREPARING_UNREAD)).toMatchObject({ stage: "preparing" });
     const ranOut = receiptCame(over.page, { ...aReceipt, out_of_credits: true }).page;
-    expect(receiptLineOn(ranOut)?.stage).toBe("come");
+    expect(receiptLineOn(ranOut)).toMatchObject({ kind: "here" });
     expect(receiptLineOn(ranOut)?.says).not.toBe(receiptLineOn(kept.page)?.says);
   });
 

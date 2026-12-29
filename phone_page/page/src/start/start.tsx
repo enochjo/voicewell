@@ -3,7 +3,16 @@ import { Account, Balance } from "../account/account";
 import { languageShown } from "../core/languages";
 import { groupsShown, type OpenShown, openShown, startShown } from "../core/start";
 import { useFieldLetGo } from "../parts/hooks/field_let_go";
-import { Choice, Choices, GoogleButton, LanguageChoices, MainButton, NameField, QuietButton } from "../parts/parts";
+import {
+  Choice,
+  Choices,
+  GoogleButton,
+  LanguageChoices,
+  MainButton,
+  NameField,
+  QuietButton,
+  typedIn,
+} from "../parts/parts";
 import { Pick, SentenceLine, SentencePlace } from "../parts/sentence";
 import { clock } from "../world/clock";
 import { usePage } from "../world/page_given";
@@ -17,9 +26,10 @@ export function Start() {
   const { group, speaks, problem, button } = startShown(page);
   const { panel: open, row } = openShown(page);
   const isOpen = (panel: OpenShown["panel"]) => open === panel;
-  const opens = group?.opens ?? null;
   const { chosen, making } = groupsShown(page);
-  const groupTapped = opens === null ? null : () => happened({ kind: "panel_tapped", opens });
+  const picks = group?.picks ?? null;
+  const picking =
+    picks === null ? null : { open: picks.open, tapped: () => happened({ kind: "panel_tapped", opens: picks.panel }) };
   return (
     <SentencePlace
       corner={<Balance open={isOpen("account")} />}
@@ -30,7 +40,7 @@ export function Start() {
             <SentenceLine>anyone, reading in </SentenceLine>
           ) : (
             <SentenceLine>
-              <Pick holds="made_name" open={group.open} onClick={groupTapped}>
+              <Pick holds="made_name" picking={picking}>
                 {group.name}
               </Pick>
               <span className="sentence-words">, reading in </span>
@@ -39,8 +49,10 @@ export function Start() {
           <SentenceLine>
             <Pick
               holds="own_words"
-              open={isOpen("languages")}
-              onClick={() => happened({ kind: "panel_tapped", opens: "languages" })}
+              picking={{
+                open: isOpen("languages"),
+                tapped: () => happened({ kind: "panel_tapped", opens: "languages" }),
+              }}
             >
               {speaks}
             </Pick>
@@ -64,7 +76,7 @@ export function Start() {
     >
       <Panel
         open={open}
-        chosen={{ groups: chosen, new_group: chosen, languages: languageShown(page) }}
+        chosen={{ groups: chosen?.group ?? null, new_group: chosen?.group ?? null, languages: languageShown(page) }}
         holds={{
           groups: <Groups />,
           new_group: <NewGroup open={isOpen("new_group")} making={making} />,
@@ -79,7 +91,7 @@ export function Start() {
 
 function Groups() {
   const { happened, page } = usePage();
-  const { groups, membersReady } = groupsShown(page);
+  const { groups, chosen: picked } = groupsShown(page);
   return (
     <div className="groups">
       <div className="groups-list">
@@ -97,7 +109,7 @@ function Groups() {
         </Choices>
       </div>
       <div className="groups-buttons">
-        <QuietButton onClick={membersReady ? () => happened({ kind: "panel_tapped", opens: "members" }) : null}>
+        <QuietButton onClick={picked?.membersReady ? () => happened({ kind: "panel_tapped", opens: "members" }) : null}>
           See Members
         </QuietButton>
         <QuietButton onClick={() => happened({ kind: "panel_tapped", opens: "new_group" })}>+ Create Group</QuietButton>
@@ -111,7 +123,7 @@ function NewGroup({ open, making }: { readonly open: boolean; readonly making: b
   const field = useRef<HTMLInputElement>(null);
   useFieldReady(field, open);
   useFieldLetGo(field, making);
-  const create = () => happened({ kind: "group_named", name: field.current?.value ?? "" });
+  const create = () => happened({ kind: "group_named", name: typedIn(field) });
   return (
     <form
       className="new-group"
@@ -120,7 +132,7 @@ function NewGroup({ open, making }: { readonly open: boolean; readonly making: b
         create();
       }}
     >
-      <NameField field={field} label="Name of the Group" name="" />
+      <NameField field={field} label="Name of the Group" name={null} />
       <QuietButton onClick={making ? null : create}>Create</QuietButton>
     </form>
   );

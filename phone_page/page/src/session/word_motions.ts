@@ -88,7 +88,7 @@ function crosses({ gone, come }: Crossing, places: Places, { line, said, slides 
 function apartBy({ gone: [first], come: [next] }: Crossing, places: Places, { line, said }: LineSaid): number {
   const from = first === undefined ? undefined : places.get(first.element);
   const to = next === undefined ? undefined : placesIn(said, [next.element]).get(next.element);
-  if (from === undefined || to === undefined || isShownFromTheRight(line.textContent ?? "")) {
+  if (from === undefined || to === undefined || isShownFromTheRight(line.textContent)) {
     return 0;
   }
   return Math.abs(from.down - to.down) < SAME_LINE ? from.left - to.left : 0;

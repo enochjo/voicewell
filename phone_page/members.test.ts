@@ -50,8 +50,8 @@ describe("A Group's Members", () => {
 
     expect(openShown(page).panel).toBe("members");
     expect(membersOn(page)).toHaveLength(2);
-    expect(bobs).toMatchObject({ ...bob, line: expect.stringContaining("Bob"), note: null, ready: true });
-    expect(mine).toMatchObject({ ...me, line: something, note: null, ready: true });
+    expect(bobs).toMatchObject({ ...bob, line: expect.stringContaining("Bob"), ask: { kind: "ready", note: null } });
+    expect(mine).toMatchObject({ ...me, line: something, ask: { kind: "ready", note: null } });
     expect(membersOn(pageAfter(page, tapSeeMembers).page)).toEqual([]);
     expect(openShown(tapped(page, bob)).member).toBe(bob.account);
     expect(openShown(tapped(tapped(page, bob), bob)).member).toBeNull();
@@ -69,8 +69,8 @@ describe("A Group's Members", () => {
     const known = pageAfter(made.page, answered(seeAccount, samsAccount({ groups, members: itsMembers }))).page;
 
     expect(made.effects).toEqual([asking(seeAccount)]);
-    expect(groupsShown(made.page).membersReady).toBe(false);
-    expect(groupsShown(known).membersReady).toBe(true);
+    expect(groupsShown(made.page).chosen?.membersReady).toBe(false);
+    expect(groupsShown(known).chosen?.membersReady).toBe(true);
     expect(startShown(made.page)).toMatchObject({ group: { name: "Choir" }, button: { ready: true } });
     expect(groupsShown(known)).toMatchObject({
       groups: [{ chosen: false }, { chosen: false }, { ...choir, chosen: true }],
@@ -86,8 +86,11 @@ describe("Removing a Member", () => {
     const gone = pageAfter(asked.page, answered(remove(bob), samsAccount({ members: [me, meInTheClub] }))).page;
 
     expect(asked.effects).toEqual([asking(remove(bob))]);
-    expect(membersOn(asked.page)).toMatchObject([{ note: null }, { note: something, ready: false }]);
-    expect(membersOn(gone)).toMatchObject([{ ...me, note: null, ready: true }]);
+    expect(membersOn(asked.page)).toMatchObject([
+      { ask: { kind: "ready", note: null } },
+      { ask: { kind: "asking", note: something } },
+    ]);
+    expect(membersOn(gone)).toMatchObject([{ ...me, ask: { kind: "ready", note: null } }]);
     expect(openShown(gone)).toMatchObject({ panel: "members", member: null });
   });
 
@@ -96,8 +99,14 @@ describe("Removing a Member", () => {
     const onAnother = pageAfter(tapped(removed(seen(), bob).page, me), answered(remove(bob), null)).page;
 
     expect(lost.effects).toEqual([asking(seeAccount)]);
-    expect(membersOn(lost.page)).toMatchObject([{ note: null }, { note: something, ready: true }]);
-    expect(membersOn(onAnother)).toMatchObject([{ note: null }, { note: null }]);
+    expect(membersOn(lost.page)).toMatchObject([
+      { ask: { kind: "ready", note: null } },
+      { ask: { kind: "ready", note: something } },
+    ]);
+    expect(membersOn(onAnother)).toMatchObject([
+      { ask: { kind: "ready", note: null } },
+      { ask: { kind: "ready", note: null } },
+    ]);
     expect(pageAfter(lost.page, { kind: "remove_member_tapped", member: bob }).effects).toEqual([asking(remove(bob))]);
     const wentThrough = pageAfter(lost.page, answered(seeAccount, samsAccount({ members: [me, meInTheClub] }))).page;
     expect(membersOn(wentThrough)).toHaveLength(1);
@@ -135,7 +144,7 @@ describe("Leaving a Group", () => {
     const [now] = membersOn(kept);
 
     expect(openShown(kept)).toMatchObject({ panel: "members", member: me.account });
-    expect(now).toMatchObject({ ready: true });
+    expect(now).toMatchObject({ ask: { kind: "ready" } });
     expect(now?.line).not.toBe(before?.line);
     expect(pageAfter(kept, { kind: "remove_member_tapped", member: me }).effects).toEqual([
       asking(remove(me, { group_may_go: true })),
@@ -153,8 +162,11 @@ describe("Leaving a Group", () => {
       answered(remove(meInTheClub, { group_may_go: true }), samsAccount({ groups: [], members: [] })),
     ).page;
 
-    expect(startShown(left)).toMatchObject({ group: { name: "Book club", opens: "groups" }, button: { ready: true } });
-    expect(startShown(none)).toMatchObject({ group: { opens: "new_group" }, button: { ready: false } });
+    expect(startShown(left)).toMatchObject({
+      group: { name: "Book club", picks: { panel: "groups" } },
+      button: { ready: true },
+    });
+    expect(startShown(none)).toMatchObject({ group: { picks: { panel: "new_group" } }, button: { ready: false } });
     expect([left, none].map((page) => openShown(page).panel)).toEqual([null, null]);
   });
 });
@@ -199,7 +211,7 @@ describe("Becoming a member", () => {
     }
     for (const page of [wasThere, whileAsking, opensLate]) {
       expect(memberOn(page)).toBeNull();
-      expect(endOn(page)).toEqual({ line: something, said: null, come: null });
+      expect(endOn(page)).toEqual({ kind: "guests", line: something });
       expect(startShown(pageAfter(page, { kind: "start_another_tapped" }).page)).toMatchObject({ problem: null });
     }
   });

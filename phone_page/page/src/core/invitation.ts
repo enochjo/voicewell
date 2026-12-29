@@ -47,29 +47,26 @@ export function invitedBy(pageAddress: string): PageKey | null {
   return pageKeyIn(new URLSearchParams(new URL(pageAddress).hash.slice(1)).get(GUEST_KEY));
 }
 
-interface InviteShown {
-  readonly stands: boolean;
-  readonly link: string | null;
-  readonly over: boolean;
-  readonly sends: string | null;
-  readonly copyLabel: string;
-}
+type InviteShown =
+  | { readonly kind: "open"; readonly link: string | null; readonly copyLabel: string }
+  | { readonly kind: "over"; readonly link: string; readonly copyLabel: string };
 
-export function inviteShown(page: PageHeld, pageAddress: string): InviteShown {
+export function inviteShown(page: PageHeld, pageAddress: string): InviteShown | null {
   const { place } = pageIn(page);
   switch (place.kind) {
     case "start":
-      return { stands: false, link: null, over: false, sends: null, copyLabel: copyLabelFor(null) };
+      return null;
     case "starting_up":
     case "joining":
     case "in_session": {
       const link = linkWith({ guestKey: sessionTold(place.session)?.guest_key ?? null, pageAddress });
-      const stands = link !== null || startWaitedOn(place);
-      return { stands, link, over: false, sends: link, copyLabel: copyLabelFor(place.copying) };
+      return link === null && !startWaitedOn(place)
+        ? null
+        : { kind: "open", link, copyLabel: copyLabelFor(place.copying) };
     }
     case "session_ended": {
       const link = linkWith({ guestKey: seenIn(place.was)?.guestKey ?? null, pageAddress });
-      return { stands: link !== null, link, over: true, sends: null, copyLabel: copyLabelFor(null) };
+      return link === null ? null : { kind: "over", link, copyLabel: copyLabelFor(null) };
     }
   }
 }

@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import type { ReceiptShown, TimeShown } from "../core/receipt";
+import { worn } from "../look/worn";
 import { clock } from "../world/clock";
 import type { World } from "../world/world";
 import "./receipt.css";
@@ -63,7 +64,7 @@ function Line({
   readonly is: ReactNode;
 }) {
   return (
-    <p className={`receipt-line ${kind}`}>
+    <p className={worn("receipt-line", kind)}>
       <span>{of}</span> <span>{is}</span>
     </p>
   );

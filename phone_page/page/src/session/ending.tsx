@@ -1,6 +1,6 @@
 import { type RefObject, useRef } from "react";
 import { ReceiptPaper, timeShown } from "../account/receipt";
-import { endedShown, type ReceiptLineShown } from "../core/ending";
+import { endedShown, lineOverShown, type ReceiptLineShown } from "../core/ending";
 import { useCameIn } from "../look/hooks/came_in";
 import { useChanged } from "../look/hooks/changed";
 import { useResized } from "../look/hooks/resized";
@@ -29,14 +29,14 @@ interface EndingGiven {
 export function Ending(given: EndingGiven) {
   const { comes } = given;
   const { happened, page, world } = usePage();
-  const { line, said } = endedShown(page, { preparingRead: true, time: timeShown(world) });
-  if (said !== null) {
+  const shown = endedShown(page, { preparingRead: true, time: timeShown(world) });
+  if (shown.kind === "hosts") {
     return <HostsEnding {...given} />;
   }
   return (
     <VoicewellsBubble comes={comes ? "rising" : "standing"}>
       <div className="voicewell-says ended-guest" role="status">
-        <p>{line}</p>
+        <p>{shown.line}</p>
         <MainButton onClick={() => happened({ kind: "start_another_tapped" })}>Go to Start</MainButton>
       </div>
     </VoicewellsBubble>
@@ -61,7 +61,11 @@ function HostsEnding({ session, comes, toTheEnd }: EndingGiven) {
     UNROLLS,
     null,
   );
-  const { line, said, come } = endedShown(page, { preparingRead, time: timeShown(world) });
+  const shown = endedShown(page, { preparingRead, time: timeShown(world) });
+  if (shown.kind !== "hosts") {
+    return null;
+  }
+  const { line, said, come } = shown;
   return (
     <Message
       circle={<div ref={circle}>{VOICEWELLS_CIRCLE}</div>}
@@ -75,7 +79,7 @@ function HostsEnding({ session, comes, toTheEnd }: EndingGiven) {
           {VOICEWELLS_NAME}
           <div role="status">
             {line}
-            {said === null ? null : <Told lines={said} />}
+            <Told lines={said} />
           </div>
           {come === null ? null : <ReceiptPaper receipt={come} />}
         </div>
@@ -91,26 +95,21 @@ function Told({ lines }: { readonly lines: readonly ReceiptLineShown[] }) {
   return (
     <div className="ended-told">
       {lines.map((line, at) => (
-        <Line key={line.stage} told={line} first={at === 0} />
+        <Line key={line.kind === "waits" ? line.stage : line.kind} told={line} first={at === 0} />
       ))}
     </div>
   );
 }
 
-function Line({
-  told: { says, waits: isWaiting, over },
-  first,
-}: {
-  readonly told: ReceiptLineShown;
-  readonly first: boolean;
-}) {
+function Line({ told, first }: { readonly told: ReceiptLineShown; readonly first: boolean }) {
   const line = useRef<HTMLParagraphElement>(null);
+  const over = lineOverShown(told);
   useCameIn(line, first ? null : { from: { opacity: 0 }, ...TAKES_OVER });
   useChanged(line, { look: "opacity", ...GIVES_WAY, there: null }, over);
   return (
     <p className={over ? "over" : undefined} inert={over} ref={line}>
-      {isWaiting ? <WaitingDot going={!over} /> : null}
-      <span>{says}</span>
+      {told.kind === "waits" ? <WaitingDot going={!over} /> : null}
+      <span>{told.says}</span>
     </p>
   );
 }

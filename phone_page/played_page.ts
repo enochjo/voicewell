@@ -6,7 +6,7 @@ import type { Happening } from "./page/src/core/happening";
 import type { PageHeld } from "./page/src/core/held";
 import { inviteShown } from "./page/src/core/invitation";
 import { pageShown } from "./page/src/core/joining";
-import { type Kept, keeping, keptAfter } from "./page/src/core/kept";
+import { type Kept, keptAfter, NOTHING_KEPT, readKept } from "./page/src/core/kept";
 import { membershipShown } from "./page/src/core/membership";
 import { menuShown } from "./page/src/core/menu";
 import type { ProblemShown } from "./page/src/core/problems";
@@ -23,13 +23,20 @@ import {
   type YourSession,
 } from "./page/src/wire/front_desk_asks";
 import { type OneOf, oneOf, read } from "./page/src/wire/read";
-import { type LanguagesChanged, records as sessions, type ToPhone } from "./page/src/wire/session_messages";
+import {
+  type LanguagesChanged,
+  languageChosen,
+  records as sessions,
+  type ToPhone,
+} from "./page/src/wire/session_messages";
 import { clock } from "./page/src/world/clock";
 
 export const FRONT_DESK = "https://voicewell.test/";
 
+const storedAs = (kept: Kept) => readKept(JSON.stringify(kept));
+
 export function opened(address: string, languages: readonly string[] = [], kept: Partial<Kept> = {}): PageStep {
-  return pageOpened({ address, languages, kept: keptAfter(null, keeping(kept)) });
+  return pageOpened({ address, languages, kept: storedAs({ ...NOTHING_KEPT, ...kept }) });
 }
 
 export function asking(asked: Asked, after = 0) {
@@ -67,6 +74,13 @@ export const turn = (id: number) =>
     { kind: "bubble_gone", id },
     oneOf<Extract<ToPhone, { readonly kind: "bubble_gone" }>>(sessions, ["bubble_gone"]),
   ).id;
+
+const languageOf = (language: string) => readAs({ kind: "language_chosen", language }, languageChosen).language;
+
+export const ENGLISH = languageOf("eng_Latn");
+export const KOREAN = languageOf("kor_Hang");
+export const KHMER = languageOf("khm_Khmr");
+export const SPANISH = languageOf("spa_Latn");
 
 export const SAMS_SIGN_IN = askOf("sign_out", { sign_in: "sign-in-mark-1" }).sign_in;
 export const seeAccount = { kind: "see_account", sign_in: SAMS_SIGN_IN } as const;
@@ -106,11 +120,11 @@ export const GUESTS_SESSION = sessionAs({ hosting: false });
 export function openedAgain(address: string, ...steps: readonly PageStep[]): PageStep {
   const kept = steps
     .flatMap(({ effects }) => effects)
-    .reduce<string | null>(
+    .reduce<Kept>(
       (soFar, effect) => (effect.kind === "keep" || effect.kind === "forget_key" ? keptAfter(soFar, effect) : soFar),
-      keptAfter(null, keeping({ signIn: SAMS_SIGN_IN })),
+      { ...NOTHING_KEPT, signIn: SAMS_SIGN_IN },
     );
-  return pageOpened({ address, languages: ["en-GB"], kept });
+  return pageOpened({ address, languages: ["en-GB"], kept: storedAs(kept) });
 }
 
 export function hostStartingUp() {
@@ -275,8 +289,6 @@ export const inviteOn = (page: PageHeld): ReturnType<typeof inviteShown> => invi
 export const memberOn = (page: PageHeld): ReturnType<typeof membershipShown> =>
   menuShown(page) === null ? null : membershipShown(page);
 
-export const coveredOn = (page: PageHeld) => sessionShown(page).covered;
-
 export function statusOn(page: PageHeld, at = 0): string | null {
   const shown = startUpShown(page, at);
   return shown?.kind === "filling" ? shown.status : null;
@@ -291,11 +303,12 @@ export function endOn(page: PageHeld): ReturnType<typeof endedShown> {
 export const PREPARING_UNREAD = { preparingRead: false, time: inSeoul };
 
 export function receiptLineOn(page: PageHeld, when = { preparingRead: true, time: inSeoul }) {
-  return endedShown(page, when).said?.find(({ over }) => !over);
+  const ended = endedShown(page, when);
+  return ended.kind === "hosts" ? ended.said.find((line) => line.kind === "here" || !line.over) : null;
 }
 
 function problemsOn(page: PageHeld): readonly ProblemShown[] {
-  const { problems } = sessionShown(page);
+  const problems = sessionShown(page).underWay?.problems ?? null;
   if (problems === null) {
     throw new Error("The page shows no session that could have a problem");
   }

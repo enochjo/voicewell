@@ -4,6 +4,7 @@ import type { Effect } from "../core/step";
 import { clock } from "./clock";
 import { RECORDER_NAME } from "./recorder_name";
 import recorderWorkletAddress from "./recorder_worklet.ts?worker&url";
+import { unlessRefused } from "./refused";
 
 type EffectOf<Kind extends Effect["kind"]> = Extract<Effect, { readonly kind: Kind }>;
 
@@ -187,7 +188,7 @@ async function openRecorder(
   let socket: WebSocket | null = null;
   signal.addEventListener("abort", () => {
     stopped(mic);
-    audio?.close().catch((refused: unknown) => console.warn("The page's audio didn't close", refused));
+    audio?.close().catch(unlessRefused);
     socket?.close();
   });
   const unlessLetGo = <Opened>(opening: Promise<Opened>) =>

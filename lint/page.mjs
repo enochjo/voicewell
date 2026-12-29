@@ -2,7 +2,9 @@ import { existsSync } from "node:fs";
 import { resolve } from "node:path";
 import { API } from "typescript/unstable/sync";
 import { answers } from "./page/answers.mjs";
+import { blanks } from "./page/blanks.mjs";
 import { core } from "./page/core.mjs";
+import { failures } from "./page/failures.mjs";
 import { flags } from "./page/flags.mjs";
 import { ids } from "./page/ids.mjs";
 import { kinds } from "./page/kinds.mjs";
@@ -11,7 +13,9 @@ import { lies } from "./page/lies.mjs";
 import { looks } from "./page/looks.mjs";
 import { machines } from "./page/machines.mjs";
 import { moves } from "./page/moves.mjs";
+import { outside } from "./page/outside.mjs";
 import { SRC, within } from "./page/reading.mjs";
+import { records } from "./page/records.mjs";
 import { reports } from "./page/reports.mjs";
 import { shown } from "./page/shown.mjs";
 import { small } from "./page/small.mjs";
@@ -26,6 +30,10 @@ const RULES = [
   ...stages,
   ...tests,
   ...small,
+  ...failures,
+  ...outside,
+  ...blanks,
+  ...records,
   ...ids,
   ...shown,
   ...flags,

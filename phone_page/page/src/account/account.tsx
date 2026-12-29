@@ -48,10 +48,10 @@ export function Account({ open }: { readonly open: OpenShown["row"] }) {
     danger: false,
     end: null,
     opens: (
-      <RowSays line={refund.line} note={refund.note}>
+      <RowSays line={refund.line} note={refund.ask.note}>
         {refund.button === null ? null : (
-          <DangerButton onClick={refund.button.ready ? () => happened({ kind: "refund_tapped" }) : null}>
-            {refund.button.says}
+          <DangerButton onClick={refund.ask.kind === "ready" ? () => happened({ kind: "refund_tapped" }) : null}>
+            {refund.button}
           </DangerButton>
         )}
       </RowSays>
@@ -147,17 +147,19 @@ function Voices({ account: { voices } }: { readonly account: AccountPanelShown }
   );
 }
 
-function ChosenVoice({ chosen: { line, note, claim, ready } }: { readonly chosen: ChosenVoiceShown }) {
+function ChosenVoice({ chosen: { line, claim, ask } }: { readonly chosen: ChosenVoiceShown }) {
   const { happened } = usePage();
   const offered = useRef<HTMLDivElement>(null);
   useBroughtIntoView(offered);
   return (
     <div className="chosen-voice" ref={offered}>
-      <RowSays line={line} note={note}>
+      <RowSays line={line} note={ask.note}>
         {claim === null ? null : (
-          <QuietButton onClick={ready ? () => happened({ kind: "whose_voice_tapped" }) : null}>{claim}</QuietButton>
+          <QuietButton onClick={ask.kind === "ready" ? () => happened({ kind: "whose_voice_tapped" }) : null}>
+            {claim}
+          </QuietButton>
         )}
-        <DangerButton onClick={ready ? () => happened({ kind: "delete_voice_tapped" }) : null}>
+        <DangerButton onClick={ask.kind === "ready" ? () => happened({ kind: "delete_voice_tapped" }) : null}>
           Delete voice
         </DangerButton>
       </RowSays>
@@ -168,20 +170,14 @@ function ChosenVoice({ chosen: { line, note, claim, ready } }: { readonly chosen
 const DELETING_DOES =
   "Your bought Credits go back to your card. Voices you said are yours go too, and so do Groups with no other Member. Delete any other voice under Voices first. Records of payments and sessions stay, with the Group's name but not yours. This can't be undone.";
 
-function Deletion({
-  open,
-  deletion: { note, ready },
-}: {
-  readonly open: boolean;
-  readonly deletion: AccountPanelShown["deletion"];
-}) {
+function Deletion({ open, deletion }: { readonly open: boolean; readonly deletion: AccountPanelShown["deletion"] }) {
   const { happened } = usePage();
   const says = useRef<HTMLDivElement>(null);
   useBroughtIntoViewOnceOpen(says, open);
   return (
     <div ref={says}>
-      <RowSays line={DELETING_DOES} note={note}>
-        <DangerButton onClick={ready ? () => happened({ kind: "delete_account_tapped" }) : null}>
+      <RowSays line={DELETING_DOES} note={deletion.note}>
+        <DangerButton onClick={deletion.kind === "ready" ? () => happened({ kind: "delete_account_tapped" }) : null}>
           Delete Account
         </DangerButton>
       </RowSays>

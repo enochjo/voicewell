@@ -20,8 +20,10 @@ export function Members() {
     danger: member.you,
     end: null,
     opens: (
-      <RowSays line={member.line} note={member.note}>
-        <DangerButton onClick={member.ready ? () => happened({ kind: "remove_member_tapped", member }) : null}>
+      <RowSays line={member.line} note={member.ask.note}>
+        <DangerButton
+          onClick={member.ask.kind === "ready" ? () => happened({ kind: "remove_member_tapped", member }) : null}
+        >
           {member.you ? "Leave Group" : "Remove from Group"}
         </DangerButton>
       </RowSays>

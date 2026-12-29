@@ -2,6 +2,7 @@ import { useCallback, useRef } from "react";
 import { isShownInWholeWords } from "../core/words";
 import { useCameIn } from "../look/hooks/came_in";
 import { FADES_IN } from "../look/motion";
+import { worn } from "../look/worn";
 import { TranslatedIcon } from "../parts/icons";
 import { useFirstDrawn } from "./hooks/first_drawn";
 import { useSessionMotions } from "./hooks/session_motions";
@@ -23,12 +24,12 @@ export function Words({
   const translated = original !== null;
   const { slides } = useSessionMotions();
   const draws = useCallback((element: HTMLElement) => drawnIn(element, slides), [slides]);
-  const first = useFirstDrawn(justSaid ? "" : words);
+  const first = useFirstDrawn(justSaid ? null : words);
   useWords(draws, line, { words, unfinished, translated, moves: justSaid });
-  const looks = ["words", translated && "translated", isShownInWholeWords(words) && "in-whole-words"];
+  const looks = worn("words", translated ? "translated" : null, isShownInWholeWords(words) ? "in-whole-words" : null);
   return (
     <div dir="auto" {...markedAs("said")}>
-      <span className={looks.filter(Boolean).join(" ")} ref={line}>
+      <span className={looks} ref={line}>
         {first}
       </span>
       {original === null ? null : <ShowsOriginal shown={original} comes={justSaid} />}

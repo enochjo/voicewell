@@ -4,7 +4,7 @@ import type { MembersHappening } from "./happening";
 import { type PageHeld, pageIn, placeIn } from "./held";
 import { standing } from "./machine";
 import { isOnMembers, type MemberOpen, memberOpened } from "./place";
-import { isAsking, rowAsked, rowSays, rowSettled, rowUnreached } from "./row_ask";
+import { type AskShown, askShown, rowAsked, rowSettled, rowUnreached } from "./row_ask";
 import { accountIn } from "./sign_in";
 import { type Handlers, mayComeLate, onlyHappensAt, type PlaceAnswers } from "./step";
 
@@ -73,8 +73,7 @@ function membersOf({ members }: Pick<AccountShown, "members">, of: GroupId): rea
 
 export interface MemberShown extends Member {
   readonly line: string;
-  readonly note: string | null;
-  readonly ready: boolean;
+  readonly ask: AskShown;
 }
 
 export function membersShown(page: PageHeld): readonly MemberShown[] | null {
@@ -91,8 +90,7 @@ export function membersShown(page: PageHeld): readonly MemberShown[] | null {
     return {
       ...member,
       line: member.you ? leavingDoes(name, members.length === 1) : removingDoes({ member: member.name, group: name }),
-      note: ask === null ? null : rowSays(ask, whileAsking),
-      ready: ask === null || !isAsking(ask),
+      ask: ask === null ? { kind: "ready", note: null } : askShown(ask, whileAsking),
     };
   });
 }
