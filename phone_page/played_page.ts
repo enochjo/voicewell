@@ -36,7 +36,7 @@ export const FRONT_DESK = "https://voicewell.test/";
 const storedAs = (kept: Kept) => readKept(JSON.stringify(kept));
 
 export function opened(address: string, languages: readonly string[] = [], kept: Partial<Kept> = {}): PageStep {
-  return pageOpened({ address, languages, kept: storedAs({ ...NOTHING_KEPT, ...kept }) });
+  return pageOpened({ address: new URL(address), languages, kept: storedAs({ ...NOTHING_KEPT, ...kept }) });
 }
 
 export function asking(asked: Asked, after = 0) {
@@ -124,7 +124,7 @@ export function openedAgain(address: string, ...steps: readonly PageStep[]): Pag
       (soFar, effect) => (effect.kind === "keep" || effect.kind === "forget_key" ? keptAfter(soFar, effect) : soFar),
       { ...NOTHING_KEPT, signIn: SAMS_SIGN_IN },
     );
-  return pageOpened({ address, languages: ["en-GB"], kept: storedAs(kept) });
+  return pageOpened({ address: new URL(address), languages: ["en-GB"], kept: storedAs(kept) });
 }
 
 export function hostStartingUp() {
@@ -285,7 +285,7 @@ export function invitedOn(page: PageHeld) {
   return shown.kind === "invited" ? shown.invited : null;
 }
 
-export const inviteOn = (page: PageHeld): ReturnType<typeof inviteShown> => inviteShown(page, FRONT_DESK);
+export const inviteOn = (page: PageHeld): ReturnType<typeof inviteShown> => inviteShown(page, new URL(FRONT_DESK));
 export const memberOn = (page: PageHeld): ReturnType<typeof membershipShown> =>
   menuShown(page) === null ? null : membershipShown(page);
 

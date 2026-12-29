@@ -43,15 +43,15 @@ function copyingShown(copying: Copying, effects: readonly Effect[]): AtPlaces<re
 
 const GUEST_KEY = "key";
 
-export function invitedBy(pageAddress: string): PageKey | null {
-  return pageKeyIn(new URLSearchParams(new URL(pageAddress).hash.slice(1)).get(GUEST_KEY));
+export function invitedBy(pageAddress: URL): PageKey | null {
+  return pageKeyIn(new URLSearchParams(pageAddress.hash.slice(1)).get(GUEST_KEY));
 }
 
 type InviteShown =
   | { readonly kind: "open"; readonly link: string | null; readonly copyLabel: string }
   | { readonly kind: "over"; readonly link: string; readonly copyLabel: string };
 
-export function inviteShown(page: PageHeld, pageAddress: string): InviteShown | null {
+export function inviteShown(page: PageHeld, pageAddress: URL): InviteShown | null {
   const { place } = pageIn(page);
   switch (place.kind) {
     case "start":
@@ -73,7 +73,7 @@ export function inviteShown(page: PageHeld, pageAddress: string): InviteShown | 
 
 interface LinkWith {
   readonly guestKey: GuestKey | null;
-  readonly pageAddress: string;
+  readonly pageAddress: URL;
 }
 
 function linkWith({ guestKey, pageAddress }: LinkWith): string | null {

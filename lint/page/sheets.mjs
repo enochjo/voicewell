@@ -1,4 +1,5 @@
 import { readdirSync, readFileSync } from "node:fs";
+import { posix } from "node:path";
 import postcss from "postcss";
 import parser from "postcss-selector-parser";
 import { MADE } from "./by_code.mjs";
@@ -7,7 +8,7 @@ import { UNKNOWN } from "./worn.mjs";
 
 const SITE = SRC.replace(/src\/$/, "");
 const DECLARE_TOKENS = new Set([`${SRC}look/scale.css`, `${SRC}look/tokens.css`]);
-const LOOKS_INSIDE = new Set([":has", ":is", ":where"]);
+const LOOKS_INSIDE = new Set([":has", ":is", ":not", ":where"]);
 const INSIDE = new Set([" ", ">"]);
 const SHARED = new RegExp(
   `^--(?:${[
@@ -166,6 +167,21 @@ export function* partsLooksWornElsewhere(sheets, { elements }) {
     const [worn] = [...words].filter((word) => styled.has(word));
     if (worn !== undefined) {
       yield `${SRC}${of.page.path}:${of.page.lineOf(of.node)}: parts.worn: ${worn} is how a part in parts/ looks, and here it is worn by a copy of that part. Draw the part itself, and teach it whatever this needs`;
+    }
+  }
+}
+
+export function* takenInByNothing(sheets, pages) {
+  const taken = new Set(
+    pages.flatMap((page) =>
+      page.file.statements
+        .filter((each) => each.moduleSpecifier?.text?.endsWith(".css"))
+        .map((each) => posix.join(SRC, posix.dirname(page.path), each.moduleSpecifier.text)),
+    ),
+  );
+  for (const { path } of sheets.filter(({ path: each }) => each.startsWith(SRC) && !DECLARE_TOKENS.has(each))) {
+    if (!taken.has(path)) {
+      yield `${path}:1: looks.not-taken-in: No part of the page imports this sheet, so nothing wears it. Import it where its classes are drawn, or take it out`;
     }
   }
 }

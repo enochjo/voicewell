@@ -172,7 +172,7 @@ function carryingOut(happened: Hears): (effect: Effect) => void {
 export function worldOf(happened: Hears): World {
   return {
     opening: {
-      address: window.location.href,
+      address: new URL(window.location.href),
       languages: navigator.languages,
       kept: kept(),
     },

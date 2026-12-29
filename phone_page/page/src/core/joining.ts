@@ -145,7 +145,7 @@ const ALL_ROOMS_BUSY = "Every computer is busy. Try again in a few minutes.";
 
 const NOT_A_MEMBER = "You're no longer a Member of that Group. Start with another.";
 
-export function opened(address: string, speaks: Language | null, key: Kept["key"]): StepTo<Beginning<Place>> {
+export function opened(address: URL, speaks: Language | null, key: Kept["key"]): StepTo<Beginning<Place>> {
   const guestKey = invitedBy(address);
   if (guestKey !== null) {
     const invited = { choosing: false };

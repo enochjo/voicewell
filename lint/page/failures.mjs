@@ -4,6 +4,7 @@ import {
   isCallExpression,
   isCatchClause,
   isIdentifier,
+  isIfStatement,
   isNewExpression,
   isParameterDeclaration,
   isVariableDeclaration,
@@ -15,9 +16,19 @@ const TELLS = new Set(["Hears", "Reports"]);
 const isTold = (node, page) =>
   isCallExpression(node) && TELLS.has(page.typeOf(bare(node.expression))?.getAliasSymbol()?.name);
 
+const isAskedByClass = ({ expression }) =>
+  [expression, ...within(expression)].some(({ operatorToken }) => operatorToken?.kind === SyntaxKind.InstanceOfKeyword);
+
+function isThrownWell(node, body) {
+  const test = around(node, (each) => each === body || isIfStatement(each));
+  return (
+    test === body || test === undefined || !isIfStatement(test) || (isAskedByClass(test) && isThrownWell(test, body))
+  );
+}
+
 function goesOn(body, page, seen = new Set()) {
   return [body, ...ofItsOwn(body)].some((node) => {
-    if (node.kind === SyntaxKind.ThrowStatement || isTold(node, page)) {
+    if ((node.kind === SyntaxKind.ThrowStatement && isThrownWell(node, body)) || isTold(node, page)) {
       return true;
     }
     const inner = functionCalled(node, page);
@@ -113,7 +124,7 @@ function isHeardByWindow({ parent }) {
 export const failures = [
   {
     id: "failures.unmet",
-    says: "Whatever went wrong here, a bug too, ends as if nothing had. Read the failure, throw again any but the one expected, and report that one as a happening",
+    says: "Whatever went wrong here, a bug too, ends as if nothing had. Read the failure, throw again any but the one expected, told by instanceof, and report that one as a happening",
     finds: (node, page) => isUnmet(node, page),
   },
   {

@@ -15,7 +15,10 @@ const NEVER_SHOWN = {
   ...Object.fromEntries(["log out", "logout", "log off"].map((word) => [word, "Sign out"])),
   ...Object.fromEntries(["click", "press"].map((word) => [word, "Tap"])),
   ...Object.fromEntries(
-    ["unexpected", "unknown", "null", "undefined"].map((word) => [word, "what is so, in plain words"]),
+    ["administrator", "null", "request", "sorry", "timed out", "undefined", "unexpected", "unknown"].map((word) => [
+      word,
+      "what is so, in plain words",
+    ]),
   ),
 };
 const MEANT_OTHERWISE = {

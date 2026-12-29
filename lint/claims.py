@@ -24,6 +24,7 @@ _SAID_IN_TYPESCRIPT = re.compile(r"\"((?:\\.|[^\"\\\n])*)\"|`((?:\\.|[^`\\])*)`"
 _A_PATTERN = re.compile(
     r"(?<=[(,=])\s*/((?:\\.|\[(?:\\.|[^\]\n])*\]|[^/\\\n*])(?:\\.|\[(?:\\.|[^\]\n])*\]|[^/\\\n])*)/"
 )
+_BY_NUMBER = re.compile(r"\\u(?:\{([\da-fA-F]+)\}|([\da-fA-F]{4}))|\\x([\da-fA-F]{2})")
 _ESCAPED = re.compile(r"\\(\W)")
 _WRITTEN_BETWEEN_TAGS = re.compile(r">([^<>{}]+)<")
 _AROUND_A_WORD = ".,:;!?\"'“”()"
@@ -96,7 +97,7 @@ def _checked(tree: ast.Module) -> Iterator[tuple[str, int]]:
 def _texts(path: PurePath, body: str) -> Iterator[tuple[str, int]]:
     if path.suffix != ".py":
         for found in _SAID_IN_TYPESCRIPT.finditer(_TITLE.sub(_blank, body)):
-            yield next(filter(None, found.groups()), ""), _line(body, found.start())
+            yield _BY_NUMBER.sub(_as_a_letter, next(filter(None, found.groups()), "")), _line(body, found.start())
         for found in _A_PATTERN.finditer(body if is_test(path) else ""):
             yield _ESCAPED.sub(r"\1", found[1]), _line(body, found.start())
         for found in _WRITTEN_BETWEEN_TAGS.finditer(body if path.suffix == ".tsx" else ""):
@@ -105,6 +106,10 @@ def _texts(path: PurePath, body: str) -> Iterator[tuple[str, int]]:
     for node in ast.walk(ast.parse(body)):
         if isinstance(node, ast.Constant) and isinstance(node.value, str):
             yield node.value, node.lineno
+
+
+def _as_a_letter(numbered: re.Match[str]) -> str:
+    return chr(int(next(filter(None, numbered.groups())), 16))
 
 
 def _blank(title: re.Match[str]) -> str:

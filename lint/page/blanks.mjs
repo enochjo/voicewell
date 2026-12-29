@@ -21,7 +21,7 @@ const ORDERS = new Set([
   ...[SyntaxKind.LessThanEqualsToken, SyntaxKind.GreaterThanEqualsToken],
 ]);
 const GENERATED = ["wire/front_desk", "wire/session_m"];
-const WHOLE_NUMBERS = new Set(["0", "1"]);
+const WHOLE_NUMBERS = new Set(["0", "1", "2"]);
 const COUNTS_FROM_THE_END = new Set([
   "at",
   "copyWithin",
@@ -86,7 +86,11 @@ const isNoNumber = (node, page) => /^(?:Number\.)?NaN$/.test(page.text(node)) &&
 
 const isABlankInstead = (node) => isWords(node) && node.text !== "" && node.text.trim() === "" && isElse(node.parent);
 
+const isAnEmptyCall = (node) =>
+  isCallExpression(node) && node.expression.text === "String" && node.arguments.length === 0;
+
 const standsForNothing = (node, page) =>
+  isAnEmptyCall(node) ||
   isNoNumber(node, page) ||
   isABlankInstead(node) ||
   (isNoText(node) && isExpression(node) && !isTakenByTheBrowser(whole(node), page)) ||
@@ -170,6 +174,16 @@ function isComparedInVain(node, page) {
   );
 }
 
+const isSurelyThere = (node, page) =>
+  page.partsOf(page.typeOf(node)).every((part) => part.isObjectType() && !page.isGeneric(part));
+
+const isAskedInVain = (node, page) =>
+  (isMember(node) || isIdentifier(node)) &&
+  isExpression(node) &&
+  node.parent !== undefined &&
+  isACondition(node) &&
+  isSurelyThere(node, page);
+
 function isGuardedInVain(node, page) {
   if (isBinaryExpression(node)) {
     const isGuard = isElse(node) || node.operatorToken.kind === SyntaxKind.QuestionQuestionEqualsToken;
@@ -193,6 +207,6 @@ export const blanks = [
   {
     id: "blanks.never",
     says: "The type says that this is never missing, so this guard only makes a reader wonder when it is. Take it out",
-    finds: (node, page) => !page.isIn(...GENERATED) && isGuardedInVain(node, page),
+    finds: (node, page) => !page.isIn(...GENERATED) && (isGuardedInVain(node, page) || isAskedInVain(node, page)),
   },
 ];

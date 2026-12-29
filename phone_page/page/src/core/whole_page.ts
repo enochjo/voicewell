@@ -27,7 +27,7 @@ export interface PageStep {
 }
 
 export interface PageOpening {
-  readonly address: string;
+  readonly address: URL;
   readonly languages: readonly string[];
   readonly kept: Kept;
 }

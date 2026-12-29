@@ -9,6 +9,7 @@ import {
   isVariableDeclaration,
 } from "typescript/unstable/ast/is";
 import { TypeFlags } from "typescript/unstable/sync";
+import { isAtTheTop, isFunction } from "./reading.mjs";
 
 const APART = {
   "core/kept.ts Kept": {
@@ -168,11 +169,15 @@ const isEither = (type, page) => {
   return !parts.some(isReacts) && (parts.some(isMissing) || parts.every(isAFlag));
 };
 
+const isGivenUnnamed = (node) => isFunction(node) && node.type === undefined && isAtTheTop(node);
+
 const isARecord = (node) =>
   isInterfaceDeclaration(node) ||
   isTypeLiteralNode(node) ||
   node.kind === SyntaxKind.IntersectionType ||
   node.kind === SyntaxKind.TupleType ||
+  node.kind === SyntaxKind.MappedType ||
+  isGivenUnnamed(node) ||
   (isTypeReferenceNode(node) && node.typeName.text === "Record");
 
 const NAMES = [
@@ -197,17 +202,26 @@ const inOrder = (nodes, page) => [
   nodes.filter((each) => isEither(page.typeOf(each.type ?? each), page)).map((_, at) => `${at}`),
 ];
 
-const eithersOf = (record, page) =>
-  record.kind === SyntaxKind.TupleType ? inOrder(record.elements, page) : eithersIn(record, page);
+const isWrittenHere = (type) =>
+  type.getSymbol()?.declarations.some(({ kind }) => kind === SyntaxKind.ObjectLiteralExpression);
 
-const eithersIn = (record, page) =>
+function eithersOf(record, page) {
+  if (record.kind === SyntaxKind.TupleType) {
+    return inOrder(record.elements, page);
+  }
+  return isFunction(record)
+    ? eithersOfType(page.answerOf(record), page, isWrittenHere)
+    : eithersOfType(page.typeOf(record), page, () => true);
+}
+
+const eithersOfType = (type, page, isMeant) =>
   page
-    .partsOf(page.typeOf(record))
-    .filter((part) => part.isObjectType() || part.isIntersectionType())
+    .partsOf(type)
+    .filter((part) => (part.isObjectType() || part.isIntersectionType()) && isMeant(part))
     .map((part) =>
       page
         .fieldsOf(part)
-        .filter(([, type]) => type !== undefined && isEither(type, page))
+        .filter(([, held]) => held !== undefined && isEither(held, page))
         .map(([{ name }]) => name),
     );
 

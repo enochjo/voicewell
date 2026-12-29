@@ -3,6 +3,7 @@ import {
   isArrayLiteralExpression,
   isBinaryExpression,
   isCallExpression,
+  isExportDeclaration,
   isForOfStatement,
   isIdentifier,
   isIfStatement,
@@ -31,7 +32,7 @@ const MAY_NOT_RUN = new Set([
 ]);
 const NEVER_LESS = new Set(["toBeGreaterThan", "toBeGreaterThanOrEqual"]);
 const COUNTS = new Set(["length", "size"]);
-const SAME = new Set(["toBe", "toEqual", "toStrictEqual", "toMatchObject"]);
+const SAME = new Set(["toBe", "toBeCloseTo", "toContain", "toContainEqual", "toEqual", "toMatchObject"]);
 
 const CHECKS = new Set([
   ...["toBe", "toBeCloseTo", "toBeGreaterThan", "toBeGreaterThanOrEqual", "toBeLessThan", "toBeLessThanOrEqual"],
@@ -148,8 +149,12 @@ const expectedOf = (matcher) => {
 
 const isPlayed = (page) => page.whole.endsWith("/played_page.ts");
 
+const isHandedOnOrLate = (node) =>
+  (isExportDeclaration(node) && node.moduleSpecifier !== undefined) ||
+  (isCallExpression(node) && node.expression.kind === SyntaxKind.ImportKeyword);
+
 function isTakenFromInside(node, page) {
-  if (isNamespaceImport(node)) {
+  if (isNamespaceImport(node) || isHandedOnOrLate(node)) {
     return true;
   }
   if (!isImportSpecifier(node) || node.isTypeOnly || around(node, isImportClause).phaseModifier !== undefined) {
@@ -171,7 +176,7 @@ function isCheckedOddly(node) {
   const name = memberOf(node) ?? "";
   const holder = bare(node.expression);
   if (isIdentifier(holder)) {
-    return (holder.text === "expect" && !EXPECTED_BY.has(name)) || (RUNS.has(holder.text) && name !== "each");
+    return (holder.text === "expect" && !EXPECTED_BY.has(name)) || RUNS.has(holder.text);
   }
   return /^(?:to[A-Z]|resolves|rejects)/.test(name) && isAnyName(rootOf(node), "expect") && !CHECKS.has(name);
 }
@@ -198,7 +203,13 @@ function isWorkedOut(checked, page) {
   );
 }
 
-const isMerelyThere = (node, page) => /\.not\s*\.(?:toBeNull|toThrow)$/.test(page.text(bare(node.expression)));
+const isMerelyThere = (node, page) => {
+  const said = page.text(bare(node.expression));
+  return (
+    /\.not\s*\.(?:toBeNull|toThrow)$/.test(said) ||
+    (/\.not\s*\.to\w+$/.test(said) && node.arguments.some((each) => /^(?:null|undefined)$/.test(page.text(each))))
+  );
+};
 
 const asksNoAnswer = (node, page) => {
   const checked = isAnExpect(node) ? expectedOf(node) : undefined;
@@ -271,10 +282,12 @@ function asksTooLittle({ checked, against, matcher, page }) {
   return isLoose || isAnyLength || asksOnlyItsType(checked, page);
 }
 
+const isAnEmptyList = (node) => isArrayLiteralExpression(node) && node.elements.length === 0;
+
 const holdsAnyText = (node) =>
   isCallExpression(node) &&
-  /^string(?:Containing|Matching)$/.test(memberOf(bare(node.expression)) ?? "") &&
-  node.arguments.some((each) => allowsNothing(bare(each)));
+  /^(?:string|object|array)(?:Containing|Matching)$/.test(memberOf(bare(node.expression)) ?? "") &&
+  node.arguments.some((each) => allowsNothing(bare(each)) || isEmptied(bare(each)) || isAnEmptyList(bare(each)));
 
 function cannotFail(node, page) {
   if (!isAnExpect(node)) {

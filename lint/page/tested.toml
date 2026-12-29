@@ -3129,9 +3129,9 @@ export interface PlantedPair {
 [[refused]]
 name = "a key read from the address and given on as text"
 into = "core/invitation.ts"
-in_place_of = "export function invitedBy(pageAddress: string): PageKey | null {"
+in_place_of = "export function invitedBy(pageAddress: URL): PageKey | null {"
 says = "outside.unread"
-body = '''export function invitedBy(pageAddress: string): string | null {'''
+body = '''export function invitedBy(pageAddress: URL): string | null {'''
 
 [[refused]]
 name = "a gap made three times as wide"
@@ -4247,8 +4247,7 @@ export function PlantedLeaves({ shown }: { readonly shown: { readonly says: stri
 
 [[let_be]]
 name = "tokens for the jobs they name"
-in = "parts"
-ends = ".css"
+onto = "parts/rows.css"
 body = '''
 
 .row {
@@ -4391,8 +4390,7 @@ export function plantedLift(part: HTMLElement, by: number): void {
 
 [[let_be]]
 name = "tokens worn as they are"
-in = "session"
-ends = ".css"
+onto = "session/message.css"
 body = '''
 .message > .bubble {
   padding: calc(-1 * var(--seam)) var(--space-s);

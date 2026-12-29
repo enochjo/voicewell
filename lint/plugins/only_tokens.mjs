@@ -31,6 +31,10 @@ const isTurnedRound = (nodes, at) =>
 const written = (nodes) => parser.stringify(nodes).trim();
 
 function* wrongInside(nodes) {
+  const worn = nodes.filter(({ type, value }) => type === "function" && value === "var").map((node) => written([node]));
+  if (new Set(worn).size < worn.length) {
+    yield `This makes a new size of one token, taken more than once. ${IN_TOKENS}, and work it out there`;
+  }
   for (const [at, node] of nodes.entries()) {
     if (isAColour(node) || (isANumber(node) && node.value !== "1fr" && !isTurnedRound(nodes, at))) {
       yield `${node.value} is written straight into a function. ${IN_TOKENS}`;
@@ -138,6 +142,14 @@ const BREAKS_AT = { "(max-height: 31em)": "the Menu scrolls once a phone is too 
 
 function wrongOutside(root) {
   const wrong = [];
+  root.walkAtRules("import", (rule) => {
+    if (!/^"\.{1,2}\/[\w/.]+\.css"$/.test(rule.params)) {
+      wrong.push([
+        rule,
+        "This takes in a style sheet that lint can't read. Write what it needs in a sheet of the page's own",
+      ]);
+    }
+  });
   root.walkAtRules(/^(?:container|media)$/, (rule) => {
     if (/\d/.test(rule.params) && !Object.hasOwn(BREAKS_AT, rule.params)) {
       wrong.push([

@@ -22,6 +22,7 @@ import { reports } from "./page/reports.mjs";
 import {
   partsLooksWornElsewhere,
   sheetsIn,
+  takenInByNothing,
   tokensOfOneSheet,
   tokensSetInSheets,
   Worn,
@@ -106,6 +107,7 @@ function* asDrawn(pages) {
   yield* written.flatMap(([path, text]) => [...wordsOfHtml(path, text)]);
   yield* wornByNothing(sheets, new Worn(drawn, html));
   yield* wornUnseen(drawn);
+  yield* takenInByNothing(sheets, pages);
   yield* tokensOfOneSheet(sheets);
   yield* tokensSetInSheets(sheets);
   yield* partsLooksWornElsewhere(sheets, drawn);
