@@ -12,7 +12,6 @@ import {
   isNewExpression,
   isParameterDeclaration,
   isPrefixUnaryExpression,
-  isPropertySignatureDeclaration,
   isSpreadElement,
   isTypeAliasDeclaration,
   isTypeLiteralNode,
@@ -37,8 +36,20 @@ const APART = {
     fields: ["speaks", "invited", "copying"],
     why: "people choose a language, answer the Invite and copy its link in any order",
   },
+  "core/place.ts InSession": {
+    fields: ["speaks", "invited", "copying", "membership", "creditsLow"],
+    why: "becoming a Member, copying the link, changing language and running low come in any order",
+  },
+  "core/place.ts Joining": {
+    fields: ["speaks", "invited", "copying", "pace", "lost"],
+    why: "a session joined again after a lost connection keeps whatever of these there was",
+  },
+  "core/place.ts StartingUp": {
+    fields: ["speaks", "invited", "copying", "pace", "lost", "stage", "silent"],
+    why: "the Front desk may be slow at any stage, first start or not, whatever the person is doing",
+  },
   "core/sign_in.ts Account": {
-    fields: ["group", "chosenVoice", "buyNote"],
+    fields: ["group", "chosenVoice", "buyNote", "refundable", "refunded"],
     why: "choosing a Group, choosing a voice and buying have nothing to do with one another",
   },
   "core/sign_in.ts SigningIn": {
@@ -119,7 +130,8 @@ function isTested(name) {
 
 function isABit(node, page) {
   if (isUnionTypeNode(node)) {
-    return node.types.every((each) => each.literal !== undefined && isZeroOrOne(each.literal));
+    const numbers = node.types.filter((each) => each.literal !== undefined && isANumber(each.literal));
+    return numbers.length > 1;
   }
   const fn = isCallExpression(node) ? functionCalled(node, page) : null;
   return (
@@ -141,10 +153,10 @@ const isAFlag = (type, page) =>
   page.partsOf(type).every((part) => (part.flags & (TypeFlags.Boolean | TypeFlags.BooleanLiteral)) !== 0);
 
 function maybesIn(record, page) {
-  const fields = record.members
-    .filter((each) => isPropertySignatureDeclaration(each))
-    .map((each) => ({ name: page.text(each.name), type: page.typeOf(each) }))
-    .filter(({ type }) => type !== undefined);
+  const fields = page
+    .fieldsOf(page.typeOf(record))
+    .filter(([, type]) => type !== undefined)
+    .map(([{ name }, type]) => ({ name, type }));
   const maybes = fields.filter(({ type }) => isMaybe(type, page));
   const yesOrNo = fields.filter(({ type }) => isAFlag(type, page));
   return maybes.length > 1 ? [...maybes, ...yesOrNo].map(({ name }) => name) : [];
@@ -182,7 +194,7 @@ export const flags = [
   {
     id: "flags.bit",
     everywhere: true,
-    says: "This 0 or 1 is a yes or no in disguise. Name the states there are, as words",
+    says: "This number stands for a yes or no, or for one of a few states. Name the states there are, as words",
     finds: (node, page) => isABit(node, page),
   },
   {

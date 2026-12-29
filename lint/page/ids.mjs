@@ -111,10 +111,19 @@ function isAPlace(node, page) {
   );
 }
 
-const ADDS = new Set([SyntaxKind.PlusPlusToken, SyntaxKind.PlusEqualsToken, SyntaxKind.MinusEqualsToken]);
+const SUMS = new Set([
+  ...[SyntaxKind.PlusToken, SyntaxKind.MinusToken, SyntaxKind.AsteriskToken, SyntaxKind.SlashToken],
+  ...[SyntaxKind.PercentToken, SyntaxKind.PlusEqualsToken, SyntaxKind.MinusEqualsToken],
+]);
+const COUNTED = {
+  "core/conversation.ts": "Voices are numbered in the order they first speak, and wear the colours there are in turn",
+};
 
 const isCounted = (node, page) =>
-  isBinaryExpression(node) && ADDS.has(node.operatorToken.kind) && isAnId(page.typeOf(node.left), page);
+  isBinaryExpression(node) &&
+  SUMS.has(node.operatorToken.kind) &&
+  !Object.hasOwn(COUNTED, page.path) &&
+  [node.left, node.right].some((each) => isAnId(page.typeOf(each), page));
 
 export const ids = [
   {
@@ -129,7 +138,7 @@ export const ids = [
   },
   {
     id: "ids.as-a-place",
-    says: "An id says which one, not where it stands in a list. Find the one with this id, or keep them in a ReadonlyMap by id",
+    says: "An id says which one, not where it stands or how many there are. Find the one with this id, or keep them in a ReadonlyMap by id",
     finds: (node, page) => isAPlace(node, page) || isCounted(node, page),
   },
 ];

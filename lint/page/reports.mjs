@@ -4,6 +4,7 @@ import {
   isBindingElement,
   isCallExpression,
   isConditionalExpression,
+  isElementAccessExpression,
   isIdentifier,
   isIfStatement,
   isJsxAttribute,
@@ -100,7 +101,7 @@ function isChosenBefore(told, page) {
     return !(kind !== undefined && isPropertyAssignment(kind) && isWords(bare(kind.initializer)));
   }
   if (!isIdentifier(value)) {
-    return isConditionalExpression(value) || isJoined(value);
+    return isConditionalExpression(value) || isJoined(value) || isElementAccessExpression(value);
   }
   const declared = page.declarationOf(value);
   return (

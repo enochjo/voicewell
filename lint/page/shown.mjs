@@ -5,10 +5,14 @@ import {
   isIdentifier,
   isInterfaceDeclaration,
   isPropertySignatureDeclaration,
+  isRegularExpressionLiteral,
 } from "typescript/unstable/ast/is";
 import { TypeFlags } from "typescript/unstable/sync";
+import { eitherOf } from "./moves.mjs";
 import { bare, isEqualTo, isMember, isWords, memberOf, nameCalled } from "./reading.mjs";
 
+const SPELLS_A_WORD = /\p{L}{3}/u;
+const LOOKS_INSIDE = new Set(["endsWith", "startsWith"]);
 const LOOKS_AMONG = new Set(["has", "includes", "indexOf"]);
 
 const isAnyText = (type, page) =>
@@ -25,24 +29,44 @@ function isOurText(node, page) {
   return isIdentifier(node) && !page.isGlobal(node) && isAnyText(page.typeOf(node), page);
 }
 
+const patternOf = (node) =>
+  isRegularExpressionLiteral(bare(node)) ? bare(node).text.replaceAll(/\\p\{[^}]*\}|\/\w*$/giu, "") : "";
+
+const mayBeOurs = (node, page) => eitherOf(node).some((each) => isOurText(each, page));
+
+const TOLD_IN_WORDS = { "look/token_values.ts": "a style sheet's times end in ms or in s" };
+
 const isAWord = (node) => isWords(node) && /\p{L}/u.test(node.text);
 
+const isAskedIfSame = (node, page) => {
+  const sides = [bare(node.left), bare(node.right)];
+  return sides.some(isAWord) && sides.some((each) => isOurText(each, page));
+};
+
+const isAnyAWord = (nodes) => (nodes ?? []).some((each) => isAWord(bare(each)));
+
+const isAnyOurText = (nodes, page) => nodes.some((each) => mayBeOurs(each, page));
+
+function isAskedByName(call, page) {
+  const { expression } = bare(call.expression);
+  const name = memberOf(bare(call.expression));
+  if (name === "test") {
+    return SPELLS_A_WORD.test(patternOf(expression)) && isAnyOurText(call.arguments, page);
+  }
+  if (LOOKS_INSIDE.has(name)) {
+    return isOurText(bare(expression), page) && isAnyAWord(call.arguments);
+  }
+  return LOOKS_AMONG.has(name) && isAnyAWord(bare(expression).elements) && isAnyOurText(call.arguments, page);
+}
+
 function asksOfText(node, page) {
-  if (isBinaryExpression(node) && isEqualTo(node)) {
-    const sides = [bare(node.left), bare(node.right)];
-    return sides.some(isAWord) && sides.some((each) => isOurText(each, page));
+  if (isBinaryExpression(node)) {
+    return isEqualTo(node) && isAskedIfSame(node, page);
   }
   if (isCaseClause(node)) {
     return isAWord(bare(node.expression)) && isOurText(bare(node.parent.parent.expression), page);
   }
-  const callee = isCallExpression(node) ? bare(node.expression) : null;
-  if (callee === null || !isMember(callee) || !LOOKS_AMONG.has(memberOf(callee))) {
-    return false;
-  }
-  const { elements } = bare(callee.expression);
-  return (
-    (elements ?? []).some((each) => isAWord(bare(each))) && node.arguments.some((each) => isOurText(bare(each), page))
-  );
+  return isCallExpression(node) && isMember(bare(node.expression)) && isAskedByName(node, page);
 }
 
 const reached = (page) => page.noted("reached from the page", () => new Set());
@@ -80,7 +104,7 @@ export const shown = [
   {
     id: "words.any",
     says: "This asks a word of what may be any text, perhaps text for a person, so a new wording or a slip changes what happens. Ask a kind, or give the few words there are a type",
-    finds: (node, page) => !page.isIn("wire/") && asksOfText(node, page),
+    finds: (node, page) => !(page.isIn("wire/") || Object.hasOwn(TOLD_IN_WORDS, page.path)) && asksOfText(node, page),
   },
   {
     id: "records.shown-kept",

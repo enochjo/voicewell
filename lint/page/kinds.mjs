@@ -23,10 +23,12 @@ import {
   isWords,
   memberOf,
   namesOf,
+  within,
   wordsIn,
 } from "./reading.mjs";
 
 const JOINS = new Set([SyntaxKind.AmpersandAmpersandToken, SyntaxKind.BarBarToken]);
+const GOES_THROUGH = new Set(["every", "filter", "find", "findIndex", "some"]);
 const LOOKS_UP = new Set(["get", "has", "includes", "indexOf"]);
 const LOOKS_HANDLERS_UP = {
   "core/front_desk.ts": "it finds which handlers an ask is for, and their types name every ask",
@@ -97,9 +99,26 @@ function isWrittenOut(holder, page) {
   return declared !== undefined && isVariableDeclaration(declared) && isAtTheTop(declared);
 }
 
+const comparesAFew = (call, page) =>
+  [...within(call)].some(
+    (node) =>
+      isBinaryExpression(node) &&
+      isEqualTo(node) &&
+      [node.left, node.right].every((each) => isAFewWords(page.typeOf(each), page)),
+  );
+
 function isLookedUp(node, page) {
   const callee = isCallExpression(node) ? bare(node.expression) : null;
-  if (callee === null || !isMember(callee) || !LOOKS_UP.has(memberOf(callee))) {
+  if (callee === null || !isMember(callee)) {
+    return false;
+  }
+  if (memberOf(callee) === "is" && page.text(callee.expression) === "Object") {
+    return node.arguments.some((each) => isAFewWords(page.typeOf(each), page));
+  }
+  if (GOES_THROUGH.has(memberOf(callee))) {
+    return isWrittenOut(bare(callee.expression), page) && comparesAFew(node, page);
+  }
+  if (!LOOKS_UP.has(memberOf(callee))) {
     return false;
   }
   return (
@@ -118,10 +137,19 @@ const isAnyText = (type, page) => page.partsOf(type).some(({ flags }) => (flags 
 
 const isAsText = (node) => isCallExpression(node) && isIdentifier(node.expression) && node.expression.text === "String";
 
+const isSpelt = (node, page) =>
+  isCallExpression(node) &&
+  isMember(node.expression) &&
+  ["toString", "valueOf"].includes(memberOf(node.expression)) &&
+  isAFewWords(page.typeOf(node.expression.expression), page);
+
 const isDrawn = (node) =>
   around(node, ({ kind }) => kind === SyntaxKind.JsxAttribute || kind === SyntaxKind.TemplateExpression) !== undefined;
 
 function isWidened(node, page) {
+  if (isSpelt(node, page)) {
+    return true;
+  }
   if (isAsText(node)) {
     return node.arguments.some((each) => isAFewWords(page.typeOf(each), page));
   }

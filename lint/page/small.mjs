@@ -1,5 +1,6 @@
 import { SyntaxKind } from "typescript/unstable/ast";
 import {
+  isArrayLiteralExpression,
   isBlock,
   isCallExpression,
   isCatchClause,
@@ -12,12 +13,11 @@ import {
   isParameterDeclaration,
   isPropertySignatureDeclaration,
   isRegularExpressionLiteral,
-  isReturnStatement,
   isTypeReferenceNode,
   isUnionTypeNode,
   isVariableDeclaration,
 } from "typescript/unstable/ast/is";
-import { around, bare, isAtTheTop, isFunction, isMember, isWords, memberOf } from "./reading.mjs";
+import { around, bare, isAtTheTop, isFunction, isMember, isWords, memberOf, within } from "./reading.mjs";
 
 const ONLY_LOGGED = {
   "world/phone_connections.ts openRecorder": "sound that won't close is let go of all the same, and nobody hears it",
@@ -58,35 +58,35 @@ function meetsAFailure(fn) {
   return FAILS.has(name) && (name === "catch" || call.arguments.indexOf(fn) === 1);
 }
 
-const isOnlyLogged = (node) =>
-  isCatchClause(node) ? onlyLogs(node.block) : isFunction(node) && meetsAFailure(node) && onlyLogs(node.body);
-
-const isAConstant = (node) => {
-  const value = bare(node);
-  return (
-    isWords(value) ||
-    [SyntaxKind.NumericLiteral, SyntaxKind.TrueKeyword, SyntaxKind.FalseKeyword, SyntaxKind.NullKeyword].includes(
-      value.kind,
-    )
-  );
+const isLoggedByName = (node, page) => {
+  const [, failed] = isCallExpression(node) ? node.arguments : [];
+  const callee = isCallExpression(node) ? bare(node.expression) : null;
+  const met = callee !== null && isMember(callee) && memberOf(callee) === "catch" ? node.arguments[0] : failed;
+  const named = met !== undefined && isIdentifier(met) && callee !== null && FAILS.has(memberOf(callee));
+  const fn = named ? page.declarationOf(met) : undefined;
+  const does = fn !== undefined && isVariableDeclaration(fn) ? fn.initializer : fn;
+  return does !== undefined && isFunction(does) && onlyLogs(does.body);
 };
 
-const isSwallowed = (node) =>
-  isCatchClause(node) &&
-  node.block.statements.every(
-    (each) => isReturnStatement(each) && (each.expression === undefined || isAConstant(each.expression)),
-  );
+const isOnlyLogged = (node, page) =>
+  isLoggedByName(node, page) ||
+  (isCatchClause(node) ? onlyLogs(node.block) : isFunction(node) && meetsAFailure(node) && onlyLogs(node.body));
+
+const meetsIt = ({ kind }) => kind === SyntaxKind.CallExpression || kind === SyntaxKind.ThrowStatement;
+
+const isSwallowed = (node) => isCatchClause(node) && ![...within(node.block)].some(meetsIt);
 
 const remembersItsPlace = (node) =>
   isRegularExpressionLiteral(node) &&
   /[gy][a-z]*$/.test(node.text) &&
   isAtTheTop(node) &&
-  isVariableDeclaration(node.parent);
+  !isCallExpression(node.parent);
 
 const SAYS_A_TIME = new Set(["format", "formatToParts"]);
 
 const saysNow = (node, page) => {
-  const callee = isCallExpression(node) && node.arguments.length === 0 ? bare(node.expression) : null;
+  const isSaidNothing = isCallExpression(node) && node.arguments.every((each) => page.text(each) === "undefined");
+  const callee = isSaidNothing ? bare(node.expression) : null;
   const isIntls = callee !== null && isMember(callee) && SAYS_A_TIME.has(memberOf(callee));
   return (
     isIntls && page.partsOf(page.typeOf(callee.expression)).some((part) => part.getSymbol()?.name === "DateTimeFormat")
@@ -115,7 +115,16 @@ const isAChoice = (node) =>
   around(node, isInterfaceDeclaration)?.name.text.endsWith("LeadsTo") ||
   node.parent.kind === SyntaxKind.CallExpression;
 
+const isAList = (node) =>
+  isArrayLiteralExpression(node) && isAtTheTop(node) && node.elements.length > 2 && node.elements.every(isWords);
+
 const wordsWritten = (node) => {
+  if (isAList(node)) {
+    return node.elements
+      .map(({ text }) => text)
+      .toSorted()
+      .join(" ");
+  }
   const words =
     isUnionTypeNode(node) && !isAChoice(node)
       ? node.types.filter((each) => isLiteralTypeNode(each) && isWords(each.literal)).map(({ literal }) => literal.text)
@@ -131,7 +140,7 @@ export const small = [
   {
     id: "failures.only-logged",
     says: "Nobody reads this phone's log, so whoever waits is never told. Report a happening, and let core/ say so",
-    finds: (node, page) => isOnlyLogged(node) && !isAllowed(ONLY_LOGGED, node, page),
+    finds: (node, page) => isOnlyLogged(node, page) && !isAllowed(ONLY_LOGGED, node, page),
   },
   {
     id: "failures.swallowed",

@@ -1,6 +1,7 @@
 import { SyntaxKind } from "typescript/unstable/ast";
 import {
   isBinaryExpression,
+  isElementAccessExpression,
   isIdentifier,
   isObjectLiteralExpression,
   isPropertyAssignment,
@@ -22,7 +23,10 @@ import {
   returnsOf,
 } from "./reading.mjs";
 
-const MAY_ASK = new Set([SyntaxKind.SwitchStatement, SyntaxKind.BinaryExpression, SyntaxKind.CallExpression]);
+const MAY_ASK = new Set([
+  ...[SyntaxKind.BinaryExpression, SyntaxKind.CallExpression, SyntaxKind.ElementAccessExpression],
+  SyntaxKind.SwitchStatement,
+]);
 
 const kindIn = (type, page) => {
   const kind = type.isObjectType() || type.isIntersectionType() ? page.fieldOf(type, "kind") : undefined;
@@ -44,6 +48,9 @@ const tested = (page) => page.noted("stages tested", () => []);
 function askedOf(node) {
   if (isSwitchStatement(node)) {
     return bare(node.expression);
+  }
+  if (isElementAccessExpression(node)) {
+    return bare(node.argumentExpression);
   }
   if (!(isBinaryExpression(node) && isEqualTo(node))) {
     return null;
@@ -105,7 +112,7 @@ function madeBy(value, page) {
 
 function saysAWord(node, page, seen = new Set()) {
   return eitherOf(node).some((value) => {
-    if (isWords(value) || saysAKind(value, page)) {
+    if (isWords(value) || isElementAccessExpression(value) || saysAKind(value, page)) {
       return true;
     }
     const made = madeBy(value, page).filter((each) => !seen.has(each));

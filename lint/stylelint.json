@@ -82,7 +82,8 @@
     ],
     "declaration-property-value-disallowed-list": [
       {
-        "/^(transform|animation|transition|rotate|scale|translate)/": ["/(?<![\\w-])\\.?\\d/"]
+        "/^(transform|animation|transition|rotate|scale|translate)/": ["/(?<![\\w-])\\.?\\d/"],
+        "/./": ["/(?<![\\w-])\\d*\\.\\d/", "/^(calc|min|max|clamp)\\((?!.*var\\()/"]
       },
       {
         "message": "A raw number: use a token from phone_page/page/src/look/tokens.css"

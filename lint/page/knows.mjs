@@ -1,5 +1,6 @@
 import { NodeFlags, SyntaxKind } from "typescript/unstable/ast";
 import {
+  isArrayBindingPattern,
   isArrayLiteralExpression,
   isBinaryExpression,
   isCallExpression,
@@ -8,7 +9,9 @@ import {
   isIfStatement,
   isInterfaceDeclaration,
   isJsxAttribute,
+  isJsxSpreadAttribute,
   isNewExpression,
+  isObjectLiteralExpression,
   isPropertyAccessExpression,
   isPropertySignatureDeclaration,
   isVariableDeclaration,
@@ -114,6 +117,7 @@ const LOOKS_AT_WHAT_IS_DRAWN = new Set([
   ...["closest", "getAttribute", "getAttributeNames", "getElementById", "getElementsByClassName"],
   ...["getElementsByTagName", "hasAttribute", "matches", "querySelector", "querySelectorAll"],
 ]);
+const SAYS_WHETHER_IT_SHOWS = new Set(["display", "visibility"]);
 const WRITES = new Set(["add", "remove", "replace", "toggle"]);
 const THE_BROWSERS = new Set([
   ...["CacheStorage", "CookieStore", "History", "IDBFactory", "Location", "Navigator", "Storage", "Window"],
@@ -126,7 +130,9 @@ const REACHES_THE_BROWSER = new Set(["world/world.ts", "world/phone_connections.
 const isListed = (table, name, page) => (table[page.path]?.names ?? []).includes(name);
 
 const isAContainer = (value) =>
-  isArrayLiteralExpression(value) || (isNewExpression(value) && HOLDERS.has(value.expression.text));
+  isArrayLiteralExpression(value) ||
+  isObjectLiteralExpression(value) ||
+  (isNewExpression(value) && HOLDERS.has(value.expression.text));
 
 const isLet = (declared) => (declared.parent.flags & NodeFlags.Const) === 0;
 
@@ -212,6 +218,9 @@ const isAnElement = (type, page) => type !== undefined && page.partsOf(type).som
 const isAClassList = (node, page) =>
   isMember(node) && memberOf(node) === "classList" && isAnElement(page.typeOf(node.expression), page);
 
+const isAskedForItsStyle = (node) =>
+  SAYS_WHETHER_IT_SHOWS.has(memberOf(node)) && nameCalled(bare(node.expression)) === "getComputedStyle";
+
 const isAsked = (node, name) =>
   LOOKS_AT_WHAT_IS_DRAWN.has(name) ||
   (!isChanged(node) && (SAYS_WHAT_IS_DRAWN.has(name) || /^aria[A-Z]/.test(name ?? "")));
@@ -224,6 +233,9 @@ function readsAsDrawn(node, page) {
   if (isAClassList(node, page)) {
     const does = isMember(node.parent) ? memberOf(node.parent) : null;
     return WRITES.has(does) ? null : name;
+  }
+  if (isAskedForItsStyle(node)) {
+    return name;
   }
   return isAsked(node, name) && isAnElement(page.typeOf(node.expression), page) ? name : null;
 }
@@ -259,7 +271,13 @@ const leavesAtOnce = ({ parent }) => {
   );
 };
 
+const isNeverLetGo = ({ parent }) =>
+  !(isVariableDeclaration(parent) && isArrayBindingPattern(parent.name) && parent.name.elements.length > 1);
+
 function isAMemory(call, page) {
+  if (nameCalled(call) === "useKeptUntilGone") {
+    return isNeverLetGo(call);
+  }
   if (nameCalled(call) !== "useLastShown") {
     return false;
   }
@@ -290,6 +308,9 @@ function isTheBrowsers(node, page) {
 function isKeptByTheBrowser(node, page) {
   if (node.kind === SyntaxKind.JsxOpeningElement || node.kind === SyntaxKind.JsxSelfClosingElement) {
     return KEEPS_ITS_OWN.has(page.text(node.tagName));
+  }
+  if (isJsxSpreadAttribute(node)) {
+    return page.text(node.parent.parent.tagName) === "input";
   }
   if (!isJsxAttribute(node)) {
     return false;
@@ -322,7 +343,7 @@ export const knows = [
   },
   {
     id: "state.ever",
-    says: "useLastShown keeps what is leaving in sight, and here it remembers that something was ever there. Hand it a record from core/ and draw that, or keep the fact in core/",
+    says: "This hook keeps what is leaving in sight, and here it remembers that something was ever there. Hand it a record from core/ and draw that, or keep the fact in core/",
     finds: (node, page) => isCallExpression(node) && isAMemory(node, page),
   },
   {

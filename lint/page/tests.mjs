@@ -4,13 +4,15 @@ import {
   isCallExpression,
   isForOfStatement,
   isIdentifier,
+  isIfStatement,
   isSpreadElement,
   isVariableDeclaration,
 } from "typescript/unstable/ast/is";
-import { around, bare, functionCalled, isFunction, isMember, isWords, memberOf, within } from "./reading.mjs";
+import { around, bare, functionCalled, isFunction, isMember, isWords, memberOf, ofItsOwn, within } from "./reading.mjs";
 
 const SNAPSHOTS = /^to(?:MatchSnapshot|Match\w*Snapshot|ThrowErrorMatching\w*)$/;
 const WAITS = new Set(["after", "every", "frames"]);
+const REAL_TIME = new Set(["performance", "requestAnimationFrame"]);
 const MAY_NOT_RUN = new Set([
   ...[SyntaxKind.IfStatement, SyntaxKind.ConditionalExpression, SyntaxKind.CatchClause, SyntaxKind.CaseClause],
   ...[SyntaxKind.ForStatement, SyntaxKind.ForInStatement, SyntaxKind.WhileStatement],
@@ -44,13 +46,21 @@ function isSure(list, page) {
   );
 }
 
+const leavesBefore = (node, from) =>
+  [...ofItsOwn(from)].some(
+    (each) =>
+      isIfStatement(each) &&
+      each.pos < node.pos &&
+      [each.thenStatement, ...within(each.thenStatement)].some(({ kind }) => kind === SyntaxKind.ReturnStatement),
+  );
+
 function mayNotRun(node, { from, page }) {
   const outer = around(
     node,
     (each) => each === from || MAY_NOT_RUN.has(each.kind) || isForOfStatement(each) || isFunction(each),
   );
   if (outer === from || outer === undefined) {
-    return false;
+    return outer !== undefined && leavesBefore(node, from);
   }
   if (isForOfStatement(outer)) {
     return !isSure(outer.expression, page) || mayNotRun(outer, { from, page });
@@ -83,8 +93,12 @@ function mayCheckNothing(call, page) {
   return checks.length > 0 && checks.every((each) => mayNotRun(each, { from: body, page }));
 }
 
-const isWrittenOut = (node) => {
+const isWrittenOut = (node, page) => {
   const value = bare(node);
+  const declared = isIdentifier(value) ? page.declarationOf(value) : undefined;
+  if (declared !== undefined && isVariableDeclaration(declared) && declared.initializer !== undefined) {
+    return isWrittenOut(declared.initializer, page);
+  }
   return (
     isWords(value) ||
     [SyntaxKind.TrueKeyword, SyntaxKind.FalseKeyword, SyntaxKind.NullKeyword, SyntaxKind.NumericLiteral].includes(
@@ -115,11 +129,19 @@ function cannotFail(node, page) {
     NEVER_LESS.has(matcher) && isCounted && against !== undefined && /^(?:0|-\d+)$/.test(page.text(against));
   const isItself = SAME.has(matcher) && against !== undefined && page.text(against) === page.text(checked);
   return (
-    isWrittenOut(checked) || (isNeverLess && !(matcher === "toBeGreaterThan" && page.text(against) === "0")) || isItself
+    isWrittenOut(checked, page) ||
+    (isNeverLess && !(matcher === "toBeGreaterThan" && page.text(against) === "0")) ||
+    isItself
   );
 }
 
-function guessesATime(node) {
+function guessesATime(node, page) {
+  if (isIdentifier(node) && REAL_TIME.has(node.text) && page.isGlobal(node)) {
+    return true;
+  }
+  if (isVariableDeclaration(node) && node.initializer !== undefined && page.text(node.initializer) === "clock") {
+    return true;
+  }
   const callee = isCallExpression(node) ? bare(node.expression) : null;
   return (
     callee !== null &&
@@ -153,6 +175,6 @@ export const tests = [
     id: "claims.waits-by-the-clock",
     everywhere: true,
     says: "This guesses how long something takes. Hand the page the happening that it waits for",
-    finds: (node, page) => page.path === "" && guessesATime(node),
+    finds: (node, page) => page.path === "" && guessesATime(node, page),
   },
 ];

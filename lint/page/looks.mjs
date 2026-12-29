@@ -24,15 +24,32 @@ const COLOURED_BY_CODE = {
   "session/veil.tsx": "the page darkens as far as the finger has pulled, which no style sheet can know",
 };
 
+const MOVES_BY_FRAMES = {
+  "session/beside_the_tab.ts": "a circle nears the Menu's tab as the page is scrolled, however fast that is",
+  "session/bubble_slides.ts": "a line is measured again for as long as its bubble slides",
+  "session/following.ts": "the page glides after its end, which goes on moving",
+  "session/shape.tsx": "dashes even out along a line that no style sheet can measure",
+  "session/words_drawn.ts": "letters are typed as fast as they still have to be",
+};
+const STYLES_WHOLE = new Set(["cssText", "style"]);
+
+const isAFrameOfItsOwn = (callee, page) =>
+  callee !== null &&
+  isMember(callee) &&
+  memberOf(callee) === "frames" &&
+  page.text(callee.expression) === "clock" &&
+  !Object.hasOwn(MOVES_BY_FRAMES, page.path);
+
 const isAPiece = ({ kind }) =>
   kind === SyntaxKind.TemplateHead || kind === SyntaxKind.TemplateMiddle || kind === SyntaxKind.TemplateTail;
 
 const isTag = ({ kind }) => kind === SyntaxKind.JsxOpeningElement || kind === SyntaxKind.JsxSelfClosingElement;
 
-const styleSet = (node) =>
-  isMember(node) && isMember(bare(node.expression)) && memberOf(bare(node.expression)) === "style" && isChanged(node)
-    ? (memberOf(node) ?? "")
-    : null;
+const isAStyle = (node, page) =>
+  page.partsOf(page.typeOf(node)).some((part) => part.getSymbol()?.name === "CSSStyleDeclaration");
+
+const styleSet = (node, page) =>
+  isMember(node) && isChanged(node) && isAStyle(node.expression, page) ? (memberOf(node) ?? "") : null;
 
 const nameSet = (node) => {
   const callee = isCallExpression(node) ? bare(node.expression) : null;
@@ -48,8 +65,8 @@ const nameSet = (node) => {
 
 const camel = (name) => name.replaceAll(/-(\w)/g, (_, letter) => letter.toUpperCase());
 
-const setsStyle = (node) => {
-  const name = styleSet(node) ?? nameSet(node);
+const setsStyle = (node, page) => {
+  const name = styleSet(node, page) ?? nameSet(node);
   return name === null || name.startsWith("--") ? null : camel(name);
 };
 
@@ -63,7 +80,7 @@ function isAMotion(node, page) {
   const callee = isCallExpression(node) ? bare(node.expression) : null;
   const isCalled = callee !== null && isMember(callee) && MOVING_CALLS.has(memberOf(callee));
   const isMade = isNewExpression(node) && isIdentifier(node.expression) && MOVERS.has(node.expression.text);
-  return isCalled || isMade || MOVING_STYLES.test(setsStyle(node) ?? "");
+  return isCalled || isMade || isAFrameOfItsOwn(callee, page) || MOVING_STYLES.test(setsStyle(node, page) ?? "");
 }
 
 function isPainted(attribute) {
@@ -78,21 +95,22 @@ function isPainted(attribute) {
   );
 }
 
-const isAColour = (node) =>
+const isAColour = (node, page) =>
   ((isWords(node) || isAPiece(node)) && A_COLOUR.test(node.text)) ||
   isPainted(node) ||
-  COLOURED.test(setsStyle(node) ?? "");
+  STYLES_WHOLE.has(setsStyle(node, page)) ||
+  COLOURED.test(setsStyle(node, page) ?? "");
 
 export const looks = [
   {
     id: "looks.moves",
-    says: "Motion runs through look/motion.ts, which gives it its token's time and stills it for whoever asks for less. Move this with a Timed from there",
+    says: "Motion runs through look/motion.ts, which gives it its token's time and stills it for whoever asks for less. Move this with a Timed from there. If it can only be worked out frame by frame, name the file in MOVES_BY_FRAMES of lint/page/looks.mjs, with why",
     finds: (node, page) => page.path !== MOVES && isAMotion(node, page),
   },
   {
     id: "looks.colour",
-    says: "Colours are the style sheets'. Give this a class, and its colour a token there. If only code can know it, name the file in COLOURED_BY_CODE of lint/page/looks.mjs, with why",
+    says: "Colours, and whole styles, are the style sheets'. Give this a class, and its colour a token there. If only code can know it, name the file in COLOURED_BY_CODE of lint/page/looks.mjs, with why",
     finds: (node, page) =>
-      !(page.isIn("core/", "wire/") || Object.hasOwn(COLOURED_BY_CODE, page.path)) && isAColour(node),
+      !(page.isIn("core/", "wire/") || Object.hasOwn(COLOURED_BY_CODE, page.path)) && isAColour(node, page),
   },
 ];

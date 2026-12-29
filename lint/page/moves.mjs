@@ -1,4 +1,4 @@
-import { SyntaxKind } from "typescript/unstable/ast";
+import { NodeFlags, SyntaxKind } from "typescript/unstable/ast";
 import {
   isBinaryExpression,
   isBindingElement,
@@ -105,6 +105,12 @@ const isFromAPattern = (declared) =>
 
 const isSameField = (name, field) => field === null || name === null || name === "to" || name === field;
 
+function isTheSameField(value, { field, copied }, page) {
+  const name = memberOf(value);
+  const isOfAnother = name !== "to" && copied !== undefined && !copied.includes(page.text(bare(value.expression)));
+  return name !== null && isSameField(name, field) && !isOfAnother;
+}
+
 function comesOfIdentifier(node, wanted, page) {
   const { declared, root } = declaredAs(node, page);
   if (root === undefined || !(declared === root || isFromAPattern(declared))) {
@@ -143,8 +149,7 @@ function comesOfOne(node, wanted, page) {
       return comesOfCall(value, wanted, page);
     }
     if (isMember(value)) {
-      const name = memberOf(value);
-      return name !== null && isSameField(name, wanted.field);
+      return isTheSameField(value, wanted, page);
     }
     return isObjectLiteralExpression(value) && comesOfCopy(value, wanted, page);
   });
@@ -177,7 +182,10 @@ function isPutFromElsewhere(node, page) {
     return false;
   }
   const field = node.name.text === "to" ? null : node.name.text;
-  return !comesOfOne(value, { machine: page.machineOf(type), field }, page);
+  const spread = node.parent.properties.filter((each) => isSpreadAssignment(each));
+  const copied =
+    field === null || spread.length === 0 ? undefined : spread.map((each) => page.text(bare(each.expression)));
+  return !comesOfOne(value, { machine: page.machineOf(type), field, copied }, page);
 }
 
 function isGivenFromNowhere(node, page) {
@@ -232,6 +240,9 @@ function makesTwoMoves(call, page) {
   );
 }
 
+const isAStateThatChanges = (node, page) =>
+  isVariableDeclaration(node) && (node.parent.flags & NodeFlags.Const) === 0 && page.isState(page.typeOf(node));
+
 const isHandedOver = (literal) =>
   around(
     literal,
@@ -239,7 +250,9 @@ const isHandedOver = (literal) =>
   ) !== undefined;
 
 const holdsOne = (type, page) =>
-  page.isState(type) || page.partsOf(type).some((part) => page.argumentsOf(part).some((each) => page.isState(each)));
+  page.isState(type) ||
+  page.answersOf(type).some((each) => page.isState(each)) ||
+  page.partsOf(type).some((part) => page.argumentsOf(part).some((each) => page.isState(each)));
 
 function keepsAState(node, page) {
   if (!isPropertySignatureDeclaration(node) || MAKES_MACHINES.has(page.path)) {
@@ -284,9 +297,13 @@ function isUsedElsewhere(node, page) {
   );
 }
 
+const isAStepWrittenOut = (node, page) =>
+  isObjectLiteralExpression(node) &&
+  page.partsOf(page.meantBy(node)).some((part) => part.getSymbol()?.name === "PageStep");
+
 function keepsAPage(node, page) {
   if (page.path !== "page.tsx" || !isVariableDeclaration(node)) {
-    return false;
+    return page.path === "page.tsx" && isAStepWrittenOut(node, page);
   }
   const held = page.partsOf(page.typeOf(node)).some((part) => WHOLE_PAGE.has(part.getSymbol()?.name));
   return held && !(isIdentifier(node.name) && node.name.text === "page" && node.initializer === undefined);
@@ -299,7 +316,7 @@ export const moves = [
     finds: (node, page) =>
       page.isIn("core/") &&
       !MAKES_MACHINES.has(page.path) &&
-      (isPutFromElsewhere(node, page) || isGivenFromNowhere(node, page)),
+      (isPutFromElsewhere(node, page) || isGivenFromNowhere(node, page) || isAStateThatChanges(node, page)),
   },
   {
     id: "machines.twice",
