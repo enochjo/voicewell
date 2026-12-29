@@ -1,29 +1,36 @@
-import { type ReactNode, useRef } from "react";
+import { type ReactNode, type RefObject, useRef } from "react";
 import { type BubbleShown, CORRECTED_SHOWN_FOR_SECONDS, type ConversationShown } from "../core/conversation";
 import { type Arrival, useCameIn } from "../look/hooks/came_in";
-import { FADES_IN, timed } from "../look/motion";
-import { motionTime } from "../look/token_values";
+import { useChanged } from "../look/hooks/changed";
+import { useLastDrawn } from "../look/hooks/last_drawn";
+import { type Stands, useSent } from "../look/hooks/sent";
+import { FADES_IN, FOLDS, GIVES_WAY, timed, timedAfter } from "../look/motion";
 import { PersonIcon } from "../parts/icons";
-import { clock } from "../world/clock";
+import { Under } from "../parts/under";
 import { movesPastTheTab } from "./beside_the_tab";
 import { useDrawnBefore } from "./hooks/drawn_before";
-import { type Stretch, useTyped } from "./hooks/typed";
+import { useSlides } from "./hooks/slides";
+import { useTapped } from "./hooks/tapped";
 import { useWhileItStands } from "./hooks/while_it_stands";
 import { Message, VoicewellsBubble } from "./message";
-import { pulsing } from "./pulsing";
 import { markedAs } from "./session_parts";
+import { Words } from "./words";
 import "./conversation.css";
 
 export function Conversation({
-  conversation: { listening, feed: said },
+  conversation: { listening, feed: said, originalsShown },
+  bubbleTapped,
   circleTapped,
 }: {
   readonly conversation: ConversationShown;
+  readonly bubbleTapped: (bubble: number) => void;
   readonly circleTapped: ((bubble: number) => void) | null;
 }) {
   const feed = useRef<HTMLOListElement>(null);
   useWhileItStands(movesPastTheTab, feed, true);
   const justSaid = useDrawnBefore();
+  const folds = useLastDrawn(originalsShown) === originalsShown ? null : FOLDS;
+  useSent(() => (folds === null ? [] : standingIn(feed)), folds, null);
   return (
     <ol className="feed" ref={feed} {...markedAs("conversation")}>
       {listening === null ? null : (
@@ -42,6 +49,7 @@ export function Conversation({
             bubble={item.bubble}
             opensRun={item.opensRun}
             justSaid={justSaid}
+            bubbleTapped={bubbleTapped}
             circleTapped={circleTapped}
           />
         ),
@@ -50,19 +58,34 @@ export function Conversation({
   );
 }
 
+function standingIn(feed: RefObject<HTMLElement | null>): readonly Stands[] {
+  const screen = document.documentElement.clientHeight;
+  return [...(feed.current?.querySelectorAll<HTMLElement>(":scope > *") ?? [])]
+    .filter((part) => {
+      const { top, bottom } = part.getBoundingClientRect();
+      return bottom > -screen && top < 2 * screen;
+    })
+    .map((part) => ({ part, line: "top", cuts: null }));
+}
+
 function Said({
   bubble,
   opensRun,
   justSaid,
+  bubbleTapped,
   circleTapped,
 }: {
   readonly bubble: BubbleShown;
   readonly opensRun: boolean;
   readonly justSaid: boolean;
+  readonly bubbleTapped: (bubble: number) => void;
   readonly circleTapped: ((bubble: number) => void) | null;
 }) {
-  const { id, voice, caption, cue, beneath, notCaptioned } = bubble;
+  const { id, voice, words, unfinished, original, notCaptioned } = bubble;
   const { whose, look } = drawnFor(voice);
+  const drawn = useRef<HTMLDivElement>(null);
+  useTapped(drawn, original === null ? null : () => bubbleTapped(id));
+  useSlides(drawn, FOLDS, original?.shown ?? false);
   return (
     <li className={opensRun ? look : `continues ${look}`}>
       <Message
@@ -74,20 +97,34 @@ function Said({
         rises={justSaid}
         continues={!opensRun}
         whose={whose}
-        bubble={null}
+        bubble={drawn}
       >
         {voice === null || !opensRun ? null : <Speaker voice={voice} />}
-        <Typed caption={caption} typesIn={justSaid} />
-        {cue === null ? null : (
-          <SpeakingCue>
-            {caption === "" ? "" : " "}
-            {cue}
-          </SpeakingCue>
+        <Words says={{ words, unfinished }} original={original === null ? null : original.shown} justSaid={justSaid} />
+        {original === null ? null : (
+          <Under open={original.shown} folds={FOLDS} foldedAway={null}>
+            <Original shown={original.shown}>{original.words}</Original>
+          </Under>
         )}
-        {beneath === null ? null : <div className="beneath">{beneath}</div>}
-        {notCaptioned === null ? null : <div className="not-captioned">{notCaptioned}</div>}
+        {notCaptioned === null ? null : (
+          <div className="not-captioned" {...markedAs("not captioned")}>
+            {notCaptioned}
+          </div>
+        )}
       </Message>
     </li>
+  );
+}
+
+const COMES_ONCE_OPEN = timedAfter({ waits: "--motion-original-waits", lasts: "--motion-take-over" }, "--ease-gently");
+
+function Original({ shown, children }: { readonly shown: boolean; readonly children: string }) {
+  const original = useRef<HTMLDivElement>(null);
+  useChanged(original, { look: "opacity", ...(shown ? COMES_ONCE_OPEN : GIVES_WAY), there: null }, shown);
+  return (
+    <div className={shown ? "original" : "original away"} ref={original}>
+      {children}
+    </div>
   );
 }
 
@@ -104,7 +141,11 @@ function drawnFor(voice: BubbleShown["voice"]): {
 }
 
 function Speaker({ voice: { name, corrected } }: { readonly voice: NonNullable<BubbleShown["voice"]> }) {
-  return <div className="speaker">{corrected ? <Corrected>{name}</Corrected> : <span>{name}</span>}</div>;
+  return (
+    <div className="speaker" {...markedAs("speaker")}>
+      {corrected ? <Corrected>{name}</Corrected> : <span>{name}</span>}
+    </div>
+  );
 }
 
 function VoicesCircle({
@@ -167,38 +208,4 @@ function Corrected({ children }: { readonly children: ReactNode }) {
       <span className="corrected-words">{children}</span>
     </span>
   );
-}
-
-const pulses = pulsing("var(--cue-dim)", timed("--motion-cue", "--ease-gently"));
-
-function SpeakingCue({ children }: { readonly children: ReactNode }) {
-  const cue = useRef<HTMLSpanElement>(null);
-  useWhileItStands(pulses, cue, true);
-  return (
-    <span className="speaking-cue" ref={cue}>
-      {children}
-    </span>
-  );
-}
-
-function Typed({ caption, typesIn }: { readonly caption: string; readonly typesIn: boolean }) {
-  return <span>{caption.slice(0, useTyped(caption, typesIn, typing))}</span>;
-}
-
-function typing({ from, to }: Stretch, typed: (letters: number) => void): () => void {
-  const letterTime = motionTime("--motion-typing-letter");
-  if (letterTime === 0) {
-    typed(to);
-    return () => undefined;
-  }
-  const perSecond = Math.max(1 / letterTime, (to - from) / motionTime("--motion-typing-catch-up"));
-  const start = clock.now();
-  const stop = clock.frames((now) => {
-    const letters = Math.min(to, from + (now - start) * perSecond);
-    typed(letters);
-    if (letters === to) {
-      stop();
-    }
-  });
-  return stop;
 }

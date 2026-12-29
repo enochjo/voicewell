@@ -68,7 +68,7 @@
   --speaker-tint: 45%;
 
   --shown: 1;
-  --cue-dim: 0.25;
+  --cue-dim: 0.1;
   --wait-dim: 0.2;
   --fade-in-from: 0.3;
   --pressed: 0.55;
@@ -100,7 +100,6 @@
   --line-buy: 1.2;
   --line-value: 1.15;
   --sentence-letter-spacing: -0.4px;
-  --cue-letter-spacing: 2px;
   --receipt-letter-spacing: 4px;
   --weight-strong: 600;
   --weight-plain: 400;
@@ -231,6 +230,15 @@
   --waiting-dot: 9px;
   --start-up-lap: calc(var(--bubble-r) - var(--bubble-in-bottom));
   --start-up-words: 36px;
+  --cue-wide: 2px;
+  --cue-high: 1em;
+  --cue-from-word: 2px;
+  --cue-from-top: 0.1em;
+  --translated-icon: 0.82em;
+  --bubble-widest: calc(100cqi - var(--circle-column) - var(--space-s) - 2 * var(--bubble-in-side));
+  --under-wide: max-content;
+  --translated-icon-room: calc(var(--translated-icon) + 0.4em);
+  --translated-icon-sits: -0.08em;
   --cancel-tap-room: -12px -12px 0;
   --bar-high: 6px;
   --bar-hidden: calc(var(--button) - var(--bar-high));
@@ -302,6 +310,12 @@
   --motion-nears: 0.0488s;
   --motion-dashes-wait: 0.25s;
   --motion-dashes-even: 0.4s;
+  --motion-original-waits: 0.18s;
+  --motion-word-slides: 0.26s;
+  --motion-word-goes: 0.18s;
+  --motion-word-comes: 0.3s;
+  --motion-word-turns: 0.15s;
+  --motion-words-turned: 1.2s;
   --motion-typing-letter: 0.02s;
   --motion-typing-catch-up: 0.3s;
 }

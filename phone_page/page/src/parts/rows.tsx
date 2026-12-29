@@ -6,6 +6,7 @@ import { useSent } from "../look/hooks/sent";
 import { useKeptUntilGone } from "../look/motion";
 import { usePage } from "../world/page_given";
 import { FoldIcon } from "./icons";
+import { Under } from "./under";
 import "./rows.css";
 
 export interface RowShown<Name extends string | number> {
@@ -60,21 +61,9 @@ function Row({
   readonly onClick: () => void;
 }) {
   const row = useRef<HTMLDivElement>(null);
-  const cut = useRef<HTMLDivElement>(null);
-  const held = useRef<HTMLDivElement>(null);
   const fold = useRef<HTMLSpanElement>(null);
   const [under, foldedAway] = useKeptUntilGone(opens);
-  const shown = () => cut.current?.parentElement?.offsetHeight ?? 0;
-  const before = shown();
-  const uncovered = () => (open ? Math.max(before, shown()) : shown());
-  useSent(
-    () => [
-      { part: row.current, line: row.current?.offsetTop ?? 0, cuts: null },
-      { part: cut.current, line: uncovered(), cuts: held.current },
-    ],
-    folds,
-    opens === null ? foldedAway : null,
-  );
+  useSent(() => [{ part: row.current, line: row.current?.offsetTop ?? 0, cuts: null }], folds, null);
   useChanged(fold, { look: "transform", ...folds, there: null }, open);
   return (
     <div className="row" ref={row}>
@@ -96,13 +85,9 @@ function Row({
         )}
       </button>
       {under === null ? null : (
-        <div className="row-under" inert={!open}>
-          <div className="row-cut" ref={cut}>
-            <div className="row-held" ref={held}>
-              {under}
-            </div>
-          </div>
-        </div>
+        <Under open={open} folds={folds} foldedAway={opens === null ? foldedAway : null}>
+          <div className="row-under">{under}</div>
+        </Under>
       )}
     </div>
   );

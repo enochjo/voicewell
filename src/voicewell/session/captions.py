@@ -4,15 +4,15 @@ from datetime import datetime, timedelta
 from typing import Protocol
 
 from voicewell.session.messages import Bubble, BubbleGone, Progress
+from voicewell.session.spoken_words import said_since
 from voicewell.session.turns import Settled, StillSaid, Turns
-from voicewell.session.writer import ToTranslate, Writer
+from voicewell.session.writer import ToTranslate, Writer, answer_to
 from voicewell.shared.clock import Clock
-from voicewell.shared.tasks import Work, first_done, started
+from voicewell.shared.tasks import Work
 
 __all__ = ["Captions", "Reader"]
 
 _NOT_SURE = " (?)"
-_TIME_LIMIT_SECONDS = 8.0
 _READ_ON_FOR = timedelta(minutes=1)
 
 
@@ -21,13 +21,19 @@ class Reader(Protocol):
 
 
 @dataclass(frozen=True)
-class _Caption:
-    of: Settled | None
+class _Written:
     words: str
+    of: Settled
+
+
+@dataclass(frozen=True)
+class _Caption:
+    asked: Settled | None
+    stands: _Written | None
     progress: Progress
 
 
-_NOTHING_YET = _Caption(None, "", "on_its_way")
+_NOTHING_YET = _Caption(None, None, "on_its_way")
 
 
 class Captions:
@@ -82,54 +88,58 @@ class Captions:
                 self._show(language, turn)
 
     def end(self) -> None:
-        for language, captions in self._in.items():
-            for turn in captions:
-                if self._progress(language, turn) == "not_captioned":
-                    self._show(language, turn)
+        for language in self._in:
+            for turn in self._on_their_way(language):
+                self._show(language, turn)
 
     def _caption(self, language: str, turn: int) -> None:
         captions, now = self._in[language], self._turns.now(turn)
         was = captions.setdefault(turn, _NOTHING_YET)
         if not isinstance(now, Settled):
             return
+        failed_before_more_was_said = was.progress == "not_captioned" and was.asked and was.asked.end != now.end
         if now.language == language:
-            captions[turn] = _Caption(now, now.said.words, "written")
-        elif was.of is None or not was.of.same_words_as(now) or was.progress == "not_captioned":
-            captions[turn] = replace(was, of=now, progress="on_its_way")
+            captions[turn] = _Caption(now, _Written(now.said.words, now), "written")
+        elif was.asked is None or not was.asked.same_words_as(now) or failed_before_more_was_said:
+            captions[turn] = replace(was, asked=now, progress="on_its_way")
             self._work.start(self._translate(language, turn, now))
 
     async def _translate(self, language: str, turn: int, asked: Settled) -> None:
-        answer = started(self._writer.translated(ToTranslate(language, asked.said, asked.or_perhaps, asked.before)))
-        try:
-            await first_done(answer, self._clock.sleep(_TIME_LIMIT_SECONDS))
-            if not answer.done():
-                self._answered(language, turn, asked, translated=None)
-            self._answered(language, turn, asked, translated=await answer)
-        finally:
-            answer.cancel()
+        translated = await answer_to(
+            self._writer.translated(ToTranslate(language, asked.said, asked.or_perhaps, asked.before)),
+            self._clock,
+            if_late=lambda: self._answered(language, turn, asked, translated=None),
+        )
+        self._answered(language, turn, asked, translated=translated)
 
     def _answered(self, language: str, turn: int, asked: Settled, *, translated: str | None) -> None:
         caption = self._in[language].get(turn)
-        if caption is not None and caption.of is not None and caption.of.same_words_as(asked):
-            self._in[language][turn] = _Caption(asked, translated or "", "written" if translated else "not_captioned")
+        if caption is not None and caption.asked is not None and caption.asked.same_words_as(asked):
+            stands = _Written(translated, asked) if translated else None
+            self._in[language][turn] = _Caption(asked, stands, "written" if stands else "not_captioned")
             self._show(language, turn)
 
     def _on_their_way(self, language: str) -> Sequence[int]:
-        return [turn for turn in self._in[language] if self._progress(language, turn) == "on_its_way"]
+        changing = set(self._turns.still_changing())
+        captions = self._in[language].items()
+        return [turn for turn, caption in captions if turn in changing or caption.progress == "on_its_way"]
 
     def _progress(self, language: str, turn: int) -> Progress:
-        settled = isinstance(self._turns.now(turn), Settled)
-        progress = self._in[language][turn].progress if settled else "on_its_way"
-        return "not_captioned" if self._work.stopped and progress == "on_its_way" else progress
+        now, progress = self._turns.now(turn), self._in[language][turn].progress
+        if not isinstance(now, Settled) or progress == "on_its_way":
+            return "not_captioned" if self._work.stopped else "on_its_way"
+        return "on_its_way" if now.may_change and not self._work.stopped else progress
 
     def _told_of(self, language: str, turn: int) -> Bubble:
-        now = self._turns.now(turn)
+        now, stands, progress = self._turns.now(turn), self._in[language][turn].stands, self._progress(language, turn)
         assert now is not None, "a caption goes with its turn"
-        caption, progress = self._in[language][turn].words, self._progress(language, turn)
-        if isinstance(now, StillSaid):
-            return Bubble(turn, caption, now.words, progress)
-        in_doubt = _NOT_SURE if caption and not now.sure else ""
-        return Bubble(turn, caption + in_doubt, None if now.language == language else now.said.words, progress)
+        heard = now.words if isinstance(now, StillSaid) else now.said.words
+        since = None if stands is None else said_since(stands.of.said.words, now=heard)
+        if stands is None or since is None:
+            return Bubble(turn, "", heard, progress)
+        in_doubt = progress == "written" and isinstance(now, Settled) and not now.sure
+        caption = f"{stands.words} {since}".strip() + (_NOT_SURE if in_doubt else "")
+        return Bubble(turn, caption, None if stands.of.language == language else heard, progress)
 
     def _show(self, language: str, turn: int) -> None:
         for reader, reads in self._readers.items():

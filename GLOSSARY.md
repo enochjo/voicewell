@@ -150,7 +150,7 @@ A named voice a **Group** keeps between sessions, once someone chooses to rememb
 ### What was said
 
 **Bubble**:
-What a reader sees of one **Turn**: its **Caption**, and the words as heard beneath it when they were in another language.
+What a reader sees of one **Turn**: the words as heard, until its **Caption** takes their place. Tapping a translated one shows the words as heard beneath it.
 _Avoid_: Message
 
 **Caption**:

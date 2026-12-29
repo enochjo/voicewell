@@ -35,6 +35,7 @@ export function Session() {
           {conversation === null ? null : (
             <Conversation
               conversation={conversation}
+              bubbleTapped={(bubble) => happened({ kind: "bubble_tapped", bubble })}
               circleTapped={voicesNameable ? (bubble) => happened({ kind: "circle_tapped", bubble }) : null}
             />
           )}

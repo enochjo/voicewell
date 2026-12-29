@@ -56,21 +56,26 @@
     opacity: 0;
   }
 }
-.speaking-cue {
-  letter-spacing: var(--cue-letter-spacing);
-  color: var(--dim);
+.feed > li {
+  container-type: inline-size;
 }
-.beneath {
-  margin-top: var(--space-s);
+.feed .bubble {
+  --under-widest: var(--bubble-widest);
+}
+.original {
+  padding-top: var(--space-s);
   font-size: var(--text-small);
   color: var(--dim);
 }
-.beneath::before {
+.original::before {
   content: "";
   display: block;
   height: var(--separator-width);
   margin-bottom: var(--space-s);
   background: var(--separator);
+}
+.original.away {
+  opacity: 0;
 }
 .not-captioned,
 .note-words {

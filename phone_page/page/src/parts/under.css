@@ -1,0 +1,20 @@
+@import "../look/tokens.css";
+
+.under-part {
+  position: relative;
+}
+.under-cut {
+  overflow: hidden;
+}
+.under-part[inert] > .under-cut {
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: var(--under-wide);
+  min-width: 100%;
+  max-width: var(--under-widest, 100%);
+  transform: translateY(calc(-1 * var(--own-size)));
+}
+.under-part[inert] > .under-cut > .under-held {
+  transform: translateY(var(--own-size));
+}

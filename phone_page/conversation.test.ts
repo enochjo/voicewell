@@ -2,8 +2,11 @@ import { describe, expect, test } from "vitest";
 import type { PageHeld } from "./page/src/core/held";
 import { sessionShown } from "./page/src/core/session";
 import { pageAfter } from "./page/src/core/whole_page";
+import { changesShown } from "./page/src/core/word_changes";
+import { lineShown, type WordShown } from "./page/src/core/words";
 import {
   bubbleOf,
+  caughtUp,
   conversationOf,
   feedOf,
   hostRecording,
@@ -76,14 +79,33 @@ describe("Showing Bubbles", () => {
   });
 });
 
-describe("What a Bubble says", () => {
-  test("a Bubble shows that its caption is on its way until it is written", () => {
-    const talking = bubbleOf({ id: 0, caption: "" });
-    const { page } = told(readyToRecord().page, [{ ...talking, progress: "on_its_way" }]);
-    const done = told(page, [bubbleOf({ id: 0, caption: "네" })]).page;
+const saying = (heard: string) => ({ ...bubbleOf({ id: 0, caption: "" }), heard, progress: "on_its_way" }) as const;
+const translation = ({ caption, heard }: { readonly caption: string; readonly heard: string }) =>
+  ({ ...bubbleOf({ id: 0, caption }), heard }) as const;
+const originalOn = (page: PageHeld) => {
+  const [first] = sessionShown(page).conversation?.feed ?? [];
+  return first?.kind === "bubble" ? first.bubble.original : null;
+};
 
-    expect(conversationOf(page).feed).toMatchObject([{ bubble: { cue: something } }]);
-    expect(conversationOf(done).feed).toMatchObject([{ bubble: { cue: null } }]);
+describe("What a Bubble says", () => {
+  test("a Bubble shows that more is coming until its caption is written", () => {
+    const { page } = told(readyToRecord().page, [saying("sorry the trane")]);
+    const done = told(page, [bubbleOf({ id: 0, caption: "Sorry, the train" })]).page;
+
+    expect(conversationOf(page).feed).toMatchObject([{ bubble: { unfinished: true } }]);
+    expect(conversationOf(done).feed).toMatchObject([{ bubble: { unfinished: false } }]);
+  });
+
+  test("words show as they are heard, then their translation takes their place", () => {
+    const heard = told(readyToRecord().page, [saying("good morning")]).page;
+    const settled = told(heard, [saying("good morning everyone")]).page;
+    const translated = told(settled, [
+      translation({ caption: "좋은 아침이에요 여러분", heard: "Good morning everyone." }),
+    ]).page;
+
+    expect(feedOf(conversationOf(heard))).toEqual(["good morning"]);
+    expect(feedOf(conversationOf(settled))).toEqual(["good morning everyone"]);
+    expect(feedOf(conversationOf(translated))).toEqual(["좋은 아침이에요 여러분"]);
   });
 
   test("the first of several Bubbles in a row by one person says who it is, and the rest carry on", () => {
@@ -98,25 +120,75 @@ describe("What a Bubble says", () => {
     expect(conversationOf(page).feed).toMatchObject([{ opensRun: true }, { opensRun: false }, { opensRun: true }]);
   });
 
-  test("the words as heard show beneath a translation, and not beneath words said in my own language", () => {
-    const own = bubbleOf({ id: 0, caption: "좋은 아침입니다" });
-    const { page } = told(readyToRecord().page, [
-      { ...own, heard: "good morning" },
-      { ...own, id: 1 },
-    ]);
-    const beneath = conversationOf(page).feed.map((item) => item.kind === "bubble" && item.bubble.beneath);
-
-    expect(beneath).toEqual(["good morning", null]);
-  });
-
   test("a Bubble that got no caption says so, and no other does", () => {
     const { page } = told(readyToRecord().page, [
-      { ...bubbleOf({ id: 0, caption: "bonjour" }), progress: "not_captioned" },
+      { ...saying("good morning"), progress: "not_captioned" },
       bubbleOf({ id: 1, caption: "안녕하세요" }),
     ]);
 
     const feed = conversationOf(page).feed;
+    expect(feedOf(conversationOf(page))).toEqual(["good morning", "안녕하세요"]);
     expect(feed).toMatchObject([{ bubble: { notCaptioned: something } }, { bubble: { notCaptioned: null } }]);
+  });
+
+  test("a caption the end of the session cut short stands, and isn't said to be the words as heard", () => {
+    const cutShort = { caption: "표가 15달러였어요. so i", heard: "the ticket was fifteen dollars so i" };
+    const { page } = told(readyToRecord().page, [
+      caughtUp,
+      { ...bubbleOf({ id: 0, caption: cutShort.caption }), heard: cutShort.heard, progress: "not_captioned" },
+      { ...saying("good morning"), id: 1, progress: "not_captioned" },
+    ]);
+    const [first, second] = conversationOf(page).feed.map((item) => item.kind === "bubble" && item.bubble.notCaptioned);
+
+    expect(feedOf(conversationOf(page))).toEqual([cutShort.caption, "good morning"]);
+    expect(originalOn(page)).toEqual({ words: cutShort.heard, shown: false });
+    expect(first).toEqual(something);
+    expect(first).not.toBe(second);
+  });
+});
+
+describe("Seeing the words as heard", () => {
+  test("tapping a translated Bubble shows the words as heard, and tapping it again puts them away", () => {
+    const { page } = told(readyToRecord().page, [
+      caughtUp,
+      translation({ caption: "좋은 아침입니다", heard: "Good morning." }),
+    ]);
+    const tapped = pageAfter(page, { kind: "bubble_tapped", bubble: 0 }).page;
+    const tappedAgain = pageAfter(tapped, { kind: "bubble_tapped", bubble: 0 }).page;
+
+    expect(originalOn(page)).toEqual({ words: "Good morning.", shown: false });
+    expect(originalOn(tapped)).toEqual({ words: "Good morning.", shown: true });
+    expect(originalOn(tappedAgain)).toEqual({ words: "Good morning.", shown: false });
+  });
+
+  test("the words as heard can still be seen once the session has ended", () => {
+    const { page } = told(readyToRecord().page, [
+      caughtUp,
+      translation({ caption: "좋은 아침입니다", heard: "Good morning." }),
+      { kind: "session_ended" },
+    ]);
+
+    expect(originalOn(pageAfter(page, { kind: "bubble_tapped", bubble: 0 }).page)).toMatchObject({ shown: true });
+  });
+
+  test("a Bubble has nothing more to show once I read another language, until it is translated again", () => {
+    const { page } = told(readyToRecord().page, [
+      caughtUp,
+      translation({ caption: "좋은 아침입니다", heard: "Good morning." }),
+      saying("Good morning."),
+    ]);
+
+    expect(originalOn(page)).toBeNull();
+  });
+
+  test("words said in my own language, or not yet translated, have nothing more to show", () => {
+    const own = told(readyToRecord().page, [caughtUp, bubbleOf({ id: 0, caption: "좋은 아침입니다" })]).page;
+    const carriedOn = told(own, [
+      { ...bubbleOf({ id: 0, caption: "좋은 아침입니다 여러분" }), progress: "on_its_way" },
+    ]).page;
+    const waiting = told(readyToRecord().page, [caughtUp, saying("good morning")]).page;
+
+    expect([own, carriedOn, waiting].map(originalOn)).toEqual([null, null, null]);
   });
 });
 
@@ -146,13 +218,16 @@ describe("Naming a voice", () => {
     expect(cardOn(pageAfter(named, { kind: "circle_tapped", bubble: 4 }).page)?.name).toBe("Mina");
   });
 
-  test("the card shows the words as heard where there is no caption yet", () => {
-    const { page } = told(readyToRecord().page, [
-      { ...bubbleOf({ id: 4, caption: "" }), heard: "good morning", progress: "on_its_way" },
-      saidBy(2, 4),
-    ]);
+  test("the card quotes what its Bubble says, and goes on doing so as that changes", () => {
+    const heard = { ...bubbleOf({ id: 4, caption: "" }), heard: "good mourning", progress: "on_its_way" };
+    const { page } = told(readyToRecord().page, [heard, saidBy(2, 4)]);
+    const open = pageAfter(page, { kind: "circle_tapped", bubble: 4 }).page;
+    const translated = told(open, [
+      { ...bubbleOf({ id: 4, caption: "좋은 아침이에요" }), heard: "Good morning." },
+    ]).page;
 
-    expect(cardOn(pageAfter(page, { kind: "circle_tapped", bubble: 4 }).page)?.said).toBe("good morning");
+    expect(cardOn(open)?.said).toBe("good mourning");
+    expect(cardOn(translated)?.said).toBe("좋은 아침이에요");
   });
 
   test("a Voice is remembered only when that is switched on, which it never is as the card opens", () => {
@@ -172,5 +247,72 @@ describe("Naming a voice", () => {
     expect([cardOn(shut.page), shut.effects]).toEqual([null, []]);
     expect(cardOn(told(naming(), [{ kind: "bubble_gone", id: 4 }]).page)).toBeNull();
     expect(cardOn(told(naming(), [{ kind: "session_ended" }]).page)).toBeNull();
+  });
+});
+
+describe("Words that change where they stand", () => {
+  const written = (words: readonly WordShown[]) => lineShown(words);
+  function changing({
+    from,
+    to,
+    turnsOver,
+  }: {
+    readonly from: string;
+    readonly to: string;
+    readonly turnsOver: boolean;
+  }) {
+    const { stages: first, typed: rest } = changesShown([], { says: from, turnsOver: false });
+    const shown = [...first.flat(), ...rest];
+    const { stages, typed } = changesShown(shown, { says: to, turnsOver });
+    const stays = (stages.at(-1) ?? []).filter(({ id }) => shown.some((word) => word.id === id));
+    return { stages: stages.map(written), typed: written(typed), stays: written(stays) };
+  }
+  const corrected = ({ from, to }: { readonly from: string; readonly to: string }) =>
+    changing({ from, to, turnsOver: false });
+  const translated = ({ from, to }: { readonly from: string; readonly to: string }) =>
+    changing({ from, to, turnsOver: true }).stages;
+
+  test("only a word heard differently changes, and new words are typed after the last", () => {
+    expect(corrected({ from: "괜차나요 저도 방금", to: "괜찮아요. 저도 방금 왔어요." })).toEqual({
+      stages: ["괜찮아요. 저도 방금"],
+      typed: "왔어요.",
+      stays: "저도 방금",
+    });
+  });
+
+  test("a capital or a comma doesn't make a word a new one", () => {
+    expect(corrected({ from: "sorry the train was late", to: "Sorry, the train was late." })).toEqual({
+      stages: ["Sorry, the train was late."],
+      typed: "",
+      stays: "Sorry, the train was late.",
+    });
+  });
+
+  test("a translation takes the place of the words as heard from the left, until none is left", () => {
+    expect(translated({ from: "the ticket was fifty dollars", to: "표가 50달러였어요." })).toEqual([
+      "표가 fifty dollars",
+      "표가 50달러였어요.",
+    ]);
+  });
+
+  test("words that a translation doesn't cover stand still as it takes the place of those before them", () => {
+    expect(
+      changing({ from: "the ticket was fifty dollars so i", to: "표가 50달러였어요. so i", turnsOver: true }),
+    ).toEqual({ stages: ["표가 fifty dollars so i", "표가 50달러였어요. so i"], typed: "", stays: "so i" });
+  });
+
+  test("a translation written from the right takes the place of the words as heard all at once", () => {
+    expect(translated({ from: "good morning everyone", to: "صباح الخير جميعًا" })).toEqual(["صباح الخير جميعًا"]);
+  });
+
+  test("a translation that only quotes Arabic still comes from the left", () => {
+    expect(translated({ from: "he said hello", to: "Dijo مرحبا" })).toEqual(["Dijo hello", "Dijo مرحبا"]);
+  });
+
+  test("Khmer changes word by word, though it has no spaces", () => {
+    const { stages, stays } = corrected({ from: "ខ្ញុំទៅសាលា", to: "ខ្ញុំមកសាលា" });
+
+    expect(stages).toEqual(["ខ្ញុំមកសាលា"]);
+    expect(stays).toBe("ខ្ញុំសាលា");
   });
 });

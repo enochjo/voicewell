@@ -1,0 +1,56 @@
+@import "../look/tokens.css";
+
+.words.translated {
+  padding-inline-end: var(--translated-icon-room);
+}
+.words.translated::after {
+  content: "\2060";
+}
+.words.in-whole-words {
+  word-break: keep-all;
+}
+.word {
+  position: relative;
+}
+.word.typing {
+  display: inline-grid;
+  overflow-wrap: anywhere;
+}
+.word.typing > * {
+  grid-area: 1 / 1;
+}
+.untyped {
+  visibility: hidden;
+}
+.outgoing {
+  position: absolute;
+  white-space: pre;
+  opacity: 0;
+  pointer-events: none;
+}
+.cue {
+  position: relative;
+}
+.cue::before {
+  content: "";
+  position: absolute;
+  top: var(--cue-from-top);
+  inset-inline-start: var(--cue-from-word);
+  width: var(--cue-wide);
+  height: var(--cue-high);
+  border-radius: var(--round);
+  background: var(--speaker-ink, var(--dim));
+}
+.shows-original {
+  position: relative;
+  width: var(--translated-icon-room);
+  margin-inline-start: calc(-1 * var(--translated-icon-room));
+  color: var(--dim);
+  text-align: end;
+  vertical-align: var(--translated-icon-sits);
+}
+.shows-original > .icon {
+  display: inline-block;
+  width: var(--translated-icon);
+  height: var(--translated-icon);
+}

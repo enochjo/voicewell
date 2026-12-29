@@ -4,9 +4,11 @@ from dataclasses import dataclass, replace
 from datetime import datetime
 
 from voicewell.session.hearing import LiveTurn, SettledTurn, TurnGone
-from voicewell.session.listener import HeardAs, as_heard
+from voicewell.session.listener import HeardAs
+from voicewell.session.spoken_words import letters
 from voicewell.session.voices import Voices
-from voicewell.session.writer import Said, ToRead, Writer
+from voicewell.session.writer import Said, ToRead, Writer, answer_to
+from voicewell.shared.clock import Clock
 from voicewell.shared.tasks import Work
 
 __all__ = ["TURNS_BEFORE", "Settled", "StillSaid", "Turns"]
@@ -35,12 +37,15 @@ class Settled:
     fits: Mapping[str, float]
 
     def same_words_as(self, other: "Settled") -> bool:
-        return self.language == other.language and _letters(self.said.words) == _letters(other.said.words)
+        return self.language == other.language and letters(self.said.words) == letters(other.said.words)
 
 
 class Turns:
-    def __init__(self, writer: Writer, voices: Voices, work: Work, *, tell: Callable[[int], None]) -> None:
+    def __init__(
+        self, writer: Writer, clock: Clock, *, voices: Voices, work: Work, tell: Callable[[int], None]
+    ) -> None:
         self._writer = writer
+        self._clock = clock
         self._voices = voices
         self._work = work
         self._tell = tell
@@ -103,23 +108,34 @@ class Turns:
 
     async def _read(self, what: SettledTurn, said: Settled, hearings: Sequence[HeardAs]) -> None:
         best_last = tuple(dict.fromkeys(each.words for each in reversed(hearings)))
-        readings = await self._writer.readings(ToRead(said.language, said.said.voice, best_last, said.before))
+        left_as_heard = replace(said, may_change=False)
+
+        def leaves_it_as_heard() -> None:
+            if self._turns.get(what.id) is said:
+                self._is_now(what.id, left_as_heard)
+
+        readings = await answer_to(
+            self._writer.readings(ToRead(said.language, said.said.voice, best_last, said.before)),
+            self._clock,
+            if_late=leaves_it_as_heard,
+        )
         read = await what.heard.judged(readings, language=said.language) if readings else ()
-        if self._turns.get(what.id) is not said:
+        now = self._turns.get(what.id)
+        if now is not said and now is not left_as_heard:
             return
         if readings == ():
             self._gone(what.id)
             return
         best_read = max(read, key=_worth_as_read, default=hearings[0])
         best = best_read if _worth_as_read(best_read) >= hearings[0].fit else hearings[0]
-        now = replace(
+        as_read = replace(
             said,
             said=replace(said.said, words=best.words),
             or_perhaps=_or_perhaps(best, _fittest_first([*read, *hearings])),
             sure=_is_sure(best),
             may_change=False,
         )
-        self._is_now(what.id, now)
+        self._is_now(what.id, as_read)
 
     def _before(self, turn: int) -> tuple[Said, ...]:
         before = sorted((other, said.said.words) for other, said in self._all_settled() if other < turn)
@@ -138,12 +154,8 @@ def _or_perhaps(best: HeardAs, made_out: Sequence[HeardAs]) -> tuple[str, ...]:
 
 
 def _is_sure(best: HeardAs) -> bool:
-    return best.fit >= _IN_DOUBT_PER_LETTER * len(_letters(best.words))
+    return best.fit >= _IN_DOUBT_PER_LETTER * len(letters(best.words))
 
 
 def _worth_as_read(reading: HeardAs) -> float:
-    return reading.fit + _A_READING_GAINS_PER_LETTER * len(_letters(reading.words))
-
-
-def _letters(words: str) -> str:
-    return as_heard(words).replace(" ", "").replace("'", "")
+    return reading.fit + _A_READING_GAINS_PER_LETTER * len(letters(reading.words))

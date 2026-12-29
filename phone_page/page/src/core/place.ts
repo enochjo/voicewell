@@ -85,6 +85,7 @@ export interface ConversationPart {
   readonly caughtUp: boolean;
   readonly corrections: number;
   readonly justCorrected: ReadonlyMap<number, number>;
+  readonly originalsShown: ReadonlySet<number>;
 }
 
 export interface Note {
@@ -95,7 +96,6 @@ export interface Note {
 
 export interface Naming {
   readonly bubble: number;
-  readonly said: string;
   readonly remember: boolean;
 }
 

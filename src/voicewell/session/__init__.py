@@ -41,7 +41,9 @@ class Session:
         self._voices = Voices(tell=self._told_who_is_who)
         self._group_voices = GroupVoices(outside.front_desk, outside.clock, self._voices.changed_elsewhere)
         self._work = Work()
-        self._turns = Turns(outside.writer, self._voices, self._work, tell=self._turn_changed)
+        self._turns = Turns(
+            outside.writer, outside.clock, voices=self._voices, work=self._work, tell=self._turn_changed
+        )
         self._captions = Captions(outside.writer, outside.clock, turns=self._turns, work=self._work)
         self._hearing = Hearing(outside.listener, outside.clock, take=self._turns.heard)
         self._phones = Phones(order, self._captions, self._voices, clock=outside.clock, session=self)

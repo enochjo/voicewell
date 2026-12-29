@@ -106,25 +106,9 @@
   transform: rotate(var(--turned-over));
 }
 .row-under {
-  position: relative;
-}
-.row-cut {
-  overflow: hidden;
-}
-.row-held {
   padding: var(--row-under-in);
 }
-.row-under[inert] > .row-cut {
-  position: absolute;
-  top: 0;
-  left: 0;
-  right: 0;
-  transform: translateY(calc(-1 * var(--own-size)));
-}
-.row-under[inert] > .row-cut > .row-held {
-  transform: translateY(var(--own-size));
-}
-.row-held .main-button {
+.row .main-button {
   min-height: var(--button-quiet);
   border-radius: var(--quiet-r);
 }

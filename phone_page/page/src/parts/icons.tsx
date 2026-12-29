@@ -22,6 +22,7 @@ const small = { ...light, weight: "bold" } as const;
 
 export const FoldIcon = () => <CaretDown {...light} />;
 export const LanguageIcon = () => <Translate {...light} />;
+export const TranslatedIcon = () => <Translate {...light} />;
 export const MicIcon = () => <Microphone {...light} />;
 export const TabMicIcon = () => <Microphone {...small} />;
 export const TabMicOffIcon = () => <MicrophoneSlash {...small} />;

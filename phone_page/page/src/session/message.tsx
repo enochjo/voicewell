@@ -1,6 +1,7 @@
 import { type ReactNode, type RefObject, useRef } from "react";
 import { type Arrival, useCameIn } from "../look/hooks/came_in";
 import { timed } from "../look/motion";
+import { markedAs } from "./session_parts";
 import { DashedShape, InkedShape } from "./shape";
 import "./message.css";
 
@@ -33,7 +34,7 @@ export function Message({
   const around = { bubble, circlePlace, continues };
   return (
     <div className={looks.filter(Boolean).join(" ")} ref={message}>
-      <div className="bubble" ref={bubble}>
+      <div className="bubble" ref={bubble} {...markedAs("bubble")}>
         {children}
       </div>
       <div className="circle-place" ref={circlePlace}>

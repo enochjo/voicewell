@@ -1,6 +1,8 @@
 import type { Stands } from "../look/hooks/sent";
 
-type SessionPart = "invitation" | "conversation" | "problems" | "problem" | `circle ${number}`;
+type SessionPart = "invitation" | "conversation" | "problems" | "problem" | `circle ${number}` | BubblePart;
+
+type BubblePart = "bubble" | "speaker" | "said" | "shows original" | "not captioned";
 
 export const markedAs = (part: SessionPart) => ({ "data-part": part });
 
@@ -8,10 +10,24 @@ export function partIn(session: HTMLElement, part: SessionPart): HTMLElement | n
   return session.querySelector(`[data-part="${part}"]`);
 }
 
+export function partAround(inside: HTMLElement, part: BubblePart): HTMLElement {
+  const around = inside.closest<HTMLElement>(`[data-part="${part}"]`);
+  if (around === null) {
+    throw new Error(`Drawn outside a session's ${part}`);
+  }
+  return around;
+}
+
 const STANDING: readonly SessionPart[] = ["invitation", "conversation", "problem"];
 
 export function standingIn(session: HTMLElement | null): readonly Stands[] {
-  const marked = STANDING.map((part) => `[data-part="${part}"]`).join();
-  const parts = session?.querySelectorAll<HTMLElement>(marked) ?? [];
-  return [...parts].map((part) => ({ part, line: "top", cuts: null }));
+  return session === null ? [] : partsIn(session, STANDING).map((part) => ({ part, line: "top", cuts: null }));
 }
+
+const SLIDING: readonly SessionPart[] = ["speaker", "said", "not captioned"];
+
+export const slidingIn = (bubble: HTMLElement): readonly HTMLElement[] => partsIn(bubble, SLIDING);
+
+const partsIn = (around: HTMLElement, parts: readonly SessionPart[]) => [
+  ...around.querySelectorAll<HTMLElement>(parts.map((part) => `[data-part="${part}"]`).join()),
+];

@@ -60,6 +60,7 @@ export type MicHappening =
 export type ConversationHappening =
   | { readonly kind: "just_corrected_over"; readonly correction: number }
   | { readonly kind: "circle_tapped"; readonly bubble: number }
+  | { readonly kind: "bubble_tapped"; readonly bubble: number }
   | { readonly kind: "remember_tapped" }
   | { readonly kind: "name_saved"; readonly name: string };
 

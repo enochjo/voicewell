@@ -1,9 +1,14 @@
+from collections.abc import Callable, Coroutine
 from dataclasses import dataclass
 from typing import Protocol
 
+from voicewell.shared.clock import Clock
 from voicewell.shared.desk_link import HaikuUse
+from voicewell.shared.tasks import first_done, started
 
-__all__ = ["Said", "ToRead", "ToTranslate", "Writer"]
+__all__ = ["Said", "ToRead", "ToTranslate", "Writer", "answer_to"]
+
+_TIME_LIMIT_SECONDS = 8.0
 
 
 @dataclass(frozen=True)
@@ -35,3 +40,16 @@ class Writer(Protocol):
     async def readings(self, request: ToRead) -> tuple[str, ...] | None: ...
 
     async def translated(self, request: ToTranslate) -> str | None: ...
+
+
+async def answer_to[Answer](
+    asked: Coroutine[object, object, Answer], clock: Clock, *, if_late: Callable[[], None]
+) -> Answer:
+    answer = started(asked)
+    try:
+        await first_done(answer, clock.sleep(_TIME_LIMIT_SECONDS))
+        if not answer.done():
+            if_late()
+        return await answer
+    finally:
+        answer.cancel()

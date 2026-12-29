@@ -3,6 +3,7 @@ import { motionTime, tokenNumber } from "../look/token_values";
 import { clock } from "../world/clock";
 import { whenResized } from "../world/visible_height";
 import { whenItNears } from "./beside_the_tab";
+import { whileItSlides } from "./bubble_slides";
 import { type Around, type BubbleAndCircle, useDrawnAround } from "./hooks/drawn_around";
 import { type Counts, dashed, evenCount } from "./shape_dashes";
 import { edgesOf, type Outline, type Sizes, sizesOf } from "./shape_edges";
@@ -131,9 +132,15 @@ function keptDrawn(
     draw(nearness);
     circlePlace.style.translate = nearness === 0 ? "" : `${-sizes().circleGoes * nearness}px`;
   };
-  const stopHearing = whenResized([lines, bubble, circlePlace], () => {
+  const measuredAgain = () => {
     resized();
     again();
+  };
+  let stopSliding: () => void = () => undefined;
+  const stopHearing = whenResized([lines, bubble, circlePlace], () => {
+    measuredAgain();
+    stopSliding();
+    stopSliding = whileItSlides(bubble, measuredAgain);
   });
   const letGo = whenItNears(
     bubble,
@@ -148,6 +155,7 @@ function keptDrawn(
     stop: () => {
       letGo();
       stopHearing();
+      stopSliding();
       circlePlace.style.translate = "";
     },
   };

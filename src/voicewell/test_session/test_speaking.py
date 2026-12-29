@@ -359,7 +359,7 @@ class TestSpeaking:
         async with a_session(script) as session:
             host = await the_host_hearing(session, script, seconds=5.3)
 
-            assert all_words(host) == "we will meet …"
+            assert all_words(host) == "we will meet in the …"
 
             await session.play_for(7)
 

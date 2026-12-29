@@ -16,6 +16,9 @@
   padding: var(--bubble-in);
   background: var(--bubble);
 }
+.bubble > * {
+  position: relative;
+}
 .message:not(.continues) > .bubble {
   border-top-right-radius: var(--bubble-r-sharp);
 }

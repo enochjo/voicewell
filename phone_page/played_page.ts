@@ -219,7 +219,7 @@ export function feedOf(conversation: ConversationShown | null): readonly string[
   if (conversation === null) {
     throw new Error("The page shows no feed");
   }
-  return conversation.feed.map((item) => (item.kind === "note" ? item.text : item.bubble.caption));
+  return conversation.feed.map((item) => (item.kind === "note" ? item.text : item.bubble.words));
 }
 
 export function invitedOn(page: PageHeld) {
