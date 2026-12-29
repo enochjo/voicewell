@@ -11,7 +11,7 @@ fly_answers() {
   exit 2
 }
 
-said_if_not="Fly didn't let this in. docs/accounts.md says which key it needs, and where that is kept."
+said_if_not="Fly didn't let this in. It needs a Fly key that can deploy this app."
 machines_there=$(fly_answers "$machines")
 machine=$(jq -er '.[0].id' <<< "$machines_there")
 said_if_not="Fly gave no answer, but the Front desk may have done it all the same. Look before you run it again."

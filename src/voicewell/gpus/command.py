@@ -35,9 +35,7 @@ async def gpus_command(arguments: Sequence[str], runpod: RunPod, clock: Clock) -
             return "".join([await runpod.log(gpu.gpu) or f"RunPod gave no log of {gpu.name}.\n" for gpu in named])
         return await _ended(named, runpod)
     except Refused as refused:
-        sys.exit(
-            f"RunPod refused the ask ({refused}). docs/accounts.md says which key it needs, and where that is kept."
-        )
+        sys.exit(f"RunPod refused the ask ({refused}). It needs a RunPod key that allows All.")
     except RunPodFailed as failed:
         sys.exit(f"RunPod didn't answer, so try again in a while ({failed}).")
 
