@@ -17,9 +17,10 @@ from voicewell.session.messages import (
     ToPhone,
     sound_sent,
 )
+from voicewell.shared.clock import Clock
 from voicewell.shared.wire import written
 
-__all__ = ["Phone", "Screen", "arrives", "over_the_web"]
+__all__ = ["Phone", "Screen", "arrives", "heard_in_real_time", "over_the_web"]
 
 _WITHIN_SECONDS = 30
 
@@ -75,6 +76,14 @@ async def arrives(connect: Connect, *, key: str, language: str) -> AsyncGenerato
         await phone.is_told()
         await phone.says(LanguageChosen(language))
         yield phone
+
+
+async def heard_in_real_time(
+    hears: Callable[[array[int]], Awaitable[None]], sound: array[int], *, rate: int, clock: Clock
+) -> None:
+    while True:
+        await hears(sound)
+        await clock.sleep(len(sound) / rate)
 
 
 def over_the_web(session_address: str, headers: Mapping[str, str]) -> Connect:

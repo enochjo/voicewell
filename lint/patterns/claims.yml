@@ -22,3 +22,23 @@ rule:
     - has:
         field: arguments
         has: { nthChild: 1, any: [{ kind: binary_operator }, { kind: call }], has: { kind: identifier, stopBy: end } }
+---
+id: claims.may-be-empty
+language: Tsx
+severity: error
+message: This passes when there is nothing to check. Compare the whole list with the one expected
+files: ["phone_page/*.test.ts"]
+rule:
+  kind: call_expression
+  has: { field: function, kind: member_expression, has: { field: property, regex: ^(every|some)$ } }
+  inside:
+    kind: arguments
+    inside: { kind: call_expression, has: { field: function, regex: ^expect$ } }
+---
+id: claims.waits
+language: Tsx
+severity: error
+message: This guesses how long something takes. Hand the page the happening that it waits for
+files: ["phone_page/*.ts"]
+ignores: ["phone_page/page/**"]
+rule: { kind: identifier, regex: ^(setTimeout|setInterval|setImmediate)$ }

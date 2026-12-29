@@ -139,7 +139,7 @@ describe("Finding a start again", () => {
   test("a session told as failed or over isn't told again as the page is opened again, and one still going is found", () => {
     const starting = hostStarting();
     const begun = startAnswered(starting.page, yours(true));
-    const failed = progressed(begun.page, { kind: "start_failed", why: "Starting a session needs $0.14 of Credits." });
+    const failed = progressed(begun.page, { kind: "start_failed", why: "The jar holds nothing for this." });
     const busy = startAnswered(starting.page, { kind: "all_rooms_busy" });
     const ended = pageAfter(hostRecording().page, { kind: "end_confirmed" });
     const receiptCame = pageAfter(ended.page, answered(seeReceipt, aReceipt));
@@ -216,7 +216,7 @@ describe("An early Guest", () => {
     const waiting = pageAfter(early, { kind: "join_tapped", mic: true }).page;
 
     const over = [early, waiting].map((page) => progressed(page, isOver).page);
-    const couldNotStart = progressed(waiting, { kind: "start_failed", why: "No GPU is free right now." }).page;
+    const couldNotStart = progressed(waiting, { kind: "start_failed", why: "Every bench is taken today." }).page;
     const opensLate = progressed(opened(INVITE_LINK, ["ko-KR"]).page, isOver).page;
     const sleptThroughIt = progressed(waiting, { ...isOver, was_live: true }).page;
 

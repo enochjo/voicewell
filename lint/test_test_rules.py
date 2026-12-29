@@ -1,0 +1,121 @@
+from collections.abc import Mapping, Sequence
+from pathlib import PurePath
+
+import grimp
+import pytest
+
+from lint.claims import hollow
+from lint.folders import misfiled, used_further_in
+from lint.ports import stood_in_for_twice
+
+_APP = {PurePath("src/voicewell/desk/a.py"): 'SAYS = "Your Credits have run out."'}
+_ASKED = "class Bank(Protocol):\n    def pay(self) -> None: ..."
+_REACHES = "class WebBank:\n    def pay(self) -> None: ..."
+_MADE_UP = "class FakeBank:\n    def pay(self) -> None: ..."
+_BANK = {"src/bank/__init__.py": _ASKED, "src/bank/adapter.py": _REACHES, "src/bank/fake.py": _MADE_UP}
+
+
+def _rules(said: Sequence[str]) -> list[str]:
+    return [line.split(": ")[1] for line in said]
+
+
+def _test(body: str) -> str:
+    return f"def test_it_pays_the_bill(found):\n    {body}\n"
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        _test("assert all(each.paid for each in found)"),
+        _test("assert not any(each.owed for each in found)"),
+        _test("late = [each for each in (1, 2) if each > 3]\n    assert all(late)"),
+        _test("for each in found:\n        assert each.paid"),
+        _test("if found:\n        assert found.paid"),
+        _test("for one, other in zip((1,), found):\n        assert one == other"),
+        _test("try:\n        pass\n    except ValueError:\n        assert True"),
+        _test("assert found == 'your Credits: Your Credits have run out.'"),
+        _test("assert 'Credits have run out' in found"),
+        _test("time.sleep(1)\n    assert found"),
+        "import asyncio as a\nasync def test_it_pays_the_bill():\n    await a.sleep(1)\n    assert True",
+        "from time import sleep\ndef test_it_pays_the_bill():\n    assert True",
+        "clock = SystemClock()\nasync def test_it_pays_the_bill():\n    await clock.sleep(1)\n    assert True",
+        "def test_it_works():\n    assert True",
+    ],
+)
+def test_a_hollow_python_test_is_refused(body: str) -> None:
+    assert _rules(list(hollow({PurePath("src/test_a.py"): body}, shown=_APP))) == ["claims"]
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        _test("assert [each.paid for each in found] == [True]"),
+        _test("assert any(each.paid for each in found)"),
+        _test("for each in (1, 2):\n        assert each"),
+        _test("names = ('ann', 'bo')\n    for name in [each.title() for each in names]:\n        assert name"),
+        _test("with pytest.raises(ValueError):\n        found()"),
+        _test("assert 'run out' in found"),
+        "async def test_it_pays_the_bill(clock):\n    await clock.sleep(1)\n    assert True",
+    ],
+)
+def test_a_python_test_that_surely_checks_is_let_be(body: str) -> None:
+    assert list(hollow({PurePath("src/test_a.py"): body}, shown=_APP)) == []
+
+
+@pytest.mark.parametrize(
+    ("rules", "body"),
+    [
+        (["claims"], 'test("it works", () => {});'),
+        (["claims"], 'test.each([1])("it works", () => {});'),
+        (["claims"], 'test("a Host is told why", () => { expect(says).toBe(`Your Credits have run out.`); });'),
+        ([], 'test("a Host is told why", () => { expect(says).toBe(something); });'),
+    ],
+)
+def test_a_hollow_page_test_is_refused(rules: Sequence[str], body: str) -> None:
+    assert _rules(list(hollow({PurePath("phone_page/a.test.ts"): body}, shown=_APP))) == rules
+
+
+@pytest.mark.parametrize(
+    ("rules", "more"),
+    [
+        ([], {}),
+        (["ports"], {"src/desk.py": "class Mock:\n    def pay(self) -> None: ..."}),
+        (["ports"], {"src/desk.py": "class Quiet(Bank): ..."}),
+        (["ports"], {"src/bank/fake.py": f"{_MADE_UP}\n{_MADE_UP.replace('Fake', 'Other')}"}),
+        (["ports", "ports"], {"src/bank/other/fake.py": _MADE_UP}),
+        (["ports"], {"src/till/fake.py": "class FakeTill:\n    def open(self) -> None: ..."}),
+        (["ports"], {"src/desk.py": "def f(bank):\n    return isinstance(bank, FakeBank)"}),
+        (["ports"], {"src/desk.py": "def f(bank):\n    return type(bank) is WebBank"}),
+        (["ports"], {"src/desk.py": "def f(bank):\n    match bank:\n        case FakeBank(): ..."}),
+        ([], {"src/desk.py": "class Till:\n    def open(self) -> None: ..."}),
+    ],
+)
+def test_a_port_has_one_adapter_and_one_fake_and_nobody_asks_which(
+    rules: Sequence[str], more: Mapping[str, str]
+) -> None:
+    files = {PurePath(path): body for path, body in {**_BANK, **more}.items()}
+    assert _rules(list(stood_in_for_twice(files))) == rules
+
+
+@pytest.mark.parametrize(
+    ("rules", "paths"),
+    [
+        (["folders"], ["src/bank/till/a.py", "src/bank/b.py"]),
+        ([], ["src/bank/hooks/a.ts", "src/bank/b.ts"]),
+        (["folders"], ["src/a.py", "src/utils.py"]),
+        (["folders"], ["src/a.py", "src/common/b.py", "src/common/c.py"]),
+        ([], ["docs/one/a.md"]),
+    ],
+)
+def test_a_folder_holds_several_things_and_says_what(rules: Sequence[str], paths: Sequence[str]) -> None:
+    assert sorted(set(_rules(list(misfiled([PurePath(path) for path in paths]))))) == rules
+
+
+def test_a_module_that_only_one_folder_uses_moves_into_it() -> None:
+    graph = grimp.ImportGraph()
+    for module in ("bank", "bank.till", "bank.till.coins", "bank.notes", "bank.money"):
+        graph.add_module(module)
+    graph.add_import(importer="bank.till.coins", imported="bank.money")
+    assert list(used_further_in(graph)) == [("bank.money", "bank.till")]
+    graph.add_import(importer="bank.notes", imported="bank.money")
+    assert list(used_further_in(graph)) == []

@@ -8,7 +8,7 @@ import numpy as np
 import pytest
 import websockets
 
-from voicewell.played_phone import Phone, arrives, over_the_web
+from voicewell.played_phone import Phone, arrives, heard_in_real_time, over_the_web
 from voicewell.session import main
 from voicewell.session.listener.fake import FakeListener, Said
 from voicewell.session.messages import (
@@ -108,8 +108,6 @@ async def records_until_closed(phone: Phone, begun: asyncio.Event) -> None:
     try:
         async with phone.records(rate=MIC_RATE, at=0.0) as hears:
             begun.set()
-            while True:
-                await hears(noise)
-                await asyncio.sleep(0.1)
+            await heard_in_real_time(hears, noise, rate=MIC_RATE, clock=SystemClock())
     except websockets.ConnectionClosed:
         return

@@ -3,4 +3,4 @@ set -euo pipefail
 cd "$(dirname "$0")/.." || exit 1
 source scripts/shared_shell/entry.sh
 match_lock_files
-uv run --locked python scripts/behind_commands/design_sheet.py "$@"
+uv run --locked python scripts/design_sheet.py "$@"

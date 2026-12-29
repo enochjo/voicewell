@@ -8,6 +8,7 @@ from pathlib import PurePath
 import grimp
 
 from lint.files import TOP
+from lint.folders import used_further_in
 from lint.rules import is_test
 
 _SHARED = "voicewell.shared"
@@ -21,6 +22,8 @@ def misplaced(python: Mapping[PurePath, str]) -> Iterator[str]:
     outside = {path: body for path, body in python.items() if path.parts[0] != "src" and not is_test(path)}
     yield from _past_a_front_door_from_outside(outside, inner=graph.modules - interfaces)
     yield from _shared_with_nobody(graph, outside)
+    for module, folder in used_further_in(graph):
+        yield f"{_place(module)}:1: folders: Only {folder} uses this. Move it in there"
 
 
 def _interfaces(graph: grimp.ImportGraph) -> set[str]:

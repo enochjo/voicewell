@@ -1,5 +1,5 @@
 import sys
-from collections.abc import Iterator, Sequence
+from collections.abc import Iterator, Mapping, Sequence
 from pathlib import PurePath
 
 from lint.between_files import (
@@ -9,13 +9,16 @@ from lint.between_files import (
     lines_kept_twice,
     same_names_in_a_folder,
 )
+from lint.claims import hollow
 from lint.database_waits import waits
 from lint.decision_records import misdirections
 from lint.files import TOP, is_generated, is_shell, listed
+from lint.folders import misfiled
 from lint.import_graph import misplaced
 from lint.one_place import kept_twice
+from lint.ports import stood_in_for_twice
 from lint.python_shapes import misshapes
-from lint.rules import comments_below_the_top, is_test, refusals
+from lint.rules import comments_below_the_top, is_test, refusals, stands_in
 from lint.waiting import decides_and_waits
 
 
@@ -43,6 +46,27 @@ def _breaches() -> Iterator[str]:
     yield from decides_and_waits(python)
     yield from misdirections(_read(guides), every)
     yield from misplaced(python)
+    yield from misfiled(every)
+    yield from stood_in_for_twice(
+        {path: body for path, body in python.items() if not is_test(path) or path.name == "fake.py"}
+    )
+    yield from hollow(_tests(written), shown=_shown(written))
+
+
+def _tests(written: Mapping[PurePath, str]) -> dict[PurePath, str]:
+    ends = (".py", ".ts")
+    return {
+        path: body for path, body in written.items() if is_test(path) and path.suffix in ends and path.name != "fake.py"
+    }
+
+
+def _shown(written: Mapping[PurePath, str]) -> dict[PurePath, str]:
+    ends = {".py", ".ts", ".tsx"}
+    return {
+        path: body
+        for path, body in written.items()
+        if path.suffix in ends and path.name != "adapter.py" and (path.is_relative_to(PAGE) or not stands_in(path))
+    }
 
 
 def _read(paths: Sequence[PurePath]) -> dict[PurePath, str]:

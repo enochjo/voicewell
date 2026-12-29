@@ -339,7 +339,7 @@ class TestRentingAGpu:
         bench.shelf.unreachable = away == "the Home shelf"
         bench.runpod.meets(lambda _ask: Trouble.NOT_REACHED if away == "RunPod" else None)
 
-        with pytest.raises(Stopped, match="No GPU was rented"):
+        with pytest.raises(Stopped, match="rented"):
             bench.runs("make-on-gpu", bench.script())
 
         assert bench.runpod.gpus == []

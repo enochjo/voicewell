@@ -462,7 +462,7 @@ async def test_made_up_sign_ins_have_google_asked_for_its_keys_once_a_minute_at_
 
     async def asked_once_all_are_refused() -> int:
         answers = await asyncio.gather(*(Page(v).ask(asks.SIGN_IN, sign_in) for sign_in in made_up))
-        assert all(isinstance(answer, asks.SignedOut) for answer in answers)
+        assert [type(answer) for answer in answers] == [asks.SignedOut] * 5
         return suppliers.google_asked
 
     asked = [await asked_once_all_are_refused(), await asked_once_all_are_refused()]
