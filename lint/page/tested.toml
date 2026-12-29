@@ -1,4 +1,22 @@
 [[refused]]
+name = "an empty text for none"
+in = "core"
+says = "records.blank"
+body = '''
+interface Told { readonly why: string }
+export const planted = ({ why }: Told): string | null => (why === "" ? null : why);
+'''
+
+[[refused]]
+name = "an empty text passed over"
+in = "core"
+says = "records.blank"
+body = '''
+interface Told { readonly why: string }
+export const planted = (told: Told): string => told.why || "none";
+'''
+
+[[refused]]
 name = "a move no Place makes"
 in = "core"
 says = "TS2322"

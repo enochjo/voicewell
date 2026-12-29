@@ -5,6 +5,10 @@ from typing import override
 
 _READS_A_PLAY = "it reads all that a play holds, to tell whether two plays stand alike, and changes nothing"
 _READS_A_FIELD = "each record says which fields it has, and this reads one of those"
+_READ_BY_OLDER_PAGES = (
+    "a Phone page opened before a deploy refuses a Bubble whose caption is missing, and its reader would see no words "
+    "at all until the caption came"
+)
 _SHAPE = "voicewell.test_session.played_orders.shape"
 _ACCEPTED: Mapping[tuple[str, str], str] = {
     ("back-doors", f"{_SHAPE}: __closure__"): _READS_A_PLAY,
@@ -13,6 +17,8 @@ _ACCEPTED: Mapping[tuple[str, str], str] = {
     ("back-doors", "voicewell.session.writer.adapter: getattr(answered, language.lower())"): _READS_A_FIELD,
     ("back-doors", "voicewell.shared.settings: getattr(settings, field.name)"): _READS_A_FIELD,
     ("back-doors", "voicewell.shared.wire: getattr(value, name)"): _READS_A_FIELD,
+    ("blanks", "voicewell.session.captions: bubble.caption"): _READ_BY_OLDER_PAGES,
+    ("blanks", "voicewell.session.captions: to.caption"): _READ_BY_OLDER_PAGES,
     ("states", "voicewell.front_desk.sessions.life.SettingUp"): (
         "its GPU may be missing from RunPod's list however far it has got, so every pair of the two can happen, and a "
         "record of each would rule nothing out"

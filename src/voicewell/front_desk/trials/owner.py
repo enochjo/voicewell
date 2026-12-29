@@ -21,7 +21,7 @@ class Owner:
                 return
             match self._random.choice(("gift", "cap", "end", "look")):
                 case "gift":
-                    if (host := self._random.choice(self._hosts.every)).sign_in:
+                    if (host := self._random.choice(self._hosts.every)).is_signed_in:
                         self._hosts.gift(host, self._random.choice((5, 50, 500)))
                 case "cap":
                     self._voicewell.owner_runs("cap", str(self._random.randint(1, 5)))

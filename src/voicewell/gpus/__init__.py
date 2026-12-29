@@ -95,12 +95,12 @@ class Gpus:
         refused: str | None = None
         for card in sorted(allowed, key=lambda card: card.dollars_per_hour):
             if (why := why_not(card)) is not None:
-                refused = refused or why
+                refused = why if refused is None else refused
                 continue
             rental = await self._rental_on(card, job)
             if rental is not None:
                 return rental
-        return NoGpu(refused or "No GPU is free right now.")
+        return NoGpu("No GPU is free right now." if refused is None else refused)
 
     async def _rental_on(self, card: Card, job: GpuJob) -> RentedGpu | NoGpu | None:
         now = self._clock.now()

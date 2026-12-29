@@ -11,7 +11,7 @@ const SAME_LINE = 4;
 
 interface Standing {
   readonly element: HTMLElement;
-  readonly typed: string;
+  readonly typed: string | null;
 }
 
 export interface Crossing {
@@ -79,7 +79,7 @@ function crosses({ gone, come }: Crossing, places: Places, { line, said, slides 
       GOES.plays(ghost, [{ opacity: 1 }, { opacity: 0 }], 1).addEventListener("finish", () => ghost.remove());
     }
   }
-  for (const { element } of come.filter(({ typed }) => typed !== "")) {
+  for (const { element } of come.filter(({ typed }) => typed !== null)) {
     slides.slideFrom(element, left, SLIDES);
     COMES.plays(element, CLEARS_FIRST, 1);
   }

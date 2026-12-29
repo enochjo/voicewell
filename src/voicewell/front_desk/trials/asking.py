@@ -17,13 +17,22 @@ _LONG_BEFORE = datetime.min.replace(tzinfo=UTC)
 class Host:
     def __init__(self, person: GoogleAccount) -> None:
         self.person = person
-        self.sign_in = ""
+        self._sign_in: str | None = None
         self.given = 0
         self.payments: list[str] = []
         self.money_came_at = _LONG_BEFORE
 
+    @property
+    def is_signed_in(self) -> bool:
+        return self._sign_in is not None
+
+    @property
+    def sign_in(self) -> str:
+        assert self._sign_in is not None, "a Host asks nothing before signing in"
+        return self._sign_in
+
     def signs_in(self, sign_in: str) -> None:
-        self.sign_in = sign_in
+        self._sign_in = sign_in
 
     def gets(self, cents: int, *, at: datetime) -> None:
         self.given += cents

@@ -141,7 +141,10 @@ function typedOn(from: readonly Drawn[], letters: number): readonly Drawn[] {
   });
 }
 
-const standing = ({ word, element, letters }: Drawn) => ({ element, typed: word.says.slice(0, letters) });
+const standing = ({ word, element, letters }: Drawn) => ({
+  element,
+  typed: letters === 0 ? null : word.says.slice(0, letters),
+});
 
 function crossings(one: readonly Drawn[], other: readonly Drawn[]): readonly Crossing[] {
   const come = newIn(other, one);

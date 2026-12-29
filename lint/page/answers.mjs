@@ -2,6 +2,7 @@ import { SyntaxKind } from "typescript/unstable/ast";
 import {
   isArrayLiteralExpression,
   isBinaryExpression,
+  isBindingElement,
   isCallExpression,
   isCaseClause,
   isDefaultClause,
@@ -11,6 +12,7 @@ import {
   isInterfaceDeclaration,
   isNewExpression,
   isPrefixUnaryExpression,
+  isPropertyAccessExpression,
   isRegularExpressionLiteral,
   isSpreadElement,
   isSwitchStatement,
@@ -230,7 +232,48 @@ const isAStateRecord = (node) =>
   (isTypeLiteralNode(node) && around(node, isFunction) === undefined) ||
   (isTypeReferenceNode(node) && /Record$/.test(node.typeName.text ?? ""));
 
+const BLANK_FROM_THE_SESSION = {
+  "core/conversation.ts caption": "a session started before a deploy still sends no caption as an empty one",
+};
+
+const fieldRead = (node, page) => {
+  if (isPropertyAccessExpression(node)) {
+    return { of: page.typeOf(node.expression), name: node.name.text };
+  }
+  const declared = isIdentifier(node) ? page.declarationOf(node) : undefined;
+  return declared !== undefined && isBindingElement(declared) && isIdentifier(declared.name)
+    ? { of: page.typeOf(declared.parent), name: (declared.propertyName ?? declared.name).text }
+    : { of: undefined, name: "" };
+};
+
+const isOurText = (node, page) => {
+  const { of, name } = fieldRead(bare(node), page);
+  return (
+    of !== undefined &&
+    page.isOurField(of, name) &&
+    page.partsOf(page.typeOf(bare(node))).every((part) => (part.flags & TypeFlags.StringLike) !== 0) &&
+    !Object.hasOwn(BLANK_FROM_THE_SESSION, `${page.path} ${name}`)
+  );
+};
+
+const isNoText = (node) => isWords(bare(node)) && bare(node).text === "";
+
 export const answers = [
+  {
+    id: "records.blank",
+    says: "This field says there is none by being empty, and no type reminds a reader. Give it null",
+    finds: (node, page) => {
+      if (!isBinaryExpression(node)) {
+        return false;
+      }
+      const { left, right, operatorToken } = node;
+      return (
+        (operatorToken.kind === SyntaxKind.BarBarToken && isOurText(left, page)) ||
+        (EQUALS.has(operatorToken.kind) &&
+          ((isNoText(right) && isOurText(left, page)) || (isNoText(left) && isOurText(right, page))))
+      );
+    },
+  },
   {
     id: "kinds.default",
     everywhere: true,

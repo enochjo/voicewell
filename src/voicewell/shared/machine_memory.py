@@ -92,7 +92,7 @@ def _takes_the_checkout(live: Sequence[_Held]) -> bool:
 
 def _wait_to_hold(entry: Path, clock: MachineClock) -> None:
     with waiting(clock.machine_seconds) as waits_for:
-        while kept_by := _hold_unless_kept(entry):
+        while (kept_by := _hold_unless_kept(entry)) is not None:
             waits_for(f"the machine's memory, {kept_by}")
             time.sleep(_MEMORY_FREES_SECONDS)
 

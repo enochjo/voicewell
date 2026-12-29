@@ -274,7 +274,7 @@ def _room_for(picture: Path) -> str:
 async def _run(*command: str) -> bytes:
     running = await asyncio.create_subprocess_exec(*command, stdin=DEVNULL, stdout=PIPE, stderr=PIPE)
     printed, complained = await running.communicate()
-    if running.returncode:
+    if running.returncode is not None and running.returncode != 0:
         said = f"{' '.join(command)} failed: {(printed + complained).decode()[-2000:]}"
         raise _CommandFailed(said, running.returncode)
     return printed

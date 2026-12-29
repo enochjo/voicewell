@@ -151,6 +151,11 @@ export class Page {
     return this.#checker.getPropertyOfType(type, name) !== undefined;
   }
 
+  isOurField(type, name) {
+    const [declared] = this.#checker.getPropertyOfType(type, name)?.declarations ?? [];
+    return declared?.path.includes("/phone_page/") === true;
+  }
+
   argumentsOf(type) {
     return type.isTypeReference() ? this.#checker.getTypeArguments(type) : [];
   }

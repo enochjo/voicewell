@@ -45,7 +45,7 @@ class Hosts:
         host.gets(cents, at=self._clock.now())
 
     async def spends_the_evening(self, host: Host) -> None:
-        while not host.sign_in:
+        while not host.is_signed_in:
             google_id_token = self._voicewell.google.signed(host.person)
             shown = await self._asking.insisted(asks.SIGN_IN, asks.SignIn(google_id_token))
             if isinstance(shown, asks.AccountShown):
@@ -169,7 +169,7 @@ class Hosts:
         if isinstance(on, SessionOver | StartFailed) and isinstance(joined, asks.BecameAMember):
             self._story.fault("a Guest told a session was over became a Member of its Group")
         if isinstance(joined, asks.BecameAMember) and self._luck.happens(chance=0.5):
-            signed_in = [each for each in self.every if each.sign_in]
+            signed_in = [each for each in self.every if each.is_signed_in]
             await asyncio.gather(*(self._removes_someone(each, joined.group.id) for each in signed_in))
         await self._asking.insisted(asks.END_OR_CANCEL, asks.EndOrCancel(HostKey(guest_key)))
 

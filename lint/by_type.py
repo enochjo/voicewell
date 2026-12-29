@@ -2,6 +2,7 @@ import sys
 from collections.abc import Iterator, Sequence
 
 from lint.back_doors import back_doors
+from lint.blanks import blanks_for_nothing
 from lint.breach import Breach, unless_accepted
 from lint.catch_all import catch_alls, kinds_told_apart_by_ifs
 from lint.deciders import deciders_that_reach_out
@@ -26,6 +27,7 @@ def breaches_by_type(files: Sequence[TypedFile]) -> Iterator[Breach]:
     yield from back_doors(files)
     yield from sql_breaches(files)
     yield from flags_handed_over(files)
+    yield from blanks_for_nothing(files)
 
 
 def _said() -> Iterator[str]:

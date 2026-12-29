@@ -73,7 +73,7 @@ def what_stands(kept: KeptVoice | None, change: VoiceChange, *, was_forgotten: b
         case KeepVoice(voice, version):
             if kept is not None and (voice == kept.voice or version != kept.version):
                 return kept
-            return KeptVoice(voice, (version or 0) + 1)
+            return KeptVoice(voice, 1 if version is None else version + 1)
         case ForgetVoice(_, version):
             if kept is not None and version not in (None, kept.version):
                 return kept

@@ -18,11 +18,16 @@ from voicewell.shared.wire import read_exactly
 
 class Screen:
     def __init__(self) -> None:
-        self.audio_key = ""
+        self._audio_key: str | None = None
         self.said_by: dict[TurnId, VoiceNumber | None] = {}
         self.names: dict[VoiceNumber, str] = {}
         self.ended = False
         self._bubbles: dict[TurnId, Bubble] = {}
+
+    @property
+    def audio_key(self) -> str:
+        assert self._audio_key is not None, "no session has let this Phone in"
+        return self._audio_key
 
     @property
     def bubbles(self) -> tuple[Bubble, ...]:
@@ -31,10 +36,12 @@ class Screen:
     def follow(self, text: str) -> ToPhone:
         message = read_exactly(text, ToPhone)
         assert message is not None, f"a Phone page can't read {text}"
-        assert self.audio_key or isinstance(message, LetIn), f"the session told a Phone {text} before letting it in"
+        assert self._audio_key is not None or isinstance(message, LetIn), (
+            f"the session told a Phone {text} before letting it in"
+        )
         match message:
             case LetIn(audio_key):
-                self.audio_key = audio_key
+                self._audio_key = audio_key
             case Bubble() as bubble:
                 self._bubbles[bubble.id] = bubble
             case BubbleGone(bubble_id):

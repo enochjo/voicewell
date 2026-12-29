@@ -170,7 +170,7 @@ def _after_renting(stage: Renting, happened: Happened, now: datetime) -> Renting
             cost = SessionCost(gpu.card, gpu.dollars_per_hour, gpu.rented_at, ready_at=None, haiku=None)
             return SettingUp(cost, now, got_to="running" if gpu.state is GpuState.RUNNING else "rented")
         case NotRented(why):
-            return Over(now, why or DID_NOT_START, cost=None, gpu_until=now)
+            return Over(now, DID_NOT_START if why is None else why, cost=None, gpu_until=now)
         case NeverBegun(why):
             return Gone(now, why, cost=None, gpu_until=now)
         case EndedByHand():

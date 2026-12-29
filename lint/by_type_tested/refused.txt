@@ -393,3 +393,25 @@ class Box:
         self._cap = 1
     def takes_after(self, other: "Box") -> None:
         other._cap = 2
+
+=== blanks: an empty text that stands for none
+from dataclasses import dataclass
+@dataclass(frozen=True)
+class Note:
+    text: str
+def go(note: Note) -> str:
+    return "nothing" if note.text == "" else note.text
+
+=== blanks: an empty text passed over
+from dataclasses import dataclass
+@dataclass(frozen=True)
+class Letter:
+    text: str
+def go(letter: Letter) -> str:
+    return letter.text or "nothing"
+
+=== blanks: a zero taken for missing
+def go(cents: int | None) -> int:
+    if not cents:
+        return 5
+    return cents

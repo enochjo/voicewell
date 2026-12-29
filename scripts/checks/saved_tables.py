@@ -73,7 +73,7 @@ def _held_against_the_live_ones() -> Mapping[str, str] | str:
             closing(sqlite3.connect(new_disk / _LIVE_NAME)) as new,
             closing(sqlite3.connect(live_disk / _LIVE_NAME)) as live,
         ):
-            breaches = [breach for table in saved if (breach := _breach_in(table, new, live=live))]
+            breaches = [breach for table in saved if (breach := _breach_in(table, new, live=live)) is not None]
             unlisted = {table: made for table, made in _tables_in(new).items() if table not in saved}
     return "\n".join(breaches) or unlisted
 

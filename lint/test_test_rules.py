@@ -6,6 +6,7 @@ import pytest
 
 from lint.claims import hollow
 from lint.folders import misfiled, used_further_in
+from lint.glossary import misnamed
 from lint.ports import stood_in_for_twice
 
 _APP: Mapping[PurePath, str] = {PurePath("src/voicewell/desk/a.py"): 'SAYS = "Your Credits have run out."'}
@@ -39,6 +40,7 @@ def _test(body: str) -> str:
         _test("try:\n        pass\n    except ValueError:\n        assert True"),
         _test("assert found == 'your Credits: Your Credits have run out.'"),
         _test("assert 'Credits have run out' in found"),
+        _test("assert found == cents * 2"),
         _test("time.sleep(1)\n    assert found"),
         "import asyncio as a\nasync def test_it_pays_the_bill():\n    await a.sleep(1)\n    assert True",
         "from time import sleep\ndef test_it_pays_the_bill():\n    assert True",
@@ -123,3 +125,22 @@ def test_a_module_that_only_one_folder_uses_moves_into_it() -> None:
     assert list(used_further_in(graph)) == [("bank.money", "bank.till")]
     graph.add_import(importer="bank.notes", imported="bank.money")
     assert list(used_further_in(graph)) == []
+
+
+_AVOIDS = (
+    "**Host**:\nWho pays.\n_Avoid_: Owner (the owner runs it), Host mark\n\n**Tab**:\nWhat it costs.\n_Avoid_: Bill\n"
+)
+
+
+@pytest.mark.parametrize(
+    ("body", "said"),
+    [
+        ("host_mark = 1", ["a.py:1: words: Say Host, not host mark, as GLOSSARY.md does"]),
+        ("class HostMark: ...", ["a.py:1: words: Say Host, not host mark, as GLOSSARY.md does"]),
+        ("the_owner = 1", []),
+        ("marks_a_host = 1", []),
+    ],
+)
+def test_a_word_the_glossary_avoids_is_refused_however_it_is_joined(body: str, said: Sequence[str]) -> None:
+    found = misnamed({PurePath("a.py"): body}, glossary=_AVOIDS)
+    assert [each for each in found if each.startswith("a.py")] == said

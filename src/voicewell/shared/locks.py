@@ -52,7 +52,7 @@ def waiting(now: Callable[[], float]) -> Generator[Callable[[str], None], None, 
         yield waits_for
     finally:
         log = os.environ.get("VOICEWELL_WAITS")
-        if said and log:
+        if said and log is not None:
             waited = now() - since
             with Path(log).open("a", encoding="utf-8") as waits:
                 waits.write(f"{waited:.2f}\tthis run waited {waited:.0f} s for {said}\n")

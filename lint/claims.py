@@ -16,6 +16,7 @@ _SAME = "claims: This checks the app's own words, so a better word breaks it. Ch
 _MAY_BE_EMPTY = "claims: This passes when there is nothing to check. Compare the whole list with the one expected"
 _MAY_NOT_RUN = "claims: Every check here is in a loop or branch that may never run. Check outside it too"
 _WAITS = "claims: This guesses how long something takes. Wait for the thing itself, or step the clock's fake"
+_WORKED_OUT = "claims: This works its answer out, as the code does. Write the answer by hand"
 _NOT_A_SENTENCE = "claims: This name doesn't say what is promised. Name the test as a short sentence"
 
 _REAL_CLOCKS = frozenset({"asyncio", "time", "SystemClock()"})
@@ -72,20 +73,38 @@ def _hollow_in_python(tree: ast.Module) -> Iterator[tuple[int, str]]:
     sure_here, real = _sure_names(tree.body, set()), {*_REAL_CLOCKS, *_names_of_real_clocks(tree)}
     for node in ast.walk(tree):
         match node:
-            case ast.FunctionDef(name=name) | ast.AsyncFunctionDef(name=name):
-                sure = _sure_names([each for each in ast.walk(node) if isinstance(each, ast.stmt)], sure_here)
-                yield from ((line, _MAY_BE_EMPTY) for line in _pass_when_empty(node, sure))
-                if name.startswith("test_"):
-                    if len(name.split("_")) <= _FEWEST_WORDS:
-                        yield node.lineno, _NOT_A_SENTENCE
-                    if not _surely_checks(node.body, sure):
-                        yield node.lineno, _MAY_NOT_RUN
+            case ast.FunctionDef() | ast.AsyncFunctionDef():
+                yield from _hollow_in_a_function(node, sure_here)
+            case ast.Assert(test=ast.Compare(ops=[ast.Eq()], left=one, comparators=[other])) if any(
+                map(_is_worked_out, (one, other))
+            ):
+                yield node.lineno, _WORKED_OUT
             case ast.Attribute(value=clock, attr="sleep") if ast.unparse(clock) in real:
                 yield node.lineno, _WAITS
             case ast.ImportFrom(module="asyncio" | "time", names=names) if any(each.name == "sleep" for each in names):
                 yield node.lineno, _WAITS
             case _:
                 pass
+
+
+def _hollow_in_a_function(function: _Test, sure_here: Collection[str]) -> Iterator[tuple[int, str]]:
+    sure = _sure_names([each for each in ast.walk(function) if isinstance(each, ast.stmt)], sure_here)
+    yield from ((line, _MAY_BE_EMPTY) for line in _pass_when_empty(function, sure))
+    if function.name.startswith("test_"):
+        if len(function.name.split("_")) <= _FEWEST_WORDS:
+            yield function.lineno, _NOT_A_SENTENCE
+        if not _surely_checks(function.body, sure):
+            yield function.lineno, _MAY_NOT_RUN
+
+
+def _is_worked_out(answer: ast.expr) -> bool:
+    match answer:
+        case ast.BinOp(left=ast.List() | ast.Tuple(), op=ast.Mult()) | ast.BinOp(op=ast.BitOr() | ast.BitAnd()):
+            return False
+        case ast.BinOp():
+            return any(isinstance(each, ast.Name) for each in ast.walk(answer))
+        case _:
+            return False
 
 
 def _names_of_real_clocks(tree: ast.Module) -> Iterator[str]:

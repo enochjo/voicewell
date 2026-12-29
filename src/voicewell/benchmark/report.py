@@ -100,7 +100,8 @@ def _worst(rooms: Sequence[Read]) -> Iterable[str]:
         yield f"\n{room}, read in {_name(reading.read_in)}. {reading.why}"
         yield f"  said by {reading.spoken.person}: {reading.spoken.text}"
         for line in reading.lines:
-            yield f"  saw under {line.credited_to or 'nobody known'}: {line.caption.text}"
+            under = "nobody known" if line.credited_to is None else line.credited_to
+            yield f"  saw under {under}: {line.caption.text}"
             yield f"  understood: {line.understood}"
         if not reading.lines:
             yield "  saw nothing of it"

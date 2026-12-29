@@ -101,7 +101,7 @@ def _picked(names: Sequence[str]) -> dict[str, _Picked]:
             within = path
             picks[path] = _WholeFile()
             continue
-        tests = _one_files_tests(name, _tests_in([within] if within else files), within=within, files=files)
+        tests = _one_files_tests(name, _tests_in(files if within is None else [within]), within=within, files=files)
         picks[tests[0].file] = _SomeTests((*_tests_picked(picks.get(tests[0].file)), *tests))
     return picks
 
@@ -114,7 +114,7 @@ def _one_files_tests(part: str, tests: Sequence[_Test], *, within: str | None, f
     sought = part.removeprefix("test_").replace("_", " ").lower()
     matching = [test for test in tests if sought in test.name.replace("_", " ").lower()]
     holding = list(dict.fromkeys(test.file for test in matching))
-    if not matching and within:
+    if not matching and within is not None:
         its = "\n".join(f"  {test.name}" for test in tests)
         raise _Refused(f'No test in {within} has "{part}" in its name. Its tests are:\n{its}')
     if not matching:

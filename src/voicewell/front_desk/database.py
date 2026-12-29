@@ -82,7 +82,7 @@ class Database:
                 self._copy_if_changed(since=copied),
                 if_it_fails="Couldn't copy the Front desk's database to the Home shelf; it is tried again",
             )
-            copied = now or copied
+            copied = copied if now is None else now
             await self._clock.sleep(_COPIED_EVERY.total_seconds())
 
     async def _copy_if_changed(self, *, since: int | None) -> int:

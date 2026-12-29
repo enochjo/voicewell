@@ -14,6 +14,7 @@ from lint.database_waits import waits
 from lint.decision_records import misdirections
 from lint.files import TOP, is_generated, is_shell, listed
 from lint.folders import misfiled
+from lint.glossary import GLOSSARY, misnamed
 from lint.import_graph import misplaced
 from lint.one_place import kept_twice
 from lint.ports import stood_in_for_twice
@@ -35,6 +36,7 @@ def _breaches() -> Iterator[str]:
     for path, body in written.items():
         yield from refusals(path, body)
     yield from addresses_kept_twice(written)
+    yield from misnamed(written, glossary=written[GLOSSARY])
     for path in filter(is_generated, every):
         yield from comments_below_the_top(path, (TOP / path).read_text())
     yield from clashes(page)

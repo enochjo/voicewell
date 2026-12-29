@@ -59,7 +59,7 @@ export function NamingCard({
           ref={card}
         >
           <h2 id={title}>Who is this?</h2>
-          {said === "" ? null : <p className="naming-said">{`“${said}”`}</p>}
+          <p className="naming-said">{`“${said}”`}</p>
           <NameField field={field} label="Their name" name={name} />
           <button
             type="button"

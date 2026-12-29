@@ -143,7 +143,8 @@ class _Rental:
         try:
             rental = await self._renting.gpus.rent(self._job(), why_not)
             if isinstance(rental, NoGpu):
-                raise Stopped(rental.why or "RunPod didn't say whether it rented a GPU. Try again in a while.")
+                unsaid = "RunPod didn't say whether it rented a GPU. Try again in a while."
+                raise Stopped(unsaid if rental.why is None else rental.why)
             minutes = (self._ends_at - rental.rented_at) // timedelta(minutes=1)
             print(
                 f"Rented {self._name}, an {rental.card} at ${rental.dollars_per_hour:.2f} an hour, for {minutes} "

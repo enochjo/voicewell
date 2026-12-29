@@ -419,7 +419,7 @@ class TestNamingAVoice:
             await session.play_for(16)
 
             assert who_said(late) == who_said(host)
-            assert [name for name, _ in who_said(late)].count("Ann") == len(who_said(late)) - 1
+            assert [name for name, _ in who_said(late)] == ["Ann", "Voice 2", "Ann", "Ann"]
 
     @played
     async def test_only_the_remembered_people_who_talk_are_named_to_a_phone(self) -> None:
