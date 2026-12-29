@@ -206,7 +206,30 @@ function valueSet(node, page) {
 const isTimedByHand = (node, page) =>
   nameCalled(node) === "asLongAs" && page.sourceOf(bare(node.arguments[0] ?? node))?.startsWith("core/") !== true;
 
+const MOVE_TOGETHER = {
+  "--motion-slide": "the page darkens for as long as the Menu slides",
+  "--motion-take-over": "whatever takes another's place does so as fast, wherever it is",
+  "--motion-word-comes": "a line is written plainly once its last word has come",
+  "--motion-word-goes": "typing begins once the word before it has gone",
+};
+
+const tokenMovedBy = (node) =>
+  isWords(node) && node.text.startsWith("--motion-") && !Object.hasOwn(MOVE_TOGETHER, node.text) ? node.text : null;
+
+const moved = (page) => page.noted("motions", () => new Map());
+
 export const byCode = [
+  {
+    id: "looks.one-motion",
+    says: "Another part moves by this token too, so a change for one moves the other. Name one for this motion in look/tokens.css. If the two must always move together, name it in MOVE_TOGETHER of lint/page/by_code.mjs, with why",
+    notes: (node, page) => {
+      const token = tokenMovedBy(node);
+      if (token !== null) {
+        moved(page).set(token, new Set([...(moved(page).get(token) ?? []), page.path]));
+      }
+    },
+    finds: (node, page) => (moved(page).get(tokenMovedBy(node))?.size ?? 0) > 1,
+  },
   {
     id: "looks.by-code",
     says: "How a thing looks is the style sheets' to say. Give it a class, drawn from what core/ shows. If it can only be measured as the page stands, set it in a file LOOKS_SET of lint/page/by_code.mjs names, with why",

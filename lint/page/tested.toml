@@ -4086,6 +4086,15 @@ test("the Start says that nothing was reached", async () => {
 });
 '''
 
+[[refused]]
+name = "another part's motion"
+in = "session"
+says = "looks.one-motion"
+body = '''
+import { timed } from "../look/motion";
+export const PLANTED = timed("--motion-unroll", "--ease-gently");
+'''
+
 [[let_be]]
 name = "a change within one kind"
 in = "core"
