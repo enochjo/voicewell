@@ -1,5 +1,5 @@
-import type { AccountId, GuestKey, HostKey, Ready, StartStage, YourSession } from "../wire/front_desk_asks";
-import type { Bubble, TurnId, VoiceNumber } from "../wire/session_messages";
+import type { AccountId, GuestKey, HostKey, PageKey, Ready, StartStage, YourSession } from "../wire/front_desk_asks";
+import type { AudioKey, Bubble, TurnId, VoiceNumber } from "../wire/session_messages";
 import { type Beginning, begun, type Into, machine, type StateOf } from "./machine";
 import { type Membership, membershipOffered } from "./offer";
 import { type ReceiptPart, receiptPreparing } from "./receipt";
@@ -25,7 +25,7 @@ export type LeadsPlaceTo<Kind extends Place["kind"]> = PlaceOf<Into<PlaceLeadsTo
 export type Copying = "copied" | "failed" | null;
 
 interface OfSession {
-  readonly key: string;
+  readonly key: PageKey;
   readonly session: YourSession;
   readonly speaks: string | null;
   readonly invited: Invited | null;
@@ -35,7 +35,7 @@ interface OfSession {
 interface InSession extends OfSession {
   readonly kind: "in_session";
   readonly address: string;
-  readonly audioKey: string;
+  readonly audioKey: AudioKey;
   readonly here: number;
   readonly conversation: ConversationPart;
   readonly menu: MenuPart;
@@ -121,7 +121,7 @@ export interface MenuPart {
 
 interface Ended {
   readonly kind: "session_ended";
-  readonly key: string;
+  readonly key: PageKey;
   readonly speaks: string | null;
   readonly was: Hosted | Visited | Unseen;
 }

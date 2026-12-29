@@ -19,6 +19,7 @@ import {
   followAsHost,
   groupOf,
   guestRecording,
+  HOSTS_KEY,
   hostRecording,
   hostStarting,
   hostStartingUp,
@@ -202,7 +203,7 @@ describe("Why a session couldn't start", () => {
     const refused = startAnswered(hostStarting().page, { kind: "not_a_member" });
     const after = pageAfter(refused.page, answered(seeAccount, samsAccount({ groups: [bookClub] }))).page;
 
-    expect(refused.effects).toEqual([asking(seeAccount), forgetting("host-key-1")]);
+    expect(refused.effects).toEqual([asking(seeAccount), forgetting(HOSTS_KEY)]);
     expect(startShown(after)).toMatchObject({
       group: { name: "Book club" },
       problem: expect.stringContaining("Member"),
@@ -356,7 +357,7 @@ describe("The Front desk out of reach", () => {
   });
 
   test("an ask that gets no answer, or one that can't be read, is made again 2 seconds later", () => {
-    const { page } = opened(FRONT_DESK, ["en-GB"], { signIn: SAMS_SIGN_IN, key: "host-key-1" });
+    const { page } = opened(FRONT_DESK, ["en-GB"], { signIn: SAMS_SIGN_IN, key: HOSTS_KEY });
 
     for (const text of [null, "<html>Bad Gateway</html>"]) {
       expect(pageAfter(page, { ...answered(seeAccount, null), text }).effects).toEqual([asking(seeAccount, 2)]);

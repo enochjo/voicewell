@@ -1,5 +1,5 @@
-import { asks, type HostKey } from "../wire/front_desk_asks";
-import { isOne, type OneIn, type OneOf, read } from "../wire/read";
+import { asks, type HostKey, type PageKey, type SignInMark } from "../wire/front_desk_asks";
+import { type OneIn, type OneOf, read } from "../wire/read";
 
 export type AskName = keyof typeof asks;
 
@@ -52,10 +52,20 @@ export function isAskedOf<Name extends AskName>(
 
 export function hostKeyIn(key: string): HostKey {
   const asked = { kind: "end_or_cancel", host_key: key };
-  if (!isOne(asked, asks.end_or_cancel.asked)) {
+  if (!asks.end_or_cancel.asked.is(asked)) {
     throw new Error("The Front desk doesn't take this as a Host key");
   }
   return asked.host_key;
+}
+
+export function pageKeyIn(key: unknown): PageKey | null {
+  const asked = { kind: "follow_start", key };
+  return asks.follow_start.asked.is(asked) ? asked.key : null;
+}
+
+export function signInMarkIn(mark: unknown): SignInMark | null {
+  const asked = { kind: "sign_out", sign_in: mark };
+  return asks.sign_out.asked.is(asked) ? asked.sign_in : null;
 }
 
 export const ASKED_AGAIN_AFTER_SECONDS = 2;

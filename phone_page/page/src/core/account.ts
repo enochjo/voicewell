@@ -1,4 +1,4 @@
-import type { AccountShown, Group, SignedOut, VoiceInGroup, Whose } from "../wire/front_desk_asks";
+import type { AccountShown, Group, SignedOut, SignInMark, VoiceInGroup, Whose } from "../wire/front_desk_asks";
 import { type AnswerTo, type AskEffect, type Asked, type AskName, asking, UNREACHED } from "./front_desk";
 import type { AccountHappening } from "./happening";
 import { type PageHeld, pageIn } from "./held";
@@ -184,7 +184,7 @@ export const askedAgain: SignInHandler<readonly []> = mayComeLateWhile({
   },
 });
 
-export function askingAccount(mark: string | null): AskEffect {
+export function askingAccount(mark: SignInMark | null): AskEffect {
   return asking({ kind: "see_account", sign_in: mark });
 }
 

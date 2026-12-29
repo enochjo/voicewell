@@ -15,8 +15,10 @@ import {
   FRONT_DESK,
   followAsGuest,
   followAsHost,
+  GUESTS_KEY,
   GUESTS_SESSION,
   guestsWayIn,
+  HOSTS_KEY,
   HOSTS_SESSION,
   hostJoining,
   hostRecording,
@@ -98,7 +100,7 @@ describe("Cancelling a start", () => {
   });
 
   test("a Host's page opened again in a live session offers no Cancel, which would end it for everyone", () => {
-    const reopened = samsPage(["en-GB"], { key: "host-key-1" });
+    const reopened = samsPage(["en-GB"], { key: HOSTS_KEY });
     const live = progressed(reopened, hostsWayIn).page;
     const waited = progressed(
       progressed(reopened, settingUpFor("setting_up", { expected: 180, elapsed: 50 }), 50).page,
@@ -208,7 +210,7 @@ describe("An early Guest", () => {
   test("who tapped Start session for a Group already starting one waits at once, and can't cancel it", () => {
     const joined = startAnswered(hostStarting().page, GUESTS_SESSION);
 
-    expect(joined.effects).toContainEqual(keeping({ key: "guest-key-1" }));
+    expect(joined.effects).toContainEqual(keeping({ key: GUESTS_KEY }));
     expect(startUpShown(joined.page, 0)).toMatchObject({ kind: "filling", cancellable: false });
   });
 

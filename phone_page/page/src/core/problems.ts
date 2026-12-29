@@ -1,4 +1,4 @@
-import type { Happening } from "./happening";
+import type { Reported } from "./happening";
 import { menuOf } from "./menu";
 import type { PlaceOf } from "./place";
 import type { WhyOff } from "./recorder";
@@ -6,7 +6,7 @@ import type { WhyOff } from "./recorder";
 export interface ProblemShown {
   readonly kind: "credits" | "mic";
   readonly line: string;
-  readonly button: { readonly label: string; readonly tapped: Happening | null };
+  readonly button: { readonly label: string; readonly tapped: Reported | null };
 }
 
 const MIC_OFF = "Your mic is off, so nobody can read what you say.";

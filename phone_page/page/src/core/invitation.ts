@@ -1,4 +1,5 @@
-import type { GuestKey } from "../wire/front_desk_asks";
+import type { GuestKey, PageKey } from "../wire/front_desk_asks";
+import { pageKeyIn } from "./front_desk";
 import type { InvitationHappening } from "./happening";
 import { type PageHeld, pageIn } from "./held";
 import type { Copying, Place } from "./place";
@@ -42,8 +43,8 @@ function copyingShown(copying: Copying, effects: readonly Effect[]): AtPlaces<re
 
 const GUEST_KEY = "key";
 
-export function invitedBy(pageAddress: string): string | null {
-  return new URLSearchParams(new URL(pageAddress).hash.slice(1)).get(GUEST_KEY);
+export function invitedBy(pageAddress: string): PageKey | null {
+  return pageKeyIn(new URLSearchParams(new URL(pageAddress).hash.slice(1)).get(GUEST_KEY));
 }
 
 interface InviteShown {

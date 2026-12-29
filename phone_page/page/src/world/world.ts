@@ -1,5 +1,5 @@
 import { ANSWERED_WITHIN_SECONDS, type AskEffect } from "../core/front_desk";
-import type { Happened } from "../core/happening";
+import type { Hears } from "../core/happening";
 import { type KeepEffect, keptAfter } from "../core/kept";
 import type { Effect } from "../core/step";
 import type { PageOpening } from "../core/whole_page";
@@ -34,7 +34,7 @@ function keep(change: KeepEffect): void {
   }
 }
 
-function copy(text: string, happened: Happened): void {
+function copy(text: string, happened: Hears): void {
   navigator.clipboard.writeText(text).then(
     () => happened({ kind: "link_copied" }),
     () => happened({ kind: "link_not_copied" }),
@@ -45,7 +45,7 @@ async function sharedWithPhone(link: string): Promise<void> {
   await navigator.share({ url: link });
 }
 
-function share(link: string, happened: Happened): void {
+function share(link: string, happened: Hears): void {
   sharedWithPhone(link).catch((failure: unknown) => {
     if (!(failure instanceof DOMException && failure.name === "AbortError")) {
       happened({ kind: "link_not_shared", link });
@@ -65,7 +65,7 @@ export function hear<Kind extends keyof WindowEventMap>(
   window.addEventListener(kind, then, how);
 }
 
-function askFrontDesk({ asked, after: wait }: AskEffect, happened: Happened): void {
+function askFrontDesk({ asked, after: wait }: AskEffect, happened: Hears): void {
   const answered = (text: string | null) => happened({ kind: "front_desk_answered", asked, text, at: clock.now() });
   const made = () => {
     const givingUp = new AbortController();
@@ -107,7 +107,7 @@ function checkoutTab(): CheckoutTab {
   };
 }
 
-function carryingOut(happened: Happened): (effect: Effect) => void {
+function carryingOut(happened: Hears): (effect: Effect) => void {
   const connections = phoneConnections(happened);
   const checkout = checkoutTab();
   return (effect) => {
@@ -159,7 +159,7 @@ function carryingOut(happened: Happened): (effect: Effect) => void {
   };
 }
 
-export function worldOf(happened: Happened): World {
+export function worldOf(happened: Hears): World {
   return {
     opening: {
       address: window.location.href,

@@ -1,6 +1,6 @@
 import { Fragment, useRef } from "react";
 import { type AccountPanelShown, accountShown, type ChosenVoiceShown, latestReceiptShown } from "../core/account";
-import type { Happening } from "../core/happening";
+import type { Reported } from "../core/happening";
 import type { PageHeld } from "../core/held";
 import type { ReceiptShown } from "../core/receipt";
 import type { OpenShown } from "../core/start";
@@ -189,12 +189,12 @@ function Deletion({
   );
 }
 
-export function creditsRow(page: PageHeld, tapped: Happening): readonly RowShown<"credits">[] {
+export function creditsRow(page: PageHeld, tapped: Reported): readonly RowShown<"credits">[] {
   const account = accountShown(page);
   return account === null ? [] : [creditsRowOf(account, tapped)];
 }
 
-function creditsRowOf(account: AccountPanelShown, tapped: Happening): RowShown<"credits"> {
+function creditsRowOf(account: AccountPanelShown, tapped: Reported): RowShown<"credits"> {
   return {
     name: "credits",
     icon: <CreditsIcon />,

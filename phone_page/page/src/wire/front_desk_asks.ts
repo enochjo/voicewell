@@ -5,12 +5,12 @@ import { type Named, oneOf, type Records } from "./read";
 
 export interface SeeAccount {
   readonly kind: "see_account";
-  readonly sign_in: string | null;
+  readonly sign_in: SignInMark | null;
 }
 
 export interface AccountShown {
   readonly kind: "account_shown";
-  readonly sign_in: string;
+  readonly sign_in: SignInMark;
   readonly groups: readonly Group[];
   readonly members: readonly Member[];
   readonly voices: readonly VoiceInGroup[];
@@ -93,12 +93,12 @@ export interface SignIn {
 
 export interface SignOut {
   readonly kind: "sign_out";
-  readonly sign_in: string;
+  readonly sign_in: SignInMark;
 }
 
 export interface MakeGroup {
   readonly kind: "make_group";
-  readonly sign_in: string;
+  readonly sign_in: SignInMark;
   readonly name: string;
 }
 
@@ -109,7 +109,7 @@ export interface GroupMade {
 
 export interface BecomeAMember {
   readonly kind: "become_a_member";
-  readonly sign_in: string;
+  readonly sign_in: SignInMark;
   readonly guest_key: GuestKey;
 }
 
@@ -127,7 +127,7 @@ export interface MembershipRefused {
 
 export interface SayWhoseVoice {
   readonly kind: "say_whose_voice";
-  readonly sign_in: string;
+  readonly sign_in: SignInMark;
   readonly group: GroupId;
   readonly voice: VoiceId;
   readonly mine: boolean;
@@ -135,14 +135,14 @@ export interface SayWhoseVoice {
 
 export interface DeleteVoice {
   readonly kind: "delete_voice";
-  readonly sign_in: string;
+  readonly sign_in: SignInMark;
   readonly group: GroupId;
   readonly voice: VoiceId;
 }
 
 export interface RemoveMember {
   readonly kind: "remove_member";
-  readonly sign_in: string;
+  readonly sign_in: SignInMark;
   readonly group: GroupId;
   readonly account: AccountId;
   readonly group_may_go: boolean;
@@ -150,7 +150,7 @@ export interface RemoveMember {
 
 export interface Buy {
   readonly kind: "buy";
-  readonly sign_in: string;
+  readonly sign_in: SignInMark;
   readonly offer: number;
 }
 
@@ -161,7 +161,7 @@ export interface CheckoutOpened {
 
 export interface Refund {
   readonly kind: "refund";
-  readonly sign_in: string;
+  readonly sign_in: SignInMark;
 }
 
 export interface EndSessionFirst {
@@ -170,12 +170,12 @@ export interface EndSessionFirst {
 
 export interface DeleteAccount {
   readonly kind: "delete_account";
-  readonly sign_in: string;
+  readonly sign_in: SignInMark;
 }
 
 export interface StartSession {
   readonly kind: "start_session";
-  readonly sign_in: string;
+  readonly sign_in: SignInMark;
   readonly group: GroupId;
   readonly host_key: HostKey;
 }
@@ -199,7 +199,7 @@ export interface NotAMember {
 
 export interface FollowStart {
   readonly kind: "follow_start";
-  readonly key: string;
+  readonly key: PageKey;
 }
 
 export interface OnItsWay {
@@ -246,7 +246,11 @@ export interface NoReceiptYet {
   readonly kind: "no_receipt_yet";
 }
 
-const records: Records = {
+export type SignInMark = Named<string, "SignInMark">;
+
+export type PageKey = HostKey | GuestKey;
+
+export const records = {
   see_account: {"sign_in": {"orNone": "text"}},
   account_shown: {"sign_in": "text", "groups": {"list": {"records": ["group"]}}, "members": {"list": {"records": ["member"]}}, "voices": {"list": {"records": ["voice_in_group"]}}, "credits": "text", "refundable": {"orNone": "text"}, "refunded": {"orNone": "text"}, "receipts": {"list": {"records": ["receipt"]}}, "buy_offers": {"list": {"records": ["buy_offer"]}}, "buy_terms": "text"},
   group: {"id": "whole_number", "name": "text"},
@@ -283,7 +287,7 @@ const records: Records = {
   billing_stopped: {},
   see_receipt: {"host_key": "text"},
   no_receipt_yet: {},
-};
+} as const satisfies Records;
 
 export const asks = {
   "see_account": {

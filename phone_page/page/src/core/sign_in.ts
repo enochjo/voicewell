@@ -1,11 +1,11 @@
-import type { AccountShown, Group, VoiceInGroup } from "../wire/front_desk_asks";
+import type { AccountShown, Group, SignInMark, VoiceInGroup } from "../wire/front_desk_asks";
 import { type Beginning, begun, type Into, machine, type StateOf } from "./machine";
 import { nothingAsked, type RowAsk } from "./row_ask";
 
 type SigningIn =
   | {
       readonly kind: "checking";
-      readonly mark: string | null;
+      readonly mark: SignInMark | null;
       readonly group: Group | null;
       readonly silent: boolean;
     }
@@ -38,7 +38,7 @@ export type LeadsSignInTo<Kind extends SignInState["kind"]> = SignInAt<Into<Sign
 
 const { begins, goes } = machine<SigningIn, SignInLeadsTo, "checking">();
 
-export function openedChecking(mark: string | null, group: Group | null): Beginning<SignInAt<"checking">> {
+export function openedChecking(mark: SignInMark | null, group: Group | null): Beginning<SignInAt<"checking">> {
   return begins({ kind: "checking", mark, group, silent: false });
 }
 

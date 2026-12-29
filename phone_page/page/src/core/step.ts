@@ -1,7 +1,7 @@
 import type { ByKind } from "../wire/read";
 import { type Arrived, AUDIO_PATH, type FromPhone, type TappedToRecord, TEXT_PATH } from "../wire/session_messages";
 import type { AnswerTo, AskEffect, AskName, Replied } from "./front_desk";
-import type { Connection, Happening } from "./happening";
+import type { Connection, Due } from "./happening";
 import type { KeepEffect } from "./kept";
 import { type LeadsOf, type State, standing } from "./machine";
 import type { Place, PlaceLeadsTo } from "./place";
@@ -94,7 +94,7 @@ const stepped = <Each>({ to, effects }: StepTo<Each>): Stepped<Each> => ({ to, e
 
 export type Effect =
   | AskEffect
-  | { readonly kind: "later"; readonly seconds: number; readonly happening: Happening }
+  | { readonly kind: "later"; readonly seconds: number; readonly happening: Due }
   | KeepEffect
   | { readonly kind: "leave_invite" }
   | { readonly kind: "open_checkout"; readonly address: string }

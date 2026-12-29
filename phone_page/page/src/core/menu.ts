@@ -1,5 +1,5 @@
 import { namingShown, namingShut } from "./conversation";
-import type { Happening, MenuHappening } from "./happening";
+import type { MenuHappening, Reported } from "./happening";
 import { type PageHeld, pageIn } from "./held";
 import { nameOf } from "./languages";
 import { micWanted, whereSoundGoes } from "./mic";
@@ -28,7 +28,7 @@ export const menuHandlers: Handlers<MenuHappening> = {
 
 export interface MenuRowShown {
   readonly name: MenuRow;
-  readonly tapped: Happening;
+  readonly tapped: Reported;
 }
 
 export interface MenuShown {

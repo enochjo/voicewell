@@ -1,4 +1,4 @@
-import type { AccountShown, SignedOut } from "../wire/front_desk_asks";
+import type { AccountShown, SignedOut, SignInMark } from "../wire/front_desk_asks";
 import { accountAnswers, accountHandlers, accountTold, askingAccount, type SignInAnswers } from "./account";
 import {
   type Answered,
@@ -53,7 +53,7 @@ function askingToSignIn(idToken: string): Effect {
   return asking({ kind: "sign_in", google_id_token: idToken });
 }
 
-function markOn(asked: Asked): string | null {
+function markOn(asked: Asked): SignInMark | null {
   switch (asked.kind) {
     case "see_account":
     case "sign_out":
@@ -75,7 +75,7 @@ function markOn(asked: Asked): string | null {
   }
 }
 
-function markHeld(signIn: SignInState): string | null {
+function markHeld(signIn: SignInState): SignInMark | null {
   switch (signIn.kind) {
     case "checking":
       return signIn.mark;

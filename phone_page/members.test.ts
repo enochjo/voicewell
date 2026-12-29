@@ -165,7 +165,7 @@ describe("Becoming a member", () => {
   const signedInWithGoogle = (page: PageHeld) =>
     [
       { kind: "google_signed_in", idToken: "id-token-2" } as const,
-      answered({ kind: "sign_in", google_id_token: "id-token-2" }, samsAccount({ sign_in: "sign-in-mark-2" })),
+      answered({ kind: "sign_in", google_id_token: "id-token-2" }, samsAccount({ sign_in: join.sign_in })),
     ].reduce((at, happening) => pageAfter(at, happening).page, page);
   const signedIn = (page: PageHeld) => signedInWithGoogle(pageAfter(page, answered(seeNobodys, signedOut)).page);
   const became = { kind: "became_a_member", group: bookClub } as const;

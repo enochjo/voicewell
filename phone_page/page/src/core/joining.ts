@@ -1,4 +1,4 @@
-import type { OnItsWay, Ready, SessionOver, StartFailed, StartStage } from "../wire/front_desk_asks";
+import type { OnItsWay, PageKey, Ready, SessionOver, StartFailed, StartStage } from "../wire/front_desk_asks";
 import type { LetIn } from "../wire/session_messages";
 import { nothingSaid } from "./conversation";
 import { ENDED_LINE, lettingGoOf } from "./ending";
@@ -49,7 +49,8 @@ import {
 
 export const joiningHandlers: Handlers<JoiningHappening> = {
   start_tapped: onlyHappensAt({
-    start: (place, { key, at }, signIn) => {
+    start: (place, { key: made, at }, signIn) => {
+      const key = hostKeyIn(made);
       const { group, sign_in } = standing(signIn, "signed_in");
       if (group === null) {
         throw new Error("The person tapped Start session with no Group to start it for");
@@ -59,7 +60,7 @@ export const joiningHandlers: Handlers<JoiningHappening> = {
         to: startingUp(place, { speaks, key, session: "start_tap", pace: paceAtFirst(at) }),
         effects: [
           keeping({ key, lastStart: { group, speaks } }),
-          asking({ kind: "start_session", sign_in, group: group.id, host_key: hostKeyIn(key) }),
+          asking({ kind: "start_session", sign_in, group: group.id, host_key: key }),
         ],
       };
     },
@@ -163,12 +164,12 @@ function cancelled(place: PlaceOf<"starting_up" | "joining">): StepTo<PlaceOf<"s
   return cancelling(place, hostKeyIn(place.key));
 }
 
-const waitingFor = (key: string, after: number): readonly Effect[] => [
+const waitingFor = (key: PageKey, after: number): readonly Effect[] => [
   following(key, after),
   { kind: "later", seconds: after + SILENT_AFTER_SECONDS, happening: { kind: "still_unanswered" } },
 ];
 
-function following(key: string, after: number): AskEffect {
+function following(key: PageKey, after: number): AskEffect {
   return askingLater({ kind: "follow_start", key }, after);
 }
 
