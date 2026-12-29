@@ -73,10 +73,10 @@ async def read(played: Played, haiku: Anthropic) -> Read:
 
 
 async def _read_in(haiku: Anthropic, played: Played, shown: ShownIn) -> list[Reading]:
-    spoken, language = played.spoken, LANGUAGES[shown.language].english_name
-    asking = _Asking(haiku, f"{played.room} read in {language}")
+    spoken, english_name = played.spoken, LANGUAGES[shown.language].english_name
+    asking = _Asking(haiku, f"{played.room} read in {english_name}")
     captions = dict(enumerate(shown.captions, 1))
-    retold = await _retold(asking, captions, language)
+    retold = await _retold(asking, captions, english_name)
     judged = await _judged(asking, spoken, captions, retold=retold)
     holding = {
         turn: [number for number in captions if number in judged[turn].lines and _is_beside(said, captions[number])]
@@ -107,13 +107,13 @@ async def _read_in(haiku: Anthropic, played: Played, shown: ShownIn) -> list[Rea
     ]
 
 
-async def _retold(asking: "_Asking", captions: Mapping[int, Caption], language: str) -> dict[int, _Retold]:
+async def _retold(asking: "_Asking", captions: Mapping[int, Caption], english_name: str) -> dict[int, _Retold]:
     screen = "\n".join(f"{number}. Voice {each.voice}: {each.text}" for number, each in captions.items())
     return await asking.about_each(
         captions,
         ToFillIn(
             _EachLine,
-            instructions=_FRESH_READER.format(language=language),
+            instructions=_FRESH_READER.format(language=english_name),
             given=f"Your phone showed:\n{screen}",
             most_tokens=_MOST_TOKENS,
             thinks=False,

@@ -1,6 +1,7 @@
 from voicewell.session.listener.fake import Said, sound_at
 from voicewell.test_session.playing import (
     EVERY_PHONE,
+    KOREAN,
     a_guest,
     a_session,
     naming,
@@ -23,7 +24,7 @@ class TestTellingVoicesApart:
     @played
     async def test_two_voices_that_prove_to_sound_alike_become_one_on_every_phone(self) -> None:
         async with a_session(BOBS_COLD_CLEARS) as session:
-            host, guest = await the_host(session), await a_guest(session, "kor_Hang")
+            host, guest = await the_host(session), await a_guest(session, KOREAN)
             await host.tap(sound_at(BOBS_COLD_CLEARS, "host"))
             await session.play_for(10.5)
 
@@ -95,7 +96,7 @@ class TestTellingVoicesApart:
             Said("Bob", 8.0, "but I would like to sit by the window", EVERY_PHONE),
         ]
         async with a_session(script) as session:
-            host, guest = await the_host(session), await a_guest(session, "kor_Hang")
+            host, guest = await the_host(session), await a_guest(session, KOREAN)
             await host.tap(sound_at(script, "host"))
             await session.play_for(7.5)
 

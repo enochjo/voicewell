@@ -2,6 +2,7 @@ from dataclasses import dataclass
 from typing import Literal
 
 from voicewell.session.ids import TurnId
+from voicewell.shared.languages import Language
 
 type How = Literal[
     "confirms the words",
@@ -32,7 +33,7 @@ class JudgingOf:
 class TranslationOf:
     turn: TurnId
     words: str
-    into: str
+    into: Language
 
 
 @dataclass(frozen=True)
@@ -107,7 +108,7 @@ class Leaves:
 @dataclass(frozen=True)
 class Chooses:
     phone: str
-    language: str
+    language: Language
 
 
 @dataclass(frozen=True)

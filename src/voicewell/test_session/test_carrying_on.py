@@ -10,6 +10,8 @@ from voicewell.shared.clock.fake import SteppedClock
 from voicewell.shared.languages import SPEAKABLE, may_be_heard
 from voicewell.test_session.playing import (
     EVERY_PHONE,
+    KHMER,
+    KOREAN,
     a_guest,
     a_session,
     played,
@@ -27,9 +29,9 @@ class TestCarryingOnAfterAPause:
             Said("Ann", 3.7, "in the hall tomorrow at nine", EVERY_PHONE),
         ]
         async with a_session(script) as session:
-            guest, third = await a_guest(session, "kor_Hang"), await a_guest(session, "khm_Khmr", name="third")
+            guest, third = await a_guest(session, KOREAN), await a_guest(session, KHMER, name="third")
             host = await the_host_hearing(session, script, seconds=5.5)
-            late = await a_guest(session, "kor_Hang", name="late")
+            late = await a_guest(session, KOREAN, name="late")
 
             assert shown(host) == ["we will meet in the hall …"]
             assert shown(guest) == shown(late) == ["[kor_Hang] WE WILL MEET in the hall …"]
@@ -66,7 +68,7 @@ class TestCarryingOnAfterAPause:
             Said("Ann", 3.7, "about that mistake", EVERY_PHONE),
         ]
         async with a_session(script) as session:
-            host = await the_host_hearing(session, script, seconds=3.4, reads="kor_Hang")
+            host = await the_host_hearing(session, script, seconds=3.4, reads=KOREAN)
 
             assert shown(host) == ["아이 앰 쏘리"]
 
@@ -81,9 +83,9 @@ class TestCarryingOnAfterAPause:
             Said("Ann", 1.0, "we will meet", EVERY_PHONE),
             Said("Ann", 3.7, "in the hall tomorrow at nine", EVERY_PHONE),
         ]
-        slow = functools.partial(FakeWriter, delay=0.3, delay_in={"kor_Hang": 1.5})
+        slow = functools.partial(FakeWriter, delay=0.3, delay_in={KOREAN: 1.5})
         async with a_session(script, writer=slow) as session:
-            host = await the_host_hearing(session, script, seconds=5.5, reads="kor_Hang")
+            host = await the_host_hearing(session, script, seconds=5.5, reads=KOREAN)
 
             assert shown(host) == ["[kor_Hang] WE WILL MEET in the hall …"]
 
@@ -118,7 +120,7 @@ class TestCarryingOnAfterAPause:
             return isinstance(request, ToTranslate) and not request.said.words.endswith("...")
 
         async with a_session(script, writer=functools.partial(FakeWriter, delay=0.3, fails=fails)) as session:
-            host = await the_host_hearing(session, script, seconds=3.4, reads="kor_Hang")
+            host = await the_host_hearing(session, script, seconds=3.4, reads=KOREAN)
 
             assert shown(host) == ["(not captioned)"]
 
@@ -134,13 +136,13 @@ class TestCarryingOnAfterAPause:
         ]
         async with a_session(script) as session:
             host, guest = await the_host(session), await a_guest(session)
-            await a_guest(session, "kor_Hang", name="third")
+            await a_guest(session, KOREAN, name="third")
             await host.tap(sound_at(script, "host"))
             await session.play_for(4.0)
 
             assert shown(guest) == ["we will meet"]
 
-            await guest.choose("kor_Hang")
+            await guest.choose(KOREAN)
             await session.play_for(0.1)
 
             assert shown(guest) == ["[kor_Hang] WE WILL MEET …"]
@@ -156,7 +158,7 @@ class TestCarryingOnAfterAPause:
             Said("Ann", 3.7, "in the hall tomorrow at nine", EVERY_PHONE),
         ]
         async with a_session(script) as session:
-            guest = await a_guest(session, "kor_Hang")
+            guest = await a_guest(session, KOREAN)
             host = await the_host_hearing(session, script, seconds=5.5)
             await host.say(EndSession())
 

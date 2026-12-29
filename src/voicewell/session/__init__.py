@@ -27,6 +27,7 @@ from voicewell.shared.desk_link import (
     VoiceId,
     keep_calling_in,
 )
+from voicewell.shared.languages import Language
 from voicewell.shared.tasks import Failed, Work, every_one_done, first_done, started, tried
 
 __all__ = ["TURNS_BEFORE", "Outside", "Session"]
@@ -144,7 +145,7 @@ class _Asked:
         heard: Heard,
         readings: Sequence[str],
         *,
-        language: str,
+        language: Language,
         then: Callable[[Sequence[HeardAs] | Failed], None],
     ) -> None:
         self.captioning.start(self._answered(lambda: heard.judged(readings, language=language), then))

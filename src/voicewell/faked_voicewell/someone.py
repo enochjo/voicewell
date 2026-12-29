@@ -13,6 +13,7 @@ from voicewell.front_desk.website.asks import Ask, Record
 from voicewell.played_phone import Phone, arrives, over_the_web
 from voicewell.shared.clock import Clock
 from voicewell.shared.desk_link import GuestKey, HostKey, PageKey
+from voicewell.shared.languages import Language
 from voicewell.shared.wire import Unreadable, read_exactly, written
 
 PHONE_COOKIE = "phone"
@@ -61,7 +62,7 @@ class Someone:
         assert isinstance(joined, asks.BecameAMember)
 
     @asynccontextmanager
-    async def joins(self, key: PageKey, *, language: str) -> AsyncGenerator[Phone, None]:
+    async def joins(self, key: PageKey, *, language: Language) -> AsyncGenerator[Phone, None]:
         while isinstance(on := await self._asks(asks.FOLLOW_START, asks.FollowStart(key)), OnItsWay):
             await self._clock.sleep(_ASKS_AGAIN_AFTER_SECONDS)
         assert isinstance(on, Ready), f"the session can't be joined: {on}"

@@ -24,6 +24,7 @@ from voicewell.session.messages import (
 )
 from voicewell.session.voices import Voices
 from voicewell.shared.desk_link import PageKey, SessionOrder
+from voicewell.shared.languages import Language
 
 __all__ = ["Phones"]
 
@@ -145,17 +146,17 @@ class Phones:
     def _ends_left_empty(self) -> Callable[[], object]:
         return self._asks.after(_ENDS_LEFT_EMPTY_SECONDS, self._session.end)
 
-    def _chose(self, phone: Phone, language: str) -> None:
+    def _chose(self, phone: Phone, language: Language) -> None:
         before, had_chosen = self._read_here(), self._captions.language_of(phone) is not None
         self._captions.read_by(phone, language)
         self.bring_up_to_date()
         self._tell_if_languages_changed(phone, "changed" if had_chosen else "joined", language, before=before)
 
-    def _read_here(self) -> AbstractSet[str]:
+    def _read_here(self) -> AbstractSet[Language]:
         return {language for phone in self._here if (language := self._captions.language_of(phone)) is not None}
 
     def _tell_if_languages_changed(
-        self, whose: Phone, change: LanguageChange, language: str, *, before: AbstractSet[str]
+        self, whose: Phone, change: LanguageChange, language: Language, *, before: AbstractSet[Language]
     ) -> None:
         if before and before != self._read_here():
             for phone in self._here:

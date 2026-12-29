@@ -18,6 +18,8 @@ export interface LanguageChosen {
   readonly language: Language;
 }
 
+export type Language = Named<string, "Language">;
+
 export interface NameVoice {
   readonly kind: "name_voice";
   readonly bubble: TurnId;
@@ -106,8 +108,6 @@ export interface HostsCredits {
 export interface SessionEnded {
   readonly kind: "session_ended";
 }
-
-export type Language = Named<string, "Language">;
 
 export const records = {
   let_in: {"audio_key": "text"},

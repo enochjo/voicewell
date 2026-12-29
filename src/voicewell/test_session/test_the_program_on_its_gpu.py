@@ -26,7 +26,7 @@ from voicewell.shared.desk_link.fake import FakeFrontDesk
 from voicewell.shared.serving import listens, port_of, serving
 from voicewell.shared.wire import written
 from voicewell.test_session.played_table import an_order
-from voicewell.test_session.playing import played
+from voicewell.test_session.playing import ENGLISH, played
 
 
 class TestTheProgramOnItsGpu:
@@ -44,8 +44,8 @@ class TestTheProgramOnItsGpu:
             await is_refused(address, path=AUDIO_PATH, first=tapped)
 
             async with (
-                arrives(connect, key=order.host_key, language="eng_Latn") as host,
-                arrives(connect, key=order.guest_key, language="eng_Latn") as guest,
+                arrives(connect, key=order.host_key, language=ENGLISH) as host,
+                arrives(connect, key=order.guest_key, language=ENGLISH) as guest,
                 asyncio.TaskGroup() as talking,
             ):
                 begun = asyncio.Event()

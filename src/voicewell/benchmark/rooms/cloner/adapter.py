@@ -14,7 +14,7 @@ from huggingface_hub import hf_hub_download, snapshot_download
 from omnivoice import OmniVoice
 
 from voicewell.benchmark import RATE, Stopped
-from voicewell.shared.languages import LANGUAGES
+from voicewell.shared.languages import LANGUAGES, Language
 from voicewell.shared.voiceprints import RATE as HEARD_RATE
 from voicewell.shared.voiceprints import VoiceprintModel
 
@@ -66,7 +66,7 @@ class OmniVoiceCloner:
         voiceprint: list[float] = self._voiceprint(self._recordings[recording].sound).tolist()
         return voiceprint
 
-    def says(self, text: str, *, language: str, like: str) -> npt.NDArray[np.float32]:
+    def says(self, text: str, *, language: Language, like: str) -> npt.NDArray[np.float32]:
         person = self._recordings[like]
         seconds_a_letter = len(person.sound) / HEARD_RATE / _letters(person.words)
         for _ in range(_TRIES):

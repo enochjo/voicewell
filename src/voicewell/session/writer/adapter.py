@@ -4,7 +4,7 @@ from dataclasses import dataclass, make_dataclass
 from voicewell.session.writer import Said, ToRead, ToTranslate
 from voicewell.shared.anthropic import Anthropic, HaikuFailed, ToFillIn
 from voicewell.shared.desk_link import HaikuUse
-from voicewell.shared.languages import LANGUAGES
+from voicewell.shared.languages import LANGUAGES, Language
 
 _MOST_TOKENS = 1024
 _READ = """\
@@ -36,7 +36,7 @@ class _Read:
     readings: tuple[str, ...]
 
 
-_TRANSLATED: Mapping[str, type[object]] = {
+_TRANSLATED: Mapping[Language, type[object]] = {
     code: make_dataclass("_Translated", dict.fromkeys(("english", language.english_name.lower()), str).items())
     for code, language in LANGUAGES.items()
 }

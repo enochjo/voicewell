@@ -4,7 +4,7 @@ from typing import Literal
 
 from voicewell.session.ids import AudioKey, TurnId, VoiceNumber
 from voicewell.shared.desk_link import PageKey
-from voicewell.shared.languages import READABLE
+from voicewell.shared.languages import READABLE, Language
 from voicewell.shared.wire import Unreadable, read_exactly
 
 TEXT_PATH = "/phone"
@@ -20,7 +20,7 @@ class Arrived:
 
 @dataclass(frozen=True)
 class LanguageChosen:
-    language: str
+    language: Language
 
 
 @dataclass(frozen=True)
@@ -109,7 +109,7 @@ type LanguageChange = Literal["joined", "left", "changed"]
 @dataclass(frozen=True)
 class LanguagesChanged:
     change: LanguageChange
-    language: str
+    language: Language
     yours: bool
 
 

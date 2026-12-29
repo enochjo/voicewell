@@ -11,13 +11,14 @@ from voicewell.faked_voicewell.served import GIFT, ServedVoicewell, Shown, email
 from voicewell.front_desk.groups import Group
 from voicewell.gpus import Card
 from voicewell.shared.desk_link import GuestKey
+from voicewell.shared.languages import Language
 from voicewell.shared.money import dollars_of
 
 _PICTURES = Path("phone_page/pictures")
 ANN = "ann"
 GROUP = "Book club"
-KOREAN = "kor_Hang"
-_ENGLISH = "eng_Latn"
+KOREAN = Language("kor_Hang")
+_ENGLISH = Language("eng_Latn")
 _SAID = (
     ("Ann", "Good morning everyone, shall we start?"),
     ("Bob", "Yes, I think we are all here."),

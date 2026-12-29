@@ -25,6 +25,7 @@ from voicewell.session.turn_life import (
 )
 from voicewell.session.voices import Voices
 from voicewell.session.writer import Said, ToRead
+from voicewell.shared.languages import Language
 from voicewell.shared.tasks import Failed
 
 __all__ = ["TURNS_BEFORE", "Turns"]
@@ -83,7 +84,7 @@ class Turns:
         self._tell(turn)
 
     def _pauses(self, what: SettledTurn) -> None:
-        fits: dict[str, float] = {}
+        fits: dict[Language, float] = {}
         for each in _fittest_first(what.heard.hearings):
             fits.setdefault(each.language, each.fit)
         language = self._likeliest_language(what.id, fits)
@@ -107,8 +108,8 @@ class Turns:
             if_late=partial(self._happens, what.id, ReadLate(sentence)),
         )
 
-    def _likeliest_language(self, turn: TurnId, fits: Mapping[str, float]) -> str:
-        habits, voice = Counter[str](), self._voices.who_said(turn)
+    def _likeliest_language(self, turn: TurnId, fits: Mapping[Language, float]) -> Language:
+        habits, voice = Counter[Language](), self._voices.who_said(turn)
         for other, sentence in self._sentences():
             if other != turn and self._voices.who_said(other) == voice:
                 best = max(sentence.fits.values())

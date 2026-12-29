@@ -5,7 +5,17 @@ from voicewell.session.messages import HostsCredits
 from voicewell.shared.desk_link import Orders
 from voicewell.shared.desk_link.fake import FakeFrontDesk
 from voicewell.test_session.played_table import Table
-from voicewell.test_session.playing import EVERY_PHONE, a_guest, a_session, played, shown, the_host, told
+from voicewell.test_session.playing import (
+    ENGLISH,
+    EVERY_PHONE,
+    KOREAN,
+    a_guest,
+    a_session,
+    played,
+    shown,
+    the_host,
+    told,
+)
 
 FOUR_TURNS_READ_AND_THREE_TRANSLATED_TOKENS = 4200
 
@@ -39,11 +49,11 @@ class TestGettingBackIn:
         async with a_session(script) as session:
             await a_reader_of_korean_leaves(session, script)
             await session.play_for(4)
-            passing = await a_guest(session, "kor_Hang", name="third")
+            passing = await a_guest(session, KOREAN, name="third")
             await session.play_for(3)
-            await passing.choose("eng_Latn")
+            await passing.choose(ENGLISH)
             await session.play_for(19)
-            back = await a_guest(session, "kor_Hang", name="guest again")
+            back = await a_guest(session, KOREAN, name="guest again")
 
             assert shown(back) == ["[kor_Hang] GOOD MORNING EVERYONE.", "[kor_Hang] SHALL WE BEGIN."]
 
@@ -59,7 +69,7 @@ class TestGettingBackIn:
         async with a_session(script, front_desk=front_desk) as session:
             await a_reader_of_korean_leaves(session, script)
             await session.play_for(86)
-            back = await a_guest(session, "kor_Hang", name="guest again")
+            back = await a_guest(session, KOREAN, name="guest again")
 
             assert shown(back) == ["[kor_Hang] GOOD MORNING EVERYONE.", "[kor_Hang] WE BEGIN."]
 
@@ -79,14 +89,14 @@ class TestGettingBackIn:
         async with a_session(script) as session:
             await a_reader_of_korean_leaves(session, script)
             await session.play_for(75)
-            back = await a_guest(session, "kor_Hang", name="guest again")
+            back = await a_guest(session, KOREAN, name="guest again")
             await session.play_for(2)
 
             assert shown(back) == ["[kor_Hang] WE WILL ALL MEET IN THE HALL TOMORROW AT NINE"]
 
 
 async def a_reader_of_korean_leaves(session: Table, script: Sequence[Said]) -> None:
-    host, guest = await the_host(session), await a_guest(session, "kor_Hang")
+    host, guest = await the_host(session), await a_guest(session, KOREAN)
     await host.tap(sound_at(script, "host"))
     await session.play_for(4)
     await guest.leave()

@@ -19,7 +19,7 @@ from voicewell.session.listener import (
     Stretch,
     as_heard,
 )
-from voicewell.shared.languages import SPEAKABLE, may_be_heard
+from voicewell.shared.languages import SPEAKABLE, Language, may_be_heard
 
 _WORD_SECONDS = 0.5
 _INTO_A_WORD_SECONDS = 0.125
@@ -203,16 +203,16 @@ class _HeardInTheScript:
     hearings: Sequence[HeardAs]
     voiceprint: tuple[float, ...]
 
-    async def judged(self, readings: Sequence[str], *, language: str) -> Sequence[HeardAs]:
+    async def judged(self, readings: Sequence[str], *, language: Language) -> Sequence[HeardAs]:
         said = self.said if _is_in(language, words=self.said) else ""
         return [HeardAs(language, words, _fit(words, said=said)) for words in readings]
 
 
-def _language_of(words: str) -> str:
+def _language_of(words: str) -> Language:
     return next(code for code in SPEAKABLE if _is_in(code, words=words))
 
 
-def _is_in(language: str, *, words: str) -> bool:
+def _is_in(language: Language, *, words: str) -> bool:
     return any(letter.isalpha() and may_be_heard(letter, languages=(language,)) for letter in words)
 
 

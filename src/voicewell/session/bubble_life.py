@@ -1,6 +1,7 @@
 from dataclasses import dataclass
 
 from voicewell.session.messages import Bubble, is_written
+from voicewell.shared.languages import Language
 
 
 @dataclass(frozen=True)
@@ -15,13 +16,13 @@ class InTheirLanguage:
 
 @dataclass(frozen=True)
 class StillIn:
-    language: str
+    language: Language
     shown: Bubble
 
 
 @dataclass(frozen=True)
 class LeftIn:
-    language: str
+    language: Language
     shown: Bubble
 
 
@@ -35,8 +36,8 @@ class TurnChanged:
 
 @dataclass(frozen=True)
 class ReadsInstead:
-    language: str
-    before: str
+    language: Language
+    before: Language
     still_to_come: bool
 
 
@@ -142,7 +143,7 @@ def _gives_way(bubble: Bubble, *, to: Bubble) -> bool:
     return bool(to.caption) or not bubble.caption or to.progress != bubble.progress
 
 
-def language_of(bubble: BubbleRead, *, theirs: str) -> str:
+def language_of(bubble: BubbleRead, *, theirs: Language) -> Language:
     match bubble:
         case ToBeShown() | InTheirLanguage():
             return theirs

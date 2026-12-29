@@ -635,6 +635,13 @@ DoorId = NewType("DoorId", int)
 def go(door: DoorId) -> int:
     return door
 
+=== ids: a language handed on as any text
+from typing import NewType
+Language = NewType("Language", str)
+def says(words: str) -> None: ...
+def go(language: Language) -> None:
+    says(language)
+
 === outside: a supplier asked in the middle
 import httpx2
 def go() -> object:

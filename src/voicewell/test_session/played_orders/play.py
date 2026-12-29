@@ -12,6 +12,7 @@ from voicewell.session.ids import AudioKey, TurnId
 from voicewell.session.listener import HeardAs, HeardLive
 from voicewell.session.messages import CaughtUp, EndSession, FromPhoneLetIn, LanguageChosen, NameVoice, ToPhone
 from voicewell.shared.desk_link import Orders
+from voicewell.shared.languages import Language
 from voicewell.shared.wire import written
 from voicewell.test_session.played_orders.events import (
     Arrives,
@@ -33,7 +34,7 @@ from voicewell.test_session.played_orders.events import (
 from voicewell.test_session.played_orders.held_asks import Asked, HeldAsks
 from voicewell.test_session.played_table import an_order
 
-SPOKEN = "eng_Latn"
+SPOKEN = Language("eng_Latn")
 _ENOUGH_EVENTS = 100
 _LONGER_THAN_ANYONE_WAITS_SECONDS = 600.0
 _WHEN = datetime(2026, 1, 1, tzinfo=UTC)
@@ -45,7 +46,7 @@ type _Events = Iterator[tuple[Event, Callable[[], None]]]
 class Cast:
     turns: int
     phones: tuple[str, ...]
-    languages: tuple[str, ...]
+    languages: tuple[Language, ...]
     names: tuple[str, ...]
 
 
@@ -54,7 +55,7 @@ class _MadeUpHeard:
     hearings: tuple[HeardAs, ...]
     voiceprint: tuple[float, ...]
 
-    async def judged(self, readings: object, *, language: str) -> tuple[HeardAs, ...]:
+    async def judged(self, readings: object, *, language: Language) -> tuple[HeardAs, ...]:
         raise AssertionError(f"what decides waited for {readings} to be judged in {language}")
 
 
@@ -62,7 +63,7 @@ class PlayedPhone:
     def __init__(self, audio_key: AudioKey) -> None:
         self.audio_key = audio_key
         self.screen = Screen()
-        self.language: str | None = None
+        self.language: Language | None = None
         self.last_told: dict[type[ToPhone], ToPhone] = {}
         self.read_as_it_caught_up: int | None = None
 
@@ -201,7 +202,7 @@ class Play:
                 yield Names(name, bubble.id, given, remember), partial(self._says, phone, naming)
         yield EndsIt(name), partial(self._says, phone, EndSession())
 
-    def _chooses(self, phone: PlayedPhone, language: str) -> None:
+    def _chooses(self, phone: PlayedPhone, language: Language) -> None:
         phone.language = language
         self._says(phone, LanguageChosen(language))
 
