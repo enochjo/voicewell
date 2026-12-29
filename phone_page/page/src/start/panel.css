@@ -2,8 +2,13 @@
 
 .panel {
   flex: 1;
-  container-type: size;
+  position: relative;
   min-height: var(--panel-least);
+}
+.panel-room {
+  position: absolute;
+  inset: 0;
+  container-type: size;
   overflow: hidden;
   border-top-left-radius: var(--panel-r);
   border-top-right-radius: var(--panel-r);
