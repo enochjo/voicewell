@@ -19,7 +19,7 @@ interface ReceiptLeadsTo {
   readonly come_late: never;
 }
 
-export type ReceiptPart = StateOf<ReceiptStands>;
+export type ReceiptPart = StateOf<ReceiptStands, ReceiptLeadsTo>;
 
 export type ReceiptAt<Kind extends ReceiptPart["kind"]> = Extract<ReceiptPart, { readonly kind: Kind }>;
 

@@ -60,7 +60,8 @@ export class Page {
   }
 
   typeOf(node) {
-    return this.#checker.getTypeAtLocation(node);
+    const isEmpty = node.kind === SyntaxKind.ArrayLiteralExpression && node.elements.length === 0;
+    return isEmpty ? undefined : this.#checker.getTypeAtLocation(node);
   }
 
   meantBy(node) {

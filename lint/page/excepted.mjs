@@ -48,7 +48,7 @@ class Table {
       if (place.includes("*") || place.endsWith("/") || (place.includes("/") && !existsSync(`${top}/${SRC}${place}`))) {
         yield `${at}exceptions.one: ${table} names ${one}, which is no file of the page. Name the one file and what in it is let be`;
       } else if (!this.#needed.has(one)) {
-        yield `${at}exceptions.unneeded: ${table} lets ${one} be, and nothing there breaks the rule. Take it out`;
+        yield `${at}exceptions.unneeded: ${table} lets ${one} be, as "${reason}". Nothing there does it now. If you took that out and its reason still holds, put it back. If not, take this out`;
       }
     }
   }

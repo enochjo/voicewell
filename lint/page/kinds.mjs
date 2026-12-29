@@ -12,8 +12,6 @@ import {
 import { TypeFlags } from "typescript/unstable/sync";
 import { around, bare, isEqualTo, isFunction, isInAType, isMember, isWords, memberOf, wordsIn } from "./reading.mjs";
 
-const MACHINERY = new Set(["core/machine.ts", "core/step.ts"]);
-
 const isAFewWords = (type, page) => type !== undefined && wordsIn(type, page).length > 1;
 
 const isAWordOfAFew = (node, page) => isAFewWords(page.typeOf(node), page);
@@ -87,7 +85,7 @@ const isTheRest = (node, page) =>
 const isAStateOrAWord = (node, page) => isAWordOfAFew(node, page) || page.isState(page.typeOf(node));
 
 function isHandedOutside(node, page) {
-  if (!isCallExpression(node) || page.isOurCall(node) || MACHINERY.has(page.path)) {
+  if (!isCallExpression(node) || page.isOurCall(node)) {
     return false;
   }
   const callee = bare(node.expression);

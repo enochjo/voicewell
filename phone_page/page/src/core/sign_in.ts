@@ -1,6 +1,6 @@
-import type { AccountShown, SignedOut, SignIn, SignInMark, VoiceInGroup } from "../wire/front_desk_asks";
+import type { AccountShown, SignedOut, SignInMark, VoiceInGroup } from "../wire/front_desk_asks";
 import { type Buying, nothingBought } from "./buying";
-import type { Effect } from "./effect";
+import type { EffectAtAnyTime, EffectOnEntering } from "./effect";
 import { type GoogleButton, googleOffered } from "./google";
 import { type GroupPicked, groupAmong, groupAtFirst, noGroup } from "./group_picked";
 import type { Kept } from "./kept";
@@ -9,14 +9,18 @@ import { awaitingAnswer, type Patience } from "./patience";
 import { type Ask, nothingAsked } from "./row_ask";
 import { noRowOpen, type RowOpen } from "./row_open";
 
+export type VoiceAsks = "say_whose_voice" | "delete_voice";
+
+export type ChosenVoice = RowOpen<VoiceInGroup, VoiceAsks>;
+
 export interface Account {
   readonly told: AccountShown;
   readonly group: GroupPicked;
-  readonly chosenVoice: RowOpen<VoiceInGroup>;
+  readonly chosenVoice: ChosenVoice;
   readonly buying: Buying;
   readonly refund: Ask<"refund">;
-  readonly deletion: Ask<"deletion">;
-  readonly newGroup: Ask<"new_group">;
+  readonly deletion: Ask<"delete_account">;
+  readonly newGroup: Ask<"make_group">;
 }
 
 type SigningIn =
@@ -35,7 +39,6 @@ type SigningIn =
     }
   | {
       readonly kind: "signing_in";
-      readonly asked: SignIn;
       readonly group: GroupPicked;
       readonly patience: Patience;
     }
@@ -49,7 +52,7 @@ export interface SignInLeadsTo {
   readonly signed_in: "signed_out" | "checking_nobody";
 }
 
-export type SignInState = StateOf<SigningIn>;
+export type SignInState = StateOf<SigningIn, SignInLeadsTo>;
 
 export type SignInAt<Kind extends SignInState["kind"]> = Extract<SignInState, { readonly kind: Kind }>;
 
@@ -57,7 +60,7 @@ const { begins, goes } = machine<SigningIn, SignInLeadsTo, "checking" | "checkin
 
 export function openedChecking(
   { signIn: mark, lastStart }: Pick<Kept, "signIn" | "lastStart">,
-  effects: readonly Effect[],
+  effects: readonly EffectOnEntering[],
 ): Beginning<SignInAt<"checking" | "checking_nobody">> {
   const parts = { group: groupAtFirst(lastStart?.group ?? null), patience: awaitingAnswer };
   return mark === null
@@ -67,7 +70,7 @@ export function openedChecking(
 
 export function checkingNobody(
   from: SignInAt<"signed_in">,
-  effects: readonly Effect[],
+  effects: readonly EffectOnEntering[],
 ): StepTo<SignInAt<"checking_nobody">> {
   return goes(from, { kind: "checking_nobody", group: noGroup(from.group), patience: awaitingAnswer }, effects);
 }
@@ -75,7 +78,7 @@ export function checkingNobody(
 export function signedOutAs(
   from: SignInState,
   told: SignedOut,
-  effects: readonly Effect[],
+  effects: readonly EffectAtAnyTime[],
 ): StepTo<SignInAt<"signed_out">> {
   switch (from.kind) {
     case "checking":
@@ -90,16 +93,15 @@ export function signedOutAs(
 
 export function signingInWith(
   from: SignInAt<"signed_out">,
-  asked: SignIn,
-  effects: readonly Effect[],
+  effects: readonly EffectOnEntering[],
 ): StepTo<SignInAt<"signing_in">> {
-  return goes(from, { kind: "signing_in", asked, group: from.group, patience: awaitingAnswer }, effects);
+  return goes(from, { kind: "signing_in", group: from.group, patience: awaitingAnswer }, effects);
 }
 
 export function signedInTo(
   from: SignInAt<"checking" | "checking_nobody" | "signing_in">,
   told: AccountShown,
-  effects: readonly Effect[],
+  effects: readonly EffectOnEntering[],
 ): StepTo<SignInAt<"signed_in">> {
   return goes(
     from,
@@ -107,11 +109,11 @@ export function signedInTo(
       kind: "signed_in",
       told,
       group: groupAmong(from.group, told),
-      chosenVoice: noRowOpen<VoiceInGroup>(),
+      chosenVoice: noRowOpen<VoiceInGroup, VoiceAsks>(),
       buying: nothingBought,
-      refund: nothingAsked("refund"),
-      deletion: nothingAsked("deletion"),
-      newGroup: nothingAsked("new_group"),
+      refund: nothingAsked<"refund">(),
+      deletion: nothingAsked<"delete_account">(),
+      newGroup: nothingAsked<"make_group">(),
     },
     effects,
   );

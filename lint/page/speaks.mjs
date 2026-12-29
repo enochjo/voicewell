@@ -79,7 +79,20 @@ function isDrawnItsOwnWay(node, page) {
   return isAWeight && !(isWords(bare(node.initializer)) && WEIGHTS.has(bare(node.initializer).text));
 }
 
+const isAlwaysOne = ({ initializer: told }, page) =>
+  told === undefined || /^(?:\{(?:true|false)\}|"(?:true|false)")$/.test(page.text(told));
+
+const saysOneState = (node, page) =>
+  isJsxAttribute(node) &&
+  /^aria-(?:busy|checked|current|disabled|expanded|pressed|selected)$/.test(page.text(node.name)) &&
+  isAlwaysOne(node, page);
+
 export const speaks = [
+  {
+    id: "parts.says-its-state",
+    says: "Whoever listens to the page hears here that this is so, or isn't, whatever is so. Give it what core/ says, as what is seen is drawn from, or take it out",
+    finds: (node, page) => saysOneState(node, page),
+  },
   {
     id: "views.rewrites",
     says: "This view cuts, joins or rewrites words that core/ gave it, so what a person reads is written in two places. Have the function of core/ that gives them give the whole sentence",

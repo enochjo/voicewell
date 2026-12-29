@@ -7,7 +7,7 @@ interface GoogleLeadsTo {
   readonly failed: "offered";
 }
 
-export type GoogleButton = StateOf<GoogleStands>;
+export type GoogleButton = StateOf<GoogleStands, GoogleLeadsTo>;
 
 type GoogleButtonAt<Kind extends GoogleButton["kind"]> = Extract<GoogleButton, { readonly kind: Kind }>;
 

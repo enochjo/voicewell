@@ -20,7 +20,7 @@ import {
   TabMicIcon,
   TabMicOffIcon,
 } from "../parts/icons";
-import { DangerButton, LanguageChoices, MainButton, Switch } from "../parts/parts";
+import { DangerButton, LanguageChoices, MainButton } from "../parts/parts";
 import { RowSays, type RowShown, Rows } from "../parts/rows";
 import { usePage } from "../world/page_given";
 import { BECOME_A_MEMBER, BecomeAMember } from "./become_a_member";
@@ -207,13 +207,18 @@ function rowOf(
       return row({
         icon: <LanguageIcon />,
         label: "My language",
-        end: speaks,
+        end: { kind: "says", says: speaks },
         opens: <LanguageChoices page={drawnFrom} />,
       });
     case "mic":
       return mic.kind === "switch"
-        ? row({ icon: <MicIcon />, label: "Mic", end: <MicSwitch on={mic.on} />, opens: null })
-        : row({ icon: <MicIcon />, label: "Mic", end: "Off", opens: <TurnOnMic asks={mic.asks} /> });
+        ? row({ icon: <MicIcon />, label: "Mic", end: { kind: "switch", on: mic.on }, opens: null })
+        : row({
+            icon: <MicIcon />,
+            label: "Mic",
+            end: { kind: "says", says: "Off" },
+            opens: <TurnOnMic asks={mic.asks} />,
+          });
     case "invite":
       return row({ icon: <InviteIcon />, label: "Invite people", end: null, opens: <InviteLink page={drawnFrom} /> });
     case "credits":
@@ -228,14 +233,6 @@ function rowOf(
         opens: <BecomeAMember page={drawnFrom} />,
       });
   }
-}
-
-function MicSwitch({ on }: { readonly on: boolean }) {
-  return (
-    <span role="img" aria-label={on ? "On" : "Off"}>
-      <Switch on={on} />
-    </span>
-  );
 }
 
 function TurnOnMic({ asks }: { readonly asks: string }) {

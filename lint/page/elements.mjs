@@ -36,7 +36,7 @@ const TOLD_BY_CODE = excepted("TOLD_BY_CODE of lint/page/elements.mjs", {
   "world/visible_height.ts": { names: ["dispatchEvent"], why: "it says that the page's visible end has moved" },
 });
 const LISTENS = excepted("LISTENS of lint/page/elements.mjs", {
-  "page.tsx": { names: ["addEventListener"], why: "the page is drawn once its styles are there" },
+  "page.tsx": { names: ["addEventListener once"], why: "the page is drawn once its styles are there" },
   "session/beside_the_tab.ts": {
     names: ["IntersectionObserver", "frames", "hear", "whenItsEndMoves", "whenMotionIsSwitched", "whenResized"],
     why: "a circle makes way for the Menu's tab as either moves",
@@ -95,6 +95,9 @@ const isToldUnlisted = (node, page) => {
 const isOfAMotion = (node, page) =>
   isMember(node.parent) && node.parent.name === node && isAMotion(page.typeOf(node.parent.expression), page);
 
+const isHeardOnce = ({ parent }, page) =>
+  isMember(parent) && /\bonce\b/.test(parent.parent.arguments?.[2] ? page.text(parent.parent.arguments[2]) : "");
+
 function heardBy(node, page) {
   if (isNewExpression(node) && WATCHES.test(page.text(node.expression))) {
     return page.text(node.expression);
@@ -105,7 +108,7 @@ function heardBy(node, page) {
   const isHeard = page.isGlobal(node)
     ? HEARD.has(node.text) && !isOfAMotion(node, page)
     : HEARD_OF_WORLD.has(page.symbolOf(node)?.name) && page.sourceOf(node)?.startsWith("world/") === true;
-  return isHeard ? page.symbolOf(node).name : null;
+  return isHeard ? `${page.symbolOf(node).name}${isHeardOnce(node, page) ? " once" : ""}` : null;
 }
 
 const isHeardUnlisted = (node, page) => {

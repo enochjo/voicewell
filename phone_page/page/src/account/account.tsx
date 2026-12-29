@@ -107,7 +107,7 @@ function receiptRow(receipt: ReceiptShown): RowShown<"receipt"> {
     icon: <ReceiptIcon />,
     label: "Latest receipt",
     danger: false,
-    end: receipt.total,
+    end: { kind: "says", says: receipt.total },
     opens: <ReceiptInShort receipt={receipt} />,
     tapped: { kind: "account_row_tapped", row: "receipt" },
   };
@@ -201,7 +201,7 @@ function creditsRowOf(account: AccountPanelShown, tapped: Reported): RowShown<"c
     icon: <CreditsIcon />,
     label: "Credits",
     danger: false,
-    end: account.credits,
+    end: { kind: "says", says: account.credits },
     opens: <BuyCredits account={account} />,
     tapped,
   };

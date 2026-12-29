@@ -1,21 +1,27 @@
 import { Fragment, type ReactNode, useRef } from "react";
 import type { Reported, Told } from "../core/happening";
 import type { MemberShown } from "../core/members";
+import type { ReceiptShown } from "../core/receipt";
 import { useChanged } from "../look/hooks/changed";
 import { useKeptUntilGone } from "../look/hooks/kept";
 import type { Timed } from "../look/hooks/looks";
 import { useSent } from "../look/hooks/sent";
 import { usePage } from "../world/page_given";
 import { FoldIcon } from "./icons";
+import { Switch } from "./parts";
 import { Under } from "./under";
 import "./rows.css";
+
+type RowEnd =
+  | { readonly kind: "says"; readonly says: string | ReceiptShown["total"] }
+  | { readonly kind: "switch"; readonly on: boolean };
 
 export interface RowShown<Name extends string | number> {
   readonly name: Name;
   readonly icon: ReactNode;
   readonly label: string | MemberShown["name"];
   readonly danger: boolean;
-  readonly end: ReactNode;
+  readonly end: RowEnd | null;
   readonly opens: ReactNode;
   readonly tapped: Reported;
 }
@@ -41,6 +47,14 @@ export function Rows<Name extends string | number>({
         </Fragment>
       ))}
     </div>
+  );
+}
+
+function SwitchNamed({ on }: { readonly on: boolean }) {
+  return (
+    <span role="img" aria-label={on ? "On" : "Off"}>
+      <Switch on={on} />
+    </span>
   );
 }
 
@@ -79,7 +93,9 @@ function Row<Name extends string | number>({
         <span className="row-label" data-strongest={label}>
           {label}
         </span>
-        {end === null ? null : <span className="row-end">{end}</span>}
+        {end === null ? null : (
+          <span className="row-end">{end.kind === "says" ? end.says : <SwitchNamed on={end.on} />}</span>
+        )}
         {opens === null ? null : (
           <span className="row-fold" ref={fold}>
             <FoldIcon />

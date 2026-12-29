@@ -1,3 +1,5 @@
+import type { AskedOnce } from "./front_desk";
+import type { OpenedByATap } from "./happening";
 import { type Beginning, changes, machine, type StateOf, type StepTo, stays } from "./machine";
 import { type Ask, nothingAsked, rowSettled } from "./row_ask";
 
@@ -5,42 +7,60 @@ interface Row<Of> {
   readonly of: Of;
 }
 
-type RowStands<Of> =
+type RowStands<Of, Name extends AskedOnce> =
   | { readonly kind: "shut" }
-  | { readonly kind: "open"; readonly row: Row<Of>; readonly ask: Ask<"row"> };
+  | { readonly kind: "open"; readonly row: Row<Of>; readonly ask: Ask<Name> };
 
 interface RowLeadsTo {
   readonly shut: "open";
   readonly open: "shut";
 }
 
-export type RowOpen<Of> = StateOf<RowStands<Of>>;
+export type RowOpen<Of extends OpenedByATap, Name extends AskedOnce = never> = StateOf<RowStands<Of, Name>, RowLeadsTo>;
 
-export type RowAt<Kind extends RowOpen<unknown>["kind"], Of> = Extract<RowOpen<Of>, { readonly kind: Kind }>;
+export type RowAt<Kind extends "shut" | "open", Of extends OpenedByATap, Name extends AskedOnce = never> = Extract<
+  RowOpen<Of, Name>,
+  { readonly kind: Kind }
+>;
 
-const rows = <Of>() => machine<RowStands<Of>, RowLeadsTo, "shut">(null);
+const rows = <Of, Name extends AskedOnce>() => machine<RowStands<Of, Name>, RowLeadsTo, "shut">(null);
 
-export const noRowOpen = <Of>(): Beginning<RowAt<"shut", Of>> => rows<Of>().begins({ kind: "shut" }, []);
+export const noRowOpen = <Of extends OpenedByATap, Name extends AskedOnce = never>(): Beginning<
+  RowAt<"shut", Of, Name>
+> => rows<Of, Name>().begins({ kind: "shut" }, []);
 
-export function rowOpened<Of>(was: RowOpen<Of>, of: Of): StepTo<RowAt<"open", Of>> {
+export function rowOpened<Of extends OpenedByATap, Name extends AskedOnce>(
+  was: RowOpen<Of, Name>,
+  of: Of,
+): StepTo<RowAt<"open", Of, Name>> {
   switch (was.kind) {
     case "shut":
-      return rows<Of>().goes(was, { kind: "open", row: { of }, ask: nothingAsked("row") }, []);
+      return rows<Of, Name>().goes(was, { kind: "open", row: { of }, ask: nothingAsked<Name>() }, []);
     case "open":
       return changes(was, { row: { of }, ask: rowSettled(was.ask) }, []);
   }
 }
 
-export function rowShut<Of>(was: RowOpen<Of>): StepTo<RowAt<"shut", Of>> {
+export function rowShut<Of extends OpenedByATap, Name extends AskedOnce>(
+  was: RowOpen<Of, Name>,
+): StepTo<RowAt<"shut", Of, Name>> {
   switch (was.kind) {
     case "open":
-      return rows<Of>().goes(was, { kind: "shut" }, []);
+      return rows<Of, Name>().goes(was, { kind: "shut" }, []);
     case "shut":
       return stays(was, []);
   }
 }
 
-export function rowAsks<Of>(was: RowOpen<Of>, moves: (ask: Ask<"row">) => StepTo<Ask<"row">>): StepTo<RowOpen<Of>> {
+export const rowTapped = <Of extends Extract<OpenedByATap, string | number>, Name extends AskedOnce>(
+  was: RowOpen<Of, Name>,
+  of: Of,
+): StepTo<RowOpen<Of, Name>> => (openIn(was) === of ? rowShut(was) : rowOpened(was, of));
+
+export function rowAsks<Of extends OpenedByATap, Name extends AskedOnce>(
+  was: RowOpen<Of, Name>,
+  moves: (ask: Ask<Name>) => StepTo<Ask<Name>>,
+): StepTo<RowOpen<Of, Name>> {
   switch (was.kind) {
     case "open":
       return changes(was, { ask: moves(was.ask) }, []);
@@ -49,10 +69,14 @@ export function rowAsks<Of>(was: RowOpen<Of>, moves: (ask: Ask<"row">) => StepTo
   }
 }
 
-export const rowStill = <Of>(was: RowAt<"open", Of>, of: Of): StepTo<RowAt<"open", Of>> =>
-  changes(was, { row: { of } }, []);
+export const rowStill = <Of extends OpenedByATap, Name extends AskedOnce>(
+  was: RowAt<"open", Of, Name>,
+  of: Of,
+): StepTo<RowAt<"open", Of, Name>> => changes(was, { row: { of } }, []);
 
-export function rowIn<Of>(row: RowOpen<Of>): RowAt<"open", Of> | null {
+export function rowIn<Of extends OpenedByATap, Name extends AskedOnce>(
+  row: RowOpen<Of, Name>,
+): RowAt<"open", Of, Name> | null {
   switch (row.kind) {
     case "open":
       return row;
@@ -60,3 +84,6 @@ export function rowIn<Of>(row: RowOpen<Of>): RowAt<"open", Of> | null {
       return null;
   }
 }
+
+export const openIn = <Of extends OpenedByATap, Name extends AskedOnce>(row: RowOpen<Of, Name>): Of | null =>
+  rowIn(row)?.row.of ?? null;

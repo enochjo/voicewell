@@ -233,12 +233,11 @@ function noteReported(node, page) {
 
 const READ_BY_OTHERS = excepted("READ_BY_OTHERS of lint/page/layers.mjs", {
   "core/machine.ts": "a record there is only a shape to hold two types against each other",
-  "core/row_ask.ts": "what is asked for is there for the types, so that one ask is never settled by another",
   "world/google_button.ts": "Google's script reads what it is told there",
 });
 
 const isATable = (field) =>
-  /LeadsTo$/.test(around(field, isInterfaceDeclaration)?.name.text ?? "") || !isIdentifier(field.name);
+  /(?:LeadsTo|Holds)$/.test(around(field, isInterfaceDeclaration)?.name.text ?? "") || !isIdentifier(field.name);
 
 const isUnread = (node, page) =>
   isPropertySignatureDeclaration(node) &&
@@ -306,7 +305,7 @@ export const layers = [
   },
   {
     id: "layers.unread",
-    says: "Nothing reads this field. Take it out, and what works it out",
+    says: "Nothing reads this field. If a view now works out for itself what it says, read it from here again. If nobody needs to know it, take it out, and what works it out",
     notes: (node, page) => noteReads(node, page),
     finds: (node, page) => isUnread(node, page),
   },

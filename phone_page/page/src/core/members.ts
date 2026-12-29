@@ -1,46 +1,35 @@
-import type { AccountShown, GroupId, MadeName, Member } from "../wire/front_desk_asks";
-import { asking } from "./front_desk";
+import type { AccountId, AccountShown, GroupId, MadeName, Member } from "../wire/front_desk_asks";
 import { groupIn } from "./group_picked";
 import type { MembersHappening } from "./happening";
 import { type PageHeld, pageIn, placeIn } from "./held";
-import { changes, standing, stays } from "./machine";
-import { opensMembers } from "./place";
+import { changes, standing } from "./machine";
+import { opensMembers, type Place } from "./place";
 import { type AskShown, askShown, CANT_BE_UNDONE, rowAsked, rowSettled, rowUnreached } from "./row_ask";
-import { rowAsks, rowIn, rowOpened, rowShut } from "./row_open";
+import { openIn, rowAsks, rowIn, rowShut, rowTapped } from "./row_open";
 import { accountIn } from "./sign_in";
-import { type Handlers, mayComeLate, onlyHappensAt, type PlaceAnswers } from "./step";
+import { type Handlers, mayComeLateFor, onlyHappensAt, type PlaceAnswers } from "./step";
 
 export const membersHandlers: Handlers<MembersHappening> = {
   member_tapped: onlyHappensAt({
-    start: (place, { account }) => {
-      const { member } = place;
-      return changes(
-        place,
-        { member: rowIn(member)?.row.of === account ? rowShut(member) : rowOpened(member, account) },
-        [],
-      );
-    },
+    start: (place, { account }) => changes(place, { member: rowTapped(place.member, account) }, []),
   }),
   remove_member_tapped: onlyHappensAt({
     start: (place, { member: { group, account } }, signIn) => {
       const { told } = standing(signIn, "signed_in");
-      if (rowIn(place.member)?.row.of !== account) {
+      if (openIn(place.member) !== account) {
         throw new Error("The person removed a Member whose row isn't open");
       }
       const group_may_go = membersOf(told, group).length === 1;
-      const ask = asking({ kind: "remove_member", sign_in: told.sign_in, group, account, group_may_go });
-      return changes(place, { member: rowAsks(place.member, (row) => rowAsked(row, ask)) }, []);
+      const removal = { kind: "remove_member", sign_in: told.sign_in, group, account, group_may_go } as const;
+      return changes(place, { member: rowAsks(place.member, (row) => rowAsked(row, removal)) }, []);
     },
   }),
 };
 
 export const membersAnswers: PlaceAnswers<"remove_member"> = {
-  remove_member: mayComeLate({
+  remove_member: mayComeLateFor((place, _, { asked }) => memberOpenAt(place) === asked.account, {
     start: (place, answer, { asked: { group, account } }) => {
       const { member } = place;
-      if (rowIn(member)?.row.of !== account) {
-        return stays(place, []);
-      }
       switch (answer?.kind) {
         case undefined:
           return changes(place, { member: rowAsks(member, rowUnreached) }, []);
@@ -54,6 +43,18 @@ export const membersAnswers: PlaceAnswers<"remove_member"> = {
     },
   }),
 };
+
+function memberOpenAt(place: Place): AccountId | null {
+  switch (place.kind) {
+    case "start":
+      return openIn(place.member);
+    case "starting_up":
+    case "joining":
+    case "in_session":
+    case "session_ended":
+      return null;
+  }
+}
 
 function membersOf({ members }: Pick<AccountShown, "members">, of: GroupId): readonly Member[] {
   return members.filter(({ group }) => group === of);
@@ -73,7 +74,7 @@ export function membersShown(page: PageHeld): MembersShown | null {
   const place = placeIn(page, "start");
   const account = accountIn(pageIn(page).signIn);
   const group = account === null ? null : groupIn(account.group);
-  if (!opensMembers(place.open.kind) || account === null || group === null) {
+  if (!opensMembers(openIn(place.open)) || account === null || group === null) {
     return null;
   }
   const { id, name } = group;

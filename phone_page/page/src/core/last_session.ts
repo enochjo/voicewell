@@ -22,7 +22,7 @@ interface LastLeadsTo {
   readonly over: "settled";
 }
 
-export type LastSession = StateOf<LastStands>;
+export type LastSession = StateOf<LastStands, LastLeadsTo>;
 
 type LastAt<Kind extends LastSession["kind"]> = Extract<LastSession, { readonly kind: Kind }>;
 

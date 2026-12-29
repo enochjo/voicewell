@@ -2,35 +2,37 @@ import type { MadeName } from "../wire/front_desk_asks";
 import { namingShown } from "./conversation";
 import type { MenuHappening, MenuRow, Reported } from "./happening";
 import { type PageHeld, pageIn } from "./held";
-import { changes, opened, openIn, shut } from "./machine";
+import { changes } from "./machine";
+import { isOut, menuPulledOut, menuPutIn } from "./menu_out";
 import { whereSoundGoes } from "./mic";
 import { namingShut } from "./naming";
-import { isOut, type Place, type PlaceOf, sessionOn } from "./place";
+import { type Place, type PlaceOf, sessionOn } from "./place";
 import { nameOf } from "./readable";
 import { micWanted } from "./recorder";
+import { openIn, rowOpened, rowTapped } from "./row_open";
 import { type Handlers, onlyHappensAt } from "./step";
 
 export const menuHandlers: Handlers<MenuHappening> = {
   menu_pulled: onlyHappensAt({
-    in_session: (place, { out }) => changes(place, { menu: out ? opened(place.menu, "out") : shut(place.menu) }, []),
+    in_session: (place, { out }) =>
+      changes(place, { menu: out ? menuPulledOut(place.menu) : menuPutIn(place.menu) }, []),
   }),
   menu_tab_tapped: onlyHappensAt({
     in_session: (place) =>
-      changes(place, { menu: isOut(place.menu) ? shut(place.menu) : opened(place.menu, "out") }, []),
+      changes(place, { menu: isOut(place.menu) ? menuPutIn(place.menu) : menuPulledOut(place.menu) }, []),
   }),
   veil_tapped: onlyHappensAt({
     in_session: (place) =>
       namingShown(place) === null
-        ? changes(place, { menu: shut(place.menu) }, [])
+        ? changes(place, { menu: menuPutIn(place.menu) }, [])
         : changes(place, { naming: namingShut(place.naming) }, []),
   }),
   menu_row_tapped: onlyHappensAt({
-    in_session: (place, { row }) =>
-      changes(place, { row: place.row.kind === row ? shut(place.row) : opened(place.row, row) }, []),
+    in_session: (place, { row }) => changes(place, { row: rowTapped(place.row, row) }, []),
   }),
   menu_button_tapped: onlyHappensAt({
     in_session: (place, { opens }) =>
-      changes(place, { menu: opened(place.menu, "out"), row: opened(place.row, opens) }, []),
+      changes(place, { menu: menuPulledOut(place.menu), row: rowOpened(place.row, opens) }, []),
   }),
 };
 

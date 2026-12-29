@@ -1,6 +1,6 @@
 import type { MadeName, OnItsWay, PageKey, SessionOver, StartFailed, YourSession } from "../wire/front_desk_asks";
 import type { Language, LetIn } from "../wire/session_messages";
-import { askingLater, type Effect } from "./effect";
+import { askingAgain, askingLater, type EffectAtAnyTime, type EffectOnEntering } from "./effect";
 import { ASKED_AGAIN_AFTER_SECONDS, asking, hostKeyMade, hostsKey } from "./front_desk";
 import { groupIn } from "./group_picked";
 import type { JoiningHappening } from "./happening";
@@ -35,10 +35,18 @@ import {
   startingAgain,
   startingUp,
 } from "./place";
-import { knownOnItsWay, knownToBeYours, sessionTold, stageTold } from "./session_known";
+import { knownOnItsWay, knownToBeYours, knownUnanswered, sessionTold, stageTold } from "./session_known";
 import { askingToEnd, cancelling } from "./start";
 import { cancellable, isHosts, startWaitedOn } from "./start_up";
-import { type Handlers, mayComeLate, mayComeLateAndStill, onlyHappensAt, type PlaceAnswers } from "./step";
+import {
+  type Handlers,
+  mayComeLate,
+  mayComeLateFor,
+  onlyHappensAt,
+  type PlaceAnswers,
+  type UndoneAnswers,
+  undoneWhenLate,
+} from "./step";
 
 export const joiningHandlers: Handlers<JoiningHappening> = {
   start_tapped: onlyHappensAt({
@@ -50,10 +58,8 @@ export const joiningHandlers: Handlers<JoiningHappening> = {
         throw new Error("The person tapped Start session with no Group to start it for");
       }
       const speaks = chosen(place.speaks);
-      return startingUp(place, { speaks, key, at }, [
-        keeping({ key, lastStart: { group, speaks } }),
-        asking({ kind: "start_session", sign_in: told.sign_in, group: group.id, host_key: key }),
-      ]);
+      const start = { kind: "start_session", sign_in: told.sign_in, group: group.id, host_key: key } as const;
+      return startingUp(place, { start, speaks, at }, [keeping({ key, lastStart: { group, speaks } })]);
     },
   }),
   cancel_tapped: onlyHappensAt({ starting_up: cancelled, joining: cancelled }),
@@ -75,49 +81,55 @@ export const joiningHandlers: Handlers<JoiningHappening> = {
   connection_closed: onlyHappensAt({ joining: afterClosed, in_session: afterClosed }),
 };
 
-export const joiningAnswers: PlaceAnswers<"start_session" | "follow_start"> = {
-  start_session: mayComeLateAndStill((_, __, { asked }) => [askingToEnd(asked.host_key)], {
-    starting_up: (place, answer, { asked: { host_key } }) => {
-      if (place.key !== host_key) {
-        return stays(place, [askingToEnd(host_key)]);
-      }
-      switch (answer?.kind) {
-        case undefined:
-          return changes(place, { patience: fellSilent(place.patience) }, [
-            followingLater(host_key, ASKED_AGAIN_AFTER_SECONDS),
-          ]);
-        case "your_session": {
-          const key = answer.hosting ? host_key : answer.guest_key;
-          return changes(
-            place,
-            {
-              key,
-              known: knownToBeYours(standing(place.known, "start_tap"), answer),
-              patience: wasAnswered(place.patience),
-            },
-            [keeping({ key }), ...waitingFor(key)],
-          );
-        }
-        case "all_rooms_busy":
-          return backAtStart(place, lastFoundNoRoom);
-        case "not_a_member":
-          return backAtStart(place, lastWasNoMembers);
-        case "signed_out":
-          return backAtStart(place, lastSettled);
-      }
+export const joiningAnswers: PlaceAnswers<"follow_start"> & UndoneAnswers = {
+  start_session: undoneWhenLate(
+    {
+      isFor: (place, _, { asked }) => keyAt(place) === asked.host_key,
+      elsewhere: (_, __, { asked }) => [askingToEnd(asked.host_key)],
     },
-  }),
-  follow_start: mayComeLate({
-    starting_up: (place, answer, { asked: { key }, at }) => {
-      if (key !== place.key) {
-        return stays(place, []);
-      }
-      const again = [followingLater(key, ASKED_AGAIN_AFTER_SECONDS)];
+    {
+      starting_up: (place, answer, { asked: { host_key } }) => {
+        const tapped = standing(place.known, "start_tap");
+        switch (answer?.kind) {
+          case undefined:
+            return changes(
+              place,
+              {
+                known: knownUnanswered(tapped, [followingLater(host_key, ASKED_AGAIN_AFTER_SECONDS)]),
+                patience: fellSilent(place.patience),
+              },
+              [],
+            );
+          case "your_session": {
+            const key = answer.hosting ? host_key : answer.guest_key;
+            return changes(
+              place,
+              {
+                key,
+                known: knownToBeYours(tapped, answer, waitingFor(key)),
+                patience: wasAnswered(place.patience),
+              },
+              [keeping({ key })],
+            );
+          }
+          case "all_rooms_busy":
+            return backAtStart(place, lastFoundNoRoom);
+          case "not_a_member":
+            return backAtStart(place, lastWasNoMembers);
+          case "signed_out":
+            return backAtStart(place, lastSettled);
+        }
+      },
+    },
+  ),
+  follow_start: mayComeLateFor((place, _, { asked }) => keyAt(place) === asked.key, {
+    starting_up: (place, answer, to) => {
+      const again = [askingAgain(to, ASKED_AGAIN_AFTER_SECONDS)];
       switch (answer?.kind) {
         case undefined:
           return stays(place, again);
         case "on_its_way":
-          return startUpTold(place, { answer, at }, again);
+          return startUpTold(place, { answer, at: to.at }, again);
         case "ready":
           return joiningOf(place, answer);
         case "start_failed":
@@ -127,6 +139,18 @@ export const joiningAnswers: PlaceAnswers<"start_session" | "follow_start"> = {
     },
   }),
 };
+
+function keyAt(place: Place): PageKey | null {
+  switch (place.kind) {
+    case "starting_up":
+    case "joining":
+    case "in_session":
+      return place.key;
+    case "start":
+    case "session_ended":
+      return null;
+  }
+}
 
 const backAtStart = (place: PlaceOf<"starting_up">, last: LastBegun) => atStart(place, last, [forgetting(place.key)]);
 
@@ -152,9 +176,9 @@ function cancelled(place: PlaceOf<"starting_up" | "joining">): StepTo<PlaceOf<"s
 
 const following = (key: PageKey) => ({ kind: "follow_start", key }) as const;
 
-const followingLater = (key: PageKey, seconds: number): Effect => askingLater(following(key), seconds);
+const followingLater = (key: PageKey, seconds: number): EffectOnEntering => askingLater(following(key), seconds);
 
-const waitingFor = (key: PageKey): readonly Effect[] => [
+const waitingFor = (key: PageKey): readonly EffectOnEntering[] => [
   asking(following(key)),
   silenceAfter(0, { kind: "still_unanswered" }),
 ];
@@ -167,7 +191,7 @@ interface ToldOnItsWay {
 function startUpTold(
   place: PlaceOf<"starting_up">,
   { answer, at }: ToldOnItsWay,
-  again: readonly Effect[],
+  again: readonly EffectAtAnyTime[],
 ): StepTo<PlaceOf<"starting_up">> {
   const { pace, known } = place;
   switch (pace.kind) {
@@ -187,6 +211,7 @@ function overUnseen(
     case "invite_link":
       return guestsUnseen(place, answer);
     case "start_tap":
+    case "start_unanswered":
       return backAtStart(place, answer.kind === "start_failed" ? lastFailed(answer) : lastUnreached);
     case "kept_key":
       return backAtStart(place, lastWas(place.pace, answer));

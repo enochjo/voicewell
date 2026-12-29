@@ -13,6 +13,7 @@ import {
   asking,
   askingAfter,
   askingForTheMic,
+  askOf,
   bubbleOf,
   caughtUp,
   conversationOn,
@@ -335,5 +336,17 @@ describe("Ending a session", () => {
     expect(receiptShown({ ...aReceipt, ended_at: "2026-12-18T15:30:00+00:00" }, inSeoul).when).toBe(
       "12/18/2026, 12:00 PM – 12:30 AM",
     );
+  });
+});
+
+describe("Another session's receipt", () => {
+  test("a receipt of an earlier session, come late, isn't shown as this one's", () => {
+    const { page } = told(hostRecording().page, [{ kind: "session_ended" }]);
+    const earlier = askOf("see_receipt", { host_key: "host-key-0" });
+
+    const late = pageAfter(page, answered(earlier, aReceipt));
+
+    expect(late.effects).toEqual([]);
+    expect(receiptLineOn(oncePreparingRead(late.page))).toMatchObject({ kind: "waits" });
   });
 });

@@ -1,4 +1,4 @@
-import type { Effect } from "./effect";
+import type { EffectAtAnyTime } from "./effect";
 import { type Beginning, machine, type StateOf, type StepTo, stays } from "./machine";
 
 type CopyingStands = { readonly kind: "untold" } | { readonly kind: "copied" } | { readonly kind: "failed" };
@@ -9,7 +9,7 @@ interface CopyingLeadsTo {
   readonly failed: "untold" | "copied";
 }
 
-export type Copying = StateOf<CopyingStands>;
+export type Copying = StateOf<CopyingStands, CopyingLeadsTo>;
 
 type CopyingAt<Kind extends Copying["kind"]> = Extract<Copying, { readonly kind: Kind }>;
 
@@ -19,7 +19,7 @@ export const nothingCopied: Beginning<CopyingAt<"untold">> = begins({ kind: "unt
 
 const TOLD_FOR_SECONDS = 2;
 
-const untoldLater: Effect = { kind: "later", seconds: TOLD_FOR_SECONDS, happening: { kind: "copied_over" } };
+const untoldLater: EffectAtAnyTime = { kind: "later", seconds: TOLD_FOR_SECONDS, happening: { kind: "copied_over" } };
 
 export function copyingWorked(was: Copying): StepTo<Copying> {
   switch (was.kind) {

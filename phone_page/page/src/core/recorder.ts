@@ -1,6 +1,6 @@
 import type { TappedToRecord } from "../wire/session_messages";
-import { connectionAddress, type Effect } from "./effect";
-import { type Beginning, machine, type StateOf, type StepTo, stays } from "./machine";
+import { connectionAddress } from "./effect";
+import { type Beginning, type HoldsOpen, machine, type Opens, type StateOf, type StepTo, stays } from "./machine";
 
 type RecorderStands =
   | { readonly kind: "waiting" }
@@ -21,20 +21,20 @@ interface RecorderLeadsTo {
   readonly recording: "ready" | "off_but_wanted";
 }
 
-export type RecorderPart = StateOf<RecorderStands>;
+interface RecorderHolds {
+  readonly record_starting: Opens<"audio">;
+  readonly recording: HoldsOpen<"audio">;
+}
+
+export type RecorderPart = StateOf<RecorderStands, RecorderLeadsTo, RecorderHolds>;
+
+export type RecorderOff = Exclude<RecorderPart, { readonly kind: keyof RecorderHolds }>;
 
 export type RecorderAt<Kind extends RecorderPart["kind"]> = Extract<RecorderPart, { readonly kind: Kind }>;
 
-const lettingGo: Effect = { kind: "let_go", connection: "audio" };
-
-const { begins, goes } = machine<RecorderStands, RecorderLeadsTo, "waiting">({
-  waiting: [],
-  reading: [],
-  ready: [],
-  record_starting: [lettingGo],
-  not_allowed: [],
-  off_but_wanted: [],
-  recording: [lettingGo],
+const { begins, goes } = machine<RecorderStands, RecorderLeadsTo, "waiting", RecorderHolds>({
+  record_starting: "audio",
+  recording: "audio",
 });
 
 export function micWanted({ kind }: RecorderPart): boolean {
@@ -58,10 +58,7 @@ export const recorderExplained = (was: RecorderAt<"waiting">): StepTo<RecorderAt
 
 const rawMic: MediaTrackConstraints = { echoCancellation: false, noiseSuppression: false, autoGainControl: false };
 
-export const recorderAsked = (
-  was: RecorderAt<"waiting" | "reading" | "ready" | "not_allowed" | "off_but_wanted">,
-  sessionAddress: string,
-): StepTo<RecorderAt<"record_starting">> =>
+export const recorderAsked = (was: RecorderOff, sessionAddress: string): StepTo<RecorderAt<"record_starting">> =>
   goes(was, { kind: "record_starting" }, [
     { kind: "record", connection: "audio", mic: rawMic, address: connectionAddress("audio", sessionAddress) },
   ]);
@@ -115,7 +112,7 @@ export const recorderNotAllowed = (was: RecorderAt<"record_starting">): StepTo<R
 export const recorderLost = (was: RecorderAt<"record_starting" | "recording">): StepTo<RecorderAt<"off_but_wanted">> =>
   goes(was, { kind: "off_but_wanted" }, []);
 
-export function recorderOnceLost(was: RecorderPart): StepTo<RecorderPart> {
+export function recorderOnceLost(was: RecorderPart): StepTo<RecorderOff> {
   switch (was.kind) {
     case "record_starting":
     case "recording":

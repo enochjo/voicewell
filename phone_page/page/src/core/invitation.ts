@@ -1,6 +1,6 @@
 import type { GuestKey, PageKey } from "../wire/front_desk_asks";
 import { COPY_LINK, type Copying, copyingFailed, copyingOver, copyingWorked, copyLabelFor } from "./copying";
-import type { Effect } from "./effect";
+import type { EffectAtAnyTime } from "./effect";
 import { pageKeyIn } from "./front_desk";
 import type { InvitationHappening } from "./happening";
 import { type PageHeld, pageIn } from "./held";
@@ -22,7 +22,7 @@ export const invitationHandlers: Handlers<InvitationHappening> = {
 
 type LinkTapped = Extract<InvitationHappening, { readonly kind: "copy_link_tapped" | "share_link_tapped" }>;
 
-function besideTheLink(effectsOf: (tapped: LinkTapped) => readonly Effect[]): AtPlaces<readonly [LinkTapped]> {
+function besideTheLink(effectsOf: (tapped: LinkTapped) => readonly EffectAtAnyTime[]): AtPlaces<readonly [LinkTapped]> {
   return {
     starting_up: (place, tapped) => stays(place, effectsOf(tapped)),
     joining: (place, tapped) => stays(place, effectsOf(tapped)),

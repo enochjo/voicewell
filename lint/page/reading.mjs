@@ -82,6 +82,13 @@ export function namedAround(node, page) {
   return `${page.path} ${named}`;
 }
 
+export function doerAround(node, page) {
+  const doer = around(node, (each) => isFunction(each) && nameOfDoer(each) !== undefined);
+  return `${page.path} ${doer === undefined ? "" : nameOfDoer(doer)}`;
+}
+
+const nameOfDoer = (fn) => (fn.name ?? (fn.parent.initializer === fn ? fn.parent.name : undefined))?.text;
+
 export const isInAType = (node) =>
   around(node, (each) => isTypeNode(each) || isFunction(each) || isSourceFile(each)) !== undefined &&
   isTypeNode(around(node, (each) => isTypeNode(each) || isFunction(each) || isSourceFile(each)));

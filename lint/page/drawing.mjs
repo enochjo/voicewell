@@ -154,10 +154,12 @@ const isOneOfAFew = (node, page) => {
   return type !== undefined && wordsIn(type, page).length > 1 && !page.isGeneric(type);
 };
 
+const isAnId = (node, page) => page.partsOf(page.typeOf(node)).some((part) => page.isNamed(part));
+
 const weighs = (node, page) =>
   isBinaryExpression(node) &&
   (WEIGHS.has(node.operatorToken.kind) ||
-    (isEqualTo(node) && isOneOfAFew(node.left, page) && isOneOfAFew(node.right, page))) &&
+    (isEqualTo(node) && [isOneOfAFew, isAnId].some((is) => is(node.left, page) && is(node.right, page)))) &&
   isWhileDrawing(node, page);
 
 const isNothing = ({ flags }) => (flags & (TypeFlags.Void | TypeFlags.Undefined | TypeFlags.Null)) !== 0;
@@ -224,7 +226,7 @@ export const drawing = [
   },
   {
     id: "views.works-out",
-    says: "This view works out an answer of its own from what core/ shows it, by searching, counting or comparing. Add the answer to what a function of core/ gives, whose name says Shown",
+    says: "This view works out an answer of its own from what core/ shows it, by searching, counting, or comparing words or ids. Add the answer to what a function of core/ gives, whose name says Shown",
     finds: (node, page) => isAView(page) && (searches(node, page) || weighs(node, page)),
   },
   {

@@ -1,4 +1,4 @@
-import type { AccountShown, SignedOut, SignIn, SignInMark } from "../wire/front_desk_asks";
+import type { AccountShown, SignedOut, SignInMark } from "../wire/front_desk_asks";
 import {
   accountAnswers,
   accountFirstTold,
@@ -7,7 +7,7 @@ import {
   askingAccount,
   type SignInAnswers,
 } from "./account";
-import { askingLater } from "./effect";
+import { askingAgain } from "./effect";
 import {
   type Answered,
   type AnswerTo,
@@ -16,6 +16,7 @@ import {
   answerIn,
   asking,
   isAskedOf,
+  type Replied,
 } from "./front_desk";
 import { googleFailed, googleOfferedAgain } from "./google";
 import type { SignInHappening } from "./happening";
@@ -70,16 +71,17 @@ function markHeld(signIn: SignInState): SignInMark | null {
 const firstTold = <Each extends Unanswered>(
   signIn: Each,
   answer: AccountShown | null,
-  asked: Asked<"see_account" | "sign_in">,
+  to: Replied<"see_account" | "sign_in">,
 ): StepTo<Each | SignInAt<"signed_in">> =>
-  answer === null ? stays(signIn, [askingLater(asked, ASKED_AGAIN_AFTER_SECONDS)]) : accountFirstTold(signIn, answer);
+  answer === null ? stays(signIn, [askingAgain(to, ASKED_AGAIN_AFTER_SECONDS)]) : accountFirstTold(signIn, answer);
 
-const afterSignIn: SignInHandler<readonly [answer: AccountShown | null]> = onlyHappensWhile({
-  checking: (signIn, answer) => firstTold(signIn, answer, { kind: "see_account", sign_in: signIn.mark }),
-  checking_nobody: (signIn, answer) => firstTold(signIn, answer, { kind: "see_account", sign_in: null }),
-  signing_in: (signIn, answer) => firstTold(signIn, answer, signIn.asked),
-  signed_in: (signIn, answer) => (answer === null ? stays(signIn, []) : accountTold(signIn, answer)),
-});
+const afterSignIn: SignInHandler<readonly [answer: AccountShown | null, to: Replied<"see_account" | "sign_in">]> =
+  onlyHappensWhile({
+    checking: firstTold,
+    checking_nobody: firstTold,
+    signing_in: firstTold,
+    signed_in: (signIn, answer) => (answer === null ? stays(signIn, []) : accountTold(signIn, answer)),
+  });
 
 const ANSWERS: SignInAnswers<"see_account" | "sign_in" | keyof typeof accountAnswers> = {
   ...accountAnswers,
@@ -98,7 +100,7 @@ const afterSignedOut: SignInHandler<readonly [answer: SignedOut]> = onlyHappensW
   signed_out: signedOutBy,
 });
 
-export function signInAnswered(signIn: SignInState, { asked, text }: Answered): StepTo<SignInState> {
+export function signInAnswered(signIn: SignInState, { asked, text, at }: Answered): StepTo<SignInState> {
   if (markOn(asked) !== markHeld(signIn)) {
     return stays(signIn, []);
   }
@@ -106,16 +108,18 @@ export function signInAnswered(signIn: SignInState, { asked, text }: Answered): 
   if (signedOut !== null) {
     return stepOf(afterSignedOut, signIn, signedOut);
   }
-  return isAskedOf(ANSWERS, asked) ? answeredTo(asked.kind, signIn, text) : stays(signIn, []);
+  return isAskedOf(ANSWERS, asked) ? answeredTo(asked.kind, signIn, { asked, text, at }) : stays(signIn, []);
 }
 
 function answeredTo<Name extends keyof typeof ANSWERS>(
   name: Name,
   signIn: SignInState,
-  text: string | null,
+  { asked, text, at }: Replied<Name> & Pick<Answered, "text">,
 ): StepTo<SignInState> {
   const answer = answerIn(name, text);
-  return answer === null || isSignedIn<Name>(answer) ? stepOf(ANSWERS[name], signIn, answer) : stays(signIn, []);
+  return answer === null || isSignedIn<Name>(answer)
+    ? stepOf(ANSWERS[name], signIn, answer, { asked, at })
+    : stays(signIn, []);
 }
 
 function isSignedIn<Name extends keyof typeof ANSWERS>(
@@ -147,10 +151,8 @@ export const signInHandlers: SignInHandlers<SignInHappening> = {
       changes(signIn, { googleButton: googleOfferedAgain(standing(signIn.googleButton, "failed")) }, []),
   }),
   google_signed_in: onlyHappensWhile({
-    signed_out: (signIn, { idToken }) => {
-      const asked: SignIn = { kind: "sign_in", google_id_token: idToken };
-      return signingInWith(signIn, asked, [asking(asked), awaitingSilence]);
-    },
+    signed_out: (signIn, { idToken }) =>
+      signingInWith(signIn, [asking({ kind: "sign_in", google_id_token: idToken }), awaitingSilence]),
   }),
   sign_out_tapped: onlyHappensWhile({
     signed_in: (signIn) =>

@@ -32,6 +32,7 @@ import {
   isMember,
   isWords,
   memberOf,
+  ofItsOwn,
   wordsIn,
 } from "./reading.mjs";
 
@@ -40,6 +41,20 @@ const REPORTS_A_TOUCH = excepted("REPORTS_A_TOUCH of lint/page/reports.mjs", {
   "session/hooks/tapped.ts": "the words of a bubble are tapped, but not by a finger that is choosing text",
   "session/hooks/pull.ts": "a finger that pulls the Menu is followed until it lifts, past every element",
   "session/pull.ts": "it is what follows that finger",
+});
+const TOLD_ONLY_IF = excepted("TOLD_ONLY_IF of lint/page/reports.mjs", {
+  "session/hooks/tapped.ts !isForAButton && getSelection()?.isCollapsed !== false":
+    "a button in a bubble tells its own tap, and a finger that is choosing text taps nothing",
+  'session/hooks/tapped.ts target instanceof Element && target.closest("button") !== null':
+    "a button in a bubble tells its own tap",
+  "session/hooks/tapped.ts taps?.tapped": "a bubble that shows nothing more when tapped has nobody to tell",
+  "session/pull.ts": {
+    names: ["pressing === null || !isSameFinger(event, pressing.from)", "pulledTo !== null"],
+    why: "a second finger, or one that only taps, has pulled nothing",
+  },
+  'session/pull.ts event.type === "pointerup" && Math.abs(across) / (event.timeStamp - from.timeStamp) > FAST':
+    "a quick pull goes on the way it went, however short",
+  "session/pull.ts fast": "a slow pull is settled by how far it got, and a quick one by its way",
 });
 const TOUCHES = { useTapped: "session/conversation.tsx", usePull: "session/menu.tsx" };
 const HANDED_IN = excepted("HANDED_IN of lint/page/reports.mjs", {
@@ -175,6 +190,32 @@ const doesMoreThanTell = (node, page) =>
   isFunction(node) &&
   isTeller(page.typeOf(isFunctionDeclaration(node) ? node.name : node), page) &&
   !onlyTells(node, page);
+
+function askedBy(node) {
+  if (isIfStatement(node)) {
+    return node.expression;
+  }
+  if (isConditionalExpression(node)) {
+    return node.condition;
+  }
+  const isWithinAnother = isJoined(node.parent) || (isIfStatement(node.parent) && node.parent.expression === node);
+  const isAsked = (isJoined(node) && !isWithinAnother) || (isMember(node) && node.questionDotToken !== undefined);
+  return isAsked && around(node, (each) => isIfStatement(each) && isInTheTest(node, each)) === undefined ? node : null;
+}
+
+const isInTheTest = (node, { expression }) => node.pos >= expression.pos && node.end <= expression.end;
+
+const isATouchHeard = (fn, page) =>
+  fn !== undefined && [...ofItsOwn(fn)].some((each) => isCallExpression(each) && isTold(page.typeOf(each), page));
+
+function losesATouch(node, page) {
+  const asked = REPORTS_A_TOUCH.names(page.path) ? askedBy(node) : null;
+  return (
+    asked !== null &&
+    isATouchHeard(around(node, isFunction), page) &&
+    !TOLD_ONLY_IF.lets(`${page.path} ${page.text(asked)}`)
+  );
+}
 
 const isHappening = (type, page) =>
   type !== undefined &&
@@ -312,6 +353,11 @@ export const reports = [
     id: "views.heard",
     says: 'A tap is heard once, by the onClick of a <button type="button"> or the onSubmit of a <form>. Anything else comes with a tap, or without one, and would tell it twice',
     finds: (node, page) => isLooked(page) && isHeardOtherwise(node, page),
+  },
+  {
+    id: "views.loses-taps",
+    says: "A tap that is heard here goes untold unless this is so, and whoever tapped sees nothing happen. Tell core/ every tap, and let core/ settle what follows. If a finger truly meant no tap, name this in TOLD_ONLY_IF of lint/page/reports.mjs, with why",
+    finds: (node, page) => losesATouch(node, page),
   },
   {
     id: "views.chooses",

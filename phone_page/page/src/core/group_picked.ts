@@ -8,7 +8,7 @@ interface PickedLeadsTo {
   readonly picked: "none";
 }
 
-export type GroupPicked = StateOf<PickedStands>;
+export type GroupPicked = StateOf<PickedStands, PickedLeadsTo>;
 
 type PickedAt<Kind extends GroupPicked["kind"]> = Extract<GroupPicked, { readonly kind: Kind }>;
 

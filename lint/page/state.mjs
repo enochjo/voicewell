@@ -72,6 +72,12 @@ const STARTS_THE_PAGE = excepted("STARTS_THE_PAGE of lint/page/state.mjs", {
   "page.tsx": "the browser runs it to open the page",
   "world/recorder_worklet.ts": "the browser runs it to begin the mic's worklet, in a world of its own",
 });
+const RUN_BY_THE_BROWSER = excepted("RUN_BY_THE_BROWSER of lint/page/state.mjs", {
+  "world/recorder_worklet.ts": {
+    names: ["port", "heard", "filled"],
+    why: "a browser runs a worklet only as a class, which fills one stretch of sound at a time",
+  },
+});
 const HOLDERS = new Set(["Array", "Map", "Set", "WeakMap", "WeakSet", "WeakRef", "Object"]);
 const UNCHANGING = new Set(["Symbol", "createContext", "memo"]);
 const CHANGES = new Set([
@@ -283,9 +289,10 @@ export const state = [
     says: "A class keeps what it knows out of sight. Keep it in core/, or in the function that starts what needs it",
     finds: (node, page) =>
       (isClassDeclaration(node) || isClassExpression(node)) &&
-      page.path !== "world/recorder_worklet.ts" &&
       node.members.some(
-        (each) => isPropertyDeclaration(each) || each.modifiers?.some(({ kind }) => kind === SyntaxKind.StaticKeyword),
+        (each) =>
+          (isPropertyDeclaration(each) || each.modifiers?.some(({ kind }) => kind === SyntaxKind.StaticKeyword)) &&
+          !RUN_BY_THE_BROWSER.lets(`${page.path} ${page.text(each.name)}`),
       ),
   },
   {

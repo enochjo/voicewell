@@ -1,6 +1,6 @@
 import type { AccountShown, Group, Money, SignedOut, SignInMark, VoiceInGroup, Whose } from "../wire/front_desk_asks";
 import { buyingAsked, buyingFailed, buyingOffered, buyingRead, buyingSays } from "./buying";
-import { type AnswerTo, type AskEffect, type Asked, type AskName, asking } from "./front_desk";
+import { type AnswerTo, type Asked, type AskName, type Asks, asking, type Replied } from "./front_desk";
 import { groupAmong, groupTapped } from "./group_picked";
 import type { AccountHappening, AccountRow } from "./happening";
 import { type PageHeld, pageIn } from "./held";
@@ -19,26 +19,28 @@ import {
   rowSettled,
   rowUnreached,
 } from "./row_ask";
-import { type RowAt, type RowOpen, rowAsks, rowIn, rowOpened, rowShut, rowStill } from "./row_open";
-import { type Account, accountIn, type SignInAt, signedInTo } from "./sign_in";
+import { type RowAt, rowAsks, rowIn, rowOpened, rowShut, rowStill } from "./row_open";
+import { type Account, accountIn, type ChosenVoice, type SignInAt, signedInTo, type VoiceAsks } from "./sign_in";
 import { mayComeLateWhile, onlyHappensWhile, type SignInHandler, type SignInHandlers, type SignInTapped } from "./step";
 
 export type SignInAnswers<Name extends AskName> = {
-  readonly [Each in Name]: SignInHandler<readonly [answer: Exclude<AnswerTo<Each>, SignedOut> | null]>;
+  readonly [Each in Name]: SignInHandler<
+    readonly [answer: Exclude<AnswerTo<Each>, SignedOut> | null, to: Replied<Each>]
+  >;
 };
 
 export const accountHandlers: SignInHandlers<AccountHappening> = {
   buy_tapped: signedIn((account, { offer }) => {
-    const ask = asking({ kind: "buy", sign_in: account.told.sign_in, offer });
-    return changes(account, { buying: buyingAsked(account.buying, ask) }, []);
+    const buy = { kind: "buy", sign_in: account.told.sign_in, offer } as const;
+    return changes(account, { buying: buyingAsked(account.buying, buy) }, []);
   }),
   refund_tapped: signedIn((account) => {
-    const ask = asking({ kind: "refund", sign_in: account.told.sign_in });
-    return changes(account, { refund: rowAsked(account.refund, ask) }, []);
+    const refund = { kind: "refund", sign_in: account.told.sign_in } as const;
+    return changes(account, { refund: rowAsked(account.refund, refund) }, []);
   }),
   delete_account_tapped: signedIn((account) => {
-    const ask = asking({ kind: "delete_account", sign_in: account.told.sign_in });
-    return changes(account, { deletion: rowAsked(account.deletion, ask) }, []);
+    const deletion = { kind: "delete_account", sign_in: account.told.sign_in } as const;
+    return changes(account, { deletion: rowAsked(account.deletion, deletion) }, []);
   }),
   voice_tapped: signedIn((account, { voice }) => changes(account, { chosenVoice: voiceTapped(account, voice) }, [])),
   whose_voice_tapped: askingOfVoice((voice, sign_in) => ({
@@ -56,10 +58,10 @@ export const accountHandlers: SignInHandlers<AccountHappening> = {
   })),
   group_chosen: signedIn((account, { group }) => changes(account, { group: groupTapped(account.group, group) }, [])),
   group_named: signedIn((account, { name }) => {
-    const ask = asking({ kind: "make_group", sign_in: account.told.sign_in, name });
+    const group = { kind: "make_group", sign_in: account.told.sign_in, name } as const;
     return name.trim() === ""
       ? stays(account, [])
-      : changes(account, { newGroup: rowAsked(account.newGroup, ask) }, []);
+      : changes(account, { newGroup: rowAsked(account.newGroup, group) }, []);
   }),
 };
 
@@ -111,7 +113,7 @@ function signedIn<Told extends readonly unknown[]>(
   return onlyHappensWhile({ signed_in: then });
 }
 
-function voiceTapped({ chosenVoice }: Account, voice: VoiceInGroup): StepTo<RowOpen<VoiceInGroup>> {
+function voiceTapped({ chosenVoice }: Account, voice: VoiceInGroup): StepTo<ChosenVoice> {
   const chosen = rowIn(chosenVoice);
   if (chosen !== null && isAsking(chosen.ask)) {
     return stays(chosenVoice, []);
@@ -119,11 +121,11 @@ function voiceTapped({ chosenVoice }: Account, voice: VoiceInGroup): StepTo<RowO
   return chosen !== null && isSameVoice(chosen.row.of, voice) ? rowShut(chosenVoice) : rowOpened(chosenVoice, voice);
 }
 
-function askingOfVoice(asks: (voice: VoiceInGroup, mark: SignInMark) => Asked<"say_whose_voice" | "delete_voice">) {
+function askingOfVoice(asks: (voice: VoiceInGroup, mark: SignInMark) => Asked<VoiceAsks>) {
   return signedIn((account) => {
     const { row } = standing(account.chosenVoice, "open");
-    const ask = asking(asks(row.of, account.told.sign_in));
-    return changes(account, { chosenVoice: rowAsks(account.chosenVoice, (was) => rowAsked(was, ask)) }, []);
+    const asked = asks(row.of, account.told.sign_in);
+    return changes(account, { chosenVoice: rowAsks(account.chosenVoice, (was) => rowAsked(was, asked)) }, []);
   });
 }
 
@@ -151,19 +153,15 @@ function isSameVoice(one: VoiceInGroup, other: VoiceInGroup): boolean {
   return one.group === other.group && one.id === other.id;
 }
 
-type StillThere = (was: RowOpen<VoiceInGroup>, voice: VoiceInGroup) => StepTo<RowOpen<VoiceInGroup>>;
+type StillThere = (was: ChosenVoice, voice: VoiceInGroup) => StepTo<ChosenVoice>;
 
-function voiceNow(
-  was: RowOpen<VoiceInGroup>,
-  { voices }: AccountShown,
-  still: StillThere,
-): StepTo<RowOpen<VoiceInGroup>> {
+function voiceNow(was: ChosenVoice, { voices }: AccountShown, still: StillThere): StepTo<ChosenVoice> {
   const chosen = rowIn(was);
   const voice = chosen === null ? undefined : voices.find((one) => isSameVoice(one, chosen.row.of));
   return voice === undefined ? rowShut(was) : still(was, voice);
 }
 
-function onceRead(was: RowOpen<VoiceInGroup>, voice: VoiceInGroup): StepTo<RowOpen<VoiceInGroup>> {
+function onceRead(was: ChosenVoice, voice: VoiceInGroup): StepTo<ChosenVoice> {
   const chosen = rowIn(was);
   return chosen?.row.of.whose === voice.whose ? rowStill(chosen, voice) : rowOpened(was, voice);
 }
@@ -204,7 +202,7 @@ export const askedAgain: SignInHandler<readonly []> = mayComeLateWhile({
   },
 });
 
-export function askingAccount(mark: SignInMark | null): AskEffect {
+export function askingAccount(mark: SignInMark | null): Asks<"see_account"> {
   return asking({ kind: "see_account", sign_in: mark });
 }
 
@@ -257,7 +255,7 @@ const CLAIMING: Readonly<Record<Whose, { readonly line: string; readonly claim: 
   someones: { line: "Someone else said this is their voice.", claim: null },
 };
 
-function chosenShown({ row, ask }: RowAt<"open", VoiceInGroup>): ChosenVoiceShown {
+function chosenShown({ row, ask }: RowAt<"open", VoiceInGroup, VoiceAsks>): ChosenVoiceShown {
   return { ...CLAIMING[row.of.whose], ask: askShown(ask, "One moment.") };
 }
 
@@ -287,7 +285,7 @@ const DELETING_DOES = `Your bought Credits go back to your card. Voices you said
 
 export const deletionOpenShown = (page: PageHeld): boolean => isDeleting(rowOpen(pageIn(page).place));
 
-function isDeleting(row: AccountRow | "shut"): boolean {
+function isDeleting(row: AccountRow | null): boolean {
   switch (row) {
     case "delete_account":
       return true;
@@ -295,7 +293,7 @@ function isDeleting(row: AccountRow | "shut"): boolean {
     case "receipt":
     case "refund":
     case "voices":
-    case "shut":
+    case null:
       return false;
   }
 }

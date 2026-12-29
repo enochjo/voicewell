@@ -5,14 +5,26 @@ import {
   isIdentifier,
   isImportSpecifier,
   isObjectBindingPattern,
+  isObjectLiteralExpression,
   isPropertyAccessExpression,
   isSourceFile,
   isSpreadAssignment,
   isVariableDeclaration,
 } from "typescript/unstable/ast/is";
-import { around, bare, isInAType, memberOf } from "./reading.mjs";
+import { excepted } from "./excepted.mjs";
+import { around, bare, isInAType, memberOf, namedAround } from "./reading.mjs";
 
 const MACHINE = "core/machine.ts";
+const COPIES = excepted("COPIES of lint/page/machines.mjs", {
+  "core/machine.ts changes":
+    "it copies a state but for the fields that change, and gives what has to be done with those",
+});
+const MAKES_STEPS = excepted("MAKES_STEPS of lint/page/machines.mjs", {
+  "core/machine.ts machine": "its types let only a move of the machine's own table through",
+  "core/machine.ts changes": "its types let the fields of a state change, and never its kind",
+  "core/machine.ts stays": "it gives back the very state it was handed",
+  "core/machine.ts stillDoes": "it adds what is left to do when an answer comes late, and leaves the state be",
+});
 const MOVES = new Set(["begins", "goes"]);
 
 const isTheMachine = (node, page) =>
@@ -61,12 +73,22 @@ function isAMoveHandedOn(node, page) {
 const isAMoveMade = (made) =>
   isPropertyAccessExpression(made.parent) && MOVES.has(memberOf(made.parent)) && isCalled(made.parent);
 
+const setsAState = (node, page) =>
+  isObjectLiteralExpression(node) &&
+  node.properties.some(({ name }) => name !== undefined && page.text(name) === "[MADE]") &&
+  !MAKES_STEPS.lets(namedAround(node, page));
+
 export const machines = [
+  {
+    id: "machines.set",
+    says: "This would set a state past its machine's table, whatever it was before. Leave core/machine.ts as it is, and write the move in the file of the machine it belongs to, with that machine's own begins or goes",
+    finds: (node, page) => setsAState(node, page),
+  },
   {
     id: "machines.copied",
     says: "A copy of a state leaves behind what has to be done with a change of it. Change its fields with changes() of core/machine.ts, or its kind with the function its machine offers",
     finds: (node, page) =>
-      page.path !== MACHINE && isSpreadAssignment(node) && page.isState(page.typeOf(node.expression)),
+      isSpreadAssignment(node) && page.isState(page.typeOf(node.expression)) && !COPIES.lets(namedAround(node, page)),
   },
   {
     id: "machines.outside",

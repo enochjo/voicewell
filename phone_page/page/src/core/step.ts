@@ -1,8 +1,8 @@
 import type { ByKind } from "../wire/read";
-import type { Effect } from "./effect";
-import type { AnswerTo, AskName, Replied } from "./front_desk";
+import type { EffectOnEntering } from "./effect";
+import type { AnswerTo, AskName, Asks, Replied } from "./front_desk";
 import type { Due } from "./happening";
-import { type LeadsOf, type State, type StateOf, type StepTo, standing, stays } from "./machine";
+import { type LeadsOf, type State, type StateAny, type StepTo, standing, stays, stillDoes } from "./machine";
 import type { Place, PlaceLeadsTo } from "./place";
 import type { SignInLeadsTo, SignInState } from "./sign_in";
 
@@ -13,17 +13,37 @@ type HandledAt<Each extends State, Leads extends LeadsOf<Each>, Told extends rea
   ) => StepTo<Extract<Each, { readonly kind: Kind | Leads[Kind] }>>;
 };
 
-type Elsewhere<Each extends State, Told extends readonly unknown[]> = (state: Each, ...told: Told) => readonly Effect[];
+type Does = readonly EffectOnEntering[];
 
 interface OnlyThere<Each extends State, Leads extends LeadsOf<Each>, Told extends readonly unknown[]> {
   readonly at: HandledAt<Each, Leads, Told>;
-  readonly elsewhere: null;
+  readonly late: null;
 }
 
-interface PerhapsLate<Each extends State, Leads extends LeadsOf<Each>, Told extends readonly unknown[]> {
-  readonly at: HandledAt<Each, Leads, Told>;
-  readonly elsewhere: Elsewhere<Each, Told>;
+type IsFor<Each extends State, Told extends readonly unknown[]> = (state: Each, ...told: Told) => boolean;
+
+interface Late<Checks, Each extends State, Told extends readonly unknown[], Done extends Does> {
+  readonly isFor: Checks;
+  readonly elsewhere: (state: Each, ...told: Told) => Done;
 }
+
+interface PerhapsLate<
+  Each extends State,
+  Leads extends LeadsOf<Each>,
+  Told extends readonly unknown[],
+  Done extends Does = Does,
+  Checks extends IsFor<Each, Told> | null = IsFor<Each, Told> | null,
+> {
+  readonly at: HandledAt<Each, Leads, Told>;
+  readonly late: Late<Checks, Each, Told, Done>;
+}
+
+type ForItsOwn<
+  Each extends State,
+  Leads extends LeadsOf<Each>,
+  Told extends readonly unknown[],
+  Done extends Does = Does,
+> = PerhapsLate<Each, Leads, Told, Done, IsFor<Each, Told>>;
 
 type OnlyThereOrLate<Each extends State, Leads extends LeadsOf<Each>, Told extends readonly unknown[]> =
   | OnlyThere<Each, Leads, Told>
@@ -57,8 +77,20 @@ export type Handlers<Each extends State> = {
   >;
 };
 
-export type PlaceAnswers<Name extends AskName> = {
-  readonly [Each in Name]: PlaceHandler<readonly [answer: AnswerTo<Each> | null, to: Replied<Each>]>;
+type AnswerTold<Name extends AskName> = readonly [answer: AnswerTo<Name> | null, to: Replied<Name>];
+
+export type AllAnswers<Name extends AskName> = { readonly [Each in Name]: PlaceHandler<AnswerTold<Each>> };
+
+export type UndoneAnswers = Readonly<
+  Record<"start_session", ForItsOwn<Place, PlaceLeadsTo, AnswerTold<"start_session">, readonly [Asks<"end_or_cancel">]>>
+>;
+
+type ForWhicheverPage = "end_or_cancel" | "make_group";
+
+export type PlaceAnswers<Name extends Exclude<AskName, keyof UndoneAnswers>> = {
+  readonly [Each in Name]: Each extends ForWhicheverPage
+    ? PlaceHandler<AnswerTold<Each>>
+    : ForItsOwn<Place, PlaceLeadsTo, AnswerTold<Each>>;
 };
 
 export type SignInHandler<Told extends readonly unknown[]> = OnlyThereOrLate<SignInState, SignInLeadsTo, Told>;
@@ -74,40 +106,53 @@ export type SignInHandlers<Each extends State> = {
   >;
 };
 
+const nothing = () => [];
+
 function handling<Each extends State, Leads extends LeadsOf<Each>>() {
   return {
     onlyHappensAt: <Told extends readonly unknown[]>(
       at: HandledAt<Each, Leads, Told>,
-    ): OnlyThere<Each, Leads, Told> => ({ at, elsewhere: null }),
+    ): OnlyThere<Each, Leads, Told> => ({ at, late: null }),
     mayComeLate: <Told extends readonly unknown[]>(
       at: HandledAt<Each, Leads, Told>,
-    ): PerhapsLate<Each, Leads, Told> => ({ at, elsewhere: () => [] }),
-    mayComeLateAndStill: <Told extends readonly unknown[]>(
-      elsewhere: Elsewhere<Each, Told>,
+    ): PerhapsLate<Each, Leads, Told> => ({ at, late: { isFor: null, elsewhere: nothing } }),
+    mayComeLateFor: <Told extends readonly unknown[]>(
+      isFor: IsFor<Each, Told>,
       at: HandledAt<Each, Leads, Told>,
-    ): PerhapsLate<Each, Leads, Told> => ({ at, elsewhere }),
+    ): ForItsOwn<Each, Leads, Told> => ({ at, late: { isFor, elsewhere: nothing } }),
+    mayComeLateAndStill: <Told extends readonly unknown[]>(
+      elsewhere: Late<null, Each, Told, Does>["elsewhere"],
+      at: HandledAt<Each, Leads, Told>,
+    ): PerhapsLate<Each, Leads, Told> => ({ at, late: { isFor: null, elsewhere } }),
+    undoneWhenLate: <Told extends readonly unknown[], Done extends Does>(
+      late: ForItsOwn<Each, Leads, Told, Done>["late"],
+      at: HandledAt<Each, Leads, Told>,
+    ): ForItsOwn<Each, Leads, Told, Done> => ({ at, late }),
   };
 }
 
-export const { onlyHappensAt, mayComeLate, mayComeLateAndStill } = handling<Place, PlaceLeadsTo>();
+export const { onlyHappensAt, mayComeLate, mayComeLateAndStill, mayComeLateFor, undoneWhenLate } = handling<
+  Place,
+  PlaceLeadsTo
+>();
 
 export const { onlyHappensAt: onlyHappensWhile, mayComeLate: mayComeLateWhile } = handling<
   SignInState,
   SignInLeadsTo
 >();
 
-export function stepOf<Each extends StateOf<State>, Leads extends LeadsOf<Each>, Told extends readonly unknown[]>(
-  { at, elsewhere }: OnlyThereOrLate<Each, Leads, Told>,
+export function stepOf<Each extends StateAny, Leads extends LeadsOf<Each>, Told extends readonly unknown[]>(
+  { at, late }: OnlyThereOrLate<Each, Leads, Told>,
   state: Each,
   ...told: Told
 ): StepTo<Each> {
   const kind: Each["kind"] = state.kind;
-  const step = at[kind]?.(standing(state, kind), ...told);
+  const step = late?.isFor?.(state, ...told) === false ? undefined : at[kind]?.(standing(state, kind), ...told);
   if (step !== undefined) {
     return step;
   }
-  if (elsewhere === null) {
+  if (late === null) {
     throw new Error(`This happens only at ${Object.keys(at).join(" or ")}, but the page is at ${kind}`);
   }
-  return stays(state, elsewhere(state, ...told));
+  return stillDoes(stays(state, []), late.elsewhere(state, ...told));
 }

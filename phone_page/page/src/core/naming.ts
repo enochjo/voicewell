@@ -12,7 +12,7 @@ interface NamingLeadsTo {
   readonly for_good: "for_now" | "shut";
 }
 
-export type Naming = StateOf<NamingStands>;
+export type Naming = StateOf<NamingStands, NamingLeadsTo>;
 
 type NamingAt<Kind extends Naming["kind"]> = Extract<Naming, { readonly kind: Kind }>;
 

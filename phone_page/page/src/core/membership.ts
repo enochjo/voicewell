@@ -1,4 +1,5 @@
-import { type AnswerTo, asking, UNREACHED } from "./front_desk";
+import type { GuestKey } from "../wire/front_desk_asks";
+import { type AnswerTo, UNREACHED } from "./front_desk";
 import type { MembershipHappening } from "./happening";
 import { type PageHeld, pageIn, placeIn } from "./held";
 import { changes, type StepTo, standing, stays } from "./machine";
@@ -11,22 +12,23 @@ import {
   membershipRefused,
   membershipUnreached,
 } from "./offer";
+import { type Place, sessionOn } from "./place";
 import { accountIn, type GoogleButtonShown, googleButtonIn, type SignInState } from "./sign_in";
-import { type Handlers, mayComeLate, onlyHappensAt, type PlaceAnswers } from "./step";
+import { type Handlers, mayComeLateFor, onlyHappensAt, type PlaceAnswers } from "./step";
 
 export const membershipHandlers: Handlers<MembershipHappening> = {
   become_member_tapped: onlyHappensAt({
     in_session: (place, _, signIn) => {
       const { sign_in } = standing(signIn, "signed_in").told;
-      const ask = asking({ kind: "become_a_member", sign_in, guest_key: place.ready.session.guest_key });
+      const join = { kind: "become_a_member", sign_in, guest_key: place.ready.session.guest_key } as const;
       const offered = standing(place.membership, "offered", "refused", "unreached");
-      return changes(place, { membership: membershipAsked(offered, ask) }, []);
+      return changes(place, { membership: membershipAsked(offered, join) }, []);
     },
   }),
 };
 
 export const membershipAnswers: PlaceAnswers<"become_a_member"> = {
-  become_a_member: mayComeLate({
+  become_a_member: mayComeLateFor((place, _, { asked }) => guestKeyAt(place) === asked.guest_key, {
     in_session: (place, answer) => {
       const { membership } = place;
       switch (membership.kind) {
@@ -42,6 +44,8 @@ export const membershipAnswers: PlaceAnswers<"become_a_member"> = {
     },
   }),
 };
+
+const guestKeyAt = (place: Place): GuestKey | null => sessionOn(place)?.ready.session.guest_key ?? null;
 
 function afterAsked(asked: MembershipAt<"asking">, answer: AnswerTo<"become_a_member"> | null): StepTo<Membership> {
   switch (answer?.kind) {

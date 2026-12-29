@@ -15,10 +15,16 @@ const readAs: { readonly [Name in AskName]: { readonly answers: OneOf<AnswerTo<N
 
 export const ANSWERED_WITHIN_SECONDS = 15;
 
-export interface AskEffect {
+export type SafeToRepeat = "end_or_cancel" | "follow_start" | "see_account" | "see_receipt" | "sign_in" | "sign_out";
+
+export type AskedOnce = Exclude<AskName, SafeToRepeat>;
+
+export interface Asks<Name extends AskName> {
   readonly kind: "ask_front_desk";
-  readonly asked: Asked;
+  readonly asked: Asked<Name>;
 }
+
+export type AskEffect = Asks<AskName>;
 
 export interface Answered {
   readonly kind: "front_desk_answered";
@@ -27,7 +33,10 @@ export interface Answered {
   readonly at: number;
 }
 
-export const asking = (asked: Asked): AskEffect => ({ kind: "ask_front_desk", asked });
+export const asking = <Name extends AskName>(asked: Asked<Name> & { readonly kind: Name }): Asks<Name> => ({
+  kind: "ask_front_desk",
+  asked,
+});
 
 export interface Replied<Name extends AskName> {
   readonly asked: Asked<Name>;

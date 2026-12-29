@@ -12,7 +12,7 @@ interface PaceLeadsTo {
   readonly reconnecting: never;
 }
 
-export type Pace = StateOf<PaceStands>;
+export type Pace = StateOf<PaceStands, PaceLeadsTo>;
 
 type PaceAt<Kind extends Pace["kind"]> = Extract<Pace, { readonly kind: Kind }>;
 

@@ -30,7 +30,7 @@ interface SaidLeadsTo {
   readonly caught_up: never;
 }
 
-export type ConversationPart = StateOf<CatchingUp | OnceCaughtUp>;
+export type ConversationPart = StateOf<CatchingUp | OnceCaughtUp, SaidLeadsTo>;
 
 type ConversationAt<Kind extends ConversationPart["kind"]> = Extract<ConversationPart, { readonly kind: Kind }>;
 

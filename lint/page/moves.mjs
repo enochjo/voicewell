@@ -16,38 +16,34 @@ import {
   isSpreadAssignment,
   isVariableDeclaration,
 } from "typescript/unstable/ast/is";
-import { standsOf } from "./fields.mjs";
+import { excepted } from "./excepted.mjs";
+import { doneAt, standsOf } from "./fields.mjs";
 import {
   around,
   bare,
   isFunction,
   isInAType,
   isMember,
-  isWords,
   memberOf,
   nameCalled,
+  namedAround,
   within,
   wordsIn,
 } from "./reading.mjs";
 
-const TAKES_STEPS_APART = new Set(["core/machine.ts", "core/step.ts", "core/held.ts"]);
+const TAKES_STEPS_APART = excepted("TAKES_STEPS_APART of lint/page/moves.mjs", {
+  "core/held.ts pageMoved": "it is where the two steps of the whole page become one, with the effects of both",
+  "core/step.ts stepOf": "it runs the one handler there is, and adds what else has to be done when it comes late",
+});
 const ONLY_IN = {
   eachToDo: { path: "world/world.ts", inside: "carryingOut" },
   pageAfter: { path: "page.tsx", inside: "happened" },
+  PageGivenTo: { path: "page.tsx", inside: "drawAgain" },
   pageBegun: { path: "core/whole_page.ts", inside: "pageOpened" },
   pageMoved: { path: "core/whole_page.ts", inside: "pageAfter" },
   pageOpened: { path: "page.tsx", inside: "open" },
+  stillDoes: { path: "core/step.ts", inside: "stepOf" },
   taken: { path: "core/held.ts", inside: null },
-};
-const HELD_BY = {
-  begin_checkout: "core/buying.ts",
-  close_checkout: "core/buying.ts",
-  connect: "core/place.ts",
-  "let_go audio": "core/recorder.ts",
-  "let_go text": "core/place.ts",
-  open_checkout: "core/buying.ts",
-  record: "core/recorder.ts",
-  send_audio: "core/recorder.ts",
 };
 const BRANCHES = new Set([
   ...[SyntaxKind.IfStatement, SyntaxKind.ConditionalExpression, SyntaxKind.SwitchStatement, SyntaxKind.TryStatement],
@@ -106,9 +102,9 @@ const isNamedStep = (node, page) =>
 
 const isLost = (node, page) =>
   page.isIn("core/") &&
-  !TAKES_STEPS_APART.has(page.path) &&
   (isNamedStep(node, page) ||
-    (isMadeHere(node) && holdsAStep(page.typeOf(node), page) && !goesWhereItIsMade(node, page)));
+    (isMadeHere(node) && holdsAStep(page.typeOf(node), page) && !goesWhereItIsMade(node, page))) &&
+  !TAKES_STEPS_APART.lets(namedAround(node, page));
 
 const machinesIn = (page) => [...within(page.file)].filter((node) => standsOf(node, page) !== undefined);
 
@@ -139,20 +135,17 @@ const leadsNowhere = (node, page) =>
   isATable(node, page) &&
   wordsIn(page.typeOf(node.type), page).some((to) => !ledTo(page).has(`${page.text(node.name)} ${to}`));
 
-const HOLDS = new Set(Object.keys(HELD_BY).map((each) => each.split(" ")[0]));
+const holders = (page) => page.noted("machines that hold a connection open", () => new Map());
 
-function doneTo(word, page) {
-  const { parent } = word.parent;
-  const its = parent.properties?.find((each) => each.name !== undefined && page.text(each.name) === "connection");
-  return Object.hasOwn(HELD_BY, word.text) ? word.text : `${word.text} ${bare(its?.initializer ?? word).text}`;
+function heldOpenBy(node, page) {
+  const does = standsOf(node, page)?.[3];
+  return does === undefined ? [] : page.fieldsOf(page.typeOf(does)).flatMap(([, here]) => doneAt(here, "holds", page));
 }
 
-const isAnotherMachines = (node, page) =>
-  page.isIn("core/") &&
-  isWords(node) &&
-  HOLDS.has(node.text) &&
-  !isInAType(node) &&
-  HELD_BY[doneTo(node, page)] !== page.path;
+function heldElsewhere(node, page) {
+  const held = heldOpenBy(node, page).find((each) => holders(page).get(each).size > 1);
+  return held === undefined ? null : { held, by: [...holders(page).get(held)].find((path) => path !== page.path) };
+}
 
 const isNamed = (node, name) =>
   (isFunctionDeclaration(node) && node.name?.text === name) ||
@@ -169,7 +162,7 @@ function isUsedElsewhere(node, page) {
   }
   const { path, inside } = ONLY_IN[page.symbolOf(node).name];
   const from = page.sourceOf(node);
-  if (from === page.path || !/^core\/(?:held|machine|whole_page)\.ts$/.test(from ?? "")) {
+  if (from === page.path || !/^(?:core\/(?:held|machine|whole_page)|world\/page_given)\.ts$/.test(from ?? "")) {
     return false;
   }
   if (page.path !== path) {
@@ -199,12 +192,19 @@ function takesAPageStep(fn, page) {
   );
 }
 
+const hears = (fn, page) =>
+  fn.parameters.some(({ name }) =>
+    page.partsOf(page.typeOf(name)).some((part) => page.fieldIsIn(part, "kind", "core/happening.ts")),
+  );
+
 function strandsTheStep(node, page) {
   if (page.path !== "page.tsx") {
     return false;
   }
   if (isFunction(node)) {
-    return !takesAPageStep(node, page);
+    return (
+      !takesAPageStep(node, page) || (hears(node, page) && [...within(node)].some(({ kind }) => BRANCHES.has(kind)))
+    );
   }
   if (isVariableDeclaration(node)) {
     const type = page.typeOf(node);
@@ -227,12 +227,20 @@ export const moves = [
   },
   {
     id: "machines.holds",
-    says: "A machine holds this, and lets go of it as it moves on, so done from elsewhere the two would part. Ask that machine for a move whose effects do it, from the file named for it in HELD_BY of lint/page/moves.mjs",
-    finds: (node, page) => isAnotherMachines(node, page),
+    says: (node, page) => {
+      const { held, by } = heldElsewhere(node, page);
+      return `${by} holds the ${held} open too, and each of the two would let go of what the other still needs. Keep one of them, and give it a move for this`;
+    },
+    notes: (node, page) => {
+      for (const held of heldOpenBy(node, page)) {
+        holders(page).set(held, new Set([...(holders(page).get(held) ?? []), page.path]));
+      }
+    },
+    finds: (node, page) => heldElsewhere(node, page) !== null,
   },
   {
     id: "machines.page",
-    says: "The page is opened and stepped in one place. page.tsx hands each step whole to take(), which keeps its page, draws it and has world/ carry out all of it, whatever else is so. Report what happened, and give an effect in core/",
+    says: "The page is opened and stepped in one place. page.tsx hands each step whole to take(), which keeps its page, draws it and has world/ carry out all of it, whatever else is so, and gives every part that same page. It tells core/ each thing it hears, whatever else is so. Report what happened, and give an effect in core/",
     finds: (node, page) => isUsedElsewhere(node, page) || strandsTheStep(node, page),
   },
 ];

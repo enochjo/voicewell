@@ -25,7 +25,7 @@ interface OverLeadsTo {
   readonly failed_unseen: never;
 }
 
-export type SessionWas = StateOf<OverStands>;
+export type SessionWas = StateOf<OverStands, OverLeadsTo>;
 
 export type SessionWasAt<Kind extends SessionWas["kind"]> = Extract<SessionWas, { readonly kind: Kind }>;
 

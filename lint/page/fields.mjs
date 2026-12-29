@@ -4,6 +4,7 @@ import {
   isObjectLiteralExpression,
   isPropertyAssignment,
   isPropertySignatureDeclaration,
+  isSpreadAssignment,
   isVariableDeclaration,
 } from "typescript/unstable/ast/is";
 import { TypeFlags } from "typescript/unstable/sync";
@@ -17,6 +18,7 @@ const KEPT_AS_IT_IS = excepted("KEPT_AS_IT_IS of lint/page/fields.mjs", {
   "core/pace.ts since": "the moment a start began. What it means is worked out against the time now",
   "core/pace.ts expectedSeconds":
     "how long the Front desk expects a start to take. It is measured, and nothing is settled by it",
+  "core/row_open.ts of": "which row is open. The types let it be only what a tap opens, as the tap itself names it",
   "core/said.ts bubbles": "every Bubble as the session last told it, in order",
   "core/said.ts saidBy": "which Voice the session says spoke each Bubble",
   "core/said.ts names": "what each Voice is called, as the session says",
@@ -42,29 +44,72 @@ const isFromTheWire = (part, page) =>
 const isARecordOfOurs = (part, page) =>
   part.isObjectType() && !page.isAList(part) && page.isDeclaredIn(part, "core/") && page.answersOf(part).length === 0;
 
-const hidden = (page) => page.noted("fields that hide a state", () => new Set());
+const hidden = (page) => page.noted("fields that hide a state", () => new Map());
+const heldAt = (page) => page.noted("where each thing is held", () => new Map());
 
 const stood = (page) => page.noted("fields of states", () => new Set());
 const walked = (page) => page.noted("states walked through", () => new Set());
-const toldKinds = (page) => page.noted("kinds told", () => new Set());
+const toldKinds = (page) => page.noted("kinds told", () => new Map());
 
 const placeOf = (path, pos) => `${path.slice(path.lastIndexOf(SRC) + SRC.length)}:${pos}`;
 
-function walk(type, page, isWrapped) {
+function whyNot(held, named, { isWrapped, holds, page }) {
+  const parts = page.partsOf(held);
+  const isAYesOrNo = parts.some(({ flags }) => (flags & TypeFlags.BooleanLike) !== 0);
+  const mayBeHeld = parts.every((each) => mayStand(each, page, isWrapped));
+  if (isAYesOrNo || !(mayBeHeld || KEPT_AS_IT_IS.lets(named))) {
+    return isAYesOrNo || wordsIn(held, page).length > 0 ? A_STATE_OF_ITS_OWN : HOLDS_TOO_MUCH;
+  }
+  return leavesTheMicOn(held, holds, page) ? LEAVES_THE_MIC_ON : null;
+}
+
+function walk(type, page, { isWrapped, does }) {
   for (const part of page.partsOf(type).filter(({ id }) => !walked(page).has(id))) {
     walked(page).add(part.id);
+    const holds = doneBy({ part, does: does ?? doesOf(part, page) }, "holds", page);
     for (const [field, held] of plainFieldsOf(part, page)) {
       const [declared] = field.declarations;
       const place = placeOf(declared.path, declared.resolve().pos);
-      const [file] = place.split(":");
+      const named = `${place.split(":")[0]} ${field.name}`;
       stood(page).add(place);
-      const isAlwaysOne = page.partsOf(held).length === 1 && held.isStringLiteralType();
-      const mayBeHeld = isAlwaysOne || page.partsOf(held).every((each) => mayStand(each, page, isWrapped));
-      if (!(mayBeHeld || KEPT_AS_IT_IS.lets(`${file} ${field.name}`))) {
-        hidden(page).add(place);
+      noteWhereHeld(held, named, page);
+      const why = whyNot(held, named, { isWrapped, holds, page });
+      if (why !== null) {
+        hidden(page).set(place, why);
       }
     }
   }
+}
+
+export const doneAt = (here, what, page) => wordsIn(page.fieldOf(here, what), page);
+
+function doesOf(part, page) {
+  const own = page.fieldsOf(part).find(([{ name }]) => name.startsWith("__@OF"))?.[1];
+  return own === undefined ? undefined : page.fieldOf(own, "does");
+}
+
+function doneBy({ part, does }, what, page) {
+  const here = does === undefined ? undefined : page.fieldOf(does, page.fieldOf(part, "kind")?.value ?? "");
+  return here === undefined ? [] : doneAt(here, what, page);
+}
+
+const leavesTheMicOn = (held, holds, page) =>
+  page.partsOf(held).some((part) => doneBy({ part, does: doesOf(part, page) }, "holds", page).includes("audio")) &&
+  !holds.includes("text");
+
+function noteWhereHeld(held, place, page) {
+  for (const part of page.partsOf(held)) {
+    const isARecord = isFromTheWire(part, page) && !page.isNamed(part);
+    for (const what of [...(isARecord ? [part.id] : []), ...doneBy({ part, does: doesOf(part, page) }, "asks", page)]) {
+      heldAt(page).set(what, new Map([...(heldAt(page).get(what) ?? []), [place, part]]));
+    }
+  }
+}
+
+function otherPlaceOf(node, page) {
+  const place = `${page.path} ${page.text(node.name)}`;
+  const shared = [...heldAt(page).values()].find((places) => places.size > 1 && places.has(place));
+  return [...(shared?.keys() ?? [])].find((each) => each !== place);
 }
 
 export const isOfAState = (field, page) => stood(page).has(`${page.path}:${field.pos}`);
@@ -74,13 +119,13 @@ function mayStand(part, page, isWrapped) {
     return true;
   }
   if (page.isState(part)) {
-    walk(part, page, false);
+    walk(part, page, { isWrapped: false });
     return !isWrapped;
   }
   if (!isARecordOfOurs(part, page)) {
     return false;
   }
-  walk(part, page, true);
+  walk(part, page, { isWrapped: true });
   return true;
 }
 
@@ -91,50 +136,78 @@ function holdsAPartTwice(node, page) {
   }
   return page.partsOf(page.typeOf(stands[0])).some((state) => {
     const parts = plainFieldsOf(state, page)
-      .filter(([, held]) => page.isState(held))
-      .map(([, held]) => held.id);
+      .flatMap(([, held]) => page.partsOf(held))
+      .filter((part) => page.isState(part) || page.isNamed(part))
+      .map(({ id }) => id);
     return new Set(parts).size < parts.length;
   });
 }
+
+const HOLDS_TOO_MUCH =
+  "A state holds an id, a whole record from wire/ or a machine's own part, and nothing else, as anything else is a state that no table governs. What can be worked out, as a count or who is signed in, is worked out by a function whose name says Shown, and what was so before is not kept. What a tap or a message settles is a machine of its own in core/, as core/copying.ts is. What is only told or measured, name in KEPT_AS_IT_IS of lint/page/fields.mjs, with what it is and why it is no state";
+const A_STATE_OF_ITS_OWN =
+  "A yes or no, or a word from a few, is a state, and here no table says how it may change. Make it a machine of its own in core/, as core/copying.ts is, or another kind of this state, and never name it in KEPT_AS_IT_IS";
+const LEAVES_THE_MIC_ON =
+  "The mic would stay on in this state, which holds no connection to the session it records for. Give the field RecorderOff of core/recorder.ts, so that whatever leads here switches the mic off with recorderOnceLost";
 
 function noteWhatIsTold(node, page) {
   const isAnswers = isPropertyAssignment(node.parent) && page.text(node.parent.name).includes("answers");
   const isToPhone = isVariableDeclaration(node.parent) && page.text(node.parent.name) === "toPhone";
   if (page.isIn("wire/") && isCallExpression(node) && (isAnswers || isToPhone)) {
     for (const kind of wordsIn(page.fieldOf(page.typeOf(node.typeArguments[0]), "kind"), page)) {
-      toldKinds(page).add(kind);
+      toldKinds(page).set(kind, fieldsTold(node, kind, page));
     }
   }
+}
+
+const fieldsTold = (node, kind, page) =>
+  page
+    .partsOf(page.typeOf(node.typeArguments[0]))
+    .filter((part) => wordsIn(page.fieldOf(part, "kind"), page).includes(kind))
+    .flatMap((part) => page.fieldNames(part));
+
+const kindsOf = (type, page) =>
+  page.partsOf(type).flatMap((part) => (page.isDeclaredIn(part, "wire/") ? doneAt(part, "kind", page) : []));
+
+function writesATold(literal, page) {
+  const written = literal.properties.flatMap((each) => (each.name === undefined ? [] : [page.text(each.name)]));
+  const copied = literal.properties.filter(isSpreadAssignment);
+  const changes = copied
+    .flatMap((each) => kindsOf(page.typeOf(each.expression), page))
+    .some((from) => written.some((name) => name !== "kind" && toldKinds(page).get(from)?.includes(name)));
+  const kind = literal.properties.find((each) => isPropertyAssignment(each) && page.text(each.name) === "kind");
+  const told = toldKinds(page).get(kind === undefined ? "" : bare(kind.initializer).text) ?? [];
+  return changes || (told.length > 1 && told.every((name) => written.includes(name)));
 }
 
 const isMadeUp = (node, page) =>
   page.isIn("core/") &&
   isObjectLiteralExpression(node) &&
-  page
-    .partsOf(page.meantBy(node))
-    .some(
-      (part) =>
-        page.isDeclaredIn(part, "wire/") &&
-        wordsIn(page.fieldOf(part, "kind"), page).some((kind) => toldKinds(page).has(kind)),
-    );
+  (kindsOf(page.meantBy(node), page).some((kind) => toldKinds(page).has(kind)) || writesATold(node, page));
 
 export const fields = [
   {
     id: "machines.field",
-    says: "A state holds an id, a whole record from wire/ or a machine's own part, and nothing else, as anything else is a state that no table governs. What can be worked out, as a count or who is signed in, is worked out by a function whose name says Shown, and what was so before is not kept. What a tap or a message settles is a machine of its own in core/, as core/copying.ts is. What is only told or measured, name in KEPT_AS_IT_IS of lint/page/fields.mjs, with what it is and why it is no state",
+    says: (node, page) => hidden(page).get(`${page.path}:${node.pos}`),
     notes: (node, page) => {
       noteWhatIsTold(node, page);
       const stands = standsOf(node, page);
       if (stands !== undefined) {
-        walk(page.typeOf(stands[0]), page, false);
+        walk(page.typeOf(stands[0]), page, { isWrapped: false, does: stands[3] && page.typeOf(stands[3]) });
       }
     },
     finds: (node, page) => isPropertySignatureDeclaration(node) && hidden(page).has(`${page.path}:${node.pos}`),
   },
   {
     id: "machines.twice",
-    says: "This state holds two parts of one kind, so one of them could keep what the other was, and put it back past every table. Keep the one fact that is needed. If they are two things, give each a kind of its own, as core/row_ask.ts does for each ask",
+    says: "This state holds two parts of one kind, or two of one kind of id, so one of them could keep what the other was, and put it back past every table. Keep the one fact that is needed. If they are two things, give each a kind of its own, as core/row_ask.ts does for each ask",
     finds: (node, page) => holdsAPartTwice(node, page),
+  },
+  {
+    id: "machines.held-twice",
+    says: (node, page) =>
+      `${otherPlaceOf(node, page)} holds this too, and as one of the two changes they part, or one tap is asked twice. Keep it in one of them, and read it from there where the other is needed`,
+    finds: (node, page) => isPropertySignatureDeclaration(node) && otherPlaceOf(node, page) !== undefined,
   },
   {
     id: "machines.made-up",

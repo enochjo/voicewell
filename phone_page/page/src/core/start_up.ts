@@ -46,6 +46,7 @@ function isReopened({ kind }: SessionKnown): boolean {
       return true;
     case "invite_link":
     case "start_tap":
+    case "start_unanswered":
     case "yours":
     case "on_its_way":
       return false;

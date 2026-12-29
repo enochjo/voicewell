@@ -2,14 +2,15 @@ import { type Language, targetLanguages } from "../wire/session_messages";
 import type { LanguageHappening } from "./happening";
 import { type PageHeld, pageIn } from "./held";
 import { invitedLanguageChosen } from "./invited";
-import { changes, shut } from "./machine";
+import { changes } from "./machine";
 import { hasJoined, speaking } from "./place";
 import { languageIn, nameOf } from "./readable";
+import { rowShut } from "./row_open";
 import { type Handlers, onlyHappensAt } from "./step";
 
 export const languageHandlers: Handlers<LanguageHappening> = {
   speaks_chosen: onlyHappensAt({
-    start: (place, { language }) => changes(place, { speaks: language, open: shut(place.open) }, []),
+    start: (place, { language }) => changes(place, { speaks: language, open: rowShut(place.open) }, []),
     starting_up: (place, { language }) =>
       changes(place, { speaks: language, invited: invitedLanguageChosen(place.invited) }, []),
     joining: (place, { language }) =>
@@ -17,7 +18,7 @@ export const languageHandlers: Handlers<LanguageHappening> = {
     in_session: (place, { language }) =>
       changes(
         place,
-        { speaks: language, invited: invitedLanguageChosen(place.invited), row: shut(place.row) },
+        { speaks: language, invited: invitedLanguageChosen(place.invited), row: rowShut(place.row) },
         hasJoined(place) ? [speaking(language)] : [],
       ),
   }),

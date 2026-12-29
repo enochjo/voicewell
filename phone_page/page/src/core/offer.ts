@@ -1,6 +1,6 @@
 import type { BecameAMember, MembershipRefused } from "../wire/front_desk_asks";
-import type { AskEffect } from "./front_desk";
-import { type Beginning, machine, type StateOf, type StepTo } from "./machine";
+import { type Asked, asking } from "./front_desk";
+import { type AsksFor, type Beginning, machine, type StateOf, type StepTo } from "./machine";
 
 type OfferStands =
   | { readonly kind: "hosting" }
@@ -19,11 +19,15 @@ interface OfferLeadsTo {
   readonly member: never;
 }
 
-export type Membership = StateOf<OfferStands>;
+interface OfferHolds {
+  readonly asking: AsksFor<"become_a_member">;
+}
+
+export type Membership = StateOf<OfferStands, OfferLeadsTo, OfferHolds>;
 
 export type MembershipAt<Kind extends Membership["kind"]> = Extract<Membership, { readonly kind: Kind }>;
 
-const { begins, goes } = machine<OfferStands, OfferLeadsTo, "offered" | "hosting">(null);
+const { begins, goes } = machine<OfferStands, OfferLeadsTo, "offered" | "hosting", OfferHolds>(null);
 
 export const membershipOffered: Beginning<MembershipAt<"offered">> = begins({ kind: "offered" }, []);
 
@@ -31,8 +35,8 @@ export const membershipOfHost: Beginning<MembershipAt<"hosting">> = begins({ kin
 
 export const membershipAsked = (
   was: MembershipAt<"offered" | "refused" | "unreached">,
-  ask: AskEffect,
-): StepTo<MembershipAt<"asking">> => goes(was, { kind: "asking" }, [ask]);
+  join: Asked<"become_a_member">,
+): StepTo<MembershipAt<"asking">> => goes(was, { kind: "asking" }, [asking(join)]);
 
 export const membershipOfferedAgain = (was: MembershipAt<"asking">): StepTo<MembershipAt<"offered">> =>
   goes(was, { kind: "offered" }, []);

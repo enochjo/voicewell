@@ -1,6 +1,6 @@
 import type { AccountId, Group, Member, VoiceInGroup } from "../wire/front_desk_asks";
 import type { Language, TurnId } from "../wire/session_messages";
-import type { Answered, Asked } from "./front_desk";
+import type { Answered, Asked, SafeToRepeat } from "./front_desk";
 
 export type StartOpen = "groups" | "new_group" | "members" | "languages" | "account";
 
@@ -38,6 +38,14 @@ export type Reported =
   | SignInReported
   | AccountHappening;
 
+type Saying<Field extends string> = Extract<Reported, Readonly<Record<Field, unknown>>>;
+
+export type OpenedByATap =
+  | Saying<"opens">["opens"]
+  | Saying<"row">["row"]
+  | Saying<"account">["account"]
+  | Saying<"voice">["voice"];
+
 type Heard = ToldHappening | Answered | JoiningHeard | MicHeard | InvitationHeard | SignInHeard;
 
 export type Due = AskDue | JoiningDue | ConversationDue | InvitationDue | EndingDue | SignInDue;
@@ -60,9 +68,9 @@ interface ToldHappening {
   readonly text: string;
 }
 
-interface AskDue {
+export interface AskDue {
   readonly kind: "time_to_ask";
-  readonly asked: Asked;
+  readonly asked: Asked<SafeToRepeat>;
 }
 
 export interface LanguageHappening {

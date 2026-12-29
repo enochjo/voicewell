@@ -339,7 +339,7 @@ export function putRight(page: PageHeld): PageStep {
 
 export const something = expect.stringMatching(/\S/);
 
-export function doneWithBytes(step: PageStep) {
+export function doneWithBytes(step: PageStep): readonly object[] {
   return step.effects.map((effect) =>
     effect.kind === "send_audio" ? { ...effect, frame: [...new Uint8Array(effect.frame)] } : effect,
   );

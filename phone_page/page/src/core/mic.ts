@@ -1,7 +1,7 @@
 import type { MicHappening } from "./happening";
 import { invitedAnswered } from "./invited";
 import { chosen } from "./languages";
-import { changes, type StepTo, shut, standing } from "./machine";
+import { changes, type StepTo, standing } from "./machine";
 import { hasJoined, type PlaceOf, speaking } from "./place";
 import {
   type RecorderAt,
@@ -14,6 +14,7 @@ import {
   recorderStarted,
   recorderTapped,
 } from "./recorder";
+import { rowShut } from "./row_open";
 import { type Handlers, onlyHappensAt } from "./step";
 
 export const TURN_ON_MIC_SHOWN = "Turn on mic";
@@ -51,7 +52,7 @@ export const micHandlers: Handlers<MicHappening> = {
   turn_on_mic_tapped: onlyHappensAt({
     in_session: (place) => {
       const reading = standing(place.recorder, "reading");
-      return changes(place, { recorder: recorderAsked(reading, place.ready.address), row: shut(place.row) }, []);
+      return changes(place, { recorder: recorderAsked(reading, place.ready.address), row: rowShut(place.row) }, []);
     },
   }),
 };

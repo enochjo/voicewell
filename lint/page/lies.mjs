@@ -16,7 +16,7 @@ import {
   isTypePredicateNode,
   isVariableDeclaration,
 } from "typescript/unstable/ast/is";
-import { TypeFlags } from "typescript/unstable/sync";
+import { SymbolFlags, TypeFlags } from "typescript/unstable/sync";
 import { excepted } from "./excepted.mjs";
 import { around, isInAType, namedAround } from "./reading.mjs";
 
@@ -38,6 +38,9 @@ const TRUSTED_DECLARATIONS = excepted("TRUSTED_DECLARATIONS of lint/page/lies.mj
     why: "TypeScript's own types leave out what a worklet is given",
   },
 });
+const COPIES_ANY = excepted("COPIES_ANY of lint/page/lies.mjs", {
+  "core/machine.ts changes": "its types let only fields of that very state change, whichever state it is",
+});
 const HARMLESS = new Set(["entries", "freeze", "hasOwn", "is", "keys", "values"]);
 const PUTS_STATES_TOGETHER = excepted("PUTS_STATES_TOGETHER of lint/page/lies.mjs", {
   "core/machine.ts fromEntries": "a machine puts together what its table of moves names, and checks each",
@@ -51,6 +54,26 @@ const isReadAsAValue = ({ parent, text }) =>
   !(isPropertyAccessExpression(parent) && parent.name.text === text && parent.expression.text !== text);
 
 const isKnownName = (type) => type.isLiteralType() || (type.flags & TypeFlags.UniqueESSymbol) !== 0;
+
+const fieldsCopied = ({ expression }, page) =>
+  page.partsOf(page.typeOf(expression)).flatMap((part) => page.fieldsOf(part).map(([field]) => field));
+
+const isAChange = ({ flags }) => (flags & SymbolFlags.Optional) !== 0;
+
+function writtenTwice(literal, page) {
+  const written = new Set();
+  for (const each of literal.properties) {
+    const fields = isSpreadAssignment(each) ? fieldsCopied(each, page) : [];
+    const again = fields.find((field) => written.has(field.name) && !isAChange(field));
+    if (again !== undefined) {
+      return again.name;
+    }
+    for (const name of [each.name?.text, ...fields.map((field) => field.name)]) {
+      written.add(name);
+    }
+  }
+  return null;
+}
 
 const nameDeclared = ({ parent }) => (parent.name ?? parent.declarationList?.declarations[0]?.name)?.text ?? "";
 
@@ -135,11 +158,16 @@ export const lies = [
         )),
   },
   {
+    id: "types.written-over",
+    says: (node, page) =>
+      `Two copies here both bring ${writtenTwice(node, page)}, and the last one silently wins, so what the first would do is lost. Take it out of one of them, or write each field by its name`,
+    finds: (node, page) => isObjectLiteralExpression(node) && writtenTwice(node, page) !== null,
+  },
+  {
     id: "types.spread",
     says: "The types don't see what this copy overwrites. Copy a thing of a known type, and name each field that changes",
     finds: (node, page) =>
       isObjectLiteralExpression(node) &&
-      page.path !== "core/machine.ts" &&
       node.properties.length > 1 &&
       node.properties.some(
         (each) =>
@@ -147,6 +175,7 @@ export const lies = [
           (each.name !== undefined &&
             isComputedPropertyName(each.name) &&
             !isKnownName(page.typeOf(each.name.expression))),
-      ),
+      ) &&
+      !COPIES_ANY.lets(namedAround(node, page)),
   },
 ];

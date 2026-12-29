@@ -102,6 +102,10 @@ const APART = excepted("APART of lint/page/records.mjs", {
     names: ["open", "foldedAway"],
     why: "whoever draws what is under a row may ask to hear that it has folded, open or not",
   },
+  "parts/rows.tsx RowShown": {
+    names: ["danger", "end"],
+    why: "a row may show an amount or a switch at its end, or nothing, whatever a tap on it leads to",
+  },
   "session/hooks/following.ts useFollowing": {
     names: ["conversing", "held"],
     why: "something can lie over the page before or after anyone has spoken",

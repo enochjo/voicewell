@@ -5,6 +5,7 @@ const SAYS =
   "views: This view joins facts from the core into an answer of its own. Add a function to core/ that gives the answer";
 const FUNCTIONS = new Set(["ArrowFunctionExpression", "FunctionDeclaration", "FunctionExpression"]);
 const JOINS = new Set(["&&", "||", "??"]);
+const KEEPS_A_FACT = /^use(?!\w*UntilGone$)[A-Z]/;
 const FROM_CORE = /(^|\/)core\//;
 
 const isNode = (value) => typeof value?.type === "string";
@@ -95,7 +96,9 @@ class Core {
       case "Identifier":
         return facts.has(node.name);
       case "CallExpression":
-        return node.callee.type === "Identifier" ? this.isAskedBy(node) : this.holdsFact(node.callee, facts);
+        return node.callee.type === "Identifier"
+          ? this.isAskedBy(node) || (KEEPS_A_FACT.test(node.callee.name) && this.#isGivenAFact(node, facts))
+          : this.holdsFact(node.callee, facts);
       case "MemberExpression":
         return this.holdsFact(node.object, facts) || (node.computed && this.holdsFact(node.property, facts));
       case "Property":
@@ -103,6 +106,10 @@ class Core {
       default:
         return childrenOf(node).some((each) => this.holdsFact(each, facts));
     }
+  }
+
+  #isGivenAFact({ arguments: given }, facts) {
+    return given.some((each) => this.holdsFact(each, facts));
   }
 
   #isOfCore(type) {

@@ -18,6 +18,7 @@ import {
 } from "typescript/unstable/ast/is";
 import { TypeFlags } from "typescript/unstable/sync";
 import { excepted } from "./excepted.mjs";
+import { componentAround } from "./layers.mjs";
 import {
   around,
   bare,
@@ -46,7 +47,8 @@ const KEPT_OUTSIDE = excepted("KEPT_OUTSIDE of lint/page/knows.mjs", {
     names: ["audio", "held", "isStopped", "socket"],
     why: "they are a connection's own socket, mic and sound",
   },
-  "world/world.ts": { names: ["tab"], why: "it is the browser's tab that Checkout opens in" },
+  "world/world.ts tab": "it is the browser's tab that Checkout opens in",
+  "world/world.ts waiting": "each thing falls due once, so what is set again calls off the clock set before",
   "look/hooks/sent.ts": { names: ["going"], why: "it counts the motions that have yet to end" },
   "session/beside_the_tab.ts": {
     names: ["away", "bubbles", "isOnScreen", "last", "leftAt", "motion", "movedAt", "stopFrames", "tab", "to"],
@@ -73,13 +75,34 @@ const KEPT_OUTSIDE = excepted("KEPT_OUTSIDE of lint/page/knows.mjs", {
     why: "the next word is typed once the one before has been",
   },
 });
-const GIVEN_BACK = excepted("GIVEN_BACK of lint/page/knows.mjs", {
-  "world/clock.ts": { names: ["clock"], why: "it asks the browser the time each time" },
+const OFFERED = excepted("OFFERED of lint/page/knows.mjs", {
+  "world/clock.ts": {
+    names: ["now", "momentWritten", "after", "every", "frames"],
+    why: "the browser alone tells the time, and a motion goes by it",
+  },
+  "world/google_button.ts googleButtons": "Google draws its own button, and world/world.ts alone hands it on",
   "world/page_given.ts": { names: ["PageGivenTo", "usePage"], why: "it hands on the page as core/ last gave it" },
+  "world/phone_connections.ts phoneConnections": "world/world.ts carries out by it what core/ says of connections",
+  "world/recorder_name.ts RECORDER_NAME": "the page and its worklet have to call the recorder by one name",
+  "world/refused.ts unlessRefused": "it lets a phone's refusal pass, where PASSES_OFF of lint/page/world.mjs says so",
+  "world/visible_height.ts": {
+    names: ["followVisibleHeight", "whenItsEndMoves", "whenResized", "whenMotionIsSwitched"],
+    why: "what is drawn is measured again as the browser gives it more or less room",
+  },
   "world/world.ts": {
-    names: ["address", "newKey", "opening", "scrolledTo", "timeZone", "views", "worldOf"],
+    names: ["address", "newKey", "opening", "timeZone", "views", "worldOf"],
     why: "the browser alone knows them, and is asked each time but for what the page was opened with",
   },
+  "world/world.ts carryOut": "page.tsx hands it each step that core/ gives, whole",
+  "world/world.ts showGoogleButton": "Google draws its own button in the place it is given, and core/ hears of the tap",
+  "world/world.ts hear": "a finger that pulls or scrolls is followed past every element",
+  "world/world.ts scrolledTo": "the page glides on from where the browser has scrolled it to",
+  "world/world.ts scrollDown": "the page follows what is said by scrolling to it",
+});
+const KEEPS_WHAT_LEAVES = excepted("KEEPS_WHAT_LEAVES of lint/page/knows.mjs", {
+  "account/account.tsx Account": "its panel folds away as somebody signs out, with their Account still on it",
+  "session/start_up.tsx Foot": "the loading bar folds away with what it last said",
+  "start/members.tsx Members": "its panel folds away as the Group is left, with its Members still on it",
 });
 const READ_AS_DRAWN = excepted("READ_AS_DRAWN of lint/page/knows.mjs", {
   "page.tsx": {
@@ -87,6 +110,7 @@ const READ_AS_DRAWN = excepted("READ_AS_DRAWN of lint/page/knows.mjs", {
     why: "index.html holds the place to draw in, and the styles that must load first",
   },
   "parts/parts.tsx": { names: ["value"], why: "what somebody types is the browser's until they send it" },
+  "session/hooks/tapped.ts": { names: ["closest"], why: "a button in a bubble tells its own tap, and the bubble none" },
   "session/hooks/untouched.ts": { names: ["value"], why: "a name somebody has begun to type is left alone" },
   "session/session_parts.ts": {
     names: ["closest", "querySelector", "querySelectorAll"],
@@ -158,7 +182,7 @@ function isChangedThere(name) {
 const isKeptOutside = (node, page) =>
   isVariableDeclaration(node) &&
   isIdentifier(node.name) &&
-  !(page.isIn("core/", "wire/") || isAtTheTop(node)) &&
+  !(page.path === "" || isAtTheTop(node)) &&
   isRemembered(node, page) &&
   !KEPT_OUTSIDE.lets(`${page.path} ${node.name.text}`);
 
@@ -166,44 +190,28 @@ const isExported = (node) =>
   (node.modifiers ?? []).some(({ kind }) => kind === SyntaxKind.ExportKeyword) ||
   (isVariableDeclaration(node) && isExported(node.parent.parent));
 
-const isNothing = ({ flags }) => (flags & (TypeFlags.Void | TypeFlags.Undefined | TypeFlags.Never)) !== 0;
+const isAList = (declared) =>
+  declared.initializer !== undefined && isObjectLiteralExpression(bare(declared.initializer));
 
-const onlyDoes = (type, page) =>
-  page.fieldsOf(type).every(([, field]) => page.answersOf(field).some((answer) => isNothing(answer)));
-
-const isNothingOrAStop = (type, page) =>
-  page.partsOf(type).every((part) => {
-    const isAnObject = part.isObjectType() && page.answersOf(part).length === 0;
-    return isNothing(part) || (isAnObject ? onlyDoes(part, page) : page.answersOf(part).length > 0);
-  });
-
-function givesSomething(type, page) {
-  const answers = page.answersOf(type);
-  if (answers.length > 0) {
-    return answers.some((answer) => !isNothingOrAStop(answer, page));
-  }
-  return type.isObjectType() && page.fieldsOf(type).some(([, field]) => givesSomething(field, page));
-}
-
-function asksOffered(node) {
+function offeredIn(node) {
   if (isPropertySignatureDeclaration(node)) {
-    const offers = around(node, isInterfaceDeclaration);
-    return offers !== undefined && offers === node.parent && /^World/.test(offers.name.text) ? node.name.text : null;
+    return isInterfaceDeclaration(node.parent) && /^World/.test(node.parent.name.text);
   }
-  const isOffered =
-    (isFunctionDeclaration(node) || isVariableDeclaration(node)) && isAtTheTop(node) && isExported(node);
-  return isOffered && node.name !== undefined && isIdentifier(node.name) ? node.name.text : null;
+  if (isObjectLiteralExpression(node.parent)) {
+    const listed = around(node, (each) => bare(each) === each && each !== node.parent);
+    return isVariableDeclaration(listed) && isAtTheTop(listed) && isExported(listed);
+  }
+  return isFunctionDeclaration(node) || isVariableDeclaration(node)
+    ? isAtTheTop(node) && isExported(node) && !isAList(node)
+    : false;
 }
 
-function isRemembering(node, page) {
-  const name = page.isIn("world/") ? asksOffered(node) : null;
-  if (name === null) {
-    return false;
-  }
-  const type = page.typeOf(node.name);
-  const isAFact = isPropertySignatureDeclaration(node) && page.answersOf(type).length === 0;
-  return (isAFact || givesSomething(type, page)) && !GIVEN_BACK.lets(`${page.path} ${name}`);
-}
+const isOfferedUnlisted = (node, page) =>
+  page.isIn("world/") &&
+  node.name !== undefined &&
+  isIdentifier(node.name) &&
+  offeredIn(node) &&
+  !OFFERED.lets(`${page.path} ${node.name.text}`);
 
 const isAnElement = (type, page) => type !== undefined && page.partsOf(type).some((part) => page.has(part, "nodeType"));
 
@@ -272,6 +280,9 @@ function isAMemory(call, page) {
   if (nameCalled(call) !== "useLastShown") {
     return false;
   }
+  if (!KEEPS_WHAT_LEAVES.lets(componentAround(call, page))) {
+    return true;
+  }
   if (call.arguments.some((each) => isPlain(page.typeOf(each), page))) {
     return true;
   }
@@ -319,8 +330,8 @@ export const knows = [
   },
   {
     id: "state.told-by-world",
-    says: "world/ gives back a fact here, and a view that asks for it goes round core/. Tell core/ by a happening. If the browser alone can say it, name it in GIVEN_BACK of lint/page/knows.mjs, with why",
-    finds: (node, page) => isRemembering(node, page),
+    says: "world/ offers this, so a view or a hook that takes it goes round core/, which never learns what was done or asked. Do it by an effect of core/, or tell core/ of it by a happening. If the browser alone can say or move it, name it in OFFERED of lint/page/knows.mjs, with why",
+    finds: (node, page) => isOfferedUnlisted(node, page),
   },
   {
     id: "state.browser",
@@ -334,7 +345,7 @@ export const knows = [
   },
   {
     id: "state.ever",
-    says: "This hook keeps what is leaving in sight, and here it remembers that something was ever there. Hand it a record from core/ and draw that, or keep the fact in core/",
+    says: "This hook keeps what is leaving in sight until its motion ends, and here it would go on showing, or remembering, what is no longer so. Draw what core/ shows now. If this folds or fades away with what it last said, name it in KEEPS_WHAT_LEAVES of lint/page/knows.mjs, with why",
     finds: (node, page) => isCallExpression(node) && isAMemory(node, page),
   },
   {

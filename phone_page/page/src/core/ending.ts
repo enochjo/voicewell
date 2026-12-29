@@ -1,6 +1,6 @@
-import type { Receipt } from "../wire/front_desk_asks";
+import type { HostKey, Receipt } from "../wire/front_desk_asks";
 import type { SessionEnded } from "../wire/session_messages";
-import { askingLater } from "./effect";
+import { askingAgain } from "./effect";
 import { ASKED_AGAIN_AFTER_SECONDS, hostsKey } from "./front_desk";
 import type { EndingHappening } from "./happening";
 import { type PageHeld, placeIn } from "./held";
@@ -8,7 +8,7 @@ import { forgetting } from "./kept";
 import { lastSettled } from "./last_session";
 import { changes, type StepTo, stays } from "./machine";
 import { ENDED_LINE, hostedIn, receiptMoved, type SessionWas } from "./over";
-import { atStart, endedByHost, endedHosting, endedVisiting } from "./place";
+import { atStart, endedByHost, endedHosting, endedVisiting, type Place } from "./place";
 import {
   type ReceiptAt,
   type ReceiptPart,
@@ -20,7 +20,7 @@ import {
   type TimeShown,
 } from "./receipt";
 import { askingToEnd, cancelling } from "./start";
-import { type AtPlaces, type Handlers, mayComeLate, onlyHappensAt, type PlaceAnswers } from "./step";
+import { type AtPlaces, type Handlers, mayComeLate, mayComeLateFor, onlyHappensAt, type PlaceAnswers } from "./step";
 
 const receiptNow = (moves: (was: ReceiptPart) => StepTo<ReceiptPart>): AtPlaces<readonly []> => ({
   session_ended: (place) => changes(place, { was: receiptIn(place.was, moves) }, []),
@@ -57,8 +57,8 @@ export const endingHandlers: Handlers<EndingHappening> = {
 };
 
 export const endingAnswers: PlaceAnswers<"see_receipt"> = {
-  see_receipt: mayComeLate({
-    session_ended: (place, answer, { asked }) => {
+  see_receipt: mayComeLateFor((place, _, { asked }) => receiptKeyAt(place) === asked.host_key, {
+    session_ended: (place, answer, to) => {
       const was = hostedIn(place.was);
       const receipt = was === null ? null : awaited(was.receipt);
       if (was === null || receipt === null) {
@@ -66,14 +66,26 @@ export const endingAnswers: PlaceAnswers<"see_receipt"> = {
       }
       if (answer?.kind === "receipt") {
         return changes(place, { was: receiptMoved(was, () => receiptCome(receipt, answer)) }, [
-          forgetting(asked.host_key),
+          forgetting(to.asked.host_key),
         ]);
       }
       const after = answer === null ? ASKED_AGAIN_AFTER_SECONDS : RECEIPT_ASKED_AGAIN_AFTER_SECONDS;
-      return stays(place, [askingLater(asked, after)]);
+      return stays(place, [askingAgain(to, after)]);
     },
   }),
 };
+
+function receiptKeyAt(place: Place): HostKey | null {
+  switch (place.kind) {
+    case "session_ended":
+      return hostedIn(place.was)?.key ?? null;
+    case "start":
+    case "starting_up":
+    case "joining":
+    case "in_session":
+      return null;
+  }
+}
 
 function awaited(receipt: ReceiptPart): ReceiptAt<"preparing" | "awaited" | "slow"> | null {
   switch (receipt.kind) {

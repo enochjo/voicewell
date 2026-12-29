@@ -1,6 +1,6 @@
-import type { Effect } from "./effect";
+import type { EffectAtAnyTime } from "./effect";
 import { SILENT_AFTER_SECONDS, STILL_UNREACHED } from "./front_desk";
-import type { Due } from "./happening";
+import type { AskDue, Due } from "./happening";
 import { type Beginning, machine, type StateOf, type StepTo, stays } from "./machine";
 
 type PatienceStands = { readonly kind: "awaiting" } | { readonly kind: "silent" };
@@ -10,7 +10,7 @@ interface PatienceLeadsTo {
   readonly silent: "awaiting";
 }
 
-export type Patience = StateOf<PatienceStands>;
+export type Patience = StateOf<PatienceStands, PatienceLeadsTo>;
 
 type PatienceAt<Kind extends Patience["kind"]> = Extract<Patience, { readonly kind: Kind }>;
 
@@ -36,7 +36,7 @@ export function wasAnswered(was: Patience): StepTo<PatienceAt<"awaiting">> {
   }
 }
 
-export const silenceAfter = (seconds: number, happening: Due): Effect => ({
+export const silenceAfter = (seconds: number, happening: Exclude<Due, AskDue>): EffectAtAnyTime => ({
   kind: "later",
   seconds: seconds + SILENT_AFTER_SECONDS,
   happening,

@@ -13,6 +13,7 @@ from lint.between_files import PAGE, on_the_page
 
 _TESTED = tomllib.loads((ROOT / "lint/page/tested.toml").read_text())
 _BIN = ROOT / "node_modules/.bin"
+_SAID_BY_A_COMPILER_TOLD_TO_STOP = "context canceled\n"
 
 type _Plant = Mapping[str, str]
 
@@ -67,7 +68,7 @@ def said(tmp_path_factory: pytest.TempPathFactory) -> Callable[[_Plant], Sequenc
             [f"{_BIN}/ast-grep", "scan", f"--config={ROOT}/lint/sgconfig.yml", "--report-style=short", "phone_page"],
         )
     ]
-    assert [each.stderr for each in ran[:2]] == ["", ""]
+    assert [each.stderr.removesuffix(_SAID_BY_A_COMPILER_TOLD_TO_STOP) for each in ran[:2]] == ["", ""]
     lines = [line.removeprefix(f"{top}/") for each in ran for line in (each.stdout + each.stderr).splitlines()]
     return lambda plant: [line for line in lines if _is_there(plant, line, top=top)]
 

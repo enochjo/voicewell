@@ -8,7 +8,7 @@ interface InvitedLeadsTo {
   readonly settled: never;
 }
 
-export type Invited = StateOf<InvitedStands>;
+export type Invited = StateOf<InvitedStands, InvitedLeadsTo>;
 
 export type InvitedAt<Kind extends Invited["kind"]> = Extract<Invited, { readonly kind: Kind }>;
 

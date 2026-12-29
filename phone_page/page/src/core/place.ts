@@ -1,27 +1,20 @@
 import type { AccountId, HostKey, PageKey, Ready } from "../wire/front_desk_asks";
 import type { AudioKey, HostsCredits, Language, PeopleHere } from "../wire/session_messages";
 import { type Copying, nothingCopied } from "./copying";
-import { connectionAddress, type Effect } from "./effect";
+import { connectionAddress, type EffectOnEntering, type TellsSession } from "./effect";
+import type { Asked } from "./front_desk";
 import type { AccountRow, MenuRow, StartOpen } from "./happening";
 import { type Invited, invitedFirst, notInvited } from "./invited";
 import { type LastBegun, type LastSession, lastForgotten, lastSettled } from "./last_session";
-import {
-  type Beginning,
-  changes,
-  machine,
-  type OneOpen,
-  type StateOf,
-  type StepTo,
-  shut,
-  shutAtFirst,
-} from "./machine";
+import { type Beginning, changes, type HoldsOpen, machine, type Opens, type StateOf, type StepTo } from "./machine";
+import { type MenuOut, menuInAtFirst } from "./menu_out";
 import { type Naming, namingShutAtFirst } from "./naming";
 import { type Membership, membershipOffered, membershipOfHost } from "./offer";
 import { type SessionWas, wasEndedHere, wasHosted, wasUnseen, wasVisited } from "./over";
 import { type Pace, paceOfFirstStart, paceUntold, reconnectingAtOnce, reconnectingFrom } from "./pace";
 import { awaitingAnswer, type Patience } from "./patience";
-import { isUnasked, type RecorderPart, recorderOnceLost, recorderWaiting } from "./recorder";
-import { noRowOpen, type RowOpen, rowShut } from "./row_open";
+import { isUnasked, type RecorderOff, type RecorderPart, recorderOnceLost, recorderWaiting } from "./recorder";
+import { noRowOpen, openIn, type RowOpen, rowShut } from "./row_open";
 import { type ConversationPart, nothingSaid } from "./said";
 import { knownAgain, knownByInviteLink, knownByKeptKey, knownByStartTap, type SessionKnown } from "./session_known";
 
@@ -29,9 +22,9 @@ interface AtStart {
   readonly kind: "start";
   readonly speaks: Language | null;
   readonly last: LastSession;
-  readonly open: OneOpen<StartOpen>;
-  readonly row: OneOpen<AccountRow>;
-  readonly member: RowOpen<AccountId>;
+  readonly open: RowOpen<StartOpen>;
+  readonly row: RowOpen<AccountRow>;
+  readonly member: RowOpen<AccountId, "remove_member">;
 }
 
 interface OfSession {
@@ -39,11 +32,11 @@ interface OfSession {
   readonly speaks: Language | null;
   readonly invited: Invited;
   readonly copying: Copying;
-  readonly recorder: RecorderPart;
 }
 
 interface StartingUp extends OfSession {
   readonly kind: "starting_up";
+  readonly recorder: RecorderOff;
   readonly known: SessionKnown;
   readonly patience: Patience;
   readonly pace: Pace;
@@ -51,6 +44,7 @@ interface StartingUp extends OfSession {
 
 interface Joining extends OfSession {
   readonly kind: "joining";
+  readonly recorder: RecorderOff;
   readonly ready: Ready;
   readonly pace: Pace;
 }
@@ -63,8 +57,9 @@ interface InSession extends OfSession {
   readonly credits: HostsCredits | null;
   readonly conversation: ConversationPart;
   readonly naming: Naming;
-  readonly menu: OneOpen<"out">;
-  readonly row: OneOpen<MenuRow>;
+  readonly recorder: RecorderPart;
+  readonly menu: MenuOut;
+  readonly row: RowOpen<MenuRow>;
   readonly membership: Membership;
 }
 
@@ -85,21 +80,25 @@ export interface PlaceLeadsTo {
   readonly session_ended: "start";
 }
 
-export type Place = StateOf<Where>;
+interface PlaceHolds {
+  readonly joining: Opens<"text">;
+  readonly in_session: HoldsOpen<"text">;
+}
+
+export type Place = StateOf<Where, PlaceLeadsTo, PlaceHolds>;
 
 export type PlaceOf<Kind extends Place["kind"]> = Extract<Place, { readonly kind: Kind }>;
 
-const lettingGo: Effect = { kind: "let_go", connection: "text" };
-
-const { begins, goes } = machine<Where, PlaceLeadsTo, "start" | "starting_up">({
-  start: [],
-  starting_up: [],
-  joining: [lettingGo],
-  in_session: [lettingGo],
-  session_ended: [],
+const { begins, goes } = machine<Where, PlaceLeadsTo, "start" | "starting_up", PlaceHolds>({
+  joining: "text",
+  in_session: "text",
 });
 
-const nothingOpen = () => ({ open: shutAtFirst, row: shutAtFirst, member: noRowOpen<AccountId>() }) as const;
+const nothingOpen = () => ({
+  open: noRowOpen<StartOpen>(),
+  row: noRowOpen<AccountRow>(),
+  member: noRowOpen<AccountId, "remove_member">(),
+});
 
 export function openedAtStart(speaks: Language | null): Beginning<PlaceOf<"start">> {
   return begins({ ...nothingOpen(), kind: "start", speaks, last: lastSettled }, []);
@@ -108,37 +107,47 @@ export function openedAtStart(speaks: Language | null): Beginning<PlaceOf<"start
 export function atStart(
   from: PlaceOf<"starting_up" | "joining" | "session_ended">,
   last: LastBegun,
-  effects: readonly Effect[],
+  effects: readonly EffectOnEntering[],
 ): StepTo<PlaceOf<"start">> {
   return goes(from, { ...nothingOpen(), kind: "start", speaks: from.speaks, last }, effects);
 }
 
 export function signedOutOn(from: PlaceOf<"start">): StepTo<PlaceOf<"start">> {
   const { open, row, member, last } = from;
-  return changes(from, { open: shut(open), row: shut(row), member: rowShut(member), last: lastForgotten(last) }, []);
+  return changes(
+    from,
+    { open: rowShut(open), row: rowShut(row), member: rowShut(member), last: lastForgotten(last) },
+    [],
+  );
 }
 
 type Opened = Pick<StartingUp, "speaks" | "key">;
 
 const partsAtFirst = { copying: nothingCopied, recorder: recorderWaiting, patience: awaitingAnswer } as const;
 
-export function openedByInviteLink(known: Opened, effects: readonly Effect[]): Beginning<PlaceOf<"starting_up">> {
+export function openedByInviteLink(
+  known: Opened,
+  effects: readonly EffectOnEntering[],
+): Beginning<PlaceOf<"starting_up">> {
   const parts = { ...partsAtFirst, invited: invitedFirst, known: knownByInviteLink, pace: paceUntold };
   return begins({ ...parts, ...known, kind: "starting_up" }, effects);
 }
 
-export function openedByKeptKey(known: Opened, effects: readonly Effect[]): Beginning<PlaceOf<"starting_up">> {
+export function openedByKeptKey(
+  known: Opened,
+  effects: readonly EffectOnEntering[],
+): Beginning<PlaceOf<"starting_up">> {
   const parts = { ...partsAtFirst, invited: notInvited, known: knownByKeptKey, pace: paceUntold };
   return begins({ ...parts, ...known, kind: "starting_up" }, effects);
 }
 
 export function startingUp(
   from: PlaceOf<"start">,
-  { key, speaks, at }: Opened & { readonly at: number },
-  effects: readonly Effect[],
+  { start, speaks, at }: Pick<Opened, "speaks"> & { readonly start: Asked<"start_session">; readonly at: number },
+  effects: readonly EffectOnEntering[],
 ): StepTo<PlaceOf<"starting_up">> {
-  const parts = { ...partsAtFirst, invited: notInvited, known: knownByStartTap, pace: paceOfFirstStart(at) };
-  return goes(from, { ...parts, key, speaks, kind: "starting_up" }, effects);
+  const parts = { ...partsAtFirst, invited: notInvited, known: knownByStartTap(start), pace: paceOfFirstStart(at) };
+  return goes(from, { ...parts, key: start.host_key, speaks, kind: "starting_up" }, effects);
 }
 
 const keptOnceLost = ({ speaks, key, invited, copying, ready, recorder }: PlaceOf<"joining" | "in_session">) =>
@@ -155,7 +164,7 @@ const keptOnceLost = ({ speaks, key, invited, copying, ready, recorder }: PlaceO
 
 export function startingAgain(
   from: PlaceOf<"joining" | "in_session">,
-  effects: readonly Effect[],
+  effects: readonly EffectOnEntering[],
 ): StepTo<PlaceOf<"starting_up">> {
   switch (from.kind) {
     case "joining":
@@ -186,8 +195,8 @@ export function inSession(from: PlaceOf<"joining">, audioKey: AudioKey): StepTo<
       kind: "in_session",
       conversation: nothingSaid,
       naming: namingShutAtFirst,
-      menu: shutAtFirst,
-      row: shutAtFirst,
+      menu: menuInAtFirst,
+      row: noRowOpen<MenuRow>(),
       here: null,
       credits: null,
       membership: ready.session.hosting ? membershipOfHost : membershipOffered,
@@ -199,7 +208,7 @@ export function inSession(from: PlaceOf<"joining">, audioKey: AudioKey): StepTo<
 export function endedUnseen(
   from: PlaceOf<"starting_up">,
   notStarted: keyof typeof wasUnseen,
-  effects: readonly Effect[],
+  effects: readonly EffectOnEntering[],
 ): StepTo<PlaceOf<"session_ended">> {
   const { speaks } = from;
   return goes(from, { kind: "session_ended", speaks, conversation: nothingSaid, was: wasUnseen[notStarted] }, effects);
@@ -212,7 +221,7 @@ const keysOf = ({ ready }: PlaceOf<"in_session">, key: HostKey): Parameters<type
 
 export function endedVisiting(
   from: PlaceOf<"in_session">,
-  effects: readonly Effect[],
+  effects: readonly EffectOnEntering[],
 ): StepTo<PlaceOf<"session_ended">> {
   const { speaks, conversation, ready } = from;
   const was = wasVisited(ready.session.guest_key);
@@ -227,13 +236,13 @@ export function endedHosting(from: PlaceOf<"in_session">, key: HostKey): StepTo<
 export function endedByHost(
   from: PlaceOf<"in_session">,
   key: HostKey,
-  effects: readonly Effect[],
+  effects: readonly (EffectOnEntering | TellsSession)[],
 ): StepTo<PlaceOf<"session_ended">> {
   const { speaks, conversation } = from;
   return goes(from, { kind: "session_ended", speaks, conversation, was: wasEndedHere(keysOf(from, key)) }, effects);
 }
 
-export function speaking(language: Language): Effect {
+export function speaking(language: Language): TellsSession {
   return { kind: "tell_session", connection: "text", message: { kind: "language_chosen", language } };
 }
 
@@ -249,16 +258,7 @@ export function sessionOn(place: Place): PlaceOf<"in_session"> | null {
   }
 }
 
-export function isOut(menu: OneOpen<"out">): boolean {
-  switch (menu.kind) {
-    case "out":
-      return true;
-    case "shut":
-      return false;
-  }
-}
-
-export function opensMembers(open: StartOpen | "shut"): boolean {
+export function opensMembers(open: StartOpen | null): boolean {
   switch (open) {
     case "members":
       return true;
@@ -266,7 +266,7 @@ export function opensMembers(open: StartOpen | "shut"): boolean {
     case "new_group":
     case "languages":
     case "account":
-    case "shut":
+    case null:
       return false;
   }
 }
@@ -275,14 +275,14 @@ export function hasJoined({ ready, recorder }: PlaceOf<"joining" | "in_session">
   return ready.session.hosting || !isUnasked(recorder);
 }
 
-export function rowOpen(place: Place): AccountRow | "shut" {
+export function rowOpen(place: Place): AccountRow | null {
   switch (place.kind) {
     case "start":
-      return place.row.kind;
+      return openIn(place.row);
     case "starting_up":
     case "joining":
     case "in_session":
     case "session_ended":
-      return "shut";
+      return null;
   }
 }

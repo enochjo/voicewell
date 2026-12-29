@@ -1,16 +1,16 @@
 import type { AccountId, Group, GroupId, HostKey, MadeName } from "../wire/front_desk_asks";
-import { askingLater, type Effect } from "./effect";
-import { type AnswerTo, ASKED_AGAIN_AFTER_SECONDS, type AskEffect, asking, type Replied } from "./front_desk";
+import { askingAgain, type EffectAtAnyTime } from "./effect";
+import { type AnswerTo, ASKED_AGAIN_AFTER_SECONDS, type Asks, asking, type Replied } from "./front_desk";
 import { groupIn } from "./group_picked";
 import type { AccountRow, StartHappening, StartOpen } from "./happening";
 import { type PageHeld, pageIn, placeIn } from "./held";
 import { CHOOSE_FIRST, spokenOn } from "./languages";
 import { isEnding, lastEnded, lastEnding, lastSays } from "./last_session";
-import { changes, opened, openIn, type StepTo, shut, stays } from "./machine";
+import { changes, type StepTo, stays } from "./machine";
 import { unreachedSays } from "./patience";
 import { atStart, opensMembers, type Place, type PlaceOf, signedOutOn } from "./place";
 import { isAsking, rowSays } from "./row_ask";
-import { rowIn, rowShut } from "./row_open";
+import { openIn, rowShut, rowTapped } from "./row_open";
 import { accountIn, type GoogleButtonShown, googleButtonOf, type SignInAt, type SignInState } from "./sign_in";
 import {
   type Handlers,
@@ -25,7 +25,7 @@ export function cancelling(from: Parameters<typeof atStart>[0], hostKey: HostKey
   return atStart(from, lastEnding(hostKey), [askingToEnd(hostKey)]);
 }
 
-export function askingToEnd(hostKey: HostKey): AskEffect {
+export function askingToEnd(hostKey: HostKey): Asks<"end_or_cancel"> {
   return asking({ kind: "end_or_cancel", host_key: hostKey });
 }
 
@@ -36,7 +36,7 @@ export const startHandlers: Handlers<StartHappening> = {
       return changes(
         place,
         {
-          open: open.kind === opens ? shut(open) : opened(open, opens),
+          open: rowTapped(open, opens),
           member: opensMembers(opens) ? rowShut(member) : stays(member, []),
         },
         [],
@@ -44,10 +44,9 @@ export const startHandlers: Handlers<StartHappening> = {
     },
   }),
   account_row_tapped: onlyHappensAt({
-    start: (place, { row }) =>
-      changes(place, { row: place.row.kind === row ? shut(place.row) : opened(place.row, row) }, []),
+    start: (place, { row }) => changes(place, { row: rowTapped(place.row, row) }, []),
   }),
-  group_chosen: onlyHappensAt({ start: (place) => changes(place, { open: shut(place.open) }, []) }),
+  group_chosen: onlyHappensAt({ start: (place) => changes(place, { open: rowShut(place.open) }, []) }),
 };
 
 interface SignInNoted {
@@ -65,8 +64,8 @@ export const signInChanged: PlaceHandler<readonly [Readonly<Record<"was" | "now"
     if (was.isSignedIn && !now.isSignedIn) {
       return signedOutOn(place);
     }
-    return opensMembers(place.open.kind) && was.group !== now.group
-      ? changes(place, { open: shut(place.open) }, [])
+    return opensMembers(openIn(place.open)) && was.group !== now.group
+      ? changes(place, { open: rowShut(place.open) }, [])
       : stays(place, []);
   },
 });
@@ -74,8 +73,8 @@ export const signInChanged: PlaceHandler<readonly [Readonly<Record<"was" | "now"
 export const startAnswers: PlaceAnswers<"make_group" | "end_or_cancel"> = {
   make_group: mayComeLate({
     start: (place, answer) =>
-      answer?.kind === "group_made" && isPickingGroup(place.open.kind)
-        ? changes(place, { open: shut(place.open) }, [])
+      answer?.kind === "group_made" && isPickingGroup(openIn(place.open))
+        ? changes(place, { open: rowShut(place.open) }, [])
         : stays(place, []),
   }),
   end_or_cancel: mayComeLateAndStill(askingAgainToEnd, {
@@ -88,7 +87,7 @@ export const startAnswers: PlaceAnswers<"make_group" | "end_or_cancel"> = {
   }),
 };
 
-function isPickingGroup(open: StartOpen | "shut"): boolean {
+function isPickingGroup(open: StartOpen | null): boolean {
   switch (open) {
     case "groups":
     case "new_group":
@@ -96,7 +95,7 @@ function isPickingGroup(open: StartOpen | "shut"): boolean {
     case "members":
     case "languages":
     case "account":
-    case "shut":
+    case null:
       return false;
   }
 }
@@ -104,9 +103,9 @@ function isPickingGroup(open: StartOpen | "shut"): boolean {
 function askingAgainToEnd(
   _: Place,
   answer: AnswerTo<"end_or_cancel"> | null,
-  { asked }: Replied<"end_or_cancel">,
-): readonly Effect[] {
-  return answer === null ? [askingLater(asked, ASKED_AGAIN_AFTER_SECONDS)] : [];
+  to: Replied<"end_or_cancel">,
+): readonly EffectAtAnyTime[] {
+  return answer === null ? [askingAgain(to, ASKED_AGAIN_AFTER_SECONDS)] : [];
 }
 
 type PanelsShown = Readonly<Record<StartOpen, boolean>>;
@@ -126,7 +125,7 @@ const NONE_OPEN: PanelsShown = {
   account: false,
 };
 
-function whichIsOpen(open: StartOpen | "shut"): PanelsShown {
+function whichIsOpen(open: StartOpen | null): PanelsShown {
   switch (open) {
     case "groups":
       return { ...NONE_OPEN, groups: true };
@@ -138,7 +137,7 @@ function whichIsOpen(open: StartOpen | "shut"): PanelsShown {
       return { ...NONE_OPEN, languages: true };
     case "account":
       return { ...NONE_OPEN, account: true };
-    case "shut":
+    case null:
       return NONE_OPEN;
   }
 }
@@ -147,9 +146,9 @@ export function openShown(page: PageHeld): OpenShown {
   const { open, row, member } = placeIn(page, "start");
   return {
     panel: openIn(open),
-    isOpen: whichIsOpen(open.kind),
+    isOpen: whichIsOpen(openIn(open)),
     row: openIn(row),
-    member: rowIn(member)?.row.of ?? null,
+    member: openIn(member),
   };
 }
 
@@ -187,15 +186,15 @@ function groupPicked({ open }: PlaceOf<"start">, signIn: SignInState): StartShow
     case "signed_in": {
       const group = groupIn(signIn.group);
       if (group === null) {
-        return { name: "a new Group", picks: { panel: "new_group", open: isPickingGroup(open.kind) } };
+        return { name: "a new Group", picks: { panel: "new_group", open: isPickingGroup(openIn(open)) } };
       }
-      const panel = opensFrom(open.kind);
-      return { name: group.name, picks: { panel, open: open.kind === panel } };
+      const panel = opensFrom(openIn(open));
+      return { name: group.name, picks: { panel, open: openIn(open) === panel } };
     }
   }
 }
 
-function opensFrom(open: StartOpen | "shut"): StartOpen {
+function opensFrom(open: StartOpen | null): StartOpen {
   switch (open) {
     case "new_group":
     case "members":
@@ -203,7 +202,7 @@ function opensFrom(open: StartOpen | "shut"): StartOpen {
     case "groups":
     case "languages":
     case "account":
-    case "shut":
+    case null:
       return "groups";
   }
 }

@@ -15,13 +15,15 @@ import { changes, type StepTo, stays } from "./machine";
 import { membersAnswers, membersHandlers } from "./members";
 import { membershipAnswers, membershipHandlers } from "./membership";
 import { menuHandlers } from "./menu";
+import { isOut } from "./menu_out";
 import { micHandlers } from "./mic";
-import { isOut, type Place, type PlaceOf } from "./place";
+import type { Place, PlaceOf } from "./place";
 import { readableOf } from "./readable";
+import { openIn } from "./row_open";
 import type { SignInState } from "./sign_in";
 import { checking, signInAnswered, signInHandlers } from "./signing_in";
 import { signInChanged, signInNoted, startAnswers, startHandlers } from "./start";
-import { type Handlers, mayComeLateAndStill, onlyHappensAt, type PlaceAnswers, stepOf } from "./step";
+import { type AllAnswers, type Handlers, mayComeLateAndStill, onlyHappensAt, stepOf } from "./step";
 
 export interface PageOpening {
   readonly address: URL;
@@ -139,7 +141,7 @@ function openOn(place: Place): OpenNow {
 }
 
 function isOnCredits({ menu, row }: PlaceOf<"in_session">): boolean {
-  switch (row.kind) {
+  switch (openIn(row)) {
     case "credits":
       return isOut(menu);
     case "language":
@@ -147,26 +149,26 @@ function isOnCredits({ menu, row }: PlaceOf<"in_session">): boolean {
     case "invite":
     case "end":
     case "member":
-    case "shut":
+    case null:
       return false;
   }
 }
 
 function isOnRefund({ row }: PlaceOf<"start">): boolean {
-  switch (row.kind) {
+  switch (openIn(row)) {
     case "refund":
       return true;
     case "credits":
     case "receipt":
     case "voices":
     case "delete_account":
-    case "shut":
+    case null:
       return false;
   }
 }
 
 function openAtStart(place: PlaceOf<"start">): OpenNow {
-  switch (place.open.kind) {
+  switch (openIn(place.open)) {
     case "account":
       return { ...NOTHING_OPEN, onAccount: true, onRefund: isOnRefund(place) };
     case "groups":
@@ -174,7 +176,7 @@ function openAtStart(place: PlaceOf<"start">): OpenNow {
     case "members":
       return { ...NOTHING_OPEN, onGroups: true };
     case "languages":
-    case "shut":
+    case null:
       return NOTHING_OPEN;
   }
 }
@@ -191,7 +193,7 @@ function isAllOver(place: Place): boolean {
   }
 }
 
-const PLACE_ANSWERS: PlaceAnswers<
+const PLACE_ANSWERS: AllAnswers<
   keyof (typeof startAnswers &
     typeof membersAnswers &
     typeof joiningAnswers &

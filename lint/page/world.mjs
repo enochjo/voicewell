@@ -1,6 +1,7 @@
 import { SyntaxKind } from "typescript/unstable/ast";
 import {
   isBinaryExpression,
+  isBindingElement,
   isBlock,
   isCallExpression,
   isCaseClause,
@@ -8,6 +9,7 @@ import {
   isFunctionDeclaration,
   isIdentifier,
   isIfStatement,
+  isImportSpecifier,
   isInterfaceDeclaration,
   isObjectLiteralExpression,
   isPrefixUnaryExpression,
@@ -16,11 +18,12 @@ import {
   isSwitchStatement,
   isThrowStatement,
   isTypeAliasDeclaration,
+  isVariableDeclaration,
   isWhileStatement,
 } from "typescript/unstable/ast/is";
 import { TypeFlags } from "typescript/unstable/sync";
 import { excepted } from "./excepted.mjs";
-import { around, bare, isInAType, isMember, memberOf } from "./reading.mjs";
+import { around, bare, doerAround, isFunction, isInAType, isMember, memberOf, namesOf } from "./reading.mjs";
 
 const ONLY_THE_PHONE_KNOWS = excepted("ONLY_THE_PHONE_KNOWS of lint/page/world.mjs", {
   "world/google_button.ts": {
@@ -49,6 +52,11 @@ const ONLY_THE_PHONE_KNOWS = excepted("ONLY_THE_PHONE_KNOWS of lint/page/world.m
   },
   "world/phone_connections.ts mic.getAudioTracks()[0]?.getSettings": "a phone may say nothing at all of its mic",
   "world/phone_connections.ts micRate === undefined": "some phones don't say how fast their mic records",
+  "world/recorder_worklet.ts this.filled === this.heard.length":
+    "sound goes on in stretches of one length, as the session expects them",
+  "world/recorder_worklet.ts inputs[0]?.[0] ?? []":
+    "a browser hands a worklet no sound at all before the mic has begun",
+  "world/recorder_worklet.ts inputs[0]?.[0]": "a browser hands a worklet no sound at all before the mic has begun",
   "world/visible_height.ts viewport === null": "an old browser doesn't say how much of the page it leaves in sight",
   'world/world.ts failure instanceof DOMException && failure.name === "AbortError"':
     "a person closed the phone's own share sheet",
@@ -58,13 +66,19 @@ const ONLY_THE_PHONE_KNOWS = excepted("ONLY_THE_PHONE_KNOWS of lint/page/world.m
   "world/world.ts tab ?? window": "Checkout opens here where the browser opened no tab for it",
 });
 const WAITS_FOR = excepted("WAITS_FOR of lint/page/world.mjs", {
-  "world/phone_connections.ts ANSWERED_WITHIN_SECONDS":
-    "a connection that nothing answers has to fail, for core/ to hear of it",
-  "world/phone_connections.ts AUDIO_STARTS_WITHIN_SECONDS":
+  "world/phone_connections.ts": {
+    names: ["connect ANSWERED_WITHIN_SECONDS", "openRecorder ANSWERED_WITHIN_SECONDS"],
+    why: "a connection that nothing answers has to fail, for core/ to hear of it",
+  },
+  "world/phone_connections.ts openRecorder AUDIO_STARTS_WITHIN_SECONDS":
     "a phone can leave the page's sound unstarted, and never say so",
-  "world/world.ts ANSWERED_WITHIN_SECONDS": "an ask that nothing answers has to fail, for core/ to hear of it",
-  "world/world.ts effect.seconds": "core/ says how long, and is told once it is over",
+  "world/world.ts answerInTime ANSWERED_WITHIN_SECONDS":
+    "an ask that nothing answers has to fail, for core/ to hear of it",
+  "world/world.ts eachDueOnce seconds": "core/ says how long, and is told once it is over",
+  "world/clock.ts": { names: ["after", "every", "frames", "drawn"], why: "the page's one clock asks the browser here" },
 });
+const HAPPENINGS = "core/happening.ts";
+const CLOCK = "world/clock.ts";
 const KEEPS_ON_THE_PHONE = new Set(["caches", "cookieStore", "indexedDB", "localStorage", "sessionStorage"]);
 const KEEPS_WHAT_CORE_SAYS = excepted("KEEPS_WHAT_CORE_SAYS of lint/page/world.mjs", {
   "world/world.ts keep": "it writes down what core/ gives to be kept",
@@ -78,7 +92,8 @@ const JOINS = new Set([
   ...[SyntaxKind.AmpersandAmpersandToken, SyntaxKind.BarBarToken, SyntaxKind.QuestionQuestionToken],
   ...[SyntaxKind.AmpersandAmpersandEqualsToken, SyntaxKind.BarBarEqualsToken, SyntaxKind.QuestionQuestionEqualsToken],
 ]);
-const WAITS = new Set(["after", "every", "setInterval", "setTimeout", "timeout"]);
+const WAITS = new Set(["queueMicrotask", "requestAnimationFrame", "setInterval", "setTimeout", "timeout"]);
+const ONLY_ASKS_THE_TIME = new Set(["now", "momentWritten"]);
 
 const isJoined = (node) => isBinaryExpression(node) && JOINS.has(node.operatorToken.kind);
 
@@ -127,16 +142,29 @@ const plainly = (asked, page) => {
 };
 
 function decides(node, page) {
-  const asked = page.isIn("world/") && page.path !== "world/recorder_worklet.ts" ? askedIn(node, page) : null;
+  const asked = page.isIn("world/") ? askedIn(node, page) : null;
   return asked !== null && !ONLY_THE_PHONE_KNOWS.lets(`${page.path} ${plainly(asked, page)}`);
 }
 
-const keepsTime = (node, page) =>
-  page.isIn("world/") &&
-  page.path !== "world/clock.ts" &&
-  isCallExpression(node) &&
-  WAITS.has(memberOf(node.expression) ?? page.text(node.expression)) &&
-  !WAITS_FOR.lets(`${page.path} ${page.text(node.arguments[0])}`);
+const isTheClocks = (callee, page) => {
+  const declared = page.declarationOf(isMember(callee) ? callee.name : callee);
+  const isTakenOut = declared !== undefined && isBindingElement(declared);
+  const from = isTakenOut ? bare(around(declared, isVariableDeclaration)?.initializer ?? declared) : callee.name;
+  return page.path !== CLOCK && from !== undefined && isIdentifier(from) && page.sourceOf(from) === CLOCK;
+};
+
+function keepsTime(node, page) {
+  if (!(page.isIn("world/") && isCallExpression(node))) {
+    return false;
+  }
+  const name = memberOf(node.expression) ?? page.text(node.expression);
+  const isOurs = isTheClocks(node.expression, page);
+  if (isOurs ? ONLY_ASKS_THE_TIME.has(name) : !WAITS.has(name)) {
+    return false;
+  }
+  const doer = doerAround(node, page);
+  return !WAITS_FOR.lets(isOurs ? `${doer} ${page.text(node.arguments[0])}` : doer);
+}
 
 const doesMore = (node, page) =>
   isCaseClause(node) &&
@@ -157,8 +185,65 @@ const isKeptOnThePhone = (node, page) =>
   page.isIn("world/") &&
   KEEPS_ON_THE_PHONE.has(node.text) &&
   page.isGlobal(node) &&
-  !((isMember(node.parent) && node.parent.expression !== node) || isInAType(node)) &&
+  !isInAType(node) &&
   !KEEPS_WHAT_CORE_SAYS.lets(`${page.path} ${around(node, isFunctionDeclaration)?.name?.text}`);
+
+const PASSES_OFF = excepted("PASSES_OFF of lint/page/world.mjs", {
+  "world/world.ts": {
+    names: ["kept", "keep"],
+    why: "a browser may refuse to keep anything on the phone, and the page works on without it",
+  },
+  "world/world.ts copy": "a phone may refuse to copy, and core/ is told that it did",
+  "world/world.ts share": "a phone may refuse to share, and core/ is told that it did",
+  "world/world.ts askFrontDesk": "an ask may be called off, and core/ is told that nothing answered",
+  "world/phone_connections.ts record": "a phone may give no mic, and core/ is told that it didn't open",
+  "world/phone_connections.ts openRecorder": "sound that the phone has closed already can't be closed again",
+});
+
+const passesOff = (node, page) =>
+  isIdentifier(node) &&
+  page.isIn("world/") &&
+  page.symbolOf(node)?.name === "unlessRefused" &&
+  !(isImportSpecifier(node.parent) || isFunctionDeclaration(node.parent) || PASSES_OFF.lets(doerAround(node, page)));
+
+const RUNS_AT_ONCE = new Set(["every", "filter", "find", "flatMap", "forEach", "map", "reduce", "some"]);
+
+const isHandedOn = (node) => isCallExpression(node.parent) && node.parent.arguments.includes(node);
+
+function isLaterHere(node, page, seen) {
+  if (isHandedOn(node)) {
+    const { expression } = node.parent;
+    const isAtOnce = RUNS_AT_ONCE.has(memberOf(expression)) || page.sourceOf(expression)?.startsWith("core/") === true;
+    return !isAtOnce || isRunLater(node.parent, page, seen);
+  }
+  return !isCalled(node) || isRunLater(node, page, seen);
+}
+
+function isRunLater(node, page, seen = new Set()) {
+  const fn = around(node, isFunction);
+  if (fn === undefined || seen.has(fn)) {
+    return false;
+  }
+  const known = new Set([...seen, fn]);
+  if (isHandedOn(fn)) {
+    return isLaterHere(fn, page, known);
+  }
+  const named = isVariableDeclaration(fn.parent) ? fn.parent.name : fn.name;
+  return (
+    named !== undefined && isIdentifier(named) && namesOf(named, page).every((each) => isLaterHere(each, page, known))
+  );
+}
+
+const isCalled = (node) => isCallExpression(node.parent) && node.parent.expression === node;
+
+const isAHappening = (type, page) => page.partsOf(type).some((part) => page.fieldIsIn(part, "kind", HAPPENINGS));
+
+const tellsAtOnce = (node, page) =>
+  page.isIn("world/") &&
+  isCallExpression(node) &&
+  isIdentifier(node.expression) &&
+  page.givenTo(page.typeOf(node.expression)).some((each) => isAHappening(each, page)) &&
+  !isRunLater(node, page);
 
 const isOfOurFields = (part, page) => page.fieldNames(part).every((name) => page.isOurField(part, name));
 
@@ -173,6 +258,9 @@ function isAFact(type, page, seen = new Set()) {
       return true;
     }
     const known = new Set([...seen, part.id]);
+    if ((part.flags & TypeFlags.TypeParameter) !== 0) {
+      return isAFact(page.boundOf(part), page, known);
+    }
     if (page.isAList(part)) {
       return page.argumentsOf(part).every((each) => isAFact(each, page, known));
     }
@@ -230,6 +318,16 @@ export const world = [
     id: "world.waits",
     says: "Only core/ says when something is due. Give a later effect there, whose happening settles what follows. If it is how long to wait for an answer, name it in WAITS_FOR of lint/page/world.mjs, with why",
     finds: (node, page) => keepsTime(node, page),
+  },
+  {
+    id: "world.passes-off",
+    says: "What goes wrong here would be let pass, and nobody hears of it, so core/ would go on as if it had been done. Let it throw, as a bug. If a phone may truly refuse this, tell core/ with a happening, and name this function in PASSES_OFF of lint/page/world.mjs, with why",
+    finds: (node, page) => passesOff(node, page),
+  },
+  {
+    id: "world.tells-at-once",
+    says: "This tells core/ while world/ still carries out a step, before anything can have come of it, so the page says what isn't so and one step runs inside another. Tell it from what the browser runs once it is done, as copy in world/world.ts does",
+    finds: (node, page) => tellsAtOnce(node, page),
   },
   {
     id: "happenings.facts",

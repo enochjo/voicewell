@@ -125,16 +125,31 @@ function checkoutTab(): CheckoutTab {
   };
 }
 
+type SetForLater = Extract<Effect, { readonly kind: "later" }>;
+
+function eachDueOnce(happened: Hears): (later: SetForLater) => void {
+  const waiting = new Map<string, () => void>();
+  return ({ seconds, happening }) => {
+    const due = JSON.stringify(happening);
+    waiting.get(due)?.();
+    waiting.set(
+      due,
+      clock.after(seconds, () => happened(happening)),
+    );
+  };
+}
+
 function carryingOut(happened: Hears): (step: PageStep) => void {
   const connections = phoneConnections(happened);
   const checkout = checkoutTab();
+  const fallsDue = eachDueOnce(happened);
   const carryOut = (effect: Effect): void => {
     switch (effect.kind) {
       case "ask_front_desk":
         askFrontDesk(effect, happened);
         return;
       case "later":
-        clock.after(effect.seconds, () => happened(effect.happening));
+        fallsDue(effect);
         return;
       case "keep":
       case "forget_key":
