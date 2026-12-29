@@ -23,6 +23,7 @@ _OPENS_THE_PAGE = '<script type="module" src="/src/page.tsx">'
 _WAS_TYPED_OVER = (
     "If a time was typed where it was read, read the token there again. If nothing moves by it now, take it out"
 )
+_DECLARE_TOKENS = frozenset({"scale.css", "tokens.css"})
 _PAGES = frozenset({"index.html", "about/index.html"})
 _READ_BY_A_TOOL = frozenset({".ts", ".tsx", ".css", ".html", ".json", ".svg", ".png"})
 PAGE = "phone_page/page/src"
@@ -48,7 +49,7 @@ _DECLARED_IN_PYTHON = re.compile(r"^(?:class|type)\s+_*(\w+)\s*(?=[(:\[=])", re.
 
 
 def clashes(page: Mapping[PurePath, str]) -> Iterator[str]:
-    styles = {path: body for path, body in page.items() if path.suffix == ".css" and path.name != "tokens.css"}
+    styles = {path: body for path, body in page.items() if path.suffix == ".css" and path.name not in _DECLARE_TOKENS}
     code = {path: body for path, body in page.items() if path.suffix in {".ts", ".tsx"}}
     yield from _tokens_in_both(styles, code=code)
     yield from _tokens_never_declared(page, code=code)

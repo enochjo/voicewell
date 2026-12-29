@@ -91,7 +91,7 @@ export const small = [
   },
   {
     id: "words.written-twice",
-    says: "These same words are listed elsewhere, so one added there is missed here. Give them one name, and use it in both",
+    says: "These same words are listed elsewhere, so one added there is missed here. If this is a copy of a part, draw that part. If not, give the words one name, and use it in both",
     notes: (node, page) => {
       const words = wordsWritten(node);
       if (words !== null && !written(page).has(words)) {

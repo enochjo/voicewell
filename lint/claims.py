@@ -3,6 +3,8 @@ import re
 from collections.abc import Collection, Iterator, Mapping
 from pathlib import PurePath
 
+from lint.rules import is_test
+
 _FEWEST_WORDS = 4
 _FEWEST_CHECKED = 3
 _FEWEST_OF_THE_PAGES = 3
@@ -19,6 +21,10 @@ _SAYS_NOTHING = frozenset(
 )
 _GIVES_SURE = frozenset({"zip", "enumerate", "sorted", "reversed", "list", "tuple", "set", "product"})
 _SAID_IN_TYPESCRIPT = re.compile(r"\"((?:\\.|[^\"\\\n])*)\"|`((?:\\.|[^`\\])*)`")
+_A_PATTERN = re.compile(
+    r"(?<=[(,=])\s*/((?:\\.|\[(?:\\.|[^\]\n])*\]|[^/\\\n*])(?:\\.|\[(?:\\.|[^\]\n])*\]|[^/\\\n])*)/"
+)
+_ESCAPED = re.compile(r"\\(\W)")
 _WRITTEN_BETWEEN_TAGS = re.compile(r">([^<>{}]+)<")
 _AROUND_A_WORD = ".,:;!?\"'“”()"
 _HOLE = re.compile(r"\$\{[^}]*\}")
@@ -91,6 +97,8 @@ def _texts(path: PurePath, body: str) -> Iterator[tuple[str, int]]:
     if path.suffix != ".py":
         for found in _SAID_IN_TYPESCRIPT.finditer(_TITLE.sub(_blank, body)):
             yield next(filter(None, found.groups()), ""), _line(body, found.start())
+        for found in _A_PATTERN.finditer(body if is_test(path) else ""):
+            yield _ESCAPED.sub(r"\1", found[1]), _line(body, found.start())
         for found in _WRITTEN_BETWEEN_TAGS.finditer(body if path.suffix == ".tsx" else ""):
             yield found[1], _line(body, found.start())
         return

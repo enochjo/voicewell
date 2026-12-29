@@ -104,7 +104,7 @@
   },
   "overrides": [
     {
-      "files": ["phone_page/page/src/look/tokens.css"],
+      "files": ["phone_page/page/src/look/scale.css", "phone_page/page/src/look/tokens.css"],
       "rules": {
         "scale-unlimited/declaration-strict-value": null,
         "color-named": null

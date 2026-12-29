@@ -5,7 +5,7 @@ import { SRC } from "./reading.mjs";
 import { UNKNOWN } from "./worn.mjs";
 
 const SITE = SRC.replace(/src\/$/, "");
-const TOKENS = `${SRC}look/tokens.css`;
+const DECLARE_TOKENS = new Set([`${SRC}look/scale.css`, `${SRC}look/tokens.css`]);
 const LOOKS_INSIDE = new Set([":has", ":is", ":where"]);
 const INSIDE = new Set([" ", ">"]);
 const SHARED = new RegExp(
@@ -160,7 +160,7 @@ export function* partsLooksWornElsewhere(sheets, { elements }) {
 
 export function* tokensOfOneSheet(sheets) {
   const first = new Map();
-  for (const { path, root } of sheets.filter(({ path: each }) => each !== TOKENS)) {
+  for (const { path, root } of sheets.filter(({ path: each }) => !DECLARE_TOKENS.has(each))) {
     const found = [];
     root.walkDecls((declaration) => {
       found.push(...[...declaration.value.matchAll(/var\(\s*(--[\w-]+)/g)].map(([, token]) => [token, declaration]));

@@ -58,7 +58,7 @@ def said(tmp_path_factory: pytest.TempPathFactory) -> Callable[[_Plant], Sequenc
     for plant in _PLANTS:
         file = top / _planted_as(plant)
         file.write_text(_written(plant, old=file.read_text() if file.exists() else ""))
-    styles = [str(path.relative_to(top)) for path in (top / PAGE).rglob("planted_*.css")]
+    styles = {path for path in map(_planted_as, _PLANTS) if path.endswith(".css")}
     ran = [
         subprocess.run(command, cwd=top, capture_output=True, text=True, check=False)
         for command in (

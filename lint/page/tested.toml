@@ -2403,7 +2403,7 @@ test("a Host sees every row of the Menu", () => {
 [[refused]]
 name = "a snapshot"
 in = "tests"
-says = "claims.snapshot"
+says = "claims.odd"
 body = '''
 import { expect, test } from "vitest";
 import { hostRecording } from "./played_page";
@@ -3562,6 +3562,187 @@ says = "words.any"
 body = '''
 const PLANTED_LOOKS: Readonly<Record<string, number>> = { "Deleting it all.": 1 };
 export const planted = (note: string): number | undefined => PLANTED_LOOKS[note];
+'''
+
+[[refused]]
+name = "a value typed twice in the tokens"
+onto = "look/tokens.css"
+says = "voicewell/only-tokens"
+body = '''
+:root {
+  --refund-text: #d93025;
+}
+'''
+
+[[refused]]
+name = "a check that something is there"
+in = "tests"
+says = "claims.odd"
+body = '''
+import { expect, test } from "vitest";
+import { startShown } from "./page/src/core/start";
+import { samsPage } from "./played_page";
+test("the Start shows a Group to start with", () => {
+  expect(startShown(samsPage())).toBeDefined();
+});
+'''
+
+[[refused]]
+name = "a check that anything will do"
+in = "tests"
+says = "claims.odd"
+body = '''
+import { expect, test } from "vitest";
+import { startShown } from "./page/src/core/start";
+import { samsPage } from "./played_page";
+test("the Start shows a Group to start with", () => {
+  expect(startShown(samsPage())).toEqual(expect.anything());
+});
+'''
+
+[[refused]]
+name = "a test known to fail"
+in = "tests"
+says = "claims.odd"
+body = '''
+import { expect, test } from "vitest";
+import { startShown } from "./page/src/core/start";
+import { samsPage } from "./played_page";
+test.fails("the Start shows a Group to start with", () => {
+  expect(startShown(samsPage()).group).toBeNull();
+});
+'''
+
+[[refused]]
+name = "a test passed over by an option"
+in = "tests"
+says = "claims.odd"
+body = '''
+import { expect, test } from "vitest";
+import { startShown } from "./page/src/core/start";
+import { samsPage } from "./played_page";
+test("the Start shows a Group to start with", { fails: true }, () => {
+  expect(startShown(samsPage()).group).toBeNull();
+});
+'''
+
+[[refused]]
+name = "a check asked again and again"
+in = "tests"
+says = "claims.odd"
+body = '''
+import { expect, test } from "vitest";
+import { startShown } from "./page/src/core/start";
+import { samsPage } from "./played_page";
+test("the Start shows a Group to start with", async () => {
+  await expect.poll(() => startShown(samsPage()).group).toBeNull();
+});
+'''
+
+[[refused]]
+name = "a check against nothing"
+in = "tests"
+says = "claims.cannot-fail"
+body = '''
+import { expect, test } from "vitest";
+import { startShown } from "./page/src/core/start";
+import { samsPage } from "./played_page";
+test("the Start shows a Group to start with", () => {
+  expect(startShown(samsPage())).toMatchObject({ group: {} });
+});
+'''
+
+[[refused]]
+name = "a check of a type alone"
+in = "tests"
+says = "claims.cannot-fail"
+body = '''
+import { expect, test } from "vitest";
+import { startShown } from "./page/src/core/start";
+import { samsPage } from "./played_page";
+test("the Start says the language as text", () => {
+  expect(typeof startShown(samsPage()).speaks).toBe("string");
+});
+'''
+
+[[refused]]
+name = "a check of the same call, named twice"
+in = "tests"
+says = "claims.cannot-fail"
+body = '''
+import { expect, test } from "vitest";
+import { startShown } from "./page/src/core/start";
+import { samsPage } from "./played_page";
+test("the Start stays as it was before", () => {
+  const before = startShown(samsPage());
+  const after = startShown(samsPage());
+  expect(after).toEqual(before);
+});
+'''
+
+[[refused]]
+name = "a check of how long a text is"
+in = "tests"
+says = "claims.cannot-fail"
+body = '''
+import { expect, test } from "vitest";
+import { startShown } from "./page/src/core/start";
+import { samsPage } from "./played_page";
+test("the Start says the language as text", () => {
+  expect(startShown(samsPage()).speaks).toHaveLength(7);
+});
+'''
+
+[[refused]]
+name = "a check that any text passes"
+in = "tests"
+says = "claims.cannot-fail"
+body = '''
+import { expect, test } from "vitest";
+import { startShown } from "./page/src/core/start";
+import { samsPage } from "./played_page";
+test("the Start says the language as text", () => {
+  expect(startShown(samsPage())).toMatchObject({ speaks: expect.stringMatching(/.*/) });
+});
+'''
+
+[[refused]]
+name = "a sentence of the page's own taken in"
+in = "tests"
+says = "claims.inside"
+body = '''
+import { expect, test } from "vitest";
+import { UNREACHED } from "./page/src/core/front_desk";
+import { startShown } from "./page/src/core/start";
+import { samsPage } from "./played_page";
+test("the Start says that nothing was reached", () => {
+  expect(startShown(samsPage()).problem).toBe(UNREACHED);
+});
+'''
+
+[[refused]]
+name = "a helper of the page's own taken in"
+in = "tests"
+says = "claims.inside"
+body = '''
+import { expect, test } from "vitest";
+import { lettersOf } from "./page/src/core/words";
+test("letters lose their marks before they are compared", () => {
+  expect(lettersOf("Don't!")).toBe("dont");
+});
+'''
+
+[[refused]]
+name = "words put together to pass by"
+in = "tests"
+says = "claims.put-together"
+body = '''
+import { expect, test } from "vitest";
+import { startShown } from "./page/src/core/start";
+import { samsPage } from "./played_page";
+test("the Start says what to do first", () => {
+  expect(startShown(samsPage()).problem).toBe(["Choose a", "language first."].join(" "));
+});
 '''
 
 [[let_be]]

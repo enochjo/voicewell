@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import postcss from "postcss";
 import parser from "postcss-value-parser";
 import stylelint from "stylelint";
 
@@ -93,15 +95,21 @@ function* rawIn({ value }) {
   yield* colours.filter((colour) => colour !== value);
 }
 
+function scaleBeside({ source }) {
+  const file = source.input.file.replace(/tokens\.css$/, "scale.css");
+  return declarationsIn(postcss.parse(readFileSync(file, "utf8")));
+}
+
 function* writtenTwice(root) {
-  const first = new Map();
+  const scale = isNamed(root, "scale.css") ? [] : scaleBeside(root);
+  const first = new Map(scale.map(({ prop, value }) => [value, prop]));
   for (const declaration of declarationsIn(root).filter(({ prop }) => prop.startsWith("--"))) {
     for (const raw of rawIn(declaration)) {
       const named = first.get(raw);
       if (named !== undefined && named !== declaration.prop) {
         yield [
           declaration,
-          `${named} is ${raw} already. If the two must always agree, write var(${named}). If not, name the value itself, as --size-12 is 12px, and write that in both`,
+          `${named} is ${raw} already. If the two must always agree, write var(${named}). If not, name the value itself in look/scale.css, as --size-12 is 12px, and write that in both`,
         ];
       }
       first.set(raw, named ?? declaration.prop);
@@ -117,12 +125,13 @@ function declarationsIn(root) {
   return found;
 }
 
-const isOfTokens = (root) => root.source.input.file?.endsWith("/look/tokens.css") === true;
+const isNamed = (root, name) => root.source.input.file?.endsWith(`/look/${name}`) === true;
 
 export default stylelint.createPlugin(RULE, () => (root, result) => {
-  const wrong = isOfTokens(root)
-    ? [...writtenTwice(root)]
-    : declarationsIn(root).flatMap((node) => [...wrongIn(node)].map((message) => [node, message]));
+  const wrong =
+    isNamed(root, "tokens.css") || isNamed(root, "scale.css")
+      ? [...writtenTwice(root)]
+      : declarationsIn(root).flatMap((node) => [...wrongIn(node)].map((message) => [node, message]));
   for (const [node, message] of wrong) {
     stylelint.utils.report({ ruleName: RULE, result, node, message });
   }
