@@ -10,6 +10,7 @@ import {
   isInterfaceDeclaration,
   isNewExpression,
   isPrefixUnaryExpression,
+  isRegularExpressionLiteral,
   isSpreadElement,
   isSwitchStatement,
   isTypeAliasDeclaration,
@@ -27,6 +28,9 @@ const EQUALS = new Set([
   ...[SyntaxKind.EqualsEqualsToken, SyntaxKind.ExclamationEqualsToken],
 ]);
 const LOOKS_FOR = new Set(["endsWith", "includes", "indexOf", "match", "search", "startsWith", "test"]);
+const READS_LETTERS = new Set([
+  ...["at", "charAt", "endsWith", "includes", "indexOf", "match", "search", "slice", "split", "startsWith"],
+]);
 const HANDS_ON = new Set(["apply", "bind", "call"]);
 const READERS = new Set(["fieldsOf", "isOne", "oneOf", "read"]);
 const READS_FROM_OUTSIDE = {
@@ -116,6 +120,32 @@ function hasTriedAnother(node, page) {
   return tried.some(([subject, word]) => before.some((each) => each.subject === subject && each.word !== word));
 }
 
+const isAWordOfASet = (node, page) => {
+  const parts = page
+    .partsOf(page.typeOf(node))
+    .filter(({ flags }) => (flags & (TypeFlags.Undefined | TypeFlags.Null)) === 0);
+  return parts.length > 1 && parts.every((part) => part.isStringLiteralType());
+};
+
+const ORDERS = new Set([
+  ...[SyntaxKind.LessThanToken, SyntaxKind.GreaterThanToken],
+  ...[SyntaxKind.LessThanEqualsToken, SyntaxKind.GreaterThanEqualsToken],
+]);
+
+function looksInside(node, page) {
+  if (isBinaryExpression(node) && ORDERS.has(node.operatorToken.kind)) {
+    return isAWordOfASet(node.left, page);
+  }
+  const callee = isCallExpression(node) ? bare(node.expression) : null;
+  if (callee === null || !isMember(callee)) {
+    return false;
+  }
+  const byPattern = memberOf(callee) === "test" && node.arguments.some((each) => isAWordOfASet(each, page));
+  return byPattern || (READS_LETTERS.has(memberOf(callee)) && isAWordOfASet(callee.expression, page));
+}
+
+const isSwitchOnTruth = (node) => isSwitchStatement(node) && isYesOrNo(node.expression);
+
 const wordOf = (type) => (type.isLiteralType() ? String(type.value) : `${type.flags}`);
 
 function leavesOut(node, page) {
@@ -133,6 +163,9 @@ function leavesOut(node, page) {
 }
 
 const isASentence = (node, page) => {
+  if (isRegularExpressionLiteral(node)) {
+    return /\p{L} \p{L}/u.test(node.text);
+  }
   const type = page.typeOf(node);
   return (
     (type?.isStringLiteralType() === true && /\S\s+\S/.test(type.value)) || (isWords(node) && /\S\s+\S/.test(node.text))
@@ -151,17 +184,20 @@ function looksFor(node) {
     return [];
   }
   const holder = bare(callee.expression);
-  return [...node.arguments.map(bare), ...(isArrayLiteralExpression(holder) ? holder.elements.map(bare) : [])];
+  return [holder, ...node.arguments.map(bare), ...(isArrayLiteralExpression(holder) ? holder.elements.map(bare) : [])];
 }
 
 const isYesOrNoType = (type, page) =>
   page.partsOf(type).some(({ flags }) => (flags & (TypeFlags.Boolean | TypeFlags.BooleanLiteral)) !== 0);
 
 const nameOf = (node) =>
-  isInterfaceDeclaration(node) ? node.name.text : (around(node, isTypeAliasDeclaration)?.name.text ?? "");
+  isInterfaceDeclaration(node) || isTypeAliasDeclaration(node)
+    ? node.name.text
+    : (around(node, isTypeAliasDeclaration)?.name.text ?? "");
 
 const isAStateRecord = (node) =>
   isInterfaceDeclaration(node) ||
+  isTypeAliasDeclaration(node) ||
   (isTypeLiteralNode(node) && around(node, (each) => isFunction(each) || isInterfaceDeclaration(each)) === undefined) ||
   (isTypeReferenceNode(node) && /Record$/.test(node.typeName.text ?? ""));
 
@@ -180,7 +216,7 @@ export const answers = [
   {
     id: "kinds.compared",
     says: "This asks after two or more words of one thing, and treats the rest alike. Write a switch that names every one",
-    finds: (node, page) => hasTriedAnother(node, page),
+    finds: (node, page) => hasTriedAnother(node, page) || looksInside(node, page) || isSwitchOnTruth(node),
   },
   {
     id: "kinds.shape",
@@ -218,8 +254,10 @@ export const answers = [
       if (!(page.isIn("core/") && isAStateRecord(node)) || nameOf(node).endsWith("Shown")) {
         return false;
       }
-      const type = page.typeOf(node);
-      return type !== undefined && page.fieldsOf(type).filter(([, each]) => isYesOrNoType(each, page)).length > 1;
+      return page
+        .partsOf(page.typeOf(isTypeAliasDeclaration(node) ? node.type : node))
+        .filter((part) => part.isObjectType() || part.isIntersectionType())
+        .some((part) => page.fieldsOf(part).filter(([, each]) => isYesOrNoType(each, page)).length > 1);
     },
   },
   {

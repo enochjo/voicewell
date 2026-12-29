@@ -8,6 +8,7 @@ import {
   isClassDeclaration,
   isClassExpression,
   isExportAssignment,
+  isExportDeclaration,
   isExpressionStatement,
   isFunctionExpression,
   isIdentifier,
@@ -23,7 +24,18 @@ import {
   isVariableDeclaration,
   isVariableDeclarationList,
 } from "typescript/unstable/ast/is";
-import { around, bare, isAtTheTop, isFunction, isInAType, isMember, memberOf, nameCalled, within } from "./reading.mjs";
+import {
+  around,
+  bare,
+  isAtTheTop,
+  isChanged,
+  isFunction,
+  isInAType,
+  isMember,
+  memberOf,
+  nameCalled,
+  within,
+} from "./reading.mjs";
 
 const REACT = new Set([
   ...["Children", "Fragment", "memo", "useCallback", "useEffect", "useEffectEvent", "useId", "useLayoutEffect"],
@@ -34,27 +46,27 @@ const CONTEXTS = {
   "session/hooks/session_motions.ts": "it hands a session's parts the motions they share",
 };
 const KEPT_FOR_MOTION = {
-  "look/hooks/came_in.ts": "how a part arrives is settled as it is first drawn",
-  "look/hooks/changed.ts": "a look moves from what was drawn last, or from where a finger holds it",
-  "look/hooks/kept.ts": "what is leaving is drawn until its motion ends",
-  "look/hooks/last_drawn.ts": "a motion starts from what was drawn last",
-  "look/hooks/sent.ts": "a part sent on again starts from where its motion had brought it",
-  "session/hooks/drawn_before.ts": "what is there at first doesn't rise",
-  "session/hooks/each_kept.ts": "a problem put right is drawn until it has faded",
-  "session/hooks/fill_steps.ts": "the loading bar starts empty, then moves a step at a time",
-  "session/hooks/first_drawn.ts": "words that move are written once by React, then by their motion",
-  "session/hooks/following.ts": "the page glides on from where the last frame left it",
-  "session/hooks/grown.ts": "a button that is still growing isn't tapped by mistake",
-  "session/hooks/lifted.ts": "the Menu has its shadow while a finger or a motion holds it",
-  "session/hooks/preparing_read.ts": "a line stands long enough to be read",
-  "session/hooks/pull.ts": "a finger's pull outlasts each drawing",
-  "session/hooks/session_motions.ts": "a session's parts move together",
-  "session/hooks/untouched.ts": "a field somebody has typed in is left alone",
-  "session/hooks/words.ts": "words are typed on from those that stand",
+  useCameIn: "how a part arrives is settled as it is first drawn",
+  useChanged: "a look moves from what was drawn last, or from where a finger holds it",
+  useDrawnBefore: "what is there at first doesn't rise",
+  useEachKeptUntilGone: "a problem put right is drawn until it has faded",
+  useFirstDrawn: "words that move are written once by React, then by their motion",
+  useFollowing: "the page glides on from where the last frame left it",
+  useGrown: "a button that is still growing isn't tapped by mistake",
+  useKeptUntilGone: "what is leaving is drawn until its motion ends",
+  useLastDrawn: "a motion starts from what was drawn last",
+  useLastShown: "what is leaving keeps what it last said",
+  useLifted: "the Menu has its shadow while a finger or a motion holds it",
+  useNewSessionMotions: "a session's parts move together",
+  usePreparingRead: "a line stands long enough to be read",
+  usePull: "a finger's pull outlasts each drawing",
+  useSent: "a part sent on again starts from where its motion had brought it",
+  useStepping: "the loading bar starts empty, then moves a step at a time",
+  useUntouched: "a field somebody has typed in is left alone",
+  useWords: "words are typed on from those that stand",
 };
 const DRAWS_AGAIN = new Set([
-  ...["look/hooks/kept.ts", "session/hooks/each_kept.ts", "session/hooks/fill_steps.ts", "session/hooks/grown.ts"],
-  ...["session/hooks/lifted.ts", "session/hooks/preparing_read.ts"],
+  ...["useEachKeptUntilGone", "useGrown", "useKeptUntilGone", "useLifted", "usePreparingRead", "useStepping"],
 ]);
 const STARTS_THE_PAGE = new Set(["page.tsx", "world/recorder_worklet.ts"]);
 const HOLDERS = new Set(["Array", "Map", "Set", "WeakMap", "WeakSet", "WeakRef", "Object"]);
@@ -64,19 +76,6 @@ const CHANGES = new Set([
   "unshift",
 ]);
 
-const changesWith = (operator) => operator >= SyntaxKind.FirstAssignment && operator <= SyntaxKind.LastAssignment;
-
-export function changed(node) {
-  if (node.kind === SyntaxKind.BinaryExpression && changesWith(node.operatorToken.kind)) {
-    return bare(node.left);
-  }
-  if (node.kind === SyntaxKind.PrefixUnaryExpression || node.kind === SyntaxKind.PostfixUnaryExpression) {
-    const counts = node.operator === SyntaxKind.PlusPlusToken || node.operator === SyntaxKind.MinusMinusToken;
-    return counts ? bare(node.operand) : null;
-  }
-  return node.kind === SyntaxKind.DeleteExpression ? bare(node.expression) : null;
-}
-
 export function changedByCall(node) {
   const callee = isCallExpression(node) ? bare(node.expression) : null;
   return callee !== null && isMember(callee) && CHANGES.has(memberOf(callee)) ? bare(callee.expression) : null;
@@ -85,6 +84,13 @@ export function changedByCall(node) {
 export function rootOf(node) {
   return isMember(node) ? rootOf(bare(node.expression)) : node;
 }
+
+const isMotions = (node, page) => {
+  const fn = around(node, (each) => isFunction(each) && isAtTheTop(each));
+  return page.isAHook && fn?.name !== undefined && Object.hasOwn(KEPT_FOR_MOTION, fn.name.text);
+};
+
+const isReacts = (call, page, name) => isCallExpression(call) && page.symbolOf(bare(call.expression))?.name === name;
 
 const isElement = (type, page) => page.partsOf(type).some((part) => page.has(part, "tagName"));
 
@@ -163,11 +169,12 @@ const comesFrom = (node, page) => {
 
 const isDrawAgain = (node) => isIdentifier(node) && node.text === "drawAgain" && !isInAType(node);
 
+const isDrawingAgain = (callee, page) =>
+  page.sourceOf(callee)?.includes("/hooks/") === true && DRAWS_AGAIN.has(page.symbolOf(callee).name);
+
 function isHandedToItsHook(node, page) {
   const call = node.parent;
-  return (
-    isCallExpression(call) && call.arguments.includes(node) && DRAWS_AGAIN.has(page.sourceOf(bare(call.expression)))
-  );
+  return isCallExpression(call) && call.arguments.includes(node) && isDrawingAgain(bare(call.expression), page);
 }
 
 export const state = [
@@ -191,8 +198,10 @@ export const state = [
   },
   {
     id: "state.loaded",
-    says: "Lint can't follow what is loaded this way. Import it by name at the top of the file",
+    says: "Lint can't follow what is taken in or handed on this way. Import each thing by its name, from the file that has it, at the top of the file",
     finds: (node, page) =>
+      isNamespaceImport(node) ||
+      (isExportDeclaration(node) && (node.moduleSpecifier !== undefined || node.exportClause?.elements.length > 0)) ||
       (isCallExpression(node) &&
         (node.expression.kind === SyntaxKind.ImportKeyword || nameCalled(node) === "require")) ||
       isExportAssignment(node) ||
@@ -202,19 +211,16 @@ export const state = [
     id: "state.ref",
     says: "A ref in a view holds only the element it draws, as useRef<HTMLElement>(null). What the page knows goes in core/. If only motion needs this, write a hook in hooks/, and say why in KEPT_FOR_MOTION of lint/page/state.mjs",
     finds: (node, page) => {
-      if (nameCalled(node) !== "useRef" || Object.hasOwn(KEPT_FOR_MOTION, page.path)) {
-        return false;
+      if (isReacts(node, page, "useCallback")) {
+        return !isFunction(bare(node.arguments[0] ?? node));
       }
-      return !isElement(refHeld(node, page), page);
+      return isReacts(node, page, "useRef") && !isMotions(node, page) && !isElement(refHeld(node, page), page);
     },
   },
   {
     id: "state.set",
     says: "A view only draws what core/ gives it, so it changes nothing itself. Report what happened, or move this into a hook in hooks/",
-    finds: (node, page) => {
-      const target = changed(node);
-      return target !== null && isMember(target) && memberOf(target) === "current" && !page.isAHook;
-    },
+    finds: (node, page) => isMember(node) && memberOf(node) === "current" && isChanged(node) && !page.isAHook,
   },
   {
     id: "state.hook",
@@ -273,9 +279,9 @@ export const state = [
     id: "state.shared",
     says: "Any file that imports this sees it change, and nothing owns it. Keep it in the function that starts what needs it",
     finds: (node, page) => {
-      const target = changed(node) ?? changedByCall(node);
+      const target = isMember(node) && isChanged(node) ? node : changedByCall(node);
       const root = target === null ? null : rootOf(target);
-      if (root === null || !isIdentifier(root) || (root === target && changed(node) !== null) || page.isGlobal(root)) {
+      if (root === null || !isIdentifier(root) || page.isGlobal(root)) {
         return false;
       }
       const declared = page.declarationOf(root);

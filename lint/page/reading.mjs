@@ -1,3 +1,4 @@
+import { SyntaxKind } from "typescript/unstable/ast";
 import {
   isArrowFunction,
   isAsExpression,
@@ -65,15 +66,47 @@ export function memberOf(node) {
 
 export const isMember = (node) => isPropertyAccessExpression(node) || isElementAccessExpression(node);
 
+const IN_A_PATTERN = new Set([
+  ...[SyntaxKind.ParenthesizedExpression, SyntaxKind.ArrayLiteralExpression, SyntaxKind.ObjectLiteralExpression],
+  ...[SyntaxKind.PropertyAssignment, SyntaxKind.SpreadElement, SyntaxKind.SpreadAssignment, SyntaxKind.AsExpression],
+]);
+
+const assigns = ({ kind }) => kind >= SyntaxKind.FirstAssignment && kind <= SyntaxKind.LastAssignment;
+
+const counts = ({ operator }) => operator === SyntaxKind.PlusPlusToken || operator === SyntaxKind.MinusMinusToken;
+
+export function isChanged(node) {
+  const { parent } = node;
+  switch (parent?.kind) {
+    case SyntaxKind.BinaryExpression:
+      return parent.left === node && assigns(parent.operatorToken);
+    case SyntaxKind.PrefixUnaryExpression:
+    case SyntaxKind.PostfixUnaryExpression:
+      return counts(parent);
+    case SyntaxKind.DeleteExpression:
+      return true;
+    case SyntaxKind.ForOfStatement:
+    case SyntaxKind.ForInStatement:
+      return parent.initializer === node;
+    default:
+      return parent !== undefined && IN_A_PATTERN.has(parent.kind) && parent.name !== node && isChanged(parent);
+  }
+}
+
 export const nameCalled = (node) =>
   isCallExpression(node) && isIdentifier(bare(node.expression)) ? bare(node.expression).text : null;
 
 export class Page {
   #checker;
-  #states = new Map();
   #file;
+  #states;
+  #holding;
+  #giving;
 
-  constructor(checker, file, path) {
+  constructor(checker, { file, path }, [states, holding, giving]) {
+    this.#states = states;
+    this.#holding = holding;
+    this.#giving = giving;
     this.#checker = checker;
     this.#file = file;
     this.path = path;
@@ -112,7 +145,9 @@ export class Page {
   }
 
   fieldsOf(type) {
-    return this.#checker.getPropertiesOfType(type).map((field) => [field, this.#checker.getTypeOfSymbol(field)]);
+    const fields = this.#checker.getPropertiesOfType(type);
+    const types = this.#checker.getTypeOfSymbol(fields);
+    return fields.map((field, at) => [field, types[at]]);
   }
 
   has(type, name) {
@@ -157,19 +192,54 @@ export class Page {
     );
   }
 
+  #asked(answers, type, ask) {
+    if (!answers.has(type.id)) {
+      answers.set(type.id, false);
+      answers.set(type.id, ask());
+    }
+    return answers.get(type.id);
+  }
+
+  #isOurs(type) {
+    const [declared] = type.getSymbol()?.declarations ?? [];
+    return declared === undefined || declared.path.includes("/phone_page/");
+  }
+
   isState(type) {
-    if (type === undefined) {
-      return false;
-    }
-    if (!this.#states.has(type.id)) {
-      this.#states.set(type.id, false);
-      const known = this.isGeneric(type) ? (this.#checker.getBaseConstraintOfType(type) ?? type) : type;
-      const isOne = this.partsOf(known).some((part) =>
+    return type !== undefined && this.#asked(this.#states, type, () => this.#isAState(type));
+  }
+
+  #isAState(type) {
+    const known = this.isGeneric(type) ? (this.#checker.getBaseConstraintOfType(type) ?? type) : type;
+    return this.partsOf(known).some(
+      (part) =>
+        (part.isObjectType() || part.isIntersectionType()) &&
+        this.#isOurs(part) &&
         this.#checker.getPropertiesOfType(part).some(({ name }) => name.startsWith("__@STANDS_AS")),
-      );
-      this.#states.set(type.id, isOne);
-    }
-    return this.#states.get(type.id);
+    );
+  }
+
+  holdsState(type) {
+    return this.#asked(this.#holding, type, () =>
+      this.partsOf(type).some(
+        (part) =>
+          this.isState(part) ||
+          (part.isObjectType() && this.#isOurs(part) && this.fieldsOf(part).some(([, field]) => this.isState(field))),
+      ),
+    );
+  }
+
+  givesAState(type) {
+    return this.#asked(this.#giving, type, () =>
+      this.partsOf(type).some(
+        (part) =>
+          part.isObjectType() &&
+          this.#isOurs(part) &&
+          this.#checker
+            .getSignaturesOfType(part, 0)
+            .some((each) => this.holdsState(this.#checker.getReturnTypeOfSignature(each))),
+      ),
+    );
   }
 
   givesState(type) {
@@ -181,7 +251,10 @@ export class Page {
   }
 
   symbolOf(node) {
-    const symbol = this.#checker.getSymbolAtLocation(node);
+    const isShort = node.parent?.kind === SyntaxKind.ShorthandPropertyAssignment;
+    const symbol = isShort
+      ? this.#checker.getShorthandAssignmentValueSymbol(node.parent)
+      : this.#checker.getSymbolAtLocation(node);
     return symbol !== undefined && (symbol.flags & SymbolFlags.Alias) !== 0
       ? this.#checker.getAliasedSymbol(symbol)
       : symbol;

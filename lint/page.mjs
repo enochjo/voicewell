@@ -9,6 +9,8 @@ import { state } from "./page/state.mjs";
 
 const RULES = [...machines, ...lies, ...state, ...core, ...answers];
 
+const KNOWN = [new Map(), new Map(), new Map()];
+
 const top = resolve(process.argv[2] ?? ".");
 const api = new API({ cwd: top });
 const [project] = api.updateSnapshot({ openProjects: [`${top}/phone_page/page/tsconfig.json`] }).getProjects();
@@ -16,7 +18,7 @@ const { program, checker } = project;
 
 function* breachesIn(name) {
   const file = program.getSourceFile(name);
-  const page = new Page(checker, file, name.slice(name.lastIndexOf(SRC) + SRC.length));
+  const page = new Page(checker, { file, path: name.slice(name.lastIndexOf(SRC) + SRC.length) }, KNOWN);
   for (const node of within(file)) {
     for (const { id, says, finds } of RULES) {
       if (finds(node, page)) {

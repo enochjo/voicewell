@@ -10,7 +10,7 @@ import {
   isSpreadAssignment,
   isVariableDeclaration,
 } from "typescript/unstable/ast/is";
-import { isInAType } from "./reading.mjs";
+import { bare, isInAType, nameCalled, within } from "./reading.mjs";
 
 const MOVED_BY = {
   "core/place.ts": ["core/start.ts", "core/joining.ts", "core/ending.ts"],
@@ -42,7 +42,49 @@ function isItsOwn(call, page) {
 const isUsedAsAMove = ({ parent }, node) =>
   isBindingElement(parent) || (isCallExpression(parent) && parent.expression === node);
 
+const isOfAMachine = (node, page) => isIdentifier(node) && Object.hasOwn(MOVED_BY, page.sourceOf(node) ?? "");
+
+const isMoveCalled = (node, page) =>
+  isCallExpression(node) && isOfAMachine(bare(node.expression), page) && page.isState(page.typeOf(node));
+
+function begins(node, page) {
+  const named = isCallExpression(node) ? bare(node.expression) : node;
+  const declared = isOfAMachine(named, page) ? page.declarationOf(named) : undefined;
+  return declared !== undefined && [...within(declared)].some((each) => nameCalled(each) === "begins");
+}
+
+function madeOf(node, page) {
+  const value = bare(node);
+  const declared = isIdentifier(value) && !isOfAMachine(value, page) ? page.declarationOf(value) : undefined;
+  const isNamed = declared !== undefined && isVariableDeclaration(declared) && declared.initializer !== undefined;
+  return isNamed ? madeOf(declared.initializer, page) : value;
+}
+
+const valuesIn = (node) =>
+  node.properties
+    .filter((each) => !isSpreadAssignment(each))
+    .map((each) => each.initializer ?? each.name)
+    .filter(Boolean);
+
 export const machines = [
+  {
+    id: "machines.skipped",
+    says: "This starts a machine afresh, or makes two moves as one, and so passes by what each move must do. Make one move from the state it is in",
+    finds: (node, page) => {
+      if (!page.isIn("core/") || Object.hasOwn(MOVED_BY, page.path)) {
+        return false;
+      }
+      if (isMoveCalled(node, page)) {
+        const [from] = node.arguments.map((each) => madeOf(each, page));
+        return from !== undefined && (isMoveCalled(from, page) || begins(from, page));
+      }
+      return (
+        isObjectLiteralExpression(node) &&
+        node.properties.some((each) => isSpreadAssignment(each) && page.isState(page.typeOf(each.expression))) &&
+        valuesIn(node).some((each) => begins(madeOf(each, page), page))
+      );
+    },
+  },
   {
     id: "machines.copied",
     says: "A copy of a state may change only fields it names, never its kind. Make the move with the function its machine offers, in core/",
@@ -67,7 +109,9 @@ export const machines = [
         return false;
       }
       const type = page.typeOf(node);
-      return page.sourceOf(node) === MACHINE || (type !== undefined && (page.isState(type) || page.givesState(type)));
+      return (
+        page.sourceOf(node) === MACHINE || (type !== undefined && (page.holdsState(type) || page.givesAState(type)))
+      );
     },
   },
   {

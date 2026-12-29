@@ -8,8 +8,8 @@ import {
   isStringLiteral,
   isVariableDeclaration,
 } from "typescript/unstable/ast/is";
-import { bare, isAtTheTop, isInAType, isMember, memberOf } from "./reading.mjs";
-import { changed, changedByCall } from "./state.mjs";
+import { bare, isAtTheTop, isChanged, isInAType, isMember, memberOf } from "./reading.mjs";
+import { changedByCall } from "./state.mjs";
 
 const GIVEN_NOTHING = new Set([
   ...["Array", "ArrayBuffer", "Boolean", "DataView", "Error", "Infinity", "Int16Array", "Intl", "JSON", "Map", "Math"],
@@ -71,9 +71,8 @@ export const core = [
       if (!page.isIn("core/")) {
         return false;
       }
-      const target = changed(node);
-      if (target !== null) {
-        return isMember(target) && !isFresh(bare(target.expression), page);
+      if (isMember(node) && isChanged(node)) {
+        return !isFresh(bare(node.expression), page);
       }
       const by = changedByCall(node);
       return by !== null && !isFresh(by, page);
