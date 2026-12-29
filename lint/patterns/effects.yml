@@ -1,7 +1,7 @@
 id: effects.outside-hooks
 language: Tsx
 severity: error
-message: Effects belong in hooks/. Work it out while drawing or in an event, or write a hook there that says what it does
+message: Effects belong in hooks/, and there they only move what is drawn. A hook never reports, and keeps nothing a person should see. What comes with time is an effect of core/, as later is
 ignores: ["**/hooks/**"]
 rule:
   any: [{ kind: identifier }, { kind: property_identifier }]

@@ -1,6 +1,5 @@
 import { type ReactNode, useRef } from "react";
 import type { OnceThere, Timed } from "../look/hooks/looks";
-import { useSent } from "../look/hooks/sent";
 import { useUncovered } from "./hooks/uncovered";
 import "./under.css";
 
@@ -18,8 +17,7 @@ export function Under({
   const under = useRef<HTMLDivElement>(null);
   const cut = useRef<HTMLDivElement>(null);
   const held = useRef<HTMLDivElement>(null);
-  const uncovered = useUncovered(under, open);
-  useSent(() => [{ part: cut.current, line: uncovered(), cuts: held.current }], folds, foldedAway);
+  useUncovered({ under, cut, held }, { open, folds, foldedAway });
   return (
     <div className="under-part" inert={!open} ref={under}>
       <div className="under-cut" ref={cut}>

@@ -25,13 +25,15 @@ export function Problems({
   readonly session: RefObject<HTMLElement | null>;
 }) {
   const { drawAgain } = usePage();
-  const wrong = new Map(problems.map((problem) => [problem.kind, problem]));
-  const { kept: said, gone: putRight } = useEachKeptUntilGone(wrong, drawAgain);
+  const { kept: said, gone: putRight } = useEachKeptUntilGone(
+    new Map(problems.map((problem) => [problem.kind, problem])),
+    drawAgain,
+  );
   const closes = useTimedSince(said, (before) => (said.size < before.size ? FOLDS : null));
   useClosedUp(session, closes, closeUp);
   useSent(() => standingIn(session.current), closes, null);
-  const drawn = [...said].map(([kind, problem]) => (
-    <Problem key={kind} problem={problem} going={!(held || wrong.has(kind))} gone={putRight(kind)} />
+  const drawn = [...said].map(([kind, { shown, leaves }]) => (
+    <Problem key={kind} problem={shown} going={leaves && !held} gone={putRight(kind)} />
   ));
   return drawn.length === 0 ? null : (
     <div className="problems" {...markedAs("problems")}>

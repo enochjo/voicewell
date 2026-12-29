@@ -107,6 +107,10 @@ export class Page {
     });
   }
 
+  isAList(type) {
+    return this.#checker.isArrayLikeType(type);
+  }
+
   fieldIsIn(type, name, file) {
     const [declared] = this.#checker.getPropertyOfType(type, name)?.declarations ?? [];
     return declared?.path.endsWith(`${SRC}${file}`) === true;
@@ -193,6 +197,7 @@ export class Page {
       this.partsOf(type).some(
         (part) =>
           this.isState(part) ||
+          this.fieldNames(part).some((name) => name.startsWith("__@MADE")) ||
           (part.isObjectType() && this.isOurs(part) && this.fieldsOf(part).some(([, field]) => this.isState(field))),
       ),
     );

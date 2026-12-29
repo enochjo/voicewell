@@ -3,7 +3,8 @@
     "stylelint-declaration-strict-value",
     "./lint/plugins/edge_to_edge.mjs",
     "./lint/plugins/token_jobs.mjs",
-    "./lint/plugins/scrolls_smoothly.mjs"
+    "./lint/plugins/scrolls_smoothly.mjs",
+    "./lint/plugins/while_touched.mjs"
   ],
   "rules": {
     "scale-unlimited/declaration-strict-value": [
@@ -156,14 +157,16 @@
       "rules": {
         "voicewell/edge-to-edge": true,
         "voicewell/token-jobs": true,
-        "voicewell/scrolls-smoothly": true
+        "voicewell/scrolls-smoothly": true,
+        "voicewell/while-touched": true
       }
     },
     {
       "files": ["phone_page/page/about/*.css"],
       "rules": {
         "voicewell/token-jobs": true,
-        "voicewell/scrolls-smoothly": true
+        "voicewell/scrolls-smoothly": true,
+        "voicewell/while-touched": true
       }
     }
   ]

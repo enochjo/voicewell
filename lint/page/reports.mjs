@@ -199,8 +199,11 @@ function isSettledBefore(name, page) {
 
 function isPlain(node, page) {
   const value = bare(node);
-  if (isWords(value) || isMember(value)) {
+  if (isWords(value)) {
     return true;
+  }
+  if (isMember(value)) {
+    return memberOf(value) !== null && isPlain(value.expression, page);
   }
   if (isIdentifier(value)) {
     return isSettledBefore(value, page);

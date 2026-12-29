@@ -55,7 +55,11 @@ const isHandedOver = (literal) =>
   ) !== undefined;
 
 const isOneState = (type, page) =>
-  page.partsOf(type).every((part) => page.isState(part) || (part.flags & TypeFlags.Null) !== 0);
+  page
+    .partsOf(type)
+    .every(
+      (part) => (page.isState(part) && !page.fieldIsIn(part, "kind", page.path)) || (part.flags & TypeFlags.Null) !== 0,
+    );
 
 function holdsAState(type, page, seen = new Set()) {
   return page.partsOf(type).some((part) => {

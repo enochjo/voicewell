@@ -19,21 +19,20 @@ export const planted = (told: Told): string => told.why || "none";
 [[refused]]
 name = "a move no Place makes"
 in = "core"
-says = "TS2322"
+says = "TS2345"
 body = '''
-import { type AtPlaces, onlyHappensAt } from "./step";
-import { inSession } from "./place";
-export const PLANTED: AtPlaces<readonly []> = { start: (place) => ({ to: inSession(place, place), effects: [] }) };
+import { type AtPlaces } from "./step";
+import { joiningOf, type PlaceOf } from "./place";
+export const planted = (place: PlaceOf<"start">, ready: Parameters<typeof joiningOf>[1]) => joiningOf(place, ready);
 '''
 
 [[refused]]
 name = "two moves made as one"
 in = "core"
-says = "TS2322"
+says = "TS2345"
 body = '''
-import { type AtPlaces, onlyHappensAt } from "./step";
-import { atStart, startingUp } from "./place";
-export const PLANTED: AtPlaces<readonly []> = { in_session: (place) => ({ to: atStart(startingUp(place, { key: "", speaks: "", session: "kept_key" }), null), effects: [] }) };
+import { atStart, memberOpened, type PlaceOf } from "./place";
+export const planted = (place: PlaceOf<"in_session">) => memberOpened(atStart(place, { problem: null, cancelling: null }, []), 1);
 '''
 
 [[refused]]
@@ -269,7 +268,7 @@ in = "core"
 says = "machines.own"
 body = '''
 import { machine } from "./machine";
-export const PLANTED = machine<{ readonly kind: "start" }, { readonly start: "start" }, "start">();
+export const PLANTED = machine<{ readonly kind: "start" }, { readonly start: "start" }, "start">(null);
 '''
 
 [[refused]]
@@ -279,17 +278,6 @@ says = "machines.own"
 body = '''
 import { machine as made } from "./machine";
 export const planted = [made];
-'''
-
-[[refused]]
-name = "a recorder moved from elsewhere"
-in = "core"
-says = "machines.moved"
-body = '''
-import type { Place, PlaceOf } from "./place";
-import { standing } from "./machine";
-import { recorderSwitchedOff } from "./recorder";
-export const planted = (place: PlaceOf<"in_session">) => ({ ...place, recorder: recorderSwitchedOff(standing(place.recorder, "recording")) });
 '''
 
 [[refused]]
@@ -303,10 +291,11 @@ export { recorderSwitchedOff } from "./recorder";
 [[refused]]
 name = "a recorder written out"
 in = "core"
-says = "TS2322"
+says = "TS2353"
 body = '''
 import type { Place, PlaceOf } from "./place";
-export const planted = (place: PlaceOf<"in_session">): Place => ({ ...place, recorder: { kind: "recording" } });
+import { changes } from "./machine";
+export const planted = (place: PlaceOf<"in_session">) => changes(place, { recorder: { kind: "recording" } }, []);
 '''
 
 [[refused]]
@@ -314,8 +303,8 @@ name = "a recorder move that isn't one"
 in = "core"
 says = "TS2345"
 body = '''
-import { recorderStarted, recorderWaiting } from "./recorder";
-export const planted = () => recorderStarted(recorderWaiting);
+import { type RecorderAt, recorderAsked } from "./recorder";
+export const planted = (was: RecorderAt<"recording">) => recorderAsked(was, "");
 '''
 
 [[refused]]
@@ -332,8 +321,8 @@ name = "a receipt that is slow once it has come"
 in = "core"
 says = "TS2345"
 body = '''
-import { type ReceiptPart, receiptSlow } from "./receipt";
-export const planted = (come: Extract<ReceiptPart, { readonly kind: "come" }>) => receiptSlow(come);
+import { type ReceiptAt, receiptCome } from "./receipt";
+export const planted = (come: ReceiptAt<"come">) => receiptCome(come, come.receipt);
 '''
 
 [[refused]]
@@ -342,7 +331,7 @@ in = "core"
 says = "TS2345"
 body = '''
 import { type Account, type SignInAt, signedInTo } from "./sign_in";
-export const planted = (out: SignInAt<"signed_out">, account: Account) => signedInTo(out, account);
+export const planted = (out: SignInAt<"signed_out">, account: Account) => signedInTo(out, account, []);
 '''
 
 [[refused]]
@@ -1208,43 +1197,13 @@ export const planted = (name: string) => hostKeyIn(name);
 '''
 
 [[refused]]
-name = "a beginning put in by a ?:"
-onto = "core/membership.ts"
-says = "machines.from"
-body = '''
-import { membershipOffered as plantedOffer } from "./offer";
-import { begun as plantedBegun } from "./machine";
-export const plantedA = (was: Membership): Membership => (was.kind === "member" ? was : plantedBegun(plantedOffer));
-'''
-
-[[refused]]
 name = "a beginning put in unopened"
 onto = "core/membership.ts"
 says = "TS2322"
 body = '''
-export const plantedA2 = (was: Membership): Membership => (was.kind === "member" ? was : plantedOffer);
-'''
-
-[[refused]]
-name = "a beginning in a handler's answer"
-onto = "core/mic.ts"
-says = "machines.from"
-body = '''
-import { begun as plantedBegun } from "./machine";
-import { recorderWaiting as plantedWaiting } from "./recorder";
-export const PLANTED_B: Handlers<MicHappening>["mic_tapped"] = onlyHappensAt({
-  in_session: (place) => ({ to: { ...place, recorder: plantedBegun(plantedWaiting) }, effects: [] }),
-});
-'''
-
-[[refused]]
-name = "a beginning handed out by a helper"
-onto = "core/place.ts"
-says = "machines.begun"
-body = '''
-export function freshRecorder(): RecorderPart {
-  return begun(recorderWaiting);
-}
+import { membershipOffered as plantedOffer } from "./offer";
+export const plantedA2 = (place: PlaceOf<"in_session">) => changes(place, { membership: plantedOffer }, []);
+import type { PlaceOf } from "./place";
 '''
 
 [[refused]]
@@ -1258,77 +1217,12 @@ export const PLANTED_C: Handlers<JoiningHappening>["cancel_tapped"] = onlyHappen
 '''
 
 [[refused]]
-name = "a Place begun again by a handler"
-onto = "core/joining.ts"
-says = "machines.from"
-body = '''
-import { begun as plantedBegun } from "./machine";
-export const PLANTED_C2: Handlers<JoiningHappening>["cancel_tapped"] = onlyHappensAt({
-  starting_up: (place) => ({ to: plantedBegun(openedAtStart(place.speaks)), effects: [] }),
-});
-'''
-
-[[refused]]
 name = "a session gone back to Start in one move"
-onto = "core/start.ts"
-says = "TS2322"
+in = "core"
+says = "TS2345"
 body = '''
-export const PLANTED_E: PlaceHandler<readonly []> = mayComeLate({
-  in_session: (place) => ({ to: atStart(place, null), effects: [] }),
-});
-'''
-
-[[refused]]
-name = "a Place found in a list"
-onto = "core/start.ts"
-says = "machines.from"
-body = '''
-export function plantedF(places: readonly Place[]): Place | null {
-  return places[0] ?? null;
-}
-'''
-
-[[refused]]
-name = "two moves, one in a helper"
-onto = "core/ending.ts"
-says = "machines.twice"
-body = '''
-const plantedOver = (place: PlaceOf<"in_session">) => endedVisiting(place);
-export const plantedG = (place: PlaceOf<"in_session">): PlaceOf<"start"> => atStart(plantedOver(place), null);
-'''
-
-[[refused]]
-name = "two moves, one in a step"
-onto = "core/ending.ts"
-says = "machines.twice"
-body = '''
-const plantedStep = (place: PlaceOf<"in_session">) => ({ to: endedVisiting(place), effects: [] });
-export function plantedG2(place: PlaceOf<"in_session">): PlaceOf<"start"> {
-  const { to } = plantedStep(place);
-  return atStart(to, null);
-}
-'''
-
-[[refused]]
-name = "two moves with standing between"
-onto = "core/mic.ts"
-says = "machines.twice"
-body = '''
-export const plantedH = (place: PlaceOf<"in_session">): PlaceOf<"in_session"> => ({
-  ...place,
-  recorder: recorderStarted(standing(recorderAsked(standing(place.recorder, "ready")), "record_starting")),
-});
-'''
-
-[[refused]]
-name = "two moves with a name between"
-onto = "core/mic.ts"
-says = "machines.twice"
-body = '''
-export function plantedH2(place: PlaceOf<"in_session">): PlaceOf<"in_session"> {
-  const asked: RecorderPart = recorderAsked(standing(place.recorder, "ready"));
-  return { ...place, recorder: recorderStarted(standing(asked, "record_starting")) };
-}
+import { atStart, type PlaceOf } from "./place";
+export const planted = (place: PlaceOf<"in_session">) => atStart(place, { problem: null, cancelling: null }, []);
 '''
 
 [[refused]]
@@ -1342,21 +1236,14 @@ export interface PlantedBefore {
 '''
 
 [[refused]]
-name = "states kept in a list"
-onto = "core/place.ts"
-says = "machines.kept"
-body = '''
-export interface PlantedPast {
-  readonly recorders: readonly RecorderPart[];
-}
-'''
-
-[[refused]]
 name = "one row's ask put in another's place"
-onto = "core/account.ts"
-says = "machines.from"
+in = "core"
+says = "TS2322"
 body = '''
-export const plantedSwap = (account: SignInAt<"signed_in">): SignInAt<"signed_in"> => ({ ...account, refund: account.deletion });
+import { changes } from "./machine";
+import { rowRead } from "./row_ask";
+import type { SignInAt } from "./sign_in";
+export const planted = (account: SignInAt<"signed_in">) => changes(account, { refund: rowRead(account.deletion) }, []);
 '''
 
 [[refused]]
@@ -1366,36 +1253,6 @@ says = "machines.page"
 body = '''
 import { pageAfter as plantedStep } from "./whole_page";
 export const plantedAfter = (page: PageHeld): PageHeld => plantedStep(page, { kind: "mic_tapped" }).page;
-'''
-
-[[refused]]
-name = "a machine with no table"
-onto = "core/invitation.ts"
-says = "machines.no-table"
-body = '''
-export const PLANTED_M: AtPlaces<readonly []> = {
-  in_session: (place) => ({ to: { ...place, copying: place.copying === "copied" ? "failed" : "copied" }, effects: [] }),
-};
-'''
-
-[[refused]]
-name = "a machine with no table, by a switch"
-onto = "core/invitation.ts"
-says = "machines.no-table"
-body = '''
-function plantedNext(copying: Copying): Copying {
-  switch (copying) {
-    case null:
-      return "copied";
-    case "copied":
-      return "failed";
-    case "failed":
-      return null;
-  }
-}
-export const PLANTED_M2: AtPlaces<readonly []> = {
-  in_session: (place) => ({ to: { ...place, copying: plantedNext(place.copying) }, effects: [] }),
-};
 '''
 
 [[refused]]
@@ -1480,17 +1337,6 @@ body = '''
 
 import { asks } from "../wire/front_desk_asks";
 export const planted = (one: unknown) => asks.see_receipt.asked.is(one);
-'''
-
-[[refused]]
-name = "a recorder set back to its start"
-in = "core"
-says = "TS2322"
-body = '''
-
-import type { PlaceOf } from "./place";
-import { recorderWaiting } from "./recorder";
-export const planted = (place: PlaceOf<"in_session">): PlaceOf<"in_session"> => ({ ...place, recorder: recorderWaiting });
 '''
 
 [[refused]]
@@ -2057,8 +1903,9 @@ name = "another key as the audio key"
 in = "core"
 says = "TS2322"
 body = '''
-import type { PlaceOf } from "./place";
-export const plantedKey = (place: PlaceOf<"in_session">): PlaceOf<"in_session"> => ({ ...place, audioKey: place.key });
+import type { Place, PlaceOf } from "./place";
+import { changes } from "./machine";
+export const planted = (place: PlaceOf<"in_session">) => changes(place, { audioKey: place.key }, []);
 '''
 
 [[refused]]
@@ -2427,27 +2274,6 @@ test("a Host sees every row of the Menu", async () => {
 '''
 
 [[refused]]
-name = "another state of the same kind handed in"
-onto = "core/mic.ts"
-says = "machines.from"
-body = '''
-export const plantedT2 = (place: PlaceOf<"in_session">, was: { readonly place: PlaceOf<"in_session"> }): PlaceOf<"in_session"> => ({ ...place, recorder: was.place.recorder });
-'''
-
-[[refused]]
-name = "two moves by a let"
-onto = "core/mic.ts"
-says = "machines.from"
-body = '''
-export function plantedT3(place: PlaceOf<"in_session">): PlaceOf<"in_session"> {
-  let recorder: RecorderPart = place.recorder;
-  recorder = recorderAsked(standing(recorder, "ready"));
-  recorder = recorderStarted(standing(recorder, "record_starting"));
-  return { ...place, recorder };
-}
-'''
-
-[[refused]]
 name = "a state kept behind a function"
 in = "core"
 says = "machines.kept"
@@ -2456,17 +2282,6 @@ import type { Place } from "./place";
 export interface PlantedBack {
   readonly back: () => Place;
 }
-'''
-
-[[refused]]
-name = "a stage moved on by a Record"
-onto = "core/invitation.ts"
-says = "machines.no-table"
-body = '''
-const PLANTED_NEXT = { copied: "failed", failed: "copied" } as const;
-export const PLANTED_T6: AtPlaces<readonly []> = {
-  in_session: (place) => ({ to: { ...place, copying: place.copying === null ? "copied" : PLANTED_NEXT[place.copying] }, effects: [] }),
-};
 '''
 
 [[refused]]
@@ -2824,15 +2639,15 @@ export const plantedFacts = { isWide: () => document.body.offsetWidth > document
 [[refused]]
 name = "a page stepped under another name"
 into = "page.tsx"
-in_place_of = 'import { type PageStep, pageAfter, pageOpened } from "./core/whole_page";'
+in_place_of = 'import { pageAfter, pageOpened } from "./core/whole_page";'
 says = "machines.page"
 body = '''
-import { type PageStep, pageAfter, pageAfter as again, pageOpened } from "./core/whole_page";
+import { pageAfter, pageAfter as again, pageOpened } from "./core/whole_page";
 '''
 
 [[refused]]
 name = "a part of what is shown, kept"
-into = "core/place.ts"
+into = "core/said.ts"
 in_place_of = "export interface Naming {"
 says = "records.shown-kept"
 body = '''
@@ -2852,8 +2667,9 @@ export interface Naming {
 name = "a change within one kind"
 in = "core"
 body = '''
-import type { Place, PlaceOf } from "./place";
-export const planted = (place: PlaceOf<"start">): Place => ({ ...place, open: null });
+import type { PlaceOf } from "./place";
+import { changes } from "./machine";
+export const planted = (place: PlaceOf<"start">) => changes(place, { open: null }, []);
 '''
 
 [[let_be]]
@@ -2862,14 +2678,6 @@ in = "core"
 body = '''
 import type { Place } from "./place";
 export const planted = (place: Place) => place.speaks;
-'''
-
-[[let_be]]
-name = "one kind asked after"
-in = "core"
-body = '''
-import type { Place } from "./place";
-export const planted = (place: Place) => place.kind === "start";
 '''
 
 [[let_be]]
@@ -2935,10 +2743,8 @@ name = "a move made from the state handed in"
 onto = "core/mic.ts"
 body = '''
 
-export const plantedMove = (place: PlaceOf<"in_session">): PlaceOf<"in_session"> => ({
-  ...place,
-  recorder: recorderAsked(standing(place.recorder, "ready", "reading")),
-});
+export const plantedMove = (place: PlaceOf<"in_session">): StepTo<PlaceOf<"in_session">> =>
+  changes(place, { recorder: recorderAsked(standing(place.recorder, "ready", "reading"), place.address) }, []);
 '''
 
 [[let_be]]
@@ -2961,12 +2767,12 @@ export function plantedIn(place: Place): PlaceOf<"start"> | null {
 
 [[let_be]]
 name = "a choice a person makes, with no table"
-onto = "core/start.ts"
+in = "core"
 body = '''
-
-export const PLANTED_ROW: PlaceHandler<readonly [row: AccountRow]> = mayComeLate({
-  start: (place, row) => ({ to: { ...place, row: place.row === row ? null : row }, effects: [] }),
-});
+import type { PlaceOf } from "./place";
+import type { StartOpen } from "./happening";
+import { changes } from "./machine";
+export const planted = (place: PlaceOf<"start">, open: StartOpen) => changes(place, { open: place.open === open ? null : open }, []);
 '''
 
 [[let_be]]
@@ -2994,15 +2800,6 @@ body = '''
 
 type Planted = { readonly kind: "planted_near" } | { readonly kind: "planted_far"; readonly away: number };
 export const planted = (one: Planted): number => (one.kind === "planted_near" ? 0 : one.away);
-'''
-
-[[let_be]]
-name = "a question about one kind, with a name"
-in = "core"
-body = '''
-
-import type { Place } from "./place";
-export const plantedIsOver = ({ kind }: Place): boolean => kind === "session_ended";
 '''
 
 [[let_be]]
@@ -3178,4 +2975,562 @@ test("the Menu lets a Host and a Guest choose a language", () => {
     expect(menuShown(page)?.rows.map(({ name }) => name)).toContain("language");
   }
 });
+'''
+
+[[refused]]
+name = "a mic switched on by the move that switched it off"
+in = "core"
+says = "TS2345"
+body = '''
+import { recorderAsked, type RecorderAt, recorderSwitchedOff } from "./recorder";
+export const planted = (was: RecorderAt<"recording">) => recorderAsked(recorderSwitchedOff(was), "");
+'''
+
+[[refused]]
+name = "a move put in by hand, without what must be done with it"
+in = "core"
+says = "TS2322"
+body = '''
+import type { Place, PlaceOf } from "./place";
+import { type RecorderAt, recorderSwitchedOff } from "./recorder";
+import { changes } from "./machine";
+export const planted = (place: PlaceOf<"in_session">, was: RecorderAt<"recording">) => changes(place, { recorder: was }, []);
+'''
+
+[[refused]]
+name = "a step written out"
+in = "core"
+says = "TS2353"
+body = '''
+import type { Place } from "./place";
+import type { StepTo } from "./machine";
+export const planted = (place: Place): StepTo<Place> => ({ to: place, effects: [] });
+'''
+
+[[refused]]
+name = "a step taken apart"
+in = "core"
+says = "machines.page"
+body = '''
+import { taken } from "./machine";
+import { type RecorderAt, recorderSwitchedOff } from "./recorder";
+export const planted = (was: RecorderAt<"recording">) => taken(recorderSwitchedOff(was)).to;
+'''
+
+[[refused]]
+name = "a recorder begun again where it stands"
+in = "core"
+says = "TS2322"
+body = '''
+import type { Place, PlaceOf } from "./place";
+import { changes } from "./machine";
+import { recorderWaiting } from "./recorder";
+export const planted = (place: PlaceOf<"in_session">) => changes(place, { recorder: recorderWaiting }, []);
+'''
+
+[[refused]]
+name = "a recorder begun again on the way to another Place"
+onto = "core/place.ts"
+says = "TS2322"
+body = '''
+export const plantedAgain = (from: PlaceOf<"in_session">): StepTo<PlaceOf<"starting_up">> =>
+  goes(from, { ...NOTHING_KNOWN, kind: "starting_up", speaks: null, key: from.key, session: "kept_key", invited: null, copying: from.copying, pace: null, recorder: recorderWaiting }, []);
+'''
+
+[[refused]]
+name = "a tap let come late"
+in = "core"
+says = "TS2322"
+body = '''
+import type { MembershipHappening } from "./happening";
+import { type Handlers, mayComeLate } from "./step";
+export const PLANTED: Handlers<MembershipHappening> = { become_member_tapped: mayComeLate({}) };
+'''
+
+[[refused]]
+name = "a kind changed as a field is"
+in = "core"
+says = "TS2322"
+body = '''
+import type { Place, PlaceOf } from "./place";
+import { changes } from "./machine";
+export const planted = (place: PlaceOf<"start">) => changes(place, { kind: "joining" }, []);
+'''
+
+[[refused]]
+name = "a copy with nothing changed but a field"
+in = "core"
+says = "machines.copied"
+body = '''
+import type { Place, PlaceOf } from "./place";
+export const planted = (place: PlaceOf<"start">): Place => ({ ...place, open: null });
+'''
+
+[[refused]]
+name = "a copy by the browser"
+in = "core"
+says = "machines.copied"
+body = '''
+import type { Place, PlaceOf } from "./place";
+export const planted = (place: Place) => structuredClone(place);
+'''
+
+[[refused]]
+name = "a move of a machine handed on"
+onto = "core/recorder.ts"
+says = "machines.own"
+body = '''
+export const PLANTED_MOVES = [goes];
+'''
+
+[[refused]]
+name = "parts kept in a list"
+in = "core"
+says = "machines.kept"
+body = '''
+import type { RecorderPart } from "./recorder";
+export interface PlantedPast {
+  readonly past: readonly { readonly recorder: RecorderPart }[];
+}
+'''
+
+[[refused]]
+name = "a part of a Place kept twice"
+onto = "core/place.ts"
+says = "machines.kept"
+body = '''
+interface PlantedPair {
+  readonly kind: "pair";
+  readonly menu: MenuPart;
+  readonly past: readonly Pick<InSession, "menu">[];
+}
+export type PlantedPairs = StateOf<PlantedPair>;
+'''
+
+[[refused]]
+name = "a yes or no in a record of its own"
+onto = "core/place.ts"
+says = "machines.flags"
+body = '''
+interface PlantedLive {
+  readonly kind: "live";
+  readonly low: boolean;
+  readonly sound: { readonly muted: boolean };
+}
+export type PlantedLives = StateOf<PlantedLive>;
+'''
+
+[[refused]]
+name = "a word moved on with no table"
+in = "core"
+says = "machines.no-table"
+body = '''
+import type { Place, PlaceOf } from "./place";
+import { changes } from "./machine";
+export const planted = (place: PlaceOf<"start">) => changes(place, { open: "members" }, []);
+'''
+
+[[refused]]
+name = "a word moved on by a table of its own"
+in = "core"
+says = "machines.no-table"
+body = '''
+import type { Place, PlaceOf } from "./place";
+import { changes } from "./machine";
+const NEXT = { groups: "members", members: "groups", new_group: "groups", languages: "groups", account: "groups" } as const;
+export const planted = (place: PlaceOf<"start">) => changes(place, { open: NEXT[place.open ?? "groups"] }, []);
+'''
+
+[[refused]]
+name = "a word handed to a helper"
+in = "core"
+says = "machines.no-table"
+body = '''
+import type { Place, PlaceOf } from "./place";
+import { changes } from "./machine";
+const now = (place: PlaceOf<"start">, open: "members" | "groups") => changes(place, { open }, []);
+export const planted = (place: PlaceOf<"start">) => now(place, "members");
+'''
+
+[[refused]]
+name = "a number moved on"
+in = "core"
+says = "machines.no-table"
+body = '''
+import type { Place, PlaceOf } from "./place";
+import { changes } from "./machine";
+export const planted = (place: PlaceOf<"in_session">) => changes(place, { here: place.here + 1 }, []);
+'''
+
+[[refused]]
+name = "a text written in a change"
+in = "core"
+says = "machines.no-table"
+body = '''
+import type { Place, PlaceOf } from "./place";
+import { changes } from "./machine";
+export const planted = (place: PlaceOf<"start">) => changes(place, { problem: "Saving" }, []);
+'''
+
+[[refused]]
+name = "an empty text for none in a change"
+in = "core"
+says = "machines.no-table"
+body = '''
+import type { Place, PlaceOf } from "./place";
+import { changes } from "./machine";
+export const planted = (place: PlaceOf<"start">) => changes(place, { problem: "" }, []);
+'''
+
+[[refused]]
+name = "one kind of many, by a function"
+in = "core"
+says = "kinds.rest"
+body = '''
+import type { RecorderPart } from "./recorder";
+export const plantedIsRecording = ({ kind }: RecorderPart): boolean => kind === "recording";
+'''
+
+[[refused]]
+name = "one kind of many, by a name for its word"
+in = "core"
+says = "kinds.rest"
+body = '''
+import type { RecorderPart } from "./recorder";
+const RECORDING = "recording";
+export const plantedIsOn = ({ kind }: RecorderPart): boolean => kind === RECORDING;
+'''
+
+[[refused]]
+name = "told twice in one tap"
+in = "session"
+ends = ".tsx"
+says = "views.while-drawing"
+body = '''
+import { usePage } from "../world/page_given";
+export function PlantedTwice() {
+  const { happened } = usePage();
+  const tapped = () => {
+    happened({ kind: "veil_tapped" });
+    return happened({ kind: "menu_tab_tapped" });
+  };
+  return <button type="button" onClick={tapped}>Go</button>;
+}
+'''
+
+[[refused]]
+name = "told once time has passed"
+in = "session"
+ends = ".tsx"
+says = "views.while-drawing"
+body = '''
+import { usePage } from "../world/page_given";
+import { clock } from "../world/clock";
+export function PlantedWaits() {
+  const { happened } = usePage();
+  const wait = () => clock.after(1, () => happened({ kind: "veil_tapped" }));
+  return <p ref={() => void wait()}>Hi</p>;
+}
+'''
+
+[[refused]]
+name = "a hook that reports"
+in = "session/hooks"
+says = "views.moves-only"
+body = '''
+import type { Told } from "../../core/happening";
+export function usePlantedLeft(left: () => Told): void {
+  left();
+}
+'''
+
+[[refused]]
+name = "told as a finger comes down"
+in = "session"
+ends = ".tsx"
+says = "views.heard"
+body = '''
+import { usePage } from "../world/page_given";
+export function PlantedDown() {
+  const { happened } = usePage();
+  return <button type="button" onPointerDown={() => happened({ kind: "veil_tapped" })}>Go</button>;
+}
+'''
+
+[[refused]]
+name = "told as a motion ends"
+in = "session"
+ends = ".tsx"
+says = "views.heard"
+body = '''
+import { usePage } from "../world/page_given";
+export function PlantedMoved() {
+  const { happened } = usePage();
+  return <p onTransitionEnd={() => happened({ kind: "veil_tapped" })}>Hi</p>;
+}
+'''
+
+[[refused]]
+name = "a happening given by a helper of the view"
+in = "session"
+ends = ".tsx"
+says = "views.chooses"
+body = '''
+import { usePage } from "../world/page_given";
+import type { Reported } from "../core/happening";
+const plantedTap = (out: boolean): Reported => (out ? { kind: "veil_tapped" } : { kind: "menu_tab_tapped" });
+export function PlantedHelped({ out }: { readonly out: boolean }) {
+  const { happened } = usePage();
+  return <button type="button" onClick={() => happened(plantedTap(out))}>Go</button>;
+}
+'''
+
+[[refused]]
+name = "a field of a happening chosen first"
+in = "session"
+ends = ".tsx"
+says = "views.chooses"
+body = '''
+import { usePage } from "../world/page_given";
+export function PlantedOpens({ ready }: { readonly ready: boolean }) {
+  const { happened } = usePage();
+  const opens = ready ? "members" : "new_group";
+  return <button type="button" onClick={() => happened({ kind: "panel_tapped", opens })}>Go</button>;
+}
+'''
+
+[[refused]]
+name = "a row looked for in what is shown"
+in = "session"
+ends = ".tsx"
+says = "views.works-out"
+body = '''
+import type { MenuShown } from "../core/menu";
+export function PlantedLooksFor({ shown }: { readonly shown: MenuShown }) {
+  return <p>{shown.rows.some(({ danger }) => danger) ? "Host" : "Guest"}</p>;
+}
+'''
+
+[[refused]]
+name = "rows counted"
+in = "session"
+ends = ".tsx"
+says = "views.works-out"
+body = '''
+import type { MenuShown } from "../core/menu";
+export function PlantedCounts({ shown: { rows } }: { readonly shown: MenuShown }) {
+  return <p>{rows.length === 5 ? "Host" : "Guest"}</p>;
+}
+'''
+
+[[refused]]
+name = "a number weighed"
+in = "session"
+ends = ".tsx"
+says = "views.works-out"
+body = '''
+export function PlantedWeighs({ here }: { readonly here: number }) {
+  return <p>{here > 1 ? "Others" : "You"}</p>;
+}
+'''
+
+[[refused]]
+name = "the page looked at while drawing"
+in = "session"
+ends = ".tsx"
+says = "views.looks"
+body = '''
+import { useRef } from "react";
+export function PlantedInert() {
+  const card = useRef<HTMLParagraphElement>(null);
+  return <p ref={card}>{card.current?.inert === true ? "Shut" : "Open"}</p>;
+}
+'''
+
+[[refused]]
+name = "the page measured while drawing, by a function"
+in = "session"
+ends = ".tsx"
+says = "views.looks"
+body = '''
+import { useRef } from "react";
+export function PlantedTall() {
+  const card = useRef<HTMLParagraphElement>(null);
+  const tall = () => card.current?.offsetHeight ?? 0;
+  return <p ref={card}>{tall()}</p>;
+}
+'''
+
+[[refused]]
+name = "a hook that gives a number to say"
+in = "session"
+ends = ".tsx"
+says = "views.moved"
+body = '''
+import { useLastDrawn } from "../look/hooks/last_drawn";
+export function PlantedBefore({ here }: { readonly here: number }) {
+  const before = useLastDrawn(here);
+  return <p>{before}</p>;
+}
+'''
+
+[[refused]]
+name = "a motion that settles what is there"
+in = "session"
+ends = ".tsx"
+says = "views.moved"
+body = '''
+import { useTimedSince } from "../look/hooks/last_drawn";
+import { FOLDS } from "../look/motion";
+export function PlantedSince({ here }: { readonly here: number }) {
+  const folds = useTimedSince(here, (before) => (before === here ? null : FOLDS));
+  return folds === null ? null : <p>New</p>;
+}
+'''
+
+[[refused]]
+name = "what leaves sent away by a tap"
+in = "session"
+ends = ".tsx"
+says = "TS2322"
+body = '''
+import { usePage } from "../world/page_given";
+import { useKeptUntilGone } from "../look/hooks/kept";
+import { QuietButton } from "../parts/parts";
+export function PlantedDismissed({ shown }: { readonly shown: { readonly line: string } | null }) {
+  const { drawAgain } = usePage();
+  const [kept, gone] = useKeptUntilGone(shown, drawAgain);
+  return kept === null ? null : <QuietButton onClick={gone}>Got it</QuietButton>;
+}
+'''
+
+[[refused]]
+name = "an effect carried out only sometimes"
+in = "world"
+says = "world.chooses"
+body = '''
+import type { Effect } from "../core/effect";
+export function planted(effect: Effect, once: () => boolean): void {
+  switch (effect.kind) {
+    case "share":
+      if (once()) {
+        console.warn(effect.link);
+      }
+      return;
+  }
+}
+'''
+
+[[refused]]
+name = "the browser asked whether anyone looks"
+in = "world"
+says = "world.asks"
+body = '''
+export const planted = (then: () => void): void => {
+  if (document.hasFocus()) {
+    then();
+  }
+};
+'''
+
+[[refused]]
+name = "a signal that remembers"
+in = "world"
+says = "state.signal"
+body = '''
+export function planted(then: () => void): () => void {
+  const once = new AbortController();
+  return () => {
+    if (!once.signal.aborted) {
+      once.abort();
+      then();
+    }
+  };
+}
+'''
+
+[[refused]]
+name = "a happening that carries a function"
+onto = "core/happening.ts"
+says = "happenings.facts"
+body = '''
+export interface PlantedClock {
+  readonly kind: "planted";
+  readonly now: () => number;
+}
+'''
+
+[[refused]]
+name = "shown by the keyboard's focus"
+in = "parts"
+ends = ".css"
+says = "voicewell/while-touched"
+body = '''
+.row:focus > .row-says {
+  display: block;
+}
+'''
+
+[[refused]]
+name = "hidden while pressed"
+in = "parts"
+ends = ".css"
+says = "voicewell/while-touched"
+body = '''
+.row:active {
+  height: auto;
+}
+'''
+
+[[let_be]]
+name = "a move and its effects, put in its Place"
+in = "core"
+body = '''
+import type { PlaceOf } from "./place";
+import { changes } from "./machine";
+import { recorderOnceLost } from "./recorder";
+export const planted = (place: PlaceOf<"in_session">) => changes(place, { recorder: recorderOnceLost(place.recorder) }, []);
+'''
+
+[[let_be]]
+name = "a yes or no that names every kind"
+in = "core"
+body = '''
+import type { RecorderPart } from "./recorder";
+export function plantedIsLive({ kind }: RecorderPart): boolean {
+  switch (kind) {
+    case "recording":
+    case "record_starting":
+      return true;
+    case "waiting":
+    case "reading":
+    case "ready":
+    case "off_but_wanted":
+      return false;
+  }
+}
+'''
+
+[[let_be]]
+name = "a look while pressed"
+in = "parts"
+ends = ".css"
+body = '''
+.row:active {
+  opacity: var(--pressed);
+}
+'''
+
+[[let_be]]
+name = "a tap told as core/ gave it"
+in = "session"
+ends = ".tsx"
+body = '''
+import { usePage } from "../world/page_given";
+import type { MenuRowShown } from "../core/menu";
+import { QuietButton } from "../parts/parts";
+export function PlantedTells({ tapped }: Pick<MenuRowShown, "tapped">) {
+  const { happened } = usePage();
+  return <QuietButton onClick={() => happened(tapped)}>Go</QuietButton>;
+}
 '''

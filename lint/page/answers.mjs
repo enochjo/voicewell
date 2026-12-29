@@ -262,7 +262,7 @@ export const answers = [
   },
   {
     id: "records.flags",
-    says: "Two yes-or-no fields make four states, and some of them never happen. Name the states that do, as one field whose kind or word says which",
+    says: "Two yes-or-no fields make four states, and some of them never happen. Make the new one a kind of the machine it belongs to, or a machine of its own. A record around it still counts",
     finds: (node, page) => {
       if (!(page.isIn("core/") && isAStateRecord(node)) || nameOf(node).endsWith("Shown")) {
         return false;
