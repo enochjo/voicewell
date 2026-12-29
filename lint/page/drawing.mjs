@@ -125,11 +125,9 @@ const isTakenByPlace = (node, page) =>
   heldIn(page.typeOf(node), page).some((each) => isCores(each, page));
 
 const isGoneThrough = (node, page) =>
-  (isForOfStatement(node) && isMadeOfCores(node.expression, page)) ||
-  (page.path !== "page.tsx" &&
-    isVariableDeclarationList(node) &&
-    (node.flags & NodeFlags.Const) === 0 &&
-    isWhileDrawing(node, page));
+  page.path !== "page.tsx" &&
+  ((isForOfStatement(node) && isMadeOfCores(node.expression, page)) ||
+    (isVariableDeclarationList(node) && (node.flags & NodeFlags.Const) === 0 && isWhileDrawing(node, page)));
 
 function searches(node, page) {
   if (isTakenByPlace(node, page) || isGoneThrough(node, page)) {
