@@ -6,7 +6,7 @@ from mypy.types import AnyType, CallableType, Instance, Type, get_proper_type
 from lint.breach import Breach
 from lint.origins import given_to
 from lint.rules import stands_in
-from lint.typed import FUNCTIONS, TypedFile, is_any
+from lint.typed import FUNCTIONS, TypedFile, called, is_any
 
 _READS_TEXT = frozenset(
     {"json.load", "json.loads", "ast.literal_eval", "yaml.safe_load", "tomllib.load", "tomllib.loads"}
@@ -20,7 +20,7 @@ def types_only_claimed(files: Sequence[TypedFile]) -> Iterator[Breach]:
             for value, claimed in _held_as(file, node):
                 if is_any(file.type_of(value)) and _claims(claimed) and _was_read(file, value, frozenset()):
                     says = (
-                        f"Nothing checks that what was read is {claimed}. Read it with read_any_version or read_exactly, or "
+                        f"Nothing checks that what was read is {called(claimed)}. Read it with read_any_version or read_exactly, or "
                         "convert each part, so that wrong text fails here"
                     )
                     yield Breach("claimed", file.path, value.lineno, f"{file.module}: {ast.unparse(value)}", says)

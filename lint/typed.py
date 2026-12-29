@@ -35,6 +35,7 @@ from mypy.types import (
     ProperType,
     TupleType,
     Type,
+    TypedDictType,
     TypeOfAny,
     TypeType,
     TypeVarType,
@@ -42,6 +43,7 @@ from mypy.types import (
     get_proper_type,
 )
 
+_IN_ITS_MODULE = re.compile(r"\b(?:[a-z_]\w*\.)+(?=\w)")
 _CONSTANT = re.compile(r"_?[A-Z][A-Z\d_]*")
 _ASKS_WHAT_IT_IS = frozenset({"isinstance", "issubclass"})
 _REPLACE, _REPLACE_OF_ONE_CLASS = "dataclasses.replace", ".__mypy-replace"
@@ -263,6 +265,13 @@ def is_yes_or_no(held: Type | None) -> bool:
 
 def holds_changeable(held: Type) -> bool:
     return any(isinstance(value, Instance) and value.type.fullname in _CAN_CHANGE for value in values_in(held))
+
+
+def called(held: Type) -> str:
+    found = get_proper_type(held)
+    if isinstance(found, TypedDictType):
+        return found.fallback.type.name
+    return _IN_ITS_MODULE.sub("", str(found))
 
 
 def values_given(call: ast.Call) -> Sequence[ast.expr]:

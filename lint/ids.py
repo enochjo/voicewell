@@ -6,7 +6,7 @@ from mypy.types import CallableType, Instance, Overloaded, TupleType, Type
 
 from lint.breach import Breach
 from lint.rules import stands_in
-from lint.typed import FUNCTIONS, TypedFile, values_in
+from lint.typed import FUNCTIONS, TypedFile, called, values_in
 from lint.unions import answer_of
 
 _OURS = "voicewell."
@@ -21,7 +21,7 @@ def ids_let_go(files: Sequence[TypedFile]) -> Iterator[Breach]:
                 ids = [each for part in _parts(given) for each in _ids_in(file.type_of(part))]
                 if ids and not _ids_in(wanted) and _holds_plain(wanted):
                     what = ids[0].type.name
-                    says = f"This hands {name} a {what} as {wanted}, where any other could take its place. Ask for a {what} there"
+                    says = f"This hands {name} a {what} as {called(wanted)}, where any other could take its place. Ask for a {what} there"
                     yield Breach("ids", file.path, given.lineno, f"{file.module}: {ast.unparse(given)}", says)
 
 
