@@ -9,6 +9,7 @@ _SAID_IN_TYPESCRIPT = re.compile(r"\"((?:\\.|[^\"\\\n])*)\"|`((?:\\.|[^`\\])*)`"
 _WRITTEN_BETWEEN_TAGS = re.compile(r">([^<>{}]+)<")
 _AROUND_A_WORD = ".,:;!?\"'“”()"
 _HOLE = re.compile(r"\$\{[^}]*\}")
+_ASKS_THE_DATABASE = re.compile(r"(?:SELECT|INSERT|UPDATE|DELETE|CREATE)\b")
 _TITLE = re.compile(r"(?<=\()\s*\"(?:\\.|[^\"\\\n])*\"(?=, (?:async )?\(.*\) => \{)")
 _NAMED_IN_TYPESCRIPT = re.compile(r"\b(?:test|it)(?:\.\w+)*(?:\([^()\n]*\))?\(\s*([\"`])((?:\\.|(?!\1).)*)\1")
 _SAME = "claims: This checks the app's own words, so a better word breaks it. Check what they tell, or make words up"
@@ -38,7 +39,7 @@ def hollow(tests: Mapping[PurePath, str], *, shown: Mapping[PurePath, str]) -> I
 
 def _sentences(path: PurePath, body: str) -> Iterator[tuple[str, int]]:
     for text, line in _texts(path, body):
-        for part in _HOLE.split(text):
+        for part in () if _ASKS_THE_DATABASE.match(text) else _HOLE.split(text):
             yield part, line
 
 
