@@ -23,6 +23,8 @@ export type RecorderPart = StateOf<RecorderStands>;
 
 export type RecorderAt<Kind extends RecorderPart["kind"]> = Extract<RecorderPart, { readonly kind: Kind }>;
 
+export const isUnasked = ({ kind }: RecorderPart): boolean => kind === "waiting";
+
 type LeadsRecorderTo<Kind extends RecorderPart["kind"]> = RecorderAt<Into<RecorderLeadsTo, Kind>>;
 
 const { begins, goes } = machine<RecorderStands, RecorderLeadsTo, "waiting">();

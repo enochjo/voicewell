@@ -3,6 +3,7 @@ import { resolve } from "node:path";
 import { API } from "typescript/unstable/sync";
 import { answers } from "./page/answers.mjs";
 import { core } from "./page/core.mjs";
+import { kinds } from "./page/kinds.mjs";
 import { lies } from "./page/lies.mjs";
 import { machines } from "./page/machines.mjs";
 import { moves } from "./page/moves.mjs";
@@ -11,7 +12,7 @@ import { reports } from "./page/reports.mjs";
 import { stages } from "./page/stages.mjs";
 import { state } from "./page/state.mjs";
 
-const RULES = [...machines, ...moves, ...stages, ...reports, ...lies, ...state, ...core, ...answers];
+const RULES = [...machines, ...moves, ...stages, ...kinds, ...reports, ...lies, ...state, ...core, ...answers];
 const NOTERS = RULES.filter(({ notes }) => notes !== undefined);
 
 const top = resolve(process.argv[2] ?? ".");

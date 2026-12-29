@@ -10,6 +10,7 @@ import {
   isMethodDeclaration,
   isNonNullExpression,
   isNoSubstitutionTemplateLiteral,
+  isParameterDeclaration,
   isParenthesizedExpression,
   isPropertyAccessExpression,
   isReturnStatement,
@@ -122,6 +123,30 @@ export const returnsOf = (fn) =>
         .filter((node) => isReturnStatement(node) && node.expression !== undefined)
         .map((each) => each.expression);
 
+export const namesOf = (named, page) => {
+  const symbol = page.symbolOf(named);
+  return [...within(page.file)].filter(
+    (node) =>
+      isIdentifier(node) && node !== named && node.text === named.text && page.symbolOf(node)?.id === symbol?.id,
+  );
+};
+
+export const wordsIn = (type, page) =>
+  page
+    .partsOf(type)
+    .filter((part) => part.isStringLiteralType() && /^[\w-]*$/.test(part.value))
+    .map(({ value }) => value);
+
+const isWhatItWasHanded = (node, page) => {
+  const value = bare(node);
+  const declared = isIdentifier(value) ? page.declarationOf(value) : undefined;
+  return value.kind === SyntaxKind.NullKeyword || (declared !== undefined && isParameterDeclaration(declared));
+};
+
+export function onlyNarrows(fn, page) {
+  return isFunction(fn) && returnsOf(fn).every((each) => isWhatItWasHanded(each, page));
+}
+
 export function functionCalled(call, page) {
   const callee = isCallExpression(call) ? bare(call.expression) : null;
   if (callee === null || !isIdentifier(callee) || page.isGlobal(callee)) {
@@ -228,8 +253,10 @@ export class Page {
   }
 
   isOurField(type, name) {
-    const [declared] = this.#checker.getPropertyOfType(type, name)?.declarations ?? [];
-    return declared?.path.includes("/phone_page/") === true;
+    return this.partsOf(type).some((part) => {
+      const [declared] = this.#checker.getPropertyOfType(part, name)?.declarations ?? [];
+      return declared?.path.includes("/phone_page/") === true;
+    });
   }
 
   argumentsOf(type) {

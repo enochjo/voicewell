@@ -113,9 +113,6 @@ function carryingOut(happened: Hears): (effect: Effect) => void {
   return (effect) => {
     switch (effect.kind) {
       case "ask_front_desk":
-        if (effect.asked.kind === "buy") {
-          checkout.open();
-        }
         askFrontDesk(effect, happened);
         return;
       case "later":
@@ -127,6 +124,9 @@ function carryingOut(happened: Hears): (effect: Effect) => void {
         return;
       case "leave_invite":
         window.history.replaceState(null, "", window.location.pathname);
+        return;
+      case "begin_checkout":
+        checkout.open();
         return;
       case "open_checkout":
         checkout.goTo(effect.address);

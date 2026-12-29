@@ -21,12 +21,14 @@ import { MOVED_BY } from "./machines.mjs";
 import {
   around,
   bare,
+  functionCalled,
   isFunction,
   isInAType,
   isMember,
   isStepped,
   memberOf,
   nameCalled,
+  onlyNarrows,
   returnsOf,
 } from "./reading.mjs";
 
@@ -186,9 +188,14 @@ function isGivenFromNowhere(node, page) {
   return machine !== null && returnsOf(node).some((each) => !comesOfOne(each, { machine, field: null }, page));
 }
 
+const isNarrowed = (call, page) => {
+  const fn = functionCalled(call, page);
+  return isStanding(call, page) || (fn !== null && onlyNarrows(fn, page));
+};
+
 function madeFrom(node, page) {
-  if (isStanding(node, page)) {
-    return [node.arguments[0]];
+  if (isNarrowed(node, page)) {
+    return [...node.arguments];
   }
   if (isMember(node)) {
     return memberOf(node) === "to" ? [node.expression] : [];
@@ -207,7 +214,7 @@ function madeFrom(node, page) {
 
 const standsOn = (node, page) =>
   eitherOf(node).flatMap((value) =>
-    isCallExpression(value) && !isStanding(value, page)
+    isCallExpression(value) && !isNarrowed(value, page)
       ? [value]
       : madeFrom(value, page).flatMap((each) => standsOn(each, page)),
   );

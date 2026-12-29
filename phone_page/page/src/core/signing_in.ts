@@ -111,13 +111,15 @@ const ANSWERS: SignInAnswers<"see_account" | "sign_in" | keyof typeof accountAns
   sign_in: afterSignIn,
 };
 
+const isBuying = ({ kind }: Asked): boolean => kind === "buy";
+
 const signedOutBy = (
   signIn: LeadsSignInTo<"signed_out">,
   { google_client_id }: SignedOut,
   asked: Asked,
 ): StepTo<SignInAt<"signed_out">> => ({
   to: signedOutAs(signIn, google_client_id),
-  effects: [keeping({ signIn: null }), ...(asked.kind === "buy" ? [{ kind: "close_checkout" } as const] : [])],
+  effects: [keeping({ signIn: null }), ...(isBuying(asked) ? [{ kind: "close_checkout" } as const] : [])],
 });
 
 const afterSignedOut: SignInHandler<readonly [answer: SignedOut, asked: Asked]> = onlyHappensWhile({
@@ -132,7 +134,7 @@ export function signInAnswered(signIn: SignInState, { asked, text }: Answered): 
     return stays(signIn);
   }
   const answer = answerIn(asked.kind, text);
-  if (answer?.kind === "signed_out") {
+  if (answer !== null && !isSignedIn(answer)) {
     return stepOf(afterSignedOut, signIn, answer, asked);
   }
   return isAskedOf(ANSWERS, asked) ? answeredTo(asked.kind, signIn, text) : stays(signIn);

@@ -2,7 +2,7 @@ import type { GuestKey, PageKey } from "../wire/front_desk_asks";
 import { pageKeyIn } from "./front_desk";
 import type { InvitationHappening } from "./happening";
 import { type PageHeld, pageIn } from "./held";
-import type { Copying, Place } from "./place";
+import { type Copying, type Place, seenIn, sessionTold } from "./place";
 import { startWaitedOn } from "./start_up";
 import { type AtPlaces, type Effect, type Handlers, mayComeLate, mayComeLateAndStill, onlyHappensAt } from "./step";
 
@@ -82,10 +82,10 @@ function invitedWith(place: Place): InvitedWith {
     case "joining":
     case "in_session": {
       const { session, copying } = place;
-      return { guestKey: typeof session === "string" ? null : session.guest_key, copying, over: false };
+      return { guestKey: sessionTold(session)?.guest_key ?? null, copying, over: false };
     }
     case "session_ended":
-      return { guestKey: place.was.kind === "unseen" ? null : place.was.guestKey, copying: null, over: true };
+      return { guestKey: seenIn(place.was)?.guestKey ?? null, copying: null, over: true };
   }
 }
 

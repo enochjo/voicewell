@@ -6,7 +6,15 @@ import { keeping } from "./kept";
 import { standing } from "./machine";
 import { type ReceiptShown, receiptShown, type TimeShown } from "./receipt";
 import { isAsking, type RowAsk, rowAsked, rowHosting, rowRead, rowSays, rowSettled, rowUnreached } from "./row_ask";
-import { type Account, type ChosenVoice, type LeadsSignInTo, type SignInAt, signedInTo, voiceChosen } from "./sign_in";
+import {
+  type Account,
+  accountIn,
+  type ChosenVoice,
+  type LeadsSignInTo,
+  type SignInAt,
+  signedInTo,
+  voiceChosen,
+} from "./sign_in";
 import { mayComeLateWhile, onlyHappensWhile, type SignInHandler, type SignInHandlers, type StepTo } from "./step";
 
 export type SignInAnswers<Name extends AskName> = {
@@ -16,7 +24,7 @@ export type SignInAnswers<Name extends AskName> = {
 export const accountHandlers: SignInHandlers<AccountHappening> = {
   buy_tapped: signedIn((account, { offer }) => ({
     to: { ...account, buyNote: null },
-    effects: [asking({ kind: "buy", sign_in: account.sign_in, offer })],
+    effects: [{ kind: "begin_checkout" }, asking({ kind: "buy", sign_in: account.sign_in, offer })],
   })),
   refund_tapped: signedIn((account) => {
     const refund = rowAsked(account.refund);
@@ -155,7 +163,7 @@ function stillChosen(chosen: ChosenVoice | null, voices: readonly VoiceInGroup[]
 
 export function accountTold(signIn: LeadsSignInTo<"signed_in">, answer: AccountShown): StepTo<SignInAt<"signed_in">> {
   const { kind, ...told } = answer;
-  const before = signIn.kind === "signed_in" ? signIn : null;
+  const before = accountIn(signIn);
   return {
     to: signedInTo(signIn, {
       ...told,
@@ -255,17 +263,16 @@ function voicesShown({ groups, voices, chosenVoice }: Account): readonly GroupsV
 }
 
 export function latestReceiptShown(page: PageHeld, time: TimeShown): ReceiptShown | null {
-  const { signIn } = pageIn(page);
-  const latest = signIn.kind === "signed_in" ? signIn.receipts[0] : undefined;
+  const latest = accountIn(pageIn(page).signIn)?.receipts[0];
   return latest === undefined ? null : receiptShown(latest, time);
 }
 
 export function accountShown(page: PageHeld): AccountPanelShown | null {
-  const { signIn } = pageIn(page);
-  if (signIn.kind !== "signed_in") {
+  const account = accountIn(pageIn(page).signIn);
+  if (account === null) {
     return null;
   }
-  const { credits, buy_offers: buys, buyNote, buy_terms, refundable, refund, deletion } = signIn;
+  const { credits, buy_offers: buys, buyNote, buy_terms, refundable, refund, deletion } = account;
   return {
     credits,
     buys,
@@ -276,10 +283,10 @@ export function accountShown(page: PageHeld): AccountPanelShown | null {
         refundable === null
           ? "You have no unused bought Credits to refund. Gifts are never refunded."
           : `${refundable} goes back to your card. Gifts are never refunded. This can't be undone.`,
-      note: refundSays(signIn),
+      note: refundSays(account),
       button: refundable === null ? null : { says: `Refund ${refundable}`, ready: !isAsking(refund) },
     },
-    voices: voicesShown(signIn),
+    voices: voicesShown(account),
     deletion: { note: rowSays(deletion, "Deleting your Account."), ready: !isAsking(deletion) },
   };
 }

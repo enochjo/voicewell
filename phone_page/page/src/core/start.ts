@@ -14,13 +14,14 @@ import { CHOOSE_FIRST, spokenOn } from "./languages";
 import {
   type AccountRow,
   atStart,
+  isOnMembers,
   type LeadsPlaceTo,
   type Place,
   type PlaceOf,
   type StartOpen,
   signedOutOn,
 } from "./place";
-import { type GoogleButtonShown, googleButtonOf, type SignInState } from "./sign_in";
+import { accountIn, type GoogleButtonShown, googleButtonOf, type SignInState } from "./sign_in";
 import {
   type Effect,
   type Handlers,
@@ -43,7 +44,7 @@ export function askingToEnd(hostKey: HostKey): AskEffect {
 export const startHandlers: Handlers<StartHappening> = {
   panel_tapped: onlyHappensAt({
     start: (place, { opens }) => {
-      const member = opens === "members" ? null : place.member;
+      const member = memberOnceOpen(place, opens);
       return { to: { ...place, open: place.open === opens ? null : opens, member }, effects: [] };
     },
   }),
@@ -53,13 +54,25 @@ export const startHandlers: Handlers<StartHappening> = {
   group_chosen: onlyHappensAt({ start: (place) => ({ to: { ...place, open: null }, effects: [] }) }),
 };
 
+function memberOnceOpen({ member }: PlaceOf<"start">, opens: StartOpen): PlaceOf<"start">["member"] {
+  switch (opens) {
+    case "members":
+      return null;
+    case "groups":
+    case "new_group":
+    case "languages":
+    case "account":
+      return member;
+  }
+}
+
 export const signInChanged: PlaceHandler<readonly [change: { readonly was: SignInState; readonly now: SignInState }]> =
   mayComeLate({
     start: (place, { was, now }) => {
       if (isSignedIn(was) && !isSignedIn(now)) {
         return { to: signedOutOn(place), effects: [] };
       }
-      const isAnothers = place.open === "members" && was.group?.id !== now.group?.id;
+      const isAnothers = isOnMembers(place) && was.group?.id !== now.group?.id;
       return { to: isAnothers ? { ...place, open: null } : place, effects: [] };
     },
   });
@@ -200,11 +213,11 @@ export function groupsShown(page: PageHeld): {
   readonly making: boolean;
   readonly membersReady: boolean;
 } {
-  const { signIn } = pageIn(page);
-  if (signIn.kind !== "signed_in") {
+  const account = accountIn(pageIn(page).signIn);
+  if (account === null) {
     return { groups: [], chosen: null, making: false, membersReady: false };
   }
-  const chosen = signIn.group?.id ?? null;
-  const groups = signIn.groups.map((group) => ({ ...group, chosen: group.id === chosen }));
-  return { groups, chosen, making: signIn.makingGroup, membersReady: groups.some((group) => group.chosen) };
+  const chosen = account.group?.id ?? null;
+  const groups = account.groups.map((group) => ({ ...group, chosen: group.id === chosen }));
+  return { groups, chosen, making: account.makingGroup, membersReady: groups.some((group) => group.chosen) };
 }

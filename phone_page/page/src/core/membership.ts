@@ -10,7 +10,7 @@ import {
   membershipOfferedAgain,
   membershipRefused,
 } from "./offer";
-import { type GoogleButtonShown, googleButtonOf, type SignInState } from "./sign_in";
+import { type GoogleButtonShown, googleButtonIn, type SignInState } from "./sign_in";
 import { type Handlers, mayComeLate, onlyHappensAt, type PlaceAnswers } from "./step";
 
 export const membershipHandlers: Handlers<MembershipHappening> = {
@@ -30,10 +30,18 @@ export const membershipHandlers: Handlers<MembershipHappening> = {
 
 export const membershipAnswers: PlaceAnswers<"become_a_member"> = {
   become_a_member: mayComeLate({
-    in_session: (place, answer) => ({
-      to: place.membership?.kind === "asking" ? { ...place, membership: afterAsked(place.membership, answer) } : place,
-      effects: [],
-    }),
+    in_session: (place, answer) => {
+      const { membership } = place;
+      switch (membership?.kind) {
+        case "asking":
+          return { to: { ...place, membership: afterAsked(membership, answer) }, effects: [] };
+        case "offered":
+        case "refused":
+        case "member":
+        case undefined:
+          return { to: place, effects: [] };
+      }
+    },
   }),
 };
 
@@ -90,10 +98,8 @@ function buttonFor(membership: Membership, signIn: SignInState): MembershipButto
       return null;
     case "offered":
     case "refused":
-      return googleButtonFor(signIn) ?? { kind: "become_a_member", ready: signIn.kind === "signed_in" };
+      return googleButtonIn(signIn) ?? { kind: "become_a_member", ready: signIn.kind === "signed_in" };
     case "asking":
-      return googleButtonFor(signIn) ?? { kind: "become_a_member", ready: false };
+      return googleButtonIn(signIn) ?? { kind: "become_a_member", ready: false };
   }
 }
-
-const googleButtonFor = (signIn: SignInState) => (signIn.kind === "signed_out" ? googleButtonOf(signIn) : null);

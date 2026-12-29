@@ -1,7 +1,8 @@
 import { FIRST_START_SECONDS, type OnItsWay, type StartStage } from "../wire/front_desk_asks";
 import { type PageHeld, pageIn } from "./held";
 import { whereSoundGoes } from "./mic";
-import type { Place, PlaceOf, StartUpPace } from "./place";
+import { type Place, type PlaceOf, type StartUpPace, sessionTold } from "./place";
+import { isUnasked } from "./recorder";
 
 export interface FillingShown {
   readonly kind: "filling";
@@ -24,9 +25,9 @@ function startUpOf(place: Place, at: number): StartUpShown | null {
       return null;
     case "starting_up":
     case "joining":
-      return place.invited !== null || place.session === "kept_key" ? null : fillingOf(place, at);
+      return place.invited !== null || isReopened(place) ? null : fillingOf(place, at);
     case "in_session":
-      return place.invited === null && place.recorder.kind === "waiting"
+      return place.invited === null && isUnasked(place.recorder)
         ? { kind: "ready", micAsks: whereSoundGoes(place.session.hosting) }
         : null;
   }
@@ -34,8 +35,10 @@ function startUpOf(place: Place, at: number): StartUpShown | null {
 
 type Coming = PlaceOf<"starting_up" | "joining">;
 
+const isReopened = ({ session }: Coming): boolean => session === "kept_key";
+
 function fillingOf(place: Coming, at: number): FillingShown {
-  const alreadyAsked = place.lost !== null && place.lost.kind !== "waiting";
+  const alreadyAsked = place.lost !== null && !isUnasked(place.lost);
   return {
     kind: "filling",
     ...progressOf(place, at),
@@ -51,14 +54,21 @@ function progressOf(place: Coming, at: number): Pick<FillingShown, "status" | "f
   if (place.kind === "joining") {
     return { status: STARTING, filled: place.pace === null ? FILLED_AT_MOST : filledAt(place.pace, at) };
   }
-  const unheard = typeof place.session === "string" && place.silent;
+  const unheard = sessionTold(place.session) === null && place.silent;
   return { status: unheard ? UNREACHED : STAGES[place.stage ?? "renting"], filled: filledAt(place.pace, at) };
 }
 
 export const cancellable = ({ pace, session }: Coming): boolean => pace !== null && isHosts(session);
 
 function isHosts(session: Coming["session"]): boolean {
-  return typeof session === "string" ? session === "start_tap" : session.hosting;
+  switch (session) {
+    case "start_tap":
+      return true;
+    case "invite_link":
+    case "kept_key":
+      return false;
+  }
+  return session.hosting;
 }
 
 export function isShownFilling(page: PageHeld): boolean {

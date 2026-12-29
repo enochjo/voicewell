@@ -31,6 +31,7 @@ import {
   openedStartingUp,
   type Place,
   type PlaceOf,
+  sessionTold,
   startingAgain,
   startingUp,
 } from "./place";
@@ -269,8 +270,9 @@ function invitedShown(place: Place): InvitedShown | null {
   }
 }
 
-function invitedAt({ invited, session, speaks }: Invitable): InvitedShown | null {
-  if (invited === null || typeof session === "string") {
+function invitedAt({ invited, session: known, speaks }: Invitable): InvitedShown | null {
+  const session = sessionTold(known);
+  if (invited === null || session === null) {
     return null;
   }
   return {
@@ -309,7 +311,15 @@ export function pageShown(page: PageHeld): PageShown {
   if (invited !== null) {
     return { kind: "invited", invited };
   }
-  return { kind: place.kind === "start" ? "start" : "session" };
+  switch (place.kind) {
+    case "start":
+      return { kind: "start" };
+    case "starting_up":
+    case "joining":
+    case "in_session":
+    case "session_ended":
+      return { kind: "session" };
+  }
 }
 
 function unansweredShown(place: Place): { readonly line: string | null } | null {

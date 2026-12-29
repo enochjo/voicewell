@@ -11,10 +11,10 @@ interface Holding {
   readonly letGo: () => void;
 }
 
-export function useChanged(
+export function useChanged<Drawn extends string | number | boolean>(
   element: RefObject<HTMLElement | null>,
   { look, plays, there }: LookChange,
-  drawnAs: string | number | boolean,
+  drawnAs: Drawn,
 ): Holding {
   const isHeld = useRef<boolean>(false);
   const lastDrawnAs = useRef(drawnAs);

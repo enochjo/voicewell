@@ -97,13 +97,19 @@ function Told({ lines }: { readonly lines: readonly ReceiptLineShown[] }) {
   );
 }
 
-function Line({ told: { stage, says, over }, first }: { readonly told: ReceiptLineShown; readonly first: boolean }) {
+function Line({
+  told: { says, waits: isWaiting, over },
+  first,
+}: {
+  readonly told: ReceiptLineShown;
+  readonly first: boolean;
+}) {
   const line = useRef<HTMLParagraphElement>(null);
   useCameIn(line, first ? null : { from: { opacity: 0 }, ...TAKES_OVER });
   useChanged(line, { look: "opacity", ...GIVES_WAY, there: null }, over);
   return (
     <p className={over ? "over" : undefined} inert={over} ref={line}>
-      {stage === "come" ? null : <WaitingDot going={!over} />}
+      {isWaiting ? <WaitingDot going={!over} /> : null}
       <span>{says}</span>
     </p>
   );

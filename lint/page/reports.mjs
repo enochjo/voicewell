@@ -14,7 +14,7 @@ import {
   isShorthandPropertyAssignment,
   isVariableDeclaration,
 } from "typescript/unstable/ast/is";
-import { around, bare, isFunction, isWords, ofItsOwn, returnsOf, within } from "./reading.mjs";
+import { around, bare, isFunction, isWords, namesOf, ofItsOwn, returnsOf, within } from "./reading.mjs";
 
 const HEARS_A_TAP = /^on[A-Z]|[tT]apped$/;
 const LETS_GO = "letGo";
@@ -32,14 +32,6 @@ const isPassedOn = ({ kind }) =>
   kind === SyntaxKind.ParenthesizedExpression || kind === SyntaxKind.ConditionalExpression;
 
 const functionAround = (node) => around(node, isFunction);
-
-const namesOf = (named, page) => {
-  const symbol = page.symbolOf(named);
-  return [...within(page.file)].filter(
-    (node) =>
-      isIdentifier(node) && node !== named && node.text === named.text && page.symbolOf(node)?.id === symbol?.id,
-  );
-};
 
 const isCalled = (node) => isCallExpression(node.parent) && node.parent.expression === node;
 

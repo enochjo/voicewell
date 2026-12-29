@@ -79,6 +79,17 @@ export function voiceChosen(from: SignInAt<"signed_in">, voice: VoiceInGroup): S
   return goes(from, { ...from, chosenVoice: { voice, ask: begun(nothingAsked) } });
 }
 
+export function accountIn(signIn: SignInState): SignInAt<"signed_in"> | null {
+  switch (signIn.kind) {
+    case "signed_in":
+      return signIn;
+    case "checking":
+    case "signing_in":
+    case "signed_out":
+      return null;
+  }
+}
+
 export interface Account extends Omit<AccountShown, "kind"> {
   readonly group: Group | null;
   readonly chosenVoice: ChosenVoice | null;
@@ -104,4 +115,15 @@ export interface GoogleButtonShown {
 
 export function googleButtonOf(signIn: SignInAt<"signed_out">): GoogleButtonShown {
   return { kind: "google", clientId: signIn.googleClientId, stage: signIn.googleButton };
+}
+
+export function googleButtonIn(signIn: SignInState): GoogleButtonShown | null {
+  switch (signIn.kind) {
+    case "signed_out":
+      return googleButtonOf(signIn);
+    case "checking":
+    case "signing_in":
+    case "signed_in":
+      return null;
+  }
 }

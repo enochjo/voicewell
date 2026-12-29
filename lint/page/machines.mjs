@@ -10,7 +10,7 @@ import {
   isSpreadAssignment,
   isVariableDeclaration,
 } from "typescript/unstable/ast/is";
-import { isInAType, isStepped } from "./reading.mjs";
+import { isInAType, isStepped, onlyNarrows } from "./reading.mjs";
 
 export const MOVED_BY = {
   "core/place.ts": ["core/start.ts", "core/joining.ts", "core/ending.ts", "core/members.ts"],
@@ -89,6 +89,10 @@ export const machines = [
         return false;
       }
       const type = page.typeOf(node);
+      const declared = page.declarationOf(node);
+      if (declared !== undefined && onlyNarrows(declared, page)) {
+        return false;
+      }
       return page.givesState(type) || (page.isState(type) && !isTypeOnly(node.parent));
     },
   },

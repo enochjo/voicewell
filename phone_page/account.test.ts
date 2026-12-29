@@ -57,7 +57,7 @@ describe("Buying Credits", () => {
       buyLine: expect.stringContaining(buy_terms),
       buyNote: null,
     });
-    expect(tapped.effects).toEqual([asking(buy(1))]);
+    expect(tapped.effects).toEqual([{ kind: "begin_checkout" }, asking(buy(1))]);
     expect(checkout.effects).toEqual([{ kind: "open_checkout", address }]);
   });
 
@@ -66,7 +66,7 @@ describe("Buying Credits", () => {
 
     expect(unreached.effects).toEqual([{ kind: "close_checkout" }]);
     expect(accountShown(unreached.page)).toMatchObject({ buyNote: something });
-    expect(pageAfter(unreached.page, { kind: "buy_tapped", offer: 0 }).effects).toHaveLength(1);
+    expect(pageAfter(unreached.page, { kind: "buy_tapped", offer: 0 }).effects).toContainEqual(asking(buy(0)));
   });
 });
 

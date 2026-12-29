@@ -244,6 +244,40 @@ const wasIn = ({ session, conversation }: PlaceOf<"in_session">): WasIn => ({
   conversation,
 });
 
+export function sessionOn(place: Place): PlaceOf<"in_session"> | null {
+  switch (place.kind) {
+    case "in_session":
+      return place;
+    case "start":
+    case "starting_up":
+    case "joining":
+    case "session_ended":
+      return null;
+  }
+}
+
+export const isOnMembers = ({ open }: PlaceOf<"start">): boolean => open === "members";
+
+export function sessionTold(session: StartingUp["session"]): YourSession | null {
+  switch (session) {
+    case "start_tap":
+    case "invite_link":
+    case "kept_key":
+      return null;
+  }
+  return session;
+}
+
+export function seenIn(was: Ended["was"]): Hosted | Visited | null {
+  switch (was.kind) {
+    case "hosted":
+    case "visited":
+      return was;
+    case "unseen":
+      return null;
+  }
+}
+
 export function rowTapped(menu: MenuPart, row: MenuRow): MenuPart {
   return { ...menu, row: menu.row === row ? null : row };
 }

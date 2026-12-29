@@ -3,8 +3,9 @@ import { asking } from "./front_desk";
 import type { MembersHappening } from "./happening";
 import { type PageHeld, pageIn, placeIn } from "./held";
 import { standing } from "./machine";
-import { type MemberOpen, memberOpened } from "./place";
+import { isOnMembers, type MemberOpen, memberOpened } from "./place";
 import { isAsking, rowAsked, rowSays, rowSettled, rowUnreached } from "./row_ask";
+import { accountIn } from "./sign_in";
 import { type Handlers, mayComeLate, onlyHappensAt, type PlaceAnswers } from "./step";
 
 export const membersHandlers: Handlers<MembersHappening> = {
@@ -78,12 +79,12 @@ export interface MemberShown extends Member {
 
 export function membersShown(page: PageHeld): readonly MemberShown[] | null {
   const place = placeIn(page, "start");
-  const { signIn } = pageIn(page);
-  if (place.open !== "members" || signIn.kind !== "signed_in" || signIn.group === null) {
+  const account = accountIn(pageIn(page).signIn);
+  if (!isOnMembers(place) || account === null || account.group === null) {
     return null;
   }
-  const { id, name } = signIn.group;
-  const members = membersOf(signIn, id);
+  const { id, name } = account.group;
+  const members = membersOf(account, id);
   return members.map((member) => {
     const ask = place.member?.account === member.account ? place.member.ask : null;
     const whileAsking = member.you ? "Leaving the Group." : "Removing them.";

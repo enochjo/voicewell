@@ -116,7 +116,7 @@ function openOn(place: Place): readonly ("account" | "refund" | "credits" | "gro
     case "start":
       return openAtStart(place);
     case "in_session":
-      return place.menu.out && place.menu.row === "credits" ? ["credits"] : [];
+      return isOnCredits(place) ? ["credits"] : [];
     case "starting_up":
     case "joining":
     case "session_ended":
@@ -124,10 +124,14 @@ function openOn(place: Place): readonly ("account" | "refund" | "credits" | "gro
   }
 }
 
+const isOnCredits = ({ menu }: PlaceOf<"in_session">): boolean => menu.out && menu.row === "credits";
+
+const isOnRefund = ({ row }: PlaceOf<"start">): boolean => row === "refund";
+
 function openAtStart(place: PlaceOf<"start">): ReturnType<typeof openOn> {
   switch (place.open) {
     case "account":
-      return place.row === "refund" ? ["account", "refund"] : ["account"];
+      return isOnRefund(place) ? ["account", "refund"] : ["account"];
     case "groups":
     case "new_group":
     case "members":

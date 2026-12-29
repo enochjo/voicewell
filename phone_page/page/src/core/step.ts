@@ -97,6 +97,7 @@ export type Effect =
   | { readonly kind: "later"; readonly seconds: number; readonly happening: Due }
   | KeepEffect
   | { readonly kind: "leave_invite" }
+  | { readonly kind: "begin_checkout" }
   | { readonly kind: "open_checkout"; readonly address: string }
   | { readonly kind: "close_checkout" }
   | {
