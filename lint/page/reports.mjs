@@ -115,21 +115,25 @@ function isAskedAfter({ parent }) {
   return isTheTest || (isBinaryExpression(parent) && isEqualTo(parent));
 }
 
+const mayBeHeard = (value, attribute, page) =>
+  isOurTag(attribute) ? isTeller(page.meantBy(value), page) : goesOnAnElement(attribute, page);
+
+const isGivenOn = (value) =>
+  (isArrowFunction(value.parent) && value.parent.body === value) || isReturnStatement(value.parent);
+
 function mayStandHere(value, page) {
   const { parent } = value;
   if (isCallExpression(parent)) {
     return parent.expression === value || isATouch(parent, page);
   }
   if (isJsxExpression(parent) && isJsxAttribute(parent.parent)) {
-    return isOurTag(parent.parent) ? isTeller(page.meantBy(value), page) : goesOnAnElement(parent.parent, page);
+    return mayBeHeard(value, parent.parent, page);
   }
   if (isVariableDeclaration(parent)) {
     return parent.type === undefined || isTeller(page.typeOf(parent.name), page);
   }
-  if (isPropertyAssignment(parent) || isShorthandPropertyAssignment(parent)) {
-    return isTeller(page.meantBy(value), page);
-  }
-  return (isArrowFunction(parent) && parent.body === value) || isReturnStatement(parent) || isAskedAfter(value);
+  const isAField = isPropertyAssignment(parent) || isShorthandPropertyAssignment(parent);
+  return isAField ? isTeller(page.meantBy(value), page) : isGivenOn(value) || isAskedAfter(value);
 }
 
 const isAValue = (node) =>
@@ -147,11 +151,8 @@ function strays(node, page) {
   return isCallExpression(call) && call.arguments.includes(node) && holdsATeller(type, page) && !isATouch(call, page);
 }
 
-const isGivenBack = (call) =>
-  (isArrowFunction(call.parent) && call.parent.body === call) || isReturnStatement(call.parent);
-
 const isDropped = (node, page) =>
-  isCallExpression(node) && isTold(page.typeOf(node), page) && !isGivenBack(outermost(node));
+  isCallExpression(node) && isTold(page.typeOf(node), page) && !isGivenOn(outermost(node));
 
 const functionAround = (node) => around(node, isFunction);
 

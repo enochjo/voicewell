@@ -3,12 +3,9 @@ import {
   isArrayLiteralExpression,
   isBinaryExpression,
   isCallExpression,
-  isConditionalExpression,
   isElementAccessExpression,
   isIdentifier,
-  isIfStatement,
   isNewExpression,
-  isPrefixUnaryExpression,
   isTypeOfExpression,
   isVariableDeclaration,
 } from "typescript/unstable/ast/is";
@@ -22,19 +19,16 @@ import {
   isMember,
   isWords,
   memberOf,
-  namesOf,
   within,
   wordsIn,
 } from "./reading.mjs";
 
-const JOINS = new Set([SyntaxKind.AmpersandAmpersandToken, SyntaxKind.BarBarToken]);
 const GOES_THROUGH = new Set(["every", "filter", "find", "findIndex", "some"]);
 const LOOKS_UP = new Set(["get", "has", "includes", "indexOf"]);
 const LOOKS_HANDLERS_UP = {
   "core/front_desk.ts": "it finds which handlers an ask is for, and their types name every ask",
   "core/whole_page.ts": "it finds which handlers a happening is for, and their types name every happening",
 };
-const LOOPS = new Set([SyntaxKind.WhileStatement, SyntaxKind.DoStatement, SyntaxKind.ForStatement]);
 
 const isAFewWords = (type, page) => type !== undefined && wordsIn(type, page).length > 1;
 

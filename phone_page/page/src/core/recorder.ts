@@ -66,9 +66,12 @@ export const recorderAsked = (
     { kind: "record", connection: "audio", mic: rawMic, address: connectionAddress("audio", sessionAddress) },
   ]);
 
-type Told = Pick<TappedToRecord, "audio_key" | "rate" | "at">;
+type RecorderTells = Pick<TappedToRecord, "audio_key" | "rate" | "at">;
 
-export const recorderStarted = (was: LeadsRecorderTo<"recording">, told: Told): StepTo<RecorderAt<"recording">> =>
+export const recorderStarted = (
+  was: LeadsRecorderTo<"recording">,
+  told: RecorderTells,
+): StepTo<RecorderAt<"recording">> =>
   goes(was, { kind: "recording" }, [
     { kind: "tell_session", connection: "audio", message: { kind: "tapped_to_record", ...told } },
   ]);

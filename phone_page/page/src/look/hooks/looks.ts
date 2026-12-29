@@ -8,7 +8,7 @@ export const lookOf = (element: HTMLElement, look: Look): string => getComputedS
 
 const FOR_MOTION: unique symbol = Symbol("only look/ and hooks/ open this");
 
-export interface ForMotion<Given> {
+interface ForMotion<Given> {
   readonly [FOR_MOTION]: Given;
 }
 

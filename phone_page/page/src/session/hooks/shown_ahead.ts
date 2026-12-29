@@ -11,7 +11,7 @@ export function useShownAhead<Shown>(
   { filling, each, seconds }: Steps,
   drawAgain: () => void,
 ): Shown {
-  const steps = useRef(false);
+  const steps = useRef<boolean>(false);
   useEffect(() => {
     if (!filling) {
       return;

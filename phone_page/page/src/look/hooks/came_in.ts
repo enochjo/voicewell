@@ -15,9 +15,9 @@ export function useCameIn(element: RefObject<HTMLElement | null>, arrival: Arriv
   const first = useRef(isSo(comes) ? arrival : null);
   useLayoutEffect(() => {
     const drawn = element.current;
-    const comes = first.current;
-    if (drawn !== null && comes !== null) {
-      comes.plays(drawn, [comes.from, restsAt(drawn, comes.from)], 1);
+    const arrives = first.current;
+    if (drawn !== null && arrives !== null) {
+      arrives.plays(drawn, [arrives.from, restsAt(drawn, arrives.from)], 1);
     }
   }, [element]);
 }

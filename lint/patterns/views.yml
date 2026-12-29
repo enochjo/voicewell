@@ -28,7 +28,7 @@ files:
 rule:
   any:
     - kind: import_specifier
-      not: { has: { field: name, regex: "Shown|_SHOWN|^(Reported|PageHeld)$" } }
+      not: { has: { field: name, regex: "Shown|_SHOWN|^(Reported|Told|PageHeld)$" } }
     - kind: namespace_import
   inside:
     stopBy: end

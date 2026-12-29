@@ -1,7 +1,7 @@
 import { type ReactNode, useRef } from "react";
 import type { OnceThere, Timed } from "../look/hooks/looks";
 import { useSent } from "../look/hooks/sent";
-import { useUncovered } from "../look/hooks/uncovered";
+import { useUncovered } from "./hooks/uncovered";
 import "./under.css";
 
 export function Under({
