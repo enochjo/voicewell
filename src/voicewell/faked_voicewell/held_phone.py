@@ -1,12 +1,26 @@
+from collections.abc import Mapping
 from pathlib import Path
 from typing import Literal, Protocol
 
-__all__ = ["PICTURES", "SHOWS_WITHIN_SECONDS", "FromTheTab", "HeldPhone", "NoPhone", "NotOnTheScreen"]
+__all__ = [
+    "BELOW_THE_TAB",
+    "CLOCK_HIGH",
+    "CONTROLS_HIGH",
+    "PICTURES",
+    "SHOWS_WITHIN_SECONDS",
+    "FromTheTab",
+    "HeldPhone",
+    "NoPhone",
+    "NotOnTheScreen",
+]
 
 PICTURES = Path("phone_page/pictures")
 SHOWS_WITHIN_SECONDS = 20
+CLOCK_HIGH = 59
+CONTROLS_HIGH = 83
 
 type FromTheTab = Literal["far-from", "near", "beside"]
+BELOW_THE_TAB: Mapping[FromTheTab, int] = {"far-from": 260, "near": 100, "beside": 0}
 
 
 class NoPhone(Exception):

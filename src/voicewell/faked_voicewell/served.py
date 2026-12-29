@@ -21,7 +21,7 @@ from starlette.requests import HTTPConnection, Request
 from starlette.responses import FileResponse, PlainTextResponse, RedirectResponse, Response
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
-from voicewell.faked_voicewell.held_phone import SHOWS_WITHIN_SECONDS, NotOnTheScreen
+from voicewell.faked_voicewell.held_phone import CLOCK_HIGH, SHOWS_WITHIN_SECONDS, NotOnTheScreen
 from voicewell.faked_voicewell.someone import ID_TOKEN_PATH, PHONE_COOKIE, Someone
 from voicewell.front_desk.accounts.google import GoogleAccount
 from voicewell.front_desk.faked import FakedVoicewell, Line
@@ -106,7 +106,7 @@ def _fakes_loaded_on(phone: _Phone) -> str:
     fakes = ["mic.js", "things.js", "copied.js"]
     fakes += [] if phone.keeps else ["no_storage.js"]
     fakes += [] if phone.allows_mic else ["mic_refused_once.js"]
-    return "".join(f'<script src="/faked/{fake}"></script>' for fake in fakes)
+    return "".join(f'<script src="/faked/{fake}" data-clock-high="{CLOCK_HIGH}"></script>' for fake in fakes)
 
 
 class _SkippingClock:

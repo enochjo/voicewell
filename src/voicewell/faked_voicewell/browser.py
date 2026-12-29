@@ -8,8 +8,17 @@ from typing import Literal
 from playwright.async_api import Error, Locator, Page, Route, async_playwright
 from playwright.async_api import TimeoutError as NeverShown
 
-from voicewell.faked_voicewell.filling import CLOCK_HIGH, CONTROLS_HIGH, ways_it_falls_short
-from voicewell.faked_voicewell.held_phone import PICTURES, SHOWS_WITHIN_SECONDS, FromTheTab, NoPhone, NotOnTheScreen
+from voicewell.faked_voicewell.filling import Fault, faults_in_filling
+from voicewell.faked_voicewell.held_phone import (
+    BELOW_THE_TAB,
+    CLOCK_HIGH,
+    CONTROLS_HIGH,
+    PICTURES,
+    SHOWS_WITHIN_SECONDS,
+    FromTheTab,
+    NoPhone,
+    NotOnTheScreen,
+)
 
 __all__ = ["ENGINES", "BrowserPhone", "Engine", "browser_phone"]
 
@@ -18,13 +27,28 @@ ENGINES: Mapping[Engine, str] = {"chromium": "Android's browser engine", "webkit
 
 _WIDE, _HIGH = 393, 852
 _COVERED: Mapping[str, int] = {"top": CLOCK_HIGH, "right": 0, "bottom": CONTROLS_HIGH, "left": 0}
-_BELOW_THE_TAB: Mapping[FromTheTab, int] = {"far-from": 260, "near": 100, "beside": 0}
 
 _SAFE_AREA = re.compile(r"env\(\s*safe-area-inset-(top|right|bottom|left)\s*(?:,[^)]*)?\)")
 
+_STILL_FRAMES = 10
+_HOLDS_STILL = """(frames) => new Promise((still) => {
+  const page = document.scrollingElement;
+  const moves = (animation) => animation.playState === "running" && animation.effect.getComputedTiming().endTime !== Infinity;
+  let [before, since] = ["", 0];
+  const look = () => {
+    const now = `${scrollY} ${page.scrollHeight}`;
+    since = now === before && !document.getAnimations().some(moves) ? since + 1 : 0;
+    before = now;
+    since < frames ? requestAnimationFrame(look) : still();
+  };
+  look();
+})"""
+
 
 class DoesNotFillTheScreen(Exception):
-    pass
+    def __init__(self, file: Path, faults: Mapping[Fault, str]) -> None:
+        super().__init__("\n  ".join([f"The page doesn't fill the screen in {file}.", *faults.values()]))
+        self.faults = frozenset(faults)
 
 
 class BrowserPhone:
@@ -64,7 +88,7 @@ class BrowserPhone:
               const { top, bottom } = tab.getBoundingClientRect();
               scrollBy({ top: words.getBoundingClientRect().top - (top + bottom) / 2 - below, behavior: "instant" });
             }""",
-            [await tab.element_handle(), _BELOW_THE_TAB[to]],
+            [await tab.element_handle(), BELOW_THE_TAB[to]],
         )
 
     async def reloads(self) -> None:
@@ -78,14 +102,19 @@ class BrowserPhone:
         await self._shows(shown.first, within=seconds, does="see", what=words)
 
     async def pictured(self, file: Path) -> None:
-        short = await ways_it_falls_short(self.page)
-        before, now = b"", await self.page.screenshot()
-        async with asyncio.timeout(SHOWS_WITHIN_SECONDS):
-            while now != before:
-                before, now = now, await self.page.screenshot(animations="disabled")
-        await asyncio.to_thread(_saved, now, file)
-        if short:
-            raise DoesNotFillTheScreen("\n  ".join([f"The page doesn't fill the screen in {file}.", *short]))
+        await self._holds_still()
+        faults = await faults_in_filling(self.page)
+        await self._holds_still()
+        await asyncio.to_thread(_saved, await self.page.screenshot(animations="disabled"), file)
+        if faults:
+            raise DoesNotFillTheScreen(file, faults)
+
+    async def _holds_still(self) -> None:
+        try:
+            async with asyncio.timeout(SHOWS_WITHIN_SECONDS):
+                await self.page.evaluate(_HOLDS_STILL, _STILL_FRAMES)
+        except TimeoutError as restless:
+            raise NotOnTheScreen(f"The page never held still for a picture in {SHOWS_WITHIN_SECONDS} s.") from restless
 
     async def _shows(self, sought: Locator, *, within: float, does: str, what: str) -> None:
         try:

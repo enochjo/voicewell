@@ -4,6 +4,25 @@ private struct Ask: Decodable {
   let does: String
   let what: String
   let within: Double
+  let belowTheTab: CGFloat?
+}
+
+private enum Went {
+  case started
+  case did
+  case notThere(screen: String)
+
+  var path: String {
+    switch self {
+    case .started: "started"
+    case .did: "did"
+    case .notThere: "not-there"
+    }
+  }
+
+  var body: Data {
+    if case .notThere(let screen) = self { Data(screen.utf8) } else { Data() }
+  }
 }
 
 private struct NotThere: Error {}
@@ -12,31 +31,31 @@ final class Finger: XCTestCase {
   private let safari = XCUIApplication(bundleIdentifier: "com.apple.mobilesafari")
 
   @MainActor func testFinger() throws {
-    var said = "label: 'nothing yet, as the Finger has only just started',"
-    while let ask = asked(having: said) {
+    var went = Went.started
+    while let ask = asked(having: went) {
       do {
         try make(ask)
-        said = ""
+        went = .did
       } catch {
-        said = safari.debugDescription
+        went = .notThere(screen: safari.debugDescription)
       }
     }
   }
 
-  private func asked(having said: String) -> Ask? {
+  private func asked(having went: Went) -> Ask? {
     let ends = Date(timeIntervalSinceNow: 600)
     while Date() < ends {
-      if let ask = answer(to: said) { return ask }
+      if let ask = answer(to: went) { return ask }
       Thread.sleep(forTimeInterval: 0.2)
     }
     return nil
   }
 
-  private func answer(to said: String) -> Ask? {
+  private func answer(to went: Went) -> Ask? {
     let asks = ProcessInfo.processInfo.environment["FINGER_ASKS"]!
-    var asking = URLRequest(url: URL(string: asks)!, timeoutInterval: 3600)
+    var asking = URLRequest(url: URL(string: asks + went.path)!, timeoutInterval: 3600)
     asking.httpMethod = "POST"
-    asking.httpBody = Data(said.utf8)
+    asking.httpBody = went.body
     var told: Data?
     let answered = DispatchSemaphore(value: 0)
     URLSession.shared.dataTask(with: asking) { data, _, _ in
@@ -67,12 +86,8 @@ final class Finger: XCTestCase {
       _ = try there(shown.matching(NSPredicate(format: "label CONTAINS %@", ask.what)).firstMatch, ask)
     case "swipe-down":
       page.swipeDown()
-    case "far-from":
-      try scroll(ask, belowTheTab: 260)
-    case "near":
-      try scroll(ask, belowTheTab: 100)
-    case "beside":
-      try scroll(ask, belowTheTab: 0)
+    case "scroll":
+      try scroll(ask, belowTheTab: ask.belowTheTab!)
     case "reload":
       try there(safari.buttons[ask.what], ask).tap()
     case "picture":
