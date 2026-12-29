@@ -201,7 +201,7 @@ class TestPlaying:
         captions = shown_in(ENGLISH, room)
         assert [caption.text for caption in captions] == ["good morning everyone", "[eng_Latn] 안녕하세요 시작할까요"]
         assert [caption.start for caption in captions] == pytest.approx([2.5, 5.0], abs=0.5)
-        assert all(caption.shown_at - caption.end < SOON_SECONDS for caption in captions)
+        assert [caption.shown_at - caption.end < SOON_SECONDS for caption in captions] == [True, True]
 
     def test_nothing_said_while_a_phones_mic_is_off_is_heard(self, tmp_path: Path) -> None:
         script = (*GREETINGS, Said("Ann", 6.0, "shall we", 0.1))

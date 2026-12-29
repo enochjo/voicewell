@@ -1,8 +1,8 @@
 import os
 import shutil
+import socket
 import subprocess
 import sys
-import time
 from collections.abc import Generator, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass
@@ -13,6 +13,7 @@ from checkout import ROOT
 
 _NOT_RUN = 2
 _ALL_THE_MEMORY_MB = 1_000_000
+_HOLDS_WITHIN_SECONDS = 60
 
 _FAILS_ONCE = """
 from pathlib import Path
@@ -70,22 +71,20 @@ def test_it_sticks_once():
 """
 
 _HOLDS_MEMORY = """
-import time
-from pathlib import Path
+import socket
 
 MEMORY_MB = {megabytes}
 
 def test_it_holds_until_told():
-    Path("held").touch()
-    while not Path("let_go").exists():
-        time.sleep(0.05)
+    with socket.create_connection(("127.0.0.1", {port})) as told:
+        assert told.recv(1) == b""
 """
 
 _NEEDS_ALL_THE_MEMORY = f"MEMORY_MB = {_ALL_THE_MEMORY_MB}\n\n{_PASSES}"
 
 _IN_VITEST = """
 import { existsSync, writeFileSync } from "node:fs";
-import { beforeAll, describe, test } from "vitest";
+import { beforeAll, describe, expect, test } from "vitest";
 
 const failsOnce = () => {
   if (!existsSync("BEEN")) {
@@ -94,14 +93,12 @@ const failsOnce = () => {
   }
 };
 """
-_SETS_UP_ONCE_IT_HAS_FAILED = f"{_IN_VITEST}beforeAll(failsOnce);\ntest('it', () => {{}});\n"
+_SETS_UP_ONCE_IT_HAS_FAILED = f"{_IN_VITEST}beforeAll(failsOnce);\ntest('it', () => {{ expect(1).toBe(1); }});\n"
 _SETS_UP_A_GROUP_ONCE_IT_HAS_FAILED = (
-    f"{_IN_VITEST}describe('group', () => {{ beforeAll(failsOnce); test('it', () => {{}}); }});\n"
+    f"{_IN_VITEST}describe('group', () => {{ beforeAll(failsOnce); test('it', () => {{ expect(1).toBe(1); }}); }});\n"
 )
-_LOADS_IN_VITEST_ONCE_IT_HAS_FAILED = f"{_IN_VITEST}failsOnce();\ntest('it', () => {{}});\n"
-_LEAVES_AN_ERROR_BEHIND_ONCE = (
-    f"{_IN_VITEST}test('it', async () => {{ setTimeout(failsOnce); await new Promise((r) => setTimeout(r, 50)); }});\n"
-)
+_LOADS_IN_VITEST_ONCE_IT_HAS_FAILED = f"{_IN_VITEST}failsOnce();\ntest('it', () => {{ expect(1).toBe(1); }});\n"
+_LEAVES_AN_ERROR_BEHIND_ONCE = f"{_IN_VITEST}test('it', async () => {{ setTimeout(failsOnce); await new Promise((r) => setTimeout(r, 50)); expect(1).toBe(1); }});\n"
 
 
 @dataclass(frozen=True)
@@ -114,10 +111,6 @@ class _Started:
     def __init__(self, process: subprocess.Popen[str]) -> None:
         self._process = process
         self._said = ""
-
-    @property
-    def ended(self) -> bool:
-        return self._process.poll() is not None
 
     def until_it_says(self, part: str) -> str:
         assert self._process.stdout is not None
@@ -181,15 +174,16 @@ class Checkout:
 
     @contextmanager
     def holding_memory(self, *, megabytes: int) -> Generator[None, None, None]:
-        self.holds("test_holds.py", body=_HOLDS_MEMORY.format(megabytes=megabytes))
-        tests = self.starts_testing("test_holds.py")
-        while not (self._top / "held").exists():
-            assert not tests.ended, tests.to_its_end().said
-            time.sleep(0.05)
+        with socket.create_server(("127.0.0.1", 0)) as listening:
+            listening.settimeout(_HOLDS_WITHIN_SECONDS)
+            port = listening.getsockname()[1]
+            self.holds("test_holds.py", body=_HOLDS_MEMORY.format(megabytes=megabytes, port=port))
+            tests = self.starts_testing("test_holds.py")
+            holding, _ = listening.accept()
         try:
             yield
         finally:
-            (self._top / "let_go").touch()
+            holding.close()
             assert tests.to_its_end().status == 0
 
     def _ran(self, asked: Sequence[str], *, on_github: str) -> _Ran:

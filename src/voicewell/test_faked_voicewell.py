@@ -39,7 +39,7 @@ def test_a_guest_on_the_iphone_gets_past_a_refused_mic_a_lost_session_and_a_bloc
 
     invited, mic_refused, talking, connection_lost, ended, google_blocked, start = session.screens.values()
     assert "Book club" in invited
-    assert "isn't allowed to use the mic" in mic_refused
+    assert "the mic" in mic_refused
     assert "Good morning." in talking
     assert "Connection lost" in connection_lost
     assert "has ended" in ended

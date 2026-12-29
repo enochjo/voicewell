@@ -70,7 +70,10 @@ const DRAWS_AGAIN = new Set([
   ...["session/hooks/fill_steps.ts useStepping", "session/hooks/grown.ts useGrown"],
   ...["session/hooks/lifted.ts useLifted", "session/hooks/preparing_read.ts usePreparingRead"],
 ]);
-const STARTS_THE_PAGE = new Set(["page.tsx", "world/recorder_worklet.ts"]);
+const STARTS_THE_PAGE = {
+  "page.tsx": "the browser runs it to open the page",
+  "world/recorder_worklet.ts": "the browser runs it to begin the mic's worklet, in a world of its own",
+};
 const HOLDERS = new Set(["Array", "Map", "Set", "WeakMap", "WeakSet", "WeakRef", "Object"]);
 const UNCHANGING = new Set(["Symbol", "createContext", "memo"]);
 const CHANGES = new Set([
@@ -266,7 +269,8 @@ export const state = [
   {
     id: "state.starts",
     says: "This runs once as the file loads, and what it leaves behind has no owner. Do it in a function that page.tsx starts",
-    finds: (node, page) => isExpressionStatement(node) && isSourceFile(node.parent) && !STARTS_THE_PAGE.has(page.path),
+    finds: (node, page) =>
+      isExpressionStatement(node) && isSourceFile(node.parent) && !Object.hasOwn(STARTS_THE_PAGE, page.path),
   },
   {
     id: "state.class",

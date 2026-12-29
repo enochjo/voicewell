@@ -191,7 +191,7 @@ describe("Becoming a member", () => {
       kind: "session_over",
       was_live: true,
     }).page;
-    const why = "A Group can be joined only while its session is live.";
+    const why = "Not while the moon is out.";
     const answers = [became, { kind: "membership_refused", why }, null] as const;
 
     for (const answer of answers) {
@@ -213,7 +213,7 @@ describe("Becoming a member", () => {
   });
 
   test("a refusal or no answer is shown in words, and the Guest may try again", () => {
-    const why = "A Group can be joined only while its session is live.";
+    const why = "Not while the moon is out.";
     const asked = pageAfter(signedIn(readyToRecord().page), tap).page;
     const refused = pageAfter(asked, answered(join, { kind: "membership_refused", why })).page;
     const again = pageAfter(refused, tap);

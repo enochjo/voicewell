@@ -36,7 +36,11 @@ const READS_LETTERS = new Set([
 const HANDS_ON = new Set(["apply", "bind", "call"]);
 const READERS = new Set(["fieldsOf", "isOne", "oneOf", "read"]);
 const HOLDS_A_GAP = /\p{L} | \p{L}/u;
-const TAKES_A_KEY = new Set(["core/ending.ts", "core/front_desk.ts", "core/joining.ts"]);
+const TAKES_A_KEY = {
+  "core/ending.ts": "it ends only a session this phone hosts, whose key is the Host's",
+  "core/front_desk.ts": "it is where a key is made the Host's",
+  "core/joining.ts": "it starts or cancels only a session this phone hosts, whose key is the Host's",
+};
 const READS_FROM_OUTSIDE = {
   "core/kept.ts": "what the phone keeps is text from an older page",
   "core/front_desk.ts": "the Front desk's answers, and a key the phone was given",
@@ -322,6 +326,6 @@ const isTakingAKey = (node, page) =>
   isIdentifier(node) &&
   node.text === "hostKeyIn" &&
   page.sourceOf(node) === "core/front_desk.ts" &&
-  !TAKES_A_KEY.has(page.path);
+  !Object.hasOwn(TAKES_A_KEY, page.path);
 
 const isConst = (declared) => (declared.parent.flags & 2) !== 0;

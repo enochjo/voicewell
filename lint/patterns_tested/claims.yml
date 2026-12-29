@@ -10,3 +10,15 @@ valid:
   - "assert cost == pytest.approx(1.5)"
 invalid:
   - "assert cost == pytest.approx(minutes * price)"
+---
+id: claims.may-be-empty
+valid:
+  - "expect(words.map((word) => word.late)).toEqual([false, false]);"
+invalid:
+  - "expect(words.every((word) => !word.late)).toBe(true);"
+---
+id: claims.waits
+valid:
+  - "const page = pageAfter(start, { kind: 'receipt_slow' }).page;"
+invalid:
+  - "await new Promise((done) => setTimeout(done, 50));"
