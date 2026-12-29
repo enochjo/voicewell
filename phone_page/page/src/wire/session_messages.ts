@@ -1,7 +1,7 @@
 // Generated from voicewell.session.messages by `scripts/check write`.
 // Not edited by hand: scripts/check fails when this differs from what that generates.
 
-import { oneOf, type Records } from "./read";
+import { type Named, oneOf, type Records } from "./read";
 
 export type FromPhone = Arrived | FromPhoneLetIn;
 
@@ -19,10 +19,12 @@ export interface LanguageChosen {
 
 export interface NameVoice {
   readonly kind: "name_voice";
-  readonly bubble: number;
+  readonly bubble: TurnId;
   readonly name: string;
   readonly remember: boolean;
 }
+
+export type TurnId = Named<number, "TurnId">;
 
 export interface EndSession {
   readonly kind: "end_session";
@@ -44,7 +46,7 @@ export interface LetIn {
 
 export interface Bubble {
   readonly kind: "bubble";
-  readonly id: number;
+  readonly id: TurnId;
   readonly caption: string;
   readonly heard: string | null;
   readonly progress: Progress;
@@ -54,18 +56,20 @@ export type Progress = "on_its_way" | "written" | "not_captioned";
 
 export interface BubbleGone {
   readonly kind: "bubble_gone";
-  readonly id: number;
+  readonly id: TurnId;
 }
 
 export interface SaidBy {
   readonly kind: "said_by";
-  readonly voice: number | null;
-  readonly bubbles: readonly number[];
+  readonly voice: VoiceNumber | null;
+  readonly bubbles: readonly TurnId[];
 }
+
+export type VoiceNumber = Named<number, "VoiceNumber">;
 
 export interface VoiceNamed {
   readonly kind: "voice_named";
-  readonly voice: number;
+  readonly voice: VoiceNumber;
   readonly name: string;
 }
 

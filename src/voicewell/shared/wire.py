@@ -56,9 +56,10 @@ def typescript(constants: Mapping[str, object], types: Sequence[TypeForm[object]
     parts = [*printed.types.values()]
     if printed.read:
         fields = "".join(f"  {kind}: {_literal(each)},\n" for kind, each in printed.read.items())
-        parts.insert(0, 'import { oneOf, type Records } from "./read";\n')
         parts.append(f"const records: Records = {{\n{fields}}};\n")
-    return "\n".join([*parts, *exported])
+    used = [*(["type Named"] if printed.names else []), *(["oneOf", "type Records"] if printed.read else [])]
+    imported = [f'import {{ {", ".join(used)} }} from "./read";\n'] if used else []
+    return "\n".join([*imported, *parts, *exported])
 
 
 type _Holds = _Plain | _Words | _Records | _List | _OrNone
@@ -244,12 +245,19 @@ class _Printed:
     def __init__(self) -> None:
         self.types: dict[str, str] = {}
         self.read: dict[str, dict[str, object]] = {}
+        self.names = False
         self._named: dict[str, object] = {}
 
     def type_of(self, hint: object) -> str:
         if isinstance(hint, TypeAliasType):
             if self._is_new(hint.__name__, hint):
                 self.types[hint.__name__] = f"export type {hint.__name__} = {self.type_of(hint.__value__)};\n"
+            return hint.__name__
+        if isinstance(hint, NewType):
+            if self._is_new(hint.__name__, hint):
+                self.names = True
+                named = f"Named<{self.type_of(hint.__supertype__)}, {_literal(hint.__name__)}>"
+                self.types[hint.__name__] = f"export type {hint.__name__} = {named};\n"
             return hint.__name__
         if typing.get_origin(hint) in (Union, types.UnionType):
             return " | ".join("null" if arg is types.NoneType else self.type_of(arg) for arg in typing.get_args(hint))

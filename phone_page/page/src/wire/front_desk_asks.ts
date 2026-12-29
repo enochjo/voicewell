@@ -1,7 +1,7 @@
 // Generated from voicewell.front_desk by `scripts/check write`.
 // Not edited by hand: scripts/check fails when this differs from what that generates.
 
-import { oneOf, type Records } from "./read";
+import { type Named, oneOf, type Records } from "./read";
 
 export interface SeeAccount {
   readonly kind: "see_account";
@@ -24,25 +24,31 @@ export interface AccountShown {
 
 export interface Group {
   readonly kind: "group";
-  readonly id: number;
+  readonly id: GroupId;
   readonly name: string;
 }
 
+export type GroupId = Named<number, "GroupId">;
+
 export interface Member {
   readonly kind: "member";
-  readonly group: number;
-  readonly account: number;
+  readonly group: GroupId;
+  readonly account: AccountId;
   readonly name: string;
   readonly you: boolean;
 }
 
+export type AccountId = Named<number, "AccountId">;
+
 export interface VoiceInGroup {
   readonly kind: "voice_in_group";
-  readonly group: number;
-  readonly id: string;
+  readonly group: GroupId;
+  readonly id: VoiceId;
   readonly name: string;
   readonly whose: Whose;
 }
+
+export type VoiceId = Named<string, "VoiceId">;
 
 export type Whose = "yours" | "someones" | "nobodys";
 
@@ -104,8 +110,10 @@ export interface GroupMade {
 export interface BecomeAMember {
   readonly kind: "become_a_member";
   readonly sign_in: string;
-  readonly guest_key: string;
+  readonly guest_key: GuestKey;
 }
+
+export type GuestKey = Named<string, "GuestKey">;
 
 export interface BecameAMember {
   readonly kind: "became_a_member";
@@ -120,23 +128,23 @@ export interface MembershipRefused {
 export interface SayWhoseVoice {
   readonly kind: "say_whose_voice";
   readonly sign_in: string;
-  readonly group: number;
-  readonly voice: string;
+  readonly group: GroupId;
+  readonly voice: VoiceId;
   readonly mine: boolean;
 }
 
 export interface DeleteVoice {
   readonly kind: "delete_voice";
   readonly sign_in: string;
-  readonly group: number;
-  readonly voice: string;
+  readonly group: GroupId;
+  readonly voice: VoiceId;
 }
 
 export interface RemoveMember {
   readonly kind: "remove_member";
   readonly sign_in: string;
-  readonly group: number;
-  readonly account: number;
+  readonly group: GroupId;
+  readonly account: AccountId;
   readonly group_may_go: boolean;
 }
 
@@ -168,14 +176,16 @@ export interface DeleteAccount {
 export interface StartSession {
   readonly kind: "start_session";
   readonly sign_in: string;
-  readonly group: number;
-  readonly host_key: string;
+  readonly group: GroupId;
+  readonly host_key: HostKey;
 }
+
+export type HostKey = Named<string, "HostKey">;
 
 export interface YourSession {
   readonly kind: "your_session";
   readonly hosting: boolean;
-  readonly guest_key: string;
+  readonly guest_key: GuestKey;
   readonly group_name: string;
 }
 
@@ -220,7 +230,7 @@ export interface SessionOver {
 
 export interface EndOrCancel {
   readonly kind: "end_or_cancel";
-  readonly host_key: string;
+  readonly host_key: HostKey;
 }
 
 export interface BillingStopped {
@@ -229,7 +239,7 @@ export interface BillingStopped {
 
 export interface SeeReceipt {
   readonly kind: "see_receipt";
-  readonly host_key: string;
+  readonly host_key: HostKey;
 }
 
 export interface NoReceiptYet {
