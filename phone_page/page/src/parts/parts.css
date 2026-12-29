@@ -17,7 +17,7 @@
 }
 .quiet-button {
   background: var(--accent-wash);
-  color: var(--accent);
+  color: var(--accent-text);
 }
 .danger-button {
   background: var(--danger);
@@ -68,7 +68,7 @@
 }
 .choice.chosen {
   background: var(--accent-wash);
-  color: var(--accent);
+  color: var(--accent-text);
   font-weight: var(--weight-strong);
 }
 .switch {

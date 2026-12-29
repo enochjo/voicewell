@@ -11,7 +11,7 @@
 .panel-surface {
   display: flex;
   flex-direction: column;
-  max-height: var(--panel-room);
+  max-height: var(--panel-tallest);
   overflow: hidden;
   border-radius: var(--panel-r);
   background: var(--panel);

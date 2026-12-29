@@ -16,13 +16,14 @@ import { type PageStep, pageAfter, pageOpened } from "./page/src/core/whole_page
 import {
   type AccountShown,
   asks,
+  records as frontDesks,
   type Group,
   type Member,
   type VoiceInGroup,
   type YourSession,
 } from "./page/src/wire/front_desk_asks";
 import { type OneOf, oneOf, read } from "./page/src/wire/read";
-import { type LanguagesChanged, type ToPhone, toPhone } from "./page/src/wire/session_messages";
+import { type LanguagesChanged, records as sessions, type ToPhone } from "./page/src/wire/session_messages";
 import { clock } from "./page/src/world/clock";
 
 export const FRONT_DESK = "https://voicewell.test/";
@@ -47,33 +48,33 @@ function readAs<One extends { readonly kind: string }>(one: object, reads: OneOf
   return found;
 }
 
-const { records } = asks.see_account.answers;
-
 const askedAs: { readonly [Name in AskName]: { readonly asked: OneOf<Asked<Name>> } } = asks;
 
 export const askOf = <Name extends AskName>(kind: Name, fields: object): Asked<Name> =>
   readAs({ kind, ...fields }, askedAs[kind].asked);
 
 export const groupOf = (id: number, name: string): Group =>
-  readAs({ kind: "group", id, name }, oneOf<Group>(records, ["group"]));
+  readAs({ kind: "group", id, name }, oneOf<Group>(frontDesks, ["group"]));
 
 export const memberOf = (fields: object): Member =>
-  readAs({ kind: "member", ...fields }, oneOf<Member>(records, ["member"]));
+  readAs({ kind: "member", ...fields }, oneOf<Member>(frontDesks, ["member"]));
 
 export const voiceOf = (fields: object): VoiceInGroup =>
-  readAs({ kind: "voice_in_group", ...fields }, oneOf<VoiceInGroup>(records, ["voice_in_group"]));
+  readAs({ kind: "voice_in_group", ...fields }, oneOf<VoiceInGroup>(frontDesks, ["voice_in_group"]));
 
 export const turn = (id: number) =>
   readAs(
     { kind: "bubble_gone", id },
-    oneOf<Extract<ToPhone, { readonly kind: "bubble_gone" }>>(toPhone.records, ["bubble_gone"]),
+    oneOf<Extract<ToPhone, { readonly kind: "bubble_gone" }>>(sessions, ["bubble_gone"]),
   ).id;
 
-export const SAMS_SIGN_IN = "sign-in-mark-1";
+export const SAMS_SIGN_IN = askOf("sign_out", { sign_in: "sign-in-mark-1" }).sign_in;
 export const seeAccount = { kind: "see_account", sign_in: SAMS_SIGN_IN } as const;
 export const seeNobodys = { kind: "see_account", sign_in: null } as const;
-export const followAsHost = { kind: "follow_start", key: "host-key-1" } as const;
-export const followAsGuest = { kind: "follow_start", key: "guest-key-1" } as const;
+export const followAsHost = askOf("follow_start", { key: "host-key-1" });
+export const followAsGuest = askOf("follow_start", { key: "guest-key-1" });
+export const HOSTS_KEY = followAsHost.key;
+export const GUESTS_KEY = followAsGuest.key;
 export const endIt = askOf("end_or_cancel", { host_key: "host-key-1" });
 export const seeReceipt = askOf("see_receipt", { host_key: "host-key-1" });
 
@@ -94,7 +95,7 @@ export function startAnswered(page: PageHeld, answer: AnswerTo<"start_session"> 
   return pageAfter(page, answered(start, answer));
 }
 
-const yourSession = oneOf<YourSession>(records, ["your_session"]);
+const yourSession = oneOf<YourSession>(frontDesks, ["your_session"]);
 
 const sessionAs = (role: Pick<YourSession, "hosting">): YourSession =>
   readAs({ kind: "your_session", ...role, guest_key: "guest-key-1", group_name: "Book club" }, yourSession);

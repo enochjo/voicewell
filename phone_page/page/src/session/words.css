@@ -39,11 +39,11 @@
   width: var(--cue-wide);
   height: var(--cue-high);
   border-radius: var(--round);
-  background: var(--speaker-ink, var(--dim));
+  background: var(--speaker-ink, var(--cue-fill));
 }
 .shows-original {
   position: relative;
-  width: var(--translated-icon-room);
+  width: var(--translated-icon-wide);
   margin-inline-start: calc(-1 * var(--translated-icon-room));
   color: var(--dim);
   text-align: end;

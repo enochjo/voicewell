@@ -1,11 +1,17 @@
 import type { ByKind } from "../wire/read";
 import { type Arrived, AUDIO_PATH, type FromPhone, type TappedToRecord, TEXT_PATH } from "../wire/session_messages";
 import type { AnswerTo, AskEffect, AskName, Replied } from "./front_desk";
-import type { Connection, Happening } from "./happening";
+import type { Connection, Due } from "./happening";
 import type { KeepEffect } from "./kept";
 import { type LeadsOf, type State, standing } from "./machine";
 import type { Place, PlaceLeadsTo } from "./place";
 import type { SignInLeadsTo, SignInState } from "./sign_in";
+
+const STEPPED: unique symbol = Symbol("only core/step.ts sets this");
+
+export interface Stepped<Each> extends StepTo<Each> {
+  readonly [STEPPED]: "by its table";
+}
 
 export interface StepTo<Each> {
   readonly to: Each;
@@ -26,7 +32,7 @@ interface Handler<Each extends State, Leads extends LeadsOf<Each>, Told extends 
 
 export type AtPlaces<Told extends readonly unknown[]> = HandledAt<Place, PlaceLeadsTo, Told>;
 
-type PlaceHandler<Told extends readonly unknown[]> = Handler<Place, PlaceLeadsTo, Told>;
+export type PlaceHandler<Told extends readonly unknown[]> = Handler<Place, PlaceLeadsTo, Told>;
 
 export type Handlers<Each extends State> = {
   readonly [Kind in keyof ByKind<Each>]: PlaceHandler<readonly [happening: ByKind<Each>[Kind], signIn: SignInState]>;
@@ -70,23 +76,28 @@ export function stepOf<Each extends State, Leads extends LeadsOf<Each>, Told ext
   { at, elsewhere }: Handler<Each, Leads, Told>,
   state: Each,
   ...told: Told
-): StepTo<Each> {
+): Stepped<Each> {
   const kind: Each["kind"] = state.kind;
   const step = at[kind]?.(standing(state, kind), ...told);
   if (step !== undefined) {
-    return { to: step.to, effects: step.effects };
+    return stepped(step);
   }
   if (elsewhere === null) {
     throw new Error(`This happens only at ${Object.keys(at).join(" or ")}, but the page is at ${kind}`);
   }
-  return { to: state, effects: elsewhere(state, ...told) };
+  return stepped({ to: state, effects: elsewhere(state, ...told) });
 }
+
+export const stays = <Each extends State>(state: Each): Stepped<Each> => stepped({ to: state, effects: [] });
+
+const stepped = <Each>({ to, effects }: StepTo<Each>): Stepped<Each> => ({ to, effects, [STEPPED]: "by its table" });
 
 export type Effect =
   | AskEffect
-  | { readonly kind: "later"; readonly seconds: number; readonly happening: Happening }
+  | { readonly kind: "later"; readonly seconds: number; readonly happening: Due }
   | KeepEffect
   | { readonly kind: "leave_invite" }
+  | { readonly kind: "begin_checkout" }
   | { readonly kind: "open_checkout"; readonly address: string }
   | { readonly kind: "close_checkout" }
   | {

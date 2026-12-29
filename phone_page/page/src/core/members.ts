@@ -1,23 +1,29 @@
-import type { AccountShown, GroupId, Member } from "../wire/front_desk_asks";
-import { rowSays } from "./account";
+import type { AccountId, AccountShown, GroupId, Member } from "../wire/front_desk_asks";
 import { asking } from "./front_desk";
 import type { MembersHappening } from "./happening";
 import { type PageHeld, pageIn, placeIn } from "./held";
 import { standing } from "./machine";
+import { isOnMembers, type MemberOpen, memberOpened } from "./place";
+import { isAsking, rowAsked, rowSays, rowSettled, rowUnreached } from "./row_ask";
+import { accountIn } from "./sign_in";
 import { type Handlers, mayComeLate, onlyHappensAt, type PlaceAnswers } from "./step";
 
 export const membersHandlers: Handlers<MembersHappening> = {
   member_tapped: onlyHappensAt({
-    start: (place, { account }) => {
-      const member = place.member?.account === account ? null : { account, ask: null };
-      return { to: { ...place, member }, effects: [] };
-    },
+    start: (place, { account }) => ({
+      to: place.member?.account === account ? { ...place, member: null } : memberOpened(place, account),
+      effects: [],
+    }),
   }),
   remove_member_tapped: onlyHappensAt({
     start: (place, { member: { group, account } }, signIn) => {
       const signedIn = standing(signIn, "signed_in");
+      const ask = rowAsked(rowOf(place.member, account).ask);
+      if (ask === null) {
+        return { to: place, effects: [] };
+      }
       return {
-        to: { ...place, member: { account, ask: "asking" } },
+        to: { ...place, member: { account, ask } },
         effects: [
           asking({
             kind: "remove_member",
@@ -35,16 +41,31 @@ export const membersHandlers: Handlers<MembersHappening> = {
 export const membersAnswers: PlaceAnswers<"remove_member"> = {
   remove_member: mayComeLate({
     start: (place, answer, { asked: { group, account } }) => {
-      if (place.member?.account !== account) {
+      const { member } = place;
+      if (member?.account !== account) {
         return { to: place, effects: [] };
       }
-      const stays =
-        answer?.kind === "account_shown" && membersOf(answer, group).some((each) => each.account === account);
-      const open = { account, ask: answer === null ? "unreached" : null } as const;
-      return { to: { ...place, member: answer === null || stays ? open : null }, effects: [] };
+      switch (answer?.kind) {
+        case undefined:
+          return { to: { ...place, member: { account, ask: rowUnreached(member.ask) } }, effects: [] };
+        case "account_shown": {
+          const isStill = membersOf(answer, group).some((each) => each.account === account);
+          const still = isStill ? { account, ask: rowSettled(member.ask) } : null;
+          return { to: { ...place, member: still }, effects: [] };
+        }
+        case "signed_out":
+          return { to: { ...place, member: null }, effects: [] };
+      }
     },
   }),
 };
+
+function rowOf(member: MemberOpen | null, account: AccountId): MemberOpen {
+  if (member?.account !== account) {
+    throw new Error("The person removed a Member whose row isn't open");
+  }
+  return member;
+}
 
 function membersOf({ members }: Pick<AccountShown, "members">, of: GroupId): readonly Member[] {
   return members.filter(({ group }) => group === of);
@@ -58,19 +79,20 @@ export interface MemberShown extends Member {
 
 export function membersShown(page: PageHeld): readonly MemberShown[] | null {
   const place = placeIn(page, "start");
-  const { signIn } = pageIn(page);
-  if (place.open !== "members" || signIn.kind !== "signed_in" || signIn.group === null) {
+  const account = accountIn(pageIn(page).signIn);
+  if (!isOnMembers(place) || account === null || account.group === null) {
     return null;
   }
-  const { id, name } = signIn.group;
-  const members = membersOf(signIn, id);
+  const { id, name } = account.group;
+  const members = membersOf(account, id);
   return members.map((member) => {
     const ask = place.member?.account === member.account ? place.member.ask : null;
+    const whileAsking = member.you ? "Leaving the Group." : "Removing them.";
     return {
       ...member,
       line: member.you ? leavingDoes(name, members.length === 1) : removingDoes({ member: member.name, group: name }),
-      note: rowSays(ask, member.you ? "Leaving the Group." : "Removing them."),
-      ready: ask !== "asking",
+      note: ask === null ? null : rowSays(ask, whileAsking),
+      ready: ask === null || !isAsking(ask),
     };
   });
 }

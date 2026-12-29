@@ -4,19 +4,19 @@ import { type PageHeld, pageIn, placeIn } from "./held";
 import { standing } from "./machine";
 import {
   type Membership,
+  type MembershipAt,
   membershipAsked,
   membershipGiven,
-  membershipOffered,
   membershipOfferedAgain,
   membershipRefused,
 } from "./offer";
-import { type GoogleButtonShown, googleButtonOf, type SignInState } from "./sign_in";
+import { type GoogleButtonShown, googleButtonIn, type SignInState } from "./sign_in";
 import { type Handlers, mayComeLate, onlyHappensAt, type PlaceAnswers } from "./step";
 
 export const membershipHandlers: Handlers<MembershipHappening> = {
   become_member_tapped: onlyHappensAt({
     in_session: (place, _, signIn) => ({
-      to: { ...place, membership: askedFor(place.membership) },
+      to: { ...place, membership: membershipAsked(standing(place.membership, "offered", "refused")) },
       effects: [
         asking({
           kind: "become_a_member",
@@ -28,33 +28,27 @@ export const membershipHandlers: Handlers<MembershipHappening> = {
   }),
 };
 
-function askedFor(membership: Membership | null): Membership {
-  switch (membership?.kind) {
-    case "offered":
-    case "refused":
-      return membershipAsked(membership);
-    case "asking":
-    case "member":
-    case undefined:
-      throw new Error("The person asked to become a Member with nothing offering it");
-  }
-}
-
 export const membershipAnswers: PlaceAnswers<"become_a_member"> = {
   become_a_member: mayComeLate({
-    in_session: (place, answer) => ({
-      to: place.membership?.kind === "asking" ? { ...place, membership: afterAsked(place.membership, answer) } : place,
-      effects: [],
-    }),
+    in_session: (place, answer) => {
+      const { membership } = place;
+      switch (membership?.kind) {
+        case "asking":
+          return { to: { ...place, membership: afterAsked(membership, answer) }, effects: [] };
+        case "offered":
+        case "refused":
+        case "member":
+        case undefined:
+          return { to: place, effects: [] };
+      }
+    },
   }),
 };
 
-export const membershipAtFirst = (hosting: boolean): Membership | null => (hosting ? null : membershipOffered);
-
 function afterAsked(
-  asked: Extract<Membership, { readonly kind: "asking" }>,
+  asked: MembershipAt<"asking">,
   answer: AnswerTo<"become_a_member"> | null,
-): Membership {
+): MembershipAt<"refused" | "member" | "offered"> {
   switch (answer?.kind) {
     case undefined:
       return membershipRefused(asked, UNREACHED);
@@ -104,10 +98,8 @@ function buttonFor(membership: Membership, signIn: SignInState): MembershipButto
       return null;
     case "offered":
     case "refused":
-      return googleButtonFor(signIn) ?? { kind: "become_a_member", ready: signIn.kind === "signed_in" };
+      return googleButtonIn(signIn) ?? { kind: "become_a_member", ready: signIn.kind === "signed_in" };
     case "asking":
-      return googleButtonFor(signIn) ?? { kind: "become_a_member", ready: false };
+      return googleButtonIn(signIn) ?? { kind: "become_a_member", ready: false };
   }
 }
-
-const googleButtonFor = (signIn: SignInState) => (signIn.kind === "signed_out" ? googleButtonOf(signIn) : null);

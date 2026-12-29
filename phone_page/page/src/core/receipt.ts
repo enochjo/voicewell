@@ -1,5 +1,5 @@
 import type { Receipt } from "../wire/front_desk_asks";
-import { type Into, machine, type StateOf } from "./machine";
+import { type Beginning, type Into, machine, type StateOf } from "./machine";
 
 type ReceiptStands =
   | { readonly kind: "preparing" }
@@ -20,11 +20,11 @@ type LeadsReceiptTo<Kind extends ReceiptPart["kind"]> = ReceiptAt<Into<ReceiptLe
 
 const { begins, goes } = machine<ReceiptStands, ReceiptLeadsTo, "preparing">();
 
-export const receiptPreparing: ReceiptPart = begins({ kind: "preparing" });
+export const receiptPreparing: Beginning<ReceiptAt<"preparing">> = begins({ kind: "preparing" });
 
-export const receiptSlow = (was: LeadsReceiptTo<"slow">): ReceiptPart => goes(was, { kind: "slow" });
+export const receiptSlow = (was: LeadsReceiptTo<"slow">): ReceiptAt<"slow"> => goes(was, { kind: "slow" });
 
-export const receiptCome = (was: LeadsReceiptTo<"come">, receipt: Receipt): ReceiptPart =>
+export const receiptCome = (was: LeadsReceiptTo<"come">, receipt: Receipt): ReceiptAt<"come"> =>
   goes(was, { kind: "come", receipt, after: was.kind });
 
 export interface ReceiptShown extends Receipt {

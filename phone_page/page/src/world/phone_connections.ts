@@ -1,5 +1,5 @@
 import { ANSWERED_WITHIN_SECONDS } from "../core/front_desk";
-import type { Connection, Happened } from "../core/happening";
+import type { Connection, Hears } from "../core/happening";
 import type { Effect } from "../core/step";
 import { clock } from "./clock";
 import { RECORDER_NAME } from "./recorder_name";
@@ -28,7 +28,7 @@ interface HeldConnections extends Pick<PhoneConnections, "send" | "letGo"> {
   ) => (given: Given) => void;
 }
 
-function heldConnections(happened: Happened): HeldConnections {
+function heldConnections(happened: Hears): HeldConnections {
   const held = new Map<Connection, Held>();
 
   function hold(connection: Connection, its: Held): void {
@@ -64,7 +64,7 @@ function heldConnections(happened: Happened): HeldConnections {
   };
 }
 
-export function phoneConnections(happened: Happened): PhoneConnections {
+export function phoneConnections(happened: Hears): PhoneConnections {
   const { hold, whileHeld, send, letGo } = heldConnections(happened);
   const { now, after } = clock;
   return {

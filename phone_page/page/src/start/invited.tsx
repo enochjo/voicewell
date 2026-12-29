@@ -19,7 +19,7 @@ export function Invited({ shown }: { readonly shown: InvitedShown }) {
           <span className="invited-to made-name">Join {group},</span>
           <span className={language === null ? "invited-reading unchosen" : "invited-reading"}>
             <span className="sentence-words">reading in </span>
-            <Pick madeName={false} open={choosing} onClick={() => happened({ kind: "invited_languages_tapped" })}>
+            <Pick holds="own_words" open={choosing} onClick={() => happened({ kind: "invited_languages_tapped" })}>
               {speaks}
             </Pick>
           </span>

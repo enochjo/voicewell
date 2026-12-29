@@ -1,7 +1,7 @@
 import type { Bubble, LanguagesChanged, SaidBy, ToPhone, TurnId, VoiceNumber } from "../wire/session_messages";
 import type { ConversationHappening } from "./happening";
 import { nameOf } from "./languages";
-import type { ConversationPart, Naming, Note, Place, PlaceOf } from "./place";
+import { type ConversationPart, type Naming, type Note, type Place, type PlaceOf, seenIn, sessionOn } from "./place";
 import { type AtPlaces, type Handlers, mayComeLate, onlyHappensAt, type StepTo } from "./step";
 
 export const nothingSaid: ConversationPart = {
@@ -27,19 +27,14 @@ const inSession = <Told extends readonly unknown[]>(change: Change<Told>): AtPla
 
 const inOrAfterSession = <Told extends readonly unknown[]>(change: Change<Told>): AtPlaces<Told> => ({
   ...inSession(change),
-  session_ended: (place, ...told) => ({
-    to:
-      place.was.kind === "unseen"
-        ? place
-        : {
-            ...place,
-            was: {
-              ...place.was,
-              conversation: { ...place.was.conversation, ...change(place.was.conversation, ...told) },
-            },
-          },
-    effects: [],
-  }),
+  session_ended: (place, ...told) => {
+    const was = seenIn(place.was);
+    if (was === null) {
+      return { to: place, effects: [] };
+    }
+    const conversation = { ...was.conversation, ...change(was.conversation, ...told) };
+    return { to: { ...place, was: { ...was, conversation } }, effects: [] };
+  },
 });
 
 export const conversationHandlers: Handlers<ConversationHappening> = {
@@ -187,7 +182,7 @@ function conversationHeld(place: Place): ConversationPart | null {
     case "in_session":
       return place.conversation;
     case "session_ended":
-      return place.was.kind === "unseen" ? null : place.was.conversation;
+      return seenIn(place.was)?.conversation ?? null;
     case "start":
     case "starting_up":
     case "joining":
@@ -256,7 +251,7 @@ function bubbleShown(conversation: ConversationPart, bubble: Bubble): BubbleShow
   const isTranslated = caption !== "" && caption !== heard;
   return {
     id,
-    voice: voice === null ? null : voiceShown(names.get(voice), voice, justCorrected.has(id)),
+    voice: voice === null ? null : voiceShown(names.get(voice) ?? null, voice, justCorrected.has(id)),
     words: wordsOn(bubble),
     unfinished: progress === "on_its_way",
     original: heard !== null && isTranslated ? { words: heard, shown: originalsShown.has(id) } : null,
@@ -278,7 +273,7 @@ function whyNotCaptioned({ caption, progress }: Bubble): string | null {
 
 const SPEAKER_COLOURS = 6;
 
-function voiceShown(named: string | undefined, voice: VoiceNumber, corrected: boolean): VoiceShown {
+function voiceShown(named: string | null, voice: VoiceNumber, corrected: boolean): VoiceShown {
   const [first] = new Intl.Segmenter("en").segment(named ?? "");
   return {
     name: named ?? `Voice ${voice}`,
@@ -294,11 +289,12 @@ export interface NamingShown extends Naming {
 }
 
 export function namingShown(place: Place): NamingShown | null {
-  if (place.kind !== "in_session" || place.conversation.naming === null) {
+  const conversation = sessionOn(place)?.conversation ?? null;
+  if (conversation === null || conversation.naming === null) {
     return null;
   }
-  const { naming, names, bubbles } = place.conversation;
-  const voice = voiceOf(place.conversation, naming.bubble);
+  const { naming, names, bubbles } = conversation;
+  const voice = voiceOf(conversation, naming.bubble);
   const bubble = bubbles.find(({ id }) => id === naming.bubble);
   return voice === null || bubble === undefined
     ? null

@@ -34,7 +34,7 @@ export function Ending(given: EndingGiven) {
     return <HostsEnding {...given} />;
   }
   return (
-    <VoicewellsBubble rises={comes}>
+    <VoicewellsBubble comes={comes ? "rising" : "standing"}>
       <div className="voicewell-says ended-guest" role="status">
         <p>{line}</p>
         <MainButton onClick={() => happened({ kind: "start_another_tapped" })}>Go to Start</MainButton>
@@ -65,8 +65,8 @@ function HostsEnding({ session, comes, toTheEnd }: EndingGiven) {
   return (
     <Message
       circle={<div ref={circle}>{VOICEWELLS_CIRCLE}</div>}
-      rises={comes}
-      continues={false}
+      comes={comes ? "rising" : "standing"}
+      run="opens"
       whose="voicewell"
       bubble={bubble}
     >
@@ -97,13 +97,19 @@ function Told({ lines }: { readonly lines: readonly ReceiptLineShown[] }) {
   );
 }
 
-function Line({ told: { stage, says, over }, first }: { readonly told: ReceiptLineShown; readonly first: boolean }) {
+function Line({
+  told: { says, waits: isWaiting, over },
+  first,
+}: {
+  readonly told: ReceiptLineShown;
+  readonly first: boolean;
+}) {
   const line = useRef<HTMLParagraphElement>(null);
   useCameIn(line, first ? null : { from: { opacity: 0 }, ...TAKES_OVER });
   useChanged(line, { look: "opacity", ...GIVES_WAY, there: null }, over);
   return (
     <p className={over ? "over" : undefined} inert={over} ref={line}>
-      {stage === "come" ? null : <WaitingDot going={!over} />}
+      {isWaiting ? <WaitingDot going={!over} /> : null}
       <span>{says}</span>
     </p>
   );

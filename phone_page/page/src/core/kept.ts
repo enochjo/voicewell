@@ -1,9 +1,10 @@
-import { asks, type Group } from "../wire/front_desk_asks";
-import { fieldsOf, isOne, oneOf } from "../wire/read";
+import { type Group, type PageKey, records, type SignInMark } from "../wire/front_desk_asks";
+import { fieldsOf, oneOf } from "../wire/read";
+import { pageKeyIn, signInMarkIn } from "./front_desk";
 
 export interface Kept {
-  readonly signIn: string | null;
-  readonly key: string | null;
+  readonly signIn: SignInMark | null;
+  readonly key: PageKey | null;
   readonly lastStart: { readonly group: Group; readonly speaks: string } | null;
 }
 
@@ -11,17 +12,17 @@ const NOTHING_KEPT: Kept = { signIn: null, key: null, lastStart: null };
 
 export type KeepEffect =
   | { readonly kind: "keep"; readonly change: Partial<Kept> }
-  | { readonly kind: "forget_key"; readonly key: string };
+  | { readonly kind: "forget_key"; readonly key: PageKey };
 
 export function keeping(change: Partial<Kept>): KeepEffect {
   return { kind: "keep", change };
 }
 
-export function forgetting(key: string): KeepEffect {
+export function forgetting(key: PageKey): KeepEffect {
   return { kind: "forget_key", key };
 }
 
-const aGroup = oneOf<Group>(asks.make_group.answers.records, ["group"]);
+const aGroup = oneOf<Group>(records, ["group"]);
 
 export function readKept(text: string | null): Kept {
   if (text === null) {
@@ -30,13 +31,11 @@ export function readKept(text: string | null): Kept {
   const { signIn, key, lastStart } = fieldsOf(JSON.parse(text));
   const { group, speaks } = fieldsOf(lastStart);
   return {
-    signIn: textIn(signIn),
-    key: textIn(key),
-    lastStart: isOne(group, aGroup) && typeof speaks === "string" ? { group, speaks } : null,
+    signIn: signInMarkIn(signIn),
+    key: pageKeyIn(key),
+    lastStart: aGroup.is(group) && typeof speaks === "string" ? { group, speaks } : null,
   };
 }
-
-const textIn = (field: unknown) => (typeof field === "string" ? field : null);
 
 export function keptAfter(text: string | null, effect: KeepEffect): string {
   const kept = readKept(text);

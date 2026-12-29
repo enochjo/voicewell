@@ -80,6 +80,9 @@ def test_a_python_test_that_surely_checks_is_let_be(body: str) -> None:
         (["claims"], 'test("it works", () => {});'),
         (["claims"], 'test.each([1])("it works", () => {});'),
         (["claims"], 'test("a Host is told why", () => { expect(says).toBe(`Your Credits have run out.`); });'),
+        (["claims"], 'test("it should work correctly as expected", () => {});'),
+        (["claims"], 'test("a Host is told why", () => { expect(says).toBe("Credits have run"); });'),
+        ([], 'test("a Host is told why", () => { expect(says).toBe("Credits run out"); });'),
         ([], 'test("a Host is told why", () => { expect(says).toBe(something); });'),
     ],
 )

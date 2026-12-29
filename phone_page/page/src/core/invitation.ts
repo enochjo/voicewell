@@ -1,7 +1,8 @@
-import type { GuestKey } from "../wire/front_desk_asks";
+import type { GuestKey, PageKey } from "../wire/front_desk_asks";
+import { pageKeyIn } from "./front_desk";
 import type { InvitationHappening } from "./happening";
 import { type PageHeld, pageIn } from "./held";
-import type { Copying, Place } from "./place";
+import { type Copying, seenIn, sessionTold } from "./place";
 import { startWaitedOn } from "./start_up";
 import { type AtPlaces, type Effect, type Handlers, mayComeLate, mayComeLateAndStill, onlyHappensAt } from "./step";
 
@@ -42,8 +43,8 @@ function copyingShown(copying: Copying, effects: readonly Effect[]): AtPlaces<re
 
 const GUEST_KEY = "key";
 
-export function invitedBy(pageAddress: string): string | null {
-  return new URLSearchParams(new URL(pageAddress).hash.slice(1)).get(GUEST_KEY);
+export function invitedBy(pageAddress: string): PageKey | null {
+  return pageKeyIn(new URLSearchParams(new URL(pageAddress).hash.slice(1)).get(GUEST_KEY));
 }
 
 interface InviteShown {
@@ -56,39 +57,32 @@ interface InviteShown {
 
 export function inviteShown(page: PageHeld, pageAddress: string): InviteShown {
   const { place } = pageIn(page);
-  const { guestKey, copying, over } = invitedWith(place);
-  const link = guestKey === null ? null : linkWith({ guestKey, pageAddress });
-  return {
-    stands: guestKey !== null || startWaitedOn(place),
-    link,
-    over,
-    sends: over ? null : link,
-    copyLabel: copyLabelFor(copying),
-  };
-}
-
-interface InvitedWith {
-  readonly guestKey: GuestKey | null;
-  readonly copying: Copying;
-  readonly over: boolean;
-}
-
-function invitedWith(place: Place): InvitedWith {
   switch (place.kind) {
     case "start":
-      return { guestKey: null, copying: null, over: false };
+      return { stands: false, link: null, over: false, sends: null, copyLabel: copyLabelFor(null) };
     case "starting_up":
     case "joining":
     case "in_session": {
-      const { session, copying } = place;
-      return { guestKey: typeof session === "string" ? null : session.guest_key, copying, over: false };
+      const link = linkWith({ guestKey: sessionTold(place.session)?.guest_key ?? null, pageAddress });
+      const stands = link !== null || startWaitedOn(place);
+      return { stands, link, over: false, sends: link, copyLabel: copyLabelFor(place.copying) };
     }
-    case "session_ended":
-      return { guestKey: place.was.kind === "unseen" ? null : place.was.guestKey, copying: null, over: true };
+    case "session_ended": {
+      const link = linkWith({ guestKey: seenIn(place.was)?.guestKey ?? null, pageAddress });
+      return { stands: link !== null, link, over: true, sends: null, copyLabel: copyLabelFor(null) };
+    }
   }
 }
 
-function linkWith({ guestKey, pageAddress }: { readonly guestKey: GuestKey; readonly pageAddress: string }): string {
+interface LinkWith {
+  readonly guestKey: GuestKey | null;
+  readonly pageAddress: string;
+}
+
+function linkWith({ guestKey, pageAddress }: LinkWith): string | null {
+  if (guestKey === null) {
+    return null;
+  }
   const link = new URL(pageAddress);
   link.search = "";
   link.hash = new URLSearchParams({ [GUEST_KEY]: guestKey }).toString();

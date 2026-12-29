@@ -1,4 +1,4 @@
-import type { AccountShown, SignedOut } from "../wire/front_desk_asks";
+import type { AccountShown, SignedOut, SignInMark } from "../wire/front_desk_asks";
 import { accountAnswers, accountHandlers, accountTold, askingAccount, type SignInAnswers } from "./account";
 import {
   type Answered,
@@ -14,14 +14,25 @@ import {
 } from "./front_desk";
 import type { SignInHappening } from "./happening";
 import { type Kept, keeping } from "./kept";
-import { checkingNobody, openedChecking, type SignInState, signedOutAs, signingInWith } from "./sign_in";
+import type { Beginning } from "./machine";
+import {
+  checkingNobody,
+  type LeadsSignInTo,
+  openedChecking,
+  type SignInAt,
+  type SignInState,
+  signedOutAs,
+  signingInWith,
+} from "./sign_in";
 import {
   type Effect,
   mayComeLateWhile,
   onlyHappensWhile,
   type SignInHandler,
   type SignInHandlers,
+  type Stepped,
   type StepTo,
+  stays,
   stepOf,
 } from "./step";
 
@@ -31,7 +42,10 @@ const awaitingSilence: Effect = {
   happening: { kind: "sign_in_unanswered" },
 };
 
-export function checking({ signIn: mark, lastStart }: Pick<Kept, "signIn" | "lastStart">): StepTo<SignInState> {
+export function checking({
+  signIn: mark,
+  lastStart,
+}: Pick<Kept, "signIn" | "lastStart">): StepTo<Beginning<SignInState>> {
   return { to: openedChecking(mark, lastStart?.group ?? null), effects: [askingAccount(mark), awaitingSilence] };
 }
 
@@ -39,7 +53,7 @@ function askingToSignIn(idToken: string): Effect {
   return asking({ kind: "sign_in", google_id_token: idToken });
 }
 
-function markOn(asked: Asked): string | null {
+function markOn(asked: Asked): SignInMark | null {
   switch (asked.kind) {
     case "see_account":
     case "sign_out":
@@ -61,7 +75,7 @@ function markOn(asked: Asked): string | null {
   }
 }
 
-function markHeld(signIn: SignInState): string | null {
+function markHeld(signIn: SignInState): SignInMark | null {
   switch (signIn.kind) {
     case "checking":
       return signIn.mark;
@@ -97,29 +111,42 @@ const ANSWERS: SignInAnswers<"see_account" | "sign_in" | keyof typeof accountAns
   sign_in: afterSignIn,
 };
 
-export function signInAnswered(signIn: SignInState, { asked, text }: Answered): StepTo<SignInState> {
+const isBuying = ({ kind }: Asked): boolean => kind === "buy";
+
+const signedOutBy = (
+  signIn: LeadsSignInTo<"signed_out">,
+  { google_client_id }: SignedOut,
+  asked: Asked,
+): StepTo<SignInAt<"signed_out">> => ({
+  to: signedOutAs(signIn, google_client_id),
+  effects: [keeping({ signIn: null }), ...(isBuying(asked) ? [{ kind: "close_checkout" } as const] : [])],
+});
+
+const afterSignedOut: SignInHandler<readonly [answer: SignedOut, asked: Asked]> = onlyHappensWhile({
+  checking: signedOutBy,
+  signing_in: signedOutBy,
+  signed_in: signedOutBy,
+  signed_out: signedOutBy,
+});
+
+export function signInAnswered(signIn: SignInState, { asked, text }: Answered): Stepped<SignInState> {
   if (markOn(asked) !== markHeld(signIn)) {
-    return { to: signIn, effects: [] };
+    return stays(signIn);
   }
   const answer = answerIn(asked.kind, text);
-  if (answer?.kind === "signed_out") {
-    return {
-      to: signedOutAs(signIn, answer.google_client_id),
-      effects: [keeping({ signIn: null }), ...(asked.kind === "buy" ? [{ kind: "close_checkout" } as const] : [])],
-    };
+  if (answer !== null && !isSignedIn(answer)) {
+    return stepOf(afterSignedOut, signIn, answer, asked);
   }
-  return isAskedOf(ANSWERS, asked) ? answeredTo(asked.kind, signIn, text) : { to: signIn, effects: [] };
+  return isAskedOf(ANSWERS, asked) ? answeredTo(asked.kind, signIn, text) : stays(signIn);
 }
 
 function answeredTo<Name extends keyof typeof ANSWERS>(
   name: Name,
   signIn: SignInState,
   text: string | null,
-): StepTo<SignInState> {
+): Stepped<SignInState> {
   const answer = answerIn(name, text);
-  return answer === null || isSignedIn<Name>(answer)
-    ? stepOf(ANSWERS[name], signIn, answer)
-    : { to: signIn, effects: [] };
+  return answer === null || isSignedIn<Name>(answer) ? stepOf(ANSWERS[name], signIn, answer) : stays(signIn);
 }
 
 function isSignedIn<Name extends AskName>(answer: AnswerTo<Name>): answer is Exclude<AnswerTo<Name>, SignedOut> {

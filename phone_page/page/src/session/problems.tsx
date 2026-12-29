@@ -54,7 +54,7 @@ function Problem({
   const { tapped } = button;
   return (
     <div className={going ? "problem going" : "problem"} inert={going} ref={drawn} {...markedAs("problem")}>
-      <VoicewellsBubble rises={true}>
+      <VoicewellsBubble comes="rising">
         <div className="voicewell-says" role="status">
           <p>{line}</p>
           <QuietButton onClick={tapped === null ? null : () => happened(tapped)}>{button.label}</QuietButton>

@@ -18,11 +18,13 @@ import {
   feedOf,
   followAsGuest,
   followAsHost,
+  GUESTS_KEY,
   guestChoosing,
   guestJoining,
   guestReading,
   guestRecording,
   guestsWayIn,
+  HOSTS_KEY,
   hostInSession,
   hostJoining,
   hostRecording,
@@ -61,11 +63,11 @@ describe("Joining a session", () => {
     const on = recording(tapped.page);
 
     expect(started.effects).toEqual([
-      keeping({ key: "host-key-1", lastStart: { group: trial, speaks: "eng_Latn" } }),
+      keeping({ key: HOSTS_KEY, lastStart: { group: trial, speaks: "eng_Latn" } }),
       asking(start),
     ]);
-    expect(begun.effects).toMatchObject([keeping({ key: "host-key-1" }), asking(followAsHost), { kind: "later" }]);
-    expect(sentIn.effects).toEqual([connecting("host-key-1")]);
+    expect(begun.effects).toMatchObject([keeping({ key: HOSTS_KEY }), asking(followAsHost), { kind: "later" }]);
+    expect(sentIn.effects).toEqual([connecting(HOSTS_KEY)]);
     expect(ready.effects).toEqual([tellingLanguage("eng_Latn")]);
     expect(startUpShown(ready.page, 0)).toMatchObject({ kind: "ready" });
     expect(tapped.effects).toEqual([askingForTheMic]);
@@ -83,7 +85,7 @@ describe("Joining a session", () => {
     const joined = pageAfter(changed, { kind: "join_tapped", mic: true });
 
     expect(page.effects).toContainEqual(asking(followAsGuest));
-    expect(sentIn.effects).toEqual([connecting("guest-key-1")]);
+    expect(sentIn.effects).toEqual([connecting(GUESTS_KEY)]);
     expect([page.page, sentIn.page, invited].map((each) => startUpShown(each, 0))).toEqual([null, null, null]);
     expect(invitedOn(invited)).toEqual({
       group: "Book club",
@@ -158,7 +160,7 @@ describe("Joining with the mic or without", () => {
 
 describe("Coming late or again", () => {
   test("the Host's page opened again goes back to its start, or offers Start once the session is over", () => {
-    const kept = { key: "host-key-1" };
+    const kept = { key: HOSTS_KEY };
     const reopened = samsPage(["en-GB"], kept);
     const before = progressed(
       hostStartingUp().page,
@@ -172,7 +174,7 @@ describe("Coming late or again", () => {
     expect(opened(FRONT_DESK, ["en-GB"], kept).effects).toContainEqual(asking(followAsHost));
     expect(startUpShown(waiting, 60)).toEqual(startUpShown(before, 60));
     expect(inviteOn(waiting).link).toBe(INVITE_LINK);
-    expect(progressed(waiting, hostsWayIn).effects).toEqual([connecting("host-key-1")]);
+    expect(progressed(waiting, hostsWayIn).effects).toEqual([connecting(HOSTS_KEY)]);
     expect(startShown(over.page)).toMatchObject({ problem: null, button: { ready: true } });
   });
 
@@ -215,7 +217,7 @@ describe("Losing the connection", () => {
       expect(statusOn(page, 200)).toBe(statusOn(away.page, 200));
       expect(statusOn(page, 200)).not.toBe(statusOn(hostStartingUp().page));
     }
-    expect(sentIn.effects).toEqual([connecting("guest-key-1")]);
+    expect(sentIn.effects).toEqual([connecting(GUESTS_KEY)]);
     expect(inAgain.effects).toEqual([tellingLanguage("kor_Hang")]);
     expect(startUpShown(inAgain.page, 200)).toBeNull();
     expect(feedOf(conversationOn(back)).slice(0, 2)).toEqual(["좋은 아침", "안녕"]);

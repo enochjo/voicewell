@@ -11,6 +11,8 @@ const RISES: Arrival = {
   ...timed("--motion-rise", "--ease-gently"),
 };
 
+type Comes = "rising" | "standing";
+
 type DrawnFor = "named" | "unidentified" | "voicewell";
 
 function shapeOf(whose: DrawnFor, around: Around): ReactNode {
@@ -26,15 +28,15 @@ function shapeOf(whose: DrawnFor, around: Around): ReactNode {
 
 export function Message({
   circle,
-  rises,
-  continues,
+  comes,
+  run,
   whose,
   bubble: outside,
   children,
 }: {
   readonly circle: ReactNode;
-  readonly rises: boolean;
-  readonly continues: boolean;
+  readonly comes: Comes;
+  readonly run: "opens" | "continues";
   readonly whose: DrawnFor;
   readonly bubble: RefObject<HTMLDivElement | null> | null;
   readonly children: ReactNode;
@@ -43,7 +45,8 @@ export function Message({
   const inside = useRef<HTMLDivElement>(null);
   const bubble = outside ?? inside;
   const circlePlace = useRef<HTMLDivElement>(null);
-  useCameIn(message, rises ? RISES : null);
+  useCameIn(message, comes === "rising" ? RISES : null);
+  const continues = run === "continues";
   const looks = ["message", whose, continues && "continues"];
   const around = { bubble, circlePlace, continues };
   return (
@@ -62,9 +65,9 @@ export function Message({
 export const VOICEWELLS_CIRCLE = <span className="circle voicewell">V</span>;
 export const VOICEWELLS_NAME = <div className="speaker voicewell">Voicewell</div>;
 
-export function VoicewellsBubble({ rises, children }: { readonly rises: boolean; readonly children: ReactNode }) {
+export function VoicewellsBubble({ comes, children }: { readonly comes: Comes; readonly children: ReactNode }) {
   return (
-    <Message circle={VOICEWELLS_CIRCLE} rises={rises} continues={false} whose="voicewell" bubble={null}>
+    <Message circle={VOICEWELLS_CIRCLE} comes={comes} run="opens" whose="voicewell" bubble={null}>
       {VOICEWELLS_NAME}
       {children}
     </Message>

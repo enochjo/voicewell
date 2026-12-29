@@ -1,4 +1,4 @@
-import { type Into, machine, type StateOf } from "./machine";
+import { type Beginning, type Into, machine, type StateOf } from "./machine";
 
 type OfferStands =
   | { readonly kind: "offered" }
@@ -15,18 +15,21 @@ interface OfferLeadsTo {
 
 export type Membership = StateOf<OfferStands>;
 
-type LeadsOfferTo<Kind extends Membership["kind"]> = Extract<Membership, { readonly kind: Into<OfferLeadsTo, Kind> }>;
+export type MembershipAt<Kind extends Membership["kind"]> = Extract<Membership, { readonly kind: Kind }>;
+
+type LeadsOfferTo<Kind extends Membership["kind"]> = MembershipAt<Into<OfferLeadsTo, Kind>>;
 
 const { begins, goes } = machine<OfferStands, OfferLeadsTo, "offered">();
 
-export const membershipOffered: Membership = begins({ kind: "offered" });
+export const membershipOffered: Beginning<MembershipAt<"offered">> = begins({ kind: "offered" });
 
-export const membershipAsked = (was: LeadsOfferTo<"asking">): Membership => goes(was, { kind: "asking" });
+export const membershipAsked = (was: LeadsOfferTo<"asking">): MembershipAt<"asking"> => goes(was, { kind: "asking" });
 
-export const membershipOfferedAgain = (was: LeadsOfferTo<"offered">): Membership => goes(was, { kind: "offered" });
+export const membershipOfferedAgain = (was: LeadsOfferTo<"offered">): MembershipAt<"offered"> =>
+  goes(was, { kind: "offered" });
 
-export const membershipRefused = (was: LeadsOfferTo<"refused">, why: string): Membership =>
+export const membershipRefused = (was: LeadsOfferTo<"refused">, why: string): MembershipAt<"refused"> =>
   goes(was, { kind: "refused", why });
 
-export const membershipGiven = (was: LeadsOfferTo<"member">, group: string): Membership =>
+export const membershipGiven = (was: LeadsOfferTo<"member">, group: string): MembershipAt<"member"> =>
   goes(was, { kind: "member", group });

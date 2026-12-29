@@ -5,7 +5,7 @@ import { conversationHandlers, conversationTold } from "./conversation";
 import { endingAnswers, endingHandlers, endingTold } from "./ending";
 import { type Answered, answerIn, isAskedOf, type Replied } from "./front_desk";
 import type { Happening, PlaceHappening, SignInHappening } from "./happening";
-import { type PageHeld, pageIn, sealed, type WholePage } from "./held";
+import { type PageHeld, pageIn, sealed, sealedAtFirst, type WholePage } from "./held";
 import { invitationHandlers } from "./invitation";
 import { joiningAnswers, joiningHandlers, joiningTold, opened } from "./joining";
 import { readKept } from "./kept";
@@ -17,8 +17,8 @@ import { micHandlers } from "./mic";
 import type { Place, PlaceOf } from "./place";
 import type { SignInState } from "./sign_in";
 import { checking, signInAnswered, signInHandlers } from "./signing_in";
-import { signInChangedOn, startAnswers, startHandlers } from "./start";
-import { type Effect, type Handlers, onlyHappensAt, type PlaceAnswers, type StepTo, stepOf } from "./step";
+import { signInChanged, startAnswers, startHandlers } from "./start";
+import { type Effect, type Handlers, onlyHappensAt, type PlaceAnswers, type Stepped, stays, stepOf } from "./step";
 
 export interface PageStep {
   readonly page: PageHeld;
@@ -35,7 +35,10 @@ export function pageOpened({ address, languages, kept: text }: PageOpening): Pag
   const kept = readKept(text);
   const signed = checking(kept);
   const placed = opened(address, kept.lastStart?.speaks ?? readableOf(languages), kept.key);
-  return { page: sealed({ place: placed.to, signIn: signed.to }), effects: [...signed.effects, ...placed.effects] };
+  return {
+    page: sealedAtFirst({ place: placed.to, signIn: signed.to }),
+    effects: [...signed.effects, ...placed.effects],
+  };
 }
 
 export function pageAfter(page: PageHeld, happening: Happening): PageStep {
@@ -43,19 +46,19 @@ export function pageAfter(page: PageHeld, happening: Happening): PageStep {
   const { place, signIn } = whole;
   const placed = placeAfter(whole, happening);
   const signed = signInAfter(signIn, happening);
-  const told = asksAgain({ was: place, now: placed.to }) ? askedAgain(signed.to) : { to: signed.to, effects: [] };
+  const told = asksAgain({ was: place, now: placed.to }) ? stepOf(askedAgain, signed.to) : stays(signed.to);
   return {
-    page: sealed({ place: signInChangedOn(placed.to, { was: signIn, now: told.to }), signIn: told.to }),
+    page: sealed({ place: stepOf(signInChanged, placed.to, { was: signIn, now: told.to }), signIn: told }),
     effects: [...signed.effects, ...told.effects, ...placed.effects],
   };
 }
 
-function placeAfter({ place, signIn }: WholePage, happening: Happening): StepTo<Place> {
+function placeAfter({ place, signIn }: WholePage, happening: Happening): Stepped<Place> {
   if (happening.kind === "front_desk_answered") {
     return placeAnswered(place, happening);
   }
   const told = messageIn(happening) ?? happening;
-  return isOf(PLACE_HANDLERS, told) ? placeStep(told.kind, { place, signIn }, told) : { to: place, effects: [] };
+  return isOf(PLACE_HANDLERS, told) ? placeStep(told.kind, { place, signIn }, told) : stays(place);
 }
 
 const messageIn = (happening: Happening) =>
@@ -65,36 +68,34 @@ function placeStep<Kind extends keyof ByKind<PlaceTold>>(
   kind: Kind,
   { place, signIn }: WholePage,
   told: ByKind<PlaceTold>[Kind],
-): StepTo<Place> {
+): Stepped<Place> {
   return stepOf(PLACE_HANDLERS[kind], place, told, signIn);
 }
 
-function placeAnswered(place: Place, { asked, text, at }: Answered): StepTo<Place> {
-  return isAskedOf(PLACE_ANSWERS, asked)
-    ? answeredTo(asked.kind, place, { asked, text, at })
-    : { to: place, effects: [] };
+function placeAnswered(place: Place, { asked, text, at }: Answered): Stepped<Place> {
+  return isAskedOf(PLACE_ANSWERS, asked) ? answeredTo(asked.kind, place, { asked, text, at }) : stays(place);
 }
 
 function answeredTo<Name extends keyof typeof PLACE_ANSWERS>(
   name: Name,
   place: Place,
   { asked, text, at }: Replied<Name> & Pick<Answered, "text">,
-): StepTo<Place> {
+): Stepped<Place> {
   return stepOf(PLACE_ANSWERS[name], place, answerIn(name, text), { asked, at });
 }
 
-function signInAfter(signIn: SignInState, happening: Happening): StepTo<SignInState> {
+function signInAfter(signIn: SignInState, happening: Happening): Stepped<SignInState> {
   if (happening.kind === "front_desk_answered") {
     return signInAnswered(signIn, happening);
   }
-  return isOf(signInHandlers, happening) ? signInStep(happening.kind, signIn, happening) : { to: signIn, effects: [] };
+  return isOf(signInHandlers, happening) ? signInStep(happening.kind, signIn, happening) : stays(signIn);
 }
 
 function signInStep<Kind extends keyof typeof signInHandlers>(
   kind: Kind,
   signIn: SignInState,
   happening: ByKind<SignInHappening>[Kind],
-): StepTo<SignInState> {
+): Stepped<SignInState> {
   return stepOf(signInHandlers[kind], signIn, happening);
 }
 
@@ -115,7 +116,7 @@ function openOn(place: Place): readonly ("account" | "refund" | "credits" | "gro
     case "start":
       return openAtStart(place);
     case "in_session":
-      return place.menu.out && place.menu.row === "credits" ? ["credits"] : [];
+      return isOnCredits(place) ? ["credits"] : [];
     case "starting_up":
     case "joining":
     case "session_ended":
@@ -123,10 +124,14 @@ function openOn(place: Place): readonly ("account" | "refund" | "credits" | "gro
   }
 }
 
+const isOnCredits = ({ menu }: PlaceOf<"in_session">): boolean => menu.out && menu.row === "credits";
+
+const isOnRefund = ({ row }: PlaceOf<"start">): boolean => row === "refund";
+
 function openAtStart(place: PlaceOf<"start">): ReturnType<typeof openOn> {
   switch (place.open) {
     case "account":
-      return place.row === "refund" ? ["account", "refund"] : ["account"];
+      return isOnRefund(place) ? ["account", "refund"] : ["account"];
     case "groups":
     case "new_group":
     case "members":

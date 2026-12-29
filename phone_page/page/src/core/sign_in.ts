@@ -1,10 +1,11 @@
-import type { AccountShown, Group, VoiceInGroup } from "../wire/front_desk_asks";
-import { type Into, machine, type StateOf } from "./machine";
+import type { AccountShown, Group, SignInMark, VoiceInGroup } from "../wire/front_desk_asks";
+import { type Beginning, begun, type Into, machine, type StateOf } from "./machine";
+import { nothingAsked, type RowAsk, rowRead } from "./row_ask";
 
 type SigningIn =
   | {
       readonly kind: "checking";
-      readonly mark: string | null;
+      readonly mark: SignInMark | null;
       readonly group: Group | null;
       readonly silent: boolean;
     }
@@ -37,7 +38,7 @@ export type LeadsSignInTo<Kind extends SignInState["kind"]> = SignInAt<Into<Sign
 
 const { begins, goes } = machine<SigningIn, SignInLeadsTo, "checking">();
 
-export function openedChecking(mark: string | null, group: Group | null): SignInAt<"checking"> {
+export function openedChecking(mark: SignInMark | null, group: Group | null): Beginning<SignInAt<"checking">> {
   return begins({ kind: "checking", mark, group, silent: false });
 }
 
@@ -53,8 +54,40 @@ export function signingInWith(from: SignInAt<"signed_out">, idToken: string): Si
   return goes(from, { kind: "signing_in", idToken, group: from.group, silent: false });
 }
 
-export function signedInTo(from: LeadsSignInTo<"signed_in">, account: Account): SignInAt<"signed_in"> {
-  return goes(from, { ...account, kind: "signed_in" });
+type AccountTold = Omit<Account, "refund" | "deletion" | "newGroup">;
+
+export function signedInTo(from: LeadsSignInTo<"signed_in">, told: AccountTold): SignInAt<"signed_in"> {
+  switch (from.kind) {
+    case "signed_in": {
+      const { refund, deletion, newGroup } = from;
+      return goes(from, { ...told, kind: "signed_in", refund, deletion, newGroup: rowRead(newGroup) });
+    }
+    case "checking":
+    case "signing_in": {
+      return goes(from, {
+        ...told,
+        kind: "signed_in",
+        refund: begun(nothingAsked),
+        deletion: begun(nothingAsked),
+        newGroup: begun(nothingAsked),
+      });
+    }
+  }
+}
+
+export function voiceChosen(from: SignInAt<"signed_in">, voice: VoiceInGroup): SignInAt<"signed_in"> {
+  return goes(from, { ...from, chosenVoice: { voice, ask: begun(nothingAsked) } });
+}
+
+export function accountIn(signIn: SignInState): SignInAt<"signed_in"> | null {
+  switch (signIn.kind) {
+    case "signed_in":
+      return signIn;
+    case "checking":
+    case "signing_in":
+    case "signed_out":
+      return null;
+  }
 }
 
 export interface Account extends Omit<AccountShown, "kind"> {
@@ -63,13 +96,12 @@ export interface Account extends Omit<AccountShown, "kind"> {
   readonly buyNote: string | null;
   readonly refund: RowAsk;
   readonly deletion: RowAsk;
-  readonly makingGroup: boolean;
-  readonly groupNote: string | null;
+  readonly newGroup: RowAsk;
 }
 
 export interface ChosenVoice {
   readonly voice: VoiceInGroup;
-  readonly ask: Exclude<RowAsk, "hosting">;
+  readonly ask: RowAsk;
 }
 
 type GoogleButtonStage = "offered" | "failed";
@@ -84,4 +116,13 @@ export function googleButtonOf(signIn: SignInAt<"signed_out">): GoogleButtonShow
   return { kind: "google", clientId: signIn.googleClientId, stage: signIn.googleButton };
 }
 
-export type RowAsk = "asking" | "hosting" | "unreached" | null;
+export function googleButtonIn(signIn: SignInState): GoogleButtonShown | null {
+  switch (signIn.kind) {
+    case "signed_out":
+      return googleButtonOf(signIn);
+    case "checking":
+    case "signing_in":
+    case "signed_in":
+      return null;
+  }
+}

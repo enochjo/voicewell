@@ -60,5 +60,5 @@
 .receipt-short {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(var(--receipt-half-least), 1fr));
-  gap: 0 var(--receipt-halves);
+  gap: 0 var(--receipt-halves-gap);
 }

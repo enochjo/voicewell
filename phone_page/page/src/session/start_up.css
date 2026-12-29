@@ -68,7 +68,7 @@
   align-self: stretch;
   font-size: var(--text-control);
   font-weight: var(--weight-strong);
-  color: var(--accent);
+  color: var(--accent-text);
 }
 .start-up-cancel::before {
   content: "";

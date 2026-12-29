@@ -7,7 +7,7 @@ export type FromPhone = Arrived | FromPhoneLetIn;
 
 export interface Arrived {
   readonly kind: "arrived";
-  readonly key: string;
+  readonly key: Named<string, "HostKey" | "GuestKey">;
 }
 
 export type FromPhoneLetIn = LanguageChosen | NameVoice | EndSession;
@@ -32,7 +32,7 @@ export interface EndSession {
 
 export interface TappedToRecord {
   readonly kind: "tapped_to_record";
-  readonly audio_key: string;
+  readonly audio_key: AudioKey;
   readonly rate: number;
   readonly at: number;
 }
@@ -41,7 +41,7 @@ export type ToPhone = LetIn | Bubble | BubbleGone | SaidBy | VoiceNamed | Caught
 
 export interface LetIn {
   readonly kind: "let_in";
-  readonly audio_key: string;
+  readonly audio_key: AudioKey;
 }
 
 export interface Bubble {
@@ -104,7 +104,9 @@ export interface SessionEnded {
   readonly kind: "session_ended";
 }
 
-const records: Records = {
+export type AudioKey = Named<string, "AudioKey">;
+
+export const records = {
   let_in: {"audio_key": "text"},
   bubble: {"id": "whole_number", "caption": "text", "heard": {"orNone": "text"}, "progress": {"words": ["on_its_way", "written", "not_captioned"]}},
   bubble_gone: {"id": "whole_number"},
@@ -116,7 +118,7 @@ const records: Records = {
   voices_not_read: {},
   hosts_credits: {"low": "yes_or_no"},
   session_ended: {},
-};
+} as const satisfies Records;
 
 export const TEXT_PATH = "/phone";
 

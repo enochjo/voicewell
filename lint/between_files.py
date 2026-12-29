@@ -1,5 +1,5 @@
 import re
-from collections.abc import Iterator, Mapping
+from collections.abc import Iterable, Iterator, Mapping
 from os.path import normpath
 from pathlib import PurePath
 
@@ -13,7 +13,22 @@ _SPEAKER_STYLED = re.compile(r"^\.speaker-(\d+)\b", re.MULTILINE)
 _SPEAKER_COLOURS = re.compile(r"\bSPEAKER_COLOURS = (\d+)")
 _DECLARED_TOKEN = re.compile(r"(?:^|[;{\s])(--[\w-]+)\s*:")
 _NAMED_TOKEN = re.compile(r"[\"'](--[\w-]+)[\"']")
+_OF_A_STYLE = re.compile(r"\.(-?[A-Za-z_][\w-]*)(?=[^{}]*\{)")
+_PLAIN_PART = re.compile(r"\"[^\"\n]*\"|/\*.*?\*/|:\s[^;{}]*;", re.DOTALL)
+_WORD = re.compile(r"[\w-]+")
+_BEGINS_A_WORD = re.compile(r"([\w-]+-)\$\{")
+_ENDS_A_WORD = re.compile(r"\}(-[\w-]+)")
+_DECLARED_AT_ONCE = re.compile(r"^\s+(--[\w-]+)\s*:", re.MULTILINE)
+_NAMES_A_TOKEN = re.compile(r"(?:\bvar\(\s*|[\"'`]|@property )(--[\w-]+)")
+_SCRIPT = re.compile(
+    r"(<script\b[^>]*>[^<]*|\son[a-z]+\s*=|<style\b|<iframe\b|<object\b|<embed\b|\sstyle\s*=|javascript:)",
+    re.IGNORECASE,
+)
+_OPENS_THE_PAGE = '<script type="module" src="/src/page.tsx">'
+_PAGES = frozenset({"index.html", "about/index.html"})
+_READ_BY_A_TOOL = frozenset({".ts", ".tsx", ".css", ".html", ".json", ".svg", ".png"})
 PAGE = "phone_page/page/src"
+_SITE = PurePath("phone_page/page")
 _SHARED = frozenset({"look", "parts"})
 _MAY_USE: Mapping[str, set[str]] = {
     "wire": set(),
@@ -43,6 +58,53 @@ def clashes(page: Mapping[PurePath, str]) -> Iterator[str]:
     yield from _imported_out_of_order(code)
     yield from _shared_with_nobody(code)
     yield from _voices_without_a_colour(styles, code=code)
+
+
+def on_the_page(files: Mapping[PurePath, str]) -> Iterator[str]:
+    site = {path: body for path, body in files.items() if path.is_relative_to(_SITE)}
+    yield from clashes({path: body for path, body in site.items() if path.is_relative_to(PAGE)})
+    yield from _unread(files)
+    yield from _worn_by_nothing(site)
+    yield from _scripted(site)
+
+
+def _unread(paths: Iterable[PurePath]) -> Iterator[str]:
+    for path in paths:
+        if path.is_relative_to("phone_page") and path.suffix not in _READ_BY_A_TOOL:
+            yield f"{path}:1: files: No tool checks a {path.suffix} file of the page. Write it as .ts, .tsx or .css"
+
+
+def _worn_by_nothing(site: Mapping[PurePath, str]) -> Iterator[str]:
+    styles = {path: body for path, body in site.items() if path.suffix == ".css"}
+    drawn = {path: body for path, body in site.items() if path.suffix in {".ts", ".tsx", ".html"}}
+    words = {word for body in drawn.values() for word in _WORD.findall(body)}
+    begins = {begun for begun, _, _ in _found(_BEGINS_A_WORD, drawn)}
+    ends = {ended for ended, _, _ in _found(_ENDS_A_WORD, drawn)}
+    selectors = {path: _PLAIN_PART.sub(_blank, body) for path, body in styles.items()}
+    for name, path, line in _found(_OF_A_STYLE, selectors):
+        is_put_together = any(name.startswith(begun) for begun in begins) or any(
+            name.endswith(ended) and name.removesuffix(ended) in words for ended in ends
+        )
+        if name not in words and not is_put_together:
+            yield f"{path}:{line}: looks: Nothing drawn has the class {name}. Take its style out"
+    named = {token for token, _, _ in _found(_NAMES_A_TOKEN, site)}
+    for token, path, line in _found(_DECLARED_AT_ONCE, styles):
+        if token not in named:
+            yield f"{path}:{line}: looks: Nothing uses {token}. Take it out"
+
+
+def _scripted(site: Mapping[PurePath, str]) -> Iterator[str]:
+    pages = {path: body for path, body in site.items() if path.suffix == ".html"}
+    for path in pages:
+        if str(path.relative_to(_SITE)) not in _PAGES:
+            yield f"{path}:1: files: The page is index.html and what core/ draws in it. Draw this from core/"
+    for found, path, line in _found(_SCRIPT, pages):
+        if not (path == _SITE / "index.html" and found.strip() == _OPENS_THE_PAGE):
+            yield f"{path}:{line}: files: This runs or styles something out of lint's sight. Write it in src/, where page.tsx starts it"
+
+
+def _blank(found: re.Match[str]) -> str:
+    return re.sub(r"[^\n]", " ", found[0])
 
 
 def same_names_in_a_folder(python: Mapping[PurePath, str]) -> Iterator[str]:

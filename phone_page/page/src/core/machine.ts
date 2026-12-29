@@ -2,6 +2,8 @@ import type { ByKind } from "../wire/read";
 
 const STANDS_AS: unique symbol = Symbol("only core/machine.ts sets this");
 
+const BEGINS: unique symbol = Symbol("only core/machine.ts opens this");
+
 export interface State {
   readonly kind: string;
 }
@@ -26,8 +28,12 @@ type Written<Each extends State, To extends Each["kind"]> = { readonly kind: To 
 
 type Reached<Each extends State, To extends Each["kind"]> = ByKind<Each>[To] & StandsAs<To>;
 
+export interface Beginning<Each> {
+  readonly [BEGINS]: Each;
+}
+
 interface Machine<Each extends State, Leads extends LeadsOf<Each>, Begins extends Each["kind"]> {
-  readonly begins: <To extends Begins>(to: Written<Each, To>) => Reached<Each, To>;
+  readonly begins: <To extends Begins>(to: Written<Each, To>) => Beginning<Reached<Each, To>>;
   readonly goes: <To extends Each["kind"]>(from: StandsAs<Into<Leads, To>>, to: Written<Each, To>) => Reached<Each, To>;
 }
 
@@ -40,22 +46,26 @@ export function machine<Each extends State, Leads extends LeadsOf<Each>, Begins 
     ...to,
     [STANDS_AS]: to.kind,
   });
-  return { begins: stands, goes: (_, to) => stands(to) };
+  return { begins: (to) => ({ [BEGINS]: stands(to) }), goes: (_, to) => stands(to) };
+}
+
+export function begun<Each>(beginning: Beginning<Each>): Each {
+  return beginning[BEGINS];
 }
 
 export function standing<Each extends State, Kind extends Each["kind"]>(
-  state: Each,
-  kind: Kind,
+  state: Each | null,
+  ...kinds: readonly Kind[]
 ): Extract<Each, { readonly kind: Kind }> {
-  if (!isAt(state, kind)) {
-    throw new Error(`This happens only at ${kind}, but the page is at ${state.kind}`);
+  if (state === null || !isAt(state, kinds)) {
+    throw new Error(`This happens only at ${kinds.join(" or ")}, but the page is at ${state?.kind ?? "none"}`);
   }
   return state;
 }
 
 function isAt<Each extends State, Kind extends Each["kind"]>(
   state: Each,
-  kind: Kind,
+  kinds: readonly Kind[],
 ): state is Extract<Each, { readonly kind: Kind }> {
-  return state.kind === kind;
+  return kinds.some((kind) => kind === state.kind);
 }

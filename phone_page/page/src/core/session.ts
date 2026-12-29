@@ -7,7 +7,7 @@ import {
 } from "./conversation";
 import { type PageHeld, pageIn } from "./held";
 import { isCovered, menuIsOut } from "./menu";
-import type { Place } from "./place";
+import { type Place, sessionOn } from "./place";
 import { type ProblemShown, problemsShown } from "./problems";
 import { startWaitedOn } from "./start_up";
 
@@ -24,7 +24,7 @@ interface SessionShown {
 
 export function sessionShown(page: PageHeld): SessionShown {
   const { place } = pageIn(page);
-  const inSession = place.kind === "in_session" ? place : null;
+  const inSession = sessionOn(place);
   const startWaits = startWaitedOn(place);
   const conversation = startWaits ? null : conversationOn(place);
   return {

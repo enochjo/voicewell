@@ -60,7 +60,7 @@ button.circle::after {
   width: var(--circle-column);
 }
 .speaker.voicewell {
-  color: var(--accent);
+  color: var(--accent-text);
 }
 .circle.voicewell {
   background: var(--accent);

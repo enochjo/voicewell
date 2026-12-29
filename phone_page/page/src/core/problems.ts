@@ -1,12 +1,12 @@
-import type { Happening } from "./happening";
+import type { Reported } from "./happening";
 import { menuOf } from "./menu";
 import type { PlaceOf } from "./place";
-import type { WhyOff } from "./recorder";
+import type { RecorderPart, WhyOff } from "./recorder";
 
 export interface ProblemShown {
   readonly kind: "credits" | "mic";
   readonly line: string;
-  readonly button: { readonly label: string; readonly tapped: Happening | null };
+  readonly button: { readonly label: string; readonly tapped: Reported | null };
 }
 
 const MIC_OFF = "Your mic is off, so nobody can read what you say.";
@@ -25,10 +25,24 @@ export function problemsShown(place: PlaceOf<"in_session">): readonly ProblemSho
     line: "Credits are running low. The session ends when they run out.",
     button: { label: "Buy Credits", tapped: menuOf(place) === null ? null : { kind: "buy_credits_tapped" } },
   };
-  const micProblem = (why: WhyOff): ProblemShown => ({
-    kind: "mic",
-    line: MIC_LINES[why],
-    button: { label: "Turn on mic", tapped: { kind: "mic_tapped" } },
-  });
-  return [...(creditsLow ? [low] : []), ...(recorder.kind === "off_but_wanted" ? [micProblem(recorder.why)] : [])];
+  return [...(creditsLow ? [low] : []), ...micProblems(recorder)];
+}
+
+function micProblems(recorder: RecorderPart): readonly ProblemShown[] {
+  switch (recorder.kind) {
+    case "off_but_wanted":
+      return [
+        {
+          kind: "mic",
+          line: MIC_LINES[recorder.why],
+          button: { label: "Turn on mic", tapped: { kind: "mic_tapped" } },
+        },
+      ];
+    case "waiting":
+    case "reading":
+    case "ready":
+    case "record_starting":
+    case "recording":
+      return [];
+  }
 }

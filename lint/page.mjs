@@ -3,23 +3,64 @@ import { resolve } from "node:path";
 import { API } from "typescript/unstable/sync";
 import { answers } from "./page/answers.mjs";
 import { core } from "./page/core.mjs";
+import { flags } from "./page/flags.mjs";
+import { ids } from "./page/ids.mjs";
+import { kinds } from "./page/kinds.mjs";
+import { knows } from "./page/knows.mjs";
 import { lies } from "./page/lies.mjs";
+import { looks } from "./page/looks.mjs";
 import { machines } from "./page/machines.mjs";
-import { Page, SRC, within } from "./page/reading.mjs";
+import { moves } from "./page/moves.mjs";
+import { SRC, within } from "./page/reading.mjs";
+import { reports } from "./page/reports.mjs";
+import { shown } from "./page/shown.mjs";
+import { small } from "./page/small.mjs";
+import { stages } from "./page/stages.mjs";
 import { state } from "./page/state.mjs";
+import { tests } from "./page/tests.mjs";
+import { Page } from "./page/typed.mjs";
 
-const RULES = [...machines, ...lies, ...state, ...core, ...answers];
+const RULES = [
+  ...machines,
+  ...moves,
+  ...stages,
+  ...tests,
+  ...small,
+  ...ids,
+  ...shown,
+  ...flags,
+  ...looks,
+  ...knows,
+  ...kinds,
+  ...reports,
+  ...lies,
+  ...state,
+  ...core,
+  ...answers,
+];
+const NOTERS = RULES.filter(({ notes }) => notes !== undefined);
 
 const top = resolve(process.argv[2] ?? ".");
 const api = new API({ cwd: top });
 
-function* breachesIn(name, { program, checker }) {
-  const file = program.getSourceFile(name);
+function pageOf(name, { program, checker }, noted) {
   const isShipped = name.startsWith(`${top}/${SRC}`);
-  const page = new Page(checker, { file, path: isShipped ? name.slice(`${top}/${SRC}`.length) : "" });
-  for (const node of within(file)) {
+  const path = isShipped ? name.slice(`${top}/${SRC}`.length) : "";
+  return new Page(checker, { file: program.getSourceFile(name), path, noted });
+}
+
+function note(page) {
+  for (const node of page.path === "" ? [] : within(page.file)) {
+    for (const { notes } of NOTERS) {
+      notes(node, page);
+    }
+  }
+}
+
+function* breachesIn(name, page) {
+  for (const node of within(page.file)) {
     for (const { id, says, finds, everywhere } of RULES) {
-      if ((isShipped || everywhere) && finds(node, page)) {
+      if ((page.path !== "" || everywhere) && finds(node, page)) {
         yield `${name.slice(top.length + 1)}:${page.lineOf(node)}: ${id}: ${says}`;
       }
     }
@@ -28,8 +69,13 @@ function* breachesIn(name, { program, checker }) {
 
 function breachesOf(settings, isOurs) {
   const project = api.updateSnapshot({ openProjects: [`${top}/${settings}`] }).getProject(`${top}/${settings}`);
-  const files = project.program.getSourceFileNames().filter((name) => name.startsWith(top) && isOurs(name));
-  return files.flatMap((name) => [...breachesIn(name, project)]);
+  const names = project.program.getSourceFileNames().filter((name) => name.startsWith(top) && isOurs(name));
+  const noted = new Map();
+  const pages = names.map((name) => [name, pageOf(name, project, noted)]);
+  for (const [, page] of pages) {
+    note(page);
+  }
+  return pages.flatMap(([name, page]) => [...breachesIn(name, page)]);
 }
 
 const breaches = new Set([

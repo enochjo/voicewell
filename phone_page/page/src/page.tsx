@@ -1,5 +1,5 @@
 import { createRoot } from "react-dom/client";
-import type { Happened } from "./core/happening";
+import type { Happening } from "./core/happening";
 import type { PageHeld } from "./core/held";
 import { pageShown } from "./core/joining";
 import { type PageStep, pageAfter, pageOpened } from "./core/whole_page";
@@ -33,11 +33,10 @@ function open(): void {
     throw new Error("index.html has nowhere to draw the page");
   }
   const root = createRoot(drawnIn);
-  const world = worldOf((happening) => happened(happening));
-  const first = pageOpened(world.opening);
-  let page = first.page;
+  const world = worldOf((heard) => happened(heard));
+  let page: PageHeld;
 
-  const happened: Happened = (happening) => take(pageAfter(page, happening));
+  const happened = (happening: Happening) => take(pageAfter(page, happening));
 
   function take(step: PageStep): void {
     page = step.page;
@@ -55,7 +54,7 @@ function open(): void {
     );
   }
 
-  take(first);
+  take(pageOpened(world.opening));
 }
 
 function openOnceStyled(): void {

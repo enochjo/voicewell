@@ -1,6 +1,7 @@
-import { standing } from "./machine";
+import { type Beginning, begun, standing } from "./machine";
 import type { Place, PlaceOf } from "./place";
 import type { SignInState } from "./sign_in";
+import type { Stepped } from "./step";
 
 export interface WholePage {
   readonly place: Place;
@@ -13,8 +14,22 @@ export interface PageHeld {
   readonly [SEAL]: WholePage;
 }
 
-export function sealed(page: WholePage): PageHeld {
-  return { [SEAL]: page };
+interface PageBegun {
+  readonly place: Beginning<Place>;
+  readonly signIn: Beginning<SignInState>;
+}
+
+export function sealedAtFirst({ place, signIn }: PageBegun): PageHeld {
+  return { [SEAL]: { place: begun(place), signIn: begun(signIn) } };
+}
+
+interface PageStepped {
+  readonly place: Stepped<Place>;
+  readonly signIn: Stepped<SignInState>;
+}
+
+export function sealed({ place, signIn }: PageStepped): PageHeld {
+  return { [SEAL]: { place: place.to, signIn: signIn.to } };
 }
 
 export function pageIn(held: PageHeld): WholePage {

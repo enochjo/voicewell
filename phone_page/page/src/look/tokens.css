@@ -30,10 +30,12 @@
   --bar-rest: #d4d6dc;
 
   --accent: #2849d8;
+  --accent-text: var(--accent);
   --on-accent: #fff;
   --accent-wash: #e6eafc;
 
   --danger: #d93025;
+  --danger-text: var(--danger);
   --on-danger: #fff;
   --mic-on: #1f8f49;
   --switch-on: #2fb15a;
@@ -121,10 +123,11 @@
   --groups-in-top: max(0px, var(--panel-in-end) - var(--panel-in-field));
   --groups-in: var(--groups-in-top) calc(var(--panel-in-side) - var(--panel-in-field)) var(--space-m);
   --groups-around: calc(2 * var(--panel-in-field) + var(--groups-in-top) + var(--space-m) + var(--button-quiet));
-  --panel-room: 100cqh;
+  --panel-tallest: 100cqh;
   --panel-least: calc(var(--groups-around) + 3 * var(--choice));
   --choice-gap: 10px;
   --card-gap: var(--space-m);
+  --between-cards: var(--card-gap);
   --choice-in: 4px;
   --pick-in: 7px;
   --row-under-in: 2px 0 12px;
@@ -144,7 +147,7 @@
   --receipt-gap: 8px;
   --receipt-name-in: var(--receipt-letter-spacing);
   --receipt-rule: var(--line-receipt-rule);
-  --receipt-halves: 18px;
+  --receipt-halves-gap: 18px;
   --receipt-half-least: min(100%, 11em);
   --seam: 1px;
 
@@ -235,6 +238,7 @@
   --start-up-lap: calc(var(--bubble-r) - var(--bubble-in-bottom));
   --start-up-tucked: var(--bubble-r);
   --start-up-words: 36px;
+  --cue-fill: var(--dim);
   --cue-wide: 2px;
   --cue-high: 1em;
   --cue-from-word: 2px;
@@ -243,6 +247,7 @@
   --bubble-widest: calc(100cqi - var(--circle-column) - var(--space-s) - 2 * var(--bubble-in-side));
   --under-wide: max-content;
   --translated-icon-room: calc(var(--translated-icon) + 0.4em);
+  --translated-icon-wide: var(--translated-icon-room);
   --translated-icon-sits: -0.08em;
   --cancel-tap-room: -12px -12px 0;
   --bar-high: 6px;

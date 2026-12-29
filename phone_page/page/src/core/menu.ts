@@ -1,9 +1,9 @@
 import { namingShown, namingShut } from "./conversation";
-import type { Happening, MenuHappening } from "./happening";
+import type { MenuHappening, Reported } from "./happening";
 import { type PageHeld, pageIn } from "./held";
 import { nameOf } from "./languages";
 import { micWanted, whereSoundGoes } from "./mic";
-import { type MenuPart, type MenuRow, type Place, type PlaceOf, rowTapped } from "./place";
+import { type MenuPart, type MenuRow, type Place, type PlaceOf, rowTapped, sessionOn } from "./place";
 import { type Handlers, mayComeLate, onlyHappensAt } from "./step";
 
 export const menuShut: MenuPart = { out: false, row: null };
@@ -28,7 +28,7 @@ export const menuHandlers: Handlers<MenuHappening> = {
 
 export interface MenuRowShown {
   readonly name: MenuRow;
-  readonly tapped: Happening;
+  readonly tapped: Reported;
 }
 
 export interface MenuShown {
@@ -47,19 +47,20 @@ export function menuShown(page: PageHeld): MenuShown | null {
 }
 
 export function menuOf(place: Place): MenuShown | null {
-  if (place.kind !== "in_session") {
+  const inSession = sessionOn(place);
+  if (inSession === null) {
     return null;
   }
-  switch (place.recorder.kind) {
+  switch (inSession.recorder.kind) {
     case "waiting":
       return null;
     case "reading":
-      return menuWith(place, whereSoundGoes(place.session.hosting));
+      return menuWith(inSession, whereSoundGoes(inSession.session.hosting));
     case "ready":
     case "record_starting":
     case "off_but_wanted":
     case "recording":
-      return menuWith(place, null);
+      return menuWith(inSession, null);
   }
 }
 

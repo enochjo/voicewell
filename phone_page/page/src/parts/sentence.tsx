@@ -1,6 +1,8 @@
 import { Children, type ReactNode } from "react";
 import "./sentence.css";
 
+export type Holds = "made_name" | "own_words";
+
 export function SentencePlace({
   corner,
   sentence,
@@ -53,19 +55,19 @@ export function SentenceLine({ children }: { readonly children: ReactNode }) {
 
 export function Pick({
   children,
-  madeName,
+  holds,
   open,
   onClick,
 }: {
   readonly children: string;
-  readonly madeName: boolean;
+  readonly holds: Holds;
   readonly open: boolean;
   readonly onClick: (() => void) | null;
 }) {
   return (
     <button
       type="button"
-      className={madeName ? "sentence-pick made-name" : "sentence-pick"}
+      className={holds === "made_name" ? "sentence-pick made-name" : "sentence-pick"}
       aria-expanded={open}
       disabled={onClick === null}
       onClick={onClick ?? undefined}

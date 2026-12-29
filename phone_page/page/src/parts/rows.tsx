@@ -1,5 +1,5 @@
 import { Fragment, type ReactNode, useRef } from "react";
-import type { Happening } from "../core/happening";
+import type { Reported } from "../core/happening";
 import { useChanged } from "../look/hooks/changed";
 import { useKeptUntilGone } from "../look/hooks/kept";
 import type { Timed } from "../look/hooks/looks";
@@ -16,7 +16,7 @@ export interface RowShown<Name extends string | number> {
   readonly danger: boolean;
   readonly end: ReactNode;
   readonly opens: ReactNode;
-  readonly tapped: Happening;
+  readonly tapped: Reported;
 }
 
 export function Rows<Name extends string | number>({
