@@ -4,19 +4,9 @@ Voicewell gives live captions and translation to people who share a room but not
 
 It runs at [voicewell.stream](https://voicewell.stream).
 
-## How it works
-
-- **The Phone page** (`phone_page/`) records what a phone hears and shows the captions.
-- **The Front desk** (`src/voicewell/front_desk/`) is the website. It signs people in, takes payments and rents a GPU for each session.
-- **A session** (`src/voicewell/session/`) runs on that GPU. It works out the words and who said them, and has Claude Haiku translate them.
-
-`GLOSSARY.md` defines the project's words, and `docs/adr/` records its decisions.
-
 ## Contributing
 
-The code is open to read, copy and change, but this project doesn't take outside contributions.
-
-For help or to report a security problem, write to [support@voicewell.stream](mailto:support@voicewell.stream).
+Pull requests are welcome.
 
 ## Licence
 
