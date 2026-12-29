@@ -63,7 +63,12 @@ export interface MemberShown extends Member {
   readonly ready: boolean;
 }
 
-export function membersShown(page: PageHeld): readonly MemberShown[] | null {
+export interface MembersShown {
+  readonly others: readonly MemberShown[];
+  readonly you: readonly MemberShown[];
+}
+
+export function membersShown(page: PageHeld): MembersShown | null {
   const place = placeIn(page, "start");
   const account = accountIn(pageIn(page).signIn);
   if (!opensMembers(place.open) || account === null || account.group === null) {
@@ -71,7 +76,7 @@ export function membersShown(page: PageHeld): readonly MemberShown[] | null {
   }
   const { id, name } = account.group;
   const members = membersOf(account, id);
-  return members.map((member) => {
+  const shown = members.map((member) => {
     const ask = place.member?.row.of === member.account ? place.member : null;
     const whileAsking = member.you ? "Leaving the Group." : "Removing them.";
     return {
@@ -81,6 +86,7 @@ export function membersShown(page: PageHeld): readonly MemberShown[] | null {
       ready: ask === null || !isAsking(ask),
     };
   });
+  return { others: shown.filter(({ you }) => !you), you: shown.filter(({ you }) => you) };
 }
 
 function leavingDoes(group: string, last: boolean): string {

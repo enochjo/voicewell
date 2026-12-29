@@ -1,9 +1,10 @@
 import { useId, useRef } from "react";
 import { type Arrival, useCameIn } from "../look/hooks/came_in";
 import { useChanged } from "../look/hooks/changed";
+import { type OnceThere, RISING } from "../look/hooks/looks";
 import { timed } from "../look/motion";
 import { useFieldLetGo } from "../parts/hooks/field_let_go";
-import { MainButton, NameField, Switch } from "../parts/parts";
+import { MainButton, NameField, Switch, typedIn } from "../parts/parts";
 import { usePage } from "../world/page_given";
 import { useGrowsFrom } from "./hooks/grows_from";
 import { useUntouched } from "./hooks/untouched";
@@ -28,7 +29,7 @@ export function NamingCard({
   readonly name: string;
   readonly remember: boolean;
   readonly circle: () => Element | null;
-  readonly gone: () => void;
+  readonly gone: OnceThere;
 }) {
   const { happened } = usePage();
   const title = useId();
@@ -38,12 +39,12 @@ export function NamingCard({
   const field = useRef<HTMLInputElement>(null);
   useFieldLetGo(field, !open);
   useGrowsFrom({ circle, room, card }, open);
-  useCameIn(card, GROWS);
-  useCameIn(card, COMES_INTO_SIGHT);
+  useCameIn(card, GROWS, RISING);
+  useCameIn(card, COMES_INTO_SIGHT, RISING);
   useChanged(card, { look: "transform", ...GROWS, there: open ? null : gone }, open);
   useChanged(card, { look: "opacity", ...COMES_INTO_SIGHT, there: null }, open);
   useUntouched(field, name);
-  const save = () => happened({ kind: "name_saved", name: field.current?.value ?? "" });
+  const save = () => happened({ kind: "name_saved", name: typedIn(field) });
   return (
     <div className={open ? "naming" : "naming shut"} inert={!open}>
       <div className="naming-room" ref={room}>
@@ -54,7 +55,7 @@ export function NamingCard({
           aria-labelledby={title}
           onSubmit={(event) => {
             event.preventDefault();
-            save();
+            return save();
           }}
           ref={card}
         >

@@ -1,5 +1,6 @@
 import { type ReactNode, type RefObject, useRef } from "react";
 import { type Arrival, useCameIn } from "../look/hooks/came_in";
+import type { Whether } from "../look/hooks/looks";
 import { timed } from "../look/motion";
 import type { Around } from "./hooks/drawn_around";
 import { markedAs } from "./session_parts";
@@ -10,8 +11,6 @@ const RISES: Arrival = {
   from: { opacity: 0, transform: "translateY(var(--rise-from))" },
   ...timed("--motion-rise", "--ease-gently"),
 };
-
-type Comes = "rising" | "standing";
 
 type DrawnFor = "named" | "unidentified" | "voicewell";
 
@@ -35,7 +34,7 @@ export function Message({
   children,
 }: {
   readonly circle: ReactNode;
-  readonly comes: Comes;
+  readonly comes: Whether;
   readonly run: "opens" | "continues";
   readonly whose: DrawnFor;
   readonly bubble: RefObject<HTMLDivElement | null> | null;
@@ -45,7 +44,7 @@ export function Message({
   const inside = useRef<HTMLDivElement>(null);
   const bubble = outside ?? inside;
   const circlePlace = useRef<HTMLDivElement>(null);
-  useCameIn(message, comes === "rising" ? RISES : null);
+  useCameIn(message, RISES, comes);
   const continues = run === "continues";
   const looks = ["message", whose, continues && "continues"];
   const around = { bubble, circlePlace, continues };
@@ -65,7 +64,7 @@ export function Message({
 export const VOICEWELLS_CIRCLE = <span className="circle voicewell">V</span>;
 export const VOICEWELLS_NAME = <div className="speaker voicewell">Voicewell</div>;
 
-export function VoicewellsBubble({ comes, children }: { readonly comes: Comes; readonly children: ReactNode }) {
+export function VoicewellsBubble({ comes, children }: { readonly comes: Whether; readonly children: ReactNode }) {
   return (
     <Message circle={VOICEWELLS_CIRCLE} comes={comes} run="opens" whose="voicewell" bubble={null}>
       {VOICEWELLS_NAME}

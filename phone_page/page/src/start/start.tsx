@@ -1,9 +1,18 @@
 import { useRef } from "react";
 import { Account, Balance } from "../account/account";
 import { languageShown } from "../core/languages";
-import { groupsShown, type OpenShown, openShown, type StartShown, startShown } from "../core/start";
+import { groupsShown, openShown, type StartShown, startShown } from "../core/start";
 import { useFieldLetGo } from "../parts/hooks/field_let_go";
-import { Choice, Choices, GoogleButton, LanguageChoices, MainButton, NameField, QuietButton } from "../parts/parts";
+import {
+  Choice,
+  Choices,
+  GoogleButton,
+  LanguageChoices,
+  MainButton,
+  NameField,
+  QuietButton,
+  typedIn,
+} from "../parts/parts";
 import { Pick, SentenceLine, SentencePlace } from "../parts/sentence";
 import { clock } from "../world/clock";
 import { usePage } from "../world/page_given";
@@ -16,12 +25,11 @@ export function Start() {
   const { happened, world, page } = usePage();
   const { group, speaks, problem, button } = startShown(page);
   const opened = openShown(page);
-  const open = opened.panel;
-  const isOpen = (panel: OpenShown["panel"]) => open === panel;
+  const { panel, isOpen } = opened;
   const { chosen, making } = groupsShown(page);
   return (
     <SentencePlace
-      corner={<Balance open={isOpen("account")} />}
+      corner={<Balance open={isOpen.account} />}
       sentence={
         <>
           <SentenceLine>Start a session with</SentenceLine>
@@ -36,7 +44,7 @@ export function Start() {
           <SentenceLine>
             <Pick
               holds="own_words"
-              open={isOpen("languages")}
+              open={isOpen.languages}
               onClick={() => happened({ kind: "panel_tapped", opens: "languages" })}
             >
               {speaks}
@@ -60,11 +68,11 @@ export function Start() {
       }
     >
       <Panel
-        open={open}
+        open={panel}
         chosen={{ groups: chosen, new_group: chosen, languages: languageShown(page) }}
         holds={{
           groups: <Groups />,
-          new_group: <NewGroup open={isOpen("new_group")} making={making} />,
+          new_group: <NewGroup open={isOpen.new_group} making={making} />,
           members: <Members />,
           account: <Account opened={opened} />,
           languages: <LanguageChoices page={page} />,
@@ -117,13 +125,13 @@ function NewGroup({ open, making }: { readonly open: boolean; readonly making: b
   const field = useRef<HTMLInputElement>(null);
   useFieldReady(field, open);
   useFieldLetGo(field, making);
-  const create = () => happened({ kind: "group_named", name: field.current?.value ?? "" });
+  const create = () => happened({ kind: "group_named", name: typedIn(field) });
   return (
     <form
       className="new-group"
       onSubmit={(event) => {
         event.preventDefault();
-        create();
+        return create();
       }}
     >
       <NameField field={field} label="Name of the Group" name="" />

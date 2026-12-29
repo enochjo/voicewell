@@ -1,10 +1,12 @@
 import { type RefObject, useLayoutEffect, useRef } from "react";
+import type { Told } from "../../core/happening";
 
 export interface Pulled {
   readonly able: boolean;
   readonly out: boolean;
   readonly moved: (share: number, farEnough: boolean) => void;
-  readonly letGo: (goes: { readonly out: boolean }) => void;
+  readonly letGo: () => void;
+  readonly tapped: (goes: { readonly out: boolean }) => Told;
 }
 
 export interface Pulling {

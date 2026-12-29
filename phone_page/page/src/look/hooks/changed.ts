@@ -1,9 +1,9 @@
 import { type RefObject, useLayoutEffect, useRef } from "react";
-import { type Look, lookOf, type Timed } from "./looks";
+import { arrived, type Look, lookOf, type OnceThere, type Timed, type Whether } from "./looks";
 
 interface LookChange extends Timed {
   readonly look: Look;
-  readonly there: (() => void) | null;
+  readonly there: OnceThere | null;
 }
 
 interface Holding {
@@ -11,7 +11,7 @@ interface Holding {
   readonly letGo: () => void;
 }
 
-export function useChanged<Drawn extends string | number | boolean>(
+export function useChanged<Drawn extends string | number | boolean | Whether>(
   element: RefObject<HTMLElement | null>,
   { look, plays, there }: LookChange,
   drawnAs: Drawn,
@@ -30,10 +30,10 @@ export function useChanged<Drawn extends string | number | boolean>(
     }
     const to = lookOf(drawn, look);
     if (from === to) {
-      there?.();
+      arrived(there);
       return;
     }
-    plays(drawn, [{ [look]: from }, { [look]: to }], 1).addEventListener("finish", () => there?.());
+    plays(drawn, [{ [look]: from }, { [look]: to }], 1).addEventListener("finish", () => arrived(there));
   };
   const before = element.current === null ? null : lookOf(element.current, look);
   useLayoutEffect(() => {

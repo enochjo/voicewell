@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef } from "react";
-import { lookOf, type Timed } from "./looks";
+import { arrived, lookOf, type OnceThere, type Timed } from "./looks";
 
 export interface Stands {
   readonly part: HTMLElement | null;
@@ -7,7 +7,7 @@ export interface Stands {
   readonly cuts: HTMLElement | null;
 }
 
-export function useSent(stands: () => readonly Stands[], timed: Timed | null, there: (() => void) | null): void {
+export function useSent(stands: () => readonly Stands[], timed: Timed | null, there: OnceThere | null): void {
   const sent = useRef(new WeakMap<HTMLElement, { readonly by: number; readonly motion: Animation }>());
   const stood = new Map(linesDown(stands()));
   useLayoutEffect(() => {
@@ -27,14 +27,14 @@ export function useSent(stands: () => readonly Stands[], timed: Timed | null, th
       return [motion];
     });
     let going = goes.length;
-    const arrived = () => {
+    const landed = () => {
       going -= 1;
       if (going === 0) {
-        there?.();
+        arrived(there);
       }
     };
     for (const motion of goes) {
-      motion.addEventListener("finish", arrived);
+      motion.addEventListener("finish", landed);
     }
   });
 }

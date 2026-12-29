@@ -1,8 +1,9 @@
 import { useRef } from "react";
+import { type OnceThere, onceThere } from "../../look/hooks/looks";
 
 interface EachKept<Kind, Shown> {
   readonly kept: ReadonlyMap<Kind, Shown>;
-  readonly gone: (kind: Kind) => void;
+  readonly gone: (kind: Kind) => OnceThere;
 }
 
 export function useEachKeptUntilGone<Kind, Shown>(
@@ -13,9 +14,10 @@ export function useEachKeptUntilGone<Kind, Shown>(
   all.current = new Map([...all.current, ...now]);
   return {
     kept: all.current,
-    gone: (kind) => {
-      all.current = new Map([...all.current].filter(([each]) => each !== kind));
-      drawAgain();
-    },
+    gone: (kind) =>
+      onceThere(() => {
+        all.current = new Map([...all.current].filter(([each]) => each !== kind));
+        drawAgain();
+      }),
   };
 }

@@ -1,13 +1,15 @@
 import { type ReactNode, type RefObject, useRef } from "react";
 import { type BubbleShown, CORRECTED_SHOWN_FOR_SECONDS, type ConversationShown } from "../core/conversation";
+import type { Told } from "../core/happening";
 import { type Arrival, useCameIn } from "../look/hooks/came_in";
 import { useChanged } from "../look/hooks/changed";
-import { useLastDrawn } from "../look/hooks/last_drawn";
+import { useTimedSince } from "../look/hooks/last_drawn";
+import { RISING, type Whether } from "../look/hooks/looks";
 import { type Stands, useSent } from "../look/hooks/sent";
 import { FADES_IN, FOLDS, GIVES_WAY, timed, timedAfter } from "../look/motion";
 import { PersonIcon } from "../parts/icons";
 import { Under } from "../parts/under";
-import { useDrawnBefore } from "./hooks/drawn_before";
+import { useComingLater } from "./hooks/coming";
 import { useSessionMotions } from "./hooks/session_motions";
 import { useSlides } from "./hooks/slides";
 import { useTapped } from "./hooks/tapped";
@@ -23,20 +25,20 @@ export function Conversation({
   circleTapped,
 }: {
   readonly conversation: ConversationShown;
-  readonly bubbleTapped: (bubble: BubbleShown["id"]) => void;
-  readonly circleTapped: ((bubble: BubbleShown["id"]) => void) | null;
+  readonly bubbleTapped: (bubble: BubbleShown["id"]) => Told;
+  readonly circleTapped: ((bubble: BubbleShown["id"]) => Told) | null;
 }) {
   const { movesPastTheTab } = useSessionMotions().tab;
   const feed = useRef<HTMLOListElement>(null);
   useWhileDrawn(movesPastTheTab, feed);
-  const justSaid = useDrawnBefore();
-  const folds = useLastDrawn(originalsShown) === originalsShown ? null : FOLDS;
+  const comes = useComingLater();
+  const folds = useTimedSince(originalsShown, (before) => (before === originalsShown ? null : FOLDS));
   useSent(() => (folds === null ? [] : standingIn(feed)), folds, null);
   return (
     <ol className="feed" ref={feed} {...markedAs("conversation")}>
       {listening === null ? null : (
         <li>
-          <VoicewellsBubble comes="rising">{listening}</VoicewellsBubble>
+          <VoicewellsBubble comes={RISING}>{listening}</VoicewellsBubble>
         </li>
       )}
       {said.map((item) =>
@@ -49,7 +51,7 @@ export function Conversation({
             key={item.bubble.id}
             bubble={item.bubble}
             opensRun={item.opensRun}
-            justSaid={justSaid}
+            comes={comes}
             bubbleTapped={bubbleTapped}
             circleTapped={circleTapped}
           />
@@ -72,15 +74,15 @@ function standingIn(feed: RefObject<HTMLElement | null>): readonly Stands[] {
 function Said({
   bubble,
   opensRun,
-  justSaid,
+  comes,
   bubbleTapped,
   circleTapped,
 }: {
   readonly bubble: BubbleShown;
   readonly opensRun: boolean;
-  readonly justSaid: boolean;
-  readonly bubbleTapped: (bubble: BubbleShown["id"]) => void;
-  readonly circleTapped: ((bubble: BubbleShown["id"]) => void) | null;
+  readonly comes: Whether;
+  readonly bubbleTapped: (bubble: BubbleShown["id"]) => Told;
+  readonly circleTapped: ((bubble: BubbleShown["id"]) => Told) | null;
 }) {
   const { id, voice, words, unfinished, original, notCaptioned } = bubble;
   const { whose, look } = drawnFor(voice);
@@ -95,13 +97,13 @@ function Said({
             {opensRun ? <VoicesCircle bubble={bubble} circleTapped={circleTapped} /> : null}
           </div>
         }
-        comes={comesAs({ justSaid })}
+        comes={comes}
         run={opensRun ? "opens" : "continues"}
         whose={whose}
         bubble={drawn}
       >
         {voice === null || !opensRun ? null : <Speaker voice={voice} />}
-        <Words says={{ words, unfinished }} original={original === null ? null : original.shown} justSaid={justSaid} />
+        <Words says={{ words, unfinished }} original={original === null ? null : original.shown} comes={comes} />
         {original === null ? null : (
           <Under open={original.shown} folds={FOLDS} foldedAway={null}>
             <Original shown={original.shown}>{original.words}</Original>
@@ -116,8 +118,6 @@ function Said({
     </li>
   );
 }
-
-const comesAs = ({ justSaid }: { readonly justSaid: boolean }) => (justSaid ? "rising" : "standing");
 
 const COMES_ONCE_OPEN = timedAfter({ waits: "--motion-original-waits", lasts: "--motion-take-over" }, "--ease-gently");
 
@@ -156,7 +156,7 @@ function VoicesCircle({
   circleTapped,
 }: {
   readonly bubble: BubbleShown;
-  readonly circleTapped: ((bubble: BubbleShown["id"]) => void) | null;
+  readonly circleTapped: ((bubble: BubbleShown["id"]) => Told) | null;
 }) {
   if (voice === null) {
     return (
@@ -177,7 +177,7 @@ function VoicesCircle({
 
 interface CircleNames {
   readonly name: string;
-  readonly tapped: () => void;
+  readonly tapped: () => Told;
 }
 
 function Circle({ names, children }: { readonly names: CircleNames | null; readonly children: ReactNode }) {
@@ -186,7 +186,7 @@ function Circle({ names, children }: { readonly names: CircleNames | null; reado
 
 function PlainCircle({ children }: { readonly children: ReactNode }) {
   const circle = useRef<HTMLSpanElement>(null);
-  useCameIn(circle, FADES_IN);
+  useCameIn(circle, FADES_IN, RISING);
   return (
     <span className="circle" ref={circle}>
       {children}
@@ -202,7 +202,7 @@ function NamingCircle({
   readonly children: ReactNode;
 }) {
   const circle = useRef<HTMLButtonElement>(null);
-  useCameIn(circle, FADES_IN);
+  useCameIn(circle, FADES_IN, RISING);
   return (
     <button type="button" className="circle" aria-label={`Name ${name}`} onClick={tapped} ref={circle}>
       {children}
@@ -215,8 +215,8 @@ const GLOWS: Arrival = { from: { opacity: 1 }, ...timed(CORRECTED_SHOWN_FOR_SECO
 function Corrected({ children }: { readonly children: ReactNode }) {
   const changed = useRef<HTMLSpanElement>(null);
   const glow = useRef<HTMLSpanElement>(null);
-  useCameIn(changed, FADES_IN);
-  useCameIn(glow, GLOWS);
+  useCameIn(changed, FADES_IN, RISING);
+  useCameIn(glow, GLOWS, RISING);
   return (
     <span className="corrected" ref={changed}>
       <span className="corrected-glow" ref={glow} aria-hidden="true" />

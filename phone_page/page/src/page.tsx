@@ -1,5 +1,5 @@
 import { createRoot } from "react-dom/client";
-import type { Happening } from "./core/happening";
+import { type Happening, type Reported, told } from "./core/happening";
 import type { PageHeld, PageStep } from "./core/held";
 import { pageShown } from "./core/joining";
 import { pageAfter, pageOpened } from "./core/whole_page";
@@ -38,6 +38,11 @@ function open(): void {
 
   const happened = (happening: Happening) => take(pageAfter(page, happening));
 
+  const reported = (happening: Reported) => {
+    happened(happening);
+    return told;
+  };
+
   function take(step: PageStep): void {
     page = step.page;
     drawAgain();
@@ -48,7 +53,7 @@ function open(): void {
 
   function drawAgain(): void {
     root.render(
-      <PageGivenTo value={{ happened, world, page, drawAgain }}>
+      <PageGivenTo value={{ happened: reported, world, page, drawAgain }}>
         <Page held={page} />
       </PageGivenTo>,
     );

@@ -3,14 +3,15 @@ import { type FillingShown, isShownFilling, startUpShown } from "../core/start_u
 import { type Arrival, useCameIn } from "../look/hooks/came_in";
 import { useChanged } from "../look/hooks/changed";
 import { useKeptUntilGone, useLastShown } from "../look/hooks/kept";
+import { type OnceThere, RISING } from "../look/hooks/looks";
 import { useSent } from "../look/hooks/sent";
 import { FOLDS, GIVES_WAY, timed, timedAfter } from "../look/motion";
 import { tokenNumber } from "../look/token_values";
 import { QuietButton } from "../parts/parts";
 import { clock } from "../world/clock";
 import { usePage } from "../world/page_given";
-import { useStepping } from "./hooks/fill_steps";
-import { useGrown } from "./hooks/grown";
+import { useInertUntilGrown } from "./hooks/grown";
+import { useShownAhead } from "./hooks/shown_ahead";
 import "./start_up.css";
 
 const FILLS = timed("--motion-fill", "--ease-steady");
@@ -18,7 +19,7 @@ const GROWS = timed("--motion-grow", "--ease-growing");
 const SAYS_ITS_OWN = timedAfter({ waits: "--motion-grown-enough", lasts: "--motion-take-over" }, "--ease-gently");
 const COMES_BESIDE_IT: Arrival = { from: { opacity: 0 }, ...SAYS_ITS_OWN };
 const fillStep = () => tokenNumber("--fill-step");
-const eachFillStep = (step: () => void) => clock.every(fillStep(), step);
+const FILL_STEPS = { seconds: fillStep, each: (step: () => void) => clock.every(fillStep(), step) } as const;
 
 export function StartUp() {
   const { page, drawAgain } = usePage();
@@ -26,18 +27,19 @@ export function StartUp() {
   return kept === null ? null : <Foot foldedAway={gone} />;
 }
 
-function Foot({ foldedAway }: { readonly foldedAway: () => void }) {
+function Foot({ foldedAway }: { readonly foldedAway: OnceThere }) {
   const { happened, page, drawAgain } = usePage();
   const surface = useRef<HTMLDivElement>(null);
   const held = useRef<HTMLDivElement>(null);
   const label = useRef<HTMLSpanElement>(null);
-  const steps = useStepping(isShownFilling(page), eachFillStep, drawAgain);
-  const now = startUpShown(page, clock.now() + (steps ? fillStep() : 0));
+  const filling = isShownFilling(page);
+  const now = useShownAhead((ahead) => startUpShown(page, clock.now() + ahead), { ...FILL_STEPS, filling }, drawAgain);
   const waits = now !== null;
   const shown = useLastShown(now);
-  const filling = useLastShown(now?.kind === "filling" ? now : null);
+  const lastFilling = useLastShown(now?.kind === "filling" ? now : null);
   const ready = shown?.kind === "ready";
-  const { hasGrown, grown } = useGrown(ready, drawAgain);
+  const join = useRef<HTMLButtonElement>(null);
+  const grown = useInertUntilGrown(join, ready);
   useChanged(label, { look: "opacity", ...SAYS_ITS_OWN, there: grown }, ready);
   useSent(() => [{ part: surface.current, line: "top", cuts: held.current }], waits ? null : FOLDS, foldedAway);
   if (shown === null) {
@@ -50,11 +52,11 @@ function Foot({ foldedAway }: { readonly foldedAway: () => void }) {
         <div className="start-up-held" ref={held}>
           {shown.micAsks === null ? null : <p className="start-up-asks">{shown.micAsks}</p>}
           <div className="start-up-join">
-            <WhileFilling filling={filling} over={ready} />
+            <WhileFilling filling={lastFilling} over={ready} />
             <button
               type="button"
               className={ready ? "join-button ready" : "join-button"}
-              inert={!(ready && hasGrown)}
+              ref={join}
               onClick={() => happened({ kind: "join_tapped", mic: true })}
             >
               <LoadingBar ready={ready} filled={filled} />
@@ -89,7 +91,7 @@ function WhileFilling({ filling, over }: { readonly filling: FillingShown | null
 function JoinWithoutMic() {
   const { happened } = usePage();
   const button = useRef<HTMLDivElement>(null);
-  useCameIn(button, COMES_BESIDE_IT);
+  useCameIn(button, COMES_BESIDE_IT, RISING);
   return (
     <div className="start-up-without" ref={button}>
       <QuietButton onClick={() => happened({ kind: "join_tapped", mic: false })}>Join without mic</QuietButton>

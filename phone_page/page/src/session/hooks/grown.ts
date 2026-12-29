@@ -1,15 +1,16 @@
-import { useRef } from "react";
+import { type RefObject, useLayoutEffect, useRef } from "react";
+import { type OnceThere, onceThere } from "../../look/hooks/looks";
 
-export function useGrown(
-  ready: boolean,
-  drawAgain: () => void,
-): { readonly hasGrown: boolean; readonly grown: () => void } {
-  const has = useRef(ready);
-  return {
-    hasGrown: has.current,
-    grown: () => {
-      has.current = ready;
-      drawAgain();
-    },
+export function useInertUntilGrown(button: RefObject<HTMLElement | null>, ready: boolean): OnceThere {
+  const hasGrown = useRef(ready);
+  const settles = () => {
+    if (button.current !== null) {
+      button.current.inert = !(ready && hasGrown.current);
+    }
   };
+  useLayoutEffect(settles);
+  return onceThere(() => {
+    hasGrown.current = ready;
+    settles();
+  });
 }

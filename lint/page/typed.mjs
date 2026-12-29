@@ -107,6 +107,11 @@ export class Page {
     });
   }
 
+  fieldIsIn(type, name, file) {
+    const [declared] = this.#checker.getPropertyOfType(type, name)?.declarations ?? [];
+    return declared?.path.endsWith(`${SRC}${file}`) === true;
+  }
+
   argumentsOf(type) {
     return type.isTypeReference() ? this.#checker.getTypeArguments(type) : [];
   }

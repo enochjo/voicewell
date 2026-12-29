@@ -96,16 +96,44 @@ function askingAgainToEnd(
   return answer === null ? [askingLater(asked, ASKED_AGAIN_AFTER_SECONDS)] : [];
 }
 
+type PanelsShown = Readonly<Record<StartOpen, boolean>>;
+
 export interface OpenShown {
   readonly panel: StartOpen | null;
+  readonly isOpen: PanelsShown;
   readonly row: AccountRow | null;
   readonly deleting: boolean;
   readonly member: AccountId | null;
 }
 
+const NONE_OPEN: PanelsShown = {
+  groups: false,
+  new_group: false,
+  members: false,
+  languages: false,
+  account: false,
+};
+
+function whichIsOpen(open: StartOpen | null): PanelsShown {
+  switch (open) {
+    case "groups":
+      return { ...NONE_OPEN, groups: true };
+    case "new_group":
+      return { ...NONE_OPEN, new_group: true };
+    case "members":
+      return { ...NONE_OPEN, members: true };
+    case "languages":
+      return { ...NONE_OPEN, languages: true };
+    case "account":
+      return { ...NONE_OPEN, account: true };
+    case null:
+      return NONE_OPEN;
+  }
+}
+
 export function openShown(page: PageHeld): OpenShown {
   const { open, row, member } = placeIn(page, "start");
-  return { panel: open, row, deleting: isDeleting(row), member: member?.row.of ?? null };
+  return { panel: open, isOpen: whichIsOpen(open), row, deleting: isDeleting(row), member: member?.row.of ?? null };
 }
 
 function isDeleting(row: AccountRow | null): boolean {

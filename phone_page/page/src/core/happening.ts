@@ -12,7 +12,15 @@ export type Connection = "text" | "audio";
 
 export type Happening = Reported | Heard | Due;
 
-export type Reports = (reported: Reported) => void;
+const TOLD: unique symbol = Symbol("only page.tsx says this");
+
+export interface Told {
+  readonly [TOLD]: "to core/";
+}
+
+export const told: Told = { [TOLD]: "to core/" };
+
+export type Reports = (reported: Reported) => Told;
 
 export type Hears = (heard: Heard | Due) => void;
 

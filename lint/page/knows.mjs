@@ -89,6 +89,7 @@ const READ_AS_DRAWN = {
     names: ["getElementById", "querySelector"],
     why: "index.html holds the place to draw in, and the styles that must load first",
   },
+  "parts/parts.tsx": { names: ["value"], why: "what somebody typed stands in the field until it is told" },
   "session/conversation.tsx": { names: ["querySelectorAll"], why: "only the messages near the screen slide" },
   "session/hooks/untouched.ts": { names: ["value"], why: "a name somebody has begun to type is left alone" },
   "session/session_parts.ts": {
@@ -240,14 +241,9 @@ function readsAsDrawn(node, page) {
   return isAsked(node, name) && isAnElement(page.typeOf(node.expression), page) ? name : null;
 }
 
-const isTold = (node, page) => {
-  const told = around(node, isCallExpression);
-  return told !== undefined && page.typeOf(bare(told.expression))?.getAliasSymbol()?.name === "Reports";
-};
-
 const isReadAsDrawn = (node, page) => {
   const name = page.isIn("core/", "wire/") ? null : readsAsDrawn(node, page);
-  return name !== null && !isListed(READ_AS_DRAWN, name, page) && !(name === "value" && isTold(node, page));
+  return name !== null && !isListed(READ_AS_DRAWN, name, page);
 };
 
 const isPlain = (type, page) =>

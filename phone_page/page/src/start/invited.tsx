@@ -10,7 +10,6 @@ export function Invited({ shown }: { readonly shown: InvitedShown }) {
   const { happened, page } = usePage();
   const { group, speaks, choosing, line, ready } = shown;
   const language = languageShown(page);
-  const joins = (how: { readonly mic: boolean }) => (ready ? () => happened({ kind: "join_tapped", ...how }) : null);
   return (
     <SentencePlace
       corner={null}
@@ -28,8 +27,12 @@ export function Invited({ shown }: { readonly shown: InvitedShown }) {
       line={line}
       button={
         <>
-          <MainButton onClick={joins({ mic: true })}>Join session</MainButton>
-          <QuietButton onClick={joins({ mic: false })}>Join without mic</QuietButton>
+          <MainButton onClick={ready ? () => happened({ kind: "join_tapped", mic: true }) : null}>
+            Join session
+          </MainButton>
+          <QuietButton onClick={ready ? () => happened({ kind: "join_tapped", mic: false }) : null}>
+            Join without mic
+          </QuietButton>
         </>
       }
     >

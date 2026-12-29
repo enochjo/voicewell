@@ -1,4 +1,5 @@
 import { Children, type ReactNode } from "react";
+import type { Told } from "../core/happening";
 import "./sentence.css";
 
 export type Holds = "made_name" | "own_words";
@@ -62,7 +63,7 @@ export function Pick({
   readonly children: string;
   readonly holds: Holds;
   readonly open: boolean;
-  readonly onClick: (() => void) | null;
+  readonly onClick: (() => Told) | null;
 }) {
   return (
     <button

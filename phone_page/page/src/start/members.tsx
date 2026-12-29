@@ -28,12 +28,12 @@ export function Members() {
     ),
     tapped: { kind: "member_tapped", account: member.account },
   });
-  const cards = [shown.filter(({ you }) => !you), shown.filter(({ you }) => you)];
+  const { others, you } = shown;
   return (
     <Rows
       open={openShown(page).member}
       folds={FOLDS}
-      cards={cards.filter(({ length }) => length > 0).map((card) => card.map(row))}
+      cards={[...(others.length === 0 ? [] : [others.map(row)]), ...(you.length === 0 ? [] : [you.map(row)])]}
     />
   );
 }

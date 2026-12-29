@@ -38,7 +38,10 @@ const remove = ({ group, account }: Member, { group_may_go } = { group_may_go: f
 const tapSeeMembers = { kind: "panel_tapped", opens: "members" } as const;
 const seen = (standing: Partial<AccountShown> = {}) =>
   pageAfter(signedInAsSam({ members, ...standing }).page, tapSeeMembers).page;
-const membersOn = (page: PageHeld) => membersShown(page) ?? [];
+const membersOn = (page: PageHeld) => {
+  const { others, you } = membersShown(page) ?? { others: [], you: [] };
+  return [...you, ...others];
+};
 const tapped = (page: PageHeld, { account }: Member) => pageAfter(page, { kind: "member_tapped", account }).page;
 const removed = (page: PageHeld, whose: Member) =>
   pageAfter(tapped(page, whose), { kind: "remove_member_tapped", member: whose });

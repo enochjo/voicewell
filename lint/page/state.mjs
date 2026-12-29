@@ -50,27 +50,25 @@ const CONTEXTS = {
 const KEPT_FOR_MOTION = {
   "look/hooks/came_in.ts useCameIn": "how a part arrives is settled as it is first drawn",
   "look/hooks/changed.ts useChanged": "a look moves from what was drawn last, or from where a finger holds it",
-  "session/hooks/drawn_before.ts useDrawnBefore": "what is there at first doesn't rise",
+  "session/hooks/coming.ts useComingLater": "what is there at first doesn't rise",
+  "session/hooks/coming.ts useComingUnless": "what stood when it was first drawn doesn't rise",
   "session/hooks/each_kept.ts useEachKeptUntilGone": "a problem put right is drawn until it has faded",
-  "session/hooks/first_drawn.ts useFirstDrawn": "words that move are written once by React, then by their motion",
   "session/hooks/following.ts useFollowing": "the page glides on from where the last frame left it",
-  "session/hooks/grown.ts useGrown": "a button that is still growing isn't tapped by mistake",
+  "session/hooks/grown.ts useInertUntilGrown": "a button that is still growing isn't tapped by mistake",
   "look/hooks/kept.ts useKeptUntilGone": "what is leaving is drawn until its motion ends",
   "look/hooks/last_drawn.ts useLastDrawn": "a motion starts from what was drawn last",
   "look/hooks/kept.ts useLastShown": "what is leaving keeps what it last said",
   "session/hooks/lifted.ts useLifted": "the Menu has its shadow while a finger or a motion holds it",
   "session/hooks/session_motions.ts useNewSessionMotions": "a session's parts move together",
-  "session/hooks/preparing_read.ts usePreparingRead": "a line stands long enough to be read",
   "session/hooks/pull.ts usePull": "a finger's pull outlasts each drawing",
   "look/hooks/sent.ts useSent": "a part sent on again starts from where its motion had brought it",
-  "session/hooks/fill_steps.ts useStepping": "the loading bar starts empty, then moves a step at a time",
+  "session/hooks/shown_ahead.ts useShownAhead": "the loading bar starts empty, then moves a step at a time",
   "session/hooks/untouched.ts useUntouched": "a field somebody has typed in is left alone",
   "session/hooks/words.ts useWords": "words are typed on from those that stand",
 };
 const DRAWS_AGAIN = new Set([
   ...["look/hooks/kept.ts useKeptUntilGone", "session/hooks/each_kept.ts useEachKeptUntilGone"],
-  ...["session/hooks/fill_steps.ts useStepping", "session/hooks/grown.ts useGrown"],
-  ...["session/hooks/lifted.ts useLifted", "session/hooks/preparing_read.ts usePreparingRead"],
+  ...["session/hooks/shown_ahead.ts useShownAhead", "session/hooks/lifted.ts useLifted"],
 ]);
 const STARTS_THE_PAGE = {
   "page.tsx": "the browser runs it to open the page",
@@ -176,6 +174,10 @@ function isHandedToItsHook(node, page) {
   return isCallExpression(call) && call.arguments.includes(node) && isDrawingAgain(bare(call.expression), page);
 }
 
+const isOfThePage = (from, page) =>
+  /(?:^|\/)page_given$/.test(from.text) ||
+  (/(?:^|\/)core\//.test(from.text) && page.text(from.parent.importClause ?? from) !== "type { Told }");
+
 export const state = [
   {
     id: "state.react",
@@ -227,10 +229,7 @@ export const state = [
     id: "state.hook",
     says: "A hook moves what is drawn and knows nothing of the page. Hand it what it needs from the view",
     finds: (node, page) =>
-      page.isAHook &&
-      isStringLiteral(node) &&
-      isImportDeclaration(node.parent) &&
-      /(?:^|\/)(?:core\/|page_given$)/.test(node.text),
+      page.isAHook && isStringLiteral(node) && isImportDeclaration(node.parent) && isOfThePage(node, page),
   },
   {
     id: "state.drawn-again",

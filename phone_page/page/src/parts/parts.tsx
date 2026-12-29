@@ -1,4 +1,5 @@
-import { type ReactNode, type Ref, useCallback, useRef } from "react";
+import { type ReactNode, type RefObject, useCallback, useRef } from "react";
+import type { Told } from "../core/happening";
 import type { PageHeld } from "../core/held";
 import { languagesShown } from "../core/languages";
 import type { GoogleButtonShown } from "../core/sign_in";
@@ -10,7 +11,7 @@ import "./parts.css";
 
 interface ButtonGiven {
   readonly children: ReactNode;
-  readonly onClick: (() => void) | null;
+  readonly onClick: (() => Told) | null;
 }
 
 function Filled({ look, children, onClick }: ButtonGiven & { readonly look: string }) {
@@ -48,12 +49,14 @@ export function GoogleButton({ shown: { clientId, stage } }: { readonly shown: G
   );
 }
 
+export const typedIn = (field: RefObject<HTMLInputElement | null>): string => field.current?.value ?? "";
+
 export function NameField({
   field,
   label,
   name,
 }: {
-  readonly field: Ref<HTMLInputElement>;
+  readonly field: RefObject<HTMLInputElement | null>;
   readonly label: string;
   readonly name: string;
 }) {
@@ -84,7 +87,7 @@ export function Choice({
   readonly children: string;
   readonly is: "chosen" | "another";
   readonly holds: Holds;
-  readonly onClick: () => void;
+  readonly onClick: () => Told;
 }) {
   return (
     <button

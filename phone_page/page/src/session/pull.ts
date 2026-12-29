@@ -60,7 +60,8 @@ export function pullsOn({ menu, tab }: MenuAndTab, pulled: () => Pulled): Pullin
       const across = event.clientX - from.clientX;
       const fast = event.type === "pointerup" && Math.abs(across) / (event.timeStamp - from.timeStamp) > FAST;
       liftedAt = event.timeStamp;
-      pulled().letGo({ out: fast ? across < 0 : isFarEnough(pulledTo) });
+      pulled().letGo();
+      pulled().tapped({ out: fast ? across < 0 : isFarEnough(pulledTo) });
     }
   };
   const clicked = (event: MouseEvent) => {
@@ -81,7 +82,7 @@ export function pullsOn({ menu, tab }: MenuAndTab, pulled: () => Pulled): Pullin
       const wasPulled = pressing !== null && pressing.pulledTo !== null;
       pressing = null;
       if (wasPulled) {
-        pulled().letGo({ out: false });
+        pulled().letGo();
       }
     },
     stop: () => heard.abort(),

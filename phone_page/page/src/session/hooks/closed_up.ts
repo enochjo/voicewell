@@ -1,12 +1,13 @@
 import { type RefObject, useLayoutEffect } from "react";
+import type { Timed } from "../../look/hooks/looks";
 
 export function useClosedUp(
   session: RefObject<HTMLElement | null>,
-  gone: boolean,
+  goes: Timed | null,
   closeUp: (session: HTMLElement) => void,
 ): void {
   useLayoutEffect(() => {
-    if (gone && session.current !== null) {
+    if (goes !== null && session.current !== null) {
       closeUp(session.current);
     }
   });
