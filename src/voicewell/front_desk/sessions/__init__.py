@@ -24,7 +24,16 @@ from voicewell.front_desk.sessions.life import (
 from voicewell.front_desk.sessions.working import Alarms, Rentals, StartSettings, Working
 from voicewell.gpus import GpuState
 from voicewell.shared.clock import Clock
-from voicewell.shared.desk_link import GuestKey, HostKey, KeptVoice, Orders, SessionNow, VoiceChange, VoiceForgotten
+from voicewell.shared.desk_link import (
+    GuestKey,
+    HostKey,
+    KeptVoice,
+    Orders,
+    PageKey,
+    SessionNow,
+    VoiceChange,
+    VoiceForgotten,
+)
 
 __all__ = [
     "FIRST_START_SECONDS",
@@ -123,6 +132,11 @@ class _CallingIn:
         return self._groups.change_voice(session.group.id, change)
 
 
+@dataclass(frozen=True)
+class _KeptCap:
+    cap: int
+
+
 class Sessions:
     def __init__(self, database: Database, groups: Groups, tabs: Tabs, *, rentals: Rentals, clock: Clock) -> None:
         self._database = database
@@ -143,7 +157,7 @@ class Sessions:
 
     def start(self, host: AccountId, group: Group, host_key: HostKey) -> YourSession | AllRoomsBusy:
         with self._database.changing():
-            known = self._kept.with_key(str(host_key))
+            known = self._kept.with_key(host_key)
             if known is not None:
                 return _yours(known, hosting=known.host_key == host_key)
             on = self._kept.on_the_way_or_live()
@@ -160,7 +174,7 @@ class Sessions:
         self._working.begin(started)
         return _yours(started, hosting=started.host_key == host_key)
 
-    def progress(self, key: str) -> OnItsWay | Ready | StartFailed | SessionOver:
+    def progress(self, key: PageKey) -> OnItsWay | Ready | StartFailed | SessionOver:
         session = self._kept.with_key(key)
         if session is None:
             return SessionOver(was_live=False)
@@ -217,8 +231,7 @@ class Sessions:
 
     @property
     def cap(self) -> int:
-        kept = self._database.read("SELECT cap FROM session_cap")
-        return kept[0]["cap"] if kept else _FIRST_CAP
+        return next((kept.cap for kept in self._database.read(_KeptCap, "SELECT cap FROM session_cap")), _FIRST_CAP)
 
     def allow_at_most(self, cap: int) -> None:
         with self._database.changing() as tables:

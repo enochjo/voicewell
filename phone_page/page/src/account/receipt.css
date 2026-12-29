@@ -26,6 +26,7 @@
   font-size: var(--text-receipt-name);
   font-weight: var(--weight-strong);
   letter-spacing: var(--receipt-letter-spacing);
+  text-transform: uppercase;
 }
 .receipt-line {
   display: flex;

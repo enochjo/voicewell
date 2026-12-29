@@ -42,8 +42,7 @@ export function eitherOf(node) {
 
 const FLAGS_APART = {
   creditsLow: "the Host's Credits run low whatever is open",
-  "conversation.caughtUp": "what was said comes to a phone however the person taps meanwhile",
-  "conversation.naming.remember": "whether to remember a voice is asked only while its card is open",
+  "conversation.caughtUp.naming.remember": "whether to remember a voice is asked only while its card is open",
   "menu.out": "the Menu keeps the row it had open while it is in, and hides nothing else that is so",
   endedHere: "how a session ended is settled as it ends, and never changes",
 };

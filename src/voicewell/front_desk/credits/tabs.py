@@ -1,14 +1,14 @@
 import math
-import sqlite3
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from decimal import ROUND_HALF_UP, Decimal
 
-from voicewell.front_desk.credits.ledger import Ledger, dollars
+from voicewell.front_desk.credits.ledger import Ledger
 from voicewell.front_desk.database import AccountId, Database, SessionNumber
 from voicewell.shared.clock import Clock
 from voicewell.shared.desk_link import HAIKU, HaikuUse
+from voicewell.shared.money import dollars, dollars_of
 from voicewell.shared.wire import read_any_version, written
 
 __all__ = ["Receipt", "SessionCost", "Tabs"]
@@ -69,6 +69,16 @@ class OpenTab:
     credits_before: int
     haiku: HaikuUse
     out_of_credits: bool
+
+
+@dataclass(frozen=True)
+class _KeptTab:
+    kept: str
+
+
+@dataclass(frozen=True)
+class _TabsHost:
+    host: AccountId
 
 
 class Tabs:
@@ -137,9 +147,9 @@ class Tabs:
                 session_cost=dollars(figures.session_cents),
                 translator=price.name,
                 input_tokens=haiku.input_tokens,
-                input_price=f"${price.input_dollars}",
+                input_price=dollars_of(price.input_dollars),
                 output_tokens=haiku.output_tokens,
-                output_price=f"${price.output_dollars}",
+                output_price=dollars_of(price.output_dollars),
                 translation_cost=dollars(figures.haiku_cents),
                 total=dollars(figures.total_cents),
                 credits_before=dollars(tab.credits_before),
@@ -158,24 +168,26 @@ class Tabs:
             tables.execute("DELETE FROM tabs WHERE session = ? AND open", (session,))
 
     def receipt(self, session: SessionNumber) -> Receipt | None:
-        closed = self._database.read("SELECT kept FROM tabs WHERE session = ? AND NOT open", session)
+        closed = self._database.read(_KeptTab, "SELECT kept FROM tabs WHERE session = ? AND NOT open", session)
         return next(iter(_as_receipts(closed)), None)
 
     def receipts(self, host: AccountId) -> tuple[Receipt, ...]:
         return _as_receipts(
-            self._database.read("SELECT kept FROM tabs WHERE host = ? AND NOT open ORDER BY session DESC", host)
+            self._database.read(
+                _KeptTab, "SELECT kept FROM tabs WHERE host = ? AND NOT open ORDER BY session DESC", host
+            )
         )
 
     def any_open(self, host: AccountId) -> bool:
-        return bool(self._database.read("SELECT 1 FROM tabs WHERE host = ? AND open", host))
+        return bool(self._database.read(_KeptTab, "SELECT kept FROM tabs WHERE host = ? AND open", host))
 
     def _host_of(self, session: SessionNumber) -> AccountId:
-        ((host,),) = self._database.read("SELECT host FROM tabs WHERE session = ?", session)
-        return AccountId(host)
+        (tab,) = self._database.read(_TabsHost, "SELECT host FROM tabs WHERE session = ?", session)
+        return tab.host
 
     def _open_tab(self, session: SessionNumber) -> OpenTab:
-        ((kept,),) = self._database.read("SELECT kept FROM tabs WHERE session = ?", session)
-        return read_any_version(kept, OpenTab)
+        (tab,) = self._database.read(_KeptTab, "SELECT kept FROM tabs WHERE session = ?", session)
+        return read_any_version(tab.kept, OpenTab)
 
 
 @dataclass(frozen=True)
@@ -204,8 +216,8 @@ class _Figures:
         return self.start_up_cents + self.session_cents + self.haiku_cents
 
 
-def _as_receipts(rows: Sequence[sqlite3.Row]) -> tuple[Receipt, ...]:
-    return tuple(read_any_version(kept, Receipt) for (kept,) in rows)
+def _as_receipts(tabs: Sequence[_KeptTab]) -> tuple[Receipt, ...]:
+    return tuple(read_any_version(tab.kept, Receipt) for tab in tabs)
 
 
 def _most(so_far: HaikuUse, *, heard: HaikuUse | None) -> HaikuUse:

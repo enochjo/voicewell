@@ -1,5 +1,4 @@
 import secrets
-import sqlite3
 from dataclasses import dataclass, replace
 from datetime import datetime
 from typing import Literal
@@ -22,7 +21,7 @@ from voicewell.front_desk.sessions.life import (
 )
 from voicewell.gpus import SESSIONS, Card
 from voicewell.shared.clock import Clock
-from voicewell.shared.desk_link import GuestKey, HostKey
+from voicewell.shared.desk_link import GuestKey, HostKey, PageKey
 from voicewell.shared.wire import written
 
 _LOG_KEPT = 100_000
@@ -49,6 +48,31 @@ class StartLog:
     logged: str
 
 
+@dataclass(frozen=True)
+class _Row:
+    number: SessionNumber
+    name: str
+    secret: str
+    host_key: HostKey
+    guest_key: GuestKey
+    host: AccountId
+    group_id: GroupId
+    group_name: str
+    started_at: datetime
+    stage: str
+
+
+@dataclass(frozen=True)
+class _UsualStart:
+    seconds: float | None
+
+
+@dataclass(frozen=True)
+class _KeptLog:
+    session: SessionNumber
+    log: str
+
+
 class KeptSessions:
     def __init__(self, database: Database, tabs: Tabs, clock: Clock) -> None:
         self._database = database
@@ -72,7 +96,7 @@ class KeptSessions:
                     SESSIONS + secrets.token_hex(8),
                     secrets.token_hex(32),
                     host_key,
-                    secrets.token_urlsafe(24),
+                    GuestKey(secrets.token_urlsafe(24)),
                     host,
                     group.id,
                     group.name,
@@ -108,10 +132,10 @@ class KeptSessions:
         return self._tabs.too_dear(number, card.dollars_per_hour)
 
     def numbered(self, number: SessionNumber) -> Session:
-        (row,) = self._database.read("SELECT * FROM sessions WHERE number = ?", number)
+        (row,) = self._database.read(_Row, "SELECT * FROM sessions WHERE number = ?", number)
         return _read(row)
 
-    def with_key(self, key: str) -> Session | None:
+    def with_key(self, key: PageKey) -> Session | None:
         return self._first("SELECT * FROM sessions WHERE ? IN (host_key, guest_key) ORDER BY number", key)
 
     def with_host_key(self, host_key: HostKey) -> Session | None:
@@ -132,18 +156,19 @@ class KeptSessions:
         return self._every("SELECT * FROM sessions WHERE stage ->> 'kind' != 'gone' ORDER BY number")
 
     def _first(self, query: str, *values: str) -> Session | None:
-        return next((_read(row) for row in self._database.read(query, *values)), None)
+        return next((_read(row) for row in self._database.read(_Row, query, *values)), None)
 
     def _every(self, query: str) -> list[Session]:
-        return [_read(row) for row in self._database.read(query)]
+        return [_read(row) for row in self._database.read(_Row, query)]
 
     def usual_start_seconds(self) -> int:
-        ((average,),) = self._database.read(
-            "SELECT AVG(unixepoch(ready_at) - unixepoch(started_at)) FROM (SELECT started_at, "
+        (usual,) = self._database.read(
+            _UsualStart,
+            "SELECT AVG(unixepoch(ready_at) - unixepoch(started_at)) AS seconds FROM (SELECT started_at, "
             "stage ->> '$.cost.ready_at' AS ready_at FROM sessions WHERE ready_at IS NOT NULL ORDER BY number DESC LIMIT ?)",
             _RECENT_STARTS,
         )
-        return FIRST_START_SECONDS if average is None else round(average)
+        return FIRST_START_SECONDS if usual.seconds is None else round(usual.seconds)
 
     def keep_start_log(self, number: SessionNumber, log: str) -> None:
         with self._database.changing() as tables:
@@ -151,21 +176,21 @@ class KeptSessions:
 
     def start_log(self, number: SessionNumber | Literal["newest"]) -> StartLog | None:
         if number == "newest":
-            kept = self._database.read("SELECT session, log FROM start_logs ORDER BY session DESC LIMIT 1")
+            kept = self._database.read(_KeptLog, "SELECT session, log FROM start_logs ORDER BY session DESC LIMIT 1")
         else:
-            kept = self._database.read("SELECT session, log FROM start_logs WHERE session = ?", number)
-        return StartLog(self.numbered(kept[0]["session"]), kept[0]["log"]) if kept else None
+            kept = self._database.read(_KeptLog, "SELECT session, log FROM start_logs WHERE session = ?", number)
+        return next((StartLog(self.numbered(each.session), each.log) for each in kept), None)
 
 
-def _read(row: sqlite3.Row) -> Session:
+def _read(row: _Row) -> Session:
     return Session(
-        row["number"],
-        row["name"],
-        row["secret"],
-        row["host_key"],
-        row["guest_key"],
-        row["host"],
-        Group(GroupId(row["group_id"]), row["group_name"]),
-        datetime.fromisoformat(row["started_at"]),
-        stage_saved(row["stage"]),
+        row.number,
+        row.name,
+        row.secret,
+        row.host_key,
+        row.guest_key,
+        row.host,
+        Group(row.group_id, row.group_name),
+        row.started_at,
+        stage_saved(row.stage),
     )

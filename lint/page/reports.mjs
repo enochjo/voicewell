@@ -198,8 +198,23 @@ function isSettledBefore(name, page) {
   return isAtTheTop(declared) || isPlain(declared.initializer, page);
 }
 
+const isNothing = (node) => bare(node).kind === SyntaxKind.NullKeyword;
+
+const isThereOrNot = (value) =>
+  isConditionalExpression(value)
+    ? isNothing(value.whenTrue) || isNothing(value.whenFalse)
+    : isBinaryExpression(value) &&
+      value.operatorToken.kind === SyntaxKind.QuestionQuestionToken &&
+      isNothing(value.right);
+
+const partsPicked = (value) =>
+  isConditionalExpression(value) ? [value.whenTrue, value.whenFalse] : [value.left, value.right];
+
 function isPlain(node, page) {
   const value = bare(node);
+  if (isThereOrNot(value)) {
+    return partsPicked(value).every((each) => isPlain(each, page));
+  }
   if (isWords(value)) {
     return true;
   }
@@ -231,7 +246,7 @@ const isReportedWord = (type, page) =>
 const isPicked = (node) => isConditionalExpression(node) || isJoined(node);
 
 function isPickedToTell(node, page) {
-  const parts = isConditionalExpression(node) ? [node.whenTrue, node.whenFalse] : [node.left, node.right];
+  const parts = partsPicked(node);
   return (
     isReportedWord(page.meantBy(node), page) ||
     parts.every((each) => isHappening(page.typeOf(each), page) || isTeller(page.typeOf(each), page))

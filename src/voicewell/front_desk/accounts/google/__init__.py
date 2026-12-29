@@ -1,7 +1,7 @@
 from dataclasses import dataclass
 from typing import Protocol
 
-__all__ = ["GoogleAccount", "GoogleSignIn"]
+__all__ = ["GoogleAccount", "GoogleSignIn", "NotFromGoogle"]
 
 
 @dataclass(frozen=True)
@@ -11,8 +11,13 @@ class GoogleAccount:
     email: str
 
 
+@dataclass(frozen=True)
+class NotFromGoogle:
+    pass
+
+
 class GoogleSignIn(Protocol):
     @property
     def client_id(self) -> str: ...
 
-    async def account(self, id_token: str) -> GoogleAccount | None: ...
+    async def account(self, id_token: str) -> GoogleAccount | NotFromGoogle: ...

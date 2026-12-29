@@ -21,6 +21,19 @@ _HANDLES = re.compile(
 )
 
 
+def asks_over_and_over(python: Mapping[PurePath, str]) -> Iterator[str]:
+    for path, body in python.items():
+        for node in ast.walk(ast.parse(body)) if not stands_in(path) else ():
+            match node:
+                case ast.While(body=[ast.Expr(value=ast.Await(value=ast.Call(func=ast.Attribute(attr="sleep"))))]):
+                    yield (
+                        f"{path}:{node.lineno}: waiting: This asks {ast.unparse(node.test)} over and over. Wait for what "
+                        "changes it, as first_done() of shared/tasks.py does"
+                    )
+                case _:
+                    pass
+
+
 def decides_and_waits(python: Mapping[PurePath, str]) -> Iterator[str]:
     for path, body in python.items():
         for keeper in ast.walk(ast.parse(body)) if _decides(path) else ():
@@ -29,8 +42,9 @@ def decides_and_waits(python: Mapping[PurePath, str]) -> Iterator[str]:
             ):
                 for fact, line in changing(keeper).items():
                     yield (
-                        f"{path}:{line}: waiting: {keeper.name} waits, and changes {fact} meanwhile. Keep {fact} in a class "
-                        "that never waits, which is told what happened and hands back what to ask"
+                        f"{path}:{line}: waiting: {keeper.name} waits, and changes {fact} meanwhile, when another may be "
+                        f"halfway through using it. Do without {fact}, or move all that reads and changes it to a class with "
+                        "no async method, which is told what happened and gives back what to do"
                     )
 
 

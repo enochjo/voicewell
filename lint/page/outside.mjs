@@ -1,132 +1,89 @@
-import { SyntaxKind } from "typescript/unstable/ast";
 import {
-  isBinaryExpression,
+  isBindingElement,
+  isCallExpression,
   isFunctionDeclaration,
   isIdentifier,
+  isNewExpression,
   isPropertyAccessExpression,
-  isPropertySignatureDeclaration,
-  isSwitchStatement,
-  isTypeAliasDeclaration,
 } from "typescript/unstable/ast/is";
 import { TypeFlags } from "typescript/unstable/sync";
-import { around, isFunction, isInAType, isMember, memberOf, ofItsOwn } from "./reading.mjs";
+import { isChanged, isInAType, namedAround } from "./reading.mjs";
 
-const ASKED_OF_THE_BROWSER = {
-  Document: ["addEventListener", "createElement", "documentElement", "head", "removeEventListener"],
-  Navigator: ["clipboard", "languages", "mediaDevices", "share"],
-  Window: ["addEventListener", "close", "history", "location", "open", "removeEventListener", "scrollBy", "scrollY"],
+const READS_INTO_A_TYPE = {
+  "core/invitation.ts invitedBy": "the Invite link the page was opened with holds the Guests' key",
+  "core/kept.ts readKept": "what the phone keeps is text that an older page may have written",
+  "wire/read.ts read": "every answer and message becomes a record here, each field checked",
+  "world/world.ts kept": "the phone's store is asked here, and core/kept.ts reads what it gives",
 };
-const LETS_GO_WHILE_IT_OPENS = {
-  "world/phone_connections.ts": "the mic may be let go of while the phone still asks whether it may be used",
+const HANDS_ON_TEXT = {
+  "core/invitation.ts linkWith": "it writes the Guests' key onto the page's own address, for people to share",
+  "core/effect.ts connectionAddress": "it adds a path to the address that the Front desk gave for a session",
+  "world/phone_connections.ts heardWith": "it takes sound from the mic's worklet, and nothing else",
+  "world/phone_connections.ts phoneConnections": "what a session sends goes to core/ as it came, to be read there",
+  "world/world.ts askFrontDesk": "what the Front desk answers goes to core/ as it came, to be read there",
+  "world/world.ts carryingOut": "it takes the Guests' key out of the address on show, and leaves the path",
+  "world/world.ts worldOf": "the address, the languages and the time zone go to core/, which reads them",
 };
-const KEEPS_ON_THE_PHONE = new Set(["caches", "cookieStore", "indexedDB", "localStorage", "sessionStorage"]);
-const KEEPS_WHAT_CORE_SAYS = {
-  "world/world.ts keep": "it writes down what core/ gives to be kept",
-  "world/world.ts kept": "it reads that back as the page opens, for core/ to settle by",
-};
-const PICKS = new Set([
-  ...[SyntaxKind.IfStatement, SyntaxKind.ConditionalExpression, SyntaxKind.SwitchStatement],
-  ...[SyntaxKind.ForStatement, SyntaxKind.ForOfStatement, SyntaxKind.WhileStatement, SyntaxKind.TryStatement],
-]);
-const JOINS = new Set([SyntaxKind.AmpersandAmpersandToken, SyntaxKind.BarBarToken, SyntaxKind.QuestionQuestionToken]);
-const PLAIN =
-  TypeFlags.StringLike | TypeFlags.NumberLike | TypeFlags.BooleanLike | TypeFlags.Null | TypeFlags.Undefined;
-const SOUND = "Float32Array";
+const PLAIN = TypeFlags.String | TypeFlags.Any | TypeFlags.Unknown;
+const ADDRESSES = new Set(["URL", "URLSearchParams"]);
 
-const isOfAnEffect = (node, page) => {
-  const asked = isSwitchStatement(node) && isMember(node.expression) ? node.expression : null;
-  return (
-    asked !== null &&
-    memberOf(asked) === "kind" &&
-    page.partsOf(page.typeOf(asked.expression)).some((part) => page.fieldIsIn(part, "kind", "core/effect.ts"))
-  );
-};
+const isOfTheBrowser = (field) => /\/lib\.dom\b/.test(field?.declarations[0]?.path ?? "");
 
-function picks(node, page) {
-  const isAPick = PICKS.has(node.kind) || (isBinaryExpression(node) && JOINS.has(node.operatorToken.kind));
-  if (!(isAPick && page.isIn("world/"))) {
+const isParsed = (node, page) =>
+  isIdentifier(node) &&
+  node.text === "JSON" &&
+  page.isGlobal(node) &&
+  !(isPropertyAccessExpression(node.parent) && node.parent.name.text === "stringify");
+
+const isPlain = (type, flags, page) =>
+  type !== undefined &&
+  page.partsOf(type).some((part) => [part, ...page.argumentsOf(part)].some((each) => (each.flags & flags) !== 0));
+
+function fieldRead(node, page) {
+  if (isPropertyAccessExpression(node)) {
+    return page.symbolOf(node.name);
+  }
+  const isBound = isIdentifier(node) && isBindingElement(node.parent) && node.parent.name === node;
+  return isBound ? page.fieldIn(page.typeOf(node.parent.parent), (node.parent.propertyName ?? node).text) : undefined;
+}
+
+const isCalled = (node) => isCallExpression(node.parent) && node.parent.expression === node;
+
+const isAFailures = (node, page) =>
+  isPropertyAccessExpression(node) &&
+  page.partsOf(page.typeOf(node.expression)).some((part) => part.getSymbol()?.name === "DOMException");
+
+const isFromOutside = (node, page) => {
+  if (isNewExpression(node)) {
+    return ADDRESSES.has(node.expression.text);
+  }
+  if (isParsed(node, page)) {
+    return true;
+  }
+  if (!isOfTheBrowser(fieldRead(node, page)) || isChanged(node) || isAFailures(node, page)) {
     return false;
   }
-  const does = around(node, isFunction);
-  const settles = does === undefined ? undefined : [...ofItsOwn(does)].find((each) => isOfAnEffect(each, page));
-  return settles !== undefined && settles !== node;
-}
+  const flags = page.isIn("core/", "world/", "wire/") ? PLAIN : TypeFlags.Any | TypeFlags.Unknown;
+  return isPlain(page.typeOf(isCalled(node) ? node.parent : node), flags, page);
+};
 
-const isAskedForMore = (node, page) =>
-  isPropertyAccessExpression(node) &&
-  !isInAType(node) &&
-  page.isIn("world/") &&
-  page
-    .partsOf(page.typeOf(node.expression))
-    .flatMap((part) => (part.isIntersectionType() ? part.getTypes() : [part]))
-    .some((part) => {
-      const asked = ASKED_OF_THE_BROWSER[part.getSymbol()?.name];
-      return asked !== undefined && !asked.includes(node.name.text);
-    });
+const isNamedReader = (node, page) =>
+  Object.hasOwn(READS_INTO_A_TYPE, namedAround(node, page)) || Object.hasOwn(HANDS_ON_TEXT, namedAround(node, page));
 
-const isNamedOnly = ({ parent }, node) => isMember(parent) && parent.expression !== node;
-
-const isKeptOnThePhone = (node, page) =>
-  isIdentifier(node) &&
-  page.isIn("world/") &&
-  KEEPS_ON_THE_PHONE.has(node.text) &&
-  page.isGlobal(node) &&
-  !(isNamedOnly(node, node) || isInAType(node)) &&
-  !Object.hasOwn(KEEPS_WHAT_CORE_SAYS, `${page.path} ${around(node, isFunctionDeclaration)?.name?.text}`);
-
-const isASignalKept = (node, page) =>
-  isMember(node) &&
-  /^(?:aborted|reason|throwIfAborted)$/.test(memberOf(node) ?? "") &&
-  page.partsOf(page.typeOf(node.expression)).some((part) => part.getSymbol()?.name === "AbortSignal") &&
-  !Object.hasOwn(LETS_GO_WHILE_IT_OPENS, page.path);
-
-function isAFact(type, page, seen = new Set()) {
-  return page.partsOf(type).every((part) => {
-    if ((part.flags & PLAIN) !== 0 || page.isNamed(part) || seen.has(part.id) || part.getSymbol()?.name === SOUND) {
-      return true;
-    }
-    const known = new Set([...seen, part.id]);
-    if (page.isAList(part)) {
-      return page.argumentsOf(part).every((each) => isAFact(each, page, known));
-    }
-    return (
-      (part.isIntersectionType() || (part.isObjectType() && page.isOurs(part))) &&
-      page.answersOf(part).length === 0 &&
-      page.fieldsOf(part).every(([, each]) => isAFact(each, page, known))
-    );
-  });
-}
-
-const carriesMore = (node, page) =>
-  page.path === "core/happening.ts" &&
-  (isPropertySignatureDeclaration(node) || (isTypeAliasDeclaration(node) && node.name.text === "Happening")) &&
-  node.name.text !== undefined &&
-  !isAFact(page.typeOf(node.name), page);
+const readsAsPlain = (node, page) =>
+  isFunctionDeclaration(node) &&
+  Object.hasOwn(READS_INTO_A_TYPE, namedAround(node, page)) &&
+  isPlain(page.answerOf(node), PLAIN, page);
 
 export const outside = [
   {
-    id: "world.keeps",
-    says: "What the phone keeps, core/ gives with a keep effect and reads back as the page opens, in core/kept.ts. Add this to Kept there",
-    finds: (node, page) => isKeptOnThePhone(node, page),
+    id: "outside.read",
+    says: "This takes text from outside, which may hold anything. Read it where the rest is read, in the functions READS_INTO_A_TYPE of lint/page/outside.mjs names, and hand on what they give",
+    finds: (node, page) => !isInAType(node) && isFromOutside(node, page) && !isNamedReader(node, page),
   },
   {
-    id: "world.chooses",
-    says: "world/ carries out each effect just as core/ gave it. If it matters whether it should, tell core/ what the phone knows by a happening, and let core/ give another effect or none",
-    finds: (node, page) => picks(node, page),
-  },
-  {
-    id: "world.asks",
-    says: "world/ hears of this only to act on it, and core/ never learns. Listen for the change, tell core/ by a happening, and let core/ settle what follows. If an effect can't be carried out without it, name it in ASKED_OF_THE_BROWSER of lint/page/outside.mjs",
-    finds: (node, page) => isAskedForMore(node, page),
-  },
-  {
-    id: "state.signal",
-    says: "A signal asked whether it was given remembers what happened, where core/ can't see it. Keep that in core/. If a wait can be called off halfway, name the file in LETS_GO_WHILE_IT_OPENS of lint/page/outside.mjs, with why",
-    finds: (node, page) => isASignalKept(node, page),
-  },
-  {
-    id: "happenings.facts",
-    says: "A happening is a plain fact, so that it could be written down and told again. Work out what this gives before it is told, and hand that in",
-    finds: (node, page) => carriesMore(node, page),
+    id: "outside.unread",
+    says: "This reads what comes from outside, and gives it on as any text. Check it against its type with wire/read.ts, and give that type",
+    finds: (node, page) => readsAsPlain(node, page),
   },
 ];

@@ -13,6 +13,7 @@ from typing import Concatenate, Protocol, override
 
 import httpx2
 
+from voicewell.front_desk.accounts import SignInMark
 from voicewell.front_desk.accounts.google import GoogleAccount
 from voicewell.front_desk.credits.stripe.fake import StripesCall
 from voicewell.front_desk.faked import FakedVoicewell, Line
@@ -32,6 +33,7 @@ from voicewell.shared.desk_link import (
     HaikuUse,
     HostKey,
     Orders,
+    PageKey,
     SessionOrder,
     VoiceId,
     keep_calling_in,
@@ -39,7 +41,7 @@ from voicewell.shared.desk_link import (
 )
 from voicewell.shared.desk_link.adapter import FrontDeskOverTheWeb
 from voicewell.shared.settings import read_settings
-from voicewell.shared.wire import read_exactly, written
+from voicewell.shared.wire import Unreadable, read_exactly, written
 
 A5000 = Card("NVIDIA RTX A5000", Decimal("0.60"), 24, "NVIDIA")
 
@@ -102,14 +104,14 @@ class Voicewell(FakedVoicewell):
 class Page:
     def __init__(self, voicewell: Voicewell) -> None:
         self._voicewell = voicewell
-        self.sign_in = ""
+        self.sign_in = SignInMark("")
         self.group = Group(GroupId(0), "")
 
     async def ask[Asked: Record, Answer: Record](self, ask: Ask[Asked, Answer], asked: Asked) -> Answer:
         answer = await self._answered(ask.path, asked)
         assert answer.status_code == httpx2.codes.OK, f"{asked} was refused"
         read = read_exactly(answer.text, ask.answers)
-        assert read is not None, f"{asked} was answered {answer.text}"
+        assert not isinstance(read, Unreadable), f"{asked} was answered {answer.text}"
         return read
 
     async def is_refused[Asked: Record, Answer: Record](self, ask: Ask[Asked, Answer], asked: Asked) -> bool:
@@ -133,8 +135,8 @@ class Page:
         assert isinstance(started, YourSession)
         return started
 
-    async def follows(self, key: HostKey | GuestKey) -> OnItsWay | Ready | StartFailed | SessionOver:
-        return await self.ask(asks.FOLLOW_START, asks.FollowStart(str(key)))
+    async def follows(self, key: PageKey) -> OnItsWay | Ready | StartFailed | SessionOver:
+        return await self.ask(asks.FOLLOW_START, asks.FollowStart(key))
 
     async def ends(self, key: HostKey) -> None:
         await self.ask(asks.END_OR_CANCEL, asks.EndOrCancel(key))

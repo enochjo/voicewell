@@ -1,5 +1,5 @@
 import type { OnItsWay, PageKey, SessionOver, StartFailed, StartStage } from "../wire/front_desk_asks";
-import type { LetIn } from "../wire/session_messages";
+import type { Language, LetIn } from "../wire/session_messages";
 import type { Effect } from "./effect";
 import { ENDED_LINE } from "./ending";
 import {
@@ -7,7 +7,7 @@ import {
   type AskEffect,
   asking,
   askingLater,
-  hostKeyIn,
+  hostKeyMade,
   hostsKey,
   SILENT_AFTER_SECONDS,
   STILL_UNREACHED,
@@ -36,13 +36,13 @@ import {
   startingUp,
 } from "./place";
 import { askingToEnd, cancelling } from "./start";
-import { cancellable, paceAtFirst, paceTold, startWaitedOn } from "./start_up";
+import { cancellable, isHosts, paceAtFirst, paceTold, startWaitedOn } from "./start_up";
 import { type Handlers, mayComeLate, mayComeLateAndStill, onlyHappensAt, type PlaceAnswers } from "./step";
 
 export const joiningHandlers: Handlers<JoiningHappening> = {
   start_tapped: onlyHappensAt({
     start: (place, { key: made, at }, signIn) => {
-      const key = hostKeyIn(made);
+      const key = hostKeyMade(made);
       const { group, sign_in } = standing(signIn, "signed_in");
       if (group === null) {
         throw new Error("The person tapped Start session with no Group to start it for");
@@ -65,7 +65,7 @@ export const joiningHandlers: Handlers<JoiningHappening> = {
       assertInvited(place);
       return changes(place, { speaks: chosen(place.speaks), invited: null }, []);
     },
-    in_session: joined,
+    in_session: (place, { mic }) => joined(place, { mic }),
   }),
   invited_languages_tapped: onlyHappensAt({
     starting_up: (place) => changes(place, { invited: choosingOrNot(place) }, []),
@@ -126,8 +126,8 @@ const ALL_ROOMS_BUSY = "Every computer is busy. Try again in a few minutes.";
 const NOT_A_MEMBER = "You're no longer a Member of that Group. Start with another.";
 
 interface OpenedWith extends Pick<Kept, "key"> {
-  readonly address: string;
-  readonly speaks: string | null;
+  readonly address: URL;
+  readonly speaks: Language | null;
 }
 
 export function opened({ address, speaks, key }: OpenedWith): Beginning<Place> {
@@ -144,7 +144,7 @@ function cancelled(place: PlaceOf<"starting_up" | "joining">): StepTo<PlaceOf<"s
   if (!cancellable(place)) {
     throw new Error("The person tapped Cancel on a start they don't host");
   }
-  return cancelling(place, hostsKey(place.key));
+  return cancelling(place, hostsKey({ key: place.key, hosting: isHosts(place.session) }));
 }
 
 const waitingFor = (key: PageKey, after: number): readonly Effect[] => [
@@ -212,6 +212,8 @@ export const joiningTold: Handlers<LetIn> = {
 function afterClosed(place: PlaceOf<"joining" | "in_session">): StepTo<PlaceOf<"starting_up">> {
   return startingAgain(place, waitingFor(place.key, ASKED_AGAIN_AFTER_SECONDS));
 }
+
+export const JOINS_SHOWN = { withMic: "Join session", withoutMic: "Join without mic" } as const;
 
 export interface InvitedShown {
   readonly group: string;

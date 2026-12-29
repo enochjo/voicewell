@@ -1,8 +1,15 @@
-import json
+from dataclasses import dataclass
 
-from voicewell.front_desk.accounts.google import GoogleAccount
+from voicewell.front_desk.accounts.google import GoogleAccount, NotFromGoogle
+from voicewell.shared.wire import read_answer, written
 
 _SIGNED = "signed by the fake Google:"
+
+
+@dataclass(frozen=True)
+class _Signed:
+    client_id: str
+    account: GoogleAccount
 
 
 class FakeGoogleSignIn:
@@ -10,10 +17,10 @@ class FakeGoogleSignIn:
         self.client_id = client_id
 
     def signed(self, account: GoogleAccount) -> str:
-        return _SIGNED + json.dumps([self.client_id, account.id, account.name, account.email])
+        return _SIGNED + written(_Signed(self.client_id, account))
 
-    async def account(self, id_token: str) -> GoogleAccount | None:
+    async def account(self, id_token: str) -> GoogleAccount | NotFromGoogle:
         if not id_token.startswith(_SIGNED):
-            return None
-        client_id, google_id, name, email = json.loads(id_token.removeprefix(_SIGNED))
-        return GoogleAccount(google_id, name, email) if client_id == self.client_id else None
+            return NotFromGoogle()
+        signed = read_answer(id_token.removeprefix(_SIGNED), _Signed)
+        return signed.account if signed.client_id == self.client_id else NotFromGoogle()

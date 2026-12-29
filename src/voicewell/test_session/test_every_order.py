@@ -425,7 +425,7 @@ class WhatIsOwed:
         self._check(moment)
 
     def sees_all_go_well(self, moment: Moment) -> None:
-        assert not moment.asked, "the session still asks, though all it asked is answered"
+        assert len(moment.asked) == 0, "the session still asks, though all it asked is answered"
         assert moment.names_kept is not None, "a voice is never saved"
         self._names.check_that_all_are_kept(moment.names_kept)
 

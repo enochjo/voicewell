@@ -8,7 +8,7 @@ from mypy.types import Instance, LiteralType, NoneType, TupleType, Type
 from lint.breach import Breach
 from lint.rules import stands_in
 from lint.typed import TypedFile, is_yes_or_no, values_in
-from lint.unions import Classes, fields_of, is_a_record
+from lint.unions import Classes, fields_of, is_a_record, is_as_a_supplier_says_it
 from lint.waiting import changing
 
 _SEVERAL = 2
@@ -49,7 +49,8 @@ def _several_in_one(file: TypedFile, line: int, made: TypeInfo) -> Iterator[Brea
             "a record that holds only what it has"
         )
         yield Breach("states", file.path, line, made.fullname, says)
-    kinds = [name for name, kind in held.items() if _is_one_of_some_words(name, kind)]
+    words = {} if is_as_a_supplier_says_it(made) else held
+    kinds = [name for name, kind in words.items() if _is_one_of_some_words(name, kind)]
     may_be_missing = [name for name, kind in held.items() if _may_be_missing(kind) and name not in kinds]
     if kinds and may_be_missing:
         says = (

@@ -3,6 +3,7 @@ import errno
 import socket
 from collections.abc import AsyncGenerator, Sequence
 from contextlib import asynccontextmanager
+from dataclasses import dataclass
 
 import uvicorn
 from starlette.types import ASGIApp
@@ -15,7 +16,8 @@ type Listening = Sequence[socket.socket]
 def listens(port: int) -> Listening:
     try:
         first = socket.create_server(("127.0.0.1", port))
-        return [first, *_listens_on_ipv6(port_of([first]))]
+        beside = _listens_on_ipv6(port_of([first]))
+        return [first] if isinstance(beside, _NoIpv6) else [first, beside]
     except OSError as error:
         if error.errno != errno.EADDRINUSE:
             raise
@@ -24,13 +26,18 @@ def listens(port: int) -> Listening:
         ) from None
 
 
-def _listens_on_ipv6(port: int) -> Listening:
+@dataclass(frozen=True)
+class _NoIpv6:
+    pass
+
+
+def _listens_on_ipv6(port: int) -> socket.socket | _NoIpv6:
     try:
-        return [socket.create_server(("::1", port), family=socket.AF_INET6)]
+        return socket.create_server(("::1", port), family=socket.AF_INET6)
     except OSError as error:
         if error.errno not in {errno.EAFNOSUPPORT, errno.EADDRNOTAVAIL}:
             raise
-        return []
+        return _NoIpv6()
 
 
 def port_of(listening: Listening) -> int:

@@ -1,7 +1,7 @@
 @import "../look/tokens.css";
 
 .sentence:has(> .invited-to) {
-  min-height: calc(3 * var(--sentence-line));
+  min-height: var(--invited-least);
   font-size: var(--text-invitation);
 }
 .sentence > .invited-to {

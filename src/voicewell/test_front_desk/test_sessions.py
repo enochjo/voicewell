@@ -13,6 +13,7 @@ from voicewell.shared.desk_link import (
     SessionNow,
 )
 from voicewell.shared.desk_link.adapter import FrontDeskOverTheWeb
+from voicewell.shared.tasks import Failed
 from voicewell.test_front_desk.evening import (
     ANN,
     BOB,
@@ -275,8 +276,8 @@ async def test_a_groups_voices_reach_its_own_sessions_alone_and_are_kept_until_t
     ours.last_voice = ANN
     ours.ends()
     await v.until(5)
-    assert await ours.front_desk.voices() is None
-    assert await ours.front_desk.keep_voice(replace(BOB, name="Rob")) is None
+    assert await ours.front_desk.voices() == Failed()
+    assert await ours.front_desk.keep_voice(replace(BOB, name="Rob")) == Failed()
     third = a_key("third")
     await enoch.starts(third)
     await v.until(7)
@@ -293,13 +294,13 @@ async def test_the_newest_change_to_a_voice_stands_whoever_made_it(v: Voicewell)
     session = v.sessions[0].front_desk
     await session.keep_voice(ANN)
     v.sessions[0].line.answers_to_lose = 1
-    assert await session.keep_voice(BOB) is None
+    assert await session.keep_voice(BOB) == Failed()
     elsewhere = FrontDeskOverTheWeb(v.sessions[0].order, lambda: Line(v))
     await elsewhere.voices()
     assert await session.keep_voice(BOB) == BOB
 
     v.sessions[0].line.answers_to_lose = 1
-    assert await session.keep_voice(replace(ANN, name="Anna")) is None
+    assert await session.keep_voice(replace(ANN, name="Anna")) == Failed()
     assert await session.keep_voice(replace(ANN, name="Annie")) == replace(ANN, name="Annie")
     assert await elsewhere.forget_voice(ANN.id) == replace(ANN, name="Annie")
     rob = replace(BOB, name="Rob")

@@ -41,9 +41,14 @@ def _test(body: str) -> str:
         _test("try:\n        pass\n    except ValueError:\n        assert True"),
         _test("assert found == 'your Credits: Your Credits have run out.'"),
         _test("assert 'Credits have run out' in found"),
-        _test("assert found == cents * 2"),
         _test("time.sleep(1)\n    assert found"),
         "import asyncio as a\nasync def test_it_pays_each_bill_once():\n    await a.sleep(1)\n    assert True",
+        _test("assert found == 1\n    for each in found:\n        assert each.paid"),
+        _test("assert found == 1\n    if found:\n        assert found.paid"),
+        _test("assert not [each for each in found if each.owed]"),
+        _test("assert [each for each in found if each.owed] == []"),
+        _test("assert {each.name for each in found} <= {'ann', 'bo'}"),
+        "import threading\nasync def test_it_pays_each_bill_once(found):\n    assert found == 1",
         "from time import sleep\ndef test_it_pays_each_bill_once():\n    assert True",
         "clock = SystemClock()\nasync def test_it_pays_each_bill_once():\n    await clock.sleep(1)\n    assert True",
         "def test_it_works():\n    assert True",
@@ -63,6 +68,8 @@ def test_a_hollow_python_test_is_refused(body: str) -> None:
         _test("assert [each.paid for each in found] == [True]"),
         _test("assert any(each.paid for each in found)"),
         _test("for each in (1, 2):\n        assert each"),
+        _test("assert len(found) > 0\n    assert [each for each in found if each.owed] == []"),
+        _test("assert [each.name for each in found] == ['ann']\n    for each in found:\n        assert each.paid"),
         _test("names = ('ann', 'bo')\n    for name in [each.title() for each in names]:\n        assert name"),
         _test("with pytest.raises(ValueError):\n        found()"),
         _test("assert 'run out' in found"),
@@ -84,6 +91,8 @@ def test_a_python_test_that_surely_checks_is_let_be(body: str) -> None:
         (["claims"], 'test("a Host is told why", () => { expect(says).toBe("Credits have run"); });'),
         ([], 'test("a Host is told why", () => { expect(says).toBe("Credits run out"); });'),
         ([], 'test("a Host is told why", () => { expect(says).toBe(something); });'),
+        (["claims"], 'test("a Host is told why", () => { expect(says).toMatch(/Credits have\\. run/); });'),
+        ([], 'test("a Host is told why", () => { expect(says).toMatch(/\\$\\d+ of Credits/); });'),
     ],
 )
 def test_a_hollow_page_test_is_refused(rules: Sequence[str], body: str) -> None:
@@ -98,6 +107,9 @@ def test_a_hollow_page_test_is_refused(rules: Sequence[str], body: str) -> None:
         (["ports"], {"src/desk.py": "class Quiet(Bank): ..."}),
         (["ports"], {"src/bank/fake.py": f"{_MADE_UP}\n{_MADE_UP.replace('Fake', 'Other')}"}),
         (["ports", "ports"], {"src/bank/other/fake.py": _MADE_UP}),
+        (["ports"], {"src/bank/fake.py": _MADE_UP.replace("...", "self.asked.append('pay')")}),
+        (["ports"], {"src/bank/fake.py": _MADE_UP.replace("...", "self.times += 1")}),
+        ([], {"src/bank/fake.py": _MADE_UP.replace("...", "self.paid.append(self.cents)")}),
         (["ports"], {"src/till/fake.py": "class FakeTill:\n    def open(self) -> None: ..."}),
         (["ports"], {"src/desk.py": "def f(bank):\n    return isinstance(bank, FakeBank)"}),
         (["ports", "ports"], {"src/desk.py": "class Kind(FakeBank):\n    def pay(self) -> None: ..."}),
@@ -172,3 +184,17 @@ _AVOIDS = (
 def test_a_word_the_glossary_avoids_is_refused_however_it_is_joined(body: str, said: Sequence[str]) -> None:
     found = misnamed({PurePath("a.py"): body}, glossary=_AVOIDS)
     assert [each for each in found if each.startswith("a.py")] == said
+
+
+@pytest.mark.parametrize(
+    ("rules", "body"),
+    [
+        (["words"], 'SAYS = "The bills of this evening are paid."'),
+        ([], 'SAYS = "bill of day"'),
+        ([], 'ASKS = "SELECT bill FROM tabs WHERE number = 1"'),
+    ],
+)
+def test_what_people_are_told_uses_the_glossarys_words(rules: Sequence[str], body: str) -> None:
+    glossary = f"{_AVOIDS}\n**Account**:\nOne.\n_Avoid_: User\n"
+    found = misnamed({PurePath("src/voicewell/front_desk/a.py"): body.replace("bill", "user")}, glossary=glossary)
+    assert _rules([each for each in found if each.startswith("src/")]) == rules

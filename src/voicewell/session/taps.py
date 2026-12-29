@@ -1,5 +1,6 @@
 from array import array
 
+from voicewell.session.ids import AudioKey
 from voicewell.session.listener import RecordingId
 from voicewell.session.messages import TappedToRecord
 
@@ -27,9 +28,9 @@ class TappedRecording:
 
 class Taps:
     def __init__(self) -> None:
-        self._last: dict[str, TappedRecording | None] = {}
+        self._last: dict[AudioKey, TappedRecording | None] = {}
 
-    def let_in(self, audio_key: str) -> None:
+    def let_in(self, audio_key: AudioKey) -> None:
         self._is_last(audio_key, None)
 
     def tapped(self, tapped: TappedToRecord) -> TappedRecording | None:
@@ -42,5 +43,5 @@ class Taps:
         self._is_last(tapped.audio_key, recording)
         return recording
 
-    def _is_last(self, audio_key: str, recording: TappedRecording | None) -> None:
+    def _is_last(self, audio_key: AudioKey, recording: TappedRecording | None) -> None:
         self._last[audio_key] = recording

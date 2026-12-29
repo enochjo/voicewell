@@ -20,7 +20,7 @@ from lint.one_place import kept_twice
 from lint.ports import stood_in_for_twice
 from lint.python_shapes import misshapes
 from lint.rules import comments_below_the_top, is_test, refusals, stands_in
-from lint.waiting import decides_and_waits
+from lint.waiting import asks_over_and_over, decides_and_waits
 
 
 def _breaches() -> Iterator[str]:
@@ -45,7 +45,7 @@ def _breaches() -> Iterator[str]:
     yield from misshapes(python, others=_read([*shell, *others]), tests=[path for path in python if is_test(path)])
     yield from kept_twice({path: body for path, body in python.items() if not is_test(path)})
     yield from waits(python)
-    yield from decides_and_waits(python)
+    yield from (*decides_and_waits(python), *asks_over_and_over(python))
     yield from misdirections(_read(guides), every)
     yield from misplaced(python)
     yield from misfiled(every, {path: len(body.splitlines()) for path, body in python.items()})

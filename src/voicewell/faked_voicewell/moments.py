@@ -2,7 +2,7 @@ import json
 import re
 from collections.abc import AsyncGenerator, Callable, Mapping, Sequence
 from contextlib import AbstractAsyncContextManager, asynccontextmanager
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from decimal import Decimal
 from pathlib import Path
 
@@ -11,6 +11,7 @@ from voicewell.faked_voicewell.served import GIFT, ServedVoicewell, Shown, email
 from voicewell.front_desk.groups import Group
 from voicewell.gpus import Card
 from voicewell.shared.desk_link import GuestKey
+from voicewell.shared.money import dollars_of
 
 _PICTURES = Path("phone_page/pictures")
 ANN = "ann"
@@ -124,13 +125,18 @@ _CARD = Card("NVIDIA RTX A5000", Decimal("0.96"), 24, "NVIDIA")
 _LEFT = Decimal("0.08")
 
 
-async def opens(voicewell: ServedVoicewell, iphone: IPhone, page: str) -> None:
+async def opens_an_invite(voicewell: ServedVoicewell, iphone: IPhone, guest_key: GuestKey) -> None:
+    place = f"/#key={guest_key}"
+    await _opens(voicewell, iphone, place)
+
+
+async def _opens(voicewell: ServedVoicewell, iphone: IPhone, page: str) -> None:
     await iphone.opens(voicewell.opened_as(ANN, page=page))
     await voicewell.shown_on(ANN)
 
 
 async def signs_in(voicewell: ServedVoicewell, iphone: IPhone) -> None:
-    await opens(voicewell, iphone, "/")
+    await _opens(voicewell, iphone, "/")
     await iphone.taps("Continue with a fake Google")
     await iphone.sees("Start a session with")
 
@@ -162,7 +168,7 @@ async def _invited(voicewell: ServedVoicewell, iphone: IPhone) -> AsyncGenerator
     host = voicewell.someone("host")
     await host.signs_in()
     started = await host.starts(await host.makes(GROUP))
-    await opens(voicewell, iphone, f"/#key={started.guest_key}")
+    await opens_an_invite(voicewell, iphone, started.guest_key)
     await iphone.sees(f"Join {GROUP}")
     yield
 
@@ -188,7 +194,7 @@ async def _long_session(voicewell: ServedVoicewell, iphone: IPhone) -> AsyncGene
     started = await host.starts(await host.makes(GROUP))
     async with host.joins(started.host_key, language=_ENGLISH) as hosts_phone:
         await voicewell.says_at_once(_SAID_AT_LENGTH, hosts_phone)
-        await opens(voicewell, iphone, f"/#key={started.guest_key}")
+        await opens_an_invite(voicewell, iphone, started.guest_key)
         await iphone.taps("Join session")
         await iphone.sees(_SAID_AT_LENGTH[-1][1])
         await iphone.taps("Name Voice 1")
@@ -244,7 +250,7 @@ async def _voices(voicewell: ServedVoicewell, iphone: IPhone) -> AsyncGenerator[
     for group in await _has_groups(voicewell, *_VOICES):
         voicewell.remembers(group, _VOICES[group.name])
     await signs_in(voicewell, iphone)
-    await iphone.taps(f"Account, ${GIFT}")
+    await iphone.taps(f"Account, {dollars_of(GIFT)}")
     await iphone.sees("Voices")
     yield
 
@@ -292,7 +298,8 @@ async def pictured(
         await iphone.pictured(file)
         shown = await voicewell.shown_on(ANN)
         measurements = file.with_suffix(".json")
-        measurements.write_text(json.dumps(shown.things, indent=1, ensure_ascii=False) + "\n")
+        things = [{name: held for name, held in asdict(thing).items() if held is not None} for thing in shown.things]
+        measurements.write_text(json.dumps(things, indent=1, ensure_ascii=False) + "\n")
         pictures.append(Pictured(file, measurements, shown))
 
     async with served(0, []) as voicewell, MOMENTS[moment](voicewell, iphone):

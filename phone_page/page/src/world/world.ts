@@ -1,12 +1,13 @@
 import type { Effect } from "../core/effect";
 import { ANSWERED_WITHIN_SECONDS, type AskEffect, isSentAsThePageCloses } from "../core/front_desk";
 import type { Hears } from "../core/happening";
-import { type KeepEffect, keptAfter } from "../core/kept";
+import { type KeepEffect, type Kept, keptAfter, NOTHING_KEPT, readKept } from "../core/kept";
 import type { PageOpening } from "../core/whole_page";
 import { asks, KEY_BYTES } from "../wire/front_desk_asks";
 import { clock } from "./clock";
 import { googleButtons } from "./google_button";
 import { phoneConnections } from "./phone_connections";
+import { unlessRefused } from "./refused";
 
 export interface World {
   readonly opening: PageOpening;
@@ -18,26 +19,30 @@ export interface World {
 
 const KEPT = "kept";
 
-function kept(): string | null {
+function kept(): Kept {
   try {
-    return localStorage.getItem(KEPT);
-  } catch {
-    return null;
+    return readKept(localStorage.getItem(KEPT));
+  } catch (refused) {
+    unlessRefused(refused);
+    return NOTHING_KEPT;
   }
 }
 
 function keep(change: KeepEffect): void {
   try {
-    localStorage.setItem(KEPT, keptAfter(kept(), change));
+    localStorage.setItem(KEPT, JSON.stringify(keptAfter(kept(), change)));
   } catch (refused) {
-    console.warn("This phone keeps nothing for Voicewell", refused);
+    unlessRefused(refused);
   }
 }
 
 function copy(text: string, happened: Hears): void {
   navigator.clipboard.writeText(text).then(
     () => happened({ kind: "link_copied" }),
-    () => happened({ kind: "link_not_copied" }),
+    (refused: unknown) => {
+      unlessRefused(refused);
+      happened({ kind: "link_not_copied" });
+    },
   );
 }
 
@@ -78,7 +83,12 @@ function askFrontDesk({ asked, after: wait }: AskEffect, happened: Hears): void 
     })
       .then((response) => response.text())
       .finally(stopWaiting)
-      .then(answered, () => answered(null));
+      .then(answered, (failure: unknown) => {
+        if (!(failure instanceof TypeError)) {
+          unlessRefused(failure);
+        }
+        answered(null);
+      });
   };
   if (wait === 0) {
     made();
@@ -165,16 +175,13 @@ function carryingOut(happened: Hears): (effect: Effect) => void {
 export function worldOf(happened: Hears): World {
   return {
     opening: {
-      address: window.location.href,
+      address: new URL(window.location.href),
       languages: navigator.languages,
       kept: kept(),
     },
     carryOut: carryingOut(happened),
     newKey: () => btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(KEY_BYTES)))),
     timeZone: () => Intl.DateTimeFormat().resolvedOptions().timeZone,
-    showGoogleButton: googleButtons({
-      signedIn: (idToken) => happened({ kind: "google_signed_in", idToken }),
-      failed: () => happened({ kind: "google_button_failed" }),
-    }),
+    showGoogleButton: googleButtons(happened),
   };
 }

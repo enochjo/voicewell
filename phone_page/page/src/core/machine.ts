@@ -69,7 +69,8 @@ type Unchanging = "kind" | typeof STANDS_AS;
 
 type Changes<Fields> = Partial<MovedIn<Omit<Fields, Unchanging>> & Readonly<Record<Unchanging, never>>>;
 
-type Reached<Each extends State, Kind extends Each["kind"]> = State & ByKind<Each>[Kind] & StandsAs<Kind>;
+type Reached<Each extends State, Kind extends Each["kind"]> = { readonly kind: Kind } & ByKind<Each>[Kind] &
+  StandsAs<Kind>;
 
 interface Machine<Each extends State, Leads extends LeadsOf<Each>, Begins extends Each["kind"]> {
   readonly begins: <To extends Begins>(
@@ -90,7 +91,8 @@ export function machine<Each extends State, Leads extends LeadsOf<Each>, Begins 
 ): Machine<Each, Leads, Begins> {
   const reached = <To extends Each["kind"]>(kind: To, fields: object): Reached<Each, To> => {
     const state = { ...fields, kind, [ONCE_LEFT]: onceLeft === null ? [] : onceLeft[kind], [STANDS_AS]: kind };
-    if (!isAs<Reached<Each, To>>(state, kind)) {
+    const isIt = (made: { readonly kind: To }): made is Reached<Each, To> => made.kind === kind;
+    if (!isIt(state)) {
       throw new Error(`Core made a state that isn't ${kind}`);
     }
     return state;
@@ -174,10 +176,6 @@ function isMade(value: unknown): value is Made<unknown, "begun" | "moved"> {
 
 function isPart(value: unknown): value is AnyPart {
   return typeof value === "object" && value !== null && STANDS_AS in value;
-}
-
-function isAs<Each extends State>(state: State, kind: string): state is Each {
-  return state.kind === kind;
 }
 
 export function standing<Each extends State, Kind extends Each["kind"]>(

@@ -44,9 +44,8 @@ class FakeCloudflare:
         return list(self.tunnels)
 
     async def remove_tunnel(self, name: str) -> None:
-        await self._wait()
-        if not self._fails():
-            self.tunnels.pop(name, None)
+        await self._asked()
+        self.tunnels.pop(name, None)
 
     async def _asked(self) -> None:
         await self._wait()

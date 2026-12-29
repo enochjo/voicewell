@@ -17,6 +17,9 @@ _ACCEPTED: Mapping[tuple[str, str], str] = {
     ("back-doors", "voicewell.session.writer.adapter: getattr(answered, language.lower())"): _READS_A_FIELD,
     ("back-doors", "voicewell.shared.settings: getattr(settings, field.name)"): _READS_A_FIELD,
     ("back-doors", "voicewell.shared.wire: getattr(value, name)"): _READS_A_FIELD,
+    ("back-doors", "voicewell.shared.wire: vars"): (
+        "argparse keeps a command's words nowhere but in the attributes of its namespace, and this is their one reader"
+    ),
     ("beside", "closed_accounts"): (
         "a deleted Account's own row goes, name and email with it, so only its number is left to say that money paid for "
         "it late goes back"
@@ -27,16 +30,12 @@ _ACCEPTED: Mapping[tuple[str, str], str] = {
     ),
     ("blanks", "voicewell.session.captions: bubble.caption"): _READ_BY_OLDER_PAGES,
     ("blanks", "voicewell.session.captions: to.caption"): _READ_BY_OLDER_PAGES,
-    ("outside", "voicewell.shared.locks: os.environ"): (
-        "the entry command that starts a run hears of its waits through the run's environment alone, and nothing deployed "
-        "loads this"
+    ("facts", "voicewell.shared.tasks: _running"): (
+        "asyncio itself lets go of a task that nobody holds, whoever started it, so this one place holds each until it ends"
     ),
-    ("outside", "voicewell.shared.machine_memory: os.environ"): (
-        "a run tells the programs it starts which run they belong to through their environment alone, and nothing deployed "
-        "loads this"
-    ),
-    ("outside", "voicewell.shared.serving: socket"): (
-        "it is the one module that listens on this machine, for whatever is played here, and a fake would hear nobody"
+    ("failures", "voicewell.session.connections: (WebSocketDisconnect, WebSocketDisconnected)"): (
+        "a Phone that goes is how every connection ends, and whoever let it in lets it go in its finally, so there is "
+        "nobody left to tell"
     ),
     ("states", "voicewell.front_desk.sessions.life.SettingUp"): (
         "its GPU may be missing from RunPod's list however far it has got, so every pair of the two can happen, and a "
@@ -45,6 +44,9 @@ _ACCEPTED: Mapping[tuple[str, str], str] = {
     ("states", "voicewell.session.messages.Bubble"): (
         "there are no words as heard to show beneath a caption in the language that was spoken, however far along it "
         "is, so every pair of the two can happen"
+    ),
+    ("unknown", "voicewell.shared.serving: listening[0].getsockname()"): (
+        "the standard library leaves the type of a socket's address open, and this one line turns its port into a number"
     ),
     ("tables", "checks.saved_tables"): (
         "it holds the live database's tables, whichever they are, against those the Front desk makes, in two copies of its "

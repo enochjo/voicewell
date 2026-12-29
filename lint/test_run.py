@@ -30,12 +30,12 @@ _PLANTED: Mapping[str, tuple[str, str]] = {
     f"{PAGE}/start/planted_library.ts": ('export { expect } from "vitest";\n', "noUndeclaredDependencies"),
     f"{PAGE}/start/planted_scroll.ts": ('export const planted = { overflow: "auto" };\n', "scroll inside a box"),
     f"{PAGE}/start/planted_size.ts": ("export const planted = ResizeObserver;\n", "hears its sizes change only"),
-    f"{PAGE}/start/planted_style.tsx": ("export const planted = <i style={{ top: 0 }} />;\n", "noInlineStyles"),
+    f"{PAGE}/start/planted_style.tsx": ("export const planted = <i style={{ top: 0 }} />;\n", ": looks.by-code: "),
     "phone_page/planted_type.ts": ('export const planted: number = "one";\n', "TS2322"),
     f"{PAGE}/start/planted_comment.ts": ("// why\n", "comments.ts"),
     f"{PAGE}/start/planted_pin.css": (".planted {\n  position: fixed;\n}\n", "voicewell/edge-to-edge"),
-    f"{PAGE}/start/planted_colour.css": (".planted {\n  color: #fff;\n}\n", "color-no-hex"),
-    f"{PAGE}/start/planted_corner.css": (".planted {\n  height: var(--panel-r);\n}\n", "voicewell/token-jobs"),
+    f"{PAGE}/start/planted_colour.css": (".planted {\n  color: #fff;\n}\n", "voicewell/only-tokens"),
+    f"{PAGE}/start/planted_corner.css": (".planted {\n  height: var(--over-r);\n}\n", "voicewell/token-jobs"),
     f"{PAGE}/start/planted_new_corner.css": (
         ".planted {\n  border-radius: var(--space-s);\n}\n",
         "voicewell/token-jobs",
@@ -95,7 +95,7 @@ _PLANTED: Mapping[str, tuple[str, str]] = {
     "src/voicewell/front_desk/sessions/planted_table.py": (
         (
             "from voicewell.front_desk.database import Database\n\n\n"
-            "def _planted(on: Database) -> None:\n    on.read(\"UPDATE sessions SET stage = ''\")\n"
+            "def _planted(on: Database) -> None:\n    on.read(object, \"UPDATE sessions SET stage = ''\")\n"
         ),
         ": tables: voicewell.front_desk.sessions.kept makes the table sessions",
     ),
@@ -114,7 +114,7 @@ _PLANTED: Mapping[str, tuple[str, str]] = {
     "src/voicewell/front_desk/planted_paused.py": (
         (
             "from voicewell.front_desk.database import Database\n\n\ndef _planted(on: Database) -> None:\n"
-            '    on.read("CREATE TABLE IF NOT EXISTS paused (session INTEGER PRIMARY KEY)")\n'
+            '    on.read(object, "CREATE TABLE IF NOT EXISTS paused (session INTEGER PRIMARY KEY)")\n'
         ),
         ": beside: ",
     ),
@@ -169,7 +169,7 @@ def run(tmp_path_factory: pytest.TempPathFactory, types_read: Path) -> _Run:
     top = _copied(tmp_path_factory.mktemp("planted"))
     for path, (body, _) in _PLANTED.items():
         (top / path).write_text(body)
-    (top / _IMPORTS_ACROSS).write_text("import subprocess\n\nimport voicewell.gpus\n")
+    (top / _IMPORTS_ACROSS).write_text("import voicewell.gpus\n")
     for name in ("one", "two"):
         (top / f"{PAGE}/start/planted_copy_{name}.ts").write_text(f"{_COPIED}\n")
     return _linted(top, types_read=types_read, tools=os.environ["PATH"])
@@ -228,9 +228,8 @@ def test_a_breach_is_refused_where_it_is_planted(run: _Run, path: str) -> None:
     assert any(says in line for line in said), said
 
 
-@pytest.mark.parametrize("contract", ["A session knows nothing of GPUs being rented", "Only an adapter"])
-def test_an_import_across_programs_is_refused(run: _Run, contract: str) -> None:
-    assert re.search(rf"^lint-imports: {contract}.* BROKEN$", run.said, re.MULTILINE)
+def test_an_import_across_programs_is_refused(run: _Run) -> None:
+    assert re.search(r"^lint-imports: A session knows nothing of GPUs being rented.* BROKEN$", run.said, re.MULTILINE)
 
 
 def test_unused_and_copied_code_is_refused(run: _Run) -> None:
@@ -241,7 +240,9 @@ def test_unused_and_copied_code_is_refused(run: _Run) -> None:
 
 def test_nothing_but_what_was_planted_is_refused(run: _Run) -> None:
     assert run.status == 1
-    assert [place for place in _PLACE.findall(run.said) if "planted" not in place] == []
+    places = _PLACE.findall(run.said)
+    assert len(places) > 0
+    assert [place for place in places if "planted" not in place] == []
 
 
 def test_a_tool_that_says_nothing_or_is_not_there_never_passes(run_with_crashes: _Run) -> None:

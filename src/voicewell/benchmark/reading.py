@@ -16,7 +16,7 @@ from voicewell.benchmark import (
     Spoken,
     Stopped,
 )
-from voicewell.shared.anthropic import Anthropic, ToFillIn
+from voicewell.shared.anthropic import Anthropic, HaikuFailed, ToFillIn
 from voicewell.shared.languages import LANGUAGES
 
 __all__ = ["read"]
@@ -155,9 +155,10 @@ class _Asking:
     ) -> dict[int, Answer]:
         answers: dict[int, Answer] = {}
         for _ in range(_ASKS):
-            answered = await self.haiku.fill_in(asked)
-            if answered is None:
-                raise Stopped(f"{self.reading}: Haiku gave no answer. Read it again.")
+            try:
+                answered = await self.haiku.fill_in(asked)
+            except HaikuFailed as failed:
+                raise Stopped(f"{self.reading}: {failed}. Read it again.") from failed
             answers = {number_of(each): each for each in answered.items}
             if answers.keys() >= set(numbers):
                 return {number: answers[number] for number in numbers}

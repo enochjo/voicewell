@@ -192,8 +192,7 @@ const isWornElsewhere = (node, page) =>
   isCallExpression(node.parent) &&
   node.parent.expression === node &&
   page.sourceOf(node) === "look/hooks/looks.ts" &&
-  (["arrived", "isSo"].includes(node.text) ||
-    (node.text === "wornWhile" && around(node, isJsxAttribute)?.name.text !== "className"));
+  (node.text === "arrived" || (node.text === "isSo" && around(node, isJsxAttribute)?.name.text !== "className"));
 
 const isForMotion = (node, page) =>
   page.partsOf(page.typeOf(node)).some((part) => page.isDeclaredIn(part, "look/hooks/looks.ts"));

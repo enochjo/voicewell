@@ -12,6 +12,7 @@ from voicewell.session.listener import Heard, HeardAs
 from voicewell.session.spoken_words import letters
 from voicewell.session.voices import Voices
 from voicewell.session.writer import Said, ToRead
+from voicewell.shared.tasks import Failed
 
 __all__ = ["TURNS_BEFORE", "Settled", "StillSaid", "TurnNow", "Turns"]
 
@@ -135,26 +136,27 @@ class Turns:
         if self._choosing.get(choice.turn) is choice:
             self._is_now(choice.turn, replace(choice.said, certainty=_certainty(choice.hearings[0])))
 
-    def _suggested(self, choice: _Choice, readings: tuple[str, ...] | None) -> None:
+    def _suggested(self, choice: _Choice, readings: tuple[str, ...] | Failed) -> None:
         if self._choosing.get(choice.turn) is not choice:
             return
-        if readings is None:
-            self._chosen(choice, None)
+        if isinstance(readings, Failed):
+            self._chosen(choice, readings)
         elif readings:
             self._asks.judged(choice.heard, readings, language=choice.said.language, then=partial(self._chosen, choice))
         else:
             self._gone(choice.turn)
 
-    def _chosen(self, choice: _Choice, read: Sequence[HeardAs] | None) -> None:
+    def _chosen(self, choice: _Choice, read: Sequence[HeardAs] | Failed) -> None:
         said, hearings = choice.said, choice.hearings
         if self._choosing.get(choice.turn) is not choice:
             return
-        best_read = max(read or (), key=_worth_as_read, default=hearings[0])
+        made_out = hearings if isinstance(read, Failed) else [*read, *hearings]
+        best_read = max(made_out[: len(made_out) - len(hearings)], key=_worth_as_read, default=hearings[0])
         best = best_read if _worth_as_read(best_read) >= hearings[0].fit else hearings[0]
         now = replace(
             said,
             said=replace(said.said, words=best.words),
-            or_perhaps=_or_perhaps(best, _fittest_first([*(read or ()), *hearings])),
+            or_perhaps=_or_perhaps(best, _fittest_first(made_out)),
             certainty=_certainty(best),
         )
         del self._choosing[choice.turn]

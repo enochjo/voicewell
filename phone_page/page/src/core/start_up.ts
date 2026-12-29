@@ -69,7 +69,7 @@ function progressOf(place: Coming, at: number): Pick<FillingShown, "status" | "f
 export const cancellable = ({ pace, session }: Coming): boolean =>
   pace !== null && pace !== "reconnecting" && isHosts(session);
 
-function isHosts(session: Coming["session"]): boolean {
+export function isHosts(session: Coming["session"]): boolean {
   switch (session) {
     case "start_tap":
       return true;

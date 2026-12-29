@@ -8,18 +8,6 @@ invalid:
   - "def f(said: list[str]) -> None: ..."
   - "def f(*, said: dict[str, int]) -> None: ..."
 ---
-id: changeable.constant
-valid:
-  - "_SAID = (1, 2)"
-  - "_SAID = frozenset({1, 2})"
-  - "_SAID: Mapping[str, int] = {'a': 1}"
-  - "__all__ = ['f']"
-  - "def f():\n    said = []"
-invalid:
-  - "_SAID = [1, 2]"
-  - "_SAID = {'a': 1}"
-  - "_SAID: dict[str, int] = {'a': 1}"
----
 id: changeable.on-the-page
 valid:
   - "interface Told { readonly said: readonly string[] }"

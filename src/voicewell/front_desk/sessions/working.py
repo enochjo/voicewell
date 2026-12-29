@@ -4,7 +4,6 @@ from collections.abc import AsyncGenerator, Callable, Coroutine, Sequence
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from datetime import datetime, timedelta
-from pathlib import Path
 
 from voicewell.front_desk.database import SessionNumber
 from voicewell.front_desk.sessions import life
@@ -36,18 +35,20 @@ from voicewell.gpus import (
     GpuState,
     HeldByRunPod,
     NoGpu,
+    NoLog,
     RentedGpu,
 )
 from voicewell.shared.clock import Clock
 from voicewell.shared.desk_link import CODE_PATH, SessionOrder, secret_header
 from voicewell.shared.settings import as_environment
-from voicewell.shared.tasks import Work, first_done, tried
+from voicewell.shared.shipped import shipped_beside
+from voicewell.shared.tasks import Failed, Work, first_done, tried
 
 log = logging.getLogger(__name__)
 
 _SWEPT_EVERY = timedelta(hours=1)
 _LOOKED_AT_AGAIN_AFTER = timedelta(seconds=10)
-_START_SCRIPT = (Path(__file__).parent / "start.sh").read_text()
+_SESSION_SCRIPT = shipped_beside(__file__, name="start.sh")
 
 
 @dataclass(frozen=True)
@@ -68,7 +69,7 @@ class Rentals:
             self._cloudflare.make_tunnel(session.name),
             if_it_fails=f"Cloudflare made no tunnel for session {session.number}, so it doesn't start",
         )
-        if tunnel_token is None:
+        if isinstance(tunnel_token, Failed):
             return NoGpu(None)
 
         order = SessionOrder(
@@ -87,7 +88,7 @@ class Rentals:
             session.name,
             code_address=self._front_desk_address + CODE_PATH,
             code_headers=secret_header(session.secret),
-            start_script=_START_SCRIPT,
+            start_script=_SESSION_SCRIPT,
             settings=settings,
         )
         return await self._gpus.rent(job, why_not)
@@ -104,12 +105,12 @@ class Rentals:
     async def gpu_of(self, session: Session) -> RentedGpu | None:
         return await self._gpus.named(session.name)
 
-    async def log_of(self, session: Session) -> str | None:
+    async def log_of(self, session: Session) -> str | NoLog:
         return await self._gpus.log(session.name)
 
     async def end(self, session: Session) -> None:
         await self._gpus.end(session.name)
-        await self._cloudflare.remove_tunnel(session.name)
+        await self._remove_tunnel(session.name)
 
     async def end_strays(self, strays: Callable[[list[str]], list[str]]) -> None:
         for sweep in (self._sweep_gpus, self._sweep_tunnels):
@@ -121,7 +122,13 @@ class Rentals:
 
     async def _sweep_tunnels(self, strays: Callable[[list[str]], list[str]]) -> None:
         for name in strays(await self._cloudflare.tunnel_names()):
-            await self._cloudflare.remove_tunnel(name)
+            await self._remove_tunnel(name)
+
+    async def _remove_tunnel(self, name: str) -> None:
+        await tried(
+            self._cloudflare.remove_tunnel(name),
+            if_it_fails=f"Cloudflare didn't remove the tunnel {name} and its address; the next sweep does",
+        )
 
 
 class Alarms:
@@ -178,7 +185,7 @@ class Working:
                 do, now = self._look, self._clock.now()
                 again = now + _LOOKED_AT_AGAIN_AFTER
                 await self._until(
-                    again if stage is None else life.next_look(stage, now, up_since=self._up_since), alarm
+                    again if isinstance(stage, Failed) else life.next_look(stage, now, up_since=self._up_since), alarm
                 )
 
         self._work.start(seen_through())
@@ -233,7 +240,7 @@ class Working:
         return self._changed(session, GpuEnded())
 
     async def _keep_start_log(self, session: Session) -> None:
-        if (logged := await self._rentals.log_of(session)) is not None:
+        if not isinstance(logged := await self._rentals.log_of(session), NoLog):
             self._kept.keep_start_log(session.number, logged)
 
     def _changed(self, session: Session, happened: Happened) -> Stage:

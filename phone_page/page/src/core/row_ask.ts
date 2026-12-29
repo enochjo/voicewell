@@ -91,6 +91,15 @@ export function isAsking({ kind }: Pick<RowAsk<unknown>, "kind">): boolean {
   }
 }
 
+export const CANT_BE_UNDONE = "This can't be undone.";
+
+export type AskShown =
+  | { readonly kind: "ready"; readonly note: string | null }
+  | { readonly kind: "asking"; readonly note: string };
+
+export const askShown = (ask: Pick<RowAsk<unknown>, "kind">, whileAsking: string): AskShown =>
+  isAsking(ask) ? { kind: "asking", note: whileAsking } : { kind: "ready", note: rowSays(ask, null) };
+
 export function rowSays({ kind }: Pick<RowAsk<unknown>, "kind">, whileAsking: string | null): string | null {
   switch (kind) {
     case "idle":

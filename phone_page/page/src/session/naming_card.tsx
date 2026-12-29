@@ -26,7 +26,7 @@ export function NamingCard({
 }: {
   readonly open: boolean;
   readonly said: string;
-  readonly name: string;
+  readonly name: string | null;
   readonly remember: boolean;
   readonly circle: () => Element | null;
   readonly gone: OnceThere;

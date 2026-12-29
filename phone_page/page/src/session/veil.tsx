@@ -2,10 +2,10 @@ import { type Ref, type RefObject, useRef } from "react";
 import { useChanged } from "../look/hooks/changed";
 import { timed } from "../look/motion";
 import { usePage } from "../world/page_given";
+import { asPercent } from "./share";
 import "./veil.css";
 
 const DIMS = timed("--motion-slide", "--ease-gently");
-const PERCENT = 100;
 
 export interface Dimming {
   readonly veil: RefObject<HTMLButtonElement | null>;
@@ -22,7 +22,7 @@ export function useDimming(shows: boolean): Dimming {
     veil,
     at: (share) => {
       lies.at(`${share}`);
-      pagesOwn.at(`color-mix(in srgb, var(--page-dimmed) ${share * PERCENT}%, var(--page))`);
+      pagesOwn.at(`color-mix(in srgb, var(--page-dimmed) ${asPercent(share)}, var(--page))`);
     },
     letGo: () => {
       lies.letGo();

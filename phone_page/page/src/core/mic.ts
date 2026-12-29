@@ -12,6 +12,8 @@ import {
 } from "./recorder";
 import { type Handlers, onlyHappensAt } from "./step";
 
+export const TURN_ON_MIC_SHOWN = "Turn on mic";
+
 export function whereSoundGoes(hosting: boolean): string {
   const everyone =
     "What your mic hears goes to a rented computer, which writes down who says what. " +

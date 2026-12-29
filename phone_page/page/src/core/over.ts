@@ -10,6 +10,7 @@ interface WasIn {
 
 interface Hosted extends WasIn {
   readonly kind: "hosted";
+  readonly key: HostKey;
   readonly endedHere: boolean;
   readonly receipt: ReceiptPart;
 }
@@ -42,12 +43,8 @@ export const wasUnseen = (notStarted: Unseen["notStarted"]): Beginning<SessionWa
 
 export const wasVisited = (was: WasIn): Beginning<SessionWasAt<"visited">> => begins({ ...was, kind: "visited" }, []);
 
-interface WasHosted extends WasIn, Pick<Hosted, "endedHere"> {
-  readonly key: HostKey;
-}
-
-export const wasHosted = ({ key, ...was }: WasHosted): Beginning<SessionWasAt<"hosted">> =>
-  begins({ ...was, kind: "hosted", receipt: receiptPreparing(key) }, []);
+export const wasHosted = (was: Omit<Hosted, "kind" | "receipt">): Beginning<SessionWasAt<"hosted">> =>
+  begins({ ...was, kind: "hosted", receipt: receiptPreparing(was.key) }, []);
 
 export function seenIn(was: SessionWas): SessionWasAt<"hosted" | "visited"> | null {
   switch (was.kind) {

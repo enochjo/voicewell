@@ -14,20 +14,6 @@ valid:
 invalid:
   - "raise group.exceptions[0]"
 ---
-id: failures.thrown-away
-valid:
-  - "results = await asyncio.gather(a, b, return_exceptions=True)"
-  - "await asyncio.gather(a, b)"
-invalid:
-  - "await asyncio.gather(a, b, return_exceptions=True)"
----
-id: failures.hidden-on-the-page
-valid:
-  - "asked.catch((failed) => tell(failed));"
-invalid:
-  - "asked.catch(() => undefined);"
-  - "asked.then(show, () => {});"
----
 id: failures.not-the-suppliers
 valid:
   - "raise httpx2.ConnectError('Stripe is out of reach')"

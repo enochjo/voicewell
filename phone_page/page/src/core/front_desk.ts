@@ -50,12 +50,18 @@ export function isAskedOf<Name extends AskName>(
   return asked.kind in handlers;
 }
 
-export const hostsKey = (key: PageKey): HostKey => hostKeyIn(`${key}`);
-
-export function hostKeyIn(key: string): HostKey {
-  const asked = { kind: "end_or_cancel", host_key: key };
+export function hostKeyMade(made: string): HostKey {
+  const asked = { kind: "end_or_cancel", host_key: made };
   if (!asks.end_or_cancel.asked.is(asked)) {
     throw new Error("The Front desk doesn't take this as a Host key");
+  }
+  return asked.host_key;
+}
+
+export function hostsKey({ key, hosting }: { readonly key: PageKey; readonly hosting: boolean }): HostKey {
+  const asked = { kind: "see_receipt", host_key: key };
+  if (!(hosting && asks.see_receipt.asked.is(asked))) {
+    throw new Error("Only a session's Host has a Host key");
   }
   return asked.host_key;
 }

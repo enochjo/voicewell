@@ -3,6 +3,7 @@ import { isShownInWholeWords } from "../core/words";
 import { useCameIn } from "../look/hooks/came_in";
 import type { Whether } from "../look/hooks/looks";
 import { FADES_IN } from "../look/motion";
+import { worn } from "../look/worn";
 import { TranslatedIcon } from "../parts/icons";
 import { useSessionMotions } from "./hooks/session_motions";
 import { useWords } from "./hooks/words";
@@ -24,10 +25,10 @@ export function Words({
   const { slides } = useSessionMotions();
   const draws = useCallback((element: HTMLElement) => drawnIn(element, slides), [slides]);
   useWords(draws, line, { words, unfinished, translated, comes });
-  const looks = ["words", translated && "translated", isShownInWholeWords(words) && "in-whole-words"];
+  const looks = worn("words", translated ? "translated" : null, isShownInWholeWords(words) ? "in-whole-words" : null);
   return (
     <div dir="auto" {...markedAs("said")}>
-      <span className={looks.filter(Boolean).join(" ")} ref={line} />
+      <span className={looks} ref={line} />
       {original === null ? null : <ShowsOriginal shown={original} comes={comes} />}
     </div>
   );

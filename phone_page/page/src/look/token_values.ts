@@ -11,5 +11,6 @@ export function tokenNumber(name: `--${string}`): number {
 
 export type MotionToken = `--motion-${string}`;
 
-export const motionTime = (lasts: MotionToken | number) =>
-  (typeof lasts === "number" ? lasts : tokenNumber(lasts)) * tokenNumber("--moves");
+export const moving = (seconds: number): number => seconds * tokenNumber("--moves");
+
+export const motionTime = (lasts: MotionToken): number => moving(tokenNumber(lasts));

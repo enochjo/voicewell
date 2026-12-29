@@ -1,17 +1,20 @@
 import argparse
 import sys
 from collections.abc import Callable, Sequence
+from dataclasses import dataclass
 from datetime import datetime
 from decimal import Decimal, InvalidOperation
 
 import httpx2
 
 from voicewell.front_desk.accounts import Account
-from voicewell.front_desk.credits import Receipt, Statement, dollars
+from voicewell.front_desk.credits import Receipt, Statement
 from voicewell.front_desk.database import SessionNumber
 from voicewell.front_desk.groups import GroupId
 from voicewell.front_desk.main import FrontDesk, assembled, real_outside
 from voicewell.shared.desk_link import ForgetVoice
+from voicewell.shared.money import dollars
+from voicewell.shared.settings import read_command
 
 
 def main() -> None:
@@ -19,75 +22,141 @@ def main() -> None:
 
 
 def desk_command(arguments: Sequence[str], desk: FrontDesk) -> str:
-    words = _parser().parse_args(arguments)
-    said: str = words.answered_by(desk, words)
-    return said
-
-
-def _parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(prog="scripts/desk", description="The owner's way to run the Front desk.")
-    subcommands = parser.add_subparsers(dest="subcommand", required=True)
-
-    def added(
-        name: str, answered_by: Callable[[FrontDesk, argparse.Namespace], str], *, purpose: str
-    ) -> argparse.ArgumentParser:
-        subcommand = subcommands.add_parser(name, help=purpose)
-        subcommand.set_defaults(answered_by=answered_by)
-        return subcommand
-
-    added(
+    commands = _Commands()
+    commands.add(
         "accounts",
-        _accounts,
+        _NoWords,
+        lambda desk, _words: _accounts(desk),
         purpose="every Account, with its Credits, its Gifts and any refund Stripe hasn't confirmed",
     )
-    receipts = added("receipts", _receipts, purpose="every Receipt of the sessions an Account hosted, newest first")
+    receipts = commands.add(
+        "receipts", _OfAccount, _receipts, purpose="every Receipt of the sessions an Account hosted, newest first"
+    )
     receipts.add_argument("email", help="the Account's Google email, as accounts shows it")
-    for name, purpose, answered_by in (
+    for name, purpose, answer in (
         ("gift", "give an Account a Gift", _gift),
         ("take-back", "take back an Account's unspent Gifts", _take_back),
     ):
-        gift = added(name, answered_by, purpose=purpose)
+        gift = commands.add(name, _GiftOf, answer, purpose=purpose)
         gift.add_argument("email", help="the Account's Google email, as accounts shows it")
-        gift.add_argument("amount", type=_cents, help="in dollars, such as 5 or 2.50")
+        gift.add_argument("amount", help="in dollars, such as 5 or 2.50")
         gift.add_argument("note", nargs="+", help="why, kept with it")
-    added("sessions", _sessions, purpose="every session starting or live, and the most there may be at once")
-    end = added("end", _end, purpose="end a session, which charges its Host and makes its Receipt as usual")
-    end.add_argument("session", type=_whole_number, help="the session's number, as sessions shows it")
-    log = added("log", _log, purpose="what the GPU of a session that isn't ready, or never was, logged")
-    log.add_argument("session", type=_whole_number, nargs="?", help="the session's number; the newest such if left out")
-    cap = added("cap", _cap, purpose="set the most sessions that may be starting or live at once")
-    cap.add_argument("cap", type=_whole_number, help="0 lets no session start")
-    added("voices", _voices, purpose="every Group, with the Voice names it remembers")
-    forget = added("forget", _forget, purpose="forget a Group's voice for good, at once")
-    forget.add_argument("group", type=_whole_number, help="the Group's number, as voices shows it")
+    commands.add(
+        "sessions",
+        _NoWords,
+        lambda desk, _words: _sessions(desk),
+        purpose="every session starting or live, and the most there may be at once",
+    )
+    end = commands.add(
+        "end", _OfSession, _end, purpose="end a session, which charges its Host and makes its Receipt as usual"
+    )
+    end.add_argument("session", help="the session's number, as sessions shows it")
+    log = commands.add(
+        "log", _OfAnySession, _log, purpose="what the GPU of a session that isn't ready, or never was, logged"
+    )
+    log.add_argument("session", nargs="?", help="the session's number; the newest such if left out")
+    cap = commands.add("cap", _Cap, _cap, purpose="set the most sessions that may be starting or live at once")
+    cap.add_argument("cap", help="0 lets no session start")
+    commands.add(
+        "voices",
+        _NoWords,
+        lambda desk, _words: _voices(desk),
+        purpose="every Group, with the Voice names it remembers",
+    )
+    forget = commands.add("forget", _VoiceNamed, _forget, purpose="forget a Group's voice for good, at once")
+    forget.add_argument("group", help="the Group's number, as voices shows it")
     forget.add_argument("name", nargs="+", help="the voice's Voice name, exactly as voices shows it")
-    return parser
+    return commands.answer(arguments, desk)
 
 
-def _accounts(desk: FrontDesk, _words: argparse.Namespace) -> str:
+@dataclass(frozen=True)
+class _Chosen:
+    subcommand: str
+
+
+@dataclass(frozen=True)
+class _NoWords:
+    pass
+
+
+@dataclass(frozen=True)
+class _OfAccount:
+    email: str
+
+
+@dataclass(frozen=True)
+class _GiftOf:
+    email: str
+    amount: str
+    note: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class _OfSession:
+    session: SessionNumber
+
+
+@dataclass(frozen=True)
+class _OfAnySession:
+    session: SessionNumber | None
+
+
+@dataclass(frozen=True)
+class _Cap:
+    cap: int
+
+
+@dataclass(frozen=True)
+class _VoiceNamed:
+    group: GroupId
+    name: tuple[str, ...]
+
+
+class _Commands:
+    def __init__(self) -> None:
+        self._parser = argparse.ArgumentParser(
+            prog="scripts/desk", description="The owner's way to run the Front desk."
+        )
+        self._subcommands = self._parser.add_subparsers(dest="subcommand", required=True)
+        self._answers: dict[str, Callable[[FrontDesk, argparse.Namespace], str]] = {}
+
+    def add[Words](
+        self, name: str, words: type[Words], answer: Callable[[FrontDesk, Words], str], *, purpose: str
+    ) -> argparse.ArgumentParser:
+        parser = self._subcommands.add_parser(name, help=purpose)
+        self._answers[name] = lambda desk, said: answer(desk, read_command(parser, said, words))
+        return parser
+
+    def answer(self, arguments: Sequence[str], desk: FrontDesk) -> str:
+        said = self._parser.parse_args(arguments)
+        return self._answers[read_command(self._parser, said, _Chosen).subcommand](desk, said)
+
+
+def _accounts(desk: FrontDesk) -> str:
     named = [(f"{account.email} ({account.name})", account.id) for account in desk.accounts.every()]
     deleted = [(f"Deleted Account {account}", account) for account in desk.credits.closed()]
     return "".join(f"{who}: {_money(desk.credits.statement(id_))}" for who, id_ in [*named, *deleted])
 
 
-def _receipts(desk: FrontDesk, words: argparse.Namespace) -> str:
+def _receipts(desk: FrontDesk, words: _OfAccount) -> str:
     money = desk.credits.statement(_with_email(desk, words.email).id)
     return "".join(f"{_receipt(receipt)}\n\n" for receipt in money.receipts)
 
 
-def _gift(desk: FrontDesk, words: argparse.Namespace) -> str:
+def _gift(desk: FrontDesk, words: _GiftOf) -> str:
     account = _with_email(desk, words.email)
-    now = desk.credits.give_gift(account.id, words.amount, " ".join(words.note))
-    return f"Gave {account.email} a Gift of {dollars(words.amount)}. {_credits_now(now)}"
+    cents = _cents(words.amount)
+    now = desk.credits.give_gift(account.id, cents, " ".join(words.note))
+    return f"Gave {account.email} a Gift of {dollars(cents)}. {_credits_now(now)}"
 
 
-def _take_back(desk: FrontDesk, words: argparse.Namespace) -> str:
+def _take_back(desk: FrontDesk, words: _GiftOf) -> str:
     account = _with_email(desk, words.email)
-    back = desk.credits.take_back_gift(account.id, words.amount, " ".join(words.note))
+    back = desk.credits.take_back_gift(account.id, _cents(words.amount), " ".join(words.note))
     return f"Took back {back.taken} of {account.email}'s Gifts. {_credits_now(back.left)}"
 
 
-def _sessions(desk: FrontDesk, _words: argparse.Namespace) -> str:
+def _sessions(desk: FrontDesk) -> str:
     emails = {account.id: account.email for account in desk.accounts.every()}
     return f"At most {desk.sessions.cap} sessions may be starting or live at once.\n" + "".join(
         f"Session {session.number}: {session.group_name}, hosted by {emails[session.host]}, started "
@@ -96,14 +165,14 @@ def _sessions(desk: FrontDesk, _words: argparse.Namespace) -> str:
     )
 
 
-def _end(desk: FrontDesk, words: argparse.Namespace) -> str:
-    if not desk.sessions.end_number(SessionNumber(words.session)):
+def _end(desk: FrontDesk, words: _OfSession) -> str:
+    if not desk.sessions.end_number(words.session):
         sys.exit(f"No session {words.session} is starting or live. scripts/desk sessions lists every one.")
     return f"Session {words.session} is ending: its Host pays no more, and its Phones hear so within seconds.\n"
 
 
-def _log(desk: FrontDesk, words: argparse.Namespace) -> str:
-    start = desk.sessions.failed_start("newest" if words.session is None else SessionNumber(words.session))
+def _log(desk: FrontDesk, words: _OfAnySession) -> str:
+    start = desk.sessions.failed_start("newest" if words.session is None else words.session)
     if start is None:
         sys.exit("No such log is kept. Only a session that isn't ready, or never was, keeps its GPU's log.")
     return (
@@ -112,21 +181,21 @@ def _log(desk: FrontDesk, words: argparse.Namespace) -> str:
     )
 
 
-def _cap(desk: FrontDesk, words: argparse.Namespace) -> str:
+def _cap(desk: FrontDesk, words: _Cap) -> str:
     desk.sessions.allow_at_most(words.cap)
     return f"At most {words.cap} sessions may now be starting or live at once.\n"
 
 
-def _voices(desk: FrontDesk, _words: argparse.Namespace) -> str:
+def _voices(desk: FrontDesk) -> str:
     return "".join(
         f"Group {group.id}, {group.name}: "
-        f"{', '.join(sorted(kept.voice.name for kept in desk.groups.voices(group.id))) or 'no voices'}\n"
+        f"{', '.join(sorted(kept.voice.name for kept in desk.groups.voices(group.id)) or ['no voices'])}\n"
         for group in desk.groups.every()
     )
 
 
-def _forget(desk: FrontDesk, words: argparse.Namespace) -> str:
-    group, name = GroupId(words.group), " ".join(words.name)
+def _forget(desk: FrontDesk, words: _VoiceNamed) -> str:
+    group, name = words.group, " ".join(words.name)
     going = [kept.voice.id for kept in desk.groups.voices(group) if kept.voice.name == name]
     if not going:
         sys.exit(f"Group {group} remembers no voice named {name}. scripts/desk voices lists every one.")
@@ -135,19 +204,13 @@ def _forget(desk: FrontDesk, words: argparse.Namespace) -> str:
     return f"Group {group} has forgotten {name}.\n"
 
 
-def _whole_number(typed: str) -> int:
-    if not typed.isdecimal():
-        raise argparse.ArgumentTypeError(f"{typed} isn't a whole number")
-    return int(typed)
-
-
 def _cents(amount: str) -> int:
     try:
         cents = Decimal(amount.removeprefix("$")) * 100
     except InvalidOperation:
-        raise argparse.ArgumentTypeError(f"{amount} isn't an amount of dollars") from None
+        sys.exit(f"{amount} isn't an amount of dollars")
     if not cents.is_finite() or cents <= 0 or cents != cents.to_integral_value():
-        raise argparse.ArgumentTypeError(f"{amount} isn't a whole number of cents above nothing")
+        sys.exit(f"{amount} isn't a whole number of cents above nothing")
     return int(cents)
 
 

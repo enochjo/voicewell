@@ -1,6 +1,7 @@
 from typing import NewType
 
-__all__ = ["TurnId", "VoiceNumber"]
+__all__ = ["AudioKey", "TurnId", "VoiceNumber"]
 
+AudioKey = NewType("AudioKey", str)
 TurnId = NewType("TurnId", int)
 VoiceNumber = NewType("VoiceNumber", int)

@@ -3,7 +3,7 @@ from typing import Protocol
 
 from voicewell.shared.desk_link import HaikuUse
 
-__all__ = ["Anthropic", "ToFillIn"]
+__all__ = ["Anthropic", "HaikuFailed", "ToFillIn"]
 
 
 @dataclass(frozen=True)
@@ -15,8 +15,12 @@ class ToFillIn[Form]:
     thinks: bool
 
 
+class HaikuFailed(Exception):
+    pass
+
+
 class Anthropic(Protocol):
     @property
     def used(self) -> HaikuUse: ...
 
-    async def fill_in[Form](self, asked: ToFillIn[Form]) -> Form | None: ...
+    async def fill_in[Form](self, asked: ToFillIn[Form]) -> Form: ...

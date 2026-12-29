@@ -3,6 +3,7 @@ from dataclasses import dataclass, replace
 from voicewell.front_desk.groups import Group
 from voicewell.front_desk.website import asks
 from voicewell.shared.desk_link import EnrolledVoice, VoiceId
+from voicewell.shared.tasks import Failed
 from voicewell.test_front_desk.evening import ANN, BOB, FIRST, SECOND, Page, Voicewell, on_an_evening, voices_shown_to
 
 ANN_LATER = replace(ANN, voiceprint=(0.75, 0.5))
@@ -58,7 +59,7 @@ async def test_a_voice_deleted_during_a_session_isnt_saved_by_it_again(v: Voicew
     enoch = (await with_ann_and_bob(v)).enoch
     session, cho = v.sessions[0], replace(BOB, id=VoiceId("cho"), name="Cho")
     session.line.answers_to_lose = 1
-    assert await session.front_desk.keep_voice(cho) is None
+    assert await session.front_desk.keep_voice(cho) == Failed()
 
     for voice in (ANN, cho):
         await deletes_voice(enoch, enoch.group, voice)
@@ -108,7 +109,7 @@ async def test_deleting_an_account_takes_its_own_voice_from_every_group_and_no_o
     assert await ann.joins(invite) == asks.BecameAMember(sam.group)
     ours, theirs = v.sessions
     theirs.line.answers_to_lose = 1
-    assert await theirs.front_desk.keep_voice(ANN) is None
+    assert await theirs.front_desk.keep_voice(ANN) == Failed()
     for group in (enoch.group, sam.group):
         await says_whose_voice(ann, group, ANN, mine=True)
     await says_whose_voice(enoch, enoch.group, BOB, mine=True)

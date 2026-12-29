@@ -4,7 +4,7 @@ import type { MembersHappening } from "./happening";
 import { type PageHeld, pageIn, placeIn } from "./held";
 import { changes, standing, stays } from "./machine";
 import { memberOpened, opensMembers } from "./place";
-import { isAsking, type RowAsk, rowAsked, rowSays, rowSettled, rowUnreached } from "./row_ask";
+import { type AskShown, askShown, CANT_BE_UNDONE, type RowAsk, rowAsked, rowSettled, rowUnreached } from "./row_ask";
 import { accountIn } from "./sign_in";
 import { type Handlers, mayComeLate, onlyHappensAt, type PlaceAnswers } from "./step";
 
@@ -59,8 +59,7 @@ function membersOf({ members }: Pick<AccountShown, "members">, of: GroupId): rea
 
 export interface MemberShown extends Member {
   readonly line: string;
-  readonly note: string | null;
-  readonly ready: boolean;
+  readonly ask: AskShown;
 }
 
 export interface MembersShown {
@@ -82,8 +81,7 @@ export function membersShown(page: PageHeld): MembersShown | null {
     return {
       ...member,
       line: member.you ? leavingDoes(name, members.length === 1) : removingDoes({ member: member.name, group: name }),
-      note: ask === null ? null : rowSays(ask, whileAsking),
-      ready: ask === null || !isAsking(ask),
+      ask: askShown(ask ?? { kind: "idle" }, whileAsking),
     };
   });
   return { others: shown.filter(({ you }) => !you), you: shown.filter(({ you }) => you) };
@@ -91,7 +89,7 @@ export function membersShown(page: PageHeld): MembersShown | null {
 
 function leavingDoes(group: string, last: boolean): string {
   return last
-    ? `You're its last Member, so ${group} goes too, with its voices. This can't be undone.`
+    ? `You're its last Member, so ${group} goes too, with its voices. ${CANT_BE_UNDONE}`
     : `You won't see ${group} or host its sessions any more. It keeps its voices, so delete yours first.`;
 }
 

@@ -61,6 +61,16 @@ export function around(node, isSought) {
 
 export const isAtTheTop = (node) => around(node, isFunction) === undefined;
 
+export function namedAround(node, page) {
+  let named = "";
+  for (let at = node; at !== undefined; at = at.parent) {
+    if ((isFunctionDeclaration(at) || isVariableDeclaration(at)) && at.name !== undefined && isIdentifier(at.name)) {
+      named = at.name.text;
+    }
+  }
+  return `${page.path} ${named}`;
+}
+
 export const isInAType = (node) =>
   around(node, (each) => isTypeNode(each) || isFunction(each) || isSourceFile(each)) !== undefined &&
   isTypeNode(around(node, (each) => isTypeNode(each) || isFunction(each) || isSourceFile(each)));

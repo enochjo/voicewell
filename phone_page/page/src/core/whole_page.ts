@@ -8,27 +8,27 @@ import type { Happening, PlaceHappening, SignInHappening } from "./happening";
 import { type PageHeld, type PageStep, pageIn, sealed, sealedAtFirst, type WholePage } from "./held";
 import { invitationHandlers } from "./invitation";
 import { joiningAnswers, joiningHandlers, joiningTold, opened } from "./joining";
-import { readKept } from "./kept";
-import { languageHandlers, readableOf } from "./languages";
+import type { Kept } from "./kept";
+import { languageHandlers } from "./languages";
 import { changes, type StepTo, stays } from "./machine";
 import { membersAnswers, membersHandlers } from "./members";
 import { membershipAnswers, membershipHandlers } from "./membership";
 import { menuHandlers } from "./menu";
 import { micHandlers } from "./mic";
 import type { Place, PlaceOf } from "./place";
+import { readableOf } from "./readable";
 import type { SignInState } from "./sign_in";
 import { checking, signInAnswered, signInHandlers } from "./signing_in";
 import { signInChanged, startAnswers, startHandlers } from "./start";
 import { type Handlers, onlyHappensAt, type PlaceAnswers, stepOf } from "./step";
 
 export interface PageOpening {
-  readonly address: string;
+  readonly address: URL;
   readonly languages: readonly string[];
-  readonly kept: string | null;
+  readonly kept: Kept;
 }
 
-export function pageOpened({ address, languages, kept: text }: PageOpening): PageStep {
-  const kept = readKept(text);
+export function pageOpened({ address, languages, kept }: PageOpening): PageStep {
   const speaks = kept.lastStart?.speaks ?? readableOf(languages);
   return sealedAtFirst({ place: opened({ address, speaks, key: kept.key }), signIn: checking(kept) });
 }

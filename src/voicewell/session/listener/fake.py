@@ -9,6 +9,7 @@ import numpy as np
 import numpy.typing as npt
 import torch
 
+from voicewell.session.ids import AudioKey
 from voicewell.session.listener import (
     DiarizerStep,
     HeardAs,
@@ -110,7 +111,7 @@ class FakeListener:
         self._fails_from = fails_from
         self._phones: dict[str, str] = {}
 
-    def knows(self, phone: str, *, audio_key: str) -> None:
+    def knows(self, phone: str, *, audio_key: AudioKey) -> None:
         self._phones[audio_key] = phone
 
     async def who_talks(self, steps: Sequence[DiarizerStep]) -> list[torch.Tensor]:

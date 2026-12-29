@@ -1,5 +1,4 @@
 import ast
-import json
 import os
 import re
 import signal
@@ -15,6 +14,7 @@ from results import COULDNT_RUN, RESULTS_SETTING, Result, code_now, keep_and_fin
 from run_of_tests import a_run_of_tests, started_as
 
 from voicewell.shared.clock.adapter import SystemClock
+from voicewell.shared.wire import read_each_answer
 
 _HANG_STOP_SECONDS = 10 * 60
 _STOP_GRACE_SECONDS = 30
@@ -62,15 +62,21 @@ def _test_files() -> list[str]:
     return sorted(tests, key=lambda path: (not path.endswith(".py"), path))
 
 
+@dataclass(frozen=True)
+class _Listed:
+    file: str
+    name: str
+
+
 def _tests_in(files: Sequence[str]) -> list[_Test]:
     found = [test for file in files if file.endswith(".py") for test in _python_tests(file)]
     typescript = [file for file in files if not file.endswith(".py")]
     if typescript:
         command = [_VITEST, "list", "--json", "--no-static-parse", *typescript]
         listed = subprocess.run(command, cwd=ROOT, stdout=subprocess.PIPE, text=True, check=True).stdout
-        for test in json.loads(listed):
-            file = Path(test["file"]).relative_to(ROOT).as_posix()
-            found.append(_Test(file, test["name"], test["name"].rsplit(" > ", 1)[-1]))
+        for test in read_each_answer(listed, _Listed):
+            file = Path(test.file).relative_to(ROOT).as_posix()
+            found.append(_Test(file, test.name, test.name.rsplit(" > ", 1)[-1]))
     return found
 
 
@@ -177,7 +183,7 @@ def _run_and_keep_results(file: str, its: _Picked, hang_stop_at: float) -> _Ende
         code = code_now()
         ended = _run_until_hang_stop(file, its, hang_stop_at, results=results)
         told = read(results)
-        if ended == COULDNT_RUN and any(one.why_failed is not None for one in told):
+        if ended == COULDNT_RUN and any(one.why is not None for one in told):
             ended = 1
         if ended is None:
             told.append(

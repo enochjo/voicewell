@@ -1,7 +1,7 @@
 import { useRef } from "react";
 import { Account, Balance } from "../account/account";
 import { languageShown } from "../core/languages";
-import { groupsShown, openShown, type StartShown, startShown } from "../core/start";
+import { groupsShown, openShown, startShown } from "../core/start";
 import { useFieldLetGo } from "../parts/hooks/field_let_go";
 import {
   Choice,
@@ -13,7 +13,7 @@ import {
   QuietButton,
   typedIn,
 } from "../parts/parts";
-import { Pick, SentenceLine, SentencePlace } from "../parts/sentence";
+import { Pick, READING_IN, SentenceLine, SentencePlace } from "../parts/sentence";
 import { clock } from "../world/clock";
 import { usePage } from "../world/page_given";
 import { useFieldReady } from "./hooks/field_ready";
@@ -24,9 +24,9 @@ import "./start.css";
 export function Start() {
   const { happened, world, page } = usePage();
   const { group, speaks, problem, button } = startShown(page);
-  const opened = openShown(page);
-  const { panel, isOpen } = opened;
+  const { panel, isOpen, row } = openShown(page);
   const { chosen, making } = groupsShown(page);
+  const picks = group?.picks ?? null;
   return (
     <SentencePlace
       corner={<Balance open={isOpen.account} />}
@@ -34,18 +34,29 @@ export function Start() {
         <>
           <SentenceLine>Start a session with</SentenceLine>
           {group === null ? (
-            <SentenceLine>anyone, reading in </SentenceLine>
+            <SentenceLine>{`anyone, ${READING_IN}`}</SentenceLine>
           ) : (
             <SentenceLine>
-              <GroupPick group={group} />
-              <span className="sentence-words">, reading in </span>
+              <Pick
+                holds="made_name"
+                picking={
+                  picks === null
+                    ? null
+                    : { open: picks.open, tapped: () => happened({ kind: "panel_tapped", opens: picks.panel }) }
+                }
+              >
+                {group.name}
+              </Pick>
+              {`, ${READING_IN}`}
             </SentenceLine>
           )}
           <SentenceLine>
             <Pick
               holds="own_words"
-              open={isOpen.languages}
-              onClick={() => happened({ kind: "panel_tapped", opens: "languages" })}
+              picking={{
+                open: isOpen.languages,
+                tapped: () => happened({ kind: "panel_tapped", opens: "languages" }),
+              }}
             >
               {speaks}
             </Pick>
@@ -69,12 +80,12 @@ export function Start() {
     >
       <Panel
         open={panel}
-        chosen={{ groups: chosen, new_group: chosen, languages: languageShown(page) }}
+        chosen={{ groups: chosen?.group ?? null, new_group: chosen?.group ?? null, languages: languageShown(page) }}
         holds={{
           groups: <Groups />,
           new_group: <NewGroup open={isOpen.new_group} making={making} />,
           members: <Members />,
-          account: <Account opened={opened} />,
+          account: <Account open={row} />,
           languages: <LanguageChoices page={page} />,
         }}
       />
@@ -82,18 +93,9 @@ export function Start() {
   );
 }
 
-function GroupPick({ group: { name, tapped, open } }: { readonly group: NonNullable<StartShown["group"]> }) {
-  const { happened } = usePage();
-  return (
-    <Pick holds="made_name" open={open} onClick={tapped === null ? null : () => happened(tapped)}>
-      {name}
-    </Pick>
-  );
-}
-
 function Groups() {
   const { happened, page } = usePage();
-  const { groups, membersReady } = groupsShown(page);
+  const { groups, chosen: picked } = groupsShown(page);
   return (
     <div className="groups">
       <div className="groups-list">
@@ -111,7 +113,7 @@ function Groups() {
         </Choices>
       </div>
       <div className="groups-buttons">
-        <QuietButton onClick={membersReady ? () => happened({ kind: "panel_tapped", opens: "members" }) : null}>
+        <QuietButton onClick={picked?.membersReady ? () => happened({ kind: "panel_tapped", opens: "members" }) : null}>
           See Members
         </QuietButton>
         <QuietButton onClick={() => happened({ kind: "panel_tapped", opens: "new_group" })}>+ Create Group</QuietButton>
@@ -134,7 +136,7 @@ function NewGroup({ open, making }: { readonly open: boolean; readonly making: b
         return create();
       }}
     >
-      <NameField field={field} label="Name of the Group" name="" />
+      <NameField field={field} label="Name of the Group" name={null} />
       <QuietButton onClick={making ? null : create}>Create</QuietButton>
     </form>
   );

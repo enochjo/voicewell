@@ -1,7 +1,7 @@
 id: inputs.left-out
 language: Tsx
 severity: error
-message: This does something else when this is left out, and nothing says so. Require it, and write null, false or 0 where there is none
+message: This does something else when this is left out, and nothing says so. Require it, and write null where there is none
 files: ["phone_page/page/src/**"]
 rule:
   any:

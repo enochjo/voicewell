@@ -7,26 +7,6 @@ rule:
   regex: ^(list|dict|set|deque|defaultdict|Counter|bytearray)\b
   inside: { any: [{ kind: typed_parameter }, { kind: typed_default_parameter }] }
 ---
-id: changeable.constant
-language: Python
-severity: error
-message: Any file could change this for every other. Make it a tuple or a frozenset, or annotate it as a Mapping
-rule:
-  kind: assignment
-  all:
-    - has: { field: left, not: { regex: ^__all__$ } }
-    - has:
-        field: right
-        any:
-          - { kind: list }
-          - { kind: set }
-          - { kind: dictionary }
-          - { kind: list_comprehension }
-          - { kind: set_comprehension }
-          - { kind: dictionary_comprehension }
-    - not: { has: { field: type, regex: ^(Mapping|Sequence|AbstractSet|Collection)\b } }
-  inside: { kind: expression_statement, inside: { kind: module } }
----
 id: changeable.on-the-page
 language: Tsx
 severity: error

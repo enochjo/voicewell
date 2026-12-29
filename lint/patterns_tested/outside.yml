@@ -18,17 +18,3 @@ valid:
 invalid:
   - "registerProcessor('recorder', Recorder);"
   - "new AudioWorkletNode(context, 'recorder');"
----
-id: outside.lock
-valid:
-  - "from voicewell.shared.locks import holding"
-invalid:
-  - "import fcntl"
-  - "from fcntl import flock"
----
-id: outside.clock
-valid:
-  - "import time\nfrom datetime import UTC, datetime"
-invalid:
-  - "import unittest.mock"
-  - "from typing import Any"

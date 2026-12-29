@@ -13,6 +13,7 @@ import {
   asking,
   askOf,
   bookClub,
+  ENGLISH,
   endIt,
   FRONT_DESK,
   followAsHost,
@@ -23,6 +24,7 @@ import {
   hostStarting,
   hostStartingUp,
   inSeoul,
+  KOREAN,
   memberOn,
   opened,
   progressed,
@@ -42,7 +44,7 @@ import {
   trial,
 } from "./played_page";
 
-const lastStart = { group: bookClub, speaks: "kor_Hang" };
+const lastStart = { group: bookClub, speaks: KOREAN };
 const startedOn = (page: PageHeld) =>
   pageAfter(page, { kind: "start_tapped", key: "host-key-2", at: 0 }).effects.find(
     ({ kind }) => kind === "ask_front_desk",
@@ -57,7 +59,7 @@ describe("Starting a session", () => {
     const { page } = signedInAsSam({}, { lastStart });
 
     expect(startShown(page)).toEqual({
-      group: { name: "Book club", tapped: { kind: "panel_tapped", opens: "groups" }, open: false },
+      group: { name: "Book club", picks: { panel: "groups", open: false } },
       speaks: "한국어",
       problem: null,
       button: { kind: "start", ready: true },
@@ -80,7 +82,7 @@ describe("Starting a session", () => {
   });
 
   test("a remembered Group the Account no longer has gives way to its first", () => {
-    const gone = { lastStart: { group: groupOf(9, "Gone"), speaks: "eng_Latn" } } as const;
+    const gone = { lastStart: { group: groupOf(9, "Gone"), speaks: ENGLISH } } as const;
     const { page } = opened(FRONT_DESK, ["en-GB"], { signIn: SAMS_SIGN_IN, ...gone });
     const listed = signedInAsSam({}, gone).page;
 
@@ -90,7 +92,7 @@ describe("Starting a session", () => {
 
   test("Start with no language chosen says to choose one, and can't start until then", () => {
     const page = samsPage(["xx-XX"]);
-    const chosen = pageAfter(page, { kind: "speaks_chosen", language: "kor_Hang" }).page;
+    const chosen = pageAfter(page, { kind: "speaks_chosen", language: KOREAN }).page;
 
     expect(startShown(page)).toMatchObject({ problem: something, button: { kind: "start", ready: false } });
     expect(startShown(chosen)).toMatchObject({
@@ -112,7 +114,7 @@ describe("Making a Group", () => {
     const made = pageAfter(named.page, answered(makeIt, { kind: "group_made", group: itsGroup })).page;
 
     expect(startShown(none)).toMatchObject({
-      group: { tapped: { opens: "new_group" } },
+      group: { picks: { panel: "new_group" } },
       problem: something,
       button: { kind: "start", ready: false },
     });
@@ -143,7 +145,7 @@ describe("Start's panel", () => {
 
     expect([page, groups, languages].map((each) => openShown(each).panel)).toEqual([null, "groups", "languages"]);
     expect(openShown(tapped(groups, "groups").page).panel).toBeNull();
-    const chosen = pageAfter(languages, { kind: "speaks_chosen", language: "kor_Hang" }).page;
+    const chosen = pageAfter(languages, { kind: "speaks_chosen", language: KOREAN }).page;
     expect([startShown(chosen).speaks, openShown(chosen).panel]).toEqual(["한국어", null]);
     expect(openShown(pageAfter(account, made).page).panel).toBe("account");
     expect(openShown(refund)).toMatchObject({ panel: "account", row: "refund" });
@@ -152,7 +154,7 @@ describe("Start's panel", () => {
     const groupOpenAfter = (...panels: readonly StartOpen[]) =>
       startShown(
         panels.reduce<PageHeld>((soFar, opens) => pageAfter(soFar, { kind: "panel_tapped", opens }).page, samsPage()),
-      ).group?.open;
+      ).group?.picks?.open;
     expect([groupOpenAfter(), groupOpenAfter("groups"), groupOpenAfter("groups", "members")]).toEqual([
       false,
       true,
@@ -315,7 +317,7 @@ describe("Signing out", () => {
 
     expect(credits.effects).toContainEqual(asking(seeAccount));
     expect(accountShown(hosts)).toBeNull();
-    expect(menuShown(hosts)).toMatchObject({ micOn: true });
+    expect(menuShown(hosts)).toMatchObject({ mic: { kind: "switch", on: true } });
     expect(pageAfter(hosts, { kind: "end_confirmed" }).effects).toContainEqual(asking(endIt));
   });
 });
@@ -347,7 +349,7 @@ describe("The Front desk out of reach", () => {
     expect(effects).toContainEqual({ kind: "later", seconds: 3, happening: unanswered });
     const button = { kind: "start", ready: false };
     expect(startShown(page)).toEqual({
-      group: { name: something, tapped: null, open: false },
+      group: { name: something, picks: null },
       speaks: "English",
       problem: null,
       button,

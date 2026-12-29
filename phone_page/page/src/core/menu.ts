@@ -1,10 +1,10 @@
 import { namingShown, namingShut } from "./conversation";
 import type { MenuHappening, MenuRow, Reported } from "./happening";
 import { type PageHeld, pageIn } from "./held";
-import { nameOf } from "./languages";
 import { changes } from "./machine";
 import { whereSoundGoes } from "./mic";
 import { type MenuPart, type Place, type PlaceOf, sessionOn } from "./place";
+import { nameOf } from "./readable";
 import { micWanted } from "./recorder";
 import { type Handlers, onlyHappensAt } from "./step";
 
@@ -31,16 +31,19 @@ export interface MenuRowShown {
   readonly tapped: Reported;
 }
 
+type MicShown = { readonly kind: "asks"; readonly asks: string } | { readonly kind: "switch"; readonly on: boolean };
+
 export interface MenuShown {
   readonly out: boolean;
   readonly group: string;
   readonly status: string;
   readonly speaks: string;
-  readonly micOn: boolean;
-  readonly micAsks: string | null;
+  readonly mic: MicShown;
   readonly rows: readonly MenuRowShown[];
   readonly open: MenuRow | null;
 }
+
+export const micOnShown = ({ mic }: MenuShown): boolean => mic.kind === "switch" && mic.on;
 
 export function menuShown(page: PageHeld): MenuShown | null {
   return menuOf(pageIn(page).place);
@@ -55,31 +58,27 @@ export function menuOf(place: Place): MenuShown | null {
     case "waiting":
       return null;
     case "reading":
-      return menuWith(inSession, { mic: opening("mic"), micAsks: whereSoundGoes(inSession.session.hosting) });
+      return menuWith(inSession, { kind: "asks", asks: whereSoundGoes(inSession.session.hosting) });
     case "ready":
     case "record_starting":
     case "off_but_wanted":
     case "recording":
-      return menuWith(inSession, { mic: micSwitch, micAsks: null });
+      return menuWith(inSession, { kind: "switch", on: micWanted(inSession.recorder) });
   }
 }
 
-interface MicRow extends Pick<MenuShown, "micAsks"> {
-  readonly mic: MenuRowShown;
-}
-
-function menuWith(place: PlaceOf<"in_session">, { mic, micAsks }: MicRow): MenuShown {
+function menuWith(place: PlaceOf<"in_session">, mic: MicShown): MenuShown {
   const { here } = place;
+  const micRow = mic.kind === "asks" ? opening("mic") : micSwitch;
   return {
     out: place.menu.out,
     group: place.session.group_name,
     status: here === 0 ? "Translating" : `Translating · ${here} here`,
     speaks: place.speaks === null ? "Choose one" : nameOf(place.speaks),
-    micOn: micWanted(place.recorder),
-    micAsks,
+    mic,
     rows: place.session.hosting
-      ? [opening("language"), mic, opening("invite"), opening("credits"), endRow]
-      : [opening("language"), mic, opening("invite"), opening("member")],
+      ? [opening("language"), micRow, opening("invite"), opening("credits"), endRow]
+      : [opening("language"), micRow, opening("invite"), opening("member")],
     open: place.menu.row,
   };
 }
@@ -94,8 +93,4 @@ function opening(row: MenuRow): MenuRowShown {
 
 export function menuIsOut(place: Place): boolean {
   return menuOf(place)?.out === true;
-}
-
-export function isCovered(place: Place): boolean {
-  return namingShown(place) !== null || menuIsOut(place);
 }

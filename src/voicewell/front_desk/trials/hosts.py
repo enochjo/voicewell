@@ -1,6 +1,5 @@
 import asyncio
 import itertools
-import json
 import math
 from base64 import b64encode
 from collections.abc import Mapping
@@ -8,6 +7,7 @@ from collections.abc import Mapping
 import httpx2
 
 from voicewell.front_desk.accounts.google import GoogleAccount
+from voicewell.front_desk.credits.stripe import Payment
 from voicewell.front_desk.faked import Line
 from voicewell.front_desk.groups import GroupId
 from voicewell.front_desk.main import STRIPE_PATH
@@ -16,6 +16,8 @@ from voicewell.front_desk.trials.asking import Asking, Host, cents_in, unless_lo
 from voicewell.front_desk.trials.on_a_gpu import MadeUpSession, MadeUpSessions
 from voicewell.front_desk.website import asks
 from voicewell.shared.desk_link import GuestKey, HostKey
+from voicewell.shared.tasks import Failed
+from voicewell.shared.wire import read_any_version
 
 _RECEIPT_WITHIN_SECONDS = 120
 _READS_FOR_SECONDS = 20
@@ -111,7 +113,7 @@ class Hosts:
 
     async def _gets_ready(self, key: HostKey) -> bool:
         gives_up_after = self._random.uniform(0, 300) if self._luck.happens(chance=0.25) else math.inf
-        while isinstance(on := await self._asking.insisted(asks.FOLLOW_START, asks.FollowStart(str(key))), OnItsWay):
+        while isinstance(on := await self._asking.insisted(asks.FOLLOW_START, asks.FollowStart(key)), OnItsWay):
             if on.expected_seconds <= 0:
                 self._story.fault(f"a start is expected to take {on.expected_seconds} s")
             if on.elapsed_seconds >= gives_up_after:
@@ -138,7 +140,7 @@ class Hosts:
         await self._asking.insisted(asks.END_OR_CANCEL, asks.EndOrCancel(key))
         session.is_said_to_end(self._clock.now())
         self._story.tell(f"{session.host.person.name}'s billing has stopped")
-        on = await self._asking.insisted(asks.FOLLOW_START, asks.FollowStart(str(key)))
+        on = await self._asking.insisted(asks.FOLLOW_START, asks.FollowStart(key))
         match on:
             case OnItsWay() | Ready():
                 self._story.fault("a session went on after its Host ended it")
@@ -157,7 +159,7 @@ class Hosts:
             await self._clock.sleep(5)
 
     async def _visits(self, host: Host, guest_key: GuestKey) -> None:
-        follow = asks.FollowStart(str(guest_key))
+        follow = asks.FollowStart(guest_key)
         looks = 1
         while (
             isinstance(on := await self._asking.insisted(asks.FOLLOW_START, follow), OnItsWay)
@@ -191,7 +193,7 @@ class Hosts:
             answer = await unless_lost(
                 Line(self._voicewell).asks("POST", path=STRIPE_PATH, body=called.body, headers=called.headers)
             )
-            told += answer is not None and answer.status_code == httpx2.codes.OK
+            told += not isinstance(answer, Failed) and answer.status_code == httpx2.codes.OK
             await self._clock.sleep(5)
         host.gets(given, at=self._clock.now())
-        host.pays(json.loads(called.body)["payment"])
+        host.pays(read_any_version(called.body.decode(), Payment).id)

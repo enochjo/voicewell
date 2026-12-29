@@ -4,6 +4,7 @@ import type { Connection, Hears } from "../core/happening";
 import { clock } from "./clock";
 import { RECORDER_NAME } from "./recorder_name";
 import recorderWorkletAddress from "./recorder_worklet.ts?worker&url";
+import { unlessRefused } from "./refused";
 
 type EffectOf<Kind extends Effect["kind"]> = Extract<Effect, { readonly kind: Kind }>;
 
@@ -35,7 +36,7 @@ function heldConnections(happened: Hears): HeldConnections {
     held.set(connection, its);
     its.socket?.addEventListener(
       "close",
-      whileHeld(connection, its, () => happened({ kind: "connection_closed", connection })),
+      whileHeld(connection, its, () => happened({ kind: "connection_closed" })),
     );
   }
 
@@ -187,7 +188,7 @@ async function openRecorder(
   let socket: WebSocket | null = null;
   signal.addEventListener("abort", () => {
     stopped(mic);
-    audio?.close().catch((refused: unknown) => console.warn("The page's audio didn't close", refused));
+    audio?.close().catch(unlessRefused);
     socket?.close();
   });
   const unlessLetGo = <Opened>(opening: Promise<Opened>) =>

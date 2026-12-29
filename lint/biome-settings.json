@@ -184,16 +184,6 @@
       "plugins": ["./lint/plugins/edge_to_edge.grit"]
     },
     {
-      "includes": ["**/phone_page/page/src/**", "!**/phone_page/page/src/session/start_up.tsx"],
-      "linter": {
-        "rules": {
-          "style": {
-            "noInlineStyles": "error"
-          }
-        }
-      }
-    },
-    {
       "includes": ["**/phone_page/page/src/**", "!**/phone_page/page/src/world/visible_height.ts"],
       "plugins": ["./lint/plugins/sizes.grit"]
     },

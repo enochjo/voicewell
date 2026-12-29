@@ -250,7 +250,7 @@ export const state = [
   },
   {
     id: "state.module",
-    says: "This outlives every page and session, and nothing owns it. Keep it in the function that starts what needs it, and if it never changes, write as const or a readonly type",
+    says: "This outlives every page and session, and nothing owns it. Keep it in the function that starts what needs it, and if it never changes, write as const or a readonly type. If it holds sentences to look one up by, ask a kind instead",
     finds: (node, page) => {
       if (isVariableDeclarationList(node) && isAtTheTop(node)) {
         return isKept(node) && !page.isIn("wire/front_desk", "wire/session_m");

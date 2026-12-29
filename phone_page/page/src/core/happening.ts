@@ -1,5 +1,5 @@
 import type { AccountId, Group, Member, VoiceInGroup } from "../wire/front_desk_asks";
-import type { TurnId } from "../wire/session_messages";
+import type { Language, TurnId } from "../wire/session_messages";
 import type { Answered } from "./front_desk";
 
 export type StartOpen = "groups" | "new_group" | "members" | "languages" | "account";
@@ -61,7 +61,7 @@ interface ToldHappening {
 
 export interface LanguageHappening {
   readonly kind: "speaks_chosen";
-  readonly language: string;
+  readonly language: Language;
 }
 
 export type StartHappening =
@@ -81,7 +81,7 @@ type JoiningReported =
   | { readonly kind: "join_tapped"; readonly mic: boolean }
   | { readonly kind: "invited_languages_tapped" };
 
-type JoiningHeard = { readonly kind: "connection_closed"; readonly connection: Connection };
+type JoiningHeard = { readonly kind: "connection_closed" };
 
 type JoiningDue = { readonly kind: "still_unanswered" };
 

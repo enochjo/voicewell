@@ -7,7 +7,7 @@ from decimal import Decimal
 from enum import Enum, auto
 from typing import Literal
 
-from voicewell.gpus.runpod import Card, GpuState, Refused, RentedGpu, RunPodFailed
+from voicewell.gpus.runpod import Card, GpuState, NoLog, NoneFree, Refused, RentedGpu, RunPodFailed
 from voicewell.shared.clock import Clock
 from voicewell.shared.tasks import first_done, started
 
@@ -85,10 +85,10 @@ class FakeRunPod:
 
     async def rent(
         self, name: str, card: Card, *, start_script: str, settings: Mapping[str, str], stop_at: datetime
-    ) -> str | None:
-        def rented() -> str | None:
+    ) -> str | NoneFree:
+        def rented() -> str | NoneFree:
             if not self._is_free(card):
-                return None
+                return NoneFree()
             now = self._clock.now()
             reach_it = {setting: value for setting, value in settings.items() if value}
             gpu = FakeGpu(next(self._ids), name, card, start_script, reach_it, now, stop_at, ended_at=None)
@@ -104,9 +104,9 @@ class FakeRunPod:
             "rented", lambda: [shown for gpu in self.still_rented if (shown := self._shown(self._listed(gpu)))]
         )
 
-    async def log(self, gpu: str) -> str | None:
+    async def log(self, gpu: str) -> str | NoLog:
         logged = f"System: {gpu} started its container\nContainer: {gpu} is up\n"
-        return await self._asked("log", lambda: logged if self._gpus[gpu].ended_at is None else None)
+        return await self._asked("log", lambda: logged if self._gpus[gpu].ended_at is None else NoLog())
 
     async def end(self, gpu: str) -> None:
         await self._asked("end", lambda: self._end(gpu))

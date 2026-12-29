@@ -2,6 +2,7 @@ import { type ReactNode, type RefObject, useRef } from "react";
 import { type Arrival, useCameIn } from "../look/hooks/came_in";
 import type { Whether } from "../look/hooks/looks";
 import { timed } from "../look/motion";
+import { worn } from "../look/worn";
 import type { Around } from "./hooks/drawn_around";
 import { markedAs } from "./session_parts";
 import { DashedShape, InkedShape } from "./shape";
@@ -46,10 +47,9 @@ export function Message({
   const circlePlace = useRef<HTMLDivElement>(null);
   useCameIn(message, RISES, comes);
   const continues = run === "continues";
-  const looks = ["message", whose, continues && "continues"];
   const around = { bubble, circlePlace, continues };
   return (
-    <div className={looks.filter(Boolean).join(" ")} ref={message}>
+    <div className={worn("message", whose, continues ? "continues" : null)} ref={message}>
       <div className="bubble" ref={bubble} {...markedAs("bubble")}>
         {children}
       </div>

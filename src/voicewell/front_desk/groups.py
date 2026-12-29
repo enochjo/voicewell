@@ -1,4 +1,3 @@
-import sqlite3
 from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Literal, NewType
@@ -14,7 +13,7 @@ from voicewell.shared.desk_link import (
     voice_saved,
     what_stands,
 )
-from voicewell.shared.wire import read_any_version, written
+from voicewell.shared.wire import read_any_version, read_rows, written
 
 __all__ = ["Group", "GroupId", "Groups", "VoiceInGroup"]
 
@@ -36,6 +35,30 @@ class VoiceInGroup:
     id: VoiceId
     name: str
     whose: Whose
+
+
+@dataclass(frozen=True)
+class _Member:
+    account: AccountId
+
+
+@dataclass(frozen=True)
+class _OwnVoice:
+    group_id: GroupId
+    id: VoiceId
+
+
+@dataclass(frozen=True)
+class _SavedVoice:
+    voice: str
+    version: int
+
+
+@dataclass(frozen=True)
+class _KnownVoice:
+    group_id: GroupId
+    voice: str
+    account: AccountId | None
 
 
 class Groups:
@@ -64,20 +87,21 @@ class Groups:
             )
 
     def of(self, account: AccountId) -> tuple[Group, ...]:
-        return _as_groups(
+        return tuple(
             self._database.read(
+                Group,
                 "SELECT id, name FROM groups WHERE id IN (SELECT group_id FROM members WHERE account = ?) ORDER BY id",
                 account,
             )
         )
 
     def every(self) -> tuple[Group, ...]:
-        return _as_groups(self._database.read("SELECT id, name FROM groups ORDER BY id"))
+        return tuple(self._database.read(Group, "SELECT id, name FROM groups ORDER BY id"))
 
     def make(self, account: AccountId, name: str) -> Group:
         with self._database.changing() as tables:
             added = tables.execute("INSERT INTO groups (name) VALUES (?) RETURNING id, name", (name.strip(),))
-            made = Group(*added.fetchone())
+            (made,) = read_rows(added, Group)
             tables.execute("INSERT INTO members VALUES (?, ?)", (made.id, account))
         return made
 
@@ -89,8 +113,8 @@ class Groups:
         return joined
 
     def members(self, group: GroupId) -> tuple[AccountId, ...]:
-        rows = self._database.read("SELECT account FROM members WHERE group_id = ? ORDER BY account", group)
-        return tuple(row["account"] for row in rows)
+        rows = self._database.read(_Member, "SELECT account FROM members WHERE group_id = ? ORDER BY account", group)
+        return tuple(row.account for row in rows)
 
     def remove(self, group: GroupId, member: AccountId, *, by: AccountId, group_may_go: bool) -> None:
         with self._database.changing():
@@ -105,30 +129,30 @@ class Groups:
 
     def leave(self, account: AccountId) -> None:
         with self._database.changing():
-            for group_id, voice_id in self._database.read(
-                "SELECT group_id, id FROM own_voices WHERE account = ?", account
-            ):
-                self.change_voice(group_id, ForgetVoice(voice_id, version=None))
+            for own in self._database.read(_OwnVoice, "SELECT group_id, id FROM own_voices WHERE account = ?", account):
+                self.change_voice(own.group_id, ForgetVoice(own.id, version=None))
             for group in self.of(account):
                 self._let_go(group.id, account)
 
     def voices(self, group: GroupId) -> tuple[KeptVoice, ...]:
-        return _as_kept_voices(
-            self._database.read("SELECT voice, version FROM voices WHERE group_id = ? ORDER BY id", group)
+        rows = self._database.read(
+            _SavedVoice, "SELECT voice, version FROM voices WHERE group_id = ? ORDER BY id", group
         )
+        return _as_kept_voices(rows)
 
     def voices_known_to(self, account: AccountId) -> tuple[VoiceInGroup, ...]:
         rows = self._database.read(
+            _KnownVoice,
             "SELECT group_id, voice, account FROM voices LEFT JOIN own_voices USING (group_id, id) "
             "WHERE group_id IN (SELECT group_id FROM members WHERE account = ?) "
             "ORDER BY group_id, voice ->> 'name' COLLATE NOCASE, id",
             account,
         )
         known = []
-        for group, kept, owner in rows:
-            voice = read_any_version(kept, EnrolledVoice)
-            whose: Whose = "nobodys" if owner is None else "yours" if owner == account else "someones"
-            known.append(VoiceInGroup(group, voice.id, voice.name, whose))
+        for row in rows:
+            voice = read_any_version(row.voice, EnrolledVoice)
+            whose: Whose = "nobodys" if row.account is None else "yours" if row.account == account else "someones"
+            known.append(VoiceInGroup(row.group_id, voice.id, voice.name, whose))
         return tuple(known)
 
     def claim_voice(self, group: GroupId, voice_id: VoiceId, *, by: AccountId) -> None:
@@ -172,21 +196,21 @@ class Groups:
             return now
 
     def _kept(self, group: GroupId, voice_id: VoiceId) -> KeptVoice | None:
-        rows = self._database.read("SELECT voice, version FROM voices WHERE group_id = ? AND id = ?", group, voice_id)
+        rows = self._database.read(
+            _SavedVoice, "SELECT voice, version FROM voices WHERE group_id = ? AND id = ?", group, voice_id
+        )
         return next(iter(_as_kept_voices(rows)), None)
 
     def _was_forgotten(self, group: GroupId, voice_id: VoiceId) -> bool:
         return bool(
-            self._database.read("SELECT 1 FROM forgotten_voices WHERE group_id = ? AND id = ?", group, voice_id)
+            self._database.read(
+                _OwnVoice, "SELECT group_id, id FROM forgotten_voices WHERE group_id = ? AND id = ?", group, voice_id
+            )
         )
 
     def _numbered(self, group: GroupId) -> Group | None:
-        return next(iter(_as_groups(self._database.read("SELECT id, name FROM groups WHERE id = ?", group))), None)
+        return next(iter(self._database.read(Group, "SELECT id, name FROM groups WHERE id = ?", group)), None)
 
 
-def _as_groups(rows: Sequence[sqlite3.Row]) -> tuple[Group, ...]:
-    return tuple(Group(*row) for row in rows)
-
-
-def _as_kept_voices(rows: Sequence[sqlite3.Row]) -> tuple[KeptVoice, ...]:
-    return tuple(voice_saved(voice, version) for voice, version in rows)
+def _as_kept_voices(rows: Sequence[_SavedVoice]) -> tuple[KeptVoice, ...]:
+    return tuple(voice_saved(row.voice, row.version) for row in rows)

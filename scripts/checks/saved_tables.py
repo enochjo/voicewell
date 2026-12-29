@@ -1,8 +1,9 @@
 import sqlite3
 import sys
 import tempfile
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from contextlib import closing
+from dataclasses import dataclass
 from pathlib import Path
 
 from checkout import ROOT
@@ -10,8 +11,10 @@ from checkout import ROOT
 from voicewell.front_desk.faked import FakedVoicewell
 from voicewell.front_desk.main import assembled
 from voicewell.shared.clock.fake import SteppedClock
+from voicewell.shared.wire import read_rows
 
 _LIST = ROOT / "scripts/checks/saved_tables.sql"
+_COLUMNS = "SELECT name, type AS made_of, [notnull], dflt_value, pk FROM pragma_table_info('{}')"
 _LIVE_NAME = "front_desk.sqlite3"
 
 
@@ -22,20 +25,62 @@ def _opened_by_the_front_desk(disk: Path) -> None:
     assembled(FakedVoicewell(SteppedClock(), disk, _no_program).outside)
 
 
-def _tables_in(database: sqlite3.Connection) -> dict[str, str]:
+@dataclass(frozen=True)
+class _Table:
+    name: str
+    sql: str
+
+
+@dataclass(frozen=True)
+class _Counted:
+    count: int
+
+
+@dataclass(frozen=True)
+class _Column:
+    name: str
+    made_of: str
+    notnull: int
+    dflt_value: str | None
+    pk: int
+
+
+@dataclass(frozen=True)
+class _Index:
+    name: str
+    unique: int
+    origin: str
+
+
+@dataclass(frozen=True)
+class _Indexed:
+    name: str
+
+
+def _tables_in(database: sqlite3.Connection) -> Mapping[str, str]:
     query = "SELECT name, sql FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY rowid"
-    return dict(database.execute(query).fetchall())
+    return {table.name: table.sql for table in read_rows(database.execute(query), _Table)}
+
+
+def _rows_in(database: sqlite3.Connection, table: str) -> int:
+    (counted,) = read_rows(database.execute(f"SELECT COUNT(*) AS count FROM {table}"), _Counted)
+    return counted.count
+
+
+def _indexed(database: sqlite3.Connection, index: _Index) -> Sequence[str]:
+    return [each.name for each in read_rows(database.execute(f"PRAGMA index_info({index.name})"), _Indexed)]
 
 
 def _columns_of(database: sqlite3.Connection, table: str) -> list[str]:
     columns = [
-        f"{name} {kind}{' NOT NULL' * needed}{'' if default is None else f' DEFAULT {default}'}{' PRIMARY KEY' * (key > 0)}"
-        for _, name, kind, needed, default, key in database.execute(f"PRAGMA table_info({table})")
+        f"{column.name} {column.made_of}{' NOT NULL' * column.notnull}"
+        f"{'' if column.dflt_value is None else f' DEFAULT {column.dflt_value}'}{' PRIMARY KEY' * (column.pk > 0)}"
+        for column in read_rows(database.execute(_COLUMNS.format(table)), _Column)
     ]
     unique = [
-        f"UNIQUE ({', '.join(column for _, _, column in database.execute(f'PRAGMA index_info({index})'))})"
-        for _, index, is_unique, origin, _ in database.execute(f"PRAGMA index_list({table})")
-        if is_unique and origin == "u"
+        f"UNIQUE ({', '.join(_indexed(database, index))})"
+        for index in read_rows(database.execute(f"PRAGMA index_list({table})"), _Index)
+        if index.unique and index.origin == "u"
     ]
     return columns + sorted(unique)
 
@@ -43,7 +88,7 @@ def _columns_of(database: sqlite3.Connection, table: str) -> list[str]:
 def _breach_in(table: str, new: sqlite3.Connection, *, live: sqlite3.Connection) -> str | None:
     if table not in _tables_in(new):
         return f"{table}: the rows saved in it are lost, as the Front desk makes no such table any more"
-    if table not in _tables_in(live) or not live.execute(f"SELECT 1 FROM {table}").fetchone():
+    if table not in _tables_in(live) or _rows_in(live, table) == 0:
         return f"{table}: the rows saved in it are deleted as the Front desk starts"
     wanted, held = _columns_of(new, table), _columns_of(live, table)
     if wanted == held:
@@ -62,7 +107,7 @@ def _held_against_the_live_ones() -> Mapping[str, str] | str:
             live.executescript(_LIST.read_text())
             saved = list(_tables_in(live))
             for table in saved:
-                values = ", ".join("1" for _ in live.execute(f"PRAGMA table_info({table})"))
+                values = ", ".join("1" for _ in read_rows(live.execute(_COLUMNS.format(table)), _Column))
                 live.execute(f"INSERT INTO {table} VALUES ({values})")
             live.commit()
         _opened_by_the_front_desk(new_disk)

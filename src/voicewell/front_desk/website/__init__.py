@@ -4,7 +4,7 @@ from starlette.requests import Request
 from starlette.responses import Response
 from starlette.routing import Route
 
-from voicewell.front_desk.accounts import Account, Accounts
+from voicewell.front_desk.accounts import Account, Accounts, NotFromGoogle, SignInMark
 from voicewell.front_desk.credits import Credits, Receipt, Statement
 from voicewell.front_desk.database import Database
 from voicewell.front_desk.groups import Groups
@@ -64,7 +64,7 @@ from voicewell.front_desk.website.asks import (
     StartSession,
     is_a_key,
 )
-from voicewell.shared.wire import read_exactly, written
+from voicewell.shared.wire import Unreadable, read_exactly, written
 
 
 class Website:
@@ -106,7 +106,7 @@ class Website:
 
         return _answered(ask, by_account)
 
-    def _by_account[Answer](self, sign_in: str, job: Callable[[Account], Answer]) -> Answer | SignedOut:
+    def _by_account[Answer](self, sign_in: SignInMark, job: Callable[[Account], Answer]) -> Answer | SignedOut:
         account = self._accounts.signed_in(sign_in)
         return self._signed_out() if account is None else job(account)
 
@@ -118,7 +118,10 @@ class Website:
         return self._by_account(sign_in, lambda account: self._shown(sign_in, account))
 
     async def _sign_in(self, asked: SignIn) -> AccountShown | SignedOut:
-        return await self._see_account(SeeAccount(await self._accounts.sign_in(asked.google_id_token)))
+        sign_in = await self._accounts.sign_in(asked.google_id_token)
+        if isinstance(sign_in, NotFromGoogle):
+            return self._signed_out()
+        return await self._see_account(SeeAccount(sign_in))
 
     async def _sign_out(self, asked: SignOut) -> SignedOut:
         self._accounts.sign_out(asked.sign_in)
@@ -187,7 +190,7 @@ class Website:
     def _signed_out(self) -> SignedOut:
         return SignedOut(self._accounts.google_client_id)
 
-    def _shown(self, sign_in: str, account: Account) -> AccountShown:
+    def _shown(self, sign_in: SignInMark, account: Account) -> AccountShown:
         money = self._credits.statement(account.id)
         groups = self._groups.of(account.id)
         names = {each.id: each.name for each in self._accounts.every()}
@@ -218,8 +221,7 @@ def _answered[Asked: Record, Answer: Record](
 
     async def answered(request: Request) -> Response:
         asked = read_exactly((await request.body()).decode(errors="replace"), ask.asked)
-        answer = None if asked is None else await job(asked)
-        if answer is None:
+        if isinstance(asked, Unreadable) or (answer := await job(asked)) is None:
             return Response(status_code=400)
         return Response(written(answer), media_type="application/json")
 

@@ -1,34 +1,18 @@
+import argparse
 import dataclasses
 import logging
 import sys
-import typing
 from collections.abc import Callable, Mapping
-from dataclasses import dataclass
 from datetime import datetime
+from typing import ClassVar, NoReturn, Protocol
 
-__all__ = ["as_environment", "log_to_output", "read_settings"]
+from voicewell.shared.wire import NotRead, read_by_name, read_words
 
-
-class _Settings(typing.Protocol):
-    __dataclass_fields__: typing.ClassVar[dict[str, dataclasses.Field[object]]]
-
-
-@dataclass(frozen=True)
-class _Problem:
-    says: str
+__all__ = ["as_environment", "log_to_output", "read_command", "read_settings"]
 
 
-@dataclass(frozen=True)
-class _FromText:
-    read: Callable[[str], object]
-    named: str
-
-
-_FROM_TEXT: Mapping[object, _FromText] = {
-    str: _FromText(str, "text"),
-    int: _FromText(int, "a whole number"),
-    datetime: _FromText(datetime.fromisoformat, "a time"),
-}
+class _Settings(Protocol):
+    __dataclass_fields__: ClassVar[dict[str, dataclasses.Field[object]]]
 
 
 def log_to_output(level: int) -> None:
@@ -37,11 +21,25 @@ def log_to_output(level: int) -> None:
 
 
 def read_settings[A: _Settings](environment: Mapping[str, str], a: type[A]) -> A:
-    types = typing.get_type_hints(a)
-    values = {field.name: _value(field.name.upper(), types[field.name], environment) for field in dataclasses.fields(a)}
-    if problems := [value.says for value in values.values() if isinstance(value, _Problem)]:
-        sys.exit("The program can't start: " + "; ".join(problems) + ".")
-    return a(**values)
+    texts = {field.name: environment.get(field.name.upper()) for field in dataclasses.fields(a)}
+    given = {name: text.strip() for name, text in texts.items() if text is not None}
+
+    def refuse(told: NotRead) -> NoReturn:
+        wrong = "; ".join(f"{name.upper()} {why}" for name, why in told.wrong.items())
+        sys.exit(f"The program can't start: {wrong}.")
+
+    return _read_or(refuse, lambda: read_by_name({name: text for name, text in given.items() if text}, a))
+
+
+def read_command[A](parser: argparse.ArgumentParser, words: argparse.Namespace, a: type[A]) -> A:
+    return _read_or(lambda told: parser.error(str(told)), lambda: read_words(words, a))
+
+
+def _read_or[A](refuse: Callable[[NotRead], NoReturn], read: Callable[[], A]) -> A:
+    try:
+        return read()
+    except NotRead as told:
+        refuse(told)
 
 
 def as_environment(settings: _Settings) -> dict[str, str]:
@@ -50,14 +48,3 @@ def as_environment(settings: _Settings) -> dict[str, str]:
 
 def _as_text(value: object) -> str:
     return value.isoformat() if isinstance(value, datetime) else str(value)
-
-
-def _value(name: str, hint: object, environment: Mapping[str, str]) -> object:
-    if not (text := environment.get(name, "").strip()):
-        return _Problem(f"{name} is missing")
-    holds = hint.__supertype__ if isinstance(hint, typing.NewType) else hint
-    assert holds in _FROM_TEXT, f"a setting can't be of type {holds}"
-    try:
-        return _FROM_TEXT[holds].read(text)
-    except ValueError:
-        return _Problem(f"{name} isn't {_FROM_TEXT[holds].named}")

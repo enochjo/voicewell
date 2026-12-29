@@ -4,6 +4,7 @@ from functools import partial
 
 from voicewell.session.asks import Asks
 from voicewell.shared.desk_link import EnrolledVoice, VoiceAnswer, VoiceId
+from voicewell.shared.tasks import Failed
 
 _SAVE_AGAIN_SECONDS = 5
 
@@ -61,8 +62,8 @@ class GroupVoices:
         else:
             self._asks.keep_voice(voice, answered)
 
-    def _answered(self, voice_id: VoiceId, answer: VoiceAnswer | None, *, asked: VoiceAnswer) -> None:
-        if answer is None:
+    def _answered(self, voice_id: VoiceId, answer: VoiceAnswer | Failed, *, asked: VoiceAnswer) -> None:
+        if isinstance(answer, Failed):
             self._asks.after(_SAVE_AGAIN_SECONDS, self._save_next)
             return
         if answer == asked:

@@ -1,6 +1,6 @@
 import asyncio
-import json
 import logging
+from collections.abc import Coroutine, Sequence
 from datetime import timedelta
 from decimal import Decimal
 from pathlib import Path
@@ -19,6 +19,8 @@ from voicewell.front_desk.trials.story import Story
 from voicewell.front_desk.website import asks
 from voicewell.gpus import Card
 from voicewell.shared.clock.fake import SteppedClock
+from voicewell.shared.tasks import Failed, tried
+from voicewell.shared.wire import read_any_version
 
 log = logging.getLogger(__name__)
 
@@ -57,15 +59,16 @@ class Evening(FakedVoicewell):
         going_on = [self._front_desk()]
         if self._luck.restless:
             going_on += [self._suppliers(), self._owner.spends_the_evening()]
-        try:
-            async with asyncio.TaskGroup() as group:
-                tasks = [group.create_task(each) for each in going_on]
-                await self._until_all_is_over()
-                for task in tasks:
-                    task.cancel()
-        except* Exception:
-            log.exception("The evening broke off")
+        if isinstance(await tried(self._goes_on(going_on), if_it_fails="The evening broke off"), Failed):
+            self.story.tell("the evening breaks off")
         await self.closes()
+
+    async def _goes_on(self, going_on: Sequence[Coroutine[object, object, None]]) -> None:
+        async with asyncio.TaskGroup() as group:
+            tasks = [group.create_task(each) for each in going_on]
+            await self._until_all_is_over()
+            for task in tasks:
+                task.cancel()
 
     async def _until_all_is_over(self) -> None:
         await asyncio.gather(*(self._hosts.spends_the_evening(host) for host in self._hosts.every))
@@ -111,12 +114,14 @@ class Evening(FakedVoicewell):
             await self._clock.sleep(self._luck.random.choice((0.1, 10)))
             raise httpx2.ConnectError("the ask was lost")
         asked_at = self._clock.now()
-        (answer,) = await asyncio.gather(super().carried(request), return_exceptions=True)
-        if isinstance(answer, BaseException):
-            self.story.fault(f"the Front desk failed {request.url.path}: {answer!r}")
+        answer = await tried(super().carried(request), if_it_fails=f"the Front desk failed {request.url.path}")
+        if isinstance(answer, Failed):
+            self.story.fault(f"the Front desk failed {request.url.path}, as its log says")
             return httpx2.Response(500)
         if request.url.path == asks.START_SESSION.path:
-            self._sessions.by_key[json.loads(request.content)["host_key"]].starts(asked_at)
+            self._sessions.by_key[read_any_version(request.content.decode(), asks.StartSession).host_key].starts(
+                asked_at
+            )
         if self._clock.now() != asked_at:
             self.story.fault(f"{request.url.path} kept its asker waiting on the network")
         if answer_lost:

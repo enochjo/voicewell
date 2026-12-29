@@ -6,7 +6,7 @@ from typing import Protocol
 
 import websockets
 
-from voicewell.session.ids import TurnId, VoiceNumber
+from voicewell.session.ids import AudioKey, TurnId, VoiceNumber
 from voicewell.session.messages import (
     AUDIO_PATH,
     TEXT_PATH,
@@ -29,8 +29,8 @@ from voicewell.session.messages import (
     sound_sent,
 )
 from voicewell.shared.clock import Clock
-from voicewell.shared.desk_link import GuestKey, HostKey
-from voicewell.shared.wire import read_exactly, written
+from voicewell.shared.desk_link import PageKey
+from voicewell.shared.wire import Unreadable, read_exactly, written
 
 __all__ = ["Phone", "Screen", "arrives", "heard_in_real_time", "over_the_web"]
 
@@ -48,14 +48,14 @@ type Connect = Callable[[str], AbstractAsyncContextManager[Connection]]
 
 class Screen:
     def __init__(self) -> None:
-        self._audio_key: str | None = None
+        self._audio_key: AudioKey | None = None
         self.said_by: dict[TurnId, VoiceNumber | None] = {}
         self.names: dict[VoiceNumber, str] = {}
         self.ended = False
         self._bubbles: dict[TurnId, Bubble] = {}
 
     @property
-    def audio_key(self) -> str:
+    def audio_key(self) -> AudioKey:
         assert self._audio_key is not None, "no session has let this Phone in"
         return self._audio_key
 
@@ -65,7 +65,7 @@ class Screen:
 
     def follow(self, text: str) -> ToPhone:
         message = read_exactly(text, ToPhone)
-        assert message is not None, f"a Phone page can't read {text}"
+        assert not isinstance(message, Unreadable), f"a Phone page can't read {text}"
         assert self._audio_key is not None or isinstance(message, LetIn), (
             f"the session told a Phone {text} before letting it in"
         )
@@ -122,10 +122,10 @@ class Phone:
 
 
 @asynccontextmanager
-async def arrives(connect: Connect, *, key: HostKey | GuestKey, language: str) -> AsyncGenerator[Phone, None]:
+async def arrives(connect: Connect, *, key: PageKey, language: str) -> AsyncGenerator[Phone, None]:
     async with connect(TEXT_PATH) as text:
         phone = Phone(text, connect)
-        await phone.says(Arrived(str(key)))
+        await phone.says(Arrived(key))
         await phone.is_told()
         await phone.says(LanguageChosen(language))
         yield phone

@@ -9,7 +9,7 @@ import {
   type Replied,
   STILL_UNREACHED,
 } from "./front_desk";
-import type { AccountRow, Reported, StartHappening, StartOpen } from "./happening";
+import type { AccountRow, StartHappening, StartOpen } from "./happening";
 import { type PageHeld, pageIn, placeIn } from "./held";
 import { CHOOSE_FIRST, spokenOn } from "./languages";
 import { changes, type StepTo, stays } from "./machine";
@@ -102,7 +102,6 @@ export interface OpenShown {
   readonly panel: StartOpen | null;
   readonly isOpen: PanelsShown;
   readonly row: AccountRow | null;
-  readonly deleting: boolean;
   readonly member: AccountId | null;
 }
 
@@ -133,24 +132,16 @@ function whichIsOpen(open: StartOpen | null): PanelsShown {
 
 export function openShown(page: PageHeld): OpenShown {
   const { open, row, member } = placeIn(page, "start");
-  return { panel: open, isOpen: whichIsOpen(open), row, deleting: isDeleting(row), member: member?.row.of ?? null };
+  return { panel: open, isOpen: whichIsOpen(open), row, member: member?.row.of ?? null };
 }
 
-function isDeleting(row: AccountRow | null): boolean {
-  switch (row) {
-    case "delete_account":
-      return true;
-    case "credits":
-    case "receipt":
-    case "refund":
-    case "voices":
-    case null:
-      return false;
-  }
+interface PickShown {
+  readonly panel: StartOpen;
+  readonly open: boolean;
 }
 
-export interface StartShown {
-  readonly group: { readonly name: string; readonly tapped: Reported | null; readonly open: boolean } | null;
+interface StartShown {
+  readonly group: { readonly name: string; readonly picks: PickShown | null } | null;
   readonly speaks: string;
   readonly problem: string | null;
   readonly button: GoogleButtonShown | { readonly kind: "start"; readonly ready: boolean };
@@ -170,21 +161,19 @@ export function startShown(page: PageHeld): StartShown {
 function groupPicked({ open }: PlaceOf<"start">, signIn: SignInState): StartShown["group"] {
   switch (signIn.kind) {
     case "checking":
-      return signIn.mark === null ? null : { name: signIn.group?.name ?? "your Group", tapped: null, open: false };
+      return signIn.mark === null ? null : { name: signIn.group?.name ?? "your Group", picks: null };
     case "signing_in":
     case "signed_out":
       return null;
     case "signed_in": {
       if (signIn.group === null) {
-        return { name: "a new Group", tapped: opening("new_group"), open: isPickingGroup(open) };
+        return { name: "a new Group", picks: { panel: "new_group", open: isPickingGroup(open) } };
       }
-      const opens = opensFrom(open);
-      return { name: signIn.group.name, tapped: opening(opens), open: open === opens };
+      const panel = opensFrom(open);
+      return { name: signIn.group.name, picks: { panel, open: open === panel } };
     }
   }
 }
-
-const opening = (opens: StartOpen): Reported => ({ kind: "panel_tapped", opens });
 
 function opensFrom(open: StartOpen | null): StartOpen {
   switch (open) {
@@ -235,15 +224,15 @@ function notReady({ speaks }: PlaceOf<"start">, { group }: SignInAt<"signed_in">
 
 export function groupsShown(page: PageHeld): {
   readonly groups: readonly (Group & { readonly chosen: boolean })[];
-  readonly chosen: GroupId | null;
+  readonly chosen: { readonly group: GroupId; readonly membersReady: boolean } | null;
   readonly making: boolean;
-  readonly membersReady: boolean;
 } {
   const account = accountIn(pageIn(page).signIn);
   if (account === null) {
-    return { groups: [], chosen: null, making: false, membersReady: false };
+    return { groups: [], chosen: null, making: false };
   }
-  const chosen = account.group?.id ?? null;
-  const groups = account.groups.map((group) => ({ ...group, chosen: group.id === chosen }));
-  return { groups, chosen, making: isAsking(account.newGroup), membersReady: groups.some((group) => group.chosen) };
+  const group = account.group?.id ?? null;
+  const groups = account.groups.map((each) => ({ ...each, chosen: each.id === group }));
+  const membersReady = groups.some(({ chosen }) => chosen);
+  return { groups, chosen: group === null ? null : { group, membersReady }, making: isAsking(account.newGroup) };
 }

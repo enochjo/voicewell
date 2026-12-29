@@ -42,7 +42,7 @@
   const drawnBy = (element) => {
     const kind = kindOf(element);
     const says = element.getAttribute("aria-label") ?? element.textContent;
-    return [...(kind === null ? [] : [{ kind, node: element, says, measured: {} }]), ...wordsIn(element)];
+    return [...(kind === null ? [] : [{ kind, node: element, says, measured: { lines: [] } }]), ...wordsIn(element)];
   };
   const isOnTheScreen = ({ left, right, top, bottom }) =>
     right > left && bottom > top && bottom > -PAGE_STARTS && top < innerHeight + PAGE_STARTS;

@@ -34,7 +34,7 @@ export const endingHandlers: Handlers<EndingHappening> = {
       if (!place.session.hosting) {
         throw new Error("The page got End session, but isn't the Host's");
       }
-      const key = hostsKey(place.key);
+      const key = hostsKey({ key: place.key, hosting: place.session.hosting });
       const telling = { kind: "tell_session", connection: "text", message: { kind: "end_session" } } as const;
       return endedHosting(place, { key, endedHere: true }, [askingToEnd(key), telling]);
     },
@@ -49,7 +49,7 @@ export const endingHandlers: Handlers<EndingHappening> = {
       }
       return awaited(was.receipt) === null
         ? atStart(place, { problem: null, cancelling: null }, [])
-        : cancelling(place, hostsKey(place.key));
+        : cancelling(place, was.key);
     },
   }),
 };
@@ -100,52 +100,69 @@ export const endingTold: Handlers<SessionEnded> = {
   session_ended: onlyHappensAt({
     in_session: (place) =>
       place.session.hosting
-        ? endedHosting(place, { key: hostsKey(place.key), endedHere: false }, [])
+        ? endedHosting(place, { key: hostsKey({ key: place.key, hosting: true }), endedHere: false }, [])
         : endedVisiting(place, [forgetting(place.key)]),
   }),
 };
 
-export interface ReceiptLineShown {
-  readonly stage: "preparing" | "slow" | "come";
-  readonly says: string;
-  readonly waits: boolean;
-  readonly over: boolean;
-}
+export type ReceiptLineShown =
+  | {
+      readonly kind: "waits";
+      readonly stage: "preparing" | "slow";
+      readonly says: string;
+      readonly over: boolean;
+    }
+  | { readonly kind: "here"; readonly says: string };
 
-interface EndedShown {
-  readonly line: string;
-  readonly said: readonly ReceiptLineShown[] | null;
-  readonly come: ReceiptShown | null;
-}
+type EndedShown =
+  | { readonly kind: "guests"; readonly line: string }
+  | {
+      readonly kind: "hosts";
+      readonly line: string;
+      readonly said: readonly ReceiptLineShown[];
+      readonly come: ReceiptShown | null;
+    };
+
+export const lineOverShown = (line: ReceiptLineShown): boolean => line.kind === "waits" && line.over;
 
 export function endedShown(page: PageHeld, time: TimeShown): EndedShown {
   const { was } = placeIn(page, "session_ended");
   switch (was.kind) {
     case "unseen":
-      return { line: ENDED_LINES[was.notStarted ?? "started"], said: null, come: null };
+      return { kind: "guests", line: ENDED_LINES[was.notStarted ?? "started"] };
     case "visited":
-      return { line: ENDED_LINE, said: null, come: null };
+      return { kind: "guests", line: ENDED_LINE };
     case "hosted":
       return hostedShown(was, time);
   }
 }
 
 function hostedShown({ endedHere, receipt }: SessionWasAt<"hosted">, time: TimeShown): EndedShown {
-  const waiting = { line: endedHere ? "Ending the session." : ENDED_LINE, come: null };
-  const preparing = { stage: "preparing", says: "Preparing your receipt.", waits: true } as const;
-  const slow = { stage: "slow", says: endedHere ? SLOW_TO_END : SLOW_TO_COME, waits: true } as const;
+  const waiting = { kind: "hosts", line: endedHere ? "Ending the session." : ENDED_LINE, come: null } as const;
+  const preparing = { kind: "waits", stage: "preparing", says: "Preparing your receipt." } as const;
+  const slow = { kind: "waits", stage: "slow", says: endedHere ? SLOW_TO_END : SLOW_TO_COME } as const;
   switch (receipt.kind) {
     case "preparing":
     case "come_early":
     case "awaited":
-      return { ...waiting, said: saidOf([preparing]) };
+      return { ...waiting, said: [{ ...preparing, over: false }] };
     case "slow":
-      return { ...waiting, said: saidOf([preparing, slow]) };
-    case "come": {
-      const come = { stage: "come", says: receipt.receipt.out_of_credits ? RAN_OUT : HERE, waits: false } as const;
       return {
+        ...waiting,
+        said: [
+          { ...preparing, over: true },
+          { ...slow, over: false },
+        ],
+      };
+    case "come": {
+      const waited = wasSlow(receipt) ? [preparing, slow] : [preparing];
+      return {
+        kind: "hosts",
         line: ENDED_LINE,
-        said: saidOf(wasSlow(receipt) ? [preparing, slow, come] : [preparing, come]),
+        said: [
+          ...waited.map((line) => ({ ...line, over: true })),
+          { kind: "here", says: receipt.receipt.out_of_credits ? RAN_OUT : HERE },
+        ],
         come: receiptShown(receipt.receipt, time),
       };
     }
@@ -162,16 +179,13 @@ function wasSlow({ after }: ReceiptAt<"come">): boolean {
   }
 }
 
-const saidOf = (lines: readonly Omit<ReceiptLineShown, "over">[]): readonly ReceiptLineShown[] =>
-  lines.map((line, at) => ({ ...line, over: at < lines.length - 1 }));
-
 const SLOW_TO_END = "This is taking longer than usual. Keep this page open until the session has ended.";
 
 const SLOW_TO_COME = "Your receipt is taking longer than usual. Once it's ready, it's in your Account too.";
 
-const RAN_OUT = "Your Credits ran out. Here's your receipt.";
-
 const HERE = "Here's your receipt.";
+
+const RAN_OUT = `Your Credits ran out. ${HERE}`;
 
 export const ENDED_LINE = "The session has ended.";
 

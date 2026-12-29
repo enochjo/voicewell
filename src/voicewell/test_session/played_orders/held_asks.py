@@ -8,6 +8,7 @@ from voicewell.session.ids import TurnId
 from voicewell.session.listener import Heard, HeardAs
 from voicewell.session.writer import ToRead, ToTranslate
 from voicewell.shared.desk_link import EnrolledVoice, VoiceAnswer, VoiceId
+from voicewell.shared.tasks import Failed
 from voicewell.test_session.played_orders.events import (
     Forgetting,
     How,
@@ -50,7 +51,7 @@ class HeldAsks:
         self._said_in[words] = turn
 
     def readings(
-        self, request: ToRead, then: Callable[[tuple[str, ...] | None], None], *, if_late: Callable[[], None]
+        self, request: ToRead, then: Callable[[tuple[str, ...] | Failed], None], *, if_late: Callable[[], None]
     ) -> None:
         likeliest = request.hearings[-1]
         other, turn = likeliest.replace("point", "joint"), self._said_in[likeliest]
@@ -62,23 +63,28 @@ class HeldAsks:
                 "confirms the words": partial(answered, (likeliest,)),
                 "finds other words": partial(answered, (other,)),
                 "finds no words": partial(answered, ()),
-                "fails": partial(answered, None),
+                "fails": partial(answered, Failed()),
             },
         )
 
     def judged(
-        self, _heard: Heard, readings: Sequence[str], *, language: str, then: Callable[[Sequence[HeardAs] | None], None]
+        self,
+        _heard: Heard,
+        readings: Sequence[str],
+        *,
+        language: str,
+        then: Callable[[Sequence[HeardAs] | Failed], None],
     ) -> None:
         self._hold(
             JudgingOf(self._said_in[readings[0]], readings[0]),
             {
                 "is judged": partial(then, [HeardAs(language, words, 0.0) for words in readings]),
-                "fails": partial(then, None),
+                "fails": partial(then, Failed()),
             },
         )
 
     def translated(
-        self, request: ToTranslate, then: Callable[[str | None], None], *, if_late: Callable[[], None]
+        self, request: ToTranslate, then: Callable[[str | Failed], None], *, if_late: Callable[[], None]
     ) -> None:
         words = request.said.words
         answered = in_time(then, if_late=if_late, after=self._limit)
@@ -86,11 +92,11 @@ class HeldAsks:
             TranslationOf(self._said_in[words], words, request.into),
             {
                 "is translated": partial(answered, translated(words, into=request.into)),
-                "fails": partial(answered, None),
+                "fails": partial(answered, Failed()),
             },
         )
 
-    def keep_voice(self, voice: EnrolledVoice, then: Callable[[VoiceAnswer | None], None]) -> None:
+    def keep_voice(self, voice: EnrolledVoice, then: Callable[[VoiceAnswer | Failed], None]) -> None:
         def kept_as(name: str) -> None:
             self.kept[voice.id] = replace(voice, name=name)
             then(self.kept[voice.id])
@@ -100,16 +106,16 @@ class HeldAsks:
             {
                 "is kept": partial(kept_as, voice.name),
                 "was renamed elsewhere": partial(kept_as, NAME_ELSEWHERE),
-                "fails": partial(then, None),
+                "fails": partial(then, Failed()),
             },
         )
 
-    def forget_voice(self, voice_id: VoiceId, then: Callable[[VoiceAnswer | None], None]) -> None:
+    def forget_voice(self, voice_id: VoiceId, then: Callable[[VoiceAnswer | Failed], None]) -> None:
         def forgotten() -> None:
             self.kept.pop(voice_id, None)
             then("forgotten")
 
-        self._hold(Forgetting(), {"is forgotten": forgotten, "fails": partial(then, None)})
+        self._hold(Forgetting(), {"is forgotten": forgotten, "fails": partial(then, Failed())})
 
     def new_voice_id(self) -> VoiceId:
         return VoiceId(f"voice {next(self._new_voices)}")

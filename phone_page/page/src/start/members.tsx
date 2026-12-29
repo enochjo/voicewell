@@ -7,6 +7,8 @@ import { DangerButton } from "../parts/parts";
 import { RowSays, type RowShown, Rows } from "../parts/rows";
 import { usePage } from "../world/page_given";
 
+const LEAVE_GROUP = "Leave Group";
+
 export function Members() {
   const { happened, page } = usePage();
   const shown = useLastShown(membersShown(page));
@@ -16,13 +18,15 @@ export function Members() {
   const row = (member: MemberShown): RowShown<MemberShown["account"]> => ({
     name: member.account,
     icon: member.you ? <SignOutIcon /> : <PersonIcon />,
-    label: member.you ? "Leave Group" : member.name,
+    label: member.you ? LEAVE_GROUP : member.name,
     danger: member.you,
     end: null,
     opens: (
-      <RowSays line={member.line} note={member.note}>
-        <DangerButton onClick={member.ready ? () => happened({ kind: "remove_member_tapped", member }) : null}>
-          {member.you ? "Leave Group" : "Remove from Group"}
+      <RowSays line={member.line} note={member.ask.note}>
+        <DangerButton
+          onClick={member.ask.kind === "ready" ? () => happened({ kind: "remove_member_tapped", member }) : null}
+        >
+          {member.you ? LEAVE_GROUP : "Remove from Group"}
         </DangerButton>
       </RowSays>
     ),

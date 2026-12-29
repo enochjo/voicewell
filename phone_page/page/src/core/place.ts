@@ -1,5 +1,5 @@
 import type { AccountId, HostKey, PageKey, Ready, StartStage, YourSession } from "../wire/front_desk_asks";
-import type { AudioKey } from "../wire/session_messages";
+import type { AudioKey, Language } from "../wire/session_messages";
 import { type Copying, nothingCopied } from "./copying";
 import { connectionAddress, type Effect } from "./effect";
 import type { AccountRow, MenuRow, StartOpen } from "./happening";
@@ -30,7 +30,7 @@ export type LeadsPlaceTo<Kind extends Place["kind"]> = PlaceOf<Into<PlaceLeadsTo
 interface OfSession {
   readonly key: PageKey;
   readonly session: YourSession;
-  readonly speaks: string | null;
+  readonly speaks: Language | null;
   readonly invited: Invited | null;
   readonly copying: Copying;
 }
@@ -49,7 +49,7 @@ interface InSession extends OfSession {
 
 interface AtStart {
   readonly kind: "start";
-  readonly speaks: string | null;
+  readonly speaks: Language | null;
   readonly problem: string | null;
   readonly open: StartOpen | null;
   readonly row: AccountRow | null;
@@ -86,8 +86,7 @@ export interface MenuPart {
 
 interface Ended {
   readonly kind: "session_ended";
-  readonly key: PageKey;
-  readonly speaks: string | null;
+  readonly speaks: Language | null;
   readonly was: SessionWas;
 }
 
@@ -103,7 +102,7 @@ const { begins, goes } = machine<Where, PlaceLeadsTo, "start" | "starting_up">({
 
 const NOTHING_OPEN = { open: null, row: null, member: null } as const;
 
-export function openedAtStart(speaks: string | null): Beginning<PlaceOf<"start">> {
+export function openedAtStart(speaks: Language | null): Beginning<PlaceOf<"start">> {
   return begins({ ...NOTHING_OPEN, kind: "start", speaks, problem: null, cancelling: null }, []);
 }
 
@@ -191,7 +190,7 @@ export function inSession(from: PlaceOf<"joining">, audioKey: AudioKey): StepTo<
   );
 }
 
-const overOn = ({ key, speaks }: LeadsPlaceTo<"session_ended">) => ({ kind: "session_ended", key, speaks }) as const;
+const overOn = ({ speaks }: LeadsPlaceTo<"session_ended">) => ({ kind: "session_ended", speaks }) as const;
 
 export function endedUnseen(
   from: PlaceOf<"starting_up">,
@@ -219,7 +218,7 @@ export function endedHosting(
 
 const wasIn = ({ session, conversation }: PlaceOf<"in_session">) => ({ guestKey: session.guest_key, conversation });
 
-export function speaking(language: string): Effect {
+export function speaking(language: Language): Effect {
   return { kind: "tell_session", connection: "text", message: { kind: "language_chosen", language } };
 }
 
@@ -260,4 +259,16 @@ export function sessionTold(session: StartingUp["session"]): YourSession | null 
 
 export function hasJoined({ session, recorder }: PlaceOf<"joining" | "in_session">): boolean {
   return session.hosting || !isUnasked(recorder);
+}
+
+export function rowOpen(place: Place): AccountRow | null {
+  switch (place.kind) {
+    case "start":
+      return place.row;
+    case "starting_up":
+    case "joining":
+    case "in_session":
+    case "session_ended":
+      return null;
+  }
 }

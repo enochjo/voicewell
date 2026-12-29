@@ -1,32 +1,35 @@
 import { type ReactNode, type RefObject, useRef } from "react";
-import { type BubbleShown, CORRECTED_SHOWN_FOR_SECONDS, type ConversationShown } from "../core/conversation";
+import {
+  type BubbleShown,
+  CORRECTED_SHOWN_FOR_SECONDS,
+  type ConversationShown,
+  voicesNameableShown,
+} from "../core/conversation";
 import type { Told } from "../core/happening";
 import { type Arrival, useCameIn } from "../look/hooks/came_in";
 import { useChanged } from "../look/hooks/changed";
 import { useTimedSince } from "../look/hooks/last_drawn";
 import { RISING, type Whether } from "../look/hooks/looks";
 import { type Stands, useSent } from "../look/hooks/sent";
-import { FADES_IN, FOLDS, GIVES_WAY, timed, timedAfter } from "../look/motion";
+import { asLongAs, FADES_IN, FOLDS, GIVES_WAY, timedAfter } from "../look/motion";
+import { worn } from "../look/worn";
 import { PersonIcon } from "../parts/icons";
 import { Under } from "../parts/under";
+import { usePage } from "../world/page_given";
 import { useComingLater } from "./hooks/coming";
 import { useSessionMotions } from "./hooks/session_motions";
 import { useSlides } from "./hooks/slides";
 import { useTapped } from "./hooks/tapped";
 import { useWhileDrawn } from "./hooks/while_it_stands";
 import { Message, VoicewellsBubble } from "./message";
-import { markedAs } from "./session_parts";
+import { circleOf, markedAs } from "./session_parts";
 import { Words } from "./words";
 import "./conversation.css";
 
 export function Conversation({
   conversation: { listening, feed: said, originalsShown },
-  bubbleTapped,
-  circleTapped,
 }: {
   readonly conversation: ConversationShown;
-  readonly bubbleTapped: (bubble: BubbleShown["id"]) => Told;
-  readonly circleTapped: ((bubble: BubbleShown["id"]) => Told) | null;
 }) {
   const { movesPastTheTab } = useSessionMotions().tab;
   const feed = useRef<HTMLOListElement>(null);
@@ -47,14 +50,7 @@ export function Conversation({
             <span className="note-words">{item.text}</span>
           </li>
         ) : (
-          <Said
-            key={item.bubble.id}
-            bubble={item.bubble}
-            opensRun={item.opensRun}
-            comes={comes}
-            bubbleTapped={bubbleTapped}
-            circleTapped={circleTapped}
-          />
+          <Said key={item.bubble.id} bubble={item.bubble} opensRun={item.opensRun} comes={comes} />
         ),
       )}
     </ol>
@@ -75,40 +71,35 @@ function Said({
   bubble,
   opensRun,
   comes,
-  bubbleTapped,
-  circleTapped,
 }: {
   readonly bubble: BubbleShown;
   readonly opensRun: boolean;
   readonly comes: Whether;
-  readonly bubbleTapped: (bubble: BubbleShown["id"]) => Told;
-  readonly circleTapped: ((bubble: BubbleShown["id"]) => Told) | null;
 }) {
-  const { id, voice, words, unfinished, original, notCaptioned } = bubble;
+  const { happened } = usePage();
+  const { id, voice, words, ends, original } = bubble;
+  const isUnfinished = ends.kind === "on_its_way";
+  const notCaptioned = isUnfinished ? null : ends.notCaptioned;
   const { whose, look } = drawnFor(voice);
   const drawn = useRef<HTMLDivElement>(null);
-  useTapped(drawn, original === null ? null : () => bubbleTapped(id));
+  useTapped(drawn, original === null ? null : { tapped: () => happened({ kind: "bubble_tapped", bubble: id }) });
   useSlides(drawn, FOLDS, original?.shown ?? false);
   return (
-    <li className={opensRun ? look : `continues ${look}`}>
+    <li className={worn(opensRun ? null : "continues", look)}>
       <Message
-        circle={
-          <div {...markedAs(`circle ${id}`)}>
-            {opensRun ? <VoicesCircle bubble={bubble} circleTapped={circleTapped} /> : null}
-          </div>
-        }
+        circle={<div {...markedAs(circleOf(id))}>{opensRun ? <VoicesCircle bubble={bubble} /> : null}</div>}
         comes={comes}
         run={opensRun ? "opens" : "continues"}
         whose={whose}
         bubble={drawn}
       >
         {voice === null || !opensRun ? null : <Speaker voice={voice} />}
-        <Words says={{ words, unfinished }} original={original === null ? null : original.shown} comes={comes} />
-        {original === null ? null : (
-          <Under open={original.shown} folds={FOLDS} foldedAway={null}>
-            <Original shown={original.shown}>{original.words}</Original>
-          </Under>
-        )}
+        <Words
+          says={{ words, unfinished: isUnfinished }}
+          original={original === null ? null : original.shown}
+          comes={comes}
+        />
+        <Original original={original} />
         {notCaptioned === null ? null : (
           <div className="not-captioned" {...markedAs("not captioned")}>
             {notCaptioned}
@@ -121,7 +112,15 @@ function Said({
 
 const COMES_ONCE_OPEN = timedAfter({ waits: "--motion-original-waits", lasts: "--motion-take-over" }, "--ease-gently");
 
-function Original({ shown, children }: { readonly shown: boolean; readonly children: string }) {
+function Original({ original }: Pick<BubbleShown, "original">) {
+  return original === null ? null : (
+    <Under open={original.shown} folds={FOLDS} foldedAway={null}>
+      <AsHeard shown={original.shown}>{original.words}</AsHeard>
+    </Under>
+  );
+}
+
+function AsHeard({ shown, children }: { readonly shown: boolean; readonly children: string }) {
   const original = useRef<HTMLDivElement>(null);
   useChanged(original, { look: "opacity", ...(shown ? COMES_ONCE_OPEN : GIVES_WAY), there: null }, shown);
   return (
@@ -133,10 +132,10 @@ function Original({ shown, children }: { readonly shown: boolean; readonly child
 
 function drawnFor(voice: BubbleShown["voice"]): {
   readonly whose: "named" | "unidentified";
-  readonly look: string;
+  readonly look: string | null;
 } {
   if (voice === null) {
-    return { whose: "unidentified", look: "" };
+    return { whose: "unidentified", look: null };
   }
   return voice.named === null
     ? { whose: "unidentified", look: "unnamed" }
@@ -151,13 +150,8 @@ function Speaker({ voice: { name, corrected } }: { readonly voice: NonNullable<B
   );
 }
 
-function VoicesCircle({
-  bubble: { id, voice },
-  circleTapped,
-}: {
-  readonly bubble: BubbleShown;
-  readonly circleTapped: ((bubble: BubbleShown["id"]) => Told) | null;
-}) {
+function VoicesCircle({ bubble: { id, voice } }: { readonly bubble: BubbleShown }) {
+  const { happened, page } = usePage();
   if (voice === null) {
     return (
       <Circle key="person" names={null}>
@@ -168,7 +162,11 @@ function VoicesCircle({
   return (
     <Circle
       key={voice.named?.letter ?? "unnamed"}
-      names={circleTapped === null ? null : { name: voice.name, tapped: () => circleTapped(id) }}
+      names={
+        voicesNameableShown(page)
+          ? { name: voice.name, tapped: () => happened({ kind: "circle_tapped", bubble: id }) }
+          : null
+      }
     >
       {voice.named?.letter ?? "?"}
     </Circle>
@@ -210,7 +208,7 @@ function NamingCircle({
   );
 }
 
-const GLOWS: Arrival = { from: { opacity: 1 }, ...timed(CORRECTED_SHOWN_FOR_SECONDS, "--ease-slowing") };
+const GLOWS: Arrival = { from: { opacity: 1 }, ...asLongAs(CORRECTED_SHOWN_FOR_SECONDS, "--ease-slowing") };
 
 function Corrected({ children }: { readonly children: ReactNode }) {
   const changed = useRef<HTMLSpanElement>(null);

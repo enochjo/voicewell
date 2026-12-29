@@ -1,18 +1,21 @@
 import type { AccountShown, Group, SignedOut, SignInMark, VoiceInGroup, Whose } from "../wire/front_desk_asks";
 import { buyingAsked, buyingFailed, buyingOffered, buyingRead, buyingSays } from "./buying";
 import { type AnswerTo, type AskEffect, type Asked, type AskName, asking } from "./front_desk";
-import type { AccountHappening } from "./happening";
+import type { AccountHappening, AccountRow } from "./happening";
 import { type PageHeld, pageIn } from "./held";
 import { keeping } from "./kept";
 import { changes, type StepTo, standing, stays } from "./machine";
+import { rowOpen } from "./place";
 import { type ReceiptShown, receiptShown, type TimeShown } from "./receipt";
 import {
+  type AskShown,
+  askShown,
+  CANT_BE_UNDONE,
   isAsking,
   type RowAsk,
   rowAsked,
   rowHosting,
   rowRead,
-  rowSays,
   rowSettled,
   rowStill,
   rowTurnedTo,
@@ -224,19 +227,20 @@ export function askingAccount(mark: SignInMark | null): AskEffect {
   return asking({ kind: "see_account", sign_in: mark });
 }
 
-function refundSays({ refund, refunded }: Account): string | null {
-  const before =
-    refunded === null
-      ? null
-      : `Your last refund, ${refunded}, goes back to the card you paid with. This can take 10 days.`;
-  const says = rowSays(refund, "Asking for your refund.");
+function refundAskShown({ refund, refunded }: Account): AskShown {
+  const asked = askShown(refund, "Asking for your refund.");
   switch (refund.kind) {
     case "idle":
     case "unreached":
-      return before ?? says;
+      return refunded === null
+        ? asked
+        : {
+            kind: "ready",
+            note: `Your last refund, ${refunded}, goes back to the card you paid with. This can take 10 days.`,
+          };
     case "asking":
     case "hosting":
-      return says;
+      return asked;
   }
 }
 
@@ -247,18 +251,17 @@ export interface AccountPanelShown {
   readonly buyNote: string | null;
   readonly refund: {
     readonly line: string;
-    readonly note: string | null;
-    readonly button: { readonly says: string; readonly ready: boolean } | null;
+    readonly button: string | null;
+    readonly ask: AskShown;
   };
   readonly voices: readonly GroupsVoicesShown[];
-  readonly deletion: { readonly note: string | null; readonly ready: boolean };
+  readonly deletion: { readonly line: string; readonly ask: AskShown };
 }
 
 export interface ChosenVoiceShown {
   readonly line: string;
-  readonly note: string | null;
   readonly claim: string | null;
-  readonly ready: boolean;
+  readonly ask: AskShown;
 }
 
 interface GroupsVoicesShown {
@@ -273,7 +276,7 @@ const CLAIMING: Readonly<Record<Whose, { readonly line: string; readonly claim: 
 };
 
 function chosenShown(ask: RowAsk<VoiceInGroup>): ChosenVoiceShown {
-  return { ...CLAIMING[ask.row.of.whose], note: rowSays(ask, "One moment."), ready: !isAsking(ask) };
+  return { ...CLAIMING[ask.row.of.whose], ask: askShown(ask, "One moment.") };
 }
 
 function voicesShown({ groups, voices, chosenVoice }: Account): readonly GroupsVoicesShown[] {
@@ -295,12 +298,31 @@ export function latestReceiptShown(page: PageHeld, time: TimeShown): ReceiptShow
   return latest === undefined ? null : receiptShown(latest, time);
 }
 
+const GIFTS_STAY = "Gifts are never refunded.";
+
+const DELETING_DOES = `Your bought Credits go back to your card. Voices you said are yours go too, and so do Groups with no other Member. Delete any other voice under Voices first. Records of payments and sessions stay, with the Group's name but not yours. ${CANT_BE_UNDONE}`;
+
+export const deletionOpenShown = (page: PageHeld): boolean => isDeleting(rowOpen(pageIn(page).place));
+
+function isDeleting(row: AccountRow | null): boolean {
+  switch (row) {
+    case "delete_account":
+      return true;
+    case "credits":
+    case "receipt":
+    case "refund":
+    case "voices":
+    case null:
+      return false;
+  }
+}
+
 export function accountShown(page: PageHeld): AccountPanelShown | null {
   const account = accountIn(pageIn(page).signIn);
   if (account === null) {
     return null;
   }
-  const { credits, buy_offers: buys, buying, buy_terms, refundable, refund, deletion } = account;
+  const { credits, buy_offers: buys, buying, buy_terms, refundable, deletion } = account;
   return {
     credits,
     buys,
@@ -309,12 +331,16 @@ export function accountShown(page: PageHeld): AccountPanelShown | null {
     refund: {
       line:
         refundable === null
-          ? "You have no unused bought Credits to refund. Gifts are never refunded."
-          : `${refundable} goes back to your card. Gifts are never refunded. This can't be undone.`,
-      note: refundSays(account),
-      button: refundable === null ? null : { says: `Refund ${refundable}`, ready: !isAsking(refund) },
+          ? `You have no unused bought Credits to refund. ${GIFTS_STAY}`
+          : `${refundable} goes back to your card. ${GIFTS_STAY} ${CANT_BE_UNDONE}`,
+      button: refundable === null ? null : `Refund ${refundable}`,
+      ask: refundAskShown(account),
     },
     voices: voicesShown(account),
-    deletion: { note: rowSays(deletion, "Deleting your Account."), ready: !isAsking(deletion) },
+    deletion: {
+      line: DELETING_DOES,
+
+      ask: askShown(deletion, "Deleting your Account."),
+    },
   };
 }

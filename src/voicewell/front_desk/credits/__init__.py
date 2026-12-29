@@ -5,14 +5,15 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 from decimal import ROUND_HALF_DOWN, ROUND_HALF_UP, Decimal
 
-from voicewell.front_desk.credits.ledger import Ledger, RefundTaken, dollars
+from voicewell.front_desk.credits.ledger import Ledger, RefundTaken
 from voicewell.front_desk.credits.stripe import Stripe
 from voicewell.front_desk.credits.tabs import Receipt, SessionCost, Tabs
 from voicewell.front_desk.database import AccountId, Database
 from voicewell.shared.clock import Clock
+from voicewell.shared.money import dollars, whole_dollars
 from voicewell.shared.tasks import first_done, started, stopped, tried
 
-__all__ = ["BuyOffer", "Credits", "Receipt", "SessionCost", "Statement", "Tabs", "dollars"]
+__all__ = ["BuyOffer", "Credits", "Receipt", "SessionCost", "Statement", "Tabs"]
 
 _BUY_AMOUNTS = (500, 1000, 2000, 5000)
 _STANDARD_FEE_SHARE = Decimal("0.029")
@@ -53,6 +54,11 @@ class TakenBack:
     left: Statement
 
 
+@dataclass(frozen=True)
+class _ClosedAccount:
+    account: AccountId
+
+
 class Credits:
     def __init__(self, database: Database, clock: Clock, stripe: Stripe, *, tabs: Tabs) -> None:
         self._database = database
@@ -75,10 +81,11 @@ class Credits:
     async def _refunding(self) -> None:
         while True:
             self._refund_taken.clear()
-            await tried(
-                self._refund_all_taken(), if_it_fails="The refunds to make couldn't be read; they are read again"
-            )
+            await self._try_every_refund()
             await first_done(self._refund_taken.wait(), self._clock.sleep(_REFUND_AGAIN_EVERY.total_seconds()))
+
+    async def _try_every_refund(self) -> None:
+        await tried(self._refund_all_taken(), if_it_fails="The refunds to make couldn't be read; they are read again")
 
     async def _refund_all_taken(self) -> None:
         for refund in self._ledger.refunds_taken():
@@ -138,7 +145,8 @@ class Credits:
             return True
 
     def closed(self) -> tuple[AccountId, ...]:
-        return tuple(account for (account,) in self._database.read("SELECT account FROM closed_accounts"))
+        rows = self._database.read(_ClosedAccount, "SELECT account FROM closed_accounts")
+        return tuple(row.account for row in rows)
 
     def give_gift(self, account: AccountId, cents: int, note: str) -> Statement:
         self._ledger.give(account, cents, note)
@@ -157,7 +165,7 @@ def _buy_offers() -> tuple[BuyOffer, ...]:
     offers = []
     for paid in _BUY_AMOUNTS:
         fee = int((paid * _STANDARD_FEE_SHARE).quantize(Decimal(1), ROUND_HALF_UP)) + _STANDARD_FEE_CENTS
-        offers.append(BuyOffer(f"${paid // 100}", dollars(paid - fee - _cut(paid, fee_cents=fee))))
+        offers.append(BuyOffer(whole_dollars(paid), dollars(paid - fee - _cut(paid, fee_cents=fee))))
     return tuple(offers)
 
 

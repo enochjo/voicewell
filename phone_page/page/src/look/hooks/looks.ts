@@ -22,8 +22,6 @@ export const whether = (is: boolean): Whether => (is ? SO : NOT_SO);
 
 export const isSo = (given: Whether): boolean => given[FOR_MOTION];
 
-export const wornWhile = (given: Whether, name: string): string => (isSo(given) ? ` ${name}` : "");
-
 export type OnceThere = ForMotion<() => void>;
 
 export const onceThere = (then: () => void): OnceThere => ({ [FOR_MOTION]: then });
