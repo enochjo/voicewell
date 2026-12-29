@@ -94,7 +94,7 @@ function reach(type, page, known) {
 const isDrawnOnly = (node, page) => {
   const [declared] = page
     .partsOf(page.typeOf(node))
-    .flatMap((part) => [part, ...page.argumentsOf(part)])
+    .flatMap((part) => [part, ...page.argumentsOf(part), ...part.getAliasTypeArguments()])
     .map((part) => part.getSymbol())
     .filter((symbol) => symbol?.name.endsWith("Shown") && symbol.declarations[0]?.path.includes("/core/"));
   return declared !== undefined;

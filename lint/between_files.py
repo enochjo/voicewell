@@ -20,7 +20,10 @@ _BEGINS_A_WORD = re.compile(r"([\w-]+-)\$\{")
 _ENDS_A_WORD = re.compile(r"\}(-[\w-]+)")
 _DECLARED_AT_ONCE = re.compile(r"^\s+(--[\w-]+)\s*:", re.MULTILINE)
 _NAMES_A_TOKEN = re.compile(r"(?:\bvar\(\s*|[\"'`]|@property )(--[\w-]+)")
-_SCRIPT = re.compile(r"(<script\b[^>]*>[^<]*|\son[a-z]+\s*=|<style\b|\sstyle\s*=|javascript:)", re.IGNORECASE)
+_SCRIPT = re.compile(
+    r"(<script\b[^>]*>[^<]*|\son[a-z]+\s*=|<style\b|<iframe\b|<object\b|<embed\b|\sstyle\s*=|javascript:)",
+    re.IGNORECASE,
+)
 _OPENS_THE_PAGE = '<script type="module" src="/src/page.tsx">'
 _PAGES = frozenset({"index.html", "about/index.html"})
 _READ_BY_A_TOOL = frozenset({".ts", ".tsx", ".css", ".html", ".json", ".svg", ".png"})

@@ -10,11 +10,13 @@ import {
   isJsxAttribute,
   isJsxExpression,
   isObjectLiteralExpression,
+  isParameterDeclaration,
   isPropertyAssignment,
   isReturnStatement,
   isShorthandPropertyAssignment,
   isVariableDeclaration,
 } from "typescript/unstable/ast/is";
+import { TypeFlags } from "typescript/unstable/sync";
 import { around, bare, isFunction, isWords, namesOf, ofItsOwn, returnsOf, within } from "./reading.mjs";
 
 const HEARS_A_TAP = /^on[A-Z]|[tT]apped$/;
@@ -141,6 +143,26 @@ function isAChoice(call, page) {
   );
 }
 
+const givesNothing = (type, page) =>
+  page.answersOf(type).length > 0 && page.answersOf(type).every(({ flags }) => (flags & TypeFlags.Void) !== 0);
+
+function runsWhatItWasHanded(call, page) {
+  const callee = isCallExpression(call) ? bare(call.expression) : null;
+  if (callee === null || !isIdentifier(callee) || page.isIn("core/", "world/", "look/") || page.isAHook) {
+    return false;
+  }
+  const drawer = functionAround(call);
+  const declared = page.declarationOf(callee);
+  const taken =
+    declared !== undefined && isBindingElement(declared) ? around(declared, isParameterDeclaration) : undefined;
+  return (
+    taken !== undefined &&
+    taken.parent === drawer &&
+    /^[A-Z]/.test(drawer.name?.text ?? "") &&
+    givesNothing(page.typeOf(callee), page)
+  );
+}
+
 const isHandedOn = (node, page) =>
   isIdentifier(node) && tells(node, page) && !isCalled(node) && !isBindingElement(node.parent);
 
@@ -148,7 +170,8 @@ export const reports = [
   {
     id: "views.while-drawing",
     says: "This reports something while the page is drawn, or when nobody has tapped, so drawing could change what is drawn. Report it from a handler, as onClick",
-    finds: (node, page) => (isTold(node, page) && isWhileDrawing(node, page)) || isHandedOn(node, page),
+    finds: (node, page) =>
+      (isTold(node, page) && isWhileDrawing(node, page)) || isHandedOn(node, page) || runsWhatItWasHanded(node, page),
   },
   {
     id: "views.chooses",

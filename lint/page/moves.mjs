@@ -279,6 +279,9 @@ const isNamed = (node, name) =>
   (isFunctionDeclaration(node) && node.name?.text === name) ||
   (isVariableDeclaration(node) && isIdentifier(node.name) && node.name.text === name);
 
+const isRenamed = (node, page) =>
+  isImportSpecifier(node) && node.propertyName !== undefined && Object.hasOwn(ONLY_IN, page.text(node.propertyName));
+
 function isUsedElsewhere(node, page) {
   if (!(isIdentifier(node) && Object.hasOwn(ONLY_IN, node.text)) || page.path === "" || isInAType(node)) {
     return false;
@@ -336,6 +339,6 @@ export const moves = [
   {
     id: "machines.page",
     says: "The page is opened once and stepped in one place, page.tsx, which holds only the last answer. Report what happened, and draw from the page as it stands",
-    finds: (node, page) => isUsedElsewhere(node, page) || keepsAPage(node, page),
+    finds: (node, page) => isUsedElsewhere(node, page) || isRenamed(node, page) || keepsAPage(node, page),
   },
 ];
