@@ -31,6 +31,7 @@ __all__ = [
     "Gpus",
     "HeldByRunPod",
     "NoGpu",
+    "NoLog",
     "RentedGpu",
     "RunPodFailed",
     "packed_code",
@@ -144,9 +145,9 @@ class Gpus:
     async def rented(self, named_from: str) -> list[RentedGpu]:
         return [gpu for gpu in await self._runpod.rented() if gpu.name.startswith(named_from)]
 
-    async def log(self, name: str) -> str | None:
+    async def log(self, name: str) -> str | NoLog:
         logged = await _answered(self._log_of(name), if_not=f"RunPod didn't give the log of {name}")
-        return None if isinstance(logged, _Unanswered | NoLog) else logged
+        return NoLog() if isinstance(logged, _Unanswered) else logged
 
     async def _log_of(self, name: str) -> str | NoLog:
         gpu = await self.named(name)

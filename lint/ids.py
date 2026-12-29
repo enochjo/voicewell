@@ -35,9 +35,14 @@ def _made_up(files: Sequence[TypedFile]) -> Iterator[Breach]:
                 says = f"{ast.unparse(node)} is nobody's. Say that there is none, or ask for a real one"
                 yield Breach("ids", file.path, node.lineno, f"{file.module}: {ast.unparse(node)}", says)
             elif isinstance(node, ast.Call) and any(each.is_newtype for each in made):
-                for other in (each for given in node.args for each in ids_in(file.type_of(given))):
+                for other in _ids_within(file, node.args):
                     says = f"This passes off a {other.type.name} as a {made[0].name}. Hand on the {made[0].name} itself"
                     yield Breach("ids", file.path, node.lineno, f"{file.module}: {ast.unparse(node)}", says)
+
+
+def _ids_within(file: TypedFile, given: Sequence[ast.expr]) -> list[Instance]:
+    parts = [part for each in given for part in (*_parts(each), *_told_as_text(each))]
+    return [each for part in parts for each in ids_in(file.type_of(part))]
 
 
 def _of_two_kinds(file: TypedFile, node: ast.AST) -> Iterator[Breach]:

@@ -221,8 +221,7 @@ def _answered[Asked: Record, Answer: Record](
 
     async def answered(request: Request) -> Response:
         asked = read_exactly((await request.body()).decode(errors="replace"), ask.asked)
-        answer = None if isinstance(asked, Unreadable) else await job(asked)
-        if answer is None:
+        if isinstance(asked, Unreadable) or (answer := await job(asked)) is None:
             return Response(status_code=400)
         return Response(written(answer), media_type="application/json")
 

@@ -6,6 +6,7 @@ from lint.breach import Breach
 from lint.ids import ids_in
 from lint.rules import stands_in
 from lint.typed import TypedFile, values_given
+from lint.unions import fields_of, is_a_record
 
 _OPENS_A_DOOR = frozenset({"AudioKey", "GuestKey", "HostKey", "SignInMark"})
 _NAMES_A_SECRET = re.compile(r"(?:^|_)(?:emails?|keys?|mark|passwords?|secrets?|sign_in|tokens?)$")
@@ -35,4 +36,6 @@ def _is_a_log(file: TypedFile, call: ast.Call) -> bool:
 def _is_secret(file: TypedFile, told: ast.Name | ast.Attribute) -> bool:
     name = told.id if isinstance(told, ast.Name) else told.attr
     is_a_key = any(each.type.name in _OPENS_A_DOOR for each in ids_in(file.type_of(told)))
-    return is_a_key or _NAMES_A_SECRET.search(name) is not None
+    is_whole = not isinstance(file.holders.get(told), ast.Attribute)
+    held = [field for made in file.classes_of(told) if is_whole and is_a_record(made) for field in fields_of(made)]
+    return is_a_key or any(_NAMES_A_SECRET.search(each) for each in (name, *held))

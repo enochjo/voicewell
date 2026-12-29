@@ -35,6 +35,7 @@ from voicewell.gpus import (
     GpuState,
     HeldByRunPod,
     NoGpu,
+    NoLog,
     RentedGpu,
 )
 from voicewell.shared.clock import Clock
@@ -104,7 +105,7 @@ class Rentals:
     async def gpu_of(self, session: Session) -> RentedGpu | None:
         return await self._gpus.named(session.name)
 
-    async def log_of(self, session: Session) -> str | None:
+    async def log_of(self, session: Session) -> str | NoLog:
         return await self._gpus.log(session.name)
 
     async def end(self, session: Session) -> None:
@@ -239,7 +240,7 @@ class Working:
         return self._changed(session, GpuEnded())
 
     async def _keep_start_log(self, session: Session) -> None:
-        if (logged := await self._rentals.log_of(session)) is not None:
+        if not isinstance(logged := await self._rentals.log_of(session), NoLog):
             self._kept.keep_start_log(session.number, logged)
 
     def _changed(self, session: Session, happened: Happened) -> Stage:

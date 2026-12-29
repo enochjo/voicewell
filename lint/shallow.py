@@ -15,7 +15,6 @@ _ASKS_WHAT_IT_IS = frozenset({"isinstance", "issubclass", "cast"})
 _GOES_NO_FURTHER = frozenset({"", "return", "return None", "continue"})
 _OURS = ("voicewell.", "builtins.", "typing.")
 _PLAIN_KINDS = frozenset({"builtins.bytes", "builtins.float", "builtins.int", "builtins.str"})
-_BEGUN_AND_ASKED_ONCE = ("__init__", "the one ask")
 _NAME = re.compile(r"\w+")
 _READ_IN_SHELL = re.compile(r"\.(\w+)")
 
@@ -232,12 +231,22 @@ def _unwrapped(file: TypedFile, value: ast.expr) -> ast.expr:
 def _made_for_one_ask(file: TypedFile) -> Iterator[str]:
     for made in file.tree.body if _is_ours(file.path) and not stands_in(file.path) else ():
         if isinstance(made, ast.ClassDef) and not made.bases and not made.decorator_list:
-            steps = [each.name for each in made.body if isinstance(each, ast.FunctionDef | ast.AsyncFunctionDef)]
-            if len(steps) == len(_BEGUN_AND_ASKED_ONCE) and steps[0] == "__init__" and not steps[1].startswith("__"):
-                yield (
-                    f"{file.path}:{made.lineno}: shallow: {made.name} is only made and then asked {steps[1]}. Make it one "
-                    "function that is given all it needs"
-                )
+            match [each for each in made.body if isinstance(each, ast.FunctionDef | ast.AsyncFunctionDef)]:
+                case [ast.FunctionDef(name="__init__") as begins, one] if _only_holds_its_inputs(begins):
+                    yield (
+                        f"{file.path}:{made.lineno}: shallow: {made.name} only holds what {one.name} needs. Make {one.name} "
+                        "a function that is given it"
+                    )
+                case _:
+                    pass
+
+
+def _only_holds_its_inputs(begins: ast.FunctionDef) -> bool:
+    inputs = set(_inputs(begins))
+    return all(
+        isinstance(step, ast.Assign) and isinstance(step.value, ast.Name) and step.value.id in inputs
+        for step in begins.body
+    )
 
 
 def _the_one_call(function: Function) -> _OneCall | None:

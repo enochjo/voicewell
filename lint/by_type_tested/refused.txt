@@ -1324,3 +1324,62 @@ class Person:
     email: str
 def go(person: Person) -> None:
     log.info("Signed out %s", person.email)
+
+=== failures: a failure turned into an empty list later
+from voicewell.shared.tasks import Failed, tried
+async def rented() -> list[int]: ...
+async def go() -> list[int]:
+    found = await tried(rented(), if_it_fails="nothing said")
+    return [] if isinstance(found, Failed) else found
+
+=== failures: a failure taken for true
+from voicewell.shared.tasks import tried
+async def paid() -> bool: ...
+async def go() -> int:
+    if await tried(paid(), if_it_fails="nothing said"):
+        return 1
+    return 2
+
+=== failures: trouble told to the log alone
+import logging
+log = logging.getLogger(__name__)
+def go(listed: str) -> list[int]:
+    if "pods" not in listed:
+        log.warning("nothing is listed")
+        return []
+    return [1]
+
+=== blanks: a price that is missing taken as nothing
+def go(cents: int | None) -> int:
+    return (cents or 0) + 5
+
+=== ids: an id made of another by a number
+from typing import NewType
+DoorId = NewType("DoorId", int)
+BellId = NewType("BellId", int)
+def go(door: DoorId) -> BellId:
+    return BellId(int(door))
+
+=== outside: the clock read by another name
+from datetime import datetime
+def go() -> datetime:
+    clock = datetime
+    return clock.now()
+
+=== facts: dollars written by percent
+def go(cents: int) -> str:
+    return "In all: $%s" % cents
+
+=== facts: a longer text that begins as a kept one does
+def go() -> str:
+    return "shop-session-1"
+
+=== logs: a person logged whole
+import logging
+from dataclasses import dataclass
+log = logging.getLogger(__name__)
+@dataclass(frozen=True)
+class Person:
+    email: str
+def go(person: Person) -> None:
+    log.info("Signed out %s", person)

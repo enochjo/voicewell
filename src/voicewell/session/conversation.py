@@ -20,15 +20,17 @@ class Conversation:
     def __init__(self, order: SessionOrder, enrolled: Sequence[EnrolledVoice] | Failed, asks: Asks) -> None:
         self.is_over = False
         self._asks = asks
-        read = None if isinstance(enrolled, Failed) else enrolled
-        self.voices_read = read is not None
-        voices = Voices(read or (), new_voice_id=asks.new_voice_id, tell=self._told_who_is_who)
-        self._group_voices = None if read is None else GroupVoices(read, asks, voices.changed_elsewhere)
+        self.voices_read = not isinstance(enrolled, Failed)
+        self._group_voices: GroupVoices | None = None
+        if isinstance(enrolled, Failed):
+            voices = Voices((), new_voice_id=asks.new_voice_id, tell=self._told_who_is_who)
+            log.error("The Group's Enrolled voices couldn't be read, so none is recognised or remembered")
+        else:
+            voices = Voices(enrolled, new_voice_id=asks.new_voice_id, tell=self._told_who_is_who)
+            self._group_voices = GroupVoices(enrolled, asks, voices.changed_elsewhere)
         self.turns = Turns(asks, voices, tell=self._turn_changed)
         self._captions = Captions(asks, self.turns, self)
         self.phones = Phones(order, self._captions, voices, asks=asks, session=self)
-        if read is None:
-            log.error("The Group's Enrolled voices couldn't be read, so none is recognised or remembered")
 
     @property
     def all_saved(self) -> bool:

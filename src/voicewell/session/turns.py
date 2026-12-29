@@ -150,13 +150,13 @@ class Turns:
         said, hearings = choice.said, choice.hearings
         if self._choosing.get(choice.turn) is not choice:
             return
-        readings = () if isinstance(read, Failed) else read
-        best_read = max(readings, key=_worth_as_read, default=hearings[0])
+        made_out = hearings if isinstance(read, Failed) else [*read, *hearings]
+        best_read = max(made_out[: len(made_out) - len(hearings)], key=_worth_as_read, default=hearings[0])
         best = best_read if _worth_as_read(best_read) >= hearings[0].fit else hearings[0]
         now = replace(
             said,
             said=replace(said.said, words=best.words),
-            or_perhaps=_or_perhaps(best, _fittest_first([*readings, *hearings])),
+            or_perhaps=_or_perhaps(best, _fittest_first(made_out)),
             certainty=_certainty(best),
         )
         del self._choosing[choice.turn]

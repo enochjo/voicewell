@@ -75,8 +75,7 @@ class _Doors:
         with _until_it_closes():
             await websocket.accept()
             tapped = read_tap(await websocket.receive_text())
-            recording = None if isinstance(tapped, Unreadable) else self._taps.tapped(tapped)
-            if isinstance(tapped, Unreadable) or recording is None:
+            if isinstance(tapped, Unreadable) or (recording := self._taps.tapped(tapped)) is None:
                 log.warning("A Recording is refused, as its first message doesn't let it in")
                 await websocket.close()
                 return

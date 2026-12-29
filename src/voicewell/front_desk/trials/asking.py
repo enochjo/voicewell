@@ -66,14 +66,14 @@ class Asking:
         return shown
 
     async def insisted[Asked: Record, Answer: Record](self, ask: Ask[Asked, Answer], asked: Asked) -> Answer:
-        while (answer := await self.asked(ask, asked)) is None:
+        while isinstance(answer := await self.asked(ask, asked), Failed):
             await self._story.clock.sleep(2)
         return answer
 
-    async def asked[Asked: Record, Answer: Record](self, ask: Ask[Asked, Answer], asked: Asked) -> Answer | None:
+    async def asked[Asked: Record, Answer: Record](self, ask: Ask[Asked, Answer], asked: Asked) -> Answer | Failed:
         answer = await unless_lost(Line(self._voicewell).asks("POST", path=ask.path, body=written(asked), headers={}))
         if isinstance(answer, Failed):
-            return None
+            return answer
         if answer.status_code != httpx2.codes.OK:
             self._story.fault(f"{asked} was answered {answer.status_code}")
         return read_any_version(answer.text, ask.answers)

@@ -1,4 +1,5 @@
 import ast
+import re
 from collections.abc import Iterator, Mapping, Sequence
 from dataclasses import dataclass
 
@@ -13,7 +14,9 @@ from lint.unions import fields_of, is_a_record
 _KEEPS_ANSWERS = frozenset({"cache", "lru_cache", "functools.cache", "functools.lru_cache"})
 _READS_A_TABLE = "voicewell.front_desk.database.Database.read"
 _WRITES_DOLLARS = "voicewell.shared.money"
+_A_SUM_FOLLOWS = re.compile(r"\$(?:$|\{|%)")
 _FEWEST_LETTERS = 5
+_FEWEST_LETTERS_OF_A_PART = 8
 _FEWEST_FIELDS = 3
 
 
@@ -55,11 +58,16 @@ def _texts_named(file: TypedFile) -> Iterator[tuple[str, _Constant]]:
 
 
 def _typed_again(file: TypedFile, node: ast.AST, constants: Mapping[str, _Constant]) -> Iterator[Breach]:
-    if isinstance(node, ast.Constant) and isinstance(node.value, str) and node.value in constants:
-        kept = constants[node.value]
+    if not isinstance(node, ast.Constant) or not isinstance(node.value, str):
+        return
+    for kept in (each for text, each in constants.items() if text == node.value or _begins_with(node.value, text=text)):
         if (kept.file, kept.line) != (file, node.lineno):
             says = f"{kept.name} at {kept.file.path}:{kept.line} says {node.value!r} already. Use it, so that both change as one"
             yield Breach("facts", file.path, node.lineno, f"{file.module}: {node.value}", says)
+
+
+def _begins_with(whole: str, *, text: str) -> bool:
+    return len(text) >= _FEWEST_LETTERS_OF_A_PART and not text[-1].isalnum() and whole.startswith(text)
 
 
 def _copied(file: TypedFile, records: Mapping[str, TypeInfo]) -> Iterator[Breach]:
@@ -119,15 +127,10 @@ def _is_ours_and_changes(made: TypeInfo) -> bool:
 
 
 def _dollars(file: TypedFile, node: ast.AST) -> str | None:
-    if not isinstance(node, ast.JoinedStr) or file.module == _WRITES_DOLLARS:
+    if file.module == _WRITES_DOLLARS or not isinstance(node, ast.Constant) or not isinstance(node.value, str):
         return None
-    for before, held in zip(node.values, node.values[1:], strict=False):
-        if (
-            isinstance(before, ast.Constant)
-            and str(before.value).endswith("$")
-            and isinstance(held, ast.FormattedValue)
-        ):
-            return f"Only {_WRITES_DOLLARS} writes a sum in dollars, so that every one looks the same. Ask it"
+    if _A_SUM_FOLLOWS.search(node.value) and not isinstance(file.holders.get(node), ast.Call):
+        return f"Only {_WRITES_DOLLARS} writes a sum in dollars, so that every one looks the same. Ask it"
     return None
 
 

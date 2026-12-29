@@ -106,6 +106,9 @@ def test_a_hollow_page_test_is_refused(rules: Sequence[str], body: str) -> None:
         (["ports"], {"src/desk.py": "class Quiet(Bank): ..."}),
         (["ports"], {"src/bank/fake.py": f"{_MADE_UP}\n{_MADE_UP.replace('Fake', 'Other')}"}),
         (["ports", "ports"], {"src/bank/other/fake.py": _MADE_UP}),
+        (["ports"], {"src/bank/fake.py": _MADE_UP.replace("...", "self.asked.append('pay')")}),
+        (["ports"], {"src/bank/fake.py": _MADE_UP.replace("...", "self.times += 1")}),
+        ([], {"src/bank/fake.py": _MADE_UP.replace("...", "self.paid.append(self.cents)")}),
         (["ports"], {"src/till/fake.py": "class FakeTill:\n    def open(self) -> None: ..."}),
         (["ports"], {"src/desk.py": "def f(bank):\n    return isinstance(bank, FakeBank)"}),
         (["ports", "ports"], {"src/desk.py": "class Kind(FakeBank):\n    def pay(self) -> None: ..."}),
@@ -180,3 +183,17 @@ _AVOIDS = (
 def test_a_word_the_glossary_avoids_is_refused_however_it_is_joined(body: str, said: Sequence[str]) -> None:
     found = misnamed({PurePath("a.py"): body}, glossary=_AVOIDS)
     assert [each for each in found if each.startswith("a.py")] == said
+
+
+@pytest.mark.parametrize(
+    ("rules", "body"),
+    [
+        (["words"], 'SAYS = "The bills of this evening are paid."'),
+        ([], 'SAYS = "bill of day"'),
+        ([], 'ASKS = "SELECT bill FROM tabs WHERE number = 1"'),
+    ],
+)
+def test_what_people_are_told_uses_the_glossarys_words(rules: Sequence[str], body: str) -> None:
+    glossary = f"{_AVOIDS}\n**Account**:\nOne.\n_Avoid_: User\n"
+    found = misnamed({PurePath("src/voicewell/front_desk/a.py"): body.replace("bill", "user")}, glossary=glossary)
+    assert _rules([each for each in found if each.startswith("src/")]) == rules

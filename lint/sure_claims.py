@@ -5,6 +5,7 @@ from collections.abc import Iterator, Sequence
 from mypy.types import AnyType, Instance, NoneType, Type
 
 from lint.breach import Breach
+from lint.origins import given_to
 from lint.rules import is_test
 from lint.typed import FUNCTIONS, TypedFile, always, is_yes_or_no, values_in
 
@@ -37,6 +38,11 @@ def _why_hollow(file: TypedFile, claim: ast.expr) -> str | None:
 
 def _is_a_yes_or_no(file: TypedFile, claim: ast.expr) -> bool:
     match claim:
+        case (
+            ast.Call(func=ast.Name(id="bool"))
+            | ast.Compare(ops=[ast.NotEq()], comparators=[ast.Constant(value="" | b"" | 0)])
+        ):
+            return False
         case ast.Compare() | ast.BoolOp():
             return True
         case ast.UnaryOp(op=ast.Not(), operand=denied):
@@ -52,7 +58,10 @@ def _worked_out_in(file: TypedFile, claim: ast.expr) -> str | None:
     ):
         return None
     expected = claim.left if isinstance(claim.ops[0], ast.In | ast.NotIn) else claim.comparators[0]
-    for node in ast.walk(expected):
+    named = {node.id for node in ast.walk(expected) if isinstance(node, ast.Name)}
+    function = next((each for each in file.around(claim) if isinstance(each, FUNCTIONS)), file.tree)
+    given = [value for name in named for node in ast.walk(function) for value in given_to(name, node)]
+    for node in (part for each in (expected, *given) for part in ast.walk(each)):
         if isinstance(node, ast.Call) and _is_shipped(file, node.func):
             return ast.unparse(node)
         if isinstance(node, ast.BinOp) and isinstance(node.op, _ARITHMETIC) and _is_of_names(file, node):

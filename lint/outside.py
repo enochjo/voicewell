@@ -211,3 +211,4 @@ def _reached_in(file: TypedFile) -> Iterator[tuple[str, int]]:
 def _that_offers_less(file: TypedFile, node: ast.Attribute) -> Iterator[str]:
     bases = {base.fullname for made in file.classes_of(node.value) for base in made.mro}
     yield from (base for base in bases & _OFFERED_BY.keys() if node.attr not in _OFFERED_BY[base])
+    yield from (base for base in bases if f"{base}.{node.attr}" in _NOT_EVEN_THERE)

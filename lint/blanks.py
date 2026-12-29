@@ -53,6 +53,10 @@ def _begins_blank(file: TypedFile, node: ast.AST) -> str | None:
             file.type_of(asked)
         ) and file.asked(function).startswith("voicewell."):
             return f"{ast.unparse(asked)} says there is none by being empty. Have it give None, and compare with that"
+        case ast.BoolOp(op=ast.Or(), values=[first, *_, ast.Constant(value="" | 0 as value)]) if (
+            value is not False and (isinstance(value, str) or not is_text(file.type_of(first)))
+        ):
+            return f"What is missing here becomes {value!r}, as if it were known. Meet the None where it matters"
         case ast.Compare(left=one, comparators=others) if any(map(_is_minus_one, (one, *others))):
             return (
                 "-1 stands for something here, and only a reader of both sides knows what. Say it with None or a record"
