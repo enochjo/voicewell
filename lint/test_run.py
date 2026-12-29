@@ -30,11 +30,11 @@ _PLANTED: Mapping[str, tuple[str, str]] = {
     f"{PAGE}/start/planted_library.ts": ('export { expect } from "vitest";\n', "noUndeclaredDependencies"),
     f"{PAGE}/start/planted_scroll.ts": ('export const planted = { overflow: "auto" };\n', "scroll inside a box"),
     f"{PAGE}/start/planted_size.ts": ("export const planted = ResizeObserver;\n", "hears its sizes change only"),
-    f"{PAGE}/start/planted_style.tsx": ("export const planted = <i style={{ top: 0 }} />;\n", "noInlineStyles"),
+    f"{PAGE}/start/planted_style.tsx": ("export const planted = <i style={{ top: 0 }} />;\n", ": looks.by-code: "),
     "phone_page/planted_type.ts": ('export const planted: number = "one";\n', "TS2322"),
     f"{PAGE}/start/planted_comment.ts": ("// why\n", "comments.ts"),
     f"{PAGE}/start/planted_pin.css": (".planted {\n  position: fixed;\n}\n", "voicewell/edge-to-edge"),
-    f"{PAGE}/start/planted_colour.css": (".planted {\n  color: #fff;\n}\n", "color-no-hex"),
+    f"{PAGE}/start/planted_colour.css": (".planted {\n  color: #fff;\n}\n", "voicewell/only-tokens"),
     f"{PAGE}/start/planted_corner.css": (".planted {\n  height: var(--panel-r);\n}\n", "voicewell/token-jobs"),
     f"{PAGE}/start/planted_new_corner.css": (
         ".planted {\n  border-radius: var(--space-s);\n}\n",

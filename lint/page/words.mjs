@@ -142,15 +142,21 @@ const isAButtons = (node, page) => {
   return parent !== undefined && isJsxElement(parent) && BUTTONS.test(page.text(parent.openingElement.tagName));
 };
 
+const isALabel = (node, page) => {
+  const { parent } = node;
+  const isNamedSo = parent.name !== undefined && /label$/i.test(page.text(parent.name));
+  return isAButtons(node, page) || isNamedSo;
+};
+
 const countOf = (text) => plain(text).trim().split(" ").length;
 
 function isUncalm(text, node, page) {
   const isTooLong = sentencesIn(text).some((sentence) => countOf(sentence) > LONGEST_SENTENCE);
-  const isALabel = isAButtons(node, page);
   return (
     /!|\b\p{Lu}{3,}\b|\p{Extended_Pictographic}|\bcode \d|\b[45]\d\d\b/u.test(text) ||
     isTooLong ||
-    (isALabel && (countOf(text) > LONGEST_LABEL || /[.?]$/.test(text)))
+    (isAButtons(node, page) && countOf(text) > LONGEST_LABEL) ||
+    (isALabel(node, page) && /[.?]$|^\p{Ll}/u.test(text))
   );
 }
 
@@ -181,7 +187,7 @@ export const words = [
   },
   {
     id: "words.calm",
-    says: "Voicewell speaks shortly and calmly. Take out the exclamation, the capitals, the picture or the code, make a button's label a verb phrase of four words at most with no full stop, and a sentence 25 words at most",
+    says: "Voicewell speaks shortly and calmly. Take out the exclamation, the capitals, the picture or the code, make a button's label a verb phrase of four words at most, with a capital and no full stop, and a sentence 25 words at most",
     finds: (node, page) => {
       const text = shownIn(node, page);
       return text !== null && isUncalm(text, node, page);

@@ -207,17 +207,19 @@ export function* tokensSetInSheets(sheets) {
 }
 
 export function* tokensOfOneSheet(sheets) {
-  const first = new Map();
+  const worn = new Map();
   for (const { path, root } of sheets.filter(({ path: each }) => !DECLARE_TOKENS.has(each))) {
-    const found = [];
-    root.walkDecls((declaration) => {
-      found.push(...[...declaration.value.matchAll(/var\(\s*(--[\w-]+)/g)].map(([, token]) => [token, declaration]));
+    root.walkDecls(({ value, source }) => {
+      for (const [, token] of value.matchAll(/var\(\s*(--[\w-]+)/g)) {
+        worn.set(token, [...(worn.get(token) ?? []), { path, line: source.start.line }]);
+      }
     });
-    for (const [token, declaration] of found) {
-      const worn = first.get(token) ?? path;
-      first.set(token, worn);
-      if (worn !== path && !SHARED.test(token)) {
-        yield `${path}:${declaration.source.start.line}: looks.one-sheet: ${token} is worn in ${worn.slice(SRC.length)} too, for a job of its own there. Name one for this job in look/tokens.css. If it means the same wherever it is worn, name it in SHARED of lint/page/sheets.mjs`;
+  }
+  for (const [token, places] of [...worn].filter(([each]) => !SHARED.test(each))) {
+    for (const { path, line } of places) {
+      const other = places.find((each) => each.path !== path)?.path;
+      if (other !== undefined) {
+        yield `${path}:${line}: looks.one-sheet: ${token} is worn here and in ${other}, so a change for one moves the other. Name one for the borrower's own job in look/tokens.css. If it means the same wherever it is worn, name it in SHARED of lint/page/sheets.mjs`;
       }
     }
   }

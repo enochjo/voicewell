@@ -3988,6 +3988,104 @@ body = '''
 }
 '''
 
+[[refused]]
+name = "a look that goes by a place in a row"
+in = "session"
+ends = ".css"
+says = "voicewell/only-tokens"
+body = '''
+.feed > :nth-child(2) {
+  margin: 0;
+}
+'''
+
+[[refused]]
+name = "one gap added to itself"
+in = "session"
+ends = ".css"
+says = "voicewell/only-tokens"
+body = '''
+.message {
+  margin-top: calc(var(--space-s) + var(--space-s));
+}
+'''
+
+[[refused]]
+name = "a sheet from elsewhere"
+in = "session"
+ends = ".css"
+says = "voicewell/only-tokens"
+body = '''
+@import url("https://fonts.example/inter.css");
+'''
+
+[[refused]]
+name = "a sheet no part takes in"
+in = "session"
+ends = ".css"
+says = "looks.not-taken-in"
+body = '''
+.message {
+  margin: 0;
+}
+'''
+
+[[refused]]
+name = "a label that begins small"
+in = "session"
+ends = ".tsx"
+says = "words.calm"
+body = '''
+interface PlantedRow {
+  readonly label: string;
+}
+export const plantedRow = (): PlantedRow => ({ label: "sign in again" });
+'''
+
+[[refused]]
+name = "a failure thrown again only if it is nothing"
+in = "world"
+says = "failures.unmet"
+body = '''
+export const plantedNever = (sent: Promise<void>) => {
+  sent.catch((failure: unknown) => {
+    if (failure === undefined) {
+      throw failure;
+    }
+  });
+};
+'''
+
+[[refused]]
+name = "two answers given with no name"
+in = "core"
+says = "records.apart"
+body = '''
+export const planted = (at: number) => ({ failed: at > 1 ? "Late." : null, waiting: at > 2 });
+'''
+
+[[refused]]
+name = "a list asked whether it is there"
+in = "core"
+says = "blanks.never"
+body = '''
+export const planted = (offers: readonly string[]): number => (offers ? 1 : 2);
+'''
+
+[[refused]]
+name = "something of the page's own taken in late"
+in = "tests"
+says = "claims.inside"
+body = '''
+import { expect, test } from "vitest";
+import { startShown } from "./page/src/core/start";
+import { samsPage } from "./played_page";
+test("the Start says that nothing was reached", async () => {
+  const { UNREACHED } = await import("./page/src/core/front_desk");
+  expect(startShown(samsPage()).problem).not.toBe(UNREACHED);
+});
+'''
+
 [[let_be]]
 name = "a change within one kind"
 in = "core"

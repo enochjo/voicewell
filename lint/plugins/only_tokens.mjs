@@ -160,10 +160,11 @@ function wrongOutside(root) {
   });
   root.walkRules((rule) => {
     const asked = [...rule.selector.matchAll(/\[\s*([\w-]+)/g)].map(([, name]) => name);
-    if (asked.some((name) => !(name.startsWith("aria-") || TOLD_BY.has(name)))) {
+    const isByPlace = /:nth-/.test(rule.selector);
+    if (isByPlace || asked.some((name) => !(name.startsWith("aria-") || TOLD_BY.has(name)))) {
       wrong.push([
         rule,
-        "A look goes by a class, or by what is said aloud of a thing. Give this a class, drawn from what core/ shows",
+        "A look goes by a class, or by what is said aloud of a thing, not by data or by its place in a row. Give this a class, drawn from what core/ shows",
       ]);
     }
   });
