@@ -6,7 +6,6 @@ from voicewell.front_desk.website import asks
 from voicewell.shared.desk_link import (
     GuestKey,
     HostKey,
-    VoiceForgotten,
 )
 from voicewell.shared.wire import written
 from voicewell.test_front_desk.evening import ANN, BOB, FIRST, SECOND, Voicewell, at, on_an_evening, voices_kept
@@ -173,7 +172,7 @@ async def test_a_group_its_last_member_leaves_goes_with_its_voices_and_the_sessi
     assert (await host.removes(alone, group_may_go=True)).groups == (family,)
 
     assert voices_kept(v) == {2: []}
-    assert await v.sessions[0].front_desk.keep_voice(ANN) == VoiceForgotten()
+    assert await v.sessions[0].front_desk.keep_voice(ANN) == "forgotten"
     assert isinstance(await (await v.signed_in("Sam")).joins(key), asks.MembershipRefused)
     await v.until(10)
     assert isinstance(await host.follows(FIRST), Ready)

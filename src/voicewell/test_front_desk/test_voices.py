@@ -2,7 +2,7 @@ from dataclasses import dataclass, replace
 
 from voicewell.front_desk.groups import Group
 from voicewell.front_desk.website import asks
-from voicewell.shared.desk_link import EnrolledVoice, VoiceForgotten, VoiceId
+from voicewell.shared.desk_link import EnrolledVoice, VoiceId
 from voicewell.test_front_desk.evening import ANN, BOB, FIRST, SECOND, Page, Voicewell, on_an_evening, voices_shown_to
 
 ANN_LATER = replace(ANN, voiceprint=(0.75, 0.5))
@@ -63,8 +63,8 @@ async def test_a_voice_deleted_during_a_session_isnt_saved_by_it_again(v: Voicew
     for voice in (ANN, cho):
         await deletes_voice(enoch, enoch.group, voice)
 
-    assert await session.front_desk.keep_voice(ANN_LATER) == VoiceForgotten()
-    assert await session.front_desk.keep_voice(cho) == VoiceForgotten()
+    assert await session.front_desk.keep_voice(ANN_LATER) == "forgotten"
+    assert await session.front_desk.keep_voice(cho) == "forgotten"
     assert await voices_shown_to(enoch) == [(enoch.group.id, "Bob", "nobodys")]
 
 
@@ -118,6 +118,6 @@ async def test_deleting_an_account_takes_its_own_voice_from_every_group_and_no_o
     assert await ann.deletes_the_account() == asks.SignedOut("voicewell-client")
 
     for session in (ours, theirs):
-        assert await session.front_desk.keep_voice(ANN_LATER) == VoiceForgotten()
+        assert await session.front_desk.keep_voice(ANN_LATER) == "forgotten"
     assert await voices_shown_to(enoch) == [(enoch.group.id, "Bob", "yours")]
     assert await voices_shown_to(sam) == []

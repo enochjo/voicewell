@@ -2,7 +2,7 @@ from collections.abc import Callable, Mapping, Sequence
 from functools import partial
 
 from voicewell.session.asks import Asks
-from voicewell.shared.desk_link import EnrolledVoice, VoiceForgotten, VoiceId
+from voicewell.shared.desk_link import EnrolledVoice, VoiceAnswer, VoiceId
 
 _SAVE_AGAIN_SECONDS = 5
 
@@ -37,16 +37,16 @@ class GroupVoices:
         voice_id = self._unsaved.pop()
         voice = self._remembered.get(voice_id)
         if voice is None:
-            self._asks.forget_voice(voice_id, partial(self._answered, voice_id, asked=VoiceForgotten()))
+            self._asks.forget_voice(voice_id, partial(self._answered, voice_id, asked="forgotten"))
         else:
             self._asks.keep_voice(voice, partial(self._answered, voice_id, asked=voice))
 
     def _answered(
         self,
         voice_id: VoiceId,
-        answer: EnrolledVoice | VoiceForgotten | None,
+        answer: VoiceAnswer | None,
         *,
-        asked: EnrolledVoice | VoiceForgotten,
+        asked: VoiceAnswer,
     ) -> None:
         if answer is None:
             self._unsaved.add(voice_id)
@@ -54,7 +54,7 @@ class GroupVoices:
             return
         if answer != asked:
             self._unsaved.discard(voice_id)
-            self._took_over(voice_id, None if isinstance(answer, VoiceForgotten) else answer)
+            self._took_over(voice_id, None if answer == "forgotten" else answer)
         self._save_next()
 
     def _took_over(self, voice_id: VoiceId, voice: EnrolledVoice | None) -> None:

@@ -1,6 +1,5 @@
 import secrets
 import sqlite3
-from collections.abc import Callable
 from dataclasses import dataclass, replace
 from datetime import datetime
 from typing import Literal
@@ -8,11 +7,23 @@ from typing import Literal
 from voicewell.front_desk.credits import Tabs
 from voicewell.front_desk.database import AccountId, Database, SessionNumber
 from voicewell.front_desk.groups import Group, GroupId
-from voicewell.front_desk.sessions.life import Live, Over, Renting, SettingUp, Stage, charged
+from voicewell.front_desk.sessions.life import (
+    Charged,
+    Gone,
+    Happened,
+    Live,
+    Over,
+    Renting,
+    SettingUp,
+    Stage,
+    after,
+    begun,
+    stage_saved,
+)
 from voicewell.gpus import SESSIONS, Card
 from voicewell.shared.clock import Clock
 from voicewell.shared.desk_link import GuestKey, HostKey
-from voicewell.shared.wire import read_any_version, written
+from voicewell.shared.wire import written
 
 _LOG_KEPT = 100_000
 _RECENT_STARTS = 10
@@ -66,7 +77,7 @@ class KeptSessions:
                     group.id,
                     group.name,
                     self._clock.now().isoformat(),
-                    written(Renting()),
+                    written(begun()),
                 ),
             )
             assert added.lastrowid is not None
@@ -74,14 +85,14 @@ class KeptSessions:
             self._tabs.open(number, host, group.name)
             return self.numbered(number)
 
-    def change(self, number: SessionNumber, decide: Callable[[Stage, datetime], Stage]) -> Session:
+    def change(self, number: SessionNumber, happened: Happened) -> Session:
         with self._database.changing() as tables:
             session = self.numbered(number)
             now = self._clock.now()
-            stage = decide(session.stage, now)
+            stage = after(session.stage, happened, now)
             if isinstance(stage, SettingUp | Live):
-                stage = charged(stage, now, self._tabs.charge(number, stage.cost))
-            if isinstance(stage, Over) and not isinstance(session.stage, Over):
+                stage = after(stage, Charged(self._tabs.charge(number, stage.cost)), now)
+            if isinstance(stage, Over | Gone) and not isinstance(session.stage, Over | Gone):
                 if stage.cost is None:
                     self._tabs.drop(number)
                 else:
@@ -156,5 +167,5 @@ def _read(row: sqlite3.Row) -> Session:
         row["host"],
         Group(GroupId(row["group_id"]), row["group_name"]),
         datetime.fromisoformat(row["started_at"]),
-        read_any_version(row["stage"], Stage),
+        stage_saved(row["stage"]),
     )

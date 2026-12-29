@@ -6,7 +6,7 @@ from pathlib import PurePath
 from lint.one_place import its_own
 from lint.rules import stands_in
 
-_CHANGES = frozenset(
+CHANGES = frozenset(
     {
         *("add", "append", "appendleft", "clear", "difference_update", "discard", "extend", "extendleft", "insert"),
         *("heappop", "heappush", "intersection_update", "pop", "popitem", "popleft", "remove", "reverse"),
@@ -27,7 +27,7 @@ def decides_and_waits(python: Mapping[PurePath, str]) -> Iterator[str]:
             if isinstance(keeper, ast.ClassDef) and any(
                 isinstance(node, ast.AsyncFunctionDef) for node in its_own(keeper)
             ):
-                for fact, line in _changing(keeper).items():
+                for fact, line in changing(keeper).items():
                     yield (
                         f"{path}:{line}: waiting: {keeper.name} waits, and changes {fact} meanwhile. Keep {fact} in a class "
                         "that never waits, which is told what happened and hands back what to ask"
@@ -35,10 +35,10 @@ def decides_and_waits(python: Mapping[PurePath, str]) -> Iterator[str]:
 
 
 def _decides(path: PurePath) -> bool:
-    return not stands_in(path) and path.stem not in {"adapter", "faked"}
+    return not stands_in(path) and path.stem != "adapter"
 
 
-def _changing(keeper: ast.ClassDef) -> dict[str, int]:
+def changing(keeper: ast.ClassDef) -> dict[str, int]:
     begun, changed = _begun(keeper), dict[str, int]()
     for method in keeper.body:
         if isinstance(method, ast.FunctionDef | ast.AsyncFunctionDef) and method.name != "__init__":
@@ -112,11 +112,9 @@ def _changed_by(node: ast.AST, begun: Mapping[str, str], *, called: Mapping[str,
 
 def _changed_inside(node: ast.AST) -> ast.expr | None:
     match node:
-        case ast.Call(func=ast.Attribute(value=ast.Name(id="heapq"), attr=name), args=[changed, *_]) if (
-            name in _CHANGES
-        ):
+        case ast.Call(func=ast.Attribute(value=ast.Name(id="heapq"), attr=name), args=[changed, *_]) if name in CHANGES:
             return changed
-        case ast.Call(func=ast.Attribute(value=changed, attr=name)) if name in _CHANGES:
+        case ast.Call(func=ast.Attribute(value=changed, attr=name)) if name in CHANGES:
             return changed
         case ast.AugAssign(target=changed):
             return changed

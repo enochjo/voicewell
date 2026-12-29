@@ -139,10 +139,13 @@ class Hosts:
         session.is_said_to_end(self._clock.now())
         self._story.tell(f"{session.host.person.name}'s billing has stopped")
         on = await self._asking.insisted(asks.FOLLOW_START, asks.FollowStart(key))
-        if isinstance(on, OnItsWay | Ready):
-            self._story.fault("a session went on after its Host ended it")
-        elif isinstance(on, SessionOver) and on.was_live and session.live_at is None:
-            self._story.fault("a session that never was live is said to have been")
+        match on:
+            case OnItsWay() | Ready():
+                self._story.fault("a session went on after its Host ended it")
+            case SessionOver(was_live=True) if session.live_at is None:
+                self._story.fault("a session that never was live is said to have been")
+            case SessionOver() | StartFailed():
+                pass
 
     async def _is_given_a_receipt(self, key: HostKey) -> None:
         since = self._clock.now()

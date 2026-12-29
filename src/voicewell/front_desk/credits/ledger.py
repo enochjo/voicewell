@@ -2,15 +2,12 @@ import sqlite3
 from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import datetime
-from typing import Literal
 
 from voicewell.front_desk.credits.stripe import Payment
 from voicewell.front_desk.database import AccountId, Database, SessionNumber
 from voicewell.shared.clock import Clock
 
 __all__ = ["Held", "Ledger", "RefundTaken", "dollars"]
-
-type _Kind = Literal["gift", "gift_taken_back", "bought", "session", "refunded"]
 
 
 def dollars(cents: int) -> str:
@@ -24,13 +21,37 @@ class Held:
 
 
 @dataclass(frozen=True)
-class _Line:
-    kind: _Kind
+class _Gift:
+    cents: int
+    note: str
+
+
+@dataclass(frozen=True)
+class _GiftTakenBack:
+    cents: int
+    note: str
+
+
+@dataclass(frozen=True)
+class _Bought:
+    cents: int
+    payment: str
+
+
+@dataclass(frozen=True)
+class _SpentOn:
+    session: SessionNumber
     cents: int
     gift_cents: int
-    session: SessionNumber | None
-    payment: str | None
-    note: str | None
+
+
+@dataclass(frozen=True)
+class _Refunded:
+    cents: int
+    payment: str
+
+
+type _Line = _Gift | _GiftTakenBack | _Bought | _SpentOn | _Refunded
 
 
 @dataclass(frozen=True)
@@ -67,13 +88,13 @@ class Ledger:
         return Held(*sums)
 
     def give(self, account: AccountId, cents: int, note: str) -> None:
-        self._add(account, _Line("gift", cents, cents, session=None, payment=None, note=note))
+        self._add(account, _Gift(cents, note))
 
     def take_back(self, account: AccountId, cents: int, note: str) -> int:
         with self._database.changing():
             taken = min(cents, self.held(account).gift_cents)
             if taken > 0:
-                self._add(account, _Line("gift_taken_back", -taken, -taken, session=None, payment=None, note=note))
+                self._add(account, _GiftTakenBack(taken, note))
         return taken
 
     def bring_to(self, account: AccountId, session: SessionNumber, cents: int) -> None:
@@ -86,7 +107,7 @@ class Ledger:
                 paid_in_bought = so_far.gift_cents - so_far.cents
                 from_gifts = min(0, due + paid_in_bought)
             if due != 0:
-                self._add(account, _Line("session", -due, -from_gifts, session=session, payment=None, note=None))
+                self._add(account, _SpentOn(session, due, from_gifts))
 
     def add_purchase(self, payment: Payment, cut_cents: int) -> None:
         with self._database.changing() as tables:
@@ -96,8 +117,7 @@ class Ledger:
             ).rowcount
             if new:
                 bought = payment.paid_cents - payment.fee_cents - cut_cents
-                line = _Line("bought", bought, 0, session=None, payment=payment.id, note=None)
-                self._add(payment.account, line)
+                self._add(payment.account, _Bought(bought, payment.id))
 
     def refundable(self, account: AccountId) -> int:
         return sum(cents for _payment, cents, _before in self._refunds_due(account))
@@ -114,7 +134,7 @@ class Ledger:
     def take_to_refund(self, account: AccountId) -> None:
         with self._database.changing() as tables:
             for payment, cents, before in self._refunds_due(account):
-                self._add(account, _Line("refunded", -cents, 0, session=None, payment=payment, note=None))
+                self._add(account, _Refunded(cents, payment))
                 tables.execute(
                     "INSERT INTO refunds_taken VALUES (?, ?, ?, ?, ?)",
                     (f"refund-{payment}-{before}", account, payment, cents, self._clock.now().isoformat()),
@@ -153,13 +173,28 @@ class Ledger:
         return Held(*sums)
 
     def _add(self, account: AccountId, line: _Line) -> None:
-        at = self._clock.now().isoformat()
+        row = {"session": None, "payment": None, "note": None, **_as_row(line)}
+        row |= {"account": account, "at": self._clock.now().isoformat()}
         with self._database.changing() as tables:
             tables.execute(
                 "INSERT INTO ledger (account, at, kind, cents, gift_cents, session, payment, note) "
-                "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-                (account, at, line.kind, line.cents, line.gift_cents, line.session, line.payment, line.note),
+                "VALUES (:account, :at, :kind, :cents, :gift_cents, :session, :payment, :note)",
+                row,
             )
+
+
+def _as_row(line: _Line) -> dict[str, str | int | None]:
+    match line:
+        case _Gift(cents, note):
+            return {"kind": "gift", "cents": cents, "gift_cents": cents, "note": note}
+        case _GiftTakenBack(cents, note):
+            return {"kind": "gift_taken_back", "cents": -cents, "gift_cents": -cents, "note": note}
+        case _Bought(cents, payment):
+            return {"kind": "bought", "cents": cents, "gift_cents": 0, "payment": payment}
+        case _SpentOn(session, cents, gift_cents):
+            return {"kind": "session", "cents": -cents, "gift_cents": -gift_cents, "session": session}
+        case _Refunded(cents, payment):
+            return {"kind": "refunded", "cents": -cents, "gift_cents": 0, "payment": payment}
 
 
 def _as_refunds(rows: Sequence[sqlite3.Row]) -> list[RefundTaken]:

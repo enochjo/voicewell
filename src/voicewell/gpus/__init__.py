@@ -122,7 +122,7 @@ class Gpus:
                 return NoGpu("No GPU could be rented right now.")
             case _Unanswered():
                 return await self.found(job.name)
-            case gpu:
+            case str() as gpu:
                 return RentedGpu(gpu, job.name, GpuState.WAITING, card.name, card.dollars_per_hour, now)
 
     async def found(self, name: str) -> RentedGpu | NoGpu:

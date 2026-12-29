@@ -102,7 +102,7 @@ async def _as_a_guest(playing: _Playing) -> Phone:
     await host.signs_in()
     started = await host.starts(await host.makes(GROUP))
     async with host.joins(started.host_key, language=KOREAN) as hosts_phone:
-        voicewell.blocks_google(ANN, blocked=True)
+        voicewell.phone(ANN).loads_google = False
         await _joins_once_the_mic_is_allowed(playing, started.guest_key)
         voicewell.says("Ann", words=_MORNING)
         await iphone.sees(_MORNING)
@@ -152,7 +152,7 @@ async def _signs_in_once_google_loads(playing: _Playing) -> None:
     await iphone.taps("Go to Start")
     await iphone.sees("Try again")
     await playing.pictures("guest-5-google-blocked")
-    playing.voicewell.blocks_google(ANN, blocked=False)
+    playing.voicewell.phone(ANN).loads_google = True
     await iphone.taps("Try again")
     await iphone.taps("Continue with a fake Google")
     await iphone.sees(GROUP)

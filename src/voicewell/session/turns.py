@@ -3,6 +3,7 @@ from collections.abc import Callable, Container, Mapping, Sequence
 from dataclasses import dataclass, replace
 from datetime import datetime
 from functools import cached_property, partial
+from typing import Literal
 
 from voicewell.session.asks import Asks
 from voicewell.session.hearing import LiveTurn, SettledTurn, TurnGone
@@ -12,7 +13,7 @@ from voicewell.session.spoken_words import letters
 from voicewell.session.voices import Voices
 from voicewell.session.writer import Said, ToRead
 
-__all__ = ["TURNS_BEFORE", "Settled", "StillSaid", "Turns"]
+__all__ = ["TURNS_BEFORE", "Settled", "StillSaid", "TurnNow", "Turns"]
 
 TURNS_BEFORE = 12
 _MOST_HABIT = 50.0
@@ -31,8 +32,7 @@ class Settled:
     said: Said
     or_perhaps: tuple[str, ...]
     before: tuple[Said, ...]
-    sure: bool
-    may_change: bool
+    certainty: Literal["may_change", "sure", "in_doubt"]
     start: datetime
     end: datetime
     fits: Mapping[str, float]
@@ -43,6 +43,9 @@ class Settled:
     @cached_property
     def letters(self) -> str:
         return letters(self.said.words)
+
+
+type TurnNow = StillSaid | Settled
 
 
 @dataclass(frozen=True)
@@ -58,17 +61,19 @@ class Turns:
         self._asks = asks
         self._voices = voices
         self._tell = tell
-        self._turns: dict[TurnId, StillSaid | Settled] = {}
+        self._turns: dict[TurnId, TurnNow] = {}
         self._choosing: dict[TurnId, _Choice] = {}
 
-    def now(self, turn: TurnId) -> StillSaid | Settled | None:
+    def now(self, turn: TurnId) -> TurnNow | None:
         return self._turns.get(turn)
 
     def in_order(self, turns: Container[TurnId]) -> Sequence[TurnId]:
         return [turn for turn in self._turns if turn in turns]
 
     def still_changing(self) -> Sequence[TurnId]:
-        return [turn for turn, now in self._turns.items() if isinstance(now, StillSaid) or now.may_change]
+        return [
+            turn for turn, now in self._turns.items() if isinstance(now, StillSaid) or now.certainty == "may_change"
+        ]
 
     def heard(self, what: LiveTurn | SettledTurn | TurnGone) -> None:
         match what:
@@ -76,10 +81,10 @@ class Turns:
                 self._gone(turn)
             case LiveTurn(turn, seconds, heard):
                 self._choosing.pop(turn, None)
-                self._voices.heard(turn, heard.voiceprint, seconds, settled=False)
+                self._voices.heard_so_far(turn, heard.voiceprint, seconds)
                 self._is_now(turn, StillSaid(heard.words))
             case SettledTurn(turn, seconds, heard):
-                self._voices.heard(turn, heard.voiceprint, seconds, settled=True)
+                self._voices.heard_whole(turn, heard.voiceprint, seconds)
                 self._settled(what)
 
     def _gone(self, turn: TurnId) -> None:
@@ -88,7 +93,7 @@ class Turns:
         self._voices.gone(turn)
         self._tell(turn)
 
-    def _is_now(self, turn: TurnId, now: StillSaid | Settled) -> None:
+    def _is_now(self, turn: TurnId, now: TurnNow) -> None:
         self._turns[turn] = now
         self._tell(turn)
 
@@ -103,8 +108,7 @@ class Turns:
             Said(self._voices.who_said(what.id), hearings[0].words),
             _or_perhaps(hearings[0], hearings),
             self._before(what.id),
-            _is_sure(hearings[0]),
-            may_change=True,
+            certainty="may_change",
             start=what.start,
             end=what.end,
             fits=fits,
@@ -129,7 +133,7 @@ class Turns:
 
     def _left_as_heard(self, choice: _Choice) -> None:
         if self._choosing.get(choice.turn) is choice:
-            self._is_now(choice.turn, replace(choice.said, may_change=False))
+            self._is_now(choice.turn, replace(choice.said, certainty=_certainty(choice.hearings[0])))
 
     def _suggested(self, choice: _Choice, readings: tuple[str, ...] | None) -> None:
         if self._choosing.get(choice.turn) is not choice:
@@ -151,8 +155,7 @@ class Turns:
             said,
             said=replace(said.said, words=best.words),
             or_perhaps=_or_perhaps(best, _fittest_first([*(read or ()), *hearings])),
-            sure=_is_sure(best),
-            may_change=False,
+            certainty=_certainty(best),
         )
         del self._choosing[choice.turn]
         self._is_now(choice.turn, now)
@@ -173,8 +176,8 @@ def _or_perhaps(best: HeardAs, made_out: Sequence[HeardAs]) -> tuple[str, ...]:
     return tuple(dict.fromkeys(each.words for each in made_out if each.words != best.words))
 
 
-def _is_sure(best: HeardAs) -> bool:
-    return best.fit >= _IN_DOUBT_PER_LETTER * len(letters(best.words))
+def _certainty(best: HeardAs) -> Literal["sure", "in_doubt"]:
+    return "sure" if best.fit >= _IN_DOUBT_PER_LETTER * len(letters(best.words)) else "in_doubt"
 
 
 def _worth_as_read(reading: HeardAs) -> float:

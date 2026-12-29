@@ -1,0 +1,52 @@
+from collections.abc import Iterable, Iterator, Mapping
+from dataclasses import dataclass
+from pathlib import PurePath
+from typing import override
+
+_READS_A_PLAY = "it reads all that a play holds, to tell whether two plays stand alike, and changes nothing"
+_READS_A_FIELD = "each record says which fields it has, and this reads one of those"
+_SHAPE = "voicewell.test_session.played_orders.shape"
+_ACCEPTED: Mapping[tuple[str, str], str] = {
+    ("back-doors", f"{_SHAPE}: __closure__"): _READS_A_PLAY,
+    ("back-doors", f"{_SHAPE}: __dict__"): _READS_A_PLAY,
+    ("back-doors", f"{_SHAPE}: __self__"): _READS_A_PLAY,
+    ("back-doors", "voicewell.session.writer.adapter: getattr(answered, language.lower())"): _READS_A_FIELD,
+    ("back-doors", "voicewell.shared.settings: getattr(settings, field.name)"): _READS_A_FIELD,
+    ("back-doors", "voicewell.shared.wire: getattr(value, name)"): _READS_A_FIELD,
+    ("states", "voicewell.front_desk.sessions.life.SettingUp"): (
+        "its GPU may be missing from RunPod's list however far it has got, so every pair of the two can happen, and a "
+        "record of each would rule nothing out"
+    ),
+    ("states", "voicewell.session.messages.Bubble"): (
+        "there are no words as heard to show beneath a caption in the language that was spoken, however far along it "
+        "is, so every pair of the two can happen"
+    ),
+    ("states", "voicewell.shared.desk_link.Orders"): (
+        "a session started before a deploy reads both names from the Front desk's answer until it ends, so neither may "
+        "go. Only orders() in front_desk/sessions/life.py makes one, and it never says both"
+    ),
+}
+
+
+@dataclass(frozen=True)
+class Breach:
+    rule: str
+    path: PurePath
+    line: int
+    about: str
+    says: str
+
+    @override
+    def __str__(self) -> str:
+        return f"{self.path}:{self.line}: {self.rule}: {self.says}"
+
+
+def unless_accepted(breaches: Iterable[Breach]) -> Iterator[str]:
+    met = set[tuple[str, str]]()
+    for breach in breaches:
+        accepted = (breach.rule, breach.about)
+        met.add(accepted)
+        if accepted not in _ACCEPTED:
+            yield str(breach)
+    for rule, about in _ACCEPTED.keys() - met:
+        yield f"lint/breach.py:1: {rule}: {about} no longer needs its exception. Take it out"

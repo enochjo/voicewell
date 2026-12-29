@@ -84,6 +84,45 @@ _PLANTED: Mapping[str, tuple[str, str]] = {
         ": answers: ",
     ),
     "src/voicewell/test_planted.py": ("import voicewell.session.hearing\n", ": seams: "),
+    "src/voicewell/front_desk/sessions/planted_stage.py": (
+        "from voicewell.front_desk.sessions.life import Renting\n\n_PLANTED = Renting()\n",
+        ": machines: Only voicewell.front_desk.sessions.life makes a state of Stage",
+    ),
+    "src/voicewell/front_desk/sessions/planted_cap.py": (
+        "from voicewell.front_desk.sessions import Sessions\n\n\ndef _planted(on: Sessions) -> None:\n    on.cap = 5\n",
+        ": owned: This changes cap of Sessions",
+    ),
+    "src/voicewell/front_desk/sessions/planted_table.py": (
+        (
+            "from voicewell.front_desk.database import Database\n\n\n"
+            "def _planted(on: Database) -> None:\n    on.read(\"UPDATE sessions SET stage = ''\")\n"
+        ),
+        ": tables: voicewell.front_desk.sessions.kept makes the table sessions",
+    ),
+    "src/voicewell/session/planted_flag.py": (
+        "def _rings(*, loud: bool) -> bool:\n    return loud\n\n\n_LOUD = _rings(loud=True)\n",
+        ": yes-or-no: ",
+    ),
+    "src/voicewell/session/planted_door.py": ("_PLANTED = vars(int)\n", ": back-doors: "),
+    "src/voicewell/session/planted_case.py": (
+        (
+            "def _planted(one: int) -> int:\n    match one:\n        case 1:\n            return 1\n"
+            "        case _:\n            return 2\n"
+        ),
+        ": cases: ",
+    ),
+    "src/voicewell/session/planted_states.py": (
+        "from typing import NamedTuple\n\n\nclass _Planted(NamedTuple):\n    one: bool\n    two: bool\n",
+        ": states: ",
+    ),
+    "src/voicewell/session/planted_machine.py": (
+        (
+            "import time\nfrom dataclasses import dataclass\n\n\n@dataclass(frozen=True)\nclass _On:\n    pass\n\n\n"
+            "@dataclass(frozen=True)\nclass _Off:\n    pass\n\n\ntype _Planted = _On | _Off\n\n\n"
+            "def _switched(_on: _On) -> _On | _Off:\n    return _Off() if time.gmtime().tm_hour else _On()\n"
+        ),
+        ": deciders: This decides, and time waits",
+    ),
     "src/voicewell/test_front_desk/test_planted.py": (
         "import voicewell.test_front_desk.test_accounts\n",
         "test_accounts is no interface",

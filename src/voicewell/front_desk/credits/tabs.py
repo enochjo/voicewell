@@ -108,18 +108,18 @@ class Tabs:
         )
 
     def charge(self, session: SessionNumber, cost: SessionCost) -> int:
-        with self._database.changing() as tables:
+        with self._database.changing():
             host, tab = self._host_of(session), self._open_tab(session)
             haiku = _most(tab.haiku, heard=cost.haiku)
             minutes = (self._clock.now() - cost.rented_at) // _BILLED_UNIT + 1
             self._ledger.bring_to(host, session, _Figures.of(cost, minutes, haiku).total_cents)
             minutes_left = max(0, math.floor(self._ledger.held(host).cents * 60 / (cost.dollars_per_hour * 100)))
             tab = OpenTab(tab.group, tab.credits_before, haiku, out_of_credits=minutes_left < 1)
-            tables.execute("UPDATE tabs SET kept = ? WHERE session = ?", (written(tab), session))
+            self._keep(session, tab)
         return minutes_left
 
     def close(self, session: SessionNumber, cost: SessionCost, ended_at: datetime) -> None:
-        with self._database.changing() as tables:
+        with self._database.changing():
             host, tab = self._host_of(session), self._open_tab(session)
             haiku = _most(tab.haiku, heard=cost.haiku)
             price = _PRICES[haiku.model]
@@ -146,7 +146,12 @@ class Tabs:
                 credits_after=dollars(self._ledger.held(host).cents),
                 out_of_credits=tab.out_of_credits,
             )
-            tables.execute("UPDATE tabs SET open = FALSE, kept = ? WHERE session = ?", (written(receipt), session))
+            self._keep(session, receipt)
+
+    def _keep(self, session: SessionNumber, tab: OpenTab | Receipt) -> None:
+        with self._database.changing() as tables:
+            is_open = isinstance(tab, OpenTab)
+            tables.execute("UPDATE tabs SET open = ?, kept = ? WHERE session = ?", (is_open, written(tab), session))
 
     def drop(self, session: SessionNumber) -> None:
         with self._database.changing() as tables:

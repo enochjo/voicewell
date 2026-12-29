@@ -1,17 +1,14 @@
 import ast
 import re
-import sys
 from collections import defaultdict
 from collections.abc import Iterator, Mapping, Sequence
 from collections.abc import Set as AbstractSet
 from dataclasses import dataclass
 from pathlib import PurePath
 
-from lint.files import TOP, is_shell, listed
 from lint.rules import is_test, stands_in
-from lint.typed import TypedFile, module_of, typed
+from lint.typed import Function, TypedFile, is_a_constant, module_of
 
-_CONSTANT = re.compile(r"_?[A-Z][A-Z\d_]*")
 _SENT_BY = frozenset({"written", "asdict", "as_environment"})
 _TELLS_APART = frozenset({"set", "frozenset", "AbstractSet", "dict", "Mapping", "defaultdict", "Counter"})
 _ASKS_WHAT_IT_IS = frozenset({"isinstance", "issubclass", "cast"})
@@ -20,13 +17,11 @@ _OURS = ("voicewell.", "builtins.", "typing.")
 _NAME = re.compile(r"\w+")
 _READ_IN_SHELL = re.compile(r"\.(\w+)")
 
-type _Function = ast.FunctionDef | ast.AsyncFunctionDef
-
 
 @dataclass(frozen=True)
 class _Declared:
     path: PurePath
-    function: _Function
+    function: Function
     owner: ast.ClassDef | None
 
 
@@ -36,8 +31,7 @@ class _Call:
     call: ast.Call
 
 
-def shallows(python: Mapping[PurePath, str], *, shell: str) -> Iterator[str]:
-    every = typed(python)
+def shallows(every: Sequence[TypedFile], *, shell: str) -> Iterator[str]:
     files = [file for file in every if not _is_only_a_test(file.path)]
     declared = {name: each for file in files if _is_ours(file.path) for name, each in _functions(file)}
     ports = _ports(files)
@@ -230,7 +224,7 @@ def _may_ask(asker: PurePath, function: str, modules: Mapping[str, PurePath]) ->
     return not is_hidden
 
 
-def _inputs(function: _Function) -> list[str]:
+def _inputs(function: Function) -> list[str]:
     return [each.arg for each in (*function.args.args, *function.args.kwonlyargs) if each.arg not in {"self", "cls"}]
 
 
@@ -253,7 +247,7 @@ def _given(call: ast.Call, wanted: str, place: int) -> str | None:
     match values:
         case [ast.Constant()]:
             return ast.unparse(values[0])
-        case [ast.Name(id=name)] if _CONSTANT.fullmatch(name):
+        case [ast.Name(id=name)] if is_a_constant(name):
             return name
         case _:
             return None
@@ -276,7 +270,7 @@ def _missing_met_alike(files: Sequence[TypedFile], declared: Mapping[str, _Decla
                     )
 
 
-def _met_missing(file: TypedFile, function: _Function) -> Iterator[tuple[str, str, int]]:
+def _met_missing(file: TypedFile, function: Function) -> Iterator[tuple[str, str, int]]:
     asked = {kept: name for node in ast.walk(function) for kept, name in _answers_kept(file, node)}
     for node, after in _choices(function):
         for test in ast.walk(node.test):
@@ -294,7 +288,7 @@ def _met_missing(file: TypedFile, function: _Function) -> Iterator[tuple[str, st
                 yield asked[kept], _done_if_missing(node, after, if_missing=if_missing), node.lineno
 
 
-def _choices(function: _Function) -> Iterator[tuple[ast.If | ast.IfExp, Sequence[ast.stmt]]]:
+def _choices(function: Function) -> Iterator[tuple[ast.If | ast.IfExp, Sequence[ast.stmt]]]:
     for node in ast.walk(function):
         if isinstance(node, ast.IfExp):
             yield node, ()
@@ -321,11 +315,3 @@ def _done_if_missing(node: ast.If | ast.IfExp, after: Sequence[ast.stmt], *, if_
         return "\n".join(map(ast.unparse, node.body))
     goes_on = after if isinstance(node.body[-1], ast.Return | ast.Raise | ast.Continue) else ()
     return "\n".join(map(ast.unparse, node.orelse or goes_on))
-
-
-if __name__ == "__main__":
-    read = {path: (TOP / path).read_text() for path in listed() if path.suffix == ".py" or is_shell(path)}
-    ours = {path: body for path, body in read.items() if path.suffix == ".py" and path.parts[0] in {"src", "scripts"}}
-    breaches = list(shallows(ours, shell="\n".join(body for path, body in read.items() if path not in ours)))
-    print(*breaches, sep="\n")
-    sys.exit(1 if breaches else 0)

@@ -11,7 +11,6 @@ from voicewell.shared.desk_link import (
     HaikuUse,
     Orders,
     SessionNow,
-    VoiceForgotten,
 )
 from voicewell.shared.desk_link.adapter import FrontDeskOverTheWeb
 from voicewell.test_front_desk.evening import (
@@ -272,7 +271,7 @@ async def test_a_groups_voices_reach_its_own_sessions_alone_and_are_kept_until_t
     assert await ours.front_desk.voices() == ()
     assert await ours.front_desk.keep_voice(BOB) == BOB
     assert await theirs.front_desk.voices() == ()
-    assert await theirs.front_desk.forget_voice(BOB.id) == VoiceForgotten()
+    assert await theirs.front_desk.forget_voice(BOB.id) == "forgotten"
     ours.last_voice = ANN
     ours.ends()
     await v.until(5)
@@ -307,5 +306,5 @@ async def test_the_newest_change_to_a_voice_stands_whoever_made_it(v: Voicewell)
     assert await elsewhere.keep_voice(rob) == rob
     assert await session.keep_voice(replace(BOB, name="Bobby")) == rob
     v.owner_runs("forget", "1", "Annie")
-    assert await session.keep_voice(replace(ANN, name="Anne")) == VoiceForgotten()
+    assert await session.keep_voice(replace(ANN, name="Anne")) == "forgotten"
     assert await session.voices() == (rob,)

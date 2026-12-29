@@ -1,0 +1,93 @@
+import re
+from collections.abc import Mapping, Sequence
+from pathlib import Path, PurePath
+
+import pytest
+
+from lint.breach import Breach, unless_accepted
+from lint.by_type import breaches_by_type
+from lint.catch_all import catch_alls
+from lint.typed import typed
+
+_TESTED = Path(__file__).parent / "by_type_tested"
+
+
+def _read(name: str) -> dict[str, str]:
+    parts = (_TESTED / f"{name}.txt").read_text().split("=== ")[1:]
+    return {title: body for title, _, body in (part.partition("\n") for part in parts)}
+
+
+_RIGHT, _REFUSED, _REFUSED_IN_ITS_OWN_FILE = _read("right"), _read("refused"), _read("refused_in_its_own_file")
+_CONVERSATION = "src/voicewell/session/conversation.py"
+_MAKES_WHAT_READS_A_CLOCK = """
+from voicewell.session.a_decider_that_reads_a_clock import Late
+def _is_late() -> Late:
+    return Late()
+"""
+
+
+def _said(files: Mapping[str, str]) -> list[Breach]:
+    python = {PurePath(path): body for path, body in files.items()}
+    return [*breaches_by_type(typed(python)), *catch_alls(python)]
+
+
+def _path(title: str) -> str:
+    planted = title.partition(": ")[2]
+    folder = "session" if planted.startswith("a decider") else "shop"
+    return f"src/voicewell/{folder}/{re.sub(r'\W+', '_', planted)}.py"
+
+
+@pytest.fixture(scope="module")
+def refused() -> list[Breach]:
+    planted = {_path(title): body for title, body in _REFUSED.items()}
+    return _said({**_RIGHT, **planted, _CONVERSATION: _RIGHT[_CONVERSATION] + _MAKES_WHAT_READS_A_CLOCK})
+
+
+def test_a_program_that_keeps_every_rule_is_let_be() -> None:
+    assert list(map(str, _said(_RIGHT))) == []
+
+
+@pytest.mark.parametrize("title", _REFUSED)
+def test_a_breach_is_refused_where_it_stands(refused: Sequence[Breach], title: str) -> None:
+    assert {breach.rule for breach in refused if str(breach.path) == _path(title)} == {title.partition(": ")[0]}
+
+
+@pytest.mark.parametrize("title", _REFUSED_IN_ITS_OWN_FILE)
+def test_a_breach_in_the_module_that_may_do_the_rest_is_refused(title: str) -> None:
+    rule, _, path = title.split(": ")
+    said = _said({**_RIGHT, path: f"{_RIGHT[path]}\n{_REFUSED_IN_ITS_OWN_FILE[title]}"})
+    assert {breach.rule for breach in said if str(breach.path) == path} == {rule}
+
+
+@pytest.mark.parametrize(
+    ("refuses", "case"),
+    [
+        (True, "case _:\n            return 2"),
+        (True, "case other:\n            return other"),
+        (True, "case 2 | _:\n            return 2"),
+        (True, "case _ if one > 3:\n            return 2"),
+        (True, "case object():\n            return 2"),
+        (True, "case _:\n            if one:\n                return 2\n            raise ValueError"),
+        (False, "case _:\n            raise ValueError"),
+        (False, "case _:\n            assert_never(one)"),
+        (False, "case _:\n            sys.exit('no')"),
+        (False, "case 2:\n            return 2"),
+    ],
+)
+def test_a_case_that_takes_anything_only_refuses(*, refuses: bool, case: str) -> None:
+    body = f"def go(one: int) -> int:\n    match one:\n        case 1:\n            return 1\n        {case}"
+    assert [breach.rule for breach in catch_alls({PurePath("src/a.py"): body})] == ["cases"] * refuses
+
+
+def test_a_refusal_that_is_caught_at_once_refuses_nothing() -> None:
+    body = "try:\n    match one:\n        case _:\n            raise ValueError\nexcept ValueError:\n    pass"
+    assert [breach.rule for breach in catch_alls({PurePath("src/a.py"): body})] == ["cases"]
+
+
+def test_a_check_of_syntax_may_pass_over_the_kinds_it_isnt_about() -> None:
+    body = "match node:\n    case ast.Name():\n        pass\n    case _:\n        pass"
+    assert list(catch_alls({PurePath("lint/a.py"): body})) == []
+
+
+def test_an_exception_nothing_needs_is_refused() -> None:
+    assert any("no longer needs its exception" in said for said in unless_accepted([]))

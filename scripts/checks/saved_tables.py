@@ -53,7 +53,7 @@ def _breach_in(table: str, new: sqlite3.Connection, *, live: sqlite3.Connection)
     return f"{table}: in the live database it {', '.join(lacks + keeps) or 'has its columns in another order'}"
 
 
-def _check_saved_tables(*, write: bool) -> int:
+def _held_against_the_live_ones() -> Mapping[str, str] | str:
     with tempfile.TemporaryDirectory() as folder:
         new_disk, live_disk = Path(folder, "new"), Path(folder, "live")
         new_disk.mkdir()
@@ -68,31 +68,38 @@ def _check_saved_tables(*, write: bool) -> int:
         _opened_by_the_front_desk(new_disk)
         _opened_by_the_front_desk(live_disk)
         if not (new_disk / _LIVE_NAME).is_file():
-            print(f"The Front desk no longer opens {_LIVE_NAME}, so it would start with none of what is saved")
-            return 1
+            return f"The Front desk no longer opens {_LIVE_NAME}, so it would start with none of what is saved"
         with (
             closing(sqlite3.connect(new_disk / _LIVE_NAME)) as new,
             closing(sqlite3.connect(live_disk / _LIVE_NAME)) as live,
         ):
             breaches = [breach for table in saved if (breach := _breach_in(table, new, live=live))]
             unlisted = {table: made for table, made in _tables_in(new).items() if table not in saved}
-    if breaches:
-        print("\n".join(breaches))
-        return 1
-    if write:
-        with _LIST.open("a") as list_:
-            list_.writelines(f"{made};\n" for made in unlisted.values())
-        return 0
-    for table in unlisted:
-        print(f"{table}: a new table, not yet listed. Run scripts/check write saved-tables")
-    return 1 if unlisted else 0
+    return "\n".join(breaches) or unlisted
+
+
+def _saved_tables_checked() -> str | None:
+    found = _held_against_the_live_ones()
+    if isinstance(found, str):
+        return found
+    new = [f"{table}: a new table, not yet listed. Run scripts/check write saved-tables" for table in found]
+    return "\n".join(new) or None
+
+
+def _saved_tables_written() -> str | None:
+    found = _held_against_the_live_ones()
+    if isinstance(found, str):
+        return found
+    with _LIST.open("a") as list_:
+        list_.writelines(f"{made};\n" for made in found.values())
+    return None
 
 
 if __name__ == "__main__":
     match sys.argv[1:]:
         case ["check"]:
-            sys.exit(_check_saved_tables(write=False))
+            sys.exit(_saved_tables_checked())
         case ["write"]:
-            sys.exit(_check_saved_tables(write=True))
+            sys.exit(_saved_tables_written())
         case _:
             sys.exit("Usage: saved_tables.py check | write")

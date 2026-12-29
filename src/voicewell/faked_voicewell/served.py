@@ -161,7 +161,7 @@ class ServedVoicewell(FakedVoicewell):
         cookie = HTTPConnection(scope).cookies.get(PHONE_COOKIE)
         names = itertools.chain([_OWNER], (f"phone-{number}" for number in itertools.count(2)))
         name = cookie or next(name for name in names if name not in self._phones)
-        phone = self._phone(name)
+        phone = self.phone(name)
         if scope["type"] == "websocket":
             await self._in_session(phone, scope, receive=receive, send=send)
             return
@@ -182,29 +182,28 @@ class ServedVoicewell(FakedVoicewell):
 
     async def shown_on(self, phone: str) -> Shown:
         async with asyncio.timeout(SHOWS_WITHIN_SECONDS):
-            return await self._phone(phone).shown()
+            return await self.phone(phone).shown()
 
     def copied_on(self, phone: str) -> str:
-        return self._phone(phone).copied
+        return self.phone(phone).copied
 
-    def _phone(self, name: str) -> _Phone:
+    def phone(self, name: str) -> _Phone:
         return self._phones.setdefault(name, _Phone(name, Line(self)))
 
     async def _answered(self, phone: _Phone, request: Request) -> Response:
-        match request.url.path:
-            case path if path in _FAKES:
-                blocked = path == "/faked/google.js" and not phone.loads_google
-                return Response(status_code=404) if blocked else FileResponse(_FAKES[path])
-            case path if path == ID_TOKEN_PATH:
-                return PlainTextResponse(await self._signed_in_as(phone))
-            case "/faked/things":
-                phone.shows(Shown(**json.loads(await request.body())))
-                return Response(status_code=204)
-            case "/faked/copied":
-                phone.copied = (await request.body()).decode()
-                return Response(status_code=204)
-            case _:
-                return await self._front_desk_answers(phone, request)
+        path = request.url.path
+        if path == "/faked/things":
+            phone.shows(Shown(**json.loads(await request.body())))
+            return Response(status_code=204)
+        if path == "/faked/copied":
+            phone.copied = (await request.body()).decode()
+            return Response(status_code=204)
+        if path == ID_TOKEN_PATH:
+            return PlainTextResponse(await self._signed_in_as(phone))
+        if path in _FAKES:
+            is_blocked = path == "/faked/google.js" and not phone.loads_google
+            return Response(status_code=404) if is_blocked else FileResponse(_FAKES[path])
+        return await self._front_desk_answers(phone, request)
 
     async def _signed_in_as(self, phone: _Phone) -> str:
         person = GoogleAccount(f"google-{phone.name}", phone.name, email_of(phone.name))
@@ -246,22 +245,19 @@ class ServedVoicewell(FakedVoicewell):
             )
 
     async def cut(self, name: str) -> None:
-        phone = self._phone(name)
+        phone = self.phone(name)
         phone.line.cut = True
         while phone.connections:
             await phone.connections.pop()({"type": "websocket.close", "code": 1001})
 
     def mend(self, name: str) -> None:
-        self._phone(name).line.cut = False
+        self.phone(name).line.cut = False
 
     def refuses_storage(self, name: str) -> None:
-        self._phone(name).keeps = False
+        self.phone(name).keeps = False
 
     def refuses_mic_once(self, name: str) -> None:
-        self._phone(name).allows_mic = False
-
-    def blocks_google(self, name: str, *, blocked: bool) -> None:
-        self._phone(name).loads_google = not blocked
+        self.phone(name).allows_mic = False
 
     async def _in_session(self, phone: _Phone, scope: Scope, *, receive: Receive, send: Send) -> None:
 

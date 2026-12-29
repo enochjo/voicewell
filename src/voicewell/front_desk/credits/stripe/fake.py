@@ -22,8 +22,8 @@ class StripesCall:
 
 
 class FakeStripe:
-    def __init__(self, *, test_mode: bool) -> None:
-        self.test_mode = test_mode
+    def __init__(self) -> None:
+        self.test_mode = False
         self._trouble: Literal["out of reach", "answers lost"] | None = None
         self._numbers = itertools.count(1)
         self.checkouts: dict[str, tuple[AccountId, int]] = {}

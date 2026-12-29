@@ -64,7 +64,7 @@ def is_test(path: PurePath) -> bool:
 
 
 def stands_in(path: PurePath) -> bool:
-    return path.parts[0] != "src" or is_test(path) or not _PLAYED.isdisjoint(path.parts)
+    return path.parts[0] != "src" or is_test(path) or path.stem == "faked" or not _PLAYED.isdisjoint(path.parts)
 
 
 def refusals(path: PurePath, body: str) -> Iterator[str]:

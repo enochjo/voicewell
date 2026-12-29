@@ -20,7 +20,7 @@ class Conversation:
         self.is_over = False
         self._asks = asks
         self.voices_read = enrolled is not None
-        voices = Voices(enrolled or (), tell=self._told_who_is_who)
+        voices = Voices(enrolled or (), new_voice_id=asks.new_voice_id, tell=self._told_who_is_who)
         self._group_voices = None if enrolled is None else GroupVoices(enrolled, asks, voices.changed_elsewhere)
         self.turns = Turns(asks, voices, tell=self._turn_changed)
         self._captions = Captions(asks, self.turns, self)

@@ -1,3 +1,4 @@
+import itertools
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import replace
 from functools import partial
@@ -6,7 +7,7 @@ from voicewell.session.asks import in_time
 from voicewell.session.ids import TurnId
 from voicewell.session.listener import Heard, HeardAs
 from voicewell.session.writer import ToRead, ToTranslate
-from voicewell.shared.desk_link import EnrolledVoice, VoiceForgotten, VoiceId
+from voicewell.shared.desk_link import EnrolledVoice, VoiceAnswer, VoiceId
 from voicewell.test_session.played_orders.events import (
     Forgetting,
     How,
@@ -43,6 +44,7 @@ class HeldAsks:
         self._said_in: dict[str, TurnId] = {}
         self._timers: list[_Timer] = []
         self._limits: list[Callable[[], object]] = []
+        self._new_voices = itertools.count(1)
 
     def are_words_of(self, turn: TurnId, words: str) -> None:
         self._said_in[words] = turn
@@ -88,7 +90,7 @@ class HeldAsks:
             },
         )
 
-    def keep_voice(self, voice: EnrolledVoice, then: Callable[[EnrolledVoice | VoiceForgotten | None], None]) -> None:
+    def keep_voice(self, voice: EnrolledVoice, then: Callable[[VoiceAnswer | None], None]) -> None:
         def kept_as(name: str) -> None:
             self.kept[voice.id] = replace(voice, name=name)
             then(self.kept[voice.id])
@@ -102,12 +104,15 @@ class HeldAsks:
             },
         )
 
-    def forget_voice(self, voice_id: VoiceId, then: Callable[[EnrolledVoice | VoiceForgotten | None], None]) -> None:
+    def forget_voice(self, voice_id: VoiceId, then: Callable[[VoiceAnswer | None], None]) -> None:
         def forgotten() -> None:
             self.kept.pop(voice_id, None)
-            then(VoiceForgotten())
+            then("forgotten")
 
         self._hold(Forgetting(), {"is forgotten": forgotten, "fails": partial(then, None)})
+
+    def new_voice_id(self) -> VoiceId:
+        return VoiceId(f"voice {next(self._new_voices)}")
 
     def after(self, seconds: float, then: Callable[[], None]) -> Callable[[], object]:
         timer = _Timer(seconds, then)

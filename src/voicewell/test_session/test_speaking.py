@@ -196,7 +196,7 @@ class TestSpeaking:
     async def test_a_quick_reply_shows_though_the_diarizer_cant_tell_whose_it_is(self) -> None:
         script = [
             Said("Ann", 1.0, "i will bring rice for twenty people", EVERY_PHONE),
-            Said("Bob", 4.6, "twenty", EVERY_PHONE, diarizer_is_torn=True),
+            Said("Bob", 4.6, "twenty", EVERY_PHONE, diarizer_is_torn_at="throughout"),
             Said("Ann", 5.2, "yes because the children are coming too", EVERY_PHONE),
         ]
         async with a_session(script) as session:

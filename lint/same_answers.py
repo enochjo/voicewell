@@ -75,13 +75,9 @@ def _answered(asked: Future[object]) -> str:
 
 
 def _squeezed(answer: object) -> str:
-    match answer:
-        case list() | tuple():
-            return "".join(map(_squeezed, answer))
-        case str():
-            return answer.replace(" ", "").replace("'", "")
-        case _:
-            return repr(answer)
+    if isinstance(answer, list | tuple):
+        return "".join(map(_squeezed, answer))
+    return answer.replace(" ", "").replace("'", "") if isinstance(answer, str) else repr(answer)
 
 
 def _of_text(tree: ast.Module) -> Iterator[ast.FunctionDef]:
