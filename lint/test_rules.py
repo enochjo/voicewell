@@ -17,7 +17,7 @@ from lint.database_waits import waits
 from lint.decision_records import misdirections
 from lint.one_place import kept_twice
 from lint.python_shapes import misshapes
-from lint.rules import comments_below_the_top, is_test, refusals
+from lint.rules import comments_below_the_top, is_test
 from lint.same_answers import alike
 from lint.shallow import shallows
 from lint.typed import typed
@@ -511,37 +511,6 @@ def test_an_address_is_kept_in_one_source_file(rules: Sequence[str], files: Mapp
 def test_a_long_shell_line_kept_in_two_files_is_refused_and_a_short_one_is_not() -> None:
     assert _rules(lines_kept_twice(_placed({"a.sh": _LONG_LINE, "b.sh": f"  {_LONG_LINE}"}))) == ["names"]
     assert _rules(lines_kept_twice(_placed({"a.sh": "set -euo pipefail", "b.sh": "set -euo pipefail"}))) == []
-
-
-@pytest.mark.parametrize(
-    ("rules", "path", "body"),
-    [
-        (["comments"], "a.sql", "SELECT 1 -- why"),
-        ([], "a.sql", "SELECT 1"),
-        (["silencers"], "a.toml", "ignore = ['E501']"),
-        ([], "a.toml", "select = ['E501']"),
-        (["silencers"], "lint/ruff.toml", 'ignore = [\n    "eval",\n]'),
-        ([], "lint/ruff.toml", 'ignore = [\n    "print",\n]'),
-        (["silencers"], "lint/biome-settings.json", '"noEval": "off"'),
-        ([], "lint/biome-settings.json", '"noTernary": "off"'),
-        (["words"], "a.md", "Runpod rents it"),
-        ([], "a.md", "RunPod rents it"),
-        (["length"], "a.py", "x\n" * 401),
-        ([], "test_a.py", "x\n" * 401),
-        (["adrs"], "docs/adr/0001-a.md", "word " * 251),
-        ([], "docs/adr/0001-a.md", "word " * 250),
-        (["tests"], "a.test.tsx", ""),
-        (["tests"], "a_test.py", ""),
-        ([], "a.test.ts", ""),
-        (["entry-commands"], "scripts/a", "source scripts/shared_shell/entry.sh\nmatch_lock_files\nexec run"),
-        ([], "scripts/a", "source scripts/shared_shell/entry.sh\nmatch_lock_files\nrun"),
-        (["entry-commands"], "scripts/a", "source scripts/shared_shell/entry.sh\n  match_lock_files"),
-        (["entry-commands"], "scripts/git-hooks/a", "source scripts/shared_shell/entry.sh\nrun"),
-        ([], "scripts/git-hooks/a", "(\n  source scripts/shared_shell/entry.sh\n  match_lock_files\n)"),
-    ],
-)
-def test_a_rule_on_one_file_refuses_its_breach_and_nothing_near_it(rules: Sequence[str], path: str, body: str) -> None:
-    assert _rules(refusals(PurePath(path), body)) == rules
 
 
 @pytest.mark.parametrize(

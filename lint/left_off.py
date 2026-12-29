@@ -17,6 +17,12 @@ _WHY: Mapping[str, tuple[str, ...]] = {
         "useNamingConvention",
         "noUnresolvedImports",
     ),
+    "lint/sizes.py holds it, and says when a match is the mend": (
+        "complex-structure",
+        "too-many-branches",
+        "too-many-public-methods",
+        "too-many-return-statements",
+    ),
     "Its mend is harder to read, or loses a type": (
         "ambiguous-unicode-character-string",
         "assert",

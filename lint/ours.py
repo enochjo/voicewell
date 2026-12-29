@@ -20,6 +20,7 @@ from lint.one_place import kept_twice
 from lint.ports import stood_in_for_twice
 from lint.python_shapes import misshapes
 from lint.rules import comments_below_the_top, is_test, refusals, stands_in
+from lint.sizes import too_large
 from lint.waiting import decides_and_waits
 
 
@@ -40,19 +41,24 @@ def _breaches() -> Iterator[str]:
     for path in filter(is_generated, every):
         yield from comments_below_the_top(path, (TOP / path).read_text())
     yield from on_the_page(page)
-    yield from same_names_in_a_folder(python)
     yield from lines_kept_twice(_read(shell))
     yield from misshapes(python, others=_read([*shell, *others]), tests=[path for path in python if is_test(path)])
+    yield from _in_python(python)
+    yield from misdirections(_read(guides), every)
+    yield from misfiled(every, {path: len(body.splitlines()) for path, body in python.items()})
+    yield from hollow(_tests(written), shown=_shown(written))
+
+
+def _in_python(python: Mapping[PurePath, str]) -> Iterator[str]:
+    yield from same_names_in_a_folder(python)
     yield from kept_twice({path: body for path, body in python.items() if not is_test(path)})
     yield from waits(python)
     yield from decides_and_waits(python)
-    yield from misdirections(_read(guides), every)
+    yield from too_large(python)
     yield from misplaced(python)
-    yield from misfiled(every, {path: len(body.splitlines()) for path, body in python.items()})
     yield from stood_in_for_twice(
         {path: body for path, body in python.items() if not is_test(path) or path.name == "fake.py"}
     )
-    yield from hollow(_tests(written), shown=_shown(written))
 
 
 def _tests(written: Mapping[PurePath, str]) -> dict[PurePath, str]:

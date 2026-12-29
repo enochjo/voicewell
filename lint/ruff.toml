@@ -10,6 +10,7 @@ ignore = [
     "ambiguous-unicode-character-string",
     "assert",
     "avoidable-escaped-quote",
+    "complex-structure",
     "f-string-in-exception",
     "implicit-namespace-package",
     "import-outside-top-level",
@@ -28,18 +29,15 @@ ignore = [
     "start-process-with-partial-path",
     "subprocess-without-shell-equals-true",
     "suspicious-subprocess-import",
+    "too-many-branches",
+    "too-many-public-methods",
+    "too-many-return-statements",
 ]
 
-[lint.mccabe]
-max-complexity = 8
-
 [lint.pylint]
-max-branches = 8
 max-locals = 15
 max-nested-blocks = 4
 max-positional-args = 3
-max-public-methods = 14
-max-returns = 5
 max-statements = 25
 max-bool-expr = 3
 
@@ -81,7 +79,6 @@ known-first-party = ["lint", "voicewell"]
 
 [lint.per-file-ignores]
 "src/voicewell/shared/clock/adapter.py" = ["banned-api"]
-"test_*.py" = ["too-many-public-methods"]
 "scripts/checks/saved_tables.py" = ["hardcoded-sql-expression"]
 "scripts/checks/saved_records.py" = ["suspicious-eval-usage"]
 "src/voicewell/faked_voicewell/iphone/__init__.py" = ["hardcoded-temp-file"]
