@@ -1,4 +1,4 @@
-import { type Into, machine, type StateOf } from "./machine";
+import { type Beginning, type Into, machine, type StateOf } from "./machine";
 
 export type WhyOff = "not_allowed" | "failed" | "stopped";
 
@@ -21,22 +21,24 @@ interface RecorderLeadsTo {
 
 export type RecorderPart = StateOf<RecorderStands>;
 
-type RecorderAt<Kind extends RecorderPart["kind"]> = Extract<RecorderPart, { readonly kind: Kind }>;
+export type RecorderAt<Kind extends RecorderPart["kind"]> = Extract<RecorderPart, { readonly kind: Kind }>;
 
 type LeadsRecorderTo<Kind extends RecorderPart["kind"]> = RecorderAt<Into<RecorderLeadsTo, Kind>>;
 
 const { begins, goes } = machine<RecorderStands, RecorderLeadsTo, "waiting">();
 
-export const recorderWaiting: RecorderPart = begins({ kind: "waiting" });
+export const recorderWaiting: Beginning<RecorderAt<"waiting">> = begins({ kind: "waiting" });
 
-export const recorderExplained = (was: LeadsRecorderTo<"reading">): RecorderPart => goes(was, { kind: "reading" });
+export const recorderExplained = (was: LeadsRecorderTo<"reading">): RecorderAt<"reading"> =>
+  goes(was, { kind: "reading" });
 
-export const recorderAsked = (was: LeadsRecorderTo<"record_starting">): RecorderPart =>
+export const recorderAsked = (was: LeadsRecorderTo<"record_starting">): RecorderAt<"record_starting"> =>
   goes(was, { kind: "record_starting" });
 
-export const recorderStarted = (was: LeadsRecorderTo<"recording">): RecorderPart => goes(was, { kind: "recording" });
+export const recorderStarted = (was: LeadsRecorderTo<"recording">): RecorderAt<"recording"> =>
+  goes(was, { kind: "recording" });
 
-export const recorderSwitchedOff = (was: LeadsRecorderTo<"ready">): RecorderPart => goes(was, { kind: "ready" });
+export const recorderSwitchedOff = (was: LeadsRecorderTo<"ready">): RecorderAt<"ready"> => goes(was, { kind: "ready" });
 
-export const recorderFailed = (was: LeadsRecorderTo<"off_but_wanted">, why: WhyOff): RecorderPart =>
+export const recorderFailed = (was: LeadsRecorderTo<"off_but_wanted">, why: WhyOff): RecorderAt<"off_but_wanted"> =>
   goes(was, { kind: "off_but_wanted", why });

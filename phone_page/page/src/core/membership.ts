@@ -4,9 +4,9 @@ import { type PageHeld, pageIn, placeIn } from "./held";
 import { standing } from "./machine";
 import {
   type Membership,
+  type MembershipAt,
   membershipAsked,
   membershipGiven,
-  membershipOffered,
   membershipOfferedAgain,
   membershipRefused,
 } from "./offer";
@@ -16,7 +16,7 @@ import { type Handlers, mayComeLate, onlyHappensAt, type PlaceAnswers } from "./
 export const membershipHandlers: Handlers<MembershipHappening> = {
   become_member_tapped: onlyHappensAt({
     in_session: (place, _, signIn) => ({
-      to: { ...place, membership: askedFor(place.membership) },
+      to: { ...place, membership: membershipAsked(standing(place.membership, "offered", "refused")) },
       effects: [
         asking({
           kind: "become_a_member",
@@ -28,18 +28,6 @@ export const membershipHandlers: Handlers<MembershipHappening> = {
   }),
 };
 
-function askedFor(membership: Membership | null): Membership {
-  switch (membership?.kind) {
-    case "offered":
-    case "refused":
-      return membershipAsked(membership);
-    case "asking":
-    case "member":
-    case undefined:
-      throw new Error("The person asked to become a Member with nothing offering it");
-  }
-}
-
 export const membershipAnswers: PlaceAnswers<"become_a_member"> = {
   become_a_member: mayComeLate({
     in_session: (place, answer) => ({
@@ -49,12 +37,10 @@ export const membershipAnswers: PlaceAnswers<"become_a_member"> = {
   }),
 };
 
-export const membershipAtFirst = (hosting: boolean): Membership | null => (hosting ? null : membershipOffered);
-
 function afterAsked(
-  asked: Extract<Membership, { readonly kind: "asking" }>,
+  asked: MembershipAt<"asking">,
   answer: AnswerTo<"become_a_member"> | null,
-): Membership {
+): MembershipAt<"refused" | "member" | "offered"> {
   switch (answer?.kind) {
     case undefined:
       return membershipRefused(asked, UNREACHED);

@@ -1,10 +1,10 @@
 import type { AccountId, GuestKey, HostKey, Ready, StartStage, YourSession } from "../wire/front_desk_asks";
 import type { Bubble, TurnId, VoiceNumber } from "../wire/session_messages";
-import { type Into, machine, type StateOf } from "./machine";
-import type { Membership } from "./offer";
-import type { ReceiptPart } from "./receipt";
-import type { RecorderPart } from "./recorder";
-import type { RowAsk } from "./sign_in";
+import { type Beginning, begun, type Into, machine, type StateOf } from "./machine";
+import { type Membership, membershipOffered } from "./offer";
+import { type ReceiptPart, receiptPreparing } from "./receipt";
+import { type RecorderPart, recorderWaiting } from "./recorder";
+import { nothingAsked, type RowAsk } from "./row_ask";
 
 type Where = AtStart | StartingUp | Joining | InSession | Ended;
 
@@ -54,8 +54,13 @@ interface AtStart {
   readonly problem: string | null;
   readonly open: StartOpen | null;
   readonly row: AccountRow | null;
-  readonly member: { readonly account: AccountId; readonly ask: Exclude<RowAsk, "hosting"> } | null;
+  readonly member: MemberOpen | null;
   readonly cancelling: HostKey | null;
+}
+
+export interface MemberOpen {
+  readonly account: AccountId;
+  readonly ask: RowAsk;
 }
 
 export interface StartUpPace {
@@ -145,7 +150,7 @@ const { begins, goes } = machine<Where, PlaceLeadsTo, "start" | "starting_up">()
 
 const NOTHING_OPEN = { open: null, row: null, member: null, cancelling: null } as const;
 
-export function openedAtStart(speaks: string | null): PlaceOf<"start"> {
+export function openedAtStart(speaks: string | null): Beginning<PlaceOf<"start">> {
   return begins({ ...NOTHING_OPEN, kind: "start", speaks, problem: null });
 }
 
@@ -153,16 +158,36 @@ export function atStart(from: LeadsPlaceTo<"start">, problem: string | null): Pl
   return goes(from, { ...NOTHING_OPEN, kind: "start", speaks: from.speaks, problem });
 }
 
-type KnownStartingUp = Pick<StartingUp, "speaks" | "key" | "session"> & Partial<Omit<StartingUp, "kind">>;
+export function signedOutOn(from: PlaceOf<"start">): PlaceOf<"start"> {
+  const { speaks, cancelling } = from;
+  return goes(from, { ...NOTHING_OPEN, kind: "start", speaks, problem: null, cancelling });
+}
+
+export function memberOpened(from: PlaceOf<"start">, account: AccountId): PlaceOf<"start"> {
+  return goes(from, { ...from, member: { account, ask: begun(nothingAsked) } });
+}
 
 const NOTHING_KNOWN = { stage: null, pace: null, invited: null, lost: null, silent: false, copying: null } as const;
 
-export function openedStartingUp(known: KnownStartingUp): PlaceOf<"starting_up"> {
+type OpenedWith = Pick<StartingUp, "speaks" | "key" | "session" | "invited">;
+
+export function openedStartingUp(known: OpenedWith): Beginning<PlaceOf<"starting_up">> {
   return begins({ ...NOTHING_KNOWN, ...known, kind: "starting_up" });
 }
 
-export function startingUp(from: LeadsPlaceTo<"starting_up">, known: KnownStartingUp): PlaceOf<"starting_up"> {
+type AskedWith = Pick<StartingUp, "speaks" | "key" | "session" | "pace">;
+
+export function startingUp(from: PlaceOf<"start" | "starting_up">, known: AskedWith): PlaceOf<"starting_up"> {
   return goes(from, { ...NOTHING_KNOWN, ...known, kind: "starting_up" });
+}
+
+type OnceLost = (recorder: RecorderPart) => RecorderPart;
+
+export function startingAgain(from: PlaceOf<"joining" | "in_session">, onceLost: OnceLost): PlaceOf<"starting_up"> {
+  const { speaks, key, session, invited, copying } = from;
+  const recorder = from.kind === "joining" ? from.lost : from.recorder;
+  const lost = recorder === null ? begun(recorderWaiting) : onceLost(recorder);
+  return goes(from, { ...NOTHING_KNOWN, kind: "starting_up", speaks, key, session, invited, copying, lost });
 }
 
 export function joiningOf(from: PlaceOf<"starting_up">, { session, address }: Ready): PlaceOf<"joining"> {
@@ -170,18 +195,48 @@ export function joiningOf(from: PlaceOf<"starting_up">, { session, address }: Re
   return goes(from, { kind: "joining", key, speaks, invited, copying, pace, lost, session, address });
 }
 
-type LetInWith = Pick<InSession, "audioKey" | "conversation" | "menu" | "recorder" | "membership">;
+type LetInWith = Pick<InSession, "audioKey" | "conversation" | "menu">;
 
 export function inSession(from: PlaceOf<"joining">, letInWith: LetInWith): PlaceOf<"in_session"> {
-  const { key, speaks, invited, copying, session, address } = from;
+  const { key, speaks, invited, copying, session, address, lost } = from;
   const known = { key, speaks, invited, copying, session, address };
-  return goes(from, { ...known, ...letInWith, kind: "in_session", here: 0, creditsLow: false });
+  const recorder = lost ?? begun(recorderWaiting);
+  const membership = session.hosting ? null : begun(membershipOffered);
+  return goes(from, {
+    ...known,
+    ...letInWith,
+    kind: "in_session",
+    here: 0,
+    creditsLow: false,
+    recorder,
+    membership,
+  });
 }
 
-export function endedAs(from: LeadsPlaceTo<"session_ended">, was: Ended["was"]): PlaceOf<"session_ended"> {
+function endedAs(from: LeadsPlaceTo<"session_ended">, was: Ended["was"]): PlaceOf<"session_ended"> {
   const { key, speaks } = from;
   return goes(from, { kind: "session_ended", key, speaks, was });
 }
+
+export function endedUnseen(from: PlaceOf<"starting_up">, notStarted: Unseen["notStarted"]): PlaceOf<"session_ended"> {
+  return endedAs(from, { kind: "unseen", notStarted });
+}
+
+export function endedVisiting(from: PlaceOf<"in_session">): PlaceOf<"session_ended"> {
+  return endedAs(from, { ...wasIn(from), kind: "visited" });
+}
+
+export function endedHosting(
+  from: PlaceOf<"in_session">,
+  { endedHere }: Pick<Hosted, "endedHere">,
+): PlaceOf<"session_ended"> {
+  return endedAs(from, { ...wasIn(from), kind: "hosted", endedHere, receipt: begun(receiptPreparing) });
+}
+
+const wasIn = ({ session, conversation }: PlaceOf<"in_session">): WasIn => ({
+  guestKey: session.guest_key,
+  conversation,
+});
 
 export function rowTapped(menu: MenuPart, row: MenuRow): MenuPart {
   return { ...menu, row: menu.row === row ? null : row };

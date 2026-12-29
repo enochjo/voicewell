@@ -4,13 +4,12 @@ import type { EndingHappening } from "./happening";
 import { type PageHeld, placeIn } from "./held";
 import { forgetting } from "./kept";
 import { micWanted } from "./mic";
-import { atStart, endedAs, type Hosted, type PlaceOf } from "./place";
+import { atStart, endedHosting, endedVisiting, type Hosted, type PlaceOf } from "./place";
 import {
   type ReceiptAt,
   type ReceiptPart,
   type ReceiptShown,
   receiptCome,
-  receiptPreparing,
   receiptShown,
   receiptSlow,
   type TimeShown,
@@ -26,7 +25,7 @@ export const endingHandlers: Handlers<EndingHappening> = {
       }
       const telling = { kind: "tell_session", connection: "text", message: { kind: "end_session" } } as const;
       return {
-        to: endedAs(place, hosted(place, { endedHere: true })),
+        to: endedHosting(place, { endedHere: true }),
         effects: [askingToEnd(hostKeyIn(place.key)), telling, ...lettingGoOf(place), ...awaitingReceipt(place)],
       };
     },
@@ -80,21 +79,15 @@ export const endingTold: Handlers<SessionEnded> = {
     in_session: (place) =>
       place.session.hosting
         ? {
-            to: endedAs(place, hosted(place, { endedHere: false })),
+            to: endedHosting(place, { endedHere: false }),
             effects: [...lettingGoOf(place), ...awaitingReceipt(place)],
           }
         : {
-            to: endedAs(place, { ...wasIn(place), kind: "visited" }),
+            to: endedVisiting(place),
             effects: [...lettingGoOf(place), forgetting(place.key)],
           },
   }),
 };
-
-const wasIn = ({ session, conversation }: PlaceOf<"in_session">) => ({ guestKey: session.guest_key, conversation });
-
-function hosted(place: PlaceOf<"in_session">, { endedHere }: Pick<Hosted, "endedHere">): Hosted {
-  return { ...wasIn(place), kind: "hosted", endedHere, receipt: receiptPreparing };
-}
 
 const awaitingReceipt = ({ key }: PlaceOf<"in_session">): readonly Effect[] => [
   asking({ kind: "see_receipt", host_key: hostKeyIn(key) }),

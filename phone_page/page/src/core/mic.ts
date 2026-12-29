@@ -9,7 +9,6 @@ import {
   recorderFailed,
   recorderStarted,
   recorderSwitchedOff,
-  recorderWaiting,
 } from "./recorder";
 import { connectionAddress, type Handlers, onlyHappensAt, type StepTo } from "./step";
 
@@ -103,10 +102,7 @@ export function joined(
   return { to: step.to, effects: [...telling, ...step.effects] };
 }
 
-export const recorderOnArrival = ({ lost }: PlaceOf<"joining">): RecorderPart => lost ?? recorderWaiting;
-
-export function recorderOnceLost(place: PlaceOf<"joining" | "in_session">): RecorderPart {
-  const recorder = place.kind === "joining" ? recorderOnArrival(place) : place.recorder;
+export function recorderOnceLost(recorder: RecorderPart): RecorderPart {
   switch (recorder.kind) {
     case "record_starting":
     case "recording":

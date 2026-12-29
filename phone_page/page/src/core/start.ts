@@ -11,7 +11,15 @@ import {
 import type { StartHappening } from "./happening";
 import { type PageHeld, pageIn, placeIn } from "./held";
 import { CHOOSE_FIRST, spokenOn } from "./languages";
-import { type AccountRow, atStart, type LeadsPlaceTo, type Place, type PlaceOf, type StartOpen } from "./place";
+import {
+  type AccountRow,
+  atStart,
+  type LeadsPlaceTo,
+  type Place,
+  type PlaceOf,
+  type StartOpen,
+  signedOutOn,
+} from "./place";
 import { type GoogleButtonShown, googleButtonOf, type SignInState } from "./sign_in";
 import {
   type Effect,
@@ -20,6 +28,7 @@ import {
   mayComeLateAndStill,
   onlyHappensAt,
   type PlaceAnswers,
+  type PlaceHandler,
   type StepTo,
 } from "./step";
 
@@ -44,18 +53,22 @@ export const startHandlers: Handlers<StartHappening> = {
   group_chosen: onlyHappensAt({ start: (place) => ({ to: { ...place, open: null }, effects: [] }) }),
 };
 
-export function signInChangedOn(
-  place: Place,
-  { was, now }: { readonly was: SignInState; readonly now: SignInState },
-): Place {
-  if (place.kind !== "start") {
-    return place;
-  }
-  if (was.kind === "signed_in" && now.kind !== "signed_in") {
-    return { ...atStart(place, null), cancelling: place.cancelling };
-  }
-  return place.open === "members" && was.group?.id !== now.group?.id ? { ...place, open: null } : place;
+interface SignInChange {
+  readonly was: SignInState;
+  readonly now: SignInState;
 }
+
+export const signInChanged: PlaceHandler<readonly [SignInChange]> = mayComeLate({
+  start: (place, { was, now }) => {
+    if (isSignedIn(was) && !isSignedIn(now)) {
+      return { to: signedOutOn(place), effects: [] };
+    }
+    const isAnothers = place.open === "members" && was.group?.id !== now.group?.id;
+    return { to: isAnothers ? { ...place, open: null } : place, effects: [] };
+  },
+});
+
+const isSignedIn = ({ kind }: SignInState) => kind === "signed_in";
 
 export const startAnswers: PlaceAnswers<"make_group" | "end_or_cancel"> = {
   make_group: mayComeLate({

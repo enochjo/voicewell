@@ -1,5 +1,6 @@
 import type { AccountShown, Group, VoiceInGroup } from "../wire/front_desk_asks";
-import { type Into, machine, type StateOf } from "./machine";
+import { type Beginning, begun, type Into, machine, type StateOf } from "./machine";
+import { nothingAsked, type RowAsk } from "./row_ask";
 
 type SigningIn =
   | {
@@ -37,7 +38,7 @@ export type LeadsSignInTo<Kind extends SignInState["kind"]> = SignInAt<Into<Sign
 
 const { begins, goes } = machine<SigningIn, SignInLeadsTo, "checking">();
 
-export function openedChecking(mark: string | null, group: Group | null): SignInAt<"checking"> {
+export function openedChecking(mark: string | null, group: Group | null): Beginning<SignInAt<"checking">> {
   return begins({ kind: "checking", mark, group, silent: false });
 }
 
@@ -53,8 +54,24 @@ export function signingInWith(from: SignInAt<"signed_out">, idToken: string): Si
   return goes(from, { kind: "signing_in", idToken, group: from.group, silent: false });
 }
 
-export function signedInTo(from: LeadsSignInTo<"signed_in">, account: Account): SignInAt<"signed_in"> {
-  return goes(from, { ...account, kind: "signed_in" });
+type AccountTold = Omit<Account, "refund" | "deletion" | "makingGroup">;
+
+export function signedInTo(from: LeadsSignInTo<"signed_in">, told: AccountTold): SignInAt<"signed_in"> {
+  switch (from.kind) {
+    case "signed_in": {
+      const { refund, deletion, makingGroup } = from;
+      return goes(from, { ...told, kind: "signed_in", refund, deletion, makingGroup });
+    }
+    case "checking":
+    case "signing_in": {
+      const asks = { refund: begun(nothingAsked), deletion: begun(nothingAsked), makingGroup: false };
+      return goes(from, { ...told, ...asks, kind: "signed_in" });
+    }
+  }
+}
+
+export function voiceChosen(from: SignInAt<"signed_in">, voice: VoiceInGroup): SignInAt<"signed_in"> {
+  return goes(from, { ...from, chosenVoice: { voice, ask: begun(nothingAsked) } });
 }
 
 export interface Account extends Omit<AccountShown, "kind"> {
@@ -69,7 +86,7 @@ export interface Account extends Omit<AccountShown, "kind"> {
 
 export interface ChosenVoice {
   readonly voice: VoiceInGroup;
-  readonly ask: Exclude<RowAsk, "hosting">;
+  readonly ask: RowAsk;
 }
 
 type GoogleButtonStage = "offered" | "failed";
@@ -83,5 +100,3 @@ export interface GoogleButtonShown {
 export function googleButtonOf(signIn: SignInAt<"signed_out">): GoogleButtonShown {
   return { kind: "google", clientId: signIn.googleClientId, stage: signIn.googleButton };
 }
-
-export type RowAsk = "asking" | "hosting" | "unreached" | null;
