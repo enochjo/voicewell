@@ -3,8 +3,7 @@
   "private": true,
   "type": "module",
   "workspaces": [
-    "phone_page/page",
-    "src/voicewell/benchmark/viewer/page"
+    "phone_page/page"
   ],
   "devDependencies": {
     "@ast-grep/cli": "0.51.4",

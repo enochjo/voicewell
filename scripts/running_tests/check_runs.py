@@ -15,16 +15,12 @@ from results import COULDNT_RUN, RESULTS_SETTING, Result, code_now, keep_and_fin
 from run_of_tests import a_run_of_tests, started_as
 
 from voicewell.shared.clock.adapter import SystemClock
-from voicewell.shared.machine_memory import other_checkouts_busy
 
 _HANG_STOP_SECONDS = 10 * 60
 _STOP_GRACE_SECONDS = 30
 _MINUTE_SECONDS = 60
 
 _ON_THE_IPHONE = "src/voicewell/test_faked_voicewell.py"
-_ON_A_MAC = sys.platform == "darwin"
-_MOST_OTHER_CHECKOUTS_BUSY = 1
-_KEPT_HERE_SETTING = "VOICEWELL_TESTS_HERE"
 
 _VITEST = str(ROOT / "node_modules/.bin/vitest")
 
@@ -144,17 +140,6 @@ def _what_can_be_named(files: Sequence[str]) -> str:
     )
 
 
-def _refuse_on_a_crowded_mac(picks: Mapping[str, _Picked], busy: Sequence[str]) -> None:
-    need_no_iphone = any(file != _ON_THE_IPHONE for file in picks)
-    crowded = _ON_A_MAC and len(busy) > _MOST_OTHER_CHECKOUTS_BUSY
-    if need_no_iphone and crowded and not os.environ.get(_KEPT_HERE_SETTING):
-        raise _Refused(
-            f"Tests slow down on this Mac when several checkouts test at once, and these are busy: {', '.join(busy)}.\n"
-            "Try again once one ends. Or commit and push, then hand the task to the cloud: scripts/cloud <brief file>\n"
-            f"If it can't wait and needs this Mac, put {_KEPT_HERE_SETTING}=1 before the command."
-        )
-
-
 def _run(picks: Mapping[str, _Picked]) -> int:
     started = _seconds()
     outcomes = {}
@@ -262,11 +247,9 @@ if __name__ == "__main__":
             with a_run_of_tests(started_as(), megabytes=0):
                 sys.exit(_run({file: _WholeFile() for file in _test_files() if file != _ON_THE_IPHONE}))
         case ["tests", *names]:
-            busy = other_checkouts_busy()
             with a_run_of_tests(started_as(), megabytes=0):
                 try:
                     picks = _picked(names)
-                    _refuse_on_a_crowded_mac(picks, busy)
                 except _Refused as refused:
                     print(refused, file=sys.stderr)
                     sys.exit(2)

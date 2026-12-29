@@ -6,7 +6,8 @@ from pathlib import Path
 from voicewell.faked_voicewell.iphone import SHOWS_WITHIN_SECONDS, IPhone
 from voicewell.faked_voicewell.moments import ANN, GROUP, KOREAN, copies_key, opens, signs_in
 from voicewell.faked_voicewell.served import ServedVoicewell, served
-from voicewell.faked_voicewell.someone import InSession
+from voicewell.played_phone import Phone
+from voicewell.session.messages import EndSession
 from voicewell.shared.desk_link import GuestKey
 
 PICTURES = Path("phone_page/pictures/session")
@@ -19,7 +20,7 @@ _HERE_IN_KOREAN = "[kor_Hang] WE'RE HERE"
 @dataclass(frozen=True)
 class Played:
     screens: Mapping[str, str]
-    other_phone: InSession
+    other_phone: Phone
     gpus_rented: int
     gpus_kept: int
 
@@ -45,18 +46,18 @@ async def played(whole: str, iphone: IPhone) -> Played:
         return Played(playing.screens, other_phone, len(runpod.gpus), len(runpod.still_rented))
 
 
-async def _as_its_host(playing: _Playing) -> InSession:
+async def _as_its_host(playing: _Playing) -> Phone:
     voicewell, iphone = playing.voicewell, playing.iphone
     voicewell.refuses_storage(ANN)
     await _starts_with_a_new_group(playing)
     guest, key = voicewell.someone("guest"), await copies_key(voicewell, iphone)
     async with guest.joins(key, language=KOREAN) as guests_phone:
-        await iphone.sees("Someone joined, speaking 한국어. It is now translated.")
+        await iphone.sees("Someone joined, speaking 한국어.")
         voicewell.says("Ann", words=_MORNING)
         await iphone.sees(_MORNING)
         await guests_phone.reads(_MORNING_IN_KOREAN)
     voicewell.says("Bob", words=_HERE)
-    await iphone.sees(_HERE)
+    await iphone.sees("Voice 2")
     await playing.pictures("host-4-talking")
     async with guest.joins(key, language=KOREAN) as guests_phone:
         await guests_phone.reads(_MORNING_IN_KOREAN)
@@ -95,7 +96,7 @@ async def _reads_the_receipt(playing: _Playing) -> None:
     await playing.pictures("host-7-reading-back")
 
 
-async def _as_a_guest(playing: _Playing) -> InSession:
+async def _as_a_guest(playing: _Playing) -> Phone:
     voicewell, iphone = playing.voicewell, playing.iphone
     host = voicewell.someone("host")
     await host.signs_in()
@@ -112,7 +113,7 @@ async def _as_a_guest(playing: _Playing) -> InSession:
         ann = voicewell.someone(ANN)
         await ann.signs_in()
         await ann.becomes_a_member(started.guest_key)
-        await hosts_phone.ends_it()
+        await hosts_phone.says(EndSession())
         await iphone.sees("The session has ended.")
         await playing.pictures("guest-4-ended")
         await hosts_phone.sees_it_end()
@@ -165,7 +166,7 @@ async def _reloads(voicewell: ServedVoicewell, iphone: IPhone) -> None:
             pass
 
 
-SESSIONS: Mapping[str, Callable[[_Playing], Awaitable[InSession]]] = {
+SESSIONS: Mapping[str, Callable[[_Playing], Awaitable[Phone]]] = {
     "A whole session as its Host": _as_its_host,
     "A whole session as a Guest": _as_a_guest,
 }

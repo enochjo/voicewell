@@ -7,45 +7,28 @@ from collections.abc import AsyncIterator, Awaitable, Callable
 from starlette.routing import BaseRoute, WebSocketRoute
 from starlette.websockets import WebSocket, WebSocketDisconnect, WebSocketDisconnected
 
-from voicewell.session.phones import Phones
-from voicewell.session.phones.messages import (
+from voicewell.session.hearing.listener import RecordingId
+from voicewell.session.messages import (
     AUDIO_PATH,
     NOT_LET_IN,
     TEXT_PATH,
     TappedToRecord,
-    TimingCheck,
-    TimingCheckAnswered,
     ToPhone,
-    ToRecorder,
     read_arrival,
     read_from_phone,
     read_tap,
-    read_timing_answer,
     sound_heard,
 )
+from voicewell.session.phones import Phones
+from voicewell.shared.tasks import first_done
 from voicewell.shared.wire import written
 
 log = logging.getLogger(__name__)
 
 
-async def _sent(websocket: WebSocket, message: ToPhone | ToRecorder) -> bool:
-    try:
-        await websocket.send_text(written(message))
-    except (WebSocketDisconnect, WebSocketDisconnected):
-        return False
-    return True
-
-
-async def _refuse(websocket: WebSocket) -> None:
-    try:
-        await websocket.close(NOT_LET_IN)
-    except WebSocketDisconnect:
-        return
-
-
 class ArrivingRecording:
-    def __init__(self, name: str, tapped: TappedToRecord, websocket: WebSocket) -> None:
-        self.name = name
+    def __init__(self, recording_id: RecordingId, tapped: TappedToRecord, websocket: WebSocket) -> None:
+        self.id = recording_id
         self.rate = tapped.rate
         self.at = tapped.at
         self._websocket = websocket
@@ -54,21 +37,14 @@ class ArrivingRecording:
     def followed_by(self, tapped: TappedToRecord) -> None:
         self._samples = max(0, round((tapped.at - self.at) * self.rate))
 
-    async def __aiter__(self) -> AsyncIterator[array[int] | TimingCheckAnswered]:
+    async def __aiter__(self) -> AsyncIterator[array[int]]:
         taken = 0
-        while self._samples is None or taken < self._samples:
-            message = await self._websocket.receive()
-            if message["type"] == "websocket.disconnect":
+        async for sent in self._websocket.iter_bytes():
+            sound = sound_heard(sent)
+            yield sound if self._samples is None else sound[: max(0, self._samples - taken)]
+            taken += len(sound)
+            if self._samples is not None and taken >= self._samples:
                 return
-            if message.get("bytes") is not None:
-                sound = sound_heard(message["bytes"])
-                yield sound if self._samples is None else sound[: max(0, self._samples - taken)]
-                taken += len(sound)
-            elif (answer := read_timing_answer(message["text"])) is not None:
-                yield answer
-
-    async def check_timing(self, number: int) -> None:
-        await _sent(self._websocket, TimingCheck(number))
 
 
 class _TextConnection:
@@ -76,85 +52,69 @@ class _TextConnection:
         self._websocket = websocket
         self.audio_key = secrets.token_urlsafe(16)
         self._told: asyncio.Queue[ToPhone] = asyncio.Queue()
-        self._gone = False
+        self._gone = asyncio.Event()
 
     def tell(self, message: ToPhone) -> None:
-        if not self._gone:
-            self._told.put_nowait(message)
+        self._told.put_nowait(message)
 
     async def told_all(self) -> None:
-        await self._told.join()
+        await first_done(self._told.join(), self._gone.wait())
 
     async def send_told(self) -> None:
         try:
             while True:
                 message = await self._told.get()
-                try:
-                    if not await _sent(self._websocket, message):
-                        return
-                finally:
-                    self._told.task_done()
-        finally:
-            self._gone = True
-            while not self._told.empty():
-                self._told.get_nowait()
+                await self._websocket.send_text(written(message))
                 self._told.task_done()
+        except (WebSocketDisconnect, WebSocketDisconnected):
+            return
+        finally:
+            self._gone.set()
 
 
 class _Doors:
     def __init__(self, phones: Phones, record: Callable[[ArrivingRecording], Awaitable[None]]) -> None:
         self._phones = phones
         self._record = record
-        self._audio_keys: set[str] = set()
-        self._names: set[str] = set()
-        self._recordings: dict[str, ArrivingRecording] = {}
+        self._last_recordings: dict[str, ArrivingRecording | None] = {}
 
     async def talk(self, websocket: WebSocket) -> None:
         await websocket.accept()
         phone = _TextConnection(websocket)
         try:
             arrived = read_arrival(await websocket.receive_text())
+            if arrived is None or not await self._phones.let_in(arrived.key, phone):
+                await websocket.close(NOT_LET_IN)
+                return
         except WebSocketDisconnect:
             return
-        if arrived is None or not await self._phones.let_in(arrived.key, phone):
-            await _refuse(websocket)
-            return
-        self._audio_keys.add(phone.audio_key)
+        self._last_recordings[phone.audio_key] = None
         try:
             async with asyncio.TaskGroup() as talking:
                 sending = talking.create_task(phone.send_told())
-                await self._hear_until_gone(phone, websocket)
+                async for text in websocket.iter_text():
+                    message = read_from_phone(text)
+                    if message is not None:
+                        self._phones.heard_from(phone, message)
                 sending.cancel()
         finally:
             self._phones.left(phone)
-
-    async def _hear_until_gone(self, phone: _TextConnection, websocket: WebSocket) -> None:
-        try:
-            while True:
-                message = read_from_phone(await websocket.receive_text())
-                if message is not None:
-                    self._phones.heard_from(phone, message)
-        except WebSocketDisconnect:
-            return
 
     async def hear(self, websocket: WebSocket) -> None:
         await websocket.accept()
         try:
             tapped = read_tap(await websocket.receive_text())
+            if tapped is None or tapped.audio_key not in self._last_recordings:
+                log.warning("A Recording is refused, as its first message doesn't let it in")
+                await websocket.close(NOT_LET_IN)
+                return
         except WebSocketDisconnect:
             return
-        if (
-            tapped is None
-            or tapped.audio_key not in self._audio_keys
-            or (name := tapped.name or secrets.token_urlsafe(8)) in self._names
-        ):
-            log.warning("A Recording is refused, as its first message doesn't let it in")
-            await _refuse(websocket)
-            return
-        self._names.add(name)
-        if (last := self._recordings.get(tapped.audio_key)) is not None:
+        last = self._last_recordings[tapped.audio_key]
+        if last is not None:
             last.followed_by(tapped)
-        recording = self._recordings[tapped.audio_key] = ArrivingRecording(name, tapped, websocket)
+        recording_id = RecordingId(tapped.audio_key, 1 if last is None else last.id.number + 1)
+        recording = self._last_recordings[tapped.audio_key] = ArrivingRecording(recording_id, tapped, websocket)
         await self._record(recording)
 
 

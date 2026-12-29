@@ -10,12 +10,11 @@
 !src/
 **/__pycache__/
 **/test_*.py
-src/voicewell/test_front_desk/
-src/voicewell/test_session/
-src/voicewell/test_benchmark/
-src/voicewell/played_table/
+src/voicewell/test_*/
 src/voicewell/faked_voicewell/
 src/voicewell/front_desk/faked.py
 src/voicewell/front_desk/trials/
+src/voicewell/played_phone/
 src/voicewell/shared/locks.py
 src/voicewell/shared/machine_memory.py
+src/voicewell/shared/serving.py

@@ -6,7 +6,6 @@ COPY pyproject.toml uv.lock ./
 RUN uv sync --locked --no-default-groups --group dev --no-install-project
 COPY package.json package-lock.json ./
 COPY phone_page/page/package.json phone_page/page/
-COPY src/voicewell/benchmark/viewer/page/package.json src/voicewell/benchmark/viewer/page/
 RUN uv run npm ci --no-audit --no-fund
 COPY vite.config.ts tsconfig.base.json ./
 COPY phone_page/page phone_page/page

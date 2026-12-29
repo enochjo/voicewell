@@ -93,7 +93,6 @@ session_order.anthropic_api_key: str
 session_order.end_by: datetime
 session_order.front_desk_address: str
 session_order.guest_key: str
-session_order.hf_token: str
 session_order.host_key: str
 session_order.session_secret: str
 setting_up

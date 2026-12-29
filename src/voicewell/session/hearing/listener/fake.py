@@ -1,40 +1,25 @@
-import asyncio
 import functools
 import math
 import zlib
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
-from typing import override
 
 import numpy as np
 import numpy.typing as npt
 import torch
 
-from voicewell.session.hearing.beats import Beat
-from voicewell.session.hearing.build import DIARIZER_FRAME_SAMPLES, RATE
-from voicewell.session.hearing.listener import Guess, Heard, SpeakerTurn, Spent, Trip, Voiceprint, Window
-from voicewell.session.hearing.listener.listening import DiarizerStep, Listening, Streaming, Stretch
+from voicewell.session.hearing.listener import DiarizerStep, EndedTurn, Heard, RecordingId, Streaming, Stretch
 
-WORD_SECONDS = 0.5
-_MOMENT_SECONDS = 1 / 64
-_LETTER_MOMENTS = round(WORD_SECONDS / _MOMENT_SECONDS) - 1
+_WORD_SECONDS = 0.5
+_INTO_A_WORD_SECONDS = 0.125
+_TELLS_A_WORD_SECONDS = 0.25
 _SOUND = 0.01
-_LISTENING_GPU_SECONDS_PER_PHONE_SECOND = 0.04
-_TRANSCRIBING_GPU_SECONDS_PER_PHONE_SECOND = 0.05
-_TALKING_AT_ONCE = 0.6
-_REAL_STREAMING = Streaming(
-    DIARIZER_FRAME_SAMPLES, frames_per_step=72, first_chunk=16_680, chunk=17_040, reach_back=256
-)
 _REAL_SPEAKERS = 8
 _SOUND_RATE = 48_000
 _WAY_NUMBERS = 400
 _EVERYONE_SHARE = 0.15
-_PERSON_SHARE = 0.45
-_STRETCH_SHARE = 0.4
-_VOICE_UNSURE_PERSON_SHARE = 0.4
-_VOICE_UNSURE_SHARE = 0.15
-_VOICE_UNSURE_STRETCH_SHARE = 0.3
-_TAKING_TURNS = 4
+_PERSON_SHARE = 0.6
+_STRETCH_SHARE = 0.25
 
 
 @dataclass(frozen=True)
@@ -43,76 +28,35 @@ class Said:
     at: float
     words: str
     heard_by: Mapping[str, float] | float
-    voice_unsure: bool = False
-    murmured_over: float = 0.0
-    marked: bool = True
+    misheard_as: str | None = None
+    unlike_themselves: float = 0.0
+    unlike_everyone: bool = False
 
     @property
     def end(self) -> float:
-        return self.at + len(self.words.split()) * WORD_SECONDS
+        return self.at + len(self.words.split()) * _WORD_SECONDS
 
-    def loudness(self, phone: str) -> float:
-        return self.heard_by.get(phone, 0) if isinstance(self.heard_by, Mapping) else self.heard_by
-
-
-class FakeListener(Listening):
-    def __init__(
-        self,
-        script: Sequence[Said],
-        builds: tuple[str, ...],
-        fails_at_beat: int | None = None,
-    ) -> None:
-        super().__init__(_ScriptedModels(script, builds, fails_at_beat))
-        self.answers = asyncio.Event()
-        self.answers.set()
-        self.only_turns_a_beat: int | None = None
-
-    @override
-    async def hear(self, windows: Sequence[Window]) -> Trip:
-        if self.only_turns_a_beat is None:
-            trip = await super().hear(windows)
-        else:
-            turns = {window.beat: _turns(window.beat, how_many=self.only_turns_a_beat) for window in windows}
-            trip = Trip(tuple(Heard(window.phone, (), turns[window.beat], ()) for window in windows), None)
-        await self.answers.wait()
-        return trip
-
-
-def _turns(beat: int, *, how_many: int) -> tuple[SpeakerTurn, ...]:
-    since, to = Beat(beat - 1).middle_to, Beat(beat).middle_to
-    each = (to - since) / how_many
-    starts = [since + number * each for number in range(how_many)]
-    return tuple(
-        SpeakerTurn(number % _TAKING_TURNS, start, start + each / 2, _one_of_those_taking_turns(number % _TAKING_TURNS))
-        for number, start in enumerate(starts)
-    )
-
-
-def _one_of_those_taking_turns(speaker: int) -> Voiceprint:
-    return Voiceprint(tuple(float(speaker == other) for other in range(_TAKING_TURNS)))
-
-
-class _ModelsFailed(Exception):
-    pass
+    def loudness(self, recording: str) -> float:
+        return self.heard_by.get(recording, 0) if isinstance(self.heard_by, Mapping) else self.heard_by
 
 
 def sound_at(
-    script: Sequence[Said], phone: str, background: float = 0.0
-) -> Callable[[int, npt.NDArray[np.float64]], npt.NDArray[np.int16]]:
+    script: Sequence[Said], recording: str, background: float = 0.0
+) -> Callable[[npt.NDArray[np.float64]], npt.NDArray[np.int16]]:
 
-    def hears(_first: int, at: npt.NDArray[np.float64]) -> npt.NDArray[np.int16]:
+    def hears(at: npt.NDArray[np.float64]) -> npt.NDArray[np.int16]:
         times = torch.from_numpy(at)
-        sound = background * _voice(f"the hiss of Phone {phone}", times)
+        sound = background * _voice(f"the hiss of Phone {recording}", times)
         for said in script:
-            if loudness := said.loudness(phone):
+            if loudness := said.loudness(recording):
                 talking = (times >= said.at) & (times < said.end)
-                sound += talking * loudness * _voice(said.speaker, times)
+                sound += talking * loudness * _voice(f"{said.speaker} {said.words}", times - said.at)
         return (sound * 32767).round().short().numpy()
 
     return hears
 
 
-@functools.cache
+@functools.lru_cache(maxsize=512)
 def _hiss(speaker: str, second: int) -> torch.Tensor:
     generator = torch.Generator().manual_seed(zlib.crc32(f"{speaker} {second}".encode()))
     return torch.randn(_SOUND_RATE, generator=generator, dtype=torch.float64)
@@ -136,121 +80,89 @@ def _way(of: str, share: float) -> torch.Tensor:
     return shared
 
 
-class _ScriptedModels:
-    def __init__(
-        self,
-        script: Sequence[Said],
-        builds: tuple[str, ...],
-        fails_at_beat: int | None,
-    ) -> None:
-        self.streaming = _REAL_STREAMING
-        self._script = script
-        self._fails_at_beat = fails_at_beat
-        self.builds = builds
+class _ModelsFailed(Exception):
+    pass
 
-    async def trip(self, windows: Sequence[Window], hear: Callable[[], tuple[Heard, ...]]) -> Trip:
-        if any(window.beat == self._fails_at_beat for window in windows):
-            raise _ModelsFailed(f"the scripted models fail at beat {self._fails_at_beat}")
-        owed = sum(window.diarizer_owed for window in windows) / RATE
-        transcribing = _TRANSCRIBING_GPU_SECONDS_PER_PHONE_SECOND * owed
-        gpu = _LISTENING_GPU_SECONDS_PER_PHONE_SECOND * owed + transcribing
-        spent = Spent(
-            trip=0.0,
-            preparing=0.0,
-            gpu=gpu,
-            transcribing=transcribing,
-            reading_out=0.0,
-            cores_offered=1,
-            cpu_busy=0.0,
-            gpu_busy=0.0,
+
+class FakeListener:
+    def __init__(self, script: Sequence[Said], *, fails_from: float = math.inf) -> None:
+        self.streaming = Streaming(
+            frame_samples=160, frames_per_step=72, first_chunk=16_680, chunk=17_040, reach_back=256
         )
-        return Trip(hear(), spent)
+        self._script = script
+        self._fails_from = fails_from
+        self._phones: dict[str, str] = {}
 
-    def _lines(self, phone: str) -> list[Said]:
+    def knows(self, phone: str, *, audio_key: str) -> None:
+        self._phones[audio_key] = phone
+
+    def forget(self, recording: RecordingId) -> None:
+        pass
+
+    async def who_talks(self, steps: Sequence[DiarizerStep]) -> list[torch.Tensor]:
+        if any(step.starts_at >= self._fails_from for step in steps):
+            raise _ModelsFailed("the scripted models fail")
+        return [self._chances(step) for step in steps]
+
+    async def live(self, stretches: Sequence[Stretch]) -> list[Heard | None]:
+        return [
+            Heard.in_words(best_last=[self._words(stretch)], voiceprint=self._voiceprint(stretch))
+            for stretch in stretches
+        ]
+
+    async def settled(self, turns: Sequence[EndedTurn]) -> list[Heard | None]:
+        misheard = {said.words: said.misheard_as for said in self._script if said.misheard_as is not None}
+        settled = []
+        for turn in turns:
+            words = [self._words(stretch) for stretch in turn.clearest_last]
+            hearings = [*(misheard.get(each, each) for each in words), *words]
+            settled.append(Heard.in_words(best_last=hearings, voiceprint=self._voiceprint(turn.clearest)))
+        return settled
+
+    def _heard_as(self, recording: RecordingId) -> str:
+        phone = self._phones.get(recording.audio_key, recording.audio_key)
+        return phone if recording.number == 1 else f"{phone} {recording.number}"
+
+    def _lines(self, recording: RecordingId) -> list[Said]:
+        phone = self._heard_as(recording)
         return [said for said in self._script if said.loudness(phone)]
 
-    def _marked(self, phone: str) -> list[Said]:
-        return [said for said in self._lines(phone) if said.marked]
-
-    def _speakers(self, phone: str) -> list[str]:
-        return list(dict.fromkeys(said.speaker for said in self._marked(phone)))
-
-    def diarize(self, steps: Sequence[DiarizerStep]) -> list[torch.Tensor]:
-        chances = []
-        frames_per_step, frame_samples = self.streaming.frames_per_step, self.streaming.frame_samples
-        for step in steps:
-            speakers = self._speakers(step.phone)
-            frames = step.starts_at + torch.arange(frames_per_step, dtype=torch.float64) * frame_samples / RATE
-            talking = torch.zeros(frames_per_step, len(speakers))
-            murmured = torch.zeros(frames_per_step, len(speakers))
-            for said in self._marked(step.phone):
-                talks = ((frames >= said.at) & (frames < said.end)).float()
-                column = speakers.index(said.speaker)
-                talking[:, column] = torch.maximum(talking[:, column], talks)
-                others = torch.arange(len(speakers)) != column
-                murmured[:, others] = torch.maximum(murmured[:, others], said.murmured_over * talks[:, None])
-            at_once = talking.sum(dim=1, keepdim=True) > 1
-            heard = torch.maximum(torch.where(at_once, talking * _TALKING_AT_ONCE, talking), murmured)
-            chances.append(torch.nn.functional.pad(heard, (0, _REAL_SPEAKERS - len(speakers))))
+    def _chances(self, step: DiarizerStep) -> torch.Tensor:
+        frame_seconds = self.streaming.seconds(1)
+        frames = step.starts_at + torch.arange(self.streaming.frames_per_step, dtype=torch.float64) * frame_seconds
+        chances = torch.zeros(len(frames), _REAL_SPEAKERS)
+        lines = self._lines(step.recording)
+        speakers = list(dict.fromkeys(said.speaker for said in lines))
+        for said in lines:
+            chances[(frames >= said.at) & (frames < said.end), speakers.index(said.speaker) % _REAL_SPEAKERS] = 1.0
         return chances
 
-    def voiceprints(self, stretches: Sequence[Stretch]) -> list[Voiceprint]:
-        return [self._voiceprint(stretch) for stretch in stretches]
+    def _voiceprint(self, stretch: Stretch) -> tuple[float, ...]:
+        talked: dict[tuple[str, float, bool], float] = {}
+        phone = self._heard_as(stretch.recording)
+        for said in self._lines(stretch.recording):
+            for piece in stretch.alone:
+                within = piece.within(said.at, to=said.end).seconds
+                sounds = said.speaker, said.unlike_themselves, said.unlike_everyone
+                talked[sounds] = talked.get(sounds, 0.0) + within * said.loudness(phone)
+        speaker, unlike, unlike_everyone = max(talked, key=talked.__getitem__)
+        usual, other = _way(speaker, _PERSON_SHARE), _way(f"{speaker} unlike themselves", _PERSON_SHARE)
+        person = math.sqrt(1 - unlike) * usual + math.sqrt(unlike) * other
+        own = f"{phone} {speaker} {stretch.whole.starts_at} {stretch.whole.seconds}"
+        everyone = -math.sqrt(_EVERYONE_SHARE) if unlike_everyone else math.sqrt(_EVERYONE_SHARE)
+        return (everyone, *torch.cat([person, _way(own, _STRETCH_SHARE)]).tolist())
 
-    def _voiceprint(self, stretch: Stretch) -> Voiceprint:
-        speaker = self._speakers(stretch.phone)[stretch.speaker]
-        own = f"{stretch.phone} {speaker} {stretch.starts_at} {len(stretch.samples)}"
-        if self._unsure(stretch, speaker):
-            person, unsure, stretchs = _VOICE_UNSURE_PERSON_SHARE, _VOICE_UNSURE_SHARE, _VOICE_UNSURE_STRETCH_SHARE
-        else:
-            person, unsure, stretchs = _PERSON_SHARE, 0.0, _STRETCH_SHARE
-        ways = (_way(speaker, person), _way(speaker, unsure), _way(own, stretchs))
-        return Voiceprint((math.sqrt(_EVERYONE_SHARE), *torch.cat(ways).tolist()))
+    def _words(self, stretch: Stretch) -> str:
+        words = [
+            (said.at + number * _WORD_SECONDS, word)
+            for said in self._lines(stretch.recording)
+            for number, word in enumerate(said.words.split())
+        ]
+        return " ".join(word for start, word in sorted(words) if self._sounds(stretch, start))
 
-    def _unsure(self, stretch: Stretch, speaker: str) -> bool:
-        ends_at = stretch.starts_at + len(stretch.samples) / RATE
-        within = sum(
-            max(0.0, min(ends_at, said.end) - max(stretch.starts_at, said.at))
-            for said in self._marked(stretch.phone)
-            if said.speaker == speaker and said.voice_unsure
+    @staticmethod
+    def _sounds(stretch: Stretch, start: float) -> bool:
+        middle = stretch.whole.within(
+            start + _INTO_A_WORD_SECONDS, to=start + _INTO_A_WORD_SECONDS + _TELLS_A_WORD_SECONDS
         )
-        return within > (ends_at - stretch.starts_at) / 2
-
-    def transcribe(self, windows: Sequence[Window]) -> list[tuple[tuple[Guess, ...], ...]]:
-        return [self._transcribe(window) for window in windows]
-
-    def _transcribe(self, window: Window) -> tuple[tuple[Guess, ...], ...]:
-        ends_at = window.starts_at + len(window.samples) / RATE
-        words: list[tuple[float, float, str]] = []
-        for said in self._lines(window.phone):
-            for number, word in enumerate(said.words.split()):
-                start = said.at + number * WORD_SECONDS
-                if window.starts_at <= start and start + WORD_SECONDS <= ends_at and self._sounds(window, start):
-                    words.append((said.loudness(window.phone), start, word))
-        moments: list[tuple[Guess, ...]] = []
-        for number in range(int((ends_at - window.starts_at) / _MOMENT_SECONDS)):
-            start = window.starts_at + number * _MOMENT_SECONDS
-            guesses: tuple[Guess, ...] = (Guess("", 0.0),)
-            for _, word_start, word in sorted(words, key=lambda word: word[0]):
-                if word_start <= start < word_start + WORD_SECONDS:
-                    guesses = self._guesses(word, int((start - word_start) / _MOMENT_SECONDS))
-            moments.append(guesses)
-        return tuple(moments)
-
-    @staticmethod
-    def _guesses(word: str, moment: int) -> tuple[Guess, ...]:
-        if moment == _LETTER_MOMENTS:
-            return (Guess(" ", 0.0), Guess("", -10.0))
-        letters = len(word)
-        letter = moment * letters // _LETTER_MOMENTS
-        begins = moment == math.ceil(letter * _LETTER_MOMENTS / letters)
-        if begins and letter and word[letter] == word[letter - 1]:
-            return (Guess("", 0.0),)
-        return (Guess(word[letter], 0.0), Guess("", -10.0))
-
-    @staticmethod
-    def _sounds(window: Window, start: float) -> bool:
-        first = round((start - window.starts_at) * RATE)
-        word = window.samples[first : first + round(WORD_SECONDS * RATE)]
-        hundredths = word.reshape(-1, RATE // 100)
-        return bool((hundredths.square().mean(dim=1).sqrt() >= _SOUND).all())
+        return middle.seconds >= _TELLS_A_WORD_SECONDS and bool(middle.samples.square().mean().sqrt() >= _SOUND)

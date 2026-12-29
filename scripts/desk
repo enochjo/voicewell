@@ -1,6 +1,22 @@
 #!/usr/bin/env bash
 set -euo pipefail
 cd "$(dirname "$0")/.."
-source scripts/shared_shell/accounts.sh
+source scripts/shared_shell/front_desk_app.sh
 
-exec fly ssh console --app "$(front_desk_app)" --quiet --command "/app/.venv/bin/desk $(printf '%q ' "$@")"
+machines="https://api.machines.dev/v1/apps/$(front_desk_app)/machines"
+
+fly_answers() {
+  curl -fsS --max-time 90 "$@" && return
+  printf '\n%s\n' "$said_if_not" >&2
+  exit 2
+}
+
+said_if_not="Fly didn't let this in. docs/accounts.md says which key it needs, and where that is kept."
+machines_there=$(fly_answers "$machines")
+machine=$(jq -er '.[0].id' <<< "$machines_there")
+said_if_not="Fly gave no answer, but the Front desk may have done it all the same. Look before you run it again."
+answer=$(jq -n --args '{command: (["/app/.venv/bin/desk"] + $ARGS.positional), timeout: 60}' -- "$@" \
+  | fly_answers "$machines/$machine/exec" -H 'content-type: application/json' --data @-)
+jq -j '.stdout // empty' <<< "$answer"
+jq -j '.stderr // empty' <<< "$answer" >&2
+exit "$(jq '.exit_code // 0' <<< "$answer")"

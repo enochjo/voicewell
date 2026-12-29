@@ -4,7 +4,6 @@ from collections.abc import AsyncGenerator, Callable
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from pathlib import Path
-from urllib.parse import urlparse
 
 import httpx2
 import uvicorn
@@ -25,11 +24,11 @@ from voicewell.front_desk.credits.tabs import Tabs
 from voicewell.front_desk.database import Database
 from voicewell.front_desk.groups import Groups
 from voicewell.front_desk.guarded import guarded
-from voicewell.front_desk.sessions import GivenToSessions, Rentals, Sessions
+from voicewell.front_desk.sessions import Rentals, Sessions
 from voicewell.front_desk.sessions.cloudflare import Cloudflare
 from voicewell.front_desk.sessions.cloudflare.adapter import CloudflareAdapter
 from voicewell.front_desk.website import Website
-from voicewell.gpus import Gpus, filled_in_by_runpod, packed_code
+from voicewell.gpus import Gpus, packed_code
 from voicewell.gpus.runpod import RunPod
 from voicewell.gpus.runpod.adapter import RunPodAdapter
 from voicewell.shared.clock import Clock
@@ -41,6 +40,8 @@ from voicewell.shared.settings import log_to_output, read_settings
 
 PHONE_PAGE = Path(__file__).resolve().parents[3] / "phone_page/dist"
 _DISK = Path("/data")
+_DOMAIN = "voicewell.stream"
+_ADDRESS = f"https://{_DOMAIN}"
 STRIPE_PATH = "/stripe"
 
 
@@ -55,7 +56,7 @@ class Outside:
     disk: Path
     phone_page: Path
     owner_email: str
-    given_to_sessions: GivenToSessions
+    address: str
 
 
 @dataclass(frozen=True)
@@ -99,7 +100,7 @@ def assembled(outside: Outside) -> FrontDesk:
     tabs = Tabs(database, outside.clock)
     hosts_credits = Credits(database, outside.clock, outside.stripe, tabs=tabs)
     gpus = Gpus(outside.runpod, outside.clock)
-    rentals = Rentals(gpus, outside.cloudflare, outside.clock, given=outside.given_to_sessions)
+    rentals = Rentals(gpus, outside.cloudflare, outside.clock, address=outside.address)
     sessions = Sessions(database, groups, tabs, rentals=rentals, clock=outside.clock)
     website = Website(database, accounts, groups, hosts_credits=hosts_credits, sessions=sessions)
     any_session_address = outside.cloudflare.address("*")
@@ -109,51 +110,41 @@ def assembled(outside: Outside) -> FrontDesk:
 
 
 @dataclass(frozen=True)
-class FrontDeskSettings:
+class _FrontDeskSettings:
     runpod_api_key: str
     google_client_id: str
     owner_email: str
-    front_desk_address: str
     stripe_secret_key: str
     stripe_webhook_secret: str
     cloudflare_api_token: str
     tigris_home_bucket: str
     tigris_home_key_id: str
     tigris_home_secret: str
-    anthropic_key_runpod_secret: str
-    huggingface_token_runpod_secret: str
 
 
 def real_outside(made: Callable[[], httpx2.AsyncBaseTransport]) -> Outside:
-    settings = read_settings(os.environ, FrontDeskSettings)
-    domain = urlparse(settings.front_desk_address).hostname
-    assert domain is not None, "the Front desk's address names its domain"
+    settings = read_settings(os.environ, _FrontDeskSettings)
     clock = SystemClock()
     return Outside(
         clock=clock,
         runpod=RunPodAdapter(settings.runpod_api_key, made),
-        cloudflare=CloudflareAdapter(settings.cloudflare_api_token, made, domain=domain),
+        cloudflare=CloudflareAdapter(settings.cloudflare_api_token, made, domain=_DOMAIN),
         google=GoogleAdapter(settings.google_client_id, clock, made),
         stripe=StripeAdapter(
             settings.stripe_secret_key,
             made,
             webhook_secret=settings.stripe_webhook_secret,
-            phone_page_address=settings.front_desk_address,
+            phone_page_address=_ADDRESS,
         ),
         shelf=TigrisHomeShelf(
             settings.tigris_home_bucket,
-            folder="",
             key_id=settings.tigris_home_key_id,
             secret=settings.tigris_home_secret,
         ),
         disk=_DISK,
         phone_page=PHONE_PAGE,
         owner_email=settings.owner_email,
-        given_to_sessions=GivenToSessions(
-            settings.front_desk_address,
-            filled_in_by_runpod(settings.anthropic_key_runpod_secret),
-            filled_in_by_runpod(settings.huggingface_token_runpod_secret),
-        ),
+        address=_ADDRESS,
     )
 
 

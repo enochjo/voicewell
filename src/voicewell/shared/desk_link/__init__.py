@@ -10,6 +10,7 @@ from voicewell.shared.tasks import first_done
 
 __all__ = [
     "CODE_PATH",
+    "HAIKU",
     "SESSION_PORT",
     "EnrolledVoice",
     "ForgetVoice",
@@ -48,12 +49,14 @@ class SessionOrder:
     guest_key: GuestKey
     end_by: datetime
     anthropic_api_key: str
-    hf_token: str
 
     def environment(self) -> dict[str, str]:
         ((name, value),) = secret_header(self.session_secret).items()
         address = self.front_desk_address.rstrip("/") + CODE_PATH
         return as_environment(self) | {"CODE_ADDRESS": address, "CODE_HEADER": f"{name}: {value}"}
+
+
+HAIKU = "claude-haiku-5-5"
 
 
 @dataclass(frozen=True)

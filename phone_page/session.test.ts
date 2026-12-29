@@ -175,7 +175,7 @@ describe("Recording", () => {
       {
         kind: "tell_session",
         connection: "audio",
-        message: { kind: "tapped_to_record", audio_key: "audio-key-1", rate: 44_100, at: 12.5, name: null },
+        message: { kind: "tapped_to_record", audio_key: "audio-key-1", rate: 44_100, at: 12.5 },
       },
     ]);
     expect(doneWithBytes(first)).toEqual([
@@ -225,7 +225,7 @@ describe("The Menu", () => {
   });
 
   test("the conversation is covered while the Menu is out or a Voice is being named, until the veil is tapped", () => {
-    const talking = told(hostRecording().page, [bubbleOf({ id: 4, voice: 2, final: ["네"] })]).page;
+    const talking = told(hostRecording().page, [bubbleOf({ id: 4, voice: 2, caption: "네" })]).page;
     const naming = pageAfter(talking, { kind: "circle_tapped", bubble: 4 }).page;
     const covered = [naming, pulledOut(talking)];
     const tapped = covered.map((page) => pageAfter(page, { kind: "veil_tapped" }).page);
@@ -269,7 +269,7 @@ describe("Ending a session", () => {
 
   test("every page lets go of an ended session and keeps its conversation, whoever's it is", () => {
     const heard = [
-      bubbleOf({ id: 0, voice: 1, final: ["good", "morning"] }),
+      bubbleOf({ id: 0, voice: 1, caption: "good morning" }),
       languagesTold(["eng_Latn"], { change: "joined", language: "eng_Latn", yours: true }),
     ];
     const hosts = told(told(hostRecording().page, heard).page, [{ kind: "session_ended" }]);

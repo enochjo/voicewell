@@ -1,25 +1,16 @@
 import ast
 import re
 import sys
-from collections.abc import Iterator, Mapping
+from collections.abc import Iterator
 
 from checkout import ROOT
 
-from voicewell.session import as_shipped
-from voicewell.session.bubbles.telling_language import GLOTLID, share_a_script
-from voicewell.session.config import shipped_config
+from voicewell.session.captions import TURNS_BEFORE
 
 _PAGE = ROOT / "phone_page/page/about/index.html"
 _SESSION = ROOT / "src/voicewell/session"
 _CREDITED = re.compile(r'href="https://huggingface\.co/([^"]+)"')
-_SENT_WITH_SPEECH = re.compile(r"what was said in the ([a-z ]+) before")
-_SECONDS_IN: Mapping[str, float] = {
-    "minute": 60.0,
-    "two minutes": 120.0,
-    "three minutes": 180.0,
-    "four minutes": 240.0,
-    "five minutes": 300.0,
-}
+_SENT_WITH_SPEECH = re.compile(r"what was said in the ([0-9]+) turns before")
 
 
 def _breaches() -> list[str]:
@@ -28,15 +19,13 @@ def _breaches() -> list[str]:
 
 
 def _missaid(page: str) -> Iterator[str]:
-    sent = shipped_config().translation.meeting_seconds
     said = _SENT_WITH_SPEECH.findall(" ".join(page.split()))
-    if [_SECONDS_IN.get(length) for length in said] != [sent]:
-        yield f"a session sends Anthropic what was said in the {sent:g} seconds before, but the page says {said}"
+    if said != [str(TURNS_BEFORE)]:
+        yield f"a session sends Anthropic what was said in the {TURNS_BEFORE} turns before, but the page says {said}"
 
 
 def _miscredited(page: str) -> list[str]:
-    pinned = {model for path in _SESSION.rglob("*.py") for model in _pinned_in(ast.parse(path.read_text()))}
-    loaded = pinned if share_a_script(as_shipped().may_hear) else pinned - {GLOTLID}
+    loaded = {model for path in _SESSION.rglob("*.py") for model in _pinned_in(ast.parse(path.read_text()))}
     credited = set(_CREDITED.findall(page))
     return [
         *(f"a session loads {model}, which the page doesn't credit" for model in sorted(loaded - credited)),

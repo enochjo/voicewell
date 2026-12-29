@@ -1,29 +1,18 @@
 import argparse
 import asyncio
-import os
 import sys
 from collections.abc import Sequence
-from dataclasses import dataclass
 from datetime import datetime
-
-import httpx2
 
 from voicewell.gpus import SESSIONS, GpuState, RentedGpu
 from voicewell.gpus.runpod import Refused, RunPod, RunPodFailed
-from voicewell.gpus.runpod.adapter import RunPodAdapter
+from voicewell.gpus.runpod.adapter import runpod_with_the_clouds_key
 from voicewell.shared.clock import Clock
 from voicewell.shared.clock.adapter import SystemClock
-from voicewell.shared.settings import read_settings
-
-
-@dataclass(frozen=True)
-class _GpusSettings:
-    runpod_api_key: str
 
 
 def main() -> None:
-    key = read_settings(os.environ, _GpusSettings).runpod_api_key
-    print(asyncio.run(gpus_command(sys.argv[1:], RunPodAdapter(key, httpx2.AsyncHTTPTransport), SystemClock())), end="")
+    print(asyncio.run(gpus_command(sys.argv[1:], runpod_with_the_clouds_key(), SystemClock())), end="")
 
 
 async def gpus_command(arguments: Sequence[str], runpod: RunPod, clock: Clock) -> str:
@@ -47,8 +36,7 @@ async def gpus_command(arguments: Sequence[str], runpod: RunPod, clock: Clock) -
         return await _ended(named, runpod)
     except Refused as refused:
         sys.exit(
-            f"RunPod refused the RunPod key saved in the Mac's Keychain ({refused}). "
-            "Run scripts/accounts set-up to save a working one."
+            f"RunPod refused the ask ({refused}). docs/accounts.md says which key it needs, and where that is kept."
         )
     except RunPodFailed as failed:
         sys.exit(f"RunPod didn't answer, so try again in a while ({failed}).")

@@ -1,7 +1,11 @@
-from datetime import datetime
+from datetime import timedelta
 from typing import Protocol
 
-__all__ = ["HomeShelf"]
+__all__ = ["HomeShelf", "HomeShelfFailed"]
+
+
+class HomeShelfFailed(Exception):
+    pass
 
 
 class HomeShelf(Protocol):
@@ -11,6 +15,6 @@ class HomeShelf(Protocol):
 
     def get(self, name: str) -> bytes: ...
 
-    def kept_at(self, folder: str) -> dict[str, datetime]: ...
+    def link_to_read(self, name: str, lasts: timedelta) -> str: ...
 
-    def address(self, folder: str) -> str: ...
+    def link_to_write(self, name: str, lasts: timedelta) -> str: ...

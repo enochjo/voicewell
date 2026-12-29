@@ -23,9 +23,10 @@ from voicewell.front_desk.website import asks
 from voicewell.front_desk.website.asks import Ask, Record
 from voicewell.gpus import Card
 from voicewell.gpus.runpod.fake import FakeGpu
-from voicewell.shared.clock.stepped import SettlingLoop, SteppedClock
+from voicewell.shared.clock.fake import SettlingLoop, SteppedClock
 from voicewell.shared.desk_link import (
     CODE_PATH,
+    HAIKU,
     EnrolledVoice,
     GuestKey,
     HaikuUse,
@@ -41,9 +42,6 @@ from voicewell.shared.settings import read_settings
 from voicewell.shared.wire import read_exactly, written
 
 A5000 = Card("NVIDIA RTX A5000", Decimal("0.60"), 24, "NVIDIA")
-
-
-HAIKU = "claude-haiku-5-5"
 
 
 ANN, BOB = EnrolledVoice(VoiceId("ann"), "Ann", (0.5, 0.25)), EnrolledVoice(VoiceId("bob"), "Bob", (0.25, 0.5))

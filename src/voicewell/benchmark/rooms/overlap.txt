@@ -1,0 +1,39 @@
+phone | late | jitter | muted
+1     | 0.05 | 0.02   |
+2     | 0.20 | 0.05   |
+3     | 0.10 | 0.03   |
+4     | 0.30 | 0.05   |
+
+person   | language | sounds like                          | by phone
+Helen    | eng_Latn | en_us/train/1728193652191695511.wav  | 1
+Donghyun | kor_Hang | ko_kr/train/14658054427969081244.wav | 1
+Mark     | eng_Latn | en_us/train/9419468907175573619.wav  | 2
+Minseo   | kor_Hang | ko_kr/train/7870670998620612821.wav  | 3
+Vanna    | khm_Khmr | km_kh/train/8869595236720319367.wav  | 3
+Rithy    | khm_Khmr | km_kh/train/3674864168217643040.wav  | 4
+
+after | person   | says | meaning
+0.5   | Helen    | Good evening, everyone. The lift has been broken since Tuesday. |
+0.5   | Donghyun | 우리 어머니가 칠 층까지 걸어 올라가셨어요. | My mother walked all the way up to the seventh floor.
+-1.0  | Rithy    | ខ្ញុំបានទូរស័ព្ទទៅជាងពីរដងហើយ តែគ្មានអ្នកណាលើកទេ។ | I've called the repairman twice already, but nobody picked up.
+0.6   | Mark     | They told me they can't come before Monday. |
+0.4   | Vanna    | ថ្ងៃច័ន្ទ? ខ្ញុំត្រូវដឹកទូទឹកកកថ្មីមកនៅថ្ងៃសៅរ៍។ | Monday? I have to bring a new refrigerator here on Saturday.
+-0.8  | Helen    | Could you ask the shop to deliver it next week? |
+0.5   | Vanna    | មិនបានទេ ព្រោះទូទឹកកកចាស់លែងត្រជាក់ហើយ។ | I can't, because the old refrigerator doesn't get cold any more.
+0.4   | Minseo   | 그럼 우리 냉장고를 같이 쓰세요. 우리 집은 삼 층이에요. | Then share our refrigerator. Our place is on the third floor.
+0.5   | Vanna    | អរគុណច្រើន។ ខ្ញុំមានតែត្រីនិងបន្លែបន្តិចបន្តួចទេ។ | Thank you very much. I only have some fish and a few vegetables.
+0.6   | Mark     | There's another problem. Water is coming through my ceiling. |
+-1.5  | Donghyun | 저희 집도요. 어젯밤부터 화장실에서 물이 새요. | Ours too. Water has been leaking in the bathroom since last night.
+0.4   | Minseo   | 마크 씨 위층은 몇 호예요? | What number is the flat above yours, Mark?
+0.3   | Mark     | Number five oh two. Nobody has lived there since June. |
+0.5   | Rithy    | ខ្ញុំមានសោបន្ទប់នោះ។ ខ្ញុំអាចបិទទឹកបាន។ | I have the key to that flat. I can turn off the water.
+0.3   | Minseo   | 오늘 밤에 꼭 잠가 주세요. 그런데 전기는 끄지 마세요. | Please be sure to turn it off tonight. But don't turn off the electricity.
+-2.0  | Helen    | Take a torch, because the light in there doesn't work. |
+0.5   | Rithy    | បាន។ ខ្ញុំនឹងទៅបិទនៅម៉ោងប្រាំបួនយប់។ | All right. I'll go and turn it off at nine tonight.
+0.5   | Donghyun | 수리비는 누가 내요? 지난번에는 제가 이백 달러를 냈어요. | Who pays for the repair? Last time I paid two hundred dollars.
+-0.7  | Vanna    | លើកនេះមិនមែនយើងបង់ទេ។ ម្ចាស់ផ្ទះត្រូវបង់។ | This time we aren't the ones who pay. The landlord has to pay.
+0.5   | Helen    | I'll write to the landlord tonight and send him photos. |
+0.3   | Minseo   | 사진은 제가 찍었어요. 여섯 장 보내 드릴게요. | I took the photos. I'll send you six.
+0.5   | Rithy    | កុំភ្លេចប្រាប់គាត់អំពីជណ្ដើរយន្តផង។ | Don't forget to tell him about the lift as well.
+-1.0  | Mark     | And if he doesn't answer by Friday, we'll call the city. |
+0.4   | Donghyun | 좋아요. 그럼 금요일 저녁 여덟 시에 다시 만나요. | Good. Then let's meet again on Friday at eight in the evening.

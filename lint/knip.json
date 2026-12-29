@@ -9,10 +9,6 @@
         "src/wire/session_messages.ts!"
       ],
       "project": ["src/**/*.{ts,tsx}!"]
-    },
-    "src/voicewell/benchmark/viewer/page": {
-      "entry": ["viewer.tsx!", "viewer_file.ts!"],
-      "project": ["**/*.{ts,tsx}!"]
     }
   }
 }

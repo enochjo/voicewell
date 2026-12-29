@@ -11,7 +11,7 @@ from voicewell.front_desk.database import AccountId
 _API = "https://api.stripe.com/v1"
 _STRIPE_ANSWERS_WITHIN_SECONDS = 30
 _MOST_LISTED = 100
-PAID_AT_CHECKOUT = "checkout.session.completed"
+_PAID_AT_CHECKOUT = "checkout.session.completed"
 
 
 class StripeAdapter:
@@ -59,7 +59,7 @@ class StripeAdapter:
             return None
         event = json.loads(body)
         checkout = event["data"]["object"]
-        if event["type"] != PAID_AT_CHECKOUT or checkout["payment_status"] != "paid":
+        if event["type"] != _PAID_AT_CHECKOUT or checkout["payment_status"] != "paid":
             return None
         async with self._client() as client:
             response = await client.get(

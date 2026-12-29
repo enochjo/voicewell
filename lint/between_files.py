@@ -14,8 +14,6 @@ _SPEAKER_COLOURS = re.compile(r"\bSPEAKER_COLOURS = (\d+)")
 _DECLARED_TOKEN = re.compile(r"(?:^|[;{\s])(--[\w-]+)\s*:")
 _NAMED_TOKEN = re.compile(r"[\"'](--[\w-]+)[\"']")
 PAGE = "phone_page/page/src"
-VIEWER = "src/voicewell/benchmark/viewer/page"
-_DOOR = f"{PAGE}/shown_elsewhere"
 _SHARED = frozenset({"look", "parts"})
 _MAY_USE: Mapping[str, set[str]] = {
     "wire": set(),
@@ -52,13 +50,6 @@ def same_names_in_a_folder(python: Mapping[PurePath, str]) -> Iterator[str]:
         folders.setdefault(path.parent, {})[path] = body
     for files in folders.values():
         yield from _names_declared_twice(_DECLARED_IN_PYTHON, files)
-
-
-def past_the_door(viewer: Mapping[PurePath, str]) -> Iterator[str]:
-    for named, path, line in _found(_IMPORTED, viewer):
-        place = normpath(path.parent / named)
-        if place.startswith("phone_page/") and place != _DOOR:
-            yield f"{path}:{line}: folders: Draw the real Phone page through its one door, {_DOOR}.ts"
 
 
 def _imported_out_of_order(code: Mapping[PurePath, str]) -> Iterator[str]:

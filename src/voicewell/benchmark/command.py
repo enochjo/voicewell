@@ -1,229 +1,162 @@
+import argparse
 import asyncio
-import logging
 import os
-import socket
-import subprocess
 import sys
-import webbrowser
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Collection, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
 import httpx2
-import uvicorn
-from starlette.types import ASGIApp
 
-from voicewell.benchmark.fitting.shipped import fit_scorers
-from voicewell.benchmark.machine import Machine, Stopped
-from voicewell.benchmark.parts.diarization import DiarizationBenchmark
-from voicewell.benchmark.parts.part import DIARIZATION, TRANSLATION, Benchmark, Figures, TranslationDirection
-from voicewell.benchmark.parts.translation import SaysWhatItSends, TranslationBenchmark
-from voicewell.benchmark.parts.translation.quality_estimator import QualityEstimator
-from voicewell.benchmark.parts.translation.quality_estimator.adapter import MetricX
-from voicewell.benchmark.run import PlayedConfig, PlayedOn, RunFolder, play
-from voicewell.benchmark.stored_outputs.on_the_gpu import HomeShelfSettings, benchmarks_shelf
-from voicewell.benchmark.stored_outputs.renting_gpus import Renting, hear_on_gpus
-from voicewell.benchmark.test_set import MATERIAL, KeptTestSets
-from voicewell.benchmark.test_set.making import make_clips
-from voicewell.gpus import Gpus
-from voicewell.gpus.runpod.adapter import RunPodAdapter
-from voicewell.session.bubbles.translator.adapter import HaikuTranslator
-from voicewell.session.config import TranslationSection
-from voicewell.session.transcript import LEARNED_NUMBERS
+from voicewell.benchmark import ROOMS, Stopped, StoredRoom
+from voicewell.benchmark.playing import play
+from voicewell.benchmark.reading import read
+from voicewell.benchmark.renting import Renting, run_on_a_gpu
+from voicewell.benchmark.report import report
+from voicewell.benchmark.rooms.cloner import Cloner
+from voicewell.benchmark.rooms.making import make
+from voicewell.benchmark.rooms.script import read_script
+from voicewell.gpus import Gpus, RunPodFailed
+from voicewell.gpus.runpod.adapter import runpod_with_the_clouds_key
+from voicewell.session.captions.writer import Writer
+from voicewell.session.captions.writer.adapter import HaikuWriter
+from voicewell.session.hearing.listener import Listener
+from voicewell.shared.anthropic import Anthropic
+from voicewell.shared.clock import Clock
 from voicewell.shared.clock.adapter import SystemClock
-from voicewell.shared.languages import LANGUAGES
-from voicewell.shared.settings import as_environment, log_to_output, read_settings
+from voicewell.shared.home_shelf.adapter import TigrisHomeShelf
+from voicewell.shared.settings import read_settings
 
-_USAGE = (
-    "scripts/bench takes one of these commands:\n"
-    "  scripts/bench diarization [<config>]             the Diarization benchmark, playing the Config file given, "
-    "else the shipped Config\n"
-    "  scripts/bench translation <from>→<to> [<config>] the Translation benchmark in that direction, "
-    "such as eng_Latn→kor_Hang, playing the Config file given, else the shipped Config\n"
-    "  scripts/bench view <run>                         a run in the Viewer\n"
-    "  scripts/bench make-clips                         English's Test set, from its Source meetings on this machine\n"
-    "  scripts/bench make-stored-model-outputs <code>   a language's Stored model outputs, on rented GPUs\n"
-    "  scripts/bench fit-scorers                        the Voice decision and word scorer fitted on the Test "
-    "set, their numbers written into the learned numbers' file"
-)
+__all__ = ["Outside", "Renting", "bench_command", "main"]
+
+_SHELF_BUCKET = "voicewell-benchmark"
 
 
 @dataclass(frozen=True)
 class Outside:
-    machine: Machine
-    material: Path
-    translator: Callable[[TranslationSection], SaysWhatItSends]
-    quality_estimator: QualityEstimator
+    listener: Callable[[], Listener]
+    writer: Callable[[], Writer]
+    haiku: Callable[[], Anthropic]
+    cloner: Callable[[Collection[str]], Cloner]
     renting: Callable[[], Renting]
-    code: Callable[[], PlayedOn]
-    learned_numbers: Path
-    show: Callable[[ASGIApp], None]
-
-    @property
-    def test_sets(self) -> KeptTestSets:
-        return KeptTestSets(self.material, self.machine.shelf, self.machine.test_sets)
-
-
-def bench(words: Sequence[str], outside: Outside) -> str:
-    match words:
-        case [word, *asked] if word in _COMMANDS:
-            return _COMMANDS[word](asked, outside)
-        case _:
-            raise Stopped(_USAGE)
-
-
-def _diarization(asked: Sequence[str], outside: Outside) -> str:
-    if len(asked) > 1:
-        raise Stopped(_USAGE)
-    return _played(DiarizationBenchmark(), outside, config=_config(asked))
-
-
-def _translation(asked: Sequence[str], outside: Outside) -> str:
-    typed, config = "".join(asked[:1]), asked[1:]
-    if len(config) > 1:
-        raise Stopped(_USAGE)
-    direction, played = _direction(typed, outside.test_sets), _config(config)
-    translator = outside.translator(played.config.translation)
-    return _played(TranslationBenchmark(direction, translator, outside.quality_estimator), outside, config=played)
-
-
-def _played[Unfinished, F: Figures](
-    benchmark: Benchmark[Unfinished, F], outside: Outside, *, config: PlayedConfig
-) -> str:
-    run = play(outside.machine, outside.test_sets, benchmark, code=outside.code(), config=config)
-    return f"{run.comparison_said}\nView it: scripts/bench view {run.path.name}\nThe run is kept in {run.path}."
-
-
-def _view(asked: Sequence[str], outside: Outside) -> str:
-    match asked:
-        case [named]:
-            outside.show(RunFolder.named(named, outside.machine.runs).viewer_page())
-            return ""
-        case []:
-            raise Stopped("Give scripts/bench view a run folder, or the name of a run.")
-        case _:
-            raise Stopped(_USAGE)
-
-
-def _make_clips(asked: Sequence[str], outside: Outside) -> str:
-    if asked:
-        raise Stopped(_USAGE)
-    return make_clips(outside.test_sets, outside.machine.benchmark_folder / "sources")
-
-
-def _make_stored_model_outputs(asked: Sequence[str], outside: Outside) -> str:
-    match asked:
-        case [language] if language in LANGUAGES:
-            renting = outside.renting()
-            return hear_on_gpus(outside.machine, outside.test_sets.clips(language), renting)
-        case _:
-            raise Stopped(
-                "Give scripts/bench make-stored-model-outputs the code of the Source language whose Test set it is for."
-            )
-
-
-def _fit_scorers(asked: Sequence[str], outside: Outside) -> str:
-    if asked:
-        raise Stopped(_USAGE)
-    return fit_scorers(outside.machine, outside.test_sets, outside.learned_numbers)
-
-
-_COMMANDS: Mapping[str, Callable[[Sequence[str], Outside], str]] = {
-    DIARIZATION: _diarization,
-    TRANSLATION: _translation,
-    "view": _view,
-    "make-clips": _make_clips,
-    "make-stored-model-outputs": _make_stored_model_outputs,
-    "fit-scorers": _fit_scorers,
-}
-
-
-def _config(asked: Sequence[str]) -> PlayedConfig:
-    return PlayedConfig.read(Path(asked[0])) if asked else PlayedConfig.the_shipped()
-
-
-def _direction(typed: str, test_sets: KeptTestSets) -> TranslationDirection:
-    try:
-        direction = TranslationDirection.written_as(typed)
-    except ValueError as unread:
-        raise Stopped("Give scripts/bench translation a Translation direction, such as eng_Latn→kor_Hang.") from unread
-    for code in (direction.source, direction.target):
-        if code not in LANGUAGES:
-            raise Stopped(
-                f"scripts/bench doesn't know the language {code}: give a code from the languages table, such as zho_Hans."
-            )
-    if direction.source == direction.target:
-        raise Stopped(
-            f"{direction.said()} isn't a Translation direction: name a language other than {direction.source}."
-        )
-    if not test_sets.has(direction.source):
-        raise Stopped(
-            f"{LANGUAGES[direction.source].english_name} has no Clips to translate from yet, so "
-            f"{direction.said()} can't be played: make its Test set first."
-        )
-    return direction
+    clock: Clock
+    rooms: Path
 
 
 @dataclass(frozen=True)
-class _BenchmarkSettings:
-    home: HomeShelfSettings
-    benchmark_folder_path: str
+class _HaikuSettings:
+    haiku_api_key: str
 
 
 @dataclass(frozen=True)
-class _Translating:
-    anthropic_api_key: str
-
-
-@dataclass(frozen=True)
-class _RentingAccounts:
-    runpod_api_key: str
-    huggingface_token: str
+class _ShelfSettings:
+    benchmark_shelf_key_id: str
+    benchmark_shelf_secret: str
 
 
 def main() -> None:
-    log_to_output(logging.WARNING)
-    settings = read_settings(os.environ, _BenchmarkSettings)
-    clock = SystemClock()
-
-    def translator(entries: TranslationSection) -> HaikuTranslator:
-        api_key = read_settings(os.environ, _Translating).anthropic_api_key
-        return HaikuTranslator(api_key, clock, entries, made=httpx2.AsyncHTTPTransport)
-
-    def renting() -> Renting:
-        accounts = read_settings(os.environ, _RentingAccounts)
-        gpus = Gpus(RunPodAdapter(accounts.runpod_api_key, httpx2.AsyncHTTPTransport), clock)
-        return Renting(gpus, as_environment(settings.home) | {"HF_TOKEN": accounts.huggingface_token})
-
-    outside = Outside(
-        machine=Machine(benchmarks_shelf(settings.home), Path(settings.benchmark_folder_path), clock),
-        material=MATERIAL,
-        translator=translator,
-        quality_estimator=MetricX(clock),
-        renting=renting,
-        code=_this_checkout,
-        learned_numbers=LEARNED_NUMBERS,
-        show=_shown_in_the_browser,
-    )
+    outside = Outside(_on_the_gpu, _haiku_writer, _haiku, _omnivoice, _renting, SystemClock(), ROOMS)
     try:
-        print(bench(sys.argv[1:], outside))
-    except Stopped as stopped:
+        asyncio.run(bench_command(sys.argv[1:], outside))
+    except (Stopped, RunPodFailed) as stopped:
         sys.exit(str(stopped))
 
 
-def _shown_in_the_browser(page: ASGIApp) -> None:
-    listening = socket.create_server(("127.0.0.1", 0))
-    address = f"http://127.0.0.1:{listening.getsockname()[1]}/"
-    print(f"The Viewer is at {address}. Ctrl-C stops it.", flush=True)
-    webbrowser.open(address)
-    asyncio.run(uvicorn.Server(uvicorn.Config(page, lifespan="off", log_level="warning")).serve(sockets=[listening]))
+async def bench_command(arguments: Sequence[str], outside: Outside) -> None:
+    parser = argparse.ArgumentParser(prog="scripts/bench", description="Has fresh readers follow recorded rooms.")
+    jobs = parser.add_subparsers(required=True)
+    scripts, rooms = "each room's script", "each room's files, without their endings"
+    for name, job, does, given in (
+        ("make", _make, "make rooms, on this machine's GPU", scripts),
+        ("make-on-gpu", _make_on_a_gpu, "make rooms, on a GPU it rents and deletes", scripts),
+        ("play-on-gpu", _play_on_a_gpu, "play rooms made before, on a GPU it rents and deletes", rooms),
+        (
+            "make-and-play-on-gpu",
+            _make_and_play_on_a_gpu,
+            "make rooms and play them, on a GPU it rents and deletes",
+            scripts,
+        ),
+        ("play", _play, "play rooms through a real session, on this machine's GPU", rooms),
+        ("read", _read, "have fresh readers say what they understood of rooms once played", rooms),
+    ):
+        one = jobs.add_parser(name, help=does)
+        one.add_argument("files", nargs="+", type=Path, help=given)
+        one.set_defaults(job=job)
+    asked = parser.parse_args(arguments)
+    if (working := asked.job(asked.files, outside)) is not None:
+        await working
 
 
-def _this_checkout() -> PlayedOn:
-    commit, status = (
-        subprocess.run(
-            ["git", *asked], cwd=Path(__file__).parent, capture_output=True, text=True, check=True
-        ).stdout.strip()
-        for asked in (["rev-parse", "HEAD"], ["status", "--porcelain"])
+def _make(files: Sequence[Path], outside: Outside) -> None:
+    scripts = [read_script(file) for file in files]
+    cloner = outside.cloner({person.sounds_like for script in scripts for person in script.people})
+    for script in scripts:
+        room = make(script, cloner, outside.rooms)
+        minutes, seconds = divmod(round(max(spoken.end for spoken in room.spoken)), 60)
+        print(f"{script.name} is made: {len(room.spoken)} turns in {minutes}:{seconds:02}", flush=True)
+
+
+async def _make_on_a_gpu(files: Sequence[Path], outside: Outside) -> None:
+    makes = [read_script(file) for file in files]
+    await run_on_a_gpu(outside.renting(), outside.rooms, makes=makes, plays=())
+
+
+async def _play_on_a_gpu(files: Sequence[Path], outside: Outside) -> None:
+    await run_on_a_gpu(outside.renting(), outside.rooms, makes=(), plays=[StoredRoom(file) for file in files])
+
+
+async def _make_and_play_on_a_gpu(files: Sequence[Path], outside: Outside) -> None:
+    makes = [read_script(file) for file in files]
+    plays = [StoredRoom(outside.rooms / script.name) for script in makes]
+    await run_on_a_gpu(outside.renting(), outside.rooms, makes=makes, plays=plays)
+
+
+async def _play(files: Sequence[Path], outside: Outside) -> None:
+    writer, listener = outside.writer(), outside.listener()
+    for room in map(StoredRoom, files):
+        room.keep_played(await play(room, listener, writer, clock=outside.clock))
+        print(f"{room.name} is played", flush=True)
+
+
+async def _read(files: Sequence[Path], outside: Outside) -> None:
+    haiku, all_read = outside.haiku(), []
+    try:
+        for room in map(StoredRoom, files):
+            its = await read(room.played(), haiku)
+            room.keep_read(its)
+            all_read.append(its)
+    finally:
+        if all_read:
+            print(report(all_read))
+
+
+def _on_the_gpu() -> Listener:
+    from voicewell.session.hearing.listener.adapter import GpuListener
+
+    return GpuListener()
+
+
+def _haiku_writer() -> Writer:
+    return HaikuWriter(_haiku())
+
+
+def _haiku() -> Anthropic:
+    api_key = read_settings(os.environ, _HaikuSettings).haiku_api_key
+    return Anthropic(api_key, SystemClock(), made=httpx2.AsyncHTTPTransport)
+
+
+def _omnivoice(recordings: Collection[str]) -> Cloner:
+    from voicewell.benchmark.rooms.cloner.adapter import OmniVoiceCloner
+
+    return OmniVoiceCloner(recordings)
+
+
+def _renting() -> Renting:
+    settings, clock = read_settings(os.environ, _ShelfSettings), SystemClock()
+    return Renting(
+        gpus=Gpus(runpod_with_the_clouds_key(), clock),
+        shelf=TigrisHomeShelf(
+            _SHELF_BUCKET, key_id=settings.benchmark_shelf_key_id, secret=settings.benchmark_shelf_secret
+        ),
+        clock=clock,
     )
-    return PlayedOn(commit, bool(status))

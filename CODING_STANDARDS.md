@@ -1,10 +1,10 @@
 # Coding standards
 
-**Words.** A **module** hides a job behind its **interface**, which is all a caller must know to use it. A **port** is the interface to one outside system, such as Stripe or the clock. Its **adapter** reaches the real system, its **fake** stands in for it in tests, and its **Replay** answers from what the real one once said, for the Benchmark. A **program** is a whole with an interface of its own, such as the Front desk, a session, the Benchmark, a JS package, a command or a script; the modules inside one aren't programs. Product concepts use the words of `GLOSSARY.md`.
+**Words.** A **module** hides a job behind its **interface**, which is all a caller must know to use it. A **port** is the interface to one outside system, such as Stripe or the clock. Its **adapter** reaches the real system, and its **fake** stands in for it in tests. A **program** is a whole with an interface of its own, such as the Front desk, a session, the Benchmark, a JS package, a command or a script; the modules inside one aren't programs. Product concepts use the words of `GLOSSARY.md`.
 
 ## Must fix
 
-**1. Keep each design decision in one module.** A format, a rule of the product or a stored layout that two modules know must be changed in both, and one gets forgotten. Split code by what it knows, not by the order its steps run in. The same goes for a fact that changes while the app runs: one place keeps it, and everything else asks for it or is told. For example, only the Front desk keeps how far a session has got, and the Phone page asks. The one exception is the Config, which gathers every Hyperparameter (ADR 182).
+**1. Keep each design decision in one module.** A format, a rule of the product or a stored layout that two modules know must be changed in both, and one gets forgotten. Split code by what it knows, not by the order its steps run in. The same goes for a fact that changes while the app runs: one place keeps it, and everything else asks for it or is told. For example, only the Front desk keeps how far a session has got, and the Phone page asks.
 *Breach:* the same message shape or rule written in two modules; a constant that must be kept equal to another; two places that each keep the same changing fact, with code to bring them back in step.
 
 **2. Make modules deep.** A module does a whole job behind a small interface, so a reader learns little to use much. Merge one that shows about as much as it hides into the module that uses it. Offer a name because callers need the job, never so that a test can reach it.
@@ -33,7 +33,7 @@
 **9. Do the same thing the same way.** A reader who has seen one then knows them all. A better way replaces the old one everywhere, or isn't brought in.
 *Breach:* a second way to name, retry, wait or report a failure beside the one the code has.
 
-**10. Hand outside systems in.** A `main` or the Benchmark gives each module its ports, so that a fake or a Replay can take a real system's place. A port has one adapter and at most one fake, beside it in the module that owns it. Fake only what lies outside the program under test.
+**10. Hand outside systems in.** A `main` or the Benchmark gives each module its ports, so that a fake can take a real system's place. A port has one adapter and at most one fake, beside it in the module that owns it. Fake only what lies outside the program under test.
 *Breach:* a module that builds its own adapter, or falls back to the real one; code that asks which adapter it was given.
 
 **11. Decide in a functional core, and act in a thin shell.** On the Phone page, pure code turns messages and taps into what to show and do, and the views only draw it and report taps. Rules in pure code can be read and tested without a browser.

@@ -2,7 +2,6 @@ import asyncio
 import logging
 from collections.abc import AsyncGenerator, Callable, Coroutine, Sequence
 from contextlib import asynccontextmanager
-from dataclasses import dataclass
 from datetime import datetime, timedelta
 from pathlib import Path
 
@@ -11,7 +10,17 @@ from voicewell.front_desk.sessions import life
 from voicewell.front_desk.sessions.cloudflare import Cloudflare
 from voicewell.front_desk.sessions.kept import KeptSessions, Session
 from voicewell.front_desk.sessions.life import Gone, Leaving, Live, Over, Renting, SettingUp, Stage
-from voicewell.gpus import ENDS_ITSELF_AFTER, SESSIONS, Card, GpuJob, Gpus, GpuState, NoGpu, RentedGpu
+from voicewell.gpus import (
+    ENDS_ITSELF_AFTER,
+    SESSIONS,
+    Card,
+    GpuJob,
+    Gpus,
+    GpuState,
+    HeldByRunPod,
+    NoGpu,
+    RentedGpu,
+)
 from voicewell.shared.clock import Clock
 from voicewell.shared.desk_link import SessionOrder
 from voicewell.shared.tasks import first_done, started, stopped
@@ -23,19 +32,12 @@ _LOOKED_AT_AGAIN_AFTER = timedelta(seconds=10)
 _START_SCRIPT = (Path(__file__).parent / "start.sh").read_text()
 
 
-@dataclass(frozen=True)
-class GivenToSessions:
-    front_desk_address: str
-    anthropic_api_key: str
-    hf_token: str
-
-
 class Rentals:
-    def __init__(self, gpus: Gpus, cloudflare: Cloudflare, clock: Clock, *, given: GivenToSessions) -> None:
+    def __init__(self, gpus: Gpus, cloudflare: Cloudflare, clock: Clock, *, address: str) -> None:
         self._gpus = gpus
         self._cloudflare = cloudflare
         self._clock = clock
-        self._given = given
+        self._front_desk_address = address
 
     async def rent(self, session: Session, why_not: Callable[[Card], str | None]) -> RentedGpu | NoGpu:
         try:
@@ -46,15 +48,15 @@ class Rentals:
 
         order = SessionOrder(
             session_secret=session.secret,
-            front_desk_address=self._given.front_desk_address,
+            front_desk_address=self._front_desk_address,
             host_key=session.host_key,
             guest_key=session.guest_key,
             end_by=self._clock.now() + ENDS_ITSELF_AFTER,
-            anthropic_api_key=self._given.anthropic_api_key,
-            hf_token=self._given.hf_token,
+            anthropic_api_key=HeldByRunPod.ANTHROPIC_KEY,
         )
         settings = {
             **order.environment(),
+            "HF_TOKEN": HeldByRunPod.HUGGING_FACE_KEY,
             "TUNNEL_TOKEN": tunnel_token,
             "STAYS_SECONDS_AFTER_FAILING": str(int(life.STAYS_AFTER_FAILING.total_seconds())),
         }

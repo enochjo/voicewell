@@ -7,6 +7,7 @@ from voicewell.front_desk.sessions import Ready, SessionOver
 from voicewell.gpus import GpuState
 from voicewell.gpus.runpod.fake import Trouble
 from voicewell.shared.desk_link import (
+    HAIKU,
     HaikuUse,
     Orders,
     SessionNow,
@@ -17,7 +18,6 @@ from voicewell.test_front_desk.evening import (
     ANN,
     BOB,
     FIRST,
-    HAIKU,
     SECOND,
     Voicewell,
     a_key,

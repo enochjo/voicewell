@@ -56,12 +56,6 @@
     opacity: 0;
   }
 }
-.partial {
-  text-decoration-line: underline;
-  text-decoration-style: var(--partial-line);
-  text-decoration-color: var(--dim);
-  text-underline-offset: var(--partial-line-offset);
-}
 .speaking-cue {
   letter-spacing: var(--cue-letter-spacing);
   color: var(--dim);
@@ -78,7 +72,7 @@
   margin-bottom: var(--space-s);
   background: var(--separator);
 }
-.not-translated,
+.not-captioned,
 .note-words {
   font-size: var(--text-caption);
   color: var(--dim);

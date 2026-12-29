@@ -1,4 +1,4 @@
-// Generated from voicewell.session.phones.messages by `scripts/check write`.
+// Generated from voicewell.session.messages by `scripts/check write`.
 // Not edited by hand: scripts/check fails when this differs from what that generates.
 
 import { oneOf, type Records } from "./read";
@@ -19,7 +19,7 @@ export interface LanguageChosen {
 
 export interface NameVoice {
   readonly kind: "name_voice";
-  readonly voice: number;
+  readonly bubble: number;
   readonly name: string;
   readonly remember: boolean;
 }
@@ -28,23 +28,14 @@ export interface EndSession {
   readonly kind: "end_session";
 }
 
-export type FromRecorder = TappedToRecord | TimingCheckAnswered;
-
 export interface TappedToRecord {
   readonly kind: "tapped_to_record";
   readonly audio_key: string;
   readonly rate: number;
   readonly at: number;
-  readonly name: string | null;
 }
 
-export interface TimingCheckAnswered {
-  readonly kind: "timing_check_answered";
-  readonly number: number;
-  readonly at: number;
-}
-
-export type ToPhone = LetIn | Bubble | BubbleGone | Corrected | VoiceNamed | SessionLanguages | VoicesNotRead | HostsCredits | SessionEnded;
+export type ToPhone = LetIn | Bubble | BubbleGone | SaidBy | VoiceNamed | SessionLanguages | VoicesNotRead | HostsCredits | SessionEnded;
 
 export interface LetIn {
   readonly kind: "let_in";
@@ -55,11 +46,10 @@ export interface Bubble {
   readonly kind: "bubble";
   readonly id: number;
   readonly voice: number | null;
-  readonly final: readonly string[];
-  readonly partial: readonly string[];
-  readonly heard: readonly string[];
+  readonly caption: string;
+  readonly heard: string;
   readonly speaking: boolean;
-  readonly not_translated: boolean;
+  readonly not_captioned: boolean;
 }
 
 export interface BubbleGone {
@@ -67,10 +57,10 @@ export interface BubbleGone {
   readonly id: number;
 }
 
-export interface Corrected {
-  readonly kind: "corrected";
-  readonly bubbles: readonly Bubble[];
-  readonly gone: readonly number[];
+export interface SaidBy {
+  readonly kind: "said_by";
+  readonly voice: number | null;
+  readonly bubbles: readonly number[];
 }
 
 export interface VoiceNamed {
@@ -103,33 +93,23 @@ export interface SessionEnded {
   readonly kind: "session_ended";
 }
 
-export type ToRecorder = TimingCheck;
-
-export interface TimingCheck {
-  readonly kind: "timing_check";
-  readonly number: number;
-}
-
 const records: Records = {
   let_in: {"audio_key": "text"},
-  bubble: {"id": "whole number", "voice": {"orNone": "whole number"}, "final": {"list": "text"}, "partial": {"list": "text"}, "heard": {"list": "text"}, "speaking": "yes or no", "not_translated": "yes or no"},
+  bubble: {"id": "whole number", "voice": {"orNone": "whole number"}, "caption": "text", "heard": "text", "speaking": "yes or no", "not_captioned": "yes or no"},
   bubble_gone: {"id": "whole number"},
-  corrected: {"bubbles": {"list": {"records": ["bubble"]}}, "gone": {"list": "whole number"}},
+  said_by: {"voice": {"orNone": "whole number"}, "bubbles": {"list": "whole number"}},
   voice_named: {"voice": "whole number", "name": "text"},
   session_languages: {"spoken": {"list": "text"}, "here": "whole number", "change": {"words": ["joined", "left", "changed"]}, "language": {"orNone": "text"}, "yours": "yes or no"},
   voices_not_read: {},
   hosts_credits: {"low": "yes or no"},
   session_ended: {},
-  timing_check: {"number": "whole number"},
 };
 
 export const TEXT_PATH = "/phone";
 
 export const AUDIO_PATH = "/phone/audio";
 
-export const toPhone = oneOf<ToPhone>(records, ["let_in", "bubble", "bubble_gone", "corrected", "voice_named", "session_languages", "voices_not_read", "hosts_credits", "session_ended"]);
-
-export const toRecorder = oneOf<ToRecorder>(records, ["timing_check"]);
+export const toPhone = oneOf<ToPhone>(records, ["let_in", "bubble", "bubble_gone", "said_by", "voice_named", "session_languages", "voices_not_read", "hosts_credits", "session_ended"]);
 
 export const targetLanguages = {
   "eng_Latn": "English",

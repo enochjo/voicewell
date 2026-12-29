@@ -2,7 +2,7 @@ id: tasks.unheard
 language: Python
 severity: error
 message: A task started here can fail and nobody hears of it. Start it with started(), or wait with first_done(), from shared/tasks.py
-ignores: ["**/shared/tasks.py", "**/shared/clock/stepped.py"]
+ignores: ["**/shared/tasks.py", "**/shared/clock/fake.py"]
 rule:
   any:
     - kind: attribute

@@ -9,7 +9,7 @@ from typing import TypedDict
 from voicewell.shared.clock import MachineClock
 from voicewell.shared.locks import holding, is_held, waiting
 
-__all__ = ["AlreadyRunning", "a_run", "other_checkouts_busy", "the_one_run_here"]
+__all__ = ["AlreadyRunning", "a_run", "the_one_run_here"]
 
 _RUN_SETTING = "VOICEWELL_RUN"
 
@@ -46,12 +46,6 @@ def a_run(command: str, clock: MachineClock, *, megabytes: int) -> AbstractConte
 
 def the_one_run_here(command: str, clock: MachineClock, *, megabytes: int) -> AbstractContextManager[None]:
     return _entered(command, clock, megabytes=megabytes, takes_the_checkout=True)
-
-
-def other_checkouts_busy() -> list[str]:
-    _MACHINE_LEDGER.mkdir(parents=True, exist_ok=True)
-    with holding(_LEDGER_LOCK):
-        return sorted({held["checkout"] for held in _live() if held["starts_run"]} - {_CHECKOUT})
 
 
 @contextmanager

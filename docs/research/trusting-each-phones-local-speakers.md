@@ -2,13 +2,13 @@
 
 **Conclusion: taking each Phone's Diarizer slot (its Local speaker) as the person, and nothing else, would show 1 Voice for 1 Speaker where the shipped app shows 8 (median, 1 phone), 2 for 2 where it shows 13, raise Coverage by 9 to 16 points counting only Turns with a shown word (13 to 20 counting every Turn), and keep Purity at 99%. No slot drifted to the other Speaker in any 30 s stretch, though one Speaker was split late into extra Local speakers in 1-speaker-5. What Coverage still lacks is speech the Diarizer never marked, not the wrong person: about four-fifths of the speech in no Voice has no Diarizer turn at all. Separately, 25 to 37% of the words said are never shown, and that is not caused by who said it. The Clips are 2 minutes long with 1 or 2 Speakers, so this shows nothing about long sessions or more people.**
 
-Measured on 18 December 2026 on English's Test set (fingerprint `065ac523…`), read-only, at `0a374687`, for ADR 186. Neither measurement changed the app or its Config. Corrected the same day against later replays at `b6f001c4`: the share of words never shown, the half-second rule, the Coverage gain and 1-speaker-5's late split.
+Measured on 18 December 2026 on English's Test set (fingerprint `065ac523…`), read-only, at `0a374687`, for ADR 186, which ADR 207 replaced on 27 December 2026. Neither measurement changed the app or its Config. Corrected the same day against later replays at `b6f001c4`: the share of words never shown, the half-second rule, the Coverage gain and 1-speaker-5's late split.
 
 ## 1. What the speech in no Voice is
 
 The shipped Config was replayed through the Diarization benchmark, which kept run `2026-12-18-0020-diarization`, with a read-only hook.
 
-Coverage counts Reference speech time, not words: each Speaker's Reference spans joined together are the whole, and each Diarizer Turn, all Phones pooled, is credited to the Voice whose shown words overlap it most. A Turn no shown word overlaps is in no Voice (the Coverage code, now in `src/voicewell/benchmark/parts/diarization.py`). So "in no Voice" is Reference time under no Turn that has a word.
+Coverage counts Reference speech time, not words: each Speaker's Reference spans joined together are the whole, and each Diarizer Turn, all Phones pooled, is credited to the Voice whose shown words overlap it most. A Turn no shown word overlaps is in no Voice (the Coverage code, in `src/voicewell/benchmark/parts/diarization.py` until ADR 210 replaced that Benchmark). So "in no Voice" is Reference time under no Turn that has a word.
 
 Shares of Speaker time:
 

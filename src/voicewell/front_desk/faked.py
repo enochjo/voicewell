@@ -10,7 +10,6 @@ from voicewell.front_desk.accounts.google.fake import FakeGoogleSignIn
 from voicewell.front_desk.command import desk_command
 from voicewell.front_desk.credits.stripe.fake import FakeStripe
 from voicewell.front_desk.main import Outside, assembled
-from voicewell.front_desk.sessions import GivenToSessions
 from voicewell.front_desk.sessions.cloudflare.fake import FakeCloudflare
 from voicewell.gpus.runpod.fake import FakeRunPod
 from voicewell.shared.clock import Clock
@@ -38,7 +37,7 @@ class FakedVoicewell:
             disk=disk,
             phone_page=disk,
             owner_email="owner@voicewell.test",
-            given_to_sessions=GivenToSessions(ADDRESS, "anthropic-key", "hf-token"),
+            address=ADDRESS,
         )
         self._app: ASGIApp | None = None
         self._stops = AsyncExitStack[bool | None]()

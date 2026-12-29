@@ -10,7 +10,7 @@ import httpx2
 from voicewell.front_desk.trials.evening import Evening
 from voicewell.front_desk.trials.story import Story
 from voicewell.gpus import RunPodFailed
-from voicewell.shared.clock.stepped import SettlingLoop
+from voicewell.shared.clock.fake import SettlingLoop
 
 __all__ = ["Played", "played"]
 

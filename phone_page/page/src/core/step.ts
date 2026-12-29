@@ -1,6 +1,6 @@
 import type { SignedOut } from "../wire/front_desk_asks";
 import type { ByKind } from "../wire/read";
-import { type Arrived, AUDIO_PATH, type FromPhone, type FromRecorder, TEXT_PATH } from "../wire/session_messages";
+import { type Arrived, AUDIO_PATH, type FromPhone, type TappedToRecord, TEXT_PATH } from "../wire/session_messages";
 import type { AnswerHandlers, AskEffect, AskName } from "./front_desk";
 import type { Connection, Happening } from "./happening";
 import type { KeepEffect } from "./kept";
@@ -46,7 +46,7 @@ export type Effect =
       readonly mic: MediaTrackConstraints;
       readonly address: string;
     }
-  | { readonly kind: "tell_session"; readonly connection: "audio"; readonly message: FromRecorder }
+  | { readonly kind: "tell_session"; readonly connection: "audio"; readonly message: TappedToRecord }
   | { readonly kind: "tell_session"; readonly connection: "text"; readonly message: FromPhone }
   | { readonly kind: "send_audio"; readonly connection: "audio"; readonly frame: ArrayBuffer }
   | { readonly kind: "let_go"; readonly connection: Connection }

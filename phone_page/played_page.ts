@@ -182,12 +182,8 @@ export function conversationOf(page: PageHeld): ConversationShown {
   return conversation;
 }
 
-interface Said extends Pick<Bubble, "id" | "voice" | "final"> {
-  readonly partial?: readonly string[];
-}
-
-export function bubbleOf({ id, voice, final, partial = [] }: Said) {
-  return { kind: "bubble", id, voice, final, partial, heard: [], speaking: false, not_translated: false };
+export function bubbleOf({ id, voice, caption }: Pick<Bubble, "id" | "voice" | "caption">) {
+  return { kind: "bubble", id, voice, caption, heard: "", speaking: false, not_captioned: false };
 }
 
 function afterAll(page: PageHeld, happenings: readonly Happening[]): PageStep {
@@ -218,17 +214,11 @@ export function languagesTold(
   return { kind: "session_languages", spoken, here: 2, ...changed };
 }
 
-export function text(words: readonly string[]): string {
-  return words.join(" ");
-}
-
 export function feedOf(conversation: ConversationShown | null): readonly string[] {
   if (conversation === null) {
     throw new Error("The page shows no feed");
   }
-  return conversation.feed.map((item) =>
-    item.kind === "note" ? item.text : text(item.bubble.runs.find(({ kind }) => kind === "final")?.words ?? []),
-  );
+  return conversation.feed.map((item) => (item.kind === "note" ? item.text : item.bubble.caption));
 }
 
 export function invitedOn(page: PageHeld) {

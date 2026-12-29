@@ -1,24 +1,20 @@
 from collections.abc import Sequence
 
-import pytest
-
-from voicewell.played_table import IN_STEP, NotLetIn, Table
-from voicewell.session.bubbles.translator.fake import FakeTranslator
-from voicewell.session.hearing.listener.fake import FakeListener, Said, sound_at
-from voicewell.session.phones.messages import HostsCredits
-from voicewell.shared.clock.stepped import SteppedClock
+from voicewell.session.hearing.listener.fake import Said, sound_at
+from voicewell.session.messages import HostsCredits
 from voicewell.shared.desk_link import Orders
 from voicewell.shared.desk_link.fake import FakeFrontDesk
-from voicewell.test_session.playing import ROOM, a_guest, a_session, answering, played, shown, taps, the_host, told
+from voicewell.test_session.played_table import Table
+from voicewell.test_session.playing import EVERY_PHONE, a_guest, a_session, played, shown, the_host, told
+
+FOUR_ENGLISH_AND_THREE_KOREAN_CAPTIONS_TOKENS = 4200
 
 
 class TestGettingBackIn:
     @played
-    async def test_a_key_lets_a_phone_in_again_and_again_and_any_other_key_never(self) -> None:
+    async def test_the_host_alone_is_told_when_credits_run_low_and_again_on_coming_back(self) -> None:
         front_desk = FakeFrontDesk()
         async with a_session(front_desk=front_desk) as session:
-            with pytest.raises(NotLetIn):
-                await session.arrive("stranger", key="a key of another session", simulated=IN_STEP)
             host, guest = await the_host(session), await a_guest(session)
             await host.leave()
             front_desk.orders = Orders(credits_low=True, end=False)
@@ -33,10 +29,13 @@ class TestGettingBackIn:
             assert told(guest, HostsCredits) == []
 
     @played
-    async def test_a_phone_back_within_a_minute_misses_nothing_though_another_read_its_language_for_a_moment(
+    async def test_a_phone_back_within_a_minute_misses_nothing(
         self,
     ) -> None:
-        script = [Said("Ann", 1.0, "good morning everyone.", ROOM), Said("Ann", 15.0, "shall we begin.", ROOM)]
+        script = [
+            Said("Ann", 1.0, "good morning everyone.", EVERY_PHONE),
+            Said("Ann", 15.0, "shall we begin.", EVERY_PHONE),
+        ]
         async with a_session(script) as session:
             await a_reader_of_korean_leaves(session, script)
             await session.play_for(4)
@@ -49,37 +48,15 @@ class TestGettingBackIn:
             assert shown(back) == ["[kor_Hang] GOOD MORNING EVERYONE.", "[kor_Hang] SHALL WE BEGIN."]
 
     @played
-    async def test_words_still_being_heard_as_every_phone_drops_are_in_a_known_language_once_they_are_back(
-        self,
-    ) -> None:
-        script = [Said("Ann", 1.0, "good morning everyone.", ROOM), Said("Ben", 4.6, "the train leaves at nine.", ROOM)]
-        listener = FakeListener(script, ("the Listener's fake",))
-        async with a_session(listener) as session:
-            host, guest = await the_host(session, "eng_Latn"), await a_guest(session, "kor_Hang")
-            await taps(host, sound_at(script, "host"))
-            await session.play_for(6)
-            listener.answers.clear()
-            await session.play_for(3)
-            await host.leave()
-            await guest.leave()
-            listener.answers.set()
-            await session.play_for(8)
-            host_back = await the_host(session, "eng_Latn", name="host again")
-            guest_back = await a_guest(session, "kor_Hang", name="guest again")
-
-            assert shown(host_back) == ["good morning everyone.", "the train leaves at nine."]
-            assert shown(guest_back) == ["[kor_Hang] GOOD MORNING EVERYONE.", "[kor_Hang] THE TRAIN LEAVES AT NINE."]
-
-    @played
-    async def test_a_minute_after_its_last_reader_left_a_language_is_translated_no_more_until_one_is_back(self) -> None:
+    async def test_a_language_nobody_has_read_for_a_minute_is_translated_no_more_until_someone_is_back(self) -> None:
         script = [
-            Said("Ann", 1.0, "good morning everyone.", ROOM),
-            Said("Ann", 57.0, "we begin. then we go on talking for a while with no pause for breath at all.", ROOM),
-            Said("Ann", 75.0, "nobody reads this.", ROOM),
-            Said("Ann", 95.0, "welcome back.", ROOM),
+            Said("Ann", 1.0, "good morning everyone.", EVERY_PHONE),
+            Said("Ann", 57.0, "we begin.", EVERY_PHONE),
+            Said("Ann", 75.0, "nobody reads this.", EVERY_PHONE),
+            Said("Ann", 95.0, "welcome back.", EVERY_PHONE),
         ]
-        translator = FakeTranslator(SteppedClock(), 0)
-        async with a_session(script, translator=answering(translator)) as session:
+        front_desk = FakeFrontDesk()
+        async with a_session(script, front_desk=front_desk) as session:
             await a_reader_of_korean_leaves(session, script)
             await session.play_for(86)
             back = await a_guest(session, "kor_Hang", name="guest again")
@@ -89,15 +66,27 @@ class TestGettingBackIn:
             await session.play_for(12)
 
             assert shown(back)[2:] == ["[kor_Hang] WELCOME BACK."]
-            assert [" ".join(request.speech) for request in translator.requests] == [
-                "good morning everyone.",
-                "we begin.",
-                "welcome back.",
-            ]
+
+            await session.play_for(10)
+
+            assert front_desk.heard[-1].haiku.input_tokens == FOUR_ENGLISH_AND_THREE_KOREAN_CAPTIONS_TOKENS
+
+    @played
+    async def test_what_was_being_said_as_a_language_stopped_being_translated_is_captioned_once_one_is_back(
+        self,
+    ) -> None:
+        script = [Said("Ann", 62.0, "we will all meet in the hall tomorrow at nine", 0.1)]
+        async with a_session(script) as session:
+            await a_reader_of_korean_leaves(session, script)
+            await session.play_for(75)
+            back = await a_guest(session, "kor_Hang", name="guest again")
+            await session.play_for(2)
+
+            assert shown(back) == ["[kor_Hang] WE WILL ALL MEET IN THE HALL TOMORROW AT NINE"]
 
 
 async def a_reader_of_korean_leaves(session: Table, script: Sequence[Said]) -> None:
-    host, guest = await the_host(session, "eng_Latn"), await a_guest(session, "kor_Hang")
-    await taps(host, sound_at(script, "host"))
+    host, guest = await the_host(session), await a_guest(session, "kor_Hang")
+    await host.tap(sound_at(script, "host"))
     await session.play_for(4)
     await guest.leave()

@@ -10,7 +10,7 @@ from pathlib import Path
 import pytest
 from checkout import ROOT, kept_files
 
-from lint.between_files import PAGE, VIEWER
+from lint.between_files import PAGE
 
 _MOCKED = 'import { vi } from "vitest";\n\nexport const planted = vi;\n'
 _PLACE = re.compile(r"^[\w-]+: (?:::\w+ .*?\bfile=)?([\w./-]+\.\w+)[:(,]", re.MULTILINE)
@@ -22,8 +22,6 @@ _PLANTED: Mapping[str, tuple[str, str]] = {
         for folder in (
             "phone_page",
             *(f"{PAGE}/{name}" for name in ("account", "core", "look", "parts", "session", "start", "world")),
-            "src/voicewell/benchmark/viewer",
-            VIEWER,
         )
     },
     f"{PAGE}/start/planted_icon.ts": ('export { Gear } from "@phosphor-icons/react";\n', "Take icons from"),
@@ -146,10 +144,7 @@ def test_a_breach_is_refused_where_it_is_planted(run: _Run, path: str) -> None:
     assert any(says in line for line in said), said
 
 
-@pytest.mark.parametrize(
-    "contract",
-    ["A session knows nothing of GPUs being rented", "Only an adapter or the faked Voicewell runs a command or opens"],
-)
+@pytest.mark.parametrize("contract", ["A session knows nothing of GPUs being rented", "Only an adapter"])
 def test_an_import_across_programs_is_refused(run: _Run, contract: str) -> None:
     assert re.search(rf"^lint-imports: {contract}.* BROKEN$", run.said, re.MULTILINE)
 

@@ -42,7 +42,7 @@ _ACCEPTED: Mapping[tuple[str, str], str] = {
         '"overrides": [',
     ): "only tokens.css may write a raw value, and only the Phone page is held edge to edge",
 }
-_WORDS: Mapping[str, str] = {"Runpod": "RunPod", "provisional": "partial"}
+_WORDS: Mapping[str, str] = {"Runpod": "RunPod"}
 _MISNAMED = re.compile(rf"(?<![a-z])({'|'.join(_WORDS)})(?![a-z])")
 _ENTRY = ("source scripts/shared_shell/entry.sh", "match_lock_files")
 _GIT_HOOKS = PurePath("scripts/git-hooks")
@@ -52,7 +52,7 @@ _REPLACES_THE_SHELL = re.compile(
     r"(?:\w+=\S*\s+)*\bexec\s+(?!\s|&?[0-9]*[<>]|\{\w+\}[<>])"
 )
 _KEEPS_EMAILS_OUT_OF_THE_LOG = frozenset({"desk"})
-_RUN_BY_OTHER_PROGRAMS = frozenset({"build-phone-page", "build-viewer", "what-changed"})
+_RUN_BY_OTHER_PROGRAMS = frozenset({"build-phone-page", "what-changed"})
 _MOST_LINES, _MOST_LINES_OF_A_TEST = 400, 600
 _MOST_WORDS_OF_A_RECORD = 250
 _NEVER_RUN = re.compile(r"\.test\.tsx$|\.spec\.\w+$|_test\.py$")

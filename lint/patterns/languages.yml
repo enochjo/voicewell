@@ -2,12 +2,10 @@ id: languages.named
 language: Python
 severity: error
 message: Only shared/languages.py names a language. Pass its code in, or add the fact this needs to its entry there
-note: making.py names English because the Benchmark measures English alone (ADR 180), the faked Voicewell and the tests play made-up people, and the check of GlotLID reads a phrase in each of two languages
+note: the faked Voicewell and the tests play made-up people
 ignores:
   - "**/shared/languages.py"
-  - "**/benchmark/test_set/making.py"
   - "**/faked_voicewell/**"
-  - "scripts/checks/language_model.py"
   - "src/voicewell/test_*/**"
   - "src/voicewell/test_*.py"
 rule: { kind: string_content, regex: "^[a-z]{3}_[A-Z][a-z]{3}$" }
@@ -16,5 +14,5 @@ id: languages.named-on-the-page
 language: Tsx
 severity: error
 message: Only shared/languages.py names a language. Pass its code in, or send the page the fact this needs
-files: ["phone_page/page/**", "src/voicewell/benchmark/viewer/page/**"]
+files: ["phone_page/page/**"]
 rule: { kind: string_fragment, regex: "^[a-z]{3}_[A-Z][a-z]{3}$" }

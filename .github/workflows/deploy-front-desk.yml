@@ -44,7 +44,7 @@ jobs:
       - name: Build the image, labelled with its commit
         if: *deploying
         run: |
-          echo "APP=$(source scripts/shared_shell/accounts.sh && front_desk_app)" >> "$GITHUB_ENV"
+          echo "APP=$(source scripts/shared_shell/front_desk_app.sh && front_desk_app)" >> "$GITHUB_ENV"
           flyctl deploy --build-only --push --remote-only --image-label "$GITHUB_SHA"
 
       - name: Deploy the image, failing if the Front desk doesn't come up

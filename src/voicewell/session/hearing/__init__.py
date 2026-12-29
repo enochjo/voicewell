@@ -1,92 +1,52 @@
 import asyncio
-import dataclasses
-import json
 import logging
+import math
 from array import array
-from collections.abc import AsyncIterator, Callable, Mapping, Sequence
+from collections.abc import AsyncIterator, Callable, Sequence
 from dataclasses import dataclass
 from typing import Protocol
 
-from voicewell.session.hearing.beats import TIMES_HEARD, WINDOW_SECONDS, Beat
-from voicewell.session.hearing.build import RATE, SHORTEST_VOICEPRINT
-from voicewell.session.hearing.listener import (
-    Guesses,
-    Heard,
-    Listener,
-    SpeakerTurn,
-    Window,
-)
-from voicewell.session.hearing.listener.listening import LISTENING_VERSION
-from voicewell.session.hearing.timeline import CONVERTING_VERSION, Timeline
+from voicewell.session.hearing.ear import the_ear
+from voicewell.session.hearing.listener import DiarizerStep, EndedTurn, Heard, Listener, RecordingId
+from voicewell.session.hearing.recording import Recording, Speech, TurnKey
+from voicewell.session.hearing.same_speech import TurnsThatCount, through_the_clearest
 from voicewell.shared.clock import Clock
-from voicewell.shared.tasks import started
+from voicewell.shared.tasks import first_done, started
 
-__all__ = [
-    "SHORTEST_VOICEPRINT_SECONDS",
-    "Beat",
-    "Guesses",
-    "Heard",
-    "HeardBeat",
-    "HeardWith",
-    "Hearing",
-    "Listener",
-    "SpeakerTurn",
-    "heard_with",
-]
+__all__ = ["HeardTurn", "Hearing", "TurnGone"]
 
 log = logging.getLogger(__name__)
 
-SHORTEST_VOICEPRINT_SECONDS = SHORTEST_VOICEPRINT / RATE
+_SHOWN_AFTER_SECONDS = 0.8
 
 
-@dataclass(frozen=True)
-class HeardWith:
-    builds: tuple[str, ...]
-    settings: Mapping[str, float]
-
-    def kept(self) -> dict[str, object]:
-        return {"builds": self.builds, **self.settings}
-
-
-def heard_with(builds: tuple[str, ...]) -> HeardWith:
-    return HeardWith(
-        builds,
-        {
-            "window_seconds": WINDOW_SECONDS,
-            "times_heard": TIMES_HEARD,
-            "converter": CONVERTING_VERSION,
-            "listening": LISTENING_VERSION,
-        },
-    )
-
-
-class TimingAnswer(Protocol):
+class ArrivingSound(Protocol):
     @property
-    def number(self) -> int: ...
-
-    @property
-    def at(self) -> float: ...
-
-
-class Recording(Protocol):
-    @property
-    def name(self) -> str: ...
+    def id(self) -> RecordingId: ...
 
     @property
     def rate(self) -> int: ...
 
-    @property
-    def at(self) -> float: ...
-
-    def __aiter__(self) -> AsyncIterator[array[int] | TimingAnswer]: ...
-
-    async def check_timing(self, number: int) -> None: ...
+    def __aiter__(self) -> AsyncIterator[array[int]]: ...
 
 
 @dataclass(frozen=True)
-class HeardBeat:
-    beat: Beat
-    heard: tuple[Heard, ...]
+class HeardTurn:
+    id: int
+    seconds_alone: float
+    heard: Heard
+    settled: bool
+
+
+@dataclass(frozen=True)
+class TurnGone:
+    id: int
+
+
+@dataclass(frozen=True)
+class _ToSettle:
+    ended: EndedTurn
+    seconds_alone: float
 
 
 class Hearing:
@@ -94,139 +54,181 @@ class Hearing:
         self,
         listener: Listener,
         clock: Clock,
-        take: Callable[[HeardBeat], None],
         *,
-        heard_to_the_end: Callable[[str], None],
+        take: Callable[[HeardTurn | TurnGone], None],
     ) -> None:
         self._listener = listener
         self._clock = clock
         self._take = take
-        self._heard_to_the_end = heard_to_the_end
         self._started = clock.now()
-        self._timeline = Timeline()
-        self._tapped: list[str] = []
-        self._getting_ready: list[str] = []
-        self._heard: list[str] = []
-        self._last_beat_released = Beat(0)
-        self._waiting_since: float | None = None
-        self._hearing: asyncio.Task[None] | None = None
-        self._stopped = False
+        self._recordings: dict[RecordingId, Recording] = {}
+        self._ear: Recording | None = None
+        self._that_count = TurnsThatCount()
+        self._numbers: dict[TurnKey, int] = {}
+        self._shown: set[int] = set()
+        self._to_settle: list[_ToSettle] = []
         self._handed_in = asyncio.Event()
-        self._lost = asyncio.Event()
+        self._ended_some = asyncio.Event()
+        self._idle = asyncio.Event()
+        self._idle.set()
+        self._work = (started(self._follow()), started(self._settle()))
 
-    async def record(self, recording: Recording) -> None:
-        phone = recording.name
-        assert phone not in self._tapped, "every Recording has a name of its own"
+    async def record(self, arriving: ArrivingSound) -> None:
+        recording = None
         try:
-            await self._follow(recording)
+            async for samples in arriving:
+                now = self._now()
+                if recording is None:
+                    recording = self._recordings[arriving.id] = Recording(
+                        arriving.id, arriving.rate, streaming=self._listener.streaming
+                    )
+                recording.arrived(samples, at=now)
+                self._something_to_hear()
         except Exception:
-            log.exception("The Recording of %s failed, so it alone has ended", phone)
-
-    async def _follow(self, recording: Recording) -> None:
-        phone = recording.name
-        self._timeline.tapped(phone, recording.rate, recording.at, at=self._now())
-        try:
-            await self._take_in(recording)
+            log.exception("A Recording failed, so it alone has ended")
         finally:
-            self._timeline.left(phone, self._now())
-            self._handed_in.set()
-
-    async def _take_in(self, recording: Recording) -> None:
-        phone = recording.name
-        self._tapped.append(phone)
-        self._getting_ready.append(phone)
-        if self._hearing is None and not self._stopped:
-            self._hearing = started(self._hear())
-        await self._check_timing(recording)
-        async for arrived in recording:
-            if isinstance(arrived, array):
-                self._timeline.heard(phone, arrived, self._now())
-            else:
-                self._timeline.answered(phone, arrived.number, arrived.at, at=self._now())
-            await self._check_timing(recording)
-
-    async def _check_timing(self, recording: Recording) -> None:
-        self._handed_in.set()
-        if (number := self._timeline.timing_check(recording.name, self._now())) is not None:
-            await recording.check_timing(number)
+            if recording is not None:
+                recording.leave()
+                self._something_to_hear()
 
     def stop(self) -> None:
-        self._stopped = True
-        if self._hearing is not None:
-            self._hearing.cancel()
+        for work in self._work:
+            work.cancel()
 
-    async def lost(self) -> None:
-        await self._lost.wait()
+    async def over(self) -> None:
+        await first_done(*self._work)
 
-    async def heard_everything(self) -> None:
-        if self._hearing is not None:
-            await asyncio.wait([self._hearing])
+    async def heard_everything(self) -> bool:
+        await first_done(self._idle.wait(), *self._work)
+        return self._idle.is_set()
 
     def _now(self) -> float:
         return (self._clock.now() - self._started).total_seconds()
 
-    async def _hear(self) -> None:
-        try:
-            while self._getting_ready or self._heard:
-                await self._handed_in.wait()
-                self._handed_in.clear()
-                await self._hear_ready_beats()
-        except Exception:
-            log.exception("Hearing failed, so the session is lost")
-            self._lost.set()
-            return
-        self._hearing = None
+    def _something_to_hear(self) -> None:
+        self._idle.clear()
+        self._handed_in.set()
 
-    async def _hear_ready_beats(self) -> None:
-        timeline = self._timeline
-        for phone in [phone for phone in self._getting_ready if timeline.placed(phone)]:
-            self._getting_ready.remove(phone)
-            self._heard.append(phone)
-        while any(timeline.reached(phone, self._last_beat_released.next()) for phone in self._heard):
-            beat = self._last_beat_released.next()
-            if any(
-                timeline.keeps_up(phone, self._now()) and not timeline.reached(phone, beat)
-                for phone in self._heard
-                if timeline.next_beat(phone) <= beat
-            ):
-                if self._waiting_since is None:
-                    self._waiting_since = self._now()
-                break
-            self._last_beat_released = beat
-        trip = [run for phone in self._heard for run in self._windows_released(phone)]
-        trip.sort(key=lambda run: (run[0], self._tapped.index(run[1].phone)))
-        heard = await self._hear_trip([window for _, window in trip]) if trip else ()
-        for beat in sorted({beat for beat, _ in trip}):
-            at_beat = tuple(what for (b, _), what in zip(trip, heard, strict=True) if b == beat)
-            self._take(HeardBeat(beat, at_beat))
-        for phone in [
-            phone
-            for phone in self._heard
-            if not timeline.sending(phone) and not timeline.reached(phone, timeline.next_beat(phone))
-        ]:
-            self._heard.remove(phone)
-            self._listener.heard_to_the_end(phone)
-            self._heard_to_the_end(phone)
+    async def _follow(self) -> None:
+        while True:
+            await self._handed_in.wait()
+            self._handed_in.clear()
+            while steps := self._next_steps():
+                await self._hear(steps)
+            self._let_go_of_what_has_ended()
+            self._end_what_nobody_else_still_hears()
+            self._forget_what_every_recording_is_past()
+            self._rest_if_done()
 
-    def _windows_released(self, phone: str) -> list[tuple[Beat, Window]]:
-        timeline, runs = self._timeline, []
-        while (beat := timeline.next_beat(phone)) <= self._last_beat_released and timeline.reached(phone, beat):
-            runs.append((beat, timeline.window(phone)))
-        return runs
+    def _let_go_of_what_has_ended(self) -> None:
+        for recording in [recording for recording in self._recordings.values() if recording.left]:
+            for said in recording.rest():
+                self._end(said)
+            self._listener.forget(recording.id)
+            del self._recordings[recording.id]
+            if recording is self._ear:
+                self._ear = None
 
-    async def _hear_trip(self, windows: Sequence[Window]) -> tuple[Heard, ...]:
+    def _end_what_nobody_else_still_hears(self) -> None:
         now = self._now()
-        waited, self._waiting_since = now - (self._waiting_since or now), None
-        behind = {
-            phone: now - self._timeline.heard_until(phone) for phone in self._heard if self._timeline.sending(phone)
-        }
-        trip = await self._listener.hear(windows)
-        entry = {
-            "beats": sorted({Beat(window.beat).at for window in windows}),
-            "windows": len(windows),
-            "waited": round(waited, 3),
-            "behind": {phone: round(seconds, 3) for phone, seconds in behind.items()},
-            **(dataclasses.asdict(trip.spent) if trip.spent else {}),
-        }
-        log.info("Shared trip %s", json.dumps(entry))
-        return trip.heard
+        heard = [said for recording in self._recordings.values() if recording.keeps_up(now) for said in recording.open]
+        for said in self._that_count.gave_way_to_none_of(heard):
+            self._end(said)
+
+    def _forget_what_every_recording_is_past(self) -> None:
+        since = min((recording.past for recording in self._recordings.values()), default=math.inf)
+        self._that_count.forget_before(since)
+        for recording in self._recordings.values():
+            recording.forget_before(since)
+
+    def _next_steps(self) -> list[DiarizerStep]:
+        steps = (recording.next_step() for recording in self._recordings.values())
+        return [step for step in steps if step is not None]
+
+    async def _hear(self, steps: Sequence[DiarizerStep]) -> None:
+        chances = await self._listener.who_talks(steps)
+        self._choose_the_ear()
+        for step, chance in sorted(
+            zip(steps, chances, strict=True), key=lambda each: self._recordings[each[0].recording] is not self._ear
+        ):
+            for said in self._recordings[step.recording].ended(step, chance):
+                self._end(said)
+        await self._show_live()
+
+    def _choose_the_ear(self) -> None:
+        before, now = self._ear, self._now()
+        self._ear = the_ear(
+            before,
+            {
+                recording: recording.clearness.decibels
+                for recording in self._recordings.values()
+                if recording.keeps_up(now)
+            },
+        )
+        if before is not None and before is not self._ear:
+            for said in before.open:
+                if said not in self._that_count:
+                    self._tell(TurnGone(self._number(said)))
+
+    @property
+    def _open_on_the_ear(self) -> Sequence[Speech]:
+        return () if self._ear is None else self._ear.open
+
+    def _end(self, said: Speech) -> None:
+        turn = self._number(said)
+        if not self._that_count.count(said, still_heard=self._open_on_the_ear):
+            self._tell(TurnGone(turn))
+            return
+        ended = through_the_clearest(turn, said, self._recordings.values())
+        self._to_settle.append(_ToSettle(ended, said.seconds_alone))
+        self._ended_some.set()
+
+    def _number(self, said: Speech) -> int:
+        return self._numbers.setdefault(said.turn, len(self._numbers) + 1)
+
+    async def _show_live(self) -> None:
+        still_open = self._open_on_the_ear
+        shown = [
+            (turn, said)
+            for turn, said in [(self._number(said), said) for said in still_open]
+            if said.seconds >= _SHOWN_AFTER_SECONDS
+            and self._that_count.would_count(said, still_heard=still_open)
+            and self._follows_what_is_shown(turn)
+        ]
+        if not shown:
+            return
+        stretches = [said.recording.stretch(said) for _, said in shown]
+        for (turn, said), heard in zip(shown, await self._listener.live(stretches), strict=True):
+            if heard is not None:
+                self._tell(HeardTurn(turn, said.seconds_alone, heard, settled=False))
+
+    async def _settle(self) -> None:
+        while True:
+            await self._ended_some.wait()
+            self._ended_some.clear()
+            turns = self._to_settle.copy()
+            settled = await self._listener.settled([each.ended for each in turns])
+            for each, heard in zip(turns, settled, strict=True):
+                turn = each.ended.turn
+                self._tell(
+                    TurnGone(turn) if heard is None else HeardTurn(turn, each.seconds_alone, heard, settled=True)
+                )
+            del self._to_settle[: len(turns)]
+            self._rest_if_done()
+
+    def _tell(self, what: HeardTurn | TurnGone) -> None:
+        match what:
+            case HeardTurn(turn):
+                self._shown.add(turn)
+            case TurnGone(turn):
+                self._shown.discard(turn)
+        self._take(what)
+
+    def _follows_what_is_shown(self, turn: int) -> bool:
+        return turn in self._shown or all(
+            each.ended.turn in self._shown or each.ended.turn > turn for each in self._to_settle
+        )
+
+    def _rest_if_done(self) -> None:
+        if not self._to_settle and not self._recordings:
+            self._idle.set()

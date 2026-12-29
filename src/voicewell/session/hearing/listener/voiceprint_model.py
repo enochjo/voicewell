@@ -4,41 +4,39 @@ import torch
 import torchaudio.compliance.kaldi
 from huggingface_hub import hf_hub_download
 
-from voicewell.session.hearing.build import (
-    RATE,
-    VOICEPRINT_BANDS,
-    VOICEPRINT_FRAME_MS,
-    VOICEPRINT_MODEL,
-    VOICEPRINT_MODEL_REVISION,
-    VOICEPRINT_SCALE,
-    VOICEPRINT_SHIFT_MS,
-    VOICEPRINT_SPREAD_GUARD,
-    VOICEPRINT_WINDOW,
-)
+from voicewell.session.hearing.listener import RATE
+
+_MODEL = "Wespeaker/wespeaker-voxceleb-resnet34-LM"
+_MODEL_REVISION = "f0c48c298fd835726c27956a5d617bad7115627e"
+_BANDS = 80
+_FRAME_MS = 25
+_SHIFT_MS = 10
+_WINDOW = "hamming"
+_SCALE = 32768
+_SPREAD_GUARD = 1e-7
 
 
 class VoiceprintModel:
-    def __init__(self, device: torch.device, precision: torch.dtype) -> None:
-        self._precision = precision
+    def __init__(self, device: torch.device) -> None:
         weights = torch.load(
-            hf_hub_download(VOICEPRINT_MODEL, "avg_model", revision=VOICEPRINT_MODEL_REVISION),
+            hf_hub_download(_MODEL, "avg_model", revision=_MODEL_REVISION),
             map_location="cpu",
             weights_only=True,
         )
         del weights["projection.weight"]
         self._network = _ResNet34()
         self._network.load_state_dict(weights)
-        self._network.to(device, precision).eval()
+        self._network.to(device).eval()
 
     def __call__(self, speech: torch.Tensor) -> torch.Tensor:
         banks = torchaudio.compliance.kaldi.fbank(
-            (speech[None] * VOICEPRINT_SCALE).to(self._precision),
-            num_mel_bins=VOICEPRINT_BANDS,
-            frame_length=VOICEPRINT_FRAME_MS,
-            frame_shift=VOICEPRINT_SHIFT_MS,
+            speech[None] * _SCALE,
+            num_mel_bins=_BANDS,
+            frame_length=_FRAME_MS,
+            frame_shift=_SHIFT_MS,
             dither=0.0,
             sample_frequency=RATE,
-            window_type=VOICEPRINT_WINDOW,
+            window_type=_WINDOW,
             use_energy=False,
         )
         return self._network.forward((banks - banks.mean(dim=0))[None])[0]
@@ -56,7 +54,7 @@ class _ResNet34(torch.nn.Module):
                 layer.append(_Block(channels_in, width=width, stride=2 if number > 1 and block == 0 else 1))
                 channels_in = width
             setattr(self, f"layer{number}", torch.nn.Sequential(*layer))
-        self.seg_1 = torch.nn.Linear(2 * (VOICEPRINT_BANDS // 8) * 256, 256)
+        self.seg_1 = torch.nn.Linear(2 * (_BANDS // 8) * 256, 256)
 
     @override
     def forward(self, banks: torch.Tensor) -> torch.Tensor:
@@ -64,7 +62,7 @@ class _ResNet34(torch.nn.Module):
         for number in range(1, 5):
             heard = getattr(self, f"layer{number}")(heard)
         mean = heard.mean(dim=-1).flatten(start_dim=1)
-        spread = torch.sqrt(torch.var(heard, dim=-1) + VOICEPRINT_SPREAD_GUARD).flatten(start_dim=1)
+        spread = torch.sqrt(torch.var(heard, dim=-1) + _SPREAD_GUARD).flatten(start_dim=1)
         voiceprint: torch.Tensor = self.seg_1(torch.cat((mean, spread), dim=1))
         return voiceprint
 

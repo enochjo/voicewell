@@ -57,7 +57,7 @@ async def _play(iphone: IPhone, whole: str) -> str:
     return "\n".join(
         [
             *(str(SESSION_PICTURES / f"{name}.png") for name in session.screens),
-            f"The other Phone read {', '.join(other.bubbles)}, and {'saw' if other.ended else 'never saw'} it end.",
+            f"The other Phone read {', '.join(other.captions)}, and {'saw' if other.screen.ended else 'never saw'} it end.",
             f"{session.gpus_kept} of the {session.gpus_rented} GPUs rented are still rented.",
         ]
     )

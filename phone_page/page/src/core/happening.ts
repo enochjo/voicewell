@@ -51,7 +51,6 @@ export type JoiningHappening =
 
 export type MicHappening =
   | { readonly kind: "recorder_started"; readonly rate: number; readonly at: number }
-  | { readonly kind: "recorder_message_arrived"; readonly text: string; readonly at: number }
   | { readonly kind: "recorder_failed"; readonly why: "not_allowed" | "failed" }
   | { readonly kind: "recorder_stopped" }
   | { readonly kind: "mic_heard"; readonly samples: Float32Array }

@@ -5,30 +5,37 @@ from datetime import datetime, timedelta
 from decimal import Decimal
 
 from voicewell.gpus.code import packed_code
-from voicewell.gpus.runpod import Card, GpuState, Refused, RentedGpu, RunPod, RunPodFailed, filled_in_by_runpod
+from voicewell.gpus.runpod import (
+    Card,
+    GpuState,
+    HeldByRunPod,
+    Refused,
+    RentedGpu,
+    RunPod,
+    RunPodFailed,
+)
 from voicewell.shared.clock import Clock
 
 __all__ = [
     "ENDS_ITSELF_AFTER",
     "LEFT_OUT_FOR",
-    "LONGEST_RUN",
     "SESSIONS",
     "Card",
     "GpuJob",
     "GpuState",
     "Gpus",
+    "HeldByRunPod",
     "NoGpu",
     "RentedGpu",
     "RunPodFailed",
-    "filled_in_by_runpod",
     "packed_code",
 ]
 
 log = logging.getLogger(__name__)
 
 SESSIONS = "voicewell-session-"
-LONGEST_RUN = timedelta(hours=2)
-ENDS_ITSELF_AFTER = LONGEST_RUN - timedelta(minutes=5)
+_LONGEST_RUN = timedelta(hours=2)
+ENDS_ITSELF_AFTER = _LONGEST_RUN - timedelta(minutes=5)
 LEFT_OUT_FOR = timedelta(minutes=2)
 
 _PRICE_LIMIT = Decimal("1.00")
@@ -66,19 +73,21 @@ class Gpus:
             for card in cards
             if card.dollars_per_hour <= _PRICE_LIMIT and card.memory_gb >= _MEMORY_GB and card.maker == _MAKER
         ]
+        refused: str | None = None
         for card in sorted(allowed, key=lambda card: card.dollars_per_hour):
             if (why := why_not(card)) is not None:
-                return NoGpu(why)
+                refused = refused or why
+                continue
             rental = await self._rental_on(card, job)
             if rental is not None:
                 return rental
-        return NoGpu("No GPU is free right now.")
+        return NoGpu(refused or "No GPU is free right now.")
 
     async def _rental_on(self, card: Card, job: GpuJob) -> RentedGpu | NoGpu | None:
         now = self._clock.now()
         try:
             gpu = await self._runpod.rent(
-                job.name, card, start_script=job.start_script, settings=job.settings, stop_at=now + LONGEST_RUN
+                job.name, card, start_script=job.start_script, settings=job.settings, stop_at=now + _LONGEST_RUN
             )
         except Refused:
             log.exception("RunPod refused to rent a GPU for %s", job.name)

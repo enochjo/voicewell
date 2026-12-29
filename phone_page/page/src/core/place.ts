@@ -84,7 +84,7 @@ export interface ConversationPart {
   readonly caughtUp: boolean;
   readonly sourceLanguages: readonly string[];
   readonly corrections: number;
-  readonly justCorrected: ReadonlyMap<number, JustCorrected>;
+  readonly justCorrected: ReadonlyMap<number, number>;
 }
 
 export interface Note {
@@ -98,15 +98,6 @@ export interface Naming {
   readonly said: string;
   readonly remember: boolean;
 }
-
-interface JustCorrected {
-  readonly correction: number;
-  readonly change: BubbleChange;
-}
-
-export type BubbleChange =
-  | { readonly kind: "voice" }
-  | { readonly kind: "words"; readonly words: ReadonlyMap<number, string> };
 
 export type MenuRow = "language" | "mic" | "invite" | "credits" | "end" | "member";
 

@@ -9,7 +9,7 @@ from checkout import ROOT
 
 from voicewell.front_desk.faked import FakedVoicewell
 from voicewell.front_desk.main import assembled
-from voicewell.shared.clock.stepped import SteppedClock
+from voicewell.shared.clock.fake import SteppedClock
 
 _LIST = ROOT / "scripts/checks/saved_tables.sql"
 _LIVE_NAME = "front_desk.sqlite3"

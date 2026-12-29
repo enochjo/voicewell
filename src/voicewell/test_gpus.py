@@ -1,4 +1,6 @@
 import asyncio
+import os
+import sys
 from datetime import timedelta
 
 import pytest
@@ -6,7 +8,7 @@ import pytest
 from voicewell.gpus import SESSIONS
 from voicewell.gpus.command import gpus_command
 from voicewell.gpus.runpod.fake import A_CARD, FakeRunPod
-from voicewell.shared.clock.stepped import SteppedClock
+from voicewell.shared.clock.fake import SteppedClock
 
 
 def test_scripts_gpus_ends_any_gpu_but_a_live_sessions() -> None:
@@ -34,3 +36,22 @@ def test_scripts_gpus_ends_any_gpu_but_a_live_sessions() -> None:
     run("end", "voicewell-benchmark-1")
     run("end", "no-such-gpu")
     assert [gpu.name for gpu in runpod.still_rented] == [f"{SESSIONS}1"]
+
+
+async def _asked_of_the_proxy_by_scripts_gpus() -> str:
+    asked = asyncio.Queue[str]()
+
+    async def refuses(reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
+        asked.put_nowait((await reader.readline()).decode())
+        writer.close()
+
+    async with await asyncio.start_server(refuses, "127.0.0.1", 0) as proxy:
+        settings = {**os.environ, "HTTPS_PROXY": f"http://127.0.0.1:{proxy.sockets[0].getsockname()[1]}"}
+        program = "from voicewell.gpus.command import main; main()"
+        running = await asyncio.create_subprocess_exec(sys.executable, "-c", program, "list", env=settings)
+        assert await running.wait() == 1
+    return asked.get_nowait()
+
+
+def test_scripts_gpus_asks_runpod_through_the_clouds_proxy_which_adds_the_key() -> None:
+    assert asyncio.run(_asked_of_the_proxy_by_scripts_gpus()).startswith("CONNECT api.runpod.io:443 ")
