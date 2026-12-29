@@ -35,7 +35,6 @@
         "/-size$/",
         "/^(scale|rotate|translate|zoom|perspective)$/",
         "/^(mask|clip-path|offset|columns)/",
-        "/^--/",
         "flex-basis",
         "/^(filter|backdrop-filter|text-shadow|text-indent)$/"
       ],
@@ -93,7 +92,8 @@
       {
         "flex": ["none", "1", "1 0 auto", "1 1 auto", "/^0 1 calc\\(var\\(/"],
         "/^grid-(template|auto)-(columns|rows)$/": ["1fr 1fr", "/^(repeat\\(auto-fit, )?(minmax\\()?var\\(--/"],
-        "/^transform-origin$/": ["left", "right", "/^(calc\\()?var\\(--/"]
+        "/^transform-origin$/": ["left", "right", "/^(calc\\()?var\\(--/"],
+        "/^--/": ["/var\\(--/"]
       },
       {
         "message": "A raw size: use a token from phone_page/page/src/look/tokens.css"
