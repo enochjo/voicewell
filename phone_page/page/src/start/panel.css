@@ -2,9 +2,14 @@
 
 .panel {
   flex: 1;
-  container-type: size;
+  position: relative;
   min-height: var(--panel-least);
-  overflow: hidden;
+}
+.panel-room {
+  position: absolute;
+  inset: 0;
+  container-type: size;
+  overflow: clip;
   border-top-left-radius: var(--panel-r);
   border-top-right-radius: var(--panel-r);
 }
@@ -12,7 +17,7 @@
   display: flex;
   flex-direction: column;
   max-height: var(--panel-room);
-  overflow: hidden;
+  overflow: clip;
   border-radius: var(--panel-r);
   background: var(--panel);
 }

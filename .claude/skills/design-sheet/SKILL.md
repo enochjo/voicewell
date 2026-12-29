@@ -21,7 +21,7 @@ A design sheet is one picture: today's Screen, marked, beside up to three ideas 
 
 ```json
 {
-  "picture": "host-in-session.png",
+  "picture": "webkit/in-session.png",
   "lines": [
     { "edges": ["surface-3.left", "surface-5.left"], "says": "where the widest Bubbles start" }
   ],

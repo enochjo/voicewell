@@ -22,11 +22,13 @@ _BACKGROUND, _INK, _OUTLINE, _ORANGE = "#ffffff", "#111111", "#c4c6cc", "#f58a00
 _LINE_COLOURS: Mapping[str, str] = {"A": "#d6006e", "B": "#0068e0", "C": "#00824a", "D": "#7a35c9", "E": "#a83a00"}
 
 
-def _font(size: int, *, face: int) -> ImageFont.FreeTypeFont:
-    return ImageFont.truetype("/System/Library/Fonts/AppleSDGothicNeo.ttc", size, index=face)
+def _font(size: int) -> ImageFont.FreeTypeFont:
+    font = ImageFont.load_default(size)
+    assert isinstance(font, ImageFont.FreeTypeFont)
+    return font
 
 
-_HEADING, _WORDS, _LETTER, _BADGE = _font(104, face=6), _font(68, face=2), _font(60, face=6), _font(52, face=6)
+_HEADING, _WORDS, _LETTER, _BADGE = _font(104), _font(68), _font(60), _font(52)
 
 
 class _Line(TypedDict):

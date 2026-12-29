@@ -1,7 +1,7 @@
 ## Testing
 
 - Test only what your change needs, with `scripts/test <name>…`.
-- See the Phone page with `scripts/picture "<moment>"`.
+- See the Phone page with `scripts/picture "<moment>"`, and with `--on chromium` as Android shows it.
 
 ## Pull requests
 

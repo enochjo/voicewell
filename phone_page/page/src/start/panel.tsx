@@ -30,16 +30,18 @@ export function Panel<Name extends string>({
   );
   return (
     <div className="panel">
-      <div className="panel-surface" ref={surface}>
-        <div className="panel-held" ref={held}>
-          {Object.entries<ReactNode>(holds).map(([name, leaf]) => {
-            const swap = name === open ? TAKES_OVER : GIVES_WAY;
-            return (
-              <Leaf key={name} open={name === open} fades={swaps ? swap : folds}>
-                {leaf}
-              </Leaf>
-            );
-          })}
+      <div className="panel-room">
+        <div className="panel-surface" ref={surface}>
+          <div className="panel-held" ref={held}>
+            {Object.entries<ReactNode>(holds).map(([name, leaf]) => {
+              const swap = name === open ? TAKES_OVER : GIVES_WAY;
+              return (
+                <Leaf key={name} open={name === open} fades={swaps ? swap : folds}>
+                  {leaf}
+                </Leaf>
+              );
+            })}
+          </div>
         </div>
       </div>
     </div>

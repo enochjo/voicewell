@@ -68,10 +68,10 @@ def _tested_elsewhere(graph: grimp.ImportGraph, interfaces: AbstractSet[str]) ->
 def _shared_with_nobody(graph: grimp.ImportGraph, outside: Mapping[PurePath, str]) -> Iterator[str]:
     for module in sorted(graph.find_children(_SHARED)):
         whole = {module, *graph.find_descendants(module)}
-        importers = {user for part in whole for user in graph.find_modules_that_directly_import(part)}
+        importers = {user for part in whole for user in graph.find_modules_that_directly_import(part)} - whole
         folders = {user.split(".")[1] for user in importers}
         folders |= {path.parts[0] for path, body in outside.items() if re.search(rf"\b{re.escape(module)}\b", body)}
-        users = sorted(folder for folder in folders if folder != "shared" and not folder.startswith("test_"))
+        users = sorted(folder for folder in folders if not folder.startswith("test_"))
         if len(users) <= 1:
             only = "".join(users) or "no program"
             yield f"{_place(module)}:1: folders: Only {only} uses this. Move it into the one folder that does"

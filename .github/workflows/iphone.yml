@@ -1,0 +1,50 @@
+name: iPhone pictures
+
+run-name: iPhone pictures of ${{ inputs.moment }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      moment:
+        description: What to picture
+        type: choice
+        default: all
+        options:
+          - all
+          - Start
+          - Session ready
+          - You're invited
+          - In session
+          - Long session
+          - Credits low
+          - All rooms busy
+          - Start failed
+          - More Groups than fit
+          - Voices
+          - A whole session as its Host
+          - A whole session as a Guest
+
+permissions:
+  contents: read
+
+jobs:
+  pictures:
+    runs-on: macos-26
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/install
+
+      - name: Picture the simulated iPhone
+        env:
+          MOMENT: ${{ inputs.moment }}
+        run: time scripts/picture "$MOMENT" --on iphone
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: iphone-pictures
+          path: phone_page/pictures

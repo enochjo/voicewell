@@ -12,10 +12,13 @@ permissions:
   contents: read
 
 jobs:
-  tests:
+  changed:
     if: ${{ !github.event.pull_request.draft }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 5
+    outputs:
+      what: ${{ steps.changed.outputs.what }}
+      playwright: ${{ steps.playwright.outputs.version }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -29,12 +32,65 @@ jobs:
           [[ "$what" != documents ]] || echo "Only documents changed: skipping the tests."
           echo "what=$what" >> "$GITHUB_OUTPUT"
 
-      - uses: ./.github/actions/install
-        if: &checking steps.changed.outputs.what != 'documents'
+      - name: Find which Playwright the Tests use
+        id: playwright
+        run: |
+          version=$(grep -oP '"playwright==\K[^"]+' pyproject.toml)
+          echo "version=$version" >> "$GITHUB_OUTPUT"
 
-      - name: Run the Tests
-        if: *checking
+  programs:
+    needs: changed
+    if: ${{ needs.changed.outputs.what != 'documents' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/install
+
+      - name: Run the Tests but the Held phone's
         run: time uv run --locked python scripts/running_tests/check_runs.py all
+
+  phones:
+    needs: changed
+    if: ${{ needs.changed.outputs.what != 'documents' }}
+    runs-on: ubuntu-24.04
+    container: mcr.microsoft.com/playwright:v${{ needs.changed.outputs.playwright }}-noble
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/install
+
+      - name: Run the Held phone's Tests in Android's and Safari's browser engines
+        shell: bash
+        run: |
+          git config --global --add safe.directory "$PWD"
+          time uv run --locked python scripts/running_tests/check_runs.py tests src/voicewell/test_faked_voicewell.py
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: ${{ !cancelled() }}
+        with:
+          name: pictures
+          path: phone_page/pictures
+
+  tests:
+    needs: [changed, programs, phones]
+    if: ${{ always() && !github.event.pull_request.draft }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Pass only if nothing failed or was cut short
+        env:
+          ENDED: ${{ join(needs.*.result, ' ') }}
+          WHAT: ${{ needs.changed.outputs.what }}
+        run: |
+          echo "They ended: $ENDED"
+          [[ "$ENDED" == "success success success" ]] || [[ "$WHAT $ENDED" == "documents success skipped skipped" ]]
 
   rules:
     runs-on: ubuntu-24.04
