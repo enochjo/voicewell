@@ -83,8 +83,7 @@ class Moment:
     asked: Sequence[Asked]
     phones: Mapping[str, PlayedPhone]
     is_over: bool
-    all_saved: bool
-    names_kept: Sequence[str]
+    names_kept: Sequence[str] | None
 
 
 class Play:
@@ -111,8 +110,7 @@ class Play:
             tuple(self._asks.held),
             self._phones,
             self._conversation.is_over,
-            self._conversation.all_saved,
-            [voice.name for voice in self._asks.kept.values()],
+            [voice.name for voice in self._asks.kept.values()] if self._conversation.all_saved else None,
         )
 
     def all_goes_well(self) -> Iterator[Event]:

@@ -1,5 +1,6 @@
 import asyncio
 import logging
+import uuid
 from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass
 from datetime import datetime, timedelta
@@ -21,7 +22,7 @@ from voicewell.shared.desk_link import (
     EnrolledVoice,
     FrontDesk,
     SessionOrder,
-    VoiceForgotten,
+    VoiceAnswer,
     VoiceId,
     keep_calling_in,
 )
@@ -151,11 +152,14 @@ class _Asked:
         answered = in_time(then, if_late=if_late, after=partial(self._after, self.captioning))
         self.captioning.start(self._answered(lambda: self._outside.writer.translated(request), answered))
 
-    def keep_voice(self, voice: EnrolledVoice, then: Callable[[EnrolledVoice | VoiceForgotten | None], None]) -> None:
+    def keep_voice(self, voice: EnrolledVoice, then: Callable[[VoiceAnswer | None], None]) -> None:
         self._lasting.start(self._answered(lambda: self._outside.front_desk.keep_voice(voice), then))
 
-    def forget_voice(self, voice_id: VoiceId, then: Callable[[EnrolledVoice | VoiceForgotten | None], None]) -> None:
+    def forget_voice(self, voice_id: VoiceId, then: Callable[[VoiceAnswer | None], None]) -> None:
         self._lasting.start(self._answered(lambda: self._outside.front_desk.forget_voice(voice_id), then))
+
+    def new_voice_id(self) -> VoiceId:
+        return VoiceId(uuid.uuid4().hex)
 
     def after(self, seconds: float, then: Callable[[], None]) -> Callable[[], object]:
         return self._after(self._lasting, seconds, then)

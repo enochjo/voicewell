@@ -3,6 +3,7 @@ import math
 import zlib
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, replace
+from typing import Literal
 
 import numpy as np
 import numpy.typing as npt
@@ -45,8 +46,7 @@ class Said:
     sounds_like: str | None = None
     unlike_themselves: float = 0.0
     unlike_everyone: bool = False
-    diarizer_is_torn: bool = False
-    diarizer_is_torn_at: float | None = None
+    diarizer_is_torn_at: float | Literal["throughout"] | None = None
 
     @property
     def end(self) -> float:
@@ -154,12 +154,12 @@ class FakeListener:
         speakers = list(dict.fromkeys(said.speaker for said in lines))
         for said in lines:
             talking, speaker = (frames >= said.at) & (frames < said.end), speakers.index(said.speaker)
-            if said.diarizer_is_torn:
+            if said.diarizer_is_torn_at == "throughout":
                 for perhaps in (speaker, speaker + 1):
                     chances[talking, perhaps % _REAL_SPEAKERS] = _TORN_BETWEEN_TWO
             else:
                 chances[talking, speaker % _REAL_SPEAKERS] = 1.0
-            if said.diarizer_is_torn_at is not None:
+            if isinstance(said.diarizer_is_torn_at, float):
                 torn = (frames - said.diarizer_is_torn_at >= 0) & (frames - said.diarizer_is_torn_at < _TORN_SECONDS)
                 chances[torn, speaker % _REAL_SPEAKERS] = 0.42
                 chances[torn, (speaker + 1) % _REAL_SPEAKERS] = 0.46

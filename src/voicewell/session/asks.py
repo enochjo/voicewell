@@ -3,7 +3,7 @@ from typing import Protocol
 
 from voicewell.session.listener import Heard, HeardAs
 from voicewell.session.writer import ToRead, ToTranslate
-from voicewell.shared.desk_link import EnrolledVoice, VoiceForgotten, VoiceId
+from voicewell.shared.desk_link import EnrolledVoice, VoiceAnswer, VoiceId
 
 __all__ = ["Asks", "ItsSession", "in_time"]
 
@@ -23,13 +23,11 @@ class Asks(Protocol):
         self, request: ToTranslate, then: Callable[[str | None], None], *, if_late: Callable[[], None]
     ) -> None: ...
 
-    def keep_voice(
-        self, voice: EnrolledVoice, then: Callable[[EnrolledVoice | VoiceForgotten | None], None]
-    ) -> None: ...
+    def keep_voice(self, voice: EnrolledVoice, then: Callable[[VoiceAnswer | None], None]) -> None: ...
 
-    def forget_voice(
-        self, voice_id: VoiceId, then: Callable[[EnrolledVoice | VoiceForgotten | None], None]
-    ) -> None: ...
+    def forget_voice(self, voice_id: VoiceId, then: Callable[[VoiceAnswer | None], None]) -> None: ...
+
+    def new_voice_id(self) -> VoiceId: ...
 
     def after(self, seconds: float, then: Callable[[], None]) -> Callable[[], object]: ...
 

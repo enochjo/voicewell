@@ -19,22 +19,26 @@ def _shape(thing: object, met: MutableMapping[int, int]) -> object:
 
 
 def _held_by(thing: object) -> list[object]:
-    held: list[object]
+    if isinstance(thing, dict):
+        return [each for pair in thing.items() for each in pair]
+    if isinstance(thing, list | tuple):
+        return [*thing]
+    if isinstance(thing, set | frozenset):
+        return sorted(thing, key=repr)
+    if isinstance(thing, partial | types.MethodType | types.FunctionType):
+        return _held_by_a_function(thing)
+    return (
+        [thing.round(6).tobytes()]
+        if isinstance(thing, np.ndarray)
+        else [type(thing).__name__, getattr(thing, "__dict__", None)]
+    )
+
+
+def _held_by_a_function(thing: partial[object] | types.MethodType | types.FunctionType) -> list[object]:
     match thing:
-        case dict():
-            held = [each for pair in thing.items() for each in pair]
-        case list() | tuple():
-            held = [*thing]
-        case set() | frozenset():
-            held = sorted(thing, key=repr)
-        case np.ndarray():
-            held = [thing.round(6).tobytes()]
         case partial():
-            held = [thing.func, thing.args, thing.keywords]
+            return [thing.func, thing.args, thing.keywords]
         case types.MethodType():
-            held = [thing.__name__, thing.__self__]
+            return [thing.__name__, thing.__self__]
         case types.FunctionType():
-            held = [thing.__qualname__, [cell.cell_contents for cell in thing.__closure__ or ()]]
-        case _:
-            held = [type(thing).__name__, getattr(thing, "__dict__", None)]
-    return held
+            return [thing.__qualname__, [cell.cell_contents for cell in thing.__closure__ or ()]]
