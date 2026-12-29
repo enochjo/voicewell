@@ -191,7 +191,8 @@ type EndShown = { readonly kind: "on_its_way" } | { readonly kind: "ended"; read
 interface VoiceShown {
   readonly name: string;
   readonly nameIt: string;
-  readonly named: { readonly letter: string; readonly colour: number } | null;
+  readonly letter: string;
+  readonly colour: number | null;
   readonly corrected: boolean;
 }
 
@@ -263,7 +264,8 @@ function voiceShown(named: MadeName | null, voice: VoiceNumber, corrected: boole
   return {
     name,
     nameIt: `Name ${name}`,
-    named: letter === null ? null : { letter, colour: ((voice - 1) % SPEAKER_COLOURS) + 1 },
+    letter: letter ?? "?",
+    colour: letter === null ? null : ((voice - 1) % SPEAKER_COLOURS) + 1,
     corrected,
   };
 }

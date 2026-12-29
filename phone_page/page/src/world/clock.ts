@@ -1,8 +1,9 @@
 import { MS_PER_SECOND } from "../look/token_values";
+import type { TimeWritten } from "../wire/front_desk_asks";
 
 export const clock = {
   now: (): number => performance.now() / MS_PER_SECOND,
-  momentWritten: (written: string): number => Date.parse(written),
+  momentWritten: (written: TimeWritten): number => Date.parse(written),
   after(seconds: number, then: () => void): () => void {
     const waiting = setTimeout(then, seconds * MS_PER_SECOND);
     return () => clearTimeout(waiting);

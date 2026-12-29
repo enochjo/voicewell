@@ -28,8 +28,8 @@ export function Session() {
   const ended = underWay === null;
   const session = useRef<HTMLElement>(null);
   const dimming = useDimming(covered);
-  const [card, cardGone] = useKeptUntilGone(naming, drawAgain);
-  const [menuOver, menuGone] = useKeptUntilGone(menuOut || null, drawAgain);
+  const { kept: card, gone: cardGone } = useKeptUntilGone(naming, drawAgain);
+  const { kept: menuOver, gone: menuGone } = useKeptUntilGone(menuOut || null, drawAgain);
   const under = card !== null || menuOver !== null;
   const endingComes = useComingUnless(ended);
   const toTheEnd = useFollowing(followingOf, session, { conversing: conversation !== null, held: under });

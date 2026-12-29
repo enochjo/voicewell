@@ -60,13 +60,9 @@ function afterAsked(asked: MembershipAt<"asking">, answer: AnswerTo<"become_a_me
   }
 }
 
-const OFFER =
-  "Become a Member to host this Group's sessions too. You don't need to be one for the Group to remember your voice.";
-
 type MembershipButton = GoogleButtonShown | { readonly kind: "become_a_member"; readonly ready: boolean };
 
 export interface MembershipShown {
-  readonly offer: string;
   readonly note: string | null;
   readonly button: MembershipButton | null;
 }
@@ -81,7 +77,7 @@ export function membershipShown(page: PageHeld): MembershipShown | null {
     case "refused":
     case "unreached":
     case "member":
-      return { offer: OFFER, note: noteOn(membership), button: buttonFor(membership, pageIn(page).signIn) };
+      return { note: noteOn(membership), button: buttonFor(membership, pageIn(page).signIn) };
   }
 }
 

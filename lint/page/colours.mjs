@@ -9,7 +9,14 @@ const OF_WORDS = /^--(?:ink|dim|on-[a-z]+|speaker-\d+|[\w-]+-text)$/;
 const SAME_HUE = 15;
 const STRONG = 0.1;
 const MARKS = { "--mic-on": "--tab" };
-const MEANINGS = ["corrected", "danger", "mic", "switch"];
+const HUES = {
+  accent: "--accent",
+  corrected: "--corrected",
+  danger: "--danger",
+  mic: "--mic-on",
+  switch: "--switch-on",
+};
+const MEANINGS = Object.keys(HUES).filter((each) => each !== "accent");
 const SAYS_A_VALUE =
   /-(?:zero|one|two|three|four|five|six|seven|eight|nine|ten|twelve|sixteen|twenty|hundred|thousand|half|double|px|r?em|percent|ms|black|blue|brown|gr[ae]y|green|orange|pink|purple|red|white|yellow|light|dark|thin|thick|bold|\d+[a-z]*)(?=-|$)/;
 const NAMED_BY_NUMBER = /^--speaker-\d+(?:-fill)?$/;
@@ -177,14 +184,16 @@ function hueOf(colour) {
   return { hue: (Math.atan2(along, across) * 180) / Math.PI, strong: Math.hypot(across, along) };
 }
 
-function* looksLikeDanger({ prop, value, at }, { colours }) {
-  const [colour, danger] = [colours.of(prop), colours.of("--danger")];
-  if (colour === null || danger === null || prop.startsWith("--danger") || value.startsWith("var(")) {
+function* meansNothing({ prop, value, at }, { colours }) {
+  const colour = colours.of(prop);
+  const [meaning] = Object.keys(HUES).filter((each) => prop.startsWith(`--${each}`));
+  if (colour === null || value.startsWith("var(") || prop.startsWith("--speaker-")) {
     return;
   }
   const { hue, strong } = hueOf(colour);
-  if (strong > STRONG && Math.abs(hue - hueOf(danger).hue) < SAME_HUE) {
-    yield `${at}: tokens.borrowed: ${prop} is a red, and red means danger alone. Give it a colour with no meaning, such as --ink or --dim, or call it danger if it is`;
+  const meant = meaning === undefined ? null : colours.of(HUES[meaning]);
+  if (strong > STRONG && (meant === null || Math.abs(hue - hueOf(meant).hue) > SAME_HUE)) {
+    yield `${at}: tokens.borrowed: ${prop} is a colour of its own, and only ${Object.keys(HUES).join(", ")} and each speaker have one, which means one thing. Give it --ink or --dim, or begin its name with what it means and keep that hue`;
   }
 }
 
@@ -199,10 +208,12 @@ function* wornForAnother(sheet) {
   }
 }
 
+const isSetWhenTight = ({ node }) => node.parent.selector === ":root.tight";
+
 const isAlwaysSet = ({ parent }) =>
   parent.type === "rule" && parent.selector === ":root" && parent.parent.type === "root";
 
-export function* wrongTokens(sheets) {
+export function tokensIn(sheets) {
   const sheet = sheets.filter(({ path }) => DECLARE_TOKENS.has(path));
   const all = sheet.flatMap(({ path, root }) =>
     declarationsIn(root)
@@ -210,13 +221,24 @@ export function* wrongTokens(sheets) {
       .map((each) => ({ prop: each.prop, value: each.value, node: each, at: `${path}:${each.source.start.line}` })),
   );
   const always = all.filter(({ node }) => isAlwaysSet(node));
-  const declared = new Map(always.map(({ prop, value }) => [prop, value]));
-  const told = { declared, colours: new Colours(declared) };
+  const tight = new Map(all.filter(isSetWhenTight).map((each) => [each.prop, each]));
+  return { all, stands: [always, always.map((each) => tight.get(each.prop) ?? each)] };
+}
+
+export function* wrongTokens(sheets) {
+  const { all, stands } = tokensIn(sheets);
+  yield* stands.flatMap((tokens) => [...wrongColours(tokens)]);
+  yield* sheets.flatMap((each) => [...wornForAnother(each)]);
+  const declared = new Set(stands[0].map(({ prop }) => prop));
   for (const { prop, at } of all.filter((each) => !declared.has(each.prop))) {
     yield `${at}: tokens.at-times: ${prop} is set only for one way the page stands, and means nothing otherwise. Give it its usual value under :root of ${TOKENS} too`;
   }
-  const named = always.filter(({ at }) => at.startsWith(TOKENS));
-  yield* named.flatMap((each) => [...tooPale(each, told), ...misnamed(each), ...looksLikeDanger(each, told)]);
-  yield* tooClose(always, told);
-  yield* sheets.flatMap((each) => [...wornForAnother(each)]);
+}
+
+function* wrongColours(tokens) {
+  const declared = new Map(tokens.map(({ prop, value }) => [prop, value]));
+  const told = { declared, colours: new Colours(declared) };
+  const named = tokens.filter(({ at }) => at.startsWith(TOKENS));
+  yield* named.flatMap((each) => [...tooPale(each, told), ...misnamed(each), ...meansNothing(each, told)]);
+  yield* tooClose(tokens, told);
 }

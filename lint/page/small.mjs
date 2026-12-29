@@ -3,6 +3,7 @@ import {
   isArrayLiteralExpression,
   isCallExpression,
   isHeritageClause,
+  isIdentifier,
   isInterfaceDeclaration,
   isLiteralTypeNode,
   isParameterDeclaration,
@@ -10,6 +11,7 @@ import {
   isRegularExpressionLiteral,
   isTypeReferenceNode,
   isUnionTypeNode,
+  isVariableDeclaration,
 } from "typescript/unstable/ast/is";
 import { around, bare, isAtTheTop, isFunction, isMember, isWords, memberOf } from "./reading.mjs";
 
@@ -55,7 +57,14 @@ const isAChoice = (node) =>
 const isAList = (node) =>
   isArrayLiteralExpression(node) && isAtTheTop(node) && node.elements.length > 2 && node.elements.every(isWords);
 
+const isACapital = ({ name }) => isIdentifier(name) && /^[A-Z][A-Z\d_]*$/.test(name.text);
+
+const isPlain = (node) => node !== undefined && (isWords(node) || node.kind === SyntaxKind.NumericLiteral);
+
 const wordsWritten = (node) => {
+  if (isVariableDeclaration(node) && isAtTheTop(node) && isACapital(node) && isPlain(node.initializer)) {
+    return `${node.name.text} ${node.initializer.text}`;
+  }
   if (isAList(node)) {
     return node.elements
       .map(({ text }) => text)
@@ -91,7 +100,7 @@ export const small = [
   },
   {
     id: "words.written-twice",
-    says: "These same words are listed elsewhere, so one added there is missed here. If this is a copy of a part, draw that part. If not, give the words one name, and use it in both",
+    says: "This is written elsewhere too, by the same name or in the same words, so a change there is missed here. If this is a copy of a part, draw that part. If not, export the one there is, and use it in both",
     notes: (node, page) => {
       const words = wordsWritten(node);
       if (words !== null && !written(page).has(words)) {

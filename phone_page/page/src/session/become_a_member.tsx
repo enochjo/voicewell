@@ -6,14 +6,17 @@ import { usePage } from "../world/page_given";
 
 export const BECOME_A_MEMBER = "Become a Member";
 
+const OFFER =
+  "Become a Member to host this Group's sessions too. You don't need to be one for the Group to remember your voice.";
+
 export function BecomeAMember({ page }: { readonly page: PageHeld }) {
   const shown = membershipShown(page);
   if (shown === null) {
     return null;
   }
-  const { offer, note, button } = shown;
+  const { note, button } = shown;
   return (
-    <RowSays line={offer} note={note}>
+    <RowSays line={OFFER} note={note}>
       {button === null ? null : <Button button={button} />}
     </RowSays>
   );

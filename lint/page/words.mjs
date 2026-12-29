@@ -1,9 +1,13 @@
 import { SyntaxKind } from "typescript/unstable/ast";
 import { isJsxAttribute, isJsxElement, isJsxText, isTemplateExpression } from "typescript/unstable/ast/is";
-import { isChanged, isEqualTo, isInAType, isWords } from "./reading.mjs";
+import { excepted } from "./excepted.mjs";
+import { isChanged, isEqualTo, isInAType, isMember, isWords, memberOf, namedAround } from "./reading.mjs";
 import { CALMLY, countOf, HOLE, isUncalm, neverSaid, sentencesIn } from "./said.mjs";
 
 const READ_ALOUD = /^(?:alt|aria-(?:label|description|placeholder|roledescription)|placeholder|title)$/;
+const RAISED = excepted("RAISED of lint/page/words.mjs", {
+  "core/conversation.ts firstLetter": "a Voice's circle holds one letter, which is written as names begin",
+});
 const LONGEST_LABEL = 4;
 const BUTTONS = /^(?:[A-Z]\w*Button|button|Choice)$/;
 
@@ -96,6 +100,11 @@ const isALabel = (node, page) => {
 const isAWrongLabel = (text, node, page) =>
   (isAButtons(node, page) && countOf(text) > LONGEST_LABEL) || (isALabel(node, page) && /[.?]$|^\p{Ll}/u.test(text));
 
+const RAISES = /^to(?:Locale)?UpperCase$/;
+
+const isRaised = (node, page) =>
+  page.isIn("core/") && isMember(node) && RAISES.test(memberOf(node) ?? "") && !RAISED.lets(namedAround(node, page));
+
 export const words = [
   {
     id: "words.never",
@@ -120,6 +129,9 @@ export const words = [
     says: CALMLY,
     finds: (node, page) => {
       const text = shownIn(node, page);
+      if (isRaised(node, page)) {
+        return true;
+      }
       return text !== null && (isUncalm(text) || isAWrongLabel(text, node, page));
     },
   },

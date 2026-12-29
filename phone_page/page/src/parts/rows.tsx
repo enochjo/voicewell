@@ -78,7 +78,7 @@ function Row<Name extends string | number>({
   const row = useRef<HTMLDivElement>(null);
   const fold = useRef<HTMLSpanElement>(null);
   const { drawAgain } = usePage();
-  const [under, foldedAway] = useKeptUntilGone(opens, drawAgain);
+  const { kept: under, gone: foldedAway } = useKeptUntilGone(opens, drawAgain);
   useSent(() => [{ part: row.current, line: row.current?.offsetTop ?? 0, cuts: null }], folds, null);
   useChanged(fold, { look: "transform", ...folds, there: null }, open);
   return (

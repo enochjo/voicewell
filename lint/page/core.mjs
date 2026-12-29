@@ -16,7 +16,8 @@ const GIVEN_NOTHING = new Set([
   ...["Array", "ArrayBuffer", "Boolean", "DataView", "Error", "Infinity", "Int16Array", "Intl", "JSON", "Map", "Math"],
   ...["NaN", "Number", "Object", "Set", "String", "Symbol", "URL", "URLSearchParams", "undefined"],
 ]);
-const SURE = new Set([
+const OURS = new Set(["en", "en-US"]);
+export const SURE = new Set([
   ...["abs", "ceil", "exp", "floor", "hypot", "log", "max", "min", "pow", "round", "sign", "sqrt", "trunc"],
 ]);
 
@@ -65,7 +66,7 @@ export const core = [
   },
   {
     id: "core.where",
-    says: "This answers differently on each phone, by its language or time zone. Name the language, and hand the time zone in",
+    says: "This answers differently on each phone, by its language or time zone. Name the page's own, en-US, and hand the time zone in",
     finds: (node, page) =>
       page.isIn("core/") &&
       !isInAType(node) &&
@@ -93,7 +94,7 @@ function namesWhere(makes, page) {
     return false;
   }
   const [language, options] = makes.arguments ?? [];
-  const isNamed = language !== undefined && isStringLiteral(language);
+  const isNamed = language !== undefined && isStringLiteral(language) && OURS.has(language.text);
   return isNamed && (makes.expression.name.text !== "DateTimeFormat" || namesTimeZone(options, page));
 }
 

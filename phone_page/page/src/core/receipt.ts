@@ -1,4 +1,5 @@
-import type { HostKey, Receipt } from "../wire/front_desk_asks";
+import type { HostKey, Receipt, TimeWritten } from "../wire/front_desk_asks";
+import { counted, figure } from "./counted";
 import { asking } from "./front_desk";
 import { type Beginning, machine, type StateOf, type StepTo, stays } from "./machine";
 
@@ -92,28 +93,29 @@ export interface ReceiptShown extends Receipt {
 
 export interface TimeShown {
   readonly zone: string;
-  readonly momentWritten: (written: string) => number;
+  readonly momentWritten: (written: TimeWritten) => number;
 }
 
 export function receiptShown(receipt: Receipt, { zone, momentWritten }: TimeShown): ReceiptShown {
   const { started_at, ended_at, start_up_minutes, session_minutes, input_tokens, output_tokens } = receipt;
-  const [tokensIn, tokensOut] = [counted.format(input_tokens), counted.format(output_tokens)];
   return {
     ...receipt,
     when: whenShown({ from: momentWritten(started_at), to: momentWritten(ended_at) }, zone),
-    startUp: `Start-up, ${start_up_minutes} min`,
-    session: `Session, ${session_minutes} min`,
+    startUp: `Start-up, ${counted(start_up_minutes, MINUTES)}`,
+    session: `Session, ${counted(session_minutes, MINUTES)}`,
     perHour: `${receipt.hourly_price}/hour`,
-    tokensIn,
-    tokensOut,
-    saidIn: `${tokensIn} tokens in`,
-    saidOut: `${tokensOut} tokens out`,
+    tokensIn: figure(input_tokens),
+    tokensOut: figure(output_tokens),
+    saidIn: `${counted(input_tokens, TOKENS)} in`,
+    saidOut: `${counted(output_tokens, TOKENS)} out`,
     perMillionIn: `${receipt.input_price}/million`,
     perMillionOut: `${receipt.output_price}/million`,
   };
 }
 
-const counted = new Intl.NumberFormat("en-US");
+const MINUTES = { one: "min", many: "min" } as const;
+
+const TOKENS = { one: "token", many: "tokens" } as const;
 
 function whenShown({ from, to }: { readonly from: number; readonly to: number }, timeZone: string): string {
   const day = new Intl.DateTimeFormat("en-US", { timeZone });

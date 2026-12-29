@@ -2231,7 +2231,7 @@ says = "state.ever"
 body = '''
 import { useKeptUntilGone } from "../look/hooks/kept";
 export function PlantedGone({ open, drawAgain }: { readonly open: { readonly says: string } | null; readonly drawAgain: () => void }) {
-  const [ever] = useKeptUntilGone(open, drawAgain);
+  const { kept: ever } = useKeptUntilGone(open, drawAgain);
   return <p>{ever === null ? "New" : "Seen"}</p>;
 }
 '''
@@ -4682,7 +4682,7 @@ import { useKeptUntilGone } from "../look/hooks/kept";
 import { QuietButton } from "../parts/parts";
 export function PlantedDismissed({ shown }: { readonly shown: { readonly line: string } | null }) {
   const { drawAgain } = usePage();
-  const [kept, gone] = useKeptUntilGone(shown, drawAgain);
+  const { kept, gone } = useKeptUntilGone(shown, drawAgain);
   return kept === null ? null : <QuietButton onClick={gone}>Got it</QuietButton>;
 }
 '''
@@ -5019,7 +5019,7 @@ body = '''
 import { useKeptUntilGone } from "../look/hooks/kept";
 import type { OnceThere } from "../look/hooks/looks";
 export function PlantedLeaves({ shown, fades, drawAgain }: { readonly shown: { readonly says: string } | null; readonly fades: (gone: OnceThere) => void; readonly drawAgain: () => void }) {
-  const [last, gone] = useKeptUntilGone(shown, drawAgain);
+  const { kept: last, gone } = useKeptUntilGone(shown, drawAgain);
   fades(gone);
   return last === null ? null : <p>{last.says}</p>;
 }
@@ -5151,7 +5151,7 @@ in = "parts"
 ends = ".tsx"
 body = '''
 export const Planted = ({ children }: { readonly children: string }) => (
-  <button type="button" className="row-head">
+  <button type="button" className="quiet-button">
     {children}
   </button>
 );
@@ -5819,7 +5819,8 @@ export async function plantedRead(): Promise<string | null> {
 name = "a share asked about first"
 in = "core"
 body = '''
-export const plantedShare = ({ part, whole }: { readonly part: number; readonly whole: number }) => (whole === 0 ? "None yet" : `${Math.round(part / whole)} of them`);
+import { counted } from "./counted";
+export const plantedShare = ({ part, whole }: { readonly part: number; readonly whole: number }) => (whole === 0 ? "None yet" : `${counted(part / whole, { one: "part", many: "parts" })} of them`);
 '''
 
 [[refused]]
@@ -5904,4 +5905,698 @@ export function planted(signal: AbortSignal, then: () => void): void {
     then();
   }
 }
+'''
+
+[[refused]]
+name = "nothing in a sentence"
+in = "core"
+says = "words.raw"
+body = '''
+import type { Money } from "../wire/front_desk_asks";
+export const planted = (refundable: Money | null): string => `Account, ${refundable} can go back`;
+'''
+
+[[refused]]
+name = "a share that may be no number, counted"
+in = "core"
+says = "numbers.none"
+body = '''
+import { counted } from "./counted";
+export const planted = (part: number, whole: number): string => `${counted(part / whole, { one: "part", many: "parts" })} of them`;
+'''
+
+[[refused]]
+name = "a kind in a sentence"
+in = "core"
+says = "words.raw"
+body = '''
+import type { ReceiptPart } from "./receipt";
+export function planted({ kind }: ReceiptPart): string {
+  return `Your receipt is ${kind}.`;
+}
+'''
+
+[[refused]]
+name = "a yes in a sentence"
+in = "core"
+says = "words.raw"
+body = '''
+export const planted = (buys: readonly string[]): string => `You can buy more, ${buys.length > 0}`;
+'''
+
+[[refused]]
+name = "a count left as it is"
+in = "core"
+says = "words.raw"
+body = '''
+export const planted = (groups: readonly string[]): string => `You have ${groups.length} Groups`;
+'''
+
+[[refused]]
+name = "a number spelt by hand"
+in = "core"
+says = "words.raw"
+body = '''
+export const planted = (minutes: number): string => minutes.toFixed(1);
+'''
+
+[[refused]]
+name = "a figure alone in a sentence"
+in = "core"
+says = "words.raw"
+body = '''
+import { figure } from "./counted";
+export function planted(minutes: number): string {
+  const said = figure(minutes);
+  return `It lasted ${said} minutes`;
+}
+'''
+
+[[refused]]
+name = "a number drawn by a view"
+in = "session"
+ends = ".tsx"
+says = "words.raw"
+body = '''
+export const PlantedCount = ({ people }: { readonly people: number }) => <p className="quiet-line">{people}</p>;
+'''
+
+[[refused]]
+name = "a time as the wire writes it, drawn"
+in = "session"
+ends = ".tsx"
+says = "ids.loosened"
+body = '''
+import type { ReactNode } from "react";
+import type { ReceiptShown } from "../core/receipt";
+const PlantedLine = ({ is }: { readonly is: ReactNode }) => <p className="quiet-line">{is}</p>;
+export const PlantedEnd = ({ shown }: { readonly shown: ReceiptShown }) => <PlantedLine is={shown.ended_at} />;
+'''
+
+[[refused]]
+name = "money typed in words"
+in = "core"
+says = "words.never"
+body = '''
+export const PLANTED = "Buy Credits, from 5 dollars.";
+'''
+
+[[refused]]
+name = "words in capitals by code"
+in = "core"
+says = "words.calm"
+body = '''
+export const planted = (says: string): string => says.toLocaleUpperCase("en-US");
+'''
+
+[[refused]]
+name = "an arrow typed for an icon"
+in = "core"
+says = "words.calm"
+body = '''
+export const PLANTED = "→ Next session";
+'''
+
+[[refused]]
+name = "another country's way of writing a day"
+in = "core"
+says = "core.where"
+body = '''
+export const planted = (timeZone: string, at: number) => new Intl.DateTimeFormat("en-GB", { timeZone }).format(at);
+'''
+
+[[refused]]
+name = "words hidden by a sheet"
+in = "parts"
+ends = ".css"
+says = "styles.says"
+body = '''
+.quiet-line {
+  display: none;
+}
+'''
+
+[[refused]]
+name = "words hidden on a short phone"
+in = "parts"
+ends = ".css"
+says = "styles.says"
+body = '''
+@container (max-height: 31em) {
+  .quiet-line {
+    visibility: hidden;
+  }
+}
+'''
+
+[[refused]]
+name = "words made clear"
+in = "parts"
+ends = ".css"
+says = "styles.says"
+body = '''
+.quiet-line {
+  opacity: 0;
+}
+'''
+
+[[refused]]
+name = "a button that lets no tap through"
+in = "parts"
+ends = ".css"
+says = "styles.says"
+body = '''
+.field {
+  pointer-events: none;
+}
+'''
+
+[[refused]]
+name = "a line cut short"
+in = "parts"
+ends = ".css"
+says = "styles.says"
+body = '''
+.quiet-line {
+  -webkit-line-clamp: 1;
+}
+'''
+
+[[refused]]
+name = "words made pale by a token"
+in = "parts"
+ends = ".css"
+says = "styles.says"
+body = '''
+.quiet-line {
+  opacity: var(--wait-dim);
+}
+'''
+
+[[refused]]
+name = "a paragraph dressed for the whole page"
+onto = "page.css"
+says = "styles.selector"
+body = '''
+p {
+  color: var(--dim);
+}
+'''
+
+[[refused]]
+name = "words too small to read"
+onto = "look/tokens.css"
+says = "tokens.measure"
+body = '''
+:root {
+  --text-planted: 9px;
+}
+'''
+
+[[refused]]
+name = "words too small on a short phone"
+onto = "look/tokens.css"
+says = "tokens.measure"
+body = '''
+:root.tight {
+  --text-small: 0.5em;
+}
+'''
+
+[[refused]]
+name = "a button too low to hit"
+onto = "look/tokens.css"
+says = "tokens.measure"
+body = '''
+:root.tight {
+  --button: 20px;
+}
+'''
+
+[[refused]]
+name = "a field that Safari zooms in on"
+onto = "look/tokens.css"
+says = "tokens.measure"
+body = '''
+:root.tight {
+  --text-input: 0.9em;
+}
+'''
+
+[[refused]]
+name = "a motion that keeps a person waiting"
+onto = "look/tokens.css"
+says = "tokens.measure"
+body = '''
+:root {
+  --motion-planted: 1.8s;
+}
+'''
+
+[[refused]]
+name = "a layer over every other"
+onto = "look/tokens.css"
+says = "tokens.measure"
+body = '''
+:root {
+  --layer-planted: 9999;
+}
+'''
+
+[[refused]]
+name = "a third font"
+onto = "look/tokens.css"
+says = "tokens.measure"
+body = '''
+:root {
+  --font-planted: Georgia, serif;
+}
+'''
+
+[[refused]]
+name = "a third weight"
+onto = "look/tokens.css"
+says = "tokens.measure"
+body = '''
+:root {
+  --weight-planted: 500;
+}
+'''
+
+[[refused]]
+name = "a height that runs on under Safari's controls"
+onto = "look/tokens.css"
+says = "tokens.measure"
+body = '''
+:root {
+  --planted-high: 50lvh;
+}
+'''
+
+[[refused]]
+name = "a colour too pale on a short phone alone"
+onto = "look/tokens.css"
+says = "tokens.pale"
+body = '''
+:root.tight {
+  --dim: #b8bcc6;
+}
+'''
+
+[[refused]]
+name = "a colour that means nothing"
+onto = "look/tokens.css"
+says = "tokens.borrowed"
+body = '''
+:root {
+  --planted-mark: #12c5b0;
+}
+'''
+
+[[refused]]
+name = "a tuple given back"
+in = "core"
+says = "answers.nameless"
+body = '''
+export function planted(says: string): readonly [string, number] {
+  return [says, says.length];
+}
+'''
+
+[[refused]]
+name = "a word never given back"
+in = "core"
+says = "answers.never-given"
+body = '''
+export function planted(late: boolean): "late" | "early" | "gone" {
+  return late ? "late" : "early";
+}
+'''
+
+[[refused]]
+name = "an input that nothing reads"
+in = "core"
+says = "inputs.unused"
+body = '''
+export function plantedWhole(says: string, _late: boolean): string {
+  return says.trim();
+}
+'''
+
+[[refused]]
+name = "an answer dropped"
+in = "core"
+says = "layers.for-nothing"
+body = '''
+import { counted } from "./counted";
+export function planted(minutes: number): string {
+  counted(minutes, { one: "min", many: "min" });
+  return "Done";
+}
+'''
+
+[[refused]]
+name = "a ref that nothing reads"
+in = "session"
+ends = ".tsx"
+says = "layers.unread"
+body = '''
+import { useRef } from "react";
+export function PlantedRef() {
+  const drawn = useRef<HTMLParagraphElement>(null);
+  return <p className="quiet-line" ref={drawn} />;
+}
+'''
+
+[[refused]]
+name = "a type by another name"
+in = "core"
+says = "layers.passes-on"
+body = '''
+import type { ReceiptPart } from "./receipt";
+export type PlantedPart = ReceiptPart;
+'''
+
+[[refused]]
+name = "a constant kept twice"
+in = "core"
+says = "words.written-twice"
+body = '''
+export const SLOW_AFTER_SECONDS = 10;
+'''
+
+[[refused]]
+name = "a name made up by a view"
+in = "session"
+ends = ".tsx"
+says = "blanks.made-up"
+body = '''
+export const PlantedName = ({ says }: { readonly says: string | null }) => <p className="quiet-line">{says ?? "Nobody"}</p>;
+'''
+
+[[refused]]
+name = "seconds held against minutes"
+in = "core"
+says = "units.mixed"
+body = '''
+export const planted = (waitedSeconds: number, patienceMinutes: number): boolean => waitedSeconds > patienceMinutes;
+'''
+
+[[refused]]
+name = "a field that is always the same"
+in = "core"
+says = "inputs.one-value"
+body = '''
+interface PlantedShown {
+  readonly offers: "in_two_lines" | "in_one_line";
+  readonly says: string;
+}
+export const planted = (says: string): PlantedShown => ({ offers: "in_two_lines", says });
+'''
+
+[[refused]]
+name = "a field of a few words, typed as any"
+in = "core"
+says = "inputs.few-words"
+body = '''
+interface PlantedLook {
+  readonly look: string;
+  readonly says: string;
+}
+export const planted = (says: string, late: boolean): PlantedLook => ({ look: late ? "plain" : "offers", says });
+'''
+
+[[refused]]
+name = "the Front desk's list in another order"
+in = "core"
+says = "texts.told-by"
+body = '''
+import type { Receipt } from "../wire/front_desk_asks";
+export const planted = (receipts: readonly Receipt[]) =>
+  receipts.toSorted((one, other) => (one.session_minutes < other.session_minutes ? 1 : -1));
+'''
+
+[[let_be]]
+name = "an order by a number"
+in = "core"
+body = '''
+interface PlantedTurn {
+  readonly at: number;
+}
+export const planted = (turns: readonly PlantedTurn[]) => turns.toSorted((one, other) => (one.at < other.at ? 1 : -1));
+'''
+
+[[let_be]]
+name = "numbers, Money and names said well"
+in = "core"
+body = '''
+import type { MadeName, Money } from "../wire/front_desk_asks";
+import { counted } from "./counted";
+const PLANTED_ENDS = "Nothing can bring it back.";
+export function planted(total: Money, group: MadeName, minutes: number): string {
+  const goes = minutes > 1 ? "go" : "goes";
+  return `${total} ${goes} to ${group} after ${counted(minutes, { one: "minute", many: "minutes" })}. ${PLANTED_ENDS}`;
+}
+'''
+
+[[let_be]]
+name = "nothing given where it can come"
+in = "core"
+body = '''
+export const planted = (says: string): string | null => (says.length > 40 ? null : says);
+'''
+
+[[refused]]
+name = "a test of what is not nothing"
+in = "tests"
+says = "claims.odd"
+body = '''
+import { expect, test } from "vitest";
+import { accountShown } from "./page/src/core/account";
+import { samsPage } from "./played_page";
+test("a Host sees the Credits", () => {
+  expect(accountShown(samsPage())).not.toBe(null);
+});
+'''
+
+[[refused]]
+name = "a test of what is not said"
+in = "tests"
+says = "claims.odd"
+body = '''
+import { expect, test } from "vitest";
+import { accountShown } from "./page/src/core/account";
+import { samsPage } from "./played_page";
+test("a Host sees the Credits", () => {
+  expect(accountShown(samsPage())?.credits).not.toBe("$0.00");
+});
+'''
+
+[[refused]]
+name = "a test that anything is thrown"
+in = "tests"
+says = "claims.odd"
+body = '''
+import { expect, test } from "vitest";
+import { accountShown } from "./page/src/core/account";
+import { samsPage } from "./played_page";
+test("a Host sees the Credits", () => {
+  expect(() => accountShown(samsPage())).toThrow();
+});
+'''
+
+[[refused]]
+name = "a test that only counts"
+in = "tests"
+says = "claims.cannot-fail"
+body = '''
+import { expect, test } from "vitest";
+import { accountShown } from "./page/src/core/account";
+import { samsPage } from "./played_page";
+test("a Host sees the Credits", () => {
+  expect(accountShown(samsPage())?.buys).toMatchObject([{}, {}]);
+});
+'''
+
+[[refused]]
+name = "a test by today's time"
+in = "tests"
+says = "claims.waits-by-the-clock"
+body = '''
+import { expect, test } from "vitest";
+import { accountShown } from "./page/src/core/account";
+import { samsPage } from "./played_page";
+test("a Host sees the Credits", () => {
+  expect(accountShown(samsPage())?.credits).toBe(`$${new Date().getFullYear()}`);
+});
+'''
+
+[[refused]]
+name = "a test by chance"
+in = "tests"
+says = "claims.waits-by-the-clock"
+body = '''
+import { expect, test } from "vitest";
+import { accountShown } from "./page/src/core/account";
+import { samsPage } from "./played_page";
+test("a Host sees the Credits", () => {
+  expect(accountShown(samsPage())?.credits).toBe(`$${Math.random()}`);
+});
+'''
+
+[[refused]]
+name = "a test that leans on another"
+in = "tests"
+says = "claims.leans"
+body = '''
+import { describe, expect, test } from "vitest";
+import { accountShown } from "./page/src/core/account";
+import { samsPage } from "./played_page";
+describe("Credits", () => {
+  let last = samsPage();
+  test("a Host sees the Credits", () => {
+    last = samsPage(["ko-KR"]);
+    expect(accountShown(last)).toMatchObject({ credits: "$5.25" });
+  });
+});
+'''
+
+[[refused]]
+name = "words hidden from who listens"
+in = "session"
+ends = ".tsx"
+says = "aloud.hidden"
+body = '''
+export const PlantedAsks = ({ asks }: { readonly asks: string }) => (
+  <p className="quiet-line" aria-hidden="true">
+    {asks}
+  </p>
+);
+'''
+
+[[refused]]
+name = "a list that holds no items"
+in = "session"
+ends = ".tsx"
+says = "aloud.order"
+body = '''
+export const PlantedList = ({ says }: { readonly says: string }) => (
+  <ol className="feed">
+    <div className="quiet-line">{says}</div>
+  </ol>
+);
+'''
+
+[[refused]]
+name = "a second h1"
+in = "session"
+ends = ".tsx"
+says = "aloud.order"
+body = '''
+export const PlantedTitle = () => <h1 className="sentence">Voices</h1>;
+'''
+
+[[refused]]
+name = "a button inside a button"
+in = "session"
+ends = ".tsx"
+says = "aloud.tapped"
+body = '''
+import type { Told } from "../core/happening";
+import { MainButton, QuietButton } from "../parts/parts";
+export const PlantedTwo = ({ tapped }: { readonly tapped: () => Told }) => (
+  <MainButton onClick={tapped}>
+    <QuietButton onClick={tapped}>Refund</QuietButton>
+  </MainButton>
+);
+'''
+
+[[refused]]
+name = "a button at the end of a row that is tapped"
+in = "session"
+ends = ".tsx"
+says = "TS2322"
+body = '''
+import { QuietButton } from "../parts/parts";
+import type { RowShown } from "../parts/rows";
+export const PLANTED_END: RowShown<"refund">["end"] = <QuietButton onClick={null}>Refund</QuietButton>;
+'''
+
+[[refused]]
+name = "a button only said to be off"
+in = "session"
+ends = ".tsx"
+says = "looks.by-code"
+body = '''
+export const PlantedOff = () => <p className="quiet-line" aria-disabled="true" />;
+'''
+
+[[refused]]
+name = "a field with no name"
+in = "session"
+ends = ".tsx"
+says = "parts.bare"
+body = '''
+export const PlantedField = () => <input className="field" placeholder="Their name" />;
+'''
+
+[[refused]]
+name = "a button of bare words"
+in = "parts"
+ends = ".tsx"
+says = "parts.no-shape"
+body = '''
+import type { Told } from "../core/happening";
+import "./rows.css";
+export const PlantedBare = ({ tapped }: { readonly tapped: () => Told }) => (
+  <button type="button" className="row-label" onClick={tapped}>
+    Refund
+  </button>
+);
+'''
+
+[[refused]]
+name = "a page of another language"
+into = "../index.html"
+in_place_of = '''
+<!doctype html>
+<html lang="en">'''
+says = "html.tags"
+body = '''
+<!doctype html>
+<html lang="ko">
+'''
+
+[[refused]]
+name = "a list's item outside its list"
+onto = "../about/index.html"
+says = "html.order"
+body = '''
+<p>
+  <li>You can change any of this whenever you like.</li>
+</p>
+'''
+
+[[refused]]
+name = "an icon that isn't there"
+onto = "../about/index.html"
+says = "links.dead"
+body = '''
+<link rel="icon" href="/favicon.png" type="image/png" />
+'''
+
+[[refused]]
+name = "another address to write to"
+onto = "../about/index.html"
+says = "links.dead"
+body = '''
+<p><a href="mailto:hello@voicewell.test">Write to Voicewell</a></p>
+'''
+
+[[refused]]
+name = "money typed on the page about Voicewell"
+onto = "../about/index.html"
+says = "words.never"
+body = '''
+<p>Buying costs at least $5.</p>
 '''

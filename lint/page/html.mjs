@@ -1,3 +1,5 @@
+import { existsSync } from "node:fs";
+import { posix } from "node:path";
 import { excepted } from "./excepted.mjs";
 import { wrongLink } from "./links.mjs";
 import { CALMLY, isUncalm, neverSaid, sentencesIn } from "./said.mjs";
@@ -26,6 +28,11 @@ const MAY_HOLD = {
   title: [],
   ul: [],
 };
+const HOLDS_ONLY = { dl: ["dd", "dt"], ul: ["li"] };
+const NEVER_CLOSED = new Set(["link", "meta"]);
+const LANGUAGE = "en";
+const VIEWPORT = "width=device-width, initial-scale=1, viewport-fit=cover";
+const PAGE = "phone_page/page";
 const INSIDE_A_LINE = new Set(["a"]);
 const TWICE = excepted("TWICE of lint/page/html.mjs", {
   "by meta under the apache license 2 0": "each model is named with who made it and its licence, as the licence asks",
@@ -121,7 +128,42 @@ function* headingsSkipped(opened) {
   }
 }
 
-function* wrongPage(html, styled) {
+function wrongInside(tag, around) {
+  const [list] = Object.keys(HOLDS_ONLY).filter((each) => HOLDS_ONLY[each].includes(tag));
+  if (list === undefined ? HOLDS_ONLY[around] === undefined : list === around) {
+    return null;
+  }
+  return `<${tag}> can't stand in <${around}>, as a screen reader counts what a list holds. A <dl> holds <dt> and <dd> alone, and a <ul> holds <li>, which stand nowhere else. Move it, or make it a <p>`;
+}
+
+function* wrongLists(parts) {
+  const open = [];
+  for (const { tag, closes, line } of parts.filter((each) => each.tag !== undefined && !NEVER_CLOSED.has(each.tag))) {
+    if (closes) {
+      open.splice(open.lastIndexOf(tag));
+    } else {
+      const wrong = wrongInside(tag, open.at(-1));
+      yield* wrong === null ? [] : [`${line}: html.order: ${wrong}`];
+      open.push(tag);
+    }
+  }
+}
+
+function* leavesOut(parts) {
+  const said = (tag, name) =>
+    parts.find((each) => each.tag === tag && (tag === "html" || each.told.name === name))?.told;
+  const { lang } = said("html") ?? {};
+  const { content } = said("meta", "viewport") ?? {};
+  if (lang !== LANGUAGE || content !== VIEWPORT) {
+    yield `1: html.tags: A page of ours is <html lang="${LANGUAGE}">, which tells a screen reader how to say it, and its viewport is "${VIEWPORT}" alone, so that whoever needs larger words can zoom in`;
+  }
+  const at = parts.findIndex(({ tag, closes }) => tag === "title" && !closes);
+  if (at === -1 || (parts[at + 1].text ?? "").trim() === "") {
+    yield "1: html.tags: This page has no <title>, which is what a tab, a bookmark and a screen reader call it. Name it";
+  }
+}
+
+function* wrongPage(html, { styled, isThere }) {
   const parts = partsIn(html);
   if (parts.reduce((long, each) => long + each.long, 0) !== html.length) {
     yield "1: html.tags: Lint can't read all of this page. Write each tag plainly, with its attributes in double quotes and no comment";
@@ -134,20 +176,34 @@ function* wrongPage(html, styled) {
       yield `${each.line}: looks.unstyled: No sheet dresses the class ${name}, so it does nothing. Take it out, or write it as the sheet does`;
     }
   }
+  for (const { told, line } of opened.filter(({ tag }) => tag === "link" || tag === "script")) {
+    const address = told.href ?? told.src;
+    yield* isThere(address)
+      ? []
+      : [`${line}: links.dead: There is no file at ${address}, so nothing loads. Name one there is, or take this out`];
+  }
   yield* idsTwice(opened);
+  yield* wrongLists(parts);
+  yield* leavesOut(parts);
   yield* headingsSkipped(opened);
   const read = wordsRead(parts);
   yield* wrongWords(read);
   yield* saidTwice(read);
 }
 
-export function* wrongHtml(pages, sheets) {
+export function* wrongHtml(pages, sheets, top) {
   const styled = new Set(
     sheets
       .flatMap(rulesIn)
       .flatMap(({ selector }) => [...selector.matchAll(/\.([a-z][\w-]*)/g)].map(([, name]) => name)),
   );
   for (const [path, html] of pages) {
-    yield* [...wrongPage(html, styled)].map((says) => `${path}:${says}`);
+    const isThere = (address) =>
+      [
+        posix.join(top, posix.dirname(path), address),
+        posix.join(top, PAGE, address),
+        posix.join(top, PAGE, "public", address),
+      ].some(existsSync);
+    yield* [...wrongPage(html, { styled, isThere })].map((says) => `${path}:${says}`);
   }
 }

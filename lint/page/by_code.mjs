@@ -51,7 +51,9 @@ const LOOKS_SET = excepted("LOOKS_SET of lint/page/by_code.mjs", {
   },
 });
 const ATTRIBUTES = new RegExp(
-  `^(?:aria-[a-z]+|data-[a-z]+|${[
+  `^(?:data-[a-z]+|${[
+    ...["aria-checked", "aria-describedby", "aria-description", "aria-expanded", "aria-hidden", "aria-label"],
+    ...["aria-labelledby", "aria-modal", "aria-pressed"],
     ...["alt", "autoCapitalize", "autoComplete", "className", "defaultValue", "dir", "disabled", "enterKeyHint"],
     ...["href", "id", "inert", "key", "onClick", "onSubmit", "placeholder", "ref", "rel", "role", "target", "type"],
   ].join("|")})$`,
@@ -242,7 +244,10 @@ export const byCode = [
   },
   {
     id: "looks.by-code",
-    says: "How a thing looks is the style sheets' to say. Give it a class, drawn from what core/ shows. If it can only be measured as the page stands, set it in a file LOOKS_SET of lint/page/by_code.mjs names, with why",
+    says: (node, page) =>
+      isJsxAttribute(node) && /^aria-/.test(page.text(node.name))
+        ? `${page.text(node.name)} tells whoever listens what whoever looks isn't told, or the other way round. What can't be tapped is disabled, which both are told. Say the rest in words`
+        : "How a thing looks is the style sheets' to say. Give it a class, drawn from what core/ shows. If it can only be measured as the page stands, set it in a file LOOKS_SET of lint/page/by_code.mjs names, with why",
     finds: (node, page) =>
       isAWrongStyle(node, page) ||
       isTakenAside(node, page) ||

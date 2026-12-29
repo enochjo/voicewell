@@ -1,6 +1,5 @@
 import { NodeFlags, SyntaxKind } from "typescript/unstable/ast";
 import {
-  isArrayBindingPattern,
   isArrayLiteralExpression,
   isBinaryExpression,
   isCallExpression,
@@ -11,6 +10,7 @@ import {
   isJsxAttribute,
   isJsxSpreadAttribute,
   isNewExpression,
+  isObjectBindingPattern,
   isObjectLiteralExpression,
   isPropertyAccessExpression,
   isPropertySignatureDeclaration,
@@ -271,7 +271,7 @@ const leavesAtOnce = ({ parent }) => {
 };
 
 const isNeverLetGo = ({ parent }) =>
-  !(isVariableDeclaration(parent) && isArrayBindingPattern(parent.name) && parent.name.elements.length > 1);
+  !(isVariableDeclaration(parent) && isObjectBindingPattern(parent.name) && parent.name.elements.length > 1);
 
 function isAMemory(call, page) {
   if (nameCalled(call) === "useKeptUntilGone") {

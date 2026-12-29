@@ -89,12 +89,16 @@ const isABlankInstead = (node) => isWords(node) && node.text !== "" && node.text
 const isAnEmptyCall = (node) =>
   isCallExpression(node) && node.expression.text === "String" && node.arguments.length === 0;
 
+const isAnOrder = (node) =>
+  isConditionalExpression(node) &&
+  [node.whenTrue, node.whenFalse].some(({ kind }) => kind === SyntaxKind.NumericLiteral);
+
 const standsForNothing = (node, page) =>
   isAnEmptyCall(node) ||
   isNoNumber(node, page) ||
   isABlankInstead(node) ||
   (isNoText(node) && isExpression(node) && !isTakenByTheBrowser(whole(node), page)) ||
-  (isMinusOne(node) && !isCountedWith(node));
+  (isMinusOne(node) && !(isCountedWith(node) || isAnOrder(node.parent)));
 
 function isACondition(node) {
   const { parent } = node;

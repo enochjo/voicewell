@@ -12,12 +12,15 @@ import {
   isObjectLiteralExpression,
   isParameterDeclaration,
   isPropertyAssignment,
+  isPropertySignatureDeclaration,
   isShorthandPropertyAssignment,
   isSpreadAssignment,
   isVariableDeclaration,
 } from "typescript/unstable/ast/is";
 import { TypeFlags } from "typescript/unstable/sync";
-import { around, bare, functionCalled, isFunction, isInAType, isWords, SRC } from "./reading.mjs";
+import { isOfAState } from "./fields.mjs";
+import { READ_BY_OTHERS } from "./layers.mjs";
+import { around, bare, functionCalled, isFunction, isInAType, isWords, namesOf, SRC } from "./reading.mjs";
 
 const A_CODES_WORD = /^[a-z][a-z\d_-]*(?: [a-z][a-z\d_-]*)*$/;
 const ANYTHING = Symbol("anything");
@@ -108,7 +111,33 @@ const isOnlyMentioned = (node) =>
   ![SyntaxKind.ImportSpecifier, SyntaxKind.ExportSpecifier, SyntaxKind.JsxClosingElement].includes(node.parent.kind) &&
   !isInAType(node);
 
+const placesOf = (meant, name, page) =>
+  meant === undefined
+    ? [`any field ${name}`]
+    : (page.fieldIn(meant, name)?.declarations.map((each) => `${each.path}:${each.resolve()?.pos}`) ?? []);
+
+function fieldsToldBy(field, page) {
+  if (isSpreadAssignment(field)) {
+    return page.fieldNames(page.typeOf(field.expression)).map((name) => [name, [ANYTHING]]);
+  }
+  const isPlain = isPropertyAssignment(field) || isShorthandPropertyAssignment(field);
+  const words = isPlain ? mayBe(bare(field.initializer ?? field.name), page) : [ANYTHING];
+  return field.name === undefined ? [] : [[page.text(field.name), words]];
+}
+
+function noteFieldsOf(literal, page) {
+  const meant = page.meantBy(literal);
+  for (const [name, words] of literal.properties.flatMap((field) => fieldsToldBy(field, page))) {
+    for (const place of placesOf(meant, name, page)) {
+      given(page).set(place, [...(given(page).get(place) ?? []), ...words]);
+    }
+  }
+}
+
 function noteGiven(node, page) {
+  if (isObjectLiteralExpression(node)) {
+    noteFieldsOf(node, page);
+  }
   if (isTag(node)) {
     noteTag(node, page);
     return;
@@ -134,12 +163,28 @@ function inputOf(node) {
     : null;
 }
 
-function valuesOf(node, page) {
-  const input = inputOf(node);
-  if (input === null || given(page).has(placeOf(input.fn, ""))) {
-    return [];
+const isSettled = (field, page) => {
+  const [only, ...others] = page.partsOf(page.typeOf(field.type));
+  return others.length === 0 && wordOf(only, page) !== ANYTHING;
+};
+
+const isLeftAlone = (field, page) =>
+  READ_BY_OTHERS.names(page.path) ||
+  isSettled(field, page) ||
+  isOfAState(field, page) ||
+  page.text(field.name) === "kind" ||
+  given(page).has(`any field ${page.text(field.name)}`);
+
+function placeGiven(node, page) {
+  if (isPropertySignatureDeclaration(node)) {
+    return isLeftAlone(node, page) ? null : `${page.whole}:${node.pos}`;
   }
-  const values = given(page).get(placeOf(input.fn, input.name)) ?? [];
+  const input = inputOf(node);
+  return input === null || given(page).has(placeOf(input.fn, "")) ? null : placeOf(input.fn, input.name);
+}
+
+function valuesOf(node, page) {
+  const values = given(page).get(placeGiven(node, page)) ?? [];
   return values.includes(ANYTHING) ? [] : values;
 }
 
@@ -169,7 +214,20 @@ const isAFewCodeWords = (node, page) => {
 
 const isLooked = (page) => page.whole.includes(SRC) && !page.isIn("wire/");
 
+const isUnused = (node, page) => {
+  const fn = isParameterDeclaration(node) && isIdentifier(node.name) ? node.parent : undefined;
+  const isNamed = fn !== undefined && isFunction(fn) && (fn.name !== undefined || isVariableDeclaration(fn.parent));
+  const isTakenAsItIs = isNamed && (fn.body === undefined || given(page).has(placeOf(fn, "")));
+  return isNamed && !isTakenAsItIs && namesOf(node.name, page).length === 0;
+};
+
 export const inputs = [
+  {
+    id: "inputs.unused",
+    says: (node) =>
+      `Nothing here reads ${node.name.text}, so its callers hand it in for nothing. Take it out, and out of each call`,
+    finds: (node, page) => isLooked(page) && isUnused(node, page),
+  },
   {
     id: "inputs.one-value",
     says: (node, page) =>

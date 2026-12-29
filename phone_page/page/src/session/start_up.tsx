@@ -24,7 +24,7 @@ const FILL_STEPS = { seconds: fillStep, each: (step: () => void) => clock.every(
 
 export function StartUp() {
   const { page, drawAgain } = usePage();
-  const [kept, gone] = useKeptUntilGone(startUpShown(page, clock.now()), drawAgain);
+  const { kept, gone } = useKeptUntilGone(startUpShown(page, clock.now()), drawAgain);
   return kept === null ? null : <Foot foldedAway={gone} />;
 }
 

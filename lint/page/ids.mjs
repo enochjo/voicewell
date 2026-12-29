@@ -72,7 +72,7 @@ const COLLECTIONS = /^(?:Readonly)?(?:Array|Map|Set)$|^Iterable$/;
 
 const isACollection = (type) => COLLECTIONS.test(type.getSymbol()?.name ?? "");
 
-const isATuple = (type) => type.isTypeReference() && type.getSymbol() === undefined;
+export const isATuple = (type) => type.isTypeReference() && type.getSymbol() === undefined;
 
 const isHeld = (given, wanted, page) =>
   (isACollection(given) && isACollection(wanted)) ||
@@ -283,7 +283,7 @@ export const ids = [
   },
   {
     id: "ids.loosened",
-    says: "This takes an id, an amount of money or a name somebody made as any text or number, so another could be handed in its place, or it could be cut, summed or compared there. Say which it is in the type. What is only drawn is ReactNode",
+    says: "This takes an id, a time as the wire writes it, an amount of money or a name somebody made as any text or number, so another could be handed in its place, or it could be cut, summed or compared there. Say which it is in the type. What is only drawn is ReactNode, and a time is first put in words by core/, as whenShown does",
     finds: (node, page) => isLoosened(node, page),
   },
   {

@@ -1,6 +1,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { API } from "typescript/unstable/sync";
+import { aloud } from "./page/aloud.mjs";
 import { answers } from "./page/answers.mjs";
 import { blanks } from "./page/blanks.mjs";
 import { byCode } from "./page/by_code.mjs";
@@ -8,7 +9,7 @@ import { byHand } from "./page/by_hand.mjs";
 import { wrongTokens } from "./page/colours.mjs";
 import { core } from "./page/core.mjs";
 import { drawing } from "./page/drawing.mjs";
-import { classesInCore, dressedElsewhere, dressedForOne, wornInVain } from "./page/dress.mjs";
+import { classesInCore, dressedElsewhere, dressedForOne, tappedBare, wornInVain } from "./page/dress.mjs";
 import { elements } from "./page/elements.mjs";
 import { wrongExceptions } from "./page/excepted.mjs";
 import { failures } from "./page/failures.mjs";
@@ -16,6 +17,7 @@ import { fields } from "./page/fields.mjs";
 import { figures } from "./page/figures.mjs";
 import { flags } from "./page/flags.mjs";
 import { inputs } from "./page/given.mjs";
+import { gives } from "./page/gives.mjs";
 import { wrongHtml } from "./page/html.mjs";
 import { ids } from "./page/ids.mjs";
 import { kinds } from "./page/kinds.mjs";
@@ -24,12 +26,14 @@ import { layers } from "./page/layers.mjs";
 import { lies } from "./page/lies.mjs";
 import { looks } from "./page/looks.mjs";
 import { machines } from "./page/machines.mjs";
+import { wrongMeasures } from "./page/measures.mjs";
 import { moves } from "./page/moves.mjs";
 import { names as naming } from "./page/names.mjs";
 import { outside } from "./page/outside.mjs";
 import { SRC, within } from "./page/reading.mjs";
 import { records } from "./page/records.mjs";
 import { reports } from "./page/reports.mjs";
+import { sentences } from "./page/sentences.mjs";
 import {
   sheetsIn,
   takenInByNothing,
@@ -70,6 +74,8 @@ const RULES = [
   ...byCode,
   ...layers,
   ...words,
+  ...aloud,
+  ...sentences,
   ...knows,
   ...kinds,
   ...reports,
@@ -83,6 +89,7 @@ const RULES = [
   ...toShow,
   ...naming,
   ...inputs,
+  ...gives,
   ...figures,
   ...twice,
   ...speaks,
@@ -129,7 +136,7 @@ function* asDrawn(pages) {
     readFileSync(`${top}/phone_page/page/${path}`, "utf8"),
   ]);
   const html = written.map(([, text]) => text).join("\n");
-  yield* wrongHtml(written, sheets);
+  yield* wrongHtml(written, sheets, top);
   yield* wornByNothing(sheets, new Worn(drawn, html));
   yield* wornUnseen(drawn);
   yield* takenInByNothing(sheets, pages);
@@ -137,9 +144,11 @@ function* asDrawn(pages) {
   yield* tokensSetInSheets(sheets);
   yield* wrongStyles(sheets);
   yield* wrongTokens(sheets);
+  yield* wrongMeasures(sheets, drawn);
   yield* dressedElsewhere(sheets);
   yield* dressedForOne(sheets, drawn);
   yield* wornInVain(sheets, drawn);
+  yield* tappedBare(sheets, drawn);
   yield* classesInCore(sheets, pages);
 }
 

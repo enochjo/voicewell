@@ -101,7 +101,8 @@ export const speaks = [
   {
     id: "parts.hides-words",
     says: "Whoever listens to the page hears this label instead of the words on it, and can't call it by what others see. Take the label out, and let the words speak. If the label says those words too, name it in SAYS_IT_TOO of lint/page/speaks.mjs, with why",
-    finds: (node, page) => isAView(page) && hidesItsWords(node, page) && !SAYS_IT_TOO.lets(componentAround(node, page)),
+    finds: (node, page) =>
+      isAView(page) && hidesItsWords(node, page) && !SAYS_IT_TOO.letsOnce(componentAround(node, page), node.pos),
   },
   {
     id: "looks.icons",

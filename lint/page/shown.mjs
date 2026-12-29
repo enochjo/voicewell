@@ -48,7 +48,7 @@ const TOLD_IN_WORDS = excepted("TOLD_IN_WORDS of lint/page/shown.mjs", {
   "look/token_values.ts tokenNumber": "a style sheet's times end in ms or in s",
 });
 
-function begunAs(node, page) {
+export function begunAs(node, page) {
   const value = bare(node);
   const declared = isIdentifier(value) ? page.declarationOf(value) : undefined;
   const isNamed = declared !== undefined && isVariableDeclaration(declared) && declared.initializer !== undefined;

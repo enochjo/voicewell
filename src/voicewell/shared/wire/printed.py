@@ -3,6 +3,7 @@ import textwrap
 import types
 import typing
 from collections.abc import Callable, Mapping, Sequence
+from datetime import datetime
 from typing import NewType, TypeAliasType, Union
 
 from typing_extensions import TypeForm
@@ -88,10 +89,15 @@ class _Printed:
         if isinstance(hint, TypeAliasType):
             value = hint.__value__
             return self._named_once(hint.__name__, hint, lambda name: f"export type {name} = {self.type_of(value)};\n")
-        if isinstance(hint, NewType):
-            self._names, plain = True, self.type_of(hint.__supertype__)
+        if isinstance(hint, NewType) or hint is datetime:
+            called, plain = (
+                (hint.__name__, self.type_of(hint.__supertype__))
+                if isinstance(hint, NewType)
+                else ("TimeWritten", "string")
+            )
+            self._names = True
             return self._named_once(
-                hint.__name__, hint, lambda name: f"export type {name} = Named<{plain}, {_literal(name)}>;\n"
+                called, hint, lambda name: f"export type {name} = Named<{plain}, {_literal(name)}>;\n"
             )
         if typing.get_origin(hint) in (Union, types.UnionType):
             return " | ".join("null" if one is types.NoneType else self.type_of(one) for one in typing.get_args(hint))

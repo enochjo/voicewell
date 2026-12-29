@@ -126,9 +126,9 @@ function drawnFor(voice: BubbleShown["voice"]): {
   if (voice === null) {
     return { whose: "unidentified", look: null };
   }
-  return voice.named === null
+  return voice.colour === null
     ? { whose: "unidentified", look: "unnamed" }
-    : { whose: "named", look: `speaker-${voice.named.colour}` };
+    : { whose: "named", look: `speaker-${voice.colour}` };
 }
 
 function Speaker({ voice: { name, corrected } }: { readonly voice: NonNullable<BubbleShown["voice"]> }) {
@@ -150,14 +150,14 @@ function VoicesCircle({ bubble: { id, voice } }: { readonly bubble: BubbleShown 
   }
   return (
     <Circle
-      key={voice.named?.letter ?? "unnamed"}
+      key={voice.letter}
       names={
         voicesNameableShown(page)
           ? { nameIt: voice.nameIt, tapped: () => happened({ kind: "circle_tapped", bubble: id }) }
           : null
       }
     >
-      {voice.named?.letter ?? "?"}
+      {voice.letter}
     </Circle>
   );
 }

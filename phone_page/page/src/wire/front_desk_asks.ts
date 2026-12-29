@@ -61,8 +61,8 @@ export type Money = Named<string, "Money">;
 export interface Receipt {
   readonly kind: "receipt";
   readonly group: MadeName;
-  readonly started_at: string;
-  readonly ended_at: string;
+  readonly started_at: TimeWritten;
+  readonly ended_at: TimeWritten;
   readonly graphics_card: string;
   readonly hourly_price: Money;
   readonly start_up_minutes: number;
@@ -80,6 +80,8 @@ export interface Receipt {
   readonly credits_after: Money;
   readonly out_of_credits: boolean;
 }
+
+export type TimeWritten = Named<string, "TimeWritten">;
 
 export interface BuyOffer {
   readonly kind: "buy_offer";

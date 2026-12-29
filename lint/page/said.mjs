@@ -80,7 +80,12 @@ export const sentencesIn = (text) =>
 
 export const countOf = (text) => plain(text).trim().split(" ").length;
 
+const AN_AMOUNT = /[$€£¥₩]|\d\s?(?:dollars?|cents?|euros?|pounds?|won)\b/i;
+
 export function neverSaid(text) {
+  if (AN_AMOUNT.test(text)) {
+    return "This amount of money is typed in by hand, and goes on being read once the price has changed. Show the Money that the Front desk gives, or say it without the amount";
+  }
   const said = plain(text.replaceAll("’", "'"));
   const found = BETTER.find(
     ({ word, forms }) => forms.some((form) => said.includes(form)) && !MEANT_OTHERWISE.lets(word),
@@ -95,9 +100,9 @@ export function neverSaid(text) {
 }
 
 export const isUncalm = (text) =>
-  /!|\p{Extended_Pictographic}|\bcode \d|\b[45]\d\d\b|[\u2000-\u200A\u3000]/u.test(text) ||
+  /[^\p{L}\p{M}\p{N}\s.,:;?'‘’“”"()–·/%&@+…$€£¥₩-]|\bcode \d|\b[45]\d\d\b|[\u2000-\u200A\u3000]/u.test(text) ||
   !SHOUTED.letsAll(text.match(/\b\p{Lu}{3,}\b/gu) ?? []) ||
   sentencesIn(text).some((sentence) => countOf(sentence) > LONGEST_SENTENCE);
 
 export const CALMLY =
-  "Voicewell speaks shortly and calmly. Take out the exclamation, the capitals, the picture, the code or the spaces that only make room, make a button's label a verb phrase of four words at most, with a capital and no full stop, and a sentence 25 words at most";
+  "Voicewell speaks shortly and calmly. Take out the exclamation, the capitals, the picture or sign, which parts/icons.tsx draws, the code or the spaces that only make room, make a button's label a verb phrase of four words at most, with a capital and no full stop, and a sentence 25 words at most";

@@ -85,10 +85,16 @@ const isKeyedByAText = (node, page) =>
 const isALine = (type, page) =>
   type !== undefined && page.isAList(type) && page.argumentsOf(type).some((each) => isToShow(each, page));
 
+const isTheFrontDesks = (type, page) =>
+  page.isAList(type) && page.argumentsOf(type).some((each) => page.isDeclaredIn(each, "wire/"));
+
 const isPutInOrder = (node, page) => {
   const callee = isCallExpression(node) ? node.expression : null;
+  const type = callee !== null && isMember(callee) ? page.typeOf(callee.expression) : undefined;
   return (
-    callee !== null && isMember(callee) && ORDERS.has(memberOf(callee)) && isALine(page.typeOf(callee.expression), page)
+    type !== undefined &&
+    ((ORDERS.has(memberOf(callee)) && isALine(type, page)) ||
+      (/^(?:sort|toSorted)$/.test(memberOf(callee)) && isTheFrontDesks(type, page)))
   );
 };
 
@@ -114,7 +120,7 @@ export const toShow = [
   },
   {
     id: "texts.told-by",
-    says: "This tells things apart, or puts them in order, by an amount of money or a name somebody made. Two people may have one name. Go by the id, and keep the order that the Front desk gave",
+    says: "This tells things apart by an amount of money or a name somebody made, or puts in another order what the Front desk gave in the order to show it. Go by the id, as two people may have one name, and keep the order it came in, whose first is the latest. If it must be another, give it so in Python",
     finds: (node, page) => !page.isIn("wire/") && (isKeyedByAText(node, page) || isPutInOrder(node, page)),
   },
   {

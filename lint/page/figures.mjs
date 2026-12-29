@@ -29,6 +29,7 @@ import {
 
 const GOES_THROUGH = new Set(["every", "filter", "flatMap", "forEach", "map", "some"]);
 const READS_NUMBERS = new Set(["Number", "parseFloat", "parseInt"]);
+const SAYS_A_NUMBER = new Set(["String", "counted", "figure"]);
 const SPELLS = new Set(["format", "formatRange", "toFixed", "toLocaleString", "toPrecision", "toString"]);
 
 const BY_PLACE = excepted("BY_PLACE of lint/page/figures.mjs", {
@@ -110,10 +111,10 @@ function mayBeNoNumber(node, page, seen = new Set()) {
   );
 }
 
-const isANumber = (node, page) =>
+export const isANumber = (node, page) =>
   page.partsOf(page.typeOf(node)).some(({ flags }) => (flags & TypeFlags.NumberLike) !== 0);
 
-function spelt(node) {
+export function spelt(node) {
   if (isTemplateSpan(node)) {
     return [node.expression];
   }
@@ -124,7 +125,7 @@ function spelt(node) {
   if (isMember(callee) && SPELLS.has(memberOf(callee))) {
     return [callee.expression, ...node.arguments];
   }
-  return nameCalled(node) === "String" ? [...node.arguments] : [];
+  return SAYS_A_NUMBER.has(nameCalled(node)) ? [...node.arguments] : [];
 }
 
 const isAFigure = (node) => {
@@ -132,10 +133,14 @@ const isAFigure = (node) => {
   return value.kind === SyntaxKind.NumericLiteral || (isWords(value) && /\d/.test(value.text));
 };
 
-const standsForMissing = (node) =>
+const standsForMissing = (node, page) =>
   isBinaryExpression(node) &&
   [SyntaxKind.BarBarToken, SyntaxKind.QuestionQuestionToken].includes(node.operatorToken.kind) &&
-  isAFigure(node.right);
+  (page.isIn("core/") ? isAFigure(node.right) : isAView(page) && isSomeWords(bare(node.right)));
+
+const isAView = (page) => page.path.endsWith(".tsx") && !page.isIn("core/", "world/");
+
+const isSomeWords = (node) => isWords(node) && node.text.trim() !== "";
 
 const UNITS = {
   ms: "ms",
@@ -171,7 +176,16 @@ const isOfAnotherUnit = (value, name) => {
   return taken !== null && (isUnsaid || (given !== null && given !== taken));
 };
 
+const TAKES_ONE_UNIT = new Set([
+  ...[SyntaxKind.PlusToken, SyntaxKind.MinusToken, SyntaxKind.LessThanToken, SyntaxKind.GreaterThanToken],
+  ...[SyntaxKind.LessThanEqualsToken, SyntaxKind.GreaterThanEqualsToken],
+]);
+
 function mixesUnits(node, page) {
+  if (isBinaryExpression(node)) {
+    const units = [node.left, node.right].map((each) => unitOf(nameOf(each)));
+    return TAKES_ONE_UNIT.has(node.operatorToken.kind) && !units.includes(null) && units[0] !== units[1];
+  }
   if (isPropertyAssignment(node)) {
     return isObjectLiteralExpression(node.parent) && isOfAnotherUnit(node.initializer, page.text(node.name));
   }
@@ -207,13 +221,12 @@ export const figures = [
   },
   {
     id: "blanks.made-up",
-    says: "What is missing is given a figure here that nobody said, and a person can't tell it from a true one. Give null on, and let what is drawn say that it isn't known",
-    finds: (node, page) =>
-      page.isIn("core/") && standsForMissing(node) && !NOUGHT_IS_TRUE.lets(namedAround(node, page)),
+    says: "What is missing is given a figure or words here that nobody said, and a person can't tell them from true ones. Give null on, and draw nothing where there is nothing. If a person should read that it isn't known, core/ says so",
+    finds: (node, page) => standsForMissing(node, page) && !NOUGHT_IS_TRUE.lets(namedAround(node, page)),
   },
   {
     id: "units.mixed",
-    says: "This hands a time to what counts in another unit, or in one its name doesn't say, and nothing would tell. Outside world/clock.ts the page counts in seconds alone. Take the time in those, and end its name in _SECONDS",
+    says: "This adds or hands a time to what counts in another unit, or in one its name doesn't say, and nothing would tell. Outside world/clock.ts the page counts in seconds alone. Take the time in those, and end its name in _SECONDS",
     finds: (node, page) => page.path !== "" && (mixesUnits(node, page) || isOfMilliseconds(node, page)),
   },
 ];

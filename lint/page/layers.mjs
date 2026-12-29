@@ -20,13 +20,27 @@ import {
   isReturnStatement,
   isSpreadAssignment,
   isSpreadElement,
+  isTypeAliasDeclaration,
+  isTypeReferenceNode,
   isVariableDeclaration,
   isVariableStatement,
 } from "typescript/unstable/ast/is";
 import { TypeFlags } from "typescript/unstable/sync";
 import { excepted } from "./excepted.mjs";
-import { around, bare, isAtTheTop, isChanged, isFunction, isWords, namesOf, returnsOf, within } from "./reading.mjs";
+import {
+  around,
+  bare,
+  isAtTheTop,
+  isChanged,
+  isFunction,
+  isWords,
+  nameCalled,
+  namesOf,
+  returnsOf,
+  within,
+} from "./reading.mjs";
 
+const GIVES_NOTHING = TypeFlags.Void | TypeFlags.Undefined | TypeFlags.Never | TypeFlags.Any;
 const HAPPENINGS = "core/happening.ts";
 const BUTTONS = excepted("BUTTONS of lint/page/layers.mjs", {
   "account/account.tsx Balance": "it is the Account's own mark at the top of Start, and shows the Credits left",
@@ -99,6 +113,12 @@ function onlyDraws(step, names, page) {
     (step.children ?? []).every((each) => isBlank(each) || isAnInput(each, names))
   );
 }
+
+const isATypeAgain = (node, page) =>
+  isTypeAliasDeclaration(node) &&
+  isTypeReferenceNode(node.type) &&
+  node.type.typeArguments === undefined &&
+  page.sourceOf(node.type.typeName) !== null;
 
 function onlyPassesOn(node, page) {
   if (isVariableDeclaration(node)) {
@@ -231,7 +251,7 @@ function noteReported(node, page) {
   }
 }
 
-const READ_BY_OTHERS = excepted("READ_BY_OTHERS of lint/page/layers.mjs", {
+export const READ_BY_OTHERS = excepted("READ_BY_OTHERS of lint/page/layers.mjs", {
   "core/machine.ts": "a record there is only a shape to hold two types against each other",
   "world/google_button.ts": "Google's script reads what it is told there",
 });
@@ -243,6 +263,25 @@ const isUnread = (node, page) =>
   isPropertySignatureDeclaration(node) &&
   !(page.isIn("wire/") || isATable(node) || node.name.text === "kind") &&
   !(isReadAt(`${page.whole}:${node.pos}`, page) || READ_BY_OTHERS.lets(page.path));
+
+const isARefUnread = (node, page) =>
+  isVariableDeclaration(node) &&
+  isIdentifier(node.name) &&
+  node.initializer !== undefined &&
+  nameCalled(bare(node.initializer)) === "useRef" &&
+  namesOf(node.name, page).every((each) => toldTo(each)?.name.text === "ref" && !isOurs(toldTo(each), page));
+
+const isOurs = (attribute, page) => page.sourceOf(attribute.parent.parent.tagName) !== null;
+
+const isForNothing = (node, page) => {
+  const call = isExpressionStatement(node) ? bare(node.expression) : null;
+  return (
+    call !== null &&
+    isCallExpression(call) &&
+    page.sourceOf(bare(call.expression))?.startsWith("core/") === true &&
+    page.partsOf(page.typeOf(call)).every(({ flags }) => (flags & GIVES_NOTHING) === 0)
+  );
+};
 
 const isUnreported = (node, page) =>
   page.path === HAPPENINGS &&
@@ -287,6 +326,8 @@ const isAButton = (node, page) =>
   (/^(?:a|button)$/.test(page.text(node.tagName)) ||
     (/^[a-z]/.test(page.text(node.tagName)) && node.attributes.properties.some((each) => isToldToBeOne(each, page))));
 
+const isAField = (node, page) => isTag(node) && page.text(node.tagName) === "input";
+
 export function componentAround(node, page) {
   const fn = around(node, isAComponent);
   return `${page.path} ${fn === undefined ? "" : nameOf(fn)}`;
@@ -295,8 +336,8 @@ export function componentAround(node, page) {
 export const layers = [
   {
     id: "layers.passes-on",
-    says: "This only calls another with what it was handed, so a reader learns two names for one thing. Call that one, and take this out",
-    finds: (node, page) => !page.isIn("wire/") && onlyPassesOn(node, page),
+    says: "This only calls another with what it was handed, or names a type again, so a reader learns two names for one thing. Use that one, and take this out",
+    finds: (node, page) => !page.isIn("wire/") && (isATypeAgain(node, page) || onlyPassesOn(node, page)),
   },
   {
     id: "layers.handed-on",
@@ -305,9 +346,14 @@ export const layers = [
   },
   {
     id: "layers.unread",
-    says: "Nothing reads this field. If a view now works out for itself what it says, read it from here again. If nobody needs to know it, take it out, and what works it out",
+    says: "Nothing reads this. If a view now works out for itself what it says, read it from here again. If nobody needs to know it, take it out, and what works it out",
     notes: (node, page) => noteReads(node, page),
-    finds: (node, page) => isUnread(node, page),
+    finds: (node, page) => isUnread(node, page) || isARefUnread(node, page),
+  },
+  {
+    id: "layers.for-nothing",
+    says: "core/ only answers, and this drops the answer, so the call does nothing. Use what it gives, or take the call out",
+    finds: (node, page) => isForNothing(node, page),
   },
   {
     id: "layers.unmade",
@@ -323,12 +369,14 @@ export const layers = [
   },
   {
     id: "parts.button",
-    says: "Buttons and links are drawn by parts/, so that all of them look and answer alike. Use MainButton, QuietButton, DangerButton or Choice. If this one is like no other, name it in BUTTONS of lint/page/layers.mjs, with why",
-    finds: (node, page) => isAButton(node, page) && !page.isIn("parts/") && !BUTTONS.lets(componentAround(node, page)),
+    says: "Buttons and links are drawn by parts/, so that all of them look and answer alike. Use MainButton, QuietButton, DangerButton or Choice. If this one is like no other, draw it in a part of its own, and name that in BUTTONS of lint/page/layers.mjs, with why. What is named there may draw one button",
+    finds: (node, page) =>
+      isAButton(node, page) && !page.isIn("parts/") && !BUTTONS.letsOnce(componentAround(node, page), node.pos),
   },
   {
     id: "parts.bare",
-    says: "This button has no look, or nothing that says aloud what it does. Give it a class, and words or an aria-label",
-    finds: (node, page) => isAButton(node, page) && !(isDressed(node, page) && isNamed(node, page)),
+    says: "This button or field has no look, or nothing that says aloud what it is for. Give it a class, and words or an aria-label",
+    finds: (node, page) =>
+      (isAButton(node, page) || isAField(node, page)) && !(isDressed(node, page) && isNamed(node, page)),
   },
 ];

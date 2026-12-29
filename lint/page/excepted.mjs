@@ -14,7 +14,7 @@ const spelledOut = (entries) =>
 class Table {
   #named;
   #reasons;
-  #needed = new Set();
+  #needed = new Map();
 
   constructor(named, entries) {
     this.#named = named;
@@ -26,11 +26,15 @@ class Table {
   }
 
   lets(one) {
+    return this.letsOnce(one, null);
+  }
+
+  letsOnce(one, place) {
     const isNamed = this.#reasons.has(one);
-    if (isNamed) {
-      this.#needed.add(one);
+    if (isNamed && !this.#needed.has(one)) {
+      this.#needed.set(one, place);
     }
-    return isNamed;
+    return isNamed && this.#needed.get(one) === place;
   }
 
   letsAll(ones) {

@@ -1,127 +1,12 @@
 import parser from "postcss-selector-parser";
 import values from "postcss-value-parser";
 import { excepted } from "./excepted.mjs";
+import { MAY_SAY, ONLY_AT } from "./may_say.mjs";
 import { SRC } from "./reading.mjs";
 import { compoundsIn, DECLARE_TOKENS, declarationsIn, rulesIn } from "./sheets.mjs";
 import { jobsOf } from "./token_jobs.mjs";
 
 const TOKENS = "phone_page/page/src/look/tokens.css";
-const MAY_SAY = Object.fromEntries(
-  `
--webkit-box-orient: vertical
--webkit-line-clamp: count
--webkit-tap-highlight-color: transparent
--webkit-text-size-adjust: 100%
-align-items: baseline center flex-start
-align-self: center stretch
-aspect-ratio: count
-background: <ground> none
-background-image: <ground>
-background-position: left right
-background-repeat: no-repeat
-background-size: <size>
-border: <line> none
-border-bottom-left-radius: <corner> 0
-border-bottom-right-radius: <corner> 0
-border-radius: <corner> 0
-border-top-left-radius: <corner> 0
-border-top-right-radius: <corner> 0
-bottom: <place> 0 100%
-box-shadow: <shadow>
-box-sizing: border-box
-color: <words> inherit
-column-gap: <space>
-container-type: inline-size size
-content: <marks>
-display: -webkit-box block flex grid inline-block inline-grid none
-fill: <ground> none
-filter: <shadow>
-flex: <size> auto count none
-flex-direction: column
-flex-shrink: count
-flex-wrap: wrap
-font: inherit
-font-family: <font>
-font-size: <text> inherit
-font-weight: <weight>
-gap: <space> 0
-grid-area: count
-grid-auto-flow: dense
-grid-column: count
-grid-template-columns: <size> 1fr auto-fit
-height: <size> 0 100% auto
-inset: <place> 0 auto
-inset-inline-start: <place>
-isolation: isolate
-justify-content: center flex-end space-between
-left: <place> 0
-letter-spacing: <letters>
-line-height: <height>
-list-style: none
-margin: <space> 0
-margin-block: <space>
-margin-bottom: <space>
-margin-inline-start: <space>
-margin-left: auto
-margin-right: <space>
-margin-top: <space> auto
-max-height: <size> 100%
-max-width: <size> 100%
-min-height: <size> 0
-min-width: 0 100%
-opacity: <strength> 0
-overflow: clip hidden visible
-overflow-anchor: none
-overflow-wrap: anywhere break-word
-overflow-x: clip
-overscroll-behavior: none
-padding: <space> 0
-padding-bottom: <space>
-padding-inline-end: <space>
-padding-left: <space>
-padding-right: <space>
-padding-top: <space>
-pointer-events: auto none
-position: absolute relative
-right: <place> 0 100%
-scroll-padding: <space> 0
-stop-color: <ground>
-stroke: <line>
-stroke-width: <size>
-text-align: center end start
-text-decoration: none
-text-overflow: ellipsis
-text-wrap: balance pretty
-top: <place> 0
-touch-action: none pan-y
-transform: <moved> none
-transform-origin: <place> left
-vertical-align: <place>
-visibility: hidden
-white-space: normal nowrap pre
-width: <size> 100% auto
-word-break: break-all keep-all
-z-index: <layer> auto
-`
-    .trim()
-    .split("\n")
-    .map((line) => line.split(": "))
-    .map(([property, said]) => [property, said.split(" ")]),
-);
-const ONLY_AT = excepted("ONLY_AT of lint/page/styles.mjs", {
-  '.row-label::after content: attr(data-strongest) / ""':
-    "a label keeps the room it takes once it is strong, so nothing beside it moves, and nobody hears it twice",
-  ".field outline: none": "the line around a field turns blue once somebody types in it, which shows where they are",
-  ".groups-list overflow-y: auto": "a person's Groups can be too many for the panel",
-  ".menu position: fixed":
-    "the Menu is pulled out from anywhere on the page, and ends above Safari's controls (ADR 194)",
-  ".menu-list overflow-y: auto": "the Menu is pinned, and its rows can be too many for a short phone",
-  ".naming position: fixed": "a Voice is named above the keyboard, over whatever the page shows (ADR 194)",
-  ".panel-leaf scroll-behavior: smooth":
-    "only the browser can glide a box that it scrolls to bring what was opened into view",
-  ".panel-leaf.open overflow-y: auto": "what an open panel holds can be too long for its room",
-  ".receipt > .receipt-name text-transform: uppercase": "a paper receipt prints the shop's name in capitals",
-});
 const MENDS = [
   [
     /^overflow/,
@@ -138,6 +23,18 @@ const MENDS = [
   [/^content$/, "Words are drawn by the page, where lint and a screen reader find them. Write them in the view"],
   [/^text-transform$/, "Voicewell never shouts. Write the words as they are to be read"],
   [/^outline/, "Without its ring, nobody using a keyboard sees where they are. Leave it"],
+  [
+    /^(?:display: none|visibility: |pointer-events: none|opacity: 0|height: 0)/,
+    "This hides what core/ says is shown, or stops it being tapped, and core/ wouldn't know. Leave it out of what a function of core/ shows. If it only fades, folds or lies under what is tapped, name it in ONLY_AT of lint/page/may_say.mjs, with why",
+  ],
+  [
+    /^opacity$/,
+    "What is see-through is pale, and its contrast isn't checked. Give words that matter less --dim. If a whole part is out of use for a while, name it in ONLY_AT of lint/page/may_say.mjs, with why",
+  ],
+  [
+    /^(?:text-overflow|-webkit-line-clamp|white-space: )/,
+    "Words cut off here can't be read anywhere else. Let them wrap. If only a name somebody made is cut, wear made-name, or name this in ONLY_AT of lint/page/may_say.mjs, with why",
+  ],
 ];
 const COLOURS = {
   words: /^--(?:ink|dim|mic-on|on-[a-z]+|speaker-(?:\d+|ink)|[\w-]+-text)$/,
@@ -152,7 +49,8 @@ const LENGTHS = {
 const OTHERS = {
   ...COLOURS,
   ...LENGTHS,
-  strength: /^--(?:shown|pressed|over-dim)$/,
+  strength: /^--(?:shown|pressed)$/,
+  motion: /^--motion-/,
   shadow: /^--(?:[\w-]+-shadow|glow-spread|corrected-glow)$/,
 };
 const SAID = {
@@ -166,7 +64,7 @@ const SAID = {
   shadow: "a shadow, --...-shadow",
   size: "a size, by a name that isn't a space's or a colour's",
   space: "a space, --...-gap",
-  strength: "how see-through something is",
+  strength: "how see-through something is, --shown or --pressed",
   text: "a size of text, --text-...",
   weight: "a weight of text, --weight-...",
   words: "a colour of text, --...-text",
@@ -207,12 +105,13 @@ const AT_RULES = new Set([
 const BREAKS_AT = excepted("BREAKS_AT of lint/page/styles.mjs", {
   "(max-height: 31em)": "the Menu scrolls once a phone is too short for its rows",
 });
+const DRESSED_EVERYWHERE = new Set(["a", "body", "button", "html", "input"]);
 const PLAIN_PAGE = "phone_page/page/about/about.css";
 export const WHOLE_PAGE = `${SRC}page.css`;
 
 const written = (nodes) => values.stringify(nodes).trim();
 
-const jobOf = (token) => {
+export const jobOf = (token) => {
   const named = jobsOf(token);
   const others = Object.entries(OTHERS).flatMap(([job, names]) => (names.test(token) ? [job] : []));
   const jobs = [...named, ...others];
@@ -241,7 +140,8 @@ function wrongToken(node, { property, jobs, isWorkedOut }) {
     return null;
   }
   const [wanted] = jobs;
-  return `${token} isn't the token of ${SAID[wanted] ?? "a place"}, which ${property} takes. Name one for this in ${TOKENS}, defined from ${token} if the two must agree`;
+  const mend = `Name one for this in ${TOKENS}, defined from ${token} if the two must agree`;
+  return `${token} isn't the token of ${SAID[wanted] ?? "a place"}, which ${property} takes. ${mendOf(property) ?? mend}`;
 }
 
 const isTurnedRound = (nodes, at) =>
@@ -259,6 +159,8 @@ function wrongWord(nodes, at, by) {
     ? null
     : `${value} is written straight into ${by}(). Give it a token in ${TOKENS}, whose name says what it is for`;
 }
+
+const said = new Set();
 
 function* wrongInside({ value: by, nodes }, told) {
   const worn = nodes.filter(({ type, value }) => type === "function" && value === "var").map((node) => written([node]));
@@ -285,36 +187,37 @@ function* wrongFunction(node, told) {
   }
 }
 
-const isAllowed = ({ type, value }, said) => {
+const isAllowed = ({ type, value }, may) => {
   if (type === "string") {
-    return said.includes("<marks>") && !/\p{L}/u.test(value.replaceAll(/\\[\da-f]+/gi, ""));
+    return may.includes("<marks>") && !/\p{L}/u.test(value.replaceAll(/\\[\da-f]+/gi, ""));
   }
-  return said.includes(value) || (said.includes("count") && /^-?\d$/.test(value)) || value === "/";
+  return may.includes(value) || (may.includes("count") && /^-?\d$/.test(value)) || value === "/";
 };
 
 function* wrongValue({ prop: property, value }) {
-  const said = MAY_SAY[property] ?? [];
+  const words = MAY_SAY[property] ?? [];
   const jobs = property.startsWith("--")
     ? jobOf(property)
-    : said.filter((each) => each.startsWith("<")).map((each) => each.slice(1, -1));
+    : words.filter((each) => each.startsWith("<")).map((each) => each.slice(1, -1));
   for (const node of values(value).nodes) {
+    said.add(`${property}: ${node.value}`);
     if (node.type === "function") {
       yield* wrongFunction(node, { property, jobs, isWorkedOut: false });
-    } else if (!(["div", "space"].includes(node.type) || isAllowed(node, said))) {
-      const may = said.map((each) => (each.startsWith("<") ? (SAID[each.slice(1, -1)] ?? each) : each));
+    } else if (!(["div", "space"].includes(node.type) || isAllowed(node, words))) {
+      const may = words.map((each) => (each.startsWith("<") ? (SAID[each.slice(1, -1)] ?? each) : each));
       const mend = `It may say ${may.join(", ")}. A size, a colour or a strength is a token of ${TOKENS}, whose name says what it is for`;
-      yield `${property} may not say ${written([node])} here. ${mendOf(property) ?? mend}`;
+      yield `${property} may not say ${written([node])} here. ${mendOf(property, node.value) ?? mend}`;
     }
   }
 }
 
-const mendOf = (property) => MENDS.find(([of]) => of.test(property))?.[1];
+const mendOf = (property, value) => MENDS.find(([of]) => of.test(property) || of.test(`${property}: ${value}`))?.[1];
 
 function wrongProperty({ prop }) {
   if (prop.startsWith("--") || Object.hasOwn(MAY_SAY, prop)) {
     return null;
   }
-  return `No sheet of the page says ${prop}. ${mendOf(prop) ?? "Lay it out as the rest is, or add it to MAY_SAY of lint/page/styles.mjs with the few things it may say"}`;
+  return `${prop} isn't for a sheet of the page to say. ${mendOf(prop) ?? "Lay this out as the rest is, with what MAY_SAY of lint/page/may_say.mjs lists. If this one place can't be drawn without it, name it in ONLY_AT there, with why"}`;
 }
 
 function* wrongIn(rule, declaration) {
@@ -341,6 +244,15 @@ function wrongPart(node) {
 
 const subjectOf = (selector) => compoundsIn(selector).at(-1);
 
+function dressesEveryTag(selector, isWholePage) {
+  const { parts } = subjectOf(selector);
+  const [{ type, value }] = parts;
+  if (isWholePage) {
+    return type === "tag" && !DRESSED_EVERYWHERE.has(value) && parts.every((each) => each.type !== "class");
+  }
+  return !/\.[a-z]/.test(String(selector)) || value === "html";
+}
+
 function reachesAnyTag(selector) {
   const { by, parts } = subjectOf(selector);
   return by === " " && parts.some(({ type }) => type === "tag") && parts.every(({ type }) => type !== "class");
@@ -356,10 +268,8 @@ function* wrongSelector(path, rule) {
   for (const selector of path === PLAIN_PAGE ? [] : root.nodes.filter(reachesAnyTag)) {
     yield `${String(selector).trim()} reaches into every part drawn inside, whoever draws it. Go one step down with >, or give what is meant a class`;
   }
-  for (const selector of path === WHOLE_PAGE ? [] : root.nodes) {
-    if (!/\.[a-z]/.test(String(selector)) || subjectOf(selector).parts[0].value === "html") {
-      yield `${String(selector).trim()} dresses every such tag on the page. Give what is meant a class. What all of them share is page.css's to say`;
-    }
+  for (const selector of root.nodes.filter((each) => dressesEveryTag(each, path === WHOLE_PAGE))) {
+    yield `${String(selector).trim()} dresses every such tag on the page, whoever draws it. Give what is meant a class. Only ${[...DRESSED_EVERYWHERE].join(", ")} are the same everywhere, and page.css says how`;
   }
 }
 
@@ -413,10 +323,24 @@ function* wrongAmongTokens(path, rule) {
   }
 }
 
+const isSaid = (property, word) =>
+  /^<|^count$/.test(word)
+    ? [...said].some((each) => each.startsWith(`${property}: `))
+    : said.has(`${property}: ${word}`);
+
+function* unsaid() {
+  for (const [property, words] of Object.entries(MAY_SAY)) {
+    for (const word of words.filter((each) => !isSaid(property, each))) {
+      yield `lint/page/may_say.mjs:1: exceptions.unneeded: MAY_SAY lets ${property} say ${word}, and no sheet does. Take it out`;
+    }
+  }
+}
+
 export function* wrongStyles(sheets) {
   for (const sheet of sheets) {
     yield* wrongAtRules(sheet);
     const isOfTokens = DECLARE_TOKENS.has(sheet.path);
     yield* rulesIn(sheet).flatMap((rule) => [...(isOfTokens ? wrongAmongTokens : wrongRule)(sheet.path, rule)]);
   }
+  yield* unsaid();
 }

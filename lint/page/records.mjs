@@ -27,7 +27,7 @@ const APART = excepted("APART of lint/page/records.mjs", {
     why: "a Voice may have a name already, and be remembered from now on or not",
   },
   "core/conversation.ts VoiceShown": {
-    names: ["named", "corrected"],
+    names: ["colour", "corrected"],
     why: "a Bubble can go to another Voice whether or not anyone has named it",
   },
   "core/joining.ts InvitedShown": {

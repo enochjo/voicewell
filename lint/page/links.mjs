@@ -7,7 +7,7 @@ export function wrongLink(address, ids) {
   if (address.startsWith("/")) {
     return OUR_OWN.has(address.replace(/#.*/, "")) ? null : `Voicewell has no page at ${address}`;
   }
-  return /^(?:https:\/\/[\w.-]+\.[a-z]+(?:\/|$)|mailto:[\w.]+@[\w.]+$)/.test(address)
+  return /^(?:https:\/\/[\w.-]+\.[a-z]+(?:\/|$)|mailto:support@[\w.]+$)/.test(address)
     ? null
-    : `${address} leads out of Voicewell, and not by https`;
+    : `${address} leads out of Voicewell, and not by https. Whoever writes to Voicewell writes to its support address`;
 }

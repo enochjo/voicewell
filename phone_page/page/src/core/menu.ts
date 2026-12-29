@@ -1,5 +1,6 @@
 import type { MadeName } from "../wire/front_desk_asks";
 import { namingShown } from "./conversation";
+import { counted } from "./counted";
 import type { MenuHappening, MenuRow, Reported } from "./happening";
 import { type PageHeld, pageIn } from "./held";
 import { changes } from "./machine";
@@ -88,7 +89,10 @@ function menuWith(place: PlaceOf<"in_session">, mic: MicShown): MenuShown {
   return {
     out: isOut(place.menu),
     group: session.group_name,
-    status: here === null || here.count === 0 ? "Translating" : `Translating · ${here.count} here`,
+    status:
+      here === null || here.count === 0
+        ? "Translating"
+        : `Translating · ${counted(here.count, { one: "here", many: "here" })}`,
     speaks: place.speaks === null ? "Choose one" : nameOf(place.speaks),
     mic,
     rows: session.hosting

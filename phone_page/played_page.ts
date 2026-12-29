@@ -85,7 +85,7 @@ export const memberOf = (fields: object): Member =>
 export const voiceOf = (fields: object): VoiceInGroup =>
   readAs({ kind: "voice_in_group", ...fields }, oneOf<VoiceInGroup>(frontDesks, ["voice_in_group"]));
 
-const receiptOf = (fields: object): Receipt => readAs(fields, oneOf<Receipt>(frontDesks, ["receipt"]));
+export const receiptOf = (fields: object): Receipt => readAs(fields, oneOf<Receipt>(frontDesks, ["receipt"]));
 
 const accountOf = (fields: object): AccountShown => readAs(fields, oneOf<AccountShown>(frontDesks, ["account_shown"]));
 

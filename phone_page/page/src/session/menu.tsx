@@ -55,7 +55,10 @@ export function Menu({
   const whole = useRef<HTMLDivElement>(null);
   const tab = useRef<HTMLButtonElement>(null);
   const now = menuShown(page);
-  const [menu, slidAway] = useKeptUntilGone<MenuDrawn>(now === null ? null : { page, shown: now }, drawAgain);
+  const { kept: menu, gone: slidAway } = useKeptUntilGone<MenuDrawn>(
+    now === null ? null : { page, shown: now },
+    drawAgain,
+  );
   const leaves = now === null;
   const out = now?.out === true;
   const stands = standsAs(now);

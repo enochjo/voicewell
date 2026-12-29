@@ -42,6 +42,7 @@ import {
   putRight,
   readyToRecord,
   receiptLineOn,
+  receiptOf,
   recording,
   saidBy,
   seeAccount,
@@ -333,7 +334,7 @@ describe("Ending a session", () => {
       tokensIn: "6,000,000",
       tokensOut: "460,000",
     });
-    expect(receiptShown({ ...aReceipt, ended_at: "2026-12-18T15:30:00+00:00" }, inSeoul).when).toBe(
+    expect(receiptShown(receiptOf({ ...aReceipt, ended_at: "2026-12-18T15:30:00+00:00" }), inSeoul).when).toBe(
       "12/18/2026, 12:00 PM – 12:30 AM",
     );
   });

@@ -1,3 +1,5 @@
+import { excepted } from "./excepted.mjs";
+import { componentAround } from "./layers.mjs";
 import { isWords, SRC, within } from "./reading.mjs";
 import { compoundsIn, declarationsIn, rulesIn, selectorsOf } from "./sheets.mjs";
 import { WHOLE_PAGE } from "./styles.mjs";
@@ -58,6 +60,39 @@ export function* dressedForOne(sheets, { elements }) {
     );
     if (folders.size === 1) {
       yield `${path}:${line}: styles.owner: Only ${[...folders][0]}/ draws ${block}, and page.css says what every place shares. Dress it in the sheet of the part that draws it`;
+    }
+  }
+}
+
+const HAS_NO_GROUND = excepted("HAS_NO_GROUND of lint/page/dress.mjs", {
+  "parts/rows.tsx Row": "a row lies among others of its kind on one card, with a mark at its end that turns",
+  "session/menu.tsx MenuTab": "the tab's shape is drawn inside it, so that it can be tapped beyond its edge",
+  "session/naming_card.tsx NamingCard": "the switch at the end of the line shows that the line is tapped",
+  "session/start_up.tsx Foot": "the loading bar grows into the button, and is its ground",
+  "session/start_up.tsx WhileFilling":
+    "Cancel is in the blue of what is tapped, and quieter than the bar it stands over",
+  "session/words.tsx ShowsOriginal": "a mark among a caption's words would break the line if it had a ground",
+});
+
+const isPlainly = ({ type }) => type === "class" || type === "tag";
+
+function* grounded(sheet) {
+  for (const rule of rulesIn(sheet)) {
+    if (declarationsIn(rule).some(({ prop, value }) => prop === "background" && value !== "none")) {
+      yield* selectorsOf(rule)
+        .map((selector) => compoundsIn(selector).at(-1).parts)
+        .filter((parts) => parts.every(isPlainly))
+        .flatMap((parts) => parts.filter(({ type }) => type === "class").map(({ value }) => value));
+    }
+  }
+}
+
+export function* tappedBare(sheets, { elements }) {
+  const grounds = new Set(sheets.flatMap((sheet) => [...grounded(sheet)]));
+  const bare = elements.filter(({ tag, words }) => tag === "button" && [...words].every((word) => !grounds.has(word)));
+  for (const { of, words } of bare) {
+    if (!HAS_NO_GROUND.lets(componentAround(of.node, of.page))) {
+      yield `${SRC}${of.page.path}:${of.page.lineOf(of.node)}: parts.no-shape: Worn as ${[...words].join(" ")}, this button is bare words with no ground behind them, so nobody sees that it can be tapped. Draw it with QuietButton, or give its class a background. If what it stands on shows it, name the part in HAS_NO_GROUND of lint/page/dress.mjs, with why`;
     }
   }
 }

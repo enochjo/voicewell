@@ -1,4 +1,4 @@
-import { SyntaxKind } from "typescript/unstable/ast";
+import { NodeFlags, SyntaxKind } from "typescript/unstable/ast";
 import {
   isArrayLiteralExpression,
   isBinaryExpression,
@@ -13,6 +13,7 @@ import {
   isNamespaceImport,
   isObjectLiteralExpression,
   isPrefixUnaryExpression,
+  isPropertyAccessExpression,
   isPropertyAssignment,
   isRegularExpressionLiteral,
   isSpreadAssignment,
@@ -22,10 +23,23 @@ import {
   isVariableDeclaration,
 } from "typescript/unstable/ast/is";
 import { TypeFlags } from "typescript/unstable/sync";
-import { around, bare, functionCalled, isFunction, isMember, isWords, memberOf, ofItsOwn, within } from "./reading.mjs";
+import { SURE } from "./core.mjs";
+import {
+  around,
+  bare,
+  functionCalled,
+  isChanged,
+  isFunction,
+  isInAType,
+  isMember,
+  isWords,
+  memberOf,
+  ofItsOwn,
+  within,
+} from "./reading.mjs";
 
 const WAITS = new Set(["after", "every", "frames"]);
-const REAL_TIME = new Set(["performance", "requestAnimationFrame"]);
+const REAL_TIME = new Set(["Date", "crypto", "performance", "requestAnimationFrame"]);
 const MAY_NOT_RUN = new Set([
   ...[SyntaxKind.IfStatement, SyntaxKind.ConditionalExpression, SyntaxKind.CatchClause, SyntaxKind.CaseClause],
   ...[SyntaxKind.ForStatement, SyntaxKind.ForInStatement, SyntaxKind.WhileStatement],
@@ -207,8 +221,29 @@ function isWorkedOut(checked, page) {
 
 const asksNoAnswer = (node, page) => {
   const checked = isAnExpect(node) ? expectedOf(node) : undefined;
-  return checked !== undefined && isWorkedOut(checked, page);
+  return checked !== undefined && (isWorkedOut(checked, page) || saysOnlyWhatIsNot(node, page));
 };
+
+function saysOnlyWhatIsNot(node, page) {
+  const matcher = bare(node.expression);
+  const isNot = isMember(bare(matcher.expression)) && memberOf(bare(matcher.expression)) === "not";
+  const isAnyThrow =
+    memberOf(matcher) === "toThrow" &&
+    node.arguments.every((each) => !(isWords(each) || isRegularExpressionLiteral(each)));
+  return isAnyThrow || (isNot && node.arguments.every((each) => isWrittenOut(each, page)));
+}
+
+const ownerOf = (node) => around(node, isFunction);
+
+const isLeftChanged = (node, page) => {
+  const declared = isMember(node) && isChanged(node) ? page.declarationOf(rootOf(node)) : undefined;
+  return declared !== undefined && ownerOf(declared) !== ownerOf(node);
+};
+
+const isKeptBetweenTests = (node) =>
+  isVariableDeclaration(node) &&
+  (node.parent.flags & NodeFlags.Const) === 0 &&
+  (ownerOf(node) === undefined || isNamedCall(ownerOf(node).parent, ["describe"]));
 
 const isRunWithAnOption = (node) =>
   isCallExpression(node) &&
@@ -248,6 +283,7 @@ function writtenAs(node, page, seen = new Set()) {
 }
 
 const isEmptied = (node) =>
+  (isArrayLiteralExpression(node) && node.elements.some((each) => isEmptied(bare(each)))) ||
   (isObjectLiteralExpression(node) && node.properties.length === 0) ||
   (isObjectLiteralExpression(node) &&
     node.properties.some((each) => isPropertyAssignment(each) && isEmptied(bare(each.initializer))));
@@ -296,8 +332,11 @@ function cannotFail(node, page) {
   return isWrittenOut(checked, page) || asksTooLittle({ checked, against, matcher, page }) || isItself;
 }
 
+const isByChance = ({ parent, text }) =>
+  text === "Math" && isPropertyAccessExpression(parent) && !SURE.has(parent.name.text);
+
 function guessesATime(node, page) {
-  if (isIdentifier(node) && REAL_TIME.has(node.text) && page.isGlobal(node)) {
+  if (isIdentifier(node) && (REAL_TIME.has(node.text) || isByChance(node)) && page.isGlobal(node) && !isInAType(node)) {
     return true;
   }
   if (isVariableDeclaration(node) && node.initializer !== undefined && page.text(node.initializer) === "clock") {
@@ -329,7 +368,7 @@ export const tests = [
   {
     id: "claims.odd",
     everywhere: true,
-    says: "This checks less than it seems to, or lets a test be passed over. Run it with test alone, wait for nothing, and check with toEqual, toMatchObject, toContainEqual, toBe, toBeCloseTo or toBeNull what a person would notice, written out by hand. Two answers that must differ are told apart by not.toBe",
+    says: "This checks less than it seems to, or lets a test be passed over. Run it with test alone, wait for nothing, and check with toEqual, toMatchObject, toContainEqual, toBe, toBeCloseTo or toBeNull what a person would notice, written out by hand. Say what it is, not what it isn't, and which failure is thrown. Only two answers of the page that must differ are told apart by not.toBe",
     finds: (node, page) =>
       page.path === "" && (isCheckedOddly(node) || isRunWithAnOption(node) || asksNoAnswer(node, page)),
   },
@@ -346,9 +385,15 @@ export const tests = [
     finds: (node, page) => isATest(page) && isPutTogether(node, page),
   },
   {
+    id: "claims.leans",
+    everywhere: true,
+    says: "One test leaves this for the next, so it fails when run alone or in another order. Work out what a test begins with inside it, or as a const that nothing changes",
+    finds: (node, page) => isATest(page) && (isKeptBetweenTests(node) || isLeftChanged(node, page)),
+  },
+  {
     id: "claims.waits-by-the-clock",
     everywhere: true,
-    says: "This guesses how long something takes. Hand the page the happening that it waits for",
+    says: "This guesses how long something takes, or goes by today's time or by chance, so the test may pass now and fail tomorrow. Hand the page the happening it waits for, and write the moment or the choice out by hand",
     finds: (node, page) => page.path === "" && guessesATime(node, page),
   },
 ];

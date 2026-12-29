@@ -12,7 +12,7 @@ export function useLastShown<Shown>(now: Shown | null): Shown | null {
 export function useKeptUntilGone<Shown>(
   now: Shown | null,
   drawAgain: () => void,
-): readonly [kept: Shown | null, gone: OnceThere] {
+): { readonly kept: Shown | null; readonly gone: OnceThere } {
   const kept = useRef(now);
   if (now !== null) {
     kept.current = now;
@@ -21,5 +21,5 @@ export function useKeptUntilGone<Shown>(
     kept.current = null;
     drawAgain();
   });
-  return [kept.current, gone];
+  return { kept: kept.current, gone };
 }
