@@ -49,13 +49,13 @@ function CardsApart({ folds }: { readonly folds: Timed }) {
   return <div className="cards-apart" ref={apart} />;
 }
 
-function Row({
+function Row<Name extends string | number>({
   row: { icon, label, danger, end, opens },
   open,
   folds,
   onClick,
 }: {
-  readonly row: RowShown<string | number>;
+  readonly row: RowShown<Name>;
   readonly open: boolean;
   readonly folds: Timed;
   readonly onClick: () => void;

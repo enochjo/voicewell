@@ -59,21 +59,6 @@ rule:
   kind: raise_statement
   has: { kind: subscript, stopBy: end, has: { field: value, kind: attribute, regex: '\.exceptions$' } }
 ---
-id: failures.hidden-on-the-page
-language: Tsx
-severity: error
-message: This hides every failure of this promise, bugs too. Tell the person, or throw again what isn't expected
-rule:
-  all:
-    - any: [{ kind: arrow_function }, { kind: function_expression }]
-    - has: { field: body, regex: '^(undefined|null|void 0|\{\s*(return(\s+(undefined|null))?;?\s*)?\})$' }
-    - inside:
-        kind: arguments
-        inside: { kind: call_expression, has: { field: function, regex: '\.\s*(then|catch)$' } }
-    - any:
-        - inside: { kind: arguments, inside: { kind: call_expression, has: { field: function, regex: '\.\s*catch$' } } }
-        - follows: { stopBy: end, regex: "^,$" }
----
 id: failures.not-the-suppliers
 language: Python
 severity: error

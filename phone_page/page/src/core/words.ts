@@ -24,16 +24,15 @@ function cutUp(chunk: string): readonly string[] {
     return [chunk];
   }
   const words: string[] = [];
-  let last = "";
   for (const piece of [...segments.segment(chunk)].flatMap(breakable)) {
-    if (UNSPACED.test(piece) && lettersOf(last) !== "") {
-      words.push(last);
-      last = piece;
+    const last = words.at(-1);
+    if (last === undefined || (UNSPACED.test(piece) && lettersOf(last) !== "")) {
+      words.push(piece);
     } else {
-      last += piece;
+      words[words.length - 1] = last + piece;
     }
   }
-  return [...words, last];
+  return words;
 }
 
 const breakable = ({ segment }: Intl.SegmentData) => (BREAKS_ANYWHERE.test(segment) ? [...segment] : [segment]);
@@ -44,13 +43,11 @@ export function lineShown(words: readonly Word[]): string {
 
 interface WordTyped {
   readonly typed: string;
-  readonly whole: string;
-  readonly isPartTyped: boolean;
+  readonly rest: { readonly of: string; readonly begun: boolean } | null;
 }
 
 export function typedShown({ says }: Pick<Word, "says">, letters: number): WordTyped {
-  const isWhole = letters >= says.length;
-  return { typed: says.slice(0, letters), whole: isWhole ? "" : says, isPartTyped: letters > 0 && !isWhole };
+  return { typed: says.slice(0, letters), rest: letters >= says.length ? null : { of: says, begun: letters > 0 } };
 }
 
 export const isShownFromTheRight = (says: string) => /^\P{L}*\p{Script=Arabic}/u.test(says);

@@ -25,7 +25,7 @@ export function changesShown(
   shown: readonly WordShown[],
   { says, turnsOver }: { readonly says: string; readonly turnsOver: boolean },
 ): ChangesShown {
-  const free = 1 + Math.max(-1, ...shown.map(({ id }) => id));
+  const free = Math.max(0, ...shown.map(({ id }) => id + 1));
   const said = wordsIn(says).map((word, at) => ({ ...word, id: free + at }));
   if (turnsOver) {
     const run = turnedOver({ shown, said });
@@ -81,11 +81,12 @@ function pairsIn({ shown, said }: BeforeAndAfter): readonly Pair[] {
 function runsOf({ shown, said }: BeforeAndAfter): readonly Run[] {
   const ends = [...pairsIn({ shown, said }), { at: shown.length, to: said.length }];
   return ends.map(({ at, to }, n) => {
-    const before = ends[n - 1] ?? { at: -1, to: -1 };
+    const before = ends[n - 1];
+    const starts = before === undefined ? { at: 0, to: 0 } : { at: before.at + 1, to: before.to + 1 };
     const [stays, now] = [shown[at], said[to]];
     return {
-      was: shown.slice(before.at + 1, at),
-      now: said.slice(before.to + 1, to),
+      was: shown.slice(starts.at, at),
+      now: said.slice(starts.to, to),
       kept: stays === undefined || now === undefined ? [] : [{ ...now, id: stays.id }],
     };
   });

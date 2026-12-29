@@ -91,6 +91,8 @@ def test_a_python_test_that_surely_checks_is_let_be(body: str) -> None:
         (["claims"], 'test("a Host is told why", () => { expect(says).toBe("Credits have run"); });'),
         ([], 'test("a Host is told why", () => { expect(says).toBe("Credits run out"); });'),
         ([], 'test("a Host is told why", () => { expect(says).toBe(something); });'),
+        (["claims"], 'test("a Host is told why", () => { expect(says).toMatch(/Credits have\\. run/); });'),
+        ([], 'test("a Host is told why", () => { expect(says).toMatch(/\\$\\d+ of Credits/); });'),
     ],
 )
 def test_a_hollow_page_test_is_refused(rules: Sequence[str], body: str) -> None:

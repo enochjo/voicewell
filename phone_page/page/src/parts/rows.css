@@ -23,13 +23,13 @@
   background-size: var(--card-corner-wide);
 }
 .cards-apart::before {
-  bottom: calc(100% - var(--seam));
+  bottom: var(--past-the-seam);
   background-image:
     radial-gradient(circle at top right, var(--card-corner-cut)),
     radial-gradient(circle at top left, var(--card-corner-cut));
 }
 .cards-apart::after {
-  top: calc(100% - var(--seam));
+  top: var(--past-the-seam);
   background-image:
     radial-gradient(circle at bottom right, var(--card-corner-cut)),
     radial-gradient(circle at bottom left, var(--card-corner-cut));
@@ -56,7 +56,7 @@
 }
 .row-label {
   flex: none;
-  max-width: calc(100% - var(--icon) - var(--icon-fold) - 2 * var(--space-m));
+  max-width: var(--row-label-widest);
   overflow: hidden;
   text-overflow: ellipsis;
 }

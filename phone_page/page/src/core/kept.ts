@@ -1,14 +1,16 @@
 import { type Group, type PageKey, records, type SignInMark } from "../wire/front_desk_asks";
 import { fieldsOf, oneOf } from "../wire/read";
+import type { Language } from "../wire/session_messages";
 import { pageKeyIn, signInMarkIn } from "./front_desk";
+import { languageIn } from "./readable";
 
 export interface Kept {
   readonly signIn: SignInMark | null;
   readonly key: PageKey | null;
-  readonly lastStart: { readonly group: Group; readonly speaks: string } | null;
+  readonly lastStart: { readonly group: Group; readonly speaks: Language } | null;
 }
 
-const NOTHING_KEPT: Kept = { signIn: null, key: null, lastStart: null };
+export const NOTHING_KEPT: Kept = { signIn: null, key: null, lastStart: null };
 
 export type KeepEffect =
   | { readonly kind: "keep"; readonly change: Partial<Kept> }
@@ -29,20 +31,20 @@ export function readKept(text: string | null): Kept {
     return NOTHING_KEPT;
   }
   const { signIn, key, lastStart } = fieldsOf(JSON.parse(text));
-  const { group, speaks } = fieldsOf(lastStart);
+  const { group, speaks: code } = fieldsOf(lastStart);
+  const speaks = languageIn(code);
   return {
     signIn: signInMarkIn(signIn),
     key: pageKeyIn(key),
-    lastStart: aGroup.is(group) && typeof speaks === "string" ? { group, speaks } : null,
+    lastStart: aGroup.is(group) && speaks !== null ? { group, speaks } : null,
   };
 }
 
-export function keptAfter(text: string | null, effect: KeepEffect): string {
-  const kept = readKept(text);
+export function keptAfter(kept: Kept, effect: KeepEffect): Kept {
   switch (effect.kind) {
     case "keep":
-      return JSON.stringify({ ...kept, ...effect.change } satisfies Kept);
+      return { ...kept, ...effect.change };
     case "forget_key":
-      return JSON.stringify({ ...kept, key: kept.key === effect.key ? null : kept.key } satisfies Kept);
+      return { ...kept, key: kept.key === effect.key ? null : kept.key };
   }
 }

@@ -1,5 +1,6 @@
 import type { Reported } from "./happening";
 import { menuOf } from "./menu";
+import { TURN_ON_MIC_SHOWN } from "./mic";
 import type { PlaceOf } from "./place";
 import type { RecorderPart, WhyOff } from "./recorder";
 
@@ -35,7 +36,7 @@ function micProblems(recorder: RecorderPart): readonly ProblemShown[] {
         {
           kind: "mic",
           line: MIC_LINES[recorder.why],
-          button: { label: "Turn on mic", tapped: { kind: "mic_tapped" } },
+          button: { label: TURN_ON_MIC_SHOWN, tapped: { kind: "mic_tapped" } },
         },
       ];
     case "waiting":

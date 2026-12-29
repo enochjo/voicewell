@@ -10,8 +10,11 @@ import {
   conversationOf,
   feedOf,
   hostRecording,
+  KHMER,
+  KOREAN,
   languagesChanged,
   readyToRecord,
+  SPANISH,
   saidBy,
   something,
   told,
@@ -69,10 +72,10 @@ describe("Showing Bubbles", () => {
 
   test("the feed says who joined, changed language or left", () => {
     const { page } = told(hostRecording().page, [
-      languagesChanged({ change: "joined", language: "kor_Hang", yours: false }),
-      languagesChanged({ change: "changed", language: "khm_Khmr", yours: true }),
-      languagesChanged({ change: "changed", language: "spa_Latn", yours: false }),
-      languagesChanged({ change: "left", language: "khm_Khmr", yours: false }),
+      languagesChanged({ change: "joined", language: KOREAN, yours: false }),
+      languagesChanged({ change: "changed", language: KHMER, yours: true }),
+      languagesChanged({ change: "changed", language: SPANISH, yours: false }),
+      languagesChanged({ change: "left", language: KHMER, yours: false }),
     ]);
 
     const named = feedOf(conversationOf(page)).map((note) => note.match(/한국어|ខ្មែរ|English|Español/g));
@@ -93,8 +96,8 @@ describe("What a Bubble says", () => {
     const { page } = told(readyToRecord().page, [saying("sorry the trane")]);
     const done = told(page, [bubbleOf({ id: 0, caption: "Sorry, the train" })]).page;
 
-    expect(conversationOf(page).feed).toMatchObject([{ bubble: { unfinished: true } }]);
-    expect(conversationOf(done).feed).toMatchObject([{ bubble: { unfinished: false } }]);
+    expect(conversationOf(page).feed).toMatchObject([{ bubble: { ends: { kind: "on_its_way" } } }]);
+    expect(conversationOf(done).feed).toMatchObject([{ bubble: { ends: { kind: "ended" } } }]);
   });
 
   test("words show as they are heard, then their translation takes their place", () => {
@@ -129,7 +132,10 @@ describe("What a Bubble says", () => {
 
     const feed = conversationOf(page).feed;
     expect(feedOf(conversationOf(page))).toEqual(["good morning", "안녕하세요"]);
-    expect(feed).toMatchObject([{ bubble: { notCaptioned: something } }, { bubble: { notCaptioned: null } }]);
+    expect(feed).toMatchObject([
+      { bubble: { ends: { notCaptioned: something } } },
+      { bubble: { ends: { notCaptioned: null } } },
+    ]);
   });
 
   test("a caption the end of the session cut short stands, and isn't said to be the words as heard", () => {
@@ -139,12 +145,12 @@ describe("What a Bubble says", () => {
       { ...bubbleOf({ id: 0, caption: cutShort.caption }), heard: cutShort.heard, progress: "not_captioned" },
       { ...saying("good morning"), id: 1, progress: "not_captioned" },
     ]);
-    const [first, second] = conversationOf(page).feed.map((item) => item.kind === "bubble" && item.bubble.notCaptioned);
+    const [first, second] = conversationOf(page).feed.map((item) => item.kind === "bubble" && item.bubble.ends);
 
     expect(feedOf(conversationOf(page))).toEqual([cutShort.caption, "good morning"]);
     expect(originalOn(page)).toEqual({ words: cutShort.heard, shown: false });
-    expect(first).toEqual(something);
-    expect(first).not.toBe(second);
+    expect(first).toEqual({ kind: "ended", notCaptioned: something });
+    expect(first).not.toEqual(second);
   });
 });
 
@@ -195,7 +201,7 @@ describe("Seeing the words as heard", () => {
 
 describe("Naming a voice", () => {
   const showingVoice2 = () =>
-    told(readyToRecord().page, [bubbleOf({ id: 4, caption: "네 좋아요" }), saidBy(2, 4)]).page;
+    told(readyToRecord().page, [caughtUp, bubbleOf({ id: 4, caption: "네 좋아요" }), saidBy(2, 4)]).page;
   const naming = () => pageAfter(showingVoice2(), { kind: "circle_tapped", bubble: turn(4) }).page;
   function cardOn(page: PageHeld) {
     const card = sessionShown(page).naming;
@@ -206,7 +212,7 @@ describe("Naming a voice", () => {
     const saved = pageAfter(naming(), { kind: "name_saved", name: "Mina" });
     const named = told(saved.page, [{ kind: "voice_named", voice: 2, name: "Mina" }]).page;
 
-    expect(cardOn(naming())).toEqual({ said: "네 좋아요", name: "", remember: false });
+    expect(cardOn(naming())).toEqual({ said: "네 좋아요", name: null, remember: false });
     expect(cardOn(saved.page)).toBeNull();
     expect(saved.effects).toEqual([
       {
@@ -221,7 +227,7 @@ describe("Naming a voice", () => {
 
   test("the card quotes what its Bubble says, and goes on doing so as that changes", () => {
     const heard = { ...bubbleOf({ id: 4, caption: "" }), heard: "good mourning", progress: "on_its_way" };
-    const { page } = told(readyToRecord().page, [heard, saidBy(2, 4)]);
+    const { page } = told(readyToRecord().page, [caughtUp, heard, saidBy(2, 4)]);
     const open = pageAfter(page, { kind: "circle_tapped", bubble: turn(4) }).page;
     const translated = told(open, [
       { ...bubbleOf({ id: 4, caption: "좋은 아침이에요" }), heard: "Good morning." },

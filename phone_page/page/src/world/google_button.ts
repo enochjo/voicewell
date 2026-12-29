@@ -1,13 +1,10 @@
-interface Outcomes {
-  readonly signedIn: (idToken: string) => void;
-  readonly failed: () => void;
-}
+import type { Hears } from "../core/happening";
 
 type ShowsGoogleButton = (parent: HTMLElement, clientId: string) => () => void;
 
-export function googleButtons(outcomes: Outcomes): ShowsGoogleButton {
+export function googleButtons(happened: Hears): ShowsGoogleButton {
   const identity = googleOnce();
-  return (parent, clientId) => googleButtonShown(identity(), { parent, clientId }, outcomes);
+  return (parent, clientId) => googleButtonShown(identity(), { parent, clientId }, happened);
 }
 
 interface ButtonWanted {
@@ -18,12 +15,14 @@ interface ButtonWanted {
 function googleButtonShown(
   identity: Promise<GoogleIdentity>,
   { parent, clientId }: ButtonWanted,
-  { signedIn, failed }: Outcomes,
+  happened: Hears,
 ): () => void {
   let wanted = true;
+  const signedIn = ({ credential }: { readonly credential: string }) =>
+    happened({ kind: "google_signed_in", idToken: credential });
   identity.then(
     ({ accounts: { id } }) => {
-      id.initialize({ client_id: clientId, callback: ({ credential }) => signedIn(credential) });
+      id.initialize({ client_id: clientId, callback: signedIn });
       if (wanted) {
         id.renderButton(parent, {
           theme: "outline",
@@ -34,9 +33,12 @@ function googleButtonShown(
         });
       }
     },
-    () => {
+    (failure: unknown) => {
+      if (!(failure instanceof ScriptNotLoaded)) {
+        throw failure;
+      }
       if (wanted) {
-        failed();
+        happened({ kind: "google_button_failed" });
       }
     },
   );
@@ -70,6 +72,8 @@ interface GoogleIdentity {
 
 declare const google: GoogleIdentity;
 
+class ScriptNotLoaded extends Error {}
+
 function googleOnce(): () => Promise<GoogleIdentity> {
   let loading: Promise<GoogleIdentity> | null = null;
   return () => {
@@ -88,7 +92,7 @@ function googleLoaded(failing: () => void): Promise<GoogleIdentity> {
     script.addEventListener("error", () => {
       script.remove();
       failing();
-      failed(new Error("Google's sign-in script didn't load"));
+      failed(new ScriptNotLoaded("Google's sign-in script didn't load"));
     });
     document.head.append(script);
   });

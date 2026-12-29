@@ -103,12 +103,6 @@
 .switch.on > .switch-knob {
   transform: translateX(var(--switch-goes));
 }
-.made-name {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
 button:active,
 .about-link:active {
   opacity: var(--pressed);

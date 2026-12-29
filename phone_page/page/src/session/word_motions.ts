@@ -1,12 +1,17 @@
 import { isShownFromTheRight } from "../core/words";
 import { timed } from "../look/motion";
+import { tokenNumber } from "../look/token_values";
 import { type BubbleSlides, type Places, placesIn } from "./bubble_slides";
 import { partAround, partIn, slidingIn } from "./session_parts";
 
 const SLIDES = timed("--motion-word-slides", "--ease-growing");
 const GOES = timed("--motion-word-goes", "--ease-slowing");
 const COMES = timed("--motion-word-comes", "--ease-slowing");
-const CLEARS_FIRST: readonly Keyframe[] = [{ opacity: 0 }, { opacity: 0, offset: 0.3 }, { opacity: 1 }];
+const clearsFirst = (): readonly Keyframe[] => [
+  { opacity: 0 },
+  { opacity: 0, offset: tokenNumber("--word-clears") },
+  { opacity: 1 },
+];
 const SAME_LINE = 4;
 
 interface Standing {
@@ -50,7 +55,7 @@ function slideAll(slides: BubbleSlides, { was: before, is: now }: { readonly was
   for (const [part, is] of now) {
     const was = before.get(part);
     if (was !== undefined && Math.abs(was.down - is.down) >= SAME_LINE) {
-      COMES.plays(part, CLEARS_FIRST, 1);
+      COMES.plays(part, clearsFirst(), 1);
     } else {
       shift = was === undefined ? shift : was.left - is.left;
       slides.slideFrom(part, shift, SLIDES);
@@ -81,14 +86,14 @@ function crosses({ gone, come }: Crossing, places: Places, { line, said, slides 
   }
   for (const { element } of come.filter(({ typed }) => typed !== null)) {
     slides.slideFrom(element, left, SLIDES);
-    COMES.plays(element, CLEARS_FIRST, 1);
+    COMES.plays(element, clearsFirst(), 1);
   }
 }
 
 function apartBy({ gone: [first], come: [next] }: Crossing, places: Places, { line, said }: LineSaid): number {
   const from = first === undefined ? undefined : places.get(first.element);
   const to = next === undefined ? undefined : placesIn(said, [next.element]).get(next.element);
-  if (from === undefined || to === undefined || isShownFromTheRight(line.textContent ?? "")) {
+  if (from === undefined || to === undefined || isShownFromTheRight(line.textContent)) {
     return 0;
   }
   return Math.abs(from.down - to.down) < SAME_LINE ? from.left - to.left : 0;

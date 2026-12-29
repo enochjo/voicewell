@@ -70,7 +70,16 @@ export function rowRead(was: RowAsk): RowAsk {
   }
 }
 
+export const CANT_BE_UNDONE = "This can't be undone.";
+
 export const isAsking = ({ kind }: RowAsk): boolean => kind === "asking";
+
+export type AskShown =
+  | { readonly kind: "ready"; readonly note: string | null }
+  | { readonly kind: "asking"; readonly note: string };
+
+export const askShown = (ask: RowAsk, whileAsking: string): AskShown =>
+  isAsking(ask) ? { kind: "asking", note: whileAsking } : { kind: "ready", note: rowSays(ask, null) };
 
 export function rowSays({ kind }: RowAsk, whileAsking: string | null): string | null {
   switch (kind) {

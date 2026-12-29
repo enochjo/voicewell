@@ -1,12 +1,12 @@
 import { type RefObject, useEffect, useEffectEvent } from "react";
 
-export function useTapped(element: RefObject<HTMLElement | null>, tapped: (() => void) | null): void {
+export function useTapped(element: RefObject<HTMLElement | null>, taps: { readonly tapped: () => void } | null): void {
   const heard = useEffectEvent(() => {
     if (getSelection()?.isCollapsed !== false) {
-      tapped?.();
+      taps?.tapped();
     }
   });
-  const isTappable = tapped !== null;
+  const isTappable = taps !== null;
   useEffect(() => {
     if (element.current === null || !isTappable) {
       return;

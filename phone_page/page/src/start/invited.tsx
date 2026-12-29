@@ -1,7 +1,7 @@
-import type { InvitedShown } from "../core/joining";
+import { type InvitedShown, JOINS_SHOWN } from "../core/joining";
 import { languageShown } from "../core/languages";
 import { LanguageChoices, MainButton, QuietButton } from "../parts/parts";
-import { Pick, SentencePlace } from "../parts/sentence";
+import { Pick, READING_IN, SentencePlace, SentenceWords } from "../parts/sentence";
 import { usePage } from "../world/page_given";
 import { Panel } from "./panel";
 import "./invited.css";
@@ -18,8 +18,11 @@ export function Invited({ shown }: { readonly shown: InvitedShown }) {
         <>
           <span className="invited-to made-name">Join {group},</span>
           <span className={language === null ? "invited-reading unchosen" : "invited-reading"}>
-            <span className="sentence-words">reading in </span>
-            <Pick holds="own_words" open={choosing} onClick={() => happened({ kind: "invited_languages_tapped" })}>
+            <SentenceWords>{READING_IN}</SentenceWords>
+            <Pick
+              holds="own_words"
+              picking={{ open: choosing, tapped: () => happened({ kind: "invited_languages_tapped" }) }}
+            >
               {speaks}
             </Pick>
           </span>
@@ -28,8 +31,8 @@ export function Invited({ shown }: { readonly shown: InvitedShown }) {
       line={line}
       button={
         <>
-          <MainButton onClick={joins({ mic: true })}>Join session</MainButton>
-          <QuietButton onClick={joins({ mic: false })}>Join without mic</QuietButton>
+          <MainButton onClick={joins({ mic: true })}>{JOINS_SHOWN.withMic}</MainButton>
+          <QuietButton onClick={joins({ mic: false })}>{JOINS_SHOWN.withoutMic}</QuietButton>
         </>
       }
     >

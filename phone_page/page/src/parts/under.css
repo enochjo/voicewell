@@ -12,7 +12,7 @@
   right: 0;
   width: var(--under-wide);
   min-width: 100%;
-  max-width: var(--under-widest, 100%);
+  max-width: var(--under-widest);
   transform: translateY(calc(-1 * var(--own-size)));
 }
 .under-part[inert] > .under-cut > .under-held {

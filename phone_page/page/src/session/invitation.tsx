@@ -13,7 +13,7 @@ import "./invitation.css";
 
 export function Invitation() {
   const { world, page } = usePage();
-  if (!inviteShown(page, world.opening.address).stands) {
+  if (inviteShown(page, world.opening.address) === null) {
     return null;
   }
   return (
@@ -31,9 +31,15 @@ const GREYS = timed("--motion-over", "--ease-gently");
 
 export function InviteLink({ page }: { readonly page: PageHeld }) {
   const { happened, world } = usePage();
-  const { link, over, sends, copyLabel } = inviteShown(page, world.opening.address);
+  const shown = inviteShown(page, world.opening.address);
+  const over = shown?.kind === "over";
   const drawn = useRef<HTMLDivElement>(null);
   useChanged(drawn, { look: "opacity", ...GREYS, there: null }, over);
+  if (shown === null) {
+    return null;
+  }
+  const { link, copyLabel } = shown;
+  const sends = over ? null : link;
   const shares = sends === null ? null : () => happened({ kind: "share_link_tapped", link: sends });
   const copies = sends === null ? null : () => happened({ kind: "copy_link_tapped", link: sends });
   return (
@@ -50,18 +56,18 @@ export function InviteLink({ page }: { readonly page: PageHeld }) {
 const QUIET_MODULES = 4;
 
 const QrCode = memo(function QrCodeDrawn({ link }: { readonly link: string | null }) {
-  const { data, size: cells } = encode(link ?? "", { border: QUIET_MODULES });
-  const dark =
-    link === null ? "" : data.flatMap((row, y) => row.flatMap((on, x) => (on ? [`M${x} ${y}h1v1h-1z`] : []))).join("");
+  const code = link === null ? null : encode(link, { border: QUIET_MODULES });
   return (
     <svg
       role="img"
       aria-label="QR code of the Invite link"
       className="qr"
-      viewBox={`0 0 ${cells} ${cells}`}
+      viewBox={code === null ? undefined : `0 0 ${code.size} ${code.size}`}
       shapeRendering="crispEdges"
     >
-      <path d={dark} />
+      {code === null ? null : (
+        <path d={code.data.flatMap((row, y) => row.flatMap((on, x) => (on ? [`M${x} ${y}h1v1h-1z`] : []))).join("")} />
+      )}
     </svg>
   );
 });

@@ -127,8 +127,13 @@ export function openShown(page: PageHeld): OpenShown {
   return { panel: open, row, member: member?.account ?? null };
 }
 
+interface PickShown {
+  readonly panel: StartOpen;
+  readonly open: boolean;
+}
+
 interface StartShown {
-  readonly group: { readonly name: string; readonly opens: StartOpen | null; readonly open: boolean } | null;
+  readonly group: { readonly name: string; readonly picks: PickShown | null } | null;
   readonly speaks: string;
   readonly problem: string | null;
   readonly button: GoogleButtonShown | { readonly kind: "start"; readonly ready: boolean };
@@ -148,16 +153,16 @@ export function startShown(page: PageHeld): StartShown {
 function groupPicked({ open }: PlaceOf<"start">, signIn: SignInState): StartShown["group"] {
   switch (signIn.kind) {
     case "checking":
-      return signIn.mark === null ? null : { name: signIn.group?.name ?? "your Group", opens: null, open: false };
+      return signIn.mark === null ? null : { name: signIn.group?.name ?? "your Group", picks: null };
     case "signing_in":
     case "signed_out":
       return null;
     case "signed_in": {
       if (signIn.group === null) {
-        return { name: "a new Group", opens: "new_group", open: open === "new_group" };
+        return { name: "a new Group", picks: { panel: "new_group", open: open === "new_group" } };
       }
-      const opens = opensFrom(open);
-      return { name: signIn.group.name, opens, open: open === opens };
+      const panel = opensFrom(open);
+      return { name: signIn.group.name, picks: { panel, open: open === panel } };
     }
   }
 }
@@ -211,15 +216,15 @@ function notReady({ speaks }: PlaceOf<"start">, { group }: SignInAt<"signed_in">
 
 export function groupsShown(page: PageHeld): {
   readonly groups: readonly (Group & { readonly chosen: boolean })[];
-  readonly chosen: GroupId | null;
+  readonly chosen: { readonly group: GroupId; readonly membersReady: boolean } | null;
   readonly making: boolean;
-  readonly membersReady: boolean;
 } {
   const account = accountIn(pageIn(page).signIn);
   if (account === null) {
-    return { groups: [], chosen: null, making: false, membersReady: false };
+    return { groups: [], chosen: null, making: false };
   }
-  const chosen = account.group?.id ?? null;
-  const groups = account.groups.map((group) => ({ ...group, chosen: group.id === chosen }));
-  return { groups, chosen, making: isAsking(account.newGroup), membersReady: groups.some((group) => group.chosen) };
+  const group = account.group?.id ?? null;
+  const groups = account.groups.map((each) => ({ ...each, chosen: each.id === group }));
+  const membersReady = groups.some(({ chosen }) => chosen);
+  return { groups, chosen: group === null ? null : { group, membersReady }, making: isAsking(account.newGroup) };
 }

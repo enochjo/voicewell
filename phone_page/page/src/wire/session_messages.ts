@@ -15,7 +15,7 @@ export type FromPhoneLetIn = LanguageChosen | NameVoice | EndSession;
 
 export interface LanguageChosen {
   readonly kind: "language_chosen";
-  readonly language: string;
+  readonly language: Language;
 }
 
 export interface NameVoice {
@@ -88,7 +88,7 @@ export interface PeopleHere {
 export interface LanguagesChanged {
   readonly kind: "languages_changed";
   readonly change: LanguageChange;
-  readonly language: string;
+  readonly language: Language;
   readonly yours: boolean;
 }
 
@@ -107,6 +107,8 @@ export interface SessionEnded {
   readonly kind: "session_ended";
 }
 
+export type Language = Named<string, "Language">;
+
 export const records = {
   let_in: {"audio_key": "text"},
   bubble: {"id": "whole_number", "caption": "text", "heard": {"orNone": "text"}, "progress": {"words": ["on_its_way", "written", "not_captioned"]}},
@@ -119,6 +121,7 @@ export const records = {
   voices_not_read: {},
   hosts_credits: {"low": "yes_or_no"},
   session_ended: {},
+  language_chosen: {"language": "text"},
 } as const satisfies Records;
 
 export const TEXT_PATH = "/phone";
@@ -126,6 +129,8 @@ export const TEXT_PATH = "/phone";
 export const AUDIO_PATH = "/phone/audio";
 
 export const toPhone = oneOf<ToPhone>(records, ["let_in", "bubble", "bubble_gone", "said_by", "voice_named", "caught_up", "people_here", "languages_changed", "voices_not_read", "hosts_credits", "session_ended"]);
+
+export const languageChosen = oneOf<LanguageChosen>(records, ["language_chosen"]);
 
 export const targetLanguages = {
   "eng_Latn": "English",

@@ -6,7 +6,6 @@ import type { Following } from "./hooks/following";
 import { partIn } from "./session_parts";
 
 const NEAR_THE_END = 60;
-const LEFT_TO_THE_READER = 0.2;
 const LONGEST_FRAME = 0.1;
 
 export function closeUp(session: HTMLElement): void {
@@ -109,7 +108,7 @@ function readersHold(letGo: (scrolledUp: boolean) => void): ReadersHold {
   const touched = () => {
     const at = caught?.at ?? scrolledTo();
     caught?.stopWaiting();
-    const stopWaiting = clock.after(LEFT_TO_THE_READER, () => {
+    const stopWaiting = clock.after(tokenNumber("--left-to-the-reader"), () => {
       caught = null;
       letGo(at - scrolledTo() >= 1);
     });

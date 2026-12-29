@@ -89,6 +89,7 @@ const READ_AS_DRAWN = {
     names: ["getElementById", "querySelector"],
     why: "index.html holds the place to draw in, and the styles that must load first",
   },
+  "parts/parts.tsx": { names: ["value"], why: "what somebody types is the browser's until they send it" },
   "session/conversation.tsx": { names: ["querySelectorAll"], why: "only the messages near the screen slide" },
   "session/hooks/untouched.ts": { names: ["value"], why: "a name somebody has begun to type is left alone" },
   "session/session_parts.ts": {
