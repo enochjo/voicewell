@@ -100,6 +100,9 @@ const isAReason = (node) =>
 
 const isSettled = (node) => isCallExpression(node) && memberOf(bare(node.expression)) === "allSettled";
 
+const isLost = (node, page) =>
+  isCallExpression(node) && /^Promise\.(?:any|race)$/.test(page.text(bare(node.expression)));
+
 const HEARS_ALL = new Set(["error", "rejectionhandled", "unhandledrejection"]);
 
 function isHeardByWindow({ parent }) {
@@ -120,8 +123,11 @@ export const failures = [
   },
   {
     id: "failures.settled",
-    says: "allSettled never fails, so nobody hears what did. Use Promise.all, or read each result's reason",
-    finds: (node) => {
+    says: "One promise answers here for the rest, and nobody hears which of them failed. Use Promise.all, or allSettled with each result's reason read",
+    finds: (node, page) => {
+      if (isLost(node, page)) {
+        return true;
+      }
       const fn = isSettled(node) ? around(node, (each) => isFunction(each) || each.parent === undefined) : undefined;
       return fn !== undefined && ![...within(fn)].some(isAReason);
     },

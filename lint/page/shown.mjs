@@ -20,6 +20,10 @@ const SPELLS_A_WORD = /\p{L}{3}/u;
 const LOOKS_INSIDE = new Set(["endsWith", "startsWith"]);
 const LOOKS_AMONG = new Set(["get", "has", "includes", "indexOf"]);
 
+const CUTS = new Set([
+  ...["at", "charAt", "normalize", "replace", "replaceAll", "slice", "substring", "toLowerCase", "toUpperCase", "trim"],
+]);
+
 const isAnyText = (type, page) =>
   page.partsOf(type).some(({ flags }) => (flags & TypeFlags.String) !== 0) &&
   page.partsOf(type).every((part) => (part.flags & (TypeFlags.String | TypeFlags.Null | TypeFlags.Undefined)) !== 0);
@@ -27,6 +31,9 @@ const isAnyText = (type, page) =>
 function isOurText(node, page) {
   if (isMember(node)) {
     return page.isOurField(page.typeOf(node.expression), memberOf(node) ?? "") && isAnyText(page.typeOf(node), page);
+  }
+  if (isCallExpression(node) && CUTS.has(memberOf(bare(node.expression)))) {
+    return isOurText(bare(bare(node.expression).expression), page);
   }
   if (isCallExpression(node)) {
     return nameCalled(node) !== null && page.isOurCall(node) && isAnyText(page.typeOf(node), page);

@@ -21,6 +21,7 @@ const NEVER_SHOWN = {
 const MEANT_OTHERWISE = {
   card: "it is the card a person pays with, or the graphics card a session runs on",
   invite: "it is the Invite link, or what a person does with it",
+  score: "it is Anthropic's own, for what may break its rules",
   settings: "they are the browser's own, where a person lets it use the mic",
   token: "it is what a translator charges by, and a Receipt lists each figure",
   tokens: "they are what a translator charges by, and a Receipt lists each figure",
@@ -144,7 +145,9 @@ function isUncalm(text, node, page) {
   const isTooLong = sentencesIn(text).some((sentence) => countOf(sentence) > LONGEST_SENTENCE);
   const isALabel = isAButtons(node, page);
   return (
-    /!|\b\p{Lu}{3,}\b/u.test(text) || isTooLong || (isALabel && (countOf(text) > LONGEST_LABEL || /[.?]$/.test(text)))
+    /!|\b\p{Lu}{3,}\b|\p{Extended_Pictographic}|\bcode \d|\b[45]\d\d\b/u.test(text) ||
+    isTooLong ||
+    (isALabel && (countOf(text) > LONGEST_LABEL || /[.?]$/.test(text)))
   );
 }
 
@@ -175,10 +178,21 @@ export const words = [
   },
   {
     id: "words.calm",
-    says: "Voicewell speaks shortly and calmly. Take out the exclamation or the capitals, make a button's label a verb phrase of four words at most with no full stop, and a sentence 25 words at most",
+    says: "Voicewell speaks shortly and calmly. Take out the exclamation, the capitals, the picture or the code, make a button's label a verb phrase of four words at most with no full stop, and a sentence 25 words at most",
     finds: (node, page) => {
       const text = shownIn(node, page);
       return text !== null && isUncalm(text, node, page);
     },
   },
 ];
+
+export function* wordsOfHtml(path, html) {
+  const body = html.replaceAll(/<(script|style|title)\b[\s\S]*?<\/\1>/g, (found) => found.replaceAll(/[^\n]/g, " "));
+  for (const { 1: text, index } of body.matchAll(/>([^<>]+)</g)) {
+    const better = betterFor(text);
+    if (better !== undefined) {
+      const line = body.slice(0, index).split("\n").length;
+      yield `${path}:${line}: words.never: Nobody using Voicewell should read "${better[0]}". Say ${better[1]}`;
+    }
+  }
+}

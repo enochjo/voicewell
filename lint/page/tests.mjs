@@ -9,10 +9,14 @@ import {
   isImportClause,
   isImportDeclaration,
   isImportSpecifier,
+  isNamespaceImport,
   isObjectLiteralExpression,
+  isPrefixUnaryExpression,
   isPropertyAssignment,
   isRegularExpressionLiteral,
+  isSpreadAssignment,
   isSpreadElement,
+  isTemplateExpression,
   isTypeOfExpression,
   isVariableDeclaration,
 } from "typescript/unstable/ast/is";
@@ -145,6 +149,9 @@ const expectedOf = (matcher) => {
 const isPlayed = (page) => page.whole.endsWith("/played_page.ts");
 
 function isTakenFromInside(node, page) {
+  if (isNamespaceImport(node)) {
+    return true;
+  }
   if (!isImportSpecifier(node) || node.isTypeOnly || around(node, isImportClause).phaseModifier !== undefined) {
     return false;
   }
@@ -169,13 +176,47 @@ function isCheckedOddly(node) {
   return /^(?:to[A-Z]|resolves|rejects)/.test(name) && isAnyName(rootOf(node), "expect") && !CHECKS.has(name);
 }
 
+const ASKS = new Set([
+  ...[SyntaxKind.EqualsEqualsEqualsToken, SyntaxKind.ExclamationEqualsEqualsToken, SyntaxKind.GreaterThanToken],
+  ...[SyntaxKind.GreaterThanEqualsToken, SyntaxKind.LessThanToken, SyntaxKind.LessThanEqualsToken],
+  ...[SyntaxKind.QuestionQuestionToken, SyntaxKind.BarBarToken, SyntaxKind.AmpersandAmpersandToken],
+  ...[SyntaxKind.InKeyword, SyntaxKind.InstanceOfKeyword],
+]);
+
+const isOnlyACopy = (node) =>
+  isObjectLiteralExpression(node) && node.properties.length === 1 && isSpreadAssignment(node.properties[0]);
+
+function isWorkedOut(checked, page) {
+  const value = bare(checked);
+  if (isBinaryExpression(value)) {
+    return ASKS.has(value.operatorToken.kind);
+  }
+  return (
+    isPrefixUnaryExpression(value) ||
+    isOnlyACopy(value) ||
+    (isCallExpression(value) && /^Object\./.test(page.text(value.expression)))
+  );
+}
+
+const isMerelyThere = (node, page) => /\.not\s*\.(?:toBeNull|toThrow)$/.test(page.text(bare(node.expression)));
+
+const asksNoAnswer = (node, page) => {
+  const checked = isAnExpect(node) ? expectedOf(node) : undefined;
+  return checked !== undefined && (isWorkedOut(checked, page) || isMerelyThere(node, page));
+};
+
 const isRunWithAnOption = (node) =>
   isCallExpression(node) &&
   isIdentifier(node.expression) &&
   RUNS.has(node.expression.text) &&
   node.arguments.some((each) => isObjectLiteralExpression(bare(each)));
 
-function isPutTogether(node) {
+const isAWord = (node, page) => isWrittenOut(node, page) && isAnyText(node, page);
+
+function isPutTogether(node, page) {
+  if (isTemplateExpression(node)) {
+    return node.templateSpans.some(({ expression }) => isAWord(expression, page));
+  }
   if (isBinaryExpression(node)) {
     return (
       node.operatorToken.kind === SyntaxKind.PlusToken && [node.left, node.right].some((each) => isWords(bare(each)))
@@ -291,7 +332,8 @@ export const tests = [
     id: "claims.odd",
     everywhere: true,
     says: "This checks less than it seems to, or lets a test be passed over. Run it with test alone, wait for nothing, and check with toEqual, toMatchObject, toBe and the like against the few things a person would notice, written by hand",
-    finds: (node, page) => page.path === "" && (isCheckedOddly(node) || isRunWithAnOption(node)),
+    finds: (node, page) =>
+      page.path === "" && (isCheckedOddly(node) || isRunWithAnOption(node) || asksNoAnswer(node, page)),
   },
   {
     id: "claims.inside",
@@ -303,7 +345,7 @@ export const tests = [
     id: "claims.put-together",
     everywhere: true,
     says: "This puts its words together, so nobody can search for them, and lint can't read them. Write them out whole",
-    finds: (node, page) => isATest(page) && isPutTogether(node),
+    finds: (node, page) => isATest(page) && isPutTogether(node, page),
   },
   {
     id: "claims.waits-by-the-clock",

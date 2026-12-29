@@ -237,7 +237,7 @@ const isToldToBeOne = (each, page) =>
 
 const isAButton = (node, page) =>
   isTag(node) &&
-  (page.text(node.tagName) === "button" ||
+  (/^(?:a|button)$/.test(page.text(node.tagName)) ||
     (/^[a-z]/.test(page.text(node.tagName)) && node.attributes.properties.some((each) => isToldToBeOne(each, page))));
 
 function componentAround(node, page) {
@@ -270,7 +270,7 @@ export const layers = [
   },
   {
     id: "parts.button",
-    says: "Buttons are drawn by parts/, so that all of them look and answer alike. Use MainButton, QuietButton, DangerButton or Choice. If this one is like no other, name it in BUTTONS of lint/page/layers.mjs, with why",
+    says: "Buttons and links are drawn by parts/, so that all of them look and answer alike. Use MainButton, QuietButton, DangerButton or Choice. If this one is like no other, name it in BUTTONS of lint/page/layers.mjs, with why",
     finds: (node, page) =>
       isAButton(node, page) && !page.isIn("parts/") && !Object.hasOwn(BUTTONS, componentAround(node, page)),
   },

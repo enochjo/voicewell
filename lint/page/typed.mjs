@@ -173,6 +173,10 @@ export class Page {
     );
   }
 
+  boundOf(type) {
+    return this.#checker.getBaseConstraintOfType(type) ?? type;
+  }
+
   #asked(answers, type, ask) {
     if (!answers.has(type.id)) {
       answers.set(type.id, false);

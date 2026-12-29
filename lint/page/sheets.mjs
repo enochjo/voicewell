@@ -52,16 +52,18 @@ function compoundsIn(selector) {
 export class Worn {
   #drawn;
   #inHtml;
+  #htmlTags;
 
   constructor(drawn, html) {
     this.#drawn = drawn;
     this.#inHtml = new Set([...html.matchAll(/\sclass="([^"]*)"/g)].flatMap(([, classes]) => classes.split(/\s+/)));
+    this.#htmlTags = new Set(["html", ...[...html.matchAll(/<([a-z][a-z\d]*)/g)].map(([, tag]) => tag)]);
   }
 
   #wearing({ parts }) {
     const names = parts.filter(({ type }) => type === "class").map(({ value }) => value);
     const [tag] = parts.filter(({ type }) => type === "tag").map(({ value }) => value);
-    if (names.length === 0) {
+    if (names.length === 0 && (tag === undefined || this.#htmlTags.has(tag))) {
       return null;
     }
     const found = this.#drawn.elements.filter(
@@ -69,7 +71,10 @@ export class Worn {
         names.every((name) => isWritten(one.words, name)) && (tag === undefined || one.tag === tag || one.of === null),
     );
     const isInHtml = names.every((name) => this.#inHtml.has(name));
-    return { names, found: isInHtml ? [...found, { of: null }] : found };
+    return {
+      names: names.length === 0 ? [tag] : names,
+      found: isInHtml && names.length > 0 ? [...found, { of: null }] : found,
+    };
   }
 
   #isInside(outer, inner) {
@@ -93,7 +98,7 @@ export class Worn {
 
   *#wrongTogether(worn, outer) {
     if (worn.found.length === 0) {
-      yield `Nothing drawn has the class ${worn.names.join(" and ")}. Take its style out`;
+      yield `Nothing drawn is or has the class ${worn.names.join(" and ")}. Take its style out`;
     } else if (outer !== null && outer.found.length > 0 && !this.#isInside(outer.found, worn.found)) {
       yield `Nothing with the class ${worn.names.join(" and ")} is ever drawn inside ${outer.names.join(" and ")}. Take its style out`;
     }

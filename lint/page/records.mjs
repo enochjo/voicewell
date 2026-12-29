@@ -172,6 +172,7 @@ const isARecord = (node) =>
   isInterfaceDeclaration(node) ||
   isTypeLiteralNode(node) ||
   node.kind === SyntaxKind.IntersectionType ||
+  node.kind === SyntaxKind.TupleType ||
   (isTypeReferenceNode(node) && node.typeName.text === "Record");
 
 const NAMES = [
@@ -192,6 +193,13 @@ function nameOf(record) {
   return names.join(".");
 }
 
+const inOrder = (nodes, page) => [
+  nodes.filter((each) => isEither(page.typeOf(each.type ?? each), page)).map((_, at) => `${at}`),
+];
+
+const eithersOf = (record, page) =>
+  record.kind === SyntaxKind.TupleType ? inOrder(record.elements, page) : eithersIn(record, page);
+
 const eithersIn = (record, page) =>
   page
     .partsOf(page.typeOf(record))
@@ -208,7 +216,7 @@ function mayContradict(record, page) {
     return false;
   }
   const known = APART[`${page.path} ${nameOf(record)}`]?.fields ?? [];
-  return eithersIn(record, page).some((names) => names.length > 1 && names.some((each) => !known.includes(each)));
+  return eithersOf(record, page).some((names) => names.length > 1 && names.some((each) => !known.includes(each)));
 }
 
 export const records = [

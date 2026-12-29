@@ -20,7 +20,7 @@ import { isYesOrNo } from "./flags.mjs";
 import { around, bare, isEqualTo, isFunction, isMember, isWords, memberOf, ofItsOwn } from "./reading.mjs";
 import { jobsOf } from "./token_jobs.mjs";
 
-const LOOKS_FOR = new Set(["endsWith", "includes", "indexOf", "match", "search", "startsWith", "test"]);
+const LOOKS_FOR = new Set(["endsWith", "includes", "indexOf", "is", "match", "search", "startsWith", "test"]);
 const READS_LETTERS = new Set([
   ...["at", "charAt", "endsWith", "includes", "indexOf", "match", "search", "slice", "split", "startsWith"],
 ]);

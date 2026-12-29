@@ -34,7 +34,7 @@ import { stages } from "./page/stages.mjs";
 import { state } from "./page/state.mjs";
 import { tests } from "./page/tests.mjs";
 import { Page } from "./page/typed.mjs";
-import { words } from "./page/words.mjs";
+import { words, wordsOfHtml } from "./page/words.mjs";
 import { Drawn } from "./page/worn.mjs";
 
 const RULES = [
@@ -98,7 +98,12 @@ function* breachesIn(name, page) {
 function* asDrawn(pages) {
   const drawn = new Drawn(pages);
   const sheets = sheetsIn(top);
-  const html = PAGES_OF_HTML.map((path) => readFileSync(`${top}/phone_page/page/${path}`, "utf8")).join("\n");
+  const written = PAGES_OF_HTML.map((path) => [
+    `phone_page/page/${path}`,
+    readFileSync(`${top}/phone_page/page/${path}`, "utf8"),
+  ]);
+  const html = written.map(([, text]) => text).join("\n");
+  yield* written.flatMap(([path, text]) => [...wordsOfHtml(path, text)]);
   yield* wornByNothing(sheets, new Worn(drawn, html));
   yield* wornUnseen(drawn);
   yield* tokensOfOneSheet(sheets);

@@ -3881,6 +3881,113 @@ export function plantedGroups(page: PageHeld) {
 }
 '''
 
+[[refused]]
+name = "a failure lost in a race"
+in = "world"
+says = "failures.settled"
+body = '''
+export const plantedRace = (sent: Promise<void>, ok: () => void) => {
+  Promise.race([sent, Promise.resolve()]).then(ok);
+};
+'''
+
+[[refused]]
+name = "ids made one text by JSON"
+in = "core"
+says = "ids.in-text"
+body = '''
+import type { VoiceInGroup } from "../wire/front_desk_asks";
+export const planted = ({ group, id }: VoiceInGroup): string => JSON.stringify([group, id]);
+'''
+
+[[refused]]
+name = "a map of ids kept by any number"
+in = "core"
+says = "ids.loosened"
+body = '''
+import type { Group } from "../wire/front_desk_asks";
+export const planted = (groups: readonly Group[]): ReadonlyMap<number, string> =>
+  new Map<number, string>(groups.map(({ id, name }) => [id, name] as const));
+'''
+
+[[refused]]
+name = "an id let go by way of a type parameter"
+in = "core"
+says = "ids.loosened"
+body = '''
+export const planted = <Of extends number>(of: Of): number => of;
+'''
+
+[[refused]]
+name = "two answers told apart by their order"
+in = "core"
+says = "records.apart"
+body = '''
+export type Planted = readonly [failed: string | null, waiting: boolean];
+'''
+
+[[refused]]
+name = "no number made a number"
+in = "core"
+says = "blanks.made"
+body = '''
+export const planted = (offers: readonly string[]): number => (offers.length === 0 ? Number.NaN : 1);
+'''
+
+[[refused]]
+name = "a sentence with a code in it"
+in = "session"
+ends = ".tsx"
+says = "words.calm"
+body = '''
+export const Planted = () => <p>Buying couldn't start (code 500).</p>;
+'''
+
+[[refused]]
+name = "the start of a sentence looked at"
+in = "session"
+says = "words.any"
+body = '''
+export const planted = (note: string): boolean => note.slice(0, 6) === "Buying";
+'''
+
+[[refused]]
+name = "a check that asks yes or no"
+in = "tests"
+says = "claims.odd"
+body = '''
+import { expect, test } from "vitest";
+import { startShown } from "./page/src/core/start";
+import { samsPage } from "./played_page";
+test("the Start says the language as text", () => {
+  expect(startShown(samsPage()).speaks === "English").toBe(true);
+});
+'''
+
+[[refused]]
+name = "a check that something isn't missing"
+in = "tests"
+says = "claims.odd"
+body = '''
+import { expect, test } from "vitest";
+import { startShown } from "./page/src/core/start";
+import { samsPage } from "./played_page";
+test("the Start says the language as text", () => {
+  expect(startShown(samsPage()).speaks).not.toBeNull();
+});
+'''
+
+[[refused]]
+name = "a tag nothing draws"
+in = "session"
+ends = ".css"
+says = "looks.dead"
+body = '''
+.message em {
+  margin: 0;
+}
+'''
+
 [[let_be]]
 name = "a change within one kind"
 in = "core"

@@ -82,7 +82,13 @@ function isCountedWith(node) {
   return isCallExpression(parent) && COUNTS_FROM_THE_END.has(memberOf(bare(parent.expression)));
 }
 
+const isNoNumber = (node, page) => /^(?:Number\.)?NaN$/.test(page.text(node)) && !isMember(node.parent);
+
+const isABlankInstead = (node) => isWords(node) && node.text !== "" && node.text.trim() === "" && isElse(node.parent);
+
 const standsForNothing = (node, page) =>
+  isNoNumber(node, page) ||
+  isABlankInstead(node) ||
   (isNoText(node) && isExpression(node) && !isTakenByTheBrowser(whole(node), page)) ||
   (isMinusOne(node) && !isCountedWith(node));
 

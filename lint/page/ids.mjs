@@ -10,6 +10,7 @@ import {
   isJsxAttribute,
   isJsxExpression,
   isJsxSpreadAttribute,
+  isNewExpression,
   isObjectLiteralExpression,
   isPrefixUnaryExpression,
   isPropertyAssignment,
@@ -67,15 +68,20 @@ const isAnId = (type, page) => page.partsOf(type).some((part) => page.isNamed(pa
 const isAnyValue = (type, page) =>
   page.partsOf(type).some((part) => (part.flags & (TypeFlags.String | TypeFlags.Number)) !== 0 && !page.isNamed(part));
 
-const COLLECTIONS = /^(?:Readonly)?(?:Array|Map|Set)$/;
+const COLLECTIONS = /^(?:Readonly)?(?:Array|Map|Set)$|^Iterable$/;
 
 const isACollection = (type) => COLLECTIONS.test(type.getSymbol()?.name ?? "");
 
+const isATuple = (type) => type.isTypeReference() && type.getSymbol() === undefined;
+
 const isHeld = (given, wanted, page) =>
   (isACollection(given) && isACollection(wanted)) ||
+  (isATuple(given) && isATuple(wanted)) ||
   (given.getSymbol() !== undefined &&
     given.getSymbol()?.id === wanted.getSymbol()?.id &&
     page.argumentsOf(wanted).length > 0);
+
+const mayBeAnId = (type, page) => isAnId(type, page) || (page.isGeneric(type) && isAnyValue(page.boundOf(type), page));
 
 function loosens(given, wanted, page) {
   if (given === undefined || wanted === undefined || given.id === wanted.id) {
@@ -85,7 +91,7 @@ function loosens(given, wanted, page) {
 }
 
 const loosensInside = (given, wanted, page) =>
-  (isAnId(given, page) && isAnyValue(wanted, page)) ||
+  (mayBeAnId(given, page) && !page.isGeneric(wanted) && isAnyValue(wanted, page)) ||
   page
     .partsOf(given)
     .some((from) => page.partsOf(wanted).some((to) => from.isObjectType() && loosensWithin(from, to, page)));
@@ -158,8 +164,15 @@ const isComparedWithAny = (node, page) =>
     [node.right, node.left],
   ].some(([one, other]) => isAnId(page.typeOf(one), page) && isAnyValue(page.typeOf(other), page));
 
+const isPutIn = (node) =>
+  isNewExpression(node.parent) &&
+  node.parent.expression !== node &&
+  !HANDS_ON_WHOLE.has(node.kind) &&
+  isExpression(node);
+
 const takesAnyForAnId = (node, page) =>
-  isFunction(node) && isCallExpression(node.parent) && loosens(page.typeOf(node), page.meantBy(node), page);
+  ((isFunction(node) && isCallExpression(node.parent)) || isPutIn(node)) &&
+  loosens(page.typeOf(node), page.meantBy(node), page);
 
 const isLoosened = (node, page) =>
   !(page.isIn("wire/") || isInAType(node)) &&
@@ -180,6 +193,10 @@ const WRITTEN_WITH = {
 const holdsIds = (type, page) =>
   isAnId(type, page) || page.partsOf(type).some((part) => page.argumentsOf(part).some((each) => isAnId(each, page)));
 
+const isAnyName = (node, name, page) => page.text(node) === name;
+
+const heldIn = (type, page) => page.partsOf(type).flatMap((part) => page.argumentsOf(part));
+
 function isSpelt(node, page) {
   if (isPrefixUnaryExpression(node)) {
     return isAnId(page.typeOf(node.operand), page);
@@ -190,6 +207,12 @@ function isSpelt(node, page) {
   const callee = isCallExpression(node) ? bare(node.expression) : null;
   if (callee === null) {
     return false;
+  }
+  if (isAnyName(callee, "JSON.stringify", page)) {
+    return !page.isIn("world/");
+  }
+  if (isAnyName(callee, "Object.fromEntries", page)) {
+    return node.arguments.some((each) => heldIn(page.typeOf(each), page).some((one) => holdsIds(one, page)));
   }
   return isMember(callee)
     ? SPELT.has(memberOf(callee)) && holdsIds(page.typeOf(callee.expression), page)
