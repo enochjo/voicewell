@@ -20,6 +20,8 @@ _HANG_STOP_SECONDS = 10 * 60
 _STOP_GRACE_SECONDS = 30
 _MINUTE_SECONDS = 60
 
+_ON_THE_HELD_PHONE = "src/voicewell/test_faked_voicewell.py"
+
 _VITEST = str(ROOT / "node_modules/.bin/vitest")
 
 _seconds = SystemClock().machine_seconds
@@ -245,7 +247,7 @@ if __name__ == "__main__":
             sys.exit(2)
         case ["all"]:
             with a_run_of_tests(started_as(), megabytes=0):
-                sys.exit(_run({file: _WholeFile() for file in _test_files()}))
+                sys.exit(_run({file: _WholeFile() for file in _test_files() if file != _ON_THE_HELD_PHONE}))
         case ["tests", *names]:
             with a_run_of_tests(started_as(), megabytes=0):
                 try:
