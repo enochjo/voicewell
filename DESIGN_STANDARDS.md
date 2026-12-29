@@ -10,15 +10,15 @@ The rules a change to the Phone page's look is held to at review. Each rule name
 
 ★ **Nested corners are concentric.** A rounded shape inside another has the outer shape's corner minus the gap between them, so their edges run parallel.
 
-★ **The page fills the whole screen.** What scrolls runs on under the clock and Safari's controls, from the top of the screen to its bottom, and no blank strip or fade covers it on the way. Only a list too long for its room scrolls inside itself. Only the Menu and the naming card are pinned, clear of Safari's controls. Nothing ends in a visible cut, a shadow included (the owner, 22 December 2026; ADR 194 for where Safari cuts).
+★ **The page fills the whole screen.** What scrolls runs on under the clock and Safari's controls, from the top of the screen to its bottom, and no blank strip or fade covers it on the way. Nothing ends in a visible cut, a shadow included (the owner, 22 December 2026; ADR 194 for where Safari cuts).
 
 **Same job, same look.** Two things that do the same job look and behave the same everywhere. A better look replaces the old one everywhere, or isn't brought in. Google's sign-in button is the one that looks like Google's, not like the page's.
 
 ## Meaning
 
-★ **What can be tapped looks tappable** (Norman, *The Design of Everyday Things*, signifiers). A button has a shape; nothing tappable is bare words or an unmarked area, and nothing that can't be tapped looks as if it can.
+★ **What can be tapped looks tappable** (Norman, *The Design of Everyday Things*, signifiers). Nothing tappable is an unmarked area, and nothing that can't be tapped looks as if it can.
 
-★ **Each colour means one thing, and never alone.** A colour keeps one meaning everywhere, such as red for danger only, and everything without a meaning is neutral. What a colour says is also said by a word or mark, for readers who can't tell colours apart (WCAG 2.2, 1.4.1 "Use of Color").
+★ **Each colour means one thing, and never alone.** A colour keeps one meaning everywhere, and everything without a meaning is neutral. What a colour says is also said by a word or mark, for readers who can't tell colours apart (WCAG 2.2, 1.4.1 "Use of Color").
 
 ## Motion
 
@@ -32,4 +32,4 @@ The rules a change to the Phone page's look is held to at review. Each rule name
 
 ## Icons
 
-**An icon has the colour of its words.** It is drawn in the colour of the words it belongs to, those of its own row or button. The mark that ends a row is as quiet as the value beside it.
+**The mark that ends a row is as quiet as the value beside it.**
