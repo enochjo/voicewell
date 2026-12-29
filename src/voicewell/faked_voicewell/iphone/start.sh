@@ -34,5 +34,15 @@ cat >"$1/finger.xctestrun" <<X
 </dict></dict></dict></plist>
 X
 
+opened=no
+for _ in {1..10}; do
+  if xcrun simctl openurl "$3" about:blank; then
+    opened=yes
+    break
+  fi
+  sleep 5
+done
+[[ $opened == yes ]]
+
 xcodebuild test-without-building -xctestrun "$1/finger.xctestrun" -destination "id=$3" -derivedDataPath "$1/derived" \
   -collect-test-diagnostics never </dev/null >"$1/log" 2>&1 &
