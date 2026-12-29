@@ -1,25 +1,88 @@
+import asyncio
 from collections.abc import Awaitable, Callable
+from pathlib import Path
+from urllib.parse import quote
 
 import pytest
 from results import COULDNT_RUN
 
-from voicewell.faked_voicewell.iphone import FromTheTab, IPhone, NoIPhone, on_the_iphone
-from voicewell.faked_voicewell.moments import Scrolled, pictured
-from voicewell.faked_voicewell.sessions import played
+from voicewell.faked_voicewell.browser import ENGINES, BrowserPhone, DoesNotFillTheScreen, Engine, browser_phone
+from voicewell.faked_voicewell.held_phone import FromTheTab, NoPhone
+from voicewell.faked_voicewell.moments import MOMENTS, Scrolled, pictured
+from voicewell.faked_voicewell.sessions import SESSIONS, played
 
-MEMORY_MB = 400
+MEMORY_MB = 5000
 _CIRCLE_MOVES_PX = 14
+_LONG_PAGE = (
+    '<!doctype html><meta name="viewport" content="width=device-width, viewport-fit=cover">'
+    "<style>body { margin: 0; padding: 80px 20px 100px }</style>"
+    f"<main>{'<p>Good morning everyone, shall we start?</p>' * 40}</main>"
+)
+_PINNED = "body::after { content: ''; position: fixed; left: 0; right: 0;"
 
 
-def shown_on_the_iphone[Done](does: Callable[[IPhone], Awaitable[Done]]) -> Done:
+@pytest.fixture(scope="session", params=ENGINES)
+def engine(request: pytest.FixtureRequest) -> Engine:
+    named: Engine = request.param
+    return named
+
+
+def shown_on[Done](engine: Engine, does: Callable[[BrowserPhone], Awaitable[Done]]) -> Done:
+    async def done() -> Done:
+        async with browser_phone(engine) as phone:
+            return await does(phone)
+
     try:
-        return on_the_iphone(does)
-    except NoIPhone as told:
+        return asyncio.run(done())
+    except NoPhone as told:
         pytest.exit(str(told), returncode=COULDNT_RUN)
 
 
-def test_a_host_whose_iphone_refuses_storage_holds_a_whole_session_with_a_guest() -> None:
-    session = shown_on_the_iphone(lambda iphone: played("A whole session as its Host", iphone))
+def test_every_moment_opens_and_fills_the_screen(engine: Engine) -> None:
+    async def opened(moment: str) -> None:
+        async with browser_phone(engine) as phone:
+            await pictured(moment, phone, taps=[], scrolled=[])
+
+    async def all_at_once(_: BrowserPhone) -> list[BaseException | None]:
+        return await asyncio.gather(*(opened(moment) for moment in MOMENTS), return_exceptions=True)
+
+    went = shown_on(engine, all_at_once)
+
+    assert {moment: wrong for moment, wrong in zip(MOMENTS, went, strict=True) if wrong is not None} == {}
+
+
+def test_the_owner_can_ask_github_for_each_moment_and_session_on_the_iphone() -> None:
+    offered = Path(".github/workflows/iphone.yml").read_text(encoding="utf-8")
+
+    assert [name for name in ("all", *MOMENTS, *SESSIONS) if f"          - {name}\n" not in offered] == []
+
+
+@pytest.mark.parametrize(
+    ("fault", "told"),
+    [
+        (f"{_PINNED} bottom: 0; height: 83px; background: white }}", "under Safari's controls"),
+        (f"{_PINNED} bottom: 0; height: 83px; background: linear-gradient(#fff0, #fff) }}", "under Safari's controls"),
+        (f"{_PINNED} top: 0; height: 59px; background: white }}", "under the clock"),
+        ("html, body { height: 100%; overflow: hidden } main { height: 700px; overflow-y: auto }", "inside itself"),
+        ("body { padding-bottom: 0 }", "still behind Safari's controls"),
+        ("body { padding-bottom: 200px }", "above Safari's controls"),
+    ],
+)
+def test_a_page_that_stops_short_of_the_screens_edges_is_refused(
+    engine: Engine, tmp_path: Path, *, fault: str, told: str
+) -> None:
+    async def pictures(phone: BrowserPhone) -> None:
+        await phone.opens(f"data:text/html,{quote(_LONG_PAGE)}")
+        await phone.pictured(tmp_path / "whole.png")
+        await phone.opens(f"data:text/html,{quote(f'{_LONG_PAGE}<style>{fault}</style>')}")
+        with pytest.raises(DoesNotFillTheScreen, match=told):
+            await phone.pictured(tmp_path / "short.png")
+
+    shown_on(engine, pictures)
+
+
+def test_a_host_whose_phone_refuses_storage_holds_a_whole_session_with_a_guest(engine: Engine) -> None:
+    session = shown_on(engine, lambda phone: played("A whole session as its Host", phone))
 
     signed_in, naming, inviting, talking, menu, receipt, reading_back = session.screens.values()
     assert "Start a session" in signed_in
@@ -34,8 +97,8 @@ def test_a_host_whose_iphone_refuses_storage_holds_a_whole_session_with_a_guest(
     assert (session.gpus_rented, session.gpus_kept) == (1, 0)
 
 
-def test_a_guest_on_the_iphone_gets_past_a_refused_mic_a_lost_session_and_a_blocked_google() -> None:
-    session = shown_on_the_iphone(lambda iphone: played("A whole session as a Guest", iphone))
+def test_a_guest_gets_past_a_refused_mic_a_lost_session_and_a_blocked_google(engine: Engine) -> None:
+    session = shown_on(engine, lambda phone: played("A whole session as a Guest", phone))
 
     invited, mic_refused, talking, connection_lost, ended, google_blocked, start = session.screens.values()
     assert "Book club" in invited
@@ -50,11 +113,13 @@ def test_a_guest_on_the_iphone_gets_past_a_refused_mic_a_lost_session_and_a_bloc
     assert (session.gpus_rented, session.gpus_kept) == (1, 0)
 
 
-def test_beside_the_menus_tab_a_named_and_an_unnamed_voices_circle_move_alike_and_words_keep_their_lines() -> None:
+def test_beside_the_menus_tab_a_named_and_an_unnamed_voices_circle_move_alike_and_words_keep_their_lines(
+    engine: Engine,
+) -> None:
     messages = ("Although the translation", "Wonderful, because", "That silence")
     places: tuple[FromTheTab, ...] = ("far-from", "near", "beside")
     scrolled = [Scrolled(place, message) for message in messages for place in places]
-    pictures = shown_on_the_iphone(lambda iphone: pictured("Long session", iphone, taps=[], scrolled=scrolled))
+    pictures = shown_on(engine, lambda phone: pictured("Long session", phone, taps=[], scrolled=scrolled))
 
     lines: dict[str, list[list[float]]] = {message: [] for message in messages}
     circles: dict[str, list[float]] = {message: [] for message in messages[:2]}

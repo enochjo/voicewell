@@ -10,7 +10,6 @@ private struct NotThere: Error {}
 
 final class Finger: XCTestCase {
   private let safari = XCUIApplication(bundleIdentifier: "com.apple.mobilesafari")
-  private var opened = false
 
   @MainActor func testFinger() throws {
     var said = ""
@@ -53,8 +52,6 @@ final class Finger: XCTestCase {
     let shown = page.descendants(matching: .any)
     switch ask.does {
     case "open":
-      if !opened { safari.terminate() }
-      opened = true
       safari.open(URL(string: ask.what)!)
     case "tap":
       let tappable = [XCUIElement.ElementType.button, .link, .textField, .switch].map(\.rawValue)
@@ -65,8 +62,8 @@ final class Finger: XCTestCase {
       safari.typeText(ask.what)
     case "see":
       _ = try there(shown.matching(NSPredicate(format: "label CONTAINS %@", ask.what)).firstMatch, ask)
-    case "swipe":
-      ask.what == "up" ? page.swipeUp() : page.swipeDown()
+    case "swipe-down":
+      page.swipeDown()
     case "far-from":
       try scroll(ask, belowTheTab: 260)
     case "near":

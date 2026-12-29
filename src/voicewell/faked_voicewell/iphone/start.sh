@@ -5,12 +5,6 @@ platform="$(xcode-select -p)/Platforms/iPhoneSimulator.platform/Developer"
 runner=$1/Finger-Runner.app
 test=$runner/PlugIns/Finger.xctest
 
-pkill -f "$1/finger.xctestrun" || true
-xcrun simctl terminate "$3" com.apple.mobilesafari 2>/dev/null || true
-home=$(xcrun simctl getenv "$3" HOME)
-rm -f "$home"/Library/Safari/SafariTabs.db*
-rm -rf "$1"
-mkdir -p "$1"
 cp -R "$platform/Library/Xcode/Agents/XCTRunner.app" "$runner"
 mkdir -p "$test"
 mv "$runner/XCTRunner" "$runner/Finger-Runner"
@@ -18,7 +12,7 @@ for key in CFBundleExecutable CFBundleName; do plutil -replace "$key" -string Fi
 plutil -replace CFBundleIdentifier -string local.finger.runner "$runner/Info.plist"
 xcrun --sdk iphonesimulator swiftc -swift-version 5 -target arm64-apple-ios17.0-simulator -module-name Finger \
   -emit-library -Xlinker -bundle -F "$platform/Library/Frameworks" -I "$platform/usr/lib" -L "$platform/usr/lib" \
-  -framework XCTest -framework XCUIAutomation finger.swift -o "$test/Finger" || exit 3
+  -framework XCTest -framework XCUIAutomation finger.swift -o "$test/Finger"
 plutil -create xml1 "$test/Info.plist"
 for entry in CFBundleExecutable=Finger CFBundleIdentifier=local.finger CFBundleName=Finger CFBundlePackageType=BNDL \
   CFBundleVersion=1 CFBundleShortVersionString=1 MinimumOSVersion=17.0; do

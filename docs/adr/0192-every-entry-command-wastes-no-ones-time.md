@@ -1,8 +1,8 @@
 # 192. Every entry command wastes no one's time
 
-Agents working in parallel worktrees on one 8 GB Mac spent most of the #1119 run waiting, re-running and working around the tooling. So a run must be told which tests: those a change touches. Only GitHub runs them all, but the iPhone's, once a pull request is marked ready and on each push after.
+Agents working in parallel worktrees on one small machine spent most of a run waiting, re-running and working around the tooling. So a run must be told which tests: those a change touches. Only GitHub runs them all, once a pull request is marked ready and on each push after.
 
-A run that is refused, or an iPhone that won't start, couldn't run, which is never taken for broken code. A test that fails and then passes on the same code is called unreliable. No test is retried by itself, which would hide that, or downloads a model, as a download that fails says nothing of the code.
+A run that is refused, or a browser that won't start, couldn't run, which is never taken for broken code. A test that fails and then passes on the same code is called unreliable. No test is retried by itself, which would hide that, or downloads a model, as a download that fails says nothing of the code.
 
 The Tests, `scripts/picture` and lint share half of the machine's memory. Each gets it in the order it asked, and says for whom it waits. One alone always starts. Only the Tests and `scripts/picture` are refused, never lint: a checkout runs one of them at a time.
 

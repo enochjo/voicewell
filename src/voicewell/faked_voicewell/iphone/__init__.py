@@ -1,85 +1,31 @@
 import asyncio
-import hashlib
-import json
-import os
 import re
 import sys
+import tempfile
 from asyncio.subprocess import DEVNULL, PIPE
-from collections.abc import AsyncGenerator, Awaitable, Callable
-from contextlib import AsyncExitStack, ExitStack, asynccontextmanager
-from dataclasses import dataclass
+from collections.abc import AsyncGenerator
+from contextlib import asynccontextmanager
 from pathlib import Path
-from typing import Literal
 
 from starlette.applications import Starlette
 from starlette.requests import Request
 from starlette.responses import JSONResponse, Response
 from starlette.routing import Route
 
-from voicewell.shared.locks import tried, waiting
-from voicewell.shared.serving import listens, serving
-from voicewell.shared.settings import as_environment, read_settings
+from voicewell.faked_voicewell.held_phone import SHOWS_WITHIN_SECONDS, FromTheTab, NoPhone, NotOnTheScreen
+from voicewell.shared.serving import listens, port_of, serving
 
-__all__ = ["SHOWS_WITHIN_SECONDS", "FromTheTab", "IPhone", "NoIPhone", "on_the_iphone"]
+__all__ = ["IPhone", "simulated_iphone"]
 
-_NAME = "Voicewell slim"
+_MODEL = "iPhone 15 Pro"
 _START = Path(__file__).with_name("start.sh")
-_TURN = Path("/tmp/voicewell-iphone")
-_STARTING = Path("/tmp/voicewell-iphone-starting")
-_FINGER = Path("/tmp/voicewell-finger")
-_PORT = 47123
-_DOES_NOT_COMPILE = 3
-_TAKES_BYTES = 3_500_000_000
-_NO_PRESSURE = 1
-_LOOKS_AGAIN_AFTER_SECONDS = 1
-_ANSWERS_WITHIN_SECONDS = 1
-_STARTS_WITHIN_SECONDS = 120
-SHOWS_WITHIN_SECONDS = 20
+_STARTS_WITHIN_SECONDS = 300
 _STILL_WITHIN_SECONDS = 1.5
-
-type FromTheTab = Literal["far-from", "near", "beside"]
-
-
-class _NotOnTheScreen(Exception):
-    pass
-
-
-class NoIPhone(Exception):
-    pass
-
-
-class _CommandFailed(RuntimeError):
-    def __init__(self, said: str, status: int | None) -> None:
-        super().__init__(said)
-        self.status = status
-
-
-class _FingerDoesNotCompile(Exception):
-    pass
-
-
-@dataclass(frozen=True)
-class _Settings:
-    voicewell_iphones: int
-
-
-@dataclass(frozen=True)
-class _Simulated:
-    name: str
-    udid: str
-    booted: bool
-    turn: Path
-    finger: Path
-    port: int
-
-
-@dataclass(frozen=True)
-class _Taken:
-    one: _Simulated
-    until: ExitStack
 
 
 class IPhone:
+    kind = "iphone"
+
     def __init__(self, finger: "_Finger") -> None:
         self._finger = finger
 
@@ -92,8 +38,8 @@ class IPhone:
     async def types(self, words: str) -> None:
         await self._does("type", what=words)
 
-    async def swipes(self, way: Literal["up", "down"]) -> None:
-        await self._does("swipe", what=way)
+    async def swipes_down(self) -> None:
+        await self._does("swipe-down", what="")
 
     async def scrolls(self, words: str, to: FromTheTab) -> None:
         await self._does(to, what=words)
@@ -117,7 +63,7 @@ class IPhone:
         self._finger.asks.put_nowait({"does": does, "what": what, "within": seconds})
         if screen := await asyncio.wait_for(self._finger.said.get(), seconds + _STARTS_WITHIN_SECONDS):
             says = dict.fromkeys(re.findall(r"label: '(.*?)'(?:,|$)", screen, re.MULTILINE))
-            raise _NotOnTheScreen("\n  ".join([f'Can\'t {does} "{what}". The screen has:', *says]))
+            raise NotOnTheScreen("\n  ".join([f'Can\'t {does} "{what}". The screen has:', *says]))
 
 
 class _Finger:
@@ -125,16 +71,7 @@ class _Finger:
         self.asks: asyncio.Queue[dict[str, str | float] | None] = asyncio.Queue()
         self.said: asyncio.Queue[str] = asyncio.Queue()
 
-    @asynccontextmanager
-    async def at(self, port: int, path: str, within: float) -> AsyncGenerator[None, None]:
-        async with serving(Starlette(routes=[Route(path, self._next, methods=["POST"])]), listens(port)):
-            try:
-                await asyncio.wait_for(self.said.get(), within)
-                yield
-            finally:
-                self.asks.put_nowait(None)
-
-    async def _next(self, request: Request) -> Response:
+    async def answers(self, request: Request) -> Response:
         self.said.put_nowait((await request.body()).decode())
         ask = await self.asks.get()
         if ask is None:
@@ -144,126 +81,17 @@ class _Finger:
 
 
 @asynccontextmanager
-async def _finger_on(one: _Simulated) -> AsyncGenerator[_Finger, None]:
-    made_of = hashlib.sha256(b"".join(file.read_bytes() for file in (_START, _START.with_name("finger.swift"))))
-    asks_at = f"/{made_of.hexdigest()}"
-    async with AsyncExitStack() as stack:
-        finger = _Finger()
-        try:
-            await stack.enter_async_context(finger.at(one.port, asks_at, _ANSWERS_WITHIN_SECONDS))
-        except TimeoutError:
-            await _started(one, asks_at)
-            finger = _Finger()
+async def simulated_iphone() -> AsyncGenerator[IPhone, None]:
+    udid = await _made()
+    finger, listening = _Finger(), listens(0)
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
+        async with serving(Starlette(routes=[Route("/", finger.answers, methods=["POST"])]), listening):
             try:
-                await stack.enter_async_context(finger.at(one.port, asks_at, _STARTS_WITHIN_SECONDS))
-            except TimeoutError:
-                print((one.finger / "log").read_text()[-3000:], file=sys.stderr)
-                raise
-        yield finger
-
-
-async def _started(one: _Simulated, asks_at: str) -> None:
-    try:
-        await _run(str(_START), str(one.finger), f"http://127.0.0.1:{one.port}{asks_at}", one.udid)
-    except _CommandFailed as failed:
-        if failed.status == _DOES_NOT_COMPILE:
-            raise _FingerDoesNotCompile(str(failed)) from failed
-        raise
-
-
-def on_the_iphone[Done](does: Callable[[IPhone], Awaitable[Done]]) -> Done:
-    async def done() -> Done:
-        async with AsyncExitStack() as stack:
-            try:
-                iphone = await stack.enter_async_context(_the_iphone(await stack.enter_async_context(_a_free_one())))
-            except (RuntimeError, TimeoutError, SystemExit) as failed:
-                raise NoIPhone(f"The simulated iPhone couldn't be started. {failed}") from failed
-            return await does(iphone)
-
-    return asyncio.run(done())
-
-
-@asynccontextmanager
-async def _a_free_one() -> AsyncGenerator[_Simulated, None]:
-    at_once = read_settings({**as_environment(_Settings(1)), **os.environ}, _Settings).voicewell_iphones
-    if at_once < 1:
-        raise NoIPhone("VOICEWELL_IPHONES is how many simulated iPhones may be used at once, so it is at least 1.")
-    with waiting(asyncio.get_running_loop().time) as waits_for:
-        taken = await _taken(at_once, waits_for)
-    with taken.until:
-        yield taken.one
-
-
-async def _taken(at_once: int, waits_for: Callable[[str], None]) -> _Taken:
-    while True:
-        slimmed = await _slimmed(at_once)
-        another_runs = any(one.booted for one in slimmed)
-        what = "an iPhone, as other runs are using them all"
-        for one in slimmed:
-            with ExitStack() as turn:
-                if not turn.enter_context(tried(one.turn)):
-                    another_runs = True
-                    continue
-                if one.booted or await _starts(one, beside_another=another_runs):
-                    return _Taken(one, until=turn.pop_all())
-                what = f'an iPhone in use, or for the memory to start "{one.name}" beside it'
-        waits_for(what)
-        await asyncio.sleep(_LOOKS_AGAIN_AFTER_SECONDS)
-
-
-async def _starts(one: _Simulated, *, beside_another: bool) -> bool:
-    with tried(_STARTING) as held:
-        if not held or (beside_another and not await _has_memory_for_another()):
-            return False
-        await _run("xcrun", "simctl", "bootstatus", one.udid, "-b")
-        return True
-
-
-async def _slimmed(at_once: int) -> list[_Simulated]:
-    devices = await _made()
-    slimmed = []
-    for number in range(1, at_once + 1):
-        name, suffix = (_NAME, "") if number == 1 else (f"{_NAME} {number}", f"-{number}")
-        if name not in devices:
-            raise NoIPhone(
-                f'There is no simulated iPhone named "{name}" here. On a Mac with Xcode, make it with:\n'
-                f'  simslim create "iPhone 15 Pro" --name "{name}"\n'
-                "  simslim on <the udid that prints> --no-boot\n"
-                "Anywhere else, leave its pictures to the owner, as docs/agents/pull-requests.md says."
-            )
-        udid, booted = devices[name]["udid"], devices[name]["state"] == "Booted"
-        turn, finger = (path.with_name(path.name + suffix) for path in (_TURN, _FINGER))
-        slimmed.append(_Simulated(name, udid, booted, turn, finger, _PORT + number - 1))
-    return slimmed
-
-
-async def _made() -> dict[str, dict[str, str]]:
-    try:
-        listed = await _run("xcrun", "simctl", "list", "devices", "available", "-j")
-    except FileNotFoundError:
-        return {}
-    except RuntimeError as failed:
-        if 'unable to find utility "simctl"' in str(failed):
-            return {}
-        raise
-    return {one["name"]: one for some in json.loads(listed)["devices"].values() for one in some}
-
-
-async def _has_memory_for_another() -> bool:
-    asked = ("kern.memorystatus_vm_pressure_level", "kern.memorystatus_level", "hw.memsize")
-    pressure, free_percent, size = map(int, (await _run("sysctl", "-n", *asked)).split())
-    return pressure == _NO_PRESSURE and size * free_percent // 100 >= _TAKES_BYTES
-
-
-@asynccontextmanager
-async def _the_iphone(one: _Simulated) -> AsyncGenerator[IPhone, None]:
-    await _run("xcrun", "simctl", "bootstatus", one.udid, "-b")
-    await _run("simslim", "verify", one.udid)
-    keyboard = ("com.apple.keyboard.preferences", "AutomaticMinimizationEnabled", "-bool", "NO")
-    await _run("xcrun", "simctl", "spawn", one.udid, "defaults", "write", *keyboard)
-    await _run("xcrun", "simctl", "status_bar", one.udid, "override", "--time", "9:41")
-    async with _finger_on(one) as finger:
-        yield IPhone(finger)
+                await _started(finger, udid, asks_at=f"http://127.0.0.1:{port_of(listening)}/", folder=Path(folder))
+                yield IPhone(finger)
+            finally:
+                finger.asks.put_nowait(None)
+                await _run("xcrun", "simctl", "delete", udid)
 
 
 def _room_for(picture: Path) -> str:
@@ -271,10 +99,32 @@ def _room_for(picture: Path) -> str:
     return str(picture.absolute())
 
 
-async def _run(*command: str) -> bytes:
+async def _made() -> str:
+    try:
+        return (await _run("xcrun", "simctl", "create", "Voicewell", _MODEL)).strip()
+    except FileNotFoundError as missing:
+        raise NoPhone(
+            "The simulated iPhone needs a Mac. Ask GitHub for one: "
+            "https://github.com/enochjo/voicewell/actions/workflows/iphone.yml"
+        ) from missing
+
+
+async def _started(finger: _Finger, udid: str, *, asks_at: str, folder: Path) -> None:
+    await _run("xcrun", "simctl", "bootstatus", udid, "-b")
+    keyboard = ("com.apple.keyboard.preferences", "AutomaticMinimizationEnabled", "-bool", "NO")
+    await _run("xcrun", "simctl", "spawn", udid, "defaults", "write", *keyboard)
+    await _run("xcrun", "simctl", "status_bar", udid, "override", "--time", "9:41")
+    await _run(str(_START), str(folder), asks_at, udid)
+    try:
+        await asyncio.wait_for(finger.said.get(), _STARTS_WITHIN_SECONDS)
+    except TimeoutError as never:
+        print((folder / "log").read_text()[-3000:], file=sys.stderr)
+        raise NoPhone("The simulated iPhone started, but nothing taps on it.") from never
+
+
+async def _run(*command: str) -> str:
     running = await asyncio.create_subprocess_exec(*command, stdin=DEVNULL, stdout=PIPE, stderr=PIPE)
     printed, complained = await running.communicate()
     if running.returncode:
-        said = f"{' '.join(command)} failed: {(printed + complained).decode()[-2000:]}"
-        raise _CommandFailed(said, running.returncode)
-    return printed
+        raise NoPhone(f"{' '.join(command)} failed: {(printed + complained).decode()[-2000:]}")
+    return printed.decode()

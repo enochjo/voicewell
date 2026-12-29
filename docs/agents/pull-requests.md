@@ -1,7 +1,7 @@
 # Pull requests
 
 - **Open it as a draft**, once its branch is pushed: `gh api repos/enochjo/voicewell/pulls -f title="..." -f head=<branch> -f base=main -F draft=true -F body=@<file>`. Mark it ready only once the work is finished: that runs GitHub's Tests, and so does each push after it.
-- **A change to the app needs pictures.** Made where there is no simulated iPhone, it stays a draft whose body says that pictures are still needed, and leaves them to the owner. Any other change needs none.
+- **A change to the app needs pictures**, taken with `scripts/picture` and looked at before it is marked ready. The Tests keep every Moment's, in both browser engines, as `pictures` on their run: link to that. Any other change needs none.
 
 ## Pictures on GitHub
 

@@ -32,9 +32,19 @@ jobs:
       - uses: ./.github/actions/install
         if: &checking steps.changed.outputs.what != 'documents'
 
+      - name: Install Android's and Safari's browser engines
+        if: *checking
+        run: time uv run --locked playwright install --with-deps --only-shell chromium webkit
+
       - name: Run the Tests
         if: *checking
         run: time uv run --locked python scripts/running_tests/check_runs.py all
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: ${{ !cancelled() && steps.changed.outputs.what != 'documents' }}
+        with:
+          name: pictures
+          path: phone_page/pictures
 
   rules:
     runs-on: ubuntu-24.04

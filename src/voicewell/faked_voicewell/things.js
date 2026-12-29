@@ -1,5 +1,5 @@
 {
-  const PAGE_STARTS = 59;
+  const PAGE_STARTS = innerHeight === screen.height ? 0 : 59;
   const KINDS = [
     ["button, input, a[href]", "control"],
     ["svg.shape", null],
