@@ -12,7 +12,7 @@ final class Finger: XCTestCase {
   private let safari = XCUIApplication(bundleIdentifier: "com.apple.mobilesafari")
 
   @MainActor func testFinger() throws {
-    var said = ""
+    var said = "label: 'nothing yet, as the Finger has only just started',"
     while let ask = asked(having: said) {
       do {
         try make(ask)

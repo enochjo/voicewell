@@ -45,4 +45,4 @@ done
 [[ $opened == yes ]]
 
 xcodebuild test-without-building -xctestrun "$1/finger.xctestrun" -destination "id=$3" -derivedDataPath "$1/derived" \
-  -collect-test-diagnostics never </dev/null >"$1/log" 2>&1 &
+  -collect-test-diagnostics never -retry-tests-on-failure -test-iterations 20 </dev/null >"$1/log" 2>&1 &
