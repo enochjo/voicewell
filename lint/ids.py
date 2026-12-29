@@ -59,6 +59,8 @@ def _told_as_text(given: ast.expr) -> list[ast.expr]:
     match given:
         case ast.Call(func=ast.Name(id="str" | "int" | "repr"), args=[inner]):
             return [inner]
+        case ast.Call(func=ast.Attribute(attr="format"), args=parts):
+            return parts
         case ast.JoinedStr(values=parts) if not any(
             " " in str(each.value) for each in parts if isinstance(each, ast.Constant)
         ):

@@ -41,7 +41,6 @@ def _test(body: str) -> str:
         _test("try:\n        pass\n    except ValueError:\n        assert True"),
         _test("assert found == 'your Credits: Your Credits have run out.'"),
         _test("assert 'Credits have run out' in found"),
-        _test("assert found == cents * 2"),
         _test("time.sleep(1)\n    assert found"),
         "import asyncio as a\nasync def test_it_pays_each_bill_once():\n    await a.sleep(1)\n    assert True",
         _test("assert found == 1\n    for each in found:\n        assert each.paid"),

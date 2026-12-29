@@ -145,6 +145,7 @@ def test_an_exception_nothing_needs_is_refused() -> None:
         ("not found", False),
         ("found == ringing()", False),
         ("found == f'{count * 2}'", False),
+        ("count == len(rung) * 2 + count", False),
         ("count == count_of(rung)", True),
         ("bell.broken", False),
         ("bool(rung)", False),

@@ -338,6 +338,12 @@ def _bodies(file: TypedFile) -> Iterator[tuple[str, Sequence[ast.stmt]]]:
     yield from ((f"{made.name}.", made.body) for made in file.tree.body if isinstance(made, ast.ClassDef))
 
 
+def is_a_log(file: TypedFile, call: ast.Call) -> bool:
+    return isinstance(call.func, ast.Attribute) and any(
+        made.fullname == "logging.Logger" for made in file.classes_of(call.func.value)
+    )
+
+
 def is_a_constant(name: str) -> bool:
     return _CONSTANT.fullmatch(name) is not None
 

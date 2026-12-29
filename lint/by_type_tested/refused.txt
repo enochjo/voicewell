@@ -1383,3 +1383,24 @@ class Person:
     email: str
 def go(person: Person) -> None:
     log.info("Signed out %s", person)
+
+=== failures: a failure matched and turned into nothing
+from voicewell.shared.tasks import Failed
+def go(found: list[int] | Failed) -> list[int]:
+    match found:
+        case Failed():
+            return []
+        case _:
+            raise ValueError
+
+=== facts: a set that every one of a class shares
+from typing import ClassVar
+class Hall:
+    _seen: ClassVar[set[str]] = set()
+
+=== ids: an id told by format
+from typing import NewType
+DoorId = NewType("DoorId", int)
+def opens(which: str) -> None: ...
+def go(door: DoorId) -> None:
+    opens("{}".format(door))

@@ -8,10 +8,9 @@ from mypy.types import CallableType, Overloaded, UninhabitedType, get_proper_typ
 
 from lint.breach import Breach
 from lint.rules import is_test
-from lint.typed import FUNCTIONS, TypedFile, values_given
+from lint.typed import FUNCTIONS, TypedFile, is_a_log, values_given
 from lint.unions import is_a_record
 
-_LOGS = frozenset({"critical", "error", "exception", "info", "log", "warning"})
 _SAYS_IT_FAILED = re.compile(r"Fail|Unanswered|Unread|NotRead|NoAnswer|OutOfTime|Problem|Wrong|Broken")
 _LEAST_STATUS_OF_A_FAILURE = 400
 _MAY_BE_OUT_OF_REACH = frozenset(
@@ -24,6 +23,8 @@ _TASKS = "voicewell.shared.tasks"
 _TASKS_OF_PYTHON = frozenset({"_asyncio.Task", "asyncio.tasks.Task"})
 _TOLD = frozenset({f"{_TASKS}.Failed", f"{_TASKS}.OutOfTime"})
 _INSTEAD = "Raise, or return a record of its own that says it failed, such as Failed()"
+
+_HID_IT = "This met a failure, and tells whoever asked {told}, as if that were the answer. " + _INSTEAD
 
 
 def failures_told_as_nothing(files: Sequence[TypedFile]) -> Iterator[Breach]:
@@ -43,6 +44,9 @@ def _told_as_nothing(file: TypedFile, node: ast.AST) -> Iterator[Breach]:
         case ast.If() | ast.IfExp() | ast.While():
             yield from _turned_into_nothing(file, node)
             yield from _taken_for_true(file, node.test)
+        case ast.match_case(pattern=ast.MatchClass(cls=ast.Name(id=kind)), body=[*_, ast.Return(value=given)]):
+            if _SAYS_IT_FAILED.search(kind) and given is not None and _is_nothing(given):
+                yield _breach(file, given.lineno, what=kind, says=_HID_IT.format(told=ast.unparse(given)))
         case ast.Assign():
             yield from _never_looked_at(file, node)
         case ast.keyword(arg="return_exceptions" as named) if file.module != _TASKS:
@@ -154,8 +158,7 @@ def _turned_into_nothing(file: TypedFile, choice: ast.If | ast.IfExp | ast.While
             ast.IfExp(test=ast.Call() as asked, body=given)
             | ast.If(test=ast.Call() as asked, body=[*_, ast.Return(value=ast.expr() as given)])
         ) if _asks_whether_it_failed(file, asked) and _is_nothing(given):
-            says = f"This met a failure, and tells whoever asked {ast.unparse(given)}, as if that were the answer. {_INSTEAD}"
-            yield _breach(file, choice.lineno, what=ast.unparse(asked), says=says)
+            yield _breach(file, choice.lineno, what=ast.unparse(asked), says=_HID_IT.format(told=ast.unparse(given)))
         case ast.If(body=[*steps, ast.Return(value=given)]) if (
             given is not None and _is_nothing(given) and any(map(partial(_logs_trouble, file), steps))
         ):
@@ -168,7 +171,7 @@ def _turned_into_nothing(file: TypedFile, choice: ast.If | ast.IfExp | ast.While
 def _logs_trouble(file: TypedFile, step: ast.stmt) -> bool:
     match step:
         case ast.Expr(value=ast.Call(func=ast.Attribute(attr="critical" | "error" | "exception" | "warning")) as call):
-            return _is_a_log(file, call)
+            return is_a_log(file, call)
         case _:
             return False
 
@@ -237,16 +240,10 @@ def _logged_without_the_failure(file: TypedFile, handler: ast.ExceptHandler) -> 
     if any(isinstance(node, ast.Raise) for node in ast.walk(handler)):
         return
     calls = [node for node in ast.walk(handler) if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)]
-    logs = [call for call in calls if _is_a_log(file, call)]
+    logs = [call for call in calls if is_a_log(file, call)]
     if logs and not any(_says_the_failure(call, handler.name) for call in calls):
         says = "This log says that something failed, and not what. Log it with .exception(), or say the failure in it"
         yield _breach(file, logs[0].lineno, what=_named(handler), says=says)
-
-
-def _is_a_log(file: TypedFile, call: ast.Call) -> bool:
-    if not isinstance(call.func, ast.Attribute) or call.func.attr not in _LOGS:
-        return False
-    return any(made.fullname == "logging.Logger" for made in file.classes_of(call.func.value))
 
 
 def _says_the_failure(call: ast.Call, name: str | None) -> bool:

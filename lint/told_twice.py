@@ -136,16 +136,24 @@ def _dollars(file: TypedFile, node: ast.AST) -> str | None:
 
 def changeable_at_the_top(files: Sequence[TypedFile]) -> Iterator[Breach]:
     for file in files:
-        for step in file.tree.body if file.path.parts[0] == "src" else ():
-            target = step.targets[0] if isinstance(step, ast.Assign) else getattr(step, "target", None)
-            held = file.type_of(target) if isinstance(target, ast.Name) and target.id != "__all__" else None
+        held_by_a_class = [step for made in file.tree.body if isinstance(made, ast.ClassDef) for step in made.body]
+        for name in (each for step in (*file.tree.body, *held_by_a_class) for each in _named_once(step)):
+            held = file.type_of(name)
             if held is not None and (holds_changeable(held) or any(map(_is_a_keeper, values_in(held)))):
-                what = ast.unparse(step).partition(" ")[0].rstrip(":")
                 says = (
-                    f"Every caller shares {what}, whoever they are, for as long as the program runs. Keep it in a class "
+                    f"Every caller shares {name.id}, whoever they are, for as long as the program runs. Keep it in a class "
                     "that is made where the program starts"
                 )
-                yield Breach("facts", file.path, step.lineno, f"{file.module}: {what}", says)
+                yield Breach("facts", file.path, name.lineno, f"{file.module}: {name.id}", says)
+
+
+def _named_once(step: ast.stmt) -> Iterator[ast.Name]:
+    match step:
+        case ast.Assign(targets=[ast.Name() as name]) | ast.AnnAssign(target=ast.Name() as name, value=ast.expr()):
+            if name.id != "__all__":
+                yield name
+        case _:
+            pass
 
 
 def _is_a_keeper(held: Type) -> bool:

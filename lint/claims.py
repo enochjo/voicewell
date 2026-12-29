@@ -34,7 +34,6 @@ _CHECKS_NOTHING = (
     "claims: Nothing here is sure to be checked. Claim what a person would see, outside any loop or branch"
 )
 _WAITS = "claims: This guesses how long something takes. Wait for the thing itself, or step the clock's fake"
-_WORKED_OUT = "claims: This works its answer out, as the code does. Write the answer by hand"
 _NOT_A_SENTENCE = "claims: This name doesn't say what is promised. Name the test as a short sentence"
 
 _REAL_CLOCKS = frozenset({"asyncio", "time", "SystemClock()"})
@@ -119,10 +118,6 @@ def _hollow_in_python(tree: ast.Module) -> Iterator[tuple[int, str]]:
         match node:
             case ast.FunctionDef() | ast.AsyncFunctionDef():
                 yield from _hollow_in_a_function(node, sure_here)
-            case ast.Assert(test=ast.Compare(ops=[ast.Eq()], left=one, comparators=[other])) if any(
-                map(_is_worked_out, (one, other))
-            ):
-                yield node.lineno, _WORKED_OUT
             case _:
                 pass
 
@@ -159,16 +154,6 @@ def _hollow_in_a_function(function: _Test, sure_here: Collection[str]) -> Iterat
         yield from ((line, _MAY_NOT_RUN) for line in may_never_run)
         if not may_never_run and not _surely_checks(function.body, sure):
             yield function.lineno, _CHECKS_NOTHING
-
-
-def _is_worked_out(answer: ast.expr) -> bool:
-    match answer:
-        case ast.BinOp(left=ast.List() | ast.Tuple(), op=ast.Mult()) | ast.BinOp(op=ast.BitOr() | ast.BitAnd()):
-            return False
-        case ast.BinOp():
-            return any(isinstance(each, ast.Name) for each in ast.walk(answer))
-        case _:
-            return False
 
 
 def _names_of_real_clocks(tree: ast.Module) -> Iterator[str]:
