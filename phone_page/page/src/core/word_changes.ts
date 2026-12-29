@@ -29,12 +29,12 @@ export function changesShown(
   const said = wordsIn(says).map((word, at) => ({ ...word, id: free + at }));
   if (turnsOver) {
     const run = turnedOver({ shown, said });
-    return { stages: isShownFromTheRight(says) ? [[...run.now, ...run.kept]] : stagesOf([run]), typed: [] };
+    return { stages: isShownFromTheRight(says) ? [[...run.now, ...run.kept]] : stagesOf(run), typed: [] };
   }
   const runs = runsOf({ shown, said });
   const { was, now } = runs.at(-1) ?? { was: [], now: [] };
-  const ending = { was, now: now.slice(0, was.length), kept: [] };
-  return { stages: stagesOf([...runs.slice(0, -1), ending]), typed: now.slice(was.length) };
+  const corrected = runs.slice(0, -1).flatMap((run) => [...run.now, ...run.kept]);
+  return { stages: [[...corrected, ...now.slice(0, was.length)]], typed: now.slice(was.length) };
 }
 
 const alike = (one: WordShown, other: WordShown) =>
@@ -93,10 +93,8 @@ function runsOf({ shown, said }: BeforeAndAfter): readonly Run[] {
 
 const stagesIn = ({ was, now }: Run) => (was.length === 0 ? 1 : now.length);
 
-const stagesOf = (runs: readonly Run[]) =>
-  Array.from({ length: Math.max(1, ...runs.map(stagesIn)) }, (_, before) =>
-    runs.flatMap((run) => [...partway(run, before + 1), ...run.kept]),
-  );
+const stagesOf = (run: Run) =>
+  Array.from({ length: Math.max(1, stagesIn(run)) }, (_, before) => [...partway(run, before + 1), ...run.kept]);
 
 function partway(run: Run, stage: number): readonly WordShown[] {
   const share = stage / stagesIn(run);

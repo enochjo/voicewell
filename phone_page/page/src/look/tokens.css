@@ -235,7 +235,15 @@
   --cue-from-word: 2px;
   --cue-from-top: 0.1em;
   --translated-icon: 0.82em;
-  --bubble-widest: calc(100cqi - var(--circle-column) - var(--space-s) - 2 * var(--bubble-in-side));
+  --bubble-widest: calc(
+    100vw -
+    var(--page-left) -
+    var(--page-right) -
+    var(--circle-column) -
+    var(--space-s) -
+    2 *
+    var(--bubble-in-side)
+  );
   --under-wide: max-content;
   --translated-icon-room: calc(var(--translated-icon) + 0.4em);
   --translated-icon-sits: -0.08em;
@@ -312,7 +320,6 @@
   --motion-dashes-even: 0.4s;
   --motion-original-waits: 0.18s;
   --motion-word-slides: 0.26s;
-  --motion-word-goes: 0.18s;
   --motion-word-comes: 0.3s;
   --motion-word-turns: 0.15s;
   --motion-words-turned: 1.2s;
