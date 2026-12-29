@@ -11,6 +11,7 @@ from voicewell.faked_voicewell.served import GIFT, ServedVoicewell, Shown, email
 from voicewell.front_desk.groups import Group
 from voicewell.gpus import Card
 from voicewell.shared.desk_link import GuestKey
+from voicewell.shared.money import dollars_of
 
 _PICTURES = Path("phone_page/pictures")
 ANN = "ann"
@@ -249,7 +250,7 @@ async def _voices(voicewell: ServedVoicewell, iphone: IPhone) -> AsyncGenerator[
     for group in await _has_groups(voicewell, *_VOICES):
         voicewell.remembers(group, _VOICES[group.name])
     await signs_in(voicewell, iphone)
-    await iphone.taps(f"Account, ${GIFT}")
+    await iphone.taps(f"Account, {dollars_of(GIFT)}")
     await iphone.sees("Voices")
     yield
 

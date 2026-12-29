@@ -24,7 +24,7 @@ SessionNumber = NewType("SessionNumber", int)
 
 _FILE_NAME = "front_desk.sqlite3"
 _COPY_FOLDER = "front-desk/"
-_COPY_NAME = f"{_COPY_FOLDER}front_desk.sqlite3"
+_COPY_NAME = f"{_COPY_FOLDER}{_FILE_NAME}"
 _COPIED_EVERY = timedelta(minutes=1)
 
 

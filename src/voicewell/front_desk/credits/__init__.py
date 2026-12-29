@@ -5,14 +5,15 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 from decimal import ROUND_HALF_DOWN, ROUND_HALF_UP, Decimal
 
-from voicewell.front_desk.credits.ledger import Ledger, RefundTaken, dollars
+from voicewell.front_desk.credits.ledger import Ledger, RefundTaken
 from voicewell.front_desk.credits.stripe import Stripe
 from voicewell.front_desk.credits.tabs import Receipt, SessionCost, Tabs
 from voicewell.front_desk.database import AccountId, Database
 from voicewell.shared.clock import Clock
+from voicewell.shared.money import dollars, whole_dollars
 from voicewell.shared.tasks import first_done, started, stopped, tried
 
-__all__ = ["BuyOffer", "Credits", "Receipt", "SessionCost", "Statement", "Tabs", "dollars"]
+__all__ = ["BuyOffer", "Credits", "Receipt", "SessionCost", "Statement", "Tabs"]
 
 _BUY_AMOUNTS = (500, 1000, 2000, 5000)
 _STANDARD_FEE_SHARE = Decimal("0.029")
@@ -164,7 +165,7 @@ def _buy_offers() -> tuple[BuyOffer, ...]:
     offers = []
     for paid in _BUY_AMOUNTS:
         fee = int((paid * _STANDARD_FEE_SHARE).quantize(Decimal(1), ROUND_HALF_UP)) + _STANDARD_FEE_CENTS
-        offers.append(BuyOffer(f"${paid // 100}", dollars(paid - fee - _cut(paid, fee_cents=fee))))
+        offers.append(BuyOffer(whole_dollars(paid), dollars(paid - fee - _cut(paid, fee_cents=fee))))
     return tuple(offers)
 
 

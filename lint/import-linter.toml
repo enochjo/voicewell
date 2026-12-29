@@ -78,7 +78,7 @@ name = "What is shared imports one way"
 type = "layers"
 containers = ["voicewell.shared"]
 exhaustive = true
-layers = ["anthropic", "desk_link | home_shelf", "machine_memory | serving | settings | web", "wire", "clock | languages | locks | shipped | tasks | voiceprints"]
+layers = ["anthropic", "desk_link | home_shelf", "machine_memory | serving | settings | web", "wire", "clock | languages | locks | money | shipped | tasks | voiceprints"]
 
 [[tool.importlinter.contracts]]
 name = "The Benchmark imports one way"

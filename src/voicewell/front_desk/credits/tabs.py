@@ -4,10 +4,11 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 from decimal import ROUND_HALF_UP, Decimal
 
-from voicewell.front_desk.credits.ledger import Ledger, dollars
+from voicewell.front_desk.credits.ledger import Ledger
 from voicewell.front_desk.database import AccountId, Database, SessionNumber
 from voicewell.shared.clock import Clock
 from voicewell.shared.desk_link import HAIKU, HaikuUse
+from voicewell.shared.money import dollars, dollars_of
 from voicewell.shared.wire import read_any_version, written
 
 __all__ = ["Receipt", "SessionCost", "Tabs"]
@@ -146,9 +147,9 @@ class Tabs:
                 session_cost=dollars(figures.session_cents),
                 translator=price.name,
                 input_tokens=haiku.input_tokens,
-                input_price=f"${price.input_dollars}",
+                input_price=dollars_of(price.input_dollars),
                 output_tokens=haiku.output_tokens,
-                output_price=f"${price.output_dollars}",
+                output_price=dollars_of(price.output_dollars),
                 translation_cost=dollars(figures.haiku_cents),
                 total=dollars(figures.total_cents),
                 credits_before=dollars(tab.credits_before),

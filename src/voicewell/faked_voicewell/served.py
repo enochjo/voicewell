@@ -214,7 +214,7 @@ class ServedVoicewell(FakedVoicewell):
         except httpx2.TransportError:
             return Response(status_code=502)
         content = answer.content.replace(GOOGLES_SCRIPT, b"/faked/google.js")
-        if answer.headers.get("content-type", "").startswith("text/html"):
+        if "text/html" in str(answer.headers.get("content-type")):
             content = content.replace(b"<head>", f"<head>{_fakes_loaded_on(phone)}".encode(), 1)
         del answer.headers["content-length"]
         return Response(content, answer.status_code, {**answer.headers, "cache-control": "no-store"})

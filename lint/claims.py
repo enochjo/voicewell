@@ -22,7 +22,7 @@ _SAID_IN_TYPESCRIPT = re.compile(r"\"((?:\\.|[^\"\\\n])*)\"|`((?:\\.|[^`\\])*)`"
 _WRITTEN_BETWEEN_TAGS = re.compile(r">([^<>{}]+)<")
 _AROUND_A_WORD = ".,:;!?\"'“”()"
 _HOLE = re.compile(r"\$\{[^}]*\}")
-_ASKS_THE_DATABASE = re.compile(r"(?:SELECT|INSERT|UPDATE|DELETE|CREATE)\b")
+ASKS_THE_DATABASE = re.compile(r"(?:SELECT|INSERT|UPDATE|DELETE|CREATE)\b")
 _TITLE = re.compile(r"(?<=\()\s*\"(?:\\.|[^\"\\\n])*\"(?=, (?:async )?\(.*\) => \{)")
 _NAMED_IN_TYPESCRIPT = re.compile(r"\b(?:test|it)(?:\.\w+)*(?:\([^()\n]*\))?\(\s*([\"`])((?:\\.|(?!\1).)*)\1")
 _SAME = "claims: This checks the app's own words, so a better word breaks it. Check what they tell, or make words up"
@@ -71,8 +71,8 @@ def _runs_said(shown: Mapping[PurePath, str], fewest: int) -> set[str]:
 
 
 def _sentences(path: PurePath, body: str) -> Iterator[tuple[str, int]]:
-    for text, line in _texts(path, body):
-        for part in () if _ASKS_THE_DATABASE.match(text) else _HOLE.split(text):
+    for text, line in texts(path, body):
+        for part in () if ASKS_THE_DATABASE.match(text) else _HOLE.split(text):
             yield part, line
 
 
@@ -92,7 +92,7 @@ def _checked(tree: ast.Module) -> Iterator[tuple[str, int]]:
                 yield node.value, node.lineno
 
 
-def _texts(path: PurePath, body: str) -> Iterator[tuple[str, int]]:
+def texts(path: PurePath, body: str) -> Iterator[tuple[str, int]]:
     if path.suffix != ".py":
         for found in _SAID_IN_TYPESCRIPT.finditer(_TITLE.sub(_blank, body)):
             yield next(filter(None, found.groups()), ""), _line(body, found.start())

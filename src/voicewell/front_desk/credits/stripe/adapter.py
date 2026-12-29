@@ -109,7 +109,8 @@ class StripeAdapter:
         return read_answer(opened, _CheckoutPage).url
 
     async def paid(self, body: bytes, headers: Mapping[str, str]) -> Payment | None:
-        if not self._signed_by_stripe(body, headers.get("Stripe-Signature", "")):
+        signature = headers.get("Stripe-Signature")
+        if signature is None or not self._signed_by_stripe(body, signature):
             return None
         event = body.decode()
         if read_answer(event, _Event).type != _PAID_AT_CHECKOUT:

@@ -30,6 +30,9 @@ _ACCEPTED: Mapping[tuple[str, str], str] = {
     ),
     ("blanks", "voicewell.session.captions: bubble.caption"): _READ_BY_OLDER_PAGES,
     ("blanks", "voicewell.session.captions: to.caption"): _READ_BY_OLDER_PAGES,
+    ("facts", "voicewell.shared.tasks: _running"): (
+        "asyncio itself lets go of a task that nobody holds, whoever started it, so this one place holds each until it ends"
+    ),
     ("failures", "voicewell.session.connections: (WebSocketDisconnect, WebSocketDisconnected)"): (
         "a Phone that goes is how every connection ends, and whoever let it in lets it go in its finally, so there is "
         "nobody left to tell"

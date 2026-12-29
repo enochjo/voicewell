@@ -8,11 +8,12 @@ from decimal import Decimal, InvalidOperation
 import httpx2
 
 from voicewell.front_desk.accounts import Account
-from voicewell.front_desk.credits import Receipt, Statement, dollars
+from voicewell.front_desk.credits import Receipt, Statement
 from voicewell.front_desk.database import SessionNumber
 from voicewell.front_desk.groups import GroupId
 from voicewell.front_desk.main import FrontDesk, assembled, real_outside
 from voicewell.shared.desk_link import ForgetVoice
+from voicewell.shared.money import dollars
 from voicewell.shared.settings import read_command
 
 
@@ -188,7 +189,7 @@ def _cap(desk: FrontDesk, words: _Cap) -> str:
 def _voices(desk: FrontDesk) -> str:
     return "".join(
         f"Group {group.id}, {group.name}: "
-        f"{', '.join(sorted(kept.voice.name for kept in desk.groups.voices(group.id))) or 'no voices'}\n"
+        f"{', '.join(sorted(kept.voice.name for kept in desk.groups.voices(group.id)) or ['no voices'])}\n"
         for group in desk.groups.every()
     )
 

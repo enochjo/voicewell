@@ -11,6 +11,7 @@ from voicewell.gpus.runpod import NoLog, Refused, RunPod, RunPodFailed
 from voicewell.gpus.runpod.adapter import runpod_with_the_clouds_key
 from voicewell.shared.clock import Clock
 from voicewell.shared.clock.adapter import SystemClock
+from voicewell.shared.money import dollars_of
 from voicewell.shared.settings import read_command
 
 
@@ -64,7 +65,7 @@ def _listed(rented: Sequence[RentedGpu], now: datetime) -> str:
     for gpu in sorted(rented, key=lambda gpu: gpu.rented_at):
         minutes = int((now - gpu.rented_at).total_seconds()) // 60
         lines.append(
-            f"{gpu.name}: {gpu.state}, on an {gpu.card} at ${gpu.dollars_per_hour:.2f} an hour, "
+            f"{gpu.name}: {gpu.state}, on an {gpu.card} at {dollars_of(gpu.dollars_per_hour)} an hour, "
             f"for {minutes // 60} h {minutes % 60:02d} min.\n"
         )
     return "".join(lines)

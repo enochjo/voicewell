@@ -147,8 +147,9 @@ def secret_header(session_secret: str) -> dict[str, str]:
     return {"Authorization": f"Bearer {session_secret}"}
 
 
-def _secret_carried(headers: Mapping[str, str]) -> str:
-    return headers.get("Authorization", "").removeprefix("Bearer ")
+def _secret_carried(headers: Mapping[str, str]) -> str | None:
+    carried = headers.get("Authorization")
+    return None if carried is None else carried.removeprefix("Bearer ")
 
 
 class DeskJobs[Session](Protocol):
@@ -179,7 +180,8 @@ class DeskEnd[Session]:
         self, path: str, job: Callable[[Request, Session], Awaitable[Response]], *, method: str
     ) -> Route:
         async def by_session(request: Request) -> Response:
-            session = self._jobs.carrying(_secret_carried(request.headers))
+            secret = _secret_carried(request.headers)
+            session = None if secret is None else self._jobs.carrying(secret)
             return Response(status_code=401) if session is None else await job(request, session)
 
         return Route(path, by_session, methods=[method])

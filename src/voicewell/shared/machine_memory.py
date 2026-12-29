@@ -56,10 +56,10 @@ def _entered(
     _MACHINE_LEDGER.mkdir(parents=True, exist_ok=True)
     with ExitStack() as stack, holding(_LEDGER_LOCK):
         live = _live()
-        joined = os.environ.get(_RUN_SETTING, "")
+        joined = os.environ.get(_RUN_SETTING)
         joins = any(str(held.run) == joined for held in live)
         starts = not joins and starts_run(live)
-        run = int(joined) if joins else os.getpid()
+        run = int(joined) if joined is not None and joins else os.getpid()
         asked_at = clock.machine_seconds()
         entry = _MACHINE_LEDGER / f"{os.getpid()}-{round(asked_at * 1_000_000_000)}.json"
         stack.enter_context(holding(entry))

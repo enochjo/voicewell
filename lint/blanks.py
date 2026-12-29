@@ -6,7 +6,7 @@ from mypy.types import Instance, NoneType, Type, UnionType, get_proper_type
 
 from lint.breach import Breach
 from lint.rules import is_test
-from lint.typed import TypedFile
+from lint.typed import TypedFile, is_text
 
 _BLANK_WHEN: Mapping[str, str] = {
     "builtins.str": "empty",
@@ -24,6 +24,10 @@ class _Held:
 
 def blanks_for_nothing(files: Sequence[TypedFile]) -> Iterator[Breach]:
     for file in files:
+        for node in _nodes(file):
+            if (says := _begins_blank(file, node)) is not None:
+                line = getattr(node, "lineno", 1)
+                yield Breach("blanks", file.path, line, f"{file.module}: {ast.unparse(node)}", says)
         for asked in (each for node in _nodes(file) for each in _asked_if_true(node)):
             held = _blank_of(file.type_of(asked))
             blank = held.blank
@@ -37,6 +41,30 @@ def blanks_for_nothing(files: Sequence[TypedFile]) -> Iterator[Breach]:
             else:
                 continue
             yield Breach("blanks", file.path, asked.lineno, f"{file.module}: {what}", says)
+
+
+def _begins_blank(file: TypedFile, node: ast.AST) -> str | None:
+    match node:
+        case ast.Call(func=ast.Attribute(attr="get" | "pop"), args=[_, blank]) if _is_blank(blank):
+            return f"What is missing here becomes {ast.unparse(blank)}, as if it were known. Leave that out, and meet the None"
+        case ast.BoolOp(op=ast.Or(), values=[ast.Call(func=function) as asked, *_]) if is_text(
+            file.type_of(asked)
+        ) and file.asked(function).startswith("voicewell."):
+            return f"{ast.unparse(asked)} says there is none by being empty. Have it give None, and compare with that"
+        case ast.Compare(left=one, comparators=others) if any(map(_is_minus_one, (one, *others))):
+            return (
+                "-1 stands for something here, and only a reader of both sides knows what. Say it with None or a record"
+            )
+        case _:
+            return None
+
+
+def _is_blank(given: ast.expr) -> bool:
+    return isinstance(given, ast.Constant) and given.value in ("", b"", 0) and not isinstance(given.value, bool)
+
+
+def _is_minus_one(side: ast.expr) -> bool:
+    return ast.unparse(side) == "-1"
 
 
 def _nodes(file: TypedFile) -> Sequence[ast.AST]:

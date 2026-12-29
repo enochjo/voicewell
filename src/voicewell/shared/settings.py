@@ -21,7 +21,8 @@ def log_to_output(level: int) -> None:
 
 
 def read_settings[A: _Settings](environment: Mapping[str, str], a: type[A]) -> A:
-    given = {field.name: environment.get(field.name.upper(), "").strip() for field in dataclasses.fields(a)}
+    texts = {field.name: environment.get(field.name.upper()) for field in dataclasses.fields(a)}
+    given = {name: text.strip() for name, text in texts.items() if text is not None}
 
     def refuse(told: NotRead) -> NoReturn:
         wrong = "; ".join(f"{name.upper()} {why}" for name, why in told.wrong.items())

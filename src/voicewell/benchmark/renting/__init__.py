@@ -21,6 +21,7 @@ from voicewell.gpus import (
 )
 from voicewell.shared.clock import Clock
 from voicewell.shared.home_shelf import HomeShelf, HomeShelfFailed
+from voicewell.shared.money import dollars_of
 from voicewell.shared.settings import as_environment
 from voicewell.shared.shipped import shipped_beside
 from voicewell.shared.tasks import Failed
@@ -149,7 +150,7 @@ class _Rental:
                 raise Stopped(unsaid if rental.why is None else rental.why)
             minutes = (self._ends_at - rental.rented_at) // timedelta(minutes=1)
             print(
-                f"Rented {self._name}, an {rental.card} at ${rental.dollars_per_hour:.2f} an hour, for {minutes} "
+                f"Rented {self._name}, an {rental.card} at {dollars_of(rental.dollars_per_hour)} an hour, for {minutes} "
                 f"minutes at most: {_cost(rental, self._ends_at)}.",
                 flush=True,
             )
@@ -205,4 +206,4 @@ def _whether_it_worked(handed_in: _HandedIn) -> bool | Failed | None:
 
 def _cost(gpu: RentedGpu, until: datetime) -> str:
     seconds = int((until - gpu.rented_at).total_seconds())
-    return f"${gpu.dollars_per_hour * seconds / 3600:.2f}"
+    return dollars_of(gpu.dollars_per_hour * seconds / 3600)

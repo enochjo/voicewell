@@ -16,6 +16,7 @@ _LEAST_STATUS_OF_A_FAILURE = 400
 _NEVER_REACHED = ("httpx2.TransportError", "builtins.OSError", "botocore.exceptions.BotoCoreError")
 _SAYS_SOMETHING_ELSE = frozenset({"builtins.BlockingIOError", "builtins.FileExistsError", "builtins.FileNotFoundError"})
 _TASKS = "voicewell.shared.tasks"
+_TASK = "asyncio.tasks.Task"
 _TOLD = frozenset({f"{_TASKS}.Failed", f"{_TASKS}.OutOfTime"})
 _INSTEAD = "Raise, or return a record of its own that says it failed, such as Failed()"
 
@@ -29,6 +30,11 @@ def failures_told_as_nothing(files: Sequence[TypedFile]) -> Iterator[Breach]:
                     yield from _logged_without_the_failure(file, node)
                 elif isinstance(node, ast.Expr):
                     yield from _dropped(file, node)
+                elif isinstance(node, ast.Assign):
+                    yield from _never_looked_at(file, node)
+                elif isinstance(node, ast.keyword) and node.arg == "return_exceptions" and file.module != _TASKS:
+                    says = "This lets each task fail unheard. Wait for them with every_one_done(), from shared/tasks.py"
+                    yield _breach(file, node.lineno, what=node.arg, says=says)
 
 
 def _met(file: TypedFile, handler: ast.ExceptHandler) -> Iterator[Breach]:
@@ -151,6 +157,17 @@ def _dropped(file: TypedFile, step: ast.Expr) -> Iterator[Breach]:
             "gives, or do nothing after it"
         )
         yield _breach(file, step.lineno, what="dropped", says=says)
+
+
+def _never_looked_at(file: TypedFile, step: ast.Assign) -> Iterator[Breach]:
+    function = next((each for each in file.around(step) if isinstance(each, FUNCTIONS)), None)
+    if function is None or not any(made.fullname in {*_TOLD, _TASK} for made in file.classes_of(step.value)):
+        return
+    read = {node.id for node in ast.walk(function) if isinstance(node, ast.Name) and isinstance(node.ctx, ast.Load)}
+    for target in step.targets:
+        if isinstance(target, ast.Name) and target.id not in read:
+            says = f"Nobody looks at {target.id}, so nobody hears that it failed. Wait for it, or hand it to a Work"
+            yield _breach(file, step.lineno, what=target.id, says=says)
 
 
 def _is_last(file: TypedFile, step: ast.stmt) -> bool:

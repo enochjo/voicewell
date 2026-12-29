@@ -47,7 +47,6 @@ LEFT_OUT_FOR = timedelta(minutes=2)
 
 _PRICE_LIMIT = Decimal("1.00")
 _MEMORY_GB = 16
-_MAKER = "NVIDIA"
 _ASKED_AGAIN_AFTER = timedelta(seconds=30)
 _LOOKED_FOR_EVERY = timedelta(seconds=10)
 
@@ -92,7 +91,7 @@ class Gpus:
         allowed = [
             card
             for card in cards
-            if card.dollars_per_hour <= _PRICE_LIMIT and card.memory_gb >= _MEMORY_GB and card.maker == _MAKER
+            if card.dollars_per_hour <= _PRICE_LIMIT and card.memory_gb >= _MEMORY_GB and card.maker == "NVIDIA"
         ]
         refused: str | None = None
         for card in sorted(allowed, key=lambda card: card.dollars_per_hour):

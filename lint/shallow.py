@@ -14,6 +14,8 @@ _TELLS_APART = frozenset({"set", "frozenset", "AbstractSet", "dict", "Mapping", 
 _ASKS_WHAT_IT_IS = frozenset({"isinstance", "issubclass", "cast"})
 _GOES_NO_FURTHER = frozenset({"", "return", "return None", "continue"})
 _OURS = ("voicewell.", "builtins.", "typing.")
+_PLAIN_KINDS = frozenset({"builtins.bytes", "builtins.float", "builtins.int", "builtins.str"})
+_BEGUN_AND_ASKED_ONCE = ("__init__", "the one ask")
 _NAME = re.compile(r"\w+")
 _READ_IN_SHELL = re.compile(r"\.(\w+)")
 
@@ -55,6 +57,7 @@ def shallows(every: Sequence[TypedFile], *, shell: str) -> Iterator[str]:
     modules = {module_of(file.path): file.path for file in files if _is_ours(file.path)}
     for file in files:
         yield from _only_passed_on(file, modules, calls=calls, ports=ports)
+        yield from _made_for_one_ask(file)
     yield from _always_the_same({name: each for name, each in declared.items() if name not in handed_on}, calls)
     yield from _missing_met_alike(files, declared)
 
@@ -205,13 +208,36 @@ def _only_passed_on(
             continue
         call = one.call
         to = file.named(call.func) or ""
-        values = [ast.unparse(value) for value in (*call.args, *(named.value for named in call.keywords))]
+        values = [
+            ast.unparse(_unwrapped(file, value)) for value in (*call.args, *(named.value for named in call.keywords))
+        ]
         given = [one.called.get(value, value) for value in values]
         if sorted(given) == sorted(_inputs(function)) and all(_may_ask(one.path, to, modules) for one in calls[name]):
             yield (
                 f"{file.path}:{function.lineno}: passed-on: {function.name} only passes its call on to "
                 f"{to.removeprefix('voicewell.')}. Give it the whole job, or have its callers ask there"
             )
+
+
+def _unwrapped(file: TypedFile, value: ast.expr) -> ast.expr:
+    match value:
+        case ast.Call(func=kind, args=[ast.Name() as inner], keywords=[]) if any(
+            made.is_newtype or made.fullname in _PLAIN_KINDS for made in file.classes_said(kind)
+        ):
+            return inner
+        case _:
+            return value
+
+
+def _made_for_one_ask(file: TypedFile) -> Iterator[str]:
+    for made in file.tree.body if _is_ours(file.path) and not stands_in(file.path) else ():
+        if isinstance(made, ast.ClassDef) and not made.bases and not made.decorator_list:
+            steps = [each.name for each in made.body if isinstance(each, ast.FunctionDef | ast.AsyncFunctionDef)]
+            if len(steps) == len(_BEGUN_AND_ASKED_ONCE) and steps[0] == "__init__" and not steps[1].startswith("__"):
+                yield (
+                    f"{file.path}:{made.lineno}: shallow: {made.name} is only made and then asked {steps[1]}. Make it one "
+                    "function that is given all it needs"
+                )
 
 
 def _the_one_call(function: Function) -> _OneCall | None:

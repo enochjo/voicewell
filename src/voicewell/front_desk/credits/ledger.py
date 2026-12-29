@@ -6,11 +6,7 @@ from voicewell.front_desk.credits.stripe import Payment
 from voicewell.front_desk.database import AccountId, Database, SessionNumber
 from voicewell.shared.clock import Clock
 
-__all__ = ["Held", "Ledger", "RefundTaken", "dollars"]
-
-
-def dollars(cents: int) -> str:
-    return f"{'-' if cents < 0 else ''}${abs(cents) // 100}.{abs(cents) % 100:02d}"
+__all__ = ["Held", "Ledger", "RefundTaken"]
 
 
 @dataclass(frozen=True)

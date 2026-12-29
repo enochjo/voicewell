@@ -99,8 +99,8 @@ def _wait_to_ask_again(failed: httpx2.HTTPError, tried: int) -> float | None:
     if isinstance(failed, httpx2.HTTPStatusError):
         if failed.response.status_code not in _ASK_AGAIN:
             return None
-        named = str(failed.response.headers.get("retry-after", ""))
-        if named.isdigit():
+        named = failed.response.headers.get("retry-after")
+        if named is not None and named.isdigit():
             return float(named)
     elif not isinstance(failed, httpx2.TransportError) or isinstance(failed, httpx2.TimeoutException):
         return None
