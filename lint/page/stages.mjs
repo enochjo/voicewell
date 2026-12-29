@@ -3,6 +3,7 @@ import {
   isArrayLiteralExpression,
   isBinaryExpression,
   isCallExpression,
+  isElementAccessExpression,
   isIdentifier,
   isNewExpression,
   isPrefixUnaryExpression,
@@ -78,6 +79,7 @@ function isFixed(node, page, seen) {
       isWrittenNumber(value) ||
       isLookedUp(value, page) ||
       isLookedUpBy(value, page) ||
+      (isElementAccessExpression(value) && isFixed(value.expression, page, seen)) ||
       [...heldIn(value), ...(isAWord(value, page) ? madeFrom(value, page) : [])].some((each) =>
         isFixed(each, page, seen),
       )

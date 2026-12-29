@@ -4493,6 +4493,34 @@ import { hostKeyMade } from "./front_desk";
 export const planted = (key: PageKey) => hostKeyMade(key);
 '''
 
+[[refused]]
+name = "a word picked from a list by its place"
+in = "core"
+says = "machines.no-table"
+body = '''
+import { changes } from "./machine";
+import type { PlaceOf } from "./place";
+export const planted = (place: PlaceOf<"start">, at: number) =>
+  changes(place, { open: (["groups", "members"] as const)[at] ?? null }, []);
+'''
+
+[[refused]]
+name = "a tap heard by a hook meant for another view"
+in = "session"
+ends = ".tsx"
+says = "views.while-drawing"
+body = '''
+import { useRef } from "react";
+import { usePage } from "../world/page_given";
+import { useTapped } from "./hooks/tapped";
+export function PlantedHears() {
+  const { happened } = usePage();
+  const all = useRef<HTMLParagraphElement>(null);
+  useTapped(all, { tapped: () => happened({ kind: "veil_tapped" }) });
+  return <p ref={all}>Hi</p>;
+}
+'''
+
 [[let_be]]
 name = "a change within one kind"
 in = "core"

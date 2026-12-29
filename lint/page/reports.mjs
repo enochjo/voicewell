@@ -140,16 +140,19 @@ function mayStandHere(value, page) {
 const isAValue = (node) =>
   isIdentifier(node) || isMember(node) || isArrowFunction(node) || isFunctionExpression(node) || isCallExpression(node);
 
+const isHandedToAnother = (node, page) =>
+  isCallExpression(node.parent) &&
+  node.parent.arguments.includes(node) &&
+  !isATouch(node.parent, page) &&
+  holdsATeller(page.typeOf(node), page);
+
 function strays(node, page) {
-  if (!(isExpression(node) && isAValue(node)) || isInAType(node) || isNamedOnly(node)) {
+  if (!isExpression(node) || isInAType(node) || isNamedOnly(node)) {
     return false;
   }
-  const type = page.typeOf(node);
-  if (isTeller(type, page)) {
-    return !mayStandHere(outermost(node), page);
-  }
-  const call = node.parent;
-  return isCallExpression(call) && call.arguments.includes(node) && holdsATeller(type, page) && !isATouch(call, page);
+  return isAValue(node) && isTeller(page.typeOf(node), page)
+    ? !mayStandHere(outermost(node), page)
+    : isHandedToAnother(node, page);
 }
 
 const isDropped = (node, page) =>
