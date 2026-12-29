@@ -159,14 +159,12 @@ export function conversationOn(place: Place): ConversationPart | null {
 export interface ConversationShown {
   readonly listening: string | null;
   readonly feed: readonly FeedEntry[];
-  readonly originalsShown: ReadonlySet<number>;
 }
 
 export function conversationShown(conversation: ConversationPart): ConversationShown {
   return {
     listening: conversation.bubbles.length === 0 ? "Listening. Captions show here as people speak." : null,
     feed: feedShown(conversation),
-    originalsShown: conversation.originalsShown,
   };
 }
 

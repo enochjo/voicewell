@@ -56,9 +56,6 @@
     opacity: 0;
   }
 }
-.feed > li {
-  container-type: inline-size;
-}
 .feed .bubble {
   --under-widest: var(--bubble-widest);
 }

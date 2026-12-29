@@ -3,7 +3,7 @@ import type { PageHeld } from "./page/src/core/held";
 import { sessionShown } from "./page/src/core/session";
 import { pageAfter } from "./page/src/core/whole_page";
 import { changesShown } from "./page/src/core/word_changes";
-import { lineShown, type WordShown } from "./page/src/core/words";
+import { lineShown, typingShown, type WordShown } from "./page/src/core/words";
 import {
   bubbleOf,
   caughtUp,
@@ -278,6 +278,30 @@ describe("Words that change where they stand", () => {
       typed: "왔어요.",
       stays: "저도 방금",
     });
+  });
+
+  test("words heard differently change all at once, however many take their place", () => {
+    expect(corrected({ from: "it entered airforce service", to: "It entered Air Force service" })).toEqual({
+      stages: ["It entered Air Force service"],
+      typed: "",
+      stays: "It entered service",
+    });
+  });
+
+  test("a better word waits until the word before it is typed", () => {
+    const [times, the, speed] = ["times", "the", "speed"].map((says, id) => ({ id, says, apart: true }));
+    if (times === undefined || the === undefined || speed === undefined) {
+      throw new Error("Three words were written");
+    }
+    const lettersOf = (letters: number) =>
+      typingShown([
+        { word: times, letters: 5 },
+        { word: the, letters },
+        { word: speed, letters: 5 },
+      ]).map((word) => word.letters);
+
+    expect(lettersOf(1)).toEqual([5, 1, 0]);
+    expect(lettersOf(3)).toEqual([5, 3, 5]);
   });
 
   test("a capital or a comma doesn't make a word a new one", () => {
