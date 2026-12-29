@@ -114,8 +114,9 @@ class _Tables:
         return {name for (name,) in self._database.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
 
     def _meets(self, does: int, one: str | None, *more: str | None) -> int:
+        two, *_ = more
         if does in _NAMES_A_TABLE | _ACTS_UNSEEN:
-            self._steps.append(_Step(does, one or "", more[0] or ""))
+            self._steps.append(_Step(does, one or "", two or ""))
         return sqlite3.SQLITE_OK
 
     def _follow(self, statement: Statement) -> Iterator[Breach]:

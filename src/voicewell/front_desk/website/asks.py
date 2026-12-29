@@ -13,7 +13,7 @@ from voicewell.shared.desk_link import GuestKey, HostKey, VoiceId
 KEY_BYTES = 32
 
 
-def is_a_key(key: str) -> bool:
+def is_a_key(key: HostKey) -> bool:
     try:
         return len(b64decode(key, validate=True)) == KEY_BYTES
     except ValueError:

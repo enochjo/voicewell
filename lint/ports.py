@@ -23,10 +23,17 @@ def stood_in_for_twice(python: Mapping[PurePath, str]) -> Iterator[str]:
         for made in _classes(tree)
         if any(asked <= _offered(made) for _, asked in ports.values())
     }
+    fakes = {made.name for path, tree in trees.items() if path.name == "fake.py" for made in _classes(tree)}
     for path, tree in trees.items():
         if path.name == "fake.py" and path.parent / "adapter.py" not in trees:
             yield f"{path}:1: ports: Nothing outside is reached here, so there is nothing to fake. Play the real thing"
         yield from _one_more_stand_in(path, _classes(tree), ports)
+        for made in _classes(tree) if path.name != "fake.py" else ():
+            if based_on := sorted(_bases(made) & fakes):
+                yield (
+                    f"{path}:{made.lineno}: ports: {made.name} changes what {based_on[0]} does, away from it. Give {based_on[0]} "
+                    "what this needs"
+                )
         for node in (each for each in ast.walk(tree) if isinstance(each, ast.expr | ast.pattern)):
             if (asked_of := _asks_which(node)) & beside:
                 yield (

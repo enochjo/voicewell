@@ -1,7 +1,9 @@
 id: tasks.unheard
 valid:
   - "task = started(run(), log)"
+  - "task: asyncio.Task[None]"
 invalid:
   - "asyncio.create_task(run())"
   - "asyncio.get_running_loop().create_task(run())"
   - "from asyncio import create_task"
+  - "task = asyncio.Task(run())"

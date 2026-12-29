@@ -1,9 +1,8 @@
 import ast
 from collections.abc import Iterable, Iterator, Sequence
 
-from lint.typed import AnyFunction, TypedFile
+from lint.typed import FUNCTIONS, AnyFunction, TypedFile
 
-FUNCTIONS = (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda)
 _HANDS_ON = frozenset(
     {"get", "items", "keys", "setdefault", "values", "pop", "popleft", "popitem", "enumerate", "reversed"}
 )

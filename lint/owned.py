@@ -5,9 +5,9 @@ from collections.abc import Set as AbstractSet
 from mypy.types import AnyType, CallableType
 
 from lint.breach import Breach
-from lint.origins import FUNCTIONS, Origins
+from lint.origins import Origins
 from lint.rules import stands_in
-from lint.typed import TypedFile, everything_in, holds_changeable, is_of_a_library, values_in
+from lint.typed import FUNCTIONS, TypedFile, everything_in, holds_changeable, is_of_a_library, values_in
 from lint.waiting import CHANGES
 
 _CHANGED_FROM_OUTSIDE = frozenset({"heapq", "bisect", "random"})

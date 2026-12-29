@@ -32,6 +32,7 @@ def misshapes(
     saved = _saved_records(trees)
     for path, tree in shipped.items():
         yield from _left_out_inputs(path, tree)
+        yield from _left_out_of_any(path, tree)
         yield from _left_out_fields(path, tree, saved)
         yield from _fields_listed_by_hand(path, tree)
         yield from _lengths_without_a_unit(path, tree)
@@ -254,6 +255,35 @@ def _left_out_inputs(path: PurePath, tree: ast.Module) -> Iterator[str]:
                 f"{path}:{default.lineno}: inputs: {node.name} settles this when a caller leaves it out, and nothing "
                 "there says so. Require it, or write two functions"
             )
+
+
+def _left_out_of_any(path: PurePath, tree: ast.Module) -> Iterator[str]:
+    for function in (node for node in ast.walk(tree) if isinstance(node, _FUNCTIONS)):
+        any_number = {each.arg for each in (function.args.vararg, function.args.kwarg) if each is not None}
+        for node in ast.walk(function):
+            for name in _asked_whether_given(node) & any_number:
+                yield (
+                    f"{path}:{function.lineno}: inputs: {function.name} settles what {name} is when a caller leaves it out, and "
+                    "nothing there says so. Name each input it needs"
+                )
+
+
+def _asked_whether_given(node: ast.AST) -> set[str]:
+    match node:
+        case (
+            ast.If(test=ast.Name(id=name))
+            | ast.IfExp(test=ast.Name(id=name))
+            | ast.UnaryOp(op=ast.Not(), operand=ast.Name(id=name))
+            | ast.Subscript(value=ast.Name(id=name))
+            | ast.Call(func=ast.Name(id="len" | "iter" | "bool"), args=[ast.Name(id=name)])
+            | ast.Call(func=ast.Attribute(value=ast.Name(id=name), attr="get" | "pop" | "setdefault"))
+            | ast.Compare(left=ast.Name(id=name))
+        ):
+            return {name}
+        case ast.BoolOp(values=values):
+            return {each.id for each in values if isinstance(each, ast.Name)}
+        case _:
+            return set()
 
 
 def _left_out_fields(path: PurePath, tree: ast.Module, saved: Collection[str]) -> Iterator[str]:

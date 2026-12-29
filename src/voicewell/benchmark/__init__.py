@@ -6,6 +6,7 @@ import numpy as np
 import numpy.typing as npt
 import soundfile
 
+from voicewell.session.ids import VoiceNumber
 from voicewell.shared.wire import read_any_version, written
 
 __all__ = [
@@ -76,7 +77,7 @@ class Room:
 
 @dataclass(frozen=True)
 class Caption:
-    voice: int
+    voice: VoiceNumber
     text: str
     start: float
     end: float

@@ -111,7 +111,7 @@ class Hosts:
 
     async def _gets_ready(self, key: HostKey) -> bool:
         gives_up_after = self._random.uniform(0, 300) if self._luck.happens(chance=0.25) else math.inf
-        while isinstance(on := await self._asking.insisted(asks.FOLLOW_START, asks.FollowStart(key)), OnItsWay):
+        while isinstance(on := await self._asking.insisted(asks.FOLLOW_START, asks.FollowStart(str(key))), OnItsWay):
             if on.expected_seconds <= 0:
                 self._story.fault(f"a start is expected to take {on.expected_seconds} s")
             if on.elapsed_seconds >= gives_up_after:
@@ -138,7 +138,7 @@ class Hosts:
         await self._asking.insisted(asks.END_OR_CANCEL, asks.EndOrCancel(key))
         session.is_said_to_end(self._clock.now())
         self._story.tell(f"{session.host.person.name}'s billing has stopped")
-        on = await self._asking.insisted(asks.FOLLOW_START, asks.FollowStart(key))
+        on = await self._asking.insisted(asks.FOLLOW_START, asks.FollowStart(str(key)))
         match on:
             case OnItsWay() | Ready():
                 self._story.fault("a session went on after its Host ended it")
@@ -157,7 +157,7 @@ class Hosts:
             await self._clock.sleep(5)
 
     async def _visits(self, host: Host, guest_key: GuestKey) -> None:
-        follow = asks.FollowStart(guest_key)
+        follow = asks.FollowStart(str(guest_key))
         looks = 1
         while (
             isinstance(on := await self._asking.insisted(asks.FOLLOW_START, follow), OnItsWay)

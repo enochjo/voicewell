@@ -1,0 +1,15 @@
+id: logs.unseen
+language: Python
+severity: error
+message: The log starts at info, so nobody sees this. Say it with .info(), or leave it out
+rule: { kind: call, has: { field: function, regex: '^log(ger|ging)?\.debug$' } }
+---
+id: logs.kept-elsewhere
+language: Python
+severity: error
+message: A reader of this can't see what it logs. Write the words here
+rule:
+  kind: call
+  all:
+    - has: { field: function, regex: '^log(ger|ging)?\.(critical|error|exception|info|warning)$' }
+    - has: { field: arguments, has: { nthChild: 1, any: [{ kind: identifier }, { kind: attribute }] } }

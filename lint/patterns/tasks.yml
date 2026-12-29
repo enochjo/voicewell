@@ -9,6 +9,7 @@ rule:
       any:
         - regex: ^asyncio\.(create_task|ensure_future)$
         - regex: loop(\(\))?\.create_task$
+    - { kind: call, has: { field: function, regex: '^(asyncio\.)?Task(\[.*\])?$' } }
     - kind: import_from_statement
       all:
         - has: { field: module_name, regex: ^asyncio(\.tasks)?$ }

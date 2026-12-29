@@ -143,28 +143,28 @@ class Sessions:
 
     def start(self, host: AccountId, group: Group, host_key: HostKey) -> YourSession | AllRoomsBusy:
         with self._database.changing():
-            known = self._kept.with_key(host_key)
+            known = self._kept.with_key(str(host_key))
             if known is not None:
-                return _yours(known, host_key)
+                return _yours(known, hosting=known.host_key == host_key)
             on = self._kept.on_the_way_or_live()
             for session in on:
                 if session.group.id == group.id:
-                    return _yours(session, session.guest_key)
+                    return _yours(session, hosting=session.host_key == host_key)
             why = self._tabs.none_affordable(host)
             if why is None and len(on) >= self.cap:
                 return AllRoomsBusy()
             started = self._kept.add(host, group, host_key)
             if why is not None:
                 self._kept.change(started.number, NeverBegun(why))
-                return _yours(started, host_key)
+                return _yours(started, hosting=started.host_key == host_key)
         self._working.begin(started)
-        return _yours(started, host_key)
+        return _yours(started, hosting=started.host_key == host_key)
 
     def progress(self, key: str) -> OnItsWay | Ready | StartFailed | SessionOver:
         session = self._kept.with_key(key)
         if session is None:
             return SessionOver(was_live=False)
-        yours = _yours(session, key)
+        yours = _yours(session, hosting=session.host_key == key)
         match session.stage:
             case Renting() | SettingUp():
                 got_to = session.stage.got_to if isinstance(session.stage, SettingUp) else "rented"
@@ -230,5 +230,5 @@ class Sessions:
         self._alarms.ring(number)
 
 
-def _yours(session: Session, key: str) -> YourSession:
-    return YourSession(session.host_key == key, session.guest_key, session.group.name)
+def _yours(session: Session, *, hosting: bool) -> YourSession:
+    return YourSession(hosting, session.guest_key, session.group.name)

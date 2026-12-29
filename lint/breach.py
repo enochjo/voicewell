@@ -27,6 +27,20 @@ _ACCEPTED: Mapping[tuple[str, str], str] = {
     ),
     ("blanks", "voicewell.session.captions: bubble.caption"): _READ_BY_OLDER_PAGES,
     ("blanks", "voicewell.session.captions: to.caption"): _READ_BY_OLDER_PAGES,
+    ("outside", "voicewell.front_desk.database: sqlite3"): (
+        "it is the one module that opens the database, and a test hands it a folder, where it opens a real one"
+    ),
+    ("outside", "voicewell.shared.locks: os.environ"): (
+        "the entry command that starts a run hears of its waits through the run's environment alone, and nothing deployed "
+        "loads this"
+    ),
+    ("outside", "voicewell.shared.machine_memory: os.environ"): (
+        "a run tells the programs it starts which run they belong to through their environment alone, and nothing deployed "
+        "loads this"
+    ),
+    ("outside", "voicewell.shared.serving: socket"): (
+        "it is the one module that listens on this machine, for whatever is played here, and a fake would hear nobody"
+    ),
     ("states", "voicewell.front_desk.sessions.life.SettingUp"): (
         "its GPU may be missing from RunPod's list however far it has got, so every pair of the two can happen, and a "
         "record of each would rule nothing out"

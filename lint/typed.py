@@ -57,6 +57,7 @@ _CAN_CHANGE = frozenset(
         *("typing.MutableMapping", "typing.MutableSequence", "typing.MutableSet"),
     }
 )
+FUNCTIONS = (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda)
 _PARTS_OF = dict[str, Sequence[str]]()
 
 type _Place = tuple[int, int, int | None, int | None]

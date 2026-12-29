@@ -48,8 +48,8 @@ class Database:
             os.fsync(whole.fileno())
             try:
                 os.link(whole.name, self._path)
-            except FileExistsError:
-                log.warning("The Front desk's disk got its database back from another start meanwhile")
+            except FileExistsError as met:
+                log.warning("The Front desk's disk got its database back from another start meanwhile: %s", met)
                 return
         log.warning("The Front desk's disk held no database, so it goes on from the Home shelf's copy")
 

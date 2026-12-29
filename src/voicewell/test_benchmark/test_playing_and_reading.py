@@ -12,6 +12,7 @@ import pytest
 
 from voicewell.benchmark import RATE, Caption, MicOff, Played, Room, RoomPhone, ShownIn, Spoken, Stopped, StoredRoom
 from voicewell.benchmark.command import Outside, bench_command
+from voicewell.session.ids import VoiceNumber
 from voicewell.session.listener.fake import FakeListener, Said, sound_at
 from voicewell.session.writer.fake import FakeWriter
 from voicewell.shared.anthropic.fake import FakeAnthropic
@@ -29,12 +30,12 @@ QUESTION = Spoken("Ann", ENGLISH, "Do you want tea or coffee?", 2.0, 4.0)
 TEA = Spoken("Bob", ENGLISH, "Tea.", 4.0, 4.5)
 AND_YOU = Spoken("Ann", ENGLISH, "And you?", 4.5, 5.5)
 TEA_TIME = (MORNING, QUESTION, TEA, AND_YOU)
-MORNING_SHOWN = Caption(2, "Good morning.", 0.0, 1.0, 1.5)
+MORNING_SHOWN = Caption(VoiceNumber(2), "Good morning.", 0.0, 1.0, 1.5)
 
 
 class TestReading:
     def test_one_persons_words_shown_under_another_fail_right_person_for_both(self, tmp_path: Path) -> None:
-        mixed = Caption(1, "Do you want tea or coffee tea and you", 2.0, 5.5, 7.5)
+        mixed = Caption(VoiceNumber(1), "Do you want tea or coffee tea and you", 2.0, 5.5, 7.5)
         reader = [
             {"line": 1, "voice": 2, "understood": "He says good morning."},
             {"line": 2, "voice": 1, "understood": "Do you want tea or coffee, tea, and you?"},
@@ -56,9 +57,9 @@ class TestReading:
     def test_turns_each_shown_under_who_said_them_are_all_right(self, tmp_path: Path) -> None:
         captions = [
             MORNING_SHOWN,
-            Caption(1, "Do you want tea or coffee?", 2.0, 4.0, 5.0),
-            Caption(2, "Tea.", 4.0, 4.5, 6.5),
-            Caption(1, "And you?", 4.5, 5.5, 8.5),
+            Caption(VoiceNumber(1), "Do you want tea or coffee?", 2.0, 4.0, 5.0),
+            Caption(VoiceNumber(2), "Tea.", 4.0, 4.5, 6.5),
+            Caption(VoiceNumber(1), "And you?", 4.5, 5.5, 8.5),
         ]
         reader = [
             {"line": number, "voice": voice, "understood": f"Line {number} as understood"}
@@ -75,10 +76,10 @@ class TestReading:
         self, tmp_path: Path
     ) -> None:
         captions = [
-            Caption(1, "Thanks for watching.", 0.0, 0.4, 3.0),
+            Caption(VoiceNumber(1), "Thanks for watching.", 0.0, 0.4, 3.0),
             MORNING_SHOWN,
-            Caption(1, "Do you want tea or coffee?", 2.0, 4.0, 5.0),
-            Caption(2, "Tea or coffee?", 3.0, 4.0, 5.5),
+            Caption(VoiceNumber(1), "Do you want tea or coffee?", 2.0, 4.0, 5.0),
+            Caption(VoiceNumber(2), "Tea or coffee?", 3.0, 4.0, 5.5),
         ]
         reader = [
             {"line": number, "voice": each.voice, "understood": f"Retold: {each.text}"}
@@ -93,7 +94,7 @@ class TestReading:
 
     def test_a_turn_is_never_found_in_what_was_said_at_another_time(self, tmp_path: Path) -> None:
         later = Spoken("Bob", ENGLISH, "Good morning again.", 40.0, 41.0)
-        captions = [Caption(2, "Good morning again.", 40.0, 41.0, 42.5)]
+        captions = [Caption(VoiceNumber(2), "Good morning again.", 40.0, 41.0, 42.5)]
         reader = [{"line": 1, "voice": 2, "understood": "He says good morning again."}]
         judge = [judged(0, lines=[1], grade=2), judged(1, lines=[1], grade=2)]
 
@@ -122,7 +123,7 @@ class TestReading:
     ) -> None:
         for name, said, caption in (
             ("first", MORNING, MORNING_SHOWN),
-            ("second", TEA, Caption(2, "Tea.", 4.0, 4.5, 6.5)),
+            ("second", TEA, Caption(VoiceNumber(2), "Tea.", 4.0, 4.5, 6.5)),
         ):
             StoredRoom(tmp_path / name).keep_played(Played(name, (said,), (ShownIn(ENGLISH, (caption,)),)))
         haiku = a_haiku(

@@ -161,15 +161,19 @@ def _altered_as_it_is_read(file: TypedFile, classes: Classes, homes: Mapping[str
         job = _Job(file, function, classes, homes)
         home = job.asks(node)
         for given in values_given(node) if home not in {None, file.module} else ():
-            if is_text(file.type_of(given)) and _is_altered(job, given, frozenset()):
+            if _may_be_text(file, given) and _is_altered(job, given, frozenset()):
                 says = f"{ast.unparse(given)} isn't what was saved. Hand {home} the text as it was read"
                 yield job.breach(given.lineno, says)
 
 
 def _is_altered(job: _Job, given: ast.expr, met: AbstractSet[str]) -> bool:
     for node in ast.walk(given):
-        held = job.file.type_of(node) if isinstance(node, ast.Call) else None
-        if isinstance(node, _ALTERS) or (held is not None and (is_text(held) or is_any(held))):
+        if isinstance(node, _ALTERS) or (isinstance(node, ast.Call) and _may_be_text(job.file, node)):
             return True
     names = {node.id for node in ast.walk(given) if isinstance(node, ast.Name)} - met
     return any(_is_altered(job, each, met | names) for name in names for each in job.set_to(name))
+
+
+def _may_be_text(file: TypedFile, node: ast.expr) -> bool:
+    held = file.type_of(node)
+    return is_text(held) or is_any(held)

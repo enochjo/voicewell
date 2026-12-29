@@ -41,7 +41,7 @@ class Table:
     def tasks(self) -> Collection[asyncio.Task[None]]:
         return self._tasks
 
-    async def arrive(self, name: str, *, key: str, language: str, clock_offset: float) -> HeldPhone:
+    async def arrive(self, name: str, *, key: HostKey | GuestKey, language: str, clock_offset: float) -> HeldPhone:
         phone = HeldPhone(self._web, clock=self._clock, clock_offset=clock_offset, start=self._start)
         await phone.arrive(key=key, language=language)
         self._listener.knows(name, audio_key=phone.screen.audio_key)

@@ -12,6 +12,7 @@ from lint.unions import Classes, fields_of, is_a_record
 from lint.waiting import changing
 
 _SEVERAL = 2
+_MANY = 3
 _NAMES_ITS_KIND = re.compile(r"_?(?:kind|type|variant|sort|mode|status|state|stage|phase|step)")
 
 
@@ -41,6 +42,13 @@ def _several_in_one(file: TypedFile, line: int, made: TypeInfo) -> Iterator[Brea
             "as a record each"
         )
         yield Breach("states", file.path, line, made.fullname, says)
+    missing = [] if stands_in(file.path) else [name for name, kind in held.items() if _may_be_missing(kind)]
+    if len(missing) >= _MANY:
+        says = (
+            f"{', '.join(missing)} of {made.name} may each be missing, and nothing says which go together. Make each state "
+            "a record that holds only what it has"
+        )
+        yield Breach("states", file.path, line, made.fullname, says)
     kinds = [name for name, kind in held.items() if _is_one_of_some_words(name, kind)]
     may_be_missing = [name for name, kind in held.items() if _may_be_missing(kind) and name not in kinds]
     if kinds and may_be_missing:
@@ -64,7 +72,7 @@ def _kept_as_words(file: TypedFile, line: int, made: TypeInfo) -> Iterator[Breac
     held, changed = fields_of(made), changing(keeper)
     in_words = {fact for fact in changed if fact in held and _is_one_of_some_words(fact, held[fact])}
     in_words |= _set_to_text(keeper) & changed.keys()
-    several = [fact for fact in changed if fact in held and is_yes_or_no(held[fact])]
+    several = [fact for fact in changed if fact in held and (is_yes_or_no(held[fact]) or _may_be_missing(held[fact]))]
     for fact in sorted(in_words):
         says = (
             f"{made.name} keeps in words how far it has got, in {fact}. Make each state a record, and move between them"

@@ -54,7 +54,7 @@ _REPLACES_THE_SHELL = re.compile(
 )
 _KEEPS_EMAILS_OUT_OF_THE_LOG = frozenset({"desk"})
 _RUN_BY_OTHER_PROGRAMS = frozenset({"build-phone-page", "what-changed"})
-_MOST_LINES, _MOST_LINES_OF_A_TEST = 400, 600
+MOST_LINES, _MOST_LINES_OF_A_TEST = 400, 600
 _MOST_WORDS_OF_A_RECORD = 250
 _NEVER_RUN = re.compile(r"\.test\.tsx$|\.spec\.\w+$|_test\.py$")
 
@@ -64,7 +64,12 @@ def is_test(path: PurePath) -> bool:
 
 
 def stands_in(path: PurePath) -> bool:
-    return path.parts[0] != "src" or is_test(path) or path.stem == "faked" or not _PLAYED.isdisjoint(path.parts)
+    return (
+        path.parts[0] != "src"
+        or is_test(path)
+        or path.stem == "faked"
+        or not _PLAYED.isdisjoint({*path.parts, path.stem})
+    )
 
 
 def refusals(path: PurePath, body: str) -> Iterator[str]:
@@ -106,7 +111,7 @@ def _misnamed(path: PurePath, lines: Sequence[str]) -> Iterator[str]:
 
 def _too_long(path: PurePath, body: str) -> Iterator[str]:
     lines = len(body.splitlines())
-    most = _MOST_LINES_OF_A_TEST if is_test(path) else _MOST_LINES
+    most = _MOST_LINES_OF_A_TEST if is_test(path) else MOST_LINES
     if path.suffix in {".py", ".ts", ".tsx"} and lines > most:
         yield f"{path}:1: length: {lines} lines, over {most}. Split the file by subject"
     words = len(_WORD.findall(body)) if path.match("docs/adr/*.md") else 0

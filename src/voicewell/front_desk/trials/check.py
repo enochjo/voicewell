@@ -51,7 +51,7 @@ class Check:
             self._story.fault(f"the tunnel {name} is left for ever")
 
     async def _receipt_once_over(self, key: HostKey, session: MadeUpSession) -> Receipt | None:
-        on = await self._asking.insisted(asks.FOLLOW_START, asks.FollowStart(key))
+        on = await self._asking.insisted(asks.FOLLOW_START, asks.FollowStart(str(key)))
         if not isinstance(on, SessionOver | StartFailed):
             self._story.fault(f"a session of {session.group} is never over")
         answer = await self._asking.insisted(asks.SEE_RECEIPT, asks.SeeReceipt(key))

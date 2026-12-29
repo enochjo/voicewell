@@ -67,8 +67,8 @@ class StripeAdapter:
                 params={"expand[]": "latest_charge.balance_transaction"},
             )
         payment = response.raise_for_status().json()
-        fee = payment["latest_charge"]["balance_transaction"]["fee"]
-        return Payment(payment["id"], AccountId(int(checkout["client_reference_id"])), payment["amount_received"], fee)
+        account, paid = AccountId(int(checkout["client_reference_id"])), int(payment["amount_received"])
+        return Payment(str(payment["id"]), account, paid, int(payment["latest_charge"]["balance_transaction"]["fee"]))
 
     async def refund(self, payment: str, cents: int, *, key: str) -> None:
         async with self._client() as client:

@@ -211,7 +211,7 @@ class Play:
     def _arrives(self, name: str) -> None:
         phone = self._phones[name] = PlayedPhone(name)
         key = self._order.host_key if name == self._cast.phones[0] else self._order.guest_key
-        self._conversation.phones.let_in(key, phone)
+        self._conversation.phones.let_in(str(key), phone)
 
     def _leaves(self, name: str) -> None:
         self._conversation.phones.left(self._phones.pop(name))

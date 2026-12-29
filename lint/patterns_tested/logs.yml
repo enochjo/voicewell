@@ -1,0 +1,11 @@
+id: logs.unseen
+valid:
+  - "log.info('A GPU is rented')"
+invalid:
+  - "log.debug('A GPU is rented')"
+---
+id: logs.kept-elsewhere
+valid:
+  - "log.info('Session %s is over', number)"
+invalid:
+  - "log.info(_WHY)"

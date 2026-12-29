@@ -3,10 +3,11 @@ from collections.abc import Iterator, Mapping, Sequence
 from collections.abc import Set as AbstractSet
 from pathlib import PurePath
 
-from mypy.types import Instance
+from mypy.types import Instance, LiteralType, TypeType
 
 from lint.breach import Breach
-from lint.typed import TypedFile
+from lint.rules import stands_in
+from lint.typed import TypedFile, values_in
 from lint.unions import Classes
 
 _REFUSES = frozenset({"assert_never", "typing.assert_never", "sys.exit"})
@@ -74,6 +75,7 @@ def kinds_told_apart_by_ifs(classes: Classes) -> Iterator[Breach]:
         for node in file.nodes:
             if isinstance(node, ast.Match):
                 yield from _named_by_what_all_are(file, node)
+            yield from () if stands_in(file.path) else _looked_up_by_kind(file, node)
             if isinstance(node, ast.IfExp):
                 yield from _too_few_named(file, node.lineno, [*_asked_in_turn(node)], classes=classes)
             for block in (block for _, block in ast.iter_fields(node) if isinstance(block, list)):
@@ -83,8 +85,11 @@ def kinds_told_apart_by_ifs(classes: Classes) -> Iterator[Breach]:
 def _told_apart_in(file: TypedFile, block: Sequence[ast.AST], classes: Classes) -> Iterator[Breach]:
     asked: dict[str, list[ast.expr]] = {}
     for step in block:
+        if not isinstance(step, ast.stmt):
+            return
         if not isinstance(step, ast.If):
-            asked.clear()
+            changed = {ast.unparse(node) for node in ast.walk(step) if _is_set(node)}
+            asked = {name: subjects for name, subjects in asked.items() if name not in changed}
             continue
         goes_on = False
         branch: ast.stmt | None = step
@@ -97,6 +102,38 @@ def _told_apart_in(file: TypedFile, block: Sequence[ast.AST], classes: Classes) 
             yield from _too_few_named(file, step.lineno, subjects, classes=classes)
         if goes_on:
             asked.clear()
+
+
+def _is_set(node: ast.AST) -> bool:
+    return isinstance(node, ast.Name | ast.Attribute) and isinstance(node.ctx, ast.Store)
+
+
+def _looked_up_by_kind(file: TypedFile, node: ast.AST) -> Iterator[Breach]:
+    match node:
+        case ast.Call(func=ast.Attribute(attr="get" | "pop" | "setdefault"), args=[key, *_]):
+            is_by_kind = _is_a_kind(file, key)
+        case ast.Compare(left=key, ops=[ast.In() | ast.NotIn()]):
+            is_by_kind = _asks_its_class(key)
+        case _:
+            return
+    if is_by_kind:
+        says = f"This looks up {ast.unparse(key)} and goes on without it, so a kind added later is missed. Match on it, naming each"
+        yield Breach("cases", file.path, key.lineno, f"{file.module}: {ast.unparse(key)}", says)
+
+
+def _asks_its_class(key: ast.expr) -> bool:
+    asked = (node for node in ast.walk(key) if isinstance(node, ast.Call) and isinstance(node.func, ast.Name))
+    return any(isinstance(call.func, ast.Name) and call.func.id in {"type", "kind_of"} for call in asked)
+
+
+def _is_a_kind(file: TypedFile, key: ast.expr) -> bool:
+    held = file.type_of(key)
+    if held is None or isinstance(key, ast.Constant):
+        return False
+    values = list(values_in(held))
+    words = [value for value in values if isinstance(value, LiteralType)]
+    is_named = any(isinstance(value, Instance) and value.type.is_enum for value in values)
+    return _asks_its_class(key) or len(words) > 1 or is_named or any(isinstance(value, TypeType) for value in values)
 
 
 def _asks_what_it_is(test: ast.expr) -> Iterator[ast.expr]:

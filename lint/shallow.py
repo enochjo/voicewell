@@ -31,6 +31,12 @@ class _Call:
     call: ast.Call
 
 
+@dataclass(frozen=True)
+class _OneCall:
+    call: ast.Call
+    called: Mapping[str, str]
+
+
 def shallows(every: Sequence[TypedFile], *, shell: str) -> Iterator[str]:
     files = [file for file in every if not _is_only_a_test(file.path)]
     declared = {name: each for file in files if _is_ours(file.path) for name, each in _functions(file)}
@@ -194,20 +200,39 @@ def _only_passed_on(
         function = each.function
         if function.decorator_list or not calls.get(name) or _is_asked_by_a_port(each, ports):
             continue
-        match function.body:
-            case [ast.Return(value=done) | ast.Expr(value=done)]:
-                call = done.value if isinstance(done, ast.Await) else done
-            case _:
-                continue
-        if not isinstance(call, ast.Call) or any(isinstance(inner, ast.Call) for inner in ast.walk(call.func)):
+        one = _the_one_call(function)
+        if one is None or any(isinstance(inner, ast.Call) for inner in ast.walk(one.call.func)):
             continue
+        call = one.call
         to = file.named(call.func) or ""
-        given = [ast.unparse(value) for value in (*call.args, *(named.value for named in call.keywords))]
+        values = [ast.unparse(value) for value in (*call.args, *(named.value for named in call.keywords))]
+        given = [one.called.get(value, value) for value in values]
         if sorted(given) == sorted(_inputs(function)) and all(_may_ask(one.path, to, modules) for one in calls[name]):
             yield (
                 f"{file.path}:{function.lineno}: passed-on: {function.name} only passes its call on to "
                 f"{to.removeprefix('voicewell.')}. Give it the whole job, or have its callers ask there"
             )
+
+
+def _the_one_call(function: Function) -> _OneCall | None:
+    called: dict[str, str] = {}
+    last: ast.expr | None = None
+    for step in function.body:
+        match step:
+            case ast.Assign(targets=[ast.Name(id=name)], value=ast.Name() | ast.Attribute() as value) if last is None:
+                called[name] = ast.unparse(value)
+            case (
+                ast.Assign(targets=[ast.Name()], value=done)
+                | ast.Return(value=ast.expr() as done)
+                | ast.Expr(value=done)
+            ) if last is None:
+                last = done
+            case ast.Return(value=ast.Name()):
+                pass
+            case _:
+                return None
+    call = last.value if isinstance(last, ast.Await) else last
+    return _OneCall(call, called) if isinstance(call, ast.Call) else None
 
 
 def _is_asked_by_a_port(each: _Declared, ports: Mapping[str, AbstractSet[str]]) -> bool:

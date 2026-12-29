@@ -48,7 +48,7 @@ def _breaches() -> Iterator[str]:
     yield from decides_and_waits(python)
     yield from misdirections(_read(guides), every)
     yield from misplaced(python)
-    yield from misfiled(every)
+    yield from misfiled(every, {path: len(body.splitlines()) for path, body in python.items()})
     yield from stood_in_for_twice(
         {path: body for path, body in python.items() if not is_test(path) or path.name == "fake.py"}
     )

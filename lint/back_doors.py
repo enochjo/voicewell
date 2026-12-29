@@ -5,7 +5,7 @@ from lint.breach import Breach
 from lint.rules import stands_in
 from lint.typed import TypedFile
 
-_NAMES = frozenset({"__import__", "delattr", "globals", "locals", "setattr", "vars"})
+_NAMES = frozenset({"__import__", "delattr", "globals", "hasattr", "locals", "setattr", "vars"})
 _MODULES = frozenset(
     {
         "builtins",

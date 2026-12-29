@@ -57,8 +57,8 @@ class Someone:
         assert isinstance(joined, asks.BecameAMember)
 
     @asynccontextmanager
-    async def joins(self, key: str, *, language: str) -> AsyncGenerator[Phone, None]:
-        while isinstance(on := await self._asks(asks.FOLLOW_START, asks.FollowStart(key)), OnItsWay):
+    async def joins(self, key: HostKey | GuestKey, *, language: str) -> AsyncGenerator[Phone, None]:
+        while isinstance(on := await self._asks(asks.FOLLOW_START, asks.FollowStart(str(key))), OnItsWay):
             await self._clock.sleep(_ASKS_AGAIN_AFTER_SECONDS)
         assert isinstance(on, Ready), f"the session can't be joined: {on}"
         async with arrives(over_the_web(on.address, self._cookie), key=key, language=language) as phone:

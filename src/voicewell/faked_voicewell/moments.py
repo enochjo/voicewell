@@ -10,6 +10,7 @@ from voicewell.faked_voicewell.iphone import FromTheTab, IPhone
 from voicewell.faked_voicewell.served import GIFT, ServedVoicewell, Shown, email_of, served
 from voicewell.front_desk.groups import Group
 from voicewell.gpus import Card
+from voicewell.shared.desk_link import GuestKey
 
 _PICTURES = Path("phone_page/pictures")
 ANN = "ann"
@@ -134,10 +135,10 @@ async def signs_in(voicewell: ServedVoicewell, iphone: IPhone) -> None:
     await iphone.sees("Start a session with")
 
 
-async def copies_key(voicewell: ServedVoicewell, iphone: IPhone) -> str:
+async def copies_key(voicewell: ServedVoicewell, iphone: IPhone) -> GuestKey:
     await iphone.taps("Copy link")
     await iphone.sees("Copied")
-    return voicewell.copied_on(ANN).partition("#key=")[2]
+    return GuestKey(voicewell.copied_on(ANN).partition("#key=")[2])
 
 
 @asynccontextmanager

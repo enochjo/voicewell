@@ -52,10 +52,10 @@ class RunPodAdapter:
                 response = await _accepted(await client.get("/catalog/gpus"))
             return [
                 Card(
-                    gpu["id"],
+                    str(gpu["id"]),
                     Decimal(str(gpu["price"]["secure"])) + _DISK_DOLLARS_PER_HOUR,
-                    gpu["memory"],
-                    gpu["manufacturer"],
+                    int(gpu["memory"]),
+                    str(gpu["manufacturer"]),
                 )
                 for gpu in response.json()["gpus"]
                 if gpu["secure"]
@@ -81,8 +81,7 @@ class RunPodAdapter:
                 response = await client.post("/pods", json=pod)
             if response.status_code == httpx2.codes.BAD_REQUEST and _NONE_FREE in response.text:
                 return None
-            gpu: str = (await _accepted(response)).json()["id"]
-            return gpu
+            return str((await _accepted(response)).json()["id"])
 
     async def rented(self) -> list[RentedGpu]:
         with _failing_as_the_port_says():
@@ -90,11 +89,11 @@ class RunPodAdapter:
                 pods = (await _accepted(await client.get("/pods"))).json()["pods"]
             return [
                 RentedGpu(
-                    pod["id"],
-                    pod["name"],
+                    str(pod["id"]),
+                    str(pod["name"]),
                     _STATES[pod["status"]],
-                    pod["gpu"]["id"],
-                    Decimal(str(pod["cost"])) + _DISK_DOLLARS_PER_GB_HOUR * pod["disk"],
+                    str(pod["gpu"]["id"]),
+                    Decimal(str(pod["cost"])) + _DISK_DOLLARS_PER_GB_HOUR * int(pod["disk"]),
                     datetime.fromisoformat(pod["createdAt"]),
                 )
                 for pod in pods
@@ -117,7 +116,12 @@ class RunPodAdapter:
                     async for line in _lines_until_quiet(response, gpu):
                         logged += line
             except TimeoutError:
-                log.info("The RunPod log of %s is read no further than %s seconds of it", gpu, _RUNPOD_LOG_SECONDS)
+                log.info(
+                    "The RunPod log of %s is read no further than %s seconds of it",
+                    gpu,
+                    _RUNPOD_LOG_SECONDS,
+                    exc_info=True,
+                )
         return logged or None
 
     async def end(self, gpu: str) -> None:

@@ -2,10 +2,14 @@ import ast
 from collections.abc import Iterator, Mapping
 from collections.abc import Set as AbstractSet
 
+from mypy.nodes import FuncDef, TypeInfo
+from mypy.types import CallableType, Instance, get_proper_type
+
 from lint.breach import Breach
 from lint.machines import machines_in
-from lint.typed import Function, TypedFile, functions_by_name
-from lint.unions import Classes, is_a_record
+from lint.reached import imported_into, reached_by
+from lint.typed import Function, TypedFile, everything_in, functions_by_name
+from lint.unions import Classes, fields_of, is_a_record
 
 _DECIDE = ("voicewell.session.conversation", "voicewell.session.taps")
 _ONLY_WORK_THINGS_OUT = frozenset(
@@ -31,6 +35,7 @@ _REACHES_OUT_IN = frozenset(
     }
 )
 _BUILT_IN = frozenset({"__import__", "breakpoint", "eval", "exec", "input", "open", "print"})
+_TOLD_BY_A_CLOCK = frozenset({"builtins.float", "builtins.int", "datetime.datetime", "datetime.timedelta"})
 _INSTEAD = "Ask for it through a port, as Asks does, and be told the answer"
 
 
@@ -48,8 +53,10 @@ def deciders_that_reach_out(classes: Classes) -> Iterator[Breach]:
         new = found | {name for name, (file, _) in functions.items() if file.module in deciders}
         to_follow += new - reached
         reached |= new
+    ports = _ports_of(classes)
     for module in sorted(deciders):
         yield from _reaches_out(files[module])
+        yield from _given_a_port(files[module], ports)
     for name in sorted(reached):
         file, function = functions[name]
         if file.module not in deciders:
@@ -78,20 +85,8 @@ def _program(module: str) -> list[str]:
     return module.split(".")[:2]
 
 
-def _imported(file: TypedFile) -> dict[str, tuple[str, int]]:
-    found: dict[str, tuple[str, int]] = {}
-    for node in file.nodes:
-        if isinstance(node, ast.Import):
-            for one in node.names:
-                first = one.name.partition(".")[0]
-                found[one.asname or first] = (one.name if one.asname else first, node.lineno)
-        elif isinstance(node, ast.ImportFrom) and node.module:
-            found |= {one.asname or one.name: (f"{node.module}.{one.name}", node.lineno) for one in node.names}
-    return found
-
-
 def _reaches_out(file: TypedFile) -> Iterator[Breach]:
-    imported = _imported(file)
+    imported = imported_into(file)
     for module, line in dict.fromkeys(imported.values()):
         if module.partition(".")[0] not in _ONLY_WORK_THINGS_OUT:
             says = f"This decides, and {module} waits, draws luck or touches the machine"
@@ -100,30 +95,74 @@ def _reaches_out(file: TypedFile) -> Iterator[Breach]:
         if isinstance(node, ast.Await | ast.AsyncFor | ast.AsyncWith):
             says = "This decides, and waits halfway, while others change things"
             yield _breach(file, node.lineno, about="await", says=says)
-        for said, line in _outside(file, node, imported=imported, banned=_REACHES_OUT_IN):
+        for said, line in (
+            *_built_in(node, imported),
+            *reached_by(file, node, imported=imported, banned=_REACHES_OUT_IN),
+        ):
             says = f"This decides, and {said} isn't worked out from what it is told"
             yield _breach(file, line, about=said, says=says)
 
 
+def _given_a_port(file: TypedFile, ports: AbstractSet[str]) -> Iterator[Breach]:
+    given = [(held, line) for (line, _), signature in file.signatures.items() for held in signature.arg_types]
+    given += [(held, line) for line, made in file.classes.items() for held in fields_of(made).values()]
+    for held, line in given:
+        for value in everything_in(held, into_functions=True):
+            if isinstance(value, Instance) and value.type.fullname in ports:
+                says = f"This decides, and the {value.type.name} it is given reaches outside or tells the time"
+                yield _breach(file, line, about=value.type.fullname, says=says)
+            elif isinstance(value, CallableType) and _tells_the_time(value):
+                says = "This decides, and a function it is given tells the time, or draws luck"
+                yield _breach(file, line, about="a function", says=says)
+
+
+def _tells_the_time(function: CallableType) -> bool:
+    given = get_proper_type(function.ret_type)
+    return not function.arg_types and isinstance(given, Instance) and given.type.fullname in _TOLD_BY_A_CLOCK
+
+
+def _ports_of(classes: Classes) -> set[str]:
+    beside_an_adapter = {file.module.rpartition(".")[0] for file in classes.files if file.path.name == "adapter.py"}
+    every = {made.fullname: made for file in classes.files for made in file.classes.values()}
+    ports = {
+        name
+        for name, made in every.items()
+        if (made.is_protocol and made.module_name in beside_an_adapter and _may_be_asked_at_once(made))
+        or made.module_name.endswith((".adapter", ".fake"))
+    }
+    grown = True
+    while grown:
+        holds_one = {
+            name
+            for name, made in every.items()
+            if name not in ports and not made.is_protocol
+            for held in fields_of(made).values()
+            for value in everything_in(held, into_functions=False)
+            if isinstance(value, Instance) and value.type.fullname in ports
+        }
+        ports |= holds_one
+        grown = bool(holds_one)
+    return ports
+
+
+def _may_be_asked_at_once(port: TypeInfo) -> bool:
+    return any(isinstance(kept.node, FuncDef) and not kept.node.is_coroutine for kept in port.names.values())
+
+
 def _is_led_outside(file: TypedFile, function: Function, name: str) -> Iterator[Breach]:
-    imported = _imported(file)
+    imported = imported_into(file)
     for node in ast.walk(function):
-        for said, line in _outside(file, node, imported=imported, banned=_REACHES_OUT | _REACHES_OUT_IN):
+        for said, line in (
+            *_built_in(node, imported),
+            *reached_by(file, node, imported=imported, banned=_REACHES_OUT | _REACHES_OUT_IN),
+        ):
             says = f"What decides on a session asks {name}, and that reaches {said}"
             yield _breach(file, line, about=name, says=says)
 
 
-def _outside(
-    file: TypedFile, node: ast.AST, *, imported: Mapping[str, tuple[str, int]], banned: AbstractSet[str]
-) -> Iterator[tuple[str, int]]:
+def _built_in(node: ast.AST, imported: Mapping[str, object]) -> Iterator[tuple[str, int]]:
     if isinstance(node, ast.Name) and node.id in _BUILT_IN and node.id not in imported:
         yield node.id, node.lineno
-    if isinstance(node, ast.Name | ast.Attribute):
-        first, _, rest = ast.unparse(node).partition(".")
-        whole = f"{imported[first][0]}.{rest}".rstrip(".") if first in imported else ""
-        is_outermost = not isinstance(file.holders.get(node), ast.Attribute)
-        if is_outermost and any(whole == one or whole.startswith(f"{one}.") for one in banned):
-            yield whole, node.lineno
 
 
 def _breach(file: TypedFile, line: int, *, about: str, says: str) -> Breach:

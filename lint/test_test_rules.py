@@ -110,11 +110,15 @@ def test_a_port_has_one_adapter_and_one_fake_and_nobody_asks_which(
         ([], ["src/bank/hooks/a.ts", "src/bank/b.ts"]),
         (["folders"], ["src/a.py", "src/utils.py"]),
         (["folders"], ["src/a.py", "src/common/b.py", "src/common/c.py"]),
+        (["folders"], ["src/a.py", "src/tools.py"]),
+        (["folders"], ["src/a.py", "src/bank/__init__.py", "src/bank/notes.py"]),
+        ([], ["src/a.py", "src/bank/__init__.py", "src/bank/adapter.py"]),
+        ([], ["src/a.py", "src/bank/__init__.py", "src/bank/notes.py", "src/bank/coins.py"]),
         ([], ["docs/one/a.md"]),
     ],
 )
 def test_a_folder_holds_several_things_and_says_what(rules: Sequence[str], paths: Sequence[str]) -> None:
-    assert sorted(set(_rules(list(misfiled([PurePath(path) for path in paths]))))) == rules
+    assert sorted(set(_rules(list(misfiled([PurePath(path) for path in paths], {}))))) == rules
 
 
 def test_a_module_that_only_one_folder_uses_moves_into_it() -> None:

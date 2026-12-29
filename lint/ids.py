@@ -1,0 +1,83 @@
+import ast
+from collections.abc import Iterator, Sequence
+
+from mypy.nodes import ARG_STAR
+from mypy.types import CallableType, Instance, Overloaded, TupleType, Type
+
+from lint.breach import Breach
+from lint.typed import FUNCTIONS, TypedFile, everything_in, values_in
+from lint.unions import answer_of
+
+_OURS = "voicewell."
+_PLAIN = frozenset({"builtins.bytes", "builtins.int", "builtins.str"})
+
+
+def ids_let_go(files: Sequence[TypedFile]) -> Iterator[Breach]:
+    for file in files:
+        for node in file.nodes:
+            for given, wanted, name in _handed_over(file, node):
+                held = file.type_of(given)
+                ids = [] if held is None else _ids_in(held)
+                if ids and not _ids_in(wanted) and _holds_plain(wanted):
+                    what = ids[0].type.name
+                    says = f"This hands {name} a {what} as {wanted}, where any other could take its place. Ask for a {what} there"
+                    yield Breach("ids", file.path, given.lineno, f"{file.module}: {ast.unparse(given)}", says)
+
+
+def _handed_over(file: TypedFile, node: ast.AST) -> Iterator[tuple[ast.expr, Type, str]]:
+    match node:
+        case ast.Call(func=asked):
+            yield from _given_to_a_function(file, node, asked)
+        case ast.AnnAssign(target=ast.Name(id=name), value=ast.expr() as value):
+            if (held := file.type_of(node.target)) is not None:
+                yield value, held, name
+        case ast.Return(value=ast.expr() as value):
+            function = next(each for each in file.around(node) if isinstance(each, FUNCTIONS))
+            if (signature := file.signature(function)) is not None and not isinstance(function, ast.Lambda):
+                yield value, answer_of(signature), f"whoever asks {function.name}"
+        case _:
+            pass
+
+
+def _given_to_a_function(file: TypedFile, call: ast.Call, asked: ast.expr) -> Iterator[tuple[ast.expr, Type, str]]:
+    held = file.type_of(asked)
+    one = held.items[0] if isinstance(held, Overloaded) else held
+    if not isinstance(one, CallableType) or not _is_ours(file, one, asked):
+        return
+    for place, given in enumerate(call.args):
+        taken = one.argument_by_position(place)
+        if isinstance(given, ast.Starred):
+            return
+        takes_any = one.is_var_arg and place >= one.arg_kinds.index(ARG_STAR)
+        if taken is not None and not takes_any:
+            yield given, taken.typ, taken.name or ast.unparse(asked)
+    for named in call.keywords:
+        taken = None if named.arg is None else one.argument_by_name(named.arg)
+        if taken is not None:
+            yield named.value, taken.typ, taken.name or ast.unparse(asked)
+
+
+def _is_ours(file: TypedFile, function: CallableType, asked: ast.expr) -> bool:
+    if function.is_type_obj():
+        made = function.type_object()
+        return made.fullname.startswith(_OURS) and not made.is_newtype
+    return file.asked(asked).startswith(_OURS) or function.definition is None
+
+
+def _ids_in(held: Type) -> list[Instance]:
+    found = list[Instance]()
+    for value in values_in(held):
+        if isinstance(value, Instance) and value.type.is_newtype:
+            found.append(value)
+        elif isinstance(value, Instance) and value.args:
+            found += _ids_in(value.args[0])
+        elif isinstance(value, TupleType):
+            found += [each for item in value.items for each in _ids_in(item)]
+    return found
+
+
+def _holds_plain(wanted: Type) -> bool:
+    return any(
+        isinstance(value, Instance) and value.type.fullname in _PLAIN
+        for value in everything_in(wanted, into_functions=False)
+    ) and not any(isinstance(value, Instance) and value.type.is_newtype for value in values_in(wanted))

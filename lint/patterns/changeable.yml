@@ -1,7 +1,7 @@
 id: changeable.input
 language: Python
 severity: error
-message: This may change what the caller handed in, and nothing says so. Take a Sequence, a Mapping or an AbstractSet, or say MutableSequence or MutableMapping where changing it is the job
+message: This may change what the caller handed in, and nothing says so. Take a Sequence, a Mapping or an AbstractSet, and give back what is new. A test may say MutableSequence or MutableMapping
 rule:
   kind: type
   regex: ^(list|dict|set|deque|defaultdict|Counter|bytearray)\b

@@ -133,8 +133,8 @@ class Page:
         assert isinstance(started, YourSession)
         return started
 
-    async def follows(self, key: str) -> OnItsWay | Ready | StartFailed | SessionOver:
-        return await self.ask(asks.FOLLOW_START, asks.FollowStart(key))
+    async def follows(self, key: HostKey | GuestKey) -> OnItsWay | Ready | StartFailed | SessionOver:
+        return await self.ask(asks.FOLLOW_START, asks.FollowStart(str(key)))
 
     async def ends(self, key: HostKey) -> None:
         await self.ask(asks.END_OR_CANCEL, asks.EndOrCancel(key))

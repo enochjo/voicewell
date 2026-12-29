@@ -108,7 +108,7 @@ async def test_an_invite_lets_a_guest_in_and_into_the_group_and_gives_no_power_o
     assert (await guest.account()).groups == ()
     assert await guest.joins(key) == await guest.joins(key) == asks.BecameAMember(host.group)
     assert (await guest.account()).groups == (await host.account()).groups == (host.group,)
-    assert await guest.follows("made-up") == SessionOver(was_live=False)
+    assert await guest.follows(GuestKey("made-up")) == SessionOver(was_live=False)
 
     await v.until(10)
     assert isinstance(await guest.follows(key), Ready)

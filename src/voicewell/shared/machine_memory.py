@@ -132,5 +132,13 @@ def _live() -> list[_Held]:
 
 def _read(entry: Path) -> _Held:
     unsaid_by_older_checkouts = {"wants": 0, "asked_at": 0.0}
-    held: _Held = unsaid_by_older_checkouts | json.loads(entry.read_text(encoding="utf-8"))
-    return held
+    held = unsaid_by_older_checkouts | json.loads(entry.read_text(encoding="utf-8"))
+    return _Held(
+        run=int(held["run"]),
+        checkout=str(held["checkout"]),
+        command=str(held["command"]),
+        holds=int(held["holds"]),
+        starts_run=bool(held["starts_run"]),
+        wants=int(held["wants"]),
+        asked_at=float(held["asked_at"]),
+    )
