@@ -43,7 +43,7 @@ jobs:
       - name: Picture the simulated iPhone
         env:
           MOMENT: ${{ inputs.moment || 'all' }}
-        run: time scripts/picture "$MOMENT" --on iphone
+        run: time scripts/picture "Long session" --on iphone --far-from "That silence" --near "That silence" --beside "That silence"
 
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
