@@ -1404,3 +1404,9 @@ DoorId = NewType("DoorId", int)
 def opens(which: str) -> None: ...
 def go(door: DoorId) -> None:
     opens("{}".format(door))
+
+=== failures: a failure raised in a library's name
+import jwt
+def go(reached: int) -> None:
+    if reached == 0:
+        raise jwt.InvalidTokenError

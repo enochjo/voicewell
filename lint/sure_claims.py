@@ -60,7 +60,8 @@ def _worked_out_in(file: TypedFile, claim: ast.expr) -> str | None:
     expected = claim.left if isinstance(claim.ops[0], ast.In | ast.NotIn) else claim.comparators[0]
     named = {node.id for node in ast.walk(expected) if isinstance(node, ast.Name)}
     function = next((each for each in file.around(claim) if isinstance(each, FUNCTIONS)), file.tree)
-    given = [value for name in named for node in ast.walk(function) for value in given_to(name, node)]
+    steps = [*file.tree.body, *ast.walk(function)]
+    given = [value for name in named for step in steps for value in given_to(name, step)]
     for node in (part for each in (expected, *given) for part in ast.walk(each)):
         if isinstance(node, ast.Call) and _is_shipped(file, node.func):
             return ast.unparse(node)

@@ -7,7 +7,8 @@ from mypy.nodes import TypeInfo
 from mypy.types import CallableType, Overloaded, UninhabitedType, get_proper_type
 
 from lint.breach import Breach
-from lint.rules import is_test
+from lint.reached import imported_into
+from lint.rules import is_test, stands_in
 from lint.typed import FUNCTIONS, TypedFile, is_a_log, values_given
 from lint.unions import is_a_record
 
@@ -32,6 +33,8 @@ def failures_told_as_nothing(files: Sequence[TypedFile]) -> Iterator[Breach]:
         if file.path.parts[0] == "src" and not is_test(file.path):
             for node in file.nodes:
                 yield from _told_as_nothing(file, node)
+                if isinstance(node, ast.Raise) and node.exc is not None and not stands_in(file.path):
+                    yield from _in_a_librarys_name(file, node.exc)
 
 
 def _told_as_nothing(file: TypedFile, node: ast.AST) -> Iterator[Breach]:
@@ -209,6 +212,17 @@ def _dropped(file: TypedFile, step: ast.Expr) -> Iterator[Breach]:
             "gives, or do nothing after it"
         )
         yield _breach(file, step.lineno, what="dropped", says=says)
+
+
+def _in_a_librarys_name(file: TypedFile, raised: ast.expr) -> Iterator[Breach]:
+    failure = raised.func if isinstance(raised, ast.Call) else raised
+    named, imported = ast.unparse(failure).partition(".")[0], imported_into(file)
+    if named in imported and not imported[named][0].startswith("voicewell"):
+        says = (
+            f"{ast.unparse(failure)} says that a library failed, and it didn't, so whoever meets it is misled. Raise a failure "
+            "of our own"
+        )
+        yield _breach(file, raised.lineno, what=ast.unparse(failure), says=says)
 
 
 def _never_looked_at(file: TypedFile, step: ast.Assign) -> Iterator[Breach]:
