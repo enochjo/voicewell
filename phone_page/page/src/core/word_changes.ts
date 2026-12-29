@@ -29,11 +29,11 @@ export function changesShown(
   const said = wordsIn(says).map((word, at) => ({ ...word, id: free + at }));
   if (turnsOver) {
     const run = turnedOver({ shown, said });
-    return { stages: isShownFromTheRight(says) ? [[...run.now, ...run.kept]] : stagesOf(run), typed: [] };
+    return { stages: isShownFromTheRight(says) ? [changed(run)] : stagesOf(run), typed: [] };
   }
   const runs = runsOf({ shown, said });
   const { was, now } = runs.at(-1) ?? { was: [], now: [] };
-  const corrected = runs.slice(0, -1).flatMap((run) => [...run.now, ...run.kept]);
+  const corrected = runs.slice(0, -1).flatMap(changed);
   return { stages: [[...corrected, ...now.slice(0, was.length)]], typed: now.slice(was.length) };
 }
 
@@ -90,6 +90,8 @@ function runsOf({ shown, said }: BeforeAndAfter): readonly Run[] {
     };
   });
 }
+
+const changed = ({ now, kept }: Run) => [...now, ...kept];
 
 const stagesIn = ({ was, now }: Run) => (was.length === 0 ? 1 : now.length);
 

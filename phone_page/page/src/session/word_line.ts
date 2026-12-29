@@ -1,18 +1,16 @@
-import { lineShown, typedShown, type WordShown } from "../core/words";
+import { lineShown, type TypingShown, typedShown, typingShown, type WordShown } from "../core/words";
 import { timed } from "../look/motion";
-import { slidesFrom } from "./bubble_slides";
+import { slidesAsItChanges } from "./bubble_slides";
 import { pulsing } from "./pulsing";
 import { partAround } from "./session_parts";
 
-const SLIDES = timed("--motion-word-slides", "--ease-growing");
+const GROWS = timed("--motion-bubble-grows", "--ease-growing");
 const COMES = timed("--motion-word-comes", "--ease-slowing");
 const blinks = pulsing("var(--cue-dim)", timed("--motion-cue", "--ease-gently"));
 
-interface Drawn {
-  readonly word: WordShown;
+interface Drawn extends TypingShown {
   readonly gap: Node;
   readonly element: HTMLElement;
-  readonly letters: number;
 }
 
 export interface WordLine {
@@ -54,9 +52,13 @@ export function wordLine(line: HTMLElement, isUnfinished: () => boolean): WordLi
     untyped: () => drawn.reduce((sum, { word, letters }) => sum + word.says.length - letters, 0),
     comes: (words, typed) => {
       const kept = new Map(drawn.map((each) => [each.word.id, each]));
-      const slides = drawn.length === 0 ? null : slidesFrom(partAround(line, "bubble"));
-      lay(typedInOrder([...words, ...typed].map((word) => nextDrawn(kept.get(word.id), word, typed.has(word)))));
-      slides?.(SLIDES);
+      const change = () =>
+        lay(typingShown([...words, ...typed].map((word) => nextDrawn(kept.get(word.id), word, typed.has(word)))));
+      if (drawn.length === 0) {
+        change();
+      } else {
+        slidesAsItChanges(partAround(line, "bubble"), GROWS, change);
+      }
       for (const { element } of drawn.filter(({ word, letters }) => letters > 0 && !kept.has(word.id))) {
         COMES.plays(element, [{ opacity: "var(--fade-in-from)" }, { opacity: 1 }], 1);
       }
@@ -159,11 +161,6 @@ function writeIn(part: Node | null | undefined, words: string): void {
   if (part && part.textContent !== words) {
     part.textContent = words;
   }
-}
-
-function typedInOrder(now: readonly Drawn[]): readonly Drawn[] {
-  const typing = now.findIndex(({ word, letters }) => letters < word.says.length);
-  return now.map((each, at) => (typing !== -1 && at > typing ? { ...each, letters: 0 } : each));
 }
 
 function typedOn(from: readonly Drawn[], letters: number): readonly Drawn[] {

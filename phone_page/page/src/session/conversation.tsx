@@ -71,7 +71,8 @@ function Said({
   const { whose, look } = drawnFor(voice);
   const drawn = useRef<HTMLDivElement>(null);
   useTapped(drawn, original === null ? null : () => bubbleTapped(id));
-  useSlides(drawn, FOLDS, original?.shown ?? false);
+  const name = opensRun ? voice?.name : undefined;
+  useSlides(drawn, FOLDS, [name, original?.shown, notCaptioned].join());
   return (
     <li className={opensRun ? look : `continues ${look}`}>
       <Message

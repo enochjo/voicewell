@@ -15,46 +15,56 @@ function startsNow(motion: Animation): Animation {
   return motion;
 }
 
-function leftsOf(parts: readonly HTMLElement[]): ReadonlyMap<HTMLElement, number> {
-  return new Map(parts.map((part) => [part, part.getBoundingClientRect().left]));
-}
+type Places = ReadonlyMap<HTMLElement, DOMRect>;
 
-function slideFrom(part: HTMLElement, left: number, timed: Timed): void {
-  if (left !== 0) {
-    sliding.set(part, startsNow(timed.plays(part, [{ left: `${left}px` }, { left: "0px" }], 1)));
-  }
-}
+const placesOf = (parts: readonly HTMLElement[]): Places =>
+  new Map(parts.map((part) => [part, part.getBoundingClientRect()]));
 
 function roomHeldUnder(bubble: HTMLElement, high: number): () => void {
   bubble.style.setProperty("margin-bottom", `${high}px`, "important");
   return () => bubble.style.removeProperty("margin-bottom");
 }
 
+export function slidesAsItChanges(bubble: HTMLElement, timed: Timed, changes: () => void): void {
+  const slide = slidesFrom(bubble);
+  changes();
+  slide(timed);
+}
+
 export function slidesFrom(bubble: HTMLElement): (timed: Timed) => void {
   const { width, height } = bubble.getBoundingClientRect();
   const late = stillToGo(bubble);
-  const lefts = leftsOf(slidingIn(bubble));
+  const places = placesOf(slidingIn(bubble));
   const letGoOfRoom = roomHeldUnder(bubble, height);
   return (timed) => {
     const now = bubble.getBoundingClientRect();
     const [wide, high] = [now.width - width, now.height - height];
     if (wide !== 0 || high !== 0) {
       const outline = { wide: wide + late.wide, high: high + late.high };
-      const rides = [{ marginBottom: `${-outline.high}px` }, { marginBottom: "0px" }];
-      outlines.set(bubble, { ...outline, motion: startsNow(timed.plays(bubble, rides, 1)) });
-      slideParts(bubble, lefts, timed);
+      outlines.set(bubble, { ...outline, motion: startsNow(timed.plays(bubble, growing(outline), 1)) });
+      slideParts(bubble, places, timed);
     }
     letGoOfRoom();
   };
 }
 
-function slideParts(bubble: HTMLElement, lefts: ReadonlyMap<HTMLElement, number>, timed: Timed): void {
+const growing = ({ wide, high }: Size): readonly Keyframe[] => [
+  { marginBottom: `${-high}px`, clipPath: `inset(0px 0px ${high}px ${wide}px)` },
+  { marginBottom: "0px", clipPath: "inset(0px 0px 0px 0px)" },
+];
+
+function slideParts(bubble: HTMLElement, places: Places, timed: Timed): void {
   const parts = slidingIn(bubble);
   for (const part of parts) {
     sliding.get(part)?.cancel();
   }
-  for (const [part, left] of leftsOf(parts)) {
-    slideFrom(part, (lefts.get(part) ?? left) - left, timed);
+  for (const [part, is] of placesOf(parts)) {
+    const was = places.get(part) ?? is;
+    const starts = getComputedStyle(part).direction === "rtl" ? "right" : "left";
+    const off = was[starts] - is[starts];
+    if (off !== 0) {
+      sliding.set(part, startsNow(timed.plays(part, [{ left: `${off}px` }, { left: "0px" }], 1)));
+    }
   }
 }
 
