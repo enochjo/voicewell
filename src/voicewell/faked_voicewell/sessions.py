@@ -4,7 +4,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from voicewell.faked_voicewell.iphone import SHOWS_WITHIN_SECONDS, IPhone
-from voicewell.faked_voicewell.moments import ANN, GROUP, KOREAN, copies_key, opens, signs_in
+from voicewell.faked_voicewell.moments import ANN, GROUP, KOREAN, copies_key, opens_an_invite, signs_in
 from voicewell.faked_voicewell.served import ServedVoicewell, served
 from voicewell.played_phone import Phone
 from voicewell.session.messages import EndSession
@@ -127,7 +127,7 @@ async def _as_a_guest(playing: _Playing) -> Phone:
 async def _joins_once_the_mic_is_allowed(playing: _Playing, guest_key: GuestKey) -> None:
     iphone = playing.iphone
     playing.voicewell.refuses_mic_once(ANN)
-    await opens(playing.voicewell, iphone, f"/#key={guest_key}")
+    await opens_an_invite(playing.voicewell, iphone, guest_key)
     await iphone.sees(GROUP)
     await playing.pictures("guest-1-invited")
     await iphone.taps("Join session")

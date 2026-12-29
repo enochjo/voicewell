@@ -9,7 +9,7 @@ import httpx2
 
 from voicewell.front_desk.credits.stripe import Payment
 from voicewell.front_desk.database import AccountId
-from voicewell.shared.wire import read_any_version, written
+from voicewell.shared.wire import read_answer, written
 
 _SIGNATURE_HEADER = "Stripe-Signature"
 _SECRET = b"the fake Stripe's signing secret"
@@ -55,7 +55,7 @@ class FakeStripe:
     async def paid(self, body: bytes, headers: Mapping[str, str]) -> Payment | None:
         if not hmac.compare_digest(headers.get(_SIGNATURE_HEADER, ""), _signed(body)):
             return None
-        return read_any_version(body.decode(), Payment)
+        return read_answer(body.decode(), Payment)
 
     async def refund(self, payment: str, cents: int, *, key: str) -> None:
         if self._trouble == "out of reach":

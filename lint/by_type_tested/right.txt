@@ -307,6 +307,9 @@ def sum_in(text: str) -> Sum | Failed:
         log.exception("The text can't be read")
         return Failed()
 
+def ringing() -> str:
+    return "rings"
+
 def number_in(text: str) -> int | NotWholeNumber:
     try:
         return int(text)

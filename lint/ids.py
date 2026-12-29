@@ -17,9 +17,11 @@ def ids_let_go(files: Sequence[TypedFile]) -> Iterator[Breach]:
     yield from _made_up(files)
     for file in files:
         for node in file.nodes:
+            yield from _of_two_kinds(file, node)
             for given, wanted, name in _handed_over(file, node):
-                ids = [each for part in _parts(given) for each in _ids_in(file.type_of(part))]
-                if ids and not _ids_in(wanted) and _holds_plain(wanted):
+                parts = [*_parts(given), *_told_as_text(given)] if isinstance(node, ast.Call) else _parts(given)
+                ids = [each for part in parts for each in ids_in(file.type_of(part))]
+                if ids and not ids_in(wanted) and _holds_plain(wanted):
                     what = ids[0].type.name
                     says = f"This hands {name} a {what} as {called(wanted)}, where any other could take its place. Ask for a {what} there"
                     yield Breach("ids", file.path, given.lineno, f"{file.module}: {ast.unparse(given)}", says)
@@ -32,6 +34,32 @@ def _made_up(files: Sequence[TypedFile]) -> Iterator[Breach]:
             if isinstance(node, ast.Call) and any(each.is_newtype for each in made) and any(map(_is_blank, node.args)):
                 says = f"{ast.unparse(node)} is nobody's. Say that there is none, or ask for a real one"
                 yield Breach("ids", file.path, node.lineno, f"{file.module}: {ast.unparse(node)}", says)
+            elif isinstance(node, ast.Call) and any(each.is_newtype for each in made):
+                for other in (each for given in node.args for each in ids_in(file.type_of(given))):
+                    says = f"This passes off a {other.type.name} as a {made[0].name}. Hand on the {made[0].name} itself"
+                    yield Breach("ids", file.path, node.lineno, f"{file.module}: {ast.unparse(node)}", says)
+
+
+def _of_two_kinds(file: TypedFile, node: ast.AST) -> Iterator[Breach]:
+    if isinstance(node, ast.Compare):
+        one, other = (
+            {each.type.name for each in ids_in(file.type_of(side))} for side in (node.left, node.comparators[0])
+        )
+        if one and other and not one & other:
+            says = f"A {min(one)} is never a {min(other)}, though both are told in the same way. Compare two of a kind"
+            yield Breach("ids", file.path, node.lineno, f"{file.module}: {ast.unparse(node)}", says)
+
+
+def _told_as_text(given: ast.expr) -> list[ast.expr]:
+    match given:
+        case ast.Call(func=ast.Name(id="str" | "int" | "repr"), args=[inner]):
+            return [inner]
+        case ast.JoinedStr(values=parts) if not any(
+            " " in str(each.value) for each in parts if isinstance(each, ast.Constant)
+        ):
+            return [part.value for part in parts if isinstance(part, ast.FormattedValue)]
+        case _:
+            return []
 
 
 def _is_blank(given: ast.expr) -> bool:
@@ -90,7 +118,7 @@ def _parts(given: ast.expr) -> list[ast.expr]:
             return [given]
 
 
-def _ids_in(held: Type | None) -> list[Instance]:
+def ids_in(held: Type | None) -> list[Instance]:
     found = list[Instance]()
     if held is None:
         return found
@@ -98,9 +126,9 @@ def _ids_in(held: Type | None) -> list[Instance]:
         if isinstance(value, Instance) and value.type.is_newtype:
             found.append(value)
         elif isinstance(value, Instance) and value.args:
-            found += _ids_in(value.args[0])
+            found += ids_in(value.args[0])
         elif isinstance(value, TupleType):
-            found += [each for item in value.items for each in _ids_in(item)]
+            found += [each for item in value.items for each in ids_in(item)]
     return found
 
 

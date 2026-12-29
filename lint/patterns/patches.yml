@@ -3,4 +3,4 @@ language: Python
 severity: error
 message: This reaches into a module to stand in for what lies outside. Hand its fake in, as a caller would
 files: ["**/test_*.py", "**/test_*/**"]
-rule: { kind: call, has: { field: function, kind: attribute, regex: '\.setattr$' } }
+rule: { kind: attribute, has: { field: attribute, regex: ^(setattr|delattr|setitem|delitem)$ } }

@@ -96,7 +96,7 @@ class KeptSessions:
                     SESSIONS + secrets.token_hex(8),
                     secrets.token_hex(32),
                     host_key,
-                    secrets.token_urlsafe(24),
+                    GuestKey(secrets.token_urlsafe(24)),
                     host,
                     group.id,
                     group.name,

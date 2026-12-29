@@ -6,6 +6,7 @@ from lint.beside import kept_beside_a_state
 from lint.blanks import blanks_for_nothing
 from lint.breach import Breach, unless_accepted
 from lint.catch_all import catch_alls, kinds_told_apart_by_ifs
+from lint.columns import columns_of_two_kinds
 from lint.deciders import deciders_that_reach_out
 from lint.failures import failures_told_as_nothing
 from lint.files import TOP, is_shell, listed
@@ -47,6 +48,7 @@ def breaches_by_type(files: Sequence[TypedFile]) -> Iterator[Breach]:
     yield from blanks_for_nothing(files)
     yield from failures_told_as_nothing(files)
     yield from ids_let_go(files)
+    yield from columns_of_two_kinds(statements)
     yield from reaches_outside(files)
     yield from used_unread(files)
     yield from claims_that_cant_fail(files)

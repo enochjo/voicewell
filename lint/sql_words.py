@@ -1,7 +1,8 @@
 import itertools
 import re
-from collections.abc import Iterator, Sequence
+from collections.abc import Iterator, Mapping, Sequence
 from collections.abc import Set as AbstractSet
+from dataclasses import dataclass
 
 _WORD = re.compile(r"'(?:[^']|'')*'|\"[^\"]*\"|:\w+|\w+|->>|->|\|\||\S")
 _ALTERS = re.compile(
@@ -120,3 +121,104 @@ def table_changed_in(sql: str) -> str | None:
 def table_taken_from(sql: str) -> str | None:
     words = _words_of(sql)
     return _table_at(words, 2) if words[0].upper() == "DELETE" else None
+
+
+@dataclass(frozen=True)
+class Column:
+    table: str
+    name: str
+
+
+@dataclass(frozen=True)
+class Made:
+    columns: Mapping[str, Sequence[str]]
+    leads_to: Mapping[Column, Column]
+
+
+_NO_COLUMN = frozenset({"PRIMARY", "FOREIGN", "UNIQUE", "CHECK", "CONSTRAINT"})
+
+
+def tables_made(every: Sequence[str]) -> Made:
+    columns, leads_to = dict[str, Sequence[str]](), dict[Column, str]()
+    for sql in every:
+        words = _words_of(sql)
+        if [word.upper() for word in words[:2]] == ["CREATE", "TABLE"] and "(" in words:
+            table = words[words.index("(") - 1]
+            held = [one for one in _items(words[words.index("(") + 1 : -1]) if one[0].upper() not in _NO_COLUMN]
+            columns[table] = [one[0] for one in held]
+            for one in held:
+                upper = [word.upper() for word in one]
+                if "REFERENCES" in upper:
+                    leads_to[Column(table, one[0])] = one[upper.index("REFERENCES") + 1]
+    return Made(columns, {column: Column(to, columns[to][0]) for column, to in leads_to.items() if to in columns})
+
+
+def columns_filled(sql: str, tables: Mapping[str, Sequence[str]]) -> list[Column | None]:
+    words = _words_of(sql)
+    here = _tables_named(words, tables)
+    added = dict(_places_added(words, tables))
+    return [
+        added.get(place) or _compared_with(words, place, here=here) for place, word in enumerate(words) if word == "?"
+    ]
+
+
+def _places_added(words: Sequence[str], tables: Mapping[str, Sequence[str]]) -> Iterator[tuple[int, Column]]:
+    upper = [word.upper() for word in words]
+    if upper[0] not in {"INSERT", "REPLACE"}:
+        return
+    start = upper.index("INTO") + 1
+    table, names = words[start], list(tables.get(words[start], ()))
+    if words[start + 1] == "(":
+        close = words.index(")", start)
+        names = [word for word in words[start + 2 : close] if word != ","]
+        start = close
+    begins = next((place for place, word in enumerate(upper) if place > start and word in {"VALUES", "SELECT"}), None)
+    if begins is None:
+        return
+    column = depth = 0
+    inner = int(upper[begins] == "VALUES")
+    for place in range(begins + 1, len(words)):
+        depth += (words[place] == "(") - (words[place] == ")")
+        if depth == inner and words[place] == ",":
+            column += 1
+        if (depth == 0 and upper[place] in _ENDS_WHAT_IS_SET) or column >= len(names):
+            return
+        yield place, Column(table, names[column])
+
+
+def _compared_with(words: Sequence[str], place: int, *, here: Mapping[str, Sequence[str]]) -> Column | None:
+    before = [word for word in words[max(0, place - 2) : place] if word not in {"(", ","}]
+    if (len(before) > 1 and before[-1] in {"=", "<", ">", "!"}) or [word.upper() for word in before[-1:]] == ["IN"]:
+        named = next((word for word in reversed(words[:place]) if re.fullmatch(r"[a-z_]\w*", word)), "")
+        return _column_named(named, here)
+    if [word.upper() for word in words[place + 1 : place + 2]] == ["IN"]:
+        return _column_named(words[place + 3], here)
+    return None
+
+
+def _column_named(name: str, here: Mapping[str, Sequence[str]]) -> Column | None:
+    holders = [table for table, columns in here.items() if name in columns]
+    return Column(holders[0], name) if len(holders) == 1 else None
+
+
+def _tables_named(words: Sequence[str], tables: Mapping[str, Sequence[str]]) -> dict[str, Sequence[str]]:
+    after = {"FROM", "JOIN", "INTO", "UPDATE"}
+    return {
+        word: tables[word] for before, word in itertools.pairwise(words) if before.upper() in after and word in tables
+    }
+
+
+def columns_read(sql: str, tables: Mapping[str, Sequence[str]]) -> dict[str, Column]:
+    words = _words_of(sql)
+    if words[0].upper() != "SELECT":
+        return {}
+    here = _tables_named(words, tables)
+    if words[1:3] == ["*", "FROM"]:
+        return {name: Column(words[3], name) for name in tables.get(words[3], ())}
+    found = dict[str, Column]()
+    for one in _items(words[1:]):
+        named = one[:-2] if [word.upper() for word in one[-2:-1]] == ["AS"] else one
+        column = _column_named(named[-1], here) if len(named) in {1, 3} else None
+        if column is not None:
+            found[one[-1]] = column
+    return found

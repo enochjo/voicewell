@@ -240,7 +240,9 @@ def test_unused_and_copied_code_is_refused(run: _Run) -> None:
 
 def test_nothing_but_what_was_planted_is_refused(run: _Run) -> None:
     assert run.status == 1
-    assert [place for place in _PLACE.findall(run.said) if "planted" not in place] == []
+    places = _PLACE.findall(run.said)
+    assert len(places) > 0
+    assert [place for place in places if "planted" not in place] == []
 
 
 def test_a_tool_that_says_nothing_or_is_not_there_never_passes(run_with_crashes: _Run) -> None:

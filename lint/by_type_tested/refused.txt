@@ -1168,3 +1168,57 @@ def told() -> None: ...
 async def go() -> None:
     await tried(pays(), if_it_fails="not paid")
     told()
+
+=== ids: an id made of another
+from typing import NewType
+DoorId = NewType("DoorId", int)
+BellId = NewType("BellId", int)
+def go(door: DoorId) -> BellId:
+    return BellId(door)
+
+=== ids: an id told as text
+from typing import NewType
+DoorId = NewType("DoorId", int)
+def opens(which: str) -> None: ...
+def go(door: DoorId) -> None:
+    opens(str(door))
+
+=== ids: an id told inside a text
+from typing import NewType
+DoorId = NewType("DoorId", int)
+def opens(which: str) -> None: ...
+def go(door: DoorId) -> None:
+    opens(f"{door}")
+
+=== ids: ids of two kinds held together
+from typing import NewType
+DoorId = NewType("DoorId", int)
+BellId = NewType("BellId", int)
+def go(door: DoorId, bell: BellId) -> bool:
+    return door == bell
+
+=== ids: two columns' ids given the wrong way round
+from typing import NewType
+from voicewell.front_desk.database import Database
+DoorId = NewType("DoorId", int)
+BellId = NewType("BellId", int)
+def go(on: Database, door: DoorId, bell: BellId) -> None:
+    with on.changing() as tables:
+        tables.execute("CREATE TABLE IF NOT EXISTS hung (door INTEGER NOT NULL, bell INTEGER NOT NULL)")
+        tables.execute("INSERT INTO hung VALUES (?, ?)", (door, bell))
+        tables.execute("DELETE FROM hung WHERE door = ? AND bell = ?", (bell, door))
+
+=== ids: a column read as another id
+from dataclasses import dataclass
+from typing import NewType
+from voicewell.front_desk.database import Database
+DoorId = NewType("DoorId", int)
+BellId = NewType("BellId", int)
+@dataclass(frozen=True)
+class Seen:
+    door: BellId
+def go(on: Database, door: DoorId) -> object:
+    with on.changing() as tables:
+        tables.execute("CREATE TABLE IF NOT EXISTS seen (door INTEGER NOT NULL)")
+        tables.execute("INSERT INTO seen VALUES (?)", (door,))
+    return on.read(Seen, "SELECT door FROM seen")

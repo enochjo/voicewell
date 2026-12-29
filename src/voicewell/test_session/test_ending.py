@@ -129,7 +129,7 @@ class TestEnding:
             await host.say(EndSession())
 
             assert shown(guest) == ["(not captioned)"]
-            assert guest.screen.bubbles[0].heard
+            assert guest.screen.bubbles[0].heard == "can you hear me"
             assert isinstance(guest.received[-1], SessionEnded)
 
     @played

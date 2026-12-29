@@ -124,13 +124,18 @@ _CARD = Card("NVIDIA RTX A5000", Decimal("0.96"), 24, "NVIDIA")
 _LEFT = Decimal("0.08")
 
 
-async def opens(voicewell: ServedVoicewell, iphone: IPhone, page: str) -> None:
+async def opens_an_invite(voicewell: ServedVoicewell, iphone: IPhone, guest_key: GuestKey) -> None:
+    place = f"/#key={guest_key}"
+    await _opens(voicewell, iphone, place)
+
+
+async def _opens(voicewell: ServedVoicewell, iphone: IPhone, page: str) -> None:
     await iphone.opens(voicewell.opened_as(ANN, page=page))
     await voicewell.shown_on(ANN)
 
 
 async def signs_in(voicewell: ServedVoicewell, iphone: IPhone) -> None:
-    await opens(voicewell, iphone, "/")
+    await _opens(voicewell, iphone, "/")
     await iphone.taps("Continue with a fake Google")
     await iphone.sees("Start a session with")
 
@@ -162,7 +167,7 @@ async def _invited(voicewell: ServedVoicewell, iphone: IPhone) -> AsyncGenerator
     host = voicewell.someone("host")
     await host.signs_in()
     started = await host.starts(await host.makes(GROUP))
-    await opens(voicewell, iphone, f"/#key={started.guest_key}")
+    await opens_an_invite(voicewell, iphone, started.guest_key)
     await iphone.sees(f"Join {GROUP}")
     yield
 
@@ -188,7 +193,7 @@ async def _long_session(voicewell: ServedVoicewell, iphone: IPhone) -> AsyncGene
     started = await host.starts(await host.makes(GROUP))
     async with host.joins(started.host_key, language=_ENGLISH) as hosts_phone:
         await voicewell.says_at_once(_SAID_AT_LENGTH, hosts_phone)
-        await opens(voicewell, iphone, f"/#key={started.guest_key}")
+        await opens_an_invite(voicewell, iphone, started.guest_key)
         await iphone.taps("Join session")
         await iphone.sees(_SAID_AT_LENGTH[-1][1])
         await iphone.taps("Name Voice 1")

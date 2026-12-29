@@ -27,7 +27,12 @@ _TITLE = re.compile(r"(?<=\()\s*\"(?:\\.|[^\"\\\n])*\"(?=, (?:async )?\(.*\) => 
 _NAMED_IN_TYPESCRIPT = re.compile(r"\b(?:test|it)(?:\.\w+)*(?:\([^()\n]*\))?\(\s*([\"`])((?:\\.|(?!\1).)*)\1")
 _SAME = "claims: This checks the app's own words, so a better word breaks it. Check what they tell, or make words up"
 _MAY_BE_EMPTY = "claims: This passes when there is nothing to check. Compare the whole list with the one expected"
-_MAY_NOT_RUN = "claims: Every check here is in a loop or branch that may never run. Check outside it too"
+_MAY_NOT_RUN = (
+    "claims: This check may never run. Compare the whole list with the one expected, outside any loop or branch"
+)
+_CHECKS_NOTHING = (
+    "claims: Nothing here is sure to be checked. Claim what a person would see, outside any loop or branch"
+)
 _WAITS = "claims: This guesses how long something takes. Wait for the thing itself, or step the clock's fake"
 _WORKED_OUT = "claims: This works its answer out, as the code does. Write the answer by hand"
 _NOT_A_SENTENCE = "claims: This name doesn't say what is promised. Name the test as a short sentence"
@@ -109,6 +114,7 @@ def _line(body: str, at: int) -> int:
 
 def _hollow_in_python(tree: ast.Module) -> Iterator[tuple[int, str]]:
     sure_here, real = _sure_names(tree.body, set()), {*_REAL_CLOCKS, *_names_of_real_clocks(tree)}
+    yield from ((line, _WAITS) for line in _waits_for_real(tree, real))
     for node in ast.walk(tree):
         match node:
             case ast.FunctionDef() | ast.AsyncFunctionDef():
@@ -117,19 +123,28 @@ def _hollow_in_python(tree: ast.Module) -> Iterator[tuple[int, str]]:
                 map(_is_worked_out, (one, other))
             ):
                 yield node.lineno, _WORKED_OUT
+            case _:
+                pass
+
+
+def _waits_for_real(tree: ast.Module, real: Collection[str]) -> Iterator[int]:
+    for node in ast.walk(tree):
+        match node:
             case ast.Attribute(value=clock, attr="sleep") if ast.unparse(clock) in real:
-                yield node.lineno, _WAITS
+                yield node.lineno
             case ast.Call(func=ast.Attribute(value=ast.Name(id="asyncio"), attr="wait"), keywords=named) if any(
                 each.arg == "timeout" for each in named
             ):
-                yield node.lineno, _WAITS
+                yield node.lineno
             case (
                 ast.ExceptHandler(type=ast.Name(id="TimeoutError"))
                 | ast.Call(func=ast.Attribute(attr="raises"), args=[ast.Name(id="TimeoutError"), *_])
             ):
-                yield node.lineno, _WAITS
+                yield node.lineno
+            case ast.Import(names=[ast.alias(name="threading")]) | ast.ImportFrom(module="threading"):
+                yield node.lineno
             case ast.ImportFrom(module="asyncio" | "time", names=names) if any(each.name == "sleep" for each in names):
-                yield node.lineno, _WAITS
+                yield node.lineno
             case _:
                 pass
 
@@ -140,8 +155,10 @@ def _hollow_in_a_function(function: _Test, sure_here: Collection[str]) -> Iterat
     if function.name.startswith("test_"):
         if not _promises(" ".join(function.name.split("_")[1:])):
             yield function.lineno, _NOT_A_SENTENCE
-        if not _surely_checks(function.body, sure):
-            yield function.lineno, _MAY_NOT_RUN
+        may_never_run = list(_may_never_run(function.body, sure))
+        yield from ((line, _MAY_NOT_RUN) for line in may_never_run)
+        if not may_never_run and not _surely_checks(function.body, sure):
+            yield function.lineno, _CHECKS_NOTHING
 
 
 def _is_worked_out(answer: ast.expr) -> bool:
@@ -175,8 +192,47 @@ def _pass_when_empty(test: _Test, sure: Collection[str]) -> Iterator[int]:
                 ):
                     if not _is_sure(each, sure):
                         yield node.lineno
+                case (
+                    ast.UnaryOp(op=ast.Not(), operand=ast.ListComp() | ast.SetComp() | ast.DictComp() as every)
+                    | ast.Compare(
+                        left=ast.ListComp() | ast.SetComp() | ast.DictComp() as every,
+                        ops=[ast.Eq()],
+                        comparators=[ast.List(elts=[]) | ast.Dict(keys=[]) | ast.Call(args=[])],
+                    )
+                    | ast.Compare(left=every, ops=[ast.LtE()], comparators=[ast.Set()])
+                    | ast.Compare(left=ast.Set(), ops=[ast.GtE()], comparators=[every])
+                ) if not any(_is_sure(each, sure) for each in _drawn_from(every)):
+                    yield node.lineno
                 case _:
                     pass
+
+
+def _may_never_run(body: Collection[ast.stmt], sure: Collection[str]) -> Iterator[int]:
+    for step in body:
+        match step:
+            case ast.If(body=one, orelse=other):
+                yield from (claim.lineno for claim in _claims_in(one) if not other)
+                yield from _may_never_run([*one, *other], sure)
+            case ast.For(iter=over, body=inner) | ast.AsyncFor(iter=over, body=inner) if not _is_sure(over, sure):
+                yield from (claim.lineno for claim in _claims_in(inner))
+            case (
+                ast.For(body=inner)
+                | ast.AsyncFor(body=inner)
+                | ast.With(body=inner)
+                | ast.AsyncWith(body=inner)
+                | ast.Try(body=inner)
+            ):
+                yield from _may_never_run(inner, sure)
+            case _:
+                pass
+
+
+def _claims_in(body: Collection[ast.stmt]) -> list[ast.Assert]:
+    return [node for step in body for node in ast.walk(step) if isinstance(node, ast.Assert)]
+
+
+def _drawn_from(every: ast.expr) -> list[ast.expr]:
+    return [each.iter for each in getattr(every, "generators", [])] or [every]
 
 
 def _surely_checks(body: Collection[ast.stmt], sure: Collection[str]) -> bool:
@@ -206,7 +262,27 @@ def _sure_names(body: Collection[ast.stmt], known: Collection[str]) -> set[str]:
         if isinstance(step, ast.Assign | ast.AnnAssign) and step.value is not None:
             named = {ast.unparse(each) for each in targets}
             sure = sure | named if _is_sure(step.value, sure) else sure - named
+        if isinstance(step, ast.Assert) and (name := _claimed_to_hold_some(step.test, sure)) is not None:
+            sure |= {name}
     return sure
+
+
+def _claimed_to_hold_some(claim: ast.expr, sure: Collection[str]) -> str | None:
+    match claim:
+        case ast.Compare(
+            left=ast.Call(func=ast.Name(id="len"), args=[ast.Name(id=name)]),
+            ops=[ast.Gt() | ast.Eq()],
+            comparators=[ast.Constant(value=int() as fewest)],
+        ):
+            return name if fewest > 0 or isinstance(claim.ops[0], ast.Gt) else None
+        case ast.Compare(
+            left=ast.Name(id=name) | ast.ListComp(generators=[ast.comprehension(iter=ast.Name(id=name), ifs=[])]),
+            ops=[ast.Eq()],
+            comparators=[expected],
+        ):
+            return name if _is_sure(expected, sure) else None
+        case _:
+            return None
 
 
 def _is_sure(over: ast.expr, sure: Collection[str]) -> bool:
@@ -221,17 +297,28 @@ def _is_sure(over: ast.expr, sure: Collection[str]) -> bool:
         case ast.Call():
             return _is_sure_to_give(over, sure)
         case _:
-            return isinstance(over, ast.Name) and over.id in sure
+            begun = over.value if isinstance(over, ast.Subscript) and _takes_the_first(over.slice) else over
+            return isinstance(begun, ast.Name) and begun.id in sure
+
+
+def _takes_the_first(some: ast.expr) -> bool:
+    match some:
+        case ast.Slice(lower=None, upper=ast.Constant(value=int() as most)):
+            return most > 0
+        case _:
+            return False
 
 
 def _is_sure_to_give(call: ast.Call, sure: Collection[str]) -> bool:
     match call:
         case ast.Call(func=ast.Attribute(value=held, attr="items" | "values" | "keys"), args=[]):
             return _is_sure(held, sure)
-        case ast.Call(func=ast.Name(id="range"), args=[ast.Constant(value=times)]):
-            return bool(times)
+        case ast.Call(func=ast.Name(id="range"), args=args):
+            numbers = [each.value for each in args if isinstance(each, ast.Constant) and isinstance(each.value, int)]
+            return len(numbers) == len(args) and len(range(*numbers)) > 0
         case ast.Call(func=ast.Name(id=name) | ast.Attribute(attr=name), args=args) if name in _GIVES_SURE:
-            is_whole = name != "zip" or any(ast.unparse(each) == "strict=True" for each in call.keywords)
-            return bool(args) and is_whole and all(_is_sure(each, sure) for each in args)
+            if name == "zip":
+                return "strict=True" in map(ast.unparse, call.keywords) and any(_is_sure(each, sure) for each in args)
+            return bool(args) and all(_is_sure(each, sure) for each in args)
         case _:
             return False
