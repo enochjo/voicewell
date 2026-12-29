@@ -45,7 +45,9 @@ def blanks_for_nothing(files: Sequence[TypedFile]) -> Iterator[Breach]:
 
 def _begins_blank(file: TypedFile, node: ast.AST) -> str | None:
     match node:
-        case ast.Call(func=ast.Attribute(attr="get" | "pop"), args=[_, blank]) if _is_blank(blank):
+        case ast.Call(func=ast.Attribute(attr="get" | "pop"), args=[_, blank]) if _is_blank(blank) and not isinstance(
+            file.holders.get(node), ast.BinOp
+        ):
             return f"What is missing here becomes {ast.unparse(blank)}, as if it were known. Leave that out, and meet the None"
         case ast.BoolOp(op=ast.Or(), values=[ast.Call(func=function) as asked, *_]) if is_text(
             file.type_of(asked)

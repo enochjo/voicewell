@@ -16,7 +16,7 @@ _LEAST_STATUS_OF_A_FAILURE = 400
 _NEVER_REACHED = ("httpx2.TransportError", "builtins.OSError", "botocore.exceptions.BotoCoreError")
 _SAYS_SOMETHING_ELSE = frozenset({"builtins.BlockingIOError", "builtins.FileExistsError", "builtins.FileNotFoundError"})
 _TASKS = "voicewell.shared.tasks"
-_TASK = "asyncio.tasks.Task"
+_TASKS_OF_PYTHON = frozenset({"_asyncio.Task", "asyncio.tasks.Task"})
 _TOLD = frozenset({f"{_TASKS}.Failed", f"{_TASKS}.OutOfTime"})
 _INSTEAD = "Raise, or return a record of its own that says it failed, such as Failed()"
 
@@ -161,7 +161,7 @@ def _dropped(file: TypedFile, step: ast.Expr) -> Iterator[Breach]:
 
 def _never_looked_at(file: TypedFile, step: ast.Assign) -> Iterator[Breach]:
     function = next((each for each in file.around(step) if isinstance(each, FUNCTIONS)), None)
-    if function is None or not any(made.fullname in {*_TOLD, _TASK} for made in file.classes_of(step.value)):
+    if function is None or not any(made.fullname in _TOLD | _TASKS_OF_PYTHON for made in file.classes_of(step.value)):
         return
     read = {node.id for node in ast.walk(function) if isinstance(node, ast.Name) and isinstance(node.ctx, ast.Load)}
     for target in step.targets:

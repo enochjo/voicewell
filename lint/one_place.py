@@ -8,7 +8,7 @@ _SETTING = re.compile(r"[A-Z][A-Z\d]*(?:_[A-Z\d]+)+")
 _TOPS = frozenset({"main", "command", "__main__", "adapter"})
 _ANY_FAILURE = "Exception"
 _FEWEST_NAMES = 2
-_ONE_PLACE = "Let one place meet it, and give the others its answer"
+_ONE_PLACE = "Take this handler out: ask the function there for its answer, or let the failure through"
 _TRIED = "Wrap the work in tried(), of shared/tasks.py"
 
 

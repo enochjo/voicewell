@@ -113,7 +113,7 @@ class KeptDoors:
 
     @property
     def asked(self) -> Mapping[int, int]:
-        return self._asked
+        return dict(self._asked)
 
     def add(self) -> None:
         with self._database.changing() as tables:
@@ -325,9 +325,16 @@ def number_kept_in(text: str) -> int:
             raise
         sys.exit(f"{text} isn't a number")
 
+=== src/voicewell/shop/named.py
+_SESSIONS = "shop-session-"
+
+def begins_so(name: str) -> bool:
+    return name.startswith(_SESSIONS)
+
 === src/voicewell/shared/tasks.py
+import asyncio
 import logging
-from collections.abc import Awaitable
+from collections.abc import Awaitable, Coroutine
 from dataclasses import dataclass
 
 log = logging.getLogger(__name__)
@@ -335,6 +342,9 @@ log = logging.getLogger(__name__)
 @dataclass(frozen=True)
 class Failed:
     pass
+
+def started[T](work: Coroutine[object, object, T]) -> asyncio.Task[T]:
+    return asyncio.create_task(work)
 
 async def tried[T](work: Awaitable[T], *, if_it_fails: str) -> T | Failed:
     try:

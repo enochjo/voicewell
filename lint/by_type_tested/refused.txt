@@ -1222,3 +1222,105 @@ def go(on: Database, door: DoorId) -> object:
         tables.execute("CREATE TABLE IF NOT EXISTS seen (door INTEGER NOT NULL)")
         tables.execute("INSERT INTO seen VALUES (?)", (door,))
     return on.read(Seen, "SELECT door FROM seen")
+
+=== failures: a task let go under a name
+from voicewell.shared.tasks import started
+async def tells() -> None: ...
+async def go() -> None:
+    _telling = started(tells())
+
+=== failures: failures of several left out
+import asyncio
+async def pays() -> None: ...
+async def go() -> int:
+    ends = await asyncio.gather(pays(), pays(), return_exceptions=True)
+    return len([end for end in ends if not isinstance(end, BaseException)])
+
+=== blanks: a name given as blank when missing
+from collections.abc import Mapping
+def go(names: Mapping[int, str]) -> str:
+    return names.get(3, "")
+
+=== blanks: a blank taken for none
+def _group() -> str: ...
+def go() -> str:
+    return _group() or "no Group yet"
+
+=== blanks: a number that stands for none
+def go(minutes: int) -> str:
+    return "not yet" if minutes == -1 else f"{minutes} min"
+
+=== facts: a text typed again
+from voicewell.shop.named import begins_so
+def go(name: str) -> bool:
+    return name.startswith("shop-session-") or begins_so(name)
+
+=== facts: dollars written elsewhere
+def go(cents: int) -> str:
+    return f"In all: ${cents / 100:.2f}"
+
+=== facts: a record under another name
+from dataclasses import dataclass
+@dataclass(frozen=True)
+class _Seen:
+    came_at: int
+    left_at: int | None
+    note: str | None
+
+=== facts: a first answer kept for good
+from functools import cache
+from voicewell.shop.kept import KeptDoors
+@cache
+def go(doors: KeptDoors) -> bool:
+    return doors.is_gone(3)
+
+=== facts: a count kept beside its table
+from voicewell.front_desk.database import Database
+from voicewell.shop.kept import KeptDoor
+class Hall:
+    def __init__(self, database: Database) -> None:
+        self._so_far = len(database.read(KeptDoor, "SELECT door FROM doors WHERE id = 1"))
+
+=== facts: what is worked out kept too
+class Hall:
+    def __init__(self, doors: int) -> None:
+        self._doors = doors
+        self._most = self.cap
+    @property
+    def cap(self) -> int:
+        return self._doors * 2
+
+=== facts: a set at the top made by a call
+_seen = set[str]()
+
+=== facts: a keeper at the top
+class Hall:
+    def __init__(self) -> None:
+        self._doors = 0
+_hall = Hall()
+
+=== owned: what is kept handed out to look at
+from collections.abc import Mapping
+class Box:
+    def __init__(self) -> None:
+        self._rows: dict[int, int] = {}
+    def every(self) -> Mapping[int, int]:
+        return self._rows
+
+=== logs: a mark in the log
+import logging
+from typing import NewType
+SignInMark = NewType("SignInMark", str)
+log = logging.getLogger(__name__)
+def go(mark: SignInMark) -> None:
+    log.info("Signed out %s", mark)
+
+=== logs: an email in the log
+import logging
+from dataclasses import dataclass
+log = logging.getLogger(__name__)
+@dataclass(frozen=True)
+class Person:
+    email: str
+def go(person: Person) -> None:
+    log.info("Signed out %s", person.email)
