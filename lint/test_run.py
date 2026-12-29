@@ -35,7 +35,7 @@ _PLANTED: Mapping[str, tuple[str, str]] = {
     f"{PAGE}/start/planted_comment.ts": ("// why\n", "comments.ts"),
     f"{PAGE}/start/planted_pin.css": (".planted {\n  position: fixed;\n}\n", "voicewell/edge-to-edge"),
     f"{PAGE}/start/planted_colour.css": (".planted {\n  color: #fff;\n}\n", "voicewell/only-tokens"),
-    f"{PAGE}/start/planted_corner.css": (".planted {\n  height: var(--panel-r);\n}\n", "voicewell/token-jobs"),
+    f"{PAGE}/start/planted_corner.css": (".planted {\n  height: var(--over-r);\n}\n", "voicewell/token-jobs"),
     f"{PAGE}/start/planted_new_corner.css": (
         ".planted {\n  border-radius: var(--space-s);\n}\n",
         "voicewell/token-jobs",
