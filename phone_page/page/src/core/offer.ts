@@ -20,7 +20,7 @@ export type MembershipAt<Kind extends Membership["kind"]> = Extract<Membership, 
 
 type LeadsOfferTo<Kind extends Membership["kind"]> = MembershipAt<Into<OfferLeadsTo, Kind>>;
 
-const { begins, goes } = machine<OfferStands, OfferLeadsTo, "offered">();
+const { begins, goes } = machine<OfferStands, OfferLeadsTo, "offered">(null);
 
 export const membershipOffered: Beginning<MembershipAt<"offered">> = begins({ kind: "offered" }, []);
 

@@ -36,11 +36,11 @@ export function pageOpened({ address, languages, kept: text }: PageOpening): Pag
 export function pageAfter(page: PageHeld, happening: Happening): PageStep {
   const was = pageIn(page);
   const stepped = sealed({ place: placeAfter(was, happening), signIn: signInAfter(was.signIn, happening) });
-  const settled = onceChanged(was, pageIn(stepped.page));
+  const settled = onceChanged({ was, now: pageIn(stepped.page) });
   return { page: settled.page, effects: [...stepped.effects, ...settled.effects] };
 }
 
-function onceChanged(was: WholePage, { place, signIn }: WholePage): PageStep {
+function onceChanged({ was, now: { place, signIn } }: Readonly<Record<"was" | "now", WholePage>>): PageStep {
   return sealed({
     place: stepOf(signInChanged, place, { was: was.signIn, now: signIn }),
     signIn: asksAgain({ was: was.place, now: place }) ? stepOf(askedAgain, signIn) : stays(signIn, []),

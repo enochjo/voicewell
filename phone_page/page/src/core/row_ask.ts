@@ -24,7 +24,7 @@ type RowAskAt<Kind extends RowAsk<unknown>["kind"], Of> = Extract<RowAsk<Of>, { 
 
 type LeadsRowAskTo<Kind extends RowAsk<unknown>["kind"], Of> = RowAskAt<Into<RowAskLeadsTo, Kind>, Of>;
 
-const rows = <Of>() => machine<RowAskStands<Of>, RowAskLeadsTo, "idle">();
+const rows = <Of>() => machine<RowAskStands<Of>, RowAskLeadsTo, "idle">(null);
 
 export const nothingAsked = <const Of>(of: Of): Beginning<RowAsk<Of>> =>
   rows<Of>().begins({ kind: "idle", row: { of } }, []);

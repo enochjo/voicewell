@@ -138,8 +138,9 @@ function voiceAnswered() {
   return signedIn((account, answer: AccountShown | null) => {
     const { chosenVoice } = account;
     if (answer !== null) {
-      const chosen = stillAmong(chosenVoice, answer.voices);
-      return accountTold(account, answer, { chosenVoice: chosen && rowTurnedTo(chosen.was, chosen.voice) });
+      const voice = chosenVoice === null ? undefined : voiceNow(chosenVoice, answer.voices);
+      const chosen = chosenVoice === null || voice === undefined ? null : rowTurnedTo(chosenVoice, voice);
+      return accountTold(account, answer, { chosenVoice: chosen });
     }
     return changes(account, { chosenVoice: chosenVoice && rowUnreached(chosenVoice) }, [
       askingAccount(account.sign_in),
@@ -151,22 +152,14 @@ function isSameVoice(one: VoiceInGroup, other: VoiceInGroup): boolean {
   return one.group === other.group && one.id === other.id;
 }
 
-interface StillAmong {
-  readonly was: RowAsk<VoiceInGroup>;
-  readonly voice: VoiceInGroup;
-}
+const voiceNow = (was: RowAsk<VoiceInGroup>, voices: readonly VoiceInGroup[]) =>
+  voices.find((one) => isSameVoice(one, was.row.of));
 
-function stillAmong(was: Account["chosenVoice"], voices: readonly VoiceInGroup[]): StillAmong | null {
-  const voice = was === null ? undefined : voices.find((one) => isSameVoice(one, was.row.of));
-  return was === null || voice === undefined ? null : { was, voice };
-}
-
-function stillChosen(chosen: Account["chosenVoice"], voices: readonly VoiceInGroup[]) {
-  const still = stillAmong(chosen, voices);
-  if (still === null) {
+function stillChosen(was: Account["chosenVoice"], voices: readonly VoiceInGroup[]) {
+  const voice = was === null ? undefined : voiceNow(was, voices);
+  if (was === null || voice === undefined) {
     return null;
   }
-  const { was, voice } = still;
   return voice.whose === was.row.of.whose ? rowStill(was, voice) : rowTurnedTo(was, voice);
 }
 

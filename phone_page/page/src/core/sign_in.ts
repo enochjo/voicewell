@@ -2,7 +2,7 @@ import type { AccountShown, Group, SignInMark, VoiceInGroup } from "../wire/fron
 import { type Buying, nothingBought } from "./buying";
 import type { Effect } from "./effect";
 import { type GoogleButton, googleOffered } from "./google";
-import { type Beginning, changes, type Into, machine, movesOrBegins, type StateOf, type StepTo } from "./machine";
+import { type Beginning, changes, machine, movesOrBegins, type StateOf, type StepTo } from "./machine";
 import { nothingAsked, type RowAsk, rowTurnedTo } from "./row_ask";
 
 type SigningIn =
@@ -37,9 +37,7 @@ export type SignInState = StateOf<SigningIn>;
 
 export type SignInAt<Kind extends SignInState["kind"]> = Extract<SignInState, { readonly kind: Kind }>;
 
-export type LeadsSignInTo<Kind extends SignInState["kind"]> = SignInAt<Into<SignInLeadsTo, Kind>>;
-
-const { begins, goes } = machine<SigningIn, SignInLeadsTo, "checking">();
+const { begins, goes } = machine<SigningIn, SignInLeadsTo, "checking">(null);
 
 export function openedChecking(
   { mark, group }: Pick<SignInAt<"checking">, "mark" | "group">,

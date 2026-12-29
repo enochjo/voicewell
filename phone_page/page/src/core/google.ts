@@ -13,7 +13,7 @@ type GoogleButtonAt<Kind extends GoogleButton["kind"]> = Extract<GoogleButton, {
 
 type LeadsGoogleTo<Kind extends GoogleButton["kind"]> = GoogleButtonAt<Into<GoogleLeadsTo, Kind>>;
 
-const { begins, goes } = machine<GoogleStands, GoogleLeadsTo, "offered">();
+const { begins, goes } = machine<GoogleStands, GoogleLeadsTo, "offered">(null);
 
 export const googleOffered: Beginning<GoogleButtonAt<"offered">> = begins({ kind: "offered" }, []);
 

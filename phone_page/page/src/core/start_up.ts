@@ -47,7 +47,7 @@ function fillingOf(place: Coming, at: number): FillingShown {
 }
 
 function progressOf(place: Coming, at: number): Pick<FillingShown, "status" | "filled"> {
-  if (place.lost) {
+  if (place.pace === "reconnecting") {
     return { status: LOST, filled: FILLED_AT_MOST };
   }
   if (place.kind === "joining") {
@@ -57,7 +57,8 @@ function progressOf(place: Coming, at: number): Pick<FillingShown, "status" | "f
   return { status: unheard ? UNREACHED : STAGES[place.stage ?? "renting"], filled: filledAt(place.pace, at) };
 }
 
-export const cancellable = ({ pace, session }: Coming): boolean => pace !== null && isHosts(session);
+export const cancellable = ({ pace, session }: Coming): boolean =>
+  pace !== null && pace !== "reconnecting" && isHosts(session);
 
 function isHosts(session: Coming["session"]): boolean {
   switch (session) {

@@ -15,7 +15,7 @@ type CopyingAt<Kind extends Copying["kind"]> = Extract<Copying, { readonly kind:
 
 type LeadsCopyingTo<Kind extends Copying["kind"]> = CopyingAt<Into<CopyingLeadsTo, Kind>>;
 
-const { begins, goes } = machine<CopyingStands, CopyingLeadsTo, "untold">();
+const { begins, goes } = machine<CopyingStands, CopyingLeadsTo, "untold">(null);
 
 export const nothingCopied: Beginning<CopyingAt<"untold">> = begins({ kind: "untold" }, []);
 

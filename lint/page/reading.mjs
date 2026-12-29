@@ -10,7 +10,6 @@ import {
   isMethodDeclaration,
   isNonNullExpression,
   isNoSubstitutionTemplateLiteral,
-  isParameterDeclaration,
   isParenthesizedExpression,
   isPropertyAccessExpression,
   isReturnStatement,
@@ -136,16 +135,6 @@ export const wordsIn = (type, page) =>
     .filter((part) => part.isStringLiteralType() && /^[\w-]*$/.test(part.value))
     .map(({ value }) => value);
 
-const isWhatItWasHanded = (node, page) => {
-  const value = bare(node);
-  const declared = isIdentifier(value) ? page.declarationOf(value) : undefined;
-  return value.kind === SyntaxKind.NullKeyword || (declared !== undefined && isParameterDeclaration(declared));
-};
-
-export function onlyNarrows(fn, page) {
-  return isFunction(fn) && returnsOf(fn).every((each) => isWhatItWasHanded(each, page));
-}
-
 export function functionCalled(call, page) {
   const callee = isCallExpression(call) ? bare(call.expression) : null;
   if (callee === null || !isIdentifier(callee) || page.isGlobal(callee)) {
@@ -155,8 +144,6 @@ export function functionCalled(call, page) {
   const fn = declared !== undefined && isVariableDeclaration(declared) ? declared.initializer : declared;
   return fn !== undefined && isFunction(fn) ? fn : null;
 }
-
-export const isStepped = (type, page) => page.fieldNames(type).some((name) => name.startsWith("__@STEPPED"));
 
 export const nameCalled = (node) =>
   isCallExpression(node) && isIdentifier(bare(node.expression)) ? bare(node.expression).text : null;

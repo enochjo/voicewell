@@ -32,6 +32,7 @@ const TRUSTED_DECLARATIONS = {
   "world/recorder_worklet.ts": "TypeScript's own types leave out what a worklet is given",
 };
 const HARMLESS = new Set(["entries", "freeze", "hasOwn", "is", "keys", "values"]);
+const PUTS_STATES_TOGETHER = { "core/machine.ts": "fromEntries" };
 const UNTYPED = new Set(["Function", "Proxy", "Reflect", "eval"]);
 
 const isGlobalNamed = (node, page, names) =>
@@ -117,7 +118,10 @@ export const lies = [
     finds: (node, page) =>
       isGlobalNamed(node, page, UNTYPED) ||
       (isGlobalNamed(node, page, new Set(["Object"])) &&
-        !(isPropertyAccessExpression(node.parent) && HARMLESS.has(node.parent.name.text))),
+        !(
+          isPropertyAccessExpression(node.parent) &&
+          (HARMLESS.has(node.parent.name.text) || PUTS_STATES_TOGETHER[page.path] === node.parent.name.text)
+        )),
   },
   {
     id: "types.spread",

@@ -107,7 +107,7 @@ export const joiningAnswers: PlaceAnswers<"start_session" | "follow_start"> = {
         case undefined:
           return stays(place, again);
         case "on_its_way":
-          return place.lost ? stays(place, again) : startUpTold(place, { ...answer, at }, again);
+          return startUpTold(place, { ...answer, at }, again);
         case "ready":
           return joiningOf(place, answer);
         case "start_failed":
@@ -166,7 +166,9 @@ function startUpTold(
   { session, stage, at, ...pace }: OnItsWayAt,
   again: readonly Effect[],
 ): StepTo<PlaceOf<"starting_up">> {
-  return changes(place, { session, stage, pace: paceTold(place.pace, pace, at) }, again);
+  return place.pace === "reconnecting"
+    ? stays(place, again)
+    : changes(place, { session, stage, pace: paceTold(place.pace, pace, at) }, again);
 }
 
 function overUnseen(
@@ -184,11 +186,11 @@ function overUnseen(
   return place.session.hosting ? backAtStart(place, whyOver(place, answer)) : guestsUnseen(place, answer);
 }
 
-function whyOver({ lost }: PlaceOf<"starting_up">, answer: StartFailed | SessionOver): string | null {
+function whyOver({ pace }: PlaceOf<"starting_up">, answer: StartFailed | SessionOver): string | null {
   if (answer.kind === "start_failed") {
     return answer.why;
   }
-  return lost ? ENDED_LINE : null;
+  return pace === "reconnecting" ? ENDED_LINE : null;
 }
 
 const guestsUnseen = (place: PlaceOf<"starting_up">, answer: StartFailed | SessionOver) =>

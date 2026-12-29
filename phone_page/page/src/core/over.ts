@@ -35,7 +35,7 @@ export type SessionWas = StateOf<OverStands>;
 
 export type SessionWasAt<Kind extends SessionWas["kind"]> = Extract<SessionWas, { readonly kind: Kind }>;
 
-const { begins } = machine<OverStands, OverLeadsTo, SessionWas["kind"]>();
+const { begins } = machine<OverStands, OverLeadsTo, SessionWas["kind"]>(null);
 
 export const wasUnseen = (notStarted: Unseen["notStarted"]): Beginning<SessionWasAt<"unseen">> =>
   begins({ kind: "unseen", notStarted }, []);

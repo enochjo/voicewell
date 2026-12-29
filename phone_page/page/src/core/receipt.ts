@@ -23,7 +23,7 @@ export type ReceiptAt<Kind extends ReceiptPart["kind"]> = Extract<ReceiptPart, {
 
 type LeadsReceiptTo<Kind extends ReceiptPart["kind"]> = ReceiptAt<Into<ReceiptLeadsTo, Kind>>;
 
-const { begins, goes } = machine<ReceiptStands, ReceiptLeadsTo, "preparing">();
+const { begins, goes } = machine<ReceiptStands, ReceiptLeadsTo, "preparing">(null);
 
 const PREPARING_READ_AFTER_SECONDS = 1.5;
 

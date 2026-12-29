@@ -25,8 +25,8 @@ export type StateOf<Each extends State> = Each extends State ? Each & StandsAs<E
 
 export type LeadsOf<Each extends State> = { readonly [Kind in Each["kind"]]: Each["kind"] };
 
-interface Whole<Kinds> {
-  readonly kinds: Kinds;
+interface Whole<Held> {
+  readonly held: Held;
 }
 
 export type Into<Leads, To> = {
@@ -48,7 +48,7 @@ export type Beginning<Each> = Made<Each, "begun">;
 
 type PartIn<Held> = Extract<Held, Part>;
 
-type PartsAs<Held, Given> = [PartIn<Held>] extends [never] ? Held : Exclude<Held, Part> | Given;
+type PartsAs<Held, Given> = Whole<PartIn<Held>> extends Whole<never> ? Held : Exclude<Held, Part> | Given;
 
 type BegunIn<Fields> = { readonly [Name in keyof Fields]: PartsAs<Fields[Name], Beginning<PartIn<Fields[Name]>>> };
 
@@ -63,11 +63,13 @@ type CarriedIn<From, Fields> = {
   >;
 };
 
-type Changes<Fields> = {
-  readonly [Name in Exclude<keyof Fields, "kind" | keyof Part>]?: PartsAs<Fields[Name], StepTo<PartIn<Fields[Name]>>>;
-} & { readonly kind?: never; readonly [STANDS_AS]?: never };
+type MovedIn<Fields> = { readonly [Name in keyof Fields]: PartsAs<Fields[Name], StepTo<PartIn<Fields[Name]>>> };
 
-type Reached<Each extends State, Kind extends Each["kind"]> = ByKind<Each>[Kind] & StandsAs<Kind>;
+type Unchanging = "kind" | typeof STANDS_AS;
+
+type Changes<Fields> = Partial<MovedIn<Omit<Fields, Unchanging>> & Readonly<Record<Unchanging, never>>>;
+
+type Reached<Each extends State, Kind extends Each["kind"]> = State & ByKind<Each>[Kind] & StandsAs<Kind>;
 
 interface Machine<Each extends State, Leads extends LeadsOf<Each>, Begins extends Each["kind"]> {
   readonly begins: <To extends Begins>(
@@ -84,10 +86,10 @@ interface Machine<Each extends State, Leads extends LeadsOf<Each>, Begins extend
 type OnceLeft<Kind extends string> = Readonly<Record<Kind, readonly Effect[]>>;
 
 export function machine<Each extends State, Leads extends LeadsOf<Each>, Begins extends Each["kind"]>(
-  onceLeft: OnceLeft<Each["kind"]> | null = null,
+  onceLeft: OnceLeft<Each["kind"]> | null,
 ): Machine<Each, Leads, Begins> {
   const reached = <To extends Each["kind"]>(kind: To, fields: object): Reached<Each, To> => {
-    const state = { ...fields, [ONCE_LEFT]: onceLeft === null ? [] : onceLeft[kind], [STANDS_AS]: kind };
+    const state = { ...fields, kind, [ONCE_LEFT]: onceLeft === null ? [] : onceLeft[kind], [STANDS_AS]: kind };
     if (!isAs<Reached<Each, To>>(state, kind)) {
       throw new Error(`Core made a state that isn't ${kind}`);
     }
@@ -95,13 +97,13 @@ export function machine<Each extends State, Leads extends LeadsOf<Each>, Begins 
   };
   return {
     begins: (to, effects) => {
-      const put = putTogether({}, to, effects);
+      const put = putTogether({ from: {}, to, effects });
       return { [MADE]: { to: reached(to.kind, put.to), effects: put.effects, how: "begun" } };
     },
     goes: (from, to, effects) => {
-      const put = putTogether(from, to, effects);
+      const put = putTogether({ from, to, effects });
       const next = reached(to.kind, put.to);
-      return { [MADE]: { to: next, effects: [...put.effects, ...leaving(from, next)], how: "moved" } };
+      return { [MADE]: { to: next, effects: [...put.effects, ...leaving({ from, next })], how: "moved" } };
     },
   };
 }
@@ -111,7 +113,7 @@ export function changes<Each extends State & Part>(
   change: Changes<Each>,
   effects: readonly Effect[],
 ): StepTo<Each> {
-  const put = putTogether(from, { ...from, ...change }, effects);
+  const put = putTogether({ from, to: { ...from, ...change }, effects });
   return { [MADE]: { effects: put.effects, to: { ...from, ...put.to }, how: "moved" } };
 }
 
@@ -131,20 +133,33 @@ export function taken<Each>({ [MADE]: { to, effects } }: StepTo<Each> | Beginnin
   return { to, effects };
 }
 
-function putTogether(from: object, to: object, effects: readonly Effect[]): Taken<Readonly<Record<string, unknown>>> {
-  const given = new Map(Object.entries<unknown>({ ...to }));
-  const made = [...given.values()].filter(isMade);
+type Loose = Readonly<Record<string, unknown>>;
+
+interface Putting {
+  readonly from: object;
+  readonly to: object;
+  readonly effects: readonly Effect[];
+}
+
+function putTogether({ from, to, effects }: Putting): Taken<Loose> {
+  const given: Loose = { ...to };
   const left = Object.entries<unknown>({ ...from }).filter(([name, was]) => {
-    const now = given.get(name);
+    const now = given[name];
     return !(now === was || isMade(now));
   });
   return {
-    to: Object.fromEntries([...given].map(([name, now]) => [name, isMade(now) ? now[MADE].to : now])),
-    effects: [...effects, ...made.flatMap((each) => each[MADE].effects), ...left.flatMap(([, was]) => gone(was))],
+    to: Object.fromEntries(Object.entries(given).map(([name, now]) => [name, opened(now)])),
+    effects: [
+      ...effects,
+      ...Object.values(given).flatMap((each) => (isMade(each) ? each[MADE].effects : [])),
+      ...left.flatMap(([, was]) => gone(was)),
+    ],
   };
 }
 
-function leaving(from: unknown, next: unknown): readonly Effect[] {
+const opened = (given: unknown): unknown => (isMade(given) ? given[MADE].to : given);
+
+function leaving({ from, next }: { readonly from: object; readonly next: object }): readonly Effect[] {
   const still = isPart(next) ? next[ONCE_LEFT] : [];
   return isPart(from) ? from[ONCE_LEFT].filter((effect) => !still.includes(effect)) : [];
 }
@@ -161,8 +176,8 @@ function isPart(value: unknown): value is AnyPart {
   return typeof value === "object" && value !== null && STANDS_AS in value;
 }
 
-function isAs<Each extends object>(state: object, kind: string): state is Each {
-  return "kind" in state && state.kind === kind;
+function isAs<Each extends State>(state: State, kind: string): state is Each {
+  return state.kind === kind;
 }
 
 export function standing<Each extends State, Kind extends Each["kind"]>(

@@ -66,9 +66,8 @@ export interface Invited {
 }
 
 interface OnTheWay {
-  readonly pace: StartUpPace | null;
+  readonly pace: StartUpPace | "reconnecting" | null;
   readonly recorder: RecorderPart;
-  readonly lost: boolean;
 }
 
 interface StartingUp extends OnTheWay, Omit<OfSession, "session"> {
@@ -130,11 +129,12 @@ export function memberOpened(from: PlaceOf<"start">, account: AccountId): StepTo
   return changes(from, { member }, []);
 }
 
-const NOTHING_KNOWN = { stage: null, invited: null, silent: false, lost: false } as const;
+const NOTHING_KNOWN = { stage: null, invited: null, silent: false } as const;
 
-type OpenedWith = Pick<StartingUp, "speaks" | "key" | "session" | "invited">;
-
-export function openedStartingUp(known: OpenedWith, effects: readonly Effect[]): Beginning<PlaceOf<"starting_up">> {
+export function openedStartingUp(
+  known: Pick<StartingUp, "speaks" | "key" | "session" | "invited">,
+  effects: readonly Effect[],
+): Beginning<PlaceOf<"starting_up">> {
   const parts = { copying: nothingCopied, recorder: recorderWaiting };
   return begins({ ...NOTHING_KNOWN, ...parts, ...known, kind: "starting_up", pace: null }, effects);
 }
@@ -156,12 +156,12 @@ export function startingAgain(
 ): StepTo<PlaceOf<"starting_up">> {
   const { speaks, key, session, invited, copying, recorder } = from;
   const known = { speaks, key, session, invited, copying, recorder: recorderOnceLost(recorder) };
-  return goes(from, { ...NOTHING_KNOWN, ...known, kind: "starting_up", pace: null, lost: true }, effects);
+  return goes(from, { ...NOTHING_KNOWN, ...known, kind: "starting_up", pace: "reconnecting" }, effects);
 }
 
 export function joiningOf(from: PlaceOf<"starting_up">, { session, address }: Ready): StepTo<PlaceOf<"joining">> {
-  const { key, speaks, invited, copying, pace, recorder, lost } = from;
-  const known = { key, speaks, invited, copying, pace, recorder, lost, session, address };
+  const { key, speaks, invited, copying, pace, recorder } = from;
+  const known = { key, speaks, invited, copying, pace, recorder, session, address };
   return goes(from, { ...known, kind: "joining" }, [
     {
       kind: "connect",
@@ -172,7 +172,7 @@ export function joiningOf(from: PlaceOf<"starting_up">, { session, address }: Re
   ]);
 }
 
-export const menuShut: MenuPart = { out: false, row: null };
+const menuShut: MenuPart = { out: false, row: null };
 
 export function inSession(from: PlaceOf<"joining">, audioKey: AudioKey): StepTo<PlaceOf<"in_session">> {
   const { key, speaks, invited, copying, recorder, session, address } = from;

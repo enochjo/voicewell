@@ -86,12 +86,14 @@ export class Page {
     return signature === undefined ? undefined : this.#checker.getReturnTypeOfSignature(signature);
   }
 
-  machineOf(type) {
-    const [part] = this.partsOf(type).filter((each) => this.isState(each));
-    const known = this.isGeneric(part) ? (this.#checker.getBaseConstraintOfType(part) ?? part) : part;
-    const [one] = this.partsOf(known);
-    const [declared] = this.#checker.getPropertyOfType(one, "kind")?.declarations ?? [];
-    return declared === undefined ? "" : declared.path.slice(declared.path.lastIndexOf(SRC) + SRC.length);
+  isDeclaredIn(type, ...folders) {
+    const path = (type.getAliasSymbol() ?? type.getSymbol())?.declarations?.[0]?.path ?? "";
+    return folders.some((folder) => path.includes(`${SRC}${folder}`));
+  }
+
+  nameOf(type) {
+    const { name, declarations } = type.getAliasSymbol() ?? type.getSymbol();
+    return `${declarations[0]?.path} ${name}`;
   }
 
   has(type, name) {
@@ -162,7 +164,7 @@ export class Page {
     return answers.get(type.id);
   }
 
-  #isOurs(type) {
+  isOurs(type) {
     const [declared] = type.getSymbol()?.declarations ?? [];
     return declared === undefined || declared.path.includes("/phone_page/");
   }
@@ -176,7 +178,7 @@ export class Page {
     return this.partsOf(known).some(
       (part) =>
         (part.isObjectType() || part.isIntersectionType()) &&
-        this.#isOurs(part) &&
+        this.isOurs(part) &&
         this.#checker.getPropertiesOfType(part).some(({ name }) => name.startsWith("__@STANDS_AS")),
     );
   }
@@ -186,7 +188,7 @@ export class Page {
       this.partsOf(type).some(
         (part) =>
           this.isState(part) ||
-          (part.isObjectType() && this.#isOurs(part) && this.fieldsOf(part).some(([, field]) => this.isState(field))),
+          (part.isObjectType() && this.isOurs(part) && this.fieldsOf(part).some(([, field]) => this.isState(field))),
       ),
     );
   }
@@ -196,19 +198,11 @@ export class Page {
       this.partsOf(type).some(
         (part) =>
           part.isObjectType() &&
-          this.#isOurs(part) &&
+          this.isOurs(part) &&
           this.#checker
             .getSignaturesOfType(part, 0)
             .some((each) => this.holdsState(this.#checker.getReturnTypeOfSignature(each))),
       ),
-    );
-  }
-
-  givesState(type) {
-    return this.partsOf(type).some((part) =>
-      this.#checker
-        .getSignaturesOfType(part, 0)
-        .some((each) => this.isState(this.#checker.getReturnTypeOfSignature(each))),
     );
   }
 
