@@ -96,7 +96,7 @@ def _commands(paths: Sequence[PurePath]) -> list[list[str]]:
     return [
         [sys.executable, "-m", "lint.ours"],
         [sys.executable, "-m", "lint.same_answers"],
-        [sys.executable, "-m", "lint.shallow"],
+        [sys.executable, "-m", "lint.by_type"],
         ["ruff", "check", "--config=lint/ruff.toml", "--output-format=concise", "."],
         ["ruff", "format", "--config=lint/ruff.toml", "--check", "--output-format=concise", "."],
         ["mypy", "--config-file=lint/mypy.ini", *python],

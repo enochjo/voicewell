@@ -20,6 +20,7 @@ from lint.python_shapes import misshapes
 from lint.rules import comments_below_the_top, is_test, refusals
 from lint.same_answers import alike
 from lint.shallow import shallows
+from lint.typed import typed
 from lint.waiting import decides_and_waits
 
 _ID = re.compile(r"^id: (.+)$", re.MULTILINE)
@@ -294,7 +295,7 @@ def test_reads(note: Note, teller: Teller) -> None:
 
 
 def test_an_interface_shows_nothing_that_no_caller_needs() -> None:
-    assert [line.rsplit(". ", 1)[0] for line in shallows(_placed(_BY_TYPE), shell="")] == [
+    assert [line.rsplit(". ", 1)[0] for line in shallows(typed(_placed(_BY_TYPE)), shell="")] == [
         "src/voicewell/bank/__init__.py:11: unread: Nothing but a test reads unread of Note",
         "src/voicewell/bank/__init__.py:16: passed-on: shows_a_hidden_file only passes its call on to bank.till.counted",
         "src/voicewell/bank/__init__.py:26: passed-on: passes_on only passes its call on to bank.Vault.taken",
@@ -365,7 +366,7 @@ def main(clock: Clock, desk: Desk, more: int) -> int:
 
 
 def test_an_interface_that_its_callers_need_is_let_be() -> None:
-    assert list(shallows(_placed(_RIGHT_BY_TYPE), shell="")) == []
+    assert list(shallows(typed(_placed(_RIGHT_BY_TYPE)), shell="")) == []
 
 
 @pytest.mark.parametrize(
@@ -379,7 +380,7 @@ def test_an_interface_that_its_callers_need_is_let_be() -> None:
 def test_a_missing_answer_met_alike_is_refused_however_it_is_spelled(meets: str) -> None:
     asks = "def noted(key: str) -> str | None:\n    return key or None\n"
     asks += "".join(f"def {name}(key: str) -> str:\n    note = noted(key)\n    {meets}\n" for name in ("one", "other"))
-    assert _rules(shallows(_placed({"src/voicewell/bank/a.py": asks}), shell="")) == ["met-twice"]
+    assert _rules(shallows(typed(_placed({"src/voicewell/bank/a.py": asks})), shell="")) == ["met-twice"]
 
 
 _WAITS = "import asyncio\nclass Desk:\n    def __init__(self) -> None:\n        {begun}\n"

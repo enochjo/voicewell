@@ -1,0 +1,395 @@
+=== machines: a state made outside
+from voicewell.shop.life import Burnt, Door, Gone, Open, Shut, after
+def go() -> object:
+    return Open(1)
+
+=== machines: a state made by another name
+from voicewell.shop.life import Burnt, Door, Gone, Open, Shut, after
+_made = Open
+
+=== machines: a state made from its own type
+from voicewell.shop.life import Burnt, Door, Gone, Open, Shut, after
+def go(door: Gone) -> object:
+    return type(door)(1)
+
+=== machines: a state replaced
+import dataclasses
+from voicewell.shop.life import Burnt, Door, Gone, Open, Shut, after
+def go(door: Open) -> None:
+    dataclasses.replace(door, seen=2)
+
+=== machines: a state replaced by another name
+from dataclasses import replace as other
+from voicewell.shop.life import Burnt, Door, Gone, Open, Shut, after
+def go(door: Open) -> None:
+    swap = other
+    swap(door, seen=2)
+
+=== machines: a state read from made-up text
+from voicewell.shared.wire import read
+from voicewell.shop.life import Burnt, Door, Gone, Open, Shut, after
+def go() -> object:
+    return read('', Door)
+
+=== machines: a state read inside another record
+from dataclasses import dataclass
+from voicewell.shared.wire import read
+from voicewell.shop.life import Burnt, Door, Gone, Open, Shut, after
+@dataclass(frozen=True)
+class Holds:
+    door: Door
+def go() -> object:
+    return read('', Holds)
+
+=== machines: a move outside
+from voicewell.shop.life import Burnt, Door, Gone, Open, Shut, after
+def go(door: Door) -> Door:
+    return door
+
+=== machines: a move handed over
+from collections.abc import Callable
+from voicewell.shop.life import Burnt, Door, Gone, Open, Shut, after
+def go(decide: Callable[[Door], Door]) -> None: ...
+
+=== machines: a move among several
+from voicewell.shop.life import Burnt, Door, Gone, Open, Shut, after
+def go(doors: tuple[Door, ...]) -> list[Door]:
+    return [*doors]
+
+=== machines: a state in a class that sets it
+from dataclasses import dataclass
+@dataclass(frozen=True)
+class Lit: ...
+@dataclass(frozen=True)
+class Dark: ...
+class Lamp:
+    def __init__(self) -> None:
+        self._now: Lit | Dark = Lit()
+    def goes_out(self) -> None:
+        self._now = Dark()
+
+=== machines: a state that can change
+class Lit:
+    def next(self) -> 'Dark':
+        return Dark()
+class Dark:
+    def next(self) -> Lit:
+        return Lit()
+type Lamp = Lit | Dark
+
+=== deciders: a decider that reads a clock
+import time
+class Late:
+    def __init__(self) -> None: ...
+
+=== states: two yes-or-nos
+from dataclasses import dataclass
+@dataclass(frozen=True)
+class Two:
+    one: bool
+    other: bool | None
+
+=== states: two yes-or-nos in a tuple
+from dataclasses import dataclass
+@dataclass(frozen=True)
+class Two:
+    both: tuple[bool, bool]
+
+=== states: a record that names its kind
+from dataclasses import dataclass
+from typing import Literal
+@dataclass(frozen=True)
+class Line:
+    what: Literal['gift', 'bought']
+    note: str | None
+
+=== states: one of several under another
+from dataclasses import dataclass
+
+from dataclasses import dataclass
+@dataclass(frozen=True)
+class Red: ...
+@dataclass(frozen=True)
+class Blue: ...
+@dataclass(frozen=True)
+class Green: ...
+type Colour = Red | Blue | Green
+@dataclass(frozen=True)
+class DarkRed(Red): ...
+
+=== states: a state kept in words
+class Lamp:
+    def __init__(self) -> None:
+        self._now = 'lit'
+    def goes_out(self) -> None:
+        self._now = 'dark'
+
+=== states: two yes-or-nos that change
+class Lamp:
+    def __init__(self) -> None:
+        self._lit = self._hot = False
+    def lights(self) -> None:
+        self._lit = True
+    def heats(self) -> None:
+        self._hot = True
+
+=== owned: an attribute set from outside
+from voicewell.shop import Shop
+from voicewell.shop.database import Database
+def go(shop: Shop) -> None:
+    shop.cap = 5
+
+=== owned: an attribute set by a loop
+from voicewell.shop import Shop
+from voicewell.shop.database import Database
+def go(shop: Shop) -> None:
+    for shop.cap in range(3):
+        pass
+
+=== owned: an attribute set through a false self
+from voicewell.shop import Shop
+from voicewell.shop.database import Database
+def go(self: Shop) -> None:
+    self.cap = 5
+
+=== owned: an attribute of nobody knows what
+import json
+def go() -> None:
+    json.loads('').cap = 5
+
+=== owned: what another holds, by another name
+class Box:
+    def __init__(self) -> None:
+        self._rows: list[int] = []
+def go(box: Box) -> None:
+    rows = box._rows
+    rows.append(1)
+
+=== owned: what is held, open to all
+class Box:
+    def __init__(self) -> None:
+        self.rows: list[int] = []
+
+=== owned: what is held, given away
+class Box:
+    def __init__(self) -> None:
+        self._rows: list[int] = []
+    def all(self) -> list[int]:
+        rows = self._rows
+        return rows
+
+=== owned: a module's name set
+from voicewell.shop import kept
+def go() -> None:
+    kept.asked = 5
+
+=== back-doors: a setter
+class Box:
+    @property
+    def cap(self) -> int:
+        return 1
+    @cap.setter
+    def cap(self, cap: int) -> None: ...
+
+=== back-doors: setattr
+from voicewell.shop import Shop
+from voicewell.shop.database import Database
+def go(shop: Shop) -> None:
+    setattr(shop, 'cap', 5)
+
+=== back-doors: object's own setattr
+from voicewell.shop import Shop
+from voicewell.shop.database import Database
+def go(shop: Shop) -> None:
+    object.__setattr__(shop, 'cap', 5)
+
+=== back-doors: vars
+from voicewell.shop import Shop
+from voicewell.shop.database import Database
+def go(shop: Shop) -> object:
+    return vars(shop)
+
+=== back-doors: a name worked out
+from voicewell.shop import Shop
+from voicewell.shop.database import Database
+def go(shop: Shop, name: str) -> object:
+    return getattr(shop, name)
+
+=== back-doors: operator
+from operator import attrgetter
+_CAP = attrgetter('cap')
+
+=== tables: another module's table
+from voicewell.shop import Shop
+from voicewell.shop.database import Database
+def go(on: Database) -> None:
+    on.read('SELECT * FROM doors')
+
+=== tables: SQL built up
+from voicewell.shop import Shop
+from voicewell.shop.database import Database
+def go(on: Database, one: str) -> None:
+    on.read(f'SELECT {one}')
+
+=== tables: SQL by another name
+from voicewell.shop import Shop
+from voicewell.shop.database import Database
+def go(on: Database) -> None:
+    read = on.read
+    read('SELECT 1')
+
+=== tables: SQL through a helper
+from voicewell.shop import Shop
+from voicewell.shop.database import Database
+def _run(on: Database, sql: str) -> None:
+    on.read(sql)
+def go(on: Database) -> None:
+    _run(on, 'SELECT * FROM doors')
+
+=== tables: a trigger
+from voicewell.shop import Shop
+from voicewell.shop.database import Database
+def go(on: Database) -> None:
+    on.read("CREATE TRIGGER t AFTER INSERT ON doors BEGIN UPDATE doors SET door = ''; END")
+
+=== tables: a second way into the database
+import sqlite3
+_KEPT = sqlite3.connect('shop.sqlite3')
+
+=== yes-or-no: a flag
+def does(*, loud: bool) -> None: ...
+does(loud=True)
+
+=== yes-or-no: a flag by another name
+def does(*, loud: bool) -> None: ...
+_LOUD = True
+does(loud=_LOUD)
+
+=== yes-or-no: a flag set just before
+def does(*, loud: bool) -> None: ...
+def go() -> None:
+    loud = True
+    does(loud=loud)
+
+=== yes-or-no: a flag worked out from nothing
+def does(*, loud: bool) -> None: ...
+does(loud=not False)
+
+=== yes-or-no: a flag in a dictionary
+def does(*, loud: bool) -> None: ...
+does(**{'loud': True})
+
+=== yes-or-no: a flag handed to partial
+from functools import partial
+def does(*, loud: bool) -> None: ...
+partial(does, loud=True)()
+
+=== yes-or-no: a flag in a word
+from typing import Literal
+def does(how: Literal['loud', 'soft']) -> int:
+    return 1 if how == 'loud' else 2
+def go() -> None:
+    does('loud')
+
+=== cases: ifs that tell kinds apart
+from dataclasses import dataclass
+@dataclass(frozen=True)
+class Red: ...
+@dataclass(frozen=True)
+class Blue: ...
+@dataclass(frozen=True)
+class Green: ...
+type Colour = Red | Blue | Green
+def go(one: Colour) -> int:
+    if isinstance(one, Red):
+        return 1
+    if type(one) is Blue:
+        return 2
+    return 3
+
+=== cases: choices that tell kinds apart
+from dataclasses import dataclass
+@dataclass(frozen=True)
+class Red: ...
+@dataclass(frozen=True)
+class Blue: ...
+@dataclass(frozen=True)
+class Green: ...
+type Colour = Red | Blue | Green
+def go(one: Colour) -> int:
+    return 1 if isinstance(one, Red) else 2 if isinstance(one, Blue) else 3
+
+=== cases: a case of all there is
+def go(one: int) -> int:
+    match one:
+        case 1:
+            return 1
+        case int():
+            return 2
+
+=== machines: a beginning asked for twice
+from voicewell.shop import life
+def go() -> object:
+    return life.begun()
+
+=== machines: a state read back twice
+from voicewell.shop import life
+def go() -> object:
+    return life.door_saved("{}")
+
+=== machines: a state handed on as text
+from voicewell.shared.wire import written
+from voicewell.shop.life import Door
+def _save(text: str) -> None: ...
+def go(door: Door) -> None:
+    _save(written(door))
+
+=== owned: an attribute set by a subclass
+from voicewell.shop import Shop
+class Larger(Shop):
+    def grows(self) -> None:
+        self._visits = 5
+
+=== yes-or-no: a flag in a member
+from enum import Enum
+class How(Enum):
+    LOUD = 1
+    SOFT = 2
+def does(how: How) -> int:
+    return 1 if how is How.LOUD else 2
+def go() -> None:
+    does(How.LOUD)
+
+=== yes-or-no: a flag in a dictionary made before
+def does(*, loud: bool) -> None: ...
+def go() -> None:
+    how = {"loud": True}
+    does(**how)
+
+=== tables: a table copied
+from voicewell.shop.database import Database
+def go(on: Database) -> None:
+    on.read("CREATE TABLE IF NOT EXISTS copied AS SELECT * FROM doors")
+
+=== tables: how the database works
+from voicewell.shop.database import Database
+def go(on: Database) -> None:
+    on.read("PRAGMA writable_schema = ON")
+
+=== back-doors: init run again
+from voicewell.shop import Shop
+def go(shop: Shop) -> None:
+    shop.__init__(shop._doors, shop._bell)
+
+=== back-doors: setattr from builtins
+import builtins
+from voicewell.shop import Shop
+def go(shop: Shop) -> None:
+    builtins.setattr(shop, "cap", 5)
+
+=== owned: another of the same class changed
+class Box:
+    def __init__(self) -> None:
+        self._cap = 1
+    def takes_after(self, other: "Box") -> None:
+        other._cap = 2

@@ -1,0 +1,56 @@
+=== machines: a second function that moves any state: src/voicewell/shop/life.py
+def ended(door: Door) -> Door:
+    return door
+
+=== machines: a move from any state that makes one: src/voicewell/shop/life.py
+def ended(door: Door) -> Gone:
+    return Gone(1)
+
+=== machines: a move from two states: src/voicewell/shop/life.py
+def _ends(door: Open | Shut) -> Gone:
+    return Gone(door.seen)
+
+=== machines: a move that says too much: src/voicewell/shop/life.py
+def _ends(door: Shut) -> Open | Gone:
+    return Gone(door.seen)
+
+=== machines: a second beginning: src/voicewell/shop/life.py
+def over() -> Gone:
+    return Gone(1)
+
+=== machines: a state hidden in a list: src/voicewell/shop/life.py
+def _both(door: Open) -> tuple[Gone, int]:
+    return Gone(1), 1
+
+=== machines: a second asker: src/voicewell/shop/kept.py
+def _other(door: Door, happened: Happened) -> None:
+    after(door, happened)
+
+=== deciders: a machine that reads a clock: src/voicewell/shop/life.py
+import time
+
+=== deciders: a decider's helper that draws luck: src/voicewell/session/turns.py
+def _luck() -> float:
+    from random import random
+    return random()
+
+=== deciders: a decider that waits: src/voicewell/session/conversation.py
+async def _waits(one: Asks) -> None:
+    await one
+
+=== tables: a column set twice: src/voicewell/shop/kept.py
+def _other(database: Database) -> None:
+    database.read("UPDATE doors SET door = ''")
+
+=== tables: a row replaced: src/voicewell/shop/kept.py
+def _other(database: Database) -> None:
+    database.read("REPLACE INTO doors VALUES (1, '')")
+
+=== machines: a move picked from outside: src/voicewell/shop/kept.py
+from voicewell.shop.life import Burnt, Open, _after_open
+def _goes(door: Open) -> None:
+    _after_open(door, Burnt())
+
+=== tables: a second way to add a row: src/voicewell/shop/kept.py
+def _other(database: Database) -> None:
+    database.read("INSERT INTO doors VALUES (1, '')")

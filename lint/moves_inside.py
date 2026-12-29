@@ -1,0 +1,117 @@
+import ast
+from collections.abc import Iterator
+from dataclasses import dataclass
+
+from mypy.types import CallableType, TypeVarType
+
+from lint.breach import Breach
+from lint.machines import COPIES, Seen, listed
+from lint.typed import functions_of, is_any, only_asks
+from lint.unions import answer_of
+
+
+@dataclass(frozen=True)
+class Move:
+    function: ast.FunctionDef | ast.AsyncFunctionDef | ast.Lambda
+    leads_from: frozenset[str]
+    leads_to: frozenset[str]
+    signature: CallableType
+
+    @property
+    def name(self) -> str:
+        return "" if isinstance(self.function, ast.Lambda) else self.function.name
+
+    @property
+    def keeps_its_kind(self) -> bool:
+        given = self.signature.ret_type
+        return isinstance(given, TypeVarType) and given in self.signature.arg_types
+
+
+def moves_in(seen: Seen) -> Iterator[Move]:
+    for function in functions_of(seen.file):
+        signature = seen.file.signature(function)
+        if signature is not None and (gives := seen.holds(answer_of(signature))):
+            takes = frozenset(state for held in signature.arg_types for state in seen.holds(held))
+            yield Move(function, takes, gives, signature)
+
+
+def badly_moved(seen: Seen) -> Iterator[Breach]:
+    decide, begin, read = list[Move](), list[Move](), list[Move]()
+    for move in moves_in(seen):
+        if move.leads_from:
+            yield from _badly_led_on(seen, move)
+            if move.leads_from == seen.machine.states:
+                decide.append(move)
+        elif _makes(seen, move):
+            yield from _badly_begun(seen, move)
+            if not move.name.startswith("_"):
+                (read if move.leads_to == seen.machine.states else begin).append(move)
+    for does, moves in (("move", decide), ("begin", begin), ("read", read)):
+        for move in moves[1:]:
+            says = f"{moves[0].name} may {does} any {seen.machine.called} already, and one is all there may be. Put this inside it"
+            yield seen.breach(move.function.lineno, says)
+
+
+def _badly_begun(seen: Seen, move: Move) -> Iterator[Breach]:
+    if seen.is_one(answer_of(move.signature)) != move.leads_to:
+        yield _hides_a_state(seen, move)
+    elif move.leads_to != seen.machine.states:
+        yield from _says_too_much(seen, move)
+
+
+def _badly_led_on(seen: Seen, move: Move) -> Iterator[Breach]:
+    if seen.is_one(answer_of(move.signature)) != move.leads_to:
+        yield _hides_a_state(seen, move)
+    elif move.leads_from == seen.machine.states:
+        yield from _decided_in_place(seen, move)
+    elif move.keeps_its_kind:
+        return
+    elif len(move.leads_from) > 1:
+        says = f"This leads from {listed(move.leads_from)}, so it doesn't say where each can go. Write one for each"
+        yield seen.breach(move.function.lineno, says)
+    else:
+        yield from _says_too_much(seen, move)
+
+
+def _hides_a_state(seen: Seen, move: Move) -> Breach:
+    says = f"This hides a state of {seen.machine.called} inside something else. Give back the state alone"
+    return seen.breach(move.function.lineno, says)
+
+
+def _makes(seen: Seen, move: Move) -> bool:
+    return any(
+        (seen.is_named_by(node) or seen.file.asked(node) in COPIES) and not only_asks(seen.file, node)
+        for node in ast.walk(move.function)
+        if isinstance(node, ast.Name | ast.Attribute)
+    )
+
+
+def _decided_in_place(seen: Seen, move: Move) -> Iterator[Breach]:
+    says = f"This makes a state from any {seen.machine.called}, so nothing says which may lead to it. Make it where one leads on"
+    for node in ast.walk(move.function):
+        if isinstance(node, ast.Call):
+            comes_from_nothing = seen.holds(seen.file.type_of(node)) and not seen.given_to(node)
+            if comes_from_nothing or seen.is_named_by(node.func) or seen.file.asked(node.func) in COPIES:
+                yield seen.breach(node.lineno, says)
+
+
+def _says_too_much(seen: Seen, move: Move) -> Iterator[Breach]:
+    if isinstance(move.function, ast.Lambda):
+        given = [move.function.body]
+    else:
+        given = [node.value for node in _own_returns(move.function) if node.value is not None]
+    held = [seen.file.type_of(each) for each in given]
+    never = move.leads_to - {state for each in held for state in seen.is_one(each)}
+    if never or any(is_any(each) for each in held):
+        says = (
+            f"This says it can lead to {listed(never or move.leads_to)}, and it never does. Name only what can follow"
+        )
+        yield seen.breach(move.function.lineno, says)
+
+
+def _own_returns(function: ast.AST) -> Iterator[ast.Return]:
+    for inner in ast.iter_child_nodes(function):
+        if isinstance(inner, ast.Return):
+            yield inner
+        elif not isinstance(inner, ast.FunctionDef | ast.AsyncFunctionDef | ast.Lambda | ast.ClassDef):
+            yield from _own_returns(inner)
