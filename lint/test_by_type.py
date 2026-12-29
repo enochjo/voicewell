@@ -19,11 +19,6 @@ def _read(name: str) -> dict[str, str]:
 
 _RIGHT, _REFUSED, _REFUSED_IN_ITS_OWN_FILE = _read("right"), _read("refused"), _read("refused_in_its_own_file")
 _CONVERSATION = "src/voicewell/session/conversation.py"
-_MAKES_WHAT_READS_A_CLOCK = """
-from voicewell.session.a_decider_that_reads_a_clock import Late
-def _is_late() -> Late:
-    return Late()
-"""
 
 
 def _said(files: Mapping[str, str]) -> list[Breach]:
@@ -37,10 +32,18 @@ def _path(title: str) -> str:
     return f"src/voicewell/{folder}/{re.sub(r'\W+', '_', planted)}.py"
 
 
+def _asks_each_decider() -> str:
+    named = [Path(_path(title)).stem for title in _REFUSED if title.startswith("deciders: a decider")]
+    return "\n".join(
+        f"from voicewell.session.{name} import Late as Late{number}\ndef _late{number}() -> Late{number}: return Late{number}()"
+        for number, name in enumerate(named)
+    )
+
+
 @pytest.fixture(scope="module")
 def refused() -> list[Breach]:
     planted = {_path(title): body for title, body in _REFUSED.items()}
-    return _said({**_RIGHT, **planted, _CONVERSATION: _RIGHT[_CONVERSATION] + _MAKES_WHAT_READS_A_CLOCK})
+    return _said({**_RIGHT, **planted, _CONVERSATION: _RIGHT[_CONVERSATION] + _asks_each_decider()})
 
 
 def test_a_program_that_keeps_every_rule_is_let_be() -> None:
@@ -124,3 +127,24 @@ def test_a_check_of_syntax_may_pass_over_the_kinds_it_isnt_about() -> None:
 
 def test_an_exception_nothing_needs_is_refused() -> None:
     assert any("no longer needs its exception" in said for said in unless_accepted([]))
+
+
+@pytest.mark.parametrize(
+    ("claims", "can_fail"),
+    [
+        ("isinstance(count, int)", False),
+        ("isinstance(found, str)", True),
+        ("len(rung) >= 0", False),
+        ("len(rung) >= len([])", False),
+        ("len(rung) > 0", True),
+        ("count == count", False),
+        ("count is not None", False),
+        ("found is not None", True),
+        ("found or True", False),
+    ],
+)
+def test_a_claim_that_cant_fail_is_refused(claims: str, *, can_fail: bool) -> None:
+    path = "src/voicewell/test_near.py"
+    body = f"def test_rings(count: int, rung: list[int], found: str | None) -> None:\n    assert {claims}\n"
+    said = _said({**_RIGHT, path: body})
+    assert [breach.rule for breach in said if str(breach.path) == path] == ["claims"] * (not can_fail)

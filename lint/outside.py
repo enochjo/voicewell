@@ -10,10 +10,9 @@ _OUTSIDE = frozenset(
         *("aiohttp", "anthropic", "asyncio.create_subprocess_exec", "asyncio.create_subprocess_shell"),
         *("asyncio.open_connection", "asyncio.start_server", "boto3", "botocore", "ftplib", "http.client", "httpx"),
         *("httpx2", "multiprocessing", "os.environ", "os.environb", "os.getenv", "os.popen", "os.putenv", "os.system"),
-        *("requests", "smtplib", "socket", "sqlite3", "stripe", "subprocess", "urllib.request", "websockets"),
+        *("requests", "smtplib", "socket", "stripe", "subprocess", "urllib.request", "websockets"),
     }
 )
-_ONLY_A_TYPE = frozenset({"sqlite3.Connection", "sqlite3.Error", "sqlite3.Row"})
 _STARTS_A_PROGRAM = frozenset({"__main__", "command", "main"})
 
 
@@ -24,12 +23,11 @@ def reaches_outside(files: Sequence[TypedFile]) -> Iterator[Breach]:
         imported = imported_into(file)
         for node in file.nodes:
             for said, line in reached_by(file, node, imported=imported, banned=_OUTSIDE):
-                if said not in _ONLY_A_TYPE:
-                    says = (
-                        f"{said} reaches outside from here, where no fake can stand in. Reach it in an adapter, through a "
-                        "port, or hand in what it says"
-                    )
-                    yield Breach("outside", file.path, line, f"{file.module}: {_first(said)}", says)
+                says = (
+                    f"{said} reaches outside from here, where no fake can stand in. Reach it in an adapter, through a port, "
+                    "or hand in what it says"
+                )
+                yield Breach("outside", file.path, line, f"{file.module}: {_first(said)}", says)
 
 
 def _first(said: str) -> str:

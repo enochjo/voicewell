@@ -54,6 +54,8 @@ def _placed(files: Mapping[str, str]) -> dict[PurePath, str]:
         ("names", {"src/a.py": "_WAIT = 1", "src/b.py": "_WAIT = 1"}),
         ("inputs", {"src/a.py": "def _f(one: int | None = None): ..."}),
         ("inputs", {"src/a.py": "def _f(*, one: bool = False): ..."}),
+        ("inputs", {"src/a.py": "def _f(*notes: str):\n    return notes[0]"}),
+        ("inputs", {"src/a.py": "def _f(**how: str):\n    return how.get('note', 'none')"}),
         ("inputs", {"src/a.py": "@dataclass(frozen=True)\nclass _Told:\n    one: int = 1"}),
         ("inputs", {"src/a.py": "@dataclass(frozen=True)\nclass _Told:\n    one: list = field(default_factory=list)"}),
         ("names", {"src/a.py": "_WAIT = 1", "src/x/b.py": "_WAIT = 1"}),
@@ -117,6 +119,7 @@ def test_a_name_in_what_a_script_says_or_in_another_modules_import_is_no_use_of_
         ),
         ({"src/a.py": "@override\ndef _f(one: int | None = None): ..."}, {}),
         ({"src/a.py": "def _f(*, one: bool): ..."}, {}),
+        ({"src/a.py": "def _f(*names: str):\n    return [name for name in names]"}, {}),
         ({"src/a.py": "_HostKey = NewType('HostKey', str)\ndef _f(host_key: _HostKey, key: str): ..."}, {}),
         ({"src/a.py": "_MARK = '。'"}, {}),
         ({"src/bank/__init__.py": _PORT, "src/bank/fake.py": _FAKE, "src/test_a.py": f"{_USED}\nclass Told: ..."}, {}),
@@ -248,6 +251,10 @@ class Teller:
     def passes_on(self, cents: int) -> int:
         return self._vault.taken(cents)
 
+    def passes_on_by_another_name(self, cents: int) -> int:
+        taken = self._vault.taken
+        return taken(cents)
+
     def adds_one(self, more: int) -> int:
         return self._vault.taken(more + 1)
 
@@ -255,7 +262,7 @@ class Teller:
         return key[least:most]
 
     def every(self) -> list[int]:
-        return [self._vault.taken(1), self.adds_one(len(self.kept("c", 5, 2))), *map(self.passes_on, (2, 3)), self.passes_on(len(self.every()))]
+        return [self._vault.taken(1), self.adds_one(len(self.kept("c", 5, 2))), *map(self.passes_on, (2, 3)), self.passes_on_by_another_name(len(self.every())), self.passes_on(len(self.every()))]
 """,
     "src/voicewell/bank/till.py": """
 def counted(cents: int) -> int:
@@ -299,7 +306,8 @@ def test_an_interface_shows_nothing_that_no_caller_needs() -> None:
         "src/voicewell/bank/__init__.py:11: unread: Nothing but a test reads unread of Note",
         "src/voicewell/bank/__init__.py:16: passed-on: shows_a_hidden_file only passes its call on to bank.till.counted",
         "src/voicewell/bank/__init__.py:26: passed-on: passes_on only passes its call on to bank.Vault.taken",
-        "src/voicewell/bank/__init__.py:32: same-input: Every caller but a test gives kept 5 as its most",
+        "src/voicewell/bank/__init__.py:29: passed-on: passes_on_by_another_name only passes its call on to bank.Vault.taken",
+        "src/voicewell/bank/__init__.py:36: same-input: Every caller but a test gives kept 5 as its most",
         "src/voicewell/desk/a.py:15: met-twice: src/voicewell/desk/a.py:6 meets a missing note the same way",
     ]
 

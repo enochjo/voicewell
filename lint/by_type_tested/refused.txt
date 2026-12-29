@@ -515,3 +515,173 @@ def after(lamp: Lamp, happened: PutBack | None) -> Lamp:
             return lamp
 def _after_lit(lamp: Lit, happened: PutBack | None) -> Lit | Dark:
     return lamp if happened is None else happened.lamp
+
+=== states: three things that may each be missing
+from dataclasses import dataclass
+@dataclass(frozen=True)
+class Visit:
+    came_at: int | None
+    left_at: int | None
+    why: str | None
+
+=== states: two missing things that change
+class Lamp:
+    def __init__(self) -> None:
+        self._lit_at: int | None = None
+        self._out_at: int | None = None
+    def lights(self, at: int) -> None:
+        self._lit_at = at
+    def goes_out(self, at: int) -> None:
+        self._out_at = at
+
+=== states: a text told apart by its words
+from dataclasses import dataclass
+@dataclass(frozen=True)
+class Lamp:
+    now: str
+def is_on(lamp: Lamp) -> bool:
+    return lamp.now in {"lit", "warm"}
+
+=== states: a text told apart by another name
+from dataclasses import dataclass
+@dataclass(frozen=True)
+class Lamp:
+    now: str
+def is_on(lamp: Lamp) -> bool:
+    now = lamp.now
+    return now == "lit"
+
+=== yes-or-no: a flag in a number
+def does(what: str, loud: int) -> str:
+    return what.upper() if loud else what
+does("rings", 1)
+
+=== yes-or-no: a flag in the start of a word
+def does(how: str) -> int:
+    return 1 if how.startswith("l") else 2
+does("loud")
+
+=== yes-or-no: a flag in a record of its own
+from dataclasses import dataclass
+@dataclass(frozen=True)
+class Way:
+    loud: bool
+def does(way: Way) -> int:
+    return 1 if way.loud else 2
+does(Way(loud=True))
+
+=== yes-or-no: a flag in a record made before
+from dataclasses import dataclass
+@dataclass(frozen=True)
+class Way:
+    loud: bool
+    times: int
+def does(way: Way) -> int:
+    return 1 if way.loud else way.times
+def go(times: int) -> None:
+    way = Way(False, times)
+    does(way)
+
+=== cases: ifs with something between them
+from dataclasses import dataclass
+@dataclass(frozen=True)
+class Red: ...
+@dataclass(frozen=True)
+class Blue: ...
+@dataclass(frozen=True)
+class Green: ...
+type Colour = Red | Blue | Green
+def go(one: Colour) -> int:
+    if isinstance(one, Red):
+        return 1
+    two = 2
+    if isinstance(one, Blue):
+        return two
+    return 3
+
+=== cases: a kind looked up with something to fall back on
+from collections.abc import Mapping
+_SAID: Mapping[type, str] = {int: "a number"}
+def go(one: int | str) -> str:
+    return _SAID.get(type(one), "something")
+
+=== failures: a log that doesn't say what failed
+import logging
+log = logging.getLogger(__name__)
+def go(text: str) -> None:
+    try:
+        int(text)
+    except ValueError:
+        log.warning("It didn't work")
+
+=== failures: an id made up
+from typing import NewType
+DoorId = NewType("DoorId", int)
+def go(text: str) -> DoorId:
+    try:
+        return DoorId(int(text))
+    except ValueError:
+        return DoorId(0)
+
+=== failures: a record made up
+from dataclasses import dataclass
+@dataclass(frozen=True)
+class Read:
+    number: int
+def go(text: str) -> Read:
+    try:
+        return Read(int(text))
+    except ValueError:
+        return Read(0)
+
+=== ids: an id handed over as a number
+from typing import NewType
+DoorId = NewType("DoorId", int)
+def opens(which: int) -> None: ...
+def go(door: DoorId) -> None:
+    opens(which=door)
+
+=== ids: an id given back as a number
+from typing import NewType
+DoorId = NewType("DoorId", int)
+def go(door: DoorId) -> int:
+    return door
+
+=== outside: a supplier asked in the middle
+import httpx2
+def go() -> object:
+    return httpx2.AsyncClient()
+
+=== outside: the environment read in the middle
+from os import environ as given
+def go() -> object:
+    return given.get("FREE")
+
+=== back-doors: a port asked what it is
+from voicewell.shop import Rings
+def go(bell: Rings) -> bool:
+    return hasattr(bell, "rung")
+
+=== claimed: a text read as whatever is wanted
+import json
+def go(text: str) -> int:
+    cents: int = json.loads(text)["cents"]
+    return cents
+
+=== claimed: a text read and handed on
+import json
+def pays(cents: int) -> None: ...
+def go(text: str) -> None:
+    pays(json.loads(text)["cents"])
+
+=== deciders: a decider given a clock
+from voicewell.shared.clock import Clock
+class Late:
+    def __init__(self, clock: Clock) -> None: ...
+
+=== deciders: a decider given what tells the time
+from collections.abc import Callable
+from datetime import datetime
+class Late:
+    def __init__(self, now: Callable[[], datetime]) -> None: ...
+

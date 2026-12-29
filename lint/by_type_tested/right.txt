@@ -143,9 +143,9 @@ class Shop:
     def visited(self, asked: Asked) -> None:
         self._visits += 1
         self._bell.ring(loud=asked.loud)
-        self._doors.change(self._visits, Pushed(hard=True))
+        self._doors.change(self._visits, Pushed(hard=asked.loud))
 
-    def goes(self, way: Literal["up", "down"]) -> str:
+    def goes(self, way: Literal["up", "down"]) -> Literal["up", "down"]:
         return way
 
 def main(shop: Shop) -> str:
@@ -211,3 +211,86 @@ def test_a_bell_rings() -> None:
     bell.broken = True
     bell.rung.clear()
     bell.ring(loud=True)
+
+=== src/voicewell/shared/clock/__init__.py
+from datetime import datetime
+from typing import Protocol
+
+class Clock(Protocol):
+    def now(self) -> datetime: ...
+
+=== src/voicewell/shared/clock/adapter.py
+import datetime
+
+class SystemClock:
+    def now(self) -> datetime.datetime:
+        return datetime.datetime.now(datetime.UTC)
+
+=== src/voicewell/shop/near.py
+import json
+import logging
+import sqlite3
+from collections.abc import Sequence
+from dataclasses import dataclass
+from typing import Literal, NewType
+
+log = logging.getLogger(__name__)
+
+TillId = NewType("TillId", int)
+
+@dataclass(frozen=True)
+class Till:
+    id: TillId
+    lamp: Literal["lit", "dark"]
+
+@dataclass(frozen=True)
+class Sum:
+    cents: int
+    says: str
+
+@dataclass(frozen=True)
+class Visit:
+    came_at: int
+    left_at: int | None
+    note: str | None
+
+class Tills:
+    def __init__(self, tills: Sequence[Till]) -> None:
+        self._tills = {till.id: till for till in tills}
+
+    def opened(self, till: Till) -> None:
+        self._is_now(till)
+
+    def closed(self, till: Till) -> None:
+        self._is_now(till)
+
+    def gone(self, till: TillId) -> None:
+        self._tills.pop(till, None)
+
+    def _is_now(self, till: Till) -> None:
+        self._tills[till.id] = till
+
+    def lit(self, till: TillId) -> bool:
+        return self._tills[till].lamp == "lit"
+
+def counted(rows: Sequence[sqlite3.Row], times: int) -> int:
+    return len(rows) * times
+
+def twice(rows: Sequence[sqlite3.Row]) -> int:
+    return counted(rows, 2)
+
+def read(text: str) -> Sum | None:
+    try:
+        held = json.loads(text)
+    except ValueError:
+        log.exception("The text can't be read")
+        return None
+    return Sum(int(held["cents"]), str(held["says"]))
+
+def is_a_number(text: str) -> bool:
+    try:
+        int(text)
+    except ValueError as failed:
+        log.info("%s isn't a number: %s", text, failed)
+        return False
+    return True

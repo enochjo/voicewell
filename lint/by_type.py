@@ -19,6 +19,7 @@ from lint.owned import state_changed_from_outside
 from lint.saved import states_saved_otherwise
 from lint.shallow import shallows
 from lint.statements import Statement, statements_in
+from lint.sure_claims import claims_that_cant_fail
 from lint.tables import sql_breaches
 from lint.typed import TypedFile, typed
 from lint.unions import Classes
@@ -48,6 +49,7 @@ def breaches_by_type(files: Sequence[TypedFile]) -> Iterator[Breach]:
     yield from ids_let_go(files)
     yield from reaches_outside(files)
     yield from types_only_claimed(files)
+    yield from claims_that_cant_fail(files)
 
 
 def _said() -> Iterator[str]:

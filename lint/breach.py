@@ -27,9 +27,6 @@ _ACCEPTED: Mapping[tuple[str, str], str] = {
     ),
     ("blanks", "voicewell.session.captions: bubble.caption"): _READ_BY_OLDER_PAGES,
     ("blanks", "voicewell.session.captions: to.caption"): _READ_BY_OLDER_PAGES,
-    ("outside", "voicewell.front_desk.database: sqlite3"): (
-        "it is the one module that opens the database, and a test hands it a folder, where it opens a real one"
-    ),
     ("outside", "voicewell.shared.locks: os.environ"): (
         "the entry command that starts a run hears of its waits through the run's environment alone, and nothing deployed "
         "loads this"

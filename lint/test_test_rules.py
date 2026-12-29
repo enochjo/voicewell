@@ -46,6 +46,10 @@ def _test(body: str) -> str:
         "from time import sleep\ndef test_it_pays_the_bill():\n    assert True",
         "clock = SystemClock()\nasync def test_it_pays_the_bill():\n    await clock.sleep(1)\n    assert True",
         "def test_it_works():\n    assert True",
+        "def test_that_it_all_works_ok(found):\n    assert found",
+        _test('assert "Credits have run" in found'),
+        "async def test_it_pays_the_bill(found):\n    await asyncio.wait([found], timeout=2)\n    assert found",
+        "async def test_it_pays_the_bill(found):\n    try:\n        await found\n    except TimeoutError:\n        pass\n    assert found",
     ],
 )
 def test_a_hollow_python_test_is_refused(body: str) -> None:
@@ -61,6 +65,7 @@ def test_a_hollow_python_test_is_refused(body: str) -> None:
         _test("names = ('ann', 'bo')\n    for name in [each.title() for each in names]:\n        assert name"),
         _test("with pytest.raises(ValueError):\n        found()"),
         _test("assert 'run out' in found"),
+        "async def test_it_pays_the_bill(found):\n    await asyncio.wait_for(found, 10)\n    assert found",
         "async def test_it_pays_the_bill(clock):\n    await clock.sleep(1)\n    assert True",
     ],
 )
@@ -91,6 +96,7 @@ def test_a_hollow_page_test_is_refused(rules: Sequence[str], body: str) -> None:
         (["ports", "ports"], {"src/bank/other/fake.py": _MADE_UP}),
         (["ports"], {"src/till/fake.py": "class FakeTill:\n    def open(self) -> None: ..."}),
         (["ports"], {"src/desk.py": "def f(bank):\n    return isinstance(bank, FakeBank)"}),
+        (["ports", "ports"], {"src/desk.py": "class Kind(FakeBank):\n    def pay(self) -> None: ..."}),
         (["ports"], {"src/desk.py": "def f(bank):\n    return type(bank) is WebBank"}),
         (["ports"], {"src/desk.py": "def f(bank):\n    match bank:\n        case FakeBank(): ..."}),
         ([], {"src/desk.py": "class Till:\n    def open(self) -> None: ..."}),

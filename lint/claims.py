@@ -4,6 +4,31 @@ from collections.abc import Collection, Iterator, Mapping
 from pathlib import PurePath
 
 _FEWEST_WORDS = 4
+_FEWEST_CHECKED = 3
+_FEWEST_THAT_SAY = 2
+_SAYS_NOTHING = frozenset(
+    {
+        *("a", "all", "an", "and", "are", "as", "basic", "be", "case", "correct", "correctly", "do", "does", "every"),
+        *(
+            "everything",
+            "expected",
+            "fine",
+            "for",
+            "good",
+            "in",
+            "is",
+            "it",
+            "its",
+            "of",
+            "ok",
+            "okay",
+            "on",
+            "properly",
+        ),
+        *("right", "simple", "something", "stuff", "that", "the", "thing", "things", "this", "with", "work", "working"),
+        *("works", "test", "tests", "should"),
+    }
+)
 _GIVES_SURE = frozenset({"zip", "enumerate", "sorted", "reversed", "list", "tuple", "set", "product"})
 _SAID_IN_TYPESCRIPT = re.compile(r"\"((?:\\.|[^\"\\\n])*)\"|`((?:\\.|[^`\\])*)`")
 _WRITTEN_BETWEEN_TAGS = re.compile(r">([^<>{}]+)<")
@@ -25,17 +50,20 @@ type _Test = ast.FunctionDef | ast.AsyncFunctionDef
 
 
 def hollow(tests: Mapping[PurePath, str], *, shown: Mapping[PurePath, str]) -> Iterator[str]:
-    said = {run for path, body in shown.items() for words, _ in _sentences(path, body) for run in _runs(words)}
+    sentences = [words for path, body in shown.items() for words, _ in _sentences(path, body)]
+    said = {run for words in sentences for run in _runs(words, _FEWEST_WORDS)}
+    said_shortly = {run for words in sentences for run in _runs(words, _FEWEST_CHECKED) if _is_all_words(run)}
     for path, body in tests.items():
-        for words, line in _sentences(path, body):
-            if not said.isdisjoint(_runs(words)):
-                yield f"{path}:{line}: {_SAME}"
+        lines = {line for words, line in _sentences(path, body) if not said.isdisjoint(_runs(words, _FEWEST_WORDS))}
         if path.suffix == ".py":
+            checked = _checked(ast.parse(body))
+            lines |= {line for words, line in checked if not said_shortly.isdisjoint(_runs(words, _FEWEST_CHECKED))}
             yield from (f"{path}:{line}: {says}" for line, says in _hollow_in_python(ast.parse(body)))
         else:
             for named in _NAMED_IN_TYPESCRIPT.finditer(body):
                 if len(named[2].split()) < _FEWEST_WORDS:
                     yield f"{path}:{_line(body, named.start())}: {_NOT_A_SENTENCE}"
+        yield from (f"{path}:{line}: {_SAME}" for line in sorted(lines))
 
 
 def _sentences(path: PurePath, body: str) -> Iterator[tuple[str, int]]:
@@ -44,9 +72,20 @@ def _sentences(path: PurePath, body: str) -> Iterator[tuple[str, int]]:
             yield part, line
 
 
-def _runs(sentence: str) -> set[str]:
+def _runs(sentence: str, length: int) -> set[str]:
     words = [word.strip(_AROUND_A_WORD) for word in sentence.split()]
-    return {" ".join(words[at : at + _FEWEST_WORDS]) for at in range(len(words) - _FEWEST_WORDS + 1)}
+    return {" ".join(words[at : at + length]) for at in range(len(words) - length + 1)}
+
+
+def _is_all_words(run: str) -> bool:
+    return all(any(map(str.isalpha, word)) for word in run.split())
+
+
+def _checked(tree: ast.Module) -> Iterator[tuple[str, int]]:
+    for claim in (node.test for node in ast.walk(tree) if isinstance(node, ast.Assert)):
+        for node in ast.walk(claim):
+            if isinstance(node, ast.Constant) and isinstance(node.value, str):
+                yield node.value, node.lineno
 
 
 def _texts(path: PurePath, body: str) -> Iterator[tuple[str, int]]:
@@ -81,6 +120,15 @@ def _hollow_in_python(tree: ast.Module) -> Iterator[tuple[int, str]]:
                 yield node.lineno, _WORKED_OUT
             case ast.Attribute(value=clock, attr="sleep") if ast.unparse(clock) in real:
                 yield node.lineno, _WAITS
+            case ast.Call(func=ast.Attribute(value=ast.Name(id="asyncio"), attr="wait"), keywords=named) if any(
+                each.arg == "timeout" for each in named
+            ):
+                yield node.lineno, _WAITS
+            case (
+                ast.ExceptHandler(type=ast.Name(id="TimeoutError"))
+                | ast.Call(func=ast.Attribute(attr="raises"), args=[ast.Name(id="TimeoutError"), *_])
+            ):
+                yield node.lineno, _WAITS
             case ast.ImportFrom(module="asyncio" | "time", names=names) if any(each.name == "sleep" for each in names):
                 yield node.lineno, _WAITS
             case _:
@@ -91,7 +139,8 @@ def _hollow_in_a_function(function: _Test, sure_here: Collection[str]) -> Iterat
     sure = _sure_names([each for each in ast.walk(function) if isinstance(each, ast.stmt)], sure_here)
     yield from ((line, _MAY_BE_EMPTY) for line in _pass_when_empty(function, sure))
     if function.name.startswith("test_"):
-        if len(function.name.split("_")) <= _FEWEST_WORDS:
+        words = function.name.split("_")
+        if len(words) <= _FEWEST_WORDS or len([word for word in words if word not in _SAYS_NOTHING]) < _FEWEST_THAT_SAY:
             yield function.lineno, _NOT_A_SENTENCE
         if not _surely_checks(function.body, sure):
             yield function.lineno, _MAY_NOT_RUN

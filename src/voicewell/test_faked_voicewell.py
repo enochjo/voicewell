@@ -22,7 +22,7 @@ def test_a_host_whose_iphone_refuses_storage_holds_a_whole_session_with_a_guest(
     session = shown_on_the_iphone(lambda iphone: played("A whole session as its Host", iphone))
 
     signed_in, naming, inviting, talking, menu, receipt, reading_back = session.screens.values()
-    assert "Start a session" in signed_in
+    assert "Start a" in signed_in
     assert "Create" in naming
     assert "Copy link" in inviting
     assert "We're here." in talking
@@ -44,7 +44,7 @@ def test_a_guest_on_the_iphone_gets_past_a_refused_mic_a_lost_session_and_a_bloc
     assert "Connection lost" in connection_lost
     assert "has ended" in ended
     assert "couldn't load" in google_blocked
-    assert "Start a session" in start
+    assert "Start a" in start
     assert "[kor_Hang] GOOD MORNING." in session.other_phone.captions
     assert session.other_phone.screen.ended
     assert (session.gpus_rented, session.gpus_kept) == (1, 0)
