@@ -7,10 +7,11 @@ import { lies } from "./page/lies.mjs";
 import { machines } from "./page/machines.mjs";
 import { moves } from "./page/moves.mjs";
 import { Page, SRC, within } from "./page/reading.mjs";
+import { reports } from "./page/reports.mjs";
 import { stages } from "./page/stages.mjs";
 import { state } from "./page/state.mjs";
 
-const RULES = [...machines, ...moves, ...stages, ...lies, ...state, ...core, ...answers];
+const RULES = [...machines, ...moves, ...stages, ...reports, ...lies, ...state, ...core, ...answers];
 const NOTERS = RULES.filter(({ notes }) => notes !== undefined);
 
 const top = resolve(process.argv[2] ?? ".");

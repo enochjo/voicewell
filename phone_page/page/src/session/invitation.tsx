@@ -34,14 +34,14 @@ export function InviteLink({ page }: { readonly page: PageHeld }) {
   const { link, over, sends, copyLabel } = inviteShown(page, world.opening.address);
   const drawn = useRef<HTMLDivElement>(null);
   useChanged(drawn, { look: "opacity", ...GREYS, there: null }, over);
-  const tapped = (kind: "share_link_tapped" | "copy_link_tapped") =>
-    sends === null ? null : () => happened({ kind, link: sends });
+  const shares = sends === null ? null : () => happened({ kind: "share_link_tapped", link: sends });
+  const copies = sends === null ? null : () => happened({ kind: "copy_link_tapped", link: sends });
   return (
     <div className={over ? "invite-link over" : "invite-link"} inert={over} ref={drawn}>
       <QrCode link={link} />
       <div className="invite-link-buttons">
-        <QuietButton onClick={tapped("share_link_tapped")}>Share link</QuietButton>
-        <QuietButton onClick={tapped("copy_link_tapped")}>{copyLabel}</QuietButton>
+        <QuietButton onClick={shares}>Share link</QuietButton>
+        <QuietButton onClick={copies}>{copyLabel}</QuietButton>
       </div>
     </div>
   );
