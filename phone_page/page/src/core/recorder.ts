@@ -1,4 +1,6 @@
-import { type Beginning, type Into, machine, type StateOf } from "./machine";
+import type { TappedToRecord } from "../wire/session_messages";
+import { connectionAddress, type Effect } from "./effect";
+import { type Beginning, type Into, machine, type StateOf, type StepTo, stays } from "./machine";
 
 export type WhyOff = "not_allowed" | "failed" | "stopped";
 
@@ -23,24 +25,84 @@ export type RecorderPart = StateOf<RecorderStands>;
 
 export type RecorderAt<Kind extends RecorderPart["kind"]> = Extract<RecorderPart, { readonly kind: Kind }>;
 
-export const isUnasked = ({ kind }: RecorderPart): boolean => kind === "waiting";
-
 type LeadsRecorderTo<Kind extends RecorderPart["kind"]> = RecorderAt<Into<RecorderLeadsTo, Kind>>;
 
-const { begins, goes } = machine<RecorderStands, RecorderLeadsTo, "waiting">();
+const lettingGo: Effect = { kind: "let_go", connection: "audio" };
 
-export const recorderWaiting: Beginning<RecorderAt<"waiting">> = begins({ kind: "waiting" });
+const { begins, goes } = machine<RecorderStands, RecorderLeadsTo, "waiting">({
+  waiting: [],
+  reading: [],
+  ready: [],
+  record_starting: [lettingGo],
+  off_but_wanted: [],
+  recording: [lettingGo],
+});
 
-export const recorderExplained = (was: LeadsRecorderTo<"reading">): RecorderAt<"reading"> =>
-  goes(was, { kind: "reading" });
+export function micWanted({ kind }: RecorderPart): boolean {
+  switch (kind) {
+    case "record_starting":
+    case "recording":
+      return true;
+    case "waiting":
+    case "reading":
+    case "ready":
+    case "off_but_wanted":
+      return false;
+  }
+}
 
-export const recorderAsked = (was: LeadsRecorderTo<"record_starting">): RecorderAt<"record_starting"> =>
-  goes(was, { kind: "record_starting" });
+export const recorderWaiting: Beginning<RecorderAt<"waiting">> = begins({ kind: "waiting" }, []);
 
-export const recorderStarted = (was: LeadsRecorderTo<"recording">): RecorderAt<"recording"> =>
-  goes(was, { kind: "recording" });
+export const recorderExplained = (was: LeadsRecorderTo<"reading">): StepTo<RecorderAt<"reading">> =>
+  goes(was, { kind: "reading" }, []);
 
-export const recorderSwitchedOff = (was: LeadsRecorderTo<"ready">): RecorderAt<"ready"> => goes(was, { kind: "ready" });
+const rawMic: MediaTrackConstraints = { echoCancellation: false, noiseSuppression: false, autoGainControl: false };
 
-export const recorderFailed = (was: LeadsRecorderTo<"off_but_wanted">, why: WhyOff): RecorderAt<"off_but_wanted"> =>
-  goes(was, { kind: "off_but_wanted", why });
+export const recorderAsked = (
+  was: LeadsRecorderTo<"record_starting">,
+  sessionAddress: string,
+): StepTo<RecorderAt<"record_starting">> =>
+  goes(was, { kind: "record_starting" }, [
+    { kind: "record", connection: "audio", mic: rawMic, address: connectionAddress("audio", sessionAddress) },
+  ]);
+
+type Told = Pick<TappedToRecord, "audio_key" | "rate" | "at">;
+
+export const recorderStarted = (was: LeadsRecorderTo<"recording">, told: Told): StepTo<RecorderAt<"recording">> =>
+  goes(was, { kind: "recording" }, [
+    { kind: "tell_session", connection: "audio", message: { kind: "tapped_to_record", ...told } },
+  ]);
+
+export const recorderSwitchedOff = (was: LeadsRecorderTo<"ready">): StepTo<RecorderAt<"ready">> =>
+  goes(was, { kind: "ready" }, []);
+
+export const recorderFailed = (
+  was: LeadsRecorderTo<"off_but_wanted">,
+  why: WhyOff,
+): StepTo<RecorderAt<"off_but_wanted">> => goes(was, { kind: "off_but_wanted", why }, []);
+
+export function recorderOnceLost(was: RecorderPart): StepTo<RecorderPart> {
+  switch (was.kind) {
+    case "record_starting":
+    case "recording":
+      return recorderFailed(was, "stopped");
+    case "waiting":
+    case "reading":
+    case "ready":
+    case "off_but_wanted":
+      return stays(was, []);
+  }
+}
+
+export function isUnasked({ kind }: RecorderPart): boolean {
+  switch (kind) {
+    case "waiting":
+      return true;
+    case "reading":
+    case "ready":
+    case "record_starting":
+    case "off_but_wanted":
+    case "recording":
+      return false;
+  }
+}

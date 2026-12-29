@@ -1,21 +1,32 @@
 import type { SessionEnded } from "../wire/session_messages";
-import { ASKED_AGAIN_AFTER_SECONDS, asking, askingLater, hostsKey } from "./front_desk";
+import { ASKED_AGAIN_AFTER_SECONDS, askingLater, hostsKey } from "./front_desk";
 import type { EndingHappening } from "./happening";
 import { type PageHeld, placeIn } from "./held";
 import { forgetting } from "./kept";
-import { micWanted } from "./mic";
-import { atStart, endedHosting, endedVisiting, type Hosted, type PlaceOf } from "./place";
+import { changes, type StepTo, stays } from "./machine";
+import type { SessionWasAt } from "./over";
+import { atStart, endedHosting, endedVisiting, type PlaceOf } from "./place";
 import {
   type ReceiptAt,
   type ReceiptPart,
   type ReceiptShown,
   receiptCome,
+  receiptOncePreparingRead,
+  receiptOnceSlow,
   receiptShown,
-  receiptSlow,
   type TimeShown,
 } from "./receipt";
 import { askingToEnd, cancelling } from "./start";
-import { type Effect, type Handlers, mayComeLate, onlyHappensAt, type PlaceAnswers } from "./step";
+import { type AtPlaces, type Handlers, mayComeLate, onlyHappensAt, type PlaceAnswers } from "./step";
+
+const receiptNow = (moves: (was: ReceiptPart) => StepTo<ReceiptPart>): AtPlaces<readonly []> => ({
+  session_ended: (place) => {
+    const was = hostedIn(place);
+    return was === null
+      ? stays(place, [])
+      : changes(place, { was: changes(was, { receipt: moves(was.receipt) }, []) }, []);
+  },
+});
 
 export const endingHandlers: Handlers<EndingHappening> = {
   end_confirmed: onlyHappensAt({
@@ -23,28 +34,21 @@ export const endingHandlers: Handlers<EndingHappening> = {
       if (!place.session.hosting) {
         throw new Error("The page got End session, but isn't the Host's");
       }
+      const key = hostsKey(place.key);
       const telling = { kind: "tell_session", connection: "text", message: { kind: "end_session" } } as const;
-      return {
-        to: endedHosting(place, { endedHere: true }),
-        effects: [askingToEnd(hostsKey(place.key)), telling, ...lettingGoOf(place), ...awaitingReceipt(place)],
-      };
+      return endedHosting(place, { key, endedHere: true }, [askingToEnd(key), telling]);
     },
   }),
-  receipt_slow: mayComeLate({
-    session_ended: (place) => {
-      const was = hostedIn(place);
-      const receipt = was === null ? null : slowed(was.receipt);
-      return { to: was === null || receipt === null ? place : { ...place, was: { ...was, receipt } }, effects: [] };
-    },
-  }),
+  preparing_read: mayComeLate(receiptNow(receiptOncePreparingRead)),
+  receipt_slow: mayComeLate(receiptNow(receiptOnceSlow)),
   start_another_tapped: onlyHappensAt({
     session_ended: (place) => {
       const was = hostedIn(place);
       if (was === null) {
-        return { to: atStart(place, null), effects: [{ kind: "leave_invite" }] };
+        return atStart(place, { problem: null, cancelling: null }, [{ kind: "leave_invite" }]);
       }
       return awaited(was.receipt) === null
-        ? { to: atStart(place, null), effects: [] }
+        ? atStart(place, { problem: null, cancelling: null }, [])
         : cancelling(place, hostsKey(place.key));
     },
   }),
@@ -56,21 +60,19 @@ export const endingAnswers: PlaceAnswers<"see_receipt"> = {
       const was = hostedIn(place);
       const receipt = was === null ? null : awaited(was.receipt);
       if (was === null || receipt === null) {
-        return { to: place, effects: [] };
+        return stays(place, []);
       }
       if (answer?.kind === "receipt") {
-        return {
-          to: { ...place, was: { ...was, receipt: receiptCome(receipt, answer) } },
-          effects: [forgetting(asked.host_key)],
-        };
+        const come = changes(was, { receipt: receiptCome(receipt, answer) }, []);
+        return changes(place, { was: come }, [forgetting(asked.host_key)]);
       }
       const after = answer === null ? ASKED_AGAIN_AFTER_SECONDS : RECEIPT_ASKED_AGAIN_AFTER_SECONDS;
-      return { to: place, effects: [askingLater(asked, after)] };
+      return stays(place, [askingLater(asked, after)]);
     },
   }),
 };
 
-function hostedIn({ was }: PlaceOf<"session_ended">): Hosted | null {
+function hostedIn({ was }: PlaceOf<"session_ended">): SessionWasAt<"hosted"> | null {
   switch (was.kind) {
     case "hosted":
       return was;
@@ -80,67 +82,31 @@ function hostedIn({ was }: PlaceOf<"session_ended">): Hosted | null {
   }
 }
 
-function slowed(receipt: ReceiptPart): ReceiptAt<"slow"> | null {
+function awaited(receipt: ReceiptPart): ReceiptAt<"preparing" | "awaited" | "slow"> | null {
   switch (receipt.kind) {
     case "preparing":
-      return receiptSlow(receipt);
-    case "slow":
-    case "come":
-      return null;
-  }
-}
-
-function awaited(receipt: ReceiptPart): ReceiptAt<"preparing" | "slow"> | null {
-  switch (receipt.kind) {
-    case "preparing":
+    case "awaited":
     case "slow":
       return receipt;
+    case "come_early":
     case "come":
-      return null;
-  }
-}
-
-function comeIn(receipt: ReceiptPart): ReceiptAt<"come"> | null {
-  switch (receipt.kind) {
-    case "come":
-      return receipt;
-    case "preparing":
-    case "slow":
       return null;
   }
 }
 
 const RECEIPT_ASKED_AGAIN_AFTER_SECONDS = 0.5;
 
-const RECEIPT_SLOW_AFTER_SECONDS = 10;
-
 export const endingTold: Handlers<SessionEnded> = {
   session_ended: onlyHappensAt({
     in_session: (place) =>
       place.session.hosting
-        ? {
-            to: endedHosting(place, { endedHere: false }),
-            effects: [...lettingGoOf(place), ...awaitingReceipt(place)],
-          }
-        : {
-            to: endedVisiting(place),
-            effects: [...lettingGoOf(place), forgetting(place.key)],
-          },
+        ? endedHosting(place, { key: hostsKey(place.key), endedHere: false }, [])
+        : endedVisiting(place, [forgetting(place.key)]),
   }),
 };
 
-const awaitingReceipt = ({ key }: PlaceOf<"in_session">): readonly Effect[] => [
-  asking({ kind: "see_receipt", host_key: hostsKey(key) }),
-  { kind: "later", seconds: RECEIPT_SLOW_AFTER_SECONDS, happening: { kind: "receipt_slow" } },
-];
-
-export function lettingGoOf(place: PlaceOf<"joining" | "in_session">): readonly Effect[] {
-  const mic = place.kind === "in_session" && micWanted(place.recorder);
-  return [{ kind: "let_go", connection: "text" }, ...(mic ? [{ kind: "let_go", connection: "audio" } as const] : [])];
-}
-
 export interface ReceiptLineShown {
-  readonly stage: ReceiptPart["kind"];
+  readonly stage: "preparing" | "slow" | "come";
   readonly says: string;
   readonly waits: boolean;
   readonly over: boolean;
@@ -152,42 +118,52 @@ interface EndedShown {
   readonly come: ReceiptShown | null;
 }
 
-interface ShownWhen {
-  readonly preparingRead: boolean;
-  readonly time: TimeShown;
-}
-
-export function endedShown(page: PageHeld, { preparingRead, time }: ShownWhen): EndedShown {
+export function endedShown(page: PageHeld, time: TimeShown): EndedShown {
   const { was } = placeIn(page, "session_ended");
   switch (was.kind) {
     case "unseen":
       return { line: ENDED_LINES[was.notStarted ?? "started"], said: null, come: null };
     case "visited":
       return { line: ENDED_LINE, said: null, come: null };
-    case "hosted": {
-      const come = preparingRead ? comeIn(was.receipt) : null;
+    case "hosted":
+      return hostedShown(was, time);
+  }
+}
+
+function hostedShown({ endedHere, receipt }: SessionWasAt<"hosted">, time: TimeShown): EndedShown {
+  const waiting = { line: endedHere ? "Ending the session." : ENDED_LINE, come: null };
+  const preparing = { stage: "preparing", says: "Preparing your receipt.", waits: true } as const;
+  const slow = { stage: "slow", says: endedHere ? SLOW_TO_END : SLOW_TO_COME, waits: true } as const;
+  switch (receipt.kind) {
+    case "preparing":
+    case "come_early":
+    case "awaited":
+      return { ...waiting, said: saidOf([preparing]) };
+    case "slow":
+      return { ...waiting, said: saidOf([preparing, slow]) };
+    case "come": {
+      const come = { stage: "come", says: receipt.receipt.out_of_credits ? RAN_OUT : HERE, waits: false } as const;
       return {
-        line: was.endedHere && come === null ? "Ending the session." : ENDED_LINE,
-        said: saidOf(was, come),
-        come: come === null ? null : receiptShown(come.receipt, time),
+        line: ENDED_LINE,
+        said: saidOf(wasSlow(receipt) ? [preparing, slow, come] : [preparing, come]),
+        come: receiptShown(receipt.receipt, time),
       };
     }
   }
 }
 
-const isSlow = ({ kind }: ReceiptPart): boolean => kind === "slow";
-
-function saidOf({ endedHere, receipt }: Hosted, come: ReceiptAt<"come"> | null): readonly ReceiptLineShown[] {
-  const wasSlow = isSlow(receipt) || come?.after === "slow";
-  const lines = [
-    { stage: "preparing", says: "Preparing your receipt.", waits: true } as const,
-    ...(wasSlow ? [{ stage: "slow", says: endedHere ? SLOW_TO_END : SLOW_TO_COME, waits: true } as const] : []),
-    ...(come === null
-      ? []
-      : [{ stage: "come", says: come.receipt.out_of_credits ? RAN_OUT : HERE, waits: false } as const]),
-  ];
-  return lines.map((line, at) => ({ ...line, over: at < lines.length - 1 }));
+function wasSlow({ after }: ReceiptAt<"come">): boolean {
+  switch (after) {
+    case "slow":
+      return true;
+    case "come_early":
+    case "awaited":
+      return false;
+  }
 }
+
+const saidOf = (lines: readonly Omit<ReceiptLineShown, "over">[]): readonly ReceiptLineShown[] =>
+  lines.map((line, at) => ({ ...line, over: at < lines.length - 1 }));
 
 const SLOW_TO_END = "This is taking longer than usual. Keep this page open until the session has ended.";
 

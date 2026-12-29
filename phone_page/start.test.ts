@@ -1,10 +1,9 @@
 import { describe, expect, test } from "vitest";
 import { accountShown, latestReceiptShown } from "./page/src/core/account";
-import type { Happening } from "./page/src/core/happening";
+import type { AccountRow, Happening, StartOpen } from "./page/src/core/happening";
 import type { PageHeld } from "./page/src/core/held";
 import { forgetting, keeping } from "./page/src/core/kept";
 import { menuShown } from "./page/src/core/menu";
-import type { AccountRow, StartOpen } from "./page/src/core/place";
 import { groupsShown, openShown, startShown } from "./page/src/core/start";
 import { pageAfter } from "./page/src/core/whole_page";
 import type { Group } from "./page/src/wire/front_desk_asks";
@@ -203,7 +202,7 @@ describe("Why a session couldn't start", () => {
     const refused = startAnswered(hostStarting().page, { kind: "not_a_member" });
     const after = pageAfter(refused.page, answered(seeAccount, samsAccount({ groups: [bookClub] }))).page;
 
-    expect(refused.effects).toEqual([asking(seeAccount), forgetting(HOSTS_KEY)]);
+    expect(refused.effects).toEqual([forgetting(HOSTS_KEY), asking(seeAccount)]);
     expect(startShown(after)).toMatchObject({
       group: { name: "Book club" },
       problem: expect.stringContaining("Member"),
@@ -309,7 +308,8 @@ describe("Signing out", () => {
 
   test("a page signed out on another phone during its session stays in it, and only its Account goes", () => {
     const credits = pageAfter(told(hostRecording().page, [{ kind: "hosts_credits", low: true }]).page, {
-      kind: "buy_credits_tapped",
+      kind: "menu_button_tapped",
+      opens: "credits",
     });
     const hosts = pageAfter(credits.page, answered(seeAccount, signedOut)).page;
 

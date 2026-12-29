@@ -1,8 +1,8 @@
 import { createRoot } from "react-dom/client";
 import type { Happening } from "./core/happening";
-import type { PageHeld } from "./core/held";
+import type { PageHeld, PageStep } from "./core/held";
 import { pageShown } from "./core/joining";
-import { type PageStep, pageAfter, pageOpened } from "./core/whole_page";
+import { pageAfter, pageOpened } from "./core/whole_page";
 import { SentencePlace } from "./parts/sentence";
 import { Session } from "./session/session";
 import { Invited } from "./start/invited";

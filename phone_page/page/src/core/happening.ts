@@ -1,7 +1,12 @@
 import type { AccountId, Group, Member, VoiceInGroup } from "../wire/front_desk_asks";
 import type { TurnId } from "../wire/session_messages";
 import type { Answered } from "./front_desk";
-import type { AccountRow, MenuRow, StartOpen } from "./place";
+
+export type StartOpen = "groups" | "new_group" | "members" | "languages" | "account";
+
+export type AccountRow = "credits" | "receipt" | "refund" | "voices" | "delete_account";
+
+export type MenuRow = "language" | "mic" | "invite" | "credits" | "end" | "member";
 
 export type Connection = "text" | "audio";
 
@@ -94,9 +99,10 @@ type ConversationDue = { readonly kind: "just_corrected_over"; readonly correcti
 
 export type MenuHappening =
   | { readonly kind: "menu_pulled"; readonly out: boolean }
+  | { readonly kind: "menu_tab_tapped" }
   | { readonly kind: "veil_tapped" }
-  | { readonly kind: "menu_row_tapped"; readonly row: Exclude<MenuRow, "mic"> }
-  | { readonly kind: "buy_credits_tapped" };
+  | { readonly kind: "menu_row_tapped"; readonly row: MenuRow }
+  | { readonly kind: "menu_button_tapped"; readonly opens: MenuRow };
 
 export type InvitationHappening = InvitationReported | InvitationHeard | InvitationDue;
 
@@ -115,7 +121,7 @@ export type EndingHappening = EndingReported | EndingDue;
 
 type EndingReported = { readonly kind: "end_confirmed" } | { readonly kind: "start_another_tapped" };
 
-type EndingDue = { readonly kind: "receipt_slow" };
+type EndingDue = { readonly kind: "preparing_read" } | { readonly kind: "receipt_slow" };
 
 export interface MembershipHappening {
   readonly kind: "become_member_tapped";

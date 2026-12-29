@@ -1,28 +1,27 @@
 import { namingShown, namingShut } from "./conversation";
-import type { MenuHappening, Reported } from "./happening";
+import type { MenuHappening, MenuRow, Reported } from "./happening";
 import { type PageHeld, pageIn } from "./held";
 import { nameOf } from "./languages";
-import { micWanted, whereSoundGoes } from "./mic";
-import { type MenuPart, type MenuRow, type Place, type PlaceOf, rowTapped, sessionOn } from "./place";
-import { type Handlers, mayComeLate, onlyHappensAt } from "./step";
+import { changes } from "./machine";
+import { whereSoundGoes } from "./mic";
+import { type MenuPart, type Place, type PlaceOf, sessionOn } from "./place";
+import { micWanted } from "./recorder";
+import { type Handlers, onlyHappensAt } from "./step";
 
-export const menuShut: MenuPart = { out: false, row: null };
+const menuNow = (place: PlaceOf<"in_session">, menu: Partial<MenuPart>) =>
+  changes(place, { menu: { ...place.menu, ...menu } }, []);
 
 export const menuHandlers: Handlers<MenuHappening> = {
-  menu_pulled: mayComeLate({
-    in_session: (place, { out }) => ({ to: { ...place, menu: { ...place.menu, out } }, effects: [] }),
-  }),
+  menu_pulled: onlyHappensAt({ in_session: (place, { out }) => menuNow(place, { out }) }),
+  menu_tab_tapped: onlyHappensAt({ in_session: (place) => menuNow(place, { out: !place.menu.out }) }),
   veil_tapped: onlyHappensAt({
-    in_session: (place) => ({
-      to: namingShown(place) === null ? { ...place, menu: { ...place.menu, out: false } } : namingShut(place),
-      effects: [],
-    }),
+    in_session: (place) => (namingShown(place) === null ? menuNow(place, { out: false }) : namingShut(place, [])),
   }),
   menu_row_tapped: onlyHappensAt({
-    in_session: (place, { row }) => ({ to: { ...place, menu: rowTapped(place.menu, row) }, effects: [] }),
+    in_session: (place, { row }) => menuNow(place, { row: place.menu.row === row ? null : row }),
   }),
-  buy_credits_tapped: onlyHappensAt({
-    in_session: (place) => ({ to: { ...place, menu: { out: true, row: "credits" } }, effects: [] }),
+  menu_button_tapped: onlyHappensAt({
+    in_session: (place, { opens }) => menuNow(place, { out: true, row: opens }),
   }),
 };
 
@@ -55,16 +54,20 @@ export function menuOf(place: Place): MenuShown | null {
     case "waiting":
       return null;
     case "reading":
-      return menuWith(inSession, whereSoundGoes(inSession.session.hosting));
+      return menuWith(inSession, { mic: opening("mic"), micAsks: whereSoundGoes(inSession.session.hosting) });
     case "ready":
     case "record_starting":
     case "off_but_wanted":
     case "recording":
-      return menuWith(inSession, null);
+      return menuWith(inSession, { mic: micSwitch, micAsks: null });
   }
 }
 
-function menuWith(place: PlaceOf<"in_session">, micAsks: string | null): MenuShown {
+interface MicRow extends Pick<MenuShown, "micAsks"> {
+  readonly mic: MenuRowShown;
+}
+
+function menuWith(place: PlaceOf<"in_session">, { mic, micAsks }: MicRow): MenuShown {
   const { here } = place;
   return {
     out: place.menu.out,
@@ -74,15 +77,15 @@ function menuWith(place: PlaceOf<"in_session">, micAsks: string | null): MenuSho
     micOn: micWanted(place.recorder),
     micAsks,
     rows: place.session.hosting
-      ? [opening("language"), micRow, opening("invite"), opening("credits"), opening("end")]
-      : [opening("language"), micRow, opening("invite"), opening("member")],
+      ? [opening("language"), mic, opening("invite"), opening("credits"), opening("end")]
+      : [opening("language"), mic, opening("invite"), opening("member")],
     open: place.menu.row,
   };
 }
 
-const micRow: MenuRowShown = { name: "mic", tapped: { kind: "mic_tapped" } };
+const micSwitch: MenuRowShown = { name: "mic", tapped: { kind: "mic_tapped" } };
 
-function opening(row: Exclude<MenuRow, "mic">): MenuRowShown {
+function opening(row: MenuRow): MenuRowShown {
   return { name: row, tapped: { kind: "menu_row_tapped", row } };
 }
 

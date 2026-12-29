@@ -1,7 +1,7 @@
+import type { Effect } from "../core/effect";
 import { ANSWERED_WITHIN_SECONDS, type AskEffect } from "../core/front_desk";
 import type { Hears } from "../core/happening";
 import { type KeepEffect, keptAfter } from "../core/kept";
-import type { Effect } from "../core/step";
 import type { PageOpening } from "../core/whole_page";
 import { asks, KEY_BYTES } from "../wire/front_desk_asks";
 import { clock } from "./clock";
@@ -99,7 +99,10 @@ function checkoutTab(): CheckoutTab {
     open: () => {
       tab = window.open("", "_blank");
     },
-    goTo: (address) => (tab ?? window).location.assign(address),
+    goTo: (address) => {
+      (tab ?? window).location.assign(address);
+      tab = null;
+    },
     close: () => {
       tab?.close();
       tab = null;

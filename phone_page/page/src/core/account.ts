@@ -1,53 +1,60 @@
 import type { AccountShown, Group, SignedOut, SignInMark, VoiceInGroup, Whose } from "../wire/front_desk_asks";
+import { buyingAsked, buyingFailed, buyingOffered, buyingRead, buyingSays } from "./buying";
 import { type AnswerTo, type AskEffect, type Asked, type AskName, asking } from "./front_desk";
 import type { AccountHappening } from "./happening";
 import { type PageHeld, pageIn } from "./held";
 import { keeping } from "./kept";
-import { standing } from "./machine";
+import { changes, type StepTo, standing, stays } from "./machine";
 import { type ReceiptShown, receiptShown, type TimeShown } from "./receipt";
-import { isAsking, type RowAsk, rowAsked, rowHosting, rowRead, rowSays, rowSettled, rowUnreached } from "./row_ask";
 import {
-  type Account,
-  accountIn,
-  type ChosenVoice,
-  type LeadsSignInTo,
-  type SignInAt,
-  signedInTo,
-  voiceChosen,
-} from "./sign_in";
-import { mayComeLateWhile, onlyHappensWhile, type SignInHandler, type SignInHandlers, type StepTo } from "./step";
+  isAsking,
+  type RowAsk,
+  rowAsked,
+  rowHosting,
+  rowRead,
+  rowSays,
+  rowSettled,
+  rowStill,
+  rowTurnedTo,
+  rowUnreached,
+} from "./row_ask";
+import { type Account, accountIn, type SignInAt, signedInTo, voiceChosen } from "./sign_in";
+import { mayComeLateWhile, onlyHappensWhile, type SignInHandler, type SignInHandlers, type SignInTapped } from "./step";
 
 export type SignInAnswers<Name extends AskName> = {
   readonly [Each in Name]: SignInHandler<readonly [answer: Exclude<AnswerTo<Each>, SignedOut> | null]>;
 };
 
 export const accountHandlers: SignInHandlers<AccountHappening> = {
-  buy_tapped: signedIn((account, { offer }) => ({
-    to: { ...account, buyNote: null },
-    effects: [{ kind: "begin_checkout" }, asking({ kind: "buy", sign_in: account.sign_in, offer })],
-  })),
+  buy_tapped: signedIn((account, { offer }) => {
+    const { buying, sign_in } = account;
+    switch (buying.kind) {
+      case "idle":
+      case "failed":
+        return changes(account, { buying: buyingAsked(buying, asking({ kind: "buy", sign_in, offer })) }, []);
+      case "asking":
+        return stays(account, []);
+    }
+  }),
   refund_tapped: signedIn((account) => {
-    const refund = rowAsked(account.refund);
-    return refund === null
-      ? { to: account, effects: [] }
-      : { to: { ...account, refund }, effects: [asking({ kind: "refund", sign_in: account.sign_in })] };
+    const refund = rowAsked(account.refund, asking({ kind: "refund", sign_in: account.sign_in }));
+    return refund === null ? stays(account, []) : changes(account, { refund }, []);
   }),
   delete_account_tapped: signedIn((account) => {
-    const deletion = rowAsked(account.deletion);
-    return deletion === null
-      ? { to: account, effects: [] }
-      : { to: { ...account, deletion }, effects: [asking({ kind: "delete_account", sign_in: account.sign_in })] };
+    const deletion = rowAsked(account.deletion, asking({ kind: "delete_account", sign_in: account.sign_in }));
+    return deletion === null ? stays(account, []) : changes(account, { deletion }, []);
   }),
   voice_tapped: signedIn((account, { voice }) => {
     const { chosenVoice } = account;
     if (chosenVoice === null) {
-      return { to: voiceChosen(account, voice), effects: [] };
+      return voiceChosen(account, voice);
     }
-    if (isAsking(chosenVoice.ask)) {
-      return { to: account, effects: [] };
+    if (isAsking(chosenVoice)) {
+      return stays(account, []);
     }
-    const again = isSameVoice(chosenVoice.voice, voice);
-    return { to: again ? { ...account, chosenVoice: null } : voiceChosen(account, voice), effects: [] };
+    return isSameVoice(chosenVoice.row.of, voice)
+      ? changes(account, { chosenVoice: null }, [])
+      : voiceChosen(account, voice);
   }),
   whose_voice_tapped: askingOfVoice((voice, { sign_in }) => ({
     kind: "say_whose_voice",
@@ -62,64 +69,56 @@ export const accountHandlers: SignInHandlers<AccountHappening> = {
     group: voice.group,
     voice: voice.id,
   })),
-  group_chosen: signedIn((account, { group }) => ({ to: { ...account, group }, effects: [] })),
+  group_chosen: signedIn((account, { group }) => changes(account, { group }, [])),
   group_named: signedIn((account, { name }) => {
-    const newGroup = rowAsked(account.newGroup);
-    return name.trim() === "" || newGroup === null
-      ? { to: account, effects: [] }
-      : {
-          to: { ...account, newGroup },
-          effects: [asking({ kind: "make_group", sign_in: account.sign_in, name })],
-        };
+    const ask = asking({ kind: "make_group", sign_in: account.sign_in, name });
+    const newGroup = name.trim() === "" ? null : rowAsked(account.newGroup, ask);
+    return newGroup === null ? stays(account, []) : changes(account, { newGroup }, []);
   }),
 };
 
 export const accountAnswers: SignInAnswers<
   "buy" | "refund" | "delete_account" | "remove_member" | "say_whose_voice" | "delete_voice" | "make_group"
 > = {
-  buy: signedIn((account, answer) =>
-    answer === null
-      ? { to: { ...account, buyNote: "Buying couldn't start. Try again." }, effects: [{ kind: "close_checkout" }] }
-      : { to: account, effects: [{ kind: "open_checkout", address: answer.address }] },
-  ),
+  buy: signedIn((account, answer) => {
+    const buying = standing(account.buying, "asking");
+    const now = answer === null ? buyingFailed(buying) : buyingOffered(buying, answer.address);
+    return changes(account, { buying: now }, []);
+  }),
   refund: signedIn((account, answer) => {
     const { refund } = account;
     switch (answer?.kind) {
       case undefined:
-        return {
-          to: { ...account, refund: rowUnreached(refund) },
-          effects: [askingAccount(account.sign_in)],
-        };
+        return changes(account, { refund: rowUnreached(refund) }, [askingAccount(account.sign_in)]);
       case "end_session_first":
-        return { to: { ...account, refund: rowHosting(standing(refund, "asking")) }, effects: [] };
+        return changes(account, { refund: rowHosting(standing(refund, "asking")) }, []);
       case "account_shown":
-        return accountTold({ ...account, refund: rowSettled(refund) }, answer);
+        return accountTold(account, answer, { refund: rowSettled(refund) });
     }
   }),
   delete_account: signedIn((account, answer) => {
     const { deletion } = account;
     return answer === null
-      ? { to: { ...account, deletion: rowUnreached(deletion) }, effects: [askingAccount(account.sign_in)] }
-      : { to: { ...account, deletion: rowHosting(standing(deletion, "asking")) }, effects: [] };
+      ? changes(account, { deletion: rowUnreached(deletion) }, [askingAccount(account.sign_in)])
+      : changes(account, { deletion: rowHosting(standing(deletion, "asking")) }, []);
   }),
   say_whose_voice: voiceAnswered(),
   delete_voice: voiceAnswered(),
   remove_member: signedIn((account, answer) =>
-    answer === null ? { to: account, effects: [askingAccount(account.sign_in)] } : accountTold(account, answer),
+    answer === null ? stays(account, [askingAccount(account.sign_in)]) : accountTold(account, answer, {}),
   ),
   make_group: signedIn((account, answer) =>
     answer === null
-      ? { to: { ...account, newGroup: rowUnreached(account.newGroup) }, effects: [] }
-      : {
-          to: { ...account, group: answer.group, newGroup: rowSettled(account.newGroup) },
-          effects: [askingAccount(account.sign_in)],
-        },
+      ? changes(account, { newGroup: rowUnreached(account.newGroup) }, [])
+      : changes(account, { group: answer.group, newGroup: rowSettled(account.newGroup) }, [
+          askingAccount(account.sign_in),
+        ]),
   ),
 };
 
 function signedIn<Told extends readonly unknown[]>(
   then: (account: SignInAt<"signed_in">, ...told: Told) => StepTo<SignInAt<"signed_in">>,
-): SignInHandler<Told> {
+): SignInTapped<Told> {
   return onlyHappensWhile({ signed_in: then });
 }
 
@@ -130,22 +129,21 @@ function askingOfVoice(
     if (account.chosenVoice === null) {
       throw new Error("The person asked something of a voice with none chosen");
     }
-    const { voice } = account.chosenVoice;
-    const ask = rowAsked(account.chosenVoice.ask);
-    return ask === null
-      ? { to: account, effects: [] }
-      : { to: { ...account, chosenVoice: { voice, ask } }, effects: [asking(asks(voice, account))] };
+    const chosenVoice = rowAsked(account.chosenVoice, asking(asks(account.chosenVoice.row.of, account)));
+    return chosenVoice === null ? stays(account, []) : changes(account, { chosenVoice }, []);
   });
 }
 
 function voiceAnswered() {
   return signedIn((account, answer: AccountShown | null) => {
     const { chosenVoice } = account;
-    const now = (moves: (ask: RowAsk) => RowAsk) =>
-      chosenVoice === null ? null : { ...chosenVoice, ask: moves(chosenVoice.ask) };
-    return answer === null
-      ? { to: { ...account, chosenVoice: now(rowUnreached) }, effects: [askingAccount(account.sign_in)] }
-      : accountTold({ ...account, chosenVoice: now(rowSettled) }, answer);
+    if (answer !== null) {
+      const chosen = stillAmong(chosenVoice, answer.voices);
+      return accountTold(account, answer, { chosenVoice: chosen && rowTurnedTo(chosen.was, chosen.voice) });
+    }
+    return changes(account, { chosenVoice: chosenVoice && rowUnreached(chosenVoice) }, [
+      askingAccount(account.sign_in),
+    ]);
   });
 }
 
@@ -153,41 +151,69 @@ function isSameVoice(one: VoiceInGroup, other: VoiceInGroup): boolean {
   return one.group === other.group && one.id === other.id;
 }
 
-function stillChosen(chosen: ChosenVoice | null, voices: readonly VoiceInGroup[]): ChosenVoice | null {
-  const voice = chosen === null ? undefined : voices.find((one) => isSameVoice(one, chosen.voice));
-  if (chosen === null || voice === undefined) {
-    return null;
-  }
-  return { voice, ask: voice.whose === chosen.voice.whose ? chosen.ask : rowSettled(chosen.ask) };
+interface StillAmong {
+  readonly was: RowAsk<VoiceInGroup>;
+  readonly voice: VoiceInGroup;
 }
 
-export function accountTold(signIn: LeadsSignInTo<"signed_in">, answer: AccountShown): StepTo<SignInAt<"signed_in">> {
+function stillAmong(was: Account["chosenVoice"], voices: readonly VoiceInGroup[]): StillAmong | null {
+  const voice = was === null ? undefined : voices.find((one) => isSameVoice(one, was.row.of));
+  return was === null || voice === undefined ? null : { was, voice };
+}
+
+function stillChosen(chosen: Account["chosenVoice"], voices: readonly VoiceInGroup[]) {
+  const still = stillAmong(chosen, voices);
+  if (still === null) {
+    return null;
+  }
+  const { was, voice } = still;
+  return voice.whose === was.row.of.whose ? rowStill(was, voice) : rowTurnedTo(was, voice);
+}
+
+const groupIn = ({ groups }: AccountShown, was: Group | null) =>
+  groups.find(({ id }) => id === was?.id) ?? groups[0] ?? null;
+
+export function accountFirstTold(
+  signIn: SignInAt<"checking" | "signing_in">,
+  answer: AccountShown,
+): StepTo<SignInAt<"signed_in">> {
   const { kind, ...told } = answer;
-  const before = accountIn(signIn);
-  return {
-    to: signedInTo(signIn, {
+  return signedInTo(signIn, { ...told, group: groupIn(answer, signIn.group) }, [keeping({ signIn: told.sign_in })]);
+}
+
+type Moves = Pick<Parameters<typeof changes<SignInAt<"signed_in">>>[1], "refund" | "chosenVoice">;
+
+export function accountTold(
+  account: SignInAt<"signed_in">,
+  answer: AccountShown,
+  moves: Moves,
+): StepTo<SignInAt<"signed_in">> {
+  const { kind, ...told } = answer;
+  const { buying, newGroup, chosenVoice } = account;
+  return changes(
+    account,
+    {
       ...told,
-      group: told.groups.find(({ id }) => id === signIn.group?.id) ?? told.groups[0] ?? null,
-      chosenVoice: stillChosen(before?.chosenVoice ?? null, told.voices),
-      buyNote: null,
-    }),
-    effects: [keeping({ signIn: told.sign_in })],
-  };
+      group: groupIn(answer, account.group),
+      chosenVoice: stillChosen(chosenVoice, told.voices),
+      buying: buyingRead(buying),
+      newGroup: rowRead(newGroup),
+      ...moves,
+    },
+    [keeping({ signIn: told.sign_in })],
+  );
 }
 
 export const askedAgain: SignInHandler<readonly []> = mayComeLateWhile({
   signed_in: (account) => {
     const { refund, deletion, chosenVoice, newGroup } = account;
-    return {
-      to: {
-        ...account,
-        refund: rowRead(refund),
-        deletion: rowRead(deletion),
-        chosenVoice: chosenVoice === null ? null : { ...chosenVoice, ask: rowRead(chosenVoice.ask) },
-        newGroup: rowRead(newGroup),
-      },
-      effects: [askingAccount(account.sign_in)],
+    const read = {
+      refund: rowRead(refund),
+      deletion: rowRead(deletion),
+      chosenVoice: chosenVoice === null ? null : rowRead(chosenVoice),
+      newGroup: rowRead(newGroup),
     };
+    return changes(account, read, [askingAccount(account.sign_in)]);
   },
 });
 
@@ -243,8 +269,8 @@ const CLAIMING: Readonly<Record<Whose, { readonly line: string; readonly claim: 
   someones: { line: "Someone else said this is their voice.", claim: null },
 };
 
-function chosenShown({ voice, ask }: ChosenVoice): ChosenVoiceShown {
-  return { ...CLAIMING[voice.whose], note: rowSays(ask, "One moment."), ready: !isAsking(ask) };
+function chosenShown(ask: RowAsk<VoiceInGroup>): ChosenVoiceShown {
+  return { ...CLAIMING[ask.row.of.whose], note: rowSays(ask, "One moment."), ready: !isAsking(ask) };
 }
 
 function voicesShown({ groups, voices, chosenVoice }: Account): readonly GroupsVoicesShown[] {
@@ -255,7 +281,7 @@ function voicesShown({ groups, voices, chosenVoice }: Account): readonly GroupsV
         .filter((voice) => voice.group === group.id)
         .map((voice) => ({
           voice,
-          chosen: chosenVoice !== null && isSameVoice(chosenVoice.voice, voice) ? chosenShown(chosenVoice) : null,
+          chosen: chosenVoice !== null && isSameVoice(chosenVoice.row.of, voice) ? chosenShown(chosenVoice) : null,
         })),
     }))
     .filter((shown) => shown.voices.length > 0);
@@ -271,12 +297,12 @@ export function accountShown(page: PageHeld): AccountPanelShown | null {
   if (account === null) {
     return null;
   }
-  const { credits, buy_offers: buys, buyNote, buy_terms, refundable, refund, deletion } = account;
+  const { credits, buy_offers: buys, buying, buy_terms, refundable, refund, deletion } = account;
   return {
     credits,
     buys,
     buyLine: buys.length === 0 ? "Buying Credits isn't open to your Account yet." : `Buy Credits. ${buy_terms}`,
-    buyNote,
+    buyNote: buyingSays(buying),
     refund: {
       line:
         refundable === null

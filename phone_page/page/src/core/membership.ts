@@ -1,7 +1,7 @@
 import { type AnswerTo, asking, UNREACHED } from "./front_desk";
 import type { MembershipHappening } from "./happening";
 import { type PageHeld, pageIn, placeIn } from "./held";
-import { standing } from "./machine";
+import { changes, type StepTo, standing, stays } from "./machine";
 import {
   type Membership,
   type MembershipAt,
@@ -15,16 +15,11 @@ import { type Handlers, mayComeLate, onlyHappensAt, type PlaceAnswers } from "./
 
 export const membershipHandlers: Handlers<MembershipHappening> = {
   become_member_tapped: onlyHappensAt({
-    in_session: (place, _, signIn) => ({
-      to: { ...place, membership: membershipAsked(standing(place.membership, "offered", "refused")) },
-      effects: [
-        asking({
-          kind: "become_a_member",
-          sign_in: standing(signIn, "signed_in").sign_in,
-          guest_key: place.session.guest_key,
-        }),
-      ],
-    }),
+    in_session: (place, _, signIn) => {
+      const { sign_in } = standing(signIn, "signed_in");
+      const ask = asking({ kind: "become_a_member", sign_in, guest_key: place.session.guest_key });
+      return changes(place, { membership: membershipAsked(standing(place.membership, "offered", "refused"), ask) }, []);
+    },
   }),
 };
 
@@ -34,12 +29,12 @@ export const membershipAnswers: PlaceAnswers<"become_a_member"> = {
       const { membership } = place;
       switch (membership?.kind) {
         case "asking":
-          return { to: { ...place, membership: afterAsked(membership, answer) }, effects: [] };
+          return changes(place, { membership: afterAsked(membership, answer) }, []);
         case "offered":
         case "refused":
         case "member":
         case undefined:
-          return { to: place, effects: [] };
+          return stays(place, []);
       }
     },
   }),
@@ -48,7 +43,7 @@ export const membershipAnswers: PlaceAnswers<"become_a_member"> = {
 function afterAsked(
   asked: MembershipAt<"asking">,
   answer: AnswerTo<"become_a_member"> | null,
-): MembershipAt<"refused" | "member" | "offered"> {
+): StepTo<MembershipAt<"refused" | "member" | "offered">> {
   switch (answer?.kind) {
     case undefined:
       return membershipRefused(asked, UNREACHED);

@@ -143,15 +143,17 @@ describe("Joining with the mic or without", () => {
     for (const { page } of [guest, host]) {
       const reads = told(page, [caughtUp, bubbleOf({ id: 1, caption: "좋은" })]).page;
       const out = pageAfter(reads, { kind: "menu_pulled", out: true }).page;
-      const asked = pageAfter(out, { kind: "mic_tapped" });
+      const tapsMic = { kind: "menu_row_tapped", row: "mic" } as const;
+      const asked = pageAfter(out, tapsMic);
       const agreed = pageAfter(asked.page, { kind: "turn_on_mic_tapped" });
 
       expect(startUpShown(page, 0)).toBeNull();
       expect(feedOf(conversationOn(reads))).toEqual(["좋은"]);
+      expect(menuShown(reads)?.rows).toContainEqual({ name: "mic", tapped: tapsMic });
       expect([wrongOn(reads), menuShown(reads)?.micOn]).toEqual([[], false]);
       expect(asked.effects).toEqual([]);
       expect(menuShown(asked.page)).toMatchObject({ out: true, open: "mic", micOn: false, micAsks: something });
-      expect(menuShown(pageAfter(asked.page, { kind: "mic_tapped" }).page)?.open).toBeNull();
+      expect(menuShown(pageAfter(asked.page, tapsMic).page)?.open).toBeNull();
       expect(agreed.effects).toEqual([askingForTheMic]);
       expect(menuShown(agreed.page)).toMatchObject({ out: true, open: null, micOn: true, micAsks: null });
     }
@@ -206,10 +208,10 @@ describe("Losing the connection", () => {
     ]).page;
 
     expect(away.effects).toEqual([
-      { kind: "let_go", connection: "text" },
-      { kind: "let_go", connection: "audio" },
       asking(followAsGuest, 2),
       expect.objectContaining({ kind: "later" }),
+      { kind: "let_go", connection: "audio" },
+      { kind: "let_go", connection: "text" },
     ]);
     expect(notYet.effects).toEqual([asking(followAsGuest, 2)]);
     for (const { page } of [away, notYet, sentIn, again]) {

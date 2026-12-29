@@ -1,7 +1,7 @@
 import type { MicHappening } from "./happening";
-import { chosen, speaking } from "./languages";
-import { standing } from "./machine";
-import { hasJoined, type PlaceOf, rowTapped } from "./place";
+import { chosen } from "./languages";
+import { changes, type StepTo, standing, stays } from "./machine";
+import { hasJoined, type PlaceOf, speaking } from "./place";
 import {
   type RecorderPart,
   recorderAsked,
@@ -10,20 +10,7 @@ import {
   recorderStarted,
   recorderSwitchedOff,
 } from "./recorder";
-import { connectionAddress, type Handlers, onlyHappensAt, type StepTo } from "./step";
-
-export function micWanted({ kind }: RecorderPart): boolean {
-  switch (kind) {
-    case "record_starting":
-    case "recording":
-      return true;
-    case "waiting":
-    case "reading":
-    case "ready":
-    case "off_but_wanted":
-      return false;
-  }
-}
+import { type Handlers, onlyHappensAt } from "./step";
 
 export function whereSoundGoes(hosting: boolean): string {
   const everyone =
@@ -32,35 +19,26 @@ export function whereSoundGoes(hosting: boolean): string {
   return hosting ? `${everyone} Tell anyone here without a phone.` : everyone;
 }
 
+const recorderNow = (place: PlaceOf<"in_session">, recorder: StepTo<RecorderPart>) => changes(place, { recorder }, []);
+
 export const micHandlers: Handlers<MicHappening> = {
   recorder_started: onlyHappensAt({
-    in_session: (place, { rate, at }) => ({
-      to: { ...place, recorder: recorderStarted(standing(place.recorder, "record_starting")) },
-      effects: [
-        {
-          kind: "tell_session",
-          connection: "audio",
-          message: { kind: "tapped_to_record", audio_key: place.audioKey, rate, at },
-        },
-      ],
-    }),
+    in_session: (place, { rate, at }) => {
+      const told = { audio_key: place.audioKey, rate, at };
+      return recorderNow(place, recorderStarted(standing(place.recorder, "record_starting"), told));
+    },
   }),
   recorder_failed: onlyHappensAt({
-    in_session: (place, { why }) => ({
-      to: { ...place, recorder: recorderFailed(standing(place.recorder, "record_starting"), why) },
-      effects: [],
-    }),
+    in_session: (place, { why }) =>
+      recorderNow(place, recorderFailed(standing(place.recorder, "record_starting"), why)),
   }),
   recorder_stopped: onlyHappensAt({
-    in_session: (place) => ({
-      to: { ...place, recorder: recorderFailed(standing(place.recorder, "recording"), "stopped") },
-      effects: [{ kind: "let_go", connection: "audio" }],
-    }),
+    in_session: (place) => recorderNow(place, recorderFailed(standing(place.recorder, "recording"), "stopped")),
   }),
   mic_heard: onlyHappensAt({
     in_session: (place, { samples }) => {
       standing(place.recorder, "recording");
-      return { to: place, effects: [{ kind: "send_audio", connection: "audio", frame: audioFrame(samples) }] };
+      return stays(place, [{ kind: "send_audio", connection: "audio", frame: audioFrame(samples) }]);
     },
   }),
   mic_tapped: onlyHappensAt({
@@ -68,25 +46,23 @@ export const micHandlers: Handlers<MicHappening> = {
       const { recorder } = place;
       switch (recorder.kind) {
         case "waiting":
-          throw new Error("The person tapped Mic before joining");
         case "reading":
-          return { to: { ...place, menu: rowTapped(place.menu, "mic") }, effects: [] };
+          throw new Error("The person switched a mic that they haven't turned on");
         case "ready":
         case "off_but_wanted":
-          return recordingFrom(place, recorder);
+          return recorderNow(place, recorderAsked(recorder, place.address));
         case "record_starting":
-          return { to: place, effects: [] };
+          return stays(place, []);
         case "recording":
-          return {
-            to: { ...place, recorder: recorderSwitchedOff(recorder) },
-            effects: [{ kind: "let_go", connection: "audio" }],
-          };
+          return recorderNow(place, recorderSwitchedOff(recorder));
       }
     },
   }),
   turn_on_mic_tapped: onlyHappensAt({
-    in_session: (place) =>
-      recordingFrom({ ...place, menu: { ...place.menu, row: null } }, standing(place.recorder, "reading")),
+    in_session: (place) => {
+      const recorder = recorderAsked(standing(place.recorder, "reading"), place.address);
+      return changes(place, { recorder, menu: { ...place.menu, row: null } }, []);
+    },
   }),
 };
 
@@ -95,44 +71,10 @@ export function joined(
   { mic }: { readonly mic: boolean },
 ): StepTo<PlaceOf<"in_session">> {
   const waiting = standing(place.recorder, "waiting");
+  const recorder = mic ? recorderAsked(waiting, place.address) : recorderExplained(waiting);
   const telling = hasJoined(place) ? [] : [speaking(chosen(place.speaks))];
-  const step = mic
-    ? recordingFrom(place, waiting)
-    : { to: { ...place, recorder: recorderExplained(waiting) }, effects: [] };
-  return { to: step.to, effects: [...telling, ...step.effects] };
+  return changes(place, { invited: null, recorder }, telling);
 }
-
-export function recorderOnceLost(recorder: RecorderPart): RecorderPart {
-  switch (recorder.kind) {
-    case "record_starting":
-    case "recording":
-      return recorderFailed(recorder, "stopped");
-    case "waiting":
-    case "reading":
-    case "ready":
-    case "off_but_wanted":
-      return recorder;
-  }
-}
-
-function recordingFrom(
-  place: PlaceOf<"in_session">,
-  recorder: Parameters<typeof recorderAsked>[0],
-): StepTo<PlaceOf<"in_session">> {
-  return {
-    to: { ...place, recorder: recorderAsked(recorder) },
-    effects: [
-      {
-        kind: "record",
-        connection: "audio",
-        mic: rawMic,
-        address: connectionAddress("audio", place.address),
-      },
-    ],
-  };
-}
-
-const rawMic: MediaTrackConstraints = { echoCancellation: false, noiseSuppression: false, autoGainControl: false };
 
 const FULL_SCALE = 32_768;
 
