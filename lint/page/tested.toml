@@ -2663,6 +2663,54 @@ export interface Naming {
   readonly planted: Pick<PlantedSaidShown, "says">;
 '''
 
+[[refused]]
+name = "a machine begun from nothing"
+in = "core"
+says = "machines.begun"
+body = '''
+import { changes, movesOrBegins } from "./machine";
+import type { PlaceOf } from "./place";
+import { type RecorderPart, recorderOnceLost, recorderWaiting } from "./recorder";
+export const planted = (place: PlaceOf<"in_session">) =>
+  changes(place, { recorder: movesOrBegins<RecorderPart>(null, recorderOnceLost, recorderWaiting) }, []);
+'''
+
+[[refused]]
+name = "something kept on the phone past core/"
+in = "world"
+says = "world.keeps"
+body = '''
+export const planted = (): boolean => localStorage.getItem("shared") !== null;
+'''
+
+[[refused]]
+name = "rows gone through"
+in = "session"
+ends = ".tsx"
+says = "views.works-out"
+body = '''
+import type { MenuShown } from "../core/menu";
+export function PlantedGoes({ shown }: { readonly shown: MenuShown }) {
+  let hosts = false;
+  for (const { danger } of shown.rows) {
+    hosts ||= danger;
+  }
+  return <p>{hosts ? "Host" : "Guest"}</p>;
+}
+'''
+
+[[refused]]
+name = "a kind handed to a helper to ask after"
+in = "core"
+says = "kinds.rest"
+body = '''
+import type { RecorderPart } from "./recorder";
+type Kind = RecorderPart["kind"];
+const isAt = ({ kind, at }: { readonly kind: Kind; readonly at: Kind }) => kind === at;
+const isKind = (kind: Kind, at: Kind) => kind === at;
+export const plantedAt = ({ kind }: RecorderPart): boolean => isKind(kind, "recording") || isAt({ kind, at: "recording" });
+'''
+
 [[let_be]]
 name = "a change within one kind"
 in = "core"

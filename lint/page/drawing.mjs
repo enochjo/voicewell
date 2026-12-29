@@ -1,9 +1,11 @@
-import { SyntaxKind } from "typescript/unstable/ast";
+import { NodeFlags, SyntaxKind } from "typescript/unstable/ast";
 import {
+  isArrayBindingPattern,
   isBinaryExpression,
   isCallExpression,
   isConditionalExpression,
   isElementAccessExpression,
+  isForOfStatement,
   isIdentifier,
   isIfStatement,
   isJsxAttribute,
@@ -11,6 +13,7 @@ import {
   isPrefixUnaryExpression,
   isPropertyAccessExpression,
   isVariableDeclaration,
+  isVariableDeclarationList,
 } from "typescript/unstable/ast/is";
 import { TypeFlags } from "typescript/unstable/sync";
 import { around, bare, isEqualTo, isFunction, isInAType, isMember, memberOf, namesOf, wordsIn } from "./reading.mjs";
@@ -101,12 +104,37 @@ const isAListOfCores = (node, page) => {
   return type !== undefined && heldIn(type, page).some((each) => isCores(each, page));
 };
 
+const isMadeOfCores = (node, page) => {
+  const value = bare(node);
+  if (isAListOfCores(value, page)) {
+    return true;
+  }
+  return isCallExpression(value) && isMember(bare(value.expression))
+    ? isMadeOfCores(bare(value.expression).expression, page)
+    : isMember(value) && isMadeOfCores(value.expression, page);
+};
+
 const isNought = (node) => node.kind === SyntaxKind.NumericLiteral && node.text === "0";
 
 const isAskedIfEmpty = ({ parent }) =>
   isBinaryExpression(parent) && isEqualTo(parent) && [parent.left, parent.right].some((each) => isNought(bare(each)));
 
+const isTakenByPlace = (node, page) =>
+  isArrayBindingPattern(node) &&
+  page.partsOf(page.typeOf(node)).some((part) => /Array$/.test(part.getSymbol()?.name ?? "")) &&
+  heldIn(page.typeOf(node), page).some((each) => isCores(each, page));
+
+const isGoneThrough = (node, page) =>
+  (isForOfStatement(node) && isMadeOfCores(node.expression, page)) ||
+  (page.path !== "page.tsx" &&
+    isVariableDeclarationList(node) &&
+    (node.flags & NodeFlags.Const) === 0 &&
+    isWhileDrawing(node, page));
+
 function searches(node, page) {
+  if (isTakenByPlace(node, page) || isGoneThrough(node, page)) {
+    return true;
+  }
   if (isObjectBindingPattern(node)) {
     return node.elements.some((each) => /^(?:length|size)$/.test(page.text(each.propertyName ?? each.name)))
       ? heldIn(page.typeOf(node), page).some((each) => isCores(each, page))
@@ -115,7 +143,7 @@ function searches(node, page) {
   if (isElementAccessExpression(node)) {
     return isAListOfCores(node.expression, page);
   }
-  if (!(isPropertyAccessExpression(node) && isAListOfCores(node.expression, page))) {
+  if (!(isPropertyAccessExpression(node) && isMadeOfCores(node.expression, page))) {
     return false;
   }
   const { text } = node.name;

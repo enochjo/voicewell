@@ -6,10 +6,12 @@ import {
   isElementAccessExpression,
   isIdentifier,
   isNewExpression,
+  isParameterDeclaration,
   isTypeOfExpression,
   isVariableDeclaration,
 } from "typescript/unstable/ast/is";
 import { TypeFlags } from "typescript/unstable/sync";
+import { mayBe } from "./flows.mjs";
 import {
   around,
   bare,
@@ -63,7 +65,17 @@ function leftOver(node, page) {
   return wordsIn(page.typeOf(asked), page).filter((each) => each !== word).length;
 }
 
-const isTheRest = (node, page) => isBinaryExpression(node) && isEqualTo(node) && leftOver(node, page) > 1;
+const isAWordHandedIn = (node, page) => {
+  const declared = isIdentifier(bare(node)) ? page.declarationOf(bare(node)) : undefined;
+  return declared !== undefined && isParameterDeclaration(declared) && mayBe(node, page).some(isWords);
+};
+
+const isAskedByAHelper = (node, page) =>
+  [node.left, node.right].every((each) => wordsIn(page.typeOf(each), page).length > 2) &&
+  [node.left, node.right].some((each) => isAWordHandedIn(each, page));
+
+const isTheRest = (node, page) =>
+  isBinaryExpression(node) && isEqualTo(node) && (leftOver(node, page) > 1 || isAskedByAHelper(node, page));
 
 function isWrittenOut(holder, page) {
   if (isArrayLiteralExpression(holder) || isNewExpression(holder)) {

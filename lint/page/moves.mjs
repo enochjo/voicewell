@@ -17,7 +17,7 @@ import {
   isVariableStatement,
 } from "typescript/unstable/ast/is";
 import { TypeFlags } from "typescript/unstable/sync";
-import { around, bare, isInAType, nameCalled } from "./reading.mjs";
+import { around, bare, isInAType, isMember, nameCalled } from "./reading.mjs";
 
 const EITHER = new Set([SyntaxKind.QuestionQuestionToken, SyntaxKind.BarBarToken, SyntaxKind.AmpersandAmpersandToken]);
 const MAKES_MACHINES = new Set(["core/machine.ts", "core/step.ts", "core/held.ts"]);
@@ -204,7 +204,18 @@ function hidesAFlag(node, page) {
     .some((flags) => flags.length > 1 && flags.some((each) => !Object.hasOwn(FLAGS_APART, each)));
 }
 
+const isBegunFromNothing = (node, page) =>
+  isCallExpression(node) &&
+  nameCalled(node) === "movesOrBegins" &&
+  page.sourceOf(bare(node.expression)) === "core/machine.ts" &&
+  !isMember(bare(node.arguments[0] ?? node));
+
 export const moves = [
+  {
+    id: "machines.begun",
+    says: "A machine that stands is never begun again, and this doesn't say whether it does. Hand movesOrBegins() the very field it stands in, as from.member",
+    finds: (node, page) => page.isIn("core/") && isBegunFromNothing(node, page),
+  },
   {
     id: "machines.flags",
     says: "A state here has two yes-or-no fields or more, counting those of the records it holds, and some of the ways they stand never happen together. Make the new one a kind of the machine it belongs to, or a machine of its own. If it may go with any of the others, name it in FLAGS_APART of lint/page/moves.mjs, with why",

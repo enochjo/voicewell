@@ -10,8 +10,9 @@ import {
   isTemplateExpression,
   isVariableDeclaration,
 } from "typescript/unstable/ast/is";
+import { TypeFlags } from "typescript/unstable/sync";
 import { fieldsWritten, givenTo, mayBe, noteHanded } from "./flows.mjs";
-import { bare, isAtTheTop, isMember, isWords, nameCalled } from "./reading.mjs";
+import { bare, functionCalled, isAtTheTop, isMember, isWords, nameCalled } from "./reading.mjs";
 import { rootOf } from "./state.mjs";
 
 const SUMS = new Set([
@@ -40,14 +41,13 @@ const isSummed = (node, page) =>
 const saysItself = (type, page) =>
   page.partsOf(type).some((part) => part.isStringLiteralType() || part.isNumberLiteralType());
 
-const isLookedUp = (node, page) => isMember(node) && isKeptAtTheTop(node, page) && saysItself(page.typeOf(node), page);
+const answersOrIs = (node, page) => [page.typeOf(node), ...page.answersOf(page.typeOf(node))];
 
-const isMadeOfText = (node, page) =>
-  isCallExpression(node) &&
-  page.isGlobal(rootOf(bare(node.expression))) === true &&
-  [...(isMember(bare(node.expression)) ? [bare(node.expression).expression] : []), ...node.arguments].some((each) =>
-    mayBe(each, page).some(isWrittenText),
-  );
+const isLookedUp = (node, page) =>
+  isMember(node) && isKeptAtTheTop(node, page) && answersOrIs(node, page).some((type) => saysItself(type, page));
+
+const isAWord = (node, page) =>
+  page.partsOf(page.typeOf(node)).some(({ flags }) => (flags & TypeFlags.StringLike) !== 0);
 
 const heldIn = (node) => {
   if (isArrayLiteralExpression(node)) {
@@ -55,6 +55,17 @@ const heldIn = (node) => {
   }
   return isNewExpression(node) ? [...(node.arguments ?? [])] : [];
 };
+
+function madeFrom(node, page) {
+  if (!isCallExpression(node) || functionCalled(node, page) !== null) {
+    return [];
+  }
+  const callee = bare(node.expression);
+  return [...(isMember(callee) ? [callee.expression] : []), ...node.arguments];
+}
+
+const isLookedUpBy = (node, page) =>
+  isCallExpression(node) && isMember(bare(node.expression)) && isLookedUp(bare(node.expression), page);
 
 function isFixed(node, page, seen) {
   return mayBe(node, page).some((value) => {
@@ -66,8 +77,10 @@ function isFixed(node, page, seen) {
       isWrittenText(value) ||
       isWrittenNumber(value) ||
       isLookedUp(value, page) ||
-      isMadeOfText(value, page) ||
-      heldIn(value).some((each) => isFixed(each, page, seen))
+      isLookedUpBy(value, page) ||
+      [...heldIn(value), ...(isAWord(value, page) ? madeFrom(value, page) : [])].some((each) =>
+        isFixed(each, page, seen),
+      )
     );
   });
 }
@@ -94,7 +107,7 @@ export const stages = [
     id: "machines.no-table",
     says: "This change moves a field on to a word, a number or a text written here, so the field is a state with no table to say which moves there are. Make it a machine of its own in core/, as core/copying.ts is, whose moves carry their effects. A fact comes in with what happened",
     notes: (node, page) => {
-      if (page.isIn("core/") && node.kind === SyntaxKind.CallExpression) {
+      if (node.kind === SyntaxKind.CallExpression) {
         noteHanded(node, page);
       }
     },

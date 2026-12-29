@@ -31,6 +31,7 @@ import {
   memberOf,
   ofItsOwn,
   within,
+  wordsIn,
 } from "./reading.mjs";
 
 const TAPPED_ON = { button: "onClick", form: "onSubmit" };
@@ -39,7 +40,7 @@ const REPORTS_A_TOUCH = {
   "session/hooks/pull.ts": "a finger that pulls the Menu is followed until it lifts, past every element",
   "session/pull.ts": "it is what follows that finger",
 };
-const TOUCHES = new Set(["useTapped", "usePull"]);
+const TOUCHES = { useTapped: "session/conversation.tsx", usePull: "session/menu.tsx" };
 const HANDED_IN = {
   now: "the page is told the time, as core/ has no clock",
   newKey: "chance is handed in, as core/ has none",
@@ -100,7 +101,7 @@ const calledName = (call) => {
 
 const isATouch = (call, page) =>
   isCallExpression(call) &&
-  TOUCHES.has(calledName(call)) &&
+  TOUCHES[calledName(call)] === page.path &&
   Object.hasOwn(REPORTS_A_TOUCH, page.sourceOf(bare(call.expression)) ?? "");
 
 const isOurTag = (attribute) => /^[A-Z]/.test(attribute.parent.parent.tagName.text ?? "");
@@ -224,7 +225,23 @@ const isWhole = (literal, page) =>
     return isShorthandPropertyAssignment(each) && each.name.text !== "kind" && isPlain(each.name, page);
   });
 
+const isReportedWord = (type, page) =>
+  type !== undefined && page.isDeclaredIn(type, "core/happening.ts") && wordsIn(type, page).length > 1;
+
 const isPicked = (node) => isConditionalExpression(node) || isJoined(node);
+
+function isPickedToTell(node, page) {
+  const parts = isConditionalExpression(node) ? [node.whenTrue, node.whenFalse] : [node.left, node.right];
+  return (
+    isReportedWord(page.meantBy(node), page) ||
+    parts.every((each) => isHappening(page.typeOf(each), page) || isTeller(page.typeOf(each), page))
+  );
+}
+
+const isGivenChosen = (call, page) =>
+  isHappening(page.typeOf(call), page)
+    ? page.sourceOf(rootOfCall(call))?.startsWith("core/") !== true
+    : isTold(page.typeOf(call), page) && call.arguments.some((each) => !isSaidWhole(each, page));
 
 function isWorkedOut(node, page) {
   if (!isExpression(node) || isInAType(node)) {
@@ -233,17 +250,7 @@ function isWorkedOut(node, page) {
   if (isObjectLiteralExpression(node)) {
     return isHappening(page.meantBy(node), page) && !isWhole(node, page);
   }
-  if (isPicked(node)) {
-    const parts = isConditionalExpression(node) ? [node.whenTrue, node.whenFalse] : [node.left, node.right];
-    return parts.every((each) => isHappening(page.typeOf(each), page) || isTeller(page.typeOf(each), page));
-  }
-  if (!isCallExpression(node)) {
-    return false;
-  }
-  if (isHappening(page.typeOf(node), page)) {
-    return page.sourceOf(rootOfCall(node))?.startsWith("core/") !== true;
-  }
-  return isTold(page.typeOf(node), page) && node.arguments.some((each) => !isSaidWhole(each, page));
+  return isPicked(node) ? isPickedToTell(node, page) : isCallExpression(node) && isGivenChosen(node, page);
 }
 
 const isSaidWhole = (node, page) => isObjectLiteralExpression(bare(node)) || isPlain(node, page);
