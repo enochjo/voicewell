@@ -32,8 +32,7 @@ const READS_FROM_OUTSIDE = {
 };
 const TAKEN_FROM_TEXT = {
   hostKeyMade: {
-    "core/ending.ts": "it ends only a session this phone hosts, whose key is the Host's",
-    "core/joining.ts": "it starts or cancels only a session this phone hosts, whose key is the Host's",
+    "core/joining.ts": "chance made it for the start that was tapped, whose Host this phone is",
   },
   languageIn: {
     "core/kept.ts": "the phone kept the language somebody last read in",
