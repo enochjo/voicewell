@@ -104,6 +104,24 @@ _PLANTED: Mapping[str, tuple[str, str]] = {
         ": yes-or-no: ",
     ),
     "src/voicewell/session/planted_door.py": ("_PLANTED = vars(int)\n", ": back-doors: "),
+    "src/voicewell/session/planted_keeper.py": (
+        (
+            "class _Planted:\n    def __init__(self) -> None:\n        self._now = 1\n\n"
+            "    def one(self) -> None:\n        self._now = 2\n\n    def two(self) -> None:\n        self._now = 3\n"
+        ),
+        ": kept: ",
+    ),
+    "src/voicewell/front_desk/planted_paused.py": (
+        (
+            "from voicewell.front_desk.database import Database\n\n\ndef _planted(on: Database) -> None:\n"
+            '    on.read("CREATE TABLE IF NOT EXISTS paused (session INTEGER PRIMARY KEY)")\n'
+        ),
+        ": beside: ",
+    ),
+    "src/voicewell/front_desk/planted_bucket.py": (
+        'import boto3\n\n_PLANTED = boto3.client("s3")\n',
+        ": outside: ",
+    ),
     "src/voicewell/session/planted_case.py": (
         (
             "def _planted(one: int) -> int:\n    match one:\n        case 1:\n            return 1\n"

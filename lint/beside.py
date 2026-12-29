@@ -33,10 +33,17 @@ def kept_beside_a_state(classes: Classes, statements: Sequence[Statement]) -> It
             if made is None or is_a_record(made):
                 continue
             held, changed = fields_of(made), changing(keeper)
-            for fact in (each for each in changed if each in held and _only_says_which(held[each])):
+            says_which = {fact for fact, kind in held.items() if any(map(_only_says_which, _whole(classes, kind)))}
+            for fact in (each for each in changed if each in says_which):
                 says = f"{fact} only says yes or no of each thing in it, beside what those things are. {_INSTEAD}"
                 yield Breach("beside", file.path, changed[fact], f"{made.fullname}.{fact}", says)
     yield from _rows_of_ids(statements, _ids_with_a_state(classes))
+
+
+def _whole(classes: Classes, held: Type) -> Iterator[Type]:
+    yield held
+    for name in classes.one_of(held):
+        yield from fields_of(classes.ours[name]).values() if is_a_record(classes.ours[name]) else ()
 
 
 def _only_says_which(held: Type) -> bool:

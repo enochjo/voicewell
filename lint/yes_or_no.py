@@ -68,7 +68,7 @@ class _Functions:
             return True
         if settled := _settled_in_a_record(file, value):
             tested = {ast.unparse(node) for test in _tests_in(function) for node in ast.walk(test)}
-            return settled == {_EVERY_FIELD} or any(f"{wanted}.{field}" in tested for field in settled)
+            return settled == {_EVERY_FIELD} or any(f"{wanted}{field}" in tested for field in settled)
         written = _as_written(file, value)
         if not isinstance(written, ast.Constant) or written.value is None:
             return isinstance(value, ast.Name) and is_a_constant(value.id) and _asks_outright(function, wanted)
@@ -80,6 +80,8 @@ class _Functions:
             return False
         if any(_is_about(test, wanted) for test in _tests_in(function)):
             return True
+        if function.name == "__init__" and self._keeps_and_asks(name, wanted=wanted):
+            return True
         calls = [node for node in ast.walk(function) if isinstance(node, ast.Call)]
         asked = [(inner, call) for call in calls if (inner := self.asked_by(file, call.func)) is not None]
         return any(
@@ -88,6 +90,15 @@ class _Functions:
             for its_name, value in self._given_to(inner, call)
             if ast.unparse(value) == wanted
         )
+
+    def _keeps_and_asks(self, name: str, *, wanted: str) -> bool:
+        file, function = self._named[name]
+        sets = [
+            node for node in ast.walk(function) if isinstance(node, ast.Assign) and ast.unparse(node.value) == wanted
+        ]
+        kept = {ast.unparse(target) for node in sets for target in node.targets}
+        methods = [each for each in ast.walk(file.holders[function]) if isinstance(each, ast.FunctionDef)]
+        return any(ast.unparse(test) in kept for method in methods for test in _tests_in(method))
 
 
 def _as_written(file: TypedFile, value: ast.expr) -> ast.expr:
@@ -106,6 +117,8 @@ def _as_written(file: TypedFile, value: ast.expr) -> ast.expr:
 
 def _settled_in_a_record(file: TypedFile, value: ast.expr) -> set[str]:
     made = _as_written(file, value)
+    if isinstance(made, ast.Tuple | ast.List):
+        return {f"[{place}]" for place, each in enumerate(made.elts) if isinstance(each, ast.Constant)}
     if not isinstance(made, ast.Call):
         return set()
     records = [each for each in file.classes_said(made.func) if is_a_record(each)]
@@ -113,7 +126,7 @@ def _settled_in_a_record(file: TypedFile, value: ast.expr) -> set[str]:
         return set()
     fields = fields_of(records[0])
     given = [*zip(fields, made.args, strict=False), *((each.arg, each.value) for each in made.keywords if each.arg)]
-    settled = {name for name, each in given if _is_settled(file, each) or isinstance(each, ast.Constant)}
+    settled = {f".{name}" for name, each in given if _is_settled(file, each) or isinstance(each, ast.Constant)}
     only_flags = bool(fields) and all(map(is_yes_or_no, fields.values()))
     return {_EVERY_FIELD} if only_flags and settled else settled
 
@@ -128,9 +141,9 @@ def _tests_in(function: Function) -> Iterator[ast.expr]:
             case ast.comprehension(ifs=tests) | ast.BoolOp(values=[*tests, _]):
                 yield from tests
             case (
-                ast.Subscript(slice=picked, ctx=ast.Load())
-                | ast.Call(func=ast.Attribute(attr="get"), args=[picked, *_])
-            ):
+                ast.Subscript(value=table, slice=picked, ctx=ast.Load())
+                | ast.Call(func=ast.Attribute(value=table, attr="get"), args=[picked, *_])
+            ) if isinstance(table, ast.Dict | ast.List | ast.Tuple) or is_a_constant(ast.unparse(table)):
                 yield picked
             case _:
                 pass

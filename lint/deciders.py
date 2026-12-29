@@ -3,7 +3,7 @@ from collections.abc import Iterator, Mapping
 from collections.abc import Set as AbstractSet
 
 from mypy.nodes import Decorator, FuncDef, TypeInfo
-from mypy.types import CallableType, Instance, get_proper_type
+from mypy.types import CallableType, Instance, Type, get_proper_type
 
 from lint.breach import Breach
 from lint.machines import machines_in
@@ -36,6 +36,7 @@ _REACHES_OUT_IN = frozenset(
 )
 _BUILT_IN = frozenset({"__import__", "breakpoint", "eval", "exec", "input", "open", "print"})
 _TOLD_BY_A_CLOCK = frozenset({"builtins.float", "builtins.int", "datetime.datetime", "datetime.timedelta"})
+_GIVES_ONE_BY_ONE = frozenset({"typing.AsyncIterator", "typing.Generator", "typing.Iterator"})
 _INSTEAD = "Ask for it through a port, as Asks does, and be told the answer"
 
 
@@ -111,7 +112,7 @@ def _given_a_port(file: TypedFile, ports: AbstractSet[str]) -> Iterator[Breach]:
             if isinstance(value, Instance) and (value.type.fullname in ports or _is_a_clock(value.type)):
                 says = f"This decides, and the {value.type.name} it is given reaches outside or tells the time"
                 yield _breach(file, line, about=value.type.fullname, says=says)
-            elif isinstance(value, CallableType) and _tells_the_time(value):
+            elif (isinstance(value, CallableType) and _tells_the_time(value)) or _gives_times(value):
                 says = "This decides, and a function it is given tells the time, or draws luck"
                 yield _breach(file, line, about="a function", says=says)
 
@@ -128,7 +129,16 @@ def _gives_the_time(function: CallableType) -> bool:
 
 
 def _tells_the_time(function: CallableType) -> bool:
-    return not function.arg_types and _gives_the_time(function)
+    given = get_proper_type(function.ret_type)
+    is_a_moment = isinstance(given, Instance) and given.type.module_name == "datetime"
+    return is_a_moment or (not function.arg_types and _gives_the_time(function))
+
+
+def _gives_times(held: Type) -> bool:
+    if not isinstance(held, Instance) or held.type.fullname not in _GIVES_ONE_BY_ONE:
+        return False
+    given = get_proper_type(held.args[0])
+    return isinstance(given, Instance) and given.type.fullname in _TOLD_BY_A_CLOCK
 
 
 def _ports_of(classes: Classes) -> set[str]:

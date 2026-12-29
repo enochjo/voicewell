@@ -29,7 +29,10 @@ def types_only_claimed(files: Sequence[TypedFile]) -> Iterator[Breach]:
 def _held_as(file: TypedFile, node: ast.AST) -> Iterator[tuple[ast.expr, Type]]:
     match node:
         case ast.AnnAssign(target=target, value=ast.expr() as value):
-            if (held := file.type_of(target)) is not None:
+            held = file.type_of(target)
+            if isinstance(value, ast.ListComp | ast.SetComp | ast.GeneratorExp) and isinstance(held, Instance):
+                yield from ((value.elt, each) for each in held.args[:1])
+            elif held is not None:
                 yield value, held
         case ast.Call(func=asked, args=args, keywords=keywords):
             function = file.type_of(asked)
@@ -60,17 +63,22 @@ def _claims(held: Type) -> bool:
     )
 
 
+def _holds_anything(held: Type | None) -> bool:
+    return isinstance(held, Instance) and held.type.fullname == "builtins.dict" and all(map(is_any, held.args))
+
+
 def _was_read(file: TypedFile, value: ast.expr, met: frozenset[str]) -> bool:
     match value:
         case ast.Await(value=inner) | ast.Subscript(value=inner) | ast.NamedExpr(value=inner):
             return _was_read(file, inner, met)
         case ast.BinOp(left=one, right=other):
-            return _was_read(file, one, met) or _was_read(file, other, met)
+            return any(_was_read(file, each, met) for each in (one, other))
         case ast.Call(func=asked):
             return ast.unparse(asked) in _READS_TEXT or (isinstance(asked, ast.Attribute) and asked.attr == "json")
         case ast.Name(id=name) if name not in met:
             within = next((each for each in file.around(value) if isinstance(each, FUNCTIONS)), file.tree)
             given = [each for node in ast.walk(within) for each in given_to(name, node)]
-            return any(_was_read(file, each, met | {name}) for each in given)
+            is_anything = _holds_anything(file.type_of(value))
+            return is_anything or any(_was_read(file, each, met | {name}) for each in given)
         case _:
             return False

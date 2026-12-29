@@ -92,7 +92,10 @@ def _is_ours(file: TypedFile, subject: ast.expr, met: frozenset[str]) -> bool:
     match subject:
         case ast.Attribute(value=owner):
             return any(made.fullname.startswith("voicewell.") for made in file.classes_of(owner))
-        case ast.Subscript(value=held) | ast.Call(func=ast.Attribute(value=held, attr="get")):
+        case (
+            ast.Subscript(value=held)
+            | ast.Call(func=ast.Attribute(value=held, attr="get" | "lower" | "strip" | "upper"))
+        ):
             return _is_ours(file, held, met)
         case ast.Call(func=asked):
             return file.asked(asked).startswith("voicewell.")

@@ -5,7 +5,8 @@ from mypy.nodes import ARG_STAR
 from mypy.types import CallableType, Instance, Overloaded, TupleType, Type
 
 from lint.breach import Breach
-from lint.typed import FUNCTIONS, TypedFile, everything_in, values_in
+from lint.rules import stands_in
+from lint.typed import FUNCTIONS, TypedFile, values_in
 from lint.unions import answer_of
 
 _OURS = "voicewell."
@@ -13,6 +14,7 @@ _PLAIN = frozenset({"builtins.bytes", "builtins.int", "builtins.str"})
 
 
 def ids_let_go(files: Sequence[TypedFile]) -> Iterator[Breach]:
+    yield from _made_up(files)
     for file in files:
         for node in file.nodes:
             for given, wanted, name in _handed_over(file, node):
@@ -21,6 +23,19 @@ def ids_let_go(files: Sequence[TypedFile]) -> Iterator[Breach]:
                     what = ids[0].type.name
                     says = f"This hands {name} a {what} as {wanted}, where any other could take its place. Ask for a {what} there"
                     yield Breach("ids", file.path, given.lineno, f"{file.module}: {ast.unparse(given)}", says)
+
+
+def _made_up(files: Sequence[TypedFile]) -> Iterator[Breach]:
+    for file in files:
+        for node in () if stands_in(file.path) else file.nodes:
+            made = file.classes_said(node.func) if isinstance(node, ast.Call) else []
+            if isinstance(node, ast.Call) and any(each.is_newtype for each in made) and any(map(_is_blank, node.args)):
+                says = f"{ast.unparse(node)} is nobody's. Say that there is none, or ask for a real one"
+                yield Breach("ids", file.path, node.lineno, f"{file.module}: {ast.unparse(node)}", says)
+
+
+def _is_blank(given: ast.expr) -> bool:
+    return isinstance(given, ast.UnaryOp) or (isinstance(given, ast.Constant) and not given.value)
 
 
 def _handed_over(file: TypedFile, node: ast.AST) -> Iterator[tuple[ast.expr, Type, str]]:
@@ -67,6 +82,8 @@ def _parts(given: ast.expr) -> list[ast.expr]:
     match given:
         case ast.List(elts=held) | ast.Tuple(elts=held) | ast.Set(elts=held):
             return [part for each in held for part in _parts(each)]
+        case ast.Dict(keys=keys, values=values):
+            return [part for each in (*keys, *values) if each is not None for part in _parts(each)]
         case ast.BinOp(left=one, right=other):
             return [*_parts(one), *_parts(other)]
         case _:
@@ -88,7 +105,13 @@ def _ids_in(held: Type | None) -> list[Instance]:
 
 
 def _holds_plain(wanted: Type) -> bool:
-    return any(
-        isinstance(value, Instance) and value.type.fullname in _PLAIN
-        for value in everything_in(wanted, into_functions=False)
-    ) and not any(isinstance(value, Instance) and value.type.is_newtype for value in values_in(wanted))
+    values = [value for value in values_in(wanted) if isinstance(value, Instance)]
+    if any(value.type.is_newtype for value in values):
+        return False
+    return any(value.type.fullname in _PLAIN or _is_of_plain(value) for value in values)
+
+
+def _is_of_plain(held: Instance) -> bool:
+    parts = [[*values_in(each)] for each in held.args]
+    is_a_row = len(parts) > 1 and len([each for each in parts[-1] if isinstance(each, Instance)]) > 1
+    return not is_a_row and any(map(_holds_plain, held.args))

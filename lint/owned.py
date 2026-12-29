@@ -48,12 +48,12 @@ class _Changes:
 
     def _set_or_changed(self, node: ast.AST) -> Iterator[Breach]:
         if isinstance(node, ast.Attribute) and not isinstance(node.ctx, ast.Load):
-            touched = [(node.value, f"changes {node.attr}")]
+            touched = [(node.value, node.attr, f"changes {node.attr}")]
         else:
             found = (each for changed in _changed_by(node) for each in self._origins.comes_from(changed, frozenset()))
-            touched = [(owner, f"changes what is in {name}") for owner, name in found]
-        for owner, does in touched:
-            whose = self._of_its_base(node) if self._origins.is_itself(owner) else self._whose(owner)
+            touched = [(owner, name, f"changes what is in {name}") for owner, name in found]
+        for owner, name, does in touched:
+            whose = self._of_its_base(owner, name) if self._origins.is_itself(owner) else self._whose(owner)
             if whose is not None:
                 says = f"This {does} of {whose}, from outside. Give {whose} a method that says what happened"
                 yield self._breach(owner, says)
@@ -68,12 +68,10 @@ class _Changes:
     def _is_shipped(self) -> bool:
         return not stands_in(self._file.path)
 
-    def _of_its_base(self, node: ast.AST) -> str | None:
-        if not isinstance(node, ast.Attribute):
-            return None
-        for made in self._file.classes_of(node.value):
+    def _of_its_base(self, owner: ast.expr, name: str) -> str | None:
+        for made in self._file.classes_of(owner):
             for base in made.mro[1:]:
-                if base.fullname in self._shipped and node.attr in base.names:
+                if base.fullname in self._shipped and name in base.names:
                     return base.name
         return None
 

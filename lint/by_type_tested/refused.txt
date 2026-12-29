@@ -621,7 +621,7 @@ def go(text: str) -> DoorId:
     try:
         return DoorId(int(text))
     except ValueError:
-        return DoorId(0)
+        return DoorId(7)
 
 === failures: a record made up
 from dataclasses import dataclass
@@ -890,3 +890,135 @@ class Watch:
         self._clock = clock
 class Late:
     def __init__(self, watch: Watch) -> None: ...
+
+=== machines: back through a state kept inside another
+from dataclasses import dataclass
+from voicewell.shared.wire import read
+@dataclass(frozen=True)
+class Lit:
+    at: int
+@dataclass(frozen=True)
+class Dark:
+    was: Lit
+type Lamp = Lit | Dark
+def lamp_saved(text: str) -> Lamp:
+    return read(text, Lamp)
+def after(lamp: Lamp) -> Lamp:
+    match lamp:
+        case Lit():
+            return _after_lit(lamp)
+        case Dark():
+            return _after_dark(lamp)
+def _after_lit(lamp: Lit) -> Lit | Dark:
+    return Dark(lamp) if lamp.at else lamp
+def _after_dark(lamp: Dark) -> Dark | Lit:
+    return lamp.was if lamp.was.at else lamp
+
+=== beside: a set in a record that is replaced
+from dataclasses import dataclass, replace
+from typing import NewType
+DoorId = NewType("DoorId", int)
+@dataclass(frozen=True)
+class Known:
+    stuck: frozenset[DoorId]
+class Till:
+    def __init__(self) -> None:
+        self._known = Known(frozenset())
+    def sticks(self, door: DoorId) -> None:
+        self._known = replace(self._known, stuck=self._known.stuck | {door})
+
+=== states: words kept in a local
+from dataclasses import dataclass
+@dataclass(frozen=True)
+class Lamp:
+    now: str
+def is_on(lamp: Lamp) -> bool:
+    return lamp.now.lower() == "lit"
+
+=== yes-or-no: a flag in a tuple
+def does(how: tuple[int, str]) -> int:
+    return 1 if how[0] else 2
+does((1, "x"))
+
+=== yes-or-no: a flag kept on the class
+class Rings:
+    def __init__(self, how: int) -> None:
+        self._how = how
+    def ring(self) -> int:
+        return 1 if self._how else 2
+def go() -> int:
+    return Rings(1).ring()
+
+=== cases: kinds told apart by nested ifs
+from dataclasses import dataclass
+@dataclass(frozen=True)
+class Red: ...
+@dataclass(frozen=True)
+class Blue: ...
+@dataclass(frozen=True)
+class Green: ...
+type Colour = Red | Blue | Green
+def go(one: Colour) -> int:
+    if isinstance(one, Red):
+        return 1
+    else:
+        two = 5
+        if isinstance(one, Blue):
+            return two
+    return 3
+
+=== cases: kinds told apart by a table of functions
+from collections import defaultdict
+_SAID: defaultdict[type, str] = defaultdict(lambda: "something")
+def go(one: int | str) -> str:
+    return _SAID[type(one)]
+
+=== ids: an id in a dict
+from collections.abc import Mapping
+from typing import NewType
+DoorId = NewType("DoorId", int)
+def opens(which: Mapping[str, int]) -> None: ...
+def go(door: DoorId) -> None:
+    opens({"door": door})
+
+=== claimed: read by a helper
+import json
+def _read(text: str) -> object:
+    return json.loads(text)
+def go(text: str) -> int:
+    held = _read(text)
+    assert isinstance(held, dict)
+    cents: int = held["cents"]
+    return cents
+
+=== claimed: read into a list comprehension
+import json
+def go(text: str) -> list[int]:
+    every: list[int] = [each["cents"] for each in json.loads(text)]
+    return every
+
+=== deciders: a decider given times to come
+from collections.abc import Iterator
+from datetime import datetime
+class Late:
+    def __init__(self, times: Iterator[datetime]) -> None: ...
+
+=== deciders: a decider given a function that may ask
+from collections.abc import Callable
+from datetime import datetime
+class Late:
+    def __init__(self, now: Callable[[str], datetime]) -> None: ...
+=== ids: an id of nobody
+from typing import NewType
+DoorId = NewType("DoorId", int)
+_NONE_YET = DoorId(0)
+
+=== owned: what is held, stored in by a subclass
+class Told:
+    def __init__(self) -> None:
+        self._now: dict[str, int] = {}
+    def says(self, who: str) -> None:
+        self._now[who] = 1
+class Louder(Told):
+    def every(self) -> None:
+        self._now["all"] = 2

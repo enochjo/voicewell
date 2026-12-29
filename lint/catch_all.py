@@ -97,7 +97,7 @@ def _told_apart_in(file: TypedFile, block: Sequence[ast.AST], classes: Classes) 
             for subject in _asks_what_it_is(branch.test):
                 asked.setdefault(ast.unparse(subject), []).append(subject)
             goes_on = goes_on or not isinstance(branch.body[-1], LEAVES)
-            branch = branch.orelse[0] if len(branch.orelse) == 1 else None
+            branch = next((each for each in branch.orelse if isinstance(each, ast.If)), None)
         for subjects in asked.values():
             yield from _too_few_named(file, step.lineno, subjects, classes=classes)
         if goes_on:
@@ -112,6 +112,8 @@ def _looked_up_by_kind(file: TypedFile, node: ast.AST) -> Iterator[Breach]:
     match node:
         case ast.Call(func=ast.Attribute(attr="get" | "pop" | "setdefault"), args=[key, *_]):
             is_by_kind = _is_a_kind(file, key)
+        case ast.Subscript(value=held, slice=key, ctx=ast.Load()) if _gives_something_for_any(file, held):
+            is_by_kind = _is_a_kind(file, key)
         case ast.Name(id="singledispatch" | "singledispatchmethod") | ast.Attribute(attr="singledispatch"):
             says = (
                 "This answers for any kind it has no word for, so one added later is missed. Match on it, naming each"
@@ -125,6 +127,10 @@ def _looked_up_by_kind(file: TypedFile, node: ast.AST) -> Iterator[Breach]:
     if is_by_kind:
         says = f"This looks up {ast.unparse(key)} and goes on without it, so a kind added later is missed. Match on it, naming each"
         yield Breach("cases", file.path, key.lineno, f"{file.module}: {ast.unparse(key)}", says)
+
+
+def _gives_something_for_any(file: TypedFile, held: ast.expr) -> bool:
+    return any(made.fullname == "collections.defaultdict" for made in file.classes_of(held))
 
 
 def _asks_its_class(key: ast.expr) -> bool:
