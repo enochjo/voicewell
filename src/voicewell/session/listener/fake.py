@@ -102,6 +102,7 @@ class _ModelsFailed(Exception):
 
 class FakeListener:
     def __init__(self, script: Sequence[Said], *, fails_from: float = math.inf) -> None:
+        torch.set_num_threads(1)
         self.streaming = Streaming(
             frame_samples=160, frames_per_step=48, first_chunk=10_280, chunk=10_640, reach_back=256
         )

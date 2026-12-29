@@ -506,6 +506,12 @@ class TestSpeaking:
             assert shown(host) == ["see you all tomorrow"]
 
     @played
+    async def test_a_made_up_session_leaves_the_machines_other_cores_free(self) -> None:
+        torch.set_num_threads(4)
+        async with a_session([]):
+            assert torch.get_num_threads() == 1
+
+    @played
     async def test_sound_is_kept_only_while_someone_talks(
         self,
     ) -> None:
