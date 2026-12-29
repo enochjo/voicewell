@@ -1,3 +1,4 @@
+import asyncio
 from collections.abc import Callable
 from datetime import timedelta
 
@@ -11,6 +12,7 @@ _PUBLISHED_KEYS = "https://www.googleapis.com/oauth2/v3/certs"
 _ISSUERS = ("accounts.google.com", "https://accounts.google.com")
 _WAIT_SECONDS = 15
 _KEYS_KEPT_FOR = timedelta(hours=1)
+_NEW_KEYS_LOOKED_FOR_EVERY = timedelta(minutes=1)
 _CLOCKS_DIFFER_BY = timedelta(minutes=1)
 
 
@@ -20,7 +22,8 @@ class GoogleAdapter:
         self._clock = clock
         self._made = made
         self._keys: dict[str | None, jwt.PyJWK] = {}
-        self._keys_go_stale_at = clock.now()
+        self._fetched_at = clock.now() - _KEYS_KEPT_FOR
+        self._fetching = asyncio.Lock()
 
     async def account(self, id_token: str) -> GoogleAccount | None:
         try:
@@ -43,10 +46,16 @@ class GoogleAdapter:
         return GoogleAccount(said["sub"], said.get("name", said["email"]), said["email"])
 
     async def _key(self, key_id: str | None) -> jwt.PyJWK | None:
-        if key_id not in self._keys or self._clock.now() >= self._keys_go_stale_at:
-            self._keys = await _published_keys(self._made())
-            self._keys_go_stale_at = self._clock.now() + _KEYS_KEPT_FOR
+        if self._must_fetch_for(key_id):
+            async with self._fetching:
+                if self._must_fetch_for(key_id):
+                    self._keys = await _published_keys(self._made())
+                    self._fetched_at = self._clock.now()
         return self._keys.get(key_id)
+
+    def _must_fetch_for(self, key_id: str | None) -> bool:
+        kept_for = _KEYS_KEPT_FOR if key_id in self._keys else _NEW_KEYS_LOOKED_FOR_EVERY
+        return self._clock.now() >= self._fetched_at + kept_for
 
 
 async def _published_keys(transport: httpx2.AsyncBaseTransport) -> dict[str | None, jwt.PyJWK]:

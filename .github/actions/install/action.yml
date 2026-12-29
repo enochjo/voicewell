@@ -4,14 +4,14 @@ description: Python and its libraries, and the Phone page's libraries, from the 
 runs:
   using: composite
   steps:
-    - uses: astral-sh/setup-uv@v10.4.0
+    - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d
       with:
         enable-cache: false
     - name: Install Python and the libraries
       shell: bash
       run: uv sync --locked
 
-    - uses: actions/cache@v6.1.0
+    - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
       with:
         path: ~/.npm
         key: npm-${{ hashFiles('package-lock.json') }}

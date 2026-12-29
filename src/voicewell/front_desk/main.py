@@ -42,6 +42,7 @@ _DISK = Path("/data")
 _DOMAIN = "voicewell.stream"
 _ADDRESS = f"https://{_DOMAIN}"
 STRIPE_PATH = "/stripe"
+_MOST_BYTES_ASKED = 1_000_000
 
 
 @dataclass(frozen=True)
@@ -88,6 +89,7 @@ class FrontDesk:
                 Mount("/", StaticFiles(directory=self.phone_page, html=True)),
             ],
             lifespan=lambda _app: self.running(),
+            max_body_size=_MOST_BYTES_ASKED,
         )
         return guarded(app, self.any_session_address)
 

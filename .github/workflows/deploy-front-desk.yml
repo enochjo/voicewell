@@ -16,10 +16,8 @@ jobs:
   deploy:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
-    env:
-      FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
     steps:
-      - uses: actions/checkout@v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
 
       - name: Find whether only documents changed since the last deploy
         id: changed
@@ -36,17 +34,21 @@ jobs:
             echo "deploy=true" >> "$GITHUB_OUTPUT"
           fi
 
-      - uses: superfly/flyctl-actions/setup-flyctl@1.6
+      - uses: superfly/flyctl-actions/setup-flyctl@ed8efb33836e8b2096c7fd3ba1c8afe303ebbff1
         if: &deploying steps.changed.outputs.deploy == 'true'
         with:
           version: 0.5.14
 
       - name: Build the image, labelled with its commit
         if: *deploying
+        env:
+          FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
         run: |
           echo "APP=$(source scripts/shared_shell/front_desk_app.sh && front_desk_app)" >> "$GITHUB_ENV"
           flyctl deploy --build-only --push --remote-only --image-label "$GITHUB_SHA"
 
       - name: Deploy the image, failing if the Front desk doesn't come up
         if: *deploying
+        env:
+          FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
         run: flyctl deploy --ha=false --image "registry.fly.io/$APP:$GITHUB_SHA"

@@ -21,7 +21,7 @@ from jwt.algorithms import RSAAlgorithm
 from voicewell.front_desk.accounts.google.adapter import GoogleAdapter
 from voicewell.front_desk.credits.stripe.fake import StripesCall
 from voicewell.front_desk.faked import ADDRESS, Line
-from voicewell.front_desk.main import assembled, real_outside
+from voicewell.front_desk.main import STRIPE_PATH, assembled, real_outside
 from voicewell.front_desk.sessions import OnItsWay, Ready, StartFailed
 from voicewell.front_desk.website import asks
 from voicewell.shared.clock.adapter import SystemClock
@@ -95,6 +95,7 @@ class Suppliers:
         self.refunds: list[dict[str, object]] = []
         self.loses_the_next_refunds_answer = False
         self.google_fails = False
+        self.google_asked = 0
         self.google_keys = {"old": OLD_KEY}
         self.session_serves = False
 
@@ -125,6 +126,7 @@ class Suppliers:
     def _google(self, ask: str, _request: httpx2.Request) -> Answered:
         if ask != "GET /oauth2/v3/certs":
             return nothing_at(ask)
+        self.google_asked += 1
         if self.google_fails:
             return 503, {}
         return 200, {
@@ -425,11 +427,15 @@ async def test_only_googles_own_word_for_voicewell_signs_someone_in(v: Voicewell
     assert isinstance(await page.ask(asks.SIGN_IN, asks.SignIn(forged())), asks.SignedOut)
 
 
-@on_an_evening
-async def test_google_may_change_its_keys_or_be_out_of_reach_for_a_while(v: Voicewell, suppliers: Suppliers) -> None:
+async def has_google_on_its_clock(v: Voicewell, suppliers: Suppliers) -> None:
     await v.closes()
     v.outside = replace(v.outside, google=GoogleAdapter("voicewell-client", v.clock, suppliers.transport))
     await v.opens()
+
+
+@on_an_evening
+async def test_google_may_change_its_keys_or_be_out_of_reach_for_a_while(v: Voicewell, suppliers: Suppliers) -> None:
+    await has_google_on_its_clock(v, suppliers)
     old, new = signed(says_google()), signed(says_google(), NEW_KEY, "new")
 
     async def is_let_in(token: str) -> bool:
@@ -440,10 +446,29 @@ async def test_google_may_change_its_keys_or_be_out_of_reach_for_a_while(v: Voic
     assert await is_let_in(old)
     suppliers.google_fails = False
     suppliers.google_keys = {"new": NEW_KEY}
+    await v.passes(minutes=1)
     assert await is_let_in(new)
     suppliers.google_keys = {"newer": STRANGERS_KEY}
     await v.passes(minutes=61)
     assert not await is_let_in(new)
+
+
+@on_an_evening
+async def test_made_up_sign_ins_have_google_asked_for_its_keys_once_a_minute_at_most(
+    v: Voicewell, suppliers: Suppliers
+) -> None:
+    await has_google_on_its_clock(v, suppliers)
+    made_up = [asks.SignIn(signed(says_google(), STRANGERS_KEY, f"made up {one}")) for one in range(5)]
+
+    async def asked_once_all_are_refused() -> int:
+        answers = await asyncio.gather(*(Page(v).ask(asks.SIGN_IN, sign_in) for sign_in in made_up))
+        assert all(isinstance(answer, asks.SignedOut) for answer in answers)
+        return suppliers.google_asked
+
+    asked = [await asked_once_all_are_refused(), await asked_once_all_are_refused()]
+    await v.passes(minutes=1)
+    asked.append(await asked_once_all_are_refused())
+    assert asked == [1, 1, 2]
 
 
 @on_an_evening
@@ -457,6 +482,13 @@ async def test_a_sign_in_that_google_fails_leaves_nothing_in_the_log_to_sign_in_
     logged = "".join(traceback.format_exception(failed.value))
     assert "503" in logged
     assert token not in logged
+
+
+@pytest.mark.parametrize("path", [asks.SEE_ACCOUNT.path, STRIPE_PATH])
+@on_an_evening
+async def test_more_than_anyone_needs_to_send_is_refused(v: Voicewell, *, path: str) -> None:
+    answer = await Line(v).asks("POST", path=path, body=b"a" * 2_000_000, headers={})
+    assert answer.status_code == httpx2.codes.REQUEST_ENTITY_TOO_LARGE
 
 
 def test_every_answer_tells_the_browser_what_the_page_may_reach_and_that_no_site_may_frame_it(
