@@ -12,9 +12,8 @@ __all__ = ["CLOCK_HIGH", "CONTROLS_HIGH", "ways_it_falls_short"]
 CLOCK_HIGH = 59
 CONTROLS_HIGH = 83
 _REST_AT_MOST_PX = 40
-_STEP = 60
-_PLACES = 5
-_LOOKS = 3
+_STEP = 150
+_PLACES = 3
 _LOOKS_AGAIN_AFTER_SECONDS = 1
 _FAINTEST = 24
 _SPECKS = 9
@@ -28,8 +27,9 @@ _LAID_OUT = """() => {
     high: innerHeight,
     ends: page.scrollHeight - innerHeight,
     covers: /viewport-fit=cover/.test(document.querySelector("meta[name=viewport]")?.content),
-    boxes: [...document.body.querySelectorAll("*")]
-      .filter((box) => scrolls(box) && box.clientWidth >= innerWidth * 0.95)
+    boxes: [document.body, ...document.body.querySelectorAll("*")]
+      .filter((box) => box.clientWidth >= innerWidth * 0.95 || box.clientHeight >= innerHeight * 0.6)
+      .filter(scrolls)
       .map((box) => box.className || box.id || box.localName),
   };
 }"""
@@ -51,13 +51,10 @@ class _Seen:
 
 
 async def ways_it_falls_short(page: Page) -> Sequence[str]:
-    short: Sequence[str] = []
-    for _ in range(_LOOKS):
-        short = await _looked_over(page)
-        if not short:
-            break
-        await asyncio.sleep(_LOOKS_AGAIN_AFTER_SECONDS)
-    return short
+    if not await _looked_over(page):
+        return []
+    await asyncio.sleep(_LOOKS_AGAIN_AFTER_SECONDS)
+    return await _looked_over(page)
 
 
 async def _looked_over(page: Page) -> Sequence[str]:
@@ -67,7 +64,7 @@ async def _looked_over(page: Page) -> Sequence[str]:
         short.append("The page doesn't ask for the whole screen: viewport-fit=cover is gone.")
     if laid_out.ends <= 1:
         return short
-    async with _put_back(page):
+    async with _held_still(page):
         moves = [
             (await _seen(page, at), await _seen(page, min(at + _STEP, laid_out.ends)))
             for at in range(0, laid_out.ends, max(_STEP, laid_out.ends // _PLACES))
@@ -77,11 +74,13 @@ async def _looked_over(page: Page) -> Sequence[str]:
 
 
 @asynccontextmanager
-async def _put_back(page: Page) -> AsyncGenerator[None, None]:
+async def _held_still(page: Page) -> AsyncGenerator[None, None]:
     was = await page.evaluate("scrollY")
+    await page.emulate_media(reduced_motion="reduce")
     try:
         yield
     finally:
+        await page.emulate_media(reduced_motion="no-preference")
         await _scroll(page, was)
 
 

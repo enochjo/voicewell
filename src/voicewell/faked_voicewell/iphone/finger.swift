@@ -56,7 +56,10 @@ final class Finger: XCTestCase {
     case "tap":
       let tappable = [XCUIElement.ElementType.button, .link, .textField, .switch].map(\.rawValue)
       let named = NSPredicate(format: "elementType IN %@ AND label == %@ AND enabled == YES", tappable, ask.what)
-      try still(there(shown.matching(named).firstMatch, ask)).tap()
+      let sought = try there(shown.matching(named).firstMatch, ask)
+      let tip = safari.descendants(matching: .any)["dismiss popup"].firstMatch
+      if tip.exists { tip.tap() }
+      still(sought).tap()
     case "type":
       _ = try there(safari.keyboards.firstMatch, ask)
       safari.typeText(ask.what)

@@ -182,6 +182,7 @@ class ServedVoicewell(FakedVoicewell):
 
     async def shown_on(self, phone: str) -> Shown:
         async with asyncio.timeout(SHOWS_WITHIN_SECONDS):
+            await self._phone(phone).shown()
             return await self._phone(phone).shown()
 
     def copied_on(self, phone: str) -> str:

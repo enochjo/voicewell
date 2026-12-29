@@ -1,6 +1,5 @@
 import asyncio
 import re
-import sys
 import tempfile
 from asyncio.subprocess import DEVNULL, PIPE
 from collections.abc import AsyncGenerator
@@ -18,16 +17,19 @@ from voicewell.shared.serving import listens, port_of, serving
 __all__ = ["IPhone", "simulated_iphone"]
 
 _MODEL = "iPhone 15 Pro"
+_LOG = "log"
 _START = Path(__file__).with_name("start.sh")
 _STARTS_WITHIN_SECONDS = 300
+_ANSWERS_WITHIN_SECONDS = 60
 _STILL_WITHIN_SECONDS = 1.5
 
 
 class IPhone:
     kind = "iphone"
 
-    def __init__(self, finger: "_Finger") -> None:
+    def __init__(self, finger: "_Finger", log: Path) -> None:
         self._finger = finger
+        self._log = log
 
     async def opens(self, address: str) -> None:
         await self._does("open", what=address)
@@ -61,7 +63,7 @@ class IPhone:
 
     async def _does_within(self, seconds: float, does: str, *, what: str) -> None:
         self._finger.asks.put_nowait({"does": does, "what": what, "within": seconds})
-        if screen := await asyncio.wait_for(self._finger.said.get(), seconds + _STARTS_WITHIN_SECONDS):
+        if screen := await _said(self._finger, seconds + _ANSWERS_WITHIN_SECONDS, self._log):
             says = dict.fromkeys(re.findall(r"label: '(.*?)'(?:,|$)", screen, re.MULTILINE))
             raise NotOnTheScreen("\n  ".join([f'Can\'t {does} "{what}". The screen has:', *says]))
 
@@ -88,7 +90,7 @@ async def simulated_iphone() -> AsyncGenerator[IPhone, None]:
         async with serving(Starlette(routes=[Route("/", finger.answers, methods=["POST"])]), listening):
             try:
                 await _started(finger, udid, asks_at=f"http://127.0.0.1:{port_of(listening)}/", folder=Path(folder))
-                yield IPhone(finger)
+                yield IPhone(finger, Path(folder) / _LOG)
             finally:
                 finger.asks.put_nowait(None)
                 await _run("xcrun", "simctl", "delete", udid)
@@ -115,11 +117,15 @@ async def _started(finger: _Finger, udid: str, *, asks_at: str, folder: Path) ->
     await _run("xcrun", "simctl", "spawn", udid, "defaults", "write", *keyboard)
     await _run("xcrun", "simctl", "status_bar", udid, "override", "--time", "9:41")
     await _run(str(_START), str(folder), asks_at, udid)
+    await _said(finger, _STARTS_WITHIN_SECONDS, folder / _LOG)
+
+
+async def _said(finger: _Finger, within: float, log: Path) -> str:
     try:
-        await asyncio.wait_for(finger.said.get(), _STARTS_WITHIN_SECONDS)
+        return await asyncio.wait_for(finger.said.get(), within)
     except TimeoutError as never:
-        print((folder / "log").read_text()[-3000:], file=sys.stderr)
-        raise NoPhone("The simulated iPhone started, but nothing taps on it.") from never
+        said = await asyncio.to_thread(log.read_text)
+        raise NoPhone(f"The Finger on the simulated iPhone doesn't answer. It said:\n{said[-6000:]}") from never
 
 
 async def _run(*command: str) -> str:

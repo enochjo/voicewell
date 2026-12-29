@@ -1,8 +1,9 @@
 from pathlib import Path
 from typing import Literal, Protocol
 
-__all__ = ["SHOWS_WITHIN_SECONDS", "FromTheTab", "HeldPhone", "NoPhone", "NotOnTheScreen"]
+__all__ = ["PICTURES", "SHOWS_WITHIN_SECONDS", "FromTheTab", "HeldPhone", "NoPhone", "NotOnTheScreen"]
 
+PICTURES = Path("phone_page/pictures")
 SHOWS_WITHIN_SECONDS = 20
 
 type FromTheTab = Literal["far-from", "near", "beside"]

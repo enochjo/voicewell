@@ -6,12 +6,11 @@ from dataclasses import dataclass
 from decimal import Decimal
 from pathlib import Path
 
-from voicewell.faked_voicewell.held_phone import FromTheTab, HeldPhone
+from voicewell.faked_voicewell.held_phone import PICTURES, FromTheTab, HeldPhone
 from voicewell.faked_voicewell.served import GIFT, ServedVoicewell, Shown, email_of, served
 from voicewell.front_desk.groups import Group
 from voicewell.gpus import Card
 
-PICTURES = Path("phone_page/pictures")
 ANN = "ann"
 GROUP = "Book club"
 KOREAN = "kor_Hang"

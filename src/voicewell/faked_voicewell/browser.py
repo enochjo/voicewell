@@ -1,3 +1,4 @@
+import asyncio
 import re
 from collections.abc import AsyncGenerator, Mapping
 from contextlib import asynccontextmanager
@@ -8,7 +9,7 @@ from playwright.async_api import Error, Locator, Page, Route, async_playwright
 from playwright.async_api import TimeoutError as NeverShown
 
 from voicewell.faked_voicewell.filling import CLOCK_HIGH, CONTROLS_HIGH, ways_it_falls_short
-from voicewell.faked_voicewell.held_phone import SHOWS_WITHIN_SECONDS, FromTheTab, NoPhone, NotOnTheScreen
+from voicewell.faked_voicewell.held_phone import PICTURES, SHOWS_WITHIN_SECONDS, FromTheTab, NoPhone, NotOnTheScreen
 
 __all__ = ["ENGINES", "BrowserPhone", "Engine", "browser_phone"]
 
@@ -19,7 +20,7 @@ _WIDE, _HIGH = 393, 852
 _COVERED: Mapping[str, int] = {"top": CLOCK_HIGH, "right": 0, "bottom": CONTROLS_HIGH, "left": 0}
 _BELOW_THE_TAB: Mapping[FromTheTab, int] = {"far-from": 260, "near": 100, "beside": 0}
 
-_SAFE_AREA = re.compile(r"env\(\s*safe-area-inset-(top|right|bottom|left)\s*\)")
+_SAFE_AREA = re.compile(r"env\(\s*safe-area-inset-(top|right|bottom|left)\s*(?:,[^)]*)?\)")
 
 
 class DoesNotFillTheScreen(Exception):
@@ -77,8 +78,13 @@ class BrowserPhone:
         await self._shows(shown.first, within=seconds, does="see", what=words)
 
     async def pictured(self, file: Path) -> None:
-        await self.page.screenshot(path=file)
-        if short := await ways_it_falls_short(self.page):
+        short = await ways_it_falls_short(self.page)
+        before, now = b"", await self.page.screenshot()
+        async with asyncio.timeout(SHOWS_WITHIN_SECONDS):
+            while now != before:
+                before, now = now, await self.page.screenshot(animations="disabled")
+        await asyncio.to_thread(_saved, now, file)
+        if short:
             raise DoesNotFillTheScreen("\n  ".join([f"The page doesn't fill the screen in {file}.", *short]))
 
     async def _shows(self, sought: Locator, *, within: float, does: str, what: str) -> None:
@@ -88,8 +94,15 @@ class BrowserPhone:
             raise await self._not_there(what, does=does) from never
 
     async def _not_there(self, what: str, *, does: str) -> NotOnTheScreen:
-        says = await self.page.locator("body").inner_text()
-        return NotOnTheScreen(f'Can\'t {does} "{what}". The screen has:\n{says}')
+        file = PICTURES / self.kind / "stuck.png"
+        await asyncio.to_thread(_saved, await self.page.screenshot(), file)
+        has = await self.page.locator("body").aria_snapshot()
+        return NotOnTheScreen(f'Can\'t {does} "{what}". The screen is in {file}, and has:\n{has}')
+
+
+def _saved(picture: bytes, file: Path) -> None:
+    file.parent.mkdir(parents=True, exist_ok=True)
+    file.write_bytes(picture)
 
 
 @asynccontextmanager
@@ -108,7 +121,6 @@ async def browser_phone(engine: Engine) -> AsyncGenerator[BrowserPhone, None]:
             device_scale_factor=3,
             is_mobile=True,
             has_touch=True,
-            reduced_motion="reduce",
         )
         context.set_default_timeout(SHOWS_WITHIN_SECONDS * 1000)
         if engine == "chromium":

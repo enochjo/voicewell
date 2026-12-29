@@ -1,6 +1,7 @@
 import asyncio
 from collections.abc import Awaitable, Callable
 from pathlib import Path
+from types import MappingProxyType
 from urllib.parse import quote
 
 import pytest
@@ -19,6 +20,19 @@ _LONG_PAGE = (
     f"<main>{'<p>Good morning everyone, shall we start?</p>' * 40}</main>"
 )
 _PINNED = "body::after { content: ''; position: fixed; left: 0; right: 0;"
+_STOPS_SHORT = MappingProxyType(
+    {
+        "nothing": "",
+        "strip below": f"{_PINNED} bottom: 0; height: 83px; background: white }}",
+        "fade below": f"{_PINNED} bottom: 0; height: 83px; background: linear-gradient(#fff0, #fff) }}",
+        "strip above": f"{_PINNED} top: 0; height: 59px; background: white }}",
+        "tall strip above": f"{_PINNED} top: 0; height: 143px; background: white }}",
+        "scrolling body": "html { height: 100%; overflow: hidden } body { height: 100%; overflow-y: auto }",
+        "scrolling box": "html, body { height: 100%; overflow: hidden } main { height: 700px; overflow-y: auto }",
+        "end hidden": "body { padding-bottom: 0 }",
+        "end too high": "body { padding-bottom: 200px }",
+    }
+)
 
 
 @pytest.fixture(scope="session", params=ENGINES)
@@ -57,28 +71,27 @@ def test_the_owner_can_ask_github_for_each_moment_and_session_on_the_iphone() ->
     assert [name for name in ("all", *MOMENTS, *SESSIONS) if f"          - {name}\n" not in offered] == []
 
 
-@pytest.mark.parametrize(
-    ("fault", "told"),
-    [
-        (f"{_PINNED} bottom: 0; height: 83px; background: white }}", "under Safari's controls"),
-        (f"{_PINNED} bottom: 0; height: 83px; background: linear-gradient(#fff0, #fff) }}", "under Safari's controls"),
-        (f"{_PINNED} top: 0; height: 59px; background: white }}", "under the clock"),
-        ("html, body { height: 100%; overflow: hidden } main { height: 700px; overflow-y: auto }", "inside itself"),
-        ("body { padding-bottom: 0 }", "still behind Safari's controls"),
-        ("body { padding-bottom: 200px }", "above Safari's controls"),
-    ],
-)
-def test_a_page_that_stops_short_of_the_screens_edges_is_refused(
-    engine: Engine, tmp_path: Path, *, fault: str, told: str
-) -> None:
-    async def pictures(phone: BrowserPhone) -> None:
-        await phone.opens(f"data:text/html,{quote(_LONG_PAGE)}")
-        await phone.pictured(tmp_path / "whole.png")
-        await phone.opens(f"data:text/html,{quote(f'{_LONG_PAGE}<style>{fault}</style>')}")
-        with pytest.raises(DoesNotFillTheScreen, match=told):
-            await phone.pictured(tmp_path / "short.png")
+def test_a_page_that_stops_short_of_the_screens_edges_is_refused(engine: Engine, tmp_path: Path) -> None:
+    async def refused(phone: BrowserPhone) -> dict[str, str]:
+        told = {}
+        for name, fault in _STOPS_SHORT.items():
+            await phone.opens(f"data:text/html,{quote(f'{_LONG_PAGE}<style>{fault}</style>')}")
+            try:
+                await phone.pictured(tmp_path / f"{name}.png")
+            except DoesNotFillTheScreen as short:
+                told[name] = str(short).splitlines()[1].strip()
+        return told
 
-    shown_on(engine, pictures)
+    assert shown_on(engine, refused) == {
+        "strip below": "Something covers what scrolls under Safari's controls, in the bottom 83px.",
+        "fade below": "Something covers what scrolls under Safari's controls, in the bottom 83px.",
+        "strip above": "Something covers what scrolls under the clock, in the top 59px.",
+        "tall strip above": "Something covers what scrolls under the clock, in the top 59px.",
+        "scrolling body": '"body" scrolls inside itself, so its words stop short of the edges.',
+        "scrolling box": '"main" scrolls inside itself, so its words stop short of the edges.',
+        "end hidden": "Scrolled to its end, the last words are still behind Safari's controls.",
+        "end too high": "Scrolled to its end, the last words rest more than 40px above Safari's controls.",
+    }
 
 
 def test_a_host_whose_phone_refuses_storage_holds_a_whole_session_with_a_guest(engine: Engine) -> None:
