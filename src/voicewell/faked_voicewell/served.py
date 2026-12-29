@@ -21,7 +21,7 @@ from starlette.requests import HTTPConnection, Request
 from starlette.responses import FileResponse, PlainTextResponse, RedirectResponse, Response
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
-from voicewell.faked_voicewell.held_phone import SHOWS_WITHIN_SECONDS
+from voicewell.faked_voicewell.held_phone import SHOWS_WITHIN_SECONDS, NotOnTheScreen
 from voicewell.faked_voicewell.someone import ID_TOKEN_PATH, PHONE_COOKIE, Someone
 from voicewell.front_desk.accounts.google import GoogleAccount
 from voicewell.front_desk.faked import FakedVoicewell, Line
@@ -181,9 +181,12 @@ class ServedVoicewell(FakedVoicewell):
         return Someone(self.address, name=name, clock=self._clock)
 
     async def shown_on(self, phone: str) -> Shown:
-        async with asyncio.timeout(SHOWS_WITHIN_SECONDS):
-            await self._phone(phone).shown()
-            return await self._phone(phone).shown()
+        try:
+            async with asyncio.timeout(SHOWS_WITHIN_SECONDS):
+                await self._phone(phone).shown()
+                return await self._phone(phone).shown()
+        except TimeoutError as silent:
+            raise NotOnTheScreen(f"The page showed nothing for {SHOWS_WITHIN_SECONDS} s.") from silent
 
     def copied_on(self, phone: str) -> str:
         return self._phone(phone).copied
