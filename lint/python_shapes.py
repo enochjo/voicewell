@@ -313,7 +313,7 @@ def _saved_records(trees: Mapping[PurePath, ast.Module]) -> set[str]:
         for name in _declared(node)
     }
     reads = [node for tree in trees.values() for node in ast.walk(tree) if isinstance(node, ast.Call)]
-    looked_at = [ast.unparse(node.args[1]) for node in reads if ast.unparse(node.func) == _READS_SAVED]
+    looked_at = [name for node in reads if ast.unparse(node.func) == _READS_SAVED for name in _named_in(node.args[1])]
     saved: set[str] = set()
     while looked_at:
         name = looked_at.pop()

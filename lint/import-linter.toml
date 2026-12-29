@@ -46,7 +46,7 @@ name = "What decides on a session waits for nothing"
 type = "layers"
 containers = ["voicewell.front_desk.sessions"]
 exhaustive = true
-layers = ["working", "kept", "life | cloudflare"]
+layers = ["working", "kept", "what_follows", "life | cloudflare", "stages_before"]
 
 [[tool.importlinter.contracts]]
 name = "A session imports one way"

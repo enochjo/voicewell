@@ -8,18 +8,24 @@ from voicewell.front_desk.credits import Tabs
 from voicewell.front_desk.database import AccountId, Database, SessionNumber
 from voicewell.front_desk.groups import Group, GroupId
 from voicewell.front_desk.sessions.life import (
+    AskedToEnd,
+    Booting,
     Charged,
     Gone,
     Happened,
     Live,
+    Loading,
+    LogRead,
+    NearlyReady,
     Over,
     Renting,
-    SettingUp,
     Stage,
+    ToldToEnd,
     after,
     begun,
     stage_saved,
 )
+from voicewell.front_desk.sessions.what_follows import cost_so_far, is_live, is_on_its_way, is_over, tells_why_it_failed
 from voicewell.gpus import SESSIONS, Card
 from voicewell.shared.clock import Clock
 from voicewell.shared.desk_link import GuestKey, HostKey
@@ -90,9 +96,9 @@ class KeptSessions:
             session = self.numbered(number)
             now = self._clock.now()
             stage = after(session.stage, happened, now)
-            if isinstance(stage, SettingUp | Live):
-                stage = after(stage, Charged(self._tabs.charge(number, stage.cost)), now)
-            if isinstance(stage, Over | Gone) and not isinstance(session.stage, Over | Gone):
+            if (cost := cost_so_far(stage)) is not None:
+                stage = after(stage, Charged(self._tabs.charge(number, cost)), now)
+            if isinstance(stage, Over | Gone) and not is_over(session.stage):
                 if stage.cost is None:
                     self._tabs.drop(number)
                 else:
@@ -100,16 +106,24 @@ class KeptSessions:
             tables.execute("UPDATE sessions SET stage = ? WHERE number = ?", (written(stage), number))
             if isinstance(stage, Live):
                 tables.execute("DELETE FROM start_logs WHERE session = ?", (number,))
+            if isinstance(happened, LogRead) and tells_why_it_failed(stage):
+                tables.execute("INSERT OR REPLACE INTO start_logs VALUES (?, ?)", (number, happened.log[-_LOG_KEPT:]))
         return replace(session, stage=stage)
 
     def why_not_rent(self, number: SessionNumber, card: Card) -> str | None:
-        if not isinstance(self.numbered(number).stage, Renting):
-            return "Its start was cancelled."
-        return self._tabs.too_dear(number, card.dollars_per_hour)
+        match self.numbered(number).stage:
+            case Renting():
+                return self._tabs.too_dear(number, card.dollars_per_hour)
+            case Booting() | Loading() | NearlyReady() | Live() | AskedToEnd() | ToldToEnd() | Over() | Gone():
+                return "Its start was cancelled."
 
     def numbered(self, number: SessionNumber) -> Session:
-        (row,) = self._database.read("SELECT * FROM sessions WHERE number = ?", number)
-        return _read(row)
+        session = self.with_number(number)
+        assert session is not None, f"no session has the number {number}"
+        return session
+
+    def with_number(self, number: SessionNumber) -> Session | None:
+        return self._first("SELECT * FROM sessions WHERE number = ?", number)
 
     def with_key(self, key: str) -> Session | None:
         return self._first("SELECT * FROM sessions WHERE ? IN (host_key, guest_key) ORDER BY number", key)
@@ -124,18 +138,14 @@ class KeptSessions:
         return self._first("SELECT * FROM sessions WHERE secret = ? AND stage ->> 'kind' != 'gone'", secret)
 
     def on_the_way_or_live(self) -> list[Session]:
-        return self._every(
-            "SELECT * FROM sessions WHERE stage ->> 'kind' IN ('renting', 'setting_up', 'live') ORDER BY number"
-        )
+        return [each for each in self.not_gone() if is_on_its_way(each.stage) or is_live(each.stage)]
 
     def not_gone(self) -> list[Session]:
-        return self._every("SELECT * FROM sessions WHERE stage ->> 'kind' != 'gone' ORDER BY number")
+        rows = self._database.read("SELECT * FROM sessions WHERE stage ->> 'kind' != 'gone' ORDER BY number")
+        return [_read(row) for row in rows]
 
-    def _first(self, query: str, *values: str) -> Session | None:
+    def _first(self, query: str, *values: str | int) -> Session | None:
         return next((_read(row) for row in self._database.read(query, *values)), None)
-
-    def _every(self, query: str) -> list[Session]:
-        return [_read(row) for row in self._database.read(query)]
 
     def usual_start_seconds(self) -> int:
         ((average,),) = self._database.read(
@@ -144,10 +154,6 @@ class KeptSessions:
             _RECENT_STARTS,
         )
         return FIRST_START_SECONDS if average is None else round(average)
-
-    def keep_start_log(self, number: SessionNumber, log: str) -> None:
-        with self._database.changing() as tables:
-            tables.execute("INSERT OR REPLACE INTO start_logs VALUES (?, ?)", (number, log[-_LOG_KEPT:]))
 
     def start_log(self, number: SessionNumber | Literal["newest"]) -> StartLog | None:
         if number == "newest":

@@ -1,3 +1,13 @@
+asked_to_end
+asked_to_end.asked_at: datetime
+asked_to_end.cost: session_cost
+asked_to_end.seen_at: datetime
+booting
+booting.cost: session_cost
+booting.not_listed_since: None
+booting.not_listed_since: datetime
+booting.not_listed_since: may be missing
+booting.seen_at: datetime
 enrolled_voice
 enrolled_voice.id: str
 enrolled_voice.name: str
@@ -39,6 +49,18 @@ live.not_listed_since: None
 live.not_listed_since: datetime
 live.not_listed_since: may be missing
 live.seen_at: datetime
+loading
+loading.cost: session_cost
+loading.not_listed_since: None
+loading.not_listed_since: datetime
+loading.not_listed_since: may be missing
+loading.seen_at: datetime
+nearly_ready
+nearly_ready.cost: session_cost
+nearly_ready.not_listed_since: None
+nearly_ready.not_listed_since: datetime
+nearly_ready.not_listed_since: may be missing
+nearly_ready.seen_at: datetime
 open_tab
 open_tab.credits_before: int
 open_tab.group: str
@@ -105,6 +127,10 @@ setting_up.not_listed_since: None
 setting_up.not_listed_since: datetime
 setting_up.not_listed_since: may be missing
 setting_up.seen_at: datetime
+told_to_end
+told_to_end.asked_at: datetime
+told_to_end.cost: session_cost
+told_to_end.told_at: datetime
 voice_forgotten
 voices_kept
 voices_kept.voices: a list of kept_voice

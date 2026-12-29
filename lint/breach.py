@@ -38,9 +38,9 @@ _ACCEPTED: Mapping[tuple[str, str], str] = {
     ("outside", "voicewell.shared.serving: socket"): (
         "it is the one module that listens on this machine, for whatever is played here, and a fake would hear nobody"
     ),
-    ("states", "voicewell.front_desk.sessions.life.SettingUp"): (
-        "its GPU may be missing from RunPod's list however far it has got, so every pair of the two can happen, and a "
-        "record of each would rule nothing out"
+    ("states", "voicewell.front_desk.sessions.stages_before.SettingUp"): (
+        "nothing makes one any more. A row saved before a session's Stage said this holds it, and stage_saved in "
+        "front_desk/sessions/life.py leads it on as it is read. It goes once no such row can be left"
     ),
     ("states", "voicewell.session.messages.Bubble"): (
         "there are no words as heard to show beneath a caption in the language that was spoken, however far along it "

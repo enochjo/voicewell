@@ -7,22 +7,24 @@ from typing import Literal
 from voicewell.front_desk.credits import Receipt, Tabs
 from voicewell.front_desk.database import AccountId, Database, SessionNumber
 from voicewell.front_desk.groups import Group, Groups
-from voicewell.front_desk.sessions import life
+from voicewell.front_desk.sessions import life, what_follows
 from voicewell.front_desk.sessions.kept import FIRST_START_SECONDS, KeptSessions, Session
 from voicewell.front_desk.sessions.life import (
+    AskedToEnd,
+    Booting,
     CalledIn,
+    CodeFetched,
     EndedByHand,
     Gone,
-    GpuSeen,
-    Leaving,
     Live,
+    Loading,
+    NearlyReady,
     NeverBegun,
     Over,
     Renting,
-    SettingUp,
+    ToldToEnd,
 )
 from voicewell.front_desk.sessions.working import Alarms, Rentals, StartSettings, Working
-from voicewell.gpus import GpuState
 from voicewell.shared.clock import Clock
 from voicewell.shared.desk_link import GuestKey, HostKey, KeptVoice, Orders, SessionNow, VoiceChange, VoiceForgotten
 
@@ -108,13 +110,12 @@ class _CallingIn:
         return self._kept.carrying(session_secret)
 
     def may_have_the_code(self, session: Session) -> bool:
-        stage = self._kept.change(session.number, GpuSeen(GpuState.RUNNING)).stage
-        return isinstance(stage, Renting | SettingUp)
+        return what_follows.is_on_its_way(self._kept.change(session.number, CodeFetched()).stage)
 
     def heard_from(self, session: Session, now: SessionNow) -> Orders | None:
         stage = self._kept.change(session.number, CalledIn(now)).stage
         self._alarms.ring(session.number)
-        return life.orders(stage, now)
+        return what_follows.orders(stage, now)
 
     def voices(self, session: Session) -> tuple[KeptVoice, ...]:
         return self._groups.voices(session.group.id)
@@ -166,20 +167,24 @@ class Sessions:
             return SessionOver(was_live=False)
         yours = _yours(session, hosting=session.host_key == key)
         match session.stage:
-            case Renting() | SettingUp():
-                got_to = session.stage.got_to if isinstance(session.stage, SettingUp) else "rented"
-                return OnItsWay(
-                    yours,
-                    "renting" if got_to == "rented" else "setting_up",
-                    elapsed_seconds=int((self._clock.now() - session.started_at).total_seconds()),
-                    expected_seconds=self._kept.usual_start_seconds(),
-                )
+            case Renting() | Booting():
+                return self._on_its_way(session, yours, "renting")
+            case Loading() | NearlyReady():
+                return self._on_its_way(session, yours, "setting_up")
             case Live():
                 return Ready(yours, self._rentals.address(session))
             case Over(why=str(why)) | Gone(why=str(why)):
                 return StartFailed(why if yours.hosting else life.DID_NOT_START)
-            case Leaving(cost=cost) | Over(cost=cost) | Gone(cost=cost):
+            case AskedToEnd(cost=cost) | ToldToEnd(cost=cost) | Over(cost=cost) | Gone(cost=cost):
                 return SessionOver(was_live=cost is not None and cost.ready_at is not None)
+
+    def _on_its_way(self, session: Session, yours: YourSession, stage: StartStage) -> OnItsWay:
+        return OnItsWay(
+            yours,
+            stage,
+            elapsed_seconds=int((self._clock.now() - session.started_at).total_seconds()),
+            expected_seconds=self._kept.usual_start_seconds(),
+        )
 
     def end(self, host_key: HostKey) -> None:
         session = self._kept.with_host_key(host_key)
@@ -188,7 +193,7 @@ class Sessions:
 
     def group_open_to(self, guest_key: GuestKey) -> Group | None:
         session = self._kept.with_guest_key(guest_key)
-        return session.group if session is not None and isinstance(session.stage, Live) else None
+        return session.group if session is not None and what_follows.is_live(session.stage) else None
 
     def receipt(self, host_key: HostKey) -> Receipt | None:
         session = self._kept.with_host_key(host_key)
@@ -201,10 +206,10 @@ class Sessions:
         )
 
     def end_number(self, number: SessionNumber) -> bool:
-        if number not in (session.number for session in self.listed()):
-            return False
-        self._end(number)
-        return True
+        was_on = number in (session.number for session in self.listed())
+        if self._kept.with_number(number) is not None:
+            self._end(number)
+        return was_on
 
     def failed_start(self, number: SessionNumber | Literal["newest"]) -> FailedStart | None:
         log = self._kept.start_log(number)

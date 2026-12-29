@@ -1,9 +1,11 @@
 import asyncio
 import io
 import os
+import sqlite3
 import subprocess
 import tarfile
 from collections.abc import Callable
+from contextlib import closing
 from dataclasses import replace
 from decimal import Decimal
 from pathlib import Path
@@ -394,3 +396,33 @@ def stay_after_the_start_script(gpu: FakeGpu, machine: Path, *, fetching: str, s
     )
     stayed = machine / "stayed"
     return int(stayed.read_text()) if stayed.exists() else None
+
+
+@on_an_evening
+async def test_a_session_saved_by_an_older_front_desk_goes_on_and_ends(v: Voicewell, tmp_path: Path) -> None:
+    host = await v.host()
+    hosts = await host.starts(FIRST)
+    v.cloudflare.serves(lambda _name: False)
+    await v.until(1, seconds=40)
+    await _was_saved_as(v, tmp_path, now=b'"nearly_ready"', before=b'"setting_up"')
+    assert await host.follows(FIRST) == OnItsWay(hosts, "renting", elapsed_seconds=100, expected_seconds=180)
+    v.cloudflare.serves(v.is_served)
+    await v.until(3)
+    assert isinstance(await host.follows(FIRST), Ready)
+
+    await host.ends(FIRST)
+    await _was_saved_as(v, tmp_path, now=b'"asked_to_end"', before=b'"leaving"')
+    await v.until(6)
+    assert await host.receipt(FIRST) is not None
+    assert [gpu.ended_at is not None for gpu in v.runpod.gpus] == [True]
+
+
+async def _was_saved_as(v: Voicewell, folder: Path, *, now: bytes, before: bytes) -> None:
+    await v.closes()
+    file = folder / "front_desk.sqlite3"
+    with closing(sqlite3.connect(file, isolation_level=None)) as disk:
+        disk.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+    saved = file.read_bytes()
+    assert now in saved
+    file.write_bytes(saved.replace(now, before.ljust(len(now))))
+    await v.opens()
