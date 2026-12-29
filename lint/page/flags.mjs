@@ -110,7 +110,17 @@ const isConst = (declared) => (declared.parent.flags & 2) !== 0;
 
 const YES_OR_NO = /^(?:yes|no|on|off|true|false|y|n|0|1)$/i;
 
-const isYesOrNoWord = (node) => isLiteralTypeNode(node) && isWords(node.literal) && YES_OR_NO.test(node.literal.text);
+const said = (node) => (isLiteralTypeNode(node) && isWords(node.literal) ? node.literal.text : null);
+
+const DENIES = /^(?:not?|un|non)[_-]?/;
+
+const isDenied = (word, others) => DENIES.test(word) && others.includes(word.replace(DENIES, ""));
+
+const isYesOrNoWord = (node) => {
+  const word = said(node);
+  const others = isUnionTypeNode(node.parent) ? node.parent.types.map(said) : [];
+  return word !== null && (YES_OR_NO.test(word) || isDenied(word, others));
+};
 
 export const flags = [
   {

@@ -260,7 +260,7 @@ export function told(page: PageHeld, messages: readonly object[]): PageStep {
 }
 
 export function dropped(page: PageHeld): PageStep {
-  return pageAfter(page, { kind: "connection_closed", connection: "text" });
+  return pageAfter(page, { kind: "connection_closed" });
 }
 
 export const caughtUp = { kind: "caught_up" };

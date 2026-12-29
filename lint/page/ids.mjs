@@ -11,6 +11,7 @@ import {
   isJsxExpression,
   isJsxSpreadAttribute,
   isObjectLiteralExpression,
+  isPrefixUnaryExpression,
   isPropertyAssignment,
   isReturnStatement,
   isShorthandPropertyAssignment,
@@ -157,9 +158,13 @@ const isComparedWithAny = (node, page) =>
     [node.right, node.left],
   ].some(([one, other]) => isAnId(page.typeOf(one), page) && isAnyValue(page.typeOf(other), page));
 
+const takesAnyForAnId = (node, page) =>
+  isFunction(node) && isCallExpression(node.parent) && loosens(page.typeOf(node), page.meantBy(node), page);
+
 const isLoosened = (node, page) =>
   !(page.isIn("wire/") || isInAType(node)) &&
   (isComparedWithAny(node, page) ||
+    takesAnyForAnId(node, page) ||
     (isExpression(node) &&
       !HANDS_ON_WHOLE.has(node.kind) &&
       isHandedToOurs(node, page) &&
@@ -176,6 +181,9 @@ const holdsIds = (type, page) =>
   isAnId(type, page) || page.partsOf(type).some((part) => page.argumentsOf(part).some((each) => isAnId(each, page)));
 
 function isSpelt(node, page) {
+  if (isPrefixUnaryExpression(node)) {
+    return isAnId(page.typeOf(node.operand), page);
+  }
   if (isTemplateSpan(node)) {
     return holdsIds(page.typeOf(node.expression), page);
   }

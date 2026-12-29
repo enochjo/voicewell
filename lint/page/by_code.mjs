@@ -12,7 +12,7 @@ import {
   isPropertyAssignment,
   isVariableDeclaration,
 } from "typescript/unstable/ast/is";
-import { around, bare, isAtTheTop, isChanged, isMember, isWords, memberOf, nameCalled, within } from "./reading.mjs";
+import { around, bare, isChanged, isMember, isWords, memberOf, nameCalled, within } from "./reading.mjs";
 
 const LOOKS_SET = {
   "look/hooks/changed.ts": {
@@ -63,6 +63,7 @@ const NEVER = new Set([
   ...["adoptedStyleSheets", "attributeStyleMap", "cssText", "innerHTML", "insertAdjacentHTML", "insertRule"],
   ...["outerHTML", "setHTMLUnsafe", "styleSheets"],
 ]);
+const NEVER_DRAWN = new Set(["center", "font", "link", "style"]);
 const KEEPS_STILL = new Set(["0", "1"]);
 const WAITS = new Set(["after", "every"]);
 
@@ -161,11 +162,9 @@ const isAPiece = ({ kind }) =>
 
 const isAConstantNumber = (node, page) => {
   const declared = isIdentifier(node) ? page.declarationOf(node) : undefined;
-  const isNamed = declared !== undefined && isVariableDeclaration(declared) && isAtTheTop(declared);
-  return (
-    isNamed &&
-    [declared.initializer, declared.initializer?.operand].some((each) => each?.kind === SyntaxKind.NumericLiteral)
-  );
+  const isNamed = declared !== undefined && isVariableDeclaration(declared);
+  const begun = declared?.initializer?.operand ?? declared?.initializer;
+  return isNamed && begun?.kind === SyntaxKind.NumericLiteral && !KEEPS_STILL.has(begun.text);
 };
 
 const holdsANumber = (node, page) =>
@@ -217,7 +216,8 @@ export const byCode = [
       isAWrongCall(node, page) ||
       isAWrongClass(node, page) ||
       isAWrongAttribute(node, page) ||
-      (isMember(node) && NEVER.has(memberOf(node))),
+      (isMember(node) && NEVER.has(memberOf(node))) ||
+      (isTag(node) && NEVER_DRAWN.has(page.text(node.tagName))),
   },
   {
     id: "looks.typed-in",

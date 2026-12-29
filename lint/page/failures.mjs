@@ -8,7 +8,7 @@ import {
   isParameterDeclaration,
   isVariableDeclaration,
 } from "typescript/unstable/ast/is";
-import { around, bare, functionCalled, isFunction, isMember, memberOf, ofItsOwn, within } from "./reading.mjs";
+import { around, bare, functionCalled, isFunction, isMember, isWords, memberOf, ofItsOwn, within } from "./reading.mjs";
 
 const TELLS = new Set(["Hears", "Reports"]);
 
@@ -100,11 +100,23 @@ const isAReason = (node) =>
 
 const isSettled = (node) => isCallExpression(node) && memberOf(bare(node.expression)) === "allSettled";
 
+const HEARS_ALL = new Set(["error", "rejectionhandled", "unhandledrejection"]);
+
+function isHeardByWindow({ parent }) {
+  const callee = isCallExpression(parent) ? bare(parent.expression) : null;
+  return callee !== null && (isIdentifier(callee) || /^(?:document|self|window)$/.test(callee.expression.text ?? ""));
+}
+
 export const failures = [
   {
     id: "failures.unmet",
     says: "Whatever went wrong here, a bug too, ends as if nothing had. Read the failure, throw again any but the one expected, and report that one as a happening",
     finds: (node, page) => isUnmet(node, page),
+  },
+  {
+    id: "failures.hushed",
+    says: "This keeps every failure on the page from being heard of, bugs too. Take it out, and meet each failure where it can happen",
+    finds: (node) => isWords(node) && HEARS_ALL.has(node.text) && isHeardByWindow(node),
   },
   {
     id: "failures.settled",

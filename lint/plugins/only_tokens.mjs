@@ -100,19 +100,25 @@ function scaleBeside({ source }) {
   return declarationsIn(postcss.parse(readFileSync(file, "utf8")));
 }
 
+const evened = (value) =>
+  value
+    .toLowerCase()
+    .replace(/^#([\da-f])([\da-f])([\da-f])$/, "#$1$1$2$2$3$3")
+    .replaceAll(/(?<![\w#.])\d*\.?\d+/g, (number) => `${Number(number)}`);
+
 function* writtenTwice(root) {
   const scale = isNamed(root, "scale.css") ? [] : scaleBeside(root);
-  const first = new Map(scale.map(({ prop, value }) => [value, prop]));
+  const first = new Map(scale.map(({ prop, value }) => [evened(value), prop]));
   for (const declaration of declarationsIn(root).filter(({ prop }) => prop.startsWith("--"))) {
     for (const raw of rawIn(declaration)) {
-      const named = first.get(raw);
+      const named = first.get(evened(raw));
       if (named !== undefined && named !== declaration.prop) {
         yield [
           declaration,
           `${named} is ${raw} already. If the two must always agree, write var(${named}). If not, name the value itself in look/scale.css, as --size-12 is 12px, and write that in both`,
         ];
       }
-      first.set(raw, named ?? declaration.prop);
+      first.set(evened(raw), named ?? declaration.prop);
     }
   }
 }
@@ -127,11 +133,39 @@ function declarationsIn(root) {
 
 const isNamed = (root, name) => root.source.input.file?.endsWith(`/look/${name}`) === true;
 
+const TOLD_BY = new Set(["inert", "role"]);
+const BREAKS_AT = { "(max-height: 31em)": "the Menu scrolls once a phone is too short for its rows" };
+
+function wrongOutside(root) {
+  const wrong = [];
+  root.walkAtRules(/^(?:container|media)$/, (rule) => {
+    if (/\d/.test(rule.params) && !Object.hasOwn(BREAKS_AT, rule.params)) {
+      wrong.push([
+        rule,
+        `${rule.params} is a size no token can hold, and one more place where the page changes. Let it lay itself out by its tokens. If it can't, name it in BREAKS_AT of lint/plugins/only_tokens.mjs, with why`,
+      ]);
+    }
+  });
+  root.walkRules((rule) => {
+    const asked = [...rule.selector.matchAll(/\[\s*([\w-]+)/g)].map(([, name]) => name);
+    if (asked.some((name) => !(name.startsWith("aria-") || TOLD_BY.has(name)))) {
+      wrong.push([
+        rule,
+        "A look goes by a class, or by what is said aloud of a thing. Give this a class, drawn from what core/ shows",
+      ]);
+    }
+  });
+  return wrong;
+}
+
 export default stylelint.createPlugin(RULE, () => (root, result) => {
   const wrong =
     isNamed(root, "tokens.css") || isNamed(root, "scale.css")
       ? [...writtenTwice(root)]
-      : declarationsIn(root).flatMap((node) => [...wrongIn(node)].map((message) => [node, message]));
+      : [
+          ...declarationsIn(root).flatMap((node) => [...wrongIn(node)].map((message) => [node, message])),
+          ...wrongOutside(root),
+        ];
   for (const [node, message] of wrong) {
     stylelint.utils.report({ ruleName: RULE, result, node, message });
   }

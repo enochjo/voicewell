@@ -6,7 +6,7 @@ import { isChanged, isEqualTo, isInAType, isWords } from "./reading.mjs";
 const HOLE = "…";
 const READ_ALOUD = /^(?:alt|aria-(?:label|description|placeholder|roledescription)|placeholder|title)$/;
 const NEVER_SHOWN = {
-  ...Object.fromEntries(["oops", "uh oh", "whoops"].map((word) => [word, "what happened"])),
+  ...Object.fromEntries(["oops", "something went wrong", "uh oh", "whoops"].map((word) => [word, "what happened"])),
   ...Object.fromEntries(
     ["error", "exception", "failure", "invalid"].map((word) => [word, "what didn't work, and what to do"]),
   ),

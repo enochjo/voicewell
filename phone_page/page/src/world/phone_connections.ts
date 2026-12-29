@@ -36,7 +36,7 @@ function heldConnections(happened: Hears): HeldConnections {
     held.set(connection, its);
     its.socket?.addEventListener(
       "close",
-      whileHeld(connection, its, () => happened({ kind: "connection_closed", connection })),
+      whileHeld(connection, its, () => happened({ kind: "connection_closed" })),
     );
   }
 

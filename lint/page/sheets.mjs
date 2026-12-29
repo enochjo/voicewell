@@ -29,7 +29,12 @@ const isWritten = (words, name) =>
   words.has(name) ||
   [...words].some((word) => {
     const at = word.indexOf(UNKNOWN);
-    return at !== -1 && name.startsWith(word.slice(0, at)) && name.endsWith(word.slice(word.lastIndexOf(UNKNOWN) + 1));
+    return (
+      at !== -1 &&
+      word !== UNKNOWN &&
+      name.startsWith(word.slice(0, at)) &&
+      name.endsWith(word.slice(word.lastIndexOf(UNKNOWN) + 1))
+    );
   });
 
 function compoundsIn(selector) {
@@ -154,6 +159,26 @@ export function* partsLooksWornElsewhere(sheets, { elements }) {
     const [worn] = [...words].filter((word) => styled.has(word));
     if (worn !== undefined) {
       yield `${SRC}${of.page.path}:${of.page.lineOf(of.node)}: parts.worn: ${worn} is how a part in parts/ looks, and here it is worn by a copy of that part. Draw the part itself, and teach it whatever this needs`;
+    }
+  }
+}
+
+export function* wornUnseen({ elements }) {
+  for (const { of } of elements.filter(({ words }) => words.has(UNKNOWN))) {
+    yield `${SRC}${of.page.path}:${of.page.lineOf(of.node)}: looks.untraced: Lint can't tell which classes this wears, so a style may be left that nothing wears. Write each class out here, or choose between them with worn`;
+  }
+}
+
+const SET_BY_SHEETS = new Set(["--cue-fill", "--ink-spent", "--speaker-fill", "--speaker-ink", "--under-widest"]);
+
+export function* tokensSetInSheets(sheets) {
+  for (const { path, root } of sheets.filter(({ path: each }) => !DECLARE_TOKENS.has(each))) {
+    const set = [];
+    root.walkDecls(/^--/, (declaration) => {
+      set.push(declaration);
+    });
+    for (const { prop, source } of set.filter((declaration) => !SET_BY_SHEETS.has(declaration.prop))) {
+      yield `${path}:${source.start.line}: looks.set-here: ${prop} means something else from here in, and look/tokens.css doesn't say so. Name a token there for this job. If a part must choose its value, name it in SET_BY_SHEETS of lint/page/sheets.mjs`;
     }
   }
 }

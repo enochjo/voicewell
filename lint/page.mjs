@@ -19,7 +19,15 @@ import { outside } from "./page/outside.mjs";
 import { SRC, within } from "./page/reading.mjs";
 import { records } from "./page/records.mjs";
 import { reports } from "./page/reports.mjs";
-import { partsLooksWornElsewhere, sheetsIn, tokensOfOneSheet, Worn, wornByNothing } from "./page/sheets.mjs";
+import {
+  partsLooksWornElsewhere,
+  sheetsIn,
+  tokensOfOneSheet,
+  tokensSetInSheets,
+  Worn,
+  wornByNothing,
+  wornUnseen,
+} from "./page/sheets.mjs";
 import { shown } from "./page/shown.mjs";
 import { small } from "./page/small.mjs";
 import { stages } from "./page/stages.mjs";
@@ -92,7 +100,9 @@ function* asDrawn(pages) {
   const sheets = sheetsIn(top);
   const html = PAGES_OF_HTML.map((path) => readFileSync(`${top}/phone_page/page/${path}`, "utf8")).join("\n");
   yield* wornByNothing(sheets, new Worn(drawn, html));
+  yield* wornUnseen(drawn);
   yield* tokensOfOneSheet(sheets);
+  yield* tokensSetInSheets(sheets);
   yield* partsLooksWornElsewhere(sheets, drawn);
 }
 

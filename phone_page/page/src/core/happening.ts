@@ -68,7 +68,7 @@ type JoiningReported =
   | { readonly kind: "join_tapped"; readonly mic: boolean }
   | { readonly kind: "invited_languages_tapped" };
 
-type JoiningHeard = { readonly kind: "connection_closed"; readonly connection: Connection };
+type JoiningHeard = { readonly kind: "connection_closed" };
 
 type JoiningDue = { readonly kind: "still_unanswered" };
 

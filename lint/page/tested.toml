@@ -3745,6 +3745,142 @@ test("the Start says what to do first", () => {
 });
 '''
 
+[[refused]]
+name = "a page that changes at a width of its own"
+in = "session"
+ends = ".css"
+says = "voicewell/only-tokens"
+body = '''
+@media (min-width: 400px) {
+  .message {
+    margin: 0;
+  }
+}
+'''
+
+[[refused]]
+name = "a look that goes by data"
+in = "session"
+ends = ".css"
+says = "voicewell/only-tokens"
+body = '''
+.message[data-part="bubble"] {
+  margin: 0;
+}
+'''
+
+[[refused]]
+name = "a token that means another thing in one sheet"
+in = "session"
+ends = ".css"
+says = "looks.set-here"
+body = '''
+.message {
+  --accent: var(--danger);
+}
+'''
+
+[[refused]]
+name = "a class worked out where lint can't follow"
+in = "session"
+ends = ".tsx"
+says = "looks.untraced"
+body = '''
+const LOOKS: readonly string[] = ["note", "message"];
+export const Planted = ({ at }: { readonly at: number }) => <p className={LOOKS[at] ?? "note"}>Planted here</p>;
+'''
+
+[[refused]]
+name = "a style sheet drawn by a part"
+in = "session"
+ends = ".tsx"
+says = "looks.by-code"
+body = '''
+export const Planted = () => <style>{".note { color: red }"}</style>;
+'''
+
+[[refused]]
+name = "every failure hushed at once"
+in = "world"
+says = "failures.hushed"
+body = '''
+import { hear } from "./world";
+export function plantedHushes(): void {
+  window.addEventListener("unhandledrejection", (event) => event.preventDefault());
+}
+export const plantedHears = hear;
+'''
+
+[[refused]]
+name = "a flag and its denial"
+in = "core"
+says = "flags.word"
+body = '''
+export type PlantedLook = "shown" | "not_shown";
+'''
+
+[[refused]]
+name = "text read under another name"
+in = "core"
+says = "outside.read"
+body = '''
+const { parse } = JSON;
+export const planted = (text: string): boolean => parse(text) === null;
+'''
+
+[[refused]]
+name = "an id taken as a number by a callback"
+in = "core"
+says = "ids.loosened"
+body = '''
+import type { AccountId } from "../wire/front_desk_asks";
+export const planted = (accounts: readonly AccountId[]): readonly number[] => accounts.map((each: number) => each);
+'''
+
+[[refused]]
+name = "an id made any number"
+in = "core"
+says = "ids.in-text"
+body = '''
+import type { AccountId } from "../wire/front_desk_asks";
+export const planted = (account: AccountId): number => +account;
+'''
+
+[[refused]]
+name = "a button of another kind"
+in = "session"
+ends = ".tsx"
+says = "parts.button"
+body = '''
+export const Planted = () => (
+  <div role="button" className="note">
+    Go to Start
+  </div>
+);
+'''
+
+[[refused]]
+name = "a prop nobody reads"
+in = "session"
+ends = ".tsx"
+says = "layers.unread"
+body = '''
+export const Planted = ({ says }: { readonly says: string; readonly hint: string }) => <p>{says}</p>;
+'''
+
+[[refused]]
+name = "a function that calls another and gives what it gave"
+in = "core"
+says = "layers.passes-on"
+body = '''
+import type { PageHeld } from "./held";
+import { groupsShown } from "./start";
+export function plantedGroups(page: PageHeld) {
+  const groups = groupsShown(page);
+  return groups;
+}
+'''
+
 [[let_be]]
 name = "a change within one kind"
 in = "core"
@@ -4124,6 +4260,7 @@ body = '''
 export type PlantedCredits =
   | { readonly kind: "running"; readonly runsOutIn: number }
   | { readonly kind: "out"; readonly ranOutAt: number };
+export const planted = (told: PlantedCredits): number => (told.kind === "running" ? told.runsOutIn : told.ranOutAt);
 '''
 
 [[let_be]]

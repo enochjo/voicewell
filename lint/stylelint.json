@@ -17,6 +17,7 @@
         "/^border/",
         "/^outline/",
         "box-shadow",
+        "font",
         "font-family",
         "font-size",
         "letter-spacing",

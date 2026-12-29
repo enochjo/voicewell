@@ -29,8 +29,11 @@ const ADDRESSES = new Set(["URL", "URLSearchParams"]);
 
 const isOfTheBrowser = (field) => /\/lib\.dom\b/.test(field?.declarations[0]?.path ?? "");
 
-const isParsed = (node) =>
-  isPropertyAccessExpression(node) && node.expression.text === "JSON" && node.name.text === "parse";
+const isParsed = (node, page) =>
+  isIdentifier(node) &&
+  node.text === "JSON" &&
+  page.isGlobal(node) &&
+  !(isPropertyAccessExpression(node.parent) && node.parent.name.text === "stringify");
 
 const isPlain = (type, flags, page) =>
   type !== undefined &&
@@ -54,7 +57,7 @@ const isFromOutside = (node, page) => {
   if (isNewExpression(node)) {
     return ADDRESSES.has(node.expression.text);
   }
-  if (isParsed(node)) {
+  if (isParsed(node, page)) {
     return true;
   }
   if (!isOfTheBrowser(fieldRead(node, page)) || isChanged(node) || isAFailures(node, page)) {

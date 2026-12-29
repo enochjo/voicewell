@@ -1,10 +1,10 @@
-import { SyntaxKind } from "typescript/unstable/ast";
 import {
   isBindingElement,
   isBlock,
   isCallExpression,
   isExpressionStatement,
   isIdentifier,
+  isInterfaceDeclaration,
   isJsxAttribute,
   isJsxElement,
   isJsxExpression,
@@ -17,8 +17,10 @@ import {
   isPropertyAssignment,
   isPropertySignatureDeclaration,
   isReturnStatement,
+  isSpreadAssignment,
   isSpreadElement,
   isVariableDeclaration,
+  isVariableStatement,
 } from "typescript/unstable/ast/is";
 import { TypeFlags } from "typescript/unstable/sync";
 import { around, bare, isAtTheTop, isFunction, isWords, namesOf, returnsOf, within } from "./reading.mjs";
@@ -51,13 +53,24 @@ function inputsOf(fn) {
   );
 }
 
-function onlyStepOf({ body }) {
-  if (body === undefined || !isBlock(body)) {
-    return body === undefined ? null : bare(body);
+const isSameName = ({ name, initializer }, given) =>
+  initializer !== undefined && given !== undefined && isIdentifier(name) && bare(given).text === name.text;
+
+const isGiven = ([step, last]) => isVariableStatement(step) && last !== undefined && isReturnStatement(last);
+
+function stepIn(statements) {
+  if (statements.length === 2 && isGiven(statements)) {
+    const [named] = statements[0].declarationList.declarations;
+    return isSameName(named, statements[1].expression) ? named.initializer : undefined;
   }
-  const [step, ...rest] = body.statements;
+  const [step, ...rest] = statements;
   const isOne = step !== undefined && rest.length === 0 && (isReturnStatement(step) || isExpressionStatement(step));
-  return isOne && step.expression !== undefined ? bare(step.expression) : null;
+  return isOne ? step.expression : undefined;
+}
+
+function onlyStepOf({ body }) {
+  const step = body !== undefined && isBlock(body) ? stepIn(body.statements) : body;
+  return step === undefined ? null : bare(step);
 }
 
 function isAnInput(node, names) {
@@ -132,7 +145,7 @@ const placeOf = (declared) => `${declared.path}:${declared.resolve()?.pos}`;
 
 function noteRead(field, page) {
   for (const declared of field?.declarations ?? []) {
-    if (declared.path.includes("/core/")) {
+    if (declared.path.includes("/phone_page/")) {
       read(page).add(placeOf(declared));
     }
   }
@@ -148,7 +161,7 @@ function fieldsReadBy(node, page) {
     const name = (node.propertyName ?? node.name)?.text;
     return name === undefined ? [] : fieldsNamed(page.typeOf(node.parent), name, page);
   }
-  return isJsxSpreadAttribute(node)
+  return isJsxSpreadAttribute(node) || isSpreadAssignment(node)
     ? page.partsOf(page.typeOf(node.expression)).flatMap((part) => page.fieldsOf(part).map(([field]) => field))
     : [];
 }
@@ -171,19 +184,17 @@ function noteReported(node, page) {
   }
 }
 
-function isOfShown(field) {
-  const record = around(
-    field,
-    (each) => each.kind === SyntaxKind.InterfaceDeclaration || each.kind === SyntaxKind.TypeAliasDeclaration,
-  );
-  return record?.name.text.endsWith("Shown") === true;
-}
+const READ_BY_OTHERS = {
+  "core/machine.ts": "a record there is only a shape to hold two types against each other",
+  "world/google_button.ts": "Google's script reads what it is told there",
+};
+
+const isATable = (field) =>
+  /LeadsTo$/.test(around(field, isInterfaceDeclaration)?.name.text ?? "") || !isIdentifier(field.name);
 
 const isUnread = (node, page) =>
-  page.isIn("core/") &&
   isPropertySignatureDeclaration(node) &&
-  isOfShown(node) &&
-  page.text(node.name) !== "kind" &&
+  !(page.isIn("wire/") || Object.hasOwn(READ_BY_OTHERS, page.path) || isATable(node) || node.name.text === "kind") &&
   !read(page).has(`${page.whole}:${node.pos}`);
 
 const isUnreported = (node, page) =>
@@ -219,7 +230,15 @@ function isNamed(tag, page) {
 const isDressed = (tag, page) =>
   tag.attributes.properties.some((each) => isJsxAttribute(each) && page.text(each.name) === "className");
 
-const isAButton = (node, page) => isTag(node) && page.text(node.tagName) === "button";
+const isToldToBeOne = (each, page) =>
+  isJsxAttribute(each) &&
+  ((page.text(each.name) === "role" && each.initializer?.text === "button") ||
+    (page.text(each.name) === "type" && /^(?:button|image|reset|submit)$/.test(each.initializer?.text ?? "")));
+
+const isAButton = (node, page) =>
+  isTag(node) &&
+  (page.text(node.tagName) === "button" ||
+    (/^[a-z]/.test(page.text(node.tagName)) && node.attributes.properties.some((each) => isToldToBeOne(each, page))));
 
 function componentAround(node, page) {
   const fn = around(node, isAComponent);
@@ -239,7 +258,7 @@ export const layers = [
   },
   {
     id: "layers.unread",
-    says: "Nothing reads this field that core/ shows. Take it out, and what works it out",
+    says: "Nothing reads this field. Take it out, and what works it out",
     notes: (node, page) => noteReads(node, page),
     finds: (node, page) => isUnread(node, page),
   },
