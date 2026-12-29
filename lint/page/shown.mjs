@@ -47,7 +47,7 @@ function asksOfText(node, page) {
 
 const reached = (page) => page.noted("reached from the page", () => new Set());
 
-const placeOf = (declared) => `${declared.path}:${declared.pos}`;
+const placeOf = (declared) => `${declared.path}:${declared.resolve()?.pos}`;
 
 function reach(type, page, known) {
   for (const part of page.partsOf(type)) {

@@ -35,6 +35,7 @@ import {
   sessionTold,
   startingAgain,
   startingUp,
+  type Unseen,
 } from "./place";
 import { askingToEnd, cancelling } from "./start";
 import { cancellable, paceAtFirst, paceTold, startWaitedOn } from "./start_up";
@@ -208,7 +209,7 @@ function whyOver({ lost }: PlaceOf<"starting_up">, answer: StartFailed | Session
 const guestsUnseen = (place: PlaceOf<"starting_up">, answer: StartFailed | SessionOver) =>
   endedUnseen(place, whyNotStarted(answer, place.stage));
 
-function whyNotStarted(answer: StartFailed | SessionOver, stage: StartStage | null): "failed" | "ended" | null {
+function whyNotStarted(answer: StartFailed | SessionOver, stage: StartStage | null): Unseen["notStarted"] {
   if (answer.kind === "start_failed") {
     return "failed";
   }

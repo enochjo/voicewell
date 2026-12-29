@@ -95,8 +95,8 @@ function dashesAround(lines: SVGSVGElement, around: BubbleAndCircle): () => void
     },
     draw: (nearness) => {
       const { bubble, circle } = edgesOf(now.sizes, nearness);
-      drawLine(ofBubble, bubble, { own: count, joining: now.circles });
-      drawLine(ofCircle, circle, { own: now.circles, joining: 0 });
+      drawLine(ofBubble ?? null, bubble, { own: count, joining: now.circles });
+      drawLine(ofCircle ?? null, circle, { own: now.circles, joining: 0 });
     },
   });
   const evenOut = (evensIn: number) => {
@@ -159,7 +159,7 @@ function keptDrawn(
   };
 }
 
-function drawLine(line: Element | undefined, outline: Outline | null, counts: Counts): void {
+function drawLine(line: Element | null, outline: Outline | null, counts: Counts): void {
   const { path, dashes } = outline === null ? { path: "", dashes: "" } : dashed(outline, counts);
   line?.setAttribute("d", path);
   line?.setAttribute("stroke-dasharray", dashes);

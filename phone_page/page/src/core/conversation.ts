@@ -251,7 +251,7 @@ function bubbleShown(conversation: ConversationPart, bubble: Bubble): BubbleShow
   const isTranslated = caption !== "" && caption !== heard;
   return {
     id,
-    voice: voice === null ? null : voiceShown(names.get(voice), voice, justCorrected.has(id)),
+    voice: voice === null ? null : voiceShown(names.get(voice) ?? null, voice, justCorrected.has(id)),
     words: wordsOn(bubble),
     unfinished: progress === "on_its_way",
     original: heard !== null && isTranslated ? { words: heard, shown: originalsShown.has(id) } : null,
@@ -273,7 +273,7 @@ function whyNotCaptioned({ caption, progress }: Bubble): string | null {
 
 const SPEAKER_COLOURS = 6;
 
-function voiceShown(named: string | undefined, voice: VoiceNumber, corrected: boolean): VoiceShown {
+function voiceShown(named: string | null, voice: VoiceNumber, corrected: boolean): VoiceShown {
   const [first] = new Intl.Segmenter("en").segment(named ?? "");
   return {
     name: named ?? `Voice ${voice}`,

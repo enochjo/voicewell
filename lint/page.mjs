@@ -14,6 +14,7 @@ import { moves } from "./page/moves.mjs";
 import { SRC, within } from "./page/reading.mjs";
 import { reports } from "./page/reports.mjs";
 import { shown } from "./page/shown.mjs";
+import { small } from "./page/small.mjs";
 import { stages } from "./page/stages.mjs";
 import { state } from "./page/state.mjs";
 import { Page } from "./page/typed.mjs";
@@ -22,6 +23,7 @@ const RULES = [
   ...machines,
   ...moves,
   ...stages,
+  ...small,
   ...ids,
   ...shown,
   ...flags,

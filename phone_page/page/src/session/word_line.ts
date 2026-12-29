@@ -57,7 +57,7 @@ export function wordLine(line: HTMLElement, slides: BubbleSlides, isUnfinished: 
         { line, slides },
         before.map(({ element }) => element),
       );
-      lay([...words, ...typed].map((word) => nextDrawn(kept.get(word.id), word, typed.has(word))));
+      lay([...words, ...typed].map((word) => nextDrawn(kept.get(word.id) ?? null, word, typed.has(word))));
       moves(drawn.map(standing), crossings(before, drawn));
     },
     stands: (words) => {
@@ -99,8 +99,8 @@ function cueIn(line: HTMLElement) {
   };
 }
 
-function nextDrawn(was: Drawn | undefined, word: WordShown, isTyped: boolean): Drawn {
-  if (was === undefined) {
+function nextDrawn(was: Drawn | null, word: WordShown, isTyped: boolean): Drawn {
+  if (was === null) {
     return { word, element: newWord(), letters: isTyped ? 0 : word.says.length };
   }
   const isWhole = was.letters === was.word.says.length;
@@ -122,11 +122,11 @@ function newWord(): HTMLElement {
 function write({ word, element, letters }: Drawn): void {
   const { typed, whole, isPartTyped } = typedShown(word, letters);
   element.classList.toggle("typing", isPartTyped);
-  writeIn(element.firstElementChild?.firstChild, typed);
+  writeIn(element.firstElementChild?.firstChild ?? null, typed);
   writeIn(element.lastElementChild, whole);
 }
 
-function writeIn(part: Node | null | undefined, words: string): void {
+function writeIn(part: Node | null, words: string): void {
   if (part && part.textContent !== words) {
     part.textContent = words;
   }

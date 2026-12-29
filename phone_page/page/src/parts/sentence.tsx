@@ -1,6 +1,8 @@
 import { Children, type ReactNode } from "react";
 import "./sentence.css";
 
+export type Holds = "made_name" | "own_words";
+
 export function SentencePlace({
   corner,
   sentence,
@@ -58,7 +60,7 @@ export function Pick({
   onClick,
 }: {
   readonly children: string;
-  readonly holds: "made_name" | "own_words";
+  readonly holds: Holds;
   readonly open: boolean;
   readonly onClick: (() => void) | null;
 }) {

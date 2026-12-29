@@ -141,7 +141,7 @@ interface Visited extends WasIn {
   readonly kind: "visited";
 }
 
-interface Unseen {
+export interface Unseen {
   readonly kind: "unseen";
   readonly notStarted: "ended" | "failed" | null;
 }

@@ -5,6 +5,7 @@ import type { GoogleButtonShown } from "../core/sign_in";
 import { useChanged } from "../look/hooks/changed";
 import { TURNS } from "../look/motion";
 import { usePage } from "../world/page_given";
+import type { Holds } from "./sentence";
 import "./parts.css";
 
 interface ButtonGiven {
@@ -82,7 +83,7 @@ export function Choice({
 }: {
   readonly children: string;
   readonly is: "chosen" | "another";
-  readonly holds: "made_name" | "own_words";
+  readonly holds: Holds;
   readonly onClick: () => void;
 }) {
   return (
