@@ -198,12 +198,12 @@ function MenuCard({
 }
 
 function rowOf(
-  { name, tapped }: MenuRowShown,
+  { name, danger, tapped }: MenuRowShown,
   { speaks, micOn, micAsks }: MenuShown,
   { drawnFrom, now }: { readonly drawnFrom: PageHeld; readonly now: PageHeld },
 ): readonly RowShown<MenuRowShown["name"]>[] {
   const row = (drawn: Pick<RowShown<MenuRowShown["name"]>, "icon" | "label" | "end" | "opens">) => [
-    { ...drawn, name, danger: name === "end", tapped },
+    { ...drawn, name, danger, tapped },
   ];
   switch (name) {
     case "language":

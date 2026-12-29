@@ -1,5 +1,5 @@
 import type { Effect } from "../core/effect";
-import { ANSWERED_WITHIN_SECONDS, type AskEffect } from "../core/front_desk";
+import { ANSWERED_WITHIN_SECONDS, type AskEffect, isSentAsThePageCloses } from "../core/front_desk";
 import type { Hears } from "../core/happening";
 import { type KeepEffect, keptAfter } from "../core/kept";
 import type { PageOpening } from "../core/whole_page";
@@ -74,7 +74,7 @@ function askFrontDesk({ asked, after: wait }: AskEffect, happened: Hears): void 
       method: "POST",
       body: JSON.stringify(asked),
       signal: givingUp.signal,
-      keepalive: asked.kind === "end_or_cancel",
+      keepalive: isSentAsThePageCloses(asked),
     })
       .then((response) => response.text())
       .finally(stopWaiting)

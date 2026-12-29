@@ -31,11 +31,13 @@ export function Balance({ open }: { readonly open: boolean }) {
   );
 }
 
-export function Account({ open }: { readonly open: OpenShown["row"] }) {
+export function Account({ opened: { row: open, deleting } }: { readonly opened: OpenShown }) {
   const { happened, page, world } = usePage();
   const signedInTo = accountShown(page);
   const latestReceipt = latestReceiptShown(page, timeShown(world));
-  const shown = useLastShown(signedInTo === null ? null : { account: signedInTo, latest: latestReceipt, open });
+  const shown = useLastShown(
+    signedInTo === null ? null : { account: signedInTo, latest: latestReceipt, open, deleting },
+  );
   if (shown === null) {
     return null;
   }
@@ -64,7 +66,7 @@ export function Account({ open }: { readonly open: OpenShown["row"] }) {
     label: "Delete Account",
     danger: true,
     end: null,
-    opens: <Deletion open={shown.open === "delete_account"} deletion={account.deletion} />,
+    opens: <Deletion open={shown.deleting} deletion={account.deletion} />,
     tapped: { kind: "account_row_tapped", row: "delete_account" },
   };
   return (

@@ -40,6 +40,14 @@ export function eitherOf(node) {
     : [value];
 }
 
+const FLAGS_APART = {
+  creditsLow: "the Host's Credits run low whatever is open",
+  "conversation.caughtUp": "what was said comes to a phone however the person taps meanwhile",
+  "conversation.naming.remember": "whether to remember a voice is asked only while its card is open",
+  "menu.out": "the Menu keeps the row it had open while it is in, and hides nothing else that is so",
+  endedHere: "how a session ended is settled as it ends, and never changes",
+};
+
 const isHandedOver = (literal) =>
   around(
     literal,
@@ -58,8 +66,7 @@ function holdsAState(type, page, seen = new Set()) {
     return (
       page.isState(part) ||
       [...page.argumentsOf(part), ...page.answersOf(part)].some((each) => holdsAState(each, page, seen)) ||
-      (part.isObjectType() &&
-        page.isOurs(part) &&
+      (isOurRecord(part, page) &&
         page.fieldsOf(part).some(([, each]) => each !== undefined && holdsAState(each, page, seen)))
     );
   });
@@ -84,7 +91,10 @@ function keepsAState(node, page) {
   return !(isOneState(type, page) && isInAMachine(node, page));
 }
 
-const isOurRecord = (part, page) => part.isObjectType() && page.isOurs(part);
+const isOurRecord = (part, page) =>
+  part.isObjectType() &&
+  page.fieldsOf(part).length > 0 &&
+  page.fieldNames(part).every((name) => page.isOurField(part, name));
 
 const insideOf = (part, page) =>
   [...page.argumentsOf(part), ...(isOurRecord(part, page) ? page.fieldsOf(part).map(([, each]) => each) : [])].filter(
@@ -102,8 +112,11 @@ function partsHeld(type, page, seen) {
     });
 }
 
+const namesAState = (node, page) =>
+  isTypeAliasDeclaration(node) && page.isIn("core/") && page.text(node.type).startsWith("StateOf<");
+
 function keepsAPartTwice(node, page) {
-  if (!(isTypeAliasDeclaration(node) && page.isIn("core/") && !MAKES_MACHINES.has(page.path))) {
+  if (!namesAState(node, page)) {
     return false;
   }
   const type = page.typeOf(node.name);
@@ -155,7 +168,44 @@ function keepsAPage(node, page) {
   return held && !(isIdentifier(node.name) && node.name.text === "page" && node.initializer === undefined);
 }
 
+const isAFlag = (type, page) =>
+  page.partsOf(type).every((part) => (part.flags & (TypeFlags.Boolean | TypeFlags.BooleanLiteral)) !== 0);
+
+function flagsIn(record, page, { path, seen }) {
+  return page.fieldsOf(record).flatMap(([{ name }, type]) => {
+    const at = [...path, name];
+    if (type === undefined) {
+      return [];
+    }
+    if (isAFlag(type, page)) {
+      return [at.join(".")];
+    }
+    return page
+      .partsOf(type)
+      .filter((part) => isOfCore(part, page) && !seen.has(part.id))
+      .flatMap((part) => flagsIn(part, page, { path: at, seen: new Set([...seen, part.id]) }));
+  });
+}
+
+const isOfCore = (part, page) => !page.isState(part) && isOurRecord(part, page) && page.isDeclaredIn(part, "core/");
+
+function hidesAFlag(node, page) {
+  if (!namesAState(node, page)) {
+    return false;
+  }
+  return page
+    .partsOf(page.typeOf(node.name))
+    .filter((state) => page.isState(state))
+    .map((state) => flagsIn(state, page, { path: [], seen: new Set() }))
+    .some((flags) => flags.length > 1 && flags.some((each) => !Object.hasOwn(FLAGS_APART, each)));
+}
+
 export const moves = [
+  {
+    id: "machines.flags",
+    says: "A state here has two yes-or-no fields or more, counting those of the records it holds, and some of the ways they stand never happen together. Make the new one a kind of the machine it belongs to, or a machine of its own. If it may go with any of the others, name it in FLAGS_APART of lint/page/moves.mjs, with why",
+    finds: (node, page) => hidesAFlag(node, page),
+  },
   {
     id: "machines.kept",
     says: "What a state was, kept here, could be put back later past every table. Keep the one fact that is needed from it",

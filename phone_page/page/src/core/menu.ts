@@ -27,6 +27,7 @@ export const menuHandlers: Handlers<MenuHappening> = {
 
 export interface MenuRowShown {
   readonly name: MenuRow;
+  readonly danger: boolean;
   readonly tapped: Reported;
 }
 
@@ -77,16 +78,18 @@ function menuWith(place: PlaceOf<"in_session">, { mic, micAsks }: MicRow): MenuS
     micOn: micWanted(place.recorder),
     micAsks,
     rows: place.session.hosting
-      ? [opening("language"), mic, opening("invite"), opening("credits"), opening("end")]
+      ? [opening("language"), mic, opening("invite"), opening("credits"), endRow]
       : [opening("language"), mic, opening("invite"), opening("member")],
     open: place.menu.row,
   };
 }
 
-const micSwitch: MenuRowShown = { name: "mic", tapped: { kind: "mic_tapped" } };
+const micSwitch: MenuRowShown = { name: "mic", danger: false, tapped: { kind: "mic_tapped" } };
+
+const endRow: MenuRowShown = { name: "end", danger: true, tapped: { kind: "menu_row_tapped", row: "end" } };
 
 function opening(row: MenuRow): MenuRowShown {
-  return { name: row, tapped: { kind: "menu_row_tapped", row } };
+  return { name: row, danger: false, tapped: { kind: "menu_row_tapped", row } };
 }
 
 export function menuIsOut(place: Place): boolean {

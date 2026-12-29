@@ -149,7 +149,7 @@ describe("Joining with the mic or without", () => {
 
       expect(startUpShown(page, 0)).toBeNull();
       expect(feedOf(conversationOn(reads))).toEqual(["좋은"]);
-      expect(menuShown(reads)?.rows).toContainEqual({ name: "mic", tapped: tapsMic });
+      expect(menuShown(reads)?.rows).toContainEqual({ name: "mic", danger: false, tapped: tapsMic });
       expect([wrongOn(reads), menuShown(reads)?.micOn]).toEqual([[], false]);
       expect(asked.effects).toEqual([]);
       expect(menuShown(asked.page)).toMatchObject({ out: true, open: "mic", micOn: false, micAsks: something });

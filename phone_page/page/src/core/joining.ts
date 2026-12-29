@@ -16,6 +16,7 @@ import {
 import type { JoiningHappening } from "./happening";
 import { type PageHeld, pageIn } from "./held";
 import { invitedBy } from "./invitation";
+import { type Invited, invitedLanguagesTapped, isChoosing } from "./invited";
 import { forgetting, type Kept, keeping } from "./kept";
 import { CHOOSE_FIRST, chosen, spokenOn } from "./languages";
 import { type Beginning, changes, type StepTo, standing, stays } from "./machine";
@@ -24,7 +25,6 @@ import type { SessionWasAt } from "./over";
 import {
   atStart,
   endedUnseen,
-  type Invited,
   inSession,
   joiningOf,
   openedAtStart,
@@ -133,12 +133,11 @@ interface OpenedWith extends Pick<Kept, "key"> {
 export function opened({ address, speaks, key }: OpenedWith): Beginning<Place> {
   const guestKey = invitedBy(address);
   if (guestKey !== null) {
-    const invited = { choosing: false };
-    return openedStartingUp({ speaks, key: guestKey, session: "invite_link", invited }, waitingFor(guestKey, 0));
+    return openedStartingUp({ speaks, key: guestKey, session: "invite_link" }, waitingFor(guestKey, 0));
   }
   return key === null
     ? openedAtStart(speaks)
-    : openedStartingUp({ speaks, key, session: "kept_key", invited: null }, waitingFor(key, 0));
+    : openedStartingUp({ speaks, key, session: "kept_key" }, waitingFor(key, 0));
 }
 
 function cancelled(place: PlaceOf<"starting_up" | "joining">): StepTo<PlaceOf<"start">> {
@@ -244,21 +243,19 @@ function invitedAt({ invited, session: known, speaks }: Invitable): InvitedShown
   return {
     group: session.group_name,
     speaks: spokenOn(speaks),
-    choosing: invited.choosing,
+    choosing: isChoosing(invited),
     line: speaks === null ? CHOOSE_FIRST : whereSoundGoes(session.hosting),
     ready: speaks !== null,
   };
 }
 
-function choosingOrNot(place: Invitable): Invited {
-  assertInvited(place);
-  return { choosing: place.invited?.choosing !== true };
-}
+const choosingOrNot = (place: Invitable) => invitedLanguagesTapped(assertInvited(place));
 
-function assertInvited(place: Invitable): void {
-  if (invitedAt(place) === null) {
+function assertInvited(place: Invitable): Invited {
+  if (place.invited === null || invitedAt(place) === null) {
     throw new Error("The person tapped You're invited without being shown it");
   }
+  return place.invited;
 }
 
 type PageShown =

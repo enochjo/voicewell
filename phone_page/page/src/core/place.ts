@@ -3,6 +3,7 @@ import type { AudioKey } from "../wire/session_messages";
 import { type Copying, nothingCopied } from "./copying";
 import { connectionAddress, type Effect } from "./effect";
 import type { AccountRow, MenuRow, StartOpen } from "./happening";
+import { type Invited, invitedFirst } from "./invited";
 import { type Beginning, changes, type Into, machine, movesOrBegins, type StateOf, type StepTo } from "./machine";
 import { type Membership, membershipOffered } from "./offer";
 import { type SessionWas, wasHosted, wasUnseen, wasVisited } from "./over";
@@ -59,10 +60,6 @@ interface AtStart {
 export interface StartUpPace {
   readonly since: number;
   readonly expectedSeconds: number;
-}
-
-export interface Invited {
-  readonly choosing: boolean;
 }
 
 interface OnTheWay {
@@ -132,10 +129,11 @@ export function memberOpened(from: PlaceOf<"start">, account: AccountId): StepTo
 const NOTHING_KNOWN = { stage: null, invited: null, silent: false } as const;
 
 export function openedStartingUp(
-  known: Pick<StartingUp, "speaks" | "key" | "session" | "invited">,
+  known: Pick<StartingUp, "speaks" | "key"> & { readonly session: "invite_link" | "kept_key" },
   effects: readonly Effect[],
 ): Beginning<PlaceOf<"starting_up">> {
-  const parts = { copying: nothingCopied, recorder: recorderWaiting };
+  const invited = known.session === "invite_link" ? invitedFirst : null;
+  const parts = { copying: nothingCopied, recorder: recorderWaiting, invited };
   return begins({ ...NOTHING_KNOWN, ...parts, ...known, kind: "starting_up", pace: null }, effects);
 }
 

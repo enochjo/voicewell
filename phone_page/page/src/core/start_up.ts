@@ -35,7 +35,16 @@ function startUpOf(place: Place, at: number): StartUpShown | null {
 
 type Coming = PlaceOf<"starting_up" | "joining">;
 
-const isReopened = ({ session }: Coming): boolean => session === "kept_key";
+function isReopened({ session }: Coming): boolean {
+  switch (session) {
+    case "kept_key":
+      return true;
+    case "invite_link":
+    case "start_tap":
+      return false;
+  }
+  return false;
+}
 
 function fillingOf(place: Coming, at: number): FillingShown {
   return {

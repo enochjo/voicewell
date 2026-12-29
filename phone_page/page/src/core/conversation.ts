@@ -241,10 +241,20 @@ function bubbleShown(conversation: ConversationPart, bubble: Bubble): BubbleShow
     id,
     voice: voice === null ? null : voiceShown(names.get(voice) ?? null, voice, justCorrected.has(id)),
     words: wordsOn(bubble),
-    unfinished: progress === "on_its_way",
+    unfinished: isUnfinished(progress),
     original: heard !== null && isTranslated ? { words: heard, shown: originalsShown.has(id) } : null,
     notCaptioned: whyNotCaptioned(bubble),
   };
+}
+
+function isUnfinished(progress: Bubble["progress"]): boolean {
+  switch (progress) {
+    case "on_its_way":
+      return true;
+    case "written":
+    case "not_captioned":
+      return false;
+  }
 }
 
 const wordsOn = ({ caption, heard }: Bubble) => caption || (heard ?? "");

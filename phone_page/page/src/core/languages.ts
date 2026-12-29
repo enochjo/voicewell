@@ -1,8 +1,9 @@
 import { targetLanguageDeviceTags, targetLanguages } from "../wire/session_messages";
 import type { LanguageHappening } from "./happening";
 import { type PageHeld, pageIn } from "./held";
+import { type Invited, invitedLanguageChosen } from "./invited";
 import { changes } from "./machine";
-import { hasJoined, type Invited, speaking } from "./place";
+import { hasJoined, speaking } from "./place";
 import { type Handlers, onlyHappensAt } from "./step";
 
 export const languageHandlers: Handlers<LanguageHappening> = {
@@ -19,7 +20,8 @@ export const languageHandlers: Handlers<LanguageHappening> = {
   }),
 };
 
-const chosenOn = ({ invited }: { readonly invited: Invited | null }) => (invited === null ? null : { choosing: false });
+const chosenOn = ({ invited }: { readonly invited: Invited | null }) =>
+  invited === null ? null : invitedLanguageChosen(invited);
 
 export function readableOf(deviceLanguages: readonly string[]): string | null {
   for (const tag of deviceLanguages) {

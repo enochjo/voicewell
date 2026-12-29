@@ -1,7 +1,7 @@
 import { useRef } from "react";
 import { Account, Balance } from "../account/account";
 import { languageShown } from "../core/languages";
-import { groupsShown, type OpenShown, openShown, startShown } from "../core/start";
+import { groupsShown, type OpenShown, openShown, type StartShown, startShown } from "../core/start";
 import { useFieldLetGo } from "../parts/hooks/field_let_go";
 import { Choice, Choices, GoogleButton, LanguageChoices, MainButton, NameField, QuietButton } from "../parts/parts";
 import { Pick, SentenceLine, SentencePlace } from "../parts/sentence";
@@ -15,11 +15,10 @@ import "./start.css";
 export function Start() {
   const { happened, world, page } = usePage();
   const { group, speaks, problem, button } = startShown(page);
-  const { panel: open, row } = openShown(page);
+  const opened = openShown(page);
+  const open = opened.panel;
   const isOpen = (panel: OpenShown["panel"]) => open === panel;
-  const opens = group?.opens ?? null;
   const { chosen, making } = groupsShown(page);
-  const groupTapped = opens === null ? null : () => happened({ kind: "panel_tapped", opens });
   return (
     <SentencePlace
       corner={<Balance open={isOpen("account")} />}
@@ -30,9 +29,7 @@ export function Start() {
             <SentenceLine>anyone, reading in </SentenceLine>
           ) : (
             <SentenceLine>
-              <Pick holds="made_name" open={group.open} onClick={groupTapped}>
-                {group.name}
-              </Pick>
+              <GroupPick group={group} />
               <span className="sentence-words">, reading in </span>
             </SentenceLine>
           )}
@@ -69,11 +66,20 @@ export function Start() {
           groups: <Groups />,
           new_group: <NewGroup open={isOpen("new_group")} making={making} />,
           members: <Members />,
-          account: <Account open={row} />,
+          account: <Account opened={opened} />,
           languages: <LanguageChoices page={page} />,
         }}
       />
     </SentencePlace>
+  );
+}
+
+function GroupPick({ group: { name, tapped, open } }: { readonly group: NonNullable<StartShown["group"]> }) {
+  const { happened } = usePage();
+  return (
+    <Pick holds="made_name" open={open} onClick={tapped === null ? null : () => happened(tapped)}>
+      {name}
+    </Pick>
   );
 }
 

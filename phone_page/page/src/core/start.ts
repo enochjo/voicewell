@@ -9,7 +9,7 @@ import {
   type Replied,
   STILL_UNREACHED,
 } from "./front_desk";
-import type { AccountRow, StartHappening, StartOpen } from "./happening";
+import type { AccountRow, Reported, StartHappening, StartOpen } from "./happening";
 import { type PageHeld, pageIn, placeIn } from "./held";
 import { CHOOSE_FIRST, spokenOn } from "./languages";
 import { changes, type StepTo, stays } from "./machine";
@@ -99,16 +99,30 @@ function askingAgainToEnd(
 export interface OpenShown {
   readonly panel: StartOpen | null;
   readonly row: AccountRow | null;
+  readonly deleting: boolean;
   readonly member: AccountId | null;
 }
 
 export function openShown(page: PageHeld): OpenShown {
   const { open, row, member } = placeIn(page, "start");
-  return { panel: open, row, member: member?.row.of ?? null };
+  return { panel: open, row, deleting: isDeleting(row), member: member?.row.of ?? null };
 }
 
-interface StartShown {
-  readonly group: { readonly name: string; readonly opens: StartOpen | null; readonly open: boolean } | null;
+function isDeleting(row: AccountRow | null): boolean {
+  switch (row) {
+    case "delete_account":
+      return true;
+    case "credits":
+    case "receipt":
+    case "refund":
+    case "voices":
+    case null:
+      return false;
+  }
+}
+
+export interface StartShown {
+  readonly group: { readonly name: string; readonly tapped: Reported | null; readonly open: boolean } | null;
   readonly speaks: string;
   readonly problem: string | null;
   readonly button: GoogleButtonShown | { readonly kind: "start"; readonly ready: boolean };
@@ -128,19 +142,21 @@ export function startShown(page: PageHeld): StartShown {
 function groupPicked({ open }: PlaceOf<"start">, signIn: SignInState): StartShown["group"] {
   switch (signIn.kind) {
     case "checking":
-      return signIn.mark === null ? null : { name: signIn.group?.name ?? "your Group", opens: null, open: false };
+      return signIn.mark === null ? null : { name: signIn.group?.name ?? "your Group", tapped: null, open: false };
     case "signing_in":
     case "signed_out":
       return null;
     case "signed_in": {
       if (signIn.group === null) {
-        return { name: "a new Group", opens: "new_group", open: open === "new_group" };
+        return { name: "a new Group", tapped: opening("new_group"), open: isPickingGroup(open) };
       }
       const opens = opensFrom(open);
-      return { name: signIn.group.name, opens, open: open === opens };
+      return { name: signIn.group.name, tapped: opening(opens), open: open === opens };
     }
   }
 }
+
+const opening = (opens: StartOpen): Reported => ({ kind: "panel_tapped", opens });
 
 function opensFrom(open: StartOpen | null): StartOpen {
   switch (open) {

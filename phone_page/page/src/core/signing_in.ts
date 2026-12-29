@@ -13,7 +13,6 @@ import {
   type AnswerTo,
   ASKED_AGAIN_AFTER_SECONDS,
   type Asked,
-  type AskName,
   answerIn,
   asking,
   askingLater,
@@ -109,9 +108,9 @@ export function signInAnswered(signIn: SignInState, { asked, text }: Answered): 
   if (markOn(asked) !== markHeld(signIn)) {
     return stays(signIn, []);
   }
-  const answer = answerIn(asked.kind, text);
-  if (answer !== null && !isSignedIn(answer)) {
-    return stepOf(afterSignedOut, signIn, answer);
+  const signedOut = answerIn("sign_out", text);
+  if (signedOut !== null) {
+    return stepOf(afterSignedOut, signIn, signedOut);
   }
   return isAskedOf(ANSWERS, asked) ? answeredTo(asked.kind, signIn, text) : stays(signIn, []);
 }
@@ -125,8 +124,18 @@ function answeredTo<Name extends keyof typeof ANSWERS>(
   return answer === null || isSignedIn<Name>(answer) ? stepOf(ANSWERS[name], signIn, answer) : stays(signIn, []);
 }
 
-function isSignedIn<Name extends AskName>(answer: AnswerTo<Name>): answer is Exclude<AnswerTo<Name>, SignedOut> {
-  return answer.kind !== "signed_out";
+function isSignedIn<Name extends keyof typeof ANSWERS>(
+  answer: AnswerTo<Name>,
+): answer is Exclude<AnswerTo<Name>, SignedOut> {
+  switch (answer.kind) {
+    case "signed_out":
+      return false;
+    case "account_shown":
+    case "checkout_opened":
+    case "end_session_first":
+    case "group_made":
+      return true;
+  }
 }
 
 export const signInHandlers: SignInHandlers<SignInHappening> = {

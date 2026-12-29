@@ -153,8 +153,11 @@ describe("Leaving a Group", () => {
       answered(remove(meInTheClub, { group_may_go: true }), samsAccount({ groups: [], members: [] })),
     ).page;
 
-    expect(startShown(left)).toMatchObject({ group: { name: "Book club", opens: "groups" }, button: { ready: true } });
-    expect(startShown(none)).toMatchObject({ group: { opens: "new_group" }, button: { ready: false } });
+    expect(startShown(left)).toMatchObject({
+      group: { name: "Book club", tapped: { opens: "groups" } },
+      button: { ready: true },
+    });
+    expect(startShown(none)).toMatchObject({ group: { tapped: { opens: "new_group" } }, button: { ready: false } });
     expect([left, none].map((page) => openShown(page).panel)).toEqual([null, null]);
   });
 });

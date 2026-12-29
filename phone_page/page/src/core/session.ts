@@ -39,4 +39,14 @@ export function sessionShown(page: PageHeld): SessionShown {
   };
 }
 
-const hasEnded = (place: Place) => place.kind === "session_ended";
+function hasEnded({ kind }: Place): boolean {
+  switch (kind) {
+    case "session_ended":
+      return true;
+    case "start":
+    case "starting_up":
+    case "joining":
+    case "in_session":
+      return false;
+  }
+}

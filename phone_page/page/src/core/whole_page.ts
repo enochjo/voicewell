@@ -118,9 +118,32 @@ function openOn(place: Place): readonly ("account" | "refund" | "credits" | "gro
   }
 }
 
-const isOnCredits = ({ menu }: PlaceOf<"in_session">): boolean => menu.out && menu.row === "credits";
+function isOnCredits({ menu }: PlaceOf<"in_session">): boolean {
+  switch (menu.row) {
+    case "credits":
+      return menu.out;
+    case "language":
+    case "mic":
+    case "invite":
+    case "end":
+    case "member":
+    case null:
+      return false;
+  }
+}
 
-const isOnRefund = ({ row }: PlaceOf<"start">): boolean => row === "refund";
+function isOnRefund({ row }: PlaceOf<"start">): boolean {
+  switch (row) {
+    case "refund":
+      return true;
+    case "credits":
+    case "receipt":
+    case "voices":
+    case "delete_account":
+    case null:
+      return false;
+  }
+}
 
 function openAtStart(place: PlaceOf<"start">): ReturnType<typeof openOn> {
   switch (place.open) {
@@ -136,7 +159,17 @@ function openAtStart(place: PlaceOf<"start">): ReturnType<typeof openOn> {
   }
 }
 
-const allOver = (place: Place) => place.kind === "start" && place.cancelling === null;
+function allOver(place: Place): boolean {
+  switch (place.kind) {
+    case "start":
+      return place.cancelling === null;
+    case "starting_up":
+    case "joining":
+    case "in_session":
+    case "session_ended":
+      return false;
+  }
+}
 
 const PLACE_ANSWERS: PlaceAnswers<
   keyof (typeof startAnswers &

@@ -57,7 +57,7 @@ describe("Starting a session", () => {
     const { page } = signedInAsSam({}, { lastStart });
 
     expect(startShown(page)).toEqual({
-      group: { name: "Book club", opens: "groups", open: false },
+      group: { name: "Book club", tapped: { kind: "panel_tapped", opens: "groups" }, open: false },
       speaks: "한국어",
       problem: null,
       button: { kind: "start", ready: true },
@@ -112,7 +112,7 @@ describe("Making a Group", () => {
     const made = pageAfter(named.page, answered(makeIt, { kind: "group_made", group: itsGroup })).page;
 
     expect(startShown(none)).toMatchObject({
-      group: { opens: "new_group" },
+      group: { tapped: { opens: "new_group" } },
       problem: something,
       button: { kind: "start", ready: false },
     });
@@ -347,7 +347,7 @@ describe("The Front desk out of reach", () => {
     expect(effects).toContainEqual({ kind: "later", seconds: 3, happening: unanswered });
     const button = { kind: "start", ready: false };
     expect(startShown(page)).toEqual({
-      group: { name: something, opens: null, open: false },
+      group: { name: something, tapped: null, open: false },
       speaks: "English",
       problem: null,
       button,

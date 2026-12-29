@@ -70,6 +70,28 @@ export function signInMarkIn(mark: unknown): SignInMark | null {
   return asks.sign_out.asked.is(asked) ? asked.sign_in : null;
 }
 
+export function isSentAsThePageCloses({ kind }: Asked): boolean {
+  switch (kind) {
+    case "end_or_cancel":
+      return true;
+    case "become_a_member":
+    case "buy":
+    case "delete_account":
+    case "delete_voice":
+    case "follow_start":
+    case "make_group":
+    case "refund":
+    case "remove_member":
+    case "say_whose_voice":
+    case "see_account":
+    case "see_receipt":
+    case "sign_in":
+    case "sign_out":
+    case "start_session":
+      return false;
+  }
+}
+
 export const ASKED_AGAIN_AFTER_SECONDS = 2;
 
 export const SILENT_AFTER_SECONDS = 3;

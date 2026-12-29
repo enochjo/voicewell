@@ -61,7 +61,7 @@ export const accountHandlers: SignInHandlers<AccountHappening> = {
     sign_in,
     group: voice.group,
     voice: voice.id,
-    mine: voice.whose !== "yours",
+    mine: !isYours(voice.whose),
   })),
   delete_voice_tapped: askingOfVoice((voice, { sign_in }) => ({
     kind: "delete_voice",
@@ -146,6 +146,16 @@ function voiceAnswered() {
       askingAccount(account.sign_in),
     ]);
   });
+}
+
+function isYours(whose: Whose): boolean {
+  switch (whose) {
+    case "yours":
+      return true;
+    case "nobodys":
+    case "someones":
+      return false;
+  }
 }
 
 function isSameVoice(one: VoiceInGroup, other: VoiceInGroup): boolean {

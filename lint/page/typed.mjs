@@ -86,14 +86,14 @@ export class Page {
     return signature === undefined ? undefined : this.#checker.getReturnTypeOfSignature(signature);
   }
 
-  isDeclaredIn(type, ...folders) {
-    const path = (type.getAliasSymbol() ?? type.getSymbol())?.declarations?.[0]?.path ?? "";
-    return folders.some((folder) => path.includes(`${SRC}${folder}`));
+  isDeclaredIn(type, folder) {
+    const [named] = (type.getAliasSymbol() ?? type.getSymbol())?.declarations ?? [];
+    return named?.path.includes(`${SRC}${folder}`) === true;
   }
 
   nameOf(type) {
     const { name, declarations } = type.getAliasSymbol() ?? type.getSymbol();
-    return `${declarations[0]?.path} ${name}`;
+    return `${declarations[0]?.path} ${name} ${declarations[0]?.pos}`;
   }
 
   has(type, name) {

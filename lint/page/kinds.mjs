@@ -45,51 +45,31 @@ const isAHappening = (node, page) =>
   isMember(node) &&
   page.typeOf(node.expression).getAliasSymbol()?.name === "Happening";
 
+function wordOf(node, page) {
+  if (isWords(node)) {
+    return node.text;
+  }
+  const [only, ...others] = page.partsOf(page.typeOf(node));
+  return others.length === 0 && only?.isStringLiteralType() ? only.value : null;
+}
+
 function leftOver(node, page) {
   const sides = [bare(node.left), bare(node.right)];
-  const word = sides.find(isWords);
-  const asked = sides.find((each) => !isWords(each));
+  const word = sides.map((each) => wordOf(each, page)).find((each) => each !== null);
+  const asked = sides.find((each) => wordOf(each, page) === null);
   if (word === undefined || asked === undefined) {
     return 0;
   }
   if (isTypeOfExpression(asked)) {
-    return word.text === "string" ? wordsIn(page.typeOf(asked.expression), page).length : 0;
+    return word === "string" ? wordsIn(page.typeOf(asked.expression), page).length : 0;
   }
   if (!isOurs(asked, page) || isAHappening(asked, page)) {
     return 0;
   }
-  return wordsIn(page.typeOf(asked), page).filter((each) => each !== word.text).length;
+  return wordsIn(page.typeOf(asked), page).filter((each) => each !== word).length;
 }
 
-const isTurned = (node) => isPrefixUnaryExpression(node) || node.kind === SyntaxKind.ParenthesizedExpression;
-
-function wholeTest(node) {
-  const { parent } = node;
-  return isTurned(parent) || (isBinaryExpression(parent) && JOINS.has(parent.operatorToken.kind))
-    ? wholeTest(parent)
-    : node;
-}
-
-const isYesOrNo = (type, page) =>
-  page.partsOf(type).every(({ flags }) => (flags & (TypeFlags.Boolean | TypeFlags.BooleanLiteral)) !== 0);
-
-function decides(test, page) {
-  const { parent } = test;
-  if (isConditionalExpression(parent) || isIfStatement(parent) || LOOPS.has(parent.kind)) {
-    return (parent.condition ?? parent.expression) === test;
-  }
-  if (!isYesOrNo(page.typeOf(test), page)) {
-    return true;
-  }
-  return (
-    isVariableDeclaration(parent) &&
-    isIdentifier(parent.name) &&
-    namesOf(parent.name, page).some((each) => decides(wholeTest(each), page))
-  );
-}
-
-const isTheRest = (node, page) =>
-  isBinaryExpression(node) && isEqualTo(node) && leftOver(node, page) > 1 && decides(wholeTest(node), page);
+const isTheRest = (node, page) => isBinaryExpression(node) && isEqualTo(node) && leftOver(node, page) > 1;
 
 function isWrittenOut(holder, page) {
   if (isArrayLiteralExpression(holder) || isNewExpression(holder)) {

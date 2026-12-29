@@ -10,7 +10,7 @@ import {
   membershipOfferedAgain,
   membershipRefused,
 } from "./offer";
-import { type GoogleButtonShown, googleButtonIn, type SignInState } from "./sign_in";
+import { accountIn, type GoogleButtonShown, googleButtonIn, type SignInState } from "./sign_in";
 import { type Handlers, mayComeLate, onlyHappensAt, type PlaceAnswers } from "./step";
 
 export const membershipHandlers: Handlers<MembershipHappening> = {
@@ -93,7 +93,7 @@ function buttonFor(membership: Membership, signIn: SignInState): MembershipButto
       return null;
     case "offered":
     case "refused":
-      return googleButtonIn(signIn) ?? { kind: "become_a_member", ready: signIn.kind === "signed_in" };
+      return googleButtonIn(signIn) ?? { kind: "become_a_member", ready: accountIn(signIn) !== null };
     case "asking":
       return googleButtonIn(signIn) ?? { kind: "become_a_member", ready: false };
   }
