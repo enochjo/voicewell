@@ -26,7 +26,7 @@ class Text:
 
 @dataclass(frozen=True)
 class NoAnswer:
-    why: str
+    pass
 
 
 @dataclass(frozen=True)
@@ -74,8 +74,8 @@ class Site:
         async with self._client() as client:
             try:
                 return (await client.get("/")).status_code
-            except httpx2.TransportError as failed:
-                return NoAnswer(str(failed))
+            except httpx2.TransportError:
+                return NoAnswer()
 
     def _client(self) -> httpx2.AsyncClient:
         return httpx2.AsyncClient(

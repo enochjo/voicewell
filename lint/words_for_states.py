@@ -8,6 +8,7 @@ from lint.breach import Breach
 from lint.origins import given_to
 from lint.rules import stands_in
 from lint.typed import FUNCTIONS, TypedFile, is_a_constant, is_text, values_in
+from lint.unions import is_as_a_supplier_says_it
 
 _A_WORD = re.compile(r"[^\W\d_]{2,}(?:[ _-]?\w+)*")
 _TELLS_BY_ITS_START = frozenset({"startswith", "endswith", "removeprefix"})
@@ -18,13 +19,18 @@ def states_told_in_words(files: Sequence[TypedFile]) -> Iterator[Breach]:
     for file in files:
         for node in () if stands_in(file.path) else file.nodes:
             for subject, words in _held_against_words(file, node):
-                if words and _is_any_text(file, subject) and _is_ours(file, subject, frozenset()):
+                is_ours = _is_ours(file, subject, frozenset()) and not _is_a_suppliers(file, subject)
+                if words and _is_any_text(file, subject) and is_ours:
                     what = ast.unparse(subject)
                     says = (
                         f"{what} is told apart by the words {', '.join(map(repr, words))}, and its type is any text. Name "
                         "each word it may be with Literal, or make each a record"
                     )
                     yield Breach("states", file.path, subject.lineno, f"{file.module}: {what}", says)
+
+
+def _is_a_suppliers(file: TypedFile, subject: ast.expr) -> bool:
+    return isinstance(subject, ast.Attribute) and any(map(is_as_a_supplier_says_it, file.classes_of(subject.value)))
 
 
 def _told_in_codes(files: Sequence[TypedFile]) -> Iterator[Breach]:

@@ -1,10 +1,12 @@
-import json
 import os
 import re
 import subprocess
 import sys
 from collections.abc import Set as AbstractSet
+from dataclasses import dataclass
 from pathlib import Path
+
+from voicewell.shared.wire import read_answer
 
 _WRITES = re.compile(
     r"\bgh\s+(?:(?:issue|pr)\s+(?:create|comment|edit)\b|api\b.*?\b(?:issues|pulls|graphql)\b)", re.DOTALL
@@ -15,12 +17,24 @@ _ADDRESSES = re.compile(r"https?://\S+")
 _LOCAL_PICTURES = re.compile(r"[\w.~/-]*\.(?:png|jpe?g|gif|webp|avif|svg)\b", re.IGNORECASE)
 
 
+@dataclass(frozen=True)
+class _ToolInput:
+    command: str | None
+
+
+@dataclass(frozen=True)
+class _Asked:
+    tool_input: _ToolInput
+    cwd: str | None
+
+
 def main() -> None:
-    asked = json.load(sys.stdin)
-    command = asked.get("tool_input", {}).get("command", "")
-    if not _WRITES.search(command):
+    asked = read_answer(sys.stdin.read(), _Asked)
+    command = asked.tool_input.command
+    if command is None or not _WRITES.search(command):
         return
-    os.chdir(asked.get("cwd", "."))
+    if asked.cwd is not None:
+        os.chdir(asked.cwd)
     text = "\n".join([command, *(_read("".join(named)) for named in _BODY_FILES.findall(command))])
     attached = {Path("".join(named).partition("#")[0]).expanduser().resolve() for named in _ATTACHED.findall(command)}
     for cited in _LOCAL_PICTURES.findall(_ADDRESSES.sub("", text)):

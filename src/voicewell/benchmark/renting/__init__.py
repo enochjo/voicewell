@@ -22,10 +22,12 @@ from voicewell.gpus import (
 from voicewell.shared.clock import Clock
 from voicewell.shared.home_shelf import HomeShelf, HomeShelfFailed
 from voicewell.shared.settings import as_environment
+from voicewell.shared.shipped import shipped_beside
+from voicewell.shared.tasks import Failed
 
 __all__ = ["Renting", "run_on_a_gpu"]
 
-_START_SCRIPT = (Path(__file__).parent / "on_the_gpu.sh").read_text()
+_BENCHMARK_SCRIPT = shipped_beside(__file__, name="on_the_gpu.sh")
 _OURS = "voicewell-benchmark-"
 _SHELF_FOLDER = "benchmark-rentals/"
 _CARDS_TRIED = 3
@@ -174,7 +176,7 @@ class _Rental:
             self._name,
             code_address=shelf.link_to_read(self._code, lasts),
             code_headers={},
-            start_script=_START_SCRIPT,
+            start_script=_BENCHMARK_SCRIPT,
             settings=settings | haiku,
         )
 
@@ -183,17 +185,22 @@ class _Rental:
         handed_in = _HandedIn(self._renting.shelf, self._handed_in, brings=self._errand.brings)
         while True:
             gpu = await self._renting.gpus.found(self._name)
-            try:
-                if (worked := handed_in.whether_it_worked()) is not None:
-                    return worked
-            except HomeShelfFailed as failed:
-                print(f"{failed}. It is asked again.", flush=True)
-            else:
-                if isinstance(gpu, NoGpu) or gpu.state is GpuState.STOPPED:
-                    raise Stopped("The GPU stopped before it handed anything in.")
+            worked = _whether_it_worked(handed_in)
+            if isinstance(worked, bool):
+                return worked
+            if worked is None and (isinstance(gpu, NoGpu) or gpu.state is GpuState.STOPPED):
+                raise Stopped("The GPU stopped before it handed anything in.")
             if clock.now() >= self._ends_at:
                 raise Stopped("The GPU ran out of time before it handed anything in.")
             await clock.sleep(_LOOKED_AT_EVERY.total_seconds())
+
+
+def _whether_it_worked(handed_in: _HandedIn) -> bool | Failed | None:
+    try:
+        return handed_in.whether_it_worked()
+    except HomeShelfFailed as failed:
+        print(f"{failed}. It is asked again.", flush=True)
+        return Failed()
 
 
 def _cost(gpu: RentedGpu, until: datetime) -> str:

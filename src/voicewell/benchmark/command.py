@@ -66,7 +66,7 @@ class _Words:
 async def bench_command(arguments: Sequence[str], outside: Outside) -> None:
     parser = argparse.ArgumentParser(prog="scripts/bench", description="Has fresh readers follow recorded rooms.")
     jobs = parser.add_subparsers(dest="job", required=True)
-    work: dict[str, Callable[[Sequence[Path], Outside], Awaitable[None]]] = {}
+    work: dict[str, Callable[[Sequence[Path], Outside], Awaitable[None] | None]] = {}
     scripts, rooms = "each room's script", "each room's files, without their endings"
     for name, job, does, given in (
         ("make", _make, "make rooms, on this machine's GPU", scripts),
@@ -85,10 +85,12 @@ async def bench_command(arguments: Sequence[str], outside: Outside) -> None:
         one.add_argument("files", nargs="+", help=given)
         work[name] = job
     asked = read_command(parser, parser.parse_args(arguments), _Words)
-    await work[asked.job]([Path(file) for file in asked.files], outside)
+    working = work[asked.job]([Path(file) for file in asked.files], outside)
+    if working is not None:
+        await working
 
 
-async def _make(files: Sequence[Path], outside: Outside) -> None:
+def _make(files: Sequence[Path], outside: Outside) -> None:
     scripts = [read_script(file) for file in files]
     cloner = outside.cloner({person.sounds_like for script in scripts for person in script.people})
     for script in scripts:

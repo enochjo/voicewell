@@ -1,5 +1,6 @@
 import argparse
 import asyncio
+import sys
 from dataclasses import dataclass
 
 from voicewell.faked_voicewell.served import served
@@ -14,18 +15,19 @@ _CONVERSATION = (
 
 
 @dataclass(frozen=True)
-class _Words:
+class _Port:
     port: int
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(prog="scripts/run-faked", description="Voicewell, all outside it faked.")
     parser.add_argument("--port", default="8080", help="the port to serve it at, 0 for any that is free")
-    words = read_command(parser, parser.parse_args(), _Words)
+    words = read_command(parser, parser.parse_args(), _Port)
     try:
         asyncio.run(_serve(words.port))
     except KeyboardInterrupt:
         print("Voicewell has stopped.")
+        sys.exit(0)
 
 
 async def _serve(port: int) -> None:

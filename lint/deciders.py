@@ -7,7 +7,8 @@ from mypy.types import CallableType, Instance, Type, get_proper_type
 
 from lint.breach import Breach
 from lint.machines import machines_in
-from lint.reached import imported_into, reached_by
+from lint.outside import stays_inside
+from lint.reached import imported_into, whole_name
 from lint.typed import Function, TypedFile, everything_in, functions_by_name
 from lint.unions import Classes, fields_of, is_a_record
 
@@ -19,21 +20,7 @@ _ONLY_WORK_THINGS_OUT = frozenset(
         *("typing_extensions", "unicodedata", "voicewell"),
     }
 )
-_REACHES_OUT = frozenset(
-    {
-        *("asyncio", "concurrent", "ftplib", "glob", "http", "httpx2", "importlib", "io", "multiprocessing", "os"),
-        *("pathlib", "platform", "queue", "random", "sched", "secrets", "select", "selectors", "shutil", "signal"),
-        *("smtplib", "socket", "sqlite3", "ssl", "starlette", "subprocess", "sys", "tempfile", "threading", "time"),
-        *("urllib", "uuid", "uvicorn", "websockets"),
-    }
-)
-_REACHES_OUT_IN = frozenset(
-    {
-        *("datetime.date.today", "datetime.datetime.now", "datetime.datetime.today", "datetime.datetime.utcnow"),
-        *("numpy.fromfile", "numpy.load", "numpy.random", "numpy.save", "torch.load", "torch.normal", "torch.rand"),
-        *("torch.randint", "torch.randn", "torch.randperm", "torch.save"),
-    }
-)
+_WAITS = ("asyncio", "httpx2", "starlette")
 _BUILT_IN = frozenset({"__import__", "breakpoint", "eval", "exec", "input", "open", "print"})
 _TOLD_BY_A_CLOCK = frozenset({"builtins.float", "builtins.int", "datetime.datetime", "datetime.timedelta"})
 _GIVES_ONE_BY_ONE = frozenset({"typing.AsyncIterator", "typing.Generator", "typing.Iterator"})
@@ -98,7 +85,7 @@ def _reaches_out(file: TypedFile) -> Iterator[Breach]:
             yield _breach(file, node.lineno, about="await", says=says)
         for said, line in (
             *_built_in(node, imported),
-            *reached_by(file, node, imported=imported, banned=_REACHES_OUT_IN),
+            *_reached(file, node, imported),
         ):
             says = f"This decides, and {said} isn't worked out from what it is told"
             yield _breach(file, line, about=said, says=says)
@@ -174,10 +161,17 @@ def _is_led_outside(file: TypedFile, function: Function, name: str) -> Iterator[
     for node in ast.walk(function):
         for said, line in (
             *_built_in(node, imported),
-            *reached_by(file, node, imported=imported, banned=_REACHES_OUT | _REACHES_OUT_IN),
+            *_reached(file, node, imported),
         ):
             says = f"What decides on a session asks {name}, and that reaches {said}"
             yield _breach(file, line, about=name, says=says)
+
+
+def _reached(file: TypedFile, node: ast.AST, imported: Mapping[str, tuple[str, int]]) -> Iterator[tuple[str, int]]:
+    if isinstance(node, ast.Name | ast.Attribute):
+        whole = whole_name(file, node, imported)
+        if whole is not None and (not stays_inside(whole) or whole.startswith(_WAITS)):
+            yield whole, node.lineno
 
 
 def _built_in(node: ast.AST, imported: Mapping[str, object]) -> Iterator[tuple[str, int]]:

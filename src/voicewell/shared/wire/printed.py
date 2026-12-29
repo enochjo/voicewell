@@ -1,4 +1,3 @@
-import dataclasses
 import json
 import textwrap
 import types
@@ -9,6 +8,7 @@ from typing import NewType, TypeAliasType, Union
 from typing_extensions import TypeForm
 
 from voicewell.shared.wire.shapes import (
+    ByName,
     Holds,
     List,
     OrNone,
@@ -42,7 +42,7 @@ def _schema(holds: Holds) -> Mapping[str, object]:
         case Records((form,)):
             fields = {name: _schema(each) for name, (each, _) in fields_of(form).items()}
             return {"type": "object", "properties": fields, "required": [*fields], "additionalProperties": False}
-        case Words() | OrNone() | Records():
+        case Words() | OrNone() | ByName() | Records():
             raise TypeError(f"no form holds {holds}")
 
 
@@ -105,7 +105,7 @@ class _Printed:
                 return f"readonly ({each})[]" if " " in each else f"readonly {each}[]"
             case Records((record,)):
                 return self._named_once(record.__name__, record, lambda _name: self._interface(record))
-            case Records() | OrNone():
+            case Records() | OrNone() | ByName():
                 raise TypeError(f"{hint} has no name of its own")
 
     def _interface(self, record: type) -> str:
@@ -152,6 +152,8 @@ class _Printed:
                 return {"list": self._as_read(each)}
             case OrNone(one):
                 return {"orNone": self._as_read(one)}
+            case ByName():
+                raise TypeError("no page reads what is held by name")
             case Records(records):
                 return {"records": self._kinds_read(records)}
 

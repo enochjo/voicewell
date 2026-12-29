@@ -1,3 +1,4 @@
+from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Literal, NewType
 
@@ -137,7 +138,7 @@ class Groups:
         rows = self._database.read(
             _SavedVoice, "SELECT voice, version FROM voices WHERE group_id = ? ORDER BY id", group
         )
-        return tuple(voice_saved(row.voice, row.version) for row in rows)
+        return _as_kept_voices(rows)
 
     def voices_known_to(self, account: AccountId) -> tuple[VoiceInGroup, ...]:
         rows = self._database.read(
@@ -198,7 +199,7 @@ class Groups:
         rows = self._database.read(
             _SavedVoice, "SELECT voice, version FROM voices WHERE group_id = ? AND id = ?", group, voice_id
         )
-        return next((voice_saved(row.voice, row.version) for row in rows), None)
+        return next(iter(_as_kept_voices(rows)), None)
 
     def _was_forgotten(self, group: GroupId, voice_id: VoiceId) -> bool:
         return bool(
@@ -209,3 +210,7 @@ class Groups:
 
     def _numbered(self, group: GroupId) -> Group | None:
         return next(iter(self._database.read(Group, "SELECT id, name FROM groups WHERE id = ?", group)), None)
+
+
+def _as_kept_voices(rows: Sequence[_SavedVoice]) -> tuple[KeptVoice, ...]:
+    return tuple(voice_saved(row.voice, row.version) for row in rows)

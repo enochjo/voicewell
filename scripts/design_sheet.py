@@ -1,11 +1,11 @@
-import json
 import sys
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass, fields
+from dataclasses import dataclass
 from pathlib import Path
-from typing import TypedDict, final
 
 from PIL import Image, ImageDraw, ImageFont
+
+from voicewell.shared.wire import read_answer, read_each_answer
 
 _PIXELS = 3
 _ONE_PLACE = 1
@@ -29,33 +29,40 @@ def _font(size: int, *, face: int) -> ImageFont.FreeTypeFont:
 _HEADING, _WORDS, _LETTER, _BADGE = _font(104, face=6), _font(68, face=2), _font(60, face=6), _font(52, face=6)
 
 
-class _Line(TypedDict):
-    edges: list[str]
+@dataclass(frozen=True)
+class _Line:
+    edges: tuple[str, ...]
     says: str
 
 
-@final
-class _Around(TypedDict):
+@dataclass(frozen=True)
+class _Box:
     idea: int
-    around: list[str]
+    around: tuple[str, ...] | None
+    between: tuple[str, ...] | None
 
 
-@final
-class _Between(TypedDict):
-    idea: int
-    between: list[str]
-
-
-class _Idea(TypedDict):
+@dataclass(frozen=True)
+class _Idea:
     picture: str
     says: str
 
 
-class _Sheet(TypedDict):
+@dataclass(frozen=True)
+class _Sheet:
     picture: str
-    lines: list[_Line]
-    boxes: list[_Around | _Between]
-    ideas: list[_Idea]
+    lines: tuple[_Line, ...]
+    boxes: tuple[_Box, ...]
+    ideas: tuple[_Idea, ...]
+
+
+@dataclass(frozen=True)
+class _Thing:
+    id: str
+    left: float
+    top: float
+    right: float
+    bottom: float
 
 
 @dataclass(frozen=True)
@@ -79,10 +86,23 @@ class _Words:
 
 @dataclass(frozen=True)
 class _Sides:
-    left: int
-    top: int
-    right: int
-    bottom: int
+    left: float
+    top: float
+    right: float
+    bottom: float
+
+    def at(self, side: str) -> float:
+        match side:
+            case "left":
+                return self.left
+            case "top":
+                return self.top
+            case "right":
+                return self.right
+            case "bottom":
+                return self.bottom
+            case _:
+                sys.exit(f"{side} is no side of a thing.")
 
 
 @dataclass(frozen=True)
@@ -102,19 +122,20 @@ class _Layout:
 
 class _Measured:
     def __init__(self, picture: Path) -> None:
-        self._things = {thing["id"]: thing for thing in json.loads(picture.with_suffix(".json").read_text())}
+        self._things = {thing.id: thing for thing in read_each_answer(picture.with_suffix(".json").read_text(), _Thing)}
 
-    def thing(self, name: str) -> dict[str, float]:
+    def thing(self, name: str) -> _Sides:
         if name not in self._things:
             sys.exit(f'Nothing called "{name}" was measured in this picture.')
-        return {side.name: self._things[name][side.name] * _PIXELS for side in fields(_Sides)}
+        thing = self._things[name]
+        return _Sides(thing.left * _PIXELS, thing.top * _PIXELS, thing.right * _PIXELS, thing.bottom * _PIXELS)
 
     def places(self, edges: Sequence[str]) -> _Places:
         sides = {edge.rpartition(".")[2] for edge in edges}
         upright = sides <= {"left", "right"}
         if len(edges) <= 1 or not (upright or sides <= {"top", "bottom"}):
             sys.exit(f"{_listed(edges)} must be two or more edges, all left or right, or all top or bottom.")
-        at = [self.thing(name)[side] for name, _, side in (edge.rpartition(".") for edge in edges)]
+        at = [self.thing(name).at(side) for name, _, side in (edge.rpartition(".") for edge in edges)]
         return _Places(at, upright=upright)
 
 
@@ -139,24 +160,19 @@ def _draw_lines(draw: ImageDraw.ImageDraw, lines: Sequence[_Line], *, measured: 
 
 
 def _marked(letter: str, line: _Line, measured: _Measured) -> _Mark:
-    places = measured.places(line["edges"])
+    places = measured.places(line.edges)
     if max(places.at) - min(places.at) > _ONE_PLACE * _PIXELS:
-        stand = ", ".join(
-            f"{edge} at {place / _PIXELS:g}" for edge, place in zip(line["edges"], places.at, strict=True)
-        )
+        stand = ", ".join(f"{edge} at {place / _PIXELS:g}" for edge, place in zip(line.edges, places.at, strict=True))
         sys.exit(f"Line {letter} has no one place to stand: {stand}.")
     return _Mark(letter, sum(places.at) / len(places.at), upright=places.upright)
 
 
-def _draw_box(draw: ImageDraw.ImageDraw, box: _Around | _Between, *, measured: _Measured, layout: _Layout) -> None:
-    if "between" in box:
-        gap = box["between"]
-        names = [edge.rpartition(".")[0] for edge in gap]
-    else:
-        gap, names = [], box["around"]
+def _draw_box(draw: ImageDraw.ImageDraw, box: _Box, *, measured: _Measured, layout: _Layout) -> None:
+    gap = box.between or ()
+    names = [edge.rpartition(".")[0] for edge in gap] or box.around or ()
     around = [measured.thing(name) for name in names]
-    x0, y0 = min(thing["left"] for thing in around), min(thing["top"] for thing in around)
-    x1, y1 = max(thing["right"] for thing in around), max(thing["bottom"] for thing in around)
+    x0, y0 = min(thing.left for thing in around), min(thing.top for thing in around)
+    x1, y1 = max(thing.right for thing in around), max(thing.bottom for thing in around)
     room = 0 if gap else 5 * _PIXELS
     if gap:
         places = measured.places(gap)
@@ -172,7 +188,7 @@ def _draw_box(draw: ImageDraw.ImageDraw, box: _Around | _Between, *, measured: _
         min(phone.top + y1 + room, phone.bottom),
     )
     draw.rounded_rectangle(corners, 24, outline=_ORANGE, width=9)
-    _draw_number(draw, box["idea"], (corners[2] + 8, corners[1] - 8), radius=38, font=_BADGE)
+    _draw_number(draw, box.idea, (corners[2] + 8, corners[1] - 8), radius=38, font=_BADGE)
 
 
 def _draw_number(
@@ -195,11 +211,11 @@ def _wrapped(says: str, width: int) -> list[str]:
 
 
 def _read(described: Path) -> _Sheet:
-    sheet: _Sheet = json.loads(described.read_text(encoding="utf-8"))
-    ideas = len(sheet["ideas"])
-    if len(sheet["lines"]) > len(_LINE_COLOURS) or ideas > _MOST_IDEAS:
+    sheet = read_answer(described.read_text(encoding="utf-8"), _Sheet)
+    ideas = len(sheet.ideas)
+    if len(sheet.lines) > len(_LINE_COLOURS) or ideas > _MOST_IDEAS:
         sys.exit("A sheet holds at most five lines and three ideas.")
-    if any(box["idea"] not in range(1, ideas + 1) for box in sheet["boxes"]):
+    if any(box.idea not in range(1, ideas + 1) for box in sheet.boxes):
         sys.exit(f"Every box needs the number of its idea, and there are {ideas} ideas.")
     return sheet
 
@@ -231,15 +247,15 @@ def _draw_key(draw: ImageDraw.ImageDraw, key: Mapping[str, Sequence[str]], *, to
 
 def main(described: Path) -> None:
     sheet = _read(described)
-    today = described.parent / sheet["picture"]
-    files = [today, *(described.parent / idea["picture"] for idea in sheet["ideas"])]
+    today = described.parent / sheet.picture
+    files = [today, *(described.parent / idea.picture for idea in sheet.ideas)]
     pictures = [Image.open(file).convert("RGB") for file in files]
     layout = _Layout(*pictures[0].size, top=_MARGIN + _HEADING_ROOM + _LETTER_ROOM)
     key = {
-        letter: _wrapped(line["says"], layout.wide - _LETTER_ROOM)
-        for letter, line in zip(_LINE_COLOURS, sheet["lines"], strict=False)
+        letter: _wrapped(line.says, layout.wide - _LETTER_ROOM)
+        for letter, line in zip(_LINE_COLOURS, sheet.lines, strict=False)
     }
-    words = _Words(key, [_wrapped(idea["says"], layout.wide) for idea in sheet["ideas"]])
+    words = _Words(key, [_wrapped(idea.says, layout.wide) for idea in sheet.ideas])
     key_high = sum(len(rows) * _TEXT_LINE + _GAP_IN_KEY for rows in words.key.values())
     words_high = max([key_high, *(len(rows) * _TEXT_LINE for rows in words.of_ideas)])
     across = 2 * _MARGIN + len(pictures) * layout.wide + (len(pictures) - 1) * _GAP
@@ -247,8 +263,8 @@ def main(described: Path) -> None:
     canvas = Image.new("RGB", (across, layout.words_top + words_high + _MARGIN), _BACKGROUND)
     _draw_pictures(canvas, pictures, words=words, layout=layout)
     draw, measured = ImageDraw.Draw(canvas), _Measured(today)
-    _draw_lines(draw, sheet["lines"], measured=measured, layout=layout)
-    boxes = sheet["boxes"]
+    _draw_lines(draw, sheet.lines, measured=measured, layout=layout)
+    boxes = sheet.boxes
     for box in boxes:
         _draw_box(draw, box, measured=measured, layout=layout)
     _draw_key(draw, words.key, top=layout.words_top)

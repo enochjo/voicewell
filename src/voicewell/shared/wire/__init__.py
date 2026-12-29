@@ -3,16 +3,29 @@ import dataclasses
 import json
 import sqlite3
 import typing
-from collections.abc import Mapping
+from collections.abc import Callable, Generator, Mapping, Sequence
+from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
-from typing import ClassVar, Literal, Protocol, assert_never
+from typing import ClassVar, NoReturn, Protocol, assert_never
 
 from typing_extensions import TypeForm
 
 from voicewell.shared.wire.printed import json_schema, typescript
-from voicewell.shared.wire.shapes import Holds, List, OrNone, Plain, Records, Words, fields_of, kind_of, records_in
+from voicewell.shared.wire.shapes import (
+    ByName,
+    Holds,
+    List,
+    OrNone,
+    Plain,
+    Records,
+    Words,
+    fields_beside_a_kind,
+    fields_of,
+    kind_of,
+    records_in,
+)
 
 __all__ = [
     "NotRead",
@@ -22,6 +35,7 @@ __all__ = [
     "read_answer",
     "read_any_version",
     "read_by_name",
+    "read_each_answer",
     "read_exactly",
     "read_rows",
     "read_words",
@@ -29,7 +43,7 @@ __all__ = [
     "written",
 ]
 
-type _Way = Literal["exactly", "any_version", "answer"]
+type _ReadsARecord = Callable[[tuple[type, ...], object], object]
 
 
 @typing.runtime_checkable
@@ -39,7 +53,7 @@ class _Record(Protocol):
 
 @dataclass(frozen=True)
 class Unreadable:
-    why: str
+    pass
 
 
 class NotRead(ValueError):
@@ -53,23 +67,36 @@ class _Wrong:
     why: str
 
 
+@dataclass(frozen=True)
+class _Told[One]:
+    record: type[One]
+    given: Mapping[str, object]
+
+
 def written(record: _Record) -> str:
     return json.dumps(record, default=_as_json, ensure_ascii=False, separators=(",", ":"), allow_nan=False)
 
 
 def read_exactly[One](text: str, one_of: TypeForm[One]) -> One | Unreadable:
     try:
-        return _parsed(text, one_of, "exactly")
-    except (ValueError, ArithmeticError, RecursionError) as wrong:
-        return Unreadable(str(wrong))
+        return _exactly(records_in(one_of), json.loads(text))
+    except (ValueError, ArithmeticError, RecursionError):
+        return Unreadable()
 
 
 def read_any_version[One](text: str, one_of: TypeForm[One]) -> One:
-    return _parsed_or_wrong(text, one_of, "any_version")
+    with _wrong_numbers_refused():
+        return _any_version(records_in(one_of), json.loads(text))
 
 
 def read_answer[One](text: str, one_of: TypeForm[One]) -> One:
-    return _parsed_or_wrong(text, one_of, "answer")
+    with _wrong_numbers_refused():
+        return _answer(records_in(one_of), json.loads(text))
+
+
+def read_each_answer[One](text: str, a: type[One]) -> Sequence[One]:
+    with _wrong_numbers_refused():
+        return [_answer((a,), one) for one in _each(json.loads(text))]
 
 
 def read_rows[One](found: sqlite3.Cursor, a: type[One]) -> list[One]:
@@ -96,7 +123,7 @@ def _by_name(holds: Holds, value: object) -> object:
         return None if isinstance(holds, OrNone) else _Wrong("is missing")
     try:
         return _read(
-            one, one.from_text(value) if isinstance(one, Plain) and isinstance(value, str) else value, "exactly"
+            one, one.from_text(value) if isinstance(one, Plain) and isinstance(value, str) else value, _exactly
         )
     except (ValueError, ArithmeticError):
         return _Wrong(f"isn't {one.says}" if isinstance(one, Plain) else "isn't what it should be")
@@ -113,72 +140,98 @@ def _as_json(value: Decimal | datetime | timedelta | _Record) -> object:
             return value.total_seconds()
         case _Record():
             record: type = type(value)
-            return {"kind": kind_of(record)} | {name: getattr(value, name) for name in fields_of(record)}
+            return {"kind": kind_of(record)} | {name: getattr(value, name) for name in fields_beside_a_kind(record)}
         case _:
             assert_never(value)
 
 
-def _parsed_or_wrong[One](text: str, one_of: TypeForm[One], way: _Way) -> One:
+@contextmanager
+def _wrong_numbers_refused() -> Generator[None, None, None]:
     try:
-        return _parsed(text, one_of, way)
+        yield
     except ArithmeticError as wrong:
         raise ValueError(str(wrong)) from wrong
 
 
-def _parsed[One](text: str, one_of: TypeForm[One], way: _Way) -> One:
-    return _record(records_in(one_of), json.loads(text), way)
-
-
-def _read(holds: Holds, value: object, way: _Way) -> object:
+def _read(holds: Holds, value: object, record: _ReadsARecord) -> object:
     match holds:
         case Plain(read):
             return read(value)
         case Words(words):
-            if value not in words:
-                raise ValueError(f"{value!r} is none of {', '.join(words)}")
-            return value
+            return _one_of(words, value)
         case List(each):
-            if isinstance(value, list):
-                return tuple(_read(each, one, way) for one in value)
-            raise ValueError(f"{value!r} isn't a list")
-        case OrNone(one):
-            return None if value is None else _read(one, value, way)
-        case Records(records):
-            return _record(records, value, way)
+            return tuple(_read(each, one, record) for one in _each(value))
+        case ByName(each):
+            return {name: _read(each, one, record) for name, one in _named(value).items()}
+        case OrNone() | Records():
+            return _read_whole(holds, value, record)
 
 
-def _record[One](records: tuple[type[One], ...], value: object, way: _Way) -> One:
-    given = dict(value) if isinstance(value, dict) else {}
-    if way == "answer":
-        (record,) = records
-        return record(**_held_by_an_answer(record, given))
+def _read_whole(holds: OrNone | Records, value: object, record: _ReadsARecord) -> object:
+    if isinstance(holds, Records):
+        return record(holds.records, value)
+    return None if value is None else _read(holds.one, value, record)
+
+
+def _one_of(words: Sequence[str], value: object) -> str:
+    if isinstance(value, str) and value in words:
+        return value
+    raise ValueError(f"{value!r} is none of {', '.join(words)}")
+
+
+def _each(value: object) -> Sequence[object]:
+    return value if isinstance(value, list) else _refused(value, "a list")
+
+
+def _named(value: object) -> Mapping[str, object]:
+    return value if isinstance(value, dict) else _refused(value, "held by name")
+
+
+def _refused(value: object, wanted: str) -> NoReturn:
+    raise ValueError(f"{value!r} isn't {wanted}")
+
+
+def _exactly[One](records: tuple[type[One], ...], value: object) -> One:
+    told = _told_by_its_kind(records, value)
+    record, given = told.record, told.given
+    if given.keys() != fields_beside_a_kind(record).keys():
+        raise ValueError(f"{kind_of(record)} doesn't have the fields {', '.join(given)}")
+    return record(**_held_by(record, given, _exactly))
+
+
+def _any_version[One](records: tuple[type[One], ...], value: object) -> One:
+    told = _told_by_its_kind(records, value)
+    record, given = told.record, told.given
+    fields = fields_beside_a_kind(record)
+    if missing := [name for name, (_, has_default) in fields.items() if name not in given and not has_default]:
+        raise ValueError(f"{kind_of(record)} has no {', '.join(missing)}")
+    return record(**_held_by(record, given, _any_version))
+
+
+def _told_by_its_kind[One](records: tuple[type[One], ...], value: object) -> _Told[One]:
+    given = dict(_named(value))
     kind = given.pop("kind", None)
     for record in records:
         if kind_of(record) == kind:
-            _names_enough(record, given, way)
-            fields = fields_of(record).items()
-            return record(**{name: _read(holds, given[name], way) for name, (holds, _) in fields if name in given})
+            return _Told(record, given)
     raise ValueError(f"{kind!r} is none of {', '.join(map(kind_of, records))}")
 
 
-def _held_by_an_answer(record: type, given: Mapping[str, object]) -> dict[str, object]:
+def _held_by(record: type, given: Mapping[str, object], reads: _ReadsARecord) -> dict[str, object]:
+    return {name: _read(holds, given[name], reads) for name, (holds, _) in fields_of(record).items() if name in given}
+
+
+def _answer[One](records: tuple[type[One], ...], value: object) -> One:
+    (record,), given = records, _named(value)
     held = dict[str, object]()
     for name, (holds, _) in fields_of(record).items():
         spelled = name if name in given else _in_camel_case(name)
         if spelled not in given and not isinstance(holds, OrNone):
             raise ValueError(f"{kind_of(record)} has no {name}")
-        held[name] = _read(holds, given.get(spelled), "answer")
-    return held
+        held[name] = _read(holds, given.get(spelled), _answer)
+    return record(**held)
 
 
 def _in_camel_case(name: str) -> str:
     first, *rest = name.split("_")
     return first + "".join(map(str.capitalize, rest))
-
-
-def _names_enough(record: type, given: Mapping[str, object], way: _Way) -> None:
-    fields = fields_of(record)
-    if way == "exactly" and given.keys() != fields.keys():
-        raise ValueError(f"{kind_of(record)} doesn't have the fields {', '.join(given)}")
-    if missing := [name for name, (_, has_default) in fields.items() if name not in given and not has_default]:
-        raise ValueError(f"{kind_of(record)} has no {', '.join(missing)}")

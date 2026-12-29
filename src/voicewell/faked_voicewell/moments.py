@@ -2,7 +2,7 @@ import json
 import re
 from collections.abc import AsyncGenerator, Callable, Mapping, Sequence
 from contextlib import AbstractAsyncContextManager, asynccontextmanager
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from decimal import Decimal
 from pathlib import Path
 
@@ -292,7 +292,8 @@ async def pictured(
         await iphone.pictured(file)
         shown = await voicewell.shown_on(ANN)
         measurements = file.with_suffix(".json")
-        measurements.write_text(json.dumps(shown.things, indent=1, ensure_ascii=False) + "\n")
+        things = [{name: held for name, held in asdict(thing).items() if held is not None} for thing in shown.things]
+        measurements.write_text(json.dumps(things, indent=1, ensure_ascii=False) + "\n")
         pictures.append(Pictured(file, measurements, shown))
 
     async with served(0, []) as voicewell, MOMENTS[moment](voicewell, iphone):

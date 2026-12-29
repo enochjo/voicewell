@@ -1,11 +1,10 @@
 import asyncio
 import hashlib
-import json
 import os
 import re
 import sys
 from asyncio.subprocess import DEVNULL, PIPE
-from collections.abc import AsyncGenerator, Awaitable, Callable
+from collections.abc import AsyncGenerator, Awaitable, Callable, Mapping
 from contextlib import AsyncExitStack, ExitStack, asynccontextmanager
 from dataclasses import dataclass
 from pathlib import Path
@@ -16,9 +15,11 @@ from starlette.requests import Request
 from starlette.responses import JSONResponse, Response
 from starlette.routing import Route
 
-from voicewell.shared.locks import tried, waiting
+from voicewell.shared.locks import HeldByAnother, tried, waiting
 from voicewell.shared.serving import listens, serving
 from voicewell.shared.settings import as_environment, read_settings
+from voicewell.shared.tasks import OutOfTime
+from voicewell.shared.wire import read_answer
 
 __all__ = ["SHOWS_WITHIN_SECONDS", "FromTheTab", "IPhone", "NoIPhone", "on_the_iphone"]
 
@@ -148,18 +149,23 @@ async def _finger_on(one: _Simulated) -> AsyncGenerator[_Finger, None]:
     made_of = hashlib.sha256(b"".join(file.read_bytes() for file in (_START, _START.with_name("finger.swift"))))
     asks_at = f"/{made_of.hexdigest()}"
     async with AsyncExitStack() as stack:
-        finger = _Finger()
-        try:
-            await stack.enter_async_context(finger.at(one.port, asks_at, _ANSWERS_WITHIN_SECONDS))
-        except TimeoutError:
+        finger = await _answering(stack, one.port, asks_at, within_seconds=_ANSWERS_WITHIN_SECONDS)
+        if isinstance(finger, OutOfTime):
             await _started(one, asks_at)
-            finger = _Finger()
-            try:
-                await stack.enter_async_context(finger.at(one.port, asks_at, _STARTS_WITHIN_SECONDS))
-            except TimeoutError:
-                print((one.finger / "log").read_text()[-3000:], file=sys.stderr)
-                raise
+            finger = await _answering(stack, one.port, asks_at, within_seconds=_STARTS_WITHIN_SECONDS)
+        if isinstance(finger, OutOfTime):
+            print((one.finger / "log").read_text()[-3000:], file=sys.stderr)
+            raise TimeoutError("the Finger never answered")
         yield finger
+
+
+async def _answering(stack: AsyncExitStack, port: int, asks_at: str, *, within_seconds: float) -> _Finger | OutOfTime:
+    finger = _Finger()
+    try:
+        await stack.enter_async_context(finger.at(port, asks_at, within_seconds))
+    except TimeoutError:
+        return OutOfTime()
+    return finger
 
 
 async def _started(one: _Simulated, asks_at: str) -> None:
@@ -201,7 +207,7 @@ async def _taken(at_once: int, waits_for: Callable[[str], None]) -> _Taken:
         what = "an iPhone, as other runs are using them all"
         for one in slimmed:
             with ExitStack() as turn:
-                if not turn.enter_context(tried(one.turn)):
+                if isinstance(turn.enter_context(tried(one.turn)), HeldByAnother):
                     another_runs = True
                     continue
                 if one.booted or await _starts(one, beside_another=another_runs):
@@ -213,7 +219,7 @@ async def _taken(at_once: int, waits_for: Callable[[str], None]) -> _Taken:
 
 async def _starts(one: _Simulated, *, beside_another: bool) -> bool:
     with tried(_STARTING) as held:
-        if not held or (beside_another and not await _has_memory_for_another()):
+        if isinstance(held, HeldByAnother) or (beside_another and not await _has_memory_for_another()):
             return False
         await _run("xcrun", "simctl", "bootstatus", one.udid, "-b")
         return True
@@ -224,29 +230,46 @@ async def _slimmed(at_once: int) -> list[_Simulated]:
     slimmed = []
     for number in range(1, at_once + 1):
         name, suffix = (_NAME, "") if number == 1 else (f"{_NAME} {number}", f"-{number}")
-        if name not in devices:
+        if isinstance(devices, _NoSimulator) or name not in devices:
             raise NoIPhone(
                 f'There is no simulated iPhone named "{name}" here. On a Mac with Xcode, make it with:\n'
                 f'  simslim create "iPhone 15 Pro" --name "{name}"\n'
                 "  simslim on <the udid that prints> --no-boot\n"
                 "Anywhere else, leave its pictures to the owner, as docs/agents/pull-requests.md says."
             )
-        udid, booted = devices[name]["udid"], devices[name]["state"] == "Booted"
+        udid, booted = devices[name].udid, devices[name].state == "Booted"
         turn, finger = (path.with_name(path.name + suffix) for path in (_TURN, _FINGER))
         slimmed.append(_Simulated(name, udid, booted, turn, finger, _PORT + number - 1))
     return slimmed
 
 
-async def _made() -> dict[str, dict[str, str]]:
+@dataclass(frozen=True)
+class _Device:
+    name: str
+    udid: str
+    state: str
+
+
+@dataclass(frozen=True)
+class _Devices:
+    devices: Mapping[str, tuple[_Device, ...]]
+
+
+@dataclass(frozen=True)
+class _NoSimulator:
+    pass
+
+
+async def _made() -> Mapping[str, _Device] | _NoSimulator:
     try:
         listed = await _run("xcrun", "simctl", "list", "devices", "available", "-j")
     except FileNotFoundError:
-        return {}
-    except RuntimeError as failed:
-        if 'unable to find utility "simctl"' in str(failed):
-            return {}
-        raise
-    return {one["name"]: one for some in json.loads(listed)["devices"].values() for one in some}
+        return _NoSimulator()
+    except _CommandFailed as failed:
+        if 'unable to find utility "simctl"' not in str(failed):
+            raise
+        return _NoSimulator()
+    return {one.name: one for some in read_answer(listed.decode(), _Devices).devices.values() for one in some}
 
 
 async def _has_memory_for_another() -> bool:

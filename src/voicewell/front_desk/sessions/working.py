@@ -4,7 +4,6 @@ from collections.abc import AsyncGenerator, Callable, Coroutine, Sequence
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from datetime import datetime, timedelta
-from pathlib import Path
 
 from voicewell.front_desk.database import SessionNumber
 from voicewell.front_desk.sessions import life
@@ -41,13 +40,14 @@ from voicewell.gpus import (
 from voicewell.shared.clock import Clock
 from voicewell.shared.desk_link import CODE_PATH, SessionOrder, secret_header
 from voicewell.shared.settings import as_environment
+from voicewell.shared.shipped import shipped_beside
 from voicewell.shared.tasks import Failed, Work, first_done, tried
 
 log = logging.getLogger(__name__)
 
 _SWEPT_EVERY = timedelta(hours=1)
 _LOOKED_AT_AGAIN_AFTER = timedelta(seconds=10)
-_START_SCRIPT = (Path(__file__).parent / "start.sh").read_text()
+_SESSION_SCRIPT = shipped_beside(__file__, name="start.sh")
 
 
 @dataclass(frozen=True)
@@ -87,7 +87,7 @@ class Rentals:
             session.name,
             code_address=self._front_desk_address + CODE_PATH,
             code_headers=secret_header(session.secret),
-            start_script=_START_SCRIPT,
+            start_script=_SESSION_SCRIPT,
             settings=settings,
         )
         return await self._gpus.rent(job, why_not)

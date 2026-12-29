@@ -10,6 +10,7 @@ from mypy.types import AnyType, CallableType, Instance, TupleType, Type, TypedDi
 from lint.typed import TypedFile, everything_in, values_in
 
 _COROUTINE = "typing.Coroutine"
+_SAYS_HOW_AN_ASK_WENT = "voicewell.shared.tasks"
 
 
 @dataclass(frozen=True)
@@ -101,11 +102,17 @@ def _name_of(value: Type) -> str:
 
 def _is_no_state(made: TypeInfo) -> bool:
     is_a_failure = any(base.fullname == "builtins.BaseException" for base in made.mro)
-    return made.is_protocol or made.is_enum or made.is_newtype or is_a_failure
+    return (
+        made.module_name == _SAYS_HOW_AN_ASK_WENT or made.is_protocol or made.is_enum or made.is_newtype or is_a_failure
+    )
 
 
 def is_a_record(made: TypeInfo) -> bool:
     return "dataclass" in made.metadata or made.is_named_tuple or made.typeddict_type is not None
+
+
+def is_as_a_supplier_says_it(made: TypeInfo) -> bool:
+    return is_a_record(made) and made.name.startswith("_") and made.module_name.endswith(".adapter")
 
 
 def fields_of(made: TypeInfo) -> dict[str, Type]:

@@ -3,7 +3,6 @@ from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from decimal import Decimal
-from pathlib import Path
 
 from voicewell.gpus.code import packed_code, packed_code_with
 from voicewell.gpus.runpod import (
@@ -19,6 +18,7 @@ from voicewell.gpus.runpod import (
 )
 from voicewell.shared.clock import Clock
 from voicewell.shared.settings import as_environment
+from voicewell.shared.shipped import shipped_beside
 
 __all__ = [
     "ENDS_ITSELF_AFTER",
@@ -39,7 +39,7 @@ __all__ = [
 
 log = logging.getLogger(__name__)
 
-_START_SCRIPT = Path(__file__).with_name("start.sh").read_text()
+_GPU_SCRIPT = shipped_beside(__file__, name="start.sh")
 SESSIONS = "voicewell-session-"
 _LONGEST_RUN = timedelta(hours=2)
 ENDS_ITSELF_AFTER = _LONGEST_RUN - timedelta(minutes=5)
@@ -113,7 +113,7 @@ class Gpus:
         asked = self._runpod.rent(
             job.name,
             card,
-            start_script=_START_SCRIPT + job.start_script,
+            start_script=_GPU_SCRIPT + job.start_script,
             settings={**job.settings, **as_environment(settings), "HF_TOKEN": HeldByRunPod.HUGGING_FACE_KEY},
             stop_at=now + _LONGEST_RUN,
         )

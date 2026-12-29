@@ -26,7 +26,7 @@ from voicewell.shared.desk_link import (
     VoiceId,
     keep_calling_in,
 )
-from voicewell.shared.tasks import Failed, Work, first_done, started, tried
+from voicewell.shared.tasks import Failed, Work, every_one_done, first_done, started, tried
 
 __all__ = ["TURNS_BEFORE", "Outside", "Session"]
 
@@ -104,11 +104,10 @@ class Session:
         self._asked.captioning.stop()
 
     async def _see_out(self, conversation: Conversation, calling_in: asyncio.Task[None]) -> None:
-        leaving = asyncio.gather(
-            calling_in,
-            self._asked.until(lambda: conversation.all_saved),
-            _told_all(conversation.phones),
-            return_exceptions=True,
+        leaving = started(
+            every_one_done(
+                calling_in, self._asked.until(lambda: conversation.all_saved), _told_all(conversation.phones)
+            )
         )
         await first_done(leaving, self._outside.clock.sleep(_GIVES_UP_AFTER.total_seconds()))
         if not leaving.done():
@@ -117,9 +116,7 @@ class Session:
                 "The session exits with its end untold, a voice unsaved or a Phone not reached, after trying for a while"
             )
             return
-        for each in leaving.result():
-            if isinstance(each, BaseException):
-                raise each
+        leaving.result()
 
 
 async def _told_all(phones: Phones) -> None:

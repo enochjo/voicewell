@@ -56,19 +56,19 @@ def test_beside_the_menus_tab_a_named_and_an_unnamed_voices_circle_move_alike_an
     scrolled = [Scrolled(place, message) for message in messages for place in places]
     pictures = shown_on_the_iphone(lambda iphone: pictured("Long session", iphone, taps=[], scrolled=scrolled))
 
-    lines: dict[str, list[list[float]]] = {message: [] for message in messages}
+    lines: dict[str, list[tuple[float, ...]]] = {message: [] for message in messages}
     circles: dict[str, list[float]] = {message: [] for message in messages[:2]}
     for to, picture in zip(scrolled, pictures, strict=True):
         message, shown = to.words, picture.shown
-        words = next(one for one in shown.things if one["kind"] == "words" and one["says"].startswith(message))
-        tab = next(thing for thing in shown.things if thing["says"] == "Menu")
+        words = next(one for one in shown.things if one.kind == "words" and one.says.startswith(message))
+        tab = next(thing for thing in shown.things if thing.says == "Menu")
         least, most = {"far-from": (200, 320), "near": (60, 140), "beside": (-20, 20)}[to.place]
-        assert least <= words["top"] - (tab["top"] + tab["bottom"]) / 2 <= most
-        assert min(words["lines"]) > 0
-        lines[message].append(words["lines"])
+        assert least <= words.top - (tab.top + tab.bottom) / 2 <= most
+        assert min(words.lines) > 0
+        lines[message].append(words.lines)
         if message in circles:
-            above = [one for one in shown.things if one["says"].startswith("Name ") and one["top"] < words["top"]]
-            circles[message].append(max(above, key=lambda one: one["top"])["left"])
+            above = [one for one in shown.things if one.says.startswith("Name ") and one.top < words.top]
+            circles[message].append(max(above, key=lambda one: one.top).left)
     for far, near, beside in lines.values():
         assert far == near == beside
     for rests, partly_drawn_in, drawn_in in circles.values():

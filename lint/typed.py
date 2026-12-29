@@ -48,6 +48,7 @@ _CONSTANT = re.compile(r"_?[A-Z][A-Z\d_]*")
 _ASKS_WHAT_IT_IS = frozenset({"isinstance", "issubclass"})
 _REPLACE, _REPLACE_OF_ONE_CLASS = "dataclasses.replace", ".__mypy-replace"
 _LARGE_LIBRARIES = ("numpy", "boto3", "botocore", "mypy_boto3_s3", "PIL")
+_GIVE_ANYTHING = ("jwt",)
 _LEADS_ELSEWHERE = frozenset(
     {"node", "info", "analyzed", "original_def", "names", "imports", "alias_defs", "alias_node"}
 )
@@ -142,7 +143,8 @@ def typed(python: Mapping[PurePath, str]) -> list[TypedFile]:
             "incremental": False,
             "cache_dir": os.devnull,
             "follow_imports": "skip",
-            "per_module_options": {f"{library}.*": {"follow_imports_for_stubs": True} for library in _LARGE_LIBRARIES},
+            "per_module_options": {f"{library}.*": {"follow_imports_for_stubs": True} for library in _LARGE_LIBRARIES}
+            | {f"{library}.*": {"follow_imports": "silent"} for library in _GIVE_ANYTHING},
             "ignore_missing_imports": True,
         }
     )

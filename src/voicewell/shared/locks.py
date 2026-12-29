@@ -3,10 +3,21 @@ import os
 import sys
 from collections.abc import Callable, Generator
 from contextlib import contextmanager
+from dataclasses import dataclass
 from pathlib import Path
 from typing import IO
 
-__all__ = ["holding", "is_held", "tried", "waiting"]
+__all__ = ["HeldByAnother", "Mine", "holding", "is_held", "tried", "waiting"]
+
+
+@dataclass(frozen=True)
+class Mine:
+    pass
+
+
+@dataclass(frozen=True)
+class HeldByAnother:
+    pass
 
 
 @contextmanager
@@ -17,22 +28,22 @@ def holding(lock: Path) -> Generator[None, None, None]:
 
 
 @contextmanager
-def tried(lock: Path) -> Generator[bool, None, None]:
+def tried(lock: Path) -> Generator[Mine | HeldByAnother, None, None]:
     with lock.open("a", encoding="utf-8") as file:
         yield _got(file, fcntl.LOCK_EX)
 
 
 def is_held(lock: Path) -> bool:
     with lock.open(encoding="utf-8") as file:
-        return not _got(file, fcntl.LOCK_SH)
+        return isinstance(_got(file, fcntl.LOCK_SH), HeldByAnother)
 
 
-def _got(file: IO[str], kind: int) -> bool:
+def _got(file: IO[str], kind: int) -> Mine | HeldByAnother:
     try:
         fcntl.flock(file, kind | fcntl.LOCK_NB)
     except BlockingIOError:
-        return False
-    return True
+        return HeldByAnother()
+    return Mine()
 
 
 @contextmanager

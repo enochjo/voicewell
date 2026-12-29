@@ -3,7 +3,7 @@ import logging
 from collections.abc import Awaitable, Callable, Collection, Coroutine
 from dataclasses import dataclass
 
-__all__ = ["Failed", "OutOfTime", "Work", "first_done", "started", "stopped", "tried", "within"]
+__all__ = ["Failed", "OutOfTime", "Work", "every_one_done", "first_done", "started", "stopped", "tried", "within"]
 
 log = logging.getLogger(__name__)
 
@@ -86,9 +86,13 @@ async def first_done(*waits: Awaitable[object]) -> None:
             wait.cancel()
 
 
+async def every_one_done(*works: Awaitable[None]) -> None:
+    ends = await asyncio.gather(*works, return_exceptions=True)
+    if failures := [end for end in ends if isinstance(end, Exception)]:
+        raise ExceptionGroup("Some of the work failed, and all of it has ended", failures)
+
+
 async def stopped(tasks: Collection[asyncio.Task[None]]) -> None:
     for task in tasks:
         task.cancel()
-    ends = await asyncio.gather(*tasks, return_exceptions=True)
-    if failures := [end for end in ends if isinstance(end, Exception)]:
-        raise ExceptionGroup("Tasks had failed before they were stopped", failures)
+    await every_one_done(*tasks)

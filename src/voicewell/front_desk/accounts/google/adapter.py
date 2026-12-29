@@ -46,18 +46,20 @@ class GoogleAdapter:
             key = await self._key(read_by_name(jwt.get_unverified_header(id_token), _Header).kid)
             if key is None:
                 return NotFromGoogle()
-            decoded = jwt.decode(
-                id_token,
-                key,
-                algorithms=["RS256"],
-                audience=self.client_id,
-                issuer=_ISSUERS,
-                leeway=_CLOCKS_DIFFER_BY,
-                options={"require": ["aud", "iss", "exp", "sub", "email", "email_verified"]},
+            said = read_by_name(
+                jwt.decode(
+                    id_token,
+                    key,
+                    algorithms=["RS256"],
+                    audience=self.client_id,
+                    issuer=_ISSUERS,
+                    leeway=_CLOCKS_DIFFER_BY,
+                    options={"require": ["aud", "iss", "exp", "sub", "email", "email_verified"]},
+                ),
+                _Said,
             )
         except jwt.InvalidTokenError:
             return NotFromGoogle()
-        said = read_by_name(decoded, _Said)
         if not said.email_verified:
             return NotFromGoogle()
         return GoogleAccount(said.sub, said.email if said.name is None else said.name, said.email)

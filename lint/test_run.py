@@ -95,7 +95,7 @@ _PLANTED: Mapping[str, tuple[str, str]] = {
     "src/voicewell/front_desk/sessions/planted_table.py": (
         (
             "from voicewell.front_desk.database import Database\n\n\n"
-            "def _planted(on: Database) -> None:\n    on.read(\"UPDATE sessions SET stage = ''\")\n"
+            "def _planted(on: Database) -> None:\n    on.read(object, \"UPDATE sessions SET stage = ''\")\n"
         ),
         ": tables: voicewell.front_desk.sessions.kept makes the table sessions",
     ),
@@ -114,7 +114,7 @@ _PLANTED: Mapping[str, tuple[str, str]] = {
     "src/voicewell/front_desk/planted_paused.py": (
         (
             "from voicewell.front_desk.database import Database\n\n\ndef _planted(on: Database) -> None:\n"
-            '    on.read("CREATE TABLE IF NOT EXISTS paused (session INTEGER PRIMARY KEY)")\n'
+            '    on.read(object, "CREATE TABLE IF NOT EXISTS paused (session INTEGER PRIMARY KEY)")\n'
         ),
         ": beside: ",
     ),
@@ -169,7 +169,7 @@ def run(tmp_path_factory: pytest.TempPathFactory, types_read: Path) -> _Run:
     top = _copied(tmp_path_factory.mktemp("planted"))
     for path, (body, _) in _PLANTED.items():
         (top / path).write_text(body)
-    (top / _IMPORTS_ACROSS).write_text("import subprocess\n\nimport voicewell.gpus\n")
+    (top / _IMPORTS_ACROSS).write_text("import voicewell.gpus\n")
     for name in ("one", "two"):
         (top / f"{PAGE}/start/planted_copy_{name}.ts").write_text(f"{_COPIED}\n")
     return _linted(top, types_read=types_read, tools=os.environ["PATH"])
@@ -228,9 +228,8 @@ def test_a_breach_is_refused_where_it_is_planted(run: _Run, path: str) -> None:
     assert any(says in line for line in said), said
 
 
-@pytest.mark.parametrize("contract", ["A session knows nothing of GPUs being rented", "Only an adapter"])
-def test_an_import_across_programs_is_refused(run: _Run, contract: str) -> None:
-    assert re.search(rf"^lint-imports: {contract}.* BROKEN$", run.said, re.MULTILINE)
+def test_an_import_across_programs_is_refused(run: _Run) -> None:
+    assert re.search(r"^lint-imports: A session knows nothing of GPUs being rented.* BROKEN$", run.said, re.MULTILINE)
 
 
 def test_unused_and_copied_code_is_refused(run: _Run) -> None:

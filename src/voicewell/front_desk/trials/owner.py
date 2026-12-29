@@ -1,7 +1,13 @@
 import re
+from dataclasses import dataclass
 
 from voicewell.front_desk.trials.hosts import Hosts
 from voicewell.front_desk.trials.on_a_gpu import MadeUpSessions
+
+
+@dataclass(frozen=True)
+class _Refused:
+    why: str
 
 
 class Owner:
@@ -33,10 +39,15 @@ class Owner:
     def _looks(self) -> None:
         self._voicewell.owner_runs("accounts")
         self._voicewell.owner_runs("voices")
+        said = self._asked("log")
+        if isinstance(said, _Refused):
+            self._story.tell(f"the owner is told: {said.why}")
+
+    def _asked(self, command: str) -> str | _Refused:
         try:
-            self._voicewell.owner_runs("log")
+            return self._voicewell.owner_runs(command)
         except SystemExit as told:
-            self._story.tell(f"the owner is told: {told}")
+            return _Refused(str(told))
 
     def _ends_one(self) -> None:
         listed = re.findall(r"Session (\d+): (.*), hosted by (\S+), started", self._voicewell.owner_runs("sessions"))

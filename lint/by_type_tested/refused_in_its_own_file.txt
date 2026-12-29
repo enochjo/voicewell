@@ -40,11 +40,11 @@ async def _waits(one: Asks) -> None:
 
 === tables: a column set twice: src/voicewell/shop/kept.py
 def _other(database: Database) -> None:
-    database.read("UPDATE doors SET door = ''")
+    database.read(object, "UPDATE doors SET door = ''")
 
 === tables: a row replaced: src/voicewell/shop/kept.py
 def _other(database: Database) -> None:
-    database.read("REPLACE INTO doors VALUES (1, '')")
+    database.read(object, "REPLACE INTO doors VALUES (1, '')")
 
 === machines: a move picked from outside: src/voicewell/shop/kept.py
 from voicewell.shop.life import Burnt, Open, _after_open
@@ -53,7 +53,7 @@ def _goes(door: Open) -> None:
 
 === tables: a second way to add a row: src/voicewell/shop/kept.py
 def _other(database: Database) -> None:
-    database.read("INSERT INTO doors VALUES (1, '')")
+    database.read(object, "INSERT INTO doors VALUES (1, '')")
 
 === machines: a saved state led back: src/voicewell/shop/life.py
 def _after_gone(door: Gone) -> Open | Gone:
@@ -61,30 +61,30 @@ def _after_gone(door: Gone) -> Open | Gone:
 
 === tables: a value worked out in SQL: src/voicewell/shop/kept.py
 def _other(database: Database) -> None:
-    database.read("INSERT INTO rung (id, times) VALUES (?, abs(?))", 1, 2)
+    database.read(object, "INSERT INTO rung (id, times) VALUES (?, abs(?))", 1, 2)
 
 === tables: a column that is another thing: src/voicewell/shop/kept.py
 def _other(database: Database) -> None:
-    database.read("SELECT upper(door) AS door FROM doors")
+    database.read(object, "SELECT upper(door) AS door FROM doors")
 
 === tables: a second way to take out a row: src/voicewell/shop/kept.py
 def _one(database: Database) -> None:
-    database.read("DELETE FROM rung WHERE id = ?", 1)
+    database.read(object, "DELETE FROM rung WHERE id = ?", 1)
 def _other(database: Database) -> None:
-    database.read("DELETE FROM rung")
+    database.read(object, "DELETE FROM rung")
 
 === saved: a row taken out without asking: src/voicewell/shop/kept.py
 def _other(database: Database) -> None:
-    database.read("DELETE FROM doors WHERE id = ?", 1)
+    database.read(object, "DELETE FROM doors WHERE id = ?", 1)
 
 === tables: a value altered as SQL reads it: src/voicewell/shop/kept.py
 def _other(database: Database) -> None:
-    database.read("SELECT replace(door, 'gone', 'open') FROM doors")
+    database.read(object, "SELECT replace(door, 'gone', 'open') FROM doors")
 
 === saved: a row taken out by what begins with another word: src/voicewell/shop/kept.py
 def _other(database: Database) -> None:
-    database.read("WITH old AS (SELECT 1 AS n) DELETE FROM main.doors WHERE id IN (SELECT n FROM old)")
+    database.read(object, "WITH old AS (SELECT 1 AS n) DELETE FROM main.doors WHERE id IN (SELECT n FROM old)")
 
 === tables: a value worked out where many are added: src/voicewell/shop/kept.py
 def _other(database: Database) -> None:
-    database.read("INSERT INTO rung (id, times) VALUES (1, 2), (?, ? + 1)", 1, 2)
+    database.read(object, "INSERT INTO rung (id, times) VALUES (1, 2), (?, ? + 1)", 1, 2)

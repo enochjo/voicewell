@@ -46,7 +46,7 @@ def read_arrival(text: str) -> Arrived | Unreadable:
 def read_from_phone(text: str) -> FromPhoneLetIn | Unreadable:
     said = read_exactly(text, FromPhoneLetIn)
     if isinstance(said, LanguageChosen) and said.language not in READABLE:
-        return Unreadable(f"no Phone reads {said.language}")
+        return Unreadable()
     return said
 
 
@@ -143,7 +143,7 @@ class TappedToRecord:
 def read_tap(text: str) -> TappedToRecord | Unreadable:
     tapped = read_exactly(text, TappedToRecord)
     if isinstance(tapped, TappedToRecord) and tapped.rate not in _RATES:
-        return Unreadable(f"no Phone records at {tapped.rate}")
+        return Unreadable()
     return tapped
 
 

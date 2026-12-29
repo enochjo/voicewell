@@ -1,7 +1,6 @@
 import hashlib
 import hmac
 import itertools
-import json
 from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Literal
@@ -10,6 +9,7 @@ import httpx2
 
 from voicewell.front_desk.credits.stripe import Payment
 from voicewell.front_desk.database import AccountId
+from voicewell.shared.wire import read_any_version, written
 
 _SIGNATURE_HEADER = "Stripe-Signature"
 _SECRET = b"the fake Stripe's signing secret"
@@ -49,14 +49,13 @@ class FakeStripe:
         account, cents = self.checkouts[checkout]
         payment = f"pi_{checkout.rsplit('/', 1)[1]}"
         self._paid[payment] = cents
-        body = json.dumps({"payment": payment, "account": account, "paid": cents, "fee": fee_cents}).encode()
+        body = written(Payment(payment, account, cents, fee_cents)).encode()
         return StripesCall(body, {_SIGNATURE_HEADER: _signed(body)})
 
     async def paid(self, body: bytes, headers: Mapping[str, str]) -> Payment | None:
         if not hmac.compare_digest(headers.get(_SIGNATURE_HEADER, ""), _signed(body)):
             return None
-        said = json.loads(body)
-        return Payment(said["payment"], said["account"], said["paid"], said["fee"])
+        return read_any_version(body.decode(), Payment)
 
     async def refund(self, payment: str, cents: int, *, key: str) -> None:
         if self._trouble == "out of reach":

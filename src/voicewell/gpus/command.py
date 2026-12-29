@@ -15,9 +15,13 @@ from voicewell.shared.settings import read_command
 
 
 @dataclass(frozen=True)
-class _Words:
+class _Chosen:
     subcommand: Literal["list", "log", "end"]
-    name: str | None
+
+
+@dataclass(frozen=True)
+class _Named:
+    name: str
 
 
 def main() -> None:
@@ -34,21 +38,20 @@ async def gpus_command(arguments: Sequence[str], runpod: RunPod, clock: Clock) -
     end.add_argument("name", help="the GPU's name, as list shows it; every GPU of that name is ended")
     said = parser.parse_args(arguments)
     try:
-        return await _answered(read_command(parser, said, _Words), runpod, clock)
+        if read_command(parser, said, _Chosen).subcommand == "list":
+            return _listed(await runpod.rented(), clock.now())
+        return await _done_to(read_command(parser, said, _Named).name, runpod, read_command(parser, said, _Chosen))
     except Refused as refused:
         sys.exit(f"RunPod refused the ask ({refused}). It needs a RunPod key that allows All.")
     except RunPodFailed as failed:
         sys.exit(f"RunPod didn't answer, so try again in a while ({failed}).")
 
 
-async def _answered(words: _Words, runpod: RunPod, clock: Clock) -> str:
-    rented = await runpod.rented()
-    if words.subcommand == "list":
-        return _listed(rented, clock.now())
-    named = [gpu for gpu in rented if gpu.name == words.name]
+async def _done_to(name: str, runpod: RunPod, chosen: _Chosen) -> str:
+    named = [gpu for gpu in await runpod.rented() if gpu.name == name]
     if not named:
-        return f"No GPU named {words.name} is rented now.\n"
-    if words.subcommand == "log":
+        return f"No GPU named {name} is rented now.\n"
+    if chosen.subcommand == "log":
         logs = [(gpu.name, await runpod.log(gpu.gpu)) for gpu in named]
         return "".join(f"RunPod gave no log of {name}.\n" if isinstance(log, NoLog) else log for name, log in logs)
     return await _ended(named, runpod)

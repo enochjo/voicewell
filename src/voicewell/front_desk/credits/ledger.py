@@ -62,6 +62,12 @@ class RefundTaken:
 
 
 @dataclass(frozen=True)
+class _Sums:
+    in_all: int
+    from_gifts: int
+
+
+@dataclass(frozen=True)
 class _RefundedSoFar:
     refunded: int
 
@@ -100,13 +106,13 @@ class Ledger:
             )
 
     def held(self, account: AccountId) -> Held:
-        (held,) = self._database.read(
-            Held,
-            "SELECT COALESCE(SUM(cents), 0) AS cents, COALESCE(SUM(gift_cents), 0) AS gift_cents FROM ledger "
+        (sums,) = self._database.read(
+            _Sums,
+            "SELECT COALESCE(SUM(cents), 0) AS in_all, COALESCE(SUM(gift_cents), 0) AS from_gifts FROM ledger "
             "WHERE account = ?",
             account,
         )
-        return held
+        return Held(sums.in_all, sums.from_gifts)
 
     def give(self, account: AccountId, cents: int, note: str) -> None:
         self._add(account, _Gift(cents, note))
@@ -202,13 +208,13 @@ class Ledger:
         return due
 
     def _sums_of(self, session: SessionNumber) -> Held:
-        (spent,) = self._database.read(
-            Held,
-            "SELECT COALESCE(SUM(cents), 0) AS cents, COALESCE(SUM(gift_cents), 0) AS gift_cents FROM ledger "
+        (sums,) = self._database.read(
+            _Sums,
+            "SELECT COALESCE(SUM(cents), 0) AS in_all, COALESCE(SUM(gift_cents), 0) AS from_gifts FROM ledger "
             "WHERE session = ?",
             session,
         )
-        return spent
+        return Held(sums.in_all, sums.from_gifts)
 
     def _add(self, account: AccountId, line: _Line) -> None:
         row = {"session": None, "payment": None, "note": None, **_as_row(line)}

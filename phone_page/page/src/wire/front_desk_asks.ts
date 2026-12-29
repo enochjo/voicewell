@@ -8,6 +8,8 @@ export interface SeeAccount {
   readonly sign_in: SignInMark | null;
 }
 
+export type SignInMark = Named<string, "SignInMark">;
+
 export interface AccountShown {
   readonly kind: "account_shown";
   readonly sign_in: SignInMark;
@@ -202,6 +204,8 @@ export interface FollowStart {
   readonly key: PageKey;
 }
 
+export type PageKey = HostKey | GuestKey;
+
 export interface OnItsWay {
   readonly kind: "on_its_way";
   readonly session: YourSession;
@@ -245,10 +249,6 @@ export interface SeeReceipt {
 export interface NoReceiptYet {
   readonly kind: "no_receipt_yet";
 }
-
-export type SignInMark = Named<string, "SignInMark">;
-
-export type PageKey = HostKey | GuestKey;
 
 export const records = {
   see_account: {"sign_in": {"orNone": "text"}},

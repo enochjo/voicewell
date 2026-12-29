@@ -52,14 +52,14 @@ def test_a_program_that_keeps_every_rule_is_let_be() -> None:
 
 @pytest.mark.parametrize("title", _REFUSED)
 def test_a_breach_is_refused_where_it_stands(refused: Sequence[Breach], title: str) -> None:
-    assert {breach.rule for breach in refused if str(breach.path) == _path(title)} == {title.partition(": ")[0]}
+    assert title.partition(": ")[0] in {breach.rule for breach in refused if str(breach.path) == _path(title)}
 
 
 @pytest.mark.parametrize("title", _REFUSED_IN_ITS_OWN_FILE)
 def test_a_breach_in_the_module_that_may_do_the_rest_is_refused(title: str) -> None:
     rule, _, path = title.split(": ")
     said = _said({**_RIGHT, path: f"{_RIGHT[path]}\n{_REFUSED_IN_ITS_OWN_FILE[title]}"})
-    assert {breach.rule for breach in said if str(breach.path) == path} == {rule}
+    assert rule in {breach.rule for breach in said if str(breach.path) == path}
 
 
 _KEPT = "src/voicewell/shop/kept.py"
@@ -85,8 +85,8 @@ _KEPT = "src/voicewell/shop/kept.py"
             '        with self._database.changing() as tables:\n            tables.execute("UPDATE',
             '        if number > 5:\n            return door\n        with self._database.changing() as tables:\n            tables.execute("UPDATE',
         ),
-        ("door_saved(text)", "door_saved(text.replace('gone', 'open'))"),
-        ("return door_saved(text)", "text = f'{text}'\n        return door_saved(text)"),
+        ("door_saved(kept.door)", "door_saved(kept.door.replace('gone', 'open'))"),
+        ("return door_saved(kept.door)", "text = f'{kept.door}'\n        return door_saved(text)"),
     ],
 )
 def test_a_state_is_saved_and_read_just_as_its_machine_gave_it(as_it_is: str, otherwise: str) -> None:

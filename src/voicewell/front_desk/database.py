@@ -29,6 +29,11 @@ _COPIED_EVERY = timedelta(minutes=1)
 
 
 @dataclass(frozen=True)
+class _PutBackMeanwhile:
+    pass
+
+
+@dataclass(frozen=True)
 class _ChangesByOthers:
     data_version: int
 
@@ -53,12 +58,18 @@ class Database:
             whole.write(self._shelf.get(_COPY_NAME))
             whole.flush()
             os.fsync(whole.fileno())
-            try:
-                os.link(whole.name, self._path)
-            except FileExistsError as met:
-                log.warning("The Front desk's disk got its database back from another start meanwhile: %s", met)
-                return
-        log.warning("The Front desk's disk held no database, so it goes on from the Home shelf's copy")
+            came_back = self._put_in_place(whole.name)
+        if isinstance(came_back, _PutBackMeanwhile):
+            log.warning("The Front desk's disk got its database back from another start meanwhile")
+        else:
+            log.warning("The Front desk's disk held no database, so it goes on from the Home shelf's copy")
+
+    def _put_in_place(self, whole: str) -> Path | _PutBackMeanwhile:
+        try:
+            os.link(whole, self._path)
+        except FileExistsError:
+            return _PutBackMeanwhile()
+        return self._path
 
     def read[Row](self, a: type[Row], query: str, *values: str | int) -> Sequence[Row]:
         return read_rows(self._connection.execute(query, values), a)

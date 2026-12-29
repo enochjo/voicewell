@@ -17,7 +17,7 @@ def kind_of(record: type) -> str:
     return re.sub(r"(?<!^)(?=[A-Z])", "_", record.__name__).lower()
 
 
-type Holds = Plain | Words | Records | List | OrNone
+type Holds = Plain | Words | Records | List | ByName | OrNone
 
 
 @dataclass(frozen=True)
@@ -41,6 +41,11 @@ class Records:
 
 @dataclass(frozen=True)
 class List:
+    each: Holds
+
+
+@dataclass(frozen=True)
+class ByName:
     each: Holds
 
 
@@ -130,6 +135,8 @@ def _held_by_arguments(hint: object) -> Holds:
         return Words(args)
     if origin is tuple and args[1:] == (...,):
         return List(held(args[0]))
+    if origin is Mapping and args[0] is str:
+        return ByName(held(args[1]))
     if origin in (Union, types.UnionType):
         one = _one_of([held(arg) for arg in args if arg is not types.NoneType])
         return OrNone(one) if types.NoneType in args else one
@@ -163,6 +170,13 @@ def fields_of(record: type) -> Mapping[str, tuple[Holds, bool]]:
 @functools.cache
 def _fields_read_once(record: type) -> Mapping[str, tuple[Holds, bool]]:
     hints = typing.get_type_hints(record)
-    fields = dataclasses.fields(record)
-    assert all(field.name != "kind" for field in fields), f"{record.__name__} has a field where its kind is written"
-    return {field.name: (held(hints[field.name]), field.default is not dataclasses.MISSING) for field in fields}
+    return {
+        field.name: (held(hints[field.name]), field.default is not dataclasses.MISSING)
+        for field in dataclasses.fields(record)
+    }
+
+
+def fields_beside_a_kind(record: type) -> Mapping[str, tuple[Holds, bool]]:
+    fields = fields_of(record)
+    assert "kind" not in fields, f"{record.__name__} has a field where its kind is written"
+    return fields

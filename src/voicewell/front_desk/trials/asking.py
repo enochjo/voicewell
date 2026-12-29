@@ -10,6 +10,7 @@ from voicewell.front_desk.faked import FakedVoicewell, Line
 from voicewell.front_desk.trials.story import Story
 from voicewell.front_desk.website import asks
 from voicewell.front_desk.website.asks import Ask, Record
+from voicewell.shared.tasks import Failed
 from voicewell.shared.wire import read_any_version, written
 
 _LONG_BEFORE = datetime.min.replace(tzinfo=UTC)
@@ -47,11 +48,11 @@ def cents_in(worded: str) -> int:
     return int(Decimal(worded.replace("$", "")) * 100)
 
 
-async def unless_lost(answer: Awaitable[httpx2.Response]) -> httpx2.Response | None:
+async def unless_lost(answer: Awaitable[httpx2.Response]) -> httpx2.Response | Failed:
     try:
         return await answer
     except httpx2.TransportError:
-        return None
+        return Failed()
 
 
 class Asking:
@@ -71,7 +72,7 @@ class Asking:
 
     async def asked[Asked: Record, Answer: Record](self, ask: Ask[Asked, Answer], asked: Asked) -> Answer | None:
         answer = await unless_lost(Line(self._voicewell).asks("POST", path=ask.path, body=written(asked), headers={}))
-        if answer is None:
+        if isinstance(answer, Failed):
             return None
         if answer.status_code != httpx2.codes.OK:
             self._story.fault(f"{asked} was answered {answer.status_code}")

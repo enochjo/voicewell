@@ -1,14 +1,13 @@
 import asyncio
 import itertools
-import json
 import math
 from base64 import b64encode
 from collections.abc import Mapping
 
 import httpx2
 
-from voicewell.front_desk.accounts import SignInMark
 from voicewell.front_desk.accounts.google import GoogleAccount
+from voicewell.front_desk.credits.stripe import Payment
 from voicewell.front_desk.faked import Line
 from voicewell.front_desk.groups import GroupId
 from voicewell.front_desk.main import STRIPE_PATH
@@ -17,6 +16,8 @@ from voicewell.front_desk.trials.asking import Asking, Host, cents_in, unless_lo
 from voicewell.front_desk.trials.on_a_gpu import MadeUpSession, MadeUpSessions
 from voicewell.front_desk.website import asks
 from voicewell.shared.desk_link import GuestKey, HostKey
+from voicewell.shared.tasks import Failed
+from voicewell.shared.wire import read_any_version
 
 _RECEIPT_WITHIN_SECONDS = 120
 _READS_FOR_SECONDS = 20
@@ -192,7 +193,7 @@ class Hosts:
             answer = await unless_lost(
                 Line(self._voicewell).asks("POST", path=STRIPE_PATH, body=called.body, headers=called.headers)
             )
-            told += answer is not None and answer.status_code == httpx2.codes.OK
+            told += not isinstance(answer, Failed) and answer.status_code == httpx2.codes.OK
             await self._clock.sleep(5)
         host.gets(given, at=self._clock.now())
-        host.pays(json.loads(called.body)["payment"])
+        host.pays(read_any_version(called.body.decode(), Payment).id)

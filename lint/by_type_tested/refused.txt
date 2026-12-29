@@ -135,20 +135,20 @@ class Lamp:
 
 === owned: an attribute set from outside
 from voicewell.shop import Shop
-from voicewell.shop.database import Database
+from voicewell.front_desk.database import Database
 def go(shop: Shop) -> None:
     shop.cap = 5
 
 === owned: an attribute set by a loop
 from voicewell.shop import Shop
-from voicewell.shop.database import Database
+from voicewell.front_desk.database import Database
 def go(shop: Shop) -> None:
     for shop.cap in range(3):
         pass
 
 === owned: an attribute set through a false self
 from voicewell.shop import Shop
-from voicewell.shop.database import Database
+from voicewell.front_desk.database import Database
 def go(self: Shop) -> None:
     self.cap = 5
 
@@ -193,25 +193,25 @@ class Box:
 
 === back-doors: setattr
 from voicewell.shop import Shop
-from voicewell.shop.database import Database
+from voicewell.front_desk.database import Database
 def go(shop: Shop) -> None:
     setattr(shop, 'cap', 5)
 
 === back-doors: object's own setattr
 from voicewell.shop import Shop
-from voicewell.shop.database import Database
+from voicewell.front_desk.database import Database
 def go(shop: Shop) -> None:
     object.__setattr__(shop, 'cap', 5)
 
 === back-doors: vars
 from voicewell.shop import Shop
-from voicewell.shop.database import Database
+from voicewell.front_desk.database import Database
 def go(shop: Shop) -> object:
     return vars(shop)
 
 === back-doors: a name worked out
 from voicewell.shop import Shop
-from voicewell.shop.database import Database
+from voicewell.front_desk.database import Database
 def go(shop: Shop, name: str) -> object:
     return getattr(shop, name)
 
@@ -221,36 +221,36 @@ _CAP = attrgetter('cap')
 
 === tables: another module's table
 from voicewell.shop import Shop
-from voicewell.shop.database import Database
+from voicewell.front_desk.database import Database
 def go(on: Database) -> None:
-    on.read('SELECT * FROM doors')
+    on.read(object, 'SELECT * FROM doors')
 
 === tables: SQL built up
 from voicewell.shop import Shop
-from voicewell.shop.database import Database
+from voicewell.front_desk.database import Database
 def go(on: Database, one: str) -> None:
-    on.read(f'SELECT {one}')
+    on.read(object, f'SELECT {one}')
 
 === tables: SQL by another name
 from voicewell.shop import Shop
-from voicewell.shop.database import Database
+from voicewell.front_desk.database import Database
 def go(on: Database) -> None:
     read = on.read
     read('SELECT 1')
 
 === tables: SQL through a helper
 from voicewell.shop import Shop
-from voicewell.shop.database import Database
+from voicewell.front_desk.database import Database
 def _run(on: Database, sql: str) -> None:
-    on.read(sql)
+    on.read(object, sql)
 def go(on: Database) -> None:
     _run(on, 'SELECT * FROM doors')
 
 === tables: a trigger
 from voicewell.shop import Shop
-from voicewell.shop.database import Database
+from voicewell.front_desk.database import Database
 def go(on: Database) -> None:
-    on.read("CREATE TRIGGER t AFTER INSERT ON doors BEGIN UPDATE doors SET door = ''; END")
+    on.read(object, "CREATE TRIGGER t AFTER INSERT ON doors BEGIN UPDATE doors SET door = ''; END")
 
 === tables: a second way into the database
 import sqlite3
@@ -367,14 +367,14 @@ def go() -> None:
     does(**how)
 
 === tables: a table copied
-from voicewell.shop.database import Database
+from voicewell.front_desk.database import Database
 def go(on: Database) -> None:
-    on.read("CREATE TABLE IF NOT EXISTS copied AS SELECT * FROM doors")
+    on.read(object, "CREATE TABLE IF NOT EXISTS copied AS SELECT * FROM doors")
 
 === tables: how the database works
-from voicewell.shop.database import Database
+from voicewell.front_desk.database import Database
 def go(on: Database) -> None:
-    on.read("PRAGMA writable_schema = ON")
+    on.read(object, "PRAGMA writable_schema = ON")
 
 === back-doors: init run again
 from voicewell.shop import Shop
@@ -483,19 +483,19 @@ class Till:
         self._stuck[door] = door > 3
 
 === beside: a table of ids alone
-from voicewell.shop.database import Database
+from voicewell.front_desk.database import Database
 def go(on: Database) -> None:
-    on.read("CREATE TABLE IF NOT EXISTS stuck (door INTEGER PRIMARY KEY)")
+    on.read(object, "CREATE TABLE IF NOT EXISTS stuck (door INTEGER PRIMARY KEY)")
 
 === beside: a table with the keys of another
-from voicewell.shop.database import Database
+from voicewell.front_desk.database import Database
 def go(on: Database) -> None:
-    on.read("CREATE TABLE IF NOT EXISTS jammed (id INTEGER NOT NULL)")
+    on.read(object, "CREATE TABLE IF NOT EXISTS jammed (id INTEGER NOT NULL)")
 
 === tables: a table that hangs on another module's
-from voicewell.shop.database import Database
+from voicewell.front_desk.database import Database
 def go(on: Database) -> None:
-    on.read("CREATE TABLE IF NOT EXISTS notes (door INTEGER REFERENCES doors, note TEXT NOT NULL)")
+    on.read(object, "CREATE TABLE IF NOT EXISTS notes (door INTEGER REFERENCES doors, note TEXT NOT NULL)")
 
 === machines: an event that carries the state to be in
 from dataclasses import dataclass
@@ -662,13 +662,13 @@ from voicewell.shop import Rings
 def go(bell: Rings) -> bool:
     return hasattr(bell, "rung")
 
-=== claimed: a text read as whatever is wanted
+=== unknown: a text read as whatever is wanted
 import json
 def go(text: str) -> int:
     cents: int = json.loads(text)["cents"]
     return cents
 
-=== claimed: a text read and handed on
+=== unknown: a text read and handed on
 import json
 def pays(cents: int) -> None: ...
 def go(text: str) -> None:
@@ -848,7 +848,7 @@ def opens(which: Sequence[int]) -> None: ...
 def go(door: DoorId) -> None:
     opens([door])
 
-=== claimed: a text read as every field at once
+=== unknown: a text read as every field at once
 import json
 from dataclasses import dataclass
 @dataclass(frozen=True)
@@ -857,7 +857,7 @@ class Read:
 def go(text: str) -> Read:
     return Read(**json.loads(text))
 
-=== claimed: a text read under another name first
+=== unknown: a text read under another name first
 import json
 def go(text: str) -> int:
     held = json.loads(text)
@@ -981,7 +981,7 @@ def opens(which: Mapping[str, int]) -> None: ...
 def go(door: DoorId) -> None:
     opens({"door": door})
 
-=== claimed: read by a helper
+=== unknown: read by a helper
 import json
 def _read(text: str) -> object:
     return json.loads(text)
@@ -991,7 +991,7 @@ def go(text: str) -> int:
     cents: int = held["cents"]
     return cents
 
-=== claimed: read into a list comprehension
+=== unknown: read into a list comprehension
 import json
 def go(text: str) -> list[int]:
     every: list[int] = [each["cents"] for each in json.loads(text)]
@@ -1028,3 +1028,143 @@ from functools import partial
 def does(loud: int, what: str) -> str:
     return what.upper() if loud else what
 partial(does, 1)("rings")
+
+=== unknown: a row read by its columns' names
+from voicewell.front_desk.database import Database
+def go(on: Database) -> list[str]:
+    with on.changing() as tables:
+        return [name for name, in tables.execute("SELECT door FROM doors")]
+
+=== unknown: a row read whole
+from voicewell.front_desk.database import Database
+def go(on: Database) -> object:
+    with on.changing() as tables:
+        return tables.execute("SELECT door FROM doors").fetchone()
+
+=== unknown: a command's word taken as it is
+import argparse
+def go(words: argparse.Namespace) -> int:
+    cap: int = words.cap
+    return cap
+
+=== unknown: what may be missing read as text
+import json
+def go(text: str) -> str:
+    return str(json.loads(text).get("id"))
+
+=== unknown: what a supplier signed, field by field
+import jwt
+def go(token: str) -> object:
+    return jwt.decode(token)["sub"]
+
+=== outside: a wait by the real clock
+import asyncio
+async def go() -> None:
+    await asyncio.sleep(1)
+
+=== outside: the clock of the loop
+import asyncio
+def go() -> float:
+    loop = asyncio.get_running_loop()
+    return loop.time()
+
+=== outside: the clock read as text
+import time
+def go() -> str:
+    return time.strftime("%d %b")
+
+=== outside: the disk's room asked for
+import shutil
+def go() -> int:
+    return shutil.disk_usage("/data").free
+
+=== outside: a file read by its path
+from pathlib import Path
+def go() -> str:
+    return Path("/data/blocked.txt").read_text()
+
+=== outside: a file read by a path handed in
+from pathlib import Path
+def go(blocked: Path) -> str:
+    return blocked.read_text()
+
+=== outside: a thread begun
+import threading
+def go() -> None:
+    threading.Thread(target=print).start()
+
+=== outside: a word printed
+def go() -> None:
+    print("here")
+
+=== outside: luck
+import random
+def go() -> float:
+    return random.random()
+
+=== failures: a failure told as an empty list
+def go(text: str) -> list[int]:
+    try:
+        return [int(text)]
+    except ValueError:
+        return []
+
+=== failures: a failure told as no
+def go(text: str) -> bool:
+    try:
+        int(text)
+    except ValueError:
+        return False
+    return True
+
+=== failures: a failure told as none
+def go(text: str) -> int | None:
+    try:
+        return int(text)
+    except ValueError:
+        return None
+
+=== failures: a failure only logged
+import logging
+log = logging.getLogger(__name__)
+def go(text: str) -> None:
+    try:
+        int(text)
+    except ValueError:
+        log.exception("not a number")
+
+=== failures: a failure met with a bare return
+def go(text: str) -> None:
+    try:
+        int(text)
+    except ValueError:
+        return
+
+=== failures: a supplier out of reach told as an answer
+from dataclasses import dataclass
+@dataclass(frozen=True)
+class SignedOut: ...
+def go(text: str) -> int | SignedOut:
+    try:
+        return int(text)
+    except (ValueError, OSError):
+        return SignedOut()
+
+=== failures: a failure answered as all well
+from dataclasses import dataclass
+@dataclass(frozen=True)
+class Bill:
+    cents: int
+def go(text: str) -> Bill:
+    try:
+        return Bill(int(text))
+    except ValueError:
+        return Bill(0)
+
+=== failures: what follows done though it may have failed
+from voicewell.shared.tasks import tried
+async def pays() -> None: ...
+def told() -> None: ...
+async def go() -> None:
+    await tried(pays(), if_it_fails="not paid")
+    told()

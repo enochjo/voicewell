@@ -2,9 +2,9 @@ import argparse
 import dataclasses
 import logging
 import sys
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping
 from datetime import datetime
-from typing import ClassVar, Protocol
+from typing import ClassVar, NoReturn, Protocol
 
 from voicewell.shared.wire import NotRead, read_by_name, read_words
 
@@ -22,18 +22,23 @@ def log_to_output(level: int) -> None:
 
 def read_settings[A: _Settings](environment: Mapping[str, str], a: type[A]) -> A:
     given = {field.name: environment.get(field.name.upper(), "").strip() for field in dataclasses.fields(a)}
-    try:
-        return read_by_name({name: text for name, text in given.items() if text}, a)
-    except NotRead as told:
+
+    def refuse(told: NotRead) -> NoReturn:
         wrong = "; ".join(f"{name.upper()} {why}" for name, why in told.wrong.items())
         sys.exit(f"The program can't start: {wrong}.")
 
+    return _read_or(refuse, lambda: read_by_name({name: text for name, text in given.items() if text}, a))
+
 
 def read_command[A](parser: argparse.ArgumentParser, words: argparse.Namespace, a: type[A]) -> A:
+    return _read_or(lambda told: parser.error(str(told)), lambda: read_words(words, a))
+
+
+def _read_or[A](refuse: Callable[[NotRead], NoReturn], read: Callable[[], A]) -> A:
     try:
-        return read_words(words, a)
+        return read()
     except NotRead as told:
-        parser.error(str(told))
+        refuse(told)
 
 
 def as_environment(settings: _Settings) -> dict[str, str]:

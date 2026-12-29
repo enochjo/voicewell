@@ -198,14 +198,16 @@ async def _lines_until_quiet(lines: AsyncIterator[str], gpu: str) -> AsyncGenera
         text = await within(anext(lines, None), quiet_after)
         if text is None or isinstance(text, OutOfTime):
             return
-        if text.startswith("data:") and not isinstance(event := _event_in(text.removeprefix("data:"), gpu), Unreadable):
+        if text.startswith("data:") and not isinstance(
+            event := _event_in(text.removeprefix("data:"), gpu=gpu), Unreadable
+        ):
             yield f"{event.source.capitalize()}: {event.line}\n"
             quiet_after = _RUNPOD_LOG_QUIET_SECONDS
 
 
-def _event_in(text: str, gpu: str) -> _Logged | Unreadable:
+def _event_in(text: str, *, gpu: str) -> _Logged | Unreadable:
     try:
         return read_answer(text, _Logged)
     except ValueError as wrong:
         log.warning("Unreadable event in the RunPod log of %s: %s", gpu, wrong)
-        return Unreadable(str(wrong))
+        return Unreadable()

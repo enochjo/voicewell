@@ -1,13 +1,14 @@
 // Generated from voicewell.session.messages by `scripts/check write`.
 // Not edited by hand: scripts/check fails when this differs from what that generates.
 
+import type { PageKey } from "./front_desk_asks";
 import { type Named, oneOf, type Records } from "./read";
 
 export type FromPhone = Arrived | FromPhoneLetIn;
 
 export interface Arrived {
   readonly kind: "arrived";
-  readonly key: Named<string, "HostKey" | "GuestKey">;
+  readonly key: PageKey;
 }
 
 export type FromPhoneLetIn = LanguageChosen | NameVoice | EndSession;
@@ -36,6 +37,8 @@ export interface TappedToRecord {
   readonly rate: number;
   readonly at: number;
 }
+
+export type AudioKey = Named<string, "AudioKey">;
 
 export type ToPhone = LetIn | Bubble | BubbleGone | SaidBy | VoiceNamed | CaughtUp | PeopleHere | LanguagesChanged | VoicesNotRead | HostsCredits | SessionEnded;
 
@@ -103,8 +106,6 @@ export interface HostsCredits {
 export interface SessionEnded {
   readonly kind: "session_ended";
 }
-
-export type AudioKey = Named<string, "AudioKey">;
 
 export const records = {
   let_in: {"audio_key": "text"},
