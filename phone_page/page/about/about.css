@@ -28,5 +28,5 @@
   margin-top: var(--space-m);
 }
 .about a {
-  color: var(--accent);
+  color: var(--accent-text);
 }

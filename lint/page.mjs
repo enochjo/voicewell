@@ -4,15 +4,30 @@ import { API } from "typescript/unstable/sync";
 import { answers } from "./page/answers.mjs";
 import { core } from "./page/core.mjs";
 import { kinds } from "./page/kinds.mjs";
+import { knows } from "./page/knows.mjs";
 import { lies } from "./page/lies.mjs";
+import { looks } from "./page/looks.mjs";
 import { machines } from "./page/machines.mjs";
 import { moves } from "./page/moves.mjs";
-import { Page, SRC, within } from "./page/reading.mjs";
+import { SRC, within } from "./page/reading.mjs";
 import { reports } from "./page/reports.mjs";
 import { stages } from "./page/stages.mjs";
 import { state } from "./page/state.mjs";
+import { Page } from "./page/typed.mjs";
 
-const RULES = [...machines, ...moves, ...stages, ...kinds, ...reports, ...lies, ...state, ...core, ...answers];
+const RULES = [
+  ...machines,
+  ...moves,
+  ...stages,
+  ...looks,
+  ...knows,
+  ...kinds,
+  ...reports,
+  ...lies,
+  ...state,
+  ...core,
+  ...answers,
+];
 const NOTERS = RULES.filter(({ notes }) => notes !== undefined);
 
 const top = resolve(process.argv[2] ?? ".");

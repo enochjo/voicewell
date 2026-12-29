@@ -24,7 +24,7 @@
   gap: var(--space-s);
 }
 .groups-list {
-  max-height: round(down, var(--panel-room) - var(--groups-around), var(--choice));
+  max-height: round(down, var(--panel-tallest) - var(--groups-around), var(--choice));
   margin: var(--groups-in);
   overflow-x: clip;
   overflow-y: auto;

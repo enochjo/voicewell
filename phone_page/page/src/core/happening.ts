@@ -25,7 +25,7 @@ export type Reported =
   | SignInReported
   | AccountHappening;
 
-export type Heard = ToldHappening | Answered | JoiningHeard | MicHeard | InvitationHeard | SignInHeard;
+type Heard = ToldHappening | Answered | JoiningHeard | MicHeard | InvitationHeard | SignInHeard;
 
 export type Due = JoiningDue | ConversationDue | InvitationDue | EndingDue | SignInDue;
 

@@ -5,8 +5,8 @@ from pathlib import PurePath
 from lint.between_files import (
     PAGE,
     addresses_kept_twice,
-    clashes,
     lines_kept_twice,
+    on_the_page,
     same_names_in_a_folder,
 )
 from lint.claims import hollow
@@ -26,7 +26,7 @@ from lint.waiting import decides_and_waits
 def _breaches() -> Iterator[str]:
     every = listed()
     paths = [path for path in every if not is_generated(path)]
-    page = _read([path for path in every if path.is_relative_to(PAGE)])
+    page = _read([path for path in every if path.is_relative_to("phone_page") and path.suffix != ".png"])
     python = _read([path for path in paths if path.suffix == ".py"])
     shell = [path for path in paths if is_shell(path)]
     others = [path for path in paths if path.suffix in {".toml", ".yml"}]
@@ -39,7 +39,7 @@ def _breaches() -> Iterator[str]:
     yield from misnamed(written, glossary=written[GLOSSARY])
     for path in filter(is_generated, every):
         yield from comments_below_the_top(path, (TOP / path).read_text())
-    yield from clashes(page)
+    yield from on_the_page(page)
     yield from same_names_in_a_folder(python)
     yield from lines_kept_twice(_read(shell))
     yield from misshapes(python, others=_read([*shell, *others]), tests=[path for path in python if is_test(path)])

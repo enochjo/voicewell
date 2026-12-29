@@ -1,5 +1,10 @@
 {
-  "plugins": ["stylelint-declaration-strict-value", "./lint/plugins/edge_to_edge.mjs", "./lint/plugins/token_jobs.mjs"],
+  "plugins": [
+    "stylelint-declaration-strict-value",
+    "./lint/plugins/edge_to_edge.mjs",
+    "./lint/plugins/token_jobs.mjs",
+    "./lint/plugins/scrolls_smoothly.mjs"
+  ],
   "rules": {
     "scale-unlimited/declaration-strict-value": [
       [
@@ -22,11 +27,17 @@
         "right",
         "bottom",
         "left",
-        "/width$/",
-        "/height$/",
         "font-weight",
         "z-index",
-        "line-height"
+        "line-height",
+        "/width$/",
+        "/height$/",
+        "/-size$/",
+        "/^(scale|rotate|translate|zoom|perspective)$/",
+        "/^(mask|clip-path|offset|columns)/",
+        "/^--/",
+        "flex-basis",
+        "/^(filter|backdrop-filter|text-shadow|text-indent)$/"
       ],
       {
         "ignoreValues": ["0", "none", "auto", "100%", "fit-content", "inherit", "transparent", "currentcolor", "solid"],
@@ -53,7 +64,7 @@
       }
     ],
     "property-disallowed-list": [
-      ["/^transition/", "/^animation/"],
+      ["/^transition/", "/^animation/", "/^view-transition/", "/^offset/", "/^scroll-timeline/", "interpolate-size"],
       {
         "message": "Motion runs through phone_page/page/src/look/motion.ts"
       }
@@ -70,18 +81,59 @@
         "message": "A page's height changes in use, as Safari's controls do: write it under :root.tight in tokens.css"
       }
     ],
-    "unit-disallowed-list": [
-      ["px", "em", "rem", "ex", "ch", "pt", "vw", "vh", "dvh", "svh", "lvh", "vmin", "vmax", "s", "ms"],
+    "declaration-property-value-disallowed-list": [
+      {
+        "/^(transform|animation|transition|rotate|scale|translate)/": ["/(?<![\\w-])\\.?\\d/"]
+      },
+      {
+        "message": "A raw number: use a token from phone_page/page/src/look/tokens.css"
+      }
+    ],
+    "declaration-property-value-allowed-list": [
+      {
+        "flex": ["none", "1", "1 0 auto", "1 1 auto", "/^0 1 calc\\(var\\(/"],
+        "/^grid-(template|auto)-(columns|rows)$/": ["1fr 1fr", "/^(repeat\\(auto-fit, )?(minmax\\()?var\\(--/"],
+        "/^transform-origin$/": ["left", "right", "/^(calc\\()?var\\(--/"]
+      },
+      {
+        "message": "A raw size: use a token from phone_page/page/src/look/tokens.css"
+      }
+    ],
+    "unit-allowed-list": [
+      ["%", "fr"],
       {
         "message": "A raw size or timing: use a token from phone_page/page/src/look/tokens.css"
       }
     ],
-    "declaration-property-value-disallowed-list": [
+    "selector-pseudo-class-disallowed-list": [
+      [
+        "autofill",
+        "checked",
+        "default",
+        "in-range",
+        "indeterminate",
+        "invalid",
+        "modal",
+        "open",
+        "optional",
+        "out-of-range",
+        "placeholder-shown",
+        "popover-open",
+        "required",
+        "target",
+        "target-within",
+        "user-invalid",
+        "user-valid",
+        "valid"
+      ],
       {
-        "/^(transform|animation|transition)/": ["/(?<![\\w-])\\.?\\d/"]
-      },
+        "message": "The browser keeps this out of core/'s sight, so what is drawn may differ from what is known. Draw it from core/, by a class"
+      }
+    ],
+    "selector-attribute-name-disallowed-list": [
+      ["open", "checked", "popover"],
       {
-        "message": "A raw number: use a token from phone_page/page/src/look/tokens.css"
+        "message": "The browser keeps this out of core/'s sight, so what is drawn may differ from what is known. Draw it from core/, by a class"
       }
     ]
   },
@@ -93,21 +145,24 @@
         "color-no-hex": null,
         "color-named": null,
         "function-disallowed-list": null,
-        "unit-disallowed-list": null,
-        "declaration-property-value-disallowed-list": null
+        "declaration-property-value-disallowed-list": null,
+        "unit-allowed-list": null,
+        "declaration-property-value-allowed-list": null
       }
     },
     {
       "files": ["phone_page/page/src/**/*.css"],
       "rules": {
         "voicewell/edge-to-edge": true,
-        "voicewell/token-jobs": true
+        "voicewell/token-jobs": true,
+        "voicewell/scrolls-smoothly": true
       }
     },
     {
       "files": ["phone_page/page/about/*.css"],
       "rules": {
-        "voicewell/token-jobs": true
+        "voicewell/token-jobs": true,
+        "voicewell/scrolls-smoothly": true
       }
     }
   ]

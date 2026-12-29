@@ -22,23 +22,30 @@ type Without<Held, Left> = Held extends Left ? never : Held;
 
 type TypeOf<Held> = null extends Held ? { readonly orNone: TypeOfOne<Without<Held, null>> } : TypeOfOne<Held>;
 
-type TypeOfOne<Held> = [Held] extends [number]
-  ? "number" | "whole_number"
-  : [Held] extends [boolean]
-    ? "yes_or_no"
-    : [Held] extends [string]
-      ? string extends Held
-        ? "text"
-        : TypeOfWords<Held>
-      : [Held] extends [readonly (infer Each)[]]
-        ? { readonly list: TypeOf<Each> }
-        : [Held] extends [AnyRecord]
-          ? { readonly records: readonly Held["kind"][] }
-          : never;
+interface AllOf<Held> {
+  readonly held: Held;
+}
 
-type TypeOfWords<Word extends string> = [Word] extends [Named<string, string>]
+type TypeOfOne<Held> =
+  AllOf<Held> extends AllOf<number>
+    ? "number" | "whole_number"
+    : AllOf<Held> extends AllOf<boolean>
+      ? "yes_or_no"
+      : AllOf<Held> extends AllOf<string>
+        ? TypeOfText<Held>
+        : AllOf<Held> extends AllOf<readonly unknown[]>
+          ? { readonly list: TypeOf<EachOf<Held>> }
+          : { readonly records: readonly KindOf<Held>[] };
+
+type TypeOfText<Held> = string extends Held
   ? "text"
-  : { readonly words: readonly Word[] };
+  : AllOf<Held> extends AllOf<Named<string, string>>
+    ? "text"
+    : { readonly words: readonly Held[] };
+
+type EachOf<Held> = Held extends readonly (infer Each)[] ? Each : never;
+
+type KindOf<Held> = Held extends AnyRecord ? Held["kind"] : never;
 
 type Inside<Held> = Held extends readonly (infer Each)[]
   ? Inside<Each>

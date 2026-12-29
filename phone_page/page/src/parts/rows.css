@@ -7,7 +7,7 @@
 .cards-apart {
   position: relative;
   z-index: var(--layer-under);
-  height: var(--card-gap);
+  height: var(--between-cards);
   margin: var(--panel-in-end) calc(-1 * var(--panel-in-side));
   background: var(--page);
 }
@@ -47,7 +47,7 @@
   white-space: nowrap;
 }
 .row-head.danger {
-  color: var(--danger);
+  color: var(--danger-text);
 }
 .row-head > .icon {
   flex-shrink: 0;
