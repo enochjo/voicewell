@@ -1,7 +1,7 @@
 from dataclasses import dataclass
 from typing import Literal, NewType
 
-from voicewell.shared.wire import read_any_version
+from voicewell.shared.wire import Unread, read_any_version
 
 VoiceId = NewType("VoiceId", str)
 
@@ -58,12 +58,12 @@ def voice_saved(voice: str, version: int) -> KeptVoice:
     return KeptVoice(read_any_version(voice, EnrolledVoice), version)
 
 
-def standing_told(text: str) -> VoiceStanding:
-    return read_any_version(text, VoiceStanding)
+def standing_told(said: str | Unread) -> VoiceStanding:
+    return read_any_version(said, VoiceStanding)
 
 
-def voices_told(text: str) -> tuple[KeptVoice, ...]:
-    return read_any_version(text, VoicesKept).voices
+def voices_told(said: str | Unread) -> tuple[KeptVoice, ...]:
+    return read_any_version(said, VoicesKept).voices
 
 
 def what_stands(kept: KeptVoice | None, change: VoiceChange, *, was_forgotten: bool) -> KeptVoice | VoiceForgotten:

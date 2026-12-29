@@ -108,7 +108,11 @@ def _breaches() -> list[str]:
         }
         for function in _of_text(tree):
             place = f"{path}:{function.lineno}: {function.name}"
-            functions[place] = vars(importlib.import_module(module_of(path)))[function.name]
+            try:
+                functions[place] = vars(importlib.import_module(module_of(path)))[function.name]
+            except ImportError as failed:
+                says = "If two modules import one another, move what both need to a third"
+                return [f"{path}:1: answers: Python can't load this, so nothing it does was tried: {failed}. {says}"]
             asks[place] = _asked_by(function.name, named)
     sys.addaudithook(_refuse_the_machine)
     return list(alike(functions, asks=asks))

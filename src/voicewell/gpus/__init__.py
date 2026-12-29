@@ -19,6 +19,7 @@ from voicewell.gpus.runpod import (
 from voicewell.shared.clock import Clock
 from voicewell.shared.settings import as_environment
 from voicewell.shared.shipped import shipped_beside
+from voicewell.shared.tasks import WentWrong
 
 __all__ = [
     "ENDS_ITSELF_AFTER",
@@ -48,6 +49,7 @@ LEFT_OUT_FOR = timedelta(minutes=2)
 
 _PRICE_LIMIT = Decimal("1.00")
 _MEMORY_GB = 16
+_NOT_RENTED = "No GPU could be rented right now."
 _ASKED_AGAIN_AFTER = timedelta(seconds=30)
 _LOOKED_FOR_EVERY = timedelta(seconds=10)
 
@@ -68,12 +70,12 @@ class CodeSettings:
 
 
 @dataclass(frozen=True)
-class NoGpu:
+class NoGpu(WentWrong):
     why: str | None
 
 
 @dataclass(frozen=True)
-class _Unanswered:
+class _Unanswered(WentWrong):
     refused: bool
 
 
@@ -88,7 +90,7 @@ class Gpus:
             if_not=f"RunPod didn't say which Cards it offers, so no GPU was rented for {job.name}",
         )
         if isinstance(cards, _Unanswered):
-            return NoGpu("No GPU could be rented right now.")
+            return NoGpu(_NOT_RENTED)
         allowed = [
             card
             for card in cards
@@ -108,7 +110,7 @@ class Gpus:
         now = self._clock.now()
         settings = CodeSettings(
             job.code_address,
-            "\n".join(f"{name}: {value}" for name, value in job.code_headers.items()),
+            code_headers="\n".join(f"{name}: {value}" for name, value in job.code_headers.items()),
         )
         asked = self._runpod.rent(
             job.name,
@@ -121,11 +123,18 @@ class Gpus:
             case NoneFree() as none:
                 return none
             case _Unanswered(refused=True):
-                return NoGpu("No GPU could be rented right now.")
+                return NoGpu(_NOT_RENTED)
             case _Unanswered():
                 return await self.found(job.name)
             case str() as gpu:
-                return RentedGpu(gpu, job.name, GpuState.WAITING, card.name, card.dollars_per_hour, now)
+                return RentedGpu(
+                    gpu,
+                    name=job.name,
+                    state=GpuState.WAITING,
+                    card=card.name,
+                    dollars_per_hour=card.dollars_per_hour,
+                    rented_at=now,
+                )
 
     async def found(self, name: str) -> RentedGpu | NoGpu:
         until = self._clock.now() + LEFT_OUT_FOR

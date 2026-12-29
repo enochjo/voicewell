@@ -1,7 +1,7 @@
 id: models.unpinned
 language: Python
 severity: error
-message: A model's owner can change it at any time. Pin it with revision=, or say local_files_only=True for one already here
+message: A model's owner can change it at any time. Pin it with revision= a constant named _REVISION, or say local_files_only=True for one already here
 rule:
   kind: call
   all:
@@ -11,7 +11,15 @@ rule:
     - not:
         has:
           field: arguments
-          has: { kind: keyword_argument, has: { field: name, regex: ^(revision|local_files_only)$ } }
+          has:
+            kind: keyword_argument
+            any:
+              - has: { field: name, regex: ^local_files_only$ }
+              - all:
+                  [
+                    { has: { field: name, regex: ^revision$ } },
+                    { has: { field: value, regex: "^(\\w*REVISION|revision)$" } },
+                  ]
 ---
 id: models.not-a-commit
 language: Python

@@ -1,5 +1,6 @@
 import logging
 from collections.abc import Callable
+from datetime import timedelta
 
 import httpx2
 
@@ -15,21 +16,20 @@ from voicewell.shared.desk_link import (
     SessionOrder,
     VoiceAnswer,
     VoiceId,
-    secret_header,
 )
 from voicewell.shared.desk_link.voices import KeptVoice, standing_told, voices_told
 from voicewell.shared.tasks import Failed
-from voicewell.shared.web import Site, Text
-from voicewell.shared.wire import kind_of, read_any_version, written
+from voicewell.shared.web import Site, Text, key_header
+from voicewell.shared.wire import Unread, kind_of, read_any_version, written
 
 log = logging.getLogger(__name__)
 
-_ANSWER_SECONDS = 10
+_ANSWERS_WITHIN = timedelta(seconds=10)
 
 
 class FrontDeskOverTheWeb:
     def __init__(self, order: SessionOrder, made: Callable[[], httpx2.AsyncBaseTransport]) -> None:
-        self._front_desk = Site(order.front_desk_address, made, secret_header(order.session_secret), _ANSWER_SECONDS)
+        self._front_desk = Site(order.front_desk_address, made, key_header(order.session_secret), _ANSWERS_WITHIN)
         self._versions: dict[VoiceId, int] = {}
         self._unanswered: dict[VoiceId, list[EnrolledVoice]] = {}
 
@@ -64,7 +64,7 @@ class FrontDeskOverTheWeb:
         self._versions[kept.voice.id] = kept.version
         return kept.voice
 
-    async def _asked[Answer](self, said: FromSession, read: Callable[[str], Answer]) -> Answer | Failed:
+    async def _asked[Answer](self, said: FromSession, read: Callable[[Unread], Answer]) -> Answer | Failed:
         try:
             return read(await self._front_desk.post(SESSION_PATH, Text(written(said))))
         except (httpx2.HTTPError, ValueError) as wrong:

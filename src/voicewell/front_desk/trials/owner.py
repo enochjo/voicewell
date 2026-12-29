@@ -3,10 +3,11 @@ from dataclasses import dataclass
 
 from voicewell.front_desk.trials.hosts import Hosts
 from voicewell.front_desk.trials.on_a_gpu import MadeUpSessions
+from voicewell.shared.tasks import WentWrong
 
 
 @dataclass(frozen=True)
-class _Refused:
+class _Refused(WentWrong):
     why: str
 
 

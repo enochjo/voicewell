@@ -50,9 +50,20 @@ def _past_a_front_door(graph: grimp.ImportGraph, interfaces: AbstractSet[str]) -
 def _past_a_front_door_from_outside(outside: Mapping[PurePath, str], *, inner: AbstractSet[str]) -> Iterator[str]:
     for path, body in outside.items():
         for node in ast.walk(ast.parse(body)):
-            if isinstance(node, ast.ImportFrom) and node.module is not None and node.module in inner:
-                folder = node.module.rpartition(".")[0]
-                yield f"{path}:{node.lineno}: seams: This reaches past {folder} to {node.module}. Have {folder} offer it"
+            for module in sorted(inner & set(_imported_by(node))):
+                folder = module.rpartition(".")[0]
+                line = getattr(node, "lineno", 1)
+                yield f"{path}:{line}: seams: This reaches past {folder} to {module}. Have {folder} offer it"
+
+
+def _imported_by(node: ast.AST) -> list[str]:
+    match node:
+        case ast.ImportFrom(module=str(module), names=names):
+            return [module, *(f"{module}.{each.name}" for each in names)]
+        case ast.Import(names=names):
+            return [each.name for each in names]
+        case _:
+            return []
 
 
 def _tested_elsewhere(graph: grimp.ImportGraph, interfaces: AbstractSet[str]) -> Iterator[str]:

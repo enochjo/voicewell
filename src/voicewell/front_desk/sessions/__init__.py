@@ -243,7 +243,9 @@ class Sessions:
         session = log.session
         cost = cost_known(self._kept.stage_of(session.number))
         assert cost is not None, "only a GPU rented logs"
-        return FailedStart(session.number, session.group.name, cost.card, session.started_at, log.logged)
+        return FailedStart(
+            session.number, session.group.name, card=cost.card, started_at=session.started_at, logged=log.logged
+        )
 
     @property
     def cap(self) -> int:

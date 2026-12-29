@@ -1,20 +1,22 @@
 import logging
 from collections.abc import Callable
 from dataclasses import dataclass
+from datetime import timedelta
 
 import httpx2
 
 from voicewell.shared.anthropic import HaikuFailed, ToFillIn
 from voicewell.shared.clock import Clock
 from voicewell.shared.desk_link import HAIKU, HaikuUse
+from voicewell.shared.tasks import WentWrong
 from voicewell.shared.web import Json, Site
-from voicewell.shared.wire import json_schema, read_answer
+from voicewell.shared.wire import Unread, json_schema, read_answer
 
 log = logging.getLogger(__name__)
 
 _API = "https://api.anthropic.com/v1"
 _API_VERSION = "2023-06-01"
-_WAIT_SECONDS = 300
+_ANSWERS_WITHIN = timedelta(minutes=5)
 _ASK_AGAIN = frozenset({429, 500, 502, 503, 504, 529})
 _TRIES = 4
 _FIRST_WAIT_SECONDS = 2.0
@@ -40,16 +42,16 @@ class _Answer:
 
 
 @dataclass(frozen=True)
-class _NoAnswer:
+class _NoAnswer(WentWrong):
     why: str
     ask_again_in_seconds: float | None
 
 
 class AnthropicAdapter:
     def __init__(self, api_key: str, clock: Clock, *, made: Callable[[], httpx2.AsyncBaseTransport]) -> None:
-        self._anthropic = Site(_API, made, {"x-api-key": api_key, "anthropic-version": _API_VERSION}, _WAIT_SECONDS)
+        self._anthropic = Site(_API, made, {"x-api-key": api_key, "anthropic-version": _API_VERSION}, _ANSWERS_WITHIN)
         self._clock = clock
-        self.used = HaikuUse(HAIKU, 0, 0)
+        self.used = HaikuUse(HAIKU, 0, output_tokens=0)
 
     async def fill_in[Form](self, asked: ToFillIn[Form]) -> Form:
         request = Json(
@@ -69,10 +71,10 @@ class AnthropicAdapter:
         texts = [block.text for block in answer.content if block.type == "text" and block.text is not None]
         return read_answer("".join(texts), asked.form)
 
-    async def _insisted(self, request: Json) -> str:
+    async def _insisted(self, request: Json) -> Unread:
         for tried in range(1, _TRIES + 1):
             answer = await self._asked(request, tried)
-            if isinstance(answer, str):
+            if isinstance(answer, Unread):
                 return answer
             log.warning("Haiku gave no answer on try %d: %s", tried, answer.why)
             if answer.ask_again_in_seconds is None:
@@ -80,7 +82,7 @@ class AnthropicAdapter:
             await self._clock.sleep(answer.ask_again_in_seconds)
         raise AssertionError("the last try never asks again")
 
-    async def _asked(self, request: Json, tried: int) -> str | _NoAnswer:
+    async def _asked(self, request: Json, tried: int) -> Unread | _NoAnswer:
         try:
             return await self._anthropic.post("/messages", request)
         except httpx2.HTTPError as failed:

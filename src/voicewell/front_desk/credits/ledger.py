@@ -100,7 +100,7 @@ class Ledger:
             "WHERE account = ?",
             account,
         )
-        return Held(sums.in_all, sums.from_gifts)
+        return Held(sums.in_all, gift_cents=sums.from_gifts)
 
     def give(self, account: AccountId, cents: int, note: str) -> None:
         self._add(account, _Gift(cents, note))
@@ -122,7 +122,7 @@ class Ledger:
                 paid_in_bought = so_far.gift_cents - so_far.cents
                 from_gifts = min(0, due + paid_in_bought)
             if due != 0:
-                self._add(account, _SpentOn(session, due, from_gifts))
+                self._add(account, _SpentOn(session, due, gift_cents=from_gifts))
 
     def add_purchase(self, payment: Payment, cut_cents: int) -> None:
         with self._database.changing() as tables:
@@ -151,7 +151,12 @@ class Ledger:
         with self._database.changing() as tables:
             for due in self._refunds_due(account):
                 self._add(account, _Refunded(due.cents, due.payment))
-                refund = Refund(f"refund-{due.payment}-{due.before}", due.payment, due.cents, self._clock.now())
+                refund = Refund(
+                    f"refund-{due.payment}-{due.before}",
+                    payment=due.payment,
+                    cents=due.cents,
+                    taken_at=self._clock.now(),
+                )
                 tables.execute(
                     "INSERT INTO refunds_taken VALUES (?, ?, ?, ?, ?)",
                     (refund.key, account, refund.payment, refund.cents, refund.taken_at.isoformat()),
@@ -185,7 +190,7 @@ class Ledger:
         for purchase in purchases:
             cents = min(left, purchase.bought - purchase.refunded)
             if cents > 0:
-                due.append(_RefundDue(purchase.id, cents, purchase.refunded))
+                due.append(_RefundDue(purchase.id, cents, before=purchase.refunded))
                 left -= cents
         return due
 
@@ -196,7 +201,7 @@ class Ledger:
             "WHERE session = ?",
             session,
         )
-        return Held(sums.in_all, sums.from_gifts)
+        return Held(sums.in_all, gift_cents=sums.from_gifts)
 
     def _add(self, account: AccountId, line: _Line) -> None:
         row = {"session": None, "payment": None, "note": None, **_as_row(line)}

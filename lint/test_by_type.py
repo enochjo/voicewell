@@ -21,6 +21,7 @@ def _read(name: str) -> dict[str, str]:
 
 
 _RIGHT, _REFUSED, _REFUSED_IN_ITS_OWN_FILE = _read("right"), _read("refused"), _read("refused_in_its_own_file")
+_ALIKE_ON_PURPOSE = {"copies"}
 _CONVERSATION = "src/voicewell/session/conversation.py"
 
 
@@ -74,14 +75,16 @@ def test_a_program_that_keeps_every_rule_is_let_be() -> None:
 
 @pytest.mark.parametrize("title", _REFUSED)
 def test_a_breach_is_refused_where_it_stands(refused: Sequence[Breach], title: str) -> None:
-    assert {breach.rule for breach in refused if str(breach.path) == _path(title)} == _rules(title)
+    said = {breach.rule for breach in refused if str(breach.path) == _path(title)}
+    assert said - _ALIKE_ON_PURPOSE == _rules(title) - _ALIKE_ON_PURPOSE
+    assert said >= _rules(title)
 
 
 @pytest.mark.parametrize("title", _REFUSED_IN_ITS_OWN_FILE)
 def test_a_breach_in_the_module_that_may_do_the_rest_is_refused(title: str) -> None:
     _, _, path = title.split(": ")
     said = _said({**_RIGHT, path: f"{_RIGHT[path]}\n{_REFUSED_IN_ITS_OWN_FILE[title]}"})
-    assert {breach.rule for breach in said if str(breach.path) == path} == _rules(title)
+    assert {breach.rule for breach in said if str(breach.path) == path} - _ALIKE_ON_PURPOSE == _rules(title)
 
 
 _KEPT = "src/voicewell/shop/kept.py"
@@ -148,7 +151,7 @@ def test_a_check_of_syntax_may_pass_over_the_kinds_it_isnt_about() -> None:
 
 
 def test_an_exception_nothing_needs_is_refused() -> None:
-    assert any("no longer needs its exception" in said for said in unless_accepted([]))
+    assert any("any more. Take it out" in said for said in unless_accepted([]))
 
 
 @pytest.mark.parametrize(
@@ -158,10 +161,12 @@ def test_an_exception_nothing_needs_is_refused() -> None:
         ("isinstance(found, str)", True),
         ("len(rung) >= 0", False),
         ("len(rung) >= len([])", False),
-        ("len(rung) > 0", True),
+        ("len(rung) > 0", False),
+        ("len(rung) == 2", True),
+        ("found in {'rings', 'rang'}", False),
         ("count == count", False),
         ("count is not None", False),
-        ("found is not None", True),
+        ("found is not None", False),
         ("found or True", False),
         ("found", False),
         ("not found", False),
@@ -175,7 +180,7 @@ def test_an_exception_nothing_needs_is_refused() -> None:
         ("found == told_before", False),
     ],
 )
-def test_a_claim_that_cant_fail_or_asks_the_code_is_refused(claims: str, *, can_fail: bool) -> None:
+def test_a_claim_that_cant_fail_or_says_little_is_refused(claims: str, *, can_fail: bool) -> None:
     path = "src/voicewell/test_near.py"
     body = (
         "from voicewell.shop.fake import FakeBell\nfrom voicewell.shop.near import ringing\n"
@@ -184,4 +189,4 @@ def test_a_claim_that_cant_fail_or_asks_the_code_is_refused(claims: str, *, can_
         f"    bell.broken = True\n    told_before = ringing()\n    assert {claims}\n"
     )
     said = _said({**_RIGHT, path: body})
-    assert [breach.rule for breach in said if str(breach.path) == path] == ["claims"] * (not can_fail)
+    assert {breach.rule for breach in said if str(breach.path) == path} == ({"claims"} if not can_fail else set())

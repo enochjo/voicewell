@@ -37,6 +37,7 @@ from voicewell.shared.desk_link import EnrolledVoice, KeepVoice, SessionOrder, V
 from voicewell.shared.desk_link.adapter import FrontDeskOverTheWeb
 from voicewell.shared.serving import listens, port_of, serving
 from voicewell.shared.settings import log_to_output, read_settings
+from voicewell.shared.tasks import WentWrong
 from voicewell.shared.wire import read_answer
 
 _SPEAKS_AFTER_SECONDS = 1.0
@@ -67,6 +68,12 @@ class Thing:
     right: float
     bottom: float
     lines: tuple[float, ...]
+
+
+@dataclass(frozen=True)
+class Saying:
+    speaker: str
+    words: str
 
 
 @dataclass(frozen=True)
@@ -126,8 +133,8 @@ class _Script:
 
     def says(self, speaker: str, *, words: str) -> float:
         now = (self._clock.now() - self._began).total_seconds()
-        at = max(now, self.said[-1].end if self.said else 0) + _SPEAKS_AFTER_SECONDS
-        self.said.append(Said(speaker, at, words, _LOUDNESS))
+        at = max([now, *(before.end for before in self.said[-1:])]) + _SPEAKS_AFTER_SECONDS
+        self.said.append(Said(speaker, at, words=words, heard_by=_LOUDNESS))
         return self.said[-1].end - now
 
 
@@ -139,7 +146,7 @@ class _Room:
 
 
 class ServedVoicewell(FakedVoicewell):
-    def __init__(self, clock: Clock, disk: Path, address: str, *, conversation: Sequence[tuple[str, str]]) -> None:
+    def __init__(self, clock: Clock, disk: Path, address: str, *, conversation: Sequence[Saying]) -> None:
         super().__init__(clock, disk, self._session)
         self.address = address
         self._clock = clock
@@ -204,11 +211,11 @@ class ServedVoicewell(FakedVoicewell):
         return await self._front_desk_answers(phone, request)
 
     async def _signed_in_as(self, phone: _Phone) -> str:
-        person = GoogleAccount(f"google-{phone.name}", phone.name, email_of(phone.name))
+        person = GoogleAccount(f"google-{phone.name}", name=phone.name, email=email_of(phone.name))
         token = self.google.signed(person)
         accounts = assembled(self.outside).accounts
         if person.email not in {account.email for account in accounts.every()}:
-            await accounts.sign_in(token)
+            assert not isinstance(await accounts.sign_in(token), WentWrong), "the fake Google signed it"
             self.owner_runs("gift", person.email, str(GIFT), "to", "try", "Voicewell", "with")
         return token
 
@@ -227,13 +234,13 @@ class ServedVoicewell(FakedVoicewell):
         assert self._room is not None, "there is no session to speak in"
         self._room.script.says(speaker, words=words)
 
-    async def says_at_once(self, conversation: Sequence[tuple[str, str]], heard_by: Phone) -> None:
+    async def says_at_once(self, conversation: Sequence[Saying], heard_by: Phone) -> None:
         assert self._room is not None, "there is no session to speak in"
-        lasts = max(self._room.script.says(speaker, words=words) for speaker, words in conversation)
+        lasts = max(self._room.script.says(each.speaker, words=each.words) for each in conversation)
         self._room.clock.skips(lasts + _SPEAKS_AFTER_SECONDS)
         async with heard_by.records(rate=RATE, at=0.0) as hears:
             await hears(array("h", [_STEADY_SOUND]) * round((lasts + _SPEAKS_AFTER_SECONDS) * RATE))
-        await heard_by.reads(conversation[-1][1])
+        await heard_by.reads(conversation[-1].words)
 
     def remembers(self, group: Group, people: Sequence[str]) -> None:
         groups = assembled(self.outside).groups
@@ -293,8 +300,8 @@ class ServedVoicewell(FakedVoicewell):
                 self._room = None
 
     async def _talk(self, room: _Room) -> None:
-        for speaker, words in itertools.cycle(self._conversation):
-            await self._clock.sleep(room.script.says(speaker, words=words))
+        for saying in itertools.cycle(self._conversation):
+            await self._clock.sleep(room.script.says(saying.speaker, words=saying.words))
 
 
 @functools.cache
@@ -303,7 +310,7 @@ def _build_phone_page() -> None:
 
 
 @asynccontextmanager
-async def served(port: int, conversation: Sequence[tuple[str, str]]) -> AsyncGenerator[ServedVoicewell, None]:
+async def served(port: int, conversation: Sequence[Saying]) -> AsyncGenerator[ServedVoicewell, None]:
     _build_phone_page()
     log_to_output(logging.WARNING)
     listening = listens(port)

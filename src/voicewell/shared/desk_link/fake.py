@@ -43,6 +43,10 @@ class FakeFrontDesk(httpx2.AsyncBaseTransport):
     def voices_kept(self) -> tuple[EnrolledVoice, ...]:
         return tuple(kept.voice for kept in self.voices(""))
 
+    @property
+    def knows_it_ended(self) -> bool:
+        return self.heard[-1].ended_ago is not None
+
     def reached_by_a_session(self) -> FrontDesk:
         return FrontDeskOverTheWeb(_ANY_ORDER, lambda: self)
 

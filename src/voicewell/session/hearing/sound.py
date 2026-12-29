@@ -64,8 +64,8 @@ class _Converter:
     CONTEXT = 64
 
     def __init__(self, rate: int) -> None:
-        common = math.gcd(rate, RATE)
-        self._block_in, self._block_out = rate // common, RATE // common
+        divides_both = math.gcd(rate, RATE)
+        self._block_in, self._block_out = rate // divides_both, RATE // divides_both
         self._context = self._block_in * math.ceil(self.CONTEXT / self._block_in)
         self._pending = torch.zeros(self._context)
         self._resample = torchaudio.transforms.Resample(rate, RATE, dtype=torch.float32)

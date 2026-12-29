@@ -17,7 +17,7 @@ What a machine can check is held by `scripts/lint`, which says how to mend what 
 *Breach:* a branch for a situation nobody has met; a value checked again after the module that owns it checked it.
 
 **5. Define errors out of existence.** The fewer failures an interface has, the less every caller must handle. In order of preference: make the ask succeed when its goal already holds; recover inside the module; catch at one place, at the top of the request or task; raise, only when the caller can act on it.
-*Breach:* a failure whose callers only log it or pass it on; an answer that looks right when something failed.
+*Breach:* a failure whose callers only log it or pass it on.
 
 **6. Give what goes together one name.** Ask which combinations of a record's fields can't happen, and shape it so that they can't be written.
 *Breach:* two optional fields of which one is always set, or never both.

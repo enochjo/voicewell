@@ -1,5 +1,5 @@
 from collections.abc import Awaitable
-from datetime import UTC, datetime
+from datetime import datetime
 from decimal import Decimal
 
 import httpx2
@@ -14,8 +14,6 @@ from voicewell.shared.money import Money
 from voicewell.shared.tasks import Failed
 from voicewell.shared.wire import read_any_version, written
 
-_LONG_BEFORE = datetime.min.replace(tzinfo=UTC)
-
 
 class Host:
     def __init__(self, person: GoogleAccount) -> None:
@@ -23,7 +21,7 @@ class Host:
         self._sign_in: SignInMark | None = None
         self.given = 0
         self.payments: list[str] = []
-        self.money_came_at = _LONG_BEFORE
+        self.money_came_at: datetime | None = None
 
     @property
     def is_signed_in(self) -> bool:

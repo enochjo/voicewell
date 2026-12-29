@@ -19,9 +19,10 @@ from lint.folders import misfiled
 from lint.glossary import GLOSSARY, misnamed
 from lint.import_graph import misplaced
 from lint.one_place import kept_twice
-from lint.ports import stood_in_for_twice
 from lint.python_shapes import misshapes
 from lint.rules import comments_below_the_top, is_test, refusals, stands_in
+from lint.settings import settings_loosened
+from lint.shell import shell_past_its_job
 from lint.sizes import too_large
 from lint.waiting import asks_over_and_over
 
@@ -38,6 +39,7 @@ def _breaches() -> Iterator[str]:
     written = {path: body.decode() for path, body in held.items() if b"\0" not in body}
     for path, body in written.items():
         yield from refusals(path, body)
+    yield from settings_loosened()
     yield from addresses_kept_twice(written)
     yield from misnamed(written, glossary=written[GLOSSARY])
     for path in filter(is_generated, every):
@@ -45,7 +47,7 @@ def _breaches() -> Iterator[str]:
     yield from on_the_page(page)
     yield from given_to_nobody(every, site=page)
     yield from libraries_nobody_loads(written)
-    yield from lines_kept_twice(_read(shell))
+    yield from (*lines_kept_twice(_read(shell)), *shell_past_its_job(_read(shell)))
     yield from misshapes(python, others=_read([*shell, *others]), tests=[path for path in python if is_test(path)])
     yield from _in_python(python)
     yield from misdirections(_read(guides), every)
@@ -60,9 +62,6 @@ def _in_python(python: Mapping[PurePath, str]) -> Iterator[str]:
     yield from asks_over_and_over(python)
     yield from too_large(python)
     yield from misplaced(python)
-    yield from stood_in_for_twice(
-        {path: body for path, body in python.items() if not is_test(path) or path.name == "fake.py"}
-    )
 
 
 def _tests(written: Mapping[PurePath, str]) -> dict[PurePath, str]:

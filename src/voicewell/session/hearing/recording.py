@@ -12,7 +12,13 @@ from voicewell.session.hearing.talk import OVER_WITHIN_SECONDS, TurnsInARecordin
 from voicewell.session.hearing.talk_life import Talk
 from voicewell.session.listener import DiarizerStep, Piece, RecordingId, Streaming, Stretch
 
-type TurnKey = tuple[RecordingId, int, int]
+
+@dataclass(frozen=True)
+class TurnKey:
+    recording: RecordingId
+    speaker: int
+    first: int
+
 
 PHONES_APART_SECONDS = 0.6
 _AROUND_A_TURN_SECONDS = 0.2
@@ -21,23 +27,29 @@ _KEPT_SECONDS = OVER_WITHIN_SECONDS + _KEEPS_UP_WITHIN_SECONDS + PHONES_APART_SE
 
 
 @dataclass(frozen=True)
+class _Alone:
+    since: float
+    to: float
+
+
+@dataclass(frozen=True)
 class Speech:
     recording: "Recording"
     talk: Talk
     since: float
     to: float
-    alone: tuple[tuple[float, float], ...]
+    alone: tuple[_Alone, ...]
 
     @property
     def turn(self) -> TurnKey:
-        return self.recording.id, self.talk.speaker, self.talk.first
+        return TurnKey(self.recording.id, self.talk.speaker, first=self.talk.first)
 
     @property
     def seconds(self) -> float:
         return self.to - self.since
 
     def later_by(self, seconds: float) -> Self:
-        alone = tuple((since + seconds, to + seconds) for since, to in self.alone)
+        alone = tuple(_Alone(part.since + seconds, to=part.to + seconds) for part in self.alone)
         return replace(self, since=self.since + seconds, to=self.to + seconds, alone=alone)
 
 
@@ -95,7 +107,7 @@ class Recording:
 
     def stretch(self, said: Speech) -> Stretch:
         whole = self._around(said)
-        alone = tuple(whole.within(since, to=to) for since, to in said.alone)
+        alone = tuple(whole.within(part.since, to=part.to) for part in said.alone)
         return Stretch(self.id, whole, alone)
 
     def also_heard(self, said: Speech) -> Stretch | None:
@@ -120,8 +132,8 @@ class Recording:
         return self._sound.time(self._sound.end)
 
     def _speech(self, talk: Talk) -> Speech:
-        alone = tuple((self._time(part.first), self._time(part.last)) for part in self._turns.alone(talk))
-        return Speech(self, talk, self._time(talk.first), self._time(talk.last), alone)
+        alone = tuple(_Alone(self._time(part.first), to=self._time(part.last)) for part in self._turns.alone(talk))
+        return Speech(self, talk, self._time(talk.first), to=self._time(talk.last), alone=alone)
 
     def _time(self, frame: int) -> float:
         return self._sound.time(frame * self._streaming.frame_samples)

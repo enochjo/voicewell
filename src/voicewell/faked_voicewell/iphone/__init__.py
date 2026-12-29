@@ -144,9 +144,9 @@ async def _started(finger: _Finger, udid: str, *, asks_at: str, folder: Path) ->
     await _went(finger, _STARTS_WITHIN_SECONDS, folder / _LOG)
 
 
-async def _went(finger: _Finger, within: float, log: Path) -> _Went:
+async def _went(finger: _Finger, within_seconds: float, log: Path) -> _Went:
     try:
-        return await asyncio.wait_for(finger.went.get(), within)
+        return await asyncio.wait_for(finger.went.get(), within_seconds)
     except TimeoutError as never:
         said = await asyncio.to_thread(log.read_text)
         raise NoPhone(f"The Finger on the simulated iPhone doesn't answer. It said:\n{said[-6000:]}") from never

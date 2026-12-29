@@ -41,5 +41,7 @@ def _setting_up_before(saved: SettingUp) -> Booting | Loading | NearlyReady:
 def _leaving_before(saved: Leaving) -> AskedToEnd | ToldToEnd:
     asked_at, told_at = saved.asked_at, saved.told_at
     return (
-        AskedToEnd(saved.cost, saved.seen_at, asked_at) if told_at is None else ToldToEnd(saved.cost, asked_at, told_at)
+        AskedToEnd(saved.cost, saved.seen_at, asked_at=asked_at)
+        if told_at is None
+        else ToldToEnd(saved.cost, asked_at, told_at=told_at)
     )

@@ -1,6 +1,8 @@
 from dataclasses import dataclass
 from typing import Protocol
 
+from voicewell.shared.tasks import WentWrong
+
 __all__ = ["GoogleAccount", "GoogleSignIn", "NotFromGoogle"]
 
 
@@ -12,7 +14,7 @@ class GoogleAccount:
 
 
 @dataclass(frozen=True)
-class NotFromGoogle:
+class NotFromGoogle(WentWrong):
     pass
 
 

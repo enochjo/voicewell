@@ -7,7 +7,7 @@ from mypy.types import CallableType, Instance, NoneType, Type, get_proper_type
 
 from lint.breach import Breach
 from lint.machines import machines_in
-from lint.outside import stays_inside
+from lint.outside import works_something_out
 from lint.reached import imported_into, whole_name
 from lint.typed import Function, TypedFile, everything_in, functions_by_name
 from lint.unions import Classes, fields_of, is_a_record
@@ -209,7 +209,7 @@ def _is_led_outside(deciders: Sequence[TypedFile], name: str, *, said: str) -> I
 def _reached(file: TypedFile, node: ast.AST, imported: Mapping[str, tuple[str, int]]) -> Iterator[tuple[str, int]]:
     if isinstance(node, ast.Name | ast.Attribute):
         whole = whole_name(file, node, imported)
-        if whole is not None and (not stays_inside(whole) or whole.startswith(_WAITS)):
+        if whole is not None and (not works_something_out(whole) or whole.startswith(_WAITS)):
             yield whole, node.lineno
 
 

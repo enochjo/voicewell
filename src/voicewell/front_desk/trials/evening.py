@@ -19,7 +19,7 @@ from voicewell.front_desk.trials.story import Story
 from voicewell.front_desk.website import asks
 from voicewell.gpus import Card
 from voicewell.shared.clock.fake import SteppedClock
-from voicewell.shared.tasks import Failed, tried
+from voicewell.shared.tasks import Failed, each_answer, tried
 from voicewell.shared.wire import read_any_version
 
 log = logging.getLogger(__name__)
@@ -71,7 +71,7 @@ class Evening(FakedVoicewell):
                 task.cancel()
 
     async def _until_all_is_over(self) -> None:
-        await asyncio.gather(*(self._hosts.spends_the_evening(host) for host in self._hosts.every))
+        await each_answer(*(self._hosts.spends_the_evening(host) for host in self._hosts.every))
         self.story.tell("everyone goes home, and nothing fails any more")
         self._luck.calm = True
         self.stripe.answers_again()

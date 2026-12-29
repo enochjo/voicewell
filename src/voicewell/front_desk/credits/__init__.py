@@ -3,7 +3,7 @@ from collections.abc import AsyncGenerator, Mapping
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from datetime import datetime, timedelta
-from decimal import ROUND_HALF_DOWN, ROUND_HALF_UP, Decimal
+from decimal import Decimal
 
 from voicewell.front_desk.credits.ledger import Ledger
 from voicewell.front_desk.credits.refund_life import Refund
@@ -11,7 +11,7 @@ from voicewell.front_desk.credits.stripe import Stripe
 from voicewell.front_desk.credits.tabs import Receipt, SessionCost, Tabs
 from voicewell.front_desk.database import AccountId, Database
 from voicewell.shared.clock import Clock
-from voicewell.shared.money import Money, dollars, whole_dollars
+from voicewell.shared.money import Money, dollars, whole_cents, whole_cents_half_down, whole_dollars
 from voicewell.shared.tasks import first_done, started, stopped, tried
 
 __all__ = ["BuyOffer", "Credits", "Receipt", "SessionCost", "Statement", "Tabs"]
@@ -105,7 +105,7 @@ class Credits:
             refundable=dollars(refundable) if refundable else None,
             refunded=dollars(refunded) if refunded else None,
             refunds_waiting=tuple(
-                RefundWaiting(refund.payment, dollars(refund.cents), refund.taken_at)
+                RefundWaiting(refund.payment, amount=dollars(refund.cents), asked_at=refund.taken_at)
                 for refund in self._ledger.refunds_taken_from(account)
             ),
             receipts=self._tabs.receipts(account),
@@ -165,10 +165,10 @@ class Credits:
 def _buy_offers() -> tuple[BuyOffer, ...]:
     offers = []
     for paid in _BUY_AMOUNTS:
-        fee = int((paid * _STANDARD_FEE_SHARE).quantize(Decimal(1), ROUND_HALF_UP)) + _STANDARD_FEE_CENTS
-        offers.append(BuyOffer(whole_dollars(paid), dollars(paid - fee - _cut(paid, fee_cents=fee))))
+        fee = whole_cents(paid * _STANDARD_FEE_SHARE) + _STANDARD_FEE_CENTS
+        offers.append(BuyOffer(whole_dollars(paid), gets=dollars(paid - fee - _cut(paid, fee_cents=fee))))
     return tuple(offers)
 
 
 def _cut(paid_cents: int, *, fee_cents: int) -> int:
-    return int((_CUT_SHARE * (paid_cents - fee_cents)).quantize(Decimal(1), ROUND_HALF_DOWN))
+    return whole_cents_half_down(_CUT_SHARE * (paid_cents - fee_cents))

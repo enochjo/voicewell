@@ -7,6 +7,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import IO
 
+from voicewell.shared.tasks import WentWrong
+
 __all__ = ["HeldByAnother", "Mine", "holding", "is_held", "tried", "waiting"]
 
 
@@ -16,7 +18,7 @@ class Mine:
 
 
 @dataclass(frozen=True)
-class HeldByAnother:
+class HeldByAnother(WentWrong):
     pass
 
 

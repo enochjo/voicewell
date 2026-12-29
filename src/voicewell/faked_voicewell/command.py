@@ -13,6 +13,7 @@ from voicewell.faked_voicewell.iphone import simulated_iphone
 from voicewell.faked_voicewell.moments import MOMENTS, Scrolled, pictured
 from voicewell.faked_voicewell.sessions import SESSIONS, played
 from voicewell.shared.settings import read_command
+from voicewell.shared.tasks import WentWrong
 
 _EVERY = "all"
 _IPHONE = "iphone"
@@ -78,10 +79,10 @@ async def _pictures(words: _Words) -> int:
     async with _phone(words) as phone:
         for moment in (*MOMENTS, *SESSIONS) if words.moment == _EVERY else (words.moment,):
             took = await _tried(phone, moment, words)
-            if isinstance(took, _WentWrong) and words.on == _IPHONE:
+            if isinstance(took, _NotTaken) and words.on == _IPHONE:
                 print(f"{moment}: a tap may have been lost on a slow Mac, so once more.", file=sys.stderr, flush=True)
                 took = await _tried(phone, moment, words)
-            if isinstance(took, _WentWrong):
+            if isinstance(took, _NotTaken):
                 print(f"{moment}: {took.why}", file=sys.stderr, flush=True)
                 failed = 1
             else:
@@ -90,15 +91,15 @@ async def _pictures(words: _Words) -> int:
 
 
 @dataclass(frozen=True)
-class _WentWrong:
+class _NotTaken(WentWrong):
     why: str
 
 
-async def _tried(phone: HeldPhone, moment: str, words: _Words) -> Sequence[Path | str] | _WentWrong:
+async def _tried(phone: HeldPhone, moment: str, words: _Words) -> Sequence[Path | str] | _NotTaken:
     try:
         return await _taken(phone, moment, words)
     except (NotOnTheScreen, DoesNotFillTheScreen) as wrong:
-        return _WentWrong(str(wrong))
+        return _NotTaken(str(wrong))
 
 
 @asynccontextmanager

@@ -348,6 +348,10 @@ def is_a_log(file: TypedFile, call: ast.Call) -> bool:
     )
 
 
+def is_a_log_line(file: TypedFile, step: ast.stmt) -> bool:
+    return isinstance(step, ast.Expr) and isinstance(step.value, ast.Call) and is_a_log(file, step.value)
+
+
 def is_a_constant(name: str) -> bool:
     return _CONSTANT.fullmatch(name) is not None
 

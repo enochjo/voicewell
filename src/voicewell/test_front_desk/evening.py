@@ -37,11 +37,11 @@ from voicewell.shared.desk_link import (
     SessionOrder,
     VoiceId,
     keep_calling_in,
-    secret_header,
 )
 from voicewell.shared.desk_link.adapter import FrontDeskOverTheWeb
 from voicewell.shared.names import MadeName
 from voicewell.shared.settings import read_settings
+from voicewell.shared.web import key_header
 from voicewell.shared.wire import Unreadable, read_exactly, written
 
 A5000 = Card("NVIDIA RTX A5000", Decimal("0.60"), 24, "NVIDIA")
@@ -78,7 +78,7 @@ class Voicewell(FakedVoicewell):
         return (await Line(self).asks("POST", path=STRIPE_PATH, body=called.body, headers=called.headers)).status_code
 
     async def fetches_the_code(self, secret: str) -> httpx2.Response:
-        return await Line(self).asks("GET", path=CODE_PATH, body=b"", headers=secret_header(secret))
+        return await Line(self).asks("GET", path=CODE_PATH, body=b"", headers=key_header(secret))
 
     async def signed_in(self, name: str) -> "Page":
         page = Page(self)
@@ -211,9 +211,9 @@ class OnItsGpu:
 class WaitedFor(ThreadPoolExecutor):
     @override
     def submit[**Given, Done](
-        self, fn: Callable[Given, Done], /, *args: Given.args, **kwargs: Given.kwargs
+        self, work: Callable[Given, Done], /, *args: Given.args, **kwargs: Given.kwargs
     ) -> Future[Done]:
-        done = super().submit(fn, *args, **kwargs)
+        done = super().submit(work, *args, **kwargs)
         wait((done,))
         return done
 

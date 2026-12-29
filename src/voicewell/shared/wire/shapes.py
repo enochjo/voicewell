@@ -67,16 +67,20 @@ def _number(value: object) -> float:
     return float(value)
 
 
+def _not_whole(value: object) -> ValueError:
+    return ValueError(f"{value!r} isn't a whole number")
+
+
 def _whole_number(value: object) -> int:
     number = _number(value)
     if not number.is_integer():
-        raise ValueError(f"{value!r} isn't a whole number")
+        raise _not_whole(value)
     return value if isinstance(value, int) else int(number)
 
 
 def _whole_number_in(text: str) -> int:
     if not text.isdecimal():
-        raise ValueError(f"{text!r} isn't a whole number")
+        raise _not_whole(text)
     return int(text)
 
 
@@ -103,13 +107,15 @@ _TEXT: Mapping[str, object] = {"type": "string"}
 _NUMBER: Mapping[str, object] = {"type": "number"}
 _WHOLE_NUMBER: Mapping[str, object] = {"type": "integer"}
 _PLAIN: Mapping[object, Plain] = {
-    str: Plain(_text, str, "text", "text", _TEXT),
-    float: Plain(_number, float, "a number", "number", _NUMBER),
-    int: Plain(_whole_number, _whole_number_in, "a whole number", "whole_number", _WHOLE_NUMBER),
-    bool: Plain(_yes_or_no, str, "yes or no", "yes_or_no", {"type": "boolean"}),
-    Decimal: Plain(_exact_number, str, "a number", "text", _TEXT),
-    datetime: Plain(_time, str, "a time", "text", _TEXT),
-    timedelta: Plain(lambda value: timedelta(seconds=_number(value)), float, "a number", "number", _NUMBER),
+    str: Plain(_text, str, "text", named="text", schema=_TEXT),
+    float: Plain(_number, float, "a number", named="number", schema=_NUMBER),
+    int: Plain(_whole_number, _whole_number_in, "a whole number", named="whole_number", schema=_WHOLE_NUMBER),
+    bool: Plain(_yes_or_no, str, "yes or no", named="yes_or_no", schema={"type": "boolean"}),
+    Decimal: Plain(_exact_number, str, "a number", named="text", schema=_TEXT),
+    datetime: Plain(_time, str, "a time", named="text", schema=_TEXT),
+    timedelta: Plain(
+        lambda value: timedelta(seconds=_number(value)), float, "a number", named="number", schema=_NUMBER
+    ),
 }
 
 
@@ -124,22 +130,26 @@ def held(hint: object) -> Holds:
     if isinstance(hint, type) and issubclass(hint, IntEnum):
         schema = {**_WHOLE_NUMBER, "enum": [one.value for one in hint]}
         return Plain(
-            lambda value: hint(_whole_number(value)), _whole_number_in, "a whole number", "whole_number", schema
+            lambda value: hint(_whole_number(value)),
+            _whole_number_in,
+            "a whole number",
+            named="whole_number",
+            schema=schema,
         )
     return _held_by_arguments(hint)
 
 
 def _held_by_arguments(hint: object) -> Holds:
-    origin, args = typing.get_origin(hint), typing.get_args(hint)
+    origin, parts = typing.get_origin(hint), typing.get_args(hint)
     if origin is typing.Literal:
-        return Words(args)
-    if origin is tuple and args[1:] == (...,):
-        return List(held(args[0]))
-    if origin is Mapping and args[0] is str:
-        return ByName(held(args[1]))
+        return Words(parts)
+    if origin is tuple and parts[1:] == (...,):
+        return List(held(parts[0]))
+    if origin is Mapping and parts[0] is str:
+        return ByName(held(parts[1]))
     if origin in (Union, types.UnionType):
-        one = _one_of([held(arg) for arg in args if arg is not types.NoneType])
-        return OrNone(one) if types.NoneType in args else one
+        one = _one_of([held(part) for part in parts if part is not types.NoneType])
+        return OrNone(one) if types.NoneType in parts else one
     raise TypeError(f"no record can hold a {hint}")
 
 
@@ -166,26 +176,32 @@ def may_be_none(holds: Holds) -> bool:
             return False
 
 
+@dataclass(frozen=True)
+class FieldRead:
+    holds: "Holds"
+    has_default: bool
+
+
 def records_in(hint: object) -> tuple[type, ...]:
     holds = held(hint)
     assert isinstance(holds, Records), f"{hint} is neither a record nor one of several"
     return holds.records
 
 
-def fields_of(record: type) -> Mapping[str, tuple[Holds, bool]]:
+def fields_of(record: type) -> Mapping[str, FieldRead]:
     return _fields_read_once(record)
 
 
 @functools.cache
-def _fields_read_once(record: type) -> Mapping[str, tuple[Holds, bool]]:
+def _fields_read_once(record: type) -> Mapping[str, FieldRead]:
     hints = typing.get_type_hints(record)
     return {
-        field.name: (held(hints[field.name]), field.default is not dataclasses.MISSING)
+        field.name: FieldRead(held(hints[field.name]), has_default=field.default is not dataclasses.MISSING)
         for field in dataclasses.fields(record)
     }
 
 
-def fields_beside_a_kind(record: type) -> Mapping[str, tuple[Holds, bool]]:
+def fields_beside_a_kind(record: type) -> Mapping[str, FieldRead]:
     fields = fields_of(record)
     assert "kind" not in fields, f"{record.__name__} has a field where its kind is written"
     return fields

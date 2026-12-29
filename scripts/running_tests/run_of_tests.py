@@ -65,7 +65,7 @@ def pytest_configure(config: pytest.Config) -> None:
 
 def _seam_size(test: Path) -> int:
     sizes = (_MEMORY_MB.search(file.read_text()) for file in (test, test.parent / "__init__.py") if file.is_file())
-    return next((int(size[1]) for size in sizes if size), 0)
+    return sum(int(size[1]) for size in sizes if size)
 
 
 def pytest_unconfigure() -> None:

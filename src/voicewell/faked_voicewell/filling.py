@@ -1,4 +1,4 @@
-from collections.abc import AsyncGenerator, Iterator, Mapping, Sequence
+from collections.abc import AsyncGenerator, Mapping, Sequence
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from io import BytesIO
@@ -77,25 +77,26 @@ class _Seen:
 
 async def faults_in_filling(page: Page) -> Mapping[Fault, str]:
     laid_out = read_by_name(await page.evaluate(_LAID_OUT), _LaidOut)
-    faults = dict(_wrongly_laid_out(laid_out))
+    faults = _wrongly_laid_out(laid_out)
     if laid_out.ends <= 1:
         return faults
     steps = max(1, laid_out.ends // _STEP_AT_LEAST)
     async with _held_still(page):
         seen = [await _seen(page, round(laid_out.ends * step / steps)) for step in range(steps + 1)]
-    return {**faults, **dict(_covered(seen, laid_out)), **dict(_ending_wrong(seen[-1].picture, laid_out))}
+    return {**faults, **_covered(seen, laid_out), **_ending_wrong(seen[-1].picture, laid_out)}
 
 
-def _wrongly_laid_out(laid_out: _LaidOut) -> Iterator[tuple[Fault, str]]:
+def _wrongly_laid_out(laid_out: _LaidOut) -> Mapping[Fault, str]:
+    faults = dict[Fault, str]()
     if not laid_out.covers:
-        yield "keeps to the safe area", "The page doesn't ask for the whole screen: viewport-fit=cover is gone."
+        faults["keeps to the safe area"] = "The page doesn't ask for the whole screen: viewport-fit=cover is gone."
     if laid_out.scroll:
-        yield (
-            "scrolls inside",
-            f"{_quoted(laid_out.scroll)} scrolls inside itself, so its words stop short of the edges.",
+        faults["scrolls inside"] = (
+            f"{_quoted(laid_out.scroll)} scrolls inside itself, so its words stop short of the edges."
         )
     if laid_out.cut:
-        yield "cut off", f"{_quoted(laid_out.cut)} holds more than it shows, and can't be scrolled to the rest."
+        faults["cut off"] = f"{_quoted(laid_out.cut)} holds more than it shows, and can't be scrolled to the rest."
+    return faults
 
 
 def _quoted(boxes: Sequence[str]) -> str:
@@ -129,22 +130,23 @@ async def _seen(page: Page, at: int) -> _Seen:
     return _Seen(at, Image.open(BytesIO(png)).convert("RGB"))
 
 
-def _covered(seen: Sequence[_Seen], laid_out: _LaidOut) -> Iterator[tuple[Fault, str]]:
+def _covered(seen: Sequence[_Seen], laid_out: _LaidOut) -> Mapping[Fault, str]:
+    faults = dict[Fault, str]()
     controls = laid_out.high - CONTROLS_HIGH
     moves = [(above, below, below.at - above.at) for above, below in pairwise(seen)]
     if any(
         _hides(below.rows(0, high=CLOCK_HIGH), clear=above.rows(moved, high=CLOCK_HIGH))
         for above, below, moved in moves
     ):
-        yield "covered above", f"Something covers what scrolls under the clock, in the top {CLOCK_HIGH}px."
+        faults["covered above"] = f"Something covers what scrolls under the clock, in the top {CLOCK_HIGH}px."
     if any(
         _hides(above.rows(controls, high=CONTROLS_HIGH), clear=below.rows(controls - moved, high=CONTROLS_HIGH))
         for above, below, moved in moves
     ):
-        yield (
-            "covered below",
-            f"Something covers what scrolls under Safari's controls, in the bottom {CONTROLS_HIGH}px.",
+        faults["covered below"] = (
+            f"Something covers what scrolls under Safari's controls, in the bottom {CONTROLS_HIGH}px."
         )
+    return faults
 
 
 def _hides(there: _Rows, *, clear: _Rows) -> bool:
@@ -155,15 +157,16 @@ def _hides(there: _Rows, *, clear: _Rows) -> bool:
     return bool(((of >= _FEWEST_EDGES) & (still < of * _MOST_OF_THEM)).sum() >= _FEWEST_ROWS)
 
 
-def _ending_wrong(end: Image.Image, laid_out: _LaidOut) -> Iterator[tuple[Fault, str]]:
+def _ending_wrong(end: Image.Image, laid_out: _LaidOut) -> Mapping[Fault, str]:
+    faults = dict[Fault, str]()
     controls = laid_out.high - CONTROLS_HIGH
     if not _is_blank(end.crop((0, controls, laid_out.wide, laid_out.high))):
-        yield "end hidden", "Scrolled to its end, the last words are still behind Safari's controls."
+        faults["end hidden"] = "Scrolled to its end, the last words are still behind Safari's controls."
     elif _is_blank(end.crop((0, controls - _REST_AT_MOST_PX, laid_out.wide, controls))):
-        yield (
-            "end too high",
-            f"Scrolled to its end, the last words rest more than {_REST_AT_MOST_PX}px above Safari's controls.",
+        faults["end too high"] = (
+            f"Scrolled to its end, the last words rest more than {_REST_AT_MOST_PX}px above Safari's controls."
         )
+    return faults
 
 
 def _is_blank(part: Image.Image) -> bool:

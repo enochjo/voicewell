@@ -1,17 +1,18 @@
 from collections.abc import Callable
 from dataclasses import dataclass
+from datetime import timedelta
 
 import httpx2
 
 from voicewell.gpus import SESSIONS
 from voicewell.shared.desk_link import SESSION_PORT
-from voicewell.shared.web import Json, NoAnswer, Site
+from voicewell.shared.web import Json, NoAnswer, Site, key_header
 from voicewell.shared.wire import read_answer
 
 _API = "https://api.cloudflare.com/client/v4"
-_CLOUDFLARE_ANSWERS_WITHIN_SECONDS = 30
+_CLOUDFLARE_ANSWERS_WITHIN = timedelta(seconds=30)
 _NOT_REACHED = (530, 502)
-_REACHED_SECONDS = 5
+_REACHED_WITHIN = timedelta(seconds=5)
 
 
 @dataclass(frozen=True)
@@ -54,16 +55,14 @@ class _Token:
 class CloudflareAdapter:
     def __init__(self, api_token: str, made: Callable[[], httpx2.AsyncBaseTransport], *, domain: str) -> None:
         self._made = made
-        self._cloudflare = Site(
-            _API, made, {"Authorization": f"Bearer {api_token}"}, _CLOUDFLARE_ANSWERS_WITHIN_SECONDS
-        )
+        self._cloudflare = Site(_API, made, key_header(api_token), _CLOUDFLARE_ANSWERS_WITHIN)
         self._domain = domain
 
     def address(self, name: str) -> str:
         return f"https://{name}.{self._domain}"
 
     async def reaches(self, name: str) -> bool:
-        status = await Site(self.address(name), self._made, {}, _REACHED_SECONDS).status()
+        status = await Site(self.address(name), self._made, {}, _REACHED_WITHIN).status()
         return not isinstance(status, NoAnswer) and status not in _NOT_REACHED
 
     async def make_tunnel(self, name: str) -> str:

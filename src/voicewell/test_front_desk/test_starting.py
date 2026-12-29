@@ -414,7 +414,7 @@ async def test_a_session_saved_by_an_older_front_desk_goes_on_and_ends(v: Voicew
     await host.ends(FIRST)
     await _was_saved_as(v, tmp_path, now=b'"asked_to_end"', before=b'"leaving"')
     await v.until(6)
-    assert await host.receipt(FIRST) is not None
+    assert [receipt.group for receipt in (await host.account()).receipts] == ["Book club"]
     assert [gpu.ended_at is not None for gpu in v.runpod.gpus] == [True]
 
 

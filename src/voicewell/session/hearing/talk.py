@@ -75,7 +75,7 @@ class TurnsInARecording:
             if parts and parts[-1].last == frame:
                 parts[-1] = replace(parts[-1], last=frame + 1)
             else:
-                parts.append(Talk(talk.speaker, frame, frame + 1))
+                parts.append(Talk(talk.speaker, first=frame, last=frame + 1))
         return tuple(parts)
 
     def rest(self) -> list[Talk]:
@@ -89,7 +89,7 @@ class TurnsInARecording:
             before = next((talk for talk in self.unfinished if talk.speaker == speaker), None)
             if before is not None and not self._may_carry_on(before, at=frame):
                 self._forget(before)
-            self._happens(speaker, IsHeard(speaker, frame))
+            self._happens(speaker, IsHeard(speaker, at=frame))
             talk = self._open_talk(speaker)
             if talk is not None and self._lasts(talk) >= _LONGEST_SECONDS:
                 yield from self._end(talk)

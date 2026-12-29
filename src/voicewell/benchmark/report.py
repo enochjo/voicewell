@@ -43,12 +43,12 @@ def _groups(rooms: Sequence[Read]) -> Iterable[_Group]:
     everything = [reading for room in rooms for reading in room.readings]
     for room, readings in [("all", everything), *((each.room, each.readings) for each in rooms)]:
         if translated := [each for each in readings if each.read_in != each.spoken.language]:
-            yield _Group(room, "all translated", "", translated)
-        pairs: dict[tuple[str, str], list[Reading]] = {}
-        for each in readings:
-            pairs.setdefault((_name(each.read_in), _name(each.spoken.language)), []).append(each)
-        for (read_in, said_in), some in sorted(pairs.items()):
-            yield _Group(room, read_in, said_in, some)
+            yield _Group(room, read_in="all translated", said_in="", readings=translated)
+        for read_in in sorted({_name(each.read_in) for each in readings}):
+            in_one = [each for each in readings if _name(each.read_in) == read_in]
+            for said_in in sorted({_name(each.spoken.language) for each in in_one}):
+                some = [each for each in in_one if _name(each.spoken.language) == said_in]
+                yield _Group(room, read_in=read_in, said_in=said_in, readings=some)
 
 
 def _right(reading: Reading) -> bool:

@@ -45,4 +45,4 @@ def played(number: int) -> Played:
             rented = asyncio.run(evening.play(), loop_factory=SettlingLoop)
         finally:
             log.removeHandler(hears)
-    return Played(number, rented, tuple(evening.story.faults), tuple(evening.story.lines))
+    return Played(number, gpus_rented=rented, faults=tuple(evening.story.faults), story=tuple(evening.story.lines))

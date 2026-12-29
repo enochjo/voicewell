@@ -1,7 +1,7 @@
 import functools
 from collections.abc import Callable, Mapping, Sequence
 from collections.abc import Set as AbstractSet
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Protocol
 
 import numpy as np
@@ -27,7 +27,11 @@ _THE_END = "</s>"
 _NO_FIT = 10_000.0
 _PRECISION = torch.bfloat16
 
-type _WrittenIn = tuple[Language, str]
+
+@dataclass(frozen=True)
+class WrittenIn:
+    language: Language
+    words: str
 
 
 class SpeechModels:
@@ -42,7 +46,7 @@ class SpeechModels:
         chances, *through_others = (self._ctc.chances([sound])[0] for sound in clearest_first)
         asked, drafts = self._llm.asked(clearest_first[0]), self._ctc.in_each_language(chances)
         said = [
-            (language, words)
+            WrittenIn(language, words)
             for written in (
                 drafts,
                 self._llm.corrected(asked, drafts),
@@ -55,18 +59,18 @@ class SpeechModels:
         return WordsHeard(judged(said) if said else (), judged)
 
     @torch.inference_mode()
-    def _judged(self, said: Sequence[_WrittenIn], *, chances: torch.Tensor, asked: torch.Tensor) -> Sequence[HeardAs]:
-        heard = [(language, as_heard(words)) for language, words in said]
+    def _judged(self, said: Sequence[WrittenIn], *, chances: torch.Tensor, asked: torch.Tensor) -> Sequence[HeardAs]:
+        heard = [replace(each, words=as_heard(each.words)) for each in said]
         fits: list[float] = (
-            (self._ctc.fits(chances, [words for _, words in heard]) + self._llm.fits(asked, heard)) / 2
+            (self._ctc.fits(chances, [each.words for each in heard]) + self._llm.fits(asked, heard)) / 2
         ).tolist()
-        return [HeardAs(language, words, fit) for (language, words), fit in zip(said, fits, strict=True)]
+        return [HeardAs(each.language, each.words, fit) for each, fit in zip(said, fits, strict=True)]
 
 
 @dataclass(frozen=True)
 class WordsHeard:
     hearings: Sequence[HeardAs]
-    judged: Callable[[Sequence[_WrittenIn]], Sequence[HeardAs]]
+    judged: Callable[[Sequence[WrittenIn]], Sequence[HeardAs]]
 
 
 class _WordsProcessor(Protocol):
@@ -179,9 +183,9 @@ class _Llm:
         words = ["".join(self._letters[letter] for letter in each).strip() for each in written]
         return dict(zip(SPEAKABLE, words, strict=True))
 
-    def fits(self, asked: torch.Tensor, said: Sequence[_WrittenIn]) -> torch.Tensor:
-        rows = [SPEAKABLE.index(language) for language, _ in said]
-        spelled = [_spelled(words, self._places) for _, words in said]
+    def fits(self, asked: torch.Tensor, said: Sequence[WrittenIn]) -> torch.Tensor:
+        rows = [SPEAKABLE.index(each.language) for each in said]
+        spelled = [_spelled(each.words, self._places) for each in said]
         chances = self._chances(asked[rows], spelled)
         ends = torch.tensor([len(each) for each in spelled], device=self._device)
         words = torch.nn.utils.rnn.pad_sequence(

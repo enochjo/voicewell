@@ -13,7 +13,7 @@ from voicewell.shared.wire import read_by_name
 
 _PUBLISHED_KEYS = "https://www.googleapis.com/oauth2/v3"
 _ISSUERS = ("accounts.google.com", "https://accounts.google.com")
-_WAIT_SECONDS = 15
+_ANSWERS_WITHIN = timedelta(seconds=15)
 _KEYS_KEPT_FOR = timedelta(hours=1)
 _NEW_KEYS_LOOKED_FOR_EVERY = timedelta(minutes=1)
 _CLOCKS_DIFFER_BY = timedelta(minutes=1)
@@ -36,7 +36,7 @@ class GoogleAdapter:
     def __init__(self, client_id: str, clock: Clock, made: Callable[[], httpx2.AsyncBaseTransport]) -> None:
         self.client_id = client_id
         self._clock = clock
-        self._google = Site(_PUBLISHED_KEYS, made, {}, _WAIT_SECONDS)
+        self._google = Site(_PUBLISHED_KEYS, made, {}, _ANSWERS_WITHIN)
         self._keys: dict[str | None, jwt.PyJWK] = {}
         self._fetched_at = clock.now() - _KEYS_KEPT_FOR
         self._fetching = asyncio.Lock()
@@ -62,7 +62,7 @@ class GoogleAdapter:
             return NotFromGoogle()
         if not said.email_verified:
             return NotFromGoogle()
-        return GoogleAccount(said.sub, said.email if said.name is None else said.name, said.email)
+        return GoogleAccount(said.sub, name=said.email if said.name is None else said.name, email=said.email)
 
     async def _key(self, key_id: str | None) -> jwt.PyJWK | None:
         if self._must_fetch_for(key_id):
@@ -78,4 +78,4 @@ class GoogleAdapter:
 
     async def _published_keys(self) -> dict[str | None, jwt.PyJWK]:
         published = await self._google.get("/certs", {})
-        return {key.key_id: key for key in jwt.PyJWKSet.from_json(published)}
+        return {key.key_id: key for key in jwt.PyJWKSet.from_json(published.as_it_came)}

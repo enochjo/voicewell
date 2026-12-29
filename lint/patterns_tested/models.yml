@@ -4,6 +4,7 @@ valid:
   - "Model.from_pretrained(name, local_files_only=True)"
 invalid:
   - "Model.from_pretrained(name)"
+  - "Model.from_pretrained(name, revision='main')"
   - "asyncio.to_thread(Model.from_pretrained, name)"
 ---
 id: models.not-a-commit

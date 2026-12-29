@@ -92,7 +92,7 @@ class TestEnding:
             await host.say(EndSession())
             await session.play_for(1)
 
-            assert front_desk.heard[-1].ended_ago is not None
+            assert front_desk.knows_it_ended
 
             await session.ended()
 
@@ -178,7 +178,7 @@ class TestEnding:
             assert has_ended_on(host)
             assert has_ended_on(guest)
             assert session.over
-            assert front_desk.heard[-1].ended_ago is not None
+            assert front_desk.knows_it_ended
             assert front_desk.heard[-1].haiku.input_tokens == ONE_TURN_READ_AND_TRANSLATED_TOKENS
             assert names_kept(front_desk) == ["Ann"]
 
@@ -227,4 +227,4 @@ class TestEnding:
             assert has_ended_on(host)
             assert has_ended_on(guest)
             assert session.over
-            assert front_desk.heard[-1].ended_ago is not None
+            assert front_desk.knows_it_ended

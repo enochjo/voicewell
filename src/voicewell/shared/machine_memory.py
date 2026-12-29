@@ -146,9 +146,9 @@ def _read(entry: Path) -> _Held:
     return _Held(
         kept.run,
         kept.checkout,
-        kept.command,
-        kept.holds,
-        kept.starts_run,
+        command=kept.command,
+        holds=kept.holds,
+        starts_run=kept.starts_run,
         wants=0 if kept.wants is None else kept.wants,
         asked_at=0.0 if kept.asked_at is None else kept.asked_at,
     )

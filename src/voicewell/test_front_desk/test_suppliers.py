@@ -166,25 +166,25 @@ class Suppliers:
         return self._tunnel(ask, request) if "/cfd_tunnel" in ask else self._zone(ask, request)
 
     def _tunnel(self, ask: str, request: httpx2.Request) -> Answered:
-        result: object = {}
+        given: object = {}
         match ask.replace("/accounts/account/cfd_tunnel", "", 1):
             case "POST ":
                 name = json.loads(request.content)["name"]
                 self.tunnels["tunnel-1"] = {"id": "tunnel-1", "name": name, "connected": True, "ingress": []}
-                result = self.tunnels["tunnel-1"]
+                given = self.tunnels["tunnel-1"]
             case "PUT /tunnel-1/configurations":
                 self.tunnels["tunnel-1"]["ingress"] = json.loads(request.content)["config"]["ingress"]
             case "GET /tunnel-1/token":
-                result = "the tunnel's token"
+                given = "the tunnel's token"
             case "GET ":
-                result = [*self.tunnels.values()]
+                given = [*self.tunnels.values()]
             case "DELETE /tunnel-1/connections":
                 self.tunnels["tunnel-1"]["connected"] = False
             case "DELETE /tunnel-1" if not self.tunnels["tunnel-1"]["connected"]:
-                result = self.tunnels.pop("tunnel-1")
+                given = self.tunnels.pop("tunnel-1")
             case _:
                 raise NothingThere(ask)
-        return 200, {"result": result}
+        return 200, {"result": given}
 
     def _zone(self, ask: str, request: httpx2.Request) -> Answered:
         match ask:

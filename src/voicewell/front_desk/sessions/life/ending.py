@@ -31,7 +31,9 @@ def _after_asked_to_end(
         case events.CalledIn(haiku):
             return ToldToEnd(replace(stage.cost, haiku=haiku), stage.asked_at, told_at=now)
         case events.SaidItEnded(haiku, ago):
-            return Over(min(now - ago, stage.asked_at), None, replace(stage.cost, haiku=haiku), now + LEAVES_WITHIN)
+            return Over(
+                min(now - ago, stage.asked_at), None, replace(stage.cost, haiku=haiku), gpu_until=now + LEAVES_WITHIN
+            )
         case events.TimePassed(up_since) if now >= leaves_by(stage, up_since):
             return Over(ran_until(stage.seen_at, ended_at=stage.asked_at), None, stage.cost, gpu_until=now)
         case events.TimePassed():
@@ -46,7 +48,7 @@ def _after_told_to_end(
             return replace(stage, cost=replace(stage.cost, haiku=haiku))
         case events.SaidItEnded(haiku, ago):
             cost = replace(stage.cost, haiku=haiku)
-            return Over(min(now - ago, stage.asked_at), None, cost, stage.told_at + LEAVES_WITHIN)
+            return Over(min(now - ago, stage.asked_at), None, cost, gpu_until=stage.told_at + LEAVES_WITHIN)
         case events.TimePassed(up_since) if now >= leaves_by(stage, up_since):
             return Over(stage.asked_at, None, stage.cost, gpu_until=now)
         case events.TimePassed():
@@ -56,7 +58,7 @@ def _after_told_to_end(
 def after_over(stage: Over, happened: events.Happened) -> Over | Gone:
     match happened:
         case events.GpuEnded():
-            return Gone(stage.ended_at, stage.why, stage.cost, stage.gpu_until)
+            return Gone(stage.ended_at, stage.why, stage.cost, gpu_until=stage.gpu_until)
         case (
             (events.CalledIn() | events.SaidItEnded() | events.Reached() | events.EndedByHand() | events.Charged())
             | (events.TimePassed() | events.LogRead() | events.GpuNotListed() | events.GpuRuns() | events.GpuComesUp())

@@ -201,10 +201,10 @@ def _read(row: _Row) -> Session:
     return Session(
         row.number,
         row.name,
-        row.secret,
-        row.host_key,
-        row.guest_key,
-        row.host,
-        Group(row.group_id, row.group_name),
-        row.started_at,
+        secret=row.secret,
+        host_key=row.host_key,
+        guest_key=row.guest_key,
+        host=row.host,
+        group=Group(row.group_id, row.group_name),
+        started_at=row.started_at,
     )

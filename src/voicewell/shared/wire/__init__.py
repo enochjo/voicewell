@@ -12,6 +12,7 @@ from typing import ClassVar, NoReturn, Protocol, assert_never
 
 from typing_extensions import TypeForm
 
+from voicewell.shared.tasks import WentWrong
 from voicewell.shared.wire.printed import json_schema, typescript
 from voicewell.shared.wire.shapes import (
     ByName,
@@ -30,6 +31,7 @@ from voicewell.shared.wire.shapes import (
 
 __all__ = [
     "NotRead",
+    "Unread",
     "Unreadable",
     "json_schema",
     "kind_of",
@@ -53,7 +55,12 @@ class _Record(Protocol):
 
 
 @dataclass(frozen=True)
-class Unreadable:
+class Unread:
+    as_it_came: str
+
+
+@dataclass(frozen=True)
+class Unreadable(WentWrong):
     pass
 
 
@@ -64,7 +71,7 @@ class NotRead(ValueError):
 
 
 @dataclass(frozen=True)
-class _Wrong:
+class _Wrong(WentWrong):
     why: str
 
 
@@ -85,19 +92,24 @@ def read_exactly[One](text: str, one_of: TypeForm[One]) -> One | Unreadable:
         return Unreadable()
 
 
-def read_any_version[One](text: str, one_of: TypeForm[One]) -> One:
+def read_any_version[One](said: bytes | str | Unread, one_of: TypeForm[One]) -> One:
     with _wrong_numbers_refused():
-        return _any_version(records_in(one_of), json.loads(text))
+        return _any_version(records_in(one_of), _held_in(said))
 
 
-def read_answer[One](text: str, one_of: TypeForm[One]) -> One:
+def read_answer[One](said: bytes | str | Unread, one_of: TypeForm[One]) -> One:
     with _wrong_numbers_refused():
-        return _answer(records_in(one_of), json.loads(text))
+        return _answer(records_in(one_of), _held_in(said))
 
 
 def read_each_answer[One](text: str, a: type[One]) -> Sequence[One]:
     with _wrong_numbers_refused():
         return [_answer((a,), one) for one in _each(json.loads(text))]
+
+
+def _held_in(said: bytes | str | Unread) -> object:
+    held: object = json.loads(said.as_it_came if isinstance(said, Unread) else said)
+    return held
 
 
 def read_rows[One](found: sqlite3.Cursor, a: type[One]) -> list[One]:
@@ -112,7 +124,7 @@ def read_words[One](said: argparse.Namespace, a: type[One]) -> One:
 
 
 def read_by_name[One](given: Mapping[str, object], a: type[One]) -> One:
-    held = {name: _by_name(holds, given.get(name)) for name, (holds, _) in fields_of(a).items()}
+    held = {name: _by_name(field.holds, given.get(name)) for name, field in fields_of(a).items()}
     if wrong := {name: value.why for name, value in held.items() if isinstance(value, _Wrong)}:
         raise NotRead(wrong)
     return a(**held)
@@ -219,7 +231,7 @@ def _any_version[One](records: tuple[type[One], ...], value: object) -> One:
     told = _told_by_its_kind(records, value)
     record, given = told.record, told.given
     fields = fields_beside_a_kind(record)
-    if missing := [name for name, (_, has_default) in fields.items() if name not in given and not has_default]:
+    if missing := [name for name, field in fields.items() if name not in given and not field.has_default]:
         raise ValueError(f"{kind_of(record)} has no {', '.join(missing)}")
     return record(**_held_by(record, given, _any_version))
 
@@ -234,17 +246,17 @@ def _told_by_its_kind[One](records: tuple[type[One], ...], value: object) -> _To
 
 
 def _held_by(record: type, given: Mapping[str, object], reads: _ReadsARecord) -> dict[str, object]:
-    return {name: _read(holds, given[name], reads) for name, (holds, _) in fields_of(record).items() if name in given}
+    return {name: _read(field.holds, given[name], reads) for name, field in fields_of(record).items() if name in given}
 
 
 def _answer[One](records: tuple[type[One], ...], value: object) -> One:
     (record,), given = records, _named(value)
     held = dict[str, object]()
-    for name, (holds, _) in fields_of(record).items():
+    for name, field in fields_of(record).items():
         spelled = name if name in given else _in_camel_case(name)
-        if spelled not in given and not may_be_none(holds):
+        if spelled not in given and not may_be_none(field.holds):
             raise ValueError(f"{kind_of(record)} has no {name}")
-        held[name] = _read(holds, given.get(spelled), _answer)
+        held[name] = _read(field.holds, given.get(spelled), _answer)
     return record(**held)
 
 

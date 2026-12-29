@@ -1,10 +1,16 @@
 from collections.abc import AsyncGenerator, AsyncIterator, Callable, Mapping
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, replace
+from datetime import timedelta
 
 import httpx2
 
-__all__ = ["Form", "Json", "NoAnswer", "Site", "Text"]
+from voicewell.shared.tasks import WentWrong
+from voicewell.shared.wire import Unread
+
+__all__ = ["Form", "Json", "NoAnswer", "Site", "Text", "key_header", "key_shown"]
+
+_SHOWS_A_KEY = "Bearer "
 
 type _Asking = Mapping[str, str | int]
 
@@ -25,7 +31,7 @@ class Text:
 
 
 @dataclass(frozen=True)
-class NoAnswer:
+class NoAnswer(WentWrong):
     pass
 
 
@@ -34,28 +40,28 @@ class Site:
     address: str
     made: Callable[[], httpx2.AsyncBaseTransport]
     headers: Mapping[str, str]
-    answers_within_seconds: float
+    answers_within: timedelta
 
     def saying(self, more: Mapping[str, str]) -> "Site":
         return replace(self, headers={**self.headers, **more})
 
-    async def get(self, path: str, asking: _Asking) -> str:
+    async def get(self, path: str, asking: _Asking) -> Unread:
         async with self._client() as client:
-            return _accepted(await client.get(path, params=asking)).text
+            return Unread(_accepted(await client.get(path, params=asking)).text)
 
-    async def post(self, path: str, sent: Form | Json | Text) -> str:
+    async def post(self, path: str, sent: Form | Json | Text) -> Unread:
         async with self._client() as client:
             match sent:
                 case Form(fields):
-                    return _accepted(await client.post(path, data=fields)).text
+                    return Unread(_accepted(await client.post(path, data=fields)).text)
                 case Json(holds):
-                    return _accepted(await client.post(path, json=holds)).text
+                    return Unread(_accepted(await client.post(path, json=holds)).text)
                 case Text(text):
-                    return _accepted(await client.post(path, content=text)).text
+                    return Unread(_accepted(await client.post(path, content=text)).text)
 
-    async def put(self, path: str, sent: Json) -> str:
+    async def put(self, path: str, sent: Json) -> None:
         async with self._client() as client:
-            return _accepted(await client.put(path, json=sent.holds)).text
+            _accepted(await client.put(path, json=sent.holds))
 
     async def take_away(self, path: str) -> None:
         async with self._client() as client:
@@ -82,8 +88,17 @@ class Site:
             base_url=self.address,
             headers=self.headers,
             transport=self.made(),
-            timeout=self.answers_within_seconds,
+            timeout=self.answers_within.total_seconds(),
         )
+
+
+def key_header(key: str) -> dict[str, str]:
+    return {"Authorization": f"{_SHOWS_A_KEY}{key}"}
+
+
+def key_shown(headers: Mapping[str, str]) -> str | None:
+    shown = headers.get("Authorization")
+    return None if shown is None else shown.removeprefix(_SHOWS_A_KEY)
 
 
 def _accepted(answer: httpx2.Response) -> httpx2.Response:

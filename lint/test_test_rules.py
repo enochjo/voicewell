@@ -7,18 +7,9 @@ import pytest
 from lint.claims import hollow
 from lint.folders import misfiled, used_further_in
 from lint.glossary import misnamed
-from lint.ports import stood_in_for_twice
 from lint.python_shapes import misshapes
 
 _APP: Mapping[PurePath, str] = {PurePath("src/voicewell/desk/a.py"): 'SAYS = "Your Credits have run out."'}
-_ASKED = "class Bank(Protocol):\n    def pay(self) -> None: ..."
-_REACHES = "class WebBank:\n    def pay(self) -> None: ..."
-_MADE_UP = "class FakeBank:\n    def pay(self) -> None: ..."
-_BANK: Mapping[str, str] = {
-    "src/bank/__init__.py": _ASKED,
-    "src/bank/adapter.py": _REACHES,
-    "src/bank/fake.py": _MADE_UP,
-}
 
 
 def _rules(said: Sequence[str]) -> list[str]:
@@ -100,32 +91,6 @@ def test_a_hollow_page_test_is_refused(rules: Sequence[str], body: str) -> None:
 
 
 @pytest.mark.parametrize(
-    ("rules", "more"),
-    [
-        ([], {}),
-        (["ports"], {"src/desk.py": "class Mock:\n    def pay(self) -> None: ..."}),
-        (["ports"], {"src/desk.py": "class Quiet(Bank): ..."}),
-        (["ports"], {"src/bank/fake.py": f"{_MADE_UP}\n{_MADE_UP.replace('Fake', 'Other')}"}),
-        (["ports", "ports"], {"src/bank/other/fake.py": _MADE_UP}),
-        (["ports"], {"src/bank/fake.py": _MADE_UP.replace("...", "self.asked.append('pay')")}),
-        (["ports"], {"src/bank/fake.py": _MADE_UP.replace("...", "self.times += 1")}),
-        ([], {"src/bank/fake.py": _MADE_UP.replace("...", "self.paid.append(self.cents)")}),
-        (["ports"], {"src/till/fake.py": "class FakeTill:\n    def open(self) -> None: ..."}),
-        (["ports"], {"src/desk.py": "def f(bank):\n    return isinstance(bank, FakeBank)"}),
-        (["ports", "ports"], {"src/desk.py": "class Kind(FakeBank):\n    def pay(self) -> None: ..."}),
-        (["ports"], {"src/desk.py": "def f(bank):\n    return type(bank) is WebBank"}),
-        (["ports"], {"src/desk.py": "def f(bank):\n    match bank:\n        case FakeBank(): ..."}),
-        ([], {"src/desk.py": "class Till:\n    def open(self) -> None: ..."}),
-    ],
-)
-def test_a_port_has_one_adapter_and_one_fake_and_nobody_asks_which(
-    rules: Sequence[str], more: Mapping[str, str]
-) -> None:
-    files = {PurePath(path): body for path, body in {**_BANK, **more}.items()}
-    assert _rules(list(stood_in_for_twice(files))) == rules
-
-
-@pytest.mark.parametrize(
     ("rules", "paths"),
     [
         (["folders"], ["src/bank/till/a.py", "src/bank/b.py"]),
@@ -190,7 +155,7 @@ def test_a_word_the_glossary_avoids_is_refused_however_it_is_joined(body: str, s
     ("rules", "body"),
     [
         (["words"], 'SAYS = "The bills of this evening are paid."'),
-        ([], 'SAYS = "bill of day"'),
+        ([], 'SAYS = "bill"'),
         ([], 'ASKS = "SELECT bill FROM tabs WHERE number = 1"'),
     ],
 )

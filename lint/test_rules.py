@@ -22,10 +22,6 @@ from lint.same_answers import alike
 from lint.waiting import asks_over_and_over
 
 _ID = re.compile(r"^id: (.+)$", re.MULTILINE)
-_PORT = "class Bank(Protocol):\n    def pay(self) -> None: ..."
-_FAKE = "class FakeBank:\n    def pay(self) -> None: ..."
-_USED = "from bank import Bank\nfrom bank.fake import FakeBank"
-_AT_ONE = "from bank.teller import Bank\nfrom bank.fake import FakeBank"
 _LONG_LINE = "vite build --config vite.config.ts --logLevel warn --clearScreen"
 
 
@@ -47,9 +43,6 @@ def _placed(files: Mapping[str, str]) -> dict[PurePath, str]:
         ("hidden", {"src/a.py": "class Told: ..."}),
         ("hidden", {"src/a.py": "type Told = int | str"}),
         ("hidden", {"src/a.py": "class Told: ...\ndef f() -> int:\n    return Told()", "src/b.py": "from a import f"}),
-        ("fields", {"src/a.py": "_a = lambda self: {'x': self.x, 'y': self.y, 'z': self.z}"}),
-        ("units", {"src/a.py": "_ANSWERS_WITHIN = 5"}),
-        ("names", {"src/a.py": "def _process_data(rented: int) -> int:\n    return rented"}),
         ("names", {"src/a.py": "_WAIT = 1", "src/b.py": "_WAIT = 1"}),
         ("inputs", {"src/a.py": "def _f(one: int | None = None): ..."}),
         ("inputs", {"src/a.py": "def _f(*, one: bool = False): ..."}),
@@ -71,8 +64,6 @@ def _placed(files: Mapping[str, str]) -> dict[PurePath, str]:
             },
         ),
         ("languages", {"src/a.py": "_MARKS = '。、'"}),
-        ("fakes", {"src/bank/__init__.py": _PORT, "src/bank/fake.py": _FAKE, "src/test_a.py": f"{_USED}\n{_FAKE}"}),
-        ("fakes", {"src/bank/teller.py": _PORT, "src/bank/fake.py": _FAKE, "src/test_a.py": f"{_AT_ONE}\n{_FAKE}"}),
     ],
 )
 def test_a_python_rule_refuses_its_breach(rule: str, files: Mapping[str, str]) -> None:
@@ -106,8 +97,6 @@ def test_a_name_in_what_a_script_says_or_in_another_modules_import_is_no_use_of_
         ),
         ({"src/a.py": "class Told: ...\n_kept = lambda text: read_any_version(text, Told)"}, {}),
         ({"src/a.py": "log = logging.getLogger(__name__)"}, {}),
-        ({"src/a.py": "_a = lambda self: {'x': self.x, 'y': self.y, 'z': self.other}"}, {}),
-        ({"src/a.py": "_ANSWERS_WITHIN = timedelta(seconds=5)\n_WAIT_SECONDS = 5"}, {}),
         ({"src/a.py": "_WAIT = 1", "src/x/b.py": "_WAIT = 2"}, {}),
         ({"src/a.py": "@dataclass\nclass _Told:\n    one: int = field(compare=False)"}, {}),
         (
@@ -118,7 +107,6 @@ def test_a_name_in_what_a_script_says_or_in_another_modules_import_is_no_use_of_
         ({"src/a.py": "def _f(*, one: bool): ..."}, {}),
         ({"src/a.py": "_HostKey = NewType('HostKey', str)\ndef _f(host_key: _HostKey, key: str): ..."}, {}),
         ({"src/a.py": "_MARK = '。'"}, {}),
-        ({"src/bank/__init__.py": _PORT, "src/bank/fake.py": _FAKE, "src/test_a.py": f"{_USED}\nclass Told: ..."}, {}),
     ],
 )
 def test_a_python_rule_lets_the_nearest_right_code_be(files: Mapping[str, str], others: Mapping[str, str]) -> None:
@@ -292,6 +280,13 @@ def test_a_generated_file_has_comments_only_at_its_top(said: Sequence[str], gene
 def test_a_document_names_only_what_is_there(rules: Sequence[str], said: str) -> None:
     documents = _placed({"docs/adr/0001-a.md": f"# 1. A\n\n{said}"})
     assert _rules(misdirections(documents, [*documents, PurePath("src/a.py")])) == rules
+
+
+def test_two_decision_records_never_share_a_number() -> None:
+    documents = _placed(
+        {"docs/adr/0001-a.md": "# 1. A", "docs/adr/0001-b.md": "# 1. B", "docs/adr/0002-c.md": "# 2. C"}
+    )
+    assert [line.split(":")[0] for line in misdirections(documents, documents)] == ["docs/adr/0001-b.md"]
 
 
 @pytest.mark.parametrize(

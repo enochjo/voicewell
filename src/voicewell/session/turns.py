@@ -109,11 +109,13 @@ class Turns:
 
     def _likeliest_language(self, turn: TurnId, fits: Mapping[Language, float]) -> Language:
         habits, voice = Counter[Language](), self._voices.who_said(turn)
-        for other, sentence in self._sentences():
+        for other, sentence in self._sentences().items():
             if other != turn and self._voices.who_said(other) == voice:
                 best = max(sentence.fits.values())
                 habits.update({language: sentence.fits.get(language, best - _MOST_HABIT) - best for language in fits})
-        strongest = max(habits.values(), default=0.0)
+        if not habits:
+            return max(fits, key=lambda each: fits[each])
+        strongest = max(habits.values())
         return max(fits, key=lambda each: fits[each] + max(habits[each] - strongest, -_MOST_HABIT))
 
     def _suggested(self, choice: _Choice, readings: tuple[str, ...] | Failed) -> None:
@@ -138,14 +140,15 @@ class Turns:
             or_perhaps=_or_perhaps(best, _fittest_first([*read, *hearings])),
             fit=best.fit,
         )
-        self._happens(choice.turn, ReadAs(sentence, chosen))
+        self._happens(choice.turn, ReadAs(sentence, sentence=chosen))
 
     def _before(self, turn: TurnId) -> tuple[Said, ...]:
-        before = sorted((other, sentence.said.words) for other, sentence in self._sentences() if other < turn)
-        return tuple(Said(self._voices.who_said(other), words) for other, words in before[-TURNS_BEFORE:])
+        sentences = self._sentences()
+        before = sorted(other for other in sentences if other < turn)[-TURNS_BEFORE:]
+        return tuple(Said(self._voices.who_said(other), sentences[other].said.words) for other in before)
 
-    def _sentences(self) -> list[tuple[TurnId, Sentence]]:
-        return [(turn, said) for turn, now in self._turns.items() if (said := sentence_of(now)) is not None]
+    def _sentences(self) -> Mapping[TurnId, Sentence]:
+        return {turn: said for turn, now in self._turns.items() if (said := sentence_of(now)) is not None}
 
 
 def _fittest_first(made_out: Sequence[HeardAs]) -> Sequence[HeardAs]:

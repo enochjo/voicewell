@@ -41,7 +41,7 @@ class MadeUpSession:
         self.failed_at: datetime | None = None
         self.cut_off_at: datetime | None = None
         self.was_alone = False
-        self.haiku = HaikuUse(HAIKU, 0, 0)
+        self.haiku = HaikuUse(HAIKU, 0, output_tokens=0)
 
     def starts(self, at: datetime) -> None:
         self.started_at = self.started_at or at
@@ -163,12 +163,12 @@ class _OnItsGpu:
     async def _code_fetched(self) -> bool:
         code = read_settings(self._settings, CodeSettings)
         name, value = code.code_headers.split(": ")
-        for wait in (1, 2, 4, 8, 16, 32):
+        for wait_seconds in (1, 2, 4, 8, 16, 32):
             asked = httpx2.Request("GET", code.code_address, headers={name: value})
             answer = await unless_lost(self._line.handle_async_request(asked))
             if not isinstance(answer, Failed) and answer.status_code == httpx2.codes.OK:
                 return True
-            await self._clock.sleep(wait)
+            await self._clock.sleep(wait_seconds)
         return False
 
     async def serves(self) -> None:

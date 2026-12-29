@@ -1,4 +1,3 @@
-import asyncio
 import json
 from collections import Counter
 from collections.abc import Callable, Collection, Mapping, Sequence
@@ -16,8 +15,10 @@ from voicewell.benchmark import (
     Spoken,
     Stopped,
 )
+from voicewell.session.ids import VoiceNumber
 from voicewell.shared.anthropic import Anthropic, HaikuFailed, ToFillIn
 from voicewell.shared.languages import LANGUAGES
+from voicewell.shared.tasks import each_answer
 
 __all__ = ["read"]
 
@@ -40,7 +41,7 @@ _ASKS = 3
 @dataclass(frozen=True)
 class _Retold:
     line: int
-    voice: int
+    voice: VoiceNumber
     understood: str
 
 
@@ -68,7 +69,7 @@ class _EachTurn:
 
 
 async def read(played: Played, haiku: Anthropic) -> Read:
-    readings = await asyncio.gather(*(_read_in(haiku, played, shown) for shown in played.shown))
+    readings = await each_answer(*(_read_in(haiku, played, shown) for shown in played.shown))
     return Read(played.room, tuple(each for some in readings for each in some))
 
 
@@ -174,13 +175,19 @@ def _overlap(spoken: Spoken, caption: Caption) -> float:
     return min(spoken.end, caption.end) - max(spoken.start, caption.start)
 
 
-def _people(spoken: Sequence[Spoken], captions: Sequence[Caption]) -> dict[int, str]:
-    together: Counter[tuple[int, str]] = Counter()
+@dataclass(frozen=True)
+class _Together:
+    voice: VoiceNumber
+    person: str
+
+
+def _people(spoken: Sequence[Spoken], captions: Sequence[Caption]) -> dict[VoiceNumber, str]:
+    together: Counter[_Together] = Counter()
     for said in spoken:
         for caption in captions:
-            together[caption.voice, said.person] += round(1000 * max(0.0, _overlap(said, caption)))
-    people: dict[int, str] = {}
-    for (voice, person), _ in together.most_common():
-        if voice not in people and person not in people.values():
-            people[voice] = person
+            together[_Together(caption.voice, said.person)] += round(1000 * max(0.0, _overlap(said, caption)))
+    people: dict[VoiceNumber, str] = {}
+    for each, _ in together.most_common():
+        if each.voice not in people and each.person not in people.values():
+            people[each.voice] = each.person
     return people

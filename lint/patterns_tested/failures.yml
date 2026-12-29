@@ -1,13 +1,3 @@
-id: failures.hidden
-valid:
-  - "try:\n    run()\nexcept ValueError:\n    pass"
-  - "try:\n    run()\nexcept Exception:\n    log.exception('It failed')\n"
-  - "try:\n    run()\nexcept OSError as failed:\n    tell(failed)"
-invalid:
-  - "try:\n    run()\nexcept Exception:\n    pass"
-  - "try:\n    run()\nexcept:\n    pass"
-  - "try:\n    run()\nexcept (ValueError, KeyError):\n    pass"
----
 id: failures.one-of-a-group
 valid:
   - "raise group"

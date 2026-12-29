@@ -66,6 +66,19 @@ class _Sound:
 
 
 @dataclass(frozen=True)
+class _Alike:
+    likeness: float
+    person: VoiceNumber | VoiceId
+
+
+@dataclass(frozen=True)
+class _AlikeTwo:
+    likeness: float
+    voice: VoiceNumber
+    person: VoiceNumber | VoiceId
+
+
+@dataclass(frozen=True)
 class _Person:
     voice: EnrolledVoice
     met_as: Vector | None
@@ -149,17 +162,17 @@ class Voices:
     def _likeliest(
         self, heard: Sounded, sounds: Mapping[VoiceNumber, _Sound], needed: Callable[[float], float]
     ) -> VoiceNumber | VoiceId | None:
-        alike: list[tuple[float, VoiceNumber | VoiceId]] = [
-            (likeness, voice)
+        alike = [
+            _Alike(likeness, voice)
             for voice, sound in sounds.items()
             if (likeness := float(sound.direction @ heard.direction)) >= needed(sound.known_seconds)
         ]
         alike += [
-            (likeness, known)
+            _Alike(likeness, known)
             for known, person in self._not_among(sounds).items()
             if (likeness := float(person.direction @ heard.direction)) >= ONE_PERSON
         ]
-        return max(alike, key=lambda each: each[0], default=(0.0, None))[1]
+        return max(alike, key=lambda each: each.likeness).person if alike else None
 
     def _needed(self, heard: Sounded, known_seconds: float) -> float:
         if heard.seconds < _LITTLE_SECONDS:
@@ -206,7 +219,7 @@ class Voices:
         people = people_of(self._names.get(voice))
         met_as = [met_as for person in people if (met_as := self._people[person].met_as) is not None]
         remembered: Vector = _REMEMBERED_COUNTS_AS_SECONDS * np.sum([np.zeros_like(heard), *met_as], axis=0)
-        return _Sound(remembered, heard, float(seconds.sum()))
+        return _Sound(remembered, heard=heard, seconds=float(seconds.sum()))
 
     def _move_turns(self) -> bool:
         sounds = self._sounds()
@@ -230,31 +243,31 @@ class Voices:
 
     def _join_two(self) -> bool:
         sounds = self._sounds()
-        alike: list[tuple[float, VoiceNumber, VoiceNumber | VoiceId]] = [
-            (likeness, one, other)
+        alike = [
+            _AlikeTwo(likeness, one, other)
             for one, other in itertools.combinations(sounds, 2)
             if not (one in self._names and other in self._names)
             and (likeness := float(sounds[one].direction @ sounds[other].direction)) >= ONE_PERSON
         ]
         alike += [
-            (likeness, voice, known)
+            _AlikeTwo(likeness, voice, known)
             for (voice, sound), (known, person) in itertools.product(sounds.items(), self._not_among(sounds).items())
             if voice not in self._names and (likeness := float(sound.direction @ person.direction)) >= ONE_PERSON
         ]
         if not alike:
             return False
-        _, voice, who = max(alike, key=lambda each: each[0])
-        if isinstance(who, int):
-            self._join(voice, who)
+        most = max(alike, key=lambda each: each.likeness)
+        if isinstance(most.person, int):
+            self._join(most.voice, most.person)
         else:
-            self._recognise(voice, who)
+            self._recognise(most.voice, most.person)
         return True
 
     def _join(self, one: VoiceNumber, other: VoiceNumber) -> VoiceNumber:
         sounds = self._sounds()
         joins, into = sorted((one, other), key=lambda voice: (voice in self._names, sounds[voice].seconds, -voice))
         for turn in list(self._turns):
-            self._happens(turn, VoicesJoined(joins, into))
+            self._happens(turn, VoicesJoined(joins, into=into))
         return into
 
     def name(self, turn: TurnId, name: str, *, remember: bool) -> None:

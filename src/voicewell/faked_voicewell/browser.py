@@ -73,7 +73,9 @@ class BrowserPhone:
             raise await self._not_there(name, does="tap") from never
 
     async def types(self, words: str) -> None:
-        await self._shows(self.page.locator("input:focus"), within=SHOWS_WITHIN_SECONDS, does="type", what=words)
+        await self._shows(
+            self.page.locator("input:focus"), within_seconds=SHOWS_WITHIN_SECONDS, does="type", what=words
+        )
         await self.page.keyboard.type(words)
 
     async def swipes_down(self) -> None:
@@ -81,7 +83,7 @@ class BrowserPhone:
 
     async def scrolls(self, words: str, to: FromTheTab) -> None:
         said = self.page.get_by_text(words).first
-        await self._shows(said, within=SHOWS_WITHIN_SECONDS, does="scroll to", what=words)
+        await self._shows(said, within_seconds=SHOWS_WITHIN_SECONDS, does="scroll to", what=words)
         tab = self.page.get_by_role("button", name="Menu", exact=True)
         await said.evaluate(
             """(words, [tab, below]) => {
@@ -99,7 +101,7 @@ class BrowserPhone:
 
     async def sees_within(self, seconds: float, words: str) -> None:
         shown = self.page.get_by_text(words).or_(self.page.get_by_label(words))
-        await self._shows(shown.first, within=seconds, does="see", what=words)
+        await self._shows(shown.first, within_seconds=seconds, does="see", what=words)
 
     async def pictured(self, file: Path) -> None:
         await self._holds_still()
@@ -116,9 +118,9 @@ class BrowserPhone:
         except TimeoutError as restless:
             raise NotOnTheScreen(f"The page never held still for a picture in {SHOWS_WITHIN_SECONDS} s.") from restless
 
-    async def _shows(self, sought: Locator, *, within: float, does: str, what: str) -> None:
+    async def _shows(self, sought: Locator, *, within_seconds: float, does: str, what: str) -> None:
         try:
-            await sought.wait_for(timeout=within * 1000)
+            await sought.wait_for(timeout=within_seconds * 1000)
         except NeverShown as never:
             raise await self._not_there(what, does=does) from never
 

@@ -2,9 +2,9 @@ import math
 from dataclasses import dataclass
 from datetime import datetime
 
-from voicewell.front_desk.credits.costs import BILLED_UNIT, PRICES, Figures, SessionCost, whole_cents
+from voicewell.front_desk.credits.costs import BILLED_UNIT, PRICES, Figures, SessionCost
 from voicewell.shared.desk_link import HAIKU, HaikuUse
-from voicewell.shared.money import Money, dollars, dollars_of
+from voicewell.shared.money import Money, cents_of, dollars, dollars_of, whole_cents
 from voicewell.shared.names import MadeName
 from voicewell.shared.wire import read_any_version
 
@@ -67,7 +67,7 @@ type TabHappening = ChargedSoFar | ChargedInAll | NothingRented
 
 
 def begun(group: MadeName, credits_before: int) -> OpenTab:
-    return OpenTab(group, credits_before, HaikuUse(HAIKU, 0, 0), out_of_credits=False)
+    return OpenTab(group, credits_before, HaikuUse(HAIKU, 0, output_tokens=0), out_of_credits=False)
 
 
 def tab_saved(text: str) -> TabNow:
@@ -103,7 +103,7 @@ def _closed(tab: OpenTab, happened: ChargedInAll) -> Receipt:
         started_at=cost.rented_at,
         ended_at=happened.ended_at,
         graphics_card=cost.card.removeprefix("NVIDIA "),
-        hourly_price=dollars(whole_cents(cost.dollars_per_hour * 100)),
+        hourly_price=dollars(whole_cents(cents_of(cost.dollars_per_hour))),
         start_up_minutes=figures.start_up_minutes,
         start_up_cost=dollars(figures.start_up_cents),
         session_minutes=figures.session_minutes,
@@ -158,5 +158,5 @@ def _most(so_far: HaikuUse, *, heard: HaikuUse | None) -> HaikuUse:
     return HaikuUse(
         heard.model,
         max(so_far.input_tokens, heard.input_tokens),
-        max(so_far.output_tokens, heard.output_tokens),
+        output_tokens=max(so_far.output_tokens, heard.output_tokens),
     )

@@ -1,15 +1,3 @@
-id: languages.named
-language: Python
-severity: error
-message: Only shared/languages.py names a language. Pass its code in, or add the fact this needs to its entry there
-note: the faked Voicewell and the tests play made-up people
-ignores:
-  - "**/shared/languages.py"
-  - "**/faked_voicewell/**"
-  - "src/voicewell/test_*/**"
-  - "src/voicewell/test_*.py"
-rule: { kind: string_content, regex: "^[a-z]{3}_[A-Z][a-z]{3}$" }
----
 id: languages.named-on-the-page
 language: Tsx
 severity: error

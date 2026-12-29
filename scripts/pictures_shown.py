@@ -18,13 +18,13 @@ _LOCAL_PICTURES = re.compile(r"[\w.~/-]*\.(?:png|jpe?g|gif|webp|avif|svg)\b", re
 
 
 @dataclass(frozen=True)
-class _ToolInput:
+class _CommandAsked:
     command: str | None
 
 
 @dataclass(frozen=True)
 class _Asked:
-    tool_input: _ToolInput
+    tool_input: _CommandAsked
     cwd: str | None
 
 

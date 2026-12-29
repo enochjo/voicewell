@@ -3,14 +3,14 @@ import os
 from collections.abc import AsyncGenerator, AsyncIterator, Callable, Generator, Mapping
 from contextlib import contextmanager
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, timedelta
 from decimal import Decimal
 
 import httpx2
 
 from voicewell.gpus.runpod import Card, GpuState, NoLog, NoneFree, Refused, RentedGpu, RunPodFailed
 from voicewell.shared.tasks import OutOfTime, within
-from voicewell.shared.web import Json, Site
+from voicewell.shared.web import Json, Site, key_header
 from voicewell.shared.wire import Unreadable, read_answer
 
 log = logging.getLogger(__name__)
@@ -30,7 +30,7 @@ _STATES: Mapping[str, GpuState] = {
 }
 _ENDED = "TERMINATED"
 _NONE_FREE = "no longer any instances available"
-_WAIT_SECONDS = 40
+_ANSWERS_WITHIN = timedelta(seconds=40)
 _RUNPOD_LOG_LINES = 5000
 _RUNPOD_LOG_QUIET_SECONDS = 0.5
 _RUNPOD_LOG_SECONDS = 5
@@ -93,8 +93,8 @@ class _Logged:
 
 class RunPodAdapter:
     def __init__(self, api_key: str | None, made: Callable[[], httpx2.AsyncBaseTransport]) -> None:
-        headers = {} if api_key is None else {"Authorization": f"Bearer {api_key}"}
-        self._runpod = Site(_API, made, headers, _WAIT_SECONDS)
+        headers = {} if api_key is None else key_header(api_key)
+        self._runpod = Site(_API, made, headers, _ANSWERS_WITHIN)
 
     async def cards(self) -> list[Card]:
         with _failing_as_the_port_says():
@@ -140,11 +140,11 @@ class RunPodAdapter:
             return [
                 RentedGpu(
                     pod.id,
-                    pod.name,
-                    _state(pod.status),
-                    pod.gpu.id,
-                    pod.cost + _DISK_DOLLARS_PER_GB_HOUR * pod.disk,
-                    pod.created_at,
+                    name=pod.name,
+                    state=_state(pod.status),
+                    card=pod.gpu.id,
+                    dollars_per_hour=pod.cost + _DISK_DOLLARS_PER_GB_HOUR * pod.disk,
+                    rented_at=pod.created_at,
                 )
                 for pod in pods
                 if pod.status != _ENDED and pod.gpu is not None
@@ -193,16 +193,16 @@ def _state(status: str) -> GpuState:
 
 
 async def _lines_until_quiet(lines: AsyncIterator[str], gpu: str) -> AsyncGenerator[str, None]:
-    quiet_after: float | None = None
+    quiet_after_seconds: float | None = None
     while True:
-        text = await within(anext(lines, None), quiet_after)
+        text = await within(anext(lines, None), quiet_after_seconds)
         if text is None or isinstance(text, OutOfTime):
             return
         if text.startswith("data:") and not isinstance(
             event := _event_in(text.removeprefix("data:"), gpu=gpu), Unreadable
         ):
             yield f"{event.source.capitalize()}: {event.line}\n"
-            quiet_after = _RUNPOD_LOG_QUIET_SECONDS
+            quiet_after_seconds = _RUNPOD_LOG_QUIET_SECONDS
 
 
 def _event_in(text: str, *, gpu: str) -> _Logged | Unreadable:

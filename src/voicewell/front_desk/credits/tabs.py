@@ -21,7 +21,7 @@ from voicewell.front_desk.credits.tab_life import (
 )
 from voicewell.front_desk.database import AccountId, Database, SessionNumber
 from voicewell.shared.clock import Clock
-from voicewell.shared.money import dollars
+from voicewell.shared.money import cents_of, dollars
 from voicewell.shared.names import MadeName
 from voicewell.shared.wire import written
 
@@ -87,7 +87,7 @@ class Tabs:
         with self._database.changing():
             host, due = self._host_of(session), cents_so_far(self._of(session), cost, now=self._clock.now())
             self._ledger.bring_to(host, session, due)
-            minutes_left = max(0, math.floor(self._ledger.held(host).cents * 60 / (cost.dollars_per_hour * 100)))
+            minutes_left = max(0, math.floor(self._ledger.held(host).cents * 60 / cents_of(cost.dollars_per_hour)))
             self._happens(session, ChargedSoFar(cost, minutes_left))
         return minutes_left
 

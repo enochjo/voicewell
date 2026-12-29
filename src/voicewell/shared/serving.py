@@ -8,7 +8,7 @@ from dataclasses import dataclass
 import uvicorn
 from starlette.types import ASGIApp
 
-from voicewell.shared.tasks import started
+from voicewell.shared.tasks import WentWrong, started
 
 type Listening = Sequence[socket.socket]
 
@@ -27,7 +27,7 @@ def listens(port: int) -> Listening:
 
 
 @dataclass(frozen=True)
-class _NoIpv6:
+class _NoIpv6(WentWrong):
     pass
 
 

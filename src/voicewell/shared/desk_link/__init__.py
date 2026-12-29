@@ -1,6 +1,6 @@
 import asyncio
 import logging
-from collections.abc import Awaitable, Callable, Mapping
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import NewType, Protocol
@@ -24,6 +24,7 @@ from voicewell.shared.desk_link.voices import (
     what_stands,
 )
 from voicewell.shared.tasks import Failed, first_done
+from voicewell.shared.web import key_shown
 from voicewell.shared.wire import read_any_version, written
 
 __all__ = [
@@ -48,7 +49,6 @@ __all__ = [
     "VoiceForgotten",
     "VoiceId",
     "keep_calling_in",
-    "secret_header",
     "voice_saved",
     "what_stands",
 ]
@@ -86,7 +86,7 @@ class HaikuUse:
     output_tokens: int
 
     def and_more(self, input_tokens: int, *, output_tokens: int) -> "HaikuUse":
-        return HaikuUse(self.model, self.input_tokens + input_tokens, self.output_tokens + output_tokens)
+        return HaikuUse(self.model, self.input_tokens + input_tokens, output_tokens=self.output_tokens + output_tokens)
 
 
 @dataclass(frozen=True)
@@ -143,15 +143,6 @@ SESSION_PATH = "/session"
 CODE_PATH = "/session/code"
 
 
-def secret_header(session_secret: str) -> dict[str, str]:
-    return {"Authorization": f"Bearer {session_secret}"}
-
-
-def _secret_carried(headers: Mapping[str, str]) -> str | None:
-    carried = headers.get("Authorization")
-    return None if carried is None else carried.removeprefix("Bearer ")
-
-
 class DeskJobs[Session](Protocol):
     def carrying(self, session_secret: str) -> Session | None: ...
 
@@ -180,7 +171,7 @@ class DeskEnd[Session]:
         self, path: str, job: Callable[[Request, Session], Awaitable[Response]], *, method: str
     ) -> Route:
         async def by_session(request: Request) -> Response:
-            secret = _secret_carried(request.headers)
+            secret = key_shown(request.headers)
             session = None if secret is None else self._jobs.carrying(secret)
             return Response(status_code=401) if session is None else await job(request, session)
 
@@ -188,7 +179,7 @@ class DeskEnd[Session]:
 
     async def _answered(self, request: Request, session: Session) -> Response:
         try:
-            said = read_any_version((await request.body()).decode(), FromSession)
+            said = read_any_version(await request.body(), FromSession)
         except ValueError:
             log.exception("A session said something unreadable")
             return Response(status_code=400)

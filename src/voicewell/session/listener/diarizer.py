@@ -85,7 +85,7 @@ def _after_what_is_remembered(new: torch.Tensor, memories: Sequence[Nemotron3Dia
     frames = new.new_zeros(len(memories), max(ends), new.shape[2])
     for n, each in enumerate(remembered):
         frames[n, : ends[n]] = torch.cat([each[0], new[n]])
-    return _Batch(frames, new_from, ends)
+    return _Batch(frames, new_from, ends=ends)
 
 
 def _speaker_logits(diarizer: Nemotron3DiarizationForAudioFrameClassification, batch: _Batch) -> torch.Tensor:

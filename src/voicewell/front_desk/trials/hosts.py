@@ -1,4 +1,3 @@
-import asyncio
 import itertools
 import math
 from base64 import b64encode
@@ -16,7 +15,7 @@ from voicewell.front_desk.trials.asking import Asking, Host, cents_in, unless_lo
 from voicewell.front_desk.trials.on_a_gpu import MadeUpSession, MadeUpSessions
 from voicewell.front_desk.website import asks
 from voicewell.shared.desk_link import GuestKey, HostKey
-from voicewell.shared.tasks import Failed
+from voicewell.shared.tasks import Failed, each_answer
 from voicewell.shared.wire import read_any_version
 
 _RECEIPT_WITHIN_SECONDS = 120
@@ -38,7 +37,7 @@ class Hosts:
         self._numbers = itertools.count(1)
         self._told_they_are_last: set[GroupId] = set()
         self.every = [
-            Host(GoogleAccount(f"google-{one}", f"Host {one}", f"host-{one}@voicewell.test"))
+            Host(GoogleAccount(f"google-{one}", name=f"Host {one}", email=f"host-{one}@voicewell.test"))
             for one in range(self._random.randint(1, 4))
         ]
 
@@ -112,11 +111,11 @@ class Hosts:
             await self._holds(key)
 
     async def _gets_ready(self, key: HostKey) -> bool:
-        gives_up_after = self._random.uniform(0, 300) if self._luck.happens(chance=0.25) else math.inf
+        gives_up_after_seconds = self._random.uniform(0, 300) if self._luck.happens(chance=0.25) else math.inf
         while isinstance(on := await self._asking.insisted(asks.FOLLOW_START, asks.FollowStart(key)), OnItsWay):
             if on.expected_seconds <= 0:
                 self._story.fault(f"a start is expected to take {on.expected_seconds} s")
-            if on.elapsed_seconds >= gives_up_after:
+            if on.elapsed_seconds >= gives_up_after_seconds:
                 await self._ends(key)
                 return False
             await self._clock.sleep(5)
@@ -172,7 +171,7 @@ class Hosts:
             self._story.fault("a Guest told a session was over became a Member of its Group")
         if isinstance(joined, asks.BecameAMember) and self._luck.happens(chance=0.5):
             signed_in = [each for each in self.every if each.is_signed_in]
-            await asyncio.gather(*(self._removes_someone(each, joined.group.id) for each in signed_in))
+            await each_answer(*(self._removes_someone(each, joined.group.id) for each in signed_in))
         await self._asking.insisted(asks.END_OR_CANCEL, asks.EndOrCancel(HostKey(guest_key)))
 
     async def _buys(self, host: Host) -> None:
@@ -184,8 +183,8 @@ class Hosts:
         cents = self._voicewell.stripe.checkouts[opened.address][1]
         fee = self._random.choice((_STRIPES_STANDARD_FEE_CENTS[cents], 100))
         given = ((cents - fee) * 9 + 5) // 10
-        offered = cents_in(offers[number].pays), cents_in(offers[number].gets)
-        if offered[0] != cents or (fee == _STRIPES_STANDARD_FEE_CENTS[cents] and offered[1] != given):
+        pays, gets = cents_in(offers[number].pays), cents_in(offers[number].gets)
+        if pays != cents or (fee == _STRIPES_STANDARD_FEE_CENTS[cents] and gets != given):
             self._story.fault(f"a Host pays {cents} cents and gets {given}, but was offered {offers[number]}")
         called = self._voicewell.stripe.pay(opened.address, fee)
         told = 0

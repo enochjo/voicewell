@@ -1,13 +1,3 @@
-id: changeable.input
-valid:
-  - "def f(said: Sequence[str]) -> None: ..."
-  - "def f(said: MutableSequence[str]) -> None: ..."
-  - "def f(says: Callable[[list[str]], None]) -> None: ..."
-  - "def f() -> list[str]: ..."
-invalid:
-  - "def f(said: list[str]) -> None: ..."
-  - "def f(*, said: dict[str, int]) -> None: ..."
----
 id: changeable.on-the-page
 valid:
   - "interface Told { readonly said: readonly string[] }"

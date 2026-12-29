@@ -46,7 +46,9 @@ async def played(whole: str, phone: HeldPhone) -> Played:
         other_phone = await SESSIONS[whole](playing)
         runpod = voicewell.runpod
         await asyncio.wait(runpod.programs.values(), timeout=_GPU_GONE_WITHIN_SECONDS)
-        return Played(playing.screens, playing.pictures, other_phone, len(runpod.gpus), len(runpod.still_rented))
+        return Played(
+            playing.screens, playing.pictures, other_phone, len(runpod.gpus), gpus_kept=len(runpod.still_rented)
+        )
 
 
 async def _as_its_host(playing: _Playing) -> Phone:

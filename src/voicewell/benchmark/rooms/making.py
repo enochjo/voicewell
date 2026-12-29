@@ -53,7 +53,9 @@ def make(script: Script, cloner: Cloner, folder: Path) -> Room:
     room = Room(
         script.phones,
         tuple(
-            Spoken(turn.line.person.name, turn.line.person.language, turn.line.text, turn.start, turn.end)
+            Spoken(
+                turn.line.person.name, turn.line.person.language, text=turn.line.text, start=turn.start, end=turn.end
+            )
             for turn in turns
         ),
     )
@@ -75,7 +77,7 @@ def _in_turn(lines: Sequence[Line], cloner: Cloner) -> list[_Turn]:
     turns: list[_Turn] = []
     start = quiet_from = 0.0
     for line in lines:
-        start = max(start, quiet_from + line.after)
+        start = max(start, quiet_from + line.after_seconds)
         turn = _Turn(
             line,
             _only_speech(cloner.says(line.text, language=line.person.language, like=line.person.sounds_like)),

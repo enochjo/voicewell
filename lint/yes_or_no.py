@@ -74,7 +74,9 @@ class _Functions:
             tested = {ast.unparse(node) for test in _tests_in(function) for node in ast.walk(test)}
             return settled == {_EVERY_FIELD} or any(f"{wanted}{field}" in tested for field in settled)
         written = _as_written(file, value)
-        if not isinstance(written, ast.Constant) or written.value is None:
+        if isinstance(written, ast.Constant) and written.value is None:
+            return _asks_if_missing(function, wanted)
+        if not isinstance(written, ast.Constant):
             return isinstance(value, ast.Name) and is_a_constant(value.id) and _asks_outright(function, wanted)
         return self._turns_on_it(name, wanted=wanted, met=frozenset())
 
@@ -151,6 +153,15 @@ def _tests_in(function: Function) -> Iterator[ast.expr]:
                 yield picked
             case _:
                 pass
+
+
+def _asks_if_missing(function: Function, name: str) -> bool:
+    return any(
+        isinstance(step, ast.If)
+        and isinstance(step.body[-1], ast.Return)
+        and ast.unparse(step.test) in {f"{name} is None", f"{name} is not None"}
+        for step in function.body
+    )
 
 
 def _is_about(test: ast.expr, name: str) -> bool:
@@ -269,6 +280,9 @@ def _is_only_set_to_one(file: TypedFile, used: ast.Name) -> bool:
     if len(stores) != 1:
         return False
     holder = file.holders.get(stores[0])
+    if isinstance(holder, ast.For | ast.comprehension):
+        held = holder.iter.elts if isinstance(holder.iter, ast.Tuple | ast.List | ast.Set) else []
+        return bool(held) and all(always(file.type_of(each)) is not None for each in held)
     given = holder.value if isinstance(holder, ast.Assign | ast.AnnAssign | ast.NamedExpr) else None
     return isinstance(given, ast.Constant) and isinstance(given.value, bool)
 

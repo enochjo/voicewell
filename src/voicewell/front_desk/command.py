@@ -3,7 +3,7 @@ import sys
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from datetime import datetime
-from decimal import Decimal, InvalidOperation
+from decimal import InvalidOperation
 
 import httpx2
 
@@ -13,8 +13,10 @@ from voicewell.front_desk.database import SessionNumber
 from voicewell.front_desk.groups import GroupId
 from voicewell.front_desk.main import FrontDesk, assembled, real_outside
 from voicewell.shared.desk_link import ForgetVoice
-from voicewell.shared.money import dollars
+from voicewell.shared.money import cents_of, dollars, dollars_in
 from voicewell.shared.settings import read_command
+
+_THEIR_EMAIL = "the Account's Google email, as accounts shows it"
 
 
 def main() -> None:
@@ -32,13 +34,13 @@ def desk_command(arguments: Sequence[str], desk: FrontDesk) -> str:
     receipts = commands.add(
         "receipts", _OfAccount, _receipts, purpose="every Receipt of the sessions an Account hosted, newest first"
     )
-    receipts.add_argument("email", help="the Account's Google email, as accounts shows it")
+    receipts.add_argument("email", help=_THEIR_EMAIL)
     for name, purpose, answer in (
         ("gift", "give an Account a Gift", _gift),
         ("take-back", "take back an Account's unspent Gifts", _take_back),
     ):
         gift = commands.add(name, _GiftOf, answer, purpose=purpose)
-        gift.add_argument("email", help="the Account's Google email, as accounts shows it")
+        gift.add_argument("email", help=_THEIR_EMAIL)
         gift.add_argument("amount", help="in dollars, such as 5 or 2.50")
         gift.add_argument("note", nargs="+", help="why, kept with it")
     commands.add(
@@ -206,7 +208,7 @@ def _forget(desk: FrontDesk, words: _VoiceNamed) -> str:
 
 def _cents(amount: str) -> int:
     try:
-        cents = Decimal(amount.removeprefix("$")) * 100
+        cents = cents_of(dollars_in(amount))
     except InvalidOperation:
         sys.exit(f"{amount} isn't an amount of dollars")
     if not cents.is_finite() or cents <= 0 or cents != cents.to_integral_value():

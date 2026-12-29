@@ -27,13 +27,13 @@ _QUIETS = re.compile(
 )
 _TURNS_OFF = re.compile(r"\"([\w-]+)\"(?:: \"off\")?,?")
 _SAYS_WHY_A_RULE_IS_OFF = frozenset({"lint/ruff.toml", "lint/biome-settings.json"})
+_HELD_LINE_BY_LINE = frozenset(
+    {
+        *("lint/import-linter.toml", "lint/let_off.toml", "lint/mypy.ini", "lint/ruff.toml"),
+        "pyproject.toml",
+    }
+)
 _ACCEPTED: Mapping[tuple[str, str], str] = {
-    ("lint/ruff.toml", "ignore = ["): "every other rule is on, and lint/left_off.py says why each of these is not",
-    (
-        "lint/ruff.toml",
-        "[lint.per-file-ignores]",
-    ): "each file named there does the one job its rule is about, or only looks as if it breaks it",
-    ("lint/mypy.ini", "ignore_missing_imports = True"): "each library named above it publishes no types",
     (
         "lint/biome-settings.json",
         '"overrides": [',
@@ -94,13 +94,17 @@ def _commented(path: PurePath, lines: Sequence[str]) -> Iterator[str]:
 
 
 def _silenced(path: PurePath, lines: Sequence[str]) -> Iterator[str]:
-    if path.suffix not in _SETTINGS or path.parts[0] not in {path.name, ".github", "lint", "scripts"}:
+    if str(path) == "lint/ruff.toml":
+        yield from _off_without_a_reason(path, lines)
+    if (
+        str(path) in _HELD_LINE_BY_LINE
+        or path.suffix not in _SETTINGS
+        or path.parts[0] not in {path.name, ".github", "lint", "scripts"}
+    ):
         return
     for place, line in enumerate(map(str.strip, lines), 1):
         if _QUIETS.search(line) and (str(path), line) not in _ACCEPTED and not _is_left_off(path, line):
             yield f"{path}:{place}: silencers: This quiets a tool. Mend what it says instead"
-    if str(path) == "lint/ruff.toml":
-        yield from _off_without_a_reason(path, lines)
 
 
 def _misnamed(path: PurePath, lines: Sequence[str]) -> Iterator[str]:
@@ -112,7 +116,7 @@ def _misnamed(path: PurePath, lines: Sequence[str]) -> Iterator[str]:
 
 
 def _changes_rows(path: PurePath, lines: Sequence[str]) -> Iterator[str]:
-    for place, line in enumerate(lines, 1) if path.suffix in _NO_SQL_IN else ():
+    for place, line in enumerate(lines, 1) if path.suffix in _NO_SQL_IN and path.parts[0] != "lint" else ():
         if _CHANGES_ROWS.search(line):
             yield (
                 f"{path}:{place}: tables: No check reads SQL here, and the machine whose state it changes is never asked. Give "

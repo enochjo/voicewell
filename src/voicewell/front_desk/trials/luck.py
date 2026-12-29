@@ -1,4 +1,4 @@
-from dataclasses import replace
+from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
 from random import Random
 
@@ -8,6 +8,19 @@ from voicewell.gpus.runpod.fake import Trouble
 
 _LEFT_OUT_AT_MOST = LEFT_OUT_FOR - timedelta(seconds=20)
 _AN_ASK_OUT = timedelta(seconds=30)
+
+
+@dataclass(frozen=True)
+class Out:
+    since: datetime
+    till: datetime
+
+
+@dataclass(frozen=True)
+class _Spell:
+    since: datetime
+    till: datetime
+    is_left_out: bool
 
 
 class Luck:
@@ -23,22 +36,22 @@ class Luck:
         self.rents_unsaid = self.happens(chance=0.05)
         self.restless = self.happens(chance=0.85)
         self.calm = not self.restless
-        self._out: list[tuple[datetime, datetime]] = []
+        self._out: list[Out] = []
         self._runpod_back_at = self._clock.now()
-        self._spells: dict[str, list[tuple[datetime, datetime, bool]]] = {}
+        self._spells: dict[str, list[_Spell]] = {}
 
     def happens(self, *, chance: float) -> bool:
         return self.random.random() < chance
 
     def goes_out(self, seconds: float) -> None:
-        self._out.append((self._clock.now(), self._clock.now() + timedelta(seconds=seconds)))
+        self._out.append(Out(self._clock.now(), till=self._clock.now() + timedelta(seconds=seconds)))
 
     def runpod_goes_out(self, seconds: float) -> None:
         self.goes_out(seconds)
         self._runpod_back_at = self._clock.now() + timedelta(seconds=seconds)
 
-    def out_between(self, since: datetime, *, until: datetime) -> list[tuple[datetime, datetime]]:
-        return [(start, end) for start, end in self._out if start <= until and end > since]
+    def out_between(self, since: datetime, *, until: datetime) -> list[Out]:
+        return [out for out in self._out if out.since <= until and out.till > since]
 
     def loses_an_ask(self) -> bool:
         return not self.calm and self.happens(chance=self.lost)
@@ -70,20 +83,20 @@ class Luck:
 
     def shown(self, gpu: RentedGpu) -> RentedGpu | None:
         if gpu.gpu not in self._spells:
-            starts = [gpu.rented_at + timedelta(seconds=wait) for wait in range(0, 7200, 900)]
+            starts = [gpu.rented_at + timedelta(seconds=later) for later in range(0, 7200, 900)]
             self._spells[gpu.gpu] = [
-                (
+                _Spell(
                     start,
-                    start + timedelta(seconds=self.random.uniform(5, _LEFT_OUT_AT_MOST.total_seconds())),
-                    self.happens(chance=0.6),
+                    till=start + timedelta(seconds=self.random.uniform(5, _LEFT_OUT_AT_MOST.total_seconds())),
+                    is_left_out=self.happens(chance=0.6),
                 )
                 for start in starts
                 if self.happens(chance=0.3) and self.restless
             ]
             if self.rents_unsaid and not self.calm:
                 listed_at = gpu.rented_at + timedelta(seconds=self.random.uniform(0, 900))
-                self._spells[gpu.gpu].append((gpu.rented_at, listed_at, True))
-        for start, end, left_out in self._spells[gpu.gpu]:
-            if start <= self._clock.now() < end:
-                return None if left_out else replace(gpu, state=GpuState.STOPPED)
+                self._spells[gpu.gpu].append(_Spell(gpu.rented_at, till=listed_at, is_left_out=True))
+        for spell in self._spells[gpu.gpu]:
+            if spell.since <= self._clock.now() < spell.till:
+                return None if spell.is_left_out else replace(gpu, state=GpuState.STOPPED)
         return gpu

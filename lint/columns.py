@@ -7,7 +7,7 @@ from mypy.types import Instance, Type
 from lint.breach import Breach
 from lint.ids import ids_in
 from lint.rules import is_test
-from lint.sql_words import Column, columns_filled, columns_read, tables_made
+from lint.sql_words import Column, Made, columns_filled, columns_read, columns_reckoned_with, tables_made
 from lint.statements import Statement
 from lint.typed import values_in
 from lint.unions import fields_of
@@ -29,6 +29,7 @@ def columns_of_two_kinds(statements: Sequence[Statement]) -> Iterator[Breach]:
     for statement in shipped:
         for use in (*_filled(statement, made.columns), *_read(statement, made.columns)):
             uses[made.leads_to.get(use.column, use.column)].append(use)
+    yield from _ids_reckoned_with(shipped, uses, made)
     for column, met in uses.items():
         kinds = Counter(use.held_as for use in met if use.held_as not in _NO_ID)
         if not kinds:
@@ -45,6 +46,21 @@ def columns_of_two_kinds(statements: Sequence[Statement]) -> Iterator[Breach]:
                 yield Breach(
                     "ids", statement.file.path, statement.line, f"{statement.file.module}: {column.name}", says
                 )
+
+
+def _ids_reckoned_with(
+    shipped: Sequence[Statement], uses: Mapping[Column, Sequence[_Use]], made: Made
+) -> Iterator[Breach]:
+    for statement in shipped:
+        for column in columns_reckoned_with(statement.sql, made.columns):
+            held_as = {use.held_as for use in uses.get(made.leads_to.get(column, column), ())} - _NO_ID
+            if held_as:
+                says = (
+                    f"{column.table}.{column.name} holds a {_short(min(held_as))}, and SQL hands back what it reckons from it as a "
+                    "number that could be anyone's. Read the column itself, and reckon in Python"
+                )
+                module = statement.file.module
+                yield Breach("ids", statement.file.path, statement.line, f"{module}: {column.name}", says)
 
 
 def _short(kind: str) -> str:

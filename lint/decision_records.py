@@ -9,8 +9,12 @@ _FILE = re.compile(r"\.(?:css|md|mjs|py|toml|tsx?)$")
 
 
 def misdirections(documents: Mapping[PurePath, str], listed: Collection[PurePath]) -> Iterator[str]:
-    records = {int(path.name[:4]): path for path in documents if path.is_relative_to(_FOLDER)}
-    for number, path in records.items():
+    records = dict[int, PurePath]()
+    for path in sorted(path for path in documents if path.is_relative_to(_FOLDER)):
+        number = int(path.name[:4])
+        first = records.setdefault(number, path)
+        if first != path:
+            yield f"{path}:1: adrs: {first} has the number {number} too. Give this the next number that no record has"
         if not documents[path].startswith(f"# {number}. "):
             yield f"{path}:1: adrs: Its heading doesn't start with its own number, {number}"
     yield from _citing_no_record(documents, records.keys())

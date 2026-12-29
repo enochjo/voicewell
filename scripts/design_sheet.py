@@ -59,6 +59,12 @@ class _Sheet:
 
 
 @dataclass(frozen=True)
+class _Point:
+    x: float
+    y: float
+
+
+@dataclass(frozen=True)
 class _Thing:
     id: str
     left: float
@@ -119,7 +125,7 @@ class _Layout:
 
     @property
     def phone(self) -> _Sides:
-        return _Sides(_MARGIN, self.top, _MARGIN + self.wide, self.top + self.high)
+        return _Sides(_MARGIN, top=self.top, right=_MARGIN + self.wide, bottom=self.top + self.high)
 
 
 class _Measured:
@@ -130,7 +136,9 @@ class _Measured:
         if name not in self._things:
             sys.exit(f'Nothing called "{name}" was measured in this picture.')
         thing = self._things[name]
-        return _Sides(thing.left * _PIXELS, thing.top * _PIXELS, thing.right * _PIXELS, thing.bottom * _PIXELS)
+        return _Sides(
+            thing.left * _PIXELS, top=thing.top * _PIXELS, right=thing.right * _PIXELS, bottom=thing.bottom * _PIXELS
+        )
 
     def places(self, edges: Sequence[str]) -> _Places:
         sides = {edge.rpartition(".")[2] for edge in edges}
@@ -170,35 +178,33 @@ def _marked(letter: str, line: _Line, measured: _Measured) -> _Mark:
 
 
 def _draw_box(draw: ImageDraw.ImageDraw, box: _Box, *, measured: _Measured, layout: _Layout) -> None:
-    gap = box.between or ()
-    names = [edge.rpartition(".")[0] for edge in gap] or box.around or ()
+    gap = box.between
+    names = box.around if gap is None else tuple(edge.rpartition(".")[0] for edge in gap)
+    if names is None:
+        sys.exit(f"The box of idea {box.idea} says neither what it is around nor what it is between.")
     around = [measured.thing(name) for name in names]
     x0, y0 = min(thing.left for thing in around), min(thing.top for thing in around)
     x1, y1 = max(thing.right for thing in around), max(thing.bottom for thing in around)
-    room = 0 if gap else 5 * _PIXELS
-    if gap:
+    room = 5 * _PIXELS if gap is None else 0
+    if gap is not None:
         places = measured.places(gap)
         if places.upright:
             x0, x1 = min(places.at), max(places.at)
         else:
             y0, y1 = min(places.at), max(places.at)
     phone = layout.phone
-    corners = (
-        max(phone.left + x0 - room, phone.left),
-        max(phone.top + y0 - room, phone.top),
-        min(phone.left + x1 + room, phone.right),
-        min(phone.top + y1 + room, phone.bottom),
-    )
-    draw.rounded_rectangle(corners, 24, outline=_ORANGE, width=9)
-    _draw_number(draw, box.idea, (corners[2] + 8, corners[1] - 8), radius=38, font=_BADGE)
+    top_left = _Point(max(phone.left + x0 - room, phone.left), y=max(phone.top + y0 - room, phone.top))
+    bottom_right = _Point(min(phone.left + x1 + room, phone.right), y=min(phone.top + y1 + room, phone.bottom))
+    draw.rounded_rectangle((top_left.x, top_left.y, bottom_right.x, bottom_right.y), 24, outline=_ORANGE, width=9)
+    _draw_number(draw, box.idea, _Point(bottom_right.x + 8, y=top_left.y - 8), radius=38, font=_BADGE)
 
 
 def _draw_number(
-    draw: ImageDraw.ImageDraw, number: int, centre: tuple[float, float], *, radius: int, font: ImageFont.FreeTypeFont
+    draw: ImageDraw.ImageDraw, number: int, centre: _Point, *, radius: int, font: ImageFont.FreeTypeFont
 ) -> None:
-    draw.circle(centre, radius, _ORANGE)
+    draw.circle((centre.x, centre.y), radius, _ORANGE)
     left, top, right, bottom = draw.textbbox((0, 0), str(number), font)
-    draw.text((centre[0] - (left + right) / 2, centre[1] - (top + bottom) / 2), str(number), _BACKGROUND, font)
+    draw.text((centre.x - (left + right) / 2, centre.y - (top + bottom) / 2), str(number), _BACKGROUND, font)
 
 
 def _wrapped(says: str, width: int) -> list[str]:
@@ -232,7 +238,7 @@ def _draw_pictures(canvas: Image.Image, pictures: Sequence[Image.Image], *, word
         if column == 0:
             draw.text((left, _MARGIN + 72), "Today", _INK, _HEADING, anchor="lm")
             continue
-        _draw_number(draw, column, (left + 72, _MARGIN + 72), radius=72, font=_HEADING)
+        _draw_number(draw, column, _Point(left + 72, y=_MARGIN + 72), radius=72, font=_HEADING)
         for row, said in enumerate(words.of_ideas[column - 1]):
             draw.text((left, layout.words_top + row * _TEXT_LINE), said, _INK, _WORDS)
 

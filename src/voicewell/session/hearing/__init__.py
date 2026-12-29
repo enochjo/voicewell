@@ -119,7 +119,7 @@ class Hearing:
         clearest = ended.clearest_first[0]
         start = self._started + timedelta(seconds=clearest.whole.starts_at)
         return SettledTurn(
-            ended.turn, clearest.seconds_alone, heard, start, start + timedelta(seconds=clearest.whole.seconds)
+            ended.turn, clearest.seconds_alone, heard, start, end=start + timedelta(seconds=clearest.whole.seconds)
         )
 
     def _rest_if_done(self) -> None:

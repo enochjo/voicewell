@@ -2,7 +2,6 @@ import asyncio
 import contextlib
 import io
 import math
-import re
 from collections.abc import Callable, Iterator, Mapping, Sequence
 from dataclasses import replace
 from pathlib import Path
@@ -53,7 +52,7 @@ class TestReading:
         assert row_of_tea(said) == ["4", "0", "25%", "100%", "100%", "25%", "2.5 (most 3.5)"]
         (tea,) = worst(said, naming="Tea.")
         assert "Bob" in tea
-        assert re.search(r"Ann.*Do you want tea or coffee tea and you", tea) is not None
+        assert "Do you want tea or coffee tea and you" in tea.partition("Ann")[2]
 
     def test_turns_each_shown_under_who_said_them_are_all_right(self, tmp_path: Path) -> None:
         captions = [

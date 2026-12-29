@@ -10,6 +10,16 @@ from lint.typed import FUNCTIONS, TypedFile, called, values_in
 from lint.unions import answer_of
 
 _OURS = "voicewell."
+_HOLD_WHAT_THEY_ARE_GIVEN = frozenset(
+    {
+        "builtins.dict",
+        "builtins.list",
+        "builtins.set",
+        "collections.Counter",
+        "collections.defaultdict",
+        "collections.deque",
+    }
+)
 _PLAIN = frozenset({"builtins.bytes", "builtins.int", "builtins.str"})
 
 
@@ -80,6 +90,10 @@ def _handed_over(file: TypedFile, node: ast.AST) -> Iterator[tuple[ast.expr, Typ
         case ast.AnnAssign(target=ast.Name(id=name), value=ast.expr() as value):
             if (held := file.type_of(node.target)) is not None:
                 yield value, held, name
+        case ast.Subscript(value=held, slice=key, ctx=ast.Store()):
+            for one in values_in(held_as) if (held_as := file.type_of(held)) is not None else ():
+                if isinstance(one, Instance) and one.type.fullname in _HOLD_WHAT_THEY_ARE_GIVEN and len(one.args) > 1:
+                    yield key, one.args[0], ast.unparse(held)
         case ast.Return(value=ast.expr() as value):
             function = next(each for each in file.around(node) if isinstance(each, FUNCTIONS))
             if (signature := file.signature(function)) is not None and not isinstance(function, ast.Lambda):
@@ -110,7 +124,10 @@ def _is_ours(file: TypedFile, function: CallableType, asked: ast.expr) -> bool:
     if function.is_type_obj():
         made = function.type_object()
         return made.fullname.startswith(_OURS) and not made.is_newtype
-    return file.asked(asked).startswith(_OURS) or function.definition is None
+    is_kept_in = isinstance(asked, ast.Attribute) and any(
+        made.fullname in _HOLD_WHAT_THEY_ARE_GIVEN for made in file.classes_of(asked.value)
+    )
+    return is_kept_in or file.asked(asked).startswith(_OURS) or function.definition is None
 
 
 def _parts(given: ast.expr) -> list[ast.expr]:

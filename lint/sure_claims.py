@@ -128,8 +128,8 @@ def _always_compares_so(file: TypedFile, claim: ast.Compare, does: ast.cmpop) ->
         return ast.unparse(other) == "None" and _is_never_none(file.type_of(one))
     longer, shorter = (one, other) if isinstance(does, ast.GtE | ast.Gt) else (other, one)
     if isinstance(does, ast.GtE | ast.LtE):
-        return _is_a_length(longer) and _most(shorter) <= 0
-    return isinstance(does, ast.Gt | ast.Lt) and _is_a_length(longer) and _most(shorter) < 0
+        return is_a_length(longer) and _most(shorter) <= 0
+    return isinstance(does, ast.Gt | ast.Lt) and is_a_length(longer) and _most(shorter) < 0
 
 
 def _is_itself(one: ast.expr, *, other: ast.expr) -> bool:
@@ -159,7 +159,7 @@ def _is_never_none(held: Type | None) -> bool:
     )
 
 
-def _is_a_length(held: ast.expr) -> bool:
+def is_a_length(held: ast.expr) -> bool:
     return isinstance(held, ast.Call) and ast.unparse(held.func) == "len"
 
 

@@ -10,10 +10,11 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from checkout import ROOT, SEAM_TEST, kept_files
-from results import COULDNT_RUN, RESULTS_SETTING, Result, code_now, keep_and_find_unreliable, read
+from results import COULDNT_RUN, RESULTS_SETTING, Outcome, code_now, keep_and_find_unreliable, read
 from run_of_tests import a_run_of_tests, started_as
 
 from voicewell.shared.clock.adapter import SystemClock
+from voicewell.shared.tasks import WentWrong
 from voicewell.shared.wire import read_each_answer
 
 _HANG_STOP_SECONDS = 10 * 60
@@ -35,8 +36,13 @@ class _Test:
 
 
 @dataclass(frozen=True)
+class _StillRunning(WentWrong):
+    pass
+
+
+@dataclass(frozen=True)
 class _Ended:
-    status: int | None
+    status: int | _StillRunning
     unreliable: Sequence[str]
 
 
@@ -76,7 +82,7 @@ def _tests_in(files: Sequence[str]) -> list[_Test]:
         listed = subprocess.run(command, cwd=ROOT, stdout=subprocess.PIPE, text=True, check=True).stdout
         for test in read_each_answer(listed, _Listed):
             file = Path(test.file).relative_to(ROOT).as_posix()
-            found.append(_Test(file, test.name, test.name.rsplit(" > ", 1)[-1]))
+            found.append(_Test(file, picked_by=test.name, name=test.name.rsplit(" > ", 1)[-1]))
     return found
 
 
@@ -84,7 +90,7 @@ def _python_tests(file: str) -> list[_Test]:
     body = ast.parse((ROOT / file).read_text(), filename=file).body
     classes = [node for node in body if isinstance(node, ast.ClassDef) and node.name.startswith("Test")]
     return [
-        _Test(file, inside + node.name, node.name.removeprefix("test_").replace("_", " "))
+        _Test(file, picked_by=inside + node.name, name=node.name.removeprefix("test_").replace("_", " "))
         for inside, within in [(f"{file}::", body), *((f"{file}::{one.name}::", one.body) for one in classes)]
         for node in within
         if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef) and node.name.startswith("test_")
@@ -153,7 +159,7 @@ def _run(picks: Mapping[str, _Picked]) -> int:
         from_here = _seconds()
         ran = _run_and_keep_results(file, its, started + _HANG_STOP_SECONDS)
         ended = ran.status
-        if ended is None:
+        if isinstance(ended, _StillRunning):
             _say(
                 f"The Tests: still running at {_as_duration(_HANG_STOP_SECONDS)}, the Hang stop, so stopped in {file}. "
                 "It looks stuck, not slow. What it said up to then is above."
@@ -185,12 +191,12 @@ def _run_and_keep_results(file: str, its: _Picked, hang_stop_at: float) -> _Ende
         told = read(results)
         if ended == COULDNT_RUN and any(one.why is not None for one in told):
             ended = 1
-        if ended is None:
+        if isinstance(ended, _StillRunning):
             told.append(
-                Result(_to_its_end(file, its), f"still running at {_as_duration(_HANG_STOP_SECONDS)}, the Hang stop")
+                Outcome(_to_its_end(file, its), f"still running at {_as_duration(_HANG_STOP_SECONDS)}, the Hang stop")
             )
         elif ended == 0:
-            told.append(Result(_to_its_end(file, its), None))
+            told.append(Outcome(_to_its_end(file, its), None))
         return _Ended(ended, keep_and_find_unreliable(told, code))
 
 
@@ -202,22 +208,22 @@ def _to_its_end(file: str, its: _Picked) -> str:
             return f"{', '.join(test.picked_by for test in tests)} in {file}, to the end"
 
 
-def _run_until_hang_stop(file: str, its: _Picked, hang_stop_at: float, *, results: Path) -> int | None:
+def _run_until_hang_stop(file: str, its: _Picked, hang_stop_at: float, *, results: Path) -> int | _StillRunning:
     settings = {**os.environ, RESULTS_SETTING: str(results), "HF_HUB_OFFLINE": "1"}
     with subprocess.Popen(_command_of(file, its), cwd=ROOT, env=settings) as process:
         ended = _ended_within(max(hang_stop_at - _seconds(), 0), process)
-        if ended is None:
+        if isinstance(ended, _StillRunning):
             process.send_signal(signal.SIGINT)
-            if _ended_within(_STOP_GRACE_SECONDS, process) is None:
+            if isinstance(_ended_within(_STOP_GRACE_SECONDS, process), _StillRunning):
                 process.kill()
         return ended
 
 
-def _ended_within(seconds: float, process: subprocess.Popen[bytes]) -> int | None:
+def _ended_within(seconds: float, process: subprocess.Popen[bytes]) -> int | _StillRunning:
     try:
         return process.wait(timeout=seconds)
     except subprocess.TimeoutExpired:
-        return None
+        return _StillRunning()
 
 
 def _command_of(file: str, its: _Picked) -> list[str]:

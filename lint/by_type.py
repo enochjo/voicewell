@@ -6,7 +6,9 @@ from lint.blanks import blanks_for_nothing
 from lint.breach import Breach, unless_accepted
 from lint.catch_all import catch_alls, kinds_told_apart_by_ifs
 from lint.columns import columns_of_two_kinds
+from lint.copies import written_twice
 from lint.deciders import deciders_that_reach_out
+from lint.facts import facts_of_shared
 from lint.facts_that_change import FACTS
 from lint.failures import failures_told_as_nothing
 from lint.files import TOP, is_shell, listed
@@ -14,12 +16,15 @@ from lint.hidden_states import hidden_states
 from lint.ids import ids_let_go
 from lint.kept import facts_with_two_keepers
 from lint.leads_on import states_led_elsewhere
+from lint.logged import logged_past_the_list
 from lint.moved_outside import states_moved_otherwise
+from lint.names import empty_names
 from lint.outside import jobs_no_longer_done, reaches_outside
 from lint.owned import state_open_to_others
+from lint.ports import ports_misused
 from lint.saved import saved_otherwise, tables_no_longer_made
-from lint.secrets_kept import secrets_logged
 from lint.shallow import shallows
+from lint.shapes import nameless_shapes
 from lint.stale import states_from_before_a_wait
 from lint.statements import Statement, statements_in
 from lint.states_inside import states_declared_otherwise
@@ -31,6 +36,8 @@ from lint.told_twice import facts_told_twice
 from lint.typed import TypedFile, typed
 from lint.unions import Classes
 from lint.unknown import used_unread
+from lint.weak_claims import claims_that_say_little
+from lint.went_wrong import troubles_hidden
 from lint.what_changes import facts_no_longer_there, kept_as_first_read, what_changes
 from lint.what_is_saved import SAVED, Saved
 from lint.yes_or_no import flags_handed_over
@@ -46,12 +53,19 @@ _OF_EACH_FILE = (
     flags_handed_over,
     blanks_for_nothing,
     facts_told_twice,
-    secrets_logged,
+    facts_of_shared,
+    nameless_shapes,
+    empty_names,
+    ports_misused,
+    logged_past_the_list,
     failures_told_as_nothing,
+    troubles_hidden,
+    written_twice,
     ids_let_go,
     reaches_outside,
     used_unread,
     claims_that_cant_fail,
+    claims_that_say_little,
 )
 
 

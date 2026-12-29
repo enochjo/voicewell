@@ -12,7 +12,7 @@ from typing import NewType
 
 from voicewell.shared.clock import Clock
 from voicewell.shared.home_shelf import HomeShelf
-from voicewell.shared.tasks import Failed, started, stopped, tried
+from voicewell.shared.tasks import Failed, WentWrong, started, stopped, tried
 from voicewell.shared.wire import read_rows
 
 __all__ = ["AccountId", "Database", "SessionNumber"]
@@ -29,7 +29,7 @@ _COPIED_EVERY = timedelta(minutes=1)
 
 
 @dataclass(frozen=True)
-class _PutBackMeanwhile:
+class _PutBackMeanwhile(WentWrong):
     pass
 
 

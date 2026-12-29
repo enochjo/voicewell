@@ -28,6 +28,7 @@ _FLEURS_REVISION = "70bb2e84b976b7e960aa89f1c648e09c59f894dd"
 
 @dataclass(frozen=True)
 class _Recording:
+    name: str
     sound: torch.Tensor
     words: str
 
@@ -47,9 +48,9 @@ class OmniVoiceCloner:
         if not torch.cuda.is_available():
             raise Stopped("Voices are cloned on a GPU, and this machine has none: scripts/bench make-on-gpu rents one.")
         self._recordings = {
-            f"{folder}/{name}": recording
+            f"{folder}/{recording.name}": recording
             for folder in sorted({str(PurePath(each).parent) for each in recordings})
-            for name, recording in _fetched(
+            for recording in _fetched(
                 folder, {PurePath(each).name for each in recordings if str(PurePath(each).parent) == folder}
             )
         }
@@ -86,7 +87,7 @@ def _letters(text: str) -> int:
     return sum(unicodedata.category(letter)[0] in "LMN" for letter in text)
 
 
-def _fetched(folder: str, names: Collection[str]) -> Iterator[tuple[str, _Recording]]:
+def _fetched(folder: str, names: Collection[str]) -> Iterator[_Recording]:
     language, split = PurePath(folder).parts
     listed = [
         line.split("\t")
@@ -100,8 +101,8 @@ def _fetched(folder: str, names: Collection[str]) -> Iterator[tuple[str, _Record
             name = PurePath(member.name).name
             if name in names and (kept := recordings.extractfile(member)) is not None:
                 sound, rate = soundfile.read(io.BytesIO(kept.read()), dtype="float32")
-                assert rate == HEARD_RATE, f"{name} was recorded at another rate"
-                yield name, _Recording(torch.from_numpy(sound), words[name])
+                assert rate == HEARD_RATE, f"FLEURS holds {name} at another rate"
+                yield _Recording(name, torch.from_numpy(sound), words=words[name])
 
 
 def _from_fleurs(name: str) -> str:

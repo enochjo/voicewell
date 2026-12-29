@@ -5,6 +5,8 @@ from decimal import Decimal
 from enum import StrEnum
 from typing import Literal, Protocol
 
+from voicewell.shared.tasks import WentWrong
+
 __all__ = ["Card", "GpuState", "HeldByRunPod", "NoLog", "NoneFree", "Refused", "RentedGpu", "RunPod", "RunPodFailed"]
 
 
@@ -39,12 +41,12 @@ class RentedGpu:
 
 
 @dataclass(frozen=True)
-class NoneFree:
+class NoneFree(WentWrong):
     pass
 
 
 @dataclass(frozen=True)
-class NoLog:
+class NoLog(WentWrong):
     pass
 
 

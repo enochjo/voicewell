@@ -69,7 +69,10 @@ class _BubblesRead:
     def reads_instead(self, language: Language, *, before: Language, still_to_come: AbstractSet[TurnId]) -> None:
         for turn in list(self._bubbles):
             too_soon = turn in still_to_come
-            self._happens(turn, ReadsInsteadTooSoon(language, before) if too_soon else ReadsInstead(language, before))
+            self._happens(
+                turn,
+                ReadsInsteadTooSoon(language, before=before) if too_soon else ReadsInstead(language, before=before),
+            )
 
     def follow(self, turns: Iterable[TurnId]) -> None:
         for turn in turns:
@@ -83,7 +86,7 @@ class _BubblesRead:
             language = language_of(before, theirs=theirs)
             as_read, in_theirs = in_language(language), None if language == theirs else in_language(theirs)
             assert as_read is not None, "a Bubble is read in a language that its turn is captioned in"
-            self._happens(turn, Drawn(as_read) if in_theirs is None else DrawnInBoth(as_read, in_theirs))
+            self._happens(turn, Drawn(as_read) if in_theirs is None else DrawnInBoth(as_read, in_theirs=in_theirs))
 
     def _happens(self, turn: TurnId, happened: BubbleHappening) -> None:
         before = self._bubbles.get(turn)

@@ -109,7 +109,7 @@ class FakeListener:
         )
         self._script = script
         self._fails_from = fails_from
-        self._phones: dict[str, str] = {}
+        self._phones: dict[AudioKey, str] = {}
 
     def knows(self, phone: str, *, audio_key: AudioKey) -> None:
         self._phones[audio_key] = phone

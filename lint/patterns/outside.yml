@@ -1,18 +1,3 @@
-id: outside.py
-language: Python
-severity: error
-message: Nothing handed in from outside is optional. Hand in a stand-in that says what it leaves out
-rule:
-  kind: type
-  any:
-    - regex: ^(\w+\.)*Optional\[
-    - has: { kind: none, stopBy: { not: { kind: binary_operator } } }
-  inside:
-    kind: assignment
-    inside:
-      kind: expression_statement
-      inside: { kind: block, inside: { kind: class_definition, has: { field: name, regex: ^(Outside|Ports)$ } } }
----
 id: outside.time-zone
 language: Tsx
 severity: error

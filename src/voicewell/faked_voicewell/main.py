@@ -3,14 +3,14 @@ import asyncio
 import sys
 from dataclasses import dataclass
 
-from voicewell.faked_voicewell.served import served
+from voicewell.faked_voicewell.served import Saying, served
 from voicewell.shared.settings import read_command
 
 _CONVERSATION = (
-    ("Ann", "Good morning everyone, shall we start?"),
-    ("Bob", "Yes, I think we are all here."),
-    ("Ann", "The train was late again this morning."),
-    ("Bob", "It is always late when it rains."),
+    Saying("Ann", words="Good morning everyone, shall we start?"),
+    Saying("Bob", words="Yes, I think we are all here."),
+    Saying("Ann", words="The train was late again this morning."),
+    Saying("Bob", words="It is always late when it rains."),
 )
 
 

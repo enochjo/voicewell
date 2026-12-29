@@ -40,7 +40,7 @@ def _schema(holds: Holds) -> Mapping[str, object]:
         case List(each):
             return {"type": "array", "items": _schema(each)}
         case Records((form,)):
-            fields = {name: _schema(each) for name, (each, _) in fields_of(form).items()}
+            fields = {name: _schema(field.holds) for name, field in fields_of(form).items()}
             return {"type": "object", "properties": fields, "required": [*fields], "additionalProperties": False}
         case Words() | OrNone() | ByName() | Records():
             raise TypeError(f"no form holds {holds}")
@@ -94,7 +94,7 @@ class _Printed:
                 hint.__name__, hint, lambda name: f"export type {name} = Named<{plain}, {_literal(name)}>;\n"
             )
         if typing.get_origin(hint) in (Union, types.UnionType):
-            return " | ".join("null" if arg is types.NoneType else self.type_of(arg) for arg in typing.get_args(hint))
+            return " | ".join("null" if one is types.NoneType else self.type_of(one) for one in typing.get_args(hint))
         return self._unnamed_type_of(hint)
 
     def _unnamed_type_of(self, hint: object) -> str:
@@ -142,7 +142,7 @@ class _Printed:
             kind = kind_of(record)
             if kind not in self._read:
                 self._read[kind] = {}
-                self._read[kind] |= {name: self._as_read(held) for name, (held, _) in fields_of(record).items()}
+                self._read[kind] |= {name: self._as_read(field.holds) for name, field in fields_of(record).items()}
         return [kind_of(record) for record in records]
 
     def _as_read(self, holds: Holds) -> object:

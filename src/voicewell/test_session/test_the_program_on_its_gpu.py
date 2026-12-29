@@ -65,7 +65,7 @@ class TestTheProgramOnItsGpu:
                 await asyncio.wait_for(program.running, 20)
 
             assert front_desk.heard[0].ended_ago is None
-            assert front_desk.heard[-1].ended_ago is not None
+            assert front_desk.knows_it_ended
 
 
 MIC_RATE = 16_000

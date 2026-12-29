@@ -4,27 +4,10 @@ from pathlib import PurePath
 
 import grimp
 
+from lint.names import empty_words_in
 from lint.rules import MOST_LINES
 
 _OURS = frozenset({"src", "scripts", "lint", "phone_page"})
-_SAYS_NOTHING = frozenset(
-    {
-        *(
-            "base",
-            "common",
-            "general",
-            "handler",
-            "handlers",
-            "helper",
-            "helpers",
-            "lib",
-            "libs",
-            "manager",
-            "managers",
-        ),
-        *("misc", "stuff", "tool", "toolbox", "toolkit", "tools", "util", "utilities", "utils", "various"),
-    }
-)
 _PACKAGE = "__init__.py"
 _STANDS_BESIDE = frozenset({"adapter.py", "fake.py"})
 _HOOKS = "hooks"
@@ -36,8 +19,7 @@ def misfiled(paths: Collection[PurePath], lengths: Mapping[PurePath, int]) -> It
     for path in ours:
         if held[path.parent] == 1 and path.parent.name != _HOOKS:
             yield f"{path}:1: folders: {path.parent}/ holds this alone. Move it up a folder"
-        for part in {*path.parent.parts, path.name.partition(".")[0]} & _SAYS_NOTHING:
-            yield f"{path}:1: folders: {part} says nothing of what this does. Name it for its job"
+        yield from empty_words_in(path)
 
     yield from _split_for_nothing(ours, lengths)
 

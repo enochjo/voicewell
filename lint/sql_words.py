@@ -13,6 +13,7 @@ _BEGINS = frozenset({"DELETE", "INSERT", "REPLACE", "SELECT", "UPDATE"})
 _ENDS_WHAT_IS_SET = frozenset({"WHERE", "RETURNING", "FROM", "ORDER", "LIMIT", "ON"})
 _STANDS_ALONE = re.compile(r"\?|:\w+|\w+|'(?:[^']|'')*'")
 _IS_HANDED_IN = re.compile(r"\?|:\w+")
+_ONLY_COUNTS = frozenset({"COUNT", "EXISTS"})
 _FROM_THE_ROW_ADDED = ("excluded", ".")
 
 
@@ -230,3 +231,12 @@ def columns_read(sql: str, tables: Mapping[str, Sequence[str]]) -> dict[str, Col
         if column is not None:
             found[one[-1]] = column
     return found
+
+
+def columns_reckoned_with(sql: str, tables: Mapping[str, Sequence[str]]) -> list[Column]:
+    words = _words_of(sql)
+    if words[0].upper() != "SELECT":
+        return []
+    here = _tables_named(words, tables)
+    reckoned = [one for one in _items(words[1:]) if "(" in one and one[0].upper() not in _ONLY_COUNTS]
+    return [column for one in reckoned for word in one if (column := _column_named(word, here)) is not None]

@@ -5,6 +5,7 @@ from dataclasses import replace
 
 import pytest
 
+from voicewell.session.ids import TurnId
 from voicewell.session.listener.fake import Said, sound_at
 from voicewell.session.messages import EndSession, NameVoice, VoiceNamed, VoicesNotRead
 from voicewell.session.writer import ToRead
@@ -521,7 +522,7 @@ class TestBeingRecognised:
             host, guest = await the_host(session), await a_guest(session)
             await host.tap(sound_at(script, "host"))
             await guest.tap(sound_at(script, "guest"))
-            names_shown: dict[int, set[str]] = {}
+            names_shown: dict[TurnId, set[str]] = {}
             while session.now < ALL_SAID_BY_SECONDS:
                 await session.play_for(0.5)
                 for bubble, (name, _) in zip(guest.screen.bubbles, who_said(guest), strict=True):

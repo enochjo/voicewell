@@ -6,19 +6,3 @@ rule:
   kind: decorator
   regex: ^@(dataclasses\.)?dataclass\b
   not: { regex: frozen=True }
----
-id: records.open
-language: Python
-severity: error
-message: The record is frozen but what this holds is not. Hold a tuple, a frozenset or a Mapping
-rule:
-  kind: type
-  regex: &changeable ^(list|dict|set|deque|defaultdict|Counter|bytearray)\b
-  inside:
-    kind: assignment
-    inside:
-      kind: expression_statement
-      inside:
-        kind: block
-        inside:
-          { kind: class_definition, inside: { kind: decorated_definition, has: { kind: decorator, regex: dataclass } } }

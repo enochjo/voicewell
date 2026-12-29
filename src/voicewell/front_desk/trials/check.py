@@ -83,8 +83,8 @@ class Check:
         if not ends or gpu.ended_at is None:
             return
         out = [
-            min(end, gpu.ended_at) - start + _MINUTE
-            for start, end in self._luck.out_between(min(ends), until=gpu.ended_at)
+            min(out.till, gpu.ended_at) - out.since + _MINUTE
+            for out in self._luck.out_between(min(ends), until=gpu.ended_at)
         ]
         gone_within = _GONE_WITHIN + (timedelta(hours=1) if self._luck.rents_unsaid else timedelta(0))
         if gpu.ended_at > min(ends) + gone_within + sum(out, timedelta(0)):
@@ -100,9 +100,10 @@ class Check:
         ended_alone = session.end_asked_at is None and session.told_at is None
         said_all = session.end_heard and ended_alone and not session.was_alone
         used, billed = session.haiku, (receipt.input_tokens, receipt.output_tokens)
-        if billed != (used.input_tokens, used.output_tokens) and (said_all or billed[0] > used.input_tokens):
+        if billed != (used.input_tokens, used.output_tokens) and (said_all or receipt.input_tokens > used.input_tokens):
             self._story.fault(f"{gpu.name} is billed {billed} tokens, and used {used}")
-        money_came_later = session.host.money_came_at >= receipt.ended_at
+        money_came_at = session.host.money_came_at
+        money_came_later = money_came_at is not None and money_came_at >= receipt.ended_at
         had_enough = cents_in(receipt.credits_after) > _LEFT_ONCE_SPENT_CENTS and not money_came_later
         if receipt.out_of_credits and had_enough:
             self._story.fault(f"{gpu.name} ended for want of Credits, with {receipt.credits_after} left")
@@ -130,7 +131,7 @@ class Check:
             self._story.fault(f"{host.person.name} still can't be refunded")
             return
         await self._story.clock.sleep(60)
-        refunded = sum(sum(self._voicewell.stripe.refunds.get(payment, ())) for payment in host.payments)
+        refunded = sum(cents for payment in host.payments for cents in self._voicewell.stripe.refunds.get(payment, ()))
         if cents_in(shown.credits) != host.given - paid - refunded:
             self._story.fault(
                 f"{host.person.name} got {host.given}, paid {paid} and was refunded {refunded} cents, but holds {shown.credits}"

@@ -38,7 +38,7 @@ _SPEAKS_TO_PEOPLE = (
     PurePath("src/voicewell/gpus"),
     PurePath("phone_page/page/src"),
 )
-_FEWEST_WORDS_OF_A_SENTENCE = 4
+_FEWEST_WORDS_OF_A_SENTENCE = 2
 _KEEPS_OLD_WORDS = (PurePath("lint"), PurePath("docs"), GLOSSARY)
 
 

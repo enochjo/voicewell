@@ -1,4 +1,3 @@
-import asyncio
 import itertools
 from array import array
 from collections.abc import Mapping, Sequence
@@ -21,7 +20,7 @@ from voicewell.shared.desk_link import GuestKey, HostKey, SessionOrder
 from voicewell.shared.desk_link.fake import FakeFrontDesk
 from voicewell.shared.languages import SPEAKABLE
 from voicewell.shared.serving import listens, port_of, serving
-from voicewell.shared.tasks import started
+from voicewell.shared.tasks import each_answer, started
 
 _LONGEST_ROOM = timedelta(hours=1)
 _SENT_EVERY_SECONDS = 0.1
@@ -30,7 +29,14 @@ _JITTER = np.random.default_rng(0)
 
 async def play(room: StoredRoom, listener: Listener, writer: Writer, *, clock: Clock) -> Played:
     recorded = room.recorded()
-    order = SessionOrder("", "", HostKey("host"), GuestKey("guest"), clock.now() + _LONGEST_ROOM, "")
+    order = SessionOrder(
+        "",
+        front_desk_address="",
+        host_key=HostKey("host"),
+        guest_key=GuestKey("guest"),
+        end_by=clock.now() + _LONGEST_ROOM,
+        anthropic_api_key="",
+    )
     session = Session(Outside(listener, writer, FakeFrontDesk().reached_by_a_session(), clock), order)
     listening = listens(0)
     connect = over_the_web(f"http://127.0.0.1:{port_of(listening)}", {})
@@ -43,7 +49,7 @@ async def play(room: StoredRoom, listener: Listener, writer: Writer, *, clock: C
         ]
         reading = [started(_read_to_the_end(phone, clock)) for phone in phones]
         began = clock.now()
-        await asyncio.gather(
+        await each_answer(
             *(
                 _Mic(phone, link, began, clock).records(heard)
                 for phone, link, heard in zip(
@@ -54,7 +60,7 @@ async def play(room: StoredRoom, listener: Listener, writer: Writer, *, clock: C
         if not await session.caught_up():
             raise Stopped(f"The session ended before {room.name} did, so nothing is kept; its log above says why.")
         await phones[0].says(EndSession())
-        await asyncio.gather(*reading, running)
+        await each_answer(*reading, running)
     shown = (_captions(each.result(), session, began=began) for each in reading[: len(SPEAKABLE)])
     return Played(room.name, recorded.room.spoken, tuple(map(ShownIn, SPEAKABLE, shown)))
 
@@ -87,7 +93,7 @@ def _captions(shown: Sequence[_Shown], session: Session, *, began: datetime) -> 
     for each in shown:
         said = session.was_said(each.turn)
         start, end, shown_at = ((at - began).total_seconds() for at in (said.start, said.end, each.at))
-        captions.append(Caption(each.voice, each.caption, start, end, shown_at))
+        captions.append(Caption(each.voice, each.caption, start, end=end, shown_at=shown_at))
     return tuple(sorted(captions, key=lambda caption: caption.start))
 
 

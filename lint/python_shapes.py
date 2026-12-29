@@ -1,27 +1,19 @@
 import ast
 import itertools
-import json
 import re
 import unicodedata
 from collections.abc import Collection, Iterator, Mapping
 from pathlib import PurePath
-
-from lint.files import TOP
 
 _CONSTANT = re.compile(r"[A-Z][A-Z\d_]*")
 _MODULE_IN_A_SCRIPT = re.compile(r"\b(?:from|import)\s+([\w.]+)|\b(\w+(?:\.\w+)+)")
 _WORD = re.compile(r"\w+")
 _ITS_OWN_LOGGER = "logging.getLogger(__name__)"
 _CALLED_BY_NAME = frozenset({"main", "MEMORY_MB"})
-_LENGTHS_OF_TIME = ("_WITHIN", "_AFTER", "_EVERY", "_FOR")
 _STANDS_IN = frozenset({"adapter.py", "fake.py"})
 _LANGUAGES = PurePath("src/voicewell/shared/languages.py")
 _FAKED = PurePath("src/voicewell/faked_voicewell")
 _READS_SAVED = "read_any_version"
-_FEWEST_LISTED = 3
-_WORD_OF_A_NAME = re.compile(r"[a-z]+|[A-Z][a-z]*")
-_VAGUE = json.loads((TOP / "lint/vague_names.json").read_text())
-_DOES_ANYTHING, _SAYS_NOTHING = frozenset(_VAGUE["does_anything"]), frozenset(_VAGUE["says_nothing"])
 _FUNCTIONS = (ast.FunctionDef, ast.AsyncFunctionDef)
 
 
@@ -33,21 +25,17 @@ def misshapes(
     fakes = {path: tree for path, tree in trees.items() if path.name in _STANDS_IN}
     yield from _names_only_their_own_file_uses({**shipped, **fakes}, trees=trees, others=others)
     yield from _constants_kept_twice(trees)
-    yield from _second_fakes(trees, tests)
     yield from _ids_as_plain_values(trees)
     saved = _saved_records(trees)
     for path, tree in shipped.items():
         yield from _left_out_inputs(path, tree)
         yield from _left_out_of_any(path, tree)
         yield from _left_out_fields(path, tree, saved)
-        yield from _fields_listed_by_hand(path, tree)
-        yield from _lengths_without_a_unit(path, tree)
-        yield from _named_for_nothing(path, tree)
         if path != _LANGUAGES and not path.is_relative_to(_FAKED):
             yield from _marks_of_languages(path, tree)
 
 
-def _constants(tree: ast.Module) -> Iterator[tuple[str, int, ast.expr]]:
+def constants_of(tree: ast.Module) -> Iterator[tuple[str, int, ast.expr]]:
     for node in tree.body:
         match node:
             case (
@@ -165,62 +153,13 @@ def _names_taken_from_others(tree: ast.Module) -> Iterator[tuple[str, str]]:
             yield modules[read_from], node.attr
 
 
-def _fields_listed_by_hand(path: PurePath, tree: ast.Module) -> Iterator[str]:
-    for node in ast.walk(tree):
-        if isinstance(node, ast.Dict) and len(node.keys) >= _FEWEST_LISTED:
-            listed = [ast.unparse(key) if key else "" for key in node.keys]
-            if listed == [repr(ast.unparse(value).removeprefix("self.")) for value in node.values] and all(
-                isinstance(value, ast.Attribute) for value in node.values
-            ):
-                yield f"{path}:{node.lineno}: fields: A field added later is forgotten here. Call dataclasses.asdict"
-
-
-def _lengths_without_a_unit(path: PurePath, tree: ast.Module) -> Iterator[str]:
-    for name, line, value in _constants(tree):
-        is_a_number = isinstance(value, ast.Constant) and isinstance(value.value, int | float)
-        if is_a_number and name.endswith(_LENGTHS_OF_TIME):
-            yield f"{path}:{line}: units: {name} doesn't say its unit. Make it a timedelta, or end its name in _SECONDS"
-
-
-def _named_for_nothing(path: PurePath, tree: ast.Module) -> Iterator[str]:
-    for node in ast.walk(tree):
-        if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef | ast.ClassDef):
-            words = [word.lower() for word in _WORD_OF_A_NAME.findall(node.name)]
-            if _SAYS_NOTHING.issuperset(words) and (len(words) > 1 or _DOES_ANYTHING.issuperset(words)):
-                yield f"{path}:{node.lineno}: names: {node.name} says nothing of what this does. Name it for its job"
-
-
 def _constants_kept_twice(trees: Mapping[PurePath, ast.Module]) -> Iterator[str]:
     first: dict[tuple[str, str], tuple[PurePath, int]] = {}
     for path, tree in trees.items():
-        for name, line, value in _constants(tree):
+        for name, line, value in constants_of(tree):
             kept = first.setdefault((name.lstrip("_"), ast.dump(value)), (path, line))
             if kept[0] != path:
                 yield f"{path}:{line}: names: {kept[0]}:{kept[1]} keeps the same {name}. If both are one fact, keep it in one. If not, name each for its own job"
-
-
-def _second_fakes(trees: Mapping[PurePath, ast.Module], tests: Collection[PurePath]) -> Iterator[str]:
-    ports = _faked_ports(trees)
-    fakes = {fake.name for path, tree in trees.items() if path.name in _STANDS_IN for fake in _classes(tree)}
-    made_in_tests = [(path, made) for path in tests if path.name not in _STANDS_IN for made in _classes(trees[path])]
-    for path, made in made_in_tests:
-        bases = set(map(ast.unparse, made.bases))
-        stands_for = sorted(bases & fakes) or [port for port, asked in ports.items() if asked <= _asked_of(made)]
-        if "Protocol" not in bases and stands_for:
-            yield (
-                f"{path}:{made.lineno}: fakes: {made.name} is a second stand-in for {' and '.join(stands_for)}. "
-                "Give the port's one fake what this needs"
-            )
-
-
-def _faked_ports(trees: Mapping[PurePath, ast.Module]) -> dict[str, set[str]]:
-    return {
-        port.name: _asked_of(port)
-        for path, tree in trees.items()
-        if path.parent / "fake.py" in trees
-        for port in _classes(tree)
-        if "Protocol" in map(ast.unparse, port.bases) and _asked_of(port)
-    }
 
 
 def _ids_as_plain_values(trees: Mapping[PurePath, ast.Module]) -> Iterator[str]:
@@ -257,10 +196,6 @@ def _classes(tree: ast.Module) -> list[ast.ClassDef]:
     return [node for node in ast.walk(tree) if isinstance(node, ast.ClassDef)]
 
 
-def _asked_of(made: ast.ClassDef) -> set[str]:
-    return {each.name for each in made.body if isinstance(each, _FUNCTIONS) and not each.name.startswith("_")}
-
-
 def _left_out_inputs(path: PurePath, tree: ast.Module) -> Iterator[str]:
     for node in ast.walk(tree):
         if not isinstance(node, _FUNCTIONS) or _is_override(node):
@@ -268,7 +203,8 @@ def _left_out_inputs(path: PurePath, tree: ast.Module) -> Iterator[str]:
         for default in filter(None, (*node.args.defaults, *node.args.kw_defaults)):
             yield (
                 f"{path}:{default.lineno}: inputs: {node.name} settles this when a caller leaves it out, and nothing "
-                "there says so. Require it, or write two functions"
+                "there says so. Take the default out, and have each caller say what it wants. If they want two things, write a "
+                "function for each, named for what it does"
             )
 
 
@@ -309,7 +245,7 @@ def _left_out_fields(path: PurePath, tree: ast.Module, saved: Collection[str]) -
             if isinstance(field, ast.AnnAssign) and field.value is not None and _is_a_default(field.value):
                 yield (
                     f"{path}:{field.lineno}: inputs: {record.name} settles {ast.unparse(field.target)} when whoever makes "
-                    "it leaves it out, and nothing there says so. Require it"
+                    "it leaves it out, and nothing there says so. Take the default out, and have whoever makes one say what it is"
                 )
 
 

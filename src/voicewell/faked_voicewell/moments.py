@@ -7,7 +7,7 @@ from decimal import Decimal
 from pathlib import Path
 
 from voicewell.faked_voicewell.held_phone import PICTURES, FromTheTab, HeldPhone
-from voicewell.faked_voicewell.served import GIFT, ServedVoicewell, Shown, email_of, served
+from voicewell.faked_voicewell.served import GIFT, Saying, ServedVoicewell, Shown, email_of, served
 from voicewell.front_desk.groups import Group
 from voicewell.gpus import Card
 from voicewell.shared.desk_link import GuestKey
@@ -19,64 +19,64 @@ GROUP = "Book club"
 KOREAN = Language("kor_Hang")
 _ENGLISH = Language("eng_Latn")
 _SAID = (
-    ("Ann", "Good morning everyone, shall we start?"),
-    ("Bob", "Yes, I think we are all here."),
-    ("Ann", "The train was late again this morning."),
+    Saying("Ann", words="Good morning everyone, shall we start?"),
+    Saying("Bob", words="Yes, I think we are all here."),
+    Saying("Ann", words="The train was late again this morning."),
 )
 _SAID_AT_LENGTH = (
-    ("Ann", "Good morning everyone, shall we start?"),
-    ("Bob", "Yes, I think we are all here."),
-    ("Cho", "Almost, Dana is parking the car."),
-    ("Ann", "Then let us begin with the book."),
-    ("Bob", "I finished it on the train yesterday."),
-    (
+    Saying("Ann", words="Good morning everyone, shall we start?"),
+    Saying("Bob", words="Yes, I think we are all here."),
+    Saying("Cho", words="Almost, Dana is parking the car."),
+    Saying("Ann", words="Then let us begin with the book."),
+    Saying("Bob", words="I finished it on the train yesterday."),
+    Saying(
         "Ann",
-        (
+        words=(
             "Wonderful, because this chapter surprised me. Everything the grandmother remembered about the village "
             "turned out to belong to somebody else, and nobody had ever corrected her."
         ),
     ),
-    (
+    Saying(
         "Ann",
-        (
+        words=(
             "Her daughter understood immediately, of course, but she waited until the funeral before saying anything "
             "to the neighbours."
         ),
     ),
-    ("Ann", "That silence felt more honest than the apology."),
-    ("Cho", "I cried at that part."),
-    ("Bob", "Me too."),
-    (
+    Saying("Ann", words="That silence felt more honest than the apology."),
+    Saying("Cho", words="I cried at that part."),
+    Saying("Bob", words="Me too."),
+    Saying(
         "Cho",
-        (
+        words=(
             "Although the translation sometimes sounded uncomfortable, especially whenever the brothers argued "
             "about their inheritance beside the harbour."
         ),
     ),
-    ("Ann", "Which translation did you read?"),
-    ("Cho", "The older one, from the library."),
-    ("Bob", "Mine was the newer one."),
-    (
+    Saying("Ann", words="Which translation did you read?"),
+    Saying("Cho", words="The older one, from the library."),
+    Saying("Bob", words="Mine was the newer one."),
+    Saying(
         "Bob",
-        (
+        words=(
             "Comparing them would be interesting, because the opening paragraph describes completely different "
             "weather, and afterwards the whole conversation seems friendlier."
         ),
     ),
-    (
+    Saying(
         "Bob",
-        "Even the grandmother laughs there, which I never expected after reading your version of it.",
+        words="Even the grandmother laughs there, which I never expected after reading your version of it.",
     ),
-    ("Bob", "You will see, it changes everything about her."),
-    ("Ann", "Let us compare them next week."),
-    ("Cho", "Good idea."),
-    ("Bob", "I can bring both."),
-    ("Ann", "Perfect, thank you Bob."),
-    ("Cho", "Who is choosing the next book?"),
+    Saying("Bob", words="You will see, it changes everything about her."),
+    Saying("Ann", words="Let us compare them next week."),
+    Saying("Cho", words="Good idea."),
+    Saying("Bob", words="I can bring both."),
+    Saying("Ann", words="Perfect, thank you Bob."),
+    Saying("Cho", words="Who is choosing the next book?"),
 )
 _THEN_SAID = (
-    ("Bob", "It is my turn, I believe."),
-    ("Ann", "Then surprise us again."),
+    Saying("Bob", words="It is my turn, I believe."),
+    Saying("Ann", words="Then surprise us again."),
 )
 _MANY_GROUPS = (
     "Family",
@@ -181,9 +181,9 @@ async def _in_session(voicewell: ServedVoicewell, phone: HeldPhone) -> AsyncGene
         key = await copies_key(voicewell, phone)
         async with voicewell.someone("bob").joins(key, language=KOREAN):
             await phone.sees("Someone joined")
-            for speaker, words in _SAID:
-                voicewell.says(speaker, words=words)
-            await phone.sees(_SAID[-1][1])
+            for saying in _SAID:
+                voicewell.says(saying.speaker, words=saying.words)
+            await phone.sees(_SAID[-1].words)
             yield
 
 
@@ -196,14 +196,14 @@ async def _long_session(voicewell: ServedVoicewell, phone: HeldPhone) -> AsyncGe
         await voicewell.says_at_once(_SAID_AT_LENGTH, hosts_phone)
         await opens_an_invite(voicewell, phone, started.guest_key)
         await phone.taps("Join session")
-        await phone.sees(_SAID_AT_LENGTH[-1][1])
+        await phone.sees(_SAID_AT_LENGTH[-1].words)
         await phone.taps("Name Voice 1")
         await phone.taps("Their name")
         await phone.types("Ann")
         await phone.taps("Save")
-        for speaker, words in _THEN_SAID:
-            voicewell.says(speaker, words=words)
-        await phone.sees(_THEN_SAID[-1][1])
+        for saying in _THEN_SAID:
+            voicewell.says(saying.speaker, words=saying.words)
+        await phone.sees(_THEN_SAID[-1].words)
         yield
 
 
@@ -301,7 +301,7 @@ async def pictured(
         measurements = file.with_suffix(".json")
         things = [{name: held for name, held in asdict(thing).items() if held is not None} for thing in shown.things]
         measurements.write_text(json.dumps(things, indent=1, ensure_ascii=False) + "\n")
-        pictures.append(Pictured(file, measurements, shown))
+        pictures.append(Pictured(file, measurements=measurements, shown=shown))
 
     async with served(0, []) as voicewell, MOMENTS[moment](voicewell, phone):
         for name in taps:

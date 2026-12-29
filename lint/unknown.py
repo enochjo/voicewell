@@ -4,12 +4,11 @@ from collections.abc import Iterator, Sequence
 from mypy.types import AnyType, Instance, TupleType, Type
 
 from lint.breach import Breach
-from lint.origins import given_to
-from lint.rules import is_test
-from lint.typed import FUNCTIONS, TypedFile, everything_in, is_of_a_library, is_text, values_in
+from lint.rules import is_test, stands_in
+from lint.typed import TypedFile, everything_in, is_of_a_library, values_in
 
 _READERS = ("voicewell.shared.wire.",)
-_ANSWERS = "voicewell.shared.web.Site."
+_UNREAD = "voicewell.shared.wire.Unread"
 _READS_TYPES = frozenset({"scripts/checks/saved_records.py", "scripts/checks/phone_page_types.py"})
 _TYPES_MADE = frozenset({"NewType"})
 _BASES_FIRST_STEP = "super().__init__"
@@ -40,24 +39,19 @@ def used_unread(files: Sequence[TypedFile]) -> Iterator[Breach]:
         if is_test(file.path) or f"{file.module}.".startswith(_READERS) or str(file.path) in _READS_TYPES:
             continue
         for node in file.nodes:
-            if isinstance(node, ast.expr) and (_begins_unknown(file, node) or _is_an_answer_picked_at(file, node)):
+            if isinstance(node, ast.expr) and (_begins_unknown(file, node) or _searched_as_text(file, node)):
                 what = ast.unparse(node)
                 yield Breach("unknown", file.path, node.lineno, f"{file.module}: {what}", _SAYS.format(what=what))
 
 
-def _is_an_answer_picked_at(file: TypedFile, node: ast.expr) -> bool:
-    holder = file.holders.get(node)
-    is_picked_at = isinstance(holder, ast.Attribute | ast.Subscript | ast.Compare | ast.FormattedValue)
-    if not is_picked_at or not isinstance(node, ast.Name | ast.Await) or not is_text(file.type_of(node)):
-        return False
-    function = next((each for each in file.around(node) if isinstance(each, FUNCTIONS)), file.tree)
-    given = (
-        [value for step in ast.walk(function) for value in given_to(node.id, step)]
-        if isinstance(node, ast.Name)
-        else [node]
-    )
-    asked = [each.value.func for each in given if isinstance(each, ast.Await) and isinstance(each.value, ast.Call)]
-    return any(file.asked(each).startswith(_ANSWERS) for each in asked)
+def _searched_as_text(file: TypedFile, node: ast.expr) -> bool:
+    match node:
+        case ast.Call(func=ast.Attribute(value=held, attr="decode"), args=[], keywords=[]):
+            return any(made.fullname == "builtins.bytes" for made in file.classes_of(held)) and not stands_in(file.path)
+        case ast.Call(func=ast.Name(id="str" | "repr"), args=[held]) | ast.FormattedValue(value=held):
+            return any(made.fullname == _UNREAD for made in file.classes_of(held))
+        case _:
+            return False
 
 
 def _begins_unknown(file: TypedFile, node: ast.expr) -> bool:

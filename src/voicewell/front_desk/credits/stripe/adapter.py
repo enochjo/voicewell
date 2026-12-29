@@ -2,16 +2,17 @@ import hashlib
 import hmac
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
+from datetime import timedelta
 
 import httpx2
 
 from voicewell.front_desk.credits.stripe import Payment
 from voicewell.front_desk.database import AccountId
-from voicewell.shared.web import Form, Site
+from voicewell.shared.web import Form, Site, key_header
 from voicewell.shared.wire import read_answer
 
 _API = "https://api.stripe.com/v1"
-_STRIPE_ANSWERS_WITHIN_SECONDS = 30
+_STRIPE_ANSWERS_WITHIN = timedelta(seconds=30)
 _MOST_LISTED = 100
 _PAID_AT_CHECKOUT = "checkout.session.completed"
 
@@ -85,7 +86,7 @@ class StripeAdapter:
         phone_page_address: str,
     ) -> None:
         self.test_mode = "_test_" in secret_key
-        self._stripe = Site(_API, made, {"Authorization": f"Bearer {secret_key}"}, _STRIPE_ANSWERS_WITHIN_SECONDS)
+        self._stripe = Site(_API, made, key_header(secret_key), _STRIPE_ANSWERS_WITHIN)
         self._webhook_secret = webhook_secret.encode()
         self._phone_page_address = phone_page_address
 
@@ -112,10 +113,9 @@ class StripeAdapter:
         signature = headers.get("Stripe-Signature")
         if signature is None or not self._signed_by_stripe(body, signature):
             return None
-        event = body.decode()
-        if read_answer(event, _Event).type != _PAID_AT_CHECKOUT:
+        if read_answer(body, _Event).type != _PAID_AT_CHECKOUT:
             return None
-        checkout = read_answer(event, _CheckoutEvent).data.object
+        checkout = read_answer(body, _CheckoutEvent).data.object
         if checkout.payment_status != "paid":
             return None
         paid = read_answer(
@@ -125,7 +125,7 @@ class StripeAdapter:
             _PaidIntent,
         )
         account = AccountId(int(checkout.client_reference_id))
-        return Payment(paid.id, account, paid.amount_received, paid.latest_charge.balance_transaction.fee)
+        return Payment(paid.id, account, paid.amount_received, fee_cents=paid.latest_charge.balance_transaction.fee)
 
     async def refund(self, payment: str, cents: int, *, key: str) -> None:
         listed = await self._stripe.get("/refunds", {"payment_intent": payment, "limit": _MOST_LISTED})

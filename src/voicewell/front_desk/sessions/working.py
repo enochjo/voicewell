@@ -50,10 +50,11 @@ from voicewell.gpus import (
     RentedGpu,
 )
 from voicewell.shared.clock import Clock
-from voicewell.shared.desk_link import CODE_PATH, SessionOrder, secret_header
+from voicewell.shared.desk_link import CODE_PATH, SessionOrder
 from voicewell.shared.settings import as_environment
 from voicewell.shared.shipped import shipped_beside
 from voicewell.shared.tasks import Failed, Work, first_done, tried
+from voicewell.shared.web import key_header
 
 log = logging.getLogger(__name__)
 
@@ -98,7 +99,7 @@ class Rentals:
         job = GpuJob(
             session.name,
             code_address=self._front_desk_address + CODE_PATH,
-            code_headers=secret_header(session.secret),
+            code_headers=key_header(session.secret),
             start_script=_SESSION_SCRIPT,
             settings=settings,
         )
@@ -193,10 +194,10 @@ class Working:
         self._alarms.end(session.number)
 
     async def _done_and_next_due(
-        self, session: Session, do: Callable[[Session], Coroutine[None, None, Stage]]
+        self, session: Session, look: Callable[[Session], Coroutine[None, None, Stage]]
     ) -> datetime | None:
         stage = await tried(
-            do(session), if_it_fails=f"A look at session {session.number} failed; the next still happens"
+            look(session), if_it_fails=f"A look at session {session.number} failed; the next still happens"
         )
         now = self._clock.now()
         again: datetime | None = now + _LOOKED_AT_AGAIN_AFTER

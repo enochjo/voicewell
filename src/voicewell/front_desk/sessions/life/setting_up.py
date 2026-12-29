@@ -118,7 +118,7 @@ def _while_it_may[Waiting: Booting | Loading | NearlyReady](
     ready_by = stage.cost.rented_at + _START_LIMIT
     match happened:
         case events.SaidItEnded(ago=ago):
-            return Over(now - ago, DID_NOT_START, stage.cost, now + LEAVES_WITHIN)
+            return Over(now - ago, DID_NOT_START, stage.cost, gpu_until=now + LEAVES_WITHIN)
         case events.EndedByHand():
             return Over(ran_until(stage.seen_at, ended_at=now), None, stage.cost, gpu_until=now)
         case events.Charged(minutes_left) if minutes_left <= 0:

@@ -95,7 +95,7 @@ def _after_asked(saving: AskedToKeep, happened: VoiceSavingHappening) -> Saved |
 
 
 def _held_against(voice: VoiceAnswer, *, kept: VoiceAnswer) -> Saved | Changed:
-    return Saved(voice) if voice == kept else Changed(voice, kept)
+    return Saved(voice) if voice == kept else Changed(voice, kept=kept)
 
 
 def voice_in(saving: VoiceSaving) -> VoiceAnswer:

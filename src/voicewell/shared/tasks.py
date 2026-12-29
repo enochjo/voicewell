@@ -1,22 +1,38 @@
 import asyncio
 import logging
-from collections.abc import Awaitable, Callable, Collection, Coroutine
+from collections.abc import Awaitable, Callable, Collection, Coroutine, Sequence
 from dataclasses import dataclass
 
-__all__ = ["Failed", "OutOfTime", "Work", "every_one_done", "first_done", "started", "stopped", "tried", "within"]
+__all__ = [
+    "Failed",
+    "OutOfTime",
+    "WentWrong",
+    "Work",
+    "each_answer",
+    "every_one_done",
+    "first_done",
+    "started",
+    "stopped",
+    "tried",
+    "within",
+]
 
 log = logging.getLogger(__name__)
 
 _running: set[asyncio.Task[object]] = set()
 
 
-@dataclass(frozen=True)
-class Failed:
+class WentWrong:
     pass
 
 
 @dataclass(frozen=True)
-class OutOfTime:
+class Failed(WentWrong):
+    pass
+
+
+@dataclass(frozen=True)
+class OutOfTime(WentWrong):
     pass
 
 
@@ -90,6 +106,17 @@ async def every_one_done(*works: Awaitable[None]) -> None:
     ends = await asyncio.gather(*works, return_exceptions=True)
     if failures := [end for end in ends if isinstance(end, Exception)]:
         raise ExceptionGroup("Some of the work failed, and all of it has ended", failures)
+
+
+async def each_answer[T](*works: Coroutine[object, object, T] | asyncio.Task[T]) -> Sequence[T]:
+    tasks = [work if isinstance(work, asyncio.Task) else started(work) for work in works]
+    try:
+        if tasks:
+            await asyncio.wait(tasks, return_when=asyncio.FIRST_EXCEPTION)
+        return [task.result() for task in tasks if task.done()]
+    finally:
+        for task in tasks:
+            task.cancel()
 
 
 async def stopped(tasks: Collection[asyncio.Task[None]]) -> None:

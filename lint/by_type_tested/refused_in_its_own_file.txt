@@ -18,7 +18,7 @@ def _ends(door: Shut) -> Open | Gone:
 def over() -> Gone:
     return Gone(1)
 
-=== machines: a state hidden in a list: src/voicewell/shop/life.py
+=== machines and shapes: a state hidden in a list: src/voicewell/shop/life.py
 def _both(door: Open) -> tuple[Gone, int]:
     return Gone(1), 1
 

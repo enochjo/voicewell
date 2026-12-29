@@ -14,7 +14,7 @@ def after_live(stage: Live, happened: events.Happened, now: datetime) -> Live | 
         case events.CalledIn(haiku):
             return replace(stage, cost=replace(stage.cost, haiku=haiku), seen_at=now, not_listed_since=None)
         case events.SaidItEnded(haiku, ago):
-            return Over(now - ago, None, replace(stage.cost, haiku=haiku), now + LEAVES_WITHIN)
+            return Over(now - ago, None, replace(stage.cost, haiku=haiku), gpu_until=now + LEAVES_WITHIN)
         case events.GpuComesUp() | events.GpuRuns():
             return replace(stage, seen_at=now, not_listed_since=None)
         case events.GpuNotListed():

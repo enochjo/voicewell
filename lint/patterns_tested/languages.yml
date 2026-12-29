@@ -1,9 +1,3 @@
-id: languages.named
-valid:
-  - "code = 'english'"
-invalid:
-  - "code = 'eng_Latn'"
----
 id: languages.named-on-the-page
 valid:
   - "const code = 'english';"

@@ -9,9 +9,12 @@ import {
 } from "typescript/unstable/ast/is";
 import { bare, isAtTheTop, isFunction } from "./reading.mjs";
 
-const { does_anything: doesAnything, says_nothing: saysNothing } = JSON.parse(
-  readFileSync(new URL("../vague_names.json", import.meta.url), "utf8"),
-);
+const LISTED = readFileSync(new URL("../names.txt", import.meta.url), "utf8")
+  .trim()
+  .split("\n")
+  .map((line) => line.split(" "));
+const EMPTY = new Set(LISTED.map(([word]) => word));
+const EMPTY_ANYWHERE = new Set(LISTED.filter(([, where]) => where === "any").map(([word]) => word));
 const A_NUMBER = new Set([
   ...["zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "twelve", "twenty"],
   ...["fifty", "sixty", "hundred", "thousand", "million", "half", "number", "minus", "point", "and"],
@@ -30,8 +33,7 @@ const nameOf = (node) => (isNamedHere(node) ? (node.name?.text ?? null) : null);
 
 function isVague(node) {
   const words = wordsOf(nameOf(node) ?? "");
-  const isAllVague = words.length > 0 && words.every((word) => saysNothing.includes(word));
-  return isAllVague && (words.length > 1 || words.every((word) => doesAnything.includes(word)));
+  return words.some((word) => EMPTY_ANYWHERE.has(word)) || (words.length > 1 && words.every((word) => EMPTY.has(word)));
 }
 
 function saysItsNumber(node) {

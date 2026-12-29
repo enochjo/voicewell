@@ -55,7 +55,7 @@ def after(now: TalkNow | None, happened: TalkHappening) -> TalkNow | None:
 def _after_nothing(happened: TalkHappening) -> Talks | None:
     match happened:
         case IsHeard(speaker, at):
-            return Talks(Talk(speaker, at, at + 1))
+            return Talks(Talk(speaker, first=at, last=at + 1))
         case FallsSilent() | SilentTooLong():
             return None
 

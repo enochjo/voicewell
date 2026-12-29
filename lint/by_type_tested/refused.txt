@@ -58,7 +58,7 @@ class Two:
     one: bool
     other: bool | None
 
-=== states: two yes-or-nos in a tuple
+=== states and shapes: two yes-or-nos in a tuple
 from dataclasses import dataclass
 @dataclass(frozen=True)
 class Two:
@@ -121,7 +121,7 @@ from voicewell.front_desk.database import Database
 def go(self: Shop) -> None:
     self.cap = 5
 
-=== changes and unknown: an attribute of nobody knows what
+=== changes and unknown and outside: an attribute of nobody knows what
 import json
 def go() -> None:
     json.loads('').cap = 5
@@ -184,7 +184,7 @@ from voicewell.front_desk.database import Database
 def go(shop: Shop, name: str) -> object:
     return getattr(shop, name)
 
-=== back-doors: operator
+=== back-doors and outside: operator
 from operator import attrgetter
 _CAP = attrgetter('cap')
 
@@ -319,7 +319,7 @@ class Larger(Shop):
     def grows(self) -> None:
         self._visits = 5
 
-=== yes-or-no: a flag in a member
+=== yes-or-no and outside: a flag in a member
 from enum import Enum
 class How(Enum):
     LOUD = 1
@@ -414,7 +414,7 @@ class Till:
     def moves_to(self, bell: Rings) -> None:
         self._bell = bell
 
-=== kept: a set that two hold
+=== kept and shapes: a set that two hold
 class Till:
     def __init__(self, held: set[str]) -> None:
         self._held = held
@@ -422,7 +422,7 @@ class Till:
     def some(self) -> bool:
         return bool(self._held)
 
-=== kept: what another holds, changed for them
+=== kept and shapes: what another holds, changed for them
 def fills(rows: list[int]) -> None:
     rows.append(1)
 
@@ -551,7 +551,7 @@ def go(one: Colour) -> int:
         return two
     return 3
 
-=== cases: a kind looked up with something to fall back on
+=== cases and blanks: a kind looked up with something to fall back on
 from collections.abc import Mapping
 _SAID: Mapping[type, str] = {int: "a number"}
 def go(one: int | str) -> str:
@@ -621,13 +621,13 @@ from voicewell.shop import Rings
 def go(bell: Rings) -> bool:
     return hasattr(bell, "rung")
 
-=== unknown: a text read as whatever is wanted
+=== unknown and outside: a text read as whatever is wanted
 import json
 def go(text: str) -> int:
     cents: int = json.loads(text)["cents"]
     return cents
 
-=== unknown: a text read and handed on
+=== unknown and outside: a text read and handed on
 import json
 def pays(cents: int) -> None: ...
 def go(text: str) -> None:
@@ -745,7 +745,7 @@ def go(one: Colour, two: int) -> int:
         return 2
     return 3
 
-=== cases: kinds told apart by a register
+=== cases and outside: kinds told apart by a register
 from functools import singledispatch
 @singledispatch
 def said(_one: object) -> str:
@@ -787,7 +787,7 @@ def opens(which: Sequence[int]) -> None: ...
 def go(door: DoorId) -> None:
     opens([door])
 
-=== unknown: a text read as every field at once
+=== unknown and outside: a text read as every field at once
 import json
 from dataclasses import dataclass
 @dataclass(frozen=True)
@@ -796,7 +796,7 @@ class Read:
 def go(text: str) -> Read:
     return Read(**json.loads(text))
 
-=== unknown: a text read under another name first
+=== unknown and outside: a text read under another name first
 import json
 def go(text: str) -> int:
     held = json.loads(text)
@@ -866,7 +866,7 @@ class Till:
     def sticks(self, door: DoorId) -> None:
         self._known = replace(self._known, stuck=self._known.stuck | {door})
 
-=== yes-or-no: a flag in a tuple
+=== yes-or-no and shapes: a flag in a tuple
 def does(how: tuple[int, str]) -> int:
     return 1 if how[0] else 2
 does((1, "x"))
@@ -912,7 +912,7 @@ def opens(which: Mapping[str, int]) -> None: ...
 def go(door: DoorId) -> None:
     opens({"door": door})
 
-=== unknown: read by a helper
+=== unknown and outside: read by a helper
 import json
 def _read(text: str) -> object:
     return json.loads(text)
@@ -922,7 +922,7 @@ def go(text: str) -> int:
     cents: int = held["cents"]
     return cents
 
-=== unknown: read into a list comprehension
+=== unknown and outside: read into a list comprehension
 import json
 def go(text: str) -> list[int]:
     every: list[int] = [each["cents"] for each in json.loads(text)]
@@ -945,7 +945,7 @@ from typing import NewType
 DoorId = NewType("DoorId", int)
 _NONE_YET = DoorId(0)
 
-=== changes: what is held, stored in by a subclass
+=== changes and shapes: what is held, stored in by a subclass
 class Told:
     def __init__(self) -> None:
         self._now: dict[str, int] = {}
@@ -979,12 +979,12 @@ def go(words: argparse.Namespace) -> int:
     cap: int = words.cap
     return cap
 
-=== unknown: what may be missing read as text
+=== unknown and outside: what may be missing read as text
 import json
 def go(text: str) -> str:
     return str(json.loads(text).get("id"))
 
-=== unknown and outside: what a supplier signed, field by field
+=== unknown and outside and shapes: what a supplier signed, field by field
 import jwt
 def go(token: str) -> object:
     return jwt.decode(token)["sub"]
@@ -1161,7 +1161,7 @@ async def tells() -> None: ...
 async def go() -> None:
     _telling = started(tells())
 
-=== failures: failures of several left out
+=== failures and outside: failures of several left out
 import asyncio
 async def pays() -> None: ...
 async def go() -> int:
@@ -1316,7 +1316,7 @@ class Person:
 def go(person: Person) -> None:
     log.info("Signed out %s", person)
 
-=== failures: a failure matched and turned into nothing
+=== failures and shapes: a failure matched and turned into nothing
 from voicewell.shared.tasks import Failed
 def go(found: list[int] | Failed) -> list[int]:
     match found:
@@ -1342,12 +1342,6 @@ import jwt
 def go(reached: int) -> None:
     if reached == 0:
         raise jwt.InvalidTokenError
-
-=== unknown: an answer from outside cut up by hand
-from voicewell.shared.web import Site
-async def go(site: Site) -> str:
-    opened = await site.get("/pages")
-    return opened.partition("url")[2]
 
 === changes: a state in a class that sets it
 from dataclasses import dataclass
@@ -1628,7 +1622,7 @@ class Were:
     def was(self, now: LampNow) -> None:
         self._were.append(now)
 
-=== changes: a count by a key that holds the id
+=== changes and shapes: a count by a key that holds the id
 from voicewell.shop.lamp_life import LampId
 class Tries:
     def __init__(self) -> None:
@@ -1758,7 +1752,7 @@ from voicewell.shop.lamp_life import is_lit
 def later(now: LampNow) -> Callable[[], bool]:
     return lambda: is_lit(now)
 
-=== states: a state kept as a dictionary
+=== states and outside: a state kept as a dictionary
 import dataclasses
 from voicewell.shop.lamp_life import Lit
 def said(lamp: Lit) -> object:
@@ -1841,3 +1835,136 @@ def drops(lamps: Lamps, lamp: LampId) -> None:
 from voicewell.shop.lamp_life import LampHappening
 def softened(happened: LampHappening, other: LampHappening) -> LampHappening:
     return other if happened is other else happened
+
+=== shapes: a pair behind another name
+type Both = tuple[str, str]
+
+=== shapes: two of a kind placed side by side
+from dataclasses import dataclass
+@dataclass(frozen=True)
+class Share:
+    held: str
+    given: str
+def go(held: str, given: str) -> Share:
+    return Share(given, held)
+
+=== shapes: a dictionary with names of its own
+def go(held: str) -> dict[str, str]:
+    return {"held": held, "given": held}
+
+=== shapes: a list inside a mapping that a record holds
+from collections.abc import Mapping
+from dataclasses import dataclass
+@dataclass(frozen=True)
+class ByShop:
+    names: Mapping[str, list[str]]
+
+=== shapes and kept: a list that is taken to be changed
+from collections.abc import MutableSequence
+def go(lines: MutableSequence[str]) -> None:
+    lines.append("more")
+
+=== failures and shapes: a failure taken to be impossible
+from voicewell.shared.tasks import Failed
+def go(found: list[int] | Failed) -> list[int]:
+    assert not isinstance(found, Failed)
+    return found
+
+=== failures: failures dropped from a list
+from voicewell.shared.tasks import Failed
+def go(found: tuple[int | Failed, ...]) -> list[int]:
+    return [each for each in found if not isinstance(each, Failed)]
+
+=== failures: a failure set to nothing
+from voicewell.shared.tasks import Failed
+def go(found: tuple[int, ...] | Failed) -> int:
+    if isinstance(found, Failed):
+        found = ()
+    return len(found)
+
+=== blanks: next with a blank to fall back on
+def go(names: tuple[str, ...]) -> str:
+    return next((name for name in names if name > "b"), "")
+
+=== blanks: a placeholder for a name
+from collections.abc import Mapping
+def go(names: Mapping[int, str]) -> str:
+    return names.get(3, "someone")
+
+=== blanks and facts: none turned into a sum
+def go(sum_: str | None) -> str:
+    return "$0.00" if sum_ is None else sum_
+
+=== blanks: an input given its default inside
+def go(most: int | None, usual: int) -> int:
+    return usual if most is None else most
+
+=== logs: what someone said
+import logging
+log = logging.getLogger(__name__)
+def go(words: str) -> None:
+    log.info("They said %s", words)
+
+=== names: a local named for nothing
+def go(names: tuple[str, ...]) -> list[str]:
+    data = [name.upper() for name in names]
+    return data
+
+=== names: half a name that says nothing
+class ShopInfo: ...
+
+=== languages: a language named in English
+def go(spoken: str) -> bool:
+    return spoken == "Khmer"
+
+=== facts and units: money as a float, and a wait with no unit
+def go(amount: str) -> float:
+    cents = float(amount) * 100
+    timeout = 30
+    return cents + timeout
+
+=== copies: the same steps under other names
+def one(rows: tuple[str, ...]) -> list[str]:
+    kept = [row.strip().upper() for row in rows if row.startswith("a")]
+    kept += [row.strip().lower() for row in rows if row.startswith("b")]
+    kept.sort(key=lambda row: (len(row), row))
+    return [f"{place}: {row}" for place, row in enumerate(kept, 1)]
+def two(lines: tuple[str, ...]) -> list[str]:
+    found = [line.strip().upper() for line in lines if line.startswith("a")]
+    found += [line.strip().lower() for line in lines if line.startswith("b")]
+    found.sort(key=lambda line: (len(line), line))
+    return [f"{at}: {line}" for at, line in enumerate(found, 1)]
+
+=== ports: a second clock
+from datetime import datetime
+class Stopped:
+    def now(self) -> datetime:
+        return datetime(2026, 1, 1)
+    async def sleep(self, seconds: float) -> None: ...
+
+=== ports: a clock that may be missing
+from voicewell.shared.clock import Clock
+def go(clock: Clock | None) -> bool:
+    return clock is None
+
+=== ids: an id kept among plain numbers
+from voicewell.shop.lamp_life import LampId
+def go(lamps: tuple[LampId, ...]) -> int:
+    seen: list[int] = []
+    for lamp in lamps:
+        seen.append(lamp)
+    return len(seen)
+
+=== yes-or-no: told none, which picks what it does
+def _said(taken: str | None) -> str:
+    if taken is None:
+        return "nothing taken"
+    return taken
+def go() -> str:
+    return _said(None)
+
+=== yes-or-no: a flag drawn from both
+def _said(*, gifts: bool) -> str:
+    return "gifts" if gifts else "all"
+def go() -> list[str]:
+    return [_said(gifts=gifts) for gifts in (False, True)]

@@ -1,12 +1,3 @@
-id: changeable.input
-language: Python
-severity: error
-message: This may change what the caller handed in, and nothing says so. Take a Sequence, a Mapping or an AbstractSet, and give back what is new. A test may say MutableSequence or MutableMapping
-rule:
-  kind: type
-  regex: ^(list|dict|set|deque|defaultdict|Counter|bytearray)\b
-  inside: { any: [{ kind: typed_parameter }, { kind: typed_default_parameter }] }
----
 id: changeable.on-the-page
 language: Tsx
 severity: error

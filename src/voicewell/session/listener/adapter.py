@@ -10,7 +10,7 @@ import torch
 
 from voicewell.session.listener import DiarizerStep, HeardAs, HeardLive, Streaming, Stretch
 from voicewell.session.listener.diarizer import Diarizer
-from voicewell.session.listener.speech_models import SpeechModels, WordsHeard
+from voicewell.session.listener.speech_models import SpeechModels, WordsHeard, WrittenIn
 from voicewell.shared.languages import Language
 from voicewell.shared.voiceprints import VoiceprintModel
 
@@ -73,7 +73,7 @@ class _HeardOnTheGpu:
         return self.words.hearings
 
     async def judged(self, readings: Sequence[str], *, language: Language) -> Sequence[HeardAs]:
-        return await asyncio.to_thread(self.words.judged, [(language, words) for words in readings])
+        return await asyncio.to_thread(self.words.judged, [WrittenIn(language, words) for words in readings])
 
 
 def _as_loud(samples: torch.Tensor) -> torch.Tensor:
