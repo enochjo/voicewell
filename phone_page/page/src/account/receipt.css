@@ -22,7 +22,7 @@
   text-align: center;
 }
 .receipt > .receipt-name {
-  padding-left: var(--receipt-letter-spacing);
+  padding-left: var(--receipt-name-in);
   font-size: var(--text-receipt-name);
   font-weight: var(--weight-strong);
   letter-spacing: var(--receipt-letter-spacing);
@@ -46,7 +46,7 @@
 }
 .receipt-rule {
   overflow: hidden;
-  height: var(--line-receipt-rule);
+  height: var(--receipt-rule);
   line-height: var(--line-receipt-rule);
   text-align: center;
   word-break: break-all;

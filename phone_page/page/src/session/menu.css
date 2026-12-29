@@ -105,7 +105,7 @@
 }
 .menu-upper,
 .menu-lower {
-  height: calc(var(--menu-least) - var(--over-r));
+  height: calc(var(--menu-least) - var(--menu-corner-high));
 }
 .menu-upper {
   top: 0;
@@ -116,8 +116,8 @@
   border-bottom-left-radius: var(--over-r);
 }
 .menu-between {
-  top: calc(50% - var(--menu-least) / 2 + var(--over-r));
-  height: calc(var(--menu-least) - 2 * var(--over-r));
+  top: calc(50% - var(--menu-least) / 2 + var(--menu-corner-high));
+  height: calc(var(--menu-least) - 2 * var(--menu-corner-high));
 }
 .menu-list {
   position: relative;

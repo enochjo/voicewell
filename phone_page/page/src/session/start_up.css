@@ -29,7 +29,7 @@
 }
 .start-up.folding {
   position: absolute;
-  top: calc(100% - var(--bubble-r));
+  top: calc(100% - var(--start-up-tucked));
   left: 0;
   right: 0;
   margin: 0;
@@ -39,7 +39,7 @@
   overflow-anchor: none;
 }
 .start-up.folding > .start-up-surface {
-  transform: translateY(calc(var(--bubble-r) - var(--own-size)));
+  transform: translateY(calc(var(--start-up-tucked) - var(--own-size)));
 }
 .start-up.folding .start-up-held {
   transform: translateY(calc(var(--own-size) + var(--space-l)));
@@ -110,8 +110,8 @@
 }
 .bar-corner {
   position: absolute;
-  width: calc(var(--button-r) + var(--corner-past));
-  height: calc(var(--button-r) + var(--corner-past));
+  width: var(--bar-corner-wide);
+  height: var(--bar-corner-wide);
   transform: scale(var(--bar-corner));
 }
 .top-left {
@@ -123,19 +123,19 @@
 .top-right {
   top: calc(-1 * var(--corner-past));
   right: calc(-1 * var(--corner-past));
-  transform-origin: var(--button-r) var(--corner-past);
+  transform-origin: var(--bar-corner-middle) var(--corner-past);
   background: radial-gradient(circle at bottom left, var(--corner-cut));
 }
 .bottom-left {
   bottom: calc(-1 * var(--corner-past));
   left: calc(-1 * var(--corner-past));
-  transform-origin: var(--corner-past) var(--button-r);
+  transform-origin: var(--corner-past) var(--bar-corner-middle);
   background: radial-gradient(circle at top right, var(--corner-cut));
 }
 .bottom-right {
   bottom: calc(-1 * var(--corner-past));
   right: calc(-1 * var(--corner-past));
-  transform-origin: var(--button-r) var(--button-r);
+  transform-origin: var(--bar-corner-middle) var(--bar-corner-middle);
   background: radial-gradient(circle at top left, var(--corner-cut));
 }
 .bar-fill {

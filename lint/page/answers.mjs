@@ -20,6 +20,7 @@ import {
 } from "typescript/unstable/ast/is";
 import { TypeFlags } from "typescript/unstable/sync";
 import { around, bare, isFunction, isInAType, isMember, isWords, memberOf } from "./reading.mjs";
+import { jobsOf } from "./token_jobs.mjs";
 
 const EQUALS = new Set([
   ...[SyntaxKind.EqualsEqualsEqualsToken, SyntaxKind.ExclamationEqualsEqualsToken],
@@ -33,6 +34,9 @@ const READS_FROM_OUTSIDE = {
   "core/front_desk.ts": "the Front desk's answers, and a key the phone was given",
   "core/whole_page.ts": "what a session says",
 };
+
+const isTemplatePart = ({ kind }) =>
+  kind === SyntaxKind.TemplateHead || kind === SyntaxKind.TemplateMiddle || kind === SyntaxKind.TemplateTail;
 
 const isYesOrNo = (node) => {
   const value = bare(node);
@@ -222,6 +226,13 @@ export const answers = [
     id: "words.compared",
     says: "These words are for a person, and change with the next wording. Compare a kind, or a word of the code's own",
     finds: (node, page) => looksFor(node).some((each) => isASentence(each, page)),
+  },
+  {
+    id: "looks.token",
+    says: "This token is for one property of a style sheet, so code that borrows it moves with the wrong thing. Give this job a token of its own in look/tokens.css",
+    finds: (node) =>
+      (isWords(node) || isTemplatePart(node)) &&
+      [...node.text.matchAll(/--[\w-]+/g)].some(([token]) => jobsOf(token).length > 0),
   },
   {
     id: "ids.read",

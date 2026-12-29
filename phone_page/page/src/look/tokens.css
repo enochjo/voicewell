@@ -142,6 +142,8 @@
 
   --receipt-in: 12px 10px;
   --receipt-gap: 8px;
+  --receipt-name-in: var(--receipt-letter-spacing);
+  --receipt-rule: var(--line-receipt-rule);
   --receipt-halves: 18px;
   --receipt-half-least: min(100%, 11em);
   --seam: 1px;
@@ -163,6 +165,7 @@
   --menu-tab-icon: 14px;
   --menu-mic-top: 11px;
   --arrow-to-middle: 3.125%;
+  --menu-corner-high: var(--over-r);
   --menu-least: calc(
     2 *
     var(--menu-in-top) +
@@ -196,6 +199,7 @@
   --bubble-r: 20px;
   --bubble-r-sharp: 4px;
   --panel-r: 18px;
+  --card-corner-wide: var(--panel-r);
   --card-corner-cut: transparent calc(var(--panel-r) - 0.5px), var(--page) calc(var(--panel-r) + 0.5px);
   --over-r: 22px;
   --button-r: 14px;
@@ -229,6 +233,7 @@
   --qr: 132px;
   --waiting-dot: 9px;
   --start-up-lap: calc(var(--bubble-r) - var(--bubble-in-bottom));
+  --start-up-tucked: var(--bubble-r);
   --start-up-words: 36px;
   --cue-wide: 2px;
   --cue-high: 1em;
@@ -244,6 +249,8 @@
   --bar-hidden: calc(var(--button) - var(--bar-high));
   --bar-corner: tan(atan2(var(--bar-high) / 2, var(--button-r)));
   --corner-past: 4px;
+  --bar-corner-middle: var(--button-r);
+  --bar-corner-wide: calc(var(--button-r) + var(--corner-past));
   --corner-cut: transparent calc(var(--button-r) - 0.5px), var(--bubble) calc(var(--button-r) + 0.5px);
   --circle-ratio: 2.134;
   --circle: calc(var(--circle-ratio) * 1em);

@@ -17,10 +17,10 @@
   position: absolute;
   left: 0;
   right: 0;
-  height: calc(var(--panel-r) + var(--seam));
+  height: calc(var(--card-corner-wide) + var(--seam));
   background-position: left, right;
   background-repeat: no-repeat;
-  background-size: var(--panel-r);
+  background-size: var(--card-corner-wide);
 }
 .cards-apart::before {
   bottom: calc(100% - var(--seam));

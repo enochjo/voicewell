@@ -1,5 +1,5 @@
 {
-  "plugins": ["stylelint-declaration-strict-value", "./lint/plugins/edge_to_edge.mjs"],
+  "plugins": ["stylelint-declaration-strict-value", "./lint/plugins/edge_to_edge.mjs", "./lint/plugins/token_jobs.mjs"],
   "rules": {
     "scale-unlimited/declaration-strict-value": [
       [
@@ -100,7 +100,14 @@
     {
       "files": ["phone_page/page/src/**/*.css"],
       "rules": {
-        "voicewell/edge-to-edge": true
+        "voicewell/edge-to-edge": true,
+        "voicewell/token-jobs": true
+      }
+    },
+    {
+      "files": ["phone_page/page/about/*.css"],
+      "rules": {
+        "voicewell/token-jobs": true
       }
     }
   ]
