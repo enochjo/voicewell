@@ -189,7 +189,7 @@ describe("Deleting an Account", () => {
     const deleted = onAccount({ kind: "panel_tapped", opens: "account" }, tap, answered(deletion, signedOut));
 
     expect(onAccount(tap).effects).toEqual([asking(deletion)]);
-    expect(deletionAfter(tap)).toEqual({ kind: "asking", note: something });
+    expect(deletionAfter(tap)).toEqual({ line: something, ask: { kind: "asking", note: something } });
     expect(deleted.effects).toEqual([keeping({ signIn: null })]);
     expect(startShown(deleted.page).button).toEqual({ kind: "google", clientId: "client-1", stage: "offered" });
     expect(openShown(deleted.page).panel).toBeNull();
@@ -200,9 +200,9 @@ describe("Deleting an Account", () => {
     const unreached = deletionAfter(tap, answered(deletion, null), accountOfSam({}));
 
     expect([refused, unreached]).toEqual([
-      { kind: "ready", note: something },
-      { kind: "ready", note: something },
+      { line: something, ask: { kind: "ready", note: something } },
+      { line: something, ask: { kind: "ready", note: something } },
     ]);
-    expect(refused?.note).not.toBe(unreached?.note);
+    expect(refused?.ask.note).not.toBe(unreached?.ask.note);
   });
 });

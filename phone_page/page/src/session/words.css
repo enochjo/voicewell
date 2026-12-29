@@ -39,7 +39,7 @@
   width: var(--cue-wide);
   height: var(--cue-high);
   border-radius: var(--round);
-  background: var(--speaker-ink, var(--cue-fill));
+  background: var(--cue-fill);
 }
 .shows-original {
   position: relative;

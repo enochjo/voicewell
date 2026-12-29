@@ -36,7 +36,7 @@
 }
 .menu-tab {
   position: absolute;
-  top: calc(50% - var(--menu-tab-high) / 2);
+  top: var(--menu-tab-top);
   right: 100%;
   width: var(--menu-tab-wide);
   height: var(--menu-tab-high);
@@ -63,7 +63,7 @@
 .menu-tab-shape > .icon,
 .menu-arrow {
   position: absolute;
-  left: calc(50% - var(--menu-tab-icon) / 2);
+  left: var(--menu-tab-icon-at);
   width: var(--menu-tab-icon);
   height: var(--menu-tab-icon);
 }
@@ -75,7 +75,7 @@
   color: var(--mic-on);
 }
 .menu-arrow {
-  top: calc(50% - var(--menu-tab-icon) / 2);
+  top: var(--menu-tab-icon-at);
 }
 .menu-arrow.back {
   transform: rotate(var(--turned-over));
@@ -116,8 +116,8 @@
   border-bottom-left-radius: var(--over-r);
 }
 .menu-between {
-  top: calc(50% - var(--menu-least) / 2 + var(--menu-corner-high));
-  height: calc(var(--menu-least) - 2 * var(--menu-corner-high));
+  top: var(--menu-between-top);
+  height: var(--menu-between-high);
 }
 .menu-list {
   position: relative;

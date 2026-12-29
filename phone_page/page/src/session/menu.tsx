@@ -3,6 +3,7 @@ import { creditsRow } from "../account/account";
 import type { PageHeld } from "../core/held";
 import { languageShown } from "../core/languages";
 import { type MenuRowShown, type MenuShown, menuShown, micOnShown } from "../core/menu";
+import { TURN_ON_MIC_SHOWN } from "../core/mic";
 import { useChanged } from "../look/hooks/changed";
 import { useKeptUntilGone } from "../look/hooks/kept";
 import { useSent } from "../look/hooks/sent";
@@ -21,7 +22,7 @@ import {
 import { DangerButton, LanguageChoices, MainButton, Switch } from "../parts/parts";
 import { RowSays, type RowShown, Rows } from "../parts/rows";
 import { usePage } from "../world/page_given";
-import { BecomeAMember } from "./become_a_member";
+import { BECOME_A_MEMBER, BecomeAMember } from "./become_a_member";
 import { useLifted } from "./hooks/lifted";
 import { usePull } from "./hooks/pull";
 import { useSessionMotions } from "./hooks/session_motions";
@@ -227,7 +228,7 @@ function rowOf(
     case "member":
       return row({
         icon: <BecomeMemberIcon />,
-        label: "Become a Member",
+        label: BECOME_A_MEMBER,
         end: null,
         opens: <BecomeAMember page={drawnFrom} />,
       });
@@ -246,7 +247,7 @@ function TurnOnMic({ asks }: { readonly asks: string }) {
   const { happened } = usePage();
   return (
     <RowSays line={asks} note={null}>
-      <MainButton onClick={() => happened({ kind: "turn_on_mic_tapped" })}>Turn on mic</MainButton>
+      <MainButton onClick={() => happened({ kind: "turn_on_mic_tapped" })}>{TURN_ON_MIC_SHOWN}</MainButton>
     </RowSays>
   );
 }

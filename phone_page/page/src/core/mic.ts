@@ -12,6 +12,8 @@ import {
 } from "./recorder";
 import { connectionAddress, type Handlers, onlyHappensAt, type StepTo } from "./step";
 
+export const TURN_ON_MIC_SHOWN = "Turn on mic";
+
 export function micWanted({ kind }: RecorderPart): boolean {
   switch (kind) {
     case "record_starting":

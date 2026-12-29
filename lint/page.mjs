@@ -1,14 +1,16 @@
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { API } from "typescript/unstable/sync";
 import { answers } from "./page/answers.mjs";
 import { blanks } from "./page/blanks.mjs";
+import { byCode } from "./page/by_code.mjs";
 import { core } from "./page/core.mjs";
 import { failures } from "./page/failures.mjs";
 import { flags } from "./page/flags.mjs";
 import { ids } from "./page/ids.mjs";
 import { kinds } from "./page/kinds.mjs";
 import { knows } from "./page/knows.mjs";
+import { layers } from "./page/layers.mjs";
 import { lies } from "./page/lies.mjs";
 import { looks } from "./page/looks.mjs";
 import { machines } from "./page/machines.mjs";
@@ -17,12 +19,15 @@ import { outside } from "./page/outside.mjs";
 import { SRC, within } from "./page/reading.mjs";
 import { records } from "./page/records.mjs";
 import { reports } from "./page/reports.mjs";
+import { partsLooksWornElsewhere, sheetsIn, tokensOfOneSheet, Worn, wornByNothing } from "./page/sheets.mjs";
 import { shown } from "./page/shown.mjs";
 import { small } from "./page/small.mjs";
 import { stages } from "./page/stages.mjs";
 import { state } from "./page/state.mjs";
 import { tests } from "./page/tests.mjs";
 import { Page } from "./page/typed.mjs";
+import { words } from "./page/words.mjs";
+import { Drawn } from "./page/worn.mjs";
 
 const RULES = [
   ...machines,
@@ -38,6 +43,9 @@ const RULES = [
   ...shown,
   ...flags,
   ...looks,
+  ...byCode,
+  ...layers,
+  ...words,
   ...knows,
   ...kinds,
   ...reports,
@@ -47,6 +55,8 @@ const RULES = [
   ...answers,
 ];
 const NOTERS = RULES.filter(({ notes }) => notes !== undefined);
+
+const PAGES_OF_HTML = ["index.html", "about/index.html"];
 
 const top = resolve(process.argv[2] ?? ".");
 const api = new API({ cwd: top });
@@ -65,14 +75,25 @@ function note(page) {
   }
 }
 
+const ALL_OVER = RULES.filter(({ everywhere }) => everywhere);
+
 function* breachesIn(name, page) {
+  const rules = page.path === "" ? ALL_OVER : RULES;
   for (const node of within(page.file)) {
-    for (const { id, says, finds, everywhere } of RULES) {
-      if ((page.path !== "" || everywhere) && finds(node, page)) {
-        yield `${name.slice(top.length + 1)}:${page.lineOf(node)}: ${id}: ${says}`;
-      }
+    for (const { id, says } of rules.filter(({ finds }) => finds(node, page))) {
+      const told = typeof says === "string" ? says : says(node, page);
+      yield `${name.slice(top.length + 1)}:${page.lineOf(node)}: ${id}: ${told}`;
     }
   }
+}
+
+function* asDrawn(pages) {
+  const drawn = new Drawn(pages);
+  const sheets = sheetsIn(top);
+  const html = PAGES_OF_HTML.map((path) => readFileSync(`${top}/phone_page/page/${path}`, "utf8")).join("\n");
+  yield* wornByNothing(sheets, new Worn(drawn, html));
+  yield* tokensOfOneSheet(sheets);
+  yield* partsLooksWornElsewhere(sheets, drawn);
 }
 
 function breachesOf(settings, isOurs) {
@@ -83,7 +104,10 @@ function breachesOf(settings, isOurs) {
   for (const [, page] of pages) {
     note(page);
   }
-  return pages.flatMap(([name, page]) => [...breachesIn(name, page)]);
+  return [
+    ...pages.flatMap(([name, page]) => [...breachesIn(name, page)]),
+    ...(pages.some(([, page]) => page.path !== "") ? asDrawn(pages.map(([, page]) => page)) : []),
+  ];
 }
 
 const breaches = new Set([

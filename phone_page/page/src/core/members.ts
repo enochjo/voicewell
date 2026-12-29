@@ -4,7 +4,7 @@ import type { MembersHappening } from "./happening";
 import { type PageHeld, pageIn, placeIn } from "./held";
 import { standing } from "./machine";
 import { isOnMembers, type MemberOpen, memberOpened } from "./place";
-import { type AskShown, askShown, rowAsked, rowSettled, rowUnreached } from "./row_ask";
+import { type AskShown, askShown, CANT_BE_UNDONE, rowAsked, rowSettled, rowUnreached } from "./row_ask";
 import { accountIn } from "./sign_in";
 import { type Handlers, mayComeLate, onlyHappensAt, type PlaceAnswers } from "./step";
 
@@ -97,7 +97,7 @@ export function membersShown(page: PageHeld): readonly MemberShown[] | null {
 
 function leavingDoes(group: string, last: boolean): string {
   return last
-    ? `You're its last Member, so ${group} goes too, with its voices. This can't be undone.`
+    ? `You're its last Member, so ${group} goes too, with its voices. ${CANT_BE_UNDONE}`
     : `You won't see ${group} or host its sessions any more. It keeps its voices, so delete yours first.`;
 }
 

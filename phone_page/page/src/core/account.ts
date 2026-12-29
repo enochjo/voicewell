@@ -8,6 +8,7 @@ import { type ReceiptShown, receiptShown, type TimeShown } from "./receipt";
 import {
   type AskShown,
   askShown,
+  CANT_BE_UNDONE,
   isAsking,
   type RowAsk,
   rowAsked,
@@ -233,7 +234,7 @@ export interface AccountPanelShown {
     readonly ask: AskShown;
   };
   readonly voices: readonly GroupsVoicesShown[];
-  readonly deletion: AskShown;
+  readonly deletion: { readonly line: string; readonly ask: AskShown };
 }
 
 export interface ChosenVoiceShown {
@@ -276,6 +277,10 @@ export function latestReceiptShown(page: PageHeld, time: TimeShown): ReceiptShow
   return latest === undefined ? null : receiptShown(latest, time);
 }
 
+const GIFTS_STAY = "Gifts are never refunded.";
+
+const DELETING_DOES = `Your bought Credits go back to your card. Voices you said are yours go too, and so do Groups with no other Member. Delete any other voice under Voices first. Records of payments and sessions stay, with the Group's name but not yours. ${CANT_BE_UNDONE}`;
+
 export function accountShown(page: PageHeld): AccountPanelShown | null {
   const account = accountIn(pageIn(page).signIn);
   if (account === null) {
@@ -290,12 +295,12 @@ export function accountShown(page: PageHeld): AccountPanelShown | null {
     refund: {
       line:
         refundable === null
-          ? "You have no unused bought Credits to refund. Gifts are never refunded."
-          : `${refundable} goes back to your card. Gifts are never refunded. This can't be undone.`,
+          ? `You have no unused bought Credits to refund. ${GIFTS_STAY}`
+          : `${refundable} goes back to your card. ${GIFTS_STAY} ${CANT_BE_UNDONE}`,
       button: refundable === null ? null : `Refund ${refundable}`,
       ask: refundAskShown(account),
     },
     voices: voicesShown(account),
-    deletion: askShown(deletion, "Deleting your Account."),
+    deletion: { line: DELETING_DOES, ask: askShown(deletion, "Deleting your Account.") },
   };
 }

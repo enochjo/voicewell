@@ -14,6 +14,8 @@ import { useBroughtIntoView, useBroughtIntoViewOnceOpen } from "./hooks/brought_
 import { ReceiptInShort, timeShown } from "./receipt";
 import "./account.css";
 
+const DELETE_ACCOUNT = "Delete Account";
+
 export function Balance({ open }: { readonly open: boolean }) {
   const { happened, page } = usePage();
   const account = accountShown(page);
@@ -61,7 +63,7 @@ export function Account({ open }: { readonly open: OpenShown["row"] }) {
   const deleteRow: RowShown<"delete_account"> = {
     name: "delete_account",
     icon: <TrashIcon />,
-    label: "Delete Account",
+    label: DELETE_ACCOUNT,
     danger: true,
     end: null,
     opens: <Deletion open={shown.open === "delete_account"} deletion={account.deletion} />,
@@ -167,18 +169,21 @@ function ChosenVoice({ chosen: { line, claim, ask } }: { readonly chosen: Chosen
   );
 }
 
-const DELETING_DOES =
-  "Your bought Credits go back to your card. Voices you said are yours go too, and so do Groups with no other Member. Delete any other voice under Voices first. Records of payments and sessions stay, with the Group's name but not yours. This can't be undone.";
-
-function Deletion({ open, deletion }: { readonly open: boolean; readonly deletion: AccountPanelShown["deletion"] }) {
+function Deletion({
+  open,
+  deletion: { line, ask },
+}: {
+  readonly open: boolean;
+  readonly deletion: AccountPanelShown["deletion"];
+}) {
   const { happened } = usePage();
   const says = useRef<HTMLDivElement>(null);
   useBroughtIntoViewOnceOpen(says, open);
   return (
     <div ref={says}>
-      <RowSays line={DELETING_DOES} note={deletion.note}>
-        <DangerButton onClick={deletion.kind === "ready" ? () => happened({ kind: "delete_account_tapped" }) : null}>
-          Delete Account
+      <RowSays line={line} note={ask.note}>
+        <DangerButton onClick={ask.kind === "ready" ? () => happened({ kind: "delete_account_tapped" }) : null}>
+          {DELETE_ACCOUNT}
         </DangerButton>
       </RowSays>
     </div>

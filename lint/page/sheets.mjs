@@ -1,0 +1,176 @@
+import { readdirSync, readFileSync } from "node:fs";
+import postcss from "postcss";
+import parser from "postcss-selector-parser";
+import { SRC } from "./reading.mjs";
+import { UNKNOWN } from "./worn.mjs";
+
+const SITE = SRC.replace(/src\/$/, "");
+const TOKENS = `${SRC}look/tokens.css`;
+const LOOKS_INSIDE = new Set([":has", ":is", ":where"]);
+const INSIDE = new Set([" ", ">"]);
+const SHARED = new RegExp(
+  `^--(?:${[
+    ...["accent(?:-text|-wash)?", "on-accent", "dim", "disabled", "ink", "page", "pill", "surface", "shown"],
+    ...["space-[a-z]+", "text-(?:caption|control|small|title)", "weight-[a-z]+", "layer-[a-z]+", "round", "icon"],
+    ...["bubble(?:-in(?:-\\w+)?|-r(?:-sharp)?)?", "button(?:-quiet)?", "quiet-r", "choice", "over-r", "seam"],
+    ...["head", "message-gap", "circle-column", "panel-in-end", "panel-tallest", "page-(?:height|left|right|top)"],
+    ...["own-size", "turned-over", "speaker-(?:fill|ink)"],
+  ].join("|")})$`,
+);
+
+export function sheetsIn(top) {
+  return readdirSync(`${top}/${SITE}`, { recursive: true, encoding: "utf8" })
+    .filter((path) => path.endsWith(".css") && !/(?:^|\/)(?:dist|node_modules)\//.test(path))
+    .toSorted()
+    .map((path) => ({ path: `${SITE}${path}`, root: postcss.parse(readFileSync(`${top}/${SITE}${path}`, "utf8")) }));
+}
+
+const isWritten = (words, name) =>
+  words.has(name) ||
+  [...words].some((word) => {
+    const at = word.indexOf(UNKNOWN);
+    return at !== -1 && name.startsWith(word.slice(0, at)) && name.endsWith(word.slice(word.lastIndexOf(UNKNOWN) + 1));
+  });
+
+function compoundsIn(selector) {
+  const compounds = [{ by: null, parts: [] }];
+  for (const node of selector.nodes) {
+    if (node.type === "combinator") {
+      compounds.push({ by: node.value.trim() || " ", parts: [] });
+    } else {
+      compounds.at(-1).parts.push(node);
+    }
+  }
+  return compounds.filter(({ parts }) => parts.length > 0);
+}
+
+export class Worn {
+  #drawn;
+  #inHtml;
+
+  constructor(drawn, html) {
+    this.#drawn = drawn;
+    this.#inHtml = new Set([...html.matchAll(/\sclass="([^"]*)"/g)].flatMap(([, classes]) => classes.split(/\s+/)));
+  }
+
+  #wearing({ parts }) {
+    const names = parts.filter(({ type }) => type === "class").map(({ value }) => value);
+    const [tag] = parts.filter(({ type }) => type === "tag").map(({ value }) => value);
+    if (names.length === 0) {
+      return null;
+    }
+    const found = this.#drawn.elements.filter(
+      (one) =>
+        names.every((name) => isWritten(one.words, name)) && (tag === undefined || one.tag === tag || one.of === null),
+    );
+    const isInHtml = names.every((name) => this.#inHtml.has(name));
+    return { names, found: isInHtml ? [...found, { of: null }] : found };
+  }
+
+  #isInside(outer, inner) {
+    return inner.some(
+      ({ of }) =>
+        of === null || outer.some((one) => one.of === null || this.#drawn.above(of.node, of.page).has(one.of.node)),
+    );
+  }
+
+  *wrongIn(selector) {
+    let outer = null;
+    for (const compound of compoundsIn(selector)) {
+      const worn = this.#wearing(compound);
+      if (worn !== null) {
+        yield* this.#wrongTogether(worn, INSIDE.has(compound.by) ? outer : null);
+      }
+      yield* this.#wrongWithin(compound, worn);
+      outer = worn ?? outer;
+    }
+  }
+
+  *#wrongTogether(worn, outer) {
+    if (worn.found.length === 0) {
+      yield `Nothing drawn has the class ${worn.names.join(" and ")}. Take its style out`;
+    } else if (outer !== null && outer.found.length > 0 && !this.#isInside(outer.found, worn.found)) {
+      yield `Nothing with the class ${worn.names.join(" and ")} is ever drawn inside ${outer.names.join(" and ")}. Take its style out`;
+    }
+  }
+
+  *#wrongWithin({ parts }, worn) {
+    const looked = parts.filter(({ type, value }) => type === "pseudo" && LOOKS_INSIDE.has(value));
+    for (const { value, nodes } of looked) {
+      for (const inner of nodes) {
+        yield* this.wrongIn(inner);
+        yield* value === ":has" ? this.#wrongHeld(inner, worn) : [];
+      }
+    }
+  }
+
+  *#wrongHeld(inner, worn) {
+    const held = this.#wearing(compoundsIn(inner)[0]);
+    if (held !== null && held.found.length > 0) {
+      yield* this.#wrongTogether(held, worn);
+    }
+  }
+}
+
+function* selectorsIn({ path, root }) {
+  const rules = [];
+  root.walkRules((rule) => {
+    rules.push(rule);
+  });
+  for (const rule of rules) {
+    for (const selector of parser().astSync(rule.selector).nodes) {
+      yield { selector, at: `${path}:${rule.source.start.line}` };
+    }
+  }
+}
+
+export function* wornByNothing(sheets, worn) {
+  for (const sheet of sheets) {
+    for (const { selector, at } of selectorsIn(sheet)) {
+      for (const says of worn.wrongIn(selector)) {
+        yield `${at}: looks.dead: ${says}`;
+      }
+    }
+  }
+}
+
+function styledIn(sheets) {
+  const styled = new Set();
+  for (const { selector } of sheets.flatMap((sheet) => [...selectorsIn(sheet)])) {
+    const [first] = compoundsIn(selector)
+      .at(-1)
+      .parts.filter(({ type }) => type === "class");
+    if (first !== undefined) {
+      styled.add(first.value);
+    }
+  }
+  return styled;
+}
+
+export function* partsLooksWornElsewhere(sheets, { elements }) {
+  const styled = styledIn(sheets.filter(({ path }) => path.startsWith(`${SRC}parts/`)));
+  const elsewhere = elements.filter(({ of }) => of !== null && !of.page.isIn("parts/"));
+  for (const { words, of } of elsewhere) {
+    const [worn] = [...words].filter((word) => styled.has(word));
+    if (worn !== undefined) {
+      yield `${SRC}${of.page.path}:${of.page.lineOf(of.node)}: parts.worn: ${worn} is how a part in parts/ looks, and here it is worn by a copy of that part. Draw the part itself, and teach it whatever this needs`;
+    }
+  }
+}
+
+export function* tokensOfOneSheet(sheets) {
+  const first = new Map();
+  for (const { path, root } of sheets.filter(({ path: each }) => each !== TOKENS)) {
+    const found = [];
+    root.walkDecls((declaration) => {
+      found.push(...[...declaration.value.matchAll(/var\(\s*(--[\w-]+)/g)].map(([, token]) => [token, declaration]));
+    });
+    for (const [token, declaration] of found) {
+      const worn = first.get(token) ?? path;
+      first.set(token, worn);
+      if (worn !== path && !SHARED.test(token)) {
+        yield `${path}:${declaration.source.start.line}: looks.one-sheet: ${token} is worn in ${worn.slice(SRC.length)} too, for a job of its own there. Name one for this job in look/tokens.css. If it means the same wherever it is worn, name it in SHARED of lint/page/sheets.mjs`;
+      }
+    }
+  }
+}

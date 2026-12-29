@@ -70,6 +70,8 @@ export function rowRead(was: RowAsk): RowAsk {
   }
 }
 
+export const CANT_BE_UNDONE = "This can't be undone.";
+
 export const isAsking = ({ kind }: RowAsk): boolean => kind === "asking";
 
 export type AskShown =

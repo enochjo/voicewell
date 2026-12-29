@@ -1,0 +1,129 @@
+import parser from "postcss-value-parser";
+import stylelint from "stylelint";
+
+const RULE = "voicewell/only-tokens";
+const FUNCTIONS = new Set([
+  ...["attr", "calc", "color-mix", "max", "min", "minmax", "radial-gradient", "repeat", "rotate", "round", "scale"],
+  ...["translateX", "translateY", "var"],
+]);
+const BY_THEMSELVES = new Set(["0", "100%", "1fr"]);
+const COUNTS = {
+  "-webkit-line-clamp": "it is how many lines there are",
+  "aspect-ratio": "it is one side to the other",
+  flex: "it is a share of what is left over",
+  "flex-shrink": "it is a share of what is missing",
+  "grid-area": "it says which rows and columns, by number",
+  "grid-column": "it says which columns, by number",
+};
+const IN_TOKENS = "Give it a token in phone_page/page/src/look/tokens.css, whose name says what it is for";
+const SCALE = /^--(?:black|em|grey|shade|share|size|time|white)(?:-|$)/;
+const COLOUR = /^(?:rgba?|hsla?|hwb|lab|lch|oklab|oklch|color)$/;
+
+const isANumber = ({ type, value }) => type === "word" && parser.unit(value) !== false;
+
+const isAColour = ({ type, value }) => type === "word" && /^#[\da-f]{3,8}$/i.test(value);
+
+const isTurnedRound = (nodes, at) =>
+  nodes[at].value === "-1" && nodes.slice(at + 1).find(({ type }) => type !== "space")?.value === "*";
+
+const written = (nodes) => parser.stringify(nodes).trim();
+
+function* wrongInside(nodes) {
+  for (const [at, node] of nodes.entries()) {
+    if (isAColour(node) || (isANumber(node) && node.value !== "1fr" && !isTurnedRound(nodes, at))) {
+      yield `${node.value} is written straight into a function. ${IN_TOKENS}`;
+    }
+    if (
+      /^[*/]$/.test(node.value) &&
+      !isTurnedRound(
+        nodes,
+        nodes.findLastIndex((_, one) => one < at && nodes[one].type !== "space"),
+      )
+    ) {
+      yield `This works a new size out of others. ${IN_TOKENS}, and work it out there`;
+    }
+    yield* wrongFunction(node);
+  }
+}
+
+function* wrongFunction(node) {
+  if (node.type !== "function") {
+    return;
+  }
+  if (node.value !== "" && !FUNCTIONS.has(node.value)) {
+    yield `${node.value}() isn't one that a style sheet may work with. ${IN_TOKENS}`;
+  } else if (node.value === "var") {
+    yield* wrongToken(node.nodes);
+  } else {
+    yield* wrongInside(node.nodes);
+  }
+}
+
+function* wrongToken([token, ...rest]) {
+  if (rest.length > 0) {
+    yield `${token.value} is given something to fall back on, which hides that it is missing. Set the token where it is needed, or its usual value in phone_page/page/src/look/tokens.css`;
+  }
+  if (SCALE.test(token.value)) {
+    yield `${token.value} says a value, not what it is for. Name the job in phone_page/page/src/look/tokens.css, with this as its value`;
+  }
+}
+
+function* wrongIn({ prop, value }) {
+  const { nodes } = parser(value);
+  for (const node of nodes) {
+    if (isAColour(node) || (isANumber(node) && !(BY_THEMSELVES.has(node.value) || Object.hasOwn(COUNTS, prop)))) {
+      yield `${node.value} is a raw value. ${IN_TOKENS}`;
+    }
+    yield* wrongFunction(node);
+  }
+}
+
+const isRaw = (value) => !(/\b(?:var|env)\(/.test(value) || /^-?[01](?:%|px)?$/.test(value)) && /\d|#/.test(value);
+
+function* rawIn({ value }) {
+  if (isRaw(value)) {
+    yield value.replaceAll(/\s+/g, " ");
+  }
+  const colours = [];
+  parser(value).walk((node) => {
+    if (isAColour(node) || (node.type === "function" && COLOUR.test(node.value) && isRaw(written(node.nodes)))) {
+      colours.push(written([node]));
+    }
+  });
+  yield* colours.filter((colour) => colour !== value);
+}
+
+function* writtenTwice(root) {
+  const first = new Map();
+  for (const declaration of declarationsIn(root).filter(({ prop }) => prop.startsWith("--"))) {
+    for (const raw of rawIn(declaration)) {
+      const named = first.get(raw);
+      if (named !== undefined && named !== declaration.prop) {
+        yield [
+          declaration,
+          `${named} is ${raw} already. If the two must always agree, write var(${named}). If not, name the value itself, as --size-12 is 12px, and write that in both`,
+        ];
+      }
+      first.set(raw, named ?? declaration.prop);
+    }
+  }
+}
+
+function declarationsIn(root) {
+  const found = [];
+  root.walkDecls((declaration) => {
+    found.push(declaration);
+  });
+  return found;
+}
+
+const isOfTokens = (root) => root.source.input.file?.endsWith("/look/tokens.css") === true;
+
+export default stylelint.createPlugin(RULE, () => (root, result) => {
+  const wrong = isOfTokens(root)
+    ? [...writtenTwice(root)]
+    : declarationsIn(root).flatMap((node) => [...wrongIn(node)].map((message) => [node, message]));
+  for (const [node, message] of wrong) {
+    stylelint.utils.report({ ruleName: RULE, result, node, message });
+  }
+});

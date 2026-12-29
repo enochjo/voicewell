@@ -8,7 +8,6 @@ import {
   asking,
   askingLater,
   hostKeyIn,
-  hostsKey,
   SILENT_AFTER_SECONDS,
   STILL_UNREACHED,
   UNREACHED,
@@ -164,7 +163,7 @@ function cancelled(place: PlaceOf<"starting_up" | "joining">): StepTo<PlaceOf<"s
   if (!cancellable(place)) {
     throw new Error("The person tapped Cancel on a start they don't host");
   }
-  return cancelling(place, hostsKey(place.key));
+  return cancelling(place, hostKeyIn(place.key));
 }
 
 const waitingFor = (key: PageKey, after: number): readonly Effect[] => [
@@ -249,6 +248,8 @@ function afterClosed(place: PlaceOf<"joining" | "in_session">): StepTo<PlaceOf<"
     effects: [...lettingGoOf(place), ...waitingFor(place.key, ASKED_AGAIN_AFTER_SECONDS)],
   };
 }
+
+export const JOINS_SHOWN = { withMic: "Join session", withoutMic: "Join without mic" } as const;
 
 export interface InvitedShown {
   readonly group: string;

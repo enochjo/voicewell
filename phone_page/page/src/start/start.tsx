@@ -13,7 +13,7 @@ import {
   QuietButton,
   typedIn,
 } from "../parts/parts";
-import { Pick, SentenceLine, SentencePlace } from "../parts/sentence";
+import { Pick, READING_IN, SentenceLine, SentencePlace } from "../parts/sentence";
 import { clock } from "../world/clock";
 import { usePage } from "../world/page_given";
 import { useFieldReady } from "./hooks/field_ready";
@@ -37,13 +37,13 @@ export function Start() {
         <>
           <SentenceLine>Start a session with</SentenceLine>
           {group === null ? (
-            <SentenceLine>anyone, reading in </SentenceLine>
+            <SentenceLine>{`anyone, ${READING_IN}`}</SentenceLine>
           ) : (
             <SentenceLine>
               <Pick holds="made_name" picking={picking}>
                 {group.name}
               </Pick>
-              <span className="sentence-words">, reading in </span>
+              {`, ${READING_IN}`}
             </SentenceLine>
           )}
           <SentenceLine>

@@ -1,5 +1,5 @@
 import type { SessionEnded } from "../wire/session_messages";
-import { ASKED_AGAIN_AFTER_SECONDS, asking, askingLater, hostsKey } from "./front_desk";
+import { ASKED_AGAIN_AFTER_SECONDS, asking, askingLater, hostKeyIn } from "./front_desk";
 import type { EndingHappening } from "./happening";
 import { type PageHeld, placeIn } from "./held";
 import { forgetting } from "./kept";
@@ -26,7 +26,7 @@ export const endingHandlers: Handlers<EndingHappening> = {
       const telling = { kind: "tell_session", connection: "text", message: { kind: "end_session" } } as const;
       return {
         to: endedHosting(place, { endedHere: true }),
-        effects: [askingToEnd(hostsKey(place.key)), telling, ...lettingGoOf(place), ...awaitingReceipt(place)],
+        effects: [askingToEnd(hostKeyIn(place.key)), telling, ...lettingGoOf(place), ...awaitingReceipt(place)],
       };
     },
   }),
@@ -45,7 +45,7 @@ export const endingHandlers: Handlers<EndingHappening> = {
       }
       return awaited(was.receipt) === null
         ? { to: atStart(place, null), effects: [] }
-        : cancelling(place, hostsKey(place.key));
+        : cancelling(place, hostKeyIn(place.key));
     },
   }),
 };
@@ -130,7 +130,7 @@ export const endingTold: Handlers<SessionEnded> = {
 };
 
 const awaitingReceipt = ({ key }: PlaceOf<"in_session">): readonly Effect[] => [
-  asking({ kind: "see_receipt", host_key: hostsKey(key) }),
+  asking({ kind: "see_receipt", host_key: hostKeyIn(key) }),
   { kind: "later", seconds: RECEIPT_SLOW_AFTER_SECONDS, happening: { kind: "receipt_slow" } },
 ];
 
@@ -201,9 +201,9 @@ const SLOW_TO_END = "This is taking longer than usual. Keep this page open until
 
 const SLOW_TO_COME = "Your receipt is taking longer than usual. Once it's ready, it's in your Account too.";
 
-const RAN_OUT = "Your Credits ran out. Here's your receipt.";
-
 const HERE = "Here's your receipt.";
+
+const RAN_OUT = `Your Credits ran out. ${HERE}`;
 
 export const ENDED_LINE = "The session has ended.";
 

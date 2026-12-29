@@ -135,6 +135,10 @@ export class Page {
     );
   }
 
+  isNothing({ flags }) {
+    return (flags & (TypeFlags.Null | TypeFlags.Undefined)) !== 0;
+  }
+
   isAny(type) {
     return (type.flags & TypeFlags.Any) !== 0;
   }

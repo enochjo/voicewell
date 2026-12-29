@@ -18,7 +18,7 @@
   --ink-spent: color-mix(in srgb, var(--speaker-fill) var(--speaker-tint), var(--page));
 }
 .ink {
-  stop-color: color-mix(in srgb, var(--speaker-fill) calc(var(--inked) * 100%), var(--ink-spent));
+  stop-color: color-mix(in srgb, var(--speaker-fill) var(--inked), var(--ink-spent));
 }
 .ink-spent {
   stop-color: var(--ink-spent);

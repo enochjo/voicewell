@@ -12,7 +12,7 @@ export function timeShown({ timeZone }: World): TimeShown {
 export function ReceiptPaper({ receipt: shown }: { readonly receipt: ReceiptShown }) {
   return (
     <section className="receipt" aria-label="Receipt">
-      <p className="receipt-name">VOICEWELL</p>
+      <p className="receipt-name">Voicewell</p>
       <p className="receipt-middle made-name">{shown.group}</p>
       <DoubleRule />
       <p className="receipt-middle">{shown.when}</p>
@@ -32,7 +32,7 @@ export function ReceiptPaper({ receipt: shown }: { readonly receipt: ReceiptShow
       <Line kind="figure" of="Credits before" is={shown.credits_before} />
       <Line kind="figure" of="Credits left" is={shown.credits_after} />
       <Rule />
-      <p className="receipt-middle">Thank you for using Voicewell!</p>
+      <p className="receipt-middle">Thank you for using Voicewell.</p>
     </section>
   );
 }

@@ -43,12 +43,16 @@ const AboutLink = () => (
   </a>
 );
 
+export const READING_IN = "reading in ";
+
+export const SentenceWords = ({ children }: { readonly children: string }) => (
+  <span className="sentence-words">{children}</span>
+);
+
 export function SentenceLine({ children }: { readonly children: ReactNode }) {
   return (
     <span className="sentence-line">
-      {Children.map(children, (part) =>
-        typeof part === "string" ? <span className="sentence-words">{part}</span> : part,
-      )}
+      {Children.map(children, (part) => (typeof part === "string" ? <SentenceWords>{part}</SentenceWords> : part))}
     </span>
   );
 }

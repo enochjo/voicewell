@@ -1,29 +1,41 @@
 import type { Arrival } from "./hooks/came_in";
 import { useLastDrawn } from "./hooks/last_drawn";
 import type { Timed } from "./hooks/looks";
-import { type MotionToken, MS_PER_SECOND, motionTime } from "./token_values";
+import { type MotionToken, MS_PER_SECOND, motionTime, moving } from "./token_values";
 
 type EaseToken = `--ease-${string}`;
 
-type Lasts = MotionToken | number;
-
-export const timed = (lasts: Lasts, eases: EaseToken): Timed => timedAfter({ waits: 0, lasts }, eases);
-
-export function timedAfter(
-  { waits, lasts }: { readonly waits: Lasts; readonly lasts: Lasts },
-  eases: EaseToken,
-): Timed {
-  return {
-    plays: (element, keyframes, times) =>
-      element.animate([...keyframes], {
-        duration: motionTime(lasts) * MS_PER_SECOND,
-        delay: motionTime(waits) * MS_PER_SECOND,
-        fill: "backwards",
-        easing: getComputedStyle(element).getPropertyValue(eases).trim(),
-        iterations: times,
-      }),
-  };
+interface Seconds {
+  readonly waits: number;
+  readonly lasts: number;
 }
+
+const timing = (seconds: () => Seconds, eases: EaseToken): Timed => ({
+  plays: (element, keyframes, times) => {
+    const { waits, lasts } = seconds();
+    return element.animate([...keyframes], {
+      duration: lasts * MS_PER_SECOND,
+      delay: waits * MS_PER_SECOND,
+      fill: "backwards",
+      easing: getComputedStyle(element).getPropertyValue(eases).trim(),
+      iterations: times,
+    });
+  },
+});
+
+export const timed = (lasts: MotionToken, eases: EaseToken): Timed =>
+  timing(() => ({ waits: 0, lasts: motionTime(lasts) }), eases);
+
+export const asLongAs = (seconds: number, eases: EaseToken): Timed =>
+  timing(() => ({ waits: 0, lasts: moving(seconds) }), eases);
+
+interface Waits {
+  readonly waits: MotionToken;
+  readonly lasts: MotionToken;
+}
+
+export const timedAfter = ({ waits, lasts }: Waits, eases: EaseToken): Timed =>
+  timing(() => ({ waits: motionTime(waits), lasts: motionTime(lasts) }), eases);
 
 export const FOLDS = timed("--motion-fold", "--ease-folding");
 

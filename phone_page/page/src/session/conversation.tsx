@@ -9,7 +9,7 @@ import { type Arrival, useCameIn } from "../look/hooks/came_in";
 import { useChanged } from "../look/hooks/changed";
 import { useLastDrawn } from "../look/hooks/last_drawn";
 import { type Stands, useSent } from "../look/hooks/sent";
-import { FADES_IN, FOLDS, GIVES_WAY, timed, timedAfter } from "../look/motion";
+import { asLongAs, FADES_IN, FOLDS, GIVES_WAY, timedAfter } from "../look/motion";
 import { worn } from "../look/worn";
 import { PersonIcon } from "../parts/icons";
 import { Under } from "../parts/under";
@@ -208,7 +208,7 @@ function NamingCircle({
   );
 }
 
-const GLOWS: Arrival = { from: { opacity: 1 }, ...timed(CORRECTED_SHOWN_FOR_SECONDS, "--ease-slowing") };
+const GLOWS: Arrival = { from: { opacity: 1 }, ...asLongAs(CORRECTED_SHOWN_FOR_SECONDS, "--ease-slowing") };
 
 function Corrected({ children }: { readonly children: ReactNode }) {
   const changed = useRef<HTMLSpanElement>(null);

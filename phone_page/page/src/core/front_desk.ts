@@ -50,8 +50,6 @@ export function isAskedOf<Name extends AskName>(
   return asked.kind in handlers;
 }
 
-export const hostsKey = (key: PageKey): HostKey => hostKeyIn(key);
-
 export function hostKeyIn(key: unknown): HostKey {
   const asked = { kind: "end_or_cancel", host_key: key };
   if (!asks.end_or_cancel.asked.is(asked)) {

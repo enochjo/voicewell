@@ -5,7 +5,7 @@ import { whenResized } from "../world/visible_height";
 import { type Around, type BubbleAndCircle, useDrawnAround } from "./hooks/drawn_around";
 import { type Counts, dashed, evenCount } from "./shape_dashes";
 import { edgesOf, type Outline, type Sizes, sizesOf } from "./shape_edges";
-import { held } from "./share";
+import { asPercent, held } from "./share";
 import "./shape.css";
 
 export function InkedShape(around: Around) {
@@ -43,7 +43,7 @@ function inkAround(lines: SVGSVGElement, around: BubbleAndCircle): () => void {
       gradient?.setAttribute("cy", `${ink.from}`);
       gradient?.setAttribute("r", `${spread}`);
       gradient?.firstElementChild?.setAttribute("offset", `${ink.solid / spread}`);
-      lines.style.setProperty("--inked", `${Math.min(1, (sizes.melts * nearness) / ink.inOnceMelted)}`);
+      lines.style.setProperty("--inked", asPercent(Math.min(1, (sizes.melts * nearness) / ink.inOnceMelted)));
     },
   }).stop;
 }

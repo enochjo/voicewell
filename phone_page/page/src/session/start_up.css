@@ -29,7 +29,7 @@
 }
 .start-up.folding {
   position: absolute;
-  top: calc(100% - var(--start-up-tucked));
+  top: var(--start-up-folds-at);
   left: 0;
   right: 0;
   margin: 0;
