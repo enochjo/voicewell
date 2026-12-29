@@ -19,7 +19,7 @@ from lint.one_place import kept_twice
 from lint.python_shapes import misshapes
 from lint.rules import comments_below_the_top, is_test, refusals
 from lint.same_answers import alike
-from lint.waiting import decides_and_waits
+from lint.waiting import asks_over_and_over, decides_and_waits
 
 _ID = re.compile(r"^id: (.+)$", re.MULTILINE)
 _PORT = "class Bank(Protocol):\n    def pay(self) -> None: ..."
@@ -428,3 +428,15 @@ def test_each_pattern_has_examples_that_it_refuses_and_lets_be() -> None:
     command = ["node_modules/.bin/ast-grep", "test", "--config=lint/sgconfig.yml", "--skip-snapshot-tests"]
     ran = subprocess.run(command, cwd=ROOT, capture_output=True, text=True, check=False)
     assert ran.returncode == 0, ran.stdout
+
+
+@pytest.mark.parametrize(
+    ("rules", "loop"),
+    [
+        (["waiting"], "while not came.is_set():\n        await clock.sleep(1)"),
+        ([], "while True:\n        look()\n        await clock.sleep(1)"),
+    ],
+)
+def test_a_loop_that_only_waits_is_refused(rules: Sequence[str], loop: str) -> None:
+    said = asks_over_and_over({PurePath("src/voicewell/a.py"): f"async def f(came, clock):\n    {loop}"})
+    assert _rules(said) == rules
