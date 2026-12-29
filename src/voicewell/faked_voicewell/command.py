@@ -1,23 +1,42 @@
 import argparse
+import asyncio
 import sys
-from collections.abc import Sequence
+from collections.abc import AsyncGenerator, Sequence
+from contextlib import asynccontextmanager
 from dataclasses import dataclass
+from pathlib import Path
+from typing import Literal
 
-from voicewell.faked_voicewell.iphone import IPhone, NoIPhone, on_the_iphone
+from voicewell.faked_voicewell.browser import ENGINES, DoesNotFillTheScreen, browser_phone
+from voicewell.faked_voicewell.held_phone import HeldPhone, NoPhone, NotOnTheScreen
+from voicewell.faked_voicewell.iphone import simulated_iphone
 from voicewell.faked_voicewell.moments import MOMENTS, Scrolled, pictured
-from voicewell.faked_voicewell.sessions import PICTURES as SESSION_PICTURES
 from voicewell.faked_voicewell.sessions import SESSIONS, played
 from voicewell.shared.settings import read_command
+
+_EVERY = "all"
+_IPHONE = "iphone"
 
 
 def main() -> None:
     moments = ", ".join(f'"{name}"' for name in (*MOMENTS, *SESSIONS))
     parser = argparse.ArgumentParser(
         prog="scripts/picture",
-        description="Opens the faked Voicewell in one of its moments on the simulated iPhone, and pictures it.",
+        description="Opens the faked Voicewell in one of its moments on a phone, and pictures it.",
     )
-    parser.add_argument("moment", choices=[*MOMENTS, *SESSIONS], metavar="moment", help=f"one of {moments}")
+    parser.add_argument(
+        "moment",
+        choices=[*MOMENTS, *SESSIONS, _EVERY],
+        metavar="moment",
+        help=f'one of {moments}, or "{_EVERY}" of them',
+    )
     parser.add_argument("taps", nargs="*", help="the names of what to tap there first, in turn, such as Menu")
+    parser.add_argument(
+        "--on",
+        choices=[*ENGINES, _IPHONE],
+        default="webkit",
+        help="Safari's browser engine (webkit) unless named: Android's (chromium), or the simulated iPhone on a Mac",
+    )
     for place in ("far-from", "near", "beside"):
         parser.add_argument(
             f"--{place}",
@@ -26,10 +45,12 @@ def main() -> None:
             metavar="WORDS",
             help=f"scroll the Bubble with these words until it is {place} the Menu's tab, and picture that",
         )
-    words = parser.parse_args()
+    words = read_command(parser, parser.parse_args(), _Words)
+    if words.moment not in MOMENTS and (words.taps or words.scrolled):
+        parser.error("only one moment can be tapped and scrolled: name only the session")
     try:
-        _pictures(parser, read_command(parser, words, _Words))
-    except NoIPhone as told:
+        sys.exit(asyncio.run(_pictures(words)))
+    except NoPhone as told:
         print(told, file=sys.stderr)
         sys.exit(2)
 
@@ -38,6 +59,7 @@ def main() -> None:
 class _Words:
     moment: str
     taps: tuple[str, ...]
+    on: Literal["chromium", "webkit", "iphone"]
     far_from: tuple[str, ...]
     near: tuple[str, ...]
     beside: tuple[str, ...]
@@ -51,25 +73,48 @@ class _Words:
         ]
 
 
-def _pictures(parser: argparse.ArgumentParser, words: _Words) -> None:
-    if words.moment in MOMENTS:
-        pictures = on_the_iphone(
-            lambda iphone: pictured(words.moment, iphone, taps=words.taps, scrolled=words.scrolled)
-        )
-        print(*(f"{one.picture}\n{one.measurements}" for one in pictures), sep="\n")
-    elif words.taps or words.scrolled:
-        parser.error("a whole session taps and scrolls for itself: name only the session")
+async def _pictures(words: _Words) -> int:
+    failed = 0
+    async with _phone(words) as phone:
+        for moment in (*MOMENTS, *SESSIONS) if words.moment == _EVERY else (words.moment,):
+            took = await _tried(phone, moment, words)
+            if isinstance(took, _WentWrong) and words.on == _IPHONE:
+                print(f"{moment}: a tap may have been lost on a slow Mac, so once more.", file=sys.stderr, flush=True)
+                took = await _tried(phone, moment, words)
+            if isinstance(took, _WentWrong):
+                print(f"{moment}: {took.why}", file=sys.stderr, flush=True)
+                failed = 1
+            else:
+                print(*took, sep="\n", flush=True)
+    return failed
+
+
+@dataclass(frozen=True)
+class _WentWrong:
+    why: str
+
+
+async def _tried(phone: HeldPhone, moment: str, words: _Words) -> Sequence[Path | str] | _WentWrong:
+    try:
+        return await _taken(phone, moment, words)
+    except (NotOnTheScreen, DoesNotFillTheScreen) as wrong:
+        return _WentWrong(str(wrong))
+
+
+@asynccontextmanager
+async def _phone(words: _Words) -> AsyncGenerator[HeldPhone, None]:
+    if words.on == "iphone":
+        async with simulated_iphone() as iphone:
+            yield iphone
     else:
-        print(on_the_iphone(lambda iphone: _play(iphone, words.moment)))
+        async with browser_phone(words.on) as browser:
+            yield browser
 
 
-async def _play(iphone: IPhone, whole: str) -> str:
-    session = await played(whole, iphone)
-    other = session.other_phone
-    return "\n".join(
-        [
-            *(str(SESSION_PICTURES / f"{name}.png") for name in session.screens),
-            f"The other Phone read {', '.join(other.captions)}, and {'saw' if other.screen.ended else 'never saw'} it end.",
-            f"{session.gpus_kept} of the {session.gpus_rented} GPUs rented are still rented.",
-        ]
-    )
+async def _taken(phone: HeldPhone, moment: str, words: _Words) -> Sequence[Path | str]:
+    if moment in SESSIONS:
+        session = await played(moment, phone)
+        still_rented = f"{session.gpus_kept} of the {session.gpus_rented} GPUs rented are still rented."
+        return [*session.pictures, still_rented]
+    pictures = await pictured(moment, phone, taps=words.taps, scrolled=words.scrolled)
+    return [file for one in pictures for file in (one.picture, one.measurements)]

@@ -1,25 +1,134 @@
+import asyncio
+import re
 from collections.abc import Awaitable, Callable
+from pathlib import Path
+from types import MappingProxyType
+from urllib.parse import quote
 
 import pytest
 from results import COULDNT_RUN
 
-from voicewell.faked_voicewell.iphone import FromTheTab, IPhone, NoIPhone, on_the_iphone
-from voicewell.faked_voicewell.moments import Scrolled, pictured
-from voicewell.faked_voicewell.sessions import played
+from voicewell.faked_voicewell.browser import ENGINES, BrowserPhone, DoesNotFillTheScreen, Engine, browser_phone
+from voicewell.faked_voicewell.filling import Fault
+from voicewell.faked_voicewell.held_phone import FromTheTab, NoPhone
+from voicewell.faked_voicewell.moments import MOMENTS, Scrolled, pictured
+from voicewell.faked_voicewell.sessions import SESSIONS, played
 
-MEMORY_MB = 400
+MEMORY_MB = 5000
 _CIRCLE_MOVES_PX = 14
+_LONG_PAGE = (
+    '<!doctype html><meta name="viewport" content="width=device-width, viewport-fit=cover">'
+    "<style>body { margin: 0; padding: 80px 20px 100px }</style>"
+    f"<main>{'<p>Good morning everyone, shall we start?</p>' * 40}</main>"
+)
+_NEARS_ITS_END = """<script>
+  const page = document.scrollingElement;
+  const looks = () =>
+    page.classList.toggle("nears-its-end", page.scrollHeight - innerHeight - page.scrollTop < 200);
+  addEventListener("scroll", looks);
+  looks();
+</script>"""
+_PINNED = "body::after { content: ''; position: fixed; left: 0; right: 0;"
+_STOPS_SHORT = MappingProxyType(
+    {
+        "nothing": "",
+        "strip below": f"{_PINNED} bottom: 0; height: 83px; background: white }}",
+        "fade below": f"{_PINNED} bottom: 0; height: 83px; background: linear-gradient(#fff0, #fff) }}",
+        "strip above": f"{_PINNED} top: 0; height: 59px; background: white }}",
+        "tall strip above": f"{_PINNED} top: 0; height: 143px; background: white }}",
+        "strip above that goes near the end": f"html:not(.nears-its-end) {_PINNED} top: 0; height: 59px; background: white }}",
+        "strip below that comes near the end": f".nears-its-end {_PINNED} bottom: 0; height: 143px; background: white }}",
+        "scrolling body": "html { height: 100%; overflow: hidden } body { box-sizing: border-box; height: 100%; overflow-y: auto }",
+        "scrolling box": "html, body { box-sizing: border-box; height: 100%; overflow: hidden } main { height: 600px; overflow-y: auto }",
+        "cut page": "html { overflow: hidden }",
+        "cut box": "main { height: 600px; overflow: hidden }",
+        "end hidden": "body { padding-bottom: 0 }",
+        "end too high": "body { padding-bottom: 200px }",
+    }
+)
 
 
-def shown_on_the_iphone[Done](does: Callable[[IPhone], Awaitable[Done]]) -> Done:
+@pytest.fixture(scope="session", params=ENGINES)
+def engine(request: pytest.FixtureRequest) -> Engine:
+    named: Engine = request.param
+    return named
+
+
+def shown_on[Done](engine: Engine, does: Callable[[BrowserPhone], Awaitable[Done]]) -> Done:
+    async def done() -> Done:
+        async with browser_phone(engine) as phone:
+            return await does(phone)
+
     try:
-        return on_the_iphone(does)
-    except NoIPhone as told:
+        return asyncio.run(done())
+    except NoPhone as told:
         pytest.exit(str(told), returncode=COULDNT_RUN)
 
 
-def test_a_host_whose_iphone_refuses_storage_holds_a_whole_session_with_a_guest() -> None:
-    session = shown_on_the_iphone(lambda iphone: played("A whole session as its Host", iphone))
+def test_every_moment_opens_and_fills_the_screen(engine: Engine) -> None:
+    async def opened(moment: str) -> None:
+        async with browser_phone(engine) as phone:
+            await pictured(moment, phone, taps=[], scrolled=[])
+
+    async def all_at_once(_: BrowserPhone) -> list[BaseException | None]:
+        return await asyncio.gather(*(opened(moment) for moment in MOMENTS), return_exceptions=True)
+
+    went = shown_on(engine, all_at_once)
+
+    assert dict(zip(MOMENTS, went, strict=True)) == dict.fromkeys(MOMENTS)
+
+
+def test_github_offers_the_owner_exactly_the_moments_and_sessions_there_are() -> None:
+    offers = Path(".github/workflows/iphone.yml").read_text(encoding="utf-8").partition("options:\n")[2]
+
+    assert re.findall(r"^ +- (.+)$", offers.partition("\n\n")[0], re.MULTILINE) == ["all", *MOMENTS, *SESSIONS]
+
+
+def test_a_page_that_stops_short_of_the_screens_edges_is_refused(engine: Engine, tmp_path: Path) -> None:
+    async def refused(phone: BrowserPhone) -> dict[str, frozenset[Fault]]:
+        faults = {}
+        for name, breaks in _STOPS_SHORT.items():
+            await phone.opens(f"data:text/html,{quote(f'{_LONG_PAGE}<style>{breaks}</style>{_NEARS_ITS_END}')}")
+            try:
+                await phone.pictured(tmp_path / f"{name}.png")
+            except DoesNotFillTheScreen as short:
+                faults[name] = short.faults
+        return faults
+
+    assert shown_on(engine, refused) == {
+        "strip below": {"covered below"},
+        "fade below": {"covered below"},
+        "strip above": {"covered above"},
+        "tall strip above": {"covered above"},
+        "strip above that goes near the end": {"covered above"},
+        "strip below that comes near the end": {"covered below", "end too high"},
+        "scrolling body": {"scrolls inside"},
+        "scrolling box": {"scrolls inside"},
+        "cut page": {"cut off"},
+        "cut box": {"cut off"},
+        "end hidden": {"end hidden"},
+        "end too high": {"end too high"},
+    }
+
+
+def test_the_lists_of_languages_and_groups_open(engine: Engine) -> None:
+    async def listed(phone: BrowserPhone) -> list[set[str]]:
+        opened = [
+            await pictured("More Groups than fit", phone, taps=[], scrolled=[]),
+            await pictured("Start", phone, taps=["English"], scrolled=[]),
+            await pictured("You're invited", phone, taps=["English"], scrolled=[]),
+        ]
+        return [{thing.says for thing in one.shown.things} for (one,) in opened]
+
+    groups, languages, guests_languages = shown_on(engine, listed)
+
+    assert groups >= {"Family", "Work", "Neighbours", "Choir"}
+    assert languages >= {"한국어", "Español"}
+    assert guests_languages >= {"한국어", "Español"}
+
+
+def test_a_host_whose_phone_refuses_storage_holds_a_whole_session_with_a_guest(engine: Engine) -> None:
+    session = shown_on(engine, lambda phone: played("A whole session as its Host", phone))
 
     signed_in, naming, inviting, talking, menu, receipt, reading_back = session.screens.values()
     assert "Start a" in signed_in
@@ -34,8 +143,8 @@ def test_a_host_whose_iphone_refuses_storage_holds_a_whole_session_with_a_guest(
     assert (session.gpus_rented, session.gpus_kept) == (1, 0)
 
 
-def test_a_guest_on_the_iphone_gets_past_a_refused_mic_a_lost_session_and_a_blocked_google() -> None:
-    session = shown_on_the_iphone(lambda iphone: played("A whole session as a Guest", iphone))
+def test_a_guest_gets_past_a_refused_mic_a_lost_session_and_a_blocked_google(engine: Engine) -> None:
+    session = shown_on(engine, lambda phone: played("A whole session as a Guest", phone))
 
     invited, mic_refused, talking, connection_lost, ended, google_blocked, start = session.screens.values()
     assert "Book club" in invited
@@ -50,11 +159,13 @@ def test_a_guest_on_the_iphone_gets_past_a_refused_mic_a_lost_session_and_a_bloc
     assert (session.gpus_rented, session.gpus_kept) == (1, 0)
 
 
-def test_beside_the_menus_tab_a_named_and_an_unnamed_voices_circle_move_alike_and_words_keep_their_lines() -> None:
+def test_beside_the_menus_tab_a_named_and_an_unnamed_voices_circle_move_alike_and_words_keep_their_lines(
+    engine: Engine,
+) -> None:
     messages = ("Although the translation", "Wonderful, because", "That silence")
     places: tuple[FromTheTab, ...] = ("far-from", "near", "beside")
     scrolled = [Scrolled(place, message) for message in messages for place in places]
-    pictures = shown_on_the_iphone(lambda iphone: pictured("Long session", iphone, taps=[], scrolled=scrolled))
+    pictures = shown_on(engine, lambda phone: pictured("Long session", phone, taps=[], scrolled=scrolled))
 
     lines: dict[str, list[tuple[float, ...]]] = {message: [] for message in messages}
     circles: dict[str, list[float]] = {message: [] for message in messages[:2]}

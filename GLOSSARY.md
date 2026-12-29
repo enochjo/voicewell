@@ -183,8 +183,12 @@ _Avoid_: Mock server, test rig
 What taps, swipes and types on the simulated iPhone, finding things by their names on its screen.
 _Avoid_: Driver, robot
 
+**Held phone**:
+What the **Faked Voicewell** is opened, tapped and pictured on: Android's browser engine, Safari's, or the simulated iPhone when asked for.
+_Avoid_: Device, emulator
+
 **Moment**:
-A state of the app that `scripts/picture` opens on the simulated iPhone by name, such as "Credits low". It is always the real app, really in that state.
+A state of the app that `scripts/picture` opens on a **Held phone** by name, such as "Credits low". It is always the real app, really in that state.
 _Avoid_: Scene, fixture
 
 **Design sheet**:

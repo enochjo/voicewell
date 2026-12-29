@@ -9,9 +9,6 @@
 .words.in-whole-words {
   word-break: keep-all;
 }
-.word {
-  position: relative;
-}
 .word.typing {
   display: inline-grid;
   overflow-wrap: anywhere;
@@ -21,12 +18,6 @@
 }
 .untyped {
   visibility: hidden;
-}
-.outgoing {
-  position: absolute;
-  white-space: pre;
-  opacity: 0;
-  pointer-events: none;
 }
 .cue {
   position: relative;

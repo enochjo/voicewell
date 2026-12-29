@@ -39,7 +39,6 @@ _OFFERED_BY: Mapping[str, frozenset[str]] = {
 
 
 _OF_A_FILE = ("pathlib.Path",)
-_LOOPS_CLOCK = "asyncio.events.AbstractEventLoop.time"
 _PLAYED = ("voicewell.faked_voicewell", "voicewell.front_desk.trials")
 _RUN_PROGRAMS = ("voicewell.test_benchmark", "voicewell.test_front_desk")
 _TESTS_LEAVE_ALONE = ("socket", "subprocess")
@@ -77,12 +76,12 @@ _JOBS: Mapping[str, _Allowed] = {
     "voicewell.benchmark.rooms.script": _Allowed(_OF_A_FILE, "it reads the script that a person wrote for a Room"),
     "voicewell.faked_voicewell": _Allowed(
         (
-            *("asyncio.run", "asyncio.sleep", "asyncio.subprocess", "asyncio.timeout", "asyncio.to_thread"),
-            *("asyncio.wait", "asyncio.wait_for", "asyncio.create_subprocess_exec", _LOOPS_CLOCK, "httpx2.AsyncClient"),
-            *("logging.WARNING", "os.environ", *_OF_A_FILE, "print", "secrets", "starlette.responses.FileResponse"),
+            *("PIL.Image", "asyncio.run", "asyncio.subprocess", "asyncio.timeout", "asyncio.to_thread"),
+            *("asyncio.wait", "asyncio.wait_for", "asyncio.create_subprocess_exec", "httpx2.AsyncClient"),
+            *("logging.WARNING", *_OF_A_FILE, "playwright", "print", "secrets", "starlette.responses.FileResponse"),
             *("subprocess", "sys.stderr", "tempfile"),
         ),
-        "a person or the simulated iPhone uses it in real time, on this machine, and nothing deployed loads it",
+        "a person or a Held phone uses it in real time, on this machine, and nothing deployed loads it",
     ),
     "voicewell.front_desk.accounts": _Allowed(("secrets",), _MARKS),
     "voicewell.front_desk.accounts.google.adapter": _Allowed(("jwt",), "it checks what Google signed"),

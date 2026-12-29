@@ -20,7 +20,7 @@ from starlette.requests import HTTPConnection, Request
 from starlette.responses import FileResponse, PlainTextResponse, RedirectResponse, Response
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
-from voicewell.faked_voicewell.iphone import SHOWS_WITHIN_SECONDS
+from voicewell.faked_voicewell.held_phone import CLOCK_HIGH, SHOWS_WITHIN_SECONDS, NotOnTheScreen
 from voicewell.faked_voicewell.someone import ID_TOKEN_PATH, PHONE_COOKIE, Someone
 from voicewell.front_desk.accounts.google import GoogleAccount
 from voicewell.front_desk.faked import FakedVoicewell, Line
@@ -100,7 +100,7 @@ def _fakes_loaded_on(phone: _Phone) -> str:
     fakes = ["mic.js", "things.js", "copied.js"]
     fakes += [] if phone.keeps else ["no_storage.js"]
     fakes += [] if phone.allows_mic else ["mic_refused_once.js"]
-    return "".join(f'<script src="/faked/{fake}"></script>' for fake in fakes)
+    return "".join(f'<script src="/faked/{fake}" data-clock-high="{CLOCK_HIGH}"></script>' for fake in fakes)
 
 
 class _SkippingClock:
@@ -175,8 +175,12 @@ class ServedVoicewell(FakedVoicewell):
         return Someone(self.address, name=name, clock=self._clock)
 
     async def shown_on(self, phone: str) -> Shown:
-        async with asyncio.timeout(SHOWS_WITHIN_SECONDS):
-            return await self.phone(phone).shown()
+        try:
+            async with asyncio.timeout(SHOWS_WITHIN_SECONDS):
+                await self.phone(phone).shown()
+                return await self.phone(phone).shown()
+        except TimeoutError as silent:
+            raise NotOnTheScreen(f"The page showed nothing for {SHOWS_WITHIN_SECONDS} s.") from silent
 
     def copied_on(self, phone: str) -> str:
         return self.phone(phone).copied

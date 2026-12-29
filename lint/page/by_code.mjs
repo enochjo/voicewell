@@ -19,7 +19,10 @@ const LOOKS_SET = {
     sets: ["backgroundColor", "opacity", "transform"],
     why: "a look stays where a finger holds it, until its motion goes on from there",
   },
-  "session/bubble_slides.ts": { sets: ["left"], why: "a word slides from where it stood when its line was measured" },
+  "session/bubble_slides.ts": {
+    sets: ["margin-bottom"],
+    why: "a bubble keeps the room it was measured to take until its motion has begun",
+  },
   "session/following.ts": { sets: ["transform"], why: "a problem is lifted as far as the words above it have grown" },
   "session/hooks/grows_from.ts": {
     sets: ["--circle-top", "transformOrigin"],
@@ -37,10 +40,6 @@ const LOOKS_SET = {
   "session/word_line.ts": {
     sets: ["cue", "typing", "untyped", "word"],
     why: "words are typed into a line that React doesn't draw again",
-  },
-  "session/word_motions.ts": {
-    sets: ["left", "lineHeight", "outgoing", "top"],
-    why: "a word on its way out stays where it was measured to stand",
   },
   "start/panel.tsx": { sets: ["height", "transform"], why: "a panel hangs at the height it had until it has folded" },
   "world/visible_height.ts": {
@@ -216,12 +215,8 @@ const MOVE_TOGETHER = {
     why: "whatever takes another's place does so as fast, wherever it is",
   },
   "--motion-word-comes": {
-    in: ["session/word_motions.ts", "session/words_drawn.ts"],
+    in: ["session/word_line.ts", "session/words_drawn.ts"],
     why: "a line is written plainly once its last word has come",
-  },
-  "--motion-word-goes": {
-    in: ["session/word_motions.ts", "session/words_drawn.ts"],
-    why: "typing begins once the word before it has gone",
   },
 };
 

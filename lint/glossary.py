@@ -25,6 +25,7 @@ _MEANS_OTHER_THINGS_TOO = frozenset(
             "drawer",
             "clip",
             "backend",
+            "device",
             "test suite",
         ),
     }

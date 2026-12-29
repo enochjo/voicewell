@@ -1,15 +1,16 @@
-import { lineShown, typedShown, type WordShown } from "../core/words";
+import { lineShown, type TypingShown, typedShown, typingShown, type WordShown } from "../core/words";
 import { timed } from "../look/motion";
 import type { BubbleSlides } from "./bubble_slides";
 import { pulsing } from "./pulsing";
-import { type Crossing, goingIn, movesOn } from "./word_motions";
+import { partAround } from "./session_parts";
 
+const GROWS = timed("--motion-bubble-grows", "--ease-growing");
+const COMES = timed("--motion-word-comes", "--ease-slowing");
 const blinks = pulsing("var(--cue-dim)", timed("--motion-cue", "--ease-gently"));
 
-interface Drawn {
-  readonly word: WordShown;
+interface Drawn extends TypingShown {
+  readonly gap: Node;
   readonly element: HTMLElement;
-  readonly letters: number;
 }
 
 export interface WordLine {
@@ -33,10 +34,9 @@ export function wordLine(line: HTMLElement, slides: BubbleSlides, isUnfinished: 
     cue.after(now.findLast(({ letters }) => letters > 0)?.element ?? null);
   };
   const lay = (now: readonly Drawn[]) => {
-    const going = goingIn(line);
-    line.replaceChildren(
-      ...now.flatMap(({ word, element }, at) => [...(at === 0 ? [] : [gapBefore(word)]), element]),
-      ...going,
+    holdOnly(
+      line,
+      now.flatMap(({ gap, element }, at) => (at === 0 ? [element] : [gap, element])),
     );
     writes(now);
   };
@@ -51,17 +51,20 @@ export function wordLine(line: HTMLElement, slides: BubbleSlides, isUnfinished: 
     words: () => drawn.map(({ word }) => word),
     untyped: () => drawn.reduce((sum, { word, letters }) => sum + word.says.length - letters, 0),
     comes: (words, typed) => {
-      lay(drawn);
-      const [before, kept] = [drawn, new Map(drawn.map((each) => [each.word.id, each]))];
-      const moves = movesOn(
-        { line, slides },
-        before.map(({ element }) => element),
-      );
-      lay([...words, ...typed].map((word) => nextDrawn(kept.get(word.id) ?? null, word, typed.has(word))));
-      moves(drawn.map(standing), crossings(before, drawn));
+      const kept = new Map(drawn.map((each) => [each.word.id, each]));
+      const next = [...words, ...typed].map((word) => nextDrawn(kept.get(word.id) ?? null, word, typed.has(word)));
+      const change = () => lay(typingShown(next, (each) => ({ ...each, letters: 0 })));
+      if (drawn.length === 0) {
+        change();
+      } else {
+        slides.slidesAsItChanges(partAround(line, "bubble"), GROWS, change);
+      }
+      for (const { element } of drawn.filter(({ word, letters }) => letters > 0 && !kept.has(word.id))) {
+        COMES.plays(element, [{ opacity: "var(--fade-in-from)" }, { opacity: 1 }], 1);
+      }
     },
     stands: (words) => {
-      drawn = words.map((word) => ({ word, element: newWord(), letters: word.says.length }));
+      drawn = words.map((word) => newlyDrawn(word, word.says.length));
       if (isUnfinished()) {
         lay(drawn);
       } else {
@@ -101,13 +104,41 @@ function cueIn(line: HTMLElement) {
 
 function nextDrawn(was: Drawn | null, word: WordShown, isTyped: boolean): Drawn {
   if (was === null) {
-    return { word, element: newWord(), letters: isTyped ? 0 : word.says.length };
+    return newlyDrawn(word, isTyped ? 0 : word.says.length);
   }
   const isWhole = was.letters === was.word.says.length;
-  return { word, element: was.element, letters: isWhole ? word.says.length : Math.min(was.letters, word.says.length) };
+  return {
+    word,
+    gap: was.word.apart === word.apart ? was.gap : gapBefore(word),
+    element: was.element,
+    letters: isWhole ? word.says.length : Math.min(was.letters, word.says.length),
+  };
 }
 
-const gapBefore = ({ apart }: WordShown) => (apart ? " " : document.createElement("wbr"));
+const newlyDrawn = (word: WordShown, letters: number): Drawn => ({
+  word,
+  gap: gapBefore(word),
+  element: newWord(),
+  letters,
+});
+
+function holdOnly(line: HTMLElement, nodes: readonly Node[]): void {
+  const held = new Set(nodes);
+  for (const node of [...line.childNodes].filter((one) => !held.has(one))) {
+    node.remove();
+  }
+  let next = line.firstChild;
+  for (const node of nodes) {
+    if (node === next) {
+      next = next.nextSibling;
+    } else {
+      line.insertBefore(node, next);
+    }
+  }
+}
+
+const gapBefore = ({ apart }: WordShown): Node =>
+  apart ? document.createTextNode(" ") : document.createElement("wbr");
 
 function newWord(): HTMLElement {
   const element = document.createElement("span");
@@ -139,21 +170,4 @@ function typedOn(from: readonly Drawn[], letters: number): readonly Drawn[] {
     left -= typed;
     return { ...each, letters: Math.ceil(each.letters + typed) };
   });
-}
-
-const standing = ({ word, element, letters }: Drawn) => ({
-  element,
-  typed: letters === 0 ? null : word.says.slice(0, letters),
-});
-
-function crossings(one: readonly Drawn[], other: readonly Drawn[]): readonly Crossing[] {
-  const come = newIn(other, one);
-  return newIn(one, other).map((gone, at) => ({ gone, come: come[at] ?? [] }));
-}
-
-function newIn(one: readonly Drawn[], other: readonly Drawn[]): readonly Crossing["gone"][] {
-  const kept = new Set(other.map(({ word }) => word.id));
-  const ends = one.flatMap(({ word }, at) => (kept.has(word.id) ? [at] : []));
-  const starts = [0, ...ends.map((end) => end + 1)];
-  return starts.map((start, n) => one.slice(start, ends[n]).map(standing));
 }

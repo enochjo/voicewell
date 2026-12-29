@@ -3917,7 +3917,7 @@ in = "session"
 says = "looks.one-motion"
 body = '''
 import { timed } from "../look/motion";
-export const PLANTED = timed("--motion-word-goes", "--ease-gently");
+export const PLANTED = timed("--motion-word-comes", "--ease-gently");
 '''
 
 [[refused]]

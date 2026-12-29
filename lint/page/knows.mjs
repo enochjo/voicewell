@@ -90,17 +90,12 @@ const READ_AS_DRAWN = {
     why: "index.html holds the place to draw in, and the styles that must load first",
   },
   "parts/parts.tsx": { names: ["value"], why: "what somebody types is the browser's until they send it" },
-  "session/conversation.tsx": { names: ["querySelectorAll"], why: "only the messages near the screen slide" },
   "session/hooks/untouched.ts": { names: ["value"], why: "a name somebody has begun to type is left alone" },
   "session/session_parts.ts": {
     names: ["closest", "querySelector", "querySelectorAll"],
     why: "a motion finds the parts it moves here",
   },
   "session/word_line.ts": { names: ["textContent"], why: "a word is written again only when its letters change" },
-  "session/word_motions.ts": {
-    names: ["querySelectorAll", "textContent"],
-    why: "words on their way out are drawn by their motion alone, and slide the way their line reads",
-  },
 };
 
 const HOLDERS = new Set(["Array", "Map", "Set", "WeakMap", "WeakSet", "WeakRef"]);

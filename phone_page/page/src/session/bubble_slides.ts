@@ -1,38 +1,40 @@
 import type { Timed } from "../look/hooks/looks";
 import { clock } from "../world/clock";
+import { slidingIn } from "./session_parts";
 
 interface Size {
   readonly wide: number;
   readonly high: number;
 }
 
-interface Stood {
-  readonly left: number;
-  readonly down: number;
-  readonly high: number;
-}
+type Places = ReadonlyMap<HTMLElement, DOMRect>;
 
-export type Places = ReadonlyMap<HTMLElement, Stood>;
+const placesOf = (parts: readonly HTMLElement[]): Places =>
+  new Map(parts.map((part) => [part, part.getBoundingClientRect()]));
 
 function startsNow(motion: Animation): Animation {
   motion.startTime = document.timeline.currentTime;
   return motion;
 }
 
-export function placesIn(around: HTMLElement, parts: readonly HTMLElement[]): Places {
-  const from = around.getBoundingClientRect().top;
-  return new Map(
-    parts.map((part) => {
-      const { left, top, height } = part.getBoundingClientRect();
-      return [part, { left, down: top - from, high: height }];
-    }),
-  );
+function roomHeldUnder(bubble: HTMLElement, high: number): () => void {
+  bubble.style.setProperty("margin-bottom", `${high}px`, "important");
+  return () => bubble.style.removeProperty("margin-bottom");
 }
 
+function startsOff(part: HTMLElement, { was, is }: { readonly was: DOMRect; readonly is: DOMRect }): number {
+  const starts = getComputedStyle(part).direction === "rtl" ? "right" : "left";
+  return was[starts] - is[starts];
+}
+
+const growing = ({ wide, high }: Size): readonly Keyframe[] => [
+  { marginBottom: `${-high}px`, clipPath: `inset(0px 0px ${high}px ${wide}px)` },
+  { marginBottom: "0px", clipPath: "inset(0px 0px 0px 0px)" },
+];
+
 export interface BubbleSlides {
-  readonly settledIn: (around: HTMLElement, parts: readonly HTMLElement[]) => Places;
-  readonly slideFrom: (part: HTMLElement, left: number, timed: Timed) => void;
-  readonly slidesFrom: (bubble: HTMLElement, parts: readonly HTMLElement[]) => (timed: Timed) => void;
+  readonly slidesFrom: (bubble: HTMLElement) => (timed: Timed) => void;
+  readonly slidesAsItChanges: (bubble: HTMLElement, timed: Timed, changes: () => void) => void;
   readonly stillToGo: (bubble: Element) => Size;
   readonly whileItSlides: (bubble: Element, slid: () => void) => () => void;
 }
@@ -41,35 +43,40 @@ export function bubbleSlides(): BubbleSlides {
   const outlines = new WeakMap<Element, Size & { readonly motion: Animation }>();
   const sliding = new WeakMap<HTMLElement, Animation>();
 
-  function settledIn(around: HTMLElement, parts: readonly HTMLElement[]): Places {
+  function slideParts(bubble: HTMLElement, places: Places, timed: Timed): void {
+    const parts = slidingIn(bubble);
     for (const part of parts) {
       sliding.get(part)?.cancel();
     }
-    return placesIn(around, parts);
-  }
-
-  function slideFrom(part: HTMLElement, left: number, timed: Timed): void {
-    if (left !== 0) {
-      const rests = part.style.left === "" ? 0 : Number.parseFloat(part.style.left);
-      sliding.set(part, startsNow(timed.plays(part, [{ left: `${rests + left}px` }, { left: `${rests}px` }], 1)));
+    for (const [part, is] of placesOf(parts)) {
+      const off = startsOff(part, { was: places.get(part) ?? is, is });
+      if (off !== 0) {
+        sliding.set(part, startsNow(timed.plays(part, [{ left: `${off}px` }, { left: "0px" }], 1)));
+      }
     }
   }
 
-  function slidesFrom(bubble: HTMLElement, parts: readonly HTMLElement[]): (timed: Timed) => void {
+  function slidesFrom(bubble: HTMLElement): (timed: Timed) => void {
     const { width, height } = bubble.getBoundingClientRect();
     const late = stillToGo(bubble);
-    const places = placesIn(bubble, parts);
+    const places = placesOf(slidingIn(bubble));
+    const letGoOfRoom = roomHeldUnder(bubble, height);
     return (timed) => {
       const now = bubble.getBoundingClientRect();
-      if (now.width === width && now.height === height) {
-        return;
+      const [wide, high] = [now.width - width, now.height - height];
+      if (wide !== 0 || high !== 0) {
+        const outline = { wide: wide + late.wide, high: high + late.high };
+        outlines.set(bubble, { ...outline, motion: startsNow(timed.plays(bubble, growing(outline), 1)) });
+        slideParts(bubble, places, timed);
       }
-      const motion = startsNow(timed.plays(bubble, [{ left: "0px" }, { left: "0px" }], 1));
-      outlines.set(bubble, { wide: now.width - width + late.wide, high: now.height - height + late.high, motion });
-      for (const [part, { left }] of settledIn(bubble, parts)) {
-        slideFrom(part, (places.get(part)?.left ?? left) - left, timed);
-      }
+      letGoOfRoom();
     };
+  }
+
+  function slidesAsItChanges(bubble: HTMLElement, timed: Timed, changes: () => void): void {
+    const slide = slidesFrom(bubble);
+    changes();
+    slide(timed);
   }
 
   function stillToGo(bubble: Element): Size {
@@ -94,5 +101,5 @@ export function bubbleSlides(): BubbleSlides {
     });
     return stop;
   }
-  return { settledIn, slideFrom, slidesFrom, stillToGo, whileItSlides };
+  return { slidesFrom, slidesAsItChanges, stillToGo, whileItSlides };
 }
