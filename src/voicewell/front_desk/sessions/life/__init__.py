@@ -14,6 +14,7 @@ from voicewell.front_desk.sessions.life.events import (
     LogRead,
     NeverBegun,
     Reached,
+    RentAsked,
     Rented,
     RentFailed,
     RentRefused,
@@ -27,6 +28,7 @@ from voicewell.front_desk.sessions.life.setting_up import (
     after_booting,
     after_nearly_ready,
     after_renting,
+    after_to_rent,
     until_it_is_ready,
 )
 from voicewell.front_desk.sessions.life.stages import (
@@ -40,19 +42,23 @@ from voicewell.front_desk.sessions.life.stages import (
     Renting,
     Stage,
     ToldToEnd,
+    ToRent,
 )
 from voicewell.front_desk.sessions.life.what_follows import (
     bill,
+    bill_so_far,
     cost_known,
-    cost_so_far,
     is_live,
     is_on_its_way,
     is_over,
     is_unseen,
     its_gpu_may_go,
+    may_join,
+    may_rent,
     may_still_rent,
     next_look,
     orders,
+    stray_may_go,
     takes_up_a_room,
     tells_why_it_failed,
     why_it_never_started,
@@ -80,6 +86,7 @@ __all__ = [
     "NeverBegun",
     "Over",
     "Reached",
+    "RentAsked",
     "RentFailed",
     "RentRefused",
     "Rented",
@@ -87,34 +94,40 @@ __all__ = [
     "SaidItEnded",
     "Stage",
     "TimePassed",
+    "ToRent",
     "ToldToEnd",
     "after",
     "begun",
     "bill",
+    "bill_so_far",
     "cost_known",
-    "cost_so_far",
     "is_live",
     "is_on_its_way",
     "is_over",
     "is_unseen",
     "its_gpu_may_go",
+    "may_join",
+    "may_rent",
     "may_still_rent",
     "next_look",
     "orders",
     "stage_saved",
+    "stray_may_go",
     "takes_up_a_room",
     "tells_why_it_failed",
     "why_it_never_started",
 ]
 
 
-def begun() -> Renting:
-    return Renting()
+def begun() -> ToRent:
+    return ToRent()
 
 
 def after(stage: Stage, happened: Happened, now: datetime) -> Stage:
     then: Stage
     match stage:
+        case ToRent():
+            then = after_to_rent(stage, happened, now)
         case Renting():
             then = after_renting(stage, happened, now)
         case Booting():

@@ -32,6 +32,22 @@ class SessionCost:
 
 
 @dataclass(frozen=True)
+class BillSoFar:
+    cost: SessionCost
+
+
+@dataclass(frozen=True)
+class Bill:
+    cost: SessionCost
+    ended_at: datetime
+
+
+@dataclass(frozen=True)
+class NothingToPay:
+    pass
+
+
+@dataclass(frozen=True)
 class Figures:
     start_up_minutes: int
     start_up_cents: int

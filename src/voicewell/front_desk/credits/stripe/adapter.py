@@ -6,6 +6,7 @@ from datetime import timedelta
 
 import httpx2
 
+from voicewell.front_desk.credits.refund_life import Refund
 from voicewell.front_desk.credits.stripe import Payment
 from voicewell.front_desk.database import AccountId
 from voicewell.shared.web import Form, Site, key_header
@@ -127,12 +128,13 @@ class StripeAdapter:
         account = AccountId(int(checkout.client_reference_id))
         return Payment(paid.id, account, paid.amount_received, fee_cents=paid.latest_charge.balance_transaction.fee)
 
-    async def refund(self, payment: str, cents: int, *, key: str) -> None:
-        listed = await self._stripe.get("/refunds", {"payment_intent": payment, "limit": _MOST_LISTED})
-        if any(made.metadata.key == key for made in read_answer(listed, _Refunds).data):
+    async def refund(self, taken: Refund) -> None:
+        listed = await self._stripe.get("/refunds", {"payment_intent": taken.payment, "limit": _MOST_LISTED})
+        if any(made.metadata.key == taken.key for made in read_answer(listed, _Refunds).data):
             return
-        await self._stripe.saying({"Idempotency-Key": key}).post(
-            "/refunds", Form({"payment_intent": payment, "amount": str(cents), "metadata[key]": key})
+        await self._stripe.saying({"Idempotency-Key": str(taken.key)}).post(
+            "/refunds",
+            Form({"payment_intent": taken.payment, "amount": str(taken.cents), "metadata[key]": str(taken.key)}),
         )
 
     def _signed_by_stripe(self, body: bytes, signature: str) -> bool:

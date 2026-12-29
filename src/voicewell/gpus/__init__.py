@@ -1,5 +1,6 @@
 import logging
-from collections.abc import Awaitable, Callable, Mapping
+from collections.abc import AsyncGenerator, Awaitable, Callable, Mapping
+from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from decimal import Decimal
@@ -31,6 +32,8 @@ __all__ = [
     "GpuState",
     "Gpus",
     "HeldByRunPod",
+    "MayEnd",
+    "MayRent",
     "NoGpu",
     "NoLog",
     "RentedGpu",
@@ -55,8 +58,17 @@ _LOOKED_FOR_EVERY = timedelta(seconds=10)
 
 
 @dataclass(frozen=True)
+class MayRent:
+    gpu: str
+
+
+@dataclass(frozen=True)
+class MayEnd:
+    gpu: str
+
+
+@dataclass(frozen=True)
 class GpuJob:
-    name: str
     code_address: str
     code_headers: Mapping[str, str]
     start_script: str
@@ -84,10 +96,23 @@ class Gpus:
         self._runpod = runpod
         self._clock = clock
 
-    async def rent(self, job: GpuJob, why_not: Callable[[Card], str | None]) -> RentedGpu | NoGpu:
+    @asynccontextmanager
+    async def rented_for(
+        self, name: str, job: GpuJob, why_not: Callable[[Card], str | None]
+    ) -> AsyncGenerator[RentedGpu | NoGpu, None]:
+        rental: RentedGpu | NoGpu = NoGpu(None)
+        try:
+            rental = await self.rent(MayRent(name), job, why_not)
+            yield rental
+        finally:
+            if isinstance(rental, RentedGpu) or rental.why is None:
+                await self.end(MayEnd(name))
+
+    async def rent(self, may: MayRent, job: GpuJob, why_not: Callable[[Card], str | None]) -> RentedGpu | NoGpu:
+        name = may.gpu
         cards = await _answered(
             self._runpod.cards(),
-            if_not=f"RunPod didn't say which Cards it offers, so no GPU was rented for {job.name}",
+            if_not=f"RunPod didn't say which Cards it offers, so no GPU was rented for {name}",
         )
         if isinstance(cards, _Unanswered):
             return NoGpu(_NOT_RENTED)
@@ -101,35 +126,35 @@ class Gpus:
             if (why := why_not(card)) is not None:
                 refused = why if refused is None else refused
                 continue
-            rental = await self._rental_on(card, job)
+            rental = await self._rental_on(card, name, job)
             if not isinstance(rental, NoneFree):
                 return rental
         return NoGpu("No GPU is free right now." if refused is None else refused)
 
-    async def _rental_on(self, card: Card, job: GpuJob) -> RentedGpu | NoGpu | NoneFree:
+    async def _rental_on(self, card: Card, name: str, job: GpuJob) -> RentedGpu | NoGpu | NoneFree:
         now = self._clock.now()
         settings = CodeSettings(
             job.code_address,
-            code_headers="\n".join(f"{name}: {value}" for name, value in job.code_headers.items()),
+            code_headers="\n".join(f"{header}: {value}" for header, value in job.code_headers.items()),
         )
         asked = self._runpod.rent(
-            job.name,
+            name,
             card,
             start_script=_GPU_SCRIPT + job.start_script,
             settings={**job.settings, **as_environment(settings), "HF_TOKEN": HeldByRunPod.HUGGING_FACE_KEY},
             stop_at=now + _LONGEST_RUN,
         )
-        match await _answered(asked, if_not=f"RunPod didn't say that it rented a GPU for {job.name}"):
+        match await _answered(asked, if_not=f"RunPod didn't say that it rented a GPU for {name}"):
             case NoneFree() as none:
                 return none
             case _Unanswered(refused=True):
                 return NoGpu(_NOT_RENTED)
             case _Unanswered():
-                return await self.found(job.name)
+                return await self.found(name)
             case str() as gpu:
                 return RentedGpu(
                     gpu,
-                    name=job.name,
+                    name=name,
                     state=GpuState.WAITING,
                     card=card.name,
                     dollars_per_hour=card.dollars_per_hour,
@@ -162,10 +187,10 @@ class Gpus:
         gpu = await self.named(name)
         return NoLog() if gpu is None else await self._runpod.log(gpu.gpu)
 
-    async def end(self, name: str) -> None:
+    async def end(self, may: MayEnd) -> None:
         missing_since: datetime | None = None
         while True:
-            ended = await _answered(self._end_every(name), if_not=f"RunPod didn't end {name}; it is asked again")
+            ended = await _answered(self._end_every(may), if_not=f"RunPod didn't end {may.gpu}; it is asked again")
             if not isinstance(ended, _Unanswered):
                 now = self._clock.now()
                 missing_since = missing_since or now
@@ -173,8 +198,8 @@ class Gpus:
                     return
             await self._clock.sleep(_ASKED_AGAIN_AFTER.total_seconds())
 
-    async def _end_every(self, name: str) -> int:
-        found = [gpu for gpu in await self._runpod.rented() if gpu.name == name]
+    async def _end_every(self, may: MayEnd) -> int:
+        found = [gpu for gpu in await self._runpod.rented() if gpu.name == may.gpu]
         for gpu in found:
             await self._runpod.end(gpu.gpu)
         return len(found)

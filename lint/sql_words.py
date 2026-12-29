@@ -13,6 +13,9 @@ _BEGINS = frozenset({"DELETE", "INSERT", "REPLACE", "SELECT", "UPDATE"})
 _ENDS_WHAT_IS_SET = frozenset({"WHERE", "RETURNING", "FROM", "ORDER", "LIMIT", "ON"})
 _STANDS_ALONE = re.compile(r"\?|:\w+|\w+|'(?:[^']|'')*'")
 _IS_HANDED_IN = re.compile(r"\?|:\w+")
+_BRACKETS = frozenset({"(", ")"})
+_COMPARE = _BRACKETS | {"=", "!", "<", ">", "-", "IS", "NOT", "LIKE", "GLOB", "IN", "BETWEEN"}
+_MADE_UP = re.compile(r"'.*'|\d+|NULL|TRUE|FALSE", re.IGNORECASE | re.DOTALL)
 _ONLY_COUNTS = frozenset({"COUNT", "EXISTS"})
 _FROM_THE_ROW_ADDED = ("excluded", ".")
 
@@ -41,7 +44,7 @@ def worked_out_in(sql: str) -> Iterator[str]:
     words = _words_of(sql)
     for place, word in enumerate(words):
         if word.upper() == "SET":
-            for one in _items(words[place + 1 :]):
+            for one in _items(words[place + 1 :], _ENDS_WHAT_IS_SET):
                 if one[1:2] != ["="] or not _is_as_handed_in(one[2:]):
                     yield " ".join(one)
     if words[0].upper() in {"INSERT", "REPLACE"}:
@@ -62,7 +65,7 @@ def _stands_alone(given: Sequence[str]) -> bool:
 def _added(words: Sequence[str]) -> Iterator[list[str]]:
     upper = [word.upper() for word in words]
     if "SELECT" in upper:
-        yield from _items(words[upper.index("SELECT") + 1 :])
+        yield from _items(words[upper.index("SELECT") + 1 :], _ENDS_WHAT_IS_SET)
     elif "VALUES" in upper:
         yield from _in_rows(words[upper.index("VALUES") + 1 :])
 
@@ -76,13 +79,13 @@ def _in_rows(words: Sequence[str]) -> Iterator[list[str]]:
         if depth == 1 and word == "(":
             begun = place + 1
         if depth == 0 and word == ")":
-            yield from _items(words[begun:place])
+            yield from _items(words[begun:place], _ENDS_WHAT_IS_SET)
 
 
-def _items(words: Sequence[str]) -> Iterator[list[str]]:
+def _items(words: Sequence[str], ends: AbstractSet[str]) -> Iterator[list[str]]:
     one, depth = list[str](), 0
     for word in words:
-        if depth == 0 and word.upper() in _ENDS_WHAT_IS_SET:
+        if depth == 0 and word.upper() in ends:
             break
         if depth == 0 and word == ",":
             yield one
@@ -103,7 +106,7 @@ def renamed_to(sql: str, columns: AbstractSet[str]) -> Iterator[str]:
 def columns_changed_in(sql: str) -> list[str]:
     words = _words_of(sql)
     begun = next((place for place, word in enumerate(words) if word.upper() == "SET"), len(words))
-    return [one[0] for one in _items(words[begun + 1 :]) if one]
+    return [one[0] for one in _items(words[begun + 1 :], _ENDS_WHAT_IS_SET) if one]
 
 
 def column_added_in(sql: str) -> Iterator[tuple[str, str]]:
@@ -121,7 +124,29 @@ def _table_changed_in(sql: str) -> str | None:
 
 def table_taken_from(sql: str) -> str | None:
     words = _words_of(sql)
+    if [word.upper() for word in words[:2]] == ["DROP", "TABLE"]:
+        return words[-1]
     return _table_at(words, 2) if words[0].upper() == "DELETE" else None
+
+
+def words_compared_with(columns: AbstractSet[str], sql: str) -> Iterator[tuple[str, str]]:
+    words = _words_of(sql)
+    for place, word in enumerate(words):
+        for beside in (words[place + 1 :], words[:place][::-1]) if word in columns else ():
+            between = len(list(itertools.takewhile(lambda each: each.upper() in _COMPARE, beside)))
+            other = "".join(beside[between : between + 1])
+            if set(beside[:between]) - _BRACKETS and _MADE_UP.fullmatch(other):
+                yield word, other
+
+
+def goes_into_a_row(sql: str, tables: Mapping[str, Sequence[str]]) -> list[bool]:
+    words, is_set, found = _words_of(sql), False, list[bool]()
+    added = dict(_places_added(words, tables))
+    for place, word in enumerate(words):
+        is_set = word.upper() == "SET" or (is_set and word.upper() not in _ENDS_WHAT_IS_SET)
+        if word == "?":
+            found.append(is_set or place in added)
+    return found
 
 
 def table_written_in(sql: str) -> str | None:
@@ -153,7 +178,9 @@ def tables_made(every: Sequence[str]) -> Made:
         words = _words_of(sql)
         if [word.upper() for word in words[:2]] == ["CREATE", "TABLE"] and "(" in words:
             table = words[words.index("(") - 1]
-            held = [one for one in _items(words[words.index("(") + 1 : -1]) if one[0].upper() not in _NO_COLUMN]
+            held = [
+                one for one in _items(words[words.index("(") + 1 : -1], frozenset()) if one[0].upper() not in _NO_COLUMN
+            ]
             columns[table] = [one[0] for one in held]
             for one in held:
                 upper = [word.upper() for word in one]
@@ -225,7 +252,7 @@ def columns_read(sql: str, tables: Mapping[str, Sequence[str]]) -> dict[str, Col
     if words[1:3] == ["*", "FROM"]:
         return {name: Column(words[3], name) for name in tables.get(words[3], ())}
     found = dict[str, Column]()
-    for one in _items(words[1:]):
+    for one in _items(words[1:], _ENDS_WHAT_IS_SET):
         named = one[:-2] if [word.upper() for word in one[-2:-1]] == ["AS"] else one
         column = _column_named(named[-1], here) if len(named) in {1, 3} else None
         if column is not None:
@@ -238,5 +265,7 @@ def columns_reckoned_with(sql: str, tables: Mapping[str, Sequence[str]]) -> list
     if words[0].upper() != "SELECT":
         return []
     here = _tables_named(words, tables)
-    reckoned = [one for one in _items(words[1:]) if "(" in one and one[0].upper() not in _ONLY_COUNTS]
+    reckoned = [
+        one for one in _items(words[1:], _ENDS_WHAT_IS_SET) if "(" in one and one[0].upper() not in _ONLY_COUNTS
+    ]
     return [column for one in reckoned for word in one if (column := _column_named(word, here)) is not None]

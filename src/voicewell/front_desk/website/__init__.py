@@ -132,10 +132,10 @@ class Website:
         return GroupMade(self._groups.make(account.id, asked.name))
 
     async def _become_a_member(self, asked: BecomeAMember, account: Account) -> BecameAMember | MembershipRefused:
-        open_to = self._sessions.group_open_to(asked.guest_key)
-        if open_to is None:
+        may = self._sessions.may_join(asked.guest_key)
+        if may is None:
             return MembershipRefused("A Group can be joined only while its session is live.")
-        group = self._groups.join(account.id, open_to.id)
+        group = self._groups.join(account.id, may)
         return MembershipRefused("This Group no longer exists.") if group is None else BecameAMember(group)
 
     async def _say_whose_voice(self, asked: SayWhoseVoice, account: Account) -> AccountShown:

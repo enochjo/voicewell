@@ -5,16 +5,27 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 from decimal import Decimal
 
+from voicewell.front_desk.credits.costs import Bill, BillSoFar, NothingToPay, SessionCost
 from voicewell.front_desk.credits.ledger import Ledger
-from voicewell.front_desk.credits.refund_life import Refund
+from voicewell.front_desk.credits.refund_life import RefundKey
 from voicewell.front_desk.credits.stripe import Stripe
-from voicewell.front_desk.credits.tabs import Receipt, SessionCost, Tabs
+from voicewell.front_desk.credits.tabs import Receipt, Tabs
 from voicewell.front_desk.database import AccountId, Database
 from voicewell.shared.clock import Clock
 from voicewell.shared.money import Money, dollars, whole_cents, whole_cents_half_down, whole_dollars
 from voicewell.shared.tasks import first_done, started, stopped, tried
 
-__all__ = ["BuyOffer", "Credits", "Receipt", "SessionCost", "Statement", "Tabs"]
+__all__ = [
+    "Bill",
+    "BillSoFar",
+    "BuyOffer",
+    "Credits",
+    "NothingToPay",
+    "Receipt",
+    "SessionCost",
+    "Statement",
+    "Tabs",
+]
 
 _BUY_AMOUNTS = (500, 1000, 2000, 5000)
 _STANDARD_FEE_SHARE = Decimal("0.029")
@@ -89,12 +100,14 @@ class Credits:
         await tried(self._refund_all_taken(), if_it_fails="The refunds to make couldn't be read; they are read again")
 
     async def _refund_all_taken(self) -> None:
-        for refund in self._ledger.refunds_taken():
-            await tried(self._refund(refund), if_it_fails=f"Stripe didn't say {refund.key} was made; it is asked again")
+        for key in self._ledger.refunds_to_make():
+            await tried(self._refund(key), if_it_fails=f"Stripe didn't say {key} was made; it is asked again")
 
-    async def _refund(self, refund: Refund) -> None:
-        await self._stripe.refund(refund.payment, refund.cents, key=refund.key)
-        self._ledger.refund_made(refund)
+    async def _refund(self, key: RefundKey) -> None:
+        taken = self._ledger.refund_taken(key)
+        if taken is not None:
+            await self._stripe.refund(taken)
+            self._ledger.refund_made(key)
 
     def statement(self, account: AccountId) -> Statement:
         held = self._ledger.held(account)

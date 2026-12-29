@@ -7,6 +7,7 @@ from typing import Literal
 
 import httpx2
 
+from voicewell.front_desk.credits.refund_life import Refund, RefundKey
 from voicewell.front_desk.credits.stripe import Payment
 from voicewell.front_desk.database import AccountId
 from voicewell.shared.wire import read_answer, written
@@ -29,7 +30,7 @@ class FakeStripe:
         self.checkouts: dict[str, tuple[AccountId, int]] = {}
         self.refunds: dict[str, list[int]] = {}
         self._paid: dict[str, int] = {}
-        self._keys: set[str] = set()
+        self._keys: set[RefundKey] = set()
 
     def goes_out_of_reach(self) -> None:
         self._trouble = "out of reach"
@@ -57,9 +58,10 @@ class FakeStripe:
             return None
         return read_answer(body.decode(), Payment)
 
-    async def refund(self, payment: str, cents: int, *, key: str) -> None:
+    async def refund(self, taken: Refund) -> None:
         if self._trouble == "out of reach":
             raise httpx2.ConnectError("Stripe can't be reached")
+        payment, cents, key = taken.payment, taken.cents, taken.key
         if key in self._keys:
             return
         made = self.refunds.setdefault(payment, [])

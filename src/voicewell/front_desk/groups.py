@@ -16,7 +16,7 @@ from voicewell.shared.desk_link import (
 from voicewell.shared.names import MadeName
 from voicewell.shared.wire import read_any_version, read_rows, written
 
-__all__ = ["Group", "GroupId", "Groups", "VoiceInGroup"]
+__all__ = ["Group", "GroupId", "Groups", "MayJoin", "VoiceInGroup"]
 
 GroupId = NewType("GroupId", int)
 
@@ -25,6 +25,11 @@ GroupId = NewType("GroupId", int)
 class Group:
     id: GroupId
     name: MadeName
+
+
+@dataclass(frozen=True)
+class MayJoin:
+    group: GroupId
 
 
 type Whose = Literal["yours", "someones", "nobodys"]
@@ -106,11 +111,11 @@ class Groups:
             tables.execute("INSERT INTO members VALUES (?, ?)", (made.id, account))
         return made
 
-    def join(self, account: AccountId, group: GroupId) -> Group | None:
+    def join(self, account: AccountId, may: MayJoin) -> Group | None:
         with self._database.changing() as tables:
-            joined = self._numbered(group)
+            joined = self._numbered(may.group)
             if joined is not None:
-                tables.execute("INSERT INTO members VALUES (?, ?) ON CONFLICT DO NOTHING", (group, account))
+                tables.execute("INSERT INTO members VALUES (?, ?) ON CONFLICT DO NOTHING", (joined.id, account))
         return joined
 
     def members(self, group: GroupId) -> tuple[AccountId, ...]:

@@ -7,17 +7,18 @@ So each state that changes has one machine. Everything else says **what happened
 In Python a machine is a function `after(state, happened, now)`:
 
 - **What may change** is what a machine gave, or a fact named in `lint/facts_that_change.py`.
-- **What may be saved** is in `lint/what_is_saved.py`.
-- **Outside its machine** a state is matched by kind, or handed on whole. What follows from it is answered beside the machine.
+- **What may be saved**, and by whom, is in `lint/what_is_saved.py`.
+- **What lasts outside** takes leave that only a machine gives, as `lint/lasting.toml` lists.
+- **Outside its machine** a state is matched by kind, or handed on whole. What follows is answered beside it.
 
 On the Phone page, `phone_page/page/src/core/machine.ts` marks each state:
 
-- **A field of a state** is an id, a record as it was told, or a machine's own part.
+- **A field of a state** is an id, a record or a machine's own part.
 - **A step** is a move sealed with its effects, so none is dropped.
 - **An ask that changes something**, the mic and a connection come only with entering the state that holds them.
 - **`world/`** does what each effect says, and tells `core/` what happened.
-- **A tap** only tells. One that can't happen there throws, as a bug.
+- **A tap** only tells. One that can't happen throws.
 
-We rejected a library, as types refuse a wrong move before the code runs.
+We rejected a library, as types refuse a wrong move sooner.
 
-The cost: every state names each event, even one that changes nothing, and each new fact must say why it is no state.
+The cost: every state names each event and each new fact says why it is no state.

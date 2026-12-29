@@ -6,6 +6,11 @@ from voicewell.front_desk.credits import SessionCost
 
 
 @dataclass(frozen=True)
+class ToRent:
+    pass
+
+
+@dataclass(frozen=True)
 class Renting:
     pass
 
@@ -69,7 +74,7 @@ class Gone:
     gpu_until: datetime
 
 
-type Stage = Renting | Booting | Loading | NearlyReady | Live | AskedToEnd | ToldToEnd | Over | Gone
+type Stage = ToRent | Renting | Booting | Loading | NearlyReady | Live | AskedToEnd | ToldToEnd | Over | Gone
 
 
 @dataclass(frozen=True)

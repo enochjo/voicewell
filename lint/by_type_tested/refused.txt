@@ -1206,7 +1206,7 @@ from voicewell.shop.kept import KeptDoors
 def go(doors: KeptDoors) -> bool:
     return doors.asked[3] == 1
 
-=== changes and tables: a count kept beside its table
+=== changes and saved and tables: a count kept beside its table
 from voicewell.front_desk.database import Database
 from voicewell.shop.kept import KeptDoor
 class Hall:
@@ -1968,3 +1968,23 @@ def _said(*, gifts: bool) -> str:
     return "gifts" if gifts else "all"
 def go() -> list[str]:
     return [_said(gifts=gifts) for gifts in (False, True)]
+
+=== changes: tries counted in a function that begins again
+from collections.abc import Awaitable, Callable, Sequence
+async def go(ask: Callable[[], Awaitable[bool]], left: Sequence[int]) -> bool:
+    if await ask():
+        return True
+    return await go(ask, left[1:]) if left else False
+
+=== changes: tries counted in what is called back
+from collections.abc import Callable, Sequence
+from functools import partial
+class Hall:
+    def __init__(self, later: Callable[[Callable[[], None]], None]) -> None:
+        self.later = later
+    def saves(self, waits: Sequence[int]) -> None:
+        if waits:
+            self.later(partial(self.failed, waits))
+    def failed(self, waits: Sequence[int]) -> None:
+        fewer = waits[1:]
+        self.saves(fewer)

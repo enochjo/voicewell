@@ -130,7 +130,8 @@ class _Sql:
 
 
 def _values_given(call: ast.Call, sql: ast.expr) -> Sequence[ast.expr]:
-    given = [*(each for each in call.args if each is not sql), *(named.value for named in call.keywords)]
+    placed = call.args[call.args.index(sql) + 1 :] if sql in call.args else call.args
+    given = [*placed, *(named.value for named in call.keywords if named.value is not sql)]
     match given:
         case [ast.Tuple(elts=held) | ast.List(elts=held)]:
             return held

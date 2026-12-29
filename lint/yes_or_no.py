@@ -57,6 +57,8 @@ class _Functions:
             if self._picks_what_it_does(file, value, name=name, wanted=wanted):
                 does = self._named[name][1].name
                 says = f"{does} is told {ast.unparse(value)} here, and does one thing or another by it. Write a function for each"
+                if isinstance(value, ast.Constant) and type(value.value) is int:
+                    says = f"{does} is told {ast.unparse(value)} here, and a count of tries is a state. Give it a machine, and tell that of each try"
                 yield Breach("yes-or-no", file.path, call.lineno, f"{file.module}: {does}", says)
 
     def _given_to(

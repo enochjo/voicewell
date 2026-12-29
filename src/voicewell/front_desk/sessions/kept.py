@@ -2,7 +2,6 @@ import secrets
 from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import datetime
-from typing import Literal
 
 from voicewell.front_desk.credits import Tabs
 from voicewell.front_desk.database import AccountId, Database, SessionNumber
@@ -11,25 +10,28 @@ from voicewell.front_desk.sessions.life import (
     Charged,
     Happened,
     LogRead,
+    RentAsked,
     Stage,
     after,
     begun,
     bill,
-    cost_so_far,
+    bill_so_far,
     is_live,
     is_over,
+    may_rent,
     may_still_rent,
     stage_saved,
+    stray_may_go,
     takes_up_a_room,
     tells_why_it_failed,
 )
-from voicewell.gpus import SESSIONS, Card
+from voicewell.front_desk.sessions.start_logs import StartLogs
+from voicewell.gpus import SESSIONS, Card, MayEnd, MayRent
 from voicewell.shared.clock import Clock
 from voicewell.shared.desk_link import GuestKey, HostKey, PageKey
 from voicewell.shared.names import MadeName
 from voicewell.shared.wire import written
 
-_LOG_KEPT = 100_000
 _RECENT_STARTS = 10
 FIRST_START_SECONDS = 3 * 60
 
@@ -44,12 +46,6 @@ class Session:
     host: AccountId
     group: Group
     started_at: datetime
-
-
-@dataclass(frozen=True)
-class StartLog:
-    session: Session
-    logged: str
 
 
 @dataclass(frozen=True)
@@ -76,17 +72,12 @@ class _UsualStart:
     seconds: float | None
 
 
-@dataclass(frozen=True)
-class _KeptLog:
-    session: SessionNumber
-    log: str
-
-
 class KeptSessions:
     def __init__(self, database: Database, tabs: Tabs, clock: Clock) -> None:
         self._database = database
         self._tabs = tabs
         self._clock = clock
+        self._start_logs = StartLogs(database)
         with database.changing() as tables:
             tables.execute(
                 "CREATE TABLE IF NOT EXISTS sessions (number INTEGER PRIMARY KEY, name TEXT NOT NULL UNIQUE, "
@@ -94,7 +85,6 @@ class KeptSessions:
                 "host INTEGER NOT NULL, group_id INTEGER NOT NULL, group_name TEXT NOT NULL, "
                 "started_at TEXT NOT NULL, stage TEXT NOT NULL)"
             )
-            tables.execute("CREATE TABLE IF NOT EXISTS start_logs (session INTEGER PRIMARY KEY, log TEXT NOT NULL)")
 
     def add(self, host: AccountId, group: Group, host_key: HostKey) -> Session:
         with self._database.changing() as tables:
@@ -114,30 +104,31 @@ class KeptSessions:
                 ),
             )
             assert added.lastrowid is not None
-            number = SessionNumber(added.lastrowid)
-            self._tabs.open(number, host, group.name)
-            return self.numbered(number)
+            session = self.with_number(SessionNumber(added.lastrowid))
+            assert session is not None
+            self._tabs.open(session.number, host, group.name)
+            return session
 
     def change(self, number: SessionNumber, happened: Happened) -> Stage:
         with self._database.changing() as tables:
             before, now = self.stage_of(number), self._clock.now()
             stage = after(before, happened, now)
-            if (cost := cost_so_far(stage)) is not None:
-                stage = after(stage, Charged(self._tabs.charge(number, cost)), now)
-            if is_over(stage) and not is_over(before):
-                self._settle(number, stage)
+            if (so_far := bill_so_far(stage)) is not None:
+                stage = after(stage, Charged(self._tabs.charge(number, so_far)), now)
+            if (in_all := bill(stage)) is not None and not is_over(before):
+                self._tabs.settle(number, in_all)
             tables.execute("UPDATE sessions SET stage = ? WHERE number = ?", (written(stage), number))
             if is_live(stage):
-                tables.execute("DELETE FROM start_logs WHERE session = ?", (number,))
+                self._start_logs.forget(number)
             if isinstance(happened, LogRead) and tells_why_it_failed(stage):
-                tables.execute("INSERT OR REPLACE INTO start_logs VALUES (?, ?)", (number, happened.log[-_LOG_KEPT:]))
+                self._start_logs.keep(number, happened.log)
         return stage
 
-    def _settle(self, number: SessionNumber, stage: Stage) -> None:
-        if (owed := bill(stage)) is None:
-            self._tabs.drop(number)
-        else:
-            self._tabs.close(number, owed.cost, owed.ended_at)
+    def may_rent(self, session: Session) -> MayRent | None:
+        with self._database.changing():
+            may = may_rent(self.stage_of(session.number), session.name)
+            self.change(session.number, RentAsked())
+        return may
 
     def why_not_rent(self, number: SessionNumber, card: Card) -> str | None:
         if not may_still_rent(self.stage_of(number)):
@@ -148,10 +139,9 @@ class KeptSessions:
         (kept,) = self._database.read(_KeptStage, "SELECT stage FROM sessions WHERE number = ?", number)
         return stage_saved(kept.stage)
 
-    def numbered(self, number: SessionNumber) -> Session:
-        session = self.with_number(number)
-        assert session is not None, f"no session has the number {number}"
-        return session
+    def stray_may_go(self, gpu: str) -> MayEnd | None:
+        kept = self._database.read(_KeptStage, "SELECT stage FROM sessions WHERE name = ?", gpu)
+        return stray_may_go(next((stage_saved(each.stage) for each in kept), None), gpu)
 
     def with_number(self, number: SessionNumber) -> Session | None:
         return self._first("SELECT * FROM sessions WHERE number = ?", number)
@@ -188,13 +178,6 @@ class KeptSessions:
             _RECENT_STARTS,
         )
         return FIRST_START_SECONDS if usual.seconds is None else round(usual.seconds)
-
-    def start_log(self, number: SessionNumber | Literal["newest"]) -> StartLog | None:
-        if number == "newest":
-            kept = self._database.read(_KeptLog, "SELECT session, log FROM start_logs ORDER BY session DESC LIMIT 1")
-        else:
-            kept = self._database.read(_KeptLog, "SELECT session, log FROM start_logs WHERE session = ?", number)
-        return next((StartLog(self.numbered(each.session), each.log) for each in kept), None)
 
 
 def _read(row: _Row) -> Session:

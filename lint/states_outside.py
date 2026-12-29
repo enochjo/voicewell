@@ -1,20 +1,24 @@
 import ast
 import functools
+import re
 from collections.abc import Iterator, Mapping, Sequence
 from collections.abc import Set as AbstractSet
 
 from mypy.nodes import TypeInfo
-from mypy.types import CallableType, Overloaded, Type
+from mypy.types import CallableType, Instance, Overloaded, Type
 
 from lint.breach import Breach
 from lint.machines import Machine, ids_of, kept_in, key_of, machine_of, machines_in, places_of, states_of
 from lint.origins import given_to
 from lint.rules import stands_in
-from lint.typed import FUNCTIONS, TypedFile, is_a_constant, is_yes_or_no, only_asks, values_given
+from lint.typed import FUNCTIONS, TypedFile, is_a_constant, is_yes_or_no, names_in, only_asks, values_given, values_in
 from lint.unions import Classes, fields_of, is_a_record
 from lint.what_is_saved import Saved, homes_saved
 
 _ASK_BESIDE = "Ask a function beside {home}, which says yes or no, or gives a record"
+_TIMES = frozenset({"datetime.datetime", "datetime.timedelta"})
+_NAMES_A_TIME = re.compile(r"elapsed_\w+$")
+_MONEY = frozenset({"voicewell.shared.money.Money"})
 _RUNS_SQL = frozenset({"execute", "read"})
 _PASSES_ON = (ast.IfExp, ast.NamedExpr, ast.Await, ast.Starred, ast.Tuple, ast.List, ast.comprehension, ast.BoolOp)
 _TAKES_IT_WHOLE = (ast.Assign, ast.AnnAssign, ast.Return, ast.Yield, ast.Expr, ast.For, ast.AsyncFor, ast.withitem)
@@ -43,12 +47,39 @@ def _used(classes: Classes, file: TypedFile, node: ast.AST, *, machines: Sequenc
         case ast.Call():
             yield from _counted(classes, file, node, machines=machines)
             yield from _kept_as_a_yes(classes, file, node)
+        case ast.Compare(ops=[ast.Lt() | ast.LtE() | ast.Gt() | ast.GtE()]) if _tells_time(classes, file, node):
+            says = (
+                f"{ast.unparse(node)} says how far something has got by the clock, beside the machine that says so. Tell that "
+                "machine that time passed, and ask it"
+            )
+            yield Breach("states", file.path, node.lineno, f"{file.module}: {ast.unparse(node)}", says)
+        case ast.Attribute(value=told) | ast.Subscript(value=told) | ast.Compare(left=told) if _is_a(
+            file, told, _MONEY
+        ):
+            says = f"{ast.unparse(told)} is written for a person to read. Go by the cents it was written from"
+            yield Breach("states", file.path, node.lineno, f"{file.module}: {ast.unparse(node)}", says)
         case _:
             pass
     if isinstance(node, ast.expr) and not only_asks(file, node):
         machine = machine_of(classes, file.type_of(node))
         if machine is not None and machine in machines:
             yield from _done_with(classes, file, node, machine=machine)
+
+
+def _tells_time(classes: Classes, file: TypedFile, compared: ast.Compare) -> bool:
+    machines = machines_in(classes)
+    is_told = any(machine.home.split(".")[:2] == file.module.split(".")[:2] for machine in machines)
+    if not is_told or file.module.endswith(".adapter") or any(each.is_home_of(file.module) for each in machines):
+        return False
+    within = next((each for each in file.around(compared) if isinstance(each, FUNCTIONS)), file.tree)
+    set_to = [value for node in ast.walk(within) for name in names_in(compared) for value in given_to(name, node)]
+    parts = [each for one in (compared, *set_to) for each in ast.walk(one) if isinstance(each, ast.expr)]
+    return any(_is_a(file, each, _TIMES) or _NAMES_A_TIME.search(ast.unparse(each)) for each in parts)
+
+
+def _is_a(file: TypedFile, told: ast.expr, kinds: AbstractSet[str]) -> bool:
+    values = [] if (held := file.type_of(told)) is None else values_in(held)
+    return any(isinstance(one, Instance) and one.type.fullname in kinds for one in values)
 
 
 def _is_put_to_states(classes: Classes, file: TypedFile, asked: ast.Name, *, machines: Sequence[Machine]) -> bool:

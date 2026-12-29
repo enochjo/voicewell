@@ -9,7 +9,16 @@ from voicewell.front_desk.sessions.life.facts import (
     left_out_since,
     ran_until,
 )
-from voicewell.front_desk.sessions.life.stages import Booting, Gone, Live, Loading, NearlyReady, Over, Renting
+from voicewell.front_desk.sessions.life.stages import (
+    Booting,
+    Gone,
+    Live,
+    Loading,
+    NearlyReady,
+    Over,
+    Renting,
+    ToRent,
+)
 from voicewell.gpus import LEFT_OUT_FOR
 
 _START_LIMIT = timedelta(minutes=10)
@@ -17,7 +26,25 @@ _TOOK_TOO_LONG = f"The session wasn't ready within {_START_LIMIT // timedelta(mi
 _CREDITS_RAN_OUT = "Your Credits ran out before the session was ready."
 
 
-def after_renting(stage: Renting, happened: events.Happened, now: datetime) -> Renting | Booting | Over | Gone:
+def after_to_rent(stage: ToRent, happened: events.Happened, now: datetime) -> ToRent | Renting | Over | Gone:
+    match happened:
+        case events.RentAsked():
+            return Renting()
+        case events.RentFailed():
+            return Over(now, DID_NOT_START, cost=None, gpu_until=now)
+        case events.NeverBegun(why):
+            return Gone(now, why, cost=None, gpu_until=now)
+        case events.EndedByHand():
+            return Over(now, None, cost=None, gpu_until=now)
+        case (
+            (events.TimePassed() | events.Charged() | events.Reached() | events.CalledIn() | events.SaidItEnded())
+            | (events.Rented() | events.RentRefused() | events.CodeFetched() | events.LogRead() | events.GpuEnded())
+            | (events.GpuComesUp() | events.GpuRuns() | events.GpuNotListed())
+        ):
+            return stage
+
+
+def after_renting(stage: Renting, happened: events.Happened, now: datetime) -> Renting | Booting | Over:
     match happened:
         case events.Rented(cost):
             return Booting(cost, now)
@@ -25,12 +52,12 @@ def after_renting(stage: Renting, happened: events.Happened, now: datetime) -> R
             return Over(now, DID_NOT_START, cost=None, gpu_until=now)
         case events.RentRefused(why):
             return Over(now, why, cost=None, gpu_until=now)
-        case events.NeverBegun(why):
-            return Gone(now, why, cost=None, gpu_until=now)
         case events.EndedByHand():
             return Over(now, None, cost=None, gpu_until=now)
         case (
-            events.CodeFetched()
+            events.RentAsked()
+            | events.NeverBegun()
+            | events.CodeFetched()
             | events.GpuComesUp()
             | events.GpuRuns()
             | events.GpuNotListed()
@@ -45,7 +72,8 @@ def after_booting(stage: Booting, happened: events.Happened, now: datetime) -> B
         case events.CodeFetched() | events.GpuRuns():
             return Loading(stage.cost, now)
         case (
-            events.Rented()
+            events.RentAsked()
+            | events.Rented()
             | events.RentFailed()
             | events.RentRefused()
             | events.NeverBegun()
@@ -69,7 +97,8 @@ def after_nearly_ready(stage: NearlyReady, happened: events.Happened, now: datet
         case events.Reached():
             return Live(replace(stage.cost, ready_at=now), now)
         case (
-            events.Rented()
+            events.RentAsked()
+            | events.Rented()
             | events.RentFailed()
             | events.RentRefused()
             | events.NeverBegun()
@@ -97,7 +126,7 @@ def until_it_is_ready[Waiting: Booting | Loading | NearlyReady](
             return _while_it_may(stage, happened, now)
         case (
             events.Rented() | events.RentFailed() | events.RentRefused() | events.NeverBegun() | events.CodeFetched()
-        ) | (events.LogRead() | events.GpuEnded() | events.Reached()):
+        ) | (events.RentAsked() | events.LogRead() | events.GpuEnded() | events.Reached()):
             return stage
 
 

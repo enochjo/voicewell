@@ -11,6 +11,7 @@ from voicewell.front_desk.sessions.life.stages import (
     SettingUp,
     Stage,
     ToldToEnd,
+    ToRent,
 )
 from voicewell.shared.wire import read_any_version
 
@@ -22,7 +23,7 @@ def stage_saved(text: str) -> Stage:
             return _setting_up_before(saved)
         case Leaving():
             return _leaving_before(saved)
-        case (Renting() | Booting() | Loading() | NearlyReady() | Live()) | (
+        case (ToRent() | Renting() | Booting() | Loading() | NearlyReady() | Live()) | (
             AskedToEnd() | ToldToEnd() | Over() | Gone()
         ):
             return saved

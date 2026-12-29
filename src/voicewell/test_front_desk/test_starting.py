@@ -130,6 +130,19 @@ async def test_a_start_goes_on_though_runpods_answer_to_the_rental_is_lost(v: Vo
 
 
 @on_an_evening
+async def test_a_start_goes_on_though_the_front_desk_restarts_before_it_asks_for_a_gpu(v: Voicewell) -> None:
+    host = await v.host()
+    hosts = await host.starts(FIRST)
+    await v.closes()
+    assert v.runpod.gpus == []
+    await v.opens()
+    await v.until(3)
+
+    assert await host.follows(FIRST) == Ready(hosts, f"https://{v.runpod.gpus[0].name}.voicewell.test")
+    assert len(v.runpod.gpus) == 1
+
+
+@on_an_evening
 async def test_a_session_that_ends_before_its_gpu_is_listed_costs_nothing_past_its_end(v: Voicewell) -> None:
     host = await v.host()
     v.ready_in = 20

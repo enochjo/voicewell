@@ -31,7 +31,7 @@ The website where people sign in and start sessions.
 _Avoid_: Server
 
 **Stage**:
-How far a session has got, as the **Front desk** keeps it. There are nine: Renting, while its GPU is being rented; Booting, until that GPU runs; Loading, until the session calls in; NearlyReady, until a **Phone** can reach it; Live; AskedToEnd, when it is to end and costs its **Host** nothing more; ToldToEnd, once the session has heard so; Over, once its bill is closed; and Gone, once its GPU and its **Session address** are gone too.
+How far a session has got, as the **Front desk** keeps it. There are ten: ToRent, until a GPU is asked for; Renting, while one is being rented; Booting, until that GPU runs; Loading, until the session calls in; NearlyReady, until a **Phone** can reach it; Live; AskedToEnd, when it is to end and costs its **Host** nothing more; ToldToEnd, once the session has heard so; Over, once its bill is closed; and Gone, once its GPU and its **Session address** are gone too.
 _Avoid_: State, status
 
 **Session address**:

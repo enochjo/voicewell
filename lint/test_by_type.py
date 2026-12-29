@@ -7,10 +7,11 @@ import pytest
 from lint.breach import Breach, unless_accepted
 from lint.by_type import breaches_by_type
 from lint.catch_all import catch_alls
+from lint.lasting import lasting_in
 from lint.typed import typed
 from lint.unions import Classes
 from lint.what_changes import what_changes
-from lint.what_is_saved import HoldsAState, NeverChanges, Saved
+from lint.what_is_saved import HoldsAState, MayChange, NeverChanges, Saved
 
 _TESTED = Path(__file__).parent / "by_type_tested"
 
@@ -27,10 +28,42 @@ _CONVERSATION = "src/voicewell/session/conversation.py"
 
 _TABLES: Mapping[str, Saved] = {
     "doors": Saved(
-        "id INTEGER PRIMARY KEY, door TEXT NOT NULL", "a door", HoldsAState("door", "voicewell.shop.life", ())
+        "id INTEGER PRIMARY KEY, door TEXT NOT NULL",
+        "a door",
+        HoldsAState("door", "voicewell.shop.life", {"KeptDoors.last_seen": "door ->> '$.seen' AS seen"}),
+        added_in=("KeptDoors.add",),
+        taken_out={"KeptDoors.forget_old": "DELETE FROM doors WHERE door ->> 'kind' = 'gone' AND id < ?"},
     ),
-    "rung": Saved("id INTEGER PRIMARY KEY, times INTEGER NOT NULL", "how often a door was rung", NeverChanges()),
+    "rung": Saved(
+        "id INTEGER PRIMARY KEY, times INTEGER NOT NULL",
+        "how often a door was rung",
+        NeverChanges(),
+        added_in=(),
+        taken_out={},
+    ),
+    "visitors": Saved(
+        "id INTEGER PRIMARY KEY, name TEXT NOT NULL, note TEXT NOT NULL",
+        "somebody who came",
+        MayChange({"name": ("person.name",)}, for_people={"note": ()}),
+        added_in=("Visitors.came",),
+        taken_out={"Visitors.left": "DELETE FROM visitors WHERE id = ?"},
+    ),
+    "rooms": Saved(
+        "host INTEGER NOT NULL REFERENCES visitors ON DELETE CASCADE, room INTEGER NOT NULL",
+        "who shares a room",
+        NeverChanges(),
+        added_in=("Visitors.shares",),
+        taken_out={},
+    ),
 }
+_LASTING = lasting_in("""
+only_tells = ["voicewell.shared.clock.Clock.now"]
+[leave]
+"voicewell.shop.life.MayRing" = ["voicewell.shop.life", "only an open door is rung"]
+[for_good]
+[asked_by]
+"voicewell.shop.Rings.ring" = ["voicewell.shop.Shop.visited voicewell.shop.visitors.Visitors.rings", "everyone hears it"]
+""")
 
 
 def _said(files: Mapping[str, str]) -> list[Breach]:
@@ -42,7 +75,7 @@ def _said(files: Mapping[str, str]) -> list[Breach]:
         for breach in what_changes(Classes(read), {})
         if str(breach.path) not in changing
     }
-    return [*breaches_by_type(read, facts=facts, tables=_TABLES), *catch_alls(python)]
+    return [*breaches_by_type(read, facts=facts, tables=_TABLES, lasting=_LASTING), *catch_alls(python)]
 
 
 def _rules(title: str) -> set[str]:
@@ -148,6 +181,12 @@ def test_a_refusal_that_is_caught_at_once_refuses_nothing() -> None:
 def test_a_check_of_syntax_may_pass_over_the_kinds_it_isnt_about() -> None:
     body = "match node:\n    case ast.Name():\n        pass\n    case _:\n        pass"
     assert list(catch_alls({PurePath("lint/a.py"): body})) == []
+
+
+def test_what_stands_beside_a_machine_decides_too() -> None:
+    path = "src/voicewell/shop/life/late.py"
+    body = "import logging\nimport time\n\ndef seconds() -> float:\n    return time.monotonic()"
+    assert "deciders" in {breach.rule for breach in _said({**_RIGHT, path: body}) if str(breach.path) == path}
 
 
 def test_an_exception_nothing_needs_is_refused() -> None:

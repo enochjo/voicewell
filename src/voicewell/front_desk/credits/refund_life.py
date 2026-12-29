@@ -1,10 +1,13 @@
 from dataclasses import dataclass
 from datetime import datetime
+from typing import NewType
+
+RefundKey = NewType("RefundKey", str)
 
 
 @dataclass(frozen=True)
 class Refund:
-    key: str
+    key: RefundKey
     payment: str
     cents: int
     taken_at: datetime

@@ -4,6 +4,7 @@ from collections.abc import Iterator, Mapping, Sequence
 from dataclasses import dataclass
 
 from lint.breach import Breach
+from lint.lasting import place_in
 from lint.machines import BEGINS, MOVES, Machine, machine_of, machines_in
 from lint.moved_outside import Job, always_told, job_around
 from lint.rules import stands_in
@@ -11,17 +12,22 @@ from lint.sql_words import (
     column_added_in,
     columns_changed_in,
     columns_filled,
+    columns_read,
+    goes_into_a_row,
     table_taken_from,
     table_written_in,
     tables_made,
+    words_compared_with,
 )
 from lint.statements import Statement, statements_in
-from lint.typed import TypedFile, is_text, values_given
+from lint.typed import TypedFile, is_a_constant, is_text, values_given
 from lint.unions import Classes
 from lint.what_is_saved import SAVED, HoldsAState, IsAState, MayChange, NeverChanges, OnlyAddedTo, Saved
 
 _MAKES = re.compile(r"\s*CREATE\s+TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?(\w+)\s*\((.*)\)\s*$", re.IGNORECASE | re.DOTALL)
 _SAVES_ONE_COLUMN = re.compile(r"UPDATE \w+ SET (\w+) = \? WHERE (\w+) = \?")
+_ADDS = re.compile(r"\s*(?:INSERT|REPLACE)\b", re.IGNORECASE)
+_BY_NAME = re.compile(r":(\w+)")
 _REPLACES = re.compile(r"\bREPLACE\s+INTO\b|\bOR\s+REPLACE\b", re.IGNORECASE)
 _WHOLE_COLUMN = re.compile(r"(\w+) (?:TEXT|INTEGER)\b")
 _KEY = re.compile(r"(\w+) \w+ PRIMARY KEY")
@@ -85,14 +91,20 @@ class _Touches:
     saved: Saved
 
     def breaches(self, columns: Mapping[str, Sequence[str]]) -> Iterator[Breach]:
+        if not _MAKES.match(self.statement.sql):
+            yield from self._added_or_taken()
+            yield from self._made_up(columns)
         match self.saved.moves:
             case NeverChanges():
                 yield from self._changed(allowed=())
-            case OnlyAddedTo(kinds):
+            case OnlyAddedTo(kinds, for_people):
                 yield from self._changed(allowed=())
                 yield from self._of_another_kind(kinds)
-            case MayChange(allowed):
-                yield from self._changed(allowed=allowed)
+                yield from self._read_by_code(for_people, columns=columns)
+            case MayChange(allowed, for_people):
+                yield from self._changed(allowed=[*allowed])
+                yield from self._filled_otherwise(allowed, columns=columns)
+                yield from self._read_by_code(for_people, columns=columns)
             case IsAState(home):
                 yield from self._changed(allowed=())
                 yield from self._taken_out(home, last="")
@@ -110,6 +122,69 @@ class _Touches:
                 says = f"This changes {column} of {self.table}, whose row is {self.saved.row_is}. {_ADD_IT}"
                 yield _breach(self.statement, self.table, says=says)
 
+    @property
+    def _here(self) -> str:
+        return place_in(self.statement.file, self.statement.call).removeprefix(f"{self.statement.file.module}.")
+
+    def _added_or_taken(self) -> Iterator[Breach]:
+        sql, table, row_is = _plain(self.statement.sql), self.table, self.saved.row_is
+        taken, added_in = self.saved.taken_out, self.saved.added_in
+        if table_taken_from(sql) == table and taken.get(self._here) != sql:
+            ways = " or ".join(f"{who} does, as {how}" for who, how in taken.items())
+            says = (
+                f"This takes rows of {table} away, each of which is {row_is}. {f'Only {ways}' if ways else 'Nothing takes one away'}. If "
+                "one no longer counts, that is a state: give it a machine, and keep the row"
+            )
+            yield _breach(self.statement, table, says=says)
+        if _ADDS.match(sql) and table_written_in(sql) == table and self._here not in added_in:
+            says = f"This adds a row of {table}, which is {row_is}, and only {' and '.join(added_in)} may. Ask that"
+            yield _breach(self.statement, table, says=says)
+
+    def _made_up(self, columns: Mapping[str, Sequence[str]]) -> Iterator[Breach]:
+        moves, sql = self.saved.moves, self.statement.sql
+        kinds = moves.kinds if isinstance(moves, OnlyAddedTo) else ()
+        compared = words_compared_with({*columns.get(self.table, ())}, sql)
+        met = [(name, word) for name, word in compared if word.strip("'") not in kinds]
+        for held, value in zip(columns_filled(sql, columns), self.statement.values, strict=False):
+            is_one = isinstance(value, ast.Constant) or (isinstance(value, ast.Name) and is_a_constant(value.id))
+            if held is not None and held.table == self.table and is_one:
+                met.append((held.name, ast.unparse(value)))
+        for name, word in met:
+            says = (
+                f"{word} stands for something here in {name} of {self.table}, though a row is {self.saved.row_is}. What says how "
+                "something stands is a state: give it a machine, and save what that gives"
+            )
+            yield _breach(self.statement, self.table, says=says)
+
+    def _filled_otherwise(
+        self, allowed: Mapping[str, Sequence[str]], *, columns: Mapping[str, Sequence[str]]
+    ) -> Iterator[Breach]:
+        sql = self.statement.sql
+        filled = zip(columns_filled(sql, columns), goes_into_a_row(sql, columns), self.statement.values, strict=False)
+        given = [(held.name, ast.unparse(value)) for held, goes_in, value in filled if held is not None and goes_in]
+        given += [(name, name) for name in _BY_NAME.findall(sql) if table_written_in(sql) == self.table]
+        for name, value in given:
+            if table_written_in(sql) == self.table and name in allowed and value not in allowed[name]:
+                says = (
+                    f"{name} of {self.table} is only ever {' or '.join(allowed[name])}, handed in as ?, and this makes it {value}. "
+                    f"{_ADD_IT}"
+                )
+                yield _breach(self.statement, self.table, says=says)
+
+    def _read_by_code(
+        self, for_people: Mapping[str, Sequence[str]], *, columns: Mapping[str, Sequence[str]]
+    ) -> Iterator[Breach]:
+        sql = self.statement.sql
+        for name, readers in for_people.items():
+            is_named = name in re.findall(r"\w+", sql) or name in columns_read(sql, columns)
+            if is_named and not (_ADDS.match(sql) or _MAKES.match(sql)) and self._here not in readers:
+                only = f"only {' and '.join(readers)} reads it" if readers else "nothing reads it"
+                says = (
+                    f"{name} of {self.table} is written for a person, and {only}. What code goes by is a state, or a kind of row: "
+                    "name it for what it is"
+                )
+                yield _breach(self.statement, self.table, says=says)
+
     def _of_another_kind(self, kinds: Sequence[str]) -> Iterator[Breach]:
         inside = self.statement.file.nodes
         written = [value for node in inside if isinstance(node, ast.Dict) for value in _kinds_in(node)]
@@ -117,7 +192,7 @@ class _Touches:
             says = f"{kind} is no kind of {self.table}, whose row is {self.saved.row_is}. {_ADD_IT}"
             yield _breach(self.statement, self.table, says=says)
 
-    def _asked(self, column: str, *, home: str, also_asked: Sequence[str]) -> Iterator[Breach]:
+    def _asked(self, column: str, *, home: str, also_asked: Mapping[str, str]) -> Iterator[Breach]:
         machine = self._machine(home)
         sql = _plain(self.statement.sql)
         if machine is None or _MAKES.match(sql):
@@ -127,12 +202,14 @@ class _Touches:
         if saved_alone is not None and key is not None and saved_alone.groups() == (column, key[1]):
             return
         not_over = rf"\b{column} ->> 'kind' !?= '{machine.last_kind}'"
-        for form in (*map(re.escape, also_asked), not_over, _ADDS_A_ROW, _GIVES_ONE_COLUMN.format(re.escape(column))):
+        also = [re.escape(also_asked[self._here])] if self._here in also_asked else []
+        for form in (*also, not_over, _ADDS_A_ROW, _GIVES_ONE_COLUMN.format(re.escape(column))):
             sql = re.sub(form, "", sql)
         if re.search(rf"\b{column}\b", sql):
             says = (
-                f"This asks SQL about the {machine.called} in {column}, where no type names each kind. Ask only for the rows that aren't "
-                f"{machine.last_kind}, as {column} ->> 'kind' != '{machine.last_kind}', read each through {home}, and match on it"
+                f"This asks SQL about the {machine.called} in {column}, where no type names each kind. Read the rows that aren't "
+                f"{machine.last_kind}, as {column} ->> 'kind' != '{machine.last_kind}', each through {home}, and match on it. What must be "
+                f"known of the rest is a fact of its own: save it in a row when its {machine.called} moves"
             )
             yield _breach(self.statement, self.table, says=says)
 

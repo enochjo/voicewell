@@ -25,7 +25,7 @@ def after_live(stage: Live, happened: events.Happened, now: datetime) -> Live | 
             return AskedToEnd(stage.cost, stage.seen_at, asked_at=now)
         case (
             events.Rented() | events.RentFailed() | events.RentRefused() | events.NeverBegun() | events.CodeFetched()
-        ) | (events.LogRead() | events.GpuEnded() | events.Reached() | events.TimePassed()):
+        ) | (events.RentAsked() | events.LogRead() | events.GpuEnded() | events.Reached() | events.TimePassed()):
             return stage
 
 

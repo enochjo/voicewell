@@ -91,6 +91,17 @@ def is_shut(door: Door) -> bool:
         case Open():
             return False
 
+@dataclass(frozen=True)
+class MayRing:
+    door: int
+
+def may_ring(door: Door, number: int) -> MayRing | None:
+    match door:
+        case Open(seen) if seen > number:
+            return MayRing(number)
+        case Open() | Shut() | Gone():
+            return None
+
 === src/voicewell/front_desk/database.py
 import sqlite3
 from collections.abc import Generator, Sequence
@@ -112,7 +123,7 @@ class Database:
         yield self._connection
 
 === src/voicewell/shop/kept.py
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 
 from voicewell.shared.wire import written
@@ -122,6 +133,10 @@ from voicewell.shop.life import Door, Happened, after, begun, door_saved
 @dataclass(frozen=True)
 class KeptDoor:
     door: str
+
+@dataclass(frozen=True)
+class Seen:
+    seen: int
 
 class KeptDoors:
     def __init__(self, database: Database) -> None:
@@ -149,6 +164,9 @@ class KeptDoors:
     def forget_old(self, most: int) -> None:
         with self._database.changing() as tables:
             tables.execute("DELETE FROM doors WHERE door ->> 'kind' = 'gone' AND id < ?", (most,))
+
+    def last_seen(self) -> Sequence[Seen]:
+        return self._database.read(Seen, "SELECT door ->> '$.seen' AS seen FROM doors WHERE seen > ?", len(self._asked))
 
     def numbered(self, number: int) -> Door:
         (kept,) = self._database.read(KeptDoor, "SELECT door FROM doors WHERE id = ?", number)
@@ -534,3 +552,95 @@ class Named:
     english_name: str
 
 KHMER = Named("ខ្មែរ", english_name="Khmer")
+
+=== src/voicewell/shared/money.py
+from typing import NewType
+
+Money = NewType("Money", str)
+
+=== src/voicewell/shop/visitors.py
+import asyncio
+from collections.abc import Sequence
+from dataclasses import dataclass
+from datetime import datetime
+from typing import NewType
+
+from voicewell.front_desk.database import Database
+from voicewell.shared.clock import Clock
+from voicewell.shared.money import Money
+from voicewell.shop import Rings
+from voicewell.shop.kept import KeptDoors
+from voicewell.shop.life import may_ring
+
+VisitorId = NewType("VisitorId", int)
+RoomId = NewType("RoomId", int)
+
+@dataclass(frozen=True)
+class Person:
+    name: str
+    note: str
+
+@dataclass(frozen=True)
+class Visitor:
+    id: VisitorId
+    name: str
+
+@dataclass(frozen=True)
+class Guest:
+    host: VisitorId
+
+class Visitors:
+    def __init__(self, database: Database, doors: KeptDoors, bell: Rings, *, clock: Clock) -> None:
+        self._database = database
+        self._doors = doors
+        self._bell = bell
+        self._clock = clock
+        self._bells: dict[int, asyncio.Event] = {}
+        with database.changing() as tables:
+            tables.execute("CREATE TABLE IF NOT EXISTS visitors (id INTEGER PRIMARY KEY, name TEXT NOT NULL, note TEXT NOT NULL)")
+            tables.execute("CREATE TABLE IF NOT EXISTS rooms (host INTEGER NOT NULL REFERENCES visitors ON DELETE CASCADE, room INTEGER NOT NULL)")
+
+    def came(self, number: VisitorId, person: Person) -> None:
+        with self._database.changing() as tables:
+            tables.execute(
+                "INSERT INTO visitors VALUES (?, ?, ?) ON CONFLICT DO UPDATE SET name = excluded.name",
+                (number, person.name, person.note),
+            )
+
+    def left(self, number: VisitorId) -> None:
+        with self._database.changing() as tables:
+            tables.execute("DELETE FROM visitors WHERE id = ?", (number,))
+
+    def shares(self, room: RoomId, guest: VisitorId) -> None:
+        with self._database.changing() as tables:
+            tables.execute("INSERT INTO rooms VALUES (?, ?)", (guest, room))
+
+    def guests(self, room: RoomId) -> Sequence[Guest]:
+        return self._database.read(Guest, "SELECT host FROM rooms WHERE room = ?", room)
+
+    def every(self) -> Sequence[Visitor]:
+        return self._database.read(Visitor, "SELECT id, name FROM visitors ORDER BY id")
+
+    def wakes(self, number: int) -> None:
+        if number in self._bells:
+            self._bells[number].set()
+
+    async def rings(self, number: int) -> int:
+        self._bells[number] = asyncio.Event()
+        await self._bells[number].wait()
+        may = may_ring(self._doors.numbered(number), number)
+        if may is not None:
+            self._bell.ring(loud=may.door > number)
+        return len(self.every())
+
+    async def sees_out(self, bell: int) -> None:
+        for number in tuple(each.id for each in self.every()):
+            await self.rings(bell)
+            self.left(number)
+
+    def says(self, came_at: datetime, owes: Money) -> str:
+        return f"{owes} after {(self._clock.now() - came_at).total_seconds():.0f} s"
+
+    async def tries(self, number: int) -> None:
+        await self.rings(number)
+        await self.tries(number)

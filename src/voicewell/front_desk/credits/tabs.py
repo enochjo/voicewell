@@ -1,9 +1,8 @@
 import math
 from dataclasses import dataclass
-from datetime import datetime
 from decimal import Decimal
 
-from voicewell.front_desk.credits.costs import SessionCost, gpu_cents
+from voicewell.front_desk.credits.costs import Bill, BillSoFar, NothingToPay, gpu_cents
 from voicewell.front_desk.credits.ledger import Ledger
 from voicewell.front_desk.credits.tab_life import (
     ChargedInAll,
@@ -14,8 +13,8 @@ from voicewell.front_desk.credits.tab_life import (
     TabNow,
     after,
     begun,
-    cents_in_all,
-    cents_so_far,
+    due_in_all,
+    due_so_far,
     receipt_of,
     tab_saved,
 )
@@ -25,7 +24,7 @@ from voicewell.shared.money import cents_of, dollars
 from voicewell.shared.names import MadeName
 from voicewell.shared.wire import written
 
-__all__ = ["Receipt", "SessionCost", "Tabs"]
+__all__ = ["Receipt", "Tabs"]
 
 _FIRST_MINUTES = 10
 _HAIKU_ALLOWANCE_CENTS = 10
@@ -83,22 +82,24 @@ class Tabs:
             f"have {dollars(held)}. Buy Credits to start one."
         )
 
-    def charge(self, session: SessionNumber, cost: SessionCost) -> int:
+    def charge(self, session: SessionNumber, bill: BillSoFar) -> int:
         with self._database.changing():
-            host, due = self._host_of(session), cents_so_far(self._of(session), cost, now=self._clock.now())
+            host, due = self._host_of(session), due_so_far(self._of(session), bill, now=self._clock.now())
             self._ledger.bring_to(host, session, due)
-            minutes_left = max(0, math.floor(self._ledger.held(host).cents * 60 / cents_of(cost.dollars_per_hour)))
-            self._happens(session, ChargedSoFar(cost, minutes_left))
+            an_hour = cents_of(bill.cost.dollars_per_hour)
+            minutes_left = max(0, math.floor(self._ledger.held(host).cents * 60 / an_hour))
+            self._happens(session, ChargedSoFar(bill, minutes_left))
         return minutes_left
 
-    def close(self, session: SessionNumber, cost: SessionCost, ended_at: datetime) -> None:
+    def settle(self, session: SessionNumber, bill: Bill | NothingToPay) -> None:
         with self._database.changing():
-            host, due = self._host_of(session), cents_in_all(self._of(session), cost, ended_at=ended_at)
-            self._ledger.bring_to(host, session, due)
-            self._happens(session, ChargedInAll(cost, ended_at, self._ledger.held(host).cents))
-
-    def drop(self, session: SessionNumber) -> None:
-        self._happens(session, NothingRented())
+            match bill:
+                case Bill():
+                    host, due = self._host_of(session), due_in_all(self._of(session), bill)
+                    self._ledger.bring_to(host, session, due)
+                    self._happens(session, ChargedInAll(bill, self._ledger.held(host).cents))
+                case NothingToPay():
+                    self._happens(session, NothingRented())
 
     def _happens(self, session: SessionNumber, happened: TabHappening) -> None:
         with self._database.changing() as tables:

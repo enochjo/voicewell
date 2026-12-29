@@ -1,11 +1,23 @@
 import ast
 import functools
-from collections.abc import Iterator
+from collections.abc import Iterator, Mapping, Sequence
 from collections.abc import Set as AbstractSet
 from dataclasses import dataclass
 
+from lint.called import inputs_of
 from lint.changeable import SEVERAL, changed_at, may_change
-from lint.typed import FUNCTIONS, AnyFunction, TypedFile
+from lint.origins import given_to
+from lint.typed import (
+    FUNCTIONS,
+    AnyFunction,
+    Function,
+    TypedFile,
+    functions_by_name,
+    is_a_constant,
+    is_called,
+    names_in,
+    values_given,
+)
 
 _LASTS = (ast.Await, ast.AsyncFor, ast.AsyncWith)
 
@@ -75,6 +87,19 @@ def carried_round(file: TypedFile, function: AnyFunction) -> Iterator[Changing]:
                 yield Changing(place, getattr(node, "lineno", 1), "is carried from one turn of a loop to the next")
 
 
+def tried_in_a_loop(file: TypedFile) -> Iterator[Changing]:
+    for loop in (node for node in file.nodes if isinstance(node, ast.For) and _lasts(node)):
+        names = names_in(loop.iter)
+        leaves = any(isinstance(node, ast.Return | ast.Break) for node in _own(loop))
+        if (
+            leaves
+            and not file.module.endswith(".adapter")
+            and all(name == "range" or is_a_constant(name) for name in names)
+        ):
+            does = f"goes round {ast.unparse(loop.iter)} until it works, and a count of tries is a state"
+            yield Changing(f"{file.module}: {ast.unparse(loop.iter)}", loop.lineno, does)
+
+
 def _lasts(loop: ast.While | ast.For | ast.AsyncFor) -> bool:
     is_endless = isinstance(loop, ast.While) and isinstance(loop.test, ast.Constant)
     return is_endless or any(isinstance(node, _LASTS) for node in (loop, *_own(loop)))
@@ -94,3 +119,46 @@ def _changed_names(node: ast.AST) -> Iterator[str]:
     if isinstance(node, ast.Name) and isinstance(node.ctx, ast.Store):
         yield node.id
     yield from (each.id for each in changed_at(node) if isinstance(each, ast.Name))
+
+
+def begun_again_changed(file: TypedFile) -> Iterator[Changing]:
+    functions = {name: function for name, (_, function) in functions_by_name([file]).items()}
+    begins = {
+        name: {_asked(file, node) for node in ast.walk(each)} & functions.keys() for name, each in functions.items()
+    }
+    for name, function in functions.items():
+        again = {each for each in _begun_from(name, begins) if name in _begun_from(each, begins)}
+        told, inside = {*inputs_of(function)}, [*ast.walk(function)]
+        for call in inside if _is_later(file, functions, again) else ():
+            if (
+                not isinstance(call, ast.Call)
+                or not {_asked(file, each) for each in (call.func, *call.args[:1])} & again
+            ):
+                continue
+            for value in (one for each in values_given(call) for one in (each, *_set_to(each, inside))):
+                if not isinstance(value, ast.Name) and names_in(value) & told:
+                    does = (
+                        f"begins again with {ast.unparse(value)}, so it counts tries, and a count of tries is a state"
+                    )
+                    yield Changing(f"{name}: {ast.unparse(value)}", call.lineno, does)
+
+
+def _asked(file: TypedFile, node: ast.AST) -> str:
+    return file.asked(node) if isinstance(node, ast.Name | ast.Attribute) else ""
+
+
+def _begun_from(name: str, begins: Mapping[str, AbstractSet[str]]) -> AbstractSet[str]:
+    begun = {*begins[name]}
+    while more := {each for one in begun for each in begins[one]} - begun:
+        begun |= more
+    return begun
+
+
+def _is_later(file: TypedFile, functions: Mapping[str, Function], again: AbstractSet[str]) -> bool:
+    inside = [node for each in again for node in ast.walk(functions[each]) if _asked(file, node) in again]
+    handed_on = [node for node in inside if isinstance(node, ast.expr) and not is_called(file, node)]
+    return bool(handed_on) or any(isinstance(functions[each], ast.AsyncFunctionDef) for each in again)
+
+
+def _set_to(value: ast.expr, inside: Sequence[ast.AST]) -> Iterator[ast.expr]:
+    yield from (each for node in inside for each in given_to(value.id, node)) if isinstance(value, ast.Name) else ()

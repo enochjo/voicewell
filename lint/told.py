@@ -12,7 +12,7 @@ from lint.catch_all import LEAVES
 from lint.machines import Machine, ids_of, kept_in, key_of, machine_of, machines_in, states_of
 from lint.origins import given_to
 from lint.rules import stands_in
-from lint.typed import FUNCTIONS, Function, TypedFile, only_asks, values_given, values_in
+from lint.typed import FUNCTIONS, Function, TypedFile, names_in, only_asks, values_given, values_in
 from lint.unions import Classes, is_a_record
 
 _BLOCKS = ("body", "orelse", "finalbody")
@@ -96,7 +96,7 @@ class _WhoTells:
                     break
 
     def _finds_but_never_tells(self, test: ast.expr, call: ast.Call) -> bool:
-        told = frozenset[str]().union(*map(_names, values_given(call)))
+        told = frozenset[str]().union(*map(names_in, values_given(call)))
         for node in ast.walk(test):
             match node:
                 case ast.Compare(left=found, ops=[ast.Is() | ast.IsNot()], comparators=[ast.Constant(value=None)]):
@@ -123,7 +123,7 @@ class _WhoTells:
         given = [value for value in values_given(call) if not self._is_an_event(value)]
         named = {node.id for value in given for node in ast.walk(value) if isinstance(node, ast.Name)} - {"self"}
         loops = [each for each in self.file.around(call) if isinstance(each, ast.For | ast.AsyncFor)]
-        together = [{node.id for node in ast.walk(loop.target) if isinstance(node, ast.Name)} for loop in loops]
+        together = [names_in(loop.target) for loop in loops]
         return named.union(*(names for names in together if names & named))
 
     def _is_an_event(self, value: ast.expr) -> bool:
@@ -137,10 +137,13 @@ class _WhoTells:
                     not self._finds_one(found) and self._asks(found, asking=asking, about=about)
                 )
             case ast.Compare(left=which, ops=[ast.In() | ast.NotIn()], comparators=[among]):
-                is_which = bool({each.id for each in ast.walk(which) if isinstance(each, ast.Name)} & about)
+                is_which = bool(names_in(which) & about)
                 return is_which and any(self._reaches_one(each, asking) for each in ast.walk(among))
-            case ast.Compare(left=one, ops=[ast.Eq()], comparators=[other]) if {*_names(one), *_names(other)} & about:
-                return any(self._is_among_those_asked(name, asking) for name in _names(one) | _names(other))
+            case ast.Compare(left=one, ops=[ast.Eq()], comparators=[other]) if {
+                *names_in(one),
+                *names_in(other),
+            } & about:
+                return any(self._is_among_those_asked(name, asking) for name in names_in(one) | names_in(other))
             case ast.NamedExpr(value=value):
                 return self._asks(value, asking=asking, about=about)
             case ast.Name(id=name) if not self._is_one(node):
@@ -178,18 +181,12 @@ class _WhoTells:
 
     def _is_among_those_asked(self, name: str, asking: AbstractSet[str]) -> bool:
         loops = [each for each in ast.walk(self.function) if isinstance(each, ast.For | ast.comprehension)]
-        over = [loop.iter for loop in loops if name in _names(loop.target)]
+        over = [loop.iter for loop in loops if name in names_in(loop.target)]
         return any(isinstance(each, ast.Call) and not asked_by(self.file, each).isdisjoint(asking) for each in over)
 
     def _is_given(self, node: ast.expr, about: AbstractSet[str]) -> bool:
-        named = {each.id for each in ast.walk(node) if isinstance(each, ast.Name)} - {"self"}
-        behind = {
-            each.id
-            for name in named
-            for value in self._set_to(name)
-            for each in ast.walk(value)
-            if isinstance(each, ast.Name)
-        }
+        named = names_in(node) - {"self"}
+        behind = {each for name in named for value in self._set_to(name) for each in names_in(value)}
         return bool((named | behind) & about)
 
     def _reaches_one(self, node: ast.AST, asking: AbstractSet[str]) -> bool:
@@ -212,12 +209,8 @@ class _WhoTells:
 
     def _set_to(self, name: str) -> Sequence[ast.expr]:
         return [
-            value for each in ast.walk(self.function) for value in given_to(name, each) if name not in _names(value)
+            value for each in ast.walk(self.function) for value in given_to(name, each) if name not in names_in(value)
         ]
-
-
-def _names(value: ast.expr) -> AbstractSet[str]:
-    return {each.id for each in ast.walk(value) if isinstance(each, ast.Name)}
 
 
 @functools.cache

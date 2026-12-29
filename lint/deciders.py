@@ -30,8 +30,9 @@ _INSTEAD = "Ask for it through a port, as Asks does, and be told the answer"
 def deciders_that_reach_out(classes: Classes) -> Iterator[Breach]:
     files = {file.module: file for file in classes.files}
     functions = functions_by_name(classes.files)
-    homes = {machine.home for machine in machines_in(classes) if files[machine.home].path.parts[0] == "src"}
-    deciders = {*_DECIDE, *homes} & files.keys()
+    homes = [machine for machine in machines_in(classes) if files[machine.home].path.parts[0] == "src"]
+    beside = {module for module in files for machine in homes if machine.is_home_of(module)}
+    deciders = {*_DECIDE, *beside} & files.keys()
     reached = {name for name, (file, _) in functions.items() if file.module in deciders}
     to_follow = list(reached)
     while to_follow:

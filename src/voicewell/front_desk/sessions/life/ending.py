@@ -19,7 +19,7 @@ def after_asked_to_go[Leaving: AskedToEnd | ToldToEnd](
         case (
             (events.Rented() | events.RentFailed() | events.RentRefused() | events.NeverBegun() | events.CodeFetched())
             | (events.GpuComesUp() | events.GpuRuns() | events.GpuNotListed() | events.LogRead() | events.GpuEnded())
-            | (events.Reached() | events.EndedByHand() | events.Charged())
+            | (events.RentAsked() | events.Reached() | events.EndedByHand() | events.Charged())
         ):
             return stage
 
@@ -68,6 +68,7 @@ def after_over(stage: Over, happened: events.Happened) -> Over | Gone:
                 | events.RentRefused()
                 | events.RentFailed()
                 | events.Rented()
+                | events.RentAsked()
             )
         ):
             return stage

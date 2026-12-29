@@ -6,6 +6,7 @@ from collections.abc import Set as AbstractSet
 from dataclasses import dataclass
 
 from lint.breach import Breach
+from lint.rules import stands_in
 from lint.sql_words import altered_in, renamed_to, worked_out_in
 from lint.statements import Statement, table_breach
 from lint.typed import TypedFile
@@ -15,7 +16,12 @@ _NAMED_VALUE = re.compile(r":(\w+)")
 _MAKES_A_TABLE = re.compile(r"\s*CREATE\s+TABLE\b", re.IGNORECASE)
 _ADDS_A_COLUMN = re.compile(r"\s*ALTER\s+TABLE\s+\w+\s+ADD\s+COLUMN\b", re.IGNORECASE)
 _DROPS_A_COLUMN = re.compile(r"\s*ALTER\s+TABLE\s+(\w+)\s+DROP\s+COLUMN\s+(\w+)\s*", re.IGNORECASE)
-_ON_ITS_OWN = re.compile(r"\s*(?:BEGIN|PRAGMA)\b", re.IGNORECASE)
+_ON_ITS_OWN = re.compile(
+    r"BEGIN(?: IMMEDIATE)?|PRAGMA (?:data_version|foreign_keys = ON|journal_mode = WAL|secure_delete = ON"
+    r"|synchronous = FULL|wal_checkpoint\(TRUNCATE\))"
+)
+_IS_ON_ITS_OWN = re.compile(r"\s*(?:BEGIN|PRAGMA)\b", re.IGNORECASE)
+_KEEP_IT = "If it is a state, give it a machine, and save what that gives in a table that lint/what_is_saved.py lists"
 _ACTS_UNSEEN = frozenset(
     {
         *(sqlite3.SQLITE_CREATE_TRIGGER, sqlite3.SQLITE_CREATE_TEMP_TRIGGER, sqlite3.SQLITE_ATTACH),
@@ -121,11 +127,13 @@ class _Tables:
 
     def _follow(self, statement: Statement) -> Iterator[Breach]:
         file, line, sql = statement.file, statement.line, statement.sql
-        if _ON_ITS_OWN.match(sql):
+        if _IS_ON_ITS_OWN.match(sql):
             if file.module not in self._opens:
                 yield table_breach(
                     file, line, "Only the module that opens the database says how it works. Ask it there"
                 )
+            if _ON_ITS_OWN.fullmatch(sql) is None and not stands_in(file.path):
+                yield table_breach(file, line, f"{sql} keeps something where no table says what it is. {_KEEP_IT}")
             return
         yield from self._run(statement, f"EXPLAIN {sql}")
         steps = list(dict.fromkeys(self._steps))

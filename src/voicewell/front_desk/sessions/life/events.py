@@ -6,6 +6,11 @@ from voicewell.shared.desk_link import HaikuUse
 
 
 @dataclass(frozen=True)
+class RentAsked:
+    pass
+
+
+@dataclass(frozen=True)
 class Rented:
     cost: SessionCost
 
@@ -87,6 +92,15 @@ class TimePassed:
 
 
 type GpuHappened = (
-    Rented | RentFailed | RentRefused | CodeFetched | GpuComesUp | GpuRuns | GpuNotListed | LogRead | GpuEnded
+    RentAsked
+    | Rented
+    | RentFailed
+    | RentRefused
+    | CodeFetched
+    | GpuComesUp
+    | GpuRuns
+    | GpuNotListed
+    | LogRead
+    | GpuEnded
 )
 type Happened = GpuHappened | NeverBegun | CalledIn | SaidItEnded | Reached | EndedByHand | Charged | TimePassed

@@ -15,6 +15,7 @@ from lint.files import TOP, is_shell, listed
 from lint.hidden_states import hidden_states
 from lint.ids import ids_let_go
 from lint.kept import facts_with_two_keepers
+from lint.lasting import LASTING, Lasting, effects_without_leave, leave_no_longer_needed
 from lint.leads_on import states_led_elsewhere
 from lint.logged import logged_past_the_list
 from lint.moved_outside import states_moved_otherwise
@@ -44,7 +45,7 @@ from lint.yes_or_no import flags_handed_over
 
 _OF_WHAT_MAY_BE = (
     *(states_declared_otherwise, states_moved_otherwise, told_only_sometimes),
-    *(states_from_before_a_wait, kept_as_first_read, deciders_that_reach_out, hidden_states, kinds_told_apart_by_ifs),
+    *(kept_as_first_read, deciders_that_reach_out, hidden_states, kinds_told_apart_by_ifs),
 )
 _OF_EACH_FILE = (
     state_open_to_others,
@@ -70,13 +71,15 @@ _OF_EACH_FILE = (
 
 
 def breaches_by_type(
-    files: Sequence[TypedFile], *, facts: Mapping[str, str], tables: Mapping[str, Saved]
+    files: Sequence[TypedFile], *, facts: Mapping[str, str], tables: Mapping[str, Saved], lasting: Lasting
 ) -> Iterator[Breach]:
     classes = Classes(files)
     found = list(statements_in(files))
     statements = [each for each in found if isinstance(each, Statement)]
     for rule in _OF_WHAT_MAY_BE:
         yield from rule(classes)
+    yield from effects_without_leave(classes, lasting)
+    yield from states_from_before_a_wait(classes, lasting)
     yield from what_changes(classes, facts)
     yield from saved_otherwise(classes, statements, tables)
     yield from states_led_elsewhere(classes, tables)
@@ -94,9 +97,14 @@ def _said() -> Iterator[str]:
     ours = {path: body for path, body in python.items() if path.parts[0] in {"src", "scripts"}}
     files = typed(ours)
     yield from shallows(files, shell="\n".join(body for path, body in read.items() if path not in ours))
-    listed_for_nothing = [*facts_no_longer_there(files), *tables_no_longer_made(files), *jobs_no_longer_done(files)]
+    listed_for_nothing = [
+        *facts_no_longer_there(files),
+        *tables_no_longer_made(files),
+        *jobs_no_longer_done(files),
+        *leave_no_longer_needed(files),
+    ]
     yield from unless_accepted(
-        [*breaches_by_type(files, facts=FACTS, tables=SAVED), *listed_for_nothing, *catch_alls(python)]
+        [*breaches_by_type(files, facts=FACTS, tables=SAVED, lasting=LASTING), *listed_for_nothing, *catch_alls(python)]
     )
 
 

@@ -1,0 +1,76 @@
+only_tells = [
+    "voicewell.gpus.runpod.RunPod.cards", "voicewell.gpus.runpod.RunPod.log", "voicewell.gpus.runpod.RunPod.rented",
+    "voicewell.front_desk.sessions.cloudflare.Cloudflare.address", "voicewell.front_desk.sessions.cloudflare.Cloudflare.reaches", "voicewell.front_desk.sessions.cloudflare.Cloudflare.tunnel_names",
+    "voicewell.front_desk.credits.stripe.Stripe.paid", "voicewell.front_desk.credits.stripe.Stripe.test_mode",
+    "voicewell.front_desk.accounts.google.GoogleSignIn.account", "voicewell.front_desk.accounts.google.GoogleSignIn.client_id",
+    "voicewell.session.phones.Phone.audio_key", "voicewell.session.phones.Phone.told_all",
+    "voicewell.shared.desk_link.FrontDesk.voices",
+    "voicewell.shared.desk_link.DeskJobs.carrying", "voicewell.shared.desk_link.DeskJobs.voices",
+    "voicewell.shared.clock.Clock.now", "voicewell.shared.clock.Clock.sleep",
+    "voicewell.shared.clock.MachineClock.machine_seconds",
+    "voicewell.shared.anthropic.Anthropic.fill_in", "voicewell.shared.anthropic.Anthropic.used",
+    "voicewell.session.writer.Writer.readings", "voicewell.session.writer.Writer.translated", "voicewell.session.writer.Writer.used",
+    "voicewell.session.listener.Listener.live", "voicewell.session.listener.Listener.settled", "voicewell.session.listener.Listener.streaming", "voicewell.session.listener.Listener.who_talks",
+    "voicewell.session.listener.Heard.hearings", "voicewell.session.listener.Heard.judged", "voicewell.session.listener.Heard.voiceprint",
+    "voicewell.benchmark.rooms.cloner.Cloner.says", "voicewell.benchmark.rooms.cloner.Cloner.voiceprint",
+]
+
+[leave]
+"voicewell.gpus.MayRent" = ["voicewell.front_desk.sessions.life voicewell.gpus.Gpus.rented_for", "a GPU costs money from the moment it is rented, so a session asks for one once, as its Stage says"]
+"voicewell.gpus.MayEnd" = ["voicewell.front_desk.sessions.life voicewell.gpus.Gpus.rented_for", "a GPU that ends takes its session with it, so its Stage says when it may go"]
+"voicewell.front_desk.credits.costs.BillSoFar" = ["voicewell.front_desk.sessions.life", "a Host pays while the Stage says that the session costs something"]
+"voicewell.front_desk.credits.costs.Bill" = ["voicewell.front_desk.sessions.life", "a session is charged in all once, when its Stage says that it is over"]
+"voicewell.front_desk.credits.costs.NothingToPay" = ["voicewell.front_desk.sessions.life", "only a session over before any GPU was rented costs nothing"]
+"voicewell.front_desk.credits.tab_life.Due" = ["voicewell.front_desk.credits.tab_life", "a Tab says what a session has cost, and a closed one says no more"]
+"voicewell.front_desk.credits.refund_life.Refund" = ["voicewell.front_desk.credits.ledger.Ledger.refund_taken voicewell.front_desk.credits.ledger.Ledger.refunds_taken_from", "a refund is read from refunds_taken, so that its money has left the ledger before Stripe is asked"]
+"voicewell.front_desk.credits.stripe.Payment" = ["voicewell.front_desk.credits.stripe.adapter", "only what Stripe signed says that somebody paid"]
+"voicewell.front_desk.groups.MayJoin" = ["voicewell.front_desk.sessions.life", "a Group is joined only while its session is Live"]
+"voicewell.shared.desk_link.Orders" = ["voicewell.front_desk.sessions.life voicewell.shared.desk_link.adapter", "a session ends when it is told to, so its Stage says when"]
+
+[for_good]
+"voicewell.gpus.MayEnd" = "a GPU that may go may go ever after"
+"voicewell.front_desk.credits.refund_life.Refund" = "money taken to give back stays taken until Stripe says that it went, and Stripe gives it back once however often it is asked"
+
+[asked_by]
+"voicewell.front_desk.sessions.life.what_follows.may_rent" = ["voicewell.front_desk.sessions.kept.KeptSessions.may_rent", "the Stage must hear in the same step that a GPU is asked for"]
+"voicewell.front_desk.sessions.life.what_follows.its_gpu_may_go" = ["voicewell.front_desk.sessions.working.Working._look", "a GPU goes when its own Stage, asked just then, says so"]
+"voicewell.front_desk.sessions.life.what_follows.stray_may_go" = ["voicewell.front_desk.sessions.kept.KeptSessions.stray_may_go", "only the table says that no session has a GPU"]
+"voicewell.front_desk.sessions.life.what_follows.may_join" = ["voicewell.front_desk.sessions.Sessions.may_join", "a Guest is let in by the key of a session"]
+"voicewell.front_desk.sessions.life.what_follows.bill" = ["voicewell.front_desk.sessions.kept.KeptSessions.change", "a Host is charged as the Stage moves, in the same step"]
+"voicewell.front_desk.sessions.life.what_follows.bill_so_far" = ["voicewell.front_desk.sessions.kept.KeptSessions.change", "a Host is charged as the Stage moves, in the same step"]
+"voicewell.gpus.runpod.RunPod.rent" = ["voicewell.gpus.Gpus._rental_on", "it rents a GPU"]
+"voicewell.gpus.runpod.RunPod.end" = ["voicewell.gpus.Gpus._end_every voicewell.gpus.command._ended", "it ends a GPU"]
+"voicewell.gpus.Gpus.rented_for" = ["voicewell.benchmark.renting", "it rents a GPU that has no Stage, and ends it by itself"]
+"voicewell.front_desk.sessions.cloudflare.Cloudflare.make_tunnel" = ["voicewell.front_desk.sessions.working.Rentals.rent", "a session has one address"]
+"voicewell.front_desk.sessions.cloudflare.Cloudflare.remove_tunnel" = ["voicewell.front_desk.sessions.working.Rentals._remove_tunnel", "nobody reaches a session without its tunnel"]
+"voicewell.front_desk.credits.stripe.Stripe.checkout" = ["voicewell.front_desk.credits.Credits.buy", "somebody pays there"]
+"voicewell.front_desk.credits.stripe.Stripe.refund" = ["voicewell.front_desk.credits.Credits._refund", "it gives money back"]
+"voicewell.front_desk.credits.ledger.Ledger._add" = ["voicewell.front_desk.credits.ledger.Ledger.give voicewell.front_desk.credits.ledger.Ledger.take_back voicewell.front_desk.credits.ledger.Ledger.bring_to voicewell.front_desk.credits.ledger.Ledger.add_purchase voicewell.front_desk.credits.ledger.Ledger.take_to_refund", "it moves money"]
+"voicewell.front_desk.credits.ledger.Ledger.give" = ["voicewell.front_desk.credits.Credits.give_gift voicewell.front_desk.credits.Credits.take_back_gift", "only the owner gives a Gift, or takes one back"]
+"voicewell.front_desk.credits.ledger.Ledger.take_back" = ["voicewell.front_desk.credits.Credits.give_gift voicewell.front_desk.credits.Credits.take_back_gift", "only the owner gives a Gift, or takes one back"]
+"voicewell.front_desk.credits.ledger.Ledger.bring_to" = ["voicewell.front_desk.credits.tabs.Tabs.charge voicewell.front_desk.credits.tabs.Tabs.settle", "it charges a Host, whose Tab must hear of it"]
+"voicewell.front_desk.credits.ledger.Ledger.add_purchase" = ["voicewell.front_desk.credits.Credits.told_by_stripe", "it gives Credits for a payment"]
+"voicewell.front_desk.credits.ledger.Ledger.take_to_refund" = ["voicewell.front_desk.credits.Credits._take_to_refund", "it takes every Credit that can go back"]
+"voicewell.front_desk.credits.Credits.give_gift" = ["voicewell.front_desk.command", "only the owner gives a Gift, or takes one back"]
+"voicewell.front_desk.credits.Credits.take_back_gift" = ["voicewell.front_desk.command", "only the owner gives a Gift, or takes one back"]
+"voicewell.front_desk.credits.tabs.Tabs.charge" = ["voicewell.front_desk.sessions.kept.KeptSessions.change", "it charges a Host, and the session's Stage must hear of it"]
+"voicewell.front_desk.credits.tabs.Tabs.settle" = ["voicewell.front_desk.sessions.kept.KeptSessions.change", "it charges a Host, and the session's Stage must hear of it"]
+"voicewell.front_desk.sessions.Sessions.end_number" = ["voicewell.front_desk.command._end", "only the owner ends a session of someone else's"]
+"voicewell.front_desk.sessions.Sessions.failed_start" = ["voicewell.front_desk.command._log", "a GPU's log is for a person to read, and says nothing that code may go by"]
+"voicewell.front_desk.sessions.start_logs.StartLogs.of" = ["voicewell.front_desk.sessions.Sessions.failed_start", "a GPU's log is for a person to read, and says nothing that code may go by"]
+"voicewell.session.phones.Phone.tell" = ["voicewell.session.phones._Here.should_know voicewell.session.phones.Phones._tell_if_languages_changed", "what a Phone should know is worked out in one place, from what is so"]
+"voicewell.session.phones._Here.should_know" = ["voicewell.session.phones.Phones.bring_up_to_date", "what a Phone should know is worked out in one place, from what is so"]
+"voicewell.shared.home_shelf.HomeShelf.put" = ["voicewell.front_desk.database.Database._copy voicewell.benchmark.renting", "the shelf keeps copies. What is so is kept in a table, which lint/what_is_saved.py lists"]
+"voicewell.shared.home_shelf.HomeShelf.names" = ["voicewell.front_desk.database.Database._put_back voicewell.benchmark.renting", "the shelf keeps copies. What is so is kept in a table, which lint/what_is_saved.py lists"]
+"voicewell.shared.home_shelf.HomeShelf.get" = ["voicewell.front_desk.database.Database._put_back voicewell.benchmark.renting", "the shelf keeps copies. What is so is kept in a table, which lint/what_is_saved.py lists"]
+"voicewell.shared.home_shelf.HomeShelf.link_to_read" = ["voicewell.benchmark.renting", "whoever has the link needs no key"]
+"voicewell.shared.home_shelf.HomeShelf.link_to_write" = ["voicewell.benchmark.renting", "whoever has the link needs no key"]
+"voicewell.shared.desk_link.FrontDesk.keep_voice" = ["voicewell.session._Asked", "it changes what a Group's voices are"]
+"voicewell.shared.desk_link.FrontDesk.forget_voice" = ["voicewell.session._Asked", "it changes what a Group's voices are"]
+"voicewell.shared.desk_link.FrontDesk.call_in" = ["voicewell.shared.desk_link.keep_calling_in", "a Host is charged by what it says"]
+"voicewell.shared.desk_link.DeskJobs.heard_from" = ["voicewell.shared.desk_link.DeskEnd", "only a session, known by its secret, may ask it"]
+"voicewell.shared.desk_link.DeskJobs.may_have_the_code" = ["voicewell.shared.desk_link.DeskEnd", "only a session, known by its secret, may ask it"]
+"voicewell.shared.desk_link.DeskJobs.change_voice" = ["voicewell.shared.desk_link.DeskEnd", "only a session, known by its secret, may ask it"]
+"voicewell.session.asks.Asks.keep_voice" = ["voicewell.session.group_voices.GroupVoices._save_next", "the voice's own state must hear that it was asked"]
+"voicewell.session.asks.Asks.forget_voice" = ["voicewell.session.group_voices.GroupVoices._save_next", "the voice's own state must hear that it was asked"]
+"voicewell.session.asks.Asks.leave" = ["voicewell.session.conversation.Conversation.end", "it ends the session for everyone, whose state must hear of it"]

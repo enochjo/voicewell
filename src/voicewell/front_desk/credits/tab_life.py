@@ -2,7 +2,7 @@ import math
 from dataclasses import dataclass
 from datetime import datetime
 
-from voicewell.front_desk.credits.costs import BILLED_UNIT, PRICES, Figures, SessionCost
+from voicewell.front_desk.credits.costs import BILLED_UNIT, PRICES, Bill, BillSoFar, Figures
 from voicewell.shared.desk_link import HAIKU, HaikuUse
 from voicewell.shared.money import Money, cents_of, dollars, dollars_of, whole_cents
 from voicewell.shared.names import MadeName
@@ -46,15 +46,19 @@ type TabNow = OpenTab | Receipt
 
 
 @dataclass(frozen=True)
+class Due:
+    cents: int
+
+
+@dataclass(frozen=True)
 class ChargedSoFar:
-    cost: SessionCost
+    bill: BillSoFar
     minutes_left: int
 
 
 @dataclass(frozen=True)
 class ChargedInAll:
-    cost: SessionCost
-    ended_at: datetime
+    bill: Bill
     credits_after: int
 
 
@@ -86,8 +90,8 @@ def after(tab: TabNow, happened: TabHappening) -> TabNow | None:
 
 def _after_open(tab: OpenTab, happened: TabHappening) -> OpenTab | Receipt | None:
     match happened:
-        case ChargedSoFar(cost, minutes_left):
-            haiku = _most(tab.haiku, heard=cost.haiku)
+        case ChargedSoFar(bill, minutes_left):
+            haiku = _most(tab.haiku, heard=bill.cost.haiku)
             return OpenTab(tab.group, tab.credits_before, haiku, out_of_credits=minutes_left < 1)
         case ChargedInAll():
             return _closed(tab, happened)
@@ -96,12 +100,12 @@ def _after_open(tab: OpenTab, happened: TabHappening) -> OpenTab | Receipt | Non
 
 
 def _closed(tab: OpenTab, happened: ChargedInAll) -> Receipt:
-    cost, haiku = happened.cost, _most(tab.haiku, heard=happened.cost.haiku)
-    price, figures = PRICES[haiku.model], _figures_in_all(tab, cost, ended_at=happened.ended_at)
+    cost, haiku = happened.bill.cost, _most(tab.haiku, heard=happened.bill.cost.haiku)
+    price, figures = PRICES[haiku.model], _figures_in_all(tab, happened.bill)
     return Receipt(
         group=tab.group,
         started_at=cost.rented_at,
-        ended_at=happened.ended_at,
+        ended_at=happened.bill.ended_at,
         graphics_card=cost.card.removeprefix("NVIDIA "),
         hourly_price=dollars(whole_cents(cents_of(cost.dollars_per_hour))),
         start_up_minutes=figures.start_up_minutes,
@@ -121,20 +125,20 @@ def _closed(tab: OpenTab, happened: ChargedInAll) -> Receipt:
     )
 
 
-def cents_so_far(tab: TabNow, cost: SessionCost, *, now: datetime) -> int:
+def due_so_far(tab: TabNow, bill: BillSoFar, *, now: datetime) -> Due:
+    cost = bill.cost
     match tab:
         case OpenTab(haiku=haiku):
-            return Figures.of(
-                cost, (now - cost.rented_at) // BILLED_UNIT + 1, _most(haiku, heard=cost.haiku)
-            ).total_cents
+            minutes = (now - cost.rented_at) // BILLED_UNIT + 1
+            return Due(Figures.of(cost, minutes, _most(haiku, heard=cost.haiku)).total_cents)
         case Receipt():
             raise ValueError(_IS_CLOSED)
 
 
-def cents_in_all(tab: TabNow, cost: SessionCost, *, ended_at: datetime) -> int:
+def due_in_all(tab: TabNow, bill: Bill) -> Due:
     match tab:
         case OpenTab():
-            return _figures_in_all(tab, cost, ended_at=ended_at).total_cents
+            return Due(_figures_in_all(tab, bill).total_cents)
         case Receipt():
             raise ValueError(_IS_CLOSED)
 
@@ -147,9 +151,9 @@ def receipt_of(tab: TabNow) -> Receipt | None:
             return tab
 
 
-def _figures_in_all(tab: OpenTab, cost: SessionCost, *, ended_at: datetime) -> Figures:
-    minutes = math.ceil((ended_at - cost.rented_at) / BILLED_UNIT)
-    return Figures.of(cost, minutes, _most(tab.haiku, heard=cost.haiku))
+def _figures_in_all(tab: OpenTab, bill: Bill) -> Figures:
+    minutes = math.ceil((bill.ended_at - bill.cost.rented_at) / BILLED_UNIT)
+    return Figures.of(bill.cost, minutes, _most(tab.haiku, heard=bill.cost.haiku))
 
 
 def _most(so_far: HaikuUse, *, heard: HaikuUse | None) -> HaikuUse:

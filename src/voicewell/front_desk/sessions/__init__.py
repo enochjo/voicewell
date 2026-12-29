@@ -6,7 +6,7 @@ from typing import Literal
 
 from voicewell.front_desk.credits import Receipt, Tabs
 from voicewell.front_desk.database import AccountId, Database, SessionNumber
-from voicewell.front_desk.groups import Group, Groups
+from voicewell.front_desk.groups import Group, Groups, MayJoin
 from voicewell.front_desk.sessions.kept import FIRST_START_SECONDS, KeptSessions, Session
 from voicewell.front_desk.sessions.life import (
     DID_NOT_START,
@@ -25,12 +25,14 @@ from voicewell.front_desk.sessions.life import (
     SaidItEnded,
     Stage,
     ToldToEnd,
+    ToRent,
     cost_known,
-    is_live,
     is_on_its_way,
+    may_join,
     orders,
     why_it_never_started,
 )
+from voicewell.front_desk.sessions.start_logs import StartLogs
 from voicewell.front_desk.sessions.working import Alarms, Rentals, StartSettings, Working
 from voicewell.shared.clock import Clock
 from voicewell.shared.desk_link import (
@@ -154,6 +156,7 @@ class Sessions:
         self._rentals = rentals
         self._clock = clock
         self._kept = KeptSessions(database, tabs, clock)
+        self._start_logs = StartLogs(database)
         self._alarms = Alarms()
         self._working = Working(self._kept, rentals, clock, alarms=self._alarms)
         self.calling_in = _CallingIn(self._kept, self._alarms, groups)
@@ -191,7 +194,7 @@ class Sessions:
         yours = _yours(session, hosting=session.host_key == key)
         stage = self._kept.stage_of(session.number)
         match stage:
-            case Renting() | Booting():
+            case ToRent() | Renting() | Booting():
                 return self._on_its_way(session, yours, "renting")
             case Loading() | NearlyReady():
                 return self._on_its_way(session, yours, "setting_up")
@@ -213,12 +216,9 @@ class Sessions:
         if session is not None:
             self._end(session.number)
 
-    def group_open_to(self, guest_key: GuestKey) -> Group | None:
+    def may_join(self, guest_key: GuestKey) -> MayJoin | None:
         session = self._kept.with_guest_key(guest_key)
-        return session.group if session is not None and self._is_live(session) else None
-
-    def _is_live(self, session: Session) -> bool:
-        return is_live(self._kept.stage_of(session.number))
+        return None if session is None else may_join(self._kept.stage_of(session.number), session.group.id)
 
     def receipt(self, host_key: HostKey) -> Receipt | None:
         session = self._kept.with_host_key(host_key)
@@ -237,14 +237,14 @@ class Sessions:
         return was_on
 
     def failed_start(self, number: SessionNumber | Literal["newest"]) -> FailedStart | None:
-        log = self._kept.start_log(number)
-        if log is None:
+        kept = self._start_logs.of(number)
+        session = None if kept is None else self._kept.with_number(kept.session)
+        if kept is None or session is None:
             return None
-        session = log.session
         cost = cost_known(self._kept.stage_of(session.number))
         assert cost is not None, "only a GPU rented logs"
         return FailedStart(
-            session.number, session.group.name, card=cost.card, started_at=session.started_at, logged=log.logged
+            session.number, session.group.name, card=cost.card, started_at=session.started_at, logged=kept.log
         )
 
     @property

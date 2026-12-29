@@ -144,20 +144,18 @@ class _Rental:
 
         rental: RentedGpu | NoGpu = NoGpu(None)
         try:
-            rental = await self._renting.gpus.rent(self._job(), why_not)
-            if isinstance(rental, NoGpu):
-                unsaid = "RunPod didn't say whether it rented a GPU. Try again in a while."
-                raise Stopped(unsaid if rental.why is None else rental.why)
-            minutes = (self._ends_at - rental.rented_at) // timedelta(minutes=1)
-            print(
-                f"Rented {self._name}, an {rental.card} at {dollars_of(rental.dollars_per_hour)} an hour, for {minutes} "
-                f"minutes at most: {_cost(rental, self._ends_at)}.",
-                flush=True,
-            )
-            return None if await self._worked() else rental.card
+            async with self._renting.gpus.rented_for(self._name, self._job(), why_not) as rental:
+                if isinstance(rental, NoGpu):
+                    unsaid = "RunPod didn't say whether it rented a GPU. Try again in a while."
+                    raise Stopped(unsaid if rental.why is None else rental.why)
+                minutes = (self._ends_at - rental.rented_at) // timedelta(minutes=1)
+                print(
+                    f"Rented {self._name}, an {rental.card} at {dollars_of(rental.dollars_per_hour)} an hour, for "
+                    f"{minutes} minutes at most: {_cost(rental, self._ends_at)}.",
+                    flush=True,
+                )
+                return None if await self._worked() else rental.card
         finally:
-            if isinstance(rental, RentedGpu) or rental.why is None:
-                await self._renting.gpus.end(self._name)
             if isinstance(rental, RentedGpu):
                 print(f"The GPU is deleted. It cost {_cost(rental, self._renting.clock.now())}.", flush=True)
 
@@ -174,7 +172,6 @@ class _Rental:
         }
         haiku = as_environment(HaikuSettings(HeldByRunPod.ANTHROPIC_KEY)) if self._errand.asks_haiku else {}
         return GpuJob(
-            self._name,
             code_address=shelf.link_to_read(self._code, lasts),
             code_headers={},
             start_script=_BENCHMARK_SCRIPT,

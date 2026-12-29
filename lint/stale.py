@@ -1,13 +1,21 @@
 import ast
 from collections.abc import Iterator, Sequence
+from collections.abc import Set as AbstractSet
 from dataclasses import dataclass, replace
 from functools import reduce
 
+from mypy.types import Instance
+
+from lint.asks import asked_by, that_ask
 from lint.breach import Breach
+from lint.ids import ids_in
+from lint.lasting import Lasting
 from lint.machines import machine_of, states_of
 from lint.moved_outside import Job
 from lint.rules import stands_in
+from lint.typed import values_in
 from lint.unions import Classes
+from lint.what_changes import READS_A_TABLE
 
 
 @dataclass(frozen=True)
@@ -21,18 +29,54 @@ class _Known:
 _AT_FIRST = _Known(has_waited=False, set_since=frozenset(), is_left=False, old=frozenset())
 
 
-def states_from_before_a_wait(classes: Classes) -> Iterator[Breach]:
+@dataclass(frozen=True, eq=False)
+class _Waiting(Job):
+    rows: AbstractSet[str]
+    leave: AbstractSet[str]
+
+
+def states_from_before_a_wait(classes: Classes, lasting: Lasting) -> Iterator[Breach]:
+    home, _, _ = READS_A_TABLE.rpartition(".")
+    asking = that_ask(classes, frozenset({READS_A_TABLE}))
+    reads = frozenset({READS_A_TABLE, *(each for each in asking if not each.startswith(home))})
     for file in classes.files:
         for function in () if stands_in(file.path) else file.nodes:
             if isinstance(function, ast.AsyncFunctionDef):
-                job = Job(file, function, classes)
-                known = _through(job, function.body, _AT_FIRST)
+                rows = _rows_in(Job(file, function, classes), reads)
+                known = _through(
+                    _Waiting(file, function, classes, rows, lasting.leave.keys() - lasting.for_good.keys()),
+                    function.body,
+                    _AT_FIRST,
+                )
                 for line, said in sorted(known.old):
-                    says = f"{said} was read before this waited, and may have changed since. Ask for it again after the wait"
+                    says = (
+                        f"{said} was read before this waited, and may have changed since. Read it after the wait, in the same "
+                        "step that acts on it, and act only as it then allows. If the wait itself changed something, tell a machine"
+                    )
                     yield Breach("machines", file.path, line, f"{file.module}.{function.name}", says)
 
 
-def _through(job: Job, steps: Sequence[ast.stmt], known: _Known) -> _Known:
+def _rows_in(job: Job, reads: AbstractSet[str]) -> AbstractSet[str]:
+    given = {
+        node.id: {name for value in job.set_to(node.id) for each in ast.walk(value) for name in _named_by(job, each)}
+        for node in ast.walk(job.function)
+        if isinstance(node, ast.Name) and isinstance(node.ctx, ast.Store) and not _is_an_id(job, node)
+    }
+    while more := {name for name, parts in given.items() if name not in reads and not parts.isdisjoint(reads)}:
+        reads |= more
+    return reads & given.keys()
+
+
+def _named_by(job: Job, node: ast.AST) -> set[str]:
+    return {node.id} if isinstance(node, ast.Name) else asked_by(job.file, node)
+
+
+def _is_an_id(job: Job, node: ast.Name) -> bool:
+    kinds = [] if (held := job.file.type_of(node)) is None else [*values_in(held)]
+    return bool(ids_in(held)) and all(isinstance(each, Instance) and each.type.is_newtype for each in kinds)
+
+
+def _through(job: _Waiting, steps: Sequence[ast.stmt], known: _Known) -> _Known:
     for step in steps:
         known = _step(job, step, known)
         if known.is_left:
@@ -40,7 +84,7 @@ def _through(job: Job, steps: Sequence[ast.stmt], known: _Known) -> _Known:
     return known
 
 
-def _step(job: Job, step: ast.stmt, known: _Known) -> _Known:
+def _step(job: _Waiting, step: ast.stmt, known: _Known) -> _Known:
     match step:
         case ast.If(test=test, body=body, orelse=orelse):
             known = _read(job, test, known)
@@ -49,6 +93,7 @@ def _step(job: Job, step: ast.stmt, known: _Known) -> _Known:
             waits = isinstance(step, ast.AsyncFor) or any(isinstance(node, ast.Await) for node in ast.walk(step))
             known = _read(job, begins, known)
             again = replace(known, has_waited=True, set_since=frozenset()) if waits else known
+            again = _read(job, begins, again) if isinstance(step, ast.While) else again
             return _either(known, [_through(job, body, again), again])
         case ast.Match(subject=subject, cases=cases):
             known = _read(job, subject, known)
@@ -60,7 +105,8 @@ def _step(job: Job, step: ast.stmt, known: _Known) -> _Known:
         case ast.With(items=items, body=body) | ast.AsyncWith(items=items, body=body):
             for item in items:
                 known = _read(job, item, known)
-            return _through(job, body, known)
+            waits = isinstance(step, ast.AsyncWith)
+            return _through(job, body, replace(known, has_waited=True, set_since=frozenset()) if waits else known)
         case ast.FunctionDef() | ast.AsyncFunctionDef() | ast.ClassDef():
             return known
         case _:
@@ -82,7 +128,7 @@ def _either(known: _Known, ways: Sequence[_Known]) -> _Known:
     return replace(joined, old=old)
 
 
-def _read(job: Job, node: ast.AST | None, known: _Known) -> _Known:
+def _read(job: _Waiting, node: ast.AST | None, known: _Known) -> _Known:
     match node:
         case None:
             return known
@@ -93,8 +139,8 @@ def _read(job: Job, node: ast.AST | None, known: _Known) -> _Known:
             return replace(_read(job, value, known), has_waited=True, set_since=frozenset())
         case ast.Name(id=name, ctx=ast.Store()):
             return replace(known, set_since=known.set_since | {name})
-        case ast.Lambda():
-            return known
+        case ast.Lambda(body=body):
+            return _read(job, body, known)
         case _:
             for inner in _as_worked_out(node):
                 known = _read(job, inner, known)
@@ -105,12 +151,11 @@ def _read(job: Job, node: ast.AST | None, known: _Known) -> _Known:
     return known
 
 
-def _holds_one(job: Job, node: ast.expr) -> bool:
+def _holds_one(job: _Waiting, node: ast.expr) -> bool:
     held = job.file.type_of(node)
-    is_a_place = isinstance(node, ast.Attribute)
-    return machine_of(job.classes, held) is not None or (
-        held is not None and not is_a_place and bool(job.classes.held_in(held) & states_of(job.classes))
-    )
+    if isinstance(node, ast.Attribute) or held is None:
+        return machine_of(job.classes, held) is not None
+    return ast.unparse(node) in job.rows or bool(job.classes.held_in(held) & (states_of(job.classes) | job.leave))
 
 
 def _as_worked_out(node: ast.AST) -> list[ast.AST]:

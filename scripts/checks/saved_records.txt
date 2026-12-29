@@ -127,6 +127,7 @@ setting_up.not_listed_since: None
 setting_up.not_listed_since: datetime
 setting_up.not_listed_since: may be missing
 setting_up.seen_at: datetime
+to_rent
 told_to_end
 told_to_end.asked_at: datetime
 told_to_end.cost: session_cost

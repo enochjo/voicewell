@@ -6,8 +6,8 @@ from mypy.types import CallableType, Instance, NoneType, Type
 
 from lint.asks import asked_by, that_ask
 from lint.breach import Breach
-from lint.carried_on import Changing, carried_round, held_by_an_inner_one, name_of
-from lint.changeable import SEVERAL, changed_at, may_change
+from lint.carried_on import Changing, begun_again_changed, carried_round, held_by_an_inner_one, name_of, tried_in_a_loop
+from lint.changeable import CHANGES, SEVERAL, changed_at, may_change
 from lint.facts_that_change import FACTS
 from lint.files import is_deployed
 from lint.machines import kept_in, states_of
@@ -19,12 +19,16 @@ from lint.typed import (
     called,
     everything_in,
     functions_of,
+    holds_changeable,
     is_any,
 )
 from lint.unions import Classes, fields_of, is_a_record
 
 _ASKED_OF_A_HANDLE = frozenset({"cancelled", "done", "empty", "full", "is_set", "locked", "qsize"})
-_READS_A_TABLE = "voicewell.front_desk.database.Database.read"
+_STILL_THE_SAME = frozenset(
+    {"all", "any", "bool", "dict", "enumerate", "frozenset", "iter", "len", "list", "next", "set", "sorted", "tuple"}
+)
+READS_A_TABLE = "voicewell.front_desk.database.Database.read"
 _MAKE_IT_A_STATE = (
     "What says how something stands is a state: give it a machine, as session/turn_life.py is, and tell that what "
     "happened. If it is only worked out from something else, work it out where it is asked for. The few facts that may "
@@ -59,19 +63,37 @@ def _handle_asked(file: TypedFile, node: ast.AST) -> Iterator[Breach]:
         ):
             says = f"{ast.unparse(node)} asks a handle how something stands. {_MAKE_IT_A_STATE}"
             yield Breach("changes", file.path, node.lineno, f"{file.module}: {ast.unparse(node)}", says)
-        case (
-            ast.Compare(ops=[ast.In() | ast.NotIn()], comparators=[ast.Attribute() as held])
-            | ast.Compare(left=ast.Call(func=ast.Attribute(value=ast.Attribute() as held, attr="get")))
-            | ast.Call(func=ast.Name(id="bool" | "len"), args=[ast.Attribute() as held])
-        ) if _holds_handles(file, held) and not isinstance(file.holders.get(node), ast.If):
-            says = f"{ast.unparse(node)} takes having a handle for how something stands. {_MAKE_IT_A_STATE}"
+        case ast.Attribute(ctx=ast.Load()) if (
+            _holds_handles(file, node) and (taken := _taken_for_a_yes(file, node)) is not None
+        ):
+            says = f"{ast.unparse(taken)} takes having a handle for how something stands. {_MAKE_IT_A_STATE}"
             yield Breach("changes", file.path, node.lineno, f"{file.module}: {ast.unparse(node)}", says)
         case _:
             pass
 
 
+def _taken_for_a_yes(file: TypedFile, held: ast.Attribute) -> ast.AST | None:
+    inner: ast.AST = held
+    for outer in file.around(held):
+        match outer:
+            case ast.If(test=test, body=body) | ast.While(test=test, body=body) if test is inner:
+                return None if ast.unparse(held) in "".join(map(ast.unparse, body)) else test
+            case ast.Attribute(attr=does) if does in CHANGES:
+                return None
+            case ast.Call(func=asked) if inner is not asked and ast.unparse(asked) not in _STILL_THE_SAME:
+                return None
+            case ast.Subscript() | ast.For() | ast.AsyncFor() | ast.Expr() | ast.Delete() | ast.AugAssign():
+                return None
+            case ast.stmt():
+                return outer
+            case _:
+                inner = outer
+    return None
+
+
 def _holds_handles(file: TypedFile, held: ast.expr) -> bool:
-    kinds = [] if (kept := file.type_of(held)) is None else list(kept_in(kept))
+    kept = file.type_of(held)
+    kinds = [] if kept is None or not holds_changeable(kept) else list(everything_in(kept, into_functions=False))
     return any(
         isinstance(kind, CallableType)
         or (isinstance(kind, Instance) and kind.type.module_name.startswith(("asyncio", "_asyncio")))
@@ -85,6 +107,8 @@ def _all_that_changes(classes: Classes, file: TypedFile) -> Iterator[Changing]:
     yield from _Fields(classes, file).found()
     yield from _at_the_top(file)
     yield from _kept_by_its_answers(file)
+    yield from begun_again_changed(file)
+    yield from tried_in_a_loop(file)
     for function in functions_of(file):
         yield from held_by_an_inner_one(file, function)
         yield from carried_round(file, function)
@@ -216,7 +240,7 @@ def _is_deployed(file: TypedFile) -> bool:
 
 
 def kept_as_first_read(classes: Classes) -> Iterator[Breach]:
-    reads = that_ask(classes, frozenset({_READS_A_TABLE}))
+    reads = that_ask(classes, frozenset({READS_A_TABLE}))
     for file in filter(_is_deployed, classes.files):
         for kept, value in _kept_when_made(file):
             for asked in (each for each in ast.walk(value) if isinstance(each, ast.expr)):

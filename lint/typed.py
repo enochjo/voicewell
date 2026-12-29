@@ -3,6 +3,7 @@ import functools
 import os
 import re
 from collections.abc import Iterator, Mapping, Sequence
+from collections.abc import Set as AbstractSet
 from dataclasses import dataclass
 from functools import cached_property
 from pathlib import PurePath
@@ -278,6 +279,10 @@ def called(held: Type) -> str:
     if isinstance(found, TypedDictType):
         return found.fallback.type.name
     return _IN_ITS_MODULE.sub("", str(found))
+
+
+def names_in(value: ast.AST) -> AbstractSet[str]:
+    return {each.id for each in ast.walk(value) if isinstance(each, ast.Name)}
 
 
 def values_given(call: ast.Call) -> Sequence[ast.expr]:

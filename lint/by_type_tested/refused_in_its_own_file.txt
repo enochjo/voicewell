@@ -55,7 +55,7 @@ def _other(database: Database) -> None:
 def _after_gone(door: Gone) -> Open | Gone:
     return door if door.seen > len('gone') else begun()
 
-=== tables: a value worked out in SQL: src/voicewell/shop/kept.py
+=== tables and saved: a value worked out in SQL: src/voicewell/shop/kept.py
 def _other(database: Database) -> None:
     database.read(object, "INSERT INTO rung (id, times) VALUES (?, abs(?))", 1, 2)
 
@@ -63,7 +63,7 @@ def _other(database: Database) -> None:
 def _other(database: Database) -> None:
     database.read(object, "SELECT upper(door) AS door FROM doors")
 
-=== tables: a value worked out where many are added: src/voicewell/shop/kept.py
+=== tables and saved: a value worked out where many are added: src/voicewell/shop/kept.py
 def _other(database: Database) -> None:
     database.read(object, "INSERT INTO rung (id, times) VALUES (1, 2), (?, ? + 1)", 1, 2)
 
@@ -139,3 +139,113 @@ def _pauses(database: Database) -> None:
 def _pauses(database: Database) -> None:
     with database.changing() as tables:
         tables.execute("ALTER TABLE rung ADD COLUMN paused INTEGER")
+
+=== lasting: leave made up: src/voicewell/shop/visitors.py
+from voicewell.shop.life import MayRing
+def _leave(number: int) -> int:
+    return MayRing(number).door
+
+=== lasting: leave copied: src/voicewell/shop/visitors.py
+from dataclasses import replace
+from voicewell.shop.life import MayRing
+def _for_another(may: MayRing, number: int) -> int:
+    return replace(may, door=number).door
+
+=== lasting: an effect asked from a new place: src/voicewell/shop/visitors.py
+def _wakes(bell: Rings, number: int) -> None:
+    bell.ring(loud=number > 1)
+
+=== lasting: a port that nothing is said of: src/voicewell/shop/__init__.py
+class Lamps(Protocol):
+    def light(self) -> None: ...
+
+=== machines: leave used after a wait: src/voicewell/shop/visitors.py
+async def _rings_late(doors: KeptDoors, number: int, event: asyncio.Event) -> int:
+    may = may_ring(doors.numbered(number), number)
+    await event.wait()
+    return 0 if may is None else 1
+
+=== machines: a sum read before a wait: src/voicewell/shop/visitors.py
+async def _counts(visitors: Visitors, event: asyncio.Event) -> int:
+    how_many = len(visitors.every())
+    await event.wait()
+    return how_many + 1
+
+=== machines: rows read before a loop that never ends: src/voicewell/shop/visitors.py
+async def _greets(visitors: Visitors, event: asyncio.Event) -> None:
+    known = {each.name for each in visitors.every()}
+    while True:
+        await event.wait()
+        log_of(lambda name: name in known)
+def log_of(asks: Callable[[str], bool]) -> bool:
+    return asks("Ann")
+
+=== changes: whether a handle is held: src/voicewell/shop/visitors.py
+class Woken:
+    def __init__(self, bells: Sequence[asyncio.Event]) -> None:
+        self._bells = {number: bell for number, bell in enumerate(bells)}
+    @property
+    def numbers(self) -> tuple[int, ...]:
+        return tuple(self._bells)
+
+=== states: how far something has got by the clock: src/voicewell/shop/visitors.py
+def _is_late(clock: Clock, came_at: datetime) -> bool:
+    waited = (clock.now() - came_at).total_seconds()
+    return waited > 60
+
+=== states: a sum read from its text: src/voicewell/shop/visitors.py
+def _owes(money: Money) -> bool:
+    return money.startswith("-")
+
+=== saved: a row taken away for another reason: src/voicewell/shop/visitors.py
+def _forgets(database: Database, name: str) -> None:
+    with database.changing() as tables:
+        tables.execute("DELETE FROM visitors WHERE name = ?", (name,))
+
+=== saved: rows that nothing takes away: src/voicewell/shop/visitors.py
+def _empties(database: Database, room: RoomId) -> None:
+    with database.changing() as tables:
+        tables.execute("DELETE FROM rooms WHERE room = ?", (room,))
+
+=== saved and tables: a whole table taken away: src/voicewell/shop/visitors.py
+def _forgets_all(database: Database) -> None:
+    with database.changing() as tables:
+        tables.execute("DROP TABLE rooms")
+
+=== saved: a row added from a new place: src/voicewell/shop/visitors.py
+def _lets_in(database: Database, room: RoomId, guest: VisitorId) -> None:
+    with database.changing() as tables:
+        tables.execute("INSERT INTO rooms VALUES (?, ?)", (guest, room))
+
+=== saved: a word that stands for a state: src/voicewell/shop/visitors.py
+def _hides(database: Database, number: VisitorId) -> None:
+    with database.changing() as tables:
+        tables.execute("UPDATE visitors SET name = ? WHERE id = ?", ("hidden", number))
+
+=== saved: another thing put in a column: src/voicewell/shop/visitors.py
+def _renames(database: Database, number: VisitorId, person: Person) -> None:
+    with database.changing() as tables:
+        tables.execute("UPDATE visitors SET name = ? WHERE id = ?", (person.note, number))
+
+=== saved: a word looked for in a column: src/voicewell/shop/visitors.py
+def _shown(database: Database) -> Sequence[Visitor]:
+    return database.read(Visitor, "SELECT id, name FROM visitors WHERE name != ''")
+
+=== saved: what a person reads read by code: src/voicewell/shop/visitors.py
+@dataclass(frozen=True)
+class Noted:
+    note: str
+def _notes(database: Database, number: VisitorId) -> Sequence[Noted]:
+    return database.read(Noted, "SELECT note FROM visitors WHERE id = ?", number)
+
+=== saved: a state asked in SQL as another function may: src/voicewell/shop/kept.py
+def _seen(database: Database) -> Sequence[Seen]:
+    return database.read(Seen, "SELECT door ->> '$.seen' AS seen FROM doors WHERE seen > ?", 1)
+
+=== tables: something kept in SQLite's own settings: src/voicewell/front_desk/database.py
+def _is_new(connection: sqlite3.Connection) -> None:
+    connection.execute("PRAGMA user_version = 1")
+
+=== ids: two ids swapped in a read: src/voicewell/shop/visitors.py
+def _is_a_guest(database: Database, room: RoomId, guest: VisitorId) -> bool:
+    return bool(database.read(Guest, "SELECT host FROM rooms WHERE host = ? AND room = ?", room, guest))
