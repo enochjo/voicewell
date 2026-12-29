@@ -26,7 +26,7 @@ def _rules(said: Sequence[str]) -> list[str]:
 
 
 def _test(body: str) -> str:
-    return f"def test_it_pays_the_bill(found):\n    {body}\n"
+    return f"def test_it_pays_each_bill_once(found):\n    {body}\n"
 
 
 @pytest.mark.parametrize(
@@ -43,14 +43,14 @@ def _test(body: str) -> str:
         _test("assert 'Credits have run out' in found"),
         _test("assert found == cents * 2"),
         _test("time.sleep(1)\n    assert found"),
-        "import asyncio as a\nasync def test_it_pays_the_bill():\n    await a.sleep(1)\n    assert True",
-        "from time import sleep\ndef test_it_pays_the_bill():\n    assert True",
-        "clock = SystemClock()\nasync def test_it_pays_the_bill():\n    await clock.sleep(1)\n    assert True",
+        "import asyncio as a\nasync def test_it_pays_each_bill_once():\n    await a.sleep(1)\n    assert True",
+        "from time import sleep\ndef test_it_pays_each_bill_once():\n    assert True",
+        "clock = SystemClock()\nasync def test_it_pays_each_bill_once():\n    await clock.sleep(1)\n    assert True",
         "def test_it_works():\n    assert True",
         "def test_that_it_all_works_ok(found):\n    assert found",
         _test('assert "Credits have run" in found'),
-        "async def test_it_pays_the_bill(found):\n    await asyncio.wait([found], timeout=2)\n    assert found",
-        "async def test_it_pays_the_bill(found):\n    try:\n        await found\n    except TimeoutError:\n        pass\n    assert found",
+        "async def test_it_pays_each_bill_once(found):\n    await asyncio.wait([found], timeout=2)\n    assert found",
+        "async def test_it_pays_each_bill_once(found):\n    try:\n        await found\n    except TimeoutError:\n        pass\n    assert found",
     ],
 )
 def test_a_hollow_python_test_is_refused(body: str) -> None:
@@ -66,8 +66,8 @@ def test_a_hollow_python_test_is_refused(body: str) -> None:
         _test("names = ('ann', 'bo')\n    for name in [each.title() for each in names]:\n        assert name"),
         _test("with pytest.raises(ValueError):\n        found()"),
         _test("assert 'run out' in found"),
-        "async def test_it_pays_the_bill(found):\n    await asyncio.wait_for(found, 10)\n    assert found",
-        "async def test_it_pays_the_bill(clock):\n    await clock.sleep(1)\n    assert True",
+        "async def test_it_pays_each_bill_once(found):\n    await asyncio.wait_for(found, 10)\n    assert found",
+        "async def test_it_pays_each_bill_once(clock):\n    await clock.sleep(1)\n    assert True",
     ],
 )
 def test_a_python_test_that_surely_checks_is_let_be(body: str) -> None:
