@@ -13,24 +13,24 @@ export function ReceiptPaper({ receipt: shown }: { readonly receipt: ReceiptShow
     <section className="receipt" aria-label="Receipt">
       <p className="receipt-name">VOICEWELL</p>
       <p className="receipt-middle made-name">{shown.group}</p>
-      <Rule double={true} />
+      <DoubleRule />
       <p className="receipt-middle">{shown.when}</p>
-      <Rule double={false} />
+      <Rule />
       <Line kind="head" of="Graphics card" is={shown.graphics_card} />
       <Line kind="figure" of="Hourly rate" is={shown.hourly_price} />
       <Line kind="figure" of={shown.startUp} is={shown.start_up_cost} />
       <Line kind="figure" of={shown.session} is={shown.session_cost} />
-      <Rule double={false} />
+      <Rule />
       <Line kind="head" of="Translation" is={shown.translator} />
       <Line kind="figure" of={`${shown.tokensIn} tokens in`} is={`${shown.input_price}/million`} />
       <Line kind="figure" of={`${shown.tokensOut} tokens out`} is={`${shown.output_price}/million`} />
       <Line kind="figure" of="Cost" is={shown.translation_cost} />
-      <Rule double={false} />
+      <Rule />
       <Line kind="total" of="Total" is={shown.total} />
-      <Rule double={true} />
+      <DoubleRule />
       <Line kind="figure" of="Credits before" is={shown.credits_before} />
       <Line kind="figure" of="Credits left" is={shown.credits_after} />
-      <Rule double={false} />
+      <Rule />
       <p className="receipt-middle">Thank you for using Voicewell!</p>
     </section>
   );
@@ -69,6 +69,6 @@ function Line({
   );
 }
 
-function Rule({ double }: { readonly double: boolean }) {
-  return <div className={double ? "receipt-rule double" : "receipt-rule"} aria-hidden={true} />;
-}
+const Rule = () => <div className="receipt-rule" aria-hidden={true} />;
+
+const DoubleRule = () => <div className="receipt-rule double" aria-hidden={true} />;

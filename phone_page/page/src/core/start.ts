@@ -21,7 +21,8 @@ import {
   type StartOpen,
   signedOutOn,
 } from "./place";
-import { accountIn, type GoogleButtonShown, googleButtonOf, type SignInState } from "./sign_in";
+import { isAsking, rowSays } from "./row_ask";
+import { accountIn, type GoogleButtonShown, googleButtonOf, type SignInAt, type SignInState } from "./sign_in";
 import {
   type Effect,
   type Handlers,
@@ -197,14 +198,15 @@ function inTheWay(place: PlaceOf<"start">, signIn: SignInState): string | null {
     case "signed_out":
       return null;
     case "signed_in":
-      if (signIn.groupNote !== null) {
-        return signIn.groupNote;
-      }
-      if (signIn.group === null) {
-        return "Create a Group first.";
-      }
-      return place.speaks === null ? CHOOSE_FIRST : null;
+      return rowSays(signIn.newGroup, null) ?? notReady(place, signIn);
   }
+}
+
+function notReady({ speaks }: PlaceOf<"start">, { group }: SignInAt<"signed_in">): string | null {
+  if (group === null) {
+    return "Create a Group first.";
+  }
+  return speaks === null ? CHOOSE_FIRST : null;
 }
 
 export function groupsShown(page: PageHeld): {
@@ -219,5 +221,5 @@ export function groupsShown(page: PageHeld): {
   }
   const chosen = account.group?.id ?? null;
   const groups = account.groups.map((group) => ({ ...group, chosen: group.id === chosen }));
-  return { groups, chosen, making: account.makingGroup, membersReady: groups.some((group) => group.chosen) };
+  return { groups, chosen, making: isAsking(account.newGroup), membersReady: groups.some((group) => group.chosen) };
 }

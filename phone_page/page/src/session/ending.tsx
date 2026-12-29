@@ -34,7 +34,7 @@ export function Ending(given: EndingGiven) {
     return <HostsEnding {...given} />;
   }
   return (
-    <VoicewellsBubble rises={comes}>
+    <VoicewellsBubble comes={comes ? "rising" : "standing"}>
       <div className="voicewell-says ended-guest" role="status">
         <p>{line}</p>
         <MainButton onClick={() => happened({ kind: "start_another_tapped" })}>Go to Start</MainButton>
@@ -65,8 +65,8 @@ function HostsEnding({ session, comes, toTheEnd }: EndingGiven) {
   return (
     <Message
       circle={<div ref={circle}>{VOICEWELLS_CIRCLE}</div>}
-      rises={comes}
-      continues={false}
+      comes={comes ? "rising" : "standing"}
+      run="opens"
       whose="voicewell"
       bubble={bubble}
     >

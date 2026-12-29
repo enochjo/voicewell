@@ -72,7 +72,7 @@ export function rowRead(was: RowAsk): RowAsk {
 
 export const isAsking = ({ kind }: RowAsk): boolean => kind === "asking";
 
-export function rowSays({ kind }: RowAsk, whileAsking: string): string | null {
+export function rowSays({ kind }: RowAsk, whileAsking: string | null): string | null {
   switch (kind) {
     case "idle":
       return null;

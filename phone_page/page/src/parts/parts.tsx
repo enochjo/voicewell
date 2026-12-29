@@ -77,18 +77,18 @@ export function Choices({ children }: { readonly children: ReactNode }) {
 export function Choice({
   children,
   is,
-  madeName,
+  holds,
   onClick,
 }: {
   readonly children: string;
   readonly is: "chosen" | "another";
-  readonly madeName: boolean;
+  readonly holds: "made_name" | "own_words";
   readonly onClick: () => void;
 }) {
   return (
     <button
       type="button"
-      className={madeName ? `choice made-name ${is}` : `choice ${is}`}
+      className={holds === "made_name" ? `choice made-name ${is}` : `choice ${is}`}
       aria-pressed={is === "chosen"}
       onClick={onClick}
     >
@@ -104,7 +104,7 @@ export function LanguageChoices({ page }: { readonly page: PageHeld }) {
       {languagesShown(page).map(({ code, name, chosen }) => (
         <Choice
           key={code}
-          madeName={false}
+          holds="own_words"
           is={chosen ? "chosen" : "another"}
           onClick={() => happened({ kind: "speaks_chosen", language: code })}
         >

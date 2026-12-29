@@ -36,7 +36,7 @@ export function Conversation({
     <ol className="feed" ref={feed} {...markedAs("conversation")}>
       {listening === null ? null : (
         <li>
-          <VoicewellsBubble rises={true}>{listening}</VoicewellsBubble>
+          <VoicewellsBubble comes="rising">{listening}</VoicewellsBubble>
         </li>
       )}
       {said.map((item) =>
@@ -95,8 +95,8 @@ function Said({
             {opensRun ? <VoicesCircle bubble={bubble} circleTapped={circleTapped} /> : null}
           </div>
         }
-        rises={justSaid}
-        continues={!opensRun}
+        comes={comesAs({ justSaid })}
+        run={opensRun ? "opens" : "continues"}
         whose={whose}
         bubble={drawn}
       >
@@ -116,6 +116,8 @@ function Said({
     </li>
   );
 }
+
+const comesAs = ({ justSaid }: { readonly justSaid: boolean }) => (justSaid ? "rising" : "standing");
 
 const COMES_ONCE_OPEN = timedAfter({ waits: "--motion-original-waits", lasts: "--motion-take-over" }, "--ease-gently");
 

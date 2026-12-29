@@ -13,7 +13,7 @@ export function Members() {
   if (shown === null) {
     return null;
   }
-  const row = (member: MemberShown): RowShown<number> => ({
+  const row = (member: MemberShown): RowShown<MemberShown["account"]> => ({
     name: member.account,
     icon: member.you ? <SignOutIcon /> : <PersonIcon />,
     label: member.you ? "Leave Group" : member.name,

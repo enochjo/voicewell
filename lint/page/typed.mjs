@@ -109,6 +109,17 @@ export class Page {
     return type.isTypeReference() ? this.#checker.getTypeArguments(type) : [];
   }
 
+  get whole() {
+    return this.#file.path;
+  }
+
+  isNamed(type) {
+    return (
+      type.isIntersectionType() &&
+      this.#checker.getPropertiesOfType(type).some(({ name }) => name.startsWith("__@NAMED"))
+    );
+  }
+
   isAny(type) {
     return (type.flags & TypeFlags.Any) !== 0;
   }

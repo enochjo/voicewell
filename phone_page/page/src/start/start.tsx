@@ -30,7 +30,7 @@ export function Start() {
             <SentenceLine>anyone, reading in </SentenceLine>
           ) : (
             <SentenceLine>
-              <Pick madeName={true} open={group.open} onClick={groupTapped}>
+              <Pick holds="made_name" open={group.open} onClick={groupTapped}>
                 {group.name}
               </Pick>
               <span className="sentence-words">, reading in </span>
@@ -38,7 +38,7 @@ export function Start() {
           )}
           <SentenceLine>
             <Pick
-              madeName={false}
+              holds="own_words"
               open={isOpen("languages")}
               onClick={() => happened({ kind: "panel_tapped", opens: "languages" })}
             >
@@ -87,7 +87,7 @@ function Groups() {
           {groups.map(({ chosen, ...group }) => (
             <Choice
               key={group.id}
-              madeName={true}
+              holds="made_name"
               is={chosen ? "chosen" : "another"}
               onClick={() => happened({ kind: "group_chosen", group })}
             >

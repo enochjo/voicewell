@@ -1,5 +1,5 @@
 import type { AccountShown, Group, SignedOut, SignInMark, VoiceInGroup, Whose } from "../wire/front_desk_asks";
-import { type AnswerTo, type AskEffect, type Asked, type AskName, asking, UNREACHED } from "./front_desk";
+import { type AnswerTo, type AskEffect, type Asked, type AskName, asking } from "./front_desk";
 import type { AccountHappening } from "./happening";
 import { type PageHeld, pageIn } from "./held";
 import { keeping } from "./kept";
@@ -64,13 +64,13 @@ export const accountHandlers: SignInHandlers<AccountHappening> = {
   })),
   group_chosen: signedIn((account, { group }) => ({ to: { ...account, group }, effects: [] })),
   group_named: signedIn((account, { name }) => {
-    if (name.trim() === "" || account.makingGroup) {
-      return { to: account, effects: [] };
-    }
-    return {
-      to: { ...account, makingGroup: true, groupNote: null },
-      effects: [asking({ kind: "make_group", sign_in: account.sign_in, name })],
-    };
+    const newGroup = rowAsked(account.newGroup);
+    return name.trim() === "" || newGroup === null
+      ? { to: account, effects: [] }
+      : {
+          to: { ...account, newGroup },
+          effects: [asking({ kind: "make_group", sign_in: account.sign_in, name })],
+        };
   }),
 };
 
@@ -109,9 +109,9 @@ export const accountAnswers: SignInAnswers<
   ),
   make_group: signedIn((account, answer) =>
     answer === null
-      ? { to: { ...account, makingGroup: false, groupNote: UNREACHED }, effects: [] }
+      ? { to: { ...account, newGroup: rowUnreached(account.newGroup) }, effects: [] }
       : {
-          to: { ...account, group: answer.group, makingGroup: false },
+          to: { ...account, group: answer.group, newGroup: rowSettled(account.newGroup) },
           effects: [askingAccount(account.sign_in)],
         },
   ),
@@ -170,7 +170,6 @@ export function accountTold(signIn: LeadsSignInTo<"signed_in">, answer: AccountS
       group: told.groups.find(({ id }) => id === signIn.group?.id) ?? told.groups[0] ?? null,
       chosenVoice: stillChosen(before?.chosenVoice ?? null, told.voices),
       buyNote: null,
-      groupNote: null,
     }),
     effects: [keeping({ signIn: told.sign_in })],
   };
@@ -178,14 +177,14 @@ export function accountTold(signIn: LeadsSignInTo<"signed_in">, answer: AccountS
 
 export const askedAgain: SignInHandler<readonly []> = mayComeLateWhile({
   signed_in: (account) => {
-    const { refund, deletion, chosenVoice } = account;
+    const { refund, deletion, chosenVoice, newGroup } = account;
     return {
       to: {
         ...account,
         refund: rowRead(refund),
         deletion: rowRead(deletion),
         chosenVoice: chosenVoice === null ? null : { ...chosenVoice, ask: rowRead(chosenVoice.ask) },
-        groupNote: null,
+        newGroup: rowRead(newGroup),
       },
       effects: [askingAccount(account.sign_in)],
     };

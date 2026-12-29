@@ -1,6 +1,6 @@
 import type { AccountShown, Group, SignInMark, VoiceInGroup } from "../wire/front_desk_asks";
 import { type Beginning, begun, type Into, machine, type StateOf } from "./machine";
-import { nothingAsked, type RowAsk } from "./row_ask";
+import { nothingAsked, type RowAsk, rowRead } from "./row_ask";
 
 type SigningIn =
   | {
@@ -54,13 +54,13 @@ export function signingInWith(from: SignInAt<"signed_out">, idToken: string): Si
   return goes(from, { kind: "signing_in", idToken, group: from.group, silent: false });
 }
 
-type AccountTold = Omit<Account, "refund" | "deletion" | "makingGroup">;
+type AccountTold = Omit<Account, "refund" | "deletion" | "newGroup">;
 
 export function signedInTo(from: LeadsSignInTo<"signed_in">, told: AccountTold): SignInAt<"signed_in"> {
   switch (from.kind) {
     case "signed_in": {
-      const { refund, deletion, makingGroup } = from;
-      return goes(from, { ...told, kind: "signed_in", refund, deletion, makingGroup });
+      const { refund, deletion, newGroup } = from;
+      return goes(from, { ...told, kind: "signed_in", refund, deletion, newGroup: rowRead(newGroup) });
     }
     case "checking":
     case "signing_in": {
@@ -69,7 +69,7 @@ export function signedInTo(from: LeadsSignInTo<"signed_in">, told: AccountTold):
         kind: "signed_in",
         refund: begun(nothingAsked),
         deletion: begun(nothingAsked),
-        makingGroup: false,
+        newGroup: begun(nothingAsked),
       });
     }
   }
@@ -96,8 +96,7 @@ export interface Account extends Omit<AccountShown, "kind"> {
   readonly buyNote: string | null;
   readonly refund: RowAsk;
   readonly deletion: RowAsk;
-  readonly makingGroup: boolean;
-  readonly groupNote: string | null;
+  readonly newGroup: RowAsk;
 }
 
 export interface ChosenVoice {

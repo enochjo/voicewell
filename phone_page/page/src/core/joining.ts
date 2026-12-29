@@ -8,6 +8,7 @@ import {
   asking,
   askingLater,
   hostKeyIn,
+  hostsKey,
   SILENT_AFTER_SECONDS,
   STILL_UNREACHED,
   UNREACHED,
@@ -162,7 +163,7 @@ function cancelled(place: PlaceOf<"starting_up" | "joining">): StepTo<PlaceOf<"s
   if (!cancellable(place)) {
     throw new Error("The person tapped Cancel on a start they don't host");
   }
-  return cancelling(place, hostKeyIn(place.key));
+  return cancelling(place, hostsKey(place.key));
 }
 
 const waitingFor = (key: PageKey, after: number): readonly Effect[] => [

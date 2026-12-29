@@ -8,23 +8,20 @@ import {
   isDefaultClause,
   isElementAccessExpression,
   isIdentifier,
-  isImportSpecifier,
   isInterfaceDeclaration,
   isNewExpression,
-  isPrefixUnaryExpression,
   isPropertyAccessExpression,
   isRegularExpressionLiteral,
-  isSpreadElement,
   isSwitchStatement,
   isTemplateExpression,
   isTypeAliasDeclaration,
   isTypeLiteralNode,
   isTypeOfExpression,
   isTypeReferenceNode,
-  isVariableDeclaration,
 } from "typescript/unstable/ast/is";
 import { TypeFlags } from "typescript/unstable/sync";
-import { around, bare, isEqualTo, isFunction, isInAType, isMember, isWords, memberOf, ofItsOwn } from "./reading.mjs";
+import { isYesOrNo } from "./flags.mjs";
+import { around, bare, isEqualTo, isFunction, isMember, isWords, memberOf, ofItsOwn } from "./reading.mjs";
 import { jobsOf } from "./token_jobs.mjs";
 
 const LOOKS_FOR = new Set(["endsWith", "includes", "indexOf", "match", "search", "startsWith", "test"]);
@@ -32,38 +29,10 @@ const READS_LETTERS = new Set([
   ...["at", "charAt", "endsWith", "includes", "indexOf", "match", "search", "slice", "split", "startsWith"],
 ]);
 const HANDS_ON = new Set(["apply", "bind", "call"]);
-const READERS = new Set(["fieldsOf", "isOne", "oneOf", "read"]);
 const HOLDS_A_GAP = /\p{L} | \p{L}/u;
-const TAKES_A_KEY = {
-  "core/ending.ts": "it ends only a session this phone hosts, whose key is the Host's",
-  "core/front_desk.ts": "it is where a key is made the Host's",
-  "core/joining.ts": "it starts or cancels only a session this phone hosts, whose key is the Host's",
-};
-const READS_FROM_OUTSIDE = {
-  "core/kept.ts": "what the phone keeps is text from an older page",
-  "core/front_desk.ts": "the Front desk's answers, and a key the phone was given",
-  "core/whole_page.ts": "what a session says",
-};
 
 const isTemplatePart = ({ kind }) =>
   kind === SyntaxKind.TemplateHead || kind === SyntaxKind.TemplateMiddle || kind === SyntaxKind.TemplateTail;
-
-const isYesOrNo = (node) => {
-  const value = bare(node);
-  return (
-    value.kind === SyntaxKind.TrueKeyword ||
-    value.kind === SyntaxKind.FalseKeyword ||
-    (isPrefixUnaryExpression(value) &&
-      value.operator === SyntaxKind.ExclamationToken &&
-      (isYesOrNo(value.operand) || bare(value.operand).kind === SyntaxKind.NumericLiteral))
-  );
-};
-
-const handsYesOrNo = (node) =>
-  isYesOrNo(node) ||
-  (isSpreadElement(node) &&
-    isArrayLiteralExpression(bare(node.expression)) &&
-    bare(node.expression).elements.some(isYesOrNo));
 
 const subjectOf = (node, page) => page.text(bare(node)).replaceAll("?.", ".");
 
@@ -285,22 +254,6 @@ export const answers = [
       !page.isIn("wire/"),
   },
   {
-    id: "flags.passed",
-    everywhere: true,
-    says: "Nobody reading this call can tell what the yes or no means. Write two functions, or hand in an object whose field names it",
-    finds: (node, page) =>
-      (isCallExpression(node) || isNewExpression(node)) &&
-      (node.arguments ?? []).some(handsYesOrNo) &&
-      page.isOurCall(node),
-  },
-  {
-    id: "flags.named",
-    everywhere: true,
-    says: "A yes or no that never changes only hides a flag from its call. Write two functions, or hand in an object whose field names it",
-    finds: (node) =>
-      isVariableDeclaration(node) && node.initializer !== undefined && isYesOrNo(node.initializer) && isConst(node),
-  },
-  {
     id: "flags.handed-on",
     everywhere: true,
     says: "This calls a function round the back, where lint can't see what it is given. Call it",
@@ -332,25 +285,4 @@ export const answers = [
       (isWords(node) || isTemplatePart(node)) &&
       [...node.text.matchAll(/--[\w-]+/g)].some(([token]) => jobsOf(token).length > 0),
   },
-  {
-    id: "ids.read",
-    says: "Only what comes from outside is read, so that an id is only ever one the Front desk or a session gave. Hand the id along from where it was read",
-    finds: (node, page) =>
-      isTakingAKey(node, page) ||
-      (isIdentifier(node) &&
-        !isInAType(node) &&
-        !isImportSpecifier(node.parent) &&
-        !page.isIn("wire/") &&
-        page.sourceOf(node) === "wire/read.ts" &&
-        READERS.has(page.symbolOf(node).name) &&
-        !Object.hasOwn(READS_FROM_OUTSIDE, page.path)),
-  },
 ];
-
-const isTakingAKey = (node, page) =>
-  isIdentifier(node) &&
-  node.text === "hostKeyIn" &&
-  page.sourceOf(node) === "core/front_desk.ts" &&
-  !Object.hasOwn(TAKES_A_KEY, page.path);
-
-const isConst = (declared) => (declared.parent.flags & 2) !== 0;

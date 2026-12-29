@@ -18,7 +18,7 @@ export const MOVED_BY = {
   "core/recorder.ts": ["core/mic.ts"],
   "core/offer.ts": ["core/membership.ts"],
   "core/receipt.ts": ["core/ending.ts"],
-  "core/row_ask.ts": ["core/account.ts", "core/members.ts"],
+  "core/row_ask.ts": ["core/account.ts", "core/members.ts", "core/sign_in.ts"],
 };
 const MACHINE = "core/machine.ts";
 const MOVES = new Set(["begins", "goes"]);

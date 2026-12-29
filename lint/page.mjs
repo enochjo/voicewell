@@ -3,6 +3,8 @@ import { resolve } from "node:path";
 import { API } from "typescript/unstable/sync";
 import { answers } from "./page/answers.mjs";
 import { core } from "./page/core.mjs";
+import { flags } from "./page/flags.mjs";
+import { ids } from "./page/ids.mjs";
 import { kinds } from "./page/kinds.mjs";
 import { knows } from "./page/knows.mjs";
 import { lies } from "./page/lies.mjs";
@@ -11,6 +13,7 @@ import { machines } from "./page/machines.mjs";
 import { moves } from "./page/moves.mjs";
 import { SRC, within } from "./page/reading.mjs";
 import { reports } from "./page/reports.mjs";
+import { shown } from "./page/shown.mjs";
 import { stages } from "./page/stages.mjs";
 import { state } from "./page/state.mjs";
 import { Page } from "./page/typed.mjs";
@@ -19,6 +22,9 @@ const RULES = [
   ...machines,
   ...moves,
   ...stages,
+  ...ids,
+  ...shown,
+  ...flags,
   ...looks,
   ...knows,
   ...kinds,
