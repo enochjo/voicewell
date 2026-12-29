@@ -4,10 +4,12 @@ from typing import Self
 
 import torch
 
+from voicewell.session.hearing.arriving_life import Arriving, PhoneLeft, after, begun, has_left
 from voicewell.session.hearing.clearness import Clearness
 from voicewell.session.hearing.lining_up import seconds_late
 from voicewell.session.hearing.sound import Sound
-from voicewell.session.hearing.talk import OVER_WITHIN_SECONDS, Talk, TurnsInARecording
+from voicewell.session.hearing.talk import OVER_WITHIN_SECONDS, TurnsInARecording
+from voicewell.session.hearing.talk_life import Talk
 from voicewell.session.listener import DiarizerStep, Piece, RecordingId, Streaming, Stretch
 
 type TurnKey = tuple[RecordingId, int, int]
@@ -43,7 +45,7 @@ class Recording:
     def __init__(self, recording_id: RecordingId, rate: int, *, streaming: Streaming) -> None:
         self.id = recording_id
         self.clearness = Clearness()
-        self.left = False
+        self._arriving: Arriving = begun()
         self._streaming = streaming
         self._sound = Sound(rate)
         self._turns = TurnsInARecording(streaming)
@@ -54,7 +56,11 @@ class Recording:
 
     def leave(self) -> None:
         self._sound.end_in_silence(self._streaming.closing_silence)
-        self.left = True
+        self._arriving = after(self._arriving, PhoneLeft())
+
+    @property
+    def left(self) -> bool:
+        return has_left(self._arriving)
 
     def keeps_up(self, now: float) -> bool:
         return now - self._heard_until < _KEEPS_UP_WITHIN_SECONDS

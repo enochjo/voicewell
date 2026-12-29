@@ -1,5 +1,6 @@
 import functools
 from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Set as AbstractSet
 from dataclasses import dataclass
 from typing import Protocol
 
@@ -85,11 +86,13 @@ class _Ctc:
         self._model = AutoModelForCTC.from_pretrained(_CTC, revision=_CTC_REVISION, dtype=_PRECISION)
         self._model.to(device).eval()
         self._blank: int = self._model.config.blank_token_id
-        self._silent = {*self._processor.tokenizer.all_special_ids, self._blank}
-        self._letters = _letters(self._processor.tokenizer)
-        self._places = _places(self._letters)
-        self._never_heard = _never_heard(self._letters, languages=SPEAKABLE)
-        self._never_in = {language: _never_heard(self._letters, languages=(language,)) for language in SPEAKABLE}
+        self._silent: AbstractSet[int] = {*self._processor.tokenizer.all_special_ids, self._blank}
+        self._letters: Sequence[str] = _letters(self._processor.tokenizer)
+        self._places: Mapping[str, int] = _places(self._letters)
+        self._never_heard: Sequence[int] = _never_heard(self._letters, languages=SPEAKABLE)
+        self._never_in: Mapping[Language, Sequence[int]] = {
+            language: _never_heard(self._letters, languages=(language,)) for language in SPEAKABLE
+        }
 
     def written(self, chances: torch.Tensor) -> list[str]:
         return [self._likeliest(each, never=self._never_heard) for each in chances]
@@ -134,15 +137,15 @@ class _Llm:
         self._model = AutoModelForMultimodalLM.from_pretrained(_LLM, revision=_LLM_REVISION, dtype=_PRECISION)
         self._model.to(device).eval()
         letters = _letters(self._processor.tokenizer)
-        self._places = _places(letters)
+        self._places: Mapping[str, int] = _places(letters)
         ends = self._processor.tokenizer.convert_tokens_to_ids(_THE_END)
         assert isinstance(ends, int), "one token ends what is written"
         self._ends = ends
-        self._letters = letters
-        self._never_in = torch.zeros(len(SPEAKABLE), self._model.config.text_config.vocab_size, dtype=torch.bool)
+        self._letters: Sequence[str] = letters
+        never_in = torch.zeros(len(SPEAKABLE), self._model.config.text_config.vocab_size, dtype=torch.bool)
         for row, language in enumerate(SPEAKABLE):
-            self._never_in[row, _never_heard(letters, languages=(language,))] = True
-        self._never_in = self._never_in.to(device)
+            never_in[row, _never_heard(letters, languages=(language,))] = True
+        self._never_in = never_in.to(device)
 
     def asked(self, sound: torch.Tensor) -> torch.Tensor:
         inputs = self._processor.apply_transcription_request([sound.numpy()] * len(SPEAKABLE), language=list(SPEAKABLE))

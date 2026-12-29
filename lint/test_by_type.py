@@ -8,6 +8,9 @@ from lint.breach import Breach, unless_accepted
 from lint.by_type import breaches_by_type
 from lint.catch_all import catch_alls
 from lint.typed import typed
+from lint.unions import Classes
+from lint.what_changes import what_changes
+from lint.what_is_saved import HoldsAState, NeverChanges, Saved
 
 _TESTED = Path(__file__).parent / "by_type_tested"
 
@@ -21,9 +24,24 @@ _RIGHT, _REFUSED, _REFUSED_IN_ITS_OWN_FILE = _read("right"), _read("refused"), _
 _CONVERSATION = "src/voicewell/session/conversation.py"
 
 
+_TABLES: Mapping[str, Saved] = {
+    "doors": Saved(
+        "id INTEGER PRIMARY KEY, door TEXT NOT NULL", "a door", HoldsAState("door", "voicewell.shop.life", ())
+    ),
+    "rung": Saved("id INTEGER PRIMARY KEY, times INTEGER NOT NULL", "how often a door was rung", NeverChanges()),
+}
+
+
 def _said(files: Mapping[str, str]) -> list[Breach]:
     python = {PurePath(path): body for path, body in files.items()}
-    return [*breaches_by_type(typed(python)), *catch_alls(python)]
+    read = typed(python)
+    changing = {_path(title) for title in _REFUSED if "changes" in _rules(title)}
+    facts = {
+        breach.about: "it is no part of what is refused here"
+        for breach in what_changes(Classes(read), {})
+        if str(breach.path) not in changing
+    }
+    return [*breaches_by_type(read, facts=facts, tables=_TABLES), *catch_alls(python)]
 
 
 def _rules(title: str) -> set[str]:
@@ -78,7 +96,7 @@ _KEPT = "src/voicewell/shop/kept.py"
         ("happened)\n", "happened) if number > 5 else self.numbered(number)\n"),
         (
             "after(self.numbered(number), happened)",
-            "after(self.numbered(number), happened if number else Pushed(True))",
+            "after(self.numbered(number), happened if number else Pushed())",
         ),
         (
             "        door = after",

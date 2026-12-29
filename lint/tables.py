@@ -12,8 +12,9 @@ from lint.typed import TypedFile
 
 _QUOTED = re.compile(r"'(?:[^']|'')*'")
 _NAMED_VALUE = re.compile(r":(\w+)")
-_REPLACES = re.compile(r"\bREPLACE\s+INTO\b|\bOR\s+REPLACE\b", re.IGNORECASE)
 _MAKES_A_TABLE = re.compile(r"\s*CREATE\s+TABLE\b", re.IGNORECASE)
+_ADDS_A_COLUMN = re.compile(r"\s*ALTER\s+TABLE\s+\w+\s+ADD\s+COLUMN\b", re.IGNORECASE)
+_DROPS_A_COLUMN = re.compile(r"\s*ALTER\s+TABLE\s+(\w+)\s+DROP\s+COLUMN\s+(\w+)\s*", re.IGNORECASE)
 _ON_ITS_OWN = re.compile(r"\s*(?:BEGIN|PRAGMA)\b", re.IGNORECASE)
 _ACTS_UNSEEN = frozenset(
     {
@@ -21,8 +22,14 @@ _ACTS_UNSEEN = frozenset(
         *(sqlite3.SQLITE_CREATE_VIEW, sqlite3.SQLITE_CREATE_TEMP_VIEW, sqlite3.SQLITE_CREATE_VTABLE),
     }
 )
-_WRITES = frozenset({sqlite3.SQLITE_INSERT, sqlite3.SQLITE_UPDATE})
-_NAMES_A_TABLE = _WRITES | {sqlite3.SQLITE_READ, sqlite3.SQLITE_DELETE, sqlite3.SQLITE_ALTER_TABLE}
+_LISTS_COLUMNS = frozenset({"pragma_table_info"})
+_NAMES_A_TABLE = {
+    sqlite3.SQLITE_INSERT,
+    sqlite3.SQLITE_UPDATE,
+    sqlite3.SQLITE_READ,
+    sqlite3.SQLITE_DELETE,
+    sqlite3.SQLITE_ALTER_TABLE,
+}
 
 
 @dataclass(frozen=True)
@@ -64,33 +71,27 @@ class _Tables:
         self._opens = opens
         self._made_in: dict[str, str] = {}
         self._made_by: dict[str, Statement] = {}
-        self._set_at: dict[tuple[str, str], Statement] = {}
-        self._added_at: dict[str, list[Statement]] = {}
-        self._taken_from_at: dict[str, Statement] = {}
         self._steps: list[_Step] = []
         self._database = sqlite3.connect(":memory:", cached_statements=0)
 
     def breaches(self) -> Iterator[Breach]:
         making = [each for each in self._statements if _MAKES_A_TABLE.match(each.sql)]
+        growing = [each for each in self._statements if _ADDS_A_COLUMN.match(each.sql)]
         self._database.set_authorizer(self._meets)
         for statement in making:
             yield from self._make(statement)
         for statement in making:
-            leads_to = {
-                to for table, made in self._made_by.items() if made is statement for to in self._leads_to(table)
-            }
-            yield from self._from_elsewhere(statement, leads_to)
+            made = [table for table, by in self._made_by.items() if by is statement]
+            yield from self._from_elsewhere(statement, {to for table in made for to in self._leads_to(table)})
+        for statement in growing:
+            yield from self._run(statement, statement.sql)
         for statement in self._statements:
-            if statement not in making:
+            if statement not in [*making, *growing] and not self._drops_an_old_one(statement):
                 yield from self._follow(statement)
-        for table, added in self._added_at.items():
-            if any(changed == table for changed, _ in self._set_at):
-                for statement in added[1:]:
-                    says = (
-                        f"{added[0].file.path}:{added[0].line} adds to {table} too, and its rows change later, so this is a "
-                        "second way to say how one stands. Add in one statement"
-                    )
-                    yield table_breach(statement.file, statement.line, says)
+
+    def _drops_an_old_one(self, statement: Statement) -> bool:
+        dropped = _DROPS_A_COLUMN.fullmatch(statement.sql)
+        return dropped is not None and dropped[2] not in self._columns(dropped[1])
 
     def _make(self, statement: Statement) -> Iterator[Breach]:
         before = self._tables()
@@ -98,7 +99,6 @@ class _Tables:
         read = {step.table for step in self._steps if step.does == sqlite3.SQLITE_READ}
         for table in self._tables() - before:
             self._made_in[table], self._made_by[table] = statement.file.module, statement
-            yield from self._says_only_yes_or_no(statement, table)
         yield from self._from_elsewhere(statement, {table for table in read if not table.startswith("sqlite_")})
 
     def _run(self, statement: Statement, sql: str) -> Iterator[Breach]:
@@ -133,8 +133,9 @@ class _Tables:
             yield table_breach(
                 file, line, "This changes or shows tables where no statement says so. Say it in each statement"
             )
-        yield from self._from_elsewhere(statement, {step.table for step in steps if step.does in _NAMES_A_TABLE})
-        yield from self._set_twice(statement, steps)
+        yield from self._from_elsewhere(
+            statement, {step.table for step in steps if step.does in _NAMES_A_TABLE} - _LISTS_COLUMNS
+        )
         for worked_out in worked_out_in(sql):
             says = (
                 f"This works out {worked_out} where no type or machine sees it. Work it out in Python, and hand in a ?"
@@ -158,40 +159,8 @@ class _Tables:
                 )
                 yield table_breach(statement.file, statement.line, f"{says}. Ask that module for what you need")
 
-    def _set_twice(self, statement: Statement, steps: Sequence[_Step]) -> Iterator[Breach]:
-        changed = [(step.table, step.column) for step in steps if step.does == sqlite3.SQLITE_UPDATE]
-        added = {step.table for step in steps if step.does == sqlite3.SQLITE_INSERT}
-        if _REPLACES.search(_QUOTED.sub("", statement.sql)):
-            changed += [(table, column) for table in added for column in self._columns(table)]
-        for table, column in dict.fromkeys(changed):
-            first = self._set_at.setdefault((table, column), statement)
-            if first is not statement:
-                says = f"{first.file.path}:{first.line} sets {column} of {table} too. Set it in one statement, that all go through"
-                yield table_breach(statement.file, statement.line, says)
-        for table in {step.table for step in steps if step.does == sqlite3.SQLITE_DELETE}:
-            first = self._taken_from_at.setdefault(table, statement)
-            if first is not statement:
-                says = f"{first.file.path}:{first.line} takes rows out of {table} too. Take them out in one statement, that all go through"
-                yield table_breach(statement.file, statement.line, says)
-        for table in added:
-            self._added_at.setdefault(table, []).append(statement)
-
     def _columns(self, table: str) -> list[str]:
         return [name for (name,) in self._database.execute("SELECT name FROM pragma_table_info(?)", (table,))]
 
     def _leads_to(self, table: str) -> set[str]:
         return {to for (to,) in self._database.execute('SELECT "table" FROM pragma_foreign_key_list(?)', (table,))}
-
-    def _keys(self, table: str) -> set[str]:
-        keys = self._database.execute("SELECT name FROM pragma_table_info(?) WHERE pk > 0", (table,))
-        return {name for (name,) in keys}
-
-    def _says_only_yes_or_no(self, statement: Statement, table: str) -> Iterator[Breach]:
-        columns = set(self._columns(table))
-        is_another = any(columns == self._keys(other) for other in self._tables() - {table})
-        if (columns == self._keys(table) and len(columns) == 1) or is_another:
-            says = (
-                f"A row of {table} only says yes of what another table or machine holds, so the two can disagree. Keep it "
-                "in the state of that thing"
-            )
-            yield Breach("beside", statement.file.path, statement.line, table, says)

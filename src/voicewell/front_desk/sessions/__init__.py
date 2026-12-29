@@ -7,9 +7,9 @@ from typing import Literal
 from voicewell.front_desk.credits import Receipt, Tabs
 from voicewell.front_desk.database import AccountId, Database, SessionNumber
 from voicewell.front_desk.groups import Group, Groups
-from voicewell.front_desk.sessions import life, what_follows
 from voicewell.front_desk.sessions.kept import FIRST_START_SECONDS, KeptSessions, Session
 from voicewell.front_desk.sessions.life import (
+    DID_NOT_START,
     AskedToEnd,
     Booting,
     CalledIn,
@@ -22,7 +22,14 @@ from voicewell.front_desk.sessions.life import (
     NeverBegun,
     Over,
     Renting,
+    SaidItEnded,
+    Stage,
     ToldToEnd,
+    cost_known,
+    is_live,
+    is_on_its_way,
+    orders,
+    why_it_never_started,
 )
 from voicewell.front_desk.sessions.working import Alarms, Rentals, StartSettings, Working
 from voicewell.shared.clock import Clock
@@ -119,12 +126,13 @@ class _CallingIn:
         return self._kept.carrying(session_secret)
 
     def may_have_the_code(self, session: Session) -> bool:
-        return what_follows.is_on_its_way(self._kept.change(session.number, CodeFetched()).stage)
+        return is_on_its_way(self._kept.change(session.number, CodeFetched()))
 
     def heard_from(self, session: Session, now: SessionNow) -> Orders | None:
-        stage = self._kept.change(session.number, CalledIn(now)).stage
+        happened = CalledIn(now.haiku) if now.ended_ago is None else SaidItEnded(now.haiku, now.ended_ago)
+        stage = self._kept.change(session.number, happened)
         self._alarms.ring(session.number)
-        return what_follows.orders(stage, now)
+        return orders(stage, now)
 
     def voices(self, session: Session) -> tuple[KeptVoice, ...]:
         return self._groups.voices(session.group.id)
@@ -180,17 +188,16 @@ class Sessions:
         if session is None:
             return SessionOver(was_live=False)
         yours = _yours(session, hosting=session.host_key == key)
-        match session.stage:
+        stage = self._kept.stage_of(session.number)
+        match stage:
             case Renting() | Booting():
                 return self._on_its_way(session, yours, "renting")
             case Loading() | NearlyReady():
                 return self._on_its_way(session, yours, "setting_up")
             case Live():
                 return Ready(yours, self._rentals.address(session))
-            case Over(why=str(why)) | Gone(why=str(why)):
-                return StartFailed(why if yours.hosting else life.DID_NOT_START)
-            case AskedToEnd(cost=cost) | ToldToEnd(cost=cost) | Over(cost=cost) | Gone(cost=cost):
-                return SessionOver(was_live=cost is not None and cost.ready_at is not None)
+            case AskedToEnd() | ToldToEnd() | Over() | Gone():
+                return _over(yours, stage)
 
     def _on_its_way(self, session: Session, yours: YourSession, stage: StartStage) -> OnItsWay:
         return OnItsWay(
@@ -207,7 +214,10 @@ class Sessions:
 
     def group_open_to(self, guest_key: GuestKey) -> Group | None:
         session = self._kept.with_guest_key(guest_key)
-        return session.group if session is not None and what_follows.is_live(session.stage) else None
+        return session.group if session is not None and self._is_live(session) else None
+
+    def _is_live(self, session: Session) -> bool:
+        return is_live(self._kept.stage_of(session.number))
 
     def receipt(self, host_key: HostKey) -> Receipt | None:
         session = self._kept.with_host_key(host_key)
@@ -230,9 +240,9 @@ class Sessions:
         if log is None:
             return None
         session = log.session
-        assert not isinstance(session.stage, Renting), "only a GPU rented logs"
-        assert session.stage.cost is not None, "only a GPU rented logs"
-        return FailedStart(session.number, session.group.name, session.stage.cost.card, session.started_at, log.logged)
+        cost = cost_known(self._kept.stage_of(session.number))
+        assert cost is not None, "only a GPU rented logs"
+        return FailedStart(session.number, session.group.name, cost.card, session.started_at, log.logged)
 
     @property
     def cap(self) -> int:
@@ -250,3 +260,10 @@ class Sessions:
 
 def _yours(session: Session, *, hosting: bool) -> YourSession:
     return YourSession(hosting, session.guest_key, session.group.name)
+
+
+def _over(yours: YourSession, stage: Stage) -> StartFailed | SessionOver:
+    if (why := why_it_never_started(stage)) is not None:
+        return StartFailed(why if yours.hosting else DID_NOT_START)
+    cost = cost_known(stage)
+    return SessionOver(was_live=cost is not None and cost.ready_at is not None)

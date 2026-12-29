@@ -1,4 +1,3 @@
-import ast
 import re
 from collections.abc import Iterator
 
@@ -6,11 +5,9 @@ from mypy.nodes import TypeInfo
 from mypy.types import Instance, LiteralType, NoneType, TupleType, Type
 
 from lint.breach import Breach
-from lint.machines import kept_in
 from lint.rules import stands_in
 from lint.typed import TypedFile, is_yes_or_no, values_in
 from lint.unions import Classes, fields_of, is_a_record, is_as_a_supplier_says_it
-from lint.waiting import changing
 
 _TWO = 2
 _MANY = 3
@@ -23,8 +20,6 @@ def hidden_states(classes: Classes) -> Iterator[Breach]:
         for line, made in file.classes.items():
             if is_a_record(made):
                 yield from _several_in_one(file, line, made)
-            elif not stands_in(file.path):
-                yield from _kept_as_words(classes, file, line, made=made)
             for base in made.mro[1:]:
                 if base.fullname in in_a_union:
                     says = (
@@ -65,51 +60,6 @@ def _one_of_two(kind: Type) -> int:
     inner = [each for value in values_in(kind) if isinstance(value, TupleType) for each in value.items]
     words = [value for value in values_in(kind) if isinstance(value, LiteralType)]
     return sum(map(_one_of_two, inner)) or int(is_yes_or_no(kind) or len(words) == _TWO)
-
-
-def _kept_as_words(classes: Classes, file: TypedFile, line: int, *, made: TypeInfo) -> Iterator[Breach]:
-    keeper = next((node for node in file.nodes if isinstance(node, ast.ClassDef) and node.lineno == line), None)
-    if keeper is None:
-        return
-    held, changed = fields_of(made), changing(keeper)
-    in_words = {fact for fact in changed if fact in held and _is_one_of_some_words(fact, held[fact])}
-    in_words |= _set_to_text(keeper) & changed.keys()
-    in_words |= {fact for fact in changed if fact in held and _holds_a_word(classes, held[fact])}
-    several = [fact for fact in changed if fact in held and (is_yes_or_no(held[fact]) or _may_be_missing(held[fact]))]
-    for fact in sorted(in_words):
-        says = (
-            f"{made.name} keeps in words how far it has got, in {fact}. Make each state a record, and move between them"
-        )
-        yield Breach("states", file.path, changed[fact], made.fullname, says)
-    if len(several) > 1:
-        says = (
-            f"{made.name} changes {' and '.join(several)} one at a time, which are states in disguise. Name each state"
-        )
-        yield Breach("states", file.path, changed[several[1]], made.fullname, says)
-
-
-def _holds_a_word(classes: Classes, held: Type) -> bool:
-    kept = [classes.ours[name] for value in kept_in(held) for name in classes.one_of(value)]
-    return any(
-        _is_one_of_some_words(name, kind)
-        for made in kept
-        if is_a_record(made)
-        for name, kind in fields_of(made).items()
-    )
-
-
-def _set_to_text(keeper: ast.ClassDef) -> set[str]:
-    return {
-        part.attr
-        for node in ast.walk(keeper)
-        if isinstance(node, ast.Assign)
-        and isinstance(node.value, ast.Constant)
-        and isinstance(node.value.value, str)
-        and node.value.value
-        for target in node.targets
-        for part in ast.walk(target)
-        if isinstance(part, ast.Attribute)
-    }
 
 
 def _is_one_of_some_words(name: str, kind: Type) -> bool:

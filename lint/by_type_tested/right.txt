@@ -37,13 +37,17 @@ type Door = Open | Shut | Gone
 
 @dataclass(frozen=True)
 class Pushed:
-    hard: bool
+    pass
+
+@dataclass(frozen=True)
+class Slammed:
+    pass
 
 @dataclass(frozen=True)
 class Burnt:
     pass
 
-type Happened = Pushed | Burnt
+type Happened = Pushed | Slammed | Burnt
 
 def begun() -> Open:
     return Open(0)
@@ -66,13 +70,19 @@ def after(door: Door, happened: Happened) -> Door:
 
 def _after_open(door: Open, happened: Happened) -> Open | Shut | Gone:
     match happened:
-        case Pushed(hard):
-            return Shut(door.seen) if hard else replace(door, seen=1)
+        case Slammed():
+            return Shut(door.seen)
+        case Pushed():
+            return replace(door, seen=1)
         case Burnt():
             return Gone(door.seen)
 
 def _after_shut(door: Shut, happened: Happened) -> Shut | Gone:
-    return Gone(door.seen) if isinstance(happened, Burnt) else door
+    match happened:
+        case Burnt():
+            return Gone(door.seen)
+        case Pushed() | Slammed():
+            return door
 
 def is_shut(door: Door) -> bool:
     match door:
@@ -107,7 +117,7 @@ from dataclasses import dataclass
 
 from voicewell.shared.wire import written
 from voicewell.front_desk.database import Database
-from voicewell.shop.life import Door, Gone, Happened, Open, Shut, after, begun, door_saved
+from voicewell.shop.life import Door, Happened, after, begun, door_saved
 
 @dataclass(frozen=True)
 class KeptDoor:
@@ -144,20 +154,13 @@ class KeptDoors:
         (kept,) = self._database.read(KeptDoor, "SELECT door FROM doors WHERE id = ?", number)
         return door_saved(kept.door)
 
-    def is_gone(self, number: int) -> bool:
-        match self.numbered(number):
-            case Gone():
-                return True
-            case Open() | Shut():
-                return False
-
 === src/voicewell/shop/__init__.py
 import argparse
 from dataclasses import dataclass
 from typing import Literal, Protocol
 
 from voicewell.shop.kept import KeptDoors
-from voicewell.shop.life import Pushed
+from voicewell.shop.life import Pushed, Slammed
 
 @dataclass(frozen=True)
 class Asked:
@@ -176,7 +179,7 @@ class Shop:
     def visited(self, asked: Asked) -> None:
         self._visits += 1
         self._bell.ring(loud=asked.loud)
-        self._doors.change(self._visits, Pushed(hard=asked.loud))
+        self._doors.change(self._visits, Slammed() if asked.loud else Pushed())
 
     def goes(self, way: Literal["up", "down"]) -> Literal["up", "down"]:
         return way
@@ -399,7 +402,6 @@ LampId = NewType("LampId", int)
 @dataclass(frozen=True)
 class Lit:
     since: float
-    warm_since: float | None
 
 @dataclass(frozen=True)
 class Warm:
@@ -443,10 +445,10 @@ def _after_none(happened: LampHappening) -> Dark | None:
 
 def _after_lit(lamp: Lit, happened: LampHappening) -> Lit | Warm | None:
     match happened:
-        case Switched(at) if lamp.warm_since is not None and lamp.warm_since < at:
+        case Switched(at) if lamp.since < at:
             return Warm(at)
-        case Switched(at):
-            return replace(lamp, warm_since=at)
+        case Switched():
+            return lamp
         case Broke():
             return None
 
@@ -460,18 +462,9 @@ def _after_warm(lamp: Warm, happened: LampHappening) -> Warm | Dark | None:
 def _after_dark(lamp: Dark, happened: LampHappening) -> Dark | Lit | None:
     match happened:
         case Switched(at):
-            return Lit(at, None) if at > lamp.since else lamp
+            return Lit(at) if at > lamp.since else lamp
         case Broke():
             return None
-
-def _cools[One: Warm | Dark](lamp: One, happened: Switched) -> One | Dark:
-    return Dark(happened.at) if happened.at > lamp.since else replace(lamp, since=happened.at)
-
-=== src/voicewell/shop/lamps.py
-from collections.abc import Awaitable, Callable
-from dataclasses import dataclass
-
-from voicewell.shop.lamp_life import Broke, Dark, LampHappening, LampId, LampNow, Lit, Switched, Warm, after
 
 def is_lit(lamp: LampNow | None) -> bool:
     match lamp:
@@ -480,11 +473,19 @@ def is_lit(lamp: LampNow | None) -> bool:
         case None | Warm() | Dark():
             return False
 
+def _cools[One: Warm | Dark](lamp: One, happened: Switched) -> One | Dark:
+    return Dark(happened.at) if happened.at > lamp.since else replace(lamp, since=happened.at)
+
+=== src/voicewell/shop/lamps.py
+from collections.abc import Awaitable, Callable
+from dataclasses import dataclass
+
+from voicewell.shop.lamp_life import Broke, LampHappening, LampId, LampNow, Switched, after, is_lit
+
 @dataclass(frozen=True)
 class Sold:
     lamp: LampId
     name: str
-    now: LampNow
 
 class Lamps:
     def __init__(self) -> None:

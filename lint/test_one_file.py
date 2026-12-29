@@ -5,7 +5,6 @@ import pytest
 
 from lint.rules import refusals
 from lint.sizes import too_large
-from lint.waiting import counts_and_waits
 
 _KINDS = "def f(a: int) -> int:\n    match a:\n" + "".join(
     f"        case {one}:\n            return {one}\n" for one in range(9)
@@ -61,17 +60,3 @@ def test_a_function_or_a_class_is_too_large_unless_a_match_makes_it_so(rules: Se
 )
 def test_a_rule_on_one_file_refuses_its_breach_and_nothing_near_it(rules: Sequence[str], path: str, body: str) -> None:
     assert [line.split(": ")[1] for line in refusals(PurePath(path), body)] == rules
-
-
-@pytest.mark.parametrize(
-    ("rules", "step"),
-    [
-        (["waiting"], "tries += 1"),
-        (["waiting"], "is_late = True"),
-        ([], "tries = tries_so_far()"),
-        ([], "seen |= {tries: tries}"),
-    ],
-)
-def test_a_loop_that_waits_keeps_no_count(rules: Sequence[str], step: str) -> None:
-    body = f"async def looks() -> None:\n    while True:\n        await rests()\n        {step}\n"
-    assert [line.split(": ")[1] for line in counts_and_waits({PurePath("src/voicewell/desk/a.py"): body})] == rules

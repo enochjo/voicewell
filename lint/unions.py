@@ -64,17 +64,6 @@ class Classes:
         return [_name_of(value) for value in values_in(alias.target)]
 
     @cached_property
-    def every_union(self) -> list[Union]:
-        unions = [*self.named_unions]
-        for file in self.files:
-            for held, line in _hints(file):
-                for value in (held, *_inside(held)):
-                    members = self.one_of(value)
-                    if len(members) > 1 and not _is_made_of(members, unions):
-                        unions.append(Union("", self._home_of(members), members, file.path, line))
-        return unions
-
-    @cached_property
     def said_together(self) -> AbstractSet[str]:
         together = set[str]()
         aliased = [alias.target for file in self.files for alias in file.aliases.values()]
@@ -84,19 +73,6 @@ class Classes:
             ours = {name for name in named if name in self.ours and is_a_record(self.ours[name])}
             together |= ours if len(ours) > 1 else set()
         return together
-
-    def are_all_in(self, union: Union) -> bool:
-        return all(self.ours[member].module_name == union.home for member in union.members)
-
-    def _home_of(self, members: AbstractSet[str]) -> str:
-        return self.ours[min(members)].module_name
-
-
-def _is_made_of(members: frozenset[str], unions: Sequence[Union]) -> bool:
-    is_inside_one = any(members <= union.members for union in unions)
-    return is_inside_one or members == frozenset[str]().union(
-        *(union.members for union in unions if union.name and union.members <= members)
-    )
 
 
 def _name_of(value: Type) -> str:

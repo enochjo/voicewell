@@ -1,168 +1,234 @@
 import ast
+import re
 from collections.abc import Iterator, Mapping, Sequence
-from collections.abc import Set as AbstractSet
+from dataclasses import dataclass
 
-from lint.asked import Job, job_around
 from lint.breach import Breach
-from lint.catch_all import LEAVES
-from lint.machines import machines_in
+from lint.machines import BEGINS, MOVES, Machine, machine_of, machines_in
+from lint.moved_outside import Job, always_told, job_around
 from lint.rules import stands_in
 from lint.sql_words import (
-    table_added_to,
-    table_changed_in,
+    column_added_in,
+    columns_changed_in,
+    columns_filled,
     table_taken_from,
     table_written_in,
-    takes_only,
-    takes_only_its_key,
+    tables_made,
 )
-from lint.statements import Statement
-from lint.typed import TypedFile, is_any, is_text, values_given
+from lint.statements import Statement, statements_in
+from lint.typed import TypedFile, is_text, values_given
 from lint.unions import Classes
+from lint.what_is_saved import SAVED, HoldsAState, IsAState, MayChange, NeverChanges, OnlyAddedTo, Saved
 
-_READS = "voicewell.shared.wire.read_any_version"
-_CHOOSES = (ast.IfExp, ast.BoolOp)
-_ALTERS = (*_CHOOSES, ast.BinOp, ast.JoinedStr)
-_SURELY_RUN = (ast.Assign, ast.AnnAssign, ast.Expr, ast.With, ast.withitem, ast.Return)
-
-
-def tables_with_a_state(classes: Classes, statements: Sequence[Statement]) -> dict[str, str]:
-    holds = dict[str, str]()
-    for statement in statements:
-        job = _job_of(statement, classes)
-        table = table_added_to(statement.sql) or table_changed_in(statement.sql)
-        home = None if job is None else next((home for _, home in _states_in(job, statement)), None)
-        if home is not None and table is not None:
-            holds[table] = home
-    return holds
-
-
-def states_saved_otherwise(classes: Classes, statements: Sequence[Statement]) -> Iterator[Breach]:
-    holds = tables_with_a_state(classes, statements)
-    for statement in statements:
-        if (job := _job_of(statement, classes)) is None:
-            continue
-        if saved := list(_states_in(job, statement)):
-            yield from _saved_by_another_way(job, statement, saved)
-            yield from _saved_twice(job, statement, holds)
-        if (home := holds.get(table_taken_from(statement.sql) or "")) is not None:
-            yield from _taken_out(job, statement, home)
-    for file in classes.files:
-        if not stands_in(file.path):
-            yield from _altered_as_it_is_read(file, classes)
+_MAKES = re.compile(r"\s*CREATE\s+TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?(\w+)\s*\((.*)\)\s*$", re.IGNORECASE | re.DOTALL)
+_SAVES_ONE_COLUMN = re.compile(r"UPDATE \w+ SET (\w+) = \? WHERE (\w+) = \?")
+_REPLACES = re.compile(r"\bREPLACE\s+INTO\b|\bOR\s+REPLACE\b", re.IGNORECASE)
+_WHOLE_COLUMN = re.compile(r"(\w+) (?:TEXT|INTEGER)\b")
+_KEY = re.compile(r"(\w+) \w+ PRIMARY KEY")
+_STATE_AND_KEY = 2
+_QUOTED_WORD = re.compile(r"'(\w+)'")
+_ADDS_A_ROW = r"^INSERT INTO \w+ \([^)]*\) VALUES"
+_GIVES_ONE_COLUMN = r"^SELECT {} FROM\b"
+_ADD_IT = (
+    "If it says how something stands, or how far it has got, put it in that thing's state, where its machine moves it. Only a "
+    "fact of its own goes in lint/what_is_saved.py, with what one row is"
+)
 
 
-def _saved_twice(job: Job, statement: Statement, holds: Mapping[str, str]) -> Iterator[Breach]:
-    table = table_written_in(statement.sql)
-    first = next((each for each, home in holds.items() if home == holds.get(table or "")), table)
-    if table != first:
-        says = f"{first} holds this state already, and the two can disagree. Read it from there"
-        yield job.breach("beside", statement.line, says=says)
+def saved_otherwise(classes: Classes, statements: Sequence[Statement], tables: Mapping[str, Saved]) -> Iterator[Breach]:
+    shipped = [each for each in statements if _is_shipped(each.file)]
+    yield from _made_otherwise(shipped, tables)
+    columns = tables_made([each.sql for each in shipped]).columns
+    for statement in shipped:
+        for table in sorted(tables.keys() & set(re.findall(r"\w+", statement.sql))):
+            yield from _Touches(classes, statement, table, tables[table]).breaches(columns)
+    for table, saved in tables.items():
+        if isinstance(saved.moves, HoldsAState):
+            for file in filter(_is_shipped, classes.files):
+                yield from _read_as_text(classes, file, table, held=saved.moves)
 
 
-def _job_of(statement: Statement, classes: Classes) -> Job | None:
-    if statement.file.path.parts[0] != "src" or stands_in(statement.file.path):
-        return None
-    return job_around(classes, statement.file, statement.call)
+def _is_shipped(file: TypedFile) -> bool:
+    return file.path.parts[0] == "src" and not stands_in(file.path)
 
 
-def _states_in(job: Job, statement: Statement) -> Iterator[tuple[ast.expr, str]]:
-    for value in statement.values:
-        homes = (job.home_of(node) for node in ast.walk(value) if isinstance(node, ast.expr))
-        if (home := next((home for home in homes if home is not None), None)) is not None:
-            yield value, home
+def _made_otherwise(statements: Sequence[Statement], tables: Mapping[str, Saved]) -> Iterator[Breach]:
+    added = [(table, column) for each in statements for table, column in column_added_in(each.sql)]
+    made = {found[1]: (statement, found[2]) for statement in statements if (found := _MAKES.match(statement.sql))}
+    for table, (statement, columns) in made.items():
+        whole = ", ".join([columns, *(column for at, column in added if at == table)])
+        if table not in tables:
+            says = f"{table} is a table of its own, and nothing says what one row of it is. {_ADD_IT}"
+            yield _breach(statement, table, says=says)
+        elif _plain(whole) != _plain(tables[table].columns):
+            says = f"{table} holds {tables[table].row_is}, and its columns aren't those that say so. {_ADD_IT}"
+            yield _breach(statement, table, says=says)
 
 
-def _saved_by_another_way(job: Job, statement: Statement, saved: Sequence[tuple[ast.expr, str]]) -> Iterator[Breach]:
-    for value, home in saved:
-        if not job.was_given(value):
-            says = f"{ast.unparse(value)} may not be what {home} gave. Save that as it is, whatever it is"
-            yield job.breach("saved", value.lineno, says=says)
-    if table_changed_in(statement.sql) and not takes_only_its_key(statement.sql):
-        yield job.breach(
-            "saved", statement.line, says="This saves a state only for some rows. Ask for the row by its key alone"
-        )
-    if job.first_ask is not None:
-        yield from done_only_sometimes(job, statement.call, job.first_ask)
+def tables_no_longer_made(files: Sequence[TypedFile]) -> Iterator[Breach]:
+    statements = [each for each in statements_in(files) if isinstance(each, Statement) and _is_shipped(each.file)]
+    made = {found[1] for each in statements if (found := _MAKES.match(each.sql))}
+    here = next(filter(_is_shipped, files))
+    for table in SAVED.keys() - made:
+        yield Breach("saved", here.path, 1, table, f"{table} is made no more. Take it out of lint/what_is_saved.py")
 
 
-def _taken_out(job: Job, statement: Statement, home: str) -> Iterator[Breach]:
-    if job.first_ask is not None and job.asks(job.first_ask) == home:
-        yield from done_only_sometimes(job, statement.call, job.first_ask)
+def _plain(columns: str) -> str:
+    return " ".join(columns.split())
+
+
+@dataclass(frozen=True, eq=False)
+class _Touches:
+    classes: Classes
+    statement: Statement
+    table: str
+    saved: Saved
+
+    def breaches(self, columns: Mapping[str, Sequence[str]]) -> Iterator[Breach]:
+        match self.saved.moves:
+            case NeverChanges():
+                yield from self._changed(allowed=())
+            case OnlyAddedTo(kinds):
+                yield from self._changed(allowed=())
+                yield from self._of_another_kind(kinds)
+            case MayChange(allowed):
+                yield from self._changed(allowed=allowed)
+            case IsAState(home):
+                yield from self._changed(allowed=())
+                yield from self._taken_out(home, last="")
+            case HoldsAState(column, home, also_asked):
+                yield from self._changed(allowed=(column,))
+                yield from self._asked(column, home=home, also_asked=also_asked)
+                yield from self._kept(column, home=home, columns=columns)
+
+    def _changed(self, *, allowed: Sequence[str]) -> Iterator[Breach]:
+        if table_written_in(self.statement.sql) != self.table or _MAKES.match(self.statement.sql):
+            return
+        replaced = _WHOLE_COLUMN.findall(self.saved.columns) if _REPLACES.search(self.statement.sql) else []
+        for column in (*columns_changed_in(self.statement.sql), *replaced):
+            if column not in allowed:
+                says = f"This changes {column} of {self.table}, whose row is {self.saved.row_is}. {_ADD_IT}"
+                yield _breach(self.statement, self.table, says=says)
+
+    def _of_another_kind(self, kinds: Sequence[str]) -> Iterator[Breach]:
+        inside = self.statement.file.nodes
+        written = [value for node in inside if isinstance(node, ast.Dict) for value in _kinds_in(node)]
+        for kind in sorted({*written, *_QUOTED_WORD.findall(self.statement.sql)} - {*kinds}):
+            says = f"{kind} is no kind of {self.table}, whose row is {self.saved.row_is}. {_ADD_IT}"
+            yield _breach(self.statement, self.table, says=says)
+
+    def _asked(self, column: str, *, home: str, also_asked: Sequence[str]) -> Iterator[Breach]:
+        machine = self._machine(home)
+        sql = _plain(self.statement.sql)
+        if machine is None or _MAKES.match(sql):
+            return
+        saved_alone = _SAVES_ONE_COLUMN.fullmatch(sql)
+        key = _KEY.search(self.saved.columns)
+        if saved_alone is not None and key is not None and saved_alone.groups() == (column, key[1]):
+            return
+        not_over = rf"\b{column} ->> 'kind' !?= '{machine.last_kind}'"
+        for form in (*map(re.escape, also_asked), not_over, _ADDS_A_ROW, _GIVES_ONE_COLUMN.format(re.escape(column))):
+            sql = re.sub(form, "", sql)
+        if re.search(rf"\b{column}\b", sql):
+            says = (
+                f"This asks SQL about the {machine.called} in {column}, where no type names each kind. Ask only for the rows that aren't "
+                f"{machine.last_kind}, as {column} ->> 'kind' != '{machine.last_kind}', read each through {home}, and match on it"
+            )
+            yield _breach(self.statement, self.table, says=says)
+
+    def _kept(self, column: str, *, home: str, columns: Mapping[str, Sequence[str]]) -> Iterator[Breach]:
+        machine, job = self._machine(home), job_around(self.classes, self.statement.file, self.statement.call)
+        if machine is None or job is None:
+            return
+        filled = columns_filled(self.statement.sql, columns)
+        writes = table_written_in(self.statement.sql) == self.table
+        is_filled = any(held is not None and (held.table, held.name) == (self.table, column) for held in filled)
+        if writes and not is_filled and not table_taken_from(self.statement.sql):
+            says = f"This writes a row of {self.table} without a {machine.called} that {home} gave. Hand in written() of one"
+            yield _breach(self.statement, self.table, says=says)
+        for held, value in zip(filled, self.statement.values, strict=False) if writes else ():
+            if held is not None and (held.table, held.name) == (self.table, column):
+                if not job.was_given(value, machine):
+                    says = f"{ast.unparse(value)} may not be what {home} gave. Save written() of that, as it is"
+                    yield _breach(self.statement, self.table, says=says)
+                yield from always_told(job, self.statement.call, machine)
+                yield from self._of_another_row(job, machine)
+        yield from self._taken_out(home, last=f"{column} ->> 'kind' = '{machine.last_kind}'")
+
+    def _of_another_row(self, job: Job, machine: Machine) -> Iterator[Breach]:
+        told, values = job.told_to(machine), self.statement.values
+        if not told or table_written_in(self.statement.sql) != self.table or len(values) != _STATE_AND_KEY:
+            return
+        before = told[0].args[0]
+        sources = [before, *(job.set_to(before.id) if isinstance(before, ast.Name) else [])]
+        which = {ast.unparse(each) for source in sources for each in ast.walk(source) if isinstance(each, ast.expr)}
+        if ast.unparse(values[-1]) not in which:
+            says = f"This saves under {ast.unparse(values[-1])} what became of another {machine.called}. Save it where the one that was told of is"
+            yield _breach(self.statement, self.table, says=says)
+
+    def _taken_out(self, home: str, *, last: str) -> Iterator[Breach]:
+        machine, job = self._machine(home), job_around(self.classes, self.statement.file, self.statement.call)
+        if table_taken_from(self.statement.sql) != self.table or machine is None:
+            return
+        if last and last in _plain(self.statement.sql) and " OR " not in self.statement.sql.upper():
+            return
+        if job is None or not _is_told_here(job, machine, self.statement):
+            says = f"This takes a {machine.called} away, and {home} was never told why. Tell its after, and take it out only if that gives None"
+            yield _breach(self.statement, self.table, says=says)
+
+    def _machine(self, home: str) -> Machine | None:
+        return next((machine for machine in machines_in(self.classes) if machine.home == home), None)
+
+
+def _kinds_in(row: ast.Dict) -> Iterator[str]:
+    for key, value in zip(row.keys, row.values, strict=True):
+        match key, value:
+            case ast.Constant(value="kind"), ast.Constant(value=str(kind)):
+                yield kind
+            case _:
+                pass
+
+
+def _is_told_here(job: Job, machine: Machine, statement: Statement) -> bool:
+    for outer in job.file.around(statement.call):
+        match outer:
+            case ast.If(test=ast.Compare(left=given, ops=[ast.Is()], comparators=[ast.Constant(value=None)])):
+                return job.was_given(given, machine)
+            case _:
+                pass
+    return False
+
+
+def _read_as_text(classes: Classes, file: TypedFile, table: str, *, held: HoldsAState) -> Iterator[Breach]:
+    machine = next((each for each in machines_in(classes) if each.home == held.home), None)
+    if machine is None or machine.is_home_of(file.module):
         return
-    machine = next(each for each in machines_in(job.classes) if each.home == home)
-    if not takes_only(statement.sql, kind=machine.last_kind):
-        says = (
-            f"This may take out a {machine.called} that has moves left. Add to its WHERE: stage ->> 'kind' = "
-            f"'{machine.last_kind}' AND, so that only what is over for good goes"
-        )
-        yield job.breach("saved", statement.line, says=says)
-
-
-def done_only_sometimes(job: Job, saves: ast.AST, ask: ast.Call) -> Iterator[Breach]:
-    asked = f"{job.asks(ask)} is asked"
-    leaves = [node for node in ast.walk(job.function) if isinstance(node, LEAVES)]
-    up_to_the_job = [each for each in job.file.around(ask) if each in ast.walk(job.function)][:-1]
-    if any(leave.lineno < ask.lineno for leave in leaves) or not all(isinstance(e, _SURELY_RUN) for e in up_to_the_job):
-        says = f"{asked} only sometimes here, so what happened may be lost. Tell it every time"
-        yield job.breach("saved", ask.lineno, says=says)
-    given = values_given(ask)
-    names = {node.id for each in given for node in ast.walk(each) if isinstance(node, ast.Name)}
-    is_changed = any(each.arg in names and job.set_to(each.arg) for each in job.function.args.args)
-    if is_changed or any(isinstance(node, _CHOOSES) for each in given for node in ast.walk(each)):
-        says = f"{asked} about something other than what happened. Hand that over as it is"
-        yield job.breach("saved", ask.lineno, says=says)
-    line = getattr(saves, "lineno", ask.lineno)
-    between = [leave for leave in leaves if ask.lineno < leave.lineno < line]
-    for node in (saves, *between):
-        for test in (each.test for each in job.file.around(node) if isinstance(each, ast.If) and not _saves_both(each)):
-            if not _asks_only_whether_it_changed(job, test):
-                says = f"{ast.unparse(test)} decides whether to save what was given. Save it every time, or unless it is the same as before"
-                yield job.breach("saved", test.lineno, says=says)
-
-
-def _saves_both(choice: ast.If) -> bool:
-    return all(
-        any(isinstance(node, ast.Attribute) and node.attr == "execute" for step in way for node in ast.walk(step))
-        for way in (choice.body, choice.orelse)
-    )
-
-
-def _asks_only_whether_it_changed(job: Job, test: ast.expr) -> bool:
-    match test:
-        case ast.Compare(left=one, ops=[_], comparators=[ast.Constant(value=None)]):
-            return job.home_of(one) is not None
-        case ast.Compare(left=one, ops=[_], comparators=[other]):
-            return job.home_of(one) is not None and job.home_of(other) is not None
-        case _:
-            return False
-
-
-def _altered_as_it_is_read(file: TypedFile, classes: Classes) -> Iterator[Breach]:
     for node in file.nodes:
-        job = job_around(classes, file, node) if isinstance(node, ast.Call) else None
-        if job is None or not isinstance(node, ast.Call):
-            continue
-        reads_at_home = file.module in job.called and file.asked(node.func) == _READS
-        home = file.module if reads_at_home else job.asks(node)
-        if home == file.module and not reads_at_home:
-            continue
-        for given in values_given(node) if home is not None else ():
-            if _may_be_text(file, given) and _is_altered(job, given, frozenset()):
+        if isinstance(node, ast.Attribute) and node.attr == held.column and is_text(file.type_of(node)):
+            outer = file.holders.get(node)
+            asked = file.asked(outer.func).rpartition(".")[0] if isinstance(outer, ast.Call) else ""
+            if not machine.is_home_of(asked):
                 says = (
-                    f"{ast.unparse(given)} isn't what was saved. Read the text as it is, and let each old kind keep a record "
-                    "whose moves lead on from it"
+                    f"This reads the {machine.called} of {table} as text, where no type names each kind. Hand it straight to what reads "
+                    f"it in {held.home}, and match on what that gives"
                 )
-                yield job.breach("saved", given.lineno, says=says)
+                yield Breach("saved", file.path, node.lineno, f"{file.module}: {table}", says)
+        if isinstance(node, ast.Call) and _reads_one_from_other_text(
+            classes, file, node, machine=machine, column=held.column
+        ):
+            says = f"This reads a {machine.called} from text that isn't what its row holds. Hand over {held.column} as it was read"
+            yield Breach("saved", file.path, node.lineno, f"{file.module}: {table}", says)
 
 
-def _is_altered(job: Job, given: ast.expr, met: AbstractSet[str]) -> bool:
-    for node in ast.walk(given):
-        if isinstance(node, _ALTERS) or (isinstance(node, ast.Call) and _may_be_text(job.file, node)):
-            return True
-    names = {node.id for node in ast.walk(given) if isinstance(node, ast.Name)} - met
-    return any(_is_altered(job, each, met | names) for name in names for each in job.set_to(name))
+def _reads_one_from_other_text(
+    classes: Classes, file: TypedFile, call: ast.Call, *, machine: Machine, column: str
+) -> bool:
+    home, _, name = file.asked(call.func).rpartition(".")
+    gives_one = machine_of(classes, file.type_of(call)) is machine and machine.is_home_of(home)
+    text = [each for each in values_given(call) if is_text(file.type_of(each))]
+    as_read = all(isinstance(each, ast.Attribute) and each.attr == column for each in text)
+    return gives_one and name not in {MOVES, BEGINS} and bool(text) and not as_read
 
 
-def _may_be_text(file: TypedFile, node: ast.expr) -> bool:
-    held = file.type_of(node)
-    return is_text(held) or is_any(held)
+def _breach(statement: Statement, table: str, *, says: str) -> Breach:
+    return Breach("saved", statement.file.path, statement.line, table, says)

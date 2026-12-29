@@ -76,6 +76,10 @@ class Bubble:
     progress: Progress
 
 
+def is_captioned(bubble: Bubble) -> bool:
+    return bool(bubble.caption)
+
+
 @dataclass(frozen=True)
 class BubbleGone:
     id: TurnId

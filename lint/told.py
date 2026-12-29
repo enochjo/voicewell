@@ -1,103 +1,243 @@
 import ast
+import functools
 from collections.abc import Iterator, Mapping, Sequence
 from collections.abc import Set as AbstractSet
 from dataclasses import dataclass
 
-from lint.asked import Job
+from mypy.types import Instance
+
+from lint.asks import asked_by, deployed, that_ask
 from lint.breach import Breach
 from lint.catch_all import LEAVES
-from lint.machines import Machine, Seen, machines_in
-from lint.moves_inside import events_of, moves_in
+from lint.machines import Machine, ids_of, kept_in, key_of, machine_of, machines_in, states_of
+from lint.origins import given_to
 from lint.rules import stands_in
-from lint.typed import FUNCTIONS, Function, TypedFile, functions_by_name, values_given
+from lint.typed import FUNCTIONS, Function, TypedFile, only_asks, values_given, values_in
 from lint.unions import Classes, is_a_record
 
 _BLOCKS = ("body", "orelse", "finalbody")
 
-
-@dataclass(frozen=True)
-class _Tells:
-    file: TypedFile
-    function: Function
-    waits_first: bool
+type _Deployed = Mapping[str, tuple[TypedFile, Function]]
 
 
-def told_otherwise(classes: Classes) -> Iterator[Breach]:
-    functions = {
-        name: (file, function)
-        for name, (file, function) in functions_by_name(classes.files).items()
-        if not stands_in(file.path)
-    }
+def told_only_sometimes(classes: Classes) -> Iterator[Breach]:
+    functions = deployed(classes)
     for machine in machines_in(classes):
-        home = next(Seen(file, machine, classes) for file in classes.files if file.module == machine.home)
-        deciding = [move for move in moves_in(home) if move.leads_from == machine.states == move.leads_to and move.name]
-        telling = _that_tell(functions, {f"{machine.home}.{move.name}" for move in deciding})
-        picks = _that_pick(functions, machine, classes)
+        telling = _that_tell(functions, machine)
+        asking = _that_ask(classes, functions, machine)
         for file, function in functions.values():
-            if file.module != machine.home:
-                yield from _told_only_sometimes(Seen(file, machine, classes), function, telling, picks=picks)
-        events = {event for move in deciding for event in events_of(home, move.signature)}
-        yield from _said_in_two_places(classes, machine, events=events)
+            if not machine.is_home_of(file.module):
+                yield from _WhoTells(classes, machine, file, function).breaches(telling, asking=asking)
+        yield from _said_in_two_places(classes, machine)
 
 
-def _that_tell(functions: Mapping[str, tuple[TypedFile, Function]], deciding: AbstractSet[str]) -> Mapping[str, _Tells]:
-    telling = dict[str, _Tells]()
-    grown = True
+def _that_tell(functions: _Deployed, machine: Machine) -> AbstractSet[str]:
+    telling, grown = {f"{machine.home}.after"}, True
     while grown:
-        grown = False
-        for name, (file, function) in functions.items():
-            if name in telling or name in deciding:
-                continue
-            for call in (node for node in _done_at_once(function) if isinstance(node, ast.Call)):
-                asked = file.asked(call.func)
-                if asked in deciding or asked in telling:
-                    waits = _waits_between(function, function, call) or (
-                        asked in telling and telling[asked].waits_first
-                    )
-                    telling[name] = _Tells(file, function, waits)
-                    grown = True
-                    break
+        more = {
+            name
+            for name, (file, function) in functions.items()
+            if name not in telling
+            and any(_tells_at_once(file, function, call, telling=telling) for call in _calls_in(function))
+        }
+        telling, grown = telling | more, bool(more)
     return telling
 
 
-def _done_at_once(function: Function) -> Iterator[ast.AST]:
-    to_read = list[ast.AST](function.body)
+def _tells_at_once(file: TypedFile, function: Function, call: ast.Call, *, telling: AbstractSet[str]) -> bool:
+    return file.asked(call.func) in telling and not _waits_between(function, function, call)
+
+
+def _that_ask(classes: Classes, functions: _Deployed, machine: Machine) -> AbstractSet[str]:
+    asking = {
+        name
+        for name, (file, function) in functions.items()
+        if any(_reads_one(classes, file, node, machine=machine) for node in ast.walk(function))
+    }
+    return that_ask(classes, asking)
+
+
+def _reads_one(classes: Classes, file: TypedFile, node: ast.AST, *, machine: Machine) -> bool:
+    if not isinstance(node, ast.expr) or only_asks(file, node):
+        return False
+    held = file.type_of(node)
+    if machine_of(classes, held) is machine:
+        return True
+    is_kept = isinstance(node, ast.Attribute) and isinstance(node.ctx, ast.Load)
+    holds_another = held is not None and any(classes.one_of(each) & states_of(classes) for each in kept_in(held))
+    return is_kept and not holds_another and key_of(held) in ids_of(classes, machine)
+
+
+@dataclass(frozen=True, eq=False)
+class _WhoTells:
+    classes: Classes
+    machine: Machine
+    file: TypedFile
+    function: Function
+
+    def breaches(self, telling: AbstractSet[str], *, asking: AbstractSet[str]) -> Iterator[Breach]:
+        for call in _calls_in(self.function):
+            if self.file.asked(call.func) not in telling:
+                continue
+            about = self._that_say_which(call)
+            picked = [
+                each.test for given in values_given(call) for each in ast.walk(given) if isinstance(each, ast.IfExp)
+            ]
+            alone = [each.value for each in _steps_before(self.file, call) if isinstance(each, ast.Expr)]
+            checks = [each for each in alone if isinstance(each, ast.Call) and self._may_refuse(each)]
+            for test in (*_tests_before(self.file, call), *picked, *checks):
+                asks = self._asks(test, asking=asking, about=about) or self._finds_but_never_tells(test, call)
+                if asks and not _waits_between(self.function, test, call):
+                    says = (
+                        f"{ast.unparse(test)} decides whether the {self.machine.called} hears of this, or what it hears. Tell it every "
+                        "time, and let the state it is in say what follows"
+                    )
+                    yield self.machine.breach("saved", self.file, test.lineno, says=says)
+                    break
+
+    def _finds_but_never_tells(self, test: ast.expr, call: ast.Call) -> bool:
+        told = frozenset[str]().union(*map(_names, values_given(call)))
+        for node in ast.walk(test):
+            match node:
+                case ast.Compare(left=found, ops=[ast.Is() | ast.IsNot()], comparators=[ast.Constant(value=None)]):
+                    name = found.target.id if isinstance(found, ast.NamedExpr) else ast.unparse(found)
+                    sources = [found.value] if isinstance(found, ast.NamedExpr) else [found]
+                    sources += self._set_to(found.id) if isinstance(found, ast.Name) else []
+                    if any(map(self._answers_of_one, sources)) and name not in told:
+                        return True
+                case _:
+                    pass
+        return False
+
+    def _answers_of_one(self, source: ast.expr) -> bool:
+        if not isinstance(source, ast.Call) or self._is_one(source):
+            return False
+        home = self.file.asked(source.func).rpartition(".")[0]
+        return self.machine.is_home_of(home) and any(map(self._is_one, values_given(source)))
+
+    def _may_refuse(self, check: ast.Call) -> bool:
+        _, function = deployed(self.classes).get(self.file.asked(check.func), (None, None))
+        return function is not None and any(isinstance(node, ast.Raise) for node in ast.walk(function))
+
+    def _that_say_which(self, call: ast.Call) -> AbstractSet[str]:
+        given = [value for value in values_given(call) if not self._is_an_event(value)]
+        named = {node.id for value in given for node in ast.walk(value) if isinstance(node, ast.Name)} - {"self"}
+        loops = [each for each in self.file.around(call) if isinstance(each, ast.For | ast.AsyncFor)]
+        together = [{node.id for node in ast.walk(loop.target) if isinstance(node, ast.Name)} for loop in loops]
+        return named.union(*(names for names in together if names & named))
+
+    def _is_an_event(self, value: ast.expr) -> bool:
+        held = self.file.type_of(value)
+        return held is not None and bool(self.classes.one_of(held) & self.machine.events)
+
+    def _asks(self, node: ast.expr, *, asking: AbstractSet[str], about: AbstractSet[str]) -> bool:
+        match node:
+            case ast.Compare(left=found, ops=[ast.Is() | ast.IsNot()], comparators=[ast.Constant(value=None)]):
+                return self._was_picked(found, asking=asking, about=about) or (
+                    not self._finds_one(found) and self._asks(found, asking=asking, about=about)
+                )
+            case ast.Compare(left=which, ops=[ast.In() | ast.NotIn()], comparators=[among]):
+                is_which = bool({each.id for each in ast.walk(which) if isinstance(each, ast.Name)} & about)
+                return is_which and any(self._reaches_one(each, asking) for each in ast.walk(among))
+            case ast.Compare(left=one, ops=[ast.Eq()], comparators=[other]) if {*_names(one), *_names(other)} & about:
+                return any(self._is_among_those_asked(name, asking) for name in _names(one) | _names(other))
+            case ast.NamedExpr(value=value):
+                return self._asks(value, asking=asking, about=about)
+            case ast.Name(id=name) if not self._is_one(node):
+                return (
+                    any(
+                        self._asks(value, asking=asking, about=about)
+                        for value in self._set_to(name)
+                        if value is not node
+                    )
+                    if not self._finds_one(node)
+                    else False
+                )
+            case ast.Call() if not asked_by(self.file, node).isdisjoint(asking) or any(map(self._is_one, node.args)):
+                return self._is_given(node, about)
+            case _ if self._is_one(node):
+                return self._is_given(node, about)
+            case _:
+                inner = [each for each in ast.iter_child_nodes(node) if isinstance(each, ast.expr)]
+                return any(self._asks(each, asking=asking, about=about) for each in inner)
+
+    def _was_picked(self, found: ast.expr, *, asking: AbstractSet[str], about: AbstractSet[str]) -> bool:
+        sources = self._set_to(found.id) if isinstance(found, ast.Name) else [found]
+        inside = [each for source in sources for each in ast.walk(source)]
+        picked = [test for each in inside if isinstance(each, ast.comprehension) for test in each.ifs]
+        asked = [each for each in sources if isinstance(each, ast.Call) and self._gives_a_record(each)]
+        return any(self._asks(test, asking=asking, about=about) for test in picked) or any(
+            not asked_by(self.file, each).isdisjoint(asking) and self._is_given(each, about) for each in asked
+        )
+
+    def _gives_a_record(self, call: ast.Call) -> bool:
+        held = self.file.type_of(call)
+        is_at_home = self.machine.is_home_of(self.file.asked(call.func).rpartition(".")[0])
+        kinds = frozenset[str]() if held is None else self.classes.one_of(held) - self.machine.states
+        return not is_at_home and any(is_a_record(self.classes.ours[kind]) for kind in kinds)
+
+    def _is_among_those_asked(self, name: str, asking: AbstractSet[str]) -> bool:
+        loops = [each for each in ast.walk(self.function) if isinstance(each, ast.For | ast.comprehension)]
+        over = [loop.iter for loop in loops if name in _names(loop.target)]
+        return any(isinstance(each, ast.Call) and not asked_by(self.file, each).isdisjoint(asking) for each in over)
+
+    def _is_given(self, node: ast.expr, about: AbstractSet[str]) -> bool:
+        named = {each.id for each in ast.walk(node) if isinstance(each, ast.Name)} - {"self"}
+        behind = {
+            each.id
+            for name in named
+            for value in self._set_to(name)
+            for each in ast.walk(value)
+            if isinstance(each, ast.Name)
+        }
+        return bool((named | behind) & about)
+
+    def _reaches_one(self, node: ast.AST, asking: AbstractSet[str]) -> bool:
+        if not isinstance(node, ast.expr):
+            return False
+        if isinstance(node, ast.Name):
+            return any(self._reaches_one(each, asking) for value in self._set_to(node.id) for each in ast.walk(value))
+        return _reads_one(self.classes, self.file, node, machine=self.machine) or not asking.isdisjoint(
+            asked_by(self.file, node)
+        )
+
+    def _is_one(self, node: ast.expr) -> bool:
+        return machine_of(self.classes, self.file.type_of(node)) is self.machine
+
+    def _finds_one(self, node: ast.expr) -> bool:
+        held = self.file.type_of(node)
+        return held is not None and any(
+            isinstance(one, Instance) and (one.type.is_newtype or is_a_record(one.type)) for one in values_in(held)
+        )
+
+    def _set_to(self, name: str) -> Sequence[ast.expr]:
+        return [
+            value for each in ast.walk(self.function) for value in given_to(name, each) if name not in _names(value)
+        ]
+
+
+def _names(value: ast.expr) -> AbstractSet[str]:
+    return {each.id for each in ast.walk(value) if isinstance(each, ast.Name)}
+
+
+@functools.cache
+def _calls_in(function: Function) -> Sequence[ast.Call]:
+    to_read, found = list[ast.AST](function.body), list[ast.Call]()
     while to_read:
         node = to_read.pop()
-        yield node
+        if isinstance(node, ast.Call):
+            found.append(node)
         if not isinstance(node, FUNCTIONS):
             to_read.extend(ast.iter_child_nodes(node))
+    return found
 
 
 def _waits_between(function: Function, since: ast.AST, until: ast.expr) -> bool:
-    begun = (since.lineno, since.col_offset) if isinstance(since, ast.stmt | ast.expr) else (0, 0)
+    begun = (0, 0) if since is function else (getattr(since, "lineno", 0), getattr(since, "col_offset", 0))
     ended = (until.end_lineno or until.lineno, until.end_col_offset or 0)
     return any(
         isinstance(node, ast.Await) and begun <= (node.lineno, node.col_offset) < ended for node in ast.walk(function)
     )
-
-
-def _told_only_sometimes(
-    seen: Seen, function: Function, telling: Mapping[str, _Tells], *, picks: AbstractSet[str]
-) -> Iterator[Breach]:
-    job = Job(seen.file, function, seen.classes)
-    for call in (node for node in ast.walk(function) if isinstance(node, ast.Call)):
-        tells = telling.get(seen.file.asked(call.func))
-        if tells is None or tells.waits_first:
-            continue
-        picked_by = [
-            each.test for value in values_given(call) for each in ast.walk(value) if isinstance(each, ast.IfExp)
-        ]
-        for test in (*_tests_before(seen.file, call), *picked_by):
-            about = _asks_of_the_state(seen, job, test) or _asks_a_list_of_them(job, test, picks)
-            is_settled_here = test in picked_by or not _is_learnt(job, call, since=test)
-            if about is not None and is_settled_here and not _waits_between(function, test, call):
-                says = (
-                    f"{about} decides whether {seen.machine.called} hears of this, so the machine isn't asked. Tell it every time, "
-                    "and let the state it is in say what follows"
-                )
-                yield job.breach("saved", test.lineno, says=says)
-                break
 
 
 def _tests_before(file: TypedFile, call: ast.Call) -> Iterator[ast.expr]:
@@ -116,109 +256,50 @@ def _tests_before(file: TypedFile, call: ast.Call) -> Iterator[ast.expr]:
                 yield subject
             case ast.BoolOp(values=values):
                 yield from values[: values.index(inner)] if isinstance(inner, ast.expr) else ()
+            case ast.FunctionDef() | ast.AsyncFunctionDef() | ast.Lambda():
+                break
             case _:
                 pass
+        inner = outer
+    yield from _left_early(_steps_before(file, call))
+
+
+def _left_early(before: Iterator[ast.stmt]) -> Iterator[ast.expr]:
+    for step in before:
+        match step:
+            case ast.Assert(test=test):
+                yield test
+            case ast.If(test=test) | ast.While(test=test) | ast.Match(subject=test) if any(
+                isinstance(node, LEAVES) for node in ast.walk(step)
+            ):
+                yield test
+            case _:
+                pass
+
+
+def _steps_before(file: TypedFile, call: ast.Call) -> Iterator[ast.stmt]:
+    inner: ast.AST = call
+    for outer in file.around(call):
         for block in (getattr(outer, name, None) for name in _BLOCKS):
             if isinstance(block, list) and inner in block:
-                yield from _left_early(block[: block.index(inner)])
+                yield from block[: block.index(inner)]
         if isinstance(outer, FUNCTIONS):
             return
         inner = outer
 
 
-def _left_early(before: Sequence[ast.stmt]) -> Iterator[ast.expr]:
-    for step in before:
-        if isinstance(step, ast.If) and any(isinstance(node, LEAVES) for node in ast.walk(step)):
-            yield step.test
-        if isinstance(step, ast.Match) and any(isinstance(node, LEAVES) for node in ast.walk(step)):
-            yield step.subject
-
-
-def _asks_of_the_state(seen: Seen, job: Job, test: ast.expr) -> str | None:
-    for node in ast.walk(test):
-        if isinstance(node, ast.Name) and not seen.is_one(seen.file.type_of(node)):
-            for value in job.set_to(node.id):
-                if any(_is_told_apart(seen, each) for each in ast.walk(value)):
-                    return node.id
-        if _is_told_apart(seen, node) or (node is test and _is_one(seen, node)):
-            return ast.unparse(test)
-    return None
-
-
-def _that_pick(
-    functions: Mapping[str, tuple[TypedFile, Function]], machine: Machine, classes: Classes
-) -> AbstractSet[str]:
-    asked = {
-        name: {file.asked(node.func) for node in ast.walk(function) if isinstance(node, ast.Call)}
-        for name, (file, function) in functions.items()
-    }
-    picks = {
-        name
-        for name, (file, function) in functions.items()
-        if any(_is_told_apart(Seen(file, machine, classes), node) for node in ast.walk(function))
-    }
-    while more := {name for name in asked if name not in picks and not asked[name].isdisjoint(picks)}:
-        picks |= more
-    return picks
-
-
-def _asks_a_list_of_them(job: Job, test: ast.expr, picks: AbstractSet[str]) -> str | None:
-    for node in ast.walk(test):
-        if isinstance(node, ast.Compare) and isinstance(node.ops[0], ast.In | ast.NotIn):
-            listed = [inner for side in node.comparators for inner in ast.walk(side)]
-            known = [value for inner in listed if isinstance(inner, ast.Name) for value in job.set_to(inner.id)]
-            calls = [each for held in (*listed, *known) for each in ast.walk(held) if isinstance(each, ast.Call)]
-            if any(job.file.asked(call.func) in picks for call in calls):
-                return ast.unparse(node)
-    return None
-
-
-def _is_one(seen: Seen, node: ast.AST) -> bool:
-    return isinstance(node, ast.expr) and bool(seen.is_one(seen.file.type_of(node)))
-
-
-def _is_told_apart(seen: Seen, node: ast.AST) -> bool:
-    match node:
-        case ast.Call():
-            return any(_is_one(seen, each) for each in values_given(node)) and not _is_one(seen, node)
-        case ast.Compare(left=left, comparators=others):
-            sides = [left, *others]
-            is_missing = any(isinstance(side, ast.Constant) and side.value is None for side in sides)
-            reads = any(isinstance(side, ast.Attribute) and _is_one(seen, side.value) for side in sides)
-            is_settled = any(isinstance(side, ast.Constant) for side in sides)
-            return (any(_is_one(seen, side) for side in sides) and not is_missing) or (reads and is_settled)
-        case ast.Attribute(value=owner):
-            return _is_one(seen, owner) and isinstance(
-                seen.file.holders.get(node), ast.If | ast.IfExp | ast.BoolOp | ast.UnaryOp
-            )
-        case _:
-            return False
-
-
-def _is_learnt(job: Job, call: ast.Call, *, since: ast.expr) -> bool:
-    given = [value for each in values_given(call) for value in ast.walk(each)]
-    known = [value for node in given if isinstance(node, ast.Name) for value in job.set_to(node.id)]
-    later = [node for value in known if value.lineno >= since.lineno for node in ast.walk(value)]
-    return any(
-        isinstance(node, ast.Call) and not any(map(is_a_record, job.file.classes_said(node.func)))
-        for node in (*given, *later)
-    )
-
-
-def _said_in_two_places(classes: Classes, machine: Machine, *, events: AbstractSet[str]) -> Iterator[Breach]:
+def _said_in_two_places(classes: Classes, machine: Machine) -> Iterator[Breach]:
     first = dict[str, str]()
     for file in classes.files:
-        if stands_in(file.path) or file.module == machine.home:
+        if stands_in(file.path) or machine.is_home_of(file.module):
             continue
         for call in (node for node in file.nodes if isinstance(node, ast.Call)):
-            for given in values_given(call):
-                held = file.type_of(given)
-                said = frozenset[str]() if held is None else classes.one_of(held) & events
-                place = f"{file.path}:{given.lineno}"
-                if len(said) == 1 and first.setdefault(event := min(said), place) != place:
-                    name = event.rpartition(".")[2]
+            said = {made.fullname for made in file.classes_said(call.func)} & machine.events
+            for event in said:
+                place = f"{file.path}:{call.lineno}"
+                if first.setdefault(event, place) != place:
                     says = (
-                        f"{first[event]} says {name} already. Have both go through the function that says it, or, if something "
-                        "else happened, name an event for that"
+                        f"{first[event]} says {event.rpartition('.')[2]} already. Have both go through the function that says it, or, if "
+                        "something else happened, name an event for that"
                     )
-                    yield Breach("machines", file.path, given.lineno, machine.called, says)
+                    yield machine.breach("machines", file, call.lineno, says=says)

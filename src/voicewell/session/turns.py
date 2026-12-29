@@ -33,7 +33,6 @@ __all__ = ["TURNS_BEFORE", "Turns"]
 TURNS_BEFORE = 12
 _MOST_HABIT = 50.0
 _A_READING_GAINS_PER_LETTER = 1.0
-_IN_DOUBT_PER_LETTER = -1.0
 
 
 @dataclass(frozen=True)
@@ -94,7 +93,7 @@ class Turns:
             Said(self._voices.who_said(what.id), hearings[0].words),
             _or_perhaps(hearings[0], hearings),
             self._before(what.id),
-            in_doubt=_in_doubt(hearings[0]),
+            fit=hearings[0].fit,
             start=what.start,
             end=what.end,
             fits=fits,
@@ -137,7 +136,7 @@ class Turns:
             sentence,
             said=replace(sentence.said, words=best.words),
             or_perhaps=_or_perhaps(best, _fittest_first([*read, *hearings])),
-            in_doubt=_in_doubt(best),
+            fit=best.fit,
         )
         self._happens(choice.turn, ReadAs(sentence, chosen))
 
@@ -155,10 +154,6 @@ def _fittest_first(made_out: Sequence[HeardAs]) -> Sequence[HeardAs]:
 
 def _or_perhaps(best: HeardAs, made_out: Sequence[HeardAs]) -> tuple[str, ...]:
     return tuple(dict.fromkeys(each.words for each in made_out if each.words != best.words))
-
-
-def _in_doubt(best: HeardAs) -> bool:
-    return best.fit < _IN_DOUBT_PER_LETTER * len(letters(best.words))
 
 
 def _worth_as_read(reading: HeardAs) -> float:

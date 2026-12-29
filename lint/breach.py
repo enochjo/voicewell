@@ -10,6 +10,15 @@ _READ_BY_OLDER_PAGES = (
     "at all until the caption came"
 )
 _LIFE = "voicewell.front_desk.sessions.life"
+_TAB = "voicewell.front_desk.credits.tab_life"
+_NOBODY_MAKES_ONE = (
+    "nothing makes one any more. A row saved before a session's Stage said this holds it, and stage_saved leads it on as "
+    "it is read. It goes once no such row can be left"
+)
+_SAVED_SO = (
+    "rows in the live database hold it by this name, and only the Charged event sets it, from the minutes that are left. A new "
+    "one is refused"
+)
 _OVER_FOR_ANY_REASON = (
     "it may end before or after its GPU is rented, and by itself or as someone asked, so every pair of the two can "
     "happen, and a record of each would rule nothing out"
@@ -25,33 +34,42 @@ _ACCEPTED: Mapping[tuple[str, str], str] = {
     ("back-doors", "voicewell.shared.wire: vars"): (
         "argparse keeps a command's words nowhere but in the attributes of its namespace, and this is their one reader"
     ),
-    ("beside", "closed_accounts"): (
-        "a deleted Account's own row goes, name and email with it, so only its number is left to say that money paid for "
-        "it late goes back"
-    ),
-    ("beside", "forgotten_voices"): (
-        "each row is a saved VoiceForgotten. The voice's own row must go, name and voiceprint with it, and only "
-        "change_voice adds one here, where what_stands says so"
-    ),
-    ("blanks", "voicewell.session.bubble_life: bubble.caption"): _READ_BY_OLDER_PAGES,
-    ("blanks", "voicewell.session.bubble_life: to.caption"): _READ_BY_OLDER_PAGES,
-    ("facts", "voicewell.shared.tasks: _running"): (
-        "asyncio itself lets go of a task that nobody holds, whoever started it, so this one place holds each until it ends"
-    ),
+    ("blanks", "voicewell.session.messages: bubble.caption"): _READ_BY_OLDER_PAGES,
     ("failures", "voicewell.session.connections: (WebSocketDisconnect, WebSocketDisconnected)"): (
         "a Phone that goes is how every connection ends, and whoever let it in lets it go in its finally, so there is "
         "nobody left to tell"
     ),
-    ("states", f"{_LIFE}.SettingUp"): (
-        "nothing makes one any more. A row saved before a session's Stage said this holds it, and stage_saved in "
-        "front_desk/sessions/life.py leads it on as it is read. It goes once no such row can be left"
+    ("saved", "voicewell.session.voices: SaidBySomeone"): (
+        "a voice's number is drawn for a turn still being said, and one drawn for a turn already told whose it is would be "
+        "a number that nobody has"
     ),
-    ("states", f"{_LIFE}.Live: not_listed_since, credits_low"): (
-        "RunPod may leave a GPU out of its list however much its host has left to pay with, so every pair of the two can "
-        "happen, and a record of each would rule nothing out"
+    ("states", f"{_LIFE}.saved: saved.got_to"): _NOBODY_MAKES_ONE,
+    ("states", f"{_LIFE}.stages.SettingUp"): _NOBODY_MAKES_ONE,
+    ("states", f"{_LIFE}.stages.Live.credits_low"): _SAVED_SO,
+    ("states", f"{_LIFE}.stages.Live: credits_low is settled"): _SAVED_SO,
+    **{
+        ("states", f"{_LIFE}.stages.{kind}: {held} may be missing"): _OVER_FOR_ANY_REASON
+        for kind in ("Over", "Gone")
+        for held in ("why", "cost")
+    },
+    **{
+        ("states", f"{_LIFE}.stages.{kind}: not_listed_since may be missing"): (
+            "RunPod may leave a GPU out of its list however far its session has got, so a record of each would double every one "
+            "of these Stages and rule nothing out"
+        )
+        for kind in ("Booting", "Loading", "NearlyReady", "Live")
+    },
+    **{
+        ("states", f"voicewell.session.caption_life.{kind}: last may be missing"): (
+            "the words a reader sees until new ones come are the same whatever is asked for, and at first there are none"
+        )
+        for kind in ("NotAsked", "OnItsWay", "CameToNothing", "WantedAnew")
+    },
+    ("states", f"{_TAB}.OpenTab.out_of_credits"): _SAVED_SO,
+    ("states", f"{_TAB}.Receipt.out_of_credits"): _SAVED_SO,
+    ("states", "voicewell.session.messages.Bubble.progress"): (
+        "a Bubble is what a Phone was sent, held only to send what differs, and Phones read this word on the wire"
     ),
-    ("states", f"{_LIFE}.Over: why, cost"): _OVER_FOR_ANY_REASON,
-    ("states", f"{_LIFE}.Gone: why, cost"): _OVER_FOR_ANY_REASON,
     ("states", "voicewell.session.messages.Bubble"): (
         "there are no words as heard to show beneath a caption in the language that was spoken, however far along it "
         "is, so every pair of the two can happen"
@@ -65,7 +83,7 @@ _ACCEPTED: Mapping[tuple[str, str], str] = {
     ),
     ("states", "voicewell.shared.desk_link.Orders"): (
         "a session started before a deploy reads both names from the Front desk's answer until it ends, so neither may "
-        "go. Only orders() in front_desk/sessions/life.py makes one, and it never says both"
+        "go. Only orders() in front_desk/sessions/life/what_follows.py makes one, and it never says both"
     ),
 }
 

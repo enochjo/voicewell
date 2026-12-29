@@ -3,6 +3,16 @@ from array import array
 from voicewell.session.ids import AudioKey
 from voicewell.session.listener import RecordingId
 from voicewell.session.messages import TappedToRecord
+from voicewell.session.tap_life import (
+    SoundCame,
+    TapHappening,
+    TappedAgain,
+    TappedSound,
+    after,
+    begun,
+    is_whole,
+    its_own,
+)
 
 __all__ = ["Taps"]
 
@@ -11,19 +21,22 @@ class TappedRecording:
     def __init__(self, recording: RecordingId, tapped: TappedToRecord) -> None:
         self.id = recording
         self._tapped = tapped
-        self._samples: int | None = None
-        self._taken = 0
+        self._sound: TappedSound = begun()
 
     @property
     def is_whole(self) -> bool:
-        return self._samples is not None and self._taken >= self._samples
+        return is_whole(self._sound)
 
     def ends_at(self, next_tap: TappedToRecord) -> None:
-        self._samples = max(0, round((next_tap.at - self._tapped.at) * self._tapped.rate))
+        self._happens(TappedAgain(max(0, round((next_tap.at - self._tapped.at) * self._tapped.rate))))
 
     def takes(self, sound: array[int]) -> array[int]:
-        before, self._taken = self._taken, self._taken + len(sound)
-        return sound if self._samples is None else sound[: max(0, self._samples - before)]
+        before = self._sound
+        self._happens(SoundCame(len(sound)))
+        return its_own(before, sound)
+
+    def _happens(self, happened: TapHappening) -> None:
+        self._sound = after(self._sound, happened)
 
 
 class Taps:

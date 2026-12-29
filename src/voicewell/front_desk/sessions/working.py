@@ -5,30 +5,37 @@ from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 
+from voicewell.front_desk.credits import SessionCost
 from voicewell.front_desk.database import SessionNumber
-from voicewell.front_desk.sessions import life, what_follows
 from voicewell.front_desk.sessions.cloudflare import Cloudflare
 from voicewell.front_desk.sessions.kept import KeptSessions, Session
 from voicewell.front_desk.sessions.life import (
+    STAYS_AFTER_FAILING,
     AskedToEnd,
     Booting,
     Gone,
+    GpuComesUp,
     GpuEnded,
     GpuNotListed,
-    GpuSeen,
+    GpuRuns,
     Happened,
     Live,
     Loading,
     LogRead,
     NearlyReady,
-    NotRented,
     Over,
     Reached,
     Rented,
+    RentFailed,
     Renting,
+    RentRefused,
     Stage,
     TimePassed,
     ToldToEnd,
+    is_unseen,
+    its_gpu_may_go,
+    next_look,
+    tells_why_it_failed,
 )
 from voicewell.gpus import (
     ENDS_ITSELF_AFTER,
@@ -86,7 +93,7 @@ class Rentals:
         )
         settings = {
             **as_environment(order),
-            **as_environment(StartSettings(tunnel_token, int(life.STAYS_AFTER_FAILING.total_seconds()))),
+            **as_environment(StartSettings(tunnel_token, int(STAYS_AFTER_FAILING.total_seconds()))),
         }
         job = GpuJob(
             session.name,
@@ -174,28 +181,32 @@ class Working:
         self._see_through(session, self._rent)
 
     def _see_through(self, session: Session, first: Callable[[Session], Coroutine[None, None, Stage]]) -> None:
-        alarm = self._alarms.begin(session.number)
+        self._work.start(self._seen_through(session, first, self._alarms.begin(session.number)))
 
-        async def seen_through() -> None:
-            do = first
-            while True:
-                alarm.clear()
-                stage = await tried(
-                    do(session), if_it_fails=f"A look at session {session.number} failed; the next still happens"
-                )
-                do, now = self._look, self._clock.now()
-                again: datetime | None = now + _LOOKED_AT_AGAIN_AFTER
-                if not isinstance(stage, Failed):
-                    again = what_follows.next_look(stage, now, up_since=self._up_since)
-                if again is None:
-                    self._alarms.end(session.number)
-                    return
-                await self._until(again, alarm)
+    async def _seen_through(
+        self, session: Session, first: Callable[[Session], Coroutine[None, None, Stage]], alarm: asyncio.Event
+    ) -> None:
+        begun = await self._done_and_next_due(session, first)
+        await self._until(self._clock.now() if begun is None else begun, alarm)
+        while (again := await self._done_and_next_due(session, self._look)) is not None:
+            await self._until(again, alarm)
+        self._alarms.end(session.number)
 
-        self._work.start(seen_through())
+    async def _done_and_next_due(
+        self, session: Session, do: Callable[[Session], Coroutine[None, None, Stage]]
+    ) -> datetime | None:
+        stage = await tried(
+            do(session), if_it_fails=f"A look at session {session.number} failed; the next still happens"
+        )
+        now = self._clock.now()
+        again: datetime | None = now + _LOOKED_AT_AGAIN_AFTER
+        if not isinstance(stage, Failed):
+            again = next_look(stage, now, up_since=self._up_since)
+        return again
 
     async def _until(self, moment: datetime, alarm: asyncio.Event) -> None:
         await first_done(self._clock.sleep(max(0, (moment - self._clock.now()).total_seconds())), alarm.wait())
+        alarm.clear()
 
     async def _rent(self, session: Session) -> Stage:
         return self._answered(
@@ -207,9 +218,13 @@ class Working:
         match rental:
             case RentedGpu():
                 log.info("Session %s is on the GPU %s, an %s", session.number, session.name, rental.card)
-                return self._changed(session, Rented(rental))
+                cost = SessionCost(rental.card, rental.dollars_per_hour, rental.rented_at, ready_at=None, haiku=None)
+                rented = self._changed(session, Rented(cost))
+                if rental.state is not GpuState.RUNNING:
+                    return rented
+                return self._changed(session, _as_listed(rental, up_since=self._up_since))
             case NoGpu(why):
-                return self._changed(session, NotRented(why))
+                return self._changed(session, RentFailed() if why is None else RentRefused(why))
 
     async def _look(self, session: Session) -> Stage:
         stage = self._changed(session, TimePassed(self._up_since))
@@ -224,18 +239,15 @@ class Working:
                 return await self._look_at_its_gpu(session)
             case AskedToEnd() | ToldToEnd() | Gone():
                 return stage
-            case Over(gpu_until=gpu_until):
-                return await self._end(session) if self._clock.now() >= gpu_until else stage
+            case Over():
+                return await self._end(session) if its_gpu_may_go(stage, self._clock.now()) else stage
 
     async def _look_at_its_gpu(self, session: Session) -> Stage:
-        stage = self._kept.numbered(session.number).stage
-        if not what_follows.is_unseen(stage, self._clock.now()):
+        stage = self._kept.stage_of(session.number)
+        if not is_unseen(stage, self._clock.now()):
             return stage
         await self._keep_start_log(session)
-        gpu = await self._rentals.gpu_of(session)
-        if gpu is None or gpu.state is GpuState.STOPPED:
-            return self._changed(session, GpuNotListed(self._up_since))
-        return self._changed(session, GpuSeen(gpu.state))
+        return self._changed(session, _as_listed(await self._rentals.gpu_of(session), up_since=self._up_since))
 
     async def _end(self, session: Session) -> Stage:
         await self._keep_start_log(session)
@@ -243,14 +255,13 @@ class Working:
         return self._changed(session, GpuEnded())
 
     async def _keep_start_log(self, session: Session) -> None:
-        stage = self._kept.numbered(session.number).stage
-        if not what_follows.tells_why_it_failed(stage):
+        if not tells_why_it_failed(self._kept.stage_of(session.number)):
             return
         if not isinstance(log := await self._rentals.log_of(session), NoLog):
             self._changed(session, LogRead(log))
 
     def _changed(self, session: Session, happened: Happened) -> Stage:
-        return self._kept.change(session.number, happened).stage
+        return self._kept.change(session.number, happened)
 
     async def _sweep_regularly(self) -> None:
         while True:
@@ -260,3 +271,13 @@ class Working:
     def _no_sessions(self, listed: Sequence[str]) -> list[str]:
         had = {session.name for session in self._kept.not_gone()}
         return [name for name in listed if name not in had]
+
+
+def _as_listed(gpu: RentedGpu | None, *, up_since: datetime) -> GpuComesUp | GpuRuns | GpuNotListed:
+    match None if gpu is None else gpu.state:
+        case None | GpuState.STOPPED:
+            return GpuNotListed(up_since)
+        case GpuState.WAITING | GpuState.STARTING:
+            return GpuComesUp()
+        case GpuState.RUNNING:
+            return GpuRuns()

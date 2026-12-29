@@ -38,7 +38,7 @@ def _luck() -> float:
 async def _waits(one: Asks) -> None:
     await one
 
-=== tables: a row replaced: src/voicewell/shop/kept.py
+=== saved: a row replaced: src/voicewell/shop/kept.py
 def _other(database: Database) -> None:
     database.read(object, "REPLACE INTO doors VALUES (1, '')")
 
@@ -47,57 +47,51 @@ from voicewell.shop.life import Burnt, Open, _after_open
 def _goes(door: Open) -> None:
     _after_open(door, Burnt())
 
-=== tables: a second way to add a row: src/voicewell/shop/kept.py
+=== saved: a row added as text: src/voicewell/shop/kept.py
 def _other(database: Database) -> None:
     database.read(object, "INSERT INTO doors VALUES (1, '')")
 
 === machines: a saved state led back: src/voicewell/shop/life.py
 def _after_gone(door: Gone) -> Open | Gone:
-    return door if door.seen else begun()
+    return door if door.seen > len('gone') else begun()
 
 === tables: a value worked out in SQL: src/voicewell/shop/kept.py
 def _other(database: Database) -> None:
     database.read(object, "INSERT INTO rung (id, times) VALUES (?, abs(?))", 1, 2)
 
-=== tables: a column that is another thing: src/voicewell/shop/kept.py
+=== tables and saved: a column that is another thing: src/voicewell/shop/kept.py
 def _other(database: Database) -> None:
     database.read(object, "SELECT upper(door) AS door FROM doors")
-
-=== tables: a second way to take out a row: src/voicewell/shop/kept.py
-def _one(database: Database) -> None:
-    database.read(object, "DELETE FROM rung WHERE id = ?", 1)
-def _other(database: Database) -> None:
-    database.read(object, "DELETE FROM rung")
 
 === tables: a value worked out where many are added: src/voicewell/shop/kept.py
 def _other(database: Database) -> None:
     database.read(object, "INSERT INTO rung (id, times) VALUES (1, 2), (?, ? + 1)", 1, 2)
 
-=== tables and beside: a column set twice: src/voicewell/shop/kept.py
+=== tables and saved: a column set twice: src/voicewell/shop/kept.py
 def _other(database: Database) -> None:
     database.read(object, "UPDATE doors SET door = ''")
 
-=== saved and tables: a row taken out without asking: src/voicewell/shop/kept.py
+=== saved: a row taken out without asking: src/voicewell/shop/kept.py
 def _other(database: Database) -> None:
     database.read(object, "DELETE FROM doors WHERE id = ?", 1)
 
-=== tables and cases: a value altered as SQL reads it: src/voicewell/shop/kept.py
+=== tables and saved: a value altered as SQL reads it: src/voicewell/shop/kept.py
 def _other(database: Database) -> None:
     database.read(object, "SELECT replace(door, 'gone', 'open') FROM doors")
 
-=== saved and tables: a row taken out by what begins with another word: src/voicewell/shop/kept.py
+=== saved: a row taken out by what begins with another word: src/voicewell/shop/kept.py
 def _other(database: Database) -> None:
     database.read(object, "WITH old AS (SELECT 1 AS n) DELETE FROM main.doors WHERE id IN (SELECT n FROM old)")
 
-=== beside: a column beside the state: src/voicewell/shop/kept.py
+=== saved: a column beside the state: src/voicewell/shop/kept.py
 def _pauses(database: Database) -> None:
     database.read(object, "UPDATE doors SET id = ? WHERE id = ?", 1, 2)
 
-=== cases: kinds picked in SQL: src/voicewell/shop/kept.py
+=== saved: kinds picked in SQL: src/voicewell/shop/kept.py
 def _going(database: Database) -> None:
     database.read(object, "SELECT id FROM doors WHERE door ->> 'kind' IN ('open', 'shut')")
 
-=== saved and machines: an old kind changed as text: src/voicewell/shop/life.py
+=== machines: an old kind changed as text: src/voicewell/shop/life.py
 def old_door_saved(text: str) -> Open:
     return read_any_version(text.replace("ajar", "open"), Open)
 
@@ -110,12 +104,38 @@ def _luck() -> object:
 def _kind(database: Database) -> object:
     return database.read(object, "SELECT door ->> 'kind' FROM doors WHERE id = ?", 1)
 
-=== saved and states: a state's text searched: src/voicewell/shop/kept.py
+=== saved: a state's text searched: src/voicewell/shop/kept.py
 def _is_open(database: Database) -> bool:
     (kept,) = database.read(KeptDoor, "SELECT door FROM doors WHERE id = ?", 1)
     return "open" in kept.door
 
-=== beside and machines: a state saved in a second table: src/voicewell/shop/kept.py
+=== machines and saved: a state saved in a second table: src/voicewell/shop/kept.py
 def _copies(database: Database, number: int, happened: Happened) -> None:
     door = after(door_saved(""), happened)
     database.read(object, "INSERT INTO rung (id, times) VALUES (?, ?)", number, written(door))
+
+=== machines and states: an after told more than what happened: src/voicewell/shop/life.py
+def _after_shut_when(door: Shut, happened: Happened, warm: bool) -> Shut | Gone:
+    return Gone(door.seen) if warm else door
+
+=== states: a number made up for each kind: src/voicewell/shop/life.py
+def steps(door: Door) -> int:
+    match door:
+        case Open():
+            return 1
+        case Shut() | Gone():
+            return 2
+
+=== states: a text looked into: src/voicewell/shop/life.py
+def _is_loud(door: Open, said: str) -> bool:
+    return door.seen > len(said) and "bang" in said
+
+=== saved: another table: src/voicewell/shop/kept.py
+def _pauses(database: Database) -> None:
+    with database.changing() as tables:
+        tables.execute("CREATE TABLE IF NOT EXISTS pauses (id INTEGER PRIMARY KEY, at TEXT NOT NULL)")
+
+=== saved: a column nobody listed: src/voicewell/shop/kept.py
+def _pauses(database: Database) -> None:
+    with database.changing() as tables:
+        tables.execute("ALTER TABLE rung ADD COLUMN paused INTEGER")

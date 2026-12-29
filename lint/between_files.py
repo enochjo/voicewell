@@ -188,7 +188,7 @@ def _names_declared_twice(declared: re.Pattern[str], code: Mapping[PurePath, str
     for name, path, line in _found(declared, code):
         declared_in, at = first.setdefault(name, (path, line))
         if declared_in != path:
-            yield f"{path}:{line}: names: {declared_in}:{at} declares {name} too. Name each for its own job, or keep one"
+            yield f"{path}:{line}: names: {declared_in}:{at} declares {name} too. If both are one thing, keep one, whatever it is called. If not, name each for its own job"
 
 
 def _found(sought: re.Pattern[str], files: Mapping[PurePath, str]) -> Iterator[tuple[str, PurePath, int]]:

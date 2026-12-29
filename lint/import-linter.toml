@@ -46,7 +46,7 @@ name = "What decides on a session waits for nothing"
 type = "layers"
 containers = ["voicewell.front_desk.sessions"]
 exhaustive = true
-layers = ["working", "kept", "what_follows", "life | cloudflare"]
+layers = ["working", "kept", "life | cloudflare"]
 
 [[tool.importlinter.contracts]]
 name = "A session imports one way"
@@ -65,7 +65,7 @@ layers = [
     "turn_life",
     "hearing | spoken_words | writer",
     "listener | messages | voices",
-    "name_life | voice_life",
+    "language_life | name_life | session_life | tap_life | voice_life | voice_saving_life",
     "ids",
 ]
 
@@ -74,7 +74,7 @@ name = "Hearing a session imports one way"
 type = "layers"
 containers = ["voicewell.session.hearing"]
 exhaustive = true
-layers = ["recordings", "recording", "clearness | sound | talk", "lining_up"]
+layers = ["recordings", "ended_life", "recording", "arriving_life | clearness | sound | talk", "lining_up | talk_life"]
 
 [[tool.importlinter.contracts]]
 name = "What is shared imports one way"

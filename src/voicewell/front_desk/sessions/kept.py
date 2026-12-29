@@ -1,5 +1,6 @@
 import secrets
-from dataclasses import dataclass, replace
+from collections.abc import Sequence
+from dataclasses import dataclass
 from datetime import datetime
 from typing import Literal
 
@@ -7,24 +8,21 @@ from voicewell.front_desk.credits import Tabs
 from voicewell.front_desk.database import AccountId, Database, SessionNumber
 from voicewell.front_desk.groups import Group, GroupId
 from voicewell.front_desk.sessions.life import (
-    AskedToEnd,
-    Booting,
     Charged,
-    Gone,
     Happened,
-    Live,
-    Loading,
     LogRead,
-    NearlyReady,
-    Over,
-    Renting,
     Stage,
-    ToldToEnd,
     after,
     begun,
+    bill,
+    cost_so_far,
+    is_live,
+    is_over,
+    may_still_rent,
     stage_saved,
+    takes_up_a_room,
+    tells_why_it_failed,
 )
-from voicewell.front_desk.sessions.what_follows import cost_so_far, is_live, is_on_its_way, is_over, tells_why_it_failed
 from voicewell.gpus import SESSIONS, Card
 from voicewell.shared.clock import Clock
 from voicewell.shared.desk_link import GuestKey, HostKey, PageKey
@@ -45,7 +43,6 @@ class Session:
     host: AccountId
     group: Group
     started_at: datetime
-    stage: Stage
 
 
 @dataclass(frozen=True)
@@ -65,6 +62,11 @@ class _Row:
     group_id: GroupId
     group_name: str
     started_at: datetime
+    stage: str
+
+
+@dataclass(frozen=True)
+class _KeptStage:
     stage: str
 
 
@@ -115,31 +117,35 @@ class KeptSessions:
             self._tabs.open(number, host, group.name)
             return self.numbered(number)
 
-    def change(self, number: SessionNumber, happened: Happened) -> Session:
+    def change(self, number: SessionNumber, happened: Happened) -> Stage:
         with self._database.changing() as tables:
-            session = self.numbered(number)
-            now = self._clock.now()
-            stage = after(session.stage, happened, now)
+            before, now = self.stage_of(number), self._clock.now()
+            stage = after(before, happened, now)
             if (cost := cost_so_far(stage)) is not None:
                 stage = after(stage, Charged(self._tabs.charge(number, cost)), now)
-            if isinstance(stage, Over | Gone) and not is_over(session.stage):
-                if stage.cost is None:
-                    self._tabs.drop(number)
-                else:
-                    self._tabs.close(number, stage.cost, stage.ended_at)
+            if is_over(stage) and not is_over(before):
+                self._settle(number, stage)
             tables.execute("UPDATE sessions SET stage = ? WHERE number = ?", (written(stage), number))
-            if isinstance(stage, Live):
+            if is_live(stage):
                 tables.execute("DELETE FROM start_logs WHERE session = ?", (number,))
             if isinstance(happened, LogRead) and tells_why_it_failed(stage):
                 tables.execute("INSERT OR REPLACE INTO start_logs VALUES (?, ?)", (number, happened.log[-_LOG_KEPT:]))
-        return replace(session, stage=stage)
+        return stage
+
+    def _settle(self, number: SessionNumber, stage: Stage) -> None:
+        if (owed := bill(stage)) is None:
+            self._tabs.drop(number)
+        else:
+            self._tabs.close(number, owed.cost, owed.ended_at)
 
     def why_not_rent(self, number: SessionNumber, card: Card) -> str | None:
-        match self.numbered(number).stage:
-            case Renting():
-                return self._tabs.too_dear(number, card.dollars_per_hour)
-            case Booting() | Loading() | NearlyReady() | Live() | AskedToEnd() | ToldToEnd() | Over() | Gone():
-                return "Its start was cancelled."
+        if not may_still_rent(self.stage_of(number)):
+            return "Its start was cancelled."
+        return self._tabs.too_dear(number, card.dollars_per_hour)
+
+    def stage_of(self, number: SessionNumber) -> Stage:
+        (kept,) = self._database.read(_KeptStage, "SELECT stage FROM sessions WHERE number = ?", number)
+        return stage_saved(kept.stage)
 
     def numbered(self, number: SessionNumber) -> Session:
         session = self.with_number(number)
@@ -162,11 +168,13 @@ class KeptSessions:
         return self._first("SELECT * FROM sessions WHERE secret = ? AND stage ->> 'kind' != 'gone'", secret)
 
     def on_the_way_or_live(self) -> list[Session]:
-        return [each for each in self.not_gone() if is_on_its_way(each.stage) or is_live(each.stage)]
+        return [_read(row) for row in self._rows_not_gone() if takes_up_a_room(stage_saved(row.stage))]
 
     def not_gone(self) -> list[Session]:
-        rows = self._database.read(_Row, "SELECT * FROM sessions WHERE stage ->> 'kind' != 'gone' ORDER BY number")
-        return [_read(row) for row in rows]
+        return [_read(row) for row in self._rows_not_gone()]
+
+    def _rows_not_gone(self) -> Sequence[_Row]:
+        return self._database.read(_Row, "SELECT * FROM sessions WHERE stage ->> 'kind' != 'gone' ORDER BY number")
 
     def _first(self, query: str, *values: str | int) -> Session | None:
         return next((_read(row) for row in self._database.read(_Row, query, *values)), None)
@@ -198,5 +206,4 @@ def _read(row: _Row) -> Session:
         row.host,
         Group(row.group_id, row.group_name),
         row.started_at,
-        stage_saved(row.stage),
     )

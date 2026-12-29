@@ -3,11 +3,11 @@ from collections.abc import Iterable, Iterator, Sequence
 from dataclasses import dataclass
 
 from lint.breach import Breach
+from lint.changeable import CHANGES
 from lint.origins import Origins
 from lint.rules import stands_in
 from lint.typed import FUNCTIONS, Function, TypedFile, functions_of, holds_changeable, is_called
 from lint.unions import is_a_record
-from lint.waiting import CHANGES
 
 _TAKES_OUT = frozenset(
     {

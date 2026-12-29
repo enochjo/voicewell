@@ -1,9 +1,20 @@
 import itertools
 from collections.abc import Collection, Iterator, Mapping, Sequence
-from dataclasses import dataclass, replace
+from dataclasses import replace
 
 import torch
 
+from voicewell.session.hearing.talk_life import (
+    FallsSilent,
+    IsHeard,
+    SilentTooLong,
+    Talk,
+    TalkHappening,
+    TalkNow,
+    after,
+    is_open,
+    talk_in,
+)
 from voicewell.session.listener import Streaming
 
 _TALKING = 0.5
@@ -17,32 +28,25 @@ _CARRIES_ON_UNTIL_SECONDS = 9.0
 OVER_WITHIN_SECONDS = _LONGEST_SECONDS + _PAUSE_SECONDS
 
 
-@dataclass(frozen=True)
-class Talk:
-    speaker: int
-    first: int
-    last: int
-
-
 class TurnsInARecording:
     def __init__(self, streaming: Streaming) -> None:
         self._streaming = streaming
-        self._open: dict[int, Talk] = {}
-        self._may_carry_on: dict[int, Talk] = {}
+        self._talks: dict[int, TalkNow] = {}
         self._talked: Mapping[int, frozenset[int]] = {}
 
     @property
     def open(self) -> Sequence[Talk]:
-        return tuple(self._open.values())
+        talks = [talk for now in self._talks.values() if is_open(now) and (talk := talk_in(now)) is not None]
+        return sorted(talks, key=lambda talk: talk.first)
 
     @property
     def unfinished(self) -> Sequence[Talk]:
-        return (*self._open.values(), *self._may_carry_on.values())
+        return [talk for now in self._talks.values() if (talk := talk_in(now)) is not None]
 
     def take(self, first_frame: int, chances: torch.Tensor) -> list[Talk]:
         talking = [
             [first_frame + frame for frame in frames.nonzero()[:, 0].tolist()]
-            for frames in _talks(chances, already=self._open).T
+            for frames in _talks(chances, already=[talk.speaker for talk in self.open]).T
         ]
         heard_to = first_frame + len(chances)
         self._talked = {
@@ -51,9 +55,9 @@ class TurnsInARecording:
         ended = [
             talk for speaker, frames in enumerate(talking) for talk in self._ended(speaker, frames, heard_to=heard_to)
         ]
-        for talk in list(self._may_carry_on.values()):
+        for talk in self.unfinished:
             if self._seconds(talk.last, to=heard_to) > _CARRIES_ON_WITHIN_SECONDS:
-                del self._may_carry_on[talk.speaker]
+                self._forget(talk)
         since = min((talk.first for talk in self.unfinished), default=heard_to)
         self._talked = {
             speaker: frozenset(frame for frame in frames if frame >= since) for speaker, frames in self._talked.items()
@@ -79,26 +83,39 @@ class TurnsInARecording:
 
     def _ended(self, speaker: int, frames: Sequence[int], *, heard_to: int) -> Iterator[Talk]:
         for frame in frames:
-            talk = self._open.get(speaker)
+            talk = self._open_talk(speaker)
             if talk is not None and (self._paused(talk, by=frame) or self._answered(talk, by=frame)):
                 yield from self._end(talk)
-            talk = Talk(speaker, (self._open.get(speaker) or self._begun(speaker, at=frame)).first, frame + 1)
-            self._open[speaker] = talk
-            if self._lasts(talk) >= _LONGEST_SECONDS:
+            before = next((talk for talk in self.unfinished if talk.speaker == speaker), None)
+            if before is not None and not self._may_carry_on(before, at=frame):
+                self._forget(before)
+            self._happens(speaker, IsHeard(speaker, frame))
+            talk = self._open_talk(speaker)
+            if talk is not None and self._lasts(talk) >= _LONGEST_SECONDS:
                 yield from self._end(talk)
-        talk = self._open.get(speaker)
+        talk = self._open_talk(speaker)
         if talk is not None and self._paused(talk, by=heard_to):
             yield from self._end(talk)
 
-    def _begun(self, speaker: int, *, at: int) -> Talk:
-        before = self._may_carry_on.pop(speaker, None)
-        carries_on = (
-            before is not None
-            and self._seconds(before.last, to=at) <= _CARRIES_ON_WITHIN_SECONDS
+    def _forget(self, talk: Talk) -> None:
+        self._happens(talk.speaker, SilentTooLong())
+
+    def _happens(self, speaker: int, happened: TalkHappening) -> None:
+        now = after(self._talks.get(speaker), happened)
+        if now is None:
+            self._talks.pop(speaker, None)
+        else:
+            self._talks[speaker] = now
+
+    def _open_talk(self, speaker: int) -> Talk | None:
+        return next((talk for talk in self.open if talk.speaker == speaker), None)
+
+    def _may_carry_on(self, before: Talk, *, at: int) -> bool:
+        return (
+            self._seconds(before.last, to=at) <= _CARRIES_ON_WITHIN_SECONDS
             and self._seconds(before.first, to=at) <= _CARRIES_ON_UNTIL_SECONDS
             and not self._answered(before, by=at)
         )
-        return before if before is not None and carries_on else Talk(speaker, at, at)
 
     def _paused(self, talk: Talk, *, by: int) -> bool:
         return self._seconds(talk.last, to=by) >= _PAUSE_SECONDS
@@ -112,8 +129,7 @@ class TurnsInARecording:
         )
 
     def _end(self, talk: Talk) -> Iterator[Talk]:
-        del self._open[talk.speaker]
-        self._may_carry_on[talk.speaker] = talk
+        self._happens(talk.speaker, FallsSilent())
         if self._lasts(talk) >= _SHORTEST_SECONDS:
             yield talk
 

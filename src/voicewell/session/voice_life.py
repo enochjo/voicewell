@@ -17,7 +17,12 @@ class Sounded:
 @dataclass(frozen=True)
 class SoFar:
     heard: Sounded
-    voice: VoiceNumber | None
+
+
+@dataclass(frozen=True)
+class SoFarLike:
+    heard: Sounded
+    voice: VoiceNumber
 
 
 @dataclass(frozen=True)
@@ -32,7 +37,7 @@ class Named:
     voice: VoiceNumber
 
 
-type SaidBySomeone = SoFar | Whole | Named
+type SaidBySomeone = SoFar | SoFarLike | Whole | Named
 
 
 @dataclass(frozen=True)
@@ -42,7 +47,12 @@ class HeardSoFar:
 
 @dataclass(frozen=True)
 class SoundsLike:
-    voice: VoiceNumber | None
+    voice: VoiceNumber
+
+
+@dataclass(frozen=True)
+class SoundsLikeNobody:
+    pass
 
 
 @dataclass(frozen=True)
@@ -72,7 +82,9 @@ class TurnWent:
     pass
 
 
-type VoiceHappening = HeardSoFar | SoundsLike | HeardWhole | SoundsMoreLike | VoicesJoined | NamedByHand | TurnWent
+type VoiceHappening = (
+    HeardSoFar | SoundsLike | SoundsLikeNobody | HeardWhole | SoundsMoreLike | VoicesJoined | NamedByHand | TurnWent
+)
 
 
 def after(turn: SaidBySomeone | None, happened: VoiceHappening) -> SaidBySomeone | None:
@@ -82,6 +94,8 @@ def after(turn: SaidBySomeone | None, happened: VoiceHappening) -> SaidBySomeone
             then = _after_nothing(happened)
         case SoFar():
             then = _after_so_far(turn, happened)
+        case SoFarLike():
+            then = _after_so_far_like(turn, happened)
         case Whole():
             then = _after_whole(turn, happened)
         case Named():
@@ -92,23 +106,41 @@ def after(turn: SaidBySomeone | None, happened: VoiceHappening) -> SaidBySomeone
 def _after_nothing(happened: VoiceHappening) -> SoFar | Whole | None:
     match happened:
         case HeardSoFar(heard):
-            return SoFar(heard, None)
+            return SoFar(heard)
         case HeardWhole(heard, voice):
             return Whole(heard, voice)
-        case SoundsLike() | SoundsMoreLike() | VoicesJoined() | NamedByHand() | TurnWent():
+        case SoundsLike() | SoundsLikeNobody() | SoundsMoreLike() | VoicesJoined() | NamedByHand() | TurnWent():
             return None
 
 
-def _after_so_far(turn: SoFar, happened: VoiceHappening) -> SoFar | Whole | Named | None:
+def _after_so_far(turn: SoFar, happened: VoiceHappening) -> SoFar | SoFarLike | Whole | Named | None:
     match happened:
         case HeardSoFar(heard):
-            return SoFar(heard, None)
+            return SoFar(heard)
         case SoundsLike(voice):
-            return replace(turn, voice=voice)
+            return SoFarLike(turn.heard, voice)
         case HeardWhole(heard, voice):
             return Whole(heard, voice)
+        case NamedByHand(voice):
+            return Named(turn.heard, voice)
+        case TurnWent():
+            return None
+        case SoundsLikeNobody() | SoundsMoreLike() | VoicesJoined():
+            return turn
+
+
+def _after_so_far_like(turn: SoFarLike, happened: VoiceHappening) -> SoFar | SoFarLike | Whole | Named | None:
+    match happened:
+        case SoundsLikeNobody():
+            return SoFar(turn.heard)
         case VoicesJoined(joins, into) if turn.voice == joins:
-            return replace(turn, voice=into)
+            return SoFarLike(turn.heard, into)
+        case SoundsLike(voice):
+            return SoFarLike(turn.heard, voice)
+        case HeardSoFar(heard):
+            return SoFar(heard)
+        case HeardWhole(heard, voice):
+            return Whole(heard, voice)
         case NamedByHand(voice):
             return Named(turn.heard, voice)
         case TurnWent():
@@ -129,7 +161,7 @@ def _after_whole(turn: Whole, happened: VoiceHappening) -> Whole | Named | None:
             return Named(turn.heard, voice)
         case TurnWent():
             return None
-        case HeardSoFar() | SoundsLike() | VoicesJoined():
+        case HeardSoFar() | SoundsLike() | SoundsLikeNobody() | VoicesJoined():
             return turn
 
 
@@ -141,13 +173,43 @@ def _after_named(turn: Named, happened: VoiceHappening) -> Named:
             return replace(turn, voice=into)
         case NamedByHand(voice):
             return replace(turn, voice=voice)
-        case HeardSoFar() | SoundsLike() | SoundsMoreLike() | VoicesJoined() | TurnWent():
+        case HeardSoFar() | SoundsLike() | SoundsLikeNobody() | SoundsMoreLike() | VoicesJoined() | TurnWent():
             return turn
+
+
+def voice_of(turn: SaidBySomeone | None) -> VoiceNumber | None:
+    match turn:
+        case None | SoFar():
+            return None
+        case SoFarLike(voice=voice) | Whole(voice=voice) | Named(voice=voice):
+            return voice
+
+
+def voice_as_heard(turn: SaidBySomeone | None) -> VoiceNumber | None:
+    match turn:
+        case Whole(voice=voice):
+            return voice
+        case None | SoFar() | SoFarLike() | Named():
+            return None
+
+
+def voice_by_hand(turn: SaidBySomeone | None) -> VoiceNumber | None:
+    match turn:
+        case Named(voice=voice):
+            return voice
+        case None | SoFar() | SoFarLike() | Whole():
+            return None
+
+
+def heard_in(turn: SaidBySomeone) -> Sounded:
+    match turn:
+        case SoFar(heard) | SoFarLike(heard) | Whole(heard) | Named(heard):
+            return heard
 
 
 def tells_whose(turn: SaidBySomeone) -> bool:
     match turn:
-        case SoFar():
+        case SoFar() | SoFarLike():
             return False
         case Whole() | Named():
             return True

@@ -1,3 +1,4 @@
+from collections.abc import Callable
 from dataclasses import dataclass, replace
 
 from voicewell.shared.desk_link import VoiceId
@@ -87,3 +88,19 @@ def people_of(name: NameNow | None) -> tuple[VoiceId, ...]:
             return (person,)
         case NamedForNow(people=people):
             return people
+
+
+def person_remembered(name: NameNow | None) -> VoiceId | None:
+    match name:
+        case Remembered(person):
+            return person
+        case None | NamedForNow():
+            return None
+
+
+def text_of(name: NameNow, name_of: Callable[[VoiceId], str]) -> str:
+    match name:
+        case Remembered(person):
+            return name_of(person)
+        case NamedForNow(text):
+            return text

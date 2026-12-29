@@ -1,12 +1,12 @@
 from collections.abc import Sequence
 from dataclasses import dataclass
-from datetime import datetime
 
+from voicewell.front_desk.credits.refund_life import MadeByStripe, Refund, after, begun
 from voicewell.front_desk.credits.stripe import Payment
 from voicewell.front_desk.database import AccountId, Database, SessionNumber
 from voicewell.shared.clock import Clock
 
-__all__ = ["Held", "Ledger", "RefundTaken"]
+__all__ = ["Held", "Ledger", "Refund"]
 
 
 @dataclass(frozen=True)
@@ -47,14 +47,6 @@ class _Refunded:
 
 
 type _Line = _Gift | _GiftTakenBack | _Bought | _SpentOn | _Refunded
-
-
-@dataclass(frozen=True)
-class RefundTaken:
-    key: str
-    payment: str
-    cents: int
-    taken_at: datetime
 
 
 @dataclass(frozen=True)
@@ -159,32 +151,26 @@ class Ledger:
         with self._database.changing() as tables:
             for due in self._refunds_due(account):
                 self._add(account, _Refunded(due.cents, due.payment))
+                refund = Refund(f"refund-{due.payment}-{due.before}", due.payment, due.cents, self._clock.now())
                 tables.execute(
                     "INSERT INTO refunds_taken VALUES (?, ?, ?, ?, ?)",
-                    (
-                        f"refund-{due.payment}-{due.before}",
-                        account,
-                        due.payment,
-                        due.cents,
-                        self._clock.now().isoformat(),
-                    ),
+                    (refund.key, account, refund.payment, refund.cents, refund.taken_at.isoformat()),
                 )
 
-    def refunds_taken(self) -> Sequence[RefundTaken]:
-        return self._database.read(
-            RefundTaken, "SELECT key, payment, cents, taken_at FROM refunds_taken ORDER BY rowid"
-        )
+    def refunds_taken(self) -> Sequence[Refund]:
+        return self._database.read(Refund, "SELECT key, payment, cents, taken_at FROM refunds_taken ORDER BY rowid")
 
-    def refunds_taken_from(self, account: AccountId) -> Sequence[RefundTaken]:
+    def refunds_taken_from(self, account: AccountId) -> Sequence[Refund]:
         return self._database.read(
-            RefundTaken,
+            Refund,
             "SELECT key, payment, cents, taken_at FROM refunds_taken WHERE account = ? ORDER BY rowid",
             account,
         )
 
-    def refund_made(self, key: str) -> None:
-        with self._database.changing() as tables:
-            tables.execute("DELETE FROM refunds_taken WHERE key = ?", (key,))
+    def refund_made(self, refund: Refund) -> None:
+        if after(begun(refund), MadeByStripe()) is None:
+            with self._database.changing() as tables:
+                tables.execute("DELETE FROM refunds_taken WHERE key = ?", (refund.key,))
 
     def _refunds_due(self, account: AccountId) -> Sequence[_RefundDue]:
         purchases = self._database.read(

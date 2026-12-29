@@ -64,7 +64,7 @@ def typescript(
 
 class _Printed:
     def __init__(self, told_in: Mapping[str, Sequence[TypeAliasType]]) -> None:
-        self._told_in = {hint.__name__: file for file, hints in told_in.items() for hint in hints}
+        self._told_in: Mapping[str, str] = {hint.__name__: file for file, hints in told_in.items() for hint in hints}
         self._imported: dict[str, str] = {}
         self._types: dict[str, str] = {}
         self._read: dict[str, dict[str, object]] = {}

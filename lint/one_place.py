@@ -48,11 +48,11 @@ def _facts_kept_twice(trees: Mapping[PurePath, ast.Module]) -> Iterator[str]:
             for fact, line in _facts(keeper):
                 kept_in, by = first.setdefault((_program(path), fact), (path, keeper.name))
                 if (kept_in, by) != (path, keeper.name):
-                    yield f"{path}:{line}: facts: {by} in {kept_in} keeps {fact} too. Keep one fact in one, or name each for what it is"
+                    yield f"{path}:{line}: facts: {by} in {kept_in} keeps {fact} too. Keep it in one and ask that, as another name for it only hides the copy"
 
 
 def _facts(keeper: ast.ClassDef) -> Iterator[tuple[str, int]]:
-    for node in its_own(keeper):
+    for node in _its_own(keeper):
         match node:
             case (
                 ast.Assign(targets=[ast.Attribute(value=ast.Name(id="self"), attr=fact)], value=value)
@@ -63,11 +63,11 @@ def _facts(keeper: ast.ClassDef) -> Iterator[tuple[str, int]]:
                 pass
 
 
-def its_own(node: ast.AST) -> Iterator[ast.AST]:
+def _its_own(node: ast.AST) -> Iterator[ast.AST]:
     for inner in ast.iter_child_nodes(node):
         if not isinstance(inner, ast.ClassDef):
             yield inner
-            yield from its_own(inner)
+            yield from _its_own(inner)
 
 
 def _is_yes_or_no(value: ast.expr) -> bool:

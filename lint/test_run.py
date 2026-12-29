@@ -86,11 +86,11 @@ _PLANTED: Mapping[str, tuple[str, str]] = {
     "src/voicewell/test_planted.py": ("import voicewell.session.hearing\n", ": seams: "),
     "src/voicewell/front_desk/sessions/planted_stage.py": (
         "from voicewell.front_desk.sessions.life import Renting\n\n_PLANTED = Renting()\n",
-        ": machines: Only voicewell.front_desk.sessions.life makes a state of Stage",
+        ": machines: Only voicewell.front_desk.sessions.life makes a Stage",
     ),
     "src/voicewell/front_desk/sessions/planted_cap.py": (
         "from voicewell.front_desk.sessions import Sessions\n\n\ndef _planted(on: Sessions) -> None:\n    on.cap = 5\n",
-        ": owned: This changes cap of Sessions",
+        ": changes: voicewell.front_desk.sessions.planted_cap.on.cap is set from outside",
     ),
     "src/voicewell/front_desk/sessions/planted_table.py": (
         (
@@ -116,7 +116,7 @@ _PLANTED: Mapping[str, tuple[str, str]] = {
             "from voicewell.front_desk.database import Database\n\n\ndef _planted(on: Database) -> None:\n"
             '    on.read(object, "CREATE TABLE IF NOT EXISTS paused (session INTEGER PRIMARY KEY)")\n'
         ),
-        ": beside: ",
+        ": saved: paused is a table of its own",
     ),
     "src/voicewell/front_desk/planted_bucket.py": (
         'import boto3\n\n_PLANTED = boto3.client("s3")\n',
@@ -137,7 +137,7 @@ _PLANTED: Mapping[str, tuple[str, str]] = {
         (
             "import time\nfrom dataclasses import dataclass\n\n\n@dataclass(frozen=True)\nclass _On:\n    pass\n\n\n"
             "@dataclass(frozen=True)\nclass _Off:\n    pass\n\n\ntype _Planted = _On | _Off\n\n\n"
-            "def _switched(_on: _On) -> _On | _Off:\n    return _Off() if time.gmtime().tm_hour else _On()\n"
+            "def after(planted: _Planted) -> _Planted:\n    return _Off() if time.gmtime().tm_hour else planted\n"
         ),
         ": deciders: This decides, and time waits",
     ),

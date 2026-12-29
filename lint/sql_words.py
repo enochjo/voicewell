@@ -8,6 +8,7 @@ _WORD = re.compile(r"'(?:[^']|'')*'|\"[^\"]*\"|:\w+|\w+|->>|->|\|\||\S")
 _ALTERS = re.compile(
     r"(?:replace|json_\w+|jsonb_\w+|iif|substr|substring|printf|format|trim|upper|lower|concat)", re.IGNORECASE
 )
+_ADDS_A_COLUMN = re.compile(r"\s*ALTER\s+TABLE\s+(\w+)\s+ADD\s+COLUMN\s+(.+)", re.IGNORECASE | re.DOTALL)
 _BEGINS = frozenset({"DELETE", "INSERT", "REPLACE", "SELECT", "UPDATE"})
 _ENDS_WHAT_IS_SET = frozenset({"WHERE", "RETURNING", "FROM", "ORDER", "LIMIT", "ON"})
 _STANDS_ALONE = re.compile(r"\?|:\w+|\w+|'(?:[^']|'')*'")
@@ -98,34 +99,19 @@ def renamed_to(sql: str, columns: AbstractSet[str]) -> Iterator[str]:
             yield word
 
 
-def takes_only_its_key(sql: str) -> bool:
-    each = re.split(r"(?i) AND ", " ".join(_asked_in(sql)))
-    return all(re.fullmatch(r"\w+ = (?:\?|:\w+)", one) for one in each)
-
-
-def takes_only(sql: str, *, kind: str) -> bool:
-    each = [] if " OR " in (asked := " ".join(_asked_in(sql))).upper() else re.split(r"(?i) AND ", asked)
-    return any(re.fullmatch(rf"\w+ ->> 'kind' = '{kind}'", one) for one in each)
-
-
-def _asked_in(sql: str) -> Sequence[str]:
-    words = _words_of(sql)
-    return words[next((place for place, word in enumerate(words, 1) if word.upper() == "WHERE"), len(words)) :]
-
-
 def columns_changed_in(sql: str) -> list[str]:
     words = _words_of(sql)
     begun = next((place for place, word in enumerate(words) if word.upper() == "SET"), len(words))
     return [one[0] for one in _items(words[begun + 1 :]) if one]
 
 
-def table_added_to(sql: str) -> str | None:
-    words = _words_of(sql)
-    is_added_as_said = words[0].upper() in {"INSERT", "REPLACE"} and "SELECT" not in map(str.upper, words)
-    return _table_at(words, [word.upper() for word in words].index("INTO") + 1) if is_added_as_said else None
+def column_added_in(sql: str) -> Iterator[tuple[str, str]]:
+    found = _ADDS_A_COLUMN.match(sql)
+    if found is not None:
+        yield found[1], found[2].strip()
 
 
-def table_changed_in(sql: str) -> str | None:
+def _table_changed_in(sql: str) -> str | None:
     words = _words_of(sql)
     if words[0].upper() != "UPDATE":
         return None
@@ -142,7 +128,7 @@ def table_written_in(sql: str) -> str | None:
     upper = [word.upper() for word in words]
     if upper[0] in {"INSERT", "REPLACE"}:
         return _table_at(words, upper.index("INTO") + 1)
-    return table_changed_in(sql) or table_taken_from(sql)
+    return _table_changed_in(sql) or table_taken_from(sql)
 
 
 @dataclass(frozen=True)

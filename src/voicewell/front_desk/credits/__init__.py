@@ -5,7 +5,8 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 from decimal import ROUND_HALF_DOWN, ROUND_HALF_UP, Decimal
 
-from voicewell.front_desk.credits.ledger import Ledger, RefundTaken
+from voicewell.front_desk.credits.ledger import Ledger
+from voicewell.front_desk.credits.refund_life import Refund
 from voicewell.front_desk.credits.stripe import Stripe
 from voicewell.front_desk.credits.tabs import Receipt, SessionCost, Tabs
 from voicewell.front_desk.database import AccountId, Database
@@ -91,9 +92,9 @@ class Credits:
         for refund in self._ledger.refunds_taken():
             await tried(self._refund(refund), if_it_fails=f"Stripe didn't say {refund.key} was made; it is asked again")
 
-    async def _refund(self, refund: RefundTaken) -> None:
+    async def _refund(self, refund: Refund) -> None:
         await self._stripe.refund(refund.payment, refund.cents, key=refund.key)
-        self._ledger.refund_made(refund.key)
+        self._ledger.refund_made(refund)
 
     def statement(self, account: AccountId) -> Statement:
         held = self._ledger.held(account)

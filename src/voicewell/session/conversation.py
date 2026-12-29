@@ -6,6 +6,7 @@ from voicewell.session.captions import Captions
 from voicewell.session.group_voices import GroupVoices
 from voicewell.session.ids import TurnId
 from voicewell.session.phones import Phones
+from voicewell.session.session_life import Ends, SessionStands, after, begun, is_over
 from voicewell.session.turns import Turns
 from voicewell.session.voices import Voices
 from voicewell.shared.desk_link import EnrolledVoice, Orders, SessionOrder, VoiceId
@@ -18,7 +19,7 @@ log = logging.getLogger(__name__)
 
 class Conversation:
     def __init__(self, order: SessionOrder, enrolled: Sequence[EnrolledVoice] | Failed, asks: Asks) -> None:
-        self.is_over = False
+        self._now: SessionStands = begun()
         self._asks = asks
         self.voices_read = not isinstance(enrolled, Failed)
         self._group_voices: GroupVoices | None = None
@@ -41,9 +42,13 @@ class Conversation:
         if orders.end:
             self.end()
 
+    @property
+    def is_over(self) -> bool:
+        return is_over(self._now)
+
     def end(self) -> None:
-        if not self.is_over:
-            self.is_over = True
+        before, self._now = self._now, after(self._now, Ends())
+        if not is_over(before):
             self._asks.leave()
             self._captions.end()
             self.phones.bring_up_to_date()

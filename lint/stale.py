@@ -3,10 +3,10 @@ from collections.abc import Iterator, Sequence
 from dataclasses import dataclass, replace
 from functools import reduce
 
-from lint.asked import Job, job_around
 from lint.breach import Breach
+from lint.machines import machine_of, states_of
+from lint.moved_outside import Job
 from lint.rules import stands_in
-from lint.typed import values_given
 from lint.unions import Classes
 
 
@@ -29,34 +29,7 @@ def states_from_before_a_wait(classes: Classes) -> Iterator[Breach]:
                 known = _through(job, function.body, _AT_FIRST)
                 for line, said in sorted(known.old):
                     says = f"{said} was read before this waited, and may have changed since. Ask for it again after the wait"
-                    yield job.breach("machines", line, says=says)
-
-
-def states_handed_to_later(classes: Classes) -> Iterator[Breach]:
-    for file in classes.files:
-        for node in () if stands_in(file.path) else file.nodes:
-            job = job_around(classes, file, node)
-            if job is None:
-                continue
-            for name in _kept_for_later(job, node):
-                says = f"{name} is kept here for later, when it may have changed. Ask for it when it is needed"
-                yield job.breach("machines", getattr(node, "lineno", 1), says=says)
-
-
-def _kept_for_later(job: Job, node: ast.AST) -> Iterator[str]:
-    match node:
-        case ast.Call(func=asked) if "functools.partial" in job.file.full_name(asked):
-            yield from (ast.unparse(each) for each in values_given(node) if job.home_of(each) is not None)
-        case ast.Lambda(args=given, body=body):
-            its_own = {each.arg for each in ast.walk(given) if isinstance(each, ast.arg)}
-            for each in ast.walk(body):
-                if isinstance(each, ast.Name) and each.id not in its_own and job.home_of(each) is not None:
-                    yield each.id
-        case ast.Nonlocal(names=names):
-            stored = [each for each in job.file.nodes if isinstance(each, ast.Name) and each.id in names]
-            yield from {each.id for each in stored if job.home_of(each) is not None}
-        case _:
-            pass
+                    yield Breach("machines", file.path, line, f"{file.module}.{function.name}", says)
 
 
 def _through(job: Job, steps: Sequence[ast.stmt], known: _Known) -> _Known:
@@ -125,11 +98,19 @@ def _read(job: Job, node: ast.AST | None, known: _Known) -> _Known:
         case _:
             for inner in _as_worked_out(node):
                 known = _read(job, inner, known)
-    if isinstance(node, ast.Name | ast.Attribute) and job.home_of(node) is not None:
+    if isinstance(node, ast.Name | ast.Attribute) and _holds_one(job, node):
         root = ast.unparse(node).partition(".")[0]
         if known.has_waited and root not in {"self", *known.set_since}:
             return replace(known, old=known.old | {(node.lineno, ast.unparse(node))})
     return known
+
+
+def _holds_one(job: Job, node: ast.expr) -> bool:
+    held = job.file.type_of(node)
+    is_a_place = isinstance(node, ast.Attribute)
+    return machine_of(job.classes, held) is not None or (
+        held is not None and not is_a_place and bool(job.classes.held_in(held) & states_of(job.classes))
+    )
 
 
 def _as_worked_out(node: ast.AST) -> list[ast.AST]:

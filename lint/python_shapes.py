@@ -199,7 +199,7 @@ def _constants_kept_twice(trees: Mapping[PurePath, ast.Module]) -> Iterator[str]
         for name, line, value in _constants(tree):
             kept = first.setdefault((name.lstrip("_"), ast.dump(value)), (path, line))
             if kept[0] != path:
-                yield f"{path}:{line}: names: {kept[0]}:{kept[1]} keeps the same {name}. Keep it in one, or name each for its own job"
+                yield f"{path}:{line}: names: {kept[0]}:{kept[1]} keeps the same {name}. If both are one fact, keep it in one. If not, name each for its own job"
 
 
 def _second_fakes(trees: Mapping[PurePath, ast.Module], tests: Collection[PurePath]) -> Iterator[str]:

@@ -7,6 +7,8 @@ from voicewell.session.spoken_words import letters
 from voicewell.session.writer import Said
 from voicewell.shared.languages import Language
 
+_IN_DOUBT_PER_LETTER = -1.0
+
 
 @dataclass(frozen=True)
 class Sentence:
@@ -14,13 +16,16 @@ class Sentence:
     said: Said
     or_perhaps: tuple[str, ...]
     before: tuple[Said, ...]
-    in_doubt: bool
+    fit: float
     start: datetime
     end: datetime
     fits: Mapping[Language, float]
 
     def same_words_as(self, other: "Sentence") -> bool:
         return self.language == other.language and self.letters == other.letters
+
+    def is_in_doubt(self) -> bool:
+        return self.fit < _IN_DOUBT_PER_LETTER * len(self.letters)
 
     @cached_property
     def letters(self) -> str:
@@ -181,7 +186,7 @@ def is_in_doubt(turn: TurnNow) -> bool:
         case StillSaid() | LookedInto():
             return False
         case SettledForNow(sentence) | Settled(sentence):
-            return sentence.in_doubt
+            return sentence.is_in_doubt()
 
 
 def may_still_change(turn: TurnNow | None) -> bool:

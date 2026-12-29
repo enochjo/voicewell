@@ -21,7 +21,7 @@ from lint.ports import stood_in_for_twice
 from lint.python_shapes import misshapes
 from lint.rules import comments_below_the_top, is_test, refusals, stands_in
 from lint.sizes import too_large
-from lint.waiting import asks_over_and_over, counts_and_waits, decides_and_waits
+from lint.waiting import asks_over_and_over
 
 
 def _breaches() -> Iterator[str]:
@@ -53,7 +53,7 @@ def _in_python(python: Mapping[PurePath, str]) -> Iterator[str]:
     yield from same_names_in_a_folder(python)
     yield from kept_twice({path: body for path, body in python.items() if not is_test(path)})
     yield from waits(python)
-    yield from (*decides_and_waits(python), *asks_over_and_over(python), *counts_and_waits(python))
+    yield from asks_over_and_over(python)
     yield from too_large(python)
     yield from misplaced(python)
     yield from stood_in_for_twice(

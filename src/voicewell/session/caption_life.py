@@ -67,7 +67,12 @@ class Came:
 @dataclass(frozen=True)
 class NothingCame:
     question: Question
-    said_now: Sentence | None
+
+
+@dataclass(frozen=True)
+class NothingCameThoughSaid:
+    question: Question
+    said_now: Sentence
 
 
 @dataclass(frozen=True)
@@ -80,7 +85,8 @@ class ItsTurnWent:
     pass
 
 
-type CaptionHappening = IsFollowed | IsSaidAs | IsWaitedFor | Came | NothingCame | NewReadersCame | ItsTurnWent
+type _NoAnswer = NothingCame | NothingCameThoughSaid
+type CaptionHappening = IsFollowed | IsSaidAs | IsWaitedFor | Came | _NoAnswer | NewReadersCame | ItsTurnWent
 
 
 def after(caption: CaptionNow | None, happened: CaptionHappening) -> CaptionNow | None:
@@ -103,7 +109,15 @@ def _after_nothing(happened: CaptionHappening) -> NotAsked | None:
     match happened:
         case IsFollowed():
             return NotAsked(None)
-        case IsSaidAs() | IsWaitedFor() | Came() | NothingCame() | NewReadersCame() | ItsTurnWent():
+        case (
+            IsSaidAs()
+            | IsWaitedFor()
+            | Came()
+            | NothingCame()
+            | NothingCameThoughSaid()
+            | NewReadersCame()
+            | ItsTurnWent()
+        ):
             return None
 
 
@@ -115,7 +129,15 @@ def _after_not_asked(caption: NotAsked, happened: CaptionHappening) -> NotAsked 
             return NotAsked(Written(sentence, sentence.said.words))
         case IsWaitedFor(question) if _is_to_be_asked_for(caption, question.about):
             return OnItsWay(caption.last, question)
-        case IsFollowed() | IsSaidAs() | IsWaitedFor() | Came() | NothingCame() | NewReadersCame():
+        case (
+            IsFollowed()
+            | IsSaidAs()
+            | IsWaitedFor()
+            | Came()
+            | NothingCame()
+            | NothingCameThoughSaid()
+            | NewReadersCame()
+        ):
             return caption
 
 
@@ -125,7 +147,9 @@ def _after_came_to_nothing(
     match happened:
         case NewReadersCame():
             return WantedAnew(caption.last, caption.question)
-        case IsFollowed() | IsSaidAs() | IsWaitedFor() | Came() | NothingCame() | ItsTurnWent():
+        case (
+            IsFollowed() | IsSaidAs() | IsWaitedFor() | Came() | NothingCame() | NothingCameThoughSaid() | ItsTurnWent()
+        ):
             return _until_it_comes(caption, happened)
 
 
@@ -139,9 +163,13 @@ def _until_it_comes[Asked: OnItsWay | CameToNothing | WantedAnew](
             return _there_already(caption.last, caption.question, happened) or caption
         case IsWaitedFor(question) if _is_to_be_asked_for(caption, question.about):
             return OnItsWay(caption.last, question)
-        case NothingCame(question, said_now) if question is caption.question:
-            return CameToNothing(_still_of_use(caption.last, question, said_now=said_now), question)
-        case IsFollowed() | IsWaitedFor() | NothingCame() | NewReadersCame():
+        case NothingCameThoughSaid(question, said_now) if (
+            question is caption.question and said_now.end == question.about.end
+        ):
+            return CameToNothing(None, question)
+        case NothingCame(question) | NothingCameThoughSaid(question) if question is caption.question:
+            return CameToNothing(caption.last, question)
+        case IsFollowed() | IsWaitedFor() | NothingCame() | NothingCameThoughSaid() | NewReadersCame():
             return caption
 
 
@@ -157,12 +185,14 @@ def _there_already(last: Written | None, question: Question, happened: IsSaidAs 
             return None
 
 
-def _still_of_use(last: Written | None, question: Question, *, said_now: Sentence | None) -> Written | None:
-    return None if said_now is not None and said_now.end == question.about.end else last
-
-
 def _is_of(caption: CaptionNow, sentence: Sentence) -> bool:
     return caption.last is not None and caption.last.of.same_words_as(sentence)
+
+
+def last_in(caption: CaptionNow) -> Written | None:
+    match caption:
+        case NotAsked(last) | OnItsWay(last) | CameToNothing(last) | WantedAnew(last):
+            return last
 
 
 def progress_of(caption: CaptionNow, sentence: Sentence) -> Progress:
