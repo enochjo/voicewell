@@ -33,7 +33,7 @@ const me = memberOf({ group: trial.id, account: 7, name: "Sam", you: true });
 const meInTheClub = { ...me, group: bookClub.id };
 const bob = memberOf({ group: trial.id, account: 8, name: "Bob", you: false });
 const members = [me, bob, meInTheClub];
-const remove = ({ group, account }: Member, group_may_go = false) =>
+const remove = ({ group, account }: Member, { group_may_go } = { group_may_go: false }) =>
   ({ kind: "remove_member", sign_in: SAMS_SIGN_IN, group, account, group_may_go }) as const;
 const tapSeeMembers = { kind: "panel_tapped", opens: "members" } as const;
 const seen = (standing: Partial<AccountShown> = {}) =>
@@ -124,8 +124,8 @@ describe("Leaving a Group", () => {
 
     expect(last).toMatchObject({ ...meInTheClub, line: something });
     expect(last?.line).not.toBe(others?.line);
-    expect(removed(chosen, meInTheClub).effects).toEqual([asking(remove(meInTheClub, true))]);
-    expect(removed(seen(), me).effects).toEqual([asking(remove(me, false))]);
+    expect(removed(chosen, meInTheClub).effects).toEqual([asking(remove(meInTheClub, { group_may_go: true }))]);
+    expect(removed(seen(), me).effects).toEqual([asking(remove(me))]);
   });
 
   test("whoever became the last Member unseen stays, is told so, and leaves with another tap", () => {
@@ -137,7 +137,9 @@ describe("Leaving a Group", () => {
     expect(openShown(kept)).toMatchObject({ panel: "members", member: me.account });
     expect(now).toMatchObject({ ready: true });
     expect(now?.line).not.toBe(before?.line);
-    expect(pageAfter(kept, { kind: "remove_member_tapped", member: me }).effects).toEqual([asking(remove(me, true))]);
+    expect(pageAfter(kept, { kind: "remove_member_tapped", member: me }).effects).toEqual([
+      asking(remove(me, { group_may_go: true })),
+    ]);
   });
 
   test("whoever leaves a Group starts with another, or with a new one when it was their only one", () => {
@@ -148,7 +150,7 @@ describe("Leaving a Group", () => {
     const onlyOne = seen({ groups: [bookClub], members: [meInTheClub] });
     const none = pageAfter(
       removed(onlyOne, meInTheClub).page,
-      answered(remove(meInTheClub, true), samsAccount({ groups: [], members: [] })),
+      answered(remove(meInTheClub, { group_may_go: true }), samsAccount({ groups: [], members: [] })),
     ).page;
 
     expect(startShown(left)).toMatchObject({ group: { name: "Book club", opens: "groups" }, button: { ready: true } });

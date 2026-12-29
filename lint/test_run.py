@@ -35,6 +35,19 @@ _PLANTED: Mapping[str, tuple[str, str]] = {
     f"{PAGE}/start/planted_comment.ts": ("// why\n", "comments.ts"),
     f"{PAGE}/start/planted_pin.css": (".planted {\n  position: fixed;\n}\n", "voicewell/edge-to-edge"),
     f"{PAGE}/start/planted_colour.css": (".planted {\n  color: #fff;\n}\n", "color-no-hex"),
+    f"{PAGE}/start/planted_corner.css": (".planted {\n  height: var(--panel-r);\n}\n", "voicewell/token-jobs"),
+    f"{PAGE}/start/planted_new_corner.css": (
+        ".planted {\n  border-radius: var(--space-s);\n}\n",
+        "voicewell/token-jobs",
+    ),
+    f"{PAGE}/start/planted_loan.css": (
+        ".planted {\n  --lent: calc(2 * var(--text-small));\n}\n",
+        "voicewell/token-jobs",
+    ),
+    f"{PAGE}/start/planted_flag.ts": (
+        "const opens = (now: boolean) => now;\n\nexport const planted = () => opens(true);\n",
+        ": flags.passed: ",
+    ),
     f"{PAGE}/start/planted_view.ts": (
         'import type { Place } from "../core/place";\n\nexport const planted = ({ a, b }: { a: Place; b: Place }) => a && b;\n',
         ": views: ",

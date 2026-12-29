@@ -96,8 +96,11 @@ export function startAnswered(page: PageHeld, answer: AnswerTo<"start_session"> 
 
 const yourSession = oneOf<YourSession>(records, ["your_session"]);
 
-export const yours = (hosting: boolean): YourSession =>
-  readAs({ kind: "your_session", hosting, guest_key: "guest-key-1", group_name: "Book club" }, yourSession);
+const sessionAs = (role: Pick<YourSession, "hosting">): YourSession =>
+  readAs({ kind: "your_session", ...role, guest_key: "guest-key-1", group_name: "Book club" }, yourSession);
+
+export const HOSTS_SESSION = sessionAs({ hosting: true });
+export const GUESTS_SESSION = sessionAs({ hosting: false });
 
 export function openedAgain(address: string, ...steps: readonly PageStep[]): PageStep {
   const kept = steps
@@ -110,7 +113,7 @@ export function openedAgain(address: string, ...steps: readonly PageStep[]): Pag
 }
 
 export function hostStartingUp() {
-  return startAnswered(hostStarting().page, yours(true));
+  return startAnswered(hostStarting().page, HOSTS_SESSION);
 }
 
 export function progressed(page: PageHeld, answer: AnswerTo<"follow_start"> | null, at = 0) {
@@ -129,17 +132,17 @@ interface HowFar {
 export function settingUpFor(stage: "renting" | "setting_up", { expected, elapsed, hosting = true }: HowFar) {
   return {
     kind: "on_its_way",
-    session: yours(hosting),
+    session: hosting ? HOSTS_SESSION : GUESTS_SESSION,
     stage,
     expected_seconds: expected,
     elapsed_seconds: elapsed,
   } as const;
 }
 
-const readyFor = (hosting: boolean) =>
-  ({ kind: "ready", session: yours(hosting), address: "https://session.voicewell.test" }) as const;
-export const hostsWayIn = readyFor(true);
-export const guestsWayIn = readyFor(false);
+const readyFor = (session: YourSession) =>
+  ({ kind: "ready", session, address: "https://session.voicewell.test" }) as const;
+export const hostsWayIn = readyFor(HOSTS_SESSION);
+export const guestsWayIn = readyFor(GUESTS_SESSION);
 export const isOver = { kind: "session_over", was_live: false } as const;
 
 export function hostJoining() {

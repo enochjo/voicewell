@@ -42,6 +42,7 @@ const isReadAsAValue = ({ parent, text }) =>
 export const lies = [
   {
     id: "types.asserted",
+    everywhere: true,
     says: "This tells the types what it hasn't checked. Let them follow from the code, or read what comes from outside with wire/read.ts",
     finds: (node, page) =>
       (isAsExpression(node) && page.text(node.type) !== "const") ||
@@ -50,6 +51,7 @@ export const lies = [
   },
   {
     id: "types.guard",
+    everywhere: true,
     says: "Nothing checks that a hand-written guard is true. Compare the kind where it is needed, and the types follow",
     finds: (node, page) => isTypePredicateNode(node) && !Object.hasOwn(TRUSTED_GUARDS, page.path),
   },
@@ -84,6 +86,7 @@ export const lies = [
   },
   {
     id: "types.declared",
+    everywhere: true,
     says: "Nothing checks that what is declared here is there. Import it, or take it in through world/",
     finds: (node, page) =>
       isModuleDeclaration(node) ||
@@ -106,6 +109,7 @@ export const lies = [
   },
   {
     id: "types.unchecked",
+    everywhere: true,
     says: "This makes or changes a thing past the types. Write the object out",
     finds: (node, page) =>
       isGlobalNamed(node, page, UNTYPED) ||

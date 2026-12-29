@@ -46,27 +46,29 @@ const CONTEXTS = {
   "session/hooks/session_motions.ts": "it hands a session's parts the motions they share",
 };
 const KEPT_FOR_MOTION = {
-  useCameIn: "how a part arrives is settled as it is first drawn",
-  useChanged: "a look moves from what was drawn last, or from where a finger holds it",
-  useDrawnBefore: "what is there at first doesn't rise",
-  useEachKeptUntilGone: "a problem put right is drawn until it has faded",
-  useFirstDrawn: "words that move are written once by React, then by their motion",
-  useFollowing: "the page glides on from where the last frame left it",
-  useGrown: "a button that is still growing isn't tapped by mistake",
-  useKeptUntilGone: "what is leaving is drawn until its motion ends",
-  useLastDrawn: "a motion starts from what was drawn last",
-  useLastShown: "what is leaving keeps what it last said",
-  useLifted: "the Menu has its shadow while a finger or a motion holds it",
-  useNewSessionMotions: "a session's parts move together",
-  usePreparingRead: "a line stands long enough to be read",
-  usePull: "a finger's pull outlasts each drawing",
-  useSent: "a part sent on again starts from where its motion had brought it",
-  useStepping: "the loading bar starts empty, then moves a step at a time",
-  useUntouched: "a field somebody has typed in is left alone",
-  useWords: "words are typed on from those that stand",
+  "look/hooks/came_in.ts useCameIn": "how a part arrives is settled as it is first drawn",
+  "look/hooks/changed.ts useChanged": "a look moves from what was drawn last, or from where a finger holds it",
+  "session/hooks/drawn_before.ts useDrawnBefore": "what is there at first doesn't rise",
+  "session/hooks/each_kept.ts useEachKeptUntilGone": "a problem put right is drawn until it has faded",
+  "session/hooks/first_drawn.ts useFirstDrawn": "words that move are written once by React, then by their motion",
+  "session/hooks/following.ts useFollowing": "the page glides on from where the last frame left it",
+  "session/hooks/grown.ts useGrown": "a button that is still growing isn't tapped by mistake",
+  "look/hooks/kept.ts useKeptUntilGone": "what is leaving is drawn until its motion ends",
+  "look/hooks/last_drawn.ts useLastDrawn": "a motion starts from what was drawn last",
+  "look/hooks/kept.ts useLastShown": "what is leaving keeps what it last said",
+  "session/hooks/lifted.ts useLifted": "the Menu has its shadow while a finger or a motion holds it",
+  "session/hooks/session_motions.ts useNewSessionMotions": "a session's parts move together",
+  "session/hooks/preparing_read.ts usePreparingRead": "a line stands long enough to be read",
+  "session/hooks/pull.ts usePull": "a finger's pull outlasts each drawing",
+  "look/hooks/sent.ts useSent": "a part sent on again starts from where its motion had brought it",
+  "session/hooks/fill_steps.ts useStepping": "the loading bar starts empty, then moves a step at a time",
+  "session/hooks/untouched.ts useUntouched": "a field somebody has typed in is left alone",
+  "session/hooks/words.ts useWords": "words are typed on from those that stand",
 };
 const DRAWS_AGAIN = new Set([
-  ...["useEachKeptUntilGone", "useGrown", "useKeptUntilGone", "useLifted", "usePreparingRead", "useStepping"],
+  ...["look/hooks/kept.ts useKeptUntilGone", "session/hooks/each_kept.ts useEachKeptUntilGone"],
+  ...["session/hooks/fill_steps.ts useStepping", "session/hooks/grown.ts useGrown"],
+  ...["session/hooks/lifted.ts useLifted", "session/hooks/preparing_read.ts usePreparingRead"],
 ]);
 const STARTS_THE_PAGE = new Set(["page.tsx", "world/recorder_worklet.ts"]);
 const HOLDERS = new Set(["Array", "Map", "Set", "WeakMap", "WeakSet", "WeakRef", "Object"]);
@@ -87,7 +89,7 @@ export function rootOf(node) {
 
 const isMotions = (node, page) => {
   const fn = around(node, (each) => isFunction(each) && isAtTheTop(each));
-  return page.isAHook && fn?.name !== undefined && Object.hasOwn(KEPT_FOR_MOTION, fn.name.text);
+  return fn?.name !== undefined && Object.hasOwn(KEPT_FOR_MOTION, `${page.path} ${fn.name.text}`);
 };
 
 const isReacts = (call, page, name) => isCallExpression(call) && page.symbolOf(bare(call.expression))?.name === name;
@@ -169,8 +171,7 @@ const comesFrom = (node, page) => {
 
 const isDrawAgain = (node) => isIdentifier(node) && node.text === "drawAgain" && !isInAType(node);
 
-const isDrawingAgain = (callee, page) =>
-  page.sourceOf(callee)?.includes("/hooks/") === true && DRAWS_AGAIN.has(page.symbolOf(callee).name);
+const isDrawingAgain = (callee, page) => DRAWS_AGAIN.has(`${page.sourceOf(callee)} ${page.symbolOf(callee)?.name}`);
 
 function isHandedToItsHook(node, page) {
   const call = node.parent;
@@ -220,7 +221,9 @@ export const state = [
   {
     id: "state.set",
     says: "A view only draws what core/ gives it, so it changes nothing itself. Report what happened, or move this into a hook in hooks/",
-    finds: (node, page) => isMember(node) && memberOf(node) === "current" && isChanged(node) && !page.isAHook,
+    finds: (node, page) =>
+      isMember(node) &&
+      ((memberOf(node) === "current" && isChanged(node) && !page.isAHook) || memberOf(node) === "dataset"),
   },
   {
     id: "state.hook",

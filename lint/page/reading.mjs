@@ -99,14 +99,11 @@ export const nameCalled = (node) =>
 export class Page {
   #checker;
   #file;
-  #states;
-  #holding;
-  #giving;
+  #states = new Map();
+  #holding = new Map();
+  #giving = new Map();
 
-  constructor(checker, { file, path }, [states, holding, giving]) {
-    this.#states = states;
-    this.#holding = holding;
-    this.#giving = giving;
+  constructor(checker, { file, path }) {
     this.#checker = checker;
     this.#file = file;
     this.path = path;

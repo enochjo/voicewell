@@ -5,6 +5,7 @@ import {
   isCallExpression,
   isCaseClause,
   isDefaultClause,
+  isElementAccessExpression,
   isIdentifier,
   isImportSpecifier,
   isInterfaceDeclaration,
@@ -13,6 +14,7 @@ import {
   isRegularExpressionLiteral,
   isSpreadElement,
   isSwitchStatement,
+  isTemplateExpression,
   isTypeAliasDeclaration,
   isTypeLiteralNode,
   isTypeOfExpression,
@@ -33,6 +35,8 @@ const READS_LETTERS = new Set([
 ]);
 const HANDS_ON = new Set(["apply", "bind", "call"]);
 const READERS = new Set(["fieldsOf", "isOne", "oneOf", "read"]);
+const HOLDS_A_GAP = /\p{L} | \p{L}/u;
+const TAKES_A_KEY = new Set(["core/ending.ts", "core/front_desk.ts", "core/joining.ts"]);
 const READS_FROM_OUTSIDE = {
   "core/kept.ts": "what the phone keeps is text from an older page",
   "core/front_desk.ts": "the Front desk's answers, and a key the phone was given",
@@ -144,6 +148,11 @@ function looksInside(node, page) {
   return byPattern || (READS_LETTERS.has(memberOf(callee)) && isAWordOfASet(callee.expression, page));
 }
 
+const isLookedUpInSome = (node, page) =>
+  isElementAccessExpression(node) &&
+  isAWordOfASet(node.argumentExpression, page) &&
+  page.partsOf(page.typeOf(node)).some(({ flags }) => (flags & TypeFlags.Undefined) !== 0);
+
 const isSwitchOnTruth = (node) => isSwitchStatement(node) && isYesOrNo(node.expression);
 
 const wordOf = (type) => (type.isLiteralType() ? String(type.value) : `${type.flags}`);
@@ -162,7 +171,19 @@ function leavesOut(node, page) {
   return isAFixedSet && asked.some((part) => !named.has(wordOf(part)));
 }
 
+const isPartOfASentence = (node) => {
+  if (isTemplateExpression(node)) {
+    return HOLDS_A_GAP.test(node.head.text) || node.templateSpans.some(({ literal }) => HOLDS_A_GAP.test(literal.text));
+  }
+  return isBinaryExpression(node) && node.operatorToken.kind === SyntaxKind.PlusToken
+    ? [bare(node.left), bare(node.right)].some(isPartOfASentence)
+    : isWords(node) && HOLDS_A_GAP.test(node.text);
+};
+
 const isASentence = (node, page) => {
+  if (isTemplateExpression(node) || isBinaryExpression(node)) {
+    return isPartOfASentence(node);
+  }
   if (isRegularExpressionLiteral(node)) {
     return /\p{L} \p{L}/u.test(node.text);
   }
@@ -187,8 +208,12 @@ function looksFor(node) {
   return [holder, ...node.arguments.map(bare), ...(isArrayLiteralExpression(holder) ? holder.elements.map(bare) : [])];
 }
 
+const isYesOrNoWord = (type) => type.isStringLiteralType() && /^(?:yes|no|on|off|true|false)$/.test(type.value);
+
 const isYesOrNoType = (type, page) =>
-  page.partsOf(type).some(({ flags }) => (flags & (TypeFlags.Boolean | TypeFlags.BooleanLiteral)) !== 0);
+  page
+    .partsOf(type)
+    .some((part) => (part.flags & (TypeFlags.Boolean | TypeFlags.BooleanLiteral)) !== 0 || isYesOrNoWord(part));
 
 const nameOf = (node) =>
   isInterfaceDeclaration(node) || isTypeAliasDeclaration(node)
@@ -198,17 +223,19 @@ const nameOf = (node) =>
 const isAStateRecord = (node) =>
   isInterfaceDeclaration(node) ||
   isTypeAliasDeclaration(node) ||
-  (isTypeLiteralNode(node) && around(node, (each) => isFunction(each) || isInterfaceDeclaration(each)) === undefined) ||
+  (isTypeLiteralNode(node) && around(node, isFunction) === undefined) ||
   (isTypeReferenceNode(node) && /Record$/.test(node.typeName.text ?? ""));
 
 export const answers = [
   {
     id: "kinds.default",
+    everywhere: true,
     says: "This treats every kind it doesn't name alike, so one added later is taken in without a word. Name each, and lint asks about the next",
     finds: (node) => isDefaultClause(node),
   },
   {
     id: "kinds.left-out",
+    everywhere: true,
     says: "This switch leaves a kind out, and nothing says what becomes of it. Name every one",
     finds: (node, page) =>
       isSwitchStatement(node) && !node.caseBlock.clauses.some(isDefaultClause) && leavesOut(node, page),
@@ -216,7 +243,8 @@ export const answers = [
   {
     id: "kinds.compared",
     says: "This asks after two or more words of one thing, and treats the rest alike. Write a switch that names every one",
-    finds: (node, page) => hasTriedAnother(node, page) || looksInside(node, page) || isSwitchOnTruth(node),
+    finds: (node, page) =>
+      hasTriedAnother(node, page) || looksInside(node, page) || isSwitchOnTruth(node) || isLookedUpInSome(node, page),
   },
   {
     id: "kinds.shape",
@@ -229,6 +257,7 @@ export const answers = [
   },
   {
     id: "flags.passed",
+    everywhere: true,
     says: "Nobody reading this call can tell what the yes or no means. Write two functions, or hand in an object whose field names it",
     finds: (node, page) =>
       (isCallExpression(node) || isNewExpression(node)) &&
@@ -237,12 +266,14 @@ export const answers = [
   },
   {
     id: "flags.named",
+    everywhere: true,
     says: "A yes or no that never changes only hides a flag from its call. Write two functions, or hand in an object whose field names it",
     finds: (node) =>
       isVariableDeclaration(node) && node.initializer !== undefined && isYesOrNo(node.initializer) && isConst(node),
   },
   {
     id: "flags.handed-on",
+    everywhere: true,
     says: "This calls a function round the back, where lint can't see what it is given. Call it",
     finds: (node, page) =>
       isMember(node) && HANDS_ON.has(memberOf(node)) && page.givenTo(page.typeOf(node.expression)).length > 0,
@@ -276,14 +307,21 @@ export const answers = [
     id: "ids.read",
     says: "Only what comes from outside is read, so that an id is only ever one the Front desk or a session gave. Hand the id along from where it was read",
     finds: (node, page) =>
-      isIdentifier(node) &&
-      !isInAType(node) &&
-      !isImportSpecifier(node.parent) &&
-      !page.isIn("wire/") &&
-      page.sourceOf(node) === "wire/read.ts" &&
-      READERS.has(page.symbolOf(node).name) &&
-      !Object.hasOwn(READS_FROM_OUTSIDE, page.path),
+      isTakingAKey(node, page) ||
+      (isIdentifier(node) &&
+        !isInAType(node) &&
+        !isImportSpecifier(node.parent) &&
+        !page.isIn("wire/") &&
+        page.sourceOf(node) === "wire/read.ts" &&
+        READERS.has(page.symbolOf(node).name) &&
+        !Object.hasOwn(READS_FROM_OUTSIDE, page.path)),
   },
 ];
+
+const isTakingAKey = (node, page) =>
+  isIdentifier(node) &&
+  node.text === "hostKeyIn" &&
+  page.sourceOf(node) === "core/front_desk.ts" &&
+  !TAKES_A_KEY.has(page.path);
 
 const isConst = (declared) => (declared.parent.flags & 2) !== 0;

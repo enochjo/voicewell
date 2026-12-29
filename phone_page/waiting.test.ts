@@ -15,7 +15,9 @@ import {
   FRONT_DESK,
   followAsGuest,
   followAsHost,
+  GUESTS_SESSION,
   guestsWayIn,
+  HOSTS_SESSION,
   hostJoining,
   hostRecording,
   hostStarting,
@@ -38,7 +40,6 @@ import {
   statusOn,
   tellingLanguage,
   told,
-  yours,
 } from "./played_page";
 
 describe("Cancelling a start", () => {
@@ -89,7 +90,7 @@ describe("Cancelling a start", () => {
     expect(cancelled.effects).toEqual([asking(endIt)]);
     expect(startShown(heard)).toMatchObject({ problem: null, button: { ready: true } });
     for (const page of [cancelled.page, heard, another]) {
-      for (const answer of [yours(true), null]) {
+      for (const answer of [HOSTS_SESSION, null]) {
         expect(startAnswered(page, answer)).toEqual({ page, effects: [asking(endIt)] });
       }
     }
@@ -138,12 +139,12 @@ describe("Finding a start again", () => {
 
   test("a session told as failed or over isn't told again as the page is opened again, and one still going is found", () => {
     const starting = hostStarting();
-    const begun = startAnswered(starting.page, yours(true));
+    const begun = startAnswered(starting.page, HOSTS_SESSION);
     const failed = progressed(begun.page, { kind: "start_failed", why: "Starting a session needs $0.14 of Credits." });
     const busy = startAnswered(starting.page, { kind: "all_rooms_busy" });
     const ended = pageAfter(hostRecording().page, { kind: "end_confirmed" });
     const receiptCame = pageAfter(ended.page, answered(seeReceipt, aReceipt));
-    const joined = startAnswered(starting.page, yours(false));
+    const joined = startAnswered(starting.page, GUESTS_SESSION);
     const guests = told(progressed(joined.page, guestsWayIn).page, [letIn, { kind: "session_ended" }]);
     const another = pageAfter(samsPage(), { kind: "start_tapped", key: "host-key-2", at: 0 });
     const followed = (...steps: readonly PageStep[]) =>
@@ -205,7 +206,7 @@ describe("An early Guest", () => {
   });
 
   test("who tapped Start session for a Group already starting one waits at once, and can't cancel it", () => {
-    const joined = startAnswered(hostStarting().page, yours(false));
+    const joined = startAnswered(hostStarting().page, GUESTS_SESSION);
 
     expect(joined.effects).toContainEqual(keeping({ key: "guest-key-1" }));
     expect(startUpShown(joined.page, 0)).toMatchObject({ kind: "filling", cancellable: false });
