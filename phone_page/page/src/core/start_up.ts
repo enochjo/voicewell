@@ -35,20 +35,28 @@ function startUpOf(place: Place, at: number): StartUpShown | null {
 
 type Coming = PlaceOf<"starting_up" | "joining">;
 
-const isReopened = ({ session }: Coming): boolean => session === "kept_key";
+function isReopened({ session }: Coming): boolean {
+  switch (session) {
+    case "kept_key":
+      return true;
+    case "invite_link":
+    case "start_tap":
+      return false;
+  }
+  return false;
+}
 
 function fillingOf(place: Coming, at: number): FillingShown {
-  const alreadyAsked = place.lost !== null && !isUnasked(place.lost);
   return {
     kind: "filling",
     ...progressOf(place, at),
     cancellable: cancellable(place),
-    micAsks: alreadyAsked ? null : whereSoundGoes(isHosts(place.session)),
+    micAsks: isUnasked(place.recorder) ? whereSoundGoes(isHosts(place.session)) : null,
   };
 }
 
 function progressOf(place: Coming, at: number): Pick<FillingShown, "status" | "filled"> {
-  if (place.lost !== null) {
+  if (place.pace === "reconnecting") {
     return { status: LOST, filled: FILLED_AT_MOST };
   }
   if (place.kind === "joining") {
@@ -58,9 +66,10 @@ function progressOf(place: Coming, at: number): Pick<FillingShown, "status" | "f
   return { status: unheard ? UNREACHED : STAGES[place.stage ?? "renting"], filled: filledAt(place.pace, at) };
 }
 
-export const cancellable = ({ pace, session }: Coming): boolean => pace !== null && isHosts(session);
+export const cancellable = ({ pace, session }: Coming): boolean =>
+  pace !== null && pace !== "reconnecting" && isHosts(session);
 
-function isHosts(session: Coming["session"]): boolean {
+export function isHosts(session: Coming["session"]): boolean {
   switch (session) {
     case "start_tap":
       return true;

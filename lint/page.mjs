@@ -5,6 +5,7 @@ import { answers } from "./page/answers.mjs";
 import { blanks } from "./page/blanks.mjs";
 import { byCode } from "./page/by_code.mjs";
 import { core } from "./page/core.mjs";
+import { drawing } from "./page/drawing.mjs";
 import { failures } from "./page/failures.mjs";
 import { flags } from "./page/flags.mjs";
 import { ids } from "./page/ids.mjs";
@@ -36,6 +37,7 @@ import { state } from "./page/state.mjs";
 import { tests } from "./page/tests.mjs";
 import { Page } from "./page/typed.mjs";
 import { words, wordsOfHtml } from "./page/words.mjs";
+import { world } from "./page/world.mjs";
 import { Drawn } from "./page/worn.mjs";
 
 const RULES = [
@@ -46,6 +48,7 @@ const RULES = [
   ...small,
   ...failures,
   ...outside,
+  ...world,
   ...blanks,
   ...records,
   ...ids,
@@ -58,6 +61,8 @@ const RULES = [
   ...knows,
   ...kinds,
   ...reports,
+  ...drawing,
+  ...outside,
   ...lies,
   ...state,
   ...core,

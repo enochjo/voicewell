@@ -1,6 +1,7 @@
 import { type RefObject, useEffect, useEffectEvent } from "react";
+import type { Told } from "../../core/happening";
 
-export function useTapped(element: RefObject<HTMLElement | null>, taps: { readonly tapped: () => void } | null): void {
+export function useTapped(element: RefObject<HTMLElement | null>, taps: { readonly tapped: () => Told } | null): void {
   const heard = useEffectEvent(() => {
     if (getSelection()?.isCollapsed !== false) {
       taps?.tapped();

@@ -50,10 +50,18 @@ export function isAskedOf<Name extends AskName>(
   return asked.kind in handlers;
 }
 
-export function hostKeyIn(key: unknown): HostKey {
-  const asked = { kind: "end_or_cancel", host_key: key };
+export function hostKeyMade(made: string): HostKey {
+  const asked = { kind: "end_or_cancel", host_key: made };
   if (!asks.end_or_cancel.asked.is(asked)) {
     throw new Error("The Front desk doesn't take this as a Host key");
+  }
+  return asked.host_key;
+}
+
+export function hostsKey({ key, hosting }: { readonly key: PageKey; readonly hosting: boolean }): HostKey {
+  const asked = { kind: "see_receipt", host_key: key };
+  if (!(hosting && asks.see_receipt.asked.is(asked))) {
+    throw new Error("Only a session's Host has a Host key");
   }
   return asked.host_key;
 }
@@ -66,6 +74,28 @@ export function pageKeyIn(key: unknown): PageKey | null {
 export function signInMarkIn(mark: unknown): SignInMark | null {
   const asked = { kind: "sign_out", sign_in: mark };
   return asks.sign_out.asked.is(asked) ? asked.sign_in : null;
+}
+
+export function isSentAsThePageCloses({ kind }: Asked): boolean {
+  switch (kind) {
+    case "end_or_cancel":
+      return true;
+    case "become_a_member":
+    case "buy":
+    case "delete_account":
+    case "delete_voice":
+    case "follow_start":
+    case "make_group":
+    case "refund":
+    case "remove_member":
+    case "say_whose_voice":
+    case "see_account":
+    case "see_receipt":
+    case "sign_in":
+    case "sign_out":
+    case "start_session":
+      return false;
+  }
 }
 
 export const ASKED_AGAIN_AFTER_SECONDS = 2;

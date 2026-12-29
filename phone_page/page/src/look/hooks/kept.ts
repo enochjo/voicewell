@@ -1,4 +1,5 @@
 import { useRef } from "react";
+import { type OnceThere, onceThere } from "./looks";
 
 export function useLastShown<Shown>(now: Shown | null): Shown | null {
   const last = useRef(now);
@@ -11,14 +12,14 @@ export function useLastShown<Shown>(now: Shown | null): Shown | null {
 export function useKeptUntilGone<Shown>(
   now: Shown | null,
   drawAgain: () => void,
-): readonly [kept: Shown | null, gone: () => void] {
+): readonly [kept: Shown | null, gone: OnceThere] {
   const kept = useRef(now);
   if (now !== null) {
     kept.current = now;
   }
-  const gone = () => {
+  const gone = onceThere(() => {
     kept.current = null;
     drawAgain();
-  };
+  });
   return [kept.current, gone];
 }

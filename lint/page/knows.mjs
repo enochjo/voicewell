@@ -226,8 +226,12 @@ const isAsked = (node, name) =>
   LOOKS_AT_WHAT_IS_DRAWN.has(name) ||
   (!isChanged(node) && (SAYS_WHAT_IS_DRAWN.has(name) || /^aria[A-Z]/.test(name ?? "")));
 
+const isOfTheWorlds = (node, page) =>
+  page.isIn("world/") &&
+  page.partsOf(page.typeOf(node.expression)).some((part) => part.getSymbol()?.name === "Document");
+
 function readsAsDrawn(node, page) {
-  if (!isMember(node) || isInAType(node)) {
+  if (!isMember(node) || isInAType(node) || isOfTheWorlds(node, page)) {
     return null;
   }
   const name = memberOf(node);
@@ -241,14 +245,9 @@ function readsAsDrawn(node, page) {
   return isAsked(node, name) && isAnElement(page.typeOf(node.expression), page) ? name : null;
 }
 
-const isTold = (node, page) => {
-  const told = around(node, isCallExpression);
-  return told !== undefined && page.typeOf(bare(told.expression))?.getAliasSymbol()?.name === "Reports";
-};
-
 const isReadAsDrawn = (node, page) => {
   const name = page.isIn("core/", "wire/") ? null : readsAsDrawn(node, page);
-  return name !== null && !isListed(READ_AS_DRAWN, name, page) && !(name === "value" && isTold(node, page));
+  return name !== null && !isListed(READ_AS_DRAWN, name, page);
 };
 
 const isPlain = (type, page) =>

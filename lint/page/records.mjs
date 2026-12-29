@@ -21,23 +21,23 @@ const APART = {
     why: "each row stays open in its panel while the panel is shut, and a last session ends whatever is open",
   },
   "core/place.ts OfSession": {
-    fields: ["speaks", "invited", "copying"],
+    fields: ["speaks", "invited"],
     why: "people choose a language, answer the Invite and copy its link in any order",
   },
   "core/place.ts InSession": {
-    fields: ["speaks", "invited", "copying", "membership", "creditsLow"],
+    fields: ["speaks", "invited", "membership", "creditsLow"],
     why: "becoming a Member, copying the link, changing language and running low come in any order",
   },
   "core/place.ts OnTheWay": {
-    fields: ["pace", "lost"],
+    fields: ["pace"],
     why: "a session can be on its way for the first time or again, at a pace known or not",
   },
   "core/place.ts Joining": {
-    fields: ["speaks", "invited", "copying", "pace", "lost"],
+    fields: ["speaks", "invited", "pace"],
     why: "a session joined again after a lost connection keeps whatever of these there was",
   },
   "core/place.ts StartingUp": {
-    fields: ["speaks", "invited", "copying", "pace", "lost", "stage", "silent"],
+    fields: ["speaks", "invited", "pace", "stage", "silent"],
     why: "the Front desk may be slow at any stage, first start or not, whatever the person is doing",
   },
   "core/conversation.ts BubbleShown": {
@@ -77,12 +77,24 @@ const APART = {
     why: "Credits can run low while the Start-up still waits for whoever joined",
   },
   "core/sign_in.ts Account": {
-    fields: ["group", "chosenVoice", "buyNote", "refundable", "refunded"],
+    fields: ["group", "chosenVoice", "refundable", "refunded"],
     why: "choosing a Group, choosing a voice and buying have nothing to do with one another",
   },
   "core/sign_in.ts SigningIn": {
-    fields: ["mark", "group", "silent", "chosenVoice", "buyNote", "refundable", "refunded"],
+    fields: ["mark", "group", "silent", "chosenVoice", "refundable", "refunded"],
     why: "a phone that kept no mark can still know its last Group, and the Front desk may be slow for any",
+  },
+  "core/sign_in.ts AccountTold": {
+    fields: ["group", "refundable", "refunded"],
+    why: "choosing a Group and buying have nothing to do with one another",
+  },
+  "core/joining.ts OpenedWith": {
+    fields: ["speaks", "key"],
+    why: "a phone can know its language whether or not it was in a session",
+  },
+  "core/start.ts PanelsShown": {
+    fields: ["groups", "new_group", "members", "languages", "account"],
+    why: "each panel is drawn by its own part, and whichIsOpen makes this from the one that is open",
   },
   "core/start.ts OpenShown": {
     fields: ["panel", "row", "member"],
@@ -103,6 +115,14 @@ const APART = {
   "look/hooks/sent.ts Stands": {
     fields: ["part", "cuts"],
     why: "an element is null until it is drawn, and only some cut off what sticks out",
+  },
+  "session/hooks/words.ts DrawnWith": {
+    fields: ["unfinished", "translated"],
+    why: "words can be on their way still, whether or not they are in translation",
+  },
+  "parts/hooks/uncovered.ts Folding": {
+    fields: ["open", "foldedAway"],
+    why: "whoever draws what is under a row may ask to hear that it has folded, open or not",
   },
   "parts/under.tsx Under": {
     fields: ["open", "foldedAway"],

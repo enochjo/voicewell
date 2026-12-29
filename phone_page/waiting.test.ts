@@ -1,9 +1,9 @@
 import { describe, expect, test } from "vitest";
-import type { PageHeld } from "./page/src/core/held";
+import type { PageHeld, PageStep } from "./page/src/core/held";
 import { keeping } from "./page/src/core/kept";
 import { startShown } from "./page/src/core/start";
 import { startUpShown } from "./page/src/core/start_up";
-import { type PageStep, pageAfter } from "./page/src/core/whole_page";
+import { pageAfter } from "./page/src/core/whole_page";
 import {
   answered,
   aReceipt,
@@ -59,8 +59,8 @@ describe("Cancelling a start", () => {
     expect(startUpShown(startingUp, 20)).toMatchObject({ cancellable: true });
     expect(cancelled.effects).toContainEqual(asking(endIt));
     expect(pageAfter(hostJoining().page, { kind: "cancel_tapped" }).effects).toEqual([
-      { kind: "let_go", connection: "text" },
       asking(endIt),
+      { kind: "let_go", connection: "text" },
     ]);
     expect(startShown(cancelled.page)).toMatchObject({
       problem: something,

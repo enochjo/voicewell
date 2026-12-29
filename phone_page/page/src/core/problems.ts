@@ -24,7 +24,10 @@ export function problemsShown(place: PlaceOf<"in_session">): readonly ProblemSho
   const low: ProblemShown = {
     kind: "credits",
     line: "Credits are running low. The session ends when they run out.",
-    button: { label: "Buy Credits", tapped: menuOf(place) === null ? null : { kind: "buy_credits_tapped" } },
+    button: {
+      label: "Buy Credits",
+      tapped: menuOf(place) === null ? null : { kind: "menu_button_tapped", opens: "credits" },
+    },
   };
   return [...(creditsLow ? [low] : []), ...micProblems(recorder)];
 }

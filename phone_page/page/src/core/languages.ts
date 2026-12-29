@@ -1,33 +1,28 @@
 import { type Language, targetLanguages } from "../wire/session_messages";
 import type { LanguageHappening } from "./happening";
 import { type PageHeld, pageIn } from "./held";
-import { hasJoined, type Invited } from "./place";
+import { type Invited, invitedLanguageChosen } from "./invited";
+import { changes } from "./machine";
+import { hasJoined, speaking } from "./place";
 import { languageIn, nameOf } from "./readable";
-import { type Effect, type Handlers, onlyHappensAt } from "./step";
+import { type Handlers, onlyHappensAt } from "./step";
 
 export const languageHandlers: Handlers<LanguageHappening> = {
   speaks_chosen: onlyHappensAt({
-    start: (place, { language }) => ({ to: { ...place, speaks: language, open: null }, effects: [] }),
-    starting_up: (place, { language }) => ({
-      to: { ...place, speaks: language, invited: chosenOn(place) },
-      effects: [],
-    }),
-    joining: (place, { language }) => ({
-      to: { ...place, speaks: language, invited: chosenOn(place) },
-      effects: [],
-    }),
-    in_session: (place, { language }) => ({
-      to: { ...place, speaks: language, invited: chosenOn(place), menu: { ...place.menu, row: null } },
-      effects: hasJoined(place) ? [speaking(language)] : [],
-    }),
+    start: (place, { language }) => changes(place, { speaks: language, open: null }, []),
+    starting_up: (place, { language }) => changes(place, { speaks: language, invited: chosenOn(place) }, []),
+    joining: (place, { language }) => changes(place, { speaks: language, invited: chosenOn(place) }, []),
+    in_session: (place, { language }) =>
+      changes(
+        place,
+        { speaks: language, invited: chosenOn(place), menu: { ...place.menu, row: null } },
+        hasJoined(place) ? [speaking(language)] : [],
+      ),
   }),
 };
 
-const chosenOn = ({ invited }: { readonly invited: Invited | null }) => (invited === null ? null : { choosing: false });
-
-export function speaking(language: Language): Effect {
-  return { kind: "tell_session", connection: "text", message: { kind: "language_chosen", language } };
-}
+const chosenOn = ({ invited }: { readonly invited: Invited | null }) =>
+  invited === null ? null : invitedLanguageChosen(invited);
 
 export function chosen(speaks: Language | null): Language {
   if (speaks === null) {

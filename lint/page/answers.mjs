@@ -193,6 +193,8 @@ const isUnread = (node, page) =>
     .partsOf(page.typeOf(node))
     .some(({ flags }) => (flags & (TypeFlags.NonPrimitive | TypeFlags.Unknown | TypeFlags.Any)) !== 0);
 
+const isAMarkOfOurs = (node, page) => (page.typeOf(node).flags & TypeFlags.UniqueESSymbol) !== 0;
+
 export const answers = [
   {
     id: "records.blank",
@@ -242,7 +244,7 @@ export const answers = [
     finds: (node, page) =>
       isBinaryExpression(node) &&
       node.operatorToken.kind === SyntaxKind.InKeyword &&
-      !page.isIn("wire/") &&
+      !(page.isIn("wire/") || isAMarkOfOurs(node.left, page)) &&
       isUnread(node.right, page),
   },
   {

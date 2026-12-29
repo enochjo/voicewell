@@ -1,9 +1,10 @@
 import { describe, expect, test } from "vitest";
 import { accountShown } from "./page/src/core/account";
 import type { Happening } from "./page/src/core/happening";
+import type { PageStep } from "./page/src/core/held";
 import { keeping } from "./page/src/core/kept";
 import { openShown, startShown } from "./page/src/core/start";
-import { type PageStep, pageAfter } from "./page/src/core/whole_page";
+import { pageAfter } from "./page/src/core/whole_page";
 import type { AccountShown } from "./page/src/wire/front_desk_asks";
 import {
   answered,
@@ -58,7 +59,7 @@ describe("Buying Credits", () => {
       buyNote: null,
     });
     expect(tapped.effects).toEqual([{ kind: "begin_checkout" }, asking(buy(1))]);
-    expect(checkout.effects).toEqual([{ kind: "open_checkout", address }]);
+    expect(checkout.effects).toEqual([{ kind: "open_checkout", address }, { kind: "close_checkout" }]);
   });
 
   test("when Buy gets no answer it says so, and Buy can be tapped again", () => {

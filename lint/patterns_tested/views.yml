@@ -16,13 +16,6 @@ invalid:
   - 'import { ASKED_AGAIN_AFTER_SECONDS } from "../core/front_desk";'
   - 'import * as place from "../core/place";'
 ---
-id: views.what-a-tap-means
-valid:
-  - "const a = () => happened({ kind: 'tapped', row });"
-invalid:
-  - "const a = () => happened(open ? { kind: 'closed' } : { kind: 'opened' });"
-  - "const a = (row) => happened(row === 'mic' ? { kind: 'mic' } : { kind: 'row', row });"
----
 id: views.sealed
 valid:
   - 'import type { PageHeld } from "./page/src/core/held";'

@@ -1,16 +1,14 @@
 import { type RefObject, useRef } from "react";
 import { ReceiptPaper, timeShown } from "../account/receipt";
 import { endedShown, lineOverShown, type ReceiptLineShown } from "../core/ending";
-import { useCameIn } from "../look/hooks/came_in";
+import { type Arrival, useCameIn } from "../look/hooks/came_in";
 import { useChanged } from "../look/hooks/changed";
+import { RISING, STANDING, type Whether } from "../look/hooks/looks";
 import { useResized } from "../look/hooks/resized";
 import { useSent } from "../look/hooks/sent";
 import { GIVES_WAY, TAKES_OVER, timed } from "../look/motion";
-import { motionTime } from "../look/token_values";
 import { MainButton } from "../parts/parts";
-import { clock } from "../world/clock";
 import { usePage } from "../world/page_given";
-import { usePreparingRead } from "./hooks/preparing_read";
 import { useWhileItStands } from "./hooks/while_it_stands";
 import { Message, VOICEWELLS_CIRCLE, VOICEWELLS_NAME, VoicewellsBubble } from "./message";
 import { pulsing } from "./pulsing";
@@ -18,23 +16,22 @@ import { standingIn } from "./session_parts";
 import "./ending.css";
 
 const UNROLLS = timed("--motion-unroll", "--ease-unrolling");
-const oncePreparingIsRead = (then: () => void) => clock.after(motionTime("--motion-prepared"), then);
 
 interface EndingGiven {
   readonly session: RefObject<HTMLElement | null>;
-  readonly comes: boolean;
+  readonly comes: Whether;
   readonly toTheEnd: () => void;
 }
 
 export function Ending(given: EndingGiven) {
   const { comes } = given;
   const { happened, page, world } = usePage();
-  const shown = endedShown(page, { preparingRead: true, time: timeShown(world) });
+  const shown = endedShown(page, timeShown(world));
   if (shown.kind === "hosts") {
     return <HostsEnding {...given} />;
   }
   return (
-    <VoicewellsBubble comes={comes ? "rising" : "standing"}>
+    <VoicewellsBubble comes={comes}>
       <div className="voicewell-says ended-guest" role="status">
         <p>{shown.line}</p>
         <MainButton onClick={() => happened({ kind: "start_another_tapped" })}>Go to Start</MainButton>
@@ -44,11 +41,10 @@ export function Ending(given: EndingGiven) {
 }
 
 function HostsEnding({ session, comes, toTheEnd }: EndingGiven) {
-  const { happened, page, world, drawAgain } = usePage();
+  const { happened, page, world } = usePage();
   const bubble = useRef<HTMLDivElement>(null);
   const sheet = useRef<HTMLDivElement>(null);
   const circle = useRef<HTMLDivElement>(null);
-  const preparingRead = usePreparingRead(!comes, oncePreparingIsRead, drawAgain);
   const tall = () => bubble.current?.getBoundingClientRect().height ?? 0;
   useResized(tall, toTheEnd);
   useSent(
@@ -61,7 +57,7 @@ function HostsEnding({ session, comes, toTheEnd }: EndingGiven) {
     UNROLLS,
     null,
   );
-  const shown = endedShown(page, { preparingRead, time: timeShown(world) });
+  const shown = endedShown(page, timeShown(world));
   if (shown.kind !== "hosts") {
     return null;
   }
@@ -69,7 +65,7 @@ function HostsEnding({ session, comes, toTheEnd }: EndingGiven) {
   return (
     <Message
       circle={<div ref={circle}>{VOICEWELLS_CIRCLE}</div>}
-      comes={comes ? "rising" : "standing"}
+      comes={comes}
       run="opens"
       whose="voicewell"
       bubble={bubble}
@@ -79,7 +75,7 @@ function HostsEnding({ session, comes, toTheEnd }: EndingGiven) {
           {VOICEWELLS_NAME}
           <div role="status">
             {line}
-            <Told lines={said} />
+            <Said lines={said} />
           </div>
           {come === null ? null : <ReceiptPaper receipt={come} />}
         </div>
@@ -91,7 +87,9 @@ function HostsEnding({ session, comes, toTheEnd }: EndingGiven) {
   );
 }
 
-function Told({ lines }: { readonly lines: readonly ReceiptLineShown[] }) {
+const COMES_AFTER: Arrival = { from: { opacity: 0 }, ...TAKES_OVER };
+
+function Said({ lines }: { readonly lines: readonly ReceiptLineShown[] }) {
   return (
     <div className="ended-told">
       {lines.map((line, at) => (
@@ -104,7 +102,7 @@ function Told({ lines }: { readonly lines: readonly ReceiptLineShown[] }) {
 function Line({ told, first }: { readonly told: ReceiptLineShown; readonly first: boolean }) {
   const line = useRef<HTMLParagraphElement>(null);
   const over = lineOverShown(told);
-  useCameIn(line, first ? null : { from: { opacity: 0 }, ...TAKES_OVER });
+  useCameIn(line, COMES_AFTER, first ? STANDING : RISING);
   useChanged(line, { look: "opacity", ...GIVES_WAY, there: null }, over);
   return (
     <p className={over ? "over" : undefined} inert={over} ref={line}>

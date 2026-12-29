@@ -1,7 +1,8 @@
 import { type RefObject, useRef } from "react";
 import type { ProblemShown } from "../core/problems";
 import { useChanged } from "../look/hooks/changed";
-import { useLastDrawn } from "../look/hooks/last_drawn";
+import { useTimedSince } from "../look/hooks/last_drawn";
+import { type OnceThere, RISING } from "../look/hooks/looks";
 import { useSent } from "../look/hooks/sent";
 import { FOLDS, timed } from "../look/motion";
 import { QuietButton } from "../parts/parts";
@@ -24,13 +25,15 @@ export function Problems({
   readonly session: RefObject<HTMLElement | null>;
 }) {
   const { drawAgain } = usePage();
-  const wrong = new Map(problems.map((problem) => [problem.kind, problem]));
-  const { kept: said, gone: putRight } = useEachKeptUntilGone(wrong, drawAgain);
-  const gone = said.size < useLastDrawn(said.size);
-  useClosedUp(session, gone, closeUp);
-  useSent(() => standingIn(session.current), gone ? FOLDS : null, null);
-  const drawn = [...said].map(([kind, problem]) => (
-    <Problem key={kind} problem={problem} going={!(held || wrong.has(kind))} gone={() => putRight(kind)} />
+  const { kept: said, gone: putRight } = useEachKeptUntilGone(
+    new Map(problems.map((problem) => [problem.kind, problem])),
+    drawAgain,
+  );
+  const closes = useTimedSince(said, (before) => (said.size < before.size ? FOLDS : null));
+  useClosedUp(session, closes, closeUp);
+  useSent(() => standingIn(session.current), closes, null);
+  const drawn = [...said].map(([kind, { shown, leaves }]) => (
+    <Problem key={kind} problem={shown} going={leaves && !held} gone={putRight(kind)} />
   ));
   return drawn.length === 0 ? null : (
     <div className="problems" {...markedAs("problems")}>
@@ -46,7 +49,7 @@ function Problem({
 }: {
   readonly problem: ProblemShown;
   readonly going: boolean;
-  readonly gone: () => void;
+  readonly gone: OnceThere;
 }) {
   const { happened } = usePage();
   const drawn = useRef<HTMLDivElement>(null);
@@ -54,7 +57,7 @@ function Problem({
   const { tapped } = button;
   return (
     <div className={going ? "problem going" : "problem"} inert={going} ref={drawn} {...markedAs("problem")}>
-      <VoicewellsBubble comes="rising">
+      <VoicewellsBubble comes={RISING}>
         <div className="voicewell-says" role="status">
           <p>{line}</p>
           <QuietButton onClick={tapped === null ? null : () => happened(tapped)}>{button.label}</QuietButton>

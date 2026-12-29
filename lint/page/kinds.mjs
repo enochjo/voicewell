@@ -3,16 +3,15 @@ import {
   isArrayLiteralExpression,
   isBinaryExpression,
   isCallExpression,
-  isConditionalExpression,
   isElementAccessExpression,
   isIdentifier,
-  isIfStatement,
   isNewExpression,
-  isPrefixUnaryExpression,
+  isParameterDeclaration,
   isTypeOfExpression,
   isVariableDeclaration,
 } from "typescript/unstable/ast/is";
 import { TypeFlags } from "typescript/unstable/sync";
+import { mayBe } from "./flows.mjs";
 import {
   around,
   bare,
@@ -22,19 +21,16 @@ import {
   isMember,
   isWords,
   memberOf,
-  namesOf,
   within,
   wordsIn,
 } from "./reading.mjs";
 
-const JOINS = new Set([SyntaxKind.AmpersandAmpersandToken, SyntaxKind.BarBarToken]);
 const GOES_THROUGH = new Set(["every", "filter", "find", "findIndex", "some"]);
 const LOOKS_UP = new Set(["get", "has", "includes", "indexOf"]);
 const LOOKS_HANDLERS_UP = {
   "core/front_desk.ts": "it finds which handlers an ask is for, and their types name every ask",
   "core/whole_page.ts": "it finds which handlers a happening is for, and their types name every happening",
 };
-const LOOPS = new Set([SyntaxKind.WhileStatement, SyntaxKind.DoStatement, SyntaxKind.ForStatement]);
 
 const isAFewWords = (type, page) => type !== undefined && wordsIn(type, page).length > 1;
 
@@ -45,51 +41,41 @@ const isAHappening = (node, page) =>
   isMember(node) &&
   page.typeOf(node.expression).getAliasSymbol()?.name === "Happening";
 
+function wordOf(node, page) {
+  if (isWords(node)) {
+    return node.text;
+  }
+  const [only, ...others] = page.partsOf(page.typeOf(node));
+  return others.length === 0 && only?.isStringLiteralType() ? only.value : null;
+}
+
 function leftOver(node, page) {
   const sides = [bare(node.left), bare(node.right)];
-  const word = sides.find(isWords);
-  const asked = sides.find((each) => !isWords(each));
+  const word = sides.map((each) => wordOf(each, page)).find((each) => each !== null);
+  const asked = sides.find((each) => wordOf(each, page) === null);
   if (word === undefined || asked === undefined) {
     return 0;
   }
   if (isTypeOfExpression(asked)) {
-    return word.text === "string" ? wordsIn(page.typeOf(asked.expression), page).length : 0;
+    return word === "string" ? wordsIn(page.typeOf(asked.expression), page).length : 0;
   }
   if (!isOurs(asked, page) || isAHappening(asked, page)) {
     return 0;
   }
-  return wordsIn(page.typeOf(asked), page).filter((each) => each !== word.text).length;
+  return wordsIn(page.typeOf(asked), page).filter((each) => each !== word).length;
 }
 
-const isTurned = (node) => isPrefixUnaryExpression(node) || node.kind === SyntaxKind.ParenthesizedExpression;
+const isAWordHandedIn = (node, page) => {
+  const declared = isIdentifier(bare(node)) ? page.declarationOf(bare(node)) : undefined;
+  return declared !== undefined && isParameterDeclaration(declared) && mayBe(node, page).some(isWords);
+};
 
-function wholeTest(node) {
-  const { parent } = node;
-  return isTurned(parent) || (isBinaryExpression(parent) && JOINS.has(parent.operatorToken.kind))
-    ? wholeTest(parent)
-    : node;
-}
-
-const isYesOrNo = (type, page) =>
-  page.partsOf(type).every(({ flags }) => (flags & (TypeFlags.Boolean | TypeFlags.BooleanLiteral)) !== 0);
-
-function decides(test, page) {
-  const { parent } = test;
-  if (isConditionalExpression(parent) || isIfStatement(parent) || LOOPS.has(parent.kind)) {
-    return (parent.condition ?? parent.expression) === test;
-  }
-  if (!isYesOrNo(page.typeOf(test), page)) {
-    return true;
-  }
-  return (
-    isVariableDeclaration(parent) &&
-    isIdentifier(parent.name) &&
-    namesOf(parent.name, page).some((each) => decides(wholeTest(each), page))
-  );
-}
+const isAskedByAHelper = (node, page) =>
+  [node.left, node.right].every((each) => wordsIn(page.typeOf(each), page).length > 2) &&
+  [node.left, node.right].some((each) => isAWordHandedIn(each, page));
 
 const isTheRest = (node, page) =>
-  isBinaryExpression(node) && isEqualTo(node) && leftOver(node, page) > 1 && decides(wholeTest(node), page);
+  isBinaryExpression(node) && isEqualTo(node) && (leftOver(node, page) > 1 || isAskedByAHelper(node, page));
 
 function isWrittenOut(holder, page) {
   if (isArrayLiteralExpression(holder) || isNewExpression(holder)) {

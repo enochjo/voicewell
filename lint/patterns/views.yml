@@ -28,26 +28,12 @@ files:
 rule:
   any:
     - kind: import_specifier
-      not: { has: { field: name, regex: "Shown|_SHOWN|^(Reported|PageHeld)$" } }
+      not: { has: { field: name, regex: "Shown|_SHOWN|^(Reported|Told|PageHeld)$" } }
     - kind: namespace_import
   inside:
     stopBy: end
     kind: import_statement
     has: { field: source, regex: /core/ }
----
-id: views.what-a-tap-means
-language: Tsx
-severity: error
-message: This view decides what a tap means. Report the tap, and let core/ settle it
-files: ["phone_page/page/src/**"]
-ignores: ["phone_page/page/src/core/**"]
-rule:
-  kind: ternary_expression
-  inside:
-    kind: arguments
-    inside:
-      kind: call_expression
-      has: { field: function, regex: ^happened$ }
 ---
 id: views.sealed
 language: Tsx

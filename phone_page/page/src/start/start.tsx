@@ -1,7 +1,7 @@
 import { useRef } from "react";
 import { Account, Balance } from "../account/account";
 import { languageShown } from "../core/languages";
-import { groupsShown, type OpenShown, openShown, startShown } from "../core/start";
+import { groupsShown, openShown, startShown } from "../core/start";
 import { useFieldLetGo } from "../parts/hooks/field_let_go";
 import {
   Choice,
@@ -24,15 +24,12 @@ import "./start.css";
 export function Start() {
   const { happened, world, page } = usePage();
   const { group, speaks, problem, button } = startShown(page);
-  const { panel: open, row } = openShown(page);
-  const isOpen = (panel: OpenShown["panel"]) => open === panel;
+  const { panel, isOpen, row } = openShown(page);
   const { chosen, making } = groupsShown(page);
   const picks = group?.picks ?? null;
-  const picking =
-    picks === null ? null : { open: picks.open, tapped: () => happened({ kind: "panel_tapped", opens: picks.panel }) };
   return (
     <SentencePlace
-      corner={<Balance open={isOpen("account")} />}
+      corner={<Balance open={isOpen.account} />}
       sentence={
         <>
           <SentenceLine>Start a session with</SentenceLine>
@@ -40,7 +37,14 @@ export function Start() {
             <SentenceLine>{`anyone, ${READING_IN}`}</SentenceLine>
           ) : (
             <SentenceLine>
-              <Pick holds="made_name" picking={picking}>
+              <Pick
+                holds="made_name"
+                picking={
+                  picks === null
+                    ? null
+                    : { open: picks.open, tapped: () => happened({ kind: "panel_tapped", opens: picks.panel }) }
+                }
+              >
                 {group.name}
               </Pick>
               {`, ${READING_IN}`}
@@ -50,7 +54,7 @@ export function Start() {
             <Pick
               holds="own_words"
               picking={{
-                open: isOpen("languages"),
+                open: isOpen.languages,
                 tapped: () => happened({ kind: "panel_tapped", opens: "languages" }),
               }}
             >
@@ -75,11 +79,11 @@ export function Start() {
       }
     >
       <Panel
-        open={open}
+        open={panel}
         chosen={{ groups: chosen?.group ?? null, new_group: chosen?.group ?? null, languages: languageShown(page) }}
         holds={{
           groups: <Groups />,
-          new_group: <NewGroup open={isOpen("new_group")} making={making} />,
+          new_group: <NewGroup open={isOpen.new_group} making={making} />,
           members: <Members />,
           account: <Account open={row} />,
           languages: <LanguageChoices page={page} />,
@@ -129,7 +133,7 @@ function NewGroup({ open, making }: { readonly open: boolean; readonly making: b
       className="new-group"
       onSubmit={(event) => {
         event.preventDefault();
-        create();
+        return create();
       }}
     >
       <NameField field={field} label="Name of the Group" name={null} />

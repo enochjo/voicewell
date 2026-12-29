@@ -1,67 +1,76 @@
 import {
+  isArrowFunction,
   isBindingElement,
   isCallExpression,
-  isComputedPropertyName,
   isIdentifier,
-  isImportDeclaration,
   isImportSpecifier,
   isObjectBindingPattern,
-  isObjectLiteralExpression,
+  isPropertyAccessExpression,
+  isSourceFile,
   isSpreadAssignment,
   isVariableDeclaration,
 } from "typescript/unstable/ast/is";
-import { isInAType, isStepped, onlyNarrows } from "./reading.mjs";
+import { around, bare, isInAType, memberOf } from "./reading.mjs";
 
-export const MOVED_BY = {
-  "core/place.ts": ["core/start.ts", "core/joining.ts", "core/ending.ts", "core/members.ts"],
-  "core/sign_in.ts": ["core/signing_in.ts", "core/account.ts"],
-  "core/recorder.ts": ["core/mic.ts"],
-  "core/offer.ts": ["core/membership.ts"],
-  "core/receipt.ts": ["core/ending.ts"],
-  "core/row_ask.ts": ["core/account.ts", "core/members.ts", "core/sign_in.ts"],
-};
 const MACHINE = "core/machine.ts";
 const MOVES = new Set(["begins", "goes"]);
 
 const isTheMachine = (node, page) =>
   isIdentifier(node) && !isInAType(node) && page.sourceOf(node) === MACHINE && page.symbolOf(node)?.name === "machine";
 
+const isAtTheTopOf = (statement) => statement !== undefined && isSourceFile(statement.parent);
+
 const exportsIt = (statement) => statement?.modifiers?.length > 0;
 
-function isItsOwn(call, page) {
-  const declared = call.parent;
-  return (
-    isCallExpression(call) &&
-    Object.hasOwn(MOVED_BY, page.path) &&
-    isVariableDeclaration(declared) &&
-    isObjectBindingPattern(declared.name) &&
-    declared.name.elements.every((each) => each.propertyName === undefined && MOVES.has(page.text(each.name))) &&
-    !exportsIt(declared.parent.parent)
-  );
+const statementOf = (declared) => declared.parent.parent;
+
+const isCalled = (node) => isCallExpression(node.parent) && node.parent.expression === node;
+
+function isKeptInItsFile(call) {
+  const isFor = isArrowFunction(call.parent) && call.parent.body === call;
+  const declared = isFor ? call.parent.parent : call.parent;
+  if (!(isVariableDeclaration(declared) && isAtTheTopOf(statementOf(declared)) && !exportsIt(statementOf(declared)))) {
+    return false;
+  }
+  return isFor ? isIdentifier(declared.name) : onlyTakesMoves(declared.name);
 }
 
-const isUsedAsAMove = ({ parent }, node) =>
-  isBindingElement(parent) || (isCallExpression(parent) && parent.expression === node);
+const onlyTakesMoves = (pattern) =>
+  isObjectBindingPattern(pattern) &&
+  pattern.elements.every((each) => each.propertyName === undefined && MOVES.has(each.name.text));
+
+const isFromTheMachine = (declared, page) => {
+  const root = isBindingElement(declared) ? around(declared, isVariableDeclaration) : declared;
+  const from = root !== undefined && isVariableDeclaration(root) ? root.initializer : undefined;
+  const call = from !== undefined && isArrowFunction(from) ? from.body : from;
+  return call !== undefined && isCallExpression(call) && isTheMachine(bare(call.expression), page);
+};
+
+function isAMoveHandedOn(node, page) {
+  if (isBindingElement(node.parent) || isVariableDeclaration(node.parent)) {
+    return false;
+  }
+  const declared = page.declarationOf(node);
+  if (declared === undefined || page.isGlobal(node) || !isFromTheMachine(declared, page)) {
+    return false;
+  }
+  const isMoved = !isBindingElement(declared) && isCalled(node);
+  return !(isBindingElement(declared) ? isCalled(node) : isMoved && isAMoveMade(node.parent));
+}
+
+const isAMoveMade = (made) =>
+  isPropertyAccessExpression(made.parent) && MOVES.has(memberOf(made.parent)) && isCalled(made.parent);
+
+const isGivenBackByOthers = (node, page) =>
+  isCallExpression(node) && page.isState(page.typeOf(node)) && !page.isOurCall(node);
 
 export const machines = [
   {
     id: "machines.copied",
-    says: "A copy of a state may change only fields it names, never its kind. Make the move with the function its machine offers, in core/",
-    finds: (node, page) => {
-      if (!isObjectLiteralExpression(node) || page.path === MACHINE) {
-        return false;
-      }
-      const spread = node.properties.filter((each) => isSpreadAssignment(each));
-      if (spread.some((each) => isStepped(page.typeOf(each.expression), page))) {
-        return true;
-      }
-      const renames = (each) =>
-        each.name !== undefined && (isComputedPropertyName(each.name) || /^["']?kind["']?$/.test(page.text(each.name)));
-      return (
-        spread.some((each) => page.isState(page.typeOf(each.expression))) &&
-        (spread.length > 1 || node.properties.some(renames))
-      );
-    },
+    says: "A copy of a state leaves behind what has to be done with a change of it. Change its fields with changes() of core/machine.ts, or its kind with the function its machine offers",
+    finds: (node, page) =>
+      page.path !== MACHINE &&
+      ((isSpreadAssignment(node) && page.isState(page.typeOf(node.expression))) || isGivenBackByOthers(node, page)),
   },
   {
     id: "machines.outside",
@@ -77,47 +86,16 @@ export const machines = [
     },
   },
   {
-    id: "machines.moved",
-    says: "Only the files that own this machine move it, as each move has effects that must go with it. Ask one of them, or, for a new machine, say who moves it in MOVED_BY of lint/page/machines.mjs",
-    finds: (node, page) => {
-      if (!(isIdentifier(node) && page.isIn("core/") && isImportSpecifier(node.parent))) {
-        return false;
-      }
-      const from = page.sourceOf(node);
-      const movers = MOVED_BY[from];
-      if (movers === undefined || movers.includes(page.path)) {
-        return false;
-      }
-      const type = page.typeOf(node);
-      const declared = page.declarationOf(node);
-      if (declared !== undefined && onlyNarrows(declared, page)) {
-        return false;
-      }
-      return page.givesState(type) || (page.isState(type) && !isTypeOnly(node.parent));
-    },
-  },
-  {
     id: "machines.own",
-    says: "A machine is kept inside the one file that owns it, as const { begins, goes } = machine<...>(), and offers a function for each move. Name a new one's movers in MOVED_BY of lint/page/machines.mjs",
+    says: "A machine is kept inside the one file that owns it, as const { begins, goes } = machine<...>(), and offers a function for each move, with its effects",
     finds: (node, page) => {
       if (!page.isIn("core/") || page.path === MACHINE || !isIdentifier(node) || isInAType(node)) {
         return false;
       }
       if (isTheMachine(node, page)) {
-        return !(isImportSpecifier(node.parent) || (node.parent.expression === node && isItsOwn(node.parent, page)));
+        return !(isImportSpecifier(node.parent) || (isCalled(node) && isKeptInItsFile(node.parent)));
       }
-      return Object.hasOwn(MOVED_BY, page.path) && MOVES.has(node.text) && !isUsedAsAMove(node, node);
+      return isAMoveHandedOn(node, page);
     },
   },
 ];
-
-function isTypeOnly(specifier) {
-  let at = specifier;
-  while (at !== undefined && !isImportDeclaration(at)) {
-    if (at.isTypeOnly || at.phaseModifier !== undefined) {
-      return true;
-    }
-    at = at.parent;
-  }
-  return false;
-}

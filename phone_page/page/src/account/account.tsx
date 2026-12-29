@@ -1,5 +1,11 @@
 import { Fragment, useRef } from "react";
-import { type AccountPanelShown, accountShown, type ChosenVoiceShown, latestReceiptShown } from "../core/account";
+import {
+  type AccountPanelShown,
+  accountShown,
+  type ChosenVoiceShown,
+  deletionOpenShown,
+  latestReceiptShown,
+} from "../core/account";
 import type { Reported } from "../core/happening";
 import type { PageHeld } from "../core/held";
 import type { ReceiptShown } from "../core/receipt";
@@ -66,7 +72,7 @@ export function Account({ open }: { readonly open: OpenShown["row"] }) {
     label: DELETE_ACCOUNT,
     danger: true,
     end: null,
-    opens: <Deletion open={shown.open === "delete_account"} deletion={account.deletion} />,
+    opens: <Deletion deletion={account.deletion} />,
     tapped: { kind: "account_row_tapped", row: "delete_account" },
   };
   return (
@@ -169,16 +175,10 @@ function ChosenVoice({ chosen: { line, claim, ask } }: { readonly chosen: Chosen
   );
 }
 
-function Deletion({
-  open,
-  deletion: { line, ask },
-}: {
-  readonly open: boolean;
-  readonly deletion: AccountPanelShown["deletion"];
-}) {
-  const { happened } = usePage();
+function Deletion({ deletion: { line, ask } }: { readonly deletion: AccountPanelShown["deletion"] }) {
+  const { happened, page } = usePage();
   const says = useRef<HTMLDivElement>(null);
-  useBroughtIntoViewOnceOpen(says, open);
+  useBroughtIntoViewOnceOpen(says, deletionOpenShown(page));
   return (
     <div ref={says}>
       <RowSays line={line} note={ask.note}>

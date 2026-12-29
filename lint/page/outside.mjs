@@ -17,7 +17,7 @@ const READS_INTO_A_TYPE = {
 };
 const HANDS_ON_TEXT = {
   "core/invitation.ts linkWith": "it writes the Guests' key onto the page's own address, for people to share",
-  "core/step.ts connectionAddress": "it adds a path to the address that the Front desk gave for a session",
+  "core/effect.ts connectionAddress": "it adds a path to the address that the Front desk gave for a session",
   "world/phone_connections.ts heardWith": "it takes sound from the mic's worklet, and nothing else",
   "world/phone_connections.ts phoneConnections": "what a session sends goes to core/ as it came, to be read there",
   "world/world.ts askFrontDesk": "what the Front desk answers goes to core/ as it came, to be read there",

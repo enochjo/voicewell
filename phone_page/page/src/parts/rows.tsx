@@ -1,5 +1,5 @@
 import { Fragment, type ReactNode, useRef } from "react";
-import type { Reported } from "../core/happening";
+import type { Reported, Told } from "../core/happening";
 import { useChanged } from "../look/hooks/changed";
 import { useKeptUntilGone } from "../look/hooks/kept";
 import type { Timed } from "../look/hooks/looks";
@@ -58,7 +58,7 @@ function Row<Name extends string | number>({
   readonly row: RowShown<Name>;
   readonly open: boolean;
   readonly folds: Timed;
-  readonly onClick: () => void;
+  readonly onClick: () => Told;
 }) {
   const row = useRef<HTMLDivElement>(null);
   const fold = useRef<HTMLSpanElement>(null);

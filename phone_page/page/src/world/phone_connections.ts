@@ -1,6 +1,6 @@
+import type { Effect } from "../core/effect";
 import { ANSWERED_WITHIN_SECONDS } from "../core/front_desk";
 import type { Connection, Hears } from "../core/happening";
-import type { Effect } from "../core/step";
 import { clock } from "./clock";
 import { RECORDER_NAME } from "./recorder_name";
 import recorderWorkletAddress from "./recorder_worklet.ts?worker&url";

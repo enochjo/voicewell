@@ -5,16 +5,18 @@ import {
   type ConversationShown,
   voicesNameableShown,
 } from "../core/conversation";
+import type { Told } from "../core/happening";
 import { type Arrival, useCameIn } from "../look/hooks/came_in";
 import { useChanged } from "../look/hooks/changed";
-import { useLastDrawn } from "../look/hooks/last_drawn";
+import { useTimedSince } from "../look/hooks/last_drawn";
+import { RISING, type Whether } from "../look/hooks/looks";
 import { type Stands, useSent } from "../look/hooks/sent";
 import { asLongAs, FADES_IN, FOLDS, GIVES_WAY, timedAfter } from "../look/motion";
 import { worn } from "../look/worn";
 import { PersonIcon } from "../parts/icons";
 import { Under } from "../parts/under";
 import { usePage } from "../world/page_given";
-import { useDrawnBefore } from "./hooks/drawn_before";
+import { useComingLater } from "./hooks/coming";
 import { useSessionMotions } from "./hooks/session_motions";
 import { useSlides } from "./hooks/slides";
 import { useTapped } from "./hooks/tapped";
@@ -32,14 +34,14 @@ export function Conversation({
   const { movesPastTheTab } = useSessionMotions().tab;
   const feed = useRef<HTMLOListElement>(null);
   useWhileDrawn(movesPastTheTab, feed);
-  const justSaid = useDrawnBefore();
-  const folds = useLastDrawn(originalsShown) === originalsShown ? null : FOLDS;
+  const comes = useComingLater();
+  const folds = useTimedSince(originalsShown, (before) => (before === originalsShown ? null : FOLDS));
   useSent(() => (folds === null ? [] : standingIn(feed)), folds, null);
   return (
     <ol className="feed" ref={feed} {...markedAs("conversation")}>
       {listening === null ? null : (
         <li>
-          <VoicewellsBubble comes="rising">{listening}</VoicewellsBubble>
+          <VoicewellsBubble comes={RISING}>{listening}</VoicewellsBubble>
         </li>
       )}
       {said.map((item) =>
@@ -48,7 +50,7 @@ export function Conversation({
             <span className="note-words">{item.text}</span>
           </li>
         ) : (
-          <Said key={item.bubble.id} bubble={item.bubble} opensRun={item.opensRun} justSaid={justSaid} />
+          <Said key={item.bubble.id} bubble={item.bubble} opensRun={item.opensRun} comes={comes} />
         ),
       )}
     </ol>
@@ -68,11 +70,11 @@ function standingIn(feed: RefObject<HTMLElement | null>): readonly Stands[] {
 function Said({
   bubble,
   opensRun,
-  justSaid,
+  comes,
 }: {
   readonly bubble: BubbleShown;
   readonly opensRun: boolean;
-  readonly justSaid: boolean;
+  readonly comes: Whether;
 }) {
   const { happened } = usePage();
   const { id, voice, words, ends, original } = bubble;
@@ -86,7 +88,7 @@ function Said({
     <li className={worn(opensRun ? null : "continues", look)}>
       <Message
         circle={<div {...markedAs(circleOf(id))}>{opensRun ? <VoicesCircle bubble={bubble} /> : null}</div>}
-        comes={comesAs({ justSaid })}
+        comes={comes}
         run={opensRun ? "opens" : "continues"}
         whose={whose}
         bubble={drawn}
@@ -95,7 +97,7 @@ function Said({
         <Words
           says={{ words, unfinished: isUnfinished }}
           original={original === null ? null : original.shown}
-          justSaid={justSaid}
+          comes={comes}
         />
         <Original original={original} />
         {notCaptioned === null ? null : (
@@ -107,8 +109,6 @@ function Said({
     </li>
   );
 }
-
-const comesAs = ({ justSaid }: { readonly justSaid: boolean }) => (justSaid ? "rising" : "standing");
 
 const COMES_ONCE_OPEN = timedAfter({ waits: "--motion-original-waits", lasts: "--motion-take-over" }, "--ease-gently");
 
@@ -175,7 +175,7 @@ function VoicesCircle({ bubble: { id, voice } }: { readonly bubble: BubbleShown 
 
 interface CircleNames {
   readonly name: string;
-  readonly tapped: () => void;
+  readonly tapped: () => Told;
 }
 
 function Circle({ names, children }: { readonly names: CircleNames | null; readonly children: ReactNode }) {
@@ -184,7 +184,7 @@ function Circle({ names, children }: { readonly names: CircleNames | null; reado
 
 function PlainCircle({ children }: { readonly children: ReactNode }) {
   const circle = useRef<HTMLSpanElement>(null);
-  useCameIn(circle, FADES_IN);
+  useCameIn(circle, FADES_IN, RISING);
   return (
     <span className="circle" ref={circle}>
       {children}
@@ -200,7 +200,7 @@ function NamingCircle({
   readonly children: ReactNode;
 }) {
   const circle = useRef<HTMLButtonElement>(null);
-  useCameIn(circle, FADES_IN);
+  useCameIn(circle, FADES_IN, RISING);
   return (
     <button type="button" className="circle" aria-label={`Name ${name}`} onClick={tapped} ref={circle}>
       {children}
@@ -213,8 +213,8 @@ const GLOWS: Arrival = { from: { opacity: 1 }, ...asLongAs(CORRECTED_SHOWN_FOR_S
 function Corrected({ children }: { readonly children: ReactNode }) {
   const changed = useRef<HTMLSpanElement>(null);
   const glow = useRef<HTMLSpanElement>(null);
-  useCameIn(changed, FADES_IN);
-  useCameIn(glow, GLOWS);
+  useCameIn(changed, FADES_IN, RISING);
+  useCameIn(glow, GLOWS, RISING);
   return (
     <span className="corrected" ref={changed}>
       <span className="corrected-glow" ref={glow} aria-hidden="true" />

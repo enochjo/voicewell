@@ -6,6 +6,7 @@ import { type MenuRowShown, type MenuShown, menuShown, micOnShown } from "../cor
 import { TURN_ON_MIC_SHOWN } from "../core/mic";
 import { useChanged } from "../look/hooks/changed";
 import { useKeptUntilGone } from "../look/hooks/kept";
+import { allOnceThere, isSo, type OnceThere, type Whether } from "../look/hooks/looks";
 import { useSent } from "../look/hooks/sent";
 import { TURNS, timed, useFolds } from "../look/motion";
 import { worn } from "../look/worn";
@@ -46,7 +47,7 @@ export function Menu({
 }: {
   readonly under: boolean;
   readonly dimming: Dimming;
-  readonly gone: () => void;
+  readonly gone: OnceThere;
 }) {
   const { happened, page, drawAgain } = usePage();
   const { drawsInTo } = useSessionMotions().tab;
@@ -58,16 +59,8 @@ export function Menu({
   const leaves = now === null;
   const out = now?.out === true;
   const stands = standsAs(now);
-  const { lift, pulled, letGo, landed } = useLifted(out, drawAgain);
-  const there = () => {
-    if (!out) {
-      landed();
-      gone();
-    }
-    if (leaves) {
-      slidAway();
-    }
-  };
+  const { lifted, pointsBack, pulled, letGo, landed } = useLifted(out, drawAgain);
+  const there = allOnceThere(out ? null : landed, out ? null : gone, leaves ? slidAway : null);
   const slides = useChanged(whole, { look: "transform", ...SLIDES, there }, stands);
   useWhileItStands(drawsInTo, tab, !leaves);
   usePull(
@@ -82,12 +75,12 @@ export function Menu({
         dimming.at(share);
         pulled(farEnough);
       },
-      letGo: ({ out: goesOut }) => {
+      letGo: () => {
         slides.letGo();
         dimming.letGo();
         letGo();
-        happened({ kind: "menu_pulled", out: goesOut });
       },
+      tapped: ({ out: goesOut }) => happened({ kind: "menu_pulled", out: goesOut }),
     },
   );
   if (menu === null) {
@@ -96,13 +89,13 @@ export function Menu({
   return (
     <div className={under ? "menu under" : "menu"} inert={under || leaves}>
       <div
-        className={worn("menu-whole", stands, lift === null ? null : "lifted")}
+        className={worn("menu-whole", stands, isSo(lifted) ? "lifted" : null)}
         role="dialog"
         aria-modal={out ? true : undefined}
         aria-labelledby={title}
         ref={whole}
       >
-        <MenuTab out={out} micOn={micOnShown(menu.shown)} pointsBack={lift?.pulledPast ?? out} tab={tab} />
+        <MenuTab out={out} micOn={micOnShown(menu.shown)} pointsBack={pointsBack} tab={tab} />
         <MenuCard out={out} menu={menu} title={title} />
       </div>
     </div>
@@ -124,7 +117,7 @@ function MenuTab({
 }: {
   readonly out: boolean;
   readonly micOn: boolean;
-  readonly pointsBack: boolean;
+  readonly pointsBack: Whether;
   readonly tab: Ref<HTMLButtonElement>;
 }) {
   const { happened } = usePage();
@@ -137,12 +130,12 @@ function MenuTab({
       aria-label="Menu"
       aria-description={micOn ? "Mic on" : "Mic off"}
       aria-expanded={out}
-      onClick={() => happened({ kind: "menu_pulled", out: !out })}
+      onClick={() => happened({ kind: "menu_tab_tapped" })}
       ref={tab}
     >
       <span className={micOn ? "menu-tab-shape mic-on" : "menu-tab-shape"}>
         {micOn ? <TabMicIcon /> : <TabMicOffIcon />}
-        <span className={pointsBack ? "menu-arrow back" : "menu-arrow"} ref={arrow}>
+        <span className={worn("menu-arrow", isSo(pointsBack) ? "back" : null)} ref={arrow}>
           <TabArrowIcon />
         </span>
       </span>
@@ -200,12 +193,12 @@ function MenuCard({
 }
 
 function rowOf(
-  { name, tapped }: MenuRowShown,
+  { name, danger, tapped }: MenuRowShown,
   { speaks, mic }: MenuShown,
   { drawnFrom, now }: { readonly drawnFrom: PageHeld; readonly now: PageHeld },
 ): readonly RowShown<MenuRowShown["name"]>[] {
   const row = (drawn: Pick<RowShown<MenuRowShown["name"]>, "icon" | "label" | "end" | "opens">) => [
-    { ...drawn, name, danger: name === "end", tapped },
+    { ...drawn, name, danger, tapped },
   ];
   switch (name) {
     case "language":

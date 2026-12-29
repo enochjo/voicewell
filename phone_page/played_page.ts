@@ -3,7 +3,7 @@ import type { ConversationShown } from "./page/src/core/conversation";
 import { endedShown } from "./page/src/core/ending";
 import type { Answered, AnswerTo, Asked, AskName } from "./page/src/core/front_desk";
 import type { Happening } from "./page/src/core/happening";
-import type { PageHeld } from "./page/src/core/held";
+import type { PageHeld, PageStep } from "./page/src/core/held";
 import { inviteShown } from "./page/src/core/invitation";
 import { pageShown } from "./page/src/core/joining";
 import { type Kept, keptAfter, NOTHING_KEPT, readKept } from "./page/src/core/kept";
@@ -12,7 +12,7 @@ import { menuShown } from "./page/src/core/menu";
 import type { ProblemShown } from "./page/src/core/problems";
 import { sessionShown } from "./page/src/core/session";
 import { startUpShown } from "./page/src/core/start_up";
-import { type PageStep, pageAfter, pageOpened } from "./page/src/core/whole_page";
+import { pageAfter, pageOpened } from "./page/src/core/whole_page";
 import {
   type AccountShown,
   asks,
@@ -297,13 +297,13 @@ export function statusOn(page: PageHeld, at = 0): string | null {
 export const inSeoul = { zone: "Asia/Seoul", momentWritten: clock.momentWritten };
 
 export function endOn(page: PageHeld): ReturnType<typeof endedShown> {
-  return endedShown(page, { preparingRead: true, time: inSeoul });
+  return endedShown(page, inSeoul);
 }
 
-export const PREPARING_UNREAD = { preparingRead: false, time: inSeoul };
+export const oncePreparingRead = (page: PageHeld): PageHeld => pageAfter(page, { kind: "preparing_read" }).page;
 
-export function receiptLineOn(page: PageHeld, when = { preparingRead: true, time: inSeoul }) {
-  const ended = endedShown(page, when);
+export function receiptLineOn(page: PageHeld) {
+  const ended = endOn(page);
   return ended.kind === "hosts" ? ended.said.find((line) => line.kind === "here" || !line.over) : null;
 }
 

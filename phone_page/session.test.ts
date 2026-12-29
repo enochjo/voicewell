@@ -1,8 +1,8 @@
 import { describe, expect, test } from "vitest";
 import type { AnswerTo } from "./page/src/core/front_desk";
+import type { MenuRow } from "./page/src/core/happening";
 import type { PageHeld } from "./page/src/core/held";
 import { menuShown } from "./page/src/core/menu";
-import type { MenuRow } from "./page/src/core/place";
 import { receiptShown } from "./page/src/core/receipt";
 import { coveredShown } from "./page/src/core/session";
 import { startShown } from "./page/src/core/start";
@@ -35,7 +35,7 @@ import {
   KOREAN,
   letInAgain,
   micLineOn,
-  PREPARING_UNREAD,
+  oncePreparingRead,
   progressed,
   putRight,
   readyToRecord,
@@ -227,7 +227,6 @@ describe("The Menu", () => {
     expect(menuShown(hostInSession().page)).toBeNull();
     expect(menuShown(guestChoosing().page)).toBeNull();
     expect(menuShown(over)).toBeNull();
-    expect(pageAfter(over, { kind: "menu_pulled", out: false })).toEqual({ page: over, effects: [] });
   });
 
   test("the conversation is covered while the Menu is out or a Voice is being named, until the veil is tapped", () => {
@@ -258,15 +257,16 @@ describe("Ending a session", () => {
 
   test("the Host ending it is told at once that it is ending, until the Receipt comes", () => {
     const ending = pageAfter(hostRecording().page, { kind: "end_confirmed" });
-    const slow = pageAfter(ending.page, { kind: "receipt_slow" }).page;
+    const slow = pageAfter(oncePreparingRead(ending.page), { kind: "receipt_slow" }).page;
 
     expect(ending.effects).toEqual([
       asking(endIt),
       { kind: "tell_session", connection: "text", message: { kind: "end_session" } },
-      { kind: "let_go", connection: "text" },
-      { kind: "let_go", connection: "audio" },
       asking(seeReceipt),
+      { kind: "later", seconds: 1.5, happening: { kind: "preparing_read" } },
       { kind: "later", seconds: 10, happening: { kind: "receipt_slow" } },
+      { kind: "let_go", connection: "audio" },
+      { kind: "let_go", connection: "text" },
     ]);
     const over = receiptCame(slow).page;
     expect(endOn(slow).line).toBe(endOn(ending.page).line);
@@ -287,9 +287,10 @@ describe("Ending a session", () => {
 
   test("the Host's page says the Receipt is being prepared, or is slow, until it comes", () => {
     const over = hostsEnded();
+    const early = receiptCame(over.page).page;
     const notYet = receiptCame(over.page, { kind: "no_receipt_yet" });
     const unreached = pageAfter(notYet.page, answered(seeReceipt, null));
-    const slow = pageAfter(unreached.page, { kind: "receipt_slow" }).page;
+    const slow = pageAfter(oncePreparingRead(unreached.page), { kind: "receipt_slow" }).page;
     const kept = receiptCame(slow);
 
     expect(over.effects).toContainEqual(asking(seeReceipt));
@@ -300,8 +301,9 @@ describe("Ending a session", () => {
     expect(kept.effects.filter(({ kind }) => kind === "ask_front_desk")).toEqual([]);
     expect(receiptLineOn(kept.page)).toMatchObject({ kind: "here" });
     expect(endOn(kept.page)).toMatchObject({ kind: "hosts", come: aReceipt });
-    expect(receiptLineOn(kept.page, PREPARING_UNREAD)).toMatchObject({ stage: "preparing" });
-    const ranOut = receiptCame(over.page, { ...aReceipt, out_of_credits: true }).page;
+    expect(receiptLineOn(early)).toMatchObject({ stage: "preparing" });
+    expect(receiptLineOn(oncePreparingRead(early))).toMatchObject({ kind: "here" });
+    const ranOut = receiptCame(oncePreparingRead(over.page), { ...aReceipt, out_of_credits: true }).page;
     expect(receiptLineOn(ranOut)).toMatchObject({ kind: "here" });
     expect(receiptLineOn(ranOut)?.says).not.toBe(receiptLineOn(kept.page)?.says);
   });

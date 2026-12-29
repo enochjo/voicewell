@@ -1,10 +1,10 @@
 import { useCallback, useRef } from "react";
 import { isShownInWholeWords } from "../core/words";
 import { useCameIn } from "../look/hooks/came_in";
+import type { Whether } from "../look/hooks/looks";
 import { FADES_IN } from "../look/motion";
 import { worn } from "../look/worn";
 import { TranslatedIcon } from "../parts/icons";
-import { useFirstDrawn } from "./hooks/first_drawn";
 import { useSessionMotions } from "./hooks/session_motions";
 import { useWords } from "./hooks/words";
 import { markedAs } from "./session_parts";
@@ -14,32 +14,29 @@ import "./words.css";
 export function Words({
   says: { words, unfinished },
   original,
-  justSaid,
+  comes,
 }: {
   readonly says: { readonly words: string; readonly unfinished: boolean };
   readonly original: boolean | null;
-  readonly justSaid: boolean;
+  readonly comes: Whether;
 }) {
   const line = useRef<HTMLSpanElement>(null);
   const translated = original !== null;
   const { slides } = useSessionMotions();
   const draws = useCallback((element: HTMLElement) => drawnIn(element, slides), [slides]);
-  const first = useFirstDrawn(justSaid ? null : words);
-  useWords(draws, line, { words, unfinished, translated, moves: justSaid });
+  useWords(draws, line, { words, unfinished, translated, comes });
   const looks = worn("words", translated ? "translated" : null, isShownInWholeWords(words) ? "in-whole-words" : null);
   return (
     <div dir="auto" {...markedAs("said")}>
-      <span className={looks} ref={line}>
-        {first}
-      </span>
-      {original === null ? null : <ShowsOriginal shown={original} comes={justSaid} />}
+      <span className={looks} ref={line} />
+      {original === null ? null : <ShowsOriginal shown={original} comes={comes} />}
     </div>
   );
 }
 
-function ShowsOriginal({ shown, comes }: { readonly shown: boolean; readonly comes: boolean }) {
+function ShowsOriginal({ shown, comes }: { readonly shown: boolean; readonly comes: Whether }) {
   const icon = useRef<HTMLButtonElement>(null);
-  useCameIn(icon, comes ? FADES_IN : null);
+  useCameIn(icon, FADES_IN, comes);
   return (
     <button
       type="button"

@@ -3,6 +3,7 @@ import { encode } from "uqr";
 import type { PageHeld } from "../core/held";
 import { inviteShown } from "../core/invitation";
 import { useChanged } from "../look/hooks/changed";
+import { STANDING } from "../look/hooks/looks";
 import { timed } from "../look/motion";
 import { QuietButton } from "../parts/parts";
 import { usePage } from "../world/page_given";
@@ -18,7 +19,7 @@ export function Invitation() {
   }
   return (
     <div {...markedAs("invitation")}>
-      <VoicewellsBubble comes="standing">
+      <VoicewellsBubble comes={STANDING}>
         Invite people to join
         <InviteLink page={page} />
         <StartUp />

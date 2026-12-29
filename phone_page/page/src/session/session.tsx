@@ -2,14 +2,14 @@ import { type ReactNode, useRef } from "react";
 import { coveredShown, sessionShown } from "../core/session";
 import { useChanged } from "../look/hooks/changed";
 import { useKeptUntilGone } from "../look/hooks/kept";
-import { useLastDrawn } from "../look/hooks/last_drawn";
+import { useTimedSince } from "../look/hooks/last_drawn";
 import { useSent } from "../look/hooks/sent";
 import { FOLDS } from "../look/motion";
 import { usePage } from "../world/page_given";
 import { Conversation } from "./conversation";
 import { Ending } from "./ending";
 import { followingOf } from "./following";
-import { useFirstDrawn } from "./hooks/first_drawn";
+import { useComingUnless } from "./hooks/coming";
 import { useFollowing } from "./hooks/following";
 import { SessionMotionsGivenTo, useNewSessionMotions } from "./hooks/session_motions";
 import { Invitation } from "./invitation";
@@ -31,7 +31,7 @@ export function Session() {
   const [card, cardGone] = useKeptUntilGone(naming, drawAgain);
   const [menuOver, menuGone] = useKeptUntilGone(menuOut || null, drawAgain);
   const under = card !== null || menuOver !== null;
-  const sawItEnd = useFirstDrawn(!ended);
+  const endingComes = useComingUnless(ended);
   const toTheEnd = useFollowing(followingOf, session, { conversing: conversation !== null, held: under });
   return (
     <SessionMotionsGivenTo value={useNewSessionMotions()}>
@@ -40,7 +40,7 @@ export function Session() {
         <BelowInvitation waits={underWay?.waits ?? false}>
           {conversation === null ? null : <Conversation conversation={conversation} />}
           {problems === null ? null : <Problems problems={problems} held={under} session={session} />}
-          {ended && menuOver === null ? <Ending session={session} comes={sawItEnd} toTheEnd={toTheEnd} /> : null}
+          {ended && menuOver === null ? <Ending session={session} comes={endingComes} toTheEnd={toTheEnd} /> : null}
         </BelowInvitation>
       </main>
       <Veil shows={covered} veil={dimming.veil} />
@@ -61,8 +61,8 @@ export function Session() {
 
 function BelowInvitation({ waits, children }: { readonly waits: boolean; readonly children: ReactNode }) {
   const below = useRef<HTMLDivElement>(null);
-  const foldsUp = useLastDrawn(waits) && !waits;
-  useSent(() => [{ part: below.current, line: "top", cuts: null }], foldsUp ? FOLDS : null, null);
+  const foldsUp = useTimedSince(waits, (waited) => (waited && !waits ? FOLDS : null));
+  useSent(() => [{ part: below.current, line: "top", cuts: null }], foldsUp, null);
   useChanged(below, { look: "opacity", ...FOLDS, there: null }, waits);
   return (
     <div className={waits ? "below-invitation waits" : "below-invitation"} ref={below}>

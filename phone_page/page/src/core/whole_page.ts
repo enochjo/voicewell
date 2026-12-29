@@ -5,11 +5,12 @@ import { conversationHandlers, conversationTold } from "./conversation";
 import { endingAnswers, endingHandlers, endingTold } from "./ending";
 import { type Answered, answerIn, isAskedOf, type Replied } from "./front_desk";
 import type { Happening, PlaceHappening, SignInHappening } from "./happening";
-import { type PageHeld, pageIn, sealed, sealedAtFirst, type WholePage } from "./held";
+import { type PageHeld, type PageStep, pageIn, sealed, sealedAtFirst, type WholePage } from "./held";
 import { invitationHandlers } from "./invitation";
 import { joiningAnswers, joiningHandlers, joiningTold, opened } from "./joining";
 import type { Kept } from "./kept";
 import { languageHandlers } from "./languages";
+import { changes, type StepTo, stays } from "./machine";
 import { membersAnswers, membersHandlers } from "./members";
 import { membershipAnswers, membershipHandlers } from "./membership";
 import { menuHandlers } from "./menu";
@@ -19,12 +20,7 @@ import { readableOf } from "./readable";
 import type { SignInState } from "./sign_in";
 import { checking, signInAnswered, signInHandlers } from "./signing_in";
 import { signInChanged, startAnswers, startHandlers } from "./start";
-import { type Effect, type Handlers, onlyHappensAt, type PlaceAnswers, type Stepped, stays, stepOf } from "./step";
-
-export interface PageStep {
-  readonly page: PageHeld;
-  readonly effects: readonly Effect[];
-}
+import { type Handlers, onlyHappensAt, type PlaceAnswers, stepOf } from "./step";
 
 export interface PageOpening {
   readonly address: URL;
@@ -33,32 +29,30 @@ export interface PageOpening {
 }
 
 export function pageOpened({ address, languages, kept }: PageOpening): PageStep {
-  const signed = checking(kept);
-  const placed = opened(address, kept.lastStart?.speaks ?? readableOf(languages), kept.key);
-  return {
-    page: sealedAtFirst({ place: placed.to, signIn: signed.to }),
-    effects: [...signed.effects, ...placed.effects],
-  };
+  const speaks = kept.lastStart?.speaks ?? readableOf(languages);
+  return sealedAtFirst({ place: opened({ address, speaks, key: kept.key }), signIn: checking(kept) });
 }
 
 export function pageAfter(page: PageHeld, happening: Happening): PageStep {
-  const whole = pageIn(page);
-  const { place, signIn } = whole;
-  const placed = placeAfter(whole, happening);
-  const signed = signInAfter(signIn, happening);
-  const told = asksAgain({ was: place, now: placed.to }) ? stepOf(askedAgain, signed.to) : stays(signed.to);
-  return {
-    page: sealed({ place: stepOf(signInChanged, placed.to, { was: signIn, now: told.to }), signIn: told }),
-    effects: [...signed.effects, ...told.effects, ...placed.effects],
-  };
+  const was = pageIn(page);
+  const stepped = sealed({ place: placeAfter(was, happening), signIn: signInAfter(was.signIn, happening) });
+  const settled = onceChanged({ was, now: pageIn(stepped.page) });
+  return { page: settled.page, effects: [...stepped.effects, ...settled.effects] };
 }
 
-function placeAfter({ place, signIn }: WholePage, happening: Happening): Stepped<Place> {
+function onceChanged({ was, now: { place, signIn } }: Readonly<Record<"was" | "now", WholePage>>): PageStep {
+  return sealed({
+    place: stepOf(signInChanged, place, { was: was.signIn, now: signIn }),
+    signIn: asksAgain({ was: was.place, now: place }) ? stepOf(askedAgain, signIn) : stays(signIn, []),
+  });
+}
+
+function placeAfter({ place, signIn }: WholePage, happening: Happening): StepTo<Place> {
   if (happening.kind === "front_desk_answered") {
     return placeAnswered(place, happening);
   }
   const told = messageIn(happening) ?? happening;
-  return isOf(PLACE_HANDLERS, told) ? placeStep(told.kind, { place, signIn }, told) : stays(place);
+  return isOf(PLACE_HANDLERS, told) ? placeStep(told.kind, { place, signIn }, told) : stays(place, []);
 }
 
 const messageIn = (happening: Happening) =>
@@ -68,34 +62,34 @@ function placeStep<Kind extends keyof ByKind<PlaceTold>>(
   kind: Kind,
   { place, signIn }: WholePage,
   told: ByKind<PlaceTold>[Kind],
-): Stepped<Place> {
+): StepTo<Place> {
   return stepOf(PLACE_HANDLERS[kind], place, told, signIn);
 }
 
-function placeAnswered(place: Place, { asked, text, at }: Answered): Stepped<Place> {
-  return isAskedOf(PLACE_ANSWERS, asked) ? answeredTo(asked.kind, place, { asked, text, at }) : stays(place);
+function placeAnswered(place: Place, { asked, text, at }: Answered): StepTo<Place> {
+  return isAskedOf(PLACE_ANSWERS, asked) ? answeredTo(asked.kind, place, { asked, text, at }) : stays(place, []);
 }
 
 function answeredTo<Name extends keyof typeof PLACE_ANSWERS>(
   name: Name,
   place: Place,
   { asked, text, at }: Replied<Name> & Pick<Answered, "text">,
-): Stepped<Place> {
+): StepTo<Place> {
   return stepOf(PLACE_ANSWERS[name], place, answerIn(name, text), { asked, at });
 }
 
-function signInAfter(signIn: SignInState, happening: Happening): Stepped<SignInState> {
+function signInAfter(signIn: SignInState, happening: Happening): StepTo<SignInState> {
   if (happening.kind === "front_desk_answered") {
     return signInAnswered(signIn, happening);
   }
-  return isOf(signInHandlers, happening) ? signInStep(happening.kind, signIn, happening) : stays(signIn);
+  return isOf(signInHandlers, happening) ? signInStep(happening.kind, signIn, happening) : stays(signIn, []);
 }
 
 function signInStep<Kind extends keyof typeof signInHandlers>(
   kind: Kind,
   signIn: SignInState,
   happening: ByKind<SignInHappening>[Kind],
-): Stepped<SignInState> {
+): StepTo<SignInState> {
   return stepOf(signInHandlers[kind], signIn, happening);
 }
 
@@ -124,9 +118,32 @@ function openOn(place: Place): readonly ("account" | "refund" | "credits" | "gro
   }
 }
 
-const isOnCredits = ({ menu }: PlaceOf<"in_session">): boolean => menu.out && menu.row === "credits";
+function isOnCredits({ menu }: PlaceOf<"in_session">): boolean {
+  switch (menu.row) {
+    case "credits":
+      return menu.out;
+    case "language":
+    case "mic":
+    case "invite":
+    case "end":
+    case "member":
+    case null:
+      return false;
+  }
+}
 
-const isOnRefund = ({ row }: PlaceOf<"start">): boolean => row === "refund";
+function isOnRefund({ row }: PlaceOf<"start">): boolean {
+  switch (row) {
+    case "refund":
+      return true;
+    case "credits":
+    case "receipt":
+    case "voices":
+    case "delete_account":
+    case null:
+      return false;
+  }
+}
 
 function openAtStart(place: PlaceOf<"start">): ReturnType<typeof openOn> {
   switch (place.open) {
@@ -142,7 +159,17 @@ function openAtStart(place: PlaceOf<"start">): ReturnType<typeof openOn> {
   }
 }
 
-const allOver = (place: Place) => place.kind === "start" && place.cancelling === null;
+function allOver(place: Place): boolean {
+  switch (place.kind) {
+    case "start":
+      return place.cancelling === null;
+    case "starting_up":
+    case "joining":
+    case "in_session":
+    case "session_ended":
+      return false;
+  }
+}
 
 const PLACE_ANSWERS: PlaceAnswers<
   keyof (typeof startAnswers &
@@ -175,6 +202,6 @@ const PLACE_HANDLERS: Handlers<PlaceTold> = {
   ...conversationTold,
   ...endingTold,
   hosts_credits: onlyHappensAt({
-    in_session: (place, { low }) => ({ to: { ...place, creditsLow: low }, effects: [] }),
+    in_session: (place, { low }) => changes(place, { creditsLow: low }, []),
   }),
 };

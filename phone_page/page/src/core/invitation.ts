@@ -1,43 +1,39 @@
 import type { GuestKey, PageKey } from "../wire/front_desk_asks";
+import { COPY_LINK, type Copying, copyingFailed, copyingOver, copyingWorked, copyLabelFor } from "./copying";
+import type { Effect } from "./effect";
 import { pageKeyIn } from "./front_desk";
 import type { InvitationHappening } from "./happening";
 import { type PageHeld, pageIn } from "./held";
-import { type Copying, seenIn, sessionTold } from "./place";
+import { changes, type StepTo, stays } from "./machine";
+import { seenIn } from "./over";
+import { sessionTold } from "./place";
 import { startWaitedOn } from "./start_up";
-import { type AtPlaces, type Effect, type Handlers, mayComeLate, mayComeLateAndStill, onlyHappensAt } from "./step";
-
-const COPYING_TOLD_FOR_SECONDS = 2;
+import { type AtPlaces, type Handlers, mayComeLate, mayComeLateAndStill, onlyHappensAt } from "./step";
 
 export const invitationHandlers: Handlers<InvitationHappening> = {
   copy_link_tapped: onlyHappensAt(besideTheLink(({ link }) => [{ kind: "copy", text: link }])),
   share_link_tapped: onlyHappensAt(besideTheLink(({ link }) => [{ kind: "share", link }])),
   link_not_shared: mayComeLateAndStill((_, { link }) => [{ kind: "copy", text: link }], {}),
-  link_copied: mayComeLate(toldOfCopying("copied")),
-  link_not_copied: mayComeLate(toldOfCopying("failed")),
-  copied_over: mayComeLate(copyingShown(null, [])),
+  link_copied: mayComeLate(copyingNow(copyingWorked)),
+  link_not_copied: mayComeLate(copyingNow(copyingFailed)),
+  copied_over: mayComeLate(copyingNow(copyingOver)),
 };
 
 type LinkTapped = Extract<InvitationHappening, { readonly kind: "copy_link_tapped" | "share_link_tapped" }>;
 
 function besideTheLink(effectsOf: (tapped: LinkTapped) => readonly Effect[]): AtPlaces<readonly [LinkTapped]> {
   return {
-    starting_up: (place, tapped) => ({ to: place, effects: effectsOf(tapped) }),
-    joining: (place, tapped) => ({ to: place, effects: effectsOf(tapped) }),
-    in_session: (place, tapped) => ({ to: place, effects: effectsOf(tapped) }),
+    starting_up: (place, tapped) => stays(place, effectsOf(tapped)),
+    joining: (place, tapped) => stays(place, effectsOf(tapped)),
+    in_session: (place, tapped) => stays(place, effectsOf(tapped)),
   };
 }
 
-function toldOfCopying(copying: Copying): AtPlaces<readonly []> {
-  return copyingShown(copying, [
-    { kind: "later", seconds: COPYING_TOLD_FOR_SECONDS, happening: { kind: "copied_over" } },
-  ]);
-}
-
-function copyingShown(copying: Copying, effects: readonly Effect[]): AtPlaces<readonly []> {
+function copyingNow(moves: (was: Copying) => StepTo<Copying>): AtPlaces<readonly []> {
   return {
-    starting_up: (place) => ({ to: { ...place, copying }, effects }),
-    joining: (place) => ({ to: { ...place, copying }, effects }),
-    in_session: (place) => ({ to: { ...place, copying }, effects }),
+    starting_up: (place) => changes(place, { copying: moves(place.copying) }, []),
+    joining: (place) => changes(place, { copying: moves(place.copying) }, []),
+    in_session: (place) => changes(place, { copying: moves(place.copying) }, []),
   };
 }
 
@@ -66,7 +62,7 @@ export function inviteShown(page: PageHeld, pageAddress: URL): InviteShown | nul
     }
     case "session_ended": {
       const link = linkWith({ guestKey: seenIn(place.was)?.guestKey ?? null, pageAddress });
-      return link === null ? null : { kind: "over", link, copyLabel: copyLabelFor(null) };
+      return link === null ? null : { kind: "over", link, copyLabel: COPY_LINK };
     }
   }
 }
@@ -84,15 +80,4 @@ function linkWith({ guestKey, pageAddress }: LinkWith): string | null {
   link.search = "";
   link.hash = new URLSearchParams({ [GUEST_KEY]: guestKey }).toString();
   return link.toString();
-}
-
-function copyLabelFor(copying: Copying): string {
-  switch (copying) {
-    case "copied":
-      return "Copied";
-    case "failed":
-      return "Couldn't copy";
-    case null:
-      return "Copy link";
-  }
 }

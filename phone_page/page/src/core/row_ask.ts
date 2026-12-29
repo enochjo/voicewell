@@ -1,11 +1,15 @@
-import { UNREACHED } from "./front_desk";
-import { type Beginning, type Into, machine, type StateOf } from "./machine";
+import { type AskEffect, UNREACHED } from "./front_desk";
+import { type Beginning, changes, type Into, machine, type StateOf, type StepTo, stays } from "./machine";
 
-type RowAskStands =
-  | { readonly kind: "idle" }
-  | { readonly kind: "asking" }
-  | { readonly kind: "hosting" }
-  | { readonly kind: "unreached" };
+interface Row<Of> {
+  readonly of: Of;
+}
+
+type RowAskStands<Of> =
+  | { readonly kind: "idle"; readonly row: Row<Of> }
+  | { readonly kind: "asking"; readonly row: Row<Of> }
+  | { readonly kind: "hosting"; readonly row: Row<Of> }
+  | { readonly kind: "unreached"; readonly row: Row<Of> };
 
 interface RowAskLeadsTo {
   readonly idle: "asking" | "unreached";
@@ -14,55 +18,61 @@ interface RowAskLeadsTo {
   readonly unreached: "idle" | "asking";
 }
 
-export type RowAsk = StateOf<RowAskStands>;
+export type RowAsk<Of> = StateOf<RowAskStands<Of>>;
 
-type RowAskAt<Kind extends RowAsk["kind"]> = Extract<RowAsk, { readonly kind: Kind }>;
+type RowAskAt<Kind extends RowAsk<unknown>["kind"], Of> = Extract<RowAsk<Of>, { readonly kind: Kind }>;
 
-type LeadsRowAskTo<Kind extends RowAsk["kind"]> = RowAskAt<Into<RowAskLeadsTo, Kind>>;
+type LeadsRowAskTo<Kind extends RowAsk<unknown>["kind"], Of> = RowAskAt<Into<RowAskLeadsTo, Kind>, Of>;
 
-const { begins, goes } = machine<RowAskStands, RowAskLeadsTo, "idle">();
+const rows = <Of>() => machine<RowAskStands<Of>, RowAskLeadsTo, "idle">(null);
 
-export const nothingAsked: Beginning<RowAskAt<"idle">> = begins({ kind: "idle" });
+export const nothingAsked = <const Of>(of: Of): Beginning<RowAsk<Of>> =>
+  rows<Of>().begins({ kind: "idle", row: { of } }, []);
 
-export function rowAsked(was: RowAsk): RowAskAt<"asking"> | null {
+export function rowAsked<Of>(was: RowAsk<Of>, ask: AskEffect): StepTo<RowAskAt<"asking", Of>> | null {
   switch (was.kind) {
     case "idle":
     case "hosting":
     case "unreached":
-      return goes(was, { kind: "asking" });
+      return rows<Of>().goes(was, { kind: "asking", row: was.row }, [ask]);
     case "asking":
       return null;
   }
 }
 
-export const rowHosting = (was: LeadsRowAskTo<"hosting">): RowAskAt<"hosting"> => goes(was, { kind: "hosting" });
+export const rowHosting = <Of>(was: LeadsRowAskTo<"hosting", Of>): StepTo<RowAskAt<"hosting", Of>> =>
+  rows<Of>().goes(was, { kind: "hosting", row: was.row }, []);
 
-export function rowSettled(was: RowAsk): RowAskAt<"idle"> {
+export const rowSettled = <Of>(was: RowAsk<Of>): StepTo<RowAsk<Of>> => rowTurnedTo(was, was.row.of);
+
+export function rowTurnedTo<Of>(was: RowAsk<Of>, of: Of): StepTo<RowAsk<Of>> {
   switch (was.kind) {
     case "asking":
     case "hosting":
     case "unreached":
-      return goes(was, { kind: "idle" });
+      return rows<Of>().goes(was, { kind: "idle", row: { of } }, []);
     case "idle":
-      return was;
+      return changes(was, { row: { of } }, []);
   }
 }
 
-export function rowUnreached(was: RowAsk): RowAsk {
+export const rowStill = <Of>(was: RowAsk<Of>, of: Of): StepTo<RowAsk<Of>> => changes(was, { row: { of } }, []);
+
+export function rowUnreached<Of>(was: RowAsk<Of>): StepTo<RowAsk<Of>> {
   switch (was.kind) {
     case "idle":
     case "asking":
-      return goes(was, { kind: "unreached" });
+      return rows<Of>().goes(was, { kind: "unreached", row: was.row }, []);
     case "hosting":
     case "unreached":
-      return was;
+      return stays(was, []);
   }
 }
 
-export function rowRead(was: RowAsk): RowAsk {
+export function rowRead<Of>(was: RowAsk<Of>): StepTo<RowAsk<Of>> {
   switch (was.kind) {
     case "asking":
-      return was;
+      return stays(was, []);
     case "idle":
     case "hosting":
     case "unreached":
@@ -70,18 +80,27 @@ export function rowRead(was: RowAsk): RowAsk {
   }
 }
 
-export const CANT_BE_UNDONE = "This can't be undone.";
+export function isAsking({ kind }: Pick<RowAsk<unknown>, "kind">): boolean {
+  switch (kind) {
+    case "asking":
+      return true;
+    case "idle":
+    case "hosting":
+    case "unreached":
+      return false;
+  }
+}
 
-export const isAsking = ({ kind }: RowAsk): boolean => kind === "asking";
+export const CANT_BE_UNDONE = "This can't be undone.";
 
 export type AskShown =
   | { readonly kind: "ready"; readonly note: string | null }
   | { readonly kind: "asking"; readonly note: string };
 
-export const askShown = (ask: RowAsk, whileAsking: string): AskShown =>
+export const askShown = (ask: Pick<RowAsk<unknown>, "kind">, whileAsking: string): AskShown =>
   isAsking(ask) ? { kind: "asking", note: whileAsking } : { kind: "ready", note: rowSays(ask, null) };
 
-export function rowSays({ kind }: RowAsk, whileAsking: string | null): string | null {
+export function rowSays({ kind }: Pick<RowAsk<unknown>, "kind">, whileAsking: string | null): string | null {
   switch (kind) {
     case "idle":
       return null;

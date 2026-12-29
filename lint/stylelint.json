@@ -4,7 +4,8 @@
     "./lint/plugins/only_tokens.mjs",
     "./lint/plugins/edge_to_edge.mjs",
     "./lint/plugins/token_jobs.mjs",
-    "./lint/plugins/scrolls_smoothly.mjs"
+    "./lint/plugins/scrolls_smoothly.mjs",
+    "./lint/plugins/while_touched.mjs"
   ],
   "rules": {
     "scale-unlimited/declaration-strict-value": [
@@ -117,6 +118,7 @@
         "voicewell/edge-to-edge": true,
         "voicewell/token-jobs": true,
         "voicewell/scrolls-smoothly": true,
+        "voicewell/while-touched": true,
         "voicewell/only-tokens": true
       }
     },
@@ -125,6 +127,7 @@
       "rules": {
         "voicewell/token-jobs": true,
         "voicewell/scrolls-smoothly": true,
+        "voicewell/while-touched": true,
         "voicewell/only-tokens": true
       }
     }

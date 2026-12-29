@@ -1,14 +1,16 @@
 import { useRef } from "react";
+import { type OnceThere, onceThere, type Whether, whether } from "../../look/hooks/looks";
 
 interface Lift {
   readonly pulledPast: boolean | null;
 }
 
 interface Lifted {
-  readonly lift: Lift | null;
+  readonly lifted: Whether;
+  readonly pointsBack: Whether;
   readonly pulled: (farEnough: boolean) => void;
   readonly letGo: () => void;
-  readonly landed: () => void;
+  readonly landed: OnceThere;
 }
 
 const LET_GO: Lift = { pulledPast: null };
@@ -26,9 +28,10 @@ export function useLifted(out: boolean, drawAgain: () => void): Lifted {
     }
   };
   return {
-    lift: now.current,
+    lifted: whether(now.current !== null),
+    pointsBack: whether(now.current?.pulledPast ?? out),
     pulled: (farEnough) => becomes({ pulledPast: farEnough }),
     letGo: () => becomes(now.current === null ? null : LET_GO),
-    landed: () => becomes(null),
+    landed: onceThere(() => becomes(null)),
   };
 }

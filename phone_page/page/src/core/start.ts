@@ -1,4 +1,5 @@
 import type { AccountId, Group, GroupId, HostKey } from "../wire/front_desk_asks";
+import type { Effect } from "./effect";
 import {
   type AnswerTo,
   ASKED_AGAIN_AFTER_SECONDS,
@@ -8,34 +9,24 @@ import {
   type Replied,
   STILL_UNREACHED,
 } from "./front_desk";
-import type { StartHappening } from "./happening";
+import type { AccountRow, StartHappening, StartOpen } from "./happening";
 import { type PageHeld, pageIn, placeIn } from "./held";
 import { CHOOSE_FIRST, spokenOn } from "./languages";
-import {
-  type AccountRow,
-  atStart,
-  isOnMembers,
-  type LeadsPlaceTo,
-  type Place,
-  type PlaceOf,
-  type StartOpen,
-  signedOutOn,
-} from "./place";
+import { changes, type StepTo, stays } from "./machine";
+import { atStart, type LeadsPlaceTo, opensMembers, type Place, type PlaceOf, signedOutOn } from "./place";
 import { isAsking, rowSays } from "./row_ask";
 import { accountIn, type GoogleButtonShown, googleButtonOf, type SignInAt, type SignInState } from "./sign_in";
 import {
-  type Effect,
   type Handlers,
   mayComeLate,
   mayComeLateAndStill,
   onlyHappensAt,
   type PlaceAnswers,
   type PlaceHandler,
-  type StepTo,
 } from "./step";
 
 export function cancelling(from: LeadsPlaceTo<"start">, hostKey: HostKey): StepTo<PlaceOf<"start">> {
-  return { to: { ...atStart(from, null), cancelling: hostKey }, effects: [askingToEnd(hostKey)] };
+  return atStart(from, { problem: null, cancelling: hostKey }, [askingToEnd(hostKey)]);
 }
 
 export function askingToEnd(hostKey: HostKey): AskEffect {
@@ -45,53 +36,42 @@ export function askingToEnd(hostKey: HostKey): AskEffect {
 export const startHandlers: Handlers<StartHappening> = {
   panel_tapped: onlyHappensAt({
     start: (place, { opens }) => {
-      const member = memberOnceOpen(place, opens);
-      return { to: { ...place, open: place.open === opens ? null : opens, member }, effects: [] };
+      const open = place.open === opens ? null : opens;
+      return changes(place, opensMembers(opens) ? { open, member: null } : { open }, []);
     },
   }),
   account_row_tapped: onlyHappensAt({
-    start: (place, { row }) => ({ to: { ...place, row: place.row === row ? null : row }, effects: [] }),
+    start: (place, { row }) => changes(place, { row: place.row === row ? null : row }, []),
   }),
-  group_chosen: onlyHappensAt({ start: (place) => ({ to: { ...place, open: null }, effects: [] }) }),
+  group_chosen: onlyHappensAt({ start: (place) => changes(place, { open: null }, []) }),
 };
-
-function memberOnceOpen({ member }: PlaceOf<"start">, opens: StartOpen): PlaceOf<"start">["member"] {
-  switch (opens) {
-    case "members":
-      return null;
-    case "groups":
-    case "new_group":
-    case "languages":
-    case "account":
-      return member;
-  }
-}
 
 export const signInChanged: PlaceHandler<readonly [change: { readonly was: SignInState; readonly now: SignInState }]> =
   mayComeLate({
     start: (place, { was, now }) => {
-      if (isSignedIn(was) && !isSignedIn(now)) {
-        return { to: signedOutOn(place), effects: [] };
+      if (accountIn(was) !== null && accountIn(now) === null) {
+        return signedOutOn(place);
       }
-      const isAnothers = isOnMembers(place) && was.group?.id !== now.group?.id;
-      return { to: isAnothers ? { ...place, open: null } : place, effects: [] };
+      return opensMembers(place.open) && was.group?.id !== now.group?.id
+        ? changes(place, { open: null }, [])
+        : stays(place, []);
     },
   });
 
-const isSignedIn = ({ kind }: SignInState) => kind === "signed_in";
-
 export const startAnswers: PlaceAnswers<"make_group" | "end_or_cancel"> = {
   make_group: mayComeLate({
-    start: (place, answer) => ({
-      to: answer?.kind === "group_made" && isPickingGroup(place.open) ? { ...place, open: null } : place,
-      effects: [],
-    }),
+    start: (place, answer) =>
+      answer?.kind === "group_made" && isPickingGroup(place.open)
+        ? changes(place, { open: null }, [])
+        : stays(place, []),
   }),
   end_or_cancel: mayComeLateAndStill(askingAgainToEnd, {
-    start: (place, answer, to) => ({
-      to: answer !== null && place.cancelling === to.asked.host_key ? { ...place, cancelling: null } : place,
-      effects: askingAgainToEnd(place, answer, to),
-    }),
+    start: (place, answer, to) => {
+      const again = askingAgainToEnd(place, answer, to);
+      return answer !== null && place.cancelling === to.asked.host_key
+        ? changes(place, { cancelling: null }, again)
+        : stays(place, again);
+    },
   }),
 };
 
@@ -116,15 +96,43 @@ function askingAgainToEnd(
   return answer === null ? [askingLater(asked, ASKED_AGAIN_AFTER_SECONDS)] : [];
 }
 
+type PanelsShown = Readonly<Record<StartOpen, boolean>>;
+
 export interface OpenShown {
   readonly panel: StartOpen | null;
+  readonly isOpen: PanelsShown;
   readonly row: AccountRow | null;
   readonly member: AccountId | null;
 }
 
+const NONE_OPEN: PanelsShown = {
+  groups: false,
+  new_group: false,
+  members: false,
+  languages: false,
+  account: false,
+};
+
+function whichIsOpen(open: StartOpen | null): PanelsShown {
+  switch (open) {
+    case "groups":
+      return { ...NONE_OPEN, groups: true };
+    case "new_group":
+      return { ...NONE_OPEN, new_group: true };
+    case "members":
+      return { ...NONE_OPEN, members: true };
+    case "languages":
+      return { ...NONE_OPEN, languages: true };
+    case "account":
+      return { ...NONE_OPEN, account: true };
+    case null:
+      return NONE_OPEN;
+  }
+}
+
 export function openShown(page: PageHeld): OpenShown {
   const { open, row, member } = placeIn(page, "start");
-  return { panel: open, row, member: member?.account ?? null };
+  return { panel: open, isOpen: whichIsOpen(open), row, member: member?.row.of ?? null };
 }
 
 interface PickShown {
@@ -159,7 +167,7 @@ function groupPicked({ open }: PlaceOf<"start">, signIn: SignInState): StartShow
       return null;
     case "signed_in": {
       if (signIn.group === null) {
-        return { name: "a new Group", picks: { panel: "new_group", open: open === "new_group" } };
+        return { name: "a new Group", picks: { panel: "new_group", open: isPickingGroup(open) } };
       }
       const panel = opensFrom(open);
       return { name: signIn.group.name, picks: { panel, open: open === panel } };
