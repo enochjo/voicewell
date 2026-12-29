@@ -56,6 +56,11 @@ _KEEPS_EMAILS_OUT_OF_THE_LOG = frozenset({"desk"})
 _RUN_BY_OTHER_PROGRAMS = frozenset({"build-phone-page", "what-changed"})
 MOST_LINES, _MOST_LINES_OF_A_TEST = 400, 600
 _MOST_WORDS_OF_A_RECORD = 250
+_CHANGES_ROWS = re.compile(
+    r"\bsqlite3\b|\bUPDATE\s+\w+\s+SET\b|\b(?:INSERT|REPLACE)\s+INTO\b|\bDELETE\s+FROM\b",
+    re.IGNORECASE,
+)
+_NO_SQL_IN = frozenset({"", ".sh", ".yml", ".toml", ".json", ".mjs", ".js", ".ts"})
 _NEVER_RUN = re.compile(r"\.test\.tsx$|\.spec\.\w+$|_test\.py$")
 
 
@@ -80,6 +85,7 @@ def refusals(path: PurePath, body: str) -> Iterator[str]:
     yield from _silenced(path, lines)
     yield from _misnamed(path, lines)
     yield from _too_long(path, body)
+    yield from _changes_rows(path, lines)
     if _is_entry_command(path):
         yield from _unlogged(path, lines)
 
@@ -107,6 +113,15 @@ def _misnamed(path: PurePath, lines: Sequence[str]) -> Iterator[str]:
     for place, line in enumerate(lines, 1):
         for named in _MISNAMED.findall(line):
             yield f"{path}:{place}: words: Say {_WORDS[named]}, not {named}, as GLOSSARY.md does"
+
+
+def _changes_rows(path: PurePath, lines: Sequence[str]) -> Iterator[str]:
+    for place, line in enumerate(lines, 1) if path.suffix in _NO_SQL_IN else ():
+        if _CHANGES_ROWS.search(line):
+            yield (
+                f"{path}:{place}: tables: No check reads SQL here, and the machine whose state it changes is never asked. Give "
+                "the owner a command in src/voicewell/front_desk/command.py that says what happened"
+            )
 
 
 def _too_long(path: PurePath, body: str) -> Iterator[str]:

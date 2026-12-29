@@ -685,6 +685,7 @@ from datetime import datetime
 class Late:
     def __init__(self, now: Callable[[], datetime]) -> None: ...
 
+
 === kept: a store through the class of what is held
 class Told:
     def __init__(self) -> None:
@@ -1007,7 +1008,6 @@ from collections.abc import Callable
 from datetime import datetime
 class Late:
     def __init__(self, now: Callable[[str], datetime]) -> None: ...
-
 === ids: an id of nobody
 from typing import NewType
 DoorId = NewType("DoorId", int)
@@ -1271,6 +1271,15 @@ def go(one: Literal["red", "blue", "green"]) -> str:
     if is_red:
         return "warm"
     return "cold"
+
+=== deciders: a decider given a port that answers at once
+from collections.abc import Callable
+from typing import Protocol
+class Port(Protocol):
+    def after(self, seconds: float, then: Callable[[], None]) -> None: ...
+    def is_late(self) -> bool: ...
+class Late:
+    def __init__(self, port: Port) -> None: ...
 
 === beside and machines: a count in the class that keeps states
 from voicewell.shop.lamp_life import LampHappening, LampId, LampNow, after

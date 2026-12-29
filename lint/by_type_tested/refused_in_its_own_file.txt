@@ -101,6 +101,11 @@ def _going(database: Database) -> None:
 def old_door_saved(text: str) -> Open:
     return read_any_version(text.replace("ajar", "open"), Open)
 
+=== deciders: a decider led to a clock: src/voicewell/session/turns.py
+from voicewell.shared.clock.adapter import SystemClock
+def _luck() -> object:
+    return SystemClock().now()
+
 === saved: a kind read as text: src/voicewell/shop/kept.py
 def _kind(database: Database) -> object:
     return database.read("SELECT door ->> 'kind' FROM doors WHERE id = ?", 1)

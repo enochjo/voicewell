@@ -1,9 +1,9 @@
 import ast
-from collections.abc import Iterator, Mapping
+from collections.abc import Iterator, Mapping, Sequence
 from collections.abc import Set as AbstractSet
 
 from mypy.nodes import Decorator, FuncDef, TypeInfo
-from mypy.types import CallableType, Instance, Type, get_proper_type
+from mypy.types import CallableType, Instance, NoneType, Type, get_proper_type
 
 from lint.breach import Breach
 from lint.machines import machines_in
@@ -58,10 +58,11 @@ def deciders_that_reach_out(classes: Classes) -> Iterator[Breach]:
     for module in sorted(deciders):
         yield from _reaches_out(files[module])
         yield from _given_a_port(files[module], ports)
+    yield from _answered_at_once([files[module] for module in sorted(deciders)], files)
     for name in sorted(reached):
         file, function = functions[name]
-        if file.module not in deciders:
-            yield from _is_led_outside(file, function, name)
+        if file.module not in deciders and (said := next(_reached_in(file, function), None)) is not None:
+            yield from _is_led_outside([files[module] for module in sorted(deciders)], name, said=said)
 
 
 def _asked_by(file: TypedFile, node: ast.AST, functions: Mapping[str, object]) -> Iterator[str]:
@@ -123,6 +124,33 @@ def _is_a_clock(port: TypeInfo) -> bool:
     return port.is_protocol and any(len(ask.arg_types) == 1 and _gives_the_time(ask) for ask in given)
 
 
+def _answered_at_once(deciders: Sequence[TypedFile], files: Mapping[str, TypedFile]) -> Iterator[Breach]:
+    given = [held for file in deciders for signature in file.signatures.values() for held in signature.arg_types]
+    held = [value for each in given for value in everything_in(each, into_functions=False)]
+    for port in dict.fromkeys(value.type for value in held if isinstance(value, Instance)):
+        if port.module_name in files and (told := _answers_at_once(port)) is not None:
+            says = f"{port.name}.{told} answers what decides at once, with what is so outside just then"
+            yield _breach(files[port.module_name], port.line, about=f"{port.fullname}.{told}", says=says)
+
+
+def _answers_at_once(port: TypeInfo) -> str | None:
+    asks = {name: kept.node.type for name, kept in port.names.items() if isinstance(kept.node, FuncDef)}
+    signatures = {name: held for name, held in asks.items() if isinstance(held, CallableType)}
+    answers_later = any(isinstance(each, CallableType) for held in signatures.values() for each in _given_to(held))
+    if not port.is_protocol or not answers_later:
+        return None
+    return next((name for name, held in signatures.items() if not _tells_nothing(get_proper_type(held.ret_type))), None)
+
+
+def _given_to(asked: CallableType) -> Sequence[Type]:
+    return [get_proper_type(each) for each in asked.arg_types]
+
+
+def _tells_nothing(given: Type) -> bool:
+    is_an_id = isinstance(given, Instance) and given.type.is_newtype
+    return is_an_id or isinstance(given, NoneType | CallableType)
+
+
 def _gives_the_time(function: CallableType) -> bool:
     given = get_proper_type(function.ret_type)
     return isinstance(given, Instance) and given.type.fullname in _TOLD_BY_A_CLOCK
@@ -169,15 +197,29 @@ def _may_be_asked_at_once(port: TypeInfo) -> bool:
     return any(isinstance(kept.node, FuncDef) and not kept.node.is_coroutine for kept in port.names.values())
 
 
-def _is_led_outside(file: TypedFile, function: Function, name: str) -> Iterator[Breach]:
+def _reached_in(file: TypedFile, function: Function) -> Iterator[str]:
     imported = imported_into(file)
     for node in ast.walk(function):
-        for said, line in (
-            *_built_in(node, imported),
-            *reached_by(file, node, imported=imported, banned=_REACHES_OUT | _REACHES_OUT_IN),
-        ):
-            says = f"What decides on a session asks {name}, and that reaches {said}"
-            yield _breach(file, line, about=name, says=says)
+        yield from (said for said, _ in _built_in(node, imported))
+        yield from (
+            said for said, _ in reached_by(file, node, imported=imported, banned=_REACHES_OUT | _REACHES_OUT_IN)
+        )
+
+
+def _is_led_outside(deciders: Sequence[TypedFile], name: str, *, said: str) -> Iterator[Breach]:
+    whole, _, step = name.rpartition(".")
+    says = f"This decides, and leads to {name}, which reaches {said}"
+    for file in deciders:
+        for one, line in imported_into(file).values():
+            if one in {name, whole, whole.rpartition(".")[0]}:
+                yield _breach(file, line, about=name, says=says)
+        for node in file.nodes:
+            if (
+                isinstance(node, ast.Attribute)
+                and node.attr == step
+                and name in {f"{base.fullname}.{step}" for made in file.classes_of(node.value) for base in made.mro}
+            ):
+                yield _breach(file, node.lineno, about=name, says=says)
 
 
 def _built_in(node: ast.AST, imported: Mapping[str, object]) -> Iterator[tuple[str, int]]:

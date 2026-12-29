@@ -29,9 +29,38 @@ def decides_and_waits(python: Mapping[PurePath, str]) -> Iterator[str]:
             ):
                 for fact, line in changing(keeper).items():
                     yield (
-                        f"{path}:{line}: waiting: {keeper.name} waits, and changes {fact} meanwhile. Keep {fact} in a class "
-                        "that never waits, which is told what happened and hands back what to ask"
+                        f"{path}:{line}: waiting: {keeper.name} waits, and changes {fact} meanwhile. If {fact} says anything of "
+                        "what has a state, keep it in that state, and tell the machine what happened. If not, keep it in a class "
+                        "that never waits, and hands back what to ask"
                     )
+
+
+def counts_and_waits(python: Mapping[PurePath, str]) -> Iterator[str]:
+    for path, body in python.items():
+        nodes = ast.walk(ast.parse(body)) if _decides(path) else ()
+        for function in (node for node in nodes if isinstance(node, ast.AsyncFunctionDef)):
+            for name, line in _kept_between_waits(function):
+                yield (
+                    f"{path}:{line}: waiting: {function.name} keeps in {name}, from one wait to the next, how far it has "
+                    "got, and a restart forgets it. Keep it in the state of what this looks after"
+                )
+
+
+def _kept_between_waits(function: ast.AsyncFunctionDef) -> Iterator[tuple[str, int]]:
+    for loop in (node for node in ast.walk(function) if isinstance(node, ast.While | ast.For | ast.AsyncFor)):
+        steps = list(its_own(loop))
+        if any(isinstance(step, ast.Await) for step in steps):
+            yield from (kept for step in steps for kept in _kept_in_a_local(step))
+
+
+def _kept_in_a_local(step: ast.AST) -> Iterator[tuple[str, int]]:
+    match step:
+        case ast.AugAssign(target=ast.Name(id=name), op=ast.Add() | ast.Sub() | ast.Mult()):
+            yield name, step.lineno
+        case ast.Assign(targets=[ast.Name(id=name)], value=ast.Constant(value=int() | str())):
+            yield name, step.lineno
+        case _:
+            pass
 
 
 def _decides(path: PurePath) -> bool:

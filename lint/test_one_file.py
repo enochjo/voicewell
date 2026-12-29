@@ -5,6 +5,7 @@ import pytest
 
 from lint.rules import refusals
 from lint.sizes import too_large
+from lint.waiting import counts_and_waits
 
 _KINDS = "def f(a: int) -> int:\n    match a:\n" + "".join(
     f"        case {one}:\n            return {one}\n" for one in range(9)
@@ -51,9 +52,26 @@ def test_a_function_or_a_class_is_too_large_unless_a_match_makes_it_so(rules: Se
         (["entry-commands"], "scripts/a", "source scripts/shared_shell/entry.sh\nmatch_lock_files\nexec run"),
         ([], "scripts/a", "source scripts/shared_shell/entry.sh\nmatch_lock_files\nrun"),
         (["entry-commands"], "scripts/a", "source scripts/shared_shell/entry.sh\n  match_lock_files"),
+        (["tables"], "a.sh", "fly ssh console --command 'sqlite3 desk.sqlite3'"),
+        (["tables"], "a.yml", "run: psql -c \"UPDATE sessions SET stage = ''\""),
+        ([], "a.sh", "echo 'update the sessions, then set the stage'"),
         (["entry-commands"], "scripts/git-hooks/a", "source scripts/shared_shell/entry.sh\nrun"),
         ([], "scripts/git-hooks/a", "(\n  source scripts/shared_shell/entry.sh\n  match_lock_files\n)"),
     ],
 )
 def test_a_rule_on_one_file_refuses_its_breach_and_nothing_near_it(rules: Sequence[str], path: str, body: str) -> None:
     assert [line.split(": ")[1] for line in refusals(PurePath(path), body)] == rules
+
+
+@pytest.mark.parametrize(
+    ("rules", "step"),
+    [
+        (["waiting"], "tries += 1"),
+        (["waiting"], "is_late = True"),
+        ([], "tries = tries_so_far()"),
+        ([], "seen |= {tries: tries}"),
+    ],
+)
+def test_a_loop_that_waits_keeps_no_count(rules: Sequence[str], step: str) -> None:
+    body = f"async def looks() -> None:\n    while True:\n        await rests()\n        {step}\n"
+    assert [line.split(": ")[1] for line in counts_and_waits({PurePath("src/voicewell/desk/a.py"): body})] == rules
