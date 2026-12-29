@@ -42,15 +42,25 @@ export function lineShown(words: readonly Word[]): string {
   return words.map(({ says, apart }, at) => (apart && at > 0 ? ` ${says}` : says)).join("");
 }
 
-interface WordTyped {
+interface LettersTyped {
   readonly typed: string;
   readonly whole: string;
   readonly isPartTyped: boolean;
 }
 
-export function typedShown({ says }: Pick<Word, "says">, letters: number): WordTyped {
+export function typedShown({ says }: Pick<Word, "says">, letters: number): LettersTyped {
   const isWhole = letters >= says.length;
   return { typed: says.slice(0, letters), whole: isWhole ? "" : says, isPartTyped: letters > 0 && !isWhole };
+}
+
+export interface TypingShown {
+  readonly word: WordShown;
+  readonly letters: number;
+}
+
+export function typingShown<Typed extends TypingShown>(words: readonly Typed[]): readonly Typed[] {
+  const typing = words.findIndex(({ word, letters }) => letters < word.says.length);
+  return words.map((each, at) => (typing !== -1 && at > typing ? { ...each, letters: 0 } : each));
 }
 
 export const isShownFromTheRight = (says: string) => /^\P{L}*\p{Script=Arabic}/u.test(says);

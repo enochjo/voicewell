@@ -1,9 +1,7 @@
-import { type ReactNode, type RefObject, useRef } from "react";
+import { type ReactNode, useRef } from "react";
 import { type BubbleShown, CORRECTED_SHOWN_FOR_SECONDS, type ConversationShown } from "../core/conversation";
 import { type Arrival, useCameIn } from "../look/hooks/came_in";
 import { useChanged } from "../look/hooks/changed";
-import { useLastDrawn } from "../look/hooks/last_drawn";
-import { type Stands, useSent } from "../look/hooks/sent";
 import { FADES_IN, FOLDS, GIVES_WAY, timed, timedAfter } from "../look/motion";
 import { PersonIcon } from "../parts/icons";
 import { Under } from "../parts/under";
@@ -18,7 +16,7 @@ import { Words } from "./words";
 import "./conversation.css";
 
 export function Conversation({
-  conversation: { listening, feed: said, originalsShown },
+  conversation: { listening, feed: said },
   bubbleTapped,
   circleTapped,
 }: {
@@ -29,8 +27,6 @@ export function Conversation({
   const feed = useRef<HTMLOListElement>(null);
   useWhileItStands(movesPastTheTab, feed, true);
   const justSaid = useDrawnBefore();
-  const folds = useLastDrawn(originalsShown) === originalsShown ? null : FOLDS;
-  useSent(() => (folds === null ? [] : standingIn(feed)), folds, null);
   return (
     <ol className="feed" ref={feed} {...markedAs("conversation")}>
       {listening === null ? null : (
@@ -58,16 +54,6 @@ export function Conversation({
   );
 }
 
-function standingIn(feed: RefObject<HTMLElement | null>): readonly Stands[] {
-  const screen = document.documentElement.clientHeight;
-  return [...(feed.current?.querySelectorAll<HTMLElement>(":scope > *") ?? [])]
-    .filter((part) => {
-      const { top, bottom } = part.getBoundingClientRect();
-      return bottom > -screen && top < 2 * screen;
-    })
-    .map((part) => ({ part, line: "top", cuts: null }));
-}
-
 function Said({
   bubble,
   opensRun,
@@ -85,7 +71,8 @@ function Said({
   const { whose, look } = drawnFor(voice);
   const drawn = useRef<HTMLDivElement>(null);
   useTapped(drawn, original === null ? null : () => bubbleTapped(id));
-  useSlides(drawn, FOLDS, original?.shown ?? false);
+  const name = opensRun ? voice?.name : undefined;
+  useSlides(drawn, FOLDS, [name, original?.shown, notCaptioned].join());
   return (
     <li className={opensRun ? look : `continues ${look}`}>
       <Message

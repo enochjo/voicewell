@@ -30,14 +30,12 @@ export function drawnIn(element: HTMLElement): WordsDrawn {
     });
   };
   const changes = ({ stages: [stage = [], ...later], typed }: ChangesShown, stageTime: number) => {
-    const staying = new Set(stage.map(({ id }) => id));
-    const crosses = line.words().some(({ id }) => !staying.has(id));
     if (later.length > 0) {
       line.comes(stage, new Set());
       next(stageTime, () => changes({ stages: later, typed }, stageTime));
     } else {
       line.comes(stage, new Set(typed));
-      next(crosses ? motionTime("--motion-word-goes") : 0, types);
+      types();
     }
   };
   const draws = ({ words, unfinished: more, turnsOver: turns, moves }: Says) => {
