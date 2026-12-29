@@ -136,7 +136,7 @@ class Checkout:
         for folder in ("lint", "src/voicewell/shared"):
             shutil.copytree(ROOT / folder, top / folder, ignore=shutil.ignore_patterns("test_*", "__pycache__"))
         shutil.copy2(ROOT / "src/voicewell/__init__.py", top / "src/voicewell")
-        for file in ("pyproject.toml", ".gitignore", "vitest.config.ts", "package.json"):
+        for file in ("pyproject.toml", ".gitignore", "vitest.config.ts", "package.json", "GLOSSARY.md"):
             shutil.copy2(ROOT / file, top)
         (top / "node_modules").symlink_to(ROOT / "node_modules")
         self._git("init", "--quiet")
