@@ -8,6 +8,7 @@ from lint.claims import hollow
 from lint.folders import misfiled, used_further_in
 from lint.glossary import misnamed
 from lint.ports import stood_in_for_twice
+from lint.python_shapes import misshapes
 
 _APP: Mapping[PurePath, str] = {PurePath("src/voicewell/desk/a.py"): 'SAYS = "Your Credits have run out."'}
 _ASKED = "class Bank(Protocol):\n    def pay(self) -> None: ..."
@@ -135,6 +136,20 @@ def test_a_module_that_only_one_folder_uses_moves_into_it() -> None:
     assert list(used_further_in(graph)) == [("bank.money", "bank.till")]
     graph.add_import(importer="bank.notes", imported="bank.money")
     assert list(used_further_in(graph)) == []
+
+
+@pytest.mark.parametrize(
+    ("rules", "body"),
+    [
+        (["inputs"], "def _f(*notes: str):\n    return notes[0]"),
+        (["inputs"], "def _f(*notes: str):\n    return next(iter(notes), 'none')"),
+        (["inputs"], "def _f(**how: str):\n    return how.get('note', 'none')"),
+        ([], "def _f(*names: str):\n    return [name for name in names]"),
+        ([], "def _f(*names: str):\n    return _g(*names)"),
+    ],
+)
+def test_an_input_that_may_be_left_out_among_any_number_is_refused(rules: Sequence[str], body: str) -> None:
+    assert _rules(list(misshapes({PurePath("src/a.py"): body}, others={}, tests=[]))) == rules
 
 
 _AVOIDS = (
