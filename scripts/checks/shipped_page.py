@@ -6,7 +6,7 @@ from checkout import ROOT
 from voicewell.faked_voicewell.served import GOOGLES_SCRIPT
 
 _BUILT = ROOT / "phone_page/dist"
-_PRIVACY_PAGE = _BUILT / "about/index.html"
+_PLAIN_PAGES = (_BUILT / "about/index.html", _BUILT / "about/terms/index.html")
 _FAKES = ROOT / "src/voicewell/faked_voicewell"
 _MARKS = (b"/faked/", b"a fake Google", b"createOscillator")
 
@@ -23,9 +23,9 @@ def _breaches() -> list[str]:
         ),
         *(f"no fake has {mark!r} any more, so this check looks for nothing" for mark in _MARKS if mark not in fakes),
         *(
-            ["the privacy page runs a script, so it may not open for everyone"]
-            if b"<script" in built[_PRIVACY_PAGE]
-            else []
+            f"{page.relative_to(ROOT)} runs a script, so it may not open for everyone"
+            for page in _PLAIN_PAGES
+            if b"<script" in built[page]
         ),
         *([] if any(GOOGLES_SCRIPT in text for text in built.values()) else ["nothing built loads Google's script"]),
     ]

@@ -41,7 +41,7 @@ check phone-page-types "the Phone page's types match its asks and messages" \
   "change front_desk/website/asks.py or session/messages.py, then run scripts/check write phone-page-types." \
   uv run --locked python scripts/checks/phone_page_types.py "$doing"
 check phone-page-builds "the Phone page builds, with nothing faked in it" \
-  "the shipped Phone page builds, as a deploy would only find out after merging, and holds no fake sign-in or mic. Its privacy page runs no script." \
+  "the shipped Phone page builds, as a deploy would only find out after merging, and holds no fake sign-in or mic. Its privacy page and terms run no script." \
   "correct the code the build names above. Keep a fake in src/voicewell/faked_voicewell, which puts it in the page only as it serves it there." \
   uv run --locked python scripts/checks/shipped_page.py
 check privacy-page "the privacy page says which models a session loads, and how much it sends to be captioned" \
