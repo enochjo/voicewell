@@ -1022,3 +1022,9 @@ class Told:
 class Louder(Told):
     def every(self) -> None:
         self._now["all"] = 2
+
+=== yes-or-no: a flag in a number, handed to partial
+from functools import partial
+def does(loud: int, what: str) -> str:
+    return what.upper() if loud else what
+partial(does, 1)("rings")

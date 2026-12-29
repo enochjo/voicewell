@@ -51,16 +51,20 @@ class _Functions:
         return next((each for each in (name, f"{name}.__init__") if each in self._named), None)
 
     def told_which_way(self, file: TypedFile, call: ast.Call, *, name: str) -> Iterator[Breach]:
-        for wanted, value in self._given_to(name, call):
+        for wanted, value in self._given_to(
+            name, call.args[int(_PARTIAL in file.full_name(call.func)) :], call.keywords
+        ):
             if self._picks_what_it_does(file, value, name=name, wanted=wanted):
                 does = self._named[name][1].name
                 says = f"{does} is told {ast.unparse(value)} here, and does one thing or another by it. Write a function for each"
                 yield Breach("yes-or-no", file.path, call.lineno, f"{file.module}: {does}", says)
 
-    def _given_to(self, name: str, call: ast.Call) -> list[tuple[str, ast.expr]]:
+    def _given_to(
+        self, name: str, placed: Sequence[ast.expr], by_name: Sequence[ast.keyword]
+    ) -> list[tuple[str, ast.expr]]:
         inputs = [each.arg for each in self._named[name][1].args.args if each.arg not in {"self", "cls"}]
-        named = [(each.arg, each.value) for each in call.keywords if each.arg is not None]
-        return [*zip(inputs, call.args, strict=False), *named]
+        named = [(each.arg, each.value) for each in by_name if each.arg is not None]
+        return [*zip(inputs, placed, strict=False), *named]
 
     def _picks_what_it_does(self, file: TypedFile, value: ast.expr, *, name: str, wanted: str) -> bool:
         its_file, function = self._named[name]
@@ -87,7 +91,7 @@ class _Functions:
         return any(
             self._turns_on_it(inner, wanted=its_name, met=met | {name})
             for inner, call in asked
-            for its_name, value in self._given_to(inner, call)
+            for its_name, value in self._given_to(inner, call.args, call.keywords)
             if ast.unparse(value) == wanted
         )
 
