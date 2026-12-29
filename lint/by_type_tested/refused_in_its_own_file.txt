@@ -76,3 +76,15 @@ def _other(database: Database) -> None:
 === saved: a row taken out without asking: src/voicewell/shop/kept.py
 def _other(database: Database) -> None:
     database.read("DELETE FROM doors WHERE id = ?", 1)
+
+=== tables: a value altered as SQL reads it: src/voicewell/shop/kept.py
+def _other(database: Database) -> None:
+    database.read("SELECT replace(door, 'gone', 'open') FROM doors")
+
+=== saved: a row taken out by what begins with another word: src/voicewell/shop/kept.py
+def _other(database: Database) -> None:
+    database.read("WITH old AS (SELECT 1 AS n) DELETE FROM main.doors WHERE id IN (SELECT n FROM old)")
+
+=== tables: a value worked out where many are added: src/voicewell/shop/kept.py
+def _other(database: Database) -> None:
+    database.read("INSERT INTO rung (id, times) VALUES (1, 2), (?, ? + 1)", 1, 2)

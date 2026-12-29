@@ -2,8 +2,9 @@ import ast
 from collections.abc import Iterator, Sequence
 
 from lint.breach import Breach
+from lint.origins import given_to
 from lint.rules import is_test
-from lint.typed import TypedFile, values_given
+from lint.typed import TypedFile, is_a_constant, values_given
 from lint.unions import is_a_record
 
 _LOGS = frozenset({"critical", "debug", "error", "info", "log", "warn", "warning"})
@@ -13,6 +14,9 @@ def failures_told_as_nothing(files: Sequence[TypedFile]) -> Iterator[Breach]:
     for file in files:
         if file.path.parts[0] == "src" and not is_test(file.path):
             for handler in (node for node in file.nodes if isinstance(node, ast.ExceptHandler)):
+                if all(isinstance(step, ast.Pass) for step in handler.body):
+                    says = "This passes over a failure without a word. Say what it means here, or let it through"
+                    yield Breach("failures", file.path, handler.lineno, f"{file.module}: {_named(handler)}", says)
                 if not any(isinstance(node, ast.Raise) for node in ast.walk(handler)):
                     yield from _logged_without_the_failure(file, handler)
                     yield from _answered_with_what_is_made_up(file, handler)
@@ -53,10 +57,10 @@ def _answered_with_what_is_made_up(file: TypedFile, handler: ast.ExceptHandler) 
 
 def _is_made_up(file: TypedFile, given: ast.expr) -> bool:
     match given:
-        case ast.Constant(value=value):
+        case ast.Constant(value=value) | ast.UnaryOp(operand=ast.Constant(value=value)):
             return bool(value) and not isinstance(value, bool)
-        case ast.UnaryOp(operand=inner):
-            return _is_made_up(file, inner)
+        case ast.Name(id=name) if is_a_constant(name):
+            return any(_is_made_up(file, value) for node in file.tree.body for value in given_to(name, node))
         case ast.Call(func=made):
             said = file.classes_said(made)
             if any(each.is_newtype for each in said):

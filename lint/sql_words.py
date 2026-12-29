@@ -4,6 +4,10 @@ from collections.abc import Iterator, Sequence
 from collections.abc import Set as AbstractSet
 
 _WORD = re.compile(r"'(?:[^']|'')*'|\"[^\"]*\"|:\w+|\w+|->>|->|\|\||\S")
+_ALTERS = re.compile(
+    r"(?:replace|json_\w+|jsonb_\w+|iif|substr|substring|printf|format|trim|upper|lower|concat)", re.IGNORECASE
+)
+_BEGINS = frozenset({"DELETE", "INSERT", "REPLACE", "SELECT", "UPDATE"})
 _ENDS_WHAT_IS_SET = frozenset({"WHERE", "RETURNING", "FROM", "ORDER", "LIMIT", "ON"})
 _STANDS_ALONE = re.compile(r"\?|:\w+|\w+|'(?:[^']|'')*'")
 _IS_HANDED_IN = re.compile(r"\?|:\w+")
@@ -11,7 +15,23 @@ _FROM_THE_ROW_ADDED = ("excluded", ".")
 
 
 def _words_of(sql: str) -> list[str]:
-    return _WORD.findall(sql)
+    words = [word.strip('"') for word in _WORD.findall(sql)]
+    depth = 0
+    for place, word in enumerate(words):
+        depth += (word == "(") - (word == ")")
+        if words[0].upper() == "WITH" and depth == 0 and word.upper() in _BEGINS:
+            return words[place:]
+    return words
+
+
+def _table_at(words: Sequence[str], place: int) -> str:
+    return words[place + 2] if words[place + 1 : place + 2] == ["."] else words[place]
+
+
+def altered_in(sql: str) -> list[str]:
+    words = _WORD.findall(sql)
+    called = [f"{word}(" for word, after in itertools.pairwise(words) if after == "(" and _ALTERS.fullmatch(word)]
+    return [*called, *(word for word in words if word.upper() == "CASE" or word == "||")]
 
 
 def worked_out_in(sql: str) -> Iterator[str]:
@@ -87,14 +107,16 @@ def takes_only_its_key(sql: str) -> bool:
 def table_added_to(sql: str) -> str | None:
     words = _words_of(sql)
     is_added_as_said = words[0].upper() in {"INSERT", "REPLACE"} and "SELECT" not in map(str.upper, words)
-    return words[[word.upper() for word in words].index("INTO") + 1] if is_added_as_said else None
+    return _table_at(words, [word.upper() for word in words].index("INTO") + 1) if is_added_as_said else None
 
 
 def table_changed_in(sql: str) -> str | None:
     words = _words_of(sql)
-    return words[1] if words[0].upper() == "UPDATE" else None
+    if words[0].upper() != "UPDATE":
+        return None
+    return _table_at(words, 3 if words[1].upper() == "OR" else 1)
 
 
 def table_taken_from(sql: str) -> str | None:
     words = _words_of(sql)
-    return words[2] if words[0].upper() == "DELETE" else None
+    return _table_at(words, 2) if words[0].upper() == "DELETE" else None

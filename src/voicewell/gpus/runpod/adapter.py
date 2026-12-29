@@ -55,7 +55,7 @@ class RunPodAdapter:
                     str(gpu["id"]),
                     Decimal(str(gpu["price"]["secure"])) + _DISK_DOLLARS_PER_HOUR,
                     int(gpu["memory"]),
-                    str(gpu["manufacturer"]),
+                    "NVIDIA" if gpu["manufacturer"] == "NVIDIA" else "another",
                 )
                 for gpu in response.json()["gpus"]
                 if gpu["secure"]

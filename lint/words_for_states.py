@@ -7,16 +7,17 @@ from mypy.types import Instance, LiteralType
 from lint.breach import Breach
 from lint.origins import given_to
 from lint.rules import stands_in
-from lint.typed import FUNCTIONS, TypedFile, is_text, values_in
+from lint.typed import FUNCTIONS, TypedFile, is_a_constant, is_text, values_in
 
 _A_WORD = re.compile(r"[^\W\d_]{2,}(?:[ _-]?\w+)*")
 _TELLS_BY_ITS_START = frozenset({"startswith", "endswith", "removeprefix"})
 
 
 def states_told_in_words(files: Sequence[TypedFile]) -> Iterator[Breach]:
+    yield from _told_in_codes(files)
     for file in files:
         for node in () if stands_in(file.path) else file.nodes:
-            for subject, words in _held_against_words(node):
+            for subject, words in _held_against_words(file, node):
                 if words and _is_any_text(file, subject) and _is_ours(file, subject, frozenset()):
                     what = ast.unparse(subject)
                     says = (
@@ -26,11 +27,31 @@ def states_told_in_words(files: Sequence[TypedFile]) -> Iterator[Breach]:
                     yield Breach("states", file.path, subject.lineno, f"{file.module}: {what}", says)
 
 
-def _held_against_words(node: ast.AST) -> Iterator[tuple[ast.expr, Sequence[str]]]:
+def _told_in_codes(files: Sequence[TypedFile]) -> Iterator[Breach]:
+    codes: dict[str, set[int]] = {}
+    for file in files:
+        for node in () if stands_in(file.path) else file.nodes:
+            match node:
+                case ast.Compare(
+                    left=ast.Attribute(value=owner, attr=name) as subject,
+                    ops=[ast.Eq() | ast.NotEq()],
+                    comparators=[ast.Constant(value=int() as code)],
+                ) if not isinstance(code, bool) and _is_ours(file, subject, frozenset()):
+                    whose = next(made.fullname for made in file.classes_of(owner))
+                    met = codes.setdefault(f"{whose}.{name}", set())
+                    met.add(code)
+                    if len(met) > 1:
+                        says = f"{ast.unparse(subject)} is told apart by the codes {', '.join(map(str, sorted(met)))}. Name each"
+                        yield Breach("states", file.path, node.lineno, f"{file.module}: {ast.unparse(subject)}", says)
+                case _:
+                    pass
+
+
+def _held_against_words(file: TypedFile, node: ast.AST) -> Iterator[tuple[ast.expr, Sequence[str]]]:
     match node:
         case ast.Compare(left=one, comparators=others):
             sides = [one, *others]
-            words = [word for side in sides for word in _words_in(side)]
+            words = [word for side in sides for word in (*_words_in(side), *_words_kept_as(file, side))]
             yield from ((side, words) for side in sides if not isinstance(side, ast.Constant))
         case ast.Match(subject=subject, cases=cases):
             named = [
@@ -49,6 +70,12 @@ def _words_in(side: ast.expr) -> list[str]:
     held = side.elts if isinstance(side, ast.Tuple | ast.List | ast.Set) else [side]
     texts = [each.value for each in held if isinstance(each, ast.Constant) and isinstance(each.value, str)]
     return [text for text in texts if _A_WORD.fullmatch(text)]
+
+
+def _words_kept_as(file: TypedFile, side: ast.expr) -> list[str]:
+    if not isinstance(side, ast.Name) or not is_a_constant(side.id):
+        return []
+    return [word for node in file.tree.body for value in given_to(side.id, node) for word in _words_in(value)]
 
 
 def _is_any_text(file: TypedFile, subject: ast.expr) -> bool:

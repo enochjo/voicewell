@@ -16,8 +16,7 @@ def ids_let_go(files: Sequence[TypedFile]) -> Iterator[Breach]:
     for file in files:
         for node in file.nodes:
             for given, wanted, name in _handed_over(file, node):
-                held = file.type_of(given)
-                ids = [] if held is None else _ids_in(held)
+                ids = [each for part in _parts(given) for each in _ids_in(file.type_of(part))]
                 if ids and not _ids_in(wanted) and _holds_plain(wanted):
                     what = ids[0].type.name
                     says = f"This hands {name} a {what} as {wanted}, where any other could take its place. Ask for a {what} there"
@@ -64,8 +63,20 @@ def _is_ours(file: TypedFile, function: CallableType, asked: ast.expr) -> bool:
     return file.asked(asked).startswith(_OURS) or function.definition is None
 
 
-def _ids_in(held: Type) -> list[Instance]:
+def _parts(given: ast.expr) -> list[ast.expr]:
+    match given:
+        case ast.List(elts=held) | ast.Tuple(elts=held) | ast.Set(elts=held):
+            return [part for each in held for part in _parts(each)]
+        case ast.BinOp(left=one, right=other):
+            return [*_parts(one), *_parts(other)]
+        case _:
+            return [given]
+
+
+def _ids_in(held: Type | None) -> list[Instance]:
     found = list[Instance]()
+    if held is None:
+        return found
     for value in values_in(held):
         if isinstance(value, Instance) and value.type.is_newtype:
             found.append(value)

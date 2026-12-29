@@ -1,21 +1,32 @@
 import ast
-from collections.abc import Collection, Iterator, Sequence
+from collections.abc import Iterator, Sequence
 
 from mypy.types import AnyType, CallableType, Instance, LiteralType, Overloaded, Type
 
 from lint.breach import Breach
 from lint.origins import given_to
 from lint.rules import is_test
-from lint.typed import FUNCTIONS, Function, TypedFile, always, functions_by_name, is_a_constant, is_yes_or_no, values_in
+from lint.typed import (
+    FUNCTIONS,
+    Function,
+    TypedFile,
+    always,
+    functions_by_name,
+    is_a_constant,
+    is_yes_or_no,
+    values_given,
+    values_in,
+)
 from lint.unions import fields_of, is_a_record
 
 _HANDED_OVER_WHOLE = frozenset({"builtins.dict", "typing.Mapping", "typing.MutableMapping"})
 _PARTIAL = "functools.partial"
 _EVERY_FIELD = "every field"
+_STILL_ASKS_ABOUT_IT = frozenset({"bool", "int", "isinstance", "len", "str"})
 
 
 def flags_handed_over(files: Sequence[TypedFile]) -> Iterator[Breach]:
-    functions = functions_by_name(files)
+    functions = _Functions(files)
     ours = tuple({f"{file.module.partition('.')[0]}." for file in files})
     for file in files:
         if is_test(file.path) and file.path.name != "fake.py":
@@ -27,42 +38,56 @@ def flags_handed_over(files: Sequence[TypedFile]) -> Iterator[Breach]:
                 told = f"{ast.unparse(asked)} is told {ast.unparse(settled[0])} here"
                 says = f"{told}, so it does one of two things. Write a function for each, named for what it does"
                 yield Breach("yes-or-no", file.path, call.lineno, f"{file.module}: {ast.unparse(asked)}", says)
-            elif asked is not None and (name := _function_asked(file, asked, functions)) is not None:
-                yield from _told_which_way(file, call, asked=functions[name])
+            elif asked is not None and (name := functions.asked_by(file, asked)) is not None:
+                yield from functions.told_which_way(file, call, name=name)
 
 
-def _function_asked(file: TypedFile, asked: ast.expr, functions: Collection[str]) -> str | None:
-    name = file.asked(asked)
-    return next((each for each in (name, f"{name}.__init__") if each in functions), None)
+class _Functions:
+    def __init__(self, files: Sequence[TypedFile]) -> None:
+        self._named = functions_by_name(files)
 
+    def asked_by(self, file: TypedFile, asked: ast.expr) -> str | None:
+        name = file.asked(asked)
+        return next((each for each in (name, f"{name}.__init__") if each in self._named), None)
 
-def _told_which_way(file: TypedFile, call: ast.Call, *, asked: tuple[TypedFile, Function]) -> Iterator[Breach]:
-    its_file, function = asked
-    inputs = [each.arg for each in function.args.args if each.arg not in {"self", "cls"}]
-    named = [(each.arg, each.value) for each in call.keywords if each.arg is not None]
-    for name, value in [*zip(inputs, call.args, strict=False), *named]:
-        if _picks_what_it_does(file, value, name=name, asked=(its_file, function)):
-            told = f"{function.name} is told {ast.unparse(value)} here, and does one thing or another by it"
-            yield Breach(
-                "yes-or-no",
-                file.path,
-                call.lineno,
-                f"{file.module}: {function.name}",
-                f"{told}. Write a function for each",
-            )
+    def told_which_way(self, file: TypedFile, call: ast.Call, *, name: str) -> Iterator[Breach]:
+        for wanted, value in self._given_to(name, call):
+            if self._picks_what_it_does(file, value, name=name, wanted=wanted):
+                does = self._named[name][1].name
+                says = f"{does} is told {ast.unparse(value)} here, and does one thing or another by it. Write a function for each"
+                yield Breach("yes-or-no", file.path, call.lineno, f"{file.module}: {does}", says)
 
+    def _given_to(self, name: str, call: ast.Call) -> list[tuple[str, ast.expr]]:
+        inputs = [each.arg for each in self._named[name][1].args.args if each.arg not in {"self", "cls"}]
+        named = [(each.arg, each.value) for each in call.keywords if each.arg is not None]
+        return [*zip(inputs, call.args, strict=False), *named]
 
-def _picks_what_it_does(file: TypedFile, value: ast.expr, *, name: str, asked: tuple[TypedFile, Function]) -> bool:
-    its_file, function = asked
-    if _is_one_word(file, value) and _turns_on(its_file, function, name):
-        return True
-    if settled := _settled_in_a_record(file, value):
-        tested = {ast.unparse(node) for test in _tests_in(function) for node in ast.walk(test)}
-        return settled == {_EVERY_FIELD} or any(f"{name}.{field}" in tested for field in settled)
-    written = _as_written(file, value)
-    if not isinstance(written, ast.Constant) or written.value is None:
-        return isinstance(value, ast.Name) and is_a_constant(value.id) and _asks_outright(function, name)
-    return any(_is_about(its_file, test, name) for test in _tests_in(function))
+    def _picks_what_it_does(self, file: TypedFile, value: ast.expr, *, name: str, wanted: str) -> bool:
+        its_file, function = self._named[name]
+        if _is_one_word(file, value) and _turns_on(its_file, function, wanted):
+            return True
+        if settled := _settled_in_a_record(file, value):
+            tested = {ast.unparse(node) for test in _tests_in(function) for node in ast.walk(test)}
+            return settled == {_EVERY_FIELD} or any(f"{wanted}.{field}" in tested for field in settled)
+        written = _as_written(file, value)
+        if not isinstance(written, ast.Constant) or written.value is None:
+            return isinstance(value, ast.Name) and is_a_constant(value.id) and _asks_outright(function, wanted)
+        return self._turns_on_it(name, wanted=wanted, met=frozenset())
+
+    def _turns_on_it(self, name: str, *, wanted: str, met: frozenset[str]) -> bool:
+        file, function = self._named[name]
+        if name in met:
+            return False
+        if any(_is_about(test, wanted) for test in _tests_in(function)):
+            return True
+        calls = [node for node in ast.walk(function) if isinstance(node, ast.Call)]
+        asked = [(inner, call) for call in calls if (inner := self.asked_by(file, call.func)) is not None]
+        return any(
+            self._turns_on_it(inner, wanted=its_name, met=met | {name})
+            for inner, call in asked
+            for its_name, value in self._given_to(inner, call)
+            if ast.unparse(value) == wanted
+        )
 
 
 def _as_written(file: TypedFile, value: ast.expr) -> ast.expr:
@@ -102,18 +127,22 @@ def _tests_in(function: Function) -> Iterator[ast.expr]:
                 yield subject
             case ast.comprehension(ifs=tests) | ast.BoolOp(values=[*tests, _]):
                 yield from tests
-            case ast.Subscript(value=ast.Dict() | ast.Tuple() | ast.List(), slice=picked):
+            case (
+                ast.Subscript(slice=picked, ctx=ast.Load())
+                | ast.Call(func=ast.Attribute(attr="get"), args=[picked, *_])
+            ):
                 yield picked
             case _:
                 pass
 
 
-def _is_about(file: TypedFile, test: ast.expr, name: str) -> bool:
+def _is_about(test: ast.expr, name: str) -> bool:
     handed_on = {
-        id(given)
+        id(node)
         for call in ast.walk(test)
-        if isinstance(call, ast.Call) and file.asked(call.func).startswith("voicewell.")
-        for given in (*call.args, *(named.value for named in call.keywords))
+        if isinstance(call, ast.Call) and ast.unparse(call.func) not in _STILL_ASKS_ABOUT_IT
+        for given in values_given(call)
+        for node in ast.walk(given)
     }
     return any(isinstance(node, ast.Name) and node.id == name and id(node) not in handed_on for node in ast.walk(test))
 

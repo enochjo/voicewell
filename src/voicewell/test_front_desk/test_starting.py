@@ -38,7 +38,7 @@ async def test_a_session_gets_the_cheapest_card_of_nvidias_that_is_big_enough_an
         Card("NVIDIA RTX 2000 Ada", Decimal("0.24"), 16, "NVIDIA"),
         cheapest,
         Card("NVIDIA RTX A2000", Decimal("0.12"), 12, "NVIDIA"),
-        Card("AMD Radeon PRO W7800", Decimal("0.20"), 32, "AMD"),
+        Card("AMD Radeon PRO W7800", Decimal("0.20"), 32, "another"),
     )
     v.runpod.has_free(lambda card: card.name != "NVIDIA RTX 2000 Ada")
     await (await v.host()).starts(FIRST)

@@ -2,12 +2,12 @@ import ast
 from collections.abc import Iterator
 from dataclasses import dataclass
 
-from mypy.types import CallableType, TypeVarType
+from mypy.types import CallableType, Type, TypeVarType
 
 from lint.breach import Breach
 from lint.machines import COPIES, Seen, listed
 from lint.typed import functions_of, is_any, is_text, only_asks
-from lint.unions import answer_of
+from lint.unions import answer_of, fields_of, functions_in
 
 
 @dataclass(frozen=True)
@@ -78,12 +78,21 @@ def _reads_back(move: Move) -> bool:
 def _told_what_to_be(seen: Seen, move: Move) -> Iterator[Breach]:
     told = [held for held in move.signature.arg_types if not seen.is_one(held)]
     carries_one = any(seen.carries(name, frozenset()) for held in told for name in seen.classes.held_in(held))
-    if carries_one or any(map(seen.holds, told)) or len(move.signature.arg_types) - len(told) > 1:
+    gives_one = any(seen.holds(one.ret_type) for held in told for one in _functions_told(seen, held))
+    takes_two = any(map(seen.holds, told)) or len(move.signature.arg_types) - len(told) > 1
+    if carries_one or gives_one or takes_two:
         says = (
             f"What this is told carries a state of {seen.machine.called}, so whoever tells it picks what follows. Say what "
             "happened, and work the state out here"
         )
         yield seen.breach(move.function.lineno, says)
+
+
+def _functions_told(seen: Seen, held: Type) -> Iterator[CallableType]:
+    yield from functions_in(held)
+    for name in seen.classes.held_in(held):
+        for kept in fields_of(seen.classes.ours[name]).values():
+            yield from functions_in(kept)
 
 
 def _badly_begun(seen: Seen, move: Move) -> Iterator[Breach]:
@@ -124,9 +133,16 @@ def _decided_in_place(seen: Seen, move: Move) -> Iterator[Breach]:
     says = f"This makes a state from any {seen.machine.called}, so nothing says which may lead to it. Make it where one leads on"
     for node in ast.walk(move.function):
         if isinstance(node, ast.Call):
-            comes_from_nothing = seen.holds(seen.file.type_of(node)) and not seen.given_to(node)
+            comes_from_nothing = seen.holds(seen.file.type_of(node)) and not _asks_for_one(seen, node)
             if comes_from_nothing or seen.is_named_by(node.func) or seen.file.asked(node.func) in COPIES:
                 yield seen.breach(node.lineno, says)
+
+
+def _asks_for_one(seen: Seen, call: ast.Call) -> bool:
+    asked = seen.file.type_of(call.func)
+    if not isinstance(asked, CallableType) or asked.is_type_obj():
+        return bool(seen.given_to(call))
+    return any(map(seen.holds, asked.arg_types))
 
 
 def _says_too_much(seen: Seen, move: Move) -> Iterator[Breach]:

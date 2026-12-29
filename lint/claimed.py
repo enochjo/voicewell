@@ -38,6 +38,9 @@ def _held_as(file: TypedFile, node: ast.AST) -> Iterator[tuple[ast.expr, Type]]:
             taken = [(value, function.argument_by_position(place)) for place, value in enumerate(args)]
             taken += [(each.value, function.argument_by_name(each.arg)) for each in keywords if each.arg is not None]
             yield from ((value, formal.typ) for value, formal in taken if formal is not None)
+            whole = [each.value for each in keywords if each.arg is None]
+            whole += [each.value for each in args if isinstance(each, ast.Starred)]
+            yield from ((value, function.ret_type) for value in whole)
         case _:
             pass
 

@@ -5,7 +5,7 @@ from dataclasses import dataclass
 from lint.breach import Breach
 from lint.origins import Origins
 from lint.rules import stands_in
-from lint.typed import Function, TypedFile, functions_of, holds_changeable, is_called
+from lint.typed import FUNCTIONS, Function, TypedFile, functions_of, holds_changeable, is_called
 from lint.unions import is_a_record
 from lint.waiting import CHANGES
 
@@ -15,6 +15,8 @@ _TAKES_OUT = frozenset(
         *("remove", "reverse", "sort"),
     }
 )
+_CHANGES_FROM_OUTSIDE = frozenset({"bisect", "heapq"})
+_HOLDS_SEVERAL = frozenset({"deque", "dict", "list", "set"})
 _LEAVES_LESS = (ast.Sub, ast.BitAnd)
 
 
@@ -58,8 +60,10 @@ def _stored_twice(file: TypedFile, keeper: ast.ClassDef, stores: Iterable[_Store
 
 def _stores(file: TypedFile, keeper: ast.ClassDef, origins: Origins) -> Iterator[_Store]:
     methods = [node for node in keeper.body if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef)]
-    for method in (each for each in methods if each.name != "__init__"):
-        for stored in (each for node in ast.walk(method) for each in _stored_in(file, node)):
+    for method in methods:
+        begins = method.name == "__init__"
+        later = [method] if not begins else [each for each in ast.walk(method) if isinstance(each, FUNCTIONS)][1:]
+        for stored in (each for one in later for node in ast.walk(one) for each in _stored_in(file, node)):
             for owner, fact in origins.comes_from(stored, frozenset()):
                 if origins.is_itself(owner):
                     yield _Store(fact, method.name, stored.lineno)
@@ -73,7 +77,9 @@ def _stored_in(file: TypedFile, node: ast.AST) -> Iterator[ast.expr]:
             yield held
         case ast.AugAssign(target=ast.Name() as held, op=does) if not isinstance(does, _LEAVES_LESS):
             yield held
-        case ast.Call(func=ast.Attribute(value=ast.Name(id="heapq" | "bisect")), args=[held, *_]):
+        case ast.Call(func=ast.Attribute(value=ast.Name(id=owner), attr=name), args=[held, *_]) if (
+            owner in _CHANGES_FROM_OUTSIDE or (owner in _HOLDS_SEVERAL and name in CHANGES - _TAKES_OUT)
+        ):
             yield held
         case ast.Call(func=ast.Attribute(value=held, attr=name)) if name in CHANGES - _TAKES_OUT:
             if (kept := file.type_of(held)) is not None and holds_changeable(kept):
@@ -87,16 +93,20 @@ def _given_when_made(keeper: ast.ClassDef) -> set[str]:
     for method in keeper.body:
         if isinstance(method, ast.FunctionDef) and method.name == "__init__":
             inputs = _inputs(method)
-            for node in ast.walk(method):
-                match node:
-                    case (
-                        ast.Assign(targets=[ast.Attribute(attr=fact)], value=ast.Name(id=name))
-                        | ast.AnnAssign(target=ast.Attribute(attr=fact), value=ast.Name(id=name))
-                    ) if name in inputs:
-                        given.add(fact)
-                    case _:
-                        pass
+            for one, value in (pair for node in ast.walk(method) for pair in _set_together(node)):
+                if isinstance(one, ast.Attribute) and isinstance(value, ast.Name) and value.id in inputs:
+                    given.add(one.attr)
     return given
+
+
+def _set_together(node: ast.AST) -> Iterator[tuple[ast.expr, ast.expr]]:
+    match node:
+        case ast.Assign(targets=[ast.Tuple(elts=ones)], value=ast.Tuple(elts=values)):
+            yield from zip(ones, values, strict=False)
+        case ast.Assign(targets=[one], value=value) | ast.AnnAssign(target=one, value=ast.expr() as value):
+            yield one, value
+        case _:
+            pass
 
 
 def _inputs(function: Function) -> set[str]:

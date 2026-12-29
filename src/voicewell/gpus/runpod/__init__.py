@@ -3,7 +3,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from decimal import Decimal
 from enum import StrEnum
-from typing import Protocol
+from typing import Literal, Protocol
 
 __all__ = ["Card", "GpuState", "HeldByRunPod", "Refused", "RentedGpu", "RunPod", "RunPodFailed"]
 
@@ -18,7 +18,7 @@ class Card:
     name: str
     dollars_per_hour: Decimal
     memory_gb: int
-    maker: str
+    maker: Literal["NVIDIA", "another"]
 
 
 class GpuState(StrEnum):

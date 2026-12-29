@@ -2,7 +2,7 @@ import ast
 from collections.abc import Iterator, Mapping
 from collections.abc import Set as AbstractSet
 
-from mypy.nodes import FuncDef, TypeInfo
+from mypy.nodes import Decorator, FuncDef, TypeInfo
 from mypy.types import CallableType, Instance, get_proper_type
 
 from lint.breach import Breach
@@ -108,7 +108,7 @@ def _given_a_port(file: TypedFile, ports: AbstractSet[str]) -> Iterator[Breach]:
     given += [(held, line) for line, made in file.classes.items() for held in fields_of(made).values()]
     for held, line in given:
         for value in everything_in(held, into_functions=True):
-            if isinstance(value, Instance) and value.type.fullname in ports:
+            if isinstance(value, Instance) and (value.type.fullname in ports or _is_a_clock(value.type)):
                 says = f"This decides, and the {value.type.name} it is given reaches outside or tells the time"
                 yield _breach(file, line, about=value.type.fullname, says=says)
             elif isinstance(value, CallableType) and _tells_the_time(value):
@@ -116,9 +116,19 @@ def _given_a_port(file: TypedFile, ports: AbstractSet[str]) -> Iterator[Breach]:
                 yield _breach(file, line, about="a function", says=says)
 
 
-def _tells_the_time(function: CallableType) -> bool:
+def _is_a_clock(port: TypeInfo) -> bool:
+    asks = [kept.node.func if isinstance(kept.node, Decorator) else kept.node for kept in port.names.values()]
+    given = [ask.type for ask in asks if isinstance(ask, FuncDef) and isinstance(ask.type, CallableType)]
+    return port.is_protocol and any(len(ask.arg_types) == 1 and _gives_the_time(ask) for ask in given)
+
+
+def _gives_the_time(function: CallableType) -> bool:
     given = get_proper_type(function.ret_type)
-    return not function.arg_types and isinstance(given, Instance) and given.type.fullname in _TOLD_BY_A_CLOCK
+    return isinstance(given, Instance) and given.type.fullname in _TOLD_BY_A_CLOCK
+
+
+def _tells_the_time(function: CallableType) -> bool:
+    return not function.arg_types and _gives_the_time(function)
 
 
 def _ports_of(classes: Classes) -> set[str]:

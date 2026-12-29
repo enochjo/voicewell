@@ -16,7 +16,7 @@ from lint.waiting import changing
 _ONLY_SAY_WHICH = frozenset(
     {
         *("builtins.frozenset", "builtins.set", "typing.AbstractSet", "typing.MutableSet"),
-        *("collections.Counter", "collections.deque", "builtins.list"),
+        *("collections.Counter", "collections.deque", "builtins.list", "builtins.tuple", "typing.Sequence"),
     }
 )
 _HOLDS_BY_KEY = frozenset({"builtins.dict", "typing.Mapping", "typing.MutableMapping", "collections.OrderedDict"})

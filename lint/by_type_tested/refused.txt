@@ -685,3 +685,208 @@ from datetime import datetime
 class Late:
     def __init__(self, now: Callable[[], datetime]) -> None: ...
 
+
+=== kept: a store through the class of what is held
+class Told:
+    def __init__(self) -> None:
+        self._now: dict[str, int] = {}
+    def says(self, who: str) -> None:
+        self._now[who] = 1
+    def every(self) -> None:
+        dict.update(self._now, {"all": 2})
+
+=== kept: a store by a function begun with the class
+from collections.abc import Callable
+class Told:
+    def __init__(self) -> None:
+        self._now: dict[str, int] = {}
+        self._put: Callable[[str], None] = lambda who: self._now.update({who: 2})
+    def says(self, who: str) -> None:
+        self._now[who] = 1
+
+=== kept: what a class was given with something else, replaced
+from voicewell.shop import Rings
+class Till:
+    def __init__(self, bell: Rings, name: str) -> None:
+        self._bell, self._name = bell, name
+    def moves_to(self, bell: Rings) -> None:
+        self._bell = bell
+
+=== machines: an event that says how to move
+from collections.abc import Callable
+from dataclasses import dataclass
+@dataclass(frozen=True)
+class Lit: ...
+@dataclass(frozen=True)
+class Dark: ...
+type Lamp = Lit | Dark
+@dataclass(frozen=True)
+class Turned:
+    becomes: Callable[[], Dark]
+def after(lamp: Lamp, happened: Turned | None) -> Lamp:
+    match lamp:
+        case Lit():
+            return _after_lit(lamp, happened)
+        case Dark():
+            return lamp
+def _after_lit(lamp: Lit, happened: Turned | None) -> Lit | Dark:
+    return lamp if happened is None else happened.becomes()
+
+=== machines: a state made by what takes anything
+from dataclasses import dataclass
+@dataclass(frozen=True)
+class Lit: ...
+@dataclass(frozen=True)
+class Dark: ...
+type Lamp = Lit | Dark
+def after(lamp: Lamp) -> Lamp:
+    match lamp:
+        case Lit():
+            return _anew(lamp)
+        case Dark():
+            return lamp
+def _anew(_was: object) -> Dark:
+    return Dark()
+
+=== beside: a tuple of ids that grows
+from typing import NewType
+DoorId = NewType("DoorId", int)
+class Till:
+    def __init__(self) -> None:
+        self._stuck: tuple[DoorId, ...] = ()
+    def sticks(self, door: DoorId) -> None:
+        self._stuck = (*self._stuck, door)
+
+=== states: a text told apart by a constant
+from dataclasses import dataclass
+_LIT = "lit"
+@dataclass(frozen=True)
+class Lamp:
+    now: str
+def is_on(lamp: Lamp) -> bool:
+    return lamp.now == _LIT
+
+=== states: a number told apart by its codes
+from dataclasses import dataclass
+@dataclass(frozen=True)
+class Lamp:
+    now: int
+def shown(lamp: Lamp) -> str:
+    if lamp.now == 1:
+        return "lit"
+    return "dark" if lamp.now == 2 else "gone"
+
+=== yes-or-no: a flag handed on to what turns on it
+def _does(how: int) -> int:
+    return 1 if how else 2
+def does(how: int) -> int:
+    return _does(how) + 1
+does(1)
+
+=== yes-or-no: a flag that picks from a table
+from collections.abc import Mapping
+_SAID: Mapping[str, int] = {"loud": 1, "soft": 2}
+def does(how: str) -> int:
+    return _SAID[how]
+does("loud")
+
+=== cases: ifs that ask something else first
+from dataclasses import dataclass
+@dataclass(frozen=True)
+class Red: ...
+@dataclass(frozen=True)
+class Blue: ...
+@dataclass(frozen=True)
+class Green: ...
+type Colour = Red | Blue | Green
+def go(one: Colour, two: int) -> int:
+    if two > 1 and isinstance(one, Red):
+        return 1
+    if two > 1 and isinstance(one, Blue):
+        return 2
+    return 3
+
+=== cases: kinds told apart by a register
+from functools import singledispatch
+@singledispatch
+def said(_one: object) -> str:
+    return "something"
+
+=== failures: a record kept ready for a failure
+from dataclasses import dataclass
+@dataclass(frozen=True)
+class Read:
+    number: int
+_NOTHING = Read(0)
+def go(text: str) -> Read:
+    try:
+        return Read(int(text))
+    except ValueError:
+        return _NOTHING
+
+=== failures: a failure passed over
+def go(text: str) -> int:
+    number = 0
+    try:
+        number = int(text)
+    except ValueError:
+        pass
+    return number
+
+=== ids: an id made a number by adding nothing
+from typing import NewType
+DoorId = NewType("DoorId", int)
+def opens(which: int) -> None: ...
+def go(door: DoorId) -> None:
+    opens(door + 0)
+
+=== ids: ids handed over in a list
+from collections.abc import Sequence
+from typing import NewType
+DoorId = NewType("DoorId", int)
+def opens(which: Sequence[int]) -> None: ...
+def go(door: DoorId) -> None:
+    opens([door])
+
+=== claimed: a text read as every field at once
+import json
+from dataclasses import dataclass
+@dataclass(frozen=True)
+class Read:
+    number: int
+def go(text: str) -> Read:
+    return Read(**json.loads(text))
+
+=== claimed: a text read under another name first
+import json
+def go(text: str) -> int:
+    held = json.loads(text)
+    cents: int = held["cents"]
+    return cents
+
+=== outside: a program started without a word
+import asyncio
+async def go() -> None:
+    await asyncio.create_subprocess_exec("ls")
+
+=== outside: a supplier's library by another name
+from httpx2 import AsyncClient as Asks
+def go() -> object:
+    return Asks()
+
+=== deciders: a decider given a port of its own that tells the time
+from datetime import datetime
+from typing import Protocol
+class Moment(Protocol):
+    @property
+    def now(self) -> datetime: ...
+class Late:
+    def __init__(self, moment: Moment) -> None: ...
+
+=== deciders: a decider given what holds a clock
+from voicewell.shared.clock import Clock
+class Watch:
+    def __init__(self, clock: Clock) -> None:
+        self._clock = clock
+class Late:
+    def __init__(self, watch: Watch) -> None: ...

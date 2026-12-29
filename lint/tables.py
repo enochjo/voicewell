@@ -6,7 +6,7 @@ from collections.abc import Set as AbstractSet
 from dataclasses import dataclass
 
 from lint.breach import Breach
-from lint.sql_words import renamed_to, worked_out_in
+from lint.sql_words import altered_in, renamed_to, worked_out_in
 from lint.statements import Statement, table_breach
 from lint.typed import TypedFile
 
@@ -138,6 +138,11 @@ class _Tables:
         for worked_out in worked_out_in(sql):
             says = (
                 f"This works out {worked_out} where no type or machine sees it. Work it out in Python, and hand in a ?"
+            )
+            yield table_breach(file, line, says)
+        for alters in altered_in(sql):
+            says = (
+                f"{alters} changes what was saved as SQL reads or writes it. Read it as it is, and change it in Python"
             )
             yield table_breach(file, line, says)
         for column in renamed_to(sql, {column for table in self._tables() for column in self._columns(table)}):

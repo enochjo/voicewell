@@ -112,6 +112,12 @@ def _looked_up_by_kind(file: TypedFile, node: ast.AST) -> Iterator[Breach]:
     match node:
         case ast.Call(func=ast.Attribute(attr="get" | "pop" | "setdefault"), args=[key, *_]):
             is_by_kind = _is_a_kind(file, key)
+        case ast.Name(id="singledispatch" | "singledispatchmethod") | ast.Attribute(attr="singledispatch"):
+            says = (
+                "This answers for any kind it has no word for, so one added later is missed. Match on it, naming each"
+            )
+            yield Breach("cases", file.path, node.lineno, file.module, says)
+            return
         case ast.Compare(left=key, ops=[ast.In() | ast.NotIn()]):
             is_by_kind = _asks_its_class(key)
         case _:
@@ -142,8 +148,14 @@ def _asks_what_it_is(test: ast.expr) -> Iterator[ast.expr]:
             yield subject
         case ast.Call(func=ast.Name(id="isinstance"), args=[subject, _]):
             yield subject
-        case ast.BoolOp(values=[first, *_]) | ast.UnaryOp(operand=first):
-            yield from _asks_what_it_is(first)
+        case ast.BoolOp(values=values):
+            yield from (subject for value in values for subject in _asks_what_it_is(value))
+        case (
+            ast.UnaryOp(operand=inner) | ast.Compare(left=ast.Attribute(value=inner, attr="__name__" | "__qualname__"))
+        ):
+            yield from _asks_what_it_is(inner)
+        case ast.Call(func=ast.Name(id="type"), args=[subject]):
+            yield subject
         case _:
             pass
 
