@@ -28,6 +28,12 @@ from voicewell.test_session.playing import (
     who_said,
 )
 
+GOES_ON = (Said("Ann", 1.0, "we will meet", EVERY_PHONE), Said("Ann", 3.6, "...", EVERY_PHONE))
+
+
+def fails_until_it_goes_on(request: ToRead | ToTranslate) -> bool:
+    return isinstance(request, ToTranslate) and not request.said.words.endswith("...")
+
 
 class TestReading:
     @played
@@ -295,6 +301,61 @@ class TestReading:
             await session.play_for(3)
 
             assert shown(guest) == ["[deu_Latn] WE WILL MEET IN THE HALL"]
+
+    @played
+    async def test_a_caption_that_fails_only_after_its_sentence_went_on_is_tried_again_too(self) -> None:
+        slow = functools.partial(FakeWriter, delay=0.3, delay_in={"kor_Hang": 4.0}, fails=fails_until_it_goes_on)
+        async with a_session(GOES_ON, writer=slow) as session:
+            host = await the_host_hearing(session, GOES_ON, seconds=14, reads="kor_Hang")
+
+            assert shown(host) == ["[kor_Hang] WE WILL MEET ..."]
+
+    @played
+    async def test_a_translation_that_breaks_down_leaves_the_words_as_heard(self) -> None:
+        script = [Said("Ann", 1.0, "we will meet", EVERY_PHONE)]
+
+        def breaks_down(request: ToRead | ToTranslate) -> bool:
+            assert isinstance(request, ToRead), "nothing can be translated"
+            return False
+
+        async with a_session(script, writer=functools.partial(FakeWriter, delay=0.3, fails=breaks_down)) as session:
+            host = await the_host_hearing(session, script, seconds=6, reads="kor_Hang")
+
+            assert shown(host) == ["(not captioned)"]
+            assert host.screen.bubbles[0].heard == "we will meet"
+
+    @played
+    async def test_a_translation_that_hangs_is_asked_for_again_once_its_sentence_went_on(self) -> None:
+        writers: list[FakeWriter] = []
+
+        def written_by(clock: SteppedClock) -> FakeWriter:
+            writers.append(FakeWriter(clock, 5 * MINUTE))
+            return writers[0]
+
+        async with a_session(GOES_ON, writer=written_by) as session:
+            host = await the_host_hearing(session, GOES_ON, seconds=3.4, reads="kor_Hang")
+            writers[0].delay = 0.3
+            await session.play_for(9)
+
+            assert shown(host) == ["[kor_Hang] WE WILL MEET ..."]
+
+    @played
+    async def test_a_finished_caption_stays_until_the_one_in_the_new_language_comes(self) -> None:
+        script = [Said("Ann", 1.0, "good morning everyone", EVERY_PHONE)]
+        slow = functools.partial(FakeWriter, delay=1.0, delay_in={"kor_Hang": 5.0})
+        async with a_session(script, writer=slow) as session:
+            host = await the_host_hearing(session, script, seconds=3.5)
+
+            assert shown(host) == ["good morning everyone …"]
+
+            await host.choose("kor_Hang")
+            await session.play_for(3)
+
+            assert shown(host) == ["good morning everyone"]
+
+            await session.play_for(4)
+
+            assert shown(host) == ["[kor_Hang] GOOD MORNING EVERYONE"]
 
     @played
     async def test_a_translation_of_misheard_words_goes_once_the_right_ones_cant_be_translated(self) -> None:

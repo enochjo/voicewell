@@ -392,6 +392,17 @@ class TestNamingAVoice:
             assert front_desk.voices_kept == kept
 
     @played
+    async def test_a_sentence_that_began_as_a_cough_offers_no_voice_to_name_before_it_has_one(self) -> None:
+        script = [Said("Ann", 1.0, "hm", EVERY_PHONE), Said("Ann", 2.6, "shall we start now", EVERY_PHONE)]
+        no_words = functools.partial(
+            FakeWriter, delay=0.1, suggests=lambda asked: () if asked.hearings == ("hm",) else asked.hearings
+        )
+        async with a_session(script, writer=no_words) as session:
+            host = await the_host_hearing(session, script, seconds=4.2)
+
+            assert who_said(host) == [("nobody yet", "…")]
+
+    @played
     async def test_a_name_given_while_someone_talks_stays_though_their_caption_goes_for_a_while(self) -> None:
         async with heard_by_a_far_and_a_near_mic() as (session, host):
             await session.play_for(10.75)

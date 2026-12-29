@@ -52,7 +52,7 @@ def _facts_kept_twice(trees: Mapping[PurePath, ast.Module]) -> Iterator[str]:
 
 
 def _facts(keeper: ast.ClassDef) -> Iterator[tuple[str, int]]:
-    for node in _its_own(keeper):
+    for node in its_own(keeper):
         match node:
             case (
                 ast.Assign(targets=[ast.Attribute(value=ast.Name(id="self"), attr=fact)], value=value)
@@ -63,11 +63,11 @@ def _facts(keeper: ast.ClassDef) -> Iterator[tuple[str, int]]:
                 pass
 
 
-def _its_own(node: ast.AST) -> Iterator[ast.AST]:
+def its_own(node: ast.AST) -> Iterator[ast.AST]:
     for inner in ast.iter_child_nodes(node):
         if not isinstance(inner, ast.ClassDef):
             yield inner
-            yield from _its_own(inner)
+            yield from its_own(inner)
 
 
 def _is_yes_or_no(value: ast.expr) -> bool:

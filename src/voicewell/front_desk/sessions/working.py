@@ -25,7 +25,7 @@ from voicewell.gpus import (
 from voicewell.shared.clock import Clock
 from voicewell.shared.desk_link import CODE_PATH, SessionOrder, secret_header
 from voicewell.shared.settings import as_environment
-from voicewell.shared.tasks import first_done, started, stopped, tried
+from voicewell.shared.tasks import Work, first_done, tried
 
 log = logging.getLogger(__name__)
 
@@ -108,54 +108,67 @@ class Rentals:
             await self._cloudflare.remove_tunnel(name)
 
 
+class Alarms:
+    def __init__(self) -> None:
+        self._of: dict[SessionNumber, asyncio.Event] = {}
+
+    def begin(self, session: SessionNumber) -> asyncio.Event:
+        self._of[session] = asyncio.Event()
+        return self._of[session]
+
+    def ring(self, session: SessionNumber) -> None:
+        if session in self._of:
+            self._of[session].set()
+
+    def end(self, session: SessionNumber) -> None:
+        del self._of[session]
+
+
 class Working:
-    def __init__(self, kept: KeptSessions, rentals: Rentals, clock: Clock) -> None:
+    def __init__(self, kept: KeptSessions, rentals: Rentals, clock: Clock, *, alarms: Alarms) -> None:
         self._kept = kept
         self._rentals = rentals
         self._clock = clock
+        self._alarms = alarms
         self._up_since = clock.now()
-        self._tasks: dict[SessionNumber, tuple[asyncio.Task[None], asyncio.Event]] = {}
+        self._work = Work()
 
     @asynccontextmanager
     async def running(self) -> AsyncGenerator[None, None]:
         for session in self._kept.not_gone():
             self._see_through(session, self._look)
-        sweeping = started(self._sweep_regularly())
+        self._work.start(self._sweep_regularly())
         try:
             yield
         finally:
-            await stopped([sweeping, *(task for task, _ in self._tasks.values())])
+            await self._work.stopped()
 
     def begin(self, session: Session) -> None:
         self._see_through(session, self._rent)
 
-    def wake(self, session: SessionNumber) -> None:
-        if session in self._tasks:
-            self._tasks[session][1].set()
-
     def _see_through(self, session: Session, first: Callable[[Session], Coroutine[None, None, Stage]]) -> None:
-        woken = asyncio.Event()
+        alarm = self._alarms.begin(session.number)
 
         async def seen_through() -> None:
             do = first
             while True:
-                woken.clear()
+                alarm.clear()
                 stage = await tried(
                     do(session), if_it_fails=f"A look at session {session.number} failed; the next still happens"
                 )
                 if isinstance(stage, Gone):
-                    del self._tasks[session.number]
+                    self._alarms.end(session.number)
                     return
                 do, now = self._look, self._clock.now()
                 again = now + _LOOKED_AT_AGAIN_AFTER
                 await self._until(
-                    again if stage is None else life.next_look(stage, now, up_since=self._up_since), woken
+                    again if stage is None else life.next_look(stage, now, up_since=self._up_since), alarm
                 )
 
-        self._tasks[session.number] = (started(seen_through()), woken)
+        self._work.start(seen_through())
 
-    async def _until(self, moment: datetime, woken: asyncio.Event) -> None:
-        await first_done(self._clock.sleep(max(0, (moment - self._clock.now()).total_seconds())), woken.wait())
+    async def _until(self, moment: datetime, alarm: asyncio.Event) -> None:
+        await first_done(self._clock.sleep(max(0, (moment - self._clock.now()).total_seconds())), alarm.wait())
 
     async def _rent(self, session: Session) -> Stage:
         return self._answered(

@@ -10,7 +10,7 @@ from voicewell.front_desk.groups import Group, Groups
 from voicewell.front_desk.sessions import life
 from voicewell.front_desk.sessions.kept import FIRST_START_SECONDS, KeptSessions, Session
 from voicewell.front_desk.sessions.life import Leaving, Live, Over, Renting, SettingUp
-from voicewell.front_desk.sessions.working import Rentals, StartSettings, Working
+from voicewell.front_desk.sessions.working import Alarms, Rentals, StartSettings, Working
 from voicewell.shared.clock import Clock
 from voicewell.shared.desk_link import GuestKey, HostKey, KeptVoice, Orders, SessionNow, VoiceChange, VoiceForgotten
 
@@ -87,9 +87,9 @@ class FailedStart:
 
 
 class _CallingIn:
-    def __init__(self, kept: KeptSessions, working: Working, groups: Groups) -> None:
+    def __init__(self, kept: KeptSessions, alarms: Alarms, groups: Groups) -> None:
         self._kept = kept
-        self._working = working
+        self._alarms = alarms
         self._groups = groups
 
     def carrying(self, session_secret: str) -> Session | None:
@@ -101,7 +101,7 @@ class _CallingIn:
 
     def heard_from(self, session: Session, now: SessionNow) -> Orders | None:
         stage = self._kept.change(session.number, lambda stage, at: life.called_in(stage, at, now)).stage
-        self._working.wake(session.number)
+        self._alarms.ring(session.number)
         return life.orders(stage, now)
 
     def voices(self, session: Session) -> tuple[KeptVoice, ...]:
@@ -118,8 +118,9 @@ class Sessions:
         self._rentals = rentals
         self._clock = clock
         self._kept = KeptSessions(database, tabs, clock)
-        self._working = Working(self._kept, rentals, clock)
-        self.calling_in = _CallingIn(self._kept, self._working, groups)
+        self._alarms = Alarms()
+        self._working = Working(self._kept, rentals, clock, alarms=self._alarms)
+        self.calling_in = _CallingIn(self._kept, self._alarms, groups)
         with database.changing() as tables:
             tables.execute("CREATE TABLE IF NOT EXISTS session_cap (cap INTEGER NOT NULL)")
 
@@ -215,7 +216,7 @@ class Sessions:
 
     def _end(self, number: SessionNumber) -> None:
         self._kept.change(number, life.ended_by_hand)
-        self._working.wake(number)
+        self._alarms.ring(number)
 
 
 def _yours(session: Session, key: str) -> YourSession:

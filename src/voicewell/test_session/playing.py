@@ -4,6 +4,7 @@ from collections.abc import AsyncGenerator, Callable, Coroutine, Sequence
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 
+from voicewell.session.ids import VoiceNumber
 from voicewell.session.listener.fake import FakeListener, Said, sound_at
 from voicewell.session.messages import NameVoice, ToPhone
 from voicewell.session.writer import Writer
@@ -94,7 +95,7 @@ def who_said(phone: HeldPhone) -> list[tuple[str, str]]:
     ]
 
 
-def name_of(voice: int | None, phone: HeldPhone) -> str:
+def name_of(voice: VoiceNumber | None, phone: HeldPhone) -> str:
     return "nobody yet" if voice is None else phone.screen.names.get(voice, f"Voice {voice}")
 
 

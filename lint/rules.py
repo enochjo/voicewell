@@ -4,6 +4,7 @@ from pathlib import PurePath
 
 from lint.left_off import LEFT_OFF
 
+_PLAYED = frozenset({"faked_voicewell", "played_phone", "trials"})
 _WORD = re.compile(r"\w+(?:['’]\w+)*")
 _HASH = re.compile(r"(?:^|\s)#(?:\s|$)")
 _SLASHES = re.compile(r"(?:^|\s)//(?:\s|$)")
@@ -60,6 +61,10 @@ _NEVER_RUN = re.compile(r"\.test\.tsx$|\.spec\.\w+$|_test\.py$")
 
 def is_test(path: PurePath) -> bool:
     return re.search(r"^src/voicewell/test_|(^|/)test_[^/]*$|/fake\.py$|\.test\.[^/]*$", str(path)) is not None
+
+
+def stands_in(path: PurePath) -> bool:
+    return path.parts[0] != "src" or is_test(path) or not _PLAYED.isdisjoint(path.parts)
 
 
 def refusals(path: PurePath, body: str) -> Iterator[str]:

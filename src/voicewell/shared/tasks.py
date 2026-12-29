@@ -1,6 +1,6 @@
 import asyncio
 import logging
-from collections.abc import Awaitable, Collection, Coroutine
+from collections.abc import Awaitable, Callable, Collection, Coroutine
 
 __all__ = ["Work", "first_done", "started", "stopped", "tried"]
 
@@ -32,25 +32,30 @@ async def tried[T](work: Awaitable[T], *, if_it_fails: str) -> T | None:
 
 class Work:
     def __init__(self) -> None:
-        self.stopped = False
         self._tasks: set[asyncio.Task[None]] = set()
+        self._failed: set[asyncio.Task[None]] = set()
 
-    def start(self, work: Coroutine[object, object, None]) -> None:
-        if self.stopped:
-            work.close()
-            return
+    def start(self, work: Coroutine[object, object, None]) -> Callable[[], object]:
         task = started(work)
         self._tasks.add(task)
-        task.add_done_callback(self._tasks.discard)
+        task.add_done_callback(self._over)
+        return task.cancel
+
+    def _over(self, task: asyncio.Task[None]) -> None:
+        self._tasks.discard(task)
+        if not task.cancelled() and task.exception() is not None:
+            self._failed.add(task)
 
     def stop(self) -> None:
-        self.stopped = True
         for task in self._tasks:
             task.cancel()
 
     async def done(self) -> None:
         while self._tasks:
             await asyncio.wait(self._tasks)
+
+    async def stopped(self) -> None:
+        await stopped([*self._tasks, *self._failed])
 
 
 async def first_done(*waits: Awaitable[object]) -> None:

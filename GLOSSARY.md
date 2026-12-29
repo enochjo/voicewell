@@ -198,6 +198,9 @@ _Avoid_: Client, bot
 **Played table**:
 A whole session and its **Phones**, played by code on a clock that moves only when asked, for a session's **Tests**.
 
+**Played orders**:
+What decides on a session, tried by code in every short order of events and in many long ones.
+
 **Benchmark**:
 The tool that plays recorded **Rooms** through a real session and has **Fresh readers** say what they understood.
 _Avoid_: Test suite

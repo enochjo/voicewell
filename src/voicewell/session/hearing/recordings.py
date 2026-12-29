@@ -1,12 +1,14 @@
 import itertools
 import math
 from array import array
-from collections.abc import Iterator, Sequence
+from collections import deque
+from collections.abc import Callable, Iterator, Sequence
 from dataclasses import dataclass, replace
 
 import torch
 
 from voicewell.session.hearing.recording import PHONES_APART_SECONDS, Recording, Speech, TurnKey
+from voicewell.session.ids import TurnId
 from voicewell.session.listener import DiarizerStep, RecordingId, Streaming, Stretch
 
 _CLEARER_BY_DECIBELS = 4.0
@@ -17,19 +19,19 @@ _SHOWN_AFTER_SECONDS = 0.8
 
 @dataclass(frozen=True)
 class StillTalking:
-    turn: int
+    turn: TurnId
     sound: Stretch
 
 
 @dataclass(frozen=True)
 class Ended:
-    turn: int
+    turn: TurnId
     clearest_first: Sequence[Stretch]
 
 
 @dataclass(frozen=True)
 class TurnGone:
-    id: int
+    id: TurnId
 
 
 @dataclass(frozen=True)
@@ -45,11 +47,12 @@ class Recordings:
         self._ear: Recording | None = None
         self._counted: dict[TurnKey, Speech] = {}
         self._gave_way: dict[TurnKey, _GaveWay] = {}
-        self._numbers: dict[TurnKey, int] = {}
+        self._numbers: dict[TurnKey, TurnId] = {}
+        self._to_settle = deque[Ended]()
 
     @property
     def all_over(self) -> bool:
-        return not self._going
+        return not self._going and not self._to_settle
 
     def arrived(self, recording: RecordingId, samples: array[int], *, rate: int, at: float) -> None:
         if recording not in self._going:
@@ -66,32 +69,40 @@ class Recordings:
 
     def heard(
         self, steps: Sequence[DiarizerStep], chances: Sequence[torch.Tensor], *, now: float
-    ) -> Iterator[Ended | TurnGone]:
+    ) -> Iterator[TurnGone]:
         yield from self._choose_the_ear(now)
         heard = [(self._going[step.recording], step, chance) for step, chance in zip(steps, chances, strict=True)]
         for recording, step, chance in sorted(heard, key=lambda each: each[0] is not self._ear):
             for said in recording.ended(step, chance):
-                yield self._ended(said)
+                yield from self._ended(said)
 
-    def still_talking(self) -> list[StillTalking]:
+    def to_show(self, *, is_shown: Callable[[TurnId], bool]) -> list[StillTalking]:
         numbered = [(self._number(said), said) for said in self._open_on_the_ear]
         return [
             StillTalking(turn, said.recording.stretch(said))
             for turn, said in numbered
-            if said.seconds >= _SHOWN_AFTER_SECONDS and self._counts(said)
+            if said.seconds >= _SHOWN_AFTER_SECONDS
+            and self._counts(said)
+            and (is_shown(turn) or all(is_shown(each.turn) or each.turn > turn for each in self._to_settle))
         ]
 
-    def every_step_heard(self, *, now: float) -> Iterator[Ended | TurnGone]:
+    def next_to_settle(self) -> Ended | None:
+        return self._to_settle[0] if self._to_settle else None
+
+    def settled_the_next(self) -> None:
+        self._to_settle.popleft()
+
+    def every_step_heard(self, *, now: float) -> Iterator[TurnGone]:
         for recording in [recording for recording in self._going.values() if recording.left]:
             for said in recording.rest():
-                yield self._ended(said)
+                yield from self._ended(said)
             del self._going[recording.id]
             if recording is self._ear:
                 self._ear = None
         still_open = {said.turn for recording in self._keeping_up(now) for said in recording.open}
         for each in list(self._gave_way.values()):
             if still_open.isdisjoint(each.to):
-                yield self._ended(each.said)
+                yield from self._ended(each.said)
         self._forget_what_every_recording_is_past()
 
     def _keeping_up(self, now: float) -> Sequence[Recording]:
@@ -112,19 +123,20 @@ class Recordings:
     def _open_on_the_ear(self) -> Sequence[Speech]:
         return () if self._ear is None else self._ear.open
 
-    def _number(self, said: Speech) -> int:
-        return self._numbers.setdefault(said.turn, len(self._numbers) + 1)
+    def _number(self, said: Speech) -> TurnId:
+        return self._numbers.setdefault(said.turn, TurnId(len(self._numbers) + 1))
 
-    def _ended(self, said: Speech) -> Ended | TurnGone:
+    def _ended(self, said: Speech) -> Iterator[TurnGone]:
         turn, counts = self._number(said), self._counts(said)
         self._gave_way.pop(said.turn, None)
         if counts:
             self._counted[said.turn] = said
             self._gave_way = {key: each for key, each in self._gave_way.items() if said.turn not in each.to}
-            return Ended(turn, self._through_the_clearest(said))
+            self._to_settle.append(Ended(turn, self._through_the_clearest(said)))
+            return
         if not self._heard_already(said, ()):
             self._gave_way[said.turn] = _GaveWay(said, frozenset(other.turn for other in self._open_on_the_ear))
-        return TurnGone(turn)
+        yield TurnGone(turn)
 
     def _counts(self, said: Speech) -> bool:
         return said.turn in self._counted or not self._heard_already(said, self._open_on_the_ear)

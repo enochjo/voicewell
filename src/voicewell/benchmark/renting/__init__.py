@@ -92,6 +92,39 @@ def _errand(folder: Path, *, makes: Sequence[Script], plays: Sequence[StoredRoom
     )
 
 
+class _HandedIn:
+    def __init__(self, shelf: HomeShelf, folder: str, *, brings: Mapping[str, Path]) -> None:
+        self._shelf = shelf
+        self._folder = folder
+        self._brings = brings
+        self._log_said = 0
+
+    def whether_it_worked(self) -> bool | None:
+        handed_in = {name.removeprefix(self._folder) for name in self._shelf.names(self._folder)}
+        if _LOG in handed_in:
+            log = self._shelf.get(self._folder + _LOG).decode(errors="replace")
+            print(log[self._log_said :], end="", flush=True)
+            self._log_said = len(log)
+        if _BROKEN_GPU in handed_in:
+            return False
+        if _RESULTS in handed_in:
+            self._bring_back(self._shelf.get(self._folder + _RESULTS))
+            return True
+        return None
+
+    def _bring_back(self, results: bytes) -> None:
+        wanted = self._brings
+        with tarfile.open(fileobj=io.BytesIO(results)) as archive:
+            brought = {PurePath(each.name).name: each for each in archive.getmembers()}
+            for name in wanted.keys() & brought.keys():
+                content = archive.extractfile(brought[name])
+                assert content is not None, f"{name} is a file"
+                wanted[name].parent.mkdir(parents=True, exist_ok=True)
+                wanted[name].write_bytes(content.read())
+        if missing := wanted.keys() - brought.keys():
+            raise Stopped(f"The GPU failed before it made {', '.join(sorted(missing))}; its log above says why.")
+
+
 class _Rental:
     def __init__(self, errand: _Errand, renting: Renting, *, name: str, number: int) -> None:
         self._errand = errand
@@ -99,7 +132,6 @@ class _Rental:
         self._code = f"{_SHELF_FOLDER}{name}/{_CODE}"
         self._handed_in = f"{_SHELF_FOLDER}{name}/{number}/"
         self._name = f"{_OURS}{name}-{number}"
-        self._log_said = 0
         self._ends_at = renting.clock.now() + min(errand.works_for + _HANDED_IN_WITHIN, ENDS_ITSELF_AFTER)
 
     async def broken_card(self, *, known: Collection[str]) -> str | None:
@@ -147,10 +179,11 @@ class _Rental:
 
     async def _worked(self) -> bool:
         clock = self._renting.clock
+        handed_in = _HandedIn(self._renting.shelf, self._handed_in, brings=self._errand.brings)
         while True:
             gpu = await self._renting.gpus.found(self._name)
             try:
-                if (worked := self._handed_in_whether_it_worked()) is not None:
+                if (worked := handed_in.whether_it_worked()) is not None:
                     return worked
             except HomeShelfFailed as failed:
                 print(f"{failed}. It is asked again.", flush=True)
@@ -160,32 +193,6 @@ class _Rental:
             if clock.now() >= self._ends_at:
                 raise Stopped("The GPU ran out of time before it handed anything in.")
             await clock.sleep(_LOOKED_AT_EVERY.total_seconds())
-
-    def _handed_in_whether_it_worked(self) -> bool | None:
-        shelf = self._renting.shelf
-        handed_in = {name.removeprefix(self._handed_in) for name in shelf.names(self._handed_in)}
-        if _LOG in handed_in:
-            log = shelf.get(self._handed_in + _LOG).decode(errors="replace")
-            print(log[self._log_said :], end="", flush=True)
-            self._log_said = len(log)
-        if _BROKEN_GPU in handed_in:
-            return False
-        if _RESULTS in handed_in:
-            self._bring_back(shelf.get(self._handed_in + _RESULTS))
-            return True
-        return None
-
-    def _bring_back(self, results: bytes) -> None:
-        wanted = self._errand.brings
-        with tarfile.open(fileobj=io.BytesIO(results)) as archive:
-            brought = {PurePath(each.name).name: each for each in archive.getmembers()}
-            for name in wanted.keys() & brought.keys():
-                content = archive.extractfile(brought[name])
-                assert content is not None, f"{name} is a file"
-                wanted[name].parent.mkdir(parents=True, exist_ok=True)
-                wanted[name].write_bytes(content.read())
-        if missing := wanted.keys() - brought.keys():
-            raise Stopped(f"The GPU failed before it made {', '.join(sorted(missing))}; its log above says why.")
 
 
 def _cost(gpu: RentedGpu, until: datetime) -> str:

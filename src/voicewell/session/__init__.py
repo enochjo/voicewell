@@ -1,22 +1,31 @@
 import asyncio
 import logging
+from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass
 from datetime import datetime, timedelta
+from functools import partial
 
 from starlette.applications import Starlette
 
-from voicewell.session.captions import Captions
+from voicewell.session.asks import in_time
 from voicewell.session.connections import phone_connections
-from voicewell.session.group_voices import GroupVoices
-from voicewell.session.hearing import Hearing
-from voicewell.session.listener import Listener
+from voicewell.session.conversation import Conversation
+from voicewell.session.hearing import Hearing, LiveTurn, SettledTurn, TurnGone
+from voicewell.session.ids import TurnId
+from voicewell.session.listener import Heard, HeardAs, Listener
 from voicewell.session.phones import Phones
-from voicewell.session.turns import TURNS_BEFORE, Settled, Turns
-from voicewell.session.voices import Voices, WhoIsWho
-from voicewell.session.writer import Writer
+from voicewell.session.turns import TURNS_BEFORE, Settled
+from voicewell.session.writer import ToRead, ToTranslate, Writer
 from voicewell.shared.clock import Clock
-from voicewell.shared.desk_link import FrontDesk, Orders, SessionOrder, keep_calling_in
-from voicewell.shared.tasks import Work, first_done, started
+from voicewell.shared.desk_link import (
+    EnrolledVoice,
+    FrontDesk,
+    SessionOrder,
+    VoiceForgotten,
+    VoiceId,
+    keep_calling_in,
+)
+from voicewell.shared.tasks import Work, first_done, started, tried
 
 __all__ = ["TURNS_BEFORE", "Outside", "Session"]
 
@@ -37,77 +46,68 @@ class Session:
     def __init__(self, outside: Outside, order: SessionOrder) -> None:
         self._outside = outside
         self._order = order
+        self._begun: asyncio.Future[Conversation] = asyncio.get_running_loop().create_future()
         self._ended: asyncio.Future[datetime] = asyncio.get_running_loop().create_future()
-        self._voices = Voices(tell=self._told_who_is_who)
-        self._group_voices = GroupVoices(outside.front_desk, outside.clock, self._voices.changed_elsewhere)
-        self._work = Work()
-        self._turns = Turns(
-            outside.writer, outside.clock, voices=self._voices, work=self._work, tell=self._turn_changed
+        self._asked = _Asked(outside, leave=self._leave)
+        self._hearing = Hearing(
+            outside.listener,
+            outside.clock,
+            take=self._heard,
+            is_shown=self._is_shown,
         )
-        self._captions = Captions(outside.writer, outside.clock, turns=self._turns, work=self._work)
-        self._hearing = Hearing(outside.listener, outside.clock, take=self._turns.heard)
-        self._phones = Phones(order, self._captions, self._voices, clock=outside.clock, session=self)
-        self.web = Starlette(routes=phone_connections(self._phones, self._hearing.record))
+        self.web = Starlette(routes=phone_connections(self._phones, self._hearing))
 
     async def run(self) -> None:
-        enrolled = await self._group_voices.read()
-        self._voices.enroll(enrolled or ())
-        self._phones.open(voices_read=enrolled is not None)
-        clock, writer = self._outside.clock, self._outside.writer
+        front_desk, clock, writer = self._outside.front_desk, self._outside.clock, self._outside.writer
+        conversation = Conversation(self._order, await front_desk.voices(), self._asked)
+        self._begun.set_result(conversation)
         calling_in = started(
-            keep_calling_in(self._outside.front_desk, clock, lambda: writer.used, ended=self._ended, told=self._ordered)
+            keep_calling_in(front_desk, clock, lambda: writer.used, ended=self._ended, told=conversation.ordered)
         )
         try:
             await first_done(
                 self._ended,
                 calling_in,
                 clock.sleep((self._order.end_by - clock.now()).total_seconds()),
-                self._phones.left_empty(),
                 self._hearing.over(),
             )
-            self.end()
-            await self._leave(calling_in)
+            conversation.end()
+            await self._see_out(conversation, calling_in)
         finally:
             calling_in.cancel()
-
-    @property
-    def is_over(self) -> bool:
-        return self._ended.done()
+            self._asked.stop()
 
     async def caught_up(self) -> bool:
         heard = await self._hearing.heard_everything()
-        await self._work.done()
-        await self._phones.told_all()
+        await self._asked.captioning.done()
+        await _told_all(self._begun.result().phones)
         return heard
 
-    def was_said(self, turn: int) -> Settled:
-        said = self._turns.now(turn)
+    def was_said(self, turn: TurnId) -> Settled:
+        said = self._begun.result().turns.now(turn)
         assert isinstance(said, Settled), f"turn {turn} hasn't settled"
         return said
 
-    def _turn_changed(self, turn: int) -> None:
-        self._captions.changed(turn)
+    def _heard(self, what: LiveTurn | SettledTurn | TurnGone) -> None:
+        self._begun.result().turns.heard(what)
 
-    def _told_who_is_who(self, who: WhoIsWho) -> None:
-        self._phones.follow(who)
-        self._group_voices.follow(who.remembered)
+    def _is_shown(self, turn: TurnId) -> bool:
+        return self._begun.result().turns.now(turn) is not None
 
-    def _ordered(self, orders: Orders) -> None:
-        self._phones.credits_are(low=orders.credits_low)
-        if orders.end:
-            self.end()
+    async def _phones(self) -> Phones:
+        return (await asyncio.shield(self._begun)).phones
 
-    def end(self) -> None:
-        if not self.is_over:
-            self._ended.set_result(self._outside.clock.now())
-            self._hearing.stop()
-            self._work.stop()
-            self._captions.end()
-            self._phones.say_ended()
+    def _leave(self) -> None:
+        self._ended.set_result(self._outside.clock.now())
+        self._hearing.stop()
+        self._asked.captioning.stop()
 
-    async def _leave(self, calling_in: asyncio.Task[None]) -> None:
+    async def _see_out(self, conversation: Conversation, calling_in: asyncio.Task[None]) -> None:
         leaving = asyncio.gather(
-            calling_in, self._group_voices.saved(), self._phones.told_all(), return_exceptions=True
+            calling_in,
+            self._asked.until(lambda: conversation.all_saved),
+            _told_all(conversation.phones),
+            return_exceptions=True,
         )
         await first_done(leaving, self._outside.clock.sleep(_GIVES_UP_AFTER.total_seconds()))
         if not leaving.done():
@@ -119,3 +119,61 @@ class Session:
         for each in leaving.result():
             if isinstance(each, BaseException):
                 raise each
+
+
+async def _told_all(phones: Phones) -> None:
+    for phone in phones.here:
+        await phone.told_all()
+
+
+class _Asked:
+    def __init__(self, outside: Outside, *, leave: Callable[[], None]) -> None:
+        self._outside = outside
+        self.captioning = Work()
+        self._lasting = Work()
+        self._came = asyncio.Event()
+        self.leave = leave
+
+    def readings(
+        self, request: ToRead, then: Callable[[tuple[str, ...] | None], None], *, if_late: Callable[[], None]
+    ) -> None:
+        answered = in_time(then, if_late=if_late, after=partial(self._after, self.captioning))
+        self.captioning.start(self._answered(lambda: self._outside.writer.readings(request), answered))
+
+    def judged(
+        self, heard: Heard, readings: Sequence[str], *, language: str, then: Callable[[Sequence[HeardAs] | None], None]
+    ) -> None:
+        self.captioning.start(self._answered(lambda: heard.judged(readings, language=language), then))
+
+    def translated(
+        self, request: ToTranslate, then: Callable[[str | None], None], *, if_late: Callable[[], None]
+    ) -> None:
+        answered = in_time(then, if_late=if_late, after=partial(self._after, self.captioning))
+        self.captioning.start(self._answered(lambda: self._outside.writer.translated(request), answered))
+
+    def keep_voice(self, voice: EnrolledVoice, then: Callable[[EnrolledVoice | VoiceForgotten | None], None]) -> None:
+        self._lasting.start(self._answered(lambda: self._outside.front_desk.keep_voice(voice), then))
+
+    def forget_voice(self, voice_id: VoiceId, then: Callable[[EnrolledVoice | VoiceForgotten | None], None]) -> None:
+        self._lasting.start(self._answered(lambda: self._outside.front_desk.forget_voice(voice_id), then))
+
+    def after(self, seconds: float, then: Callable[[], None]) -> Callable[[], object]:
+        return self._after(self._lasting, seconds, then)
+
+    def _after(self, work: Work, seconds: float, then: Callable[[], None]) -> Callable[[], object]:
+        return work.start(self._answered(lambda: self._outside.clock.sleep(seconds), lambda _slept: then()))
+
+    async def until(self, done: Callable[[], bool]) -> None:
+        while not done():
+            self._came.clear()
+            await self._came.wait()
+
+    def stop(self) -> None:
+        self.captioning.stop()
+        self._lasting.stop()
+
+    async def _answered[Answer](
+        self, ask: Callable[[], Awaitable[Answer]], then: Callable[[Answer | None], None]
+    ) -> None:
+        then(await tried(ask(), if_it_fails="What a session asked for failed, and it goes on without the answer"))
+        self._came.set()

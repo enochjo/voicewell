@@ -8,7 +8,7 @@ from dataclasses import dataclass
 from pathlib import PurePath
 
 from lint.files import TOP, is_shell, listed
-from lint.rules import is_test
+from lint.rules import is_test, stands_in
 from lint.typed import TypedFile, module_of, typed
 
 _CONSTANT = re.compile(r"_?[A-Z][A-Z\d_]*")
@@ -76,12 +76,6 @@ def _is_only_a_test(path: PurePath) -> bool:
     return is_test(path) and path.name != "fake.py"
 
 
-def _stands_in(path: PurePath) -> bool:
-    return (
-        not _is_ours(path) or is_test(path) or not {"faked_voicewell", "played_phone", "trials"}.isdisjoint(path.parts)
-    )
-
-
 def _functions(file: TypedFile) -> Iterator[tuple[str, _Declared]]:
     module = module_of(file.path)
     for node in file.tree.body:
@@ -114,7 +108,7 @@ def _unread(files: Sequence[TypedFile], used_by_name: AbstractSet[str]) -> Itera
 def _is_all_ours(file: TypedFile, made: ast.ClassDef) -> bool:
     info = file.made[made.name]
     is_ours = all(base.fullname.startswith(_OURS) for base in info.mro)
-    return is_ours and info.typeddict_type is None and not _stands_in(file.path)
+    return is_ours and info.typeddict_type is None and not stands_in(file.path)
 
 
 def _read_by(file: TypedFile, node: ast.AST) -> Iterator[tuple[str, str]]:
@@ -242,7 +236,7 @@ def _inputs(function: _Function) -> list[str]:
 
 def _always_the_same(declared: Mapping[str, _Declared], calls: Mapping[str, Sequence[_Call]]) -> Iterator[str]:
     for name, each in declared.items():
-        if _stands_in(each.path):
+        if stands_in(each.path):
             continue
         inputs = _inputs(each.function)
         for place, wanted in enumerate(inputs):

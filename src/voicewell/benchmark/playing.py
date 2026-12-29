@@ -12,6 +12,7 @@ import numpy.typing as npt
 from voicewell.benchmark import RATE, Caption, MicOff, Played, RoomPhone, ShownIn, Stopped, StoredRoom
 from voicewell.played_phone import Phone, arrives, over_the_web
 from voicewell.session import Outside, Session
+from voicewell.session.ids import TurnId
 from voicewell.session.listener import Listener
 from voicewell.session.messages import EndSession
 from voicewell.session.writer import Writer
@@ -60,15 +61,15 @@ async def play(room: StoredRoom, listener: Listener, writer: Writer, *, clock: C
 
 @dataclass(frozen=True)
 class _Shown:
-    turn: int
+    turn: TurnId
     voice: int
     caption: str
     at: datetime
 
 
 async def _read_to_the_end(phone: Phone, clock: Clock) -> Sequence[_Shown]:
-    written_at: dict[int, datetime] = {}
-    captions: Mapping[int, str] = {}
+    written_at: dict[TurnId, datetime] = {}
+    captions: Mapping[TurnId, str] = {}
     screen = phone.screen
     while not screen.ended:
         await phone.is_told()

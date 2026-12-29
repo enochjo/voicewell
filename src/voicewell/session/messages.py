@@ -2,6 +2,7 @@ from array import array
 from dataclasses import dataclass
 from typing import Literal
 
+from voicewell.session.ids import TurnId, VoiceNumber
 from voicewell.shared.languages import READABLE
 from voicewell.shared.wire import read_exactly
 
@@ -23,7 +24,7 @@ class LanguageChosen:
 
 @dataclass(frozen=True)
 class NameVoice:
-    bubble: int
+    bubble: TurnId
     name: str
     remember: bool
 
@@ -56,7 +57,7 @@ type Progress = Literal["on_its_way", "written", "not_captioned"]
 
 @dataclass(frozen=True)
 class Bubble:
-    id: int
+    id: TurnId
     caption: str
     heard: str | None
     progress: Progress
@@ -64,18 +65,18 @@ class Bubble:
 
 @dataclass(frozen=True)
 class BubbleGone:
-    id: int
+    id: TurnId
 
 
 @dataclass(frozen=True)
 class SaidBy:
-    voice: int | None
-    bubbles: tuple[int, ...]
+    voice: VoiceNumber | None
+    bubbles: tuple[TurnId, ...]
 
 
 @dataclass(frozen=True)
 class VoiceNamed:
-    voice: int
+    voice: VoiceNumber
     name: str
 
 

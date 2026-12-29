@@ -31,7 +31,6 @@ class Database:
         self._path = folder / _FILE_NAME
         self._shelf = shelf
         self._clock = clock
-        self._copied: tuple[int, int] | None = None
         if not self._path.exists():
             self._put_back()
         self._connection = sqlite3.connect(self._path)
@@ -77,19 +76,21 @@ class Database:
             await stopped([copying])
 
     async def _copying(self) -> None:
+        copied: int | None = None
         while True:
-            await tried(
-                self._copy_what_changed(),
+            now = await tried(
+                self._copy_if_changed(since=copied),
                 if_it_fails="Couldn't copy the Front desk's database to the Home shelf; it is tried again",
             )
+            copied = now or copied
             await self._clock.sleep(_COPIED_EVERY.total_seconds())
 
-    async def _copy_what_changed(self) -> None:
+    async def _copy_if_changed(self, *, since: int | None) -> int:
         ((changes_by_others,),) = self.read("PRAGMA data_version")
-        now = (changes_by_others, self._connection.total_changes)
-        if now != self._copied:
+        now = int(changes_by_others) + self._connection.total_changes
+        if now != since:
             await asyncio.to_thread(self._copy)
-            self._copied = now
+        return now
 
     def _copy(self) -> None:
         with closing(sqlite3.connect(self._path)) as reading:

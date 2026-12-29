@@ -1,3 +1,4 @@
+from voicewell.session.ids import TurnId, VoiceNumber
 from voicewell.session.messages import (
     Bubble,
     BubbleGone,
@@ -18,10 +19,10 @@ from voicewell.shared.wire import read_exactly
 class Screen:
     def __init__(self) -> None:
         self.audio_key = ""
-        self.said_by: dict[int, int | None] = {}
-        self.names: dict[int, str] = {}
+        self.said_by: dict[TurnId, VoiceNumber | None] = {}
+        self.names: dict[VoiceNumber, str] = {}
         self.ended = False
-        self._bubbles: dict[int, Bubble] = {}
+        self._bubbles: dict[TurnId, Bubble] = {}
 
     @property
     def bubbles(self) -> tuple[Bubble, ...]:

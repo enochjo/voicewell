@@ -20,6 +20,7 @@ from lint.python_shapes import misshapes
 from lint.rules import comments_below_the_top, is_test, refusals
 from lint.same_answers import alike
 from lint.shallow import shallows
+from lint.waiting import decides_and_waits
 
 _ID = re.compile(r"^id: (.+)$", re.MULTILINE)
 _PORT = "class Bank(Protocol):\n    def pay(self) -> None: ..."
@@ -379,6 +380,82 @@ def test_a_missing_answer_met_alike_is_refused_however_it_is_spelled(meets: str)
     asks = "def noted(key: str) -> str | None:\n    return key or None\n"
     asks += "".join(f"def {name}(key: str) -> str:\n    note = noted(key)\n    {meets}\n" for name in ("one", "other"))
     assert _rules(shallows(_placed({"src/voicewell/bank/a.py": asks}), shell="")) == ["met-twice"]
+
+
+_WAITS = "import asyncio\nclass Desk:\n    def __init__(self) -> None:\n        {begun}\n"
+
+
+@pytest.mark.parametrize(
+    ("rules", "begun", "method"),
+    [
+        (["waiting"], "self._open = True", "async def shut(self) -> None:\n        self._open = False"),
+        (
+            ["waiting"],
+            "self._seen: set[int] = set()",
+            "async def sees(self, one: int) -> None:\n        self._seen.add(one)",
+        ),
+        (
+            ["waiting"],
+            "self._at = {}",
+            "async def puts(self, one: int) -> None:\n        self._at[one] = await asyncio.sleep(0)",
+        ),
+        (["waiting"], "self._seen = dict.fromkeys((1, 2))", "async def sees(self) -> None:\n        self._seen.pop(1)"),
+        (["waiting"], "self._now = Now()", "async def shut(self) -> None:\n        self._now.open = False"),
+        (
+            ["waiting"],
+            "self._woken: dict[int, asyncio.Event] = {}",
+            "async def ends(self, one: int) -> None:\n        del self._woken[one]",
+        ),
+        (
+            ["waiting"],
+            "self._seen = set[int]()",
+            "async def sees(self, one: int) -> None:\n        seen = self._seen\n        seen.add(one)",
+        ),
+        (
+            ["waiting"],
+            "self._seen = given or []",
+            "async def sees(self, one: int) -> None:\n        self._seen.append(one)",
+        ),
+        (
+            ["waiting"],
+            "self._seen = set[int]()",
+            "async def sees(self, one: int) -> None:\n        seen: set[int] = self._seen\n        seen |= {one}",
+        ),
+        (
+            ["waiting"],
+            "self._seen = set[int]()",
+            "async def sees(self, one: int) -> None:\n        (seen := self._seen).add(one)",
+        ),
+        (["waiting"], "self._due = [2, 1]", "async def sorts(self) -> None:\n        self._due.sort()"),
+        (["waiting"], "self._due = [2, 1]", "async def puts(self) -> None:\n        heapq.heappush(self._due, 0)"),
+        (["waiting"], "self._now = 1", "async def turns(self) -> None:\n        [(self._now, _), *_] = await both()"),
+        (
+            ["waiting"],
+            "self._at = asyncio.get_running_loop().time()",
+            "async def waits(self) -> None:\n        self._at = 0",
+        ),
+        (["waiting"], "self._now = 1", "async def turns(self) -> None:\n        async for self._now in each(): ..."),
+        (["waiting"], "self._now = 1", "async def turns(self) -> None:\n        async with one() as self._now: ..."),
+        ([], "self._open = True", "def shut(self) -> None:\n        self._open = False"),
+        (
+            [],
+            "self._seen = set[int]()",
+            "async def sees(self, one: int) -> None:\n        seen = self._seen\n        seen = {*seen}\n        seen.add(one)",
+        ),
+        (
+            [],
+            "self._work: None | asyncio.Task[None] = None",
+            "async def ends(self) -> None:\n        self._work = None",
+        ),
+        ([], "self._open = True", "async def looks(self) -> None:\n        now = self._open\n        now = False"),
+        ([], "self._open = True", "async def waits(self) -> bool:\n        return self._open"),
+        ([], "self._bank = Bank()", "async def sees(self, one: int) -> None:\n        self._bank.add(one)"),
+        ([], "self._work = set[asyncio.Task[None]]()", "async def ends(self) -> None:\n        self._work.clear()"),
+    ],
+)
+def test_a_class_that_waits_keeps_no_changing_fact(rules: Sequence[str], begun: str, method: str) -> None:
+    desk = f"{_WAITS.format(begun=begun)}    {method}\n"
+    assert _rules(decides_and_waits(_placed({"src/voicewell/desk/a.py": desk}))) == rules
 
 
 def _raises(text: str) -> str:

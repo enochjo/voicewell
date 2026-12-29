@@ -1,12 +1,8 @@
-import asyncio
-import logging
 from collections.abc import Callable, Mapping, Sequence
+from functools import partial
 
-from voicewell.shared.clock import Clock
-from voicewell.shared.desk_link import EnrolledVoice, FrontDesk, VoiceForgotten, VoiceId
-from voicewell.shared.tasks import started
-
-log = logging.getLogger(__name__)
+from voicewell.session.asks import Asks
+from voicewell.shared.desk_link import EnrolledVoice, VoiceForgotten, VoiceId
 
 _SAVE_AGAIN_SECONDS = 5
 
@@ -14,53 +10,52 @@ _SAVE_AGAIN_SECONDS = 5
 class GroupVoices:
     def __init__(
         self,
-        front_desk: FrontDesk,
-        clock: Clock,
+        read: Sequence[EnrolledVoice],
+        asks: Asks,
         changed_elsewhere: Callable[[VoiceId, EnrolledVoice | None], None],
     ) -> None:
-        self._front_desk = front_desk
-        self._clock = clock
+        self._remembered = {voice.id: voice for voice in read}
+        self._asks = asks
         self._changed_elsewhere = changed_elsewhere
-        self._read = False
-        self._remembered: dict[VoiceId, EnrolledVoice] = {}
         self._unsaved: set[VoiceId] = set()
-        self._saving: asyncio.Task[None] | None = None
+        self._saving = False
 
-    async def read(self) -> Sequence[EnrolledVoice] | None:
-        voices = await self._front_desk.voices()
-        if voices is None:
-            log.error("The Group's Enrolled voices couldn't be read, so none is recognised or remembered")
-        else:
-            self._read = True
-            self._remembered = {voice.id: voice for voice in voices}
-        return voices
+    @property
+    def all_saved(self) -> bool:
+        return not self._saving and not self._unsaved
 
     def follow(self, remembered: Mapping[VoiceId, EnrolledVoice]) -> None:
-        if not self._read:
-            return
         self._unsaved |= {voice_id for voice_id, _ in remembered.items() ^ self._remembered.items()}
         self._remembered = dict(remembered)
-        if self._unsaved and (self._saving is None or self._saving.done()):
-            self._saving = started(self._save())
+        if not self._saving:
+            self._save_next()
 
-    async def saved(self) -> None:
-        if self._saving is not None:
-            await self._saving
+    def _save_next(self) -> None:
+        self._saving = bool(self._unsaved)
+        if not self._saving:
+            return
+        voice_id = self._unsaved.pop()
+        voice = self._remembered.get(voice_id)
+        if voice is None:
+            self._asks.forget_voice(voice_id, partial(self._answered, voice_id, asked=VoiceForgotten()))
+        else:
+            self._asks.keep_voice(voice, partial(self._answered, voice_id, asked=voice))
 
-    async def _save(self) -> None:
-        while self._unsaved:
-            voice_id = self._unsaved.pop()
-            voice = self._remembered.get(voice_id)
-            asked = VoiceForgotten() if voice is None else voice
-            answer = await (
-                self._front_desk.forget_voice(voice_id) if voice is None else self._front_desk.keep_voice(voice)
-            )
-            if answer is None:
-                self._unsaved.add(voice_id)
-                await self._clock.sleep(_SAVE_AGAIN_SECONDS)
-            elif answer != asked:
-                self._unsaved.discard(voice_id)
-                self._took_over(voice_id, None if isinstance(answer, VoiceForgotten) else answer)
+    def _answered(
+        self,
+        voice_id: VoiceId,
+        answer: EnrolledVoice | VoiceForgotten | None,
+        *,
+        asked: EnrolledVoice | VoiceForgotten,
+    ) -> None:
+        if answer is None:
+            self._unsaved.add(voice_id)
+            self._asks.after(_SAVE_AGAIN_SECONDS, self._save_next)
+            return
+        if answer != asked:
+            self._unsaved.discard(voice_id)
+            self._took_over(voice_id, None if isinstance(answer, VoiceForgotten) else answer)
+        self._save_next()
 
     def _took_over(self, voice_id: VoiceId, voice: EnrolledVoice | None) -> None:
         self._remembered.pop(voice_id, None)

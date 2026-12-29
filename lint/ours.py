@@ -16,6 +16,7 @@ from lint.import_graph import misplaced
 from lint.one_place import kept_twice
 from lint.python_shapes import misshapes
 from lint.rules import comments_below_the_top, is_test, refusals
+from lint.waiting import decides_and_waits
 
 
 def _breaches() -> Iterator[str]:
@@ -39,6 +40,7 @@ def _breaches() -> Iterator[str]:
     yield from misshapes(python, others=_read([*shell, *others]), tests=[path for path in python if is_test(path)])
     yield from kept_twice({path: body for path, body in python.items() if not is_test(path)})
     yield from waits(python)
+    yield from decides_and_waits(python)
     yield from misdirections(_read(guides), every)
     yield from misplaced(python)
 

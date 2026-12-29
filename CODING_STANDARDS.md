@@ -36,8 +36,8 @@
 **10. Hand outside systems in.** A `main` or the Benchmark gives each module its ports, so that a fake can take a real system's place. A port has one adapter and at most one fake, beside it in the module that owns it. Fake only what lies outside the program under test.
 *Breach:* a module that builds its own adapter, or falls back to the real one; code that asks which adapter it was given.
 
-**11. Decide in a functional core, and act in a thin shell.** On the Phone page, pure code turns messages and taps into what to show and do, and the views only draw it and report taps. Rules in pure code can be read and tested without a browser.
-*Breach:* a view that decides what to ask for, or when.
+**11. Decide in a functional core, and act in a thin shell.** On the Phone page, pure code turns messages and taps into what to show and do, and the views only draw it and report taps. In every other program, what decides is told what happened and hands back what to ask, and the shell does the waiting (ADR 217). Such code can be read alone and tried in every order of events. Let a handler change what is known, and work out what follows from that in one place.
+*Breach:* a view that decides what to ask for, or when; a handler that lists by itself who must be told or asked.
 
 **12. Write no comments.** A decision goes in an ADR of at most 250 words. Code that needs an excuse gets fixed.
 *Breach:* a comment; a description of a function, class or file.
