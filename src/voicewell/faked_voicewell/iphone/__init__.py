@@ -20,7 +20,7 @@ _MODEL = "iPhone 15 Pro"
 _LOG = "log"
 _START = Path(__file__).with_name("start.sh")
 _STARTS_WITHIN_SECONDS = 300
-_ANSWERS_WITHIN_SECONDS = 60
+_ANSWERS_WITHIN_SECONDS = 300
 _STILL_WITHIN_SECONDS = 1.5
 
 
