@@ -3983,7 +3983,7 @@ in = "session"
 ends = ".css"
 says = "looks.dead"
 body = '''
-.message em {
+.message blockquote {
   margin: 0;
 }
 '''

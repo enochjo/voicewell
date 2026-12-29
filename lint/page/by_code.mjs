@@ -55,7 +55,7 @@ const ATTRIBUTES = new RegExp(
   ].join("|")})$`,
 );
 const AN_ICONS = new Set(["aria-hidden", "children", "className", "key", "weight"]);
-const MADE = new Set(["script", "span", "wbr"]);
+export const MADE = new Set(["script", "span", "wbr"]);
 const SETS_BY_NAME = new Set([
   ...["removeAttribute", "removeProperty", "setAttribute", "setAttributeNS", "setProperty", "toggleAttribute"],
 ]);

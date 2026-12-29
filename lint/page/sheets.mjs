@@ -1,6 +1,7 @@
 import { readdirSync, readFileSync } from "node:fs";
 import postcss from "postcss";
 import parser from "postcss-selector-parser";
+import { MADE } from "./by_code.mjs";
 import { SRC } from "./reading.mjs";
 import { UNKNOWN } from "./worn.mjs";
 
@@ -68,7 +69,8 @@ export class Worn {
     }
     const found = this.#drawn.elements.filter(
       (one) =>
-        names.every((name) => isWritten(one.words, name)) && (tag === undefined || one.tag === tag || one.of === null),
+        names.every((name) => isWritten(one.words, name)) &&
+        (tag === undefined || one.tag === tag || (one.of === null && MADE.has(tag))),
     );
     const isInHtml = names.every((name) => this.#inHtml.has(name));
     return {
