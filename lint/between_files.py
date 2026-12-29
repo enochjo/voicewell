@@ -42,7 +42,7 @@ _MAY_USE: Mapping[str, set[str]] = {
 }
 _LONG = 40
 _ADDRESS = re.compile(r"(https://[^\s\"'`<>\\{}$()|,;]+)(?=[\s\"'`)|,;]|$)", re.MULTILINE)
-_SITE = re.compile(r"[\"']([a-z\d][a-z\d-]*\.(?:ai|app|com|dev|io|net|org|stream))[\"']")
+_NAMES_A_SITE = re.compile(r"[\"']([a-z\d][a-z\d-]*\.(?:ai|app|com|dev|io|net|org|stream))[\"']")
 _STANDS_IN = re.compile(r"(?:^|/)(?:faked|played)[_./]")
 _DOCUMENTS = frozenset({".md", ".html"})
 _DECLARED = re.compile(r"^[ \t]*(?:export\s+)?(?:type|interface)\s+(\w+)\s*(?=[<={]|extends\b)", re.MULTILINE)
@@ -191,7 +191,7 @@ def addresses_kept_twice(files: Mapping[PurePath, str]) -> Iterator[str]:
         kept_in, at = first.setdefault(address, (path, line))
         if kept_in != path:
             yield f"{path}:{line}: names: {kept_in}:{at} keeps {address} too. Keep it in one, and read it from there"
-    for site, path, line in _found(_SITE, source):
+    for site, path, line in _found(_NAMES_A_SITE, source):
         for other, body in source.items():
             if other != path and site in body:
                 at = body.count("\n", 0, body.index(site)) + 1
