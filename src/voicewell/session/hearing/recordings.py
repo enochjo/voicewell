@@ -44,7 +44,7 @@ class Recordings:
     def __init__(self, streaming: Streaming) -> None:
         self._streaming = streaming
         self._going: dict[RecordingId, Recording] = {}
-        self._ear: Recording | None = None
+        self._chosen: RecordingId | None = None
         self._counted: dict[TurnKey, Speech] = {}
         self._gave_way: dict[TurnKey, _GaveWay] = {}
         self._numbers: dict[TurnKey, TurnId] = {}
@@ -97,8 +97,6 @@ class Recordings:
             for said in recording.rest():
                 yield from self._ended(said)
             del self._going[recording.id]
-            if recording is self._ear:
-                self._ear = None
         still_open = {said.turn for recording in self._keeping_up(now) for said in recording.open}
         for each in list(self._gave_way.values()):
             if still_open.isdisjoint(each.to):
@@ -108,20 +106,26 @@ class Recordings:
     def _keeping_up(self, now: float) -> Sequence[Recording]:
         return [recording for recording in self._going.values() if recording.keeps_up(now)]
 
+    @property
+    def _ear(self) -> Recording | None:
+        return None if self._chosen is None else self._going.get(self._chosen)
+
     def _choose_the_ear(self, now: float) -> Iterator[TurnGone]:
         before, may_be = self._ear, self._keeping_up(now)
-        self._ear = before if before in may_be else None
+        ear = before if before in may_be else None
         clearest = max(may_be, key=lambda each: each.clearness.decibels, default=None)
         if clearest is not None and (
-            self._ear is None or clearest.clearness.decibels > self._ear.clearness.decibels + _CLEARER_BY_DECIBELS
+            ear is None or clearest.clearness.decibels > ear.clearness.decibels + _CLEARER_BY_DECIBELS
         ):
-            self._ear = clearest
-        if before is not None and before is not self._ear:
+            ear = clearest
+        self._chosen = None if ear is None else ear.id
+        if before is not None and before is not ear:
             yield from (TurnGone(self._number(said)) for said in before.open if said.turn not in self._counted)
 
     @property
     def _open_on_the_ear(self) -> Sequence[Speech]:
-        return () if self._ear is None else self._ear.open
+        ear = self._ear
+        return () if ear is None else ear.open
 
     def _number(self, said: Speech) -> TurnId:
         return self._numbers.setdefault(said.turn, TurnId(len(self._numbers) + 1))
@@ -161,7 +165,8 @@ class Recordings:
 
     def _forget_what_every_recording_is_past(self) -> None:
         since = min((recording.past for recording in self._going.values()), default=math.inf)
-        self._counted = {turn: said for turn, said in self._counted.items() if said.to >= since - PHONES_APART_SECONDS}
+        for turn in [turn for turn, said in self._counted.items() if said.to < since - PHONES_APART_SECONDS]:
+            del self._counted[turn]
         for recording in self._going.values():
             recording.forget_before(since)
 

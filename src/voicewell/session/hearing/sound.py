@@ -33,7 +33,7 @@ class Sound:
         self._append(torch.zeros(samples))
 
     def _append(self, samples: torch.Tensor) -> None:
-        self._kept = torch.cat([self._kept, samples])
+        self._keep(torch.cat([self._kept, samples]), since=self._kept_from)
 
     def time(self, place: int) -> float:
         return self._starts_at + place / RATE
@@ -51,8 +51,10 @@ class Sound:
         self._loudness.forget_before(self._place(loudness_before))
         place = self._place(time)
         if place > self._kept_from:
-            self._kept = self._kept[place - self._kept_from :].clone()
-            self._kept_from = place
+            self._keep(self._kept[place - self._kept_from :].clone(), since=place)
+
+    def _keep(self, sound: torch.Tensor, *, since: int) -> None:
+        self._kept, self._kept_from = sound, since
 
     def _place(self, time: float) -> int:
         return round((time - self._starts_at) * RATE)

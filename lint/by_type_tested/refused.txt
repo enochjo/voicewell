@@ -415,3 +415,53 @@ def go(cents: int | None) -> int:
     if not cents:
         return 5
     return cents
+
+=== kept: a second method that stores a state
+class Told:
+    def __init__(self) -> None:
+        self._now: dict[str, int] = {}
+    def says(self, who: str) -> None:
+        self._now[who] = 1
+    def every(self) -> int:
+        for who in list(self._now):
+            self._now[who] = 2
+        return len(self._now)
+
+=== kept: a second method that stores deep inside
+class Told:
+    def __init__(self) -> None:
+        self._in: dict[str, dict[str, int]] = {}
+    def says(self, where: str, who: str) -> None:
+        self._in[where][who] = 1
+    def ends(self) -> None:
+        for said in list(self._in.values()):
+            said.update(all=2)
+
+=== kept: what a class was given, replaced
+from voicewell.shop import Rings
+class Till:
+    def __init__(self, bell: Rings) -> None:
+        self._bell = bell
+    def moves_to(self, bell: Rings) -> None:
+        self._bell = bell
+
+=== kept: a set that two hold
+class Till:
+    def __init__(self, held: set[str]) -> None:
+        self._held = held
+    @property
+    def some(self) -> bool:
+        return bool(self._held)
+
+=== kept: what another holds, changed for them
+def fills(rows: list[int]) -> None:
+    rows.append(1)
+
+=== kept: a way to change, handed on
+from collections.abc import Callable
+class Till:
+    def __init__(self) -> None:
+        self._rows: list[int] = []
+    @property
+    def taking(self) -> Callable[[], int]:
+        return self._rows.pop

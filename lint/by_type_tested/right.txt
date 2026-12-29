@@ -184,11 +184,14 @@ class Turns:
         self._seconds = 0.0
 
     def heard(self, seconds: float) -> None:
-        self._seconds = math.floor(seconds)
+        self._lasts(math.floor(seconds))
         self._asks.after(self._seconds, self._forget)
 
     def _forget(self) -> None:
-        self._seconds = 0.0
+        self._lasts(0.0)
+
+    def _lasts(self, seconds: float) -> None:
+        self._seconds = seconds
 
 === src/voicewell/shop/fake.py
 class FakeBell:

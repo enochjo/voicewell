@@ -8,6 +8,7 @@ from lint.catch_all import catch_alls, kinds_told_apart_by_ifs
 from lint.deciders import deciders_that_reach_out
 from lint.files import TOP, is_shell, listed
 from lint.hidden_states import hidden_states
+from lint.kept import facts_with_two_keepers
 from lint.moves_outside import broken_machines
 from lint.owned import state_changed_from_outside
 from lint.shallow import shallows
@@ -24,6 +25,7 @@ def breaches_by_type(files: Sequence[TypedFile]) -> Iterator[Breach]:
     yield from hidden_states(classes)
     yield from kinds_told_apart_by_ifs(classes)
     yield from state_changed_from_outside(files)
+    yield from facts_with_two_keepers(files)
     yield from back_doors(files)
     yield from sql_breaches(files)
     yield from flags_handed_over(files)

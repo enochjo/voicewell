@@ -2,7 +2,7 @@ import asyncio
 import json
 import logging
 import os
-from collections.abc import Callable, Generator, Mapping, MutableSequence
+from collections.abc import AsyncGenerator, Callable, Generator, Mapping
 from contextlib import contextmanager
 from datetime import datetime
 from decimal import Decimal, InvalidOperation
@@ -102,7 +102,7 @@ class RunPodAdapter:
             ]
 
     async def log(self, gpu: str) -> str | None:
-        lines: list[str] = []
+        logged = ""
         ask = {"tail": _RUNPOD_LOG_LINES}
         with _failing_as_the_port_says():
             try:
@@ -114,10 +114,11 @@ class RunPodAdapter:
                     if response.status_code == httpx2.codes.NOT_FOUND:
                         return None
                     await _accepted(response)
-                    await _read_until_quiet(response, lines, gpu=gpu)
+                    async for line in _lines_until_quiet(response, gpu):
+                        logged += line
             except TimeoutError:
                 log.info("The RunPod log of %s is read no further than %s seconds of it", gpu, _RUNPOD_LOG_SECONDS)
-        return "".join(lines) or None
+        return logged or None
 
     async def end(self, gpu: str) -> None:
         with _failing_as_the_port_says():
@@ -135,11 +136,12 @@ def _failing_as_the_port_says() -> Generator[None, None, None]:
         raise RunPodFailed(f"{type(failed).__name__}: {failed}") from failed
 
 
-async def _read_until_quiet(response: httpx2.Response, lines: MutableSequence[str], *, gpu: str) -> None:
+async def _lines_until_quiet(response: httpx2.Response, gpu: str) -> AsyncGenerator[str, None]:
     texts = response.aiter_lines()
+    quiet_after: float | None = None
     while True:
         try:
-            async with asyncio.timeout(_RUNPOD_LOG_QUIET_SECONDS if lines else None):
+            async with asyncio.timeout(quiet_after):
                 text = await anext(texts)
         except (TimeoutError, StopAsyncIteration):
             return
@@ -147,9 +149,12 @@ async def _read_until_quiet(response: httpx2.Response, lines: MutableSequence[st
             continue
         try:
             event = json.loads(text.removeprefix("data:"))
-            lines.append(f"{str(event['source']).capitalize()}: {event['line']}\n")
+            line = f"{str(event['source']).capitalize()}: {event['line']}\n"
         except (ValueError, KeyError, TypeError):
             log.warning("Unreadable event in the RunPod log of %s: %s", gpu, text, exc_info=True)
+            continue
+        yield line
+        quiet_after = _RUNPOD_LOG_QUIET_SECONDS
 
 
 async def _accepted(response: httpx2.Response) -> httpx2.Response:

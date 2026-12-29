@@ -51,11 +51,9 @@ class TurnsInARecording:
         ended = [
             talk for speaker, frames in enumerate(talking) for talk in self._ended(speaker, frames, heard_to=heard_to)
         ]
-        self._may_carry_on = {
-            speaker: talk
-            for speaker, talk in self._may_carry_on.items()
-            if self._seconds(talk.last, to=heard_to) <= _CARRIES_ON_WITHIN_SECONDS
-        }
+        for talk in list(self._may_carry_on.values()):
+            if self._seconds(talk.last, to=heard_to) > _CARRIES_ON_WITHIN_SECONDS:
+                del self._may_carry_on[talk.speaker]
         since = min((talk.first for talk in self.unfinished), default=heard_to)
         self._talked = {
             speaker: frozenset(frame for frame in frames if frame >= since) for speaker, frames in self._talked.items()

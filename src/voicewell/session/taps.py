@@ -30,7 +30,7 @@ class Taps:
         self._last: dict[str, TappedRecording | None] = {}
 
     def let_in(self, audio_key: str) -> None:
-        self._last[audio_key] = None
+        self._is_last(audio_key, None)
 
     def tapped(self, tapped: TappedToRecord) -> TappedRecording | None:
         if tapped.audio_key not in self._last:
@@ -39,5 +39,8 @@ class Taps:
         if last is not None:
             last.ends_at(tapped)
         recording = TappedRecording(RecordingId(tapped.audio_key, 1 if last is None else last.id.number + 1), tapped)
-        self._last[tapped.audio_key] = recording
+        self._is_last(tapped.audio_key, recording)
         return recording
+
+    def _is_last(self, audio_key: str, recording: TappedRecording | None) -> None:
+        self._last[audio_key] = recording

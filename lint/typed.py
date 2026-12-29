@@ -50,6 +50,13 @@ _LEADS_ELSEWHERE = frozenset(
     {"node", "info", "analyzed", "original_def", "names", "imports", "alias_defs", "alias_node"}
 )
 
+_CAN_CHANGE = frozenset(
+    {
+        *("builtins.bytearray", "builtins.dict", "builtins.list", "builtins.set", "array.array"),
+        *("collections.Counter", "collections.OrderedDict", "collections.defaultdict", "collections.deque"),
+        *("typing.MutableMapping", "typing.MutableSequence", "typing.MutableSet"),
+    }
+)
 _PARTS_OF = dict[str, Sequence[str]]()
 
 type _Place = tuple[int, int, int | None, int | None]
@@ -251,6 +258,10 @@ def is_yes_or_no(held: Type | None) -> bool:
         or (isinstance(value, LiteralType) and isinstance(value.value, bool))
         for value in values_in(held)
     )
+
+
+def holds_changeable(held: Type) -> bool:
+    return any(isinstance(value, Instance) and value.type.fullname in _CAN_CHANGE for value in values_in(held))
 
 
 def is_of_a_library(unknown: AnyType) -> bool:

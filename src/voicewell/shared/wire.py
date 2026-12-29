@@ -261,15 +261,13 @@ class _Printed:
 
     def type_of(self, hint: object) -> str:
         if isinstance(hint, TypeAliasType):
-            if self._is_new(hint.__name__, hint):
-                self._types[hint.__name__] = f"export type {hint.__name__} = {self.type_of(hint.__value__)};\n"
-            return hint.__name__
+            value = hint.__value__
+            return self._named_once(hint.__name__, hint, lambda name: f"export type {name} = {self.type_of(value)};\n")
         if isinstance(hint, NewType):
-            if self._is_new(hint.__name__, hint):
-                self._names = True
-                named = f"Named<{self.type_of(hint.__supertype__)}, {_literal(hint.__name__)}>"
-                self._types[hint.__name__] = f"export type {hint.__name__} = {named};\n"
-            return hint.__name__
+            self._names, plain = True, self.type_of(hint.__supertype__)
+            return self._named_once(
+                hint.__name__, hint, lambda name: f"export type {name} = Named<{plain}, {_literal(name)}>;\n"
+            )
         if typing.get_origin(hint) in (Union, types.UnionType):
             return " | ".join("null" if arg is types.NoneType else self.type_of(arg) for arg in typing.get_args(hint))
         return self._unnamed_type_of(hint)
@@ -284,9 +282,7 @@ class _Printed:
                 each = self.type_of(typing.get_args(hint)[0])
                 return f"readonly ({each})[]" if " " in each else f"readonly {each}[]"
             case _Records((record,)):
-                if self._is_new(record.__name__, record):
-                    self._types[record.__name__] = self._interface(record)
-                return record.__name__
+                return self._named_once(record.__name__, record, lambda _name: self._interface(record))
             case _Records() | _OrNone():
                 raise TypeError(f"{hint} has no name of its own")
 
@@ -296,13 +292,14 @@ class _Printed:
         kind = f"  readonly kind: {_literal(kind_of(record))};\n"
         return f"export interface {record.__name__} {{\n{kind}{fields}}}\n"
 
-    def _is_new(self, name: str, named: object) -> bool:
+    def _named_once(self, name: str, named: object, printed: Callable[[str], str]) -> str:
         if name in self._named:
             assert self._named[name] is named, f"two types are named {name}"
-            return False
+            return name
         self._named[name] = named
         self._types[name] = ""
-        return True
+        self._types[name] = printed(name)
+        return name
 
     def constant(self, value: object) -> str:
         if isinstance(value, Mapping):

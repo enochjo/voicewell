@@ -31,7 +31,8 @@ class Loudness:
         if steps > 0:
             windows = self._pending.unfold(0, _WINDOW, _STEP) * self._window
             power = self._bands @ torch.fft.rfft(windows).abs().square().T / _WINDOW
-            self._kept = torch.cat([self._kept, 10 * power.clamp(min=_QUIETEST).log10()], dim=1)
+            decibels = 10 * power.clamp(min=_QUIETEST).log10()
+            self._keep(torch.cat([self._kept, decibels], dim=1), since=self._kept_from)
             self._pending = self._pending[steps * _STEP :].clone()
 
     def between(self, start: int, *, end: int) -> torch.Tensor:
@@ -45,8 +46,10 @@ class Loudness:
     def forget_before(self, place: int) -> None:
         step = place // _STEP
         if step > self._kept_from:
-            self._kept = self._kept[:, step - self._kept_from :].clone()
-            self._kept_from = step
+            self._keep(self._kept[:, step - self._kept_from :].clone(), since=step)
+
+    def _keep(self, loudness: torch.Tensor, *, since: int) -> None:
+        self._kept, self._kept_from = loudness, since
 
 
 def seconds_late(said: torch.Tensor, *, within: torch.Tensor) -> float | None:

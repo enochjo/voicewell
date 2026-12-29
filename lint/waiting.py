@@ -10,7 +10,7 @@ CHANGES = frozenset(
     {
         *("add", "append", "appendleft", "clear", "difference_update", "discard", "extend", "extendleft", "insert"),
         *("heappop", "heappush", "intersection_update", "pop", "popitem", "popleft", "remove", "reverse"),
-        *("setdefault", "sort", "update"),
+        *("setdefault", "sort", "symmetric_difference_update", "update"),
     }
 )
 _CONTAINERS = re.compile(
