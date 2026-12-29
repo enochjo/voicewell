@@ -4095,6 +4095,15 @@ import { timed } from "../look/motion";
 export const PLANTED = timed("--motion-unroll", "--ease-gently");
 '''
 
+[[refused]]
+name = "a motion that only two other parts share"
+in = "session"
+says = "looks.one-motion"
+body = '''
+import { timed } from "../look/motion";
+export const PLANTED = timed("--motion-word-goes", "--ease-gently");
+'''
+
 [[let_be]]
 name = "a change within one kind"
 in = "core"

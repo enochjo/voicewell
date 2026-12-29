@@ -207,14 +207,27 @@ const isTimedByHand = (node, page) =>
   nameCalled(node) === "asLongAs" && page.sourceOf(bare(node.arguments[0] ?? node))?.startsWith("core/") !== true;
 
 const MOVE_TOGETHER = {
-  "--motion-slide": "the page darkens for as long as the Menu slides",
-  "--motion-take-over": "whatever takes another's place does so as fast, wherever it is",
-  "--motion-word-comes": "a line is written plainly once its last word has come",
-  "--motion-word-goes": "typing begins once the word before it has gone",
+  "--motion-slide": {
+    in: ["session/menu.tsx", "session/veil.tsx"],
+    why: "the page darkens for as long as the Menu slides",
+  },
+  "--motion-take-over": {
+    in: ["look/motion.ts", "session/conversation.tsx", "session/start_up.tsx"],
+    why: "whatever takes another's place does so as fast, wherever it is",
+  },
+  "--motion-word-comes": {
+    in: ["session/word_motions.ts", "session/words_drawn.ts"],
+    why: "a line is written plainly once its last word has come",
+  },
+  "--motion-word-goes": {
+    in: ["session/word_motions.ts", "session/words_drawn.ts"],
+    why: "typing begins once the word before it has gone",
+  },
 };
 
-const tokenMovedBy = (node) =>
-  isWords(node) && node.text.startsWith("--motion-") && !Object.hasOwn(MOVE_TOGETHER, node.text) ? node.text : null;
+const isAMotions = (node) => isWords(node) && node.text.startsWith("--motion-");
+
+const movesWithOthers = ({ text }, page) => (MOVE_TOGETHER[text]?.in ?? []).includes(page.path);
 
 const moved = (page) => page.noted("motions", () => new Map());
 
@@ -223,12 +236,12 @@ export const byCode = [
     id: "looks.one-motion",
     says: "Another part moves by this token too, so a change for one moves the other. Name one for this motion in look/tokens.css. If the two must always move together, name it in MOVE_TOGETHER of lint/page/by_code.mjs, with why",
     notes: (node, page) => {
-      const token = tokenMovedBy(node);
-      if (token !== null) {
-        moved(page).set(token, new Set([...(moved(page).get(token) ?? []), page.path]));
+      if (isAMotions(node)) {
+        moved(page).set(node.text, new Set([...(moved(page).get(node.text) ?? []), page.path]));
       }
     },
-    finds: (node, page) => (moved(page).get(tokenMovedBy(node))?.size ?? 0) > 1,
+    finds: (node, page) =>
+      isAMotions(node) && (moved(page).get(node.text)?.size ?? 0) > 1 && !movesWithOthers(node, page),
   },
   {
     id: "looks.by-code",
