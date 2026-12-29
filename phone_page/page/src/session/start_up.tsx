@@ -1,14 +1,16 @@
-import { type ReactNode, useRef, useState } from "react";
+import { type ReactNode, useRef } from "react";
 import { type FillingShown, isShownFilling, startUpShown } from "../core/start_up";
 import { type Arrival, useCameIn } from "../look/hooks/came_in";
 import { useChanged } from "../look/hooks/changed";
+import { useKeptUntilGone, useLastShown } from "../look/hooks/kept";
 import { useSent } from "../look/hooks/sent";
-import { FOLDS, GIVES_WAY, timed, timedAfter, useKeptUntilGone } from "../look/motion";
+import { FOLDS, GIVES_WAY, timed, timedAfter } from "../look/motion";
 import { tokenNumber } from "../look/token_values";
 import { QuietButton } from "../parts/parts";
 import { clock } from "../world/clock";
 import { usePage } from "../world/page_given";
-import { useFillSteps } from "./hooks/fill_steps";
+import { useStepping } from "./hooks/fill_steps";
+import { useGrown } from "./hooks/grown";
 import "./start_up.css";
 
 const FILLS = timed("--motion-fill", "--ease-steady");
@@ -19,24 +21,24 @@ const fillStep = () => tokenNumber("--fill-step");
 const eachFillStep = (step: () => void) => clock.every(fillStep(), step);
 
 export function StartUp() {
-  const { page } = usePage();
-  const [kept, gone] = useKeptUntilGone(startUpShown(page, clock.now()));
+  const { page, drawAgain } = usePage();
+  const [kept, gone] = useKeptUntilGone(startUpShown(page, clock.now()), drawAgain);
   return kept === null ? null : <Foot foldedAway={gone} />;
 }
 
 function Foot({ foldedAway }: { readonly foldedAway: () => void }) {
-  const { happened, page } = usePage();
+  const { happened, page, drawAgain } = usePage();
   const surface = useRef<HTMLDivElement>(null);
   const held = useRef<HTMLDivElement>(null);
   const label = useRef<HTMLSpanElement>(null);
-  const steps = useFillSteps(isShownFilling(page), eachFillStep);
-  const now = startUpShown(page, clock.now() + (steps === 0 ? 0 : fillStep()));
+  const steps = useStepping(isShownFilling(page), eachFillStep, drawAgain);
+  const now = startUpShown(page, clock.now() + (steps ? fillStep() : 0));
   const waits = now !== null;
-  const [shown] = useKeptUntilGone(now);
-  const [filling] = useKeptUntilGone(now?.kind === "filling" ? now : null);
+  const shown = useLastShown(now);
+  const filling = useLastShown(now?.kind === "filling" ? now : null);
   const ready = shown?.kind === "ready";
-  const [grown, setGrown] = useState(ready);
-  useChanged(label, { look: "opacity", ...SAYS_ITS_OWN, there: () => setGrown(ready) }, ready);
+  const { hasGrown, grown } = useGrown(ready, drawAgain);
+  useChanged(label, { look: "opacity", ...SAYS_ITS_OWN, there: grown }, ready);
   useSent(() => [{ part: surface.current, line: "top", cuts: held.current }], waits ? null : FOLDS, foldedAway);
   if (shown === null) {
     return null;
@@ -52,7 +54,7 @@ function Foot({ foldedAway }: { readonly foldedAway: () => void }) {
             <button
               type="button"
               className={ready ? "join-button ready" : "join-button"}
-              inert={!(ready && grown)}
+              inert={!(ready && hasGrown)}
               onClick={() => happened({ kind: "join_tapped", mic: true })}
             >
               <LoadingBar ready={ready} filled={filled} />

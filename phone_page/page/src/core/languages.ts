@@ -2,25 +2,24 @@ import { targetLanguageDeviceTags, targetLanguages } from "../wire/session_messa
 import type { LanguageHappening } from "./happening";
 import { type PageHeld, pageIn } from "./held";
 import { hasJoined, type Invited } from "./place";
-import type { Effect, Handlers } from "./step";
+import { type Effect, type Handlers, onlyHappensAt } from "./step";
 
 export const languageHandlers: Handlers<LanguageHappening> = {
-  speaks_chosen: (place, { language }) => {
-    switch (place.kind) {
-      case "start":
-        return { place: { ...place, speaks: language, open: null }, effects: [] };
-      case "starting_up":
-      case "joining":
-        return { place: { ...place, speaks: language, invited: chosenOn(place) }, effects: [] };
-      case "in_session":
-        return {
-          place: { ...place, speaks: language, invited: chosenOn(place), menu: { ...place.menu, row: null } },
-          effects: hasJoined(place) ? [speaking(language)] : [],
-        };
-      case "session_ended":
-        throw new Error(`The page got a choice of language while showing ${place.kind}`);
-    }
-  },
+  speaks_chosen: onlyHappensAt({
+    start: (place, { language }) => ({ to: { ...place, speaks: language, open: null }, effects: [] }),
+    starting_up: (place, { language }) => ({
+      to: { ...place, speaks: language, invited: chosenOn(place) },
+      effects: [],
+    }),
+    joining: (place, { language }) => ({
+      to: { ...place, speaks: language, invited: chosenOn(place) },
+      effects: [],
+    }),
+    in_session: (place, { language }) => ({
+      to: { ...place, speaks: language, invited: chosenOn(place), menu: { ...place.menu, row: null } },
+      effects: hasJoined(place) ? [speaking(language)] : [],
+    }),
+  }),
 };
 
 const chosenOn = ({ invited }: { readonly invited: Invited | null }) => (invited === null ? null : { choosing: false });

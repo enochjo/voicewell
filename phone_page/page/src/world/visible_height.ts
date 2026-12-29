@@ -2,7 +2,7 @@ import { tokenNumber } from "../look/token_values";
 
 const TIGHT_UP_TO = 692;
 
-const followers = new Set<() => void>();
+const END_MOVED = "voicewell-end-moved";
 
 export function followVisibleHeight(): void {
   const viewport = visualViewport;
@@ -13,9 +13,7 @@ export function followVisibleHeight(): void {
   const followed = () => {
     page.style.setProperty("--visible-height", `${viewport.height * viewport.scale}px`);
     page.classList.toggle("tight", tokenNumber("--shortest-page") <= TIGHT_UP_TO);
-    for (const endMoved of followers) {
-      endMoved();
-    }
+    page.dispatchEvent(new Event(END_MOVED));
   };
   followed();
   viewport.addEventListener("resize", followed);
@@ -23,10 +21,11 @@ export function followVisibleHeight(): void {
 
 export function whenItsEndMoves(elements: readonly HTMLElement[], then: () => void): () => void {
   const stopHearing = whenResized(elements, then);
-  followers.add(then);
+  const page = document.documentElement;
+  page.addEventListener(END_MOVED, then);
   return () => {
     stopHearing();
-    followers.delete(then);
+    page.removeEventListener(END_MOVED, then);
   };
 }
 

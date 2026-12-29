@@ -1,49 +1,52 @@
-import type { AccountShown, Member } from "../wire/front_desk_asks";
+import type { AccountShown, GroupId, Member } from "../wire/front_desk_asks";
 import { rowSays } from "./account";
-import { type AnswerHandlers, asking } from "./front_desk";
+import { asking } from "./front_desk";
 import type { MembersHappening } from "./happening";
 import { type PageHeld, pageIn, placeIn } from "./held";
-import type { Place } from "./place";
-import { assertShowing, type Handlers, type Step, unchanged } from "./step";
+import { standing } from "./machine";
+import { type Handlers, mayComeLate, onlyHappensAt, type PlaceAnswers } from "./step";
 
 export const membersHandlers: Handlers<MembersHappening> = {
-  member_tapped: (place, { account }) => {
-    assertShowing(place, "start");
-    const member = place.member?.account === account ? null : { account, ask: null };
-    return { place: { ...place, member }, effects: [] };
-  },
-  remove_member_tapped: (place, { member: { group, account } }, signIn) => {
-    assertShowing(place, "start");
-    if (signIn.kind !== "signed_in") {
-      throw new Error(`The person removed a Member while ${signIn.kind}`);
-    }
-    return {
-      place: { ...place, member: { account, ask: "asking" } },
-      effects: [
-        asking({
-          kind: "remove_member",
-          sign_in: signIn.sign_in,
-          group,
-          account,
-          group_may_go: membersOf(signIn, group).length === 1,
-        }),
-      ],
-    };
-  },
+  member_tapped: onlyHappensAt({
+    start: (place, { account }) => {
+      const member = place.member?.account === account ? null : { account, ask: null };
+      return { to: { ...place, member }, effects: [] };
+    },
+  }),
+  remove_member_tapped: onlyHappensAt({
+    start: (place, { member: { group, account } }, signIn) => {
+      const signedIn = standing(signIn, "signed_in");
+      return {
+        to: { ...place, member: { account, ask: "asking" } },
+        effects: [
+          asking({
+            kind: "remove_member",
+            sign_in: signedIn.sign_in,
+            group,
+            account,
+            group_may_go: membersOf(signedIn, group).length === 1,
+          }),
+        ],
+      };
+    },
+  }),
 };
 
-export const membersAnswers: AnswerHandlers<"remove_member", Place, Step> = {
-  remove_member: (place, answer, { asked: { group, account } }) => {
-    if (place.kind !== "start" || place.member?.account !== account) {
-      return unchanged(place);
-    }
-    const stays = answer?.kind === "account_shown" && membersOf(answer, group).some((each) => each.account === account);
-    const open = { account, ask: answer === null ? "unreached" : null } as const;
-    return { place: { ...place, member: answer === null || stays ? open : null }, effects: [] };
-  },
+export const membersAnswers: PlaceAnswers<"remove_member"> = {
+  remove_member: mayComeLate({
+    start: (place, answer, { asked: { group, account } }) => {
+      if (place.member?.account !== account) {
+        return { to: place, effects: [] };
+      }
+      const stays =
+        answer?.kind === "account_shown" && membersOf(answer, group).some((each) => each.account === account);
+      const open = { account, ask: answer === null ? "unreached" : null } as const;
+      return { to: { ...place, member: answer === null || stays ? open : null }, effects: [] };
+    },
+  }),
 };
 
-function membersOf({ members }: Pick<AccountShown, "members">, of: number): readonly Member[] {
+function membersOf({ members }: Pick<AccountShown, "members">, of: GroupId): readonly Member[] {
   return members.filter(({ group }) => group === of);
 }
 

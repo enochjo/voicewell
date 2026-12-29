@@ -4,7 +4,8 @@ import type { Happening } from "../core/happening";
 import type { PageHeld } from "../core/held";
 import type { ReceiptShown } from "../core/receipt";
 import type { OpenShown } from "../core/start";
-import { FOLDS, useKeptUntilGone } from "../look/motion";
+import { useLastShown } from "../look/hooks/kept";
+import { FOLDS } from "../look/motion";
 import { CreditsIcon, PersonIcon, ReceiptIcon, RefundIcon, SignOutIcon, TrashIcon, VoicesIcon } from "../parts/icons";
 import { Choice, Choices, DangerButton, QuietButton } from "../parts/parts";
 import { RowSays, type RowShown, Rows } from "../parts/rows";
@@ -34,7 +35,7 @@ export function Account({ open }: { readonly open: OpenShown["row"] }) {
   const { happened, page, world } = usePage();
   const signedInTo = accountShown(page);
   const latestReceipt = latestReceiptShown(page, timeShown(world));
-  const [shown] = useKeptUntilGone(signedInTo === null ? null : { account: signedInTo, latest: latestReceipt, open });
+  const shown = useLastShown(signedInTo === null ? null : { account: signedInTo, latest: latestReceipt, open });
   if (shown === null) {
     return null;
   }

@@ -1,4 +1,31 @@
 import type { Receipt } from "../wire/front_desk_asks";
+import { type Into, machine, type StateOf } from "./machine";
+
+type ReceiptStands =
+  | { readonly kind: "preparing" }
+  | { readonly kind: "slow" }
+  | { readonly kind: "come"; readonly receipt: Receipt; readonly after: "preparing" | "slow" };
+
+interface ReceiptLeadsTo {
+  readonly preparing: "slow" | "come";
+  readonly slow: "come";
+  readonly come: never;
+}
+
+export type ReceiptPart = StateOf<ReceiptStands>;
+
+export type ReceiptAt<Kind extends ReceiptPart["kind"]> = Extract<ReceiptPart, { readonly kind: Kind }>;
+
+type LeadsReceiptTo<Kind extends ReceiptPart["kind"]> = ReceiptAt<Into<ReceiptLeadsTo, Kind>>;
+
+const { begins, goes } = machine<ReceiptStands, ReceiptLeadsTo, "preparing">();
+
+export const receiptPreparing: ReceiptPart = begins({ kind: "preparing" });
+
+export const receiptSlow = (was: LeadsReceiptTo<"slow">): ReceiptPart => goes(was, { kind: "slow" });
+
+export const receiptCome = (was: LeadsReceiptTo<"come">, receipt: Receipt): ReceiptPart =>
+  goes(was, { kind: "come", receipt, after: was.kind });
 
 export interface ReceiptShown extends Receipt {
   readonly when: string;

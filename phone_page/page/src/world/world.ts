@@ -5,7 +5,7 @@ import type { Effect } from "../core/step";
 import type { PageOpening } from "../core/whole_page";
 import { asks, KEY_BYTES } from "../wire/front_desk_asks";
 import { clock } from "./clock";
-import { googleButtonShown } from "./google_button";
+import { googleButtons } from "./google_button";
 import { phoneConnections } from "./phone_connections";
 
 export interface World {
@@ -169,10 +169,9 @@ export function worldOf(happened: Happened): World {
     carryOut: carryingOut(happened),
     newKey: () => btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(KEY_BYTES)))),
     timeZone: () => Intl.DateTimeFormat().resolvedOptions().timeZone,
-    showGoogleButton: (parent, clientId) =>
-      googleButtonShown(parent, clientId, {
-        signedIn: (idToken) => happened({ kind: "google_signed_in", idToken }),
-        failed: () => happened({ kind: "google_button_failed" }),
-      }),
+    showGoogleButton: googleButtons({
+      signedIn: (idToken) => happened({ kind: "google_signed_in", idToken }),
+      failed: () => happened({ kind: "google_button_failed" }),
+    }),
   };
 }

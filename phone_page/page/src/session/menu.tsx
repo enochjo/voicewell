@@ -1,11 +1,12 @@
-import { type Ref, useId, useRef, useState } from "react";
+import { type Ref, useId, useRef } from "react";
 import { creditsRow } from "../account/account";
 import type { PageHeld } from "../core/held";
 import { languageShown } from "../core/languages";
 import { type MenuRowShown, type MenuShown, menuShown } from "../core/menu";
 import { useChanged } from "../look/hooks/changed";
+import { useKeptUntilGone } from "../look/hooks/kept";
 import { useSent } from "../look/hooks/sent";
-import { TURNS, timed, useFolds, useKeptUntilGone } from "../look/motion";
+import { TURNS, timed, useFolds } from "../look/motion";
 import {
   BecomeMemberIcon,
   EndSessionIcon,
@@ -20,8 +21,9 @@ import { DangerButton, LanguageChoices, MainButton, Switch } from "../parts/part
 import { RowSays, type RowShown, Rows } from "../parts/rows";
 import { usePage } from "../world/page_given";
 import { BecomeAMember } from "./become_a_member";
-import { drawsInTo } from "./beside_the_tab";
+import { useLifted } from "./hooks/lifted";
 import { usePull } from "./hooks/pull";
+import { useSessionMotions } from "./hooks/session_motions";
 import { useWhileItStands } from "./hooks/while_it_stands";
 import { InviteLink } from "./invitation";
 import { pullsOn } from "./pull";
@@ -44,22 +46,19 @@ export function Menu({
   readonly dimming: Dimming;
   readonly gone: () => void;
 }) {
-  const { happened, page } = usePage();
+  const { happened, page, drawAgain } = usePage();
+  const { drawsInTo } = useSessionMotions().tab;
   const title = useId();
   const whole = useRef<HTMLDivElement>(null);
   const tab = useRef<HTMLButtonElement>(null);
   const now = menuShown(page);
-  const [menu, slidAway] = useKeptUntilGone<MenuDrawn>(now === null ? null : { page, shown: now });
+  const [menu, slidAway] = useKeptUntilGone<MenuDrawn>(now === null ? null : { page, shown: now }, drawAgain);
   const stands = standsAs(now);
   const out = stands === "out";
-  const [lifted, setLifted] = useState(out);
-  const [pulledPast, setPulledPast] = useState<boolean | null>(null);
-  if (out && !lifted) {
-    setLifted(true);
-  }
+  const { lifted, pulledPast, pulled, letGo, landed } = useLifted(out, drawAgain);
   const there = () => {
     if (!out) {
-      setLifted(false);
+      landed();
       gone();
     }
     if (stands === "leaves") {
@@ -78,13 +77,12 @@ export function Menu({
         const width = whole.current?.offsetWidth ?? 0;
         slides.at(`translateX(${(1 - share) * width}px)`);
         dimming.at(share);
-        setLifted(true);
-        setPulledPast(farEnough);
+        pulled(farEnough);
       },
       letGo: (goesOut) => {
         slides.letGo();
         dimming.letGo();
-        setPulledPast(null);
+        letGo();
         happened({ kind: "menu_pulled", out: goesOut });
       },
     },

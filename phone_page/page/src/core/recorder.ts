@@ -1,0 +1,42 @@
+import { type Into, machine, type StateOf } from "./machine";
+
+export type WhyOff = "not_allowed" | "failed" | "stopped";
+
+type RecorderStands =
+  | { readonly kind: "waiting" }
+  | { readonly kind: "reading" }
+  | { readonly kind: "ready" }
+  | { readonly kind: "record_starting" }
+  | { readonly kind: "off_but_wanted"; readonly why: WhyOff }
+  | { readonly kind: "recording" };
+
+interface RecorderLeadsTo {
+  readonly waiting: "reading" | "record_starting";
+  readonly reading: "record_starting";
+  readonly ready: "record_starting";
+  readonly record_starting: "recording" | "off_but_wanted";
+  readonly off_but_wanted: "record_starting";
+  readonly recording: "ready" | "off_but_wanted";
+}
+
+export type RecorderPart = StateOf<RecorderStands>;
+
+type RecorderAt<Kind extends RecorderPart["kind"]> = Extract<RecorderPart, { readonly kind: Kind }>;
+
+type LeadsRecorderTo<Kind extends RecorderPart["kind"]> = RecorderAt<Into<RecorderLeadsTo, Kind>>;
+
+const { begins, goes } = machine<RecorderStands, RecorderLeadsTo, "waiting">();
+
+export const recorderWaiting: RecorderPart = begins({ kind: "waiting" });
+
+export const recorderExplained = (was: LeadsRecorderTo<"reading">): RecorderPart => goes(was, { kind: "reading" });
+
+export const recorderAsked = (was: LeadsRecorderTo<"record_starting">): RecorderPart =>
+  goes(was, { kind: "record_starting" });
+
+export const recorderStarted = (was: LeadsRecorderTo<"recording">): RecorderPart => goes(was, { kind: "recording" });
+
+export const recorderSwitchedOff = (was: LeadsRecorderTo<"ready">): RecorderPart => goes(was, { kind: "ready" });
+
+export const recorderFailed = (was: LeadsRecorderTo<"off_but_wanted">, why: WhyOff): RecorderPart =>
+  goes(was, { kind: "off_but_wanted", why });

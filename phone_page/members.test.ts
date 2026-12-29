@@ -7,10 +7,13 @@ import type { AccountShown, Member } from "./page/src/wire/front_desk_asks";
 import {
   answered,
   asking,
+  askOf,
   bookClub,
   endOn,
+  groupOf,
   hostRecording,
   INVITE_LINK,
+  memberOf,
   memberOn,
   opened,
   progressed,
@@ -26,12 +29,9 @@ import {
   trial,
 } from "./played_page";
 
-const sam = { kind: "member", account: 7, name: "Sam", you: true } as const;
-const [me, meInTheClub] = [
-  { ...sam, group: trial.id },
-  { ...sam, group: bookClub.id },
-];
-const bob = { kind: "member", group: trial.id, account: 8, name: "Bob", you: false } as const;
+const me = memberOf({ group: trial.id, account: 7, name: "Sam", you: true });
+const meInTheClub = { ...me, group: bookClub.id };
+const bob = memberOf({ group: trial.id, account: 8, name: "Bob", you: false });
 const members = [me, bob, meInTheClub];
 const remove = ({ group, account }: Member, group_may_go = false) =>
   ({ kind: "remove_member", sign_in: SAMS_SIGN_IN, group, account, group_may_go }) as const;
@@ -58,13 +58,13 @@ describe("A Group's Members", () => {
   });
 
   test("a Group just made is asked for at once, so it stays chosen and its Members can be seen", () => {
-    const choir = { kind: "group", id: 3, name: "Choir" } as const;
+    const choir = groupOf(3, "Choir");
     const makeIt = { kind: "make_group", sign_in: SAMS_SIGN_IN, name: "Choir" } as const;
     const naming = pageAfter(signedInAsSam({ members }).page, { kind: "group_named", name: "Choir" }).page;
     const made = pageAfter(naming, answered(makeIt, { kind: "group_made", group: choir }));
     const [groups, itsMembers] = [
       [trial, bookClub, choir],
-      [...members, { ...sam, group: choir.id }],
+      [...members, { ...me, group: choir.id }],
     ];
     const known = pageAfter(made.page, answered(seeAccount, samsAccount({ groups, members: itsMembers }))).page;
 
@@ -158,7 +158,7 @@ describe("Leaving a Group", () => {
 });
 
 describe("Becoming a member", () => {
-  const join = { kind: "become_a_member", sign_in: "sign-in-mark-2", guest_key: "guest-key-1" } as const;
+  const join = askOf("become_a_member", { sign_in: "sign-in-mark-2", guest_key: "guest-key-1" });
   const tap = { kind: "become_member_tapped" } as const;
   const signedInWithGoogle = (page: PageHeld) =>
     [
@@ -197,7 +197,7 @@ describe("Becoming a member", () => {
     }
     for (const page of [wasThere, whileAsking, opensLate]) {
       expect(memberOn(page)).toBeNull();
-      expect(endOn(page)).toEqual({ line: something, receipt: null });
+      expect(endOn(page)).toEqual({ line: something, said: null, come: null });
       expect(startShown(pageAfter(page, { kind: "start_another_tapped" }).page)).toMatchObject({ problem: null });
     }
   });

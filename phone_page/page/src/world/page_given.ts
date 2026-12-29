@@ -7,6 +7,7 @@ interface PageGiven {
   readonly happened: Happened;
   readonly world: World;
   readonly page: PageHeld;
+  readonly drawAgain: () => void;
 }
 
 const Given = createContext<PageGiven | null>(null);

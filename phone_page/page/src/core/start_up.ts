@@ -1,7 +1,7 @@
 import { FIRST_START_SECONDS, type OnItsWay, type StartStage } from "../wire/front_desk_asks";
 import { type PageHeld, pageIn } from "./held";
 import { whereSoundGoes } from "./mic";
-import type { Place, PlaceOf, StartingUp, StartUpPace } from "./place";
+import type { Place, PlaceOf, StartUpPace } from "./place";
 
 export interface FillingShown {
   readonly kind: "filling";
@@ -18,13 +18,18 @@ export function startUpShown(page: PageHeld, at: number): StartUpShown | null {
 }
 
 function startUpOf(place: Place, at: number): StartUpShown | null {
-  if (place.kind === "start" || place.kind === "session_ended" || place.invited !== null) {
-    return null;
+  switch (place.kind) {
+    case "start":
+    case "session_ended":
+      return null;
+    case "starting_up":
+    case "joining":
+      return place.invited !== null || place.session === "kept_key" ? null : fillingOf(place, at);
+    case "in_session":
+      return place.invited === null && place.recorder.kind === "waiting"
+        ? { kind: "ready", micAsks: whereSoundGoes(place.session.hosting) }
+        : null;
   }
-  if (place.kind === "in_session") {
-    return place.recorder.kind === "waiting" ? { kind: "ready", micAsks: whereSoundGoes(place.session.hosting) } : null;
-  }
-  return place.session === "kept_key" ? null : fillingOf(place, at);
 }
 
 type Coming = PlaceOf<"starting_up" | "joining">;
@@ -50,14 +55,9 @@ function progressOf(place: Coming, at: number): Pick<FillingShown, "status" | "f
   return { status: unheard ? UNREACHED : STAGES[place.stage ?? "renting"], filled: filledAt(place.pace, at) };
 }
 
-export function cancellable(place: Place): boolean {
-  if ((place.kind !== "starting_up" && place.kind !== "joining") || place.pace === null) {
-    return false;
-  }
-  return isHosts(place.session);
-}
+export const cancellable = ({ pace, session }: Coming): boolean => pace !== null && isHosts(session);
 
-function isHosts(session: StartingUp["session"]): boolean {
+function isHosts(session: Coming["session"]): boolean {
   return typeof session === "string" ? session === "start_tap" : session.hosting;
 }
 
@@ -86,7 +86,9 @@ export function paceAtFirst(at: number): StartUpPace {
   return { since: at, expectedSeconds: FIRST_START_SECONDS };
 }
 
-export function paceTold(was: StartUpPace | null, answer: OnItsWay, at: number): StartUpPace {
+type PaceTold = Pick<OnItsWay, "elapsed_seconds" | "expected_seconds">;
+
+export function paceTold(was: StartUpPace | null, answer: PaceTold, at: number): StartUpPace {
   const { expected_seconds: expectedSeconds, elapsed_seconds: elapsed } = answer;
   const since = at - elapsed;
   if (was === null) {

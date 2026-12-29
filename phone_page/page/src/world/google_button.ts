@@ -3,9 +3,25 @@ interface Outcomes {
   readonly failed: () => void;
 }
 
-export function googleButtonShown(parent: HTMLElement, clientId: string, { signedIn, failed }: Outcomes): () => void {
+type ShowsGoogleButton = (parent: HTMLElement, clientId: string) => () => void;
+
+export function googleButtons(outcomes: Outcomes): ShowsGoogleButton {
+  const identity = googleOnce();
+  return (parent, clientId) => googleButtonShown(identity(), { parent, clientId }, outcomes);
+}
+
+interface ButtonWanted {
+  readonly parent: HTMLElement;
+  readonly clientId: string;
+}
+
+function googleButtonShown(
+  identity: Promise<GoogleIdentity>,
+  { parent, clientId }: ButtonWanted,
+  { signedIn, failed }: Outcomes,
+): () => void {
   let wanted = true;
-  loadGoogle().then(
+  identity.then(
     ({ accounts: { id } }) => {
       id.initialize({ client_id: clientId, callback: ({ credential }) => signedIn(credential) });
       if (wanted) {
@@ -54,18 +70,26 @@ interface GoogleIdentity {
 
 declare const google: GoogleIdentity;
 
-let googleLoaded: Promise<GoogleIdentity> | undefined;
-function loadGoogle(): Promise<GoogleIdentity> {
-  googleLoaded ??= new Promise((loaded, failed) => {
+function googleOnce(): () => Promise<GoogleIdentity> {
+  let loading: Promise<GoogleIdentity> | null = null;
+  return () => {
+    loading ??= googleLoaded(() => {
+      loading = null;
+    });
+    return loading;
+  };
+}
+
+function googleLoaded(failing: () => void): Promise<GoogleIdentity> {
+  return new Promise((loaded, failed) => {
     const script = document.createElement("script");
     script.src = "https://accounts.google.com/gsi/client";
     script.addEventListener("load", () => loaded(google));
     script.addEventListener("error", () => {
       script.remove();
-      googleLoaded = undefined;
+      failing();
       failed(new Error("Google's sign-in script didn't load"));
     });
     document.head.append(script);
   });
-  return googleLoaded;
 }

@@ -1,9 +1,9 @@
 import { Fragment, type ReactNode, useRef } from "react";
 import type { Happening } from "../core/happening";
 import { useChanged } from "../look/hooks/changed";
+import { useKeptUntilGone } from "../look/hooks/kept";
 import type { Timed } from "../look/hooks/looks";
 import { useSent } from "../look/hooks/sent";
-import { useKeptUntilGone } from "../look/motion";
 import { usePage } from "../world/page_given";
 import { FoldIcon } from "./icons";
 import { Under } from "./under";
@@ -62,7 +62,8 @@ function Row({
 }) {
   const row = useRef<HTMLDivElement>(null);
   const fold = useRef<HTMLSpanElement>(null);
-  const [under, foldedAway] = useKeptUntilGone(opens);
+  const { drawAgain } = usePage();
+  const [under, foldedAway] = useKeptUntilGone(opens, drawAgain);
   useSent(() => [{ part: row.current, line: row.current?.offsetTop ?? 0, cuts: null }], folds, null);
   useChanged(fold, { look: "transform", ...folds, there: null }, open);
   return (

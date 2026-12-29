@@ -6,7 +6,7 @@ export interface WordShown {
 
 type Word = Omit<WordShown, "id">;
 
-const segments = new Intl.Segmenter(undefined, { granularity: "word" });
+const segments = new Intl.Segmenter("en", { granularity: "word" });
 const BREAKS_ANYWHERE = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]/u;
 const UNSPACED = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Khmer}]/u;
 

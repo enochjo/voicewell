@@ -7,14 +7,17 @@ import { menuShown } from "./page/src/core/menu";
 import type { AccountRow, StartOpen } from "./page/src/core/place";
 import { groupsShown, openShown, startShown } from "./page/src/core/start";
 import { pageAfter } from "./page/src/core/whole_page";
+import type { Group } from "./page/src/wire/front_desk_asks";
 import {
   answered,
   aReceipt,
   asking,
+  askOf,
   bookClub,
   endIt,
   FRONT_DESK,
   followAsHost,
+  groupOf,
   guestRecording,
   hostRecording,
   hostStarting,
@@ -44,7 +47,8 @@ const startedOn = (page: PageHeld) =>
   pageAfter(page, { kind: "start_tapped", key: "host-key-2", at: 0 }).effects.find(
     ({ kind }) => kind === "ask_front_desk",
   );
-const startingWith = (group: number) => asking({ ...start, group, host_key: "host-key-2" });
+const startingWith = ({ id }: Group) =>
+  asking(askOf("start_session", { sign_in: SAMS_SIGN_IN, group: id, host_key: "host-key-2" }));
 const tapped = (page: PageHeld, opens: StartOpen) => pageAfter(page, { kind: "panel_tapped", opens });
 const tappedRow = (page: PageHeld, row: AccountRow) => pageAfter(page, { kind: "account_row_tapped", row });
 
@@ -58,7 +62,7 @@ describe("Starting a session", () => {
       problem: null,
       button: { kind: "start", ready: true },
     });
-    expect(startedOn(page)).toEqual(startingWith(2));
+    expect(startedOn(page)).toEqual(startingWith(bookClub));
   });
 
   test("choosing another Group shuts the list and starts the session for it", () => {
@@ -72,11 +76,11 @@ describe("Starting a session", () => {
       { ...bookClub, chosen: true },
     ]);
     expect(openShown(chosen).panel).toBeNull();
-    expect(startedOn(chosen)).toEqual(startingWith(1));
+    expect(startedOn(chosen)).toEqual(startingWith(trial));
   });
 
   test("a remembered Group the Account no longer has gives way to its first", () => {
-    const gone = { lastStart: { group: { kind: "group", id: 9, name: "Gone" }, speaks: "eng_Latn" } } as const;
+    const gone = { lastStart: { group: groupOf(9, "Gone"), speaks: "eng_Latn" } } as const;
     const { page } = opened(FRONT_DESK, ["en-GB"], { signIn: SAMS_SIGN_IN, ...gone });
     const listed = signedInAsSam({}, gone).page;
 
@@ -101,7 +105,7 @@ describe("Making a Group", () => {
   test("a Host with no Group makes one, named in any script, and starts the session for it", () => {
     const none = signedInAsSam({ groups: [] }).page;
     const makeIt = { kind: "make_group", sign_in: SAMS_SIGN_IN, name: "독서 모임" } as const;
-    const itsGroup = { kind: "group", id: 3, name: "독서 모임" } as const;
+    const itsGroup = groupOf(3, "독서 모임");
     const naming = { kind: "group_named", name: "독서 모임" } as const;
     const named = pageAfter(tapped(none, "new_group").page, naming);
     const unreached = pageAfter(named.page, answered(makeIt, null)).page;
@@ -121,7 +125,7 @@ describe("Making a Group", () => {
     expect(pageAfter(unreached, naming).effects).toHaveLength(1);
     expect(startShown(made)).toMatchObject({ group: { name: "독서 모임" }, problem: null });
     expect(openShown(made).panel).toBeNull();
-    expect(startedOn(made)).toEqual(startingWith(3));
+    expect(startedOn(made)).toEqual(startingWith(itsGroup));
   });
 });
 
@@ -134,7 +138,7 @@ describe("Start's panel", () => {
     const refund = tappedRow(tappedRow(account, "credits").page, "refund").page;
     const made = answered(
       { kind: "make_group", sign_in: SAMS_SIGN_IN, name: "Choir" },
-      { kind: "group_made", group: { kind: "group", id: 3, name: "Choir" } },
+      { kind: "group_made", group: groupOf(3, "Choir") },
     );
 
     expect([page, groups, languages].map((each) => openShown(each).panel)).toEqual([null, "groups", "languages"]);
@@ -171,7 +175,7 @@ describe("Why a session couldn't start", () => {
 
     for (const [{ page }, problem] of steps) {
       expect(startShown(page)).toMatchObject({ problem, button: { ready: true } });
-      expect(startedOn(page)).toEqual(startingWith(1));
+      expect(startedOn(page)).toEqual(startingWith(trial));
       expect(startShown(pageAfter(page, { kind: "sign_out_tapped" }).page).problem).toBeNull();
     }
   });
@@ -204,7 +208,7 @@ describe("Why a session couldn't start", () => {
       problem: expect.stringContaining("Member"),
       button: { ready: true },
     });
-    expect(startedOn(after)).toEqual(startingWith(2));
+    expect(startedOn(after)).toEqual(startingWith(bookClub));
   });
 });
 
@@ -289,7 +293,7 @@ describe("Signing out", () => {
       ],
       [onceTapped({ kind: "refund_tapped" }), { kind: "refund", sign_in: SAMS_SIGN_IN }],
       [onceTapped({ kind: "buy_tapped", offer: 0 }), { kind: "buy", sign_in: SAMS_SIGN_IN, offer: 0 }],
-      [hostStarting(), { kind: "start_session", sign_in: SAMS_SIGN_IN, group: 1, host_key: "host-key-1" }],
+      [hostStarting(), start],
     ] as const;
 
     for (const [{ page, effects }, asked] of asks) {

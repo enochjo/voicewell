@@ -2,23 +2,23 @@ import { type ByKind, read } from "../wire/read";
 import { type ToPhone, toPhone } from "../wire/session_messages";
 import { askedAgain } from "./account";
 import { conversationHandlers, conversationTold } from "./conversation";
-import { endingAnswers, endingHandlers, sessionEnded } from "./ending";
-import { onAnswer } from "./front_desk";
+import { endingAnswers, endingHandlers, endingTold } from "./ending";
+import { type Answered, answerIn, isAskedOf, type Replied } from "./front_desk";
 import type { Happening, PlaceHappening, SignInHappening } from "./happening";
 import { type PageHeld, pageIn, sealed, type WholePage } from "./held";
 import { invitationHandlers } from "./invitation";
-import { joiningAnswers, joiningHandlers, letIn, opened } from "./joining";
+import { joiningAnswers, joiningHandlers, joiningTold, opened } from "./joining";
 import { readKept } from "./kept";
 import { languageHandlers, readableOf } from "./languages";
 import { membersAnswers, membersHandlers } from "./members";
 import { membershipAnswers, membershipHandlers } from "./membership";
 import { menuHandlers } from "./menu";
 import { micHandlers } from "./mic";
-import type { Place } from "./place";
+import type { Place, PlaceOf } from "./place";
 import type { SignInState } from "./sign_in";
-import { checking, signInHandlers } from "./signing_in";
+import { checking, signInAnswered, signInHandlers } from "./signing_in";
 import { signInChangedOn, startAnswers, startHandlers } from "./start";
-import { assertShowing, type Effect, type Handlers, type SignInStep, type Step, unchanged } from "./step";
+import { type Effect, type Handlers, onlyHappensAt, type PlaceAnswers, type StepTo, stepOf } from "./step";
 
 export interface PageStep {
   readonly page: PageHeld;
@@ -33,48 +33,75 @@ export interface PageOpening {
 
 export function pageOpened({ address, languages, kept: text }: PageOpening): PageStep {
   const kept = readKept(text);
-  const { signIn, effects } = checking(kept);
+  const signed = checking(kept);
   const placed = opened(address, kept.lastStart?.speaks ?? readableOf(languages), kept.key);
-  return { page: sealed({ place: placed.place, signIn }), effects: [...effects, ...placed.effects] };
+  return { page: sealed({ place: placed.to, signIn: signed.to }), effects: [...signed.effects, ...placed.effects] };
 }
 
 export function pageAfter(page: PageHeld, happening: Happening): PageStep {
   const whole = pageIn(page);
   const { place, signIn } = whole;
-  const placed = isOf(PLACE_HANDLERS, happening) ? placeAfter(happening.kind, whole, happening) : unchanged(place);
-  const signed = isOf(signInHandlers, happening)
-    ? signInAfter(happening.kind, signIn, happening)
-    : { signIn, effects: [] };
-  const told = asksAgain({ was: place, now: placed.place })
-    ? askedAgain(signed.signIn)
-    : { signIn: signed.signIn, effects: [] };
+  const placed = placeAfter(whole, happening);
+  const signed = signInAfter(signIn, happening);
+  const told = asksAgain({ was: place, now: placed.to }) ? askedAgain(signed.to) : { to: signed.to, effects: [] };
   return {
-    page: sealed({ place: signInChangedOn(placed.place, { was: signIn, now: told.signIn }), signIn: told.signIn }),
+    page: sealed({ place: signInChangedOn(placed.to, { was: signIn, now: told.to }), signIn: told.to }),
     effects: [...signed.effects, ...told.effects, ...placed.effects],
   };
 }
 
-function isOf<Kind extends Happening["kind"]>(
-  handlers: Readonly<Record<Kind, unknown>>,
-  happening: Happening,
-): happening is Extract<Happening, { readonly kind: Kind }> {
-  return happening.kind in handlers;
+function placeAfter({ place, signIn }: WholePage, happening: Happening): StepTo<Place> {
+  if (happening.kind === "front_desk_answered") {
+    return placeAnswered(place, happening);
+  }
+  const told = happening.kind === "message_arrived" ? read(happening.text, toPhone) : happening;
+  return told !== null && isOf(PLACE_HANDLERS, told)
+    ? placeStep(told.kind, { place, signIn }, told)
+    : { to: place, effects: [] };
 }
 
-function placeAfter<Kind extends PlaceHappening["kind"]>(
+function placeStep<Kind extends keyof ByKind<PlaceTold>>(
   kind: Kind,
   { place, signIn }: WholePage,
-  happening: ByKind<PlaceHappening>[Kind],
-): Step {
-  return PLACE_HANDLERS[kind](place, happening, signIn);
+  told: ByKind<PlaceTold>[Kind],
+): StepTo<Place> {
+  return stepOf(PLACE_HANDLERS[kind], place, told, signIn);
 }
 
-function signInAfter<Kind extends SignInHappening["kind"]>(
+function placeAnswered(place: Place, { asked, text, at }: Answered): StepTo<Place> {
+  return isAskedOf(PLACE_ANSWERS, asked)
+    ? answeredTo(asked.kind, place, { asked, text, at })
+    : { to: place, effects: [] };
+}
+
+function answeredTo<Name extends keyof typeof PLACE_ANSWERS>(
+  name: Name,
+  place: Place,
+  { asked, text, at }: Replied<Name> & Pick<Answered, "text">,
+): StepTo<Place> {
+  return stepOf(PLACE_ANSWERS[name], place, answerIn(name, text), { asked, at });
+}
+
+function signInAfter(signIn: SignInState, happening: Happening): StepTo<SignInState> {
+  if (happening.kind === "front_desk_answered") {
+    return signInAnswered(signIn, happening);
+  }
+  return isOf(signInHandlers, happening) ? signInStep(happening.kind, signIn, happening) : { to: signIn, effects: [] };
+}
+
+function signInStep<Kind extends keyof typeof signInHandlers>(
   kind: Kind,
   signIn: SignInState,
   happening: ByKind<SignInHappening>[Kind],
-): SignInStep {
-  return signInHandlers[kind](signIn, happening);
+): StepTo<SignInState> {
+  return stepOf(signInHandlers[kind], signIn, happening);
+}
+
+function isOf<Each extends { readonly kind: string }, Kind extends Each["kind"]>(
+  handlers: Readonly<Record<Kind, unknown>>,
+  told: Each,
+): told is Extract<Each, { readonly kind: Kind }> {
+  return told.kind in handlers;
 }
 
 function asksAgain({ was, now }: { readonly was: Place; readonly now: Place }): boolean {
@@ -83,9 +110,19 @@ function asksAgain({ was, now }: { readonly was: Place; readonly now: Place }): 
 }
 
 function openOn(place: Place): readonly ("account" | "refund" | "credits" | "groups")[] {
-  if (place.kind !== "start") {
-    return place.kind === "in_session" && place.menu.out && place.menu.row === "credits" ? ["credits"] : [];
+  switch (place.kind) {
+    case "start":
+      return openAtStart(place);
+    case "in_session":
+      return place.menu.out && place.menu.row === "credits" ? ["credits"] : [];
+    case "starting_up":
+    case "joining":
+    case "session_ended":
+      return [];
   }
+}
+
+function openAtStart(place: PlaceOf<"start">): ReturnType<typeof openOn> {
   switch (place.open) {
     case "account":
       return place.row === "refund" ? ["account", "refund"] : ["account"];
@@ -101,7 +138,13 @@ function openOn(place: Place): readonly ("account" | "refund" | "credits" | "gro
 
 const allOver = (place: Place) => place.kind === "start" && place.cancelling === null;
 
-const PLACE_ANSWERS = {
+const PLACE_ANSWERS: PlaceAnswers<
+  keyof (typeof startAnswers &
+    typeof membersAnswers &
+    typeof joiningAnswers &
+    typeof endingAnswers &
+    typeof membershipAnswers)
+> = {
   ...startAnswers,
   ...membersAnswers,
   ...joiningAnswers,
@@ -109,7 +152,9 @@ const PLACE_ANSWERS = {
   ...membershipAnswers,
 };
 
-const PLACE_HANDLERS: Handlers<PlaceHappening> = {
+type PlaceTold = PlaceHappening | ToPhone;
+
+const PLACE_HANDLERS: Handlers<PlaceTold> = {
   ...languageHandlers,
   ...startHandlers,
   ...membersHandlers,
@@ -120,25 +165,10 @@ const PLACE_HANDLERS: Handlers<PlaceHappening> = {
   ...invitationHandlers,
   ...endingHandlers,
   ...membershipHandlers,
-  message_arrived: (place, { text }) => {
-    const message = read(text, toPhone);
-    return message === null ? unchanged(place) : afterTold(place, message);
-  },
-  front_desk_answered: (place, answered) =>
-    onAnswer({ handlers: PLACE_ANSWERS, handled: [] }, place, answered) ?? unchanged(place),
+  ...joiningTold,
+  ...conversationTold,
+  ...endingTold,
+  hosts_credits: onlyHappensAt({
+    in_session: (place, { low }) => ({ to: { ...place, creditsLow: low }, effects: [] }),
+  }),
 };
-
-function afterTold(place: Place, message: ToPhone): Step {
-  if (message.kind === "let_in") {
-    return letIn(place, message);
-  }
-  assertShowing(place, "in_session");
-  switch (message.kind) {
-    case "hosts_credits":
-      return { place: { ...place, creditsLow: message.low }, effects: [] };
-    case "session_ended":
-      return sessionEnded(place, false);
-    default:
-      return conversationTold(place, message);
-  }
-}

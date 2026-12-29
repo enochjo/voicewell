@@ -1,32 +1,44 @@
-import type { AccountShown, EndSessionFirst, Group, VoiceInGroup, Whose } from "../wire/front_desk_asks";
-import { type AskEffect, type Asked, asking, UNREACHED } from "./front_desk";
+import type { AccountShown, EndSessionFirst, Group, SignedOut, VoiceInGroup, Whose } from "../wire/front_desk_asks";
+import { type AnswerTo, type AskEffect, type Asked, type AskName, asking, UNREACHED } from "./front_desk";
 import type { AccountHappening } from "./happening";
 import { type PageHeld, pageIn } from "./held";
 import { keeping } from "./kept";
 import { type ReceiptShown, receiptShown, type TimeShown } from "./receipt";
-import type { Account, ChosenVoice, RowAsk, SignInState } from "./sign_in";
-import type { SignInAnswers, SignInHandlers, SignInStep } from "./step";
+import {
+  type Account,
+  type ChosenVoice,
+  type LeadsSignInTo,
+  type RowAsk,
+  type SignInAt,
+  type SignInState,
+  signedInTo,
+} from "./sign_in";
+import { onlyHappensWhile, type SignInHandler, type SignInHandlers, type StepTo } from "./step";
+
+export type SignInAnswers<Name extends AskName> = {
+  readonly [Each in Name]: SignInHandler<readonly [answer: Exclude<AnswerTo<Each>, SignedOut> | null]>;
+};
 
 export const accountHandlers: SignInHandlers<AccountHappening> = {
   buy_tapped: signedIn((account, { offer }) => ({
-    signIn: { ...account, buyNote: null },
+    to: { ...account, buyNote: null },
     effects: [asking({ kind: "buy", sign_in: account.sign_in, offer })],
   })),
   refund_tapped: signedIn((account) => ({
-    signIn: { ...account, refund: "asking" },
+    to: { ...account, refund: "asking" },
     effects: [asking({ kind: "refund", sign_in: account.sign_in })],
   })),
   delete_account_tapped: signedIn((account) => ({
-    signIn: { ...account, deletion: "asking" },
+    to: { ...account, deletion: "asking" },
     effects: [asking({ kind: "delete_account", sign_in: account.sign_in })],
   })),
   voice_tapped: signedIn((account, { voice }) => {
     const { chosenVoice } = account;
     if (chosenVoice?.ask === "asking") {
-      return { signIn: account, effects: [] };
+      return { to: account, effects: [] };
     }
     const again = chosenVoice !== null && isSameVoice(chosenVoice.voice, voice);
-    return { signIn: { ...account, chosenVoice: again ? null : { voice, ask: null } }, effects: [] };
+    return { to: { ...account, chosenVoice: again ? null : { voice, ask: null } }, effects: [] };
   }),
   whose_voice_tapped: askingOfVoice((voice, { sign_in }) => ({
     kind: "say_whose_voice",
@@ -41,13 +53,13 @@ export const accountHandlers: SignInHandlers<AccountHappening> = {
     group: voice.group,
     voice: voice.id,
   })),
-  group_chosen: signedIn((account, { group }) => ({ signIn: { ...account, group }, effects: [] })),
+  group_chosen: signedIn((account, { group }) => ({ to: { ...account, group }, effects: [] })),
   group_named: signedIn((account, { name }) => {
     if (name.trim() === "" || account.makingGroup) {
-      return { signIn: account, effects: [] };
+      return { to: account, effects: [] };
     }
     return {
-      signIn: { ...account, makingGroup: true, groupNote: null },
+      to: { ...account, makingGroup: true, groupNote: null },
       effects: [asking({ kind: "make_group", sign_in: account.sign_in, name })],
     };
   }),
@@ -58,74 +70,69 @@ export const accountAnswers: SignInAnswers<
 > = {
   buy: signedIn((account, answer) =>
     answer === null
-      ? { signIn: { ...account, buyNote: "Buying couldn't start. Try again." }, effects: [{ kind: "close_checkout" }] }
-      : { signIn: account, effects: [{ kind: "open_checkout", address: answer.address }] },
+      ? { to: { ...account, buyNote: "Buying couldn't start. Try again." }, effects: [{ kind: "close_checkout" }] }
+      : { to: account, effects: [{ kind: "open_checkout", address: answer.address }] },
   ),
-  refund: rowAnswered("refund"),
-  delete_account: rowAnswered("deletion"),
+  refund: rowAnswered((refund) => ({ refund })),
+  delete_account: rowAnswered((deletion) => ({ deletion })),
   say_whose_voice: voiceAnswered(),
   delete_voice: voiceAnswered(),
   remove_member: signedIn((account, answer) =>
-    answer === null ? { signIn: account, effects: [askingAccount(account.sign_in)] } : accountTold(account, answer),
+    answer === null ? { to: account, effects: [askingAccount(account.sign_in)] } : accountTold(account, answer),
   ),
   make_group: signedIn((account, answer) =>
     answer === null
-      ? { signIn: { ...account, makingGroup: false, groupNote: UNREACHED }, effects: [] }
+      ? { to: { ...account, makingGroup: false, groupNote: UNREACHED }, effects: [] }
       : {
-          signIn: { ...account, group: answer.group, makingGroup: false },
+          to: { ...account, group: answer.group, makingGroup: false },
           effects: [askingAccount(account.sign_in)],
         },
   ),
 };
 
-type SignedInAs = Extract<SignInState, { readonly kind: "signed_in" }>;
-
-function signedIn<Rest extends readonly unknown[]>(
-  then: (account: SignedInAs, ...rest: Rest) => SignInStep,
-): (signIn: SignInState, ...rest: Rest) => SignInStep {
-  return (signIn, ...rest) => {
-    if (signIn.kind !== "signed_in") {
-      throw new Error(`The page got what comes only while signed in while ${signIn.kind}`);
-    }
-    return then(signIn, ...rest);
-  };
+function signedIn<Told extends readonly unknown[]>(
+  then: (account: SignInAt<"signed_in">, ...told: Told) => StepTo<SignInAt<"signed_in">>,
+): SignInHandler<Told> {
+  return onlyHappensWhile({ signed_in: then });
 }
 
-function rowAnswered(row: "refund" | "deletion") {
-  return signedIn((account, answer: AccountShown | EndSessionFirst | null): SignInStep => {
+function rowAnswered(changed: (ask: RowAsk) => Partial<Pick<Account, "refund" | "deletion">>) {
+  return signedIn((account, answer: AccountShown | EndSessionFirst | null) => {
     switch (answer?.kind) {
       case undefined:
-        return { signIn: { ...account, [row]: "unreached" }, effects: [askingAccount(account.sign_in)] };
+        return { to: { ...account, ...changed("unreached") }, effects: [askingAccount(account.sign_in)] };
       case "end_session_first":
-        return { signIn: { ...account, [row]: "hosting" }, effects: [] };
+        return { to: { ...account, ...changed("hosting") }, effects: [] };
       case "account_shown":
-        return accountTold({ ...account, [row]: null }, answer);
+        return accountTold({ ...account, ...changed(null) }, answer);
     }
   });
 }
 
-function askingOfVoice(asks: (voice: VoiceInGroup, account: SignedInAs) => Asked<"say_whose_voice" | "delete_voice">) {
-  return signedIn((account): SignInStep => {
+function askingOfVoice(
+  asks: (voice: VoiceInGroup, account: SignInAt<"signed_in">) => Asked<"say_whose_voice" | "delete_voice">,
+) {
+  return signedIn((account) => {
     if (account.chosenVoice === null) {
       throw new Error("The person asked something of a voice with none chosen");
     }
     const { voice } = account.chosenVoice;
     return {
-      signIn: { ...account, chosenVoice: { voice, ask: "asking" } },
+      to: { ...account, chosenVoice: { voice, ask: "asking" } },
       effects: [asking(asks(voice, account))],
     };
   });
 }
 
 function voiceAnswered() {
-  return signedIn((account, answer: AccountShown | null): SignInStep => {
+  return signedIn((account, answer: AccountShown | null) => {
     const { chosenVoice } = account;
     const now = (ask: ChosenVoice["ask"]) => ({
       ...account,
       chosenVoice: chosenVoice === null ? null : { ...chosenVoice, ask },
     });
     return answer === null
-      ? { signIn: now("unreached"), effects: [askingAccount(account.sign_in)] }
+      ? { to: now("unreached"), effects: [askingAccount(account.sign_in)] }
       : accountTold(now(null), answer);
   });
 }
@@ -142,33 +149,32 @@ function stillChosen(chosen: ChosenVoice | null, voices: readonly VoiceInGroup[]
   return { voice, ask: voice.whose === chosen.voice.whose ? chosen.ask : null };
 }
 
-export function accountTold(signIn: SignInState, answer: AccountShown): SignInStep {
-  const { groups } = answer;
+export function accountTold(signIn: LeadsSignInTo<"signed_in">, answer: AccountShown): StepTo<SignInAt<"signed_in">> {
+  const { kind, ...told } = answer;
   const before = signIn.kind === "signed_in" ? signIn : null;
   return {
-    signIn: {
-      ...answer,
-      kind: "signed_in",
-      group: groups.find(({ id }) => id === signIn.group?.id) ?? groups[0] ?? null,
-      chosenVoice: stillChosen(before?.chosenVoice ?? null, answer.voices),
+    to: signedInTo(signIn, {
+      ...told,
+      group: told.groups.find(({ id }) => id === signIn.group?.id) ?? told.groups[0] ?? null,
+      chosenVoice: stillChosen(before?.chosenVoice ?? null, told.voices),
       buyNote: null,
       refund: before?.refund ?? null,
       deletion: before?.deletion ?? null,
       makingGroup: before?.makingGroup ?? false,
       groupNote: null,
-    },
-    effects: [keeping({ signIn: answer.sign_in })],
+    }),
+    effects: [keeping({ signIn: told.sign_in })],
   };
 }
 
-export function askedAgain(signIn: SignInState): SignInStep {
+export function askedAgain(signIn: SignInState): StepTo<SignInState> {
   if (signIn.kind !== "signed_in") {
-    return { signIn, effects: [] };
+    return { to: signIn, effects: [] };
   }
   const unread = (ask: RowAsk) => (ask === "asking" ? ask : null);
   const { refund, deletion, chosenVoice } = signIn;
   return {
-    signIn: {
+    to: {
       ...signIn,
       refund: unread(refund),
       deletion: unread(deletion),

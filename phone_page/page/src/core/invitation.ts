@@ -1,32 +1,43 @@
+import type { GuestKey } from "../wire/front_desk_asks";
 import type { InvitationHappening } from "./happening";
 import { type PageHeld, pageIn } from "./held";
 import type { Copying, Place } from "./place";
 import { startWaitedOn } from "./start_up";
-import { type Handlers, type Step, unchanged } from "./step";
-
-export const invitationHandlers: Handlers<InvitationHappening> = {
-  copy_link_tapped: (place, { link }) => copyingLink(place, link),
-  share_link_tapped: (place, { link }) => ({ place, effects: [{ kind: "share", link }] }),
-  link_not_shared: (place, { link }) => copyingLink(place, link),
-  link_copied: (place) => toldOfCopying(place, "copied"),
-  link_not_copied: (place) => toldOfCopying(place, "failed"),
-  copied_over: (place) => ({ place: withCopying(place, null) ?? place, effects: [] }),
-};
-
-function copyingLink(place: Place, link: string): Step {
-  return { place, effects: [{ kind: "copy", text: link }] };
-}
+import { type AtPlaces, type Effect, type Handlers, mayComeLate, mayComeLateAndStill, onlyHappensAt } from "./step";
 
 const COPYING_TOLD_FOR_SECONDS = 2;
 
-function toldOfCopying(place: Place, copying: Copying): Step {
-  const told = withCopying(place, copying);
-  return told === null
-    ? unchanged(place)
-    : {
-        place: told,
-        effects: [{ kind: "later", seconds: COPYING_TOLD_FOR_SECONDS, happening: { kind: "copied_over" } }],
-      };
+export const invitationHandlers: Handlers<InvitationHappening> = {
+  copy_link_tapped: onlyHappensAt(besideTheLink(({ link }) => [{ kind: "copy", text: link }])),
+  share_link_tapped: onlyHappensAt(besideTheLink(({ link }) => [{ kind: "share", link }])),
+  link_not_shared: mayComeLateAndStill((_, { link }) => [{ kind: "copy", text: link }], {}),
+  link_copied: mayComeLate(toldOfCopying("copied")),
+  link_not_copied: mayComeLate(toldOfCopying("failed")),
+  copied_over: mayComeLate(copyingShown(null, [])),
+};
+
+type LinkTapped = Extract<InvitationHappening, { readonly kind: "copy_link_tapped" | "share_link_tapped" }>;
+
+function besideTheLink(effectsOf: (tapped: LinkTapped) => readonly Effect[]): AtPlaces<readonly [LinkTapped]> {
+  return {
+    starting_up: (place, tapped) => ({ to: place, effects: effectsOf(tapped) }),
+    joining: (place, tapped) => ({ to: place, effects: effectsOf(tapped) }),
+    in_session: (place, tapped) => ({ to: place, effects: effectsOf(tapped) }),
+  };
+}
+
+function toldOfCopying(copying: Copying): AtPlaces<readonly []> {
+  return copyingShown(copying, [
+    { kind: "later", seconds: COPYING_TOLD_FOR_SECONDS, happening: { kind: "copied_over" } },
+  ]);
+}
+
+function copyingShown(copying: Copying, effects: readonly Effect[]): AtPlaces<readonly []> {
+  return {
+    starting_up: (place) => ({ to: { ...place, copying }, effects }),
+    joining: (place) => ({ to: { ...place, copying }, effects }),
+    in_session: (place) => ({ to: { ...place, copying }, effects }),
+  };
 }
 
 const GUEST_KEY = "key";
@@ -45,37 +56,43 @@ interface InviteShown {
 
 export function inviteShown(page: PageHeld, pageAddress: string): InviteShown {
   const { place } = pageIn(page);
-  const guestKey = guestKeyKnown(place);
+  const { guestKey, copying, over } = invitedWith(place);
   const link = guestKey === null ? null : linkWith({ guestKey, pageAddress });
-  const over = place.kind === "session_ended";
   return {
     stands: guestKey !== null || startWaitedOn(place),
     link,
     over,
     sends: over ? null : link,
-    copyLabel: copyLabelFor("copying" in place ? place.copying : null),
+    copyLabel: copyLabelFor(copying),
   };
 }
 
-function guestKeyKnown(place: Place): string | null {
-  if (place.kind === "start") {
-    return null;
-  }
-  if (place.kind === "session_ended") {
-    return place.was.kind === "unseen" ? null : place.was.guestKey;
-  }
-  return typeof place.session === "object" ? place.session.guest_key : null;
+interface InvitedWith {
+  readonly guestKey: GuestKey | null;
+  readonly copying: Copying;
+  readonly over: boolean;
 }
 
-function linkWith({ guestKey, pageAddress }: { readonly guestKey: string; readonly pageAddress: string }): string {
+function invitedWith(place: Place): InvitedWith {
+  switch (place.kind) {
+    case "start":
+      return { guestKey: null, copying: null, over: false };
+    case "starting_up":
+    case "joining":
+    case "in_session": {
+      const { session, copying } = place;
+      return { guestKey: typeof session === "string" ? null : session.guest_key, copying, over: false };
+    }
+    case "session_ended":
+      return { guestKey: place.was.kind === "unseen" ? null : place.was.guestKey, copying: null, over: true };
+  }
+}
+
+function linkWith({ guestKey, pageAddress }: { readonly guestKey: GuestKey; readonly pageAddress: string }): string {
   const link = new URL(pageAddress);
   link.search = "";
   link.hash = new URLSearchParams({ [GUEST_KEY]: guestKey }).toString();
   return link.toString();
-}
-
-function withCopying(place: Place, copying: Copying): Place | null {
-  return "copying" in place ? { ...place, copying } : null;
 }
 
 function copyLabelFor(copying: Copying): string {

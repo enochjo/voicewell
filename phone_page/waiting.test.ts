@@ -221,7 +221,7 @@ describe("An early Guest", () => {
     const sleptThroughIt = progressed(waiting, { ...isOver, was_live: true }).page;
 
     for (const page of [...over, couldNotStart, opensLate]) {
-      expect(endOn(page)).toEqual({ line: something, receipt: null });
+      expect(endOn(page)).toEqual({ line: something, said: null, come: null });
     }
     expect(endOn(sleptThroughIt)).toEqual(endOn(opensLate));
     const gone = over.map((page) => endOn(page));

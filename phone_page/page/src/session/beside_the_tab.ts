@@ -26,7 +26,7 @@ interface Frame {
 
 interface Nearing {
   readonly motion: () => Motion;
-  readonly seen: (onScreen: boolean) => void;
+  readonly seen: (now: { readonly onScreen: boolean }) => void;
   readonly mayMove: () => boolean;
   readonly hasMoved: (tabAt: number | null) => boolean;
   readonly hasNeared: (frame: Frame) => boolean;
@@ -37,72 +37,87 @@ interface Tab {
   readonly screen: IntersectionObserver;
 }
 
-const bubbles = new Map<Element, Nearing>();
-const leftAt = new WeakMap<Element, Motion>();
-let tab: Tab | null = null;
-let stopFrames: (() => void) | null = null;
-let last = 0;
-let movedAt = 0;
+export interface BesideTheTab {
+  readonly drawsInTo: (tab: HTMLElement) => () => void;
+  readonly movesPastTheTab: (conversation: HTMLElement) => () => void;
+  readonly whenItNears: (bubble: Element, circleMiddle: () => number, draw: (nearness: number) => void) => () => void;
+}
 
-export function drawsInTo(element: HTMLElement): () => void {
-  const screen = new IntersectionObserver((seen) => {
-    for (const { target, isIntersecting } of seen) {
-      bubbles.get(target)?.seen(isIntersecting);
-    }
-    wake();
-  });
-  for (const bubble of bubbles.keys()) {
-    screen.observe(bubble);
-  }
-  tab = { element, screen };
+export function besideTheTab(): BesideTheTab {
+  const bubbles = new Map<Element, Nearing>();
+  const leftAt = new WeakMap<Element, Motion>();
+  let tab: Tab | null = null;
+  const middle = () => (tab === null ? null : middleOf(tab.element));
+  const wake = nearingWhileAwake(bubbles, middle);
+
+  return {
+    drawsInTo: (element) => {
+      const screen = new IntersectionObserver((seen) => {
+        for (const { target, isIntersecting } of seen) {
+          bubbles.get(target)?.seen({ onScreen: isIntersecting });
+        }
+        wake();
+      });
+      for (const bubble of bubbles.keys()) {
+        screen.observe(bubble);
+      }
+      tab = { element, screen };
+      const stopHearing = whenTheTabMayMove(wake);
+      return () => {
+        stopHearing();
+        screen.disconnect();
+        tab = null;
+        for (const one of bubbles.values()) {
+          one.seen({ onScreen: false });
+        }
+        wake();
+      };
+    },
+    movesPastTheTab: (conversation) =>
+      whenResized([conversation], () => {
+        if (tab !== null) {
+          wake();
+        }
+      }),
+    whenItNears: (bubble, circleMiddle, draw) => {
+      const circled = { bubble, circleMiddle };
+      const starts = leftAt.get(bubble) ?? { nearness: nearnessAt(awayFrom(middle(), circled)), speed: 0 };
+      const one = nearing(circled, starts, draw);
+      bubbles.set(bubble, one);
+      tab?.screen.observe(bubble);
+      draw(one.motion().nearness);
+      return () => {
+        tab?.screen.unobserve(bubble);
+        bubbles.delete(bubble);
+        leftAt.set(bubble, one.motion());
+      };
+    },
+  };
+}
+
+function whenTheTabMayMove(then: () => void): () => void {
   const unheard = new AbortController();
-  hear("scroll", wake, { passive: true, signal: unheard.signal });
-  const stopHearing = whenItsEndMoves([document.body], wake);
-  const stopHearingMotion = whenMotionIsSwitched(wake);
+  hear("scroll", then, { passive: true, signal: unheard.signal });
+  const stopHearing = whenItsEndMoves([document.body], then);
+  const stopHearingMotion = whenMotionIsSwitched(then);
   return () => {
     unheard.abort();
     stopHearing();
     stopHearingMotion();
-    screen.disconnect();
-    tab = null;
-    for (const one of bubbles.values()) {
-      one.seen(false);
-    }
-    wake();
   };
 }
 
-export function movesPastTheTab(conversation: HTMLElement): () => void {
-  return whenResized([conversation], () => {
-    if (tab !== null) {
-      wake();
-    }
-  });
-}
-
-export function whenItNears(bubble: Element, circleMiddle: () => number, draw: (nearness: number) => void): () => void {
-  const one = nearing({ bubble, circleMiddle }, draw);
-  bubbles.set(bubble, one);
-  tab?.screen.observe(bubble);
-  draw(one.motion().nearness);
-  return () => {
-    tab?.screen.unobserve(bubble);
-    bubbles.delete(bubble);
-    leftAt.set(bubble, one.motion());
-  };
-}
-
-function nearing(circled: CircledBubble, draw: (nearness: number) => void): Nearing {
-  let motion = leftAt.get(circled.bubble) ?? { nearness: nearnessAt(awayFrom(tabsMiddle(), circled)), speed: 0 };
-  let onScreen = false;
+function nearing(circled: CircledBubble, starts: Motion, draw: (nearness: number) => void): Nearing {
+  let motion = starts;
+  let isOnScreen = false;
   let away = 0;
   let to = motion.nearness;
   return {
     motion: () => motion,
-    seen: (now) => {
-      onScreen = now;
+    seen: ({ onScreen }) => {
+      isOnScreen = onScreen;
     },
-    mayMove: () => onScreen || motion.nearness !== 0,
+    mayMove: () => isOnScreen || motion.nearness !== 0,
     hasMoved: (tabAt) => {
       const was = away;
       away = awayFrom(tabAt, circled);
@@ -120,36 +135,40 @@ function nearing(circled: CircledBubble, draw: (nearness: number) => void): Near
   };
 }
 
-function wake(): void {
-  if (stopFrames === null) {
-    last = clock.now();
-    movedAt = last;
-    stopFrames = clock.frames(framed);
-  }
+function nearingWhileAwake(bubbles: ReadonlyMap<Element, Nearing>, middle: () => number | null): () => void {
+  let stopFrames: (() => void) | null = null;
+  let last = 0;
+  let movedAt = 0;
+  const framed = (now: number) => {
+    const passed = Math.min(LONGEST_FRAME, Math.max(0, now - last));
+    last = now;
+    const tabAt = middle();
+    const near = [...bubbles.values()].filter((one) => one.mayMove());
+    const frame = { passed, settles: motionTime("--motion-nears") };
+    const moved = near.map((one) => one.hasMoved(tabAt));
+    const neared = near.map((one) => one.hasNeared(frame));
+    if (moved.includes(true) || neared.includes(true)) {
+      movedAt = now;
+    }
+    if (now - movedAt > STILL_FOR_SECONDS) {
+      stopFrames?.();
+      stopFrames = null;
+    }
+  };
+  return () => {
+    if (stopFrames === null) {
+      last = clock.now();
+      movedAt = last;
+      stopFrames = clock.frames(framed);
+    }
+  };
 }
 
-function framed(now: number): void {
-  const passed = Math.min(LONGEST_FRAME, Math.max(0, now - last));
-  last = now;
-  const middle = tabsMiddle();
-  const near = [...bubbles.values()].filter((one) => one.mayMove());
-  const frame = { passed, settles: motionTime("--motion-nears") };
-  const moved = near.map((one) => one.hasMoved(middle));
-  const neared = near.map((one) => one.hasNeared(frame));
-  if (moved.includes(true) || neared.includes(true)) {
-    movedAt = now;
-  }
-  if (now - movedAt > STILL_FOR_SECONDS) {
-    stopFrames?.();
-    stopFrames = null;
-  }
-}
-
-function tabsMiddle(): number | null {
-  if (tab === null || tokenNumber("--moves") === 0) {
+function middleOf(tab: Element): number | null {
+  if (tokenNumber("--moves") === 0) {
     return null;
   }
-  const { top, height } = tab.element.getBoundingClientRect();
+  const { top, height } = tab.getBoundingClientRect();
   return top + height / 2;
 }
 

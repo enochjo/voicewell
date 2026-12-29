@@ -1,8 +1,10 @@
-import { useRef, useState } from "react";
+import { useCallback, useRef } from "react";
 import { isShownInWholeWords } from "../core/words";
 import { useCameIn } from "../look/hooks/came_in";
 import { FADES_IN } from "../look/motion";
 import { TranslatedIcon } from "../parts/icons";
+import { useFirstDrawn } from "./hooks/first_drawn";
+import { useSessionMotions } from "./hooks/session_motions";
 import { useWords } from "./hooks/words";
 import { markedAs } from "./session_parts";
 import { drawnIn } from "./words_drawn";
@@ -19,8 +21,10 @@ export function Words({
 }) {
   const line = useRef<HTMLSpanElement>(null);
   const translated = original !== null;
-  const [first] = useState(justSaid ? "" : words);
-  useWords(drawnIn, line, { words, unfinished, translated, moves: justSaid });
+  const { slides } = useSessionMotions();
+  const draws = useCallback((element: HTMLElement) => drawnIn(element, slides), [slides]);
+  const first = useFirstDrawn(justSaid ? "" : words);
+  useWords(draws, line, { words, unfinished, translated, moves: justSaid });
   const looks = ["words", translated && "translated", isShownInWholeWords(words) && "in-whole-words"];
   return (
     <div dir="auto" {...markedAs("said")}>

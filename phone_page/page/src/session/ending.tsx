@@ -1,6 +1,6 @@
-import { type RefObject, useRef, useState } from "react";
+import { type RefObject, useRef } from "react";
 import { ReceiptPaper, timeShown } from "../account/receipt";
-import { endedShown, type ReceiptToldShown } from "../core/ending";
+import { endedShown, type ReceiptLineShown } from "../core/ending";
 import { useCameIn } from "../look/hooks/came_in";
 import { useChanged } from "../look/hooks/changed";
 import { useResized } from "../look/hooks/resized";
@@ -29,8 +29,8 @@ interface EndingGiven {
 export function Ending(given: EndingGiven) {
   const { comes } = given;
   const { happened, page, world } = usePage();
-  const { line, receipt } = endedShown(page, true, timeShown(world));
-  if (receipt !== null) {
+  const { line, said } = endedShown(page, { preparingRead: true, time: timeShown(world) });
+  if (said !== null) {
     return <HostsEnding {...given} />;
   }
   return (
@@ -44,11 +44,11 @@ export function Ending(given: EndingGiven) {
 }
 
 function HostsEnding({ session, comes, toTheEnd }: EndingGiven) {
-  const { happened, page, world } = usePage();
+  const { happened, page, world, drawAgain } = usePage();
   const bubble = useRef<HTMLDivElement>(null);
   const sheet = useRef<HTMLDivElement>(null);
   const circle = useRef<HTMLDivElement>(null);
-  const read = usePreparingRead(!comes, oncePreparingIsRead);
+  const preparingRead = usePreparingRead(!comes, oncePreparingIsRead, drawAgain);
   const tall = () => bubble.current?.getBoundingClientRect().height ?? 0;
   useResized(tall, toTheEnd);
   useSent(
@@ -61,7 +61,7 @@ function HostsEnding({ session, comes, toTheEnd }: EndingGiven) {
     UNROLLS,
     null,
   );
-  const { line, receipt } = endedShown(page, read, timeShown(world));
+  const { line, said, come } = endedShown(page, { preparingRead, time: timeShown(world) });
   return (
     <Message
       circle={<div ref={circle}>{VOICEWELLS_CIRCLE}</div>}
@@ -75,9 +75,9 @@ function HostsEnding({ session, comes, toTheEnd }: EndingGiven) {
           {VOICEWELLS_NAME}
           <div role="status">
             {line}
-            {receipt === null ? null : <Told receipt={receipt} />}
+            {said === null ? null : <Told lines={said} />}
           </div>
-          {receipt?.stage === "come" ? <ReceiptPaper receipt={receipt.came} /> : null}
+          {come === null ? null : <ReceiptPaper receipt={come} />}
         </div>
       </div>
       <div className="ended-foot">
@@ -87,36 +87,24 @@ function HostsEnding({ session, comes, toTheEnd }: EndingGiven) {
   );
 }
 
-function Told({ receipt }: { readonly receipt: ReceiptToldShown }) {
-  const [told, setTold] = useState([receipt]);
-  if (told.every(({ stage }) => stage !== receipt.stage)) {
-    setTold([...told, receipt]);
-  }
+function Told({ lines }: { readonly lines: readonly ReceiptLineShown[] }) {
   return (
     <div className="ended-told">
-      {told.map((each, at) => (
-        <Line key={each.stage} told={each} first={at === 0} over={each.stage !== receipt.stage} />
+      {lines.map((line) => (
+        <Line key={line.stage} told={line} />
       ))}
     </div>
   );
 }
 
-function Line({
-  told,
-  first,
-  over,
-}: {
-  readonly told: ReceiptToldShown;
-  readonly first: boolean;
-  readonly over: boolean;
-}) {
+function Line({ told: { stage, says, over } }: { readonly told: ReceiptLineShown }) {
   const line = useRef<HTMLParagraphElement>(null);
-  useCameIn(line, first ? null : { from: { opacity: 0 }, ...TAKES_OVER });
+  useCameIn(line, stage === "preparing" ? null : { from: { opacity: 0 }, ...TAKES_OVER });
   useChanged(line, { look: "opacity", ...GIVES_WAY, there: null }, over);
   return (
     <p className={over ? "over" : undefined} inert={over} ref={line}>
-      {told.stage === "come" ? null : <WaitingDot going={!over} />}
-      <span>{told.says}</span>
+      {stage === "come" ? null : <WaitingDot going={!over} />}
+      <span>{says}</span>
     </p>
   );
 }

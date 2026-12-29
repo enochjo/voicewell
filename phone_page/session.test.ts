@@ -34,9 +34,11 @@ import {
   inviteOn,
   letInAgain,
   micLineOn,
+  PREPARING_UNREAD,
   progressed,
   putRight,
   readyToRecord,
+  receiptLineOn,
   recording,
   saidBy,
   seeAccount,
@@ -45,6 +47,7 @@ import {
   something,
   tellingLanguage,
   told,
+  turn,
   wrongOn,
 } from "./played_page";
 
@@ -225,7 +228,7 @@ describe("The Menu", () => {
 
   test("the conversation is covered while the Menu is out or a Voice is being named, until the veil is tapped", () => {
     const talking = told(hostRecording().page, [bubbleOf({ id: 4, caption: "네" }), saidBy(2, 4)]).page;
-    const naming = pageAfter(talking, { kind: "circle_tapped", bubble: 4 }).page;
+    const naming = pageAfter(talking, { kind: "circle_tapped", bubble: turn(4) }).page;
     const covered = [naming, pulledOut(talking)];
     const tapped = covered.map((page) => pageAfter(page, { kind: "veil_tapped" }).page);
 
@@ -288,14 +291,15 @@ describe("Ending a session", () => {
     expect(over.effects).toContainEqual(asking(seeReceipt));
     expect(notYet.effects).toEqual([asking(seeReceipt, 0.5)]);
     expect(unreached.effects).toEqual([asking(seeReceipt, 2)]);
-    expect(endOn(unreached.page).receipt).toMatchObject({ stage: "preparing" });
-    expect(endOn(slow).receipt).toMatchObject({ stage: "slow" });
+    expect(receiptLineOn(unreached.page)?.stage).toBe("preparing");
+    expect(receiptLineOn(slow)?.stage).toBe("slow");
     expect(kept.effects.filter(({ kind }) => kind === "ask_front_desk")).toEqual([]);
-    expect(endOn(kept.page).receipt).toMatchObject({ stage: "come", came: aReceipt });
-    expect(endOn(kept.page, false).receipt).toMatchObject({ stage: "preparing" });
+    expect(receiptLineOn(kept.page)?.stage).toBe("come");
+    expect(endOn(kept.page).come).toMatchObject(aReceipt);
+    expect(receiptLineOn(kept.page, PREPARING_UNREAD)?.stage).toBe("preparing");
     const ranOut = receiptCame(over.page, { ...aReceipt, out_of_credits: true }).page;
-    expect(endOn(ranOut).receipt).toMatchObject({ stage: "come" });
-    expect(endOn(ranOut).receipt?.says).not.toBe(endOn(kept.page).receipt?.says);
+    expect(receiptLineOn(ranOut)?.stage).toBe("come");
+    expect(receiptLineOn(ranOut)?.says).not.toBe(receiptLineOn(kept.page)?.says);
   });
 
   test("Start another session goes to Start, which waits until the last session is known to be over", () => {

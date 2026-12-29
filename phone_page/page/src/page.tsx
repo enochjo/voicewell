@@ -1,4 +1,4 @@
-import { createRoot, type Root } from "react-dom/client";
+import { createRoot } from "react-dom/client";
 import type { Happened } from "./core/happening";
 import type { PageHeld } from "./core/held";
 import { pageShown } from "./core/joining";
@@ -9,26 +9,8 @@ import { Invited } from "./start/invited";
 import { Start } from "./start/start";
 import { PageGivenTo } from "./world/page_given";
 import { followVisibleHeight } from "./world/visible_height";
-import { type World, worldOf } from "./world/world";
+import { worldOf } from "./world/world";
 import "./page.css";
-
-let root: Root;
-let world: World;
-let page: PageHeld;
-
-const happened: Happened = (happening) => take(pageAfter(page, happening));
-
-function take(step: PageStep): void {
-  page = step.page;
-  root.render(
-    <PageGivenTo value={{ happened, world, page }}>
-      <Page held={page} />
-    </PageGivenTo>,
-  );
-  for (const effect of step.effects) {
-    world.carryOut(effect);
-  }
-}
 
 function Page({ held }: { readonly held: PageHeld }) {
   const shown = pageShown(held);
@@ -50,9 +32,30 @@ function open(): void {
   if (drawnIn === null) {
     throw new Error("index.html has nowhere to draw the page");
   }
-  root = createRoot(drawnIn);
-  world = worldOf(happened);
-  take(pageOpened(world.opening));
+  const root = createRoot(drawnIn);
+  const world = worldOf((happening) => happened(happening));
+  const first = pageOpened(world.opening);
+  let page = first.page;
+
+  const happened: Happened = (happening) => take(pageAfter(page, happening));
+
+  function take(step: PageStep): void {
+    page = step.page;
+    drawAgain();
+    for (const effect of step.effects) {
+      world.carryOut(effect);
+    }
+  }
+
+  function drawAgain(): void {
+    root.render(
+      <PageGivenTo value={{ happened, world, page, drawAgain }}>
+        <Page held={page} />
+      </PageGivenTo>,
+    );
+  }
+
+  take(first);
 }
 
 const styles = document.querySelector<HTMLLinkElement>("link[rel=stylesheet]");

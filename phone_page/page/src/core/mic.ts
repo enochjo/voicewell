@@ -1,10 +1,29 @@
 import type { MicHappening } from "./happening";
 import { chosen, speaking } from "./languages";
-import { hasJoined, type Place, type PlaceOf, type RecorderPart, rowTapped } from "./place";
-import { assertShowing, connectionAddress, type Handlers, type Step, unchanged } from "./step";
+import { standing } from "./machine";
+import { hasJoined, type PlaceOf, rowTapped } from "./place";
+import {
+  type RecorderPart,
+  recorderAsked,
+  recorderExplained,
+  recorderFailed,
+  recorderStarted,
+  recorderSwitchedOff,
+  recorderWaiting,
+} from "./recorder";
+import { connectionAddress, type Handlers, onlyHappensAt, type StepTo } from "./step";
 
 export function micWanted({ kind }: RecorderPart): boolean {
-  return kind === "record_starting" || kind === "recording";
+  switch (kind) {
+    case "record_starting":
+    case "recording":
+      return true;
+    case "waiting":
+    case "reading":
+    case "ready":
+    case "off_but_wanted":
+      return false;
+  }
 }
 
 export function whereSoundGoes(hosting: boolean): string {
@@ -15,10 +34,9 @@ export function whereSoundGoes(hosting: boolean): string {
 }
 
 export const micHandlers: Handlers<MicHappening> = {
-  recorder_started: (place, { rate, at }) => {
-    assertRecorder(place, "record_starting");
-    return {
-      place: { ...place, recorder: { kind: "recording" } },
+  recorder_started: onlyHappensAt({
+    in_session: (place, { rate, at }) => ({
+      to: { ...place, recorder: recorderStarted(standing(place.recorder, "record_starting")) },
       effects: [
         {
           kind: "tell_session",
@@ -26,58 +44,87 @@ export const micHandlers: Handlers<MicHappening> = {
           message: { kind: "tapped_to_record", audio_key: place.audioKey, rate, at },
         },
       ],
-    };
-  },
-  recorder_failed: (place, { why }) => {
-    assertRecorder(place, "record_starting");
-    return { place: { ...place, recorder: { kind: "off_but_wanted", why } }, effects: [] };
-  },
-  recorder_stopped: (place) => {
-    assertRecorder(place, "recording");
-    return {
-      place: { ...place, recorder: { kind: "off_but_wanted", why: "stopped" } },
+    }),
+  }),
+  recorder_failed: onlyHappensAt({
+    in_session: (place, { why }) => ({
+      to: { ...place, recorder: recorderFailed(standing(place.recorder, "record_starting"), why) },
+      effects: [],
+    }),
+  }),
+  recorder_stopped: onlyHappensAt({
+    in_session: (place) => ({
+      to: { ...place, recorder: recorderFailed(standing(place.recorder, "recording"), "stopped") },
       effects: [{ kind: "let_go", connection: "audio" }],
-    };
-  },
-  mic_heard: (place, { samples }) => {
-    assertRecorder(place, "recording");
-    return { place, effects: [{ kind: "send_audio", connection: "audio", frame: audioFrame(samples) }] };
-  },
-  mic_tapped: (place) => {
-    assertShowing(place, "in_session");
-    switch (place.recorder.kind) {
-      case "waiting":
-        throw new Error("The person tapped Mic before joining");
-      case "reading":
-        return { place: { ...place, menu: rowTapped(place.menu, "mic") }, effects: [] };
-      case "ready":
-      case "off_but_wanted":
-        return startRecording(place);
-      case "record_starting":
-        return unchanged(place);
-      case "recording":
-        return {
-          place: { ...place, recorder: { kind: "ready" } },
-          effects: [{ kind: "let_go", connection: "audio" }],
-        };
-    }
-  },
-  turn_on_mic_tapped: (place) => {
-    assertRecorder(place, "reading");
-    return startRecording({ ...place, menu: { ...place.menu, row: null } });
-  },
+    }),
+  }),
+  mic_heard: onlyHappensAt({
+    in_session: (place, { samples }) => {
+      standing(place.recorder, "recording");
+      return { to: place, effects: [{ kind: "send_audio", connection: "audio", frame: audioFrame(samples) }] };
+    },
+  }),
+  mic_tapped: onlyHappensAt({
+    in_session: (place) => {
+      const { recorder } = place;
+      switch (recorder.kind) {
+        case "waiting":
+          throw new Error("The person tapped Mic before joining");
+        case "reading":
+          return { to: { ...place, menu: rowTapped(place.menu, "mic") }, effects: [] };
+        case "ready":
+        case "off_but_wanted":
+          return recordingFrom(place, recorder);
+        case "record_starting":
+          return { to: place, effects: [] };
+        case "recording":
+          return {
+            to: { ...place, recorder: recorderSwitchedOff(recorder) },
+            effects: [{ kind: "let_go", connection: "audio" }],
+          };
+      }
+    },
+  }),
+  turn_on_mic_tapped: onlyHappensAt({
+    in_session: (place) =>
+      recordingFrom({ ...place, menu: { ...place.menu, row: null } }, standing(place.recorder, "reading")),
+  }),
 };
 
-export function joined(place: PlaceOf<"in_session">, mic: boolean): Step {
-  assertRecorder(place, "waiting");
+export function joined(
+  place: PlaceOf<"in_session">,
+  { mic }: { readonly mic: boolean },
+): StepTo<PlaceOf<"in_session">> {
+  const waiting = standing(place.recorder, "waiting");
   const telling = hasJoined(place) ? [] : [speaking(chosen(place.speaks))];
-  const step: Step = mic ? startRecording(place) : { place: { ...place, recorder: { kind: "reading" } }, effects: [] };
-  return { place: step.place, effects: [...telling, ...step.effects] };
+  const step = mic
+    ? recordingFrom(place, waiting)
+    : { to: { ...place, recorder: recorderExplained(waiting) }, effects: [] };
+  return { to: step.to, effects: [...telling, ...step.effects] };
 }
 
-function startRecording(place: PlaceOf<"in_session">): Step {
+export const recorderOnArrival = ({ lost }: PlaceOf<"joining">): RecorderPart => lost ?? recorderWaiting;
+
+export function recorderOnceLost(place: PlaceOf<"joining" | "in_session">): RecorderPart {
+  const recorder = place.kind === "joining" ? recorderOnArrival(place) : place.recorder;
+  switch (recorder.kind) {
+    case "record_starting":
+    case "recording":
+      return recorderFailed(recorder, "stopped");
+    case "waiting":
+    case "reading":
+    case "ready":
+    case "off_but_wanted":
+      return recorder;
+  }
+}
+
+function recordingFrom(
+  place: PlaceOf<"in_session">,
+  recorder: Parameters<typeof recorderAsked>[0],
+): StepTo<PlaceOf<"in_session">> {
   return {
-    place: { ...place, recorder: { kind: "record_starting" } },
+    to: { ...place, recorder: recorderAsked(recorder) },
     effects: [
       {
         kind: "record",
@@ -100,16 +147,4 @@ function audioFrame(samples: Float32Array): ArrayBuffer {
     frame.setInt16(index * Int16Array.BYTES_PER_ELEMENT, whole, true);
   });
   return frame.buffer;
-}
-
-function assertRecorder<Kind extends RecorderPart["kind"]>(
-  place: Place,
-  kind: Kind,
-): asserts place is PlaceOf<"in_session"> & {
-  readonly recorder: Extract<RecorderPart, { readonly kind: Kind }>;
-} {
-  assertShowing(place, "in_session");
-  if (place.recorder.kind !== kind) {
-    throw new Error(`The page got a happening for ${kind} while its recorder was ${place.recorder.kind}`);
-  }
 }

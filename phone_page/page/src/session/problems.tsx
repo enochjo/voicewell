@@ -1,4 +1,4 @@
-import { type RefObject, useRef, useState } from "react";
+import { type RefObject, useRef } from "react";
 import type { ProblemShown } from "../core/problems";
 import { useChanged } from "../look/hooks/changed";
 import { useLastDrawn } from "../look/hooks/last_drawn";
@@ -8,6 +8,7 @@ import { QuietButton } from "../parts/parts";
 import { usePage } from "../world/page_given";
 import { closeUp } from "./following";
 import { useClosedUp } from "./hooks/closed_up";
+import { useEachKeptUntilGone } from "./hooks/each_kept";
 import { VoicewellsBubble } from "./message";
 import { markedAs, standingIn } from "./session_parts";
 
@@ -22,21 +23,14 @@ export function Problems({
   readonly held: boolean;
   readonly session: RefObject<HTMLElement | null>;
 }) {
-  const [said, setSaid] = useState<ReadonlyMap<ProblemShown["kind"], ProblemShown>>(new Map());
+  const { drawAgain } = usePage();
   const wrong = new Map(problems.map((problem) => [problem.kind, problem]));
-  if ([...wrong.keys()].some((kind) => !said.has(kind))) {
-    setSaid(new Map([...said, ...wrong]));
-  }
+  const { kept: said, gone: putRight } = useEachKeptUntilGone(wrong, drawAgain);
   const gone = said.size < useLastDrawn(said.size);
   useClosedUp(session, gone, closeUp);
   useSent(() => standingIn(session.current), gone ? FOLDS : null, null);
-  const drawn = [...said].map(([kind, last]) => (
-    <Problem
-      key={kind}
-      problem={wrong.get(kind) ?? last}
-      going={!(held || wrong.has(kind))}
-      gone={() => setSaid((now) => new Map([...now].filter(([each]) => each !== kind)))}
-    />
+  const drawn = [...said].map(([kind, problem]) => (
+    <Problem key={kind} problem={problem} going={!(held || wrong.has(kind))} gone={() => putRight(kind)} />
   ));
   return drawn.length === 0 ? null : (
     <div className="problems" {...markedAs("problems")}>

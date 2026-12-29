@@ -1,5 +1,6 @@
 import { lineShown, typedShown, type WordShown } from "../core/words";
 import { timed } from "../look/motion";
+import type { BubbleSlides } from "./bubble_slides";
 import { pulsing } from "./pulsing";
 import { type Crossing, goingIn, movesOn } from "./word_motions";
 
@@ -21,7 +22,7 @@ export interface WordLine {
   readonly stop: () => void;
 }
 
-export function wordLine(line: HTMLElement, isUnfinished: () => boolean): WordLine {
+export function wordLine(line: HTMLElement, slides: BubbleSlides, isUnfinished: () => boolean): WordLine {
   const cue = cueIn(line);
   let drawn: readonly Drawn[] = [];
   const writes = (now: readonly Drawn[]) => {
@@ -53,7 +54,7 @@ export function wordLine(line: HTMLElement, isUnfinished: () => boolean): WordLi
       lay(drawn);
       const [before, kept] = [drawn, new Map(drawn.map((each) => [each.word.id, each]))];
       const moves = movesOn(
-        line,
+        { line, slides },
         before.map(({ element }) => element),
       );
       lay([...words, ...typed].map((word) => nextDrawn(kept.get(word.id), word, typed.has(word))));

@@ -1,14 +1,21 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef } from "react";
 
-export function useFillSteps(filling: boolean, eachStep: (step: () => void) => () => void): number {
-  const [steps, setSteps] = useState(0);
+export function useStepping(
+  filling: boolean,
+  eachStep: (step: () => void) => () => void,
+  drawAgain: () => void,
+): boolean {
+  const steps = useRef(false);
   useEffect(() => {
     if (!filling) {
       return;
     }
-    const step = () => setSteps((taken) => taken + 1);
+    const step = () => {
+      steps.current = true;
+      drawAgain();
+    };
     step();
     return eachStep(step);
-  }, [filling, eachStep]);
-  return steps;
+  }, [filling, eachStep, drawAgain]);
+  return steps.current;
 }

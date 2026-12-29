@@ -1,14 +1,15 @@
 import { type ChangesShown, changesShown } from "../core/word_changes";
 import { motionTime } from "../look/token_values";
 import { clock } from "../world/clock";
+import type { BubbleSlides } from "./bubble_slides";
 import type { Says, WordsDrawn } from "./hooks/words";
 import { wordLine } from "./word_line";
 
-export function drawnIn(element: HTMLElement): WordsDrawn {
+export function drawnIn(element: HTMLElement, slides: BubbleSlides): WordsDrawn {
   let unfinished = false;
   let turnsOver = false;
   let stopNext: () => void = () => undefined;
-  const line = wordLine(element, () => unfinished);
+  const line = wordLine(element, slides, () => unfinished);
   const next = (seconds: number, then: () => void) => {
     stopNext = clock.after(seconds, then);
   };

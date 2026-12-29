@@ -7,8 +7,8 @@ import { type Stands, useSent } from "../look/hooks/sent";
 import { FADES_IN, FOLDS, GIVES_WAY, timed, timedAfter } from "../look/motion";
 import { PersonIcon } from "../parts/icons";
 import { Under } from "../parts/under";
-import { movesPastTheTab } from "./beside_the_tab";
 import { useDrawnBefore } from "./hooks/drawn_before";
+import { useSessionMotions } from "./hooks/session_motions";
 import { useSlides } from "./hooks/slides";
 import { useTapped } from "./hooks/tapped";
 import { useWhileItStands } from "./hooks/while_it_stands";
@@ -23,9 +23,10 @@ export function Conversation({
   circleTapped,
 }: {
   readonly conversation: ConversationShown;
-  readonly bubbleTapped: (bubble: number) => void;
-  readonly circleTapped: ((bubble: number) => void) | null;
+  readonly bubbleTapped: (bubble: BubbleShown["id"]) => void;
+  readonly circleTapped: ((bubble: BubbleShown["id"]) => void) | null;
 }) {
+  const { movesPastTheTab } = useSessionMotions().tab;
   const feed = useRef<HTMLOListElement>(null);
   useWhileItStands(movesPastTheTab, feed, true);
   const justSaid = useDrawnBefore();
@@ -78,8 +79,8 @@ function Said({
   readonly bubble: BubbleShown;
   readonly opensRun: boolean;
   readonly justSaid: boolean;
-  readonly bubbleTapped: (bubble: number) => void;
-  readonly circleTapped: ((bubble: number) => void) | null;
+  readonly bubbleTapped: (bubble: BubbleShown["id"]) => void;
+  readonly circleTapped: ((bubble: BubbleShown["id"]) => void) | null;
 }) {
   const { id, voice, words, unfinished, original, notCaptioned } = bubble;
   const { whose, look } = drawnFor(voice);
@@ -153,7 +154,7 @@ function VoicesCircle({
   circleTapped,
 }: {
   readonly bubble: BubbleShown;
-  readonly circleTapped: ((bubble: number) => void) | null;
+  readonly circleTapped: ((bubble: BubbleShown["id"]) => void) | null;
 }) {
   if (voice === null) {
     return (
@@ -172,24 +173,36 @@ function VoicesCircle({
   );
 }
 
-function Circle({
-  names,
-  children,
-}: {
-  readonly names: { readonly name: string; readonly tapped: () => void } | null;
-  readonly children: ReactNode;
-}) {
-  const circle = useRef<HTMLElement | null>(null);
-  const drawn = (element: HTMLElement | null) => {
-    circle.current = element;
-  };
+interface CircleNames {
+  readonly name: string;
+  readonly tapped: () => void;
+}
+
+function Circle({ names, children }: { readonly names: CircleNames | null; readonly children: ReactNode }) {
+  return names === null ? <PlainCircle>{children}</PlainCircle> : <NamingCircle names={names}>{children}</NamingCircle>;
+}
+
+function PlainCircle({ children }: { readonly children: ReactNode }) {
+  const circle = useRef<HTMLSpanElement>(null);
   useCameIn(circle, FADES_IN);
-  return names === null ? (
-    <span className="circle" ref={drawn}>
+  return (
+    <span className="circle" ref={circle}>
       {children}
     </span>
-  ) : (
-    <button type="button" className="circle" aria-label={`Name ${names.name}`} onClick={names.tapped} ref={drawn}>
+  );
+}
+
+function NamingCircle({
+  names: { name, tapped },
+  children,
+}: {
+  readonly names: CircleNames;
+  readonly children: ReactNode;
+}) {
+  const circle = useRef<HTMLButtonElement>(null);
+  useCameIn(circle, FADES_IN);
+  return (
+    <button type="button" className="circle" aria-label={`Name ${name}`} onClick={tapped} ref={circle}>
       {children}
     </button>
   );

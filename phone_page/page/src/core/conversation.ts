@@ -1,8 +1,8 @@
-import type { Bubble, LanguagesChanged, SaidBy, ToPhone } from "../wire/session_messages";
+import type { Bubble, LanguagesChanged, SaidBy, ToPhone, TurnId, VoiceNumber } from "../wire/session_messages";
 import type { ConversationHappening } from "./happening";
 import { nameOf } from "./languages";
 import type { ConversationPart, Naming, Note, Place, PlaceOf } from "./place";
-import { type Handlers, type Step, unchanged } from "./step";
+import { type AtPlaces, type Handlers, mayComeLate, onlyHappensAt, type StepTo } from "./step";
 
 export const nothingSaid: ConversationPart = {
   bubbles: [],
@@ -16,49 +16,72 @@ export const nothingSaid: ConversationPart = {
   originalsShown: new Set(),
 };
 
+type Change<Told extends readonly unknown[]> = (
+  conversation: ConversationPart,
+  ...told: Told
+) => Partial<ConversationPart>;
+
+const inSession = <Told extends readonly unknown[]>(change: Change<Told>): AtPlaces<Told> => ({
+  in_session: (place, ...told) => ({ to: changed(place, change(place.conversation, ...told)), effects: [] }),
+});
+
+const inOrAfterSession = <Told extends readonly unknown[]>(change: Change<Told>): AtPlaces<Told> => ({
+  ...inSession(change),
+  session_ended: (place, ...told) => ({
+    to:
+      place.was.kind === "unseen"
+        ? place
+        : {
+            ...place,
+            was: {
+              ...place.was,
+              conversation: { ...place.was.conversation, ...change(place.was.conversation, ...told) },
+            },
+          },
+    effects: [],
+  }),
+});
+
 export const conversationHandlers: Handlers<ConversationHappening> = {
-  just_corrected_over: (place, { correction }) =>
-    changed(place, ({ justCorrected }) => ({
+  just_corrected_over: mayComeLate(
+    inOrAfterSession(({ justCorrected }, { correction }) => ({
       justCorrected: new Map([...justCorrected].filter(([, last]) => last !== correction)),
     })),
-  circle_tapped: (place, { bubble: id }) =>
-    changed(place, ({ bubbles }) =>
+  ),
+  circle_tapped: onlyHappensAt(
+    inSession(({ bubbles }, { bubble: id }) =>
       bubbles.some((bubble) => bubble.id === id) ? { naming: { bubble: id, remember: false } } : {},
     ),
-  bubble_tapped: (place, { bubble }) =>
-    changed(place, ({ originalsShown }) => ({
+  ),
+  bubble_tapped: onlyHappensAt(
+    inOrAfterSession(({ originalsShown }, { bubble }) => ({
       originalsShown: originalsShown.has(bubble)
         ? new Set([...originalsShown].filter((id) => id !== bubble))
         : new Set([...originalsShown, bubble]),
     })),
-  remember_tapped: (place) =>
-    changed(place, ({ naming }) => (naming === null ? {} : { naming: { ...naming, remember: !naming.remember } })),
-  name_saved: (place, { name }) => {
-    const card = namingShown(place);
-    if (card === null) {
-      return unchanged(place);
-    }
-    const { bubble, remember } = card;
-    const message = { kind: "name_voice", bubble, name, remember } as const;
-    return { place: namingShut(place).place, effects: [{ kind: "tell_session", connection: "text", message }] };
-  },
+  ),
+  remember_tapped: onlyHappensAt(
+    inSession(({ naming }) => (naming === null ? {} : { naming: { ...naming, remember: !naming.remember } })),
+  ),
+  name_saved: onlyHappensAt({
+    in_session: (place, { name }) => {
+      const card = namingShown(place);
+      if (card === null) {
+        return { to: place, effects: [] };
+      }
+      const { bubble, remember } = card;
+      const message = { kind: "name_voice", bubble, name, remember } as const;
+      return { to: namingShut(place), effects: [{ kind: "tell_session", connection: "text", message }] };
+    },
+  }),
 };
 
-export function namingShut(place: Place): Step {
-  return changed(place, () => ({ naming: null }));
+export function namingShut(place: PlaceOf<"in_session">): PlaceOf<"in_session"> {
+  return changed(place, { naming: null });
 }
 
-function changed(place: Place, change: (conversation: ConversationPart) => Partial<ConversationPart>): Step {
-  if (place.kind === "in_session") {
-    const { conversation } = place;
-    return { place: { ...place, conversation: { ...conversation, ...change(conversation) } }, effects: [] };
-  }
-  if (place.kind === "session_ended" && "conversation" in place.was) {
-    const { conversation } = place.was;
-    const was = { ...place.was, conversation: { ...conversation, ...change(conversation) } };
-    return { place: { ...place, was }, effects: [] };
-  }
-  return unchanged(place);
+function changed(place: PlaceOf<"in_session">, change: Partial<ConversationPart>): PlaceOf<"in_session"> {
+  return { ...place, conversation: { ...place.conversation, ...change } };
 }
 
 type ConversationTold = Extract<
@@ -76,61 +99,64 @@ type ConversationTold = Extract<
   }
 >;
 
-export function conversationTold(place: PlaceOf<"in_session">, message: ConversationTold): Step {
-  switch (message.kind) {
-    case "caught_up":
-      return changed(place, () => ({ caughtUp: true }));
-    case "people_here":
-      return { place: { ...place, here: message.count }, effects: [] };
-    case "languages_changed":
-      return changed(place, (conversation) => ({ notes: noted(conversation, noteOf(message)) }));
-    case "said_by":
-      return afterSaidBy(place, message);
-    case "voice_named":
-      return changed(place, ({ names }) => ({ names: new Map(names).set(message.voice, message.name) }));
-    case "voices_not_read":
-      return changed(place, (conversation) => ({
-        notes: noted(
-          conversation,
-          "Voices couldn't be loaded, so this session won't recognise or remember anyone. Captions carry on, and " +
-            "nothing needs doing.",
-        ),
-      }));
-    case "bubble":
-      return changed(place, ({ bubbles }) => ({
-        bubbles: [...new Map([...bubbles, message].map((bubble) => [bubble.id, bubble])).values()],
-      }));
-    case "bubble_gone":
-      return changed(place, ({ bubbles, naming }) => ({
-        bubbles: bubbles.filter(({ id }) => id !== message.id),
-        naming: naming?.bubble === message.id ? null : naming,
-      }));
-  }
-}
+export const conversationTold: Handlers<ConversationTold> = {
+  caught_up: onlyHappensAt(inSession(() => ({ caughtUp: true }))),
+  people_here: onlyHappensAt({ in_session: (place, { count }) => ({ to: { ...place, here: count }, effects: [] }) }),
+  languages_changed: onlyHappensAt(
+    inSession((conversation, message) => ({ notes: noted(conversation, noteOf(message)) })),
+  ),
+  said_by: onlyHappensAt({ in_session: afterSaidBy }),
+  voice_named: onlyHappensAt(
+    inSession(({ names }, { voice, name }) => ({ names: new Map([...names, [voice, name]]) })),
+  ),
+  voices_not_read: onlyHappensAt(
+    inSession((conversation) => ({
+      notes: noted(
+        conversation,
+        "Voices couldn't be loaded, so this session won't recognise or remember anyone. Captions carry on, and " +
+          "nothing needs doing.",
+      ),
+    })),
+  ),
+  bubble: onlyHappensAt(
+    inSession(({ bubbles }, message) => ({
+      bubbles: [...new Map([...bubbles, message].map((bubble) => [bubble.id, bubble])).values()],
+    })),
+  ),
+  bubble_gone: onlyHappensAt(
+    inSession(({ bubbles, naming }, gone) => ({
+      bubbles: bubbles.filter(({ id }) => id !== gone.id),
+      naming: naming?.bubble === gone.id ? null : naming,
+    })),
+  ),
+};
 
 export const CORRECTED_SHOWN_FOR_SECONDS = 2;
 
-function afterSaidBy(place: PlaceOf<"in_session">, { voice, bubbles }: SaidBy): Step {
+function afterSaidBy(place: PlaceOf<"in_session">, { voice, bubbles }: SaidBy): StepTo<PlaceOf<"in_session">> {
   const { corrections, justCorrected } = place.conversation;
   const saidBy = new Map([...place.conversation.saidBy, ...bubbles.map((id) => [id, voice] as const)]);
-  const moved = bubbles.filter((id) => ![null, voice].includes(voiceOf(place.conversation, id)));
+  const moved = bubbles.filter((id) => {
+    const was = voiceOf(place.conversation, id);
+    return was !== null && was !== voice;
+  });
   if (moved.length === 0) {
-    return changed(place, () => ({ saidBy }));
+    return { to: changed(place, { saidBy }), effects: [] };
   }
   const correction = corrections + 1;
   return {
-    place: changed(place, () => ({
+    to: changed(place, {
       saidBy,
       justCorrected: new Map([...justCorrected, ...moved.map((id) => [id, correction] as const)]),
       corrections: correction,
-    })).place,
+    }),
     effects: [
       { kind: "later", seconds: CORRECTED_SHOWN_FOR_SECONDS, happening: { kind: "just_corrected_over", correction } },
     ],
   };
 }
 
-function voiceOf({ saidBy }: ConversationPart, bubble: number): number | null {
+function voiceOf({ saidBy }: ConversationPart, bubble: TurnId): VoiceNumber | null {
   return saidBy.get(bubble) ?? null;
 }
 
@@ -152,14 +178,27 @@ function noteOf({ change, language, yours }: LanguagesChanged): string {
 }
 
 export function conversationOn(place: Place): ConversationPart | null {
-  const session = place.kind === "session_ended" ? place.was : place;
-  return "conversation" in session && session.conversation.caughtUp ? session.conversation : null;
+  const conversation = conversationHeld(place);
+  return conversation?.caughtUp ? conversation : null;
+}
+
+function conversationHeld(place: Place): ConversationPart | null {
+  switch (place.kind) {
+    case "in_session":
+      return place.conversation;
+    case "session_ended":
+      return place.was.kind === "unseen" ? null : place.was.conversation;
+    case "start":
+    case "starting_up":
+    case "joining":
+      return null;
+  }
 }
 
 export interface ConversationShown {
   readonly listening: string | null;
   readonly feed: readonly FeedEntry[];
-  readonly originalsShown: ReadonlySet<number>;
+  readonly originalsShown: ReadonlySet<TurnId>;
 }
 
 export function conversationShown(conversation: ConversationPart): ConversationShown {
@@ -175,7 +214,7 @@ type FeedEntry =
   | { readonly kind: "note"; readonly id: number; readonly text: string };
 
 export interface BubbleShown {
-  readonly id: number;
+  readonly id: TurnId;
   readonly voice: VoiceShown | null;
   readonly words: string;
   readonly unfinished: boolean;
@@ -192,7 +231,7 @@ interface VoiceShown {
 function feedShown(conversation: ConversationPart): readonly FeedEntry[] {
   const feed: FeedEntry[] = [];
   const unshown = [...conversation.notes];
-  let before: number | null | undefined;
+  let before: VoiceNumber | null | undefined;
   for (const bubble of conversation.bubbles) {
     for (let note = unshown[0]; note !== undefined && note.after < bubble.id; note = unshown[0]) {
       feed.push(noteShown(note));
@@ -232,14 +271,12 @@ const whyNotCaptioned = ({ caption }: Bubble) =>
 
 const SPEAKER_COLOURS = 6;
 
-function voiceShown(named: string | undefined, voice: number, corrected: boolean): VoiceShown {
-  const [first] = new Intl.Segmenter().segment(named ?? "");
+function voiceShown(named: string | undefined, voice: VoiceNumber, corrected: boolean): VoiceShown {
+  const [first] = new Intl.Segmenter("en").segment(named ?? "");
   return {
     name: named ?? `Voice ${voice}`,
     named:
-      first === undefined
-        ? null
-        : { letter: first.segment.toLocaleUpperCase(), colour: ((voice - 1) % SPEAKER_COLOURS) + 1 },
+      first === undefined ? null : { letter: first.segment.toUpperCase(), colour: ((voice - 1) % SPEAKER_COLOURS) + 1 },
     corrected,
   };
 }

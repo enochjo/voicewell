@@ -1,5 +1,4 @@
 import { tokenNumber } from "../look/token_values";
-import { stillToGo } from "./bubble_slides";
 import type { BubbleAndCircle } from "./hooks/drawn_around";
 import { type Edge, type Line, lineFrom, type Melted, type Point, type Slope, walked } from "./shape_line";
 import { eased, held } from "./share";
@@ -25,10 +24,14 @@ export interface Sizes {
   readonly within: number;
 }
 
-export function sizesOf(lines: Element, { bubble, circlePlace, continues }: BubbleAndCircle, within: number): Sizes {
+export function sizesOf(
+  lines: Element,
+  { bubble, circlePlace, continues, motions }: BubbleAndCircle,
+  within: number,
+): Sizes {
   const both = lines.getBoundingClientRect();
   const { right, width, height } = bubble.getBoundingClientRect();
-  const late = stillToGo(bubble);
+  const late = motions.slides.stillToGo(bubble);
   const [wide, high] = [width - late.wide, height - late.high];
   const across = circlePlace.getBoundingClientRect().width;
   const circle = across / 2;

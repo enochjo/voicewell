@@ -1,5 +1,5 @@
-import { asks } from "../wire/front_desk_asks";
-import { type OneIn, type OneOf, read } from "../wire/read";
+import { asks, type HostKey } from "../wire/front_desk_asks";
+import { isOne, type OneIn, type OneOf, read } from "../wire/read";
 
 export type AskName = keyof typeof asks;
 
@@ -34,48 +34,28 @@ export function askingLater(asked: Asked, after: number): AskEffect {
   return { kind: "ask_front_desk", asked, after };
 }
 
-export type AnswerHandlers<Name extends AskName, Held, Takes, Handled = never> = {
-  readonly [Each in Name]: (
-    held: Held,
-    answer: Exclude<AnswerTo<Each>, Handled> | null,
-    to: { readonly asked: Asked<Each>; readonly at: number },
-  ) => Takes;
-};
-
-interface Answering<Name extends AskName, Held, Takes, Handled extends AnswerTo<AskName>> {
-  readonly handlers: AnswerHandlers<Name, Held, Takes, Handled>;
-  readonly handled: readonly Handled["kind"][];
+export interface Replied<Name extends AskName> {
+  readonly asked: Asked<Name>;
+  readonly at: number;
 }
 
 export function answerIn<Name extends AskName>(name: Name, text: string | null): AnswerTo<Name> | null {
   return text === null ? null : read(text, readAs[name].answers);
 }
 
-export function onAnswer<Name extends AskName, Held, Takes, Handled extends AnswerTo<AskName>>(
-  { handlers, handled }: Answering<Name, Held, Takes, Handled>,
-  held: Held,
-  { asked, text, at }: Answered,
-): Takes | null {
-  if (!isAskedOf(handlers, asked)) {
-    return null;
-  }
-  const name: Name = asked.kind;
-  const answer = answerIn(name, text);
-  return answer === null || isLeft(answer, handled) ? handlers[name](held, answer, { asked, at }) : null;
-}
-
-function isAskedOf<Name extends AskName>(
+export function isAskedOf<Name extends AskName>(
   handlers: Readonly<Record<Name, unknown>>,
   asked: Asked,
 ): asked is Asked<Name> {
   return asked.kind in handlers;
 }
 
-function isLeft<Answer extends AnswerTo<AskName>, Handled extends AnswerTo<AskName>>(
-  answer: Answer,
-  handled: readonly Handled["kind"][],
-): answer is Exclude<Answer, Handled> {
-  return !handled.includes(answer.kind);
+export function hostKeyIn(key: string): HostKey {
+  const asked = { kind: "end_or_cancel", host_key: key };
+  if (!isOne(asked, asks.end_or_cancel.asked)) {
+    throw new Error("The Front desk doesn't take this as a Host key");
+  }
+  return asked.host_key;
 }
 
 export const ASKED_AGAIN_AFTER_SECONDS = 2;

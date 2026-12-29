@@ -1,6 +1,7 @@
 import { type MemberShown, membersShown } from "../core/members";
 import { openShown } from "../core/start";
-import { FOLDS, useKeptUntilGone } from "../look/motion";
+import { useLastShown } from "../look/hooks/kept";
+import { FOLDS } from "../look/motion";
 import { PersonIcon, SignOutIcon } from "../parts/icons";
 import { DangerButton } from "../parts/parts";
 import { RowSays, type RowShown, Rows } from "../parts/rows";
@@ -8,7 +9,7 @@ import { usePage } from "../world/page_given";
 
 export function Members() {
   const { happened, page } = usePage();
-  const [shown] = useKeptUntilGone(membersShown(page));
+  const shown = useLastShown(membersShown(page));
   if (shown === null) {
     return null;
   }

@@ -1,3 +1,4 @@
+import { standing } from "./machine";
 import type { Place, PlaceOf } from "./place";
 import type { SignInState } from "./sign_in";
 
@@ -21,13 +22,5 @@ export function pageIn(held: PageHeld): WholePage {
 }
 
 export function placeIn<Kind extends Place["kind"]>(held: PageHeld, kind: Kind): PlaceOf<Kind> {
-  const { place } = pageIn(held);
-  if (!isAt(place, kind)) {
-    throw new Error(`The page was asked what ${kind} shows while showing ${place.kind}`);
-  }
-  return place;
-}
-
-function isAt<Kind extends Place["kind"]>(place: Place, kind: Kind): place is PlaceOf<Kind> {
-  return place.kind === kind;
+  return standing(pageIn(held).place, kind);
 }

@@ -1,31 +1,86 @@
-import type { SignedOut } from "../wire/front_desk_asks";
 import type { ByKind } from "../wire/read";
 import { type Arrived, AUDIO_PATH, type FromPhone, type TappedToRecord, TEXT_PATH } from "../wire/session_messages";
-import type { AnswerHandlers, AskEffect, AskName } from "./front_desk";
+import type { AnswerTo, AskEffect, AskName, Replied } from "./front_desk";
 import type { Connection, Happening } from "./happening";
 import type { KeepEffect } from "./kept";
-import type { Place, PlaceOf } from "./place";
-import type { SignInState } from "./sign_in";
+import { type LeadsOf, type State, standing } from "./machine";
+import type { Place, PlaceLeadsTo } from "./place";
+import type { SignInLeadsTo, SignInState } from "./sign_in";
 
-export interface Step {
-  readonly place: Place;
+export interface StepTo<Each> {
+  readonly to: Each;
   readonly effects: readonly Effect[];
 }
 
-export type Handlers<Each extends { readonly kind: string }> = {
-  readonly [Kind in keyof ByKind<Each>]: (place: Place, happening: ByKind<Each>[Kind], signIn: SignInState) => Step;
+type HandledAt<Each extends State, Leads extends LeadsOf<Each>, Told extends readonly unknown[]> = {
+  readonly [Kind in Each["kind"]]?: (
+    state: Extract<Each, { readonly kind: Kind }>,
+    ...told: Told
+  ) => StepTo<Extract<Each, { readonly kind: Leads[Kind] }>>;
 };
 
-export interface SignInStep {
-  readonly signIn: SignInState;
-  readonly effects: readonly Effect[];
+interface Handler<Each extends State, Leads extends LeadsOf<Each>, Told extends readonly unknown[]> {
+  readonly at: HandledAt<Each, Leads, Told>;
+  readonly elsewhere: ((state: Each, ...told: Told) => readonly Effect[]) | null;
 }
 
-export type SignInHandlers<Each extends { readonly kind: string }> = {
-  readonly [Kind in keyof ByKind<Each>]: (signIn: SignInState, happening: ByKind<Each>[Kind]) => SignInStep;
+export type AtPlaces<Told extends readonly unknown[]> = HandledAt<Place, PlaceLeadsTo, Told>;
+
+type PlaceHandler<Told extends readonly unknown[]> = Handler<Place, PlaceLeadsTo, Told>;
+
+export type Handlers<Each extends State> = {
+  readonly [Kind in keyof ByKind<Each>]: PlaceHandler<readonly [happening: ByKind<Each>[Kind], signIn: SignInState]>;
 };
 
-export type SignInAnswers<Name extends AskName> = AnswerHandlers<Name, SignInState, SignInStep, SignedOut>;
+export type PlaceAnswers<Name extends AskName> = {
+  readonly [Each in Name]: PlaceHandler<readonly [answer: AnswerTo<Each> | null, to: Replied<Each>]>;
+};
+
+export type SignInHandler<Told extends readonly unknown[]> = Handler<SignInState, SignInLeadsTo, Told>;
+
+export type SignInHandlers<Each extends State> = {
+  readonly [Kind in keyof ByKind<Each>]: SignInHandler<readonly [happening: ByKind<Each>[Kind]]>;
+};
+
+function handling<Each extends State, Leads extends LeadsOf<Each>>() {
+  return {
+    onlyHappensAt: <Told extends readonly unknown[]>(at: HandledAt<Each, Leads, Told>): Handler<Each, Leads, Told> => ({
+      at,
+      elsewhere: null,
+    }),
+    mayComeLate: <Told extends readonly unknown[]>(at: HandledAt<Each, Leads, Told>): Handler<Each, Leads, Told> => ({
+      at,
+      elsewhere: () => [],
+    }),
+    mayComeLateAndStill: <Told extends readonly unknown[]>(
+      elsewhere: (state: Each, ...told: Told) => readonly Effect[],
+      at: HandledAt<Each, Leads, Told>,
+    ): Handler<Each, Leads, Told> => ({ at, elsewhere }),
+  };
+}
+
+export const { onlyHappensAt, mayComeLate, mayComeLateAndStill } = handling<Place, PlaceLeadsTo>();
+
+export const { onlyHappensAt: onlyHappensWhile, mayComeLate: mayComeLateWhile } = handling<
+  SignInState,
+  SignInLeadsTo
+>();
+
+export function stepOf<Each extends State, Leads extends LeadsOf<Each>, Told extends readonly unknown[]>(
+  { at, elsewhere }: Handler<Each, Leads, Told>,
+  state: Each,
+  ...told: Told
+): StepTo<Each> {
+  const kind: Each["kind"] = state.kind;
+  const step = at[kind]?.(standing(state, kind), ...told);
+  if (step !== undefined) {
+    return { to: step.to, effects: step.effects };
+  }
+  if (elsewhere === null) {
+    throw new Error(`This happens only at ${Object.keys(at).join(" or ")}, but the page is at ${kind}`);
+  }
+  return { to: state, effects: elsewhere(state, ...told) };
+}
 
 export type Effect =
   | AskEffect
@@ -53,18 +108,8 @@ export type Effect =
   | { readonly kind: "copy"; readonly text: string }
   | { readonly kind: "share"; readonly link: string };
 
-export function unchanged(place: Place): Step {
-  return { place, effects: [] };
-}
-
 export function connectionAddress(connection: Connection, sessionAddress: string): string {
   const address = new URL({ text: TEXT_PATH, audio: AUDIO_PATH }[connection], sessionAddress);
   address.protocol = address.protocol === "https:" ? "wss:" : "ws:";
   return address.toString();
-}
-
-export function assertShowing<Kind extends Place["kind"]>(place: Place, kind: Kind): asserts place is PlaceOf<Kind> {
-  if (place.kind !== kind) {
-    throw new Error(`The page got a happening for ${kind} while showing ${place.kind}`);
-  }
 }

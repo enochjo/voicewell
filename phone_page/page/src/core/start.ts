@@ -1,45 +1,47 @@
-import type { Group } from "../wire/front_desk_asks";
+import type { AccountId, Group, GroupId, HostKey } from "../wire/front_desk_asks";
 import {
-  type AnswerHandlers,
+  type AnswerTo,
   ASKED_AGAIN_AFTER_SECONDS,
   type AskEffect,
   asking,
   askingLater,
+  type Replied,
   STILL_UNREACHED,
 } from "./front_desk";
 import type { StartHappening } from "./happening";
 import { type PageHeld, pageIn, placeIn } from "./held";
 import { CHOOSE_FIRST, spokenOn } from "./languages";
-import type { AccountRow, AtStart, Place, PlaceOf, StartOpen } from "./place";
+import { type AccountRow, atStart, type LeadsPlaceTo, type Place, type PlaceOf, type StartOpen } from "./place";
 import { type GoogleButtonShown, googleButtonOf, type SignInState } from "./sign_in";
-import { assertShowing, type Handlers, type Step, unchanged } from "./step";
+import {
+  type Effect,
+  type Handlers,
+  mayComeLate,
+  mayComeLateAndStill,
+  onlyHappensAt,
+  type PlaceAnswers,
+  type StepTo,
+} from "./step";
 
-export function atStart({ speaks, problem }: Pick<AtStart, "speaks" | "problem">): AtStart {
-  return { kind: "start", speaks, problem, open: null, row: null, member: null, cancelling: null };
+export function cancelling(from: LeadsPlaceTo<"start">, hostKey: HostKey): StepTo<PlaceOf<"start">> {
+  return { to: { ...atStart(from, null), cancelling: hostKey }, effects: [askingToEnd(hostKey)] };
 }
 
-export function cancelling(speaks: string | null, hostKey: string): Step {
-  return { place: { ...atStart({ speaks, problem: null }), cancelling: hostKey }, effects: [askingToEnd(hostKey)] };
-}
-
-export function askingToEnd(hostKey: string): AskEffect {
+export function askingToEnd(hostKey: HostKey): AskEffect {
   return asking({ kind: "end_or_cancel", host_key: hostKey });
 }
 
 export const startHandlers: Handlers<StartHappening> = {
-  panel_tapped: (place, { opens }) => {
-    assertShowing(place, "start");
-    const member = opens === "members" ? null : place.member;
-    return { place: { ...place, open: place.open === opens ? null : opens, member }, effects: [] };
-  },
-  account_row_tapped: (place, { row }) => {
-    assertShowing(place, "start");
-    return { place: { ...place, row: place.row === row ? null : row }, effects: [] };
-  },
-  group_chosen: (place) => {
-    assertShowing(place, "start");
-    return { place: { ...place, open: null }, effects: [] };
-  },
+  panel_tapped: onlyHappensAt({
+    start: (place, { opens }) => {
+      const member = opens === "members" ? null : place.member;
+      return { to: { ...place, open: place.open === opens ? null : opens, member }, effects: [] };
+    },
+  }),
+  account_row_tapped: onlyHappensAt({
+    start: (place, { row }) => ({ to: { ...place, row: place.row === row ? null : row }, effects: [] }),
+  }),
+  group_chosen: onlyHappensAt({ start: (place) => ({ to: { ...place, open: null }, effects: [] }) }),
 };
 
 export function signInChangedOn(
@@ -50,30 +52,51 @@ export function signInChangedOn(
     return place;
   }
   if (was.kind === "signed_in" && now.kind !== "signed_in") {
-    return { ...atStart({ speaks: place.speaks, problem: null }), cancelling: place.cancelling };
+    return { ...atStart(place, null), cancelling: place.cancelling };
   }
   return place.open === "members" && was.group?.id !== now.group?.id ? { ...place, open: null } : place;
 }
 
-export const startAnswers: AnswerHandlers<"make_group" | "end_or_cancel", Place, Step> = {
-  make_group: (place, answer) =>
-    answer?.kind === "group_made" && place.kind === "start" && (place.open === "groups" || place.open === "new_group")
-      ? { place: { ...place, open: null }, effects: [] }
-      : unchanged(place),
-  end_or_cancel: (place, answer, { asked }) => {
-    if (answer === null) {
-      return { place, effects: [askingLater(asked, ASKED_AGAIN_AFTER_SECONDS)] };
-    }
-    return place.kind === "start" && place.cancelling === asked.host_key
-      ? { place: { ...place, cancelling: null }, effects: [] }
-      : unchanged(place);
-  },
+export const startAnswers: PlaceAnswers<"make_group" | "end_or_cancel"> = {
+  make_group: mayComeLate({
+    start: (place, answer) => ({
+      to: answer?.kind === "group_made" && isPickingGroup(place.open) ? { ...place, open: null } : place,
+      effects: [],
+    }),
+  }),
+  end_or_cancel: mayComeLateAndStill(askingAgainToEnd, {
+    start: (place, answer, to) => ({
+      to: answer !== null && place.cancelling === to.asked.host_key ? { ...place, cancelling: null } : place,
+      effects: askingAgainToEnd(place, answer, to),
+    }),
+  }),
 };
+
+function isPickingGroup(open: StartOpen | null): boolean {
+  switch (open) {
+    case "groups":
+    case "new_group":
+      return true;
+    case "members":
+    case "languages":
+    case "account":
+    case null:
+      return false;
+  }
+}
+
+function askingAgainToEnd(
+  _: Place,
+  answer: AnswerTo<"end_or_cancel"> | null,
+  { asked }: Replied<"end_or_cancel">,
+): readonly Effect[] {
+  return answer === null ? [askingLater(asked, ASKED_AGAIN_AFTER_SECONDS)] : [];
+}
 
 export interface OpenShown {
   readonly panel: StartOpen | null;
   readonly row: AccountRow | null;
-  readonly member: number | null;
+  readonly member: AccountId | null;
 }
 
 export function openShown(page: PageHeld): OpenShown {
@@ -110,9 +133,22 @@ function groupPicked({ open }: PlaceOf<"start">, signIn: SignInState): StartShow
       if (signIn.group === null) {
         return { name: "a new Group", opens: "new_group", open: open === "new_group" };
       }
-      const opens = open === "new_group" || open === "members" ? open : "groups";
+      const opens = opensFrom(open);
       return { name: signIn.group.name, opens, open: open === opens };
     }
+  }
+}
+
+function opensFrom(open: StartOpen | null): StartOpen {
+  switch (open) {
+    case "new_group":
+    case "members":
+      return open;
+    case "groups":
+    case "languages":
+    case "account":
+    case null:
+      return "groups";
   }
 }
 
@@ -151,7 +187,7 @@ function inTheWay(place: PlaceOf<"start">, signIn: SignInState): string | null {
 
 export function groupsShown(page: PageHeld): {
   readonly groups: readonly (Group & { readonly chosen: boolean })[];
-  readonly chosen: number | null;
+  readonly chosen: GroupId | null;
   readonly making: boolean;
   readonly membersReady: boolean;
 } {

@@ -1,10 +1,28 @@
-import type { AccountShown } from "../wire/front_desk_asks";
-import { accountAnswers, accountHandlers, accountTold, askingAccount } from "./account";
-import { ASKED_AGAIN_AFTER_SECONDS, answerIn, asking, askingLater, onAnswer, SILENT_AFTER_SECONDS } from "./front_desk";
+import type { AccountShown, SignedOut } from "../wire/front_desk_asks";
+import { accountAnswers, accountHandlers, accountTold, askingAccount, type SignInAnswers } from "./account";
+import {
+  type Answered,
+  type AnswerTo,
+  ASKED_AGAIN_AFTER_SECONDS,
+  type AskName,
+  answerIn,
+  asking,
+  askingLater,
+  isAskedOf,
+  SILENT_AFTER_SECONDS,
+} from "./front_desk";
 import type { SignInHappening } from "./happening";
 import { type Kept, keeping } from "./kept";
-import type { SignInState } from "./sign_in";
-import type { Effect, SignInAnswers, SignInHandlers, SignInStep } from "./step";
+import { checkingNobody, openedChecking, type SignInState, signedOutAs, signingInWith } from "./sign_in";
+import {
+  type Effect,
+  mayComeLateWhile,
+  onlyHappensWhile,
+  type SignInHandler,
+  type SignInHandlers,
+  type StepTo,
+  stepOf,
+} from "./step";
 
 const awaitingSilence: Effect = {
   kind: "later",
@@ -12,11 +30,8 @@ const awaitingSilence: Effect = {
   happening: { kind: "sign_in_unanswered" },
 };
 
-export function checking({ signIn: mark, lastStart }: Pick<Kept, "signIn" | "lastStart">): SignInStep {
-  return {
-    signIn: { kind: "checking", mark, group: lastStart?.group ?? null, silent: false },
-    effects: [askingAccount(mark), awaitingSilence],
-  };
+export function checking({ signIn: mark, lastStart }: Pick<Kept, "signIn" | "lastStart">): StepTo<SignInState> {
+  return { to: openedChecking(mark, lastStart?.group ?? null), effects: [askingAccount(mark), awaitingSilence] };
 }
 
 function askingToSignIn(idToken: string): Effect {
@@ -35,90 +50,86 @@ function markHeld(signIn: SignInState): string | null {
   }
 }
 
+const afterSignIn: SignInHandler<readonly [answer: AccountShown | null]> = onlyHappensWhile({
+  checking: (signIn, answer) =>
+    answer === null
+      ? {
+          to: signIn,
+          effects: [askingLater({ kind: "see_account", sign_in: signIn.mark }, ASKED_AGAIN_AFTER_SECONDS)],
+        }
+      : accountTold(signIn, answer),
+  signing_in: (signIn, answer) =>
+    answer === null
+      ? {
+          to: signIn,
+          effects: [askingLater({ kind: "sign_in", google_id_token: signIn.idToken }, ASKED_AGAIN_AFTER_SECONDS)],
+        }
+      : accountTold(signIn, answer),
+  signed_in: (signIn, answer) => (answer === null ? { to: signIn, effects: [] } : accountTold(signIn, answer)),
+});
+
 const ANSWERS: SignInAnswers<"see_account" | "sign_in" | keyof typeof accountAnswers> = {
   ...accountAnswers,
   see_account: afterSignIn,
   sign_in: afterSignIn,
 };
 
-function afterSignIn(signIn: SignInState, answer: AccountShown | null): SignInStep {
-  if (answer !== null) {
-    return accountTold(signIn, answer);
+export function signInAnswered(signIn: SignInState, { asked, text }: Answered): StepTo<SignInState> {
+  if (("sign_in" in asked ? asked.sign_in : null) !== markHeld(signIn)) {
+    return { to: signIn, effects: [] };
   }
-  switch (signIn.kind) {
-    case "checking":
-      return {
-        signIn,
-        effects: [askingLater({ kind: "see_account", sign_in: signIn.mark }, ASKED_AGAIN_AFTER_SECONDS)],
-      };
-    case "signing_in":
-      return {
-        signIn,
-        effects: [askingLater({ kind: "sign_in", google_id_token: signIn.idToken }, ASKED_AGAIN_AFTER_SECONDS)],
-      };
-    case "signed_in":
-      return unchanged(signIn);
-    case "signed_out":
-      throw new Error(`The page's sign-in got no answer while ${signIn.kind}`);
+  const answer = answerIn(asked.kind, text);
+  if (answer?.kind === "signed_out") {
+    return {
+      to: signedOutAs(signIn, answer.google_client_id),
+      effects: [keeping({ signIn: null }), ...(asked.kind === "buy" ? [{ kind: "close_checkout" } as const] : [])],
+    };
   }
+  return isAskedOf(ANSWERS, asked) ? answeredTo(asked.kind, signIn, text) : { to: signIn, effects: [] };
+}
+
+function answeredTo<Name extends keyof typeof ANSWERS>(
+  name: Name,
+  signIn: SignInState,
+  text: string | null,
+): StepTo<SignInState> {
+  const answer = answerIn(name, text);
+  return answer === null || isSignedIn<Name>(answer)
+    ? stepOf(ANSWERS[name], signIn, answer)
+    : { to: signIn, effects: [] };
+}
+
+function isSignedIn<Name extends AskName>(answer: AnswerTo<Name>): answer is Exclude<AnswerTo<Name>, SignedOut> {
+  return answer.kind !== "signed_out";
 }
 
 export const signInHandlers: SignInHandlers<SignInHappening> = {
   ...accountHandlers,
-  front_desk_answered: (signIn, answered) => {
-    const { asked, text } = answered;
-    if (("sign_in" in asked ? asked.sign_in : null) !== markHeld(signIn)) {
-      return unchanged(signIn);
-    }
-    const answer = answerIn(asked.kind, text);
-    if (answer?.kind === "signed_out") {
-      return {
-        signIn: {
-          kind: "signed_out",
-          googleClientId: answer.google_client_id,
-          googleButton: "offered",
-          group: signIn.group,
-        },
-        effects: [keeping({ signIn: null }), ...(asked.kind === "buy" ? [{ kind: "close_checkout" } as const] : [])],
-      };
-    }
-    return onAnswer({ handlers: ANSWERS, handled: ["signed_out"] }, signIn, answered) ?? unchanged(signIn);
-  },
-  sign_in_unanswered: (signIn) =>
-    signIn.kind === "checking" || signIn.kind === "signing_in"
-      ? { signIn: { ...signIn, silent: true }, effects: [] }
-      : unchanged(signIn),
-  google_button_failed: (signIn) => {
-    assertSignedOut(signIn);
-    return { signIn: { ...signIn, googleButton: "failed" }, effects: [] };
-  },
-  google_again_tapped: (signIn) => {
-    assertSignedOut(signIn);
-    return { signIn: { ...signIn, googleButton: "offered" }, effects: [] };
-  },
-  google_signed_in: (signIn, { idToken }) => {
-    assertSignedOut(signIn);
-    return {
-      signIn: { kind: "signing_in", idToken, group: signIn.group, silent: false },
+  sign_in_unanswered: mayComeLateWhile({
+    checking: (signIn) => ({ to: { ...signIn, silent: true }, effects: [] }),
+    signing_in: (signIn) => ({ to: { ...signIn, silent: true }, effects: [] }),
+  }),
+  google_button_failed: onlyHappensWhile({
+    signed_out: (signIn) => ({ to: { ...signIn, googleButton: "failed" }, effects: [] }),
+  }),
+  google_again_tapped: onlyHappensWhile({
+    signed_out: (signIn) => ({ to: { ...signIn, googleButton: "offered" }, effects: [] }),
+  }),
+  google_signed_in: onlyHappensWhile({
+    signed_out: (signIn, { idToken }) => ({
+      to: signingInWith(signIn, idToken),
       effects: [askingToSignIn(idToken), awaitingSilence],
-    };
-  },
-  sign_out_tapped: (signIn) => {
-    if (signIn.kind !== "signed_in") {
-      throw new Error(`The person signed out while ${signIn.kind}`);
-    }
-    const again = checking({ signIn: null, lastStart: null });
-    const signingOut = asking({ kind: "sign_out", sign_in: signIn.sign_in });
-    return { signIn: again.signIn, effects: [keeping({ signIn: null }), signingOut, ...again.effects] };
-  },
+    }),
+  }),
+  sign_out_tapped: onlyHappensWhile({
+    signed_in: (signIn) => ({
+      to: checkingNobody(signIn),
+      effects: [
+        keeping({ signIn: null }),
+        asking({ kind: "sign_out", sign_in: signIn.sign_in }),
+        askingAccount(null),
+        awaitingSilence,
+      ],
+    }),
+  }),
 };
-
-function assertSignedOut(signIn: SignInState): asserts signIn is Extract<SignInState, { readonly kind: "signed_out" }> {
-  if (signIn.kind !== "signed_out") {
-    throw new Error(`The page got a happening for Google's button while ${signIn.kind}`);
-  }
-}
-
-function unchanged(signIn: SignInState): SignInStep {
-  return { signIn, effects: [] };
-}

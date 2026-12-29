@@ -13,8 +13,16 @@ import type { ProblemShown } from "./page/src/core/problems";
 import { sessionShown } from "./page/src/core/session";
 import { startUpShown } from "./page/src/core/start_up";
 import { type PageStep, pageAfter, pageOpened } from "./page/src/core/whole_page";
-import type { AccountShown } from "./page/src/wire/front_desk_asks";
-import type { Bubble, LanguagesChanged } from "./page/src/wire/session_messages";
+import {
+  type AccountShown,
+  asks,
+  type Group,
+  type Member,
+  type VoiceInGroup,
+  type YourSession,
+} from "./page/src/wire/front_desk_asks";
+import { type OneOf, oneOf, read } from "./page/src/wire/read";
+import { type LanguagesChanged, type ToPhone, toPhone } from "./page/src/wire/session_messages";
 import { clock } from "./page/src/world/clock";
 
 export const FRONT_DESK = "https://voicewell.test/";
@@ -31,16 +39,46 @@ export function answered<Name extends AskName>(asked: Asked<Name>, answer: Answe
   return { kind: "front_desk_answered", asked, text: answer === null ? null : JSON.stringify(answer), at };
 }
 
+function readAs<One extends { readonly kind: string }>(one: object, reads: OneOf<One>): One {
+  const found = read(JSON.stringify(one), reads);
+  if (found === null) {
+    throw new Error(`Nothing on the wire reads ${JSON.stringify(one)}`);
+  }
+  return found;
+}
+
+const { records } = asks.see_account.answers;
+
+const askedAs: { readonly [Name in AskName]: { readonly asked: OneOf<Asked<Name>> } } = asks;
+
+export const askOf = <Name extends AskName>(kind: Name, fields: object): Asked<Name> =>
+  readAs({ kind, ...fields }, askedAs[kind].asked);
+
+export const groupOf = (id: number, name: string): Group =>
+  readAs({ kind: "group", id, name }, oneOf<Group>(records, ["group"]));
+
+export const memberOf = (fields: object): Member =>
+  readAs({ kind: "member", ...fields }, oneOf<Member>(records, ["member"]));
+
+export const voiceOf = (fields: object): VoiceInGroup =>
+  readAs({ kind: "voice_in_group", ...fields }, oneOf<VoiceInGroup>(records, ["voice_in_group"]));
+
+export const turn = (id: number) =>
+  readAs(
+    { kind: "bubble_gone", id },
+    oneOf<Extract<ToPhone, { readonly kind: "bubble_gone" }>>(toPhone.records, ["bubble_gone"]),
+  ).id;
+
 export const SAMS_SIGN_IN = "sign-in-mark-1";
 export const seeAccount = { kind: "see_account", sign_in: SAMS_SIGN_IN } as const;
 export const seeNobodys = { kind: "see_account", sign_in: null } as const;
 export const followAsHost = { kind: "follow_start", key: "host-key-1" } as const;
 export const followAsGuest = { kind: "follow_start", key: "guest-key-1" } as const;
-export const endIt = { kind: "end_or_cancel", host_key: "host-key-1" } as const;
-export const seeReceipt = { kind: "see_receipt", host_key: "host-key-1" } as const;
+export const endIt = askOf("end_or_cancel", { host_key: "host-key-1" });
+export const seeReceipt = askOf("see_receipt", { host_key: "host-key-1" });
 
-export const trial = { kind: "group", id: 1, name: "Trial" } as const;
-export const bookClub = { kind: "group", id: 2, name: "Book club" } as const;
+export const trial = groupOf(1, "Trial");
+export const bookClub = groupOf(2, "Book club");
 
 export function samsPage(languages: readonly string[] = ["en-GB"], kept: Partial<Kept> = {}): PageHeld {
   return signedInAsSam({}, kept, languages).page;
@@ -50,14 +88,16 @@ export function hostStarting() {
   return pageAfter(samsPage(), { kind: "start_tapped", key: "host-key-1", at: 0 });
 }
 
-export const start = { kind: "start_session", sign_in: SAMS_SIGN_IN, group: 1, host_key: "host-key-1" } as const;
+export const start = askOf("start_session", { sign_in: SAMS_SIGN_IN, group: 1, host_key: "host-key-1" });
 
 export function startAnswered(page: PageHeld, answer: AnswerTo<"start_session"> | null) {
   return pageAfter(page, answered(start, answer));
 }
 
-export const yours = (hosting: boolean) =>
-  ({ kind: "your_session", hosting, guest_key: "guest-key-1", group_name: "Book club" }) as const;
+const yourSession = oneOf<YourSession>(records, ["your_session"]);
+
+export const yours = (hosting: boolean): YourSession =>
+  readAs({ kind: "your_session", hosting, guest_key: "guest-key-1", group_name: "Book club" }, yourSession);
 
 export function openedAgain(address: string, ...steps: readonly PageStep[]): PageStep {
   const kept = steps
@@ -180,7 +220,7 @@ export function conversationOf(page: PageHeld): ConversationShown {
   return conversation;
 }
 
-export function bubbleOf({ id, caption }: Pick<Bubble, "id" | "caption">) {
+export function bubbleOf({ id, caption }: { readonly id: number; readonly caption: string }) {
   return { kind: "bubble", id, caption, heard: null, progress: "written" };
 }
 
@@ -240,8 +280,14 @@ export function statusOn(page: PageHeld, at = 0): string | null {
 
 export const inSeoul = { zone: "Asia/Seoul", momentWritten: clock.momentWritten };
 
-export function endOn(page: PageHeld, read = true): ReturnType<typeof endedShown> {
-  return endedShown(page, read, inSeoul);
+export function endOn(page: PageHeld): ReturnType<typeof endedShown> {
+  return endedShown(page, { preparingRead: true, time: inSeoul });
+}
+
+export const PREPARING_UNREAD = { preparingRead: false, time: inSeoul };
+
+export function receiptLineOn(page: PageHeld, when = { preparingRead: true, time: inSeoul }) {
+  return endedShown(page, when).said?.find(({ over }) => !over);
 }
 
 function problemsOn(page: PageHeld): readonly ProblemShown[] {

@@ -1,6 +1,6 @@
 import { isShownFromTheRight } from "../core/words";
 import { timed } from "../look/motion";
-import { type Places, placesIn, settledIn, slideFrom, slidesFrom } from "./bubble_slides";
+import { type BubbleSlides, type Places, placesIn } from "./bubble_slides";
 import { partAround, partIn, slidingIn } from "./session_parts";
 
 const SLIDES = timed("--motion-word-slides", "--ease-growing");
@@ -19,8 +19,13 @@ export interface Crossing {
   readonly come: readonly Standing[];
 }
 
+interface SlidingLine {
+  readonly line: HTMLElement;
+  readonly slides: BubbleSlides;
+}
+
 export function movesOn(
-  line: HTMLElement,
+  { line, slides }: SlidingLine,
   words: readonly HTMLElement[],
 ): (now: readonly Standing[], crossings: readonly Crossing[]) => void {
   const [said, bubble] = [partAround(line, "said"), partAround(line, "bubble")];
@@ -28,19 +33,19 @@ export function movesOn(
   const beside = [...goingIn(line), ...(icon === null ? [] : [icon])];
   const places = placesIn(said, [...words, ...beside]);
   const besideSaid = slidingIn(bubble).filter((part) => part !== said);
-  const slides = words.length === 0 ? null : slidesFrom(bubble, besideSaid);
+  const slidesBeside = words.length === 0 ? null : slides.slidesFrom(bubble, besideSaid);
   return (now, crossings) => {
-    slides?.(SLIDES);
-    slideAll({ was: places, is: settledIn(said, [...now.map(({ element }) => element), ...beside]) });
+    slidesBeside?.(SLIDES);
+    slideAll(slides, { was: places, is: slides.settledIn(said, [...now.map(({ element }) => element), ...beside]) });
     for (const crossing of crossings) {
-      crosses(crossing, places, { line, said });
+      crosses(crossing, places, { line, said, slides });
     }
   };
 }
 
 export const goingIn = (line: HTMLElement): Iterable<HTMLElement> => line.querySelectorAll<HTMLElement>(".outgoing");
 
-function slideAll({ was: before, is: now }: { readonly was: Places; readonly is: Places }): void {
+function slideAll(slides: BubbleSlides, { was: before, is: now }: { readonly was: Places; readonly is: Places }): void {
   let shift = 0;
   for (const [part, is] of now) {
     const was = before.get(part);
@@ -48,18 +53,17 @@ function slideAll({ was: before, is: now }: { readonly was: Places; readonly is:
       COMES.plays(part, CLEARS_FIRST, 1);
     } else {
       shift = was === undefined ? shift : was.left - is.left;
-      slideFrom(part, shift, SLIDES);
+      slides.slideFrom(part, shift, SLIDES);
     }
   }
 }
 
-interface LineSaid {
-  readonly line: HTMLElement;
+interface LineSaid extends SlidingLine {
   readonly said: HTMLElement;
 }
 
-function crosses({ gone, come }: Crossing, places: Places, { line, said }: LineSaid): void {
-  const left = apartBy({ gone, come }, places, { line, said });
+function crosses({ gone, come }: Crossing, places: Places, { line, said, slides }: LineSaid): void {
+  const left = apartBy({ gone, come }, places, { line, said, slides });
   const from = said.getBoundingClientRect().left;
   for (const { element, typed } of gone) {
     const place = places.get(element);
@@ -71,12 +75,12 @@ function crosses({ gone, come }: Crossing, places: Places, { line, said }: LineS
       ghost.style.top = `${place.down}px`;
       ghost.style.lineHeight = `${place.high}px`;
       line.append(ghost);
-      slideFrom(ghost, left, SLIDES);
+      slides.slideFrom(ghost, left, SLIDES);
       GOES.plays(ghost, [{ opacity: 1 }, { opacity: 0 }], 1).addEventListener("finish", () => ghost.remove());
     }
   }
   for (const { element } of come.filter(({ typed }) => typed !== "")) {
-    slideFrom(element, left, SLIDES);
+    slides.slideFrom(element, left, SLIDES);
     COMES.plays(element, CLEARS_FIRST, 1);
   }
 }

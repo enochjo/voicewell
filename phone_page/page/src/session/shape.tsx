@@ -2,8 +2,6 @@ import { useId, useRef } from "react";
 import { motionTime, tokenNumber } from "../look/token_values";
 import { clock } from "../world/clock";
 import { whenResized } from "../world/visible_height";
-import { whenItNears } from "./beside_the_tab";
-import { whileItSlides } from "./bubble_slides";
 import { type Around, type BubbleAndCircle, useDrawnAround } from "./hooks/drawn_around";
 import { type Counts, dashed, evenCount } from "./shape_dashes";
 import { edgesOf, type Outline, type Sizes, sizesOf } from "./shape_edges";
@@ -120,7 +118,7 @@ function dashesAround(lines: SVGSVGElement, around: BubbleAndCircle): () => void
 
 function keptDrawn(
   lines: SVGSVGElement,
-  { bubble, circlePlace }: BubbleAndCircle,
+  { bubble, circlePlace, motions }: BubbleAndCircle,
   {
     sizes,
     resized,
@@ -140,9 +138,9 @@ function keptDrawn(
   const stopHearing = whenResized([lines, bubble, circlePlace], () => {
     measuredAgain();
     stopSliding();
-    stopSliding = whileItSlides(bubble, measuredAgain);
+    stopSliding = motions.slides.whileItSlides(bubble, measuredAgain);
   });
-  const letGo = whenItNears(
+  const letGo = motions.tab.whenItNears(
     bubble,
     () => sizes().circle,
     (now) => {
