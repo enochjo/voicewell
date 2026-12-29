@@ -4,16 +4,14 @@ from collections.abc import AsyncGenerator, Callable, Coroutine, Sequence
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 
-from voicewell.session.captions.writer import Writer
-from voicewell.session.captions.writer.fake import FakeWriter
-from voicewell.session.hearing.listener.fake import FakeListener, Said, sound_at
+from voicewell.session.listener.fake import FakeListener, Said, sound_at
 from voicewell.session.messages import NameVoice, ToPhone
+from voicewell.session.writer import Writer
+from voicewell.session.writer.fake import FakeWriter
 from voicewell.shared.clock.fake import SettlingLoop, SteppedClock
-from voicewell.shared.desk_link import FrontDesk
 from voicewell.shared.desk_link.fake import FakeFrontDesk
 from voicewell.shared.tasks import stopped
-from voicewell.test_session.desk import Desk
-from voicewell.test_session.played_table import Phone, Table
+from voicewell.test_session.played_table import HeldPhone, Table
 
 EVERY_PHONE = 0.1
 
@@ -35,10 +33,10 @@ def played[**P](situation: Callable[P, Coroutine[object, object, None]]) -> Call
 async def a_session(
     heard: Sequence[Said] | FakeListener = (),
     *,
-    front_desk: FrontDesk | None = None,
+    front_desk: FakeFrontDesk | None = None,
     writer: Callable[[SteppedClock], Writer] = lambda clock: FakeWriter(clock, 0.3),
 ) -> AsyncGenerator[Table, None]:
-    listener, clock = FakeListener(heard) if isinstance(heard, Sequence) else heard, SteppedClock.settling()
+    listener, clock = FakeListener(heard) if isinstance(heard, Sequence) else heard, SteppedClock()
     session = Table(listener, writer(clock), front_desk or FakeFrontDesk(), clock=clock)
     try:
         yield session
@@ -46,19 +44,17 @@ async def a_session(
         await stopped(session.tasks)
 
 
-async def the_host(session: Table, reads: str = "eng_Latn", *, name: str = "host") -> Phone:
-    phone = await session.arrive(name, key=session.order.host_key, clock_offset=_THE_HOSTS_CLOCK)
-    await phone.choose(reads)
-    return phone
+async def the_host(session: Table, reads: str = "eng_Latn", *, name: str = "host") -> HeldPhone:
+    return await session.arrive(name, key=session.order.host_key, language=reads, clock_offset=_THE_HOSTS_CLOCK)
 
 
-async def a_guest(session: Table, reads: str = "eng_Latn", *, name: str = "guest") -> Phone:
-    phone = await session.arrive(name, key=session.order.guest_key, clock_offset=_A_GUESTS_CLOCK)
-    await phone.choose(reads)
-    return phone
+async def a_guest(session: Table, reads: str = "eng_Latn", *, name: str = "guest") -> HeldPhone:
+    return await session.arrive(name, key=session.order.guest_key, language=reads, clock_offset=_A_GUESTS_CLOCK)
 
 
-async def the_host_hearing(session: Table, script: Sequence[Said], *, seconds: float, reads: str = "eng_Latn") -> Phone:
+async def the_host_hearing(
+    session: Table, script: Sequence[Said], *, seconds: float, reads: str = "eng_Latn"
+) -> HeldPhone:
     host = await the_host(session, reads)
     await host.tap(sound_at(script, "host"))
     await session.play_for(seconds)
@@ -67,8 +63,8 @@ async def the_host_hearing(session: Table, script: Sequence[Said], *, seconds: f
 
 @dataclass(frozen=True)
 class Two:
-    host: Phone
-    guest: Phone
+    host: HeldPhone
+    guest: HeldPhone
 
 
 async def heard_by_two(session: Table, script: Sequence[Said], *, hiss: float = 0.0) -> Two:
@@ -78,50 +74,53 @@ async def heard_by_two(session: Table, script: Sequence[Said], *, hiss: float = 
     return Two(host, guest)
 
 
-def shown(phone: Phone) -> list[str]:
+def shown(phone: HeldPhone) -> list[str]:
     return [
         " ".join(
             [
                 *([bubble.caption] if bubble.caption else []),
-                *(["…"] if bubble.speaking else []),
-                *(["(not captioned)"] if bubble.not_captioned else []),
+                *(["…"] if bubble.progress == "on_its_way" else []),
+                *(["(not captioned)"] if bubble.progress == "not_captioned" else []),
             ]
         )
         for bubble in phone.screen.bubbles
     ]
 
 
-def who_said(phone: Phone) -> list[tuple[str, str]]:
-    screen = phone.screen
+def who_said(phone: HeldPhone) -> list[tuple[str, str]]:
     return [
-        ("nobody yet" if bubble.voice is None else screen.names.get(bubble.voice, f"Voice {bubble.voice}"), words)
-        for bubble, words in zip(screen.bubbles, shown(phone), strict=True)
+        (name_of(phone.screen.said_by.get(bubble.id), phone), words)
+        for bubble, words in zip(phone.screen.bubbles, shown(phone), strict=True)
     ]
 
 
-def naming(phone: Phone, voice: int, name: str, *, remember: bool) -> NameVoice:
-    bubble = next(bubble.id for bubble in phone.screen.bubbles if bubble.voice == voice)
+def name_of(voice: int | None, phone: HeldPhone) -> str:
+    return "nobody yet" if voice is None else phone.screen.names.get(voice, f"Voice {voice}")
+
+
+def naming(phone: HeldPhone, voice: int, name: str, *, remember: bool) -> NameVoice:
+    bubble = next(bubble.id for bubble in phone.screen.bubbles if phone.screen.said_by[bubble.id] == voice)
     return NameVoice(bubble, name, remember)
 
 
-def all_words(phone: Phone) -> str:
+def all_words(phone: HeldPhone) -> str:
     return " ".join(shown(phone))
 
 
-def told[Told: ToPhone](phone: Phone, kind: type[Told]) -> list[Told]:
+def told[Told: ToPhone](phone: HeldPhone, kind: type[Told]) -> list[Told]:
     return [message for message in phone.received if isinstance(message, kind)]
 
 
-def has_ended_on(phone: Phone) -> bool:
+def has_ended_on(phone: HeldPhone) -> bool:
     return phone.screen.ended
 
 
 def names_kept(front_desk: FakeFrontDesk) -> list[str]:
-    return sorted(voice.name for voice in front_desk.voices_kept.values())
+    return sorted(voice.name for voice in front_desk.voices_kept)
 
 
 @asynccontextmanager
-async def ann_heard_by_the_host(desk: Desk) -> AsyncGenerator[tuple[Table, Phone], None]:
+async def ann_heard_by_the_host(front_desk: FakeFrontDesk) -> AsyncGenerator[tuple[Table, HeldPhone], None]:
     script = [Said("Ann", 1.0, "shall we start", EVERY_PHONE)]
-    async with a_session(script, front_desk=desk.reached_by_a_session()) as session:
+    async with a_session(script, front_desk=front_desk) as session:
         yield session, await the_host_hearing(session, script, seconds=7)

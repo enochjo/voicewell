@@ -4,4 +4,4 @@ A Room the Benchmark plays is made from a short text file: its Phones, its peopl
 
 OmniVoice speaks each line in the voice of a real person, from one recording in FLEURS, which has about 100 languages. The script names that recording, so a test Room can be given voices that no Room used in designing had. FLEURS doesn't say who is who, and its `dev` and `test` recordings are of the same five or six people in each of our languages. Its `train` recordings have others. Two people in one Room whose recordings sound like one person are refused.
 
-`quick` and `overlap` each have six people found in no other Room. They were kept to be tested on, but the app has since been tuned on them. So how it does with people it has never heard needs a new Room.
+The app has been tuned on `quick`, `overlap` and `harvest`, which share twelve voices. `wedding` and `clinic` have twelve of their own, but their mistakes were looked at once before ADR 214 was settled. `market` came after, with four new. The next needs new ones.

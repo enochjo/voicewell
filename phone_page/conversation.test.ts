@@ -7,8 +7,9 @@ import {
   conversationOf,
   feedOf,
   hostRecording,
-  languagesTold,
+  languagesChanged,
   readyToRecord,
+  saidBy,
   something,
   told,
 } from "./played_page";
@@ -16,10 +17,10 @@ import {
 describe("Showing Bubbles", () => {
   test("a Bubble sent again is replaced in place, and goes when it ends", () => {
     const two = told(readyToRecord().page, [
-      bubbleOf({ id: 0, voice: null, caption: "좋은" }),
-      bubbleOf({ id: 1, voice: 2, caption: "네" }),
+      bubbleOf({ id: 0, caption: "좋은" }),
+      bubbleOf({ id: 1, caption: "네" }),
     ]).page;
-    const grown = told(two, [bubbleOf({ id: 0, voice: 1, caption: "좋은 아침입니다" })]).page;
+    const grown = told(two, [bubbleOf({ id: 0, caption: "좋은 아침입니다" })]).page;
     const ended = told(grown, [{ kind: "bubble_gone", id: 0 }]).page;
 
     expect(feedOf(conversationOf(grown))).toEqual(["좋은 아침입니다", "네"]);
@@ -28,12 +29,14 @@ describe("Showing Bubbles", () => {
 
   test("a caption found to be someone else's shows under them, and a name that changed is marked for a moment", () => {
     const four = told(readyToRecord().page, [
-      bubbleOf({ id: 0, voice: 1, caption: "좋은" }),
-      bubbleOf({ id: 1, voice: 2, caption: "아침" }),
-      bubbleOf({ id: 2, voice: 2, caption: "네" }),
-      bubbleOf({ id: 3, voice: null, caption: "그래요" }),
+      bubbleOf({ id: 0, caption: "좋은" }),
+      bubbleOf({ id: 1, caption: "아침" }),
+      bubbleOf({ id: 2, caption: "네" }),
+      bubbleOf({ id: 3, caption: "그래요" }),
+      saidBy(1, 0),
+      saidBy(2, 1, 2),
     ]).page;
-    const joined = told(four, [{ kind: "said_by", voice: 1, bubbles: [0, 1, 3] }]);
+    const joined = told(four, [saidBy(1, 1, 3)]);
     const later = joined.effects.flatMap((effect) => (effect.kind === "later" ? [effect.happening] : []));
     const after = later.reduce((page, happening) => pageAfter(page, happening).page, joined.page);
     const marked = (page: PageHeld) =>
@@ -62,11 +65,10 @@ describe("Showing Bubbles", () => {
 
   test("the feed says who joined, changed language or left", () => {
     const { page } = told(hostRecording().page, [
-      languagesTold(["eng_Latn"], { change: "joined", language: "eng_Latn", yours: true }),
-      languagesTold(["eng_Latn", "kor_Hang"], { change: "joined", language: "kor_Hang", yours: false }),
-      languagesTold(["kor_Hang", "khm_Khmr"], { change: "changed", language: "khm_Khmr", yours: true }),
-      languagesTold(["khm_Khmr"], { change: "changed", language: "spa_Latn", yours: false }),
-      languagesTold([], { change: "left", language: "khm_Khmr", yours: false }),
+      languagesChanged({ change: "joined", language: "kor_Hang", yours: false }),
+      languagesChanged({ change: "changed", language: "khm_Khmr", yours: true }),
+      languagesChanged({ change: "changed", language: "spa_Latn", yours: false }),
+      languagesChanged({ change: "left", language: "khm_Khmr", yours: false }),
     ]);
 
     const named = feedOf(conversationOf(page)).map((note) => note.match(/한국어|ខ្មែរ|English|Español/g));
@@ -75,10 +77,10 @@ describe("Showing Bubbles", () => {
 });
 
 describe("What a Bubble says", () => {
-  test("a Bubble shows that its speaker is still talking until they are done", () => {
-    const talking = bubbleOf({ id: 0, voice: 1, caption: "" });
-    const { page } = told(readyToRecord().page, [{ ...talking, speaking: true }]);
-    const done = told(page, [bubbleOf({ id: 0, voice: 1, caption: "네" })]).page;
+  test("a Bubble shows that its caption is on its way until it is written", () => {
+    const talking = bubbleOf({ id: 0, caption: "" });
+    const { page } = told(readyToRecord().page, [{ ...talking, progress: "on_its_way" }]);
+    const done = told(page, [bubbleOf({ id: 0, caption: "네" })]).page;
 
     expect(conversationOf(page).feed).toMatchObject([{ bubble: { cue: something } }]);
     expect(conversationOf(done).feed).toMatchObject([{ bubble: { cue: null } }]);
@@ -86,16 +88,18 @@ describe("What a Bubble says", () => {
 
   test("the first of several Bubbles in a row by one person says who it is, and the rest carry on", () => {
     const { page } = told(readyToRecord().page, [
-      bubbleOf({ id: 0, voice: 1, caption: "좋은" }),
-      bubbleOf({ id: 1, voice: 1, caption: "아침" }),
-      bubbleOf({ id: 2, voice: 2, caption: "네" }),
+      bubbleOf({ id: 0, caption: "좋은" }),
+      bubbleOf({ id: 1, caption: "아침" }),
+      bubbleOf({ id: 2, caption: "네" }),
+      saidBy(1, 0, 1),
+      saidBy(2, 2),
     ]);
 
     expect(conversationOf(page).feed).toMatchObject([{ opensRun: true }, { opensRun: false }, { opensRun: true }]);
   });
 
   test("the words as heard show beneath a translation, and not beneath words said in my own language", () => {
-    const own = bubbleOf({ id: 0, voice: 1, caption: "좋은 아침입니다" });
+    const own = bubbleOf({ id: 0, caption: "좋은 아침입니다" });
     const { page } = told(readyToRecord().page, [
       { ...own, heard: "good morning" },
       { ...own, id: 1 },
@@ -107,8 +111,8 @@ describe("What a Bubble says", () => {
 
   test("a Bubble that got no caption says so, and no other does", () => {
     const { page } = told(readyToRecord().page, [
-      { ...bubbleOf({ id: 0, voice: 1, caption: "bonjour" }), not_captioned: true },
-      bubbleOf({ id: 1, voice: 1, caption: "안녕하세요" }),
+      { ...bubbleOf({ id: 0, caption: "bonjour" }), progress: "not_captioned" },
+      bubbleOf({ id: 1, caption: "안녕하세요" }),
     ]);
 
     const feed = conversationOf(page).feed;
@@ -118,10 +122,7 @@ describe("What a Bubble says", () => {
 
 describe("Naming a voice", () => {
   const showingVoice2 = () =>
-    told(readyToRecord().page, [
-      bubbleOf({ id: 4, voice: 2, caption: "네 좋아요" }),
-      bubbleOf({ id: 5, voice: null, caption: "음" }),
-    ]).page;
+    told(readyToRecord().page, [bubbleOf({ id: 4, caption: "네 좋아요" }), saidBy(2, 4)]).page;
   const naming = () => pageAfter(showingVoice2(), { kind: "circle_tapped", bubble: 4 }).page;
   function cardOn(page: PageHeld) {
     const card = sessionShown(page).naming;
@@ -143,12 +144,12 @@ describe("Naming a voice", () => {
     ]);
     expect(conversationOf(named).feed[0]).toMatchObject({ bubble: { voice: { name: "Mina" } } });
     expect(cardOn(pageAfter(named, { kind: "circle_tapped", bubble: 4 }).page)?.name).toBe("Mina");
-    expect(cardOn(pageAfter(showingVoice2(), { kind: "circle_tapped", bubble: 5 }).page)).toBeNull();
   });
 
   test("the card shows the words as heard where there is no caption yet", () => {
     const { page } = told(readyToRecord().page, [
-      { ...bubbleOf({ id: 4, voice: 2, caption: "" }), heard: "good morning", speaking: true },
+      { ...bubbleOf({ id: 4, caption: "" }), heard: "good morning", progress: "on_its_way" },
+      saidBy(2, 4),
     ]);
 
     expect(cardOn(pageAfter(page, { kind: "circle_tapped", bubble: 4 }).page)?.said).toBe("good morning");
@@ -165,10 +166,11 @@ describe("Naming a voice", () => {
     expect(cardOn(openedAgain)?.remember).toBe(false);
   });
 
-  test("shutting the card or the session ending names no one", () => {
+  test("shutting the card, its Bubble going or the session ending names no one", () => {
     const shut = pageAfter(naming(), { kind: "veil_tapped" });
 
     expect([cardOn(shut.page), shut.effects]).toEqual([null, []]);
+    expect(cardOn(told(naming(), [{ kind: "bubble_gone", id: 4 }]).page)).toBeNull();
     expect(cardOn(told(naming(), [{ kind: "session_ended" }]).page)).toBeNull();
   });
 });

@@ -8,7 +8,7 @@ from pathlib import Path
 
 import httpx2
 
-from voicewell.benchmark import ROOMS, Stopped, StoredRoom
+from voicewell.benchmark import ROOMS, HaikuSettings, Stopped, StoredRoom
 from voicewell.benchmark.playing import play
 from voicewell.benchmark.reading import read
 from voicewell.benchmark.renting import Renting, run_on_a_gpu
@@ -16,12 +16,13 @@ from voicewell.benchmark.report import report
 from voicewell.benchmark.rooms.cloner import Cloner
 from voicewell.benchmark.rooms.making import make
 from voicewell.benchmark.rooms.script import read_script
-from voicewell.gpus import Gpus, RunPodFailed
+from voicewell.gpus import Gpus
 from voicewell.gpus.runpod.adapter import runpod_with_the_clouds_key
-from voicewell.session.captions.writer import Writer
-from voicewell.session.captions.writer.adapter import HaikuWriter
-from voicewell.session.hearing.listener import Listener
+from voicewell.session.listener import Listener
+from voicewell.session.writer import Writer
+from voicewell.session.writer.adapter import HaikuWriter
 from voicewell.shared.anthropic import Anthropic
+from voicewell.shared.anthropic.adapter import AnthropicAdapter
 from voicewell.shared.clock import Clock
 from voicewell.shared.clock.adapter import SystemClock
 from voicewell.shared.home_shelf.adapter import TigrisHomeShelf
@@ -44,11 +45,6 @@ class Outside:
 
 
 @dataclass(frozen=True)
-class _HaikuSettings:
-    haiku_api_key: str
-
-
-@dataclass(frozen=True)
 class _ShelfSettings:
     benchmark_shelf_key_id: str
     benchmark_shelf_secret: str
@@ -58,7 +54,7 @@ def main() -> None:
     outside = Outside(_on_the_gpu, _haiku_writer, _haiku, _omnivoice, _renting, SystemClock(), ROOMS)
     try:
         asyncio.run(bench_command(sys.argv[1:], outside))
-    except (Stopped, RunPodFailed) as stopped:
+    except Stopped as stopped:
         sys.exit(str(stopped))
 
 
@@ -131,7 +127,7 @@ async def _read(files: Sequence[Path], outside: Outside) -> None:
 
 
 def _on_the_gpu() -> Listener:
-    from voicewell.session.hearing.listener.adapter import GpuListener
+    from voicewell.session.listener.adapter import GpuListener
 
     return GpuListener()
 
@@ -141,8 +137,8 @@ def _haiku_writer() -> Writer:
 
 
 def _haiku() -> Anthropic:
-    api_key = read_settings(os.environ, _HaikuSettings).haiku_api_key
-    return Anthropic(api_key, SystemClock(), made=httpx2.AsyncHTTPTransport)
+    api_key = read_settings(os.environ, HaikuSettings).haiku_api_key
+    return AnthropicAdapter(api_key, SystemClock(), made=httpx2.AsyncHTTPTransport)
 
 
 def _omnivoice(recordings: Collection[str]) -> Cloner:

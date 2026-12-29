@@ -1,7 +1,11 @@
 # 167. The models
 
-Meta's Omnilingual family alone turns speech into words, in every language, so adding a language never means looking for another speech model. It hears twice. CTC 3B writes the words while someone talks, in about 0.05 seconds, and LLM 1B hears the whole turn once more at each pause. Haiku reads both. In four rooms, readers of a translation got the gist of 80, 82, 81 and 65% of turns from CTC 3B alone, and of 95, 90, 96 and 82% from both. LLM 3B and 7B were not clearly better and need a 24 GB card.
+Meta's Omnilingual family alone turns speech into words, in every language, so adding a language never means looking for another speech model. It hears twice. CTC 3B writes the words while someone talks, in about 0.05 seconds. At each pause it writes a draft of the whole turn, LLM 1B corrects it, and both then judge what Haiku makes of it (ADR 214).
 
-Neither is told the language. A right hint changed the errors of LLM 1B by under a point in English and Korean and by half a point in Khmer, while a wrong one ruined the words. Instead, both may write only the letters of the languages a session hears, as each language's entry lists them. Before that, short Khmer turns came out in Thai or Vietnamese letters.
+The LLM never writes a turn by itself. Doing so letter by letter took 1.1 seconds, and rambled in the wrong languages. Correcting CTC's draft takes a few passes over all of it at once: 0.4 seconds, for the same words. It is stopped after 12 corrections, which only a draft in the wrong language needs.
 
-NVIDIA's Nemotron 3 Diarization tells who talks when, WeSpeaker ResNet34-LM says how a voice sounds, and Claude Haiku 5.5 writes the captions, with reasoning off to keep the wait down.
+LLM 3B and 7B were not clearly better, and need a 24 GB card.
+
+While someone talks, CTC may write only the letters of the languages a session hears (ADR 171). Before that, short Khmer turns came out in Thai or Vietnamese letters.
+
+NVIDIA's Nemotron 3 Diarization tells who talks when, half a second at a time. Three quarters of a second at a time cut turns no better and later. WeSpeaker ResNet34-LM says how a voice sounds, and Claude Haiku 5.5 suggests what was said and translates it, with reasoning off to keep the wait down.

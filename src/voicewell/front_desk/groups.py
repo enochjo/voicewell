@@ -7,11 +7,11 @@ from voicewell.front_desk.database import AccountId, Database
 from voicewell.shared.desk_link import (
     EnrolledVoice,
     ForgetVoice,
-    KeepVoice,
     KeptVoice,
     VoiceChange,
     VoiceForgotten,
     VoiceId,
+    what_stands,
 )
 from voicewell.shared.wire import read_any_version, written
 
@@ -153,51 +153,31 @@ class Groups:
                 self.change_voice(group, ForgetVoice(voice_id, version=None))
 
     def change_voice(self, group: GroupId, change: VoiceChange) -> KeptVoice | VoiceForgotten:
-        with self._database.changing():
+        with self._database.changing() as tables:
             if self._numbered(group) is None:
                 return VoiceForgotten()
-            match change:
-                case KeepVoice():
-                    return self._keep_voice(group, change)
-                case ForgetVoice():
-                    return self._forget_voice(group, change)
+            kept = self._kept(group, change.voice_id)
+            now = what_stands(kept, change)
+            if now == kept:
+                return now
+            if isinstance(now, KeptVoice):
+                tables.execute(
+                    "INSERT INTO voices VALUES (?, ?, ?, ?) ON CONFLICT DO UPDATE SET version = excluded.version, "
+                    "voice = excluded.voice",
+                    (group, change.voice_id, now.version, written(now.voice)),
+                )
+            else:
+                tables.execute("INSERT INTO forgotten_voices VALUES (?, ?)", (group, change.voice_id))
+                tables.execute("DELETE FROM voices WHERE group_id = ? AND id = ?", (group, change.voice_id))
+            return now
 
-    def _keep_voice(self, group: GroupId, change: KeepVoice) -> KeptVoice | VoiceForgotten:
-        voice_id = change.voice.id
-        kept = self._kept_voice(group, voice_id)
-        if kept is not None and kept.voice == change.voice:
-            return kept
-        if change.version != (None if kept is None else kept.version) or self._forgotten(group, voice_id):
-            return kept or VoiceForgotten()
-        now = KeptVoice(change.voice, (change.version or 0) + 1)
-        with self._database.changing() as tables:
-            tables.execute(
-                "INSERT INTO voices VALUES (?, ?, ?, ?) ON CONFLICT DO UPDATE SET version = excluded.version, "
-                "voice = excluded.voice",
-                (group, voice_id, now.version, written(now.voice)),
-            )
-        return now
-
-    def _forget_voice(self, group: GroupId, change: ForgetVoice) -> KeptVoice | VoiceForgotten:
-        kept = self._kept_voice(group, change.voice_id)
-        if kept is not None and change.version not in (None, kept.version):
-            return kept
-        with self._database.changing() as tables:
-            tables.execute(
-                "INSERT INTO forgotten_voices SELECT group_id, id FROM voices WHERE group_id = ? AND id = ?",
-                (group, change.voice_id),
-            )
-            tables.execute("DELETE FROM voices WHERE group_id = ? AND id = ?", (group, change.voice_id))
-        return VoiceForgotten()
-
-    def _forgotten(self, group: GroupId, voice_id: VoiceId) -> bool:
-        return bool(
-            self._database.read("SELECT 1 FROM forgotten_voices WHERE group_id = ? AND id = ?", group, voice_id)
-        )
-
-    def _kept_voice(self, group: GroupId, voice_id: VoiceId) -> KeptVoice | None:
+    def _kept(self, group: GroupId, voice_id: VoiceId) -> KeptVoice | VoiceForgotten | None:
         rows = self._database.read("SELECT voice, version FROM voices WHERE group_id = ? AND id = ?", group, voice_id)
-        return next(iter(_as_kept_voices(rows)), None)
+        forgotten = "SELECT 1 FROM forgotten_voices WHERE group_id = ? AND id = ?"
+        if not rows:
+            return VoiceForgotten() if self._database.read(forgotten, group, voice_id) else None
+        (kept,) = _as_kept_voices(rows)
+        return kept
 
     def _numbered(self, group: GroupId) -> Group | None:
         return next(iter(_as_groups(self._database.read("SELECT id, name FROM groups WHERE id = ?", group))), None)

@@ -1,30 +1,49 @@
 import sys
-import tomllib
+from collections.abc import Iterator
+from pathlib import PurePath
 
-from checkout import ROOT
+import grimp
+from checkout import ROOT, kept_files
 
-_LEFT_OUT = "The Front desk's image can do without what no deployed program loads"
-
-
-def _image_breaches() -> list[str]:
-    ignored = set((ROOT / ".dockerignore").read_text().splitlines())
-    contracts = tomllib.loads((ROOT / "lint/import-linter.toml").read_text())["tool"]["importlinter"]["contracts"]
-    (left_out,) = (contract["forbidden_modules"] for contract in contracts if contract["name"] == _LEFT_OUT)
-    places = (_place(module) for module in left_out)
-    return [
-        f"{place} would be in the Front desk's image: .dockerignore must leave it out, as no deployed program loads it"
-        for place in places
-        if place not in ignored
-    ]
+_DEPLOYED = ("voicewell.front_desk.main", "voicewell.front_desk.command", "voicewell.session.main")
 
 
-def _place(module: str) -> str:
-    path = f"src/{module.replace('.', '/')}"
-    return f"{path}/" if (ROOT / path / "__init__.py").is_file() else f"{path}.py"
+def _image_breaches() -> Iterator[str]:
+    loaded, left_out = _loaded(), _left_out()
+    for path in map(PurePath, kept_files()):
+        if path.parts[0] != "src":
+            continue
+        is_left_out = not left_out.isdisjoint((path, *path.parents))
+        if _module(path) in loaded:
+            if is_left_out:
+                yield f"{path} is missing from the image, though a deployed program loads it"
+        elif not is_left_out:
+            yield f"{path} is in the image, though no deployed program loads it"
+
+
+def _loaded() -> set[str]:
+    graph = grimp.build_graph("voicewell", cache_dir=None)
+    loaded: set[str] = set()
+    to_follow = [*_DEPLOYED]
+    while to_follow:
+        module = to_follow.pop()
+        if module and module not in loaded:
+            loaded.add(module)
+            to_follow += [module.rpartition(".")[0], *graph.find_modules_directly_imported_by(module)]
+    return loaded
+
+
+def _left_out() -> set[PurePath]:
+    patterns = [line for line in (ROOT / ".dockerignore").read_text().splitlines() if line.startswith("src/")]
+    return {PurePath(path.relative_to(ROOT)) for pattern in patterns for path in ROOT.glob(pattern)}
+
+
+def _module(path: PurePath) -> str:
+    is_a_module = path.suffix == ".py" and path.name != "__init__.py"
+    return ".".join((path.with_suffix("") if is_a_module else path.parent).parts[1:])
 
 
 if __name__ == "__main__":
-    breaches = _image_breaches()
-    for breach in breaches:
-        print(breach)
+    breaches = list(_image_breaches())
+    print("\n".join(breaches))
     sys.exit(1 if breaches else 0)

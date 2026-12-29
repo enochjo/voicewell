@@ -1,6 +1,7 @@
 import asyncio
 import os
 import sys
+from collections.abc import Coroutine
 from datetime import timedelta
 
 import pytest
@@ -8,21 +9,24 @@ import pytest
 from voicewell.gpus import SESSIONS
 from voicewell.gpus.command import gpus_command
 from voicewell.gpus.runpod.fake import A_CARD, FakeRunPod
-from voicewell.shared.clock.fake import SteppedClock
+from voicewell.shared.clock.fake import SettlingLoop, SteppedClock
 
 
 def test_scripts_gpus_ends_any_gpu_but_a_live_sessions() -> None:
     clock = SteppedClock()
     runpod = FakeRunPod(clock)
 
+    def awaited[T](work: Coroutine[object, object, T]) -> T:
+        return asyncio.run(clock.run_until(work), loop_factory=SettlingLoop)
+
     def run(*words: str) -> str:
-        return asyncio.run(gpus_command(words, runpod, clock))
+        return awaited(gpus_command(words, runpod, clock))
 
     for name, stops_at in ((f"{SESSIONS}1", 120), (f"{SESSIONS}2", 60), ("voicewell-benchmark-1", 120)):
-        asyncio.run(
+        awaited(
             runpod.rent(name, A_CARD, start_script="", settings={}, stop_at=clock.now() + timedelta(minutes=stops_at))
         )
-    asyncio.run(clock.sleep(90 * 60))
+    awaited(clock.sleep(90 * 60))
 
     live, stopped, benchmark = run("list").splitlines()
     assert f"{SESSIONS}1: running" in live

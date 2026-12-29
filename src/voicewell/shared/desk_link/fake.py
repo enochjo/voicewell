@@ -1,42 +1,75 @@
-from voicewell.shared.desk_link import EnrolledVoice, Orders, SessionNow, VoiceForgotten, VoiceId
+import asyncio
+from datetime import UTC, datetime
+from typing import override
+
+import httpx2
+from starlette.applications import Starlette
+
+from voicewell.shared.desk_link import (
+    EnrolledVoice,
+    FrontDesk,
+    GuestKey,
+    HostKey,
+    KeptVoice,
+    Orders,
+    SessionNow,
+    SessionOrder,
+    VoiceChange,
+    VoiceForgotten,
+    VoiceId,
+    what_stands,
+)
+from voicewell.shared.desk_link.adapter import FrontDeskOverTheWeb
+from voicewell.shared.desk_link.desk_end import DeskEnd
+
+_ANY_ORDER = SessionOrder(
+    "", "https://front-desk.played", HostKey(""), GuestKey(""), datetime.max.replace(tzinfo=UTC), ""
+)
 
 
-class FakeFrontDesk:
+class FakeFrontDesk(httpx2.AsyncBaseTransport):
     def __init__(self) -> None:
         self.reachable = True
+        self.answers_are_lost = False
+        self.fails_to_keep_voices = False
         self.orders = Orders(credits_low=False, end=False)
         self.heard: list[SessionNow] = []
-        self.voices_kept: dict[VoiceId, EnrolledVoice] = {}
-        self._known: dict[VoiceId, EnrolledVoice] = {}
+        self.called = asyncio.Event()
+        self.web = Starlette(routes=DeskEnd(self, b"").routes)
+        self._voices: dict[VoiceId, KeptVoice | VoiceForgotten] = {}
 
-    async def call_in(self, now: SessionNow) -> Orders | None:
+    @property
+    def voices_kept(self) -> tuple[EnrolledVoice, ...]:
+        return tuple(kept.voice for kept in self.voices(""))
+
+    def reached_by_a_session(self) -> FrontDesk:
+        return FrontDeskOverTheWeb(_ANY_ORDER, lambda: self)
+
+    @override
+    async def handle_async_request(self, request: httpx2.Request) -> httpx2.Response:
         if not self.reachable:
-            return None
+            raise httpx2.ConnectError("the Front desk is away")
+        answer = await httpx2.ASGITransport(self.web, raise_app_exceptions=False).handle_async_request(request)
+        if self.answers_are_lost:
+            raise httpx2.ReadError("the answer was lost")
+        return answer
+
+    def carrying(self, session_secret: str) -> str:
+        return session_secret
+
+    def may_have_the_code(self, _session: str) -> bool:
+        return False
+
+    def heard_from(self, _session: str, now: SessionNow) -> Orders:
         self.heard.append(now)
+        self.called.set()
         return self.orders
 
-    async def voices(self) -> tuple[EnrolledVoice, ...] | None:
-        if not self.reachable:
-            return None
-        self._known = dict(self.voices_kept)
-        return tuple(self.voices_kept.values())
+    def voices(self, _session: str) -> tuple[KeptVoice, ...]:
+        return tuple(kept for kept in self._voices.values() if isinstance(kept, KeptVoice))
 
-    async def keep_voice(self, voice: EnrolledVoice) -> EnrolledVoice | VoiceForgotten | None:
-        return self._changed(voice.id, voice)
-
-    async def forget_voice(self, voice_id: VoiceId) -> EnrolledVoice | VoiceForgotten | None:
-        return self._changed(voice_id, None)
-
-    def _changed(self, voice_id: VoiceId, to: EnrolledVoice | None) -> EnrolledVoice | VoiceForgotten | None:
-        if not self.reachable:
-            return None
-        if self.voices_kept.get(voice_id) == self._known.get(voice_id):
-            if to is None:
-                self.voices_kept.pop(voice_id, None)
-            else:
-                self.voices_kept[voice_id] = to
-        now = self.voices_kept.get(voice_id)
-        if now is None:
-            return VoiceForgotten()
-        self._known[voice_id] = now
+    def change_voice(self, _session: str, change: VoiceChange) -> KeptVoice | VoiceForgotten:
+        if self.fails_to_keep_voices:
+            raise OSError("the disk is full")
+        now = self._voices[change.voice_id] = what_stands(self._voices.get(change.voice_id), change)
         return now

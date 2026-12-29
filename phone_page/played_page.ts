@@ -14,7 +14,7 @@ import { sessionShown } from "./page/src/core/session";
 import { startUpShown } from "./page/src/core/start_up";
 import { type PageStep, pageAfter, pageOpened } from "./page/src/core/whole_page";
 import type { AccountShown } from "./page/src/wire/front_desk_asks";
-import type { Bubble, SessionLanguages } from "./page/src/wire/session_messages";
+import type { Bubble, LanguagesChanged } from "./page/src/wire/session_messages";
 import { clock } from "./page/src/world/clock";
 
 export const FRONT_DESK = "https://voicewell.test/";
@@ -173,17 +173,15 @@ export function connecting(key: string) {
 export const conversationOn = (page: PageHeld) => sessionShown(page).conversation;
 
 export function conversationOf(page: PageHeld): ConversationShown {
-  const conversation = conversationOn(
-    told(page, [languagesTold([], { change: "joined", language: "kor_Hang", yours: true })]).page,
-  );
+  const conversation = conversationOn(told(page, [caughtUp]).page);
   if (conversation === null) {
     throw new Error("The page shows no conversation");
   }
   return conversation;
 }
 
-export function bubbleOf({ id, voice, caption }: Pick<Bubble, "id" | "voice" | "caption">) {
-  return { kind: "bubble", id, voice, caption, heard: "", speaking: false, not_captioned: false };
+export function bubbleOf({ id, caption }: Pick<Bubble, "id" | "caption">) {
+  return { kind: "bubble", id, caption, heard: null, progress: "written" };
 }
 
 function afterAll(page: PageHeld, happenings: readonly Happening[]): PageStep {
@@ -207,11 +205,14 @@ export function dropped(page: PageHeld): PageStep {
   return pageAfter(page, { kind: "connection_closed", connection: "text" });
 }
 
-export function languagesTold(
-  spoken: readonly string[],
-  changed: Pick<SessionLanguages, "change" | "language" | "yours">,
-): object {
-  return { kind: "session_languages", spoken, here: 2, ...changed };
+export const caughtUp = { kind: "caught_up" };
+
+export function saidBy(voice: number | null, ...bubbles: readonly number[]) {
+  return { kind: "said_by", voice, bubbles };
+}
+
+export function languagesChanged(changed: Omit<LanguagesChanged, "kind">) {
+  return { kind: "languages_changed", ...changed };
 }
 
 export function feedOf(conversation: ConversationShown | null): readonly string[] {

@@ -1,7 +1,8 @@
 import asyncio
 from array import array
 from collections.abc import AsyncGenerator, Awaitable, Callable, Mapping
-from contextlib import asynccontextmanager
+from contextlib import AbstractAsyncContextManager, asynccontextmanager
+from typing import Protocol
 
 import websockets
 
@@ -13,20 +14,30 @@ from voicewell.session.messages import (
     FromPhone,
     LanguageChosen,
     TappedToRecord,
+    ToPhone,
     sound_sent,
 )
 from voicewell.shared.wire import written
 
-__all__ = ["Phone", "arrives"]
+__all__ = ["Phone", "arrives", "over_the_web"]
 
 _WITHIN_SECONDS = 30
 
 
+class Connection(Protocol):
+    async def send(self, said: str | bytes, /) -> None: ...
+
+    async def recv(self) -> str | bytes: ...
+
+
+type Connect = Callable[[str], AbstractAsyncContextManager[Connection]]
+
+
 class Phone:
-    def __init__(self, text: websockets.ClientConnection, audio: Callable[[], websockets.connect]) -> None:
+    def __init__(self, text: Connection, connect: Connect) -> None:
         self.screen = Screen()
         self._text = text
-        self._audio = audio
+        self._connect = connect
 
     @property
     def captions(self) -> tuple[str, ...]:
@@ -35,8 +46,8 @@ class Phone:
     async def says(self, message: FromPhone) -> None:
         await self._text.send(written(message))
 
-    async def is_told(self) -> None:
-        self.screen.follow(str(await self._text.recv()))
+    async def is_told(self) -> ToPhone:
+        return self.screen.follow(str(await self._text.recv()))
 
     async def reads(self, words: str) -> None:
         await self._is_told_until(lambda: any(words in caption for caption in self.captions))
@@ -46,7 +57,7 @@ class Phone:
 
     @asynccontextmanager
     async def records(self, *, rate: int, at: float) -> AsyncGenerator[Callable[[array[int]], Awaitable[None]], None]:
-        async with self._audio() as audio:
+        async with self._connect(AUDIO_PATH) as audio:
             await audio.send(written(TappedToRecord(self.screen.audio_key, rate, at)))
             yield lambda samples: audio.send(sound_sent(samples))
 
@@ -57,13 +68,15 @@ class Phone:
 
 
 @asynccontextmanager
-async def arrives(
-    session_address: str, *, key: str, language: str, headers: Mapping[str, str]
-) -> AsyncGenerator[Phone, None]:
-    address = session_address.replace("http", "ws", 1)
-    async with websockets.connect(address + TEXT_PATH, additional_headers=headers) as text:
-        phone = Phone(text, lambda: websockets.connect(address + AUDIO_PATH, additional_headers=headers))
+async def arrives(connect: Connect, *, key: str, language: str) -> AsyncGenerator[Phone, None]:
+    async with connect(TEXT_PATH) as text:
+        phone = Phone(text, connect)
         await phone.says(Arrived(key))
         await phone.is_told()
         await phone.says(LanguageChosen(language))
         yield phone
+
+
+def over_the_web(session_address: str, headers: Mapping[str, str]) -> Connect:
+    address = session_address.replace("http", "ws", 1)
+    return lambda path: websockets.connect(address + path, additional_headers=headers)

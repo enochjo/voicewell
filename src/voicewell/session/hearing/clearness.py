@@ -1,10 +1,7 @@
-from collections.abc import Mapping
-
 import torch
 
-from voicewell.session.hearing.listener import RATE
+from voicewell.session.listener import RATE
 
-_CLEARER_BY_DECIBELS = 4.0
 _FRAME = RATE // 50
 _FRAMES_REMEMBERED = 15 * 50
 _QUIETEST = 1e-4
@@ -32,11 +29,3 @@ class Clearness:
     def _above_the_quiet(self, loudness: torch.Tensor) -> float:
         quiet = self._loudness.quantile(0.1).clamp(min=_QUIETEST)
         return 20 * float((loudness.clamp(min=_QUIETEST) / quiet).log10())
-
-
-def the_ear[Recorded](before: Recorded | None, clearness: Mapping[Recorded, float]) -> Recorded | None:
-    clearest = max(clearness, key=clearness.__getitem__, default=None)
-    now = None if before is None else clearness.get(before)
-    if clearest is None or now is None or clearness[clearest] > now + _CLEARER_BY_DECIBELS:
-        return clearest
-    return before

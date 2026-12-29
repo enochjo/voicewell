@@ -22,7 +22,8 @@ from voicewell.gpus import (
     RentedGpu,
 )
 from voicewell.shared.clock import Clock
-from voicewell.shared.desk_link import SessionOrder
+from voicewell.shared.desk_link import CODE_PATH, SessionOrder, secret_header
+from voicewell.shared.settings import as_environment
 from voicewell.shared.tasks import first_done, started, stopped
 
 log = logging.getLogger(__name__)
@@ -55,12 +56,18 @@ class Rentals:
             anthropic_api_key=HeldByRunPod.ANTHROPIC_KEY,
         )
         settings = {
-            **order.environment(),
-            "HF_TOKEN": HeldByRunPod.HUGGING_FACE_KEY,
+            **as_environment(order),
             "TUNNEL_TOKEN": tunnel_token,
             "STAYS_SECONDS_AFTER_FAILING": str(int(life.STAYS_AFTER_FAILING.total_seconds())),
         }
-        return await self._gpus.rent(GpuJob(session.name, _START_SCRIPT, settings), why_not)
+        job = GpuJob(
+            session.name,
+            code_address=self._front_desk_address + CODE_PATH,
+            code_headers=secret_header(session.secret),
+            start_script=_START_SCRIPT,
+            settings=settings,
+        )
+        return await self._gpus.rent(job, why_not)
 
     def address(self, session: Session) -> str:
         return self._cloudflare.address(session.name)

@@ -2,13 +2,22 @@ import functools
 import math
 import zlib
 from collections.abc import Callable, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 import numpy as np
 import numpy.typing as npt
 import torch
 
-from voicewell.session.hearing.listener import DiarizerStep, EndedTurn, Heard, RecordingId, Streaming, Stretch
+from voicewell.session.listener import (
+    DiarizerStep,
+    HeardAs,
+    HeardLive,
+    RecordingId,
+    Streaming,
+    Stretch,
+    as_heard,
+)
+from voicewell.shared.languages import SPEAKABLE, may_be_heard
 
 _WORD_SECONDS = 0.5
 _INTO_A_WORD_SECONDS = 0.125
@@ -20,6 +29,10 @@ _WAY_NUMBERS = 400
 _EVERYONE_SHARE = 0.15
 _PERSON_SHARE = 0.6
 _STRETCH_SHARE = 0.25
+_MISFIT_PER_LETTER = -3.0
+_FITS_A_LITTLE_WORSE = -5.0
+_TORN_BETWEEN_TWO = 0.4
+_TORN_SECONDS = 0.4
 
 
 @dataclass(frozen=True)
@@ -29,8 +42,11 @@ class Said:
     words: str
     heard_by: Mapping[str, float] | float
     misheard_as: str | None = None
+    sounds_like: str | None = None
     unlike_themselves: float = 0.0
     unlike_everyone: bool = False
+    diarizer_is_torn: bool = False
+    diarizer_is_torn_at: float | None = None
 
     @property
     def end(self) -> float:
@@ -87,7 +103,7 @@ class _ModelsFailed(Exception):
 class FakeListener:
     def __init__(self, script: Sequence[Said], *, fails_from: float = math.inf) -> None:
         self.streaming = Streaming(
-            frame_samples=160, frames_per_step=72, first_chunk=16_680, chunk=17_040, reach_back=256
+            frame_samples=160, frames_per_step=48, first_chunk=10_280, chunk=10_640, reach_back=256
         )
         self._script = script
         self._fails_from = fails_from
@@ -96,28 +112,30 @@ class FakeListener:
     def knows(self, phone: str, *, audio_key: str) -> None:
         self._phones[audio_key] = phone
 
-    def forget(self, recording: RecordingId) -> None:
-        pass
-
     async def who_talks(self, steps: Sequence[DiarizerStep]) -> list[torch.Tensor]:
         if any(step.starts_at >= self._fails_from for step in steps):
             raise _ModelsFailed("the scripted models fail")
         return [self._chances(step) for step in steps]
 
-    async def live(self, stretches: Sequence[Stretch]) -> list[Heard | None]:
+    async def live(self, stretches: Sequence[Stretch]) -> list[HeardLive | None]:
         return [
-            Heard.in_words(best_last=[self._words(stretch)], voiceprint=self._voiceprint(stretch))
+            HeardLive(words, self._voiceprint(stretch)) if (words := self._words(stretch)) else None
             for stretch in stretches
         ]
 
-    async def settled(self, turns: Sequence[EndedTurn]) -> list[Heard | None]:
-        misheard = {said.words: said.misheard_as for said in self._script if said.misheard_as is not None}
-        settled = []
-        for turn in turns:
-            words = [self._words(stretch) for stretch in turn.clearest_last]
-            hearings = [*(misheard.get(each, each) for each in words), *words]
-            settled.append(Heard.in_words(best_last=hearings, voiceprint=self._voiceprint(turn.clearest)))
-        return settled
+    async def settled(self, clearest_first: Sequence[Stretch]) -> "_HeardInTheScript | None":
+        said = self._words(clearest_first[0])
+        if not said:
+            return None
+        line = next((line for line in self._script if line.words == said), None)
+        heard = said if line is None or line.misheard_as is None else line.misheard_as
+        hearings = [HeardAs(_language_of(heard), heard, _fit(heard, said=said))]
+        if line is not None and line.sounds_like is not None:
+            hearings = [
+                replace(hearings[0], fit=_FITS_A_LITTLE_WORSE),
+                HeardAs(_language_of(line.sounds_like), line.sounds_like, 0.0),
+            ]
+        return _HeardInTheScript(said, tuple(hearings), self._voiceprint(clearest_first[0]))
 
     def _heard_as(self, recording: RecordingId) -> str:
         phone = self._phones.get(recording.audio_key, recording.audio_key)
@@ -134,14 +152,23 @@ class FakeListener:
         lines = self._lines(step.recording)
         speakers = list(dict.fromkeys(said.speaker for said in lines))
         for said in lines:
-            chances[(frames >= said.at) & (frames < said.end), speakers.index(said.speaker) % _REAL_SPEAKERS] = 1.0
+            talking, speaker = (frames >= said.at) & (frames < said.end), speakers.index(said.speaker)
+            if said.diarizer_is_torn:
+                for perhaps in (speaker, speaker + 1):
+                    chances[talking, perhaps % _REAL_SPEAKERS] = _TORN_BETWEEN_TWO
+            else:
+                chances[talking, speaker % _REAL_SPEAKERS] = 1.0
+            if said.diarizer_is_torn_at is not None:
+                torn = (frames - said.diarizer_is_torn_at >= 0) & (frames - said.diarizer_is_torn_at < _TORN_SECONDS)
+                chances[torn, speaker % _REAL_SPEAKERS] = 0.42
+                chances[torn, (speaker + 1) % _REAL_SPEAKERS] = 0.46
         return chances
 
     def _voiceprint(self, stretch: Stretch) -> tuple[float, ...]:
         talked: dict[tuple[str, float, bool], float] = {}
         phone = self._heard_as(stretch.recording)
         for said in self._lines(stretch.recording):
-            for piece in stretch.alone:
+            for piece in stretch.tells_the_voice:
                 within = piece.within(said.at, to=said.end).seconds
                 sounds = said.speaker, said.unlike_themselves, said.unlike_everyone
                 talked[sounds] = talked.get(sounds, 0.0) + within * said.loudness(phone)
@@ -166,3 +193,27 @@ class FakeListener:
             start + _INTO_A_WORD_SECONDS, to=start + _INTO_A_WORD_SECONDS + _TELLS_A_WORD_SECONDS
         )
         return middle.seconds >= _TELLS_A_WORD_SECONDS and bool(middle.samples.square().mean().sqrt() >= _SOUND)
+
+
+@dataclass(frozen=True)
+class _HeardInTheScript:
+    said: str
+    hearings: Sequence[HeardAs]
+    voiceprint: tuple[float, ...]
+
+    async def judged(self, readings: Sequence[str], *, language: str) -> Sequence[HeardAs]:
+        said = self.said if _is_in(language, words=self.said) else ""
+        return [HeardAs(language, words, _fit(words, said=said)) for words in readings]
+
+
+def _language_of(words: str) -> str:
+    return next(code for code in SPEAKABLE if _is_in(code, words=words))
+
+
+def _is_in(language: str, *, words: str) -> bool:
+    return any(letter.isalpha() and may_be_heard(letter, languages=(language,)) for letter in words)
+
+
+def _fit(words: str, *, said: str) -> float:
+    one, other = as_heard(words).replace(" ", ""), as_heard(said).replace(" ", "")
+    return 0.0 if one == other else _MISFIT_PER_LETTER * max(len(one), len(other))

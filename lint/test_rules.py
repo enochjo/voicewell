@@ -22,6 +22,7 @@ _ID = re.compile(r"^id: (.+)$", re.MULTILINE)
 _PORT = "class Bank(Protocol):\n    def pay(self) -> None: ..."
 _FAKE = "class FakeBank:\n    def pay(self) -> None: ..."
 _USED = "from bank import Bank\nfrom bank.fake import FakeBank"
+_AT_ONE = "from bank.teller import Bank\nfrom bank.fake import FakeBank"
 _LONG_LINE = "vite build --config vite.config.ts --logLevel warn --clearScreen"
 
 
@@ -67,6 +68,7 @@ def _placed(files: Mapping[str, str]) -> dict[PurePath, str]:
         ),
         ("languages", {"src/a.py": "_MARKS = '。、'"}),
         ("fakes", {"src/bank/__init__.py": _PORT, "src/bank/fake.py": _FAKE, "src/test_a.py": f"{_USED}\n{_FAKE}"}),
+        ("fakes", {"src/bank/teller.py": _PORT, "src/bank/fake.py": _FAKE, "src/test_a.py": f"{_AT_ONE}\n{_FAKE}"}),
     ],
 )
 def test_a_python_rule_refuses_its_breach(rule: str, files: Mapping[str, str]) -> None:

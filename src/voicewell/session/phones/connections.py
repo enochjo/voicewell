@@ -7,10 +7,9 @@ from collections.abc import AsyncIterator, Awaitable, Callable
 from starlette.routing import BaseRoute, WebSocketRoute
 from starlette.websockets import WebSocket, WebSocketDisconnect, WebSocketDisconnected
 
-from voicewell.session.hearing.listener import RecordingId
+from voicewell.session.listener import RecordingId
 from voicewell.session.messages import (
     AUDIO_PATH,
-    NOT_LET_IN,
     TEXT_PATH,
     TappedToRecord,
     ToPhone,
@@ -84,7 +83,7 @@ class _Doors:
         try:
             arrived = read_arrival(await websocket.receive_text())
             if arrived is None or not await self._phones.let_in(arrived.key, phone):
-                await websocket.close(NOT_LET_IN)
+                await websocket.close()
                 return
         except WebSocketDisconnect:
             return
@@ -106,7 +105,7 @@ class _Doors:
             tapped = read_tap(await websocket.receive_text())
             if tapped is None or tapped.audio_key not in self._last_recordings:
                 log.warning("A Recording is refused, as its first message doesn't let it in")
-                await websocket.close(NOT_LET_IN)
+                await websocket.close()
                 return
         except WebSocketDisconnect:
             return

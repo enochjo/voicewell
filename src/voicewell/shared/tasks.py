@@ -2,7 +2,7 @@ import asyncio
 import logging
 from collections.abc import Awaitable, Collection, Coroutine
 
-__all__ = ["first_done", "started", "stopped"]
+__all__ = ["Work", "first_done", "started", "stopped"]
 
 log = logging.getLogger(__name__)
 
@@ -20,6 +20,29 @@ def _over(task: asyncio.Task[object]) -> None:
     _running.discard(task)
     if not task.cancelled() and (failure := task.exception()) is not None:
         log.error("A background task failed", exc_info=failure)
+
+
+class Work:
+    def __init__(self) -> None:
+        self.stopped = False
+        self._tasks: set[asyncio.Task[None]] = set()
+
+    def start(self, work: Coroutine[object, object, None]) -> None:
+        if self.stopped:
+            work.close()
+            return
+        task = started(work)
+        self._tasks.add(task)
+        task.add_done_callback(self._tasks.discard)
+
+    def stop(self) -> None:
+        self.stopped = True
+        for task in self._tasks:
+            task.cancel()
+
+    async def done(self) -> None:
+        while self._tasks:
+            await asyncio.wait(self._tasks)
 
 
 async def first_done(*waits: Awaitable[object]) -> None:

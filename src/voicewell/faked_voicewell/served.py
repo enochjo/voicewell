@@ -29,9 +29,9 @@ from voicewell.front_desk.groups import Group
 from voicewell.front_desk.main import PHONE_PAGE, assembled
 from voicewell.played_phone import Phone
 from voicewell.session import Outside, Session
-from voicewell.session.captions.writer.fake import FakeWriter
-from voicewell.session.hearing.listener import RATE
-from voicewell.session.hearing.listener.fake import FakeListener, Said
+from voicewell.session.listener import RATE
+from voicewell.session.listener.fake import FakeListener, Said
+from voicewell.session.writer.fake import FakeWriter
 from voicewell.shared.clock import Clock
 from voicewell.shared.clock.adapter import SystemClock
 from voicewell.shared.desk_link import EnrolledVoice, KeepVoice, SessionOrder, VoiceId
@@ -288,7 +288,7 @@ class ServedVoicewell(FakedVoicewell):
             clock,
         )
         session = Session(outside, order)
-        self._room = room = _Room(Starlette(routes=session.routes), clock, script)
+        self._room = room = _Room(session.web, clock, script)
         try:
             async with asyncio.TaskGroup() as together:
                 talking = together.create_task(self._talk(room))

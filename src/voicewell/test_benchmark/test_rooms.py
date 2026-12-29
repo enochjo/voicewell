@@ -59,7 +59,7 @@ class Bench:
         self.folder = folder
         self.rooms = folder / "rooms"
         self.cloner = FakeCloner()
-        self.clock = SteppedClock.settling()
+        self.clock = SteppedClock()
         self.shelf = FakeHomeShelf(self.clock)
         self.runpod = FakeRunPod(self.clock, program=self._works)
         self.gpu: Callable[[Mapping[str, str]], Coroutine[object, object, None]] = self.runs_the_start_script
@@ -103,11 +103,10 @@ class Bench:
 
     def _stays_after_working(self, settings: Mapping[str, str]) -> float:
         machine = self.folder / self.runpod.gpus[-1].id
-        links = {name: link for name, link in settings.items() if name.endswith("_LINK")}
+        links = {name: link for name, link in settings.items() if name.endswith("_LINK") or name == "CODE_ADDRESS"}
         shelf = {name: machine / name for name in links}
         machine.mkdir()
-        for name in ("CODE_LINK", "GIVEN_LINK"):
-            shelf[name].write_bytes(self.shelf.read_through(links[name]))
+        shelf["CODE_ADDRESS"].write_bytes(self.shelf.read_through(links["CODE_ADDRESS"]))
         for program, does in {
             "curl": '[[ $* != *file://* ]] || exec /usr/bin/curl "$@"',
             "uv": "",
@@ -332,6 +331,18 @@ class TestRentingAGpu:
             bench.runs("make-on-gpu", bench.script())
 
         assert [gpu.name for gpu in bench.runpod.gpus] == [name]
+
+    @pytest.mark.parametrize("away", ["the Home shelf", "RunPod"])
+    def test_with_the_home_shelf_or_runpod_out_of_reach_the_owner_is_told_and_nothing_is_rented(
+        self, bench: Bench, away: str
+    ) -> None:
+        bench.shelf.unreachable = away == "the Home shelf"
+        bench.runpod.meets(lambda _ask: Trouble.NOT_REACHED if away == "RunPod" else None)
+
+        with pytest.raises(Stopped, match="No GPU was rented"):
+            bench.runs("make-on-gpu", bench.script())
+
+        assert bench.runpod.gpus == []
 
     @pytest.mark.parametrize(
         ("changed", "named"),

@@ -14,8 +14,8 @@ class _Settings(typing.Protocol):
 
 
 @dataclass(frozen=True)
-class _Problems:
-    each: tuple[str, ...]
+class _Problem:
+    says: str
 
 
 @dataclass(frozen=True)
@@ -37,10 +37,11 @@ def log_to_output(level: int) -> None:
 
 
 def read_settings[A: _Settings](environment: Mapping[str, str], a: type[A]) -> A:
-    read = _read(a, environment)
-    if isinstance(read, _Problems):
-        sys.exit("The program can't start: " + "; ".join(read.each) + ".")
-    return read
+    types = typing.get_type_hints(a)
+    values = {field.name: _value(field.name.upper(), types[field.name], environment) for field in dataclasses.fields(a)}
+    if problems := [value.says for value in values.values() if isinstance(value, _Problem)]:
+        sys.exit("The program can't start: " + "; ".join(problems) + ".")
+    return a(**values)
 
 
 def as_environment(settings: _Settings) -> dict[str, str]:
@@ -51,23 +52,12 @@ def _as_text(value: object) -> str:
     return value.isoformat() if isinstance(value, datetime) else str(value)
 
 
-def _read[A: _Settings](kind: type[A], environment: Mapping[str, str]) -> A | _Problems:
-    types = typing.get_type_hints(kind)
-    values = {field.name: _value(field, types[field.name], environment) for field in dataclasses.fields(kind)}
-    problems = [problem for value in values.values() if isinstance(value, _Problems) for problem in value.each]
-    return _Problems(tuple(problems)) if problems else kind(**values)
-
-
-def _value(field: dataclasses.Field[object], hint: object, environment: Mapping[str, str]) -> object:
-    if isinstance(hint, type) and dataclasses.is_dataclass(hint):
-        return _read(hint, environment)
-    name = field.name.upper()
-    text = environment.get(name, "").strip()
-    if not text:
-        return _Problems((f"{name} is missing",)) if field.default is dataclasses.MISSING else field.default
+def _value(name: str, hint: object, environment: Mapping[str, str]) -> object:
+    if not (text := environment.get(name, "").strip()):
+        return _Problem(f"{name} is missing")
     holds = hint.__supertype__ if isinstance(hint, typing.NewType) else hint
     assert holds in _FROM_TEXT, f"a setting can't be of type {holds}"
     try:
         return _FROM_TEXT[holds].read(text)
     except ValueError:
-        return _Problems((f"{name} isn't {_FROM_TEXT[holds].named}",))
+        return _Problem(f"{name} isn't {_FROM_TEXT[holds].named}")

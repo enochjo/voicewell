@@ -1,4 +1,5 @@
 from dataclasses import dataclass
+from enum import IntEnum
 from pathlib import Path
 
 import numpy as np
@@ -8,11 +9,10 @@ import soundfile
 from voicewell.shared.wire import read_any_version, written
 
 __all__ = [
-    "EVERY_FACT",
-    "GIST",
-    "NEITHER",
     "ROOMS",
     "Caption",
+    "Grade",
+    "HaikuSettings",
     "Line",
     "MicOff",
     "Played",
@@ -27,11 +27,21 @@ __all__ = [
 ]
 
 ROOMS = Path("benchmark-data/rooms")
-NEITHER, GIST, EVERY_FACT = 0, 1, 2
 
 
 class Stopped(Exception):
     pass
+
+
+class Grade(IntEnum):
+    NEITHER = 0
+    GIST = 1
+    EVERY_FACT = 2
+
+
+@dataclass(frozen=True)
+class HaikuSettings:
+    haiku_api_key: str
 
 
 @dataclass(frozen=True)
@@ -66,7 +76,6 @@ class Room:
 class Caption:
     voice: int
     text: str
-    hearings: tuple[str, ...]
     start: float
     end: float
     shown_at: float

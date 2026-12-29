@@ -55,7 +55,7 @@ NEVER = 1e6
 
 class Voicewell(FakedVoicewell):
     def __init__(self, disk: Path) -> None:
-        self.clock = SteppedClock.settling()
+        self.clock = SteppedClock()
         super().__init__(self.clock, disk, self._on_a_gpu)
         self.runpod.offers(A5000)
         self.cloudflare.serves(self.is_served)

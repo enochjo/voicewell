@@ -201,7 +201,7 @@ def _faked_ports(trees: Mapping[PurePath, ast.Module]) -> dict[str, set[str]]:
     return {
         port.name: _asked_of(port)
         for path, tree in trees.items()
-        if path.name == "__init__.py" and path.parent / "fake.py" in trees
+        if path.parent / "fake.py" in trees
         for port in _classes(tree)
         if "Protocol" in map(ast.unparse, port.bases) and _asked_of(port)
     }

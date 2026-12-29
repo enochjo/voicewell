@@ -105,7 +105,7 @@ class Voices:
         self._look_again()
 
     def gone(self, turn: int) -> None:
-        if turn in self._turns and not self._turns[turn].counts:
+        if turn in self._turns and not self._turns[turn].named:
             del self._turns[turn]
             self._look_again()
 

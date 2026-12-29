@@ -5,7 +5,7 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 from pathlib import Path, PurePath
 
-from voicewell.benchmark import ROOMS, Stopped, StoredRoom
+from voicewell.benchmark import ROOMS, HaikuSettings, Stopped, StoredRoom
 from voicewell.benchmark.rooms.script import Script
 from voicewell.gpus import (
     ENDS_ITSELF_AFTER,
@@ -16,10 +16,12 @@ from voicewell.gpus import (
     HeldByRunPod,
     NoGpu,
     RentedGpu,
-    packed_code,
+    RunPodFailed,
+    packed_code_with,
 )
 from voicewell.shared.clock import Clock
 from voicewell.shared.home_shelf import HomeShelf, HomeShelfFailed
+from voicewell.shared.settings import as_environment
 
 __all__ = ["Renting", "run_on_a_gpu"]
 
@@ -33,7 +35,7 @@ _HANDED_IN_WITHIN = timedelta(minutes=2)
 _LOOKED_AT_EVERY = timedelta(seconds=10)
 _STAYS = timedelta(minutes=1)
 
-_LOG, _RESULTS, _BROKEN_GPU = "log", "results.tar.gz", "broken-gpu"
+_CODE, _LOG, _RESULTS, _BROKEN_GPU = "code.tar.gz", "log", "results.tar.gz", "broken-gpu"
 
 
 @dataclass(frozen=True)
@@ -54,18 +56,17 @@ class _Errand:
 
 async def run_on_a_gpu(renting: Renting, folder: Path, *, makes: Sequence[Script], plays: Sequence[StoredRoom]) -> None:
     errand = _errand(folder, makes=makes, plays=plays)
-    if already := [
-        gpu.name
-        for gpu in await renting.gpus.rented()
-        if gpu.name.startswith(_OURS) and gpu.state is not GpuState.STOPPED
-    ]:
-        raise Stopped(
-            f"{already[0]} is still at work, and the Benchmark rents one GPU at a time. Wait for it, or end it with "
-            f"scripts/gpus end {already[0]}."
-        )
     name = f"{renting.clock.now():%Y-%m-%d-%H%M%S}"
-    renting.shelf.put(f"{_SHELF_FOLDER}{name}/code.tar.gz", packed_code())
-    renting.shelf.put(f"{_SHELF_FOLDER}{name}/given.tar.gz", _packed(errand.given))
+    try:
+        rented = await renting.gpus.rented()
+        if already := [gpu for gpu in rented if gpu.name.startswith(_OURS) and gpu.state is not GpuState.STOPPED]:
+            raise Stopped(
+                f"{already[0].name} is still at work, and the Benchmark rents one GPU at a time. Wait for it, or end "
+                f"it with scripts/gpus end {already[0].name}."
+            )
+        renting.shelf.put(f"{_SHELF_FOLDER}{name}/{_CODE}", packed_code_with(errand.given))
+    except (RunPodFailed, HomeShelfFailed) as failed:
+        raise Stopped(f"No GPU was rented. {failed}") from failed
     broken: list[str] = []
     while len(broken) < _CARDS_TRIED:
         rental = _Rental(errand, renting, name=name, number=len(broken) + 1)
@@ -95,7 +96,7 @@ class _Rental:
     def __init__(self, errand: _Errand, renting: Renting, *, name: str, number: int) -> None:
         self._errand = errand
         self._renting = renting
-        self._given = f"{_SHELF_FOLDER}{name}/"
+        self._code = f"{_SHELF_FOLDER}{name}/{_CODE}"
         self._handed_in = f"{_SHELF_FOLDER}{name}/{number}/"
         self._name = f"{_OURS}{name}-{number}"
         self._log_said = 0
@@ -108,7 +109,7 @@ class _Rental:
 
         rental: RentedGpu | NoGpu = NoGpu(None)
         try:
-            rental = await self._renting.gpus.rent(GpuJob(self._name, _START_SCRIPT, self._settings()), why_not)
+            rental = await self._renting.gpus.rent(self._job(), why_not)
             if isinstance(rental, NoGpu):
                 raise Stopped(rental.why or "RunPod didn't say whether it rented a GPU. Try again in a while.")
             minutes = (self._ends_at - rental.rented_at) // timedelta(minutes=1)
@@ -124,11 +125,9 @@ class _Rental:
             if isinstance(rental, RentedGpu):
                 print(f"The GPU is deleted. It cost {_cost(rental, self._renting.clock.now())}.", flush=True)
 
-    def _settings(self) -> dict[str, str]:
+    def _job(self) -> GpuJob:
         shelf, lasts = self._renting.shelf, self._ends_at - self._renting.clock.now()
         settings = {
-            "CODE_LINK": shelf.link_to_read(f"{self._given}code.tar.gz", lasts),
-            "GIVEN_LINK": shelf.link_to_read(f"{self._given}given.tar.gz", lasts),
             "LOG_LINK": shelf.link_to_write(self._handed_in + _LOG, lasts),
             "RESULTS_LINK": shelf.link_to_write(self._handed_in + _RESULTS, lasts),
             "BROKEN_GPU_LINK": shelf.link_to_write(self._handed_in + _BROKEN_GPU, lasts),
@@ -136,9 +135,15 @@ class _Rental:
             "JOBS": self._errand.jobs,
             "ENDS_AT": str(int((self._ends_at - _HANDED_IN_WITHIN).timestamp())),
             "STAYS_SECONDS": str(int(_STAYS.total_seconds())),
-            "HF_TOKEN": HeldByRunPod.HUGGING_FACE_KEY,
         }
-        return settings | ({"HAIKU_API_KEY": HeldByRunPod.ANTHROPIC_KEY} if self._errand.asks_haiku else {})
+        haiku = as_environment(HaikuSettings(HeldByRunPod.ANTHROPIC_KEY)) if self._errand.asks_haiku else {}
+        return GpuJob(
+            self._name,
+            code_address=shelf.link_to_read(self._code, lasts),
+            code_headers={},
+            start_script=_START_SCRIPT,
+            settings=settings | haiku,
+        )
 
     async def _worked(self) -> bool:
         clock = self._renting.clock
@@ -186,13 +191,3 @@ class _Rental:
 def _cost(gpu: RentedGpu, until: datetime) -> str:
     seconds = int((until - gpu.rented_at).total_seconds())
     return f"${gpu.dollars_per_hour * seconds / 3600:.2f}"
-
-
-def _packed(files: Mapping[str, bytes]) -> bytes:
-    archive = io.BytesIO()
-    with tarfile.open(fileobj=archive, mode="w:gz") as tar:
-        for name, content in files.items():
-            entry = tarfile.TarInfo(name)
-            entry.size = len(content)
-            tar.addfile(entry, io.BytesIO(content))
-    return archive.getvalue()

@@ -15,10 +15,10 @@ def _installed() -> str:
 
 if __name__ == "__main__":
     match sys.argv[1:]:
-        case ["no-ml"]:
+        case ["no-torch"]:
             sys.exit("\n".join(re.findall(r"(?im)^torch.*", _installed())) or 0)
         case ["loads"]:
             loads = ["uv", "run", "--locked", "--quiet", "--isolated", *_GROUP, "python", "-c", _PROGRAMS]
             sys.exit(subprocess.run(loads, cwd=ROOT, check=False).returncode)
         case _:
-            sys.exit("Usage: front_desk_libraries.py no-ml | loads")
+            sys.exit("Usage: front_desk_libraries.py no-torch | loads")

@@ -4,7 +4,7 @@ import torch
 import torchaudio.compliance.kaldi
 from huggingface_hub import hf_hub_download
 
-from voicewell.session.hearing.listener import RATE
+from voicewell.session.listener import RATE
 
 _MODEL = "Wespeaker/wespeaker-voxceleb-resnet34-LM"
 _MODEL_REVISION = "f0c48c298fd835726c27956a5d617bad7115627e"

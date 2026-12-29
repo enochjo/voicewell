@@ -5,7 +5,7 @@ from collections.abc import Iterator
 
 from checkout import ROOT
 
-from voicewell.session.captions import TURNS_BEFORE
+from voicewell.session.turns import TURNS_BEFORE
 
 _PAGE = ROOT / "phone_page/page/about/index.html"
 _SESSION = ROOT / "src/voicewell/session"

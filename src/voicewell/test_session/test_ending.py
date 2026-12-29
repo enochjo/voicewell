@@ -1,10 +1,9 @@
-from voicewell.session.captions.writer.fake import FakeWriter
-from voicewell.session.hearing.listener.fake import FakeListener, Said, sound_at
+from voicewell.session.listener.fake import FakeListener, Said, sound_at
 from voicewell.session.messages import EndSession, SessionEnded
-from voicewell.shared.clock.fake import SteppedClock
+from voicewell.session.writer.fake import FakeWriter
+from voicewell.shared.clock.adapter import SystemClock
 from voicewell.shared.desk_link import Orders
 from voicewell.shared.desk_link.fake import FakeFrontDesk
-from voicewell.test_session.desk import Desk
 from voicewell.test_session.playing import (
     EVERY_PHONE,
     MINUTE,
@@ -19,8 +18,8 @@ from voicewell.test_session.playing import (
     the_host,
 )
 
-READ_FOR_TWO_LANGUAGES_TOKENS = 1200
-TWO_TURNS_READ_IN_TWO_LANGUAGES_TOKENS = 2400
+ONE_TURN_READ_AND_TRANSLATED_TOKENS = 1200
+TWO_TURNS_READ_AND_TRANSLATED_TOKENS = 2400
 
 
 class TestEnding:
@@ -83,33 +82,33 @@ class TestEnding:
 
     @played
     async def test_a_voice_that_cant_be_saved_never_keeps_the_bill_running(self) -> None:
-        desk = Desk()
-        async with ann_heard_by_the_host(desk) as (session, host):
-            desk.fails_to_keep_voices = True
+        front_desk = FakeFrontDesk()
+        async with ann_heard_by_the_host(front_desk) as (session, host):
+            front_desk.fails_to_keep_voices = True
             await host.say(naming(host, 1, "Ann", remember=True))
             await host.say(EndSession())
             await session.play_for(1)
 
-            assert desk.calls[-1].ended_ago is not None
+            assert front_desk.heard[-1].ended_ago is not None
 
             await session.ended()
 
     @played
     async def test_nothing_said_after_the_end_is_translated_or_shown(self) -> None:
         script = [Said("Ann", 1.0 + 6 * number, f"this is point {number}.", EVERY_PHONE) for number in range(8)]
-        desk, writer = Desk(), FakeWriter(SteppedClock(), 0)
-        async with a_session(script, front_desk=desk.reached_by_a_session(), writer=lambda _clock: writer) as session:
+        front_desk, writer = FakeFrontDesk(), FakeWriter(SystemClock(), 0)
+        async with a_session(script, front_desk=front_desk, writer=lambda _clock: writer) as session:
             host, guest = await the_host(session), await a_guest(session, "kor_Hang")
             await host.tap(sound_at(script, "host"))
             await session.play_for(12)
-            desk.fails_to_keep_voices = True
+            front_desk.fails_to_keep_voices = True
             await host.say(naming(host, 1, "Ann", remember=True))
             await host.say(EndSession())
             await session.play_for(MINUTE)
 
             assert not session.over
-            assert desk.calls[-1].haiku.input_tokens == TWO_TURNS_READ_IN_TWO_LANGUAGES_TOKENS
-            assert writer.used.input_tokens == TWO_TURNS_READ_IN_TWO_LANGUAGES_TOKENS
+            assert front_desk.heard[-1].haiku.input_tokens == TWO_TURNS_READ_AND_TRANSLATED_TOKENS
+            assert writer.used.input_tokens == TWO_TURNS_READ_AND_TRANSLATED_TOKENS
             for phone in (host, guest):
                 assert isinstance(phone.received[-1], SessionEnded)
 
@@ -151,7 +150,7 @@ class TestEnding:
             assert has_ended_on(guest)
             assert session.over
             assert front_desk.heard[-1].ended_ago is not None
-            assert front_desk.heard[-1].haiku.input_tokens == READ_FOR_TWO_LANGUAGES_TOKENS
+            assert front_desk.heard[-1].haiku.input_tokens == ONE_TURN_READ_AND_TRANSLATED_TOKENS
             assert names_kept(front_desk) == ["Ann"]
 
     @played

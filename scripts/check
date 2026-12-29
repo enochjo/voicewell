@@ -45,20 +45,20 @@ check phone-page-builds "the Phone page builds, with nothing faked in it" \
   "correct the code the build names above. Keep a fake in src/voicewell/faked_voicewell, which puts it in the page only as it serves it there." \
   uv run --locked python scripts/checks/shipped_page.py
 check privacy-page "the privacy page says which models a session loads, and how much it sends to be captioned" \
-  "phone_page/page/about/index.html links the Hugging Face page of each model that a session loads, and of no other, and says how many turns before the words a session also sends, as TURNS_BEFORE sets it in src/voicewell/session/captions/__init__.py." \
+  "phone_page/page/about/index.html links the Hugging Face page of each model that a session loads, and of no other, and says how many turns before the words a session also sends, as TURNS_BEFORE sets it in src/voicewell/session/turns.py." \
   "add the model's entry, with who made it and its licence, or take out the one no session loads; say the number TURNS_BEFORE sets; then change the page's date." \
   uv run --locked python scripts/checks/privacy_page.py
-check front-desk-no-ml "the Front desk installs no machine-learning library" \
-  "the Front desk's group holds no machine-learning library." \
+check front-desk-no-torch "the Front desk installs no torch" \
+  "no library in the Front desk's group brings in torch, which is gigabytes that only a session's GPU needs." \
   "take the library that brings in torch out of pyproject.toml's front-desk group, then run uv lock." \
-  uv run --locked python scripts/checks/front_desk_libraries.py no-ml
+  uv run --locked python scripts/checks/front_desk_libraries.py no-torch
 check front-desk-libraries "the Front desk loads with only its own libraries" \
   "the Front desk loads with only the libraries of its own group." \
   "stop the Front desk importing what is missing above, or, if it needs it, add it to pyproject.toml's front-desk group." \
   uv run --locked python scripts/checks/front_desk_libraries.py loads
-check front-desk-image "the Front desk's image leaves out what no deployed program loads" \
-  "the Front desk's image holds nothing that only tests, the trials, the Benchmark or the faked Voicewell load." \
-  "add each path named above to .dockerignore." \
+check front-desk-image "the Front desk's image holds what deployed programs load, and nothing else of ours" \
+  "the Front desk's image holds each file of src/ that the Front desk, scripts/desk or a session loads, as a session's GPU gets its code from there. It holds no other, and no fake is loaded." \
+  "leave out in .dockerignore each path that no deployed program loads. If one is missing, stop loading it if it is a fake, or else take its line out of .dockerignore." \
   uv run --locked python scripts/checks/deployed_image.py
 check saved-tables "the Front desk can open the database it has already saved" \
   "a change to a table's columns also changes the live database, with every row kept. CREATE TABLE IF NOT EXISTS does nothing where the table is there already, and the tests can't see that, as each starts with an empty database." \

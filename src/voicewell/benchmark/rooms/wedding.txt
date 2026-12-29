@@ -1,0 +1,38 @@
+phone | late | jitter | muted
+1     | 0.10 | 0.04   |
+2     | 0.30 | 0.05   |
+3     | 0.20 | 0.04   |
+
+person  | language | sounds like                          | by phone
+Paul    | eng_Latn | en_us/train/10045215346264155892.wav | 1
+Yuna    | kor_Hang | ko_kr/train/10623105696911417998.wav | 1
+Bopha   | khm_Khmr | km_kh/train/13825668859215397564.wav | 2
+Karen   | eng_Latn | en_us/train/11389895298201469183.wav | 2
+Taeho   | kor_Hang | ko_kr/train/11489403851167662752.wav | 3
+Sokha   | khm_Khmr | km_kh/train/2551987220827880639.wav  | 3
+
+after | person | says | meaning
+0.5   | Karen  | The wedding is on the third of May, and we expect eighty guests. |
+0.1   | Yuna   | 팔십 명이요? | Eighty people?
+0.1   | Karen  | Yes, mostly family. |
+0.4   | Sokha  | ខ្ញុំអាចចម្អិនម្ហូបខ្មែរ។ ប៉ុន្តែខ្ញុំត្រូវការមនុស្សជួយបីនាក់។ | I can cook Khmer food. But I need three people to help.
+0.1   | Paul   | I can help. |
+-0.5  | Taeho  | 저도 도울게요. 그런데 칼질은 잘 못해요. | I'll help too. But I'm not good with a knife.
+0.3   | Bopha  | មិនអីទេ។ អ្នកអាចលាងបន្លែ។ | That's all right. You can wash the vegetables.
+0.4   | Paul   | Does anyone not eat meat? |
+0.1   | Yuna   | 제 동생이요. | My younger sibling.
+0.1   | Sokha  | ខ្ញុំនឹងធ្វើស៊ុបបន្លែមួយសម្រាប់គាត់។ | I'll make a vegetable soup for them.
+0.3   | Taeho  | 음악은 어떻게 해요? 우리 형이 기타를 쳐요. | What about music? My older brother plays the guitar.
+0.1   | Karen  | Perfect. |
+0.1   | Taeho  | 그런데 한 시간에 오만 원을 받아요. | But he charges fifty thousand won an hour.
+-0.7  | Paul   | That's cheaper than the band we asked in March. |
+0.3   | Bopha  | តើពិធីចាប់ផ្តើមម៉ោងប៉ុន្មាន? | What time does the ceremony start?
+0.1   | Karen  | Half past two. |
+0.1   | Bopha  | ម្តាយខ្ញុំមកដល់ម៉ោងបី។ គាត់នឹងមកយឺត។ | My mother arrives at three. She will be late.
+0.1   | Yuna   | 제가 역에 가서 모셔 올게요. | I'll go to the station and bring her.
+0.1   | Bopha  | អរគុណ។ | Thank you.
+0.4   | Paul   | We can't use candles, because the hall has a wooden roof. |
+0.1   | Sokha  | ពិតមែនឬ? | Really?
+0.1   | Paul   | Yes, they told me twice. |
+0.3   | Taeho  | 그럼 작은 전등을 백 개 살게요. | Then I'll buy a hundred small lights.
+0.2   | Yuna   | 꽃은 토요일 아침에 와요. 냉장고에 넣어야 해요. | The flowers come on Saturday morning. They have to go in the refrigerator.

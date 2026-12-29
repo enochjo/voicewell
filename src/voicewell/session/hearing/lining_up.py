@@ -3,7 +3,7 @@ import math
 import torch
 import torchaudio.functional
 
-from voicewell.session.hearing.listener import RATE
+from voicewell.session.listener import RATE
 
 _STEP = RATE // 50
 _WINDOW = RATE // 20

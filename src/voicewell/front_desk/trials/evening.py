@@ -31,7 +31,7 @@ _CARDS = (
 
 class Evening(FakedVoicewell):
     def __init__(self, number: int, disk: Path) -> None:
-        self._clock = SteppedClock.settling()
+        self._clock = SteppedClock()
         self.story = Story(self._clock)
         self._luck = luck = Luck(number, self.story)
         self._sessions = MadeUpSessions(self, luck, self.story)

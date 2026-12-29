@@ -1,13 +1,13 @@
 from collections.abc import Sequence
 
-from voicewell.session.hearing.listener.fake import Said, sound_at
+from voicewell.session.listener.fake import Said, sound_at
 from voicewell.session.messages import HostsCredits
 from voicewell.shared.desk_link import Orders
 from voicewell.shared.desk_link.fake import FakeFrontDesk
 from voicewell.test_session.played_table import Table
 from voicewell.test_session.playing import EVERY_PHONE, a_guest, a_session, played, shown, the_host, told
 
-FOUR_ENGLISH_AND_THREE_KOREAN_CAPTIONS_TOKENS = 4200
+FOUR_TURNS_READ_AND_THREE_TRANSLATED_TOKENS = 4200
 
 
 class TestGettingBackIn:
@@ -69,7 +69,7 @@ class TestGettingBackIn:
 
             await session.play_for(10)
 
-            assert front_desk.heard[-1].haiku.input_tokens == FOUR_ENGLISH_AND_THREE_KOREAN_CAPTIONS_TOKENS
+            assert front_desk.heard[-1].haiku.input_tokens == FOUR_TURNS_READ_AND_THREE_TRANSLATED_TOKENS
 
     @played
     async def test_what_was_being_said_as_a_language_stopped_being_translated_is_captioned_once_one_is_back(

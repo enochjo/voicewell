@@ -22,7 +22,7 @@ _GOES_ON_SECONDS = 1.5
 
 _ROOM_METRES = (6.0, 5.0, 2.7)
 _ECHO_SECONDS = 0.4
-_MOST_ECHOES = 17
+_ECHOES = 17
 _PHONES_FROM_THE_MIDDLE = 1.4
 _PERSON_FROM_PHONE = 0.6
 _BETWEEN_PEOPLE = math.radians(40)
@@ -76,7 +76,11 @@ def _in_turn(lines: Sequence[Line], cloner: Cloner) -> list[_Turn]:
     start = quiet_from = 0.0
     for line in lines:
         start = max(start, quiet_from + line.after)
-        turn = _Turn(line, _only_speech(cloner.says(line.text, like=line.person.sounds_like)), start)
+        turn = _Turn(
+            line,
+            _only_speech(cloner.says(line.text, language=line.person.language, like=line.person.sounds_like)),
+            start,
+        )
         quiet_from = max(quiet_from, turn.end)
         turns.append(turn)
     return turns
@@ -106,12 +110,12 @@ def _heard(script: Script, turns: Sequence[_Turn]) -> _Numbers:
 
 
 def _speech_at_phones(script: Script, turns: Sequence[_Turn], samples: int) -> _Numbers:
-    absorption, echoes = pyroomacoustics.inverse_sabine(_ECHO_SECONDS, _ROOM_METRES)
+    absorption, _ = pyroomacoustics.inverse_sabine(_ECHO_SECONDS, _ROOM_METRES)
     room = pyroomacoustics.ShoeBox(
         _ROOM_METRES,
         fs=RATE,
         materials=pyroomacoustics.Material(absorption),
-        max_order=min(echoes, _MOST_ECHOES),
+        max_order=_ECHOES,
     )
     microphones = []
     for number in range(len(script.phones)):

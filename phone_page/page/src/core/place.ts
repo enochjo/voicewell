@@ -78,11 +78,11 @@ export type RecorderPart =
 
 export interface ConversationPart {
   readonly bubbles: readonly Bubble[];
+  readonly saidBy: ReadonlyMap<number, number | null>;
   readonly names: ReadonlyMap<number, string>;
   readonly notes: readonly Note[];
   readonly naming: Naming | null;
   readonly caughtUp: boolean;
-  readonly sourceLanguages: readonly string[];
   readonly corrections: number;
   readonly justCorrected: ReadonlyMap<number, number>;
 }

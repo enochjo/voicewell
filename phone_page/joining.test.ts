@@ -8,6 +8,7 @@ import {
   asking,
   askingForTheMic,
   bubbleOf,
+  caughtUp,
   connecting,
   conversationOn,
   dropped,
@@ -32,7 +33,6 @@ import {
   invitedOn,
   inviteOn,
   isOver,
-  languagesTold,
   letIn,
   letInAgain,
   opened,
@@ -135,15 +135,11 @@ describe("Joining with the mic or without", () => {
   test("whoever joins without the mic reads the session and sends no sound, and is asked once more before it turns on", () => {
     const guest = guestReading();
     const host = pageAfter(hostInSession().page, { kind: "join_tapped", mic: false });
-    const both = { kor_Hang: guest, eng_Latn: host };
 
     expect(guest.effects).toEqual([tellingLanguage("kor_Hang")]);
     expect(host.effects).toEqual([]);
-    for (const [language, { page }] of Object.entries(both)) {
-      const reads = told(page, [
-        languagesTold([language], { change: "joined", language, yours: true }),
-        bubbleOf({ id: 1, voice: 1, caption: "좋은" }),
-      ]).page;
+    for (const { page } of [guest, host]) {
+      const reads = told(page, [caughtUp, bubbleOf({ id: 1, caption: "좋은" })]).page;
       const out = pageAfter(reads, { kind: "menu_pulled", out: true }).page;
       const asked = pageAfter(out, { kind: "mic_tapped" });
       const agreed = pageAfter(asked.page, { kind: "turn_on_mic_tapped" });
@@ -182,13 +178,10 @@ describe("Coming late or again", () => {
 
   test("a Guest who joins late sees all that was said before at once", () => {
     const sending = told(readyToRecord().page, [
-      languagesTold(["eng_Latn"], { change: "joined", language: null, yours: true }),
-      bubbleOf({ id: 1, voice: 1, caption: "좋은" }),
-      bubbleOf({ id: 2, voice: 2, caption: "아침" }),
+      bubbleOf({ id: 1, caption: "좋은" }),
+      bubbleOf({ id: 2, caption: "아침" }),
     ]).page;
-    const here = told(sending, [
-      languagesTold(["eng_Latn", "kor_Hang"], { change: "joined", language: "kor_Hang", yours: true }),
-    ]).page;
+    const here = told(sending, [caughtUp]).page;
 
     expect(conversationOn(sending)).toBeNull();
     expect(feedOf(conversationOn(here)).slice(0, 2)).toEqual(["좋은", "아침"]);
@@ -197,8 +190,7 @@ describe("Coming late or again", () => {
 
 describe("Losing the connection", () => {
   test("a page whose connection drops says so and gets back in by itself, needing a tap only for the mic", () => {
-    const korean = languagesTold(["kor_Hang"], { change: "joined", language: "kor_Hang", yours: true });
-    const shown = told(guestRecording(), [bubbleOf({ id: 1, voice: 1, caption: "좋은" }), korean]).page;
+    const shown = told(guestRecording(), [bubbleOf({ id: 1, caption: "좋은" }), caughtUp]).page;
 
     const away = dropped(shown);
     const notYet = progressed(away.page, settingUpFor("setting_up", { expected: 180, elapsed: 200 }));
@@ -206,9 +198,9 @@ describe("Losing the connection", () => {
     const again = progressed(dropped(sentIn.page).page, guestsWayIn);
     const inAgain = told(again.page, [letInAgain]);
     const back = told(inAgain.page, [
-      bubbleOf({ id: 1, voice: 1, caption: "좋은 아침" }),
-      bubbleOf({ id: 2, voice: 2, caption: "안녕" }),
-      korean,
+      bubbleOf({ id: 1, caption: "좋은 아침" }),
+      bubbleOf({ id: 2, caption: "안녕" }),
+      caughtUp,
     ]).page;
 
     expect(away.effects).toEqual([

@@ -1,15 +1,18 @@
 import asyncio
 import io
+import os
+import subprocess
 import tarfile
 from dataclasses import replace
 from decimal import Decimal
+from pathlib import Path
 
 import pytest
 
 from voicewell.front_desk.sessions import OnItsWay, Ready, SessionOver, StartFailed, YourSession
 from voicewell.front_desk.website import asks
 from voicewell.gpus import Card
-from voicewell.gpus.runpod.fake import Trouble
+from voicewell.gpus.runpod.fake import FakeGpu, Trouble
 from voicewell.shared.desk_link import HostKey
 from voicewell.test_front_desk.evening import (
     A5000,
@@ -343,3 +346,45 @@ async def test_our_code_goes_only_to_the_gpu_of_a_session_that_is_starting(v: Vo
     with tarfile.open(fileobj=io.BytesIO(given.content)) as code:
         assert {"pyproject.toml", "uv.lock", "src/voicewell/session/main.py"} <= {*code.getnames()}
     assert [(answer.status_code, answer.content) for answer in refused] == [(401, b"")] * 3
+
+
+@pytest.mark.parametrize(
+    ("fetching", "session", "stays"),
+    [("true", "true", None), ("true", "false", 90), ("false", "true", 90)],
+)
+@on_an_evening
+async def test_a_sessions_gpu_opens_its_tunnel_to_the_session_and_stays_only_after_failing(
+    v: Voicewell, tmp_path: Path, *, fetching: str, session: str, stays: int | None
+) -> None:
+    await (await v.host()).starts(FIRST)
+    await v.until(1)
+    (gpu,) = v.runpod.gpus
+    code = await v.fetches_the_code(gpu.settings["SESSION_SECRET"])
+    (tmp_path / "code.tar.gz").write_bytes(code.content)
+
+    assert stay_after_the_start_script(gpu, tmp_path, fetching=fetching, session=session) == stays
+
+
+def stay_after_the_start_script(gpu: FakeGpu, machine: Path, *, fetching: str, session: str) -> int | None:
+    for program, does in {
+        "curl": f'[[ $* != *"$CODE_ADDRESS" ]] || {{ {fetching} && cat "$HOME/code.tar.gz"; }}',
+        "uv": "",
+        "chmod": "",
+        "cloudflared": '[[ $* == tunnel*run ]] && touch "$HOME/tunnel"',
+        "sleep": 'echo "$1" > "$HOME/stayed"',
+        "python3": f"""case "$*" in
+          *"session.main import main; main()")
+            until [[ -e $HOME/tunnel ]]; do /bin/sleep 0.01; done
+            [[ -e $PYTHONPATH/voicewell/session/main.py ]] && {session} ;;
+        esac""",
+    }.items():
+        (machine / program).write_text(f"#!/bin/bash\n{does}\n")
+        (machine / program).chmod(0o755)
+    subprocess.run(
+        ["bash", "-c", gpu.start_script],
+        env={**gpu.settings, "PATH": f"{machine}:{os.environ['PATH']}", "HOME": str(machine)},
+        timeout=20,
+        check=False,
+    )
+    stayed = machine / "stayed"
+    return int(stayed.read_text()) if stayed.exists() else None

@@ -3,19 +3,20 @@ import logging
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 
-from starlette.routing import BaseRoute
+from starlette.applications import Starlette
 
 from voicewell.session.captions import Captions
-from voicewell.session.captions.writer import Writer
 from voicewell.session.group_voices import GroupVoices
-from voicewell.session.hearing import HeardTurn, Hearing, TurnGone
-from voicewell.session.hearing.listener import Listener
+from voicewell.session.hearing import Hearing
+from voicewell.session.listener import Listener
 from voicewell.session.phones import Phones
 from voicewell.session.phones.connections import phone_connections
+from voicewell.session.turns import Settled, Turns
 from voicewell.session.voices import Voices, WhoIsWho
+from voicewell.session.writer import Writer
 from voicewell.shared.clock import Clock
 from voicewell.shared.desk_link import FrontDesk, Orders, SessionOrder, keep_calling_in
-from voicewell.shared.tasks import first_done, started
+from voicewell.shared.tasks import Work, first_done, started
 
 __all__ = ["Outside", "Session"]
 
@@ -39,10 +40,12 @@ class Session:
         self._ended: asyncio.Future[datetime] = asyncio.get_running_loop().create_future()
         self._voices = Voices(tell=self._told_who_is_who)
         self._group_voices = GroupVoices(outside.front_desk, outside.clock, self._voices.changed_elsewhere)
-        self._hearing = Hearing(outside.listener, outside.clock, take=self._heard)
-        self._captions = Captions(outside.writer, outside.clock, who_said=self._voices.who_said)
+        self._work = Work()
+        self._turns = Turns(outside.writer, self._voices, self._work, tell=self._turn_changed)
+        self._captions = Captions(outside.writer, outside.clock, turns=self._turns, work=self._work)
+        self._hearing = Hearing(outside.listener, outside.clock, take=self._turns.heard)
         self._phones = Phones(order, self._captions, self._voices, clock=outside.clock, end=self._end)
-        self.routes: list[BaseRoute] = phone_connections(self._phones, self._hearing.record)
+        self.web = Starlette(routes=phone_connections(self._phones, self._hearing.record))
 
     async def run(self) -> None:
         enrolled = await self._group_voices.read()
@@ -67,18 +70,17 @@ class Session:
 
     async def caught_up(self) -> bool:
         heard = await self._hearing.heard_everything()
-        await self._captions.all_written()
+        await self._work.done()
         await self._phones.told_all()
         return heard
 
-    def _heard(self, what: HeardTurn | TurnGone) -> None:
-        match what:
-            case TurnGone(turn):
-                self._voices.gone(turn)
-                self._captions.gone(turn)
-            case HeardTurn(turn, seconds, heard, settled):
-                self._voices.heard(turn, heard.voiceprint, seconds, settled=settled)
-                self._captions.heard(turn, heard.best, heard.others, settled=settled)
+    def was_said(self, turn: int) -> Settled:
+        said = self._turns.now(turn)
+        assert isinstance(said, Settled), f"turn {turn} hasn't settled"
+        return said
+
+    def _turn_changed(self, turn: int) -> None:
+        self._captions.changed(turn)
 
     def _told_who_is_who(self, who: WhoIsWho) -> None:
         self._phones.follow(who)
@@ -93,6 +95,7 @@ class Session:
         if not self._ended.done():
             self._ended.set_result(self._outside.clock.now())
             self._hearing.stop()
+            self._work.stop()
             self._captions.end()
             self._phones.say_ended()
 

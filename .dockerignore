@@ -8,12 +8,15 @@
 !phone_page/page/
 !scripts/build-phone-page
 !src/
-**/__pycache__/
-**/test_*.py
+src/**/__pycache__/
+src/**/fake.py
+src/**/test_*.py
 src/voicewell/test_*/
+src/voicewell/benchmark/
 src/voicewell/faked_voicewell/
 src/voicewell/front_desk/faked.py
 src/voicewell/front_desk/trials/
+src/voicewell/gpus/command.py
 src/voicewell/played_phone/
 src/voicewell/shared/locks.py
 src/voicewell/shared/machine_memory.py

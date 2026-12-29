@@ -8,8 +8,6 @@ from voicewell.shared.wire import read_exactly
 TEXT_PATH = "/phone"
 AUDIO_PATH = "/phone/audio"
 
-NOT_LET_IN = 4003
-
 _RATES = range(8_000, 96_001)
 
 
@@ -53,14 +51,15 @@ class LetIn:
     audio_key: str
 
 
+type Progress = Literal["on_its_way", "written", "not_captioned"]
+
+
 @dataclass(frozen=True)
 class Bubble:
     id: int
-    voice: int | None
     caption: str
-    heard: str
-    speaking: bool
-    not_captioned: bool
+    heard: str | None
+    progress: Progress
 
 
 @dataclass(frozen=True)
@@ -80,15 +79,23 @@ class VoiceNamed:
     name: str
 
 
-type SessionChange = Literal["joined", "left", "changed"]
+@dataclass(frozen=True)
+class CaughtUp:
+    pass
 
 
 @dataclass(frozen=True)
-class SessionLanguages:
-    spoken: tuple[str, ...]
-    here: int
-    change: SessionChange
-    language: str | None
+class PeopleHere:
+    count: int
+
+
+type LanguageChange = Literal["joined", "left", "changed"]
+
+
+@dataclass(frozen=True)
+class LanguagesChanged:
+    change: LanguageChange
+    language: str
     yours: bool
 
 
@@ -108,7 +115,17 @@ class SessionEnded:
 
 
 type ToPhone = (
-    LetIn | Bubble | BubbleGone | SaidBy | VoiceNamed | SessionLanguages | VoicesNotRead | HostsCredits | SessionEnded
+    LetIn
+    | Bubble
+    | BubbleGone
+    | SaidBy
+    | VoiceNamed
+    | CaughtUp
+    | PeopleHere
+    | LanguagesChanged
+    | VoicesNotRead
+    | HostsCredits
+    | SessionEnded
 )
 
 

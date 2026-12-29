@@ -11,14 +11,7 @@ _BEGAN = datetime(2026, 1, 1, tzinfo=UTC)
 class SteppedClock:
     def __init__(self) -> None:
         self._now = _BEGAN
-        self._settling = False
         self._sleeping: list[tuple[datetime, asyncio.Event]] = []
-
-    @classmethod
-    def settling(cls) -> "SteppedClock":
-        clock = cls()
-        clock._settling = True
-        return clock
 
     def now(self) -> datetime:
         return self._now
@@ -27,9 +20,6 @@ class SteppedClock:
         return (self._now - _BEGAN).total_seconds()
 
     async def sleep(self, seconds: float) -> None:
-        if not self._settling:
-            self._move(seconds)
-            return
         woken = asyncio.Event()
         self._sleeping.append((self._now + timedelta(seconds=seconds), woken))
         self._move(0)
@@ -56,9 +46,7 @@ class SteppedClock:
 
     async def _settle(self) -> None:
         loop = asyncio.get_running_loop()
-        assert isinstance(loop, SettlingLoop), (
-            "a clock that settles runs under asyncio.run(…, loop_factory=SettlingLoop)"
-        )
+        assert isinstance(loop, SettlingLoop), "a SteppedClock runs under asyncio.run(…, loop_factory=SettlingLoop)"
         await loop.idle()
 
     def _until_woken(self) -> float:

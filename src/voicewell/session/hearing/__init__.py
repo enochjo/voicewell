@@ -1,23 +1,16 @@
 import asyncio
-import logging
-import math
 from array import array
-from collections.abc import AsyncIterator, Callable, Sequence
+from collections.abc import AsyncIterator, Callable, Iterable, Sequence
 from dataclasses import dataclass
+from datetime import datetime, timedelta
 from typing import Protocol
 
-from voicewell.session.hearing.ear import the_ear
-from voicewell.session.hearing.listener import DiarizerStep, EndedTurn, Heard, Listener, RecordingId
-from voicewell.session.hearing.recording import Recording, Speech, TurnKey
-from voicewell.session.hearing.same_speech import TurnsThatCount, through_the_clearest
+from voicewell.session.hearing.recordings import Ended, Recordings, StillTalking, TurnGone
+from voicewell.session.listener import DiarizerStep, Heard, HeardLive, Listener, RecordingId
 from voicewell.shared.clock import Clock
 from voicewell.shared.tasks import first_done, started
 
-__all__ = ["HeardTurn", "Hearing", "TurnGone"]
-
-log = logging.getLogger(__name__)
-
-_SHOWN_AFTER_SECONDS = 0.8
+__all__ = ["Hearing", "LiveTurn", "SettledTurn", "TurnGone"]
 
 
 class ArrivingSound(Protocol):
@@ -31,22 +24,19 @@ class ArrivingSound(Protocol):
 
 
 @dataclass(frozen=True)
-class HeardTurn:
+class LiveTurn:
+    id: int
+    seconds_alone: float
+    heard: HeardLive
+
+
+@dataclass(frozen=True)
+class SettledTurn:
     id: int
     seconds_alone: float
     heard: Heard
-    settled: bool
-
-
-@dataclass(frozen=True)
-class TurnGone:
-    id: int
-
-
-@dataclass(frozen=True)
-class _ToSettle:
-    ended: EndedTurn
-    seconds_alone: float
+    start: datetime
+    end: datetime
 
 
 class Hearing:
@@ -55,18 +45,15 @@ class Hearing:
         listener: Listener,
         clock: Clock,
         *,
-        take: Callable[[HeardTurn | TurnGone], None],
+        take: Callable[[LiveTurn | SettledTurn | TurnGone], None],
     ) -> None:
         self._listener = listener
         self._clock = clock
         self._take = take
         self._started = clock.now()
-        self._recordings: dict[RecordingId, Recording] = {}
-        self._ear: Recording | None = None
-        self._that_count = TurnsThatCount()
-        self._numbers: dict[TurnKey, int] = {}
+        self._recordings = Recordings(listener.streaming)
         self._shown: set[int] = set()
-        self._to_settle: list[_ToSettle] = []
+        self._to_settle: list[Ended] = []
         self._handed_in = asyncio.Event()
         self._ended_some = asyncio.Event()
         self._idle = asyncio.Event()
@@ -74,22 +61,13 @@ class Hearing:
         self._work = (started(self._follow()), started(self._settle()))
 
     async def record(self, arriving: ArrivingSound) -> None:
-        recording = None
         try:
             async for samples in arriving:
-                now = self._now()
-                if recording is None:
-                    recording = self._recordings[arriving.id] = Recording(
-                        arriving.id, arriving.rate, streaming=self._listener.streaming
-                    )
-                recording.arrived(samples, at=now)
+                self._recordings.arrived(arriving.id, samples, rate=arriving.rate, at=self._now())
                 self._something_to_hear()
-        except Exception:
-            log.exception("A Recording failed, so it alone has ended")
         finally:
-            if recording is not None:
-                recording.leave()
-                self._something_to_hear()
+            self._recordings.leave(arriving.id)
+            self._something_to_hear()
 
     def stop(self) -> None:
         for work in self._work:
@@ -113,122 +91,63 @@ class Hearing:
         while True:
             await self._handed_in.wait()
             self._handed_in.clear()
-            while steps := self._next_steps():
+            while steps := self._recordings.next_steps():
                 await self._hear(steps)
-            self._let_go_of_what_has_ended()
-            self._end_what_nobody_else_still_hears()
-            self._forget_what_every_recording_is_past()
+            self._sort_out(self._recordings.every_step_heard(now=self._now()))
             self._rest_if_done()
-
-    def _let_go_of_what_has_ended(self) -> None:
-        for recording in [recording for recording in self._recordings.values() if recording.left]:
-            for said in recording.rest():
-                self._end(said)
-            self._listener.forget(recording.id)
-            del self._recordings[recording.id]
-            if recording is self._ear:
-                self._ear = None
-
-    def _end_what_nobody_else_still_hears(self) -> None:
-        now = self._now()
-        heard = [said for recording in self._recordings.values() if recording.keeps_up(now) for said in recording.open]
-        for said in self._that_count.gave_way_to_none_of(heard):
-            self._end(said)
-
-    def _forget_what_every_recording_is_past(self) -> None:
-        since = min((recording.past for recording in self._recordings.values()), default=math.inf)
-        self._that_count.forget_before(since)
-        for recording in self._recordings.values():
-            recording.forget_before(since)
-
-    def _next_steps(self) -> list[DiarizerStep]:
-        steps = (recording.next_step() for recording in self._recordings.values())
-        return [step for step in steps if step is not None]
 
     async def _hear(self, steps: Sequence[DiarizerStep]) -> None:
         chances = await self._listener.who_talks(steps)
-        self._choose_the_ear()
-        for step, chance in sorted(
-            zip(steps, chances, strict=True), key=lambda each: self._recordings[each[0].recording] is not self._ear
-        ):
-            for said in self._recordings[step.recording].ended(step, chance):
-                self._end(said)
+        self._sort_out(self._recordings.heard(steps, chances, now=self._now()))
         await self._show_live()
 
-    def _choose_the_ear(self) -> None:
-        before, now = self._ear, self._now()
-        self._ear = the_ear(
-            before,
-            {
-                recording: recording.clearness.decibels
-                for recording in self._recordings.values()
-                if recording.keeps_up(now)
-            },
-        )
-        if before is not None and before is not self._ear:
-            for said in before.open:
-                if said not in self._that_count:
-                    self._tell(TurnGone(self._number(said)))
-
-    @property
-    def _open_on_the_ear(self) -> Sequence[Speech]:
-        return () if self._ear is None else self._ear.open
-
-    def _end(self, said: Speech) -> None:
-        turn = self._number(said)
-        if not self._that_count.count(said, still_heard=self._open_on_the_ear):
-            self._tell(TurnGone(turn))
-            return
-        ended = through_the_clearest(turn, said, self._recordings.values())
-        self._to_settle.append(_ToSettle(ended, said.seconds_alone))
-        self._ended_some.set()
-
-    def _number(self, said: Speech) -> int:
-        return self._numbers.setdefault(said.turn, len(self._numbers) + 1)
+    def _sort_out(self, turns: Iterable[Ended | TurnGone]) -> None:
+        for each in turns:
+            if isinstance(each, TurnGone):
+                self._tell(each)
+            else:
+                self._to_settle.append(each)
+                self._ended_some.set()
 
     async def _show_live(self) -> None:
-        still_open = self._open_on_the_ear
-        shown = [
-            (turn, said)
-            for turn, said in [(self._number(said), said) for said in still_open]
-            if said.seconds >= _SHOWN_AFTER_SECONDS
-            and self._that_count.would_count(said, still_heard=still_open)
-            and self._follows_what_is_shown(turn)
-        ]
+        shown = [each for each in self._recordings.still_talking() if self._follows_what_is_shown(each)]
         if not shown:
             return
-        stretches = [said.recording.stretch(said) for _, said in shown]
-        for (turn, said), heard in zip(shown, await self._listener.live(stretches), strict=True):
+        for each, heard in zip(shown, await self._listener.live([each.sound for each in shown]), strict=True):
             if heard is not None:
-                self._tell(HeardTurn(turn, said.seconds_alone, heard, settled=False))
+                self._tell(LiveTurn(each.turn, each.sound.seconds_alone, heard))
 
     async def _settle(self) -> None:
         while True:
             await self._ended_some.wait()
+            while self._to_settle:
+                self._tell(await self._settled(self._to_settle[0]))
+                del self._to_settle[0]
             self._ended_some.clear()
-            turns = self._to_settle.copy()
-            settled = await self._listener.settled([each.ended for each in turns])
-            for each, heard in zip(turns, settled, strict=True):
-                turn = each.ended.turn
-                self._tell(
-                    TurnGone(turn) if heard is None else HeardTurn(turn, each.seconds_alone, heard, settled=True)
-                )
-            del self._to_settle[: len(turns)]
             self._rest_if_done()
 
-    def _tell(self, what: HeardTurn | TurnGone) -> None:
-        match what:
-            case HeardTurn(turn):
-                self._shown.add(turn)
-            case TurnGone(turn):
-                self._shown.discard(turn)
+    async def _settled(self, ended: Ended) -> SettledTurn | TurnGone:
+        heard = await self._listener.settled(ended.clearest_first)
+        if heard is None:
+            return TurnGone(ended.turn)
+        clearest = ended.clearest_first[0]
+        start = self._started + timedelta(seconds=clearest.whole.starts_at)
+        return SettledTurn(
+            ended.turn, clearest.seconds_alone, heard, start, start + timedelta(seconds=clearest.whole.seconds)
+        )
+
+    def _tell(self, what: LiveTurn | SettledTurn | TurnGone) -> None:
+        if isinstance(what, TurnGone):
+            self._shown.discard(what.id)
+        else:
+            self._shown.add(what.id)
         self._take(what)
 
-    def _follows_what_is_shown(self, turn: int) -> bool:
-        return turn in self._shown or all(
-            each.ended.turn in self._shown or each.ended.turn > turn for each in self._to_settle
+    def _follows_what_is_shown(self, talking: StillTalking) -> bool:
+        return talking.turn in self._shown or all(
+            each.turn in self._shown or each.turn > talking.turn for each in self._to_settle
         )
 
     def _rest_if_done(self) -> None:
-        if not self._to_settle and not self._recordings:
+        if not self._to_settle and self._recordings.all_over:
             self._idle.set()

@@ -1,0 +1,39 @@
+phone | late | jitter | muted
+1     | 0.05 | 0.02   |
+2     | 0.25 | 0.05   |
+3     | 0.15 | 0.05   |
+4     | 0.35 | 0.05   |
+
+person  | language | sounds like                          | by phone
+Anna    | eng_Latn | en_us/train/1065707689083789020.wav  | 1
+Vuthy   | khm_Khmr | km_kh/train/18243400037729598581.wav | 1
+Peter   | eng_Latn | en_us/train/12453719043589089236.wav | 2
+Hana    | kor_Hang | ko_kr/train/10892308259883659922.wav | 3
+Srey    | khm_Khmr | km_kh/train/5593593899800790418.wav  | 3
+Junho   | kor_Hang | ko_kr/train/13366660980300079652.wav | 4
+
+after | person | says | meaning
+0.5   | Hana   | 우리 아들이 어제부터 열이 나요. | My son has had a fever since yesterday.
+0.2   | Anna   | How high is it? |
+0.1   | Hana   | 삼십구 도요. | Thirty-nine degrees.
+0.2   | Anna   | That's high. Has he eaten anything today? |
+0.1   | Junho  | 아니요, 물만 조금 마셨어요. | No, he only drank a little water.
+0.4   | Srey   | កូនស្រីខ្ញុំក៏ឈឺដែរ។ នាងក្អកពេញមួយយប់។ | My daughter is sick too. She coughed all night.
+-0.6  | Peter  | There's something going around at the school. |
+0.3   | Vuthy  | គ្រូពេទ្យមកថ្ងៃណា? | Which day does the doctor come?
+0.1   | Peter  | Wednesday. |
+0.1   | Vuthy  | យូរណាស់។ យើងមិនអាចរង់ចាំបីថ្ងៃទេ។ | That's a long time. We can't wait three days.
+0.3   | Junho  | 시내 병원은 오늘 밤 아홉 시까지 열어요. | The hospital in town is open until nine tonight.
+0.1   | Srey   | វាថ្លៃទេ? | Is it expensive?
+0.1   | Junho  | 아이들은 무료예요. | It's free for children.
+0.2   | Anna   | Good. I can drive you both there after work. |
+0.1   | Hana   | 몇 시에요? | At what time?
+0.1   | Anna   | Around six. Bring his papers and the medicine he takes. |
+0.4   | Srey   | ខ្ញុំគ្មានកៅអីសម្រាប់កូនក្នុងឡានទេ។ | I don't have a child seat for the car.
+0.1   | Peter  | We have two. |
+-0.4  | Hana   | 우리 아들은 달걀을 먹으면 안 돼요. | My son mustn't eat eggs.
+0.3   | Anna   | Tell the nurse that first, before they give him anything. |
+0.1   | Hana   | 네. | Yes.
+0.4   | Vuthy  | ខ្ញុំនឹងនៅផ្ទះមើលក្មេងផ្សេងទៀត។ | I'll stay home and look after the other children.
+0.2   | Peter  | Thanks. There's soup in my kitchen, and the door is open. |
+0.3   | Srey   | ទូរស័ព្ទមកខ្ញុំ ពេលអ្នកចេញដំណើរ។ | Call me when you set off.

@@ -56,9 +56,6 @@ _Avoid_: Bucket
 **Recording**:
 What one **Phone** hears from the tap that turns its mic on until the mic goes off. If the phone itself stops the mic, as for a call, that ends the Recording too, and the next tap begins another.
 
-**Source languages**:
-The languages spoken in a session, as its **Phones** are told: those people read in that a session can also hear.
-
 **Target language**:
 The language a person reads a session in.
 
@@ -122,7 +119,15 @@ The one **Phone** a session listens through at a moment: the one that hears spee
 _Avoid_: Main phone, primary
 
 **Hearing**:
-The words one speech model wrote down of a **Turn** through one **Phone**. A settled **Turn** has up to two for each **Phone** it was heard through, as a model that made out no words gives none.
+The words one speech model wrote down of a **Turn** as if it were spoken in one language.
+
+**Reading**:
+What Haiku suggests a **Turn** may really have been, from its **Hearings** and the conversation.
+_Avoid_: Correction, guess
+
+**Fit**:
+How well some words match the sound of a **Turn**, as both speech models judge it. Of a **Turn**'s **Hearings** and **Readings**, it picks what was said.
+_Avoid_: Confidence, score
 
 **Turn**:
 A stretch in which one person talks. A pause settles it, and it reopens if they carry on soon after and nobody else spoke in between.
@@ -149,7 +154,7 @@ What a reader sees of one **Turn**: its **Caption**, and the words as heard bene
 _Avoid_: Message
 
 **Caption**:
-A **Turn** as Haiku writes it for the readers of one **Target language**, whether or not it was spoken in it.
+What was said in a **Turn**, in one **Target language**. Haiku translates it unless it was spoken in that language.
 _Avoid_: Translation, subtitle
 
 **Voicewell's Bubble**:
@@ -187,7 +192,7 @@ One picture of a **Screen** as it is today, with what lines up marked, beside up
 _Avoid_: Mock-up, contact sheet
 
 **Played phone**:
-A **Phone** played by code. It talks to a session over the web as a real one does, for the **Faked Voicewell**, the **Benchmark** and the **Tests**.
+A **Phone** played by code. It talks to a session as a real one does, for the **Faked Voicewell**, the **Benchmark** and the **Tests**.
 _Avoid_: Client, bot
 
 **Played table**:

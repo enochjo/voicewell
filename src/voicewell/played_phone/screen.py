@@ -1,13 +1,13 @@
-from dataclasses import replace
-
 from voicewell.session.messages import (
     Bubble,
     BubbleGone,
+    CaughtUp,
     HostsCredits,
+    LanguagesChanged,
     LetIn,
+    PeopleHere,
     SaidBy,
     SessionEnded,
-    SessionLanguages,
     ToPhone,
     VoiceNamed,
     VoicesNotRead,
@@ -18,6 +18,7 @@ from voicewell.shared.wire import read_exactly
 class Screen:
     def __init__(self) -> None:
         self.audio_key = ""
+        self.said_by: dict[int, int | None] = {}
         self.names: dict[int, str] = {}
         self.ended = False
         self._bubbles: dict[int, Bubble] = {}
@@ -36,13 +37,13 @@ class Screen:
             case Bubble() as bubble:
                 self._bubbles[bubble.id] = bubble
             case BubbleGone(bubble_id):
-                del self._bubbles[bubble_id]
+                self._bubbles.pop(bubble_id, None)
             case SaidBy(voice, bubbles):
-                self._bubbles |= {each.id: replace(each, voice=voice) for each in self.bubbles if each.id in bubbles}
+                self.said_by |= dict.fromkeys(bubbles, voice)
             case VoiceNamed(voice, name):
                 self.names[voice] = name
             case SessionEnded():
                 self.ended = True
-            case SessionLanguages() | VoicesNotRead() | HostsCredits():
+            case CaughtUp() | PeopleHere() | LanguagesChanged() | VoicesNotRead() | HostsCredits():
                 pass
         return message

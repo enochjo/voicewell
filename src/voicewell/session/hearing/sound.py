@@ -5,7 +5,7 @@ import torch
 import torchaudio.transforms
 
 from voicewell.session.hearing.lining_up import Loudness
-from voicewell.session.hearing.listener import RATE, Piece
+from voicewell.session.listener import RATE, Piece
 
 
 class Sound:

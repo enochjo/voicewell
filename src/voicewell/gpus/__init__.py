@@ -3,8 +3,9 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from decimal import Decimal
+from pathlib import Path
 
-from voicewell.gpus.code import packed_code
+from voicewell.gpus.code import packed_code, packed_code_with
 from voicewell.gpus.runpod import (
     Card,
     GpuState,
@@ -29,10 +30,12 @@ __all__ = [
     "RentedGpu",
     "RunPodFailed",
     "packed_code",
+    "packed_code_with",
 ]
 
 log = logging.getLogger(__name__)
 
+_START_SCRIPT = Path(__file__).with_name("start.sh").read_text()
 SESSIONS = "voicewell-session-"
 _LONGEST_RUN = timedelta(hours=2)
 ENDS_ITSELF_AFTER = _LONGEST_RUN - timedelta(minutes=5)
@@ -48,6 +51,8 @@ _LOOKED_FOR_EVERY = timedelta(seconds=10)
 @dataclass(frozen=True)
 class GpuJob:
     name: str
+    code_address: str
+    code_headers: Mapping[str, str]
     start_script: str
     settings: Mapping[str, str]
 
@@ -87,7 +92,16 @@ class Gpus:
         now = self._clock.now()
         try:
             gpu = await self._runpod.rent(
-                job.name, card, start_script=job.start_script, settings=job.settings, stop_at=now + _LONGEST_RUN
+                job.name,
+                card,
+                start_script=_START_SCRIPT + job.start_script,
+                settings={
+                    **job.settings,
+                    "CODE_ADDRESS": job.code_address,
+                    "CODE_HEADERS": "\n".join(f"{name}: {value}" for name, value in job.code_headers.items()),
+                    "HF_TOKEN": HeldByRunPod.HUGGING_FACE_KEY,
+                },
+                stop_at=now + _LONGEST_RUN,
             )
         except Refused:
             log.exception("RunPod refused to rent a GPU for %s", job.name)

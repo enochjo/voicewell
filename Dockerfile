@@ -1,5 +1,7 @@
+FROM ghcr.io/astral-sh/uv:0.13.10 AS uv
+
 FROM python:3.12-slim-bookworm AS phone-page
-COPY --from=ghcr.io/astral-sh/uv:0.13.10 /uv /bin/uv
+COPY --from=uv /uv /bin/uv
 WORKDIR /app
 ENV UV_PYTHON_DOWNLOADS=never UV_LINK_MODE=copy UV_NO_SYNC=1
 COPY pyproject.toml uv.lock ./
@@ -13,7 +15,7 @@ COPY scripts/build-phone-page scripts/
 RUN scripts/build-phone-page
 
 FROM python:3.12-slim-bookworm
-COPY --from=ghcr.io/astral-sh/uv:0.13.10 /uv /bin/uv
+COPY --from=uv /uv /bin/uv
 WORKDIR /app
 ENV UV_PYTHON_DOWNLOADS=never UV_LINK_MODE=copy
 COPY pyproject.toml uv.lock ./

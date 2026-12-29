@@ -1,0 +1,41 @@
+import asyncio
+from collections.abc import Callable, Mapping
+
+from voicewell.session.writer import ToRead, ToTranslate
+from voicewell.shared.clock import Clock
+from voicewell.shared.desk_link import HAIKU, HaikuUse
+
+_TOKENS_READ, _TOKENS_WRITTEN = 600, 50
+
+
+class FakeWriter:
+    def __init__(
+        self,
+        clock: Clock,
+        delay: float,
+        *,
+        delay_in: Mapping[str, float] = {},
+        suggests: Callable[[ToRead], tuple[str, ...]] = lambda request: request.hearings,
+        fails: Callable[[ToRead | ToTranslate], bool] = lambda _request: False,
+    ) -> None:
+        self._clock = clock
+        self.delay = delay
+        self._delay_in = delay_in
+        self._suggests = suggests
+        self._fails = fails
+        self.used = HaikuUse(HAIKU, 0, 0)
+
+    async def readings(self, request: ToRead) -> tuple[str, ...] | None:
+        return self._suggests(request) if await self._answers(request, self.delay) else None
+
+    async def translated(self, request: ToTranslate) -> str | None:
+        answers = await self._answers(request, self._delay_in.get(request.into, self.delay))
+        return f"[{request.into}] {request.said.words.upper()}" if answers else None
+
+    async def _answers(self, request: ToRead | ToTranslate, delay: float) -> bool:
+        await asyncio.sleep(0)
+        await self._clock.sleep(delay)
+        if self._fails(request):
+            return False
+        self.used = self.used.and_more(_TOKENS_READ, output_tokens=_TOKENS_WRITTEN)
+        return True

@@ -2,7 +2,7 @@ import statistics
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 
-from voicewell.benchmark import EVERY_FACT, GIST, Read, Reading
+from voicewell.benchmark import Grade, Read, Reading
 from voicewell.shared.languages import LANGUAGES
 
 __all__ = ["report"]
@@ -52,7 +52,7 @@ def _groups(rooms: Sequence[Read]) -> Iterable[_Group]:
 
 
 def _right(reading: Reading) -> bool:
-    return reading.right_person and reading.grade == EVERY_FACT
+    return reading.right_person and reading.grade == Grade.EVERY_FACT
 
 
 def _waited(reading: Reading) -> float | None:
@@ -70,8 +70,8 @@ def _row(group: _Group) -> str:
         str(turns),
         str(strays),
         _share(sum(_right(reading) for reading in each), of=turns + strays),
-        _share(sum(reading.grade == EVERY_FACT for reading in each), of=turns),
-        _share(sum(reading.grade >= GIST for reading in each), of=turns),
+        _share(sum(reading.grade == Grade.EVERY_FACT for reading in each), of=turns),
+        _share(sum(reading.grade >= Grade.GIST for reading in each), of=turns),
         _share(sum(reading.right_person for reading in each), of=turns),
         _wait([waited for reading in each if (waited := _waited(reading)) is not None]),
     ]

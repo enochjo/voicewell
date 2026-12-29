@@ -1,4 +1,4 @@
-from voicewell.session.hearing.listener.fake import Said, sound_at
+from voicewell.session.listener.fake import Said, sound_at
 from voicewell.test_session.playing import (
     EVERY_PHONE,
     a_guest,
@@ -35,7 +35,7 @@ class TestTellingVoicesApart:
 
             for phone in (host, guest, late):
                 assert len(phone.screen.bubbles) == len(BOBS_COLD_CLEARS)
-                assert len({bubble.voice for bubble in phone.screen.bubbles}) == 1
+                assert len(set(phone.screen.said_by.values())) == 1
 
     @played
     async def test_two_voices_with_names_stay_two_though_they_come_to_sound_alike(self) -> None:

@@ -1,0 +1,38 @@
+phone | late | jitter | muted
+1     | 0.10 | 0.04   |
+2     | 0.25 | 0.05   |
+3     | 0.20 | 0.04   |
+
+person | language | sounds like                          | by phone
+Joan   | eng_Latn | en_us/train/11108580294439348700.wav | 1
+Phally | khm_Khmr | km_kh/train/13825668859215397564.wav | 1
+Dowon  | kor_Hang | ko_kr/train/14435701313083375046.wav | 2
+Eric   | eng_Latn | en_us/train/12373503589215933450.wav | 2
+Mina   | kor_Hang | ko_kr/train/12236347322306770519.wav | 3
+Kosal  | khm_Khmr | km_kh/train/2551987220827880639.wav  | 3
+
+after | person | says | meaning
+0.5   | Mina   | 이번 달에 가게 손님이 많이 줄었어요. | We've had far fewer customers in the shop this month.
+0.2   | Eric   | It's the road work. Nobody can park here. |
+0.3   | Phally | ផ្លូវនឹងបិទរហូតដល់ខែមីនា។ | The road will be closed until March.
+0.1   | Dowon  | 삼월까지요? | Until March?
+0.1   | Phally | បាទ ពួកគេប្រាប់ខ្ញុំកាលពីម្សិលមិញ។ | Yes, they told me yesterday.
+0.3   | Joan   | We could deliver. My son has a motorbike and he needs a job. |
+0.1   | Kosal  | គំនិតល្អ។ | Good idea.
+0.3   | Dowon  | 배달비는 얼마로 해요? | How much should we charge for delivery?
+0.1   | Eric   | Two dollars? |
+0.1   | Dowon  | 너무 싸요. 기름값이 많이 올랐어요. | That's too cheap. Petrol has got a lot more expensive.
+0.3   | Kosal  | ខ្ញុំគិតថាបីដុល្លារសម្រាប់ផ្ទះជិត និងប្រាំដុល្លារសម្រាប់ផ្ទះឆ្ងាយ។ | I think three dollars for homes nearby and five dollars for homes far away.
+0.1   | Joan   | That sounds fair. |
+0.4   | Mina   | 채소는 아침에만 신선해요. 그래서 오전에 배달해야 해요. | Vegetables are only fresh in the morning. So we have to deliver before noon.
+-0.5  | Phally | ខ្ញុំមិនលក់ត្រីនៅថ្ងៃច័ន្ទទេ។ | I don't sell fish on Mondays.
+0.1   | Joan   | Why not? |
+0.1   | Phally | ព្រោះទូកមិនចេញនៅថ្ងៃអាទិត្យ។ | Because the boats don't go out on Sundays.
+0.3   | Eric   | Then let's start on Tuesday with ten customers. |
+0.1   | Mina   | 열 명만요? | Only ten?
+0.1   | Eric   | Yes, until we know it works. |
+0.3   | Kosal  | តើនរណានឹងទទួលទូរស័ព្ទ? | Who is going to answer the phone?
+0.1   | Mina   | 제가 할게요. 저는 하루 종일 가게에 있어요. | I will. I'm in the shop all day.
+0.2   | Joan   | Great. |
+0.4   | Dowon  | 비가 오면 어떻게 해요? | What do we do if it rains?
+0.1   | Kosal  | ខ្ញុំមានឡានតូចមួយ។ គាត់អាចខ្ចីបាន។ | I have a small car. He can borrow it.

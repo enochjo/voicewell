@@ -158,7 +158,7 @@ class _OnItsGpu:
         return "fails to start" if self._luck.happens(chance=self._luck.fails) else None
 
     async def _code_fetched(self) -> bool:
-        name, value = self._settings["CODE_HEADER"].split(": ")
+        name, value = self._settings["CODE_HEADERS"].split(": ")
         for wait in (1, 2, 4, 8, 16, 32):
             asked = httpx2.Request("GET", self._settings["CODE_ADDRESS"], headers={name: value})
             answer = await unless_lost(self._line.handle_async_request(asked))

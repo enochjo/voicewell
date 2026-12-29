@@ -1,6 +1,4 @@
 #!/usr/bin/env bash
-set -euo pipefail
-
 main() {
   exec > log 2>&1
   trap hand_everything_in EXIT
@@ -10,19 +8,14 @@ main() {
     exit 1
   fi
   until [[ -e over ]]; do sleep 5; hand_in log "$LOG_LINK" || true; done &
-  fetched "$CODE_LINK"
-  fetched "$GIVEN_LINK"
-  bash src/voicewell/gpus/runpod/install.sh --group session --group benchmark --group voices
-  echo "Installed in $SECONDS s."
+  fetch_and_install --group session --group benchmark --group voices
   while IFS=$'\t' read -r -a job; do bench "${job[@]}"; done <<< "$JOBS"
 }
-
-fetched() { curl -fsS --max-time 300 --retry 5 --retry-all-errors "$1" | tar xz; }
 
 hand_in() { curl -fsS --max-time 300 --retry 5 --retry-all-errors -T "$1" "$2"; }
 
 bench() {
-  HF_HUB_DISABLE_PROGRESS_BARS=1 PYTHONUNBUFFERED=1 PYTHONPATH=src timeout "$((ENDS_AT - $(date +%s)))" \
+  HF_HUB_DISABLE_PROGRESS_BARS=1 timeout "$((ENDS_AT - $(date +%s)))" \
     python3 -c 'from voicewell.benchmark.command import main; main()' "$@"
 }
 
@@ -38,5 +31,4 @@ hand_everything_in() {
   sleep "$STAYS_SECONDS"
 }
 
-cd "$(mktemp -d)"
 main

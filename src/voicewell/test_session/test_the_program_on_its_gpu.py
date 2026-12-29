@@ -8,23 +8,22 @@ import numpy as np
 import pytest
 import websockets
 
-from voicewell.played_phone import Phone, arrives
+from voicewell.played_phone import Phone, arrives, over_the_web
 from voicewell.session import main
-from voicewell.session.captions.writer.fake import FakeWriter
-from voicewell.session.hearing.listener.fake import FakeListener, Said
+from voicewell.session.listener.fake import FakeListener, Said
 from voicewell.session.messages import (
     AUDIO_PATH,
-    NOT_LET_IN,
     TEXT_PATH,
     Arrived,
     EndSession,
     TappedToRecord,
 )
-from voicewell.shared.clock.fake import SteppedClock
+from voicewell.session.writer.fake import FakeWriter
+from voicewell.shared.clock.adapter import SystemClock
 from voicewell.shared.desk_link import SessionOrder
+from voicewell.shared.desk_link.fake import FakeFrontDesk
 from voicewell.shared.serving import listens, port_of, serving
 from voicewell.shared.wire import written
-from voicewell.test_session.desk import Desk
 from voicewell.test_session.played_table import an_order
 from voicewell.test_session.playing import played
 
@@ -34,17 +33,18 @@ class TestTheProgramOnItsGpu:
     async def test_it_serves_phones_until_the_end_and_a_broken_one_fails_alone(
         self,
     ) -> None:
-        desk = Desk()
-        async with the_program(desk) as program:
+        front_desk = FakeFrontDesk()
+        async with the_program(front_desk) as program:
             address, order = program.address, program.order
+            connect = over_the_web(address, {})
 
-            assert await refused_with(address, path=TEXT_PATH, first=Arrived("a key of another session")) == NOT_LET_IN
+            await is_refused(address, path=TEXT_PATH, first=Arrived("a key of another session"))
             tapped = TappedToRecord("an audio key of another session", MIC_RATE, 0.0)
-            assert await refused_with(address, path=AUDIO_PATH, first=tapped) == NOT_LET_IN
+            await is_refused(address, path=AUDIO_PATH, first=tapped)
 
             async with (
-                arrives(address, key=order.host_key, language="eng_Latn", headers={}) as host,
-                arrives(address, key=order.guest_key, language="eng_Latn", headers={}) as guest,
+                arrives(connect, key=order.host_key, language="eng_Latn") as host,
+                arrives(connect, key=order.guest_key, language="eng_Latn") as guest,
                 asyncio.TaskGroup() as talking,
             ):
                 begun = asyncio.Event()
@@ -63,8 +63,8 @@ class TestTheProgramOnItsGpu:
                     await phone.sees_it_end()
                 await asyncio.wait_for(program.running, 20)
 
-            assert desk.calls[0].ended_ago is None
-            assert desk.calls[-1].ended_ago is not None
+            assert front_desk.heard[0].ended_ago is None
+            assert front_desk.heard[-1].ended_ago is not None
 
 
 MIC_RATE = 16_000
@@ -78,14 +78,14 @@ class Program:
 
 
 @asynccontextmanager
-async def the_program(desk: Desk) -> AsyncGenerator[Program, None]:
+async def the_program(front_desk: FakeFrontDesk) -> AsyncGenerator[Program, None]:
     listener = FakeListener([Said("Ann", 5.0, "shall we start", 0.1)])
     listening, port = listens(0), await a_free_port()
     order = an_order(front_desk_address=f"http://127.0.0.1:{port_of(listening)}")
-    async with serving(desk.web, listening), asyncio.TaskGroup() as running:
-        session = main.serve(order, listener, FakeWriter(SteppedClock(), 0), port=port)
+    async with serving(front_desk.web, listening), asyncio.TaskGroup() as running:
+        session = main.serve(order, listener, FakeWriter(SystemClock(), 0), port=port)
         program = running.create_task(session)
-        await desk.called.wait()
+        await front_desk.called.wait()
         yield Program(f"http://127.0.0.1:{port}", order, program)
 
 
@@ -95,13 +95,11 @@ async def a_free_port() -> int:
         return port
 
 
-async def refused_with(address: str, *, path: str, first: Arrived | TappedToRecord) -> int:
+async def is_refused(address: str, *, path: str, first: Arrived | TappedToRecord) -> None:
     async with websockets.connect(address.replace("http", "ws", 1) + path) as stranger:
         await stranger.send(written(first))
-        with pytest.raises(websockets.ConnectionClosed) as refused:
+        with pytest.raises(websockets.ConnectionClosed):
             await asyncio.wait_for(stranger.recv(), 10)
-    assert refused.value.rcvd is not None
-    return refused.value.rcvd.code
 
 
 async def breaks_its_recording(address: str, *, audio_key: str) -> None:

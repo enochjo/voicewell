@@ -6,7 +6,7 @@ import numpy.typing as npt
 import pytest
 import torch
 
-from voicewell.session.hearing.listener.fake import Said, sound_at
+from voicewell.session.listener.fake import Said, sound_at
 from voicewell.test_session.playing import (
     EVERY_PHONE,
     MINUTE,
@@ -139,7 +139,7 @@ class TestSpeaking:
             await session.play_for(12)
 
             anns, bobs_own = two.host.screen.bubbles
-            assert not any(bubble.speaking or bubble.not_captioned for bubble in (anns, bobs_own))
+            assert {bubble.progress for bubble in (anns, bobs_own)} == {"written"}
             assert {"we", "will", "meet", "in", "the", "hall"} <= set(anns.caption.split())
             assert set(bobs.words.split()) <= set(bobs_own.caption.split())
 
@@ -193,6 +193,31 @@ class TestSpeaking:
             ]
 
     @played
+    async def test_a_quick_reply_shows_though_the_diarizer_cant_tell_whose_it_is(self) -> None:
+        script = [
+            Said("Ann", 1.0, "i will bring rice for twenty people", EVERY_PHONE),
+            Said("Bob", 4.6, "twenty", EVERY_PHONE, diarizer_is_torn=True),
+            Said("Ann", 5.2, "yes because the children are coming too", EVERY_PHONE),
+        ]
+        async with a_session(script) as session:
+            host = await the_host_hearing(session, script, seconds=14)
+
+            assert shown(host) == [
+                "i will bring rice for twenty people",
+                "twenty",
+                "yes because the children are coming too",
+            ]
+
+    @played
+    async def test_a_sentence_stays_whole_though_the_diarizer_wavers_in_the_middle(self) -> None:
+        words = "i will bring rice for twenty people"
+        script = [Said("Ann", 1.0, words, EVERY_PHONE, diarizer_is_torn_at=2.5)]
+        async with a_session(script) as session:
+            host = await the_host_hearing(session, script, seconds=10)
+
+            assert shown(host) == [words]
+
+    @played
     async def test_who_talks_over_the_end_of_a_turn_keeps_their_own_voice(self) -> None:
         script = [
             Said("Ann", 1.0, "we will all meet tomorrow", EVERY_PHONE),
@@ -244,19 +269,6 @@ class TestSpeaking:
             await session.play_for(8)
 
             assert shown(two.host) == ["yes"]
-
-    @played
-    async def test_words_one_phone_leaves_in_doubt_are_sure_once_a_second_heard_them_too(self) -> None:
-        words, misheard = "we will meet in the hall", "wheel meat inner haul"
-        script = [
-            Said("Ann", 1.0, words, {"host": 0.1}, misheard),
-            Said("Ann", 11.0, words, EVERY_PHONE, misheard),
-        ]
-        async with a_session(script) as session:
-            two = await heard_by_two(session, script)
-            await session.play_for(20)
-
-            assert shown(two.host) == ["we will meet in the hall (?)", "we will meet in the hall"]
 
     @played
     async def test_a_sentence_whose_phone_loses_its_signal_halfway_shows_once_through_another(self) -> None:
@@ -325,15 +337,6 @@ class TestSpeaking:
             await session.play_for(9)
 
             assert [bubble.heard for bubble in host.screen.bubbles] == ["we will meet in the hall"]
-
-    @played
-    async def test_who_talks_long_is_read_at_a_shorter_pause(self) -> None:
-        long = "we could start with the hall and then move every chair before lunch"
-        script = [Said("Ann", 1.0, long, EVERY_PHONE), Said("Ann", 7.95, "because rain is coming", EVERY_PHONE)]
-        async with a_session(script) as session:
-            host = await the_host_hearing(session, script, seconds=9.5)
-
-            assert shown(host) == [f"{long} …"]
 
     @played
     async def test_a_phone_that_misses_the_end_of_what_another_hears_adds_nothing_of_its_own(self) -> None:

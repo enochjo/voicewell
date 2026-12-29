@@ -10,7 +10,7 @@ from voicewell.front_desk.groups import Group
 from voicewell.front_desk.sessions import OnItsWay, Ready, YourSession
 from voicewell.front_desk.website import asks
 from voicewell.front_desk.website.asks import Ask, Record
-from voicewell.played_phone import Phone, arrives
+from voicewell.played_phone import Phone, arrives, over_the_web
 from voicewell.shared.clock import Clock
 from voicewell.shared.desk_link import GuestKey, HostKey
 from voicewell.shared.wire import read_exactly, written
@@ -61,7 +61,7 @@ class Someone:
         while isinstance(on := await self._asks(asks.FOLLOW_START, asks.FollowStart(key)), OnItsWay):
             await self._clock.sleep(_ASKS_AGAIN_AFTER_SECONDS)
         assert isinstance(on, Ready), f"the session can't be joined: {on}"
-        async with arrives(on.address, key=key, language=language, headers=self._cookie) as phone:
+        async with arrives(over_the_web(on.address, self._cookie), key=key, language=language) as phone:
             yield phone
 
     async def _asks[Asked: Record, Answer: Record](self, ask: Ask[Asked, Answer], asked: Asked) -> Answer:

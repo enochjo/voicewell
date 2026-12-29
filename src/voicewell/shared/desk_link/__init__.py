@@ -5,7 +5,6 @@ from datetime import datetime, timedelta
 from typing import NewType, Protocol
 
 from voicewell.shared.clock import Clock
-from voicewell.shared.settings import as_environment
 from voicewell.shared.tasks import first_done
 
 __all__ = [
@@ -28,6 +27,7 @@ __all__ = [
     "VoiceId",
     "keep_calling_in",
     "secret_header",
+    "what_stands",
 ]
 
 SESSION_PORT = 8080
@@ -49,11 +49,6 @@ class SessionOrder:
     guest_key: GuestKey
     end_by: datetime
     anthropic_api_key: str
-
-    def environment(self) -> dict[str, str]:
-        ((name, value),) = secret_header(self.session_secret).items()
-        address = self.front_desk_address.rstrip("/") + CODE_PATH
-        return as_environment(self) | {"CODE_ADDRESS": address, "CODE_HEADER": f"{name}: {value}"}
 
 
 HAIKU = "claude-haiku-5-5"
@@ -145,6 +140,10 @@ class KeepVoice:
     voice: EnrolledVoice
     version: int | None
 
+    @property
+    def voice_id(self) -> VoiceId:
+        return self.voice.id
+
 
 @dataclass(frozen=True)
 class ForgetVoice:
@@ -153,6 +152,21 @@ class ForgetVoice:
 
 
 type VoiceChange = KeepVoice | ForgetVoice
+
+
+def what_stands(kept: KeptVoice | VoiceForgotten | None, change: VoiceChange) -> KeptVoice | VoiceForgotten:
+    if isinstance(kept, VoiceForgotten):
+        return kept
+    match change:
+        case KeepVoice(voice, version):
+            if kept is not None and (voice == kept.voice or version != kept.version):
+                return kept
+            return KeptVoice(voice, (version or 0) + 1)
+        case ForgetVoice(_, version):
+            if kept is not None and version not in (None, kept.version):
+                return kept
+            return VoiceForgotten()
+
 
 type FromSession = SessionNow | ReadVoices | VoiceChange
 

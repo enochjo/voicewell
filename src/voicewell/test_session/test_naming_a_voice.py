@@ -1,14 +1,17 @@
+import functools
 from collections.abc import AsyncGenerator, Sequence
 from contextlib import asynccontextmanager
+from dataclasses import replace
 
 import pytest
 
-from voicewell.session.hearing.listener.fake import Said, sound_at
+from voicewell.session.listener.fake import Said, sound_at
 from voicewell.session.messages import EndSession, NameVoice, VoiceNamed, VoicesNotRead
+from voicewell.session.writer import ToRead
+from voicewell.session.writer.fake import FakeWriter
 from voicewell.shared.desk_link import EnrolledVoice
 from voicewell.shared.desk_link.fake import FakeFrontDesk
-from voicewell.test_session.desk import Desk
-from voicewell.test_session.played_table import Phone, Table
+from voicewell.test_session.played_table import HeldPhone, Table
 from voicewell.test_session.playing import (
     EVERY_PHONE,
     a_guest,
@@ -63,26 +66,9 @@ class TestNamingAVoice:
                 ]
             assert names_kept(front_desk) == ["Ann"]
 
+    @pytest.mark.parametrize(("remember", "kept"), [(True, ["ann"]), (False, ["ann", "bob"])])
     @played
-    async def test_a_voice_given_the_name_of_another_becomes_one_person_with_it(self) -> None:
-        script = [Said("Ann", 1.0, "shall we start", EVERY_PHONE), Said("Bob", 5.0, "yes please", EVERY_PHONE)]
-        front_desk = FakeFrontDesk()
-        async with a_session(script, front_desk=front_desk) as session:
-            host = await the_host_hearing(session, script, seconds=11)
-            await host.say(naming(host, 1, "Ann", remember=True))
-            await host.say(naming(host, 2, "ann ", remember=True))
-            await session.play_for(1)
-
-            assert [(name.lower(), words) for name, words in who_said(host)] == [
-                ("ann", "shall we start"),
-                ("ann", "yes please"),
-            ]
-            assert len({bubble.voice for bubble in host.screen.bubbles}) == 1
-            assert [name.lower() for name in names_kept(front_desk)] == ["ann"]
-
-    @pytest.mark.parametrize(("remember", "kept"), [(True, ["Ann"]), (False, ["Ann", "Bob"])])
-    @played
-    async def test_two_remembered_voices_given_one_name_stay_one_person(
+    async def test_a_voice_given_the_name_of_another_becomes_one_person_with_it(
         self, *, remember: bool, kept: Sequence[str]
     ) -> None:
         script = [
@@ -95,43 +81,44 @@ class TestNamingAVoice:
             host = await the_host_hearing(session, script, seconds=12)
             await host.say(naming(host, 1, "Ann", remember=True))
             await host.say(naming(host, 2, "Bob", remember=True))
-            await host.say(naming(host, 2, "Ann", remember=remember))
+            await host.say(naming(host, 2, "ann ", remember=remember))
             await session.play_for(10)
 
-            assert [name for name, _ in who_said(host)] == ["Ann", "Ann", "Ann"]
-            assert names_kept(front_desk) == kept
+            assert [name.lower() for name, _ in who_said(host)] == ["ann", "ann", "ann"]
+            assert len(set(host.screen.said_by.values())) == 1
+            assert [name.lower() for name in names_kept(front_desk)] == kept
 
     @played
     async def test_a_name_loses_the_spaces_around_it_and_a_blank_one_names_no_one(self) -> None:
-        desk = Desk()
-        async with ann_heard_by_the_host(desk) as (session, host):
+        front_desk = FakeFrontDesk()
+        async with ann_heard_by_the_host(front_desk) as (session, host):
             await host.say(naming(host, 1, "  ", remember=True))
             await session.play_for(1)
 
             assert who_said(host) == [("Voice 1", "shall we start")]
-            assert desk.kept == {}
+            assert names_kept(front_desk) == []
 
             await host.say(naming(host, 1, " Ann ", remember=True))
             await host.say(naming(host, 1, "  ", remember=False))
             await session.play_for(1)
 
             assert who_said(host) == [("Ann", "shall we start")]
-            assert [kept.voice.name for kept in desk.kept.values()] == ["Ann"]
+            assert names_kept(front_desk) == ["Ann"]
 
     @played
     async def test_a_name_lasts_for_the_session_alone_until_someone_chooses_to_remember_the_voice(self) -> None:
-        desk = Desk()
-        async with ann_heard_by_the_host(desk) as (session, host):
+        front_desk = FakeFrontDesk()
+        async with ann_heard_by_the_host(front_desk) as (session, host):
             await host.say(naming(host, 1, "Ann", remember=False))
             await session.play_for(1)
 
             assert who_said(host) == [("Ann", "shall we start")]
-            assert desk.kept == {}
+            assert names_kept(front_desk) == []
 
             await host.say(naming(host, 1, "Ann", remember=True))
             await session.play_for(1)
 
-            assert [kept.voice.name for kept in desk.kept.values()] == ["Ann"]
+            assert names_kept(front_desk) == ["Ann"]
 
     @pytest.mark.parametrize(("voice", "name"), [(1, "Anna"), (2, "Ann")], ids=["renamed", "joined by another"])
     @played
@@ -150,7 +137,7 @@ class TestNamingAVoice:
 
             assert who_said(host) == [("Ann", "good morning"), ("Voice 2", "morning to you")]
 
-            kept = dict(front_desk.voices_kept)
+            kept = front_desk.voices_kept
             await host.say(naming(host, voice, name, remember=False))
             await session.play_for(16)
 
@@ -208,7 +195,8 @@ class TestNamingAVoice:
             assert who_said(host) == [("Annie", "shall we start"), ("Annie", "with the hall then")]
             assert names_kept(front_desk) == ["Annie"]
 
-            front_desk.voices_kept.clear()
+            (voice,) = front_desk.voices_kept
+            await front_desk.reached_by_a_session().forget_voice(voice.id)
             await session.play_for(10)
 
             assert all_words(host) == "shall we start with the hall then and the food"
@@ -216,23 +204,23 @@ class TestNamingAVoice:
 
     @played
     async def test_the_last_of_two_quick_names_is_kept_though_the_answer_to_the_first_was_lost(self) -> None:
-        desk = Desk()
-        async with ann_heard_by_the_host(desk) as (session, host):
-            desk.answers_are_lost = True
+        front_desk = FakeFrontDesk()
+        async with ann_heard_by_the_host(front_desk) as (session, host):
+            front_desk.answers_are_lost = True
             await host.say(naming(host, 1, "Anm", remember=True))
             await session.play_for(1)
-            desk.answers_are_lost = False
+            front_desk.answers_are_lost = False
             await host.say(naming(host, 1, "Ann", remember=True))
             await session.play_for(20)
 
-            assert [kept.voice.name for kept in desk.kept.values()] == ["Ann"]
+            assert names_kept(front_desk) == ["Ann"]
             assert who_said(host) == [("Ann", "shall we start")]
 
     @played
     async def test_one_of_two_people_remembered_under_one_name_can_be_renamed_and_both_stay(self) -> None:
-        front_desk = FakeFrontDesk()
-        for person in ("Ann", "Bob"):
-            front_desk.voices_kept |= (await remembering_as_ann(person)).voices_kept
+        front_desk = await remembering_as_ann("Ann")
+        (bob,) = (await remembering_as_ann("Bob")).voices_kept
+        await kept_elsewhere(front_desk, bob)
         script = [
             Said("Ann", 1.0, "good morning", EVERY_PHONE),
             Said("Bob", 5.0, "morning to you", EVERY_PHONE),
@@ -252,9 +240,9 @@ class TestNamingAVoice:
 
     @played
     async def test_two_people_remembered_under_one_name_can_be_given_it_again(self) -> None:
-        front_desk = FakeFrontDesk()
-        for person in ("Ann", "Bob"):
-            front_desk.voices_kept |= (await remembering_as_ann(person)).voices_kept
+        front_desk = await remembering_as_ann("Ann")
+        (bob,) = (await remembering_as_ann("Bob")).voices_kept
+        await kept_elsewhere(front_desk, bob)
         script = [
             Said("Ann", 1.0, "good morning to everyone here", EVERY_PHONE),
             Said("Bob", 6.0, "morning all", EVERY_PHONE),
@@ -263,8 +251,7 @@ class TestNamingAVoice:
             host = await the_host_hearing(session, script, seconds=10)
             await host.say(naming(host, 2, "ann", remember=False))
 
-            assert not host.left
-            assert [bubble.voice for bubble in host.screen.bubbles] == [1, 1]
+            assert list(host.screen.said_by.values()) == [1, 1]
             assert who_said(host) == [("ann", "good morning to everyone here"), ("ann", "morning all")]
 
     @played
@@ -272,7 +259,7 @@ class TestNamingAVoice:
         front_desk = await remembering_as_ann("Ann")
         script = [Said("Ann", 1.0, "good morning to you all", EVERY_PHONE, unlike_themselves=0.6)]
         async with a_session(script, front_desk=front_desk) as session:
-            kept = dict(front_desk.voices_kept)
+            kept = front_desk.voices_kept
             host = await the_host_hearing(session, script, seconds=8)
 
             assert who_said(host) == [("Ann", "good morning to you all")]
@@ -370,10 +357,38 @@ class TestNamingAVoice:
             host = await the_host_hearing(session, script, seconds=4.5)
             await host.say(naming(host, 1, "Ann", remember=True))
             await session.play_for(9)
-            kept = dict(front_desk.voices_kept)
+
+            assert names_kept(front_desk) == ["Ann"]
+
+            kept = front_desk.voices_kept
             await host.say(naming(host, 1, "Annie", remember=False))
             await session.play_for(1)
 
+            assert front_desk.voices_kept == kept
+
+    @played
+    async def test_a_cough_changes_nothing_in_how_a_remembered_voice_sounds(self) -> None:
+        script = [
+            Said("Ann", 1.0, "does everyone here have a chair to sit on", EVERY_PHONE),
+            Said("Ann", 9.0, "hm hm", EVERY_PHONE, unlike_themselves=0.3),
+        ]
+
+        def finds_no_words_in_a_cough(asked: ToRead) -> tuple[str, ...]:
+            return () if "hm hm" in asked.hearings else asked.hearings
+
+        front_desk = FakeFrontDesk()
+        writer = functools.partial(FakeWriter, delay=0.3, suggests=finds_no_words_in_a_cough)
+        async with a_session(script, front_desk=front_desk, writer=writer) as session:
+            host = await the_host_hearing(session, script, seconds=8)
+            await host.say(naming(host, 1, "Ann", remember=True))
+            await session.play_for(0.5)
+            kept = front_desk.voices_kept
+
+            assert names_kept(front_desk) == ["Ann"]
+
+            await session.play_for(6)
+
+            assert len(who_said(host)) == 1
             assert front_desk.voices_kept == kept
 
     @played
@@ -417,7 +432,7 @@ class TestNamingAVoice:
     @played
     async def test_naming_someone_as_a_remembered_person_who_has_not_talked_makes_them_that_person(self) -> None:
         front_desk = await remembering_as_ann("Ann")
-        kept = set(front_desk.voices_kept)
+        kept = {voice.id for voice in front_desk.voices_kept}
         script = [Said("Bob", 1.0, "good morning to you all", EVERY_PHONE)]
         async with a_session(script, front_desk=front_desk) as session:
             host = await the_host_hearing(session, script, seconds=8)
@@ -425,25 +440,23 @@ class TestNamingAVoice:
             await session.play_for(1)
 
             assert who_said(host) == [("ann", "good morning to you all")]
-            assert set(front_desk.voices_kept) == kept
+            assert {voice.id for voice in front_desk.voices_kept} == kept
 
     @played
     async def test_a_voice_renamed_elsewhere_to_the_name_of_another_leaves_both_people_remembered(self) -> None:
-        front_desk = FakeFrontDesk()
-        for person in ("Ann", "Bob"):
-            front_desk.voices_kept |= (await remembering_as_ann(person)).voices_kept
-        ann, bob = front_desk.voices_kept.values()
-        front_desk.voices_kept[bob.id] = EnrolledVoice(bob.id, "Bob", bob.voiceprint)
+        front_desk = await remembering_as_ann("Ann")
+        (bob,) = (await remembering_as_ann("Bob")).voices_kept
+        await kept_elsewhere(front_desk, replace(bob, name="Bob"))
         script = [Said("Bob", 3.0, "good morning to you all", EVERY_PHONE)]
         async with a_session(script, front_desk=front_desk) as session:
             host = await the_host(session)
             await session.play_for(1)
-            front_desk.voices_kept[bob.id] = EnrolledVoice(bob.id, "Ann", bob.voiceprint)
+            await kept_elsewhere(front_desk, bob)
             await host.tap(sound_at(script, "host"))
             await session.play_for(10)
 
             assert who_said(host) == [("Ann", "good morning to you all")]
-            assert front_desk.voices_kept.keys() == {ann.id, bob.id}
+            assert names_kept(front_desk) == ["Ann", "Ann"]
 
     @played
     async def test_when_the_groups_voices_cant_be_read_the_host_is_told_and_none_is_changed(
@@ -501,7 +514,7 @@ class TestBeingRecognised:
             while session.now < ALL_SAID_BY_SECONDS:
                 await session.play_for(0.5)
                 for bubble, (name, _) in zip(guest.screen.bubbles, who_said(guest), strict=True):
-                    if bubble.voice is not None:
+                    if guest.screen.said_by.get(bubble.id) is not None:
                         names_shown.setdefault(bubble.id, set()).add(name)
 
             assert who_said(guest) == [
@@ -518,7 +531,7 @@ class TestBeingRecognised:
 @asynccontextmanager
 async def heard_by_a_far_and_a_near_mic(
     front_desk: FakeFrontDesk | None = None,
-) -> AsyncGenerator[tuple[Table, Phone], None]:
+) -> AsyncGenerator[tuple[Table, HeldPhone], None]:
     script = ANN_WHILE_BOB_TALKS_LOUDLY
     async with a_session(script, front_desk=front_desk) as session:
         host, guest = await the_host(session), await a_guest(session)
@@ -537,14 +550,20 @@ async def remembering_as_ann(person: str) -> FakeFrontDesk:
     return front_desk
 
 
+async def kept_elsewhere(front_desk: FakeFrontDesk, voice: EnrolledVoice) -> None:
+    another_session = front_desk.reached_by_a_session()
+    await another_session.voices()
+    await another_session.keep_voice(voice)
+
+
 @asynccontextmanager
 async def renamed_elsewhere(
     script: Sequence[Said], front_desk: FakeFrontDesk
-) -> AsyncGenerator[tuple[Table, Phone], None]:
+) -> AsyncGenerator[tuple[Table, HeldPhone], None]:
     async with a_session(script, front_desk=front_desk) as session:
         host = await the_host_hearing(session, script, seconds=7)
         await host.say(naming(host, 1, "Ann", remember=True))
         await session.play_for(1)
-        ((voice_id, kept),) = front_desk.voices_kept.items()
-        front_desk.voices_kept[voice_id] = EnrolledVoice(voice_id, "Annie", kept.voiceprint)
+        (ann,) = front_desk.voices_kept
+        await kept_elsewhere(front_desk, replace(ann, name="Annie"))
         yield session, host

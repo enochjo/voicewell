@@ -90,7 +90,8 @@ class FakeRunPod:
             if not self._is_free(card):
                 return None
             now = self._clock.now()
-            gpu = FakeGpu(next(self._ids), name, card, start_script, dict(settings), now, stop_at, ended_at=None)
+            reach_it = {setting: value for setting, value in settings.items() if value}
+            gpu = FakeGpu(next(self._ids), name, card, start_script, reach_it, now, stop_at, ended_at=None)
             self._gpus[gpu.id] = gpu
             if self._program is not None:
                 self.programs[gpu.id] = started(self._run(gpu, self._program))

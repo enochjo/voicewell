@@ -1,16 +1,16 @@
-import type { Bubble, SaidBy, SessionLanguages, ToPhone } from "../wire/session_messages";
+import type { Bubble, LanguagesChanged, SaidBy, ToPhone } from "../wire/session_messages";
 import type { ConversationHappening } from "./happening";
 import { nameOf } from "./languages";
-import { type ConversationPart, hasJoined, type Naming, type Note, type Place, type PlaceOf } from "./place";
+import type { ConversationPart, Naming, Note, Place, PlaceOf } from "./place";
 import { type Handlers, type Step, unchanged } from "./step";
 
 export const nothingSaid: ConversationPart = {
   bubbles: [],
+  saidBy: new Map(),
   names: new Map(),
   notes: [],
   naming: null,
   caughtUp: false,
-  sourceLanguages: [],
   corrections: 0,
   justCorrected: new Map(),
 };
@@ -22,11 +22,11 @@ export const conversationHandlers: Handlers<ConversationHappening> = {
     })),
   circle_tapped: (place, { bubble: id }) =>
     changed(place, (conversation) => {
-      const bubble = voiced(conversation, id);
+      const bubble = conversation.bubbles.find((each) => each.id === id);
       if (bubble === undefined) {
         return {};
       }
-      return { naming: { bubble: id, said: bubble.caption || bubble.heard, remember: false } };
+      return { naming: { bubble: id, said: bubble.caption || (bubble.heard ?? ""), remember: false } };
     }),
   remember_tapped: (place) =>
     changed(place, ({ naming }) => (naming === null ? {} : { naming: { ...naming, remember: !naming.remember } })),
@@ -57,14 +57,26 @@ function changed(place: Place, change: (conversation: ConversationPart) => Parti
 type ConversationTold = Extract<
   ToPhone,
   {
-    readonly kind: "session_languages" | "said_by" | "voice_named" | "voices_not_read" | "bubble" | "bubble_gone";
+    readonly kind:
+      | "caught_up"
+      | "people_here"
+      | "languages_changed"
+      | "said_by"
+      | "voice_named"
+      | "voices_not_read"
+      | "bubble"
+      | "bubble_gone";
   }
 >;
 
 export function conversationTold(place: PlaceOf<"in_session">, message: ConversationTold): Step {
   switch (message.kind) {
-    case "session_languages":
-      return afterLanguagesTold(place, message);
+    case "caught_up":
+      return changed(place, () => ({ caughtUp: true }));
+    case "people_here":
+      return { place: { ...place, here: message.count }, effects: [] };
+    case "languages_changed":
+      return changed(place, (conversation) => ({ notes: noted(conversation, noteOf(message)) }));
     case "said_by":
       return afterSaidBy(place, message);
     case "voice_named":
@@ -82,20 +94,27 @@ export function conversationTold(place: PlaceOf<"in_session">, message: Conversa
         bubbles: [...new Map([...bubbles, message].map((bubble) => [bubble.id, bubble])).values()],
       }));
     case "bubble_gone":
-      return changed(place, ({ bubbles }) => ({ bubbles: bubbles.filter(({ id }) => id !== message.id) }));
+      return changed(place, ({ bubbles, naming }) => ({
+        bubbles: bubbles.filter(({ id }) => id !== message.id),
+        naming: naming?.bubble === message.id ? null : naming,
+      }));
   }
 }
 
 export const CORRECTED_SHOWN_FOR_SECONDS = 2;
 
-function afterSaidBy(place: PlaceOf<"in_session">, { voice, bubbles: said }: SaidBy): Step {
-  const { bubbles, corrections, justCorrected } = place.conversation;
+function afterSaidBy(place: PlaceOf<"in_session">, { voice, bubbles }: SaidBy): Step {
+  const { corrections, justCorrected } = place.conversation;
+  const saidBy = new Map([...place.conversation.saidBy, ...bubbles.map((id) => [id, voice] as const)]);
+  const moved = bubbles.filter((id) => ![null, voice].includes(voiceOf(place.conversation, id)));
+  if (moved.length === 0) {
+    return changed(place, () => ({ saidBy }));
+  }
   const correction = corrections + 1;
-  const moved = bubbles.filter((bubble) => said.includes(bubble.id) && bubble.voice !== null && bubble.voice !== voice);
   return {
     place: changed(place, () => ({
-      bubbles: bubbles.map((bubble) => (said.includes(bubble.id) ? { ...bubble, voice } : bubble)),
-      justCorrected: new Map([...justCorrected, ...moved.map(({ id }) => [id, correction] as const)]),
+      saidBy,
+      justCorrected: new Map([...justCorrected, ...moved.map((id) => [id, correction] as const)]),
       corrections: correction,
     })).place,
     effects: [
@@ -104,36 +123,18 @@ function afterSaidBy(place: PlaceOf<"in_session">, { voice, bubbles: said }: Sai
   };
 }
 
+function voiceOf({ saidBy }: ConversationPart, bubble: number): number | null {
+  return saidBy.get(bubble) ?? null;
+}
+
 function noted({ notes, bubbles }: ConversationPart, text: string): readonly Note[] {
   return [...notes, { id: notes.length, after: Math.max(-1, ...bubbles.map(({ id }) => id)), text }];
 }
 
-function afterLanguagesTold(place: PlaceOf<"in_session">, message: SessionLanguages): Step {
-  const { conversation } = place;
-  const { spoken, language } = message;
-  const before = conversation.sourceLanguages;
-  const joined = hasJoined(place);
-  const isChange = spoken.length !== before.length || spoken.some((code) => !before.includes(code));
-  const notes =
-    joined && isChange && (before.length > 0 || conversation.caughtUp) && language !== null
-      ? noted(conversation, noteOf(message, language))
-      : conversation.notes;
-  const caughtUp = conversation.caughtUp || (message.yours && message.change === "joined" && language !== null);
-  return {
-    place: {
-      ...place,
-      speaks: place.speaks ?? (joined ? null : (spoken[0] ?? null)),
-      here: message.here,
-      conversation: { ...conversation, sourceLanguages: spoken, notes, caughtUp },
-    },
-    effects: [],
-  };
-}
-
-function noteOf(message: SessionLanguages, language: string): string {
+function noteOf({ change, language, yours }: LanguagesChanged): string {
   const name = nameOf(language);
-  const [who, speaks] = message.yours ? ["You", "speak"] : ["Someone", "speaks"];
-  switch (message.change) {
+  const [who, speaks] = yours ? ["You", "speak"] : ["Someone", "speaks"];
+  switch (change) {
     case "joined":
       return `${who} joined, speaking ${name}.`;
     case "changed":
@@ -182,15 +183,16 @@ interface VoiceShown {
 function feedShown(conversation: ConversationPart): readonly FeedEntry[] {
   const feed: FeedEntry[] = [];
   const unshown = [...conversation.notes];
-  let before: Bubble | null = null;
+  let before: number | null | undefined;
   for (const bubble of conversation.bubbles) {
     for (let note = unshown[0]; note !== undefined && note.after < bubble.id; note = unshown[0]) {
       feed.push(noteShown(note));
       unshown.shift();
-      before = null;
+      before = undefined;
     }
-    feed.push({ kind: "bubble", bubble: bubbleShown(conversation, bubble), opensRun: before?.voice !== bubble.voice });
-    before = bubble;
+    const voice = voiceOf(conversation, bubble.id);
+    feed.push({ kind: "bubble", bubble: bubbleShown(conversation, bubble), opensRun: before !== voice });
+    before = voice;
   }
   return [...feed, ...unshown.map(noteShown)];
 }
@@ -199,15 +201,16 @@ function noteShown({ id, text }: Note): FeedEntry {
   return { kind: "note", id, text };
 }
 
-function bubbleShown({ names, justCorrected }: ConversationPart, bubble: Bubble): BubbleShown {
-  const { id, voice, caption, heard } = bubble;
+function bubbleShown(conversation: ConversationPart, { id, caption, heard, progress }: Bubble): BubbleShown {
+  const { names, justCorrected } = conversation;
+  const voice = voiceOf(conversation, id);
   return {
     id,
     voice: voice === null ? null : voiceShown(names.get(voice), voice, justCorrected.has(id)),
     caption,
-    cue: bubble.speaking ? "• • •" : null,
-    beneath: heard === "" ? null : heard,
-    notCaptioned: bubble.not_captioned ? "These are the words as heard." : null,
+    cue: progress === "on_its_way" ? "• • •" : null,
+    beneath: heard,
+    notCaptioned: progress === "not_captioned" ? "These are the words as heard." : null,
   };
 }
 
@@ -226,7 +229,6 @@ function voiceShown(named: string | undefined, voice: number, corrected: boolean
 }
 
 export interface NamingShown extends Naming {
-  readonly voice: number;
   readonly name: string;
 }
 
@@ -235,10 +237,6 @@ export function namingShown(place: Place): NamingShown | null {
     return null;
   }
   const { naming, names } = place.conversation;
-  const voice = voiced(place.conversation, naming.bubble)?.voice ?? null;
-  return voice === null ? null : { ...naming, voice, name: names.get(voice) ?? "" };
-}
-
-function voiced({ bubbles }: ConversationPart, id: number): Bubble | undefined {
-  return bubbles.find((bubble) => bubble.id === id && bubble.voice !== null);
+  const voice = voiceOf(place.conversation, naming.bubble);
+  return voice === null ? null : { ...naming, name: names.get(voice) ?? "" };
 }

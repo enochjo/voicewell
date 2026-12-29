@@ -3,7 +3,7 @@ from typing import Protocol
 
 from voicewell.shared.desk_link import HaikuUse
 
-__all__ = ["Said", "ToWrite", "Writer", "Written"]
+__all__ = ["Said", "ToRead", "ToTranslate", "Writer"]
 
 
 @dataclass(frozen=True)
@@ -13,22 +13,25 @@ class Said:
 
 
 @dataclass(frozen=True)
-class ToWrite:
+class ToRead:
     language: str
     voice: int | None
-    best_hearing: str
-    other_hearings: tuple[str, ...]
+    hearings: tuple[str, ...]
     before: tuple[Said, ...]
 
 
 @dataclass(frozen=True)
-class Written:
-    english: str
-    caption: str
+class ToTranslate:
+    into: str
+    said: Said
+    or_perhaps: tuple[str, ...]
+    before: tuple[Said, ...]
 
 
 class Writer(Protocol):
     @property
     def used(self) -> HaikuUse: ...
 
-    async def write(self, request: ToWrite) -> Written | None: ...
+    async def readings(self, request: ToRead) -> tuple[str, ...] | None: ...
+
+    async def translated(self, request: ToTranslate) -> str | None: ...

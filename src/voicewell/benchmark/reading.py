@@ -3,12 +3,11 @@ import json
 from collections import Counter
 from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass
+from typing import Protocol
 
 from voicewell.benchmark import (
-    EVERY_FACT,
-    GIST,
-    NEITHER,
     Caption,
+    Grade,
     Line,
     Played,
     Read,
@@ -17,7 +16,7 @@ from voicewell.benchmark import (
     Spoken,
     Stopped,
 )
-from voicewell.shared.anthropic import Anthropic, form
+from voicewell.shared.anthropic import Anthropic, ToFillIn
 from voicewell.shared.languages import LANGUAGES
 
 __all__ = ["read"]
@@ -31,8 +30,8 @@ seen only the captions. Each has the second it began. For every turn give:
 - lines: the numbers of all the lines that retell the turn or a part of it, even badly. One line may hold several \
 turns, one turn may be spread over several lines, and a line may hold nothing anyone said.
 - why: the reason for your grade, in a few words.
-- grade: {EVERY_FACT} if those lines have the point and every fact that matters, {GIST} if they have the gist with a fact wrong or \
-missing, {NEITHER} if they are wrong or nonsense, or there are none."""
+- grade: {Grade.EVERY_FACT} if those lines have the point and every fact that matters, {Grade.GIST} if they have the gist with a \
+fact wrong or missing, {Grade.NEITHER} if they are wrong or nonsense, or there are none."""
 _MOST_TOKENS = 32_000
 _BESIDE_SECONDS = 1.0
 _ASKS = 3
@@ -48,36 +47,24 @@ class _Retold:
 @dataclass(frozen=True)
 class _Judged:
     turn: int
-    lines: Sequence[int]
+    lines: tuple[int, ...]
     why: str
-    grade: int
+    grade: Grade
+
+
+class _Each[Answer](Protocol):
+    @property
+    def items(self) -> tuple[Answer, ...]: ...
 
 
 @dataclass(frozen=True)
-class _Question[Answer]:
-    about: str
-    answer: type[Answer]
-    form: Mapping[str, object]
-    thinks: bool
+class _EachLine:
+    items: tuple[_Retold, ...]
 
 
-_RETELL = _Question(
-    "line",
-    _Retold,
-    form(line={"type": "integer"}, voice={"type": "integer"}, understood={"type": "string"}),
-    thinks=False,
-)
-_GRADE = _Question(
-    "turn",
-    _Judged,
-    form(
-        turn={"type": "integer"},
-        lines={"type": "array", "items": {"type": "integer"}},
-        why={"type": "string"},
-        grade={"type": "integer", "enum": [NEITHER, GIST, EVERY_FACT]},
-    ),
-    thinks=True,
-)
+@dataclass(frozen=True)
+class _EachTurn:
+    items: tuple[_Judged, ...]
 
 
 async def read(played: Played, haiku: Anthropic) -> Read:
@@ -113,7 +100,7 @@ async def _read_in(haiku: Anthropic, played: Played, shown: ShownIn) -> list[Rea
                 lines[number].credited_to == said.person and heard_in[number] == {said.person}
                 for number in holding[turn]
             ),
-            grade=judged[turn].grade if holding[turn] else NEITHER,
+            grade=judged[turn].grade if holding[turn] else Grade.NEITHER,
             why=judged[turn].why,
         )
         for turn, said in enumerate(spoken)
@@ -124,9 +111,14 @@ async def _retold(asking: "_Asking", captions: Mapping[int, Caption], language: 
     screen = "\n".join(f"{number}. Voice {each.voice}: {each.text}" for number, each in captions.items())
     return await asking.about_each(
         captions,
-        _RETELL,
-        instructions=_FRESH_READER.format(language=language),
-        given=f"Your phone showed:\n{screen}",
+        "line",
+        ToFillIn(
+            _EachLine,
+            instructions=_FRESH_READER.format(language=language),
+            given=f"Your phone showed:\n{screen}",
+            most_tokens=_MOST_TOKENS,
+            thinks=False,
+        ),
     )
 
 
@@ -140,9 +132,14 @@ async def _judged(
     ]
     return await asking.about_each(
         range(len(spoken)),
-        _GRADE,
-        instructions=_JUDGE,
-        given=json.dumps({"said": said, "retold": lines}, ensure_ascii=False),
+        "turn",
+        ToFillIn(
+            _EachTurn,
+            instructions=_JUDGE,
+            given=json.dumps({"said": said, "retold": lines}, ensure_ascii=False),
+            most_tokens=_MOST_TOKENS,
+            thinks=True,
+        ),
     )
 
 
@@ -152,26 +149,18 @@ class _Asking:
     reading: str
 
     async def about_each[Answer](
-        self, numbers: Collection[int], question: _Question[Answer], *, instructions: str, given: str
+        self, numbers: Collection[int], one: str, asked: ToFillIn[_Each[Answer]]
     ) -> dict[int, Answer]:
         answers: dict[int, Answer] = {}
         for _ in range(_ASKS):
-            answered = await self.haiku.fill_in(
-                form(items={"type": "array", "items": question.form}),
-                instructions=instructions,
-                given=given,
-                most_tokens=_MOST_TOKENS,
-                thinks=question.thinks,
-            )
+            answered = await self.haiku.fill_in(asked)
             if answered is None:
                 raise Stopped(f"{self.reading}: Haiku gave no answer. Read it again.")
-            items = answered["items"]
-            assert isinstance(items, list), f"Haiku listed {items}"
-            answers = {each[question.about]: question.answer(**each) for each in items}
+            answers = {getattr(each, one): each for each in answered.items}
             if answers.keys() >= set(numbers):
                 return {number: answers[number] for number in numbers}
         left_out = ", ".join(str(number) for number in numbers if number not in answers)
-        raise Stopped(f"{self.reading}: Haiku said nothing of {question.about} {left_out}. Read it again.")
+        raise Stopped(f"{self.reading}: Haiku said nothing of {one} {left_out}. Read it again.")
 
 
 def _is_beside(spoken: Spoken, caption: Caption) -> bool:

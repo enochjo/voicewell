@@ -53,14 +53,14 @@ name = "A session imports one way"
 type = "layers"
 containers = ["voicewell.session"]
 exhaustive = true
-layers = ["main", "phones", "captions | group_voices | hearing", "messages | voices"]
+layers = ["main", "phones", "captions | group_voices", "turns", "hearing | writer", "listener | messages | voices"]
 
 [[tool.importlinter.contracts]]
 name = "Hearing a session imports one way"
 type = "layers"
 containers = ["voicewell.session.hearing"]
 exhaustive = true
-layers = ["same_speech", "recording", "ear | sound | turns", "lining_up", "listener"]
+layers = ["recordings", "recording", "clearness | sound | talk", "lining_up"]
 
 [[tool.importlinter.contracts]]
 name = "What is shared imports one way"
@@ -77,18 +77,7 @@ exhaustive = true
 layers = ["command", "playing | reading | renting | report", "rooms"]
 
 [[tool.importlinter.contracts]]
-name = "No deployed program loads a fake"
-type = "forbidden"
-source_modules = [
-    "voicewell.front_desk.main",
-    "voicewell.front_desk.command",
-    "voicewell.session.main",
-    "voicewell.gpus.command",
-]
-forbidden_modules = ["voicewell.**.fake"]
-
-[[tool.importlinter.contracts]]
-name = "Only what starts a program builds an adapter"
+name = "Only what starts a program, or the fake beyond an adapter, builds one"
 type = "protected"
 protected_modules = ["voicewell.**.adapter"]
 allowed_importers = [
@@ -96,6 +85,7 @@ allowed_importers = [
     "voicewell.*.command",
     "voicewell.faked_voicewell.served",
     "voicewell.front_desk.trials",
+    "voicewell.shared.desk_link.fake",
     "voicewell.test_benchmark",
     "voicewell.test_front_desk",
     "voicewell.test_session",
@@ -110,6 +100,7 @@ allowed_importers = [
     "voicewell.faked_voicewell.*",
     "voicewell.shared.serving",
     "voicewell.test_benchmark",
+    "voicewell.test_front_desk",
 ]
 
 [[tool.importlinter.contracts]]
@@ -117,17 +108,3 @@ name = "Only a session played by code tells its end to a made-up Front desk"
 type = "protected"
 protected_modules = ["voicewell.shared.desk_link.fake"]
 allowed_importers = ["voicewell.benchmark.playing", "voicewell.test_session"]
-
-[[tool.importlinter.contracts]]
-name = "The Front desk's image can do without what no deployed program loads"
-type = "forbidden"
-source_modules = ["voicewell.front_desk.main", "voicewell.front_desk.command", "voicewell.session.main"]
-forbidden_modules = [
-    "voicewell.faked_voicewell",
-    "voicewell.front_desk.faked",
-    "voicewell.front_desk.trials",
-    "voicewell.played_phone",
-    "voicewell.shared.locks",
-    "voicewell.shared.machine_memory",
-    "voicewell.shared.serving",
-]

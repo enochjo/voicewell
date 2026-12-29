@@ -1,0 +1,142 @@
+import unicodedata
+from collections.abc import Sequence
+from dataclasses import dataclass, replace
+from typing import Protocol, Self
+
+import torch
+
+from voicewell.shared.languages import SPEAKABLE, may_be_heard
+
+__all__ = [
+    "RATE",
+    "DiarizerStep",
+    "Heard",
+    "HeardAs",
+    "HeardLive",
+    "Listener",
+    "Piece",
+    "RecordingId",
+    "Streaming",
+    "Stretch",
+    "as_heard",
+]
+
+RATE = 16_000
+_TELLS_A_VOICE_SECONDS = 0.4
+
+
+@dataclass(frozen=True)
+class RecordingId:
+    audio_key: str
+    number: int
+
+
+@dataclass(frozen=True)
+class Streaming:
+    frame_samples: int
+    frames_per_step: int
+    first_chunk: int
+    chunk: int
+    reach_back: int
+
+    def step(self, first_frame: int) -> range:
+        start = max(0, first_frame * self.frame_samples - self.reach_back)
+        return range(start, start + (self.chunk if first_frame else self.first_chunk))
+
+    def seconds(self, frames: int) -> float:
+        return frames * self.frame_samples / RATE
+
+    @property
+    def closing_silence(self) -> int:
+        return max(self.first_chunk, self.chunk)
+
+
+@dataclass(frozen=True)
+class DiarizerStep:
+    recording: RecordingId
+    samples: torch.Tensor
+    first_frame: int
+    starts_at: float
+    is_last: bool
+
+
+@dataclass(frozen=True)
+class Piece:
+    samples: torch.Tensor
+    starts_at: float
+
+    @property
+    def seconds(self) -> float:
+        return len(self.samples) / RATE
+
+    def within(self, since: float, *, to: float) -> Self:
+        first, last = (min(max(0, round((at - self.starts_at) * RATE)), len(self.samples)) for at in (since, to))
+        return replace(self, samples=self.samples[first:last], starts_at=self.starts_at + first / RATE)
+
+
+@dataclass(frozen=True)
+class Stretch:
+    recording: RecordingId
+    whole: Piece
+    alone: tuple[Piece, ...]
+
+    def __post_init__(self) -> None:
+        assert self.whole.seconds, "a Stretch holds sound"
+
+    @property
+    def seconds_alone(self) -> float:
+        return sum(piece.seconds for piece in self.alone)
+
+    @property
+    def tells_the_voice(self) -> Sequence[Piece]:
+        return self.alone if self.seconds_alone >= _TELLS_A_VOICE_SECONDS else (self.whole,)
+
+    @property
+    def voice(self) -> torch.Tensor:
+        return torch.cat([piece.samples for piece in self.tells_the_voice])
+
+
+@dataclass(frozen=True)
+class HeardLive:
+    words: str
+    voiceprint: tuple[float, ...]
+
+
+@dataclass(frozen=True)
+class HeardAs:
+    language: str
+    words: str
+    fit: float
+
+
+class Heard(Protocol):
+    @property
+    def hearings(self) -> Sequence[HeardAs]: ...
+
+    @property
+    def voiceprint(self) -> tuple[float, ...]: ...
+
+    async def judged(self, readings: Sequence[str], *, language: str) -> Sequence[HeardAs]: ...
+
+
+class Listener(Protocol):
+    @property
+    def streaming(self) -> Streaming: ...
+
+    async def who_talks(self, steps: Sequence[DiarizerStep]) -> list[torch.Tensor]: ...
+
+    async def live(self, stretches: Sequence[Stretch]) -> list[HeardLive | None]: ...
+
+    async def settled(self, clearest_first: Sequence[Stretch]) -> Heard | None: ...
+
+
+def as_heard(words: str) -> str:
+    plain = words.lower().replace("\u200b", "").replace("\u2019", "'")
+    kept = (letter if letter == "'" or unicodedata.category(letter)[0] in "LMN" else " " for letter in plain)
+    return " ".join(
+        "".join(letter if may_be_heard(letter, languages=SPEAKABLE) else _unaccented(letter) for letter in kept).split()
+    )
+
+
+def _unaccented(letter: str) -> str:
+    return unicodedata.normalize("NFD", letter)[0]

@@ -15,13 +15,15 @@ from omnivoice import OmniVoice
 
 from voicewell.benchmark import Stopped
 from voicewell.benchmark.rooms.cloner import RATE
-from voicewell.session.hearing.listener import RATE as HEARD_RATE
-from voicewell.session.hearing.listener.voiceprint_model import VoiceprintModel
+from voicewell.session.listener import RATE as HEARD_RATE
+from voicewell.session.listener.voiceprint_model import VoiceprintModel
+from voicewell.shared.languages import LANGUAGES
 
 _MODEL = "k2-fsa/OmniVoice"
 _MODEL_REVISION = "3fc979d1cd72492cd679c5ac2611e0d7ac047ba1"
 _FLEURS = "google/fleurs"
 _SILENCE_AROUND_SECONDS = 0.4
+_TRIES = 8
 _FLEURS_REVISION = "70bb2e84b976b7e960aa89f1c648e09c59f894dd"
 
 
@@ -65,17 +67,20 @@ class OmniVoiceCloner:
         voiceprint: list[float] = self._voiceprint(self._recordings[recording].sound).tolist()
         return voiceprint
 
-    def says(self, text: str, *, like: str) -> npt.NDArray[np.float32]:
+    def says(self, text: str, *, language: str, like: str) -> npt.NDArray[np.float32]:
         person = self._recordings[like]
         seconds_a_letter = len(person.sound) / HEARD_RATE / _letters(person.words)
-        (clip,) = self._model.generate(
-            text=text,
-            language=like.split("_", 1)[0],
-            ref_audio=(person.sound, HEARD_RATE),
-            ref_text=person.words,
-            duration=_SILENCE_AROUND_SECONDS + _letters(text) * seconds_a_letter,
-        )
-        return clip
+        for _ in range(_TRIES):
+            (clip,) = self._model.generate(
+                text=text,
+                language=LANGUAGES[language].device_tag,
+                ref_audio=(person.sound, HEARD_RATE),
+                ref_text=person.words,
+                duration=_SILENCE_AROUND_SECONDS + _letters(text) * seconds_a_letter,
+            )
+            if len(clip):
+                return clip
+        raise Stopped(f"OmniVoice makes no sound of “{text}”. Say it in more words.")
 
 
 def _letters(text: str) -> int:

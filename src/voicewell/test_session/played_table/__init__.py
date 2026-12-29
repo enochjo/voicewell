@@ -2,31 +2,31 @@ import asyncio
 from collections.abc import Collection, Coroutine
 from datetime import UTC, datetime
 
-from starlette.applications import Starlette
-
 from voicewell.gpus import ENDS_ITSELF_AFTER
 from voicewell.session import Outside, Session
-from voicewell.session.captions.writer import Writer
-from voicewell.session.hearing.listener.fake import FakeListener
-from voicewell.session.messages import Arrived
+from voicewell.session.listener.fake import FakeListener
+from voicewell.session.writer import Writer
 from voicewell.shared.clock.fake import SteppedClock
-from voicewell.shared.desk_link import FrontDesk, GuestKey, HostKey, SessionOrder
+from voicewell.shared.desk_link import GuestKey, HostKey, SessionOrder
+from voicewell.shared.desk_link.fake import FakeFrontDesk
 from voicewell.shared.tasks import started
-from voicewell.test_session.played_table.phone import Phone
+from voicewell.test_session.played_table.held_phone import HeldPhone
 
-__all__ = ["Phone", "Table", "an_order"]
+__all__ = ["HeldPhone", "Table", "an_order"]
 
 _FAR_OFF = datetime(2100, 1, 1, tzinfo=UTC)
 
 
 class Table:
-    def __init__(self, listener: FakeListener, writer: Writer, front_desk: FrontDesk, *, clock: SteppedClock) -> None:
+    def __init__(
+        self, listener: FakeListener, writer: Writer, front_desk: FakeFrontDesk, *, clock: SteppedClock
+    ) -> None:
         self.order = an_order(end_by=clock.now() + ENDS_ITSELF_AFTER)
         self._listener = listener
         self._clock = clock
         self._tasks: list[asyncio.Task[None]] = []
-        session = Session(Outside(listener, writer, front_desk, clock), self.order)
-        self._web = Starlette(routes=session.routes)
+        session = Session(Outside(listener, writer, front_desk.reached_by_a_session(), clock), self.order)
+        self._web = session.web
         self._running = self._start(session.run())
 
     @property
@@ -41,10 +41,9 @@ class Table:
     def tasks(self) -> Collection[asyncio.Task[None]]:
         return self._tasks
 
-    async def arrive(self, name: str, *, key: str, clock_offset: float) -> Phone:
-        phone = Phone(self._web, clock=self._clock, clock_offset=clock_offset, start=self._start)
-        await phone.say(Arrived(key))
-        assert not phone.left, f"the session didn't let {name} in"
+    async def arrive(self, name: str, *, key: str, language: str, clock_offset: float) -> HeldPhone:
+        phone = HeldPhone(self._web, clock=self._clock, clock_offset=clock_offset, start=self._start)
+        await phone.arrive(key=key, language=language)
         self._listener.knows(name, audio_key=phone.screen.audio_key)
         return phone
 

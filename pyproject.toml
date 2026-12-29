@@ -78,7 +78,7 @@ environments = [
 ]
 
 [[tool.uv.index]]
-name = "pytorch-cu128"
+name = "pytorch-cuda"
 url = "https://download.pytorch.org/whl/cu128"
 explicit = true
 
@@ -89,11 +89,11 @@ explicit = true
 
 [tool.uv.sources]
 torch = [
-    { index = "pytorch-cu128", marker = "sys_platform == 'linux'", group = "torch-cuda" },
+    { index = "pytorch-cuda", marker = "sys_platform == 'linux'", group = "torch-cuda" },
     { index = "pytorch-cpu", marker = "sys_platform == 'linux'", group = "torch-cpu" },
 ]
 torchaudio = [
-    { index = "pytorch-cu128", marker = "sys_platform == 'linux'", group = "torch-cuda" },
+    { index = "pytorch-cuda", marker = "sys_platform == 'linux'", group = "torch-cuda" },
     { index = "pytorch-cpu", marker = "sys_platform == 'linux'", group = "torch-cpu" },
 ]
 
@@ -110,17 +110,19 @@ addopts = ["--strict-markers", "-p", "no:cacheprovider", "-p", "run_of_tests"]
 interfaces = [
     "voicewell.*",
     "voicewell.test_front_desk.evening",
-    "voicewell.test_session.desk",
     "voicewell.test_session.playing",
     "voicewell.test_session.played_table",
-    "voicewell.front_desk.*",
-    "voicewell.session.*",
+    "voicewell.front_desk.credits",
+    "voicewell.front_desk.faked",
+    "voicewell.front_desk.groups",
+    "voicewell.front_desk.sessions",
+    "voicewell.front_desk.trials",
     "voicewell.shared.*",
     "voicewell.faked_voicewell.*",
     "voicewell.**.command",
+    "voicewell.**.main",
     "voicewell.front_desk.website.asks",
     "voicewell.session.messages",
-    "voicewell.shared.desk_link.*",
     "voicewell.**.adapter",
     "voicewell.**.fake",
 ]

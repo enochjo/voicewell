@@ -1,20 +1,20 @@
-from collections.abc import Iterator, Mapping, Sequence
+import itertools
+from collections.abc import Collection, Iterator, Mapping, Sequence
 from dataclasses import dataclass, replace
 
 import torch
 
-from voicewell.session.hearing.listener import Streaming
+from voicewell.session.listener import Streaming
 
 _TALKING = 0.5
-_SHORTEST_SECONDS = 0.25
-_PAUSE_SECONDS = 0.6
-_LONG_SECONDS = 6.0
-_PAUSE_SECONDS_WHEN_LONG = 0.3
+_WHO_TALKS_ALREADY_GAINS = 1.5
+_SHORTEST_SECONDS = 0.15
+_PAUSE_SECONDS = 0.3
 _LONGEST_SECONDS = 14.0
 _CARRIES_ON_WITHIN_SECONDS = 1.5
 _CARRIES_ON_UNTIL_SECONDS = 9.0
 
-OVER_WITHIN_SECONDS = _LONGEST_SECONDS + max(_PAUSE_SECONDS, _PAUSE_SECONDS_WHEN_LONG)
+OVER_WITHIN_SECONDS = _LONGEST_SECONDS + _PAUSE_SECONDS
 
 
 @dataclass(frozen=True)
@@ -41,7 +41,8 @@ class TurnsInARecording:
 
     def take(self, first_frame: int, chances: torch.Tensor) -> list[Talk]:
         talking = [
-            [first_frame + frame for frame in frames.nonzero()[:, 0].tolist()] for frames in (chances > _TALKING).T
+            [first_frame + frame for frame in frames.nonzero()[:, 0].tolist()]
+            for frames in _talks(chances, already=self._open).T
         ]
         heard_to = first_frame + len(chances)
         self._talked = {
@@ -102,9 +103,7 @@ class TurnsInARecording:
         return before if before is not None and carries_on else Talk(speaker, at, at)
 
     def _paused(self, talk: Talk, *, by: int) -> bool:
-        is_long = self._lasts(talk) >= _LONG_SECONDS
-        pause = _PAUSE_SECONDS_WHEN_LONG if is_long else _PAUSE_SECONDS
-        return self._seconds(talk.last, to=by) >= pause
+        return self._seconds(talk.last, to=by) >= _PAUSE_SECONDS
 
     def _answered(self, talk: Talk, *, by: int) -> bool:
         since = range(talk.last, by)
@@ -125,3 +124,16 @@ class TurnsInARecording:
 
     def _seconds(self, since: int, *, to: int) -> float:
         return self._streaming.seconds(to - since)
+
+
+def _talks(chances: torch.Tensor, *, already: Collection[int]) -> torch.Tensor:
+    talks = chances > _TALKING
+    somebody = (1 - (1 - chances).prod(dim=1)) > _TALKING
+    unsure_who = (somebody & ~talks.any(dim=1)).tolist()
+    for unsure, frames in itertools.groupby(range(len(chances)), key=unsure_who.__getitem__):
+        if unsure:
+            together = list(frames)
+            likely = chances[together].sum(dim=0)
+            likely[[*already, *talks[: together[0]].any(dim=0).nonzero()[:, 0].tolist()]] *= _WHO_TALKS_ALREADY_GAINS
+            talks[together, int(likely.argmax())] = True
+    return talks
