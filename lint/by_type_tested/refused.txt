@@ -1229,6 +1229,26 @@ class Fans:
     def said(self) -> str:
         return "fans"
 
+=== cases: one kind named and the rest taken as one
+from dataclasses import dataclass
+@dataclass(frozen=True)
+class Red: ...
+@dataclass(frozen=True)
+class Blue: ...
+@dataclass(frozen=True)
+class Green: ...
+type Colour = Red | Blue | Green
+def go(one: Colour) -> str:
+    return "red" if isinstance(one, Red) else "cold"
+
+=== cases: one word named and the rest taken as one
+from typing import Literal
+def go(one: Literal["red", "blue", "green"]) -> str:
+    is_red = one == "red"
+    if is_red:
+        return "warm"
+    return "cold"
+
 === beside and machines: a count in the class that keeps states
 from voicewell.shop.lamp_life import LampHappening, LampId, LampNow, after
 class Counted:
@@ -1289,6 +1309,11 @@ class Any:
         self._last: dict[str, object] = {}
     def shows(self, name: str, now: LampNow) -> None:
         self._last[name] = now
+
+=== cases: a yes or no that names one kind
+from voicewell.shop.lamp_life import LampNow, Lit
+def shines(now: LampNow) -> bool:
+    return isinstance(now, Lit)
 
 === beside: a row by the name of what has a state
 from voicewell.shop.database import Database

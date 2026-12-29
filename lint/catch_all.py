@@ -6,14 +6,19 @@ from pathlib import PurePath
 from mypy.types import Instance, LiteralType, TypeType
 
 from lint.breach import Breach
+from lint.origins import given_to
 from lint.rules import stands_in
-from lint.typed import TypedFile, values_in
+from lint.typed import FUNCTIONS, TypedFile, values_in
 from lint.unions import Classes
 
 _REFUSES = frozenset({"assert_never", "typing.assert_never", "sys.exit"})
 _SAYS = (
     "This treats every kind it doesn't name alike, so one added later is taken in without a word. Name each, and end with "
     "assert_never, or raise"
+)
+_TAKES_THE_REST = (
+    "{} may be any of {}, and this names some and takes the rest as one, so one added later is taken in without a word. "
+    "Match on it, naming each"
 )
 _SYNTAX = "ast."
 _FEWEST_TOLD_APART = 2
@@ -75,33 +80,64 @@ def kinds_told_apart_by_ifs(classes: Classes) -> Iterator[Breach]:
         for node in file.nodes:
             if isinstance(node, ast.Match):
                 yield from _named_by_what_all_are(file, node)
-            yield from () if stands_in(file.path) else _looked_up_by_kind(file, node)
+            if not stands_in(file.path):
+                yield from _looked_up_by_kind(file, node)
+                yield from _held_against_a_word(file, node)
+                if isinstance(node, ast.Return) and node.value is not None and not isinstance(node.value, ast.IfExp):
+                    asked = [*_asks_what_it_is(file, node.value)]
+                    yield from _too_few_named(file, node.lineno, asked, classes=classes, fewest=1)
             if isinstance(node, ast.IfExp):
-                yield from _too_few_named(file, node.lineno, [*_asked_in_turn(node)], classes=classes)
+                fewest = _FEWEST_TOLD_APART if stands_in(file.path) else 1
+                yield from _too_few_named(
+                    file, node.lineno, [*_asked_in_turn(file, node)], classes=classes, fewest=fewest
+                )
             for block in (block for _, block in ast.iter_fields(node) if isinstance(block, list)):
                 yield from _told_apart_in(file, block, classes)
 
 
 def _told_apart_in(file: TypedFile, block: Sequence[ast.AST], classes: Classes) -> Iterator[Breach]:
     asked: dict[str, list[ast.expr]] = {}
-    for step in block:
+    for place, step in enumerate(block, 1):
         if not isinstance(step, ast.stmt):
             return
         if not isinstance(step, ast.If):
             changed = {ast.unparse(node) for node in ast.walk(step) if _is_set(node)}
             asked = {name: subjects for name, subjects in asked.items() if name not in changed}
             continue
-        goes_on = False
-        branch: ast.stmt | None = step
-        while isinstance(branch, ast.If):
-            for subject in _asks_what_it_is(branch.test):
+        ways = list(_ways_through(step))
+        for test in (each.test for each in ways):
+            for subject in _asks_what_it_is(file, test):
                 asked.setdefault(ast.unparse(subject), []).append(subject)
-            goes_on = goes_on or not isinstance(branch.body[-1], LEAVES)
-            branch = next((each for each in branch.orelse if isinstance(each, ast.If)), None)
+        goes_on = any(not isinstance(way.body[-1], LEAVES) for way in ways)
+        does_the_rest = bool(ways[-1].orelse) or (not goes_on and place < len(block))
         for subjects in asked.values():
-            yield from _too_few_named(file, step.lineno, subjects, classes=classes)
+            fewest = 1 if does_the_rest and not stands_in(file.path) else _FEWEST_TOLD_APART
+            yield from _too_few_named(file, step.lineno, subjects, classes=classes, fewest=fewest)
         if goes_on:
             asked.clear()
+
+
+def _ways_through(step: ast.If) -> Iterator[ast.If]:
+    yield step
+    for each in step.orelse:
+        if isinstance(each, ast.If):
+            yield from _ways_through(each)
+
+
+def _held_against_a_word(file: TypedFile, node: ast.AST) -> Iterator[Breach]:
+    sides = [node.left, *node.comparators] if isinstance(node, ast.Compare) else []
+    each = [
+        one for side in sides for one in (side.elts if isinstance(side, ast.Tuple | ast.Set | ast.List) else [side])
+    ]
+    if any(isinstance(one, ast.Constant) and isinstance(one.value, str) for one in each):
+        for one in each:
+            held = None if isinstance(one, ast.Constant) else file.type_of(one)
+            words = [] if held is None else [value for value in values_in(held) if isinstance(value, LiteralType)]
+            if len(words) > _FEWEST_TOLD_APART:
+                name = ast.unparse(one)
+                yield Breach(
+                    "cases", file.path, one.lineno, f"{file.module}: {name}", _TAKES_THE_REST.format(name, len(words))
+                )
 
 
 def _is_set(node: ast.AST) -> bool:
@@ -148,38 +184,46 @@ def _is_a_kind(file: TypedFile, key: ast.expr) -> bool:
     return _asks_its_class(key) or len(words) > 1 or is_named or any(isinstance(value, TypeType) for value in values)
 
 
-def _asks_what_it_is(test: ast.expr) -> Iterator[ast.expr]:
+def _asks_what_it_is(file: TypedFile, test: ast.expr) -> Iterator[ast.expr]:
     match test:
         case ast.Compare(left=ast.Call(func=ast.Name(id="type"), args=[subject])):
             yield subject
-        case ast.Call(func=ast.Name(id="isinstance"), args=[subject, _]):
+        case ast.Compare(left=ast.Attribute(value=inner, attr="__name__" | "__qualname__")):
+            yield from _asks_what_it_is(file, inner)
+        case (
+            ast.Call(func=ast.Name(id="isinstance"), args=[subject, _])
+            | ast.Call(func=ast.Name(id="type"), args=[subject])
+        ):
             yield subject
         case ast.BoolOp(values=values):
-            yield from (subject for value in values for subject in _asks_what_it_is(value))
-        case (
-            ast.UnaryOp(operand=inner) | ast.Compare(left=ast.Attribute(value=inner, attr="__name__" | "__qualname__"))
-        ):
-            yield from _asks_what_it_is(inner)
-        case ast.Call(func=ast.Name(id="type"), args=[subject]):
-            yield subject
+            yield from (subject for value in values for subject in _asks_what_it_is(file, value))
+        case ast.UnaryOp(operand=inner):
+            yield from _asks_what_it_is(file, inner)
+        case ast.Name(id=name):
+            within = next((each for each in file.around(test) if isinstance(each, FUNCTIONS)), file.tree)
+            for value in (each for node in ast.walk(within) for each in given_to(name, node)):
+                yield from () if isinstance(value, ast.Name) else _asks_what_it_is(file, value)
         case _:
             pass
 
 
-def _asked_in_turn(choice: ast.expr) -> Iterator[ast.expr]:
+def _asked_in_turn(file: TypedFile, choice: ast.expr) -> Iterator[ast.expr]:
     while isinstance(choice, ast.IfExp):
-        yield from _asks_what_it_is(choice.test)
+        yield from _asks_what_it_is(file, choice.test)
         choice = choice.orelse
 
 
-def _too_few_named(file: TypedFile, line: int, subjects: Sequence[ast.expr], *, classes: Classes) -> Iterator[Breach]:
-    name = ast.unparse(subjects[0]) if subjects else ""
+def _too_few_named(
+    file: TypedFile, line: int, subjects: Sequence[ast.expr], *, classes: Classes, fewest: int
+) -> Iterator[Breach]:
     held = file.type_of(subjects[0]) if subjects else None
-    kinds = frozenset[str]() if held is None else classes.one_of(held)
+    if held is None:
+        return
+    name = ast.unparse(subjects[0])
+    kinds = len(classes.one_of(held))
     asked = [subject for subject in subjects if ast.unparse(subject) == name]
-    if len(asked) >= _FEWEST_TOLD_APART and len(kinds) > _FEWEST_TOLD_APART:
-        says = f"These ifs tell apart some kinds of {name}, and one added later falls through. Match on it, naming each"
-        yield Breach("cases", file.path, line, f"{file.module}: {name}", says)
+    if len(asked) >= fewest and kinds > _FEWEST_TOLD_APART:
+        yield Breach("cases", file.path, line, f"{file.module}: {name}", _TAKES_THE_REST.format(name, kinds))
 
 
 def _named_by_what_all_are(file: TypedFile, match: ast.Match) -> Iterator[Breach]:
