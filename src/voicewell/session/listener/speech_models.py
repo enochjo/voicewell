@@ -77,8 +77,6 @@ class _WordsProcessor(Protocol):
         self, sounds: Sequence[npt.NDArray[np.float32]], *, language: Sequence[str]
     ) -> BatchFeature: ...
 
-    def decode(self, tokens: torch.Tensor, **_options: bool) -> list[str]: ...
-
 
 class _Ctc:
     def __init__(self, device: torch.device) -> None:

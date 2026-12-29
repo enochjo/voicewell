@@ -2,7 +2,7 @@ from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
 from typing import Literal
 
-from voicewell.front_desk.credits.tabs import SessionCost
+from voicewell.front_desk.credits import SessionCost
 from voicewell.gpus import LEFT_OUT_FOR, GpuState, RentedGpu
 from voicewell.shared.desk_link import Orders, SessionNow
 

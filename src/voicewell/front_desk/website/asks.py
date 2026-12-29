@@ -5,8 +5,7 @@ from typing import ClassVar, Protocol
 
 from typing_extensions import TypeForm
 
-from voicewell.front_desk.credits import BuyOffer
-from voicewell.front_desk.credits.tabs import Receipt
+from voicewell.front_desk.credits import BuyOffer, Receipt
 from voicewell.front_desk.database import AccountId
 from voicewell.front_desk.groups import Group, GroupId, VoiceInGroup
 from voicewell.front_desk.sessions import AllRoomsBusy, OnItsWay, Ready, SessionOver, StartFailed, YourSession

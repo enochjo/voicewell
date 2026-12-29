@@ -5,8 +5,7 @@ from starlette.responses import Response
 from starlette.routing import Route
 
 from voicewell.front_desk.accounts import Account, Accounts
-from voicewell.front_desk.credits import Credits, Statement
-from voicewell.front_desk.credits.tabs import Receipt
+from voicewell.front_desk.credits import Credits, Receipt, Statement
 from voicewell.front_desk.database import Database
 from voicewell.front_desk.groups import Groups
 from voicewell.front_desk.sessions import (
@@ -102,15 +101,21 @@ class Website:
         self, ask: Ask[Asked, Answer | SignedOut], job: Callable[[Asked, Account], Awaitable[Answer | SignedOut | None]]
     ) -> Route:
         async def by_account(asked: Asked) -> Answer | SignedOut | None:
-            account = self._accounts.signed_in(asked.sign_in)
-            return self._signed_out() if account is None else await job(asked, account)
+            answer = self._by_account(asked.sign_in, lambda account: job(asked, account))
+            return answer if isinstance(answer, SignedOut) else await answer
 
         return _answered(ask, by_account)
 
+    def _by_account[Answer](self, sign_in: str, job: Callable[[Account], Answer]) -> Answer | SignedOut:
+        account = self._accounts.signed_in(sign_in)
+        return self._signed_out() if account is None else job(account)
+
     async def _see_account(self, asked: SeeAccount) -> AccountShown | SignedOut:
-        if asked.sign_in is None or (account := self._accounts.signed_in(asked.sign_in)) is None:
+        sign_in = asked.sign_in
+        if sign_in is None:
             return self._signed_out()
-        return self._shown(asked.sign_in, account)
+
+        return self._by_account(sign_in, lambda account: self._shown(sign_in, account))
 
     async def _sign_in(self, asked: SignIn) -> AccountShown | SignedOut:
         return await self._see_account(SeeAccount(await self._accounts.sign_in(asked.google_id_token)))

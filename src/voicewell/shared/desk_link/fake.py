@@ -6,6 +6,7 @@ import httpx2
 from starlette.applications import Starlette
 
 from voicewell.shared.desk_link import (
+    DeskEnd,
     EnrolledVoice,
     FrontDesk,
     GuestKey,
@@ -20,7 +21,6 @@ from voicewell.shared.desk_link import (
     what_stands,
 )
 from voicewell.shared.desk_link.adapter import FrontDeskOverTheWeb
-from voicewell.shared.desk_link.desk_end import DeskEnd
 
 _ANY_ORDER = SessionOrder(
     "", "https://front-desk.played", HostKey(""), GuestKey(""), datetime.max.replace(tzinfo=UTC), ""

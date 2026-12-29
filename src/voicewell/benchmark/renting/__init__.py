@@ -6,7 +6,7 @@ from datetime import datetime, timedelta
 from pathlib import Path, PurePath
 
 from voicewell.benchmark import ROOMS, HaikuSettings, Stopped, StoredRoom
-from voicewell.benchmark.rooms.script import Script
+from voicewell.benchmark.rooms import Script
 from voicewell.gpus import (
     ENDS_ITSELF_AFTER,
     Card,
@@ -58,8 +58,8 @@ async def run_on_a_gpu(renting: Renting, folder: Path, *, makes: Sequence[Script
     errand = _errand(folder, makes=makes, plays=plays)
     name = f"{renting.clock.now():%Y-%m-%d-%H%M%S}"
     try:
-        rented = await renting.gpus.rented()
-        if already := [gpu for gpu in rented if gpu.name.startswith(_OURS) and gpu.state is not GpuState.STOPPED]:
+        rented = await renting.gpus.rented(_OURS)
+        if already := [gpu for gpu in rented if gpu.state is not GpuState.STOPPED]:
             raise Stopped(
                 f"{already[0].name} is still at work, and the Benchmark rents one GPU at a time. Wait for it, or end "
                 f"it with scripts/gpus end {already[0].name}."

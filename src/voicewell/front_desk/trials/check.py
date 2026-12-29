@@ -3,13 +3,14 @@ from collections.abc import Sequence
 from datetime import datetime, timedelta
 from decimal import ROUND_HALF_UP, Decimal
 
-from voicewell.front_desk.credits.tabs import Receipt
+from voicewell.front_desk.credits import Receipt
 from voicewell.front_desk.sessions import SessionOver, StartFailed
 from voicewell.front_desk.trials.asking import Asking, Host, cents_in
 from voicewell.front_desk.trials.on_a_gpu import MadeUpSession, MadeUpSessions
 from voicewell.front_desk.website import asks
 from voicewell.gpus.runpod.fake import FakeGpu
-from voicewell.shared.desk_link import HostKey
+from voicewell.shared.desk_link import HostKey, SessionOrder
+from voicewell.shared.settings import read_settings
 
 _MINUTE = timedelta(minutes=1)
 _GONE_WITHIN = timedelta(minutes=5)
@@ -31,7 +32,9 @@ class Check:
             receipt = await self._receipt_once_over(key, session)
             if receipt is not None:
                 paid[session.host.sign_in] += cents_in(receipt.total)
-            gpus = [gpu for gpu in self._voicewell.runpod.gpus if gpu.settings["HOST_KEY"] == key]
+            gpus = [
+                gpu for gpu in self._voicewell.runpod.gpus if read_settings(gpu.settings, SessionOrder).host_key == key
+            ]
             if len(gpus) > 1:
                 self._story.fault(f"a session of {session.group} has {len(gpus)} GPUs")
             elif gpus:

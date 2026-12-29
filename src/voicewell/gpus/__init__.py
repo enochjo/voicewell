@@ -1,5 +1,5 @@
 import logging
-from collections.abc import Callable, Mapping
+from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from decimal import Decimal
@@ -16,12 +16,14 @@ from voicewell.gpus.runpod import (
     RunPodFailed,
 )
 from voicewell.shared.clock import Clock
+from voicewell.shared.settings import as_environment
 
 __all__ = [
     "ENDS_ITSELF_AFTER",
     "LEFT_OUT_FOR",
     "SESSIONS",
     "Card",
+    "CodeSettings",
     "GpuJob",
     "GpuState",
     "Gpus",
@@ -58,8 +60,19 @@ class GpuJob:
 
 
 @dataclass(frozen=True)
+class CodeSettings:
+    code_address: str
+    code_headers: str
+
+
+@dataclass(frozen=True)
 class NoGpu:
     why: str | None
+
+
+@dataclass(frozen=True)
+class _Unanswered:
+    refused: bool
 
 
 class Gpus:
@@ -68,10 +81,11 @@ class Gpus:
         self._clock = clock
 
     async def rent(self, job: GpuJob, why_not: Callable[[Card], str | None]) -> RentedGpu | NoGpu:
-        try:
-            cards = await self._runpod.cards()
-        except RunPodFailed:
-            log.exception("RunPod didn't say which Cards it offers, so no GPU was rented for %s", job.name)
+        cards = await _answered(
+            self._runpod.cards(),
+            if_not=f"RunPod didn't say which Cards it offers, so no GPU was rented for {job.name}",
+        )
+        if isinstance(cards, _Unanswered):
             return NoGpu("No GPU could be rented right now.")
         allowed = [
             card
@@ -90,37 +104,35 @@ class Gpus:
 
     async def _rental_on(self, card: Card, job: GpuJob) -> RentedGpu | NoGpu | None:
         now = self._clock.now()
-        try:
-            gpu = await self._runpod.rent(
-                job.name,
-                card,
-                start_script=_START_SCRIPT + job.start_script,
-                settings={
-                    **job.settings,
-                    "CODE_ADDRESS": job.code_address,
-                    "CODE_HEADERS": "\n".join(f"{name}: {value}" for name, value in job.code_headers.items()),
-                    "HF_TOKEN": HeldByRunPod.HUGGING_FACE_KEY,
-                },
-                stop_at=now + _LONGEST_RUN,
-            )
-        except Refused:
-            log.exception("RunPod refused to rent a GPU for %s", job.name)
-            return NoGpu("No GPU could be rented right now.")
-        except RunPodFailed:
-            log.exception("RunPod didn't say whether it rented a GPU for %s", job.name)
-            return await self.found(job.name)
-        return (
-            None if gpu is None else RentedGpu(gpu, job.name, GpuState.WAITING, card.name, card.dollars_per_hour, now)
+        settings = CodeSettings(
+            job.code_address,
+            "\n".join(f"{name}: {value}" for name, value in job.code_headers.items()),
         )
+        asked = self._runpod.rent(
+            job.name,
+            card,
+            start_script=_START_SCRIPT + job.start_script,
+            settings={**job.settings, **as_environment(settings), "HF_TOKEN": HeldByRunPod.HUGGING_FACE_KEY},
+            stop_at=now + _LONGEST_RUN,
+        )
+        match await _answered(asked, if_not=f"RunPod didn't say that it rented a GPU for {job.name}"):
+            case None:
+                return None
+            case _Unanswered(refused=True):
+                return NoGpu("No GPU could be rented right now.")
+            case _Unanswered():
+                return await self.found(job.name)
+            case gpu:
+                return RentedGpu(gpu, job.name, GpuState.WAITING, card.name, card.dollars_per_hour, now)
 
     async def found(self, name: str) -> RentedGpu | NoGpu:
         until = self._clock.now() + LEFT_OUT_FOR
         while True:
-            try:
-                if (gpu := await self.named(name)) is not None:
-                    return gpu
-            except RunPodFailed:
-                log.exception("RunPod didn't say whether %s is rented; it is asked again", name)
+            gpu = await _answered(
+                self.named(name), if_not=f"RunPod didn't say whether {name} is rented; it is asked again"
+            )
+            if isinstance(gpu, RentedGpu):
+                return gpu
             if self._clock.now() >= until:
                 return NoGpu(None)
             await self._clock.sleep(_LOOKED_FOR_EVERY.total_seconds())
@@ -128,29 +140,38 @@ class Gpus:
     async def named(self, name: str) -> RentedGpu | None:
         return next((gpu for gpu in await self._runpod.rented() if gpu.name == name), None)
 
-    async def rented(self) -> list[RentedGpu]:
-        return await self._runpod.rented()
+    async def rented(self, named_from: str) -> list[RentedGpu]:
+        return [gpu for gpu in await self._runpod.rented() if gpu.name.startswith(named_from)]
 
     async def log(self, name: str) -> str | None:
-        try:
-            gpu = await self.named(name)
-            return None if gpu is None else await self._runpod.log(gpu.gpu)
-        except RunPodFailed:
-            log.exception("RunPod didn't give the log of %s", name)
-            return None
+        logged = await _answered(self._log_of(name), if_not=f"RunPod didn't give the log of {name}")
+        return None if isinstance(logged, _Unanswered) else logged
+
+    async def _log_of(self, name: str) -> str | None:
+        gpu = await self.named(name)
+        return None if gpu is None else await self._runpod.log(gpu.gpu)
 
     async def end(self, name: str) -> None:
         missing_since: datetime | None = None
         while True:
-            try:
-                if found := [gpu for gpu in await self._runpod.rented() if gpu.name == name]:
-                    for gpu in found:
-                        await self._runpod.end(gpu.gpu)
-                    return
+            ended = await _answered(self._end_every(name), if_not=f"RunPod didn't end {name}; it is asked again")
+            if not isinstance(ended, _Unanswered):
                 now = self._clock.now()
                 missing_since = missing_since or now
-                if now - missing_since >= LEFT_OUT_FOR:
+                if ended or now - missing_since >= LEFT_OUT_FOR:
                     return
-            except RunPodFailed:
-                log.exception("RunPod didn't end %s; it is asked again", name)
             await self._clock.sleep(_ASKED_AGAIN_AFTER.total_seconds())
+
+    async def _end_every(self, name: str) -> int:
+        found = [gpu for gpu in await self._runpod.rented() if gpu.name == name]
+        for gpu in found:
+            await self._runpod.end(gpu.gpu)
+        return len(found)
+
+
+async def _answered[T](ask: Awaitable[T], *, if_not: str) -> T | _Unanswered:
+    try:
+        return await ask
+    except RunPodFailed as failed:
+        log.exception("%s", if_not)
+        return _Unanswered(refused=isinstance(failed, Refused))

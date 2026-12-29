@@ -11,7 +11,7 @@ import torch
 from voicewell.session.listener import DiarizerStep, HeardAs, HeardLive, Streaming, Stretch
 from voicewell.session.listener.diarizer import Diarizer
 from voicewell.session.listener.speech_models import SpeechModels, WordsHeard
-from voicewell.session.listener.voiceprint_model import VoiceprintModel
+from voicewell.shared.voiceprints import VoiceprintModel
 
 _LOUDEST = 0.5
 _CGROUPS = Path("/sys/fs/cgroup")

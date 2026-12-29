@@ -39,6 +39,10 @@ _PLANTED: Mapping[str, tuple[str, str]] = {
         'import type { Place } from "../core/place";\n\nexport const planted = ({ a, b }: { a: Place; b: Place }) => a && b;\n',
         ": views: ",
     ),
+    "scripts/checks/planted_door.py": (
+        "from voicewell.front_desk.sessions.life import Live\n\n_PLANTED = Live\n",
+        "reaches past voicewell.front_desk.sessions",
+    ),
     "scripts/planted.sh": ("#!/usr/bin/env bash\necho $1\n", "SC2086"),
     "src/voicewell/session/planted_url.py": ("import urllib.request\n", "banned-api"),
     "src/voicewell/session/planted_any.py": ("from typing import Any\n\n_PLANTED: Any = 1\n", "explicit-any"),
@@ -56,6 +60,16 @@ _PLANTED: Mapping[str, tuple[str, str]] = {
     "src/voicewell/session/planted_format.py": ("_PLANTED  =  1\n", "unformatted"),
     "src/voicewell/session/planted_dead.py": ("def _planted() -> None: ...\n", "unused function"),
     "src/voicewell/shared/planted_alone.py": ("_PLANTED = 1\n", ": folders: "),
+    "src/voicewell/front_desk/website/planted_door.py": (
+        "import voicewell.front_desk.sessions.life\n",
+        "reaches past voicewell.front_desk.sessions",
+    ),
+    "src/voicewell/session/planted_shown.py": ("class PlantedShown:\n    planted_field: int\n", ": unread: "),
+    "src/voicewell/session/planted_said.py": ("def _planted(text: str) -> str:\n    return text[::-1]\n", "unused"),
+    "src/voicewell/session/planted_same.py": (
+        'def _planted_too(text: str) -> str:\n    return "".join(reversed(text))\n',
+        ": answers: ",
+    ),
     "src/voicewell/test_planted.py": ("import voicewell.session.hearing\n", ": seams: "),
     "src/voicewell/test_front_desk/test_planted.py": (
         "import voicewell.test_front_desk.test_accounts\n",

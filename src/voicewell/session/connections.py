@@ -2,7 +2,8 @@ import asyncio
 import logging
 import secrets
 from array import array
-from collections.abc import AsyncIterator, Awaitable, Callable
+from collections.abc import AsyncIterator, Awaitable, Callable, Generator
+from contextlib import contextmanager
 
 from starlette.routing import BaseRoute, WebSocketRoute
 from starlette.websockets import WebSocket, WebSocketDisconnect, WebSocketDisconnected
@@ -61,12 +62,11 @@ class _TextConnection:
 
     async def send_told(self) -> None:
         try:
-            while True:
-                message = await self._told.get()
-                await self._websocket.send_text(written(message))
-                self._told.task_done()
-        except (WebSocketDisconnect, WebSocketDisconnected):
-            return
+            with _until_it_closes():
+                while True:
+                    message = await self._told.get()
+                    await self._websocket.send_text(written(message))
+                    self._told.task_done()
         finally:
             self._gone.set()
 
@@ -78,15 +78,16 @@ class _Doors:
         self._last_recordings: dict[str, ArrivingRecording | None] = {}
 
     async def talk(self, websocket: WebSocket) -> None:
-        await websocket.accept()
-        phone = _TextConnection(websocket)
-        try:
+        with _until_it_closes():
+            await websocket.accept()
+            phone = _TextConnection(websocket)
             arrived = read_arrival(await websocket.receive_text())
             if arrived is None or not await self._phones.let_in(arrived.key, phone):
                 await websocket.close()
                 return
-        except WebSocketDisconnect:
-            return
+            await self._talk(phone, websocket)
+
+    async def _talk(self, phone: _TextConnection, websocket: WebSocket) -> None:
         self._last_recordings[phone.audio_key] = None
         try:
             async with asyncio.TaskGroup() as talking:
@@ -100,23 +101,29 @@ class _Doors:
             self._phones.left(phone)
 
     async def hear(self, websocket: WebSocket) -> None:
-        await websocket.accept()
-        try:
+        with _until_it_closes():
+            await websocket.accept()
             tapped = read_tap(await websocket.receive_text())
             if tapped is None or tapped.audio_key not in self._last_recordings:
                 log.warning("A Recording is refused, as its first message doesn't let it in")
                 await websocket.close()
                 return
-        except WebSocketDisconnect:
-            return
-        last = self._last_recordings[tapped.audio_key]
-        if last is not None:
-            last.followed_by(tapped)
-        recording_id = RecordingId(tapped.audio_key, 1 if last is None else last.id.number + 1)
-        recording = self._last_recordings[tapped.audio_key] = ArrivingRecording(recording_id, tapped, websocket)
-        await self._record(recording)
+            last = self._last_recordings[tapped.audio_key]
+            if last is not None:
+                last.followed_by(tapped)
+            recording_id = RecordingId(tapped.audio_key, 1 if last is None else last.id.number + 1)
+            recording = self._last_recordings[tapped.audio_key] = ArrivingRecording(recording_id, tapped, websocket)
+            await self._record(recording)
 
 
 def phone_connections(phones: Phones, record: Callable[[ArrivingRecording], Awaitable[None]]) -> list[BaseRoute]:
     doors = _Doors(phones, record)
     return [WebSocketRoute(TEXT_PATH, doors.talk), WebSocketRoute(AUDIO_PATH, doors.hear)]
+
+
+@contextmanager
+def _until_it_closes() -> Generator[None, None, None]:
+    try:
+        yield
+    except (WebSocketDisconnect, WebSocketDisconnected):
+        return

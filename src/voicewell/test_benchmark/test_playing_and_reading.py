@@ -10,7 +10,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from voicewell.benchmark import Caption, MicOff, Played, Room, RoomPhone, ShownIn, Spoken, Stopped, StoredRoom
+from voicewell.benchmark import RATE, Caption, MicOff, Played, Room, RoomPhone, ShownIn, Spoken, Stopped, StoredRoom
 from voicewell.benchmark.command import Outside, bench_command
 from voicewell.session.listener.fake import FakeListener, Said, sound_at
 from voicewell.session.writer.fake import FakeWriter
@@ -18,7 +18,6 @@ from voicewell.shared.anthropic.fake import FakeAnthropic
 from voicewell.shared.clock.adapter import SystemClock
 from voicewell.test_benchmark import never_asked
 
-RECORDED_AT = 16_000
 SOON_SECONDS = 3.0
 JOINED_WITHIN_SECONDS = 0.3
 
@@ -280,11 +279,11 @@ def runs_bench(arguments: Sequence[str], listener: FakeListener, haiku: FakeAnth
 
 def recorded(folder: Path, script: Sequence[Said], phones: Sequence[RoomPhone]) -> Path:
     room = folder / "greetings"
-    moments = np.arange(round(script[-1].end * RECORDED_AT)) / RECORDED_AT
+    moments = np.arange(round(script[-1].end * RATE)) / RATE
     sound = np.stack([sound_at(script, f"phone {number}")(moments) for number in range(len(phones))], axis=1)
     languages = {"Ann": ENGLISH, "Bob": KOREAN}
     spoken = tuple(Spoken(said.speaker, languages[said.speaker], said.words, said.at, said.end) for said in script)
-    StoredRoom(room).keep(Room(tuple(phones), spoken), sound / 32768, RECORDED_AT)
+    StoredRoom(room).keep(Room(tuple(phones), spoken), sound / 32768)
     return room
 
 

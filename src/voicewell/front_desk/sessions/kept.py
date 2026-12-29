@@ -5,7 +5,7 @@ from dataclasses import dataclass, replace
 from datetime import datetime
 from typing import Literal
 
-from voicewell.front_desk.credits.tabs import Tabs
+from voicewell.front_desk.credits import Tabs
 from voicewell.front_desk.database import AccountId, Database, SessionNumber
 from voicewell.front_desk.groups import Group, GroupId
 from voicewell.front_desk.sessions.life import Live, Over, Renting, SettingUp, Stage, charged

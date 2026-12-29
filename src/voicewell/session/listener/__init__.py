@@ -6,6 +6,7 @@ from typing import Protocol, Self
 import torch
 
 from voicewell.shared.languages import SPEAKABLE, may_be_heard
+from voicewell.shared.voiceprints import RATE
 
 __all__ = [
     "RATE",
@@ -21,7 +22,6 @@ __all__ = [
     "as_heard",
 ]
 
-RATE = 16_000
 _TELLS_A_VOICE_SECONDS = 0.4
 
 

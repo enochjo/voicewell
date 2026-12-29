@@ -1,11 +1,16 @@
+from collections.abc import Sequence
 from typing import override
 
+import numpy as np
+import numpy.typing as npt
 import torch
 import torchaudio.compliance.kaldi
 from huggingface_hub import hf_hub_download
 
-from voicewell.session.listener import RATE
+__all__ = ["ONE_PERSON", "RATE", "VoiceprintModel", "direction", "likeness"]
 
+RATE = 16_000
+ONE_PERSON = 0.5
 _MODEL = "Wespeaker/wespeaker-voxceleb-resnet34-LM"
 _MODEL_REVISION = "f0c48c298fd835726c27956a5d617bad7115627e"
 _BANDS = 80
@@ -14,6 +19,18 @@ _SHIFT_MS = 10
 _WINDOW = "hamming"
 _SCALE = 32768
 _SPREAD_GUARD = 1e-7
+_NO_LENGTH = 1e-9
+
+type _Vector = npt.NDArray[np.float64]
+
+
+def likeness(one: Sequence[float] | _Vector, other: Sequence[float] | _Vector) -> float:
+    return float(direction(np.asarray(one)) @ direction(np.asarray(other)))
+
+
+def direction(vector: _Vector) -> _Vector:
+    towards: _Vector = vector / max(float(np.linalg.norm(vector)), _NO_LENGTH)
+    return towards
 
 
 class VoiceprintModel:

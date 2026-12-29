@@ -4,7 +4,7 @@ from collections.abc import Mapping, Sequence
 import numpy as np
 import numpy.typing as npt
 
-from voicewell.benchmark.rooms.cloner import RATE
+from voicewell.benchmark import RATE
 
 _EACH_WORD_SECONDS = 0.5
 _BREATH_SECONDS = 0.4

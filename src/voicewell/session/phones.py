@@ -1,5 +1,5 @@
 import asyncio
-from collections.abc import Callable, Iterator, Mapping
+from collections.abc import Iterator, Mapping
 from collections.abc import Set as AbstractSet
 from datetime import timedelta
 from typing import Protocol
@@ -40,6 +40,13 @@ class Phone(Protocol):
     async def told_all(self) -> None: ...
 
 
+class ItsSession(Protocol):
+    @property
+    def is_over(self) -> bool: ...
+
+    def end(self) -> None: ...
+
+
 class Phones:
     def __init__(
         self,
@@ -48,19 +55,18 @@ class Phones:
         voices: Voices,
         *,
         clock: Clock,
-        end: Callable[[], None],
+        session: ItsSession,
     ) -> None:
         self._order = order
         self._captions = captions
         self._voices = voices
         self._clock = clock
-        self._end = end
+        self._session = session
         self._here: dict[Phone, bool] = {}
         self._emptied_at = clock.now()
         self._voices_read: asyncio.Future[bool] = asyncio.get_running_loop().create_future()
         self._told = WhoIsWho({}, {}, {})
         self._credits_low = False
-        self._ended = False
 
     def open(self, *, voices_read: bool) -> None:
         self._voices_read.set_result(voices_read)
@@ -81,7 +87,7 @@ class Phones:
             phone.tell(said_by)
         self._here[phone] = hosts
         self._tell_everyone(PeopleHere(len(self._here)))
-        if self._ended:
+        if self._session.is_over:
             phone.tell(SessionEnded())
         return True
 
@@ -93,7 +99,7 @@ class Phones:
                 self._voices.name(bubble, name, remember=remember)
             case EndSession():
                 if self._here[phone]:
-                    self._end()
+                    self._session.end()
 
     def left(self, phone: Phone) -> None:
         before, language = self._read_here(), self._captions.language_of(phone)
@@ -128,7 +134,6 @@ class Phones:
                     phone.tell(HostsCredits(low))
 
     def say_ended(self) -> None:
-        self._ended = True
         self._tell_everyone(SessionEnded())
 
     async def told_all(self) -> None:

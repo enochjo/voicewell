@@ -4,9 +4,7 @@ from typing import Protocol
 import numpy as np
 import numpy.typing as npt
 
-__all__ = ["RATE", "Cloner"]
-
-RATE = 24_000
+__all__ = ["Cloner"]
 
 
 class Cloner(Protocol):

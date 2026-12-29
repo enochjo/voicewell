@@ -9,6 +9,7 @@ import soundfile
 from voicewell.shared.wire import read_any_version, written
 
 __all__ = [
+    "RATE",
     "ROOMS",
     "Caption",
     "Grade",
@@ -27,6 +28,7 @@ __all__ = [
 ]
 
 ROOMS = Path("benchmark-data/rooms")
+RATE = 24_000
 
 
 class Stopped(Exception):
@@ -122,7 +124,6 @@ class Read:
 class Recorded:
     room: Room
     sound: npt.NDArray[np.int16]
-    rate: int
 
 
 class StoredRoom:
@@ -132,16 +133,17 @@ class StoredRoom:
         self.played_file = path.with_suffix(".played")
         self._read_file = path.with_suffix(".read")
 
-    def keep(self, room: Room, sound: npt.NDArray[np.float64], rate: int) -> None:
+    def keep(self, room: Room, sound: npt.NDArray[np.float64]) -> None:
         sound_file, room_file = self.recording
         sound_file.parent.mkdir(parents=True, exist_ok=True)
-        soundfile.write(sound_file, sound, rate, subtype="PCM_16")
+        soundfile.write(sound_file, sound, RATE, subtype="PCM_16")
         room_file.write_text(written(room))
 
     def recorded(self) -> Recorded:
         sound_file, room_file = self.recording
         sound, rate = soundfile.read(sound_file, dtype="int16", always_2d=True)
-        return Recorded(read_any_version(room_file.read_text(), Room), sound, rate)
+        assert rate == RATE, f"{sound_file} was recorded at another rate"
+        return Recorded(read_any_version(room_file.read_text(), Room), sound)
 
     def keep_played(self, played: Played) -> None:
         self.played_file.write_text(written(played))

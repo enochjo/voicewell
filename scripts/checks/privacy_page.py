@@ -3,12 +3,13 @@ import re
 import sys
 from collections.abc import Iterator
 
+import grimp
 from checkout import ROOT
 
-from voicewell.session.turns import TURNS_BEFORE
+from voicewell.session import TURNS_BEFORE
 
 _PAGE = ROOT / "phone_page/page/about/index.html"
-_SESSION = ROOT / "src/voicewell/session"
+_SESSION = "voicewell.session.main"
 _CREDITED = re.compile(r'href="https://huggingface\.co/([^"]+)"')
 _SENT_WITH_SPEECH = re.compile(r"what was said in the ([0-9]+) turns before")
 
@@ -25,12 +26,19 @@ def _missaid(page: str) -> Iterator[str]:
 
 
 def _miscredited(page: str) -> list[str]:
-    loaded = {model for path in _SESSION.rglob("*.py") for model in _pinned_in(ast.parse(path.read_text()))}
+    modules = grimp.build_graph("voicewell", cache_dir=None).find_upstream_modules(_SESSION)
+    loaded = {model for module in modules for model in _pinned_in(ast.parse(_source_of(module)))}
     credited = set(_CREDITED.findall(page))
     return [
         *(f"a session loads {model}, which the page doesn't credit" for model in sorted(loaded - credited)),
         *(f"the page credits {model}, which no session loads" for model in sorted(credited - loaded)),
     ]
+
+
+def _source_of(module: str) -> str:
+    path = ROOT / "src" / module.replace(".", "/")
+    door = path / "__init__.py"
+    return (door if door.is_file() else path.with_suffix(".py")).read_text()
 
 
 def _pinned_in(module: ast.Module) -> Iterator[str]:

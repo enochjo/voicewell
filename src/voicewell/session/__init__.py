@@ -6,19 +6,19 @@ from datetime import datetime, timedelta
 from starlette.applications import Starlette
 
 from voicewell.session.captions import Captions
+from voicewell.session.connections import phone_connections
 from voicewell.session.group_voices import GroupVoices
 from voicewell.session.hearing import Hearing
 from voicewell.session.listener import Listener
 from voicewell.session.phones import Phones
-from voicewell.session.phones.connections import phone_connections
-from voicewell.session.turns import Settled, Turns
+from voicewell.session.turns import TURNS_BEFORE, Settled, Turns
 from voicewell.session.voices import Voices, WhoIsWho
 from voicewell.session.writer import Writer
 from voicewell.shared.clock import Clock
 from voicewell.shared.desk_link import FrontDesk, Orders, SessionOrder, keep_calling_in
 from voicewell.shared.tasks import Work, first_done, started
 
-__all__ = ["Outside", "Session"]
+__all__ = ["TURNS_BEFORE", "Outside", "Session"]
 
 log = logging.getLogger(__name__)
 
@@ -44,7 +44,7 @@ class Session:
         self._turns = Turns(outside.writer, self._voices, self._work, tell=self._turn_changed)
         self._captions = Captions(outside.writer, outside.clock, turns=self._turns, work=self._work)
         self._hearing = Hearing(outside.listener, outside.clock, take=self._turns.heard)
-        self._phones = Phones(order, self._captions, self._voices, clock=outside.clock, end=self._end)
+        self._phones = Phones(order, self._captions, self._voices, clock=outside.clock, session=self)
         self.web = Starlette(routes=phone_connections(self._phones, self._hearing.record))
 
     async def run(self) -> None:
@@ -63,10 +63,14 @@ class Session:
                 self._phones.left_empty(),
                 self._hearing.over(),
             )
-            self._end()
+            self.end()
             await self._leave(calling_in)
         finally:
             calling_in.cancel()
+
+    @property
+    def is_over(self) -> bool:
+        return self._ended.done()
 
     async def caught_up(self) -> bool:
         heard = await self._hearing.heard_everything()
@@ -89,10 +93,10 @@ class Session:
     def _ordered(self, orders: Orders) -> None:
         self._phones.credits_are(low=orders.credits_low)
         if orders.end:
-            self._end()
+            self.end()
 
-    def _end(self) -> None:
-        if not self._ended.done():
+    def end(self) -> None:
+        if not self.is_over:
             self._ended.set_result(self._outside.clock.now())
             self._hearing.stop()
             self._work.stop()

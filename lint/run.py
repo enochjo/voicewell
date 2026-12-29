@@ -95,6 +95,8 @@ def _commands(paths: Sequence[PurePath]) -> list[list[str]]:
     knip = [f"{node}knip", "--config=lint/knip.json", "--production", "--include=files,exports,types,enumMembers"]
     return [
         [sys.executable, "-m", "lint.ours"],
+        [sys.executable, "-m", "lint.same_answers"],
+        [sys.executable, "-m", "lint.shallow"],
         ["ruff", "check", "--config=lint/ruff.toml", "--output-format=concise", "."],
         ["ruff", "format", "--config=lint/ruff.toml", "--check", "--output-format=concise", "."],
         ["mypy", "--config-file=lint/mypy.ini", *python],

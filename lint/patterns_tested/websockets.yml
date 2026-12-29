@@ -1,13 +1,12 @@
 id: websockets.gone
 valid:
-  - "async def tell():\n    try:\n        await phone.send_text(said)\n    except WebSocketDisconnect:\n        return"
-  - "async def tell():\n    try:\n        while True:\n            await phone.send_json(said)\n    except (WebSocketDisconnect, ValueError) as gone:\n        tell(gone)"
+  - "async def tell():\n    with _until_it_closes():\n        await phone.send_text(said)"
+  - "async def tell():\n    with until_it_closes():\n        while True:\n            await phone.send_json(said)"
   - "async def tell():\n    await phone.send(said)"
   - "async def leave():\n    await database.close()"
 invalid:
   - "async def refuse():\n    await self._websocket.close(4003)"
   - "async def hear():\n    return await phone.receive_text()"
-  - "async def tell():\n    await phone.send_text(said)"
-  - "async def tell():\n    try:\n        await phone.send_bytes(sound)\n    except ValueError:\n        return"
-  - "async def tell():\n    try:\n        run()\n    except WebSocketDisconnect:\n        await phone.send_text(said)"
-  - "try:\n    async def tell():\n        await phone.send_text(said)\nexcept WebSocketDisconnect:\n    leave()"
+  - "async def tell():\n    try:\n        await phone.send_text(said)\n    except WebSocketDisconnect:\n        return"
+  - "async def tell():\n    with open(file):\n        await phone.send_bytes(sound)"
+  - "with _until_it_closes():\n    async def tell():\n        await phone.send_text(said)"

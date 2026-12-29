@@ -2,6 +2,7 @@ import asyncio
 import logging
 from collections.abc import AsyncGenerator, Callable, Coroutine, Sequence
 from contextlib import asynccontextmanager
+from dataclasses import dataclass
 from datetime import datetime, timedelta
 from pathlib import Path
 
@@ -24,13 +25,19 @@ from voicewell.gpus import (
 from voicewell.shared.clock import Clock
 from voicewell.shared.desk_link import CODE_PATH, SessionOrder, secret_header
 from voicewell.shared.settings import as_environment
-from voicewell.shared.tasks import first_done, started, stopped
+from voicewell.shared.tasks import first_done, started, stopped, tried
 
 log = logging.getLogger(__name__)
 
 _SWEPT_EVERY = timedelta(hours=1)
 _LOOKED_AT_AGAIN_AFTER = timedelta(seconds=10)
 _START_SCRIPT = (Path(__file__).parent / "start.sh").read_text()
+
+
+@dataclass(frozen=True)
+class StartSettings:
+    tunnel_token: str
+    stays_seconds_after_failing: int
 
 
 class Rentals:
@@ -41,10 +48,11 @@ class Rentals:
         self._front_desk_address = address
 
     async def rent(self, session: Session, why_not: Callable[[Card], str | None]) -> RentedGpu | NoGpu:
-        try:
-            tunnel_token = await self._cloudflare.make_tunnel(session.name)
-        except Exception:
-            log.exception("Cloudflare made no tunnel for session %s, so it doesn't start", session.number)
+        tunnel_token = await tried(
+            self._cloudflare.make_tunnel(session.name),
+            if_it_fails=f"Cloudflare made no tunnel for session {session.number}, so it doesn't start",
+        )
+        if tunnel_token is None:
             return NoGpu(None)
 
         order = SessionOrder(
@@ -57,8 +65,7 @@ class Rentals:
         )
         settings = {
             **as_environment(order),
-            "TUNNEL_TOKEN": tunnel_token,
-            "STAYS_SECONDS_AFTER_FAILING": str(int(life.STAYS_AFTER_FAILING.total_seconds())),
+            **as_environment(StartSettings(tunnel_token, int(life.STAYS_AFTER_FAILING.total_seconds()))),
         }
         job = GpuJob(
             session.name,
@@ -90,14 +97,10 @@ class Rentals:
 
     async def end_strays(self, strays: Callable[[list[str]], list[str]]) -> None:
         for sweep in (self._sweep_gpus, self._sweep_tunnels):
-            try:
-                await sweep(strays)
-            except Exception:
-                log.exception("A sweep failed; the next still happens")
+            await tried(sweep(strays), if_it_fails="A sweep failed; the next still happens")
 
     async def _sweep_gpus(self, strays: Callable[[list[str]], list[str]]) -> None:
-        rented = [gpu.name for gpu in await self._gpus.rented() if gpu.name.startswith(SESSIONS)]
-        for name in strays(rented):
+        for name in strays([gpu.name for gpu in await self._gpus.rented(SESSIONS)]):
             await self._gpus.end(name)
 
     async def _sweep_tunnels(self, strays: Callable[[list[str]], list[str]]) -> None:
@@ -137,18 +140,17 @@ class Working:
             do = first
             while True:
                 woken.clear()
-                try:
-                    stage = await do(session)
-                    next_look = life.next_look(stage, self._clock.now(), up_since=self._up_since)
-                except Exception:
-                    log.exception("A look at session %s failed; the next still happens", session.number)
-                    next_look = self._clock.now() + _LOOKED_AT_AGAIN_AFTER
-                else:
-                    if isinstance(stage, Gone):
-                        del self._tasks[session.number]
-                        return
-                do = self._look
-                await self._until(next_look, woken)
+                stage = await tried(
+                    do(session), if_it_fails=f"A look at session {session.number} failed; the next still happens"
+                )
+                if isinstance(stage, Gone):
+                    del self._tasks[session.number]
+                    return
+                do, now = self._look, self._clock.now()
+                again = now + _LOOKED_AT_AGAIN_AFTER
+                await self._until(
+                    again if stage is None else life.next_look(stage, now, up_since=self._up_since), woken
+                )
 
         self._tasks[session.number] = (started(seen_through()), woken)
 

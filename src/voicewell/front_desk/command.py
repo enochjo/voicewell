@@ -7,8 +7,7 @@ from decimal import Decimal, InvalidOperation
 import httpx2
 
 from voicewell.front_desk.accounts import Account
-from voicewell.front_desk.credits import Statement, dollars
-from voicewell.front_desk.credits.tabs import Receipt
+from voicewell.front_desk.credits import Receipt, Statement, dollars
 from voicewell.front_desk.database import SessionNumber
 from voicewell.front_desk.groups import GroupId
 from voicewell.front_desk.main import FrontDesk, assembled, real_outside
@@ -78,22 +77,22 @@ def _receipts(desk: FrontDesk, words: argparse.Namespace) -> str:
 
 def _gift(desk: FrontDesk, words: argparse.Namespace) -> str:
     account = _with_email(desk, words.email)
-    desk.credits.give_gift(account.id, words.amount, " ".join(words.note))
-    return f"Gave {account.email} a Gift of {dollars(words.amount)}. {_credits_now(desk, account)}"
+    now = desk.credits.give_gift(account.id, words.amount, " ".join(words.note))
+    return f"Gave {account.email} a Gift of {dollars(words.amount)}. {_credits_now(now)}"
 
 
 def _take_back(desk: FrontDesk, words: argparse.Namespace) -> str:
     account = _with_email(desk, words.email)
-    taken = desk.credits.take_back_gift(account.id, words.amount, " ".join(words.note))
-    return f"Took back {dollars(taken)} of {account.email}'s Gifts. {_credits_now(desk, account)}"
+    back = desk.credits.take_back_gift(account.id, words.amount, " ".join(words.note))
+    return f"Took back {back.taken} of {account.email}'s Gifts. {_credits_now(back.left)}"
 
 
 def _sessions(desk: FrontDesk, _words: argparse.Namespace) -> str:
     emails = {account.id: account.email for account in desk.accounts.every()}
     return f"At most {desk.sessions.cap} sessions may be starting or live at once.\n" + "".join(
-        f"Session {session.number}: {session.group.name}, hosted by {emails[session.host]}, started "
+        f"Session {session.number}: {session.group_name}, hosted by {emails[session.host]}, started "
         f"{_minute(session.started_at)}.\n"
-        for session in desk.sessions.on_the_way_or_live()
+        for session in desk.sessions.listed()
     )
 
 
@@ -159,8 +158,8 @@ def _with_email(desk: FrontDesk, email: str) -> Account:
     return found
 
 
-def _credits_now(desk: FrontDesk, account: Account) -> str:
-    return f"Their Credits are now {desk.credits.statement(account.id).credits}.\n"
+def _credits_now(money: Statement) -> str:
+    return f"Their Credits are now {money.credits}.\n"
 
 
 def _money(money: Statement) -> str:

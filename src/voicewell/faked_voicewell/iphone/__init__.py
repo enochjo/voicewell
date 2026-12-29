@@ -18,7 +18,7 @@ from starlette.routing import Route
 
 from voicewell.shared.locks import tried, waiting
 from voicewell.shared.serving import listens, serving
-from voicewell.shared.settings import read_settings
+from voicewell.shared.settings import as_environment, read_settings
 
 __all__ = ["SHOWS_WITHIN_SECONDS", "FromTheTab", "IPhone", "NoIPhone", "on_the_iphone"]
 
@@ -185,7 +185,7 @@ def on_the_iphone[Done](does: Callable[[IPhone], Awaitable[Done]]) -> Done:
 
 @asynccontextmanager
 async def _a_free_one() -> AsyncGenerator[_Simulated, None]:
-    at_once = read_settings({"VOICEWELL_IPHONES": "1", **os.environ}, _Settings).voicewell_iphones
+    at_once = read_settings({**as_environment(_Settings(1)), **os.environ}, _Settings).voicewell_iphones
     if at_once < 1:
         raise NoIPhone("VOICEWELL_IPHONES is how many simulated iPhones may be used at once, so it is at least 1.")
     with waiting(asyncio.get_running_loop().time) as waits_for:

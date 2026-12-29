@@ -17,10 +17,9 @@ from starlette.types import ASGIApp
 from voicewell.front_desk.accounts import Accounts
 from voicewell.front_desk.accounts.google import GoogleSignIn
 from voicewell.front_desk.accounts.google.adapter import GoogleAdapter
-from voicewell.front_desk.credits import Credits
+from voicewell.front_desk.credits import Credits, Tabs
 from voicewell.front_desk.credits.stripe import Stripe
 from voicewell.front_desk.credits.stripe.adapter import StripeAdapter
-from voicewell.front_desk.credits.tabs import Tabs
 from voicewell.front_desk.database import Database
 from voicewell.front_desk.groups import Groups
 from voicewell.front_desk.guarded import guarded
@@ -33,7 +32,7 @@ from voicewell.gpus.runpod import RunPod
 from voicewell.gpus.runpod.adapter import RunPodAdapter
 from voicewell.shared.clock import Clock
 from voicewell.shared.clock.adapter import SystemClock
-from voicewell.shared.desk_link.desk_end import DeskEnd
+from voicewell.shared.desk_link import DeskEnd
 from voicewell.shared.home_shelf import HomeShelf
 from voicewell.shared.home_shelf.adapter import TigrisHomeShelf
 from voicewell.shared.settings import log_to_output, read_settings

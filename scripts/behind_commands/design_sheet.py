@@ -1,7 +1,7 @@
 import json
 import sys
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, fields
 from pathlib import Path
 from typing import TypedDict, final
 
@@ -78,7 +78,7 @@ class _Words:
 
 
 @dataclass(frozen=True)
-class _Phone:
+class _Sides:
     left: int
     top: int
     right: int
@@ -96,8 +96,8 @@ class _Layout:
         return self.top + self.high + _ROOM_ABOVE_WORDS
 
     @property
-    def phone(self) -> _Phone:
-        return _Phone(_MARGIN, self.top, _MARGIN + self.wide, self.top + self.high)
+    def phone(self) -> _Sides:
+        return _Sides(_MARGIN, self.top, _MARGIN + self.wide, self.top + self.high)
 
 
 class _Measured:
@@ -107,7 +107,7 @@ class _Measured:
     def thing(self, name: str) -> dict[str, float]:
         if name not in self._things:
             sys.exit(f'Nothing called "{name}" was measured in this picture.')
-        return {side: self._things[name][side] * _PIXELS for side in ("left", "top", "right", "bottom")}
+        return {side.name: self._things[name][side.name] * _PIXELS for side in fields(_Sides)}
 
     def places(self, edges: Sequence[str]) -> _Places:
         sides = {edge.rpartition(".")[2] for edge in edges}

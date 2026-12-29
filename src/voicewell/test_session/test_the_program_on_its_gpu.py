@@ -80,19 +80,13 @@ class Program:
 @asynccontextmanager
 async def the_program(front_desk: FakeFrontDesk) -> AsyncGenerator[Program, None]:
     listener = FakeListener([Said("Ann", 5.0, "shall we start", 0.1)])
-    listening, port = listens(0), await a_free_port()
-    order = an_order(front_desk_address=f"http://127.0.0.1:{port_of(listening)}")
-    async with serving(front_desk.web, listening), asyncio.TaskGroup() as running:
-        session = main.serve(order, listener, FakeWriter(SystemClock(), 0), port=port)
+    desk_listens, session_listens = listens(0), listens(0)
+    order = an_order(front_desk_address=f"http://127.0.0.1:{port_of(desk_listens)}")
+    async with serving(front_desk.web, desk_listens), asyncio.TaskGroup() as running:
+        session = main.serve(order, listener, FakeWriter(SystemClock(), 0), listening=session_listens)
         program = running.create_task(session)
         await front_desk.called.wait()
-        yield Program(f"http://127.0.0.1:{port}", order, program)
-
-
-async def a_free_port() -> int:
-    async with await asyncio.start_server(lambda *_: None, "127.0.0.1", 0) as server:
-        port: int = server.sockets[0].getsockname()[1]
-        return port
+        yield Program(f"http://127.0.0.1:{port_of(session_listens)}", order, program)
 
 
 async def is_refused(address: str, *, path: str, first: Arrived | TappedToRecord) -> None:

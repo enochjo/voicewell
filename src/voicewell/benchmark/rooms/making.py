@@ -8,10 +8,10 @@ import numpy as np
 import numpy.typing as npt
 import pyroomacoustics
 
-from voicewell.benchmark import Room, Spoken, Stopped, StoredRoom
-from voicewell.benchmark.rooms.cloner import RATE, Cloner
+from voicewell.benchmark import RATE, Room, Spoken, Stopped, StoredRoom
+from voicewell.benchmark.rooms.cloner import Cloner
 from voicewell.benchmark.rooms.script import Line, Person, Script
-from voicewell.session.voices import sound_like_one_person
+from voicewell.shared.voiceprints import ONE_PERSON, likeness
 
 __all__ = ["make"]
 
@@ -57,14 +57,14 @@ def make(script: Script, cloner: Cloner, folder: Path) -> Room:
             for turn in turns
         ),
     )
-    StoredRoom(folder / script.name).keep(room, _heard(script, turns), RATE)
+    StoredRoom(folder / script.name).keep(room, _heard(script, turns))
     return room
 
 
 def _refuse_one_voice_for_two_people(people: Sequence[Person], cloner: Cloner) -> None:
     voices = {person: cloner.voiceprint(person.sounds_like) for person in people}
     for one, other in combinations(people, 2):
-        if sound_like_one_person(voices[one], voices[other]):
+        if likeness(voices[one], voices[other]) >= ONE_PERSON:
             raise Stopped(
                 f"{one.name} and {other.name} would sound like one person, as {one.sounds_like} and "
                 f"{other.sounds_like} do. Give one of them another recording."

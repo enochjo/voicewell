@@ -9,7 +9,7 @@ from datetime import datetime, timedelta
 import numpy as np
 import numpy.typing as npt
 
-from voicewell.benchmark import Caption, MicOff, Played, RoomPhone, ShownIn, Stopped, StoredRoom
+from voicewell.benchmark import RATE, Caption, MicOff, Played, RoomPhone, ShownIn, Stopped, StoredRoom
 from voicewell.played_phone import Phone, arrives, over_the_web
 from voicewell.session import Outside, Session
 from voicewell.session.listener import Listener
@@ -44,7 +44,7 @@ async def play(room: StoredRoom, listener: Listener, writer: Writer, *, clock: C
         began = clock.now()
         await asyncio.gather(
             *(
-                _Mic(phone, link, recorded.rate, began, clock).records(heard)
+                _Mic(phone, link, began, clock).records(heard)
                 for phone, link, heard in zip(
                     phones[len(SPEAKABLE) :], recorded.room.phones, recorded.sound.T, strict=True
                 )
@@ -94,16 +94,15 @@ def _captions(shown: Sequence[_Shown], session: Session, *, began: datetime) -> 
 class _Mic:
     phone: Phone
     link: RoomPhone
-    rate: int
     began: datetime
     clock: Clock
 
     async def records(self, sound: npt.NDArray[np.int16]) -> None:
-        step = round(_SENT_EVERY_SECONDS * self.rate)
-        for on in _while_on(self.link.mic_off, samples=len(sound), rate=self.rate):
+        step = round(_SENT_EVERY_SECONDS * RATE)
+        for on in _while_on(self.link.mic_off, samples=len(sound)):
             await self._until(on.start)
             tapped_at = (self.clock.now() - self.began).total_seconds()
-            async with self.phone.records(rate=self.rate, at=tapped_at) as hears:
+            async with self.phone.records(rate=RATE, at=tapped_at) as hears:
                 for place in range(on.start, on.stop, step):
                     end = min(on.stop, place + step)
                     await self._until(end)
@@ -112,12 +111,12 @@ class _Mic:
     async def _until(self, place: int) -> None:
         gone = (self.clock.now() - self.began).total_seconds()
         late = self.link.delay_seconds + _JITTER.uniform(0.0, self.link.jitter_seconds)
-        await self.clock.sleep(max(0.0, place / self.rate + late - gone))
+        await self.clock.sleep(max(0.0, place / RATE + late - gone))
 
 
-def _while_on(mic_off: Sequence[MicOff], *, samples: int, rate: int) -> list[range]:
+def _while_on(mic_off: Sequence[MicOff], *, samples: int) -> list[range]:
     off = np.zeros(samples, dtype=bool)
     for each in mic_off:
-        off[round(each.start * rate) : round(each.end * rate)] = True
+        off[round(each.start * RATE) : round(each.end * RATE)] = True
     turned = np.flatnonzero(np.diff(off, prepend=True, append=True)).tolist()
     return [range(on_at, off_at) for on_at, off_at in itertools.batched(turned, 2)]

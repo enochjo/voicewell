@@ -1,7 +1,7 @@
 id: websockets.gone
 language: Python
 severity: error
-message: The other end may have gone, and then this raises. Catch WebSocketDisconnect around it
+message: The other end may have gone, and then this raises. Do it within until_it_closes()
 rule:
   kind: call
   has:
@@ -15,11 +15,5 @@ rule:
       kind: block
       stopBy: { any: [{ kind: function_definition }, { kind: lambda }] }
       inside:
-        kind: try_statement
-        field: body
-        has:
-          kind: except_clause
-          has:
-            kind: identifier
-            regex: ^WebSocketDisconnect$
-            stopBy: { kind: block }
+        kind: with_statement
+        has: { kind: call, stopBy: { kind: block }, regex: '^_?until_it_closes\(\)$' }

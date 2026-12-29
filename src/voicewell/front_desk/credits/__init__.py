@@ -1,21 +1,18 @@
 import asyncio
-import logging
 from collections.abc import AsyncGenerator, Mapping
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from decimal import ROUND_HALF_DOWN, ROUND_HALF_UP, Decimal
 
-from voicewell.front_desk.credits.ledger import Ledger, dollars
+from voicewell.front_desk.credits.ledger import Ledger, RefundTaken, dollars
 from voicewell.front_desk.credits.stripe import Stripe
-from voicewell.front_desk.credits.tabs import Receipt, Tabs
+from voicewell.front_desk.credits.tabs import Receipt, SessionCost, Tabs
 from voicewell.front_desk.database import AccountId, Database
 from voicewell.shared.clock import Clock
-from voicewell.shared.tasks import first_done, started, stopped
+from voicewell.shared.tasks import first_done, started, stopped, tried
 
-__all__ = ["BuyOffer", "Credits", "Statement", "dollars"]
-
-log = logging.getLogger(__name__)
+__all__ = ["BuyOffer", "Credits", "Receipt", "SessionCost", "Statement", "Tabs", "dollars"]
 
 _BUY_AMOUNTS = (500, 1000, 2000, 5000)
 _STANDARD_FEE_SHARE = Decimal("0.029")
@@ -50,6 +47,12 @@ class Statement:
     real_money: bool
 
 
+@dataclass(frozen=True)
+class TakenBack:
+    taken: str
+    left: Statement
+
+
 class Credits:
     def __init__(self, database: Database, clock: Clock, stripe: Stripe, *, tabs: Tabs) -> None:
         self._database = database
@@ -72,19 +75,18 @@ class Credits:
     async def _refunding(self) -> None:
         while True:
             self._refund_taken.clear()
-            try:
-                await self._refund_all_taken()
-            except Exception:
-                log.exception("The refunds to make couldn't be read; they are read again")
+            await tried(
+                self._refund_all_taken(), if_it_fails="The refunds to make couldn't be read; they are read again"
+            )
             await first_done(self._refund_taken.wait(), self._clock.sleep(_REFUND_AGAIN_EVERY.total_seconds()))
 
     async def _refund_all_taken(self) -> None:
         for refund in self._ledger.refunds_taken():
-            try:
-                await self._stripe.refund(refund.payment, refund.cents, key=refund.key)
-                self._ledger.refund_made(refund.key)
-            except Exception:
-                log.exception("Stripe didn't say %s was made; it is asked again", refund.key)
+            await tried(self._refund(refund), if_it_fails=f"Stripe didn't say {refund.key} was made; it is asked again")
+
+    async def _refund(self, refund: RefundTaken) -> None:
+        await self._stripe.refund(refund.payment, refund.cents, key=refund.key)
+        self._ledger.refund_made(refund.key)
 
     def statement(self, account: AccountId) -> Statement:
         held = self._ledger.held(account)
@@ -138,11 +140,13 @@ class Credits:
     def closed(self) -> tuple[AccountId, ...]:
         return tuple(account for (account,) in self._database.read("SELECT account FROM closed_accounts"))
 
-    def give_gift(self, account: AccountId, cents: int, note: str) -> None:
+    def give_gift(self, account: AccountId, cents: int, note: str) -> Statement:
         self._ledger.give(account, cents, note)
+        return self.statement(account)
 
-    def take_back_gift(self, account: AccountId, cents: int, note: str) -> int:
-        return self._ledger.take_back(account, cents, note)
+    def take_back_gift(self, account: AccountId, cents: int, note: str) -> TakenBack:
+        taken = self._ledger.take_back(account, cents, note)
+        return TakenBack(dollars(taken), self.statement(account))
 
     def _take_to_refund(self, account: AccountId) -> None:
         self._ledger.take_to_refund(account)

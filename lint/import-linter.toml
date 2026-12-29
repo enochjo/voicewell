@@ -53,7 +53,7 @@ name = "A session imports one way"
 type = "layers"
 containers = ["voicewell.session"]
 exhaustive = true
-layers = ["main", "phones", "captions | group_voices", "turns", "hearing | writer", "listener | messages | voices"]
+layers = ["main", "connections", "phones", "captions | group_voices", "turns", "hearing | writer", "listener | messages | voices"]
 
 [[tool.importlinter.contracts]]
 name = "Hearing a session imports one way"
@@ -67,7 +67,7 @@ name = "What is shared imports one way"
 type = "layers"
 containers = ["voicewell.shared"]
 exhaustive = true
-layers = ["anthropic", "desk_link | home_shelf", "machine_memory | serving | settings | wire", "clock | languages | locks | tasks"]
+layers = ["anthropic", "desk_link | home_shelf", "machine_memory | serving | settings | wire", "clock | languages | locks | tasks | voiceprints"]
 
 [[tool.importlinter.contracts]]
 name = "The Benchmark imports one way"

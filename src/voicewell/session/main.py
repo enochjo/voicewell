@@ -14,6 +14,7 @@ from voicewell.shared.anthropic.adapter import AnthropicAdapter
 from voicewell.shared.clock.adapter import SystemClock
 from voicewell.shared.desk_link import SESSION_PORT, SessionOrder
 from voicewell.shared.desk_link.adapter import FrontDeskOverTheWeb
+from voicewell.shared.serving import Listening, listens
 from voicewell.shared.settings import log_to_output, read_settings
 
 
@@ -21,15 +22,15 @@ def main() -> None:
     log_to_output(logging.INFO)
     order = read_settings(os.environ, SessionOrder)
     writer = HaikuWriter(AnthropicAdapter(order.anthropic_api_key, SystemClock(), made=httpx2.AsyncHTTPTransport))
-    asyncio.run(serve(order, GpuListener(), writer, port=SESSION_PORT))
+    asyncio.run(serve(order, GpuListener(), writer, listening=listens(SESSION_PORT)))
 
 
-async def serve(order: SessionOrder, listener: Listener, writer: Writer, *, port: int) -> None:
+async def serve(order: SessionOrder, listener: Listener, writer: Writer, *, listening: Listening) -> None:
     outside = Outside(listener, writer, FrontDeskOverTheWeb(order, httpx2.AsyncHTTPTransport), SystemClock())
     session = Session(outside, order)
     web = session.web
-    server = uvicorn.Server(uvicorn.Config(web, host="0.0.0.0", port=port, timeout_graceful_shutdown=10))
+    server = uvicorn.Server(uvicorn.Config(web, timeout_graceful_shutdown=10))
     async with asyncio.TaskGroup() as running:
-        running.create_task(server.serve())
+        running.create_task(server.serve(list(listening)))
         await session.run()
         server.should_exit = True

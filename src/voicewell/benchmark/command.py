@@ -13,9 +13,8 @@ from voicewell.benchmark.playing import play
 from voicewell.benchmark.reading import read
 from voicewell.benchmark.renting import Renting, run_on_a_gpu
 from voicewell.benchmark.report import report
+from voicewell.benchmark.rooms import make, read_script
 from voicewell.benchmark.rooms.cloner import Cloner
-from voicewell.benchmark.rooms.making import make
-from voicewell.benchmark.rooms.script import read_script
 from voicewell.gpus import Gpus
 from voicewell.gpus.runpod.adapter import runpod_with_the_clouds_key
 from voicewell.session.listener import Listener

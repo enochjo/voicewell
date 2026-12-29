@@ -9,13 +9,13 @@ from starlette.types import ASGIApp
 
 from voicewell.shared.tasks import started
 
+type Listening = Sequence[socket.socket]
 
-def listens(port: int) -> list[socket.socket]:
+
+def listens(port: int) -> Listening:
     try:
         first = socket.create_server(("127.0.0.1", port))
-        if not socket.has_dualstack_ipv6():
-            return [first]
-        return [first, socket.create_server(("::1", first.getsockname()[1]), family=socket.AF_INET6)]
+        return [first, *_listens_on_ipv6(port_of([first]))]
     except OSError as error:
         if error.errno != errno.EADDRINUSE:
             raise
@@ -24,12 +24,21 @@ def listens(port: int) -> list[socket.socket]:
         ) from None
 
 
-def port_of(listening: Sequence[socket.socket]) -> int:
+def _listens_on_ipv6(port: int) -> Listening:
+    try:
+        return [socket.create_server(("::1", port), family=socket.AF_INET6)]
+    except OSError as error:
+        if error.errno not in {errno.EAFNOSUPPORT, errno.EADDRNOTAVAIL}:
+            raise
+        return []
+
+
+def port_of(listening: Listening) -> int:
     return int(listening[0].getsockname()[1])
 
 
 @asynccontextmanager
-async def serving(app: ASGIApp, listening: Sequence[socket.socket]) -> AsyncGenerator[None, None]:
+async def serving(app: ASGIApp, listening: Listening) -> AsyncGenerator[None, None]:
     server = uvicorn.Server(uvicorn.Config(app, lifespan="off", log_level="warning"))
     served = started(server.serve(list(listening)))
     try:

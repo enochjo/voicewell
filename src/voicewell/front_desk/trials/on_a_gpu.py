@@ -5,9 +5,11 @@ from datetime import datetime, timedelta
 import httpx2
 
 from voicewell.front_desk.faked import FakedVoicewell, Line
+from voicewell.front_desk.sessions import StartSettings
 from voicewell.front_desk.trials.asking import Host, unless_lost
 from voicewell.front_desk.trials.luck import Luck
 from voicewell.front_desk.trials.story import Story
+from voicewell.gpus import CodeSettings
 from voicewell.shared.desk_link import (
     HAIKU,
     EnrolledVoice,
@@ -114,7 +116,7 @@ class MadeUpSessions:
 class _OnItsGpu:
     def __init__(self, sessions: MadeUpSessions, order: SessionOrder, settings: Mapping[str, str]) -> None:
         self.name = next(
-            gpu.name for gpu in sessions.voicewell.runpod.gpus if gpu.settings["SESSION_SECRET"] == order.session_secret
+            gpu.name for gpu in sessions.voicewell.runpod.gpus if read_settings(gpu.settings, SessionOrder) == order
         )
         self._session = sessions.by_key[order.host_key]
         self._end_by = order.end_by
@@ -147,7 +149,7 @@ class _OnItsGpu:
             return True
         self._session.fails(self._clock.now())
         self._story.tell(f"{self.name} {wrong}")
-        await self._clock.sleep(int(self._settings["STAYS_SECONDS_AFTER_FAILING"]))
+        await self._clock.sleep(read_settings(self._settings, StartSettings).stays_seconds_after_failing)
         return False
 
     async def _what_goes_wrong_at_its_start(self) -> str | None:
@@ -158,9 +160,10 @@ class _OnItsGpu:
         return "fails to start" if self._luck.happens(chance=self._luck.fails) else None
 
     async def _code_fetched(self) -> bool:
-        name, value = self._settings["CODE_HEADERS"].split(": ")
+        code = read_settings(self._settings, CodeSettings)
+        name, value = code.code_headers.split(": ")
         for wait in (1, 2, 4, 8, 16, 32):
-            asked = httpx2.Request("GET", self._settings["CODE_ADDRESS"], headers={name: value})
+            asked = httpx2.Request("GET", code.code_address, headers={name: value})
             answer = await unless_lost(self._line.handle_async_request(asked))
             if answer is not None and answer.status_code == httpx2.codes.OK:
                 return True

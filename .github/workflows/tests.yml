@@ -35,3 +35,20 @@ jobs:
       - name: Run the Tests
         if: *checking
         run: time uv run --locked python scripts/running_tests/check_runs.py all
+
+  rules:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/install
+
+      - name: Hold every lint rule
+        run: time scripts/lint
+
+      - name: Make every Static check
+        if: ${{ !cancelled() }}
+        run: time scripts/check

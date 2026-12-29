@@ -1,6 +1,8 @@
+import ast
 import re
 import tomllib
 from collections.abc import Iterator, Mapping
+from collections.abc import Set as AbstractSet
 from pathlib import PurePath
 
 import grimp
@@ -13,15 +15,40 @@ _SHARED = "voicewell.shared"
 
 def misplaced(python: Mapping[PurePath, str]) -> Iterator[str]:
     graph = grimp.build_graph("voicewell", cache_dir=None)
-    yield from _past_an_interface(graph)
+    interfaces = _interfaces(graph)
+    yield from _past_a_front_door(graph, interfaces)
+    yield from _tested_elsewhere(graph, interfaces)
     outside = {path: body for path, body in python.items() if path.parts[0] != "src" and not is_test(path)}
+    yield from _past_a_front_door_from_outside(outside, inner=graph.modules - interfaces)
     yield from _shared_with_nobody(graph, outside)
 
 
-def _past_an_interface(graph: grimp.ImportGraph) -> Iterator[str]:
+def _interfaces(graph: grimp.ImportGraph) -> set[str]:
     named = tomllib.loads((TOP / "pyproject.toml").read_text())["tool"]["voicewell"]["seams"]["interfaces"]
-    interfaces = {module for expression in named for module in graph.find_matching_modules(expression)}
     ports = {module.removesuffix(".fake") for module in graph.modules if module.endswith(".fake")}
+    return ports.union(*(graph.find_matching_modules(expression) for expression in named))
+
+
+def _past_a_front_door(graph: grimp.ImportGraph, interfaces: AbstractSet[str]) -> Iterator[str]:
+    for module in sorted(graph.modules - interfaces):
+        folder = module.rpartition(".")[0]
+        for user in sorted(graph.find_modules_that_directly_import(module)):
+            if folder and user != folder and not user.startswith((f"{folder}.", "voicewell.test_")):
+                yield (
+                    f"{_place(user)}:1: seams: This reaches past {folder} to {module}. Have {folder} offer what it needs, "
+                    "or move what both use to the folder they share"
+                )
+
+
+def _past_a_front_door_from_outside(outside: Mapping[PurePath, str], *, inner: AbstractSet[str]) -> Iterator[str]:
+    for path, body in outside.items():
+        for node in ast.walk(ast.parse(body)):
+            if isinstance(node, ast.ImportFrom) and node.module is not None and node.module in inner:
+                folder = node.module.rpartition(".")[0]
+                yield f"{path}:{node.lineno}: seams: This reaches past {folder} to {node.module}. Have {folder} offer it"
+
+
+def _tested_elsewhere(graph: grimp.ImportGraph, interfaces: AbstractSet[str]) -> Iterator[str]:
     for test in sorted(graph.modules):
         if not test.rpartition(".")[2].startswith("test_") or graph.find_children(test):
             continue
@@ -29,7 +56,7 @@ def _past_an_interface(graph: grimp.ImportGraph) -> Iterator[str]:
         if program not in graph.modules:
             yield f"{_place(test)}:1: seams: No program beside this test has its name. Move it beside the one it plays"
         for imported in sorted(graph.find_modules_directly_imported_by(test)):
-            if imported not in interfaces | ports:
+            if imported not in interfaces:
                 yield (
                     f"{_place(test)}:1: seams: {imported} is no interface. Test through one that pyproject.toml lists "
                     "under tool.voicewell.seams, or through a port"

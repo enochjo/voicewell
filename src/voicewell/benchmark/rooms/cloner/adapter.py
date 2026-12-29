@@ -13,11 +13,10 @@ import torch
 from huggingface_hub import hf_hub_download, snapshot_download
 from omnivoice import OmniVoice
 
-from voicewell.benchmark import Stopped
-from voicewell.benchmark.rooms.cloner import RATE
-from voicewell.session.listener import RATE as HEARD_RATE
-from voicewell.session.listener.voiceprint_model import VoiceprintModel
+from voicewell.benchmark import RATE, Stopped
 from voicewell.shared.languages import LANGUAGES
+from voicewell.shared.voiceprints import RATE as HEARD_RATE
+from voicewell.shared.voiceprints import VoiceprintModel
 
 _MODEL = "k2-fsa/OmniVoice"
 _MODEL_REVISION = "3fc979d1cd72492cd679c5ac2611e0d7ac047ba1"

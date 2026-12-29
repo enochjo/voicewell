@@ -15,8 +15,11 @@ from lint.between_files import (
 )
 from lint.database_waits import waits
 from lint.decision_records import misdirections
+from lint.one_place import kept_twice
 from lint.python_shapes import misshapes
 from lint.rules import comments_below_the_top, is_test, refusals
+from lint.same_answers import alike
+from lint.shallow import shallows
 
 _ID = re.compile(r"^id: (.+)$", re.MULTILINE)
 _PORT = "class Bank(Protocol):\n    def pay(self) -> None: ..."
@@ -176,6 +179,225 @@ def test_a_rule_between_the_pages_files_lets_the_nearest_right_code_be(files: Ma
 )
 def test_nothing_waits_while_it_changes_the_database(rules: Sequence[str], body: str) -> None:
     assert _rules(waits(_placed({"a.py": body}))) == rules
+
+
+_DESK, _BANK = "src/voicewell/desk/a.py", "src/voicewell/bank/a.py"
+_ENDS = "class A:\n    def end(self): self._ended = True"
+_MEETS = "def f():\n    try:\n        pay()\n    except BankFailed:\n        say()"
+_MEETS_ANY = _MEETS.replace("BankFailed", "(Exception, ValueError)")
+_PASSES_ON = _MEETS.replace("say()", "raise Refused from None")
+
+
+@pytest.mark.parametrize(
+    ("rules", "files"),
+    [
+        (["facts"], {_DESK: _ENDS, "src/voicewell/desk/b.py": "class B:\n    def stop(self): self.ended = False"}),
+        (["facts"], {_DESK: _ENDS, "src/voicewell/desk/b.py": "class B:\n    def go(self): self._ended = Event()"}),
+        ([], {_DESK: _ENDS, _BANK: "class B:\n    def stop(self): self.ended = False"}),
+        ([], {_DESK: _ENDS, "src/voicewell/desk/b.py": "class B:\n    def stop(self): self.ended = now()"}),
+        (["fields"], {_DESK: "class A:\n    left: int\n    top: int\n_SIDES = ('left', 'top')"}),
+        ([], {_DESK: "class A:\n    left: int\n    top: int\n_SIDES = ('left', 'top', 'right')"}),
+        ([], {_DESK: "class A:\n    left: int\n    top: int", _BANK: "_SIDES = ('left', 'top')"}),
+        (["settings"], {_DESK: "class A:\n    host_key: str", _BANK: "def f(given): return given['HOST_KEY']"}),
+        (["settings"], {_DESK: "_A = {'HOST_KEY': 1}", _BANK: "def f(given): return given['HOST_KEY']"}),
+        ([], {_DESK: "_A = {'HOST_KEY': 1}", "src/voicewell/desk/b.py": "def f(given): return given['HOST_KEY']"}),
+        (["failures"], {_DESK: _MEETS, "src/voicewell/desk/b.py": _MEETS}),
+        (["failures"], {_DESK: f"{_MEETS_ANY}\n{_MEETS_ANY}"}),
+        ([], {_DESK: "class A:\n    class B:\n        def end(self): self._ended = True"}),
+        ([], {_DESK: "_A = failed.code == 'NOT_FOUND'", _BANK: "_B = failed.code == 'NOT_FOUND'"}),
+        ([], {_DESK: _MEETS, _BANK: _MEETS}),
+        ([], {_DESK: _MEETS, "src/voicewell/desk/main.py": _MEETS}),
+        ([], {_DESK: _MEETS, "src/voicewell/desk/b.py": _PASSES_ON}),
+        ([], {_DESK: f"{_MEETS_ANY}\n{_MEETS_ANY}".replace("Exception", "KeyError")}),
+    ],
+)
+def test_a_program_keeps_each_fact_name_and_failure_in_one_place(
+    rules: Sequence[str], files: Mapping[str, str]
+) -> None:
+    assert _rules(kept_twice(_placed(files))) == rules
+
+
+_BY_TYPE: Mapping[str, str] = {
+    "src/voicewell/bank/__init__.py": """
+from dataclasses import dataclass
+from typing import Protocol
+
+from voicewell.bank.till import counted
+
+@dataclass(frozen=True)
+class Note:
+    cents: int
+    said: str
+    unread: str
+
+class Vault(Protocol):
+    def taken(self, cents: int) -> int: ...
+
+def shows_a_hidden_file(cents: int) -> int:
+    return counted(cents)
+
+class Teller:
+    def __init__(self, vault: Vault) -> None:
+        self._vault = vault
+
+    def note(self, key: str) -> Note | None:
+        return Note(1, key, "") if key else None
+
+    def passes_on(self, cents: int) -> int:
+        return self._vault.taken(cents)
+
+    def adds_one(self, more: int) -> int:
+        return self._vault.taken(more + 1)
+
+    def kept(self, key: str, most: int, least: int) -> str:
+        return key[least:most]
+
+    def every(self) -> list[int]:
+        return [self._vault.taken(1), self.adds_one(len(self.kept("c", 5, 2))), *map(self.passes_on, (2, 3)), self.passes_on(len(self.every()))]
+""",
+    "src/voicewell/bank/till.py": """
+def counted(cents: int) -> int:
+    return cents + 1
+""",
+    "src/voicewell/desk/a.py": """
+from voicewell.bank import Teller, shows_a_hidden_file
+
+def one(teller: Teller) -> str:
+    note = teller.note("one")
+    if note is None:
+        raise SystemExit("There is no note")
+    teller.kept("a", 5, 1)
+    return note.said
+
+def other(teller: Teller, more: int) -> int:
+    note = teller.note("other")
+    teller.kept("b", 5, more)
+    teller.every()
+    if note is None:
+        raise SystemExit("There is no note")
+    return note.cents
+
+def counts(cents: int) -> int:
+    return shows_a_hidden_file(cents) + 1
+
+def third(teller: Teller) -> int:
+    return 0 if (note := teller.note("third")) is None else note.cents
+""",
+    "src/voicewell/test_desk.py": """
+from voicewell.bank import Note, Teller
+
+def test_reads(note: Note, teller: Teller) -> None:
+    assert note.unread == teller.kept("c", 9, 1)
+""",
+}
+
+
+def test_an_interface_shows_nothing_that_no_caller_needs() -> None:
+    assert [line.rsplit(". ", 1)[0] for line in shallows(_placed(_BY_TYPE), shell="")] == [
+        "src/voicewell/bank/__init__.py:11: unread: Nothing but a test reads unread of Note",
+        "src/voicewell/bank/__init__.py:16: passed-on: shows_a_hidden_file only passes its call on to bank.till.counted",
+        "src/voicewell/bank/__init__.py:26: passed-on: passes_on only passes its call on to bank.Vault.taken",
+        "src/voicewell/bank/__init__.py:32: same-input: Every caller but a test gives kept 5 as its most",
+        "src/voicewell/desk/a.py:15: met-twice: src/voicewell/desk/a.py:6 meets a missing note the same way",
+    ]
+
+
+_RIGHT_BY_TYPE: Mapping[str, str] = {
+    "src/voicewell/bank/__init__.py": """
+from collections.abc import Callable, Iterable
+from dataclasses import dataclass
+from typing import Protocol
+
+from voicewell.bank.kept import Till
+
+@dataclass(frozen=True)
+class Visit:
+    sender: str
+    weekday: int
+
+@dataclass(frozen=True, order=True)
+class Rank:
+    place: int
+
+class Clock(Protocol):
+    rate: int
+    def ticks(self, times: int) -> int: ...
+
+@dataclass(frozen=True)
+class Slowed:
+    clock: Clock
+    rate: int
+
+    def ticks(self, times: int) -> int:
+        return self.clock.ticks(times)
+
+class Desk:
+    def __init__(self) -> None:
+        self._kept = Till()
+
+    def given(self, cents: int) -> int:
+        self._kept.given(cents)
+        return self._kept.holds
+
+def waits(seconds: int) -> int:
+    return seconds + 1
+
+def all_waits(them: Iterable[int], best: Rank, other: Rank) -> list[int]:
+    seen: set[Visit] = {Visit("ann", 1)}
+    return [waits(5), len(seen), best < other, *map(waits, them)]
+""",
+    "src/voicewell/bank/kept.py": """
+class Till:
+    holds = 0
+
+    def given(self, cents: int) -> None:
+        self.holds += cents
+""",
+    "src/voicewell/desk/main.py": """
+from voicewell.bank import Clock, Desk, Rank, Slowed, all_waits
+
+def main(clock: Clock, desk: Desk, more: int) -> int:
+    slow = Slowed(clock, 1)
+    return clock.rate + slow.ticks(more) + desk.given(more) + len(all_waits([], Rank(1), Rank(2)))
+""",
+}
+
+
+def test_an_interface_that_its_callers_need_is_let_be() -> None:
+    assert list(shallows(_placed(_RIGHT_BY_TYPE), shell="")) == []
+
+
+@pytest.mark.parametrize(
+    "meets",
+    [
+        "if not note:\n        raise SystemExit('none')\n    return note",
+        "if note is not None:\n        return note\n    raise SystemExit('none')",
+        "if note is None:\n        raise SystemExit('none')\n    return note",
+    ],
+)
+def test_a_missing_answer_met_alike_is_refused_however_it_is_spelled(meets: str) -> None:
+    asks = "def noted(key: str) -> str | None:\n    return key or None\n"
+    asks += "".join(f"def {name}(key: str) -> str:\n    note = noted(key)\n    {meets}\n" for name in ("one", "other"))
+    assert _rules(shallows(_placed({"src/voicewell/bank/a.py": asks}), shell="")) == ["met-twice"]
+
+
+def _raises(text: str) -> str:
+    if not text:
+        raise SystemExit(text)
+    return f"“{text}”"
+
+
+def test_two_functions_that_answer_alike_are_refused_unless_one_asks_the_other() -> None:
+    places = {
+        "a.py:1: lowered": str.lower,
+        "b.py:1: casefolded": str.casefold,
+        "c.py:1: raises": _raises,
+        "d.py:1: shouted": str.upper,
+        "e.py:1: length": len,
+    }
+    apart = dict.fromkeys(places, frozenset[str]())
+    assert _rules(alike(places, asks=apart)) == ["answers"]
+    assert _rules(alike(places, asks={**apart, "b.py:1: casefolded": {"lowered"}})) == []
 
 
 def test_a_class_named_twice_in_one_folder_is_refused_and_in_two_folders_is_not() -> None:

@@ -4,17 +4,18 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import Literal
 
-from voicewell.front_desk.credits.tabs import Receipt, Tabs
+from voicewell.front_desk.credits import Receipt, Tabs
 from voicewell.front_desk.database import AccountId, Database, SessionNumber
 from voicewell.front_desk.groups import Group, Groups
 from voicewell.front_desk.sessions import life
-from voicewell.front_desk.sessions.kept import KeptSessions, Session
+from voicewell.front_desk.sessions.kept import FIRST_START_SECONDS, KeptSessions, Session
 from voicewell.front_desk.sessions.life import Leaving, Live, Over, Renting, SettingUp
-from voicewell.front_desk.sessions.working import Rentals, Working
+from voicewell.front_desk.sessions.working import Rentals, StartSettings, Working
 from voicewell.shared.clock import Clock
 from voicewell.shared.desk_link import GuestKey, HostKey, KeptVoice, Orders, SessionNow, VoiceChange, VoiceForgotten
 
 __all__ = [
+    "FIRST_START_SECONDS",
     "AllRoomsBusy",
     "OnItsWay",
     "Ready",
@@ -22,6 +23,7 @@ __all__ = [
     "SessionOver",
     "Sessions",
     "StartFailed",
+    "StartSettings",
     "YourSession",
 ]
 
@@ -65,6 +67,14 @@ class StartFailed:
 @dataclass(frozen=True)
 class SessionOver:
     was_live: bool
+
+
+@dataclass(frozen=True)
+class Listed:
+    number: SessionNumber
+    group_name: str
+    host: AccountId
+    started_at: datetime
 
 
 @dataclass(frozen=True)
@@ -171,11 +181,14 @@ class Sessions:
         session = self._kept.with_host_key(host_key)
         return None if session is None else self._tabs.receipt(session.number)
 
-    def on_the_way_or_live(self) -> list[Session]:
-        return self._kept.on_the_way_or_live()
+    def listed(self) -> tuple[Listed, ...]:
+        return tuple(
+            Listed(session.number, session.group.name, session.host, session.started_at)
+            for session in self._kept.on_the_way_or_live()
+        )
 
     def end_number(self, number: SessionNumber) -> bool:
-        if number not in (session.number for session in self.on_the_way_or_live()):
+        if number not in (session.number for session in self.listed()):
             return False
         self._end(number)
         return True

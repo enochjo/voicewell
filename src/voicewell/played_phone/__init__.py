@@ -19,7 +19,7 @@ from voicewell.session.messages import (
 )
 from voicewell.shared.wire import written
 
-__all__ = ["Phone", "arrives", "over_the_web"]
+__all__ = ["Phone", "Screen", "arrives", "over_the_web"]
 
 _WITHIN_SECONDS = 30
 

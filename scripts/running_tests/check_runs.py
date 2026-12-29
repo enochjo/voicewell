@@ -199,15 +199,19 @@ def _to_its_end(file: str, its: _Picked) -> str:
 def _run_until_hang_stop(file: str, its: _Picked, hang_stop_at: float, *, results: Path) -> int | None:
     settings = {**os.environ, RESULTS_SETTING: str(results), "HF_HUB_OFFLINE": "1"}
     with subprocess.Popen(_command_of(file, its), cwd=ROOT, env=settings) as process:
-        try:
-            return process.wait(timeout=max(hang_stop_at - _seconds(), 0))
-        except subprocess.TimeoutExpired:
+        ended = _ended_within(max(hang_stop_at - _seconds(), 0), process)
+        if ended is None:
             process.send_signal(signal.SIGINT)
-            try:
-                process.wait(timeout=_STOP_GRACE_SECONDS)
-            except subprocess.TimeoutExpired:
+            if _ended_within(_STOP_GRACE_SECONDS, process) is None:
                 process.kill()
-            return None
+        return ended
+
+
+def _ended_within(seconds: float, process: subprocess.Popen[bytes]) -> int | None:
+    try:
+        return process.wait(timeout=seconds)
+    except subprocess.TimeoutExpired:
+        return None
 
 
 def _command_of(file: str, its: _Picked) -> list[str]:

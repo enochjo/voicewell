@@ -1,7 +1,9 @@
+from dataclasses import asdict
+
 from checkout import ROOT
 from generated import keep_generated, typescript_file
 
-from voicewell.front_desk.sessions.kept import FIRST_START_SECONDS
+from voicewell.front_desk.sessions import FIRST_START_SECONDS
 from voicewell.front_desk.website.asks import ASKS, KEY_BYTES
 from voicewell.session.messages import AUDIO_PATH, TEXT_PATH, FromPhone, TappedToRecord, ToPhone
 from voicewell.shared.languages import LANGUAGES, READABLE
@@ -10,7 +12,7 @@ from voicewell.shared.wire import kind_of, typescript
 _WIRE = ROOT / "phone_page/page/src/wire"
 
 if __name__ == "__main__":
-    asks = {kind_of(ask.asked): {"path": ask.path, "asked": ask.asked, "answers": ask.answers} for ask in ASKS}
+    asks = {kind_of(ask.asked): asdict(ask) for ask in ASKS}
     session = {
         "TEXT_PATH": TEXT_PATH,
         "AUDIO_PATH": AUDIO_PATH,

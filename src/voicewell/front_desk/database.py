@@ -11,7 +11,7 @@ from typing import NewType
 
 from voicewell.shared.clock import Clock
 from voicewell.shared.home_shelf import HomeShelf
-from voicewell.shared.tasks import started, stopped
+from voicewell.shared.tasks import started, stopped, tried
 
 __all__ = ["AccountId", "Database", "SessionNumber"]
 
@@ -31,6 +31,7 @@ class Database:
         self._path = folder / _FILE_NAME
         self._shelf = shelf
         self._clock = clock
+        self._copied: tuple[int, int] | None = None
         if not self._path.exists():
             self._put_back()
         self._connection = sqlite3.connect(self._path)
@@ -76,17 +77,19 @@ class Database:
             await stopped([copying])
 
     async def _copying(self) -> None:
-        copied: tuple[int, int] | None = None
         while True:
-            try:
-                ((changes_by_others,),) = self.read("PRAGMA data_version")
-                now = (changes_by_others, self._connection.total_changes)
-                if now != copied:
-                    await asyncio.to_thread(self._copy)
-                    copied = now
-            except Exception:
-                log.exception("Couldn't copy the Front desk's database to the Home shelf; it is tried again")
+            await tried(
+                self._copy_what_changed(),
+                if_it_fails="Couldn't copy the Front desk's database to the Home shelf; it is tried again",
+            )
             await self._clock.sleep(_COPIED_EVERY.total_seconds())
+
+    async def _copy_what_changed(self) -> None:
+        ((changes_by_others,),) = self.read("PRAGMA data_version")
+        now = (changes_by_others, self._connection.total_changes)
+        if now != self._copied:
+            await asyncio.to_thread(self._copy)
+            self._copied = now
 
     def _copy(self) -> None:
         with closing(sqlite3.connect(self._path)) as reading:

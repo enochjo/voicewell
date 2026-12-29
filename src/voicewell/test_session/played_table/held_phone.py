@@ -9,8 +9,7 @@ import numpy as np
 import numpy.typing as npt
 from starlette.types import ASGIApp
 
-from voicewell.played_phone import Phone, arrives
-from voicewell.played_phone.screen import Screen
+from voicewell.played_phone import Phone, Screen, arrives
 from voicewell.session.messages import FromPhone, LanguageChosen, ToPhone
 from voicewell.shared.clock.fake import SteppedClock
 from voicewell.test_session.played_table.connection import Connection
