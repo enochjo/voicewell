@@ -14,7 +14,7 @@ It runs at [voicewell.stream](https://voicewell.stream).
 
 ## Contributing
 
-The code is open to read, copy and change, but this project doesn't take outside contributions.
+Pull requests are welcome, though not every one is merged. For a large change, open an issue first, so that you don't spend time on something that doesn't fit.
 
 For help or to report a security problem, write to [support@voicewell.stream](mailto:support@voicewell.stream).
 
