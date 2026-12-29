@@ -1,7 +1,7 @@
 import { useRef } from "react";
 import { Account, Balance } from "../account/account";
 import { languageShown } from "../core/languages";
-import { groupsShown, openShown, startShown } from "../core/start";
+import { groupsShown, type OpenShown, openShown, startShown } from "../core/start";
 import { useFieldLetGo } from "../parts/hooks/field_let_go";
 import { Choice, Choices, GoogleButton, LanguageChoices, MainButton, NameField, QuietButton } from "../parts/parts";
 import { Pick, SentenceLine, SentencePlace } from "../parts/sentence";
@@ -16,12 +16,13 @@ export function Start() {
   const { happened, world, page } = usePage();
   const { group, speaks, problem, button } = startShown(page);
   const { panel: open, row } = openShown(page);
+  const isOpen = (panel: OpenShown["panel"]) => open === panel;
   const opens = group?.opens ?? null;
   const { chosen, making } = groupsShown(page);
   const groupTapped = opens === null ? null : () => happened({ kind: "panel_tapped", opens });
   return (
     <SentencePlace
-      corner={<Balance open={open === "account"} />}
+      corner={<Balance open={isOpen("account")} />}
       sentence={
         <>
           <SentenceLine>Start a session with</SentenceLine>
@@ -38,7 +39,7 @@ export function Start() {
           <SentenceLine>
             <Pick
               madeName={false}
-              open={open === "languages"}
+              open={isOpen("languages")}
               onClick={() => happened({ kind: "panel_tapped", opens: "languages" })}
             >
               {speaks}
@@ -66,7 +67,7 @@ export function Start() {
         chosen={{ groups: chosen, new_group: chosen, languages: languageShown(page) }}
         holds={{
           groups: <Groups />,
-          new_group: <NewGroup open={open === "new_group"} making={making} />,
+          new_group: <NewGroup open={isOpen("new_group")} making={making} />,
           members: <Members />,
           account: <Account open={row} />,
           languages: <LanguageChoices page={page} />,

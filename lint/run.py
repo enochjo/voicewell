@@ -109,6 +109,7 @@ def _commands(paths: Sequence[PurePath]) -> list[list[str]]:
         [f"{node}ast-grep", "scan", "--config=lint/sgconfig.yml", "--report-style=short", *python, *page, *scripts],
         [f"{node}stylelint", "--config=lint/stylelint.json", "--config-basedir=.", "--formatter=unix", *styles],
         ["node", "lint/views.mjs", *views],
+        ["node", "lint/page.mjs"],
         ["shellcheck", "--external-sources", "--format=gcc", *shell],
     ]
 

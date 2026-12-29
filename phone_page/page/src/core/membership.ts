@@ -104,12 +104,10 @@ function buttonFor(membership: Membership, signIn: SignInState): MembershipButto
       return null;
     case "offered":
     case "refused":
-      return offeredTo(signIn, signIn.kind === "signed_in");
+      return googleButtonFor(signIn) ?? { kind: "become_a_member", ready: signIn.kind === "signed_in" };
     case "asking":
-      return offeredTo(signIn, false);
+      return googleButtonFor(signIn) ?? { kind: "become_a_member", ready: false };
   }
 }
 
-function offeredTo(signIn: SignInState, ready: boolean): MembershipButton {
-  return signIn.kind === "signed_out" ? googleButtonOf(signIn) : { kind: "become_a_member", ready };
-}
+const googleButtonFor = (signIn: SignInState) => (signIn.kind === "signed_out" ? googleButtonOf(signIn) : null);

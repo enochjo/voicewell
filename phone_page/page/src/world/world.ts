@@ -46,8 +46,8 @@ async function sharedWithPhone(link: string): Promise<void> {
 }
 
 function share(link: string, happened: Happened): void {
-  sharedWithPhone(link).catch(({ name }: Error) => {
-    if (name !== "AbortError") {
+  sharedWithPhone(link).catch((failure: unknown) => {
+    if (!(failure instanceof DOMException && failure.name === "AbortError")) {
       happened({ kind: "link_not_shared", link });
     }
   });

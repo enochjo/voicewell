@@ -5,7 +5,11 @@ export interface Arrival extends Timed {
   readonly from: Partial<Readonly<Record<Look, string | number>>>;
 }
 
-const LOOKS: readonly Look[] = ["opacity", "transform", "backgroundColor"];
+const restsAt = (drawn: HTMLElement, { opacity, transform, backgroundColor }: Arrival["from"]): Keyframe => ({
+  ...(opacity === undefined ? {} : { opacity: lookOf(drawn, "opacity") }),
+  ...(transform === undefined ? {} : { transform: lookOf(drawn, "transform") }),
+  ...(backgroundColor === undefined ? {} : { backgroundColor: lookOf(drawn, "backgroundColor") }),
+});
 
 export function useCameIn(element: RefObject<HTMLElement | null>, arrival: Arrival | null): void {
   const first = useRef(arrival);
@@ -13,9 +17,7 @@ export function useCameIn(element: RefObject<HTMLElement | null>, arrival: Arriv
     const drawn = element.current;
     const comes = first.current;
     if (drawn !== null && comes !== null) {
-      const { from } = comes;
-      const to = LOOKS.filter((look) => look in from).map((look) => [look, lookOf(drawn, look)]);
-      comes.plays(drawn, [from, Object.fromEntries(to)], 1);
+      comes.plays(drawn, [comes.from, restsAt(drawn, comes.from)], 1);
     }
   }, [element]);
 }

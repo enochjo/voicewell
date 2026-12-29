@@ -5,8 +5,8 @@ export type Named<Plain extends number | string, Name extends string> = Plain & 
 type FieldType =
   | "text"
   | "number"
-  | "whole number"
-  | "yes or no"
+  | "whole_number"
+  | "yes_or_no"
   | { readonly words: readonly string[] }
   | { readonly records: readonly string[] }
   | { readonly list: FieldType }
@@ -59,22 +59,26 @@ function isRecord(value: unknown, kinds: readonly string[], records: Records): b
   );
 }
 
+function allHold(type: FieldType, values: readonly unknown[], records: Records): boolean {
+  return values.every((one) => holds(type, one, records));
+}
+
 function holds(type: FieldType, value: unknown, records: Records): boolean {
   switch (type) {
     case "text":
       return typeof value === "string";
     case "number":
       return Number.isFinite(value);
-    case "whole number":
+    case "whole_number":
       return Number.isInteger(value);
-    case "yes or no":
+    case "yes_or_no":
       return typeof value === "boolean";
   }
   if ("orNone" in type) {
     return value === null || holds(type.orNone, value, records);
   }
   if ("list" in type) {
-    return Array.isArray(value) && value.every((one) => holds(type.list, one, records));
+    return Array.isArray(value) && allHold(type.list, value, records);
   }
   if ("words" in type) {
     return typeof value === "string" && type.words.includes(value);

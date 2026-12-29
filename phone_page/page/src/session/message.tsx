@@ -1,6 +1,7 @@
 import { type ReactNode, type RefObject, useRef } from "react";
 import { type Arrival, useCameIn } from "../look/hooks/came_in";
 import { timed } from "../look/motion";
+import type { Around } from "./hooks/drawn_around";
 import { markedAs } from "./session_parts";
 import { DashedShape, InkedShape } from "./shape";
 import "./message.css";
@@ -9,6 +10,19 @@ const RISES: Arrival = {
   from: { opacity: 0, transform: "translateY(var(--rise-from))" },
   ...timed("--motion-rise", "--ease-gently"),
 };
+
+type DrawnFor = "named" | "unidentified" | "voicewell";
+
+function shapeOf(whose: DrawnFor, around: Around): ReactNode {
+  switch (whose) {
+    case "named":
+      return <InkedShape {...around} />;
+    case "unidentified":
+      return <DashedShape {...around} />;
+    case "voicewell":
+      return null;
+  }
+}
 
 export function Message({
   circle,
@@ -21,7 +35,7 @@ export function Message({
   readonly circle: ReactNode;
   readonly rises: boolean;
   readonly continues: boolean;
-  readonly whose: "named" | "unidentified" | "voicewell";
+  readonly whose: DrawnFor;
   readonly bubble: RefObject<HTMLDivElement | null> | null;
   readonly children: ReactNode;
 }) {
@@ -40,8 +54,7 @@ export function Message({
       <div className="circle-place" ref={circlePlace}>
         {circle}
       </div>
-      {whose === "named" ? <InkedShape {...around} /> : null}
-      {whose === "unidentified" ? <DashedShape {...around} /> : null}
+      {shapeOf(whose, around)}
     </div>
   );
 }

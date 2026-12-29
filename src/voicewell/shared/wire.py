@@ -128,8 +128,8 @@ def _time(value: object) -> datetime:
 _PLAIN: Mapping[object, _Plain] = {
     str: _Plain(_text, "text", "string"),
     float: _Plain(_number, "number", "number"),
-    int: _Plain(_whole_number, "whole number", "number"),
-    bool: _Plain(_yes_or_no, "yes or no", "boolean"),
+    int: _Plain(_whole_number, "whole_number", "number"),
+    bool: _Plain(_yes_or_no, "yes_or_no", "boolean"),
     Decimal: _Plain(lambda value: Decimal(_text(value)), "text", "string"),
     datetime: _Plain(_time, "text", "string"),
     timedelta: _Plain(lambda value: timedelta(seconds=_number(value)), "number", "number"),

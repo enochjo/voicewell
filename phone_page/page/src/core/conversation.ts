@@ -6,14 +6,14 @@ import { type AtPlaces, type Handlers, mayComeLate, onlyHappensAt, type StepTo }
 
 export const nothingSaid: ConversationPart = {
   bubbles: [],
-  saidBy: new Map(),
-  names: new Map(),
+  saidBy: new Map<TurnId, VoiceNumber | null>(),
+  names: new Map<VoiceNumber, string>(),
   notes: [],
   naming: null,
   caughtUp: false,
   corrections: 0,
-  justCorrected: new Map(),
-  originalsShown: new Set(),
+  justCorrected: new Map<TurnId, number>(),
+  originalsShown: new Set<TurnId>(),
 };
 
 type Change<Told extends readonly unknown[]> = (
@@ -260,14 +260,21 @@ function bubbleShown(conversation: ConversationPart, bubble: Bubble): BubbleShow
     words: wordsOn(bubble),
     unfinished: progress === "on_its_way",
     original: heard !== null && isTranslated ? { words: heard, shown: originalsShown.has(id) } : null,
-    notCaptioned: progress === "not_captioned" ? whyNotCaptioned(bubble) : null,
+    notCaptioned: whyNotCaptioned(bubble),
   };
 }
 
 const wordsOn = ({ caption, heard }: Bubble) => caption || (heard ?? "");
 
-const whyNotCaptioned = ({ caption }: Bubble) =>
-  caption === "" ? "These are the words as heard." : "The session ended before this was finished.";
+function whyNotCaptioned({ caption, progress }: Bubble): string | null {
+  switch (progress) {
+    case "on_its_way":
+    case "written":
+      return null;
+    case "not_captioned":
+      return caption === "" ? "These are the words as heard." : "The session ended before this was finished.";
+  }
+}
 
 const SPEAKER_COLOURS = 6;
 

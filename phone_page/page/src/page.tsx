@@ -58,9 +58,13 @@ function open(): void {
   take(first);
 }
 
-const styles = document.querySelector<HTMLLinkElement>("link[rel=stylesheet]");
-if (styles !== null && styles.sheet === null) {
-  styles.addEventListener("load", open, { once: true });
-} else {
-  open();
+function openOnceStyled(): void {
+  const styles = document.querySelector<HTMLLinkElement>("link[rel=stylesheet]");
+  if (styles !== null && styles.sheet === null) {
+    styles.addEventListener("load", open, { once: true });
+  } else {
+    open();
+  }
 }
+
+openOnceStyled();

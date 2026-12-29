@@ -4,7 +4,7 @@ export interface Pulled {
   readonly able: boolean;
   readonly out: boolean;
   readonly moved: (share: number, farEnough: boolean) => void;
-  readonly letGo: (out: boolean) => void;
+  readonly letGo: (goes: { readonly out: boolean }) => void;
 }
 
 export interface Pulling {

@@ -12,3 +12,10 @@ export function useWhileItStands(
     return begins(element.current);
   }, [begins, element, stands]);
 }
+
+export function useWhileDrawn(
+  begins: (element: HTMLElement) => () => void,
+  element: RefObject<HTMLElement | null>,
+): void {
+  useLayoutEffect(() => (element.current === null ? undefined : begins(element.current)), [begins, element]);
+}

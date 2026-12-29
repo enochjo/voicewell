@@ -90,16 +90,16 @@ function HostsEnding({ session, comes, toTheEnd }: EndingGiven) {
 function Told({ lines }: { readonly lines: readonly ReceiptLineShown[] }) {
   return (
     <div className="ended-told">
-      {lines.map((line) => (
-        <Line key={line.stage} told={line} />
+      {lines.map((line, at) => (
+        <Line key={line.stage} told={line} first={at === 0} />
       ))}
     </div>
   );
 }
 
-function Line({ told: { stage, says, over } }: { readonly told: ReceiptLineShown }) {
+function Line({ told: { stage, says, over }, first }: { readonly told: ReceiptLineShown; readonly first: boolean }) {
   const line = useRef<HTMLParagraphElement>(null);
-  useCameIn(line, stage === "preparing" ? null : { from: { opacity: 0 }, ...TAKES_OVER });
+  useCameIn(line, first ? null : { from: { opacity: 0 }, ...TAKES_OVER });
   useChanged(line, { look: "opacity", ...GIVES_WAY, there: null }, over);
   return (
     <p className={over ? "over" : undefined} inert={over} ref={line}>

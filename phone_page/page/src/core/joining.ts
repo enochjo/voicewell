@@ -187,18 +187,26 @@ function overUnseen(
   place: PlaceOf<"starting_up">,
   answer: StartFailed | SessionOver,
 ): PlaceOf<"start" | "session_ended"> {
-  const { session, stage, lost } = place;
-  if (session === "invite_link" || (typeof session === "object" && !session.hosting)) {
-    return endedAs(place, { kind: "unseen", notStarted: whyNotStarted(answer, stage) });
+  switch (place.session) {
+    case "invite_link":
+      return guestsUnseen(place, answer);
+    case "start_tap":
+      return atStart(place, answer.kind === "start_failed" ? answer.why : UNREACHED);
+    case "kept_key":
+      return atStart(place, whyOver(place, answer));
   }
-  if (answer.kind === "start_failed") {
-    return atStart(place, answer.why);
-  }
-  if (session === "start_tap") {
-    return atStart(place, UNREACHED);
-  }
-  return atStart(place, lost === null ? null : ENDED_LINE);
+  return place.session.hosting ? atStart(place, whyOver(place, answer)) : guestsUnseen(place, answer);
 }
+
+function whyOver({ lost }: PlaceOf<"starting_up">, answer: StartFailed | SessionOver): string | null {
+  if (answer.kind === "start_failed") {
+    return answer.why;
+  }
+  return lost === null ? null : ENDED_LINE;
+}
+
+const guestsUnseen = (place: PlaceOf<"starting_up">, answer: StartFailed | SessionOver) =>
+  endedAs(place, { kind: "unseen", notStarted: whyNotStarted(answer, place.stage) });
 
 function whyNotStarted(answer: StartFailed | SessionOver, stage: StartStage | null): "failed" | "ended" | null {
   if (answer.kind === "start_failed") {

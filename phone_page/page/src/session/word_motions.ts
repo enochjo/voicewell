@@ -6,7 +6,7 @@ import { partAround, partIn, slidingIn } from "./session_parts";
 const SLIDES = timed("--motion-word-slides", "--ease-growing");
 const GOES = timed("--motion-word-goes", "--ease-slowing");
 const COMES = timed("--motion-word-comes", "--ease-slowing");
-const CLEARS_FIRST = [{ opacity: 0 }, { opacity: 0, offset: 0.3 }, { opacity: 1 }];
+const CLEARS_FIRST: readonly Keyframe[] = [{ opacity: 0 }, { opacity: 0, offset: 0.3 }, { opacity: 1 }];
 const SAME_LINE = 4;
 
 interface Standing {

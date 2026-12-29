@@ -35,13 +35,19 @@ export function pullsOn({ menu, tab }: MenuAndTab, pulled: () => Pulled): Pullin
       return;
     }
     const goes = pressing.pulledTo === null ? wayOf(event, pressing) : "across";
-    if (goes === "down") {
-      pressing = null;
-    } else if (goes === "across") {
-      const across = event.clientX - pressing.from.clientX;
-      const pulledTo = held(pressing.shareThen - across / menu.current.offsetWidth);
-      pressing = { ...pressing, pulledTo };
-      pulled().moved(pulledTo, isFarEnough(pulledTo));
+    switch (goes) {
+      case null:
+        return;
+      case "down":
+        pressing = null;
+        return;
+      case "across": {
+        const across = event.clientX - pressing.from.clientX;
+        const pulledTo = held(pressing.shareThen - across / menu.current.offsetWidth);
+        pressing = { ...pressing, pulledTo };
+        pulled().moved(pulledTo, isFarEnough(pulledTo));
+        return;
+      }
     }
   };
   const ended = (event: PointerEvent) => {
@@ -54,7 +60,7 @@ export function pullsOn({ menu, tab }: MenuAndTab, pulled: () => Pulled): Pullin
       const across = event.clientX - from.clientX;
       const fast = event.type === "pointerup" && Math.abs(across) / (event.timeStamp - from.timeStamp) > FAST;
       liftedAt = event.timeStamp;
-      pulled().letGo(fast ? across < 0 : isFarEnough(pulledTo));
+      pulled().letGo({ out: fast ? across < 0 : isFarEnough(pulledTo) });
     }
   };
   const clicked = (event: MouseEvent) => {
@@ -75,7 +81,7 @@ export function pullsOn({ menu, tab }: MenuAndTab, pulled: () => Pulled): Pullin
       const wasPulled = pressing !== null && pressing.pulledTo !== null;
       pressing = null;
       if (wasPulled) {
-        pulled().letGo(false);
+        pulled().letGo({ out: false });
       }
     },
     stop: () => heard.abort(),

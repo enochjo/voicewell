@@ -7,6 +7,7 @@ import {
 } from "./conversation";
 import { type PageHeld, pageIn } from "./held";
 import { isCovered, menuIsOut } from "./menu";
+import type { Place } from "./place";
 import { type ProblemShown, problemsShown } from "./problems";
 import { startWaitedOn } from "./start_up";
 
@@ -23,7 +24,7 @@ interface SessionShown {
 
 export function sessionShown(page: PageHeld): SessionShown {
   const { place } = pageIn(page);
-  const inSession = place.kind === "in_session";
+  const inSession = place.kind === "in_session" ? place : null;
   const startWaits = startWaitedOn(place);
   const conversation = startWaits ? null : conversationOn(place);
   return {
@@ -32,8 +33,10 @@ export function sessionShown(page: PageHeld): SessionShown {
     covered: isCovered(place),
     startWaits,
     conversation: conversation === null ? null : conversationShown(conversation),
-    voicesNameable: inSession,
-    problems: inSession ? problemsShown(place) : null,
-    ended: place.kind === "session_ended",
+    voicesNameable: inSession !== null,
+    problems: inSession === null ? null : problemsShown(inSession),
+    ended: hasEnded(place),
   };
 }
+
+const hasEnded = (place: Place) => place.kind === "session_ended";

@@ -53,25 +53,26 @@ export function Menu({
   const tab = useRef<HTMLButtonElement>(null);
   const now = menuShown(page);
   const [menu, slidAway] = useKeptUntilGone<MenuDrawn>(now === null ? null : { page, shown: now }, drawAgain);
+  const leaves = now === null;
+  const out = now?.out === true;
   const stands = standsAs(now);
-  const out = stands === "out";
   const { lifted, pulledPast, pulled, letGo, landed } = useLifted(out, drawAgain);
   const there = () => {
     if (!out) {
       landed();
       gone();
     }
-    if (stands === "leaves") {
+    if (leaves) {
       slidAway();
     }
   };
   const slides = useChanged(whole, { look: "transform", ...SLIDES, there }, stands);
-  useWhileItStands(drawsInTo, tab, stands !== "leaves");
+  useWhileItStands(drawsInTo, tab, !leaves);
   usePull(
     pullsOn,
     { menu: whole, tab },
     {
-      able: !under && stands !== "leaves",
+      able: !(under || leaves),
       out,
       moved: (share, farEnough) => {
         const width = whole.current?.offsetWidth ?? 0;
@@ -79,7 +80,7 @@ export function Menu({
         dimming.at(share);
         pulled(farEnough);
       },
-      letGo: (goesOut) => {
+      letGo: ({ out: goesOut }) => {
         slides.letGo();
         dimming.letGo();
         letGo();
@@ -91,7 +92,7 @@ export function Menu({
     return null;
   }
   return (
-    <div className={under ? "menu under" : "menu"} inert={under || stands === "leaves"}>
+    <div className={under ? "menu under" : "menu"} inert={under || leaves}>
       <div
         className={`menu-whole ${stands}${lifted ? " lifted" : ""}`}
         role="dialog"

@@ -53,15 +53,15 @@ function turnedOver({ shown, said }: BeforeAndAfter): Run {
 
 function longestInCommon({ shown, said }: BeforeAndAfter): readonly (readonly number[])[] {
   let below: readonly number[] = [];
-  const longest = [...shown].reverse().map((one) => {
+  const longest = shown.toReversed().map((one) => {
     const row: number[] = [];
-    for (const [to, other] of [...said.entries()].reverse()) {
+    for (const [to, other] of [...said.entries()].toReversed()) {
       row[to] = alike(one, other) ? 1 + (below[to + 1] ?? 0) : Math.max(below[to] ?? 0, row[to + 1] ?? 0);
     }
     below = row;
     return row;
   });
-  return longest.reverse();
+  return longest.toReversed();
 }
 
 function pairsIn({ shown, said }: BeforeAndAfter): readonly Pair[] {

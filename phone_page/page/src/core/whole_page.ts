@@ -54,11 +54,12 @@ function placeAfter({ place, signIn }: WholePage, happening: Happening): StepTo<
   if (happening.kind === "front_desk_answered") {
     return placeAnswered(place, happening);
   }
-  const told = happening.kind === "message_arrived" ? read(happening.text, toPhone) : happening;
-  return told !== null && isOf(PLACE_HANDLERS, told)
-    ? placeStep(told.kind, { place, signIn }, told)
-    : { to: place, effects: [] };
+  const told = messageIn(happening) ?? happening;
+  return isOf(PLACE_HANDLERS, told) ? placeStep(told.kind, { place, signIn }, told) : { to: place, effects: [] };
 }
+
+const messageIn = (happening: Happening) =>
+  happening.kind === "message_arrived" ? read(happening.text, toPhone) : null;
 
 function placeStep<Kind extends keyof ByKind<PlaceTold>>(
   kind: Kind,

@@ -3,7 +3,7 @@ import type { Happening, MenuHappening } from "./happening";
 import { type PageHeld, pageIn } from "./held";
 import { nameOf } from "./languages";
 import { micWanted, whereSoundGoes } from "./mic";
-import { type MenuPart, type MenuRow, type Place, rowTapped } from "./place";
+import { type MenuPart, type MenuRow, type Place, type PlaceOf, rowTapped } from "./place";
 import { type Handlers, mayComeLate, onlyHappensAt } from "./step";
 
 export const menuShut: MenuPart = { out: false, row: null };
@@ -47,9 +47,23 @@ export function menuShown(page: PageHeld): MenuShown | null {
 }
 
 export function menuOf(place: Place): MenuShown | null {
-  if (place.kind !== "in_session" || place.recorder.kind === "waiting") {
+  if (place.kind !== "in_session") {
     return null;
   }
+  switch (place.recorder.kind) {
+    case "waiting":
+      return null;
+    case "reading":
+      return menuWith(place, whereSoundGoes(place.session.hosting));
+    case "ready":
+    case "record_starting":
+    case "off_but_wanted":
+    case "recording":
+      return menuWith(place, null);
+  }
+}
+
+function menuWith(place: PlaceOf<"in_session">, micAsks: string | null): MenuShown {
   const { here } = place;
   return {
     out: place.menu.out,
@@ -57,7 +71,7 @@ export function menuOf(place: Place): MenuShown | null {
     status: here === 0 ? "Translating" : `Translating · ${here} here`,
     speaks: place.speaks === null ? "Choose one" : nameOf(place.speaks),
     micOn: micWanted(place.recorder),
-    micAsks: place.recorder.kind === "reading" ? whereSoundGoes(place.session.hosting) : null,
+    micAsks,
     rows: place.session.hosting
       ? [opening("language"), micRow, opening("invite"), opening("credits"), opening("end")]
       : [opening("language"), micRow, opening("invite"), opening("member")],

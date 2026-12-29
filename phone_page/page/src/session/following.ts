@@ -27,7 +27,7 @@ export function followingOf(session: HTMLElement, conversing: boolean, held: () 
   let last = 0;
 
   const nearItsEnd = () => toItsEnd(session) < NEAR_THE_END;
-  const look = (readerScrolls: boolean) => {
+  const look = ({ readerScrolls }: { readonly readerScrolls: boolean }) => {
     if (held()) {
       return;
     }
@@ -39,16 +39,16 @@ export function followingOf(session: HTMLElement, conversing: boolean, held: () 
   };
   const reader = readersHold((scrolledUp) => {
     gliding &&= !scrolledUp;
-    look(scrolledUp);
+    look({ readerScrolls: scrolledUp });
   });
   const scrolled = () => {
     if (reader.holds() || (scrolledTo() < glidesFrom && !nearItsEnd())) {
       reader.touched();
     }
-    look(!gliding);
+    look({ readerScrolls: !gliding });
   };
   const endMoved = () => {
-    look(false);
+    look({ readerScrolls: false });
     problems.pushedDown();
     if (!gliding) {
       glidesFrom = scrolledTo();
@@ -83,7 +83,7 @@ export function followingOf(session: HTMLElement, conversing: boolean, held: () 
   return {
     endMoved,
     toTheEnd: () => {
-      look(false);
+      look({ readerScrolls: false });
       if (following && !(reader.holds() || held())) {
         scrollDown(toItsEnd(session));
       }

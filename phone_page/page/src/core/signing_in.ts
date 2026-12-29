@@ -4,6 +4,7 @@ import {
   type Answered,
   type AnswerTo,
   ASKED_AGAIN_AFTER_SECONDS,
+  type Asked,
   type AskName,
   answerIn,
   asking,
@@ -36,6 +37,28 @@ export function checking({ signIn: mark, lastStart }: Pick<Kept, "signIn" | "las
 
 function askingToSignIn(idToken: string): Effect {
   return asking({ kind: "sign_in", google_id_token: idToken });
+}
+
+function markOn(asked: Asked): string | null {
+  switch (asked.kind) {
+    case "see_account":
+    case "sign_out":
+    case "make_group":
+    case "become_a_member":
+    case "say_whose_voice":
+    case "delete_voice":
+    case "remove_member":
+    case "buy":
+    case "refund":
+    case "delete_account":
+    case "start_session":
+      return asked.sign_in;
+    case "sign_in":
+    case "follow_start":
+    case "end_or_cancel":
+    case "see_receipt":
+      return null;
+  }
 }
 
 function markHeld(signIn: SignInState): string | null {
@@ -75,7 +98,7 @@ const ANSWERS: SignInAnswers<"see_account" | "sign_in" | keyof typeof accountAns
 };
 
 export function signInAnswered(signIn: SignInState, { asked, text }: Answered): StepTo<SignInState> {
-  if (("sign_in" in asked ? asked.sign_in : null) !== markHeld(signIn)) {
+  if (markOn(asked) !== markHeld(signIn)) {
     return { to: signIn, effects: [] };
   }
   const answer = answerIn(asked.kind, text);

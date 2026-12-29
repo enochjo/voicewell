@@ -18,4 +18,4 @@ export const clock = {
     });
     return () => cancelAnimationFrame(frame);
   },
-};
+} as const;

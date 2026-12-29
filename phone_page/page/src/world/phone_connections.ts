@@ -85,9 +85,11 @@ export function phoneConnections(happened: Happened): PhoneConnections {
       hold(connection, its);
       socket.addEventListener(
         "message",
-        whileHeld(connection, its, ({ data }: MessageEvent<string>) =>
-          happened({ kind: "message_arrived", text: data }),
-        ),
+        whileHeld(connection, its, ({ data }: MessageEvent<unknown>) => {
+          if (typeof data === "string") {
+            happened({ kind: "message_arrived", text: data });
+          }
+        }),
       );
     },
     record: (effect) => {
@@ -110,7 +112,7 @@ export function phoneConnections(happened: Happened): PhoneConnections {
             whileHeld<void>(connection, its, () => happened({ kind: "recorder_stopped" })),
           );
         }),
-        whileHeld(connection, opening, (failure) => {
+        whileHeld(connection, opening, (failure: unknown) => {
           letGo(connection);
           happened({ kind: "recorder_failed", why: failure instanceof MicNotAllowed ? "not_allowed" : "failed" });
         }),
@@ -129,7 +131,11 @@ interface OpenRecorder {
 }
 
 function heardWith({ mic, audio, recorder }: OpenRecorder, then: (samples: Float32Array) => void): void {
-  recorder.port.addEventListener("message", ({ data }: MessageEvent<Float32Array>) => then(data));
+  recorder.port.addEventListener("message", ({ data }: MessageEvent<unknown>) => {
+    if (data instanceof Float32Array) {
+      then(data);
+    }
+  });
   recorder.port.start();
   audio.createMediaStreamSource(mic).connect(recorder);
   recorder.connect(audio.destination);
@@ -160,8 +166,8 @@ function stopped(mic: MediaStream): void {
 class MicNotAllowed extends Error {}
 
 function micOpened(ask: MediaTrackConstraints): Promise<MediaStream> {
-  return navigator.mediaDevices.getUserMedia({ audio: ask }).catch((refused: DOMException) => {
-    throw refused.name === "NotAllowedError" ? new MicNotAllowed() : refused;
+  return navigator.mediaDevices.getUserMedia({ audio: ask }).catch((refused: unknown) => {
+    throw refused instanceof DOMException && refused.name === "NotAllowedError" ? new MicNotAllowed() : refused;
   });
 }
 
@@ -175,13 +181,13 @@ async function openRecorder(
   const mic = await micOpened(ask);
   if (signal.aborted) {
     stopped(mic);
-    throw signal.reason;
+    signal.throwIfAborted();
   }
   let audio: AudioContext | null = null;
   let socket: WebSocket | null = null;
   signal.addEventListener("abort", () => {
     stopped(mic);
-    audio?.close().catch((refused) => console.warn("The page's audio didn't close", refused));
+    audio?.close().catch((refused: unknown) => console.warn("The page's audio didn't close", refused));
     socket?.close();
   });
   const unlessLetGo = <Opened>(opening: Promise<Opened>) =>

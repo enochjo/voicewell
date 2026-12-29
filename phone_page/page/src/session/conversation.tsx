@@ -11,7 +11,7 @@ import { useDrawnBefore } from "./hooks/drawn_before";
 import { useSessionMotions } from "./hooks/session_motions";
 import { useSlides } from "./hooks/slides";
 import { useTapped } from "./hooks/tapped";
-import { useWhileItStands } from "./hooks/while_it_stands";
+import { useWhileDrawn } from "./hooks/while_it_stands";
 import { Message, VoicewellsBubble } from "./message";
 import { markedAs } from "./session_parts";
 import { Words } from "./words";
@@ -28,7 +28,7 @@ export function Conversation({
 }) {
   const { movesPastTheTab } = useSessionMotions().tab;
   const feed = useRef<HTMLOListElement>(null);
-  useWhileItStands(movesPastTheTab, feed, true);
+  useWhileDrawn(movesPastTheTab, feed);
   const justSaid = useDrawnBefore();
   const folds = useLastDrawn(originalsShown) === originalsShown ? null : FOLDS;
   useSent(() => (folds === null ? [] : standingIn(feed)), folds, null);

@@ -73,8 +73,8 @@ export const accountAnswers: SignInAnswers<
       ? { to: { ...account, buyNote: "Buying couldn't start. Try again." }, effects: [{ kind: "close_checkout" }] }
       : { to: account, effects: [{ kind: "open_checkout", address: answer.address }] },
   ),
-  refund: rowAnswered((refund) => ({ refund })),
-  delete_account: rowAnswered((deletion) => ({ deletion })),
+  refund: rowAnswered((account, refund) => ({ ...account, refund })),
+  delete_account: rowAnswered((account, deletion) => ({ ...account, deletion })),
   say_whose_voice: voiceAnswered(),
   delete_voice: voiceAnswered(),
   remove_member: signedIn((account, answer) =>
@@ -96,15 +96,15 @@ function signedIn<Told extends readonly unknown[]>(
   return onlyHappensWhile({ signed_in: then });
 }
 
-function rowAnswered(changed: (ask: RowAsk) => Partial<Pick<Account, "refund" | "deletion">>) {
+function rowAnswered(standing: (account: SignInAt<"signed_in">, ask: RowAsk) => SignInAt<"signed_in">) {
   return signedIn((account, answer: AccountShown | EndSessionFirst | null) => {
     switch (answer?.kind) {
       case undefined:
-        return { to: { ...account, ...changed("unreached") }, effects: [askingAccount(account.sign_in)] };
+        return { to: standing(account, "unreached"), effects: [askingAccount(account.sign_in)] };
       case "end_session_first":
-        return { to: { ...account, ...changed("hosting") }, effects: [] };
+        return { to: standing(account, "hosting"), effects: [] };
       case "account_shown":
-        return accountTold({ ...account, ...changed(null) }, answer);
+        return accountTold(standing(account, null), answer);
     }
   });
 }

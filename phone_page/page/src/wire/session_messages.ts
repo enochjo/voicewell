@@ -106,15 +106,15 @@ export interface SessionEnded {
 
 const records: Records = {
   let_in: {"audio_key": "text"},
-  bubble: {"id": "whole number", "caption": "text", "heard": {"orNone": "text"}, "progress": {"words": ["on_its_way", "written", "not_captioned"]}},
-  bubble_gone: {"id": "whole number"},
-  said_by: {"voice": {"orNone": "whole number"}, "bubbles": {"list": "whole number"}},
-  voice_named: {"voice": "whole number", "name": "text"},
+  bubble: {"id": "whole_number", "caption": "text", "heard": {"orNone": "text"}, "progress": {"words": ["on_its_way", "written", "not_captioned"]}},
+  bubble_gone: {"id": "whole_number"},
+  said_by: {"voice": {"orNone": "whole_number"}, "bubbles": {"list": "whole_number"}},
+  voice_named: {"voice": "whole_number", "name": "text"},
   caught_up: {},
-  people_here: {"count": "whole number"},
-  languages_changed: {"change": {"words": ["joined", "left", "changed"]}, "language": "text", "yours": "yes or no"},
+  people_here: {"count": "whole_number"},
+  languages_changed: {"change": {"words": ["joined", "left", "changed"]}, "language": "text", "yours": "yes_or_no"},
   voices_not_read: {},
-  hosts_credits: {"low": "yes or no"},
+  hosts_credits: {"low": "yes_or_no"},
   session_ended: {},
 };
 

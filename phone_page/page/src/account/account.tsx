@@ -10,7 +10,7 @@ import { CreditsIcon, PersonIcon, ReceiptIcon, RefundIcon, SignOutIcon, TrashIco
 import { Choice, Choices, DangerButton, QuietButton } from "../parts/parts";
 import { RowSays, type RowShown, Rows } from "../parts/rows";
 import { usePage } from "../world/page_given";
-import { useBroughtIntoView } from "./hooks/brought_into_view";
+import { useBroughtIntoView, useBroughtIntoViewOnceOpen } from "./hooks/brought_into_view";
 import { ReceiptInShort, timeShown } from "./receipt";
 import "./account.css";
 
@@ -150,7 +150,7 @@ function Voices({ account: { voices } }: { readonly account: AccountPanelShown }
 function ChosenVoice({ chosen: { line, note, claim, ready } }: { readonly chosen: ChosenVoiceShown }) {
   const { happened } = usePage();
   const offered = useRef<HTMLDivElement>(null);
-  useBroughtIntoView(offered, true);
+  useBroughtIntoView(offered);
   return (
     <div className="chosen-voice" ref={offered}>
       <RowSays line={line} note={note}>
@@ -177,7 +177,7 @@ function Deletion({
 }) {
   const { happened } = usePage();
   const says = useRef<HTMLDivElement>(null);
-  useBroughtIntoView(says, open);
+  useBroughtIntoViewOnceOpen(says, open);
   return (
     <div ref={says}>
       <RowSays line={DELETING_DOES} note={note}>

@@ -143,7 +143,7 @@ interface Unseen {
 
 const { begins, goes } = machine<Where, PlaceLeadsTo, "start" | "starting_up">();
 
-const NOTHING_OPEN = { open: null, row: null, member: null, cancelling: null };
+const NOTHING_OPEN = { open: null, row: null, member: null, cancelling: null } as const;
 
 export function openedAtStart(speaks: string | null): PlaceOf<"start"> {
   return begins({ ...NOTHING_OPEN, kind: "start", speaks, problem: null });
@@ -155,7 +155,7 @@ export function atStart(from: LeadsPlaceTo<"start">, problem: string | null): Pl
 
 type KnownStartingUp = Pick<StartingUp, "speaks" | "key" | "session"> & Partial<Omit<StartingUp, "kind">>;
 
-const NOTHING_KNOWN = { stage: null, pace: null, invited: null, lost: null, silent: false, copying: null };
+const NOTHING_KNOWN = { stage: null, pace: null, invited: null, lost: null, silent: false, copying: null } as const;
 
 export function openedStartingUp(known: KnownStartingUp): PlaceOf<"starting_up"> {
   return begins({ ...NOTHING_KNOWN, ...known, kind: "starting_up" });
