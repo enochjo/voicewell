@@ -25,9 +25,9 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           last=$(gh run list --workflow deploy-front-desk.yml --branch main --status success --limit 1 \
-            --json headSha --jq '.[0].headSha')
-          git fetch --quiet --depth=1 origin "$last"
-          if [[ "$(scripts/what-changed "$last")" == documents ]]; then
+            --json headSha --jq '.[0].headSha // empty')
+          [[ -z "$last" ]] || git fetch --quiet --depth=1 origin "$last"
+          if [[ -n "$last" && "$(scripts/what-changed "$last")" == documents ]]; then
             echo "Only documents changed since the last deploy, of $last: skipping the deploy."
             echo "deploy=false" >> "$GITHUB_OUTPUT"
           else
