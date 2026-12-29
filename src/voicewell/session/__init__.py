@@ -15,7 +15,8 @@ from voicewell.session.hearing import Hearing, LiveTurn, SettledTurn, TurnGone
 from voicewell.session.ids import TurnId
 from voicewell.session.listener import Heard, HeardAs, Listener
 from voicewell.session.phones import Phones
-from voicewell.session.turns import TURNS_BEFORE, Settled
+from voicewell.session.turn_life import Sentence, sentence_of
+from voicewell.session.turns import TURNS_BEFORE
 from voicewell.session.writer import ToRead, ToTranslate, Writer
 from voicewell.shared.clock import Clock
 from voicewell.shared.desk_link import (
@@ -84,9 +85,9 @@ class Session:
         await _told_all(self._begun.result().phones)
         return heard
 
-    def was_said(self, turn: TurnId) -> Settled:
-        said = self._begun.result().turns.now(turn)
-        assert isinstance(said, Settled), f"turn {turn} hasn't settled"
+    def was_said(self, turn: TurnId) -> Sentence:
+        said = sentence_of(self._begun.result().turns.now(turn))
+        assert said is not None, f"turn {turn} hasn't settled"
         return said
 
     def _heard(self, what: LiveTurn | SettledTurn | TurnGone) -> None:

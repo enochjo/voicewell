@@ -1,4 +1,4 @@
-from collections.abc import Callable, Iterable, Iterator, Sequence
+from collections.abc import Callable, Iterator, Sequence
 from collections.abc import Set as AbstractSet
 from typing import Protocol
 
@@ -22,7 +22,7 @@ from voicewell.session.messages import (
     VoiceNamed,
     VoicesNotRead,
 )
-from voicewell.session.voices import Voices, WhoIsWho
+from voicewell.session.voices import Voices
 from voicewell.shared.desk_link import SessionOrder
 
 __all__ = ["Phones"]
@@ -46,26 +46,24 @@ class _Here:
     def __init__(self, phone: Phone, *, hosts: bool) -> None:
         self.hosts = hosts
         self._phone = phone
-        self._known = dict[object, _Fact]()
-        self._said_by = dict[TurnId, VoiceNumber | None]()
+        self._told: Sequence[_Fact] = ()
 
-    def should_know(self, facts: Iterable[_Fact]) -> None:
+    def should_know(self, facts: Sequence[_Fact]) -> None:
+        before, self._told = self._told, facts
         for fact in facts:
             match fact:
                 case SaidBy(voice, turns):
-                    news = tuple(turn for turn in turns if self._said_by.get(turn) != voice)
-                    self._said_by |= dict.fromkeys(news, voice)
-                    if news:
+                    if news := tuple(turn for turn in turns if turn not in _turns_of(voice, told=before)):
                         self._phone.tell(SaidBy(voice, news))
-                case VoiceNamed(voice):
-                    self._knows(fact, about=(VoiceNamed, voice))
-                case LetIn() | HostsCredits() | VoicesNotRead() | PeopleHere() | CaughtUp() | SessionEnded():
-                    self._knows(fact, about=type(fact))
+                case (LetIn() | HostsCredits() | VoicesNotRead() | VoiceNamed()) | (
+                    PeopleHere() | CaughtUp() | SessionEnded()
+                ):
+                    if fact not in before:
+                        self._phone.tell(fact)
 
-    def _knows(self, fact: _Fact, *, about: object) -> None:
-        if self._known.get(about) != fact:
-            self._known[about] = fact
-            self._phone.tell(fact)
+
+def _turns_of(voice: VoiceNumber | None, *, told: Sequence[_Fact]) -> AbstractSet[TurnId]:
+    return {turn for fact in told if isinstance(fact, SaidBy) and fact.voice == voice for turn in fact.bubbles}
 
 
 class Phones:
@@ -84,7 +82,6 @@ class Phones:
         self._asks = asks
         self._session = session
         self._here: dict[Phone, _Here] = {}
-        self._who = WhoIsWho({}, {}, {})
         self._credits_low = False
         self._stop_waiting_for_someone = self._ends_left_empty()
 
@@ -120,17 +117,13 @@ class Phones:
         if language is not None:
             self._tell_if_languages_changed(phone, "left", language, before=before)
 
-    def follow(self, who: WhoIsWho) -> None:
-        self._who = who
-        self.bring_up_to_date()
-
     def credits_are(self, *, low: bool) -> None:
         self._credits_low = low
         self.bring_up_to_date()
 
     def bring_up_to_date(self) -> None:
         for phone, here in self._here.items():
-            here.should_know(self._facts_for(phone, hosts=here.hosts))
+            here.should_know(tuple(self._facts_for(phone, hosts=here.hosts)))
 
     def _facts_for(self, phone: Phone, *, hosts: bool) -> Iterator[_Fact]:
         yield LetIn(phone.audio_key)
@@ -138,10 +131,11 @@ class Phones:
             yield HostsCredits(self._credits_low)
             if not self._session.voices_read:
                 yield VoicesNotRead()
-        for voice, name in self._who.names.items():
+        for voice, name in self._voices.names.items():
             yield VoiceNamed(voice, name)
-        for by in dict.fromkeys(self._who.said.values()):
-            yield SaidBy(by, tuple(turn for turn, voice in self._who.said.items() if voice == by))
+        said_by = self._voices.said_by
+        for by in dict.fromkeys(said_by.values()):
+            yield SaidBy(by, tuple(turn for turn, voice in said_by.items() if voice == by))
         yield PeopleHere(len(self._here))
         if self._captions.language_of(phone) is not None:
             yield CaughtUp()

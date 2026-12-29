@@ -61,8 +61,11 @@ layers = [
     "captions | group_voices",
     "turns",
     "asks",
+    "bubble_life | caption_life",
+    "turn_life",
     "hearing | spoken_words | writer",
     "listener | messages | voices",
+    "name_life | voice_life",
     "ids",
 ]
 

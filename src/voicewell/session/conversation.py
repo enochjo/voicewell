@@ -1,5 +1,5 @@
 import logging
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 
 from voicewell.session.asks import Asks
 from voicewell.session.captions import Captions
@@ -7,8 +7,8 @@ from voicewell.session.group_voices import GroupVoices
 from voicewell.session.ids import TurnId
 from voicewell.session.phones import Phones
 from voicewell.session.turns import Turns
-from voicewell.session.voices import Voices, WhoIsWho
-from voicewell.shared.desk_link import EnrolledVoice, Orders, SessionOrder
+from voicewell.session.voices import Voices
+from voicewell.shared.desk_link import EnrolledVoice, Orders, SessionOrder, VoiceId
 
 __all__ = ["Conversation"]
 
@@ -47,7 +47,7 @@ class Conversation:
     def _turn_changed(self, turn: TurnId) -> None:
         self._captions.changed(turn)
 
-    def _told_who_is_who(self, who: WhoIsWho) -> None:
-        self.phones.follow(who)
+    def _told_who_is_who(self, remembered: Mapping[VoiceId, EnrolledVoice]) -> None:
+        self.phones.bring_up_to_date()
         if self._group_voices is not None:
-            self._group_voices.follow(who.remembered)
+            self._group_voices.follow(remembered)

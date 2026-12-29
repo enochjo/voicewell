@@ -25,8 +25,8 @@ _ACCEPTED: Mapping[tuple[str, str], str] = {
         "each row is a saved VoiceForgotten. The voice's own row must go, name and voiceprint with it, and only "
         "change_voice adds one here, where what_stands says so"
     ),
-    ("blanks", "voicewell.session.captions: bubble.caption"): _READ_BY_OLDER_PAGES,
-    ("blanks", "voicewell.session.captions: to.caption"): _READ_BY_OLDER_PAGES,
+    ("blanks", "voicewell.session.bubble_life: bubble.caption"): _READ_BY_OLDER_PAGES,
+    ("blanks", "voicewell.session.bubble_life: to.caption"): _READ_BY_OLDER_PAGES,
     ("outside", "voicewell.shared.locks: os.environ"): (
         "the entry command that starts a run hears of its waits through the run's environment alone, and nothing deployed "
         "loads this"

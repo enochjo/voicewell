@@ -44,7 +44,11 @@ def read_arrival(text: str) -> Arrived | None:
 
 def read_from_phone(text: str) -> FromPhoneLetIn | None:
     said = read_exactly(text, FromPhoneLetIn)
-    return None if isinstance(said, LanguageChosen) and said.language not in READABLE else said
+    match said:
+        case LanguageChosen(language) if language not in READABLE:
+            return None
+        case None | LanguageChosen() | NameVoice() | EndSession():
+            return said
 
 
 @dataclass(frozen=True)
@@ -53,6 +57,14 @@ class LetIn:
 
 
 type Progress = Literal["on_its_way", "written", "not_captioned"]
+
+
+def is_written(progress: Progress) -> bool:
+    match progress:
+        case "written":
+            return True
+        case "on_its_way" | "not_captioned":
+            return False
 
 
 @dataclass(frozen=True)

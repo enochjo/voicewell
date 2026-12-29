@@ -4,13 +4,31 @@ from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, replace
 
 import numpy as np
-import numpy.typing as npt
 
+from voicewell.session import name_life, voice_life
 from voicewell.session.ids import TurnId, VoiceNumber
+from voicewell.session.name_life import CalledForNow, IsNot, NameHappening, NameNow, Recognised, Remembered, people_of
+from voicewell.session.voice_life import (
+    HeardSoFar,
+    HeardWhole,
+    Named,
+    NamedByHand,
+    SaidBySomeone,
+    SoFar,
+    Sounded,
+    SoundsLike,
+    SoundsMoreLike,
+    TurnWent,
+    Vector,
+    VoiceHappening,
+    VoicesJoined,
+    Whole,
+    tells_whose,
+)
 from voicewell.shared.desk_link import EnrolledVoice, VoiceId
 from voicewell.shared.voiceprints import ONE_PERSON, direction, likeness
 
-__all__ = ["Voices", "WhoIsWho"]
+__all__ = ["Voices"]
 
 _SURELY_THEM = 0.6
 _LIKE_NOBODY = 0.2
@@ -20,51 +38,15 @@ _REMEMBERED_COUNTS_AS_SECONDS = 10.0
 _LEAST_SECONDS = 0.01
 _ANY_DIFFERENCE = 1e-6
 
-type _Vector = npt.NDArray[np.float64]
-
-
-@dataclass(frozen=True)
-class WhoIsWho:
-    said: Mapping[TurnId, VoiceNumber | None]
-    names: Mapping[VoiceNumber, str]
-    remembered: Mapping[VoiceId, EnrolledVoice]
-
-
-@dataclass(frozen=True)
-class _Heard:
-    direction: _Vector
-    seconds: float
-
-
-@dataclass(frozen=True)
-class _SoFar:
-    heard: _Heard
-    voice: VoiceNumber | None
-
-
-@dataclass(frozen=True)
-class _Whole:
-    heard: _Heard
-    voice: VoiceNumber
-
-
-@dataclass(frozen=True)
-class _Named:
-    heard: _Heard
-    voice: VoiceNumber
-
-
-type _Turn = _SoFar | _Whole | _Named
-
 
 @dataclass(frozen=True)
 class _Sound:
-    remembered: _Vector
-    heard: _Vector
+    remembered: Vector
+    heard: Vector
     seconds: float
 
     @property
-    def direction(self) -> _Vector:
+    def direction(self) -> Vector:
         return direction(self.remembered + self.heard)
 
     @property
@@ -75,29 +57,11 @@ class _Sound:
 @dataclass(frozen=True)
 class _Person:
     voice: EnrolledVoice
-    met_as: _Vector | None
+    met_as: Vector | None
 
     @property
-    def direction(self) -> _Vector:
+    def direction(self) -> Vector:
         return direction(np.array(self.voice.voiceprint)) if self.met_as is None else self.met_as
-
-
-@dataclass(frozen=True)
-class _Remembered:
-    person: VoiceId
-
-    @property
-    def people(self) -> tuple[VoiceId, ...]:
-        return (self.person,)
-
-
-@dataclass(frozen=True)
-class _NamedForNow:
-    text: str
-    people: tuple[VoiceId, ...]
-
-
-type _Name = _Remembered | _NamedForNow
 
 
 class Voices:
@@ -106,12 +70,12 @@ class Voices:
         enrolled: Sequence[EnrolledVoice],
         *,
         new_voice_id: Callable[[], VoiceId],
-        tell: Callable[[WhoIsWho], None],
+        tell: Callable[[Mapping[VoiceId, EnrolledVoice]], None],
     ) -> None:
         self._new_voice_id = new_voice_id
         self._tell = tell
-        self._turns: dict[TurnId, _Turn] = {}
-        self._names: dict[VoiceNumber, _Name] = {}
+        self._turns: dict[TurnId, SaidBySomeone] = {}
+        self._names: dict[VoiceNumber, NameNow] = {}
         self._people = {voice.id: _Person(voice, direction(np.array(voice.voiceprint))) for voice in enrolled}
         self._numbers = map(VoiceNumber, itertools.count(1))
 
@@ -119,34 +83,45 @@ class Voices:
         return self._turns[turn].voice if turn in self._turns else None
 
     def heard_so_far(self, turn: TurnId, voiceprint: Sequence[float], seconds: float) -> None:
-        if not isinstance(self._turns.get(turn), _Whole | _Named):
-            self._is_now(turn, _SoFar(_heard(voiceprint, seconds), None))
+        self._happens(turn, HeardSoFar(_sounded(voiceprint, seconds)))
         self._look_again()
 
     def heard_whole(self, turn: TurnId, voiceprint: Sequence[float], seconds: float) -> None:
-        heard, before = _heard(voiceprint, seconds), self._turns.get(turn)
-        if isinstance(before, _Named):
-            self._is_now(turn, _Named(heard, before.voice))
-        else:
-            was = before.voice if isinstance(before, _Whole) else None
-            self._is_now(turn, _Whole(heard, self._whose(turn, heard, was=was)))
+        heard = _sounded(voiceprint, seconds)
+        self._happens(turn, HeardWhole(heard, self._said_whole_by(turn, heard)))
         self._look_again()
 
     def gone(self, turn: TurnId) -> None:
-        if turn in self._turns and not isinstance(self._turns[turn], _Named):
-            del self._turns[turn]
-            self._look_again()
+        self._happens(turn, TurnWent())
+        self._look_again()
 
-    def _is_now(self, turn: TurnId, said: _Turn) -> None:
-        self._turns[turn] = said
+    def _happens(self, turn: TurnId, happened: VoiceHappening) -> None:
+        now = voice_life.after(self._turns.get(turn), happened)
+        if now is None:
+            self._turns.pop(turn, None)
+        else:
+            self._turns[turn] = now
 
-    def _takes_name(self, voice: VoiceNumber, name: _Name) -> None:
-        self._names[voice] = name
+    def _is_called(self, voice: VoiceNumber, happened: NameHappening) -> None:
+        now = name_life.after(self._names.get(voice), happened)
+        if now is None:
+            self._names.pop(voice, None)
+        else:
+            self._names[voice] = now
 
     def _is_someone(self, known: VoiceId, person: _Person) -> None:
         self._people[known] = person
 
-    def _whose(self, turn: TurnId, heard: _Heard, *, was: VoiceNumber | None) -> VoiceNumber:
+    def _said_whole_by(self, turn: TurnId, heard: Sounded) -> VoiceNumber:
+        match self._turns.get(turn):
+            case Named(voice=voice):
+                return voice
+            case Whole(voice=voice):
+                return self._whose(turn, heard, was=voice)
+            case None | SoFar():
+                return self._whose(turn, heard, was=None)
+
+    def _whose(self, turn: TurnId, heard: Sounded, *, was: VoiceNumber | None) -> VoiceNumber:
         others = self._sounds_but_of(turn)
         likeliest = self._likeliest(heard, others, lambda known_seconds: self._needed(heard, known_seconds))
         if likeliest is not None:
@@ -159,13 +134,13 @@ class Voices:
         while self._move_turns() or self._join_two():
             pass
         for turn, said in list(self._turns.items()):
-            if isinstance(said, _SoFar):
+            if isinstance(said, SoFar):
                 likeliest = self._likeliest(said.heard, self._sounds(), lambda _known_seconds: ONE_PERSON)
-                self._is_now(turn, replace(said, voice=None if likeliest is None else self._here(likeliest)))
-        self._tell_all()
+                self._happens(turn, SoundsLike(None if likeliest is None else self._here(likeliest)))
+        self._tell(self._as_now_heard())
 
     def _likeliest(
-        self, heard: _Heard, sounds: Mapping[VoiceNumber, _Sound], needed: Callable[[float], float]
+        self, heard: Sounded, sounds: Mapping[VoiceNumber, _Sound], needed: Callable[[float], float]
     ) -> VoiceNumber | VoiceId | None:
         alike: list[tuple[float, VoiceNumber | VoiceId]] = [
             (likeness, voice)
@@ -179,7 +154,7 @@ class Voices:
         ]
         return max(alike, key=lambda each: each[0], default=(0.0, None))[1]
 
-    def _needed(self, heard: _Heard, known_seconds: float) -> float:
+    def _needed(self, heard: Sounded, known_seconds: float) -> float:
         if heard.seconds < _LITTLE_SECONDS:
             return -math.inf
         return self._needed_from(min(heard.seconds, known_seconds))
@@ -191,7 +166,7 @@ class Voices:
         if isinstance(who, int):
             return who
         for voice, name in self._names.items():
-            if who in name.people:
+            if who in people_of(name):
                 return voice
         voice = next(self._numbers)
         self._recognise(voice, who)
@@ -199,10 +174,10 @@ class Voices:
 
     def _recognise(self, voice: VoiceNumber, known: VoiceId) -> None:
         self._let_go_of(known)
-        self._takes_name(voice, _Remembered(known))
+        self._is_called(voice, Recognised(known))
 
     def _not_among(self, voices: Iterable[VoiceNumber]) -> dict[VoiceId, _Person]:
-        here = {person for voice in voices if voice in self._names for person in self._names[voice].people}
+        here = {person for voice in voices for person in people_of(self._names.get(voice))}
         return {known: person for known, person in self._people.items() if known not in here}
 
     def _sounds(self) -> dict[VoiceNumber, _Sound]:
@@ -211,19 +186,19 @@ class Voices:
     def _sounds_but_of(self, turn: TurnId) -> dict[VoiceNumber, _Sound]:
         return self._sounds_of(each for number, each in self._turns.items() if number != turn)
 
-    def _sounds_of(self, turns: Iterable[_Turn]) -> dict[VoiceNumber, _Sound]:
-        by_voice: dict[VoiceNumber, list[_Heard]] = {}
+    def _sounds_of(self, turns: Iterable[SaidBySomeone]) -> dict[VoiceNumber, _Sound]:
+        by_voice: dict[VoiceNumber, list[Sounded]] = {}
         for turn in turns:
-            if isinstance(turn, _Whole | _Named):
+            if turn.voice is not None and tells_whose(turn):
                 by_voice.setdefault(turn.voice, []).append(turn.heard)
         return {voice: self._sound(voice, heard) for voice, heard in by_voice.items()}
 
-    def _sound(self, voice: VoiceNumber, each_heard: Sequence[_Heard]) -> _Sound:
+    def _sound(self, voice: VoiceNumber, each_heard: Sequence[Sounded]) -> _Sound:
         seconds = np.array([each.seconds for each in each_heard])
-        heard: _Vector = seconds @ np.array([each.direction for each in each_heard])
-        people = self._names[voice].people if voice in self._names else ()
+        heard: Vector = seconds @ np.array([each.direction for each in each_heard])
+        people = people_of(self._names.get(voice))
         met_as = [met_as for person in people if (met_as := self._people[person].met_as) is not None]
-        remembered: _Vector = _REMEMBERED_COUNTS_AS_SECONDS * np.sum([np.zeros_like(heard), *met_as], axis=0)
+        remembered: Vector = _REMEMBERED_COUNTS_AS_SECONDS * np.sum([np.zeros_like(heard), *met_as], axis=0)
         return _Sound(remembered, heard, float(seconds.sum()))
 
     def _move_turns(self) -> bool:
@@ -232,7 +207,7 @@ class Voices:
         free = [
             (number, turn)
             for number, turn in self._turns.items()
-            if isinstance(turn, _Whole) and sounds[turn.voice].known_seconds > turn.heard.seconds + _ANY_DIFFERENCE
+            if isinstance(turn, Whole) and sounds[turn.voice].known_seconds > turn.heard.seconds + _ANY_DIFFERENCE
         ]
         if not free:
             return False
@@ -243,7 +218,7 @@ class Voices:
         for (number, turn), likenesses in zip(free, alike, strict=True):
             likeliest = int(likenesses.argmax())
             if likenesses[likeliest] > likenesses[voices[turn.voice]] + _ANY_DIFFERENCE:
-                self._is_now(number, replace(turn, voice=list(sounds)[likeliest]))
+                self._happens(number, SoundsMoreLike(list(sounds)[likeliest]))
                 moved = True
         return moved
 
@@ -272,24 +247,21 @@ class Voices:
     def _join(self, one: VoiceNumber, other: VoiceNumber) -> VoiceNumber:
         sounds = self._sounds()
         joins, into = sorted((one, other), key=lambda voice: (voice in self._names, sounds[voice].seconds, -voice))
-        for turn, said in list(self._turns.items()):
-            if said.voice == joins:
-                self._is_now(turn, replace(said, voice=into))
+        for turn in list(self._turns):
+            self._happens(turn, VoicesJoined(joins, into))
         return into
 
     def name(self, turn: TurnId, name: str, *, remember: bool) -> None:
         voice, text = self.who_said(turn), name.strip()
         if voice is None or not text:
             return
-        as_heard, heard = self._as_now_heard(), self._turns[turn].heard
-        if isinstance(self._turns[turn], _SoFar):
-            self._is_now(turn, _Whole(heard, voice))
+        as_heard = self._as_now_heard()
         if not self._speaks_for_all(turn, voice=voice, text=text):
             voice = next(self._numbers)
-        self._is_now(turn, _Named(heard, voice))
+        self._happens(turn, NamedByHand(voice))
         people = self._still_them(voice, text=text)
-        for other in [other for other in self._sounds() if other != voice and self._is_called(other, text)]:
-            people = (*self._names[other].people, *people)
+        for other in [other for other in self._sounds() if other != voice and self._answers_to(other, text)]:
+            people = (*people_of(self._names[other]), *people)
             voice = self._join(voice, other)
         if remember:
             self._recognise(voice, self._remember(turn, text, people))
@@ -298,13 +270,13 @@ class Voices:
             for person in people:
                 self._let_go_of(person)
                 self._is_someone(person, replace(self._people[person], voice=as_heard[person]))
-            self._takes_name(voice, _NamedForNow(text, people))
+            self._is_called(voice, CalledForNow(text, people))
         self._look_again()
 
-    def _text(self, name: _Name) -> str:
-        return self._people[name.person].voice.name if isinstance(name, _Remembered) else name.text
+    def _text(self, name: NameNow) -> str:
+        return self._people[name.person].voice.name if isinstance(name, Remembered) else name.text
 
-    def _is_called(self, voice: VoiceNumber, text: str) -> bool:
+    def _answers_to(self, voice: VoiceNumber, text: str) -> bool:
         return voice in self._names and _same(self._text(self._names[voice]), as_=text)
 
     def _speaks_for_all(self, turn: TurnId, *, voice: VoiceNumber, text: str) -> bool:
@@ -314,8 +286,8 @@ class Voices:
         alike = likeness(others.heard, heard.direction)
         if voice not in self._names:
             return alike >= self._needed_from(min(heard.seconds, others.seconds))
-        named = {number for number, each in self._turns.items() if isinstance(each, _Named) and each.voice == voice}
-        if self._is_called(voice, text) or named == {turn}:
+        named = {number for number, each in self._turns.items() if isinstance(each, Named) and each.voice == voice}
+        if self._answers_to(voice, text) or named == {turn}:
             return True
         return heard.seconds >= _TELLING_SECONDS and alike >= _SURELY_THEM
 
@@ -325,17 +297,15 @@ class Voices:
         heard = self._sounds()[voice].heard
         return tuple(
             person
-            for person in self._names[voice].people
-            if self._is_called(voice, text)
+            for person in people_of(self._names[voice])
+            if self._answers_to(voice, text)
             or (met_as := self._people[person].met_as) is None
             or likeness(heard, met_as) >= _SURELY_THEM
         )
 
     def _let_go_of(self, person: VoiceId) -> None:
-        for voice, name in list(self._names.items()):
-            if person in name.people:
-                people = tuple(other for other in name.people if other != person)
-                self._takes_name(voice, _NamedForNow(self._text(name), people))
+        for voice in list(self._names):
+            self._is_called(voice, IsNot(person, self._people[person].voice.name))
 
     def _forget(self, person: VoiceId) -> None:
         self._let_go_of(person)
@@ -355,7 +325,7 @@ class Voices:
         self._is_someone(them, replace(was, voice=replace(was.voice, name=name)))
         return them
 
-    def _newly_enrolled(self, heard: _Heard, name: str) -> VoiceId:
+    def _newly_enrolled(self, heard: Sounded, name: str) -> VoiceId:
         voice = EnrolledVoice(self._new_voice_id(), name, tuple(heard.direction.tolist()))
         self._is_someone(voice.id, _Person(voice, None))
         return voice.id
@@ -365,19 +335,22 @@ class Voices:
             self._forget(voice_id)
         elif voice_id in self._people:
             self._is_someone(voice_id, replace(self._people[voice_id], voice=voice))
-        self._tell_all()
+        self._tell(self._as_now_heard())
 
-    def _tell_all(self) -> None:
-        said = {turn: each.voice for turn, each in self._turns.items()}
-        here = set(said.values())
-        names = {voice: self._text(name) for voice, name in self._names.items() if voice in here}
-        self._tell(WhoIsWho(said, names, self._as_now_heard()))
+    @property
+    def said_by(self) -> Mapping[TurnId, VoiceNumber | None]:
+        return {turn: each.voice for turn, each in self._turns.items()}
+
+    @property
+    def names(self) -> Mapping[VoiceNumber, str]:
+        here = {each.voice for each in self._turns.values()}
+        return {voice: self._text(name) for voice, name in self._names.items() if voice in here}
 
     def _as_now_heard(self) -> dict[VoiceId, EnrolledVoice]:
         now = {known: person.voice for known, person in self._people.items()}
-        named = {turn.voice for turn in self._turns.values() if isinstance(turn, _Named)}
+        named = {turn.voice for turn in self._turns.values() if isinstance(turn, Named)}
         for voice, sound in self._sounds().items():
-            if not isinstance(name := self._names.get(voice), _Remembered):
+            if not isinstance(name := self._names.get(voice), Remembered):
                 continue
             known, heard, met_as = name.person, direction(sound.heard), self._people[name.person].met_as
             tells = sound.seconds >= _TELLING_SECONDS
@@ -388,11 +361,11 @@ class Voices:
         return now
 
 
-def _heard(voiceprint: Sequence[float], seconds: float) -> _Heard:
-    return _Heard(direction(np.array(voiceprint)), max(seconds, _LEAST_SECONDS))
+def _sounded(voiceprint: Sequence[float], seconds: float) -> Sounded:
+    return Sounded(direction(np.array(voiceprint)), max(seconds, _LEAST_SECONDS))
 
 
-def _sounding(voice: EnrolledVoice, like: _Vector) -> EnrolledVoice:
+def _sounding(voice: EnrolledVoice, like: Vector) -> EnrolledVoice:
     return replace(voice, voiceprint=tuple(direction(like).tolist()))
 
 
