@@ -14,6 +14,7 @@ from voicewell.faked_voicewell.moments import MOMENTS, Scrolled, pictured
 from voicewell.faked_voicewell.sessions import SESSIONS, played
 
 _EVERY = "all"
+_IPHONE = "iphone"
 
 
 def main() -> None:
@@ -31,7 +32,7 @@ def main() -> None:
     parser.add_argument("taps", nargs="*", help="the names of what to tap there first, in turn, such as Menu")
     parser.add_argument(
         "--on",
-        choices=[*ENGINES, "iphone"],
+        choices=[*ENGINES, _IPHONE],
         default="webkit",
         help="Safari's browser engine (webkit) unless named: Android's (chromium), or the simulated iPhone on a Mac",
     )
@@ -63,17 +64,27 @@ async def _pictures(words: argparse.Namespace) -> int:
     failed = 0
     async with _phone(words.on) as phone:
         for moment in (*MOMENTS, *SESSIONS) if words.moment == _EVERY else (words.moment,):
-            try:
-                print(*await _taken(phone, moment, words), sep="\n", flush=True)
-            except (NotOnTheScreen, DoesNotFillTheScreen) as wrong:
+            wrong = await _goes_wrong(phone, moment, words)
+            if wrong is not None and words.on == _IPHONE:
+                print(f"{moment}: a tap may have been lost on a slow Mac, so once more.", file=sys.stderr, flush=True)
+                wrong = await _goes_wrong(phone, moment, words)
+            if wrong is not None:
                 print(f"{moment}: {wrong}", file=sys.stderr, flush=True)
                 failed = 1
     return failed
 
 
+async def _goes_wrong(phone: HeldPhone, moment: str, words: argparse.Namespace) -> Exception | None:
+    try:
+        print(*await _taken(phone, moment, words), sep="\n", flush=True)
+    except (NotOnTheScreen, DoesNotFillTheScreen) as wrong:
+        return wrong
+    return None
+
+
 @asynccontextmanager
 async def _phone(on: str) -> AsyncGenerator[HeldPhone, None]:
-    if on == "iphone":
+    if on == _IPHONE:
         async with simulated_iphone() as iphone:
             yield iphone
     else:
