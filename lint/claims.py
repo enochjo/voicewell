@@ -4,6 +4,54 @@ from collections.abc import Collection, Iterator, Mapping
 from pathlib import PurePath
 
 _FEWEST_WORDS = 4
+_FEWEST_OF_THE_PAGES = 3
+_SAYS_NOTHING = frozenset(
+    [
+        "a",
+        "an",
+        "and",
+        "are",
+        "as",
+        "behaves",
+        "can",
+        "correct",
+        "correctly",
+        "does",
+        "everything",
+        "expected",
+        "fine",
+        "good",
+        "handles",
+        "in",
+        "is",
+        "it",
+        "its",
+        "of",
+        "ok",
+        "properly",
+        "right",
+        "should",
+        "stuff",
+        "successfully",
+        "test",
+        "tests",
+        "that",
+        "the",
+        "thing",
+        "things",
+        "this",
+        "to",
+        "we",
+        "well",
+        "when",
+        "will",
+        "with",
+        "work",
+        "working",
+        "works",
+    ]
+)
+_FEWEST_THAT_SAY = 3
 _GIVES_SURE = frozenset({"zip", "enumerate", "sorted", "reversed", "list", "tuple", "set", "product"})
 _SAID_IN_TYPESCRIPT = re.compile(r"\"((?:\\.|[^\"\\\n])*)\"|`((?:\\.|[^`\\])*)`")
 _WRITTEN_BETWEEN_TAGS = re.compile(r">([^<>{}]+)<")
@@ -25,17 +73,29 @@ type _Test = ast.FunctionDef | ast.AsyncFunctionDef
 
 
 def hollow(tests: Mapping[PurePath, str], *, shown: Mapping[PurePath, str]) -> Iterator[str]:
-    said = {run for path, body in shown.items() for words, _ in _sentences(path, body) for run in _runs(words)}
+    said = _runs_said(shown, _FEWEST_WORDS)
+    said_by_the_page = _runs_said(shown, _FEWEST_OF_THE_PAGES)
     for path, body in tests.items():
+        in_python = path.suffix == ".py"
+        known, fewest = (said, _FEWEST_WORDS) if in_python else (said_by_the_page, _FEWEST_OF_THE_PAGES)
         for words, line in _sentences(path, body):
-            if not said.isdisjoint(_runs(words)):
+            if not known.isdisjoint(_runs(words, fewest)):
                 yield f"{path}:{line}: {_SAME}"
-        if path.suffix == ".py":
+        if in_python:
             yield from (f"{path}:{line}: {says}" for line, says in _hollow_in_python(ast.parse(body)))
         else:
             for named in _NAMED_IN_TYPESCRIPT.finditer(body):
-                if len(named[2].split()) < _FEWEST_WORDS:
+                if not _promises(named[2]):
                     yield f"{path}:{_line(body, named.start())}: {_NOT_A_SENTENCE}"
+
+
+def _promises(name: str) -> bool:
+    words = [word.strip(_AROUND_A_WORD).lower() for word in name.split()]
+    return len(words) >= _FEWEST_WORDS and sum(word not in _SAYS_NOTHING for word in words) >= _FEWEST_THAT_SAY
+
+
+def _runs_said(shown: Mapping[PurePath, str], fewest: int) -> set[str]:
+    return {run for path, body in shown.items() for words, _ in _sentences(path, body) for run in _runs(words, fewest)}
 
 
 def _sentences(path: PurePath, body: str) -> Iterator[tuple[str, int]]:
@@ -44,9 +104,9 @@ def _sentences(path: PurePath, body: str) -> Iterator[tuple[str, int]]:
             yield part, line
 
 
-def _runs(sentence: str) -> set[str]:
+def _runs(sentence: str, fewest: int) -> set[str]:
     words = [word.strip(_AROUND_A_WORD) for word in sentence.split()]
-    return {" ".join(words[at : at + _FEWEST_WORDS]) for at in range(len(words) - _FEWEST_WORDS + 1)}
+    return {" ".join(words[at : at + fewest]) for at in range(len(words) - fewest + 1)}
 
 
 def _texts(path: PurePath, body: str) -> Iterator[tuple[str, int]]:

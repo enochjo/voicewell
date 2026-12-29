@@ -7,7 +7,7 @@ import {
   isPropertySignatureDeclaration,
 } from "typescript/unstable/ast/is";
 import { TypeFlags } from "typescript/unstable/sync";
-import { around, bare, isEqualTo, isMember, isWords, memberOf, nameCalled } from "./reading.mjs";
+import { bare, isEqualTo, isMember, isWords, memberOf, nameCalled } from "./reading.mjs";
 
 const LOOKS_AMONG = new Set(["has", "includes", "indexOf"]);
 
@@ -49,22 +49,21 @@ const reached = (page) => page.noted("reached from the page", () => new Set());
 
 const placeOf = (declared) => `${declared.path}:${declared.resolve()?.pos}`;
 
-function reach(type, page, known) {
-  for (const part of page.partsOf(type)) {
-    for (const held of page.argumentsOf(part)) {
-      reach(held, page, known);
-    }
-    const [declared] = part.getSymbol()?.declarations ?? [];
-    if (declared?.path.includes("/phone_page/") && !known.has(placeOf(declared))) {
-      known.add(placeOf(declared));
-      reachFields(part, page, known);
-    }
-  }
-}
+const partsWithin = (type, page) =>
+  page
+    .partsOf(type)
+    .flatMap((part) => (part.isIntersectionType() ? part.getTypes() : [part]))
+    .flatMap((part) => [part, ...page.argumentsOf(part).flatMap((each) => partsWithin(each, page))]);
 
-function reachFields(part, page, known) {
-  for (const [, field] of page.fieldsOf(part)) {
-    reach(field, page, known);
+function reach(type, page, known) {
+  for (const part of partsWithin(type, page).filter((each) => each.isObjectType())) {
+    for (const [{ declarations }, field] of page.fieldsOf(part)) {
+      const [declared] = declarations;
+      if (declared?.path.includes("/phone_page/") && !known.has(placeOf(declared))) {
+        known.add(placeOf(declared));
+        reach(field, page, known);
+      }
+    }
   }
 }
 
@@ -91,12 +90,10 @@ export const shown = [
         reach(page.typeOf(node), page, reached(page));
       }
     },
-    finds: (node, page) => {
-      if (!(page.isIn("core/") && isPropertySignatureDeclaration(node) && isDrawnOnly(node, page))) {
-        return false;
-      }
-      const holder = around(node, (each) => reached(page).has(`${page.whole}:${each.pos}`));
-      return holder !== undefined;
-    },
+    finds: (node, page) =>
+      page.isIn("core/") &&
+      isPropertySignatureDeclaration(node) &&
+      isDrawnOnly(node, page) &&
+      reached(page).has(`${page.whole}:${node.pos}`),
   },
 ];

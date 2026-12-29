@@ -40,7 +40,7 @@ describe("Buying Credits", () => {
     { kind: "buy_offer", pays: "$5", gets: "$4.10" },
     { kind: "buy_offer", pays: "$10", gets: "$8.47" },
   ] as const;
-  const buy_terms = "Stripe takes its fee, then Voicewell takes 10%.";
+  const buy_terms = "A little goes to pay for paying.";
   const buying = signedInAsSam({ buy_offers, buy_terms }).page;
   const buy = (offer: number) => ({ kind: "buy", sign_in: SAMS_SIGN_IN, offer }) as const;
   const tapped = pageAfter(buying, { kind: "buy_tapped", offer: 1 });

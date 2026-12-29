@@ -17,12 +17,14 @@ import { shown } from "./page/shown.mjs";
 import { small } from "./page/small.mjs";
 import { stages } from "./page/stages.mjs";
 import { state } from "./page/state.mjs";
+import { tests } from "./page/tests.mjs";
 import { Page } from "./page/typed.mjs";
 
 const RULES = [
   ...machines,
   ...moves,
   ...stages,
+  ...tests,
   ...small,
   ...ids,
   ...shown,
