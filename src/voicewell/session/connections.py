@@ -8,6 +8,7 @@ from starlette.routing import BaseRoute, WebSocketRoute
 from starlette.websockets import WebSocket, WebSocketDisconnect, WebSocketDisconnected
 
 from voicewell.session.hearing import Hearing
+from voicewell.session.ids import AudioKey
 from voicewell.session.messages import (
     AUDIO_PATH,
     TEXT_PATH,
@@ -20,7 +21,7 @@ from voicewell.session.messages import (
 from voicewell.session.phones import Phones
 from voicewell.session.taps import Taps
 from voicewell.shared.tasks import first_done
-from voicewell.shared.wire import written
+from voicewell.shared.wire import Unreadable, written
 
 log = logging.getLogger(__name__)
 
@@ -28,7 +29,7 @@ log = logging.getLogger(__name__)
 class _TextConnection:
     def __init__(self, websocket: WebSocket) -> None:
         self._websocket = websocket
-        self.audio_key = secrets.token_urlsafe(16)
+        self.audio_key = AudioKey(secrets.token_urlsafe(16))
         self._told: asyncio.Queue[ToPhone] = asyncio.Queue()
         self._gone = asyncio.Event()
 
@@ -61,7 +62,7 @@ class _Doors:
             phone = _TextConnection(websocket)
             arrived = read_arrival(await websocket.receive_text())
             phones = await self._begun()
-            if arrived is None or not phones.let_in(arrived.key, phone):
+            if isinstance(arrived, Unreadable) or not phones.let_in(arrived.key, phone):
                 await websocket.close()
                 return
             self._taps.let_in(phone.audio_key)
@@ -74,8 +75,8 @@ class _Doors:
         with _until_it_closes():
             await websocket.accept()
             tapped = read_tap(await websocket.receive_text())
-            recording = None if tapped is None else self._taps.tapped(tapped)
-            if tapped is None or recording is None:
+            recording = None if isinstance(tapped, Unreadable) else self._taps.tapped(tapped)
+            if isinstance(tapped, Unreadable) or recording is None:
                 log.warning("A Recording is refused, as its first message doesn't let it in")
                 await websocket.close()
                 return
@@ -93,7 +94,7 @@ async def _talk(phone: _TextConnection, websocket: WebSocket, phones: Phones) ->
         sending = talking.create_task(phone.send_told())
         async for text in websocket.iter_text():
             message = read_from_phone(text)
-            if message is not None:
+            if not isinstance(message, Unreadable):
                 phones.heard_from(phone, message)
         sending.cancel()
 

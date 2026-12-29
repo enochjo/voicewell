@@ -2,8 +2,9 @@ import asyncio
 import logging
 import os
 import sqlite3
-from collections.abc import AsyncGenerator, Generator
+from collections.abc import AsyncGenerator, Generator, Sequence
 from contextlib import asynccontextmanager, closing, contextmanager
+from dataclasses import dataclass
 from datetime import timedelta
 from pathlib import Path
 from tempfile import NamedTemporaryFile
@@ -11,7 +12,8 @@ from typing import NewType
 
 from voicewell.shared.clock import Clock
 from voicewell.shared.home_shelf import HomeShelf
-from voicewell.shared.tasks import started, stopped, tried
+from voicewell.shared.tasks import Failed, started, stopped, tried
+from voicewell.shared.wire import read_rows
 
 __all__ = ["AccountId", "Database", "SessionNumber"]
 
@@ -24,6 +26,11 @@ _FILE_NAME = "front_desk.sqlite3"
 _COPY_FOLDER = "front-desk/"
 _COPY_NAME = f"{_COPY_FOLDER}front_desk.sqlite3"
 _COPIED_EVERY = timedelta(minutes=1)
+
+
+@dataclass(frozen=True)
+class _ChangesByOthers:
+    data_version: int
 
 
 class Database:
@@ -53,9 +60,8 @@ class Database:
                 return
         log.warning("The Front desk's disk held no database, so it goes on from the Home shelf's copy")
 
-    def read(self, query: str, *values: str | int) -> list[sqlite3.Row]:
-        found = self._connection.execute(query, values)
-        return [sqlite3.Row(found, row) for row in found.fetchall()]
+    def read[Row](self, a: type[Row], query: str, *values: str | int) -> Sequence[Row]:
+        return read_rows(self._connection.execute(query, values), a)
 
     @contextmanager
     def changing(self) -> Generator[sqlite3.Connection, None, None]:
@@ -82,12 +88,12 @@ class Database:
                 self._copy_if_changed(since=copied),
                 if_it_fails="Couldn't copy the Front desk's database to the Home shelf; it is tried again",
             )
-            copied = copied if now is None else now
+            copied = copied if isinstance(now, Failed) else now
             await self._clock.sleep(_COPIED_EVERY.total_seconds())
 
     async def _copy_if_changed(self, *, since: int | None) -> int:
-        ((changes_by_others,),) = self.read("PRAGMA data_version")
-        now = int(changes_by_others) + self._connection.total_changes
+        (by_others,) = self.read(_ChangesByOthers, "PRAGMA data_version")
+        now = by_others.data_version + self._connection.total_changes
         if now != since:
             await asyncio.to_thread(self._copy)
         return now

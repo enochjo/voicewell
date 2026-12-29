@@ -11,6 +11,7 @@ from voicewell.session.messages import Bubble, BubbleGone, Progress
 from voicewell.session.spoken_words import said_since
 from voicewell.session.turns import Settled, StillSaid, TurnNow, Turns
 from voicewell.session.writer import ToTranslate
+from voicewell.shared.tasks import Failed
 
 __all__ = ["Captions", "Reader"]
 
@@ -248,8 +249,8 @@ class Captions:
     def _ask(self, language: str, turn: TurnId, question: _Question) -> None:
         about = question.about
 
-        def answered(words: str | None) -> None:
-            if words is None:
+        def answered(words: str | Failed) -> None:
+            if isinstance(words, Failed):
                 nothing_came()
             else:
                 self._becomes(language, turn, lambda caption: caption.came(about, words))

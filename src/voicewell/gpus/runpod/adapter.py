@@ -1,15 +1,17 @@
-import asyncio
-import json
 import logging
 import os
-from collections.abc import AsyncGenerator, Callable, Generator, Mapping
+from collections.abc import AsyncGenerator, AsyncIterator, Callable, Generator, Mapping
 from contextlib import contextmanager
+from dataclasses import dataclass
 from datetime import datetime
-from decimal import Decimal, InvalidOperation
+from decimal import Decimal
 
 import httpx2
 
-from voicewell.gpus.runpod import Card, GpuState, Refused, RentedGpu, RunPodFailed
+from voicewell.gpus.runpod import Card, GpuState, NoLog, NoneFree, Refused, RentedGpu, RunPodFailed
+from voicewell.shared.tasks import OutOfTime, within
+from voicewell.shared.web import Json, Site
+from voicewell.shared.wire import Unreadable, read_answer
 
 log = logging.getLogger(__name__)
 
@@ -38,32 +40,79 @@ def runpod_with_the_clouds_key() -> "RunPodAdapter":
     return RunPodAdapter(None, lambda: httpx2.AsyncHTTPTransport(proxy=os.environ.get("HTTPS_PROXY")))
 
 
+@dataclass(frozen=True)
+class _Price:
+    secure: Decimal | None
+
+
+@dataclass(frozen=True)
+class _Offered:
+    id: str
+    price: _Price
+    memory: int
+    manufacturer: str
+    secure: bool
+
+
+@dataclass(frozen=True)
+class _Catalog:
+    gpus: tuple[_Offered, ...]
+
+
+@dataclass(frozen=True)
+class _PodsGpu:
+    id: str
+
+
+@dataclass(frozen=True)
+class _Pod:
+    id: str
+    name: str
+    status: str
+    gpu: _PodsGpu | None
+    cost: Decimal
+    disk: int
+    created_at: datetime
+
+
+@dataclass(frozen=True)
+class _Pods:
+    pods: tuple[_Pod, ...]
+
+
+@dataclass(frozen=True)
+class _PodMade:
+    id: str
+
+
+@dataclass(frozen=True)
+class _Logged:
+    source: str
+    line: str
+
+
 class RunPodAdapter:
     def __init__(self, api_key: str | None, made: Callable[[], httpx2.AsyncBaseTransport]) -> None:
-        self._made = made
-        self._headers = {} if api_key is None else {"Authorization": f"Bearer {api_key}"}
-
-    def _client(self) -> httpx2.AsyncClient:
-        return httpx2.AsyncClient(base_url=_API, headers=self._headers, transport=self._made(), timeout=_WAIT_SECONDS)
+        headers = {} if api_key is None else {"Authorization": f"Bearer {api_key}"}
+        self._runpod = Site(_API, made, headers, _WAIT_SECONDS)
 
     async def cards(self) -> list[Card]:
         with _failing_as_the_port_says():
-            async with self._client() as client:
-                response = await _accepted(await client.get("/catalog/gpus"))
-            return [
-                Card(
-                    str(gpu["id"]),
-                    Decimal(str(gpu["price"]["secure"])) + _DISK_DOLLARS_PER_HOUR,
-                    int(gpu["memory"]),
-                    "NVIDIA" if gpu["manufacturer"] == "NVIDIA" else "another",
-                )
-                for gpu in response.json()["gpus"]
-                if gpu["secure"]
-            ]
+            catalog = read_answer(await self._runpod.get("/catalog/gpus", {}), _Catalog)
+        return [
+            Card(
+                gpu.id,
+                gpu.price.secure + _DISK_DOLLARS_PER_HOUR,
+                gpu.memory,
+                "NVIDIA" if gpu.manufacturer == "NVIDIA" else "another",
+            )
+            for gpu in catalog.gpus
+            if gpu.secure and gpu.price.secure is not None
+        ]
 
     async def rent(
         self, name: str, card: Card, *, start_script: str, settings: Mapping[str, str], stop_at: datetime
-    ) -> str | None:
+    ) -> str | NoneFree:
         pod = {
             "name": name,
             "image": _TEMPLATE_IMAGE,
@@ -77,92 +126,86 @@ class RunPodAdapter:
             "restarts": {"policy": "NEVER", "terminateOnExit": True},
         }
         with _failing_as_the_port_says():
-            async with self._client() as client:
-                response = await client.post("/pods", json=pod)
-            if response.status_code == httpx2.codes.BAD_REQUEST and _NONE_FREE in response.text:
-                return None
-            return str((await _accepted(response)).json()["id"])
+            try:
+                made = await self._runpod.post("/pods", Json(pod))
+            except httpx2.HTTPStatusError as failed:
+                if failed.response.status_code != httpx2.codes.BAD_REQUEST or _NONE_FREE not in failed.response.text:
+                    raise
+                return NoneFree()
+            return read_answer(made, _PodMade).id
 
     async def rented(self) -> list[RentedGpu]:
         with _failing_as_the_port_says():
-            async with self._client() as client:
-                pods = (await _accepted(await client.get("/pods"))).json()["pods"]
+            pods = read_answer(await self._runpod.get("/pods", {}), _Pods).pods
             return [
                 RentedGpu(
-                    str(pod["id"]),
-                    str(pod["name"]),
-                    _STATES[pod["status"]],
-                    str(pod["gpu"]["id"]),
-                    Decimal(str(pod["cost"])) + _DISK_DOLLARS_PER_GB_HOUR * int(pod["disk"]),
-                    datetime.fromisoformat(pod["createdAt"]),
+                    pod.id,
+                    pod.name,
+                    _state(pod.status),
+                    pod.gpu.id,
+                    pod.cost + _DISK_DOLLARS_PER_GB_HOUR * pod.disk,
+                    pod.created_at,
                 )
                 for pod in pods
-                if pod["status"] != _ENDED and "gpu" in pod
+                if pod.status != _ENDED and pod.gpu is not None
             ]
 
-    async def log(self, gpu: str) -> str | None:
-        logged = ""
-        ask = {"tail": _RUNPOD_LOG_LINES}
+    async def log(self, gpu: str) -> str | NoLog:
+        said = list[str]()
+
+        async def heard() -> None:
+            async with self._runpod.lines(f"/pods/{gpu}/logs", {"tail": _RUNPOD_LOG_LINES}) as lines:
+                async for line in _lines_until_quiet(lines, gpu):
+                    said.append(line)
+
         with _failing_as_the_port_says():
             try:
-                async with (
-                    asyncio.timeout(_RUNPOD_LOG_SECONDS),
-                    self._client() as client,
-                    client.stream("GET", f"/pods/{gpu}/logs", params=ask) as response,
-                ):
-                    if response.status_code == httpx2.codes.NOT_FOUND:
-                        return None
-                    await _accepted(response)
-                    async for line in _lines_until_quiet(response, gpu):
-                        logged += line
-            except TimeoutError:
-                log.info(
-                    "The RunPod log of %s is read no further than %s seconds of it",
-                    gpu,
-                    _RUNPOD_LOG_SECONDS,
-                    exc_info=True,
-                )
-        return logged or None
+                done = await within(heard(), _RUNPOD_LOG_SECONDS)
+            except httpx2.HTTPStatusError as failed:
+                if failed.response.status_code != httpx2.codes.NOT_FOUND:
+                    raise
+                return NoLog()
+        if isinstance(done, OutOfTime):
+            log.info("The RunPod log of %s is read no further than %s seconds of it", gpu, _RUNPOD_LOG_SECONDS)
+        return "".join(said) if said else NoLog()
 
     async def end(self, gpu: str) -> None:
         with _failing_as_the_port_says():
-            async with self._client() as client:
-                response = await client.delete(f"/pods/{gpu}")
-            if response.status_code != httpx2.codes.NOT_FOUND:
-                await _accepted(response)
+            await self._runpod.take_away(f"/pods/{gpu}")
 
 
 @contextmanager
 def _failing_as_the_port_says() -> Generator[None, None, None]:
     try:
         yield
-    except (httpx2.HTTPError, ValueError, KeyError, TypeError, InvalidOperation) as failed:
+    except httpx2.HTTPStatusError as failed:
+        if failed.response.is_client_error:
+            raise Refused(failed.response.text) from failed
+        raise RunPodFailed(str(failed)) from failed
+    except (httpx2.HTTPError, ValueError) as failed:
         raise RunPodFailed(f"{type(failed).__name__}: {failed}") from failed
 
 
-async def _lines_until_quiet(response: httpx2.Response, gpu: str) -> AsyncGenerator[str, None]:
-    texts = response.aiter_lines()
+def _state(status: str) -> GpuState:
+    if status not in _STATES:
+        raise ValueError(f"RunPod says that a GPU is {status}")
+    return _STATES[status]
+
+
+async def _lines_until_quiet(lines: AsyncIterator[str], gpu: str) -> AsyncGenerator[str, None]:
     quiet_after: float | None = None
     while True:
-        try:
-            async with asyncio.timeout(quiet_after):
-                text = await anext(texts)
-        except (TimeoutError, StopAsyncIteration):
+        text = await within(anext(lines, None), quiet_after)
+        if text is None or isinstance(text, OutOfTime):
             return
-        if not text.startswith("data:"):
-            continue
-        try:
-            event = json.loads(text.removeprefix("data:"))
-            line = f"{str(event['source']).capitalize()}: {event['line']}\n"
-        except (ValueError, KeyError, TypeError):
-            log.warning("Unreadable event in the RunPod log of %s: %s", gpu, text, exc_info=True)
-            continue
-        yield line
-        quiet_after = _RUNPOD_LOG_QUIET_SECONDS
+        if text.startswith("data:") and not isinstance(event := _event_in(text.removeprefix("data:"), gpu), Unreadable):
+            yield f"{event.source.capitalize()}: {event.line}\n"
+            quiet_after = _RUNPOD_LOG_QUIET_SECONDS
 
 
-async def _accepted(response: httpx2.Response) -> httpx2.Response:
-    if response.is_client_error:
-        await response.aread()
-        raise Refused(response.text)
-    return response.raise_for_status()
+def _event_in(text: str, gpu: str) -> _Logged | Unreadable:
+    try:
+        return read_answer(text, _Logged)
+    except ValueError as wrong:
+        log.warning("Unreadable event in the RunPod log of %s: %s", gpu, wrong)
+        return Unreadable(str(wrong))

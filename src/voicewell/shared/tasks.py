@@ -1,12 +1,23 @@
 import asyncio
 import logging
 from collections.abc import Awaitable, Callable, Collection, Coroutine
+from dataclasses import dataclass
 
-__all__ = ["Work", "first_done", "started", "stopped", "tried"]
+__all__ = ["Failed", "OutOfTime", "Work", "first_done", "started", "stopped", "tried", "within"]
 
 log = logging.getLogger(__name__)
 
 _running: set[asyncio.Task[object]] = set()
+
+
+@dataclass(frozen=True)
+class Failed:
+    pass
+
+
+@dataclass(frozen=True)
+class OutOfTime:
+    pass
 
 
 def started[T](work: Coroutine[object, object, T]) -> asyncio.Task[T]:
@@ -22,12 +33,19 @@ def _over(task: asyncio.Task[object]) -> None:
         log.error("A background task failed", exc_info=failure)
 
 
-async def tried[T](work: Awaitable[T], *, if_it_fails: str) -> T | None:
+async def tried[T](work: Awaitable[T], *, if_it_fails: str) -> T | Failed:
     try:
         return await work
     except Exception:
         log.exception("%s", if_it_fails)
-        return None
+        return Failed()
+
+
+async def within[T](work: Awaitable[T], seconds: float | None) -> T | OutOfTime:
+    try:
+        return await asyncio.wait_for(work, seconds)
+    except TimeoutError:
+        return OutOfTime()
 
 
 class Work:

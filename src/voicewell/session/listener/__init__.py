@@ -5,6 +5,7 @@ from typing import Protocol, Self
 
 import torch
 
+from voicewell.session.ids import AudioKey
 from voicewell.shared.languages import SPEAKABLE, may_be_heard
 from voicewell.shared.voiceprints import RATE
 
@@ -27,7 +28,7 @@ _TELLS_A_VOICE_SECONDS = 0.4
 
 @dataclass(frozen=True)
 class RecordingId:
-    audio_key: str
+    audio_key: AudioKey
     number: int
 
 

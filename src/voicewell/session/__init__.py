@@ -26,7 +26,7 @@ from voicewell.shared.desk_link import (
     VoiceId,
     keep_calling_in,
 )
-from voicewell.shared.tasks import Work, first_done, started, tried
+from voicewell.shared.tasks import Failed, Work, first_done, started, tried
 
 __all__ = ["TURNS_BEFORE", "Outside", "Session"]
 
@@ -136,26 +136,31 @@ class _Asked:
         self.leave = leave
 
     def readings(
-        self, request: ToRead, then: Callable[[tuple[str, ...] | None], None], *, if_late: Callable[[], None]
+        self, request: ToRead, then: Callable[[tuple[str, ...] | Failed], None], *, if_late: Callable[[], None]
     ) -> None:
         answered = in_time(then, if_late=if_late, after=partial(self._after, self.captioning))
         self.captioning.start(self._answered(lambda: self._outside.writer.readings(request), answered))
 
     def judged(
-        self, heard: Heard, readings: Sequence[str], *, language: str, then: Callable[[Sequence[HeardAs] | None], None]
+        self,
+        heard: Heard,
+        readings: Sequence[str],
+        *,
+        language: str,
+        then: Callable[[Sequence[HeardAs] | Failed], None],
     ) -> None:
         self.captioning.start(self._answered(lambda: heard.judged(readings, language=language), then))
 
     def translated(
-        self, request: ToTranslate, then: Callable[[str | None], None], *, if_late: Callable[[], None]
+        self, request: ToTranslate, then: Callable[[str | Failed], None], *, if_late: Callable[[], None]
     ) -> None:
         answered = in_time(then, if_late=if_late, after=partial(self._after, self.captioning))
         self.captioning.start(self._answered(lambda: self._outside.writer.translated(request), answered))
 
-    def keep_voice(self, voice: EnrolledVoice, then: Callable[[VoiceAnswer | None], None]) -> None:
+    def keep_voice(self, voice: EnrolledVoice, then: Callable[[VoiceAnswer | Failed], None]) -> None:
         self._lasting.start(self._answered(lambda: self._outside.front_desk.keep_voice(voice), then))
 
-    def forget_voice(self, voice_id: VoiceId, then: Callable[[VoiceAnswer | None], None]) -> None:
+    def forget_voice(self, voice_id: VoiceId, then: Callable[[VoiceAnswer | Failed], None]) -> None:
         self._lasting.start(self._answered(lambda: self._outside.front_desk.forget_voice(voice_id), then))
 
     def new_voice_id(self) -> VoiceId:
@@ -177,7 +182,7 @@ class _Asked:
         self._lasting.stop()
 
     async def _answered[Answer](
-        self, ask: Callable[[], Awaitable[Answer]], then: Callable[[Answer | None], None]
+        self, ask: Callable[[], Awaitable[Answer]], then: Callable[[Answer | Failed], None]
     ) -> None:
         then(await tried(ask(), if_it_fails="What a session asked for failed, and it goes on without the answer"))
         self._came.set()

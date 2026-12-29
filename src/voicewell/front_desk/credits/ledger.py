@@ -1,4 +1,3 @@
-import sqlite3
 from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import datetime
@@ -62,6 +61,25 @@ class RefundTaken:
     taken_at: datetime
 
 
+@dataclass(frozen=True)
+class _RefundedSoFar:
+    refunded: int
+
+
+@dataclass(frozen=True)
+class _Purchase:
+    id: str
+    bought: int
+    refunded: int
+
+
+@dataclass(frozen=True)
+class _RefundDue:
+    payment: str
+    cents: int
+    before: int
+
+
 class Ledger:
     def __init__(self, database: Database, clock: Clock) -> None:
         self._database = database
@@ -82,10 +100,13 @@ class Ledger:
             )
 
     def held(self, account: AccountId) -> Held:
-        (sums,) = self._database.read(
-            "SELECT COALESCE(SUM(cents), 0), COALESCE(SUM(gift_cents), 0) FROM ledger WHERE account = ?", account
+        (held,) = self._database.read(
+            Held,
+            "SELECT COALESCE(SUM(cents), 0) AS cents, COALESCE(SUM(gift_cents), 0) AS gift_cents FROM ledger "
+            "WHERE account = ?",
+            account,
         )
-        return Held(*sums)
+        return held
 
     def give(self, account: AccountId, cents: int, note: str) -> None:
         self._add(account, _Gift(cents, note))
@@ -120,57 +141,74 @@ class Ledger:
                 self._add(payment.account, _Bought(bought, payment.id))
 
     def refundable(self, account: AccountId) -> int:
-        return sum(cents for _payment, cents, _before in self._refunds_due(account))
+        return sum(due.cents for due in self._refunds_due(account))
 
     def refunded(self, account: AccountId) -> int:
-        ((cents,),) = self._database.read(
-            "SELECT -COALESCE(SUM(cents), 0) FROM ledger WHERE account = ? AND kind = 'refunded' AND id > "
+        (refunded,) = self._database.read(
+            _RefundedSoFar,
+            "SELECT -COALESCE(SUM(cents), 0) AS refunded FROM ledger WHERE account = ? AND kind = 'refunded' AND id > "
             "(SELECT MAX(id) FROM ledger WHERE account = ? AND kind = 'bought')",
             account,
             account,
         )
-        return int(cents)
+        return refunded.refunded
 
     def take_to_refund(self, account: AccountId) -> None:
         with self._database.changing() as tables:
-            for payment, cents, before in self._refunds_due(account):
-                self._add(account, _Refunded(cents, payment))
+            for due in self._refunds_due(account):
+                self._add(account, _Refunded(due.cents, due.payment))
                 tables.execute(
                     "INSERT INTO refunds_taken VALUES (?, ?, ?, ?, ?)",
-                    (f"refund-{payment}-{before}", account, payment, cents, self._clock.now().isoformat()),
+                    (
+                        f"refund-{due.payment}-{due.before}",
+                        account,
+                        due.payment,
+                        due.cents,
+                        self._clock.now().isoformat(),
+                    ),
                 )
 
-    def refunds_taken(self) -> list[RefundTaken]:
-        return _as_refunds(self._database.read("SELECT * FROM refunds_taken ORDER BY rowid"))
+    def refunds_taken(self) -> Sequence[RefundTaken]:
+        return self._database.read(
+            RefundTaken, "SELECT key, payment, cents, taken_at FROM refunds_taken ORDER BY rowid"
+        )
 
-    def refunds_taken_from(self, account: AccountId) -> list[RefundTaken]:
-        return _as_refunds(self._database.read("SELECT * FROM refunds_taken WHERE account = ? ORDER BY rowid", account))
+    def refunds_taken_from(self, account: AccountId) -> Sequence[RefundTaken]:
+        return self._database.read(
+            RefundTaken,
+            "SELECT key, payment, cents, taken_at FROM refunds_taken WHERE account = ? ORDER BY rowid",
+            account,
+        )
 
     def refund_made(self, key: str) -> None:
         with self._database.changing() as tables:
             tables.execute("DELETE FROM refunds_taken WHERE key = ?", (key,))
 
-    def _refunds_due(self, account: AccountId) -> list[tuple[str, int, int]]:
+    def _refunds_due(self, account: AccountId) -> Sequence[_RefundDue]:
         purchases = self._database.read(
-            "SELECT id, paid_cents - fee_cents - cut_cents, (SELECT -COALESCE(SUM(cents), 0) FROM ledger "
-            "WHERE kind = 'refunded' AND payment = payments.id) FROM payments WHERE account = ? ORDER BY rowid DESC",
+            _Purchase,
+            "SELECT id, paid_cents - fee_cents - cut_cents AS bought, (SELECT -COALESCE(SUM(cents), 0) FROM ledger "
+            "WHERE kind = 'refunded' AND payment = payments.id) AS refunded FROM payments WHERE account = ? ORDER BY rowid DESC",
             account,
         )
         held = self.held(account)
         left = held.cents - held.gift_cents
         due = []
-        for payment, bought, before in purchases:
-            cents = min(left, bought - before)
+        for purchase in purchases:
+            cents = min(left, purchase.bought - purchase.refunded)
             if cents > 0:
-                due.append((payment, cents, before))
+                due.append(_RefundDue(purchase.id, cents, purchase.refunded))
                 left -= cents
         return due
 
     def _sums_of(self, session: SessionNumber) -> Held:
-        (sums,) = self._database.read(
-            "SELECT COALESCE(SUM(cents), 0), COALESCE(SUM(gift_cents), 0) FROM ledger WHERE session = ?", session
+        (spent,) = self._database.read(
+            Held,
+            "SELECT COALESCE(SUM(cents), 0) AS cents, COALESCE(SUM(gift_cents), 0) AS gift_cents FROM ledger "
+            "WHERE session = ?",
+            session,
         )
-        return Held(*sums)
+        return spent
 
     def _add(self, account: AccountId, line: _Line) -> None:
         row = {"session": None, "payment": None, "note": None, **_as_row(line)}
@@ -195,9 +233,3 @@ def _as_row(line: _Line) -> dict[str, str | int | None]:
             return {"kind": "session", "cents": -cents, "gift_cents": -gift_cents, "session": session}
         case _Refunded(cents, payment):
             return {"kind": "refunded", "cents": -cents, "gift_cents": 0, "payment": payment}
-
-
-def _as_refunds(rows: Sequence[sqlite3.Row]) -> list[RefundTaken]:
-    return [
-        RefundTaken(row["key"], row["payment"], row["cents"], datetime.fromisoformat(row["taken_at"])) for row in rows
-    ]

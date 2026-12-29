@@ -1,17 +1,18 @@
-import json
 import logging
-from collections.abc import Callable, Sequence
+from collections.abc import Callable
+from dataclasses import dataclass
 
 import httpx2
 
-from voicewell.shared.anthropic import ToFillIn
-from voicewell.shared.anthropic.forms import filled_in, schema_of
+from voicewell.shared.anthropic import HaikuFailed, ToFillIn
 from voicewell.shared.clock import Clock
 from voicewell.shared.desk_link import HAIKU, HaikuUse
+from voicewell.shared.web import Json, Site
+from voicewell.shared.wire import json_schema, read_answer
 
 log = logging.getLogger(__name__)
 
-_API = "https://api.anthropic.com/v1/messages"
+_API = "https://api.anthropic.com/v1"
 _API_VERSION = "2023-06-01"
 _WAIT_SECONDS = 300
 _ASK_AGAIN = frozenset({429, 500, 502, 503, 504, 529})
@@ -19,56 +20,71 @@ _TRIES = 4
 _FIRST_WAIT_SECONDS = 2.0
 
 
+@dataclass(frozen=True)
+class _Usage:
+    input_tokens: int
+    output_tokens: int
+
+
+@dataclass(frozen=True)
+class _Block:
+    type: str
+    text: str | None
+
+
+@dataclass(frozen=True)
+class _Answer:
+    usage: _Usage
+    stop_reason: str
+    content: tuple[_Block, ...]
+
+
+@dataclass(frozen=True)
+class _NoAnswer:
+    why: str
+    ask_again_in_seconds: float | None
+
+
 class AnthropicAdapter:
     def __init__(self, api_key: str, clock: Clock, *, made: Callable[[], httpx2.AsyncBaseTransport]) -> None:
-        self._headers = {"x-api-key": api_key, "anthropic-version": _API_VERSION}
+        self._anthropic = Site(_API, made, {"x-api-key": api_key, "anthropic-version": _API_VERSION}, _WAIT_SECONDS)
         self._clock = clock
-        self._made = made
         self.used = HaikuUse(HAIKU, 0, 0)
 
-    async def fill_in[Form](self, asked: ToFillIn[Form]) -> Form | None:
-        request = {
-            "model": HAIKU,
-            "max_tokens": asked.most_tokens,
-            "thinking": {"type": "adaptive" if asked.thinks else "disabled"},
-            "system": asked.instructions,
-            "messages": [{"role": "user", "content": asked.given}],
-            "output_config": {"format": {"type": "json_schema", "schema": schema_of(asked.form)}},
-        }
+    async def fill_in[Form](self, asked: ToFillIn[Form]) -> Form:
+        request = Json(
+            {
+                "model": HAIKU,
+                "max_tokens": asked.most_tokens,
+                "thinking": {"type": "adaptive" if asked.thinks else "disabled"},
+                "system": asked.instructions,
+                "messages": [{"role": "user", "content": asked.given}],
+                "output_config": {"format": {"type": "json_schema", "schema": json_schema(asked.form)}},
+            }
+        )
+        answer = read_answer(await self._insisted(request), _Answer)
+        self.used = self.used.and_more(answer.usage.input_tokens, output_tokens=answer.usage.output_tokens)
+        if answer.stop_reason == "max_tokens":
+            raise HaikuFailed(f"Haiku's answer was cut short at {asked.most_tokens} tokens")
+        texts = [block.text for block in answer.content if block.type == "text" and block.text is not None]
+        return read_answer("".join(texts), asked.form)
+
+    async def _insisted(self, request: Json) -> str:
         for tried in range(1, _TRIES + 1):
-            try:
-                async with httpx2.AsyncClient(
-                    headers=self._headers, timeout=_WAIT_SECONDS, transport=self._made()
-                ) as client:
-                    response = (await client.post(_API, json=request)).raise_for_status()
-            except httpx2.HTTPError as failed:
-                log.warning("Haiku gave no answer on try %d: %s", tried, _without_the_key(failed))
-                wait = _wait_to_ask_again(failed, tried)
-                if wait is None:
-                    return None
-                await self._clock.sleep(wait)
-            else:
-                answered: dict[str, object] = response.json()
-                usage = answered["usage"]
-                assert isinstance(usage, dict), f"Anthropic says {usage} was used"
-                self.used = self.used.and_more(int(usage["input_tokens"]), output_tokens=int(usage["output_tokens"]))
-                if answered["stop_reason"] == "max_tokens":
-                    log.warning("Haiku's answer was cut short at %s tokens", asked.most_tokens)
-                    return None
-                content = answered["content"]
-                assert isinstance(content, list), f"Anthropic answers with a {type(content).__name__}"
-                return _read(asked.form, content)
+            answer = await self._asked(request, tried)
+            if isinstance(answer, str):
+                return answer
+            log.warning("Haiku gave no answer on try %d: %s", tried, answer.why)
+            if answer.ask_again_in_seconds is None:
+                raise HaikuFailed(f"Haiku gave no answer: {answer.why}")
+            await self._clock.sleep(answer.ask_again_in_seconds)
         raise AssertionError("the last try never asks again")
 
-
-def _read[Form](form: type[Form], content: Sequence[object]) -> Form | None:
-    texts = [str(block["text"]) for block in content if isinstance(block, dict) and block["type"] == "text"]
-    try:
-        written: dict[str, object] = json.loads("".join(texts))
-    except ValueError:
-        log.exception("Haiku's answer can't be read")
-        return None
-    return filled_in(form, written)
+    async def _asked(self, request: Json, tried: int) -> str | _NoAnswer:
+        try:
+            return await self._anthropic.post("/messages", request)
+        except httpx2.HTTPError as failed:
+            return _NoAnswer(_without_the_key(failed), _wait_to_ask_again(failed, tried))
 
 
 def _without_the_key(failed: httpx2.HTTPError) -> str:

@@ -10,6 +10,8 @@ from voicewell.gpus.runpod import (
     Card,
     GpuState,
     HeldByRunPod,
+    NoLog,
+    NoneFree,
     Refused,
     RentedGpu,
     RunPod,
@@ -98,11 +100,11 @@ class Gpus:
                 refused = why if refused is None else refused
                 continue
             rental = await self._rental_on(card, job)
-            if rental is not None:
+            if not isinstance(rental, NoneFree):
                 return rental
         return NoGpu("No GPU is free right now." if refused is None else refused)
 
-    async def _rental_on(self, card: Card, job: GpuJob) -> RentedGpu | NoGpu | None:
+    async def _rental_on(self, card: Card, job: GpuJob) -> RentedGpu | NoGpu | NoneFree:
         now = self._clock.now()
         settings = CodeSettings(
             job.code_address,
@@ -116,8 +118,8 @@ class Gpus:
             stop_at=now + _LONGEST_RUN,
         )
         match await _answered(asked, if_not=f"RunPod didn't say that it rented a GPU for {job.name}"):
-            case None:
-                return None
+            case NoneFree() as none:
+                return none
             case _Unanswered(refused=True):
                 return NoGpu("No GPU could be rented right now.")
             case _Unanswered():
@@ -145,11 +147,11 @@ class Gpus:
 
     async def log(self, name: str) -> str | None:
         logged = await _answered(self._log_of(name), if_not=f"RunPod didn't give the log of {name}")
-        return None if isinstance(logged, _Unanswered) else logged
+        return None if isinstance(logged, _Unanswered | NoLog) else logged
 
-    async def _log_of(self, name: str) -> str | None:
+    async def _log_of(self, name: str) -> str | NoLog:
         gpu = await self.named(name)
-        return None if gpu is None else await self._runpod.log(gpu.gpu)
+        return NoLog() if gpu is None else await self._runpod.log(gpu.gpu)
 
     async def end(self, name: str) -> None:
         missing_since: datetime | None = None

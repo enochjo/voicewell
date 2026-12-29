@@ -2,13 +2,22 @@ import argparse
 import asyncio
 import sys
 from collections.abc import Sequence
+from dataclasses import dataclass
 from datetime import datetime
+from typing import Literal
 
 from voicewell.gpus import SESSIONS, GpuState, RentedGpu
-from voicewell.gpus.runpod import Refused, RunPod, RunPodFailed
+from voicewell.gpus.runpod import NoLog, Refused, RunPod, RunPodFailed
 from voicewell.gpus.runpod.adapter import runpod_with_the_clouds_key
 from voicewell.shared.clock import Clock
 from voicewell.shared.clock.adapter import SystemClock
+from voicewell.shared.settings import read_command
+
+
+@dataclass(frozen=True)
+class _Words:
+    subcommand: Literal["list", "log", "end"]
+    name: str | None
 
 
 def main() -> None:
@@ -23,21 +32,26 @@ async def gpus_command(arguments: Sequence[str], runpod: RunPod, clock: Clock) -
     log.add_argument("name", help="the GPU's name, as list shows it")
     end = subcommands.add_parser("end", help="end a GPU, so it is billed no more; never a live session's")
     end.add_argument("name", help="the GPU's name, as list shows it; every GPU of that name is ended")
-    words = parser.parse_args(arguments)
+    said = parser.parse_args(arguments)
     try:
-        rented = await runpod.rented()
-        if words.subcommand == "list":
-            return _listed(rented, clock.now())
-        named = [gpu for gpu in rented if gpu.name == words.name]
-        if not named:
-            return f"No GPU named {words.name} is rented now.\n"
-        if words.subcommand == "log":
-            return "".join([await runpod.log(gpu.gpu) or f"RunPod gave no log of {gpu.name}.\n" for gpu in named])
-        return await _ended(named, runpod)
+        return await _answered(read_command(parser, said, _Words), runpod, clock)
     except Refused as refused:
         sys.exit(f"RunPod refused the ask ({refused}). It needs a RunPod key that allows All.")
     except RunPodFailed as failed:
         sys.exit(f"RunPod didn't answer, so try again in a while ({failed}).")
+
+
+async def _answered(words: _Words, runpod: RunPod, clock: Clock) -> str:
+    rented = await runpod.rented()
+    if words.subcommand == "list":
+        return _listed(rented, clock.now())
+    named = [gpu for gpu in rented if gpu.name == words.name]
+    if not named:
+        return f"No GPU named {words.name} is rented now.\n"
+    if words.subcommand == "log":
+        logs = [(gpu.name, await runpod.log(gpu.gpu)) for gpu in named]
+        return "".join(f"RunPod gave no log of {name}.\n" if isinstance(log, NoLog) else log for name, log in logs)
+    return await _ended(named, runpod)
 
 
 def _listed(rented: Sequence[RentedGpu], now: datetime) -> str:

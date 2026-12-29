@@ -41,7 +41,7 @@ from voicewell.gpus import (
 from voicewell.shared.clock import Clock
 from voicewell.shared.desk_link import CODE_PATH, SessionOrder, secret_header
 from voicewell.shared.settings import as_environment
-from voicewell.shared.tasks import Work, first_done, tried
+from voicewell.shared.tasks import Failed, Work, first_done, tried
 
 log = logging.getLogger(__name__)
 
@@ -68,7 +68,7 @@ class Rentals:
             self._cloudflare.make_tunnel(session.name),
             if_it_fails=f"Cloudflare made no tunnel for session {session.number}, so it doesn't start",
         )
-        if tunnel_token is None:
+        if isinstance(tunnel_token, Failed):
             return NoGpu(None)
 
         order = SessionOrder(
@@ -109,7 +109,7 @@ class Rentals:
 
     async def end(self, session: Session) -> None:
         await self._gpus.end(session.name)
-        await self._cloudflare.remove_tunnel(session.name)
+        await self._remove_tunnel(session.name)
 
     async def end_strays(self, strays: Callable[[list[str]], list[str]]) -> None:
         for sweep in (self._sweep_gpus, self._sweep_tunnels):
@@ -121,7 +121,13 @@ class Rentals:
 
     async def _sweep_tunnels(self, strays: Callable[[list[str]], list[str]]) -> None:
         for name in strays(await self._cloudflare.tunnel_names()):
-            await self._cloudflare.remove_tunnel(name)
+            await self._remove_tunnel(name)
+
+    async def _remove_tunnel(self, name: str) -> None:
+        await tried(
+            self._cloudflare.remove_tunnel(name),
+            if_it_fails=f"Cloudflare didn't remove the tunnel {name} and its address; the next sweep does",
+        )
 
 
 class Alarms:
@@ -178,7 +184,7 @@ class Working:
                 do, now = self._look, self._clock.now()
                 again = now + _LOOKED_AT_AGAIN_AFTER
                 await self._until(
-                    again if stage is None else life.next_look(stage, now, up_since=self._up_since), alarm
+                    again if isinstance(stage, Failed) else life.next_look(stage, now, up_since=self._up_since), alarm
                 )
 
         self._work.start(seen_through())

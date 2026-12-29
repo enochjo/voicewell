@@ -2,9 +2,10 @@ from array import array
 from dataclasses import dataclass
 from typing import Literal
 
-from voicewell.session.ids import TurnId, VoiceNumber
+from voicewell.session.ids import AudioKey, TurnId, VoiceNumber
+from voicewell.shared.desk_link import PageKey
 from voicewell.shared.languages import READABLE
-from voicewell.shared.wire import read_exactly
+from voicewell.shared.wire import Unreadable, read_exactly
 
 TEXT_PATH = "/phone"
 AUDIO_PATH = "/phone/audio"
@@ -14,7 +15,7 @@ _RATES = range(8_000, 96_001)
 
 @dataclass(frozen=True)
 class Arrived:
-    key: str
+    key: PageKey
 
 
 @dataclass(frozen=True)
@@ -38,18 +39,20 @@ type FromPhoneLetIn = LanguageChosen | NameVoice | EndSession
 type FromPhone = Arrived | FromPhoneLetIn
 
 
-def read_arrival(text: str) -> Arrived | None:
+def read_arrival(text: str) -> Arrived | Unreadable:
     return read_exactly(text, Arrived)
 
 
-def read_from_phone(text: str) -> FromPhoneLetIn | None:
+def read_from_phone(text: str) -> FromPhoneLetIn | Unreadable:
     said = read_exactly(text, FromPhoneLetIn)
-    return None if isinstance(said, LanguageChosen) and said.language not in READABLE else said
+    if isinstance(said, LanguageChosen) and said.language not in READABLE:
+        return Unreadable(f"no Phone reads {said.language}")
+    return said
 
 
 @dataclass(frozen=True)
 class LetIn:
-    audio_key: str
+    audio_key: AudioKey
 
 
 type Progress = Literal["on_its_way", "written", "not_captioned"]
@@ -132,14 +135,16 @@ type ToPhone = (
 
 @dataclass(frozen=True)
 class TappedToRecord:
-    audio_key: str
+    audio_key: AudioKey
     rate: int
     at: float
 
 
-def read_tap(text: str) -> TappedToRecord | None:
+def read_tap(text: str) -> TappedToRecord | Unreadable:
     tapped = read_exactly(text, TappedToRecord)
-    return tapped if tapped is not None and tapped.rate in _RATES else None
+    if isinstance(tapped, TappedToRecord) and tapped.rate not in _RATES:
+        return Unreadable(f"no Phone records at {tapped.rate}")
+    return tapped
 
 
 def sound_sent(samples: array[int]) -> bytes:

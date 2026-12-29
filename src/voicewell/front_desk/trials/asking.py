@@ -4,6 +4,7 @@ from decimal import Decimal
 
 import httpx2
 
+from voicewell.front_desk.accounts import SignInMark
 from voicewell.front_desk.accounts.google import GoogleAccount
 from voicewell.front_desk.faked import FakedVoicewell, Line
 from voicewell.front_desk.trials.story import Story
@@ -17,7 +18,7 @@ _LONG_BEFORE = datetime.min.replace(tzinfo=UTC)
 class Host:
     def __init__(self, person: GoogleAccount) -> None:
         self.person = person
-        self._sign_in: str | None = None
+        self._sign_in: SignInMark | None = None
         self.given = 0
         self.payments: list[str] = []
         self.money_came_at = _LONG_BEFORE
@@ -27,11 +28,11 @@ class Host:
         return self._sign_in is not None
 
     @property
-    def sign_in(self) -> str:
+    def sign_in(self) -> SignInMark:
         assert self._sign_in is not None, "a Host asks nothing before signing in"
         return self._sign_in
 
-    def signs_in(self, sign_in: str) -> None:
+    def signs_in(self, sign_in: SignInMark) -> None:
         self._sign_in = sign_in
 
     def gets(self, cents: int, *, at: datetime) -> None:

@@ -2,7 +2,7 @@ import argparse
 import asyncio
 import os
 import sys
-from collections.abc import Callable, Collection, Sequence
+from collections.abc import Awaitable, Callable, Collection, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -25,7 +25,7 @@ from voicewell.shared.anthropic.adapter import AnthropicAdapter
 from voicewell.shared.clock import Clock
 from voicewell.shared.clock.adapter import SystemClock
 from voicewell.shared.home_shelf.adapter import TigrisHomeShelf
-from voicewell.shared.settings import read_settings
+from voicewell.shared.settings import read_command, read_settings
 
 __all__ = ["Outside", "Renting", "bench_command", "main"]
 
@@ -57,9 +57,16 @@ def main() -> None:
         sys.exit(str(stopped))
 
 
+@dataclass(frozen=True)
+class _Words:
+    job: str
+    files: tuple[str, ...]
+
+
 async def bench_command(arguments: Sequence[str], outside: Outside) -> None:
     parser = argparse.ArgumentParser(prog="scripts/bench", description="Has fresh readers follow recorded rooms.")
-    jobs = parser.add_subparsers(required=True)
+    jobs = parser.add_subparsers(dest="job", required=True)
+    work: dict[str, Callable[[Sequence[Path], Outside], Awaitable[None]]] = {}
     scripts, rooms = "each room's script", "each room's files, without their endings"
     for name, job, does, given in (
         ("make", _make, "make rooms, on this machine's GPU", scripts),
@@ -75,14 +82,13 @@ async def bench_command(arguments: Sequence[str], outside: Outside) -> None:
         ("read", _read, "have fresh readers say what they understood of rooms once played", rooms),
     ):
         one = jobs.add_parser(name, help=does)
-        one.add_argument("files", nargs="+", type=Path, help=given)
-        one.set_defaults(job=job)
-    asked = parser.parse_args(arguments)
-    if (working := asked.job(asked.files, outside)) is not None:
-        await working
+        one.add_argument("files", nargs="+", help=given)
+        work[name] = job
+    asked = read_command(parser, parser.parse_args(arguments), _Words)
+    await work[asked.job]([Path(file) for file in asked.files], outside)
 
 
-def _make(files: Sequence[Path], outside: Outside) -> None:
+async def _make(files: Sequence[Path], outside: Outside) -> None:
     scripts = [read_script(file) for file in files]
     cloner = outside.cloner({person.sounds_like for script in scripts for person in script.people})
     for script in scripts:

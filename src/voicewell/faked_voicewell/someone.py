@@ -6,14 +6,15 @@ from dataclasses import dataclass
 
 import httpx2
 
+from voicewell.front_desk.accounts import SignInMark
 from voicewell.front_desk.groups import Group
 from voicewell.front_desk.sessions import OnItsWay, Ready, YourSession
 from voicewell.front_desk.website import asks
 from voicewell.front_desk.website.asks import Ask, Record
 from voicewell.played_phone import Phone, arrives, over_the_web
 from voicewell.shared.clock import Clock
-from voicewell.shared.desk_link import GuestKey, HostKey
-from voicewell.shared.wire import read_exactly, written
+from voicewell.shared.desk_link import GuestKey, HostKey, PageKey
+from voicewell.shared.wire import Unreadable, read_exactly, written
 
 PHONE_COOKIE = "phone"
 ID_TOKEN_PATH = "/faked/id_token"
@@ -33,7 +34,7 @@ class Someone:
         self._clock = clock
         self._cookie = {"cookie": f"{PHONE_COOKIE}={name}"}
         self._web = httpx2.AsyncClient(base_url=address, headers=self._cookie, timeout=_WITHIN_SECONDS)
-        self._sign_in = ""
+        self._sign_in = SignInMark("")
 
     async def signs_in(self) -> None:
         token = (await self._web.get(ID_TOKEN_PATH)).text
@@ -57,8 +58,8 @@ class Someone:
         assert isinstance(joined, asks.BecameAMember)
 
     @asynccontextmanager
-    async def joins(self, key: HostKey | GuestKey, *, language: str) -> AsyncGenerator[Phone, None]:
-        while isinstance(on := await self._asks(asks.FOLLOW_START, asks.FollowStart(str(key))), OnItsWay):
+    async def joins(self, key: PageKey, *, language: str) -> AsyncGenerator[Phone, None]:
+        while isinstance(on := await self._asks(asks.FOLLOW_START, asks.FollowStart(key)), OnItsWay):
             await self._clock.sleep(_ASKS_AGAIN_AFTER_SECONDS)
         assert isinstance(on, Ready), f"the session can't be joined: {on}"
         async with arrives(over_the_web(on.address, self._cookie), key=key, language=language) as phone:
@@ -67,5 +68,5 @@ class Someone:
     async def _asks[Asked: Record, Answer: Record](self, ask: Ask[Asked, Answer], asked: Asked) -> Answer:
         answer = await self._web.post(ask.path, content=written(asked))
         read = read_exactly(answer.text, ask.answers)
-        assert read is not None, f"{ask.path} was answered {answer.status_code} {answer.text}"
+        assert not isinstance(read, Unreadable), f"{ask.path} was answered {answer.status_code} {answer.text}"
         return read

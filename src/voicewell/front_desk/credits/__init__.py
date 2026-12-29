@@ -53,6 +53,11 @@ class TakenBack:
     left: Statement
 
 
+@dataclass(frozen=True)
+class _ClosedAccount:
+    account: AccountId
+
+
 class Credits:
     def __init__(self, database: Database, clock: Clock, stripe: Stripe, *, tabs: Tabs) -> None:
         self._database = database
@@ -138,7 +143,8 @@ class Credits:
             return True
 
     def closed(self) -> tuple[AccountId, ...]:
-        return tuple(account for (account,) in self._database.read("SELECT account FROM closed_accounts"))
+        rows = self._database.read(_ClosedAccount, "SELECT account FROM closed_accounts")
+        return tuple(row.account for row in rows)
 
     def give_gift(self, account: AccountId, cents: int, note: str) -> Statement:
         self._ledger.give(account, cents, note)
