@@ -4,7 +4,9 @@ from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from io import BytesIO
 
-from PIL import Image, ImageChops
+import numpy as np
+import numpy.typing as npt
+from PIL import Image
 from playwright.async_api import Page
 
 __all__ = ["CLOCK_HIGH", "CONTROLS_HIGH", "ways_it_falls_short"]
@@ -13,10 +15,12 @@ CLOCK_HIGH = 59
 CONTROLS_HIGH = 83
 _REST_AT_MOST_PX = 40
 _STEP = 150
-_PLACES = 3
+_PLACES = 6
+_HIDDEN_AT_LEAST_TWICE = 2
+_FEWEST_ROWS = 5
 _LOOKS_AGAIN_AFTER_SECONDS = 1
 _FAINTEST = 24
-_SPECKS = 9
+_SPECKS = 2
 
 _LAID_OUT = """() => {
   const page = document.scrollingElement;
@@ -35,6 +39,9 @@ _LAID_OUT = """() => {
 }"""
 
 
+type _Rows = npt.NDArray[np.int16]
+
+
 @dataclass(frozen=True)
 class _LaidOut:
     wide: int
@@ -48,6 +55,9 @@ class _LaidOut:
 class _Seen:
     at: int
     picture: Image.Image
+
+    def rows(self, top: int, *, high: int) -> _Rows:
+        return np.asarray(self.picture.crop((0, top, self.picture.width, top + high)), dtype=np.int16)
 
 
 async def ways_it_falls_short(page: Page) -> Sequence[str]:
@@ -65,9 +75,10 @@ async def _looked_over(page: Page) -> Sequence[str]:
     if laid_out.ends <= 1:
         return short
     async with _held_still(page):
+        last = max(0, laid_out.ends - _STEP)
         moves = [
             (await _seen(page, at), await _seen(page, min(at + _STEP, laid_out.ends)))
-            for at in range(0, laid_out.ends, max(_STEP, laid_out.ends // _PLACES))
+            for at in sorted({round(last * place / (_PLACES - 1)) for place in range(_PLACES)})
         ]
         end = await _seen(page, laid_out.ends)
     return [*short, *_covered(moves, laid_out), *_ending_wrong(end.picture, laid_out)]
@@ -95,27 +106,28 @@ async def _seen(page: Page, at: int) -> _Seen:
 
 
 def _covered(moves: Sequence[tuple[_Seen, _Seen]], laid_out: _LaidOut) -> Sequence[str]:
-    wide, high = laid_out.wide, laid_out.high
-    under_the_clock = under_the_controls = True
-    for above, below in moves:
-        moved = below.at - above.at
-        under_the_clock &= _alike(
-            below.picture.crop((0, 0, wide, CLOCK_HIGH)), above.picture.crop((0, moved, wide, CLOCK_HIGH + moved))
-        )
-        under_the_controls &= _alike(
-            above.picture.crop((0, high - CONTROLS_HIGH, wide, high)),
-            below.picture.crop((0, high - CONTROLS_HIGH - moved, wide, high - moved)),
-        )
+    controls = laid_out.high - CONTROLS_HIGH
+    under_the_clock = [
+        (below.rows(0, high=CLOCK_HIGH), above.rows(below.at - above.at, high=CLOCK_HIGH)) for above, below in moves
+    ]
+    under_the_controls = [
+        (above.rows(controls, high=CONTROLS_HIGH), below.rows(controls - (below.at - above.at), high=CONTROLS_HIGH))
+        for above, below in moves
+    ]
     told = "Something covers what scrolls"
     return [
-        *([] if under_the_clock else [f"{told} under the clock, in the top {CLOCK_HIGH}px."]),
-        *([] if under_the_controls else [f"{told} under Safari's controls, in the bottom {CONTROLS_HIGH}px."]),
+        *([f"{told} under the clock, in the top {CLOCK_HIGH}px."] if _hides(under_the_clock) else []),
+        *([f"{told} under Safari's controls, in the bottom {CONTROLS_HIGH}px."] if _hides(under_the_controls) else []),
     ]
 
 
-def _alike(one: Image.Image, other: Image.Image) -> bool:
-    differs = ImageChops.difference(one, other).convert("L").histogram()
-    return sum(differs[_FAINTEST:]) <= _SPECKS
+def _hides(places: Sequence[tuple[_Rows, _Rows]]) -> bool:
+    drawn = np.array([np.ptp(clear, axis=1).max(axis=1) > _FAINTEST for _, clear in places])
+    alike = np.array(
+        [(np.abs(there - clear).max(axis=2) > _FAINTEST).sum(axis=1) <= _SPECKS for there, clear in places]
+    )
+    hidden = (drawn & ~alike).sum(axis=0) >= min(_HIDDEN_AT_LEAST_TWICE, len(places))
+    return bool((hidden & ~(drawn & alike).any(axis=0)).sum() >= _FEWEST_ROWS)
 
 
 def _ending_wrong(end: Image.Image, laid_out: _LaidOut) -> Sequence[str]:

@@ -61,7 +61,9 @@ jobs:
 
       - name: Run the Held phone's Tests in Android's and Safari's browser engines
         shell: bash
-        run: time uv run --locked python scripts/running_tests/check_runs.py tests src/voicewell/test_faked_voicewell.py
+        run: |
+          git config --global --add safe.directory "$PWD"
+          time uv run --locked python scripts/running_tests/check_runs.py tests src/voicewell/test_faked_voicewell.py
 
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: ${{ !cancelled() }}
