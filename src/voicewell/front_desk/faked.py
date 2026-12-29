@@ -25,7 +25,7 @@ class FakedVoicewell:
         self.runpod = FakeRunPod(clock, program=program)
         self.cloudflare = FakeCloudflare(clock)
         self.google = FakeGoogleSignIn("voicewell-client")
-        self.stripe = FakeStripe(test_mode=False)
+        self.stripe = FakeStripe()
         self.shelf = FakeHomeShelf(clock)
         self.outside = Outside(
             clock=clock,

@@ -1,5 +1,4 @@
 from base64 import b64decode
-from collections.abc import Sequence
 from dataclasses import Field, dataclass
 from typing import ClassVar, Protocol
 
@@ -200,5 +199,3 @@ START_SESSION = Ask("/sessions", StartSession, YourSession | AllRoomsBusy | NotA
 FOLLOW_START = Ask("/sessions/progress", FollowStart, OnItsWay | Ready | StartFailed | SessionOver)
 END_OR_CANCEL = Ask("/sessions/end", EndOrCancel, BillingStopped)
 SEE_RECEIPT = Ask("/sessions/receipt", SeeReceipt, Receipt | NoReceiptYet)
-
-ASKS: Sequence[Ask[Record, Record]] = tuple(named for named in [*globals().values()] if isinstance(named, Ask))

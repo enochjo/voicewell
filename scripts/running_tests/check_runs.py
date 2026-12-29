@@ -102,12 +102,12 @@ def _picked(names: Sequence[str]) -> dict[str, _Picked]:
             picks[path] = _WholeFile()
             continue
         tests = _one_files_tests(name, _tests_in([within] if within else files), within=within, files=files)
-        picks[tests[0].file] = _with_tests(picks.get(tests[0].file), tests)
+        picks[tests[0].file] = _SomeTests((*_tests_picked(picks.get(tests[0].file)), *tests))
     return picks
 
 
-def _with_tests(before: _Picked | None, tests: Sequence[_Test]) -> _SomeTests:
-    return _SomeTests((*(before.tests if isinstance(before, _SomeTests) else ()), *tests))
+def _tests_picked(before: _Picked | None) -> Sequence[_Test]:
+    return before.tests if isinstance(before, _SomeTests) else ()
 
 
 def _one_files_tests(part: str, tests: Sequence[_Test], *, within: str | None, files: Sequence[str]) -> list[_Test]:

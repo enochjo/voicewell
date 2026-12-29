@@ -1,7 +1,7 @@
 import json
 import os
 import time
-from collections.abc import Generator, Iterable
+from collections.abc import Callable, Generator, Iterable, Sequence
 from contextlib import AbstractContextManager, ExitStack, contextmanager
 from pathlib import Path
 from typing import TypedDict
@@ -41,26 +41,23 @@ class _Held(TypedDict):
 
 
 def a_run(command: str, clock: MachineClock, *, megabytes: int) -> AbstractContextManager[None]:
-    return _entered(command, clock, megabytes=megabytes, takes_the_checkout=False)
+    return _entered(command, clock, megabytes=megabytes, starts_run=lambda _live: False)
 
 
 def the_one_run_here(command: str, clock: MachineClock, *, megabytes: int) -> AbstractContextManager[None]:
-    return _entered(command, clock, megabytes=megabytes, takes_the_checkout=True)
+    return _entered(command, clock, megabytes=megabytes, starts_run=_takes_the_checkout)
 
 
 @contextmanager
 def _entered(
-    command: str, clock: MachineClock, *, megabytes: int, takes_the_checkout: bool
+    command: str, clock: MachineClock, *, megabytes: int, starts_run: Callable[[Sequence[_Held]], bool]
 ) -> Generator[None, None, None]:
     _MACHINE_LEDGER.mkdir(parents=True, exist_ok=True)
     with ExitStack() as stack, holding(_LEDGER_LOCK):
         live = _live()
         joined = os.environ.get(_RUN_SETTING, "")
         joins = any(str(held["run"]) == joined for held in live)
-        starts_run = takes_the_checkout and not joins
-        for held in live if starts_run else []:
-            if held["checkout"] == _CHECKOUT and held["starts_run"]:
-                raise AlreadyRunning(held)
+        starts = not joins and starts_run(live)
         run = int(joined) if joins else os.getpid()
         asked_at = clock.machine_seconds()
         entry = _MACHINE_LEDGER / f"{os.getpid()}-{round(asked_at * 1_000_000_000)}.json"
@@ -70,7 +67,7 @@ def _entered(
             checkout=_CHECKOUT,
             command=command,
             holds=0,
-            starts_run=starts_run,
+            starts_run=starts,
             wants=megabytes,
             asked_at=asked_at,
         )
@@ -84,6 +81,13 @@ def _entered(
         finally:
             with holding(_LEDGER_LOCK):
                 entry.unlink()
+
+
+def _takes_the_checkout(live: Sequence[_Held]) -> bool:
+    for held in live:
+        if held["checkout"] == _CHECKOUT and held["starts_run"]:
+            raise AlreadyRunning(held)
+    return True
 
 
 def _wait_to_hold(entry: Path, clock: MachineClock) -> None:

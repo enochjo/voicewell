@@ -3,6 +3,7 @@ import io
 import os
 import subprocess
 import tarfile
+from collections.abc import Callable
 from dataclasses import replace
 from decimal import Decimal
 from pathlib import Path
@@ -142,21 +143,26 @@ async def test_a_session_that_ends_before_its_gpu_is_listed_costs_nothing_past_i
     assert v.runpod.still_rented == []
 
 
-@pytest.mark.parametrize("why", ["none free", "refused", "RunPod out of reach", "no tunnel"])
+TOO_DEAR = Card("NVIDIA RTX PRO 5000 Blackwell", Decimal("1.0001"), 48, "NVIDIA")
+
+
+@pytest.mark.parametrize(
+    "goes_wrong",
+    [
+        lambda v: v.runpod.has_free(lambda card: card == TOO_DEAR),
+        lambda v: v.runpod.meets(lambda ask: Trouble.REFUSED if ask == "rent" else None),
+        lambda v: v.runpod.meets(lambda _ask: Trouble.NOT_REACHED),
+        lambda v: v.cloudflare.fails(lambda: True),
+    ],
+    ids=["none free", "refused", "RunPod out of reach", "no tunnel"],
+)
 @on_an_evening
-async def test_a_start_that_gets_no_gpu_fails_costs_nothing_and_leaves_nothing(v: Voicewell, why: str) -> None:
-    too_dear = Card("NVIDIA RTX PRO 5000 Blackwell", Decimal("1.0001"), 48, "NVIDIA")
-    v.runpod.offers(too_dear, A5000)
+async def test_a_start_that_gets_no_gpu_fails_costs_nothing_and_leaves_nothing(
+    v: Voicewell, goes_wrong: Callable[[Voicewell], None]
+) -> None:
+    v.runpod.offers(TOO_DEAR, A5000)
     host = await v.host()
-    match why:
-        case "none free":
-            v.runpod.has_free(lambda card: card == too_dear)
-        case "refused":
-            v.runpod.meets(lambda ask: Trouble.REFUSED if ask == "rent" else None)
-        case "RunPod out of reach":
-            v.runpod.meets(lambda _ask: Trouble.NOT_REACHED)
-        case _:
-            v.cloudflare.fails(lambda: True)
+    goes_wrong(v)
     hosts = await host.starts(FIRST)
     await v.until(3)
     v.runpod.meets(lambda _ask: None)

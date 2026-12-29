@@ -142,7 +142,7 @@ async def test_a_database_that_cant_be_read_for_a_while_stops_neither_its_copies
         await v.passes(minutes=61)
         assert v.stripe.refunds == {}
         file.write_bytes(readable)
-        disk.execute("UPDATE accounts SET name = 'Samuel'")
+        disk.execute("PRAGMA user_version = 1")
 
     await v.passes(minutes=61)
     assert v.stripe.refunds == {"pi_1": [847]}

@@ -70,14 +70,14 @@ class _ResNet34(torch.nn.Module):
             for block in range(blocks):
                 layer.append(_Block(channels_in, width=width, stride=2 if number > 1 and block == 0 else 1))
                 channels_in = width
-            setattr(self, f"layer{number}", torch.nn.Sequential(*layer))
+            self.add_module(f"layer{number}", torch.nn.Sequential(*layer))
         self.seg_1 = torch.nn.Linear(2 * (_BANDS // 8) * 256, 256)
 
     @override
     def forward(self, banks: torch.Tensor) -> torch.Tensor:
         heard = torch.relu(self.bn1(self.conv1(banks.transpose(1, 2)[:, None])))
         for number in range(1, 5):
-            heard = getattr(self, f"layer{number}")(heard)
+            heard = self.get_submodule(f"layer{number}")(heard)
         mean = heard.mean(dim=-1).flatten(start_dim=1)
         spread = torch.sqrt(torch.var(heard, dim=-1) + _SPREAD_GUARD).flatten(start_dim=1)
         voiceprint: torch.Tensor = self.seg_1(torch.cat((mean, spread), dim=1))

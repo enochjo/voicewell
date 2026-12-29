@@ -28,5 +28,7 @@ def _as_held(held: type, written: object) -> object:
             return filled_in(held, written)
         case list() | tuple():
             return tuple(_as_held(typing.get_args(held)[0], each) for each in written)
-        case _:
+        case str() | int() | float():
             return held(written)
+        case _:
+            raise TypeError(f"no form holds {written!r}")

@@ -1,10 +1,11 @@
+import importlib
 from dataclasses import asdict
 
 from checkout import ROOT
 from generated import keep_generated, typescript_file
 
 from voicewell.front_desk.sessions import FIRST_START_SECONDS
-from voicewell.front_desk.website.asks import ASKS, KEY_BYTES
+from voicewell.front_desk.website.asks import KEY_BYTES, Ask
 from voicewell.session.messages import AUDIO_PATH, TEXT_PATH, FromPhone, TappedToRecord, ToPhone
 from voicewell.shared.languages import LANGUAGES, READABLE
 from voicewell.shared.wire import kind_of, typescript
@@ -12,7 +13,11 @@ from voicewell.shared.wire import kind_of, typescript
 _WIRE = ROOT / "phone_page/page/src/wire"
 
 if __name__ == "__main__":
-    asks = {kind_of(ask.asked): asdict(ask) for ask in ASKS}
+    asked = {
+        kind_of(ask.asked): asdict(ask)
+        for ask in vars(importlib.import_module(Ask.__module__)).values()
+        if isinstance(ask, Ask)
+    }
     session = {
         "TEXT_PATH": TEXT_PATH,
         "AUDIO_PATH": AUDIO_PATH,
@@ -23,7 +28,7 @@ if __name__ == "__main__":
     keep_generated(
         {
             _WIRE / "front_desk_asks.ts": typescript_file(
-                typescript({"asks": asks, "KEY_BYTES": KEY_BYTES, "FIRST_START_SECONDS": FIRST_START_SECONDS}, []),
+                typescript({"asks": asked, "KEY_BYTES": KEY_BYTES, "FIRST_START_SECONDS": FIRST_START_SECONDS}, []),
                 module="voicewell.front_desk",
             ),
             _WIRE / "session_messages.ts": typescript_file(

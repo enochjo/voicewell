@@ -1,7 +1,7 @@
 import asyncio
 import json
 from collections import Counter
-from collections.abc import Collection, Mapping, Sequence
+from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Protocol
 
@@ -111,7 +111,6 @@ async def _retold(asking: "_Asking", captions: Mapping[int, Caption], language: 
     screen = "\n".join(f"{number}. Voice {each.voice}: {each.text}" for number, each in captions.items())
     return await asking.about_each(
         captions,
-        "line",
         ToFillIn(
             _EachLine,
             instructions=_FRESH_READER.format(language=language),
@@ -119,6 +118,8 @@ async def _retold(asking: "_Asking", captions: Mapping[int, Caption], language: 
             most_tokens=_MOST_TOKENS,
             thinks=False,
         ),
+        one="line",
+        number_of=lambda each: each.line,
     )
 
 
@@ -132,7 +133,6 @@ async def _judged(
     ]
     return await asking.about_each(
         range(len(spoken)),
-        "turn",
         ToFillIn(
             _EachTurn,
             instructions=_JUDGE,
@@ -140,6 +140,8 @@ async def _judged(
             most_tokens=_MOST_TOKENS,
             thinks=True,
         ),
+        one="turn",
+        number_of=lambda each: each.turn,
     )
 
 
@@ -149,14 +151,14 @@ class _Asking:
     reading: str
 
     async def about_each[Answer](
-        self, numbers: Collection[int], one: str, asked: ToFillIn[_Each[Answer]]
+        self, numbers: Collection[int], asked: ToFillIn[_Each[Answer]], *, one: str, number_of: Callable[[Answer], int]
     ) -> dict[int, Answer]:
         answers: dict[int, Answer] = {}
         for _ in range(_ASKS):
             answered = await self.haiku.fill_in(asked)
             if answered is None:
                 raise Stopped(f"{self.reading}: Haiku gave no answer. Read it again.")
-            answers = {getattr(each, one): each for each in answered.items}
+            answers = {number_of(each): each for each in answered.items}
             if answers.keys() >= set(numbers):
                 return {number: answers[number] for number in numbers}
         left_out = ", ".join(str(number) for number in numbers if number not in answers)

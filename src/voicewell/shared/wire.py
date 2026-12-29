@@ -33,14 +33,14 @@ def written(record: _Record) -> str:
 
 def read_exactly[One](text: str, one_of: TypeForm[One]) -> One | None:
     try:
-        return _parsed(text, one_of, exactly=True)
+        return _parsed(text, one_of, _names_every_field)
     except (ValueError, ArithmeticError, RecursionError):
         return None
 
 
 def read_any_version[One](text: str, one_of: TypeForm[One]) -> One:
     try:
-        return _parsed(text, one_of, exactly=False)
+        return _parsed(text, one_of, _names_what_it_needs)
     except ArithmeticError as wrong:
         raise ValueError(str(wrong)) from wrong
 
@@ -53,14 +53,10 @@ def typescript(constants: Mapping[str, object], types: Sequence[TypeForm[object]
         f"export const {name} = {printed.constant(value)}{' as const' if isinstance(value, Mapping) else ''};\n"
         for name, value in constants.items()
     ]
-    parts = [*printed.types.values()]
-    if printed.read:
-        fields = "".join(f"  {kind}: {_literal(each)},\n" for kind, each in printed.read.items())
-        parts.insert(0, 'import { oneOf, type Records } from "./read";\n')
-        parts.append(f"const records: Records = {{\n{fields}}};\n")
-    return "\n".join([*parts, *exported])
+    return printed.whole_file(exported)
 
 
+type _Check = Callable[[type, Mapping[str, object]], None]
 type _Holds = _Plain | _Words | _Records | _List | _OrNone
 
 
@@ -200,11 +196,11 @@ def _as_json(value: Decimal | datetime | timedelta | _Record) -> object:
             assert_never(value)
 
 
-def _parsed[One](text: str, one_of: TypeForm[One], *, exactly: bool) -> One:
-    return _record(_records_in(one_of), json.loads(text), exactly=exactly)
+def _parsed[One](text: str, one_of: TypeForm[One], check: _Check) -> One:
+    return _record(_records_in(one_of), json.loads(text), check)
 
 
-def _read(holds: _Holds, value: object, *, exactly: bool) -> object:
+def _read(holds: _Holds, value: object, check: _Check) -> object:
     match holds:
         case _Plain(read):
             return read(value)
@@ -214,42 +210,57 @@ def _read(holds: _Holds, value: object, *, exactly: bool) -> object:
             return value
         case _List(each):
             if isinstance(value, list):
-                return tuple(_read(each, one, exactly=exactly) for one in value)
+                return tuple(_read(each, one, check) for one in value)
             raise ValueError(f"{value!r} isn't a list")
         case _OrNone(one):
-            return None if value is None else _read(one, value, exactly=exactly)
+            return None if value is None else _read(one, value, check)
         case _Records(records):
-            return _record(records, value, exactly=exactly)
+            return _record(records, value, check)
 
 
-def _record[One](records: tuple[type[One], ...], value: object, *, exactly: bool) -> One:
+def _record[One](records: tuple[type[One], ...], value: object, check: _Check) -> One:
     given = dict(value) if isinstance(value, dict) else {}
     kind = given.pop("kind", None)
     for record in records:
         if kind_of(record) == kind:
-            return record(**_held_by(record, given, exactly=exactly))
+            return record(**_held_by(record, given, check))
     raise ValueError(f"{kind!r} is none of {', '.join(map(kind_of, records))}")
 
 
-def _held_by(record: type, given: Mapping[str, object], *, exactly: bool) -> dict[str, object]:
-    fields = _fields(record)
-    if exactly and given.keys() != fields.keys():
+def _held_by(record: type, given: Mapping[str, object], check: _Check) -> dict[str, object]:
+    check(record, given)
+    return {name: _read(holds, given[name], check) for name, (holds, _) in _fields(record).items() if name in given}
+
+
+def _names_every_field(record: type, given: Mapping[str, object]) -> None:
+    if given.keys() != _fields(record).keys():
         raise ValueError(f"{kind_of(record)} doesn't have the fields {', '.join(given)}")
+
+
+def _names_what_it_needs(record: type, given: Mapping[str, object]) -> None:
+    fields = _fields(record)
     if missing := [name for name, (_, has_default) in fields.items() if name not in given and not has_default]:
         raise ValueError(f"{kind_of(record)} has no {', '.join(missing)}")
-    return {name: _read(holds, given[name], exactly=exactly) for name, (holds, _) in fields.items() if name in given}
 
 
 class _Printed:
     def __init__(self) -> None:
-        self.types: dict[str, str] = {}
-        self.read: dict[str, dict[str, object]] = {}
+        self._types: dict[str, str] = {}
+        self._read: dict[str, dict[str, object]] = {}
         self._named: dict[str, object] = {}
+
+    def whole_file(self, exported: Sequence[str]) -> str:
+        parts = [*self._types.values()]
+        if self._read:
+            fields = "".join(f"  {kind}: {_literal(each)},\n" for kind, each in self._read.items())
+            parts.insert(0, 'import { oneOf, type Records } from "./read";\n')
+            parts.append(f"const records: Records = {{\n{fields}}};\n")
+        return "\n".join([*parts, *exported])
 
     def type_of(self, hint: object) -> str:
         if isinstance(hint, TypeAliasType):
             if self._is_new(hint.__name__, hint):
-                self.types[hint.__name__] = f"export type {hint.__name__} = {self.type_of(hint.__value__)};\n"
+                self._types[hint.__name__] = f"export type {hint.__name__} = {self.type_of(hint.__value__)};\n"
             return hint.__name__
         if typing.get_origin(hint) in (Union, types.UnionType):
             return " | ".join("null" if arg is types.NoneType else self.type_of(arg) for arg in typing.get_args(hint))
@@ -266,7 +277,7 @@ class _Printed:
                 return f"readonly ({each})[]" if " " in each else f"readonly {each}[]"
             case _Records((record,)):
                 if self._is_new(record.__name__, record):
-                    self.types[record.__name__] = self._interface(record)
+                    self._types[record.__name__] = self._interface(record)
                 return record.__name__
             case _Records() | _OrNone():
                 raise TypeError(f"{hint} has no name of its own")
@@ -282,7 +293,7 @@ class _Printed:
             assert self._named[name] is named, f"two types are named {name}"
             return False
         self._named[name] = named
-        self.types[name] = ""
+        self._types[name] = ""
         return True
 
     def constant(self, value: object) -> str:
@@ -296,9 +307,9 @@ class _Printed:
     def _kinds_read(self, records: tuple[type, ...]) -> list[str]:
         for record in records:
             kind = kind_of(record)
-            if kind not in self.read:
-                self.read[kind] = {}
-                self.read[kind] |= {name: self._as_read(held) for name, (held, _) in _fields(record).items()}
+            if kind not in self._read:
+                self._read[kind] = {}
+                self._read[kind] |= {name: self._as_read(held) for name, (held, _) in _fields(record).items()}
         return [kind_of(record) for record in records]
 
     def _as_read(self, holds: _Holds) -> object:

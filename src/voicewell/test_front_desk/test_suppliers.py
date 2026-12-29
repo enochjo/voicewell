@@ -82,6 +82,10 @@ class Tunnel(TypedDict):
     ingress: list[dict[str, str]]
 
 
+class NothingThere(Exception):
+    pass
+
+
 class Suppliers:
     def __init__(self) -> None:
         self.asked: list[httpx2.Request] = []
@@ -110,7 +114,10 @@ class Suppliers:
         await request.aread()
         if request.method != "GET":
             self.asked.append(request)
-        status, answered = self._answered(request)
+        try:
+            status, answered = self._answered(request)
+        except NothingThere as asked:
+            status, answered = 404, {"error": f"nothing is at {asked}"}
         return httpx2.Response(status, json=answered, request=request)
 
     def _answered(self, request: httpx2.Request) -> Answered:
@@ -125,7 +132,7 @@ class Suppliers:
 
     def _google(self, ask: str, _request: httpx2.Request) -> Answered:
         if ask != "GET /oauth2/v3/certs":
-            return nothing_at(ask)
+            raise NothingThere(ask)
         self.google_asked += 1
         if self.google_fails:
             return 503, {}
@@ -137,6 +144,9 @@ class Suppliers:
         }
 
     def _runpod(self, ask: str, request: httpx2.Request) -> Answered:
+        if ask.startswith("DELETE /v2/pods/"):
+            self.gpus = [gpu for gpu in self.gpus if gpu["id"] != ask.removeprefix("DELETE /v2/pods/")]
+            return 200, {}
         match ask:
             case "GET /v2/catalog/gpus":
                 return 200, {"gpus": CATALOG}
@@ -148,11 +158,8 @@ class Suppliers:
                 return status, answered
             case "GET /v2/pods":
                 return 200, {"pods": self.gpus}
-            case _ if ask.startswith("DELETE /v2/pods/"):
-                self.gpus = [gpu for gpu in self.gpus if gpu["id"] != ask.removeprefix("DELETE /v2/pods/")]
-                return 200, {}
             case _:
-                return nothing_at(ask)
+                raise NothingThere(ask)
 
     def _cloudflare(self, ask: str, request: httpx2.Request) -> Answered:
         ask = ask.replace("/client/v4", "", 1)
@@ -176,7 +183,7 @@ class Suppliers:
             case "DELETE /tunnel-1" if not self.tunnels["tunnel-1"]["connected"]:
                 result = self.tunnels.pop("tunnel-1")
             case _:
-                return nothing_at(ask)
+                raise NothingThere(ask)
         return 200, {"result": result}
 
     def _zone(self, ask: str, request: httpx2.Request) -> Answered:
@@ -191,7 +198,7 @@ class Suppliers:
             case "DELETE /zones/zone/dns_records/record-1":
                 return 200, {"result": self.records.pop("record-1")}
             case _:
-                return nothing_at(ask)
+                raise NothingThere(ask)
 
     def _stripe(self, ask: str, request: httpx2.Request) -> Answered:
         match ask:
@@ -212,12 +219,12 @@ class Suppliers:
                     raise httpx2.ReadTimeout("Stripe's answer was lost")
                 return 200, {}
             case _:
-                return nothing_at(ask)
+                raise NothingThere(ask)
 
     def _through_the_tunnel(self, ask: str, request: httpx2.Request) -> Answered:
         host = request.url.host
         if ask != "GET /" or not host.endswith(".voicewell.stream"):
-            return nothing_at(ask)
+            raise NothingThere(ask)
         leads_to = [record["content"] for record in self.records.values() if record["name"] == host]
         rules = self.tunnels["tunnel-1"]["ingress"] if leads_to == ["tunnel-1.cfargotunnel.com"] else []
         if {"hostname": host, "service": "http://localhost:8080"} not in rules:
@@ -227,10 +234,6 @@ class Suppliers:
 
 def a_pod(**said: object) -> dict[str, object]:
     return {"cost": 0.57, "disk": 50, "createdAt": "2026-01-01T00:00:00Z"} | said
-
-
-def nothing_at(ask: str) -> Answered:
-    return 404, {"error": f"nothing is at {ask}"}
 
 
 def form(request: httpx2.Request) -> dict[str, str]:
