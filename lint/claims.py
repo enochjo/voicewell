@@ -134,14 +134,11 @@ def _checks(step: ast.stmt, sure: Collection[str]) -> bool:
 def _sure_names(body: Collection[ast.stmt], known: Collection[str]) -> set[str]:
     sure = set(known)
     for step in sorted(body, key=lambda each: each.lineno):
-        match step:
-            case (
-                ast.Assign(targets=[ast.Name(id=name)], value=value)
-                | ast.AnnAssign(target=ast.Name(id=name), value=ast.expr() as value)
-            ):
-                (sure.add if _is_sure(value, sure) else sure.discard)(name)
-            case _:
-                pass
+        targets = step.targets if isinstance(step, ast.Assign) else []
+        targets += [step.target] if isinstance(step, ast.AnnAssign) else []
+        if isinstance(step, ast.Assign | ast.AnnAssign) and step.value is not None:
+            named = {ast.unparse(each) for each in targets}
+            sure = sure | named if _is_sure(step.value, sure) else sure - named
     return sure
 
 

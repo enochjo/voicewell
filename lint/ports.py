@@ -1,6 +1,7 @@
 import ast
 import re
-from collections.abc import Iterator, Mapping
+from collections.abc import Iterator, Mapping, Sequence
+from collections.abc import Set as AbstractSet
 from pathlib import PurePath
 
 _BESIDE = frozenset({"adapter.py", "fake.py"})
@@ -23,26 +24,33 @@ def stood_in_for_twice(python: Mapping[PurePath, str]) -> Iterator[str]:
         if any(asked <= _offered(made) for _, asked in ports.values())
     }
     for path, tree in trees.items():
-        folder = path.parent
-        if path.name == "fake.py" and folder / "adapter.py" not in trees:
+        if path.name == "fake.py" and path.parent / "adapter.py" not in trees:
             yield f"{path}:1: ports: Nothing outside is reached here, so there is nothing to fake. Play the real thing"
-        for made in _classes(tree):
-            for port, (home, asked) in ports.items():
-                if _is_a_port(made) or not (asked <= _offered(made) or port in _bases(made)):
-                    continue
-                first = next((each for each in _classes(tree) if asked <= _offered(each)), made)
-                is_its_own = folder == home and path.name in _BESIDE and first is made
-                if not is_its_own and (str(path), made.name) not in _ACCEPTED:
-                    yield (
-                        f"{path}:{made.lineno}: ports: {made.name} is one more stand-in for {port}, whose adapter and one "
-                        f"fake are in {home}. Give one of those what this needs"
-                    )
+        yield from _one_more_stand_in(path, _classes(tree), ports)
         for node in (each for each in ast.walk(tree) if isinstance(each, ast.expr | ast.pattern)):
             if (asked_of := _asks_which(node)) & beside:
                 yield (
                     f"{path}:{node.lineno}: ports: This asks whether it was given {' or '.join(sorted(asked_of & beside))}. "
                     "Ask the port for what it needs, whichever it was given"
                 )
+
+
+def _one_more_stand_in(
+    path: PurePath, classes: Sequence[ast.ClassDef], ports: Mapping[str, tuple[PurePath, set[str]]]
+) -> Iterator[str]:
+    for port, (home, asked) in ports.items():
+        standing = [made for made in classes if not _is_a_port(made) and _stands_for(made, port, asked)]
+        is_beside = path.parent == home and path.name in _BESIDE
+        for made in standing[1 if is_beside else 0 :]:
+            if (str(path), made.name) not in _ACCEPTED:
+                yield (
+                    f"{path}:{made.lineno}: ports: {made.name} is one more stand-in for {port}, whose adapter and one "
+                    f"fake are in {home}. Give one of those what this needs"
+                )
+
+
+def _stands_for(made: ast.ClassDef, port: str, asked: AbstractSet[str]) -> bool:
+    return asked <= _offered(made) or port in _bases(made)
 
 
 def _ports(trees: Mapping[PurePath, ast.Module]) -> dict[str, tuple[PurePath, set[str]]]:

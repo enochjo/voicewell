@@ -8,11 +8,15 @@ from lint.claims import hollow
 from lint.folders import misfiled, used_further_in
 from lint.ports import stood_in_for_twice
 
-_APP = {PurePath("src/voicewell/desk/a.py"): 'SAYS = "Your Credits have run out."'}
+_APP: Mapping[PurePath, str] = {PurePath("src/voicewell/desk/a.py"): 'SAYS = "Your Credits have run out."'}
 _ASKED = "class Bank(Protocol):\n    def pay(self) -> None: ..."
 _REACHES = "class WebBank:\n    def pay(self) -> None: ..."
 _MADE_UP = "class FakeBank:\n    def pay(self) -> None: ..."
-_BANK = {"src/bank/__init__.py": _ASKED, "src/bank/adapter.py": _REACHES, "src/bank/fake.py": _MADE_UP}
+_BANK: Mapping[str, str] = {
+    "src/bank/__init__.py": _ASKED,
+    "src/bank/adapter.py": _REACHES,
+    "src/bank/fake.py": _MADE_UP,
+}
 
 
 def _rules(said: Sequence[str]) -> list[str]:
