@@ -59,6 +59,39 @@ def test_a_breach_in_the_module_that_may_do_the_rest_is_refused(title: str) -> N
     assert {breach.rule for breach in said if str(breach.path) == path} == {rule}
 
 
+_KEPT = "src/voicewell/shop/kept.py"
+
+
+@pytest.mark.parametrize(
+    ("as_it_is", "otherwise"),
+    [
+        ("(written(door), number)", "(written(door).upper(), number)"),
+        ("(written(door), number)", "(written(self.numbered(number)), number)"),
+        ("door = ? WHERE id = ?", "door = ? WHERE id = ? AND id > 5"),
+        ("happened)\n", "happened) if number > 5 else self.numbered(number)\n"),
+        (
+            "after(self.numbered(number), happened)",
+            "after(self.numbered(number), happened if number else Pushed(True))",
+        ),
+        (
+            "        door = after",
+            "        if number > 5:\n            return self.numbered(number)\n        door = after",
+        ),
+        ('            tables.execute("UPDATE', '            if number > 5: tables.execute("UPDATE'),
+        (
+            '        with self._database.changing() as tables:\n            tables.execute("UPDATE',
+            '        if number > 5:\n            return door\n        with self._database.changing() as tables:\n            tables.execute("UPDATE',
+        ),
+        ("door_saved(text)", "door_saved(text.replace('gone', 'open'))"),
+        ("return door_saved(text)", "text = f'{text}'\n        return door_saved(text)"),
+    ],
+)
+def test_a_state_is_saved_and_read_just_as_its_machine_gave_it(as_it_is: str, otherwise: str) -> None:
+    assert as_it_is in _RIGHT[_KEPT]
+    kept = _RIGHT[_KEPT].replace(as_it_is, otherwise).replace("import Door", "import Pushed, Door")
+    assert "saved" in {breach.rule for breach in _said({**_RIGHT, _KEPT: kept}) if str(breach.path) == _KEPT}
+
+
 @pytest.mark.parametrize(
     ("refuses", "case"),
     [

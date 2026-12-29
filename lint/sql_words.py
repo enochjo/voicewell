@@ -7,7 +7,7 @@ _WORD = re.compile(r"'(?:[^']|'')*'|\"[^\"]*\"|:\w+|\w+|->>|->|\|\||\S")
 _ENDS_WHAT_IS_SET = frozenset({"WHERE", "RETURNING", "FROM", "ORDER", "LIMIT", "ON"})
 _STANDS_ALONE = re.compile(r"\?|:\w+|\w+|'(?:[^']|'')*'")
 _IS_HANDED_IN = re.compile(r"\?|:\w+")
-_FROM_THE_ROW_ADDED = ["excluded", "."]
+_FROM_THE_ROW_ADDED = ("excluded", ".")
 
 
 def _words_of(sql: str) -> list[str]:
@@ -26,8 +26,8 @@ def worked_out_in(sql: str) -> Iterator[str]:
 
 
 def _is_as_handed_in(given: Sequence[str]) -> bool:
-    if given[:2] == _FROM_THE_ROW_ADDED:
-        return len(given) == len([*_FROM_THE_ROW_ADDED, "column"])
+    if tuple(given[:2]) == _FROM_THE_ROW_ADDED:
+        return len(given) == len((*_FROM_THE_ROW_ADDED, "column"))
     return len(given) == 1 and _IS_HANDED_IN.fullmatch(given[0]) is not None
 
 

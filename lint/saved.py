@@ -11,7 +11,7 @@ from lint.origins import given_to
 from lint.rules import stands_in
 from lint.sql_words import table_added_to, table_changed_in, table_taken_from, takes_only_its_key
 from lint.statements import Statement
-from lint.typed import Function, TypedFile, is_text, values_given
+from lint.typed import Function, TypedFile, is_any, is_text, values_given
 from lint.unions import Classes
 
 _WRITES_DOWN = "voicewell.shared.wire.written"
@@ -168,7 +168,8 @@ def _altered_as_it_is_read(file: TypedFile, classes: Classes, homes: Mapping[str
 
 def _is_altered(job: _Job, given: ast.expr, met: AbstractSet[str]) -> bool:
     for node in ast.walk(given):
-        if isinstance(node, _ALTERS) or (isinstance(node, ast.Call) and is_text(job.file.type_of(node))):
+        held = job.file.type_of(node) if isinstance(node, ast.Call) else None
+        if isinstance(node, _ALTERS) or (held is not None and (is_text(held) or is_any(held))):
             return True
     names = {node.id for node in ast.walk(given) if isinstance(node, ast.Name)} - met
     return any(_is_altered(job, each, met | names) for name in names for each in job.set_to(name))

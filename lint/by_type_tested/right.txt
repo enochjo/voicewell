@@ -94,6 +94,7 @@ class KeptDoors:
         self._asked: dict[int, int] = {}
         with database.changing() as tables:
             tables.execute("CREATE TABLE IF NOT EXISTS doors (id INTEGER PRIMARY KEY, door TEXT NOT NULL)")
+            tables.execute("CREATE TABLE IF NOT EXISTS rung (id INTEGER PRIMARY KEY, times INTEGER NOT NULL)")
 
     @property
     def asked(self) -> Mapping[int, int]:

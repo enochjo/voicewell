@@ -54,3 +54,25 @@ def _goes(door: Open) -> None:
 === tables: a second way to add a row: src/voicewell/shop/kept.py
 def _other(database: Database) -> None:
     database.read("INSERT INTO doors VALUES (1, '')")
+
+=== machines: a saved state led back: src/voicewell/shop/life.py
+def _after_gone(door: Gone) -> Open | Gone:
+    return door if door.seen else begun()
+
+=== tables: a value worked out in SQL: src/voicewell/shop/kept.py
+def _other(database: Database) -> None:
+    database.read("INSERT INTO rung (id, times) VALUES (?, abs(?))", 1, 2)
+
+=== tables: a column that is another thing: src/voicewell/shop/kept.py
+def _other(database: Database) -> None:
+    database.read("SELECT upper(door) AS door FROM doors")
+
+=== tables: a second way to take out a row: src/voicewell/shop/kept.py
+def _one(database: Database) -> None:
+    database.read("DELETE FROM rung WHERE id = ?", 1)
+def _other(database: Database) -> None:
+    database.read("DELETE FROM rung")
+
+=== saved: a row taken out without asking: src/voicewell/shop/kept.py
+def _other(database: Database) -> None:
+    database.read("DELETE FROM doors WHERE id = ?", 1)

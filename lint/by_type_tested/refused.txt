@@ -465,3 +465,53 @@ class Till:
     @property
     def taking(self) -> Callable[[], int]:
         return self._rows.pop
+
+=== beside: a set of ids that has its own say
+from typing import NewType
+DoorId = NewType("DoorId", int)
+class Till:
+    def __init__(self) -> None:
+        self._stuck = set[DoorId]()
+    def sticks(self, door: DoorId) -> None:
+        self._stuck.add(door)
+
+=== beside: a yes or no of each id
+class Till:
+    def __init__(self) -> None:
+        self._stuck: dict[int, bool] = {}
+    def sticks(self, door: int) -> None:
+        self._stuck[door] = door > 3
+
+=== beside: a table of ids alone
+from voicewell.shop.database import Database
+def go(on: Database) -> None:
+    on.read("CREATE TABLE IF NOT EXISTS stuck (door INTEGER PRIMARY KEY)")
+
+=== beside: a table with the keys of another
+from voicewell.shop.database import Database
+def go(on: Database) -> None:
+    on.read("CREATE TABLE IF NOT EXISTS jammed (id INTEGER NOT NULL)")
+
+=== tables: a table that hangs on another module's
+from voicewell.shop.database import Database
+def go(on: Database) -> None:
+    on.read("CREATE TABLE IF NOT EXISTS notes (door INTEGER REFERENCES doors, note TEXT NOT NULL)")
+
+=== machines: an event that carries the state to be in
+from dataclasses import dataclass
+@dataclass(frozen=True)
+class Lit: ...
+@dataclass(frozen=True)
+class Dark: ...
+type Lamp = Lit | Dark
+@dataclass(frozen=True)
+class PutBack:
+    lamp: Lamp
+def after(lamp: Lamp, happened: PutBack | None) -> Lamp:
+    match lamp:
+        case Lit():
+            return _after_lit(lamp, happened)
+        case Dark():
+            return lamp
+def _after_lit(lamp: Lit, happened: PutBack | None) -> Lit | Dark:
+    return lamp if happened is None else happened.lamp

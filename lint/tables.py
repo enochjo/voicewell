@@ -63,6 +63,7 @@ class _Tables:
         self._statements = statements
         self._opens = opens
         self._made_in: dict[str, str] = {}
+        self._made_by: dict[str, Statement] = {}
         self._set_at: dict[tuple[str, str], Statement] = {}
         self._added_at: dict[str, list[Statement]] = {}
         self._taken_from_at: dict[str, Statement] = {}
@@ -74,6 +75,11 @@ class _Tables:
         self._database.set_authorizer(self._meets)
         for statement in making:
             yield from self._make(statement)
+        for statement in making:
+            leads_to = {
+                to for table, made in self._made_by.items() if made is statement for to in self._leads_to(table)
+            }
+            yield from self._from_elsewhere(statement, leads_to)
         for statement in self._statements:
             if statement not in making:
                 yield from self._follow(statement)
@@ -91,8 +97,7 @@ class _Tables:
         yield from self._run(statement, re.sub(r"\bIF\s+NOT\s+EXISTS\b", "", statement.sql, flags=re.IGNORECASE))
         read = {step.table for step in self._steps if step.does == sqlite3.SQLITE_READ}
         for table in self._tables() - before:
-            self._made_in[table] = statement.file.module
-            read |= self._leads_to(table)
+            self._made_in[table], self._made_by[table] = statement.file.module, statement
             yield from self._says_only_yes_or_no(statement, table)
         yield from self._from_elsewhere(statement, {table for table in read if not table.startswith("sqlite_")})
 
