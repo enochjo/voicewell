@@ -119,6 +119,8 @@ def _parts(given: ast.expr) -> list[ast.expr]:
             return [part for each in held for part in _parts(each)]
         case ast.Dict(keys=keys, values=values):
             return [part for each in (*keys, *values) if each is not None for part in _parts(each)]
+        case ast.ListComp(elt=each) | ast.SetComp(elt=each) | ast.GeneratorExp(elt=each) | ast.DictComp(key=each):
+            return _parts(each)
         case ast.BinOp(left=one, right=other):
             return [*_parts(one), *_parts(other)]
         case _:

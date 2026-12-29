@@ -352,3 +352,8 @@ async def tried[T](work: Awaitable[T], *, if_it_fails: str) -> T | Failed:
     except Exception:
         log.exception("%s", if_it_fails)
         return Failed()
+
+=== src/voicewell/shared/web.py
+class Site:
+    async def get(self, path: str) -> str:
+        return path

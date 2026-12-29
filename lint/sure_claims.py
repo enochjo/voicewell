@@ -58,12 +58,13 @@ def _worked_out_in(file: TypedFile, claim: ast.expr) -> str | None:
     ):
         return None
     expected = claim.left if isinstance(claim.ops[0], ast.In | ast.NotIn) else claim.comparators[0]
-    named = {node.id for node in ast.walk(expected) if isinstance(node, ast.Name)}
+    is_told_apart = isinstance(claim.ops[0], ast.In | ast.NotIn)
+    named = {node.id for node in ast.walk(expected) if isinstance(node, ast.Name) and not is_told_apart}
     function = next((each for each in file.around(claim) if isinstance(each, FUNCTIONS)), file.tree)
     steps = [*file.tree.body, *ast.walk(function)]
     given = [value for name in named for step in steps for value in given_to(name, step)]
     for node in (part for each in (expected, *given) for part in ast.walk(each)):
-        if isinstance(node, ast.Call) and _is_shipped(file, node.func):
+        if isinstance(node, ast.Call) and (_is_shipped(file, node.func) or _is_a_tests_own_sum(file, node.func)):
             return ast.unparse(node)
         if isinstance(node, ast.BinOp) and isinstance(node.op, _ARITHMETIC) and _is_of_names(file, node):
             return ast.unparse(node)
@@ -73,6 +74,13 @@ def _worked_out_in(file: TypedFile, claim: ast.expr) -> str | None:
 def _is_shipped(file: TypedFile, asked: ast.expr) -> bool:
     name = file.asked(asked)
     return name.startswith("voicewell.") and not file.classes_said(asked) and not _OF_TESTS.search(name)
+
+
+def _is_a_tests_own_sum(file: TypedFile, asked: ast.expr) -> bool:
+    helpers = [each for each in file.tree.body if isinstance(each, ast.FunctionDef) and each.name == ast.unparse(asked)]
+    given = [node.value for each in helpers for node in ast.walk(each) if isinstance(node, ast.Return) and node.value]
+    sums = [node for each in given for node in ast.walk(each) if isinstance(node, ast.BinOp)]
+    return any(isinstance(each.op, _ARITHMETIC) and _is_of_names(file, each) for each in sums)
 
 
 def _is_of_names(file: TypedFile, sum_: ast.BinOp) -> bool:

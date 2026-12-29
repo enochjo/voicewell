@@ -1410,3 +1410,9 @@ import jwt
 def go(reached: int) -> None:
     if reached == 0:
         raise jwt.InvalidTokenError
+
+=== unknown: an answer from outside cut up by hand
+from voicewell.shared.web import Site
+async def go(site: Site) -> str:
+    opened = await site.get("/pages")
+    return opened.partition("url")[2]
