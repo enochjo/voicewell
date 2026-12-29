@@ -46,13 +46,13 @@ class Origins:
 
     def _set_to(self, used: ast.expr, name: str) -> Iterator[ast.expr]:
         for within in (*(outer for outer in self._file.around(used) if isinstance(outer, FUNCTIONS)), self._file.tree):
-            found = [value for node in ast.walk(within) for value in _given_to(name, node)]
+            found = [value for node in ast.walk(within) for value in given_to(name, node)]
             if found:
                 yield from found
                 return
 
 
-def _given_to(name: str, node: ast.AST) -> Iterator[ast.expr]:
+def given_to(name: str, node: ast.AST) -> Iterator[ast.expr]:
     match node:
         case ast.Assign(targets=targets, value=value):
             yield from (from_ for target in targets for from_ in _matched(name, target, given=value))

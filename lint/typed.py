@@ -264,6 +264,17 @@ def holds_changeable(held: Type) -> bool:
     return any(isinstance(value, Instance) and value.type.fullname in _CAN_CHANGE for value in values_in(held))
 
 
+def values_given(call: ast.Call) -> Sequence[ast.expr]:
+    return [*call.args, *(named.value for named in call.keywords)]
+
+
+def is_text(held: Type | None) -> bool:
+    return held is not None and any(
+        isinstance(value, Instance) and value.type.fullname in {"builtins.str", "builtins.bytes"}
+        for value in values_in(held)
+    )
+
+
 def is_of_a_library(unknown: AnyType) -> bool:
     source = unknown.source_any or unknown
     return source.type_of_any in {TypeOfAny.from_unimported_type, TypeOfAny.unannotated}

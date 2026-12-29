@@ -1,14 +1,14 @@
 import ast
-from collections.abc import Iterator, Sequence
+from collections.abc import Iterator
 from collections.abc import Set as AbstractSet
 
-from mypy.types import AnyType, Instance
+from mypy.types import AnyType
 
 from lint.breach import Breach
 from lint.machines import COPIES, Seen, machines_in
 from lint.moves_inside import badly_moved, moves_in
-from lint.typed import TypedFile, functions_of, is_called, values_of
-from lint.unions import Classes, fields_of, functions_in, is_a_record
+from lint.typed import TypedFile, functions_of, is_called, is_text, values_given, values_of
+from lint.unions import Classes, fields_of, functions_in
 
 
 def broken_machines(classes: Classes) -> Iterator[Breach]:
@@ -52,16 +52,14 @@ def _made_outside(seen: Seen) -> Iterator[Breach]:
 def _makes_one(seen: Seen, call: ast.Call) -> bool:
     if seen.is_named_by(call.func):
         return True
-    given = _values_given(call)
+    given = values_given(call)
     if seen.file.asked(call.func) in COPIES:
         return bool(seen.is_one(seen.file.type_of(given[0])))
     return any(seen.is_one(seen.file.type_of(each)) for each in given) and _gives_another(seen, call)
 
 
 def _writes_one_down(seen: Seen, call: ast.Call) -> bool:
-    given = seen.file.type_of(call)
-    is_text = isinstance(given, Instance) and given.type.fullname in {"builtins.str", "builtins.bytes"}
-    return is_text and any(seen.is_one(seen.file.type_of(each)) for each in _values_given(call))
+    return is_text(seen.file.type_of(call)) and any(seen.is_one(seen.file.type_of(each)) for each in values_given(call))
 
 
 def _goes_straight_out(seen: Seen, call: ast.Call) -> bool:
@@ -73,21 +71,9 @@ def _goes_straight_out(seen: Seen, call: ast.Call) -> bool:
     return not is_ours or isinstance(seen.file.type_of(outer.func), AnyType)
 
 
-def _values_given(call: ast.Call) -> Sequence[ast.expr]:
-    return [*call.args, *(named.value for named in call.keywords)]
-
-
 def _hands_on_a_holder(seen: Seen, node: ast.expr) -> bool:
     is_handed_on = isinstance(seen.file.holders.get(node), ast.Call | ast.keyword) and not is_called(seen.file, node)
-    return is_handed_on and any(_carries(seen, made.fullname, frozenset()) for made in seen.file.classes_said(node))
-
-
-def _carries(seen: Seen, name: str, met: frozenset[str]) -> bool:
-    made = seen.classes.ours.get(name)
-    if made is None or name in met or not is_a_record(made):
-        return False
-    held = {each for kept in fields_of(made).values() for each in seen.classes.held_in(kept)}
-    return bool(held & seen.machine.states) or any(_carries(seen, each, met | {name}) for each in held)
+    return is_handed_on and any(seen.carries(made.fullname, frozenset()) for made in seen.file.classes_said(node))
 
 
 def _gives_another(seen: Seen, call: ast.Call) -> bool:
@@ -111,18 +97,19 @@ def _moved_outside(seen: Seen) -> Iterator[Breach]:
 
 def _asked_twice(home: Seen) -> Iterator[Breach]:
     machine = home.machine
-    outside = [Seen(file, machine, home.classes) for file in home.classes.files if file.module != machine.home]
+    others = [file for file in home.classes.files if file.module != machine.home and file.path.name != "fake.py"]
+    outside = [Seen(file, machine, home.classes) for file in others]
     named = [move for move in moves_in(home) if move.name]
-    deciding = {move.name for move in named if move.leads_from == machine.states}
+    deciding = {move.name for move in named if move.leads_from and move.leads_to == machine.states}
     alone = [deciding, *({move.name} for move in named if not move.leads_from)]
     for names in alone:
         askers = [each for one in outside for each in _askers(one, names)]
         for seen, line in askers[1:]:
             says = f"Another function asks {' and '.join(sorted(names))} already, and saves what it gives. Have that one do it"
             yield seen.breach(line, says)
-    others = {move.name for move in named if move.leads_from} - deciding if deciding else set[str]()
+    steps = {move.name for move in named if move.leads_from} - deciding if deciding else set[str]()
     says = f"This picks the next {machine.called} itself. Tell whatever moves it on what happened, and let that pick"
-    yield from (seen.breach(line, says) for one in outside for seen, line in _askers(one, others))
+    yield from (seen.breach(line, says) for one in outside for seen, line in _askers(one, steps))
 
 
 def _askers(seen: Seen, names: AbstractSet[str]) -> Iterator[tuple[Seen, int]]:

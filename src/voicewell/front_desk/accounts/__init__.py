@@ -58,13 +58,12 @@ class Accounts:
         return mark
 
     def sign_out(self, mark: str) -> None:
-        with self._database.changing() as tables:
-            tables.execute("DELETE FROM hashed_sign_ins WHERE mark_hash = ?", (_hashed(mark),))
+        self._end_sign_ins(signed_out=_hashed(mark))
 
     def signed_in(self, mark: str) -> Account | None:
         mark_hash, now = _hashed(mark), self._clock.now()
         with self._database.changing() as tables:
-            tables.execute("DELETE FROM hashed_sign_ins WHERE last_used < ?", ((now - _KEPT_UNUSED).isoformat(),))
+            self._end_sign_ins(signed_out=None)
             tables.execute(
                 "UPDATE hashed_sign_ins SET last_used = ? WHERE mark_hash = ? AND last_used < ?",
                 (now.isoformat(), mark_hash, (now - _USE_WRITTEN_EVERY).isoformat()),
@@ -73,6 +72,13 @@ class Accounts:
             "SELECT id, name, email FROM hashed_sign_ins JOIN accounts ON id = account WHERE mark_hash = ?", mark_hash
         )
         return Account(*found[0]) if found else None
+
+    def _end_sign_ins(self, *, signed_out: str | None) -> None:
+        unused_since = (self._clock.now() - _KEPT_UNUSED).isoformat()
+        with self._database.changing() as tables:
+            tables.execute(
+                "DELETE FROM hashed_sign_ins WHERE mark_hash = ? OR last_used < ?", (signed_out, unused_since)
+            )
 
     def is_the_owners(self, account: Account) -> bool:
         return account.email == self._owner_email

@@ -17,6 +17,14 @@ _ACCEPTED: Mapping[tuple[str, str], str] = {
     ("back-doors", "voicewell.session.writer.adapter: getattr(answered, language.lower())"): _READS_A_FIELD,
     ("back-doors", "voicewell.shared.settings: getattr(settings, field.name)"): _READS_A_FIELD,
     ("back-doors", "voicewell.shared.wire: getattr(value, name)"): _READS_A_FIELD,
+    ("beside", "closed_accounts"): (
+        "a deleted Account's own row goes, name and email with it, so only its number is left to say that money paid for "
+        "it late goes back"
+    ),
+    ("beside", "forgotten_voices"): (
+        "each row is a saved VoiceForgotten. The voice's own row must go, name and voiceprint with it, and only "
+        "change_voice adds one here, where what_stands says so"
+    ),
     ("blanks", "voicewell.session.captions: bubble.caption"): _READ_BY_OLDER_PAGES,
     ("blanks", "voicewell.session.captions: to.caption"): _READ_BY_OLDER_PAGES,
     ("states", "voicewell.front_desk.sessions.life.SettingUp"): (
@@ -26,6 +34,10 @@ _ACCEPTED: Mapping[tuple[str, str], str] = {
     ("states", "voicewell.session.messages.Bubble"): (
         "there are no words as heard to show beneath a caption in the language that was spoken, however far along it "
         "is, so every pair of the two can happen"
+    ),
+    ("tables", "checks.saved_tables"): (
+        "it holds the live database's tables, whichever they are, against those the Front desk makes, in two copies of its "
+        "own that go when it ends"
     ),
     ("states", "voicewell.shared.desk_link.Orders"): (
         "a session started before a deploy reads both names from the Front desk's answer until it ends, so neither may "

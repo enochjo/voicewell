@@ -104,16 +104,11 @@ class Groups:
             tables.execute("DELETE FROM groups WHERE id NOT IN (SELECT group_id FROM members)")
 
     def leave(self, account: AccountId) -> None:
-        with self._database.changing() as tables:
-            tables.execute(
-                "INSERT INTO forgotten_voices SELECT group_id, id FROM voices "
-                "WHERE (group_id, id) IN (SELECT group_id, id FROM own_voices WHERE account = ?)",
-                (account,),
-            )
-            tables.execute(
-                "DELETE FROM voices WHERE (group_id, id) IN (SELECT group_id, id FROM own_voices WHERE account = ?)",
-                (account,),
-            )
+        with self._database.changing():
+            for group_id, voice_id in self._database.read(
+                "SELECT group_id, id FROM own_voices WHERE account = ?", account
+            ):
+                self.change_voice(group_id, ForgetVoice(voice_id, version=None))
             for group in self.of(account):
                 self._let_go(group.id, account)
 
@@ -162,8 +157,6 @@ class Groups:
             kept = self._kept(group, change.voice_id)
             was_forgotten = self._numbered(group) is None or self._was_forgotten(group, change.voice_id)
             now = what_stands(kept, change, was_forgotten=was_forgotten)
-            if was_forgotten or now == kept:
-                return now
             if isinstance(now, KeptVoice):
                 tables.execute(
                     "INSERT INTO voices VALUES (?, ?, ?, ?) ON CONFLICT DO UPDATE SET version = excluded.version, "
@@ -171,7 +164,10 @@ class Groups:
                     (group, change.voice_id, now.version, written(now.voice)),
                 )
             else:
-                tables.execute("INSERT INTO forgotten_voices VALUES (?, ?)", (group, change.voice_id))
+                tables.execute(
+                    "INSERT INTO forgotten_voices SELECT id, ? FROM groups WHERE id = ? ON CONFLICT DO NOTHING",
+                    (change.voice_id, group),
+                )
                 tables.execute("DELETE FROM voices WHERE group_id = ? AND id = ?", (group, change.voice_id))
             return now
 

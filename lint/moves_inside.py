@@ -6,7 +6,7 @@ from mypy.types import CallableType, TypeVarType
 
 from lint.breach import Breach
 from lint.machines import COPIES, Seen, listed
-from lint.typed import functions_of, is_any, only_asks
+from lint.typed import functions_of, is_any, is_text, only_asks
 from lint.unions import answer_of
 
 
@@ -37,9 +37,11 @@ def moves_in(seen: Seen) -> Iterator[Move]:
 
 def badly_moved(seen: Seen) -> Iterator[Breach]:
     decide, begin, read = list[Move](), list[Move](), list[Move]()
+    yield from _led_back(seen)
     for move in moves_in(seen):
         if move.leads_from:
             yield from _badly_led_on(seen, move)
+            yield from _told_what_to_be(seen, move)
             if move.leads_from == seen.machine.states:
                 decide.append(move)
         elif _makes(seen, move):
@@ -50,6 +52,38 @@ def badly_moved(seen: Seen) -> Iterator[Breach]:
         for move in moves[1:]:
             says = f"{moves[0].name} may {does} any {seen.machine.called} already, and one is all there may be. Put this inside it"
             yield seen.breach(move.function.lineno, says)
+
+
+def _led_back(seen: Seen) -> Iterator[Breach]:
+    moves = list(moves_in(seen))
+    if not seen.machine.name or not any(_reads_back(move) for move in moves):
+        return
+    order = seen.classes.in_order(seen.machine.name)
+    for move in moves:
+        for state in move.leads_from if len(move.leads_from) == 1 else ():
+            earlier = {to for to in move.leads_to & set(order) if order.index(to) < order.index(state)}
+            if earlier:
+                says = (
+                    f"{listed({state})} comes after {listed(earlier)} in {seen.machine.called}, which is saved, and what is "
+                    "saved only moves on. Lead to what comes later, or name a new state"
+                )
+                yield seen.breach(move.function.lineno, says)
+
+
+def _reads_back(move: Move) -> bool:
+    given = move.function.args.args
+    return not move.leads_from and any(is_text(held) for held in move.signature.arg_types[: len(given)])
+
+
+def _told_what_to_be(seen: Seen, move: Move) -> Iterator[Breach]:
+    told = [held for held in move.signature.arg_types if not seen.is_one(held)]
+    carries_one = any(seen.carries(name, frozenset()) for held in told for name in seen.classes.held_in(held))
+    if carries_one or any(map(seen.holds, told)) or len(move.signature.arg_types) - len(told) > 1:
+        says = (
+            f"What this is told carries a state of {seen.machine.called}, so whoever tells it picks what follows. Say what "
+            "happened, and work the state out here"
+        )
+        yield seen.breach(move.function.lineno, says)
 
 
 def _badly_begun(seen: Seen, move: Move) -> Iterator[Breach]:

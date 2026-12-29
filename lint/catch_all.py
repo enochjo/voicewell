@@ -16,7 +16,7 @@ _SAYS = (
 )
 _SYNTAX = "ast."
 _FEWEST_TOLD_APART = 2
-_LEAVES = (ast.Return, ast.Raise, ast.Continue, ast.Break)
+LEAVES = (ast.Return, ast.Raise, ast.Continue, ast.Break)
 
 
 def catch_alls(python: Mapping[PurePath, str]) -> Iterator[Breach]:
@@ -91,7 +91,7 @@ def _told_apart_in(file: TypedFile, block: Sequence[ast.AST], classes: Classes) 
         while isinstance(branch, ast.If):
             for subject in _asks_what_it_is(branch.test):
                 asked.setdefault(ast.unparse(subject), []).append(subject)
-            goes_on = goes_on or not isinstance(branch.body[-1], _LEAVES)
+            goes_on = goes_on or not isinstance(branch.body[-1], LEAVES)
             branch = branch.orelse[0] if len(branch.orelse) == 1 else None
         for subjects in asked.values():
             yield from _too_few_named(file, step.lineno, subjects, classes=classes)

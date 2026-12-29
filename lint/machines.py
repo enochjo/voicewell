@@ -9,7 +9,7 @@ from mypy.types import CallableType, Type
 from lint.breach import Breach
 from lint.rules import stands_in
 from lint.typed import TypedFile
-from lint.unions import Classes, Union, answer_of, fields_of, functions_in
+from lint.unions import Classes, Union, answer_of, fields_of, functions_in, is_a_record
 from lint.waiting import changing
 
 COPIES = frozenset({"dataclasses.replace", "copy.replace", "copy.copy", "copy.deepcopy"})
@@ -41,6 +41,13 @@ class Seen:
     @cached_property
     def _unions(self) -> AbstractSet[str]:
         return {union.name for union in self.classes.named_unions if union.members & self.machine.states}
+
+    def carries(self, name: str, met: frozenset[str]) -> bool:
+        made = self.classes.ours.get(name)
+        if made is None or name in met or not is_a_record(made):
+            return False
+        held = {each for kept in fields_of(made).values() for each in self.classes.held_in(kept)}
+        return bool(held & self.machine.states) or any(self.carries(each, met | {name}) for each in held)
 
     def is_named_by(self, node: ast.expr) -> bool:
         said = {made.fullname for made in self.file.classes_said(node)}

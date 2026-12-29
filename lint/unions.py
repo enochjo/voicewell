@@ -57,6 +57,11 @@ class Classes:
             if len(members := self.one_of(alias.target)) > 1
         ]
 
+    def in_order(self, union: str) -> list[str]:
+        home, _, name = union.rpartition(".")
+        alias = next(file.aliases[name] for file in self.files if file.module == home)
+        return [_name_of(value) for value in values_in(alias.target)]
+
     @cached_property
     def every_union(self) -> list[Union]:
         unions = [*self.named_unions]
