@@ -11,6 +11,7 @@ from voicewell.shared.desk_link import (
     VoiceChange,
     VoiceForgotten,
     VoiceId,
+    voice_saved,
     what_stands,
 )
 from voicewell.shared.wire import read_any_version, written
@@ -75,8 +76,8 @@ class Groups:
 
     def make(self, account: AccountId, name: str) -> Group:
         with self._database.changing() as tables:
-            named = "INSERT INTO groups (name) VALUES (?) RETURNING id, name"
-            made = Group(*tables.execute(named, (name.strip(),)).fetchone())
+            added = tables.execute("INSERT INTO groups (name) VALUES (?) RETURNING id, name", (name.strip(),))
+            made = Group(*added.fetchone())
             tables.execute("INSERT INTO members VALUES (?, ?)", (made.id, account))
         return made
 
@@ -92,11 +93,15 @@ class Groups:
         return tuple(row["account"] for row in rows)
 
     def remove(self, group: GroupId, member: AccountId, *, by: AccountId, group_may_go: bool) -> None:
-        with self._database.changing() as tables:
+        with self._database.changing():
             members = self.members(group)
             if by in members and (group_may_go or members != (member,)):
-                tables.execute("DELETE FROM members WHERE group_id = ? AND account = ?", (group, member))
-                tables.execute("DELETE FROM groups WHERE id NOT IN (SELECT group_id FROM members)")
+                self._let_go(group, member)
+
+    def _let_go(self, group: GroupId, member: AccountId) -> None:
+        with self._database.changing() as tables:
+            tables.execute("DELETE FROM members WHERE group_id = ? AND account = ?", (group, member))
+            tables.execute("DELETE FROM groups WHERE id NOT IN (SELECT group_id FROM members)")
 
     def leave(self, account: AccountId) -> None:
         with self._database.changing() as tables:
@@ -110,7 +115,7 @@ class Groups:
                 (account,),
             )
             for group in self.of(account):
-                self.remove(group.id, account, by=account, group_may_go=True)
+                self._let_go(group.id, account)
 
     def voices(self, group: GroupId) -> tuple[KeptVoice, ...]:
         return _as_kept_voices(
@@ -154,11 +159,10 @@ class Groups:
 
     def change_voice(self, group: GroupId, change: VoiceChange) -> KeptVoice | VoiceForgotten:
         with self._database.changing() as tables:
-            if self._numbered(group) is None:
-                return VoiceForgotten()
             kept = self._kept(group, change.voice_id)
-            now = what_stands(kept, change)
-            if now == kept:
+            was_forgotten = self._numbered(group) is None or self._was_forgotten(group, change.voice_id)
+            now = what_stands(kept, change, was_forgotten=was_forgotten)
+            if was_forgotten or now == kept:
                 return now
             if isinstance(now, KeptVoice):
                 tables.execute(
@@ -171,13 +175,14 @@ class Groups:
                 tables.execute("DELETE FROM voices WHERE group_id = ? AND id = ?", (group, change.voice_id))
             return now
 
-    def _kept(self, group: GroupId, voice_id: VoiceId) -> KeptVoice | VoiceForgotten | None:
+    def _kept(self, group: GroupId, voice_id: VoiceId) -> KeptVoice | None:
         rows = self._database.read("SELECT voice, version FROM voices WHERE group_id = ? AND id = ?", group, voice_id)
-        forgotten = "SELECT 1 FROM forgotten_voices WHERE group_id = ? AND id = ?"
-        if not rows:
-            return VoiceForgotten() if self._database.read(forgotten, group, voice_id) else None
-        (kept,) = _as_kept_voices(rows)
-        return kept
+        return next(iter(_as_kept_voices(rows)), None)
+
+    def _was_forgotten(self, group: GroupId, voice_id: VoiceId) -> bool:
+        return bool(
+            self._database.read("SELECT 1 FROM forgotten_voices WHERE group_id = ? AND id = ?", group, voice_id)
+        )
 
     def _numbered(self, group: GroupId) -> Group | None:
         return next(iter(_as_groups(self._database.read("SELECT id, name FROM groups WHERE id = ?", group))), None)
@@ -188,4 +193,4 @@ def _as_groups(rows: Sequence[sqlite3.Row]) -> tuple[Group, ...]:
 
 
 def _as_kept_voices(rows: Sequence[sqlite3.Row]) -> tuple[KeptVoice, ...]:
-    return tuple(KeptVoice(read_any_version(voice, EnrolledVoice), version) for voice, version in rows)
+    return tuple(voice_saved(voice, version) for voice, version in rows)

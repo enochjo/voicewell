@@ -10,6 +10,19 @@ from starlette.responses import Response
 from starlette.routing import BaseRoute, Route
 
 from voicewell.shared.clock import Clock
+from voicewell.shared.desk_link.voices import (
+    EnrolledVoice,
+    ForgetVoice,
+    KeepVoice,
+    KeptVoice,
+    VoiceAnswer,
+    VoiceChange,
+    VoiceForgotten,
+    VoiceId,
+    VoicesKept,
+    voice_saved,
+    what_stands,
+)
 from voicewell.shared.tasks import first_done
 from voicewell.shared.wire import read_any_version, written
 
@@ -29,11 +42,13 @@ __all__ = [
     "Orders",
     "SessionNow",
     "SessionOrder",
+    "VoiceAnswer",
     "VoiceChange",
     "VoiceForgotten",
     "VoiceId",
     "keep_calling_in",
     "secret_header",
+    "voice_saved",
     "what_stands",
 ]
 
@@ -47,7 +62,6 @@ _TELLS_ITS_END_EVERY_SECONDS = 2
 
 HostKey = NewType("HostKey", str)
 GuestKey = NewType("GuestKey", str)
-VoiceId = NewType("VoiceId", str)
 
 
 @dataclass(frozen=True)
@@ -85,26 +99,14 @@ class Orders:
     end: bool
 
 
-@dataclass(frozen=True)
-class EnrolledVoice:
-    id: VoiceId
-    name: str
-    voiceprint: tuple[float, ...]
-
-
-@dataclass(frozen=True)
-class VoiceForgotten:
-    pass
-
-
 class FrontDesk(Protocol):
     async def call_in(self, now: SessionNow) -> Orders | None: ...
 
     async def voices(self) -> tuple[EnrolledVoice, ...] | None: ...
 
-    async def keep_voice(self, voice: EnrolledVoice) -> EnrolledVoice | VoiceForgotten | None: ...
+    async def keep_voice(self, voice: EnrolledVoice) -> VoiceAnswer | None: ...
 
-    async def forget_voice(self, voice_id: VoiceId) -> EnrolledVoice | VoiceForgotten | None: ...
+    async def forget_voice(self, voice_id: VoiceId) -> VoiceAnswer | None: ...
 
 
 async def keep_calling_in(
@@ -131,50 +133,6 @@ async def keep_calling_in(
 @dataclass(frozen=True)
 class ReadVoices:
     pass
-
-
-@dataclass(frozen=True)
-class KeptVoice:
-    voice: EnrolledVoice
-    version: int
-
-
-@dataclass(frozen=True)
-class VoicesKept:
-    voices: tuple[KeptVoice, ...]
-
-
-@dataclass(frozen=True)
-class KeepVoice:
-    voice: EnrolledVoice
-    version: int | None
-
-    @property
-    def voice_id(self) -> VoiceId:
-        return self.voice.id
-
-
-@dataclass(frozen=True)
-class ForgetVoice:
-    voice_id: VoiceId
-    version: int | None
-
-
-type VoiceChange = KeepVoice | ForgetVoice
-
-
-def what_stands(kept: KeptVoice | VoiceForgotten | None, change: VoiceChange) -> KeptVoice | VoiceForgotten:
-    if isinstance(kept, VoiceForgotten):
-        return kept
-    match change:
-        case KeepVoice(voice, version):
-            if kept is not None and (voice == kept.voice or version != kept.version):
-                return kept
-            return KeptVoice(voice, (version or 0) + 1)
-        case ForgetVoice(_, version):
-            if kept is not None and version not in (None, kept.version):
-                return kept
-            return VoiceForgotten()
 
 
 type FromSession = SessionNow | ReadVoices | VoiceChange

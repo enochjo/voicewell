@@ -1,7 +1,6 @@
 import ast
 import dataclasses
 import importlib
-import inspect
 import sys
 import types
 import typing
@@ -38,7 +37,7 @@ def _read_from_the_database() -> Iterator[object]:
 
 def _said_between_machines() -> Iterator[object]:
     for one in vars(desk_link).values():
-        if dataclasses.is_dataclass(one) and inspect.getmodule(one) is desk_link:
+        if dataclasses.is_dataclass(one) and one.__module__.startswith(desk_link.__name__):
             yield one
 
 
@@ -109,26 +108,32 @@ def _breaches_of(listed: AbstractSet[str], *, now: AbstractSet[str]) -> list[str
     return breaches
 
 
-def _check_saved_records(*, write: bool) -> int:
-    listed = set(_LIST.read_text().splitlines())
-    now = _readable_now()
+def _saved_records_checked() -> str | None:
+    listed, now = _listed(), _readable_now()
     if breaches := _breaches_of(listed, now=now):
-        print("\n".join(breaches))
-        return 1
-    if write:
-        _LIST.write_text("\n".join(sorted(listed | now)) + "\n")
-    elif now - listed:
-        print("New, and not yet listed:", *sorted(now - listed), sep="\n  ")
-        print("Run scripts/check write saved-records")
-        return 1
-    return 0
+        return "\n".join(breaches)
+    if new := sorted(now - listed):
+        return "\n  ".join(["New, and not yet listed:", *new]) + "\nRun scripts/check write saved-records"
+    return None
+
+
+def _saved_records_written() -> str | None:
+    listed, now = _listed(), _readable_now()
+    if breaches := _breaches_of(listed, now=now):
+        return "\n".join(breaches)
+    _LIST.write_text("\n".join(sorted(listed | now)) + "\n")
+    return None
+
+
+def _listed() -> set[str]:
+    return set(_LIST.read_text().splitlines())
 
 
 if __name__ == "__main__":
     match sys.argv[1:]:
         case ["check"]:
-            sys.exit(_check_saved_records(write=False))
+            sys.exit(_saved_records_checked())
         case ["write"]:
-            sys.exit(_check_saved_records(write=True))
+            sys.exit(_saved_records_written())
         case _:
             sys.exit("Usage: saved_records.py check | write")

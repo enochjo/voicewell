@@ -7,7 +7,6 @@ from voicewell.front_desk.website import asks
 from voicewell.shared.desk_link import (
     HAIKU,
     HaikuUse,
-    VoiceForgotten,
 )
 from voicewell.test_front_desk.evening import (
     ANN,
@@ -182,7 +181,7 @@ async def test_deleting_an_account_leaves_nothing_of_it_to_whoever_signs_in_next
 
     assert await host.deletes_the_account() == asks.SignedOut("voicewell-client")
     assert await host.ask(asks.SEE_ACCOUNT, asks.SeeAccount(host.sign_in)) == asks.SignedOut("voicewell-client")
-    assert await v.sessions[1].front_desk.keep_voice(replace(ANN, name="Anna")) == VoiceForgotten()
+    assert await v.sessions[1].front_desk.keep_voice(replace(ANN, name="Anna")) == "forgotten"
     assert (await guest.account()).groups == (shared,)
 
     for name in ("Sam", "Enoch"):

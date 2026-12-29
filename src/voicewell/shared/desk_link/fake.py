@@ -36,7 +36,8 @@ class FakeFrontDesk(httpx2.AsyncBaseTransport):
         self.heard: list[SessionNow] = []
         self.called = asyncio.Event()
         self.web = Starlette(routes=DeskEnd(self, b"").routes)
-        self._voices: dict[VoiceId, KeptVoice | VoiceForgotten] = {}
+        self._voices: dict[VoiceId, KeptVoice] = {}
+        self._forgotten: set[VoiceId] = set()
 
     @property
     def voices_kept(self) -> tuple[EnrolledVoice, ...]:
@@ -66,10 +67,16 @@ class FakeFrontDesk(httpx2.AsyncBaseTransport):
         return self.orders
 
     def voices(self, _session: str) -> tuple[KeptVoice, ...]:
-        return tuple(kept for kept in self._voices.values() if isinstance(kept, KeptVoice))
+        return tuple(self._voices.values())
 
     def change_voice(self, _session: str, change: VoiceChange) -> KeptVoice | VoiceForgotten:
         if self.fails_to_keep_voices:
             raise OSError("the disk is full")
-        now = self._voices[change.voice_id] = what_stands(self._voices.get(change.voice_id), change)
+        voice_id = change.voice_id
+        now = what_stands(self._voices.get(voice_id), change, was_forgotten=voice_id in self._forgotten)
+        if isinstance(now, KeptVoice):
+            self._voices[voice_id] = now
+        else:
+            self._voices.pop(voice_id, None)
+            self._forgotten.add(voice_id)
         return now
