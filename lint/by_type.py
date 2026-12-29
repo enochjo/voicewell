@@ -21,17 +21,19 @@ from lint.owned import state_changed_from_outside
 from lint.rows import kinds_picked_in_sql, kinds_read_as_text, rows_changed_beside_a_move
 from lint.saved import states_saved_otherwise
 from lint.shallow import shallows
+from lint.stale import states_from_before_a_wait, states_handed_to_later
 from lint.statements import Statement, statements_in
 from lint.sure_claims import claims_that_cant_fail
 from lint.tables import sql_breaches
+from lint.told import told_otherwise
 from lint.typed import TypedFile, typed
 from lint.unions import Classes
 from lint.words_for_states import states_told_in_words
 from lint.yes_or_no import flags_handed_over
 
 _OF_WHAT_MAY_BE = (
-    *(broken_machines, deciders_that_reach_out, hidden_states, states_inside_a_state),
-    *(states_kept_otherwise, kinds_told_apart_by_ifs),
+    *(broken_machines, deciders_that_reach_out, hidden_states, states_inside_a_state, told_otherwise),
+    *(states_from_before_a_wait, states_handed_to_later, states_kept_otherwise, kinds_told_apart_by_ifs),
 )
 _OF_ROWS = (
     *(states_saved_otherwise, kept_beside_a_state, rows_changed_beside_a_move),

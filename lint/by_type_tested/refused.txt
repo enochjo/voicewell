@@ -1098,6 +1098,29 @@ from voicewell.shop.lamps import Sold
 def swapped(one: Sold, other: Sold) -> Sold:
     return replace(one, now=other.now)
 
+=== saved and machines: an event kept back by a test of the state
+from voicewell.shop.lamp_life import Broke, Lit
+from voicewell.shop.lamps import Lamps
+from voicewell.shop.lamp_life import LampId
+def drops(lamps: Lamps, lamp: LampId) -> None:
+    if isinstance(lamps.now(lamp), Lit):
+        lamps.happens(lamp, Broke())
+
+=== machines: an event said in a second place
+from voicewell.shop.lamp_life import LampId, Switched
+from voicewell.shop.lamps import Lamps
+def switches(lamps: Lamps, lamp: LampId) -> None:
+    lamps.happens(lamp, Switched(2.0))
+
+=== machines: a state read before a wait
+import asyncio
+from voicewell.shop.lamp_life import LampId
+from voicewell.shop.lamps import Lamps, is_lit
+async def shows(lamps: Lamps, lamp: LampId) -> bool:
+    now = lamps.now(lamp)
+    await asyncio.sleep(1)
+    return is_lit(now)
+
 === states: a state told from another by what is written in it
 from voicewell.shop.lamp_life import Dark
 _NEVER = 0.0
@@ -1315,6 +1338,13 @@ from voicewell.shop.lamp_life import LampNow, Lit
 def shines(now: LampNow) -> bool:
     return isinstance(now, Lit)
 
+=== machines: an event kept ready and said in a second place
+from voicewell.shop.lamp_life import Broke, LampId
+from voicewell.shop.lamps import Lamps
+_BROKE = Broke()
+def breaks(lamps: Lamps, lamp: LampId) -> None:
+    lamps.happens(lamp, _BROKE)
+
 === beside: a row by the name of what has a state
 from voicewell.shop.database import Database
 from voicewell.shop.lamps import Sold
@@ -1338,6 +1368,16 @@ class Count:
 def counts(count: Count, now: LampNow) -> None:
     count.more(int(is_lit(now)))
 
+=== saved: an event kept back by a list picked by state
+from collections.abc import Sequence
+from voicewell.shop.lamp_life import LampId
+from voicewell.shop.lamps import Lamps, is_lit
+def _lit(lamps: Lamps, ids: Sequence[LampId]) -> list[LampId]:
+    return [lamp for lamp in ids if is_lit(lamps.now(lamp))]
+def drops(lamps: Lamps, lamp: LampId, ids: Sequence[LampId]) -> None:
+    if lamp in _lit(lamps, ids):
+        lamps.breaks(lamp)
+
 === states: a kept record whose word is changed
 from dataclasses import dataclass, replace
 from typing import Literal
@@ -1353,6 +1393,35 @@ class Walks:
 === back-doors: a function whose types no check can read
 def same[One: (int, str)](one: One) -> One:
     return one
+
+=== saved: an event picked by the state
+from voicewell.shop.lamp_life import Broke, LampHappening, LampId, LampNow
+from voicewell.shop.lamps import Lamps, is_lit
+def goes_on(lamps: Lamps, lamp: LampId, *, happened: LampHappening, other: LampHappening) -> None:
+    now = lamps.now(lamp)
+    lamps.happens(lamp, happened if is_lit(now) else other)
+
+=== saved: an event told as often as the state says
+from voicewell.shop.lamp_life import LampHappening, LampId
+from voicewell.shop.lamps import Lamps, is_lit
+def goes_on(lamps: Lamps, lamp: LampId, *, happened: LampHappening) -> None:
+    for _ in range(int(is_lit(lamps.now(lamp)))):
+        lamps.happens(lamp, happened)
+
+=== machines: a state kept for later in a function
+from collections.abc import Callable
+from functools import partial
+from voicewell.shop.lamp_life import LampNow
+def _shows(now: LampNow) -> None: ...
+def later(now: LampNow) -> Callable[[], None]:
+    return partial(_shows, now)
+
+=== machines: a state kept for later in a lambda
+from collections.abc import Callable
+from voicewell.shop.lamp_life import LampNow
+from voicewell.shop.lamps import is_lit
+def later(now: LampNow) -> Callable[[], bool]:
+    return lambda: is_lit(now)
 
 === machines: a state kept as a dictionary
 import dataclasses
