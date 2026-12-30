@@ -364,3 +364,17 @@ def test_vitest_refuses_a_run_that_did_not_come_through_the_runner() -> None:
     ran = subprocess.run(command, cwd=ROOT, env=alone, capture_output=True, text=True, check=False)
 
     assert ran.returncode == _NOT_RUN
+
+
+def test_a_copy_in_a_worktree_is_not_run(checkout: Checkout) -> None:
+    checkout.holds("phone_page/one.test.ts", body='import { test } from "vitest";\ntest("it", () => {});\n')
+    checkout.holds(
+        ".claude/worktrees/other/phone_page/one.test.ts",
+        body='import { test } from "vitest";\ntest("it", () => { throw new Error("from worktree"); });\n',
+    )
+
+    whole = checkout.tested("phone_page/one.test.ts")
+    named = checkout.tested("phone_page/one.test.ts", "it")
+    assert (whole.status, named.status) == (0, 0), f"{whole.said}\n{named.said}"
+    assert "1 passed, 0 failed" in whole.said, whole.said
+    assert "1 passed, 0 failed" in named.said, named.said
