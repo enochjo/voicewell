@@ -4,6 +4,7 @@ import { scrolledTo, scrollTo } from "../world/world";
 export interface Scroll {
   readonly from: () => number;
   readonly end: () => number;
+  readonly movedBy: () => number;
   readonly goesTo: (from: number) => void;
   readonly drags: (isDragged: boolean) => void;
   readonly keepsWithin: (end: number) => void;
@@ -12,6 +13,7 @@ export interface Scroll {
 export function scrollOf(session: HTMLElement): Scroll {
   let isDragged = false;
   let owed = 0;
+  let left = 0;
   const owes = (by: number) => {
     owed = by;
     session.style.translate = by === 0 ? "" : `0 ${-by}px`;
@@ -23,6 +25,14 @@ export function scrollOf(session: HTMLElement): Scroll {
       const { bottom } = session.getBoundingClientRect();
       return Math.max(0, bottom + from() - tokenNumber("--visible-height"));
     },
+    movedBy: () => {
+      const by = from() - left;
+      if (Math.abs(by) < 1) {
+        return 0;
+      }
+      left = from();
+      return by;
+    },
     goesTo: (to) => {
       if (isDragged) {
         owes(to - scrolledTo());
@@ -30,6 +40,7 @@ export function scrollOf(session: HTMLElement): Scroll {
         scrollTo(to);
         owes(0);
       }
+      left = from();
     },
     drags: (now) => {
       isDragged = now;

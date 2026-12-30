@@ -42,21 +42,21 @@ export function followingOf(session: HTMLElement, held: () => boolean): Followin
   };
   const hearScroll = () => {
     scroll.keepsWithin(end);
-    const by = scroll.from() - laid.from;
-    if (Math.abs(by) < 1) {
+    const by = scroll.movedBy();
+    if (by === 0) {
       return;
     }
-    if (hand.isOn()) {
-      readerScrolled(by);
-    } else if (atTheNewest()) {
+    if (held() && !hand.isOn()) {
+      laid = { ...laid, from: scroll.from() };
+    } else if (hand.scrolled() === "by the browser") {
       scroll.goesTo(laid.from);
     } else {
-      laid = { ...laid, from: laid.from + by };
+      readerScrolled(by);
     }
   };
   const readerScrolled = (by: number) => {
     scroll.drags(true);
-    laid = { ...laid, from: laid.from + by };
+    laid = { ...laid, from: scroll.from() };
     if (!held()) {
       const left = end - laid.from;
       following = following ? left <= JITTER : by > 0 && left <= AT_THE_END;
@@ -67,12 +67,16 @@ export function followingOf(session: HTMLElement, held: () => boolean): Followin
     scroll.drags(false);
     settle();
   });
-  const sizes = sizesWatched(settle);
+  const sizesChanged = () => {
+    hand.sizesChanged();
+    settle();
+  };
+  const sizes = sizesWatched(sizesChanged);
   const watch = (rows: Rows) => sizes.watch([session, ...[...rows.keys()].map((row) => partIn(row, "bubble") ?? row)]);
   watch(laid.rows);
-  const stopHearingHeight = whenVisibleHeightMoves(settle);
+  const stopHearingHeight = whenVisibleHeightMoves(sizesChanged);
   const unheard = new AbortController();
-  hear("scroll", () => (browserMoved() ? settle() : hearScroll()), { passive: true, signal: unheard.signal });
+  hear("scroll", () => (browserMoved() ? sizesChanged() : hearScroll()), { passive: true, signal: unheard.signal });
   return {
     settle,
     stop: () => {
