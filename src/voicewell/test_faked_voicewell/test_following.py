@@ -303,12 +303,14 @@ def test_a_reader_who_scrolls_back_to_nearly_the_end_is_followed_again(followed:
         page = conversation.phone.page
         end = await page.evaluate("scrollY")
         await conversation.phone.swipes_down()
+        await expect(_latest_on(conversation)).to_be_visible()
         for short_of_it in (14, 10):
             await drags(page, to=end - short_of_it)
         return {"a new Bubble": await conversation.watched([says(NEXT, more=3)], every=0)}
 
     watched = followed(goes_back)
 
+    assert max(watched["a new Bubble"][-1].bubbles) == NEXT
     assert over(0, hidden_px, watched) == {}
 
 

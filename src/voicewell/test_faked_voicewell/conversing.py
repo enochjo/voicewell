@@ -4,6 +4,7 @@ from collections.abc import Set as AbstractSet
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from itertools import pairwise
+from typing import Protocol
 from urllib.parse import urlsplit
 
 from playwright.async_api import WebSocketRoute
@@ -13,7 +14,7 @@ from voicewell.faked_voicewell.held_phone import CONTROLS_HIGH, HIGH
 from voicewell.faked_voicewell.moments import GROUP, opens
 from voicewell.faked_voicewell.served import served
 from voicewell.session.ids import TurnId, VoiceNumber
-from voicewell.session.messages import TEXT_PATH, Bubble, SaidBy, ToPhone
+from voicewell.session.messages import TEXT_PATH, Bubble, BubbleGone, CaughtUp, SaidBy, ToPhone
 from voicewell.shared.wire import written
 
 _STILL_SECONDS = 0.5
@@ -31,12 +32,16 @@ _SAYS_MORE = (
 )
 _WATCHES = """() => {
   const numbers = new WeakMap();
-  let [frames, shown, before, moved] = [[], 0, "", 0];
+  let [frames, voicewells, before, moved] = [[], 0, "", 0];
+  const numbered = (bubble) => {
+    const circle = bubble.parentElement.querySelector('[data-part^="circle "]');
+    return circle === null ? --voicewells : Number(circle.dataset.part.split(" ")[1]);
+  };
   const draws = (at) => {
     requestAnimationFrame(draws);
-    const bubbles = [...document.querySelectorAll(".feed .bubble")];
+    const bubbles = [...document.querySelectorAll(".below-invitation .bubble")];
     for (const bubble of bubbles) {
-      numbers.has(bubble) || numbers.set(bubble, shown++);
+      numbers.has(bubble) || numbers.set(bubble, numbered(bubble));
     }
     const seen = new IntersectionObserver((entries) => {
       seen.disconnect();
@@ -86,12 +91,47 @@ type Watched = Sequence[Frame]
 
 
 class Conversation:
-    def __init__(self, phone: BrowserPhone, session: WebSocketRoute) -> None:
+    def __init__(self, phone: BrowserPhone) -> None:
         self.phone = phone
+        self._said: dict[TurnId, Bubble] = {}
+        self._session: WebSocketRoute
+        self._caught_up = asyncio.Event()
+
+    def connects(self, session: WebSocketRoute) -> None:
         self._session = session
+        served = session.connect_to_server()
+
+        def passed_on(message: str | bytes) -> None:
+            is_caught_up = message == written(CaughtUp())
+            for bubble in self._said.values() if is_caught_up else ():
+                session.send(written(bubble))
+                session.send(written(_voice_of(bubble)))
+            session.send(message)
+            if is_caught_up:
+                self._caught_up.set()
+
+        served.on_message(passed_on)
 
     def is_told(self, message: ToPhone) -> None:
+        self._keeps(message)
         self._session.send(written(message))
+
+    def _keeps(self, message: ToPhone) -> None:
+        match message:
+            case Bubble(turn):
+                self._said[turn] = message
+            case BubbleGone(turn):
+                self._said.pop(turn, None)
+            case _:
+                pass
+
+    async def reconnects(self, *, meanwhile: Sequence[ToPhone]) -> None:
+        self._caught_up.clear()
+        await self._session.close()
+        for message in meanwhile:
+            self._keeps(message)
+        await self._caught_up.wait()
+        await self.phone.sees("This is Bubble")
 
     async def watched(self, told: Sequence[ToPhone], *, every: float) -> Watched:
         page = self.phone.page
@@ -105,23 +145,22 @@ class Conversation:
             for at, bubbles in sorted(frames)
         ]
 
-    async def watched_in_turn(self, said: Mapping[str, Bubble]) -> dict[str, Watched]:
-        return {name: await self.watched([bubble], every=0) for name, bubble in said.items()}
+    async def watched_in_turn(self, said: Mapping[str, ToPhone]) -> dict[str, Watched]:
+        return {name: await self.watched([message], every=0) for name, message in said.items()}
 
 
 def says(number: int, *, more: int) -> Bubble:
     return Bubble(TurnId(number), " ".join((f"This is Bubble {number}.", *_SAYS_MORE[:more])), None, "written")
 
 
+def _voice_of(bubble: Bubble) -> SaidBy:
+    return SaidBy(VoiceNumber(bubble.id % 2), (bubble.id,))
+
+
 @asynccontextmanager
-async def conversing(phone: BrowserPhone) -> AsyncGenerator[Conversation, None]:
-    sessions: list[WebSocketRoute] = []
-
-    def connected(session: WebSocketRoute) -> None:
-        session.connect_to_server()
-        sessions.append(session)
-
-    await phone.page.route_web_socket(lambda address: urlsplit(address).path.endswith(TEXT_PATH), connected)
+async def conversing(phone: BrowserPhone, *, already: int) -> AsyncGenerator[Conversation, None]:
+    conversation = Conversation(phone)
+    await phone.page.route_web_socket(lambda address: urlsplit(address).path.endswith(TEXT_PATH), conversation.connects)
     async with served(0, []) as voicewell:
         host = voicewell.someone("host")
         await host.signs_in()
@@ -129,11 +168,11 @@ async def conversing(phone: BrowserPhone) -> AsyncGenerator[Conversation, None]:
         await opens(voicewell, phone, f"/#key={started.guest_key}")
         await phone.taps("Join session")
         await phone.sees("Listening.")
-        conversation = Conversation(phone, sessions[-1])
-        for number in range(NEXT):
+        for number in range(already):
             conversation.is_told(says(number, more=0))
-            conversation.is_told(SaidBy(VoiceNumber(number % 2), (TurnId(number),)))
-        await phone.sees(says(LAST, more=0).caption)
+            conversation.is_told(_voice_of(says(number, more=0)))
+        if already > 0:
+            await phone.sees(says(already - 1, more=0).caption)
         await phone.page.evaluate(_WATCHES)
         await conversation.watched([], every=0)
         yield conversation
@@ -185,4 +224,7 @@ def over(most: float, measured: Callable[[Watched], float], watched: Mapping[str
 
 
 type Follows = Callable[[Conversation], Awaitable[Mapping[str, Watched]]]
-type Followed = Callable[[Follows], Mapping[str, Watched]]
+
+
+class Followed(Protocol):
+    def __call__(self, follows: Follows, *, already: int = NEXT) -> Mapping[str, Watched]: ...
