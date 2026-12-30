@@ -15,7 +15,7 @@ Issues and specs live in GitHub Issues for `enochjo/voicewell`, managed with the
 
 ### Bugs
 
-When you find a bug that is on `main`, file it as a GitHub issue before you finish, even if you fix it in the same session. Read `docs/agents/bugs.md` first.
+When you find a bug, file it as a GitHub issue, even if you fix it in the same session. Read `docs/agents/bugs.md` first.
 
 ### Triage labels
 
