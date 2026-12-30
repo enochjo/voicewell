@@ -24,7 +24,7 @@ from voicewell.own_machine.settings import Settings
 from voicewell.own_machine.terminal.adapter import ThisTerminal
 from voicewell.own_machine.translator_ready import answers_or_stops, keep_ready
 from voicewell.own_machine.website import CERTIFICATE_PATH, Website
-from voicewell.own_machine.where_sound_goes import where_sound_goes
+from voicewell.own_machine.where_sound_goes import where_sound_goes_at_home
 from voicewell.session.listener import Listener
 from voicewell.session.listener.adapter import GpuListener
 from voicewell.session.writer import Writer
@@ -79,7 +79,8 @@ def assembled(outside: Outside, translator: TranslatorChoice) -> OwnMachine:
     groups, reached = Groups(database), outside.reached
     secret = secret_of_the_host_link(outside.folder)
     hears = Hears(outside.listener, outside.writer, outside.clock)
-    sessions = OneAtATime(groups, hears, sound_goes=where_sound_goes(translator))
+    sound_goes = where_sound_goes_at_home(translator, may_be_overheard=reached.may_be_overheard)
+    sessions = OneAtATime(groups, hears, sound_goes=sound_goes)
     website = Website(
         groups,
         sessions,
@@ -104,7 +105,8 @@ def main() -> None:
     machine = assembled(Outside(listener, writer, clock, reached, folder, PHONE_PAGE), chosen.translator)
 
     async def served() -> None:
-        async with serving(machine.web_app, listening, tls=reached.tls):
+        tls = None if reached.certificates is None else reached.certificates.serves
+        async with serving(machine.web_app, listening, tls=tls):
             _tell(machine, chosen)
             following = [started(each) for each in _following(machine, chosen, clock, translator=translator)]
             try:

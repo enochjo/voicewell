@@ -28,6 +28,7 @@ from voicewell.hosting.page_asks import (
     Visiting,
     YourSession,
 )
+from voicewell.hosting.where_sound_goes import to_be_captions, where_sound_goes
 from voicewell.shared.clock import Clock
 from voicewell.shared.desk_link import (
     GuestKey,
@@ -51,10 +52,7 @@ __all__ = [
 ]
 
 _FIRST_CAP = 5
-SOUND_GOES = (
-    "What your mic hears goes to a rented computer, which writes down who says what. "
-    "The words go to Anthropic to be written as captions."
-)
+SOUND_GOES = where_sound_goes("a rented computer", words_go=to_be_captions("Anthropic"))
 
 
 @dataclass(frozen=True)

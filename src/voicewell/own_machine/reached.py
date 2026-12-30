@@ -1,4 +1,3 @@
-import ssl
 import sys
 from collections.abc import Sequence
 from pathlib import Path
@@ -18,17 +17,17 @@ class Reached(Protocol):
     def addresses(self) -> Sequence[str]: ...
 
     @property
-    def authority(self) -> bytes | None: ...
+    def certificates(self) -> Certificates | None: ...
 
     @property
-    def tls(self) -> ssl.SSLContext | None: ...
+    def may_be_overheard(self) -> bool: ...
 
     def has_moved(self) -> bool: ...
 
 
 class AtOwnAddress:
-    authority = None
-    tls = None
+    certificates = None
+    may_be_overheard = True
 
     def __init__(self, address: str) -> None:
         self.addresses = (address,)
@@ -38,34 +37,28 @@ class AtOwnAddress:
 
 
 class OnTheWifi:
+    may_be_overheard = False
+
     def __init__(self, folder: Path, network: Network, clock: Clock, *, port: int) -> None:
         self._network = network
         self._port = port
-        self._certificates = Certificates(folder, clock)
+        self.certificates = Certificates(folder, clock)
         self._found = _reached_by_phones(network.links())
         if not self._found:
             sys.exit(
                 "This machine has no address on a home network, so phones can't reach it. Connect it to your Wi-Fi, or "
                 "give it an HTTPS address of its own with scripts/run-at-home --ask."
             )
-        self._certificates.serve(self._found)
+        self.certificates.serve(self._found)
 
     @property
     def addresses(self) -> Sequence[str]:
         return [f"https://{found}:{self._port}" for found in self._found]
 
-    @property
-    def authority(self) -> bytes:
-        return self._certificates.authority
-
-    @property
-    def tls(self) -> ssl.SSLContext:
-        return self._certificates.serves
-
     def has_moved(self) -> bool:
         was = self._found
         self._found = _reached_by_phones(self._network.links()) or was
-        self._certificates.serve(self._found)
+        self.certificates.serve(self._found)
         return self._found[0] != was[0]
 
 

@@ -37,7 +37,7 @@ def _reached(folder: Path, network: FakeNetwork, clock: Clock | None = None) -> 
 
 
 def _shown_to(reached: OnTheWifi, address: str) -> bytes:
-    trusting = ssl.create_default_context(cadata=ssl.DER_cert_to_PEM_cert(reached.authority))
+    trusting = ssl.create_default_context(cadata=ssl.DER_cert_to_PEM_cert(reached.certificates.authority))
     trusting.verify_flags = ssl.VerifyFlags(trusting.verify_flags | _IN_ANY_YEAR)
 
     def shakes_hands(port: int) -> bytes:
@@ -49,7 +49,7 @@ def _shown_to(reached: OnTheWifi, address: str) -> bytes:
 
     async def served() -> bytes:
         listening = listens(0)
-        async with serving(Starlette(), listening, tls=reached.tls):
+        async with serving(Starlette(), listening, tls=reached.certificates.serves):
             return await asyncio.to_thread(shakes_hands, port_of(listening))
 
     return asyncio.run(served())
@@ -87,7 +87,7 @@ def test_the_program_stops_soon_and_quietly_though_a_phone_is_still_connected(
         listening = listens(0)
         app = Starlette(routes=[WebSocketRoute("/", lets_in)])
         with socket.create_connection(("127.0.0.1", port_of(listening))) as line:
-            async with serving(app, listening, tls=reached.tls):
+            async with serving(app, listening, tls=reached.certificates.serves):
                 phone = await asyncio.to_thread(connected, line)
                 began = SystemClock().machine_seconds()
             took = SystemClock().machine_seconds() - began
@@ -99,7 +99,7 @@ def test_the_program_stops_soon_and_quietly_though_a_phone_is_still_connected(
 
 
 def test_the_authority_can_vouch_for_no_website_and_no_other_authority(tmp_path: Path) -> None:
-    authority = x509.load_der_x509_certificate(_reached(tmp_path, FakeNetwork(_HOME)).authority)
+    authority = x509.load_der_x509_certificate(_reached(tmp_path, FakeNetwork(_HOME)).certificates.authority)
     limits = authority.extensions.get_extension_for_class(x509.NameConstraints)
 
     assert limits.critical
@@ -118,11 +118,11 @@ def test_another_run_keeps_the_authority_and_the_certificate_until_it_nears_its_
     first = _reached(tmp_path, FakeNetwork(_HOME), clock)
     shown = _shown_to(first, _HOME)
     again = _reached(tmp_path, FakeNetwork(_HOME), clock)
-    assert (again.authority, _shown_to(again, _HOME)) == (first.authority, shown)
+    assert (again.certificates.authority, _shown_to(again, _HOME)) == (first.certificates.authority, shown)
 
     asyncio.run(clock.run_on(timedelta(days=370).total_seconds()), loop_factory=SettlingLoop)
     later = _reached(tmp_path, FakeNetwork(_HOME), clock)
-    assert later.authority == first.authority
+    assert later.certificates.authority == first.certificates.authority
     assert _shown_to(later, _HOME) != shown
 
 

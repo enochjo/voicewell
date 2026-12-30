@@ -16,7 +16,7 @@ It asks a few questions, installs what is missing and shows a QR code. Scan that
 
 **What it needs.** Linux on a 64-bit PC with an NVIDIA graphics card, or a Mac with Apple Silicon and macOS 14. The usual models need 16 GB of graphics memory, and the smallest, in 8 bits, about 8 GB. Apple Silicon support is written but hasn't been tried on a real Mac.
 
-**What leaves your machine.** Never the sound. For translation, the words go to Anthropic with your own key, or to any server you name that speaks OpenAI's API, which can run on the same machine. Such a program may send them on, as Ollama's cloud models do. You can also choose none, and everyone reads the words as they were spoken.
+**What leaves your machine.** The sound goes only from the phones to it. On Wi-Fi or by Tailscale, nobody on the way can hear or read it. If you use an address of your own through a service that opens the encryption itself, such as a Cloudflare Tunnel, that service can hear the sound and read the words. For translation, the words go to Anthropic with your own key, or to any server you name that speaks OpenAI's API, which can run on the same machine. Such a program may send them on, as Ollama's cloud models do. You can also choose none, and everyone reads the words as they were spoken.
 
 **If you translate with a model of your own.** Start its server, such as Ollama, before Voicewell. Voicewell waits until the model has translated a short sentence, which can take minutes the first time. If that fails, it says which setting to correct and stops. It keeps the model loaded during a session and for half an hour around it, so the graphics card needs memory for that model as well as the speech models.
 
