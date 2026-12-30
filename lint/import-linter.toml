@@ -36,7 +36,7 @@ exhaustive = true
 layers = [
     "start",
     "main | command",
-    "host_link | settings | website",
+    "host_link | settings | translator_ready | website",
     "reached | sessions | where_sound_goes",
     "certificates",
     "hardware | network | private_files | terminal",

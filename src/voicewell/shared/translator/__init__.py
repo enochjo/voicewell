@@ -1,9 +1,9 @@
 from dataclasses import dataclass
-from typing import Protocol
+from typing import Literal, Protocol
 
 from voicewell.shared.desk_link import NO_HAIKU, HaikuUse
 
-__all__ = ["Haiku", "NoTranslator", "OpenAiCompatible", "ToFillIn", "Translator", "TranslatorChoice"]
+__all__ = ["Haiku", "NoAnswer", "NoTranslator", "OpenAiCompatible", "ToFillIn", "Translator", "TranslatorChoice"]
 
 
 @dataclass(frozen=True)
@@ -37,8 +37,16 @@ class ToFillIn[Form]:
     thinks: bool
 
 
+@dataclass(frozen=True)
+class NoAnswer:
+    why: Literal["out_of_reach", "too_slow", "key_refused", "not_found", "refused", "not_understood"]
+    said: str
+
+
 class Translator(Protocol):
     @property
     def haiku_used(self) -> HaikuUse: ...
+
+    async def made_ready(self) -> NoAnswer | None: ...
 
     async def fill_in[Form](self, asked: ToFillIn[Form]) -> Form | None: ...

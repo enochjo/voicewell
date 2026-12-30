@@ -2,7 +2,7 @@ import asyncio
 import logging
 import signal
 import sys
-from collections.abc import Sequence
+from collections.abc import Coroutine, Iterator, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -21,19 +21,22 @@ from voicewell.own_machine.private_files import private_folder
 from voicewell.own_machine.reached import AtOwnAddress, OnTheWifi, Reached
 from voicewell.own_machine.sessions import Hears, OneAtATime
 from voicewell.own_machine.settings import Settings
+from voicewell.own_machine.terminal.adapter import ThisTerminal
+from voicewell.own_machine.translator_ready import answers_or_stops, keep_ready
 from voicewell.own_machine.website import CERTIFICATE_PATH, Website
 from voicewell.own_machine.where_sound_goes import where_sound_goes
 from voicewell.session.listener import Listener
 from voicewell.session.listener.adapter import GpuListener
 from voicewell.session.writer import Writer
-from voicewell.session.writer.adapter import writer_of
+from voicewell.session.writer.adapter import PromptingWriter
 from voicewell.shared.clock import Clock
 from voicewell.shared.clock.adapter import SystemClock
 from voicewell.shared.serving import listens, listens_to_phones, serving
 from voicewell.shared.settings import log_to_output
 from voicewell.shared.speech_models import Precision, SpeechModels
 from voicewell.shared.tasks import started
-from voicewell.shared.translator import NoTranslator, TranslatorChoice
+from voicewell.shared.translator import NoTranslator, Translator, TranslatorChoice
+from voicewell.shared.translator.adapter import translator_of
 
 __all__ = ["Outside", "OwnMachine", "assembled"]
 
@@ -90,33 +93,56 @@ def assembled(outside: Outside, translator: TranslatorChoice) -> OwnMachine:
 def main() -> None:
     log_to_output(logging.WARNING)
     folder = private_folder(settings.OWN_FOLDER)
-    chosen = settings.read(folder / settings.FILE_NAME)
+    file = folder / settings.FILE_NAME
+    chosen = settings.read(file)
     clock = SystemClock()
     listening = listens_to_phones(chosen.port) if chosen.own_address is None else listens(chosen.port)
     reached = _reached(chosen, folder, clock)
-    writer = writer_of(chosen.translator, clock, made=httpx2.AsyncHTTPTransport)
     listener = _loaded(chosen.speech_models, chosen.precision)
+    translator = _translator(chosen.translator, clock, file)
+    writer = NoTranslator() if translator is None else PromptingWriter(translator)
     machine = assembled(Outside(listener, writer, clock, reached, folder, PHONE_PAGE), chosen.translator)
 
     async def served() -> None:
         async with serving(machine.web_app, listening, tls=reached.tls):
             _tell(machine, chosen)
-            following = started(_follow(machine, chosen, clock))
+            following = [started(each) for each in _following(machine, chosen, clock, translator=translator)]
             try:
                 await asyncio.Event().wait()
             finally:
-                following.cancel()
+                for each in following:
+                    each.cancel()
                 print("\nEnding, once every remembered voice is saved.", flush=True)
                 await machine.sessions.stop()
 
+    _run_until_stopped(served())
+
+
+def _run_until_stopped(program: Coroutine[object, object, None]) -> None:
     signal.signal(signal.SIGINT, signal.default_int_handler)
     try:
-        asyncio.run(served())
+        asyncio.run(program)
     except KeyboardInterrupt:
         print("Voicewell has stopped.")
 
 
-async def _follow(machine: OwnMachine, chosen: Settings, clock: Clock) -> None:
+def _translator(choice: TranslatorChoice, clock: Clock, file: Path) -> Translator | None:
+    if isinstance(choice, NoTranslator):
+        return None
+    translator = translator_of(choice, clock, made=httpx2.AsyncHTTPTransport)
+    asyncio.run(answers_or_stops(translator, choice, ThisTerminal(), file=file))
+    return translator
+
+
+def _following(
+    machine: OwnMachine, chosen: Settings, clock: Clock, *, translator: Translator | None
+) -> Iterator[Coroutine[object, object, None]]:
+    yield _follow_the_network(machine, chosen, clock)
+    if translator is not None:
+        yield keep_ready(translator, machine.sessions, clock)
+
+
+async def _follow_the_network(machine: OwnMachine, chosen: Settings, clock: Clock) -> None:
     while True:
         await clock.sleep(_LOOKS_AGAIN_AFTER_SECONDS)
         if machine.reached.has_moved():

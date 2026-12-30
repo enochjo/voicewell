@@ -133,6 +133,7 @@ interfaces = [
     "voicewell.hosting.*",
     "voicewell.own_machine.reached",
     "voicewell.own_machine.settings",
+    "voicewell.own_machine.translator_ready",
     "voicewell.shared.*",
     "voicewell.faked_voicewell.*",
     "voicewell.**.command",

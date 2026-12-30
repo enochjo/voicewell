@@ -121,7 +121,10 @@ class Website:
 
     async def _see_account(self, asked: SeeAccount) -> AccountShown | SignedOut:
         mark = asked.sign_in
-        return _SIGNED_OUT if mark is None or not self._is_the_hosts(mark) else self._shown()
+        if mark is None or not self._is_the_hosts(mark):
+            return _SIGNED_OUT
+        self._sessions.host_is_here()
+        return self._shown()
 
     async def _sign_out(self, _asked: SignOut) -> SignedOut:
         return _SIGNED_OUT

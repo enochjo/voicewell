@@ -1,3 +1,4 @@
+import math
 from collections.abc import Mapping
 from dataclasses import dataclass
 
@@ -32,6 +33,7 @@ class AnthropicServer:
     model = HAIKU
     address = "https://api.anthropic.com/v1/messages"
     wait_seconds = 300.0
+    ready_for_seconds = math.inf
 
     def __init__(self, api_key: str) -> None:
         self.headers = {"x-api-key": api_key, "anthropic-version": "2023-06-01"}
