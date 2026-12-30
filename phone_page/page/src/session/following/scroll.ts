@@ -1,5 +1,5 @@
-import { tokenNumber } from "../look/token_values";
-import { scrolledTo, scrollTo } from "../world/world";
+import { tokenNumber } from "../../look/token_values";
+import { scrolledTo, scrollTo } from "../../world/world";
 
 export interface Scroll {
   readonly from: () => number;

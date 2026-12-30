@@ -1,5 +1,5 @@
-import { clock } from "../world/clock";
-import { hear } from "../world/world";
+import { clock } from "../../world/clock";
+import { hear } from "../../world/world";
 
 const STILL_FOR_SECONDS = 0.2;
 const BROWSERS_FRAMES = 2;

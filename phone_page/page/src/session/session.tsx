@@ -7,7 +7,7 @@ import { FOLDS } from "../look/motion";
 import { usePage } from "../world/page_given";
 import { Conversation } from "./conversation";
 import { Ending } from "./ending";
-import { followingOf } from "./following";
+import { followingOf } from "./following/following";
 import { useFollowing } from "./hooks/following";
 import { Invitation } from "./invitation";
 import { Latest } from "./latest";

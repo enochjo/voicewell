@@ -1,11 +1,11 @@
-import { sizesWatched, whenVisibleHeightMoves } from "../world/visible_height";
-import { hear, scrolledTo } from "../world/world";
-import { glide, type Laid, laidFrom, movedDown, type Rows, rowsIn } from "./gliding";
-import type { Follower, Following } from "./hooks/following";
+import { sizesWatched, whenVisibleHeightMoves } from "../../world/visible_height";
+import { hear, scrolledTo } from "../../world/world";
+import { glide, type Laid, laidFrom, movedDown, type Rows, rowsIn } from "../gliding";
+import type { Follower, Following } from "../hooks/following";
+import { isMarkedAs, partIn } from "../session_parts";
 import { placeKept } from "./place_kept";
 import { readersHand } from "./readers_hand";
 import { scrollOf } from "./scroll";
-import { isMarkedAs, partIn } from "./session_parts";
 
 export function followingOf(session: HTMLElement, { held, paused }: Follower): Following {
   const isConversing = () => partIn(session, "conversation") !== null;
