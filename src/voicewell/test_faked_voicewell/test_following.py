@@ -42,6 +42,25 @@ _BROWSER_SCROLLS_UP = """(framesAfter) => {
     sizes.observe(document.querySelector(".feed"), { childList: true });
   });
 }"""
+_HEARS_THE_SECOND_A_FRAME_AFTER_THE_FIRST = """() => {
+  const hears = EventTarget.prototype.dispatchEvent;
+  const firstDrawn = new Promise((drawn) => {
+    const bubbles = new MutationObserver(() => {
+      bubbles.disconnect();
+      requestAnimationFrame(drawn);
+    });
+    bubbles.observe(document.querySelector(".feed"), { childList: true });
+  });
+  let isFirst = true;
+  EventTarget.prototype.dispatchEvent = function (told) {
+    if (told.type === "message" && !isFirst) {
+      firstDrawn.then(() => hears.call(this, told));
+      return true;
+    }
+    isFirst &&= told.type !== "message";
+    return hears.call(this, told);
+  };
+}"""
 _NO_TOUCH_SCROLLS_UP = """() => scrollBy({ top: -innerHeight / 2, behavior: "instant" })"""
 _NO_TOUCH_GLIDES_TO_THE_TOP = """async () => {
   const [was, from] = [scrollY, performance.now()];
@@ -168,6 +187,21 @@ def test_bubbles_taken_back_as_others_come_never_stop_the_following(followed: Fo
     assert [sorted(one[0].bubbles)[-2:] for one in watched.values()] == [[19, 20], [19, 21], [19, 22]]
     assert [sorted(one[-1].bubbles)[-2:] for one in watched.values()] == [[19, 21], [19, 22], [19, 23]]
     assert over(0, hidden_px, watched) == {}
+
+
+def test_nothing_moves_when_a_bubble_as_high_comes_a_frame_after_one_is_taken_back(followed: Followed) -> None:
+    async def taken_back(conversation: Conversation) -> dict[str, Watched]:
+        await conversation.watched([says(NEXT, more=3)], every=0)
+        await conversation.phone.page.evaluate(_HEARS_THE_SECOND_A_FRAME_AFTER_THE_FIRST)
+        gone, comes = BubbleGone(TurnId(NEXT)), says(NEXT + 1, more=3)
+        return {"the next comes": await conversation.watched([gone, comes], every=0)}
+
+    watched = followed(taken_back)
+
+    before, *between, after = watched["the next comes"]
+    assert (max(before.bubbles), max(after.bubbles)) == (NEXT, NEXT + 1)
+    assert LAST in {max(frame.bubbles) for frame in between}
+    assert over(ROUNDED_PX, lambda one: strayed_px(one, {LAST}), watched) == {}
 
 
 def test_what_is_left_glides_down_when_the_newest_bubble_is_taken_back(followed: Followed) -> None:
