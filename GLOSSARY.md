@@ -27,8 +27,16 @@ A session's choices, on a card pulled out by its tab at the screen's right edge.
 _Avoid_: Settings, drawer
 
 **Front desk**:
-The website where people sign in and start sessions.
+The program behind voicewell.stream, where people sign in and start sessions. A **Local session** has none.
 _Avoid_: Server
+
+**Local session**:
+A session run from a clone of the repository on someone's own machine, by `scripts/run-at-home`, for phones that reach that machine. One person hosts there, and nothing is paid.
+_Avoid_: Offline mode, self-hosted
+
+**Host link**:
+The link, also shown as a QR code, that signs a **Phone** in on someone's own machine. Whoever has it can host there.
+_Avoid_: Host key, admin link
 
 **Stage**:
 How far a session has got, as the **Front desk** keeps it. There are six: Renting, while its GPU is being rented; SettingUp, until a **Phone** can reach it; Live; Leaving, when it is to end and costs its **Host** nothing more; Over, once its bill is closed; and Gone, once its GPU and its **Session address** are gone too.
@@ -50,7 +58,7 @@ The link that brings **Guests** to a session. It carries the **Guests' key**.
 _Avoid_: Join link
 
 **Home shelf**:
-The files kept on Tigris: the **Benchmark**'s, and a copy of the **Front desk**'s database.
+The files kept on Tigris: the **Benchmark**'s, and a copy of the **Front desk**'s database. Nothing of a **Local session** goes there.
 _Avoid_: Bucket
 
 **Recording**:
@@ -70,25 +78,25 @@ A kind of GPU that RunPod rents out, with its memory and its price an hour. A se
 ### People and money
 
 **Group**:
-People who meet together and keep their **Enrolled voices** between sessions. When its last **Member** leaves, it goes, with those voices.
+People who meet together and keep their **Enrolled voices** between sessions. When its last **Member** leaves, it goes, with those voices. On someone's own machine a Group has no **Members**, and stays there.
 _Avoid_: Team, room
 
 **Member**:
 An **Account** that belongs to a **Group** and may host its sessions. A **Guest** can become one only while a session is Live. Any **Member** may leave, or remove another.
 
 **Account**:
-Someone signed in at the **Front desk** with Google. It belongs to its **Groups** and holds its own **Credits**.
+Someone signed in: at the **Front desk** with Google, or on their own machine by the **Host link**. The first holds its own **Credits** and is a **Member** of its **Groups**. The second has no money and every Group there.
 _Avoid_: User, profile
 
 **Host**:
-The person who started a session and pays for it.
+The person who started a session. On voicewell.stream they also pay for it.
 _Avoid_: Owner (the owner runs Voicewell)
 
 **Guest**:
 Anyone in a session other than its **Host**.
 
 **Credits**:
-The money an **Account** holds for the sessions it hosts, bought or given as **Gifts**.
+The money an **Account** at the **Front desk** holds for the sessions it hosts, bought or given as **Gifts**.
 _Avoid_: Balance, tokens
 
 **Cut**:
@@ -160,7 +168,7 @@ _Avoid_: Speaker, cluster
 The name someone gives a **Voice**. Two **Voices** given one name become one.
 
 **Enrolled voice**:
-A named voice a **Group** keeps between sessions, once someone chooses to remember it. A **Member** can say that one is their own, and it then goes with their **Account**.
+A named voice a **Group** keeps between sessions, once someone chooses to remember it. A **Member** can say that one is their own, and it then goes with their **Account**. Those of someone's own machine are kept only there.
 
 ### What was said
 
@@ -173,7 +181,7 @@ What was said in a **Turn**, in one **Target language**. The **Translator** tran
 _Avoid_: Translation, subtitle
 
 **Voicewell's Bubble**:
-What Voicewell itself says in a session, shown among the **Bubbles**: the invitation first, a problem until it is put right, and the end, with the Host's **Receipt**.
+What Voicewell itself says in a session, shown among the **Bubbles**: the invitation first, a problem until it is put right, and the end, with the Host's **Receipt** if they paid.
 _Avoid_: Notice, card, banner
 
 ### Testing
@@ -191,7 +199,7 @@ What `scripts/test` runs, each playing a program to see that it keeps one promis
 The time after which a stuck run of the **Tests** is stopped.
 
 **Faked Voicewell**:
-The real **Front desk** with everything outside it faked, so it needs no account and costs nothing. Its **Tests** and random trials use it directly, on a clock that skips ahead; `scripts/run-faked` serves it to a browser, with the shipped **Phone page** and real sessions.
+The real **Front desk** with everything outside it faked, so it needs no account and costs nothing. Its **Tests** and random trials use it directly, on a clock that skips ahead; `scripts/run-faked` serves it to a browser, with the shipped **Phone page** and real sessions. `scripts/run-faked --at-home` serves what someone's own machine runs instead.
 _Avoid_: Mock server, test rig
 
 **Held phone**:

@@ -1,7 +1,7 @@
 import ssl
 from collections.abc import Collection
 from datetime import timedelta
-from ipaddress import ip_address, ip_network
+from ipaddress import ip_address
 from pathlib import Path
 
 from cryptography import x509
@@ -9,6 +9,7 @@ from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import ec
 from cryptography.x509.oid import ExtendedKeyUsageOID, NameOID
 
+from voicewell.own_machine.network import HOME_NETWORKS
 from voicewell.own_machine.private_files import kept, private_folder, write_privately
 from voicewell.shared.clock import Clock
 
@@ -18,10 +19,8 @@ _AUTHORITY_LASTS = timedelta(days=3650)
 _LASTS = timedelta(days=397)
 _REMADE_BEFORE = timedelta(days=30)
 _PHONES_CLOCKS_DIFFER = timedelta(days=1)
-_VOUCHES_FOR = tuple(
-    x509.IPAddress(ip_network(network)) for network in ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16")
-)
 _VOUCHES_FOR_NO_NAME = x509.DNSName("invalid")
+_VOUCHES_FOR = (*map(x509.IPAddress, HOME_NETWORKS), _VOUCHES_FOR_NO_NAME)
 
 
 class Certificates:
@@ -63,7 +62,7 @@ class Certificates:
             .public_key(public)
             .add_extension(x509.BasicConstraints(ca=True, path_length=0), critical=True)
             .add_extension(_may(sign_certificates=True), critical=True)
-            .add_extension(x509.NameConstraints([*_VOUCHES_FOR, _VOUCHES_FOR_NO_NAME], None), critical=True)
+            .add_extension(x509.NameConstraints(_VOUCHES_FOR, None), critical=True)
             .add_extension(itself, critical=False)
             .sign(self._key, hashes.SHA256())
         )

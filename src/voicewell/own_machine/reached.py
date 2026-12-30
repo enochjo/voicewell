@@ -42,8 +42,8 @@ class OnTheWifi:
         self._addresses = network.addresses()
         if not self._addresses:
             sys.exit(
-                "This machine is on no network that phones can join. Connect it to your Wi-Fi, or give it an HTTPS "
-                "address of its own with scripts/run-at-home --ask."
+                "This machine has no address on a home network, so phones can't reach it. Connect it to your Wi-Fi, or "
+                "give it an HTTPS address of its own with scripts/run-at-home --ask."
             )
         self._certificates.serve(self._addresses)
 

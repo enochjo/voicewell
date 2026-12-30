@@ -5,6 +5,7 @@ from collections.abc import Callable, Coroutine
 from pathlib import Path
 
 import httpx2
+import pytest
 
 from voicewell.faked_voicewell.moments import KOREAN
 from voicewell.faked_voicewell.served_at_home import ServedAtHome, served_at_home
@@ -34,10 +35,15 @@ from voicewell.hosting.page_asks import (
     SignInMark,
     StartSession,
 )
+from voicewell.own_machine.main import Outside, assembled
+from voicewell.own_machine.reached import AtOwnAddress
 from voicewell.played_phone import Phone
+from voicewell.session.listener.fake import FakeListener
 from voicewell.session.messages import EndSession, NameVoice
+from voicewell.shared.clock.adapter import SystemClock
 from voicewell.shared.desk_link import HostKey
 from voicewell.shared.languages import LanguageCode
+from voicewell.shared.translator import Haiku, NoTranslator, OpenAiCompatible, TranslatorChoice
 from voicewell.shared.wire import read_exactly, written
 
 _HOSTS_LANGUAGE: LanguageCode = "eng_Latn"
@@ -125,6 +131,22 @@ async def test_nothing_is_said_of_money_members_or_google(tmp_path: Path) -> Non
         assert started.sound_goes == shown.sound_goes
         assert "the Host's own computer" in started.sound_goes
         assert "a rented computer" not in started.sound_goes
+
+
+@pytest.mark.parametrize(
+    ("translator", "words_go"),
+    [
+        (Haiku("sk-ant-1"), "go to Anthropic"),
+        (OpenAiCompatible("https://llm.example.com/v1", "gemma", None), "go to llm.example.com"),
+        (OpenAiCompatible("http://localhost:11434/v1", "gemma", None), "by a program on that computer"),
+        (NoTranslator(), "go no further than the phones here"),
+    ],
+)
+def test_everyone_is_told_where_their_words_go(tmp_path: Path, translator: TranslatorChoice, words_go: str) -> None:
+    clock = SystemClock()
+    outside = Outside(FakeListener([]), NoTranslator(), clock, AtOwnAddress("https://a.test"), tmp_path, tmp_path)
+
+    assert words_go in assembled(outside, translator).sessions.sound_goes
 
 
 @at_home

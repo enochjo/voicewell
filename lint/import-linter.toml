@@ -121,6 +121,7 @@ allowed_importers = [
     "voicewell.shared.desk_link.fake",
     "voicewell.test_benchmark",
     "voicewell.test_front_desk",
+    "voicewell.test_own_machine",
     "voicewell.test_session",
 ]
 
