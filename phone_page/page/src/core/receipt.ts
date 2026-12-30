@@ -1,4 +1,5 @@
 import type { Receipt } from "../wire/front_desk_asks";
+import { speechModelsNamed } from "./speech_models";
 
 export interface ReceiptShown extends Receipt {
   readonly when: string;
@@ -6,6 +7,7 @@ export interface ReceiptShown extends Receipt {
   readonly session: string;
   readonly tokensIn: string;
   readonly tokensOut: string;
+  readonly models: string | null;
 }
 
 export interface TimeShown {
@@ -14,7 +16,8 @@ export interface TimeShown {
 }
 
 export function receiptShown(receipt: Receipt, { zone, momentWritten }: TimeShown): ReceiptShown {
-  const { started_at, ended_at, start_up_minutes, session_minutes, input_tokens, output_tokens } = receipt;
+  const { started_at, ended_at, start_up_minutes, session_minutes, input_tokens, output_tokens, speech_models } =
+    receipt;
   return {
     ...receipt,
     when: whenShown({ from: momentWritten(started_at), to: momentWritten(ended_at) }, zone),
@@ -22,6 +25,7 @@ export function receiptShown(receipt: Receipt, { zone, momentWritten }: TimeShow
     session: `Session, ${session_minutes} min`,
     tokensIn: counted.format(input_tokens),
     tokensOut: counted.format(output_tokens),
+    models: speech_models === null ? null : speechModelsNamed(speech_models),
   };
 }
 

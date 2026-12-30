@@ -1,5 +1,0 @@
-# 132. The Host pays exact cost, and Voicewell takes a Cut at purchase
-
-The Host pays RunPod's and Anthropic's published prices for their sessions, and Voicewell earns a 10% Cut, shown when Credits are bought. We chose this over a markup on usage so every figure on a Receipt can be checked against those providers' own prices. So the Receipt a Host sees names the graphics card and its hourly price, the start-up's and the session's minutes with what each cost, and Haiku's tokens in and out with their prices per million.
-
-The Host pays until the session ends, not until RunPod is found to have deleted the GPU; Voicewell pays for the time between, about a cent. A session ended by its Host or the owner is paid for until that tap, one that ends itself until the end it reports, and one that went silent until it was last seen. So the Receipt needs nothing from RunPod, and is there as soon as the session has reported its end and its last tokens. Before, the Front desk found an end by looking each minute, so a Host waited one to two minutes for the Receipt and paid for them.

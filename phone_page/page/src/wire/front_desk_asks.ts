@@ -76,7 +76,16 @@ export interface Receipt {
   readonly credits_before: string;
   readonly credits_after: string;
   readonly out_of_credits: boolean;
+  readonly speech_models: SpeechModels | null;
 }
+
+export interface SpeechModels {
+  readonly kind: "speech_models";
+  readonly ctc: ModelSize;
+  readonly llm: ModelSize;
+}
+
+export type ModelSize = "300M" | "1B" | "3B" | "7B";
 
 export interface BuyOffer {
   readonly kind: "buy_offer";
@@ -174,11 +183,33 @@ export interface DeleteAccount {
   readonly sign_in: SignInMark;
 }
 
+export interface SeeSpeechModels {
+  readonly kind: "see_speech_models";
+  readonly sign_in: SignInMark;
+}
+
+export interface SpeechModelsOffered {
+  readonly kind: "speech_models_offered";
+  readonly usual: SpeechModels;
+  readonly pairs: readonly PricedSpeechModels[];
+}
+
+export interface PricedSpeechModels {
+  readonly kind: "priced_speech_models";
+  readonly speech_models: SpeechModels;
+  readonly hourly_price: string | null;
+}
+
+export interface SpeechModelsNotOffered {
+  readonly kind: "speech_models_not_offered";
+}
+
 export interface StartSession {
   readonly kind: "start_session";
   readonly sign_in: SignInMark;
   readonly group: GroupId;
   readonly host_key: HostKey;
+  readonly speech_models: SpeechModels | null;
 }
 
 export type YourSession = Hosting | Visiting;
@@ -259,7 +290,8 @@ const records: Records = {
   group: {"id": "whole number", "name": "text"},
   member: {"group": "whole number", "account": "whole number", "name": "text", "you": "yes or no"},
   voice_in_group: {"group": "whole number", "id": "text", "name": "text", "whose": {"words": ["yours", "someones", "nobodys"]}},
-  receipt: {"group": "text", "started_at": "text", "ended_at": "text", "graphics_card": "text", "hourly_price": "text", "start_up_minutes": "whole number", "start_up_cost": "text", "session_minutes": "whole number", "session_cost": "text", "translator": "text", "input_tokens": "whole number", "input_price": "text", "output_tokens": "whole number", "output_price": "text", "translation_cost": "text", "total": "text", "credits_before": "text", "credits_after": "text", "out_of_credits": "yes or no"},
+  receipt: {"group": "text", "started_at": "text", "ended_at": "text", "graphics_card": "text", "hourly_price": "text", "start_up_minutes": "whole number", "start_up_cost": "text", "session_minutes": "whole number", "session_cost": "text", "translator": "text", "input_tokens": "whole number", "input_price": "text", "output_tokens": "whole number", "output_price": "text", "translation_cost": "text", "total": "text", "credits_before": "text", "credits_after": "text", "out_of_credits": "yes or no", "speech_models": {"orNone": {"records": ["speech_models"]}}},
+  speech_models: {"ctc": {"words": ["300M", "1B", "3B", "7B"]}, "llm": {"words": ["300M", "1B", "3B", "7B"]}},
   buy_offer: {"pays": "text", "gets": "text"},
   signed_out: {"google_client_id": "text"},
   sign_in: {"google_id_token": "text"},
@@ -277,7 +309,11 @@ const records: Records = {
   refund: {"sign_in": "text"},
   end_session_first: {},
   delete_account: {"sign_in": "text"},
-  start_session: {"sign_in": "text", "group": "whole number", "host_key": "text"},
+  see_speech_models: {"sign_in": "text"},
+  speech_models_offered: {"usual": {"records": ["speech_models"]}, "pairs": {"list": {"records": ["priced_speech_models"]}}},
+  priced_speech_models: {"speech_models": {"records": ["speech_models"]}, "hourly_price": {"orNone": "text"}},
+  speech_models_not_offered: {},
+  start_session: {"sign_in": "text", "group": "whole number", "host_key": "text", "speech_models": {"orNone": {"records": ["speech_models"]}}},
   hosting: {"host_key": "text", "guest_key": "text", "group_name": "text"},
   visiting: {"guest_key": "text", "group_name": "text"},
   all_rooms_busy: {},
@@ -348,6 +384,11 @@ export const asks = {
     "path": "/account/delete",
     "asked": oneOf<DeleteAccount>(records, ["delete_account"]),
     "answers": oneOf<EndSessionFirst | SignedOut>(records, ["end_session_first", "signed_out"]),
+  },
+  "see_speech_models": {
+    "path": "/speech-models",
+    "asked": oneOf<SeeSpeechModels>(records, ["see_speech_models"]),
+    "answers": oneOf<SpeechModelsOffered | SpeechModelsNotOffered | SignedOut>(records, ["speech_models_offered", "speech_models_not_offered", "signed_out"]),
   },
   "start_session": {
     "path": "/sessions",

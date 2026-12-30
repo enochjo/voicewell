@@ -65,7 +65,7 @@ What the **Phone page** calls a person's own **Target language**.
 ### Renting a GPU
 
 **Card**:
-A kind of GPU that RunPod rents out, with its memory and its price an hour.
+A kind of GPU that RunPod rents out, with its memory and its price an hour. A session needs one with room for its **Speech models**.
 
 ### People and money
 
@@ -109,7 +109,14 @@ _Avoid_: Bill, invoice
 ### Hearing a session
 
 **Listener**:
-The models that hear a session: two of the Omnilingual family give the words, one is the **Diarizer**, and one says how each voice sounds.
+The models that hear a session: the two **Speech models** give the words, one is the **Diarizer**, and one says how each voice sounds.
+
+**Speech models**:
+The two Omnilingual models that write a session's words: the CTC writes them while someone talks, and the LLM corrects them at each pause. The **Host** chooses a **Size** for each. Start and the **Receipt** call them Models.
+_Avoid_: LLM for Haiku, which only suggests and translates
+
+**Size**:
+How big one of the **Speech models** is: 300M, 1B, 3B or 7B. Unless the **Host** chooses, it is 3B for the CTC and 1B for the LLM.
 
 **Diarizer**:
 The model that tells who is talking when in one **Recording**, without knowing who they are.
@@ -119,7 +126,7 @@ The one **Phone** a session listens through at a moment: the one that hears spee
 _Avoid_: Main phone, primary
 
 **Hearing**:
-The words one speech model wrote down of a **Turn** as if it were spoken in one language.
+The words one of the **Speech models** wrote down of a **Turn** as if it were spoken in one language.
 
 **Translator**:
 The model that suggests **Readings** and translates **Captions**. On voicewell.stream it is Haiku. A session may have none: everyone then reads the words as spoken.
@@ -130,7 +137,7 @@ What the **Translator** suggests a **Turn** may really have been, from its **Hea
 _Avoid_: Correction, guess
 
 **Fit**:
-How well some words match the sound of a **Turn**, as both speech models judge it. Of a **Turn**'s **Hearings** and **Readings**, it picks what was said.
+How well some words match the sound of a **Turn**, as both **Speech models** judge it. Of a **Turn**'s **Hearings** and **Readings**, it picks what was said.
 _Avoid_: Confidence, score
 
 **Turn**:

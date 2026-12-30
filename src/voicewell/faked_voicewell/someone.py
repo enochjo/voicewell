@@ -50,7 +50,7 @@ class Someone:
 
     async def starts(self, group: Group) -> Started:
         key = HostKey(b64encode(secrets.token_bytes(asks.KEY_BYTES)).decode())
-        started = await self._asks(asks.START_SESSION, asks.StartSession(self._sign_in, group.id, key))
+        started = await self._asks(asks.START_SESSION, asks.StartSession(self._sign_in, group.id, key, None))
         assert isinstance(started, Hosting)
         return Started(key, started.guest_key)
 

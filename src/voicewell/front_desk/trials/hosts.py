@@ -102,7 +102,7 @@ class Hosts:
         if cancel_overtakes:
             await self._asking.insisted(asks.END_OR_CANCEL, asks.EndOrCancel(key))
         session = self._sessions.by_key[key] = MadeUpSession(host, group.name)
-        started = await self._asking.insisted(asks.START_SESSION, asks.StartSession(host.sign_in, group.id, key))
+        started = await self._asking.insisted(asks.START_SESSION, asks.StartSession(host.sign_in, group.id, key, None))
         if not isinstance(started, Hosting):
             del self._sessions.by_key[key]
             if isinstance(started, Visiting):

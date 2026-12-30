@@ -44,6 +44,7 @@ export const accountId = (id: number) => named<AccountId>(id);
 export const voiceId = (id: string) => named<VoiceId>(id);
 export const turn = (id: number) => named<TurnId>(id);
 export const seeAccount = { kind: "see_account", sign_in: SAMS_SIGN_IN } as const;
+export const seeSpeechModels = { kind: "see_speech_models", sign_in: SAMS_SIGN_IN } as const;
 export const seeNobodys = { kind: "see_account", sign_in: null } as const;
 export const followAsHost = { kind: "follow_start", key: HOST_KEY } as const;
 export const followAsGuest = { kind: "follow_start", key: GUEST_KEY } as const;
@@ -61,7 +62,13 @@ export function hostStarting() {
   return pageAfter(samsPage(), { kind: "start_tapped", key: HOST_KEY, at: 0 });
 }
 
-export const start = { kind: "start_session", sign_in: SAMS_SIGN_IN, group: groupId(1), host_key: HOST_KEY } as const;
+export const start = {
+  kind: "start_session",
+  sign_in: SAMS_SIGN_IN,
+  group: groupId(1),
+  host_key: HOST_KEY,
+  speech_models: null,
+} as const;
 
 export function startAnswered(page: PageHeld, answer: AnswerTo<"start_session"> | null) {
   return pageAfter(page, answered(start, answer));
@@ -306,6 +313,7 @@ export const aReceipt = {
   credits_before: "$14.24",
   credits_after: "$12.40",
   out_of_credits: false,
+  speech_models: { kind: "speech_models", ctc: "3B", llm: "1B" },
 } as const;
 
 export function samsAccount(standing: Partial<AccountShown> = {}): AccountShown {

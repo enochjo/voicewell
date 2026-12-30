@@ -6,7 +6,7 @@ import { type MenuRowShown, type MenuShown, menuShown } from "../core/menu";
 import { useChanged } from "../look/hooks/changed";
 import { useKeptUntilGone } from "../look/hooks/kept_until_gone";
 import { useSent } from "../look/hooks/sent";
-import { TURNS, timed, useFolds } from "../look/motion";
+import { TURNS, timed, useFolding } from "../look/motion";
 import {
   BecomeMemberIcon,
   EndSessionIcon,
@@ -160,7 +160,7 @@ function MenuCard({
   const upper = useRef<HTMLDivElement>(null);
   const lower = useRef<HTMLDivElement>(null);
   const held = useRef<HTMLDivElement>(null);
-  const folds = useFolds(shown.open, { language: languageShown(drawnFrom) });
+  const { folds } = useFolding(shown.open, { language: languageShown(drawnFrom) });
   const half = () => (card.current?.offsetHeight ?? 0) / 2;
   useSent(
     () => [

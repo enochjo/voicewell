@@ -1,6 +1,6 @@
 import logging
-from collections.abc import Awaitable, Callable, Mapping
-from dataclasses import dataclass
+from collections.abc import Awaitable, Callable, Mapping, Sequence
+from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
 from decimal import Decimal
 from pathlib import Path
@@ -10,6 +10,7 @@ from voicewell.gpus.runpod import (
     Card,
     GpuState,
     HeldByRunPod,
+    Machine,
     Refused,
     RentedGpu,
     RunPod,
@@ -17,6 +18,7 @@ from voicewell.gpus.runpod import (
 )
 from voicewell.shared.clock import Clock
 from voicewell.shared.settings import as_environment
+from voicewell.shared.tasks import first_done, started
 
 __all__ = [
     "ENDS_ITSELF_AFTER",
@@ -25,6 +27,7 @@ __all__ = [
     "Card",
     "CodeSettings",
     "GpuJob",
+    "GpuNeeds",
     "GpuState",
     "Gpus",
     "HeldByRunPod",
@@ -44,15 +47,22 @@ ENDS_ITSELF_AFTER = _LONGEST_RUN - timedelta(minutes=5)
 LEFT_OUT_FOR = timedelta(minutes=2)
 
 _PRICE_LIMIT = Decimal("1.00")
-_MEMORY_GB = 16
 _MAKER = "NVIDIA"
 _ASKED_AGAIN_AFTER = timedelta(seconds=30)
 _LOOKED_FOR_EVERY = timedelta(seconds=10)
+_PRICED_WITHIN = timedelta(seconds=5)
+
+
+@dataclass(frozen=True)
+class GpuNeeds:
+    memory_gb: int
+    disk_gb: int
 
 
 @dataclass(frozen=True)
 class GpuJob:
     name: str
+    needs: GpuNeeds
     code_address: str
     code_headers: Mapping[str, str]
     start_script: str
@@ -87,13 +97,8 @@ class Gpus:
         )
         if isinstance(cards, _Unanswered):
             return NoGpu("No GPU could be rented right now.")
-        allowed = [
-            card
-            for card in cards
-            if card.dollars_per_hour <= _PRICE_LIMIT and card.memory_gb >= _MEMORY_GB and card.maker == _MAKER
-        ]
         refused: str | None = None
-        for card in sorted(allowed, key=lambda card: card.dollars_per_hour):
+        for card in self._fitting(job.needs, cards):
             if (why := why_not(card)) is not None:
                 refused = refused or why
                 continue
@@ -110,7 +115,7 @@ class Gpus:
         )
         asked = self._runpod.rent(
             job.name,
-            card,
+            Machine(card, job.needs.disk_gb),
             start_script=_START_SCRIPT + job.start_script,
             settings={**job.settings, **as_environment(settings), "HF_TOKEN": HeldByRunPod.HUGGING_FACE_KEY},
             stop_at=now + _LONGEST_RUN,
@@ -124,6 +129,24 @@ class Gpus:
                 return await self.found(job.name)
             case gpu:
                 return RentedGpu(gpu, job.name, GpuState.WAITING, card.name, card.dollars_per_hour, now)
+
+    async def expected_prices(self, needs: Sequence[GpuNeeds]) -> list[Decimal | None]:
+        asking = started(_answered(self._runpod.cards(), if_not="RunPod didn't say what its Cards cost now"))
+        await first_done(asking, self._clock.sleep(_PRICED_WITHIN.total_seconds()))
+        cards = asking.result() if asking.done() else ()
+        asking.cancel()
+        offered = () if isinstance(cards, _Unanswered) else cards
+        return [next((card.dollars_per_hour for card in self._fitting(each, offered)), None) for each in needs]
+
+    def _fitting(self, needs: GpuNeeds, cards: Sequence[Card]) -> list[Card]:
+        disk = self._runpod.disk_dollars_per_gb_hour * needs.disk_gb
+        whole = (replace(card, dollars_per_hour=card.dollars_per_hour + disk) for card in cards)
+        allowed = (
+            card
+            for card in whole
+            if card.dollars_per_hour <= _PRICE_LIMIT and card.memory_gb >= needs.memory_gb and card.maker == _MAKER
+        )
+        return sorted(allowed, key=lambda card: card.dollars_per_hour)
 
     async def found(self, name: str) -> RentedGpu | NoGpu:
         until = self._clock.now() + LEFT_OUT_FOR

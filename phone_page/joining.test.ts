@@ -63,7 +63,7 @@ describe("Joining a session", () => {
     const on = recording(tapped.page);
 
     expect(started.effects).toEqual([
-      keeping({ key: HOST_KEY, lastStart: { group: trial, speaks: "eng_Latn" } }),
+      keeping({ key: HOST_KEY, lastStart: { group: trial, speaks: "eng_Latn", speechModels: null } }),
       asking(start),
     ]);
     expect(begun.effects).toMatchObject([keeping({ key: HOST_KEY }), asking(followAsHost), { kind: "later" }]);

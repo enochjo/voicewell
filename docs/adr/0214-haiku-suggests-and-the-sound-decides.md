@@ -1,6 +1,6 @@
 # 214. Haiku suggests what was said, and the sound decides
 
-The speech models know what a turn sounded like, and the Translator knows what people say. Here it was Haiku (ADR 224). At each pause:
+The speech models know what a turn sounded like, and the Translator knows what people say. Here it was Haiku (ADR 226). At each pause:
 
 1. CTC writes the turn down through up to three Phones, once in the letters of each language spoken. The LLM corrects the clearest Phone's drafts wherever it hears something else.
 2. Both models score how well each hearing fits the sound. The best-fitting language is taken, after adding up how much worse each language fitted all that Voice said before, up to 50 nats.

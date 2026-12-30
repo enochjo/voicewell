@@ -1,3 +1,4 @@
+import math
 from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
 from typing import Literal
@@ -5,8 +6,10 @@ from typing import Literal
 from voicewell.front_desk.credits import SessionCost
 from voicewell.gpus import LEFT_OUT_FOR, GpuState, RentedGpu
 from voicewell.shared.desk_link import Orders, SessionNow
+from voicewell.shared.speech_models import SpeechModels
 
 _START_LIMIT = timedelta(minutes=10)
+_DOWNLOADS_GB_A_MINUTE = 3
 _LOOKED_AT_EVERY = timedelta(minutes=1)
 STAYS_AFTER_FAILING = _LOOKED_AT_EVERY * 1.5
 _ADDRESS_TRIED_EVERY = timedelta(seconds=2)
@@ -15,7 +18,6 @@ _LEAVES_WITHIN = timedelta(seconds=30)
 _LOW_AT_MINUTES_LEFT = 5
 
 DID_NOT_START = "The session couldn't start. Please try again."
-_TOOK_TOO_LONG = f"The session wasn't ready within {_START_LIMIT // timedelta(minutes=1)} minutes. Please try again."
 _CREDITS_RAN_OUT = "Your Credits ran out before the session was ready."
 
 
@@ -169,11 +171,14 @@ class EndedByHand:
 @dataclass(frozen=True)
 class TimePassed:
     up_since: datetime
+    speech_models: SpeechModels
 
     def changes(self, stage: Stage, now: datetime) -> Stage:
+        limit = _start_limit(self.speech_models)
         match stage:
-            case SettingUp() if now >= max(stage.cost.rented_at + _START_LIMIT, self.up_since + _HEARS_WITHIN):
-                return _set_up_no_more(stage, now, ended_at=stage.cost.rented_at + _START_LIMIT, why=_TOOK_TOO_LONG)
+            case SettingUp() if now >= max(stage.cost.rented_at + limit, self.up_since + _HEARS_WITHIN):
+                why = f"The session wasn't ready within {limit // timedelta(minutes=1)} minutes. Please try again."
+                return _set_up_no_more(stage, now, ended_at=stage.cost.rented_at + limit, why=why)
             case Leaving() if now >= _leaves_by(stage, self.up_since):
                 ran_until = (
                     _ran_until(stage.seen_at, ended_at=stage.asked_at) if stage.told_at is None else stage.asked_at
@@ -203,6 +208,11 @@ type Happened = (
     | TimePassed
     | GpuEnded
 )
+
+
+def _start_limit(speech_models: SpeechModels) -> timedelta:
+    more_gb = max(0, speech_models.download_gb - SpeechModels().download_gb)
+    return _START_LIMIT + timedelta(minutes=math.ceil(more_gb / _DOWNLOADS_GB_A_MINUTE))
 
 
 def begun() -> Stage:

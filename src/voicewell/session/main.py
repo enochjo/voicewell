@@ -15,14 +15,16 @@ from voicewell.shared.desk_link import SESSION_PORT, SessionOrder
 from voicewell.shared.desk_link.adapter import FrontDeskOverTheWeb
 from voicewell.shared.serving import Listening, listens
 from voicewell.shared.settings import log_to_output, read_settings
+from voicewell.shared.speech_models import SpeechModels
 from voicewell.shared.translator import Haiku, NoTranslator
 
 
 def main() -> None:
     log_to_output(logging.INFO)
     order = read_settings(os.environ, SessionOrder)
+    listener = GpuListener(read_settings(os.environ, SpeechModels))
     writer = writer_of(Haiku(order.anthropic_api_key), SystemClock(), made=httpx2.AsyncHTTPTransport)
-    asyncio.run(serve(order, GpuListener(), writer, listening=listens(SESSION_PORT)))
+    asyncio.run(serve(order, listener, writer, listening=listens(SESSION_PORT)))
 
 
 async def serve(

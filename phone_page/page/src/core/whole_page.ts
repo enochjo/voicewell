@@ -17,6 +17,7 @@ import { micHandlers } from "./mic";
 import type { Place } from "./place";
 import type { SignInState } from "./sign_in";
 import { checking, signInHandlers } from "./signing_in";
+import { askingForSpeechModels } from "./speech_models";
 import { signInChangedOn, startAnswers, startHandlers } from "./start";
 import { assertShowing, type Effect, type Handlers, type SignInStep, type Step, unchanged } from "./step";
 
@@ -48,9 +49,13 @@ export function pageAfter(page: PageHeld, happening: Happening): PageStep {
   const told = asksAgain({ was: place, now: placed.place })
     ? askedAgain(signed.signIn)
     : { signIn: signed.signIn, effects: [] };
+  const priced =
+    told.signIn.kind === "signed_in" && isOnModels(placed.place) && !isOnModels(place)
+      ? [askingForSpeechModels(told.signIn, 0)]
+      : [];
   return {
     page: sealed({ place: signInChangedOn(placed.place, { was: signIn, now: told.signIn }), signIn: told.signIn }),
-    effects: [...signed.effects, ...told.effects, ...placed.effects],
+    effects: [...signed.effects, ...told.effects, ...priced, ...placed.effects],
   };
 }
 
@@ -82,6 +87,8 @@ function asksAgain({ was, now }: { readonly was: Place; readonly now: Place }): 
   return openOn(now).some((part) => !before.includes(part)) || (allOver(now) && !allOver(was));
 }
 
+const isOnModels = (place: Place) => place.kind === "start" && place.open === "models";
+
 function openOn(place: Place): readonly ("account" | "refund" | "credits" | "groups")[] {
   if (place.kind !== "start") {
     return place.kind === "in_session" && place.menu.out && place.menu.row === "credits" ? ["credits"] : [];
@@ -94,6 +101,7 @@ function openOn(place: Place): readonly ("account" | "refund" | "credits" | "gro
     case "members":
       return ["groups"];
     case "languages":
+    case "models":
     case null:
       return [];
   }

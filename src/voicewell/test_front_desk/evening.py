@@ -19,7 +19,16 @@ from voicewell.front_desk.credits.stripe.fake import StripesCall
 from voicewell.front_desk.faked import FakedVoicewell, Line
 from voicewell.front_desk.groups import Group, GroupId
 from voicewell.front_desk.main import STRIPE_PATH
-from voicewell.front_desk.sessions import Hosting, OnItsWay, Ready, SessionOver, StartFailed, Visiting, YourSession
+from voicewell.front_desk.sessions import (
+    Hosting,
+    OnItsWay,
+    Ready,
+    SessionOver,
+    SpeechModelsOffered,
+    StartFailed,
+    Visiting,
+    YourSession,
+)
 from voicewell.front_desk.website import asks
 from voicewell.front_desk.website.asks import Ask, Record
 from voicewell.gpus import Card
@@ -41,6 +50,7 @@ from voicewell.shared.desk_link import (
 )
 from voicewell.shared.desk_link.adapter import FrontDeskOverTheWeb
 from voicewell.shared.settings import read_settings
+from voicewell.shared.speech_models import SpeechModels
 from voicewell.shared.wire import read_exactly, written
 
 A5000 = Card("NVIDIA RTX A5000", Decimal("0.60"), 24, "NVIDIA")
@@ -130,8 +140,9 @@ class Page:
         assert isinstance(made, asks.GroupMade)
         return made.group
 
-    async def starts(self, key: HostKey) -> YourSession:
-        started = await self.ask(asks.START_SESSION, asks.StartSession(self.sign_in, self.group.id, key))
+    async def starts(self, key: HostKey, speech_models: SpeechModels | None = None) -> YourSession:
+        start = asks.StartSession(self.sign_in, self.group.id, key, speech_models)
+        started = await self.ask(asks.START_SESSION, start)
         assert isinstance(started, Hosting | Visiting)
         return started
 
@@ -253,6 +264,12 @@ def at(minutes: int, *, seconds: int = 0) -> datetime:
     return datetime(2026, 1, 1, tzinfo=UTC) + timedelta(minutes=minutes, seconds=seconds)
 
 
+async def speech_models_offered_to(page: Page) -> SpeechModelsOffered:
+    offered = await page.ask(asks.SEE_SPEECH_MODELS, asks.SeeSpeechModels(page.sign_in))
+    assert isinstance(offered, SpeechModelsOffered)
+    return offered
+
+
 async def voices_shown_to(page: Page) -> list[tuple[int, str, str]]:
     return [(voice.group, voice.name, voice.whose) for voice in (await page.account()).voices]
 
@@ -284,4 +301,5 @@ def a_receipt(ended_at: datetime, **figures: object) -> dict[str, object]:
         "output_price": "$0.50",
         "translation_cost": "$0.00",
         "out_of_credits": False,
+        "speech_models": {"ctc": "3B", "llm": "1B"},
     } | figures

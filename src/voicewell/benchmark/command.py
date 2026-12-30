@@ -24,6 +24,7 @@ from voicewell.shared.clock import Clock
 from voicewell.shared.clock.adapter import SystemClock
 from voicewell.shared.home_shelf.adapter import TigrisHomeShelf
 from voicewell.shared.settings import read_settings
+from voicewell.shared.speech_models import SpeechModels
 from voicewell.shared.translator import Haiku, Translator
 from voicewell.shared.translator.adapter import translator_of
 
@@ -133,7 +134,7 @@ async def _read(files: Sequence[Path], outside: Outside) -> None:
 def _on_the_gpu() -> Listener:
     from voicewell.session.listener.adapter import GpuListener
 
-    return GpuListener()
+    return GpuListener(SpeechModels())
 
 
 def _haiku_writer() -> Writer:

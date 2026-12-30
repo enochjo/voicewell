@@ -15,6 +15,7 @@ import { type PageHeld, pageIn, placeIn } from "./held";
 import { CHOOSE_FIRST, spokenOn } from "./languages";
 import type { AccountRow, AtStart, Place, PlaceOf, StartOpen } from "./place";
 import { type GoogleButtonShown, googleButtonOf, type SignInState } from "./sign_in";
+import { speechModelsShown } from "./speech_models";
 import { assertShowing, type Handlers, type Step, unchanged } from "./step";
 
 export function atStart({ speaks, problem }: Pick<AtStart, "speaks" | "problem">): AtStart {
@@ -75,13 +76,19 @@ export const startAnswers: AnswerHandlers<"make_group" | "end_or_cancel", Place,
 
 export interface OpenShown {
   readonly panel: StartOpen | null;
+  readonly leaf: StartOpen | null;
   readonly row: AccountRow | null;
   readonly member: AccountId | null;
 }
 
 export function openShown(page: PageHeld): OpenShown {
   const { open, row, member } = placeIn(page, "start");
-  return { panel: open, row, member: member?.account ?? null };
+  return {
+    panel: open,
+    leaf: open ?? (speechModelsShown(page) === null ? null : "models"),
+    row,
+    member: member?.account ?? null,
+  };
 }
 
 interface StartShown {

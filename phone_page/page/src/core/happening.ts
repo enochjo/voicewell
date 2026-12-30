@@ -1,8 +1,9 @@
-import type { AccountId, Group, Member, VoiceInGroup } from "../wire/front_desk_asks";
+import type { AccountId, Group, Member, ModelSize, VoiceInGroup } from "../wire/front_desk_asks";
 import type { HostKey } from "../wire/keys";
 import type { LanguageCode, TurnId } from "../wire/session_messages";
 import type { Answered } from "./front_desk";
 import type { AccountRow, MenuRow, StartOpen } from "./place";
+import type { ModelKind } from "./sign_in";
 
 export type Connection = "text" | "audio";
 
@@ -106,6 +107,7 @@ export type AccountHappening =
   | { readonly kind: "whose_voice_tapped" }
   | { readonly kind: "delete_voice_tapped" }
   | GroupChosen
+  | { readonly kind: "model_size_chosen"; readonly of: ModelKind; readonly size: ModelSize }
   | { readonly kind: "group_named"; readonly name: string };
 
 interface GroupChosen {

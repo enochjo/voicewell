@@ -1,4 +1,4 @@
-# 224. A session has one Translator, or none
+# 226. A session has one Translator, or none
 
 Someone at home may not want Haiku: it needs a key, costs money and is sent every word. So a session is handed Haiku, any server that speaks OpenAI's `/v1/chat/completions`, or no Translator. voicewell.stream always hands over Haiku, as its Receipts use Haiku's prices.
 

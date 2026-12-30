@@ -145,8 +145,16 @@ async def copies_key(voicewell: ServedVoicewell, phone: HeldPhone) -> GuestKey:
 async def _start(voicewell: ServedVoicewell, phone: HeldPhone) -> AsyncGenerator[None, None]:
     await _has_groups(voicewell, GROUP)
     await signs_in(voicewell, phone)
-    await phone.sees(GROUP)
+    await phone.sees("CTC 3B, LLM 1B")
     yield
+
+
+@asynccontextmanager
+async def _models(voicewell: ServedVoicewell, phone: HeldPhone) -> AsyncGenerator[None, None]:
+    async with _start(voicewell, phone):
+        await phone.taps("Models CTC 3B, LLM 1B")
+        await phone.sees("an hour, plus translation")
+        yield
 
 
 @asynccontextmanager
@@ -257,6 +265,7 @@ async def _has_groups(voicewell: ServedVoicewell, *names: str) -> list[Group]:
 
 MOMENTS: Mapping[str, Callable[[ServedVoicewell, HeldPhone], AbstractAsyncContextManager[None]]] = {
     "Start": _start,
+    "Models": _models,
     "Session ready": _session_ready,
     "You're invited": _invited,
     "In session": _in_session,

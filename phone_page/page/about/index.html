@@ -20,7 +20,7 @@
         What Voicewell does with what you say and who you are. You can also go straight to
         <a href="#support">Support</a> or <a href="#models">the models it uses</a>.
       </p>
-      <p class="quiet-line">Last changed on 29 December 2026.</p>
+      <p class="quiet-line">Last changed on 30 December 2026.</p>
 
       <h2 id="privacy">Privacy</h2>
 
@@ -54,7 +54,8 @@
         </dd>
         <dt>Sessions and payments</dt>
         <dd>
-          For each session, its Group's name, who hosted it, when it began and ended, and the computer it used. Also how
+          For each session, its Group's name, who hosted it, when it began and ended, and the computer and
+          speech models it used. Also how
           much was translated and what it cost. If it couldn't start, also that computer's log, from before anyone could
           speak. For money, what you paid, spent and got back, and any Gifts with why they were given. Never who joined,
           or what was said. These have no end date, as they show what each Host paid and why. Once you delete your
@@ -67,8 +68,8 @@
         </dd>
       </dl>
       <p>
-        Your browser keeps your sign-in, the key to the session you last started, and the Group and language you started
-        it with. Signing out removes the sign-in. Clearing this site's data in your browser removes it all.
+        Your browser keeps your sign-in, the key to the session you last started, and the Group, language and
+        speech models you started it with. Signing out removes the sign-in. Clearing this site's data in your browser removes it all.
       </p>
       <p>
         If you join by an Invite link and don't sign in, none of this is kept about you, unless someone has Voicewell
@@ -150,12 +151,24 @@
 
       <h2 id="models">Models Voicewell uses</h2>
       <dl>
-        <dt><a href="https://huggingface.co/hf-audio/omniasr-ctc-3b-v2">Omnilingual ASR CTC 3B</a></dt>
+        <dt>
+          Omnilingual ASR CTC, in the size the Host chose:
+          <a href="https://huggingface.co/hf-audio/omniasr-ctc-300m-v2">300M</a>,
+          <a href="https://huggingface.co/hf-audio/omniasr-ctc-1b-v2">1B</a>,
+          <a href="https://huggingface.co/hf-audio/omniasr-ctc-3b-v2">3B</a> or
+          <a href="https://huggingface.co/hf-audio/omniasr-ctc-7b-v2">7B</a>
+        </dt>
         <dd>
           Hears the words as they are said. By Meta, under the
           <a href="https://www.apache.org/licenses/LICENSE-2.0">Apache License 2.0</a>.
         </dd>
-        <dt><a href="https://huggingface.co/hf-audio/omniasr-llm-1b-v2">Omnilingual ASR LLM 1B</a></dt>
+        <dt>
+          Omnilingual ASR LLM, in the size the Host chose:
+          <a href="https://huggingface.co/hf-audio/omniasr-llm-300m-v2">300M</a>,
+          <a href="https://huggingface.co/hf-audio/omniasr-llm-1b-v2">1B</a>,
+          <a href="https://huggingface.co/hf-audio/omniasr-llm-3b-v2">3B</a> or
+          <a href="https://huggingface.co/hf-audio/omniasr-llm-7b-v2">7B</a>
+        </dt>
         <dd>
           Hears them once more when someone pauses. By Meta, under the
           <a href="https://www.apache.org/licenses/LICENSE-2.0">Apache License 2.0</a>.

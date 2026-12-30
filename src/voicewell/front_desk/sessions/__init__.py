@@ -1,10 +1,12 @@
+import itertools
 from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from datetime import datetime
+from decimal import ROUND_HALF_UP
 from typing import Literal
 
-from voicewell.front_desk.credits import Receipt, Tabs
+from voicewell.front_desk.credits import Cents, Receipt, Tabs
 from voicewell.front_desk.database import AccountId, Database, SessionNumber
 from voicewell.front_desk.groups import Group, Groups
 from voicewell.front_desk.sessions import life
@@ -23,6 +25,7 @@ from voicewell.shared.desk_link import (
     VoiceChange,
     VoiceForgotten,
 )
+from voicewell.shared.speech_models import CTC, LLM, SpeechModels
 
 __all__ = [
     "FIRST_START_SECONDS",
@@ -33,6 +36,7 @@ __all__ = [
     "Rentals",
     "SessionOver",
     "Sessions",
+    "SpeechModelsOffered",
     "StartFailed",
     "StartSettings",
     "Visiting",
@@ -56,6 +60,18 @@ class Visiting:
 
 
 type YourSession = Hosting | Visiting
+
+
+@dataclass(frozen=True)
+class PricedSpeechModels:
+    speech_models: SpeechModels
+    hourly_price: str | None
+
+
+@dataclass(frozen=True)
+class SpeechModelsOffered:
+    usual: SpeechModels
+    pairs: tuple[PricedSpeechModels, ...]
 
 
 @dataclass(frozen=True)
@@ -150,7 +166,9 @@ class Sessions:
         async with self._working.running():
             yield
 
-    def start(self, host: AccountId, group: Group, host_key: HostKey) -> YourSession | AllRoomsBusy:
+    def start(
+        self, host: AccountId, group: Group, host_key: HostKey, *, speech_models: SpeechModels
+    ) -> YourSession | AllRoomsBusy:
         with self._database.changing():
             known = self._kept.with_key(host_key)
             if known is not None:
@@ -162,12 +180,23 @@ class Sessions:
             why = self._tabs.none_affordable(host)
             if why is None and len(on) >= self.cap:
                 return AllRoomsBusy()
-            started = self._kept.add(host, group, host_key)
+            started = self._kept.add(host, group, host_key, speech_models=speech_models)
             if why is not None:
                 self._kept.change(started.number, life.NeverBegun(why))
                 return _yours(started, host_key)
         self._working.begin(started)
         return _yours(started, host_key)
+
+    async def speech_models_offered(self) -> SpeechModelsOffered:
+        pairs = [SpeechModels(ctc, llm) for ctc, llm in itertools.product(CTC, LLM)]
+        prices = await self._rentals.expected_prices(pairs)
+        return SpeechModelsOffered(
+            usual=SpeechModels(),
+            pairs=tuple(
+                PricedSpeechModels(pair, None if price is None else str(Cents.rounded(price * 100, ROUND_HALF_UP)))
+                for pair, price in zip(pairs, prices, strict=True)
+            ),
+        )
 
     def progress(self, key: SessionKey) -> OnItsWay | Ready | StartFailed | SessionOver:
         session = self._kept.with_key(key)
@@ -181,7 +210,7 @@ class Sessions:
                     yours,
                     "renting" if got_to == "rented" else "setting_up",
                     elapsed_seconds=int((self._clock.now() - session.started_at).total_seconds()),
-                    expected_seconds=self._kept.usual_start_seconds(),
+                    expected_seconds=self._kept.usual_start_seconds(session.speech_models),
                 )
             case Live():
                 return Ready(yours, self._rentals.address(session))

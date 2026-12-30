@@ -9,6 +9,7 @@ import pytest
 from voicewell.front_desk.sessions import AllRoomsBusy, Hosting, Ready, SessionOver, StartFailed
 from voicewell.front_desk.website import asks
 from voicewell.gpus import SESSIONS
+from voicewell.gpus.runpod import Machine
 from voicewell.shared.home_shelf import HomeShelfFailed
 from voicewell.test_front_desk.evening import (
     A5000,
@@ -27,7 +28,7 @@ async def test_the_owner_sees_and_ends_sessions_and_sets_how_many_there_may_be(v
     enoch, sam = await v.host("Enoch"), await v.host("Sam")
     v.owner_runs("cap", "1")
     await enoch.starts(FIRST)
-    start = asks.StartSession(sam.sign_in, sam.group.id, SECOND)
+    start = asks.StartSession(sam.sign_in, sam.group.id, SECOND, None)
     assert await sam.ask(asks.START_SESSION, start) == AllRoomsBusy()
     v.owner_runs("cap", "2")
     assert isinstance(await sam.starts(SECOND), Hosting)
@@ -77,7 +78,7 @@ async def test_what_no_session_has_is_swept_up_within_the_hour_and_nothing_else_
     await host.starts(FIRST)
     await v.until(5)
     for name in (f"{SESSIONS}lost", "voicewell-benchmark-1", "the owner's own"):
-        await v.runpod.rent(name, A5000, start_script="", settings={}, stop_at=at(600))
+        await v.runpod.rent(name, Machine(A5000, 50), start_script="", settings={}, stop_at=at(600))
     await v.cloudflare.make_tunnel(f"{SESSIONS}lost")
     v.runpod.shows(lambda gpu: None if gpu.gpu == "gpu-1" else gpu)
     await v.until(61)

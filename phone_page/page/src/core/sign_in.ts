@@ -1,10 +1,18 @@
-import type { AccountShown, Group, SignInMark, VoiceInGroup } from "../wire/front_desk_asks";
+import type {
+  AccountShown,
+  Group,
+  SignInMark,
+  SpeechModels,
+  SpeechModelsOffered,
+  VoiceInGroup,
+} from "../wire/front_desk_asks";
 
 export type SignInState =
   | {
       readonly kind: "checking";
       readonly mark: SignInMark | null;
       readonly group: Group | null;
+      readonly speechModels: SpeechModels | null;
       readonly silent: boolean;
     }
   | {
@@ -12,17 +20,21 @@ export type SignInState =
       readonly googleClientId: string;
       readonly googleButton: GoogleButtonStage;
       readonly group: Group | null;
+      readonly speechModels: SpeechModels | null;
     }
   | {
       readonly kind: "signing_in";
       readonly idToken: string;
       readonly group: Group | null;
+      readonly speechModels: SpeechModels | null;
       readonly silent: boolean;
     }
   | ({ readonly kind: "signed_in" } & Account);
 
 export interface Account extends Omit<AccountShown, "kind"> {
   readonly group: Group | null;
+  readonly speechModels: SpeechModels | null;
+  readonly offered: SpeechModelsOffered | null;
   readonly chosenVoice: ChosenVoice | null;
   readonly buyNote: string | null;
   readonly refund: RowAsk;
@@ -34,6 +46,10 @@ export interface ChosenVoice {
   readonly voice: VoiceInGroup;
   readonly ask: Exclude<RowAsk, "hosting">;
 }
+
+export type SignedIn = Extract<SignInState, { readonly kind: "signed_in" }>;
+
+export type ModelKind = "ctc" | "llm";
 
 type GoogleButtonStage = "offered" | "failed";
 

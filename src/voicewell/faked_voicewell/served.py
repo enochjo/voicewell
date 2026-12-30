@@ -27,6 +27,7 @@ from voicewell.front_desk.accounts.google import GoogleAccount
 from voicewell.front_desk.faked import FakedVoicewell, Line
 from voicewell.front_desk.groups import Group
 from voicewell.front_desk.main import PHONE_PAGE, assembled
+from voicewell.gpus import Card
 from voicewell.played_phone import Phone
 from voicewell.session import Outside, Session
 from voicewell.session.listener import RATE
@@ -44,6 +45,11 @@ _LOUDNESS = 0.1
 _STEADY_SOUND = 3000
 GIFT = Decimal("5.00")
 _OWNER = "owner"
+_CARDS = (
+    Card("NVIDIA RTX A4000", Decimal("0.25"), 16, "NVIDIA"),
+    Card("NVIDIA RTX A5000", Decimal("0.28"), 24, "NVIDIA"),
+    Card("NVIDIA A40", Decimal("0.60"), 48, "NVIDIA"),
+)
 
 _AS = "/faked/as/"
 GOOGLES_SCRIPT = b"https://accounts.google.com/gsi/client"
@@ -154,6 +160,7 @@ class ServedVoicewell(FakedVoicewell):
         self._room: _Room | None = None
         self.outside = replace(self.outside, phone_page=PHONE_PAGE, owner_email=email_of(_OWNER))
         self.cloudflare.leads_to(address)
+        self.runpod.offers(*_CARDS)
         self.owner_runs("cap", "1")
         self.stripe.test_mode = True
 

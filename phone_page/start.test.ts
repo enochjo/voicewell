@@ -32,6 +32,7 @@ import {
   seeAccount,
   seeNobodys,
   seeReceipt,
+  seeSpeechModels,
   settingUpFor,
   signedInAsSam,
   signedOut,
@@ -42,7 +43,7 @@ import {
   trial,
 } from "./played_page";
 
-const lastStart = { group: bookClub, speaks: "kor_Hang" } as const;
+const lastStart = { group: bookClub, speaks: "kor_Hang", speechModels: null } as const;
 const startedOn = (page: PageHeld) =>
   pageAfter(page, { kind: "start_tapped", key: NEXT_HOST_KEY, at: 0 }).effects.find(
     ({ kind }) => kind === "ask_front_desk",
@@ -79,7 +80,9 @@ describe("Starting a session", () => {
   });
 
   test("a remembered Group the Account no longer has gives way to its first", () => {
-    const gone = { lastStart: { group: { kind: "group", id: groupId(9), name: "Gone" }, speaks: "eng_Latn" } } as const;
+    const gone = {
+      lastStart: { group: { kind: "group", id: groupId(9), name: "Gone" }, speaks: "eng_Latn", speechModels: null },
+    } as const;
     const { page } = opened(FRONT_DESK, ["en-GB"], { signIn: SAMS_SIGN_IN, ...gone });
     const listed = signedInAsSam({}, gone).page;
 
@@ -250,7 +253,7 @@ describe("Signing in", () => {
     const signedIn = pageAfter(google.page, answered(token, samsAccount({ receipts: [aReceipt] })));
 
     expect(google.effects).toContainEqual(asking(token));
-    expect(signedIn.effects).toEqual([keeping({ signIn: SAMS_SIGN_IN })]);
+    expect(signedIn.effects).toEqual([keeping({ signIn: SAMS_SIGN_IN }), asking(seeSpeechModels)]);
     expect(opened(FRONT_DESK, [], { signIn: SAMS_SIGN_IN }).effects).toContainEqual(asking(seeAccount));
     for (const { page } of [signedIn, signedInAsSam({ receipts: [aReceipt] })]) {
       expect(accountShown(page)).toMatchObject({ credits: "$5.25" });
@@ -292,7 +295,7 @@ describe("Signing out", () => {
       ],
       [onceTapped({ kind: "refund_tapped" }), { kind: "refund", sign_in: SAMS_SIGN_IN }],
       [onceTapped({ kind: "buy_tapped", offer: 0 }), { kind: "buy", sign_in: SAMS_SIGN_IN, offer: 0 }],
-      [hostStarting(), { kind: "start_session", sign_in: SAMS_SIGN_IN, group: groupId(1), host_key: HOST_KEY }],
+      [hostStarting(), start],
     ] as const;
 
     for (const [{ page, effects }, asked] of asks) {

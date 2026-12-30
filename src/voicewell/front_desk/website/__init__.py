@@ -14,6 +14,7 @@ from voicewell.front_desk.sessions import (
     Ready,
     SessionOver,
     Sessions,
+    SpeechModelsOffered,
     StartFailed,
     YourSession,
 )
@@ -30,6 +31,7 @@ from voicewell.front_desk.website.asks import (
     SAY_WHOSE_VOICE,
     SEE_ACCOUNT,
     SEE_RECEIPT,
+    SEE_SPEECH_MODELS,
     SIGN_IN,
     SIGN_OUT,
     START_SESSION,
@@ -58,12 +60,14 @@ from voicewell.front_desk.website.asks import (
     SayWhoseVoice,
     SeeAccount,
     SeeReceipt,
+    SeeSpeechModels,
     SignedOut,
     SignIn,
     SignOut,
     StartSession,
     is_a_key,
 )
+from voicewell.shared.speech_models import SpeechModels
 from voicewell.shared.wire import read_exactly, written
 
 
@@ -91,6 +95,7 @@ class Website:
             self._answered_signed_in(BUY, self._buy),
             self._answered_signed_in(REFUND, self._refund),
             self._answered_signed_in(DELETE_ACCOUNT, self._delete_account),
+            self._answered_signed_in(SEE_SPEECH_MODELS, self._see_speech_models),
             self._answered_signed_in(START_SESSION, self._start_session),
             _answered(FOLLOW_START, self._follow_start),
             _answered(END_OR_CANCEL, self._end_or_cancel),
@@ -166,13 +171,19 @@ class Website:
             self._accounts.delete(account.id)
         return self._signed_out()
 
+    async def _see_speech_models(self, _asked: SeeSpeechModels, _account: Account) -> SpeechModelsOffered:
+        return await self._sessions.speech_models_offered()
+
     async def _start_session(
         self, asked: StartSession, account: Account
     ) -> YourSession | AllRoomsBusy | NotAMember | None:
         if not is_a_key(asked.host_key):
             return None
         group = next((group for group in self._groups.of(account.id) if group.id == asked.group), None)
-        return NotAMember() if group is None else self._sessions.start(account.id, group, asked.host_key)
+        if group is None:
+            return NotAMember()
+        speech_models = asked.speech_models or SpeechModels()
+        return self._sessions.start(account.id, group, asked.host_key, speech_models=speech_models)
 
     async def _follow_start(self, asked: FollowStart) -> OnItsWay | Ready | StartFailed | SessionOver:
         return self._sessions.progress(asked.key)
