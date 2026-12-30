@@ -7,6 +7,7 @@ import grimp
 from checkout import ROOT
 
 from voicewell.session import TURNS_BEFORE
+from voicewell.shared.speech_models import CTC, LLM
 
 _PAGE = ROOT / "phone_page/page/about/index.html"
 _SESSION = "voicewell.session.main"
@@ -28,6 +29,7 @@ def _missaid(page: str) -> Iterator[str]:
 def _miscredited(page: str) -> list[str]:
     modules = grimp.build_graph("voicewell", cache_dir=None).find_upstream_modules(_SESSION)
     loaded = {model for module in modules for model in _pinned_in(ast.parse(_source_of(module)))}
+    loaded |= {model.name for sizes in (CTC, LLM) for model in sizes.values()}
     credited = set(_CREDITED.findall(page))
     return [
         *(f"a session loads {model}, which the page doesn't credit" for model in sorted(loaded - credited)),
