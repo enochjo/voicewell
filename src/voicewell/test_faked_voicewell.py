@@ -85,8 +85,8 @@ _WATCHES = """() => {
     }
     const seen = new IntersectionObserver((entries) => {
       seen.disconnect();
-      const drawn = entries.slice(0, bubbles.length);
-      const places = drawn.map(({ target, boundingClientRect: { top, bottom } }) => [numbers.get(target), top, bottom]);
+      const drawnFirst = new Map(entries.toReversed().map((entry) => [entry.target, entry.boundingClientRect]));
+      const places = [...drawnFirst].map(([bubble, { top, bottom }]) => [numbers.get(bubble), top, bottom]);
       const now = JSON.stringify(places);
       [before, moved] = now === before ? [before, moved] : [now, at];
       frames.push([at, places]);
