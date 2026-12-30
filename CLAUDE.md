@@ -13,6 +13,10 @@ Before opening or editing one, read `docs/agents/pull-requests.md`.
 
 Issues and specs live in GitHub Issues for `enochjo/voicewell`, managed with the `gh` CLI. See `docs/agents/issue-tracker.md`.
 
+### Bugs
+
+When you find a bug, file it as a GitHub issue, even if you fix it in the same session. Read `docs/agents/bugs.md` first.
+
 ### Triage labels
 
 Uses the default labels: `needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human`, `wontfix`. See `docs/agents/triage-labels.md`.
