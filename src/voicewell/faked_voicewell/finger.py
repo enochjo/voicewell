@@ -1,6 +1,6 @@
 from playwright.async_api import Page
 
-__all__ = ["drags", "swipes"]
+__all__ = ["drags", "holds", "lifts", "swipes"]
 
 _FINGER = """
   const [across, starts] = [innerWidth / 2, innerHeight / 2];
@@ -21,10 +21,13 @@ _FINGER = """
     scrollBy({ top: step, behavior: "instant" });
     await drawn();
   };
-  const drags = async (by, steps) => {
+  const holds = async (by, steps) => {
     points("pointerdown");
     touches("touchstart");
     await drawn();
+    if (by === 0) {
+      return;
+    }
     points("pointermove");
     points("pointercancel");
     for (let step = 0; step < steps; step++) {
@@ -32,6 +35,9 @@ _FINGER = """
       touches("touchmove");
       await scrolls(by / steps);
     }
+  };
+  const drags = async (by, steps) => {
+    await holds(by, steps);
     touches("touchend");
   };
 """
@@ -51,6 +57,12 @@ _DRAGS = f"""async (to) => {{
   await drawn();
 }}"""
 
+_HOLDS = f"""async (by) => {{
+{_FINGER}
+  await holds(by, 8);
+  window.liftsFinger = () => touches("touchend");
+}}"""
+
 
 async def swipes(page: Page, by: float) -> None:
     await page.evaluate(_SWIPES, by)
@@ -58,3 +70,11 @@ async def swipes(page: Page, by: float) -> None:
 
 async def drags(page: Page, *, to: float) -> None:
     await page.evaluate(_DRAGS, to)
+
+
+async def holds(page: Page, *, by: float) -> None:
+    await page.evaluate(_HOLDS, by)
+
+
+async def lifts(page: Page) -> None:
+    await page.evaluate("liftsFinger()")

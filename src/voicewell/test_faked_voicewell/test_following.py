@@ -5,7 +5,7 @@ from functools import partial
 
 from playwright.async_api import Locator, expect
 
-from voicewell.faked_voicewell.finger import drags
+from voicewell.faked_voicewell.finger import drags, holds, lifts
 from voicewell.faked_voicewell.held_phone import CONTROLS_HIGH, HIGH
 from voicewell.session.ids import TurnId
 from voicewell.session.messages import BubbleGone, HostsCredits, SessionEnded, ToPhone
@@ -61,13 +61,18 @@ _HEARS_THE_SECOND_A_FRAME_AFTER_THE_FIRST = """() => {
     return hears.call(this, told);
   };
 }"""
-_GLIDES_TO_THE_TOP_AS_A_BUBBLE_CHANGES = """() => {
-  const words = new MutationObserver(() => {
-    words.disconnect();
-    scrollTo({ top: 0, behavior: "smooth" });
+_NO_TOUCH_GLIDES_TO_THE_TOP_ONCE_THE_NEWEST_GREW = """() => new Promise((isWatched) => {
+  let isFirst = true;
+  const sizes = new ResizeObserver(() => {
+    isWatched();
+    if (!isFirst) {
+      sizes.disconnect();
+      requestAnimationFrame(() => scrollTo({ top: 0, behavior: "smooth" }));
+    }
+    isFirst = false;
   });
-  words.observe(document.querySelector(".feed"), { childList: true, characterData: true, subtree: true });
-}"""
+  sizes.observe([...document.querySelectorAll(".feed .bubble")].at(-1));
+})"""
 _TO_THE_PAGES_END = "document.scrollingElement.scrollHeight - innerHeight - scrollY"
 _NO_TOUCH_SCROLLS_UP = """() => scrollBy({ top: -innerHeight / 2, behavior: "instant" })"""
 _NO_TOUCH_GLIDES_TO_THE_TOP = """async () => {
@@ -153,11 +158,14 @@ def test_the_newest_bubble_stays_where_it_is_while_an_older_one_changes_height(f
 
 
 def test_a_scroll_the_reader_didnt_make_never_stops_the_following(followed: Followed) -> None:
-    scrolls_after_frames = {"as a Bubble comes": 0, "a frame after one came": 2}
+    scrolls_after_frames = {"as a Bubble comes": 0, "a frame after one came": 2, "under a finger that rests": 0}
 
     async def scrolled(conversation: Conversation) -> dict[str, Watched]:
         page, watched = conversation.phone.page, {}
-        for number, (name, frames) in zip((20, 22), scrolls_after_frames.items(), strict=True):
+        for number, (name, frames) in zip((20, 22, 24), scrolls_after_frames.items(), strict=True):
+            if name == "under a finger that rests":
+                await holds(page, by=_SMALL_SWIPE_PX)
+                await conversation.watched([], every=0)
             await page.evaluate(_BROWSER_SCROLLS_UP, frames)
             conversation.is_told(says(number, more=0))
             assert await page.evaluate("browserScrolled") > CONTROLS_HIGH
@@ -167,7 +175,7 @@ def test_a_scroll_the_reader_didnt_make_never_stops_the_following(followed: Foll
 
     watched = followed(scrolled)
 
-    assert [max(one[-1].bubbles) for one in watched.values()] == [21, 23]
+    assert [max(one[-1].bubbles) for one in watched.values()] == [21, 23, 25]
     assert over(0, hidden_px, watched) == {}
 
 
@@ -198,6 +206,27 @@ def test_a_scroll_up_without_a_touch_stops_the_following_as_a_fingers_does(follo
     assert 0 in bubbles_in_view(glide[-1]) & bubbles_in_view(watched["at the top"][0])
     kept = {name: watched[name] for name in (*said, "at the top")}
     assert over(ROUNDED_PX, lambda one: strayed_px(one, bubbles_in_view(one[0])), kept) == {}
+
+
+def test_a_scroll_up_without_a_touch_goes_on_while_people_talk(followed: Followed) -> None:
+    said = says(NEXT, more=0)
+    on_one_line = [replace(said, caption=f"{said.caption} {more}") for more in ("It", "It was", "It was so")]
+    talk = [*on_one_line, *(says(NEXT, more=more % 4) for more in range(1, 12))]
+
+    async def read(conversation: Conversation) -> dict[str, Watched]:
+        await conversation.watched([said], every=0)
+        await conversation.phone.page.evaluate(_NO_TOUCH_GLIDES_TO_THE_TOP_ONCE_THE_NEWEST_GREW)
+        return {
+            "a glide to the top": await conversation.watched(talk, every=0.1),
+            "at the top": await conversation.watched([says(NEXT + 1, more=3)], every=0),
+        }
+
+    watched = followed(read)
+
+    assert [max(one[-1].bubbles) for one in watched.values()] == [NEXT, NEXT + 1]
+    assert 0 in bubbles_in_view(watched["a glide to the top"][-1])
+    at_the_top = watched["at the top"]
+    assert strayed_px(at_the_top, bubbles_in_view(at_the_top[0])) <= ROUNDED_PX
 
 
 def test_bubbles_taken_back_as_others_come_never_stop_the_following(followed: Followed) -> None:
@@ -288,6 +317,40 @@ def test_a_small_swipe_up_is_enough_to_stop_the_following(followed: Followed) ->
     assert max(watched["a new Bubble"][-1].bubbles) == NEXT
     in_view = bubbles_in_view(watched["a new Bubble"][0])
     assert over(ROUNDED_PX, lambda one: strayed_px(one, in_view), watched) == {}
+
+
+def test_the_page_never_scrolls_itself_under_a_finger(followed: Followed) -> None:
+    async def rests(conversation: Conversation) -> dict[str, Watched]:
+        page = conversation.phone.page
+        await holds(page, by=-HIGH / 2)
+        await conversation.watched([], every=0)
+        scrolled = await page.evaluate("scrollY")
+        rests = await conversation.watched([says(_EARLY, more=3), says(NEXT, more=3)], every=0.1)
+        assert await page.evaluate("scrollY") == scrolled
+        await lifts(page)
+        return {"a finger rests": rests, "it lifts": await conversation.watched([], every=0)}
+
+    watched = followed(rests)
+
+    rests = watched["a finger rests"]
+    assert (grew(rests, _EARLY), max(rests[-1].bubbles)) == (1, NEXT)
+    assert over(ROUNDED_PX, lambda one: strayed_px(one, bubbles_in_view(one[0])), watched) == {}
+
+
+def test_a_finger_on_a_bubble_that_is_taken_back_never_keeps_the_page_from_scrolling(followed: Followed) -> None:
+    async def taken_back(conversation: Conversation) -> dict[str, Watched]:
+        page = conversation.phone.page
+        await holds(page, by=0)
+        under = [BubbleGone(TurnId(number)) for number in range(5, NEXT)]
+        await conversation.watched([*under, *(says(number, more=3) for number in range(NEXT, 30))], every=0)
+        await lifts(page)
+        lifted = await conversation.watched([], every=0)
+        assert await page.evaluate(_TO_THE_PAGES_END) <= ROUNDED_PX
+        return {"lifted": lifted}
+
+    watched = followed(taken_back)
+
+    assert over(0, hidden_px, watched) == {}
 
 
 def test_messages_that_come_during_a_swipe_leave_the_page_under_the_finger(followed: Followed) -> None:
