@@ -20,9 +20,9 @@ import { forgetting, type Kept, keeping } from "./kept";
 import { CHOOSE_FIRST, chosen, speaking, spokenOn } from "./languages";
 import { menuShut } from "./menu";
 import { joined, micWanted, whereSoundGoes } from "./mic";
-import { hasJoined, hostsKey, type Invited, type Place, type PlaceOf, type StartingUp } from "./place";
+import { hasJoined, type Invited, isHeardOf, keyOf, type Place, type PlaceOf, type StartingUp } from "./place";
 import { askingToEnd, atStart, cancelling } from "./start";
-import { cancellable, paceAtFirst, paceTold, startWaitedOn } from "./start_up";
+import { keyToCancel, paceAtFirst, paceTold, startWaitedOn } from "./start_up";
 import { assertShowing, connectionAddress, type Handlers, type Step, unchanged } from "./step";
 
 export const joiningHandlers: Handlers<JoiningHappening> = {
@@ -34,7 +34,7 @@ export const joiningHandlers: Handlers<JoiningHappening> = {
     const { group } = signIn;
     const speaks = chosen(place.speaks);
     return {
-      place: startingUp({ speaks, key, session: "start_tap", pace: paceAtFirst(at) }),
+      place: startingUp({ speaks, session: { kind: "start_tap", host_key: key }, pace: paceAtFirst(at) }),
       effects: [
         keeping({ key, lastStart: { group, speaks } }),
         asking({ kind: "start_session", sign_in: signIn.sign_in, group: group.id, host_key: key }),
@@ -42,10 +42,11 @@ export const joiningHandlers: Handlers<JoiningHappening> = {
     };
   },
   cancel_tapped: (place) => {
-    if ((place.kind !== "starting_up" && place.kind !== "joining") || !cancellable(place)) {
+    const key = place.kind === "starting_up" || place.kind === "joining" ? keyToCancel(place) : null;
+    if (key === null) {
       throw new Error(`The person tapped Cancel while showing ${place.kind}, which isn't a start they host`);
     }
-    const cancelled = cancelling(place.speaks, hostsKey(place));
+    const cancelled = cancelling(place.speaks, key);
     const letGo = place.kind === "joining" ? lettingGoOf(place) : [];
     return { place: cancelled.place, effects: [...letGo, ...cancelled.effects] };
   },
@@ -67,17 +68,17 @@ export const joiningHandlers: Handlers<JoiningHappening> = {
 
 export const joiningAnswers: AnswerHandlers<"start_session" | "follow_start", Place, Step> = {
   start_session: (place, answer, { asked: { host_key } }) => {
-    if (place.kind !== "starting_up" || place.key !== host_key) {
+    if (place.kind !== "starting_up" || keyOf(place.session) !== host_key) {
       return { place, effects: [askingToEnd(host_key)] };
     }
     const { speaks, pace } = place;
     switch (answer?.kind) {
       case undefined:
         return { place: { ...place, silent: true }, effects: [following(host_key, ASKED_AGAIN_AFTER_SECONDS)] };
-      case "your_session": {
-        const key = answer.hosting ? host_key : answer.guest_key;
-        const waiting = waitingOn(startingUp({ speaks, key, session: answer, pace }), 0);
-        return { place: waiting.place, effects: [keeping({ key }), ...waiting.effects] };
+      case "hosting":
+      case "visiting": {
+        const waiting = waitingOn(startingUp({ speaks, session: answer, pace }), 0);
+        return { place: waiting.place, effects: [keeping({ key: keyOf(answer) }), ...waiting.effects] };
       }
       case "all_rooms_busy":
         return { place: atStart({ speaks, problem: ALL_ROOMS_BUSY }), effects: [forgetting(host_key)] };
@@ -88,7 +89,7 @@ export const joiningAnswers: AnswerHandlers<"start_session" | "follow_start", Pl
     }
   },
   follow_start: (place, answer, { asked: { key }, at }) => {
-    if (place.kind !== "starting_up" || key !== place.key) {
+    if (place.kind !== "starting_up" || key !== keyOf(place.session)) {
       return unchanged(place);
     }
     const again = [following(key, ASKED_AGAIN_AFTER_SECONDS)];
@@ -113,14 +114,17 @@ const NOT_A_MEMBER = "You're no longer a Member of that Group. Start with anothe
 export function opened(address: string, speaks: LanguageCode | null, key: Kept["key"]): Step {
   const guestKey = invitedBy(address);
   if (guestKey !== null) {
-    return waitingOn(startingUp({ speaks, key: guestKey, session: "invite_link", invited: { choosing: false } }), 0);
+    return waitingOn(
+      startingUp({ speaks, session: { kind: "invite_link", guest_key: guestKey }, invited: { choosing: false } }),
+      0,
+    );
   }
   return key === null
     ? { place: atStart({ speaks, problem: null }), effects: [] }
-    : waitingOn(startingUp({ speaks, key, session: "kept_key" }), 0);
+    : waitingOn(startingUp({ speaks, session: { kind: "kept_key", key } }), 0);
 }
 
-function startingUp(knows: Pick<StartingUp, "speaks" | "key" | "session"> & Partial<StartingUp>): StartingUp {
+function startingUp(knows: Pick<StartingUp, "speaks" | "session"> & Partial<StartingUp>): StartingUp {
   const nothingElse = { stage: null, pace: null, invited: null, lost: null, silent: false, copying: null };
   return { ...nothingElse, ...knows, kind: "starting_up" };
 }
@@ -129,7 +133,7 @@ function waitingOn(place: StartingUp, after: number): Step {
   return {
     place,
     effects: [
-      following(place.key, after),
+      following(keyOf(place.session), after),
       { kind: "later", seconds: after + SILENT_AFTER_SECONDS, happening: { kind: "still_unanswered" } },
     ],
   };
@@ -145,14 +149,14 @@ function startUpTold(place: StartingUp, answer: OnItsWay, at: number): StartingU
 }
 
 function overUnseen(place: StartingUp, answer: StartFailed | SessionOver): Place {
-  const { key, speaks, session, stage, lost } = place;
-  if (session === "invite_link" || (typeof session === "object" && !session.hosting)) {
-    return { kind: "session_ended", key, speaks, was: { kind: "unseen", notStarted: whyNotStarted(answer, stage) } };
+  const { speaks, session, stage, lost } = place;
+  if (session.kind === "invite_link" || session.kind === "visiting") {
+    return { kind: "session_ended", speaks, was: { kind: "unseen", notStarted: whyNotStarted(answer, stage) } };
   }
   if (answer.kind === "start_failed") {
     return atStart({ speaks, problem: answer.why });
   }
-  if (session === "start_tap") {
+  if (session.kind === "start_tap") {
     return atStart({ speaks, problem: UNREACHED });
   }
   return atStart({ speaks, problem: lost === null ? null : ENDED_LINE });
@@ -174,7 +178,7 @@ function sentIn(place: StartingUp, { session, address }: Ready): Step {
         kind: "connect",
         connection: "text",
         address: connectionAddress("text", address),
-        first: { kind: "arrived", key: place.key },
+        first: { kind: "arrived", key: keyOf(session) },
       },
     ],
   };
@@ -192,7 +196,7 @@ export function letIn(place: Place, { audio_key }: LetIn): Step {
     menu: menuShut,
     recorder: lost ?? { kind: "waiting" },
     creditsLow: false,
-    membership: known.session.hosting ? null : { kind: "offered" },
+    membership: known.session.kind === "hosting" ? null : { kind: "offered" },
   };
   return { place: session, effects: hasJoined(session) && place.speaks !== null ? [speaking(place.speaks)] : [] };
 }
@@ -201,10 +205,10 @@ function afterClosed(place: Place, connection: Connection): Step {
   if (place.kind !== "joining" && place.kind !== "in_session") {
     throw new Error(`The page's ${connection} connection closed while showing ${place.kind}`);
   }
-  const { speaks, key, session, invited, copying } = place;
+  const { speaks, session, invited, copying } = place;
   const recorder = place.kind === "joining" ? (place.lost ?? { kind: "waiting" }) : place.recorder;
   const lost = micWanted(recorder) ? ({ kind: "off_but_wanted", why: "stopped" } as const) : recorder;
-  const again = waitingOn(startingUp({ speaks, key, session, invited, copying, lost }), ASKED_AGAIN_AFTER_SECONDS);
+  const again = waitingOn(startingUp({ speaks, session, invited, copying, lost }), ASKED_AGAIN_AFTER_SECONDS);
   return { place: again.place, effects: [...lettingGoOf(place), ...again.effects] };
 }
 
@@ -217,7 +221,7 @@ export interface InvitedShown {
 }
 
 function invitedShown(place: Place): InvitedShown | null {
-  if (!("invited" in place) || place.invited === null || typeof place.session === "string") {
+  if (!("invited" in place) || place.invited === null || !isHeardOf(place.session)) {
     return null;
   }
   const { invited, session } = place;
@@ -225,7 +229,7 @@ function invitedShown(place: Place): InvitedShown | null {
     group: session.group_name,
     speaks: spokenOn(place.speaks),
     choosing: invited.choosing,
-    line: place.speaks === null ? CHOOSE_FIRST : whereSoundGoes(session.hosting),
+    line: place.speaks === null ? CHOOSE_FIRST : whereSoundGoes(session),
     ready: place.speaks !== null,
   };
 }

@@ -3,7 +3,7 @@ from dataclasses import asdict, replace
 import pytest
 
 from voicewell.front_desk.faked import Line
-from voicewell.front_desk.sessions import Ready, SessionOver
+from voicewell.front_desk.sessions import Hosting, Ready, SessionOver
 from voicewell.gpus import GpuState
 from voicewell.gpus.runpod.fake import Trouble
 from voicewell.shared.desk_link import (
@@ -100,7 +100,7 @@ async def test_a_tapped_end_stops_the_bill_at_once_and_leaves_time_to_save_voice
     await v.until(8, seconds=5)
     await v.opens()
     await v.until(8, seconds=15)
-    assert (await host.starts(SECOND)).hosting
+    assert isinstance(await host.starts(SECOND), Hosting)
     await v.until(8, seconds=35)
 
     assert session.told_to_end_at == at(8, seconds=10)
@@ -167,7 +167,7 @@ async def test_a_session_whose_gpu_went_is_paid_for_until_last_seen(v: Voicewell
     assert (await host.account()).credits == "$4.95"
     await v.until(12)
     assert v.cloudflare.tunnels == {}
-    assert (await host.starts(SECOND)).hosting
+    assert isinstance(await host.starts(SECOND), Hosting)
 
 
 @on_an_evening

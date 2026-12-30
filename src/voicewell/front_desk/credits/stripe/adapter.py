@@ -1,17 +1,78 @@
 import hashlib
 import hmac
-import json
 from collections.abc import Callable, Mapping
+from dataclasses import dataclass
 
 import httpx2
 
+from voicewell.front_desk.credits.cents import Cents
 from voicewell.front_desk.credits.stripe import Payment, PaymentId, RefundKey
 from voicewell.front_desk.database import AccountId
+from voicewell.shared.wire import read_others
 
 _API = "https://api.stripe.com/v1"
 _STRIPE_ANSWERS_WITHIN_SECONDS = 30
 _MOST_LISTED = 100
 _PAID_AT_CHECKOUT = "checkout.session.completed"
+
+
+@dataclass(frozen=True)
+class _CheckoutPage:
+    url: str
+
+
+@dataclass(frozen=True)
+class _Event:
+    type: str
+
+
+@dataclass(frozen=True)
+class _Checkout:
+    payment_status: str
+    payment_intent: str | None
+    client_reference_id: str
+
+
+@dataclass(frozen=True)
+class _About:
+    object: _Checkout
+
+
+@dataclass(frozen=True)
+class _CheckoutEnded:
+    data: _About
+
+
+@dataclass(frozen=True)
+class _BalanceTransaction:
+    fee: int
+
+
+@dataclass(frozen=True)
+class _Charge:
+    balance_transaction: _BalanceTransaction
+
+
+@dataclass(frozen=True)
+class _PaymentMade:
+    id: PaymentId
+    amount_received: int
+    latest_charge: _Charge
+
+
+@dataclass(frozen=True)
+class _Metadata:
+    key: str | None
+
+
+@dataclass(frozen=True)
+class _RefundMade:
+    metadata: _Metadata
+
+
+@dataclass(frozen=True)
+class _RefundsMade:
+    data: tuple[_RefundMade, ...]
 
 
 class StripeAdapter:
@@ -34,7 +95,7 @@ class StripeAdapter:
             base_url=_API, headers=self._headers, transport=self._made(), timeout=_STRIPE_ANSWERS_WITHIN_SECONDS
         )
 
-    async def checkout(self, account: AccountId, cents: int) -> str:
+    async def checkout(self, account: AccountId, amount: Cents) -> str:
         async with self._client() as client:
             response = await client.post(
                 "/checkout/sessions",
@@ -43,43 +104,45 @@ class StripeAdapter:
                     "payment_method_types[0]": "card",
                     "line_items[0][quantity]": "1",
                     "line_items[0][price_data][currency]": "usd",
-                    "line_items[0][price_data][unit_amount]": str(cents),
+                    "line_items[0][price_data][unit_amount]": str(amount.count),
                     "line_items[0][price_data][product_data][name]": "Voicewell Credits",
                     "client_reference_id": str(account),
                     "success_url": self._phone_page_address,
                     "cancel_url": self._phone_page_address,
                 },
             )
-        address = response.raise_for_status().json()["url"]
-        assert isinstance(address, str), "Stripe gives every Checkout page an address"
-        return address
+        return read_others(response.raise_for_status().text, _CheckoutPage).url
 
     async def paid(self, body: bytes, headers: Mapping[str, str]) -> Payment | None:
         if not self._signed_by_stripe(body, headers.get("Stripe-Signature", "")):
             return None
-        event = json.loads(body)
-        checkout = event["data"]["object"]
-        if event["type"] != _PAID_AT_CHECKOUT or checkout["payment_status"] != "paid":
+        if read_others(body, _Event).type != _PAID_AT_CHECKOUT:
+            return None
+        checkout = read_others(body, _CheckoutEnded).data.object
+        if checkout.payment_status != "paid":
             return None
         async with self._client() as client:
             response = await client.get(
-                f"/payment_intents/{checkout['payment_intent']}",
+                f"/payment_intents/{checkout.payment_intent}",
                 params={"expand[]": "latest_charge.balance_transaction"},
             )
-        payment = response.raise_for_status().json()
-        fee = payment["latest_charge"]["balance_transaction"]["fee"]
+        payment = read_others(response.raise_for_status().text, _PaymentMade)
         return Payment(
-            PaymentId(payment["id"]), AccountId(int(checkout["client_reference_id"])), payment["amount_received"], fee
+            payment.id,
+            AccountId(int(checkout.client_reference_id)),
+            paid=Cents(payment.amount_received),
+            fee=Cents(payment.latest_charge.balance_transaction.fee),
         )
 
-    async def refund(self, payment: PaymentId, cents: int, *, key: RefundKey) -> None:
+    async def refund(self, payment: PaymentId, amount: Cents, *, key: RefundKey) -> None:
         async with self._client() as client:
             listed = await client.get("/refunds", params={"payment_intent": payment, "limit": _MOST_LISTED})
-            if any(made["metadata"].get("key") == key for made in listed.raise_for_status().json()["data"]):
+            refunds = read_others(listed.raise_for_status().text, _RefundsMade).data
+            if any(made.metadata.key == key for made in refunds):
                 return
             response = await client.post(
                 "/refunds",
-                data={"payment_intent": payment, "amount": str(cents), "metadata[key]": key},
+                data={"payment_intent": payment, "amount": str(amount.count), "metadata[key]": key},
                 headers={"Idempotency-Key": key},
             )
         response.raise_for_status()

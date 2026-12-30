@@ -5,18 +5,19 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 from decimal import ROUND_HALF_DOWN, ROUND_HALF_UP, Decimal
 
-from voicewell.front_desk.credits.ledger import Ledger, RefundTaken, dollars
+from voicewell.front_desk.credits.cents import NOTHING, Cents
+from voicewell.front_desk.credits.ledger import Ledger, RefundTaken
 from voicewell.front_desk.credits.stripe import Stripe
 from voicewell.front_desk.credits.tabs import Receipt, SessionCost, Tabs
 from voicewell.front_desk.database import AccountId, Database
 from voicewell.shared.clock import Clock
 from voicewell.shared.tasks import first_done, started, stopped, tried
 
-__all__ = ["BuyOffer", "Credits", "Receipt", "SessionCost", "Statement", "Tabs", "dollars"]
+__all__ = ["BuyOffer", "Cents", "Credits", "Receipt", "SessionCost", "Statement", "Tabs"]
 
-_BUY_AMOUNTS = (500, 1000, 2000, 5000)
+_BUY_AMOUNTS = (Cents(500), Cents(1000), Cents(2000), Cents(5000))
 _STANDARD_FEE_SHARE = Decimal("0.029")
-_STANDARD_FEE_CENTS = 30
+_STANDARD_FEE = Cents(30)
 _CUT_SHARE = Decimal("0.10")
 _REFUND_AGAIN_EVERY = timedelta(hours=1)
 
@@ -85,25 +86,25 @@ class Credits:
             await tried(self._refund(refund), if_it_fails=f"Stripe didn't say {refund.key} was made; it is asked again")
 
     async def _refund(self, refund: RefundTaken) -> None:
-        await self._stripe.refund(refund.payment, refund.cents, key=refund.key)
+        await self._stripe.refund(refund.payment, refund.amount, key=refund.key)
         self._ledger.refund_made(refund.key)
 
     def statement(self, account: AccountId) -> Statement:
         held = self._ledger.held(account)
         refundable, refunded = self._ledger.refundable(account), self._ledger.refunded(account)
         return Statement(
-            credits=dollars(held.cents),
-            unspent_gifts=dollars(held.gift_cents),
-            refundable=dollars(refundable) if refundable else None,
-            refunded=dollars(refunded) if refunded else None,
+            credits=str(held.credits),
+            unspent_gifts=str(held.gifts),
+            refundable=str(refundable) if refundable != NOTHING else None,
+            refunded=str(refunded) if refunded != NOTHING else None,
             refunds_waiting=tuple(
-                RefundWaiting(refund.payment, dollars(refund.cents), refund.taken_at)
+                RefundWaiting(refund.payment, str(refund.amount), refund.taken_at)
                 for refund in self._ledger.refunds_taken_from(account)
             ),
             receipts=self._tabs.receipts(account),
             buy_offers=_buy_offers(),
             buy_terms=(
-                f"Stripe takes {_STANDARD_FEE_SHARE:.1%} and {dollars(_STANDARD_FEE_CENTS)}, then Voicewell takes "
+                f"Stripe takes {_STANDARD_FEE_SHARE:.1%} and {_STANDARD_FEE}, then Voicewell takes "
                 f"{_CUT_SHARE:.0%} of the rest."
             ),
             real_money=not self._stripe.test_mode,
@@ -119,7 +120,7 @@ class Credits:
         if payment is None:
             return
         with self._database.changing():
-            self._ledger.add_purchase(payment, _cut(payment.paid_cents, fee_cents=payment.fee_cents))
+            self._ledger.add_purchase(payment, _cut(payment.paid, fee=payment.fee))
             if payment.account in self.closed():
                 self._take_to_refund(payment.account)
 
@@ -134,19 +135,19 @@ class Credits:
         with self._database.changing() as tables:
             if not self.refund(account):
                 return False
-            tables.execute("INSERT INTO closed_accounts VALUES (?) ON CONFLICT DO NOTHING", (account,))
+            tables.execute("INSERT INTO closed_accounts VALUES (?) ON CONFLICT DO NOTHING", account)
             return True
 
     def closed(self) -> tuple[AccountId, ...]:
-        return tuple(account for (account,) in self._database.read("SELECT account FROM closed_accounts"))
+        return tuple(self._database.read("SELECT account FROM closed_accounts", AccountId))
 
-    def give_gift(self, account: AccountId, cents: int, note: str) -> Statement:
-        self._ledger.give(account, cents, note)
+    def give_gift(self, account: AccountId, gift: Cents, note: str) -> Statement:
+        self._ledger.give(account, gift, note)
         return self.statement(account)
 
-    def take_back_gift(self, account: AccountId, cents: int, note: str) -> TakenBack:
-        taken = self._ledger.take_back(account, cents, note)
-        return TakenBack(dollars(taken), self.statement(account))
+    def take_back_gift(self, account: AccountId, most: Cents, note: str) -> TakenBack:
+        taken = self._ledger.take_back(account, most, note)
+        return TakenBack(str(taken), self.statement(account))
 
     def _take_to_refund(self, account: AccountId) -> None:
         self._ledger.take_to_refund(account)
@@ -156,10 +157,10 @@ class Credits:
 def _buy_offers() -> tuple[BuyOffer, ...]:
     offers = []
     for paid in _BUY_AMOUNTS:
-        fee = int((paid * _STANDARD_FEE_SHARE).quantize(Decimal(1), ROUND_HALF_UP)) + _STANDARD_FEE_CENTS
-        offers.append(BuyOffer(f"${paid // 100}", dollars(paid - fee - _cut(paid, fee_cents=fee))))
+        fee = Cents.rounded(paid.count * _STANDARD_FEE_SHARE, ROUND_HALF_UP) + _STANDARD_FEE
+        offers.append(BuyOffer(str(paid).removesuffix(".00"), str(paid - fee - _cut(paid, fee=fee))))
     return tuple(offers)
 
 
-def _cut(paid_cents: int, *, fee_cents: int) -> int:
-    return int((_CUT_SHARE * (paid_cents - fee_cents)).quantize(Decimal(1), ROUND_HALF_DOWN))
+def _cut(paid: Cents, *, fee: Cents) -> Cents:
+    return Cents.rounded(_CUT_SHARE * (paid - fee).count, ROUND_HALF_DOWN)

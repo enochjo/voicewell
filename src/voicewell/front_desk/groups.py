@@ -1,4 +1,3 @@
-import sqlite3
 from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Literal, NewType
@@ -37,6 +36,19 @@ class VoiceInGroup:
     whose: Whose
 
 
+@dataclass(frozen=True)
+class _VoiceRow:
+    voice: str
+    version: int
+
+
+@dataclass(frozen=True)
+class _KnownVoiceRow:
+    group_id: GroupId
+    voice: str
+    account: AccountId | None
+
+
 class Groups:
     def __init__(self, database: Database) -> None:
         self._database = database
@@ -63,39 +75,40 @@ class Groups:
             )
 
     def of(self, account: AccountId) -> tuple[Group, ...]:
-        return _as_groups(
+        return tuple(
             self._database.read(
                 "SELECT id, name FROM groups WHERE id IN (SELECT group_id FROM members WHERE account = ?) ORDER BY id",
+                Group,
                 account,
             )
         )
 
     def every(self) -> tuple[Group, ...]:
-        return _as_groups(self._database.read("SELECT id, name FROM groups ORDER BY id"))
+        return tuple(self._database.read("SELECT id, name FROM groups ORDER BY id", Group))
 
     def make(self, account: AccountId, name: str) -> Group:
         with self._database.changing() as tables:
             named = "INSERT INTO groups (name) VALUES (?) RETURNING id, name"
-            made = Group(*tables.execute(named, (name.strip(),)).fetchone())
-            tables.execute("INSERT INTO members VALUES (?, ?)", (made.id, account))
+            (made,) = self._database.read(named, Group, name.strip())
+            tables.execute("INSERT INTO members VALUES (?, ?)", made.id, account)
         return made
 
     def join(self, account: AccountId, group: GroupId) -> Group | None:
         with self._database.changing() as tables:
             joined = self._numbered(group)
             if joined is not None:
-                tables.execute("INSERT INTO members VALUES (?, ?) ON CONFLICT DO NOTHING", (group, account))
+                tables.execute("INSERT INTO members VALUES (?, ?) ON CONFLICT DO NOTHING", group, account)
         return joined
 
     def members(self, group: GroupId) -> tuple[AccountId, ...]:
-        rows = self._database.read("SELECT account FROM members WHERE group_id = ? ORDER BY account", group)
-        return tuple(row["account"] for row in rows)
+        members = "SELECT account FROM members WHERE group_id = ? ORDER BY account"
+        return tuple(self._database.read(members, AccountId, group))
 
     def remove(self, group: GroupId, member: AccountId, *, by: AccountId, group_may_go: bool) -> None:
         with self._database.changing() as tables:
             members = self.members(group)
             if by in members and (group_may_go or members != (member,)):
-                tables.execute("DELETE FROM members WHERE group_id = ? AND account = ?", (group, member))
+                tables.execute("DELETE FROM members WHERE group_id = ? AND account = ?", group, member)
                 tables.execute("DELETE FROM groups WHERE id NOT IN (SELECT group_id FROM members)")
 
     def leave(self, account: AccountId) -> None:
@@ -103,18 +116,18 @@ class Groups:
             tables.execute(
                 "INSERT INTO forgotten_voices SELECT group_id, id FROM voices "
                 "WHERE (group_id, id) IN (SELECT group_id, id FROM own_voices WHERE account = ?)",
-                (account,),
+                account,
             )
             tables.execute(
                 "DELETE FROM voices WHERE (group_id, id) IN (SELECT group_id, id FROM own_voices WHERE account = ?)",
-                (account,),
+                account,
             )
             for group in self.of(account):
                 self.remove(group.id, account, by=account, group_may_go=True)
 
     def voices(self, group: GroupId) -> tuple[KeptVoice, ...]:
         return _as_kept_voices(
-            self._database.read("SELECT voice, version FROM voices WHERE group_id = ? ORDER BY id", group)
+            self._database.read("SELECT voice, version FROM voices WHERE group_id = ? ORDER BY id", _VoiceRow, group)
         )
 
     def voices_known_to(self, account: AccountId) -> tuple[VoiceInGroup, ...]:
@@ -122,13 +135,14 @@ class Groups:
             "SELECT group_id, voice, account FROM voices LEFT JOIN own_voices USING (group_id, id) "
             "WHERE group_id IN (SELECT group_id FROM members WHERE account = ?) "
             "ORDER BY group_id, voice ->> 'name' COLLATE NOCASE, id",
+            _KnownVoiceRow,
             account,
         )
         known = []
-        for group, kept, owner in rows:
-            voice = read_any_version(kept, EnrolledVoice)
-            whose: Whose = "nobodys" if owner is None else "yours" if owner == account else "someones"
-            known.append(VoiceInGroup(group, voice.id, voice.name, whose))
+        for row in rows:
+            voice = read_any_version(row.voice, EnrolledVoice)
+            whose: Whose = "nobodys" if row.account is None else "yours" if row.account == account else "someones"
+            known.append(VoiceInGroup(row.group_id, voice.id, voice.name, whose))
         return tuple(known)
 
     def claim_voice(self, group: GroupId, voice_id: VoiceId, *, by: AccountId) -> None:
@@ -137,14 +151,16 @@ class Groups:
                 tables.execute(
                     "INSERT INTO own_voices SELECT group_id, id, ? FROM voices WHERE group_id = ? AND id = ? "
                     "ON CONFLICT DO NOTHING",
-                    (by, group, voice_id),
+                    by,
+                    group,
+                    voice_id,
                 )
 
     def disclaim_voice(self, group: GroupId, voice_id: VoiceId, *, by: AccountId) -> None:
         with self._database.changing() as tables:
             if by in self.members(group):
                 tables.execute(
-                    "DELETE FROM own_voices WHERE account = ? AND group_id = ? AND id = ?", (by, group, voice_id)
+                    "DELETE FROM own_voices WHERE account = ? AND group_id = ? AND id = ?", by, group, voice_id
                 )
 
     def delete_voice(self, group: GroupId, voice_id: VoiceId, *, by: AccountId) -> None:
@@ -164,28 +180,29 @@ class Groups:
                 tables.execute(
                     "INSERT INTO voices VALUES (?, ?, ?, ?) ON CONFLICT DO UPDATE SET version = excluded.version, "
                     "voice = excluded.voice",
-                    (group, change.voice_id, now.version, written(now.voice)),
+                    group,
+                    change.voice_id,
+                    now.version,
+                    written(now.voice),
                 )
             else:
-                tables.execute("INSERT INTO forgotten_voices VALUES (?, ?)", (group, change.voice_id))
-                tables.execute("DELETE FROM voices WHERE group_id = ? AND id = ?", (group, change.voice_id))
+                tables.execute("INSERT INTO forgotten_voices VALUES (?, ?)", group, change.voice_id)
+                tables.execute("DELETE FROM voices WHERE group_id = ? AND id = ?", group, change.voice_id)
             return now
 
     def _kept(self, group: GroupId, voice_id: VoiceId) -> KeptVoice | VoiceForgotten | None:
-        rows = self._database.read("SELECT voice, version FROM voices WHERE group_id = ? AND id = ?", group, voice_id)
+        rows = self._database.read(
+            "SELECT voice, version FROM voices WHERE group_id = ? AND id = ?", _VoiceRow, group, voice_id
+        )
         forgotten = "SELECT 1 FROM forgotten_voices WHERE group_id = ? AND id = ?"
         if not rows:
-            return VoiceForgotten() if self._database.read(forgotten, group, voice_id) else None
+            return VoiceForgotten() if self._database.read(forgotten, int, group, voice_id) else None
         (kept,) = _as_kept_voices(rows)
         return kept
 
     def _numbered(self, group: GroupId) -> Group | None:
-        return next(iter(_as_groups(self._database.read("SELECT id, name FROM groups WHERE id = ?", group))), None)
+        return next(iter(self._database.read("SELECT id, name FROM groups WHERE id = ?", Group, group)), None)
 
 
-def _as_groups(rows: Sequence[sqlite3.Row]) -> tuple[Group, ...]:
-    return tuple(Group(*row) for row in rows)
-
-
-def _as_kept_voices(rows: Sequence[sqlite3.Row]) -> tuple[KeptVoice, ...]:
-    return tuple(KeptVoice(read_any_version(voice, EnrolledVoice), version) for voice, version in rows)
+def _as_kept_voices(rows: Sequence[_VoiceRow]) -> tuple[KeptVoice, ...]:
+    return tuple(KeptVoice(read_any_version(row.voice, EnrolledVoice), row.version) for row in rows)

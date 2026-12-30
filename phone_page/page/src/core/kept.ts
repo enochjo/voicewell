@@ -1,6 +1,6 @@
 import { asks, type Group, type SignInMark } from "../wire/front_desk_asks";
-import type { GuestKey, SessionKey } from "../wire/keys";
-import { fieldsOf, isOne, named, oneOf } from "../wire/read";
+import type { SessionKey } from "../wire/keys";
+import { fieldsOf, isOne, named, oneOf, readFields } from "../wire/read";
 import type { LanguageCode } from "../wire/session_messages";
 import { isReadable } from "./readable";
 
@@ -30,11 +30,11 @@ export function readKept(text: string | null): Kept {
   if (text === null) {
     return NOTHING_KEPT;
   }
-  const { signIn, key, lastStart } = fieldsOf(JSON.parse(text));
+  const { signIn, key, lastStart } = readFields(text);
   const { group, speaks } = fieldsOf(lastStart);
   return {
     signIn: typeof signIn === "string" ? named<SignInMark>(signIn) : null,
-    key: typeof key === "string" ? named<GuestKey>(key) : null,
+    key: typeof key === "string" ? named<SessionKey>(key) : null,
     lastStart: isOne(group, aGroup) && isReadable(speaks) ? { group, speaks } : null,
   };
 }

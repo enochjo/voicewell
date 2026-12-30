@@ -6,13 +6,20 @@ from random import Random
 from voicewell.front_desk.trials import played
 
 
+class _TrialsAsked(argparse.Namespace):
+    evenings: int
+    first: int
+    evening: int | None
+    at_once: int
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(prog="python -m voicewell.front_desk.trials", description="The random trials.")
     parser.add_argument("evenings", type=int, nargs="?", default=100, help="how many evenings to play")
     parser.add_argument("--first", type=int, default=Random().randrange(1_000_000), help="the first one's number")
     parser.add_argument("--evening", type=int, help="play the one evening of this number, and tell all that happened")
     parser.add_argument("--at-once", type=int, default=2, help="how many to play at once")
-    words = parser.parse_args()
+    words = parser.parse_args(namespace=_TrialsAsked())
     if words.evening is not None:
         evening = played(words.evening)
         print("\n".join(evening.story))

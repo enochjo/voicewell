@@ -1,6 +1,5 @@
 import type { AccountId, Receipt, StartStage, YourSession } from "../wire/front_desk_asks";
 import type { GuestKey, HostKey, SessionKey } from "../wire/keys";
-import { named } from "../wire/read";
 import type { AudioKey, Bubble, LanguageCode, TurnId, VoiceNumber } from "../wire/session_messages";
 import type { RowAsk } from "./sign_in";
 
@@ -11,7 +10,6 @@ export type PlaceOf<Kind extends Place["kind"]> = Extract<Place, { readonly kind
 export type Copying = "copied" | "failed" | null;
 
 interface OfSession {
-  readonly key: SessionKey;
   readonly session: YourSession;
   readonly speaks: LanguageCode | null;
   readonly invited: Invited | null;
@@ -58,9 +56,14 @@ interface OnTheWay {
   readonly lost: RecorderPart | null;
 }
 
+type Unheard =
+  | { readonly kind: "start_tap"; readonly host_key: HostKey }
+  | { readonly kind: "invite_link"; readonly guest_key: GuestKey }
+  | { readonly kind: "kept_key"; readonly key: SessionKey };
+
 export interface StartingUp extends OnTheWay, Omit<OfSession, "session"> {
   readonly kind: "starting_up";
-  readonly session: YourSession | "start_tap" | "invite_link" | "kept_key";
+  readonly session: Unheard | YourSession;
   readonly stage: StartStage | null;
   readonly silent: boolean;
 }
@@ -116,7 +119,6 @@ export type Membership =
 
 interface Ended {
   readonly kind: "session_ended";
-  readonly key: SessionKey;
   readonly speaks: LanguageCode | null;
   readonly was: Hosted | Visited | Unseen;
 }
@@ -128,6 +130,7 @@ interface WasIn {
 
 export interface Hosted extends WasIn {
   readonly kind: "hosted";
+  readonly hostKey: HostKey;
   readonly endedHere: boolean;
   readonly receipt: "preparing" | "slow" | Receipt;
 }
@@ -146,9 +149,26 @@ export function rowTapped(menu: MenuPart, row: MenuRow): MenuPart {
 }
 
 export function hasJoined({ session, recorder }: PlaceOf<"in_session">): boolean {
-  return session.hosting || recorder.kind !== "waiting";
+  return session.kind === "hosting" || recorder.kind !== "waiting";
 }
 
-export function hostsKey({ key }: { readonly key: SessionKey }): HostKey {
-  return named<HostKey>(key);
+export function isHeardOf(session: StartingUp["session"]): session is YourSession {
+  return session.kind === "hosting" || session.kind === "visiting";
+}
+
+export function keyOf(session: StartingUp["session"]): SessionKey {
+  switch (session.kind) {
+    case "start_tap":
+    case "hosting":
+      return session.host_key;
+    case "invite_link":
+    case "visiting":
+      return session.guest_key;
+    case "kept_key":
+      return session.key;
+  }
+}
+
+export function hostKeyOf(session: StartingUp["session"]): HostKey | null {
+  return session.kind === "start_tap" || session.kind === "hosting" ? session.host_key : null;
 }

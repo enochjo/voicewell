@@ -67,8 +67,10 @@ export function startAnswered(page: PageHeld, answer: AnswerTo<"start_session"> 
   return pageAfter(page, answered(start, answer));
 }
 
-export const yours = (hosting: boolean) =>
-  ({ kind: "your_session", hosting, guest_key: GUEST_KEY, group_name: "Book club" }) as const;
+export const yours = (hosting: boolean) => {
+  const its = { guest_key: GUEST_KEY, group_name: "Book club" } as const;
+  return hosting ? ({ kind: "hosting", host_key: HOST_KEY, ...its } as const) : ({ kind: "visiting", ...its } as const);
+};
 
 export function openedAgain(address: string, ...steps: readonly PageStep[]): PageStep {
   const kept = steps

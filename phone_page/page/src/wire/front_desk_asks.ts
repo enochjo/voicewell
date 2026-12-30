@@ -181,9 +181,17 @@ export interface StartSession {
   readonly host_key: HostKey;
 }
 
-export interface YourSession {
-  readonly kind: "your_session";
-  readonly hosting: boolean;
+export type YourSession = Hosting | Visiting;
+
+export interface Hosting {
+  readonly kind: "hosting";
+  readonly host_key: HostKey;
+  readonly guest_key: GuestKey;
+  readonly group_name: string;
+}
+
+export interface Visiting {
+  readonly kind: "visiting";
   readonly guest_key: GuestKey;
   readonly group_name: string;
 }
@@ -270,12 +278,13 @@ const records: Records = {
   end_session_first: {},
   delete_account: {"sign_in": "text"},
   start_session: {"sign_in": "text", "group": "whole number", "host_key": "text"},
-  your_session: {"hosting": "yes or no", "guest_key": "text", "group_name": "text"},
+  hosting: {"host_key": "text", "guest_key": "text", "group_name": "text"},
+  visiting: {"guest_key": "text", "group_name": "text"},
   all_rooms_busy: {},
   not_a_member: {},
   follow_start: {"key": "text"},
-  on_its_way: {"session": {"records": ["your_session"]}, "stage": {"words": ["renting", "setting_up"]}, "elapsed_seconds": "whole number", "expected_seconds": "whole number"},
-  ready: {"session": {"records": ["your_session"]}, "address": "text"},
+  on_its_way: {"session": {"records": ["hosting", "visiting"]}, "stage": {"words": ["renting", "setting_up"]}, "elapsed_seconds": "whole number", "expected_seconds": "whole number"},
+  ready: {"session": {"records": ["hosting", "visiting"]}, "address": "text"},
   start_failed: {"why": "text"},
   session_over: {"was_live": "yes or no"},
   end_or_cancel: {"host_key": "text"},
@@ -343,7 +352,7 @@ export const asks = {
   "start_session": {
     "path": "/sessions",
     "asked": oneOf<StartSession>(records, ["start_session"]),
-    "answers": oneOf<YourSession | AllRoomsBusy | NotAMember | SignedOut>(records, ["your_session", "all_rooms_busy", "not_a_member", "signed_out"]),
+    "answers": oneOf<YourSession | AllRoomsBusy | NotAMember | SignedOut>(records, ["hosting", "visiting", "all_rooms_busy", "not_a_member", "signed_out"]),
   },
   "follow_start": {
     "path": "/sessions/progress",

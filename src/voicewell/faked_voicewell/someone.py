@@ -8,7 +8,7 @@ import httpx2
 
 from voicewell.front_desk.accounts import SignInMark
 from voicewell.front_desk.groups import Group
-from voicewell.front_desk.sessions import OnItsWay, Ready, YourSession
+from voicewell.front_desk.sessions import Hosting, OnItsWay, Ready
 from voicewell.front_desk.website import asks
 from voicewell.front_desk.website.asks import Ask, Record
 from voicewell.played_phone import Phone, arrives, over_the_web
@@ -51,7 +51,7 @@ class Someone:
     async def starts(self, group: Group) -> Started:
         key = HostKey(b64encode(secrets.token_bytes(asks.KEY_BYTES)).decode())
         started = await self._asks(asks.START_SESSION, asks.StartSession(self._sign_in, group.id, key))
-        assert isinstance(started, YourSession)
+        assert isinstance(started, Hosting)
         return Started(key, started.guest_key)
 
     async def becomes_a_member(self, guest_key: GuestKey) -> None:

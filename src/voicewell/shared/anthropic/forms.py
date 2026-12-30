@@ -2,7 +2,7 @@ import typing
 from collections.abc import Mapping
 from enum import IntEnum
 
-__all__ = ["filled_in", "schema_of"]
+__all__ = ["schema_of"]
 
 
 def schema_of(held: type) -> Mapping[str, object]:
@@ -16,17 +16,3 @@ def schema_of(held: type) -> Mapping[str, object]:
         return {"type": "integer", "enum": list(held)}
     fields = {name: schema_of(each) for name, each in typing.get_type_hints(held).items()}
     return {"type": "object", "properties": fields, "required": list(fields), "additionalProperties": False}
-
-
-def filled_in[Form](form: type[Form], written: Mapping[str, object]) -> Form:
-    return form(**{name: _as_held(held, written[name]) for name, held in typing.get_type_hints(form).items()})
-
-
-def _as_held(held: type, written: object) -> object:
-    match written:
-        case dict():
-            return filled_in(held, written)
-        case list() | tuple():
-            return tuple(_as_held(typing.get_args(held)[0], each) for each in written)
-        case _:
-            return held(written)

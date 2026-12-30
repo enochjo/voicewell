@@ -19,7 +19,7 @@ from voicewell.front_desk.credits.stripe.fake import StripesCall
 from voicewell.front_desk.faked import FakedVoicewell, Line
 from voicewell.front_desk.groups import Group, GroupId
 from voicewell.front_desk.main import STRIPE_PATH
-from voicewell.front_desk.sessions import OnItsWay, Ready, SessionOver, StartFailed, YourSession
+from voicewell.front_desk.sessions import Hosting, OnItsWay, Ready, SessionOver, StartFailed, Visiting, YourSession
 from voicewell.front_desk.website import asks
 from voicewell.front_desk.website.asks import Ask, Record
 from voicewell.gpus import Card
@@ -133,7 +133,7 @@ class Page:
 
     async def starts(self, key: HostKey) -> YourSession:
         started = await self.ask(asks.START_SESSION, asks.StartSession(self.sign_in, self.group.id, key))
-        assert isinstance(started, YourSession)
+        assert isinstance(started, Hosting | Visiting)
         return started
 
     async def follows(self, key: SessionKey) -> OnItsWay | Ready | StartFailed | SessionOver:

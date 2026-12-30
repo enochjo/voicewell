@@ -49,6 +49,10 @@ export function isOne<One extends AnyRecord>(value: unknown, { records, kinds }:
   return isRecord(value, kinds, records);
 }
 
+export function readFields(text: string): Readonly<Record<string, unknown>> {
+  return fieldsOf(JSON.parse(text));
+}
+
 export function fieldsOf(value: unknown): Readonly<Record<string, unknown>> {
   return typeof value === "object" && value !== null ? { ...value } : {};
 }

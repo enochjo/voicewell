@@ -3,12 +3,18 @@ import asyncio
 import sys
 from collections.abc import Sequence
 from datetime import datetime
+from typing import Literal
 
 from voicewell.gpus import SESSIONS, GpuState, RentedGpu
 from voicewell.gpus.runpod import Refused, RunPod, RunPodFailed
 from voicewell.gpus.runpod.adapter import runpod_with_the_clouds_key
 from voicewell.shared.clock import Clock
 from voicewell.shared.clock.adapter import SystemClock
+
+
+class _GpusAsked(argparse.Namespace):
+    subcommand: Literal["list", "log", "end"]
+    name: str
 
 
 def main() -> None:
@@ -23,7 +29,7 @@ async def gpus_command(arguments: Sequence[str], runpod: RunPod, clock: Clock) -
     log.add_argument("name", help="the GPU's name, as list shows it")
     end = subcommands.add_parser("end", help="end a GPU, so it is billed no more; never a live session's")
     end.add_argument("name", help="the GPU's name, as list shows it; every GPU of that name is ended")
-    words = parser.parse_args(arguments)
+    words = parser.parse_args(arguments, _GpusAsked())
     try:
         rented = await runpod.rented()
         if words.subcommand == "list":

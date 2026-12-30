@@ -5,7 +5,7 @@ import { type PageHeld, placeIn } from "./held";
 import { forgetting } from "./kept";
 import { micWanted } from "./mic";
 import type { Hosted, Place, PlaceOf } from "./place";
-import { hostsKey } from "./place";
+import { hostKeyOf } from "./place";
 import { type ReceiptShown, receiptShown, type TimeShown } from "./receipt";
 import { askingToEnd, atStart, cancelling } from "./start";
 import { assertShowing, type Effect, type Handlers, type Step, unchanged } from "./step";
@@ -13,12 +13,13 @@ import { assertShowing, type Effect, type Handlers, type Step, unchanged } from 
 export const endingHandlers: Handlers<EndingHappening> = {
   end_confirmed: (place) => {
     assertShowing(place, "in_session");
-    if (!place.session.hosting) {
+    const hostKey = hostKeyOf(place.session);
+    if (hostKey === null) {
       throw new Error("The page got End session, but isn't the Host's");
     }
     const telling = { kind: "tell_session", connection: "text", message: { kind: "end_session" } } as const;
     const ended = sessionEnded(place, true);
-    return { place: ended.place, effects: [askingToEnd(hostsKey(place)), telling, ...ended.effects] };
+    return { place: ended.place, effects: [askingToEnd(hostKey), telling, ...ended.effects] };
   },
   receipt_slow: (place) =>
     place.kind === "session_ended" && place.was.kind === "hosted" && place.was.receipt === "preparing"
@@ -31,7 +32,7 @@ export const endingHandlers: Handlers<EndingHappening> = {
       return { place: atStart({ speaks, problem: null }), effects: [{ kind: "leave_invite" }] };
     }
     return cameOf(was) === null
-      ? cancelling(speaks, hostsKey(place))
+      ? cancelling(speaks, was.hostKey)
       : { place: atStart({ speaks, problem: null }), effects: [] };
   },
 };
@@ -57,22 +58,26 @@ const RECEIPT_ASKED_AGAIN_AFTER_SECONDS = 0.5;
 const RECEIPT_SLOW_AFTER_SECONDS = 10;
 
 export function sessionEnded(place: PlaceOf<"in_session">, endedHere: boolean): Step {
-  const { key, session, speaks, conversation } = place;
+  const { session, speaks, conversation } = place;
   const wasIn = { guestKey: session.guest_key, conversation };
-  const receiptAsks: readonly Effect[] = [
-    asking({ kind: "see_receipt", host_key: hostsKey(place) }),
-    { kind: "later", seconds: RECEIPT_SLOW_AFTER_SECONDS, happening: { kind: "receipt_slow" } },
-  ];
+  if (session.kind === "visiting") {
+    return {
+      place: { kind: "session_ended", speaks, was: { ...wasIn, kind: "visited" } },
+      effects: [...lettingGoOf(place), forgetting(session.guest_key)],
+    };
+  }
+  const hostKey = session.host_key;
   return {
     place: {
       kind: "session_ended",
-      key,
       speaks,
-      was: session.hosting
-        ? { ...wasIn, kind: "hosted", endedHere, receipt: "preparing" }
-        : { ...wasIn, kind: "visited" },
+      was: { ...wasIn, kind: "hosted", hostKey, endedHere, receipt: "preparing" },
     },
-    effects: [...lettingGoOf(place), ...(session.hosting ? receiptAsks : [forgetting(key)])],
+    effects: [
+      ...lettingGoOf(place),
+      asking({ kind: "see_receipt", host_key: hostKey }),
+      { kind: "later", seconds: RECEIPT_SLOW_AFTER_SECONDS, happening: { kind: "receipt_slow" } },
+    ],
   };
 }
 

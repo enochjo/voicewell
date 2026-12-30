@@ -2,9 +2,9 @@ import asyncio
 import logging
 import os
 import sqlite3
-from collections.abc import AsyncGenerator, Generator
+from collections.abc import AsyncGenerator, Generator, Sequence
 from contextlib import asynccontextmanager, closing, contextmanager
-from datetime import timedelta
+from datetime import datetime, timedelta
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 from typing import NewType
@@ -12,8 +12,9 @@ from typing import NewType
 from voicewell.shared.clock import Clock
 from voicewell.shared.home_shelf import HomeShelf
 from voicewell.shared.tasks import started, stopped, tried
+from voicewell.shared.wire import read_row
 
-__all__ = ["AccountId", "Database", "SessionNumber"]
+__all__ = ["AccountId", "Database", "SessionNumber", "Tables"]
 
 log = logging.getLogger(__name__)
 
@@ -24,6 +25,17 @@ _FILE_NAME = "front_desk.sqlite3"
 _COPY_FOLDER = "front-desk/"
 _COPY_NAME = f"{_COPY_FOLDER}front_desk.sqlite3"
 _COPIED_EVERY = timedelta(minutes=1)
+
+
+type _Value = str | int | datetime | None
+
+
+class Tables:
+    def __init__(self, connection: sqlite3.Connection) -> None:
+        self._connection = connection
+
+    def execute(self, query: str, *values: _Value) -> int:
+        return self._connection.execute(query, _as_kept(values)).rowcount
 
 
 class Database:
@@ -53,18 +65,20 @@ class Database:
                 return
         log.warning("The Front desk's disk held no database, so it goes on from the Home shelf's copy")
 
-    def read(self, query: str, *values: str | int) -> list[sqlite3.Row]:
-        found = self._connection.execute(query, values)
-        return [sqlite3.Row(found, row) for row in found.fetchall()]
+    def read[Row](self, query: str, each: type[Row], *values: _Value) -> list[Row]:
+        found = self._connection.execute(query, _as_kept(values))
+        rows: list[tuple[object, ...]] = found.fetchall()
+        columns = [column for column, *_ in found.description]
+        return [read_row(dict(zip(columns, row, strict=True)), each) for row in rows]
 
     @contextmanager
-    def changing(self) -> Generator[sqlite3.Connection, None, None]:
+    def changing(self) -> Generator[Tables, None, None]:
         if self._connection.in_transaction:
-            yield self._connection
+            yield Tables(self._connection)
             return
         with self._connection:
             self._connection.execute("BEGIN IMMEDIATE")
-            yield self._connection
+            yield Tables(self._connection)
 
     @asynccontextmanager
     async def running(self) -> AsyncGenerator[None, None]:
@@ -86,8 +100,8 @@ class Database:
             await self._clock.sleep(_COPIED_EVERY.total_seconds())
 
     async def _copy_if_changed(self, *, since: int | None) -> int:
-        ((changes_by_others,),) = self.read("PRAGMA data_version")
-        now = int(changes_by_others) + self._connection.total_changes
+        (changes_by_others,) = self.read("PRAGMA data_version", int)
+        now = changes_by_others + self._connection.total_changes
         if now != since:
             await asyncio.to_thread(self._copy)
         return now
@@ -95,3 +109,7 @@ class Database:
     def _copy(self) -> None:
         with closing(sqlite3.connect(self._path)) as reading:
             self._shelf.put(_COPY_NAME, reading.serialize())
+
+
+def _as_kept(values: Sequence[_Value]) -> Sequence[str | int | None]:
+    return [value.isoformat() if isinstance(value, datetime) else value for value in values]

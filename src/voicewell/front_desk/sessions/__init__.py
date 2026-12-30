@@ -27,6 +27,7 @@ from voicewell.shared.desk_link import (
 __all__ = [
     "FIRST_START_SECONDS",
     "AllRoomsBusy",
+    "Hosting",
     "OnItsWay",
     "Ready",
     "Rentals",
@@ -34,6 +35,7 @@ __all__ = [
     "Sessions",
     "StartFailed",
     "StartSettings",
+    "Visiting",
     "YourSession",
 ]
 
@@ -41,10 +43,19 @@ _FIRST_CAP = 5
 
 
 @dataclass(frozen=True)
-class YourSession:
-    hosting: bool
+class Hosting:
+    host_key: HostKey
     guest_key: GuestKey
     group_name: str
+
+
+@dataclass(frozen=True)
+class Visiting:
+    guest_key: GuestKey
+    group_name: str
+
+
+type YourSession = Hosting | Visiting
 
 
 @dataclass(frozen=True)
@@ -175,7 +186,7 @@ class Sessions:
             case Live():
                 return Ready(yours, self._rentals.address(session))
             case Over(why=str(why)):
-                return StartFailed(why if yours.hosting else life.DID_NOT_START)
+                return StartFailed(why if isinstance(yours, Hosting) else life.DID_NOT_START)
             case Leaving(cost=cost) | Over(cost=cost):
                 return SessionOver(was_live=cost is not None and cost.ready_at is not None)
 
@@ -215,14 +226,13 @@ class Sessions:
 
     @property
     def cap(self) -> int:
-        kept = self._database.read("SELECT cap FROM session_cap")
-        return kept[0]["cap"] if kept else _FIRST_CAP
+        return next(iter(self._database.read("SELECT cap FROM session_cap", int)), _FIRST_CAP)
 
     @cap.setter
     def cap(self, cap: int) -> None:
         with self._database.changing() as tables:
             tables.execute("DELETE FROM session_cap")
-            tables.execute("INSERT INTO session_cap VALUES (?)", (cap,))
+            tables.execute("INSERT INTO session_cap VALUES (?)", cap)
 
     def _end(self, number: SessionNumber) -> None:
         self._kept.change(number, life.EndedByHand())
@@ -230,4 +240,6 @@ class Sessions:
 
 
 def _yours(session: Session, key: SessionKey) -> YourSession:
-    return YourSession(session.host_key == key, session.guest_key, session.group.name)
+    if session.host_key == key:
+        return Hosting(session.host_key, session.guest_key, session.group.name)
+    return Visiting(session.guest_key, session.group.name)

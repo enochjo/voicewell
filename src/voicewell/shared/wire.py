@@ -10,12 +10,15 @@ from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
+from enum import IntEnum
 from itertools import chain
-from typing import ClassVar, NewType, Protocol, TypeAliasType, Union, assert_never
+from typing import ClassVar, Literal, NewType, Protocol, TypeAliasType, Union, assert_never
 
 from typing_extensions import TypeForm
 
-__all__ = ["kind_of", "read_any_version", "read_exactly", "typescript", "written"]
+__all__ = ["kind_of", "read_any_version", "read_exactly", "read_others", "read_row", "typescript", "written"]
+
+type _As = Literal["said", "saved", "others"]
 
 
 @typing.runtime_checkable
@@ -33,16 +36,25 @@ def written(record: _Record) -> str:
 
 def read_exactly[One](text: str, one_of: TypeForm[One]) -> One | None:
     try:
-        return _parsed(text, one_of, exactly=True)
+        return _record(_records_in(one_of), json.loads(text), read_as="said")
     except (ValueError, ArithmeticError, RecursionError):
         return None
 
 
 def read_any_version[One](text: str, one_of: TypeForm[One]) -> One:
-    try:
-        return _parsed(text, one_of, exactly=False)
-    except ArithmeticError as wrong:
-        raise ValueError(str(wrong)) from wrong
+    return _parsed(text, one_of, read_as="saved")
+
+
+def read_others[One](text: str | bytes, one_of: TypeForm[One]) -> One:
+    return _parsed(text, one_of, read_as="others")
+
+
+def read_row[One](columns: Mapping[str, object], one: type[One]) -> One:
+    hint: object = one
+    holds = _held(hint)
+    if isinstance(holds, _Records):
+        return one(**_held_by(one, columns, read_as="said"))
+    return one(*(_read(holds, value, read_as="said") for value in columns.values()))
 
 
 def typescript(
@@ -150,6 +162,8 @@ def _held(hint: object) -> _Holds:
         return _held(hint.__value__ if isinstance(hint, TypeAliasType) else hint.__supertype__)
     if hint in _PLAIN:
         return _PLAIN[hint]
+    if isinstance(hint, type) and issubclass(hint, IntEnum):
+        return _Plain(lambda value: hint(_whole_number(value)), "whole number", "number")
     if isinstance(hint, type) and dataclasses.is_dataclass(hint):
         return _Records((hint,))
     return _held_by_arguments(hint)
@@ -209,11 +223,14 @@ def _as_json(value: Decimal | datetime | timedelta | _Record) -> object:
             assert_never(value)
 
 
-def _parsed[One](text: str, one_of: TypeForm[One], *, exactly: bool) -> One:
-    return _record(_records_in(one_of), json.loads(text), exactly=exactly)
+def _parsed[One](text: str | bytes, one_of: TypeForm[One], *, read_as: _As) -> One:
+    try:
+        return _record(_records_in(one_of), json.loads(text), read_as=read_as)
+    except ArithmeticError as wrong:
+        raise ValueError(str(wrong)) from wrong
 
 
-def _read(holds: _Holds, value: object, *, exactly: bool) -> object:
+def _read(holds: _Holds, value: object, *, read_as: _As) -> object:
     match holds:
         case _Plain(read):
             return read(value)
@@ -223,30 +240,39 @@ def _read(holds: _Holds, value: object, *, exactly: bool) -> object:
             return value
         case _List(each):
             if isinstance(value, list):
-                return tuple(_read(each, one, exactly=exactly) for one in value)
+                return tuple(_read(each, one, read_as=read_as) for one in value)
             raise ValueError(f"{value!r} isn't a list")
         case _OrNone(one):
-            return None if value is None else _read(one, value, exactly=exactly)
+            return None if value is None else _read(one, value, read_as=read_as)
         case _Records(records):
-            return _record(records, value, exactly=exactly)
+            return _record(records, value, read_as=read_as)
 
 
-def _record[One](records: tuple[type[One], ...], value: object, *, exactly: bool) -> One:
+def _record[One](records: tuple[type[One], ...], value: object, *, read_as: _As) -> One:
     given = dict(value) if isinstance(value, dict) else {}
+    if read_as == "others":
+        (record,) = records
+        return record(**_held_by(record, _named_our_way(given), read_as=read_as))
     kind = given.pop("kind", None)
     for record in records:
         if kind_of(record) == kind:
-            return record(**_held_by(record, given, exactly=exactly))
+            return record(**_held_by(record, given, read_as=read_as))
     raise ValueError(f"{kind!r} is none of {', '.join(map(kind_of, records))}")
 
 
-def _held_by(record: type, given: Mapping[str, object], *, exactly: bool) -> dict[str, object]:
+def _held_by(record: type, given: Mapping[str, object], *, read_as: _As) -> dict[str, object]:
     fields = _fields(record)
-    if exactly and given.keys() != fields.keys():
+    if read_as == "said" and given.keys() != fields.keys():
         raise ValueError(f"{kind_of(record)} doesn't have the fields {', '.join(given)}")
+    if read_as == "others":
+        given = {name: None for name, (holds, _) in fields.items() if isinstance(holds, _OrNone)} | dict(given)
     if missing := [name for name, (_, has_default) in fields.items() if name not in given and not has_default]:
         raise ValueError(f"{kind_of(record)} has no {', '.join(missing)}")
-    return {name: _read(holds, given[name], exactly=exactly) for name, (holds, _) in fields.items() if name in given}
+    return {name: _read(holds, given[name], read_as=read_as) for name, (holds, _) in fields.items() if name in given}
+
+
+def _named_our_way(given: Mapping[str, object]) -> Mapping[str, object]:
+    return {re.sub(r"(?<=[a-z\d])(?=[A-Z])", "_", name).lower(): value for name, value in given.items()}
 
 
 class _Printed:
