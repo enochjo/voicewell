@@ -17,6 +17,10 @@ Issues and specs live in GitHub Issues for `enochjo/voicewell`, managed with the
 
 When you find a bug, file it as a GitHub issue, even if you fix it in the same session. Read `docs/agents/bugs.md` first.
 
+### Standards violations
+
+After a code review, file each standards violation as a GitHub issue, even if you fix it in the same session. Read `docs/agents/standards.md` first.
+
 ### Triage labels
 
 Uses the default labels: `needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human`, `wontfix`. See `docs/agents/triage-labels.md`.
