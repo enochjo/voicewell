@@ -88,7 +88,8 @@ async def _phone(on: str) -> AsyncGenerator[HeldPhone, None]:
         async with simulated_iphone() as iphone:
             yield iphone
     else:
-        async with browser_phone(next(engine for engine in ENGINES if engine == on)) as browser:
+        engine = next(engine for engine in ENGINES if engine == on)
+        async with browser_phone(engine, dots_per_px=3) as browser:
             yield browser
 
 

@@ -20,12 +20,12 @@ from voicewell.faked_voicewell.held_phone import (
     NotOnTheScreen,
 )
 
-__all__ = ["ENGINES", "BrowserPhone", "Engine", "browser_phone"]
+__all__ = ["ENGINES", "HIGH", "BrowserPhone", "Engine", "browser_phone"]
 
 type Engine = Literal["chromium", "webkit"]
 ENGINES: Mapping[Engine, str] = {"chromium": "Android's browser engine", "webkit": "Safari's browser engine"}
 
-_WIDE, _HIGH = 393, 852
+_WIDE, HIGH = 393, 852
 _COVERED: Mapping[str, int] = {"top": CLOCK_HIGH, "right": 0, "bottom": CONTROLS_HIGH, "left": 0}
 
 _SAFE_AREA = re.compile(r"env\(\s*safe-area-inset-(top|right|bottom|left)\s*(?:,[^)]*)?\)")
@@ -43,6 +43,43 @@ _HOLDS_STILL = """(frames) => new Promise((still) => {
   };
   look();
 })"""
+
+_SWIPES = """async (by) => {
+  const [across, starts, drags, coasts] = [innerWidth / 2, innerHeight / 2, 0.4, 0.2];
+  const under = document.elementFromPoint(across, starts);
+  const drawn = () => new Promise(requestAnimationFrame);
+  let finger = starts;
+  const points = (kind) =>
+    under.dispatchEvent(
+      new PointerEvent(kind, { bubbles: true, isPrimary: true, pointerType: "touch", clientX: across, clientY: finger }),
+    );
+  const touches = (kind) => {
+    const touch = { identifier: 0, target: under, clientX: across, clientY: finger };
+    const told = new Event(kind, { bubbles: true });
+    const held = kind === "touchend" ? [] : [touch];
+    under.dispatchEvent(Object.assign(told, { touches: held, targetTouches: held, changedTouches: [touch] }));
+  };
+  const scrolls = async (step) => {
+    scrollBy({ top: step, behavior: "instant" });
+    await drawn();
+  };
+  points("pointerdown");
+  touches("touchstart");
+  await drawn();
+  points("pointermove");
+  points("pointercancel");
+  for (let step = 0; step < 8; step++) {
+    finger -= (by * drags) / 8;
+    touches("touchmove");
+    await scrolls((by * drags) / 8);
+  }
+  touches("touchend");
+  for (let left = by * (1 - drags); left !== 0; ) {
+    const step = Math.abs(left) > 5 ? left * coasts : left;
+    left -= step;
+    await scrolls(step);
+  }
+}"""
 
 
 class DoesNotFillTheScreen(Exception):
@@ -77,7 +114,10 @@ class BrowserPhone:
         await self.page.keyboard.type(words)
 
     async def swipes_down(self) -> None:
-        await self.page.evaluate("scrollBy(0, -innerHeight / 2)")
+        await self.swipes(-HIGH / 2)
+
+    async def swipes(self, by: float) -> None:
+        await self.page.evaluate(_SWIPES, by)
 
     async def scrolls(self, words: str, to: FromTheTab) -> None:
         said = self.page.get_by_text(words).first
@@ -135,7 +175,7 @@ def _saved(picture: bytes, file: Path) -> None:
 
 
 @asynccontextmanager
-async def browser_phone(engine: Engine) -> AsyncGenerator[BrowserPhone, None]:
+async def browser_phone(engine: Engine, *, dots_per_px: int) -> AsyncGenerator[BrowserPhone, None]:
     async with async_playwright() as playwright:
         try:
             browser = await playwright[engine].launch()
@@ -145,9 +185,9 @@ async def browser_phone(engine: Engine) -> AsyncGenerator[BrowserPhone, None]:
                 f"  uv run playwright install --with-deps {engine}\n{failed.message}"
             ) from failed
         context = await browser.new_context(
-            viewport={"width": _WIDE, "height": _HIGH},
-            screen={"width": _WIDE, "height": _HIGH},
-            device_scale_factor=3,
+            viewport={"width": _WIDE, "height": HIGH},
+            screen={"width": _WIDE, "height": HIGH},
+            device_scale_factor=dots_per_px,
             is_mobile=True,
             has_touch=True,
         )
