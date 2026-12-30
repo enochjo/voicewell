@@ -1,4 +1,6 @@
-import type { Group } from "../wire/front_desk_asks";
+import type { AccountId, Group } from "../wire/front_desk_asks";
+import type { HostKey } from "../wire/keys";
+import type { LanguageCode } from "../wire/session_messages";
 import {
   type AnswerHandlers,
   ASKED_AGAIN_AFTER_SECONDS,
@@ -6,6 +8,7 @@ import {
   asking,
   askingLater,
   STILL_UNREACHED,
+  UNREACHED,
 } from "./front_desk";
 import type { StartHappening } from "./happening";
 import { type PageHeld, pageIn, placeIn } from "./held";
@@ -18,11 +21,11 @@ export function atStart({ speaks, problem }: Pick<AtStart, "speaks" | "problem">
   return { kind: "start", speaks, problem, open: null, row: null, member: null, cancelling: null };
 }
 
-export function cancelling(speaks: string | null, hostKey: string): Step {
+export function cancelling(speaks: LanguageCode | null, hostKey: HostKey): Step {
   return { place: { ...atStart({ speaks, problem: null }), cancelling: hostKey }, effects: [askingToEnd(hostKey)] };
 }
 
-export function askingToEnd(hostKey: string): AskEffect {
+export function askingToEnd(hostKey: HostKey): AskEffect {
   return asking({ kind: "end_or_cancel", host_key: hostKey });
 }
 
@@ -73,7 +76,7 @@ export const startAnswers: AnswerHandlers<"make_group" | "end_or_cancel", Place,
 export interface OpenShown {
   readonly panel: StartOpen | null;
   readonly row: AccountRow | null;
-  readonly member: number | null;
+  readonly member: AccountId | null;
 }
 
 export function openShown(page: PageHeld): OpenShown {
@@ -139,8 +142,8 @@ function inTheWay(place: PlaceOf<"start">, signIn: SignInState): string | null {
     case "signed_out":
       return null;
     case "signed_in":
-      if (signIn.groupNote !== null) {
-        return signIn.groupNote;
+      if (signIn.newGroup === "unreached") {
+        return UNREACHED;
       }
       if (signIn.group === null) {
         return "Create a Group first.";
@@ -161,5 +164,5 @@ export function groupsShown(page: PageHeld): {
   }
   const chosen = signIn.group?.id ?? null;
   const groups = signIn.groups.map((group) => ({ ...group, chosen: group.id === chosen }));
-  return { groups, chosen, making: signIn.makingGroup, membersReady: groups.some((group) => group.chosen) };
+  return { groups, chosen, making: signIn.newGroup === "asking", membersReady: groups.some((group) => group.chosen) };
 }

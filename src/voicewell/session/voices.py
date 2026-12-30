@@ -3,6 +3,7 @@ import math
 import uuid
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, replace
+from typing import Literal
 
 import numpy as np
 import numpy.typing as npt
@@ -35,9 +36,16 @@ class WhoIsWho:
 class _Turn:
     direction: _Vector
     seconds: float
-    counts: bool
+    stands: Literal["live", "settled", "named"]
     voice: VoiceNumber | None
-    named: bool
+
+    @property
+    def counts(self) -> bool:
+        return self.stands != "live"
+
+    @property
+    def named(self) -> bool:
+        return self.stands == "named"
 
 
 @dataclass(frozen=True)
@@ -92,12 +100,14 @@ class Voices:
         return self._turns[turn].voice if turn in self._turns else None
 
     def heard(self, turn: TurnId, voiceprint: Sequence[float], seconds: float, *, settled: bool) -> None:
-        now = _Turn(direction(np.array(voiceprint)), max(seconds, _LEAST_SECONDS), settled, None, named=False)
+        now = _Turn(
+            direction(np.array(voiceprint)), max(seconds, _LEAST_SECONDS), "settled" if settled else "live", None
+        )
         before = self._turns.get(turn)
         if before is None or not before.counts:
             self._turns[turn] = now
         elif settled:
-            self._turns[turn] = replace(now, voice=before.voice, named=before.named)
+            self._turns[turn] = replace(now, voice=before.voice, stands=before.stands)
         if settled and not self._turns[turn].named:
             self._settle(turn)
         self._look_again()
@@ -248,11 +258,12 @@ class Voices:
         if voice is None or not text:
             return
         as_heard = self._as_now_heard()
-        self._turns[turn] = replace(self._turns[turn], counts=True)
+        if not self._turns[turn].counts:
+            self._turns[turn] = replace(self._turns[turn], stands="settled")
         if not self._speaks_for_all(turn, voice=voice, text=text):
             voice = self._new()
             self._say(turn, voice=voice)
-        self._turns[turn] = replace(self._turns[turn], named=True)
+        self._turns[turn] = replace(self._turns[turn], stands="named")
         people = self._still_them(voice, text=text)
         for other in [other for other in self._sounds() if other != voice and self._is_called(other, text)]:
             people = (*self._names[other].people, *people)

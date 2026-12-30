@@ -1,4 +1,4 @@
-import type { AccountShown, EndSessionFirst, Group, VoiceInGroup, Whose } from "../wire/front_desk_asks";
+import type { AccountShown, EndSessionFirst, Group, SignInMark, VoiceInGroup, Whose } from "../wire/front_desk_asks";
 import { type AskEffect, type Asked, asking, UNREACHED } from "./front_desk";
 import type { AccountHappening } from "./happening";
 import { type PageHeld, pageIn } from "./held";
@@ -43,11 +43,11 @@ export const accountHandlers: SignInHandlers<AccountHappening> = {
   })),
   group_chosen: signedIn((account, { group }) => ({ signIn: { ...account, group }, effects: [] })),
   group_named: signedIn((account, { name }) => {
-    if (name.trim() === "" || account.makingGroup) {
+    if (name.trim() === "" || account.newGroup === "asking") {
       return { signIn: account, effects: [] };
     }
     return {
-      signIn: { ...account, makingGroup: true, groupNote: null },
+      signIn: { ...account, newGroup: "asking" },
       effects: [asking({ kind: "make_group", sign_in: account.sign_in, name })],
     };
   }),
@@ -70,9 +70,9 @@ export const accountAnswers: SignInAnswers<
   ),
   make_group: signedIn((account, answer) =>
     answer === null
-      ? { signIn: { ...account, makingGroup: false, groupNote: UNREACHED }, effects: [] }
+      ? { signIn: { ...account, newGroup: "unreached" }, effects: [] }
       : {
-          signIn: { ...account, group: answer.group, makingGroup: false },
+          signIn: { ...account, group: answer.group, newGroup: null },
           effects: [askingAccount(account.sign_in)],
         },
   ),
@@ -154,18 +154,18 @@ export function accountTold(signIn: SignInState, answer: AccountShown): SignInSt
       buyNote: null,
       refund: before?.refund ?? null,
       deletion: before?.deletion ?? null,
-      makingGroup: before?.makingGroup ?? false,
-      groupNote: null,
+      newGroup: unread(before?.newGroup ?? null),
     },
     effects: [keeping({ signIn: answer.sign_in })],
   };
 }
 
+const unread = (ask: RowAsk) => (ask === "asking" ? ask : null);
+
 export function askedAgain(signIn: SignInState): SignInStep {
   if (signIn.kind !== "signed_in") {
     return { signIn, effects: [] };
   }
-  const unread = (ask: RowAsk) => (ask === "asking" ? ask : null);
   const { refund, deletion, chosenVoice } = signIn;
   return {
     signIn: {
@@ -173,13 +173,13 @@ export function askedAgain(signIn: SignInState): SignInStep {
       refund: unread(refund),
       deletion: unread(deletion),
       chosenVoice: chosenVoice === null ? null : { ...chosenVoice, ask: unread(chosenVoice.ask) },
-      groupNote: null,
+      newGroup: unread(signIn.newGroup),
     },
     effects: [askingAccount(signIn.sign_in)],
   };
 }
 
-export function askingAccount(mark: string | null): AskEffect {
+export function askingAccount(mark: SignInMark | null): AskEffect {
   return asking({ kind: "see_account", sign_in: mark });
 }
 

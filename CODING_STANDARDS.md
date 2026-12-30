@@ -34,23 +34,20 @@
 *Breach:* a second way to name, retry, wait or report a failure beside the one the code has.
 
 **10. Hand outside systems in.** A `main` or the Benchmark gives each module its ports, so that a fake can take a real system's place. A port has one adapter and at most one fake, beside it in the module that owns it. Fake only what lies outside the program under test.
-*Breach:* a module that builds its own adapter, or falls back to the real one; code that asks which adapter it was given.
+*Breach:* code that asks which adapter it was given.
 
 **11. Decide in a functional core, and act in a thin shell.** On the Phone page, pure code turns messages and taps into what to show and do, and the views only draw it and report taps. In every other program, what decides is told what happened and hands back what to ask, and the shell does the waiting (ADR 217). Such code can be read alone and tried in every order of events. Let a handler change what is known, and work out what follows from that in one place.
 *Breach:* a view that decides what to ask for, or when; a handler that lists by itself who must be told or asked.
 
-**12. Write no comments.** A decision goes in an ADR of at most 250 words. Code that needs an excuse gets fixed.
-*Breach:* a comment; a description of a function, class or file.
-
-**13. Use a token for the job it names.** A value in the Phone page's look comes from the token in `phone_page/page/src/look/tokens.css` named for that job, so that changing one job changes only that job. A job with no token gets a new one. Google's sign-in button keeps Google's own look.
+**12. Use a token for the job it names.** A value in the Phone page's look comes from the token in `phone_page/page/src/look/tokens.css` named for that job, so that changing one job changes only that job. A job with no token gets a new one. Google's sign-in button keeps Google's own look.
 *Breach:* a token borrowed because its value happens to match.
 
-**14. Test a program through its interface, in one file or folder beside it.** Its tests then show how it is used, and its inside stays free to change. Group each feature's tests together. Code kept for tests that isn't a fake is a program of its own (ADR 193).
-*Breach:* a test filed with another program's; a name made public only for a test.
+**13. Test a program through its interface, in one file or folder beside it.** Its tests then show how it is used, and its inside stays free to change. Group each feature's tests together. Code kept for tests that isn't a fake is a program of its own (ADR 193).
+*Breach:* a test filed with another program's.
 
-**15. Fix breaches, never list them.** A list of known breaches only grows. The exception is one the owner has accepted, listed beside its check with the reason.
+**14. Fix breaches, never list them.** A list of known breaches only grows. The exception is one the owner has accepted, listed beside its check with the reason.
 *Breach:* a list of failures to be fixed later.
 
 ## Where these come from
 
-Rules 1 to 5 and 9: Ousterhout, *A Philosophy of Software Design*; 1 and 7 also Parnas on information hiding, and 4 Beck and Fowler on YAGNI. Rules 6, 10 and 14: *Software Engineering at Google*, ch. 12 and 13; Beck, *Test Desiderata*; Cockburn, ports and adapters. Rule 8: Minsky. Rule 11: Bernhardt. Rule 12: Lauren Tan.
+Rules 1 to 5 and 9: Ousterhout, *A Philosophy of Software Design*; 1 and 7 also Parnas on information hiding, and 4 Beck and Fowler on YAGNI. Rules 6, 10 and 13: *Software Engineering at Google*, ch. 12 and 13; Beck, *Test Desiderata*; Cockburn, ports and adapters. Rule 8: Minsky. Rule 11: Bernhardt.

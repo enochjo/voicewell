@@ -1,9 +1,9 @@
-import type { AccountShown, Group, VoiceInGroup } from "../wire/front_desk_asks";
+import type { AccountShown, Group, SignInMark, VoiceInGroup } from "../wire/front_desk_asks";
 
 export type SignInState =
   | {
       readonly kind: "checking";
-      readonly mark: string | null;
+      readonly mark: SignInMark | null;
       readonly group: Group | null;
       readonly silent: boolean;
     }
@@ -27,8 +27,7 @@ export interface Account extends Omit<AccountShown, "kind"> {
   readonly buyNote: string | null;
   readonly refund: RowAsk;
   readonly deletion: RowAsk;
-  readonly makingGroup: boolean;
-  readonly groupNote: string | null;
+  readonly newGroup: Exclude<RowAsk, "hosting">;
 }
 
 export interface ChosenVoice {

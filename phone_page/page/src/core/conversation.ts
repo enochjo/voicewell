@@ -1,4 +1,4 @@
-import type { Bubble, LanguagesChanged, SaidBy, ToPhone } from "../wire/session_messages";
+import type { Bubble, LanguagesChanged, SaidBy, ToPhone, TurnId, VoiceNumber } from "../wire/session_messages";
 import type { ConversationHappening } from "./happening";
 import { nameOf } from "./languages";
 import type { ConversationPart, Naming, Note, Place, PlaceOf } from "./place";
@@ -130,7 +130,7 @@ function afterSaidBy(place: PlaceOf<"in_session">, { voice, bubbles }: SaidBy): 
   };
 }
 
-function voiceOf({ saidBy }: ConversationPart, bubble: number): number | null {
+function voiceOf({ saidBy }: ConversationPart, bubble: TurnId): VoiceNumber | null {
   return saidBy.get(bubble) ?? null;
 }
 
@@ -173,7 +173,7 @@ type FeedEntry =
   | { readonly kind: "note"; readonly id: number; readonly text: string };
 
 export interface BubbleShown {
-  readonly id: number;
+  readonly id: TurnId;
   readonly voice: VoiceShown | null;
   readonly words: string;
   readonly unfinished: boolean;
@@ -230,7 +230,7 @@ const whyNotCaptioned = ({ caption }: Bubble) =>
 
 const SPEAKER_COLOURS = 6;
 
-function voiceShown(named: string | undefined, voice: number, corrected: boolean): VoiceShown {
+function voiceShown(named: string | undefined, voice: VoiceNumber, corrected: boolean): VoiceShown {
   const [first] = new Intl.Segmenter().segment(named ?? "");
   return {
     name: named ?? `Voice ${voice}`,

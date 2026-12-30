@@ -1,4 +1,4 @@
-# 220. Only the reader's hand stops the page following
+# 222. Only the reader's hand stops the page following
 
 The page follows the newest words. It once guessed from each scroll whether the reader had left, and chased the end frame by frame. Browsers also scroll by themselves, so it stopped when nobody had touched it, and jumped.
 

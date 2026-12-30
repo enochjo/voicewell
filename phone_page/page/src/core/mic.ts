@@ -1,17 +1,17 @@
 import type { MicHappening } from "./happening";
 import { chosen, speaking } from "./languages";
-import { hasJoined, type Place, type PlaceOf, type RecorderPart, rowTapped } from "./place";
+import { hasJoined, hostKeyOf, type Place, type PlaceOf, type RecorderPart, rowTapped, type StartingUp } from "./place";
 import { assertShowing, connectionAddress, type Handlers, type Step, unchanged } from "./step";
 
 export function micWanted({ kind }: RecorderPart): boolean {
   return kind === "record_starting" || kind === "recording";
 }
 
-export function whereSoundGoes(hosting: boolean): string {
+export function whereSoundGoes(session: StartingUp["session"]): string {
   const everyone =
     "What your mic hears goes to a rented computer, which writes down who says what. " +
     "The words go to Anthropic to be written as captions.";
-  return hosting ? `${everyone} Tell anyone here without a phone.` : everyone;
+  return hostKeyOf(session) !== null ? `${everyone} Tell anyone here without a phone.` : everyone;
 }
 
 export const micHandlers: Handlers<MicHappening> = {

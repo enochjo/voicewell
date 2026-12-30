@@ -54,10 +54,11 @@ export function menuOf(place: Place): MenuShown | null {
     status: here === 0 ? "Translating" : `Translating · ${here} here`,
     speaks: place.speaks === null ? "Choose one" : nameOf(place.speaks),
     micOn: micWanted(place.recorder),
-    micAsks: place.recorder.kind === "reading" ? whereSoundGoes(place.session.hosting) : null,
-    rows: place.session.hosting
-      ? [opening("language"), micRow, opening("invite"), opening("credits"), opening("end")]
-      : [opening("language"), micRow, opening("invite"), opening("member")],
+    micAsks: place.recorder.kind === "reading" ? whereSoundGoes(place.session) : null,
+    rows:
+      place.session.kind === "hosting"
+        ? [opening("language"), micRow, opening("invite"), opening("credits"), opening("end")]
+        : [opening("language"), micRow, opening("invite"), opening("member")],
     open: place.menu.row,
   };
 }

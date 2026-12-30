@@ -1,0 +1,53 @@
+id: ids.renamed
+valid:
+  - 'GroupId(row["group_id"])'
+  - "SignInMark(secrets.token_hex(32))"
+invalid:
+  - "GroupId(account)"
+  - "AccountId(group.id)"
+  - "groups.remove(GroupId(account), member)"
+---
+id: ids.plain
+valid:
+  - "def _f(host_key: HostKey) -> None: ..."
+  - "def _f(name: str) -> None: ..."
+  - "marks: str"
+invalid:
+  - "def _f(host_key: str) -> None: ..."
+  - "def _f(*, language: str) -> None: ..."
+  - "class _Told:\n    voice_id: str"
+  - "class _Told:\n    sign_in: str | None = None"
+---
+id: ids.plain-number
+valid:
+  - "def _f(group: GroupId) -> None: ..."
+  - "def _f(group: str) -> None: ..."
+  - "def _f(groups: int) -> None: ..."
+invalid:
+  - "def _f(group: int) -> None: ..."
+  - "class _Row:\n    account: int | None"
+---
+id: ids.plain-on-the-page
+valid:
+  - "interface Told { readonly key: SessionKey }"
+  - "interface Told { readonly name: string }"
+invalid:
+  - "interface Told { readonly hostKey: string }"
+  - "interface Told { readonly bubble: number | null }"
+  - "function told(language: string) {}"
+  - "interface Told { readonly signIn: string }"
+---
+id: ids.plain-number-on-the-page
+valid:
+  - "interface Told { readonly group: GroupId }"
+  - "interface Told { readonly group: string }"
+invalid:
+  - "interface Told { readonly group: number }"
+  - "function told(member: number) {}"
+---
+id: ids.named-late
+valid:
+  - 'import { read } from "../wire/read";'
+invalid:
+  - 'import { named } from "../wire/read";'
+  - 'import { named as made, read } from "../wire/read";'

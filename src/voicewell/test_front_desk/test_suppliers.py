@@ -7,6 +7,7 @@ from base64 import urlsafe_b64encode
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import replace
 from datetime import datetime, timedelta
+from decimal import Decimal
 from pathlib import Path
 from typing import TypedDict
 from urllib.parse import parse_qsl
@@ -24,6 +25,7 @@ from voicewell.front_desk.faked import ADDRESS, Line
 from voicewell.front_desk.main import STRIPE_PATH, assembled, real_outside
 from voicewell.front_desk.sessions import OnItsWay, Ready, StartFailed
 from voicewell.front_desk.website import asks
+from voicewell.gpus.runpod import RunPodFailed
 from voicewell.shared.clock.adapter import SystemClock
 from voicewell.shared.desk_link import (
     HAIKU,
@@ -392,6 +394,17 @@ async def test_only_runpods_words_that_none_is_free_move_a_start_on_to_the_next_
     assert isinstance(await host.follows(FIRST), StartFailed)
     assert [rental["gpu"]["id"] for rental in suppliers.rentals] == tried
     assert [gpu["id"] for gpu in suppliers.gpus] == ["other", "cpu"]
+
+
+@on_an_evening
+async def test_a_gpu_whose_disk_runpod_leaves_out_isnt_priced_without_it(v: Voicewell, suppliers: Suppliers) -> None:
+    whole = a_pod(id="pod-1", name="a GPU", status="RUNNING", gpu={"id": "NVIDIA A40"})
+    suppliers.gpus = [whole]
+    (rented,) = await v.outside.runpod.rented()
+    assert rented.dollars_per_hour > Decimal("0.57")
+    suppliers.gpus = [{name: said for name, said in whole.items() if name != "disk"}]
+    with pytest.raises(RunPodFailed):
+        await v.outside.runpod.rented()
 
 
 @pytest.mark.parametrize(

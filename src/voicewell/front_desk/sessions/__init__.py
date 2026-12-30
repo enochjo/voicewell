@@ -12,11 +12,22 @@ from voicewell.front_desk.sessions.kept import FIRST_START_SECONDS, KeptSessions
 from voicewell.front_desk.sessions.life import Leaving, Live, Over, Renting, SettingUp
 from voicewell.front_desk.sessions.working import Alarms, Rentals, StartSettings, Working
 from voicewell.shared.clock import Clock
-from voicewell.shared.desk_link import GuestKey, HostKey, KeptVoice, Orders, SessionNow, VoiceChange, VoiceForgotten
+from voicewell.shared.desk_link import (
+    GuestKey,
+    HostKey,
+    KeptVoice,
+    Orders,
+    SessionKey,
+    SessionNow,
+    SessionSecret,
+    VoiceChange,
+    VoiceForgotten,
+)
 
 __all__ = [
     "FIRST_START_SECONDS",
     "AllRoomsBusy",
+    "Hosting",
     "OnItsWay",
     "Ready",
     "Rentals",
@@ -24,6 +35,7 @@ __all__ = [
     "Sessions",
     "StartFailed",
     "StartSettings",
+    "Visiting",
     "YourSession",
 ]
 
@@ -31,10 +43,19 @@ _FIRST_CAP = 5
 
 
 @dataclass(frozen=True)
-class YourSession:
-    hosting: bool
+class Hosting:
+    host_key: HostKey
     guest_key: GuestKey
     group_name: str
+
+
+@dataclass(frozen=True)
+class Visiting:
+    guest_key: GuestKey
+    group_name: str
+
+
+type YourSession = Hosting | Visiting
 
 
 @dataclass(frozen=True)
@@ -92,15 +113,15 @@ class _CallingIn:
         self._alarms = alarms
         self._groups = groups
 
-    def carrying(self, session_secret: str) -> Session | None:
+    def carrying(self, session_secret: SessionSecret) -> Session | None:
         return self._kept.carrying(session_secret)
 
     def may_have_the_code(self, session: Session) -> bool:
-        stage = self._kept.change(session.number, life.code_fetched).stage
+        stage = self._kept.change(session.number, life.CodeFetched()).stage
         return isinstance(stage, Renting | SettingUp)
 
     def heard_from(self, session: Session, now: SessionNow) -> Orders | None:
-        stage = self._kept.change(session.number, lambda stage, at: life.called_in(stage, at, now)).stage
+        stage = self._kept.change(session.number, life.CalledIn(now)).stage
         self._alarms.ring(session.number)
         return life.orders(stage, now)
 
@@ -143,12 +164,12 @@ class Sessions:
                 return AllRoomsBusy()
             started = self._kept.add(host, group, host_key)
             if why is not None:
-                self._kept.change(started.number, lambda _stage, now: life.never_begun(now, why))
+                self._kept.change(started.number, life.NeverBegun(why))
                 return _yours(started, host_key)
         self._working.begin(started)
         return _yours(started, host_key)
 
-    def progress(self, key: str) -> OnItsWay | Ready | StartFailed | SessionOver:
+    def progress(self, key: SessionKey) -> OnItsWay | Ready | StartFailed | SessionOver:
         session = self._kept.with_key(key)
         if session is None:
             return SessionOver(was_live=False)
@@ -165,7 +186,7 @@ class Sessions:
             case Live():
                 return Ready(yours, self._rentals.address(session))
             case Over(why=str(why)):
-                return StartFailed(why if yours.hosting else life.DID_NOT_START)
+                return StartFailed(why if isinstance(yours, Hosting) else life.DID_NOT_START)
             case Leaving(cost=cost) | Over(cost=cost):
                 return SessionOver(was_live=cost is not None and cost.ready_at is not None)
 
@@ -205,19 +226,20 @@ class Sessions:
 
     @property
     def cap(self) -> int:
-        kept = self._database.read("SELECT cap FROM session_cap")
-        return kept[0]["cap"] if kept else _FIRST_CAP
+        return next(iter(self._database.read("SELECT cap FROM session_cap", int)), _FIRST_CAP)
 
     @cap.setter
     def cap(self, cap: int) -> None:
         with self._database.changing() as tables:
             tables.execute("DELETE FROM session_cap")
-            tables.execute("INSERT INTO session_cap VALUES (?)", (cap,))
+            tables.execute("INSERT INTO session_cap VALUES (?)", cap)
 
     def _end(self, number: SessionNumber) -> None:
-        self._kept.change(number, life.ended_by_hand)
+        self._kept.change(number, life.EndedByHand())
         self._alarms.ring(number)
 
 
-def _yours(session: Session, key: str) -> YourSession:
-    return YourSession(session.host_key == key, session.guest_key, session.group.name)
+def _yours(session: Session, key: SessionKey) -> YourSession:
+    if session.host_key == key:
+        return Hosting(session.host_key, session.guest_key, session.group.name)
+    return Visiting(session.guest_key, session.group.name)

@@ -27,6 +27,8 @@ _PORT = "class Bank(Protocol):\n    def pay(self) -> None: ..."
 _FAKE = "class FakeBank:\n    def pay(self) -> None: ..."
 _USED = "from bank import Bank\nfrom bank.fake import FakeBank"
 _AT_ONE = "from bank.teller import Bank\nfrom bank.fake import FakeBank"
+_A_BANK: Mapping[str, str] = {"src/b.py": _USED, "src/bank/__init__.py": _PORT, "src/bank/fake.py": _FAKE}
+_A_TELLER: Mapping[str, str] = {"src/b.py": _AT_ONE, "src/bank/teller.py": _PORT, "src/bank/fake.py": _FAKE}
 _LONG_LINE = "vite build --config vite.config.ts --logLevel warn --clearScreen"
 
 
@@ -44,6 +46,7 @@ def _placed(files: Mapping[str, str]) -> dict[PurePath, str]:
         ("hidden", {"src/a.py": "WAIT = 1", "src/b.py": "WAIT = 2\nfrom a import WAIT"}),
         ("hidden", {"src/a.py": "ONE, _TWO = 1, 2"}),
         ("hidden", {"src/a.py": "def joined(): ..."}),
+        ("hidden", {"src/a.py": "def joined(): ...", "src/test_a.py": "from a import joined"}),
         ("hidden", {"src/bank/fake.py": "SIGNED = 'yes'"}),
         ("hidden", {"src/a.py": "class Told: ..."}),
         ("hidden", {"src/a.py": "type Told = int | str"}),
@@ -71,8 +74,8 @@ def _placed(files: Mapping[str, str]) -> dict[PurePath, str]:
             },
         ),
         ("languages", {"src/a.py": "_MARKS = '。、'"}),
-        ("fakes", {"src/bank/__init__.py": _PORT, "src/bank/fake.py": _FAKE, "src/test_a.py": f"{_USED}\n{_FAKE}"}),
-        ("fakes", {"src/bank/teller.py": _PORT, "src/bank/fake.py": _FAKE, "src/test_a.py": f"{_AT_ONE}\n{_FAKE}"}),
+        ("fakes", {**_A_BANK, "src/test_a.py": f"{_USED}\n{_FAKE}"}),
+        ("fakes", {**_A_TELLER, "src/test_a.py": f"{_AT_ONE}\n{_FAKE}"}),
     ],
 )
 def test_a_python_rule_refuses_its_breach(rule: str, files: Mapping[str, str]) -> None:
@@ -91,6 +94,7 @@ def test_a_name_in_what_a_script_says_or_in_another_modules_import_is_no_use_of_
     [
         ({"src/a.py": "WAIT = 1", "src/b.py": "from a import WAIT"}, {}),
         ({"src/x/a.py": "WAIT = 1", "src/b.py": "from x import a\n_b = a.WAIT"}, {}),
+        ({"src/x/command.py": "def ran(): ...", "src/test_a.py": "from x.command import ran"}, {}),
         ({"src/x/__init__.py": "WAIT = 1", "src/b.py": "import x\n_b = x.WAIT"}, {}),
         ({"src/a.py": "WAIT = 1"}, {"scripts/run.sh": "python -c 'from a import WAIT'"}),
         ({"src/x/a.py": "WAIT = 1"}, {"scripts/run.sh": "python -c 'import x.a as a; print(a.WAIT)'"}),
@@ -118,7 +122,7 @@ def test_a_name_in_what_a_script_says_or_in_another_modules_import_is_no_use_of_
         ({"src/a.py": "def _f(*, one: bool): ..."}, {}),
         ({"src/a.py": "_HostKey = NewType('HostKey', str)\ndef _f(host_key: _HostKey, key: str): ..."}, {}),
         ({"src/a.py": "_MARK = '。'"}, {}),
-        ({"src/bank/__init__.py": _PORT, "src/bank/fake.py": _FAKE, "src/test_a.py": f"{_USED}\nclass Told: ..."}, {}),
+        ({**_A_BANK, "src/test_a.py": f"{_USED}\nclass Told: ..."}, {}),
     ],
 )
 def test_a_python_rule_lets_the_nearest_right_code_be(files: Mapping[str, str], others: Mapping[str, str]) -> None:

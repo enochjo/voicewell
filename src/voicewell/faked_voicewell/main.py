@@ -11,10 +11,14 @@ _CONVERSATION = (
 )
 
 
+class _Port(argparse.Namespace):
+    port: int
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(prog="scripts/run-faked", description="Voicewell, all outside it faked.")
     parser.add_argument("--port", type=int, default=8080, help="the port to serve it at, 0 for any that is free")
-    words = parser.parse_args()
+    words = parser.parse_args(namespace=_Port())
     try:
         asyncio.run(_serve(words.port))
     except KeyboardInterrupt:

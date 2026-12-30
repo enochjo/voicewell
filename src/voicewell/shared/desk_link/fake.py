@@ -15,6 +15,7 @@ from voicewell.shared.desk_link import (
     Orders,
     SessionNow,
     SessionOrder,
+    SessionSecret,
     VoiceChange,
     VoiceForgotten,
     VoiceId,
@@ -23,7 +24,7 @@ from voicewell.shared.desk_link import (
 from voicewell.shared.desk_link.adapter import FrontDeskOverTheWeb
 
 _ANY_ORDER = SessionOrder(
-    "", "https://front-desk.played", HostKey(""), GuestKey(""), datetime.max.replace(tzinfo=UTC), ""
+    SessionSecret(""), "https://front-desk.played", HostKey(""), GuestKey(""), datetime.max.replace(tzinfo=UTC), ""
 )
 
 
@@ -54,7 +55,7 @@ class FakeFrontDesk(httpx2.AsyncBaseTransport):
             raise httpx2.ReadError("the answer was lost")
         return answer
 
-    def carrying(self, session_secret: str) -> str:
+    def carrying(self, session_secret: SessionSecret) -> SessionSecret:
         return session_secret
 
     def may_have_the_code(self, _session: str) -> bool:

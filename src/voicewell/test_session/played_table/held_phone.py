@@ -12,6 +12,8 @@ from starlette.types import ASGIApp
 from voicewell.played_phone import Phone, Screen, arrives
 from voicewell.session.messages import FromPhone, LanguageChosen, ToPhone
 from voicewell.shared.clock.fake import SteppedClock
+from voicewell.shared.desk_link import SessionKey
+from voicewell.shared.languages import LanguageCode
 from voicewell.test_session.played_table.connection import Connection
 
 _RATE = 48_000
@@ -36,7 +38,7 @@ class HeldPhone:
     def screen(self) -> Screen:
         return self._let_in.result().screen
 
-    async def arrive(self, *, key: str, language: str) -> None:
+    async def arrive(self, *, key: SessionKey, language: LanguageCode) -> None:
         self._here = self._start(self._stay(key=key, language=language))
         await self._clock.run_on(0)
 
@@ -44,7 +46,7 @@ class HeldPhone:
         await self._let_in.result().says(message)
         await self._clock.run_on(0)
 
-    async def choose(self, language: str) -> None:
+    async def choose(self, language: LanguageCode) -> None:
         await self.say(LanguageChosen(language))
 
     async def tap(self, hears: Mic) -> None:
@@ -73,7 +75,7 @@ class HeldPhone:
             connection.signal.set()
         await self._clock.run_on(0)
 
-    async def _stay(self, *, key: str, language: str) -> None:
+    async def _stay(self, *, key: SessionKey, language: LanguageCode) -> None:
         async with arrives(self._connect, key=key, language=language) as phone:
             self._let_in.set_result(phone)
             while True:

@@ -1,28 +1,33 @@
 // Generated from voicewell.session.messages by `scripts/check write`.
 // Not edited by hand: scripts/check fails when this differs from what that generates.
 
-import { oneOf, type Records } from "./read";
+import { type SessionKey } from "./keys";
+import { type Named, oneOf, type Records } from "./read";
 
 export type FromPhone = Arrived | FromPhoneLetIn;
 
 export interface Arrived {
   readonly kind: "arrived";
-  readonly key: string;
+  readonly key: SessionKey;
 }
 
 export type FromPhoneLetIn = LanguageChosen | NameVoice | EndSession;
 
 export interface LanguageChosen {
   readonly kind: "language_chosen";
-  readonly language: string;
+  readonly language: LanguageCode;
 }
+
+export type LanguageCode = "eng_Latn" | "spa_Latn" | "por_Latn" | "ita_Latn" | "fra_Latn" | "ind_Latn" | "deu_Latn" | "arb_Arab" | "zho_Hans" | "kor_Hang" | "jpn_Jpan" | "hin_Deva" | "ben_Beng" | "swh_Latn" | "yor_Latn" | "khm_Khmr";
 
 export interface NameVoice {
   readonly kind: "name_voice";
-  readonly bubble: number;
+  readonly bubble: TurnId;
   readonly name: string;
   readonly remember: boolean;
 }
+
+export type TurnId = Named<number, "TurnId">;
 
 export interface EndSession {
   readonly kind: "end_session";
@@ -30,21 +35,23 @@ export interface EndSession {
 
 export interface TappedToRecord {
   readonly kind: "tapped_to_record";
-  readonly audio_key: string;
+  readonly audio_key: AudioKey;
   readonly rate: number;
   readonly at: number;
 }
+
+export type AudioKey = Named<string, "AudioKey">;
 
 export type ToPhone = LetIn | Bubble | BubbleGone | SaidBy | VoiceNamed | CaughtUp | PeopleHere | LanguagesChanged | VoicesNotRead | HostsCredits | SessionEnded;
 
 export interface LetIn {
   readonly kind: "let_in";
-  readonly audio_key: string;
+  readonly audio_key: AudioKey;
 }
 
 export interface Bubble {
   readonly kind: "bubble";
-  readonly id: number;
+  readonly id: TurnId;
   readonly caption: string;
   readonly heard: string | null;
   readonly progress: Progress;
@@ -54,18 +61,20 @@ export type Progress = "on_its_way" | "written" | "not_captioned";
 
 export interface BubbleGone {
   readonly kind: "bubble_gone";
-  readonly id: number;
+  readonly id: TurnId;
 }
 
 export interface SaidBy {
   readonly kind: "said_by";
-  readonly voice: number | null;
-  readonly bubbles: readonly number[];
+  readonly voice: VoiceNumber | null;
+  readonly bubbles: readonly TurnId[];
 }
+
+export type VoiceNumber = Named<number, "VoiceNumber">;
 
 export interface VoiceNamed {
   readonly kind: "voice_named";
-  readonly voice: number;
+  readonly voice: VoiceNumber;
   readonly name: string;
 }
 
@@ -81,7 +90,7 @@ export interface PeopleHere {
 export interface LanguagesChanged {
   readonly kind: "languages_changed";
   readonly change: LanguageChange;
-  readonly language: string;
+  readonly language: LanguageCode;
   readonly yours: boolean;
 }
 
@@ -108,7 +117,7 @@ const records: Records = {
   voice_named: {"voice": "whole number", "name": "text"},
   caught_up: {},
   people_here: {"count": "whole number"},
-  languages_changed: {"change": {"words": ["joined", "left", "changed"]}, "language": "text", "yours": "yes or no"},
+  languages_changed: {"change": {"words": ["joined", "left", "changed"]}, "language": {"words": ["eng_Latn", "spa_Latn", "por_Latn", "ita_Latn", "fra_Latn", "ind_Latn", "deu_Latn", "arb_Arab", "zho_Hans", "kor_Hang", "jpn_Jpan", "hin_Deva", "ben_Beng", "swh_Latn", "yor_Latn", "khm_Khmr"]}, "yours": "yes or no"},
   voices_not_read: {},
   hosts_credits: {"low": "yes or no"},
   session_ended: {},

@@ -1,6 +1,8 @@
+import type { GuestKey } from "../wire/keys";
+import { named } from "../wire/read";
 import type { InvitationHappening } from "./happening";
 import { type PageHeld, pageIn } from "./held";
-import type { Copying, Place } from "./place";
+import { type Copying, isHeardOf, type Place } from "./place";
 import { startWaitedOn } from "./start_up";
 import { type Handlers, type Step, unchanged } from "./step";
 
@@ -31,8 +33,9 @@ function toldOfCopying(place: Place, copying: Copying): Step {
 
 const GUEST_KEY = "key";
 
-export function invitedBy(pageAddress: string): string | null {
-  return new URLSearchParams(new URL(pageAddress).hash.slice(1)).get(GUEST_KEY);
+export function invitedBy(pageAddress: string): GuestKey | null {
+  const key = new URLSearchParams(new URL(pageAddress).hash.slice(1)).get(GUEST_KEY);
+  return key === null ? null : named<GuestKey>(key);
 }
 
 interface InviteShown {
@@ -57,17 +60,17 @@ export function inviteShown(page: PageHeld, pageAddress: string): InviteShown {
   };
 }
 
-function guestKeyKnown(place: Place): string | null {
+function guestKeyKnown(place: Place): GuestKey | null {
   if (place.kind === "start") {
     return null;
   }
   if (place.kind === "session_ended") {
     return place.was.kind === "unseen" ? null : place.was.guestKey;
   }
-  return typeof place.session === "object" ? place.session.guest_key : null;
+  return isHeardOf(place.session) ? place.session.guest_key : null;
 }
 
-function linkWith({ guestKey, pageAddress }: { readonly guestKey: string; readonly pageAddress: string }): string {
+function linkWith({ guestKey, pageAddress }: { readonly guestKey: GuestKey; readonly pageAddress: string }): string {
   const link = new URL(pageAddress);
   link.search = "";
   link.hash = new URLSearchParams({ [GUEST_KEY]: guestKey }).toString();

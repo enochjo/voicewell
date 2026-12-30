@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from voicewell.front_desk.sessions import AllRoomsBusy, Ready, SessionOver, StartFailed
+from voicewell.front_desk.sessions import AllRoomsBusy, Hosting, Ready, SessionOver, StartFailed
 from voicewell.front_desk.website import asks
 from voicewell.gpus import SESSIONS
 from voicewell.shared.home_shelf import HomeShelfFailed
@@ -30,7 +30,7 @@ async def test_the_owner_sees_and_ends_sessions_and_sets_how_many_there_may_be(v
     start = asks.StartSession(sam.sign_in, sam.group.id, SECOND)
     assert await sam.ask(asks.START_SESSION, start) == AllRoomsBusy()
     v.owner_runs("cap", "2")
-    assert (await sam.starts(SECOND)).hosting
+    assert isinstance(await sam.starts(SECOND), Hosting)
     await v.until(3)
 
     cap, first, second = v.owner_runs("sessions").splitlines()

@@ -1,5 +1,4 @@
 import asyncio
-import json
 import logging
 from datetime import timedelta
 from decimal import Decimal
@@ -19,6 +18,7 @@ from voicewell.front_desk.trials.story import Story
 from voicewell.front_desk.website import asks
 from voicewell.gpus import Card
 from voicewell.shared.clock.fake import SteppedClock
+from voicewell.shared.wire import read_others
 
 log = logging.getLogger(__name__)
 
@@ -116,7 +116,7 @@ class Evening(FakedVoicewell):
             self.story.fault(f"the Front desk failed {request.url.path}: {answer!r}")
             return httpx2.Response(500)
         if request.url.path == asks.START_SESSION.path:
-            self._sessions.by_key[json.loads(request.content)["host_key"]].starts(asked_at)
+            self._sessions.by_key[read_others(request.content, asks.StartSession).host_key].starts(asked_at)
         if self._clock.now() != asked_at:
             self.story.fault(f"{request.url.path} kept its asker waiting on the network")
         if answer_lost:

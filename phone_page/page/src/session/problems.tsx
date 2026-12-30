@@ -1,27 +1,20 @@
-import { useRef, useState } from "react";
+import { useRef } from "react";
 import type { ProblemShown } from "../core/problems";
 import { useChanged } from "../look/hooks/changed";
 import { timed } from "../look/motion";
 import { QuietButton } from "../parts/parts";
 import { usePage } from "../world/page_given";
+import { useUntilLetGo } from "./hooks/until_let_go";
 import { VoicewellsBubble } from "./message";
 import { markedAs } from "./session_parts";
 
 const GOES = timed("--motion-go", "--ease-gently");
 
 export function Problems({ problems, held }: { readonly problems: readonly ProblemShown[]; readonly held: boolean }) {
-  const [said, setSaid] = useState<ReadonlyMap<ProblemShown["kind"], ProblemShown>>(new Map());
   const wrong = new Map(problems.map((problem) => [problem.kind, problem]));
-  if ([...wrong.keys()].some((kind) => !said.has(kind))) {
-    setSaid(new Map([...said, ...wrong]));
-  }
+  const { held: said, letGo } = useUntilLetGo(wrong);
   const drawn = [...said].map(([kind, last]) => (
-    <Problem
-      key={kind}
-      problem={wrong.get(kind) ?? last}
-      going={!(held || wrong.has(kind))}
-      gone={() => setSaid((now) => new Map([...now].filter(([each]) => each !== kind)))}
-    />
+    <Problem key={kind} problem={wrong.get(kind) ?? last} going={!(held || wrong.has(kind))} gone={() => letGo(kind)} />
   ));
   return drawn.length === 0 ? null : <div className="problems">{drawn}</div>;
 }

@@ -1,7 +1,8 @@
-import { targetLanguageDeviceTags, targetLanguages } from "../wire/session_messages";
+import { type LanguageCode, targetLanguageDeviceTags, targetLanguages } from "../wire/session_messages";
 import type { LanguageHappening } from "./happening";
 import { type PageHeld, pageIn } from "./held";
 import { hasJoined, type Invited } from "./place";
+import { READABLE } from "./readable";
 import type { Effect, Handlers } from "./step";
 
 export const languageHandlers: Handlers<LanguageHappening> = {
@@ -25,50 +26,49 @@ export const languageHandlers: Handlers<LanguageHappening> = {
 
 const chosenOn = ({ invited }: { readonly invited: Invited | null }) => (invited === null ? null : { choosing: false });
 
-export function speaking(language: string): Effect {
+export function speaking(language: LanguageCode): Effect {
   return { kind: "tell_session", connection: "text", message: { kind: "language_chosen", language } };
 }
 
-export function readableOf(deviceLanguages: readonly string[]): string | null {
+export function readableOf(deviceLanguages: readonly string[]): LanguageCode | null {
   for (const tag of deviceLanguages) {
     const language = tag.split("-")[0]?.toLowerCase();
-    const found = Object.entries(targetLanguageDeviceTags).find(([, deviceTag]) => deviceTag === language);
+    const found = READABLE.find((code) => targetLanguageDeviceTags[code] === language);
     if (found !== undefined) {
-      return found[0];
+      return found;
     }
   }
   return null;
 }
 
-export function chosen(speaks: string | null): string {
+export function chosen(speaks: LanguageCode | null): LanguageCode {
   if (speaks === null) {
     throw new Error("The person went on with no language chosen");
   }
   return speaks;
 }
 
-export function spokenOn(speaks: string | null): string {
+export function spokenOn(speaks: LanguageCode | null): string {
   return speaks === null ? "a language you choose" : nameOf(speaks);
 }
 
 export const CHOOSE_FIRST = "Choose a language first.";
 
-export function languageShown(page: PageHeld): string | null {
+export function languageShown(page: PageHeld): LanguageCode | null {
   return pageIn(page).place.speaks;
 }
 
 interface LanguageShown {
-  readonly code: string;
+  readonly code: LanguageCode;
   readonly name: string;
   readonly chosen: boolean;
 }
 
 export function languagesShown(page: PageHeld): readonly LanguageShown[] {
   const speaks = languageShown(page);
-  return Object.entries(targetLanguages).map(([code, name]) => ({ code, name, chosen: code === speaks }));
+  return READABLE.map((code) => ({ code, name: nameOf(code), chosen: code === speaks }));
 }
 
-export function nameOf(code: string): string {
-  const names: Readonly<Record<string, string>> = targetLanguages;
-  return names[code] ?? "another language";
+export function nameOf(code: LanguageCode): string {
+  return targetLanguages[code];
 }

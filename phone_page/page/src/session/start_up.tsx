@@ -1,15 +1,17 @@
-import { type ReactNode, useRef, useState } from "react";
+import { type ReactNode, useRef } from "react";
 import { type FillingShown, isShownFilling, startUpShown } from "../core/start_up";
 import { type Arrival, useCameIn } from "../look/hooks/came_in";
 import { useChanged } from "../look/hooks/changed";
+import { useKeptUntilGone } from "../look/hooks/kept_until_gone";
 import { useSent } from "../look/hooks/sent";
-import { GIVES_WAY, timed, timedAfter, useKeptUntilGone } from "../look/motion";
+import { GIVES_WAY, timed, timedAfter } from "../look/motion";
 import { tokenNumber } from "../look/token_values";
 import { QuietButton } from "../parts/parts";
 import { clock } from "../world/clock";
 import { usePage } from "../world/page_given";
 import { GLIDES } from "./gliding";
 import { useFillSteps } from "./hooks/fill_steps";
+import { useGrown } from "./hooks/grown";
 import "./start_up.css";
 
 const FILLS = timed("--motion-fill", "--ease-steady");
@@ -36,8 +38,7 @@ function Foot({ foldedAway }: { readonly foldedAway: () => void }) {
   const [shown] = useKeptUntilGone(now);
   const [filling] = useKeptUntilGone(now?.kind === "filling" ? now : null);
   const ready = shown?.kind === "ready";
-  const [grown, setGrown] = useState(ready);
-  useChanged(label, { look: "opacity", ...SAYS_ITS_OWN, there: () => setGrown(ready) }, ready);
+  const grown = useGrown(label, ready, SAYS_ITS_OWN);
   useSent(() => [{ part: surface.current, line: "top", cuts: held.current }], waits ? null : GLIDES, foldedAway);
   if (shown === null) {
     return null;
@@ -53,7 +54,7 @@ function Foot({ foldedAway }: { readonly foldedAway: () => void }) {
             <button
               type="button"
               className={ready ? "join-button ready" : "join-button"}
-              inert={!(ready && grown)}
+              inert={!grown}
               onClick={() => happened({ kind: "join_tapped", mic: true })}
             >
               <LoadingBar ready={ready} filled={filled} />

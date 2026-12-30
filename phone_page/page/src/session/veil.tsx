@@ -14,7 +14,7 @@ export interface Dimming {
 }
 
 export function useDimming(shows: boolean): Dimming {
-  const page = useRef(document.documentElement);
+  const page = useRef<HTMLElement>(document.documentElement);
   const veil = useRef<HTMLButtonElement>(null);
   const lies = useChanged(veil, { look: "opacity", ...DIMS, there: null }, shows);
   const pagesOwn = useChanged(page, { look: "backgroundColor", ...DIMS, there: null }, shows);

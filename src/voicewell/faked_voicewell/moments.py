@@ -10,11 +10,13 @@ from voicewell.faked_voicewell.held_phone import PICTURES, FromTheTab, HeldPhone
 from voicewell.faked_voicewell.served import GIFT, ServedVoicewell, Shown, email_of, served
 from voicewell.front_desk.groups import Group
 from voicewell.gpus import Card
+from voicewell.shared.desk_link import GuestKey
+from voicewell.shared.languages import LanguageCode
 
 ANN = "ann"
 GROUP = "Book club"
-KOREAN = "kor_Hang"
-_ENGLISH = "eng_Latn"
+KOREAN: LanguageCode = "kor_Hang"
+_ENGLISH: LanguageCode = "eng_Latn"
 _SAID = (
     ("Ann", "Good morning everyone, shall we start?"),
     ("Bob", "Yes, I think we are all here."),
@@ -133,10 +135,10 @@ async def signs_in(voicewell: ServedVoicewell, phone: HeldPhone) -> None:
     await phone.sees("Start a session with")
 
 
-async def copies_key(voicewell: ServedVoicewell, phone: HeldPhone) -> str:
+async def copies_key(voicewell: ServedVoicewell, phone: HeldPhone) -> GuestKey:
     await phone.taps("Copy link")
     await phone.sees("Copied")
-    return voicewell.copied_on(ANN).partition("#key=")[2]
+    return GuestKey(voicewell.copied_on(ANN).partition("#key=")[2])
 
 
 @asynccontextmanager

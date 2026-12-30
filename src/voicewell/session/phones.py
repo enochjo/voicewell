@@ -4,7 +4,7 @@ from typing import Protocol
 
 from voicewell.session.asks import Asks, ItsSession
 from voicewell.session.captions import Captions
-from voicewell.session.ids import TurnId, VoiceNumber
+from voicewell.session.ids import AudioKey, TurnId, VoiceNumber
 from voicewell.session.messages import (
     CaughtUp,
     EndSession,
@@ -23,7 +23,8 @@ from voicewell.session.messages import (
     VoicesNotRead,
 )
 from voicewell.session.voices import Voices, WhoIsWho
-from voicewell.shared.desk_link import SessionOrder
+from voicewell.shared.desk_link import SessionKey, SessionOrder
+from voicewell.shared.languages import LanguageCode
 
 __all__ = ["Phones"]
 
@@ -35,7 +36,7 @@ type _Fact = LetIn | HostsCredits | VoicesNotRead | VoiceNamed | SaidBy | People
 
 class Phone(Protocol):
     @property
-    def audio_key(self) -> str: ...
+    def audio_key(self) -> AudioKey: ...
 
     def tell(self, message: ToPhone) -> None: ...
 
@@ -92,7 +93,7 @@ class Phones:
     def here(self) -> Sequence[Phone]:
         return tuple(self._here)
 
-    def let_in(self, key: str, phone: Phone) -> bool:
+    def let_in(self, key: SessionKey, phone: Phone) -> bool:
         if key not in (self._order.host_key, self._order.guest_key):
             return False
         self._stop_waiting_for_someone()
@@ -151,17 +152,17 @@ class Phones:
     def _ends_left_empty(self) -> Callable[[], object]:
         return self._asks.after(_ENDS_LEFT_EMPTY_SECONDS, self._session.end)
 
-    def _chose(self, phone: Phone, language: str) -> None:
+    def _chose(self, phone: Phone, language: LanguageCode) -> None:
         before, had_chosen = self._read_here(), self._captions.language_of(phone) is not None
         self._captions.read_by(phone, language)
         self.bring_up_to_date()
         self._tell_if_languages_changed(phone, "changed" if had_chosen else "joined", language, before=before)
 
-    def _read_here(self) -> AbstractSet[str]:
+    def _read_here(self) -> AbstractSet[LanguageCode]:
         return {language for phone in self._here if (language := self._captions.language_of(phone)) is not None}
 
     def _tell_if_languages_changed(
-        self, whose: Phone, change: LanguageChange, language: str, *, before: AbstractSet[str]
+        self, whose: Phone, change: LanguageChange, language: LanguageCode, *, before: AbstractSet[LanguageCode]
     ) -> None:
         if before and before != self._read_here():
             for phone in self._here:

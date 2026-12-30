@@ -1,4 +1,6 @@
-import type { Group, Member, VoiceInGroup } from "../wire/front_desk_asks";
+import type { AccountId, Group, Member, VoiceInGroup } from "../wire/front_desk_asks";
+import type { HostKey } from "../wire/keys";
+import type { LanguageCode, TurnId } from "../wire/session_messages";
 import type { Answered } from "./front_desk";
 import type { AccountRow, MenuRow, StartOpen } from "./place";
 
@@ -29,7 +31,7 @@ interface ToldHappening {
 
 export interface LanguageHappening {
   readonly kind: "speaks_chosen";
-  readonly language: string;
+  readonly language: LanguageCode;
 }
 
 export type StartHappening =
@@ -38,11 +40,11 @@ export type StartHappening =
   | GroupChosen;
 
 export type MembersHappening =
-  | { readonly kind: "member_tapped"; readonly account: number }
+  | { readonly kind: "member_tapped"; readonly account: AccountId }
   | { readonly kind: "remove_member_tapped"; readonly member: Member };
 
 export type JoiningHappening =
-  | { readonly kind: "start_tapped"; readonly key: string; readonly at: number }
+  | { readonly kind: "start_tapped"; readonly key: HostKey; readonly at: number }
   | { readonly kind: "cancel_tapped" }
   | { readonly kind: "still_unanswered" }
   | { readonly kind: "join_tapped"; readonly mic: boolean }
@@ -59,8 +61,8 @@ export type MicHappening =
 
 export type ConversationHappening =
   | { readonly kind: "just_corrected_over"; readonly correction: number }
-  | { readonly kind: "circle_tapped"; readonly bubble: number }
-  | { readonly kind: "bubble_tapped"; readonly bubble: number }
+  | { readonly kind: "circle_tapped"; readonly bubble: TurnId }
+  | { readonly kind: "bubble_tapped"; readonly bubble: TurnId }
   | { readonly kind: "remember_tapped" }
   | { readonly kind: "name_saved"; readonly name: string };
 
