@@ -65,7 +65,8 @@ export function followingOf(session: HTMLElement, { held, paused }: Follower): F
     settle();
   };
   const sizes = sizesWatched(sizesChanged);
-  const watch = (rows: Rows) => sizes.watch([session, ...[...rows.keys()].map((row) => partIn(row, "bubble") ?? row)]);
+  const watch = (rows: Rows) =>
+    sizes.watch([session, ...session.children, ...[...rows.keys()].map((row) => partIn(row, "bubble") ?? row)]);
   watch(laid.rows);
   const stopHearingHeight = whenVisibleHeightMoves(sizesChanged);
   const unheard = new AbortController();

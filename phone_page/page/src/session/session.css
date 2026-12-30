@@ -7,7 +7,6 @@
   gap: var(--message-gap);
 }
 .below-invitation {
-  flex: 1;
   padding-bottom: var(--page-bottom);
 }
 .below-invitation.waits:empty {
