@@ -2,7 +2,7 @@ from collections.abc import Callable, Iterable, Sequence
 from collections.abc import Set as AbstractSet
 from dataclasses import dataclass, replace
 from functools import partial
-from typing import Protocol
+from typing import Literal, Protocol
 
 from voicewell.session.asks import Asks, ItsSession
 from voicewell.session.ids import TurnId
@@ -36,11 +36,10 @@ class _Question:
 @dataclass(frozen=True)
 class _Asking:
     question: _Question
-    came_to_nothing: bool
-    is_wanted_anew: bool
+    stands: Literal["asked", "came_to_nothing", "wanted_anew"]
 
     def is_given_up_on(self, now: Settled) -> bool:
-        return self.came_to_nothing and not self.is_wanted_anew and self.question.about.end == now.end
+        return self.stands == "came_to_nothing" and self.question.about.end == now.end
 
 
 @dataclass(frozen=True)
@@ -62,11 +61,11 @@ class _Caption:
 
     def is_to_be_asked(self, now: Settled) -> bool:
         asked = self._asked_of(now)
-        return asked is None or (asked.came_to_nothing and not asked.is_given_up_on(now))
+        return asked is None or (asked.stands != "asked" and not asked.is_given_up_on(now))
 
     def is_coming(self, now: Settled) -> bool:
         asked = self._asked_of(now)
-        return asked is not None and not asked.came_to_nothing
+        return asked is not None and asked.stands == "asked"
 
     def came(self, about: Settled, words: str) -> "_Caption":
         return self if self._asked_of(about) is None else _Caption(_Written(about, words), None)
@@ -74,13 +73,13 @@ class _Caption:
     def came_to_nothing(self, question: _Question, now: Settled | StillSaid | None) -> "_Caption":
         if self.asked is None or self.asked.question is not question:
             return self
-        asked = _Asking(question, came_to_nothing=True, is_wanted_anew=False)
+        asked = _Asking(question, "came_to_nothing")
         return _Caption(None if isinstance(now, Settled) and asked.is_given_up_on(now) else self.last, asked)
 
     def for_new_readers(self) -> "_Caption":
-        if self.asked is None or not self.asked.came_to_nothing:
+        if self.asked is None or self.asked.stands == "asked":
             return self
-        return replace(self, asked=replace(self.asked, is_wanted_anew=True))
+        return replace(self, asked=replace(self.asked, stands="wanted_anew"))
 
 
 _NOTHING_YET = _Caption(None, None)
@@ -222,7 +221,7 @@ class Captions:
             captions[turn] = replace(caption, asked=None)
         elif caption.is_to_be_asked(now) and self._is_waited_for(turn, language) and not self._session.is_over:
             question = _Question(now)
-            captions[turn] = replace(caption, asked=_Asking(question, came_to_nothing=False, is_wanted_anew=False))
+            captions[turn] = replace(caption, asked=_Asking(question, "asked"))
             self._ask(language, turn, question)
 
     def _ask(self, language: LanguageCode, turn: TurnId, question: _Question) -> None:
