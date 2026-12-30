@@ -1,19 +1,32 @@
 import sys
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, fields
 from pathlib import Path
 from typing import Literal
-from urllib.parse import urlsplit
+from urllib.parse import SplitResult, urlsplit
 
 from voicewell.own_machine.private_files import write_privately
-from voicewell.shared.settings import as_environment, read_settings
+from voicewell.shared.settings import as_environment, mistakes_in, read_settings
 from voicewell.shared.speech_models import Precision, SpeechModels
 from voicewell.shared.translator import Haiku, NoTranslator, OpenAiCompatible, TranslatorChoice
 
-__all__ = ["EXAMPLE_ADDRESS", "FILE_NAME", "OWN_FOLDER", "PORT", "Settings", "is_an_https_address", "read", "write"]
+__all__ = [
+    "EXAMPLE_ADDRESS",
+    "FILE_NAME",
+    "OWN_FOLDER",
+    "PORT",
+    "USUAL_SERVER",
+    "Settings",
+    "as_far_as_it_reads",
+    "own_address",
+    "read",
+    "server_address",
+    "write",
+]
 
 PORT = 8443
 EXAMPLE_ADDRESS = "https://voicewell.example.com"
+USUAL_SERVER = "http://localhost:11434/v1"
 OWN_FOLDER = Path(__file__).resolve().parents[3] / "own-machine"
 FILE_NAME = "settings.txt"
 
@@ -41,7 +54,7 @@ SERVER_KEY={SERVER_KEY}
 # How phones connect: wifi, or this machine's own HTTPS address, such as Tailscale's.
 OWN_ADDRESS={OWN_ADDRESS}
 
-# The port Voicewell listens on.
+# The port Voicewell listens on, from 1024 to 65535.
 PORT={PORT}
 """
 
@@ -82,47 +95,144 @@ class _HowReached:
     port: int
 
 
+@dataclass(frozen=True)
+class _AsKept:
+    settings: Settings
+    mistakes: Sequence[str]
+
+
+@dataclass(frozen=True)
+class _Said:
+    settings: Mapping[str, str]
+    strays: Sequence[str]
+
+
+@dataclass(frozen=True)
+class _MustWork:
+    reads: Callable[[str], object]
+    told: str
+
+
+def own_address(said: str) -> str | None:
+    address = said.rstrip("/")
+    if address.lower() == _WIFI:
+        return None
+    parts = _web_address(address)
+    if parts.scheme != "https" or any((parts.path, parts.query, parts.fragment)):
+        raise ValueError(address)
+    return address
+
+
+def server_address(said: str) -> str:
+    if _web_address(said).scheme not in {"http", "https"}:
+        raise ValueError(said)
+    return said
+
+
+def _web_address(said: str) -> SplitResult:
+    parts = urlsplit(said)
+    if not parts.hostname or parts.port == 0 or any(map(str.isspace, said)):
+        raise ValueError(said)
+    return parts
+
+
+def _port(said: str) -> int:
+    port = int(said)
+    if not _LOWEST_PORT <= port <= _HIGHEST_PORT:
+        raise ValueError(said)
+    return port
+
+
+_LOWEST_PORT, _HIGHEST_PORT = 1024, 65535
 _NO_KEY, _WIFI = "none", "wifi"
 _LEFT_OUT: Mapping[str, str] = {
     **as_environment(_LoadedAt("half")),
     **as_environment(_ServersKey(_NO_KEY)),
     **as_environment(_HowReached(_WIFI, PORT)),
 }
-_IN_THE_FILE = (SpeechModels, _LoadedAt, _WhoTranslates, Haiku, _Server, _ServersKey, _HowReached)
-_NAMES = frozenset(field.name.upper() for record in _IN_THE_FILE for field in fields(record))
-
-
-def is_an_https_address(address: str) -> bool:
-    parts = urlsplit(address)
-    return parts.scheme == "https" and bool(parts.hostname) and not (parts.path or parts.query or parts.fragment)
+_NO_TRANSLATOR: Mapping[str, str] = as_environment(_WhoTranslates("none"))
+_USUAL: Mapping[str, str] = {
+    **_LEFT_OUT,
+    **as_environment(SpeechModels()),
+    **_NO_TRANSLATOR,
+    **as_environment(_Server(USUAL_SERVER, server_model="")),
+}
+_MUST_WORK: Mapping[str, _MustWork] = {
+    "server_address": _MustWork(server_address, f"isn't an address such as {USUAL_SERVER}"),
+    "own_address": _MustWork(own_address, f"is neither {_WIFI} nor an address such as {EXAMPLE_ADDRESS}"),
+    "port": _MustWork(_port, f"isn't a whole number from {_LOWEST_PORT} to {_HIGHEST_PORT}"),
+}
+_ALWAYS = (SpeechModels, _LoadedAt, _WhoTranslates, _HowReached)
+_FOR_TRANSLATOR: Mapping[str, Sequence[type[Haiku | _Server | _ServersKey]]] = {
+    "haiku": (Haiku,),
+    "server": (_Server, _ServersKey),
+}
+_NAMES = frozenset(
+    field.name.upper()
+    for record in (*_ALWAYS, *(record for records in _FOR_TRANSLATOR.values() for record in records))
+    for field in fields(record)
+)
 
 
 def read(file: Path) -> Settings:
-    said = _said_in(file)
+    kept = as_far_as_it_reads(file)
+    if kept.mistakes:
+        sys.exit(
+            f"{file} can't be used: {'; '.join(kept.mistakes)}. Correct it there, or be asked again with "
+            "scripts/run-at-home --ask."
+        )
+    return kept.settings
+
+
+def as_far_as_it_reads(file: Path) -> _AsKept:
+    found = _said_in(file)
+    said, mistakes = found.settings, _mistakes(found.settings)
+    for name in mistakes:
+        said = {**said, **({name: _USUAL[name]} if _USUAL.get(name) else _NO_TRANSLATOR)}
     reached = read_settings(said, _HowReached)
-    own_address = reached.own_address.rstrip("/")
-    if own_address != _WIFI and not is_an_https_address(own_address):
-        sys.exit(f"OWN_ADDRESS in {file} is neither {_WIFI} nor an address such as {EXAMPLE_ADDRESS}.")
-    return Settings(
+    settings = Settings(
         read_settings(said, SpeechModels),
         read_settings(said, _LoadedAt).precision,
         _translator(said),
-        own_address=None if own_address == _WIFI else own_address,
+        own_address=own_address(reached.own_address),
         port=reached.port,
     )
+    strays = [f"it has a line that is no setting of Voicewell's: {stray}" for stray in found.strays]
+    return _AsKept(settings, [*strays, *mistakes.values()])
 
 
-def _said_in(file: Path) -> Mapping[str, str]:
+def _said_in(file: Path) -> _Said:
     lines = [line.strip() for line in file.read_text(encoding="utf-8").splitlines()]
-    said = {}
+    said, strays = {}, []
     for line in lines:
         if not line or line.startswith("#"):
             continue
         name, equals, value = line.partition("=")
-        if not equals or name.strip() not in _NAMES:
-            sys.exit(f"{file} has a line that is no setting of Voicewell's: {name.strip()}")
-        said[name.strip()] = value.strip().strip("\"'")
-    return {**_LEFT_OUT, **{name: value for name, value in said.items() if value}}
+        if equals and name.strip() in _NAMES:
+            said[name.strip()] = value.strip().strip("\"'")
+        else:
+            strays.append(name.strip())
+    return _Said({**_LEFT_OUT, **{name: value for name, value in said.items() if value}}, strays)
+
+
+def _mistakes(said: Mapping[str, str]) -> Mapping[str, str]:
+    records = (*_ALWAYS, *_FOR_TRANSLATOR.get(said.get("TRANSLATOR", ""), ()))
+    used = [field.name for record in records for field in fields(record)]
+    unread = {name: told for record in records for name, told in mistakes_in(said, record).items()}
+    unworkable = {
+        name.upper(): f"{name.upper()} {must.told}"
+        for name, must in _MUST_WORK.items()
+        if name in used and name.upper() in said and not _works(must, said[name.upper()])
+    }
+    return {**unread, **unworkable}
+
+
+def _works(must: _MustWork, said: str) -> bool:
+    try:
+        must.reads(said)
+    except ValueError:
+        return False
+    return True
 
 
 def _translator(said: Mapping[str, str]) -> TranslatorChoice:
