@@ -27,8 +27,7 @@ export interface Account extends Omit<AccountShown, "kind"> {
   readonly buyNote: string | null;
   readonly refund: RowAsk;
   readonly deletion: RowAsk;
-  readonly makingGroup: boolean;
-  readonly groupNote: string | null;
+  readonly newGroup: Exclude<RowAsk, "hosting">;
 }
 
 export interface ChosenVoice {

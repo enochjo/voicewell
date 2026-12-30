@@ -8,6 +8,7 @@ import {
   asking,
   askingLater,
   STILL_UNREACHED,
+  UNREACHED,
 } from "./front_desk";
 import type { StartHappening } from "./happening";
 import { type PageHeld, pageIn, placeIn } from "./held";
@@ -141,8 +142,8 @@ function inTheWay(place: PlaceOf<"start">, signIn: SignInState): string | null {
     case "signed_out":
       return null;
     case "signed_in":
-      if (signIn.groupNote !== null) {
-        return signIn.groupNote;
+      if (signIn.newGroup === "unreached") {
+        return UNREACHED;
       }
       if (signIn.group === null) {
         return "Create a Group first.";
@@ -163,5 +164,5 @@ export function groupsShown(page: PageHeld): {
   }
   const chosen = signIn.group?.id ?? null;
   const groups = signIn.groups.map((group) => ({ ...group, chosen: group.id === chosen }));
-  return { groups, chosen, making: signIn.makingGroup, membersReady: groups.some((group) => group.chosen) };
+  return { groups, chosen, making: signIn.newGroup === "asking", membersReady: groups.some((group) => group.chosen) };
 }
