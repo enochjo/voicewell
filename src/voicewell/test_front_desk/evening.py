@@ -13,6 +13,7 @@ from typing import Concatenate, Protocol, override
 
 import httpx2
 
+from voicewell.front_desk.accounts import SignInMark
 from voicewell.front_desk.accounts.google import GoogleAccount
 from voicewell.front_desk.credits.stripe.fake import StripesCall
 from voicewell.front_desk.faked import FakedVoicewell, Line
@@ -32,6 +33,7 @@ from voicewell.shared.desk_link import (
     HaikuUse,
     HostKey,
     Orders,
+    SessionKey,
     SessionOrder,
     VoiceId,
     keep_calling_in,
@@ -102,7 +104,7 @@ class Voicewell(FakedVoicewell):
 class Page:
     def __init__(self, voicewell: Voicewell) -> None:
         self._voicewell = voicewell
-        self.sign_in = ""
+        self.sign_in = SignInMark("")
         self.group = Group(GroupId(0), "")
 
     async def ask[Asked: Record, Answer: Record](self, ask: Ask[Asked, Answer], asked: Asked) -> Answer:
@@ -133,7 +135,7 @@ class Page:
         assert isinstance(started, YourSession)
         return started
 
-    async def follows(self, key: str) -> OnItsWay | Ready | StartFailed | SessionOver:
+    async def follows(self, key: SessionKey) -> OnItsWay | Ready | StartFailed | SessionOver:
         return await self.ask(asks.FOLLOW_START, asks.FollowStart(key))
 
     async def ends(self, key: HostKey) -> None:

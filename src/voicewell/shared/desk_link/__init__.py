@@ -27,6 +27,7 @@ __all__ = [
     "KeepVoice",
     "KeptVoice",
     "Orders",
+    "SessionKey",
     "SessionNow",
     "SessionOrder",
     "VoiceChange",
@@ -47,6 +48,7 @@ _TELLS_ITS_END_EVERY_SECONDS = 2
 
 HostKey = NewType("HostKey", str)
 GuestKey = NewType("GuestKey", str)
+type SessionKey = HostKey | GuestKey
 VoiceId = NewType("VoiceId", str)
 
 

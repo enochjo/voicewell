@@ -1,23 +1,26 @@
-import { asks, type Group } from "../wire/front_desk_asks";
-import { fieldsOf, isOne, oneOf } from "../wire/read";
+import { asks, type Group, type SignInMark } from "../wire/front_desk_asks";
+import type { GuestKey, SessionKey } from "../wire/keys";
+import { fieldsOf, isOne, named, oneOf } from "../wire/read";
+import type { LanguageCode } from "../wire/session_messages";
+import { isReadable } from "./readable";
 
 export interface Kept {
-  readonly signIn: string | null;
-  readonly key: string | null;
-  readonly lastStart: { readonly group: Group; readonly speaks: string } | null;
+  readonly signIn: SignInMark | null;
+  readonly key: SessionKey | null;
+  readonly lastStart: { readonly group: Group; readonly speaks: LanguageCode } | null;
 }
 
 const NOTHING_KEPT: Kept = { signIn: null, key: null, lastStart: null };
 
 export type KeepEffect =
   | { readonly kind: "keep"; readonly change: Partial<Kept> }
-  | { readonly kind: "forget_key"; readonly key: string };
+  | { readonly kind: "forget_key"; readonly key: SessionKey };
 
 export function keeping(change: Partial<Kept>): KeepEffect {
   return { kind: "keep", change };
 }
 
-export function forgetting(key: string): KeepEffect {
+export function forgetting(key: SessionKey): KeepEffect {
   return { kind: "forget_key", key };
 }
 
@@ -30,13 +33,11 @@ export function readKept(text: string | null): Kept {
   const { signIn, key, lastStart } = fieldsOf(JSON.parse(text));
   const { group, speaks } = fieldsOf(lastStart);
   return {
-    signIn: textIn(signIn),
-    key: textIn(key),
-    lastStart: isOne(group, aGroup) && typeof speaks === "string" ? { group, speaks } : null,
+    signIn: typeof signIn === "string" ? named<SignInMark>(signIn) : null,
+    key: typeof key === "string" ? named<GuestKey>(key) : null,
+    lastStart: isOne(group, aGroup) && isReadable(speaks) ? { group, speaks } : null,
   };
 }
-
-const textIn = (field: unknown) => (typeof field === "string" ? field : null);
 
 export function keptAfter(text: string | null, effect: KeepEffect): string {
   const kept = readKept(text);

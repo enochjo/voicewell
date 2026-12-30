@@ -1,9 +1,9 @@
-import type { AccountShown, Group, VoiceInGroup } from "../wire/front_desk_asks";
+import type { AccountShown, Group, SignInMark, VoiceInGroup } from "../wire/front_desk_asks";
 
 export type SignInState =
   | {
       readonly kind: "checking";
-      readonly mark: string | null;
+      readonly mark: SignInMark | null;
       readonly group: Group | null;
       readonly silent: boolean;
     }

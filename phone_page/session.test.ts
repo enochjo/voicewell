@@ -8,6 +8,7 @@ import { startShown } from "./page/src/core/start";
 import { startUpShown } from "./page/src/core/start_up";
 import { pageAfter } from "./page/src/core/whole_page";
 import {
+  AUDIO_KEY,
   answered,
   aReceipt,
   asking,
@@ -45,6 +46,7 @@ import {
   something,
   tellingLanguage,
   told,
+  turn,
   wrongOn,
 } from "./played_page";
 
@@ -152,7 +154,7 @@ describe("Recording", () => {
     expect(wrongOn(stopped.page)).toEqual(["mic"]);
     expect(menuShown(stopped.page)?.micOn).toBe(false);
     expect(tapped.effects).toEqual([askingForTheMic]);
-    expect(again.effects).toMatchObject([{ message: { kind: "tapped_to_record", audio_key: "audio-key-1", at: 90 } }]);
+    expect(again.effects).toMatchObject([{ message: { kind: "tapped_to_record", audio_key: AUDIO_KEY, at: 90 } }]);
     expect([wrongOn(again.page), menuShown(again.page)?.micOn]).toEqual([[], true]);
   });
 
@@ -176,7 +178,7 @@ describe("Recording", () => {
       {
         kind: "tell_session",
         connection: "audio",
-        message: { kind: "tapped_to_record", audio_key: "audio-key-1", rate: 44_100, at: 12.5 },
+        message: { kind: "tapped_to_record", audio_key: AUDIO_KEY, rate: 44_100, at: 12.5 },
       },
     ]);
     expect(doneWithBytes(first)).toEqual([
@@ -225,7 +227,7 @@ describe("The Menu", () => {
 
   test("the conversation is covered while the Menu is out or a Voice is being named, until the veil is tapped", () => {
     const talking = told(hostRecording().page, [bubbleOf({ id: 4, caption: "네" }), saidBy(2, 4)]).page;
-    const naming = pageAfter(talking, { kind: "circle_tapped", bubble: 4 }).page;
+    const naming = pageAfter(talking, { kind: "circle_tapped", bubble: turn(4) }).page;
     const covered = [naming, pulledOut(talking)];
     const tapped = covered.map((page) => pageAfter(page, { kind: "veil_tapped" }).page);
 

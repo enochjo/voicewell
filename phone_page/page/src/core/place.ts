@@ -1,5 +1,7 @@
-import type { Receipt, StartStage, YourSession } from "../wire/front_desk_asks";
-import type { Bubble } from "../wire/session_messages";
+import type { AccountId, Receipt, StartStage, YourSession } from "../wire/front_desk_asks";
+import type { GuestKey, HostKey, SessionKey } from "../wire/keys";
+import { named } from "../wire/read";
+import type { AudioKey, Bubble, LanguageCode, TurnId, VoiceNumber } from "../wire/session_messages";
 import type { RowAsk } from "./sign_in";
 
 export type Place = AtStart | StartingUp | Joining | InSession | Ended;
@@ -9,9 +11,9 @@ export type PlaceOf<Kind extends Place["kind"]> = Extract<Place, { readonly kind
 export type Copying = "copied" | "failed" | null;
 
 interface OfSession {
-  readonly key: string;
+  readonly key: SessionKey;
   readonly session: YourSession;
-  readonly speaks: string | null;
+  readonly speaks: LanguageCode | null;
   readonly invited: Invited | null;
   readonly copying: Copying;
 }
@@ -19,7 +21,7 @@ interface OfSession {
 interface InSession extends OfSession {
   readonly kind: "in_session";
   readonly address: string;
-  readonly audioKey: string;
+  readonly audioKey: AudioKey;
   readonly here: number;
   readonly conversation: ConversationPart;
   readonly menu: MenuPart;
@@ -34,12 +36,12 @@ export type AccountRow = "credits" | "receipt" | "refund" | "voices" | "delete_a
 
 export interface AtStart {
   readonly kind: "start";
-  readonly speaks: string | null;
+  readonly speaks: LanguageCode | null;
   readonly problem: string | null;
   readonly open: StartOpen | null;
   readonly row: AccountRow | null;
-  readonly member: { readonly account: number; readonly ask: Exclude<RowAsk, "hosting"> } | null;
-  readonly cancelling: string | null;
+  readonly member: { readonly account: AccountId; readonly ask: Exclude<RowAsk, "hosting"> } | null;
+  readonly cancelling: HostKey | null;
 }
 
 export interface StartUpPace {
@@ -78,14 +80,14 @@ export type RecorderPart =
 
 export interface ConversationPart {
   readonly bubbles: readonly Bubble[];
-  readonly saidBy: ReadonlyMap<number, number | null>;
-  readonly names: ReadonlyMap<number, string>;
+  readonly saidBy: ReadonlyMap<TurnId, VoiceNumber | null>;
+  readonly names: ReadonlyMap<VoiceNumber, string>;
   readonly notes: readonly Note[];
   readonly naming: Naming | null;
   readonly caughtUp: boolean;
   readonly corrections: number;
-  readonly justCorrected: ReadonlyMap<number, number>;
-  readonly originalsShown: ReadonlySet<number>;
+  readonly justCorrected: ReadonlyMap<TurnId, number>;
+  readonly originalsShown: ReadonlySet<TurnId>;
 }
 
 export interface Note {
@@ -95,7 +97,7 @@ export interface Note {
 }
 
 export interface Naming {
-  readonly bubble: number;
+  readonly bubble: TurnId;
   readonly remember: boolean;
 }
 
@@ -114,13 +116,13 @@ export type Membership =
 
 interface Ended {
   readonly kind: "session_ended";
-  readonly key: string;
-  readonly speaks: string | null;
+  readonly key: SessionKey;
+  readonly speaks: LanguageCode | null;
   readonly was: Hosted | Visited | Unseen;
 }
 
 interface WasIn {
-  readonly guestKey: string;
+  readonly guestKey: GuestKey;
   readonly conversation: ConversationPart;
 }
 
@@ -145,4 +147,8 @@ export function rowTapped(menu: MenuPart, row: MenuRow): MenuPart {
 
 export function hasJoined({ session, recorder }: PlaceOf<"in_session">): boolean {
   return session.hosting || recorder.kind !== "waiting";
+}
+
+export function hostsKey({ key }: { readonly key: SessionKey }): HostKey {
+  return named<HostKey>(key);
 }

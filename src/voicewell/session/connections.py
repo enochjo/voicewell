@@ -8,6 +8,7 @@ from starlette.routing import BaseRoute, WebSocketRoute
 from starlette.websockets import WebSocket, WebSocketDisconnect, WebSocketDisconnected
 
 from voicewell.session.hearing import Hearing
+from voicewell.session.ids import AudioKey
 from voicewell.session.messages import (
     AUDIO_PATH,
     TEXT_PATH,
@@ -28,7 +29,7 @@ log = logging.getLogger(__name__)
 class _TextConnection:
     def __init__(self, websocket: WebSocket) -> None:
         self._websocket = websocket
-        self.audio_key = secrets.token_urlsafe(16)
+        self.audio_key = AudioKey(secrets.token_urlsafe(16))
         self._told: asyncio.Queue[ToPhone] = asyncio.Queue()
         self._gone = asyncio.Event()
 

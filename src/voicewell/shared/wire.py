@@ -45,8 +45,10 @@ def read_any_version[One](text: str, one_of: TypeForm[One]) -> One:
         raise ValueError(str(wrong)) from wrong
 
 
-def typescript(constants: Mapping[str, object], types: Sequence[TypeForm[object]]) -> str:
-    printed = _Printed()
+def typescript(
+    constants: Mapping[str, object], types: Sequence[TypeForm[object]], *, printed_in: Mapping[str, Sequence[object]]
+) -> str:
+    printed = _Printed(printed_in)
     for hint in types:
         printed.type_of(hint)
     exported = [
@@ -54,11 +56,18 @@ def typescript(constants: Mapping[str, object], types: Sequence[TypeForm[object]
         for name, value in constants.items()
     ]
     parts = [*printed.types.values()]
+    from_read = ["type Named"] * printed.names
     if printed.read:
+        from_read += ["oneOf", "type Records"]
         fields = "".join(f"  {kind}: {_literal(each)},\n" for kind, each in printed.read.items())
-        parts.insert(0, 'import { oneOf, type Records } from "./read";\n')
         parts.append(f"const records: Records = {{\n{fields}}};\n")
-    return "\n".join([*parts, *exported])
+    taken = {file: [f"type {name}" for name in sorted(names)] for file, names in printed.taken.items()}
+    imports = [
+        f'import {{ {", ".join(names)} }} from "./{file}";\n'
+        for file, names in {**taken, "read": from_read}.items()
+        if names
+    ]
+    return "\n".join(["".join(imports)] * bool(imports) + [*parts, *exported])
 
 
 type _Holds = _Plain | _Words | _Records | _List | _OrNone
@@ -159,7 +168,7 @@ def _held_by_arguments(hint: object) -> _Holds:
 
 
 def _one_of(each: Sequence[_Holds]) -> _Holds:
-    if len(each) == 1:
+    if all(one == each[0] for one in each):
         return each[0]
     records = [one.records for one in each if isinstance(one, _Records)]
     if len(records) == len(each):
@@ -241,19 +250,36 @@ def _held_by(record: type, given: Mapping[str, object], *, exactly: bool) -> dic
 
 
 class _Printed:
-    def __init__(self) -> None:
+    def __init__(self, printed_in: Mapping[str, Sequence[object]]) -> None:
+        self._printed_in = printed_in
+        self.taken: dict[str, set[str]] = {file: set() for file in printed_in}
         self.types: dict[str, str] = {}
         self.read: dict[str, dict[str, object]] = {}
+        self.names = False
         self._named: dict[str, object] = {}
 
     def type_of(self, hint: object) -> str:
+        if isinstance(hint, TypeAliasType | NewType) and self._is_taken(hint):
+            return hint.__name__
         if isinstance(hint, TypeAliasType):
             if self._is_new(hint.__name__, hint):
                 self.types[hint.__name__] = f"export type {hint.__name__} = {self.type_of(hint.__value__)};\n"
             return hint.__name__
+        if isinstance(hint, NewType):
+            if self._is_new(hint.__name__, hint):
+                named = f"Named<{self.type_of(hint.__supertype__)}, {_literal(hint.__name__)}>"
+                self.types[hint.__name__] = f"export type {hint.__name__} = {named};\n"
+                self.names = True
+            return hint.__name__
         if typing.get_origin(hint) in (Union, types.UnionType):
             return " | ".join("null" if arg is types.NoneType else self.type_of(arg) for arg in typing.get_args(hint))
         return self._unnamed_type_of(hint)
+
+    def _is_taken(self, named: TypeAliasType | NewType) -> bool:
+        file = next((file for file, elsewhere in self._printed_in.items() if named in elsewhere), None)
+        if file is not None:
+            self.taken[file].add(named.__name__)
+        return file is not None
 
     def _unnamed_type_of(self, hint: object) -> str:
         match _held(hint):

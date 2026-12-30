@@ -9,7 +9,7 @@ from decimal import Decimal, InvalidOperation
 
 import httpx2
 
-from voicewell.gpus.runpod import Card, GpuState, Refused, RentedGpu, RunPodFailed
+from voicewell.gpus.runpod import Card, GpuId, GpuState, Refused, RentedGpu, RunPodFailed
 
 log = logging.getLogger(__name__)
 
@@ -63,7 +63,7 @@ class RunPodAdapter:
 
     async def rent(
         self, name: str, card: Card, *, start_script: str, settings: Mapping[str, str], stop_at: datetime
-    ) -> str | None:
+    ) -> GpuId | None:
         pod = {
             "name": name,
             "image": _TEMPLATE_IMAGE,
@@ -81,7 +81,7 @@ class RunPodAdapter:
                 response = await client.post("/pods", json=pod)
             if response.status_code == httpx2.codes.BAD_REQUEST and _NONE_FREE in response.text:
                 return None
-            gpu: str = (await _accepted(response)).json()["id"]
+            gpu: GpuId = (await _accepted(response)).json()["id"]
             return gpu
 
     async def rented(self) -> list[RentedGpu]:
@@ -101,7 +101,7 @@ class RunPodAdapter:
                 if pod["status"] != _ENDED and "gpu" in pod
             ]
 
-    async def log(self, gpu: str) -> str | None:
+    async def log(self, gpu: GpuId) -> str | None:
         lines: list[str] = []
         ask = {"tail": _RUNPOD_LOG_LINES}
         with _failing_as_the_port_says():
@@ -119,7 +119,7 @@ class RunPodAdapter:
                 log.info("The RunPod log of %s is read no further than %s seconds of it", gpu, _RUNPOD_LOG_SECONDS)
         return "".join(lines) or None
 
-    async def end(self, gpu: str) -> None:
+    async def end(self, gpu: GpuId) -> None:
         with _failing_as_the_port_says():
             async with self._client() as client:
                 response = await client.delete(f"/pods/{gpu}")
@@ -135,7 +135,7 @@ def _failing_as_the_port_says() -> Generator[None, None, None]:
         raise RunPodFailed(f"{type(failed).__name__}: {failed}") from failed
 
 
-async def _read_until_quiet(response: httpx2.Response, lines: MutableSequence[str], *, gpu: str) -> None:
+async def _read_until_quiet(response: httpx2.Response, lines: MutableSequence[str], *, gpu: GpuId) -> None:
     texts = response.aiter_lines()
     while True:
         try:

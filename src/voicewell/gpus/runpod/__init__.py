@@ -3,9 +3,11 @@ from dataclasses import dataclass
 from datetime import datetime
 from decimal import Decimal
 from enum import StrEnum
-from typing import Protocol
+from typing import NewType, Protocol
 
-__all__ = ["Card", "GpuState", "HeldByRunPod", "Refused", "RentedGpu", "RunPod", "RunPodFailed"]
+__all__ = ["Card", "GpuId", "GpuState", "HeldByRunPod", "Refused", "RentedGpu", "RunPod", "RunPodFailed"]
+
+GpuId = NewType("GpuId", str)
 
 
 class HeldByRunPod(StrEnum):
@@ -30,7 +32,7 @@ class GpuState(StrEnum):
 
 @dataclass(frozen=True)
 class RentedGpu:
-    gpu: str
+    gpu: GpuId
     name: str
     state: GpuState
     card: str
@@ -51,10 +53,10 @@ class RunPod(Protocol):
 
     async def rent(
         self, name: str, card: Card, *, start_script: str, settings: Mapping[str, str], stop_at: datetime
-    ) -> str | None: ...
+    ) -> GpuId | None: ...
 
     async def rented(self) -> list[RentedGpu]: ...
 
-    async def log(self, gpu: str) -> str | None: ...
+    async def log(self, gpu: GpuId) -> str | None: ...
 
-    async def end(self, gpu: str) -> None: ...
+    async def end(self, gpu: GpuId) -> None: ...

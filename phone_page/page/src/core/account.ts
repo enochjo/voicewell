@@ -1,4 +1,4 @@
-import type { AccountShown, EndSessionFirst, Group, VoiceInGroup, Whose } from "../wire/front_desk_asks";
+import type { AccountShown, EndSessionFirst, Group, SignInMark, VoiceInGroup, Whose } from "../wire/front_desk_asks";
 import { type AskEffect, type Asked, asking, UNREACHED } from "./front_desk";
 import type { AccountHappening } from "./happening";
 import { type PageHeld, pageIn } from "./held";
@@ -179,7 +179,7 @@ export function askedAgain(signIn: SignInState): SignInStep {
   };
 }
 
-export function askingAccount(mark: string | null): AskEffect {
+export function askingAccount(mark: SignInMark | null): AskEffect {
   return asking({ kind: "see_account", sign_in: mark });
 }
 

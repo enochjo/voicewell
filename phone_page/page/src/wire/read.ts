@@ -1,3 +1,11 @@
+declare const NAMED: unique symbol;
+
+export type Named<Base, Name extends string> = Base & { readonly [NAMED]: Name };
+
+export function named<One extends Named<string | number, string>>(plain: string | number): One {
+  return plain as One;
+}
+
 type FieldType =
   | "text"
   | "number"

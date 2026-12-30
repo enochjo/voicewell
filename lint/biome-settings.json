@@ -117,6 +117,16 @@
   },
   "overrides": [
     {
+      "includes": ["**/phone_page/page/src/wire/read.ts"],
+      "linter": {
+        "rules": {
+          "nursery": {
+            "noUnsafeTypeAssertion": "off"
+          }
+        }
+      }
+    },
+    {
       "includes": [
         "**/phone_page/page/src/**",
         "!**/phone_page/page/src/world/world.ts",

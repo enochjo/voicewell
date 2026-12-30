@@ -114,6 +114,7 @@ interfaces = [
     "voicewell.test_session.playing",
     "voicewell.test_session.played_orders",
     "voicewell.test_session.played_table",
+    "voicewell.front_desk.accounts",
     "voicewell.front_desk.credits",
     "voicewell.front_desk.faked",
     "voicewell.front_desk.groups",

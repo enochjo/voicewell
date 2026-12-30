@@ -13,8 +13,10 @@ import type { ProblemShown } from "./page/src/core/problems";
 import { sessionShown } from "./page/src/core/session";
 import { startUpShown } from "./page/src/core/start_up";
 import { type PageStep, pageAfter, pageOpened } from "./page/src/core/whole_page";
-import type { AccountShown } from "./page/src/wire/front_desk_asks";
-import type { Bubble, LanguagesChanged } from "./page/src/wire/session_messages";
+import type { AccountId, AccountShown, GroupId, SignInMark, VoiceId } from "./page/src/wire/front_desk_asks";
+import type { GuestKey, HostKey } from "./page/src/wire/keys";
+import { named } from "./page/src/wire/read";
+import type { AudioKey, LanguagesChanged, TurnId } from "./page/src/wire/session_messages";
 import { clock } from "./page/src/world/clock";
 
 export const FRONT_DESK = "https://voicewell.test/";
@@ -31,33 +33,42 @@ export function answered<Name extends AskName>(asked: Asked<Name>, answer: Answe
   return { kind: "front_desk_answered", asked, text: answer === null ? null : JSON.stringify(answer), at };
 }
 
-export const SAMS_SIGN_IN = "sign-in-mark-1";
+export const SAMS_SIGN_IN = named<SignInMark>("sign-in-mark-1");
+export const HOST_KEY = named<HostKey>("host-key-1");
+export const NEXT_HOST_KEY = named<HostKey>("host-key-2");
+export const GUEST_KEY = named<GuestKey>("guest-key-1");
+export const AUDIO_KEY = named<AudioKey>("audio-key-1");
+export const NEXT_AUDIO_KEY = named<AudioKey>("audio-key-2");
+export const groupId = (id: number) => named<GroupId>(id);
+export const accountId = (id: number) => named<AccountId>(id);
+export const voiceId = (id: string) => named<VoiceId>(id);
+export const turn = (id: number) => named<TurnId>(id);
 export const seeAccount = { kind: "see_account", sign_in: SAMS_SIGN_IN } as const;
 export const seeNobodys = { kind: "see_account", sign_in: null } as const;
-export const followAsHost = { kind: "follow_start", key: "host-key-1" } as const;
-export const followAsGuest = { kind: "follow_start", key: "guest-key-1" } as const;
-export const endIt = { kind: "end_or_cancel", host_key: "host-key-1" } as const;
-export const seeReceipt = { kind: "see_receipt", host_key: "host-key-1" } as const;
+export const followAsHost = { kind: "follow_start", key: HOST_KEY } as const;
+export const followAsGuest = { kind: "follow_start", key: GUEST_KEY } as const;
+export const endIt = { kind: "end_or_cancel", host_key: HOST_KEY } as const;
+export const seeReceipt = { kind: "see_receipt", host_key: HOST_KEY } as const;
 
-export const trial = { kind: "group", id: 1, name: "Trial" } as const;
-export const bookClub = { kind: "group", id: 2, name: "Book club" } as const;
+export const trial = { kind: "group", id: groupId(1), name: "Trial" } as const;
+export const bookClub = { kind: "group", id: groupId(2), name: "Book club" } as const;
 
 export function samsPage(languages: readonly string[] = ["en-GB"], kept: Partial<Kept> = {}): PageHeld {
   return signedInAsSam({}, kept, languages).page;
 }
 
 export function hostStarting() {
-  return pageAfter(samsPage(), { kind: "start_tapped", key: "host-key-1", at: 0 });
+  return pageAfter(samsPage(), { kind: "start_tapped", key: HOST_KEY, at: 0 });
 }
 
-export const start = { kind: "start_session", sign_in: SAMS_SIGN_IN, group: 1, host_key: "host-key-1" } as const;
+export const start = { kind: "start_session", sign_in: SAMS_SIGN_IN, group: groupId(1), host_key: HOST_KEY } as const;
 
 export function startAnswered(page: PageHeld, answer: AnswerTo<"start_session"> | null) {
   return pageAfter(page, answered(start, answer));
 }
 
 export const yours = (hosting: boolean) =>
-  ({ kind: "your_session", hosting, guest_key: "guest-key-1", group_name: "Book club" }) as const;
+  ({ kind: "your_session", hosting, guest_key: GUEST_KEY, group_name: "Book club" }) as const;
 
 export function openedAgain(address: string, ...steps: readonly PageStep[]): PageStep {
   const kept = steps
@@ -106,8 +117,8 @@ export function hostJoining() {
   return progressed(hostStartingUp().page, hostsWayIn);
 }
 
-export const letIn = { kind: "let_in", audio_key: "audio-key-1" };
-export const letInAgain = { kind: "let_in", audio_key: "audio-key-2" };
+export const letIn = { kind: "let_in", audio_key: AUDIO_KEY };
+export const letInAgain = { kind: "let_in", audio_key: NEXT_AUDIO_KEY };
 
 export function hostInSession() {
   return told(hostJoining().page, [letIn]);
@@ -180,7 +191,7 @@ export function conversationOf(page: PageHeld): ConversationShown {
   return conversation;
 }
 
-export function bubbleOf({ id, caption }: Pick<Bubble, "id" | "caption">) {
+export function bubbleOf({ id, caption }: { readonly id: number; readonly caption: string }) {
   return { kind: "bubble", id, caption, heard: null, progress: "written" };
 }
 

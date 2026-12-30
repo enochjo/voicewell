@@ -25,6 +25,7 @@ from voicewell.shared.desk_link import (
     VoiceId,
     keep_calling_in,
 )
+from voicewell.shared.languages import LanguageCode
 from voicewell.shared.tasks import Work, first_done, started, tried
 
 __all__ = ["TURNS_BEFORE", "Outside", "Session"]
@@ -141,7 +142,12 @@ class _Asked:
         self.captioning.start(self._answered(lambda: self._outside.writer.readings(request), answered))
 
     def judged(
-        self, heard: Heard, readings: Sequence[str], *, language: str, then: Callable[[Sequence[HeardAs] | None], None]
+        self,
+        heard: Heard,
+        readings: Sequence[str],
+        *,
+        language: LanguageCode,
+        then: Callable[[Sequence[HeardAs] | None], None],
     ) -> None:
         self.captioning.start(self._answered(lambda: heard.judged(readings, language=language), then))
 

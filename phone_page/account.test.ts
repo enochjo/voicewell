@@ -9,6 +9,7 @@ import {
   answered,
   asking,
   FRONT_DESK,
+  groupId,
   opened,
   SAMS_SIGN_IN,
   samsAccount,
@@ -16,6 +17,7 @@ import {
   signedInAsSam,
   signedOut,
   something,
+  voiceId,
 } from "./played_page";
 
 function accountOfSam(standing: Partial<AccountShown>) {
@@ -106,15 +108,21 @@ describe("Refunds", () => {
 });
 
 describe("Voices", () => {
-  const ann = { kind: "voice_in_group", group: 1, id: "a", name: "Ann", whose: "nobodys" } as const;
-  const bob = { kind: "voice_in_group", group: 2, id: "b", name: "Bob", whose: "someones" } as const;
+  const ann = { kind: "voice_in_group", group: groupId(1), id: voiceId("a"), name: "Ann", whose: "nobodys" } as const;
+  const bob = { kind: "voice_in_group", group: groupId(2), id: voiceId("b"), name: "Bob", whose: "someones" } as const;
   const annIsSams = { ...ann, whose: "yours" } as const;
   const both = accountOfSam({ voices: [ann, bob] });
   const samsNow = samsAccount({ voices: [annIsSams, bob] });
   const annTapped = { kind: "voice_tapped", voice: ann } as const;
   const [claim, deleteIt] = [{ kind: "whose_voice_tapped" }, { kind: "delete_voice_tapped" }] as const;
-  const annIsMine = { kind: "say_whose_voice", sign_in: SAMS_SIGN_IN, group: 1, voice: "a", mine: true } as const;
-  const deleteAnn = { kind: "delete_voice", sign_in: SAMS_SIGN_IN, group: 1, voice: "a" } as const;
+  const annIsMine = {
+    kind: "say_whose_voice",
+    sign_in: SAMS_SIGN_IN,
+    group: groupId(1),
+    voice: voiceId("a"),
+    mine: true,
+  } as const;
+  const deleteAnn = { kind: "delete_voice", sign_in: SAMS_SIGN_IN, group: groupId(1), voice: voiceId("a") } as const;
   const voicesAfter = (...happenings: readonly Happening[]) => {
     const account = accountShown(onAccount(both, ...happenings).page);
     const listed = account?.voices.map(({ group, voices }) => [group.name, ...voices.map(({ voice }) => voice.name)]);

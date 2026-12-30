@@ -4,7 +4,9 @@ from decimal import Decimal
 
 import httpx2
 
+from voicewell.front_desk.accounts import SignInMark
 from voicewell.front_desk.accounts.google import GoogleAccount
+from voicewell.front_desk.credits.stripe import PaymentId
 from voicewell.front_desk.faked import FakedVoicewell, Line
 from voicewell.front_desk.trials.story import Story
 from voicewell.front_desk.website import asks
@@ -17,19 +19,19 @@ _LONG_BEFORE = datetime.min.replace(tzinfo=UTC)
 class Host:
     def __init__(self, person: GoogleAccount) -> None:
         self.person = person
-        self.sign_in = ""
+        self.sign_in = SignInMark("")
         self.given = 0
-        self.payments: list[str] = []
+        self.payments: list[PaymentId] = []
         self.money_came_at = _LONG_BEFORE
 
-    def signs_in(self, sign_in: str) -> None:
+    def signs_in(self, sign_in: SignInMark) -> None:
         self.sign_in = sign_in
 
     def gets(self, cents: int, *, at: datetime) -> None:
         self.given += cents
         self.money_came_at = at
 
-    def pays(self, payment: str) -> None:
+    def pays(self, payment: PaymentId) -> None:
         self.payments.append(payment)
 
 

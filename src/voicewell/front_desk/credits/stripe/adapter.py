@@ -5,7 +5,7 @@ from collections.abc import Callable, Mapping
 
 import httpx2
 
-from voicewell.front_desk.credits.stripe import Payment
+from voicewell.front_desk.credits.stripe import Payment, PaymentId, RefundKey
 from voicewell.front_desk.database import AccountId
 
 _API = "https://api.stripe.com/v1"
@@ -68,9 +68,11 @@ class StripeAdapter:
             )
         payment = response.raise_for_status().json()
         fee = payment["latest_charge"]["balance_transaction"]["fee"]
-        return Payment(payment["id"], AccountId(int(checkout["client_reference_id"])), payment["amount_received"], fee)
+        return Payment(
+            PaymentId(payment["id"]), AccountId(int(checkout["client_reference_id"])), payment["amount_received"], fee
+        )
 
-    async def refund(self, payment: str, cents: int, *, key: str) -> None:
+    async def refund(self, payment: PaymentId, cents: int, *, key: RefundKey) -> None:
         async with self._client() as client:
             listed = await client.get("/refunds", params={"payment_intent": payment, "limit": _MOST_LISTED})
             if any(made["metadata"].get("key") == key for made in listed.raise_for_status().json()["data"]):

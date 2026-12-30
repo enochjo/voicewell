@@ -8,7 +8,7 @@ from typing import Literal
 
 import httpx2
 
-from voicewell.front_desk.credits.stripe import Payment
+from voicewell.front_desk.credits.stripe import Payment, PaymentId, RefundKey
 from voicewell.front_desk.database import AccountId
 
 _SIGNATURE_HEADER = "Stripe-Signature"
@@ -27,9 +27,9 @@ class FakeStripe:
         self._trouble: Literal["out of reach", "answers lost"] | None = None
         self._numbers = itertools.count(1)
         self.checkouts: dict[str, tuple[AccountId, int]] = {}
-        self.refunds: dict[str, list[int]] = {}
-        self._paid: dict[str, int] = {}
-        self._keys: set[str] = set()
+        self.refunds: dict[PaymentId, list[int]] = {}
+        self._paid: dict[PaymentId, int] = {}
+        self._keys: set[RefundKey] = set()
 
     def goes_out_of_reach(self) -> None:
         self._trouble = "out of reach"
@@ -47,7 +47,7 @@ class FakeStripe:
 
     def pay(self, checkout: str, fee_cents: int) -> StripesCall:
         account, cents = self.checkouts[checkout]
-        payment = f"pi_{checkout.rsplit('/', 1)[1]}"
+        payment = PaymentId(f"pi_{checkout.rsplit('/', 1)[1]}")
         self._paid[payment] = cents
         body = json.dumps({"payment": payment, "account": account, "paid": cents, "fee": fee_cents}).encode()
         return StripesCall(body, {_SIGNATURE_HEADER: _signed(body)})
@@ -58,7 +58,7 @@ class FakeStripe:
         said = json.loads(body)
         return Payment(said["payment"], said["account"], said["paid"], said["fee"])
 
-    async def refund(self, payment: str, cents: int, *, key: str) -> None:
+    async def refund(self, payment: PaymentId, cents: int, *, key: RefundKey) -> None:
         if self._trouble == "out of reach":
             raise httpx2.ConnectError("Stripe can't be reached")
         if key in self._keys:

@@ -2,12 +2,15 @@ import hashlib
 import secrets
 from dataclasses import dataclass
 from datetime import timedelta
+from typing import NewType
 
 from voicewell.front_desk.accounts.google import GoogleSignIn
 from voicewell.front_desk.database import AccountId, Database
 from voicewell.shared.clock import Clock
 
-__all__ = ["Account", "Accounts"]
+__all__ = ["Account", "Accounts", "SignInMark"]
+
+SignInMark = NewType("SignInMark", str)
 
 _KEPT_UNUSED = timedelta(days=90)
 _USE_WRITTEN_EVERY = timedelta(days=1)
@@ -40,11 +43,11 @@ class Accounts:
     def google_client_id(self) -> str:
         return self._google.client_id
 
-    async def sign_in(self, google_id_token: str) -> str | None:
+    async def sign_in(self, google_id_token: str) -> SignInMark | None:
         person = await self._google.account(google_id_token)
         if person is None:
             return None
-        mark = secrets.token_hex(32)
+        mark = SignInMark(secrets.token_hex(32))
         with self._database.changing() as tables:
             tables.execute(
                 "INSERT INTO accounts (google_id, name, email) VALUES (?, ?, ?) ON CONFLICT (google_id) DO UPDATE SET "
@@ -57,11 +60,11 @@ class Accounts:
             )
         return mark
 
-    def sign_out(self, mark: str) -> None:
+    def sign_out(self, mark: SignInMark) -> None:
         with self._database.changing() as tables:
             tables.execute("DELETE FROM hashed_sign_ins WHERE mark_hash = ?", (_hashed(mark),))
 
-    def signed_in(self, mark: str) -> Account | None:
+    def signed_in(self, mark: SignInMark) -> Account | None:
         mark_hash, now = _hashed(mark), self._clock.now()
         with self._database.changing() as tables:
             tables.execute("DELETE FROM hashed_sign_ins WHERE last_used < ?", ((now - _KEPT_UNUSED).isoformat(),))
@@ -85,5 +88,5 @@ class Accounts:
             tables.execute("DELETE FROM accounts WHERE id = ?", (account,))
 
 
-def _hashed(mark: str) -> str:
+def _hashed(mark: SignInMark) -> str:
     return hashlib.sha256(mark.encode()).hexdigest()

@@ -3,7 +3,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from voicewell.benchmark import MicOff, RoomPhone, Stopped
-from voicewell.shared.languages import SPEAKABLE
+from voicewell.shared.languages import SPEAKABLE, LanguageCode
 
 __all__ = ["Line", "Person", "Script", "read_script"]
 
@@ -11,7 +11,7 @@ __all__ = ["Line", "Person", "Script", "read_script"]
 @dataclass(frozen=True)
 class Person:
     name: str
-    language: str
+    language: LanguageCode
     sounds_like: str
     by_phone: int
 
@@ -65,9 +65,10 @@ def _phone(row: Mapping[str, str]) -> RoomPhone:
 
 
 def _person(row: Mapping[str, str], phones: Sequence[str]) -> Person:
-    if row["language"] not in SPEAKABLE:
+    language = next((code for code in SPEAKABLE if code == row["language"]), None)
+    if language is None:
         raise ValueError(f"a session can't hear {row['language']}, which {row['person']} speaks")
-    return Person(row["person"], row["language"], row["sounds like"], phones.index(row["by phone"]))
+    return Person(row["person"], language, row["sounds like"], phones.index(row["by phone"]))
 
 
 def _refuse_a_shared_recording(people: Sequence[Person]) -> None:

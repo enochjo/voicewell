@@ -3,12 +3,16 @@ import type { PageHeld } from "./page/src/core/held";
 import { membersShown } from "./page/src/core/members";
 import { groupsShown, openShown, startShown } from "./page/src/core/start";
 import { pageAfter } from "./page/src/core/whole_page";
-import type { AccountShown, Member } from "./page/src/wire/front_desk_asks";
+import type { AccountShown, Member, SignInMark } from "./page/src/wire/front_desk_asks";
+import { named } from "./page/src/wire/read";
 import {
+  accountId,
   answered,
   asking,
   bookClub,
   endOn,
+  GUEST_KEY,
+  groupId,
   hostRecording,
   INVITE_LINK,
   memberOn,
@@ -26,12 +30,12 @@ import {
   trial,
 } from "./played_page";
 
-const sam = { kind: "member", account: 7, name: "Sam", you: true } as const;
+const sam = { kind: "member", account: accountId(7), name: "Sam", you: true } as const;
 const [me, meInTheClub] = [
   { ...sam, group: trial.id },
   { ...sam, group: bookClub.id },
 ];
-const bob = { kind: "member", group: trial.id, account: 8, name: "Bob", you: false } as const;
+const bob = { kind: "member", group: trial.id, account: accountId(8), name: "Bob", you: false } as const;
 const members = [me, bob, meInTheClub];
 const remove = ({ group, account }: Member, group_may_go = false) =>
   ({ kind: "remove_member", sign_in: SAMS_SIGN_IN, group, account, group_may_go }) as const;
@@ -58,7 +62,7 @@ describe("A Group's Members", () => {
   });
 
   test("a Group just made is asked for at once, so it stays chosen and its Members can be seen", () => {
-    const choir = { kind: "group", id: 3, name: "Choir" } as const;
+    const choir = { kind: "group", id: groupId(3), name: "Choir" } as const;
     const makeIt = { kind: "make_group", sign_in: SAMS_SIGN_IN, name: "Choir" } as const;
     const naming = pageAfter(signedInAsSam({ members }).page, { kind: "group_named", name: "Choir" }).page;
     const made = pageAfter(naming, answered(makeIt, { kind: "group_made", group: choir }));
@@ -158,12 +162,15 @@ describe("Leaving a Group", () => {
 });
 
 describe("Becoming a member", () => {
-  const join = { kind: "become_a_member", sign_in: "sign-in-mark-2", guest_key: "guest-key-1" } as const;
+  const join = { kind: "become_a_member", sign_in: named<SignInMark>("sign-in-mark-2"), guest_key: GUEST_KEY } as const;
   const tap = { kind: "become_member_tapped" } as const;
   const signedInWithGoogle = (page: PageHeld) =>
     [
       { kind: "google_signed_in", idToken: "id-token-2" } as const,
-      answered({ kind: "sign_in", google_id_token: "id-token-2" }, samsAccount({ sign_in: "sign-in-mark-2" })),
+      answered(
+        { kind: "sign_in", google_id_token: "id-token-2" },
+        samsAccount({ sign_in: named<SignInMark>("sign-in-mark-2") }),
+      ),
     ].reduce((at, happening) => pageAfter(at, happening).page, page);
   const signedIn = (page: PageHeld) => signedInWithGoogle(pageAfter(page, answered(seeNobodys, signedOut)).page);
   const became = { kind: "became_a_member", group: bookClub } as const;

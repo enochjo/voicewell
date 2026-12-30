@@ -3,6 +3,7 @@ from typing import Protocol
 
 from voicewell.session.ids import VoiceNumber
 from voicewell.shared.desk_link import HaikuUse
+from voicewell.shared.languages import LanguageCode
 
 __all__ = ["Said", "ToRead", "ToTranslate", "Writer"]
 
@@ -15,7 +16,7 @@ class Said:
 
 @dataclass(frozen=True)
 class ToRead:
-    language: str
+    language: LanguageCode
     voice: VoiceNumber | None
     hearings: tuple[str, ...]
     before: tuple[Said, ...]
@@ -23,7 +24,7 @@ class ToRead:
 
 @dataclass(frozen=True)
 class ToTranslate:
-    into: str
+    into: LanguageCode
     said: Said
     or_perhaps: tuple[str, ...]
     before: tuple[Said, ...]

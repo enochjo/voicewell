@@ -1,5 +1,6 @@
 import type { OnItsWay, Ready, SessionOver, StartFailed } from "../wire/front_desk_asks";
-import type { LetIn } from "../wire/session_messages";
+import type { SessionKey } from "../wire/keys";
+import type { LanguageCode, LetIn } from "../wire/session_messages";
 import { nothingSaid } from "./conversation";
 import { ENDED_LINE, lettingGoOf } from "./ending";
 import {
@@ -19,7 +20,7 @@ import { forgetting, type Kept, keeping } from "./kept";
 import { CHOOSE_FIRST, chosen, speaking, spokenOn } from "./languages";
 import { menuShut } from "./menu";
 import { joined, micWanted, whereSoundGoes } from "./mic";
-import { hasJoined, type Invited, type Place, type PlaceOf, type StartingUp } from "./place";
+import { hasJoined, hostsKey, type Invited, type Place, type PlaceOf, type StartingUp } from "./place";
 import { askingToEnd, atStart, cancelling } from "./start";
 import { cancellable, paceAtFirst, paceTold, startWaitedOn } from "./start_up";
 import { assertShowing, connectionAddress, type Handlers, type Step, unchanged } from "./step";
@@ -44,7 +45,7 @@ export const joiningHandlers: Handlers<JoiningHappening> = {
     if ((place.kind !== "starting_up" && place.kind !== "joining") || !cancellable(place)) {
       throw new Error(`The person tapped Cancel while showing ${place.kind}, which isn't a start they host`);
     }
-    const cancelled = cancelling(place.speaks, place.key);
+    const cancelled = cancelling(place.speaks, hostsKey(place));
     const letGo = place.kind === "joining" ? lettingGoOf(place) : [];
     return { place: cancelled.place, effects: [...letGo, ...cancelled.effects] };
   },
@@ -109,7 +110,7 @@ const ALL_ROOMS_BUSY = "Every computer is busy. Try again in a few minutes.";
 
 const NOT_A_MEMBER = "You're no longer a Member of that Group. Start with another.";
 
-export function opened(address: string, speaks: string | null, key: Kept["key"]): Step {
+export function opened(address: string, speaks: LanguageCode | null, key: Kept["key"]): Step {
   const guestKey = invitedBy(address);
   if (guestKey !== null) {
     return waitingOn(startingUp({ speaks, key: guestKey, session: "invite_link", invited: { choosing: false } }), 0);
@@ -134,7 +135,7 @@ function waitingOn(place: StartingUp, after: number): Step {
   };
 }
 
-function following(key: string, after: number): AskEffect {
+function following(key: SessionKey, after: number): AskEffect {
   return askingLater({ kind: "follow_start", key }, after);
 }
 

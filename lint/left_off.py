@@ -75,6 +75,7 @@ _WHY: Mapping[str, tuple[str, ...]] = {
         "noInlineStyles",
         "noMagicNumbers",
         "noRestrictedGlobals",
+        "noUnsafeTypeAssertion",
     ),
 }
 LEFT_OFF = frozenset(name for names in _WHY.values() for name in names)

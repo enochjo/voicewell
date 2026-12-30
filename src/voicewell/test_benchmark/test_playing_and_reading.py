@@ -16,6 +16,7 @@ from voicewell.session.listener.fake import FakeListener, Said, sound_at
 from voicewell.session.writer.fake import FakeWriter
 from voicewell.shared.anthropic.fake import FakeAnthropic
 from voicewell.shared.clock.adapter import SystemClock
+from voicewell.shared.languages import SPEAKABLE, LanguageCode
 from voicewell.test_benchmark import never_asked
 
 SOON_SECONDS = 3.0
@@ -23,7 +24,7 @@ JOINED_WITHIN_SECONDS = 0.3
 
 type Items = Sequence[object] | Iterator[Sequence[object]] | None
 
-ENGLISH, KOREAN, KHMER = "eng_Latn", "kor_Hang", "khm_Khmr"
+ENGLISH, KOREAN, KHMER = SPEAKABLE
 MORNING = Spoken("Bob", ENGLISH, "Good morning.", 0.0, 1.0)
 QUESTION = Spoken("Ann", ENGLISH, "Do you want tea or coffee?", 2.0, 4.0)
 TEA = Spoken("Bob", ENGLISH, "Tea.", 4.0, 4.5)
@@ -297,5 +298,5 @@ def worst(said: str, *, naming: str) -> list[str]:
     return [each for each in paragraphs[1:] if naming in each]
 
 
-def shown_in(language: str, room: Path) -> Sequence[Caption]:
+def shown_in(language: LanguageCode, room: Path) -> Sequence[Caption]:
     return next(shown.captions for shown in StoredRoom(room).played().shown if shown.language == language)

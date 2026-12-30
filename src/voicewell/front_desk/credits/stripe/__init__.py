@@ -1,15 +1,18 @@
 from collections.abc import Mapping
 from dataclasses import dataclass
-from typing import Protocol
+from typing import NewType, Protocol
 
 from voicewell.front_desk.database import AccountId
 
-__all__ = ["Payment", "Stripe"]
+__all__ = ["Payment", "PaymentId", "RefundKey", "Stripe"]
+
+PaymentId = NewType("PaymentId", str)
+RefundKey = NewType("RefundKey", str)
 
 
 @dataclass(frozen=True)
 class Payment:
-    id: str
+    id: PaymentId
     account: AccountId
     paid_cents: int
     fee_cents: int
@@ -23,4 +26,4 @@ class Stripe(Protocol):
 
     async def paid(self, body: bytes, headers: Mapping[str, str]) -> Payment | None: ...
 
-    async def refund(self, payment: str, cents: int, *, key: str) -> None: ...
+    async def refund(self, payment: PaymentId, cents: int, *, key: RefundKey) -> None: ...

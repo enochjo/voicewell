@@ -11,7 +11,7 @@ from voicewell.front_desk.groups import Group, GroupId
 from voicewell.front_desk.sessions.life import Live, Over, Renting, SettingUp, Stage, charged
 from voicewell.gpus import SESSIONS, Card
 from voicewell.shared.clock import Clock
-from voicewell.shared.desk_link import GuestKey, HostKey
+from voicewell.shared.desk_link import GuestKey, HostKey, SessionKey
 from voicewell.shared.wire import read_any_version, written
 
 _LOG_KEPT = 100_000
@@ -100,7 +100,7 @@ class KeptSessions:
         (row,) = self._database.read("SELECT * FROM sessions WHERE number = ?", number)
         return _read(row)
 
-    def with_key(self, key: str) -> Session | None:
+    def with_key(self, key: SessionKey) -> Session | None:
         return self._first("SELECT * FROM sessions WHERE ? IN (host_key, guest_key) ORDER BY number", key)
 
     def with_host_key(self, host_key: HostKey) -> Session | None:

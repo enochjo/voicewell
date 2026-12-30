@@ -4,7 +4,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import Literal
 
-from voicewell.front_desk.credits.stripe import Payment
+from voicewell.front_desk.credits.stripe import Payment, PaymentId, RefundKey
 from voicewell.front_desk.database import AccountId, Database, SessionNumber
 from voicewell.shared.clock import Clock
 
@@ -29,14 +29,14 @@ class _Line:
     cents: int
     gift_cents: int
     session: SessionNumber | None
-    payment: str | None
+    payment: PaymentId | None
     note: str | None
 
 
 @dataclass(frozen=True)
 class RefundTaken:
-    key: str
-    payment: str
+    key: RefundKey
+    payment: PaymentId
     cents: int
     taken_at: datetime
 
@@ -117,7 +117,7 @@ class Ledger:
                 self._add(account, _Line("refunded", -cents, 0, session=None, payment=payment, note=None))
                 tables.execute(
                     "INSERT INTO refunds_taken VALUES (?, ?, ?, ?, ?)",
-                    (f"refund-{payment}-{before}", account, payment, cents, self._clock.now().isoformat()),
+                    (RefundKey(f"refund-{payment}-{before}"), account, payment, cents, self._clock.now().isoformat()),
                 )
 
     def refunds_taken(self) -> list[RefundTaken]:
@@ -126,11 +126,11 @@ class Ledger:
     def refunds_taken_from(self, account: AccountId) -> list[RefundTaken]:
         return _as_refunds(self._database.read("SELECT * FROM refunds_taken WHERE account = ? ORDER BY rowid", account))
 
-    def refund_made(self, key: str) -> None:
+    def refund_made(self, key: RefundKey) -> None:
         with self._database.changing() as tables:
             tables.execute("DELETE FROM refunds_taken WHERE key = ?", (key,))
 
-    def _refunds_due(self, account: AccountId) -> list[tuple[str, int, int]]:
+    def _refunds_due(self, account: AccountId) -> list[tuple[PaymentId, int, int]]:
         purchases = self._database.read(
             "SELECT id, paid_cents - fee_cents - cut_cents, (SELECT -COALESCE(SUM(cents), 0) FROM ledger "
             "WHERE kind = 'refunded' AND payment = payments.id) FROM payments WHERE account = ? ORDER BY rowid DESC",

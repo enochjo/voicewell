@@ -5,7 +5,8 @@ from typing import Protocol, Self
 
 import torch
 
-from voicewell.shared.languages import SPEAKABLE, may_be_heard
+from voicewell.session.ids import AudioKey
+from voicewell.shared.languages import SPEAKABLE, LanguageCode, may_be_heard
 from voicewell.shared.voiceprints import RATE
 
 __all__ = [
@@ -27,7 +28,7 @@ _TELLS_A_VOICE_SECONDS = 0.4
 
 @dataclass(frozen=True)
 class RecordingId:
-    audio_key: str
+    audio_key: AudioKey
     number: int
 
 
@@ -104,7 +105,7 @@ class HeardLive:
 
 @dataclass(frozen=True)
 class HeardAs:
-    language: str
+    language: LanguageCode
     words: str
     fit: float
 
@@ -116,7 +117,7 @@ class Heard(Protocol):
     @property
     def voiceprint(self) -> tuple[float, ...]: ...
 
-    async def judged(self, readings: Sequence[str], *, language: str) -> Sequence[HeardAs]: ...
+    async def judged(self, readings: Sequence[str], *, language: LanguageCode) -> Sequence[HeardAs]: ...
 
 
 class Listener(Protocol):

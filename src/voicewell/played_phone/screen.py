@@ -1,4 +1,4 @@
-from voicewell.session.ids import TurnId, VoiceNumber
+from voicewell.session.ids import AudioKey, TurnId, VoiceNumber
 from voicewell.session.messages import (
     Bubble,
     BubbleGone,
@@ -18,7 +18,7 @@ from voicewell.shared.wire import read_exactly
 
 class Screen:
     def __init__(self) -> None:
-        self.audio_key = ""
+        self.audio_key = AudioKey("")
         self.said_by: dict[TurnId, VoiceNumber | None] = {}
         self.names: dict[VoiceNumber, str] = {}
         self.ended = False

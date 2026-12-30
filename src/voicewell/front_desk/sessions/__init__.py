@@ -12,7 +12,16 @@ from voicewell.front_desk.sessions.kept import FIRST_START_SECONDS, KeptSessions
 from voicewell.front_desk.sessions.life import Leaving, Live, Over, Renting, SettingUp
 from voicewell.front_desk.sessions.working import Alarms, Rentals, StartSettings, Working
 from voicewell.shared.clock import Clock
-from voicewell.shared.desk_link import GuestKey, HostKey, KeptVoice, Orders, SessionNow, VoiceChange, VoiceForgotten
+from voicewell.shared.desk_link import (
+    GuestKey,
+    HostKey,
+    KeptVoice,
+    Orders,
+    SessionKey,
+    SessionNow,
+    VoiceChange,
+    VoiceForgotten,
+)
 
 __all__ = [
     "FIRST_START_SECONDS",
@@ -148,7 +157,7 @@ class Sessions:
         self._working.begin(started)
         return _yours(started, host_key)
 
-    def progress(self, key: str) -> OnItsWay | Ready | StartFailed | SessionOver:
+    def progress(self, key: SessionKey) -> OnItsWay | Ready | StartFailed | SessionOver:
         session = self._kept.with_key(key)
         if session is None:
             return SessionOver(was_live=False)
@@ -219,5 +228,5 @@ class Sessions:
         self._alarms.ring(number)
 
 
-def _yours(session: Session, key: str) -> YourSession:
+def _yours(session: Session, key: SessionKey) -> YourSession:
     return YourSession(session.host_key == key, session.guest_key, session.group.name)

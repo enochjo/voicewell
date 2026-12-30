@@ -17,6 +17,8 @@ from voicewell.session.messages import (
     ToPhone,
     sound_sent,
 )
+from voicewell.shared.desk_link import SessionKey
+from voicewell.shared.languages import LanguageCode
 from voicewell.shared.wire import written
 
 __all__ = ["Phone", "Screen", "arrives", "over_the_web"]
@@ -68,7 +70,7 @@ class Phone:
 
 
 @asynccontextmanager
-async def arrives(connect: Connect, *, key: str, language: str) -> AsyncGenerator[Phone, None]:
+async def arrives(connect: Connect, *, key: SessionKey, language: LanguageCode) -> AsyncGenerator[Phone, None]:
     async with connect(TEXT_PATH) as text:
         phone = Phone(text, connect)
         await phone.says(Arrived(key))

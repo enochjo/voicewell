@@ -5,6 +5,7 @@ import { type PageHeld, placeIn } from "./held";
 import { forgetting } from "./kept";
 import { micWanted } from "./mic";
 import type { Hosted, Place, PlaceOf } from "./place";
+import { hostsKey } from "./place";
 import { type ReceiptShown, receiptShown, type TimeShown } from "./receipt";
 import { askingToEnd, atStart, cancelling } from "./start";
 import { assertShowing, type Effect, type Handlers, type Step, unchanged } from "./step";
@@ -17,7 +18,7 @@ export const endingHandlers: Handlers<EndingHappening> = {
     }
     const telling = { kind: "tell_session", connection: "text", message: { kind: "end_session" } } as const;
     const ended = sessionEnded(place, true);
-    return { place: ended.place, effects: [askingToEnd(place.key), telling, ...ended.effects] };
+    return { place: ended.place, effects: [askingToEnd(hostsKey(place)), telling, ...ended.effects] };
   },
   receipt_slow: (place) =>
     place.kind === "session_ended" && place.was.kind === "hosted" && place.was.receipt === "preparing"
@@ -25,11 +26,13 @@ export const endingHandlers: Handlers<EndingHappening> = {
       : unchanged(place),
   start_another_tapped: (place) => {
     assertShowing(place, "session_ended");
-    const { speaks, key, was } = place;
+    const { speaks, was } = place;
     if (was.kind !== "hosted") {
       return { place: atStart({ speaks, problem: null }), effects: [{ kind: "leave_invite" }] };
     }
-    return cameOf(was) === null ? cancelling(speaks, key) : { place: atStart({ speaks, problem: null }), effects: [] };
+    return cameOf(was) === null
+      ? cancelling(speaks, hostsKey(place))
+      : { place: atStart({ speaks, problem: null }), effects: [] };
   },
 };
 
@@ -57,7 +60,7 @@ export function sessionEnded(place: PlaceOf<"in_session">, endedHere: boolean): 
   const { key, session, speaks, conversation } = place;
   const wasIn = { guestKey: session.guest_key, conversation };
   const receiptAsks: readonly Effect[] = [
-    asking({ kind: "see_receipt", host_key: key }),
+    asking({ kind: "see_receipt", host_key: hostsKey(place) }),
     { kind: "later", seconds: RECEIPT_SLOW_AFTER_SECONDS, happening: { kind: "receipt_slow" } },
   ];
   return {

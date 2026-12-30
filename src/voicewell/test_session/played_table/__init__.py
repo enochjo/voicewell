@@ -7,8 +7,9 @@ from voicewell.session import Outside, Session
 from voicewell.session.listener.fake import FakeListener
 from voicewell.session.writer import Writer
 from voicewell.shared.clock.fake import SteppedClock
-from voicewell.shared.desk_link import GuestKey, HostKey, SessionOrder
+from voicewell.shared.desk_link import GuestKey, HostKey, SessionKey, SessionOrder
 from voicewell.shared.desk_link.fake import FakeFrontDesk
+from voicewell.shared.languages import LanguageCode
 from voicewell.shared.tasks import started
 from voicewell.test_session.played_table.held_phone import HeldPhone
 
@@ -41,7 +42,7 @@ class Table:
     def tasks(self) -> Collection[asyncio.Task[None]]:
         return self._tasks
 
-    async def arrive(self, name: str, *, key: str, language: str, clock_offset: float) -> HeldPhone:
+    async def arrive(self, name: str, *, key: SessionKey, language: LanguageCode, clock_offset: float) -> HeldPhone:
         phone = HeldPhone(self._web, clock=self._clock, clock_offset=clock_offset, start=self._start)
         await phone.arrive(key=key, language=language)
         self._listener.knows(name, audio_key=phone.screen.audio_key)
