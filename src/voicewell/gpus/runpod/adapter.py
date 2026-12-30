@@ -37,7 +37,7 @@ _RUNPOD_LOG_SECONDS = 5
 
 @dataclass(frozen=True)
 class _Price:
-    secure: float | None
+    secure: float
 
 
 @dataclass(frozen=True)
@@ -110,7 +110,7 @@ class RunPodAdapter:
                     gpu.manufacturer,
                 )
                 for gpu in read_others(response.text, _Catalog).gpus
-                if gpu.secure and gpu.price.secure is not None
+                if gpu.secure
             ]
 
     async def rent(
@@ -139,18 +139,7 @@ class RunPodAdapter:
         with _failing_as_the_port_says():
             async with self._client() as client:
                 pods = read_others((await _accepted(await client.get("/pods"))).text, _Pods).pods
-            return [
-                RentedGpu(
-                    pod.id,
-                    pod.name,
-                    _STATES[pod.status],
-                    pod.gpu.id,
-                    Decimal(str(pod.cost)) + _DISK_DOLLARS_PER_GB_HOUR * (pod.disk or 0),
-                    pod.created_at,
-                )
-                for pod in pods
-                if pod.status != _ENDED and pod.gpu is not None
-            ]
+            return [_as_rented(pod, pod.gpu) for pod in pods if pod.status != _ENDED and pod.gpu is not None]
 
     async def log(self, gpu: GpuId) -> str | None:
         lines: list[str] = []
@@ -184,6 +173,13 @@ def _failing_as_the_port_says() -> Generator[None, None, None]:
         yield
     except (httpx2.HTTPError, ValueError, KeyError, InvalidOperation) as failed:
         raise RunPodFailed(f"{type(failed).__name__}: {failed}") from failed
+
+
+def _as_rented(pod: _Pod, gpu: _PodsGpu) -> RentedGpu:
+    if pod.disk is None:
+        raise ValueError(f"{pod.name} has no disk")
+    dollars_per_hour = Decimal(str(pod.cost)) + _DISK_DOLLARS_PER_GB_HOUR * pod.disk
+    return RentedGpu(pod.id, pod.name, _STATES[pod.status], gpu.id, dollars_per_hour, pod.created_at)
 
 
 async def _read_until_quiet(response: httpx2.Response, lines: MutableSequence[str], *, gpu: GpuId) -> None:
