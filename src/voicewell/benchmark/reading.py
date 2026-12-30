@@ -107,14 +107,14 @@ async def _read_in(haiku: Anthropic, played: Played, shown: ShownIn) -> list[Rea
     ]
 
 
-async def _retold(asking: "_Asking", captions: Mapping[int, Caption], read_in: str) -> dict[int, _Retold]:
+async def _retold(asking: "_Asking", captions: Mapping[int, Caption], language_name: str) -> dict[int, _Retold]:
     screen = "\n".join(f"{number}. Voice {each.voice}: {each.text}" for number, each in captions.items())
     return await asking.about_each(
         captions,
         "line",
         ToFillIn(
             _EachLine,
-            instructions=_FRESH_READER.format(language=read_in),
+            instructions=_FRESH_READER.format(language=language_name),
             given=f"Your phone showed:\n{screen}",
             most_tokens=_MOST_TOKENS,
             thinks=False,

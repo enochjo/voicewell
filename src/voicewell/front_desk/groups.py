@@ -89,7 +89,7 @@ class Groups:
     def make(self, account: AccountId, name: str) -> Group:
         with self._database.changing() as tables:
             named = "INSERT INTO groups (name) VALUES (?) RETURNING id, name"
-            (made,) = self._database.read(named, Group, name.strip())
+            made = tables.added(named, Group, name.strip())
             tables.execute("INSERT INTO members VALUES (?, ?)", made.id, account)
         return made
 

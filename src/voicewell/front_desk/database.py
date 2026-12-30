@@ -37,6 +37,10 @@ class Tables:
     def execute(self, query: str, *values: _Value) -> int:
         return self._connection.execute(query, _as_kept(values)).rowcount
 
+    def added[Row](self, query: str, each: type[Row], *values: _Value) -> Row:
+        (row,) = _rows(self._connection.execute(query, _as_kept(values)), each)
+        return row
+
 
 class Database:
     def __init__(self, folder: Path, shelf: HomeShelf, clock: Clock) -> None:
@@ -66,10 +70,7 @@ class Database:
         log.warning("The Front desk's disk held no database, so it goes on from the Home shelf's copy")
 
     def read[Row](self, query: str, each: type[Row], *values: _Value) -> list[Row]:
-        found = self._connection.execute(query, _as_kept(values))
-        rows: list[tuple[object, ...]] = found.fetchall()
-        columns = [column for column, *_ in found.description]
-        return [read_row(dict(zip(columns, row, strict=True)), each) for row in rows]
+        return _rows(self._connection.execute(query, _as_kept(values)), each)
 
     @contextmanager
     def changing(self) -> Generator[Tables, None, None]:
@@ -109,6 +110,12 @@ class Database:
     def _copy(self) -> None:
         with closing(sqlite3.connect(self._path)) as reading:
             self._shelf.put(_COPY_NAME, reading.serialize())
+
+
+def _rows[Row](found: sqlite3.Cursor, each: type[Row]) -> list[Row]:
+    rows: list[tuple[object, ...]] = found.fetchall()
+    columns = [column for column, *_ in found.description]
+    return [read_row(dict(zip(columns, row, strict=True)), each) for row in rows]
 
 
 def _as_kept(values: Sequence[_Value]) -> Sequence[str | int | None]:

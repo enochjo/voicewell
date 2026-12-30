@@ -6,7 +6,7 @@ from typing import Literal
 from voicewell.front_desk.credits import Tabs
 from voicewell.front_desk.database import AccountId, Database, SessionNumber
 from voicewell.front_desk.groups import Group, GroupId
-from voicewell.front_desk.sessions.life import Charged, Gone, Happened, Live, Over, Renting, SettingUp, Stage, begun
+from voicewell.front_desk.sessions.life import Gone, Happened, Live, Over, Renting, SettingUp, Stage, begun, charged
 from voicewell.gpus import SESSIONS, Card
 from voicewell.shared.clock import Clock
 from voicewell.shared.desk_link import GuestKey, HostKey, SessionKey, SessionSecret
@@ -113,7 +113,7 @@ class KeptSessions:
             now = self._clock.now()
             stage = happened.changes(session.stage, now)
             if isinstance(stage, SettingUp | Live):
-                stage = Charged(self._tabs.charge(number, stage.cost)).changes(stage, now)
+                stage = charged(stage, now, minutes_left=self._tabs.charge(number, stage.cost))
             if isinstance(stage, Over) and not isinstance(session.stage, Over):
                 if stage.cost is None:
                     self._tabs.drop(number)

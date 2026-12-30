@@ -68,7 +68,7 @@ def desk_command(arguments: Sequence[str], desk: FrontDesk) -> str:
 
 def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="scripts/desk", description="The owner's way to run the Front desk.")
-    subcommands = parser.add_subparsers(required=True, metavar="subcommand")
+    subcommands = parser.add_subparsers(required=True)
 
     def added[Words](
         name: str, typed: type[Words], answered_by: Callable[[FrontDesk, Words], str], *, purpose: str

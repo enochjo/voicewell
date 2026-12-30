@@ -167,23 +167,6 @@ class EndedByHand:
 
 
 @dataclass(frozen=True)
-class Charged:
-    minutes_left: int
-
-    def changes(self, stage: Stage, now: datetime) -> Stage:
-        match stage:
-            case SettingUp():
-                return (
-                    stage if self.minutes_left > 0 else _set_up_no_more(stage, now, ended_at=now, why=_CREDITS_RAN_OUT)
-                )
-            case Live():
-                low = self.minutes_left <= _LOW_AT_MINUTES_LEFT
-                return replace(stage, credits_low=low) if self.minutes_left > 0 else EndedByHand().changes(stage, now)
-            case Renting() | Leaving() | Over():
-                return stage
-
-
-@dataclass(frozen=True)
 class TimePassed:
     up_since: datetime
 
@@ -217,7 +200,6 @@ type Happened = (
     | CalledIn
     | Reached
     | EndedByHand
-    | Charged
     | TimePassed
     | GpuEnded
 )
@@ -225,6 +207,15 @@ type Happened = (
 
 def begun() -> Stage:
     return Renting()
+
+
+def charged(stage: SettingUp | Live, now: datetime, *, minutes_left: int) -> Stage:
+    match stage:
+        case SettingUp():
+            return stage if minutes_left > 0 else _set_up_no_more(stage, now, ended_at=now, why=_CREDITS_RAN_OUT)
+        case Live():
+            low = minutes_left <= _LOW_AT_MINUTES_LEFT
+            return replace(stage, credits_low=low) if minutes_left > 0 else EndedByHand().changes(stage, now)
 
 
 def _reported_its_end(stage: Stage, now: datetime, *, ended_at: datetime, said: SessionNow) -> Stage:

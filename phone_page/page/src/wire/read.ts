@@ -2,7 +2,7 @@ declare const NAMED: unique symbol;
 
 export type Named<Base, Name extends string> = Base & { readonly [NAMED]: Name };
 
-export function named<One extends Named<string | number, string>>(plain: string | number): One {
+export function named<One extends Named<string | number, string>>(plain: One extends string ? string : number): One {
   return plain as One;
 }
 

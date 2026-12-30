@@ -9,8 +9,6 @@ from voicewell.shared.clock import Clock
 
 __all__ = ["Held", "Ledger", "RefundTaken"]
 
-type _Kind = Literal["gift", "gift_taken_back", "bought", "session", "refunded"]
-
 
 @dataclass(frozen=True)
 class Held:
@@ -25,16 +23,6 @@ class _Sums:
 
     def held(self) -> Held:
         return Held(Cents(self.cents), Cents(self.gift_cents))
-
-
-@dataclass(frozen=True)
-class _Line:
-    kind: _Kind
-    credits: Cents
-    gifts: Cents
-    session: SessionNumber | None
-    payment: PaymentId | None
-    note: str | None
 
 
 @dataclass(frozen=True)
@@ -100,17 +88,17 @@ class Ledger:
         return sums.held()
 
     def give(self, account: AccountId, gift: Cents, note: str) -> None:
-        self._add(account, _Line("gift", gift, gift, session=None, payment=None, note=note))
+        self._add_gifts(account, "gift", gifts=gift, note=note)
 
     def take_back(self, account: AccountId, most: Cents, note: str) -> Cents:
         with self._database.changing():
             taken = min(most, self.held(account).gifts)
             if taken > NOTHING:
-                self._add(account, _Line("gift_taken_back", -taken, -taken, session=None, payment=None, note=note))
+                self._add_gifts(account, "gift_taken_back", gifts=-taken, note=note)
         return taken
 
     def bring_to(self, account: AccountId, session: SessionNumber, cost: Cents) -> None:
-        with self._database.changing():
+        with self._database.changing() as tables:
             so_far = self._sums_of(session)
             due = cost + so_far.credits
             if due > NOTHING:
@@ -119,7 +107,15 @@ class Ledger:
                 paid_in_bought = so_far.gifts - so_far.credits
                 from_gifts = min(NOTHING, due + paid_in_bought)
             if due != NOTHING:
-                self._add(account, _Line("session", -due, -from_gifts, session=session, payment=None, note=None))
+                tables.execute(
+                    "INSERT INTO ledger (account, at, kind, cents, gift_cents, session) "
+                    "VALUES (?, ?, 'session', ?, ?, ?)",
+                    account,
+                    self._clock.now(),
+                    -due.count,
+                    -from_gifts.count,
+                    session,
+                )
 
     def add_purchase(self, payment: Payment, cut: Cents) -> None:
         with self._database.changing() as tables:
@@ -133,8 +129,7 @@ class Ledger:
             )
             if new:
                 bought = payment.paid - payment.fee - cut
-                line = _Line("bought", bought, NOTHING, session=None, payment=payment.id, note=None)
-                self._add(payment.account, line)
+                self._add_for_payment(payment.account, "bought", amount=bought, payment=payment.id)
 
     def refundable(self, account: AccountId) -> Cents:
         return sum((due.amount for due in self._refunds_due(account)), NOTHING)
@@ -152,9 +147,7 @@ class Ledger:
     def take_to_refund(self, account: AccountId) -> None:
         with self._database.changing() as tables:
             for due in self._refunds_due(account):
-                self._add(
-                    account, _Line("refunded", -due.amount, NOTHING, session=None, payment=due.payment, note=None)
-                )
+                self._add_for_payment(account, "refunded", amount=-due.amount, payment=due.payment)
                 tables.execute(
                     "INSERT INTO refunds_taken VALUES (?, ?, ?, ?, ?)",
                     due.key,
@@ -202,17 +195,29 @@ class Ledger:
         )
         return sums.held()
 
-    def _add(self, account: AccountId, line: _Line) -> None:
+    def _add_gifts(
+        self, account: AccountId, kind: Literal["gift", "gift_taken_back"], *, gifts: Cents, note: str
+    ) -> None:
         with self._database.changing() as tables:
             tables.execute(
-                "INSERT INTO ledger (account, at, kind, cents, gift_cents, session, payment, note) "
-                "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                "INSERT INTO ledger (account, at, kind, cents, gift_cents, note) VALUES (?, ?, ?, ?, ?, ?)",
                 account,
                 self._clock.now(),
-                line.kind,
-                line.credits.count,
-                line.gifts.count,
-                line.session,
-                line.payment,
-                line.note,
+                kind,
+                gifts.count,
+                gifts.count,
+                note,
+            )
+
+    def _add_for_payment(
+        self, account: AccountId, kind: Literal["bought", "refunded"], *, amount: Cents, payment: PaymentId
+    ) -> None:
+        with self._database.changing() as tables:
+            tables.execute(
+                "INSERT INTO ledger (account, at, kind, cents, gift_cents, payment) VALUES (?, ?, ?, ?, 0, ?)",
+                account,
+                self._clock.now(),
+                kind,
+                amount.count,
+                payment,
             )

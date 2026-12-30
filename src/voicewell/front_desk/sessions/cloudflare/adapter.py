@@ -1,6 +1,7 @@
 import logging
 from collections.abc import Callable
 from dataclasses import dataclass
+from typing import NewType
 
 import httpx2
 
@@ -15,22 +16,27 @@ _CLOUDFLARE_ANSWERS_WITHIN_SECONDS = 30
 _NOT_REACHED = (530, 502)
 _REACHED_SECONDS = 5
 
+_ZoneId = NewType("_ZoneId", str)
+_AccountId = NewType("_AccountId", str)
+_TunnelId = NewType("_TunnelId", str)
+_RecordId = NewType("_RecordId", str)
+
 
 @dataclass(frozen=True)
 class _Zone:
     domain: str
-    id: str
-    account: str
+    id: _ZoneId
+    account: _AccountId
 
 
 @dataclass(frozen=True)
 class _Account:
-    id: str
+    id: _AccountId
 
 
 @dataclass(frozen=True)
 class _ZoneListed:
-    id: str
+    id: _ZoneId
     account: _Account
 
 
@@ -40,19 +46,30 @@ class _ZonesListed:
 
 
 @dataclass(frozen=True)
-class _Named:
-    id: str
+class _Tunnel:
+    id: _TunnelId
     name: str
 
 
 @dataclass(frozen=True)
-class _Made:
-    result: _Named
+class _TunnelMade:
+    result: _Tunnel
 
 
 @dataclass(frozen=True)
-class _Listed:
-    result: tuple[_Named, ...]
+class _TunnelsListed:
+    result: tuple[_Tunnel, ...]
+
+
+@dataclass(frozen=True)
+class _Record:
+    id: _RecordId
+    name: str
+
+
+@dataclass(frozen=True)
+class _RecordsListed:
+    result: tuple[_Record, ...]
 
 
 @dataclass(frozen=True)
@@ -88,7 +105,7 @@ class CloudflareAdapter:
             made = await client.post(
                 f"/accounts/{zone.account}/cfd_tunnel", json={"name": name, "config_src": "cloudflare"}
             )
-            tunnel = read_others(made.raise_for_status().text, _Made).result.id
+            tunnel = read_others(made.raise_for_status().text, _TunnelMade).result.id
             ingress = [
                 {"hostname": host, "service": f"http://localhost:{SESSION_PORT}"},
                 {"service": "http_status:404"},
@@ -133,15 +150,15 @@ async def _zone(client: httpx2.AsyncClient, domain: str) -> _Zone:
     return _Zone(domain, zone.id, zone.account.id)
 
 
-async def _tunnels(client: httpx2.AsyncClient, zone: _Zone) -> dict[str, str]:
+async def _tunnels(client: httpx2.AsyncClient, zone: _Zone) -> dict[str, _TunnelId]:
     listed = await client.get(f"/accounts/{zone.account}/cfd_tunnel", params={"is_deleted": "false", "per_page": 1000})
-    found = read_others(listed.raise_for_status().text, _Listed).result
+    found = read_others(listed.raise_for_status().text, _TunnelsListed).result
     return {tunnel.name: tunnel.id for tunnel in found if tunnel.name.startswith(SESSIONS)}
 
 
-async def _records(client: httpx2.AsyncClient, zone: _Zone) -> dict[str, str]:
+async def _records(client: httpx2.AsyncClient, zone: _Zone) -> dict[str, _RecordId]:
     listed = await client.get(f"/zones/{zone.id}/dns_records", params={"type": "CNAME", "per_page": 5000})
-    found = read_others(listed.raise_for_status().text, _Listed).result
+    found = read_others(listed.raise_for_status().text, _RecordsListed).result
     suffix = f".{zone.domain}"
     return {
         record.name.removesuffix(suffix): record.id
