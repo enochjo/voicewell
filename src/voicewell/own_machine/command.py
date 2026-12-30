@@ -1,0 +1,170 @@
+import argparse
+import sys
+from collections.abc import Callable, Mapping
+from dataclasses import replace
+from pathlib import Path
+
+from voicewell.own_machine import settings
+from voicewell.own_machine.hardware import AppleSilicon, Gpu, Hardware, NoGpu
+from voicewell.own_machine.hardware.adapter import ThisMachinesHardware
+from voicewell.own_machine.private_files import private_folder
+from voicewell.own_machine.settings import Settings, is_an_https_address
+from voicewell.own_machine.terminal import Terminal
+from voicewell.own_machine.terminal.adapter import ThisTerminal
+from voicewell.shared.speech_models import CTC, ModelSize, SpeechModel, SpeechModels
+from voicewell.shared.translator import Haiku, NoTranslator, OpenAiCompatible, TranslatorChoice
+
+__all__ = ["set_up"]
+
+_SMALLEST = SpeechModels("300M", "300M")
+_YES = frozenset({"y", "yes"})
+
+
+class _Asked(argparse.Namespace):
+    ask: bool
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(prog="scripts/run-at-home", description="Runs Voicewell on this machine.")
+    parser.add_argument("--ask", action="store_true", help="ask the setup questions again")
+    asked = parser.parse_args(namespace=_Asked())
+    try:
+        set_up(private_folder(settings.OWN_FOLDER), ThisTerminal(), ThisMachinesHardware(), ask=asked.ask)
+    except KeyboardInterrupt:
+        sys.exit("\nNothing was changed.")
+    except EOFError:
+        sys.exit("\nThe setup questions need someone to answer them. Run this in a terminal.")
+
+
+def set_up(folder: Path, terminal: Terminal, hardware: Hardware, *, ask: bool) -> None:
+    gpu = hardware.gpu()
+    if isinstance(gpu, NoGpu):
+        sys.exit(gpu.why)
+    file = folder / settings.FILE_NAME
+    before = settings.read(file) if file.exists() else None
+    if before is not None and not ask:
+        terminal.say(f"Running as {file} says. To be asked again: scripts/run-at-home --ask")
+        return
+    terminal.say(
+        f"Voicewell will run on {gpu.name}, with {gpu.memory_gb} GB of memory. What is said is heard and written down "
+        "here: no sound leaves this machine. Press Enter to take what is in [brackets]."
+    )
+    settings.write(_asked(terminal, gpu, before or _at_first(gpu)), file)
+    terminal.say(f"\nKept in {file}, which only you can read. You can change it there too.")
+
+
+def _at_first(gpu: Gpu) -> Settings:
+    usual = SpeechModels()
+    fits = usual.memory_gb <= gpu.memory_gb and not isinstance(gpu, AppleSilicon)
+    return Settings(usual if fits else _SMALLEST, NoTranslator(), own_address=None, port=settings.PORT)
+
+
+def _asked(terminal: Terminal, gpu: Gpu, before: Settings) -> Settings:
+    return replace(
+        before,
+        speech_models=_speech_models(terminal, gpu, before.speech_models),
+        translator=_translator(terminal, before.translator),
+        own_address=_own_address(terminal, before.own_address),
+    )
+
+
+def _speech_models(terminal: Terminal, gpu: Gpu, before: SpeechModels) -> SpeechModels:
+    terminal.say(
+        "\nSpeech models\n"
+        "The CTC writes the words while someone talks, and the LLM corrects them at each pause. Bigger ones need more "
+        "memory and a longer first download."
+    )
+    while True:
+        chosen = SpeechModels(_size(terminal, "CTC", before.ctc), _size(terminal, "LLM", before.llm))
+        if chosen.memory_gb <= gpu.memory_gb:
+            return chosen
+        terminal.say(
+            f"CTC {chosen.ctc} and LLM {chosen.llm} need about {chosen.memory_gb} GB of memory, and {gpu.name} has "
+            f"{gpu.memory_gb} GB, so they may not start."
+        )
+        if terminal.ask("Use them all the same? y or n [n]: ").strip().lower() in _YES:
+            return chosen
+
+
+def _size(terminal: Terminal, of: str, before: ModelSize) -> ModelSize:
+    sizes: Mapping[ModelSize, SpeechModel] = CTC
+    named = {size.lower(): size for size in sizes}
+    return _one_of(terminal, f"{of} size, {', '.join(sizes)}", named, before=before)
+
+
+def _one_of[Choice: str](terminal: Terminal, question: str, named: Mapping[str, Choice], *, before: Choice) -> Choice:
+    while True:
+        answer = terminal.ask(f"{question} [{before}]: ").strip().lower()
+        if not answer:
+            return before
+        if answer in named:
+            return named[answer]
+        terminal.say(f"Answer with one of {', '.join(named.values())}.")
+
+
+def _translator(terminal: Terminal, before: TranslatorChoice) -> TranslatorChoice:
+    terminal.say(
+        "\nTranslator\n"
+        "  haiku   Claude Haiku, paid for with your own Anthropic key. Every word spoken goes to Anthropic.\n"
+        "  server  Any server that speaks OpenAI's API, on this machine or elsewhere. Every word spoken goes to it.\n"
+        "  none    No words leave this machine and your phones. Everyone reads them as they were spoken."
+    )
+    who = {"haiku": "haiku", "server": "server", "none": "none"}
+    while True:
+        match _one_of(terminal, "Who translates", who, before=_named(before)):
+            case "haiku":
+                kept = before.anthropic_api_key if isinstance(before, Haiku) else None
+                if key := _key(terminal, "Your Anthropic key", before=kept):
+                    return Haiku(key)
+                terminal.say("Haiku needs a key. You can make one at https://platform.claude.com.")
+            case "server":
+                return _server(terminal, before if isinstance(before, OpenAiCompatible) else None)
+            case _:
+                return NoTranslator()
+
+
+def _named(translator: TranslatorChoice) -> str:
+    match translator:
+        case Haiku():
+            return "haiku"
+        case OpenAiCompatible():
+            return "server"
+        case NoTranslator():
+            return "none"
+
+
+def _key(terminal: Terminal, name: str, *, before: str | None) -> str | None:
+    enter = "none" if before is None else "the one kept"
+    return terminal.ask_unseen(f"{name}, not shown as you type [{enter}]: ").strip() or before
+
+
+def _server(terminal: Terminal, before: OpenAiCompatible | None) -> OpenAiCompatible:
+    was = before or OpenAiCompatible("http://localhost:11434/v1", "", None)
+    address = _text(
+        terminal, "Its address", before=was.address, fits=lambda text: text.startswith(("http://", "https://"))
+    )
+    model = _text(terminal, "The model's name there", before=was.model, fits=bool)
+    return OpenAiCompatible(address, model, _key(terminal, "Its key", before=was.api_key))
+
+
+def _text(terminal: Terminal, name: str, *, before: str, fits: Callable[[str], bool]) -> str:
+    enter = f" [{before}]" if before else ""
+    while not fits(answer := terminal.ask(f"{name}{enter}: ").strip() or before):
+        terminal.say(f"That can't be {name.lower()}.")
+    return answer
+
+
+def _own_address(terminal: Terminal, before: str | None) -> str | None:
+    terminal.say(
+        "\nPhones\n"
+        "Phones on the same Wi-Fi can join as it is. They warn once that they don't know this machine.\n"
+        "If this machine has an HTTPS address of its own, such as Tailscale's, they can use that instead."
+    )
+    enter = before or "wifi"
+    while True:
+        answer = terminal.ask(f"wifi, or an address that begins with https:// [{enter}]: ").strip().rstrip("/") or enter
+        if answer.lower() == "wifi":
+            return None
+        if is_an_https_address(answer):
+            return answer
+        terminal.say(f"Answer with wifi, or an address such as {settings.EXAMPLE_ADDRESS}.")

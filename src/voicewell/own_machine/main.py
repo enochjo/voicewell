@@ -1,0 +1,156 @@
+import asyncio
+import logging
+import secrets
+import sys
+from dataclasses import dataclass
+from pathlib import Path
+
+import httpx2
+import segno
+from starlette.types import ASGIApp
+
+from voicewell.hosting.database import Database
+from voicewell.hosting.groups import Groups
+from voicewell.hosting.page_asks import HOST_LINK_MARK, SignInMark
+from voicewell.hosting.phone_page import PHONE_PAGE
+from voicewell.own_machine import settings
+from voicewell.own_machine.network.adapter import ThisMachinesNetwork
+from voicewell.own_machine.private_files import kept, private_folder
+from voicewell.own_machine.reached import AtOwnAddress, OnTheWifi, Reached
+from voicewell.own_machine.sessions import Hears, OneAtATime
+from voicewell.own_machine.settings import Settings
+from voicewell.own_machine.website import CERTIFICATE_PATH, Website
+from voicewell.own_machine.where_sound_goes import where_sound_goes
+from voicewell.session.listener import Listener
+from voicewell.session.listener.adapter import GpuListener
+from voicewell.session.writer import Writer
+from voicewell.session.writer.adapter import writer_of
+from voicewell.shared.clock import Clock
+from voicewell.shared.clock.adapter import SystemClock
+from voicewell.shared.serving import listens, listens_to_phones, serving
+from voicewell.shared.settings import log_to_output
+from voicewell.shared.speech_models import SpeechModels
+from voicewell.shared.tasks import started
+from voicewell.shared.translator import NoTranslator, TranslatorChoice
+
+__all__ = ["Outside", "OwnMachine", "assembled"]
+
+_LOOKS_AGAIN_AFTER_SECONDS = 10
+
+
+@dataclass(frozen=True)
+class Outside:
+    listener: Listener
+    writer: Writer | NoTranslator
+    clock: Clock
+    reached: Reached
+    folder: Path
+    phone_page: Path
+
+
+@dataclass(frozen=True)
+class OwnMachine:
+    groups: Groups
+    sessions: OneAtATime
+    web_app: ASGIApp
+    reached: Reached
+    secret: SignInMark
+
+    @property
+    def host_link(self) -> str:
+        return f"{self.reached.address}/#{HOST_LINK_MARK}={self.secret}"
+
+
+def assembled(outside: Outside, translator: TranslatorChoice) -> OwnMachine:
+    database = Database(outside.folder / "voices.sqlite3")
+    database.clear_the_log()
+    groups, reached = Groups(database), outside.reached
+    secret = SignInMark(kept(outside.folder / "host-secret", lambda: secrets.token_urlsafe(32).encode()).decode())
+    hears = Hears(outside.listener, outside.writer, outside.clock)
+    sound_goes = where_sound_goes(translator)
+    sessions = OneAtATime(groups, hears, sound_goes=sound_goes, address=lambda: reached.address)
+    website = Website(
+        groups,
+        sessions,
+        reached,
+        secret=secret,
+        phone_page=outside.phone_page,
+    )
+    return OwnMachine(groups, sessions, website.web_app(), reached, secret)
+
+
+def main() -> None:
+    log_to_output(logging.WARNING)
+    folder = private_folder(settings.OWN_FOLDER)
+    chosen = settings.read(folder / settings.FILE_NAME)
+    clock = SystemClock()
+    listening = listens_to_phones(chosen.port) if chosen.own_address is None else listens(chosen.port)
+    reached = _reached(chosen, folder, clock)
+    writer = writer_of(chosen.translator, clock, made=httpx2.AsyncHTTPTransport)
+    listener = _loaded(chosen.speech_models)
+    machine = assembled(Outside(listener, writer, clock, reached, folder, PHONE_PAGE), chosen.translator)
+
+    async def served() -> None:
+        async with serving(machine.web_app, listening, tls=reached.tls):
+            _tell(machine, chosen)
+            following = started(_follow(machine, chosen, clock))
+            try:
+                await asyncio.Event().wait()
+            finally:
+                following.cancel()
+                print("\nEnding, once every remembered voice is saved.", flush=True)
+                await machine.sessions.stop()
+
+    try:
+        asyncio.run(served())
+    except KeyboardInterrupt:
+        print("Voicewell has stopped.")
+
+
+async def _follow(machine: OwnMachine, chosen: Settings, clock: Clock) -> None:
+    while True:
+        await clock.sleep(_LOOKS_AGAIN_AFTER_SECONDS)
+        if machine.reached.has_moved():
+            print("\nThis machine's address on the Wi-Fi has changed.")
+            _tell(machine, chosen)
+
+
+def _reached(chosen: Settings, folder: Path, clock: Clock) -> Reached:
+    if chosen.own_address is not None:
+        return AtOwnAddress(chosen.own_address)
+    return OnTheWifi(folder / "certificates", ThisMachinesNetwork(), clock, port=chosen.port)
+
+
+def _loaded(speech_models: SpeechModels) -> Listener:
+    named = f"CTC {speech_models.ctc} and LLM {speech_models.llm}"
+    print(
+        f"Loading the speech models, {named}. The first time, they are downloaded: about "
+        f"{speech_models.download_gb:.0f} GB, kept for next time.",
+        flush=True,
+    )
+    choose_others = "Choose smaller ones with scripts/run-at-home --ask."
+    try:
+        return GpuListener(speech_models)
+    except RuntimeError as failed:
+        if "out of memory" not in str(failed):
+            raise
+        sys.exit(f"{named} don't fit in this machine's free graphics memory. {choose_others}")
+    except OSError as failed:
+        why = str(failed).strip().partition("\n")[0]
+        sys.exit(f"The speech models couldn't be downloaded or read. Check the internet connection. {why}")
+
+
+def _tell(machine: OwnMachine, chosen: Settings) -> None:
+    link, address = machine.host_link, machine.reached.address
+    print("\nVoicewell is on. To host, scan this with your phone, or open the Host link on it:\n")
+    segno.make(link).terminal(compact=True)
+    print(f"\n  {link}\n")
+    print("Keep it to yourself: whoever has it can host, and see your Groups. Guests join by the Invite link.")
+    if chosen.own_address is None:
+        print(
+            "Phones warn that they don't know this machine. Go on to the page all the same. If a phone then can't join, "
+            f"let it trust this machine: open {address}{CERTIFICATE_PATH} on it. The README says how."
+        )
+    else:
+        print(f"{address} has to lead to http://127.0.0.1:{chosen.port}, on this machine.")
+    print("Ctrl-C ends it.", flush=True)

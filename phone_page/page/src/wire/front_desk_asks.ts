@@ -436,4 +436,6 @@ export const asks = {
 
 export const KEY_BYTES = 32;
 
+export const HOST_LINK_MARK = "host";
+
 export const FIRST_START_SECONDS = 180;

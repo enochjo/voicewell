@@ -13,10 +13,10 @@ type = "layers"
 containers = ["voicewell"]
 exhaustive = true
 layers = [
-    "(test_benchmark) | (test_front_desk) | (test_gpus) | (test_session) | (test_faked_voicewell)",
+    "(test_benchmark) | (test_front_desk) | (test_gpus) | (test_session) | (test_faked_voicewell) | (test_own_machine)",
     "benchmark",
     "faked_voicewell",
-    "played_phone",
+    "played_phone | own_machine",
     "front_desk | session",
     "gpus | hosting",
     "shared",
@@ -27,6 +27,19 @@ name = "Only the faked Voicewell uses the Front desk"
 type = "protected"
 protected_modules = ["voicewell.front_desk"]
 allowed_importers = ["voicewell.faked_voicewell.*", "voicewell.test_front_desk"]
+
+[[tool.importlinter.contracts]]
+name = "The own-machine program imports one way"
+type = "layers"
+containers = ["voicewell.own_machine"]
+exhaustive = true
+layers = [
+    "main | command",
+    "settings | website",
+    "reached | sessions | where_sound_goes",
+    "certificates",
+    "hardware | network | private_files | terminal",
+]
 
 [[tool.importlinter.contracts]]
 name = "A session knows nothing of GPUs being rented"
@@ -46,7 +59,7 @@ name = "What every host of Voicewell shares imports one way"
 type = "layers"
 containers = ["voicewell.hosting"]
 exhaustive = true
-layers = ["guarded | page_asks", "groups", "database"]
+layers = ["page_asks | phone_page", "groups", "database"]
 
 [[tool.importlinter.contracts]]
 name = "What decides on a session waits for nothing"
@@ -102,6 +115,7 @@ allowed_importers = [
     "voicewell.*.main",
     "voicewell.*.command",
     "voicewell.faked_voicewell.served",
+    "voicewell.faked_voicewell.served_at_home",
     "voicewell.front_desk.trials",
     "voicewell.session.writer.adapter",
     "voicewell.shared.desk_link.fake",
@@ -120,6 +134,7 @@ allowed_importers = [
     "voicewell.shared.serving",
     "voicewell.test_benchmark",
     "voicewell.test_front_desk",
+    "voicewell.test_own_machine",
 ]
 
 [[tool.importlinter.contracts]]

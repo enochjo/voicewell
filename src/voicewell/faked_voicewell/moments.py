@@ -7,7 +7,9 @@ from decimal import Decimal
 from pathlib import Path
 
 from voicewell.faked_voicewell.held_phone import PICTURES, FromTheTab, HeldPhone
-from voicewell.faked_voicewell.served import GIFT, ServedVoicewell, Shown, email_of, served
+from voicewell.faked_voicewell.on_phones import OnPhones, Shown
+from voicewell.faked_voicewell.served import GIFT, ServedVoicewell, email_of, served
+from voicewell.faked_voicewell.served_at_home import ServedAtHome, served_at_home
 from voicewell.gpus import Card
 from voicewell.hosting.groups import Group
 from voicewell.shared.desk_link import GuestKey
@@ -124,7 +126,7 @@ _CARD = Card("NVIDIA RTX A5000", Decimal("0.96"), 24, "NVIDIA")
 _LEFT = Decimal("0.08")
 
 
-async def opens(voicewell: ServedVoicewell, phone: HeldPhone, page: str) -> None:
+async def opens(voicewell: OnPhones, phone: HeldPhone, page: str) -> None:
     await phone.opens(voicewell.opened_as(ANN, page=page))
     await voicewell.shown_on(ANN)
 
@@ -135,7 +137,7 @@ async def signs_in(voicewell: ServedVoicewell, phone: HeldPhone) -> None:
     await phone.sees("Start a session with")
 
 
-async def copies_key(voicewell: ServedVoicewell, phone: HeldPhone) -> GuestKey:
+async def copies_key(voicewell: OnPhones, phone: HeldPhone) -> GuestKey:
     await phone.taps("Copy link")
     await phone.sees("Copied")
     return GuestKey(voicewell.copied_on(ANN).partition("#key=")[2])
@@ -263,18 +265,66 @@ async def _has_groups(voicewell: ServedVoicewell, *names: str) -> list[Group]:
     return [await ann.makes(name) for name in names]
 
 
-MOMENTS: Mapping[str, Callable[[ServedVoicewell, HeldPhone], AbstractAsyncContextManager[None]]] = {
-    "Start": _start,
-    "Models": _models,
-    "Session ready": _session_ready,
-    "You're invited": _invited,
-    "In session": _in_session,
-    "Long session": _long_session,
-    "Credits low": _credits_low,
-    "All rooms busy": _all_rooms_busy,
-    "Start failed": _start_failed,
-    "More Groups than fit": _many_groups,
-    "Voices": _voices,
+@asynccontextmanager
+async def _start_at_home(voicewell: ServedAtHome, phone: HeldPhone) -> AsyncGenerator[None, None]:
+    ann = voicewell.someone(ANN)
+    ann.opens_the_host_link(voicewell.machine.host_link)
+    voicewell.remembers(await ann.makes(GROUP), _VOICES[GROUP])
+    await opens(voicewell, phone, voicewell.machine.host_link.removeprefix(voicewell.address))
+    await phone.sees(GROUP)
+    yield
+
+
+@asynccontextmanager
+async def _signed_out_at_home(voicewell: ServedAtHome, phone: HeldPhone) -> AsyncGenerator[None, None]:
+    await opens(voicewell, phone, "/")
+    await phone.sees("open the Host link")
+    yield
+
+
+@asynccontextmanager
+async def _privacy_at_home(voicewell: ServedAtHome, phone: HeldPhone) -> AsyncGenerator[None, None]:
+    await opens(voicewell, phone, "/about/")
+    await phone.sees("someone's own computer")
+    yield
+
+
+type _Opened = Callable[[HeldPhone], AbstractAsyncContextManager[OnPhones]]
+
+
+def _on_the_website(moment: Callable[[ServedVoicewell, HeldPhone], AbstractAsyncContextManager[None]]) -> _Opened:
+    @asynccontextmanager
+    async def opened(phone: HeldPhone) -> AsyncGenerator[OnPhones, None]:
+        async with served(0, []) as voicewell, moment(voicewell, phone):
+            yield voicewell
+
+    return opened
+
+
+def _at_home(moment: Callable[[ServedAtHome, HeldPhone], AbstractAsyncContextManager[None]]) -> _Opened:
+    @asynccontextmanager
+    async def opened(phone: HeldPhone) -> AsyncGenerator[OnPhones, None]:
+        async with served_at_home(0, [], kept_in=None) as voicewell, moment(voicewell, phone):
+            yield voicewell
+
+    return opened
+
+
+MOMENTS: Mapping[str, _Opened] = {
+    "Start": _on_the_website(_start),
+    "Models": _on_the_website(_models),
+    "Session ready": _on_the_website(_session_ready),
+    "You're invited": _on_the_website(_invited),
+    "In session": _on_the_website(_in_session),
+    "Long session": _on_the_website(_long_session),
+    "Credits low": _on_the_website(_credits_low),
+    "All rooms busy": _on_the_website(_all_rooms_busy),
+    "Start failed": _on_the_website(_start_failed),
+    "More Groups than fit": _on_the_website(_many_groups),
+    "Voices": _on_the_website(_voices),
+    "Start at home": _at_home(_start_at_home),
+    "Signed out at home": _at_home(_signed_out_at_home),
+    "Privacy at home": _at_home(_privacy_at_home),
 }
 
 
@@ -306,7 +356,7 @@ async def pictured(
         measurements.write_text(json.dumps(shown.things, indent=1, ensure_ascii=False) + "\n")
         pictures.append(Pictured(file, measurements, shown))
 
-    async with served(0, []) as voicewell, MOMENTS[moment](voicewell, phone):
+    async with MOMENTS[moment](phone) as voicewell:
         for name in taps:
             await phone.taps(name)
         for to in scrolled:

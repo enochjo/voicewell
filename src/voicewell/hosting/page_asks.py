@@ -15,6 +15,7 @@ from voicewell.shared.speech_models import SpeechModels
 from voicewell.shared.wire import read_exactly, written
 
 KEY_BYTES = 32
+HOST_LINK_MARK = "host"
 
 SignInMark = NewType("SignInMark", str)
 

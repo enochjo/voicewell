@@ -1,10 +1,14 @@
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
+from pathlib import Path
 
 from starlette.datastructures import MutableHeaders
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
-__all__ = ["PageReaches", "guarded"]
+__all__ = ["MOST_BYTES_ASKED", "PHONE_PAGE", "PageReaches", "guarded"]
+
+MOST_BYTES_ASKED = 1_000_000
+PHONE_PAGE = Path(__file__).resolve().parents[3] / "phone_page/dist"
 
 
 @dataclass(frozen=True)

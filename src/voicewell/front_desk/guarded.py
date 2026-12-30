@@ -1,6 +1,6 @@
 from starlette.types import ASGIApp
 
-from voicewell.hosting.guarded import PageReaches, guarded
+from voicewell.hosting.phone_page import PageReaches, guarded
 
 _GOOGLE = "https://accounts.google.com/gsi/"
 

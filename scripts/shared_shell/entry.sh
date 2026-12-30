@@ -64,7 +64,8 @@ installing through the link would replace the other checkout's. Remove the link 
 it installs this checkout's own in seconds."
   fi
   PATH+=":$HOME/.local/bin"
-  command -v uv >/dev/null 2>&1 || entry_misses uv "curl -LsSf https://astral.sh/uv/install.sh | sh"
+  source scripts/shared_shell/uv.sh
+  command -v uv >/dev/null 2>&1 || entry_misses uv "$install_uv"
 }
 
 entry_refuses() {

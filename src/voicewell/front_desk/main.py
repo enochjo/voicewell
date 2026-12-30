@@ -30,6 +30,7 @@ from voicewell.gpus import Gpus, packed_code
 from voicewell.gpus.runpod import RunPod
 from voicewell.gpus.runpod.adapter import RunPodAdapter
 from voicewell.hosting.groups import Groups
+from voicewell.hosting.phone_page import MOST_BYTES_ASKED, PHONE_PAGE
 from voicewell.shared.clock import Clock
 from voicewell.shared.clock.adapter import SystemClock
 from voicewell.shared.desk_link import DeskEnd
@@ -37,12 +38,10 @@ from voicewell.shared.home_shelf import HomeShelf
 from voicewell.shared.home_shelf.adapter import TigrisHomeShelf
 from voicewell.shared.settings import log_to_output, read_settings
 
-PHONE_PAGE = Path(__file__).resolve().parents[3] / "phone_page/dist"
 _DISK = Path("/data")
 _DOMAIN = "voicewell.stream"
 _ADDRESS = f"https://{_DOMAIN}"
 STRIPE_PATH = "/stripe"
-_MOST_BYTES_ASKED = 1_000_000
 
 
 @dataclass(frozen=True)
@@ -89,7 +88,7 @@ class FrontDesk:
                 Mount("/", StaticFiles(directory=self.phone_page, html=True)),
             ],
             lifespan=lambda _app: self.running(),
-            max_body_size=_MOST_BYTES_ASKED,
+            max_body_size=MOST_BYTES_ASKED,
         )
         return guarded_beside_google(app, self.any_session_address)
 

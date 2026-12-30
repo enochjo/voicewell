@@ -7,7 +7,7 @@ from typing_extensions import TypeForm
 
 from voicewell.front_desk.sessions import FIRST_START_SECONDS
 from voicewell.front_desk.website.asks import ASKS
-from voicewell.hosting.page_asks import KEY_BYTES
+from voicewell.hosting.page_asks import HOST_LINK_MARK, KEY_BYTES
 from voicewell.session.messages import AUDIO_PATH, TEXT_PATH, FromPhone, TappedToRecord, ToPhone
 from voicewell.shared.desk_link import GuestKey, HostKey, SessionKey
 from voicewell.shared.languages import LANGUAGES, READABLE
@@ -32,7 +32,12 @@ if __name__ == "__main__":
             ),
             _WIRE / "front_desk_asks.ts": typescript_file(
                 typescript(
-                    {"asks": asks, "KEY_BYTES": KEY_BYTES, "FIRST_START_SECONDS": FIRST_START_SECONDS},
+                    {
+                        "asks": asks,
+                        "KEY_BYTES": KEY_BYTES,
+                        "HOST_LINK_MARK": HOST_LINK_MARK,
+                        "FIRST_START_SECONDS": FIRST_START_SECONDS,
+                    },
                     [],
                     printed_in={"keys": _KEYS},
                 ),

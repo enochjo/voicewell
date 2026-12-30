@@ -86,6 +86,10 @@ class Session:
             calling_in.cancel()
             self._asked.stop()
 
+    @property
+    def is_over(self) -> bool:
+        return self._ended.done()
+
     async def end(self) -> None:
         (await asyncio.shield(self._begun)).end()
 

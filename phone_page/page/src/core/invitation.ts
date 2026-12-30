@@ -1,4 +1,4 @@
-import type { SignInMark } from "../wire/front_desk_asks";
+import { HOST_LINK_MARK, type SignInMark } from "../wire/front_desk_asks";
 import type { GuestKey } from "../wire/keys";
 import { named } from "../wire/read";
 import type { InvitationHappening } from "./happening";
@@ -33,7 +33,6 @@ function toldOfCopying(place: Place, copying: Copying): Step {
 }
 
 const GUEST_KEY = "key";
-const HOST_LINK_MARK = "host";
 
 export function invitedBy(pageAddress: string): GuestKey | null {
   const key = carriedBy({ pageAddress, name: GUEST_KEY });

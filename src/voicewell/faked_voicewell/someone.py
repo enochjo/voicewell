@@ -9,7 +9,7 @@ import httpx2
 from voicewell.front_desk.website import asks
 from voicewell.hosting import page_asks
 from voicewell.hosting.groups import Group
-from voicewell.hosting.page_asks import Ask, Hosting, OnItsWay, Ready, Record, SignInMark
+from voicewell.hosting.page_asks import HOST_LINK_MARK, Ask, Hosting, OnItsWay, Ready, Record, SignInMark
 from voicewell.played_phone import Phone, arrives, over_the_web
 from voicewell.shared.clock import Clock
 from voicewell.shared.desk_link import GuestKey, HostKey, SessionKey
@@ -41,6 +41,9 @@ class Someone:
         shown = await self._asks(asks.SIGN_IN, asks.SignIn(token))
         assert isinstance(shown, page_asks.AccountShown)
         self._sign_in = shown.sign_in
+
+    def opens_the_host_link(self, link: str) -> None:
+        self._sign_in = SignInMark(link.partition(f"#{HOST_LINK_MARK}=")[2])
 
     async def makes(self, group: str) -> Group:
         made = await self._asks(page_asks.MAKE_GROUP, page_asks.MakeGroup(self._sign_in, group))
