@@ -105,11 +105,11 @@ class _CallingIn:
         return self._kept.carrying(session_secret)
 
     def may_have_the_code(self, session: Session) -> bool:
-        stage = self._kept.change(session.number, life.code_fetched).stage
+        stage = self._kept.change(session.number, life.CodeFetched()).stage
         return isinstance(stage, Renting | SettingUp)
 
     def heard_from(self, session: Session, now: SessionNow) -> Orders | None:
-        stage = self._kept.change(session.number, lambda stage, at: life.called_in(stage, at, now)).stage
+        stage = self._kept.change(session.number, life.CalledIn(now)).stage
         self._alarms.ring(session.number)
         return life.orders(stage, now)
 
@@ -152,7 +152,7 @@ class Sessions:
                 return AllRoomsBusy()
             started = self._kept.add(host, group, host_key)
             if why is not None:
-                self._kept.change(started.number, lambda _stage, now: life.never_begun(now, why))
+                self._kept.change(started.number, life.NeverBegun(why))
                 return _yours(started, host_key)
         self._working.begin(started)
         return _yours(started, host_key)
@@ -224,7 +224,7 @@ class Sessions:
             tables.execute("INSERT INTO session_cap VALUES (?)", (cap,))
 
     def _end(self, number: SessionNumber) -> None:
-        self._kept.change(number, life.ended_by_hand)
+        self._kept.change(number, life.EndedByHand())
         self._alarms.ring(number)
 
 

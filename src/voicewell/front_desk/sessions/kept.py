@@ -1,6 +1,5 @@
 import secrets
 import sqlite3
-from collections.abc import Callable
 from dataclasses import dataclass, replace
 from datetime import datetime
 from typing import Literal
@@ -8,7 +7,7 @@ from typing import Literal
 from voicewell.front_desk.credits import Tabs
 from voicewell.front_desk.database import AccountId, Database, SessionNumber
 from voicewell.front_desk.groups import Group, GroupId
-from voicewell.front_desk.sessions.life import Live, Over, Renting, SettingUp, Stage, charged
+from voicewell.front_desk.sessions.life import Charged, Happened, Live, Over, Renting, SettingUp, Stage, begun
 from voicewell.gpus import SESSIONS, Card
 from voicewell.shared.clock import Clock
 from voicewell.shared.desk_link import GuestKey, HostKey, SessionKey
@@ -66,7 +65,7 @@ class KeptSessions:
                     group.id,
                     group.name,
                     self._clock.now().isoformat(),
-                    written(Renting()),
+                    written(begun()),
                 ),
             )
             assert added.lastrowid is not None
@@ -74,13 +73,13 @@ class KeptSessions:
             self._tabs.open(number, host, group.name)
             return self.numbered(number)
 
-    def change(self, number: SessionNumber, decide: Callable[[Stage, datetime], Stage]) -> Session:
+    def change(self, number: SessionNumber, happened: Happened) -> Session:
         with self._database.changing() as tables:
             session = self.numbered(number)
             now = self._clock.now()
-            stage = decide(session.stage, now)
+            stage = happened.changes(session.stage, now)
             if isinstance(stage, SettingUp | Live):
-                stage = charged(stage, now, self._tabs.charge(number, stage.cost))
+                stage = Charged(self._tabs.charge(number, stage.cost)).changes(stage, now)
             if isinstance(stage, Over) and not isinstance(session.stage, Over):
                 if stage.cost is None:
                     self._tabs.drop(number)
