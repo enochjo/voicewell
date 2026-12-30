@@ -1,13 +1,17 @@
 import asyncio
 import sys
-from collections.abc import Callable
+from collections.abc import Callable, Generator
 from concurrent.futures import Executor, ThreadPoolExecutor
+from contextlib import contextmanager
 from dataclasses import dataclass
 from typing import Literal
 
 import torch
 
+from voicewell.session.listener import ModelsDontFit
 from voicewell.shared.machines import NEEDS, gpu_made_by, this_machine
+
+_SAID_WITHOUT_A_TYPE = "out of memory"
 
 
 @dataclass(frozen=True)
@@ -35,3 +39,13 @@ def gpu_here() -> Gpu:
             )
         case _:
             sys.exit(f"{NEEDS}. PyTorch finds neither here, and the models never run on a CPU.")
+
+
+@contextmanager
+def has_to_fit() -> Generator[None]:
+    try:
+        yield
+    except RuntimeError as failed:
+        if isinstance(failed, torch.OutOfMemoryError) or _SAID_WITHOUT_A_TYPE in str(failed):
+            raise ModelsDontFit from failed
+        raise
