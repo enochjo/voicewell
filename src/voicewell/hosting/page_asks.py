@@ -145,6 +145,7 @@ class PricedSpeechModels:
 @dataclass(frozen=True)
 class SpeechModelsOffered:
     usual: SpeechModels
+    highest_hourly_price: str
     pairs: tuple[PricedSpeechModels, ...]
 
 

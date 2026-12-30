@@ -76,7 +76,7 @@ async def test_the_sizes_a_host_chose_are_loaded_on_a_card_with_room_for_them_an
 
 
 @on_an_evening
-async def test_each_pair_of_sizes_is_offered_at_the_cheapest_price_of_a_card_with_room_for_it(v: Voicewell) -> None:
+async def test_each_pair_of_sizes_is_offered_at_its_cheapest_price_beside_the_most_any_may_cost(v: Voicewell) -> None:
     host = await v.host()
     v.runpod.offers(
         Card("NVIDIA RTX A4000", Decimal("0.25"), 16, "NVIDIA"),
@@ -86,6 +86,7 @@ async def test_each_pair_of_sizes_is_offered_at_the_cheapest_price_of_a_card_wit
     offered = await speech_models_offered_to(host)
     prices = {(pair.speech_models.ctc, pair.speech_models.llm): pair.hourly_price for pair in offered.pairs}
     assert offered.usual == SpeechModels("3B", "1B")
+    assert offered.highest_hourly_price == "$1.00"
     assert len(prices) == 4 * 4
     assert [prices[pair] for pair in (("300M", "300M"), ("3B", "1B"), ("3B", "3B"), ("7B", "7B"))] == [
         "$0.25",
@@ -169,6 +170,15 @@ async def test_a_start_is_expected_to_take_as_long_as_the_last_one_with_the_same
     ann = await v.host("Ann")
     anns = await ann.starts(third, SpeechModels("300M", "300M"))
     assert await ann.follows(third) == OnItsWay(anns, "renting", elapsed_seconds=0, expected_seconds=180)
+
+
+@on_an_evening
+async def test_the_first_start_of_bigger_models_is_expected_to_take_longer_as_they_download_more(v: Voicewell) -> None:
+    v.runpod.offers(Card("NVIDIA A40", Decimal("0.70"), 48, "NVIDIA"))
+    host = await v.host()
+    hosts = await host.starts(FIRST, BIGGEST)
+
+    assert await host.follows(FIRST) == OnItsWay(hosts, "renting", elapsed_seconds=0, expected_seconds=481)
 
 
 @on_an_evening
@@ -284,6 +294,31 @@ async def test_a_start_needs_credits_for_10_minutes_on_the_cheapest_card_with_a_
     await host.starts(SECOND)
     await v.passes(seconds=1)
     assert [gpu.card for gpu in v.runpod.gpus] == [a4000]
+
+
+@on_an_evening
+async def test_a_start_of_bigger_models_needs_credits_for_all_the_minutes_it_may_take(v: Voicewell) -> None:
+    v.runpod.offers(Card("NVIDIA A40", Decimal("0.70"), 48, "NVIDIA"))
+    host, broke = await v.host(gift="0.35"), await v.host("Sam", gift="0.10")
+    await host.starts(FIRST, BIGGEST)
+    await broke.starts(a_key("third"), BIGGEST)
+    await v.passes(seconds=1)
+
+    refused, unaffordable = await host.follows(FIRST), await broke.follows(a_key("third"))
+    assert isinstance(refused, StartFailed)
+    assert isinstance(unaffordable, StartFailed)
+    assert amounts(refused.why) == ["$0.36", "$0.35"]
+    assert "22 minutes" in refused.why
+    assert "22 minutes" in unaffordable.why
+    assert v.runpod.gpus == []
+
+    v.owner_runs("gift", "enoch@voicewell.test", "0.01", "the cent short")
+    v.ready_in = NEVER
+    await host.starts(SECOND, BIGGEST)
+    await v.passes(minutes=23)
+    failed = await host.follows(SECOND)
+    assert isinstance(failed, StartFailed)
+    assert "Credits" not in failed.why
 
 
 @on_an_evening

@@ -17,7 +17,6 @@ from voicewell.shared.wire import read_any_version, written
 
 __all__ = ["SessionCost", "Tabs"]
 
-_FIRST_MINUTES = 10
 _HAIKU_ALLOWANCE = Cents(10)
 
 _BILLED_UNIT = timedelta(minutes=1)
@@ -70,22 +69,22 @@ class Tabs:
             tab = OpenTab(group_name, held.count, haiku, out_of_credits=False, speech_models=speech_models)
             tables.execute("INSERT INTO tabs VALUES (?, ?, TRUE, ?)", session, host, written(tab))
 
-    def none_affordable(self, host: AccountId) -> str | None:
+    def none_affordable(self, host: AccountId, *, first_minutes: int) -> str | None:
         held = self._ledger.held(host).credits
         if held > _HAIKU_ALLOWANCE:
             return None
         return (
-            f"You have {held} of Credits, which doesn't cover a session's first {_FIRST_MINUTES} minutes. Buy "
+            f"You have {held} of Credits, which doesn't cover a session's first {first_minutes} minutes. Buy "
             "Credits to start one."
         )
 
-    def too_dear(self, session: SessionNumber, dollars_per_hour: Decimal) -> str | None:
-        needed = Cents.rounded(_gpu_cents(dollars_per_hour, _FIRST_MINUTES), ROUND_CEILING) + _HAIKU_ALLOWANCE
+    def too_dear(self, session: SessionNumber, dollars_per_hour: Decimal, *, first_minutes: int) -> str | None:
+        needed = Cents.rounded(_gpu_cents(dollars_per_hour, first_minutes), ROUND_CEILING) + _HAIKU_ALLOWANCE
         held = self._ledger.held(self._host_of(session)).credits
         if held >= needed:
             return None
         return (
-            f"Starting a session needs {needed} of Credits, enough for its first {_FIRST_MINUTES} minutes. You "
+            f"Starting a session needs {needed} of Credits, enough for its first {first_minutes} minutes. You "
             f"have {held}. Buy Credits to start one."
         )
 

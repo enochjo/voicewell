@@ -22,6 +22,7 @@ from voicewell.shared.tasks import first_done, started
 
 __all__ = [
     "ENDS_ITSELF_AFTER",
+    "HIGHEST_DOLLARS_PER_HOUR",
     "LEFT_OUT_FOR",
     "SESSIONS",
     "Card",
@@ -46,7 +47,7 @@ _LONGEST_RUN = timedelta(hours=2)
 ENDS_ITSELF_AFTER = _LONGEST_RUN - timedelta(minutes=5)
 LEFT_OUT_FOR = timedelta(minutes=2)
 
-_PRICE_LIMIT = Decimal("1.00")
+HIGHEST_DOLLARS_PER_HOUR = Decimal("1.00")
 _MAKER = "NVIDIA"
 _ASKED_AGAIN_AFTER = timedelta(seconds=30)
 _LOOKED_FOR_EVERY = timedelta(seconds=10)
@@ -144,7 +145,9 @@ class Gpus:
         allowed = (
             card
             for card in whole
-            if card.dollars_per_hour <= _PRICE_LIMIT and card.memory_gb >= needs.memory_gb and card.maker == _MAKER
+            if card.dollars_per_hour <= HIGHEST_DOLLARS_PER_HOUR
+            and card.memory_gb >= needs.memory_gb
+            and card.maker == _MAKER
         )
         return sorted(allowed, key=lambda card: card.dollars_per_hour)
 

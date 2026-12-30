@@ -5,7 +5,18 @@ from typing import Literal
 
 from voicewell.front_desk.credits import Tabs
 from voicewell.front_desk.ids import SessionNumber
-from voicewell.front_desk.sessions.life import Gone, Happened, Live, Over, Renting, SettingUp, Stage, begun, charged
+from voicewell.front_desk.sessions.life import (
+    Gone,
+    Happened,
+    Live,
+    Over,
+    Renting,
+    SettingUp,
+    Stage,
+    begun,
+    charged,
+    start_limit_minutes,
+)
 from voicewell.gpus import SESSIONS, Card
 from voicewell.hosting.database import Database
 from voicewell.hosting.groups import AccountId, Group, GroupId
@@ -136,9 +147,11 @@ class KeptSessions:
         return replace(session, stage=stage)
 
     def why_not_rent(self, number: SessionNumber, card: Card) -> str | None:
-        if not isinstance(self.numbered(number).stage, Renting):
+        session = self.numbered(number)
+        if not isinstance(session.stage, Renting):
             return "Its start was cancelled."
-        return self._tabs.too_dear(number, card.dollars_per_hour)
+        first_minutes = start_limit_minutes(session.speech_models)
+        return self._tabs.too_dear(number, card.dollars_per_hour, first_minutes=first_minutes)
 
     def numbered(self, number: SessionNumber) -> Session:
         (session,) = self._every("SELECT * FROM sessions WHERE number = ?", number)
@@ -181,7 +194,7 @@ class KeptSessions:
             speech_models.llm,
             _RECENT_STARTS,
         )
-        return FIRST_START_SECONDS if usual.seconds is None else round(usual.seconds)
+        return round(_first_start_seconds(speech_models) if usual.seconds is None else usual.seconds)
 
     def keep_start_log(self, number: SessionNumber, log: str) -> None:
         with self._database.changing() as tables:
@@ -193,3 +206,7 @@ class KeptSessions:
         else:
             kept = self._database.read("SELECT session, log FROM start_logs WHERE session = ?", _LogRow, number)
         return StartLog(self.numbered(kept[0].session), kept[0].log) if kept else None
+
+
+def _first_start_seconds(speech_models: SpeechModels) -> float:
+    return FIRST_START_SECONDS * max(1, speech_models.download_gb / SpeechModels().download_gb)

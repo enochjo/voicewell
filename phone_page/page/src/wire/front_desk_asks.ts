@@ -144,6 +144,7 @@ export interface SeeSpeechModels {
 export interface SpeechModelsOffered {
   readonly kind: "speech_models_offered";
   readonly usual: SpeechModels;
+  readonly highest_hourly_price: string;
   readonly pairs: readonly PricedSpeechModels[];
 }
 
@@ -321,7 +322,7 @@ const records: Records = {
   group_made: {"group": {"records": ["group"]}},
   delete_voice: {"sign_in": "text", "group": "whole number", "voice": "text"},
   see_speech_models: {"sign_in": "text"},
-  speech_models_offered: {"usual": {"records": ["speech_models"]}, "pairs": {"list": {"records": ["priced_speech_models"]}}},
+  speech_models_offered: {"usual": {"records": ["speech_models"]}, "highest_hourly_price": "text", "pairs": {"list": {"records": ["priced_speech_models"]}}},
   priced_speech_models: {"speech_models": {"records": ["speech_models"]}, "hourly_price": {"orNone": "text"}},
   speech_models_not_offered: {},
   start_session: {"sign_in": "text", "group": "whole number", "host_key": "text", "speech_models": {"orNone": {"records": ["speech_models"]}}},

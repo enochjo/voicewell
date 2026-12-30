@@ -27,6 +27,7 @@ const priced = ({ hourly_price, ...sizes }: Omit<SpeechModels, "kind"> & { reado
 const offer = {
   kind: "speech_models_offered",
   usual: pairOf({ ctc: "3B", llm: "1B" }),
+  highest_hourly_price: "$0.90",
   pairs: [
     priced({ ctc: "3B", llm: "1B", hourly_price: "$0.25" }),
     priced({ ctc: "3B", llm: "7B", hourly_price: "$0.60" }),
@@ -43,7 +44,7 @@ const startAskedOn = (page: PageHeld) =>
   );
 
 describe("Choosing the speech models", () => {
-  test("Models shows today's pair closed, and the expected price of the pair chosen once open", () => {
+  test("Models shows today's pair closed, and what the pair chosen costs, and may at most, once open", () => {
     const page = offeredTo(samsPage());
     const open = pageAfter(page, { kind: "panel_tapped", opens: "models" });
     const bigger = biggestTapped(open.page, "llm");
@@ -51,7 +52,7 @@ describe("Choosing the speech models", () => {
     expect(openShown(page)).toMatchObject({ panel: null, leaf: "models" });
     expect(speechModelsShown(page)?.named).toBe("CTC 3B, LLM 1B");
     expect(open.effects).toEqual([asking(seeSpeechModels)]);
-    expect(speechModelsShown(open.page)?.price).toContain("$0.25");
+    expect(speechModelsShown(open.page)?.price).toMatch(/\$0\.25.*\$0\.90/);
     expect(openShown(bigger).panel).toBe("models");
     expect(speechModelsShown(bigger)).toMatchObject({
       named: "CTC 3B, LLM 7B",

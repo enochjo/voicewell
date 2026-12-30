@@ -155,7 +155,7 @@ async def _start(voicewell: ServedVoicewell, phone: HeldPhone) -> AsyncGenerator
 async def _models(voicewell: ServedVoicewell, phone: HeldPhone) -> AsyncGenerator[None, None]:
     async with _start(voicewell, phone):
         await phone.taps("Models CTC 3B, LLM 1B")
-        await phone.sees("an hour, plus translation")
+        await phone.sees("plus translation")
         yield
 
 

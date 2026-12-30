@@ -8,7 +8,7 @@ from voicewell.gpus import LEFT_OUT_FOR, GpuState, RentedGpu
 from voicewell.shared.desk_link import Orders, SessionNow
 from voicewell.shared.speech_models import SpeechModels
 
-_START_LIMIT = timedelta(minutes=10)
+_USUAL_START_LIMIT_MINUTES = 10
 _DOWNLOADS_GB_A_MINUTE = 3
 _LOOKED_AT_EVERY = timedelta(minutes=1)
 STAYS_AFTER_FAILING = _LOOKED_AT_EVERY * 1.5
@@ -174,10 +174,11 @@ class TimePassed:
     speech_models: SpeechModels
 
     def changes(self, stage: Stage, now: datetime) -> Stage:
-        limit = _start_limit(self.speech_models)
+        limit_minutes = start_limit_minutes(self.speech_models)
+        limit = timedelta(minutes=limit_minutes)
         match stage:
             case SettingUp() if now >= max(stage.cost.rented_at + limit, self.up_since + _HEARS_WITHIN):
-                why = f"The session wasn't ready within {limit // timedelta(minutes=1)} minutes. Please try again."
+                why = f"The session wasn't ready within {limit_minutes} minutes. Please try again."
                 return _set_up_no_more(stage, now, ended_at=stage.cost.rented_at + limit, why=why)
             case Leaving() if now >= _leaves_by(stage, self.up_since):
                 ran_until = (
@@ -210,9 +211,9 @@ type Happened = (
 )
 
 
-def _start_limit(speech_models: SpeechModels) -> timedelta:
+def start_limit_minutes(speech_models: SpeechModels) -> int:
     more_gb = max(0, speech_models.download_gb - SpeechModels().download_gb)
-    return _START_LIMIT + timedelta(minutes=math.ceil(more_gb / _DOWNLOADS_GB_A_MINUTE))
+    return _USUAL_START_LIMIT_MINUTES + math.ceil(more_gb / _DOWNLOADS_GB_A_MINUTE)
 
 
 def begun() -> Stage:

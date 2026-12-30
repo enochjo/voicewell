@@ -60,6 +60,10 @@ export interface SizesShown {
   readonly sizes: readonly { readonly size: ModelSize; readonly chosen: boolean }[];
 }
 
+function priceSays(price: string, { highest_hourly_price: highest }: SpeechModelsOffered): string {
+  return `About ${price} an hour, or up to ${highest} if cheaper cards are taken, plus translation.`;
+}
+
 const KINDS = [
   { kind: "ctc", name: "CTC" },
   { kind: "llm", name: "LLM" },
@@ -83,6 +87,6 @@ export function speechModelsShown(page: PageHeld): SpeechModelsShown | null {
         chosen: size === chosen[kind],
       })),
     })),
-    price: price === null ? "The price can't be shown right now." : `About ${price} an hour, plus translation.`,
+    price: price === null ? "The price can't be shown right now." : priceSays(price, offered),
   };
 }

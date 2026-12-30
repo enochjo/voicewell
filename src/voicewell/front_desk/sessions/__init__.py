@@ -3,7 +3,7 @@ from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from datetime import datetime
-from decimal import ROUND_HALF_UP
+from decimal import ROUND_HALF_UP, Decimal
 from typing import Literal
 
 from voicewell.front_desk.credits import Cents, Tabs
@@ -12,6 +12,7 @@ from voicewell.front_desk.sessions import life
 from voicewell.front_desk.sessions.kept import FIRST_START_SECONDS, KeptSessions, Session
 from voicewell.front_desk.sessions.life import Leaving, Live, Over, Renting, SettingUp
 from voicewell.front_desk.sessions.working import Alarms, Rentals, StartSettings, Working
+from voicewell.gpus import HIGHEST_DOLLARS_PER_HOUR
 from voicewell.hosting.database import Database
 from voicewell.hosting.groups import AccountId, Group, Groups
 from voicewell.hosting.page_asks import (
@@ -127,7 +128,7 @@ class Sessions:
             for session in on:
                 if session.group.id == group.id:
                     return _yours(session, session.guest_key)
-            why = self._tabs.none_affordable(host)
+            why = self._tabs.none_affordable(host, first_minutes=life.start_limit_minutes(speech_models))
             if why is None and len(on) >= self.cap:
                 return AllRoomsBusy("Every computer is busy. Try again in a few minutes.")
             started = self._kept.add(host, group, host_key, speech_models=speech_models)
@@ -140,10 +141,12 @@ class Sessions:
     async def speech_models_offered(self) -> SpeechModelsOffered:
         pairs = [SpeechModels(ctc, llm) for ctc, llm in itertools.product(CTC, LLM)]
         prices = await self._rentals.expected_prices(pairs)
+        highest_hourly_price = _hourly_price(HIGHEST_DOLLARS_PER_HOUR)
         return SpeechModelsOffered(
-            usual=SpeechModels(),
+            SpeechModels(),
+            highest_hourly_price,
             pairs=tuple(
-                PricedSpeechModels(pair, None if price is None else str(Cents.rounded(price * 100, ROUND_HALF_UP)))
+                PricedSpeechModels(pair, None if price is None else _hourly_price(price))
                 for pair, price in zip(pairs, prices, strict=True)
             ),
         )
@@ -216,6 +219,10 @@ class Sessions:
     def _end(self, number: SessionNumber) -> None:
         self._kept.change(number, life.EndedByHand())
         self._alarms.ring(number)
+
+
+def _hourly_price(dollars: Decimal) -> str:
+    return str(Cents.rounded(dollars * 100, ROUND_HALF_UP))
 
 
 def _yours(session: Session, key: SessionKey) -> YourSession:
