@@ -30,7 +30,7 @@ export const rowsOf = (session: HTMLElement) => partsIn(session, ROWS);
 
 export const rowAround = (inside: HTMLElement) => partAround(inside, ROWS);
 
-export const bubbleOf = (row: HTMLElement): string | undefined =>
-  row.querySelector<HTMLElement>('[data-part^="circle "]')?.dataset["part"];
+export const bubbleOf = (row: HTMLElement) =>
+  row.querySelector('[data-part^="circle "]')?.getAttribute("data-part") ?? null;
 
 const marked = (parts: readonly SessionPart[]) => parts.map((part) => `[data-part="${part}"]`).join();

@@ -72,7 +72,7 @@ async def drags(page: Page, *, to: float) -> None:
     await page.evaluate(_DRAGS, to)
 
 
-async def holds(page: Page, *, by: float) -> None:
+async def holds(page: Page, by: float) -> None:
     await page.evaluate(_HOLDS, by)
 
 

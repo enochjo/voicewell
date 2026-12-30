@@ -117,13 +117,10 @@ class Conversation:
         self._session.send(written(message))
 
     def _keeps(self, message: ToPhone) -> None:
-        match message:
-            case Bubble(turn):
-                self._said[turn] = message
-            case BubbleGone(turn):
-                self._said.pop(turn, None)
-            case _:
-                pass
+        if isinstance(message, Bubble):
+            self._said[message.id] = message
+        if isinstance(message, BubbleGone):
+            self._said.pop(message.id, None)
 
     async def reconnects(self, *, meanwhile: Sequence[ToPhone]) -> None:
         self._caught_up.clear()

@@ -33,21 +33,23 @@ export function followingOf(session: HTMLElement, { held, paused }: Follower): F
       return;
     }
     const who = mover.scrolled();
-    if (who === "nobody known" && !held()) {
-      scroll.drawsAt(laid.from);
-      return;
-    }
     const was = laid;
-    if (who === "the reader all along") {
+    if (held()) {
+      laid = { ...was, from: scroll.from() };
+    } else if (who === "nobody known") {
+      scroll.drawsAt(was.from);
+    } else if (who === "the reader") {
+      readerScrolled();
+    } else {
       scroll.drawsAt(scrolledTo());
-    }
-    laid = { ...laid, from: scroll.from() };
-    if (!held()) {
-      kept.readerScrolled({ laid, by: laid.from - was.from, end });
-    }
-    if (who === "the reader all along") {
+      readerScrolled();
       glide({ was, now: laid });
     }
+  };
+  const readerScrolled = () => {
+    const by = scroll.from() - laid.from;
+    laid = { ...laid, from: scroll.from() };
+    kept.readerScrolled({ laid, by, end });
   };
 
   const mover = moverOf(() => {

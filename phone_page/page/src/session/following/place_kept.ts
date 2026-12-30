@@ -12,9 +12,9 @@ interface ReadersPlace {
   readonly isLeaving: boolean;
 }
 
-type Place = "the newest" | ReadersPlace;
+type Keeps = "the newest" | ReadersPlace;
 
-interface Drawn {
+interface Settling {
   readonly conversing: boolean;
   readonly rows: Rows;
   readonly end: number;
@@ -27,16 +27,16 @@ interface Scrolled {
 }
 
 export interface PlaceKept {
-  readonly settles: (drawn: Drawn) => number;
+  readonly settles: (settling: Settling) => number;
   readonly readerScrolled: (scrolled: Scrolled) => void;
   readonly latestAsked: () => void;
   readonly rested: () => void;
 }
 
 export function placeKept(paused: (isPaused: boolean) => void): PlaceKept {
-  const places: Record<Shown, Place> = { "the start-up": "the newest", "the conversation": "the newest" };
+  const places: Record<Shown, Keeps> = { "the start-up": "the newest", "the conversation": "the newest" };
   let shown: Shown = "the start-up";
-  const keeps = (place: Place) => {
+  const keeps = (place: Keeps) => {
     places[shown] = place;
     paused(shown === "the conversation" && place !== "the newest");
   };
@@ -81,7 +81,7 @@ export function placeKept(paused: (isPaused: boolean) => void): PlaceKept {
 
 const isBackAtTheEnd = (was: ReadersPlace, left: number) => left < was.left && left <= AT_THE_END;
 
-export function stillFrom(laid: Laid, { rows, end }: Pick<Drawn, "rows" | "end">): number {
+export function stillFrom(laid: Laid, { rows, end }: Pick<Settling, "rows" | "end">): number {
   const isInView = ([, { bottom }]: readonly [HTMLElement, { readonly bottom: number }]) => bottom > laid.from;
   const first = [...laid.rows].find(isInView);
   const was = first === undefined || rows.has(first[0]) ? laid : drawnAnew(laid, rows);

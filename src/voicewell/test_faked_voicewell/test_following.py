@@ -5,7 +5,7 @@ from functools import partial
 
 from playwright.async_api import Locator, expect
 
-from voicewell.faked_voicewell.finger import drags, holds, lifts
+from voicewell.faked_voicewell.finger import drags
 from voicewell.faked_voicewell.held_phone import CONTROLS_HIGH, HIGH
 from voicewell.session.ids import TurnId
 from voicewell.session.messages import BubbleGone, HostsCredits, SessionEnded, ToPhone
@@ -171,7 +171,7 @@ def test_a_scroll_the_reader_didnt_make_never_stops_the_following(followed: Foll
         page, watched = conversation.phone.page, {}
         for number, (name, frames) in zip((20, 22, 24), scrolls_after_frames.items(), strict=True):
             if name == "under a finger that rests":
-                await holds(page, by=_SMALL_SWIPE_PX)
+                await conversation.phone.holds(_SMALL_SWIPE_PX)
                 await conversation.watched([], every=0)
             await page.evaluate(_BROWSER_SCROLLS_UP, frames)
             conversation.is_told(says(number, more=0))
@@ -410,28 +410,28 @@ def test_a_browsers_scroll_behind_the_naming_card_or_menu_is_undone_once_it_clos
 def test_the_page_never_scrolls_itself_under_a_finger(followed: Followed) -> None:
     async def rests(conversation: Conversation) -> dict[str, Watched]:
         page = conversation.phone.page
-        await holds(page, by=-HIGH / 2)
+        await conversation.phone.holds(-HIGH / 2)
         await conversation.watched([], every=0)
         scrolled = await page.evaluate("scrollY")
-        rests = await conversation.watched([says(_EARLY, more=3), says(NEXT, more=3)], every=0.1)
+        held = await conversation.watched([says(_EARLY, more=3), says(NEXT, more=3)], every=0.1)
         assert await page.evaluate("scrollY") == scrolled
-        await lifts(page)
-        return {"a finger rests": rests, "it lifts": await conversation.watched([], every=0)}
+        await conversation.phone.lifts()
+        return {"a finger rests": held, "it lifts": await conversation.watched([], every=0)}
 
     watched = followed(rests)
 
-    rests = watched["a finger rests"]
-    assert (grew(rests, _EARLY), max(rests[-1].bubbles)) == (1, NEXT)
+    held = watched["a finger rests"]
+    assert (grew(held, _EARLY), max(held[-1].bubbles)) == (1, NEXT)
     assert over(ROUNDED_PX, lambda one: strayed_px(one, bubbles_in_view(one[0])), watched) == {}
 
 
 def test_a_finger_on_a_bubble_that_is_taken_back_never_keeps_the_page_from_scrolling(followed: Followed) -> None:
     async def taken_back(conversation: Conversation) -> dict[str, Watched]:
         page = conversation.phone.page
-        await holds(page, by=0)
+        await conversation.phone.holds(0)
         under = [BubbleGone(TurnId(number)) for number in range(5, NEXT)]
         await conversation.watched([*under, *(says(number, more=3) for number in range(NEXT, 30))], every=0)
-        await lifts(page)
+        await conversation.phone.lifts()
         lifted = await conversation.watched([], every=0)
         assert await page.evaluate(_TO_THE_PAGES_END) <= ROUNDED_PX
         return {"lifted": lifted}
@@ -522,7 +522,7 @@ def test_one_tap_on_latest_brings_a_reader_who_scrolled_up_back_to_the_newest_wo
 
 
 def test_a_double_tap_on_latest_changes_no_bubble_behind_it(followed: Followed) -> None:
-    translated = [replace(says(number, more=3), heard="So wurde es gesagt.") for number in range(10, 25)]
+    translated = [replace(says(number, more=3), heard="So wurde es gesagt.") for number in range(10, NEXT)]
 
     async def taps_twice(conversation: Conversation) -> dict[str, Watched]:
         page, latest, watched = conversation.phone.page, _latest_on(conversation), {}
@@ -546,7 +546,7 @@ def test_a_double_tap_on_latest_changes_no_bubble_behind_it(followed: Followed) 
 
     watched = followed(taps_twice)
 
-    assert [24 in bubbles_in_view(one[-1]) for one in watched.values()] == [True, True, True]
+    assert [LAST in bubbles_in_view(one[-1]) for one in watched.values()] == [True, True, True]
 
 
 def test_latest_hands_its_focus_to_the_newest_words_as_it_goes(followed: Followed) -> None:

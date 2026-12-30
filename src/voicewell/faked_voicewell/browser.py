@@ -9,7 +9,7 @@ from playwright.async_api import ElementHandle, Error, Locator, Page, Route, asy
 from playwright.async_api import TimeoutError as NeverShown
 
 from voicewell.faked_voicewell.filling import Fault, faults_in_filling
-from voicewell.faked_voicewell.finger import swipes
+from voicewell.faked_voicewell.finger import holds, lifts, swipes
 from voicewell.faked_voicewell.held_phone import (
     BELOW_THE_TAB,
     CLOCK_HIGH,
@@ -110,6 +110,12 @@ class BrowserPhone:
 
     async def swipes(self, by: float) -> None:
         await swipes(self.page, by)
+
+    async def holds(self, by: float) -> None:
+        await holds(self.page, by)
+
+    async def lifts(self) -> None:
+        await lifts(self.page)
 
     async def scrolls(self, words: str, to: FromTheTab) -> None:
         said = self.page.get_by_text(words).first
