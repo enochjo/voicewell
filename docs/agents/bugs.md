@@ -1,6 +1,6 @@
 # Bugs
 
-File each bug you find.
+File each bug you find, whether or not you fix it.
 
 - **Labels:** `bug`, and the `area:` label of the code that causes it, if one fits. Add `needs-triage` if you are not fixing it now.
 - **Body:** what went wrong, its cause, the files that hold the cause, and what would have prevented it. Say "Unknown" where you don't know.
