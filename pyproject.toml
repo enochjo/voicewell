@@ -13,7 +13,7 @@ picture = "voicewell.faked_voicewell.command:main"
 bench = "voicewell.benchmark.command:main"
 gpus = "voicewell.gpus.command:main"
 set-up-at-home = "voicewell.own_machine.command:main"
-run-at-home = "voicewell.own_machine.main:main"
+run-at-home = "voicewell.own_machine.start:main"
 
 [build-system]
 requires = ["uv_build>=0.9,<0.14"]

@@ -34,8 +34,9 @@ type = "layers"
 containers = ["voicewell.own_machine"]
 exhaustive = true
 layers = [
+    "start",
     "main | command",
-    "settings | website",
+    "host_link | settings | website",
     "reached | sessions | where_sound_goes",
     "certificates",
     "hardware | network | private_files | terminal",

@@ -1,8 +1,10 @@
+import functools
 import html
 import re
 import secrets
 from collections.abc import Awaitable, Callable
 from pathlib import Path
+from urllib.parse import urlsplit
 
 from starlette.applications import Starlette
 from starlette.requests import Request
@@ -44,6 +46,7 @@ from voicewell.hosting.page_asks import (
     SpeechModelsNotOffered,
     StartSession,
     YourSession,
+    answer,
     answered,
     is_a_key,
 )
@@ -87,7 +90,8 @@ class Website:
         return guarded(page_or_session, self._reaches, more_headers={})
 
     def _reaches(self) -> PageReaches:
-        return PageReaches(self._reached.address.replace("http", "ws", 1), scripts="", styles="", frames="'none'")
+        sessions = " ".join(address.replace("http", "ws", 1) for address in self._reached.addresses)
+        return PageReaches(sessions, scripts="", styles="", frames="'none'")
 
     def _routes(self) -> list[BaseRoute]:
         return [
@@ -97,9 +101,9 @@ class Website:
             self._answered_to_the_host(DELETE_VOICE, self._delete_voice),
             self._answered_to_the_host(SEE_SPEECH_MODELS, self._see_speech_models),
             self._answered_to_the_host(START_SESSION, self._start_session),
-            answered(FOLLOW_START, self._follow_start),
+            Route(FOLLOW_START.path, self._follow_start, methods=["POST"]),
             answered(END_OR_CANCEL, self._end_or_cancel),
-            Route("/about/", self._about),
+            Route("/about/{anything:path}", self._about),
             *([] if self._reached.authority is None else [Route(CERTIFICATE_PATH, self._hand_out_the_certificate)]),
             Mount("/", StaticFiles(directory=self._phone_page, html=True)),
         ]
@@ -138,8 +142,13 @@ class Website:
         group = next((group for group in self._groups.of(_THE_HOST) if group.id == asked.group), None)
         return NotAMember() if group is None else self._sessions.start(group, asked.host_key)
 
-    async def _follow_start(self, asked: FollowStart) -> Ready | SessionOver:
-        return self._sessions.progress(asked.key)
+    async def _follow_start(self, request: Request) -> Response:
+        addresses = self._reached.addresses
+        came_by = next((each for each in addresses if urlsplit(each).hostname == request.url.hostname), addresses[0])
+        return await answer(request, FOLLOW_START, functools.partial(self._progress, came_by))
+
+    async def _progress(self, came_by: str, asked: FollowStart) -> Ready | SessionOver:
+        return self._sessions.progress(asked.key, address=came_by)
 
     async def _end_or_cancel(self, asked: EndOrCancel) -> BillingStopped:
         await self._sessions.end(asked.host_key)

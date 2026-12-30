@@ -1,7 +1,8 @@
 import asyncio
 import logging
-import secrets
+import signal
 import sys
+from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -14,8 +15,9 @@ from voicewell.hosting.groups import Groups
 from voicewell.hosting.page_asks import HOST_LINK_MARK, SignInMark
 from voicewell.hosting.phone_page import PHONE_PAGE
 from voicewell.own_machine import settings
+from voicewell.own_machine.host_link import secret_of_the_host_link
 from voicewell.own_machine.network.adapter import ThisMachinesNetwork
-from voicewell.own_machine.private_files import kept, private_folder
+from voicewell.own_machine.private_files import private_folder
 from voicewell.own_machine.reached import AtOwnAddress, OnTheWifi, Reached
 from voicewell.own_machine.sessions import Hears, OneAtATime
 from voicewell.own_machine.settings import Settings
@@ -58,17 +60,23 @@ class OwnMachine:
 
     @property
     def host_link(self) -> str:
-        return f"{self.reached.address}/#{HOST_LINK_MARK}={self.secret}"
+        return self._host_link_at(self.reached.addresses[0])
+
+    @property
+    def other_host_links(self) -> Sequence[str]:
+        return [self._host_link_at(address) for address in self.reached.addresses[1:]]
+
+    def _host_link_at(self, address: str) -> str:
+        return f"{address}/#{HOST_LINK_MARK}={self.secret}"
 
 
 def assembled(outside: Outside, translator: TranslatorChoice) -> OwnMachine:
     database = Database(outside.folder / "voices.sqlite3")
     database.clear_the_log()
     groups, reached = Groups(database), outside.reached
-    secret = SignInMark(kept(outside.folder / "host-secret", lambda: secrets.token_urlsafe(32).encode()).decode())
+    secret = secret_of_the_host_link(outside.folder)
     hears = Hears(outside.listener, outside.writer, outside.clock)
-    sound_goes = where_sound_goes(translator)
-    sessions = OneAtATime(groups, hears, sound_goes=sound_goes, address=lambda: reached.address)
+    sessions = OneAtATime(groups, hears, sound_goes=where_sound_goes(translator))
     website = Website(
         groups,
         sessions,
@@ -101,6 +109,7 @@ def main() -> None:
                 print("\nEnding, once every remembered voice is saved.", flush=True)
                 await machine.sessions.stop()
 
+    signal.signal(signal.SIGINT, signal.default_int_handler)
     try:
         asyncio.run(served())
     except KeyboardInterrupt:
@@ -141,12 +150,18 @@ def _loaded(speech_models: SpeechModels, precision: Precision) -> Listener:
 
 
 def _tell(machine: OwnMachine, chosen: Settings) -> None:
-    link, address = machine.host_link, machine.reached.address
+    link, address = machine.host_link, machine.reached.addresses[0]
     print("\nVoicewell is on. To host, scan this with your phone, or open the Host link on it:\n")
     segno.make(link).terminal(compact=True)
     print(f"\n  {link}\n")
     print("Keep it to yourself: whoever has it can host, and see your Groups. Guests join by the Invite link.")
+    if others := machine.other_host_links:
+        print("If your phone can't open that one, this machine has other addresses:\n\n  " + "\n  ".join(others) + "\n")
     if chosen.own_address is None:
+        print(
+            f"If a phone can't reach the page at all, let port {chosen.port} through this machine's firewall. On a Mac, "
+            "allow incoming connections when it asks."
+        )
         print(
             "Phones warn that they don't know this machine. Go on to the page all the same. If a phone then can't join, "
             f"let it trust this machine: open {address}{CERTIFICATE_PATH} on it. The README says how."

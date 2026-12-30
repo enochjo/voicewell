@@ -1,18 +1,21 @@
 import ssl
 import sys
+from collections.abc import Sequence
 from pathlib import Path
 from typing import Protocol
 
 from voicewell.own_machine.certificates import Certificates
-from voicewell.own_machine.network import Network
+from voicewell.own_machine.network import HOME_NETWORKS, Link, Network
 from voicewell.shared.clock import Clock
 
 __all__ = ["AtOwnAddress", "OnTheWifi", "Reached"]
 
+_JOINS_ONLY_TWO = 31
+
 
 class Reached(Protocol):
     @property
-    def address(self) -> str: ...
+    def addresses(self) -> Sequence[str]: ...
 
     @property
     def authority(self) -> bytes | None: ...
@@ -28,7 +31,7 @@ class AtOwnAddress:
     tls = None
 
     def __init__(self, address: str) -> None:
-        self.address = address
+        self.addresses = (address,)
 
     def has_moved(self) -> bool:
         return False
@@ -39,17 +42,17 @@ class OnTheWifi:
         self._network = network
         self._port = port
         self._certificates = Certificates(folder, clock)
-        self._addresses = network.addresses()
-        if not self._addresses:
+        self._found = _reached_by_phones(network.links())
+        if not self._found:
             sys.exit(
                 "This machine has no address on a home network, so phones can't reach it. Connect it to your Wi-Fi, or "
                 "give it an HTTPS address of its own with scripts/run-at-home --ask."
             )
-        self._certificates.serve(self._addresses)
+        self._certificates.serve(self._found)
 
     @property
-    def address(self) -> str:
-        return f"https://{self._addresses[0]}:{self._port}"
+    def addresses(self) -> Sequence[str]:
+        return [f"https://{found}:{self._port}" for found in self._found]
 
     @property
     def authority(self) -> bytes:
@@ -60,8 +63,31 @@ class OnTheWifi:
         return self._certificates.serves
 
     def has_moved(self) -> bool:
-        was, now = self.address, self._network.addresses()
-        if now and now != self._addresses:
-            self._certificates.serve(now)
-            self._addresses = now
-        return self.address != was
+        was = self._found
+        self._found = _reached_by_phones(self._network.links()) or was
+        self._certificates.serve(self._found)
+        return self._found[0] != was[0]
+
+
+def _reached_by_phones(links: Sequence[Link]) -> Sequence[str]:
+    reached = filter(_may_reach_phones, links)
+    main_first = sorted(reached, key=lambda link: (link.default_route is None, link.default_route or 0))
+    return [str(link.address.ip) for link in main_first]
+
+
+def _may_reach_phones(link: Link) -> bool:
+    return (
+        _joins_a_network(link)
+        and link.address.network.prefixlen < _JOINS_ONLY_TWO
+        and any(link.address.ip in network for network in HOME_NETWORKS)
+    )
+
+
+def _joins_a_network(link: Link) -> bool:
+    match link.kind:
+        case "physical":
+            return True
+        case "virtual":
+            return link.default_route is not None
+        case "tunnel":
+            return False

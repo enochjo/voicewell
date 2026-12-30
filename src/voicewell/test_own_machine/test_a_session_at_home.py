@@ -10,7 +10,7 @@ import pytest
 from voicewell.faked_voicewell.moments import KOREAN
 from voicewell.faked_voicewell.served_at_home import ServedAtHome, served_at_home
 from voicewell.faked_voicewell.someone import Someone, Started
-from voicewell.hosting.groups import Group
+from voicewell.hosting.groups import AccountId, Group
 from voicewell.hosting.page_asks import (
     DELETE_VOICE,
     END_OR_CANCEL,
@@ -28,6 +28,7 @@ from voicewell.hosting.page_asks import (
     FollowStart,
     Hosting,
     MakeGroup,
+    Ready,
     Record,
     SeeAccount,
     SessionOver,
@@ -35,8 +36,11 @@ from voicewell.hosting.page_asks import (
     SignInMark,
     StartSession,
 )
+from voicewell.own_machine.command import withdraw_the_host_link
 from voicewell.own_machine.main import Outside, assembled
-from voicewell.own_machine.reached import AtOwnAddress
+from voicewell.own_machine.network.fake import FakeNetwork
+from voicewell.own_machine.reached import AtOwnAddress, OnTheWifi
+from voicewell.own_machine.terminal.fake import FakeTerminal
 from voicewell.played_phone import Phone
 from voicewell.session.listener.fake import FakeListener
 from voicewell.session.messages import EndSession, NameVoice
@@ -138,7 +142,10 @@ async def test_nothing_is_said_of_money_members_or_google(tmp_path: Path) -> Non
     [
         (Haiku("sk-ant-1"), "go to Anthropic"),
         (OpenAiCompatible("https://llm.example.com/v1", "gemma", None), "go to llm.example.com"),
-        (OpenAiCompatible("http://localhost:11434/v1", "gemma", None), "by a program on that computer"),
+        (
+            OpenAiCompatible("http://localhost:11434/v1", "gemma", None),
+            "to a program on that computer, which may send them on",
+        ),
         (NoTranslator(), "go no further than the phones here"),
     ],
 )
@@ -236,10 +243,54 @@ async def test_stopping_the_program_ends_the_session_for_everyone(tmp_path: Path
 @at_home
 async def test_the_page_reaches_only_this_machine_and_its_warning_can_be_clicked_through(tmp_path: Path) -> None:
     async with served_at_home(0, [], kept_in=tmp_path) as voicewell, httpx2.AsyncClient() as web:
-        page, about = await web.get(f"{voicewell.address}/"), await web.get(f"{voicewell.address}/about/")
+        page, about, same = [
+            await web.get(f"{voicewell.address}{path}") for path in ("/", "/about/", "/about/index.html")
+        ]
 
         assert "strict-transport-security" not in page.headers
         assert "google" not in page.headers["content-security-policy"]
         assert "someone's own computer" in about.text
         assert "the Host's own computer" in about.text
         assert "Credits" not in about.text
+        assert same.text == about.text
+
+
+@at_home
+async def test_a_new_host_link_shuts_out_whoever_holds_the_old_one(tmp_path: Path) -> None:
+    async with served_at_home(0, [], kept_in=tmp_path) as voicewell:
+        old = voicewell.machine.secret
+        family = await _host_of(voicewell).makes("Family")
+
+    withdraw_the_host_link(tmp_path, FakeTerminal([]))
+
+    async with served_at_home(0, [], kept_in=tmp_path) as voicewell:
+        assert await _asked(voicewell, SEE_ACCOUNT, SeeAccount(old)) == SignedOut(ByHostLink())
+        shown = await _asked(voicewell, SEE_ACCOUNT, SeeAccount(voicewell.machine.secret))
+        assert isinstance(shown, AccountShown)
+        assert shown.groups == (family,)
+
+
+@at_home
+async def test_a_phone_is_led_to_its_session_at_the_address_it_came_by(tmp_path: Path) -> None:
+    network = FakeNetwork("192.168.1.5", "10.0.0.7")
+    clock = SystemClock()
+    reached = OnTheWifi(tmp_path / "certificates", network, clock, port=8443)
+    machine = assembled(Outside(FakeListener([]), NoTranslator(), clock, reached, tmp_path, tmp_path), NoTranslator())
+    group = machine.groups.make(AccountId(1), "Family")
+    host_key = HostKey(b64encode(b"A" * KEY_BYTES).decode())
+    assert isinstance(machine.sessions.start(group, host_key), Hosting)
+
+    led_to = {}
+    for address in (*reached.addresses, "https://voicewell.test"):
+        async with httpx2.AsyncClient(transport=httpx2.ASGITransport(machine.web_app), base_url=address) as web:
+            answer = (await web.post(FOLLOW_START.path, content=written(FollowStart(host_key)))).text
+        ready = read_exactly(answer, FOLLOW_START.answers)
+        assert isinstance(ready, Ready)
+        led_to[address] = ready.address
+    await machine.sessions.stop()
+
+    assert led_to == {
+        "https://192.168.1.5:8443": "https://192.168.1.5:8443",
+        "https://10.0.0.7:8443": "https://10.0.0.7:8443",
+        "https://voicewell.test": "https://192.168.1.5:8443",
+    }

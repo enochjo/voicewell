@@ -26,9 +26,9 @@ _LOG_GUARD = 2**-24
 
 class Diarizer:
     def __init__(self, gpu: Gpu) -> None:
-        folder = model_folder(_MODEL, _MODEL_REVISION)
+        folder = model_folder(_MODEL, revision=_MODEL_REVISION)
         diarizer = AutoModelForAudioFrameClassification.from_pretrained(
-            folder, dtype=torch.float32, attn_implementation=gpu.attention
+            folder, local_files_only=True, dtype=torch.float32, attn_implementation=gpu.attention
         )
         diarizer.to(gpu.device).eval()
         self._model: Nemotron3DiarizationForAudioFrameClassification = diarizer

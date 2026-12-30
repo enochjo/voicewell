@@ -15,7 +15,7 @@ def _then(translator: TranslatorChoice) -> str:
         case Haiku():
             return "The words go to Anthropic to be written as captions."
         case OpenAiCompatible(address) if _is_on_this_machine(address):
-            return "The words are translated by a program on that computer."
+            return "The words go to a program on that computer, which may send them on."
         case OpenAiCompatible(address):
             return f"The words go to {urlsplit(address).hostname} to be written as captions."
         case NoTranslator():

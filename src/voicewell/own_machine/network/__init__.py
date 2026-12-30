@@ -1,11 +1,19 @@
 from collections.abc import Sequence
-from ipaddress import ip_network
-from typing import Protocol
+from dataclasses import dataclass
+from ipaddress import IPv4Interface, ip_network
+from typing import Literal, Protocol
 
-__all__ = ["HOME_NETWORKS", "Network"]
+__all__ = ["HOME_NETWORKS", "Link", "Network"]
 
 HOME_NETWORKS = tuple(map(ip_network, ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16")))
 
 
+@dataclass(frozen=True)
+class Link:
+    address: IPv4Interface
+    kind: Literal["physical", "virtual", "tunnel"]
+    default_route: int | None
+
+
 class Network(Protocol):
-    def addresses(self) -> Sequence[str]: ...
+    def links(self) -> Sequence[Link]: ...

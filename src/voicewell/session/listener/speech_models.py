@@ -81,9 +81,11 @@ class _WordsProcessor(Protocol):
 class _Ctc:
     def __init__(self, model: SpeechModel, precision: Precision, gpu: Gpu) -> None:
         self._device, self._scores = gpu.device, gpu.scores_ctc
-        folder = model_folder(model.name, model.revision)
+        folder = model_folder(model.name, revision=model.revision)
         self._processor = _processor(folder)
-        self._model = AutoModelForCTC.from_pretrained(folder, dtype=_HALF_PRECISION, attn_implementation=gpu.attention)
+        self._model = AutoModelForCTC.from_pretrained(
+            folder, local_files_only=True, dtype=_HALF_PRECISION, attn_implementation=gpu.attention
+        )
         _put_on(gpu, self._model, precision)
         self._blank: int = self._model.config.blank_token_id
         self._silent = {*self._processor.tokenizer.all_special_ids, self._blank}
@@ -131,10 +133,10 @@ class _Ctc:
 class _Llm:
     def __init__(self, model: SpeechModel, precision: Precision, gpu: Gpu) -> None:
         self._device = gpu.device
-        folder = model_folder(model.name, model.revision)
+        folder = model_folder(model.name, revision=model.revision)
         self._processor = _processor(folder)
         self._model = AutoModelForMultimodalLM.from_pretrained(
-            folder, dtype=_HALF_PRECISION, attn_implementation=gpu.attention
+            folder, local_files_only=True, dtype=_HALF_PRECISION, attn_implementation=gpu.attention
         )
         _put_on(gpu, self._model, precision)
         letters = _letters(self._processor.tokenizer)

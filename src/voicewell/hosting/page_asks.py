@@ -257,10 +257,16 @@ def answered[Asked: Record, Answer: Record](
 ) -> Route:
 
     async def answers(request: Request) -> Response:
-        asked = read_exactly((await request.body()).decode(errors="replace"), ask.asked)
-        answer = None if asked is None else await job(asked)
-        if answer is None:
-            return Response(status_code=400)
-        return Response(written(answer), media_type="application/json")
+        return await answer(request, ask, job)
 
     return Route(ask.path, answers, methods=["POST"])
+
+
+async def answer[Asked: Record, Answer: Record](
+    request: Request, ask: Ask[Asked, Answer], job: Callable[[Asked], Awaitable[Answer | None]]
+) -> Response:
+    asked = read_exactly((await request.body()).decode(errors="replace"), ask.asked)
+    said = None if asked is None else await job(asked)
+    if said is None:
+        return Response(status_code=400)
+    return Response(written(said), media_type="application/json")
