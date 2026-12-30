@@ -45,7 +45,7 @@ class LoadedSpeechModels:
             (language, words)
             for written in (
                 drafts,
-                self._llm.corrected(asked, drafts) if any(map(as_heard, drafts.values())) else {},
+                {} if self._ctc.nothing_was_said(drafts) else self._llm.corrected(asked, drafts),
                 *map(self._ctc.in_each_language, through_others),
             )
             for language, words in written.items()
@@ -101,6 +101,9 @@ class _Ctc:
 
     def in_each_language(self, chances: torch.Tensor) -> dict[LanguageCode, str]:
         return {language: self._likeliest(chances, never=never) for language, never in self._never_in.items()}
+
+    def nothing_was_said(self, drafts: Mapping[LanguageCode, str]) -> bool:
+        return self._loses_clean_sound and not any(map(as_heard, drafts.values()))
 
     def fits(self, chances: torch.Tensor, said: Sequence[str]) -> torch.Tensor:
         allowed = chances.clone()

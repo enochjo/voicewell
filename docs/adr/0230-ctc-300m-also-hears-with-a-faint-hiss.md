@@ -1,4 +1,4 @@
-# 230. CTC 300M also hears with a faint hiss, and nothing heard is nothing said
+# 230. CTC 300M also hears with a faint hiss
 
 CTC 300M can lose a whole clean sentence. It wrote nothing of an 11-second clip, though it wrote most of the first 10 seconds. The LLM then began from an empty draft and was stopped after 12 letters.
 
@@ -8,6 +8,8 @@ So CTC 300M hears each sound twice at once, as it is and with that hiss, and whi
 
 The other Sizes hear each sound once, as it is. We haven't tried whether CTC 1B loses sound too.
 
-Where CTC still writes nothing, whatever its Size, the LLM isn't asked and the turn goes. From an empty draft LLM 300M made up words for silence, noise, coughs and scraps of the clips. It never wrote what was said, save the start of that long sentence.
+Where CTC 300M still writes nothing, the LLM isn't asked and the turn goes. From an empty draft LLM 300M made up words for silence, noise, coughs and scraps of the clips. It never wrote what was said, save the start of that long sentence.
 
-The cost: what CTC can't hear at all is lost. A Korean clip cut in the middle of a word gave nothing with the hiss either.
+With the other Sizes the LLM is still asked then, as before, since we haven't tried whether it is right.
+
+The cost: what CTC 300M can't hear at all is lost. A Korean clip cut in the middle of a word gave nothing with the hiss either.
