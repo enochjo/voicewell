@@ -30,13 +30,13 @@ export function Conversation({
   return (
     <ol className="feed" ref={feed} {...markedAs("conversation")}>
       {listening === null ? null : (
-        <li {...markedAs("message")}>
+        <li {...markedAs("bubble row")}>
           <VoicewellsBubble rises={true}>{listening}</VoicewellsBubble>
         </li>
       )}
       {said.map((item) =>
         item.kind === "note" ? (
-          <li key={`note-${item.id}`} className="note" {...markedAs("message")}>
+          <li key={`note-${item.id}`} className="note" {...markedAs("bubble row")}>
             <span className="note-words">{item.text}</span>
           </li>
         ) : (
@@ -72,7 +72,7 @@ function Said({
   const drawn = useRef<HTMLDivElement>(null);
   useTapped(drawn, original === null ? null : () => bubbleTapped(id));
   return (
-    <li className={opensRun ? look : `continues ${look}`} {...markedAs("message")}>
+    <li className={opensRun ? look : `continues ${look}`} {...markedAs("bubble row")}>
       <Message
         circle={
           <div {...markedAs(`circle ${id}`)}>

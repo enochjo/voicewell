@@ -1,4 +1,4 @@
-export type RowPart = "invitation" | "message" | "problem" | "ending";
+export type RowPart = "invitation" | "bubble row" | "problem" | "ending";
 
 export type SlidingPart = "speaker" | "said" | "not captioned" | "foot";
 
@@ -24,7 +24,7 @@ function partAround(inside: HTMLElement, parts: readonly SessionPart[]): HTMLEle
 
 export const isMarkedAs = (element: HTMLElement, part: SessionPart) => element.matches(marked([part]));
 
-const ROWS: readonly RowPart[] = ["invitation", "message", "problem", "ending"];
+const ROWS: readonly RowPart[] = ["invitation", "bubble row", "problem", "ending"];
 
 export const rowsOf = (session: HTMLElement) => partsIn(session, ROWS);
 
