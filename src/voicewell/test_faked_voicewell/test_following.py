@@ -24,10 +24,27 @@ from voicewell.test_faked_voicewell.conversing import (
 
 _SMALL_SWIPE_PX = 40
 _EARLY, _IN_VIEW = 3, 17
-_BROWSER_SCROLLS_UP = """() => {
-  const was = scrollY;
-  scrollBy({ top: -innerHeight / 2, behavior: "instant" });
-  return was - scrollY;
+_BROWSER_SCROLLS_UP = """(framesAfter) => {
+  window.browserScrolled = new Promise((scrolled) => {
+    const sizes = new MutationObserver(async () => {
+      sizes.disconnect();
+      for (let frame = 0; frame < framesAfter; frame++) {
+        await new Promise(requestAnimationFrame);
+      }
+      const was = scrollY;
+      scrollBy({ top: -innerHeight / 2, behavior: "instant" });
+      scrolled(was - scrollY);
+    });
+    sizes.observe(document.querySelector(".feed"), { childList: true });
+  });
+}"""
+_NO_TOUCH_SCROLLS_UP = """() => scrollBy({ top: -innerHeight / 2, behavior: "instant" })"""
+_NO_TOUCH_GLIDES_TO_THE_TOP = """async () => {
+  const [was, from] = [scrollY, performance.now()];
+  scrollTo({ top: 0, behavior: "smooth" });
+  while (scrollY > was - 20 && performance.now() - from < 1000) {
+    await new Promise(requestAnimationFrame);
+  }
 }"""
 
 
@@ -85,16 +102,51 @@ def test_the_newest_bubble_stays_where_it_is_while_an_older_one_changes_height(f
 
 
 def test_a_scroll_the_reader_didnt_make_never_stops_the_following(followed: Followed) -> None:
+    scrolls_after_frames = {"as a Bubble comes": 0, "a frame after one came": 2}
+
     async def scrolled(conversation: Conversation) -> dict[str, Watched]:
-        moved = await conversation.phone.page.evaluate(_BROWSER_SCROLLS_UP)
-        assert moved > CONTROLS_HIGH
-        await asyncio.sleep(A_WORD_SECONDS)
-        return await conversation.watched_in_turn({"a new Bubble": says(NEXT, more=0)})
+        page, watched = conversation.phone.page, {}
+        for number, (name, frames) in zip((20, 22), scrolls_after_frames.items(), strict=True):
+            await page.evaluate(_BROWSER_SCROLLS_UP, frames)
+            conversation.is_told(says(number, more=0))
+            assert await page.evaluate("browserScrolled") > CONTROLS_HIGH
+            await asyncio.sleep(A_WORD_SECONDS)
+            watched[name] = await conversation.watched([says(number + 1, more=0)], every=0)
+        return watched
 
     watched = followed(scrolled)
 
-    assert max(watched["a new Bubble"][-1].bubbles) == NEXT
+    assert [max(one[-1].bubbles) for one in watched.values()] == [21, 23]
     assert over(0, hidden_px, watched) == {}
+
+
+def test_a_scroll_up_without_a_touch_stops_the_following_as_a_fingers_does(followed: Followed) -> None:
+    said = {"a new Bubble": says(NEXT, more=3), "one below gains a line": says(LAST, more=1)}
+    meanwhile = [says(number, more=3) for number in range(21, 25)]
+
+    async def read(conversation: Conversation) -> dict[str, Watched]:
+        page = conversation.phone.page
+        await page.evaluate(_NO_TOUCH_SCROLLS_UP)
+        await conversation.watched([], every=0)
+        watched = await conversation.watched_in_turn(said)
+        await conversation.phone.swipes(2 * HIGH)
+        await conversation.watched([], every=0)
+        await page.evaluate(_NO_TOUCH_GLIDES_TO_THE_TOP)
+        to_the_top = await conversation.watched(meanwhile, every=0.1)
+        return {
+            **watched,
+            "a glide to the top": to_the_top,
+            "at the top": await conversation.watched([says(25, more=3)], every=0),
+        }
+
+    watched = followed(read)
+
+    assert [max(one[-1].bubbles) for one in watched.values()] == [20, 20, 24, 25]
+    glide = watched["a glide to the top"]
+    assert 0 not in bubbles_in_view(glide[0])
+    assert 0 in bubbles_in_view(glide[-1]) & bubbles_in_view(watched["at the top"][0])
+    kept = {name: watched[name] for name in (*said, "at the top")}
+    assert over(ROUNDED_PX, lambda one: strayed_px(one, bubbles_in_view(one[0])), kept) == {}
 
 
 def test_bubbles_taken_back_as_others_come_never_stop_the_following(followed: Followed) -> None:
