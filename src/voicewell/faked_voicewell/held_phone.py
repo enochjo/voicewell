@@ -6,6 +6,7 @@ __all__ = [
     "BELOW_THE_TAB",
     "CLOCK_HIGH",
     "CONTROLS_HIGH",
+    "HIGH",
     "PICTURES",
     "SHOWS_WITHIN_SECONDS",
     "FromTheTab",
@@ -16,6 +17,7 @@ __all__ = [
 
 PICTURES = Path("phone_page/pictures")
 SHOWS_WITHIN_SECONDS = 20
+HIGH = 852
 CLOCK_HIGH = 59
 CONTROLS_HIGH = 83
 

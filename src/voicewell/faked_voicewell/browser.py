@@ -14,6 +14,7 @@ from voicewell.faked_voicewell.held_phone import (
     BELOW_THE_TAB,
     CLOCK_HIGH,
     CONTROLS_HIGH,
+    HIGH,
     PICTURES,
     SHOWS_WITHIN_SECONDS,
     FromTheTab,
@@ -21,12 +22,12 @@ from voicewell.faked_voicewell.held_phone import (
     NotOnTheScreen,
 )
 
-__all__ = ["ENGINES", "HIGH", "BrowserPhone", "Engine", "browser_phone"]
+__all__ = ["ENGINES", "BrowserPhone", "Engine", "browser_phone"]
 
 type Engine = Literal["chromium", "webkit"]
 ENGINES: Mapping[Engine, str] = {"chromium": "Android's browser engine", "webkit": "Safari's browser engine"}
 
-_WIDE, HIGH = 393, 852
+_WIDE = 393
 _COVERED: Mapping[str, int] = {"top": CLOCK_HIGH, "right": 0, "bottom": CONTROLS_HIGH, "left": 0}
 
 _SAFE_AREA = re.compile(r"env\(\s*safe-area-inset-(top|right|bottom|left)\s*(?:,[^)]*)?\)")
