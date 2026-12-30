@@ -122,6 +122,7 @@ addopts = ["--strict-markers", "-p", "no:cacheprovider", "-p", "run_of_tests"]
 interfaces = [
     "voicewell.*",
     "voicewell.test_front_desk.evening",
+    "voicewell.test_faked_voicewell.conversing",
     "voicewell.test_session.playing",
     "voicewell.test_session.played_orders",
     "voicewell.test_session.played_table",

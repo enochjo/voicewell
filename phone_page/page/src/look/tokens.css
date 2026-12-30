@@ -46,6 +46,7 @@
   --over-shadow: 0 6px 28px rgba(0, 0, 0, 0.2);
   --menu-shadow: drop-shadow(-6px 0 14px rgba(0, 0, 0, 0.2));
   --menu-shadow-room: 36px;
+  --latest-shadow: 0 1px 10px rgba(0, 0, 0, 0.2);
 
   --corrected: #f5b800;
   --corrected-glow: color-mix(in srgb, var(--corrected) 50%, transparent);
@@ -154,6 +155,11 @@
   --naming-card: 270px;
   --grown-from: 0.06;
   --circle-tap-room: -6px;
+
+  --latest: 34px;
+  --latest-tap-room: -6px;
+  --latest-gap: 6px;
+  --latest-icon: 1em;
 
   --menu-card: 318px;
   --menu-in-top: 20px;
@@ -290,6 +296,7 @@
   --ease-slowing: ease-out;
   --ease-steady: linear;
   --ease-growing: cubic-bezier(0.3, 0.7, 0.2, 1);
+  --ease-gliding: cubic-bezier(0.3, 0.7, 0.2, 1);
   --ease-let-go: cubic-bezier(0.2, 0.9, 0.3, 1);
   --ease-unrolling: cubic-bezier(0.45, 0, 0.2, 1);
   --moves: 1;
@@ -308,7 +315,8 @@
   --motion-grow-in: 0.18s;
   --motion-rise: 0.4s;
   --rise-from: 16px;
-  --motion-glide: 0.11s;
+  --motion-glide: 0.26s;
+  --motion-gap-waits: 0.1s;
   --motion-prepared: 1.2s;
   --motion-unroll: 1.1s;
   --motion-over: 0.4s;
@@ -320,7 +328,6 @@
   --motion-dashes-wait: 0.25s;
   --motion-dashes-even: 0.4s;
   --motion-original-waits: 0.18s;
-  --motion-bubble-grows: 0.26s;
   --motion-word-comes: 0.3s;
   --motion-word-turns: 0.15s;
   --motion-words-turned: 1.2s;

@@ -1,4 +1,4 @@
-# 222. A RunPod GPU for each session
+# 231. A RunPod GPU for each session
 
 Each session rents a RunPod GPU of its own, started from RunPod's PyTorch template with our pinned libraries and models, so a GPU costs money only while a session uses it. It is rented on the cheapest Card in RunPod's live catalog with room for the session's Speech models (ADR 225), at $1 an hour at most, with RunPod's scheduled stop set, so it stops on time even if our own code hangs.
 

@@ -3,7 +3,7 @@ import { motionTime, tokenNumber } from "../look/token_values";
 import { clock } from "../world/clock";
 import { whenResized } from "../world/visible_height";
 import { whenItNears } from "./beside_the_tab";
-import { whileItSlides } from "./bubble_slides";
+import { whenItSlides } from "./gliding";
 import { type Around, type BubbleAndCircle, useDrawnAround } from "./hooks/drawn_around";
 import { type Counts, dashed, evenCount } from "./shape_dashes";
 import { edgesOf, type Outline, type Sizes, sizesOf } from "./shape_edges";
@@ -129,22 +129,20 @@ function keptDrawn(
 ): { readonly again: () => void; readonly stop: () => void } {
   let nearness = 0;
   const again = () => {
+    const { top, circleGoes } = sizes();
     draw(nearness);
-    circlePlace.style.translate = nearness === 0 ? "" : `${-sizes().circleGoes * nearness}px`;
+    lines.style.translate = `0 ${top}px`;
+    circlePlace.style.translate = `${-circleGoes * nearness}px ${top}px`;
   };
   const measuredAgain = () => {
     resized();
     again();
   };
-  let stopSliding: () => void = () => undefined;
-  const stopHearing = whenResized([lines, bubble, circlePlace], () => {
-    measuredAgain();
-    stopSliding();
-    stopSliding = whileItSlides(bubble, measuredAgain);
-  });
+  const stopHearing = whenResized([lines, bubble, circlePlace], measuredAgain);
+  const stopSliding = whenItSlides(bubble, measuredAgain);
   const letGo = whenItNears(
     bubble,
-    () => sizes().circle,
+    () => sizes().top + sizes().circle,
     (now) => {
       nearness = now;
       again();
@@ -156,6 +154,7 @@ function keptDrawn(
       letGo();
       stopHearing();
       stopSliding();
+      lines.style.translate = "";
       circlePlace.style.translate = "";
     },
   };

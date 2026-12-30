@@ -5,14 +5,16 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Literal
 
-from playwright.async_api import Error, Locator, Page, Route, async_playwright
+from playwright.async_api import ElementHandle, Error, Locator, Page, Route, async_playwright
 from playwright.async_api import TimeoutError as NeverShown
 
 from voicewell.faked_voicewell.filling import Fault, faults_in_filling
+from voicewell.faked_voicewell.finger import holds, lifts, swipes
 from voicewell.faked_voicewell.held_phone import (
     BELOW_THE_TAB,
     CLOCK_HIGH,
     CONTROLS_HIGH,
+    HIGH,
     PICTURES,
     SHOWS_WITHIN_SECONDS,
     FromTheTab,
@@ -25,12 +27,12 @@ __all__ = ["ENGINES", "BrowserPhone", "Engine", "browser_phone"]
 type Engine = Literal["chromium", "webkit"]
 ENGINES: Mapping[Engine, str] = {"chromium": "Android's browser engine", "webkit": "Safari's browser engine"}
 
-_WIDE, _HIGH = 393, 852
+_WIDE = 393
 _COVERED: Mapping[str, int] = {"top": CLOCK_HIGH, "right": 0, "bottom": CONTROLS_HIGH, "left": 0}
 
 _SAFE_AREA = re.compile(r"env\(\s*safe-area-inset-(top|right|bottom|left)\s*(?:,[^)]*)?\)")
 
-_STILL_FRAMES = 10
+_STILL_FRAMES = 20
 _HOLDS_STILL = """(frames) => new Promise((still) => {
   const page = document.scrollingElement;
   const moves = (animation) => animation.playState === "running" && animation.effect.getComputedTiming().endTime !== Infinity;
@@ -43,6 +45,25 @@ _HOLDS_STILL = """(frames) => new Promise((still) => {
   };
   look();
 })"""
+
+_FIRST_IN_VIEW_ONCE_STILL = """async (all) => {
+  const drawn = () => new Promise(requestAnimationFrame);
+  const places = () => all.map((one) => Object.values(one.getBoundingClientRect().toJSON())).join();
+  for (let before = null; before !== places(); ) {
+    before = places();
+    await drawn();
+    await drawn();
+  }
+  const isInView = (one) => {
+    const { top, bottom } = one.getBoundingClientRect();
+    return bottom > 0 && top < innerHeight;
+  };
+  return all.find(isInView) ?? null;
+}"""
+_BELOW_THE_MIDDLE = """(one) => {
+  const { top, bottom } = one.getBoundingClientRect();
+  return (top + bottom - innerHeight) / 2;
+}"""
 
 
 class DoesNotFillTheScreen(Exception):
@@ -68,28 +89,46 @@ class BrowserPhone:
             .or_(on.get_by_role("switch", name=name, exact=True))
         )
         try:
-            await named.first.tap()
+            await (await self._brought_into_view(named)).tap()
         except NeverShown as never:
             raise await self._not_there(name, does="tap") from never
+
+    async def _brought_into_view(self, named: Locator) -> Locator | ElementHandle:
+        await named.first.wait_for()
+        in_view = await self.page.evaluate_handle(_FIRST_IN_VIEW_ONCE_STILL, await named.element_handles())
+        seen = in_view.as_element()
+        if seen is None:
+            await self.swipes(await named.first.evaluate(_BELOW_THE_MIDDLE))
+        return seen or named.first
 
     async def types(self, words: str) -> None:
         await self._shows(self.page.locator("input:focus"), within=SHOWS_WITHIN_SECONDS, does="type", what=words)
         await self.page.keyboard.type(words)
 
     async def swipes_down(self) -> None:
-        await self.page.evaluate("scrollBy(0, -innerHeight / 2)")
+        await self.swipes(-HIGH / 2)
+
+    async def swipes(self, by: float) -> None:
+        await swipes(self.page, by)
+
+    async def holds(self, by: float) -> None:
+        await holds(self.page, by)
+
+    async def lifts(self) -> None:
+        await lifts(self.page)
 
     async def scrolls(self, words: str, to: FromTheTab) -> None:
         said = self.page.get_by_text(words).first
         await self._shows(said, within=SHOWS_WITHIN_SECONDS, does="scroll to", what=words)
         tab = self.page.get_by_role("button", name="Menu", exact=True)
-        await said.evaluate(
+        by: float = await said.evaluate(
             """(words, [tab, below]) => {
               const { top, bottom } = tab.getBoundingClientRect();
-              scrollBy({ top: words.getBoundingClientRect().top - (top + bottom) / 2 - below, behavior: "instant" });
+              return words.getBoundingClientRect().top - (top + bottom) / 2 - below;
             }""",
             [await tab.element_handle(), BELOW_THE_TAB[to]],
         )
+        await self.swipes(by)
 
     async def reloads(self) -> None:
         await self.page.reload()
@@ -135,7 +174,7 @@ def _saved(picture: bytes, file: Path) -> None:
 
 
 @asynccontextmanager
-async def browser_phone(engine: Engine) -> AsyncGenerator[BrowserPhone, None]:
+async def browser_phone(engine: Engine, *, dots_per_px: int) -> AsyncGenerator[BrowserPhone, None]:
     async with async_playwright() as playwright:
         try:
             browser = await playwright[engine].launch()
@@ -145,9 +184,9 @@ async def browser_phone(engine: Engine) -> AsyncGenerator[BrowserPhone, None]:
                 f"  uv run playwright install --with-deps {engine}\n{failed.message}"
             ) from failed
         context = await browser.new_context(
-            viewport={"width": _WIDE, "height": _HIGH},
-            screen={"width": _WIDE, "height": _HIGH},
-            device_scale_factor=3,
+            viewport={"width": _WIDE, "height": HIGH},
+            screen={"width": _WIDE, "height": HIGH},
+            device_scale_factor=dots_per_px,
             is_mobile=True,
             has_touch=True,
         )

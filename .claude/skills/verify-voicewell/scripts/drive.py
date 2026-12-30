@@ -91,7 +91,7 @@ class _Journey:
 
     async def _phone(self, name: str) -> BrowserPhone:
         if name not in self._phones:
-            phone = await self._open_phones.enter_async_context(browser_phone(self._engine))
+            phone = await self._open_phones.enter_async_context(browser_phone(self._engine, dots_per_px=3))
 
             def hears(request: Request) -> None:
                 if request.url.endswith("/faked/copied"):

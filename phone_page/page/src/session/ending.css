@@ -1,11 +1,8 @@
 @import "../look/tokens.css";
 
-.bubble:has(> .ended-slot) {
+.bubble:has(> .ended-sheet) {
   padding: 0;
   background: none;
-}
-.ended-slot {
-  overflow: hidden;
 }
 .ended-sheet,
 .ended-foot {

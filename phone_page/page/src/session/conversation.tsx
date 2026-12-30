@@ -2,12 +2,12 @@ import { type ReactNode, useRef } from "react";
 import { type BubbleShown, CORRECTED_SHOWN_FOR_SECONDS, type ConversationShown } from "../core/conversation";
 import { type Arrival, useCameIn } from "../look/hooks/came_in";
 import { useChanged } from "../look/hooks/changed";
-import { FADES_IN, FOLDS, GIVES_WAY, timed, timedAfter } from "../look/motion";
+import { FADES_IN, GIVES_WAY, timed, timedAfter } from "../look/motion";
 import { PersonIcon } from "../parts/icons";
 import { Under } from "../parts/under";
 import { movesPastTheTab } from "./beside_the_tab";
+import { GLIDES } from "./gliding";
 import { useDrawnBefore } from "./hooks/drawn_before";
-import { useSlides } from "./hooks/slides";
 import { useTapped } from "./hooks/tapped";
 import { useWhileItStands } from "./hooks/while_it_stands";
 import { Message, VoicewellsBubble } from "./message";
@@ -30,13 +30,13 @@ export function Conversation({
   return (
     <ol className="feed" ref={feed} {...markedAs("conversation")}>
       {listening === null ? null : (
-        <li>
+        <li {...markedAs("bubble row")}>
           <VoicewellsBubble rises={true}>{listening}</VoicewellsBubble>
         </li>
       )}
       {said.map((item) =>
         item.kind === "note" ? (
-          <li key={`note-${item.id}`} className="note">
+          <li key={`note-${item.id}`} className="note" {...markedAs("bubble row")}>
             <span className="note-words">{item.text}</span>
           </li>
         ) : (
@@ -71,10 +71,8 @@ function Said({
   const { whose, look } = drawnFor(voice);
   const drawn = useRef<HTMLDivElement>(null);
   useTapped(drawn, original === null ? null : () => bubbleTapped(id));
-  const name = opensRun ? voice?.name : undefined;
-  useSlides(drawn, FOLDS, [name, original?.shown, notCaptioned].join());
   return (
-    <li className={opensRun ? look : `continues ${look}`}>
+    <li className={opensRun ? look : `continues ${look}`} {...markedAs("bubble row")}>
       <Message
         circle={
           <div {...markedAs(`circle ${id}`)}>
@@ -89,7 +87,7 @@ function Said({
         {voice === null || !opensRun ? null : <Speaker voice={voice} />}
         <Words says={{ words, unfinished }} original={original === null ? null : original.shown} justSaid={justSaid} />
         {original === null ? null : (
-          <Under open={original.shown} folds={FOLDS} foldedAway={null}>
+          <Under open={original.shown} folds={GLIDES} foldedAway={null}>
             <Original shown={original.shown}>{original.words}</Original>
           </Under>
         )}
