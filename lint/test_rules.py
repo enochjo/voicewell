@@ -555,16 +555,19 @@ def test_a_generated_file_has_comments_only_at_its_top(said: Sequence[str], gene
 
 
 @pytest.mark.parametrize(
-    ("rules", "said"),
+    ("rules", "said", "other"),
     [
-        (["adrs"], "As ADR 2 says"),
-        ([], "As ADR 1 says"),
-        (["adrs"], "See `src/gone.py`"),
-        ([], "See `src/a.py`"),
+        (["adrs"], "As ADR 2 says", "0003-b.md"),
+        ([], "As ADR 1 says", "0003-b.md"),
+        (["adrs"], "See `src/gone.py`", "0003-b.md"),
+        ([], "See `src/a.py`", "0003-b.md"),
+        (["adrs"], "A", "0001-b.md"),
     ],
 )
-def test_a_document_names_only_what_is_there(rules: Sequence[str], said: str) -> None:
-    documents = _placed({"docs/adr/0001-a.md": f"# 1. A\n\n{said}"})
+def test_a_record_shares_its_number_with_no_other_and_names_only_what_is_there(
+    rules: Sequence[str], said: str, other: str
+) -> None:
+    documents = _placed({"docs/adr/0001-a.md": f"# 1. A\n\n{said}", f"docs/adr/{other}": f"# {int(other[:4])}. B"})
     assert _rules(misdirections(documents, [*documents, PurePath("src/a.py")])) == rules
 
 
