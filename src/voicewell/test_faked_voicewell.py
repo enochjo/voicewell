@@ -62,6 +62,7 @@ _SCREENS_PER_SECOND = 60
 _FEWEST_FRAMES = 4
 _ROUNDED_PX = 2
 _LINE_PX = 20
+_SMALL_SWIPE_PX = 40
 _CONTROLS_TOP = HIGH - CONTROLS_HIGH
 _EARLY, _IN_VIEW, _LAST, _NEXT = 3, 17, 19, 20
 _SAYS_MORE = (
@@ -488,6 +489,29 @@ def test_bubbles_taken_back_as_others_come_never_stop_the_following(followed: _F
     assert _over(0, _hidden_px, watched) == {}
 
 
+def test_what_is_left_glides_down_when_the_newest_bubble_is_taken_back(followed: _Followed) -> None:
+    comes, goes = _says(_NEXT, more=3), BubbleGone(TurnId(_NEXT))
+
+    async def taken_back(conversation: _Conversation) -> dict[str, _Watched]:
+        followed = {
+            "it comes": await conversation.watched([comes], every=0),
+            "it goes": await conversation.watched([goes], every=0),
+        }
+        await conversation.watched([replace(comes, id=TurnId(_NEXT + 1))], every=0)
+        await conversation.phone.swipes(-_SMALL_SWIPE_PX)
+        await conversation.watched([], every=0)
+        gone = await conversation.watched([BubbleGone(TurnId(_NEXT + 1))], every=0)
+        return {**followed, "it goes from a reader near the end": gone}
+
+    watched = followed(taken_back)
+
+    before = watched["it comes"][0].newest.bottom
+    after = [one[-1] for one in watched.values()]
+    assert [max(frame.bubbles) for frame in after] == [_NEXT, _LAST, _LAST]
+    assert max(abs(frame.newest.bottom - before) for frame in after) <= _ROUNDED_PX
+    assert _over(0, _jumped_px, watched) == {}
+
+
 def test_a_reader_who_scrolled_up_keeps_their_place(followed: _Followed) -> None:
     said = {
         "a new Bubble": _says(_NEXT, more=3),
@@ -508,6 +532,41 @@ def test_a_reader_who_scrolled_up_keeps_their_place(followed: _Followed) -> None
     assert max(watched["a new Bubble"][-1].bubbles) == _NEXT
     assert [_grew(watched[name], bubble.id) for name, bubble in said.items()] == [0, 1, -1, 1, -1]
     assert _over(_ROUNDED_PX, lambda one: _strayed_px(one, in_view), watched) == {}
+
+
+def test_a_small_swipe_up_is_enough_to_stop_the_following(followed: _Followed) -> None:
+    async def read(conversation: _Conversation) -> dict[str, _Watched]:
+        await conversation.phone.swipes(-_SMALL_SWIPE_PX)
+        await conversation.watched([], every=0)
+        return await conversation.watched_in_turn({"a new Bubble": _says(_NEXT, more=3)})
+
+    watched = followed(read)
+
+    assert max(watched["a new Bubble"][-1].bubbles) == _NEXT
+    in_view = _in_view(watched["a new Bubble"][0])
+    assert _over(_ROUNDED_PX, lambda one: _strayed_px(one, in_view), watched) == {}
+
+
+def test_messages_that_come_during_a_swipe_leave_the_page_under_the_finger(followed: _Followed) -> None:
+    said = [_says(_EARLY, more=1), _says(_NEXT, more=3), _says(_EARLY, more=3)]
+
+    async def swiped(conversation: _Conversation, told: Sequence[ToPhone]) -> _Watched:
+        watched, _ = await asyncio.gather(conversation.watched(told, every=0.1), conversation.phone.swipes_down())
+        return watched
+
+    async def twice(conversation: _Conversation) -> dict[str, _Watched]:
+        quiet = await swiped(conversation, [])
+        await conversation.phone.swipes(HIGH)
+        await conversation.watched([], every=0)
+        return {"quiet": quiet, "with messages": await swiped(conversation, said)}
+
+    watched = followed(twice)
+
+    down = {name: one[-1].bubbles[_IN_VIEW].top - one[0].bubbles[_IN_VIEW].top for name, one in watched.items()}
+    assert max(watched["with messages"][-1].bubbles) == _NEXT
+    assert _grew(watched["with messages"], _EARLY) == 1
+    assert down["quiet"] > HIGH / 4
+    assert abs(down["with messages"] - down["quiet"]) <= _ROUNDED_PX
 
 
 def test_following_goes_on_once_the_reader_scrolls_back_to_the_end(followed: _Followed) -> None:
