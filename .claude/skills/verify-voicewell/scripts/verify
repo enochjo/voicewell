@@ -24,8 +24,10 @@ up() {
   rm -rf "$kept/disk"
   mkdir -p "$kept/disk"
   touch "$kept/began"
-  TMPDIR="$PWD/$kept/disk" setsid scripts/run-faked --port 0 >"$kept/voicewell.log" 2>&1 &
+  set -m
+  TMPDIR="$PWD/$kept/disk" scripts/run-faked --port 0 >"$kept/voicewell.log" 2>&1 &
   echo $! >"$kept/process"
+  set +m
   for ((waited = 0; waited < 180; waited++)); do
     if grep -o 'http://localhost:[0-9]*' "$kept/voicewell.log" >"$kept/address"; then
       doctor
