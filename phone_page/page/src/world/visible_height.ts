@@ -1,5 +1,3 @@
-import { tokenNumber } from "../look/token_values";
-
 const TIGHT_UP_TO = 692;
 
 const followers = new Set<() => void>();
@@ -10,15 +8,24 @@ export function followVisibleHeight(): void {
     return;
   }
   const page = document.documentElement;
+  followShortestPage(page);
   const followed = () => {
     page.style.setProperty("--visible-height", `${viewport.height * viewport.scale}px`);
-    page.classList.toggle("tight", tokenNumber("--shortest-page") <= TIGHT_UP_TO);
     for (const then of followers) {
       then();
     }
   };
   followed();
   viewport.addEventListener("resize", followed);
+}
+
+function followShortestPage(page: HTMLElement): void {
+  const asHigh = document.createElement("div");
+  asHigh.className = "as-high-as-shortest-page";
+  document.body.append(asHigh);
+  const fits = () => page.classList.toggle("tight", asHigh.getBoundingClientRect().height <= TIGHT_UP_TO);
+  fits();
+  whenResized([asHigh], fits);
 }
 
 export function whenVisibleHeightMoves(then: () => void): () => void {

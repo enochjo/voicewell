@@ -18,6 +18,13 @@ body {
 #page {
   position: relative;
 }
+.as-high-as-shortest-page {
+  position: absolute;
+  top: 0;
+  width: 0;
+  height: var(--shortest-page);
+  visibility: hidden;
+}
 button,
 input {
   font: inherit;
