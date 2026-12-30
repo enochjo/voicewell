@@ -26,7 +26,7 @@ The rules a change to the Phone page's look is held to at review. Each rule name
 
 ## Words
 
-★ **Short, plain and calm.** A button's label is a short verb phrase. A message says what happened and what to do, in a calm sentence, on the place the person is on, never on a screen of its own.
+★ **Short, plain and calm.** A button's label is a short verb phrase, but for "Latest", which is the owner's exception. A message says what happened and what to do, in a calm sentence, on the place the person is on, never on a screen of its own.
 
 **One name per thing.** A thing is called by its glossary name wherever a person would know it, and by the same name on every screen.
 
