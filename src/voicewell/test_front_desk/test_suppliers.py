@@ -35,11 +35,25 @@ from voicewell.shared.desk_link import (
 )
 from voicewell.shared.desk_link.adapter import FrontDeskOverTheWeb
 from voicewell.shared.settings import read_settings
+from voicewell.shared.speech_models import SpeechModels
 from voicewell.shared.wire import written
-from voicewell.test_front_desk.evening import FIRST, Page, Voicewell, amounts, at, on_an_evening
+from voicewell.test_front_desk.evening import (
+    FIRST,
+    Page,
+    Voicewell,
+    amounts,
+    at,
+    on_an_evening,
+    speech_models_offered_to,
+)
+
+
+def in_the_catalog(name: str, memory: int, price: float, *, secure: bool) -> dict[str, object]:
+    return {"id": name, "manufacturer": "NVIDIA", "memory": memory, "secure": secure, "price": {"secure": price}}
+
 
 CATALOG = tuple(
-    {"id": name, "manufacturer": "NVIDIA", "memory": memory, "secure": secure, "price": {"secure": price}}
+    in_the_catalog(name, memory, price, secure=secure)
     for name, memory, price, secure in (
         ("NVIDIA RTX A5000", 24, 0.57, True),
         ("NVIDIA RTX A4000", 16, 0.25, True),
@@ -87,6 +101,7 @@ class Tunnel(TypedDict):
 class Suppliers:
     def __init__(self) -> None:
         self.asked: list[httpx2.Request] = []
+        self.catalog = [*CATALOG]
         self.rents: dict[str, Answered] = {}
         self.gpus: list[dict[str, object]] = [
             a_pod(id="other", name="the owner's own", status="ERROR", gpu={"id": "NVIDIA A40"}),
@@ -141,7 +156,7 @@ class Suppliers:
     def _runpod(self, ask: str, request: httpx2.Request) -> Answered:
         match ask:
             case "GET /v2/catalog/gpus":
-                return 200, {"gpus": CATALOG}
+                return 200, {"gpus": self.catalog}
             case "POST /v2/pods":
                 rental: Rental = json.loads(request.content)
                 status, answered = self.rents[rental["gpu"]["id"]]
@@ -329,6 +344,22 @@ async def test_a_gpu_is_asked_of_runpod_in_its_own_words(v: Voicewell, suppliers
     assert settings["HF_TOKEN"] == "{{ RUNPOD_SECRET_huggingface_token }}"
     assert settings["TUNNEL_TOKEN"] == "the tunnel's token"
     assert {"bucket", "key-id", "secret"}.isdisjoint(settings.values())
+
+
+@on_an_evening
+async def test_bigger_models_are_asked_of_runpod_with_a_disk_that_holds_them_which_is_in_their_price(
+    v: Voicewell, suppliers: Suppliers
+) -> None:
+    suppliers.catalog.append(in_the_catalog("NVIDIA A40", 48, 0.59, secure=True))
+    suppliers.rents = {"NVIDIA A40": RENTED}
+    host = await signed_in_with_credits(v)
+    biggest = SpeechModels("7B", "7B")
+    prices = {pair.speech_models: pair.hourly_price for pair in (await speech_models_offered_to(host)).pairs}
+    assert (prices[SpeechModels()], prices[biggest]) == ("$0.26", "$0.60")
+    await host.starts(FIRST, biggest)
+    await v.until(1)
+    (rental,) = suppliers.rentals
+    assert (rental["gpu"]["id"], rental["disk"]) == ("NVIDIA A40", 86)
 
 
 @on_an_evening

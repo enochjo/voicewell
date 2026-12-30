@@ -38,7 +38,11 @@ def log_to_output(level: int) -> None:
 
 def read_settings[A: _Settings](environment: Mapping[str, str], a: type[A]) -> A:
     types = typing.get_type_hints(a)
-    values = {field.name: _value(field.name.upper(), types[field.name], environment) for field in dataclasses.fields(a)}
+    values = {
+        field.name: _value(field.name.upper(), types[field.name], environment)
+        for field in dataclasses.fields(a)
+        if field.default is dataclasses.MISSING or field.name.upper() in environment
+    }
     if problems := [value.says for value in values.values() if isinstance(value, _Problem)]:
         sys.exit("The program can't start: " + "; ".join(problems) + ".")
     return a(**values)
@@ -56,6 +60,10 @@ def _value(name: str, hint: object, environment: Mapping[str, str]) -> object:
     if not (text := environment.get(name, "").strip()):
         return _Problem(f"{name} is missing")
     holds = hint.__supertype__ if isinstance(hint, typing.NewType) else hint
+    holds = holds.__value__ if isinstance(holds, typing.TypeAliasType) else holds
+    if typing.get_origin(holds) is typing.Literal:
+        words = typing.get_args(holds)
+        return text if text in words else _Problem(f"{name} isn't one of {', '.join(words)}")
     assert holds in _FROM_TEXT, f"a setting can't be of type {holds}"
     try:
         return _FROM_TEXT[holds].read(text)

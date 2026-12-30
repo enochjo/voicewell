@@ -9,8 +9,17 @@ from voicewell.front_desk.accounts import SignInMark
 from voicewell.front_desk.credits import BuyOffer, Receipt
 from voicewell.front_desk.database import AccountId
 from voicewell.front_desk.groups import Group, GroupId, VoiceInGroup
-from voicewell.front_desk.sessions import AllRoomsBusy, OnItsWay, Ready, SessionOver, StartFailed, YourSession
+from voicewell.front_desk.sessions import (
+    AllRoomsBusy,
+    OnItsWay,
+    Ready,
+    SessionOver,
+    SpeechModelsOffered,
+    StartFailed,
+    YourSession,
+)
 from voicewell.shared.desk_link import GuestKey, HostKey, SessionKey, VoiceId
+from voicewell.shared.speech_models import SpeechModels
 
 KEY_BYTES = 32
 
@@ -140,9 +149,20 @@ class EndSessionFirst:
 
 
 @dataclass(frozen=True)
+class SeeSpeechModels(BySomeoneSignedIn):
+    pass
+
+
+@dataclass(frozen=True)
+class SpeechModelsNotOffered:
+    pass
+
+
+@dataclass(frozen=True)
 class StartSession(BySomeoneSignedIn):
     group: GroupId
     host_key: HostKey
+    speech_models: SpeechModels | None
 
 
 @dataclass(frozen=True)
@@ -197,6 +217,7 @@ REMOVE_MEMBER = Ask("/groups/remove", RemoveMember, AccountShown | SignedOut)
 BUY = Ask("/buy", Buy, CheckoutOpened | SignedOut)
 REFUND = Ask("/refund", Refund, AccountShown | EndSessionFirst | SignedOut)
 DELETE_ACCOUNT = Ask("/account/delete", DeleteAccount, EndSessionFirst | SignedOut)
+SEE_SPEECH_MODELS = Ask("/speech-models", SeeSpeechModels, SpeechModelsOffered | SpeechModelsNotOffered | SignedOut)
 START_SESSION = Ask("/sessions", StartSession, YourSession | AllRoomsBusy | NotAMember | SignedOut)
 FOLLOW_START = Ask("/sessions/progress", FollowStart, OnItsWay | Ready | StartFailed | SessionOver)
 END_OR_CANCEL = Ask("/sessions/end", EndOrCancel, BillingStopped)

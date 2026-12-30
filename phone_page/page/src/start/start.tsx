@@ -9,13 +9,14 @@ import { clock } from "../world/clock";
 import { usePage } from "../world/page_given";
 import { useFieldReady } from "./hooks/field_ready";
 import { Members } from "./members";
+import { Models } from "./models";
 import { Panel } from "./panel";
 import "./start.css";
 
 export function Start() {
   const { happened, world, page } = usePage();
   const { group, speaks, problem, button } = startShown(page);
-  const { panel: open, row } = openShown(page);
+  const { panel: open, leaf, row } = openShown(page);
   const opens = group?.opens ?? null;
   const { chosen, making } = groupsShown(page);
   const groupTapped = opens === null ? null : () => happened({ kind: "panel_tapped", opens });
@@ -62,7 +63,7 @@ export function Start() {
       }
     >
       <Panel
-        open={open}
+        open={leaf}
         chosen={{ groups: chosen, new_group: chosen, languages: languageShown(page) }}
         holds={{
           groups: <Groups />,
@@ -70,6 +71,7 @@ export function Start() {
           members: <Members />,
           account: <Account open={row} />,
           languages: <LanguageChoices page={page} />,
+          models: <Models open={open === "models"} />,
         }}
       />
     </SentencePlace>

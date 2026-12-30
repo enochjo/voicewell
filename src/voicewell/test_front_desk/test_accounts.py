@@ -27,7 +27,7 @@ async def test_each_phone_signs_in_with_google_and_stays_so_until_that_phone_sig
     assert await phone.ask(asks.SIGN_OUT, asks.SignOut(phone.sign_in)) == signed_out
 
     assert await phone.ask(asks.SEE_ACCOUNT, asks.SeeAccount(phone.sign_in)) == signed_out
-    assert await phone.ask(asks.START_SESSION, asks.StartSession(phone.sign_in, made.id, FIRST)) == signed_out
+    assert await phone.ask(asks.START_SESSION, asks.StartSession(phone.sign_in, made.id, FIRST, None)) == signed_out
     assert await phone.refunds() == signed_out
     assert await phone.deletes_the_account() == signed_out
     assert made.name == "독서 모임"
@@ -87,7 +87,7 @@ async def test_a_group_shows_to_its_members_alone_and_only_they_start_its_sessio
     assert (await host.account()).groups == (host.group,)
     assert (await stranger.account()).groups == (stranger.group,)
     for group in (host.group.id, GroupId(99)):
-        start = asks.StartSession(stranger.sign_in, group, FIRST)
+        start = asks.StartSession(stranger.sign_in, group, FIRST, None)
         assert await stranger.ask(asks.START_SESSION, start) == asks.NotAMember()
     await v.passes(minutes=5)
     assert v.runpod.gpus == []
@@ -143,7 +143,7 @@ async def test_members_see_one_anothers_names_and_any_of_them_may_leave_or_remov
     for _ in range(2):
         assert (await host.removes(sam)).members == (enoch,)
         assert (await guest.account()).groups == ()
-    start = asks.StartSession(guest.sign_in, host.group.id, SECOND)
+    start = asks.StartSession(guest.sign_in, host.group.id, SECOND, None)
     assert await guest.ask(asks.START_SESSION, start) == asks.NotAMember()
     assert (await guest.removes(enoch)).groups == ()
     assert (await host.account()).members == (enoch,)

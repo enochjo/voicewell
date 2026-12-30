@@ -4,6 +4,7 @@ from collections.abc import AsyncGenerator, Callable, Coroutine, Sequence
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from datetime import datetime, timedelta
+from decimal import Decimal
 from pathlib import Path
 
 from voicewell.front_desk.database import SessionNumber
@@ -16,6 +17,7 @@ from voicewell.gpus import (
     SESSIONS,
     Card,
     GpuJob,
+    GpuNeeds,
     Gpus,
     GpuState,
     HeldByRunPod,
@@ -25,6 +27,7 @@ from voicewell.gpus import (
 from voicewell.shared.clock import Clock
 from voicewell.shared.desk_link import CODE_PATH, SessionOrder, secret_header
 from voicewell.shared.settings import as_environment
+from voicewell.shared.speech_models import SpeechModels
 from voicewell.shared.tasks import Work, first_done, tried
 
 log = logging.getLogger(__name__)
@@ -65,16 +68,21 @@ class Rentals:
         )
         settings = {
             **as_environment(order),
+            **as_environment(session.speech_models),
             **as_environment(StartSettings(tunnel_token, int(life.STAYS_AFTER_FAILING.total_seconds()))),
         }
         job = GpuJob(
             session.name,
+            _needs(session.speech_models),
             code_address=self._front_desk_address + CODE_PATH,
             code_headers=secret_header(session.secret),
             start_script=_START_SCRIPT,
             settings=settings,
         )
         return await self._gpus.rent(job, why_not)
+
+    async def expected_prices(self, each: Sequence[SpeechModels]) -> list[Decimal | None]:
+        return await self._gpus.expected_prices([_needs(speech_models) for speech_models in each])
 
     def address(self, session: Session) -> str:
         return self._cloudflare.address(session.name)
@@ -106,6 +114,10 @@ class Rentals:
     async def _sweep_tunnels(self, strays: Callable[[list[str]], list[str]]) -> None:
         for name in strays(await self._cloudflare.tunnel_names()):
             await self._cloudflare.remove_tunnel(name)
+
+
+def _needs(speech_models: SpeechModels) -> GpuNeeds:
+    return GpuNeeds(speech_models.memory_gb, speech_models.disk_gb)
 
 
 class Alarms:
@@ -185,7 +197,7 @@ class Working:
                 return self._changed(session, life.NotRented(why))
 
     async def _look(self, session: Session) -> Stage:
-        stage = self._changed(session, life.TimePassed(self._up_since))
+        stage = self._changed(session, life.TimePassed(self._up_since, session.speech_models))
         match stage:
             case Renting():
                 return self._answered(session, await self._rentals.found(session))

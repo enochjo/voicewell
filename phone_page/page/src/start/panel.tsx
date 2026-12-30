@@ -4,7 +4,7 @@ import { useLastDrawn } from "../look/hooks/last_drawn";
 import type { Timed } from "../look/hooks/looks";
 import { useResized } from "../look/hooks/resized";
 import { useSent } from "../look/hooks/sent";
-import { GIVES_WAY, TAKES_OVER, useFolds } from "../look/motion";
+import { useFolding } from "../look/motion";
 import "./panel.css";
 
 export function Panel<Name extends string>({
@@ -19,7 +19,7 @@ export function Panel<Name extends string>({
   const surface = useRef<HTMLDivElement>(null);
   const held = useRef<HTMLDivElement>(null);
   const was = useLastDrawn(open);
-  const folds = useFolds(open, chosen);
+  const { folds, givesWay, takesOver } = useFolding(open, chosen);
   const swaps = open !== null && was !== null;
   const height = () => (surface.current === null ? 0 : ownHeight(surface.current));
   useResized(height, ({ before, now }) => hang({ surface, held }, { up: before - now, tall: before }));
@@ -34,7 +34,7 @@ export function Panel<Name extends string>({
         <div className="panel-surface" ref={surface}>
           <div className="panel-held" ref={held}>
             {Object.entries<ReactNode>(holds).map(([name, leaf]) => {
-              const swap = name === open ? TAKES_OVER : GIVES_WAY;
+              const swap = name === open ? takesOver : givesWay;
               return (
                 <Leaf key={name} open={name === open} fades={swaps ? swap : folds}>
                   {leaf}

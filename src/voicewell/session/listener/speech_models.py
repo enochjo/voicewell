@@ -16,11 +16,8 @@ from transformers import (
 
 from voicewell.session.listener import RATE, HeardAs, as_heard
 from voicewell.shared.languages import SPEAKABLE, LanguageCode, may_be_heard
+from voicewell.shared.speech_models import CTC, LLM, SpeechModel, SpeechModels
 
-_CTC = "hf-audio/omniasr-ctc-3b-v2"
-_CTC_REVISION = "e7483763385b84177e31d6c211ba6e95b3be1688"
-_LLM = "hf-audio/omniasr-llm-1b-v2"
-_LLM_REVISION = "c1cfc34cf1a37a0e984299d5f079cced85daea57"
 _MOST_CORRECTIONS = 12
 _THE_END = "</s>"
 _NO_FIT = 10_000.0
@@ -29,10 +26,10 @@ _PRECISION = torch.bfloat16
 type _WrittenIn = tuple[LanguageCode, str]
 
 
-class SpeechModels:
-    def __init__(self, device: torch.device) -> None:
-        self._ctc = _Ctc(device)
-        self._llm = _Llm(device)
+class LoadedSpeechModels:
+    def __init__(self, models: SpeechModels, device: torch.device) -> None:
+        self._ctc = _Ctc(CTC[models.ctc], device)
+        self._llm = _Llm(LLM[models.llm], device)
 
     def live(self, sounds: Sequence[torch.Tensor]) -> list[str]:
         return self._ctc.written(self._ctc.chances(sounds))
@@ -79,10 +76,10 @@ class _WordsProcessor(Protocol):
 
 
 class _Ctc:
-    def __init__(self, device: torch.device) -> None:
+    def __init__(self, model: SpeechModel, device: torch.device) -> None:
         self._device = device
-        self._processor = _processor(_CTC, revision=_CTC_REVISION)
-        self._model = AutoModelForCTC.from_pretrained(_CTC, revision=_CTC_REVISION, dtype=_PRECISION)
+        self._processor = _processor(model)
+        self._model = AutoModelForCTC.from_pretrained(model.name, revision=model.revision, dtype=_PRECISION)
         self._model.to(device).eval()
         self._blank: int = self._model.config.blank_token_id
         self._silent = {*self._processor.tokenizer.all_special_ids, self._blank}
@@ -128,10 +125,10 @@ class _Ctc:
 
 
 class _Llm:
-    def __init__(self, device: torch.device) -> None:
+    def __init__(self, model: SpeechModel, device: torch.device) -> None:
         self._device = device
-        self._processor = _processor(_LLM, revision=_LLM_REVISION)
-        self._model = AutoModelForMultimodalLM.from_pretrained(_LLM, revision=_LLM_REVISION, dtype=_PRECISION)
+        self._processor = _processor(model)
+        self._model = AutoModelForMultimodalLM.from_pretrained(model.name, revision=model.revision, dtype=_PRECISION)
         self._model.to(device).eval()
         letters = _letters(self._processor.tokenizer)
         self._places = _places(letters)
@@ -222,9 +219,9 @@ def _spelled(words: str, places: Mapping[str, int]) -> list[int]:
     return [places[letter] for letter in words if letter in places] or [places[" "]]
 
 
-def _processor(model: str, *, revision: str) -> _WordsProcessor:
-    read: Callable[[str], _WordsProcessor] = functools.partial(AutoProcessor.from_pretrained, revision=revision)
-    return read(model)
+def _processor(model: SpeechModel) -> _WordsProcessor:
+    read: Callable[[str], _WordsProcessor] = functools.partial(AutoProcessor.from_pretrained, revision=model.revision)
+    return read(model.name)
 
 
 def _letters(tokenizer: PreTrainedTokenizerBase) -> list[str]:

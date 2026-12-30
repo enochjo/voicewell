@@ -28,7 +28,7 @@ interface InSession extends OfSession {
   readonly membership: Membership | null;
 }
 
-export type StartOpen = "groups" | "new_group" | "members" | "languages" | "account";
+export type StartOpen = "groups" | "new_group" | "members" | "languages" | "account" | "models";
 
 export type AccountRow = "credits" | "receipt" | "refund" | "voices" | "delete_account";
 

@@ -13,6 +13,9 @@ from voicewell.front_desk.website import asks
 from voicewell.gpus import Card
 from voicewell.gpus.runpod.fake import FakeGpu, Trouble
 from voicewell.shared.desk_link import HostKey, SessionSecret
+from voicewell.shared.settings import read_settings
+from voicewell.shared.speech_models import SpeechModels
+from voicewell.shared.tasks import started
 from voicewell.test_front_desk.evening import (
     A5000,
     FIRST,
@@ -25,6 +28,7 @@ from voicewell.test_front_desk.evening import (
     amounts,
     at,
     on_an_evening,
+    speech_models_offered_to,
 )
 
 
@@ -43,6 +47,83 @@ async def test_a_session_gets_the_cheapest_card_of_nvidias_that_is_big_enough_an
     await v.passes(seconds=1)
 
     assert [gpu.card for gpu in v.runpod.gpus] == [cheapest]
+
+
+BIGGEST = SpeechModels("7B", "7B")
+
+
+@on_an_evening
+async def test_the_sizes_a_host_chose_are_loaded_on_a_card_with_room_for_them_and_named_on_the_receipt(
+    v: Voicewell,
+) -> None:
+    a40 = Card("NVIDIA A40", Decimal("0.70"), 48, "NVIDIA")
+    v.runpod.offers(Card("NVIDIA RTX PRO 4500", Decimal("0.65"), 32, "NVIDIA"), a40, A5000)
+    host = await v.host()
+    await host.starts(FIRST, BIGGEST)
+    await v.until(3)
+
+    (gpu,) = v.runpod.gpus
+    assert gpu.card == a40
+    assert read_settings(gpu.settings, SpeechModels) == BIGGEST
+    v.sessions[0].ends()
+    await v.until(4)
+    receipt = await host.receipt(FIRST)
+    assert receipt is not None
+    assert receipt["speech_models"] == {"ctc": "7B", "llm": "7B"}
+    assert "CTC 7B, LLM 7B" in v.owner_runs("receipts", "enoch@voicewell.test")
+
+
+@on_an_evening
+async def test_each_pair_of_sizes_is_offered_at_the_cheapest_price_of_a_card_with_room_for_it(v: Voicewell) -> None:
+    host = await v.host()
+    v.runpod.offers(
+        Card("NVIDIA RTX A4000", Decimal("0.25"), 16, "NVIDIA"),
+        A5000,
+        Card("NVIDIA A40", Decimal("0.70"), 48, "NVIDIA"),
+    )
+    offered = await speech_models_offered_to(host)
+    prices = {(pair.speech_models.ctc, pair.speech_models.llm): pair.hourly_price for pair in offered.pairs}
+    assert offered.usual == SpeechModels("3B", "1B")
+    assert len(prices) == 4 * 4
+    assert [prices[pair] for pair in (("300M", "300M"), ("3B", "1B"), ("3B", "3B"), ("7B", "7B"))] == [
+        "$0.25",
+        "$0.25",
+        "$0.60",
+        "$0.70",
+    ]
+
+
+@pytest.mark.parametrize("runpod", ["out of reach", "slow"])
+@on_an_evening
+async def test_sizes_can_be_chosen_and_started_though_runpod_gives_no_price(v: Voicewell, runpod: str) -> None:
+    host = await v.host()
+    if runpod == "slow":
+        v.runpod.takes(lambda ask: 60 if ask == "cards" else 0)
+    else:
+        v.runpod.meets(lambda _ask: Trouble.NOT_REACHED)
+    offering = started(speech_models_offered_to(host))
+    await v.passes(seconds=6)
+    assert {pair.hourly_price for pair in offering.result().pairs} == {None}
+
+    v.runpod.meets(lambda _ask: None)
+    assert isinstance(await host.starts(FIRST, SpeechModels("300M", "300M")), Hosting)
+    await v.passes(minutes=2)
+    assert len(v.runpod.gpus) == 1
+
+
+@on_an_evening
+async def test_bigger_models_have_longer_to_download_before_a_start_fails(v: Voicewell) -> None:
+    v.runpod.offers(Card("NVIDIA A40", Decimal("0.70"), 48, "NVIDIA"))
+    host = await v.host()
+    v.ready_in = NEVER
+    await host.starts(FIRST, BIGGEST)
+    await v.until(21, seconds=59)
+    assert isinstance(await host.follows(FIRST), OnItsWay)
+    await v.until(22, seconds=15)
+    failed = await host.follows(FIRST)
+    assert isinstance(failed, StartFailed)
+    assert "22 minutes" in failed.why
+    assert v.runpod.still_rented == []
 
 
 @on_an_evening
@@ -72,7 +153,7 @@ async def test_a_start_is_followed_until_the_session_answers_at_its_address(v: V
 
 
 @on_an_evening
-async def test_a_start_is_expected_to_take_as_long_as_the_last_one_took(v: Voicewell) -> None:
+async def test_a_start_is_expected_to_take_as_long_as_the_last_one_with_the_same_models_took(v: Voicewell) -> None:
     v.ready_in = 120
     await (await v.host("Enoch")).starts(FIRST)
     await v.until(3)
@@ -80,6 +161,10 @@ async def test_a_start_is_expected_to_take_as_long_as_the_last_one_took(v: Voice
     sam = await v.host("Sam")
     sams = await sam.starts(SECOND)
     assert await sam.follows(SECOND) == OnItsWay(sams, "renting", elapsed_seconds=0, expected_seconds=120)
+    third = a_key("third")
+    ann = await v.host("Ann")
+    anns = await ann.starts(third, SpeechModels("300M", "300M"))
+    assert await ann.follows(third) == OnItsWay(anns, "renting", elapsed_seconds=0, expected_seconds=180)
 
 
 @on_an_evening
@@ -88,7 +173,7 @@ async def test_however_often_start_is_tapped_one_gpu_is_rented(v: Voicewell) -> 
     first, again, elsewhere = await asyncio.gather(host.starts(FIRST), host.starts(FIRST), host.starts(SECOND))
     assert first == again == Hosting(FIRST, first.guest_key, "Book club")
     assert elsewhere == Visiting(first.guest_key, "Book club")
-    by_invite = asks.StartSession(host.sign_in, host.group.id, HostKey(first.guest_key))
+    by_invite = asks.StartSession(host.sign_in, host.group.id, HostKey(first.guest_key), None)
     assert await host.is_refused(asks.START_SESSION, by_invite)
 
     await v.passes(minutes=2)

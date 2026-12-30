@@ -4,7 +4,8 @@ import type { AccountHappening } from "./happening";
 import { type PageHeld, pageIn } from "./held";
 import { keeping } from "./kept";
 import { type ReceiptShown, receiptShown, type TimeShown } from "./receipt";
-import type { Account, ChosenVoice, RowAsk, SignInState } from "./sign_in";
+import type { Account, ChosenVoice, RowAsk, SignedIn, SignInState } from "./sign_in";
+import { askingForSpeechModels, sizeChosen, speechModelsTold } from "./speech_models";
 import type { SignInAnswers, SignInHandlers, SignInStep } from "./step";
 
 export const accountHandlers: SignInHandlers<AccountHappening> = {
@@ -42,6 +43,7 @@ export const accountHandlers: SignInHandlers<AccountHappening> = {
     voice: voice.id,
   })),
   group_chosen: signedIn((account, { group }) => ({ signIn: { ...account, group }, effects: [] })),
+  model_size_chosen: signedIn((account, { of, size }) => ({ signIn: sizeChosen(account, of, size), effects: [] })),
   group_named: signedIn((account, { name }) => {
     if (name.trim() === "" || account.newGroup === "asking") {
       return { signIn: account, effects: [] };
@@ -54,7 +56,14 @@ export const accountHandlers: SignInHandlers<AccountHappening> = {
 };
 
 export const accountAnswers: SignInAnswers<
-  "buy" | "refund" | "delete_account" | "remove_member" | "say_whose_voice" | "delete_voice" | "make_group"
+  | "buy"
+  | "refund"
+  | "delete_account"
+  | "remove_member"
+  | "say_whose_voice"
+  | "delete_voice"
+  | "make_group"
+  | "see_speech_models"
 > = {
   buy: signedIn((account, answer) =>
     answer === null
@@ -68,6 +77,7 @@ export const accountAnswers: SignInAnswers<
   remove_member: signedIn((account, answer) =>
     answer === null ? { signIn: account, effects: [askingAccount(account.sign_in)] } : accountTold(account, answer),
   ),
+  see_speech_models: signedIn(speechModelsTold),
   make_group: signedIn((account, answer) =>
     answer === null
       ? { signIn: { ...account, newGroup: "unreached" }, effects: [] }
@@ -78,10 +88,8 @@ export const accountAnswers: SignInAnswers<
   ),
 };
 
-type SignedInAs = Extract<SignInState, { readonly kind: "signed_in" }>;
-
 function signedIn<Rest extends readonly unknown[]>(
-  then: (account: SignedInAs, ...rest: Rest) => SignInStep,
+  then: (account: SignedIn, ...rest: Rest) => SignInStep,
 ): (signIn: SignInState, ...rest: Rest) => SignInStep {
   return (signIn, ...rest) => {
     if (signIn.kind !== "signed_in") {
@@ -104,7 +112,7 @@ function rowAnswered(row: "refund" | "deletion") {
   });
 }
 
-function askingOfVoice(asks: (voice: VoiceInGroup, account: SignedInAs) => Asked<"say_whose_voice" | "delete_voice">) {
+function askingOfVoice(asks: (voice: VoiceInGroup, account: SignedIn) => Asked<"say_whose_voice" | "delete_voice">) {
   return signedIn((account): SignInStep => {
     if (account.chosenVoice === null) {
       throw new Error("The person asked something of a voice with none chosen");
@@ -150,13 +158,15 @@ export function accountTold(signIn: SignInState, answer: AccountShown): SignInSt
       ...answer,
       kind: "signed_in",
       group: groups.find(({ id }) => id === signIn.group?.id) ?? groups[0] ?? null,
+      speechModels: signIn.speechModels,
+      offered: before?.offered ?? null,
       chosenVoice: stillChosen(before?.chosenVoice ?? null, answer.voices),
       buyNote: null,
       refund: before?.refund ?? null,
       deletion: before?.deletion ?? null,
       newGroup: unread(before?.newGroup ?? null),
     },
-    effects: [keeping({ signIn: answer.sign_in })],
+    effects: [keeping({ signIn: answer.sign_in }), ...(before === null ? [askingForSpeechModels(answer, 0)] : [])],
   };
 }
 

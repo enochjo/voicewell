@@ -1,6 +1,6 @@
 import math
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
 from decimal import ROUND_CEILING, ROUND_HALF_UP, Decimal
 
@@ -9,6 +9,7 @@ from voicewell.front_desk.credits.ledger import Ledger
 from voicewell.front_desk.database import AccountId, Database, SessionNumber
 from voicewell.shared.clock import Clock
 from voicewell.shared.desk_link import HAIKU, HaikuUse
+from voicewell.shared.speech_models import SpeechModels
 from voicewell.shared.wire import read_any_version, written
 
 __all__ = ["Receipt", "SessionCost", "Tabs"]
@@ -52,6 +53,7 @@ class Receipt:
     credits_before: str
     credits_after: str
     out_of_credits: bool
+    speech_models: SpeechModels | None = None
 
 
 @dataclass(frozen=True)
@@ -69,6 +71,7 @@ class OpenTab:
     credits_before: int
     haiku: HaikuUse
     out_of_credits: bool
+    speech_models: SpeechModels | None = None
 
 
 class Tabs:
@@ -82,10 +85,10 @@ class Tabs:
                 "open INTEGER NOT NULL, kept TEXT NOT NULL)"
             )
 
-    def open(self, session: SessionNumber, host: AccountId, group_name: str) -> None:
+    def open(self, session: SessionNumber, host: AccountId, group_name: str, *, speech_models: SpeechModels) -> None:
         with self._database.changing() as tables:
             held, haiku = self._ledger.held(host).credits, HaikuUse(HAIKU, 0, 0)
-            tab = OpenTab(group_name, held.count, haiku, out_of_credits=False)
+            tab = OpenTab(group_name, held.count, haiku, out_of_credits=False, speech_models=speech_models)
             tables.execute("INSERT INTO tabs VALUES (?, ?, TRUE, ?)", session, host, written(tab))
 
     def none_affordable(self, host: AccountId) -> str | None:
@@ -116,7 +119,7 @@ class Tabs:
             minutes_left = max(
                 0, math.floor(self._ledger.held(host).credits.count * 60 / (cost.dollars_per_hour * 100))
             )
-            tab = OpenTab(tab.group, tab.credits_before, haiku, out_of_credits=minutes_left < 1)
+            tab = replace(tab, haiku=haiku, out_of_credits=minutes_left < 1)
             tables.execute("UPDATE tabs SET kept = ? WHERE session = ?", written(tab), session)
         return minutes_left
 
@@ -147,6 +150,7 @@ class Tabs:
                 credits_before=str(Cents(tab.credits_before)),
                 credits_after=str(self._ledger.held(host).credits),
                 out_of_credits=tab.out_of_credits,
+                speech_models=tab.speech_models,
             )
             tables.execute("UPDATE tabs SET open = FALSE, kept = ? WHERE session = ?", written(receipt), session)
 

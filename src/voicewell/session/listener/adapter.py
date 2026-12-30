@@ -10,8 +10,9 @@ import torch
 
 from voicewell.session.listener import DiarizerStep, HeardAs, HeardLive, Streaming, Stretch
 from voicewell.session.listener.diarizer import Diarizer
-from voicewell.session.listener.speech_models import SpeechModels, WordsHeard
+from voicewell.session.listener.speech_models import LoadedSpeechModels, WordsHeard
 from voicewell.shared.languages import LanguageCode
+from voicewell.shared.speech_models import SpeechModels
 from voicewell.shared.voiceprints import VoiceprintModel
 
 _LOUDEST = 0.5
@@ -19,7 +20,7 @@ _CGROUPS = Path("/sys/fs/cgroup")
 
 
 class GpuListener:
-    def __init__(self) -> None:
+    def __init__(self, speech_models: SpeechModels) -> None:
         if not torch.cuda.is_available():
             sys.exit(
                 "The GPU listener can't start: PyTorch finds no working GPU on this machine, and the models never run "
@@ -27,7 +28,7 @@ class GpuListener:
             )
         torch.set_num_threads(_cores_offered())
         self._device = torch.device("cuda")
-        self._words = SpeechModels(self._device)
+        self._words = LoadedSpeechModels(speech_models, self._device)
         self._diarizer = Diarizer(self._device)
         self._voiceprint = VoiceprintModel(self._device)
 

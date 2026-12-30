@@ -11,7 +11,7 @@ export function whereSoundGoes(session: StartingUp["session"]): string {
   const everyone =
     "What your mic hears goes to a rented computer, which writes down who says what. " +
     "The words go to Anthropic to be written as captions.";
-  return hostKeyOf(session) !== null ? `${everyone} Tell anyone here without a phone.` : everyone;
+  return hostKeyOf(session) === null ? everyone : `${everyone} Tell anyone here without a phone.`;
 }
 
 export const micHandlers: Handlers<MicHappening> = {

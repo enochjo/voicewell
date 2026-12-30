@@ -21,6 +21,7 @@ import { CHOOSE_FIRST, chosen, speaking, spokenOn } from "./languages";
 import { menuShut } from "./menu";
 import { joined, micWanted, whereSoundGoes } from "./mic";
 import { hasJoined, type Invited, isHeardOf, keyOf, type Place, type PlaceOf, type StartingUp } from "./place";
+import { speechModelsAsked } from "./speech_models";
 import { askingToEnd, atStart, cancelling } from "./start";
 import { keyToCancel, paceAtFirst, paceTold, startWaitedOn } from "./start_up";
 import { assertShowing, connectionAddress, type Handlers, type Step, unchanged } from "./step";
@@ -36,8 +37,14 @@ export const joiningHandlers: Handlers<JoiningHappening> = {
     return {
       place: startingUp({ speaks, session: { kind: "start_tap", host_key: key }, pace: paceAtFirst(at) }),
       effects: [
-        keeping({ key, lastStart: { group, speaks } }),
-        asking({ kind: "start_session", sign_in: signIn.sign_in, group: group.id, host_key: key }),
+        keeping({ key, lastStart: { group, speaks, speechModels: signIn.speechModels } }),
+        asking({
+          kind: "start_session",
+          sign_in: signIn.sign_in,
+          group: group.id,
+          host_key: key,
+          speech_models: speechModelsAsked(signIn),
+        }),
       ],
     };
   },

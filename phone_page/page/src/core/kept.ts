@@ -1,4 +1,4 @@
-import { asks, type Group, type SignInMark } from "../wire/front_desk_asks";
+import { asks, type Group, type SignInMark, type SpeechModels } from "../wire/front_desk_asks";
 import type { SessionKey } from "../wire/keys";
 import { fieldsOf, isOne, named, oneOf, readFields } from "../wire/read";
 import type { LanguageCode } from "../wire/session_messages";
@@ -7,7 +7,11 @@ import { isReadable } from "./readable";
 export interface Kept {
   readonly signIn: SignInMark | null;
   readonly key: SessionKey | null;
-  readonly lastStart: { readonly group: Group; readonly speaks: LanguageCode } | null;
+  readonly lastStart: {
+    readonly group: Group;
+    readonly speaks: LanguageCode;
+    readonly speechModels: SpeechModels | null;
+  } | null;
 }
 
 const NOTHING_KEPT: Kept = { signIn: null, key: null, lastStart: null };
@@ -25,17 +29,21 @@ export function forgetting(key: SessionKey): KeepEffect {
 }
 
 const aGroup = oneOf<Group>(asks.make_group.answers.records, ["group"]);
+const someSpeechModels = oneOf<SpeechModels>(asks.start_session.asked.records, ["speech_models"]);
 
 export function readKept(text: string | null): Kept {
   if (text === null) {
     return NOTHING_KEPT;
   }
   const { signIn, key, lastStart } = readFields(text);
-  const { group, speaks } = fieldsOf(lastStart);
+  const { group, speaks, speechModels } = fieldsOf(lastStart);
   return {
     signIn: typeof signIn === "string" ? named<SignInMark>(signIn) : null,
     key: typeof key === "string" ? named<SessionKey>(key) : null,
-    lastStart: isOne(group, aGroup) && isReadable(speaks) ? { group, speaks } : null,
+    lastStart:
+      isOne(group, aGroup) && isReadable(speaks)
+        ? { group, speaks, speechModels: isOne(speechModels, someSpeechModels) ? speechModels : null }
+        : null,
   };
 }
 

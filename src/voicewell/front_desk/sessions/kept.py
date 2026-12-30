@@ -10,6 +10,7 @@ from voicewell.front_desk.sessions.life import Gone, Happened, Live, Over, Renti
 from voicewell.gpus import SESSIONS, Card
 from voicewell.shared.clock import Clock
 from voicewell.shared.desk_link import GuestKey, HostKey, SessionKey, SessionSecret
+from voicewell.shared.speech_models import ModelSize, SpeechModels
 from voicewell.shared.wire import kind_of, read_any_version, written
 
 _LOG_KEPT = 100_000
@@ -28,6 +29,7 @@ class Session:
     group: Group
     started_at: datetime
     stage: Stage
+    speech_models: SpeechModels
 
 
 @dataclass(frozen=True)
@@ -48,6 +50,8 @@ class _SessionRow:
     group_name: str
     started_at: datetime
     stage: str
+    ctc: ModelSize
+    llm: ModelSize
 
     def session(self) -> Session:
         return Session(
@@ -60,6 +64,7 @@ class _SessionRow:
             Group(self.group_id, self.group_name),
             self.started_at,
             read_any_version(self.stage, Stage),
+            SpeechModels(self.ctc, self.llm),
         )
 
 
@@ -86,13 +91,16 @@ class KeptSessions:
                 "host INTEGER NOT NULL, group_id INTEGER NOT NULL, group_name TEXT NOT NULL, "
                 "started_at TEXT NOT NULL, stage TEXT NOT NULL)"
             )
+            if "ctc" not in database.read("SELECT name FROM pragma_table_info('sessions')", str):
+                tables.execute("ALTER TABLE sessions ADD COLUMN ctc TEXT NOT NULL DEFAULT '3B'")
+                tables.execute("ALTER TABLE sessions ADD COLUMN llm TEXT NOT NULL DEFAULT '1B'")
             tables.execute("CREATE TABLE IF NOT EXISTS start_logs (session INTEGER PRIMARY KEY, log TEXT NOT NULL)")
 
-    def add(self, host: AccountId, group: Group, host_key: HostKey) -> Session:
+    def add(self, host: AccountId, group: Group, host_key: HostKey, *, speech_models: SpeechModels) -> Session:
         with self._database.changing() as tables:
             tables.execute(
-                "INSERT INTO sessions (name, secret, host_key, guest_key, host, group_id, group_name, started_at, stage) "
-                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                "INSERT INTO sessions (name, secret, host_key, guest_key, host, group_id, group_name, started_at, stage, "
+                "ctc, llm) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 SESSIONS + secrets.token_hex(8),
                 secrets.token_hex(32),
                 host_key,
@@ -102,9 +110,11 @@ class KeptSessions:
                 group.name,
                 self._clock.now(),
                 written(begun()),
+                speech_models.ctc,
+                speech_models.llm,
             )
             (session,) = self._every("SELECT * FROM sessions WHERE host_key = ?", host_key)
-            self._tabs.open(session.number, host, group.name)
+            self._tabs.open(session.number, host, group.name, speech_models=speech_models)
             return session
 
     def change(self, number: SessionNumber, happened: Happened) -> Session:
@@ -160,11 +170,14 @@ class KeptSessions:
     def _every(self, query: str, *values: str | int) -> list[Session]:
         return [row.session() for row in self._database.read(query, _SessionRow, *values)]
 
-    def usual_start_seconds(self) -> int:
+    def usual_start_seconds(self, speech_models: SpeechModels) -> int:
         (usual,) = self._database.read(
             "SELECT AVG(unixepoch(ready_at) - unixepoch(started_at)) AS seconds FROM (SELECT started_at, "
-            "stage ->> '$.cost.ready_at' AS ready_at FROM sessions WHERE ready_at IS NOT NULL ORDER BY number DESC LIMIT ?)",
+            "stage ->> '$.cost.ready_at' AS ready_at FROM sessions WHERE ready_at IS NOT NULL AND ctc = ? AND llm = ? "
+            "ORDER BY number DESC LIMIT ?)",
             _UsualStart,
+            speech_models.ctc,
+            speech_models.llm,
             _RECENT_STARTS,
         )
         return FIRST_START_SECONDS if usual.seconds is None else round(usual.seconds)

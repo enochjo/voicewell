@@ -14,7 +14,13 @@ const awaitingSilence: Effect = {
 
 export function checking({ signIn: mark, lastStart }: Pick<Kept, "signIn" | "lastStart">): SignInStep {
   return {
-    signIn: { kind: "checking", mark, group: lastStart?.group ?? null, silent: false },
+    signIn: {
+      kind: "checking",
+      mark,
+      group: lastStart?.group ?? null,
+      speechModels: lastStart?.speechModels ?? null,
+      silent: false,
+    },
     effects: [askingAccount(mark), awaitingSilence],
   };
 }
@@ -78,6 +84,7 @@ export const signInHandlers: SignInHandlers<SignInHappening> = {
           googleClientId: answer.google_client_id,
           googleButton: "offered",
           group: signIn.group,
+          speechModels: signIn.speechModels,
         },
         effects: [keeping({ signIn: null }), ...(asked.kind === "buy" ? [{ kind: "close_checkout" } as const] : [])],
       };
@@ -99,7 +106,7 @@ export const signInHandlers: SignInHandlers<SignInHappening> = {
   google_signed_in: (signIn, { idToken }) => {
     assertSignedOut(signIn);
     return {
-      signIn: { kind: "signing_in", idToken, group: signIn.group, silent: false },
+      signIn: { kind: "signing_in", idToken, group: signIn.group, speechModels: signIn.speechModels, silent: false },
       effects: [askingToSignIn(idToken), awaitingSilence],
     };
   },
