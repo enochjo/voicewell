@@ -84,7 +84,7 @@ class OpenAiServer:
         }
 
     def answer(self, response: str) -> str | None:
-        choice = read_others(response, _Completed).choices[0]
+        (choice, *_) = read_others(response, _Completed).choices
         return None if choice.finish_reason == "length" else _json_in(choice.message.content or "")
 
 

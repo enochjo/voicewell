@@ -55,6 +55,7 @@ def _why(no_answer: NoAnswer, choice: Haiku | OpenAiCompatible) -> str:
         "not_found": f"doesn't know the model ({no_answer.said}). Check {server.model}",
         "refused": f"refused to translate ({no_answer.said})",
         "not_understood": f"answered with something else than a translation. Check {server.within_reach_if}",
+        "not_filled_in": f"answered, but without the translation it was asked for. Check {server.model}",
     }
     return f"{server.who} {why[no_answer.why]}."
 

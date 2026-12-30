@@ -7,7 +7,7 @@ from voicewell.session.writer import Said, ToRead, ToTranslate, Writer
 from voicewell.shared.clock import Clock
 from voicewell.shared.desk_link import HaikuUse
 from voicewell.shared.languages import LANGUAGES
-from voicewell.shared.translator import NoTranslator, ToFillIn, Translator, TranslatorChoice
+from voicewell.shared.translator import NoTranslator, ToFillIn, Translator, TranslatorChoice, words_in
 from voicewell.shared.translator.adapter import translator_of
 
 __all__ = ["PromptingWriter", "writer_of"]
@@ -79,7 +79,7 @@ class PromptingWriter:
         )
         if (answered := await self._translator.fill_in(asked)) is None:
             return None
-        return tuple(words for reading in answered.readings if (words := _in_one_line(reading)))
+        return tuple(words for reading in answered.readings if (words := words_in(reading)))
 
     async def translated(self, request: ToTranslate) -> str | None:
         language = LANGUAGES[request.into].english_name
@@ -95,13 +95,9 @@ class PromptingWriter:
             thinks=False,
         )
         answered = await self._translator.fill_in(asked)
-        return None if answered is None else _in_one_line(getattr(answered, language.lower())) or None
+        return None if answered is None else words_in(getattr(answered, language.lower()))
 
 
 def _after(before: Sequence[Said], newest: str, its_words: Sequence[str]) -> str:
     conversation = [f"Voice {said.voice}: {said.words}" for said in before] or ["(nothing yet)"]
     return "\n".join(["Conversation so far:", *conversation, "", newest, *its_words])
-
-
-def _in_one_line(text: str) -> str:
-    return " ".join(text.split())
