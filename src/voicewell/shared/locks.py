@@ -6,7 +6,7 @@ from contextlib import contextmanager
 from pathlib import Path
 from typing import IO
 
-__all__ = ["holding", "is_held", "tried", "waiting"]
+__all__ = ["holding", "is_held", "taken_while_open", "tried", "waiting"]
 
 
 @contextmanager
@@ -22,12 +22,16 @@ def tried(lock: Path) -> Generator[bool, None, None]:
         yield _got(file, fcntl.LOCK_EX)
 
 
+def taken_while_open(open_file: int) -> bool:
+    return _got(open_file, fcntl.LOCK_EX)
+
+
 def is_held(lock: Path) -> bool:
     with lock.open(encoding="utf-8") as file:
         return not _got(file, fcntl.LOCK_SH)
 
 
-def _got(file: IO[str], kind: int) -> bool:
+def _got(file: IO[str] | int, kind: int) -> bool:
     try:
         fcntl.flock(file, kind | fcntl.LOCK_NB)
     except BlockingIOError:

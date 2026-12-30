@@ -1,0 +1,15 @@
+@import "../look/tokens.css";
+
+.sizes {
+  display: grid;
+  grid-template-columns: var(--sizes-name) repeat(4, 1fr);
+  align-items: center;
+  min-width: 0;
+  margin: 0;
+  border: none;
+  padding: 0;
+}
+.sizes-name {
+  font-size: var(--text-control);
+  font-weight: var(--weight-strong);
+}

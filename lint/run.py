@@ -101,7 +101,7 @@ def _commands(paths: Sequence[PurePath]) -> list[list[str]]:
         ["ruff", "format", "--config=lint/ruff.toml", "--check", "--output-format=concise", "."],
         ["mypy", "--config-file=lint/mypy.ini", *python],
         ["lint-imports", "--config=lint/import-linter.toml", "--no-cache"],
-        ["vulture", "--ignore-names=pytest_*,should_exit", *shipped],
+        ["vulture", "--ignore-names=pytest_*,should_exit,capture_signals", *shipped],
         [*biome, *page, *scripts, *styles, *_ending(paths, ".html")],
         [f"{node}tsc", "--build", "--force"],
         knip,

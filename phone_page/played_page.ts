@@ -13,7 +13,7 @@ import type { ProblemShown } from "./page/src/core/problems";
 import { sessionShown } from "./page/src/core/session";
 import { startUpShown } from "./page/src/core/start_up";
 import { type PageStep, pageAfter, pageOpened } from "./page/src/core/whole_page";
-import type { AccountId, AccountShown, GroupId, SignInMark, VoiceId } from "./page/src/wire/front_desk_asks";
+import type { AccountId, AccountShown, GroupId, Money, SignInMark, VoiceId } from "./page/src/wire/front_desk_asks";
 import type { GuestKey, HostKey } from "./page/src/wire/keys";
 import { named } from "./page/src/wire/read";
 import type { AudioKey, LanguagesChanged, TurnId } from "./page/src/wire/session_messages";
@@ -44,6 +44,7 @@ export const accountId = (id: number) => named<AccountId>(id);
 export const voiceId = (id: string) => named<VoiceId>(id);
 export const turn = (id: number) => named<TurnId>(id);
 export const seeAccount = { kind: "see_account", sign_in: SAMS_SIGN_IN } as const;
+export const seeSpeechModels = { kind: "see_speech_models", sign_in: SAMS_SIGN_IN } as const;
 export const seeNobodys = { kind: "see_account", sign_in: null } as const;
 export const followAsHost = { kind: "follow_start", key: HOST_KEY } as const;
 export const followAsGuest = { kind: "follow_start", key: GUEST_KEY } as const;
@@ -61,15 +62,25 @@ export function hostStarting() {
   return pageAfter(samsPage(), { kind: "start_tapped", key: HOST_KEY, at: 0 });
 }
 
-export const start = { kind: "start_session", sign_in: SAMS_SIGN_IN, group: groupId(1), host_key: HOST_KEY } as const;
+export const start = {
+  kind: "start_session",
+  sign_in: SAMS_SIGN_IN,
+  group: groupId(1),
+  host_key: HOST_KEY,
+  speech_models: null,
+} as const;
 
 export function startAnswered(page: PageHeld, answer: AnswerTo<"start_session"> | null) {
   return pageAfter(page, answered(start, answer));
 }
 
+export const SOUND_GOES = "What your mic hears goes to a rented computer.";
+
 export const yours = (hosting: boolean) => {
-  const its = { guest_key: GUEST_KEY, group_name: "Book club" } as const;
-  return hosting ? ({ kind: "hosting", host_key: HOST_KEY, ...its } as const) : ({ kind: "visiting", ...its } as const);
+  const its = { guest_key: GUEST_KEY, group_name: "Book club", sound_goes: SOUND_GOES } as const;
+  return hosting
+    ? ({ kind: "hosting", host_key: HOST_KEY, costs_credits: true, ...its } as const)
+    : ({ kind: "visiting", ...its } as const);
 };
 
 export function openedAgain(address: string, ...steps: readonly PageStep[]): PageStep {
@@ -306,31 +317,45 @@ export const aReceipt = {
   credits_before: "$14.24",
   credits_after: "$12.40",
   out_of_credits: false,
+  speech_models: { kind: "speech_models", ctc: "3B", llm: "1B" },
 } as const;
 
-export function samsAccount(standing: Partial<AccountShown> = {}): AccountShown {
+export type Standing = Omit<AccountShown, "money"> & Omit<Money, "kind">;
+
+export function samsAccount(standing: Partial<Standing> = {}): AccountShown {
+  const { credits, refundable, refunded, receipts, buy_offers, buy_terms, ...rest } = standing;
   return {
     kind: "account_shown",
     sign_in: SAMS_SIGN_IN,
     groups: [trial, bookClub],
     voices: [],
     members: [],
-    credits: "$5.25",
-    refundable: null,
-    refunded: null,
-    receipts: [],
-    buy_offers: [],
-    buy_terms: "",
-    ...standing,
+    sound_goes: SOUND_GOES,
+    money: {
+      kind: "money",
+      credits: credits ?? "$5.25",
+      refundable: refundable ?? null,
+      refunded: refunded ?? null,
+      receipts: receipts ?? [],
+      buy_offers: buy_offers ?? [],
+      buy_terms: buy_terms ?? "",
+    },
+    ...rest,
   };
 }
-export const signedOut = { kind: "signed_out", google_client_id: "client-1" } as const;
+
+export const signedOut = {
+  kind: "signed_out",
+  signs_in: { kind: "by_google", client_id: "client-1" },
+} as const;
 
 export function signedInAsSam(
-  standing: Partial<AccountShown> = {},
+  standing: Partial<Standing> = {},
   kept: Partial<Kept> = {},
   languages: readonly string[] = ["en-GB"],
 ): PageStep {
   const { page } = opened(FRONT_DESK, languages, { signIn: SAMS_SIGN_IN, ...kept });
   return pageAfter(page, answered(seeAccount, samsAccount(standing)));
 }
+
+export const everyRoomBusy = { kind: "all_rooms_busy", why: "Every computer is busy." } as const;

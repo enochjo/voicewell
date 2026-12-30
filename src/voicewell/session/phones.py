@@ -15,6 +15,7 @@ from voicewell.session.messages import (
     LanguagesChanged,
     LetIn,
     NameVoice,
+    NotTranslated,
     PeopleHere,
     SaidBy,
     SessionEnded,
@@ -23,7 +24,7 @@ from voicewell.session.messages import (
     VoicesNotRead,
 )
 from voicewell.session.voices import Voices, WhoIsWho
-from voicewell.shared.desk_link import SessionKey, SessionOrder
+from voicewell.shared.desk_link import SessionKey, SessionKeys
 from voicewell.shared.languages import LanguageCode
 
 __all__ = ["Phones"]
@@ -31,7 +32,9 @@ __all__ = ["Phones"]
 _ENDS_LEFT_EMPTY_SECONDS = 5 * 60
 
 
-type _Fact = LetIn | HostsCredits | VoicesNotRead | VoiceNamed | SaidBy | PeopleHere | CaughtUp | SessionEnded
+type _Fact = (
+    LetIn | HostsCredits | NotTranslated | VoicesNotRead | VoiceNamed | SaidBy | PeopleHere | CaughtUp | SessionEnded
+)
 
 
 class Phone(Protocol):
@@ -60,7 +63,15 @@ class _Here:
                         self._phone.tell(SaidBy(voice, news))
                 case VoiceNamed(voice):
                     self._knows(fact, about=(VoiceNamed, voice))
-                case LetIn() | HostsCredits() | VoicesNotRead() | PeopleHere() | CaughtUp() | SessionEnded():
+                case (
+                    LetIn()
+                    | HostsCredits()
+                    | NotTranslated()
+                    | VoicesNotRead()
+                    | PeopleHere()
+                    | CaughtUp()
+                    | SessionEnded()
+                ):
                     self._knows(fact, about=type(fact))
 
     def _knows(self, fact: _Fact, *, about: object) -> None:
@@ -72,14 +83,14 @@ class _Here:
 class Phones:
     def __init__(
         self,
-        order: SessionOrder,
+        keys: SessionKeys,
         captions: Captions,
         voices: Voices,
         *,
         asks: Asks,
         session: ItsSession,
     ) -> None:
-        self._order = order
+        self._keys = keys
         self._captions = captions
         self._voices = voices
         self._asks = asks
@@ -94,10 +105,10 @@ class Phones:
         return tuple(self._here)
 
     def let_in(self, key: SessionKey, phone: Phone) -> bool:
-        if key not in (self._order.host_key, self._order.guest_key):
+        if key not in (self._keys.host_key, self._keys.guest_key):
             return False
         self._stop_waiting_for_someone()
-        self._here[phone] = _Here(phone, hosts=key == self._order.host_key)
+        self._here[phone] = _Here(phone, hosts=key == self._keys.host_key)
         self.bring_up_to_date()
         return True
 
@@ -135,6 +146,8 @@ class Phones:
 
     def _facts_for(self, phone: Phone, *, hosts: bool) -> Iterator[_Fact]:
         yield LetIn(phone.audio_key)
+        if self._asks.writer is None:
+            yield NotTranslated()
         if hosts:
             yield HostsCredits(self._credits_low)
             if not self._session.voices_read:

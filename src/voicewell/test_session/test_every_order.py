@@ -39,9 +39,9 @@ from voicewell.test_session.played_orders import (
 )
 
 LANGUAGES = ENGLISH, KOREAN, KHMER = SPEAKABLE
-TWO_READERS = Cast(turns=1, phones=("a", "b"), languages=LANGUAGES, names=())
-TWO_SENTENCES = Cast(turns=2, phones=("a", "b"), languages=(ENGLISH, KOREAN), names=())
-EVERYONE = Cast(turns=2, phones=("a", "b", "c"), languages=LANGUAGES, names=("Ann", "Bob"))
+TWO_READERS = Cast(turns=1, phones=("a", "b"), languages=LANGUAGES, names=(), translated=True)
+TWO_SENTENCES = Cast(turns=2, phones=("a", "b"), languages=(ENGLISH, KOREAN), names=(), translated=True)
+EVERYONE = Cast(turns=2, phones=("a", "b", "c"), languages=LANGUAGES, names=("Ann", "Bob"), translated=True)
 HOST = "a"
 
 GIVEN_UP_ON_AFTER_SECONDS = 8.0

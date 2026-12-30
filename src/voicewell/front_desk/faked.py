@@ -12,10 +12,21 @@ from voicewell.front_desk.credits.stripe.fake import FakeStripe
 from voicewell.front_desk.main import Outside, assembled
 from voicewell.front_desk.sessions.cloudflare.fake import FakeCloudflare
 from voicewell.gpus.runpod.fake import FakeRunPod
+from voicewell.hosting.page_asks import AccountShown, Member, Money
 from voicewell.shared.clock import Clock
 from voicewell.shared.home_shelf.fake import FakeHomeShelf
 
 ADDRESS = "https://voicewell.test"
+
+
+def money_in(shown: AccountShown) -> Money:
+    assert shown.money is not None, "the Front desk shows an Account its money"
+    return shown.money
+
+
+def members_in(shown: AccountShown) -> tuple[Member, ...]:
+    assert shown.members is not None, "the Front desk shows a Group's Members"
+    return shown.members
 
 
 class FakedVoicewell:

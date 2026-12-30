@@ -1,28 +1,44 @@
-import type { AccountShown, Group, SignInMark, VoiceInGroup } from "../wire/front_desk_asks";
+import type {
+  AccountShown,
+  Group,
+  SignInMark,
+  SpeechModels,
+  SpeechModelsOffered,
+  VoiceInGroup,
+} from "../wire/front_desk_asks";
 
 export type SignInState =
   | {
       readonly kind: "checking";
       readonly mark: SignInMark | null;
+      readonly untriedHostLink: HostLink | null;
       readonly group: Group | null;
+      readonly speechModels: SpeechModels | null;
       readonly silent: boolean;
     }
   | {
       readonly kind: "signed_out";
-      readonly googleClientId: string;
-      readonly googleButton: GoogleButtonStage;
+      readonly signsIn: SignInWay;
       readonly group: Group | null;
+      readonly speechModels: SpeechModels | null;
     }
   | {
       readonly kind: "signing_in";
       readonly idToken: string;
       readonly group: Group | null;
+      readonly speechModels: SpeechModels | null;
       readonly silent: boolean;
     }
   | ({ readonly kind: "signed_in" } & Account);
 
+export interface HostLink {
+  readonly mark: SignInMark;
+}
+
 export interface Account extends Omit<AccountShown, "kind"> {
   readonly group: Group | null;
+  readonly speechModels: SpeechModels | null;
+  readonly offered: SpeechModelsOffered | null;
   readonly chosenVoice: ChosenVoice | null;
   readonly buyNote: string | null;
   readonly refund: RowAsk;
@@ -35,16 +51,16 @@ export interface ChosenVoice {
   readonly ask: Exclude<RowAsk, "hosting">;
 }
 
-type GoogleButtonStage = "offered" | "failed";
+export type SignedIn = Extract<SignInState, { readonly kind: "signed_in" }>;
+
+export type ModelKind = "ctc" | "llm";
+
+export type SignInWay = GoogleButtonShown | { readonly kind: "host_link" };
 
 export interface GoogleButtonShown {
   readonly kind: "google";
   readonly clientId: string;
-  readonly stage: GoogleButtonStage;
-}
-
-export function googleButtonOf(signIn: Extract<SignInState, { readonly kind: "signed_out" }>): GoogleButtonShown {
-  return { kind: "google", clientId: signIn.googleClientId, stage: signIn.googleButton };
+  readonly stage: "offered" | "failed";
 }
 
 export type RowAsk = "asking" | "hosting" | "unreached" | null;

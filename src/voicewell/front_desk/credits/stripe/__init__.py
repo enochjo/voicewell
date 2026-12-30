@@ -3,7 +3,7 @@ from dataclasses import dataclass
 from typing import NewType, Protocol
 
 from voicewell.front_desk.credits.cents import Cents
-from voicewell.front_desk.database import AccountId
+from voicewell.hosting.groups import AccountId
 
 __all__ = ["Payment", "PaymentId", "RefundKey", "Stripe"]
 

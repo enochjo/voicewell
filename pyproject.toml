@@ -12,6 +12,8 @@ run-faked = "voicewell.faked_voicewell.main:main"
 picture = "voicewell.faked_voicewell.command:main"
 bench = "voicewell.benchmark.command:main"
 gpus = "voicewell.gpus.command:main"
+set-up-at-home = "voicewell.own_machine.command:main"
+run-at-home = "voicewell.own_machine.start:main"
 
 [build-system]
 requires = ["uv_build>=0.9,<0.14"]
@@ -35,12 +37,21 @@ session = [
     "numpy==2.5.5",
     "httpx2==2.16.2",
 ]
+own-machine = [
+    { include-group = "session" },
+    "cryptography==51.0.1",
+    "ifaddr==0.2.0",
+    "segno==1.6.6",
+]
+phone-page = [
+    "nodejs-wheel==24.19.0",
+]
 dev = [
     "ruff==0.17.6",
     "mypy==2.4.1",
     "import-linter==2.6",
     "pytest==9.2.0",
-    "nodejs-wheel==24.19.0",
+    { include-group = "phone-page" },
     "boto3-stubs[s3]==1.44.13",
     "shellcheck-py==0.11.0.1",
     "pillow==13.0.0",
@@ -65,7 +76,7 @@ voices = [
 ]
 
 [tool.uv]
-default-groups = ["front-desk", "session", "torch-cpu", "dev", "benchmark"]
+default-groups = ["front-desk", "session", "own-machine", "torch-cpu", "dev", "benchmark"]
 override-dependencies = [
     "gradio ; sys_platform == 'never'",
     "librosa ; sys_platform == 'never'",
@@ -118,9 +129,12 @@ interfaces = [
     "voicewell.front_desk.accounts",
     "voicewell.front_desk.credits",
     "voicewell.front_desk.faked",
-    "voicewell.front_desk.groups",
     "voicewell.front_desk.sessions",
     "voicewell.front_desk.trials",
+    "voicewell.hosting.*",
+    "voicewell.own_machine.reached",
+    "voicewell.own_machine.settings",
+    "voicewell.own_machine.translator_ready",
     "voicewell.shared.*",
     "voicewell.faked_voicewell.*",
     "voicewell.**.command",

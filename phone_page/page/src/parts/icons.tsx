@@ -15,6 +15,7 @@ import {
   User,
   UserPlus,
   UserSound,
+  Waveform,
 } from "@phosphor-icons/react";
 
 const light = { weight: "light", className: "icon", "aria-hidden": true } as const;
@@ -34,6 +35,7 @@ export const InviteIcon = () => <UserPlus {...light} />;
 export const VoicesIcon = () => <UserSound {...light} />;
 export const RefundIcon = () => <ArrowCounterClockwise {...light} />;
 export const SignOutIcon = () => <SignOut {...light} />;
+export const SpeechModelsIcon = () => <Waveform {...light} />;
 export const PersonIcon = () => <User {...light} />;
 
 export const ReceiptIcon = () => <Receipt {...light} />;

@@ -63,6 +63,11 @@ class Recordings:
         if recording in self._going:
             self._going[recording].leave()
 
+    def let_go(self) -> None:
+        self._ear = None
+        for held in (self._going, self._counted, self._gave_way):
+            held.clear()
+
     def next_steps(self) -> list[DiarizerStep]:
         steps = (recording.next_step() for recording in self._going.values())
         return [step for step in steps if step is not None]

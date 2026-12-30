@@ -1,7 +1,7 @@
 import { useRef } from "react";
 import { Account, Balance } from "../account/account";
 import { languageShown } from "../core/languages";
-import { groupsShown, openShown, startShown } from "../core/start";
+import { groupsShown, openShown, type StartShown, startShown } from "../core/start";
 import { useFieldLetGo } from "../parts/hooks/field_let_go";
 import { Choice, Choices, GoogleButton, LanguageChoices, MainButton, NameField, QuietButton } from "../parts/parts";
 import { Pick, SentenceLine, SentencePlace } from "../parts/sentence";
@@ -9,13 +9,14 @@ import { clock } from "../world/clock";
 import { usePage } from "../world/page_given";
 import { useFieldReady } from "./hooks/field_ready";
 import { Members } from "./members";
+import { Models } from "./models";
 import { Panel } from "./panel";
 import "./start.css";
 
 export function Start() {
-  const { happened, world, page } = usePage();
+  const { happened, page } = usePage();
   const { group, speaks, problem, button } = startShown(page);
-  const { panel: open, row } = openShown(page);
+  const { panel: open, leaf, row } = openShown(page);
   const opens = group?.opens ?? null;
   const { chosen, making } = groupsShown(page);
   const groupTapped = opens === null ? null : () => happened({ kind: "panel_tapped", opens });
@@ -47,22 +48,10 @@ export function Start() {
         </>
       }
       line={problem}
-      button={
-        button.kind === "google" ? (
-          <GoogleButton shown={button} />
-        ) : (
-          <MainButton
-            onClick={
-              button.ready ? () => happened({ kind: "start_tapped", key: world.newKey(), at: clock.now() }) : null
-            }
-          >
-            Start session
-          </MainButton>
-        )
-      }
+      button={<StartButton button={button} />}
     >
       <Panel
-        open={open}
+        open={leaf}
         chosen={{ groups: chosen, new_group: chosen, languages: languageShown(page) }}
         holds={{
           groups: <Groups />,
@@ -70,15 +59,34 @@ export function Start() {
           members: <Members />,
           account: <Account open={row} />,
           languages: <LanguageChoices page={page} />,
+          models: <Models open={open === "models"} />,
         }}
       />
     </SentencePlace>
   );
 }
 
+function StartButton({ button }: { readonly button: StartShown["button"] }) {
+  const { happened, world } = usePage();
+  switch (button.kind) {
+    case "google":
+      return <GoogleButton shown={button} />;
+    case "host_link":
+      return null;
+    case "start":
+      return (
+        <MainButton
+          onClick={button.ready ? () => happened({ kind: "start_tapped", key: world.newKey(), at: clock.now() }) : null}
+        >
+          Start session
+        </MainButton>
+      );
+  }
+}
+
 function Groups() {
   const { happened, page } = usePage();
-  const { groups, membersReady } = groupsShown(page);
+  const { groups, members } = groupsShown(page);
   return (
     <div className="groups">
       <div className="groups-list">
@@ -96,9 +104,13 @@ function Groups() {
         </Choices>
       </div>
       <div className="groups-buttons">
-        <QuietButton onClick={membersReady ? () => happened({ kind: "panel_tapped", opens: "members" }) : null}>
-          See Members
-        </QuietButton>
+        {members === null ? null : (
+          <QuietButton
+            onClick={members === "ready" ? () => happened({ kind: "panel_tapped", opens: "members" }) : null}
+          >
+            See Members
+          </QuietButton>
+        )}
         <QuietButton onClick={() => happened({ kind: "panel_tapped", opens: "new_group" })}>+ Create Group</QuietButton>
       </div>
     </div>

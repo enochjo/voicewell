@@ -13,6 +13,7 @@ from voicewell.shared.clock.fake import SettlingLoop, SteppedClock
 from voicewell.shared.desk_link.fake import FakeFrontDesk
 from voicewell.shared.languages import LanguageCode
 from voicewell.shared.tasks import stopped
+from voicewell.shared.translator import NoTranslator
 from voicewell.test_session.played_table import HeldPhone, Table
 
 EVERY_PHONE = 0.1
@@ -36,7 +37,7 @@ async def a_session(
     heard: Sequence[Said] | FakeListener = (),
     *,
     front_desk: FakeFrontDesk | None = None,
-    writer: Callable[[SteppedClock], Writer] = lambda clock: FakeWriter(clock, 0.3),
+    writer: Callable[[SteppedClock], Writer | NoTranslator] = lambda clock: FakeWriter(clock, 0.3),
 ) -> AsyncGenerator[Table, None]:
     listener, clock = FakeListener(heard) if isinstance(heard, Sequence) else heard, SteppedClock()
     session = Table(listener, writer(clock), front_desk or FakeFrontDesk(), clock=clock)

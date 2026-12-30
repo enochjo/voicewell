@@ -4,7 +4,7 @@ from dataclasses import dataclass, replace
 from functools import partial
 from typing import Literal, Protocol
 
-from voicewell.session.asks import Asks, ItsSession
+from voicewell.session.asks import Asks, AsksWriter, ItsSession
 from voicewell.session.ids import TurnId
 from voicewell.session.messages import Bubble, BubbleGone, Progress
 from voicewell.session.spoken_words import said_since
@@ -30,6 +30,8 @@ class _Written:
 
 @dataclass(frozen=True)
 class _Question:
+    into: LanguageCode
+    turn: TurnId
     about: Settled
 
 
@@ -215,17 +217,18 @@ class Captions:
         caption = captions.get(turn)
         if caption is None or not isinstance(now, Settled):
             return
-        if now.language == language:
+        writer = self._asks.writer
+        if writer is None or now.language == language:
             captions[turn] = _Caption(_Written(now, now.said.words), None)
         elif caption.is_of(now):
             captions[turn] = replace(caption, asked=None)
         elif caption.is_to_be_asked(now) and self._is_waited_for(turn, language) and not self._session.is_over:
-            question = _Question(now)
+            question = _Question(language, turn, now)
             captions[turn] = replace(caption, asked=_Asking(question, "asked"))
-            self._ask(language, turn, question)
+            self._ask(writer, question)
 
-    def _ask(self, language: LanguageCode, turn: TurnId, question: _Question) -> None:
-        about = question.about
+    def _ask(self, writer: AsksWriter, question: _Question) -> None:
+        language, turn, about = question.into, question.turn, question.about
 
         def answered(words: str | None) -> None:
             if words is None:
@@ -238,7 +241,7 @@ class Captions:
             self._now(language, turn, lambda caption: caption.came_to_nothing(question, now))
 
         request = ToTranslate(language, about.said, about.or_perhaps, about.before)
-        self._asks.translated(request, answered, if_late=nothing_came)
+        writer.translated(request, answered, if_late=nothing_came)
 
     def _now(self, language: LanguageCode, turn: TurnId, become: Callable[[_Caption], _Caption]) -> None:
         captions = self._in[language]
@@ -262,7 +265,8 @@ class Captions:
             return Bubble(turn, "", heard, progress)
         in_doubt = progress == "written" and isinstance(now, Settled) and not now.sure
         caption = f"{last.words} {since}".strip() + (_NOT_SURE if in_doubt else "")
-        return Bubble(turn, caption, None if last.of.language == language else heard, progress)
+        as_spoken = self._asks.writer is None or last.of.language == language
+        return Bubble(turn, caption, None if as_spoken else heard, progress)
 
 
 def _gives_way(bubble: Bubble, *, to: Bubble) -> bool:

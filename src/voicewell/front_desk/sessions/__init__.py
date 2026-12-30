@@ -1,16 +1,34 @@
+import itertools
 from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from datetime import datetime
+from decimal import ROUND_HALF_UP, Decimal
 from typing import Literal
 
-from voicewell.front_desk.credits import Receipt, Tabs
-from voicewell.front_desk.database import AccountId, Database, SessionNumber
-from voicewell.front_desk.groups import Group, Groups
+from voicewell.front_desk.credits import Cents, Tabs
+from voicewell.front_desk.ids import SessionNumber
 from voicewell.front_desk.sessions import life
 from voicewell.front_desk.sessions.kept import FIRST_START_SECONDS, KeptSessions, Session
 from voicewell.front_desk.sessions.life import Leaving, Live, Over, Renting, SettingUp
 from voicewell.front_desk.sessions.working import Alarms, Rentals, StartSettings, Working
+from voicewell.gpus import HIGHEST_DOLLARS_PER_HOUR
+from voicewell.hosting.database import Database
+from voicewell.hosting.groups import AccountId, Group, Groups
+from voicewell.hosting.letting_in import let_in
+from voicewell.hosting.page_asks import (
+    AllRoomsBusy,
+    Hosting,
+    OnItsWay,
+    PricedSpeechModels,
+    Ready,
+    Receipt,
+    SessionOver,
+    SpeechModelsOffered,
+    StartFailed,
+    YourSession,
+)
+from voicewell.hosting.where_sound_goes import to_be_captions, where_sound_goes
 from voicewell.shared.clock import Clock
 from voicewell.shared.desk_link import (
     GuestKey,
@@ -23,71 +41,18 @@ from voicewell.shared.desk_link import (
     VoiceChange,
     VoiceForgotten,
 )
+from voicewell.shared.speech_models import CTC, LLM, SpeechModels
 
 __all__ = [
     "FIRST_START_SECONDS",
-    "AllRoomsBusy",
-    "Hosting",
-    "OnItsWay",
-    "Ready",
+    "SOUND_GOES",
     "Rentals",
-    "SessionOver",
     "Sessions",
-    "StartFailed",
     "StartSettings",
-    "Visiting",
-    "YourSession",
 ]
 
 _FIRST_CAP = 5
-
-
-@dataclass(frozen=True)
-class Hosting:
-    host_key: HostKey
-    guest_key: GuestKey
-    group_name: str
-
-
-@dataclass(frozen=True)
-class Visiting:
-    guest_key: GuestKey
-    group_name: str
-
-
-type YourSession = Hosting | Visiting
-
-
-@dataclass(frozen=True)
-class AllRoomsBusy:
-    pass
-
-
-type StartStage = Literal["renting", "setting_up"]
-
-
-@dataclass(frozen=True)
-class OnItsWay:
-    session: YourSession
-    stage: StartStage
-    elapsed_seconds: int
-    expected_seconds: int
-
-
-@dataclass(frozen=True)
-class Ready:
-    session: YourSession
-    address: str
-
-
-@dataclass(frozen=True)
-class StartFailed:
-    why: str
-
-
-@dataclass(frozen=True)
-class SessionOver:
-    was_live: bool
+SOUND_GOES = where_sound_goes("a rented computer", words_go=to_be_captions("Anthropic"))
 
 
 @dataclass(frozen=True)
@@ -150,7 +115,9 @@ class Sessions:
         async with self._working.running():
             yield
 
-    def start(self, host: AccountId, group: Group, host_key: HostKey) -> YourSession | AllRoomsBusy:
+    def start(
+        self, host: AccountId, group: Group, host_key: HostKey, *, speech_models: SpeechModels
+    ) -> YourSession | AllRoomsBusy:
         with self._database.changing():
             known = self._kept.with_key(host_key)
             if known is not None:
@@ -158,16 +125,29 @@ class Sessions:
             on = self._kept.on_the_way_or_live()
             for session in on:
                 if session.group.id == group.id:
-                    return _yours(session, session.guest_key)
-            why = self._tabs.none_affordable(host)
+                    return _yours(session, session.keys.guest_key)
+            why = self._tabs.none_affordable(host, first_minutes=life.start_limit_minutes(speech_models))
             if why is None and len(on) >= self.cap:
-                return AllRoomsBusy()
-            started = self._kept.add(host, group, host_key)
+                return AllRoomsBusy("Every computer is busy. Try again in a few minutes.")
+            started = self._kept.add(host, group, host_key, speech_models=speech_models)
             if why is not None:
                 self._kept.change(started.number, life.NeverBegun(why))
                 return _yours(started, host_key)
         self._working.begin(started)
         return _yours(started, host_key)
+
+    async def speech_models_offered(self) -> SpeechModelsOffered:
+        pairs = [SpeechModels(ctc, llm) for ctc, llm in itertools.product(CTC, LLM)]
+        prices = await self._rentals.expected_prices(pairs)
+        highest_hourly_price = _hourly_price(HIGHEST_DOLLARS_PER_HOUR)
+        return SpeechModelsOffered(
+            SpeechModels(),
+            highest_hourly_price,
+            pairs=tuple(
+                PricedSpeechModels(pair, None if price is None else _hourly_price(price))
+                for pair, price in zip(pairs, prices, strict=True)
+            ),
+        )
 
     def progress(self, key: SessionKey) -> OnItsWay | Ready | StartFailed | SessionOver:
         session = self._kept.with_key(key)
@@ -181,7 +161,7 @@ class Sessions:
                     yours,
                     "renting" if got_to == "rented" else "setting_up",
                     elapsed_seconds=int((self._clock.now() - session.started_at).total_seconds()),
-                    expected_seconds=self._kept.usual_start_seconds(),
+                    expected_seconds=self._kept.usual_start_seconds(session.speech_models),
                 )
             case Live():
                 return Ready(yours, self._rentals.address(session))
@@ -239,7 +219,9 @@ class Sessions:
         self._alarms.ring(number)
 
 
+def _hourly_price(dollars: Decimal) -> str:
+    return str(Cents.rounded(dollars * 100, ROUND_HALF_UP))
+
+
 def _yours(session: Session, key: SessionKey) -> YourSession:
-    if session.host_key == key:
-        return Hosting(session.host_key, session.guest_key, session.group.name)
-    return Visiting(session.guest_key, session.group.name)
+    return let_in(key, session.keys, session.group, sound_goes=SOUND_GOES, costs_credits=True)

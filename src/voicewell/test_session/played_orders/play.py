@@ -48,6 +48,7 @@ class Cast:
     phones: tuple[str, ...]
     languages: tuple[LanguageCode, ...]
     names: tuple[str, ...]
+    translated: bool
 
 
 @dataclass(frozen=True)
@@ -92,8 +93,8 @@ class Play:
     def __init__(self, cast: Cast) -> None:
         self._cast = cast
         self._order = an_order()
-        self._asks = HeldAsks()
-        self._conversation = Conversation(self._order, (), self._asks)
+        self._asks = HeldAsks(has_a_writer=cast.translated)
+        self._conversation = Conversation(self._order.keys, (), self._asks)
         self._phones: dict[str, PlayedPhone] = {}
         self._said: set[TurnId] = set()
         self._settled = Counter[TurnId]()

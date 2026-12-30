@@ -1,5 +1,6 @@
 import { describe, expect, test } from "vitest";
 import type { PageHeld } from "./page/src/core/held";
+import { menuShown } from "./page/src/core/menu";
 import { sessionShown } from "./page/src/core/session";
 import { pageAfter } from "./page/src/core/whole_page";
 import { changesShown } from "./page/src/core/word_changes";
@@ -65,6 +66,14 @@ describe("Showing Bubbles", () => {
 
   test("the Host's feed says the Group's Voices couldn't be loaded", () => {
     expect(feedOf(conversationOf(told(hostRecording().page, [{ kind: "voices_not_read" }]).page))).toEqual([something]);
+  });
+
+  test("a session with no Translator says so, and never that it is translating", () => {
+    const { page } = told(hostRecording().page, [{ kind: "not_translated" }]);
+
+    expect(feedOf(conversationOf(page))).toEqual([something]);
+    expect(menuShown(page)?.status).not.toContain("Translating");
+    expect(menuShown(hostRecording().page)?.status).toContain("Translating");
   });
 
   test("the feed says who joined, changed language or left", () => {

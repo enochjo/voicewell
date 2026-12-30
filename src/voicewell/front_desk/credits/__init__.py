@@ -8,24 +8,20 @@ from decimal import ROUND_HALF_DOWN, ROUND_HALF_UP, Decimal
 from voicewell.front_desk.credits.cents import NOTHING, Cents
 from voicewell.front_desk.credits.ledger import Ledger, RefundTaken
 from voicewell.front_desk.credits.stripe import Stripe
-from voicewell.front_desk.credits.tabs import Receipt, SessionCost, Tabs
-from voicewell.front_desk.database import AccountId, Database
+from voicewell.front_desk.credits.tabs import SessionCost, Tabs
+from voicewell.hosting.database import Database
+from voicewell.hosting.groups import AccountId
+from voicewell.hosting.page_asks import BuyOffer, Receipt
 from voicewell.shared.clock import Clock
 from voicewell.shared.tasks import first_done, started, stopped, tried
 
-__all__ = ["BuyOffer", "Cents", "Credits", "Receipt", "SessionCost", "Statement", "Tabs"]
+__all__ = ["Cents", "Credits", "SessionCost", "Statement", "Tabs"]
 
 _BUY_AMOUNTS = (Cents(500), Cents(1000), Cents(2000), Cents(5000))
 _STANDARD_FEE_SHARE = Decimal("0.029")
 _STANDARD_FEE = Cents(30)
 _CUT_SHARE = Decimal("0.10")
 _REFUND_AGAIN_EVERY = timedelta(hours=1)
-
-
-@dataclass(frozen=True)
-class BuyOffer:
-    pays: str
-    gets: str
 
 
 @dataclass(frozen=True)

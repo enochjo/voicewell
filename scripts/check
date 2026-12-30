@@ -38,14 +38,14 @@ check() {
 match_lock_files
 check phone-page-types "the Phone page's types match its asks and messages" \
   "front_desk_asks.ts and session_messages.ts, in phone_page/page/src/wire, are generated, never edited by hand." \
-  "change front_desk/website/asks.py or session/messages.py, then run scripts/check write phone-page-types." \
+  "change hosting/page_asks.py, front_desk/website/asks.py or session/messages.py, then run scripts/check write phone-page-types." \
   uv run --locked python scripts/checks/phone_page_types.py "$doing"
 check phone-page-builds "the Phone page builds, with nothing faked in it" \
   "the shipped Phone page builds, as a deploy would only find out after merging, and holds no fake sign-in or mic. Its privacy page runs no script." \
   "correct the code the build names above. Keep a fake in src/voicewell/faked_voicewell, which puts it in the page only as it serves it there." \
   uv run --locked python scripts/checks/shipped_page.py
-check privacy-page "the privacy page says which models a session loads, and how much it sends to be captioned" \
-  "phone_page/page/about/index.html links the Hugging Face page of each model that a session loads, and of no other, and says how many turns before the words a session also sends, as TURNS_BEFORE sets it in src/voicewell/session/turns.py." \
+check privacy-page "the privacy page says which models a session may load, and how much it sends to be captioned" \
+  "phone_page/page/about/index.html links the Hugging Face page of each model that a session may load, and of no other, and says how many turns before the words a session also sends, as TURNS_BEFORE sets it in src/voicewell/session/turns.py." \
   "add the model's entry, with who made it and its licence, or take out the one no session loads; say the number TURNS_BEFORE sets; then change the page's date." \
   uv run --locked python scripts/checks/privacy_page.py
 check front-desk-no-torch "the Front desk installs no torch" \

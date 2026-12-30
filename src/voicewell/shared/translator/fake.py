@@ -1,16 +1,19 @@
 import json
 from collections.abc import Callable, Mapping
 
-from voicewell.shared.anthropic import ToFillIn
-from voicewell.shared.anthropic.forms import schema_of
-from voicewell.shared.desk_link import HAIKU, HaikuUse
+from voicewell.shared.desk_link import NO_HAIKU
+from voicewell.shared.translator import NoAnswer, ToFillIn
+from voicewell.shared.translator.forms import schema_of
 from voicewell.shared.wire import read_others
 
 
-class FakeAnthropic:
+class FakeTranslator:
     def __init__(self, answers: Mapping[str, Callable[[str], Mapping[str, object] | None]]) -> None:
-        self.used = HaikuUse(HAIKU, 0, 0)
+        self.haiku_used = NO_HAIKU
         self._answers = answers
+
+    async def made_ready(self) -> NoAnswer | None:
+        return None
 
     async def fill_in[Form](self, asked: ToFillIn[Form]) -> Form | None:
         schema = json.dumps(schema_of(asked.form))

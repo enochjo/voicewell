@@ -7,13 +7,13 @@ import pytest
 
 from voicewell.session.listener.fake import Said, sound_at
 from voicewell.session.messages import EndSession, LanguagesChanged
-from voicewell.session.writer import ToRead, ToTranslate
-from voicewell.session.writer.adapter import HaikuWriter
+from voicewell.session.writer import ToRead, ToTranslate, Writer
+from voicewell.session.writer.adapter import PromptingWriter, writer_of
 from voicewell.session.writer.fake import FakeWriter
-from voicewell.shared.anthropic.adapter import AnthropicAdapter
-from voicewell.shared.anthropic.fake import FakeAnthropic
 from voicewell.shared.clock.fake import SteppedClock
 from voicewell.shared.desk_link.fake import FakeFrontDesk
+from voicewell.shared.translator import Haiku, NoTranslator
+from voicewell.shared.translator.fake import FakeTranslator
 from voicewell.test_session.playing import (
     EVERY_PHONE,
     MINUTE,
@@ -427,7 +427,7 @@ class TestReading:
 
     @played
     async def test_haiku_is_asked_for_each_readers_own_language(self) -> None:
-        haiku = FakeAnthropic(
+        haiku = FakeTranslator(
             {
                 "readings": lambda _given: {"readings": ["Good morning."]},
                 "korean": lambda _given: {"english": "Good morning.", "korean": "좋은 아침입니다."},
@@ -435,7 +435,7 @@ class TestReading:
             }
         )
         script = [Said("Ann", 1.0, "good morning", EVERY_PHONE)]
-        async with a_session(script, writer=lambda _clock: HaikuWriter(haiku)) as session:
+        async with a_session(script, writer=lambda _clock: PromptingWriter(haiku)) as session:
             guest, third = await a_guest(session, "kor_Hang"), await a_guest(session, "khm_Khmr", name="third")
             host = await the_host_hearing(session, script, seconds=6)
 
@@ -517,7 +517,7 @@ def suggesting(*readings: str) -> Callable[[SteppedClock], FakeWriter]:
     )
 
 
-def noting(sent: MutableSequence[str]) -> Callable[[SteppedClock], HaikuWriter]:
+def noting(sent: MutableSequence[str]) -> Callable[[SteppedClock], Writer | NoTranslator]:
     def answer(asked: httpx2.Request) -> httpx2.Response:
         sent.append(asked.content.decode())
         return haikus_answer("end_turn", {"readings": ["Hm."]}, tokens=(1000, 10))
@@ -525,8 +525,10 @@ def noting(sent: MutableSequence[str]) -> Callable[[SteppedClock], HaikuWriter]:
     return over_the_web(answer)
 
 
-def over_the_web(answer: Callable[[httpx2.Request], httpx2.Response]) -> Callable[[SteppedClock], HaikuWriter]:
-    return lambda clock: HaikuWriter(AnthropicAdapter("key", clock, made=lambda: httpx2.MockTransport(answer)))
+def over_the_web(
+    answer: Callable[[httpx2.Request], httpx2.Response],
+) -> Callable[[SteppedClock], Writer | NoTranslator]:
+    return lambda clock: writer_of(Haiku("key"), clock, made=lambda: httpx2.MockTransport(answer))
 
 
 def haikus_answer(why_it_stopped: str, form: Mapping[str, object], *, tokens: tuple[int, int]) -> httpx2.Response:

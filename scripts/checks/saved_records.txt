@@ -44,6 +44,9 @@ open_tab.credits_before: int
 open_tab.group: str
 open_tab.haiku: haiku_use
 open_tab.out_of_credits: bool
+open_tab.speech_models: None
+open_tab.speech_models: may be missing
+open_tab.speech_models: speech_models
 orders
 orders.credits_low: bool
 orders.end: bool
@@ -69,6 +72,9 @@ receipt.output_price: str
 receipt.output_tokens: int
 receipt.session_cost: str
 receipt.session_minutes: int
+receipt.speech_models: None
+receipt.speech_models: may be missing
+receipt.speech_models: speech_models
 receipt.start_up_cost: str
 receipt.start_up_minutes: int
 receipt.started_at: datetime
@@ -84,6 +90,9 @@ session_cost.haiku: haiku_use
 session_cost.ready_at: None
 session_cost.ready_at: datetime
 session_cost.rented_at: datetime
+session_keys
+session_keys.guest_key: str
+session_keys.host_key: str
 session_now
 session_now.ended_ago: None
 session_now.ended_ago: timedelta
@@ -105,6 +114,17 @@ setting_up.not_listed_since: None
 setting_up.not_listed_since: datetime
 setting_up.not_listed_since: may be missing
 setting_up.seen_at: datetime
+speech_models
+speech_models.ctc: '1B'
+speech_models.ctc: '300M'
+speech_models.ctc: '3B'
+speech_models.ctc: '7B'
+speech_models.ctc: may be missing
+speech_models.llm: '1B'
+speech_models.llm: '300M'
+speech_models.llm: '3B'
+speech_models.llm: '7B'
+speech_models.llm: may be missing
 voice_forgotten
 voices_kept
 voices_kept.voices: a list of kept_voice

@@ -38,13 +38,28 @@ export const FADES_IN: Arrival = {
 };
 
 const FOLDS_ONCE_CHOSEN = timedAfter({ waits: "--motion-chosen", lasts: "--motion-fold" }, "--ease-folding");
+const GIVES_WAY_ONCE_CHOSEN = timedAfter({ waits: "--motion-chosen", lasts: "--motion-give-way" }, "--ease-gently");
+const TAKES_OVER_ONCE_CHOSEN = timedAfter({ waits: "--motion-chosen", lasts: "--motion-take-over" }, "--ease-gently");
 
-export function useFolds<Name extends string>(
+interface Folding {
+  readonly folds: Timed;
+  readonly givesWay: Timed;
+  readonly takesOver: Timed;
+}
+
+const AT_ONCE: Folding = { folds: FOLDS, givesWay: GIVES_WAY, takesOver: TAKES_OVER };
+const ONCE_CHOSEN: Folding = {
+  folds: FOLDS_ONCE_CHOSEN,
+  givesWay: GIVES_WAY_ONCE_CHOSEN,
+  takesOver: TAKES_OVER_ONCE_CHOSEN,
+};
+
+export function useFolding<Name extends string>(
   open: Name | null,
   chosen: Partial<Readonly<Record<Name, string | number | null>>>,
-): Timed {
+): Folding {
   const last = useLastDrawn({ open, chosen });
-  return open === null && last.open !== null && last.chosen[last.open] !== chosen[last.open]
-    ? FOLDS_ONCE_CHOSEN
-    : FOLDS;
+  return last.open !== null && last.open !== open && last.chosen[last.open] !== chosen[last.open]
+    ? ONCE_CHOSEN
+    : AT_ONCE;
 }

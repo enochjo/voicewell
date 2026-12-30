@@ -21,25 +21,39 @@ from jwt.algorithms import RSAAlgorithm
 
 from voicewell.front_desk.accounts.google.adapter import GoogleAdapter
 from voicewell.front_desk.credits.stripe.fake import StripesCall
-from voicewell.front_desk.faked import ADDRESS, Line
+from voicewell.front_desk.faked import ADDRESS, Line, money_in
 from voicewell.front_desk.main import STRIPE_PATH, assembled, real_outside
-from voicewell.front_desk.sessions import OnItsWay, Ready, StartFailed
 from voicewell.front_desk.website import asks
 from voicewell.gpus.runpod import RunPodFailed
+from voicewell.hosting import page_asks
+from voicewell.hosting.page_asks import OnItsWay, Ready, StartFailed
 from voicewell.shared.clock.adapter import SystemClock
 from voicewell.shared.desk_link import (
-    HAIKU,
-    HaikuUse,
+    NO_HAIKU,
     SessionNow,
     SessionOrder,
 )
 from voicewell.shared.desk_link.adapter import FrontDeskOverTheWeb
 from voicewell.shared.settings import read_settings
+from voicewell.shared.speech_models import SpeechModels
 from voicewell.shared.wire import written
-from voicewell.test_front_desk.evening import FIRST, Page, Voicewell, amounts, at, on_an_evening
+from voicewell.test_front_desk.evening import (
+    FIRST,
+    Page,
+    Voicewell,
+    amounts,
+    at,
+    on_an_evening,
+    speech_models_offered_to,
+)
+
+
+def in_the_catalog(name: str, memory: int, price: float, *, secure: bool) -> dict[str, object]:
+    return {"id": name, "manufacturer": "NVIDIA", "memory": memory, "secure": secure, "price": {"secure": price}}
+
 
 CATALOG = tuple(
-    {"id": name, "manufacturer": "NVIDIA", "memory": memory, "secure": secure, "price": {"secure": price}}
+    in_the_catalog(name, memory, price, secure=secure)
     for name, memory, price, secure in (
         ("NVIDIA RTX A5000", 24, 0.57, True),
         ("NVIDIA RTX A4000", 16, 0.25, True),
@@ -87,6 +101,7 @@ class Tunnel(TypedDict):
 class Suppliers:
     def __init__(self) -> None:
         self.asked: list[httpx2.Request] = []
+        self.catalog = [*CATALOG]
         self.rents: dict[str, Answered] = {}
         self.gpus: list[dict[str, object]] = [
             a_pod(id="other", name="the owner's own", status="ERROR", gpu={"id": "NVIDIA A40"}),
@@ -141,7 +156,7 @@ class Suppliers:
     def _runpod(self, ask: str, request: httpx2.Request) -> Answered:
         match ask:
             case "GET /v2/catalog/gpus":
-                return 200, {"gpus": CATALOG}
+                return 200, {"gpus": self.catalog}
             case "POST /v2/pods":
                 rental: Rental = json.loads(request.content)
                 status, answered = self.rents[rental["gpu"]["id"]]
@@ -286,9 +301,9 @@ def suppliers(v: Voicewell, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> 
 
 async def signed_in_with_credits(v: Voicewell) -> Page:
     page = Page(v)
-    assert isinstance(await page.ask(asks.SIGN_IN, asks.SignIn("made up")), asks.SignedOut)
+    assert isinstance(await page.ask(asks.SIGN_IN, asks.SignIn("made up")), page_asks.SignedOut)
     shown = await page.ask(asks.SIGN_IN, asks.SignIn(signed(says_google())))
-    assert isinstance(shown, asks.AccountShown)
+    assert isinstance(shown, page_asks.AccountShown)
     page.sign_in = shown.sign_in
     page.group = await page.makes("Book club")
     assert await page.opens_checkout(1) == "https://checkout.stripe.com/1"
@@ -297,7 +312,7 @@ async def signed_in_with_credits(v: Voicewell) -> Page:
     for secret, brings_credits_to in ((b"whsec_other", "$0.00"), (b"whsec_1", "$8.47")):
         signature = hmac.new(secret, b"1767225600." + body, hashlib.sha256).hexdigest()
         await v.told_by_stripe(StripesCall(body, {"Stripe-Signature": f"t=1767225600,v1={signature}"}))
-        assert (await page.account()).credits == brings_credits_to
+        assert money_in(await page.account()).credits == brings_credits_to
     return page
 
 
@@ -332,6 +347,22 @@ async def test_a_gpu_is_asked_of_runpod_in_its_own_words(v: Voicewell, suppliers
 
 
 @on_an_evening
+async def test_bigger_models_are_asked_of_runpod_with_a_disk_that_holds_them_which_is_in_their_price(
+    v: Voicewell, suppliers: Suppliers
+) -> None:
+    suppliers.catalog.append(in_the_catalog("NVIDIA A40", 48, 0.59, secure=True))
+    suppliers.rents = {"NVIDIA A40": RENTED}
+    host = await signed_in_with_credits(v)
+    biggest = SpeechModels("7B", "7B")
+    prices = {pair.speech_models: pair.hourly_price for pair in (await speech_models_offered_to(host)).pairs}
+    assert (prices[SpeechModels()], prices[biggest]) == ("$0.26", "$0.60")
+    await host.starts(FIRST, biggest)
+    await v.until(1)
+    (rental,) = suppliers.rentals
+    assert (rental["gpu"]["id"], rental["disk"]) == ("NVIDIA A40", 86)
+
+
+@on_an_evening
 async def test_a_session_is_reached_through_cloudflare_and_leaves_no_supplier_anything(
     v: Voicewell, suppliers: Suppliers
 ) -> None:
@@ -341,7 +372,7 @@ async def test_a_session_is_reached_through_cloudflare_and_leaves_no_supplier_an
     await v.until(1)
     rental = suppliers.rentals[-1]
     session = FrontDeskOverTheWeb(read_settings(rental["env"], SessionOrder), lambda: Line(v))
-    await session.call_in(SessionNow(HaikuUse(HAIKU, 0, 0), None))
+    await session.call_in(SessionNow(NO_HAIKU, None))
     await v.passes(seconds=3)
     assert isinstance(await host.follows(FIRST), OnItsWay)
     suppliers.session_serves = True
@@ -349,7 +380,7 @@ async def test_a_session_is_reached_through_cloudflare_and_leaves_no_supplier_an
     assert await host.follows(FIRST) == Ready(hosts, f"https://{rental['name']}.voicewell.stream")
 
     await v.until(14)
-    await session.call_in(SessionNow(HaikuUse(HAIKU, 0, 0), timedelta(0)))
+    await session.call_in(SessionNow(NO_HAIKU, timedelta(0)))
     await v.until(15)
     receipt = await host.receipt(FIRST)
     assert receipt is not None
@@ -363,8 +394,8 @@ async def test_a_refund_whose_answer_from_stripe_is_lost_isnt_made_twice(v: Voic
     host = await signed_in_with_credits(v)
     suppliers.loses_the_next_refunds_answer = True
     refunded = await host.refunds()
-    assert isinstance(refunded, asks.AccountShown)
-    assert refunded.refunded == "$8.47"
+    assert isinstance(refunded, page_asks.AccountShown)
+    assert money_in(refunded).refunded == "$8.47"
     assert amounts(v.owner_runs("accounts")) == ["$0.00", "$0.00", "$8.47"]
     await v.passes(minutes=61)
     assert [refund["amount"] for refund in suppliers.refunds] == [847]
@@ -436,8 +467,8 @@ async def test_a_gpu_whose_disk_runpod_leaves_out_isnt_priced_without_it(v: Voic
 @on_an_evening
 async def test_only_googles_own_word_for_voicewell_signs_someone_in(v: Voicewell, forged: Callable[[], str]) -> None:
     page = Page(v)
-    assert isinstance(await page.ask(asks.SIGN_IN, asks.SignIn(signed(says_google()))), asks.AccountShown)
-    assert isinstance(await page.ask(asks.SIGN_IN, asks.SignIn(forged())), asks.SignedOut)
+    assert isinstance(await page.ask(asks.SIGN_IN, asks.SignIn(signed(says_google()))), page_asks.AccountShown)
+    assert isinstance(await page.ask(asks.SIGN_IN, asks.SignIn(forged())), page_asks.SignedOut)
 
 
 async def has_google_on_its_clock(v: Voicewell, suppliers: Suppliers) -> None:
@@ -452,7 +483,7 @@ async def test_google_may_change_its_keys_or_be_out_of_reach_for_a_while(v: Voic
     old, new = signed(says_google()), signed(says_google(), NEW_KEY, "new")
 
     async def is_let_in(token: str) -> bool:
-        return isinstance(await Page(v).ask(asks.SIGN_IN, asks.SignIn(token)), asks.AccountShown)
+        return isinstance(await Page(v).ask(asks.SIGN_IN, asks.SignIn(token)), page_asks.AccountShown)
 
     assert await is_let_in(old)
     suppliers.google_fails = True
@@ -475,7 +506,7 @@ async def test_made_up_sign_ins_have_google_asked_for_its_keys_once_a_minute_at_
 
     async def asked_once_all_are_refused() -> int:
         answers = await asyncio.gather(*(Page(v).ask(asks.SIGN_IN, sign_in) for sign_in in made_up))
-        assert all(isinstance(answer, asks.SignedOut) for answer in answers)
+        assert all(isinstance(answer, page_asks.SignedOut) for answer in answers)
         return suppliers.google_asked
 
     asked = [await asked_once_all_are_refused(), await asked_once_all_are_refused()]
@@ -497,7 +528,7 @@ async def test_a_sign_in_that_google_fails_leaves_nothing_in_the_log_to_sign_in_
     assert token not in logged
 
 
-@pytest.mark.parametrize("path", [asks.SEE_ACCOUNT.path, STRIPE_PATH])
+@pytest.mark.parametrize("path", [page_asks.SEE_ACCOUNT.path, STRIPE_PATH])
 @on_an_evening
 async def test_more_than_anyone_needs_to_send_is_refused(v: Voicewell, *, path: str) -> None:
     answer = await Line(v).asks("POST", path=path, body=b"a" * 2_000_000, headers={})
@@ -516,8 +547,8 @@ def test_every_answer_tells_the_browser_what_the_page_may_reach_and_that_no_site
         async with httpx2.AsyncClient(transport=transport, base_url=ADDRESS) as phone:
             return [
                 await phone.get("/"),
-                await phone.post(asks.SEE_ACCOUNT.path, content=written(asks.SeeAccount(None))),
-                await phone.post(asks.SEE_ACCOUNT.path, content="unreadable"),
+                await phone.post(page_asks.SEE_ACCOUNT.path, content=written(page_asks.SeeAccount(None))),
+                await phone.post(page_asks.SEE_ACCOUNT.path, content="unreadable"),
                 await phone.get("/nothing-here"),
                 await phone.post(asks.SIGN_IN.path, content=written(failing)),
             ]

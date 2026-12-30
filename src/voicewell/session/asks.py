@@ -6,15 +6,24 @@ from voicewell.session.writer import ToRead, ToTranslate
 from voicewell.shared.desk_link import EnrolledVoice, VoiceForgotten, VoiceId
 from voicewell.shared.languages import LanguageCode
 
-__all__ = ["Asks", "ItsSession", "in_time"]
+__all__ = ["Asks", "AsksWriter", "ItsSession", "in_time"]
 
 _LATE_AFTER_SECONDS = 8.0
 
 
-class Asks(Protocol):
+class AsksWriter(Protocol):
     def readings(
         self, request: ToRead, then: Callable[[tuple[str, ...] | None], None], *, if_late: Callable[[], None]
     ) -> None: ...
+
+    def translated(
+        self, request: ToTranslate, then: Callable[[str | None], None], *, if_late: Callable[[], None]
+    ) -> None: ...
+
+
+class Asks(Protocol):
+    @property
+    def writer(self) -> AsksWriter | None: ...
 
     def judged(
         self,
@@ -23,10 +32,6 @@ class Asks(Protocol):
         *,
         language: LanguageCode,
         then: Callable[[Sequence[HeardAs] | None], None],
-    ) -> None: ...
-
-    def translated(
-        self, request: ToTranslate, then: Callable[[str | None], None], *, if_late: Callable[[], None]
     ) -> None: ...
 
     def keep_voice(

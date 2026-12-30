@@ -1,21 +1,36 @@
 import asyncio
 import errno
 import socket
-from collections.abc import AsyncGenerator, Sequence
-from contextlib import asynccontextmanager
+import ssl
+from collections.abc import AsyncGenerator, Generator, Sequence
+from contextlib import asynccontextmanager, contextmanager
+from typing import override
 
 import uvicorn
 from starlette.types import ASGIApp
+from uvicorn.protocols.http.h11_impl import H11Protocol
+from uvicorn.protocols.websockets.websockets_sansio_impl import WebSocketsSansIOProtocol
 
 from voicewell.shared.tasks import started
 
 type Listening = Sequence[socket.socket]
 
+_CLOSES_WITHIN_SECONDS = 10
+_WAITS_FOR_GOODBYES_SECONDS = 1
+
 
 def listens(port: int) -> Listening:
+    first = _listens_at("127.0.0.1", port)
+    return [first, *_listens_on_ipv6(port_of([first]))]
+
+
+def listens_to_phones(port: int) -> Listening:
+    return [_listens_at("", port)]
+
+
+def _listens_at(host: str, port: int) -> socket.socket:
     try:
-        first = socket.create_server(("127.0.0.1", port))
-        return [first, *_listens_on_ipv6(port_of([first]))]
+        return socket.create_server((host, port))
     except OSError as error:
         if error.errno != errno.EADDRINUSE:
             raise
@@ -37,10 +52,46 @@ def port_of(listening: Listening) -> int:
     return int(listening[0].getsockname()[1])
 
 
+class _Phone(WebSocketsSansIOProtocol):
+    @override
+    def shutdown(self) -> None:
+        is_leaving_already = self.transport.is_closing()
+        if not is_leaving_already:
+            super().shutdown()
+
+
+class _Server(uvicorn.Server):
+    @contextmanager
+    @override
+    def capture_signals(self) -> Generator[None, None, None]:
+        yield
+
+
 @asynccontextmanager
-async def serving(app: ASGIApp, listening: Listening) -> AsyncGenerator[None, None]:
-    server = uvicorn.Server(uvicorn.Config(app, lifespan="off", log_level="warning"))
-    served = started(server.serve(list(listening)))
+async def serving(app: ASGIApp, listening: Listening, *, tls: ssl.SSLContext | None) -> AsyncGenerator[None, None]:
+    config = uvicorn.Config(
+        app,
+        ws=_Phone,
+        lifespan="off",
+        log_level="warning",
+        timeout_graceful_shutdown=_CLOSES_WITHIN_SECONDS,
+    )
+    config.load()
+    server = _Server(config)
+
+    def someone_connects() -> H11Protocol:
+        return H11Protocol(config, server.server_state, app_state={})
+
+    doors = [
+        await asyncio.get_running_loop().create_server(
+            someone_connects,
+            sock=each,
+            ssl=tls,
+            ssl_shutdown_timeout=None if tls is None else _WAITS_FOR_GOODBYES_SECONDS,
+        )
+        for each in listening
+    ]
+    served = started(server.serve([]))
     try:
         yield
     finally:
@@ -48,4 +99,6 @@ async def serving(app: ASGIApp, listening: Listening) -> AsyncGenerator[None, No
         await asyncio.wait([served])
         if not served.cancelled():
             served.result()
-        await server.shutdown(list(listening))
+        for door in doors:
+            door.close()
+        await server.shutdown([])

@@ -11,6 +11,7 @@ from voicewell.shared.desk_link import GuestKey, HostKey, SessionKey, SessionOrd
 from voicewell.shared.desk_link.fake import FakeFrontDesk
 from voicewell.shared.languages import LanguageCode
 from voicewell.shared.tasks import started
+from voicewell.shared.translator import NoTranslator
 from voicewell.test_session.played_table.held_phone import HeldPhone
 
 __all__ = ["HeldPhone", "Table", "an_order"]
@@ -20,13 +21,14 @@ _FAR_OFF = datetime(2100, 1, 1, tzinfo=UTC)
 
 class Table:
     def __init__(
-        self, listener: FakeListener, writer: Writer, front_desk: FakeFrontDesk, *, clock: SteppedClock
+        self, listener: FakeListener, writer: Writer | NoTranslator, front_desk: FakeFrontDesk, *, clock: SteppedClock
     ) -> None:
         self.order = an_order(end_by=clock.now() + ENDS_ITSELF_AFTER)
         self._listener = listener
         self._clock = clock
         self._tasks: list[asyncio.Task[None]] = []
-        session = Session(Outside(listener, writer, front_desk.reached_by_a_session(), clock), self.order)
+        outside = Outside(listener, writer, front_desk.reached_by_a_session(), clock)
+        session = Session(outside, self.order.keys, end_by=self.order.end_by)
         self._web = session.web
         self._running = self._start(session.run())
 

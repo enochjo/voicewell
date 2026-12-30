@@ -11,6 +11,7 @@ export const nothingSaid: ConversationPart = {
   notes: [],
   naming: null,
   caughtUp: false,
+  translated: true,
   corrections: 0,
   justCorrected: new Map(),
   originalsShown: new Set(),
@@ -70,6 +71,7 @@ type ConversationTold = Extract<
       | "languages_changed"
       | "said_by"
       | "voice_named"
+      | "not_translated"
       | "voices_not_read"
       | "bubble"
       | "bubble_gone";
@@ -88,6 +90,11 @@ export function conversationTold(place: PlaceOf<"in_session">, message: Conversa
       return afterSaidBy(place, message);
     case "voice_named":
       return changed(place, ({ names }) => ({ names: new Map(names).set(message.voice, message.name) }));
+    case "not_translated":
+      return changed(place, (conversation) => ({
+        translated: false,
+        notes: noted(conversation, "This session isn't translated. Everyone reads the words as they were spoken."),
+      }));
     case "voices_not_read":
       return changed(place, (conversation) => ({
         notes: noted(

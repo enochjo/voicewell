@@ -1,6 +1,12 @@
 import { Fragment, useRef } from "react";
-import { type AccountPanelShown, accountShown, type ChosenVoiceShown, latestReceiptShown } from "../core/account";
-import type { Happening } from "../core/happening";
+import {
+  type AccountPanelShown,
+  accountShown,
+  type ChosenVoiceShown,
+  latestReceiptShown,
+  type MoneyShown,
+} from "../core/account";
+import type { Happened, Happening } from "../core/happening";
 import type { PageHeld } from "../core/held";
 import type { ReceiptShown } from "../core/receipt";
 import type { OpenShown } from "../core/start";
@@ -21,12 +27,12 @@ export function Balance({ open }: { readonly open: boolean }) {
     <button
       type="button"
       className="balance"
-      aria-label={`Account, ${account.credits}`}
+      aria-label={account.money === null ? "Account" : `Account, ${account.money.credits}`}
       aria-expanded={open}
       onClick={() => happened({ kind: "panel_tapped", opens: "account" })}
     >
       <PersonIcon />
-      {account.credits}
+      {account.money === null ? "Account" : account.money.credits}
     </button>
   );
 }
@@ -40,8 +46,25 @@ export function Account({ open }: { readonly open: OpenShown["row"] }) {
     return null;
   }
   const { account, latest } = shown;
-  const { refund } = account;
-  const refundRow: RowShown<"refund"> = {
+  const { money, voices, deletion } = account;
+  const moneyRows =
+    money === null
+      ? []
+      : [
+          creditsRowOf(money, { kind: "account_row_tapped", row: "credits" }),
+          ...(latest === null ? [] : [receiptRow(latest)]),
+          refundRow(money, happened),
+        ];
+  const ownRows = [
+    signOutRow,
+    ...(voices.length === 0 ? [] : [voicesRow(account)]),
+    ...(deletion === null ? [] : [deleteRow(deletion, shown.open === "delete_account")]),
+  ];
+  return <Rows open={shown.open} folds={FOLDS} cards={[moneyRows, ownRows].filter((card) => card.length > 0)} />;
+}
+
+function refundRow({ refund }: MoneyShown, happened: Happened): RowShown<"refund"> {
+  return {
     name: "refund",
     icon: <RefundIcon />,
     label: "Refund",
@@ -58,29 +81,18 @@ export function Account({ open }: { readonly open: OpenShown["row"] }) {
     ),
     tapped: { kind: "account_row_tapped", row: "refund" },
   };
-  const deleteRow: RowShown<"delete_account"> = {
+}
+
+function deleteRow(deletion: DeletionShown, open: boolean): RowShown<"delete_account"> {
+  return {
     name: "delete_account",
     icon: <TrashIcon />,
     label: "Delete Account",
     danger: true,
     end: null,
-    opens: <Deletion open={shown.open === "delete_account"} deletion={account.deletion} />,
+    opens: <Deletion open={open} deletion={deletion} />,
     tapped: { kind: "account_row_tapped", row: "delete_account" },
   };
-  return (
-    <Rows
-      open={shown.open}
-      folds={FOLDS}
-      cards={[
-        [
-          creditsRowOf(account, { kind: "account_row_tapped", row: "credits" }),
-          ...(latest === null ? [] : [receiptRow(latest)]),
-          refundRow,
-        ],
-        [signOutRow, ...(account.voices.length === 0 ? [] : [voicesRow(account)]), deleteRow],
-      ]}
-    />
-  );
 }
 
 const signOutRow: RowShown<"sign_out"> = {
@@ -117,13 +129,10 @@ function voicesRow(account: AccountPanelShown): RowShown<"voices"> {
   };
 }
 
-function Voices({ account: { voices } }: { readonly account: AccountPanelShown }) {
+function Voices({ account: { voicesLine, voices } }: { readonly account: AccountPanelShown }) {
   const { happened } = usePage();
   return (
-    <RowSays
-      line="Your Groups know these people by voice. Tap one to say it's you, or to delete it for good."
-      note={null}
-    >
+    <RowSays line={voicesLine} note={null}>
       {voices.map(({ group, voices: groupsVoices }) => (
         <section key={group.id} className="groups-voices" aria-label={group.name}>
           <h2 className="voices-group made-name">{group.name}</h2>
@@ -165,16 +174,12 @@ function ChosenVoice({ chosen: { line, note, claim, ready } }: { readonly chosen
   );
 }
 
+type DeletionShown = NonNullable<AccountPanelShown["deletion"]>;
+
 const DELETING_DOES =
   "Your bought Credits go back to your card. Voices you said are yours go too, and so do Groups with no other Member. Delete any other voice under Voices first. Records of payments and sessions stay, with the Group's name but not yours. This can't be undone.";
 
-function Deletion({
-  open,
-  deletion: { note, ready },
-}: {
-  readonly open: boolean;
-  readonly deletion: AccountPanelShown["deletion"];
-}) {
+function Deletion({ open, deletion: { note, ready } }: { readonly open: boolean; readonly deletion: DeletionShown }) {
   const { happened } = usePage();
   const says = useRef<HTMLDivElement>(null);
   useBroughtIntoView(says, open);
@@ -190,23 +195,23 @@ function Deletion({
 }
 
 export function creditsRow(page: PageHeld, tapped: Happening): readonly RowShown<"credits">[] {
-  const account = accountShown(page);
-  return account === null ? [] : [creditsRowOf(account, tapped)];
+  const money = accountShown(page)?.money ?? null;
+  return money === null ? [] : [creditsRowOf(money, tapped)];
 }
 
-function creditsRowOf(account: AccountPanelShown, tapped: Happening): RowShown<"credits"> {
+function creditsRowOf(money: MoneyShown, tapped: Happening): RowShown<"credits"> {
   return {
     name: "credits",
     icon: <CreditsIcon />,
     label: "Credits",
     danger: false,
-    end: account.credits,
-    opens: <BuyCredits account={account} />,
+    end: money.credits,
+    opens: <BuyCredits money={money} />,
     tapped,
   };
 }
 
-function BuyCredits({ account: { buys, buyLine, buyNote } }: { readonly account: AccountPanelShown }) {
+function BuyCredits({ money: { buys, buyLine, buyNote } }: { readonly money: MoneyShown }) {
   const { happened } = usePage();
   return (
     <RowSays line={buyLine} note={buyNote}>

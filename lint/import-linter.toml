@@ -13,12 +13,12 @@ type = "layers"
 containers = ["voicewell"]
 exhaustive = true
 layers = [
-    "(test_benchmark) | (test_front_desk) | (test_gpus) | (test_session) | (test_faked_voicewell)",
+    "(test_benchmark) | (test_front_desk) | (test_gpus) | (test_session) | (test_faked_voicewell) | (test_own_machine)",
     "benchmark",
     "faked_voicewell",
-    "played_phone",
+    "played_phone | own_machine",
     "front_desk | session",
-    "gpus",
+    "gpus | hosting",
     "shared",
 ]
 
@@ -27,6 +27,20 @@ name = "Only the faked Voicewell uses the Front desk"
 type = "protected"
 protected_modules = ["voicewell.front_desk"]
 allowed_importers = ["voicewell.faked_voicewell.*", "voicewell.test_front_desk"]
+
+[[tool.importlinter.contracts]]
+name = "The own-machine program imports one way"
+type = "layers"
+containers = ["voicewell.own_machine"]
+exhaustive = true
+layers = [
+    "start",
+    "main | command",
+    "host_link | settings | translator_ready | website",
+    "reached | sessions | where_sound_goes",
+    "certificates",
+    "hardware | network | private_files | terminal",
+]
 
 [[tool.importlinter.contracts]]
 name = "A session knows nothing of GPUs being rented"
@@ -39,7 +53,14 @@ name = "The Front desk imports one way"
 type = "layers"
 containers = ["voicewell.front_desk"]
 exhaustive = true
-layers = ["trials", "faked", "command", "main", "website | guarded", "sessions", "credits | groups | accounts", "database"]
+layers = ["trials", "faked", "command", "main", "website | guarded | kept_copy", "sessions", "credits | accounts", "ids"]
+
+[[tool.importlinter.contracts]]
+name = "What every host of Voicewell shares imports one way"
+type = "layers"
+containers = ["voicewell.hosting"]
+exhaustive = true
+layers = ["letting_in", "page_asks | phone_page | where_sound_goes", "groups", "database"]
 
 [[tool.importlinter.contracts]]
 name = "What decides on a session waits for nothing"
@@ -78,7 +99,7 @@ name = "What is shared imports one way"
 type = "layers"
 containers = ["voicewell.shared"]
 exhaustive = true
-layers = ["anthropic", "desk_link | home_shelf", "machine_memory | serving | settings | wire", "clock | languages | locks | tasks | voiceprints"]
+layers = ["translator", "desk_link | home_shelf", "machine_memory | serving | settings | wire", "clock | languages | locks | machines | speech_models | tasks | voiceprints"]
 
 [[tool.importlinter.contracts]]
 name = "The Benchmark imports one way"
@@ -88,17 +109,20 @@ exhaustive = true
 layers = ["command", "playing | reading | renting | report", "rooms"]
 
 [[tool.importlinter.contracts]]
-name = "Only what starts a program, or the fake beyond an adapter, builds one"
+name = "Only what starts a program, the fake beyond an adapter, or the writer of what is said builds one"
 type = "protected"
 protected_modules = ["voicewell.**.adapter"]
 allowed_importers = [
     "voicewell.*.main",
     "voicewell.*.command",
     "voicewell.faked_voicewell.served",
+    "voicewell.faked_voicewell.served_at_home",
     "voicewell.front_desk.trials",
+    "voicewell.session.writer.adapter",
     "voicewell.shared.desk_link.fake",
     "voicewell.test_benchmark",
     "voicewell.test_front_desk",
+    "voicewell.test_own_machine",
     "voicewell.test_session",
 ]
 
@@ -112,6 +136,7 @@ allowed_importers = [
     "voicewell.shared.serving",
     "voicewell.test_benchmark",
     "voicewell.test_front_desk",
+    "voicewell.test_own_machine",
 ]
 
 [[tool.importlinter.contracts]]

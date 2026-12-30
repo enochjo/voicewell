@@ -3,7 +3,7 @@ language: Python
 severity: error
 message: Rows of plain sqlite3 have no types. Ask Database.read for what each row is, and it is checked as it comes in
 files: ["src/**"]
-ignores: ["**/front_desk/database.py", "**/test_*/**"]
+ignores: ["**/hosting/database.py", "**/test_*/**"]
 rule:
   any:
     - { kind: import_statement, has: { field: name, regex: ^sqlite3\b } }
@@ -55,8 +55,8 @@ id: untyped.time
 language: Python
 severity: error
 message: How a time is written in the database is Database's to know. Hand it the datetime, and read one back
-files: ["src/voicewell/front_desk/**"]
-ignores: ["**/front_desk/database.py", "**/trials/**"]
+files: ["src/voicewell/front_desk/**", "src/voicewell/hosting/**"]
+ignores: ["**/hosting/database.py", "**/trials/**"]
 rule: { kind: call, has: { field: function, regex: '\.(from)?isoformat$' } }
 ---
 id: untyped.json-on-the-page

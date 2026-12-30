@@ -1,0 +1,40 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+
+says_and_stops() {
+  printf '%s\n' "$1" >&2
+  exit 2
+}
+trap 'echo; says_and_stops "Stopped. Run scripts/run-at-home to go on from here."' INT
+
+PATH+=":$HOME/.local/bin"
+if ! command -v uv >/dev/null 2>&1; then
+  source scripts/shared_shell/uv.sh
+  echo "Voicewell needs uv, which fetches Python and its libraries. It is missing here."
+  echo "It is installed for you alone, in ~/.local/bin, with: $install_uv"
+  read -rp "Install it now? y or n [y]: " answer || says_and_stops "uv is missing. Install it, then run this again."
+  [[ ${answer:-y} == [yY]* ]] || says_and_stops "Install uv, then run this again."
+  bash -o pipefail -c "$install_uv" || says_and_stops "uv couldn't be installed. Check the internet connection, and run this again."
+fi
+
+export UV_PROJECT_ENVIRONMENT="$PWD/own-machine/python" UV_NO_SYNC=1
+mkdir -p -m 700 own-machine
+exec 9>>own-machine/running.lock
+PYTHONPATH=src uv run --no-project --quiet python scripts/shared_shell/one_at_a_time.py 9 || exit 2
+PYTHONPATH=src uv run --no-project --quiet python scripts/shared_shell/gpu_here.py || exit 2
+libraries=(--locked --no-default-groups --group own-machine)
+echo "Fetching what the setup needs, if it is missing."
+uv sync "${libraries[@]}" --inexact --quiet \
+  || says_and_stops "The libraries couldn't be installed. Check the internet connection, and run this again."
+uv run set-up-at-home "$@"
+
+echo "Installing the libraries that run the speech models. The first time, this fetches a few GB."
+uv sync "${libraries[@]}" --group torch-cuda --group phone-page \
+  || says_and_stops "The libraries couldn't be installed. Check the internet connection and the free disk space, and run this again."
+echo "Building the Phone page."
+uv run python scripts/shared_shell/npm_libraries.py own-machine/npm.lock \
+  || says_and_stops "The Phone page's libraries couldn't be installed. Check the internet connection, and run this again."
+scripts/build-phone-page
+trap - INT
+exec uv run run-at-home

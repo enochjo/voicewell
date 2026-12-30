@@ -2,7 +2,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Literal, NewType
 
-from voicewell.front_desk.database import AccountId, Database
+from voicewell.hosting.database import Database
 from voicewell.shared.desk_link import (
     EnrolledVoice,
     ForgetVoice,
@@ -14,8 +14,9 @@ from voicewell.shared.desk_link import (
 )
 from voicewell.shared.wire import read_any_version, written
 
-__all__ = ["Group", "GroupId", "Groups", "VoiceInGroup"]
+__all__ = ["AccountId", "Group", "GroupId", "Groups", "VoiceInGroup"]
 
+AccountId = NewType("AccountId", int)
 GroupId = NewType("GroupId", int)
 
 

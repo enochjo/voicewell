@@ -127,7 +127,7 @@ function carryingOut(happened: Happened): (effect: Effect) => void {
       case "forget_key":
         keep(effect);
         return;
-      case "leave_invite":
+      case "leave_link":
         window.history.replaceState(null, "", window.location.pathname);
         return;
       case "open_checkout":

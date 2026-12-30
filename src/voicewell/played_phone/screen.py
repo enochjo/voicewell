@@ -6,6 +6,7 @@ from voicewell.session.messages import (
     HostsCredits,
     LanguagesChanged,
     LetIn,
+    NotTranslated,
     PeopleHere,
     SaidBy,
     SessionEnded,
@@ -45,6 +46,6 @@ class Screen:
                 self.names[voice] = name
             case SessionEnded():
                 self.ended = True
-            case CaughtUp() | PeopleHere() | LanguagesChanged() | VoicesNotRead() | HostsCredits():
+            case CaughtUp() | PeopleHere() | LanguagesChanged() | NotTranslated() | VoicesNotRead() | HostsCredits():
                 pass
         return message

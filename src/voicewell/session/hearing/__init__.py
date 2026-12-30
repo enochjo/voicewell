@@ -1,6 +1,6 @@
 import asyncio
 from array import array
-from collections.abc import Callable, Iterable, Sequence
+from collections.abc import Awaitable, Callable, Iterable, Sequence
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 
@@ -8,7 +8,7 @@ from voicewell.session.hearing.recordings import Ended, Recordings, TurnGone
 from voicewell.session.ids import TurnId
 from voicewell.session.listener import DiarizerStep, Heard, HeardLive, Listener, RecordingId
 from voicewell.shared.clock import Clock
-from voicewell.shared.tasks import first_done, started
+from voicewell.shared.tasks import Work, first_done
 
 __all__ = ["Hearing", "LiveTurn", "SettledTurn", "TurnGone"]
 
@@ -48,7 +48,10 @@ class Hearing:
         self._ended_some = asyncio.Event()
         self._idle = asyncio.Event()
         self._idle.set()
-        self._work = (started(self._follow()), started(self._settle()))
+        self._no_longer = asyncio.Event()
+        self._work = Work()
+        for work in (self._follow, self._settle):
+            self._work.start(self._for_as_long_as(work))
 
     def arrived(self, recording: RecordingId, samples: array[int], *, rate: int) -> None:
         self._recordings.arrived(recording, samples, rate=rate, at=self._now())
@@ -59,15 +62,21 @@ class Hearing:
         self._something_to_hear()
 
     def stop(self) -> None:
-        for work in self._work:
-            work.cancel()
+        self._work.stop()
+        self._recordings.let_go()
 
     async def over(self) -> None:
-        await first_done(*self._work)
+        await self._no_longer.wait()
 
     async def heard_everything(self) -> bool:
-        await first_done(self._idle.wait(), *self._work)
+        await first_done(self._idle.wait(), self._no_longer.wait())
         return self._idle.is_set()
+
+    async def _for_as_long_as(self, work: Callable[[], Awaitable[None]]) -> None:
+        try:
+            await work()
+        finally:
+            self._no_longer.set()
 
     def _now(self) -> float:
         return (self._clock.now() - self._started).total_seconds()

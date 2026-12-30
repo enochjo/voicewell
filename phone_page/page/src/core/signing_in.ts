@@ -1,9 +1,9 @@
-import type { AccountShown } from "../wire/front_desk_asks";
+import type { AccountShown, SignedOut } from "../wire/front_desk_asks";
 import { accountAnswers, accountHandlers, accountTold, askingAccount } from "./account";
 import { ASKED_AGAIN_AFTER_SECONDS, answerIn, asking, askingLater, onAnswer, SILENT_AFTER_SECONDS } from "./front_desk";
 import type { SignInHappening } from "./happening";
 import { type Kept, keeping } from "./kept";
-import type { SignInState } from "./sign_in";
+import type { GoogleButtonShown, HostLink, SignInState, SignInWay } from "./sign_in";
 import type { Effect, SignInAnswers, SignInHandlers, SignInStep } from "./step";
 
 const awaitingSilence: Effect = {
@@ -12,9 +12,28 @@ const awaitingSilence: Effect = {
   happening: { kind: "sign_in_unanswered" },
 };
 
-export function checking({ signIn: mark, lastStart }: Pick<Kept, "signIn" | "lastStart">): SignInStep {
+type Checking = Extract<SignInState, { readonly kind: "checking" }>;
+
+export function checking(
+  { signIn: mark, lastStart }: Pick<Kept, "signIn" | "lastStart">,
+  untriedHostLink: HostLink | null,
+): SignInStep {
   return {
-    signIn: { kind: "checking", mark, group: lastStart?.group ?? null, silent: false },
+    signIn: {
+      kind: "checking",
+      mark,
+      untriedHostLink,
+      group: lastStart?.group ?? null,
+      speechModels: lastStart?.speechModels ?? null,
+      silent: false,
+    },
+    effects: [askingAccount(mark), awaitingSilence],
+  };
+}
+
+function tryingHostLink(signIn: Checking, { mark }: HostLink): SignInStep {
+  return {
+    signIn: { ...signIn, mark, untriedHostLink: null, silent: false },
     effects: [askingAccount(mark), awaitingSilence],
   };
 }
@@ -72,12 +91,16 @@ export const signInHandlers: SignInHandlers<SignInHappening> = {
     }
     const answer = answerIn(asked.kind, text);
     if (answer?.kind === "signed_out") {
+      const signsIn = signInWay(answer);
+      if (signsIn.kind === "host_link" && signIn.kind === "checking" && signIn.untriedHostLink !== null) {
+        return tryingHostLink(signIn, signIn.untriedHostLink);
+      }
       return {
         signIn: {
           kind: "signed_out",
-          googleClientId: answer.google_client_id,
-          googleButton: "offered",
+          signsIn,
           group: signIn.group,
+          speechModels: signIn.speechModels,
         },
         effects: [keeping({ signIn: null }), ...(asked.kind === "buy" ? [{ kind: "close_checkout" } as const] : [])],
       };
@@ -89,17 +112,17 @@ export const signInHandlers: SignInHandlers<SignInHappening> = {
       ? { signIn: { ...signIn, silent: true }, effects: [] }
       : unchanged(signIn),
   google_button_failed: (signIn) => {
-    assertSignedOut(signIn);
-    return { signIn: { ...signIn, googleButton: "failed" }, effects: [] };
+    assertOnGoogle(signIn);
+    return { signIn: { ...signIn, signsIn: { ...signIn.signsIn, stage: "failed" } }, effects: [] };
   },
   google_again_tapped: (signIn) => {
-    assertSignedOut(signIn);
-    return { signIn: { ...signIn, googleButton: "offered" }, effects: [] };
+    assertOnGoogle(signIn);
+    return { signIn: { ...signIn, signsIn: { ...signIn.signsIn, stage: "offered" } }, effects: [] };
   },
   google_signed_in: (signIn, { idToken }) => {
-    assertSignedOut(signIn);
+    assertOnGoogle(signIn);
     return {
-      signIn: { kind: "signing_in", idToken, group: signIn.group, silent: false },
+      signIn: { kind: "signing_in", idToken, group: signIn.group, speechModels: signIn.speechModels, silent: false },
       effects: [askingToSignIn(idToken), awaitingSilence],
     };
   },
@@ -107,14 +130,25 @@ export const signInHandlers: SignInHandlers<SignInHappening> = {
     if (signIn.kind !== "signed_in") {
       throw new Error(`The person signed out while ${signIn.kind}`);
     }
-    const again = checking({ signIn: null, lastStart: null });
+    const again = checking({ signIn: null, lastStart: null }, null);
     const signingOut = asking({ kind: "sign_out", sign_in: signIn.sign_in });
     return { signIn: again.signIn, effects: [keeping({ signIn: null }), signingOut, ...again.effects] };
   },
 };
 
-function assertSignedOut(signIn: SignInState): asserts signIn is Extract<SignInState, { readonly kind: "signed_out" }> {
-  if (signIn.kind !== "signed_out") {
+function signInWay({ signs_in: way }: SignedOut): SignInWay {
+  switch (way.kind) {
+    case "by_google":
+      return { kind: "google", clientId: way.client_id, stage: "offered" };
+    case "by_host_link":
+      return { kind: "host_link" };
+  }
+}
+
+function assertOnGoogle(
+  signIn: SignInState,
+): asserts signIn is Extract<SignInState, { readonly kind: "signed_out" }> & { readonly signsIn: GoogleButtonShown } {
+  if (signIn.kind !== "signed_out" || signIn.signsIn.kind !== "google") {
     throw new Error(`The page got a happening for Google's button while ${signIn.kind}`);
   }
 }

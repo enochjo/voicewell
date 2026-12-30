@@ -3,7 +3,7 @@ from collections.abc import Callable, Mapping
 
 from voicewell.session.writer import ToRead, ToTranslate
 from voicewell.shared.clock import Clock
-from voicewell.shared.desk_link import HAIKU, HaikuUse
+from voicewell.shared.desk_link import NO_HAIKU
 
 _TOKENS_READ, _TOKENS_WRITTEN = 600, 50
 
@@ -23,7 +23,7 @@ class FakeWriter:
         self._delay_in = delay_in
         self._suggests = suggests
         self._fails = fails
-        self.used = HaikuUse(HAIKU, 0, 0)
+        self.haiku_used = NO_HAIKU
 
     async def readings(self, request: ToRead) -> tuple[str, ...] | None:
         return self._suggests(request) if await self._answers(request, self.delay) else None
@@ -37,5 +37,5 @@ class FakeWriter:
         await self._clock.sleep(delay)
         if self._fails(request):
             return False
-        self.used = self.used.and_more(_TOKENS_READ, output_tokens=_TOKENS_WRITTEN)
+        self.haiku_used = self.haiku_used.and_more(_TOKENS_READ, output_tokens=_TOKENS_WRITTEN)
         return True

@@ -8,7 +8,7 @@ from voicewell.session.hearing.clearness import Clearness
 from voicewell.session.hearing.lining_up import seconds_late
 from voicewell.session.hearing.sound import Sound
 from voicewell.session.hearing.talk import OVER_WITHIN_SECONDS, Talk, TurnsInARecording
-from voicewell.session.listener import DiarizerStep, Piece, RecordingId, Streaming, Stretch
+from voicewell.session.listener import DiarizerStep, Piece, RecordingId, RememberedWhileHeld, Streaming, Stretch
 
 type TurnKey = tuple[RecordingId, int, int]
 
@@ -48,6 +48,7 @@ class Recording:
         self._sound = Sound(rate)
         self._turns = TurnsInARecording(streaming)
         self._next_frame = 0
+        self._so_far = RememberedWhileHeld()
 
     def arrived(self, samples: array[int], *, at: float) -> None:
         self.clearness.hear(self._sound.add(samples, at=at))
@@ -65,9 +66,8 @@ class Recording:
         if step.stop > self._sound.end:
             return None
         self._next_frame += self._streaming.frames_per_step
-        is_last = self.left and self._streaming.step(self._next_frame).stop > self._sound.end
         samples = self._sound.between(step.start, end=step.stop)
-        return DiarizerStep(self.id, samples, frame, self._time(frame), is_last)
+        return DiarizerStep(self.id, samples, frame, self._time(frame), self._so_far)
 
     def ended(self, step: DiarizerStep, chances: torch.Tensor) -> list[Speech]:
         return [self._speech(talk) for talk in self._turns.take(step.first_frame, chances)]

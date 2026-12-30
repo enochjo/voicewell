@@ -20,3 +20,4 @@ src/voicewell/gpus/command.py
 src/voicewell/played_phone/
 src/voicewell/shared/locks.py
 src/voicewell/shared/machine_memory.py
+src/voicewell/own_machine/

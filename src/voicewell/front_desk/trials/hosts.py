@@ -9,13 +9,14 @@ import httpx2
 
 from voicewell.front_desk.accounts.google import GoogleAccount
 from voicewell.front_desk.credits.stripe import PaymentId
-from voicewell.front_desk.faked import Line
-from voicewell.front_desk.groups import GroupId
+from voicewell.front_desk.faked import Line, members_in, money_in
 from voicewell.front_desk.main import STRIPE_PATH
-from voicewell.front_desk.sessions import Hosting, OnItsWay, Ready, SessionOver, StartFailed, Visiting
 from voicewell.front_desk.trials.asking import Asking, Host, cents_in, unless_lost
 from voicewell.front_desk.trials.on_a_gpu import MadeUpSession, MadeUpSessions
 from voicewell.front_desk.website import asks
+from voicewell.hosting import page_asks
+from voicewell.hosting.groups import GroupId
+from voicewell.hosting.page_asks import Hosting, OnItsWay, Ready, SessionOver, StartFailed, Visiting
 from voicewell.shared.desk_link import GuestKey, HostKey
 from voicewell.shared.wire import read_others
 
@@ -55,7 +56,7 @@ class Hosts:
         while not host.sign_in:
             google_id_token = self._voicewell.google.signed(host.person)
             shown = await self._asking.insisted(asks.SIGN_IN, asks.SignIn(google_id_token))
-            if isinstance(shown, asks.AccountShown):
+            if isinstance(shown, page_asks.AccountShown):
                 host.signs_in(shown.sign_in)
         self.gift(host, self._random.choice((10, 16, 30, 100, 2000)))
         for _ in range(self._random.randint(1, 4)):
@@ -71,7 +72,7 @@ class Hosts:
             await self._starts(host)
 
     async def _removes_someone(self, host: Host, group: GroupId) -> None:
-        members = [each for each in (await self._asking.account(host)).members if each.group == group]
+        members = [each for each in members_in(await self._asking.account(host)) if each.group == group]
         if not members:
             return
         going = self._random.choice(members)
@@ -83,7 +84,11 @@ class Hosts:
         await self._clock.sleep(self._random.expovariate(1 / _READS_FOR_SECONDS))
         remove = asks.RemoveMember(host.sign_in, group, going.account, group_may_go=last)
         shown = await self._asking.insisted(asks.REMOVE_MEMBER, remove)
-        left = [each for each in shown.members if each.group == group] if isinstance(shown, asks.AccountShown) else []
+        left = (
+            [each for each in members_in(shown) if each.group == group]
+            if isinstance(shown, page_asks.AccountShown)
+            else []
+        )
         if going in left and (last or left != [going]):
             self._story.fault("someone removed from a Group is still its Member")
         is_kept = f"Group {group}, " in self._voicewell.owner_runs("voices")
@@ -93,22 +98,27 @@ class Hosts:
     async def _starts(self, host: Host) -> None:
         while not (groups := (await self._asking.account(host)).groups):
             await self._asking.asked(
-                asks.MAKE_GROUP, asks.MakeGroup(host.sign_in, f"Group {next(self._numbers)} of {host.person.name}")
+                page_asks.MAKE_GROUP,
+                page_asks.MakeGroup(host.sign_in, f"Group {next(self._numbers)} of {host.person.name}"),
             )
         group = self._random.choice(groups)
-        key = HostKey(b64encode(self._random.randbytes(asks.KEY_BYTES)).decode())
+        key = HostKey(b64encode(self._random.randbytes(page_asks.KEY_BYTES)).decode())
         self._story.tell(f"{host.person.name} starts a session for {group.name}")
         cancel_overtakes = self._luck.happens(chance=0.05)
         if cancel_overtakes:
-            await self._asking.insisted(asks.END_OR_CANCEL, asks.EndOrCancel(key))
+            await self._asking.insisted(page_asks.END_OR_CANCEL, page_asks.EndOrCancel(key))
         session = self._sessions.by_key[key] = MadeUpSession(host, group.name)
-        started = await self._asking.insisted(asks.START_SESSION, asks.StartSession(host.sign_in, group.id, key))
+        started = await self._asking.insisted(
+            page_asks.START_SESSION, page_asks.StartSession(host.sign_in, group.id, key, None)
+        )
         if not isinstance(started, Hosting):
             del self._sessions.by_key[key]
             if isinstance(started, Visiting):
                 await self._visits(host, started.guest_key)
             return
         session.is_hosted()
+        if not started.costs_credits or "Anthropic" not in started.sound_goes:
+            self._story.fault(f"{host.person.name} isn't told what a session costs, or where its sound goes")
         self._invites.append(started.guest_key)
         if cancel_overtakes:
             await self._ends(key)
@@ -118,7 +128,9 @@ class Hosts:
 
     async def _gets_ready(self, key: HostKey) -> bool:
         gives_up_after = self._random.uniform(0, 300) if self._luck.happens(chance=0.25) else math.inf
-        while isinstance(on := await self._asking.insisted(asks.FOLLOW_START, asks.FollowStart(key)), OnItsWay):
+        while isinstance(
+            on := await self._asking.insisted(page_asks.FOLLOW_START, page_asks.FollowStart(key)), OnItsWay
+        ):
             if on.expected_seconds <= 0:
                 self._story.fault(f"a start is expected to take {on.expected_seconds} s")
             if on.elapsed_seconds >= gives_up_after:
@@ -142,10 +154,10 @@ class Hosts:
     async def _ends(self, key: HostKey) -> None:
         session = self._sessions.by_key[key]
         session.is_asked_to_end(self._clock.now())
-        await self._asking.insisted(asks.END_OR_CANCEL, asks.EndOrCancel(key))
+        await self._asking.insisted(page_asks.END_OR_CANCEL, page_asks.EndOrCancel(key))
         session.is_said_to_end(self._clock.now())
         self._story.tell(f"{session.host.person.name}'s billing has stopped")
-        on = await self._asking.insisted(asks.FOLLOW_START, asks.FollowStart(key))
+        on = await self._asking.insisted(page_asks.FOLLOW_START, page_asks.FollowStart(key))
         if isinstance(on, OnItsWay | Ready):
             self._story.fault("a session went on after its Host ended it")
         elif isinstance(on, SessionOver) and on.was_live and session.live_at is None:
@@ -161,10 +173,10 @@ class Hosts:
             await self._clock.sleep(5)
 
     async def _visits(self, host: Host, guest_key: GuestKey) -> None:
-        follow = asks.FollowStart(guest_key)
+        follow = page_asks.FollowStart(guest_key)
         looks = 1
         while (
-            isinstance(on := await self._asking.insisted(asks.FOLLOW_START, follow), OnItsWay)
+            isinstance(on := await self._asking.insisted(page_asks.FOLLOW_START, follow), OnItsWay)
             and looks < _GUEST_LOOKS_AT_MOST
         ):
             looks += 1
@@ -175,10 +187,10 @@ class Hosts:
         if isinstance(joined, asks.BecameAMember) and self._luck.happens(chance=0.5):
             signed_in = [each for each in self.every if each.sign_in]
             await asyncio.gather(*(self._removes_someone(each, joined.group.id) for each in signed_in))
-        await self._asking.insisted(asks.END_OR_CANCEL, asks.EndOrCancel(HostKey(guest_key)))
+        await self._asking.insisted(page_asks.END_OR_CANCEL, page_asks.EndOrCancel(HostKey(guest_key)))
 
     async def _buys(self, host: Host) -> None:
-        offers = (await self._asking.account(host)).buy_offers
+        offers = money_in(await self._asking.account(host)).buy_offers
         number = self._random.randrange(len(offers))
         opened = await self._asking.insisted(asks.BUY, asks.Buy(host.sign_in, number))
         assert isinstance(opened, asks.CheckoutOpened)

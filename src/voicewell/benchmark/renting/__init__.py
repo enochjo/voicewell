@@ -11,6 +11,7 @@ from voicewell.gpus import (
     ENDS_ITSELF_AFTER,
     Card,
     GpuJob,
+    GpuNeeds,
     Gpus,
     GpuState,
     HeldByRunPod,
@@ -22,6 +23,7 @@ from voicewell.gpus import (
 from voicewell.shared.clock import Clock
 from voicewell.shared.home_shelf import HomeShelf, HomeShelfFailed
 from voicewell.shared.settings import as_environment
+from voicewell.shared.speech_models import SpeechModels
 
 __all__ = ["Renting", "run_on_a_gpu"]
 
@@ -29,6 +31,7 @@ _START_SCRIPT = (Path(__file__).parent / "on_the_gpu.sh").read_text()
 _OURS = "voicewell-benchmark-"
 _SHELF_FOLDER = "benchmark-rentals/"
 _CARDS_TRIED = 3
+_LOADED = SpeechModels()
 _SET_UP_WITHIN = timedelta(minutes=20)
 _EACH_ROOM_WITHIN = timedelta(minutes=6)
 _HANDED_IN_WITHIN = timedelta(minutes=2)
@@ -171,6 +174,7 @@ class _Rental:
         haiku = as_environment(HaikuSettings(HeldByRunPod.ANTHROPIC_KEY)) if self._errand.asks_haiku else {}
         return GpuJob(
             self._name,
+            GpuNeeds(_LOADED.memory_gb_by_precision["half"], _LOADED.disk_gb),
             code_address=shelf.link_to_read(self._code, lasts),
             code_headers={},
             start_script=_START_SCRIPT,

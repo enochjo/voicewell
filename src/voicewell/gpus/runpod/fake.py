@@ -7,7 +7,7 @@ from decimal import Decimal
 from enum import Enum, auto
 from typing import Literal
 
-from voicewell.gpus.runpod import Card, GpuId, GpuState, Refused, RentedGpu, RunPodFailed
+from voicewell.gpus.runpod import Card, GpuId, GpuState, Machine, Refused, RentedGpu, RunPodFailed
 from voicewell.shared.clock import Clock
 from voicewell.shared.tasks import first_done, started
 
@@ -28,6 +28,7 @@ class FakeGpu:
     id: GpuId
     name: str
     card: Card
+    disk_gb: int
     start_script: str
     settings: Mapping[str, str]
     rented_at: datetime
@@ -43,6 +44,7 @@ class FakeRunPod:
         program: Callable[[Mapping[str, str]], Coroutine[object, object, None]] | None = None,
     ) -> None:
         self._clock = clock
+        self.disk_dollars_per_gb_hour = Decimal(0)
         self._program = program
         self._ids = (GpuId(f"gpu-{number}") for number in itertools.count(1))
         self._gpus: dict[GpuId, FakeGpu] = {}
@@ -84,14 +86,24 @@ class FakeRunPod:
         return await self._asked("cards", lambda: list(self._offered))
 
     async def rent(
-        self, name: str, card: Card, *, start_script: str, settings: Mapping[str, str], stop_at: datetime
+        self, name: str, machine: Machine, *, start_script: str, settings: Mapping[str, str], stop_at: datetime
     ) -> GpuId | None:
         def rented() -> GpuId | None:
-            if not self._is_free(card):
+            if not self._is_free(machine.card):
                 return None
             now = self._clock.now()
             reach_it = {setting: value for setting, value in settings.items() if value}
-            gpu = FakeGpu(next(self._ids), name, card, start_script, reach_it, now, stop_at, ended_at=None)
+            gpu = FakeGpu(
+                next(self._ids),
+                name,
+                machine.card,
+                machine.disk_gb,
+                start_script,
+                reach_it,
+                now,
+                stop_at,
+                ended_at=None,
+            )
             self._gpus[gpu.id] = gpu
             if self._program is not None:
                 self.programs[gpu.id] = started(self._run(gpu, self._program))

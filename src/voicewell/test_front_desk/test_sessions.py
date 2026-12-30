@@ -2,10 +2,10 @@ from dataclasses import asdict, replace
 
 import pytest
 
-from voicewell.front_desk.faked import Line
-from voicewell.front_desk.sessions import Hosting, Ready, SessionOver
+from voicewell.front_desk.faked import Line, money_in
 from voicewell.gpus import GpuState
 from voicewell.gpus.runpod.fake import Trouble
+from voicewell.hosting.page_asks import Hosting, Ready, SessionOver
 from voicewell.shared.desk_link import (
     HAIKU,
     HaikuUse,
@@ -36,10 +36,10 @@ async def test_a_smaller_count_of_haikus_work_said_later_gives_no_credits_back(v
     await v.until(5)
     v.sessions[0].haiku = HaikuUse(HAIKU, 1_000_000, 200_000)
     await v.until(7, seconds=5)
-    assert (await host.account()).credits == "$4.72"
+    assert money_in(await host.account()).credits == "$4.72"
 
     await v.sessions[0].front_desk.call_in(SessionNow(HaikuUse(HAIKU, 10, 10), None))
-    assert (await host.account()).credits == "$4.72"
+    assert money_in(await host.account()).credits == "$4.72"
 
 
 @on_an_evening
@@ -56,7 +56,7 @@ async def test_a_host_pays_for_each_minute_begun_and_all_of_haiku_once_until_the
     session.haiku = HaikuUse(HAIKU, 3_000_000, 600_000)
     session.ends()
     await v.until(13, seconds=5)
-    assert (await host.account()).credits == "$4.67"
+    assert money_in(await host.account()).credits == "$4.67"
     assert await host.receipt(FIRST) is None
     session.line.cut, session.line.answers_to_lose = False, 1
     await v.until(13, seconds=10)
@@ -77,7 +77,7 @@ async def test_a_host_pays_for_each_minute_begun_and_all_of_haiku_once_until_the
     assert await host.receipt(FIRST) == receipt
     await v.until(30)
     account = await host.account()
-    assert (account.credits, [asdict(shown) for shown in account.receipts]) == ("$4.28", [receipt])
+    assert (money_in(account).credits, [asdict(shown) for shown in money_in(account).receipts]) == ("$4.28", [receipt])
     assert (v.runpod.still_rented, v.cloudflare.tunnels) == ([], {})
     owners = v.owner_runs("receipts", "enoch@voicewell.test")
     assert amounts(owners) == ["$0.60", "$0.04", "$0.08", "$0.10", "$0.50", "$0.60", "$0.72", "$5.00", "$4.28"]
@@ -164,7 +164,7 @@ async def test_a_session_whose_gpu_went_is_paid_for_until_last_seen(v: Voicewell
     receipt = await host.receipt(FIRST)
     assert receipt is not None
     assert (receipt["ended_at"], receipt["total"], receipt["credits_after"]) == (at(5), "$0.05", "$4.95")
-    assert (await host.account()).credits == "$4.95"
+    assert money_in(await host.account()).credits == "$4.95"
     await v.until(12)
     assert v.cloudflare.tunnels == {}
     assert isinstance(await host.starts(SECOND), Hosting)
@@ -204,7 +204,7 @@ async def test_no_live_session_is_ended_for_what_runpod_or_a_lost_call_makes_it_
     assert await host.follows(FIRST) == Ready(hosts, f"https://{v.runpod.gpus[0].name}.voicewell.test")
     assert v.sessions[0].told_to_end_at is None
     assert len(v.runpod.still_rented) == len(v.runpod.gpus) == 1
-    assert (await host.account()).credits == "$4.80"
+    assert money_in(await host.account()).credits == "$4.80"
 
 
 @on_an_evening
@@ -225,7 +225,7 @@ async def test_two_groups_sessions_run_side_by_side_and_on_across_a_restart_each
     ]
     v.sessions[1].ends()
     await v.until(9, seconds=5)
-    assert [(await page.account()).credits for page in (enoch, sam)] == ["$4.90", "$4.94"]
+    assert [money_in(await page.account()).credits for page in (enoch, sam)] == ["$4.90", "$4.94"]
     assert [gpu.settings["HOST_KEY"] for gpu in v.runpod.still_rented] == [FIRST]
 
 

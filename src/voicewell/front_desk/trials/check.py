@@ -3,12 +3,13 @@ from collections.abc import Sequence
 from datetime import datetime, timedelta
 from decimal import ROUND_HALF_UP, Decimal
 
-from voicewell.front_desk.credits import Receipt
-from voicewell.front_desk.sessions import SessionOver, StartFailed
+from voicewell.front_desk.faked import money_in
 from voicewell.front_desk.trials.asking import Asking, Host, cents_in
 from voicewell.front_desk.trials.on_a_gpu import MadeUpSession, MadeUpSessions
 from voicewell.front_desk.website import asks
 from voicewell.gpus.runpod.fake import FakeGpu
+from voicewell.hosting import page_asks
+from voicewell.hosting.page_asks import Receipt, SessionOver, StartFailed
 from voicewell.shared.desk_link import HostKey, SessionOrder
 from voicewell.shared.settings import read_settings
 
@@ -51,7 +52,7 @@ class Check:
             self._story.fault(f"the tunnel {name} is left for ever")
 
     async def _receipt_once_over(self, key: HostKey, session: MadeUpSession) -> Receipt | None:
-        on = await self._asking.insisted(asks.FOLLOW_START, asks.FollowStart(key))
+        on = await self._asking.insisted(page_asks.FOLLOW_START, page_asks.FollowStart(key))
         if not isinstance(on, SessionOver | StartFailed):
             self._story.fault(f"a session of {session.group} is never over")
         answer = await self._asking.insisted(asks.SEE_RECEIPT, asks.SeeReceipt(key))
@@ -125,17 +126,17 @@ class Check:
 
     async def _money(self, host: Host, paid: int) -> None:
         shown = await self._asking.insisted(asks.REFUND, asks.Refund(host.sign_in))
-        if not isinstance(shown, asks.AccountShown):
+        if not isinstance(shown, page_asks.AccountShown):
             self._story.fault(f"{host.person.name} still can't be refunded")
             return
         await self._story.clock.sleep(60)
         refunded = sum(sum(self._voicewell.stripe.refunds.get(payment, ())) for payment in host.payments)
-        if cents_in(shown.credits) != host.given - paid - refunded:
+        if cents_in(money_in(shown).credits) != host.given - paid - refunded:
             self._story.fault(
-                f"{host.person.name} got {host.given}, paid {paid} and was refunded {refunded} cents, but holds {shown.credits}"
+                f"{host.person.name} got {host.given}, paid {paid} and was refunded {refunded} cents, but holds {money_in(shown).credits}"
             )
         deleted = await self._asking.insisted(asks.DELETE_ACCOUNT, asks.DeleteAccount(host.sign_in))
-        if not isinstance(deleted, asks.SignedOut):
+        if not isinstance(deleted, page_asks.SignedOut):
             self._story.fault(f"{host.person.name}'s Account can't be deleted")
 
 

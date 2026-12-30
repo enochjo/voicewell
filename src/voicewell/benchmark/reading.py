@@ -16,8 +16,8 @@ from voicewell.benchmark import (
     Spoken,
     Stopped,
 )
-from voicewell.shared.anthropic import Anthropic, ToFillIn
 from voicewell.shared.languages import LANGUAGES
+from voicewell.shared.translator import ToFillIn, Translator
 
 __all__ = ["read"]
 
@@ -67,12 +67,12 @@ class _EachTurn:
     items: tuple[_Judged, ...]
 
 
-async def read(played: Played, haiku: Anthropic) -> Read:
+async def read(played: Played, haiku: Translator) -> Read:
     readings = await asyncio.gather(*(_read_in(haiku, played, shown) for shown in played.shown))
     return Read(played.room, tuple(each for some in readings for each in some))
 
 
-async def _read_in(haiku: Anthropic, played: Played, shown: ShownIn) -> list[Reading]:
+async def _read_in(haiku: Translator, played: Played, shown: ShownIn) -> list[Reading]:
     spoken, language = played.spoken, LANGUAGES[shown.language].english_name
     asking = _Asking(haiku, f"{played.room} read in {language}")
     captions = dict(enumerate(shown.captions, 1))
@@ -145,7 +145,7 @@ async def _judged(
 
 @dataclass(frozen=True)
 class _Asking:
-    haiku: Anthropic
+    haiku: Translator
     reading: str
 
     async def about_each[Answer](

@@ -8,11 +8,16 @@ from pathlib import Path
 
 import pytest
 
-from voicewell.front_desk.sessions import Hosting, OnItsWay, Ready, SessionOver, StartFailed, Visiting
-from voicewell.front_desk.website import asks
+from voicewell.front_desk.faked import money_in
+from voicewell.front_desk.sessions import SOUND_GOES
 from voicewell.gpus import Card
 from voicewell.gpus.runpod.fake import FakeGpu, Trouble
+from voicewell.hosting import page_asks
+from voicewell.hosting.page_asks import Hosting, OnItsWay, Ready, SessionOver, StartFailed, Visiting
 from voicewell.shared.desk_link import HostKey, SessionSecret
+from voicewell.shared.settings import read_settings
+from voicewell.shared.speech_models import SpeechModels
+from voicewell.shared.tasks import started
 from voicewell.test_front_desk.evening import (
     A5000,
     FIRST,
@@ -25,6 +30,7 @@ from voicewell.test_front_desk.evening import (
     amounts,
     at,
     on_an_evening,
+    speech_models_offered_to,
 )
 
 
@@ -45,14 +51,94 @@ async def test_a_session_gets_the_cheapest_card_of_nvidias_that_is_big_enough_an
     assert [gpu.card for gpu in v.runpod.gpus] == [cheapest]
 
 
+BIGGEST = SpeechModels("7B", "7B")
+
+
+@on_an_evening
+async def test_the_sizes_a_host_chose_are_loaded_on_a_card_with_room_for_them_and_named_on_the_receipt(
+    v: Voicewell,
+) -> None:
+    a40 = Card("NVIDIA A40", Decimal("0.70"), 48, "NVIDIA")
+    v.runpod.offers(Card("NVIDIA RTX PRO 4500", Decimal("0.65"), 32, "NVIDIA"), a40, A5000)
+    host = await v.host()
+    await host.starts(FIRST, BIGGEST)
+    await v.until(3)
+
+    (gpu,) = v.runpod.gpus
+    assert gpu.card == a40
+    assert read_settings(gpu.settings, SpeechModels) == BIGGEST
+    v.sessions[0].ends()
+    await v.until(4)
+    receipt = await host.receipt(FIRST)
+    assert receipt is not None
+    assert receipt["speech_models"] == {"ctc": "7B", "llm": "7B"}
+    assert "CTC 7B, LLM 7B" in v.owner_runs("receipts", "enoch@voicewell.test")
+
+
+@on_an_evening
+async def test_each_pair_of_sizes_is_offered_at_its_cheapest_price_beside_the_most_any_may_cost(v: Voicewell) -> None:
+    host = await v.host()
+    v.runpod.offers(
+        Card("NVIDIA RTX A4000", Decimal("0.25"), 16, "NVIDIA"),
+        A5000,
+        Card("NVIDIA A40", Decimal("0.70"), 48, "NVIDIA"),
+    )
+    offered = await speech_models_offered_to(host)
+    prices = {(pair.speech_models.ctc, pair.speech_models.llm): pair.hourly_price for pair in offered.pairs}
+    assert offered.usual == SpeechModels("3B", "1B")
+    assert offered.highest_hourly_price == "$1.00"
+    assert len(prices) == 4 * 4
+    assert [prices[pair] for pair in (("300M", "300M"), ("3B", "1B"), ("3B", "3B"), ("7B", "7B"))] == [
+        "$0.25",
+        "$0.25",
+        "$0.60",
+        "$0.70",
+    ]
+
+
+@pytest.mark.parametrize("runpod", ["out of reach", "slow"])
+@on_an_evening
+async def test_sizes_can_be_chosen_and_started_though_runpod_gives_no_price(v: Voicewell, runpod: str) -> None:
+    host = await v.host()
+    if runpod == "slow":
+        v.runpod.takes(lambda ask: 60 if ask == "cards" else 0)
+    else:
+        v.runpod.meets(lambda _ask: Trouble.NOT_REACHED)
+    offering = started(speech_models_offered_to(host))
+    await v.passes(seconds=6)
+    assert {pair.hourly_price for pair in offering.result().pairs} == {None}
+
+    v.runpod.meets(lambda _ask: None)
+    assert isinstance(await host.starts(FIRST, SpeechModels("300M", "300M")), Hosting)
+    await v.passes(minutes=2)
+    assert len(v.runpod.gpus) == 1
+
+
+@on_an_evening
+async def test_bigger_models_have_longer_to_download_before_a_start_fails(v: Voicewell) -> None:
+    v.runpod.offers(Card("NVIDIA A40", Decimal("0.70"), 48, "NVIDIA"))
+    host = await v.host()
+    v.ready_in = NEVER
+    await host.starts(FIRST, BIGGEST)
+    await v.until(21, seconds=59)
+    assert isinstance(await host.follows(FIRST), OnItsWay)
+    await v.until(22, seconds=15)
+    failed = await host.follows(FIRST)
+    assert isinstance(failed, StartFailed)
+    assert "22 minutes" in failed.why
+    assert v.runpod.still_rented == []
+
+
 @on_an_evening
 async def test_a_start_is_followed_until_the_session_answers_at_its_address(v: Voicewell) -> None:
     host, guest = await v.host(), Page(v)
     hosts = await host.starts(FIRST)
-    guests = Visiting(hosts.guest_key, "Book club")
+    guests = Visiting(hosts.guest_key, "Book club", SOUND_GOES)
     v.cloudflare.serves(lambda _name: False)
 
-    assert hosts == Hosting(FIRST, hosts.guest_key, "Book club")
+    assert hosts == Hosting(FIRST, hosts.guest_key, "Book club", SOUND_GOES, costs_credits=True)
+    assert "a rented computer" in SOUND_GOES
+    assert "go to Anthropic" in SOUND_GOES
     await v.until(0, seconds=5)
     assert await host.follows(FIRST) == OnItsWay(hosts, "renting", elapsed_seconds=5, expected_seconds=180)
     await v.until(1, seconds=40)
@@ -72,7 +158,7 @@ async def test_a_start_is_followed_until_the_session_answers_at_its_address(v: V
 
 
 @on_an_evening
-async def test_a_start_is_expected_to_take_as_long_as_the_last_one_took(v: Voicewell) -> None:
+async def test_a_start_is_expected_to_take_as_long_as_the_last_one_with_the_same_models_took(v: Voicewell) -> None:
     v.ready_in = 120
     await (await v.host("Enoch")).starts(FIRST)
     await v.until(3)
@@ -80,16 +166,29 @@ async def test_a_start_is_expected_to_take_as_long_as_the_last_one_took(v: Voice
     sam = await v.host("Sam")
     sams = await sam.starts(SECOND)
     assert await sam.follows(SECOND) == OnItsWay(sams, "renting", elapsed_seconds=0, expected_seconds=120)
+    third = a_key("third")
+    ann = await v.host("Ann")
+    anns = await ann.starts(third, SpeechModels("300M", "300M"))
+    assert await ann.follows(third) == OnItsWay(anns, "renting", elapsed_seconds=0, expected_seconds=180)
+
+
+@on_an_evening
+async def test_the_first_start_of_bigger_models_is_expected_to_take_longer_as_they_download_more(v: Voicewell) -> None:
+    v.runpod.offers(Card("NVIDIA A40", Decimal("0.70"), 48, "NVIDIA"))
+    host = await v.host()
+    hosts = await host.starts(FIRST, BIGGEST)
+
+    assert await host.follows(FIRST) == OnItsWay(hosts, "renting", elapsed_seconds=0, expected_seconds=481)
 
 
 @on_an_evening
 async def test_however_often_start_is_tapped_one_gpu_is_rented(v: Voicewell) -> None:
     host = await v.host()
     first, again, elsewhere = await asyncio.gather(host.starts(FIRST), host.starts(FIRST), host.starts(SECOND))
-    assert first == again == Hosting(FIRST, first.guest_key, "Book club")
-    assert elsewhere == Visiting(first.guest_key, "Book club")
-    by_invite = asks.StartSession(host.sign_in, host.group.id, HostKey(first.guest_key))
-    assert await host.is_refused(asks.START_SESSION, by_invite)
+    assert first == again == Hosting(FIRST, first.guest_key, "Book club", SOUND_GOES, costs_credits=True)
+    assert elsewhere == Visiting(first.guest_key, "Book club", SOUND_GOES)
+    by_invite = page_asks.StartSession(host.sign_in, host.group.id, HostKey(first.guest_key), None)
+    assert await host.is_refused(page_asks.START_SESSION, by_invite)
 
     await v.passes(minutes=2)
     await host.ends(FIRST)
@@ -165,8 +264,8 @@ async def test_a_start_that_gets_no_gpu_fails_costs_nothing_and_leaves_nothing(v
     assert isinstance(await Page(v).follows(hosts.guest_key), StartFailed)
     assert await host.receipt(FIRST) is None
     refunded = await host.refunds()
-    assert isinstance(refunded, asks.AccountShown)
-    assert (refunded.credits, refunded.receipts) == ("$5.00", ())
+    assert isinstance(refunded, page_asks.AccountShown)
+    assert (money_in(refunded).credits, money_in(refunded).receipts) == ("$5.00", ())
     await v.until(65)
     assert v.runpod.gpus == []
     assert v.cloudflare.tunnels == {}
@@ -198,6 +297,31 @@ async def test_a_start_needs_credits_for_10_minutes_on_the_cheapest_card_with_a_
 
 
 @on_an_evening
+async def test_a_start_of_bigger_models_needs_credits_for_all_the_minutes_it_may_take(v: Voicewell) -> None:
+    v.runpod.offers(Card("NVIDIA A40", Decimal("0.70"), 48, "NVIDIA"))
+    host, broke = await v.host(gift="0.35"), await v.host("Sam", gift="0.10")
+    await host.starts(FIRST, BIGGEST)
+    await broke.starts(a_key("third"), BIGGEST)
+    await v.passes(seconds=1)
+
+    refused, unaffordable = await host.follows(FIRST), await broke.follows(a_key("third"))
+    assert isinstance(refused, StartFailed)
+    assert isinstance(unaffordable, StartFailed)
+    assert amounts(refused.why) == ["$0.36", "$0.35"]
+    assert "22 minutes" in refused.why
+    assert "22 minutes" in unaffordable.why
+    assert v.runpod.gpus == []
+
+    v.owner_runs("gift", "enoch@voicewell.test", "0.01", "the cent short")
+    v.ready_in = NEVER
+    await host.starts(SECOND, BIGGEST)
+    await v.passes(minutes=23)
+    failed = await host.follows(SECOND)
+    assert isinstance(failed, StartFailed)
+    assert "Credits" not in failed.why
+
+
+@on_an_evening
 async def test_a_host_who_can_afford_no_session_keeps_no_one_else_out(v: Voicewell) -> None:
     payer, broke = await v.host("Enoch"), await v.host("Sam", gift="0.10")
     v.owner_runs("cap", "1")
@@ -216,7 +340,7 @@ async def test_a_host_who_can_afford_no_session_keeps_no_one_else_out(v: Voicewe
     assert [gpu.settings["HOST_KEY"] for gpu in v.runpod.gpus] == [SECOND]
     assert [*v.cloudflare.tunnels] == [v.runpod.gpus[0].name]
     account = await broke.account()
-    assert (account.credits, account.receipts) == ("$0.10", ())
+    assert (money_in(account).credits, money_in(account).receipts) == ("$0.10", ())
 
 
 @on_an_evening
@@ -288,7 +412,7 @@ async def test_a_start_cancelled_while_its_gpu_is_still_being_rented_costs_nothi
     assert v.runpod.still_rented == []
     assert v.cloudflare.tunnels == {}
     account = await host.account()
-    assert (account.credits, account.receipts) == ("$5.00", ())
+    assert (money_in(account).credits, money_in(account).receipts) == ("$5.00", ())
 
 
 @on_an_evening
@@ -324,7 +448,7 @@ async def test_a_cancelled_start_costs_the_minutes_begun_though_its_gpu_takes_lo
     assert v.runpod.still_rented == []
     assert v.cloudflare.tunnels == {}
     assert await host.receipt(FIRST) == receipt
-    assert (await host.account()).credits == "$4.97"
+    assert money_in(await host.account()).credits == "$4.97"
 
 
 @on_an_evening

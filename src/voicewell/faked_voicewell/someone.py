@@ -6,11 +6,10 @@ from dataclasses import dataclass
 
 import httpx2
 
-from voicewell.front_desk.accounts import SignInMark
-from voicewell.front_desk.groups import Group
-from voicewell.front_desk.sessions import Hosting, OnItsWay, Ready
 from voicewell.front_desk.website import asks
-from voicewell.front_desk.website.asks import Ask, Record
+from voicewell.hosting import page_asks
+from voicewell.hosting.groups import Group
+from voicewell.hosting.page_asks import HOST_LINK_MARK, Ask, Hosting, OnItsWay, Ready, Record, SignInMark
 from voicewell.played_phone import Phone, arrives, over_the_web
 from voicewell.shared.clock import Clock
 from voicewell.shared.desk_link import GuestKey, HostKey, SessionKey
@@ -40,17 +39,20 @@ class Someone:
     async def signs_in(self) -> None:
         token = (await self._web.get(ID_TOKEN_PATH)).text
         shown = await self._asks(asks.SIGN_IN, asks.SignIn(token))
-        assert isinstance(shown, asks.AccountShown)
+        assert isinstance(shown, page_asks.AccountShown)
         self._sign_in = shown.sign_in
 
+    def opens_the_host_link(self, link: str) -> None:
+        self._sign_in = SignInMark(link.partition(f"#{HOST_LINK_MARK}=")[2])
+
     async def makes(self, group: str) -> Group:
-        made = await self._asks(asks.MAKE_GROUP, asks.MakeGroup(self._sign_in, group))
-        assert isinstance(made, asks.GroupMade)
+        made = await self._asks(page_asks.MAKE_GROUP, page_asks.MakeGroup(self._sign_in, group))
+        assert isinstance(made, page_asks.GroupMade)
         return made.group
 
     async def starts(self, group: Group) -> Started:
-        key = HostKey(b64encode(secrets.token_bytes(asks.KEY_BYTES)).decode())
-        started = await self._asks(asks.START_SESSION, asks.StartSession(self._sign_in, group.id, key))
+        key = HostKey(b64encode(secrets.token_bytes(page_asks.KEY_BYTES)).decode())
+        started = await self._asks(page_asks.START_SESSION, page_asks.StartSession(self._sign_in, group.id, key, None))
         assert isinstance(started, Hosting)
         return Started(key, started.guest_key)
 
@@ -60,7 +62,7 @@ class Someone:
 
     @asynccontextmanager
     async def joins(self, key: SessionKey, *, language: LanguageCode) -> AsyncGenerator[Phone, None]:
-        while isinstance(on := await self._asks(asks.FOLLOW_START, asks.FollowStart(key)), OnItsWay):
+        while isinstance(on := await self._asks(page_asks.FOLLOW_START, page_asks.FollowStart(key)), OnItsWay):
             await self._clock.sleep(_ASKS_AGAIN_AFTER_SECONDS)
         assert isinstance(on, Ready), f"the session can't be joined: {on}"
         async with arrives(over_the_web(on.address, self._cookie), key=key, language=language) as phone:

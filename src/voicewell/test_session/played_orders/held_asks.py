@@ -38,7 +38,8 @@ class _Timer:
 
 
 class HeldAsks:
-    def __init__(self) -> None:
+    def __init__(self, *, has_a_writer: bool) -> None:
+        self.writer = self if has_a_writer else None
         self.held: list[Asked] = []
         self.kept: dict[VoiceId, EnrolledVoice] = {}
         self._said_in: dict[str, TurnId] = {}

@@ -19,13 +19,14 @@ from voicewell.gpus import Gpus
 from voicewell.gpus.runpod.adapter import runpod_with_the_clouds_key
 from voicewell.session.listener import Listener
 from voicewell.session.writer import Writer
-from voicewell.session.writer.adapter import HaikuWriter
-from voicewell.shared.anthropic import Anthropic
-from voicewell.shared.anthropic.adapter import AnthropicAdapter
+from voicewell.session.writer.adapter import PromptingWriter
 from voicewell.shared.clock import Clock
 from voicewell.shared.clock.adapter import SystemClock
 from voicewell.shared.home_shelf.adapter import TigrisHomeShelf
 from voicewell.shared.settings import read_settings
+from voicewell.shared.speech_models import SpeechModels
+from voicewell.shared.translator import Haiku, Translator
+from voicewell.shared.translator.adapter import translator_of
 
 __all__ = ["Outside", "Renting", "bench_command", "main"]
 
@@ -36,7 +37,7 @@ _SHELF_BUCKET = "voicewell-benchmark"
 class Outside:
     listener: Callable[[], Listener]
     writer: Callable[[], Writer]
-    haiku: Callable[[], Anthropic]
+    haiku: Callable[[], Translator]
     cloner: Callable[[Collection[str]], Cloner]
     renting: Callable[[], Renting]
     clock: Clock
@@ -133,16 +134,16 @@ async def _read(files: Sequence[Path], outside: Outside) -> None:
 def _on_the_gpu() -> Listener:
     from voicewell.session.listener.adapter import GpuListener
 
-    return GpuListener()
+    return GpuListener(SpeechModels(), "half")
 
 
 def _haiku_writer() -> Writer:
-    return HaikuWriter(_haiku())
+    return PromptingWriter(_haiku())
 
 
-def _haiku() -> Anthropic:
+def _haiku() -> Translator:
     api_key = read_settings(os.environ, HaikuSettings).haiku_api_key
-    return AnthropicAdapter(api_key, SystemClock(), made=httpx2.AsyncHTTPTransport)
+    return translator_of(Haiku(api_key), SystemClock(), made=httpx2.AsyncHTTPTransport)
 
 
 def _omnivoice(recordings: Collection[str]) -> Cloner:

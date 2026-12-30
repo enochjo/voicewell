@@ -20,13 +20,14 @@ from voicewell.shared.clock import Clock
 from voicewell.shared.desk_link import (
     EnrolledVoice,
     FrontDesk,
-    SessionOrder,
+    SessionKeys,
     VoiceForgotten,
     VoiceId,
     keep_calling_in,
 )
 from voicewell.shared.languages import LanguageCode
 from voicewell.shared.tasks import Work, first_done, started, tried
+from voicewell.shared.translator import NoTranslator
 
 __all__ = ["TURNS_BEFORE", "Outside", "Session"]
 
@@ -38,15 +39,16 @@ _GIVES_UP_AFTER = timedelta(minutes=4)
 @dataclass(frozen=True)
 class Outside:
     listener: Listener
-    writer: Writer
+    writer: Writer | NoTranslator
     front_desk: FrontDesk
     clock: Clock
 
 
 class Session:
-    def __init__(self, outside: Outside, order: SessionOrder) -> None:
+    def __init__(self, outside: Outside, keys: SessionKeys, *, end_by: datetime | None) -> None:
         self._outside = outside
-        self._order = order
+        self._keys = keys
+        self._end_by = end_by
         self._begun: asyncio.Future[Conversation] = asyncio.get_running_loop().create_future()
         self._ended: asyncio.Future[datetime] = asyncio.get_running_loop().create_future()
         self._asked = _Asked(outside, leave=self._leave)
@@ -60,23 +62,36 @@ class Session:
 
     async def run(self) -> None:
         front_desk, clock, writer = self._outside.front_desk, self._outside.clock, self._outside.writer
-        conversation = Conversation(self._order, await front_desk.voices(), self._asked)
+        conversation = Conversation(self._keys, await front_desk.voices(), self._asked)
         self._begun.set_result(conversation)
         calling_in = started(
-            keep_calling_in(front_desk, clock, lambda: writer.used, ended=self._ended, told=conversation.ordered)
+            keep_calling_in(
+                front_desk,
+                clock,
+                lambda: writer.haiku_used,
+                ended=self._ended,
+                told=conversation.ordered,
+            )
         )
         try:
             await first_done(
                 self._ended,
                 calling_in,
-                clock.sleep((self._order.end_by - clock.now()).total_seconds()),
                 self._hearing.over(),
+                *([] if self._end_by is None else [clock.sleep((self._end_by - clock.now()).total_seconds())]),
             )
             conversation.end()
             await self._see_out(conversation, calling_in)
         finally:
             calling_in.cancel()
             self._asked.stop()
+
+    @property
+    def is_over(self) -> bool:
+        return self._ended.done()
+
+    async def end(self) -> None:
+        (await asyncio.shield(self._begun)).end()
 
     async def caught_up(self) -> bool:
         heard = await self._hearing.heard_everything()
@@ -134,12 +149,17 @@ class _Asked:
         self._lasting = Work()
         self._came = asyncio.Event()
         self.leave = leave
+        self.writer = None if isinstance(outside.writer, NoTranslator) else _AskedOfTheWriter(outside.writer, self)
 
-    def readings(
-        self, request: ToRead, then: Callable[[tuple[str, ...] | None], None], *, if_late: Callable[[], None]
+    def captioned[Answer](
+        self,
+        ask: Callable[[], Awaitable[Answer | None]],
+        then: Callable[[Answer | None], None],
+        *,
+        if_late: Callable[[], None],
     ) -> None:
         answered = in_time(then, if_late=if_late, after=partial(self._after, self.captioning))
-        self.captioning.start(self._answered(lambda: self._outside.writer.readings(request), answered))
+        self.captioning.start(self._answered(ask, answered))
 
     def judged(
         self,
@@ -150,12 +170,6 @@ class _Asked:
         then: Callable[[Sequence[HeardAs] | None], None],
     ) -> None:
         self.captioning.start(self._answered(lambda: heard.judged(readings, language=language), then))
-
-    def translated(
-        self, request: ToTranslate, then: Callable[[str | None], None], *, if_late: Callable[[], None]
-    ) -> None:
-        answered = in_time(then, if_late=if_late, after=partial(self._after, self.captioning))
-        self.captioning.start(self._answered(lambda: self._outside.writer.translated(request), answered))
 
     def keep_voice(self, voice: EnrolledVoice, then: Callable[[EnrolledVoice | VoiceForgotten | None], None]) -> None:
         self._lasting.start(self._answered(lambda: self._outside.front_desk.keep_voice(voice), then))
@@ -183,3 +197,19 @@ class _Asked:
     ) -> None:
         then(await tried(ask(), if_it_fails="What a session asked for failed, and it goes on without the answer"))
         self._came.set()
+
+
+class _AskedOfTheWriter:
+    def __init__(self, writer: Writer, asked: _Asked) -> None:
+        self._writer = writer
+        self._asked = asked
+
+    def readings(
+        self, request: ToRead, then: Callable[[tuple[str, ...] | None], None], *, if_late: Callable[[], None]
+    ) -> None:
+        self._asked.captioned(lambda: self._writer.readings(request), then, if_late=if_late)
+
+    def translated(
+        self, request: ToTranslate, then: Callable[[str | None], None], *, if_late: Callable[[], None]
+    ) -> None:
+        self._asked.captioned(lambda: self._writer.translated(request), then, if_late=if_late)

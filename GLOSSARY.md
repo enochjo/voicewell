@@ -27,8 +27,16 @@ A session's choices, on a card pulled out by its tab at the screen's right edge.
 _Avoid_: Settings, drawer
 
 **Front desk**:
-The website where people sign in and start sessions.
+The program behind voicewell.stream, where people sign in and start sessions. A **Local session** has none.
 _Avoid_: Server
+
+**Local session**:
+A session run from a clone of the repository on someone's own machine, by `scripts/run-at-home`, for phones that reach that machine. One person hosts there, and nothing is paid.
+_Avoid_: Offline mode, self-hosted
+
+**Host link**:
+The link, also shown as a QR code, that signs a **Phone** in on someone's own machine. Whoever has it can host there, until `scripts/run-at-home --new-host-link` makes a new one.
+_Avoid_: Host key, admin link
 
 **Stage**:
 How far a session has got, as the **Front desk** keeps it. There are six: Renting, while its GPU is being rented; SettingUp, until a **Phone** can reach it; Live; Leaving, when it is to end and costs its **Host** nothing more; Over, once its bill is closed; and Gone, once its GPU and its **Session address** are gone too.
@@ -50,7 +58,7 @@ The link that brings **Guests** to a session. It carries the **Guests' key**.
 _Avoid_: Join link
 
 **Home shelf**:
-The files kept on Tigris: the **Benchmark**'s, and a copy of the **Front desk**'s database.
+The files kept on Tigris: the **Benchmark**'s, and a copy of the **Front desk**'s database. Nothing of a **Local session** goes there.
 _Avoid_: Bucket
 
 **Recording**:
@@ -65,30 +73,30 @@ What the **Phone page** calls a person's own **Target language**.
 ### Renting a GPU
 
 **Card**:
-A kind of GPU that RunPod rents out, with its memory and its price an hour.
+A kind of GPU that RunPod rents out, with its memory and its price an hour. A session needs one with room for its **Speech models**.
 
 ### People and money
 
 **Group**:
-People who meet together and keep their **Enrolled voices** between sessions. When its last **Member** leaves, it goes, with those voices.
+People who meet together and keep their **Enrolled voices** between sessions. When its last **Member** leaves, it goes, with those voices. On someone's own machine a Group has no **Members**, and stays there.
 _Avoid_: Team, room
 
 **Member**:
 An **Account** that belongs to a **Group** and may host its sessions. A **Guest** can become one only while a session is Live. Any **Member** may leave, or remove another.
 
 **Account**:
-Someone signed in at the **Front desk** with Google. It belongs to its **Groups** and holds its own **Credits**.
+Someone signed in: at the **Front desk** with Google, or on their own machine by the **Host link**. The first holds its own **Credits** and is a **Member** of its **Groups**. The second has no money and every Group there.
 _Avoid_: User, profile
 
 **Host**:
-The person who started a session and pays for it.
+The person who started a session. On voicewell.stream they also pay for it.
 _Avoid_: Owner (the owner runs Voicewell)
 
 **Guest**:
 Anyone in a session other than its **Host**.
 
 **Credits**:
-The money an **Account** holds for the sessions it hosts, bought or given as **Gifts**.
+The money an **Account** at the **Front desk** holds for the sessions it hosts, bought or given as **Gifts**.
 _Avoid_: Balance, tokens
 
 **Cut**:
@@ -109,7 +117,18 @@ _Avoid_: Bill, invoice
 ### Hearing a session
 
 **Listener**:
-The models that hear a session: two of the Omnilingual family give the words, one is the **Diarizer**, and one says how each voice sounds.
+The models that hear a session: the two **Speech models** give the words, one is the **Diarizer**, and one says how each voice sounds.
+
+**Speech models**:
+The two Omnilingual models that write a session's words: the CTC writes them while someone talks, and the LLM corrects them at each pause. The **Host** chooses a **Size** for each. Start and the **Receipt** call them Models.
+_Avoid_: LLM for Haiku, which only suggests and translates
+
+**Size**:
+How big one of the **Speech models** is: 300M, 1B, 3B or 7B. Unless the **Host** chooses, it is 3B for the CTC and 1B for the LLM.
+
+**Precision**:
+How finely the numbers in the **Speech models** are kept: half precision, as always on voicewell.stream, or 8 bits, which takes less memory.
+_Avoid_: Quantization, compression
 
 **Diarizer**:
 The model that tells who is talking when in one **Recording**, without knowing who they are.
@@ -119,14 +138,18 @@ The one **Phone** a session listens through at a moment: the one that hears spee
 _Avoid_: Main phone, primary
 
 **Hearing**:
-The words one speech model wrote down of a **Turn** as if it were spoken in one language.
+The words one of the **Speech models** wrote down of a **Turn** as if it were spoken in one language.
+
+**Translator**:
+The model that suggests **Readings** and translates **Captions**. On voicewell.stream it is Haiku. A session may have none: everyone then reads the words as spoken.
+_Avoid_: LLM, which is one of the **Listener**'s
 
 **Reading**:
-What Haiku suggests a **Turn** may really have been, from its **Hearings** and the conversation.
+What the **Translator** suggests a **Turn** may really have been, from its **Hearings** and the conversation.
 _Avoid_: Correction, guess
 
 **Fit**:
-How well some words match the sound of a **Turn**, as both speech models judge it. Of a **Turn**'s **Hearings** and **Readings**, it picks what was said.
+How well some words match the sound of a **Turn**, as both **Speech models** judge it. Of a **Turn**'s **Hearings** and **Readings**, it picks what was said.
 _Avoid_: Confidence, score
 
 **Turn**:
@@ -145,7 +168,7 @@ _Avoid_: Speaker, cluster
 The name someone gives a **Voice**. Two **Voices** given one name become one.
 
 **Enrolled voice**:
-A named voice a **Group** keeps between sessions, once someone chooses to remember it. A **Member** can say that one is their own, and it then goes with their **Account**.
+A named voice a **Group** keeps between sessions, once someone chooses to remember it. A **Member** can say that one is their own, and it then goes with their **Account**. Those of someone's own machine are kept only there.
 
 ### What was said
 
@@ -154,7 +177,7 @@ What a reader sees of one **Turn**: the words as heard, until its **Caption** ta
 _Avoid_: Message
 
 **Caption**:
-What was said in a **Turn**, in one **Target language**. Haiku translates it unless it was spoken in that language.
+What was said in a **Turn**, in one **Target language**. The **Translator** translates it unless it was spoken in that language.
 _Avoid_: Translation, subtitle
 
 **Following**:
@@ -162,7 +185,7 @@ The **Phone page** keeping the newest words in view as people talk. It pauses wh
 _Avoid_: Auto-scroll
 
 **Voicewell's Bubble**:
-What Voicewell itself says in a session, shown among the **Bubbles**: the invitation first, a problem until it is put right, and the end, with the Host's **Receipt**.
+What Voicewell itself says in a session, shown among the **Bubbles**: the invitation first, a problem until it is put right, and the end, with the Host's **Receipt** if they paid.
 _Avoid_: Notice, card, banner
 
 ### Testing
@@ -180,7 +203,7 @@ What `scripts/test` runs, each playing a program to see that it keeps one promis
 The time after which a stuck run of the **Tests** is stopped.
 
 **Faked Voicewell**:
-The real **Front desk** with everything outside it faked, so it needs no account and costs nothing. Its **Tests** and random trials use it directly, on a clock that skips ahead; `scripts/run-faked` serves it to a browser, with the shipped **Phone page** and real sessions.
+The real **Front desk** with everything outside it faked, so it needs no account and costs nothing. Its **Tests** and random trials use it directly, on a clock that skips ahead; `scripts/run-faked` serves it to a browser, with the shipped **Phone page** and real sessions. `scripts/run-faked --at-home` serves what someone's own machine runs instead.
 _Avoid_: Mock server, test rig
 
 **Held phone**:

@@ -127,6 +127,7 @@
   --choice-gap: 10px;
   --card-gap: var(--space-m);
   --choice-in: 4px;
+  --sizes-name: 2.8em;
   --pick-in: 7px;
   --row-under-in: 2px 0 12px;
   --buy-gap: 6px;

@@ -1,10 +1,19 @@
-import type { AccountShown, EndSessionFirst, Group, SignInMark, VoiceInGroup, Whose } from "../wire/front_desk_asks";
+import type {
+  AccountShown,
+  EndSessionFirst,
+  Group,
+  Money,
+  SignInMark,
+  VoiceInGroup,
+  Whose,
+} from "../wire/front_desk_asks";
 import { type AskEffect, type Asked, asking, UNREACHED } from "./front_desk";
 import type { AccountHappening } from "./happening";
 import { type PageHeld, pageIn } from "./held";
 import { keeping } from "./kept";
 import { type ReceiptShown, receiptShown, type TimeShown } from "./receipt";
-import type { Account, ChosenVoice, RowAsk, SignInState } from "./sign_in";
+import type { Account, ChosenVoice, RowAsk, SignedIn, SignInState } from "./sign_in";
+import { askingForSpeechModels, sizeChosen, speechModelsTold } from "./speech_models";
 import type { SignInAnswers, SignInHandlers, SignInStep } from "./step";
 
 export const accountHandlers: SignInHandlers<AccountHappening> = {
@@ -42,6 +51,7 @@ export const accountHandlers: SignInHandlers<AccountHappening> = {
     voice: voice.id,
   })),
   group_chosen: signedIn((account, { group }) => ({ signIn: { ...account, group }, effects: [] })),
+  model_size_chosen: signedIn((account, { of, size }) => ({ signIn: sizeChosen(account, of, size), effects: [] })),
   group_named: signedIn((account, { name }) => {
     if (name.trim() === "" || account.newGroup === "asking") {
       return { signIn: account, effects: [] };
@@ -54,7 +64,14 @@ export const accountHandlers: SignInHandlers<AccountHappening> = {
 };
 
 export const accountAnswers: SignInAnswers<
-  "buy" | "refund" | "delete_account" | "remove_member" | "say_whose_voice" | "delete_voice" | "make_group"
+  | "buy"
+  | "refund"
+  | "delete_account"
+  | "remove_member"
+  | "say_whose_voice"
+  | "delete_voice"
+  | "make_group"
+  | "see_speech_models"
 > = {
   buy: signedIn((account, answer) =>
     answer === null
@@ -68,6 +85,7 @@ export const accountAnswers: SignInAnswers<
   remove_member: signedIn((account, answer) =>
     answer === null ? { signIn: account, effects: [askingAccount(account.sign_in)] } : accountTold(account, answer),
   ),
+  see_speech_models: signedIn(speechModelsTold),
   make_group: signedIn((account, answer) =>
     answer === null
       ? { signIn: { ...account, newGroup: "unreached" }, effects: [] }
@@ -78,10 +96,8 @@ export const accountAnswers: SignInAnswers<
   ),
 };
 
-type SignedInAs = Extract<SignInState, { readonly kind: "signed_in" }>;
-
 function signedIn<Rest extends readonly unknown[]>(
-  then: (account: SignedInAs, ...rest: Rest) => SignInStep,
+  then: (account: SignedIn, ...rest: Rest) => SignInStep,
 ): (signIn: SignInState, ...rest: Rest) => SignInStep {
   return (signIn, ...rest) => {
     if (signIn.kind !== "signed_in") {
@@ -104,7 +120,7 @@ function rowAnswered(row: "refund" | "deletion") {
   });
 }
 
-function askingOfVoice(asks: (voice: VoiceInGroup, account: SignedInAs) => Asked<"say_whose_voice" | "delete_voice">) {
+function askingOfVoice(asks: (voice: VoiceInGroup, account: SignedIn) => Asked<"say_whose_voice" | "delete_voice">) {
   return signedIn((account): SignInStep => {
     if (account.chosenVoice === null) {
       throw new Error("The person asked something of a voice with none chosen");
@@ -150,13 +166,15 @@ export function accountTold(signIn: SignInState, answer: AccountShown): SignInSt
       ...answer,
       kind: "signed_in",
       group: groups.find(({ id }) => id === signIn.group?.id) ?? groups[0] ?? null,
+      speechModels: signIn.speechModels,
+      offered: before?.offered ?? null,
       chosenVoice: stillChosen(before?.chosenVoice ?? null, answer.voices),
       buyNote: null,
       refund: before?.refund ?? null,
       deletion: before?.deletion ?? null,
       newGroup: unread(before?.newGroup ?? null),
     },
-    effects: [keeping({ signIn: answer.sign_in })],
+    effects: [keeping({ signIn: answer.sign_in }), ...(before === null ? [askingForSpeechModels(answer, 0)] : [])],
   };
 }
 
@@ -183,7 +201,7 @@ export function askingAccount(mark: SignInMark | null): AskEffect {
   return asking({ kind: "see_account", sign_in: mark });
 }
 
-function refundSays({ refund, refunded }: Account): string | null {
+function refundSays(refund: RowAsk, { refunded }: Money): string | null {
   if (refunded !== null && (refund === null || refund === "unreached")) {
     return `Your last refund, ${refunded}, goes back to the card you paid with. This can take 10 days.`;
   }
@@ -204,8 +222,15 @@ export function rowSays(ask: RowAsk, whileAsking: string): string | null {
 }
 
 export interface AccountPanelShown {
+  readonly money: MoneyShown | null;
+  readonly voicesLine: string;
+  readonly voices: readonly GroupsVoicesShown[];
+  readonly deletion: { readonly note: string | null; readonly ready: boolean } | null;
+}
+
+export interface MoneyShown {
   readonly credits: string;
-  readonly buys: AccountShown["buy_offers"];
+  readonly buys: Money["buy_offers"];
   readonly buyLine: string;
   readonly buyNote: string | null;
   readonly refund: {
@@ -213,8 +238,6 @@ export interface AccountPanelShown {
     readonly note: string | null;
     readonly button: { readonly says: string; readonly ready: boolean } | null;
   };
-  readonly voices: readonly GroupsVoicesShown[];
-  readonly deletion: { readonly note: string | null; readonly ready: boolean };
 }
 
 export interface ChosenVoiceShown {
@@ -235,11 +258,17 @@ const CLAIMING: Readonly<Record<Whose, { readonly line: string; readonly claim: 
   someones: { line: "Someone else said this is their voice.", claim: null },
 };
 
-function chosenShown({ voice, ask }: ChosenVoice): ChosenVoiceShown {
-  return { ...CLAIMING[voice.whose], note: rowSays(ask, "One moment."), ready: ask !== "asking" };
+const NOBODY_ELSES = { line: "Your Group won't know this voice any more.", claim: null } as const;
+
+function chosenShown({ voice, ask }: ChosenVoice, members: Account["members"]): ChosenVoiceShown {
+  return {
+    ...(members === null ? NOBODY_ELSES : CLAIMING[voice.whose]),
+    note: rowSays(ask, "One moment."),
+    ready: ask !== "asking",
+  };
 }
 
-function voicesShown({ groups, voices, chosenVoice }: Account): readonly GroupsVoicesShown[] {
+function voicesShown({ groups, voices, chosenVoice, members }: Account): readonly GroupsVoicesShown[] {
   return groups
     .map((group) => ({
       group,
@@ -247,7 +276,8 @@ function voicesShown({ groups, voices, chosenVoice }: Account): readonly GroupsV
         .filter((voice) => voice.group === group.id)
         .map((voice) => ({
           voice,
-          chosen: chosenVoice !== null && isSameVoice(chosenVoice.voice, voice) ? chosenShown(chosenVoice) : null,
+          chosen:
+            chosenVoice !== null && isSameVoice(chosenVoice.voice, voice) ? chosenShown(chosenVoice, members) : null,
         })),
     }))
     .filter((shown) => shown.voices.length > 0);
@@ -255,7 +285,7 @@ function voicesShown({ groups, voices, chosenVoice }: Account): readonly GroupsV
 
 export function latestReceiptShown(page: PageHeld, time: TimeShown): ReceiptShown | null {
   const { signIn } = pageIn(page);
-  const latest = signIn.kind === "signed_in" ? signIn.receipts[0] : undefined;
+  const latest = signIn.kind === "signed_in" ? signIn.money?.receipts[0] : undefined;
   return latest === undefined ? null : receiptShown(latest, time);
 }
 
@@ -264,7 +294,18 @@ export function accountShown(page: PageHeld): AccountPanelShown | null {
   if (signIn.kind !== "signed_in") {
     return null;
   }
-  const { credits, buy_offers: buys, buyNote, buy_terms, refundable, refund, deletion } = signIn;
+  const { money, members, deletion } = signIn;
+  const mayClaim = members !== null;
+  return {
+    money: money === null ? null : moneyShown(money, signIn),
+    voicesLine: `Your Groups know these people by voice. Tap one ${mayClaim ? "to say it's you, or " : ""}to delete it for good.`,
+    voices: voicesShown(signIn),
+    deletion: mayClaim ? { note: rowSays(deletion, "Deleting your Account."), ready: deletion !== "asking" } : null,
+  };
+}
+
+function moneyShown(money: Money, { buyNote, refund }: Account): MoneyShown {
+  const { credits, buy_offers: buys, buy_terms, refundable } = money;
   return {
     credits,
     buys,
@@ -275,10 +316,8 @@ export function accountShown(page: PageHeld): AccountPanelShown | null {
         refundable === null
           ? "You have no unused bought Credits to refund. Gifts are never refunded."
           : `${refundable} goes back to your card. Gifts are never refunded. This can't be undone.`,
-      note: refundSays(signIn),
+      note: refundSays(refund, money),
       button: refundable === null ? null : { says: `Refund ${refundable}`, ready: refund !== "asking" },
     },
-    voices: voicesShown(signIn),
-    deletion: { note: rowSays(deletion, "Deleting your Account."), ready: deletion !== "asking" },
   };
 }

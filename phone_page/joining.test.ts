@@ -42,6 +42,7 @@ import {
   putRight,
   readyToRecord,
   recording,
+  SOUND_GOES,
   samsPage,
   settingUpFor,
   something,
@@ -63,7 +64,7 @@ describe("Joining a session", () => {
     const on = recording(tapped.page);
 
     expect(started.effects).toEqual([
-      keeping({ key: HOST_KEY, lastStart: { group: trial, speaks: "eng_Latn" } }),
+      keeping({ key: HOST_KEY, lastStart: { group: trial, speaks: "eng_Latn", speechModels: null } }),
       asking(start),
     ]);
     expect(begun.effects).toMatchObject([keeping({ key: HOST_KEY }), asking(followAsHost), { kind: "later" }]);
@@ -128,7 +129,7 @@ describe("Joining with the mic or without", () => {
 
     expect(new Set([invited, ...guests]).size).toBe(1);
     expect(new Set(hosts).size).toBe(1);
-    expect(guests[0]).toContain("Anthropic");
+    expect(guests[0]).toBe(SOUND_GOES);
     expect(hosts[0]).toContain(guests[0]);
     expect(hosts[0]).not.toBe(guests[0]);
     expect(startUpShown(dropped(guestReading().page).page, 5)).toMatchObject({ micAsks: null });

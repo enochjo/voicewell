@@ -52,6 +52,7 @@ _REPLACES_THE_SHELL = re.compile(
     r"(?:\w+=\S*\s+)*\bexec\s+(?!\s|&?[0-9]*[<>]|\{\w+\}[<>])"
 )
 _KEEPS_EMAILS_OUT_OF_THE_LOG = frozenset({"desk"})
+_INSTALLS_FOR_THOSE_WHO_ONLY_RUN_VOICEWELL = frozenset({"run-at-home"})
 _RUN_BY_OTHER_PROGRAMS = frozenset({"build-phone-page", "what-changed"})
 _MOST_LINES, _MOST_LINES_OF_A_TEST = 400, 600
 _MOST_WORDS_OF_A_RECORD = 250
@@ -151,4 +152,5 @@ def _unlogged(path: PurePath, lines: Sequence[str]) -> Iterator[str]:
 
 def _is_entry_command(path: PurePath) -> bool:
     by_name = path.parent in {PurePath("scripts"), _GIT_HOOKS} and not path.suffix
-    return by_name and path.name not in _KEEPS_EMAILS_OUT_OF_THE_LOG | _RUN_BY_OTHER_PROGRAMS
+    unlogged = _KEEPS_EMAILS_OUT_OF_THE_LOG | _INSTALLS_FOR_THOSE_WHO_ONLY_RUN_VOICEWELL | _RUN_BY_OTHER_PROGRAMS
+    return by_name and path.name not in unlogged

@@ -4,13 +4,12 @@ from decimal import Decimal
 
 import httpx2
 
-from voicewell.front_desk.accounts import SignInMark
 from voicewell.front_desk.accounts.google import GoogleAccount
 from voicewell.front_desk.credits.stripe import PaymentId
 from voicewell.front_desk.faked import FakedVoicewell, Line
 from voicewell.front_desk.trials.story import Story
-from voicewell.front_desk.website import asks
-from voicewell.front_desk.website.asks import Ask, Record
+from voicewell.hosting import page_asks
+from voicewell.hosting.page_asks import Ask, Record, SignInMark
 from voicewell.shared.wire import read_any_version, written
 
 _LONG_BEFORE = datetime.min.replace(tzinfo=UTC)
@@ -51,9 +50,9 @@ class Asking:
         self._voicewell = voicewell
         self._story = story
 
-    async def account(self, host: Host) -> asks.AccountShown:
-        shown = await self.insisted(asks.SEE_ACCOUNT, asks.SeeAccount(host.sign_in))
-        assert isinstance(shown, asks.AccountShown), "a Host stays signed in all evening"
+    async def account(self, host: Host) -> page_asks.AccountShown:
+        shown = await self.insisted(page_asks.SEE_ACCOUNT, page_asks.SeeAccount(host.sign_in))
+        assert isinstance(shown, page_asks.AccountShown), "a Host stays signed in all evening"
         return shown
 
     async def insisted[Asked: Record, Answer: Record](self, ask: Ask[Asked, Answer], asked: Asked) -> Answer:

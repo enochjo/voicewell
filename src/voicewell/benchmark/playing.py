@@ -17,7 +17,7 @@ from voicewell.session.listener import Listener
 from voicewell.session.messages import EndSession
 from voicewell.session.writer import Writer
 from voicewell.shared.clock import Clock
-from voicewell.shared.desk_link import GuestKey, HostKey, SessionOrder, SessionSecret
+from voicewell.shared.desk_link import GuestKey, HostKey, SessionKeys
 from voicewell.shared.desk_link.fake import FakeFrontDesk
 from voicewell.shared.languages import SPEAKABLE
 from voicewell.shared.serving import listens, port_of, serving
@@ -30,15 +30,16 @@ _JITTER = np.random.default_rng(0)
 
 async def play(room: StoredRoom, listener: Listener, writer: Writer, *, clock: Clock) -> Played:
     recorded = room.recorded()
-    order = SessionOrder(SessionSecret(""), "", HostKey("host"), GuestKey("guest"), clock.now() + _LONGEST_ROOM, "")
-    session = Session(Outside(listener, writer, FakeFrontDesk().reached_by_a_session(), clock), order)
+    keys = SessionKeys(HostKey("host"), GuestKey("guest"))
+    outside = Outside(listener, writer, FakeFrontDesk().reached_by_a_session(), clock)
+    session = Session(outside, keys, end_by=clock.now() + _LONGEST_ROOM)
     listening = listens(0)
     connect = over_the_web(f"http://127.0.0.1:{port_of(listening)}", {})
-    async with serving(session.web, listening), AsyncExitStack() as here:
+    async with serving(session.web, listening, tls=None), AsyncExitStack() as here:
         running = started(session.run())
         languages = (*SPEAKABLE, *itertools.islice(itertools.cycle(SPEAKABLE), len(recorded.room.phones)))
         phones = [
-            await here.enter_async_context(arrives(connect, key=order.host_key, language=language))
+            await here.enter_async_context(arrives(connect, key=keys.host_key, language=language))
             for language in languages
         ]
         reading = [started(_read_to_the_end(phone, clock)) for phone in phones]

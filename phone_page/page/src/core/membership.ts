@@ -2,7 +2,7 @@ import { type AnswerHandlers, type AnswerTo, asking, UNREACHED } from "./front_d
 import type { MembershipHappening } from "./happening";
 import { type PageHeld, pageIn, placeIn } from "./held";
 import type { Membership, Place } from "./place";
-import { type GoogleButtonShown, googleButtonOf, type SignInState } from "./sign_in";
+import type { GoogleButtonShown, SignInState } from "./sign_in";
 import { type Handlers, type Step, unchanged } from "./step";
 
 export const membershipHandlers: Handlers<MembershipHappening> = {
@@ -50,9 +50,22 @@ export interface MembershipShown {
 
 export function membershipShown(page: PageHeld): MembershipShown | null {
   const { membership } = placeIn(page, "in_session");
-  return membership === null
+  const { signIn } = pageIn(page);
+  return membership === null || !hasMembers(signIn)
     ? null
-    : { offer: OFFER, note: noteOn(membership), button: buttonFor(membership, pageIn(page).signIn) };
+    : { offer: OFFER, note: noteOn(membership), button: buttonFor(membership, signIn) };
+}
+
+function hasMembers(signIn: SignInState): boolean {
+  switch (signIn.kind) {
+    case "checking":
+    case "signing_in":
+      return true;
+    case "signed_out":
+      return signIn.signsIn.kind === "google";
+    case "signed_in":
+      return signIn.members !== null;
+  }
 }
 
 function noteOn(membership: Membership): string | null {
@@ -72,8 +85,8 @@ function buttonFor(membership: Membership, signIn: SignInState): MembershipButto
   if (membership.kind === "member") {
     return null;
   }
-  return signIn.kind === "signed_out"
-    ? googleButtonOf(signIn)
+  return signIn.kind === "signed_out" && signIn.signsIn.kind === "google"
+    ? signIn.signsIn
     : { kind: "become_a_member", ready: signIn.kind === "signed_in" && mayAsk(membership) };
 }
 

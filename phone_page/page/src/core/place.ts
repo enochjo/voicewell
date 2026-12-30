@@ -28,7 +28,7 @@ interface InSession extends OfSession {
   readonly membership: Membership | null;
 }
 
-export type StartOpen = "groups" | "new_group" | "members" | "languages" | "account";
+export type StartOpen = "groups" | "new_group" | "members" | "languages" | "account" | "models";
 
 export type AccountRow = "credits" | "receipt" | "refund" | "voices" | "delete_account";
 
@@ -57,7 +57,7 @@ interface OnTheWay {
 }
 
 type Unheard =
-  | { readonly kind: "start_tap"; readonly host_key: HostKey }
+  | { readonly kind: "start_tap"; readonly host_key: HostKey; readonly sound_goes: string }
   | { readonly kind: "invite_link"; readonly guest_key: GuestKey }
   | { readonly kind: "kept_key"; readonly key: SessionKey };
 
@@ -88,6 +88,7 @@ export interface ConversationPart {
   readonly notes: readonly Note[];
   readonly naming: Naming | null;
   readonly caughtUp: boolean;
+  readonly translated: boolean;
   readonly corrections: number;
   readonly justCorrected: ReadonlyMap<TurnId, number>;
   readonly originalsShown: ReadonlySet<TurnId>;
@@ -132,7 +133,7 @@ export interface Hosted extends WasIn {
   readonly kind: "hosted";
   readonly hostKey: HostKey;
   readonly endedHere: boolean;
-  readonly receipt: "preparing" | "slow" | Receipt;
+  readonly receipt: "preparing" | "slow" | Receipt | null;
 }
 
 interface Visited extends WasIn {

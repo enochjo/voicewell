@@ -9,7 +9,7 @@ from decimal import Decimal, InvalidOperation
 
 import httpx2
 
-from voicewell.gpus.runpod import Card, GpuId, GpuState, Refused, RentedGpu, RunPodFailed
+from voicewell.gpus.runpod import Card, GpuId, GpuState, Machine, Refused, RentedGpu, RunPodFailed
 from voicewell.shared.wire import read_others
 
 log = logging.getLogger(__name__)
@@ -17,9 +17,6 @@ log = logging.getLogger(__name__)
 _API = "https://api.runpod.io/v2"
 _TEMPLATE_IMAGE = "runpod/pytorch:1.0.2-cu1281-torch280-ubuntu2404"
 _CUDA = "12.8"
-_DISK_GB = 50
-_DISK_DOLLARS_PER_GB_HOUR = Decimal("0.10") / (28 * 24)
-_DISK_DOLLARS_PER_HOUR = _DISK_DOLLARS_PER_GB_HOUR * _DISK_GB
 _STATES: Mapping[str, GpuState] = {
     "PROVISIONING": GpuState.WAITING,
     "STARTING": GpuState.STARTING,
@@ -91,6 +88,8 @@ def runpod_with_the_clouds_key() -> "RunPodAdapter":
 
 
 class RunPodAdapter:
+    disk_dollars_per_gb_hour = Decimal("0.10") / (28 * 24)
+
     def __init__(self, api_key: str | None, made: Callable[[], httpx2.AsyncBaseTransport]) -> None:
         self._made = made
         self._headers = {} if api_key is None else {"Authorization": f"Bearer {api_key}"}
@@ -105,7 +104,7 @@ class RunPodAdapter:
             return [
                 Card(
                     gpu.id,
-                    Decimal(str(gpu.price.secure)) + _DISK_DOLLARS_PER_HOUR,
+                    Decimal(str(gpu.price.secure)),
                     gpu.memory,
                     gpu.manufacturer,
                 )
@@ -114,14 +113,14 @@ class RunPodAdapter:
             ]
 
     async def rent(
-        self, name: str, card: Card, *, start_script: str, settings: Mapping[str, str], stop_at: datetime
+        self, name: str, machine: Machine, *, start_script: str, settings: Mapping[str, str], stop_at: datetime
     ) -> GpuId | None:
         pod = {
             "name": name,
             "image": _TEMPLATE_IMAGE,
             "cloud": "SECURE",
-            "gpu": {"id": card.name, "count": 1, "minCudaVersion": _CUDA},
-            "disk": _DISK_GB,
+            "gpu": {"id": machine.card.name, "count": 1, "minCudaVersion": _CUDA},
+            "disk": machine.disk_gb,
             "stopAt": stop_at.isoformat(timespec="seconds"),
             "entrypoint": ["bash", "-c"],
             "cmd": [start_script],
@@ -139,7 +138,13 @@ class RunPodAdapter:
         with _failing_as_the_port_says():
             async with self._client() as client:
                 pods = read_others((await _accepted(await client.get("/pods"))).text, _Pods).pods
-            return [_as_rented(pod, pod.gpu) for pod in pods if pod.status != _ENDED and pod.gpu is not None]
+            return [self._as_rented(pod, pod.gpu) for pod in pods if pod.status != _ENDED and pod.gpu is not None]
+
+    def _as_rented(self, pod: _Pod, gpu: _PodsGpu) -> RentedGpu:
+        if pod.disk is None:
+            raise ValueError(f"{pod.name} has no disk")
+        dollars_per_hour = Decimal(str(pod.cost)) + self.disk_dollars_per_gb_hour * pod.disk
+        return RentedGpu(pod.id, pod.name, _STATES[pod.status], gpu.id, dollars_per_hour, pod.created_at)
 
     async def log(self, gpu: GpuId) -> str | None:
         lines: list[str] = []
@@ -173,13 +178,6 @@ def _failing_as_the_port_says() -> Generator[None, None, None]:
         yield
     except (httpx2.HTTPError, ValueError, KeyError, InvalidOperation) as failed:
         raise RunPodFailed(f"{type(failed).__name__}: {failed}") from failed
-
-
-def _as_rented(pod: _Pod, gpu: _PodsGpu) -> RentedGpu:
-    if pod.disk is None:
-        raise ValueError(f"{pod.name} has no disk")
-    dollars_per_hour = Decimal(str(pod.cost)) + _DISK_DOLLARS_PER_GB_HOUR * pod.disk
-    return RentedGpu(pod.id, pod.name, _STATES[pod.status], gpu.id, dollars_per_hour, pod.created_at)
 
 
 async def _read_until_quiet(response: httpx2.Response, lines: MutableSequence[str], *, gpu: GpuId) -> None:

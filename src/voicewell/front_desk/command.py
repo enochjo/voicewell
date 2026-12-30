@@ -8,10 +8,11 @@ from decimal import Decimal, InvalidOperation
 import httpx2
 
 from voicewell.front_desk.accounts import Account
-from voicewell.front_desk.credits import Cents, Receipt, Statement
-from voicewell.front_desk.database import SessionNumber
-from voicewell.front_desk.groups import GroupId
+from voicewell.front_desk.credits import Cents, Statement
+from voicewell.front_desk.ids import SessionNumber
 from voicewell.front_desk.main import FrontDesk, assembled, real_outside
+from voicewell.hosting.groups import GroupId
+from voicewell.hosting.page_asks import Receipt
 from voicewell.shared.desk_link import ForgetVoice
 
 
@@ -226,8 +227,10 @@ def _money(money: Statement) -> str:
 
 
 def _receipt(receipt: Receipt) -> str:
+    heard_by = receipt.speech_models
     lines = [
         f"{receipt.group}, {_minute(receipt.started_at)}, {receipt.graphics_card} at {receipt.hourly_price} an hour",
+        *([] if heard_by is None else [f"Speech models: CTC {heard_by.ctc}, LLM {heard_by.llm}"]),
         f"Start-up: {receipt.start_up_minutes} min, {receipt.start_up_cost}",
         f"Session: {receipt.session_minutes} min, {receipt.session_cost}",
         f"{receipt.translator} input: {receipt.input_tokens:,} tokens at {receipt.input_price} per million",

@@ -14,7 +14,8 @@ import type { StartHappening } from "./happening";
 import { type PageHeld, pageIn, placeIn } from "./held";
 import { CHOOSE_FIRST, spokenOn } from "./languages";
 import type { AccountRow, AtStart, Place, PlaceOf, StartOpen } from "./place";
-import { type GoogleButtonShown, googleButtonOf, type SignInState } from "./sign_in";
+import type { SignedIn, SignInState, SignInWay } from "./sign_in";
+import { speechModelsShown } from "./speech_models";
 import { assertShowing, type Handlers, type Step, unchanged } from "./step";
 
 export function atStart({ speaks, problem }: Pick<AtStart, "speaks" | "problem">): AtStart {
@@ -75,20 +76,26 @@ export const startAnswers: AnswerHandlers<"make_group" | "end_or_cancel", Place,
 
 export interface OpenShown {
   readonly panel: StartOpen | null;
+  readonly leaf: StartOpen | null;
   readonly row: AccountRow | null;
   readonly member: AccountId | null;
 }
 
 export function openShown(page: PageHeld): OpenShown {
   const { open, row, member } = placeIn(page, "start");
-  return { panel: open, row, member: member?.account ?? null };
+  return {
+    panel: open,
+    leaf: open ?? (speechModelsShown(page) === null ? null : "models"),
+    row,
+    member: member?.account ?? null,
+  };
 }
 
-interface StartShown {
+export interface StartShown {
   readonly group: { readonly name: string; readonly opens: StartOpen | null; readonly open: boolean } | null;
   readonly speaks: string;
   readonly problem: string | null;
-  readonly button: GoogleButtonShown | { readonly kind: "start"; readonly ready: boolean };
+  readonly button: SignInWay | { readonly kind: "start"; readonly ready: boolean };
 }
 
 export function startShown(page: PageHeld): StartShown {
@@ -125,11 +132,14 @@ function buttonOffered({ speaks, cancelling: ending }: PlaceOf<"start">, signIn:
     case "signing_in":
       return { kind: "start", ready: false };
     case "signed_out":
-      return googleButtonOf(signIn);
+      return signIn.signsIn;
     case "signed_in":
       return { kind: "start", ready: signIn.group !== null && speaks !== null && ending === null };
   }
 }
+
+const OPEN_THE_HOST_LINK =
+  "To start a session, open the Host link. It's shown on the computer that runs Voicewell. To join one, open its Invite link.";
 
 function inTheWay(place: PlaceOf<"start">, signIn: SignInState): string | null {
   if (place.cancelling !== null) {
@@ -140,29 +150,34 @@ function inTheWay(place: PlaceOf<"start">, signIn: SignInState): string | null {
     case "signing_in":
       return signIn.silent ? STILL_UNREACHED : null;
     case "signed_out":
-      return null;
+      return signIn.signsIn.kind === "host_link" ? OPEN_THE_HOST_LINK : null;
     case "signed_in":
-      if (signIn.newGroup === "unreached") {
-        return UNREACHED;
-      }
-      if (signIn.group === null) {
-        return "Create a Group first.";
-      }
-      return place.speaks === null ? CHOOSE_FIRST : null;
+      return missingToStart(place, signIn);
   }
+}
+
+function missingToStart({ speaks }: PlaceOf<"start">, { newGroup, group }: SignedIn): string | null {
+  if (newGroup === "unreached") {
+    return UNREACHED;
+  }
+  if (group === null) {
+    return "Create a Group first.";
+  }
+  return speaks === null ? CHOOSE_FIRST : null;
 }
 
 export function groupsShown(page: PageHeld): {
   readonly groups: readonly (Group & { readonly chosen: boolean })[];
   readonly chosen: number | null;
   readonly making: boolean;
-  readonly membersReady: boolean;
+  readonly members: "ready" | "no_group" | null;
 } {
   const { signIn } = pageIn(page);
   if (signIn.kind !== "signed_in") {
-    return { groups: [], chosen: null, making: false, membersReady: false };
+    return { groups: [], chosen: null, making: false, members: null };
   }
   const chosen = signIn.group?.id ?? null;
   const groups = signIn.groups.map((group) => ({ ...group, chosen: group.id === chosen }));
-  return { groups, chosen, making: signIn.newGroup === "asking", membersReady: groups.some((group) => group.chosen) };
+  const ready = groups.some((group) => group.chosen) ? "ready" : "no_group";
+  return { groups, chosen, making: signIn.newGroup === "asking", members: signIn.members === null ? null : ready };
 }

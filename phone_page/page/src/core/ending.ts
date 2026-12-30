@@ -29,7 +29,7 @@ export const endingHandlers: Handlers<EndingHappening> = {
     assertShowing(place, "session_ended");
     const { speaks, was } = place;
     if (was.kind !== "hosted") {
-      return { place: atStart({ speaks, problem: null }), effects: [{ kind: "leave_invite" }] };
+      return { place: atStart({ speaks, problem: null }), effects: [{ kind: "leave_link" }] };
     }
     return cameOf(was) === null
       ? cancelling(speaks, was.hostKey)
@@ -66,7 +66,13 @@ export function sessionEnded(place: PlaceOf<"in_session">, endedHere: boolean): 
       effects: [...lettingGoOf(place), forgetting(session.guest_key)],
     };
   }
-  const hostKey = session.host_key;
+  const { host_key: hostKey, costs_credits: paid } = session;
+  if (!paid) {
+    return {
+      place: { kind: "session_ended", speaks, was: { ...wasIn, kind: "hosted", hostKey, endedHere, receipt: null } },
+      effects: [...lettingGoOf(place), forgetting(hostKey)],
+    };
+  }
   return {
     place: {
       kind: "session_ended",
@@ -104,13 +110,16 @@ export function endedShown(page: PageHeld, read: boolean, time: TimeShown): Ende
       return { line: ENDED_LINE, receipt: null };
     case "hosted": {
       const told: Hosted = read || cameOf(was) === null ? was : { ...was, receipt: "preparing" };
-      const ending = told.endedHere && cameOf(told) === null;
+      const ending = told.endedHere && typeof told.receipt === "string";
       return { line: ending ? "Ending the session." : ENDED_LINE, receipt: receiptTold(told, time) };
     }
   }
 }
 
-function receiptTold({ endedHere, receipt }: Hosted, time: TimeShown): ReceiptToldShown {
+function receiptTold({ endedHere, receipt }: Hosted, time: TimeShown): ReceiptToldShown | null {
+  if (receipt === null) {
+    return null;
+  }
   if (typeof receipt === "object") {
     const says = receipt.out_of_credits ? "Your Credits ran out. Here's your receipt." : "Here's your receipt.";
     return { stage: "come", says, came: receiptShown(receipt, time) };

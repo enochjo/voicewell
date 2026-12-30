@@ -5,7 +5,7 @@ from decimal import Decimal
 from enum import StrEnum
 from typing import NewType, Protocol
 
-__all__ = ["Card", "GpuId", "GpuState", "HeldByRunPod", "Refused", "RentedGpu", "RunPod", "RunPodFailed"]
+__all__ = ["Card", "GpuId", "GpuState", "HeldByRunPod", "Machine", "Refused", "RentedGpu", "RunPod", "RunPodFailed"]
 
 GpuId = NewType("GpuId", str)
 
@@ -21,6 +21,12 @@ class Card:
     dollars_per_hour: Decimal
     memory_gb: int
     maker: str
+
+
+@dataclass(frozen=True)
+class Machine:
+    card: Card
+    disk_gb: int
 
 
 class GpuState(StrEnum):
@@ -51,8 +57,11 @@ class Refused(RunPodFailed):
 class RunPod(Protocol):
     async def cards(self) -> list[Card]: ...
 
+    @property
+    def disk_dollars_per_gb_hour(self) -> Decimal: ...
+
     async def rent(
-        self, name: str, card: Card, *, start_script: str, settings: Mapping[str, str], stop_at: datetime
+        self, name: str, machine: Machine, *, start_script: str, settings: Mapping[str, str], stop_at: datetime
     ) -> GpuId | None: ...
 
     async def rented(self) -> list[RentedGpu]: ...

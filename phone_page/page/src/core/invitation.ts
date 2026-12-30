@@ -1,8 +1,10 @@
+import { HOST_LINK_MARK, type SignInMark } from "../wire/front_desk_asks";
 import type { GuestKey } from "../wire/keys";
 import { named } from "../wire/read";
 import type { InvitationHappening } from "./happening";
 import { type PageHeld, pageIn } from "./held";
 import { type Copying, isHeardOf, type Place } from "./place";
+import type { HostLink } from "./sign_in";
 import { startWaitedOn } from "./start_up";
 import { type Handlers, type Step, unchanged } from "./step";
 
@@ -34,8 +36,17 @@ function toldOfCopying(place: Place, copying: Copying): Step {
 const GUEST_KEY = "key";
 
 export function invitedBy(pageAddress: string): GuestKey | null {
-  const key = new URLSearchParams(new URL(pageAddress).hash.slice(1)).get(GUEST_KEY);
+  const key = carriedBy({ pageAddress, name: GUEST_KEY });
   return key === null ? null : named<GuestKey>(key);
+}
+
+export function hostLinkIn(pageAddress: string): HostLink | null {
+  const mark = carriedBy({ pageAddress, name: HOST_LINK_MARK });
+  return mark === null ? null : { mark: named<SignInMark>(mark) };
+}
+
+function carriedBy({ pageAddress, name }: { readonly pageAddress: string; readonly name: string }): string | null {
+  return new URLSearchParams(new URL(pageAddress).hash.slice(1)).get(name);
 }
 
 interface InviteShown {
