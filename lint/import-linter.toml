@@ -18,7 +18,7 @@ layers = [
     "faked_voicewell",
     "played_phone",
     "front_desk | session",
-    "gpus",
+    "gpus | hosting",
     "shared",
 ]
 
@@ -39,7 +39,14 @@ name = "The Front desk imports one way"
 type = "layers"
 containers = ["voicewell.front_desk"]
 exhaustive = true
-layers = ["trials", "faked", "command", "main", "website | guarded", "sessions", "credits | groups | accounts", "database"]
+layers = ["trials", "faked", "command", "main", "website | guarded | kept_copy", "sessions", "credits | accounts", "ids"]
+
+[[tool.importlinter.contracts]]
+name = "What every host of Voicewell shares imports one way"
+type = "layers"
+containers = ["voicewell.hosting"]
+exhaustive = true
+layers = ["guarded | page_asks", "groups", "database"]
 
 [[tool.importlinter.contracts]]
 name = "What decides on a session waits for nothing"

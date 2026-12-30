@@ -6,13 +6,16 @@ from decimal import ROUND_CEILING, ROUND_HALF_UP, Decimal
 
 from voicewell.front_desk.credits.cents import Cents
 from voicewell.front_desk.credits.ledger import Ledger
-from voicewell.front_desk.database import AccountId, Database, SessionNumber
+from voicewell.front_desk.ids import SessionNumber
+from voicewell.hosting.database import Database
+from voicewell.hosting.groups import AccountId
+from voicewell.hosting.page_asks import Receipt
 from voicewell.shared.clock import Clock
 from voicewell.shared.desk_link import HAIKU, NO_HAIKU, HaikuUse
 from voicewell.shared.speech_models import SpeechModels
 from voicewell.shared.wire import read_any_version, written
 
-__all__ = ["Receipt", "SessionCost", "Tabs"]
+__all__ = ["SessionCost", "Tabs"]
 
 _FIRST_MINUTES = 10
 _HAIKU_ALLOWANCE = Cents(10)
@@ -30,30 +33,6 @@ class _ModelPrice:
 _PRICES: Mapping[str, _ModelPrice] = {
     HAIKU: _ModelPrice("Haiku 5.5", Decimal("0.10"), Decimal("0.50")),
 }
-
-
-@dataclass(frozen=True)
-class Receipt:
-    group: str
-    started_at: datetime
-    ended_at: datetime
-    graphics_card: str
-    hourly_price: str
-    start_up_minutes: int
-    start_up_cost: str
-    session_minutes: int
-    session_cost: str
-    translator: str
-    input_tokens: int
-    input_price: str
-    output_tokens: int
-    output_price: str
-    translation_cost: str
-    total: str
-    credits_before: str
-    credits_after: str
-    out_of_credits: bool
-    speech_models: SpeechModels | None = None
 
 
 @dataclass(frozen=True)

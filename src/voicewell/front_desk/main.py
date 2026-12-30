@@ -20,9 +20,8 @@ from voicewell.front_desk.accounts.google.adapter import GoogleAdapter
 from voicewell.front_desk.credits import Credits, Tabs
 from voicewell.front_desk.credits.stripe import Stripe
 from voicewell.front_desk.credits.stripe.adapter import StripeAdapter
-from voicewell.front_desk.database import Database
-from voicewell.front_desk.groups import Groups
-from voicewell.front_desk.guarded import guarded
+from voicewell.front_desk.guarded import guarded_beside_google
+from voicewell.front_desk.kept_copy import KeptCopy, opened
 from voicewell.front_desk.sessions import Rentals, Sessions
 from voicewell.front_desk.sessions.cloudflare import Cloudflare
 from voicewell.front_desk.sessions.cloudflare.adapter import CloudflareAdapter
@@ -30,6 +29,7 @@ from voicewell.front_desk.website import Website
 from voicewell.gpus import Gpus, packed_code
 from voicewell.gpus.runpod import RunPod
 from voicewell.gpus.runpod.adapter import RunPodAdapter
+from voicewell.hosting.groups import Groups
 from voicewell.shared.clock import Clock
 from voicewell.shared.clock.adapter import SystemClock
 from voicewell.shared.desk_link import DeskEnd
@@ -61,7 +61,7 @@ class Outside:
 
 @dataclass(frozen=True)
 class FrontDesk:
-    database: Database
+    copy: KeptCopy
     accounts: Accounts
     groups: Groups
     credits: Credits
@@ -72,7 +72,7 @@ class FrontDesk:
 
     @asynccontextmanager
     async def running(self) -> AsyncGenerator[None, None]:
-        async with self.database.running(), self.credits.running(), self.sessions.running():
+        async with self.copy.running(), self.credits.running(), self.sessions.running():
             yield
 
     def web_app(self) -> ASGIApp:
@@ -91,11 +91,12 @@ class FrontDesk:
             lifespan=lambda _app: self.running(),
             max_body_size=_MOST_BYTES_ASKED,
         )
-        return guarded(app, self.any_session_address)
+        return guarded_beside_google(app, self.any_session_address)
 
 
 def assembled(outside: Outside) -> FrontDesk:
-    database = Database(outside.disk, outside.shelf, outside.clock)
+    database = opened(outside.disk, outside.shelf)
+    copy = KeptCopy(database, outside.shelf, outside.clock)
     accounts = Accounts(database, outside.google, outside.owner_email, clock=outside.clock)
     groups = Groups(database)
     tabs = Tabs(database, outside.clock)
@@ -105,9 +106,7 @@ def assembled(outside: Outside) -> FrontDesk:
     sessions = Sessions(database, groups, tabs, rentals=rentals, clock=outside.clock)
     website = Website(database, accounts, groups, hosts_credits=hosts_credits, sessions=sessions)
     any_session_address = outside.cloudflare.address("*")
-    return FrontDesk(
-        database, accounts, groups, hosts_credits, sessions, website, outside.phone_page, any_session_address
-    )
+    return FrontDesk(copy, accounts, groups, hosts_credits, sessions, website, outside.phone_page, any_session_address)
 
 
 @dataclass(frozen=True)

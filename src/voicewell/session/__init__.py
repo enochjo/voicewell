@@ -20,7 +20,7 @@ from voicewell.shared.clock import Clock
 from voicewell.shared.desk_link import (
     EnrolledVoice,
     FrontDesk,
-    SessionOrder,
+    SessionKeys,
     VoiceForgotten,
     VoiceId,
     keep_calling_in,
@@ -45,9 +45,10 @@ class Outside:
 
 
 class Session:
-    def __init__(self, outside: Outside, order: SessionOrder) -> None:
+    def __init__(self, outside: Outside, keys: SessionKeys, *, end_by: datetime | None) -> None:
         self._outside = outside
-        self._order = order
+        self._keys = keys
+        self._end_by = end_by
         self._begun: asyncio.Future[Conversation] = asyncio.get_running_loop().create_future()
         self._ended: asyncio.Future[datetime] = asyncio.get_running_loop().create_future()
         self._asked = _Asked(outside, leave=self._leave)
@@ -61,7 +62,7 @@ class Session:
 
     async def run(self) -> None:
         front_desk, clock, writer = self._outside.front_desk, self._outside.clock, self._outside.writer
-        conversation = Conversation(self._order, await front_desk.voices(), self._asked)
+        conversation = Conversation(self._keys, await front_desk.voices(), self._asked)
         self._begun.set_result(conversation)
         calling_in = started(
             keep_calling_in(
@@ -76,14 +77,17 @@ class Session:
             await first_done(
                 self._ended,
                 calling_in,
-                clock.sleep((self._order.end_by - clock.now()).total_seconds()),
                 self._hearing.over(),
+                *([] if self._end_by is None else [clock.sleep((self._end_by - clock.now()).total_seconds())]),
             )
             conversation.end()
             await self._see_out(conversation, calling_in)
         finally:
             calling_in.cancel()
             self._asked.stop()
+
+    async def end(self) -> None:
+        (await asyncio.shield(self._begun)).end()
 
     async def caught_up(self) -> bool:
         heard = await self._hearing.heard_everything()

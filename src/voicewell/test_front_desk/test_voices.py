@@ -1,7 +1,9 @@
 from dataclasses import dataclass, replace
 
-from voicewell.front_desk.groups import Group
+from voicewell.front_desk.faked import members_in
 from voicewell.front_desk.website import asks
+from voicewell.hosting import page_asks
+from voicewell.hosting.groups import Group
 from voicewell.shared.desk_link import EnrolledVoice, VoiceForgotten, VoiceId
 from voicewell.test_front_desk.evening import ANN, BOB, FIRST, SECOND, Page, Voicewell, on_an_evening, voices_shown_to
 
@@ -13,7 +15,7 @@ async def says_whose_voice(page: Page, group: Group, voice: EnrolledVoice, *, mi
 
 
 async def deletes_voice(page: Page, group: Group, voice: EnrolledVoice) -> None:
-    await page.ask(asks.DELETE_VOICE, asks.DeleteVoice(page.sign_in, group.id, voice.id))
+    await page.ask(page_asks.DELETE_VOICE, page_asks.DeleteVoice(page.sign_in, group.id, voice.id))
 
 
 @dataclass(frozen=True)
@@ -42,7 +44,7 @@ async def test_members_alone_see_and_delete_their_groups_voices(v: Voicewell) ->
     assert await voices_shown_to(ann) == await voices_shown_to(enoch) == both
     assert await voices_shown_to(stranger) == []
     for ask, asked in (
-        (asks.DELETE_VOICE, asks.DeleteVoice(stranger.sign_in, group.id, ANN.id)),
+        (page_asks.DELETE_VOICE, page_asks.DeleteVoice(stranger.sign_in, group.id, ANN.id)),
         (asks.SAY_WHOSE_VOICE, asks.SayWhoseVoice(stranger.sign_in, group.id, ANN.id, mine=True)),
     ):
         assert await stranger.ask(ask, asked) == await stranger.account()
@@ -112,10 +114,10 @@ async def test_deleting_an_account_takes_its_own_voice_from_every_group_and_no_o
     for group in (enoch.group, sam.group):
         await says_whose_voice(ann, group, ANN, mine=True)
     await says_whose_voice(enoch, enoch.group, BOB, mine=True)
-    (herself,) = [member for member in (await ann.account()).members if member.you and member.group == enoch.group.id]
+    (herself,) = [member for member in members_in(await ann.account()) if member.you and member.group == enoch.group.id]
     await ann.removes(herself)
 
-    assert await ann.deletes_the_account() == asks.SignedOut("voicewell-client")
+    assert await ann.deletes_the_account() == page_asks.SignedOut(page_asks.ByGoogle("voicewell-client"))
 
     for session in (ours, theirs):
         assert await session.front_desk.keep_voice(ANN_LATER) == VoiceForgotten()

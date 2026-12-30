@@ -90,6 +90,9 @@ session_cost.haiku: haiku_use
 session_cost.ready_at: None
 session_cost.ready_at: datetime
 session_cost.rented_at: datetime
+session_keys
+session_keys.guest_key: str
+session_keys.host_key: str
 session_now
 session_now.ended_ago: None
 session_now.ended_ago: timedelta

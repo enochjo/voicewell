@@ -2,15 +2,14 @@ import hashlib
 import secrets
 from dataclasses import dataclass
 from datetime import timedelta
-from typing import NewType
 
 from voicewell.front_desk.accounts.google import GoogleSignIn
-from voicewell.front_desk.database import AccountId, Database
+from voicewell.hosting.database import Database
+from voicewell.hosting.groups import AccountId
+from voicewell.hosting.page_asks import SignInMark
 from voicewell.shared.clock import Clock
 
-__all__ = ["Account", "Accounts", "SignInMark"]
-
-SignInMark = NewType("SignInMark", str)
+__all__ = ["Account", "Accounts"]
 
 _KEPT_UNUSED = timedelta(days=90)
 _USE_WRITTEN_EVERY = timedelta(days=1)

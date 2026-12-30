@@ -8,10 +8,11 @@ from decimal import Decimal, InvalidOperation
 import httpx2
 
 from voicewell.front_desk.accounts import Account
-from voicewell.front_desk.credits import Cents, Receipt, Statement
-from voicewell.front_desk.database import SessionNumber
-from voicewell.front_desk.groups import GroupId
+from voicewell.front_desk.credits import Cents, Statement
+from voicewell.front_desk.ids import SessionNumber
 from voicewell.front_desk.main import FrontDesk, assembled, real_outside
+from voicewell.hosting.groups import GroupId
+from voicewell.hosting.page_asks import Receipt
 from voicewell.shared.desk_link import ForgetVoice
 
 

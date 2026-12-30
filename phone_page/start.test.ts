@@ -13,6 +13,7 @@ import {
   asking,
   bookClub,
   endIt,
+  everyRoomBusy,
   FRONT_DESK,
   followAsHost,
   groupId,
@@ -172,7 +173,7 @@ describe("Why a session couldn't start", () => {
     const steps = [
       [progressed(renting, { kind: "start_failed", why: noCredits }), noCredits],
       [progressed(renting, { kind: "start_failed", why: noGpu }), noGpu],
-      [startAnswered(hostStarting().page, { kind: "all_rooms_busy" }), something],
+      [startAnswered(hostStarting().page, everyRoomBusy), something],
     ] as const;
 
     for (const [{ page }, problem] of steps) {
@@ -183,13 +184,13 @@ describe("Why a session couldn't start", () => {
   });
 
   test("what stands in the way now shows in place of why the last start failed, which comes back once it is gone", () => {
-    const busy = startAnswered(hostStarting().page, { kind: "all_rooms_busy" }).page;
+    const busy = startAnswered(hostStarting().page, everyRoomBusy).page;
     const named = pageAfter(tapped(busy, "new_group").page, { kind: "group_named", name: "Choir" }).page;
     const makeIt = { kind: "make_group", sign_in: SAMS_SIGN_IN, name: "Choir" } as const;
     const unmade = pageAfter(named, answered(makeIt, null)).page;
     const noGroups = pageAfter(busy, answered(seeAccount, samsAccount({ groups: [] }))).page;
     const again = pageAfter(unmade, { kind: "start_tapped", key: HOST_KEY, at: 0 }).page;
-    const busyAgain = startAnswered(again, { kind: "all_rooms_busy" }).page;
+    const busyAgain = startAnswered(again, everyRoomBusy).page;
     const [failed, unreached, first] = [busy, unmade, noGroups].map((page) => startShown(page).problem);
 
     expect(unreached).toEqual(something);
@@ -256,7 +257,7 @@ describe("Signing in", () => {
     expect(signedIn.effects).toEqual([keeping({ signIn: SAMS_SIGN_IN }), asking(seeSpeechModels)]);
     expect(opened(FRONT_DESK, [], { signIn: SAMS_SIGN_IN }).effects).toContainEqual(asking(seeAccount));
     for (const { page } of [signedIn, signedInAsSam({ receipts: [aReceipt] })]) {
-      expect(accountShown(page)).toMatchObject({ credits: "$5.25" });
+      expect(accountShown(page)?.money).toMatchObject({ credits: "$5.25" });
       expect(latestReceiptShown(page, inSeoul)).toMatchObject(aReceipt);
     }
   });
@@ -331,7 +332,7 @@ describe("Back at Start", () => {
     const another = { kind: "start_another_tapped" } as const;
 
     expect(pageAfter(kept, another).effects).toEqual([asking(seeAccount)]);
-    expect(pageAfter(guests, another).effects).toEqual([{ kind: "leave_invite" }]);
+    expect(pageAfter(guests, another).effects).toEqual([{ kind: "leave_link" }]);
     expect(cancelled.effects).toEqual([asking(endIt)]);
     expect(confirmed.effects).toEqual([asking(seeAccount)]);
     expect(pageAfter(confirmed.page, answered(seeAccount, null))).toEqual({ page: confirmed.page, effects: [] });

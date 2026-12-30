@@ -27,7 +27,8 @@ class Table:
         self._listener = listener
         self._clock = clock
         self._tasks: list[asyncio.Task[None]] = []
-        session = Session(Outside(listener, writer, front_desk.reached_by_a_session(), clock), self.order)
+        outside = Outside(listener, writer, front_desk.reached_by_a_session(), clock)
+        session = Session(outside, self.order.keys, end_by=self.order.end_by)
         self._web = session.web
         self._running = self._start(session.run())
 

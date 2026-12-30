@@ -4,7 +4,6 @@ import type { Happening } from "./page/src/core/happening";
 import { keeping } from "./page/src/core/kept";
 import { openShown, startShown } from "./page/src/core/start";
 import { type PageStep, pageAfter } from "./page/src/core/whole_page";
-import type { AccountShown } from "./page/src/wire/front_desk_asks";
 import {
   answered,
   asking,
@@ -12,6 +11,7 @@ import {
   groupId,
   opened,
   SAMS_SIGN_IN,
+  type Standing,
   samsAccount,
   seeAccount,
   signedInAsSam,
@@ -20,7 +20,7 @@ import {
   voiceId,
 } from "./played_page";
 
-function accountOfSam(standing: Partial<AccountShown>) {
+function accountOfSam(standing: Partial<Standing>) {
   return answered(seeAccount, samsAccount({ credits: "$13.47", refundable: "$8.47", ...standing }));
 }
 
@@ -49,7 +49,7 @@ describe("Buying Credits", () => {
     const address = "https://checkout.stripe.test/1";
     const checkout = pageAfter(tapped.page, answered(buy(1), { kind: "checkout_opened", address }));
 
-    expect(accountShown(buying)).toMatchObject({
+    expect(accountShown(buying)?.money).toMatchObject({
       buys: [
         { kind: "buy_offer", pays: "$5", gets: "$4.10" },
         { kind: "buy_offer", pays: "$10", gets: "$8.47" },
@@ -65,7 +65,7 @@ describe("Buying Credits", () => {
     const unreached = pageAfter(tapped.page, answered(buy(1), null));
 
     expect(unreached.effects).toEqual([{ kind: "close_checkout" }]);
-    expect(accountShown(unreached.page)).toMatchObject({ buyNote: something });
+    expect(accountShown(unreached.page)?.money).toMatchObject({ buyNote: something });
     expect(pageAfter(unreached.page, { kind: "buy_tapped", offer: 0 }).effects).toHaveLength(1);
   });
 });
@@ -75,7 +75,8 @@ describe("Refunds", () => {
   const askingTheAccount = asking(seeAccount);
   const once = samsAccount({ credits: "$5.00", refundable: null, refunded: "$8.47" });
   const refunded = answered(seeAccount, once);
-  const refundAfter = (...happenings: readonly Happening[]) => accountShown(onAccount(...happenings).page)?.refund;
+  const refundAfter = (...happenings: readonly Happening[]) =>
+    accountShown(onAccount(...happenings).page)?.money?.refund;
 
   test("Refund says what goes back to the card, then that it has, with the Credits left", () => {
     const made = onAccount(tap, answered(refund, once));
@@ -84,7 +85,7 @@ describe("Refunds", () => {
     expect(refundAfter()).toEqual({ line: theAmount, note: null, button: { says: theAmount, ready: true } });
     expect(onAccount(tap).effects).toEqual([asking(refund)]);
     expect(refundAfter(tap)).toMatchObject({ note: something, button: { ready: false } });
-    expect(accountShown(made.page)).toMatchObject({
+    expect(accountShown(made.page)?.money).toMatchObject({
       credits: "$5.00",
       refund: { line: expect.not.stringContaining("$"), note: theAmount, button: null },
     });

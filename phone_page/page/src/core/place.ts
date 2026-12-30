@@ -57,7 +57,7 @@ interface OnTheWay {
 }
 
 type Unheard =
-  | { readonly kind: "start_tap"; readonly host_key: HostKey }
+  | { readonly kind: "start_tap"; readonly host_key: HostKey; readonly sound_goes: string }
   | { readonly kind: "invite_link"; readonly guest_key: GuestKey }
   | { readonly kind: "kept_key"; readonly key: SessionKey };
 
@@ -133,7 +133,7 @@ export interface Hosted extends WasIn {
   readonly kind: "hosted";
   readonly hostKey: HostKey;
   readonly endedHere: boolean;
-  readonly receipt: "preparing" | "slow" | Receipt;
+  readonly receipt: "preparing" | "slow" | Receipt | null;
 }
 
 interface Visited extends WasIn {

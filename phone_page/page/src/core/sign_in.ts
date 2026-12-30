@@ -17,8 +17,7 @@ export type SignInState =
     }
   | {
       readonly kind: "signed_out";
-      readonly googleClientId: string;
-      readonly googleButton: GoogleButtonStage;
+      readonly signsIn: SignInWay;
       readonly group: Group | null;
       readonly speechModels: SpeechModels | null;
     }
@@ -51,16 +50,12 @@ export type SignedIn = Extract<SignInState, { readonly kind: "signed_in" }>;
 
 export type ModelKind = "ctc" | "llm";
 
-type GoogleButtonStage = "offered" | "failed";
+export type SignInWay = GoogleButtonShown | { readonly kind: "host_link" };
 
 export interface GoogleButtonShown {
   readonly kind: "google";
   readonly clientId: string;
-  readonly stage: GoogleButtonStage;
-}
-
-export function googleButtonOf(signIn: Extract<SignInState, { readonly kind: "signed_out" }>): GoogleButtonShown {
-  return { kind: "google", clientId: signIn.googleClientId, stage: signIn.googleButton };
+  readonly stage: "offered" | "failed";
 }
 
 export type RowAsk = "asking" | "hosting" | "unreached" | null;

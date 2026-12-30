@@ -31,7 +31,7 @@ async def serve(
     order: SessionOrder, listener: Listener, writer: Writer | NoTranslator, *, listening: Listening
 ) -> None:
     outside = Outside(listener, writer, FrontDeskOverTheWeb(order, httpx2.AsyncHTTPTransport), SystemClock())
-    session = Session(outside, order)
+    session = Session(outside, order.keys, end_by=order.end_by)
     web = session.web
     server = uvicorn.Server(uvicorn.Config(web, timeout_graceful_shutdown=10))
     async with asyncio.TaskGroup() as running:

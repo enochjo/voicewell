@@ -6,10 +6,11 @@ from pathlib import Path
 
 import pytest
 
-from voicewell.front_desk.sessions import AllRoomsBusy, Hosting, Ready, SessionOver, StartFailed
-from voicewell.front_desk.website import asks
+from voicewell.front_desk.faked import money_in
 from voicewell.gpus import SESSIONS
 from voicewell.gpus.runpod import Machine
+from voicewell.hosting import page_asks
+from voicewell.hosting.page_asks import AllRoomsBusy, Hosting, Ready, SessionOver, StartFailed
 from voicewell.shared.home_shelf import HomeShelfFailed
 from voicewell.test_front_desk.evening import (
     A5000,
@@ -28,8 +29,10 @@ async def test_the_owner_sees_and_ends_sessions_and_sets_how_many_there_may_be(v
     enoch, sam = await v.host("Enoch"), await v.host("Sam")
     v.owner_runs("cap", "1")
     await enoch.starts(FIRST)
-    start = asks.StartSession(sam.sign_in, sam.group.id, SECOND, None)
-    assert await sam.ask(asks.START_SESSION, start) == AllRoomsBusy()
+    start = page_asks.StartSession(sam.sign_in, sam.group.id, SECOND, None)
+    assert await sam.ask(page_asks.START_SESSION, start) == AllRoomsBusy(
+        "Every computer is busy. Try again in a few minutes."
+    )
     v.owner_runs("cap", "2")
     assert isinstance(await sam.starts(SECOND), Hosting)
     await v.until(3)
@@ -45,7 +48,7 @@ async def test_the_owner_sees_and_ends_sessions_and_sets_how_many_there_may_be(v
     await v.until(3, seconds=15)
     assert v.sessions[1].told_to_end_at == at(3, seconds=10)
     assert v.sessions[0].told_to_end_at is None
-    assert (await sam.account()).credits == "$4.97"
+    assert money_in(await sam.account()).credits == "$4.97"
     with pytest.raises(SystemExit):
         v.owner_runs("end", "2")
 
@@ -118,8 +121,8 @@ async def test_a_lost_disk_loses_at_most_a_minute_and_a_copy_that_cant_be_made_s
     v.shelf.unreachable = False
     await v.opens()
     account = await host.account()
-    assert (account.credits, account.refundable) == ("$13.44", "$8.47")
-    assert [receipt.total for receipt in account.receipts] == ["$0.03"]
+    assert (money_in(account).credits, money_in(account).refundable) == ("$13.44", "$8.47")
+    assert [receipt.total for receipt in money_in(account).receipts] == ["$0.03"]
 
 
 @on_an_evening
@@ -174,7 +177,7 @@ async def test_sessions_under_way_as_the_disk_was_lost_still_come_to_their_end(
 
     assert isinstance(await enoch.follows(FIRST), Ready)
     assert await sam.follows(SECOND) == SessionOver(was_live=False)
-    assert (await sam.account()).credits == "$5.00"
+    assert money_in(await sam.account()).credits == "$5.00"
     assert [gpu.settings["HOST_KEY"] for gpu in v.runpod.still_rented] == [FIRST]
     assert [*v.cloudflare.tunnels] == [v.runpod.gpus[0].name]
     v.sessions[0].ends()
@@ -200,6 +203,6 @@ async def test_a_refund_made_just_before_the_disk_was_lost_isnt_made_again(
 
     again = await ann.refunds()
     await v.passes(minutes=1)
-    assert isinstance(again, asks.AccountShown)
-    assert again.credits == "$0.01"
+    assert isinstance(again, page_asks.AccountShown)
+    assert money_in(again).credits == "$0.01"
     assert v.stripe.refunds == {"pi_1": [847]}

@@ -2,8 +2,10 @@ from dataclasses import replace
 
 import pytest
 
-from voicewell.front_desk.credits import BuyOffer
+from voicewell.front_desk.faked import money_in
 from voicewell.front_desk.website import asks
+from voicewell.hosting import page_asks
+from voicewell.hosting.page_asks import BuyOffer
 from voicewell.shared.desk_link import (
     HAIKU,
     HaikuUse,
@@ -31,17 +33,17 @@ async def test_haikus_last_minute_may_take_credits_below_nothing_which_the_next_
     v.sessions[0].haiku = HaikuUse(HAIKU, 1_000_000, 300_000)
     await v.until(3)
     assert v.sessions[0].told_to_end_at == at(2)
-    assert (await host.account()).credits == "-$0.07"
+    assert money_in(await host.account()).credits == "-$0.07"
 
     await v.told_by_stripe(v.stripe.pay(await host.opens_checkout(1), fee_cents=59))
     account = await host.account()
-    assert (account.credits, account.refundable) == ("$8.40", "$8.40")
+    assert (money_in(account).credits, money_in(account).refundable) == ("$8.40", "$8.40")
 
 
 @on_an_evening
 async def test_buying_adds_what_is_left_after_stripes_real_fee_and_the_cut_once_per_payment(v: Voicewell) -> None:
     page = await v.signed_in("Sam")
-    assert (await page.account()).buy_offers == (
+    assert money_in(await page.account()).buy_offers == (
         BuyOffer("$5", "$4.10"),
         BuyOffer("$10", "$8.47"),
         BuyOffer("$20", "$17.21"),
@@ -55,10 +57,10 @@ async def test_buying_adds_what_is_left_after_stripes_real_fee_and_the_cut_once_
 
     called = v.stripe.pay(address, fee_cents=74)
     await v.told_by_stripe(replace(called, headers=dict.fromkeys(called.headers, "made up")))
-    assert (await page.account()).credits == "$0.00"
+    assert money_in(await page.account()).credits == "$0.00"
     assert [await v.told_by_stripe(called) for _ in range(2)] == [200, 200]
     account = await page.account()
-    assert (account.credits, account.refundable) == ("$8.33", "$8.33")
+    assert (money_in(account).credits, money_in(account).refundable) == ("$8.33", "$8.33")
 
 
 @on_an_evening
@@ -66,10 +68,10 @@ async def test_while_stripe_takes_test_cards_only_the_owner_may_buy(v: Voicewell
     v.stripe.test_mode = True
     stranger, owner = await v.signed_in("Sam"), await v.signed_in("Owner")
 
-    assert (await stranger.account()).buy_offers == ()
+    assert money_in(await stranger.account()).buy_offers == ()
     assert await stranger.is_refused(asks.BUY, asks.Buy(stranger.sign_in, 1))
     assert v.stripe.checkouts == {}
-    assert [offer.pays for offer in (await owner.account()).buy_offers] == ["$5", "$10", "$20", "$50"]
+    assert [offer.pays for offer in money_in(await owner.account()).buy_offers] == ["$5", "$10", "$20", "$50"]
     await owner.opens_checkout(1)
 
 
@@ -88,12 +90,16 @@ async def test_a_refund_returns_the_unspent_bought_credits_newest_purchase_first
     assert v.stripe.refunds == {}
     v.owner_runs("gift", "enoch@voicewell.test", "1", "another")
 
-    assert (await host.account()).refundable == "$12.47"
+    assert money_in(await host.account()).refundable == "$12.47"
     refunded = await host.refunds()
     await v.passes(minutes=1)
     assert v.stripe.refunds == {"pi_2": [410], "pi_1": [837]}
-    assert isinstance(refunded, asks.AccountShown)
-    assert (refunded.credits, refunded.refundable, refunded.refunded) == ("$1.00", None, "$12.47")
+    assert isinstance(refunded, page_asks.AccountShown)
+    assert (money_in(refunded).credits, money_in(refunded).refundable, money_in(refunded).refunded) == (
+        "$1.00",
+        None,
+        "$12.47",
+    )
     assert await host.refunds() == refunded
     await v.passes(minutes=61)
     assert v.stripe.refunds == {"pi_2": [410], "pi_1": [837]}
@@ -110,11 +116,11 @@ async def test_what_a_session_gives_back_goes_to_bought_credits_first_then_gifts
     v.sessions[0].ends()
     await v.until(21, seconds=30)
     account = await host.account()
-    assert (account.credits, account.refundable) == ("$8.45", "$8.45")
+    assert (money_in(account).credits, money_in(account).refundable) == ("$8.45", "$8.45")
     v.sessions[0].line.cut = False
     await v.until(21, seconds=35)
     account = await host.account()
-    assert (account.credits, account.refundable) == ("$8.48", "$8.47")
+    assert (money_in(account).credits, money_in(account).refundable) == ("$8.48", "$8.47")
     assert amounts(v.owner_runs("accounts")) == ["$8.48", "$0.01"]
 
 
@@ -132,10 +138,10 @@ async def test_money_asked_back_is_refunded_exactly_once_though_stripe_fails(
         v.stripe.loses_its_answers()
     if asked == "a refund":
         account = await page.refunds()
-        assert isinstance(account, asks.AccountShown)
-        assert (account.credits, account.refunded) == ("$0.00", "$8.47")
+        assert isinstance(account, page_asks.AccountShown)
+        assert (money_in(account).credits, money_in(account).refunded) == ("$0.00", "$8.47")
     else:
-        assert await page.deletes_the_account() == asks.SignedOut("voicewell-client")
+        assert await page.deletes_the_account() == page_asks.SignedOut(page_asks.ByGoogle("voicewell-client"))
     await v.passes(seconds=1)
     whose, waits = v.owner_runs("accounts").splitlines()
     assert ("sam@voicewell.test" in whose) == (asked == "a refund")
@@ -157,7 +163,7 @@ async def test_deleting_an_account_refunds_it_and_what_was_still_being_paid(v: V
     await buys(v, host, 1, fee_cents=59)
     paid_late = await host.opens_checkout(0)
 
-    assert await host.deletes_the_account() == asks.SignedOut("voicewell-client")
+    assert await host.deletes_the_account() == page_asks.SignedOut(page_asks.ByGoogle("voicewell-client"))
     await v.told_by_stripe(v.stripe.pay(paid_late, fee_cents=45))
     await v.passes(minutes=1)
     assert v.stripe.refunds == {"pi_1": [847], "pi_2": [410]}
@@ -180,15 +186,22 @@ async def test_deleting_an_account_leaves_nothing_of_it_to_whoever_signs_in_next
     v.sessions[1].ends()
     await v.passes(seconds=1)
 
-    assert await host.deletes_the_account() == asks.SignedOut("voicewell-client")
-    assert await host.ask(asks.SEE_ACCOUNT, asks.SeeAccount(host.sign_in)) == asks.SignedOut("voicewell-client")
+    assert await host.deletes_the_account() == page_asks.SignedOut(page_asks.ByGoogle("voicewell-client"))
+    assert await host.ask(page_asks.SEE_ACCOUNT, page_asks.SeeAccount(host.sign_in)) == page_asks.SignedOut(
+        page_asks.ByGoogle("voicewell-client")
+    )
     assert await v.sessions[1].front_desk.keep_voice(replace(ANN, name="Anna")) == VoiceForgotten()
     assert (await guest.account()).groups == (shared,)
 
     for name in ("Sam", "Enoch"):
         newcomer = await v.signed_in(name)
         account = await newcomer.account()
-        assert (account.groups, account.credits, account.refundable, account.receipts) == ((), "$0.00", None, ())
+        assert (
+            account.groups,
+            money_in(account).credits,
+            money_in(account).refundable,
+            money_in(account).receipts,
+        ) == ((), "$0.00", None, ())
         await newcomer.makes("Family")
     assert voices_kept(v) == {1: ["Bob"], 3: [], 4: []}
     assert "enoch" not in v.owner_runs("accounts").splitlines()[-1]
@@ -202,12 +215,12 @@ async def test_the_owner_gives_gifts_and_takes_back_what_is_unspent(v: Voicewell
     assert amounts(v.owner_runs("gift", "sam@voicewell.test", "$5", "for testing")) == ["$5.00", "$5.00"]
     v.owner_runs("gift", "sam@voicewell.test", "0.25", "a", "little", "more")
     assert [amounts(line) for line in v.owner_runs("accounts").splitlines()] == [["$5.25"] * 2, ["$0.00"] * 2]
-    assert (await page.account()).credits == "$5.25"
-    assert (await page.account()).refundable is None
+    assert money_in(await page.account()).credits == "$5.25"
+    assert money_in(await page.account()).refundable is None
 
     assert amounts(v.owner_runs("take-back", "sam@voicewell.test", "2", "too much")) == ["$2.00", "$3.25"]
     assert amounts(v.owner_runs("take-back", "sam@voicewell.test", "8", "by mistake")) == ["$3.25", "$0.00"]
     for amount in ("-1", "0.001", "nan"):
         with pytest.raises(SystemExit):
             v.owner_runs("gift", "sam@voicewell.test", amount, "no such amount")
-    assert (await page.account()).credits == "$0.00"
+    assert money_in(await page.account()).credits == "$0.00"

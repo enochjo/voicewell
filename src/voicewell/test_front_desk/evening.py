@@ -13,26 +13,28 @@ from typing import Concatenate, Protocol, override
 
 import httpx2
 
-from voicewell.front_desk.accounts import SignInMark
 from voicewell.front_desk.accounts.google import GoogleAccount
 from voicewell.front_desk.credits.stripe.fake import StripesCall
 from voicewell.front_desk.faked import FakedVoicewell, Line
-from voicewell.front_desk.groups import Group, GroupId
 from voicewell.front_desk.main import STRIPE_PATH
-from voicewell.front_desk.sessions import (
+from voicewell.front_desk.website import asks
+from voicewell.gpus import Card
+from voicewell.gpus.runpod.fake import FakeGpu
+from voicewell.hosting import page_asks
+from voicewell.hosting.groups import Group, GroupId
+from voicewell.hosting.page_asks import (
+    Ask,
     Hosting,
     OnItsWay,
     Ready,
+    Record,
     SessionOver,
+    SignInMark,
     SpeechModelsOffered,
     StartFailed,
     Visiting,
     YourSession,
 )
-from voicewell.front_desk.website import asks
-from voicewell.front_desk.website.asks import Ask, Record
-from voicewell.gpus import Card
-from voicewell.gpus.runpod.fake import FakeGpu
 from voicewell.shared.clock.fake import SettlingLoop, SteppedClock
 from voicewell.shared.desk_link import (
     CODE_PATH,
@@ -92,7 +94,7 @@ class Voicewell(FakedVoicewell):
     async def signed_in(self, name: str) -> "Page":
         page = Page(self)
         shown = await page.ask(asks.SIGN_IN, asks.SignIn(self.google.signed(google_account(name))))
-        assert isinstance(shown, asks.AccountShown)
+        assert isinstance(shown, page_asks.AccountShown)
         page.sign_in = shown.sign_in
         return page
 
@@ -130,39 +132,39 @@ class Page:
     async def _answered(self, path: str, asked: Record) -> httpx2.Response:
         return await Line(self._voicewell).asks("POST", path=path, body=written(asked), headers={})
 
-    async def account(self) -> asks.AccountShown:
-        shown = await self.ask(asks.SEE_ACCOUNT, asks.SeeAccount(self.sign_in))
-        assert isinstance(shown, asks.AccountShown)
+    async def account(self) -> page_asks.AccountShown:
+        shown = await self.ask(page_asks.SEE_ACCOUNT, page_asks.SeeAccount(self.sign_in))
+        assert isinstance(shown, page_asks.AccountShown)
         return shown
 
     async def makes(self, group: str) -> Group:
-        made = await self.ask(asks.MAKE_GROUP, asks.MakeGroup(self.sign_in, group))
-        assert isinstance(made, asks.GroupMade)
+        made = await self.ask(page_asks.MAKE_GROUP, page_asks.MakeGroup(self.sign_in, group))
+        assert isinstance(made, page_asks.GroupMade)
         return made.group
 
     async def starts(self, key: HostKey, speech_models: SpeechModels | None = None) -> YourSession:
-        start = asks.StartSession(self.sign_in, self.group.id, key, speech_models)
-        started = await self.ask(asks.START_SESSION, start)
+        start = page_asks.StartSession(self.sign_in, self.group.id, key, speech_models)
+        started = await self.ask(page_asks.START_SESSION, start)
         assert isinstance(started, Hosting | Visiting)
         return started
 
     async def follows(self, key: SessionKey) -> OnItsWay | Ready | StartFailed | SessionOver:
-        return await self.ask(asks.FOLLOW_START, asks.FollowStart(key))
+        return await self.ask(page_asks.FOLLOW_START, page_asks.FollowStart(key))
 
     async def ends(self, key: HostKey) -> None:
-        await self.ask(asks.END_OR_CANCEL, asks.EndOrCancel(key))
+        await self.ask(page_asks.END_OR_CANCEL, page_asks.EndOrCancel(key))
 
     async def receipt(self, key: HostKey) -> dict[str, object] | None:
         answer = await self.ask(asks.SEE_RECEIPT, asks.SeeReceipt(key))
         return None if isinstance(answer, asks.NoReceiptYet) else asdict(answer)
 
-    async def joins(self, guest_key: GuestKey) -> asks.BecameAMember | asks.MembershipRefused | asks.SignedOut:
+    async def joins(self, guest_key: GuestKey) -> asks.BecameAMember | asks.MembershipRefused | page_asks.SignedOut:
         return await self.ask(asks.BECOME_A_MEMBER, asks.BecomeAMember(self.sign_in, guest_key))
 
-    async def removes(self, member: asks.Member, *, group_may_go: bool = False) -> asks.AccountShown:
+    async def removes(self, member: page_asks.Member, *, group_may_go: bool = False) -> page_asks.AccountShown:
         remove = asks.RemoveMember(self.sign_in, member.group, member.account, group_may_go)
         shown = await self.ask(asks.REMOVE_MEMBER, remove)
-        assert isinstance(shown, asks.AccountShown)
+        assert isinstance(shown, page_asks.AccountShown)
         return shown
 
     async def opens_checkout(self, offer: int) -> str:
@@ -170,10 +172,10 @@ class Page:
         assert isinstance(opened, asks.CheckoutOpened)
         return opened.address
 
-    async def refunds(self) -> asks.AccountShown | asks.EndSessionFirst | asks.SignedOut:
+    async def refunds(self) -> page_asks.AccountShown | asks.EndSessionFirst | page_asks.SignedOut:
         return await self.ask(asks.REFUND, asks.Refund(self.sign_in))
 
-    async def deletes_the_account(self) -> asks.EndSessionFirst | asks.SignedOut:
+    async def deletes_the_account(self) -> asks.EndSessionFirst | page_asks.SignedOut:
         return await self.ask(asks.DELETE_ACCOUNT, asks.DeleteAccount(self.sign_in))
 
 
@@ -265,7 +267,7 @@ def at(minutes: int, *, seconds: int = 0) -> datetime:
 
 
 async def speech_models_offered_to(page: Page) -> SpeechModelsOffered:
-    offered = await page.ask(asks.SEE_SPEECH_MODELS, asks.SeeSpeechModels(page.sign_in))
+    offered = await page.ask(page_asks.SEE_SPEECH_MODELS, page_asks.SeeSpeechModels(page.sign_in))
     assert isinstance(offered, SpeechModelsOffered)
     return offered
 

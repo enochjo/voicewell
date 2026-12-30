@@ -4,10 +4,11 @@ from datetime import datetime
 from typing import Literal
 
 from voicewell.front_desk.credits import Tabs
-from voicewell.front_desk.database import AccountId, Database, SessionNumber
-from voicewell.front_desk.groups import Group, GroupId
+from voicewell.front_desk.ids import SessionNumber
 from voicewell.front_desk.sessions.life import Gone, Happened, Live, Over, Renting, SettingUp, Stage, begun, charged
 from voicewell.gpus import SESSIONS, Card
+from voicewell.hosting.database import Database
+from voicewell.hosting.groups import AccountId, Group, GroupId
 from voicewell.shared.clock import Clock
 from voicewell.shared.desk_link import GuestKey, HostKey, SessionKey, SessionSecret
 from voicewell.shared.speech_models import ModelSize, SpeechModels

@@ -44,7 +44,7 @@ export const membersAnswers: AnswerHandlers<"remove_member", Place, Step> = {
 };
 
 function membersOf({ members }: Pick<AccountShown, "members">, of: number): readonly Member[] {
-  return members.filter(({ group }) => group === of);
+  return (members ?? []).filter(({ group }) => group === of);
 }
 
 export interface MemberShown extends Member {
@@ -56,7 +56,7 @@ export interface MemberShown extends Member {
 export function membersShown(page: PageHeld): readonly MemberShown[] | null {
   const place = placeIn(page, "start");
   const { signIn } = pageIn(page);
-  if (place.open !== "members" || signIn.kind !== "signed_in" || signIn.group === null) {
+  if (place.open !== "members" || signIn.kind !== "signed_in" || signIn.group === null || signIn.members === null) {
     return null;
   }
   const { id, name } = signIn.group;

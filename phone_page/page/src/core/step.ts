@@ -31,7 +31,7 @@ export type Effect =
   | AskEffect
   | { readonly kind: "later"; readonly seconds: number; readonly happening: Happening }
   | KeepEffect
-  | { readonly kind: "leave_invite" }
+  | { readonly kind: "leave_link" }
   | { readonly kind: "open_checkout"; readonly address: string }
   | { readonly kind: "close_checkout" }
   | {

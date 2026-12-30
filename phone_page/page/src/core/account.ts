@@ -1,4 +1,12 @@
-import type { AccountShown, EndSessionFirst, Group, SignInMark, VoiceInGroup, Whose } from "../wire/front_desk_asks";
+import type {
+  AccountShown,
+  EndSessionFirst,
+  Group,
+  Money,
+  SignInMark,
+  VoiceInGroup,
+  Whose,
+} from "../wire/front_desk_asks";
 import { type AskEffect, type Asked, asking, UNREACHED } from "./front_desk";
 import type { AccountHappening } from "./happening";
 import { type PageHeld, pageIn } from "./held";
@@ -193,7 +201,7 @@ export function askingAccount(mark: SignInMark | null): AskEffect {
   return asking({ kind: "see_account", sign_in: mark });
 }
 
-function refundSays({ refund, refunded }: Account): string | null {
+function refundSays(refund: RowAsk, { refunded }: Money): string | null {
   if (refunded !== null && (refund === null || refund === "unreached")) {
     return `Your last refund, ${refunded}, goes back to the card you paid with. This can take 10 days.`;
   }
@@ -214,8 +222,15 @@ export function rowSays(ask: RowAsk, whileAsking: string): string | null {
 }
 
 export interface AccountPanelShown {
+  readonly money: MoneyShown | null;
+  readonly voicesLine: string;
+  readonly voices: readonly GroupsVoicesShown[];
+  readonly deletion: { readonly note: string | null; readonly ready: boolean } | null;
+}
+
+export interface MoneyShown {
   readonly credits: string;
-  readonly buys: AccountShown["buy_offers"];
+  readonly buys: Money["buy_offers"];
   readonly buyLine: string;
   readonly buyNote: string | null;
   readonly refund: {
@@ -223,8 +238,6 @@ export interface AccountPanelShown {
     readonly note: string | null;
     readonly button: { readonly says: string; readonly ready: boolean } | null;
   };
-  readonly voices: readonly GroupsVoicesShown[];
-  readonly deletion: { readonly note: string | null; readonly ready: boolean };
 }
 
 export interface ChosenVoiceShown {
@@ -245,11 +258,17 @@ const CLAIMING: Readonly<Record<Whose, { readonly line: string; readonly claim: 
   someones: { line: "Someone else said this is their voice.", claim: null },
 };
 
-function chosenShown({ voice, ask }: ChosenVoice): ChosenVoiceShown {
-  return { ...CLAIMING[voice.whose], note: rowSays(ask, "One moment."), ready: ask !== "asking" };
+const NOBODY_ELSES = { line: "Your Group won't know this voice any more.", claim: null } as const;
+
+function chosenShown({ voice, ask }: ChosenVoice, members: Account["members"]): ChosenVoiceShown {
+  return {
+    ...(members === null ? NOBODY_ELSES : CLAIMING[voice.whose]),
+    note: rowSays(ask, "One moment."),
+    ready: ask !== "asking",
+  };
 }
 
-function voicesShown({ groups, voices, chosenVoice }: Account): readonly GroupsVoicesShown[] {
+function voicesShown({ groups, voices, chosenVoice, members }: Account): readonly GroupsVoicesShown[] {
   return groups
     .map((group) => ({
       group,
@@ -257,7 +276,8 @@ function voicesShown({ groups, voices, chosenVoice }: Account): readonly GroupsV
         .filter((voice) => voice.group === group.id)
         .map((voice) => ({
           voice,
-          chosen: chosenVoice !== null && isSameVoice(chosenVoice.voice, voice) ? chosenShown(chosenVoice) : null,
+          chosen:
+            chosenVoice !== null && isSameVoice(chosenVoice.voice, voice) ? chosenShown(chosenVoice, members) : null,
         })),
     }))
     .filter((shown) => shown.voices.length > 0);
@@ -265,7 +285,7 @@ function voicesShown({ groups, voices, chosenVoice }: Account): readonly GroupsV
 
 export function latestReceiptShown(page: PageHeld, time: TimeShown): ReceiptShown | null {
   const { signIn } = pageIn(page);
-  const latest = signIn.kind === "signed_in" ? signIn.receipts[0] : undefined;
+  const latest = signIn.kind === "signed_in" ? signIn.money?.receipts[0] : undefined;
   return latest === undefined ? null : receiptShown(latest, time);
 }
 
@@ -274,7 +294,18 @@ export function accountShown(page: PageHeld): AccountPanelShown | null {
   if (signIn.kind !== "signed_in") {
     return null;
   }
-  const { credits, buy_offers: buys, buyNote, buy_terms, refundable, refund, deletion } = signIn;
+  const { money, members, deletion } = signIn;
+  const mayClaim = members !== null;
+  return {
+    money: money === null ? null : moneyShown(money, signIn),
+    voicesLine: `Your Groups know these people by voice. Tap one ${mayClaim ? "to say it's you, or " : ""}to delete it for good.`,
+    voices: voicesShown(signIn),
+    deletion: mayClaim ? { note: rowSays(deletion, "Deleting your Account."), ready: deletion !== "asking" } : null,
+  };
+}
+
+function moneyShown(money: Money, { buyNote, refund }: Account): MoneyShown {
+  const { credits, buy_offers: buys, buy_terms, refundable } = money;
   return {
     credits,
     buys,
@@ -285,10 +316,8 @@ export function accountShown(page: PageHeld): AccountPanelShown | null {
         refundable === null
           ? "You have no unused bought Credits to refund. Gifts are never refunded."
           : `${refundable} goes back to your card. Gifts are never refunded. This can't be undone.`,
-      note: refundSays(signIn),
+      note: refundSays(refund, money),
       button: refundable === null ? null : { says: `Refund ${refundable}`, ready: refund !== "asking" },
     },
-    voices: voicesShown(signIn),
-    deletion: { note: rowSays(deletion, "Deleting your Account."), ready: deletion !== "asking" },
   };
 }

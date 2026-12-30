@@ -8,7 +8,7 @@ from voicewell.session.ids import TurnId
 from voicewell.session.phones import Phones
 from voicewell.session.turns import Turns
 from voicewell.session.voices import Voices, WhoIsWho
-from voicewell.shared.desk_link import EnrolledVoice, Orders, SessionOrder
+from voicewell.shared.desk_link import EnrolledVoice, Orders, SessionKeys
 
 __all__ = ["Conversation"]
 
@@ -16,14 +16,14 @@ log = logging.getLogger(__name__)
 
 
 class Conversation:
-    def __init__(self, order: SessionOrder, enrolled: Sequence[EnrolledVoice] | None, asks: Asks) -> None:
+    def __init__(self, keys: SessionKeys, enrolled: Sequence[EnrolledVoice] | None, asks: Asks) -> None:
         self.is_over = False
         self._asks = asks
         voices = Voices(enrolled or (), tell=self._told_who_is_who)
         self._group_voices = None if enrolled is None else GroupVoices(enrolled, asks, voices.changed_elsewhere)
         self.turns = Turns(asks, voices, tell=self._turn_changed)
         self._captions = Captions(asks, self.turns, self)
-        self.phones = Phones(order, self._captions, voices, asks=asks, session=self)
+        self.phones = Phones(keys, self._captions, voices, asks=asks, session=self)
         if enrolled is None:
             log.error("The Group's Enrolled voices couldn't be read, so none is recognised or remembered")
 

@@ -2,6 +2,7 @@ import { namingShown, namingShut } from "./conversation";
 import type { Happening, MenuHappening } from "./happening";
 import { type PageHeld, pageIn } from "./held";
 import { nameOf } from "./languages";
+import { membershipShown } from "./membership";
 import { micWanted, whereSoundGoes } from "./mic";
 import { type MenuPart, type MenuRow, type Place, rowTapped } from "./place";
 import { type Handlers, type Step, unchanged } from "./step";
@@ -40,7 +41,10 @@ export interface MenuShown {
 }
 
 export function menuShown(page: PageHeld): MenuShown | null {
-  return menuOf(pageIn(page).place);
+  const shown = menuOf(pageIn(page).place);
+  return shown === null || membershipShown(page) !== null
+    ? shown
+    : { ...shown, rows: shown.rows.filter(({ name }) => name !== "member") };
 }
 
 export function menuOf(place: Place): MenuShown | null {
@@ -58,7 +62,13 @@ export function menuOf(place: Place): MenuShown | null {
     micAsks: place.recorder.kind === "reading" ? whereSoundGoes(place.session) : null,
     rows:
       place.session.kind === "hosting"
-        ? [opening("language"), micRow, opening("invite"), opening("credits"), opening("end")]
+        ? [
+            opening("language"),
+            micRow,
+            opening("invite"),
+            ...(place.session.costs_credits ? [opening("credits")] : []),
+            opening("end"),
+          ]
         : [opening("language"), micRow, opening("invite"), opening("member")],
     open: place.menu.row,
   };

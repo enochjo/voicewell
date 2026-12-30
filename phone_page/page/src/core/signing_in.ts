@@ -1,9 +1,9 @@
-import type { AccountShown } from "../wire/front_desk_asks";
+import type { AccountShown, SignedOut } from "../wire/front_desk_asks";
 import { accountAnswers, accountHandlers, accountTold, askingAccount } from "./account";
 import { ASKED_AGAIN_AFTER_SECONDS, answerIn, asking, askingLater, onAnswer, SILENT_AFTER_SECONDS } from "./front_desk";
 import type { SignInHappening } from "./happening";
 import { type Kept, keeping } from "./kept";
-import type { SignInState } from "./sign_in";
+import type { GoogleButtonShown, SignInState, SignInWay } from "./sign_in";
 import type { Effect, SignInAnswers, SignInHandlers, SignInStep } from "./step";
 
 const awaitingSilence: Effect = {
@@ -81,8 +81,7 @@ export const signInHandlers: SignInHandlers<SignInHappening> = {
       return {
         signIn: {
           kind: "signed_out",
-          googleClientId: answer.google_client_id,
-          googleButton: "offered",
+          signsIn: signInWay(answer),
           group: signIn.group,
           speechModels: signIn.speechModels,
         },
@@ -96,15 +95,15 @@ export const signInHandlers: SignInHandlers<SignInHappening> = {
       ? { signIn: { ...signIn, silent: true }, effects: [] }
       : unchanged(signIn),
   google_button_failed: (signIn) => {
-    assertSignedOut(signIn);
-    return { signIn: { ...signIn, googleButton: "failed" }, effects: [] };
+    assertOnGoogle(signIn);
+    return { signIn: { ...signIn, signsIn: { ...signIn.signsIn, stage: "failed" } }, effects: [] };
   },
   google_again_tapped: (signIn) => {
-    assertSignedOut(signIn);
-    return { signIn: { ...signIn, googleButton: "offered" }, effects: [] };
+    assertOnGoogle(signIn);
+    return { signIn: { ...signIn, signsIn: { ...signIn.signsIn, stage: "offered" } }, effects: [] };
   },
   google_signed_in: (signIn, { idToken }) => {
-    assertSignedOut(signIn);
+    assertOnGoogle(signIn);
     return {
       signIn: { kind: "signing_in", idToken, group: signIn.group, speechModels: signIn.speechModels, silent: false },
       effects: [askingToSignIn(idToken), awaitingSilence],
@@ -120,8 +119,19 @@ export const signInHandlers: SignInHandlers<SignInHappening> = {
   },
 };
 
-function assertSignedOut(signIn: SignInState): asserts signIn is Extract<SignInState, { readonly kind: "signed_out" }> {
-  if (signIn.kind !== "signed_out") {
+function signInWay({ signs_in: way }: SignedOut): SignInWay {
+  switch (way.kind) {
+    case "by_google":
+      return { kind: "google", clientId: way.client_id, stage: "offered" };
+    case "by_host_link":
+      return { kind: "host_link" };
+  }
+}
+
+function assertOnGoogle(
+  signIn: SignInState,
+): asserts signIn is Extract<SignInState, { readonly kind: "signed_out" }> & { readonly signsIn: GoogleButtonShown } {
+  if (signIn.kind !== "signed_out" || signIn.signsIn.kind !== "google") {
     throw new Error(`The page got a happening for Google's button while ${signIn.kind}`);
   }
 }

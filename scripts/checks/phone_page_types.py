@@ -6,7 +6,8 @@ from generated import keep_generated, typescript_file
 from typing_extensions import TypeForm
 
 from voicewell.front_desk.sessions import FIRST_START_SECONDS
-from voicewell.front_desk.website.asks import ASKS, KEY_BYTES
+from voicewell.front_desk.website.asks import ASKS
+from voicewell.hosting.page_asks import KEY_BYTES
 from voicewell.session.messages import AUDIO_PATH, TEXT_PATH, FromPhone, TappedToRecord, ToPhone
 from voicewell.shared.desk_link import GuestKey, HostKey, SessionKey
 from voicewell.shared.languages import LANGUAGES, READABLE

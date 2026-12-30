@@ -6,9 +6,9 @@ import { endingAnswers, endingHandlers, sessionEnded } from "./ending";
 import { onAnswer } from "./front_desk";
 import type { Happening, PlaceHappening, SignInHappening } from "./happening";
 import { type PageHeld, pageIn, sealed, type WholePage } from "./held";
-import { invitationHandlers } from "./invitation";
+import { hostLinkMark, invitationHandlers } from "./invitation";
 import { joiningAnswers, joiningHandlers, letIn, opened } from "./joining";
-import { readKept } from "./kept";
+import { keeping, readKept } from "./kept";
 import { languageHandlers, readableOf } from "./languages";
 import { membersAnswers, membersHandlers } from "./members";
 import { membershipAnswers, membershipHandlers } from "./membership";
@@ -34,9 +34,11 @@ export interface PageOpening {
 
 export function pageOpened({ address, languages, kept: text }: PageOpening): PageStep {
   const kept = readKept(text);
-  const { signIn, effects } = checking(kept);
+  const mark = hostLinkMark(address);
+  const { signIn, effects } = checking(mark === null ? kept : { ...kept, signIn: mark });
+  const linked: readonly Effect[] = mark === null ? [] : [keeping({ signIn: mark }), { kind: "leave_link" }];
   const placed = opened(address, kept.lastStart?.speaks ?? readableOf(languages), kept.key);
-  return { page: sealed({ place: placed.place, signIn }), effects: [...effects, ...placed.effects] };
+  return { page: sealed({ place: placed.place, signIn }), effects: [...linked, ...effects, ...placed.effects] };
 }
 
 export function pageAfter(page: PageHeld, happening: Happening): PageStep {

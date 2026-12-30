@@ -29,6 +29,7 @@ __all__ = [
     "KeptVoice",
     "Orders",
     "SessionKey",
+    "SessionKeys",
     "SessionNow",
     "SessionOrder",
     "SessionSecret",
@@ -56,6 +57,12 @@ VoiceId = NewType("VoiceId", str)
 
 
 @dataclass(frozen=True)
+class SessionKeys:
+    host_key: HostKey
+    guest_key: GuestKey
+
+
+@dataclass(frozen=True)
 class SessionOrder:
     session_secret: SessionSecret
     front_desk_address: str
@@ -63,6 +70,10 @@ class SessionOrder:
     guest_key: GuestKey
     end_by: datetime
     anthropic_api_key: str
+
+    @property
+    def keys(self) -> SessionKeys:
+        return SessionKeys(self.host_key, self.guest_key)
 
 
 HAIKU = "claude-haiku-5-5"

@@ -3,7 +3,7 @@ import type { PageHeld } from "./page/src/core/held";
 import { membersShown } from "./page/src/core/members";
 import { groupsShown, openShown, startShown } from "./page/src/core/start";
 import { pageAfter } from "./page/src/core/whole_page";
-import type { AccountShown, Member, SignInMark } from "./page/src/wire/front_desk_asks";
+import type { Member, SignInMark } from "./page/src/wire/front_desk_asks";
 import { named } from "./page/src/wire/read";
 import {
   accountId,
@@ -20,6 +20,7 @@ import {
   progressed,
   readyToRecord,
   SAMS_SIGN_IN,
+  type Standing,
   samsAccount,
   seeAccount,
   seeNobodys,
@@ -40,7 +41,7 @@ const members = [me, bob, meInTheClub];
 const remove = ({ group, account }: Member, group_may_go = false) =>
   ({ kind: "remove_member", sign_in: SAMS_SIGN_IN, group, account, group_may_go }) as const;
 const tapSeeMembers = { kind: "panel_tapped", opens: "members" } as const;
-const seen = (standing: Partial<AccountShown> = {}) =>
+const seen = (standing: Partial<Standing> = {}) =>
   pageAfter(signedInAsSam({ members, ...standing }).page, tapSeeMembers).page;
 const membersOn = (page: PageHeld) => membersShown(page) ?? [];
 const tapped = (page: PageHeld, { account }: Member) => pageAfter(page, { kind: "member_tapped", account }).page;
@@ -73,8 +74,8 @@ describe("A Group's Members", () => {
     const known = pageAfter(made.page, answered(seeAccount, samsAccount({ groups, members: itsMembers }))).page;
 
     expect(made.effects).toEqual([asking(seeAccount)]);
-    expect(groupsShown(made.page).membersReady).toBe(false);
-    expect(groupsShown(known).membersReady).toBe(true);
+    expect(groupsShown(made.page).members).toBe("no_group");
+    expect(groupsShown(known).members).toBe("ready");
     expect(startShown(made.page)).toMatchObject({ group: { name: "Choir" }, button: { ready: true } });
     expect(groupsShown(known)).toMatchObject({
       groups: [{ chosen: false }, { chosen: false }, { ...choir, chosen: true }],

@@ -1,8 +1,10 @@
 from pathlib import Path
 
-from voicewell.front_desk.groups import GroupId
-from voicewell.front_desk.sessions import Ready, SessionOver
+from voicewell.front_desk.faked import members_in, money_in
 from voicewell.front_desk.website import asks
+from voicewell.hosting import page_asks
+from voicewell.hosting.groups import GroupId
+from voicewell.hosting.page_asks import Ready, SessionOver
 from voicewell.shared.desk_link import (
     GuestKey,
     HostKey,
@@ -22,12 +24,15 @@ async def test_each_phone_signs_in_with_google_and_stays_so_until_that_phone_sig
     made = await phone.makes("  독서 모임 ")
     await v.closes()
     await v.opens()
-    signed_out = asks.SignedOut("voicewell-client")
+    signed_out = page_asks.SignedOut(page_asks.ByGoogle("voicewell-client"))
 
-    assert await phone.ask(asks.SIGN_OUT, asks.SignOut(phone.sign_in)) == signed_out
+    assert await phone.ask(page_asks.SIGN_OUT, page_asks.SignOut(phone.sign_in)) == signed_out
 
-    assert await phone.ask(asks.SEE_ACCOUNT, asks.SeeAccount(phone.sign_in)) == signed_out
-    assert await phone.ask(asks.START_SESSION, asks.StartSession(phone.sign_in, made.id, FIRST, None)) == signed_out
+    assert await phone.ask(page_asks.SEE_ACCOUNT, page_asks.SeeAccount(phone.sign_in)) == signed_out
+    assert (
+        await phone.ask(page_asks.START_SESSION, page_asks.StartSession(phone.sign_in, made.id, FIRST, None))
+        == signed_out
+    )
     assert await phone.refunds() == signed_out
     assert await phone.deletes_the_account() == signed_out
     assert made.name == "독서 모임"
@@ -45,7 +50,9 @@ async def test_a_phone_is_signed_out_after_90_days_unused_and_never_while_in_use
         await v.opens()
         await phone.account()
 
-    assert await tablet.ask(asks.SEE_ACCOUNT, asks.SeeAccount(tablet.sign_in)) == asks.SignedOut("voicewell-client")
+    assert await tablet.ask(page_asks.SEE_ACCOUNT, page_asks.SeeAccount(tablet.sign_in)) == page_asks.SignedOut(
+        page_asks.ByGoogle("voicewell-client")
+    )
     await phone.account()
 
 
@@ -87,8 +94,8 @@ async def test_a_group_shows_to_its_members_alone_and_only_they_start_its_sessio
     assert (await host.account()).groups == (host.group,)
     assert (await stranger.account()).groups == (stranger.group,)
     for group in (host.group.id, GroupId(99)):
-        start = asks.StartSession(stranger.sign_in, group, FIRST, None)
-        assert await stranger.ask(asks.START_SESSION, start) == asks.NotAMember()
+        start = page_asks.StartSession(stranger.sign_in, group, FIRST, None)
+        assert await stranger.ask(page_asks.START_SESSION, start) == page_asks.NotAMember()
     await v.passes(minutes=5)
     assert v.runpod.gpus == []
 
@@ -128,25 +135,25 @@ async def test_members_see_one_anothers_names_and_any_of_them_may_leave_or_remov
     key = (await host.starts(FIRST)).guest_key
     await v.until(2)
     await guest.joins(key)
-    enoch, sam = (await host.account()).members
+    enoch, sam = members_in(await host.account())
 
     assert [(member.name, member.you) for member in (enoch, sam)] == [("Enoch", True), ("Sam", False)]
-    assert [member.you for member in (await guest.account()).members] == [False, True]
+    assert [member.you for member in members_in(await guest.account())] == [False, True]
     for page in (host, guest, stranger):
         shown = await page.account()
         assert "@" not in written(shown)
-        assert {member.group for member in shown.members} == {group.id for group in shown.groups}
+        assert {member.group for member in members_in(shown)} == {group.id for group in shown.groups}
 
     assert await stranger.removes(sam) == await stranger.account()
-    assert (await host.account()).members == (enoch, sam)
+    assert members_in(await host.account()) == (enoch, sam)
 
     for _ in range(2):
         assert (await host.removes(sam)).members == (enoch,)
         assert (await guest.account()).groups == ()
-    start = asks.StartSession(guest.sign_in, host.group.id, SECOND, None)
-    assert await guest.ask(asks.START_SESSION, start) == asks.NotAMember()
+    start = page_asks.StartSession(guest.sign_in, host.group.id, SECOND, None)
+    assert await guest.ask(page_asks.START_SESSION, start) == page_asks.NotAMember()
     assert (await guest.removes(enoch)).groups == ()
-    assert (await host.account()).members == (enoch,)
+    assert members_in(await host.account()) == (enoch,)
 
     assert await guest.joins(key) == asks.BecameAMember(host.group)
     assert (await guest.removes(enoch)).groups == (host.group,)
@@ -165,9 +172,9 @@ async def test_a_group_its_last_member_leaves_goes_with_its_voices_and_the_sessi
     await v.until(2)
     await v.sessions[0].front_desk.keep_voice(BOB)
     assert voices_kept(v) == {1: ["Bob"], 2: []}
-    (alone, _) = (await host.account()).members
+    (alone, _) = members_in(await host.account())
 
-    assert alone in (await host.removes(alone)).members
+    assert alone in members_in(await host.removes(alone))
     assert voices_kept(v) == {1: ["Bob"], 2: []}
 
     assert (await host.removes(alone, group_may_go=True)).groups == (family,)
@@ -182,5 +189,5 @@ async def test_a_group_its_last_member_leaves_goes_with_its_voices_and_the_sessi
     receipt = await host.receipt(FIRST)
     assert receipt is not None
     assert (receipt["group"], receipt["ended_at"]) == ("Book club", at(10))
-    assert [each.total for each in (await host.account()).receipts] == [receipt["total"]]
+    assert [each.total for each in money_in(await host.account()).receipts] == [receipt["total"]]
     assert v.runpod.still_rented == []

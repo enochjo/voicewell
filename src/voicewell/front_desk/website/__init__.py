@@ -1,74 +1,78 @@
 from collections.abc import Awaitable, Callable
 
-from starlette.requests import Request
-from starlette.responses import Response
 from starlette.routing import Route
 
-from voicewell.front_desk.accounts import Account, Accounts, SignInMark
-from voicewell.front_desk.credits import Credits, Receipt, Statement
-from voicewell.front_desk.database import Database
-from voicewell.front_desk.groups import Groups
-from voicewell.front_desk.sessions import (
-    AllRoomsBusy,
-    OnItsWay,
-    Ready,
-    SessionOver,
-    Sessions,
-    SpeechModelsOffered,
-    StartFailed,
-    YourSession,
-)
+from voicewell.front_desk.accounts import Account, Accounts
+from voicewell.front_desk.credits import Credits, Statement
+from voicewell.front_desk.sessions import SOUND_GOES, Sessions
 from voicewell.front_desk.website.asks import (
     BECOME_A_MEMBER,
     BUY,
     DELETE_ACCOUNT,
+    REFUND,
+    REMOVE_MEMBER,
+    SAY_WHOSE_VOICE,
+    SEE_RECEIPT,
+    SIGN_IN,
+    BecameAMember,
+    BecomeAMember,
+    Buy,
+    CheckoutOpened,
+    DeleteAccount,
+    EndSessionFirst,
+    MembershipRefused,
+    NoReceiptYet,
+    Refund,
+    RemoveMember,
+    SayWhoseVoice,
+    SeeReceipt,
+    SignIn,
+)
+from voicewell.hosting.database import Database
+from voicewell.hosting.groups import Groups
+from voicewell.hosting.page_asks import (
     DELETE_VOICE,
     END_OR_CANCEL,
     FOLLOW_START,
     MAKE_GROUP,
-    REFUND,
-    REMOVE_MEMBER,
-    SAY_WHOSE_VOICE,
     SEE_ACCOUNT,
-    SEE_RECEIPT,
     SEE_SPEECH_MODELS,
-    SIGN_IN,
     SIGN_OUT,
     START_SESSION,
     AccountShown,
+    AllRoomsBusy,
     Ask,
-    BecameAMember,
-    BecomeAMember,
     BillingStopped,
-    Buy,
+    ByGoogle,
     BySomeoneSignedIn,
-    CheckoutOpened,
-    DeleteAccount,
     DeleteVoice,
     EndOrCancel,
-    EndSessionFirst,
     FollowStart,
     GroupMade,
     MakeGroup,
     Member,
-    MembershipRefused,
-    NoReceiptYet,
+    Money,
     NotAMember,
+    OnItsWay,
+    Ready,
+    Receipt,
     Record,
-    Refund,
-    RemoveMember,
-    SayWhoseVoice,
     SeeAccount,
-    SeeReceipt,
     SeeSpeechModels,
+    SessionOver,
     SignedOut,
-    SignIn,
+    SignInMark,
     SignOut,
+    SpeechModelsOffered,
+    StartFailed,
     StartSession,
+    YourSession,
+    answered,
     is_a_key,
 )
 from voicewell.shared.speech_models import SpeechModels
-from voicewell.shared.wire import read_exactly, written
+from voicewell.shared.wire import read_exactly as read_exactly
+from voicewell.shared.wire import written as written
 
 
 class Website:
@@ -84,9 +88,9 @@ class Website:
     @property
     def routes(self) -> list[Route]:
         return [
-            _answered(SEE_ACCOUNT, self._see_account),
-            _answered(SIGN_IN, self._sign_in),
-            _answered(SIGN_OUT, self._sign_out),
+            answered(SEE_ACCOUNT, self._see_account),
+            answered(SIGN_IN, self._sign_in),
+            answered(SIGN_OUT, self._sign_out),
             self._answered_signed_in(MAKE_GROUP, self._make_group),
             self._answered_signed_in(BECOME_A_MEMBER, self._become_a_member),
             self._answered_signed_in(SAY_WHOSE_VOICE, self._say_whose_voice),
@@ -97,9 +101,9 @@ class Website:
             self._answered_signed_in(DELETE_ACCOUNT, self._delete_account),
             self._answered_signed_in(SEE_SPEECH_MODELS, self._see_speech_models),
             self._answered_signed_in(START_SESSION, self._start_session),
-            _answered(FOLLOW_START, self._follow_start),
-            _answered(END_OR_CANCEL, self._end_or_cancel),
-            _answered(SEE_RECEIPT, self._see_receipt),
+            answered(FOLLOW_START, self._follow_start),
+            answered(END_OR_CANCEL, self._end_or_cancel),
+            answered(SEE_RECEIPT, self._see_receipt),
         ]
 
     def _answered_signed_in[Asked: BySomeoneSignedIn, Answer: Record](
@@ -109,7 +113,7 @@ class Website:
             answer = self._by_account(asked.sign_in, lambda account: job(asked, account))
             return answer if isinstance(answer, SignedOut) else await answer
 
-        return _answered(ask, by_account)
+        return answered(ask, by_account)
 
     def _by_account[Answer](self, sign_in: SignInMark, job: Callable[[Account], Answer]) -> Answer | SignedOut:
         account = self._accounts.signed_in(sign_in)
@@ -196,7 +200,7 @@ class Website:
         return self._sessions.receipt(asked.host_key) or NoReceiptYet()
 
     def _signed_out(self) -> SignedOut:
-        return SignedOut(self._accounts.google_client_id)
+        return SignedOut(ByGoogle(self._accounts.google_client_id))
 
     def _shown(self, sign_in: SignInMark, account: Account) -> AccountShown:
         money = self._credits.statement(account.id)
@@ -211,27 +215,16 @@ class Website:
                 for member in self._groups.members(group.id)
             ),
             self._groups.voices_known_to(account.id),
-            money.credits,
-            money.refundable,
-            money.refunded,
-            money.receipts,
-            money.buy_offers if self._may_buy(account, money) else (),
-            money.buy_terms,
+            Money(
+                money.credits,
+                money.refundable,
+                money.refunded,
+                money.receipts,
+                money.buy_offers if self._may_buy(account, money) else (),
+                money.buy_terms,
+            ),
+            SOUND_GOES,
         )
 
     def _may_buy(self, account: Account, money: Statement) -> bool:
         return money.real_money or self._accounts.is_the_owners(account)
-
-
-def _answered[Asked: Record, Answer: Record](
-    ask: Ask[Asked, Answer], job: Callable[[Asked], Awaitable[Answer | None]]
-) -> Route:
-
-    async def answered(request: Request) -> Response:
-        asked = read_exactly((await request.body()).decode(errors="replace"), ask.asked)
-        answer = None if asked is None else await job(asked)
-        if answer is None:
-            return Response(status_code=400)
-        return Response(written(answer), media_type="application/json")
-
-    return Route(ask.path, answered, methods=["POST"])

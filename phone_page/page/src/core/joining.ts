@@ -35,7 +35,11 @@ export const joiningHandlers: Handlers<JoiningHappening> = {
     const { group } = signIn;
     const speaks = chosen(place.speaks);
     return {
-      place: startingUp({ speaks, session: { kind: "start_tap", host_key: key }, pace: paceAtFirst(at) }),
+      place: startingUp({
+        speaks,
+        session: { kind: "start_tap", host_key: key, sound_goes: signIn.sound_goes },
+        pace: paceAtFirst(at),
+      }),
       effects: [
         keeping({ key, lastStart: { group, speaks, speechModels: signIn.speechModels } }),
         asking({
@@ -88,7 +92,7 @@ export const joiningAnswers: AnswerHandlers<"start_session" | "follow_start", Pl
         return { place: waiting.place, effects: [keeping({ key: keyOf(answer) }), ...waiting.effects] };
       }
       case "all_rooms_busy":
-        return { place: atStart({ speaks, problem: ALL_ROOMS_BUSY }), effects: [forgetting(host_key)] };
+        return { place: atStart({ speaks, problem: answer.why }), effects: [forgetting(host_key)] };
       case "not_a_member":
         return { place: atStart({ speaks, problem: NOT_A_MEMBER }), effects: [forgetting(host_key)] };
       case "signed_out":
@@ -113,8 +117,6 @@ export const joiningAnswers: AnswerHandlers<"start_session" | "follow_start", Pl
     }
   },
 };
-
-const ALL_ROOMS_BUSY = "Every computer is busy. Try again in a few minutes.";
 
 const NOT_A_MEMBER = "You're no longer a Member of that Group. Start with another.";
 

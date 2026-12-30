@@ -24,7 +24,7 @@ from voicewell.session.messages import (
     VoicesNotRead,
 )
 from voicewell.session.voices import Voices, WhoIsWho
-from voicewell.shared.desk_link import SessionKey, SessionOrder
+from voicewell.shared.desk_link import SessionKey, SessionKeys
 from voicewell.shared.languages import LanguageCode
 
 __all__ = ["Phones"]
@@ -83,14 +83,14 @@ class _Here:
 class Phones:
     def __init__(
         self,
-        order: SessionOrder,
+        keys: SessionKeys,
         captions: Captions,
         voices: Voices,
         *,
         asks: Asks,
         session: ItsSession,
     ) -> None:
-        self._order = order
+        self._keys = keys
         self._captions = captions
         self._voices = voices
         self._asks = asks
@@ -105,10 +105,10 @@ class Phones:
         return tuple(self._here)
 
     def let_in(self, key: SessionKey, phone: Phone) -> bool:
-        if key not in (self._order.host_key, self._order.guest_key):
+        if key not in (self._keys.host_key, self._keys.guest_key):
             return False
         self._stop_waiting_for_someone()
-        self._here[phone] = _Here(phone, hosts=key == self._order.host_key)
+        self._here[phone] = _Here(phone, hosts=key == self._keys.host_key)
         self.bring_up_to_date()
         return True
 

@@ -8,10 +8,12 @@ from pathlib import Path
 
 import pytest
 
-from voicewell.front_desk.sessions import Hosting, OnItsWay, Ready, SessionOver, StartFailed, Visiting
-from voicewell.front_desk.website import asks
+from voicewell.front_desk.faked import money_in
+from voicewell.front_desk.sessions import SOUND_GOES
 from voicewell.gpus import Card
 from voicewell.gpus.runpod.fake import FakeGpu, Trouble
+from voicewell.hosting import page_asks
+from voicewell.hosting.page_asks import Hosting, OnItsWay, Ready, SessionOver, StartFailed, Visiting
 from voicewell.shared.desk_link import HostKey, SessionSecret
 from voicewell.shared.settings import read_settings
 from voicewell.shared.speech_models import SpeechModels
@@ -130,10 +132,12 @@ async def test_bigger_models_have_longer_to_download_before_a_start_fails(v: Voi
 async def test_a_start_is_followed_until_the_session_answers_at_its_address(v: Voicewell) -> None:
     host, guest = await v.host(), Page(v)
     hosts = await host.starts(FIRST)
-    guests = Visiting(hosts.guest_key, "Book club")
+    guests = Visiting(hosts.guest_key, "Book club", SOUND_GOES)
     v.cloudflare.serves(lambda _name: False)
 
-    assert hosts == Hosting(FIRST, hosts.guest_key, "Book club")
+    assert hosts == Hosting(FIRST, hosts.guest_key, "Book club", SOUND_GOES, costs_credits=True)
+    assert "a rented computer" in SOUND_GOES
+    assert "go to Anthropic" in SOUND_GOES
     await v.until(0, seconds=5)
     assert await host.follows(FIRST) == OnItsWay(hosts, "renting", elapsed_seconds=5, expected_seconds=180)
     await v.until(1, seconds=40)
@@ -171,10 +175,10 @@ async def test_a_start_is_expected_to_take_as_long_as_the_last_one_with_the_same
 async def test_however_often_start_is_tapped_one_gpu_is_rented(v: Voicewell) -> None:
     host = await v.host()
     first, again, elsewhere = await asyncio.gather(host.starts(FIRST), host.starts(FIRST), host.starts(SECOND))
-    assert first == again == Hosting(FIRST, first.guest_key, "Book club")
-    assert elsewhere == Visiting(first.guest_key, "Book club")
-    by_invite = asks.StartSession(host.sign_in, host.group.id, HostKey(first.guest_key), None)
-    assert await host.is_refused(asks.START_SESSION, by_invite)
+    assert first == again == Hosting(FIRST, first.guest_key, "Book club", SOUND_GOES, costs_credits=True)
+    assert elsewhere == Visiting(first.guest_key, "Book club", SOUND_GOES)
+    by_invite = page_asks.StartSession(host.sign_in, host.group.id, HostKey(first.guest_key), None)
+    assert await host.is_refused(page_asks.START_SESSION, by_invite)
 
     await v.passes(minutes=2)
     await host.ends(FIRST)
@@ -250,8 +254,8 @@ async def test_a_start_that_gets_no_gpu_fails_costs_nothing_and_leaves_nothing(v
     assert isinstance(await Page(v).follows(hosts.guest_key), StartFailed)
     assert await host.receipt(FIRST) is None
     refunded = await host.refunds()
-    assert isinstance(refunded, asks.AccountShown)
-    assert (refunded.credits, refunded.receipts) == ("$5.00", ())
+    assert isinstance(refunded, page_asks.AccountShown)
+    assert (money_in(refunded).credits, money_in(refunded).receipts) == ("$5.00", ())
     await v.until(65)
     assert v.runpod.gpus == []
     assert v.cloudflare.tunnels == {}
@@ -301,7 +305,7 @@ async def test_a_host_who_can_afford_no_session_keeps_no_one_else_out(v: Voicewe
     assert [gpu.settings["HOST_KEY"] for gpu in v.runpod.gpus] == [SECOND]
     assert [*v.cloudflare.tunnels] == [v.runpod.gpus[0].name]
     account = await broke.account()
-    assert (account.credits, account.receipts) == ("$0.10", ())
+    assert (money_in(account).credits, money_in(account).receipts) == ("$0.10", ())
 
 
 @on_an_evening
@@ -373,7 +377,7 @@ async def test_a_start_cancelled_while_its_gpu_is_still_being_rented_costs_nothi
     assert v.runpod.still_rented == []
     assert v.cloudflare.tunnels == {}
     account = await host.account()
-    assert (account.credits, account.receipts) == ("$5.00", ())
+    assert (money_in(account).credits, money_in(account).receipts) == ("$5.00", ())
 
 
 @on_an_evening
@@ -409,7 +413,7 @@ async def test_a_cancelled_start_costs_the_minutes_begun_though_its_gpu_takes_lo
     assert v.runpod.still_rented == []
     assert v.cloudflare.tunnels == {}
     assert await host.receipt(FIRST) == receipt
-    assert (await host.account()).credits == "$4.97"
+    assert money_in(await host.account()).credits == "$4.97"
 
 
 @on_an_evening

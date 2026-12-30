@@ -7,7 +7,7 @@ import httpx2
 
 from voicewell.front_desk.credits.cents import Cents
 from voicewell.front_desk.credits.stripe import Payment, PaymentId, RefundKey
-from voicewell.front_desk.database import AccountId
+from voicewell.hosting.groups import AccountId
 from voicewell.shared.wire import read_others
 
 _API = "https://api.stripe.com/v1"

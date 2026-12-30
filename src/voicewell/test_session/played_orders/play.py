@@ -94,7 +94,7 @@ class Play:
         self._cast = cast
         self._order = an_order()
         self._asks = HeldAsks(has_a_writer=cast.translated)
-        self._conversation = Conversation(self._order, (), self._asks)
+        self._conversation = Conversation(self._order.keys, (), self._asks)
         self._phones: dict[str, PlayedPhone] = {}
         self._said: set[TurnId] = set()
         self._settled = Counter[TurnId]()

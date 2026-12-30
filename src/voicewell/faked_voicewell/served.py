@@ -25,9 +25,9 @@ from voicewell.faked_voicewell.held_phone import CLOCK_HIGH, SHOWS_WITHIN_SECOND
 from voicewell.faked_voicewell.someone import ID_TOKEN_PATH, PHONE_COOKIE, Someone
 from voicewell.front_desk.accounts.google import GoogleAccount
 from voicewell.front_desk.faked import FakedVoicewell, Line
-from voicewell.front_desk.groups import Group
 from voicewell.front_desk.main import PHONE_PAGE, assembled
 from voicewell.gpus import Card
+from voicewell.hosting.groups import Group
 from voicewell.played_phone import Phone
 from voicewell.session import Outside, Session
 from voicewell.session.listener import RATE
@@ -298,7 +298,7 @@ class ServedVoicewell(FakedVoicewell):
             FrontDeskOverTheWeb(order, lambda: Line(self)),
             clock,
         )
-        session = Session(outside, order)
+        session = Session(outside, order.keys, end_by=order.end_by)
         self._room = room = _Room(session.web, clock, script)
         try:
             async with asyncio.TaskGroup() as together:

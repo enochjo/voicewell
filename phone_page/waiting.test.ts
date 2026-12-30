@@ -12,6 +12,7 @@ import {
   earlyGuest,
   endIt,
   endOn,
+  everyRoomBusy,
   FRONT_DESK,
   followAsGuest,
   followAsHost,
@@ -143,7 +144,7 @@ describe("Finding a start again", () => {
     const starting = hostStarting();
     const begun = startAnswered(starting.page, yours(true));
     const failed = progressed(begun.page, { kind: "start_failed", why: "Starting a session needs $0.14 of Credits." });
-    const busy = startAnswered(starting.page, { kind: "all_rooms_busy" });
+    const busy = startAnswered(starting.page, everyRoomBusy);
     const ended = pageAfter(hostRecording().page, { kind: "end_confirmed" });
     const receiptCame = pageAfter(ended.page, answered(seeReceipt, aReceipt));
     const joined = startAnswered(starting.page, yours(false));

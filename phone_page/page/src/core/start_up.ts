@@ -36,7 +36,7 @@ function fillingOf(place: Coming, at: number): FillingShown {
     kind: "filling",
     ...progressOf(place, at),
     cancellable: keyToCancel(place) !== null,
-    micAsks: alreadyAsked ? null : whereSoundGoes(place.session),
+    micAsks: alreadyAsked || !("sound_goes" in place.session) ? null : whereSoundGoes(place.session),
   };
 }
 

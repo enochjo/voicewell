@@ -8,8 +8,8 @@ from pathlib import Path
 
 from voicewell.faked_voicewell.held_phone import PICTURES, FromTheTab, HeldPhone
 from voicewell.faked_voicewell.served import GIFT, ServedVoicewell, Shown, email_of, served
-from voicewell.front_desk.groups import Group
 from voicewell.gpus import Card
+from voicewell.hosting.groups import Group
 from voicewell.shared.desk_link import GuestKey
 from voicewell.shared.languages import LanguageCode
 

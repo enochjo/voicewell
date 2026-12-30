@@ -1,3 +1,4 @@
+import type { YourSession } from "../wire/front_desk_asks";
 import type { MicHappening } from "./happening";
 import { chosen, speaking } from "./languages";
 import { hasJoined, hostKeyOf, type Place, type PlaceOf, type RecorderPart, rowTapped, type StartingUp } from "./place";
@@ -7,11 +8,11 @@ export function micWanted({ kind }: RecorderPart): boolean {
   return kind === "record_starting" || kind === "recording";
 }
 
-export function whereSoundGoes(session: StartingUp["session"]): string {
-  const everyone =
-    "What your mic hears goes to a rented computer, which writes down who says what. " +
-    "The words go to Anthropic to be written as captions.";
-  return hostKeyOf(session) !== null ? `${everyone} Tell anyone here without a phone.` : everyone;
+type ToldWhereSoundGoes = YourSession | Extract<StartingUp["session"], { readonly kind: "start_tap" }>;
+
+export function whereSoundGoes(session: ToldWhereSoundGoes): string {
+  const { sound_goes: everyone } = session;
+  return hostKeyOf(session) === null ? everyone : `${everyone} Tell anyone here without a phone.`;
 }
 
 export const micHandlers: Handlers<MicHappening> = {

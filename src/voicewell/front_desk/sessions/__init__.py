@@ -6,13 +6,27 @@ from datetime import datetime
 from decimal import ROUND_HALF_UP
 from typing import Literal
 
-from voicewell.front_desk.credits import Cents, Receipt, Tabs
-from voicewell.front_desk.database import AccountId, Database, SessionNumber
-from voicewell.front_desk.groups import Group, Groups
+from voicewell.front_desk.credits import Cents, Tabs
+from voicewell.front_desk.ids import SessionNumber
 from voicewell.front_desk.sessions import life
 from voicewell.front_desk.sessions.kept import FIRST_START_SECONDS, KeptSessions, Session
 from voicewell.front_desk.sessions.life import Leaving, Live, Over, Renting, SettingUp
 from voicewell.front_desk.sessions.working import Alarms, Rentals, StartSettings, Working
+from voicewell.hosting.database import Database
+from voicewell.hosting.groups import AccountId, Group, Groups
+from voicewell.hosting.page_asks import (
+    AllRoomsBusy,
+    Hosting,
+    OnItsWay,
+    PricedSpeechModels,
+    Ready,
+    Receipt,
+    SessionOver,
+    SpeechModelsOffered,
+    StartFailed,
+    Visiting,
+    YourSession,
+)
 from voicewell.shared.clock import Clock
 from voicewell.shared.desk_link import (
     GuestKey,
@@ -29,81 +43,17 @@ from voicewell.shared.speech_models import CTC, LLM, SpeechModels
 
 __all__ = [
     "FIRST_START_SECONDS",
-    "AllRoomsBusy",
-    "Hosting",
-    "OnItsWay",
-    "Ready",
+    "SOUND_GOES",
     "Rentals",
-    "SessionOver",
     "Sessions",
-    "SpeechModelsOffered",
-    "StartFailed",
     "StartSettings",
-    "Visiting",
-    "YourSession",
 ]
 
 _FIRST_CAP = 5
-
-
-@dataclass(frozen=True)
-class Hosting:
-    host_key: HostKey
-    guest_key: GuestKey
-    group_name: str
-
-
-@dataclass(frozen=True)
-class Visiting:
-    guest_key: GuestKey
-    group_name: str
-
-
-type YourSession = Hosting | Visiting
-
-
-@dataclass(frozen=True)
-class PricedSpeechModels:
-    speech_models: SpeechModels
-    hourly_price: str | None
-
-
-@dataclass(frozen=True)
-class SpeechModelsOffered:
-    usual: SpeechModels
-    pairs: tuple[PricedSpeechModels, ...]
-
-
-@dataclass(frozen=True)
-class AllRoomsBusy:
-    pass
-
-
-type StartStage = Literal["renting", "setting_up"]
-
-
-@dataclass(frozen=True)
-class OnItsWay:
-    session: YourSession
-    stage: StartStage
-    elapsed_seconds: int
-    expected_seconds: int
-
-
-@dataclass(frozen=True)
-class Ready:
-    session: YourSession
-    address: str
-
-
-@dataclass(frozen=True)
-class StartFailed:
-    why: str
-
-
-@dataclass(frozen=True)
-class SessionOver:
-    was_live: bool
+SOUND_GOES = (
+    "What your mic hears goes to a rented computer, which writes down who says what. "
+    "The words go to Anthropic to be written as captions."
+)
 
 
 @dataclass(frozen=True)
@@ -179,7 +129,7 @@ class Sessions:
                     return _yours(session, session.guest_key)
             why = self._tabs.none_affordable(host)
             if why is None and len(on) >= self.cap:
-                return AllRoomsBusy()
+                return AllRoomsBusy("Every computer is busy. Try again in a few minutes.")
             started = self._kept.add(host, group, host_key, speech_models=speech_models)
             if why is not None:
                 self._kept.change(started.number, life.NeverBegun(why))
@@ -270,5 +220,5 @@ class Sessions:
 
 def _yours(session: Session, key: SessionKey) -> YourSession:
     if session.host_key == key:
-        return Hosting(session.host_key, session.guest_key, session.group.name)
-    return Visiting(session.guest_key, session.group.name)
+        return Hosting(session.host_key, session.guest_key, session.group.name, SOUND_GOES, costs_credits=True)
+    return Visiting(session.guest_key, session.group.name, SOUND_GOES)

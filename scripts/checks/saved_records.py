@@ -14,12 +14,13 @@ from voicewell.shared import desk_link
 from voicewell.shared.wire import kind_of, read_any_version
 
 _LIST = ROOT / "scripts/checks/saved_records.txt"
+_READS_THE_DATABASE = ("src/voicewell/front_desk/", "src/voicewell/hosting/")
 _MAY_BE_MISSING = "may be missing"
 
 
 def _read_from_the_database() -> Iterator[object]:
     for path in kept_files():
-        if not path.startswith("src/voicewell/front_desk/") or not path.endswith(".py") or "/trials/" in path:
+        if not path.startswith(_READS_THE_DATABASE) or not path.endswith(".py") or "/trials/" in path:
             continue
         if SEAM_TEST.search(path):
             continue

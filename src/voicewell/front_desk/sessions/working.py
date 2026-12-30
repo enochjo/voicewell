@@ -7,7 +7,7 @@ from datetime import datetime, timedelta
 from decimal import Decimal
 from pathlib import Path
 
-from voicewell.front_desk.database import SessionNumber
+from voicewell.front_desk.ids import SessionNumber
 from voicewell.front_desk.sessions import life
 from voicewell.front_desk.sessions.cloudflare import Cloudflare
 from voicewell.front_desk.sessions.kept import KeptSessions, Session
