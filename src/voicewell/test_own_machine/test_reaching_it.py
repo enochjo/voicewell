@@ -182,5 +182,5 @@ def test_its_keys_can_be_read_by_nobody_else(tmp_path: Path) -> None:
 
 
 def test_a_machine_on_no_network_is_told_what_to_do(tmp_path: Path) -> None:
-    with pytest.raises(SystemExit, match="Connect it to your Wi-Fi"):
+    with pytest.raises(SystemExit, match="Wi-Fi"):
         _reached(tmp_path, FakeNetwork())

@@ -14,6 +14,7 @@ from starlette.staticfiles import StaticFiles
 from starlette.types import ASGIApp, Receive, Scope, Send
 
 from voicewell.hosting.groups import AccountId, Groups
+from voicewell.hosting.letting_in import start_for
 from voicewell.hosting.page_asks import (
     DELETE_VOICE,
     END_OR_CANCEL,
@@ -48,7 +49,6 @@ from voicewell.hosting.page_asks import (
     YourSession,
     answer,
     answered,
-    is_a_key,
 )
 from voicewell.hosting.phone_page import MOST_BYTES_ASKED, PageReaches, guarded
 from voicewell.own_machine.reached import Reached
@@ -140,10 +140,7 @@ class Website:
         return SpeechModelsNotOffered()
 
     async def _start_session(self, asked: StartSession) -> YourSession | AllRoomsBusy | NotAMember | None:
-        if not is_a_key(asked.host_key):
-            return None
-        group = next((group for group in self._groups.of(_THE_HOST) if group.id == asked.group), None)
-        return NotAMember() if group is None else self._sessions.start(group, asked.host_key)
+        return start_for(asked, self._groups, lambda group: self._sessions.start(group, asked.host_key), host=_THE_HOST)
 
     async def _follow_start(self, request: Request) -> Response:
         addresses = self._reached.addresses

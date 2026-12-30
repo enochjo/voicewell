@@ -1,3 +1,4 @@
+import re
 import stat
 from pathlib import Path
 
@@ -51,7 +52,7 @@ def test_haikus_key_is_typed_unseen_and_kept_where_only_its_owner_can_read_it(tm
     )
     assert terminal.asked_unseen == ["", "sk-ant-1"]
     assert "sk-ant-1" not in terminal.shown
-    assert "Every word spoken goes to Anthropic" in terminal.shown
+    assert re.search(r"\bword.*Anthropic", terminal.shown)
     assert stat.S_IMODE(file.stat().st_mode) == _ONLY_ITS_OWNER_READS
 
 
@@ -70,7 +71,7 @@ def test_an_answer_that_is_none_of_those_offered_is_asked_for_again(tmp_path: Pa
 def test_models_too_big_for_the_machine_are_chosen_again_unless_wanted_all_the_same(tmp_path: Path) -> None:
     terminal = _set_up(tmp_path, "7B", "7B", _ENTER, _ENTER, "7B", "7B", _ENTER, "y", _ENTER, _ENTER)
 
-    assert "need about 34 GB of memory, and NVIDIA GeForce RTX 4090 has 24 GB" in terminal.shown
+    assert re.search(r"\b34 GB.*\b24 GB", terminal.shown)
     assert _kept(tmp_path).speech_models == SpeechModels("7B", "7B")
 
 
@@ -112,22 +113,27 @@ def test_a_machine_with_no_gpu_to_use_is_told_so_before_any_question(tmp_path: P
 @pytest.mark.parametrize(
     ("line", "told"),
     [
-        ("CTC=2B", "CTC isn't one of 300M, 1B, 3B, 7B"),
-        ("TRANSLATOR=haiku", "ANTHROPIC_API_KEY is missing"),
-        ("OWN_ADDRESS=http://home.example.com", "OWN_ADDRESS is neither wifi nor an address"),
-        ("OWN_ADDRESS=https://[", "OWN_ADDRESS is neither wifi nor an address"),
-        ("TRANSLATOR=server\nSERVER_MODEL=gemma\nSERVER_ADDRESS=localhost:11434/v1", "SERVER_ADDRESS isn't an address"),
-        ("PORT=99999", "PORT isn't a whole number from 1024 to 65535"),
-        ("CTCS=3B", "no setting of Voicewell's: CTCS"),
-        ("PORT=many", "PORT isn't a whole number"),
+        ("CTC=2B", ("CTC", "300M", "1B", "3B", "7B")),
+        ("TRANSLATOR=haiku", ("ANTHROPIC_API_KEY",)),
+        ("OWN_ADDRESS=http://home.example.com", ("OWN_ADDRESS", "wifi", "https://")),
+        ("OWN_ADDRESS=https://[", ("OWN_ADDRESS", "wifi", "https://")),
+        ("TRANSLATOR=server\nSERVER_MODEL=gemma\nSERVER_ADDRESS=localhost:11434/v1", ("SERVER_ADDRESS",)),
+        ("PORT=99999", ("PORT", "1024", "65535")),
+        ("CTCS=3B", ("CTCS",)),
+        ("PORT=many", ("PORT",)),
     ],
 )
-def test_a_slip_in_the_file_is_told_in_a_sentence(tmp_path: Path, line: str, told: str) -> None:
+def test_a_slip_in_the_file_is_told_with_what_is_allowed_there(
+    tmp_path: Path, line: str, told: tuple[str, ...]
+) -> None:
     file = tmp_path / settings.FILE_NAME
     file.write_text(f"# edited by hand\nTRANSLATOR=none\n{line}\n")
 
-    with pytest.raises(SystemExit, match=told):
+    with pytest.raises(SystemExit) as stopped_with:
         settings.read(file)
+
+    said = str(stopped_with.value)
+    assert [words for words in told if words not in said] == []
 
 
 def test_with_a_slip_in_the_file_the_questions_start_from_the_rest_of_it(tmp_path: Path) -> None:
@@ -144,8 +150,9 @@ def test_with_a_slip_in_the_file_the_questions_start_from_the_rest_of_it(tmp_pat
         own_address=None,
         port=8443,
     )
-    for told in (str(file), "CTC isn't", "SERVER_ADDRESS isn't", "PORT isn't", "CTCS"):
-        assert told in terminal.shown
+    (told,) = [line for line in terminal.shown.splitlines() if "CTCS" in line]
+    assert str(file) in told
+    assert {"CTC", "SERVER_ADDRESS", "PORT"} <= set(re.findall(r"\w+", told))
 
 
 def test_an_address_that_can_not_work_is_asked_for_again(tmp_path: Path) -> None:

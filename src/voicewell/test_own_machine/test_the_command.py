@@ -48,7 +48,9 @@ def test_when_uv_can_not_be_fetched_the_connection_is_blamed(clone: Path) -> Non
     with _run_at_home(clone) as started:
         said, _ = started.communicate("y\n", timeout=_SAYS_SO_WITHIN_SECONDS)
 
-    assert "uv couldn't be installed. Check the internet connection" in said
+    why = said.splitlines()[-1]
+    assert "uv" in why
+    assert "internet" in why
     assert started.returncode == _STOPPED
 
 

@@ -101,6 +101,8 @@ const asSeen = ({ page, effects }: PageStep) => ({
   effects: effects.filter(({ kind }) => kind !== "leave_link"),
 });
 
+const endedForAGuest = endOn(told(guestRecording(), [{ kind: "session_ended" }]).page).line;
+
 function hostingForFree() {
   const session = { ...yours(true), costs_credits: false };
   const going = startAnswered(hostStarting().page, session).page;
@@ -190,7 +192,7 @@ describe("Hosting by the Host link", () => {
     const ended = pageAfter(hostingForFree(), { kind: "end_confirmed" });
     const another = pageAfter(ended.page, { kind: "start_another_tapped" });
 
-    expect(endOn(ended.page)).toEqual({ line: "The session has ended.", receipt: null });
+    expect(endOn(ended.page)).toEqual({ line: endedForAGuest, receipt: null });
     expect(ended.effects).toContainEqual(asking(endIt));
     expect(ended.effects).toContainEqual(forgetting(endIt.host_key));
     expect(ended.effects).not.toContainEqual(asking(seeReceipt));

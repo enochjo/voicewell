@@ -61,8 +61,8 @@ class Rentals:
         order = SessionOrder(
             session_secret=session.secret,
             front_desk_address=self._front_desk_address,
-            host_key=session.host_key,
-            guest_key=session.guest_key,
+            host_key=session.keys.host_key,
+            guest_key=session.keys.guest_key,
             end_by=self._clock.now() + ENDS_ITSELF_AFTER,
             anthropic_api_key=HeldByRunPod.ANTHROPIC_KEY,
         )

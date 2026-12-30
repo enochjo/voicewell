@@ -30,6 +30,7 @@ from voicewell.front_desk.website.asks import (
 )
 from voicewell.hosting.database import Database
 from voicewell.hosting.groups import Groups
+from voicewell.hosting.letting_in import start_for
 from voicewell.hosting.page_asks import (
     DELETE_VOICE,
     END_OR_CANCEL,
@@ -68,7 +69,6 @@ from voicewell.hosting.page_asks import (
     StartSession,
     YourSession,
     answered,
-    is_a_key,
 )
 from voicewell.shared.speech_models import SpeechModels
 
@@ -179,13 +179,13 @@ class Website:
     async def _start_session(
         self, asked: StartSession, account: Account
     ) -> YourSession | AllRoomsBusy | NotAMember | None:
-        if not is_a_key(asked.host_key):
-            return None
-        group = next((group for group in self._groups.of(account.id) if group.id == asked.group), None)
-        if group is None:
-            return NotAMember()
         speech_models = asked.speech_models or SpeechModels()
-        return self._sessions.start(account.id, group, asked.host_key, speech_models=speech_models)
+        return start_for(
+            asked,
+            self._groups,
+            lambda group: self._sessions.start(account.id, group, asked.host_key, speech_models=speech_models),
+            host=account.id,
+        )
 
     async def _follow_start(self, asked: FollowStart) -> OnItsWay | Ready | StartFailed | SessionOver:
         return self._sessions.progress(asked.key)
