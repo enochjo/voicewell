@@ -24,7 +24,7 @@ ida sees The session has ended.
 ida taps Go to Start
 ida sees Start a session with
 ida pictures 4-on-her-start
-hal reloads
+hal taps Start another session
 hal taps Chess
 hal taps See Members
 hal pictures 5-members

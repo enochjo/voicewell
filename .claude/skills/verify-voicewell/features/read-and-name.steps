@@ -33,8 +33,21 @@ owner runs voices
 fay taps Menu
 fay taps My language English
 fay taps 한국어
-fay sees [kor_Hang] YES, I THINK WE ARE ALL HERE.
+fay sees You now speak 한국어.
+fay sees [kor_Hang]
+fay taps Menu
 fay pictures 7-language-changed
+fay taps Menu
+fay taps End session
+fay taps End for everyone
+fay sees Here's your receipt.
+fay taps Start another session
+fay taps Start session
+fay taps Join session
+fay sees Name Bob
+fay sees Name Voice 1
+fay pictures 8-remembered
+fay taps Menu
 fay taps End session
 fay taps End for everyone
 fay sees Here's your receipt.

@@ -30,4 +30,4 @@ Preconditions: the baseline.
 
 - See Members is hidden until the Group's name is tapped.
 - Leave Group and Become a Member are each a row and the button it opens, so `confirms` taps the second. A second `taps` would shut the row.
-- Hal's Start doesn't hear that Ida joined until the page is opened again.
+- A Start left open doesn't hear by itself that someone joined. It asks again when the Group's name is tapped, or on coming back from a session.

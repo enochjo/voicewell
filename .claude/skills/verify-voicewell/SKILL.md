@@ -55,7 +55,7 @@ The second name is the evidence's folder. Steps come in on stdin, one to a line;
 
 - **Signing in** is `ann taps Continue with a fake Google`. It makes the Account `ann@voicewell.test`, with $5.00 of Credits.
 - **`owner` is also a person**, the only one whose Account may buy Credits.
-- **`--on webkit`**, after the journey's name, uses Safari's browser engine. Claude Code's cloud has only `chromium`, the default.
+- **`--on webkit`**, after the journey's name, uses Safari's browser engine, not the default `chromium`. Not every cloud session has it: try it, and say so if it's missing.
 - **People last as long as the run**, but their phones only as long as the journey. Give each new journey new names, or sign in again and expect their Groups to be there.
 - **People talk by themselves.** From a session's start, Ann and Bob say the same four lines, over and over. A Caption in another Target language is the words in capitals after its code: `[kor_Hang] YES, I THINK WE ARE ALL HERE.`
 
