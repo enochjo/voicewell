@@ -16,4 +16,4 @@ We rejected:
 - **A tunnel**, as it sends the sound through someone else.
 - **Plain HTTP**, as no phone gives it the mic.
 
-The cost: phones show a warning, and some iPhones must trust the certificate. A Group can't be deleted there yet, only its voices.
+The cost: phones show a warning, and iPhones may need to trust the certificate. Groups can't be deleted there yet, only voices.
