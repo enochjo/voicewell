@@ -1,0 +1,35 @@
+id: ids.renamed
+valid:
+  - 'GroupId(row["group_id"])'
+  - "SignInMark(secrets.token_hex(32))"
+  - "HostKey(words.key)"
+invalid:
+  - "GroupId(account)"
+  - "groups.remove(GroupId(account), member)"
+---
+id: ids.plain
+valid:
+  - "def _f(host_key: HostKey) -> None: ..."
+  - "def _f(name: str) -> None: ..."
+  - "marks: str"
+invalid:
+  - "def _f(host_key: str) -> None: ..."
+  - "def _f(*, language: str) -> None: ..."
+  - "class _Told:\n    voice_id: str"
+  - "class _Told:\n    sign_in: str | None = None"
+---
+id: ids.plain-on-the-page
+valid:
+  - "interface Told { readonly key: SessionKey }"
+  - "interface Told { readonly name: string }"
+invalid:
+  - "interface Told { readonly hostKey: string }"
+  - "interface Told { readonly bubble: number | null }"
+  - "function told(language: string) {}"
+---
+id: ids.named-late
+valid:
+  - 'import { read } from "../wire/read";'
+invalid:
+  - 'import { named } from "../wire/read";'
+  - 'import { named as made, read } from "../wire/read";'

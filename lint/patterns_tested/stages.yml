@@ -1,0 +1,9 @@
+id: stages.made-elsewhere
+valid:
+  - "kept.change(number, life.EndedByHand())"
+  - "replace(session, stage=stage)"
+  - "isinstance(stage, Live)"
+invalid:
+  - "Live(cost, now)"
+  - "life.Gone(now, None, None, now)"
+  - "replace(session.stage, credits_low=True)"

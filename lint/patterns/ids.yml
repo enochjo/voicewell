@@ -1,0 +1,47 @@
+id: ids.renamed
+language: Python
+severity: error
+message: This gives a value another kind of id, and no type can tell whether it is one. Take the right type where the value comes in, and hand it along
+files: ["src/**"]
+ignores: ["**/test_*/**", "**/test_*.py", "**/trials/**"]
+rule:
+  kind: call
+  all:
+    - has: { field: function, kind: identifier, regex: "^[A-Z]\\w*(Id|Key|Mark|Number|Secret)$" }
+    - has: { field: arguments, regex: '^\(\w+\)$', has: { kind: identifier } }
+---
+id: ids.plain
+language: Python
+severity: error
+message: Any text or number could be handed in here. Give it the type of what it names, such as HostKey, TurnId or LanguageCode
+files: ["src/**"]
+rule:
+  kind: type
+  regex: ^(str|int)( \| None)?$
+  any:
+    - inside:
+        any: [{ kind: typed_parameter }, { kind: typed_default_parameter }]
+        regex: &named ^(\w+_)?(host_key|guest_key|audio_key|session_key|sign_in|mark|session_secret|language|voice_id|group_id|account_id|turn_id)\b
+    - inside: { kind: assignment, has: { field: left, regex: *named } }
+---
+id: ids.plain-on-the-page
+language: Tsx
+severity: error
+message: Any text or number could be handed in here. Take its type from wire/, such as SessionKey, TurnId or LanguageCode
+files: ["phone_page/page/src/**"]
+ignores: ["**/wire/**"]
+rule:
+  kind: type_annotation
+  regex: '^:\s*(string|number)( \| null)?$'
+  any:
+    - inside:
+        { kind: property_signature, has: { field: name, regex: &named ^(key|\w+Key|mark|bubble|language|account)$ } }
+    - inside: { kind: required_parameter, has: { field: pattern, regex: *named } }
+---
+id: ids.named-late
+language: Tsx
+severity: error
+message: Only where a value comes into the page may it be given a type unchecked. Hand it along with the type it came in with
+files: ["phone_page/page/src/**"]
+ignores: ["**/wire/read.ts", "**/world/world.ts", "**/core/kept.ts", "**/core/invitation.ts", "**/core/place.ts"]
+rule: { kind: import_specifier, regex: ^named\b }

@@ -1,8 +1,8 @@
 id: effects.outside-hooks
 language: Tsx
 severity: error
-message: Effects belong in hooks/. Work it out while drawing or in an event, or write a hook there that says what it does
+message: Effects and what a view remembers belong in hooks/. Keep what the page knows in core/, work out the rest while drawing, or write a hook there that says what it does
 ignores: ["**/hooks/**"]
 rule:
   any: [{ kind: identifier }, { kind: property_identifier }]
-  regex: ^use(Effect|EffectEvent|ImperativeHandle|InsertionEffect|LayoutEffect|SyncExternalStore)$
+  regex: ^use(Effect|EffectEvent|ImperativeHandle|InsertionEffect|LayoutEffect|Reducer|State|SyncExternalStore)$
