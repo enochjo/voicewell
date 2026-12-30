@@ -1,0 +1,188 @@
+import asyncio
+from collections.abc import AsyncGenerator, Awaitable, Callable, Mapping, Sequence
+from collections.abc import Set as AbstractSet
+from contextlib import asynccontextmanager
+from dataclasses import dataclass
+from itertools import pairwise
+from urllib.parse import urlsplit
+
+from playwright.async_api import WebSocketRoute
+
+from voicewell.faked_voicewell.browser import BrowserPhone
+from voicewell.faked_voicewell.held_phone import CONTROLS_HIGH, HIGH
+from voicewell.faked_voicewell.moments import GROUP, opens
+from voicewell.faked_voicewell.served import served
+from voicewell.session.ids import TurnId, VoiceNumber
+from voicewell.session.messages import TEXT_PATH, Bubble, SaidBy, ToPhone
+from voicewell.shared.wire import written
+
+_STILL_SECONDS = 0.5
+A_WORD_SECONDS = 0.4
+_SCREENS_PER_SECOND = 60
+_FEWEST_FRAMES = 4
+ROUNDED_PX = 2
+_LINE_PX = 20
+_CONTROLS_TOP = HIGH - CONTROLS_HIGH
+LAST, NEXT = 19, 20
+_SAYS_MORE = (
+    "It says a little more than fits on one line.",
+    "Everything the grandmother remembered turned out to belong to somebody else.",
+    "Nobody had ever corrected her, and she never asked why.",
+)
+_WATCHES = """() => {
+  const numbers = new WeakMap();
+  let [frames, shown, before, moved] = [[], 0, "", 0];
+  const draws = (at) => {
+    requestAnimationFrame(draws);
+    const bubbles = [...document.querySelectorAll(".feed .bubble")];
+    for (const bubble of bubbles) {
+      numbers.has(bubble) || numbers.set(bubble, shown++);
+    }
+    const seen = new IntersectionObserver((entries) => {
+      seen.disconnect();
+      const drawnFirst = new Map(entries.toReversed().map((entry) => [entry.target, entry.boundingClientRect]));
+      const places = [...drawnFirst].map(([bubble, { top, bottom }]) => [numbers.get(bubble), top, bottom]);
+      const now = JSON.stringify(places);
+      [before, moved] = now === before ? [before, moved] : [now, at];
+      frames.push([at, places]);
+    });
+    bubbles.forEach((bubble) => seen.observe(bubble));
+  };
+  requestAnimationFrame(draws);
+  window.startsWatching = () => {
+    frames = frames.slice(-1);
+  };
+  window.watchedUntilStill = async (still) => {
+    const from = performance.now();
+    while (performance.now() - Math.max(from, moved) < still) {
+      await new Promise(requestAnimationFrame);
+    }
+    return frames;
+  };
+}"""
+
+
+@dataclass(frozen=True)
+class _Place:
+    top: float
+    bottom: float
+
+    @property
+    def high(self) -> float:
+        return self.bottom - self.top
+
+
+@dataclass(frozen=True)
+class Frame:
+    at: float
+    bubbles: Mapping[int, _Place]
+
+    @property
+    def newest(self) -> _Place:
+        return self.bubbles[max(self.bubbles)]
+
+
+type Watched = Sequence[Frame]
+
+
+class Conversation:
+    def __init__(self, phone: BrowserPhone, session: WebSocketRoute) -> None:
+        self.phone = phone
+        self._session = session
+
+    def is_told(self, message: ToPhone) -> None:
+        self._session.send(written(message))
+
+    async def watched(self, told: Sequence[ToPhone], *, every: float) -> Watched:
+        page = self.phone.page
+        await page.evaluate("startsWatching()")
+        for message in told:
+            self.is_told(message)
+            await asyncio.sleep(every)
+        frames = await page.evaluate("(still) => watchedUntilStill(still)", _STILL_SECONDS * 1000)
+        return [
+            Frame(at / 1000, {number: _Place(top, bottom) for number, top, bottom in bubbles})
+            for at, bubbles in sorted(frames)
+        ]
+
+    async def watched_in_turn(self, said: Mapping[str, Bubble]) -> dict[str, Watched]:
+        return {name: await self.watched([bubble], every=0) for name, bubble in said.items()}
+
+
+def says(number: int, *, more: int) -> Bubble:
+    return Bubble(TurnId(number), " ".join((f"This is Bubble {number}.", *_SAYS_MORE[:more])), None, "written")
+
+
+@asynccontextmanager
+async def conversing(phone: BrowserPhone) -> AsyncGenerator[Conversation, None]:
+    sessions: list[WebSocketRoute] = []
+
+    def connected(session: WebSocketRoute) -> None:
+        session.connect_to_server()
+        sessions.append(session)
+
+    await phone.page.route_web_socket(lambda address: urlsplit(address).path.endswith(TEXT_PATH), connected)
+    async with served(0, []) as voicewell:
+        host = voicewell.someone("host")
+        await host.signs_in()
+        started = await host.starts(await host.makes(GROUP))
+        await opens(voicewell, phone, f"/#key={started.guest_key}")
+        await phone.taps("Join session")
+        await phone.sees("Listening.")
+        conversation = Conversation(phone, sessions[-1])
+        for number in range(NEXT):
+            conversation.is_told(says(number, more=0))
+            conversation.is_told(SaidBy(VoiceNumber(number % 2), (TurnId(number),)))
+        await phone.sees(says(LAST, more=0).caption)
+        await phone.page.evaluate(_WATCHES)
+        await conversation.watched([], every=0)
+        yield conversation
+
+
+def hidden_px(watched: Watched) -> float:
+    hidden = 0.0
+    for frame in watched:
+        earlier = [one for one in watched if one.at <= frame.at - A_WORD_SECONDS] or watched[:1]
+        for number, was in earlier[-1].bubbles.items():
+            if number in frame.bubbles:
+                place = frame.bubbles[number]
+                hidden = max(hidden, place.top + min(place.high, was.high) - _CONTROLS_TOP)
+    return round(hidden, 1)
+
+
+def jumped_px(watched: Watched) -> float:
+    jumped = 0.0
+    for number in watched[-1].bubbles:
+        each = [(frame.at, frame.bubbles[number]) for frame in watched if number in frame.bubbles]
+        way = max(place.top for _, place in each) - min(place.top for _, place in each)
+        for (before, was), (after, now) in pairwise(each):
+            moved = abs(now.top - was.top)
+            glides = way * (after - before) * _SCREENS_PER_SECOND / _FEWEST_FRAMES + ROUNDED_PX
+            if moved > glides and max(was.bottom, now.bottom) > 0:
+                jumped = max(jumped, moved)
+    return round(jumped, 1)
+
+
+def strayed_px(watched: Watched, numbers: AbstractSet[int]) -> float:
+    strayed = [
+        abs(frame.bubbles[number].top - watched[0].bubbles[number].top) for frame in watched for number in numbers
+    ]
+    return round(max(strayed), 1)
+
+
+def bubbles_in_view(frame: Frame) -> set[int]:
+    return {number for number, place in frame.bubbles.items() if place.bottom > 0 and place.top < _CONTROLS_TOP}
+
+
+def grew(watched: Watched, number: int) -> int:
+    now = watched[-1].bubbles[number]
+    by = now.high - watched[0].bubbles.get(number, now).high
+    return round(by / abs(by)) if abs(by) >= _LINE_PX else 0
+
+
+def over(most: float, measured: Callable[[Watched], float], watched: Mapping[str, Watched]) -> dict[str, float]:
+    return {name: px for name, one in watched.items() if (px := measured(one)) > most}
+
+
+type Follows = Callable[[Conversation], Awaitable[Mapping[str, Watched]]]
+type Followed = Callable[[Follows], Mapping[str, Watched]]
