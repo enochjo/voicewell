@@ -1,157 +1,96 @@
-import { motionTime, tokenNumber } from "../look/token_values";
-import { clock } from "../world/clock";
-import { whenItsEndMoves } from "../world/visible_height";
-import { hear, scrollDown, scrolledTo } from "../world/world";
+import { sizesWatched, whenVisibleHeightMoves } from "../world/visible_height";
+import { hear, scrolledTo } from "../world/world";
+import { glide, type Laid, laidFrom, movedDown, type Rows, rowsIn } from "./gliding";
 import type { Following } from "./hooks/following";
-import { partIn } from "./session_parts";
+import { readersHand } from "./readers_hand";
+import { scrollOf } from "./scroll";
+import { isMarkedAs, partIn } from "./session_parts";
 
-const NEAR_THE_END = 60;
-const LEFT_TO_THE_READER = 0.2;
-const LONGEST_FRAME = 0.1;
+const JITTER = 4;
+const AT_THE_END = 20;
 
-export function closeUp(session: HTMLElement): void {
-  const past = -toItsEnd(session);
-  if (past >= 1) {
-    scrollDown(-past);
-  }
-}
-
-export function followingOf(session: HTMLElement, conversing: boolean, held: () => boolean): Following {
-  const conversation = conversing ? partIn(session, "conversation") : null;
-  scrollDown(toItsEnd(session));
-  const problems = problemsUnder(conversation, session);
+export function followingOf(session: HTMLElement, held: () => boolean): Following {
+  const isConversing = () => partIn(session, "conversation") !== null;
+  const scroll = scrollOf(session);
   let following = true;
-  let gliding = false;
-  let glidesFrom = scrolledTo();
-  let stopFrames: (() => void) | null = null;
-  let last = 0;
+  let conversing = isConversing();
+  let end = scroll.end();
+  scroll.goesTo(end);
+  let laid = laidFrom(end, rowsIn(session, scroll.from()));
 
-  const nearItsEnd = () => toItsEnd(session) < NEAR_THE_END;
-  const look = (readerScrolls: boolean) => {
-    if (held()) {
+  const atTheNewest = () => following && !held();
+  const settle = () => {
+    if (hand.isOn() && !browserMoved()) {
+      hearScroll();
+    }
+    const wasConversing = conversing;
+    conversing = isConversing();
+    const begins = conversing && !wasConversing;
+    following ||= begins;
+    const rows = rowsIn(session, scroll.from());
+    end = scroll.end();
+    const from = atTheNewest() ? end : Math.min(end, Math.max(0, stillFrom(laid, rows)));
+    const was = begins ? onlyInvitation(laid, from) : laid;
+    scroll.goesTo(from);
+    laid = laidFrom(from, rows);
+    glide({ was, now: laid });
+    watch(rows);
+  };
+  const browserMoved = () => {
+    const grew = scroll.end() - end;
+    return hand.isOn() ? grew < 0 && scrolledTo() >= end + grew - 1 : Math.abs(grew) >= 1;
+  };
+  const hearScroll = () => {
+    scroll.keepsWithin(end);
+    const by = scroll.from() - laid.from;
+    if (Math.abs(by) < 1) {
       return;
     }
-    if (nearItsEnd()) {
-      following = true;
-    } else if (readerScrolls) {
-      following = false;
+    if (hand.isOn()) {
+      readerScrolled(by);
+    } else if (atTheNewest()) {
+      scroll.goesTo(laid.from);
+    } else {
+      laid = { ...laid, from: laid.from + by };
     }
   };
-  const reader = readersHold((scrolledUp) => {
-    gliding &&= !scrolledUp;
-    look(scrolledUp);
+  const readerScrolled = (by: number) => {
+    scroll.drags(true);
+    laid = { ...laid, from: laid.from + by };
+    if (!held()) {
+      const left = end - laid.from;
+      following = following ? left <= JITTER : by > 0 && left <= AT_THE_END;
+    }
+  };
+
+  const hand = readersHand(() => {
+    scroll.drags(false);
+    settle();
   });
-  const scrolled = () => {
-    if (reader.holds() || (scrolledTo() < glidesFrom && !nearItsEnd())) {
-      reader.touched();
-    }
-    look(!gliding);
-  };
-  const endMoved = () => {
-    look(false);
-    problems.pushedDown();
-    if (!gliding) {
-      glidesFrom = scrolledTo();
-    }
-    gliding = following && !held();
-    if ((gliding || problems.lifted() > 0) && stopFrames === null) {
-      last = clock.now();
-      stopFrames = clock.frames(framed);
-    }
-  };
-  const framed = (now: number) => {
-    const gap = toItsEnd(session);
-    gliding &&= Math.abs(gap) >= 1;
-    if (!gliding && problems.lifted() === 0) {
-      stopFrames?.();
-      stopFrames = null;
-      return;
-    }
-    const settles = motionTime("--motion-glide");
-    const share = settles === 0 ? 1 : 1 - Math.exp(-Math.min(now - last, LONGEST_FRAME) / settles);
-    const closed = (left: number) => Math.min(left, Math.max(1, left * share));
-    last = now;
-    if (gliding && !reader.holds()) {
-      scrollDown(Math.sign(gap) * closed(Math.abs(gap)));
-    }
-    problems.liftTo(problems.lifted() - closed(problems.lifted()));
-  };
-
-  const stopHearing = whenItsEndMoves(conversation === null ? [session] : [session, conversation], endMoved);
+  const sizes = sizesWatched(settle);
+  const watch = (rows: Rows) => sizes.watch([session, ...[...rows.keys()].map((row) => partIn(row, "bubble") ?? row)]);
+  watch(laid.rows);
+  const stopHearingHeight = whenVisibleHeightMoves(settle);
   const unheard = new AbortController();
-  hear("scroll", scrolled, { passive: true, signal: unheard.signal });
+  hear("scroll", () => (browserMoved() ? settle() : hearScroll()), { passive: true, signal: unheard.signal });
   return {
-    endMoved,
-    toTheEnd: () => {
-      look(false);
-      if (following && !(reader.holds() || held())) {
-        scrollDown(toItsEnd(session));
-      }
-    },
+    settle,
     stop: () => {
-      stopFrames?.();
-      reader.stop();
-      problems.liftTo(0);
-      stopHearing();
+      hand.stop();
+      sizes.stop();
+      stopHearingHeight();
       unheard.abort();
     },
   };
 }
 
-interface ReadersHold {
-  readonly holds: () => boolean;
-  readonly touched: () => void;
-  readonly stop: () => void;
+function stillFrom(laid: Laid, rows: Rows): number {
+  const [firstInView] = [...laid.rows].filter(([row, { bottom }]) => bottom > laid.from && rows.has(row));
+  return firstInView === undefined ? laid.from : laid.from + movedDown(firstInView[0], { was: laid, rows });
 }
 
-function readersHold(letGo: (scrolledUp: boolean) => void): ReadersHold {
-  let caught: { readonly at: number; readonly stopWaiting: () => void } | null = null;
-  const touched = () => {
-    const at = caught?.at ?? scrolledTo();
-    caught?.stopWaiting();
-    const stopWaiting = clock.after(LEFT_TO_THE_READER, () => {
-      caught = null;
-      letGo(at - scrolledTo() >= 1);
-    });
-    caught = { at, stopWaiting };
-  };
-  const unheard = new AbortController();
-  for (const touch of ["touchstart", "touchmove", "wheel"] as const) {
-    hear(touch, touched, { passive: true, signal: unheard.signal });
-  }
-  return {
-    holds: () => caught !== null,
-    touched,
-    stop: () => {
-      caught?.stopWaiting();
-      unheard.abort();
-    },
-  };
-}
-
-function problemsUnder(conversation: HTMLElement | null, session: HTMLElement) {
-  let stoodHigh = conversation?.offsetHeight ?? 0;
-  let lifted = 0;
-  const liftTo = (by: number) => {
-    const problems = partIn(session, "problems");
-    lifted = problems === null ? 0 : by;
-    if (problems !== null) {
-      problems.style.transform = lifted === 0 ? "" : `translateY(${-lifted}px)`;
-    }
-  };
-  return {
-    lifted: () => lifted,
-    liftTo,
-    pushedDown: () => {
-      const high = conversation?.offsetHeight ?? 0;
-      liftTo(Math.max(0, lifted + high - stoodHigh));
-      stoodHigh = high;
-    },
-  };
-}
-
-function toItsEnd(session: HTMLElement): number {
-  const { top, bottom } = session.getBoundingClientRect();
-  const hidden = bottom - tokenNumber("--visible-height");
-  return hidden > 0 ? hidden : Math.min(0, Math.max(hidden, top));
-}
+const onlyInvitation = (was: Laid, from: number): Laid => ({
+  ...was,
+  from,
+  rows: new Map([...was.rows].filter(([row]) => isMarkedAs(row, "invitation"))),
+});

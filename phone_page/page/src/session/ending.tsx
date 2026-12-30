@@ -1,10 +1,8 @@
-import { type RefObject, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { ReceiptPaper, timeShown } from "../account/receipt";
 import { endedShown, type ReceiptToldShown } from "../core/ending";
 import { useCameIn } from "../look/hooks/came_in";
 import { useChanged } from "../look/hooks/changed";
-import { useResized } from "../look/hooks/resized";
-import { useSent } from "../look/hooks/sent";
 import { GIVES_WAY, TAKES_OVER, timed } from "../look/motion";
 import { motionTime } from "../look/token_values";
 import { MainButton } from "../parts/parts";
@@ -14,64 +12,37 @@ import { usePreparingRead } from "./hooks/preparing_read";
 import { useWhileItStands } from "./hooks/while_it_stands";
 import { Message, VOICEWELLS_CIRCLE, VOICEWELLS_NAME, VoicewellsBubble } from "./message";
 import { pulsing } from "./pulsing";
-import { standingIn } from "./session_parts";
+import { markedAs } from "./session_parts";
 import "./ending.css";
 
-const UNROLLS = timed("--motion-unroll", "--ease-unrolling");
 const oncePreparingIsRead = (then: () => void) => clock.after(motionTime("--motion-prepared"), then);
 
-interface EndingGiven {
-  readonly session: RefObject<HTMLElement | null>;
-  readonly comes: boolean;
-  readonly toTheEnd: () => void;
-}
-
-export function Ending(given: EndingGiven) {
-  const { comes } = given;
+export function Ending({ comes }: { readonly comes: boolean }) {
   const { happened, page, world } = usePage();
   const { line, receipt } = endedShown(page, true, timeShown(world));
   if (receipt !== null) {
-    return <HostsEnding {...given} />;
+    return <HostsEnding comes={comes} />;
   }
   return (
-    <VoicewellsBubble rises={comes}>
-      <div className="voicewell-says ended-guest" role="status">
-        <p>{line}</p>
-        <MainButton onClick={() => happened({ kind: "start_another_tapped" })}>Go to Start</MainButton>
-      </div>
-    </VoicewellsBubble>
+    <div {...markedAs("ending")}>
+      <VoicewellsBubble rises={comes}>
+        <div className="voicewell-says ended-guest" role="status">
+          <p>{line}</p>
+          <MainButton onClick={() => happened({ kind: "start_another_tapped" })}>Go to Start</MainButton>
+        </div>
+      </VoicewellsBubble>
+    </div>
   );
 }
 
-function HostsEnding({ session, comes, toTheEnd }: EndingGiven) {
+function HostsEnding({ comes }: { readonly comes: boolean }) {
   const { happened, page, world } = usePage();
-  const bubble = useRef<HTMLDivElement>(null);
-  const sheet = useRef<HTMLDivElement>(null);
-  const circle = useRef<HTMLDivElement>(null);
   const read = usePreparingRead(!comes, oncePreparingIsRead);
-  const tall = () => bubble.current?.getBoundingClientRect().height ?? 0;
-  useResized(tall, toTheEnd);
-  useSent(
-    () => [
-      ...standingIn(session.current),
-      { part: circle.current, line: "top", cuts: null },
-      { part: bubble.current, line: "bottom", cuts: null },
-      { part: sheet.current, line: -tall(), cuts: null },
-    ],
-    UNROLLS,
-    null,
-  );
   const { line, receipt } = endedShown(page, read, timeShown(world));
   return (
-    <Message
-      circle={<div ref={circle}>{VOICEWELLS_CIRCLE}</div>}
-      rises={comes}
-      continues={false}
-      whose="voicewell"
-      bubble={bubble}
-    >
-      <div className="ended-slot">
-        <div className="ended-sheet" ref={sheet}>
+    <div {...markedAs("ending")}>
+      <Message circle={VOICEWELLS_CIRCLE} rises={comes} continues={false} whose="voicewell" bubble={null}>
+        <div className="ended-sheet">
           {VOICEWELLS_NAME}
           <div role="status">
             {line}
@@ -79,11 +50,11 @@ function HostsEnding({ session, comes, toTheEnd }: EndingGiven) {
           </div>
           {receipt?.stage === "come" ? <ReceiptPaper receipt={receipt.came} /> : null}
         </div>
-      </div>
-      <div className="ended-foot">
-        <MainButton onClick={() => happened({ kind: "start_another_tapped" })}>Start another session</MainButton>
-      </div>
-    </Message>
+        <div className="ended-foot" {...markedAs("foot")}>
+          <MainButton onClick={() => happened({ kind: "start_another_tapped" })}>Start another session</MainButton>
+        </div>
+      </Message>
+    </div>
   );
 }
 

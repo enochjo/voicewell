@@ -4,7 +4,7 @@ One corrected word can wrap a Bubble's lines anew. The words that differed used 
 
 So words that differ are replaced at once and the new ones fade in. The rest are where they belong at once. Words are typed in order: a better word waits while one before it is still being typed, as it left a hole between them.
 
-A Bubble that changes size moves as one. Its outline, its words and what is below it share one motion. Its lines slide together from the side their language starts on, so Arabic, which starts on the side that stays, doesn't move. Nothing shows outside the outline while it grows.
+A Bubble that changes size moves as one. Its outline, its words and the Bubbles around it share one motion (ADR 220). Its lines slide together from the side their language starts on, so Arabic, which starts on the side that stays, doesn't move. Nothing shows outside the outline while it grows.
 
 We rejected sliding each word on its own, as words then crossed each other and the edge of the Bubble.
 

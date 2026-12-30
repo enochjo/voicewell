@@ -1,8 +1,6 @@
 import { type ReactNode, useRef, useState } from "react";
 import { sessionShown } from "../core/session";
 import { useChanged } from "../look/hooks/changed";
-import { useLastDrawn } from "../look/hooks/last_drawn";
-import { useSent } from "../look/hooks/sent";
 import { FOLDS, useKeptUntilGone } from "../look/motion";
 import { usePage } from "../world/page_given";
 import { Conversation } from "./conversation";
@@ -26,7 +24,7 @@ export function Session() {
   const [menuOver, menuGone] = useKeptUntilGone(menuOut || null);
   const under = card !== null || menuOver !== null;
   const [sawItEnd] = useState(!ended);
-  const toTheEnd = useFollowing(followingOf, session, { conversing: conversation !== null, held: under });
+  useFollowing(followingOf, session, under);
   return (
     <>
       <main className="session" ref={session} inert={under}>
@@ -39,8 +37,8 @@ export function Session() {
               circleTapped={voicesNameable ? (bubble) => happened({ kind: "circle_tapped", bubble }) : null}
             />
           )}
-          {problems === null ? null : <Problems problems={problems} held={under} session={session} />}
-          {ended && menuOver === null ? <Ending session={session} comes={sawItEnd} toTheEnd={toTheEnd} /> : null}
+          {problems === null ? null : <Problems problems={problems} held={under} />}
+          {ended && menuOver === null ? <Ending comes={sawItEnd} /> : null}
         </BelowInvitation>
       </main>
       <Veil shows={covered} veil={dimming.veil} />
@@ -61,8 +59,6 @@ export function Session() {
 
 function BelowInvitation({ waits, children }: { readonly waits: boolean; readonly children: ReactNode }) {
   const below = useRef<HTMLDivElement>(null);
-  const foldsUp = useLastDrawn(waits) && !waits;
-  useSent(() => [{ part: below.current, line: "top", cuts: null }], foldsUp ? FOLDS : null, null);
   useChanged(below, { look: "opacity", ...FOLDS, there: null }, waits);
   return (
     <div className={waits ? "below-invitation waits" : "below-invitation"} ref={below}>

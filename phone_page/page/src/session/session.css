@@ -19,6 +19,8 @@
   padding: var(--page-top) var(--page-right) 0 var(--page-left);
   margin-bottom: var(--keyboard-room);
   background: var(--page);
+  overflow: clip;
+  overflow-anchor: none;
 }
 .problems {
   display: flex;

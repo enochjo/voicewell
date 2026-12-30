@@ -1,33 +1,27 @@
-import type { Stands } from "../look/hooks/sent";
+export type RowPart = "invitation" | "message" | "problem" | "ending";
 
-type SessionPart = "invitation" | "conversation" | "problems" | "problem" | `circle ${number}` | BubblePart;
+export type SlidingPart = "speaker" | "said" | "not captioned" | "foot";
 
-type BubblePart = "bubble" | "speaker" | "said" | "shows original" | "not captioned";
+type SessionPart = RowPart | SlidingPart | "conversation" | "bubble" | "shows original" | `circle ${number}`;
 
 export const markedAs = (part: SessionPart) => ({ "data-part": part });
 
 export function partIn(session: HTMLElement, part: SessionPart): HTMLElement | null {
-  return session.querySelector(`[data-part="${part}"]`);
+  return session.querySelector(marked([part]));
 }
 
-export function partAround(inside: HTMLElement, part: BubblePart): HTMLElement {
-  const around = inside.closest<HTMLElement>(`[data-part="${part}"]`);
+export const partsIn = (around: HTMLElement, parts: readonly SessionPart[]): readonly HTMLElement[] => [
+  ...around.querySelectorAll<HTMLElement>(marked(parts)),
+];
+
+export function partAround(inside: HTMLElement, parts: readonly SessionPart[]): HTMLElement {
+  const around = inside.closest<HTMLElement>(marked(parts));
   if (around === null) {
-    throw new Error(`Drawn outside a session's ${part}`);
+    throw new Error(`Drawn outside a session's ${parts.join(" or ")}`);
   }
   return around;
 }
 
-const STANDING: readonly SessionPart[] = ["invitation", "conversation", "problem"];
+export const isMarkedAs = (element: HTMLElement, part: SessionPart) => element.matches(marked([part]));
 
-export function standingIn(session: HTMLElement | null): readonly Stands[] {
-  return session === null ? [] : partsIn(session, STANDING).map((part) => ({ part, line: "top", cuts: null }));
-}
-
-const SLIDING: readonly SessionPart[] = ["speaker", "said", "not captioned"];
-
-export const slidingIn = (bubble: HTMLElement): readonly HTMLElement[] => partsIn(bubble, SLIDING);
-
-const partsIn = (around: HTMLElement, parts: readonly SessionPart[]) => [
-  ...around.querySelectorAll<HTMLElement>(parts.map((part) => `[data-part="${part}"]`).join()),
-];
+const marked = (parts: readonly SessionPart[]) => parts.map((part) => `[data-part="${part}"]`).join();

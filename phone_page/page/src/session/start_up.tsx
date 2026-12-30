@@ -3,11 +3,12 @@ import { type FillingShown, isShownFilling, startUpShown } from "../core/start_u
 import { type Arrival, useCameIn } from "../look/hooks/came_in";
 import { useChanged } from "../look/hooks/changed";
 import { useSent } from "../look/hooks/sent";
-import { FOLDS, GIVES_WAY, timed, timedAfter, useKeptUntilGone } from "../look/motion";
+import { GIVES_WAY, timed, timedAfter, useKeptUntilGone } from "../look/motion";
 import { tokenNumber } from "../look/token_values";
 import { QuietButton } from "../parts/parts";
 import { clock } from "../world/clock";
 import { usePage } from "../world/page_given";
+import { GLIDES } from "./gliding";
 import { useFillSteps } from "./hooks/fill_steps";
 import "./start_up.css";
 
@@ -37,7 +38,7 @@ function Foot({ foldedAway }: { readonly foldedAway: () => void }) {
   const ready = shown?.kind === "ready";
   const [grown, setGrown] = useState(ready);
   useChanged(label, { look: "opacity", ...SAYS_ITS_OWN, there: () => setGrown(ready) }, ready);
-  useSent(() => [{ part: surface.current, line: "top", cuts: held.current }], waits ? null : FOLDS, foldedAway);
+  useSent(() => [{ part: surface.current, line: "top", cuts: held.current }], waits ? null : GLIDES, foldedAway);
   if (shown === null) {
     return null;
   }

@@ -55,7 +55,7 @@ function share(link: string, happened: Happened): void {
 
 export const scrolledTo = (): number => window.scrollY;
 
-export const scrollDown = (by: number): void => window.scrollBy(0, by);
+export const scrollTo = (top: number): void => window.scrollTo({ top, behavior: "instant" });
 
 export function hear<Kind extends keyof WindowEventMap>(
   kind: Kind,

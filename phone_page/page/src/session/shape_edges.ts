@@ -1,5 +1,5 @@
 import { tokenNumber } from "../look/token_values";
-import { stillToGo } from "./bubble_slides";
+import { lateEdges } from "./gliding";
 import type { BubbleAndCircle } from "./hooks/drawn_around";
 import { type Edge, type Line, lineFrom, type Melted, type Point, type Slope, walked } from "./shape_line";
 import { eased, held } from "./share";
@@ -9,6 +9,7 @@ const CLEAR_ACROSS = 1.25;
 const CLEARLY = 0.02;
 
 export interface Sizes {
+  readonly top: number;
   readonly right: number;
   readonly wide: number;
   readonly high: number;
@@ -28,13 +29,14 @@ export interface Sizes {
 export function sizesOf(lines: Element, { bubble, circlePlace, continues }: BubbleAndCircle, within: number): Sizes {
   const both = lines.getBoundingClientRect();
   const { right, width, height } = bubble.getBoundingClientRect();
-  const late = stillToGo(bubble);
-  const [wide, high] = [width - late.wide, height - late.high];
+  const late = lateEdges(bubble);
+  const [wide, high] = [width - late.far, height - late.top - late.bottom];
   const across = circlePlace.getBoundingClientRect().width;
   const circle = across / 2;
   const { borderTopLeftRadius, borderTopRightRadius } = getComputedStyle(bubble);
   const cornerOf = (radius: string) => Math.min(Number.parseFloat(radius), wide / 2, high / 2);
   return {
+    top: late.top,
     right: right - both.left,
     wide,
     high,
