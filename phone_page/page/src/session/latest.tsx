@@ -28,10 +28,12 @@ function LatestButton({ shows, under, newest, tapped, gone }: LatestGiven & { re
     <button
       type="button"
       className={shows ? "latest" : "latest going"}
-      inert={under || !shows}
+      inert={under}
       onClick={({ currentTarget }) => {
-        currentTarget.focus({ preventScroll: true });
-        tapped();
+        if (shows) {
+          currentTarget.focus({ preventScroll: true });
+          tapped();
+        }
       }}
       ref={button}
     >
