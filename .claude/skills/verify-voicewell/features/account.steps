@@ -1,0 +1,31 @@
+owner opens /
+owner taps Continue with a fake Google
+owner taps Account, $5.00
+owner taps Credits $5.00
+owner sees Buy Credits.
+owner pictures 1-offers
+jon opens /
+jon taps Continue with a fake Google
+jon taps Account, $5.00
+jon pictures 2-account
+jon taps Credits $5.00
+jon sees Buying Credits isn't open to your Account yet.
+jon pictures 3-credits
+owner runs gift jon@voicewell.test 2.50 for a test
+jon reloads
+jon taps Account, $7.50
+jon pictures 4-gift-seen
+jon taps Sign out
+jon sees Continue with a fake Google
+jon pictures 5-signed-out
+jon reloads
+jon taps Continue with a fake Google
+jon taps Account, $7.50
+jon taps Delete Account
+jon sees This can't be undone.
+jon pictures 6-deleting
+owner runs accounts
+jon confirms Delete Account
+jon sees Continue with a fake Google
+jon pictures 7-deleted
+owner runs accounts

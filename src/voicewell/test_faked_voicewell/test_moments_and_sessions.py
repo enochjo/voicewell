@@ -1,5 +1,4 @@
 import asyncio
-import re
 from collections.abc import Awaitable, Callable
 from pathlib import Path
 from types import MappingProxyType
@@ -12,7 +11,7 @@ from voicewell.faked_voicewell.browser import BrowserPhone, DoesNotFillTheScreen
 from voicewell.faked_voicewell.filling import Fault
 from voicewell.faked_voicewell.held_phone import FromTheTab, NoPhone
 from voicewell.faked_voicewell.moments import MOMENTS, Scrolled, pictured
-from voicewell.faked_voicewell.sessions import SESSIONS, played
+from voicewell.faked_voicewell.sessions import played
 
 _CIRCLE_MOVES_PX = 14
 _LONG_PAGE = (
@@ -69,12 +68,6 @@ def test_every_moment_opens_and_fills_the_screen(engine: Engine) -> None:
     went = shown_on(engine, all_at_once)
 
     assert {moment: wrong for moment, wrong in zip(MOMENTS, went, strict=True) if wrong is not None} == {}
-
-
-def test_github_offers_the_owner_exactly_the_moments_and_sessions_there_are() -> None:
-    offers = Path(".github/workflows/iphone.yml").read_text(encoding="utf-8").partition("options:\n")[2]
-
-    assert re.findall(r"^ +- (.+)$", offers.partition("\n\n")[0], re.MULTILINE) == ["all", *MOMENTS, *SESSIONS]
 
 
 def test_a_page_that_stops_short_of_the_screens_edges_is_refused(engine: Engine, tmp_path: Path) -> None:

@@ -183,12 +183,8 @@ The time after which a stuck run of the **Tests** is stopped.
 The real **Front desk** with everything outside it faked, so it needs no account and costs nothing. Its **Tests** and random trials use it directly, on a clock that skips ahead; `scripts/run-faked` serves it to a browser, with the shipped **Phone page** and real sessions.
 _Avoid_: Mock server, test rig
 
-**Finger**:
-What taps, swipes and types on the simulated iPhone, finding things by their names on its screen.
-_Avoid_: Driver, robot
-
 **Held phone**:
-What the **Faked Voicewell** is opened, tapped and pictured on: Android's browser engine, Safari's, or the simulated iPhone when asked for.
+What the **Faked Voicewell** is opened, tapped and pictured on: Android's browser engine or Safari's.
 _Avoid_: Device, emulator
 
 **Moment**:

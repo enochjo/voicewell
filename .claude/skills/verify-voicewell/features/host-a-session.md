@@ -1,0 +1,34 @@
+# Host a session
+
+Someone signed in starts a session with one of their Groups, brings people in with an Invite link, and ends it for everyone. They then see a Receipt of what it cost.
+
+## Sub-features
+
+- `host.start`: Start session leads to a session that the Host can join.
+- `host.invite`: the Host copies an Invite link that lets a Guest in.
+- `host.end`: ending it tells every phone, and nothing stays rented.
+- `host.receipt`: the Host sees the Receipt, and the Front desk keeps the same one.
+
+## How to get to it (user POV)
+
+- Start, signed in, with a Group chosen: Start session.
+- The end of a session: Start another session.
+- To invite: Copy link, Share link or the QR code, in Voicewell's first Bubble or under Invite people in the Menu.
+- To end: the Menu, End session, then End for everyone.
+
+## Driving it with verify
+
+Preconditions: the baseline.
+
+`$verify drive <run> host-a-session < .claude/skills/verify-voicewell/features/host-a-session.steps`
+
+- **Start (`host.start`).** `ann taps Start session`, and `3-before-joining` offers Join session and Join without mic.
+- **Invite (`host.invite`).** `ann taps Copy link`, then `ben follows ann`. Ann's Menu says `2 here`.
+- **End (`host.end`).** `owner runs sessions` lists Book club before `ann taps End for everyone`, and nothing after. `8-guest-told` tells Ben that the session has ended.
+- **Receipt (`host.receipt`).** `7-receipt` and `owner runs receipts ann@voicewell.test` have the same card, prices, tokens and Credits.
+
+## Gotchas
+
+- A session of a few seconds costs less than a cent, so the Receipt says $0.00 and Credits stay $5.00. That doesn't prove the sums: `scripts/test src/voicewell/test_front_desk/test_credits.py` does.
+- Copy link says Copied for two seconds only.
+- The page writes times as the browser's zone has them, and the owner's commands in UTC.

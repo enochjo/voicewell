@@ -1,0 +1,40 @@
+fay opens /
+fay taps Continue with a fake Google
+fay taps a new Group
+fay types Film night
+fay taps Create
+fay taps Start session
+fay taps Join without mic
+fay taps Copy link
+gil follows fay
+gil taps English
+gil taps 한국어
+gil taps Join session
+gil sees [kor_Hang] YES, I THINK WE ARE ALL HERE.
+gil pictures 1-caption
+gil taps Words as heard
+gil pictures 2-as-heard
+fay sees Yes, I think we are all here.
+fay pictures 3-unnamed
+fay taps Name Voice 2
+fay sees Who is this?
+fay taps Their name
+fay types Bob
+fay taps Remember this voice
+fay pictures 4-naming
+owner runs voices
+fay taps Save
+fay loses Who is this?
+fay sees Name Bob
+fay pictures 5-named
+gil sees Name Bob
+gil pictures 6-named-for-others
+owner runs voices
+fay taps Menu
+fay taps My language English
+fay taps 한국어
+fay sees [kor_Hang] YES, I THINK WE ARE ALL HERE.
+fay pictures 7-language-changed
+fay taps End session
+fay taps End for everyone
+fay sees Here's your receipt.

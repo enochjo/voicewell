@@ -1,0 +1,31 @@
+cho opens /
+cho taps Continue with a fake Google
+cho taps a new Group
+cho types Choir
+cho taps Create
+cho taps Start session
+cho taps Join without mic
+cho taps Copy link
+dan follows cho
+dan sees Join Choir
+dan pictures 1-invited
+dan taps English
+dan pictures 2-languages
+dan taps 한국어
+dan pictures 3-korean-chosen
+dan taps Join session
+dan sees [kor_Hang] YES, I THINK WE ARE ALL HERE.
+dan pictures 4-reading-korean
+eli follows cho
+eli taps Join without mic
+eli sees Yes, I think we are all here.
+eli taps Menu
+eli sees 3 here
+eli pictures 5-reading-without-mic
+eli taps Mic Off
+eli sees What your mic hears goes to a rented computer
+eli pictures 6-told-where-sound-goes
+cho taps Menu
+cho taps End session
+cho taps End for everyone
+eli sees The session has ended.

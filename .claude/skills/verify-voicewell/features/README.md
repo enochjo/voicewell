@@ -1,0 +1,38 @@
+# Voicewell's verification map
+
+What people do with Voicewell, and how to prove that each still works. Read this first, then the file of the feature you changed. Words with capitals are `GLOSSARY.md`'s.
+
+## Baseline preconditions
+
+- `verify up <run>` has said that the run is worth driving.
+- No session is live: `owner runs sessions` lists none.
+- Nobody in the journey has been used in this run before.
+
+## Driving conventions
+
+- Each feature has a `.steps` file that drives it whole. Run it as it is, or copy the lines you need.
+- Journeys with a session go one after another. `account.steps` has none, so it may run beside another.
+- Let only one phone in a session have its mic on, and the others tap Join without mic. With two, every Turn shows twice, which is the faked mic's fault: [issue 15](https://github.com/enochjo/voicewell/issues/15).
+- Find things by the names in `.aria.txt`, never by where they are.
+
+## Proof and skip reporting
+
+- Name the feature's ID, such as `host.end`, and the way in that you used, with each picture.
+- Say which ways in you didn't try. One proves nothing of another.
+- If a step can't be reached, give the step and what it needed. Don't change the journey until it passes.
+
+## Feature entry contract
+
+Each file has a title, a paragraph on what a person sees, and four sections: `Sub-features`, `How to get to it (user POV)`, `Driving it with verify` and `Gotchas`. Leave out how the code does it.
+
+## Features
+
+- [Host a session](./host-a-session.md): start one, invite people, end it and read the Receipt.
+- [Join by invite](./join-by-invite.md): open an Invite link, choose a language, and join with or without a mic.
+- [Read and name](./read-and-name.md): follow Captions, see the words as heard, name a Voice and have it remembered.
+- [Groups](./groups.md): make one, become a Member, remove a Member and leave.
+- [Account](./account.md): see and buy Credits, sign out and delete the Account.
+
+## Not in the map
+
+`scripts/picture` opens these: "Credits low", "All rooms busy", "Start failed", "More Groups than fit", "Voices", and, in "A whole session as a Guest", a refused mic, a lost connection and a blocked Google. Nothing here pays at Stripe's checkout, gets a refund, or uses Share link, which opens the phone's own sheet.
