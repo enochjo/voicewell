@@ -118,6 +118,10 @@ _Avoid_: LLM for Haiku, which only suggests and translates
 **Size**:
 How big one of the **Speech models** is: 300M, 1B, 3B or 7B. Unless the **Host** chooses, it is 3B for the CTC and 1B for the LLM.
 
+**Precision**:
+How finely the numbers in the **Speech models** are kept: half precision, as always on voicewell.stream, or 8 bits, which takes less memory.
+_Avoid_: Quantization, compression
+
 **Diarizer**:
 The model that tells who is talking when in one **Recording**, without knowing who they are.
 

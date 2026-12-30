@@ -15,21 +15,23 @@ from transformers import (
 )
 
 from voicewell.session.listener import RATE, HeardAs, as_heard
+from voicewell.session.listener.eight_bits import put_in_eight_bits
+from voicewell.session.listener.gpu import Gpu
 from voicewell.shared.languages import SPEAKABLE, LanguageCode, may_be_heard
-from voicewell.shared.speech_models import CTC, LLM, SpeechModel, SpeechModels
+from voicewell.shared.speech_models import CTC, LLM, Precision, SpeechModel, SpeechModels
 
 _MOST_CORRECTIONS = 12
 _THE_END = "</s>"
 _NO_FIT = 10_000.0
-_PRECISION = torch.bfloat16
+_HALF_PRECISION = torch.bfloat16
 
 type _WrittenIn = tuple[LanguageCode, str]
 
 
 class LoadedSpeechModels:
-    def __init__(self, models: SpeechModels, device: torch.device) -> None:
-        self._ctc = _Ctc(CTC[models.ctc], device)
-        self._llm = _Llm(LLM[models.llm], device)
+    def __init__(self, models: SpeechModels, precision: Precision, gpu: Gpu) -> None:
+        self._ctc = _Ctc(CTC[models.ctc], precision, gpu)
+        self._llm = _Llm(LLM[models.llm], precision, gpu)
 
     def live(self, sounds: Sequence[torch.Tensor]) -> list[str]:
         return self._ctc.written(self._ctc.chances(sounds))
@@ -76,11 +78,13 @@ class _WordsProcessor(Protocol):
 
 
 class _Ctc:
-    def __init__(self, model: SpeechModel, device: torch.device) -> None:
-        self._device = device
+    def __init__(self, model: SpeechModel, precision: Precision, gpu: Gpu) -> None:
+        self._device, self._scores = gpu.device, gpu.scores_ctc
         self._processor = _processor(model)
-        self._model = AutoModelForCTC.from_pretrained(model.name, revision=model.revision, dtype=_PRECISION)
-        self._model.to(device).eval()
+        self._model = AutoModelForCTC.from_pretrained(
+            model.name, revision=model.revision, dtype=_HALF_PRECISION, attn_implementation=gpu.attention
+        )
+        _put_on(gpu, self._model, precision)
         self._blank: int = self._model.config.blank_token_id
         self._silent = {*self._processor.tokenizer.all_special_ids, self._blank}
         self._letters = _letters(self._processor.tokenizer)
@@ -99,9 +103,9 @@ class _Ctc:
         allowed[:, self._never_heard] = -torch.inf
         spelled = [_spelled(words, self._places) for words in said]
         losses = torch.nn.functional.ctc_loss(
-            allowed.log_softmax(dim=-1)[:, None].expand(-1, len(said), -1),
+            allowed.log_softmax(dim=-1).to(self._scores)[:, None].expand(-1, len(said), -1),
             torch.nn.utils.rnn.pad_sequence([torch.tensor(each) for each in spelled], batch_first=True).to(
-                self._device
+                self._scores
             ),
             torch.full((len(said),), len(chances)),
             torch.tensor([len(each) for each in spelled]),
@@ -114,7 +118,7 @@ class _Ctc:
         inputs = self._processor(
             [sound.numpy() for sound in sounds], sampling_rate=RATE, return_tensors="pt", padding=True
         )
-        chances: torch.Tensor = self._model(**inputs.to(self._device, dtype=_PRECISION)).logits.float()
+        chances: torch.Tensor = self._model(**inputs.to(self._device, dtype=_HALF_PRECISION)).logits.float()
         return chances
 
     def _likeliest(self, chances: torch.Tensor, *, never: Sequence[int]) -> str:
@@ -125,11 +129,13 @@ class _Ctc:
 
 
 class _Llm:
-    def __init__(self, model: SpeechModel, device: torch.device) -> None:
-        self._device = device
+    def __init__(self, model: SpeechModel, precision: Precision, gpu: Gpu) -> None:
+        self._device = gpu.device
         self._processor = _processor(model)
-        self._model = AutoModelForMultimodalLM.from_pretrained(model.name, revision=model.revision, dtype=_PRECISION)
-        self._model.to(device).eval()
+        self._model = AutoModelForMultimodalLM.from_pretrained(
+            model.name, revision=model.revision, dtype=_HALF_PRECISION, attn_implementation=gpu.attention
+        )
+        _put_on(gpu, self._model, precision)
         letters = _letters(self._processor.tokenizer)
         self._places = _places(letters)
         ends = self._processor.tokenizer.convert_tokens_to_ids(_THE_END)
@@ -139,11 +145,11 @@ class _Llm:
         self._never_in = torch.zeros(len(SPEAKABLE), self._model.config.text_config.vocab_size, dtype=torch.bool)
         for row, language in enumerate(SPEAKABLE):
             self._never_in[row, _never_heard(letters, languages=(language,))] = True
-        self._never_in = self._never_in.to(device)
+        self._never_in = self._never_in.to(gpu.device)
 
     def asked(self, sound: torch.Tensor) -> torch.Tensor:
         inputs = self._processor.apply_transcription_request([sound.numpy()] * len(SPEAKABLE), language=list(SPEAKABLE))
-        inputs = inputs.to(self._device, dtype=_PRECISION)
+        inputs = inputs.to(self._device, dtype=_HALF_PRECISION)
         places = inputs["input_ids"]
         heard = self._model.get_audio_features(inputs["input_values"][:1], inputs["padding_mask"][:1]).pooler_output
         asked: torch.Tensor = self._model.get_input_embeddings()(places)
@@ -199,6 +205,12 @@ class _Llm:
         ).logits
         chances: torch.Tensor = logits.float().log_softmax(dim=-1)
         return chances
+
+
+def _put_on(gpu: Gpu, model: torch.nn.Module, precision: Precision) -> None:
+    if precision == "8-bit":
+        put_in_eight_bits(model)
+    model.to(gpu.device).eval()
 
 
 def _what_follows(so_far: Sequence[int], *, draft: Sequence[int]) -> Sequence[int]:

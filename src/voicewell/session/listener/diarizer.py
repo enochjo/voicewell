@@ -16,6 +16,7 @@ from transformers.models.nemotron3_diarization.processing_nemotron3_diarization 
 )
 
 from voicewell.session.listener import DiarizerStep, RecordingId, Streaming
+from voicewell.session.listener.gpu import Gpu
 
 _MODEL = "nvidia/Nemotron-3-Diarization"
 _MODEL_REVISION = "52a432672732425e4c19765b9fec9b5810e6f4ba"
@@ -24,11 +25,11 @@ _LOG_GUARD = 2**-24
 
 
 class Diarizer:
-    def __init__(self, device: torch.device) -> None:
+    def __init__(self, gpu: Gpu) -> None:
         diarizer = AutoModelForAudioFrameClassification.from_pretrained(
-            _MODEL, revision=_MODEL_REVISION, dtype=torch.float32
+            _MODEL, revision=_MODEL_REVISION, dtype=torch.float32, attn_implementation=gpu.attention
         )
-        diarizer.to(device).eval()
+        diarizer.to(gpu.device).eval()
         self._model: Nemotron3DiarizationForAudioFrameClassification = diarizer
         self._remembering: Nemotron3DiarizationStreamingConfig = diarizer.config.streaming_config
         made: Callable[[str], Nemotron3DiarizationProcessor] = functools.partial(
@@ -44,7 +45,7 @@ class Diarizer:
             chunk=processor.num_samples_per_audio_chunk,
             reach_back=-processor.audio_chunk_start(0),
         )
-        self._view = _View(processor, device)
+        self._view = _View(processor, gpu.device)
         self._memories: dict[RecordingId, Nemotron3DiarizationSpeakerCache] = {}
 
     @torch.inference_mode()
