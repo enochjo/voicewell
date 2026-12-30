@@ -177,12 +177,7 @@ def _loaded(speech_models: SpeechModels, precision: Precision) -> Listener:
 
 def _tell(machine: OwnMachine, chosen: Settings) -> None:
     link, address = machine.host_link, machine.reached.addresses[0]
-    print("\nVoicewell is on. To host, scan this with your phone, or open the Host link on it:\n")
-    segno.make(link).terminal(compact=True)
-    print(f"\n  {link}\n")
-    print("Keep it to yourself: whoever has it can host, and see your Groups. Guests join by the Invite link.")
-    if others := machine.other_host_links:
-        print("If your phone can't open that one, this machine has other addresses:\n\n  " + "\n  ".join(others) + "\n")
+    print("\nVoicewell is on. Ctrl-C ends it.")
     if chosen.own_address is None:
         print(
             f"If a phone can't reach the page at all, let port {chosen.port} through this machine's firewall. On a Mac, "
@@ -194,4 +189,9 @@ def _tell(machine: OwnMachine, chosen: Settings) -> None:
         )
     else:
         print(f"{address} has to lead to http://127.0.0.1:{chosen.port}, on this machine.")
-    print("Ctrl-C ends it.", flush=True)
+    if others := machine.other_host_links:
+        print("If your phone can't open the link below, this machine has others:\n\n  " + "\n  ".join(others) + "\n")
+    print("The Host link is yours alone: whoever has it can host, and see your Groups. Guests join by the Invite link.")
+    print("To host, scan this with your phone, or open the Host link on it:\n")
+    segno.make(link).terminal(compact=True)
+    print(f"\n  {link}", flush=True)
