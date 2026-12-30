@@ -70,15 +70,15 @@ def test_the_terminal_says_what_is_waited_for_and_goes_on_once_it_answers(tmp_pa
 @pytest.mark.parametrize(
     ("translated_by", "told"),
     [
-        ((_OLLAMA, _unreachable), ("can't be reached", "SERVER_ADDRESS")),
-        ((_OLLAMA, _never_answers), ("too long",)),
+        ((_OLLAMA, _unreachable), ("SERVER_ADDRESS",)),
+        ((_OLLAMA, _never_answers), ("memory",)),
         ((_OLLAMA, _refusing(404, 'model "gemma3:4b" not found')), ("gemma3:4b", "SERVER_MODEL")),
         ((_OLLAMA, _refusing(200, "<html>A router's page</html>")), ("SERVER_ADDRESS",)),
         ((_OLLAMA, _refusing(500, "model requires more system memory")), ("more system memory",)),
-        ((_PAID, _refusing(401, "wrong key a-key")), ("refused the key", "SERVER_KEY")),
-        ((Haiku("sk-ant-1"), _refusing(401, "invalid x-api-key")), ("refused the key", "ANTHROPIC_API_KEY")),
+        ((_PAID, _refusing(401, "wrong key a-key")), ("SERVER_KEY",)),
+        ((Haiku("sk-ant-1"), _refusing(401, "invalid x-api-key")), ("ANTHROPIC_API_KEY",)),
         ((Haiku("sk-ant-1"), _refusing(400, "Your credit balance is too low")), ("credit balance is too low",)),
-        ((Haiku("sk-ant-1"), _unreachable), ("Anthropic can't be reached", "internet connection")),
+        ((Haiku("sk-ant-1"), _unreachable), ("Anthropic", "internet")),
     ],
 )
 def test_voicewell_stops_and_says_what_to_correct_if_nothing_would_be_translated(

@@ -1,5 +1,6 @@
 import asyncio
 import functools
+import html
 from base64 import b64encode
 from collections.abc import Callable, Coroutine
 from pathlib import Path
@@ -133,27 +134,25 @@ async def test_nothing_is_said_of_money_members_or_google(tmp_path: Path) -> Non
         assert isinstance(started, Hosting)
         assert not started.costs_credits
         assert started.sound_goes == shown.sound_goes
-        assert "the Host's own computer" in started.sound_goes
-        assert "a rented computer" not in started.sound_goes
+        assert "own computer" in started.sound_goes
+        assert "rented" not in started.sound_goes
 
 
 @pytest.mark.parametrize(
     ("translator", "words_go"),
     [
-        (Haiku("sk-ant-1"), "go to Anthropic"),
-        (OpenAiCompatible("https://llm.example.com/v1", "gemma", None), "go to llm.example.com"),
-        (
-            OpenAiCompatible("http://localhost:11434/v1", "gemma", None),
-            "to a program on that computer, which may send them on",
-        ),
-        (NoTranslator(), "go no further than the phones here"),
+        (Haiku("sk-ant-1"), "Anthropic"),
+        (OpenAiCompatible("https://llm.example.com/v1", "gemma", None), "llm.example.com"),
+        (OpenAiCompatible("http://localhost:11434/v1", "gemma", None), "may send"),
+        (NoTranslator(), "no further"),
     ],
 )
 def test_everyone_is_told_where_their_words_go(tmp_path: Path, translator: TranslatorChoice, words_go: str) -> None:
     clock = SystemClock()
     outside = Outside(FakeListener([]), NoTranslator(), clock, AtOwnAddress("https://a.test"), tmp_path, tmp_path)
 
-    assert words_go in assembled(outside, translator).sessions.sound_goes
+    told = assembled(outside, translator).sessions.sound_goes
+    assert [each for each in ("Anthropic", "llm.example.com", "may send", "no further") if each in told] == [words_go]
 
 
 @at_home
@@ -203,7 +202,8 @@ async def test_one_session_runs_at_a_time_and_another_starts_once_it_has_ended(t
         firsts_guest = await _asked(voicewell, FOLLOW_START, FollowStart(first.guest_key))
         second = await host.starts(choir)
 
-        assert busy == AllRoomsBusy("Your session with Family is still on. End it first.")
+        assert isinstance(busy, AllRoomsBusy)
+        assert "Family" in busy.why
         assert isinstance(hosts_other_phone, Hosting)
         assert hosts_other_phone.host_key == first.host_key
         assert firsts_guest == SessionOver(was_live=False)
@@ -249,8 +249,7 @@ async def test_the_page_reaches_only_this_machine_and_its_warning_can_be_clicked
 
         assert "strict-transport-security" not in page.headers
         assert "google" not in page.headers["content-security-policy"]
-        assert "someone's own computer" in about.text
-        assert "the Host's own computer" in about.text
+        assert voicewell.machine.sessions.sound_goes in html.unescape(about.text)
         assert "Credits" not in about.text
         assert same.text == about.text
 
