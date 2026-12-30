@@ -1,26 +1,24 @@
 import { sizesWatched, whenVisibleHeightMoves } from "../../world/visible_height";
 import { hear, scrolledTo } from "../../world/world";
-import { glide, type Laid, laidFrom, movedDown, type Rows, rowsIn } from "../gliding";
+import { glide, type Laid, laidFrom, type Rows, rowsIn } from "../gliding";
 import type { Follower, Following } from "../hooks/following";
 import { isMarkedAs, partIn } from "../session_parts";
 import { moverOf } from "./mover";
-import { placeKept } from "./place_kept";
+import { placeKept, stillFrom } from "./place_kept";
 import { scrollOf } from "./scroll";
 
 export function followingOf(session: HTMLElement, { held, paused }: Follower): Following {
-  const isConversing = () => partIn(session, "conversation") !== null;
   const scroll = scrollOf(session);
-  const kept = placeKept(isConversing(), paused);
-  let end = scroll.end();
-  scroll.scrollsTo(end);
-  let laid = laidFrom(end, rowsIn(session, scroll.from()));
+  const kept = placeKept(paused);
+  let end = 0;
+  let laid = laidFrom(0, new Map());
 
   const settle = () => {
-    const begins = kept.begins(isConversing());
     const rows = rowsIn(session, scroll.from());
+    const conversing = partIn(session, "conversation") !== null;
     end = scroll.end();
-    const from = kept.isTheNewest() && !held() ? end : Math.min(end, Math.max(0, stillFrom(laid, rows)));
-    const was = begins ? onlyInvitation(laid, from) : laid;
+    const from = held() ? stillFrom(laid, { rows, end }) : kept.settles({ conversing, rows, end });
+    const was = conversing && !isOfConversation(laid) ? onlyInvitation(laid, from) : laid;
     if (mover.hasThePage()) {
       scroll.drawsAt(from);
     } else {
@@ -35,28 +33,21 @@ export function followingOf(session: HTMLElement, { held, paused }: Follower): F
       return;
     }
     const who = mover.scrolled();
-    if (held()) {
-      laid = { ...laid, from: scroll.from() };
+    if (who === "nobody known" && !held()) {
+      scroll.drawsAt(laid.from);
       return;
     }
-    switch (who) {
-      case "nobody known":
-        scroll.drawsAt(laid.from);
-        return;
-      case "the reader":
-        readerScrolled();
-        return;
-      case "the reader all along":
-        scroll.drawsAt(scrolledTo());
-        glide({ was: laid, now: readerScrolled() });
-        return;
+    const was = laid;
+    if (who === "the reader all along") {
+      scroll.drawsAt(scrolledTo());
     }
-  };
-  const readerScrolled = () => {
-    const by = scroll.from() - laid.from;
     laid = { ...laid, from: scroll.from() };
-    kept.scrolled({ by, left: end - laid.from });
-    return laid;
+    if (!held()) {
+      kept.readerScrolled({ laid, by: laid.from - was.from, end });
+    }
+    if (who === "the reader all along") {
+      glide({ was, now: laid });
+    }
   };
 
   const mover = moverOf(() => {
@@ -71,13 +62,13 @@ export function followingOf(session: HTMLElement, { held, paused }: Follower): F
   const sizes = sizesWatched(sizesChanged);
   const watch = (rows: Rows) =>
     sizes.watch([session, ...session.children, ...[...rows.keys()].map((row) => partIn(row, "bubble") ?? row)]);
-  watch(laid.rows);
   const stopHearingHeight = whenVisibleHeightMoves(sizesChanged);
   const unheard = new AbortController();
   hear("scroll", () => (Math.abs(scroll.end() - end) >= 1 ? sizesChanged() : looks()), {
     passive: true,
     signal: unheard.signal,
   });
+  settle();
   return {
     settle,
     goesToLatest: () => {
@@ -94,10 +85,7 @@ export function followingOf(session: HTMLElement, { held, paused }: Follower): F
   };
 }
 
-function stillFrom(laid: Laid, rows: Rows): number {
-  const [firstInView] = [...laid.rows].filter(([row, { bottom }]) => bottom > laid.from && rows.has(row));
-  return firstInView === undefined ? laid.from : laid.from + movedDown(firstInView[0], { was: laid, rows });
-}
+const isOfConversation = ({ rows }: Laid) => [...rows.keys()].some((row) => isMarkedAs(row, "bubble row"));
 
 const onlyInvitation = (was: Laid, from: number): Laid => ({
   ...was,
