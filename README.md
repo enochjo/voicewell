@@ -12,17 +12,21 @@ You can run Voicewell privately, for phones on the same Wi-Fi. There is no sign-
 scripts/run-at-home
 ```
 
-It asks a few questions, installs what is missing and shows a QR code. Scan that with your phone to host. Everyone else joins by the Invite link in the session. The first start downloads the speech models, about 21 GB for the usual pair.
+It asks a few questions, installs what is missing and shows a QR code. Scan that with your phone to host. Everyone else joins by the Invite link in the session. The first start downloads the speech models from Hugging Face, about 21 GB for the usual pair. Later starts ask it for nothing and work offline.
 
 **What it needs.** Linux on a 64-bit PC with an NVIDIA graphics card, or a Mac with Apple Silicon and macOS 14. The usual models need 16 GB of graphics memory, and the smallest, in 8 bits, about 8 GB. Apple Silicon support is written but hasn't been tried on a real Mac.
 
-**What leaves your machine.** Never the sound. For translation, the words go to Anthropic with your own key, or to any server you name that speaks OpenAI's API, which can run on the same machine. You can also choose none, and everyone reads the words as they were spoken.
+**What leaves your machine.** Never the sound. For translation, the words go to Anthropic with your own key, or to any server you name that speaks OpenAI's API, which can run on the same machine. Such a program may send them on, as Ollama's cloud models do. You can also choose none, and everyone reads the words as they were spoken.
+
+**If a phone can't reach the page.** On Linux, let port 8443 through the firewall, such as with `sudo ufw allow 8443/tcp`. On a Mac, allow incoming connections when it asks. Then check that the phone is on the same Wi-Fi, and not on a guest network.
 
 **The warning on phones.** Phones turn on the mic only over HTTPS, so your machine makes its own certificate, and each phone warns that it doesn't know it. Go on to the page all the same. If a phone still can't join, as some iPhones may not, open `/voicewell.crt` at the page's address and let the phone trust it. On an iPhone, that takes installing it in Settings and then turning it on in General, About, Certificate Trust Settings.
 
 **Your own address.** If your machine has an HTTPS address, such as Tailscale's, there is no warning. Give that address when asked, and have it lead to `http://127.0.0.1:8443`. With Tailscale, that is `tailscale serve --bg 8443`.
 
 Your answers, your Groups and the voices they remember are kept in the folder `own-machine`, which Git ignores. To be asked again, run `scripts/run-at-home --ask`.
+
+**If someone else gets your Host link**, or you lose a phone that used it, stop Voicewell and run `scripts/run-at-home --new-host-link`. The old link then opens nothing, and every phone that hosted has to scan the new one.
 
 ## Contributing
 

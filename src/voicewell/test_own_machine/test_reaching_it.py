@@ -3,12 +3,14 @@ import socket
 import ssl
 import stat
 from datetime import timedelta
+from ipaddress import IPv4Interface
 from pathlib import Path
 
 import pytest
 from cryptography import x509
 from starlette.applications import Starlette
 
+from voicewell.own_machine.network import Link
 from voicewell.own_machine.network.fake import FakeNetwork
 from voicewell.own_machine.reached import OnTheWifi
 from voicewell.shared.clock import Clock
@@ -46,7 +48,7 @@ def _shown_to(reached: OnTheWifi, address: str) -> bytes:
 def test_a_phone_that_trusts_the_authority_trusts_this_machine_at_its_wifi_address(tmp_path: Path) -> None:
     reached = _reached(tmp_path, FakeNetwork(_HOME))
 
-    assert reached.address == "https://192.168.1.5:8443"
+    assert reached.addresses == ["https://192.168.1.5:8443"]
     assert _shown_to(reached, _HOME)
     with pytest.raises(ssl.SSLCertVerificationError):
         _shown_to(reached, _MOVED)
@@ -80,18 +82,47 @@ def test_another_run_keeps_the_authority_and_the_certificate_until_it_nears_its_
     assert _shown_to(later, _HOME) != shown
 
 
+def test_a_program_that_runs_for_a_year_shows_phones_a_new_certificate_in_time(tmp_path: Path) -> None:
+    clock = SteppedClock()
+    reached = _reached(tmp_path, FakeNetwork(_HOME), clock)
+    shown = _shown_to(reached, _HOME)
+
+    asyncio.run(clock.run_on(timedelta(days=370).total_seconds()), loop_factory=SettlingLoop)
+    assert not reached.has_moved()
+
+    assert _shown_to(reached, _HOME) != shown
+
+
 def test_when_the_wifi_gives_another_address_the_certificate_and_the_link_follow(tmp_path: Path) -> None:
     network = FakeNetwork(_HOME)
     reached = _reached(tmp_path, network)
-    network.now = ()
+    network.gives()
     assert not reached.has_moved()
-    network.now = (_MOVED, _HOME)
+    network.gives(_MOVED, _HOME)
     assert reached.has_moved()
 
-    assert reached.address == "https://10.0.0.7:8443"
+    assert reached.addresses == ["https://10.0.0.7:8443", "https://192.168.1.5:8443"]
     assert not reached.has_moved()
     assert _shown_to(reached, _MOVED)
     assert _shown_to(reached, _HOME)
+
+
+def test_phones_are_sent_where_they_can_reach_this_machine_and_never_into_a_vpn_or_a_virtual_machine(
+    tmp_path: Path,
+) -> None:
+    network = FakeNetwork()
+    network.now = [
+        Link(IPv4Interface("127.0.0.1/8"), "virtual", None),
+        Link(IPv4Interface("10.2.0.2/32"), "tunnel", 50),
+        Link(IPv4Interface("10.5.0.2/16"), "tunnel", None),
+        Link(IPv4Interface("172.16.77.1/24"), "virtual", None),
+        Link(IPv4Interface("10.9.0.1/32"), "physical", None),
+        Link(IPv4Interface("192.168.9.4/24"), "physical", None),
+        Link(IPv4Interface("203.0.113.9/24"), "physical", 100),
+        Link(IPv4Interface("192.168.1.5/24"), "virtual", 600),
+    ]
+
+    assert _reached(tmp_path, network).addresses == ["https://192.168.1.5:8443", "https://192.168.9.4:8443"]
 
 
 def test_its_keys_can_be_read_by_nobody_else(tmp_path: Path) -> None:

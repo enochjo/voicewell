@@ -31,25 +31,27 @@ class Certificates:
         self._key = _read_key(kept(folder / "authority-key.pem", _new_key))
         self._authority = x509.load_pem_x509_certificate(kept(folder / "authority.pem", self._new_authority))
         self.serves = ssl.create_default_context(ssl.Purpose.CLIENT_AUTH)
+        self._served = self._loaded() if self._file.exists() else None
 
     @property
     def authority(self) -> bytes:
         return self._authority.public_bytes(serialization.Encoding.DER)
 
     def serve(self, addresses: Collection[str]) -> None:
-        if not self._still_good_for(addresses):
+        if self._served is None or not self._still_good(self._served, addresses):
             write_privately(self._file, self._new_certificate(addresses))
-        self.serves.load_cert_chain(self._file)
+            self._served = self._loaded()
 
-    def _still_good_for(self, addresses: Collection[str]) -> bool:
-        if not self._file.exists():
-            return False
-        now = x509.load_pem_x509_certificate(self._file.read_bytes())
-        names = now.extensions.get_extension_for_class(x509.SubjectAlternativeName).value
+    def _loaded(self) -> x509.Certificate:
+        self.serves.load_cert_chain(self._file)
+        return x509.load_pem_x509_certificate(self._file.read_bytes())
+
+    def _still_good(self, served: x509.Certificate, addresses: Collection[str]) -> bool:
+        names = served.extensions.get_extension_for_class(x509.SubjectAlternativeName).value
         return (
             set(names.get_values_for_type(x509.IPAddress)) == {ip_address(address) for address in addresses}
-            and now.issuer == self._authority.subject
-            and now.not_valid_after_utc > self._clock.now() + _REMADE_BEFORE
+            and served.issuer == self._authority.subject
+            and served.not_valid_after_utc > self._clock.now() + _REMADE_BEFORE
         )
 
     def _new_authority(self) -> bytes:

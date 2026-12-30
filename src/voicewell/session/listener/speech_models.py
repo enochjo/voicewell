@@ -17,6 +17,7 @@ from transformers import (
 from voicewell.session.listener import RATE, HeardAs, as_heard
 from voicewell.session.listener.eight_bits import put_in_eight_bits
 from voicewell.session.listener.gpu import Gpu
+from voicewell.session.listener.model_files import model_folder
 from voicewell.shared.languages import SPEAKABLE, LanguageCode, may_be_heard
 from voicewell.shared.speech_models import CTC, LLM, Precision, SpeechModel, SpeechModels
 
@@ -80,9 +81,10 @@ class _WordsProcessor(Protocol):
 class _Ctc:
     def __init__(self, model: SpeechModel, precision: Precision, gpu: Gpu) -> None:
         self._device, self._scores = gpu.device, gpu.scores_ctc
-        self._processor = _processor(model)
+        folder = model_folder(model.name, revision=model.revision)
+        self._processor = _processor(folder)
         self._model = AutoModelForCTC.from_pretrained(
-            model.name, revision=model.revision, dtype=_HALF_PRECISION, attn_implementation=gpu.attention
+            folder, local_files_only=True, dtype=_HALF_PRECISION, attn_implementation=gpu.attention
         )
         _put_on(gpu, self._model, precision)
         self._blank: int = self._model.config.blank_token_id
@@ -131,9 +133,10 @@ class _Ctc:
 class _Llm:
     def __init__(self, model: SpeechModel, precision: Precision, gpu: Gpu) -> None:
         self._device = gpu.device
-        self._processor = _processor(model)
+        folder = model_folder(model.name, revision=model.revision)
+        self._processor = _processor(folder)
         self._model = AutoModelForMultimodalLM.from_pretrained(
-            model.name, revision=model.revision, dtype=_HALF_PRECISION, attn_implementation=gpu.attention
+            folder, local_files_only=True, dtype=_HALF_PRECISION, attn_implementation=gpu.attention
         )
         _put_on(gpu, self._model, precision)
         letters = _letters(self._processor.tokenizer)
@@ -231,9 +234,9 @@ def _spelled(words: str, places: Mapping[str, int]) -> list[int]:
     return [places[letter] for letter in words if letter in places] or [places[" "]]
 
 
-def _processor(model: SpeechModel) -> _WordsProcessor:
-    read: Callable[[str], _WordsProcessor] = functools.partial(AutoProcessor.from_pretrained, revision=model.revision)
-    return read(model.name)
+def _processor(folder: str) -> _WordsProcessor:
+    read: Callable[[str], _WordsProcessor] = AutoProcessor.from_pretrained
+    return read(folder)
 
 
 def _letters(tokenizer: PreTrainedTokenizerBase) -> list[str]:

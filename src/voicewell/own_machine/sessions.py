@@ -1,5 +1,4 @@
 import secrets
-from collections.abc import Callable
 from dataclasses import dataclass
 
 from starlette.applications import Starlette
@@ -92,11 +91,10 @@ class _Latest:
 
 
 class OneAtATime:
-    def __init__(self, groups: Groups, hears: Hears, *, sound_goes: str, address: Callable[[], str]) -> None:
+    def __init__(self, groups: Groups, hears: Hears, *, sound_goes: str) -> None:
         self._groups = groups
         self._hears = hears
         self.sound_goes = sound_goes
-        self._address = address
         self._latest = _Latest()
         self._work = Work()
 
@@ -112,11 +110,11 @@ class OneAtATime:
             return AllRoomsBusy(f"Your session with {on.group.name} is still on. End it first.")
         return self._yours(on, on.keys.host_key)
 
-    def progress(self, key: SessionKey) -> Ready | SessionOver:
+    def progress(self, key: SessionKey, *, address: str) -> Ready | SessionOver:
         on = self._latest.on
         if on is None or key not in (on.keys.host_key, on.keys.guest_key):
             return SessionOver(was_live=False)
-        return Ready(self._yours(on, key), self._address())
+        return Ready(self._yours(on, key), address)
 
     async def end(self, host_key: HostKey) -> None:
         on = self._latest.on

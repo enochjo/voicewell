@@ -6,7 +6,7 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from datetime import datetime
 
-__all__ = ["as_environment", "log_to_output", "read_settings"]
+__all__ = ["as_environment", "log_to_output", "mistakes_in", "read_settings"]
 
 
 class _Settings(typing.Protocol):
@@ -37,15 +37,23 @@ def log_to_output(level: int) -> None:
 
 
 def read_settings[A: _Settings](environment: Mapping[str, str], a: type[A]) -> A:
+    if mistakes := mistakes_in(environment, a):
+        sys.exit("The program can't start: " + "; ".join(mistakes.values()) + ".")
+    return a(**_values(environment, a))
+
+
+def mistakes_in(environment: Mapping[str, str], a: type[_Settings]) -> Mapping[str, str]:
+    values = _values(environment, a)
+    return {name.upper(): value.says for name, value in values.items() if isinstance(value, _Problem)}
+
+
+def _values(environment: Mapping[str, str], a: type[_Settings]) -> Mapping[str, object]:
     types = typing.get_type_hints(a)
-    values = {
+    return {
         field.name: _value(field.name.upper(), types[field.name], environment)
         for field in dataclasses.fields(a)
         if field.default is dataclasses.MISSING or field.name.upper() in environment
     }
-    if problems := [value.says for value in values.values() if isinstance(value, _Problem)]:
-        sys.exit("The program can't start: " + "; ".join(problems) + ".")
-    return a(**values)
 
 
 def as_environment(settings: _Settings) -> dict[str, str]:

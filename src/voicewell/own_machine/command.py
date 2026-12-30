@@ -7,14 +7,15 @@ from pathlib import Path
 from voicewell.own_machine import settings
 from voicewell.own_machine.hardware import AppleSilicon, Gpu, Hardware, NoGpu
 from voicewell.own_machine.hardware.adapter import ThisMachinesHardware
+from voicewell.own_machine.host_link import make_a_new_secret
 from voicewell.own_machine.private_files import private_folder
-from voicewell.own_machine.settings import Settings, is_an_https_address
+from voicewell.own_machine.settings import USUAL_SERVER, Settings, own_address, server_address
 from voicewell.own_machine.terminal import Terminal
 from voicewell.own_machine.terminal.adapter import ThisTerminal
 from voicewell.shared.speech_models import CTC, ModelSize, Precision, SpeechModel, SpeechModels
 from voicewell.shared.translator import Haiku, NoTranslator, OpenAiCompatible, TranslatorChoice
 
-__all__ = ["set_up"]
+__all__ = ["set_up", "withdraw_the_host_link"]
 
 _SMALLEST = SpeechModels("300M", "300M")
 _PRECISIONS: Mapping[str, Precision] = {"half": "half", "8-bit": "8-bit"}
@@ -28,14 +29,23 @@ _YES = frozenset({"y", "yes"})
 
 class _Asked(argparse.Namespace):
     ask: bool
+    new_host_link: bool
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(prog="scripts/run-at-home", description="Runs Voicewell on this machine.")
     parser.add_argument("--ask", action="store_true", help="ask the setup questions again")
+    parser.add_argument(
+        "--new-host-link",
+        action="store_true",
+        help="make a new Host link, and sign out every phone that used the old one",
+    )
     asked = parser.parse_args(namespace=_Asked())
     try:
-        set_up(private_folder(settings.OWN_FOLDER), ThisTerminal(), ThisMachinesHardware(), ask=asked.ask)
+        folder, terminal = private_folder(settings.OWN_FOLDER), ThisTerminal()
+        set_up(folder, terminal, ThisMachinesHardware(), ask=asked.ask)
+        if asked.new_host_link:
+            withdraw_the_host_link(folder, terminal)
     except KeyboardInterrupt:
         sys.exit("\nNothing was changed.")
     except EOFError:
@@ -47,16 +57,28 @@ def set_up(folder: Path, terminal: Terminal, hardware: Hardware, *, ask: bool) -
     if isinstance(gpu, NoGpu):
         sys.exit(gpu.why)
     file = folder / settings.FILE_NAME
-    before = settings.read(file) if file.exists() else None
-    if before is not None and not ask:
+    if file.exists() and not ask:
+        settings.read(file)
         terminal.say(f"Running as {file} says. To be asked again: scripts/run-at-home --ask")
         return
     terminal.say(
         f"Voicewell will run on {gpu.name}, with {gpu.memory_gb} GB of memory. What is said is heard and written down "
         "here: no sound leaves this machine. Press Enter to take what is in [brackets]."
     )
-    settings.write(_asked(terminal, gpu, before or _at_first(gpu)), file)
+    settings.write(_asked(terminal, gpu, _last_answers(terminal, file) if file.exists() else _at_first(gpu)), file)
     terminal.say(f"\nKept in {file}, which only you can read. You can change it there too.")
+
+
+def withdraw_the_host_link(folder: Path, terminal: Terminal) -> None:
+    make_a_new_secret(folder)
+    terminal.say("The old Host link opens nothing now, on any phone. The new one is shown once Voicewell is on.")
+
+
+def _last_answers(terminal: Terminal, file: Path) -> Settings:
+    kept = settings.as_far_as_it_reads(file)
+    if kept.mistakes:
+        terminal.say(f"\n{file} had mistakes, so the usual is offered in their place: {'; '.join(kept.mistakes)}.")
+    return kept.settings
 
 
 def _at_first(gpu: Gpu) -> Settings:
@@ -118,7 +140,8 @@ def _translator(terminal: Terminal, before: TranslatorChoice) -> TranslatorChoic
     terminal.say(
         "\nTranslator\n"
         "  haiku   Claude Haiku, paid for with your own Anthropic key. Every word spoken goes to Anthropic.\n"
-        "  server  Any server that speaks OpenAI's API, on this machine or elsewhere. Every word spoken goes to it.\n"
+        "  server  Any server that speaks OpenAI's API, on this machine or elsewhere. Every word spoken goes to it,\n"
+        "          and it may send them on, as Ollama's cloud models do.\n"
         "  none    No words leave this machine and your phones. Everyone reads them as they were spoken."
     )
     who = {"haiku": "haiku", "server": "server", "none": "none"}
@@ -151,19 +174,25 @@ def _key(terminal: Terminal, name: str, *, before: str | None) -> str | None:
 
 
 def _server(terminal: Terminal, before: OpenAiCompatible | None) -> OpenAiCompatible:
-    was = before or OpenAiCompatible("http://localhost:11434/v1", "", None)
-    address = _text(
-        terminal, "Its address", before=was.address, fits=lambda text: text.startswith(("http://", "https://"))
-    )
-    model = _text(terminal, "The model's name there", before=was.model, fits=bool)
+    was = before or OpenAiCompatible(USUAL_SERVER, "", None)
+    address = _text(terminal, "Its address", before=was.address, read=server_address)
+    model = _text(terminal, "The model's name there", before=was.model, read=_something)
     return OpenAiCompatible(address, model, _key(terminal, "Its key", before=was.api_key))
 
 
-def _text(terminal: Terminal, name: str, *, before: str, fits: Callable[[str], bool]) -> str:
+def _text(terminal: Terminal, name: str, *, before: str, read: Callable[[str], str]) -> str:
     enter = f" [{before}]" if before else ""
-    while not fits(answer := terminal.ask(f"{name}{enter}: ").strip() or before):
-        terminal.say(f"That can't be {name.lower()}.")
-    return answer
+    while True:
+        try:
+            return read(terminal.ask(f"{name}{enter}: ").strip() or before)
+        except ValueError:
+            terminal.say(f"That can't be {name.lower()}.")
+
+
+def _something(said: str) -> str:
+    if not said:
+        raise ValueError(said)
+    return said
 
 
 def _own_address(terminal: Terminal, before: str | None) -> str | None:
@@ -174,9 +203,9 @@ def _own_address(terminal: Terminal, before: str | None) -> str | None:
     )
     enter = before or "wifi"
     while True:
-        answer = terminal.ask(f"wifi, or an address that begins with https:// [{enter}]: ").strip().rstrip("/") or enter
-        if answer.lower() == "wifi":
-            return None
-        if is_an_https_address(answer):
-            return answer
-        terminal.say(f"Answer with wifi, or an address such as {settings.EXAMPLE_ADDRESS}.")
+        try:
+            return own_address(
+                terminal.ask(f"wifi, or an address that begins with https:// [{enter}]: ").strip() or enter
+            )
+        except ValueError:
+            terminal.say(f"Answer with wifi, or an address such as {settings.EXAMPLE_ADDRESS}.")

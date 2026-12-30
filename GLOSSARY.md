@@ -35,7 +35,7 @@ A session run from a clone of the repository on someone's own machine, by `scrip
 _Avoid_: Offline mode, self-hosted
 
 **Host link**:
-The link, also shown as a QR code, that signs a **Phone** in on someone's own machine. Whoever has it can host there.
+The link, also shown as a QR code, that signs a **Phone** in on someone's own machine. Whoever has it can host there, until `scripts/run-at-home --new-host-link` makes a new one.
 _Avoid_: Host key, admin link
 
 **Stage**:

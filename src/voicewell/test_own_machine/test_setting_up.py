@@ -93,7 +93,10 @@ def test_a_machine_with_no_gpu_to_use_is_told_so_before_any_question(tmp_path: P
     [
         ("CTC=2B", "CTC isn't one of 300M, 1B, 3B, 7B"),
         ("TRANSLATOR=haiku", "ANTHROPIC_API_KEY is missing"),
-        ("OWN_ADDRESS=http://home.example.com", "OWN_ADDRESS in .* is neither wifi nor an address"),
+        ("OWN_ADDRESS=http://home.example.com", "OWN_ADDRESS is neither wifi nor an address"),
+        ("OWN_ADDRESS=https://[", "OWN_ADDRESS is neither wifi nor an address"),
+        ("TRANSLATOR=server\nSERVER_MODEL=gemma\nSERVER_ADDRESS=localhost:11434/v1", "SERVER_ADDRESS isn't an address"),
+        ("PORT=99999", "PORT isn't a whole number from 1024 to 65535"),
         ("CTCS=3B", "no setting of Voicewell's: CTCS"),
         ("PORT=many", "PORT isn't a whole number"),
     ],
@@ -104,3 +107,30 @@ def test_a_slip_in_the_file_is_told_in_a_sentence(tmp_path: Path, line: str, tol
 
     with pytest.raises(SystemExit, match=told):
         settings.read(file)
+
+
+def test_with_a_slip_in_the_file_the_questions_start_from_the_rest_of_it(tmp_path: Path) -> None:
+    file = tmp_path / settings.FILE_NAME
+    file.write_text(
+        "CTC=2B\nLLM=300M\nTRANSLATOR=server\nSERVER_ADDRESS=localhost\nSERVER_MODEL=gemma\nPORT=99999\nCTCS=3B\n"
+    )
+    terminal = _set_up(tmp_path, *[_ENTER] * 8, ask=True)
+
+    assert _kept(tmp_path) == Settings(
+        SpeechModels("3B", "300M"),
+        "half",
+        OpenAiCompatible("http://localhost:11434/v1", "gemma", None),
+        own_address=None,
+        port=8443,
+    )
+    for told in (str(file), "CTC isn't", "SERVER_ADDRESS isn't", "PORT isn't", "CTCS"):
+        assert told in terminal.shown
+
+
+def test_an_address_that_can_not_work_is_asked_for_again(tmp_path: Path) -> None:
+    _set_up(
+        tmp_path, *[_ENTER] * 3, "server", "http://[", "http://my server", _ENTER, "gemma", _ENTER, "https://[", "WiFi"
+    )
+
+    assert _kept(tmp_path).translator == OpenAiCompatible("http://localhost:11434/v1", "gemma", None)
+    assert _kept(tmp_path).own_address is None

@@ -15,11 +15,13 @@ if ! command -v uv >/dev/null 2>&1; then
   echo "It is installed for you alone, in ~/.local/bin, with: $install_uv"
   read -rp "Install it now? y or n [y]: " answer || says_and_stops "uv is missing. Install it, then run this again."
   [[ ${answer:-y} == [yY]* ]] || says_and_stops "Install uv, then run this again."
-  bash -c "$install_uv" || says_and_stops "uv couldn't be installed. Check the internet connection, and run this again."
+  bash -o pipefail -c "$install_uv" || says_and_stops "uv couldn't be installed. Check the internet connection, and run this again."
 fi
 
 export UV_PROJECT_ENVIRONMENT="$PWD/own-machine/python" UV_NO_SYNC=1
 mkdir -p -m 700 own-machine
+exec 9>>own-machine/running.lock
+PYTHONPATH=src uv run --no-project --quiet python scripts/shared_shell/one_at_a_time.py 9 || exit 2
 libraries=(--locked --no-default-groups --group own-machine)
 echo "Fetching what the setup needs, if it is missing."
 uv sync "${libraries[@]}" --inexact --quiet \
