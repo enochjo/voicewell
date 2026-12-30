@@ -1,0 +1,33 @@
+ann opens /
+ann sees Continue with a fake Google
+ann pictures 1-signed-out
+ann taps Continue with a fake Google
+ann taps a new Group
+ann types Book club
+ann taps Create
+ann sees Start session
+ann pictures 2-ready-to-start
+ann taps Start session
+ann sees Join without mic
+ann pictures 3-before-joining
+ann taps Join session
+ann taps Copy link
+ann sees Copied
+ann pictures 4-inviting
+ben follows ann
+ben taps Join without mic
+ann sees Yes, I think we are all here.
+owner runs sessions
+ann taps Menu
+ann sees 2 here
+ann pictures 5-menu
+ann taps End session
+ann sees This ends it for everyone.
+ann pictures 6-ending
+ann taps End for everyone
+ann sees Here's your receipt.
+ann pictures 7-receipt
+ben sees The session has ended.
+ben pictures 8-guest-told
+owner runs sessions
+owner runs receipts ann@voicewell.test
