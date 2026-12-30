@@ -8,7 +8,7 @@ from playwright.async_api import Locator, expect
 from voicewell.faked_voicewell.finger import drags
 from voicewell.faked_voicewell.held_phone import CONTROLS_HIGH, HIGH
 from voicewell.session.ids import TurnId
-from voicewell.session.messages import BubbleGone, ToPhone
+from voicewell.session.messages import BubbleGone, HostsCredits, SessionEnded, ToPhone
 from voicewell.test_faked_voicewell.conversing import (
     A_WORD_SECONDS,
     LAST,
@@ -61,6 +61,14 @@ _HEARS_THE_SECOND_A_FRAME_AFTER_THE_FIRST = """() => {
     return hears.call(this, told);
   };
 }"""
+_GLIDES_TO_THE_TOP_AS_A_BUBBLE_CHANGES = """() => {
+  const words = new MutationObserver(() => {
+    words.disconnect();
+    scrollTo({ top: 0, behavior: "smooth" });
+  });
+  words.observe(document.querySelector(".feed"), { childList: true, characterData: true, subtree: true });
+}"""
+_TO_THE_PAGES_END = "document.scrollingElement.scrollHeight - innerHeight - scrollY"
 _NO_TOUCH_SCROLLS_UP = """() => scrollBy({ top: -innerHeight / 2, behavior: "instant" })"""
 _NO_TOUCH_GLIDES_TO_THE_TOP = """async () => {
   const [was, from] = [scrollY, performance.now()];
@@ -107,6 +115,26 @@ def test_new_words_glide_into_view_and_never_jump(followed: Followed) -> None:
     assert [max(watched[name][-1].bubbles) for name in said] == [20, 20, 20, 20, 20, 21]
     wrong = {"hidden": over(0, hidden_px, watched), "jumped": over(0, jumped_px, watched)}
     assert wrong == {"hidden": {}, "jumped": {}}
+
+
+def test_nothing_jumps_while_the_conversation_is_shorter_than_the_screen(followed: Followed) -> None:
+    said: dict[str, ToPhone] = {
+        "the first Bubble": says(0, more=0),
+        "the second": says(1, more=0),
+        "the first gains a line": says(0, more=1),
+        "the first gains more": says(0, more=3),
+        "a problem": HostsCredits(low=True),
+        "the first loses lines": says(0, more=0),
+        "the problem is over": HostsCredits(low=False),
+        "the second gains lines": says(1, more=3),
+        "the ending": SessionEnded(),
+    }
+
+    watched = followed(lambda conversation: conversation.watched_in_turn(said), already=0)
+
+    assert [len(one[-1].bubbles) for one in watched.values()] == [1, 2, 2, 2, 3, 3, 2, 2, 3]
+    assert [grew(watched[name], 0) for name in said] == [0, 0, 1, 1, 0, -1, 0, 0, 0]
+    assert over(0, jumped_px, watched) == {}
 
 
 def test_the_newest_bubble_stays_where_it_is_while_an_older_one_changes_height(followed: Followed) -> None:
