@@ -9,11 +9,12 @@ from typing import override
 import uvicorn
 from starlette.types import ASGIApp
 
-from voicewell.shared.tasks import started
+from voicewell.shared.tasks import started, stopped
 
 type Listening = Sequence[socket.socket]
 
 _CLOSES_WITHIN_SECONDS = 10
+_WAITS_FOR_GOODBYES_SECONDS = 1
 
 
 def listens(port: int) -> Listening:
@@ -74,4 +75,14 @@ async def serving(app: ASGIApp, listening: Listening, *, tls: ssl.SSLContext | N
         await asyncio.wait([served])
         if not served.cancelled():
             served.result()
+        dropping = started(_drop_whoever_says_no_goodbye(server))
         await server.shutdown(list(listening))
+        await stopped([dropping])
+
+
+async def _drop_whoever_says_no_goodbye(server: uvicorn.Server) -> None:
+    while True:
+        await asyncio.sleep(_WAITS_FOR_GOODBYES_SECONDS)
+        for connection in list(server.server_state.connections):
+            if connection.transport.is_closing():
+                connection.transport.abort()

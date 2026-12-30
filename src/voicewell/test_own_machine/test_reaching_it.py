@@ -14,11 +14,13 @@ from voicewell.own_machine.network import Link
 from voicewell.own_machine.network.fake import FakeNetwork
 from voicewell.own_machine.reached import OnTheWifi
 from voicewell.shared.clock import Clock
+from voicewell.shared.clock.adapter import SystemClock
 from voicewell.shared.clock.fake import SettlingLoop, SteppedClock
 from voicewell.shared.serving import listens, port_of, serving
 
 _HOME, _MOVED = "192.168.1.5", "10.0.0.7"
 _IN_ANY_YEAR = 0x200000
+_SOON_SECONDS = 5
 _ONLY_ITS_OWNER_READS, _ONLY_ITS_OWNER_OPENS = 0o600, 0o700
 
 
@@ -52,6 +54,27 @@ def test_a_phone_that_trusts_the_authority_trusts_this_machine_at_its_wifi_addre
     assert _shown_to(reached, _HOME)
     with pytest.raises(ssl.SSLCertVerificationError):
         _shown_to(reached, _MOVED)
+
+
+def test_the_program_stops_soon_though_a_phone_still_has_the_page_open(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    reached = _reached(tmp_path, FakeNetwork(_HOME))
+    trusts_anyone = ssl.create_default_context()
+    trusts_anyone.check_hostname, trusts_anyone.verify_mode = False, ssl.CERT_NONE
+
+    async def stopped_after() -> float:
+        listening = listens(0)
+        with socket.create_connection(("127.0.0.1", port_of(listening))) as line:
+            async with serving(Starlette(), listening, tls=reached.tls):
+                phone = await asyncio.to_thread(trusts_anyone.wrap_socket, line)
+                began = SystemClock().machine_seconds()
+            took = SystemClock().machine_seconds() - began
+            phone.close()
+            return took
+
+    assert asyncio.run(stopped_after()) < _SOON_SECONDS
+    assert caplog.messages == []
 
 
 def test_the_authority_can_vouch_for_no_website_and_no_other_authority(tmp_path: Path) -> None:
