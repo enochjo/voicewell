@@ -6,13 +6,13 @@ Someone signed in starts a session with one of their Groups, brings people in wi
 
 - `host.start`: Start session leads to a session that the Host can join.
 - `host.invite`: the Host copies an Invite link that lets a Guest in.
-- `host.end`: ending it tells every phone, and nothing stays rented.
+- `host.end`: ending it tells every phone, and leaves the room free for another session.
 - `host.receipt`: the Host sees the Receipt, and the Front desk keeps the same one.
 
 ## How to get to it (user POV)
 
 - Start, signed in, with a Group chosen: Start session.
-- The end of a session: Start another session.
+- The end of a session: Start another session, which leads back to Start.
 - To invite: Copy link, Share link or the QR code, in Voicewell's first Bubble or under Invite people in the Menu.
 - To end: the Menu, End session, then End for everyone.
 
@@ -29,6 +29,7 @@ Preconditions: the baseline.
 
 ## Gotchas
 
+- `owner runs sessions` lists only sessions that are starting or live. An empty list doesn't prove that the GPU is gone, which may take 30 seconds more.
 - A session of a few seconds costs less than a cent, so the Receipt says $0.00 and Credits stay $5.00. That doesn't prove the sums: `scripts/test src/voicewell/test_front_desk/test_credits.py` does.
 - Copy link says Copied for two seconds only.
 - The page writes times as the browser's zone has them, and the owner's commands in UTC.

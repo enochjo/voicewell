@@ -28,7 +28,7 @@ Preconditions: the baseline. No session is needed.
 ## Gotchas
 
 - The button's name has the Credits in it: `Account, $5.00`. So has the row's: `Credits $5.00`.
-- Only `owner` sees offers, as real payments aren't open in the Faked Voicewell. Tapping one leaves for a checkout that doesn't exist.
+- Only `owner` sees offers, as real payments aren't open in the Faked Voicewell. Tapping one opens a new tab, for a checkout that doesn't exist, and the Phone page stays where it is.
 - Whoever signs in anew after deleting gets a new Account, with a new Gift.
 - Latest receipt and Voices are there only once the Account has one.
 - The records of payments and sessions stay, on purpose. A Deleted Account in the owner's list isn't a failure.
