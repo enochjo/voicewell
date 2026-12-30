@@ -9,6 +9,7 @@ const APPROVED = {
   pinned: {
     ".naming": "a Voice is named above the keyboard, over whatever the page shows (ADR 194)",
     ".menu": "it is pulled out from anywhere on the page (ADR 194)",
+    ".latest": "a reader who scrolled up gets back to the newest words from anywhere on the page (ADR 194)",
   },
 };
 const ADD_TO_THE_LIST = "add it to APPROVED in lint/plugins/edge_to_edge.mjs, with the reason";

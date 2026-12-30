@@ -1,35 +1,28 @@
 import { sizesWatched, whenVisibleHeightMoves } from "../world/visible_height";
 import { hear, scrolledTo } from "../world/world";
 import { glide, type Laid, laidFrom, movedDown, type Rows, rowsIn } from "./gliding";
-import type { Following } from "./hooks/following";
+import type { Follower, Following } from "./hooks/following";
+import { placeKept } from "./place_kept";
 import { readersHand } from "./readers_hand";
 import { scrollOf } from "./scroll";
 import { isMarkedAs, partIn } from "./session_parts";
 
-const JITTER = 4;
-const AT_THE_END = 20;
-
-export function followingOf(session: HTMLElement, held: () => boolean): Following {
+export function followingOf(session: HTMLElement, { held, paused }: Follower): Following {
   const isConversing = () => partIn(session, "conversation") !== null;
   const scroll = scrollOf(session);
-  let following = true;
-  let conversing = isConversing();
+  const kept = placeKept(isConversing(), paused);
   let end = scroll.end();
   scroll.goesTo(end);
   let laid = laidFrom(end, rowsIn(session, scroll.from()));
 
-  const atTheNewest = () => following && !held();
   const settle = () => {
     if (hand.isOn() && !browserMoved()) {
       hearScroll();
     }
-    const wasConversing = conversing;
-    conversing = isConversing();
-    const begins = conversing && !wasConversing;
-    following ||= begins;
+    const begins = kept.begins(isConversing());
     const rows = rowsIn(session, scroll.from());
     end = scroll.end();
-    const from = atTheNewest() ? end : Math.min(end, Math.max(0, stillFrom(laid, rows)));
+    const from = kept.isTheNewest() && !held() ? end : Math.min(end, Math.max(0, stillFrom(laid, rows)));
     const was = begins ? onlyInvitation(laid, from) : laid;
     scroll.goesTo(from);
     laid = laidFrom(from, rows);
@@ -58,13 +51,13 @@ export function followingOf(session: HTMLElement, held: () => boolean): Followin
     scroll.drags(true);
     laid = { ...laid, from: scroll.from() };
     if (!held()) {
-      const left = end - laid.from;
-      following = following ? left <= JITTER : by > 0 && left <= AT_THE_END;
+      kept.scrolled({ by, left: end - laid.from });
     }
   };
 
   const hand = readersHand(() => {
     scroll.drags(false);
+    kept.rested();
     settle();
   });
   const sizesChanged = () => {
@@ -79,6 +72,12 @@ export function followingOf(session: HTMLElement, held: () => boolean): Followin
   hear("scroll", () => (browserMoved() ? sizesChanged() : hearScroll()), { passive: true, signal: unheard.signal });
   return {
     settle,
+    goesToLatest: () => {
+      kept.latestAsked();
+      hand.begins();
+      scroll.drags(true);
+      scroll.glidesTo(end);
+    },
     stop: () => {
       hand.stop();
       sizes.stop();

@@ -14,7 +14,7 @@ export const partsIn = (around: HTMLElement, parts: readonly SessionPart[]): rea
   ...around.querySelectorAll<HTMLElement>(marked(parts)),
 ];
 
-export function partAround(inside: HTMLElement, parts: readonly SessionPart[]): HTMLElement {
+function partAround(inside: HTMLElement, parts: readonly SessionPart[]): HTMLElement {
   const around = inside.closest<HTMLElement>(marked(parts));
   if (around === null) {
     throw new Error(`Drawn outside a session's ${parts.join(" or ")}`);
@@ -23,5 +23,11 @@ export function partAround(inside: HTMLElement, parts: readonly SessionPart[]): 
 }
 
 export const isMarkedAs = (element: HTMLElement, part: SessionPart) => element.matches(marked([part]));
+
+const ROWS: readonly RowPart[] = ["invitation", "message", "problem", "ending"];
+
+export const rowsOf = (session: HTMLElement) => partsIn(session, ROWS);
+
+export const rowAround = (inside: HTMLElement) => partAround(inside, ROWS);
 
 const marked = (parts: readonly SessionPart[]) => parts.map((part) => `[data-part="${part}"]`).join();

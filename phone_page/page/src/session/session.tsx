@@ -10,10 +10,11 @@ import { Ending } from "./ending";
 import { followingOf } from "./following";
 import { useFollowing } from "./hooks/following";
 import { Invitation } from "./invitation";
+import { Latest } from "./latest";
 import { Menu } from "./menu";
 import { NamingCard } from "./naming_card";
 import { Problems } from "./problems";
-import { partIn } from "./session_parts";
+import { partIn, rowsOf } from "./session_parts";
 import { useDimming, Veil } from "./veil";
 import "./session.css";
 
@@ -26,7 +27,7 @@ export function Session() {
   const [menuOver, menuGone] = useKeptUntilGone(menuOut || null);
   const under = card !== null || menuOver !== null;
   const sawItEnd = useAtFirst(!ended);
-  useFollowing(followingOf, session, under);
+  const { isPaused, goesToLatest } = useFollowing(followingOf, session, under);
   return (
     <>
       <main className="session" ref={session} inert={under}>
@@ -43,6 +44,12 @@ export function Session() {
           {ended && menuOver === null ? <Ending comes={sawItEnd} /> : null}
         </BelowInvitation>
       </main>
+      <Latest
+        shows={isPaused}
+        under={under}
+        newest={() => (session.current === null ? undefined : rowsOf(session.current).at(-1))}
+        tapped={goesToLatest}
+      />
       <Veil shows={covered} veil={dimming.veil} />
       <Menu under={card !== null} dimming={dimming} gone={menuGone} />
       {card === null ? null : (

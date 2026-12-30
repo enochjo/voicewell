@@ -6,6 +6,7 @@ export interface Scroll {
   readonly end: () => number;
   readonly movedBy: () => number;
   readonly goesTo: (from: number) => void;
+  readonly glidesTo: (from: number) => void;
   readonly drags: (isDragged: boolean) => void;
   readonly keepsWithin: (end: number) => void;
 }
@@ -37,11 +38,12 @@ export function scrollOf(session: HTMLElement): Scroll {
       if (isDragged) {
         owes(to - scrolledTo());
       } else {
-        scrollTo(to);
+        scrollTo(to, "instant");
         owes(0);
       }
       left = from();
     },
+    glidesTo: (to) => scrollTo(to - owed, tokenNumber("--moves") === 0 ? "instant" : "smooth"),
     drags: (now) => {
       isDragged = now;
     },

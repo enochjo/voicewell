@@ -10,7 +10,7 @@ The rules a change to the Phone page's look is held to at review. Each rule name
 
 ★ **Nested corners are concentric.** A rounded shape inside another has the outer shape's corner minus the gap between them, so their edges run parallel.
 
-★ **The page fills the whole screen.** What scrolls runs on under the clock and Safari's controls, from the top of the screen to its bottom, and no blank strip or fade covers it on the way. Only a list too long for its room scrolls inside itself. Only the Menu and the naming card are pinned, clear of Safari's controls. Nothing ends in a visible cut, a shadow included (the owner, 22 December 2026; ADR 194 for where Safari cuts).
+★ **The page fills the whole screen.** What scrolls runs on under the clock and Safari's controls, from the top of the screen to its bottom, and no blank strip or fade covers it on the way. Only a list too long for its room scrolls inside itself. Only the Menu, the naming card and the "Latest" button are pinned, clear of Safari's controls. Nothing ends in a visible cut, a shadow included (the owner, 22 December 2026; ADR 194 for where Safari cuts).
 
 **Same job, same look.** Two things that do the same job look and behave the same everywhere. A better look replaces the old one everywhere, or isn't brought in. Google's sign-in button is the one that looks like Google's, not like the page's.
 

@@ -157,6 +157,10 @@ _Avoid_: Message
 What was said in a **Turn**, in one **Target language**. Haiku translates it unless it was spoken in that language.
 _Avoid_: Translation, subtitle
 
+**Following**:
+The **Phone page** keeping the newest words in view as people talk. It pauses when the reader scrolls up, and goes on once they are back at the newest words, by hand or by a tap on "Latest".
+_Avoid_: Auto-scroll
+
 **Voicewell's Bubble**:
 What Voicewell itself says in a session, shown among the **Bubbles**: the invitation first, a problem until it is put right, and the end, with the Host's **Receipt**.
 _Avoid_: Notice, card, banner

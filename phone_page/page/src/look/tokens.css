@@ -46,6 +46,7 @@
   --over-shadow: 0 6px 28px rgba(0, 0, 0, 0.2);
   --menu-shadow: drop-shadow(-6px 0 14px rgba(0, 0, 0, 0.2));
   --menu-shadow-room: 36px;
+  --latest-shadow: 0 1px 10px rgba(0, 0, 0, 0.2);
 
   --corrected: #f5b800;
   --corrected-glow: color-mix(in srgb, var(--corrected) 50%, transparent);
@@ -153,6 +154,11 @@
   --naming-card: 270px;
   --grown-from: 0.06;
   --circle-tap-room: -6px;
+
+  --latest: 34px;
+  --latest-tap-room: -6px;
+  --latest-gap: 6px;
+  --latest-icon: 1em;
 
   --menu-card: 318px;
   --menu-in-top: 20px;

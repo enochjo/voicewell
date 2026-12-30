@@ -202,6 +202,14 @@ async def _long_session(voicewell: ServedVoicewell, phone: HeldPhone) -> AsyncGe
 
 
 @asynccontextmanager
+async def _scrolled_up(voicewell: ServedVoicewell, phone: HeldPhone) -> AsyncGenerator[None, None]:
+    async with _long_session(voicewell, phone):
+        await phone.swipes_down()
+        await phone.sees("Latest")
+        yield
+
+
+@asynccontextmanager
 async def _credits_low(voicewell: ServedVoicewell, phone: HeldPhone) -> AsyncGenerator[None, None]:
     voicewell.runpod.offers(_CARD)
     async with _in_session(voicewell, phone):
@@ -261,6 +269,7 @@ MOMENTS: Mapping[str, Callable[[ServedVoicewell, HeldPhone], AbstractAsyncContex
     "You're invited": _invited,
     "In session": _in_session,
     "Long session": _long_session,
+    "Scrolled up": _scrolled_up,
     "Credits low": _credits_low,
     "All rooms busy": _all_rooms_busy,
     "Start failed": _start_failed,

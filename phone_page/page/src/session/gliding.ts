@@ -2,12 +2,11 @@ import type { Timed } from "../look/hooks/looks";
 import { timed } from "../look/motion";
 import { tokenNumber } from "../look/token_values";
 import { clock } from "../world/clock";
-import { isMarkedAs, partAround, partIn, partsIn, type RowPart, type SlidingPart } from "./session_parts";
+import { isMarkedAs, partIn, partsIn, rowAround, rowsOf, type SlidingPart } from "./session_parts";
 
 export const GLIDES = timed("--motion-glide", "--ease-gliding");
 const UNROLLS = timed("--motion-unroll", "--ease-unrolling");
 
-const ROWS: readonly RowPart[] = ["invitation", "message", "problem", "ending"];
 const SLIDING: readonly SlidingPart[] = ["speaker", "said", "not captioned", "foot"];
 
 interface Off {
@@ -61,7 +60,7 @@ let stopFrames: (() => void) | null = null;
 
 export function rowsIn(session: HTMLElement, from: number): Rows {
   return new Map(
-    partsIn(session, ROWS).map((row) => {
+    rowsOf(session).map((row) => {
       const { top, bottom } = row.getBoundingClientRect();
       const { down } = lateNow(row);
       return [row, { top: top - down + from, bottom: bottom - down + from }];
@@ -218,8 +217,6 @@ function lateNow(row: HTMLElement): Late {
     parts: new Map([...parts].map(([part, off]) => [part, { across: off.across * left, down: off.down * left }])),
   };
 }
-
-const rowAround = (bubble: HTMLElement) => partAround(bubble, ROWS);
 
 export const lateEdges = (bubble: HTMLElement): Cut => lateNow(rowAround(bubble));
 

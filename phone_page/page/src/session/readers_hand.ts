@@ -6,6 +6,7 @@ const BROWSERS_FRAMES = 2;
 
 export interface ReadersHand {
   readonly isOn: () => boolean;
+  readonly begins: () => void;
   readonly sizesChanged: () => void;
   readonly scrolled: () => "by the reader" | "by the browser";
   readonly stop: () => void;
@@ -50,6 +51,7 @@ export function readersHand(letGo: () => void): ReadersHand {
   );
   return {
     isOn: () => stopWaiting !== null,
+    begins: touched,
     sizesChanged,
     scrolled: () => {
       if (stopWaiting === null && stopCounting !== null) {

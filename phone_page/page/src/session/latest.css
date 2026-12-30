@@ -1,0 +1,30 @@
+@import "../look/tokens.css";
+
+.latest {
+  display: flex;
+  align-items: center;
+  gap: var(--latest-gap);
+  position: fixed;
+  bottom: var(--page-bottom);
+  left: var(--page-left);
+  height: var(--latest);
+  padding: 0 var(--space-m);
+  border-radius: var(--round);
+  background: var(--surface);
+  box-shadow: var(--latest-shadow);
+  color: var(--accent);
+  font-size: var(--text-control);
+  font-weight: var(--weight-strong);
+}
+.latest::after {
+  content: "";
+  position: absolute;
+  inset: var(--latest-tap-room);
+}
+.latest > .icon {
+  width: var(--latest-icon);
+  height: var(--latest-icon);
+}
+.latest.going {
+  opacity: 0;
+}
