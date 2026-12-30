@@ -46,10 +46,14 @@ _HOLDS_STILL = """(frames) => new Promise((still) => {
   look();
 })"""
 
-_FIRST_IN_VIEW = """async (all) => {
+_FIRST_IN_VIEW_ONCE_STILL = """async (all) => {
   const drawn = () => new Promise(requestAnimationFrame);
-  await drawn();
-  await drawn();
+  const places = () => all.map((one) => Object.values(one.getBoundingClientRect().toJSON())).join();
+  for (let before = null; before !== places(); ) {
+    before = places();
+    await drawn();
+    await drawn();
+  }
   const isInView = (one) => {
     const { top, bottom } = one.getBoundingClientRect();
     return bottom > 0 && top < innerHeight;
@@ -91,7 +95,7 @@ class BrowserPhone:
 
     async def _brought_into_view(self, named: Locator) -> Locator | ElementHandle:
         await named.first.wait_for()
-        in_view = await self.page.evaluate_handle(_FIRST_IN_VIEW, await named.element_handles())
+        in_view = await self.page.evaluate_handle(_FIRST_IN_VIEW_ONCE_STILL, await named.element_handles())
         seen = in_view.as_element()
         if seen is None:
             await self.swipes(await named.first.evaluate(_BELOW_THE_MIDDLE))
