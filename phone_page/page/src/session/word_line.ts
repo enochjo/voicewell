@@ -1,10 +1,7 @@
 import { lineShown, type TypingShown, typedShown, typingShown, type WordShown } from "../core/words";
 import { timed } from "../look/motion";
-import { slidesAsItChanges } from "./bubble_slides";
 import { pulsing } from "./pulsing";
-import { partAround } from "./session_parts";
 
-const GROWS = timed("--motion-bubble-grows", "--ease-growing");
 const COMES = timed("--motion-word-comes", "--ease-slowing");
 const blinks = pulsing("var(--cue-dim)", timed("--motion-cue", "--ease-gently"));
 
@@ -52,13 +49,7 @@ export function wordLine(line: HTMLElement, isUnfinished: () => boolean): WordLi
     untyped: () => drawn.reduce((sum, { word, letters }) => sum + word.says.length - letters, 0),
     comes: (words, typed) => {
       const kept = new Map(drawn.map((each) => [each.word.id, each]));
-      const change = () =>
-        lay(typingShown([...words, ...typed].map((word) => nextDrawn(kept.get(word.id), word, typed.has(word)))));
-      if (drawn.length === 0) {
-        change();
-      } else {
-        slidesAsItChanges(partAround(line, "bubble"), GROWS, change);
-      }
+      lay(typingShown([...words, ...typed].map((word) => nextDrawn(kept.get(word.id), word, typed.has(word)))));
       for (const { element } of drawn.filter(({ word, letters }) => letters > 0 && !kept.has(word.id))) {
         COMES.plays(element, [{ opacity: "var(--fade-in-from)" }, { opacity: 1 }], 1);
       }

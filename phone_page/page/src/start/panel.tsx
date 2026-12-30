@@ -2,9 +2,9 @@ import { type ReactNode, type RefObject, useRef } from "react";
 import { useChanged } from "../look/hooks/changed";
 import { useLastDrawn } from "../look/hooks/last_drawn";
 import type { Timed } from "../look/hooks/looks";
-import { useResized } from "../look/hooks/resized";
 import { useSent } from "../look/hooks/sent";
 import { GIVES_WAY, TAKES_OVER, useFolds } from "../look/motion";
+import { useResized } from "./hooks/resized";
 import "./panel.css";
 
 export function Panel<Name extends string>({

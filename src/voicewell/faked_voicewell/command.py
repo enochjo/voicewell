@@ -66,7 +66,7 @@ def _placed(place: FromTheTab, words: str) -> Scrolled:
 
 async def _pictures(words: _PictureAsked) -> int:
     failed = 0
-    async with browser_phone(words.on) as phone:
+    async with browser_phone(words.on, dots_per_px=3) as phone:
         for moment in (*MOMENTS, *SESSIONS) if words.moment == _EVERY else (words.moment,):
             try:
                 print(*await _taken(phone, moment, words), sep="\n", flush=True)

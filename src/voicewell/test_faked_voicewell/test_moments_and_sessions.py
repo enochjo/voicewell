@@ -7,13 +7,12 @@ from urllib.parse import quote
 import pytest
 from results import COULDNT_RUN
 
-from voicewell.faked_voicewell.browser import ENGINES, BrowserPhone, DoesNotFillTheScreen, Engine, browser_phone
+from voicewell.faked_voicewell.browser import BrowserPhone, DoesNotFillTheScreen, Engine, browser_phone
 from voicewell.faked_voicewell.filling import Fault
 from voicewell.faked_voicewell.held_phone import FromTheTab, NoPhone
 from voicewell.faked_voicewell.moments import MOMENTS, Scrolled, pictured
 from voicewell.faked_voicewell.sessions import played
 
-MEMORY_MB = 5000
 _CIRCLE_MOVES_PX = 14
 _LONG_PAGE = (
     '<!doctype html><meta name="viewport" content="width=device-width, viewport-fit=cover">'
@@ -47,15 +46,9 @@ _STOPS_SHORT = MappingProxyType(
 )
 
 
-@pytest.fixture(scope="session", params=ENGINES)
-def engine(request: pytest.FixtureRequest) -> Engine:
-    named: Engine = request.param
-    return named
-
-
 def shown_on[Done](engine: Engine, does: Callable[[BrowserPhone], Awaitable[Done]]) -> Done:
     async def done() -> Done:
-        async with browser_phone(engine) as phone:
+        async with browser_phone(engine, dots_per_px=3) as phone:
             return await does(phone)
 
     try:
@@ -66,7 +59,7 @@ def shown_on[Done](engine: Engine, does: Callable[[BrowserPhone], Awaitable[Done
 
 def test_every_moment_opens_and_fills_the_screen(engine: Engine) -> None:
     async def opened(moment: str) -> None:
-        async with browser_phone(engine) as phone:
+        async with browser_phone(engine, dots_per_px=3) as phone:
             await pictured(moment, phone, taps=[], scrolled=[])
 
     async def all_at_once(_: BrowserPhone) -> list[BaseException | None]:

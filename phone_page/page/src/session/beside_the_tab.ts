@@ -1,6 +1,6 @@
 import { motionTime, tokenNumber } from "../look/token_values";
 import { clock } from "../world/clock";
-import { whenItsEndMoves, whenMotionIsSwitched, whenResized } from "../world/visible_height";
+import { whenMotionIsSwitched, whenResized, whenVisibleHeightMoves } from "../world/visible_height";
 import { hear } from "../world/world";
 import { eased, held } from "./share";
 
@@ -57,11 +57,13 @@ export function drawsInTo(element: HTMLElement): () => void {
   tab = { element, screen };
   const unheard = new AbortController();
   hear("scroll", wake, { passive: true, signal: unheard.signal });
-  const stopHearing = whenItsEndMoves([document.body], wake);
+  const stopHearingSizes = whenResized([document.body], wake);
+  const stopHearingHeight = whenVisibleHeightMoves(wake);
   const stopHearingMotion = whenMotionIsSwitched(wake);
   return () => {
     unheard.abort();
-    stopHearing();
+    stopHearingSizes();
+    stopHearingHeight();
     stopHearingMotion();
     screen.disconnect();
     tab = null;
