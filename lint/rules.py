@@ -14,7 +14,6 @@ _COMMENTS: Mapping[str, re.Pattern[str]] = {
     ".css": re.compile(r"/\*"),
     ".html": re.compile(r"<!--"),
     ".sql": re.compile(r"--"),
-    ".swift": _SLASHES,
     ".txt": _HASH,
 }
 _STARTS_A_COMMENT = re.compile(r"\s*(?://|/\*)")

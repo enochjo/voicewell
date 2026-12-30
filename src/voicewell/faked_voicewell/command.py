@@ -1,26 +1,23 @@
 import argparse
 import asyncio
 import sys
-from collections.abc import AsyncGenerator, Sequence
-from contextlib import asynccontextmanager
+from collections.abc import Sequence
 from functools import partial
 from pathlib import Path
 from typing import get_args
 
-from voicewell.faked_voicewell.browser import ENGINES, DoesNotFillTheScreen, browser_phone
+from voicewell.faked_voicewell.browser import ENGINES, DoesNotFillTheScreen, Engine, browser_phone
 from voicewell.faked_voicewell.held_phone import FromTheTab, HeldPhone, NoPhone, NotOnTheScreen
-from voicewell.faked_voicewell.iphone import simulated_iphone
 from voicewell.faked_voicewell.moments import MOMENTS, Scrolled, pictured
 from voicewell.faked_voicewell.sessions import SESSIONS, played
 
 _EVERY = "all"
-_IPHONE = "iphone"
 
 
 class _PictureAsked(argparse.Namespace):
     moment: str
     taps: Sequence[str]
-    on: str
+    on: Engine
     scrolled: Sequence[Scrolled]
 
 
@@ -39,9 +36,9 @@ def main() -> None:
     parser.add_argument("taps", nargs="*", help="the names of what to tap there first, in turn, such as Menu")
     parser.add_argument(
         "--on",
-        choices=[*ENGINES, _IPHONE],
+        choices=ENGINES,
         default="webkit",
-        help="Safari's browser engine (webkit) unless named: Android's (chromium), or the simulated iPhone on a Mac",
+        help="Safari's browser engine (webkit) unless Android's (chromium) is named",
     )
     for place in get_args(FromTheTab.__value__):
         parser.add_argument(
@@ -69,34 +66,14 @@ def _placed(place: FromTheTab, words: str) -> Scrolled:
 
 async def _pictures(words: _PictureAsked) -> int:
     failed = 0
-    async with _phone(words.on) as phone:
+    async with browser_phone(words.on) as phone:
         for moment in (*MOMENTS, *SESSIONS) if words.moment == _EVERY else (words.moment,):
-            wrong = await _goes_wrong(phone, moment, words)
-            if wrong is not None and words.on == _IPHONE:
-                print(f"{moment}: a tap may have been lost on a slow Mac, so once more.", file=sys.stderr, flush=True)
-                wrong = await _goes_wrong(phone, moment, words)
-            if wrong is not None:
+            try:
+                print(*await _taken(phone, moment, words), sep="\n", flush=True)
+            except (NotOnTheScreen, DoesNotFillTheScreen) as wrong:
                 print(f"{moment}: {wrong}", file=sys.stderr, flush=True)
                 failed = 1
     return failed
-
-
-async def _goes_wrong(phone: HeldPhone, moment: str, words: _PictureAsked) -> Exception | None:
-    try:
-        print(*await _taken(phone, moment, words), sep="\n", flush=True)
-    except (NotOnTheScreen, DoesNotFillTheScreen) as wrong:
-        return wrong
-    return None
-
-
-@asynccontextmanager
-async def _phone(on: str) -> AsyncGenerator[HeldPhone, None]:
-    if on == _IPHONE:
-        async with simulated_iphone() as iphone:
-            yield iphone
-    else:
-        async with browser_phone(next(engine for engine in ENGINES if engine == on)) as browser:
-            yield browser
 
 
 async def _taken(phone: HeldPhone, moment: str, words: _PictureAsked) -> Sequence[Path | str]:
