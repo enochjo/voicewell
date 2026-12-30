@@ -315,6 +315,7 @@
   --motion-rise: 0.4s;
   --rise-from: 16px;
   --motion-glide: 0.26s;
+  --motion-gap-waits: 0.1s;
   --motion-prepared: 1.2s;
   --motion-unroll: 1.1s;
   --motion-over: 0.4s;

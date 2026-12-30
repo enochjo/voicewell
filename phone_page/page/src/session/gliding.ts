@@ -1,10 +1,11 @@
 import type { Timed } from "../look/hooks/looks";
-import { timed } from "../look/motion";
+import { timed, timedAfter } from "../look/motion";
 import { tokenNumber } from "../look/token_values";
 import { clock } from "../world/clock";
 import { isMarkedAs, partIn, partsIn, rowAround, rowsOf, type SlidingPart } from "./session_parts";
 
 export const GLIDES = timed("--motion-glide", "--ease-gliding");
+const CLOSES_THE_GAP = timedAfter({ waits: "--motion-gap-waits", lasts: "--motion-glide" }, "--ease-gliding");
 const UNROLLS = timed("--motion-unroll", "--ease-unrolling");
 
 const SLIDING: readonly SlidingPart[] = ["speaker", "said", "not captioned", "foot"];
@@ -128,10 +129,18 @@ export function glide(change: Change): void {
   if (!changed) {
     return;
   }
-  const unrolls = changes.some(([row, { bottom }]) => bottom !== 0 && isMarkedAs(row, "ending"));
+  const timing = timingOf(changes, change);
   for (const [row, late] of changes) {
-    plays(row, late, unrolls ? UNROLLS : GLIDES);
+    plays(row, late, timing);
   }
+}
+
+function timingOf(changes: readonly (readonly [HTMLElement, Late])[], { was, now }: Change): Timed {
+  if (changes.some(([row, { bottom }]) => bottom !== 0 && isMarkedAs(row, "ending"))) {
+    return UNROLLS;
+  }
+  const isGone = [...was.rows.keys()].some((row) => !now.rows.has(row));
+  return isGone && changes.some(([, { down }]) => down < 0) ? CLOSES_THE_GAP : GLIDES;
 }
 
 const seen = (px: number) => (Math.abs(px) < LEAST_PX ? 0 : px);
