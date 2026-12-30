@@ -50,8 +50,23 @@ jobs:
 
       - uses: ./.github/actions/install
 
-      - name: Run the Tests but the Held phone's
-        run: time uv run --locked python scripts/running_tests/check_runs.py all
+      - name: Run the programs' Tests
+        run: time uv run --locked python scripts/running_tests/check_runs.py all programs
+
+  lint:
+    needs: changed
+    if: ${{ needs.changed.outputs.what != 'documents' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/install
+
+      - name: Run lint's own Tests
+        run: time uv run --locked python scripts/running_tests/check_runs.py all lint
 
   phones:
     needs: changed
@@ -79,7 +94,7 @@ jobs:
           path: phone_page/pictures
 
   tests:
-    needs: [changed, programs, phones]
+    needs: [changed, programs, lint, phones]
     if: ${{ always() && !github.event.pull_request.draft }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
@@ -90,7 +105,7 @@ jobs:
           WHAT: ${{ needs.changed.outputs.what }}
         run: |
           echo "They ended: $ENDED"
-          [[ "$ENDED" == "success success success" ]] || [[ "$WHAT $ENDED" == "documents success skipped skipped" ]]
+          [[ "$ENDED" == "success success success success" ]] || [[ "$WHAT $ENDED" == "documents success skipped skipped skipped" ]]
 
   rules:
     runs-on: ubuntu-24.04

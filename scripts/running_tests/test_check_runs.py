@@ -162,8 +162,8 @@ class Checkout:
     def tested_from_a_test(self, *files: str, status: int) -> str:
         return _RUNS_ANOTHER.format(top=str(self._top), files=files, status=status, settings=self._its_own_modules)
 
-    def all_tested(self, *, on_github: str) -> _Ran:
-        return self._ran(["all"], on_github=on_github)
+    def all_tested(self, whose: str, *, on_github: str) -> _Ran:
+        return self._ran(["all", whose], on_github=on_github)
 
     def starts_linting(self) -> _Started:
         self.holds("planted.toml", body="# why\n")
@@ -299,8 +299,15 @@ def test_a_second_run_from_one_checkout_is_refused_not_failed(checkout: Checkout
 def test_only_github_runs_all_the_tests(checkout: Checkout) -> None:
     checkout.holds("test_one.py", body=_FAILS)
 
-    assert checkout.all_tested(on_github="false").status == _NOT_RUN
-    assert checkout.all_tested(on_github="true").status == 1
+    assert checkout.all_tested("programs", on_github="false").status == _NOT_RUN
+    assert checkout.all_tested("programs", on_github="true").status == 1
+
+
+def test_github_runs_the_tests_of_lint_apart_from_the_programs(checkout: Checkout) -> None:
+    checkout.holds("lint/test_one.py", body=_FAILS)
+
+    assert checkout.all_tested("programs", on_github="true").status == 0
+    assert checkout.all_tested("lint", on_github="true").status == 1
 
 
 def test_lint_waits_for_the_machines_memory_then_lints(tmp_path: Path) -> None:

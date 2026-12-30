@@ -8,6 +8,7 @@ import tempfile
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Literal
 
 from checkout import ROOT, SEAM_TEST, kept_files
 from results import COULDNT_RUN, RESULTS_SETTING, Outcome, code_now, keep_and_find_unreliable, read
@@ -61,6 +62,12 @@ type _Picked = _WholeFile | _SomeTests
 
 class _Refused(Exception):
     pass
+
+
+def _whose(file: str) -> Literal["held phone", "lint", "programs"]:
+    if file == _ON_THE_HELD_PHONE:
+        return "held phone"
+    return "lint" if file.startswith("lint/") else "programs"
 
 
 def _test_files() -> list[str]:
@@ -251,15 +258,15 @@ def _as_duration(seconds: float) -> str:
 
 if __name__ == "__main__":
     match sys.argv[1:]:
-        case ["all"] if os.environ.get("GITHUB_ACTIONS") != "true":
+        case ["all", _] if os.environ.get("GITHUB_ACTIONS") != "true":
             print(
                 "Only GitHub runs all the Tests. Name those your change touches: scripts/test <name>...",
                 file=sys.stderr,
             )
             sys.exit(2)
-        case ["all"]:
+        case ["all", "lint" | "programs" as whose]:
             with a_run_of_tests(started_as(), megabytes=0):
-                sys.exit(_run({file: _WholeFile() for file in _test_files() if file != _ON_THE_HELD_PHONE}))
+                sys.exit(_run({file: _WholeFile() for file in _test_files() if _whose(file) == whose}))
         case ["tests", *names]:
             with a_run_of_tests(started_as(), megabytes=0):
                 try:
@@ -269,4 +276,4 @@ if __name__ == "__main__":
                     sys.exit(2)
                 sys.exit(_run(picks))
         case _:
-            sys.exit("Usage: check_runs.py tests <name>... | all")
+            sys.exit("Usage: check_runs.py tests <name>... | all lint | all programs")

@@ -49,23 +49,44 @@ def _tells_at_once(file: TypedFile, function: Function, call: ast.Call, *, telli
 
 
 def _that_ask(classes: Classes, functions: _Deployed, machine: Machine) -> AbstractSet[str]:
+    keys = ids_of(classes, machine)
     asking = {
         name
         for name, (file, function) in functions.items()
-        if any(_reads_one(classes, file, node, machine=machine) for node in ast.walk(function))
+        if any(read.home == machine.home or read.key in keys for read in _reads_in(classes, file, function))
     }
     return that_ask(classes, asking)
 
 
+@dataclass(frozen=True)
+class _Read:
+    home: str | None
+    key: str | None
+
+
+@functools.cache
+def _reads_in(classes: Classes, file: TypedFile, function: Function) -> AbstractSet[_Read]:
+    return {_read_at(classes, file, node) for node in ast.walk(function)} - {_NOTHING_READ}
+
+
 def _reads_one(classes: Classes, file: TypedFile, node: ast.AST, *, machine: Machine) -> bool:
+    read = _read_at(classes, file, node)
+    return read.home == machine.home or read.key in ids_of(classes, machine)
+
+
+def _read_at(classes: Classes, file: TypedFile, node: ast.AST) -> _Read:
     if not isinstance(node, ast.expr) or only_asks(file, node):
-        return False
+        return _NOTHING_READ
     held = file.type_of(node)
-    if machine_of(classes, held) is machine:
-        return True
+    if (machine := machine_of(classes, held)) is not None:
+        return _Read(machine.home, None)
     is_kept = isinstance(node, ast.Attribute) and isinstance(node.ctx, ast.Load)
-    holds_another = held is not None and any(classes.one_of(each) & states_of(classes) for each in kept_in(held))
-    return is_kept and not holds_another and key_of(held) in ids_of(classes, machine)
+    if not is_kept or (held is not None and any(classes.one_of(each) & states_of(classes) for each in kept_in(held))):
+        return _NOTHING_READ
+    return _Read(None, key_of(held))
+
+
+_NOTHING_READ = _Read(None, None)
 
 
 @dataclass(frozen=True, eq=False)

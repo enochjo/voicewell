@@ -1,5 +1,7 @@
+import multiprocessing
 import re
 from collections.abc import Mapping, Sequence
+from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path, PurePath
 
 import pytest
@@ -115,44 +117,74 @@ def test_a_breach_is_refused_where_it_stands(refused: Sequence[Breach], title: s
     assert said >= _rules(title)
 
 
+def _said_of_each(programs: Mapping[str, Mapping[str, str]]) -> Mapping[str, Sequence[Breach]]:
+    with ProcessPoolExecutor(mp_context=multiprocessing.get_context("spawn")) as each_on_its_own:
+        return dict(zip(programs, each_on_its_own.map(_said, programs.values()), strict=True))
+
+
+@pytest.fixture(scope="module")
+def refused_in_its_own_file() -> Mapping[str, Sequence[Breach]]:
+    return _said_of_each(
+        {
+            title: {**_RIGHT, (path := title.split(": ")[2]): f"{_RIGHT[path]}\n{body}"}
+            for title, body in _REFUSED_IN_ITS_OWN_FILE.items()
+        }
+    )
+
+
 @pytest.mark.parametrize("title", _REFUSED_IN_ITS_OWN_FILE)
-def test_a_breach_in_the_module_that_may_do_the_rest_is_refused(title: str) -> None:
-    _, _, path = title.split(": ")
-    said = _said({**_RIGHT, path: f"{_RIGHT[path]}\n{_REFUSED_IN_ITS_OWN_FILE[title]}"})
+def test_a_breach_in_the_module_that_may_do_the_rest_is_refused(
+    refused_in_its_own_file: Mapping[str, Sequence[Breach]], title: str
+) -> None:
+    path, said = title.split(": ")[2], refused_in_its_own_file[title]
     assert {breach.rule for breach in said if str(breach.path) == path} - _ALIKE_ON_PURPOSE == _rules(title)
 
 
 _KEPT = "src/voicewell/shop/kept.py"
 
 
-@pytest.mark.parametrize(
-    ("as_it_is", "otherwise"),
-    [
-        ("(written(door), number)", "(written(door).upper(), number)"),
-        ("(written(door), number)", "(written(self.numbered(number)), number)"),
-        ("door = ? WHERE id = ?", "door = ? WHERE id = ? AND id > 5"),
-        ("happened)\n", "happened) if number > 5 else self.numbered(number)\n"),
-        (
-            "after(self.numbered(number), happened)",
-            "after(self.numbered(number), happened if number else Pushed())",
-        ),
-        (
-            "        door = after",
-            "        if number > 5:\n            return self.numbered(number)\n        door = after",
-        ),
-        ('            tables.execute("UPDATE', '            if number > 5: tables.execute("UPDATE'),
-        (
-            '        with self._database.changing() as tables:\n            tables.execute("UPDATE',
-            '        if number > 5:\n            return door\n        with self._database.changing() as tables:\n            tables.execute("UPDATE',
-        ),
-        ("door_saved(kept.door)", "door_saved(kept.door.replace('gone', 'open'))"),
-        ("return door_saved(kept.door)", "text = f'{kept.door}'\n        return door_saved(text)"),
-    ],
+_SAVED_OTHERWISE = (
+    ("(written(door), number)", "(written(door).upper(), number)"),
+    ("(written(door), number)", "(written(self.numbered(number)), number)"),
+    ("door = ? WHERE id = ?", "door = ? WHERE id = ? AND id > 5"),
+    ("happened)\n", "happened) if number > 5 else self.numbered(number)\n"),
+    (
+        "after(self.numbered(number), happened)",
+        "after(self.numbered(number), happened if number else Pushed())",
+    ),
+    (
+        "        door = after",
+        "        if number > 5:\n            return self.numbered(number)\n        door = after",
+    ),
+    ('            tables.execute("UPDATE', '            if number > 5: tables.execute("UPDATE'),
+    (
+        '        with self._database.changing() as tables:\n            tables.execute("UPDATE',
+        '        if number > 5:\n            return door\n        with self._database.changing() as tables:\n            tables.execute("UPDATE',
+    ),
+    ("door_saved(kept.door)", "door_saved(kept.door.replace('gone', 'open'))"),
+    ("return door_saved(kept.door)", "text = f'{kept.door}'\n        return door_saved(text)"),
 )
-def test_a_state_is_saved_and_read_just_as_its_machine_gave_it(as_it_is: str, otherwise: str) -> None:
+
+
+@pytest.fixture(scope="module")
+def saved_otherwise() -> Mapping[str, Sequence[Breach]]:
+    return _said_of_each(
+        {
+            otherwise: {
+                **_RIGHT,
+                _KEPT: _RIGHT[_KEPT].replace(as_it_is, otherwise).replace("import Door", "import Pushed, Door"),
+            }
+            for as_it_is, otherwise in _SAVED_OTHERWISE
+        }
+    )
+
+
+@pytest.mark.parametrize(("as_it_is", "otherwise"), _SAVED_OTHERWISE)
+def test_a_state_is_saved_and_read_just_as_its_machine_gave_it(
+    saved_otherwise: Mapping[str, Sequence[Breach]], as_it_is: str, otherwise: str
+) -> None:
     assert as_it_is in _RIGHT[_KEPT]
-    kept = _RIGHT[_KEPT].replace(as_it_is, otherwise).replace("import Door", "import Pushed, Door")
-    assert "saved" in {breach.rule for breach in _said({**_RIGHT, _KEPT: kept}) if str(breach.path) == _KEPT}
+    assert "saved" in {breach.rule for breach in saved_otherwise[otherwise] if str(breach.path) == _KEPT}
 
 
 @pytest.mark.parametrize(
@@ -221,39 +253,48 @@ def test_an_exception_nothing_needs_is_refused() -> None:
     assert any("any more. Take it out" in said for said in unless_accepted([]))
 
 
-@pytest.mark.parametrize(
-    ("claims", "can_fail"),
-    [
-        ("isinstance(count, int)", False),
-        ("isinstance(found, str)", True),
-        ("len(rung) >= 0", False),
-        ("len(rung) >= len([])", False),
-        ("len(rung) > 0", False),
-        ("len(rung) == 2", True),
-        ("found in {'rings', 'rang'}", False),
-        ("count == count", False),
-        ("count is not None", False),
-        ("found is not None", False),
-        ("found or True", False),
-        ("found", False),
-        ("not found", False),
-        ("found == ringing()", False),
-        ("found == f'{count * 2}'", False),
-        ("count == len(rung) * 2 + count", False),
-        ("count == count_of(rung)", True),
-        ("bell.broken", False),
-        ("bool(rung)", False),
-        ("found != ''", False),
-        ("found == told_before", False),
-    ],
-)
-def test_a_claim_that_cant_fail_or_says_little_is_refused(claims: str, *, can_fail: bool) -> None:
-    path = "src/voicewell/test_near.py"
-    body = (
+_CLAIMS: Mapping[str, bool] = {
+    "isinstance(count, int)": False,
+    "isinstance(found, str)": True,
+    "len(rung) >= 0": False,
+    "len(rung) >= len([])": False,
+    "len(rung) > 0": False,
+    "len(rung) == 2": True,
+    "found in {'rings', 'rang'}": False,
+    "count == count": False,
+    "count is not None": False,
+    "found is not None": False,
+    "found or True": False,
+    "found": False,
+    "not found": False,
+    "found == ringing()": False,
+    "found == f'{count * 2}'": False,
+    "count == len(rung) * 2 + count": False,
+    "count == count_of(rung)": True,
+    "bell.broken": False,
+    "bool(rung)": False,
+    "found != ''": False,
+    "found == told_before": False,
+}
+
+
+def _planted_claim(number: int) -> str:
+    return f"src/voicewell/test_near_{number}.py"
+
+
+@pytest.fixture(scope="module")
+def said_of_claims() -> list[Breach]:
+    around = (
         "from voicewell.shop.fake import FakeBell\nfrom voicewell.shop.near import ringing\n"
         "def count_of(rung: list[int]) -> int: ...\n"
         "def test_rings(count: int, rung: list[int], found: str | None, bell: FakeBell) -> None:\n"
-        f"    bell.broken = True\n    told_before = ringing()\n    assert {claims}\n"
+        "    bell.broken = True\n    told_before = ringing()\n    assert"
     )
-    said = _said({**_RIGHT, path: body})
-    assert {breach.rule for breach in said if str(breach.path) == path} == ({"claims"} if not can_fail else set())
+    return _said({**_RIGHT, **{_planted_claim(number): f"{around} {claim}\n" for number, claim in enumerate(_CLAIMS)}})
+
+
+@pytest.mark.parametrize("claim", _CLAIMS)
+def test_a_claim_that_cant_fail_or_says_little_is_refused(said_of_claims: Sequence[Breach], claim: str) -> None:
+    path = _planted_claim(list(_CLAIMS).index(claim))
+    said = {breach.rule for breach in said_of_claims if str(breach.path) == path}
+    assert said - _ALIKE_ON_PURPOSE == (set() if _CLAIMS[claim] else {"claims"})

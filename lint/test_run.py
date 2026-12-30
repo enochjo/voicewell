@@ -4,6 +4,7 @@ import shutil
 import subprocess
 import sys
 from collections.abc import Mapping
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -155,42 +156,50 @@ class _Run:
     said: str
 
 
-@pytest.fixture(scope="module")
-def types_read(tmp_path_factory: pytest.TempPathFactory) -> Path:
-    cache = tmp_path_factory.mktemp("types_read") / "mypy"
-    if (ROOT / ".mypy_cache").is_dir():
-        shutil.copytree(ROOT / ".mypy_cache", cache)
-    return cache
+@dataclass(frozen=True)
+class _Runs:
+    planted: _Run
+    with_crashes: _Run
+    with_a_breach_and_few_tools: _Run
 
 
 @pytest.fixture(scope="module")
-def run(tmp_path_factory: pytest.TempPathFactory, types_read: Path) -> _Run:
-    top = _copied(tmp_path_factory.mktemp("planted"))
+def runs(tmp_path_factory: pytest.TempPathFactory) -> _Runs:
+    tools = os.environ["PATH"]
+    with ThreadPoolExecutor() as side_by_side:
+        planted = side_by_side.submit(_linted, _with_breaches(tmp_path_factory.mktemp("planted")), tools=tools)
+        crashed = side_by_side.submit(_linted, _with_crashes(tmp_path_factory.mktemp("crashed")), tools=tools)
+        few = side_by_side.submit(
+            _linted, _with_a_breach_and_few_tools(tmp_path_factory.mktemp("few_tools")), tools="/usr/bin:/bin"
+        )
+        return _Runs(planted.result(), with_crashes=crashed.result(), with_a_breach_and_few_tools=few.result())
+
+
+def _with_breaches(folder: Path) -> Path:
+    top = _copied(folder)
     for path, (body, _) in _PLANTED.items():
         (top / path).write_text(body)
     (top / _IMPORTS_ACROSS).write_text("import voicewell.gpus\n")
     for name in ("one", "two"):
         (top / f"{PAGE}/start/planted_copy_{name}.ts").write_text(f"{_COPIED}\n")
-    return _linted(top, types_read=types_read, tools=os.environ["PATH"])
+    return top
 
 
-@pytest.fixture(scope="module")
-def run_with_crashes(tmp_path_factory: pytest.TempPathFactory, types_read: Path) -> _Run:
-    top = _copied(tmp_path_factory.mktemp("crashed"))
+def _with_crashes(folder: Path) -> Path:
+    top = _copied(folder)
     commands = top / "node_modules/.bin"
     for name in ("knip", "jscpd"):
         (commands / name).unlink()
     (commands / "knip").write_text("#!/bin/sh\nexit 3\n")
     (commands / "knip").chmod(0o755)
-    return _linted(top, types_read=types_read, tools=os.environ["PATH"])
+    return top
 
 
-@pytest.fixture(scope="module")
-def run_with_a_breach_and_few_tools(tmp_path_factory: pytest.TempPathFactory, types_read: Path) -> _Run:
-    top = _copied(tmp_path_factory.mktemp("few_tools"))
+def _with_a_breach_and_few_tools(folder: Path) -> Path:
+    top = _copied(folder)
     shutil.rmtree(top / "node_modules/.bin")
     (top / "planted.toml").write_text("# why\n")
-    return _linted(top, types_read=types_read, tools="/usr/bin:/bin")
+    return top
 
 
 def _copied(top: Path) -> Path:
@@ -202,7 +211,10 @@ def _copied(top: Path) -> Path:
     return top
 
 
-def _linted(top: Path, *, types_read: Path, tools: str) -> _Run:
+def _linted(top: Path, *, tools: str) -> _Run:
+    types_read = top.with_name(f"{top.name}_types_read")
+    if (ROOT / ".mypy_cache").is_dir():
+        shutil.copytree(ROOT / ".mypy_cache", types_read)
     settings = {**os.environ, "MYPY_CACHE_DIR": str(types_read), "PATH": tools}
     ran = subprocess.run(
         [sys.executable, "-m", "lint.run"], cwd=top, env=settings, capture_output=True, text=True, check=False
@@ -221,36 +233,38 @@ def _link_libraries(top: Path) -> None:
 
 
 @pytest.mark.parametrize("path", _PLANTED)
-def test_a_breach_is_refused_where_it_is_planted(run: _Run, path: str) -> None:
+def test_a_breach_is_refused_where_it_is_planted(runs: _Runs, path: str) -> None:
     _, says = _PLANTED[path]
-    said = [line for line in run.said.splitlines() if path in line]
+    said = [line for line in runs.planted.said.splitlines() if path in line]
     assert any(says in line for line in said), said
 
 
-def test_an_import_across_programs_is_refused(run: _Run) -> None:
-    assert re.search(r"^lint-imports: A session knows nothing of GPUs being rented.* BROKEN$", run.said, re.MULTILINE)
+def test_an_import_across_programs_is_refused(runs: _Runs) -> None:
+    assert re.search(
+        r"^lint-imports: A session knows nothing of GPUs being rented.* BROKEN$", runs.planted.said, re.MULTILINE
+    )
 
 
-def test_unused_and_copied_code_is_refused(run: _Run) -> None:
-    said = run.said.splitlines()
+def test_unused_and_copied_code_is_refused(runs: _Runs) -> None:
+    said = runs.planted.said.splitlines()
     assert any(line.startswith("knip: ") and "planted_mock.ts" in line for line in said)
     assert any(line.startswith("jscpd: ") and "planted_copy" in line for line in said)
 
 
-def test_nothing_but_what_was_planted_is_refused(run: _Run) -> None:
-    assert run.status == 1
-    places = _PLACE.findall(run.said)
+def test_nothing_but_what_was_planted_is_refused(runs: _Runs) -> None:
+    assert runs.planted.status == 1
+    places = _PLACE.findall(runs.planted.said)
     assert len(places) > 0
     assert [place for place in places if "planted" not in place] == []
 
 
-def test_a_tool_that_says_nothing_or_is_not_there_never_passes(run_with_crashes: _Run) -> None:
-    crashed = re.findall(r"^([\w-]+): couldn't run", run_with_crashes.said, re.MULTILINE)
-    assert (run_with_crashes.status, crashed) == (2, ["knip", "jscpd"])
+def test_a_tool_that_says_nothing_or_is_not_there_never_passes(runs: _Runs) -> None:
+    crashed = re.findall(r"^([\w-]+): couldn't run", runs.with_crashes.said, re.MULTILINE)
+    assert (runs.with_crashes.status, crashed) == (2, ["knip", "jscpd"])
 
 
-def test_a_tool_that_is_not_there_hides_no_breach(run_with_a_breach_and_few_tools: _Run) -> None:
-    ran = run_with_a_breach_and_few_tools
+def test_a_tool_that_is_not_there_hides_no_breach(runs: _Runs) -> None:
+    ran = runs.with_a_breach_and_few_tools
     assert "planted.toml:1: comments: " in ran.said
     assert "ruff: couldn't run" in ran.said
     assert ran.status == 1
