@@ -29,23 +29,25 @@ def _kept(folder: Path) -> Settings:
 
 
 def test_enter_all_the_way_gives_the_usual_models_no_translator_and_the_wifi(tmp_path: Path) -> None:
-    _set_up(tmp_path, *[_ENTER] * 4)
+    _set_up(tmp_path, *[_ENTER] * 5)
 
-    assert _kept(tmp_path) == Settings(SpeechModels("3B", "1B"), NoTranslator(), own_address=None, port=8443)
+    assert _kept(tmp_path) == Settings(SpeechModels("3B", "1B"), "half", NoTranslator(), own_address=None, port=8443)
 
 
-def test_a_mac_is_offered_the_smallest_models(tmp_path: Path) -> None:
-    _set_up(tmp_path, *[_ENTER] * 4, on=_MAC)
+def test_a_mac_is_offered_the_smallest_models_in_8_bits(tmp_path: Path) -> None:
+    _set_up(tmp_path, *[_ENTER] * 5, on=_MAC)
 
-    assert _kept(tmp_path).speech_models == SpeechModels("300M", "300M")
+    assert (_kept(tmp_path).speech_models, _kept(tmp_path).precision) == (SpeechModels("300M", "300M"), "8-bit")
 
 
 def test_haikus_key_is_typed_unseen_and_kept_where_only_its_owner_can_read_it(tmp_path: Path) -> None:
-    terminal = _set_up(tmp_path, "1B", "300M", "haiku", _ENTER, "haiku", "sk-ant-1", "https://home.example.com/")
+    terminal = _set_up(
+        tmp_path, "1B", "300M", "8-bit", "haiku", _ENTER, "haiku", "sk-ant-1", "https://home.example.com/"
+    )
 
     file = tmp_path / settings.FILE_NAME
     assert _kept(tmp_path) == Settings(
-        SpeechModels("1B", "300M"), Haiku("sk-ant-1"), own_address="https://home.example.com", port=8443
+        SpeechModels("1B", "300M"), "8-bit", Haiku("sk-ant-1"), own_address="https://home.example.com", port=8443
     )
     assert terminal.asked_unseen == ["", "sk-ant-1"]
     assert "sk-ant-1" not in terminal.shown
@@ -54,31 +56,31 @@ def test_haikus_key_is_typed_unseen_and_kept_where_only_its_owner_can_read_it(tm
 
 
 def test_a_server_of_ones_own_needs_an_address_and_a_model_but_no_key(tmp_path: Path) -> None:
-    _set_up(tmp_path, _ENTER, _ENTER, "server", "localhost", _ENTER, _ENTER, "gemma", _ENTER, "wifi")
+    _set_up(tmp_path, _ENTER, _ENTER, _ENTER, "server", "localhost", _ENTER, _ENTER, "gemma", _ENTER, "wifi")
 
     assert _kept(tmp_path).translator == OpenAiCompatible("http://localhost:11434/v1", "gemma", None)
 
 
 def test_an_answer_that_is_none_of_those_offered_is_asked_for_again(tmp_path: Path) -> None:
-    _set_up(tmp_path, "2B", "7b", _ENTER, "yes", "NONE", "http://plain.example.com", "wifi", on=_CARD)
+    _set_up(tmp_path, "2B", "7b", _ENTER, "4-bit", "8-BIT", "yes", "NONE", "http://plain.example.com", "wifi", on=_CARD)
 
     assert _kept(tmp_path).speech_models == SpeechModels("7B", "1B")
 
 
 def test_models_too_big_for_the_machine_are_chosen_again_unless_wanted_all_the_same(tmp_path: Path) -> None:
-    terminal = _set_up(tmp_path, "7B", "7B", _ENTER, "7B", "7B", "y", _ENTER, _ENTER)
+    terminal = _set_up(tmp_path, "7B", "7B", _ENTER, _ENTER, "7B", "7B", _ENTER, "y", _ENTER, _ENTER)
 
     assert "need about 34 GB of memory, and NVIDIA GeForce RTX 4090 has 24 GB" in terminal.shown
     assert _kept(tmp_path).speech_models == SpeechModels("7B", "7B")
 
 
 def test_it_asks_once_then_only_when_told_to_with_the_last_answers_as_they_stand(tmp_path: Path) -> None:
-    _set_up(tmp_path, "1B", "1B", "haiku", "sk-ant-1", _ENTER)
+    _set_up(tmp_path, "1B", "1B", _ENTER, "haiku", "sk-ant-1", _ENTER)
     unasked = _set_up(tmp_path)
-    _set_up(tmp_path, "3B", *[_ENTER] * 4, ask=True)
+    _set_up(tmp_path, "3B", *[_ENTER] * 5, ask=True)
 
     assert "--ask" in unasked.shown
-    assert _kept(tmp_path) == Settings(SpeechModels("3B", "1B"), Haiku("sk-ant-1"), own_address=None, port=8443)
+    assert _kept(tmp_path) == Settings(SpeechModels("3B", "1B"), "half", Haiku("sk-ant-1"), own_address=None, port=8443)
 
 
 def test_a_machine_with_no_gpu_to_use_is_told_so_before_any_question(tmp_path: Path) -> None:

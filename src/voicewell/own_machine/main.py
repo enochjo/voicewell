@@ -29,7 +29,7 @@ from voicewell.shared.clock import Clock
 from voicewell.shared.clock.adapter import SystemClock
 from voicewell.shared.serving import listens, listens_to_phones, serving
 from voicewell.shared.settings import log_to_output
-from voicewell.shared.speech_models import SpeechModels
+from voicewell.shared.speech_models import Precision, SpeechModels
 from voicewell.shared.tasks import started
 from voicewell.shared.translator import NoTranslator, TranslatorChoice
 
@@ -87,7 +87,7 @@ def main() -> None:
     listening = listens_to_phones(chosen.port) if chosen.own_address is None else listens(chosen.port)
     reached = _reached(chosen, folder, clock)
     writer = writer_of(chosen.translator, clock, made=httpx2.AsyncHTTPTransport)
-    listener = _loaded(chosen.speech_models)
+    listener = _loaded(chosen.speech_models, chosen.precision)
     machine = assembled(Outside(listener, writer, clock, reached, folder, PHONE_PAGE), chosen.translator)
 
     async def served() -> None:
@@ -121,7 +121,7 @@ def _reached(chosen: Settings, folder: Path, clock: Clock) -> Reached:
     return OnTheWifi(folder / "certificates", ThisMachinesNetwork(), clock, port=chosen.port)
 
 
-def _loaded(speech_models: SpeechModels) -> Listener:
+def _loaded(speech_models: SpeechModels, precision: Precision) -> Listener:
     named = f"CTC {speech_models.ctc} and LLM {speech_models.llm}"
     print(
         f"Loading the speech models, {named}. The first time, they are downloaded: about "
@@ -130,7 +130,7 @@ def _loaded(speech_models: SpeechModels) -> Listener:
     )
     choose_others = "Choose smaller ones with scripts/run-at-home --ask."
     try:
-        return GpuListener(speech_models)
+        return GpuListener(speech_models, precision)
     except RuntimeError as failed:
         if "out of memory" not in str(failed):
             raise

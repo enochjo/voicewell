@@ -1,6 +1,6 @@
 import argparse
 import sys
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import replace
 from pathlib import Path
 
@@ -11,12 +11,18 @@ from voicewell.own_machine.private_files import private_folder
 from voicewell.own_machine.settings import Settings, is_an_https_address
 from voicewell.own_machine.terminal import Terminal
 from voicewell.own_machine.terminal.adapter import ThisTerminal
-from voicewell.shared.speech_models import CTC, ModelSize, SpeechModel, SpeechModels
+from voicewell.shared.speech_models import CTC, ModelSize, Precision, SpeechModel, SpeechModels
 from voicewell.shared.translator import Haiku, NoTranslator, OpenAiCompatible, TranslatorChoice
 
 __all__ = ["set_up"]
 
 _SMALLEST = SpeechModels("300M", "300M")
+_PRECISIONS: Mapping[str, Precision] = {"half": "half", "8-bit": "8-bit"}
+_FIRST_CHOICES: Sequence[tuple[SpeechModels, Precision]] = (
+    (SpeechModels(), "half"),
+    (_SMALLEST, "half"),
+    (_SMALLEST, "8-bit"),
+)
 _YES = frozenset({"y", "yes"})
 
 
@@ -54,36 +60,42 @@ def set_up(folder: Path, terminal: Terminal, hardware: Hardware, *, ask: bool) -
 
 
 def _at_first(gpu: Gpu) -> Settings:
-    usual = SpeechModels()
-    fits = usual.memory_gb <= gpu.memory_gb and not isinstance(gpu, AppleSilicon)
-    return Settings(usual if fits else _SMALLEST, NoTranslator(), own_address=None, port=settings.PORT)
+    fitting = (
+        (models, precision)
+        for models, precision in _FIRST_CHOICES
+        if models.memory_gb_by_precision[precision] <= gpu.memory_gb and not isinstance(gpu, AppleSilicon)
+    )
+    speech_models, precision = next(fitting, _FIRST_CHOICES[-1])
+    return Settings(speech_models, precision, NoTranslator(), own_address=None, port=settings.PORT)
 
 
 def _asked(terminal: Terminal, gpu: Gpu, before: Settings) -> Settings:
     return replace(
-        before,
-        speech_models=_speech_models(terminal, gpu, before.speech_models),
+        _with_speech_models(terminal, gpu, before),
         translator=_translator(terminal, before.translator),
         own_address=_own_address(terminal, before.own_address),
     )
 
 
-def _speech_models(terminal: Terminal, gpu: Gpu, before: SpeechModels) -> SpeechModels:
+def _with_speech_models(terminal: Terminal, gpu: Gpu, before: Settings) -> Settings:
     terminal.say(
         "\nSpeech models\n"
         "The CTC writes the words while someone talks, and the LLM corrects them at each pause. Bigger ones need more "
-        "memory and a longer first download."
+        "memory and a longer first download. In 8 bits they take less memory than at half precision."
     )
     while True:
-        chosen = SpeechModels(_size(terminal, "CTC", before.ctc), _size(terminal, "LLM", before.llm))
-        if chosen.memory_gb <= gpu.memory_gb:
-            return chosen
+        was = before.speech_models
+        chosen = SpeechModels(_size(terminal, "CTC", was.ctc), _size(terminal, "LLM", was.llm))
+        precision = _one_of(terminal, "Precision, half or 8-bit", _PRECISIONS, before=before.precision)
+        needs_gb = chosen.memory_gb_by_precision[precision]
+        if needs_gb <= gpu.memory_gb:
+            return replace(before, speech_models=chosen, precision=precision)
         terminal.say(
-            f"CTC {chosen.ctc} and LLM {chosen.llm} need about {chosen.memory_gb} GB of memory, and {gpu.name} has "
+            f"CTC {chosen.ctc} and LLM {chosen.llm} need about {needs_gb} GB of memory, and {gpu.name} has "
             f"{gpu.memory_gb} GB, so they may not start."
         )
         if terminal.ask("Use them all the same? y or n [n]: ").strip().lower() in _YES:
-            return chosen
+            return replace(before, speech_models=chosen, precision=precision)
 
 
 def _size(terminal: Terminal, of: str, before: ModelSize) -> ModelSize:

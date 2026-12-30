@@ -44,10 +44,6 @@ class SpeechModels:
         return CTC[self.ctc].download_gb + LLM[self.llm].download_gb
 
     @property
-    def memory_gb(self) -> int:
-        return self.memory_gb_by_precision["half"]
-
-    @property
     def memory_gb_by_precision(self) -> Mapping[Precision, int]:
         at_half = CTC[self.ctc].memory_gb + LLM[self.llm].memory_gb + _OTHER_MODELS_MEMORY_GB
         return {
