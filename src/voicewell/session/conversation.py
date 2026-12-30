@@ -19,7 +19,6 @@ class Conversation:
     def __init__(self, order: SessionOrder, enrolled: Sequence[EnrolledVoice] | None, asks: Asks) -> None:
         self.is_over = False
         self._asks = asks
-        self.voices_read = enrolled is not None
         voices = Voices(enrolled or (), tell=self._told_who_is_who)
         self._group_voices = None if enrolled is None else GroupVoices(enrolled, asks, voices.changed_elsewhere)
         self.turns = Turns(asks, voices, tell=self._turn_changed)
@@ -27,6 +26,10 @@ class Conversation:
         self.phones = Phones(order, self._captions, voices, asks=asks, session=self)
         if enrolled is None:
             log.error("The Group's Enrolled voices couldn't be read, so none is recognised or remembered")
+
+    @property
+    def voices_read(self) -> bool:
+        return self._group_voices is not None
 
     @property
     def all_saved(self) -> bool:
