@@ -1,6 +1,7 @@
 import json
 from collections.abc import Mapping
 from dataclasses import dataclass
+from ipaddress import ip_address
 
 import httpx2
 
@@ -12,6 +13,10 @@ from voicewell.shared.wire import read_others
 __all__ = ["OpenAiServer"]
 
 _MOST_TOKENS_THOUGHT = 2048
+_OLLAMA_UNLOADS_AFTER_SECONDS = 300.0
+_ASKED_WELL_BEFORE_SECONDS = 60.0
+_RUN_BY_OTHERS_READY_FOR_SECONDS = 3600.0
+_NAMES_AT_HOME = (".local", ".lan", ".home", ".internal", ".home.arpa", ".ts.net")
 _HOW_TO_ANSWER = "\n\nAnswer with nothing but JSON that fits this schema:\n"
 _NOT_EVERY_SERVER_TAKES: Mapping[str, tuple[str, ...]] = {
     "max_tokens": ("max_tokens",),
@@ -44,6 +49,11 @@ class OpenAiServer:
         self.model = choice.model
         self.address = _completions_at(choice.address)
         self.headers = {} if choice.api_key is None else {"Authorization": f"Bearer {choice.api_key}"}
+        self.ready_for_seconds = (
+            _OLLAMA_UNLOADS_AFTER_SECONDS - _ASKED_WELL_BEFORE_SECONDS
+            if _is_at_home(choice.address)
+            else _RUN_BY_OTHERS_READY_FOR_SECONDS
+        )
         self._not_taken: frozenset[str] = frozenset()
 
     def request(self, asked: ToFillIn[object]) -> Mapping[str, object]:
@@ -81,6 +91,14 @@ class OpenAiServer:
 def _completions_at(address: str) -> str:
     base = httpx2.URL(address.strip().rstrip("/"))
     return f"{base.copy_with(path='/v1') if base.path in ('', '/') else base}/chat/completions"
+
+
+def _is_at_home(address: str) -> bool:
+    host = httpx2.URL(address.strip()).host
+    try:
+        return not ip_address(host).is_global
+    except ValueError:
+        return "." not in host or host.endswith(_NAMES_AT_HOME)
 
 
 def _json_in(said: str) -> str:

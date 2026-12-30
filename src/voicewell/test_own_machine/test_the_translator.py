@@ -1,0 +1,218 @@
+import asyncio
+import json
+from base64 import b64encode
+from collections.abc import AsyncGenerator, Callable, Coroutine
+from contextlib import asynccontextmanager
+from datetime import datetime, timedelta
+from pathlib import Path
+
+import httpx2
+import pytest
+from starlette.types import Message
+
+from voicewell.hosting.groups import AccountId
+from voicewell.hosting.page_asks import KEY_BYTES, SEE_ACCOUNT, Hosting, SeeAccount
+from voicewell.own_machine.main import Outside, OwnMachine, assembled
+from voicewell.own_machine.reached import AtOwnAddress
+from voicewell.own_machine.terminal.fake import FakeTerminal
+from voicewell.own_machine.translator_ready import answers_or_stops, keep_ready
+from voicewell.session.listener.fake import FakeListener
+from voicewell.session.messages import TEXT_PATH, Arrived, LanguageChosen
+from voicewell.session.writer.adapter import PromptingWriter
+from voicewell.shared.clock.adapter import SystemClock
+from voicewell.shared.clock.fake import SettlingLoop, SteppedClock
+from voicewell.shared.desk_link import HostKey
+from voicewell.shared.tasks import started, stopped
+from voicewell.shared.translator import Haiku, OpenAiCompatible
+from voicewell.shared.translator.adapter import translator_of
+from voicewell.shared.wire import written
+
+_OLLAMA = OpenAiCompatible("http://localhost:11434/v1", "gemma3:4b", None)
+_PAID = OpenAiCompatible("https://models.example.com/v1", "big", "a-key")
+_MINUTE, _HOUR = 60.0, 3600.0
+_LOADING = 50.0
+_HOST_KEY = HostKey(b64encode(b"A" * KEY_BYTES).decode())
+
+type Answers = Callable[[httpx2.Request], httpx2.Response]
+
+
+def _said_in_spanish() -> httpx2.Response:
+    said = json.dumps({"spanish": "Buenos días."})
+    return httpx2.Response(200, json={"choices": [{"finish_reason": "stop", "message": {"content": said}}]})
+
+
+def _unreachable(_request: httpx2.Request) -> httpx2.Response:
+    raise httpx2.ConnectError("refused")
+
+
+def _never_answers(_request: httpx2.Request) -> httpx2.Response:
+    raise httpx2.ReadTimeout("too slow")
+
+
+def _refusing(status: int, said: str) -> Callable[[httpx2.Request], httpx2.Response]:
+    return lambda _request: httpx2.Response(status, text=said)
+
+
+def _started_with(choice: Haiku | OpenAiCompatible, answers: Answers, folder: Path) -> str:
+    terminal = FakeTerminal([])
+    translator = translator_of(choice, SystemClock(), made=lambda: httpx2.MockTransport(answers))
+    asyncio.run(answers_or_stops(translator, choice, terminal, file=folder / "settings.txt"))
+    return terminal.shown
+
+
+def test_the_terminal_says_what_is_waited_for_and_goes_on_once_it_answers(tmp_path: Path) -> None:
+    shown = _started_with(_OLLAMA, lambda _request: _said_in_spanish(), tmp_path)
+
+    assert "gemma3:4b" in shown
+    assert "http://localhost:11434/v1" in shown
+
+
+@pytest.mark.parametrize(
+    ("translated_by", "told"),
+    [
+        ((_OLLAMA, _unreachable), ("can't be reached", "SERVER_ADDRESS")),
+        ((_OLLAMA, _never_answers), ("too long",)),
+        ((_OLLAMA, _refusing(404, 'model "gemma3:4b" not found')), ("gemma3:4b", "SERVER_MODEL")),
+        ((_OLLAMA, _refusing(200, "<html>A router's page</html>")), ("SERVER_ADDRESS",)),
+        ((_OLLAMA, _refusing(500, "model requires more system memory")), ("more system memory",)),
+        ((_PAID, _refusing(401, "wrong key a-key")), ("refused the key", "SERVER_KEY")),
+        ((Haiku("sk-ant-1"), _refusing(401, "invalid x-api-key")), ("refused the key", "ANTHROPIC_API_KEY")),
+        ((Haiku("sk-ant-1"), _refusing(400, "Your credit balance is too low")), ("credit balance is too low",)),
+        ((Haiku("sk-ant-1"), _unreachable), ("Anthropic can't be reached", "internet connection")),
+    ],
+)
+def test_voicewell_stops_and_says_what_to_correct_if_nothing_would_be_translated(
+    tmp_path: Path, translated_by: tuple[Haiku | OpenAiCompatible, Answers], told: tuple[str, ...]
+) -> None:
+    with pytest.raises(SystemExit) as stopped_with:
+        _started_with(*translated_by, tmp_path)
+
+    said = str(stopped_with.value)
+    assert [words for words in (*told, str(tmp_path / "settings.txt"), "TRANSLATOR=none") if words not in said] == []
+    assert "a-key" not in said
+
+
+class _LoadsOnDemand:
+    def __init__(self, clock: SteppedClock) -> None:
+        self.asked_at: list[datetime] = []
+        self._clock = clock
+        self._kept_until = clock.now()
+
+    @property
+    def is_loaded(self) -> bool:
+        return self._clock.now() < self._kept_until
+
+    async def answer(self, _request: httpx2.Request) -> httpx2.Response:
+        self.asked_at.append(self._clock.now())
+        if not self.is_loaded:
+            await self._clock.sleep(_LOADING)
+        self._kept_until = self._clock.now() + timedelta(minutes=5)
+        return _said_in_spanish()
+
+
+class _AtHome:
+    def __init__(self, machine: OwnMachine, server: _LoadsOnDemand, clock: SteppedClock) -> None:
+        self.machine = machine
+        self.server = server
+        self.clock = clock
+
+    async def host_opens_the_page(self) -> None:
+        async with httpx2.AsyncClient(
+            transport=httpx2.ASGITransport(self.machine.web_app), base_url="https://a.test"
+        ) as web:
+            (await web.post(SEE_ACCOUNT.path, content=written(SeeAccount(self.machine.secret)))).raise_for_status()
+
+    async def host_joins_a_session(self) -> None:
+        group = self.machine.groups.make(AccountId(1), "Family")
+        assert isinstance(self.machine.sessions.start(group, _HOST_KEY), Hosting)
+        self._phone = started(self._stays_in_it())
+        await self.clock.run_on(0)
+
+    async def _stays_in_it(self) -> None:
+        says: list[Message] = [
+            {"type": "websocket.connect"},
+            *(
+                {"type": "websocket.receive", "text": written(each)}
+                for each in (Arrived(_HOST_KEY), LanguageChosen("eng_Latn"))
+            ),
+        ]
+
+        async def receive() -> Message:
+            return says.pop(0) if says else await asyncio.get_running_loop().create_future()
+
+        async def send(_told: Message) -> None:
+            pass
+
+        scope = {"type": "websocket", "path": TEXT_PATH, "query_string": b"", "headers": []}
+        await self.machine.web_app(scope, receive, send)
+
+
+@asynccontextmanager
+async def _at_home(choice: OpenAiCompatible, folder: Path) -> AsyncGenerator[_AtHome, None]:
+    clock = SteppedClock()
+    server = _LoadsOnDemand(clock)
+    translator = translator_of(choice, clock, made=lambda: httpx2.MockTransport(server.answer))
+    outside = Outside(
+        FakeListener([]), PromptingWriter(translator), clock, AtOwnAddress("https://a.test"), folder, folder
+    )
+    machine = assembled(outside, choice)
+    kept = started(keep_ready(translator, machine.sessions, clock))
+    try:
+        yield _AtHome(machine, server, clock)
+    finally:
+        await stopped([kept])
+
+
+def _played(test: Coroutine[object, object, None]) -> None:
+    asyncio.run(test, loop_factory=SettlingLoop)
+
+
+def test_the_model_stays_loaded_through_an_hour_of_silence_in_a_session(tmp_path: Path) -> None:
+    async def an_hour() -> None:
+        async with _at_home(_OLLAMA, tmp_path) as home:
+            await home.host_joins_a_session()
+            await home.clock.run_on(_MINUTE)
+            for _ in range(60):
+                await home.clock.run_on(_MINUTE)
+                assert home.server.is_loaded
+
+    _played(an_hour())
+
+
+def test_the_model_is_let_go_when_nobody_comes_and_loads_as_soon_as_the_host_opens_the_page(tmp_path: Path) -> None:
+    async def a_night() -> None:
+        async with _at_home(_OLLAMA, tmp_path) as home:
+            await home.clock.run_on(8 * _HOUR)
+            assert not home.server.is_loaded
+            assert home.clock.now() - home.server.asked_at[-1] > timedelta(hours=7)
+
+            await home.host_opens_the_page()
+            await home.clock.run_on(_LOADING + 10)
+            assert home.server.is_loaded
+
+    _played(a_night())
+
+
+def test_a_session_that_ends_early_leaves_the_model_loading_for_the_next(tmp_path: Path) -> None:
+    async def two_sessions() -> None:
+        async with _at_home(_OLLAMA, tmp_path) as home:
+            await home.clock.run_on(8 * _HOUR)
+            await home.host_joins_a_session()
+            await home.clock.run_on(10)
+            await home.machine.sessions.end(_HOST_KEY)
+            await home.clock.run_on(_LOADING)
+
+            assert home.server.is_loaded
+
+    _played(two_sessions())
+
+
+def test_a_paid_server_is_asked_next_to_nothing_in_a_silent_session(tmp_path: Path) -> None:
+    async def fifty_minutes() -> None:
+        async with _at_home(_PAID, tmp_path) as home:
+            await home.host_joins_a_session()
+            await home.clock.run_on(50 * _MINUTE)
+
+            assert len(home.server.asked_at) == 1
+
+    _played(fifty_minutes())

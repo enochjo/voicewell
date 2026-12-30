@@ -1,12 +1,14 @@
 import logging
 from collections.abc import Callable, Mapping
+from dataclasses import make_dataclass
+from datetime import datetime
 from typing import Protocol
 
 import httpx2
 
 from voicewell.shared.clock import Clock
 from voicewell.shared.desk_link import HaikuUse
-from voicewell.shared.translator import Haiku, OpenAiCompatible, ToFillIn, Translator
+from voicewell.shared.translator import Haiku, NoAnswer, OpenAiCompatible, ToFillIn, Translator
 from voicewell.shared.translator.anthropic import AnthropicServer
 from voicewell.shared.translator.open_ai import OpenAiServer
 from voicewell.shared.wire import read_others
@@ -20,6 +22,9 @@ _NOT_UNDERSTOOD = frozenset({400, 422})
 _TRIES = 4
 _FIRST_WAIT_SECONDS = 2.0
 _REFUSAL_LETTERS_LOGGED = 300
+_KEY_REFUSED = frozenset({401, 403})
+_NOT_FOUND = 404
+_LOADS_WITHIN = httpx2.Timeout(900.0, connect=10.0)
 
 
 def translator_of(
@@ -46,6 +51,9 @@ class _Server(Protocol):
     def wait_seconds(self) -> float: ...
 
     @property
+    def ready_for_seconds(self) -> float: ...
+
+    @property
     def haiku_used(self) -> HaikuUse: ...
 
     def request(self, asked: ToFillIn[object]) -> Mapping[str, object]: ...
@@ -55,43 +63,81 @@ class _Server(Protocol):
     def answer(self, response: str) -> str | None: ...
 
 
+_ANYTHING: ToFillIn[object] = ToFillIn(
+    make_dataclass("_Greeting", [("spanish", str)]),
+    "Translate into Spanish.",
+    "Good morning.",
+    most_tokens=64,
+    thinks=False,
+)
+
+
 class _TranslatorOverTheWeb:
     def __init__(self, server: _Server, clock: Clock, *, made: Callable[[], httpx2.AsyncBaseTransport]) -> None:
         self._server = server
         self._clock = clock
         self._made = made
+        self._answered_at: datetime | None = None
 
     @property
     def haiku_used(self) -> HaikuUse:
         return self._server.haiku_used
 
+    async def made_ready(self) -> NoAnswer | None:
+        if self._is_ready():
+            return None
+        try:
+            self._server.answer(await self._response_to(_ANYTHING, within=_LOADS_WITHIN))
+        except httpx2.HTTPError as failed:
+            return _no_answer(failed)
+        except ValueError:
+            return NoAnswer("not_understood", "")
+        return None
+
     async def fill_in[Form](self, asked: ToFillIn[Form]) -> Form | None:
         server, tried = self._server, 1
-        request = server.request(asked)
         while True:
             try:
-                async with httpx2.AsyncClient(
-                    headers=dict(server.headers), timeout=server.wait_seconds, transport=self._made()
-                ) as client:
-                    response = (await client.post(server.address, json=request)).raise_for_status()
+                response = await self._response_to(asked, within=httpx2.Timeout(server.wait_seconds))
             except httpx2.HTTPError as failed:
                 log.warning("%s gave no answer on try %d: %s", server.model, tried, _without_the_key(failed))
-                if isinstance(failed, httpx2.HTTPStatusError) and failed.response.status_code in _NOT_UNDERSTOOD:
-                    server.refused(failed.response.text)
-                    if (simpler := server.request(asked)) != request:
-                        request = simpler
-                        continue
                 wait = _wait_to_ask_again(failed, tried)
                 if wait is None:
                     return None
                 await self._clock.sleep(wait)
                 tried += 1
             else:
-                answer = server.answer(response.text)
+                answer = server.answer(response)
                 if answer is None:
                     log.warning("%s's answer was cut short at %s tokens", server.model, asked.most_tokens)
                     return None
                 return self._read(asked.form, answer)
+
+    async def _response_to(self, asked: ToFillIn[object], *, within: httpx2.Timeout) -> str:
+        server, request = self._server, self._server.request(asked)
+        while True:
+            try:
+                async with httpx2.AsyncClient(
+                    headers=dict(server.headers), timeout=within, transport=self._made()
+                ) as client:
+                    response = (await client.post(server.address, json=request)).raise_for_status()
+            except httpx2.HTTPStatusError as failed:
+                if failed.response.status_code not in _NOT_UNDERSTOOD:
+                    raise
+                server.refused(failed.response.text)
+                if (simpler := server.request(asked)) == request:
+                    raise
+                request = simpler
+            except httpx2.TimeoutException:
+                self._answered_at = None
+                raise
+            else:
+                self._answered_at = self._clock.now()
+                return response.text
+
+    def _is_ready(self) -> bool:
+        since = self._answered_at
+        return since is not None and (self._clock.now() - since).total_seconds() < self._server.ready_for_seconds
 
     def _read[Form](self, form: type[Form], answer: str) -> Form | None:
         try:
@@ -99,6 +145,17 @@ class _TranslatorOverTheWeb:
         except ValueError:
             log.exception("%s's answer can't be read", self._server.model)
             return None
+
+
+def _no_answer(failed: httpx2.HTTPError) -> NoAnswer:
+    if not isinstance(failed, httpx2.HTTPStatusError):
+        is_slow = isinstance(failed, httpx2.TimeoutException) and not isinstance(failed, httpx2.ConnectTimeout)
+        return NoAnswer("too_slow" if is_slow else "out_of_reach", type(failed).__name__)
+    status = failed.response.status_code
+    if status in _KEY_REFUSED:
+        return NoAnswer("key_refused", f"status {status}")
+    said = f"status {status}, {failed.response.text[:_REFUSAL_LETTERS_LOGGED]}"
+    return NoAnswer("not_found" if status == _NOT_FOUND else "refused", said)
 
 
 def _without_the_key(failed: httpx2.HTTPError) -> str:

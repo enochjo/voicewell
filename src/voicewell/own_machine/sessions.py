@@ -1,5 +1,6 @@
 import secrets
 from dataclasses import dataclass
+from datetime import datetime, timedelta
 
 from starlette.applications import Starlette
 from starlette.types import ASGIApp
@@ -31,6 +32,7 @@ from voicewell.shared.translator import NoTranslator
 __all__ = ["Hears", "OneAtATime"]
 
 _ENDS_WITHIN_SECONDS = 10
+_SOON = timedelta(minutes=30)
 
 
 @dataclass(frozen=True)
@@ -71,8 +73,9 @@ class _On:
 
 
 class _Latest:
-    def __init__(self) -> None:
+    def __init__(self, now: datetime) -> None:
         self._begun: _On | None = None
+        self._used_at = now
 
     @property
     def on(self) -> _On | None:
@@ -81,6 +84,12 @@ class _Latest:
     @property
     def web(self) -> ASGIApp:
         return Starlette() if self._begun is None else self._begun.session.web
+
+    def is_used_soon(self, now: datetime) -> bool:
+        return self.on is not None or now - self._used_at < _SOON
+
+    def is_used(self, now: datetime) -> None:
+        self._used_at = now
 
     def begins(self, on: _On) -> None:
         self._begun = on
@@ -95,12 +104,19 @@ class OneAtATime:
         self._groups = groups
         self._hears = hears
         self.sound_goes = sound_goes
-        self._latest = _Latest()
+        self._latest = _Latest(hears.clock.now())
         self._work = Work()
 
     @property
     def web(self) -> ASGIApp:
         return self._latest.web
+
+    @property
+    def are_likely_soon(self) -> bool:
+        return self._latest.is_used_soon(self._hears.clock.now())
+
+    def host_is_here(self) -> None:
+        self._latest.is_used(self._hears.clock.now())
 
     def start(self, group: Group, host_key: HostKey) -> YourSession | AllRoomsBusy:
         on = self._latest.on
@@ -141,6 +157,7 @@ class OneAtATime:
             await on.session.run()
         finally:
             self._latest.has_gone(on)
+            self._latest.is_used(self._hears.clock.now())
 
     def _yours(self, on: _On, key: SessionKey) -> YourSession:
         if key == on.keys.host_key:

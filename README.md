@@ -12,11 +12,13 @@ You can run Voicewell privately, for phones on the same Wi-Fi. There is no sign-
 scripts/run-at-home
 ```
 
-It asks a few questions, installs what is missing and shows a QR code. Scan that with your phone to host. Everyone else joins by the Invite link in the session. The first start downloads the speech models from Hugging Face, about 21 GB for the usual pair. Later starts ask it for nothing and work offline.
+It asks a few questions, installs what is missing and shows a QR code. Scan that with your phone to host. Everyone else joins by the Invite link in the session. The first start downloads the speech models from Hugging Face, about 21 GB for the usual pair. Later starts ask it for nothing, and work offline unless your translator is on the internet.
 
 **What it needs.** Linux on a 64-bit PC with an NVIDIA graphics card, or a Mac with Apple Silicon and macOS 14. The usual models need 16 GB of graphics memory, and the smallest, in 8 bits, about 8 GB. Apple Silicon support is written but hasn't been tried on a real Mac.
 
 **What leaves your machine.** Never the sound. For translation, the words go to Anthropic with your own key, or to any server you name that speaks OpenAI's API, which can run on the same machine. Such a program may send them on, as Ollama's cloud models do. You can also choose none, and everyone reads the words as they were spoken.
+
+**If you translate with a model of your own.** Start its server, such as Ollama, before Voicewell. Voicewell waits until the model has translated a short sentence, which can take minutes the first time. If that fails, it says which setting to correct and stops. It keeps the model loaded during a session and for half an hour around it, so the graphics card needs memory for that model as well as the speech models.
 
 **If a phone can't reach the page.** On Linux, let port 8443 through the firewall, such as with `sudo ufw allow 8443/tcp`. On a Mac, allow incoming connections when it asks. Then check that the phone is on the same Wi-Fi, and not on a guest network.
 

@@ -7,7 +7,7 @@
 - **The machine is its own certificate authority**, as phones give the mic only over HTTPS. The authority can vouch only for home networks' addresses. We send no HSTS, which would forbid passing the warning.
 - **Someone with an HTTPS address uses that instead.**
 - **All it keeps is in one folder**, `own-machine/`.
-- **Later starts ask the internet for nothing.**
+- **Later starts need no internet**, bar a Translator (ADR 229).
 - **Phones get the home network's address**, never a VPN's.
 - **Enter alone chooses no Translator.**
 
