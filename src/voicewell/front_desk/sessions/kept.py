@@ -10,7 +10,7 @@ from voicewell.front_desk.groups import Group, GroupId
 from voicewell.front_desk.sessions.life import Charged, Happened, Live, Over, Renting, SettingUp, Stage, begun
 from voicewell.gpus import SESSIONS, Card
 from voicewell.shared.clock import Clock
-from voicewell.shared.desk_link import GuestKey, HostKey, SessionKey
+from voicewell.shared.desk_link import GuestKey, HostKey, SessionKey, SessionSecret
 from voicewell.shared.wire import read_any_version, written
 
 _LOG_KEPT = 100_000
@@ -22,7 +22,7 @@ FIRST_START_SECONDS = 3 * 60
 class Session:
     number: SessionNumber
     name: str
-    secret: str
+    secret: SessionSecret
     host_key: HostKey
     guest_key: GuestKey
     host: AccountId
@@ -108,7 +108,7 @@ class KeptSessions:
     def with_guest_key(self, guest_key: GuestKey) -> Session | None:
         return self._first("SELECT * FROM sessions WHERE guest_key = ?", guest_key)
 
-    def carrying(self, secret: str) -> Session | None:
+    def carrying(self, secret: SessionSecret) -> Session | None:
         return self._first("SELECT * FROM sessions WHERE secret = ? AND stage ->> 'kind' != 'gone'", secret)
 
     def on_the_way_or_live(self) -> list[Session]:

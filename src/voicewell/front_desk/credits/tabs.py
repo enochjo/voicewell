@@ -165,8 +165,8 @@ class Tabs:
         return bool(self._database.read("SELECT 1 FROM tabs WHERE host = ? AND open", host))
 
     def _host_of(self, session: SessionNumber) -> AccountId:
-        ((host,),) = self._database.read("SELECT host FROM tabs WHERE session = ?", session)
-        return AccountId(host)
+        (row,) = self._database.read("SELECT host FROM tabs WHERE session = ?", session)
+        return AccountId(row["host"])
 
     def _open_tab(self, session: SessionNumber) -> OpenTab:
         ((kept,),) = self._database.read("SELECT kept FROM tabs WHERE session = ?", session)

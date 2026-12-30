@@ -35,6 +35,7 @@ from voicewell.shared.desk_link import (
     Orders,
     SessionKey,
     SessionOrder,
+    SessionSecret,
     VoiceId,
     keep_calling_in,
     secret_header,
@@ -76,7 +77,7 @@ class Voicewell(FakedVoicewell):
     async def told_by_stripe(self, called: StripesCall) -> int:
         return (await Line(self).asks("POST", path=STRIPE_PATH, body=called.body, headers=called.headers)).status_code
 
-    async def fetches_the_code(self, secret: str) -> httpx2.Response:
+    async def fetches_the_code(self, secret: SessionSecret) -> httpx2.Response:
         return await Line(self).asks("GET", path=CODE_PATH, body=b"", headers=secret_header(secret))
 
     async def signed_in(self, name: str) -> "Page":

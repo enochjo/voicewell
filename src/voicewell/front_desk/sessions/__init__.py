@@ -19,6 +19,7 @@ from voicewell.shared.desk_link import (
     Orders,
     SessionKey,
     SessionNow,
+    SessionSecret,
     VoiceChange,
     VoiceForgotten,
 )
@@ -101,7 +102,7 @@ class _CallingIn:
         self._alarms = alarms
         self._groups = groups
 
-    def carrying(self, session_secret: str) -> Session | None:
+    def carrying(self, session_secret: SessionSecret) -> Session | None:
         return self._kept.carrying(session_secret)
 
     def may_have_the_code(self, session: Session) -> bool:

@@ -17,7 +17,7 @@ from voicewell.session.listener import Listener
 from voicewell.session.messages import EndSession
 from voicewell.session.writer import Writer
 from voicewell.shared.clock import Clock
-from voicewell.shared.desk_link import GuestKey, HostKey, SessionOrder
+from voicewell.shared.desk_link import GuestKey, HostKey, SessionOrder, SessionSecret
 from voicewell.shared.desk_link.fake import FakeFrontDesk
 from voicewell.shared.languages import SPEAKABLE
 from voicewell.shared.serving import listens, port_of, serving
@@ -30,7 +30,7 @@ _JITTER = np.random.default_rng(0)
 
 async def play(room: StoredRoom, listener: Listener, writer: Writer, *, clock: Clock) -> Played:
     recorded = room.recorded()
-    order = SessionOrder("", "", HostKey("host"), GuestKey("guest"), clock.now() + _LONGEST_ROOM, "")
+    order = SessionOrder(SessionSecret(""), "", HostKey("host"), GuestKey("guest"), clock.now() + _LONGEST_ROOM, "")
     session = Session(Outside(listener, writer, FakeFrontDesk().reached_by_a_session(), clock), order)
     listening = listens(0)
     connect = over_the_web(f"http://127.0.0.1:{port_of(listening)}", {})
