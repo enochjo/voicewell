@@ -3,7 +3,16 @@ from typing import Literal, Protocol
 
 from voicewell.shared.desk_link import NO_HAIKU, HaikuUse
 
-__all__ = ["Haiku", "NoAnswer", "NoTranslator", "OpenAiCompatible", "ToFillIn", "Translator", "TranslatorChoice"]
+__all__ = [
+    "Haiku",
+    "NoAnswer",
+    "NoTranslator",
+    "OpenAiCompatible",
+    "ToFillIn",
+    "Translator",
+    "TranslatorChoice",
+    "words_in",
+]
 
 
 @dataclass(frozen=True)
@@ -39,7 +48,7 @@ class ToFillIn[Form]:
 
 @dataclass(frozen=True)
 class NoAnswer:
-    why: Literal["out_of_reach", "too_slow", "key_refused", "not_found", "refused", "not_understood"]
+    why: Literal["out_of_reach", "too_slow", "key_refused", "not_found", "refused", "not_understood", "not_filled_in"]
     said: str
 
 
@@ -50,3 +59,7 @@ class Translator(Protocol):
     async def made_ready(self) -> NoAnswer | None: ...
 
     async def fill_in[Form](self, asked: ToFillIn[Form]) -> Form | None: ...
+
+
+def words_in(text: str) -> str | None:
+    return " ".join(text.split()) or None

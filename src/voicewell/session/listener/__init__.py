@@ -16,6 +16,7 @@ __all__ = [
     "HeardAs",
     "HeardLive",
     "Listener",
+    "ModelsDontFit",
     "Piece",
     "RecordingId",
     "RememberedWhileHeld",
@@ -123,6 +124,10 @@ class Heard(Protocol):
     def voiceprint(self) -> tuple[float, ...]: ...
 
     async def judged(self, readings: Sequence[str], *, language: LanguageCode) -> Sequence[HeardAs]: ...
+
+
+class ModelsDontFit(Exception):
+    pass
 
 
 class Listener(Protocol):

@@ -1,6 +1,6 @@
 import logging
 from collections.abc import Callable, Mapping
-from dataclasses import make_dataclass
+from dataclasses import dataclass
 from datetime import datetime
 from typing import Protocol
 
@@ -8,7 +8,7 @@ import httpx2
 
 from voicewell.shared.clock import Clock
 from voicewell.shared.desk_link import HaikuUse
-from voicewell.shared.translator import Haiku, NoAnswer, OpenAiCompatible, ToFillIn, Translator
+from voicewell.shared.translator import Haiku, NoAnswer, OpenAiCompatible, ToFillIn, Translator, words_in
 from voicewell.shared.translator.anthropic import AnthropicServer
 from voicewell.shared.translator.open_ai import OpenAiServer
 from voicewell.shared.wire import read_others
@@ -63,13 +63,12 @@ class _Server(Protocol):
     def answer(self, response: str) -> str | None: ...
 
 
-_ANYTHING: ToFillIn[object] = ToFillIn(
-    make_dataclass("_Greeting", [("spanish", str)]),
-    "Translate into Spanish.",
-    "Good morning.",
-    most_tokens=64,
-    thinks=False,
-)
+@dataclass(frozen=True)
+class _Greeting:
+    spanish: str
+
+
+_TO_GREET = ToFillIn(_Greeting, "Translate into Spanish.", "Good morning.", most_tokens=1024, thinks=False)
 
 
 class _TranslatorOverTheWeb:
@@ -87,12 +86,12 @@ class _TranslatorOverTheWeb:
         if self._is_ready():
             return None
         try:
-            self._server.answer(await self._response_to(_ANYTHING, within=_LOADS_WITHIN))
+            greeting = self._filled_in(_TO_GREET, await self._response_to(_TO_GREET, within=_LOADS_WITHIN))
         except httpx2.HTTPError as failed:
             return _no_answer(failed)
         except ValueError:
             return NoAnswer("not_understood", "")
-        return None
+        return NoAnswer("not_filled_in", "") if greeting is None or words_in(greeting.spanish) is None else None
 
     async def fill_in[Form](self, asked: ToFillIn[Form]) -> Form | None:
         server, tried = self._server, 1
@@ -107,11 +106,7 @@ class _TranslatorOverTheWeb:
                 await self._clock.sleep(wait)
                 tried += 1
             else:
-                answer = server.answer(response)
-                if answer is None:
-                    log.warning("%s's answer was cut short at %s tokens", server.model, asked.most_tokens)
-                    return None
-                return self._read(asked.form, answer)
+                return self._filled_in(asked, response)
 
     async def _response_to(self, asked: ToFillIn[object], *, within: httpx2.Timeout) -> str:
         server, request = self._server, self._server.request(asked)
@@ -139,11 +134,15 @@ class _TranslatorOverTheWeb:
         since = self._answered_at
         return since is not None and (self._clock.now() - since).total_seconds() < self._server.ready_for_seconds
 
-    def _read[Form](self, form: type[Form], answer: str) -> Form | None:
+    def _filled_in[Form](self, asked: ToFillIn[Form], response: str) -> Form | None:
+        model, answer = self._server.model, self._server.answer(response)
+        if answer is None:
+            log.warning("%s's answer was cut short at %s tokens", model, asked.most_tokens)
+            return None
         try:
-            return read_others(answer, form)
-        except ValueError:
-            log.exception("%s's answer can't be read", self._server.model)
+            return read_others(answer, asked.form)
+        except ValueError as unreadable:
+            log.warning("%s's answer can't be read: %s", model, unreadable)
             return None
 
 

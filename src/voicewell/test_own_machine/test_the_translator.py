@@ -1,7 +1,7 @@
 import asyncio
 import json
 from base64 import b64encode
-from collections.abc import AsyncGenerator, Callable, Coroutine
+from collections.abc import AsyncGenerator, Callable, Coroutine, Mapping
 from contextlib import asynccontextmanager
 from datetime import datetime, timedelta
 from pathlib import Path
@@ -37,8 +37,11 @@ type Answers = Callable[[httpx2.Request], httpx2.Response]
 
 
 def _said_in_spanish() -> httpx2.Response:
-    said = json.dumps({"spanish": "Buenos días."})
-    return httpx2.Response(200, json={"choices": [{"finish_reason": "stop", "message": {"content": said}}]})
+    return _says(json.dumps({"spanish": "Buenos días."}))
+
+
+def _says(said: str | None, *, finish_reason: str = "stop") -> httpx2.Response:
+    return httpx2.Response(200, json={"choices": [{"finish_reason": finish_reason, "message": {"content": said}}]})
 
 
 def _unreachable(_request: httpx2.Request) -> httpx2.Response:
@@ -90,6 +93,51 @@ def test_voicewell_stops_and_says_what_to_correct_if_nothing_would_be_translated
     said = str(stopped_with.value)
     assert [words for words in (*told, str(tmp_path / "settings.txt"), "TRANSLATOR=none") if words not in said] == []
     assert "a-key" not in said
+
+
+_HALF_AN_ANSWER = '{"spanish": "Buenos'
+_HAIKU_SAYS_NOTHING: Mapping[str, object] = {
+    "usage": {"input_tokens": 9, "output_tokens": 1},
+    "stop_reason": "end_turn",
+    "content": [{"type": "text", "text": '{"spanish": ""}'}],
+}
+
+
+@pytest.mark.parametrize(
+    ("translated_by", "setting"),
+    [
+        ((_OLLAMA, _says("Buenos días.")), "SERVER_MODEL"),
+        ((_OLLAMA, _says("{}")), "SERVER_MODEL"),
+        ((_OLLAMA, _says('{"spanish": " "}')), "SERVER_MODEL"),
+        ((_OLLAMA, _says('{"spanish": null}')), "SERVER_MODEL"),
+        ((_OLLAMA, _says(None)), "SERVER_MODEL"),
+        ((_OLLAMA, _says(_HALF_AN_ANSWER)), "SERVER_MODEL"),
+        ((_OLLAMA, _says(_HALF_AN_ANSWER, finish_reason="length")), "SERVER_MODEL"),
+        ((_OLLAMA, httpx2.Response(200, json={"choices": []})), "SERVER_ADDRESS"),
+        ((Haiku("sk-ant-1"), httpx2.Response(200, json=_HAIKU_SAYS_NOTHING)), "newer Voicewell"),
+    ],
+)
+def test_voicewell_stops_if_the_translator_answers_without_translating(
+    tmp_path: Path, translated_by: tuple[Haiku | OpenAiCompatible, httpx2.Response], setting: str
+) -> None:
+    choice, answer = translated_by
+    with pytest.raises(SystemExit, match=setting):
+        _started_with(choice, lambda _request: answer, tmp_path)
+
+
+@pytest.mark.parametrize(
+    "said",
+    [
+        '```json\n{"spanish": "Buenos días."}\n```',
+        '<think>{"spanish"?}</think>{"spanish": "Buenos días."}',
+        'Sure! {"spanish": "Good morning.", "note": "I kept it in English."}',
+        '{"Spanish": "\\n¡Buenas!\\n"}',
+    ],
+)
+def test_an_odd_answer_that_can_be_read_is_enough_to_start(tmp_path: Path, said: str) -> None:
+    shown = _started_with(_OLLAMA, lambda _request: _says(said), tmp_path)
+
+    assert "gemma3:4b" in shown
 
 
 class _LoadsOnDemand:

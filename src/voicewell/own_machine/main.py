@@ -25,7 +25,7 @@ from voicewell.own_machine.terminal.adapter import ThisTerminal
 from voicewell.own_machine.translator_ready import answers_or_stops, keep_ready
 from voicewell.own_machine.website import CERTIFICATE_PATH, Website
 from voicewell.own_machine.where_sound_goes import where_sound_goes_at_home
-from voicewell.session.listener import Listener
+from voicewell.session.listener import Listener, ModelsDontFit
 from voicewell.session.listener.adapter import GpuListener
 from voicewell.session.writer import Writer
 from voicewell.session.writer.adapter import PromptingWriter
@@ -168,9 +168,7 @@ def _loaded(speech_models: SpeechModels, precision: Precision) -> Listener:
     choose_others = "Choose smaller ones with scripts/run-at-home --ask."
     try:
         return GpuListener(speech_models, precision)
-    except RuntimeError as failed:
-        if "out of memory" not in str(failed):
-            raise
+    except ModelsDontFit:
         sys.exit(f"{named} don't fit in this machine's free graphics memory. {choose_others}")
     except OSError as failed:
         why = str(failed).strip().partition("\n")[0]

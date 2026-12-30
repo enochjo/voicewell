@@ -1,11 +1,17 @@
 import asyncio
 import sys
-from collections.abc import Callable
+from collections.abc import Callable, Generator
 from concurrent.futures import Executor, ThreadPoolExecutor
+from contextlib import contextmanager
 from dataclasses import dataclass
 from typing import Literal
 
 import torch
+
+from voicewell.session.listener import ModelsDontFit
+from voicewell.shared.machines import NEEDS, gpu_made_by, this_machine
+
+_SAID_WITHOUT_A_TYPE = "out of memory"
 
 
 @dataclass(frozen=True)
@@ -20,17 +26,26 @@ class Gpu:
 
 
 def gpu_here() -> Gpu:
-    if torch.cuda.is_available():
-        nvidia = torch.device("cuda")
-        return Gpu(nvidia, scores_ctc=nvidia, attention="sdpa", threads=None)
-    if torch.backends.mps.is_available() and torch.backends.mps.is_macos_or_newer(14, 0):
-        return Gpu(
-            torch.device("mps"),
-            scores_ctc=torch.device("cpu"),
-            attention="eager",
-            threads=ThreadPoolExecutor(max_workers=1),
-        )
-    sys.exit(
-        "The listener can't start: it needs an NVIDIA GPU with a working driver, or a Mac with Apple silicon and "
-        "macOS 14 or later, and PyTorch finds neither here. The models never run on a CPU."
-    )
+    match gpu_made_by(this_machine()):
+        case "NVIDIA" if torch.cuda.is_available():
+            nvidia = torch.device("cuda")
+            return Gpu(nvidia, scores_ctc=nvidia, attention="sdpa", threads=None)
+        case "Apple" if torch.backends.mps.is_available():
+            return Gpu(
+                torch.device("mps"),
+                scores_ctc=torch.device("cpu"),
+                attention="eager",
+                threads=ThreadPoolExecutor(max_workers=1),
+            )
+        case _:
+            sys.exit(f"{NEEDS}. PyTorch finds neither here, and the models never run on a CPU.")
+
+
+@contextmanager
+def has_to_fit() -> Generator[None]:
+    try:
+        yield
+    except RuntimeError as failed:
+        if isinstance(failed, torch.OutOfMemoryError) or _SAID_WITHOUT_A_TYPE in str(failed):
+            raise ModelsDontFit from failed
+        raise
