@@ -1,7 +1,14 @@
 id: effects.outside-hooks
 valid:
-  - "useRef(1);"
+  - "const line = useRef<HTMLSpanElement>(null);"
 invalid:
   - "const [open, setOpen] = useState(false);"
   - "useEffect(() => run(), []);"
   - "React.useLayoutEffect(run);"
+---
+id: effects.remembered-in-a-view
+valid:
+  - "const line = useRef<HTMLSpanElement>(null);"
+invalid:
+  - "const open = useRef(false);"
+  - "const open = useRef<boolean>(false);"

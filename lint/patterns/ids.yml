@@ -8,7 +8,7 @@ rule:
   kind: call
   all:
     - has: { field: function, kind: identifier, regex: "^[A-Z]\\w*(Id|Key|Mark|Number|Secret)$" }
-    - has: { field: arguments, regex: '^\(\w+\)$', has: { kind: identifier } }
+    - has: { field: arguments, regex: '^\((\w+\.)*\w+\)$', has: { any: [{ kind: identifier }, { kind: attribute }] } }
 ---
 id: ids.plain
 language: Python
@@ -24,6 +24,20 @@ rule:
         regex: &named ^(\w+_)?(host_key|guest_key|audio_key|session_key|sign_in|mark|session_secret|language|voice_id|group_id|account_id|turn_id)\b
     - inside: { kind: assignment, has: { field: left, regex: *named } }
 ---
+id: ids.plain-number
+language: Python
+severity: error
+message: Any number could be handed in here. Give it the type of what it numbers, such as AccountId, GroupId or SessionNumber
+files: ["src/**"]
+rule:
+  kind: type
+  regex: ^int( \| None)?$
+  any:
+    - inside:
+        any: [{ kind: typed_parameter }, { kind: typed_default_parameter }]
+        regex: &numbered ^(\w+_)?(account|group|host|member|session)\b
+    - inside: { kind: assignment, has: { field: left, regex: *numbered } }
+---
 id: ids.plain-on-the-page
 language: Tsx
 severity: error
@@ -35,8 +49,24 @@ rule:
   regex: '^:\s*(string|number)( \| null)?$'
   any:
     - inside:
-        { kind: property_signature, has: { field: name, regex: &named ^(key|\w+Key|mark|bubble|language|account)$ } }
+        {
+          kind: property_signature,
+          has: { field: name, regex: &named ^(key|\w+Key|mark|bubble|language|account|signIn)$ },
+        }
     - inside: { kind: required_parameter, has: { field: pattern, regex: *named } }
+---
+id: ids.plain-number-on-the-page
+language: Tsx
+severity: error
+message: Any number could be handed in here. Take its type from wire/, such as AccountId or GroupId
+files: ["phone_page/page/src/**"]
+ignores: ["**/wire/**"]
+rule:
+  kind: type_annotation
+  regex: '^:\s*number( \| null)?$'
+  any:
+    - inside: { kind: property_signature, has: { field: name, regex: &numbered ^(group|host|member|session)$ } }
+    - inside: { kind: required_parameter, has: { field: pattern, regex: *numbered } }
 ---
 id: ids.named-late
 language: Tsx

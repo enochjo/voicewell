@@ -2,8 +2,8 @@
 
 A row of the database, a supplier's answer and the words after a command all came in with no type. mypy believes anything about such a value, so a misspelt field or a number of the wrong kind showed only as it ran.
 
-- **Each is given its type where it comes in, and checked there.** `Database.read` is told what each row is, `read_others` what a supplier's answer holds, and `parse_args` what was typed.
-- **Money is `Cents`**, which adds only to `Cents`. It turns into a plain number only for Stripe and the database.
+- **Each is given its type where it comes in.** `Database.read` is told what each row is and `read_others` what a supplier's answer holds, and both check it. `parse_args` is told what was typed, which `argparse` turns into its type.
+- **Money is `Cents`**, which adds only to `Cents`. Its plain number must be asked for by name, as `.count`.
 - **The Front desk says whether a Phone is `Hosting` or `Visiting`.** Only `Hosting` has a Host key, so the page can't end a session for a Guest.
 
 `read_others` passes over what we don't ask for, as a supplier may add to its answers. It refuses an answer that lacks what we do.

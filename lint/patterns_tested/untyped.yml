@@ -12,6 +12,7 @@ valid:
   - "json.dumps(pod)"
 invalid:
   - "json.loads(body)"
+  - "from json import loads"
   - "response.raise_for_status().json()"
 ---
 id: untyped.words
@@ -29,6 +30,7 @@ valid:
   - "def give(cents: Cents) -> None: ..."
 invalid:
   - "def give(cents: int) -> None: ..."
+  - "def _half(gift: int) -> Cents: ..."
   - "def give(account: AccountId, *, fee_cents: int) -> None: ..."
 ---
 id: untyped.time

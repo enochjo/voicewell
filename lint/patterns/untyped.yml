@@ -16,10 +16,12 @@ message: What this gives has no type, so a wrong field goes unseen until it runs
 files: ["src/**"]
 ignores: ["**/shared/wire.py", "**/shared/machine_memory.py", "**/faked_voicewell/**", "**/test_*/**"]
 rule:
-  kind: call
   any:
-    - has: { field: function, regex: '^json\.loads?$' }
-    - all:
+    - { kind: import_from_statement, has: { field: module_name, regex: ^json$ }, regex: '\bloads?\b' }
+    - kind: call
+      has: { field: function, regex: '^json\.loads?$' }
+    - kind: call
+      all:
         - has: { field: function, kind: attribute, has: { field: attribute, regex: ^json$ } }
         - has: { field: arguments, regex: '^\(\)$' }
 ---
@@ -47,7 +49,7 @@ rule:
   regex: ^(int|float|Decimal)( \| None)?$
   inside:
     any: [{ kind: typed_parameter }, { kind: typed_default_parameter }]
-    regex: ^(\w+_)?(cents|amount|paid|fee|cost|credits|price)\b
+    regex: ^(\w+_)?(cents|amount|paid|fee|cost|credits|gifts?|due|price)\b
 ---
 id: untyped.time
 language: Python

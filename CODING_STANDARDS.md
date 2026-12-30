@@ -42,9 +42,12 @@
 **12. Use a token for the job it names.** A value in the Phone page's look comes from the token in `phone_page/page/src/look/tokens.css` named for that job, so that changing one job changes only that job. A job with no token gets a new one. Google's sign-in button keeps Google's own look.
 *Breach:* a token borrowed because its value happens to match.
 
-**13. Fix breaches, never list them.** A list of known breaches only grows. The exception is one the owner has accepted, listed beside its check with the reason.
+**13. Test a program through its interface, in one file or folder beside it.** Its tests then show how it is used, and its inside stays free to change. Group each feature's tests together. Code kept for tests that isn't a fake is a program of its own (ADR 193).
+*Breach:* a test filed with another program's.
+
+**14. Fix breaches, never list them.** A list of known breaches only grows. The exception is one the owner has accepted, listed beside its check with the reason.
 *Breach:* a list of failures to be fixed later.
 
 ## Where these come from
 
-Rules 1 to 5 and 9: Ousterhout, *A Philosophy of Software Design*; 1 and 7 also Parnas on information hiding, and 4 Beck and Fowler on YAGNI. Rules 6 and 10: *Software Engineering at Google*, ch. 12 and 13; Beck, *Test Desiderata*; Cockburn, ports and adapters. Rule 8: Minsky. Rule 11: Bernhardt.
+Rules 1 to 5 and 9: Ousterhout, *A Philosophy of Software Design*; 1 and 7 also Parnas on information hiding, and 4 Beck and Fowler on YAGNI. Rules 6, 10 and 13: *Software Engineering at Google*, ch. 12 and 13; Beck, *Test Desiderata*; Cockburn, ports and adapters. Rule 8: Minsky. Rule 11: Bernhardt.
