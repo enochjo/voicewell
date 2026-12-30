@@ -1,9 +1,8 @@
 import asyncio
 from collections.abc import Sequence
 from dataclasses import replace
-from functools import partial
 
-from playwright.async_api import Locator, expect
+from playwright.async_api import expect
 
 from voicewell.faked_voicewell.finger import drags
 from voicewell.faked_voicewell.held_phone import CONTROLS_HIGH, HIGH
@@ -21,6 +20,7 @@ from voicewell.test_faked_voicewell.conversing import (
     grew,
     hidden_px,
     jumped_px,
+    latest_on,
     over,
     says,
     strayed_px,
@@ -74,13 +74,6 @@ _NO_TOUCH_GLIDES_TO_THE_TOP_ONCE_THE_NEWEST_GREW = """() => new Promise((isWatch
   sizes.observe([...document.querySelectorAll(".feed .bubble")].at(-1));
 })"""
 _TO_THE_PAGES_END = "document.scrollingElement.scrollHeight - innerHeight - scrollY"
-_TAPS_AS_LATEST_FADES = """([across, down]) => {
-  const fades = new MutationObserver(() => {
-    fades.disconnect();
-    document.elementFromPoint(across, down).click();
-  });
-  fades.observe(document.querySelector(".latest"), { attributeFilter: ["class"] });
-}"""
 _NO_TOUCH_SCROLLS_UP = """() => scrollBy({ top: -innerHeight / 2, behavior: "instant" })"""
 _NO_TOUCH_GLIDES_TO_THE_TOP = """async () => {
   const [was, from] = [scrollY, performance.now()];
@@ -294,9 +287,9 @@ def test_what_is_left_glides_down_when_the_newest_bubble_is_taken_back(followed:
 def test_following_goes_on_once_the_newest_bubble_is_taken_back_from_a_reader_near_the_end(followed: Followed) -> None:
     async def taken_back(conversation: Conversation) -> dict[str, Watched]:
         await conversation.phone.swipes(-_SMALL_SWIPE_PX)
-        await expect(_latest_on(conversation)).to_be_visible()
+        await expect(latest_on(conversation)).to_be_visible()
         await conversation.watched([BubbleGone(TurnId(LAST))], every=0)
-        await expect(_latest_on(conversation)).to_have_count(0)
+        await expect(latest_on(conversation)).to_have_count(0)
         return {"a new Bubble": await conversation.watched([says(NEXT, more=3)], every=0)}
 
     watched = followed(taken_back)
@@ -345,7 +338,7 @@ def test_a_reader_who_scrolled_up_keeps_their_place_through_a_reconnect(followed
         await conversation.phone.swipes_down()
         reading = await conversation.watched([], every=0)
         await conversation.reconnects(meanwhile=[says(NEXT, more=3), says(_EARLY, more=3)])
-        await expect(_latest_on(conversation)).to_be_visible()
+        await expect(latest_on(conversation)).to_be_visible()
         back = await conversation.watched([], every=0)
         first_read = min(bubbles_in_view(back[-1]))
         await conversation.reconnects(meanwhile=[BubbleGone(TurnId(first_read))])
@@ -368,7 +361,7 @@ def test_a_reader_who_scrolled_up_keeps_their_place_as_the_phone_turns(followed:
         for name, (wide, high) in {"on its side": (HIGH, 393), "upright again": (393, HIGH)}.items():
             await page.set_viewport_size({"width": wide, "height": high})
             watched[name] = await conversation.watched([], every=0)
-        await expect(_latest_on(conversation)).to_be_visible()
+        await expect(latest_on(conversation)).to_be_visible()
         return watched
 
     watched = followed(turns)
@@ -405,6 +398,25 @@ def test_a_browsers_scroll_behind_the_naming_card_or_menu_is_undone_once_it_clos
         after.newest.top - before.newest.top for before, after in ((menu_before, menu_after), (card_before, card_after))
     ]
     assert max(map(abs, strayed)) <= ROUNDED_PX
+
+
+def test_nothing_jumps_behind_the_naming_card_or_menu_as_bubbles_go_and_come(followed: Followed) -> None:
+    async def goes_and_comes(conversation: Conversation) -> dict[str, Watched]:
+        page, watched = conversation.phone.page, {}
+        for opened in ("Menu", "Name Voice 1"):
+            conversation.is_told(says(LAST, more=3))
+            await conversation.watched([], every=0)
+            await conversation.phone.taps(opened)
+            told: list[ToPhone] = [BubbleGone(TurnId(LAST)), says(NEXT, more=3)]
+            watched[opened] = await conversation.watched(told, every=0.5)
+            conversation.is_told(BubbleGone(TurnId(NEXT)))
+            await page.get_by_role("button", name="Close", exact=True).tap(position={"x": 5, "y": 300})
+        return watched
+
+    watched = followed(goes_and_comes)
+
+    assert [max(one[-1].bubbles) for one in watched.values()] == [NEXT, NEXT]
+    assert over(0, jumped_px, watched) == {}
 
 
 def test_the_page_never_scrolls_itself_under_a_finger(followed: Followed) -> None:
@@ -482,7 +494,7 @@ def test_a_reader_who_scrolls_back_to_nearly_the_end_is_followed_again(followed:
         page = conversation.phone.page
         end = await page.evaluate("scrollY")
         await conversation.phone.swipes_down()
-        await expect(_latest_on(conversation)).to_be_visible()
+        await expect(latest_on(conversation)).to_be_visible()
         for short_of_it in (14, 10):
             await drags(page, to=end - short_of_it)
         return {"a new Bubble": await conversation.watched([says(NEXT, more=3)], every=0)}
@@ -491,85 +503,3 @@ def test_a_reader_who_scrolls_back_to_nearly_the_end_is_followed_again(followed:
 
     assert max(watched["a new Bubble"][-1].bubbles) == NEXT
     assert over(0, hidden_px, watched) == {}
-
-
-def test_one_tap_on_latest_brings_a_reader_who_scrolled_up_back_to_the_newest_words(followed: Followed) -> None:
-    meanwhile = [says(number, more=3) for number in (20, 21, 22)]
-    on_the_way = [says(number, more=3) for number in (23, 24)]
-
-    async def goes_back(conversation: Conversation) -> dict[str, Watched]:
-        latest = _latest_on(conversation)
-        await expect(latest).to_have_count(0)
-        await conversation.phone.swipes_down()
-        await expect(latest).to_be_visible()
-        reading = await conversation.watched(meanwhile, every=0.1)
-        await expect(latest).to_be_visible()
-        going_back, _ = await asyncio.gather(
-            conversation.watched(on_the_way, every=0.15), conversation.phone.taps("Latest")
-        )
-        await expect(latest).to_have_count(0)
-        after = await conversation.watched([says(25, more=3)], every=0)
-        await expect(latest).to_have_count(0)
-        return {"reading": reading, "going back": going_back, "back": after}
-
-    watched = followed(goes_back)
-
-    assert [max(one[-1].bubbles) for one in watched.values()] == [22, 24, 25]
-    sees_the_newest = [max(one[-1].bubbles) in bubbles_in_view(one[-1]) for one in watched.values()]
-    assert sees_the_newest == [False, True, True]
-    assert over(0, jumped_px, watched) == {}
-    assert hidden_px(watched["back"]) == 0
-
-
-def test_a_double_tap_on_latest_changes_no_bubble_behind_it(followed: Followed) -> None:
-    translated = [replace(says(number, more=3), heard="So wurde es gesagt.") for number in range(10, NEXT)]
-
-    async def taps_twice(conversation: Conversation) -> dict[str, Watched]:
-        page, latest, watched = conversation.phone.page, _latest_on(conversation), {}
-        await conversation.watched(translated, every=0)
-        for name in ("at once", "after 0.2 s", "as the button fades"):
-            await conversation.phone.swipes_down()
-            await conversation.watched([], every=0)
-            box = await latest.bounding_box()
-            assert box is not None
-            middle = (box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
-            if name == "as the button fades":
-                await page.evaluate(_TAPS_AS_LATEST_FADES, middle)
-            await page.touchscreen.tap(*middle)
-            if name != "as the button fades":
-                await asyncio.sleep(0.2 if name == "after 0.2 s" else 0)
-                await page.touchscreen.tap(*middle)
-            watched[name] = await conversation.watched([], every=0)
-            await expect(page.locator(".original:not(.away)")).to_have_count(0)
-            await expect(latest).to_have_count(0)
-        return watched
-
-    watched = followed(taps_twice)
-
-    assert [LAST in bubbles_in_view(one[-1]) for one in watched.values()] == [True, True, True]
-
-
-def test_latest_hands_its_focus_to_the_newest_words_as_it_goes(followed: Followed) -> None:
-    async def goes(conversation: Conversation) -> dict[str, Watched]:
-        phone, latest = conversation.phone, _latest_on(conversation)
-        focused, watched = phone.page.locator(":focus"), {}
-        for how, goes_back in {
-            "by hand": partial(phone.swipes, HIGH),
-            "by a tap": partial(phone.taps, "Latest"),
-        }.items():
-            await phone.swipes_down()
-            await latest.focus()
-            await goes_back()
-            await expect(latest).to_have_count(0)
-            await expect(focused).to_contain_text(says(LAST, more=0).caption)
-            await phone.page.evaluate("document.activeElement.blur()")
-            watched[how] = await conversation.watched([], every=0)
-        return watched
-
-    watched = followed(goes)
-
-    assert [LAST in bubbles_in_view(one[-1]) for one in watched.values()] == [True, True]
-
-
-def _latest_on(conversation: Conversation) -> Locator:
-    return conversation.phone.page.get_by_role("button", name="Latest", exact=True)

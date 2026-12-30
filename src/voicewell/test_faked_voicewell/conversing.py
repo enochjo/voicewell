@@ -7,7 +7,7 @@ from itertools import pairwise
 from typing import Protocol
 from urllib.parse import urlsplit
 
-from playwright.async_api import WebSocketRoute
+from playwright.async_api import Locator, WebSocketRoute
 
 from voicewell.faked_voicewell.browser import BrowserPhone
 from voicewell.faked_voicewell.held_phone import CONTROLS_HIGH, HIGH
@@ -173,6 +173,10 @@ async def conversing(phone: BrowserPhone, *, already: int) -> AsyncGenerator[Con
         await phone.page.evaluate(_WATCHES)
         await conversation.watched([], every=0)
         yield conversation
+
+
+def latest_on(conversation: Conversation) -> Locator:
+    return conversation.phone.page.get_by_role("button", name="Latest", exact=True)
 
 
 def hidden_px(watched: Watched) -> float:

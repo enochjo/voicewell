@@ -45,6 +45,8 @@ export function placeKept(paused: (isPaused: boolean) => void): PlaceKept {
       shown = conversing ? "the conversation" : "the start-up";
       if (conversing) {
         places["the start-up"] = "the newest";
+      } else {
+        places["the conversation"] = onceLeft(places["the conversation"]);
       }
       const place = places[shown];
       if (place === "the newest") {
@@ -72,12 +74,11 @@ export function placeKept(paused: (isPaused: boolean) => void): PlaceKept {
       const place = places[shown];
       keeps(place === "the newest" ? place : { ...place, isLeaving: true });
     },
-    rested: () => {
-      const place = places[shown];
-      keeps(place !== "the newest" && place.isLeaving ? "the newest" : place);
-    },
+    rested: () => keeps(onceLeft(places[shown])),
   };
 }
+
+const onceLeft = (place: Keeps): Keeps => (place !== "the newest" && place.isLeaving ? "the newest" : place);
 
 const isBackAtTheEnd = (was: ReadersPlace, left: number) => left < was.left && left <= AT_THE_END;
 

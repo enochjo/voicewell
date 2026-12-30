@@ -34,10 +34,10 @@ export function followingOf(session: HTMLElement, { held, paused }: Follower): F
     }
     const who = mover.scrolled();
     const was = laid;
-    if (held()) {
-      laid = { ...was, from: scroll.from() };
-    } else if (who === "nobody known") {
+    if (who === "nobody known") {
       scroll.drawsAt(was.from);
+    } else if (held()) {
+      laid = { ...was, from: scroll.from() };
     } else if (who === "the reader") {
       readerScrolled();
     } else {
