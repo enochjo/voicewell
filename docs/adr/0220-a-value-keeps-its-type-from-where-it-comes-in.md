@@ -12,7 +12,6 @@ A new rule is first run on all the code. It stays if mending what it finds makes
 
 By that test we rejected these:
 
-- **A type for cents.** Python's sums give back plain numbers, so the ledger needed about 20 unchecked conversions.
 - **A ban on yes-or-no inputs, or on two fields that may be missing.** Most finds were right.
 - **A ban on `assert all(...)`.** Each test it found was sound, and harder to read once mended.
 

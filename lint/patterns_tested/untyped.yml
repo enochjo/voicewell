@@ -1,0 +1,47 @@
+id: untyped.rows
+valid:
+  - "import json"
+invalid:
+  - "import sqlite3"
+  - "from sqlite3 import Row"
+---
+id: untyped.json
+valid:
+  - "read_others(response.text, _Listed)"
+  - "client.post(address, json=pod)"
+  - "json.dumps(pod)"
+invalid:
+  - "json.loads(body)"
+  - "response.raise_for_status().json()"
+---
+id: untyped.words
+valid:
+  - "parser.parse_args(namespace=_Words())"
+  - "parser.parse_args(arguments, _Words())"
+invalid:
+  - "parser.parse_args()"
+  - "parser.parse_args(arguments)"
+  - "def _end(words: argparse.Namespace) -> str: ..."
+---
+id: untyped.money
+valid:
+  - "def give(gift: Cents) -> None: ..."
+  - "def give(cents: Cents) -> None: ..."
+invalid:
+  - "def give(cents: int) -> None: ..."
+  - "def give(account: AccountId, *, fee_cents: int) -> None: ..."
+---
+id: untyped.time
+valid:
+  - "tables.execute(query, self._clock.now())"
+invalid:
+  - "tables.execute(query, now.isoformat())"
+  - "datetime.fromisoformat(row)"
+---
+id: untyped.json-on-the-page
+valid:
+  - "const { key } = readFields(text);"
+  - "const text = JSON.stringify(kept);"
+invalid:
+  - "const kept = JSON.parse(text);"
+  - "const answer = await response.json();"

@@ -1,0 +1,70 @@
+id: untyped.rows
+language: Python
+severity: error
+message: Rows of plain sqlite3 have no types. Ask Database.read for what each row is, and it is checked as it comes in
+files: ["src/**"]
+ignores: ["**/front_desk/database.py", "**/test_*/**"]
+rule:
+  any:
+    - { kind: import_statement, has: { field: name, regex: ^sqlite3\b } }
+    - { kind: import_from_statement, has: { field: module_name, regex: ^sqlite3\b } }
+---
+id: untyped.json
+language: Python
+severity: error
+message: What this gives has no type, so a wrong field goes unseen until it runs. Write a record of what you need, and read it with read_others
+files: ["src/**"]
+ignores: ["**/shared/wire.py", "**/shared/machine_memory.py", "**/faked_voicewell/**", "**/test_*/**"]
+rule:
+  kind: call
+  any:
+    - has: { field: function, regex: '^json\.loads?$' }
+    - all:
+        - has: { field: function, kind: attribute, has: { field: attribute, regex: ^json$ } }
+        - has: { field: arguments, regex: '^\(\)$' }
+---
+id: untyped.words
+language: Python
+severity: error
+message: Words typed after a command have no types here. Hand parse_args a class that says what each is
+files: ["src/**"]
+rule:
+  any:
+    - kind: call
+      all:
+        - has: { field: function, regex: '\.parse_args$' }
+        - not: { has: { field: arguments, regex: '_\w+\(\)\)$' } }
+    - { kind: type, regex: '^(argparse\.)?Namespace$' }
+---
+id: untyped.money
+language: Python
+severity: error
+message: Any number could be handed in as money here. Take Cents
+files: ["src/voicewell/front_desk/**"]
+ignores: ["**/trials/**", "**/fake.py"]
+rule:
+  kind: type
+  regex: ^(int|float|Decimal)( \| None)?$
+  inside:
+    any: [{ kind: typed_parameter }, { kind: typed_default_parameter }]
+    regex: ^(\w+_)?(cents|amount|paid|fee|cost|credits|price)\b
+---
+id: untyped.time
+language: Python
+severity: error
+message: How a time is written in the database is Database's to know. Hand it the datetime, and read one back
+files: ["src/voicewell/front_desk/**"]
+ignores: ["**/front_desk/database.py", "**/trials/**"]
+rule: { kind: call, has: { field: function, regex: '\.(from)?isoformat$' } }
+---
+id: untyped.json-on-the-page
+language: Tsx
+severity: error
+message: What this gives has no type. Read it with wire/read.ts, which checks it as it comes in
+files: ["phone_page/page/src/**"]
+ignores: ["**/wire/read.ts"]
+rule:
+  kind: call_expression
+  any:
+    - { has: { field: function, regex: ^JSON\.parse$ } }
+    - { has: { field: function, regex: '\.json$' } }

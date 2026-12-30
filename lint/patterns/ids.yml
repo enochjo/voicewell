@@ -43,5 +43,5 @@ language: Tsx
 severity: error
 message: Only where a value comes into the page may it be given a type unchecked. Hand it along with the type it came in with
 files: ["phone_page/page/src/**"]
-ignores: ["**/wire/read.ts", "**/world/world.ts", "**/core/kept.ts", "**/core/invitation.ts", "**/core/place.ts"]
+ignores: ["**/wire/read.ts", "**/world/world.ts", "**/core/kept.ts", "**/core/invitation.ts"]
 rule: { kind: import_specifier, regex: ^named\b }
