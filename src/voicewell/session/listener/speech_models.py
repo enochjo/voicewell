@@ -19,9 +19,10 @@ from voicewell.session.listener.eight_bits import put_in_eight_bits
 from voicewell.session.listener.gpu import Gpu
 from voicewell.session.listener.model_files import model_folder
 from voicewell.shared.languages import SPEAKABLE, LanguageCode, may_be_heard
-from voicewell.shared.speech_models import CTC, LLM, Precision, SpeechModel, SpeechModels
+from voicewell.shared.speech_models import CTC, CTC_LOSES_CLEAN_SOUND, LLM, Precision, SpeechModel, SpeechModels
 
 _MOST_CORRECTIONS = 12
+_HISS = 0.01
 _THE_END = "</s>"
 _NO_FIT = 10_000.0
 _HALF_PRECISION = torch.bfloat16
@@ -31,7 +32,7 @@ type _WrittenIn = tuple[LanguageCode, str]
 
 class LoadedSpeechModels:
     def __init__(self, models: SpeechModels, precision: Precision, gpu: Gpu) -> None:
-        self._ctc = _Ctc(CTC[models.ctc], precision, gpu)
+        self._ctc = _Ctc(CTC[models.ctc], precision, gpu, loses_clean_sound=models.ctc in CTC_LOSES_CLEAN_SOUND)
         self._llm = _Llm(LLM[models.llm], precision, gpu)
 
     def live(self, sounds: Sequence[torch.Tensor]) -> list[str]:
@@ -44,7 +45,7 @@ class LoadedSpeechModels:
             (language, words)
             for written in (
                 drafts,
-                self._llm.corrected(asked, drafts),
+                self._llm.corrected(asked, drafts) if any(map(as_heard, drafts.values())) else {},
                 *map(self._ctc.in_each_language, through_others),
             )
             for language, words in written.items()
@@ -79,7 +80,7 @@ class _WordsProcessor(Protocol):
 
 
 class _Ctc:
-    def __init__(self, model: SpeechModel, precision: Precision, gpu: Gpu) -> None:
+    def __init__(self, model: SpeechModel, precision: Precision, gpu: Gpu, *, loses_clean_sound: bool) -> None:
         self._device, self._scores = gpu.device, gpu.scores_ctc
         folder = model_folder(model.name, revision=model.revision)
         self._processor = _processor(folder)
@@ -87,6 +88,7 @@ class _Ctc:
             folder, local_files_only=True, dtype=_HALF_PRECISION, attn_implementation=gpu.attention
         )
         _put_on(gpu, self._model, precision)
+        self._loses_clean_sound = loses_clean_sound
         self._blank: int = self._model.config.blank_token_id
         self._silent = {*self._processor.tokenizer.all_special_ids, self._blank}
         self._letters = _letters(self._processor.tokenizer)
@@ -117,6 +119,16 @@ class _Ctc:
         return -losses.clamp(max=_NO_FIT).cpu()
 
     def chances(self, sounds: Sequence[torch.Tensor]) -> torch.Tensor:
+        if not self._loses_clean_sound:
+            return self._heard(sounds)
+        as_is, hissing = self._heard([*sounds, *map(_with_hiss, sounds)]).chunk(2)
+        fuller = [
+            _letters_in(with_hiss) > _letters_in(without)
+            for with_hiss, without in zip(self.written(hissing), self.written(as_is), strict=True)
+        ]
+        return torch.where(torch.tensor(fuller, device=self._device)[:, None, None], hissing, as_is)
+
+    def _heard(self, sounds: Sequence[torch.Tensor]) -> torch.Tensor:
         inputs = self._processor(
             [sound.numpy() for sound in sounds], sampling_rate=RATE, return_tensors="pt", padding=True
         )
@@ -214,6 +226,14 @@ def _put_on(gpu: Gpu, model: torch.nn.Module, precision: Precision) -> None:
     if precision == "8-bit":
         put_in_eight_bits(model)
     model.to(gpu.device).eval()
+
+
+def _with_hiss(sound: torch.Tensor) -> torch.Tensor:
+    return sound + _HISS * torch.randn(len(sound), generator=torch.Generator().manual_seed(0))
+
+
+def _letters_in(words: str) -> int:
+    return len("".join(words.split()))
 
 
 def _what_follows(so_far: Sequence[int], *, draft: Sequence[int]) -> Sequence[int]:
