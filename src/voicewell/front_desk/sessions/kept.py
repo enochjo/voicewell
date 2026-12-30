@@ -20,8 +20,9 @@ from voicewell.front_desk.sessions.life import (
 from voicewell.gpus import SESSIONS, Card
 from voicewell.hosting.database import Database
 from voicewell.hosting.groups import AccountId, Group, GroupId
+from voicewell.hosting.letting_in import make_keys
 from voicewell.shared.clock import Clock
-from voicewell.shared.desk_link import GuestKey, HostKey, SessionKey, SessionSecret
+from voicewell.shared.desk_link import GuestKey, HostKey, SessionKey, SessionKeys, SessionSecret
 from voicewell.shared.speech_models import ModelSize, SpeechModels
 from voicewell.shared.wire import kind_of, read_any_version, written
 
@@ -35,8 +36,7 @@ class Session:
     number: SessionNumber
     name: str
     secret: SessionSecret
-    host_key: HostKey
-    guest_key: GuestKey
+    keys: SessionKeys
     host: AccountId
     group: Group
     started_at: datetime
@@ -70,8 +70,7 @@ class _SessionRow:
             self.number,
             self.name,
             self.secret,
-            self.host_key,
-            self.guest_key,
+            SessionKeys(self.host_key, self.guest_key),
             self.host,
             Group(self.group_id, self.group_name),
             self.started_at,
@@ -109,14 +108,15 @@ class KeptSessions:
             tables.execute("CREATE TABLE IF NOT EXISTS start_logs (session INTEGER PRIMARY KEY, log TEXT NOT NULL)")
 
     def add(self, host: AccountId, group: Group, host_key: HostKey, *, speech_models: SpeechModels) -> Session:
+        keys = make_keys(host_key)
         with self._database.changing() as tables:
             tables.execute(
                 "INSERT INTO sessions (name, secret, host_key, guest_key, host, group_id, group_name, started_at, stage, "
                 "ctc, llm) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 SESSIONS + secrets.token_hex(8),
                 secrets.token_hex(32),
-                host_key,
-                secrets.token_urlsafe(24),
+                keys.host_key,
+                keys.guest_key,
                 host,
                 group.id,
                 group.name,

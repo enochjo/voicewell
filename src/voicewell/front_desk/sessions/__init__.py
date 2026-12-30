@@ -15,6 +15,7 @@ from voicewell.front_desk.sessions.working import Alarms, Rentals, StartSettings
 from voicewell.gpus import HIGHEST_DOLLARS_PER_HOUR
 from voicewell.hosting.database import Database
 from voicewell.hosting.groups import AccountId, Group, Groups
+from voicewell.hosting.letting_in import let_in
 from voicewell.hosting.page_asks import (
     AllRoomsBusy,
     Hosting,
@@ -25,7 +26,6 @@ from voicewell.hosting.page_asks import (
     SessionOver,
     SpeechModelsOffered,
     StartFailed,
-    Visiting,
     YourSession,
 )
 from voicewell.shared.clock import Clock
@@ -127,7 +127,7 @@ class Sessions:
             on = self._kept.on_the_way_or_live()
             for session in on:
                 if session.group.id == group.id:
-                    return _yours(session, session.guest_key)
+                    return _yours(session, session.keys.guest_key)
             why = self._tabs.none_affordable(host, first_minutes=life.start_limit_minutes(speech_models))
             if why is None and len(on) >= self.cap:
                 return AllRoomsBusy("Every computer is busy. Try again in a few minutes.")
@@ -226,6 +226,4 @@ def _hourly_price(dollars: Decimal) -> str:
 
 
 def _yours(session: Session, key: SessionKey) -> YourSession:
-    if session.host_key == key:
-        return Hosting(session.host_key, session.guest_key, session.group.name, SOUND_GOES, costs_credits=True)
-    return Visiting(session.guest_key, session.group.name, SOUND_GOES)
+    return let_in(key, session.keys, session.group, sound_goes=SOUND_GOES, costs_credits=True)

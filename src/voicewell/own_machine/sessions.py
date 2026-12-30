@@ -1,4 +1,3 @@
-import secrets
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 
@@ -6,7 +5,8 @@ from starlette.applications import Starlette
 from starlette.types import ASGIApp
 
 from voicewell.hosting.groups import Group, Groups
-from voicewell.hosting.page_asks import AllRoomsBusy, Hosting, Ready, SessionOver, Visiting, YourSession
+from voicewell.hosting.letting_in import let_in, make_keys
+from voicewell.hosting.page_asks import AllRoomsBusy, Ready, SessionOver, YourSession
 from voicewell.session import Outside, Session
 from voicewell.session.listener import Listener
 from voicewell.session.writer import Writer
@@ -14,7 +14,6 @@ from voicewell.shared.clock import Clock
 from voicewell.shared.desk_link import (
     EnrolledVoice,
     ForgetVoice,
-    GuestKey,
     HostKey,
     KeepVoice,
     KeptVoice,
@@ -144,7 +143,7 @@ class OneAtATime:
         await self._work.stopped()
 
     def _begin(self, group: Group, host_key: HostKey) -> _On:
-        keys = SessionKeys(host_key, GuestKey(secrets.token_urlsafe(24)))
+        keys = make_keys(host_key)
         hears = self._hears
         outside = Outside(hears.listener, hears.writer, _GroupHere(self._groups, group), hears.clock)
         on = _On(group, keys, Session(outside, keys, end_by=None))
@@ -160,6 +159,4 @@ class OneAtATime:
             self._latest.is_used(self._hears.clock.now())
 
     def _yours(self, on: _On, key: SessionKey) -> YourSession:
-        if key == on.keys.host_key:
-            return Hosting(on.keys.host_key, on.keys.guest_key, on.group.name, self.sound_goes, costs_credits=False)
-        return Visiting(on.keys.guest_key, on.group.name, self.sound_goes)
+        return let_in(key, on.keys, on.group, sound_goes=self.sound_goes, costs_credits=False)

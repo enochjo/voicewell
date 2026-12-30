@@ -1,4 +1,3 @@
-from base64 import b64decode
 from collections.abc import Awaitable, Callable
 from dataclasses import Field, dataclass
 from datetime import datetime
@@ -18,13 +17,6 @@ KEY_BYTES = 32
 HOST_LINK_MARK = "host"
 
 SignInMark = NewType("SignInMark", str)
-
-
-def is_a_key(key: str) -> bool:
-    try:
-        return len(b64decode(key, validate=True)) == KEY_BYTES
-    except ValueError:
-        return False
 
 
 @dataclass(frozen=True)
