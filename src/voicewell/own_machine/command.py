@@ -23,7 +23,7 @@ _ABOUT_TRANSLATORS: Mapping[TranslatorName, str] = {
         "Any server that speaks OpenAI's API, on this machine or elsewhere. Every word spoken goes to it,\n"
         "          and it may send them on, as Ollama's cloud models do."
     ),
-    "none": "No words leave this machine and your phones. Everyone reads them as they were spoken.",
+    "none": "No words are sent anywhere to be translated. Everyone reads them as they were spoken.",
 }
 _YES = frozenset({"y", "yes"})
 
