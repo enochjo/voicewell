@@ -68,3 +68,14 @@ def test_a_second_start_says_it_is_already_running_before_it_changes_anything(cl
     asked = (clone / "uv-was-asked").read_text().splitlines()
     assert len(asked) == 1
     assert "one_at_a_time.py" in asked[0]
+
+
+def test_a_machine_that_can_not_run_voicewell_is_refused_before_anything_is_fetched(clone: Path) -> None:
+    refuses = '#!/usr/bin/env bash\n[[ "$*" != *gpu_here.py* ]] || { echo "Not on this machine."; exit 1; }\n'
+    _stands_in(clone, "bin/uv", does=refuses)
+
+    with _run_at_home(clone) as started:
+        said, _ = started.communicate(timeout=_SAYS_SO_WITHIN_SECONDS)
+
+    assert said == "Not on this machine.\n"
+    assert started.returncode == _STOPPED

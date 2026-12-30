@@ -12,6 +12,7 @@ from voicewell.own_machine.private_files import private_folder
 from voicewell.own_machine.settings import USUAL_SERVER, Settings, own_address, server_address
 from voicewell.own_machine.terminal import Terminal
 from voicewell.own_machine.terminal.adapter import ThisTerminal
+from voicewell.shared.machines import this_machine
 from voicewell.shared.speech_models import CTC, ModelSize, Precision, SpeechModel, SpeechModels
 from voicewell.shared.translator import Haiku, NoTranslator, OpenAiCompatible, TranslatorChoice
 
@@ -43,7 +44,7 @@ def main() -> None:
     asked = parser.parse_args(namespace=_Asked())
     try:
         folder, terminal = private_folder(settings.OWN_FOLDER), ThisTerminal()
-        set_up(folder, terminal, ThisMachinesHardware(), ask=asked.ask)
+        set_up(folder, terminal, ThisMachinesHardware(this_machine()), ask=asked.ask)
         if asked.new_host_link:
             withdraw_the_host_link(folder, terminal)
     except KeyboardInterrupt:

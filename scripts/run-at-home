@@ -22,10 +22,11 @@ export UV_PROJECT_ENVIRONMENT="$PWD/own-machine/python" UV_NO_SYNC=1
 mkdir -p -m 700 own-machine
 exec 9>>own-machine/running.lock
 PYTHONPATH=src uv run --no-project --quiet python scripts/shared_shell/one_at_a_time.py 9 || exit 2
+PYTHONPATH=src uv run --no-project --quiet python scripts/shared_shell/gpu_here.py || exit 2
 libraries=(--locked --no-default-groups --group own-machine)
 echo "Fetching what the setup needs, if it is missing."
 uv sync "${libraries[@]}" --inexact --quiet \
-  || says_and_stops "The libraries couldn't be installed. Voicewell runs on 64-bit Linux with an NVIDIA card, and on Macs with Apple Silicon."
+  || says_and_stops "The libraries couldn't be installed. Check the internet connection, and run this again."
 uv run set-up-at-home "$@"
 
 echo "Installing the libraries that run the speech models. The first time, this fetches a few GB."

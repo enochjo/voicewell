@@ -6,9 +6,11 @@ import pytest
 from voicewell.own_machine import settings
 from voicewell.own_machine.command import set_up
 from voicewell.own_machine.hardware import AppleSilicon, NoGpu, NvidiaCard
+from voicewell.own_machine.hardware.adapter import ThisMachinesHardware
 from voicewell.own_machine.hardware.fake import FakeHardware
 from voicewell.own_machine.settings import Settings
 from voicewell.own_machine.terminal.fake import FakeTerminal
+from voicewell.shared.machines import Machine
 from voicewell.shared.speech_models import SpeechModels
 from voicewell.shared.translator import Haiku, NoTranslator, OpenAiCompatible
 
@@ -86,6 +88,29 @@ def test_it_asks_once_then_only_when_told_to_with_the_last_answers_as_they_stand
 def test_a_machine_with_no_gpu_to_use_is_told_so_before_any_question(tmp_path: Path) -> None:
     with pytest.raises(SystemExit, match="no card"):
         set_up(tmp_path, FakeTerminal([]), FakeHardware(NoGpu("There is no card here.")), ask=False)
+
+
+@pytest.mark.parametrize(
+    ("machine", "told"),
+    [
+        (Machine("macOS", "13.6.9", "arm64"), "macOS 14(.|\n)*13.6.9"),
+        (Machine("macOS", "15.1", "x86_64"), "Apple Silicon(.|\n)*x86_64"),
+        (Machine("Linux", "6.8.0", "aarch64"), "64-bit Linux(.|\n)*aarch64"),
+        (Machine("Windows", "11", "AMD64"), "Linux(.|\n)*Windows"),
+    ],
+)
+def test_a_machine_that_can_not_run_the_models_is_told_what_is_needed_before_any_question(
+    tmp_path: Path, machine: Machine, told: str
+) -> None:
+    with pytest.raises(SystemExit, match=told):
+        set_up(tmp_path, FakeTerminal([]), ThisMachinesHardware(machine), ask=False)
+
+
+@pytest.mark.parametrize("release", ["14.0", "26.2"])
+def test_a_mac_with_macos_14_or_later_is_asked_the_questions(tmp_path: Path, release: str) -> None:
+    set_up(tmp_path, FakeTerminal([_ENTER] * 5), ThisMachinesHardware(Machine("macOS", release, "arm64")), ask=False)
+
+    assert _kept(tmp_path).precision == "8-bit"
 
 
 @pytest.mark.parametrize(

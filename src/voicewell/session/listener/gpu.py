@@ -7,6 +7,8 @@ from typing import Literal
 
 import torch
 
+from voicewell.shared.machines import NEEDS, gpu_made_by, this_machine
+
 
 @dataclass(frozen=True)
 class Gpu:
@@ -20,17 +22,16 @@ class Gpu:
 
 
 def gpu_here() -> Gpu:
-    if torch.cuda.is_available():
-        nvidia = torch.device("cuda")
-        return Gpu(nvidia, scores_ctc=nvidia, attention="sdpa", threads=None)
-    if torch.backends.mps.is_available() and torch.backends.mps.is_macos_or_newer(14, 0):
-        return Gpu(
-            torch.device("mps"),
-            scores_ctc=torch.device("cpu"),
-            attention="eager",
-            threads=ThreadPoolExecutor(max_workers=1),
-        )
-    sys.exit(
-        "The listener can't start: it needs an NVIDIA GPU with a working driver, or a Mac with Apple silicon and "
-        "macOS 14 or later, and PyTorch finds neither here. The models never run on a CPU."
-    )
+    match gpu_made_by(this_machine()):
+        case "NVIDIA" if torch.cuda.is_available():
+            nvidia = torch.device("cuda")
+            return Gpu(nvidia, scores_ctc=nvidia, attention="sdpa", threads=None)
+        case "Apple" if torch.backends.mps.is_available():
+            return Gpu(
+                torch.device("mps"),
+                scores_ctc=torch.device("cpu"),
+                attention="eager",
+                threads=ThreadPoolExecutor(max_workers=1),
+            )
+        case _:
+            sys.exit(f"{NEEDS}. PyTorch finds neither here, and the models never run on a CPU.")
