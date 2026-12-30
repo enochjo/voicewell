@@ -27,10 +27,9 @@ from voicewell.gpus.runpod.fake import FakeGpu
 from voicewell.shared.clock.fake import SettlingLoop, SteppedClock
 from voicewell.shared.desk_link import (
     CODE_PATH,
-    HAIKU,
+    NO_HAIKU,
     EnrolledVoice,
     GuestKey,
-    HaikuUse,
     HostKey,
     Orders,
     SessionKey,
@@ -175,7 +174,7 @@ class OnItsGpu:
         self.line = Line(voicewell)
         self.front_desk = FrontDeskOverTheWeb(self.order, lambda: self.line)
         self.serves = False
-        self.haiku = HaikuUse(HAIKU, 0, 0)
+        self.haiku = NO_HAIKU
         self.orders: Orders | None = None
         self.told_to_end_at: datetime | None = None
         self._ended: asyncio.Future[datetime] = asyncio.get_running_loop().create_future()

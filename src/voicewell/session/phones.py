@@ -15,6 +15,7 @@ from voicewell.session.messages import (
     LanguagesChanged,
     LetIn,
     NameVoice,
+    NotTranslated,
     PeopleHere,
     SaidBy,
     SessionEnded,
@@ -31,7 +32,9 @@ __all__ = ["Phones"]
 _ENDS_LEFT_EMPTY_SECONDS = 5 * 60
 
 
-type _Fact = LetIn | HostsCredits | VoicesNotRead | VoiceNamed | SaidBy | PeopleHere | CaughtUp | SessionEnded
+type _Fact = (
+    LetIn | HostsCredits | NotTranslated | VoicesNotRead | VoiceNamed | SaidBy | PeopleHere | CaughtUp | SessionEnded
+)
 
 
 class Phone(Protocol):
@@ -60,7 +63,15 @@ class _Here:
                         self._phone.tell(SaidBy(voice, news))
                 case VoiceNamed(voice):
                     self._knows(fact, about=(VoiceNamed, voice))
-                case LetIn() | HostsCredits() | VoicesNotRead() | PeopleHere() | CaughtUp() | SessionEnded():
+                case (
+                    LetIn()
+                    | HostsCredits()
+                    | NotTranslated()
+                    | VoicesNotRead()
+                    | PeopleHere()
+                    | CaughtUp()
+                    | SessionEnded()
+                ):
                     self._knows(fact, about=type(fact))
 
     def _knows(self, fact: _Fact, *, about: object) -> None:
@@ -135,6 +146,8 @@ class Phones:
 
     def _facts_for(self, phone: Phone, *, hosts: bool) -> Iterator[_Fact]:
         yield LetIn(phone.audio_key)
+        if self._asks.writer is None:
+            yield NotTranslated()
         if hosts:
             yield HostsCredits(self._credits_low)
             if not self._session.voices_read:

@@ -99,21 +99,24 @@ class Turns:
             fits.setdefault(each.language, each.fit)
         language = self._likeliest_language(what.id, fits)
         hearings = _fittest_first([each for each in what.heard.hearings if each.language == language])
+        writer = self._asks.writer
         said = Settled(
             language,
             Said(self._voices.who_said(what.id), hearings[0].words),
             _or_perhaps(hearings[0], hearings),
             self._before(what.id),
             _is_sure(hearings[0]),
-            may_change=True,
+            may_change=writer is not None,
             start=what.start,
             end=what.end,
             fits=fits,
         )
         self._is_now(what.id, said)
+        if writer is None:
+            return
         choice = self._choosing[what.id] = _Choice(what.id, what.heard, said, hearings)
         best_last = tuple(dict.fromkeys(each.words for each in reversed(hearings)))
-        self._asks.readings(
+        writer.readings(
             ToRead(language, said.said.voice, best_last, said.before),
             partial(self._suggested, choice),
             if_late=partial(self._left_as_heard, choice),

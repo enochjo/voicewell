@@ -88,6 +88,7 @@ export interface ConversationPart {
   readonly notes: readonly Note[];
   readonly naming: Naming | null;
   readonly caughtUp: boolean;
+  readonly translated: boolean;
   readonly corrections: number;
   readonly justCorrected: ReadonlyMap<TurnId, number>;
   readonly originalsShown: ReadonlySet<TurnId>;

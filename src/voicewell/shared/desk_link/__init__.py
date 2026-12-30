@@ -16,6 +16,7 @@ from voicewell.shared.wire import read_any_version, written
 __all__ = [
     "CODE_PATH",
     "HAIKU",
+    "NO_HAIKU",
     "SESSION_PORT",
     "DeskEnd",
     "EnrolledVoice",
@@ -75,6 +76,9 @@ class HaikuUse:
 
     def and_more(self, input_tokens: int, *, output_tokens: int) -> "HaikuUse":
         return HaikuUse(self.model, self.input_tokens + input_tokens, self.output_tokens + output_tokens)
+
+
+NO_HAIKU = HaikuUse(HAIKU, 0, 0)
 
 
 @dataclass(frozen=True)

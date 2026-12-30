@@ -1,10 +1,16 @@
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, make_dataclass
 
-from voicewell.session.writer import Said, ToRead, ToTranslate
-from voicewell.shared.anthropic import Anthropic, ToFillIn
+import httpx2
+
+from voicewell.session.writer import Said, ToRead, ToTranslate, Writer
+from voicewell.shared.clock import Clock
 from voicewell.shared.desk_link import HaikuUse
 from voicewell.shared.languages import LANGUAGES
+from voicewell.shared.translator import NoTranslator, ToFillIn, Translator, TranslatorChoice
+from voicewell.shared.translator.adapter import translator_of
+
+__all__ = ["PromptingWriter", "writer_of"]
 
 _MOST_TOKENS = 1024
 _READ = """\
@@ -42,13 +48,21 @@ _TRANSLATED: Mapping[str, type[object]] = {
 }
 
 
-class HaikuWriter:
-    def __init__(self, anthropic: Anthropic) -> None:
-        self._anthropic = anthropic
+def writer_of(
+    choice: TranslatorChoice, clock: Clock, *, made: Callable[[], httpx2.AsyncBaseTransport]
+) -> Writer | NoTranslator:
+    if isinstance(choice, NoTranslator):
+        return choice
+    return PromptingWriter(translator_of(choice, clock, made=made))
+
+
+class PromptingWriter:
+    def __init__(self, translator: Translator) -> None:
+        self._translator = translator
 
     @property
-    def used(self) -> HaikuUse:
-        return self._anthropic.used
+    def haiku_used(self) -> HaikuUse:
+        return self._translator.haiku_used
 
     async def readings(self, request: ToRead) -> tuple[str, ...] | None:
         language = LANGUAGES[request.language].english_name
@@ -63,7 +77,7 @@ class HaikuWriter:
             most_tokens=_MOST_TOKENS,
             thinks=False,
         )
-        if (answered := await self._anthropic.fill_in(asked)) is None:
+        if (answered := await self._translator.fill_in(asked)) is None:
             return None
         return tuple(words for reading in answered.readings if (words := _in_one_line(reading)))
 
@@ -80,7 +94,7 @@ class HaikuWriter:
             most_tokens=_MOST_TOKENS,
             thinks=False,
         )
-        answered = await self._anthropic.fill_in(asked)
+        answered = await self._translator.fill_in(asked)
         return None if answered is None else _in_one_line(getattr(answered, language.lower())) or None
 
 

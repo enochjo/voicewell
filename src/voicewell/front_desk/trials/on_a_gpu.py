@@ -11,9 +11,8 @@ from voicewell.front_desk.trials.luck import Luck
 from voicewell.front_desk.trials.story import Story
 from voicewell.gpus import CodeSettings
 from voicewell.shared.desk_link import (
-    HAIKU,
+    NO_HAIKU,
     EnrolledVoice,
-    HaikuUse,
     HostKey,
     Orders,
     SessionOrder,
@@ -40,7 +39,7 @@ class MadeUpSession:
         self.failed_at: datetime | None = None
         self.cut_off_at: datetime | None = None
         self.was_alone = False
-        self.haiku = HaikuUse(HAIKU, 0, 0)
+        self.haiku = NO_HAIKU
 
     def starts(self, at: datetime) -> None:
         self.started_at = self.started_at or at

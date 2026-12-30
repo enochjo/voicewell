@@ -42,7 +42,7 @@ export interface TappedToRecord {
 
 export type AudioKey = Named<string, "AudioKey">;
 
-export type ToPhone = LetIn | Bubble | BubbleGone | SaidBy | VoiceNamed | CaughtUp | PeopleHere | LanguagesChanged | VoicesNotRead | HostsCredits | SessionEnded;
+export type ToPhone = LetIn | Bubble | BubbleGone | SaidBy | VoiceNamed | CaughtUp | PeopleHere | LanguagesChanged | NotTranslated | VoicesNotRead | HostsCredits | SessionEnded;
 
 export interface LetIn {
   readonly kind: "let_in";
@@ -96,6 +96,10 @@ export interface LanguagesChanged {
 
 export type LanguageChange = "joined" | "left" | "changed";
 
+export interface NotTranslated {
+  readonly kind: "not_translated";
+}
+
 export interface VoicesNotRead {
   readonly kind: "voices_not_read";
 }
@@ -118,6 +122,7 @@ const records: Records = {
   caught_up: {},
   people_here: {"count": "whole number"},
   languages_changed: {"change": {"words": ["joined", "left", "changed"]}, "language": {"words": ["eng_Latn", "spa_Latn", "por_Latn", "ita_Latn", "fra_Latn", "ind_Latn", "deu_Latn", "arb_Arab", "zho_Hans", "kor_Hang", "jpn_Jpan", "hin_Deva", "ben_Beng", "swh_Latn", "yor_Latn", "khm_Khmr"]}, "yours": "yes or no"},
+  not_translated: {},
   voices_not_read: {},
   hosts_credits: {"low": "yes or no"},
   session_ended: {},
@@ -127,7 +132,7 @@ export const TEXT_PATH = "/phone";
 
 export const AUDIO_PATH = "/phone/audio";
 
-export const toPhone = oneOf<ToPhone>(records, ["let_in", "bubble", "bubble_gone", "said_by", "voice_named", "caught_up", "people_here", "languages_changed", "voices_not_read", "hosts_credits", "session_ended"]);
+export const toPhone = oneOf<ToPhone>(records, ["let_in", "bubble", "bubble_gone", "said_by", "voice_named", "caught_up", "people_here", "languages_changed", "not_translated", "voices_not_read", "hosts_credits", "session_ended"]);
 
 export const targetLanguages = {
   "eng_Latn": "English",

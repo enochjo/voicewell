@@ -110,7 +110,7 @@ class TestEnding:
 
             assert not session.over
             assert front_desk.heard[-1].haiku.input_tokens == TWO_TURNS_READ_AND_TRANSLATED_TOKENS
-            assert writer.used.input_tokens == TWO_TURNS_READ_AND_TRANSLATED_TOKENS
+            assert writer.haiku_used.input_tokens == TWO_TURNS_READ_AND_TRANSLATED_TOKENS
             for phone in (host, guest):
                 assert isinstance(phone.received[-1], SessionEnded)
 

@@ -48,10 +48,11 @@ export function menuOf(place: Place): MenuShown | null {
     return null;
   }
   const { here } = place;
+  const doing = place.conversation.translated ? "Translating" : "Listening";
   return {
     out: place.menu.out,
     group: place.session.group_name,
-    status: here === 0 ? "Translating" : `Translating · ${here} here`,
+    status: here === 0 ? doing : `${doing} · ${here} here`,
     speaks: place.speaks === null ? "Choose one" : nameOf(place.speaks),
     micOn: micWanted(place.recorder),
     micAsks: place.recorder.kind === "reading" ? whereSoundGoes(place.session) : null,

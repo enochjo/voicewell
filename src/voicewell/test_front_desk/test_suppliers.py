@@ -28,8 +28,7 @@ from voicewell.front_desk.website import asks
 from voicewell.gpus.runpod import RunPodFailed
 from voicewell.shared.clock.adapter import SystemClock
 from voicewell.shared.desk_link import (
-    HAIKU,
-    HaikuUse,
+    NO_HAIKU,
     SessionNow,
     SessionOrder,
 )
@@ -341,7 +340,7 @@ async def test_a_session_is_reached_through_cloudflare_and_leaves_no_supplier_an
     await v.until(1)
     rental = suppliers.rentals[-1]
     session = FrontDeskOverTheWeb(read_settings(rental["env"], SessionOrder), lambda: Line(v))
-    await session.call_in(SessionNow(HaikuUse(HAIKU, 0, 0), None))
+    await session.call_in(SessionNow(NO_HAIKU, None))
     await v.passes(seconds=3)
     assert isinstance(await host.follows(FIRST), OnItsWay)
     suppliers.session_serves = True
@@ -349,7 +348,7 @@ async def test_a_session_is_reached_through_cloudflare_and_leaves_no_supplier_an
     assert await host.follows(FIRST) == Ready(hosts, f"https://{rental['name']}.voicewell.stream")
 
     await v.until(14)
-    await session.call_in(SessionNow(HaikuUse(HAIKU, 0, 0), timedelta(0)))
+    await session.call_in(SessionNow(NO_HAIKU, timedelta(0)))
     await v.until(15)
     receipt = await host.receipt(FIRST)
     assert receipt is not None

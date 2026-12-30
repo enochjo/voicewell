@@ -101,6 +101,11 @@ class LanguagesChanged:
 
 
 @dataclass(frozen=True)
+class NotTranslated:
+    pass
+
+
+@dataclass(frozen=True)
 class VoicesNotRead:
     pass
 
@@ -124,6 +129,7 @@ type ToPhone = (
     | CaughtUp
     | PeopleHere
     | LanguagesChanged
+    | NotTranslated
     | VoicesNotRead
     | HostsCredits
     | SessionEnded

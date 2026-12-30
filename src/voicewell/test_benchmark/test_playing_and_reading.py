@@ -14,9 +14,9 @@ from voicewell.benchmark import RATE, Caption, MicOff, Played, Room, RoomPhone, 
 from voicewell.benchmark.command import Outside, bench_command
 from voicewell.session.listener.fake import FakeListener, Said, sound_at
 from voicewell.session.writer.fake import FakeWriter
-from voicewell.shared.anthropic.fake import FakeAnthropic
 from voicewell.shared.clock.adapter import SystemClock
 from voicewell.shared.languages import SPEAKABLE, LanguageCode
+from voicewell.shared.translator.fake import FakeTranslator
 from voicewell.test_benchmark import never_asked
 
 SOON_SECONDS = 3.0
@@ -197,7 +197,7 @@ class TestPlaying:
         room = recorded(tmp_path, GREETINGS, [RoomPhone(2.0, 0.25, ())])
         listener = a_listener([replace(said, at=said.at + 2.0) for said in GREETINGS])
 
-        bench(["play", str(room)], listener, FakeAnthropic({}))
+        bench(["play", str(room)], listener, FakeTranslator({}))
 
         captions = shown_in(ENGLISH, room)
         assert [caption.text for caption in captions] == ["good morning everyone", "[eng_Latn] 안녕하세요 시작할까요"]
@@ -208,7 +208,7 @@ class TestPlaying:
         script = (*GREETINGS, Said("Ann", 6.0, "shall we", 0.1))
         room = recorded(tmp_path, script, [RoomPhone(0.0, 0.0, (MicOff(2.5, 5.5),))])
 
-        bench(["play", str(room)], a_listener(script), FakeAnthropic({}))
+        bench(["play", str(room)], a_listener(script), FakeTranslator({}))
 
         captions = shown_in(ENGLISH, room)
         assert [caption.text for caption in captions] == ["good morning everyone", "shall we"]
@@ -218,7 +218,7 @@ class TestPlaying:
         room = recorded(tmp_path, GREETINGS, [RoomPhone(0.0, 0.0, ())])
 
         with pytest.raises(Stopped, match="greetings"):
-            bench(["play", str(room)], a_listener(GREETINGS, fails_from=2.5), FakeAnthropic({}))
+            bench(["play", str(room)], a_listener(GREETINGS, fails_from=2.5), FakeTranslator({}))
 
         assert not StoredRoom(room).played_file.exists()
 
@@ -228,7 +228,7 @@ def a_listener(script: Sequence[Said], *, fails_from: float = math.inf) -> FakeL
     return FakeListener(heard, fails_from=fails_from)
 
 
-def a_haiku(*, reader: Mapping[str, Items], judge: Mapping[str, Items]) -> FakeAnthropic:
+def a_haiku(*, reader: Mapping[str, Items], judge: Mapping[str, Items]) -> FakeTranslator:
     def answering(about: Mapping[str, Items]) -> Callable[[str], Mapping[str, object] | None]:
         def answer(given: str) -> Mapping[str, object] | None:
             (items,) = (each for words, each in about.items() if words in given)
@@ -237,7 +237,7 @@ def a_haiku(*, reader: Mapping[str, Items], judge: Mapping[str, Items]) -> FakeA
 
         return answer
 
-    return FakeAnthropic({"understood": answering(reader), "grade": answering(judge)})
+    return FakeTranslator({"understood": answering(reader), "grade": answering(judge)})
 
 
 def judged(turn: int, *, lines: Sequence[int], grade: int) -> Mapping[str, object]:
@@ -257,13 +257,13 @@ def reads(
     return bench(["read", str(room)], FakeListener([]), a_haiku(reader={"": reader}, judge={"": judge}))
 
 
-def bench(arguments: Sequence[str], listener: FakeListener, haiku: FakeAnthropic) -> str:
+def bench(arguments: Sequence[str], listener: FakeListener, haiku: FakeTranslator) -> str:
     with contextlib.redirect_stdout(io.StringIO()) as said:
         runs_bench(arguments, listener, haiku)
     return said.getvalue()
 
 
-def runs_bench(arguments: Sequence[str], listener: FakeListener, haiku: FakeAnthropic) -> None:
+def runs_bench(arguments: Sequence[str], listener: FakeListener, haiku: FakeTranslator) -> None:
     clock = SystemClock()
 
     outside = Outside(

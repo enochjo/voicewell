@@ -8,7 +8,7 @@ from voicewell.front_desk.credits.cents import Cents
 from voicewell.front_desk.credits.ledger import Ledger
 from voicewell.front_desk.database import AccountId, Database, SessionNumber
 from voicewell.shared.clock import Clock
-from voicewell.shared.desk_link import HAIKU, HaikuUse
+from voicewell.shared.desk_link import HAIKU, NO_HAIKU, HaikuUse
 from voicewell.shared.wire import read_any_version, written
 
 __all__ = ["Receipt", "SessionCost", "Tabs"]
@@ -84,7 +84,7 @@ class Tabs:
 
     def open(self, session: SessionNumber, host: AccountId, group_name: str) -> None:
         with self._database.changing() as tables:
-            held, haiku = self._ledger.held(host).credits, HaikuUse(HAIKU, 0, 0)
+            held, haiku = self._ledger.held(host).credits, NO_HAIKU
             tab = OpenTab(group_name, held.count, haiku, out_of_credits=False)
             tables.execute("INSERT INTO tabs VALUES (?, ?, TRUE, ?)", session, host, written(tab))
 
