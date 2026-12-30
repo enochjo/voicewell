@@ -74,6 +74,13 @@ _NO_TOUCH_GLIDES_TO_THE_TOP_ONCE_THE_NEWEST_GREW = """() => new Promise((isWatch
   sizes.observe([...document.querySelectorAll(".feed .bubble")].at(-1));
 })"""
 _TO_THE_PAGES_END = "document.scrollingElement.scrollHeight - innerHeight - scrollY"
+_TAPS_AS_LATEST_FADES = """([across, down]) => {
+  const fades = new MutationObserver(() => {
+    fades.disconnect();
+    document.elementFromPoint(across, down).click();
+  });
+  fades.observe(document.querySelector(".latest"), { attributeFilter: ["class"] });
+}"""
 _NO_TOUCH_SCROLLS_UP = """() => scrollBy({ top: -innerHeight / 2, behavior: "instant" })"""
 _NO_TOUCH_GLIDES_TO_THE_TOP = """async () => {
   const [was, from] = [scrollY, performance.now()];
@@ -512,6 +519,34 @@ def test_one_tap_on_latest_brings_a_reader_who_scrolled_up_back_to_the_newest_wo
     assert sees_the_newest == [False, True, True]
     assert over(0, jumped_px, watched) == {}
     assert hidden_px(watched["back"]) == 0
+
+
+def test_a_double_tap_on_latest_changes_no_bubble_behind_it(followed: Followed) -> None:
+    translated = [replace(says(number, more=3), heard="So wurde es gesagt.") for number in range(10, 25)]
+
+    async def taps_twice(conversation: Conversation) -> dict[str, Watched]:
+        page, latest, watched = conversation.phone.page, _latest_on(conversation), {}
+        await conversation.watched(translated, every=0)
+        for name in ("at once", "after 0.2 s", "as the button fades"):
+            await conversation.phone.swipes_down()
+            await conversation.watched([], every=0)
+            box = await latest.bounding_box()
+            assert box is not None
+            middle = (box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
+            if name == "as the button fades":
+                await page.evaluate(_TAPS_AS_LATEST_FADES, middle)
+            await page.touchscreen.tap(*middle)
+            if name != "as the button fades":
+                await asyncio.sleep(0.2 if name == "after 0.2 s" else 0)
+                await page.touchscreen.tap(*middle)
+            watched[name] = await conversation.watched([], every=0)
+            await expect(page.locator(".original:not(.away)")).to_have_count(0)
+            await expect(latest).to_have_count(0)
+        return watched
+
+    watched = followed(taps_twice)
+
+    assert [24 in bubbles_in_view(one[-1]) for one in watched.values()] == [True, True, True]
 
 
 def test_latest_hands_its_focus_to_the_newest_words_as_it_goes(followed: Followed) -> None:
