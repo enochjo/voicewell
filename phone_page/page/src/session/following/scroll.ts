@@ -1,57 +1,52 @@
 import { tokenNumber } from "../../look/token_values";
 import { scrolledTo, scrollTo } from "../../world/world";
 
+const SEEN_PX = 0.1;
+
 export interface Scroll {
   readonly from: () => number;
   readonly end: () => number;
-  readonly movedBy: () => number;
-  readonly goesTo: (from: number) => void;
+  readonly wasMoved: (end: number) => boolean;
+  readonly scrollsTo: (from: number) => void;
+  readonly drawsAt: (from: number) => void;
   readonly glidesTo: (from: number) => void;
-  readonly drags: (isDragged: boolean) => void;
-  readonly keepsWithin: (end: number) => void;
 }
 
 export function scrollOf(session: HTMLElement): Scroll {
-  let isDragged = false;
   let owed = 0;
-  let left = 0;
+  let last = 0;
+  const from = () => scrolledTo() + owed;
   const owes = (by: number) => {
     owed = by;
     session.style.translate = by === 0 ? "" : `0 ${-by}px`;
   };
-  const from = () => scrolledTo() + owed;
   return {
     from,
     end: () => {
       const { bottom } = session.getBoundingClientRect();
       return Math.max(0, bottom + from() - tokenNumber("--visible-height"));
     },
-    movedBy: () => {
-      const by = from() - left;
-      if (Math.abs(by) < 1) {
-        return 0;
+    wasMoved: (end) => {
+      const now = scrolledTo();
+      const isKeptWithin = end < last && now < last && now > end - 1;
+      if (isKeptWithin || Math.abs(now - last) < SEEN_PX) {
+        return false;
       }
-      left = from();
-      return by;
+      owes(owed > 0 ? Math.min(owed, Math.max(0, end - now)) : Math.max(owed, Math.min(0, -now)));
+      last = now;
+      return true;
     },
-    goesTo: (to) => {
-      if (isDragged) {
-        owes(to - scrolledTo());
-      } else {
+    scrollsTo: (to) => {
+      if (Math.abs(to - scrolledTo()) >= 1) {
         scrollTo(to, "instant");
-        owes(0);
       }
-      left = from();
+      owes(0);
+      last = scrolledTo();
+    },
+    drawsAt: (to) => {
+      last = scrolledTo();
+      owes(to - last);
     },
     glidesTo: (to) => scrollTo(to - owed, tokenNumber("--moves") === 0 ? "instant" : "smooth"),
-    drags: (now) => {
-      isDragged = now;
-    },
-    keepsWithin: (end) => {
-      const [least, most] = [Math.min(0, -scrolledTo()), Math.max(0, end - scrolledTo())];
-      if (owed !== 0) {
-        owes(owed > 0 ? Math.min(owed, most) : Math.max(owed, least));
-      }
-    },
   };
 }

@@ -22,7 +22,7 @@ export interface Mover {
 export function moverOf(leftAlone: () => void): Mover {
   let moving: Moving | null = null;
   let isTouched = false;
-  let stopCounting: (() => void) | null = null;
+  let forgetSizes: (() => void) | null = null;
   const moves = (by: Who) => {
     moving?.stopWaiting();
     const stopWaiting = onceStill(() => {
@@ -62,18 +62,22 @@ export function moverOf(leftAlone: () => void): Mover {
     readerAsks: readerMoves,
     sizesChanged: () => {
       let framesLeft = BROWSERS_FRAMES;
-      stopCounting?.();
-      stopCounting = clock.frames(() => {
+      forgetSizes?.();
+      const stopFrames = clock.frames(() => {
         framesLeft -= 1;
         if (framesLeft === 0) {
-          stopCounting?.();
-          stopCounting = null;
+          forgetSizes?.();
         }
       });
+      forgetSizes = () => {
+        stopFrames();
+        forgetSizes = null;
+      };
     },
     scrolled: () => {
       const was = moving?.by;
-      if (was !== "the reader" && stopCounting !== null) {
+      if (was !== "the reader" && forgetSizes !== null) {
+        forgetSizes();
         moves("nobody known");
         return "nobody known";
       }
@@ -81,7 +85,7 @@ export function moverOf(leftAlone: () => void): Mover {
       return was === "nobody known" ? "the reader all along" : "the reader";
     },
     stop: () => {
-      stopCounting?.();
+      forgetSizes?.();
       moving?.stopWaiting();
       unheard.abort();
     },
