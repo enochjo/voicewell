@@ -4,7 +4,7 @@ from starlette.requests import Request
 from starlette.responses import Response
 from starlette.routing import Route
 
-from voicewell.front_desk.accounts import Account, Accounts
+from voicewell.front_desk.accounts import Account, Accounts, SignInMark
 from voicewell.front_desk.credits import Credits, Receipt, Statement
 from voicewell.front_desk.database import Database
 from voicewell.front_desk.groups import Groups
@@ -106,7 +106,7 @@ class Website:
 
         return _answered(ask, by_account)
 
-    def _by_account[Answer](self, sign_in: str, job: Callable[[Account], Answer]) -> Answer | SignedOut:
+    def _by_account[Answer](self, sign_in: SignInMark, job: Callable[[Account], Answer]) -> Answer | SignedOut:
         account = self._accounts.signed_in(sign_in)
         return self._signed_out() if account is None else job(account)
 
@@ -187,7 +187,7 @@ class Website:
     def _signed_out(self) -> SignedOut:
         return SignedOut(self._accounts.google_client_id)
 
-    def _shown(self, sign_in: str, account: Account) -> AccountShown:
+    def _shown(self, sign_in: SignInMark, account: Account) -> AccountShown:
         money = self._credits.statement(account.id)
         groups = self._groups.of(account.id)
         names = {each.id: each.name for each in self._accounts.every()}

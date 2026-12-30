@@ -2,7 +2,7 @@ import argparse
 import asyncio
 import os
 import sys
-from collections.abc import Callable, Collection, Sequence
+from collections.abc import Awaitable, Callable, Collection, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -49,6 +49,11 @@ class _ShelfSettings:
     benchmark_shelf_secret: str
 
 
+class _BenchAsked(argparse.Namespace):
+    files: Sequence[Path]
+    job: Callable[[Sequence[Path], Outside], Awaitable[None] | None]
+
+
 def main() -> None:
     outside = Outside(_on_the_gpu, _haiku_writer, _haiku, _omnivoice, _renting, SystemClock(), ROOMS)
     try:
@@ -77,7 +82,7 @@ async def bench_command(arguments: Sequence[str], outside: Outside) -> None:
         one = jobs.add_parser(name, help=does)
         one.add_argument("files", nargs="+", type=Path, help=given)
         one.set_defaults(job=job)
-    asked = parser.parse_args(arguments)
+    asked = parser.parse_args(arguments, _BenchAsked())
     if (working := asked.job(asked.files, outside)) is not None:
         await working
 

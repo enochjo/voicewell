@@ -10,6 +10,7 @@ import websockets
 
 from voicewell.played_phone import Phone, arrives, over_the_web
 from voicewell.session import main
+from voicewell.session.ids import AudioKey
 from voicewell.session.listener.fake import FakeListener, Said
 from voicewell.session.messages import (
     AUDIO_PATH,
@@ -20,7 +21,7 @@ from voicewell.session.messages import (
 )
 from voicewell.session.writer.fake import FakeWriter
 from voicewell.shared.clock.adapter import SystemClock
-from voicewell.shared.desk_link import SessionOrder
+from voicewell.shared.desk_link import GuestKey, SessionOrder
 from voicewell.shared.desk_link.fake import FakeFrontDesk
 from voicewell.shared.serving import listens, port_of, serving
 from voicewell.shared.wire import written
@@ -38,8 +39,8 @@ class TestTheProgramOnItsGpu:
             address, order = program.address, program.order
             connect = over_the_web(address, {})
 
-            await is_refused(address, path=TEXT_PATH, first=Arrived("a key of another session"))
-            tapped = TappedToRecord("an audio key of another session", MIC_RATE, 0.0)
+            await is_refused(address, path=TEXT_PATH, first=Arrived(GuestKey("a key of another session")))
+            tapped = TappedToRecord(AudioKey("an audio key of another session"), MIC_RATE, 0.0)
             await is_refused(address, path=AUDIO_PATH, first=tapped)
 
             async with (
@@ -96,7 +97,7 @@ async def is_refused(address: str, *, path: str, first: Arrived | TappedToRecord
             await asyncio.wait_for(stranger.recv(), 10)
 
 
-async def breaks_its_recording(address: str, *, audio_key: str) -> None:
+async def breaks_its_recording(address: str, *, audio_key: AudioKey) -> None:
     async with websockets.connect(address.replace("http", "ws", 1) + AUDIO_PATH) as audio:
         await audio.send(written(TappedToRecord(audio_key, MIC_RATE, 0.0)))
         await audio.send(b"odd")

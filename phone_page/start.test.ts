@@ -15,12 +15,15 @@ import {
   endIt,
   FRONT_DESK,
   followAsHost,
+  groupId,
   guestRecording,
+  HOST_KEY,
   hostRecording,
   hostStarting,
   hostStartingUp,
   inSeoul,
   memberOn,
+  NEXT_HOST_KEY,
   opened,
   progressed,
   SAMS_SIGN_IN,
@@ -39,12 +42,12 @@ import {
   trial,
 } from "./played_page";
 
-const lastStart = { group: bookClub, speaks: "kor_Hang" };
+const lastStart = { group: bookClub, speaks: "kor_Hang" } as const;
 const startedOn = (page: PageHeld) =>
-  pageAfter(page, { kind: "start_tapped", key: "host-key-2", at: 0 }).effects.find(
+  pageAfter(page, { kind: "start_tapped", key: NEXT_HOST_KEY, at: 0 }).effects.find(
     ({ kind }) => kind === "ask_front_desk",
   );
-const startingWith = (group: number) => asking({ ...start, group, host_key: "host-key-2" });
+const startingWith = (group: number) => asking({ ...start, group: groupId(group), host_key: NEXT_HOST_KEY });
 const tapped = (page: PageHeld, opens: StartOpen) => pageAfter(page, { kind: "panel_tapped", opens });
 const tappedRow = (page: PageHeld, row: AccountRow) => pageAfter(page, { kind: "account_row_tapped", row });
 
@@ -76,7 +79,7 @@ describe("Starting a session", () => {
   });
 
   test("a remembered Group the Account no longer has gives way to its first", () => {
-    const gone = { lastStart: { group: { kind: "group", id: 9, name: "Gone" }, speaks: "eng_Latn" } } as const;
+    const gone = { lastStart: { group: { kind: "group", id: groupId(9), name: "Gone" }, speaks: "eng_Latn" } } as const;
     const { page } = opened(FRONT_DESK, ["en-GB"], { signIn: SAMS_SIGN_IN, ...gone });
     const listed = signedInAsSam({}, gone).page;
 
@@ -101,7 +104,7 @@ describe("Making a Group", () => {
   test("a Host with no Group makes one, named in any script, and starts the session for it", () => {
     const none = signedInAsSam({ groups: [] }).page;
     const makeIt = { kind: "make_group", sign_in: SAMS_SIGN_IN, name: "독서 모임" } as const;
-    const itsGroup = { kind: "group", id: 3, name: "독서 모임" } as const;
+    const itsGroup = { kind: "group", id: groupId(3), name: "독서 모임" } as const;
     const naming = { kind: "group_named", name: "독서 모임" } as const;
     const named = pageAfter(tapped(none, "new_group").page, naming);
     const unreached = pageAfter(named.page, answered(makeIt, null)).page;
@@ -134,7 +137,7 @@ describe("Start's panel", () => {
     const refund = tappedRow(tappedRow(account, "credits").page, "refund").page;
     const made = answered(
       { kind: "make_group", sign_in: SAMS_SIGN_IN, name: "Choir" },
-      { kind: "group_made", group: { kind: "group", id: 3, name: "Choir" } },
+      { kind: "group_made", group: { kind: "group", id: groupId(3), name: "Choir" } },
     );
 
     expect([page, groups, languages].map((each) => openShown(each).panel)).toEqual([null, "groups", "languages"]);
@@ -182,7 +185,7 @@ describe("Why a session couldn't start", () => {
     const makeIt = { kind: "make_group", sign_in: SAMS_SIGN_IN, name: "Choir" } as const;
     const unmade = pageAfter(named, answered(makeIt, null)).page;
     const noGroups = pageAfter(busy, answered(seeAccount, samsAccount({ groups: [] }))).page;
-    const again = pageAfter(unmade, { kind: "start_tapped", key: "host-key-1", at: 0 }).page;
+    const again = pageAfter(unmade, { kind: "start_tapped", key: HOST_KEY, at: 0 }).page;
     const busyAgain = startAnswered(again, { kind: "all_rooms_busy" }).page;
     const [failed, unreached, first] = [busy, unmade, noGroups].map((page) => startShown(page).problem);
 
@@ -198,7 +201,7 @@ describe("Why a session couldn't start", () => {
     const refused = startAnswered(hostStarting().page, { kind: "not_a_member" });
     const after = pageAfter(refused.page, answered(seeAccount, samsAccount({ groups: [bookClub] }))).page;
 
-    expect(refused.effects).toEqual([asking(seeAccount), forgetting("host-key-1")]);
+    expect(refused.effects).toEqual([asking(seeAccount), forgetting(HOST_KEY)]);
     expect(startShown(after)).toMatchObject({
       group: { name: "Book club" },
       problem: expect.stringContaining("Member"),
@@ -289,7 +292,7 @@ describe("Signing out", () => {
       ],
       [onceTapped({ kind: "refund_tapped" }), { kind: "refund", sign_in: SAMS_SIGN_IN }],
       [onceTapped({ kind: "buy_tapped", offer: 0 }), { kind: "buy", sign_in: SAMS_SIGN_IN, offer: 0 }],
-      [hostStarting(), { kind: "start_session", sign_in: SAMS_SIGN_IN, group: 1, host_key: "host-key-1" }],
+      [hostStarting(), { kind: "start_session", sign_in: SAMS_SIGN_IN, group: groupId(1), host_key: HOST_KEY }],
     ] as const;
 
     for (const [{ page, effects }, asked] of asks) {
@@ -352,7 +355,7 @@ describe("The Front desk out of reach", () => {
   });
 
   test("an ask that gets no answer, or one that can't be read, is made again 2 seconds later", () => {
-    const { page } = opened(FRONT_DESK, ["en-GB"], { signIn: SAMS_SIGN_IN, key: "host-key-1" });
+    const { page } = opened(FRONT_DESK, ["en-GB"], { signIn: SAMS_SIGN_IN, key: HOST_KEY });
 
     for (const text of [null, "<html>Bad Gateway</html>"]) {
       expect(pageAfter(page, { ...answered(seeAccount, null), text }).effects).toEqual([asking(seeAccount, 2)]);

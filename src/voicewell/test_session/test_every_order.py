@@ -6,6 +6,7 @@ import pytest
 
 from voicewell.session.ids import TurnId
 from voicewell.session.messages import Bubble, CaughtUp, HostsCredits, PeopleHere, Progress
+from voicewell.shared.languages import SPEAKABLE, LanguageCode
 from voicewell.test_session.played_orders import (
     NAME_ELSEWHERE,
     SPOKEN,
@@ -37,7 +38,7 @@ from voicewell.test_session.played_orders import (
     translated,
 )
 
-LANGUAGES = ENGLISH, KOREAN, KHMER = SPOKEN, "kor_Hang", "khm_Khmr"
+LANGUAGES = ENGLISH, KOREAN, KHMER = SPEAKABLE
 TWO_READERS = Cast(turns=1, phones=("a", "b"), languages=LANGUAGES, names=())
 TWO_SENTENCES = Cast(turns=2, phones=("a", "b"), languages=(ENGLISH, KOREAN), names=())
 EVERYONE = Cast(turns=2, phones=("a", "b", "c"), languages=LANGUAGES, names=("Ann", "Bob"))
@@ -200,11 +201,11 @@ class Translation:
 class Translations:
     def __init__(self, sentences: Sentences) -> None:
         self._sentences = sentences
-        self._latest: dict[tuple[str, TurnId], Translation] = {}
-        self._came: dict[tuple[str, TurnId], str] = {}
-        self._followed_in: set[tuple[str, TurnId]] = set()
+        self._latest: dict[tuple[LanguageCode, TurnId], Translation] = {}
+        self._came: dict[tuple[LanguageCode, TurnId], str] = {}
+        self._followed_in: set[tuple[LanguageCode, TurnId]] = set()
 
-    def follow(self, turn: TurnId, *, read: AbstractSet[str], went_on: bool) -> None:
+    def follow(self, turn: TurnId, *, read: AbstractSet[LanguageCode], went_on: bool) -> None:
         now = self._sentences.now.get(turn)
         if now is None:
             self._latest = {key: latest for key, latest in self._latest.items() if key[1] != turn}
@@ -252,26 +253,26 @@ class Translations:
             if is_late and not latest.came_to_nothing and self._came.get(key) != latest.words:
                 self._comes_to_nothing(key, replace(latest, came_to_nothing=True))
 
-    def _comes_to_nothing(self, key: tuple[str, TurnId], latest: Translation) -> None:
+    def _comes_to_nothing(self, key: tuple[LanguageCode, TurnId], latest: Translation) -> None:
         self._latest[key] = latest
         if latest.may_be_given_up_on:
             self._came.pop(key, None)
 
-    def are_wanted_again(self, language: str) -> None:
+    def are_wanted_again(self, language: LanguageCode) -> None:
         for (into, turn), latest in self._latest.items():
             if into == language and latest.came_to_nothing:
                 self._latest[into, turn] = replace(latest, may_be_given_up_on=False)
 
-    def are_followed(self, turns: AbstractSet[TurnId], *, into: str) -> None:
+    def are_followed(self, turns: AbstractSet[TurnId], *, into: LanguageCode) -> None:
         self._followed_in |= {(into, turn) for turn in turns}
         if into == SPOKEN:
             now = self._sentences.now
             self._came |= {(SPOKEN, turn): now[turn].words for turn in turns if not now[turn].is_live}
 
-    def known_in(self, language: str) -> AbstractSet[TurnId]:
+    def known_in(self, language: LanguageCode) -> AbstractSet[TurnId]:
         return {turn for into, turn in self._followed_in if into == language}
 
-    def coming_in(self, language: str) -> AbstractSet[TurnId]:
+    def coming_in(self, language: LanguageCode) -> AbstractSet[TurnId]:
         return {
             turn
             for (into, turn), latest in self._latest.items()
@@ -279,17 +280,17 @@ class Translations:
             if self._stands(turn, language) == "on_its_way"
         }
 
-    def is_left_unfinished(self, turn: TurnId, *, into: str, is_over: bool) -> bool:
+    def is_left_unfinished(self, turn: TurnId, *, into: LanguageCode, is_over: bool) -> bool:
         now = self._sentences.now[turn]
         return (into, turn) in self._followed_in and (
             (now.may_change and not is_over) or self._stands(turn, into) != "written"
         )
 
-    def bubble(self, turn: TurnId, language: str, *, is_over: bool) -> Bubble | None:
+    def bubble(self, turn: TurnId, language: LanguageCode, *, is_over: bool) -> Bubble | None:
         is_asked_for = self._stands(turn, language) is not None
         return self.words_kept(turn, language, is_over=is_over) if is_asked_for or is_over else None
 
-    def words_kept(self, turn: TurnId, language: str, *, is_over: bool) -> Bubble | None:
+    def words_kept(self, turn: TurnId, language: LanguageCode, *, is_over: bool) -> Bubble | None:
         now, stands = self._sentences.now.get(turn), self._stands(turn, language)
         if now is None:
             return None
@@ -302,7 +303,7 @@ class Translations:
         caption = _with_more(came if language == SPOKEN else translated(came, into=language), now=now.words, of=came)
         return Bubble(turn, caption, None if language == SPOKEN else now.words, progress)
 
-    def _stands(self, turn: TurnId, language: str) -> Progress | None:
+    def _stands(self, turn: TurnId, language: LanguageCode) -> Progress | None:
         now, latest = self._sentences.now.get(turn), self._latest.get((language, turn))
         if now is None or now.is_live:
             return "on_its_way"
@@ -318,12 +319,12 @@ class Translations:
 class Reader:
     def __init__(self, phone: PlayedPhone) -> None:
         self.phone = phone
-        self.language: str | None = None
+        self.language: LanguageCode | None = None
         self.is_new = False
         self.shown: Mapping[TurnId, Bubble] = {}
         self._due: set[TurnId] = set()
         self._awaits: set[TurnId] = set()
-        self._still_reads_in: dict[TurnId, str] = {}
+        self._still_reads_in: dict[TurnId, LanguageCode] = {}
 
     def follows(self, turn: TurnId, *, is_gone: bool) -> None:
         if is_gone:
@@ -334,10 +335,10 @@ class Reader:
             self._due.add(turn)
             self._awaits.add(turn)
 
-    def begins(self, language: str, due: AbstractSet[TurnId]) -> None:
+    def begins(self, language: LanguageCode, due: AbstractSet[TurnId]) -> None:
         self.language, self.is_new, self._due = language, True, {*due}
 
-    def changes_to(self, language: str, translations: Translations, *, is_over: bool) -> None:
+    def changes_to(self, language: LanguageCode, translations: Translations, *, is_over: bool) -> None:
         assert self.language is not None, "a reader changes from one language to another"
         unfinished = {turn for turn, bubble in self.shown.items() if bubble.progress != "written"}
         still_to_come = {
@@ -477,14 +478,14 @@ class WhatIsOwed:
             self._empty_seconds += seconds
             self._is_over |= self._empty_seconds >= ENDS_LEFT_EMPTY_SECONDS
 
-    def _is_read(self, language: str) -> bool:
+    def _is_read(self, language: LanguageCode) -> bool:
         return language in self._unread_seconds or any(each.language == language for each in self._readers.values())
 
-    def _reads_no_more(self, language: str | None) -> None:
+    def _reads_no_more(self, language: LanguageCode | None) -> None:
         if language is not None and not self._is_read(language):
             self._unread_seconds[language] = 0.0
 
-    def _chooses(self, name: str, *, language: str) -> None:
+    def _chooses(self, name: str, *, language: LanguageCode) -> None:
         reader = self._readers[name]
         before = reader.language
         if not self._is_read(language):

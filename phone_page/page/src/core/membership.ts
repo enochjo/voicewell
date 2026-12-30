@@ -12,7 +12,7 @@ export const membershipHandlers: Handlers<MembershipHappening> = {
     }
     return {
       place: { ...place, membership: { kind: "asking" } },
-      effects: [asking({ kind: "become_a_member", sign_in: signIn.sign_in, guest_key: place.key })],
+      effects: [asking({ kind: "become_a_member", sign_in: signIn.sign_in, guest_key: place.session.guest_key })],
     };
   },
 };

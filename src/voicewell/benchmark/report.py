@@ -3,7 +3,7 @@ from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 
 from voicewell.benchmark import Grade, Read, Reading
-from voicewell.shared.languages import LANGUAGES
+from voicewell.shared.languages import LANGUAGES, LanguageCode
 
 __all__ = ["report"]
 
@@ -78,7 +78,7 @@ def _row(group: _Group) -> str:
     return f"| {' | '.join(cells)} |"
 
 
-def _name(language: str) -> str:
+def _name(language: LanguageCode) -> str:
     return LANGUAGES[language].english_name
 
 

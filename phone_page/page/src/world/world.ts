@@ -4,6 +4,8 @@ import { type KeepEffect, keptAfter } from "../core/kept";
 import type { Effect } from "../core/step";
 import type { PageOpening } from "../core/whole_page";
 import { asks, KEY_BYTES } from "../wire/front_desk_asks";
+import type { HostKey } from "../wire/keys";
+import { named } from "../wire/read";
 import { clock } from "./clock";
 import { googleButtonShown } from "./google_button";
 import { phoneConnections } from "./phone_connections";
@@ -11,7 +13,7 @@ import { phoneConnections } from "./phone_connections";
 export interface World {
   readonly opening: PageOpening;
   readonly carryOut: (effect: Effect) => void;
-  readonly newKey: () => string;
+  readonly newKey: () => HostKey;
   readonly timeZone: () => string;
   readonly showGoogleButton: (parent: HTMLElement, clientId: string) => () => void;
 }
@@ -167,7 +169,7 @@ export function worldOf(happened: Happened): World {
       kept: kept(),
     },
     carryOut: carryingOut(happened),
-    newKey: () => btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(KEY_BYTES)))),
+    newKey: () => named<HostKey>(btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(KEY_BYTES))))),
     timeZone: () => Intl.DateTimeFormat().resolvedOptions().timeZone,
     showGoogleButton: (parent, clientId) =>
       googleButtonShown(parent, clientId, {

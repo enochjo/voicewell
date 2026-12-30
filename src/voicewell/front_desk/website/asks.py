@@ -5,11 +5,12 @@ from typing import ClassVar, Protocol
 
 from typing_extensions import TypeForm
 
+from voicewell.front_desk.accounts import SignInMark
 from voicewell.front_desk.credits import BuyOffer, Receipt
 from voicewell.front_desk.database import AccountId
 from voicewell.front_desk.groups import Group, GroupId, VoiceInGroup
 from voicewell.front_desk.sessions import AllRoomsBusy, OnItsWay, Ready, SessionOver, StartFailed, YourSession
-from voicewell.shared.desk_link import GuestKey, HostKey, VoiceId
+from voicewell.shared.desk_link import GuestKey, HostKey, SessionKey, VoiceId
 
 KEY_BYTES = 32
 
@@ -23,12 +24,12 @@ def is_a_key(key: str) -> bool:
 
 @dataclass(frozen=True)
 class BySomeoneSignedIn:
-    sign_in: str
+    sign_in: SignInMark
 
 
 @dataclass(frozen=True)
 class SeeAccount:
-    sign_in: str | None
+    sign_in: SignInMark | None
 
 
 @dataclass(frozen=True)
@@ -38,7 +39,7 @@ class SignIn:
 
 @dataclass(frozen=True)
 class SignOut:
-    sign_in: str
+    sign_in: SignInMark
 
 
 @dataclass(frozen=True)
@@ -51,7 +52,7 @@ class Member:
 
 @dataclass(frozen=True)
 class AccountShown:
-    sign_in: str
+    sign_in: SignInMark
     groups: tuple[Group, ...]
     members: tuple[Member, ...]
     voices: tuple[VoiceInGroup, ...]
@@ -151,7 +152,7 @@ class NotAMember:
 
 @dataclass(frozen=True)
 class FollowStart:
-    key: str
+    key: SessionKey
 
 
 @dataclass(frozen=True)

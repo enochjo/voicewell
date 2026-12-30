@@ -1,4 +1,3 @@
-import { useRef, useState } from "react";
 import type { Arrival } from "./hooks/came_in";
 import { useLastDrawn } from "./hooks/last_drawn";
 import type { Timed } from "./hooks/looks";
@@ -48,17 +47,4 @@ export function useFolds<Name extends string>(
   return open === null && last.open !== null && last.chosen[last.open] !== chosen[last.open]
     ? FOLDS_ONCE_CHOSEN
     : FOLDS;
-}
-
-export function useKeptUntilGone<Shown>(now: Shown | null): readonly [kept: Shown | null, gone: () => void] {
-  const kept = useRef(now);
-  const [, redraw] = useState(0);
-  if (now !== null) {
-    kept.current = now;
-  }
-  const gone = () => {
-    kept.current = null;
-    redraw((count) => count + 1);
-  };
-  return [kept.current, gone];
 }

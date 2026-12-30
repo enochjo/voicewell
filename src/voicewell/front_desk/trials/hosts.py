@@ -1,26 +1,33 @@
 import asyncio
 import itertools
-import json
 import math
 from base64 import b64encode
 from collections.abc import Mapping
+from dataclasses import dataclass
 
 import httpx2
 
 from voicewell.front_desk.accounts.google import GoogleAccount
+from voicewell.front_desk.credits.stripe import PaymentId
 from voicewell.front_desk.faked import Line
 from voicewell.front_desk.groups import GroupId
 from voicewell.front_desk.main import STRIPE_PATH
-from voicewell.front_desk.sessions import OnItsWay, Ready, SessionOver, StartFailed, YourSession
+from voicewell.front_desk.sessions import Hosting, OnItsWay, Ready, SessionOver, StartFailed, Visiting
 from voicewell.front_desk.trials.asking import Asking, Host, cents_in, unless_lost
 from voicewell.front_desk.trials.on_a_gpu import MadeUpSession, MadeUpSessions
 from voicewell.front_desk.website import asks
 from voicewell.shared.desk_link import GuestKey, HostKey
+from voicewell.shared.wire import read_others
 
 _RECEIPT_WITHIN_SECONDS = 120
 _READS_FOR_SECONDS = 20
 _GUEST_LOOKS_AT_MOST = 30
 _STRIPES_STANDARD_FEE_CENTS: Mapping[int, int] = {500: 45, 1000: 59, 2000: 88, 5000: 175}
+
+
+@dataclass(frozen=True)
+class _Called:
+    payment: PaymentId
 
 
 class Hosts:
@@ -96,9 +103,9 @@ class Hosts:
             await self._asking.insisted(asks.END_OR_CANCEL, asks.EndOrCancel(key))
         session = self._sessions.by_key[key] = MadeUpSession(host, group.name)
         started = await self._asking.insisted(asks.START_SESSION, asks.StartSession(host.sign_in, group.id, key))
-        if not isinstance(started, YourSession) or not started.hosting:
+        if not isinstance(started, Hosting):
             del self._sessions.by_key[key]
-            if isinstance(started, YourSession):
+            if isinstance(started, Visiting):
                 await self._visits(host, started.guest_key)
             return
         session.is_hosted()
@@ -191,4 +198,4 @@ class Hosts:
             told += answer is not None and answer.status_code == httpx2.codes.OK
             await self._clock.sleep(5)
         host.gets(given, at=self._clock.now())
-        host.pays(json.loads(called.body)["payment"])
+        host.pays(read_others(called.body, _Called).payment)

@@ -17,6 +17,13 @@ _EVERY = "all"
 _IPHONE = "iphone"
 
 
+class _PictureAsked(argparse.Namespace):
+    moment: str
+    taps: Sequence[str]
+    on: str
+    scrolled: Sequence[Scrolled]
+
+
 def main() -> None:
     moments = ", ".join(f'"{name}"' for name in (*MOMENTS, *SESSIONS))
     parser = argparse.ArgumentParser(
@@ -46,7 +53,7 @@ def main() -> None:
             type=partial(_placed, place),
             help=f"scroll the Bubble with these words until it is {place} the Menu's tab, and picture that",
         )
-    words = parser.parse_args()
+    words = parser.parse_args(namespace=_PictureAsked())
     if words.moment not in MOMENTS and (words.taps or words.scrolled):
         parser.error("only one moment can be tapped and scrolled: name only the session")
     try:
@@ -60,7 +67,7 @@ def _placed(place: FromTheTab, words: str) -> Scrolled:
     return Scrolled(place, words)
 
 
-async def _pictures(words: argparse.Namespace) -> int:
+async def _pictures(words: _PictureAsked) -> int:
     failed = 0
     async with _phone(words.on) as phone:
         for moment in (*MOMENTS, *SESSIONS) if words.moment == _EVERY else (words.moment,):
@@ -74,7 +81,7 @@ async def _pictures(words: argparse.Namespace) -> int:
     return failed
 
 
-async def _goes_wrong(phone: HeldPhone, moment: str, words: argparse.Namespace) -> Exception | None:
+async def _goes_wrong(phone: HeldPhone, moment: str, words: _PictureAsked) -> Exception | None:
     try:
         print(*await _taken(phone, moment, words), sep="\n", flush=True)
     except (NotOnTheScreen, DoesNotFillTheScreen) as wrong:
@@ -92,7 +99,7 @@ async def _phone(on: str) -> AsyncGenerator[HeldPhone, None]:
             yield browser
 
 
-async def _taken(phone: HeldPhone, moment: str, words: argparse.Namespace) -> Sequence[Path | str]:
+async def _taken(phone: HeldPhone, moment: str, words: _PictureAsked) -> Sequence[Path | str]:
     if moment in SESSIONS:
         session = await played(moment, phone)
         still_rented = f"{session.gpus_kept} of the {session.gpus_rented} GPUs rented are still rented."

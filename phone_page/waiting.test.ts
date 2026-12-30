@@ -15,7 +15,9 @@ import {
   FRONT_DESK,
   followAsGuest,
   followAsHost,
+  GUEST_KEY,
   guestsWayIn,
+  HOST_KEY,
   hostJoining,
   hostRecording,
   hostStarting,
@@ -25,6 +27,7 @@ import {
   invitedOn,
   isOver,
   letIn,
+  NEXT_HOST_KEY,
   opened,
   openedAgain,
   progressed,
@@ -83,7 +86,7 @@ describe("Cancelling a start", () => {
     const cancelled = pageAfter(starting, { kind: "cancel_tapped" });
     const stopped = pageAfter(cancelled.page, answered(endIt, { kind: "billing_stopped" }));
     const heard = stopped.page;
-    const another = pageAfter(heard, { kind: "start_tapped", key: "host-key-2", at: 9 }).page;
+    const another = pageAfter(heard, { kind: "start_tapped", key: NEXT_HOST_KEY, at: 9 }).page;
 
     expect(startUpShown(starting, 0)).toMatchObject({ kind: "filling", cancellable: true });
     expect(cancelled.effects).toEqual([asking(endIt)]);
@@ -97,7 +100,7 @@ describe("Cancelling a start", () => {
   });
 
   test("a Host's page opened again in a live session offers no Cancel, which would end it for everyone", () => {
-    const reopened = samsPage(["en-GB"], { key: "host-key-1" });
+    const reopened = samsPage(["en-GB"], { key: HOST_KEY });
     const live = progressed(reopened, hostsWayIn).page;
     const waited = progressed(
       progressed(reopened, settingUpFor("setting_up", { expected: 180, elapsed: 50 }), 50).page,
@@ -145,7 +148,7 @@ describe("Finding a start again", () => {
     const receiptCame = pageAfter(ended.page, answered(seeReceipt, aReceipt));
     const joined = startAnswered(starting.page, yours(false));
     const guests = told(progressed(joined.page, guestsWayIn).page, [letIn, { kind: "session_ended" }]);
-    const another = pageAfter(samsPage(), { kind: "start_tapped", key: "host-key-2", at: 0 });
+    const another = pageAfter(samsPage(), { kind: "start_tapped", key: NEXT_HOST_KEY, at: 0 });
     const followed = (...steps: readonly PageStep[]) =>
       openedAgain(FRONT_DESK, starting, ...steps).effects.flatMap((effect) =>
         effect.kind === "ask_front_desk" && effect.asked.kind === "follow_start" ? [effect.asked.key] : [],
@@ -154,8 +157,8 @@ describe("Finding a start again", () => {
     expect(startShown(failed.page).problem).toEqual(something);
     expect(startShown(openedAgain(FRONT_DESK, starting, begun, failed).page).problem).toBeNull();
     expect([followed(begun, failed), followed(busy), followed(joined, guests)]).toEqual([[], [], []]);
-    expect([followed(begun, ended), followed(begun, ended, receiptCame)]).toEqual([["host-key-1"], []]);
-    expect(followed(begun, another, failed)).toEqual(["host-key-2"]);
+    expect([followed(begun, ended), followed(begun, ended, receiptCame)]).toEqual([[HOST_KEY], []]);
+    expect(followed(begun, another, failed)).toEqual([NEXT_HOST_KEY]);
   });
 });
 
@@ -207,7 +210,7 @@ describe("An early Guest", () => {
   test("who tapped Start session for a Group already starting one waits at once, and can't cancel it", () => {
     const joined = startAnswered(hostStarting().page, yours(false));
 
-    expect(joined.effects).toContainEqual(keeping({ key: "guest-key-1" }));
+    expect(joined.effects).toContainEqual(keeping({ key: GUEST_KEY }));
     expect(startUpShown(joined.page, 0)).toMatchObject({ kind: "filling", cancellable: false });
   });
 

@@ -2,8 +2,9 @@ import json
 from collections.abc import Callable, Mapping
 
 from voicewell.shared.anthropic import ToFillIn
-from voicewell.shared.anthropic.forms import filled_in, schema_of
+from voicewell.shared.anthropic.forms import schema_of
 from voicewell.shared.desk_link import HAIKU, HaikuUse
+from voicewell.shared.wire import read_others
 
 
 class FakeAnthropic:
@@ -15,4 +16,4 @@ class FakeAnthropic:
         schema = json.dumps(schema_of(asked.form))
         (answer,) = (answer for field, answer in self._answers.items() if f'"{field}"' in schema)
         written = answer(asked.given)
-        return None if written is None else filled_in(asked.form, written)
+        return None if written is None else read_others(json.dumps(written), asked.form)

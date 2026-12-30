@@ -21,8 +21,8 @@ export function Conversation({
   circleTapped,
 }: {
   readonly conversation: ConversationShown;
-  readonly bubbleTapped: (bubble: number) => void;
-  readonly circleTapped: ((bubble: number) => void) | null;
+  readonly bubbleTapped: (bubble: BubbleShown["id"]) => void;
+  readonly circleTapped: ((bubble: BubbleShown["id"]) => void) | null;
 }) {
   const feed = useRef<HTMLOListElement>(null);
   useWhileItStands(movesPastTheTab, feed, true);
@@ -64,8 +64,8 @@ function Said({
   readonly bubble: BubbleShown;
   readonly opensRun: boolean;
   readonly justSaid: boolean;
-  readonly bubbleTapped: (bubble: number) => void;
-  readonly circleTapped: ((bubble: number) => void) | null;
+  readonly bubbleTapped: (bubble: BubbleShown["id"]) => void;
+  readonly circleTapped: ((bubble: BubbleShown["id"]) => void) | null;
 }) {
   const { id, voice, words, unfinished, original, notCaptioned } = bubble;
   const { whose, look } = drawnFor(voice);
@@ -140,7 +140,7 @@ function VoicesCircle({
   circleTapped,
 }: {
   readonly bubble: BubbleShown;
-  readonly circleTapped: ((bubble: number) => void) | null;
+  readonly circleTapped: ((bubble: BubbleShown["id"]) => void) | null;
 }) {
   if (voice === null) {
     return (

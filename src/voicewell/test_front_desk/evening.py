@@ -13,12 +13,13 @@ from typing import Concatenate, Protocol, override
 
 import httpx2
 
+from voicewell.front_desk.accounts import SignInMark
 from voicewell.front_desk.accounts.google import GoogleAccount
 from voicewell.front_desk.credits.stripe.fake import StripesCall
 from voicewell.front_desk.faked import FakedVoicewell, Line
 from voicewell.front_desk.groups import Group, GroupId
 from voicewell.front_desk.main import STRIPE_PATH
-from voicewell.front_desk.sessions import OnItsWay, Ready, SessionOver, StartFailed, YourSession
+from voicewell.front_desk.sessions import Hosting, OnItsWay, Ready, SessionOver, StartFailed, Visiting, YourSession
 from voicewell.front_desk.website import asks
 from voicewell.front_desk.website.asks import Ask, Record
 from voicewell.gpus import Card
@@ -32,7 +33,9 @@ from voicewell.shared.desk_link import (
     HaikuUse,
     HostKey,
     Orders,
+    SessionKey,
     SessionOrder,
+    SessionSecret,
     VoiceId,
     keep_calling_in,
     secret_header,
@@ -74,7 +77,7 @@ class Voicewell(FakedVoicewell):
     async def told_by_stripe(self, called: StripesCall) -> int:
         return (await Line(self).asks("POST", path=STRIPE_PATH, body=called.body, headers=called.headers)).status_code
 
-    async def fetches_the_code(self, secret: str) -> httpx2.Response:
+    async def fetches_the_code(self, secret: SessionSecret) -> httpx2.Response:
         return await Line(self).asks("GET", path=CODE_PATH, body=b"", headers=secret_header(secret))
 
     async def signed_in(self, name: str) -> "Page":
@@ -102,7 +105,7 @@ class Voicewell(FakedVoicewell):
 class Page:
     def __init__(self, voicewell: Voicewell) -> None:
         self._voicewell = voicewell
-        self.sign_in = ""
+        self.sign_in = SignInMark("")
         self.group = Group(GroupId(0), "")
 
     async def ask[Asked: Record, Answer: Record](self, ask: Ask[Asked, Answer], asked: Asked) -> Answer:
@@ -130,10 +133,10 @@ class Page:
 
     async def starts(self, key: HostKey) -> YourSession:
         started = await self.ask(asks.START_SESSION, asks.StartSession(self.sign_in, self.group.id, key))
-        assert isinstance(started, YourSession)
+        assert isinstance(started, Hosting | Visiting)
         return started
 
-    async def follows(self, key: str) -> OnItsWay | Ready | StartFailed | SessionOver:
+    async def follows(self, key: SessionKey) -> OnItsWay | Ready | StartFailed | SessionOver:
         return await self.ask(asks.FOLLOW_START, asks.FollowStart(key))
 
     async def ends(self, key: HostKey) -> None:

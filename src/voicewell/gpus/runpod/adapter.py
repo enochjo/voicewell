@@ -1,15 +1,16 @@
 import asyncio
-import json
 import logging
 import os
 from collections.abc import Callable, Generator, Mapping, MutableSequence
 from contextlib import contextmanager
+from dataclasses import dataclass
 from datetime import datetime
 from decimal import Decimal, InvalidOperation
 
 import httpx2
 
-from voicewell.gpus.runpod import Card, GpuState, Refused, RentedGpu, RunPodFailed
+from voicewell.gpus.runpod import Card, GpuId, GpuState, Refused, RentedGpu, RunPodFailed
+from voicewell.shared.wire import read_others
 
 log = logging.getLogger(__name__)
 
@@ -34,6 +35,57 @@ _RUNPOD_LOG_QUIET_SECONDS = 0.5
 _RUNPOD_LOG_SECONDS = 5
 
 
+@dataclass(frozen=True)
+class _Price:
+    secure: float
+
+
+@dataclass(frozen=True)
+class _GpuOffered:
+    id: str
+    price: _Price
+    memory: int
+    manufacturer: str
+    secure: bool
+
+
+@dataclass(frozen=True)
+class _Catalog:
+    gpus: tuple[_GpuOffered, ...]
+
+
+@dataclass(frozen=True)
+class _PodMade:
+    id: GpuId
+
+
+@dataclass(frozen=True)
+class _PodsGpu:
+    id: str
+
+
+@dataclass(frozen=True)
+class _Pod:
+    id: GpuId
+    name: str
+    status: str
+    gpu: _PodsGpu | None
+    cost: float
+    disk: int | None
+    created_at: datetime
+
+
+@dataclass(frozen=True)
+class _Pods:
+    pods: tuple[_Pod, ...]
+
+
+@dataclass(frozen=True)
+class _Logged:
+    source: str
+    line: str
+
+
 def runpod_with_the_clouds_key() -> "RunPodAdapter":
     return RunPodAdapter(None, lambda: httpx2.AsyncHTTPTransport(proxy=os.environ.get("HTTPS_PROXY")))
 
@@ -52,18 +104,18 @@ class RunPodAdapter:
                 response = await _accepted(await client.get("/catalog/gpus"))
             return [
                 Card(
-                    gpu["id"],
-                    Decimal(str(gpu["price"]["secure"])) + _DISK_DOLLARS_PER_HOUR,
-                    gpu["memory"],
-                    gpu["manufacturer"],
+                    gpu.id,
+                    Decimal(str(gpu.price.secure)) + _DISK_DOLLARS_PER_HOUR,
+                    gpu.memory,
+                    gpu.manufacturer,
                 )
-                for gpu in response.json()["gpus"]
-                if gpu["secure"]
+                for gpu in read_others(response.text, _Catalog).gpus
+                if gpu.secure
             ]
 
     async def rent(
         self, name: str, card: Card, *, start_script: str, settings: Mapping[str, str], stop_at: datetime
-    ) -> str | None:
+    ) -> GpuId | None:
         pod = {
             "name": name,
             "image": _TEMPLATE_IMAGE,
@@ -81,27 +133,15 @@ class RunPodAdapter:
                 response = await client.post("/pods", json=pod)
             if response.status_code == httpx2.codes.BAD_REQUEST and _NONE_FREE in response.text:
                 return None
-            gpu: str = (await _accepted(response)).json()["id"]
-            return gpu
+            return read_others((await _accepted(response)).text, _PodMade).id
 
     async def rented(self) -> list[RentedGpu]:
         with _failing_as_the_port_says():
             async with self._client() as client:
-                pods = (await _accepted(await client.get("/pods"))).json()["pods"]
-            return [
-                RentedGpu(
-                    pod["id"],
-                    pod["name"],
-                    _STATES[pod["status"]],
-                    pod["gpu"]["id"],
-                    Decimal(str(pod["cost"])) + _DISK_DOLLARS_PER_GB_HOUR * pod["disk"],
-                    datetime.fromisoformat(pod["createdAt"]),
-                )
-                for pod in pods
-                if pod["status"] != _ENDED and "gpu" in pod
-            ]
+                pods = read_others((await _accepted(await client.get("/pods"))).text, _Pods).pods
+            return [_as_rented(pod, pod.gpu) for pod in pods if pod.status != _ENDED and pod.gpu is not None]
 
-    async def log(self, gpu: str) -> str | None:
+    async def log(self, gpu: GpuId) -> str | None:
         lines: list[str] = []
         ask = {"tail": _RUNPOD_LOG_LINES}
         with _failing_as_the_port_says():
@@ -119,7 +159,7 @@ class RunPodAdapter:
                 log.info("The RunPod log of %s is read no further than %s seconds of it", gpu, _RUNPOD_LOG_SECONDS)
         return "".join(lines) or None
 
-    async def end(self, gpu: str) -> None:
+    async def end(self, gpu: GpuId) -> None:
         with _failing_as_the_port_says():
             async with self._client() as client:
                 response = await client.delete(f"/pods/{gpu}")
@@ -131,11 +171,18 @@ class RunPodAdapter:
 def _failing_as_the_port_says() -> Generator[None, None, None]:
     try:
         yield
-    except (httpx2.HTTPError, ValueError, KeyError, TypeError, InvalidOperation) as failed:
+    except (httpx2.HTTPError, ValueError, KeyError, InvalidOperation) as failed:
         raise RunPodFailed(f"{type(failed).__name__}: {failed}") from failed
 
 
-async def _read_until_quiet(response: httpx2.Response, lines: MutableSequence[str], *, gpu: str) -> None:
+def _as_rented(pod: _Pod, gpu: _PodsGpu) -> RentedGpu:
+    if pod.disk is None:
+        raise ValueError(f"{pod.name} has no disk")
+    dollars_per_hour = Decimal(str(pod.cost)) + _DISK_DOLLARS_PER_GB_HOUR * pod.disk
+    return RentedGpu(pod.id, pod.name, _STATES[pod.status], gpu.id, dollars_per_hour, pod.created_at)
+
+
+async def _read_until_quiet(response: httpx2.Response, lines: MutableSequence[str], *, gpu: GpuId) -> None:
     texts = response.aiter_lines()
     while True:
         try:
@@ -146,9 +193,9 @@ async def _read_until_quiet(response: httpx2.Response, lines: MutableSequence[st
         if not text.startswith("data:"):
             continue
         try:
-            event = json.loads(text.removeprefix("data:"))
-            lines.append(f"{str(event['source']).capitalize()}: {event['line']}\n")
-        except (ValueError, KeyError, TypeError):
+            event = read_others(text.removeprefix("data:"), _Logged)
+            lines.append(f"{event.source.capitalize()}: {event.line}\n")
+        except ValueError:
             log.warning("Unreadable event in the RunPod log of %s: %s", gpu, text, exc_info=True)
 
 

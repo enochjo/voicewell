@@ -1,9 +1,11 @@
-import { type ReactNode, useRef, useState } from "react";
+import { type ReactNode, useRef } from "react";
 import { sessionShown } from "../core/session";
+import { useAtFirst } from "../look/hooks/at_first";
 import { useChanged } from "../look/hooks/changed";
+import { useKeptUntilGone } from "../look/hooks/kept_until_gone";
 import { useLastDrawn } from "../look/hooks/last_drawn";
 import { useSent } from "../look/hooks/sent";
-import { FOLDS, useKeptUntilGone } from "../look/motion";
+import { FOLDS } from "../look/motion";
 import { usePage } from "../world/page_given";
 import { Conversation } from "./conversation";
 import { Ending } from "./ending";
@@ -25,7 +27,7 @@ export function Session() {
   const [card, cardGone] = useKeptUntilGone(naming);
   const [menuOver, menuGone] = useKeptUntilGone(menuOut || null);
   const under = card !== null || menuOver !== null;
-  const [sawItEnd] = useState(!ended);
+  const sawItEnd = useAtFirst(!ended);
   const toTheEnd = useFollowing(followingOf, session, { conversing: conversation !== null, held: under });
   return (
     <>

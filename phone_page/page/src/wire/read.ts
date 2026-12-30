@@ -1,3 +1,11 @@
+declare const NAMED: unique symbol;
+
+export type Named<Base, Name extends string> = Base & { readonly [NAMED]: Name };
+
+export function named<One extends Named<string | number, string>>(plain: One extends string ? string : number): One {
+  return plain as One;
+}
+
 type FieldType =
   | "text"
   | "number"
@@ -39,6 +47,10 @@ export function read<One extends AnyRecord>(text: string, { records, kinds }: On
 
 export function isOne<One extends AnyRecord>(value: unknown, { records, kinds }: OneOf<One>): value is One {
   return isRecord(value, kinds, records);
+}
+
+export function readFields(text: string): Readonly<Record<string, unknown>> {
+  return fieldsOf(JSON.parse(text));
 }
 
 export function fieldsOf(value: unknown): Readonly<Record<string, unknown>> {

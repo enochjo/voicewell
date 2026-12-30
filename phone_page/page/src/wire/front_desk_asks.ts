@@ -1,16 +1,19 @@
 // Generated from voicewell.front_desk by `scripts/check write`.
 // Not edited by hand: scripts/check fails when this differs from what that generates.
 
-import { oneOf, type Records } from "./read";
+import { type GuestKey, type HostKey, type SessionKey } from "./keys";
+import { type Named, oneOf, type Records } from "./read";
 
 export interface SeeAccount {
   readonly kind: "see_account";
-  readonly sign_in: string | null;
+  readonly sign_in: SignInMark | null;
 }
+
+export type SignInMark = Named<string, "SignInMark">;
 
 export interface AccountShown {
   readonly kind: "account_shown";
-  readonly sign_in: string;
+  readonly sign_in: SignInMark;
   readonly groups: readonly Group[];
   readonly members: readonly Member[];
   readonly voices: readonly VoiceInGroup[];
@@ -24,25 +27,31 @@ export interface AccountShown {
 
 export interface Group {
   readonly kind: "group";
-  readonly id: number;
+  readonly id: GroupId;
   readonly name: string;
 }
 
+export type GroupId = Named<number, "GroupId">;
+
 export interface Member {
   readonly kind: "member";
-  readonly group: number;
-  readonly account: number;
+  readonly group: GroupId;
+  readonly account: AccountId;
   readonly name: string;
   readonly you: boolean;
 }
 
+export type AccountId = Named<number, "AccountId">;
+
 export interface VoiceInGroup {
   readonly kind: "voice_in_group";
-  readonly group: number;
-  readonly id: string;
+  readonly group: GroupId;
+  readonly id: VoiceId;
   readonly name: string;
   readonly whose: Whose;
 }
+
+export type VoiceId = Named<string, "VoiceId">;
 
 export type Whose = "yours" | "someones" | "nobodys";
 
@@ -87,12 +96,12 @@ export interface SignIn {
 
 export interface SignOut {
   readonly kind: "sign_out";
-  readonly sign_in: string;
+  readonly sign_in: SignInMark;
 }
 
 export interface MakeGroup {
   readonly kind: "make_group";
-  readonly sign_in: string;
+  readonly sign_in: SignInMark;
   readonly name: string;
 }
 
@@ -103,8 +112,8 @@ export interface GroupMade {
 
 export interface BecomeAMember {
   readonly kind: "become_a_member";
-  readonly sign_in: string;
-  readonly guest_key: string;
+  readonly sign_in: SignInMark;
+  readonly guest_key: GuestKey;
 }
 
 export interface BecameAMember {
@@ -119,30 +128,30 @@ export interface MembershipRefused {
 
 export interface SayWhoseVoice {
   readonly kind: "say_whose_voice";
-  readonly sign_in: string;
-  readonly group: number;
-  readonly voice: string;
+  readonly sign_in: SignInMark;
+  readonly group: GroupId;
+  readonly voice: VoiceId;
   readonly mine: boolean;
 }
 
 export interface DeleteVoice {
   readonly kind: "delete_voice";
-  readonly sign_in: string;
-  readonly group: number;
-  readonly voice: string;
+  readonly sign_in: SignInMark;
+  readonly group: GroupId;
+  readonly voice: VoiceId;
 }
 
 export interface RemoveMember {
   readonly kind: "remove_member";
-  readonly sign_in: string;
-  readonly group: number;
-  readonly account: number;
+  readonly sign_in: SignInMark;
+  readonly group: GroupId;
+  readonly account: AccountId;
   readonly group_may_go: boolean;
 }
 
 export interface Buy {
   readonly kind: "buy";
-  readonly sign_in: string;
+  readonly sign_in: SignInMark;
   readonly offer: number;
 }
 
@@ -153,7 +162,7 @@ export interface CheckoutOpened {
 
 export interface Refund {
   readonly kind: "refund";
-  readonly sign_in: string;
+  readonly sign_in: SignInMark;
 }
 
 export interface EndSessionFirst {
@@ -162,20 +171,28 @@ export interface EndSessionFirst {
 
 export interface DeleteAccount {
   readonly kind: "delete_account";
-  readonly sign_in: string;
+  readonly sign_in: SignInMark;
 }
 
 export interface StartSession {
   readonly kind: "start_session";
-  readonly sign_in: string;
-  readonly group: number;
-  readonly host_key: string;
+  readonly sign_in: SignInMark;
+  readonly group: GroupId;
+  readonly host_key: HostKey;
 }
 
-export interface YourSession {
-  readonly kind: "your_session";
-  readonly hosting: boolean;
-  readonly guest_key: string;
+export type YourSession = Hosting | Visiting;
+
+export interface Hosting {
+  readonly kind: "hosting";
+  readonly host_key: HostKey;
+  readonly guest_key: GuestKey;
+  readonly group_name: string;
+}
+
+export interface Visiting {
+  readonly kind: "visiting";
+  readonly guest_key: GuestKey;
   readonly group_name: string;
 }
 
@@ -189,7 +206,7 @@ export interface NotAMember {
 
 export interface FollowStart {
   readonly kind: "follow_start";
-  readonly key: string;
+  readonly key: SessionKey;
 }
 
 export interface OnItsWay {
@@ -220,7 +237,7 @@ export interface SessionOver {
 
 export interface EndOrCancel {
   readonly kind: "end_or_cancel";
-  readonly host_key: string;
+  readonly host_key: HostKey;
 }
 
 export interface BillingStopped {
@@ -229,7 +246,7 @@ export interface BillingStopped {
 
 export interface SeeReceipt {
   readonly kind: "see_receipt";
-  readonly host_key: string;
+  readonly host_key: HostKey;
 }
 
 export interface NoReceiptYet {
@@ -261,12 +278,13 @@ const records: Records = {
   end_session_first: {},
   delete_account: {"sign_in": "text"},
   start_session: {"sign_in": "text", "group": "whole number", "host_key": "text"},
-  your_session: {"hosting": "yes or no", "guest_key": "text", "group_name": "text"},
+  hosting: {"host_key": "text", "guest_key": "text", "group_name": "text"},
+  visiting: {"guest_key": "text", "group_name": "text"},
   all_rooms_busy: {},
   not_a_member: {},
   follow_start: {"key": "text"},
-  on_its_way: {"session": {"records": ["your_session"]}, "stage": {"words": ["renting", "setting_up"]}, "elapsed_seconds": "whole number", "expected_seconds": "whole number"},
-  ready: {"session": {"records": ["your_session"]}, "address": "text"},
+  on_its_way: {"session": {"records": ["hosting", "visiting"]}, "stage": {"words": ["renting", "setting_up"]}, "elapsed_seconds": "whole number", "expected_seconds": "whole number"},
+  ready: {"session": {"records": ["hosting", "visiting"]}, "address": "text"},
   start_failed: {"why": "text"},
   session_over: {"was_live": "yes or no"},
   end_or_cancel: {"host_key": "text"},
@@ -334,7 +352,7 @@ export const asks = {
   "start_session": {
     "path": "/sessions",
     "asked": oneOf<StartSession>(records, ["start_session"]),
-    "answers": oneOf<YourSession | AllRoomsBusy | NotAMember | SignedOut>(records, ["your_session", "all_rooms_busy", "not_a_member", "signed_out"]),
+    "answers": oneOf<YourSession | AllRoomsBusy | NotAMember | SignedOut>(records, ["hosting", "visiting", "all_rooms_busy", "not_a_member", "signed_out"]),
   },
   "follow_start": {
     "path": "/sessions/progress",

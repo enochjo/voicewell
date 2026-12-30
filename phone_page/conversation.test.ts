@@ -15,6 +15,7 @@ import {
   saidBy,
   something,
   told,
+  turn,
 } from "./played_page";
 
 describe("Showing Bubbles", () => {
@@ -153,8 +154,8 @@ describe("Seeing the words as heard", () => {
       caughtUp,
       translation({ caption: "좋은 아침입니다", heard: "Good morning." }),
     ]);
-    const tapped = pageAfter(page, { kind: "bubble_tapped", bubble: 0 }).page;
-    const tappedAgain = pageAfter(tapped, { kind: "bubble_tapped", bubble: 0 }).page;
+    const tapped = pageAfter(page, { kind: "bubble_tapped", bubble: turn(0) }).page;
+    const tappedAgain = pageAfter(tapped, { kind: "bubble_tapped", bubble: turn(0) }).page;
 
     expect(originalOn(page)).toEqual({ words: "Good morning.", shown: false });
     expect(originalOn(tapped)).toEqual({ words: "Good morning.", shown: true });
@@ -168,7 +169,7 @@ describe("Seeing the words as heard", () => {
       { kind: "session_ended" },
     ]);
 
-    expect(originalOn(pageAfter(page, { kind: "bubble_tapped", bubble: 0 }).page)).toMatchObject({ shown: true });
+    expect(originalOn(pageAfter(page, { kind: "bubble_tapped", bubble: turn(0) }).page)).toMatchObject({ shown: true });
   });
 
   test("a Bubble has nothing more to show once I read another language, until it is translated again", () => {
@@ -195,7 +196,7 @@ describe("Seeing the words as heard", () => {
 describe("Naming a voice", () => {
   const showingVoice2 = () =>
     told(readyToRecord().page, [bubbleOf({ id: 4, caption: "네 좋아요" }), saidBy(2, 4)]).page;
-  const naming = () => pageAfter(showingVoice2(), { kind: "circle_tapped", bubble: 4 }).page;
+  const naming = () => pageAfter(showingVoice2(), { kind: "circle_tapped", bubble: turn(4) }).page;
   function cardOn(page: PageHeld) {
     const card = sessionShown(page).naming;
     return card === null ? null : { said: card.said, name: card.name, remember: card.remember };
@@ -211,17 +212,17 @@ describe("Naming a voice", () => {
       {
         kind: "tell_session",
         connection: "text",
-        message: { kind: "name_voice", bubble: 4, name: "Mina", remember: false },
+        message: { kind: "name_voice", bubble: turn(4), name: "Mina", remember: false },
       },
     ]);
     expect(conversationOf(named).feed[0]).toMatchObject({ bubble: { voice: { name: "Mina" } } });
-    expect(cardOn(pageAfter(named, { kind: "circle_tapped", bubble: 4 }).page)?.name).toBe("Mina");
+    expect(cardOn(pageAfter(named, { kind: "circle_tapped", bubble: turn(4) }).page)?.name).toBe("Mina");
   });
 
   test("the card quotes what its Bubble says, and goes on doing so as that changes", () => {
     const heard = { ...bubbleOf({ id: 4, caption: "" }), heard: "good mourning", progress: "on_its_way" };
     const { page } = told(readyToRecord().page, [heard, saidBy(2, 4)]);
-    const open = pageAfter(page, { kind: "circle_tapped", bubble: 4 }).page;
+    const open = pageAfter(page, { kind: "circle_tapped", bubble: turn(4) }).page;
     const translated = told(open, [
       { ...bubbleOf({ id: 4, caption: "좋은 아침이에요" }), heard: "Good morning." },
     ]).page;
@@ -233,7 +234,7 @@ describe("Naming a voice", () => {
   test("a Voice is remembered only when that is switched on, which it never is as the card opens", () => {
     const on = pageAfter(naming(), { kind: "remember_tapped" }).page;
     const saved = pageAfter(on, { kind: "name_saved", name: "Mina" });
-    const openedAgain = pageAfter(saved.page, { kind: "circle_tapped", bubble: 4 }).page;
+    const openedAgain = pageAfter(saved.page, { kind: "circle_tapped", bubble: turn(4) }).page;
 
     expect(cardOn(on)?.remember).toBe(true);
     expect(cardOn(pageAfter(on, { kind: "remember_tapped" }).page)?.remember).toBe(false);

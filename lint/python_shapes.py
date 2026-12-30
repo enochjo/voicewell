@@ -12,6 +12,7 @@ _ITS_OWN_LOGGER = "logging.getLogger(__name__)"
 _CALLED_BY_NAME = frozenset({"main", "MEMORY_MB"})
 _LENGTHS_OF_TIME = ("_WITHIN", "_AFTER", "_EVERY", "_FOR")
 _STANDS_IN = frozenset({"adapter.py", "fake.py"})
+_TESTED_THROUGH = frozenset({"main.py", "command.py", "faked.py"})
 _LANGUAGES = PurePath("src/voicewell/shared/languages.py")
 _FAKED = PurePath("src/voicewell/faked_voicewell")
 _READS_SAVED = "read_any_version"
@@ -24,8 +25,11 @@ def misshapes(
 ) -> Iterator[str]:
     trees = {path: ast.parse(body) for path, body in python.items()}
     shipped = {path: tree for path, tree in trees.items() if path not in tests}
-    fakes = {path: tree for path, tree in trees.items() if path.name in _STANDS_IN}
-    yield from _names_only_their_own_file_uses({**shipped, **fakes}, trees=trees, others=others)
+    for_tests = {path: tree for path, tree in trees.items() if path.name in _STANDS_IN | _TESTED_THROUGH}
+    inner = {path: tree for path, tree in shipped.items() if path.parts[0] == "src" and path not in for_tests}
+    outer = {path: tree for path, tree in shipped.items() if path not in inner}
+    yield from _names_only_their_own_file_uses(inner, trees=shipped, others=others)
+    yield from _names_only_their_own_file_uses({**outer, **for_tests}, trees=trees, others=others)
     yield from _constants_kept_twice(trees)
     yield from _second_fakes(trees, tests)
     yield from _ids_as_plain_values(trees)
@@ -63,7 +67,7 @@ def _names_only_their_own_file_uses(
         taken = {name for module, name in used if module in ways}
         for name, line in (*_offered(tree), *_types_nothing_offered_shows(tree, taken)):
             if name not in taken:
-                yield f"{path}:{line}: hidden: No other file uses {name}. Name it _{name}"
+                yield f"{path}:{line}: hidden: No other file uses {name}, or only a test does. Name it _{name}, and test through what its program offers"
 
 
 def _ways_to_import(path: PurePath) -> list[str]:

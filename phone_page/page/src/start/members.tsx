@@ -1,6 +1,7 @@
 import { type MemberShown, membersShown } from "../core/members";
 import { openShown } from "../core/start";
-import { FOLDS, useKeptUntilGone } from "../look/motion";
+import { useKeptUntilGone } from "../look/hooks/kept_until_gone";
+import { FOLDS } from "../look/motion";
 import { PersonIcon, SignOutIcon } from "../parts/icons";
 import { DangerButton } from "../parts/parts";
 import { RowSays, type RowShown, Rows } from "../parts/rows";

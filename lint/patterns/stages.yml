@@ -1,0 +1,13 @@
+id: stages.made-elsewhere
+language: Python
+severity: error
+message: Only what happened may change a session's Stage. Hand KeptSessions.change one of life.py's events, or add one there
+files: ["src/voicewell/front_desk/**"]
+ignores: ["**/sessions/life.py"]
+rule:
+  kind: call
+  any:
+    - has: { field: function, regex: ^(life\.)?(Renting|SettingUp|Live|Leaving|Over|Gone)$ }
+    - all:
+        - has: { field: function, regex: ^(dataclasses\.)?replace$ }
+        - has: { field: arguments, regex: '^\(\s*(\w+\.)*stage\b' }

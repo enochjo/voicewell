@@ -61,4 +61,4 @@ class GoogleAdapter:
 async def _published_keys(transport: httpx2.AsyncBaseTransport) -> dict[str | None, jwt.PyJWK]:
     async with httpx2.AsyncClient(transport=transport, timeout=_WAIT_SECONDS) as client:
         response = (await client.get(_PUBLISHED_KEYS)).raise_for_status()
-    return {key.key_id: key for key in jwt.PyJWKSet.from_dict(response.json())}
+    return {key.key_id: key for key in jwt.PyJWKSet.from_json(response.text)}

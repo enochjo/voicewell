@@ -15,7 +15,7 @@ from transformers import (
 )
 
 from voicewell.session.listener import RATE, HeardAs, as_heard
-from voicewell.shared.languages import SPEAKABLE, may_be_heard
+from voicewell.shared.languages import SPEAKABLE, LanguageCode, may_be_heard
 
 _CTC = "hf-audio/omniasr-ctc-3b-v2"
 _CTC_REVISION = "e7483763385b84177e31d6c211ba6e95b3be1688"
@@ -26,7 +26,7 @@ _THE_END = "</s>"
 _NO_FIT = 10_000.0
 _PRECISION = torch.bfloat16
 
-type _WrittenIn = tuple[str, str]
+type _WrittenIn = tuple[LanguageCode, str]
 
 
 class SpeechModels:
@@ -94,7 +94,7 @@ class _Ctc:
     def written(self, chances: torch.Tensor) -> list[str]:
         return [self._likeliest(each, never=self._never_heard) for each in chances]
 
-    def in_each_language(self, chances: torch.Tensor) -> dict[str, str]:
+    def in_each_language(self, chances: torch.Tensor) -> dict[LanguageCode, str]:
         return {language: self._likeliest(chances, never=never) for language, never in self._never_in.items()}
 
     def fits(self, chances: torch.Tensor, said: Sequence[str]) -> torch.Tensor:
@@ -153,7 +153,7 @@ class _Llm:
         asked[places == self._model.config.audio_token_id] = heard.repeat(len(SPEAKABLE), 1).to(asked.dtype)
         return asked
 
-    def corrected(self, asked: torch.Tensor, drafts: Mapping[str, str]) -> dict[str, str]:
+    def corrected(self, asked: torch.Tensor, drafts: Mapping[LanguageCode, str]) -> dict[LanguageCode, str]:
         first = [_spelled(drafts[language], self._places) for language in SPEAKABLE]
         written, unfinished = [list(each) for each in first], set(range(len(first)))
         for _ in range(_MOST_CORRECTIONS):
@@ -233,7 +233,7 @@ def _letters(tokenizer: PreTrainedTokenizerBase) -> list[str]:
     return letters
 
 
-def _never_heard(letters: Sequence[str], *, languages: Sequence[str]) -> list[int]:
+def _never_heard(letters: Sequence[str], *, languages: Sequence[LanguageCode]) -> list[int]:
     return [
         token
         for token, letter in enumerate(letters)

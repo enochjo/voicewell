@@ -1,13 +1,14 @@
-import json
 import logging
-from collections.abc import Callable, Sequence
+from collections.abc import Callable
+from dataclasses import dataclass
 
 import httpx2
 
 from voicewell.shared.anthropic import ToFillIn
-from voicewell.shared.anthropic.forms import filled_in, schema_of
+from voicewell.shared.anthropic.forms import schema_of
 from voicewell.shared.clock import Clock
 from voicewell.shared.desk_link import HAIKU, HaikuUse
+from voicewell.shared.wire import read_others
 
 log = logging.getLogger(__name__)
 
@@ -17,6 +18,25 @@ _WAIT_SECONDS = 300
 _ASK_AGAIN = frozenset({429, 500, 502, 503, 504, 529})
 _TRIES = 4
 _FIRST_WAIT_SECONDS = 2.0
+
+
+@dataclass(frozen=True)
+class _Usage:
+    input_tokens: int
+    output_tokens: int
+
+
+@dataclass(frozen=True)
+class _Block:
+    type: str
+    text: str | None
+
+
+@dataclass(frozen=True)
+class _Answered:
+    usage: _Usage
+    stop_reason: str
+    content: tuple[_Block, ...]
 
 
 class AnthropicAdapter:
@@ -48,27 +68,22 @@ class AnthropicAdapter:
                     return None
                 await self._clock.sleep(wait)
             else:
-                answered: dict[str, object] = response.json()
-                usage = answered["usage"]
-                assert isinstance(usage, dict), f"Anthropic says {usage} was used"
-                self.used = self.used.and_more(usage["input_tokens"], output_tokens=usage["output_tokens"])
-                if answered["stop_reason"] == "max_tokens":
+                answered = read_others(response.text, _Answered)
+                self.used = self.used.and_more(answered.usage.input_tokens, output_tokens=answered.usage.output_tokens)
+                if answered.stop_reason == "max_tokens":
                     log.warning("Haiku's answer was cut short at %s tokens", asked.most_tokens)
                     return None
-                content = answered["content"]
-                assert isinstance(content, list), f"Anthropic answers with a {type(content).__name__}"
-                return _read(asked.form, content)
+                return _read(asked.form, answered)
         raise AssertionError("the last try never asks again")
 
 
-def _read[Form](form: type[Form], content: Sequence[object]) -> Form | None:
-    texts = [str(block["text"]) for block in content if isinstance(block, dict) and block["type"] == "text"]
+def _read[Form](form: type[Form], answered: _Answered) -> Form | None:
+    texts = [block.text for block in answered.content if block.type == "text" and block.text is not None]
     try:
-        written: dict[str, object] = json.loads("".join(texts))
+        return read_others("".join(texts), form)
     except ValueError:
         log.exception("Haiku's answer can't be read")
         return None
-    return filled_in(form, written)
 
 
 def _without_the_key(failed: httpx2.HTTPError) -> str:

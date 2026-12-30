@@ -180,19 +180,19 @@ class Working:
         match rental:
             case RentedGpu():
                 log.info("Session %s is on the GPU %s, an %s", session.number, session.name, rental.card)
-                return self._changed(session, lambda stage, now: life.rented(stage, now, rental))
+                return self._changed(session, life.Rented(rental))
             case NoGpu(why):
-                return self._changed(session, lambda stage, now: life.not_rented(stage, now, why))
+                return self._changed(session, life.NotRented(why))
 
     async def _look(self, session: Session) -> Stage:
-        stage = self._changed(session, lambda stage, now: life.time_passed(stage, now, up_since=self._up_since))
+        stage = self._changed(session, life.TimePassed(self._up_since))
         match stage:
             case Renting():
                 return self._answered(session, await self._rentals.found(session))
             case SettingUp() | Live():
                 is_calling_in = isinstance(stage, SettingUp) and stage.got_to == "calling_in"
                 if is_calling_in and await self._rentals.reaches(session):
-                    return self._changed(session, life.reached)
+                    return self._changed(session, life.Reached())
                 if life.unseen(stage, self._clock.now()):
                     return await self._look_at_its_gpu(session, stage)
             case Leaving() | Gone():
@@ -207,21 +207,21 @@ class Working:
             await self._keep_start_log(session)
         gpu = await self._rentals.gpu_of(session)
         if gpu is None or gpu.state is GpuState.STOPPED:
-            return self._changed(session, lambda stage, now: life.not_listed(stage, now, up_since=self._up_since))
-        return self._changed(session, lambda stage, now: life.listed(stage, now, gpu.state))
+            return self._changed(session, life.GpuNotListed(self._up_since))
+        return self._changed(session, life.GpuListed(gpu.state))
 
     async def _end(self, session: Session, over: Over) -> Stage:
         if over.cost is not None and over.cost.ready_at is None:
             await self._keep_start_log(session)
         await self._rentals.end(session)
-        return self._changed(session, life.gone)
+        return self._changed(session, life.GpuEnded())
 
     async def _keep_start_log(self, session: Session) -> None:
         if (logged := await self._rentals.log_of(session)) is not None:
             self._kept.keep_start_log(session.number, logged)
 
-    def _changed(self, session: Session, decide: Callable[[Stage, datetime], Stage]) -> Stage:
-        return self._kept.change(session.number, decide).stage
+    def _changed(self, session: Session, happened: life.Happened) -> Stage:
+        return self._kept.change(session.number, happened).stage
 
     async def _sweep_regularly(self) -> None:
         while True:

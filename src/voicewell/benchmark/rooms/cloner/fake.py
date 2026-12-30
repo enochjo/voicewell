@@ -5,6 +5,7 @@ import numpy as np
 import numpy.typing as npt
 
 from voicewell.benchmark import RATE
+from voicewell.shared.languages import LanguageCode
 
 _EACH_WORD_SECONDS = 0.5
 _BREATH_SECONDS = 0.4
@@ -18,7 +19,7 @@ class FakeCloner:
     def voiceprint(self, recording: str) -> Sequence[float]:
         return [float(number) for number in _hiss(self._same_person_as.get(recording, recording), 100)]
 
-    def says(self, text: str, *, language: str, like: str) -> npt.NDArray[np.float32]:
+    def says(self, text: str, *, language: LanguageCode, like: str) -> npt.NDArray[np.float32]:
         breath = 0.01 * _hiss(f"{like} breathes", round(_BREATH_SECONDS * RATE))
         words = 0.5 * _hiss(f"{like} says {text} in {language}", round(len(text.split()) * _EACH_WORD_SECONDS * RATE))
         lips_part = 0.5 * _hiss(f"{like} parts their lips", round(_LIPS_PART_SECONDS * RATE))

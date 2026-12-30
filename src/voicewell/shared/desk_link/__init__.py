@@ -27,8 +27,10 @@ __all__ = [
     "KeepVoice",
     "KeptVoice",
     "Orders",
+    "SessionKey",
     "SessionNow",
     "SessionOrder",
+    "SessionSecret",
     "VoiceChange",
     "VoiceForgotten",
     "VoiceId",
@@ -47,12 +49,14 @@ _TELLS_ITS_END_EVERY_SECONDS = 2
 
 HostKey = NewType("HostKey", str)
 GuestKey = NewType("GuestKey", str)
+SessionSecret = NewType("SessionSecret", str)
+type SessionKey = HostKey | GuestKey
 VoiceId = NewType("VoiceId", str)
 
 
 @dataclass(frozen=True)
 class SessionOrder:
-    session_secret: str
+    session_secret: SessionSecret
     front_desk_address: str
     host_key: HostKey
     guest_key: GuestKey
@@ -183,16 +187,16 @@ SESSION_PATH = "/session"
 CODE_PATH = "/session/code"
 
 
-def secret_header(session_secret: str) -> dict[str, str]:
+def secret_header(session_secret: SessionSecret) -> dict[str, str]:
     return {"Authorization": f"Bearer {session_secret}"}
 
 
-def _secret_carried(headers: Mapping[str, str]) -> str:
-    return headers.get("Authorization", "").removeprefix("Bearer ")
+def _secret_carried(headers: Mapping[str, str]) -> SessionSecret:
+    return SessionSecret(headers.get("Authorization", "").removeprefix("Bearer "))
 
 
 class DeskJobs[Session](Protocol):
-    def carrying(self, session_secret: str) -> Session | None: ...
+    def carrying(self, session_secret: SessionSecret) -> Session | None: ...
 
     def may_have_the_code(self, session: Session) -> bool: ...
 

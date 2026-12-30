@@ -2,8 +2,9 @@ from array import array
 from dataclasses import dataclass
 from typing import Literal
 
-from voicewell.session.ids import TurnId, VoiceNumber
-from voicewell.shared.languages import READABLE
+from voicewell.session.ids import AudioKey, TurnId, VoiceNumber
+from voicewell.shared.desk_link import SessionKey
+from voicewell.shared.languages import LanguageCode
 from voicewell.shared.wire import read_exactly
 
 TEXT_PATH = "/phone"
@@ -14,12 +15,12 @@ _RATES = range(8_000, 96_001)
 
 @dataclass(frozen=True)
 class Arrived:
-    key: str
+    key: SessionKey
 
 
 @dataclass(frozen=True)
 class LanguageChosen:
-    language: str
+    language: LanguageCode
 
 
 @dataclass(frozen=True)
@@ -43,13 +44,12 @@ def read_arrival(text: str) -> Arrived | None:
 
 
 def read_from_phone(text: str) -> FromPhoneLetIn | None:
-    said = read_exactly(text, FromPhoneLetIn)
-    return None if isinstance(said, LanguageChosen) and said.language not in READABLE else said
+    return read_exactly(text, FromPhoneLetIn)
 
 
 @dataclass(frozen=True)
 class LetIn:
-    audio_key: str
+    audio_key: AudioKey
 
 
 type Progress = Literal["on_its_way", "written", "not_captioned"]
@@ -96,7 +96,7 @@ type LanguageChange = Literal["joined", "left", "changed"]
 @dataclass(frozen=True)
 class LanguagesChanged:
     change: LanguageChange
-    language: str
+    language: LanguageCode
     yours: bool
 
 
@@ -132,7 +132,7 @@ type ToPhone = (
 
 @dataclass(frozen=True)
 class TappedToRecord:
-    audio_key: str
+    audio_key: AudioKey
     rate: int
     at: float
 

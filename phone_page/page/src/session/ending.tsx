@@ -1,4 +1,4 @@
-import { type RefObject, useRef, useState } from "react";
+import { type RefObject, useRef } from "react";
 import { ReceiptPaper, timeShown } from "../account/receipt";
 import { endedShown, type ReceiptToldShown } from "../core/ending";
 import { useCameIn } from "../look/hooks/came_in";
@@ -10,6 +10,7 @@ import { motionTime } from "../look/token_values";
 import { MainButton } from "../parts/parts";
 import { clock } from "../world/clock";
 import { usePage } from "../world/page_given";
+import { useEveryStage } from "./hooks/every_stage";
 import { usePreparingRead } from "./hooks/preparing_read";
 import { useWhileItStands } from "./hooks/while_it_stands";
 import { Message, VOICEWELLS_CIRCLE, VOICEWELLS_NAME, VoicewellsBubble } from "./message";
@@ -88,10 +89,7 @@ function HostsEnding({ session, comes, toTheEnd }: EndingGiven) {
 }
 
 function Told({ receipt }: { readonly receipt: ReceiptToldShown }) {
-  const [told, setTold] = useState([receipt]);
-  if (told.every(({ stage }) => stage !== receipt.stage)) {
-    setTold([...told, receipt]);
-  }
+  const told = useEveryStage(receipt);
   return (
     <div className="ended-told">
       {told.map((each, at) => (
