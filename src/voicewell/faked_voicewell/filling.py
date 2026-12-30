@@ -10,6 +10,7 @@ import numpy.typing as npt
 from PIL import Image
 from playwright.async_api import Page
 
+from voicewell.faked_voicewell.finger import drags
 from voicewell.faked_voicewell.held_phone import CLOCK_HIGH, CONTROLS_HIGH
 
 __all__ = ["Fault", "faults_in_filling"]
@@ -109,21 +110,11 @@ async def _held_still(page: Page) -> AsyncGenerator[None, None]:
         yield
     finally:
         await page.emulate_media(reduced_motion="no-preference")
-        await _scroll(page, was)
-
-
-async def _scroll(page: Page, to: float) -> None:
-    await page.evaluate(
-        """(top) => {
-          scrollTo({ top, behavior: "instant" });
-          return new Promise((drawn) => requestAnimationFrame(() => requestAnimationFrame(drawn)));
-        }""",
-        to,
-    )
+        await drags(page, to=was)
 
 
 async def _seen(page: Page, at: int) -> _Seen:
-    await _scroll(page, at)
+    await drags(page, to=at)
     png = await page.screenshot(scale="css", animations="disabled")
     return _Seen(at, Image.open(BytesIO(png)).convert("RGB"))
 
