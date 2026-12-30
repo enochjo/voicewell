@@ -3,7 +3,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Literal
 
-__all__ = ["CTC", "LLM", "ModelSize", "Precision", "SpeechModel", "SpeechModels"]
+__all__ = ["CTC", "CTC_LOSES_CLEAN_SOUND", "LLM", "ModelSize", "Precision", "SpeechModel", "SpeechModels"]
 
 type ModelSize = Literal["300M", "1B", "3B", "7B"]
 type Precision = Literal["half", "8-bit"]
@@ -23,6 +23,7 @@ CTC: Mapping[ModelSize, SpeechModel] = {
     "3B": SpeechModel("hf-audio/omniasr-ctc-3b-v2", "e7483763385b84177e31d6c211ba6e95b3be1688", 8, 12.3),
     "7B": SpeechModel("hf-audio/omniasr-ctc-7b-v2", "c301762661677195556eae00df715d9cd6f73111", 15, 26.0),
 }
+CTC_LOSES_CLEAN_SOUND: frozenset[ModelSize] = frozenset({"300M"})
 LLM: Mapping[ModelSize, SpeechModel] = {
     "300M": SpeechModel("hf-audio/omniasr-llm-300m-v2", "5f8ae505a4872fdea051017b8d15ba35adefe353", 5, 6.6),
     "1B": SpeechModel("hf-audio/omniasr-llm-1b-v2", "c1cfc34cf1a37a0e984299d5f079cced85daea57", 6, 9.1),
