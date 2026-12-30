@@ -165,11 +165,13 @@ def _loaded(speech_models: SpeechModels, precision: Precision) -> Listener:
         f"{speech_models.download_gb:.0f} GB, kept for next time.",
         flush=True,
     )
-    choose_others = "Choose smaller ones with scripts/run-at-home --ask."
     try:
         return GpuListener(speech_models, precision)
     except ModelsDontFit:
-        sys.exit(f"{named} don't fit in this machine's free graphics memory. {choose_others}")
+        sys.exit(
+            f"{named} don't fit in this machine's free graphics memory. Close other programs that use it. If the "
+            "models aren't yet the smallest, 300M in 8 bits, choose smaller ones with scripts/run-at-home --ask."
+        )
     except OSError as failed:
         why = str(failed).strip().partition("\n")[0]
         sys.exit(f"The speech models couldn't be downloaded or read. Check the internet connection. {why}")
