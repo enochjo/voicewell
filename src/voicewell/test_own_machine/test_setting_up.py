@@ -74,6 +74,27 @@ def test_models_too_big_for_the_machine_are_chosen_again_unless_wanted_all_the_s
     assert _kept(tmp_path).speech_models == SpeechModels("7B", "7B")
 
 
+def test_enter_all_the_way_ends_on_a_card_too_small_for_any_models(tmp_path: Path) -> None:
+    terminal = _set_up(tmp_path, *[_ENTER] * 5, on=NvidiaCard("NVIDIA GeForce GTX 1060", 6))
+
+    assert terminal.shown.count("Even the smallest") == 1
+    assert (_kept(tmp_path).speech_models, _kept(tmp_path).precision) == (SpeechModels("300M", "300M"), "8-bit")
+
+
+def test_kept_models_too_big_for_the_card_give_way_to_ones_that_fit(tmp_path: Path) -> None:
+    _set_up(tmp_path, "7B", "7B", _ENTER, "y", _ENTER, _ENTER)
+    _set_up(tmp_path, *[_ENTER] * 9, ask=True)
+
+    assert _kept(tmp_path).speech_models == SpeechModels("3B", "1B")
+
+
+def test_whoever_gives_an_address_of_their_own_is_told_first_who_may_hear_on_the_way(tmp_path: Path) -> None:
+    terminal = _set_up(tmp_path, *[_ENTER] * 5)
+
+    before_the_question = terminal.shown.partition("wifi, or an address")[0]
+    assert "Cloudflare Tunnel" in before_the_question
+
+
 def test_it_asks_once_then_only_when_told_to_with_the_last_answers_as_they_stand(tmp_path: Path) -> None:
     _set_up(tmp_path, "1B", "1B", _ENTER, "haiku", "sk-ant-1", _ENTER)
     unasked = _set_up(tmp_path)

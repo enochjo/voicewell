@@ -156,6 +156,21 @@ def test_everyone_is_told_where_their_words_go(tmp_path: Path, translator: Trans
     assert words_go in assembled(outside, translator).sessions.sound_goes
 
 
+@pytest.mark.parametrize(
+    ("own_address", "is_told"), [("https://a.test", True), (None, False)], ids=["an address of one's own", "the Wi-Fi"]
+)
+def test_everyone_is_told_if_a_service_on_the_way_may_hear_and_read(
+    tmp_path: Path, own_address: str | None, *, is_told: bool
+) -> None:
+    on_the_wifi = OnTheWifi(tmp_path / "certificates", FakeNetwork("192.168.1.5"), SystemClock(), port=8443)
+    reached = on_the_wifi if own_address is None else AtOwnAddress(own_address)
+    outside = Outside(FakeListener([]), NoTranslator(), SystemClock(), reached, tmp_path, tmp_path)
+
+    sound_goes = assembled(outside, NoTranslator()).sessions.sound_goes
+
+    assert ("Cloudflare Tunnel" in sound_goes) == is_told
+
+
 @at_home
 async def test_each_group_keeps_its_own_voices_through_a_restart(tmp_path: Path) -> None:
     async with served_at_home(0, [], kept_in=tmp_path) as voicewell:

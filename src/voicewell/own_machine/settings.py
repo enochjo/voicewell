@@ -2,12 +2,12 @@ import sys
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, fields
 from pathlib import Path
-from typing import Literal
+from typing import Literal, get_args
 from urllib.parse import SplitResult, urlsplit
 
 from voicewell.own_machine.private_files import write_privately
 from voicewell.shared.settings import as_environment, mistakes_in, read_settings
-from voicewell.shared.speech_models import Precision, SpeechModels
+from voicewell.shared.speech_models import CTC, Precision, SpeechModels
 from voicewell.shared.translator import Haiku, NoTranslator, OpenAiCompatible, TranslatorChoice
 
 __all__ = [
@@ -15,15 +15,23 @@ __all__ = [
     "FILE_NAME",
     "OWN_FOLDER",
     "PORT",
+    "PRECISIONS",
     "USUAL_SERVER",
+    "WIFI",
     "Settings",
+    "TranslatorName",
     "as_far_as_it_reads",
+    "name_of",
     "own_address",
     "read",
     "server_address",
     "write",
 ]
 
+type TranslatorName = Literal["haiku", "server", "none"]
+
+PRECISIONS: Sequence[Precision] = get_args(Precision.__value__)
+WIFI = "wifi"
 PORT = 8443
 EXAMPLE_ADDRESS = "https://voicewell.example.com"
 USUAL_SERVER = "http://localhost:11434/v1"
@@ -34,7 +42,7 @@ _FILE = """\
 # How Voicewell runs on this machine. Only you can read this file.
 # Change what you like and run scripts/run-at-home again, or have it ask with scripts/run-at-home --ask.
 
-# The size of each speech model: 300M, 1B, 3B or 7B.
+# The size of each speech model: {SIZES}.
 CTC={CTC}
 LLM={LLM}
 # half, or 8-bit, which takes less memory.
@@ -54,7 +62,7 @@ SERVER_KEY={SERVER_KEY}
 # How phones connect: wifi, or this machine's own HTTPS address, such as Tailscale's.
 OWN_ADDRESS={OWN_ADDRESS}
 
-# The port Voicewell listens on, from 1024 to 65535.
+# The port Voicewell listens on, from {LOWEST_PORT} to {HIGHEST_PORT}.
 PORT={PORT}
 """
 
@@ -75,7 +83,7 @@ class _LoadedAt:
 
 @dataclass(frozen=True)
 class _WhoTranslates:
-    translator: Literal["haiku", "server", "none"]
+    translator: TranslatorName
 
 
 @dataclass(frozen=True)
@@ -115,7 +123,7 @@ class _MustWork:
 
 def own_address(said: str) -> str | None:
     address = said.rstrip("/")
-    if address.lower() == _WIFI:
+    if address.lower() == WIFI:
         return None
     parts = _web_address(address)
     if parts.scheme != "https" or any((parts.path, parts.query, parts.fragment)):
@@ -144,11 +152,11 @@ def _port(said: str) -> int:
 
 
 _LOWEST_PORT, _HIGHEST_PORT = 1024, 65535
-_NO_KEY, _WIFI = "none", "wifi"
+_NO_KEY = "none"
 _LEFT_OUT: Mapping[str, str] = {
     **as_environment(_LoadedAt("half")),
     **as_environment(_ServersKey(_NO_KEY)),
-    **as_environment(_HowReached(_WIFI, PORT)),
+    **as_environment(_HowReached(WIFI, PORT)),
 }
 _NO_TRANSLATOR: Mapping[str, str] = as_environment(_WhoTranslates("none"))
 _USUAL: Mapping[str, str] = {
@@ -159,7 +167,7 @@ _USUAL: Mapping[str, str] = {
 }
 _MUST_WORK: Mapping[str, _MustWork] = {
     "server_address": _MustWork(server_address, f"isn't an address such as {USUAL_SERVER}"),
-    "own_address": _MustWork(own_address, f"is neither {_WIFI} nor an address such as {EXAMPLE_ADDRESS}"),
+    "own_address": _MustWork(own_address, f"is neither {WIFI} nor an address such as {EXAMPLE_ADDRESS}"),
     "port": _MustWork(_port, f"isn't a whole number from {_LOWEST_PORT} to {_HIGHEST_PORT}"),
 }
 _ALWAYS = (SpeechModels, _LoadedAt, _WhoTranslates, _HowReached)
@@ -248,25 +256,43 @@ def _translator(said: Mapping[str, str]) -> TranslatorChoice:
 
 
 def write(settings: Settings, file: Path) -> None:
-    reached = _HowReached(settings.own_address or _WIFI, settings.port)
+    reached = _HowReached(settings.own_address or WIFI, settings.port)
     said = {
         **as_environment(settings.speech_models),
         **as_environment(_LoadedAt(settings.precision)),
         **_as_said(settings.translator),
         **as_environment(reached),
     }
-    write_privately(file, _FILE.format(**{**dict.fromkeys(_NAMES, ""), **_LEFT_OUT, **said}).encode())
+    *smaller, biggest = CTC
+    filled_in = _FILE.format(
+        **{**dict.fromkeys(_NAMES, ""), **_LEFT_OUT, **said},
+        SIZES=f"{', '.join(smaller)} or {biggest}",
+        LOWEST_PORT=_LOWEST_PORT,
+        HIGHEST_PORT=_HIGHEST_PORT,
+    )
+    write_privately(file, filled_in.encode())
+
+
+def name_of(translator: TranslatorChoice) -> TranslatorName:
+    match translator:
+        case Haiku():
+            return "haiku"
+        case OpenAiCompatible():
+            return "server"
+        case NoTranslator():
+            return "none"
 
 
 def _as_said(translator: TranslatorChoice) -> Mapping[str, str]:
+    named = as_environment(_WhoTranslates(name_of(translator)))
     match translator:
         case Haiku():
-            return {**as_environment(_WhoTranslates("haiku")), **as_environment(translator)}
+            return {**named, **as_environment(translator)}
         case OpenAiCompatible(address, model, api_key):
             return {
-                **as_environment(_WhoTranslates("server")),
+                **named,
                 **as_environment(_Server(address, model)),
                 **as_environment(_ServersKey(api_key or _NO_KEY)),
             }
         case NoTranslator():
-            return as_environment(_WhoTranslates("none"))
+            return named

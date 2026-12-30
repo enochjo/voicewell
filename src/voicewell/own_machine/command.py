@@ -1,7 +1,7 @@
 import argparse
 import sys
 from collections.abc import Callable, Mapping, Sequence
-from dataclasses import replace
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 from voicewell.own_machine import settings
@@ -9,22 +9,37 @@ from voicewell.own_machine.hardware import AppleSilicon, Gpu, Hardware, NoGpu
 from voicewell.own_machine.hardware.adapter import ThisMachinesHardware
 from voicewell.own_machine.host_link import make_a_new_secret
 from voicewell.own_machine.private_files import private_folder
-from voicewell.own_machine.settings import USUAL_SERVER, Settings, own_address, server_address
+from voicewell.own_machine.settings import USUAL_SERVER, Settings, TranslatorName, own_address, server_address
 from voicewell.own_machine.terminal import Terminal
 from voicewell.own_machine.terminal.adapter import ThisTerminal
-from voicewell.shared.speech_models import CTC, ModelSize, Precision, SpeechModel, SpeechModels
+from voicewell.shared.speech_models import CTC, ModelSize, Precision, SpeechModels
 from voicewell.shared.translator import Haiku, NoTranslator, OpenAiCompatible, TranslatorChoice
 
 __all__ = ["set_up", "withdraw_the_host_link"]
 
-_SMALLEST = SpeechModels("300M", "300M")
-_PRECISIONS: Mapping[str, Precision] = {"half": "half", "8-bit": "8-bit"}
-_FIRST_CHOICES: Sequence[tuple[SpeechModels, Precision]] = (
-    (SpeechModels(), "half"),
-    (_SMALLEST, "half"),
-    (_SMALLEST, "8-bit"),
-)
+_ABOUT_TRANSLATORS: Mapping[TranslatorName, str] = {
+    "haiku": "Claude Haiku, paid for with your own Anthropic key. Every word spoken goes to Anthropic.",
+    "server": (
+        "Any server that speaks OpenAI's API, on this machine or elsewhere. Every word spoken goes to it,\n"
+        "          and it may send them on, as Ollama's cloud models do."
+    ),
+    "none": "No words leave this machine and your phones. Everyone reads them as they were spoken.",
+}
 _YES = frozenset({"y", "yes"})
+
+
+@dataclass(frozen=True)
+class _Models:
+    sizes: SpeechModels
+    precision: Precision
+
+    @property
+    def needs_gb(self) -> int:
+        return self.sizes.memory_gb_by_precision[self.precision]
+
+
+_SMALLEST = _Models(SpeechModels("300M", "300M"), "8-bit")
+_FIRST_CHOICES = (_Models(SpeechModels(), "half"), replace(_SMALLEST, precision="half"), _SMALLEST)
 
 
 class _Asked(argparse.Namespace):
@@ -63,7 +78,7 @@ def set_up(folder: Path, terminal: Terminal, hardware: Hardware, *, ask: bool) -
         return
     terminal.say(
         f"Voicewell will run on {gpu.name}, with {gpu.memory_gb} GB of memory. What is said is heard and written down "
-        "here: no sound leaves this machine. Press Enter to take what is in [brackets]."
+        "here, on this machine. Press Enter to take what is in [brackets]."
     )
     settings.write(_asked(terminal, gpu, _last_answers(terminal, file) if file.exists() else _at_first(gpu)), file)
     terminal.say(f"\nKept in {file}, which only you can read. You can change it there too.")
@@ -82,71 +97,81 @@ def _last_answers(terminal: Terminal, file: Path) -> Settings:
 
 
 def _at_first(gpu: Gpu) -> Settings:
-    fitting = (
-        (models, precision)
-        for models, precision in _FIRST_CHOICES
-        if models.memory_gb_by_precision[precision] <= gpu.memory_gb and not isinstance(gpu, AppleSilicon)
-    )
-    speech_models, precision = next(fitting, _FIRST_CHOICES[-1])
-    return Settings(speech_models, precision, NoTranslator(), own_address=None, port=settings.PORT)
+    models = _usual_that_fit(gpu) or _SMALLEST
+    return Settings(models.sizes, models.precision, NoTranslator(), own_address=None, port=settings.PORT)
+
+
+def _usual_that_fit(gpu: Gpu) -> _Models | None:
+    offered = (_SMALLEST,) if isinstance(gpu, AppleSilicon) else _FIRST_CHOICES
+    return next((models for models in offered if models.needs_gb <= gpu.memory_gb), None)
 
 
 def _asked(terminal: Terminal, gpu: Gpu, before: Settings) -> Settings:
-    return replace(
-        _with_speech_models(terminal, gpu, before),
-        translator=_translator(terminal, before.translator),
+    models = _models(terminal, gpu, _Models(before.speech_models, before.precision))
+    return Settings(
+        models.sizes,
+        models.precision,
+        _translator(terminal, before.translator),
         own_address=_own_address(terminal, before.own_address),
+        port=before.port,
     )
 
 
-def _with_speech_models(terminal: Terminal, gpu: Gpu, before: Settings) -> Settings:
+def _models(terminal: Terminal, gpu: Gpu, before: _Models) -> _Models:
     terminal.say(
         "\nSpeech models\n"
         "The CTC writes the words while someone talks, and the LLM corrects them at each pause. Bigger ones need more "
         "memory and a longer first download. In 8 bits they take less memory than at half precision."
     )
-    while True:
-        was = before.speech_models
-        chosen = SpeechModels(_size(terminal, "CTC", was.ctc), _size(terminal, "LLM", was.llm))
-        precision = _one_of(terminal, "Precision, half or 8-bit", _PRECISIONS, before=before.precision)
-        needs_gb = chosen.memory_gb_by_precision[precision]
-        if needs_gb <= gpu.memory_gb:
-            return replace(before, speech_models=chosen, precision=precision)
+    fitting = _usual_that_fit(gpu)
+    if fitting is None:
         terminal.say(
-            f"CTC {chosen.ctc} and LLM {chosen.llm} need about {needs_gb} GB of memory, and {gpu.name} has "
-            f"{gpu.memory_gb} GB, so they may not start."
+            f"Even the smallest, in 8 bits, need about {_SMALLEST.needs_gb} GB of memory, and {gpu.name} has "
+            f"{gpu.memory_gb} GB, so whichever you choose may not start."
         )
-        if terminal.ask("Use them all the same? y or n [n]: ").strip().lower() in _YES:
-            return replace(before, speech_models=chosen, precision=precision)
+    offered = before
+    while True:
+        chosen = _chosen(terminal, offered)
+        if fitting is None or chosen.needs_gb <= gpu.memory_gb or _wanted_all_the_same(terminal, gpu, chosen):
+            return chosen
+        offered = fitting
+
+
+def _chosen(terminal: Terminal, offered: _Models) -> _Models:
+    sizes = SpeechModels(_size(terminal, "CTC", offered.sizes.ctc), _size(terminal, "LLM", offered.sizes.llm))
+    question = f"Precision, {' or '.join(settings.PRECISIONS)}"
+    return _Models(sizes, _one_of(terminal, question, settings.PRECISIONS, before=offered.precision))
+
+
+def _wanted_all_the_same(terminal: Terminal, gpu: Gpu, chosen: _Models) -> bool:
+    terminal.say(
+        f"CTC {chosen.sizes.ctc} and LLM {chosen.sizes.llm} need about {chosen.needs_gb} GB of memory, and {gpu.name} "
+        f"has {gpu.memory_gb} GB, so they may not start."
+    )
+    return terminal.ask("Use them all the same? y or n [n]: ").strip().lower() in _YES
 
 
 def _size(terminal: Terminal, of: str, before: ModelSize) -> ModelSize:
-    sizes: Mapping[ModelSize, SpeechModel] = CTC
-    named = {size.lower(): size for size in sizes}
-    return _one_of(terminal, f"{of} size, {', '.join(sizes)}", named, before=before)
+    return _one_of(terminal, f"{of} size, {', '.join(CTC)}", [*CTC], before=before)
 
 
-def _one_of[Choice: str](terminal: Terminal, question: str, named: Mapping[str, Choice], *, before: Choice) -> Choice:
+def _one_of[Choice: str](terminal: Terminal, question: str, choices: Sequence[Choice], *, before: Choice) -> Choice:
+    named = {choice.lower(): choice for choice in choices}
     while True:
         answer = terminal.ask(f"{question} [{before}]: ").strip().lower()
         if not answer:
             return before
         if answer in named:
             return named[answer]
-        terminal.say(f"Answer with one of {', '.join(named.values())}.")
+        terminal.say(f"Answer with one of {', '.join(choices)}.")
 
 
 def _translator(terminal: Terminal, before: TranslatorChoice) -> TranslatorChoice:
-    terminal.say(
-        "\nTranslator\n"
-        "  haiku   Claude Haiku, paid for with your own Anthropic key. Every word spoken goes to Anthropic.\n"
-        "  server  Any server that speaks OpenAI's API, on this machine or elsewhere. Every word spoken goes to it,\n"
-        "          and it may send them on, as Ollama's cloud models do.\n"
-        "  none    No words leave this machine and your phones. Everyone reads them as they were spoken."
-    )
-    who = {"haiku": "haiku", "server": "server", "none": "none"}
+    terminal.say("\nTranslator")
+    for name, about in _ABOUT_TRANSLATORS.items():
+        terminal.say(f"  {name:<7} {about}")
     while True:
-        match _one_of(terminal, "Who translates", who, before=_named(before)):
+        match _one_of(terminal, "Who translates", [*_ABOUT_TRANSLATORS], before=settings.name_of(before)):
             case "haiku":
                 kept = before.anthropic_api_key if isinstance(before, Haiku) else None
                 if key := _key(terminal, "Your Anthropic key", before=kept):
@@ -154,18 +179,8 @@ def _translator(terminal: Terminal, before: TranslatorChoice) -> TranslatorChoic
                 terminal.say("Haiku needs a key. You can make one at https://platform.claude.com.")
             case "server":
                 return _server(terminal, before if isinstance(before, OpenAiCompatible) else None)
-            case _:
+            case "none":
                 return NoTranslator()
-
-
-def _named(translator: TranslatorChoice) -> str:
-    match translator:
-        case Haiku():
-            return "haiku"
-        case OpenAiCompatible():
-            return "server"
-        case NoTranslator():
-            return "none"
 
 
 def _key(terminal: Terminal, name: str, *, before: str | None) -> str | None:
@@ -199,13 +214,15 @@ def _own_address(terminal: Terminal, before: str | None) -> str | None:
     terminal.say(
         "\nPhones\n"
         "Phones on the same Wi-Fi can join as it is. They warn once that they don't know this machine.\n"
-        "If this machine has an HTTPS address of its own, such as Tailscale's, they can use that instead."
+        "If this machine has an HTTPS address of its own, such as Tailscale's, they can use that instead.\n"
+        "On Wi-Fi or by Tailscale, nobody on the way can hear or read a session. A service that opens the encryption\n"
+        "itself, such as a Cloudflare Tunnel, can hear the sound and read the words."
     )
-    enter = before or "wifi"
+    enter = before or settings.WIFI
     while True:
         try:
             return own_address(
-                terminal.ask(f"wifi, or an address that begins with https:// [{enter}]: ").strip() or enter
+                terminal.ask(f"{settings.WIFI}, or an address that begins with https:// [{enter}]: ").strip() or enter
             )
         except ValueError:
-            terminal.say(f"Answer with wifi, or an address such as {settings.EXAMPLE_ADDRESS}.")
+            terminal.say(f"Answer with {settings.WIFI}, or an address such as {settings.EXAMPLE_ADDRESS}.")

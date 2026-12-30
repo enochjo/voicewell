@@ -2,7 +2,7 @@ import functools
 import html
 import re
 import secrets
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Iterator
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -104,7 +104,7 @@ class Website:
             Route(FOLLOW_START.path, self._follow_start, methods=["POST"]),
             answered(END_OR_CANCEL, self._end_or_cancel),
             Route("/about/{anything:path}", self._about),
-            *([] if self._reached.authority is None else [Route(CERTIFICATE_PATH, self._hand_out_the_certificate)]),
+            *self._certificate_to_trust(),
             Mount("/", StaticFiles(directory=self._phone_page, html=True)),
         ]
 
@@ -163,12 +163,17 @@ class Website:
             _ABOUT.replace("{styles}", "\n    ".join(_STYLES.findall(shipped)))
             .replace("{sound_goes}", html.escape(self._sessions.sound_goes, quote=False))
             .replace(
-                "{trust}", "" if self._reached.authority is None else _TRUST.replace("{certificate}", CERTIFICATE_PATH)
+                "{trust}",
+                "" if self._reached.certificates is None else _TRUST.replace("{certificate}", CERTIFICATE_PATH),
             )
         )
 
-    async def _hand_out_the_certificate(self, _request: Request) -> Response:
-        return Response(self._reached.authority, media_type="application/x-x509-ca-cert")
+    def _certificate_to_trust(self) -> Iterator[BaseRoute]:
+        if (certificates := self._reached.certificates) is not None:
+            yield Route(CERTIFICATE_PATH, functools.partial(self._hand_out, certificates.authority))
+
+    async def _hand_out(self, certificate: bytes, _request: Request) -> Response:
+        return Response(certificate, media_type="application/x-x509-ca-cert")
 
     def _shown(self) -> AccountShown:
         return AccountShown(
