@@ -284,6 +284,20 @@ def test_what_is_left_glides_down_when_the_newest_bubble_is_taken_back(followed:
     assert over(0, jumped_px, watched) == {}
 
 
+def test_following_goes_on_once_the_newest_bubble_is_taken_back_from_a_reader_near_the_end(followed: Followed) -> None:
+    async def taken_back(conversation: Conversation) -> dict[str, Watched]:
+        await conversation.phone.swipes(-_SMALL_SWIPE_PX)
+        await expect(_latest_on(conversation)).to_be_visible()
+        await conversation.watched([BubbleGone(TurnId(LAST))], every=0)
+        await expect(_latest_on(conversation)).to_have_count(0)
+        return {"a new Bubble": await conversation.watched([says(NEXT, more=3)], every=0)}
+
+    watched = followed(taken_back)
+
+    assert max(watched["a new Bubble"][-1].bubbles) == NEXT
+    assert over(0, hidden_px, watched) == {}
+
+
 def test_a_reader_who_scrolled_up_keeps_their_place(followed: Followed) -> None:
     said = {
         "a new Bubble": says(NEXT, more=3),
@@ -317,6 +331,73 @@ def test_a_small_swipe_up_is_enough_to_stop_the_following(followed: Followed) ->
     assert max(watched["a new Bubble"][-1].bubbles) == NEXT
     in_view = bubbles_in_view(watched["a new Bubble"][0])
     assert over(ROUNDED_PX, lambda one: strayed_px(one, in_view), watched) == {}
+
+
+def test_a_reader_who_scrolled_up_keeps_their_place_through_a_reconnect(followed: Followed) -> None:
+    async def returns(conversation: Conversation) -> dict[str, Watched]:
+        await conversation.phone.swipes_down()
+        reading = await conversation.watched([], every=0)
+        await conversation.reconnects(meanwhile=[says(NEXT, more=3), says(_EARLY, more=3)])
+        await expect(_latest_on(conversation)).to_be_visible()
+        back = await conversation.watched([], every=0)
+        first_read = min(bubbles_in_view(back[-1]))
+        await conversation.reconnects(meanwhile=[BubbleGone(TurnId(first_read))])
+        return {"before": reading, "back": back, "back without the first": await conversation.watched([], every=0)}
+
+    watched = followed(returns)
+
+    before, *after = (one[-1] for one in watched.values())
+    first_read, second_read, *_ = sorted(bubbles_in_view(before))
+    assert [NEXT in now.bubbles for now in after] == [True, True]
+    assert [first_read in now.bubbles for now in after] == [True, False]
+    assert max(abs(now.bubbles[second_read].bottom - before.bubbles[second_read].bottom) for now in after) <= ROUNDED_PX
+
+
+def test_a_reader_who_scrolled_up_keeps_their_place_as_the_phone_turns(followed: Followed) -> None:
+    async def turns(conversation: Conversation) -> dict[str, Watched]:
+        page = conversation.phone.page
+        await conversation.phone.swipes_down()
+        watched = {"before": await conversation.watched([], every=0)}
+        for name, (wide, high) in {"on its side": (HIGH, 393), "upright again": (393, HIGH)}.items():
+            await page.set_viewport_size({"width": wide, "height": high})
+            watched[name] = await conversation.watched([], every=0)
+        await expect(_latest_on(conversation)).to_be_visible()
+        return watched
+
+    watched = followed(turns)
+
+    before = watched["before"][-1]
+    first_read = min(bubbles_in_view(before))
+    after = [one[-1].bubbles[first_read].top for one in watched.values()]
+    assert max(abs(top - before.bubbles[first_read].top) for top in after) <= ROUNDED_PX
+
+
+def test_a_browsers_scroll_behind_the_naming_card_or_menu_is_undone_once_it_closes(followed: Followed) -> None:
+    async def closes(conversation: Conversation, opened: str) -> dict[str, Watched]:
+        page = conversation.phone.page
+        before = await conversation.watched([], every=0)
+        await conversation.phone.taps(opened)
+        await page.set_viewport_size({"width": 393, "height": 500})
+        await page.evaluate("scrollBy({ top: -200, behavior: 'instant' })")
+        await conversation.watched([says(_EARLY, more=3)], every=0)
+        await page.set_viewport_size({"width": 393, "height": HIGH})
+        await page.get_by_role("button", name="Close", exact=True).tap(position={"x": 5, "y": 300})
+        return {f"{opened}, before": before, f"{opened}, after": await conversation.watched([], every=0)}
+
+    async def reads(conversation: Conversation) -> dict[str, Watched]:
+        following = await closes(conversation, "Menu")
+        await conversation.phone.swipes_down()
+        return {**following, **await closes(conversation, "Name Voice 1")}
+
+    watched = followed(reads)
+
+    menu_before, menu_after, card_before, card_after = (one[-1] for one in watched.values())
+    assert LAST in bubbles_in_view(menu_before)
+    assert LAST not in bubbles_in_view(card_before)
+    strayed = [
+        after.newest.top - before.newest.top for before, after in ((menu_before, menu_after), (card_before, card_after))
+    ]
+    assert max(map(abs, strayed)) <= ROUNDED_PX
 
 
 def test_the_page_never_scrolls_itself_under_a_finger(followed: Followed) -> None:
