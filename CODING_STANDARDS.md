@@ -33,7 +33,7 @@
 **9. Do the same thing the same way.** A reader who has seen one then knows them all. A better way replaces the old one everywhere, or isn't brought in.
 *Breach:* a second way to name, retry, wait or report a failure beside the one the code has.
 
-**10. Hand outside systems in.** A `main` or the Benchmark gives each module its ports, so that a fake can take a real system's place. A port has one adapter and at most one fake, beside it in the module that owns it. Fake only what lies outside the program under test.
+**10. Hand outside systems in.** A `main` or the Benchmark gives each module its ports, so that a fake can take a real system's place. A port has one adapter for each kind of outside system behind it, what they share written once, and at most one fake, all beside it in the module that owns it. Fake only what lies outside the program under test.
 *Breach:* code that asks which adapter it was given.
 
 **11. Decide in a functional core, and act in a thin shell.** On the Phone page, pure code turns messages and taps into what to show and do, and the views only draw it and report taps. In every other program, what decides is told what happened and hands back what to ask, and the shell does the waiting (ADR 217). Such code can be read alone and tried in every order of events. Let a handler change what is known, and work out what follows from that in one place.

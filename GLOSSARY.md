@@ -121,8 +121,12 @@ _Avoid_: Main phone, primary
 **Hearing**:
 The words one speech model wrote down of a **Turn** as if it were spoken in one language.
 
+**Translator**:
+The model that suggests **Readings** and translates **Captions**. On voicewell.stream it is Haiku. A session may have none: everyone then reads the words as spoken.
+_Avoid_: LLM, which is one of the **Listener**'s
+
 **Reading**:
-What Haiku suggests a **Turn** may really have been, from its **Hearings** and the conversation.
+What the **Translator** suggests a **Turn** may really have been, from its **Hearings** and the conversation.
 _Avoid_: Correction, guess
 
 **Fit**:
@@ -154,7 +158,7 @@ What a reader sees of one **Turn**: the words as heard, until its **Caption** ta
 _Avoid_: Message
 
 **Caption**:
-What was said in a **Turn**, in one **Target language**. Haiku translates it unless it was spoken in that language.
+What was said in a **Turn**, in one **Target language**. The **Translator** translates it unless it was spoken in that language.
 _Avoid_: Translation, subtitle
 
 **Voicewell's Bubble**:
