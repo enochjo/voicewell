@@ -1,9 +1,9 @@
 import { Fragment, type ReactNode, useRef } from "react";
 import type { Happening } from "../core/happening";
 import { useChanged } from "../look/hooks/changed";
+import { useKeptUntilGone } from "../look/hooks/kept_until_gone";
 import type { Timed } from "../look/hooks/looks";
 import { useSent } from "../look/hooks/sent";
-import { useKeptUntilGone } from "../look/motion";
 import { usePage } from "../world/page_given";
 import { FoldIcon } from "./icons";
 import { Under } from "./under";

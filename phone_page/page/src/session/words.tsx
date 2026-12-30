@@ -1,5 +1,6 @@
-import { useRef, useState } from "react";
+import { useRef } from "react";
 import { isShownInWholeWords } from "../core/words";
+import { useAtFirst } from "../look/hooks/at_first";
 import { useCameIn } from "../look/hooks/came_in";
 import { FADES_IN } from "../look/motion";
 import { TranslatedIcon } from "../parts/icons";
@@ -19,7 +20,7 @@ export function Words({
 }) {
   const line = useRef<HTMLSpanElement>(null);
   const translated = original !== null;
-  const [first] = useState(justSaid ? "" : words);
+  const first = useAtFirst(justSaid ? "" : words);
   useWords(drawnIn, line, { words, unfinished, translated, moves: justSaid });
   const looks = ["words", translated && "translated", isShownInWholeWords(words) && "in-whole-words"];
   return (
