@@ -8,8 +8,10 @@ from typing import override
 
 import uvicorn
 from starlette.types import ASGIApp
+from uvicorn.protocols.http.h11_impl import H11Protocol
+from uvicorn.protocols.websockets.websockets_sansio_impl import WebSocketsSansIOProtocol
 
-from voicewell.shared.tasks import started, stopped
+from voicewell.shared.tasks import started
 
 type Listening = Sequence[socket.socket]
 
@@ -50,6 +52,14 @@ def port_of(listening: Listening) -> int:
     return int(listening[0].getsockname()[1])
 
 
+class _Phone(WebSocketsSansIOProtocol):
+    @override
+    def shutdown(self) -> None:
+        is_leaving_already = self.transport.is_closing()
+        if not is_leaving_already:
+            super().shutdown()
+
+
 class _Server(uvicorn.Server):
     @contextmanager
     @override
@@ -61,13 +71,27 @@ class _Server(uvicorn.Server):
 async def serving(app: ASGIApp, listening: Listening, *, tls: ssl.SSLContext | None) -> AsyncGenerator[None, None]:
     config = uvicorn.Config(
         app,
+        ws=_Phone,
         lifespan="off",
         log_level="warning",
         timeout_graceful_shutdown=_CLOSES_WITHIN_SECONDS,
-        ssl_context_factory=None if tls is None else lambda _config, _usual: tls,
     )
+    config.load()
     server = _Server(config)
-    served = started(server.serve(list(listening)))
+
+    def someone_connects() -> H11Protocol:
+        return H11Protocol(config, server.server_state, app_state={})
+
+    doors = [
+        await asyncio.get_running_loop().create_server(
+            someone_connects,
+            sock=each,
+            ssl=tls,
+            ssl_shutdown_timeout=None if tls is None else _WAITS_FOR_GOODBYES_SECONDS,
+        )
+        for each in listening
+    ]
+    served = started(server.serve([]))
     try:
         yield
     finally:
@@ -75,14 +99,6 @@ async def serving(app: ASGIApp, listening: Listening, *, tls: ssl.SSLContext | N
         await asyncio.wait([served])
         if not served.cancelled():
             served.result()
-        dropping = started(_drop_whoever_says_no_goodbye(server))
-        await server.shutdown(list(listening))
-        await stopped([dropping])
-
-
-async def _drop_whoever_says_no_goodbye(server: uvicorn.Server) -> None:
-    while True:
-        await asyncio.sleep(_WAITS_FOR_GOODBYES_SECONDS)
-        for connection in list(server.server_state.connections):
-            if connection.transport.is_closing():
-                connection.transport.abort()
+        for door in doors:
+            door.close()
+        await server.shutdown([])

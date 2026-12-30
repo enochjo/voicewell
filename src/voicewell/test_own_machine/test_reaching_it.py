@@ -2,6 +2,7 @@ import asyncio
 import socket
 import ssl
 import stat
+from collections.abc import Sequence
 from datetime import timedelta
 from ipaddress import IPv4Interface
 from pathlib import Path
@@ -9,6 +10,8 @@ from pathlib import Path
 import pytest
 from cryptography import x509
 from starlette.applications import Starlette
+from starlette.routing import WebSocketRoute
+from starlette.websockets import WebSocket
 
 from voicewell.own_machine.network import Link
 from voicewell.own_machine.network.fake import FakeNetwork
@@ -21,6 +24,11 @@ from voicewell.shared.serving import listens, port_of, serving
 _HOME, _MOVED = "192.168.1.5", "10.0.0.7"
 _IN_ANY_YEAR = 0x200000
 _SOON_SECONDS = 5
+_OPENS_A_WEBSOCKET = (
+    b"GET / HTTP/1.1\r\nHost: voicewell\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n"
+    b"Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nSec-WebSocket-Version: 13\r\n\r\n"
+)
+_SAYS_GOODBYE = b"\x88\x82\x00\x00\x00\x00\x03\xe8"
 _ONLY_ITS_OWNER_READS, _ONLY_ITS_OWNER_OPENS = 0o600, 0o700
 
 
@@ -56,18 +64,31 @@ def test_a_phone_that_trusts_the_authority_trusts_this_machine_at_its_wifi_addre
         _shown_to(reached, _MOVED)
 
 
-def test_the_program_stops_soon_though_a_phone_still_has_the_page_open(
-    tmp_path: Path, caplog: pytest.LogCaptureFixture
+@pytest.mark.parametrize("sends", [(), (_OPENS_A_WEBSOCKET, _SAYS_GOODBYE)], ids=["the page is open", "it is leaving"])
+def test_the_program_stops_soon_and_quietly_though_a_phone_is_still_connected(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture, sends: Sequence[bytes]
 ) -> None:
     reached = _reached(tmp_path, FakeNetwork(_HOME))
     trusts_anyone = ssl.create_default_context()
     trusts_anyone.check_hostname, trusts_anyone.verify_mode = False, ssl.CERT_NONE
 
+    async def lets_in(websocket: WebSocket) -> None:
+        await websocket.accept()
+        await websocket.receive()
+
+    def connected(line: socket.socket) -> ssl.SSLSocket:
+        phone = trusts_anyone.wrap_socket(line)
+        for sent in sends:
+            phone.sendall(sent)
+            assert phone.recv(1024)
+        return phone
+
     async def stopped_after() -> float:
         listening = listens(0)
+        app = Starlette(routes=[WebSocketRoute("/", lets_in)])
         with socket.create_connection(("127.0.0.1", port_of(listening))) as line:
-            async with serving(Starlette(), listening, tls=reached.tls):
-                phone = await asyncio.to_thread(trusts_anyone.wrap_socket, line)
+            async with serving(app, listening, tls=reached.tls):
+                phone = await asyncio.to_thread(connected, line)
                 began = SystemClock().machine_seconds()
             took = SystemClock().machine_seconds() - began
             phone.close()
