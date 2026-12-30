@@ -28,8 +28,8 @@ What a machine can check is held by `scripts/lint`, which says how to mend what 
 **8. Do the same thing the same way.** A reader who has seen one then knows them all. A better way replaces the old one everywhere, or isn't brought in.
 *Breach:* a second way to name, retry, wait or report a failure beside the one the code has.
 
-**9. Name what happened, not what should follow.** A machine works out what follows from the events it is told, so an event that says something else than what happened leads every state wrong (ADR 220).
-*Breach:* one event told as another because it leads to the right state; an event that carries what its teller wants done.
+**9. Work out what follows in one place.** A handler says what happened, as it happened. Who must then be told, and what must then be asked, is worked out once from what is known, for every handler alike (ADR 217).
+*Breach:* a handler that works out by itself what to ask or tell; one event told as another because it leads to the right state.
 
 **10. Use a token for the job it names.** A colour's or a gap's token changes everything that wears it, so changing one job must change only that job. A job with no token gets a new one.
 *Breach:* a token used for a second job in its own sheet because its value happens to match.
