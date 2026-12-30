@@ -1,6 +1,7 @@
 import functools
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
+from weakref import WeakKeyDictionary
 
 import torch
 from transformers import AutoModelForAudioFrameClassification, AutoProcessor
@@ -15,7 +16,7 @@ from transformers.models.nemotron3_diarization.processing_nemotron3_diarization 
     Nemotron3DiarizationProcessor,
 )
 
-from voicewell.session.listener import DiarizerStep, RecordingId, Streaming
+from voicewell.session.listener import DiarizerStep, RememberedWhileHeld, Streaming
 from voicewell.session.listener.gpu import Gpu
 
 _MODEL = "nvidia/Nemotron-3-Diarization"
@@ -46,12 +47,12 @@ class Diarizer:
             reach_back=-processor.audio_chunk_start(0),
         )
         self._view = _View(processor, gpu.device)
-        self._memories: dict[RecordingId, Nemotron3DiarizationSpeakerCache] = {}
+        self._memories = WeakKeyDictionary[RememberedWhileHeld, Nemotron3DiarizationSpeakerCache]()
 
     @torch.inference_mode()
     def __call__(self, steps: Sequence[DiarizerStep]) -> list[torch.Tensor]:
         memories = [
-            self._memories.setdefault(step.recording, Nemotron3DiarizationSpeakerCache(self._remembering))
+            self._memories.setdefault(step.so_far, Nemotron3DiarizationSpeakerCache(self._remembering))
             for step in steps
         ]
         batch = _after_what_is_remembered(self._model.model.audio_tower.embedder(self._view(steps)), memories)
@@ -66,8 +67,6 @@ class Diarizer:
                 self._chunk_frames,
             )
             start = batch.new_from[n] * per_frame
-            if steps[n].is_last:
-                del self._memories[steps[n].recording]
             chances.append(logits[n, start : start + self._chunk_frames * per_frame].sigmoid().cpu())
         return chances
 

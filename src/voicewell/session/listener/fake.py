@@ -1,8 +1,10 @@
+import asyncio
 import functools
 import math
 import zlib
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, replace
+from weakref import WeakSet
 
 import numpy as np
 import numpy.typing as npt
@@ -14,6 +16,7 @@ from voicewell.session.listener import (
     HeardAs,
     HeardLive,
     RecordingId,
+    RememberedWhileHeld,
     Streaming,
     Stretch,
     as_heard,
@@ -110,6 +113,12 @@ class FakeListener:
         self._script = script
         self._fails_from = fails_from
         self._phones: dict[str, str] = {}
+        self.answers = True
+        self._remembered = WeakSet[RememberedWhileHeld]()
+
+    @property
+    def recordings_remembered(self) -> int:
+        return len(self._remembered)
 
     def knows(self, phone: str, *, audio_key: AudioKey) -> None:
         self._phones[audio_key] = phone
@@ -117,6 +126,11 @@ class FakeListener:
     async def who_talks(self, steps: Sequence[DiarizerStep]) -> list[torch.Tensor]:
         if any(step.starts_at >= self._fails_from for step in steps):
             raise _ModelsFailed("the scripted models fail")
+        for step in steps:
+            assert step.first_frame == 0 or step.so_far in self._remembered, "a Recording still on was forgotten"
+            self._remembered.add(step.so_far)
+        if not self.answers:
+            await asyncio.Event().wait()
         return [self._chances(step) for step in steps]
 
     async def live(self, stretches: Sequence[Stretch]) -> list[HeardLive | None]:

@@ -18,6 +18,7 @@ __all__ = [
     "Listener",
     "Piece",
     "RecordingId",
+    "RememberedWhileHeld",
     "Streaming",
     "Stretch",
     "as_heard",
@@ -52,13 +53,17 @@ class Streaming:
         return max(self.first_chunk, self.chunk)
 
 
+class RememberedWhileHeld:
+    pass
+
+
 @dataclass(frozen=True)
 class DiarizerStep:
     recording: RecordingId
     samples: torch.Tensor
     first_frame: int
     starts_at: float
-    is_last: bool
+    so_far: RememberedWhileHeld
 
 
 @dataclass(frozen=True)

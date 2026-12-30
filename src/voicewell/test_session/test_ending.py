@@ -1,3 +1,9 @@
+import gc
+from collections.abc import AsyncGenerator
+from contextlib import asynccontextmanager
+
+import pytest
+
 from voicewell.session.listener.fake import FakeListener, Said, sound_at
 from voicewell.session.messages import EndSession, SessionEnded
 from voicewell.session.writer.fake import FakeWriter
@@ -12,6 +18,7 @@ from voicewell.test_session.playing import (
     a_session,
     ann_heard_by_the_host,
     has_ended_on,
+    heard_by_two,
     names_kept,
     naming,
     played,
@@ -22,6 +29,15 @@ from voicewell.test_session.playing import (
 
 ONE_TURN_READ_AND_TRANSLATED_TOKENS = 1200
 TWO_TURNS_READ_AND_TRANSLATED_TOKENS = 2400
+
+
+@asynccontextmanager
+async def collected_only_when_let_go() -> AsyncGenerator[None, None]:
+    gc.disable()
+    try:
+        yield
+    finally:
+        gc.enable()
 
 
 class TestEnding:
@@ -157,6 +173,25 @@ class TestEnding:
 
             assert not session.over
             assert shown(host) == ["[kor_Hang] WE WILL MEET in the hall tomorrow at nine (not captioned)"]
+
+    @pytest.mark.parametrize("listener_answers", [True, False])
+    @played
+    async def test_the_listener_then_remembers_nothing_of_phones_that_were_still_recording(
+        self, *, listener_answers: bool
+    ) -> None:
+        listener = FakeListener([Said("Ann", 1.0, "good morning everyone", EVERY_PHONE)])
+        async with a_session(listener) as session, collected_only_when_let_go():
+            two = await heard_by_two(session, [])
+            await session.play_for(3)
+            listener.answers = listener_answers
+            await session.play_for(1)
+
+            assert listener.recordings_remembered == len((two.host, two.guest))
+
+            await two.host.say(EndSession())
+            await session.ended()
+
+            assert listener.recordings_remembered == 0
 
     @played
     async def test_a_session_that_can_no_longer_hear_ends_as_any_other(self) -> None:
