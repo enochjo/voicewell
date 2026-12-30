@@ -1,0 +1,81 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")/../../../.."
+
+usage="verify up <run> | doctor <run> | drive <run> <journey> [--on webkit] < steps | down <run>"
+does=${1:?$usage} run=${2:?$usage}
+all="phone_page/pictures/verify"
+kept="$all/$run"
+
+is_up() {
+  [[ -f "$1/process" ]] && ps -o args= -p "$(cat "$1/process")" 2>/dev/null | grep -q run-faked
+}
+
+wrong() {
+  printf 'Not worth driving: %s\n' "$1" >&2
+  exit 1
+}
+
+up() {
+  local other
+  for other in "$all"/*/; do
+    ! is_up "${other%/}" || wrong "run $(basename "$other") is up, and starting builds the page it serves again. Take it down first."
+  done
+  rm -rf "$kept/disk"
+  mkdir -p "$kept/disk"
+  touch "$kept/began"
+  set -m
+  TMPDIR="$PWD/$kept/disk" scripts/run-faked --port 0 >"$kept/voicewell.log" 2>&1 &
+  echo $! >"$kept/process"
+  set +m
+  for ((waited = 0; waited < 180; waited++)); do
+    if grep -o 'http://localhost:[0-9]*' "$kept/voicewell.log" >"$kept/address"; then
+      doctor
+      return
+    fi
+    is_up "$kept" || break
+    sleep 1
+  done
+  cat "$kept/voicewell.log" >&2
+  down
+  wrong "it never said where to open it."
+}
+
+doctor() {
+  local address script newer
+  is_up "$kept" || wrong "run $run isn't up."
+  address=$(cat "$kept/address")
+  script=$(curl -fsS --max-time 10 "$address/" | grep -o '/assets/index-[^"]*\.js') || wrong "$address serves no Phone page."
+  curl -fsS --max-time 10 -o /dev/null "$address$script" || wrong "$address doesn't serve its own $script."
+  [[ ! phone_page/dist/index.html -nt "$kept/address" ]] \
+    || wrong "another command built the Phone page again since. Take it down and up again."
+  newer=$(find src/voicewell phone_page/page -name node_modules -prune -o -type f ! -name '*.pyc' -newer "$kept/began" -print | head -3)
+  [[ -z "$newer" ]] || wrong "the code changed since it started: $newer. Take it down and up again."
+  compgen -G "$kept/disk/*/front_desk.sqlite3" >/dev/null || wrong "its Front desk has no database."
+  echo "Run $run is worth driving, at $address."
+}
+
+down() {
+  local group
+  if is_up "$kept"; then
+    group=$(cat "$kept/process")
+    kill -- "-$group"
+    for ((waited = 0; waited < 50; waited++)); do
+      kill -0 -- "-$group" 2>/dev/null || break
+      sleep 0.2
+    done
+    ! kill -0 -- "-$group" 2>/dev/null || wrong "run $run was told to stop and hasn't."
+  fi
+  rm -rf "$kept/disk" "$kept/process" "$kept/address" "$kept/began"
+  echo "Run $run is down. Its evidence stays in $kept."
+}
+
+[[ "$run" =~ ^[a-z0-9-]+$ ]] || wrong "a run is named in small letters, digits and hyphens."
+case $does in
+  up | doctor | down) "$does" ;;
+  drive)
+    doctor
+    uv run --locked python .claude/skills/verify-voicewell/scripts/drive.py "$kept" "${@:3}"
+    ;;
+  *) wrong "$usage" ;;
+esac

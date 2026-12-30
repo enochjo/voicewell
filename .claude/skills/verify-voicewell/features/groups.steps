@@ -1,0 +1,47 @@
+hal opens /
+hal taps Continue with a fake Google
+hal taps a new Group
+hal types Chess
+hal pictures 1-naming
+hal taps Create
+hal sees Start session
+hal taps Start session
+hal taps Join session
+hal taps Copy link
+ida follows hal
+ida taps Join without mic
+ida taps Menu
+ida taps Become a Member
+ida pictures 2-offered
+ida taps Continue with a fake Google
+ida confirms Become a Member
+ida sees You're a Member of Chess
+ida pictures 3-a-member
+hal taps Menu
+hal taps End session
+hal taps End for everyone
+ida sees The session has ended.
+ida taps Go to Start
+ida sees Start a session with
+ida pictures 4-on-her-start
+hal reloads
+hal taps Chess
+hal taps See Members
+hal pictures 5-members
+hal taps ida
+hal sees ida won't see Chess
+hal pictures 6-removing
+hal taps Remove from Group
+hal loses Remove from Group
+hal pictures 7-removed
+ida reloads
+ida sees a new Group
+ida pictures 8-gone-from-her-start
+hal taps Leave Group
+hal sees You're its last Member
+hal pictures 9-leaving
+owner runs voices
+hal confirms Leave Group
+hal sees a new Group
+hal pictures 10-left
+owner runs voices
