@@ -420,21 +420,25 @@ def test_however_fast_people_talk_the_newest_words_stay_in_view(followed: _Follo
 
 
 def test_new_words_glide_into_view_and_never_jump(followed: _Followed) -> None:
-    long = _says(_NEXT, more=3)
     said = {
         "a new Bubble": _says(_NEXT, more=0),
         "it gains a line": _says(_NEXT, more=1),
         "it gains more": _says(_NEXT, more=2),
-        "it gains still more": long,
-        "it is corrected": replace(long, caption=long.caption.replace("grandmother", "grandfather")),
+        "it gains still more": _says(_NEXT, more=3),
         "it loses them": _says(_NEXT, more=0),
         "a long Bubble after that": _says(21, more=3),
     }
+    corrected = replace(_says(21, more=3), caption=_says(21, more=3).caption.replace("little", "lot"))
 
-    watched = followed(lambda conversation: conversation.watched_in_turn(said))
+    async def talk(conversation: _Conversation) -> dict[str, _Watched]:
+        watched = await conversation.watched_in_turn({**said, "one word of it is corrected": corrected})
+        await conversation.phone.sees("It says a lot more")
+        return watched
 
-    assert [_grew(watched[name], bubble.id) for name, bubble in said.items()] == [0, 1, 1, 1, 0, -1, 0]
-    assert [max(one[-1].bubbles) for one in watched.values()] == [20, 20, 20, 20, 20, 20, 21]
+    watched = followed(talk)
+
+    assert [_grew(watched[name], bubble.id) for name, bubble in said.items()] == [0, 1, 1, 1, -1, 0]
+    assert [max(watched[name][-1].bubbles) for name in said] == [20, 20, 20, 20, 20, 21]
     wrong = {"hidden": _over(0, _hidden_px, watched), "jumped": _over(0, _jumped_px, watched)}
     assert wrong == {"hidden": {}, "jumped": {}}
 
@@ -467,15 +471,20 @@ def test_a_scroll_the_reader_didnt_make_never_stops_the_following(followed: _Fol
     assert _over(0, _hidden_px, watched) == {}
 
 
-def test_a_bubble_taken_back_as_another_comes_never_stops_the_following(followed: _Followed) -> None:
+def test_bubbles_taken_back_as_others_come_never_stop_the_following(followed: _Followed) -> None:
     async def taken_back(conversation: _Conversation) -> dict[str, _Watched]:
         await conversation.watched([_says(_NEXT, more=3)], every=0)
-        return {"another": await conversation.watched([BubbleGone(TurnId(_NEXT)), _says(21, more=3)], every=0)}
+        return {
+            f"{number} instead of {number - 1}": await conversation.watched(
+                [BubbleGone(TurnId(number - 1)), _says(number, more=3)], every=0
+            )
+            for number in (21, 22, 23)
+        }
 
     watched = followed(taken_back)
 
-    before, after = watched["another"][0], watched["another"][-1]
-    assert [sorted(frame.bubbles)[-2:] for frame in (before, after)] == [[19, 20], [19, 21]]
+    assert [sorted(one[0].bubbles)[-2:] for one in watched.values()] == [[19, 20], [19, 21], [19, 22]]
+    assert [sorted(one[-1].bubbles)[-2:] for one in watched.values()] == [[19, 21], [19, 22], [19, 23]]
     assert _over(0, _hidden_px, watched) == {}
 
 
