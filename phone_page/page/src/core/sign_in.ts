@@ -11,6 +11,7 @@ export type SignInState =
   | {
       readonly kind: "checking";
       readonly mark: SignInMark | null;
+      readonly untriedHostLink: HostLink | null;
       readonly group: Group | null;
       readonly speechModels: SpeechModels | null;
       readonly silent: boolean;
@@ -29,6 +30,10 @@ export type SignInState =
       readonly silent: boolean;
     }
   | ({ readonly kind: "signed_in" } & Account);
+
+export interface HostLink {
+  readonly mark: SignInMark;
+}
 
 export interface Account extends Omit<AccountShown, "kind"> {
   readonly group: Group | null;

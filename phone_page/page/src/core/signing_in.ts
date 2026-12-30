@@ -3,7 +3,7 @@ import { accountAnswers, accountHandlers, accountTold, askingAccount } from "./a
 import { ASKED_AGAIN_AFTER_SECONDS, answerIn, asking, askingLater, onAnswer, SILENT_AFTER_SECONDS } from "./front_desk";
 import type { SignInHappening } from "./happening";
 import { type Kept, keeping } from "./kept";
-import type { GoogleButtonShown, SignInState, SignInWay } from "./sign_in";
+import type { GoogleButtonShown, HostLink, SignInState, SignInWay } from "./sign_in";
 import type { Effect, SignInAnswers, SignInHandlers, SignInStep } from "./step";
 
 const awaitingSilence: Effect = {
@@ -12,15 +12,28 @@ const awaitingSilence: Effect = {
   happening: { kind: "sign_in_unanswered" },
 };
 
-export function checking({ signIn: mark, lastStart }: Pick<Kept, "signIn" | "lastStart">): SignInStep {
+type Checking = Extract<SignInState, { readonly kind: "checking" }>;
+
+export function checking(
+  { signIn: mark, lastStart }: Pick<Kept, "signIn" | "lastStart">,
+  untriedHostLink: HostLink | null,
+): SignInStep {
   return {
     signIn: {
       kind: "checking",
       mark,
+      untriedHostLink,
       group: lastStart?.group ?? null,
       speechModels: lastStart?.speechModels ?? null,
       silent: false,
     },
+    effects: [askingAccount(mark), awaitingSilence],
+  };
+}
+
+function tryingHostLink(signIn: Checking, { mark }: HostLink): SignInStep {
+  return {
+    signIn: { ...signIn, mark, untriedHostLink: null, silent: false },
     effects: [askingAccount(mark), awaitingSilence],
   };
 }
@@ -78,10 +91,14 @@ export const signInHandlers: SignInHandlers<SignInHappening> = {
     }
     const answer = answerIn(asked.kind, text);
     if (answer?.kind === "signed_out") {
+      const signsIn = signInWay(answer);
+      if (signsIn.kind === "host_link" && signIn.kind === "checking" && signIn.untriedHostLink !== null) {
+        return tryingHostLink(signIn, signIn.untriedHostLink);
+      }
       return {
         signIn: {
           kind: "signed_out",
-          signsIn: signInWay(answer),
+          signsIn,
           group: signIn.group,
           speechModels: signIn.speechModels,
         },
@@ -113,7 +130,7 @@ export const signInHandlers: SignInHandlers<SignInHappening> = {
     if (signIn.kind !== "signed_in") {
       throw new Error(`The person signed out while ${signIn.kind}`);
     }
-    const again = checking({ signIn: null, lastStart: null });
+    const again = checking({ signIn: null, lastStart: null }, null);
     const signingOut = asking({ kind: "sign_out", sign_in: signIn.sign_in });
     return { signIn: again.signIn, effects: [keeping({ signIn: null }), signingOut, ...again.effects] };
   },

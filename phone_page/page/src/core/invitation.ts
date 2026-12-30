@@ -4,6 +4,7 @@ import { named } from "../wire/read";
 import type { InvitationHappening } from "./happening";
 import { type PageHeld, pageIn } from "./held";
 import { type Copying, isHeardOf, type Place } from "./place";
+import type { HostLink } from "./sign_in";
 import { startWaitedOn } from "./start_up";
 import { type Handlers, type Step, unchanged } from "./step";
 
@@ -39,9 +40,9 @@ export function invitedBy(pageAddress: string): GuestKey | null {
   return key === null ? null : named<GuestKey>(key);
 }
 
-export function hostLinkMark(pageAddress: string): SignInMark | null {
+export function hostLinkIn(pageAddress: string): HostLink | null {
   const mark = carriedBy({ pageAddress, name: HOST_LINK_MARK });
-  return mark === null ? null : named<SignInMark>(mark);
+  return mark === null ? null : { mark: named<SignInMark>(mark) };
 }
 
 function carriedBy({ pageAddress, name }: { readonly pageAddress: string; readonly name: string }): string | null {
