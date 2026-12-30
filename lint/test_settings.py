@@ -3,7 +3,8 @@ from pathlib import PurePath
 
 import pytest
 
-from lint.settings import what_loosens
+from lint.files import TOP
+from lint.settings import limits_raised, settings_nobody_lists, what_loosens
 from lint.shell import shell_past_its_job
 
 _STOPS = "#!/usr/bin/env bash\nset -euo pipefail\n"
@@ -52,3 +53,19 @@ def test_what_lets_a_tool_off_is_told_from_what_holds_it(loose: Sequence[str], f
 def test_a_script_stops_at_a_failure_and_does_one_language(times: int, body: str) -> None:
     said = [line for line in shell_past_its_job({PurePath("scripts/a"): body}) if line.startswith("scripts/a:")]
     assert [line.split(": ")[1] for line in said] == ["shell"] * times
+
+
+@pytest.mark.parametrize(
+    ("times", "path"),
+    [(1, ".shellcheckrc"), (1, ".jscpd.json"), (1, "src/ruff.toml"), (0, "biome.json"), (0, "src/voicewell/a.py")],
+)
+def test_a_tools_settings_are_only_where_a_rule_reads_them(times: int, path: str) -> None:
+    assert len(list(settings_nobody_lists([PurePath(path)]))) == times
+
+
+def test_a_limit_never_goes_up() -> None:
+    files = ("lint/rules.py", "lint/sizes.py", "lint/ruff.toml", "lint/biome-settings.json")
+    texts = {file: (TOP / file).read_text() for file in files}
+    assert list(limits_raised(texts)) == []
+    raised = {**texts, "lint/sizes.py": texts["lint/sizes.py"].replace("_MOST_BRANCHES = 8", "_MOST_BRANCHES = 14")}
+    assert len(list(limits_raised(raised))) == 1

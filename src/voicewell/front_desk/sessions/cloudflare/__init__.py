@@ -1,10 +1,12 @@
 from typing import Protocol
 
+from voicewell.shared.keys import Key
+
 __all__ = ["Cloudflare"]
 
 
 class Cloudflare(Protocol):
-    async def make_tunnel(self, name: str) -> str: ...
+    async def make_tunnel(self, name: str) -> Key: ...
 
     def address(self, name: str) -> str: ...
 

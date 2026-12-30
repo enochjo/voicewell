@@ -3,16 +3,29 @@ from dataclasses import dataclass
 from datetime import datetime
 from decimal import Decimal
 from enum import StrEnum
-from typing import Literal, Protocol
+from typing import Literal, NewType, Protocol
 
+from voicewell.shared.keys import Key
 from voicewell.shared.tasks import WentWrong
 
-__all__ = ["Card", "GpuState", "HeldByRunPod", "NoLog", "NoneFree", "Refused", "RentedGpu", "RunPod", "RunPodFailed"]
+__all__ = [
+    "ANTHROPIC_KEY_HELD",
+    "HUGGING_FACE_KEY_HELD",
+    "Card",
+    "GpuId",
+    "GpuState",
+    "NoLog",
+    "NoneFree",
+    "Refused",
+    "RentedGpu",
+    "RunPod",
+    "RunPodFailed",
+]
 
 
-class HeldByRunPod(StrEnum):
-    ANTHROPIC_KEY = "{{ RUNPOD_SECRET_anthropic_api_key }}"
-    HUGGING_FACE_KEY = "{{ RUNPOD_SECRET_huggingface_token }}"
+ANTHROPIC_KEY_HELD = Key("{{ RUNPOD_SECRET_anthropic_api_key }}")
+HUGGING_FACE_KEY_HELD = "{{ RUNPOD_SECRET_huggingface_token }}"
+GpuId = NewType("GpuId", str)
 
 
 @dataclass(frozen=True)
@@ -32,7 +45,7 @@ class GpuState(StrEnum):
 
 @dataclass(frozen=True)
 class RentedGpu:
-    gpu: str
+    gpu: GpuId
     name: str
     state: GpuState
     card: str
@@ -63,10 +76,10 @@ class RunPod(Protocol):
 
     async def rent(
         self, name: str, card: Card, *, start_script: str, settings: Mapping[str, str], stop_at: datetime
-    ) -> str | NoneFree: ...
+    ) -> GpuId | NoneFree: ...
 
     async def rented(self) -> list[RentedGpu]: ...
 
-    async def log(self, gpu: str) -> str | NoLog: ...
+    async def log(self, gpu: GpuId) -> str | NoLog: ...
 
-    async def end(self, gpu: str) -> None: ...
+    async def end(self, gpu: GpuId) -> None: ...

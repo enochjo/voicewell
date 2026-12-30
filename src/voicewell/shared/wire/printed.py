@@ -44,7 +44,7 @@ def _schema(holds: Holds) -> Mapping[str, object]:
             fields = {name: _schema(field.holds) for name, field in fields_of(form).items()}
             return {"type": "object", "properties": fields, "required": [*fields], "additionalProperties": False}
         case Words() | OrNone() | ByName() | Records():
-            raise TypeError(f"no form holds {holds}")
+            raise TypeError(f"no form holds {type(holds).__name__}")
 
 
 def typescript(

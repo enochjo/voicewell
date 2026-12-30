@@ -82,7 +82,7 @@ class HaikuWriter:
         answered = await self._anthropic.fill_in(asked)
         translated = _in_one_line(getattr(answered, language.lower()))
         if not translated:
-            raise HaikuFailed(f"Haiku gave no {language}")
+            raise HaikuFailed(f"Haiku gave no words in {request.into}")
         return translated
 
 

@@ -189,12 +189,12 @@ def _run_and_keep_results(file: str, its: _Picked, hang_stop_at: float) -> _Ende
         code = code_now()
         ended = _run_until_hang_stop(file, its, hang_stop_at, results=results)
         told = read(results)
-        if ended == COULDNT_RUN and any(one.why is not None for one in told):
-            ended = 1
         if isinstance(ended, _StillRunning):
             told.append(
                 Outcome(_to_its_end(file, its), f"still running at {_as_duration(_HANG_STOP_SECONDS)}, the Hang stop")
             )
+        elif ended == COULDNT_RUN and any(one.why is not None for one in told):
+            ended = 1
         elif ended == 0:
             told.append(Outcome(_to_its_end(file, its), None))
         return _Ended(ended, keep_and_find_unreliable(told, code))

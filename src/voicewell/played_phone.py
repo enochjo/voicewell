@@ -2,6 +2,7 @@ import asyncio
 from array import array
 from collections.abc import AsyncGenerator, Awaitable, Callable, Mapping
 from contextlib import AbstractAsyncContextManager, asynccontextmanager
+from datetime import timedelta
 from typing import Protocol
 
 import websockets
@@ -137,7 +138,7 @@ async def heard_in_real_time(
 ) -> None:
     while True:
         await hears(sound)
-        await clock.sleep(len(sound) / rate)
+        await clock.sleep(timedelta(seconds=len(sound) / rate))
 
 
 def over_the_web(session_address: str, headers: Mapping[str, str]) -> Connect:

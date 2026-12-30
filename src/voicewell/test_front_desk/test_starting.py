@@ -17,6 +17,7 @@ from voicewell.front_desk.website import asks
 from voicewell.gpus import Card
 from voicewell.gpus.runpod.fake import FakeGpu, Trouble
 from voicewell.shared.desk_link import HostKey
+from voicewell.shared.keys import Key
 from voicewell.shared.names import MadeName
 from voicewell.test_front_desk.evening import (
     A5000,
@@ -71,7 +72,7 @@ async def test_a_start_is_followed_until_the_session_answers_at_its_address(v: V
     assert await guest.follows(hosts.guest_key) == Ready(guests, address)
     order = v.sessions[0].order
     assert (order.host_key, order.guest_key) == (FIRST, hosts.guest_key)
-    assert gpu.settings["TUNNEL_TOKEN"] == v.cloudflare.tunnels[gpu.name]
+    assert gpu.settings["TUNNEL_TOKEN"] == v.cloudflare.tunnels[gpu.name].in_the_clear
     assert gpu.stop_at == at(120)
     assert at(110) < order.end_by < at(119)
 
@@ -358,7 +359,7 @@ async def test_our_code_goes_only_to_the_gpu_of_a_session_that_is_starting(v: Vo
     await v.until(1)
     secret = v.sessions[0].order.session_secret
     given = await v.fetches_the_code(secret)
-    refused = [await v.fetches_the_code("made-up")]
+    refused = [await v.fetches_the_code(Key("made-up"))]
     await v.until(4)
     refused.append(await v.fetches_the_code(secret))
     await host.ends(FIRST)
@@ -381,7 +382,7 @@ async def test_a_sessions_gpu_opens_its_tunnel_to_the_session_and_stays_only_aft
     await (await v.host()).starts(FIRST)
     await v.until(1)
     (gpu,) = v.runpod.gpus
-    code = await v.fetches_the_code(gpu.settings["SESSION_SECRET"])
+    code = await v.fetches_the_code(Key(gpu.settings["SESSION_SECRET"]))
     (tmp_path / "code.tar.gz").write_bytes(code.content)
 
     assert stay_after_the_start_script(gpu, tmp_path, fetching=fetching, session=session) == stays

@@ -100,7 +100,7 @@ class Database:
                 if_it_fails="Couldn't copy the Front desk's database to the Home shelf; it is tried again",
             )
             copied = copied if isinstance(now, Failed) else now
-            await self._clock.sleep(_COPIED_EVERY.total_seconds())
+            await self._clock.sleep(_COPIED_EVERY)
 
     async def _copy_if_changed(self, *, since: int | None) -> int:
         (by_others,) = self.read(_ChangesByOthers, "PRAGMA data_version")

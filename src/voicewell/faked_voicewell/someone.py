@@ -3,6 +3,7 @@ from base64 import b64encode
 from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
+from datetime import timedelta
 
 import httpx2
 
@@ -19,7 +20,7 @@ from voicewell.shared.wire import Unreadable, read_exactly, written
 PHONE_COOKIE = "phone"
 ID_TOKEN_PATH = "/faked/id_token"
 _WITHIN_SECONDS = 20
-_ASKS_AGAIN_AFTER_SECONDS = 0.2
+_ASKS_AGAIN_AFTER = timedelta(seconds=0.2)
 
 
 @dataclass(frozen=True)
@@ -64,7 +65,7 @@ class Someone:
     @asynccontextmanager
     async def joins(self, key: PageKey, *, language: Language) -> AsyncGenerator[Phone, None]:
         while isinstance(on := await self._asks(asks.FOLLOW_START, asks.FollowStart(key)), OnItsWay):
-            await self._clock.sleep(_ASKS_AGAIN_AFTER_SECONDS)
+            await self._clock.sleep(_ASKS_AGAIN_AFTER)
         assert isinstance(on, Ready), f"the session can't be joined: {on}"
         async with arrives(over_the_web(on.address, self._cookie), key=key, language=language) as phone:
             yield phone

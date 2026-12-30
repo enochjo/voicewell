@@ -70,6 +70,18 @@ def _given_for_nothing(file: TypedFile, node: ast.AST, named: Mapping[str, ast.e
     for given in (*_defaults(file, node), *_instead(file, node)):
         if settled(file, given) and not says_there_is_none(file, given, named) and not _is_one_of_a_few(file, given):
             yield given
+    match node:
+        case ast.Call(func=ast.Attribute(value=held, attr="get"), args=[_, given]) if _is_by_name(file, held) and (
+            _is_looked_up(file, given)
+        ):
+            yield given
+        case _:
+            pass
+
+
+def _is_looked_up(file: TypedFile, given: ast.expr) -> bool:
+    is_a_name = isinstance(given, ast.Attribute) and any(made.is_enum for made in file.classes_of(given))
+    return is_a_name or (isinstance(given, ast.Subscript) and settled(file, given.value))
 
 
 def _is_one_of_a_few(file: TypedFile, given: ast.expr) -> bool:

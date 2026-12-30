@@ -99,7 +99,7 @@ class Bench:
         await self.gpu(settings)
 
     async def runs_the_start_script(self, settings: Mapping[str, str]) -> None:
-        await self.clock.sleep(self._stays_after_working(settings))
+        await self.clock.sleep(timedelta(seconds=self._stays_after_working(settings)))
 
     def _stays_after_working(self, settings: Mapping[str, str]) -> float:
         machine = self.folder / self.runpod.gpus[-1].id
@@ -207,7 +207,7 @@ class TestRentingAGpu:
     def test_a_job_survives_the_home_shelf_being_out_of_reach_for_a_while(self, bench: Bench) -> None:
         async def works_while_the_shelf_is_away(settings: Mapping[str, str]) -> None:
             bench.shelf.unreachable = True
-            await bench.clock.sleep(5 * 60)
+            await bench.clock.sleep(timedelta(minutes=5))
             bench.shelf.unreachable = False
             await bench.runs_the_start_script(settings)
 
@@ -274,7 +274,7 @@ class TestRentingAGpu:
         self, bench: Bench, capsys: pytest.CaptureFixture[str]
     ) -> None:
         async def works_for_20_minutes(settings: Mapping[str, str]) -> None:
-            await bench.clock.sleep(20 * 60)
+            await bench.clock.sleep(timedelta(minutes=20))
             await bench.runs_the_start_script(settings)
 
         bench.runpod.offers(A6000)

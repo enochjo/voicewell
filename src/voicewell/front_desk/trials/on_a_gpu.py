@@ -150,14 +150,18 @@ class _OnItsGpu:
             return True
         self._session.fails(self._clock.now())
         self._story.tell(f"{self.name} {wrong}")
-        await self._clock.sleep(read_settings(self._settings, StartSettings).stays_seconds_after_failing)
+        await self._clock.sleep(
+            timedelta(seconds=read_settings(self._settings, StartSettings).stays_seconds_after_failing)
+        )
         return False
 
     async def _what_goes_wrong_at_its_start(self) -> str | None:
-        await self._clock.sleep(self._random.uniform(10, 60))
+        await self._clock.sleep(timedelta(seconds=self._random.uniform(10, 60)))
         if not await self._code_fetched():
             return "gets no code"
-        await self._clock.sleep(self._random.uniform(60, 200) if self._luck.happens(chance=0.95) else 700)
+        await self._clock.sleep(
+            timedelta(seconds=self._random.uniform(60, 200) if self._luck.happens(chance=0.95) else 700)
+        )
         return "fails to start" if self._luck.happens(chance=self._luck.fails) else None
 
     async def _code_fetched(self) -> bool:
@@ -168,7 +172,7 @@ class _OnItsGpu:
             answer = await unless_lost(self._line.handle_async_request(asked))
             if not isinstance(answer, Failed) and answer.status_code == httpx2.codes.OK:
                 return True
-            await self._clock.sleep(wait_seconds)
+            await self._clock.sleep(timedelta(seconds=wait_seconds))
         return False
 
     async def serves(self) -> None:
@@ -195,7 +199,7 @@ class _OnItsGpu:
         fails_at = self._clock.now() + timedelta(minutes=self._random.uniform(0, 30))
         has_trouble, spends = self._luck.happens(chance=self._luck.fails), self._random.choice((100, 2_000, 100_000))
         while not self._ended.done():
-            await self._clock.sleep(5)
+            await self._clock.sleep(timedelta(seconds=5))
             if self._ended.done():
                 break
             if self._session.live_at is not None:
@@ -220,11 +224,13 @@ class _OnItsGpu:
 
     async def _says_it_ended(self, calling: asyncio.Task[None]) -> None:
         self._session.ends(self._ended.result())
-        await first_done(calling, self._clock.sleep(240))
+        await first_done(calling, self._clock.sleep(timedelta(seconds=240)))
         if calling.done():
             self._session.is_known_to_have_ended()
         self._story.tell(
             f"{self.name} has ended, and the Front desk {'knows' if self._session.end_heard else 'never heard'}"
         )
-        await self._clock.sleep(self._random.uniform(0, 10))
-        await self._front_desk.keep_voice(EnrolledVoice(VoiceId(self.name), "Ann", (0.5, 0.25)))
+        await self._clock.sleep(timedelta(seconds=self._random.uniform(0, 10)))
+        kept = await self._front_desk.keep_voice(EnrolledVoice(VoiceId(self.name), "Ann", (0.5, 0.25)))
+        if isinstance(kept, Failed):
+            self._story.tell(f"{self.name} couldn't have a voice kept")

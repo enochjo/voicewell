@@ -6,6 +6,7 @@ import boto3
 from botocore.exceptions import BotoCoreError, ClientError
 
 from voicewell.shared.home_shelf import HomeShelfFailed
+from voicewell.shared.keys import Key
 
 _TIGRIS = "https://fly.storage.tigris.dev"
 
@@ -19,10 +20,14 @@ def _asked() -> Generator[None, None, None]:
 
 
 class TigrisHomeShelf:
-    def __init__(self, bucket: str, *, key_id: str, secret: str) -> None:
+    def __init__(self, bucket: str, *, key_id: str, secret: Key) -> None:
         self._bucket = bucket
         self._s3 = boto3.client(
-            "s3", endpoint_url=_TIGRIS, region_name="auto", aws_access_key_id=key_id, aws_secret_access_key=secret
+            "s3",
+            endpoint_url=_TIGRIS,
+            region_name="auto",
+            aws_access_key_id=key_id,
+            aws_secret_access_key=secret.in_the_clear,
         )
 
     def put(self, name: str, content: bytes) -> None:

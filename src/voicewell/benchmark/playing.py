@@ -18,6 +18,7 @@ from voicewell.session.writer import Writer
 from voicewell.shared.clock import Clock
 from voicewell.shared.desk_link import GuestKey, HostKey, SessionOrder
 from voicewell.shared.desk_link.fake import FakeFrontDesk
+from voicewell.shared.keys import Key
 from voicewell.shared.languages import SPEAKABLE
 from voicewell.shared.serving import listens, port_of, serving
 from voicewell.shared.tasks import each_answer, started
@@ -30,12 +31,12 @@ _JITTER = np.random.default_rng(0)
 async def play(room: StoredRoom, listener: Listener, writer: Writer, *, clock: Clock) -> Played:
     recorded = room.recorded()
     order = SessionOrder(
-        "",
+        Key(""),
         front_desk_address="",
         host_key=HostKey("host"),
         guest_key=GuestKey("guest"),
         end_by=clock.now() + _LONGEST_ROOM,
-        anthropic_api_key="",
+        anthropic_api_key=Key(""),
     )
     session = Session(Outside(listener, writer, FakeFrontDesk().reached_by_a_session(), clock), order)
     listening = listens(0)
@@ -118,7 +119,7 @@ class _Mic:
     async def _until(self, place: int) -> None:
         gone = (self.clock.now() - self.began).total_seconds()
         late = self.link.delay_seconds + _JITTER.uniform(0.0, self.link.jitter_seconds)
-        await self.clock.sleep(max(0.0, place / RATE + late - gone))
+        await self.clock.sleep(timedelta(seconds=max(0.0, place / RATE + late - gone)))
 
 
 def _while_on(mic_off: Sequence[MicOff], *, samples: int) -> list[range]:

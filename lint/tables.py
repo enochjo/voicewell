@@ -155,7 +155,7 @@ class _Tables:
             )
             yield table_breach(file, line, says)
         for column in renamed_to(sql, {column for table in self._tables() for column in self._columns(table)}):
-            says = f"What this calls {column} isn't that column as it was saved. Read the column itself"
+            says = f"What this calls {column} isn't that column as it was saved, whatever it is called. Read each column by itself, and work it out in Python"
             yield table_breach(file, line, says)
 
     def _from_elsewhere(self, statement: Statement, tables: AbstractSet[str]) -> Iterator[Breach]:

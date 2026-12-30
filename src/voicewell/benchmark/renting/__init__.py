@@ -8,12 +8,12 @@ from pathlib import Path, PurePath
 from voicewell.benchmark import ROOMS, HaikuSettings, Stopped, StoredRoom
 from voicewell.benchmark.rooms import Script
 from voicewell.gpus import (
+    ANTHROPIC_KEY_HELD,
     ENDS_ITSELF_AFTER,
     Card,
     GpuJob,
     Gpus,
     GpuState,
-    HeldByRunPod,
     NoGpu,
     RentedGpu,
     RunPodFailed,
@@ -148,13 +148,7 @@ class _Rental:
                 if isinstance(rental, NoGpu):
                     unsaid = "RunPod didn't say whether it rented a GPU. Try again in a while."
                     raise Stopped(unsaid if rental.why is None else rental.why)
-                minutes = (self._ends_at - rental.rented_at) // timedelta(minutes=1)
-                print(
-                    f"Rented {self._name}, an {rental.card} at {dollars_of(rental.dollars_per_hour)} an hour, for "
-                    f"{minutes} minutes at most: {_cost(rental, self._ends_at)}.",
-                    flush=True,
-                )
-                return None if await self._worked() else rental.card
+                return None if await self._worked_on(rental) else rental.card
         finally:
             if isinstance(rental, RentedGpu):
                 print(f"The GPU is deleted. It cost {_cost(rental, self._renting.clock.now())}.", flush=True)
@@ -170,7 +164,7 @@ class _Rental:
             "ENDS_AT": str(int((self._ends_at - _HANDED_IN_WITHIN).timestamp())),
             "STAYS_SECONDS": str(int(_STAYS.total_seconds())),
         }
-        haiku = as_environment(HaikuSettings(HeldByRunPod.ANTHROPIC_KEY)) if self._errand.asks_haiku else {}
+        haiku = as_environment(HaikuSettings(ANTHROPIC_KEY_HELD)) if self._errand.asks_haiku else {}
         return GpuJob(
             code_address=shelf.link_to_read(self._code, lasts),
             code_headers={},
@@ -178,7 +172,13 @@ class _Rental:
             settings=settings | haiku,
         )
 
-    async def _worked(self) -> bool:
+    async def _worked_on(self, rental: RentedGpu) -> bool:
+        minutes = (self._ends_at - rental.rented_at) // timedelta(minutes=1)
+        print(
+            f"Rented {self._name}, an {rental.card} at {dollars_of(rental.dollars_per_hour)} an hour, for {minutes} "
+            f"minutes at most: {_cost(rental, self._ends_at)}.",
+            flush=True,
+        )
         clock = self._renting.clock
         handed_in = _HandedIn(self._renting.shelf, self._handed_in, brings=self._errand.brings)
         while True:
@@ -190,7 +190,7 @@ class _Rental:
                 raise Stopped("The GPU stopped before it handed anything in.")
             if clock.now() >= self._ends_at:
                 raise Stopped("The GPU ran out of time before it handed anything in.")
-            await clock.sleep(_LOOKED_AT_EVERY.total_seconds())
+            await clock.sleep(_LOOKED_AT_EVERY)
 
 
 def _whether_it_worked(handed_in: _HandedIn) -> bool | Failed | None:

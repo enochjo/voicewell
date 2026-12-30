@@ -12,7 +12,7 @@ FACTS: Mapping[str, str] = {
     "voicewell.gpus.code.entry.size": "a file on its way into the code's archive, sized before it is written",
     "voicewell.gpus.end.missing_since": "since when RunPod has shown no such GPU, as it leaves a new one out at first. The session's Stage waits for this ask to end",
     "voicewell.gpus.rent.refused": "why the first Card was passed over, told if none is rented, and forgotten when this ask ends",
-    "voicewell.gpus.runpod.adapter._lines_until_quiet.quiet_after_seconds": "how long to wait for the next line, once a first line of the log has come",
+    "voicewell.gpus.runpod.adapter._lines_until_quiet.quiet_after": "how long to wait for the next line, once a first line of the log has come",
     "voicewell.gpus.runpod.adapter.log.said": "the lines of one log as they are read, given back when the ask ends",
     "voicewell.session.Session._begun: Future[Conversation]": "wakes the Phones that came before the Group's voices were read, and hands them the conversation",
     "voicewell.session.Session._ended: Future[datetime]": "when the session ended, set as its conversation ends, to wake what waits for that",

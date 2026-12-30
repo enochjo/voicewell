@@ -23,6 +23,7 @@ from voicewell.shared.desk_link.voices import (
     voice_saved,
     what_stands,
 )
+from voicewell.shared.keys import Key
 from voicewell.shared.tasks import Failed, first_done
 from voicewell.shared.web import key_shown
 from voicewell.shared.wire import read_any_version, written
@@ -57,8 +58,8 @@ log = logging.getLogger(__name__)
 
 SESSION_PORT = 8080
 
-_CALLS_EVERY_SECONDS = 10
-_TELLS_ITS_END_EVERY_SECONDS = 2
+_CALLS_EVERY = timedelta(seconds=10)
+_TELLS_ITS_END_EVERY = timedelta(seconds=2)
 
 
 HostKey = NewType("HostKey", str)
@@ -68,12 +69,12 @@ type PageKey = HostKey | GuestKey
 
 @dataclass(frozen=True)
 class SessionOrder:
-    session_secret: str
+    session_secret: Key
     front_desk_address: str
     host_key: HostKey
     guest_key: GuestKey
     end_by: datetime
-    anthropic_api_key: str
+    anthropic_api_key: Key
 
 
 HAIKU = "claude-haiku-5-5"
@@ -127,9 +128,9 @@ async def keep_calling_in(
             if ended_ago is not None:
                 return
         if ended_ago is not None:
-            await clock.sleep(_TELLS_ITS_END_EVERY_SECONDS)
+            await clock.sleep(_TELLS_ITS_END_EVERY)
             continue
-        await first_done(clock.sleep(_CALLS_EVERY_SECONDS), ended)
+        await first_done(clock.sleep(_CALLS_EVERY), ended)
 
 
 @dataclass(frozen=True)
@@ -144,7 +145,7 @@ CODE_PATH = "/session/code"
 
 
 class DeskJobs[Session](Protocol):
-    def carrying(self, session_secret: str) -> Session | None: ...
+    def carrying(self, session_secret: Key) -> Session | None: ...
 
     def may_have_the_code(self, session: Session) -> bool: ...
 

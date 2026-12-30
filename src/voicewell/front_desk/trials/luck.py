@@ -4,6 +4,7 @@ from random import Random
 
 from voicewell.front_desk.trials.story import Story
 from voicewell.gpus import LEFT_OUT_FOR, GpuState, RentedGpu
+from voicewell.gpus.runpod import GpuId
 from voicewell.gpus.runpod.fake import Trouble
 
 _LEFT_OUT_AT_MOST = LEFT_OUT_FOR - timedelta(seconds=20)
@@ -38,7 +39,7 @@ class Luck:
         self.calm = not self.restless
         self._out: list[Out] = []
         self._runpod_back_at = self._clock.now()
-        self._spells: dict[str, list[_Spell]] = {}
+        self._spells: dict[GpuId, list[_Spell]] = {}
 
     def happens(self, *, chance: float) -> bool:
         return self.random.random() < chance

@@ -118,8 +118,8 @@ class _SkippingClock:
     def now(self) -> datetime:
         return self._clock.now() + self._skipped
 
-    async def sleep(self, seconds: float) -> None:
-        await self._clock.sleep(seconds)
+    async def sleep(self, lasts: timedelta) -> None:
+        await self._clock.sleep(lasts)
 
     def skips(self, seconds: float) -> None:
         self._skipped += timedelta(seconds=seconds)
@@ -301,7 +301,7 @@ class ServedVoicewell(FakedVoicewell):
 
     async def _talk(self, room: _Room) -> None:
         for saying in itertools.cycle(self._conversation):
-            await self._clock.sleep(room.script.says(saying.speaker, words=saying.words))
+            await self._clock.sleep(timedelta(seconds=room.script.says(saying.speaker, words=saying.words)))
 
 
 @functools.cache

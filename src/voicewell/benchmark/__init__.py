@@ -7,6 +7,7 @@ import numpy.typing as npt
 import soundfile
 
 from voicewell.session.ids import VoiceNumber
+from voicewell.shared.keys import Key
 from voicewell.shared.languages import Language
 from voicewell.shared.wire import read_any_version, written
 
@@ -45,7 +46,7 @@ class Grade(IntEnum):
 
 @dataclass(frozen=True)
 class HaikuSettings:
-    haiku_api_key: str
+    haiku_api_key: Key
 
 
 @dataclass(frozen=True)

@@ -50,7 +50,8 @@ _REPLACES_THE_SHELL = re.compile(
 )
 _KEEPS_EMAILS_OUT_OF_THE_LOG = frozenset({"desk"})
 _RUN_BY_OTHER_PROGRAMS = frozenset({"build-phone-page", "what-changed"})
-MOST_LINES, _MOST_LINES_OF_A_TEST = 400, 600
+MOST_LINES = 400
+_MOST_LINES_OF_A_TEST = 600
 _MOST_WORDS_OF_A_RECORD = 250
 _CHANGES_ROWS = re.compile(
     r"\bsqlite3\b|\bUPDATE\s+\w+\s+SET\b|\b(?:INSERT|REPLACE)\s+INTO\b|\bDELETE\s+FROM\b",

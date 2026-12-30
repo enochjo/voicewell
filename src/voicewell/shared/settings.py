@@ -6,6 +6,7 @@ from collections.abc import Callable, Mapping
 from datetime import datetime
 from typing import ClassVar, NoReturn, Protocol
 
+from voicewell.shared.keys import Key
 from voicewell.shared.wire import NotRead, read_by_name, read_words
 
 __all__ = ["as_environment", "log_to_output", "read_command", "read_settings"]
@@ -47,4 +48,6 @@ def as_environment(settings: _Settings) -> dict[str, str]:
 
 
 def _as_text(value: object) -> str:
+    if isinstance(value, Key):
+        return value.in_the_clear
     return value.isoformat() if isinstance(value, datetime) else str(value)

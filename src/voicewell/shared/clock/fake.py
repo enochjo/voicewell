@@ -19,9 +19,9 @@ class SteppedClock:
     def elapsed(self) -> float:
         return (self._now - _BEGAN).total_seconds()
 
-    async def sleep(self, seconds: float) -> None:
+    async def sleep(self, lasts: timedelta) -> None:
         woken = asyncio.Event()
-        self._sleeping.append((self._now + timedelta(seconds=seconds), woken))
+        self._sleeping.append((self._now + lasts, woken))
         self._move(0)
         await woken.wait()
 

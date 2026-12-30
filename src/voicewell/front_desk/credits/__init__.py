@@ -94,7 +94,7 @@ class Credits:
         while True:
             self._refund_taken.clear()
             await self._try_every_refund()
-            await first_done(self._refund_taken.wait(), self._clock.sleep(_REFUND_AGAIN_EVERY.total_seconds()))
+            await first_done(self._refund_taken.wait(), self._clock.sleep(_REFUND_AGAIN_EVERY))
 
     async def _try_every_refund(self) -> None:
         await tried(self._refund_all_taken(), if_it_fails="The refunds to make couldn't be read; they are read again")

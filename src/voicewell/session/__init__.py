@@ -71,7 +71,7 @@ class Session:
             await first_done(
                 self._ended,
                 calling_in,
-                clock.sleep((self._order.end_by - clock.now()).total_seconds()),
+                clock.sleep(self._order.end_by - clock.now()),
                 self._hearing.over(),
             )
             conversation.end()
@@ -111,7 +111,7 @@ class Session:
                 calling_in, self._asked.until(lambda: conversation.all_saved), _told_all(conversation.phones)
             )
         )
-        await first_done(leaving, self._outside.clock.sleep(_GIVES_UP_AFTER.total_seconds()))
+        await first_done(leaving, self._outside.clock.sleep(_GIVES_UP_AFTER))
         if not leaving.done():
             leaving.cancel()
             log.error(
@@ -169,7 +169,9 @@ class _Asked:
         return self._after(self._lasting, seconds, then)
 
     def _after(self, work: Work, seconds: float, then: Callable[[], None]) -> Callable[[], object]:
-        return work.start(self._answered(lambda: self._outside.clock.sleep(seconds), lambda _slept: then()))
+        return work.start(
+            self._answered(lambda: self._outside.clock.sleep(timedelta(seconds=seconds)), lambda _slept: then())
+        )
 
     async def until(self, done: Callable[[], bool]) -> None:
         while not done():

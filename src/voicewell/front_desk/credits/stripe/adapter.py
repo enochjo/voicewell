@@ -9,6 +9,7 @@ import httpx2
 from voicewell.front_desk.credits.refund_life import Refund
 from voicewell.front_desk.credits.stripe import Payment
 from voicewell.front_desk.database import AccountId
+from voicewell.shared.keys import Key
 from voicewell.shared.web import Form, Site, key_header
 from voicewell.shared.wire import read_answer
 
@@ -80,15 +81,15 @@ class _Refunds:
 class StripeAdapter:
     def __init__(
         self,
-        secret_key: str,
+        secret_key: Key,
         made: Callable[[], httpx2.AsyncBaseTransport],
         *,
-        webhook_secret: str,
+        webhook_secret: Key,
         phone_page_address: str,
     ) -> None:
-        self.test_mode = "_test_" in secret_key
+        self.test_mode = "_test_" in secret_key.in_the_clear
         self._stripe = Site(_API, made, key_header(secret_key), _STRIPE_ANSWERS_WITHIN)
-        self._webhook_secret = webhook_secret.encode()
+        self._webhook_secret = webhook_secret.in_the_clear.encode()
         self._phone_page_address = phone_page_address
 
     async def checkout(self, account: AccountId, cents: int) -> str:

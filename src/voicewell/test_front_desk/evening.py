@@ -39,6 +39,7 @@ from voicewell.shared.desk_link import (
     keep_calling_in,
 )
 from voicewell.shared.desk_link.adapter import FrontDeskOverTheWeb
+from voicewell.shared.keys import Key
 from voicewell.shared.names import MadeName
 from voicewell.shared.settings import read_settings
 from voicewell.shared.web import key_header
@@ -77,7 +78,7 @@ class Voicewell(FakedVoicewell):
     async def told_by_stripe(self, called: StripesCall) -> int:
         return (await Line(self).asks("POST", path=STRIPE_PATH, body=called.body, headers=called.headers)).status_code
 
-    async def fetches_the_code(self, secret: str) -> httpx2.Response:
+    async def fetches_the_code(self, secret: Key) -> httpx2.Response:
         return await Line(self).asks("GET", path=CODE_PATH, body=b"", headers=key_header(secret))
 
     async def signed_in(self, name: str) -> "Page":
@@ -183,16 +184,16 @@ class OnItsGpu:
         self.hangs = False
 
     async def runs(self, ready_in: float) -> None:
-        await self._voicewell.clock.sleep(BOOTS_IN)
+        await self._voicewell.clock.sleep(timedelta(seconds=BOOTS_IN))
         if (await self._voicewell.fetches_the_code(self.order.session_secret)).status_code != httpx2.codes.OK:
-            await self._voicewell.clock.sleep(int(self.gpu.settings["STAYS_SECONDS_AFTER_FAILING"]))
+            await self._voicewell.clock.sleep(timedelta(seconds=int(self.gpu.settings["STAYS_SECONDS_AFTER_FAILING"])))
             return
-        await self._voicewell.clock.sleep(ready_in - BOOTS_IN)
+        await self._voicewell.clock.sleep(timedelta(seconds=ready_in - BOOTS_IN))
         self.serves = True
         await keep_calling_in(
             self.front_desk, self._voicewell.clock, lambda: self.haiku, ended=self._ended, told=self._told
         )
-        await self._voicewell.clock.sleep(20)
+        await self._voicewell.clock.sleep(timedelta(seconds=20))
         if self.last_voice is not None:
             await self.front_desk.keep_voice(self.last_voice)
         if self.hangs:

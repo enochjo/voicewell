@@ -6,6 +6,7 @@ import httpx2
 
 from voicewell.gpus import SESSIONS
 from voicewell.shared.desk_link import SESSION_PORT
+from voicewell.shared.keys import Key
 from voicewell.shared.web import Json, NoAnswer, Site, key_header
 from voicewell.shared.wire import read_answer
 
@@ -49,11 +50,11 @@ class _Listed:
 
 @dataclass(frozen=True)
 class _Token:
-    result: str
+    result: Key
 
 
 class CloudflareAdapter:
-    def __init__(self, api_token: str, made: Callable[[], httpx2.AsyncBaseTransport], *, domain: str) -> None:
+    def __init__(self, api_token: Key, made: Callable[[], httpx2.AsyncBaseTransport], *, domain: str) -> None:
         self._made = made
         self._cloudflare = Site(_API, made, key_header(api_token), _CLOUDFLARE_ANSWERS_WITHIN)
         self._domain = domain
@@ -65,7 +66,7 @@ class CloudflareAdapter:
         status = await Site(self.address(name), self._made, {}, _REACHED_WITHIN).status()
         return not isinstance(status, NoAnswer) and status not in _NOT_REACHED
 
-    async def make_tunnel(self, name: str) -> str:
+    async def make_tunnel(self, name: str) -> Key:
         host = f"{name}.{self._domain}"
         zone = await self._zone()
         made = await self._cloudflare.post(

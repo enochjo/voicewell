@@ -1969,6 +1969,110 @@ def _said(*, gifts: bool) -> str:
 def go() -> list[str]:
     return [_said(gifts=gifts) for gifts in (False, True)]
 
+=== failures: a last step that ran out of time
+from collections.abc import Awaitable
+from voicewell.shared.tasks import within
+async def go(ends: Awaitable[None]) -> None:
+    await within(ends)
+
+=== failures: failures that nobody takes out of a list
+from collections.abc import Sequence
+from voicewell.shared.tasks import OutOfTime
+async def every(count: int) -> Sequence[None | OutOfTime]:
+    return [OutOfTime()] * count
+async def go(count: int) -> None:
+    await every(count)
+
+=== failures: a failure compared with an answer
+from voicewell.shop.near import number_in
+def go(text: str) -> bool:
+    return number_in(text) not in (530, 502)
+
+=== failures: a failure turned into yes
+from voicewell.shop.near import number_in
+def go(text: str) -> bool:
+    return bool(number_in(text))
+
+=== failures: a wait that ran out turned into yes
+from collections.abc import Awaitable
+from voicewell.shared.tasks import within
+async def go(ends: Awaitable[None]) -> bool:
+    return bool(await within(ends))
+
+=== failures and logs: a failure shown as text
+from voicewell.shop.near import number_in
+def go(text: str) -> str:
+    return f"The number is {number_in(text)}"
+
+=== failures: a failure that ends with its block
+class Going:
+    def __enter__(self) -> None: ...
+    def __exit__(self, kind: type[BaseException] | None, *_rest: object) -> bool:
+        return kind is not None
+
+=== failures: a failure raised without its reason
+def go(text: str) -> int:
+    try:
+        return int(text)
+    except ValueError:
+        raise RuntimeError("no number") from None
+
+=== logs: a failure that says what was said
+def go(words: str) -> None:
+    raise ValueError(f"nobody understood {words}")
+
+=== logs: a record as text
+from voicewell.shop.near import Till
+def go(till: Till) -> str:
+    return f"The till is {till}"
+
+=== logs: a failure told to a person
+from voicewell.shop.near import number_kept_in
+def go(text: str) -> str:
+    try:
+        return f"{number_kept_in(text)}"
+    except RuntimeError as failed:
+        words = f"RunPod says {failed}"
+        raise RuntimeError("no number") from failed
+    return words
+
+=== logs: a name that someone made
+import logging
+from typing import NewType
+log = logging.getLogger(__name__)
+MadeName = NewType("MadeName", str)
+def go(name: MadeName) -> None:
+    log.info("%s is forgotten", name)
+
+=== outside: an answer cut up by hand
+from typing import Protocol
+class Response(Protocol):
+    @property
+    def text(self) -> str: ...
+def go(answer: Response) -> str:
+    return answer.text.partition(":")[2]
+
+=== units: the days left out of a length
+from datetime import timedelta
+def go(lasted: timedelta) -> int:
+    return lasted.seconds // 60
+
+=== blanks: a word nobody knows taken for a state
+from collections.abc import Mapping
+from enum import StrEnum
+class Now(StrEnum):
+    ON = "on"
+    OFF = "off"
+_STATES: Mapping[str, Now] = {"RUNNING": Now.ON}
+def go(said: str) -> Now:
+    return _STATES.get(said, Now.OFF)
+
+=== blanks and shapes: the price of something else
+from collections.abc import Mapping
+_PRICES: Mapping[str, int] = {"tea": 2}
+def go(what: str) -> int:
+    return _PRICES.get(what, _PRICES["tea"])
+
 === changes: tries counted in a function that begins again
 from collections.abc import Awaitable, Callable, Sequence
 async def go(ask: Callable[[], Awaitable[bool]], left: Sequence[int]) -> bool:

@@ -1,5 +1,6 @@
 import re
 from dataclasses import dataclass
+from datetime import timedelta
 
 from voicewell.front_desk.trials.hosts import Hosts
 from voicewell.front_desk.trials.on_a_gpu import MadeUpSessions
@@ -23,7 +24,7 @@ class Owner:
 
     async def spends_the_evening(self) -> None:
         while True:
-            await self._clock.sleep(self._random.expovariate(1 / 900))
+            await self._clock.sleep(timedelta(seconds=self._random.expovariate(1 / 900)))
             if self._luck.calm:
                 return
             match self._random.choice(("gift", "cap", "end", "look")):

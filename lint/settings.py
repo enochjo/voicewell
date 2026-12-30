@@ -2,7 +2,7 @@ import configparser
 import json
 import re
 import tomllib
-from collections.abc import Iterator, Mapping
+from collections.abc import Iterable, Iterator, Mapping
 from collections.abc import Set as AbstractSet
 from dataclasses import dataclass
 from pathlib import PurePath
@@ -29,6 +29,42 @@ _LOOSENS: Mapping[str, re.Pattern[str]] = {
     _BIOME: re.compile(
         r" = \d+$|(?:level|\.\w+) = (?:info|warn)$|enabled = False|ignore(?!Types|File)|gnoreTypes = True"
     ),
+}
+_SETS_A_TOOL = frozenset({".cfg", ".conf", ".ini", ".json", ".jsonc", ".toml", ".yaml", ".yml"})
+_FOLDERS_OF_SETTINGS = (".claude/", ".github/", "lint/patterns/", "lint/patterns_tested/")
+_SETTINGS_WE_HAVE = frozenset(
+    {
+        *(".dockerignore", ".gitignore", ".python-version", "biome.json", "fly.toml", "package.json", "pyproject.toml"),
+        *(
+            _BIOME,
+            _CONTRACTS,
+            _MYPY,
+            _RUFF,
+            str(LET_OFF),
+            "lint/knip.json",
+            "lint/sgconfig.yml",
+            "lint/page/tested.toml",
+        ),
+        *(
+            "lint/lasting.toml",
+            "lint/who_reaches_what.toml",
+            "phone_page/page/package.json",
+            "phone_page/page/tsconfig.json",
+        ),
+        *("scripts/running_tests/only_by_name.json", "tsconfig.base.json", "tsconfig.json"),
+    }
+)
+_NO_MORE_THAN: Mapping[str, Mapping[str, int]] = {
+    "lint/rules.py": {"MOST_LINES": 400, "_MOST_LINES_OF_A_TEST": 600, "_MOST_WORDS_OF_A_RECORD": 250},
+    "lint/sizes.py": {"_MOST_BRANCHES": 8, "_MOST_RETURNS": 5, "_MOST_METHODS": 14},
+    _RUFF: {
+        "max-locals": 15,
+        "max-nested-blocks": 4,
+        "max-positional-args": 3,
+        "max-statements": 25,
+        "max-bool-expr": 3,
+    },
+    _BIOME: {"maxAllowedComplexity": 10, "maxLines": 400, "max": 3},
 }
 _EACH_CONTRACT = "tool.importlinter.contracts"
 _CONTRACTS_KEPT: Mapping[str, str] = {
@@ -59,6 +95,27 @@ _HOLDS: Mapping[str, tuple[str, ...]] = {
 class _Loose:
     file: str
     setting: str
+
+
+def settings_nobody_lists(paths: Iterable[PurePath]) -> Iterator[str]:
+    for path in paths:
+        is_one = path.name.startswith(".") or path.name.endswith("rc") or path.suffix in _SETS_A_TOOL
+        if is_one and str(path) not in _SETTINGS_WE_HAVE and not str(path).startswith(_FOLDERS_OF_SETTINGS):
+            yield (
+                f"{path}:1: silencers: A tool may read this by itself, and no rule reads what it lets off. Mend what the tool "
+                "says instead, and take this out"
+            )
+
+
+def limits_raised(texts: Mapping[str, str]) -> Iterator[str]:
+    for file, limits in _NO_MORE_THAN.items():
+        for name, most in limits.items():
+            found = [int(number) for number in re.findall(rf'"?\b{re.escape(name)}"?\s*[=:]\s*(\d+)', texts[file])]
+            if not found or max(found) > most:
+                yield (
+                    f"{file}:1: silencers: {name} may be {most} at most, as a limit only ever goes down. Put it back, and split "
+                    "what is over it"
+                )
 
 
 def settings_loosened() -> Iterator[str]:

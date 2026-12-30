@@ -15,6 +15,9 @@ _FEWEST_LETTERS_OF_A_LANGUAGE = 3
 _MONEY = "voicewell.shared.money"
 _IS_MONEY = re.compile(r"(?:^|_)(?:cents|credits|dollars|price|usd)(?:_|$)", re.IGNORECASE)
 _A_SUM = re.compile(r"\$\d")
+_STRIPE = "voicewell.front_desk.credits.stripe.adapter"
+_MOVES_NO_MONEY = frozenset({"/checkout/sessions"})
+_SAYS_IT_IS_THE_SAME_ASK = "Idempotency-Key"
 _CENTS_IN_A_DOLLAR = "100"
 _ROUNDS = frozenset({"quantize"})
 _LASTS = re.compile(
@@ -31,7 +34,9 @@ def facts_of_shared(files: Sequence[TypedFile]) -> Iterator[Breach]:
     for file in (each for each in files if not is_test(each.path)):
         for node in file.nodes:
             yield from _length_without_a_unit(file, node)
+            yield from _part_of_a_length(file, node)
             yield from _socket_that_may_be_gone(file, node)
+            yield from _paid_without_a_key(file, node) if file.module == _STRIPE else ()
             if not stands_in(file.path):
                 yield from _language_named(file, node, languages)
                 yield from _money_reckoned(file, node) if file.module != _MONEY else ()
@@ -82,6 +87,22 @@ def _money_reckoned(file: TypedFile, node: ast.AST) -> Iterator[Breach]:
         yield Breach("facts", file.path, getattr(node, "lineno", 1), f"{file.module}: {says}", f"{says}. {mend}")
 
 
+def _paid_without_a_key(file: TypedFile, node: ast.AST) -> Iterator[Breach]:
+    match node:
+        case ast.Call(func=ast.Attribute(value=asked, attr="post"), args=[ast.Constant(value=path), *_]) if (
+            path in _MOVES_NO_MONEY or _SAYS_IT_IS_THE_SAME_ASK in ast.unparse(asked)
+        ):
+            pass
+        case ast.Call(func=ast.Attribute(attr="post")):
+            says = (
+                "Asked again after a lost answer, this moves the money twice. Send the key that is kept with it: "
+                f"self._stripe.saying({{'{_SAYS_IT_IS_THE_SAME_ASK}': key}}).post(…)"
+            )
+            yield Breach("facts", file.path, node.lineno, f"{file.module}: post", says)
+        case _:
+            pass
+
+
 def _is_about_money(file: TypedFile, sum_: ast.BinOp) -> bool:
     holder = file.holders.get(sum_)
     named = [ast.unparse(target) for target in holder.targets] if isinstance(holder, ast.Assign) else []
@@ -113,6 +134,17 @@ def _length_without_a_unit(file: TypedFile, node: ast.AST) -> Iterator[Breach]:
     if kinds & {"builtins.float", "builtins.int"}:
         says = f"{name} doesn't say its unit. Make it a timedelta, or end its name in _seconds"
         yield Breach("units", file.path, node.lineno, f"{file.module}: {name}", says)
+
+
+def _part_of_a_length(file: TypedFile, node: ast.AST) -> Iterator[Breach]:
+    match node:
+        case ast.Attribute(value=length, attr="seconds" | "microseconds" as part) if any(
+            made.fullname == "datetime.timedelta" for made in file.classes_of(length)
+        ):
+            says = f"{ast.unparse(node)} leaves out the days, so a day and a second is one second. Ask for .total_seconds()"
+            yield Breach("units", file.path, node.lineno, f"{file.module}: {ast.unparse(length)}.{part}", says)
+        case _:
+            pass
 
 
 def _is_a_length_of_time(name: str) -> bool:

@@ -22,6 +22,7 @@ from lint.unions import fields_of, is_a_record
 _HANDED_OVER_WHOLE = frozenset({"builtins.dict", "typing.Mapping", "typing.MutableMapping"})
 _PARTIAL = "functools.partial"
 _EVERY_FIELD = "every field"
+_TELLS_A_PHONE = "voicewell.session.phones.Phone.tell"
 _STILL_ASKS_ABOUT_IT = frozenset({"bool", "int", "isinstance", "len", "str"})
 
 
@@ -57,6 +58,11 @@ class _Functions:
             if self._picks_what_it_does(file, value, name=name, wanted=wanted):
                 does = self._named[name][1].name
                 says = f"{does} is told {ast.unparse(value)} here, and does one thing or another by it. Write a function for each"
+                if name == _TELLS_A_PHONE:
+                    says = (
+                        f"This tells Phones {ast.unparse(value)} by itself. Take it out, and change only what is known: "
+                        "session/phones.py works out from that who hears what"
+                    )
                 if isinstance(value, ast.Constant) and type(value.value) is int:
                     says = f"{does} is told {ast.unparse(value)} here, and a count of tries is a state. Give it a machine, and tell that of each try"
                 yield Breach("yes-or-no", file.path, call.lineno, f"{file.module}: {does}", says)

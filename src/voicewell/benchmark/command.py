@@ -25,6 +25,7 @@ from voicewell.shared.anthropic.adapter import AnthropicAdapter
 from voicewell.shared.clock import Clock
 from voicewell.shared.clock.adapter import SystemClock
 from voicewell.shared.home_shelf.adapter import TigrisHomeShelf
+from voicewell.shared.keys import Key
 from voicewell.shared.settings import read_command, read_settings
 
 __all__ = ["Outside", "Renting", "bench_command", "main"]
@@ -46,7 +47,7 @@ class Outside:
 @dataclass(frozen=True)
 class _ShelfSettings:
     benchmark_shelf_key_id: str
-    benchmark_shelf_secret: str
+    benchmark_shelf_secret: Key
 
 
 def main() -> None:

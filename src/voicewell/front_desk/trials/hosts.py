@@ -2,6 +2,7 @@ import itertools
 import math
 from base64 import b64encode
 from collections.abc import Mapping
+from datetime import timedelta
 
 import httpx2
 
@@ -53,7 +54,7 @@ class Hosts:
                 host.signs_in(shown.sign_in)
         self.gift(host, self._random.choice((10, 16, 30, 100, 2000)))
         for _ in range(self._random.randint(1, 4)):
-            await self._clock.sleep(self._random.expovariate(1 / self._luck.waits))
+            await self._clock.sleep(timedelta(seconds=self._random.expovariate(1 / self._luck.waits)))
             if self._luck.happens(chance=0.2):
                 await self._buys(host)
             if self._luck.happens(chance=0.15):
@@ -74,7 +75,7 @@ class Hosts:
         last = members == [going]
         if last:
             self._told_they_are_last.add(group)
-        await self._clock.sleep(self._random.expovariate(1 / _READS_FOR_SECONDS))
+        await self._clock.sleep(timedelta(seconds=self._random.expovariate(1 / _READS_FOR_SECONDS)))
         remove = asks.RemoveMember(host.sign_in, group, going.account, group_may_go=last)
         shown = await self._asking.insisted(asks.REMOVE_MEMBER, remove)
         left = [each for each in shown.members if each.group == group] if isinstance(shown, asks.AccountShown) else []
@@ -86,7 +87,7 @@ class Hosts:
 
     async def _starts(self, host: Host) -> None:
         while not (groups := (await self._asking.account(host)).groups):
-            await self._asking.asked(
+            await self._asking.insisted(
                 asks.MAKE_GROUP, asks.MakeGroup(host.sign_in, f"Group {next(self._numbers)} of {host.person.name}")
             )
         group = self._random.choice(groups)
@@ -118,13 +119,13 @@ class Hosts:
             if on.elapsed_seconds >= gives_up_after_seconds:
                 await self._ends(key)
                 return False
-            await self._clock.sleep(5)
+            await self._clock.sleep(timedelta(seconds=5))
         if not isinstance(on, Ready):
             self._story.tell(f"{self._sessions.by_key[key].host.person.name} is told {on}")
         return isinstance(on, Ready)
 
     async def _holds(self, key: HostKey) -> None:
-        await self._clock.sleep(self._random.expovariate(1 / 900))
+        await self._clock.sleep(timedelta(seconds=self._random.expovariate(1 / 900)))
         way = self._random.choice(("in the session", "at the Front desk", "both ways", "never"))
         self._story.tell(f"{self._sessions.by_key[key].host.person.name} ends it {way}")
         if way in ("in the session", "both ways"):
@@ -155,7 +156,7 @@ class Hosts:
                 if not self._luck.out_between(since, until=self._clock.now()):
                     self._story.fault("a Host had no Receipt 2 minutes after ending a session")
                 return
-            await self._clock.sleep(5)
+            await self._clock.sleep(timedelta(seconds=5))
 
     async def _visits(self, host: Host, guest_key: GuestKey) -> None:
         follow = asks.FollowStart(guest_key)
@@ -165,7 +166,7 @@ class Hosts:
             and looks < _GUEST_LOOKS_AT_MOST
         ):
             looks += 1
-            await self._clock.sleep(10)
+            await self._clock.sleep(timedelta(seconds=10))
         joined = await self._asking.insisted(asks.BECOME_A_MEMBER, asks.BecomeAMember(host.sign_in, guest_key))
         if isinstance(on, SessionOver | StartFailed) and isinstance(joined, asks.BecameAMember):
             self._story.fault("a Guest told a session was over became a Member of its Group")
@@ -179,7 +180,7 @@ class Hosts:
         number = self._random.randrange(len(offers))
         opened = await self._asking.insisted(asks.BUY, asks.Buy(host.sign_in, number))
         assert isinstance(opened, asks.CheckoutOpened)
-        await self._clock.sleep(self._random.uniform(5, 100))
+        await self._clock.sleep(timedelta(seconds=self._random.uniform(5, 100)))
         cents = self._voicewell.stripe.checkouts[opened.address][1]
         fee = self._random.choice((_STRIPES_STANDARD_FEE_CENTS[cents], 100))
         given = ((cents - fee) * 9 + 5) // 10
@@ -193,6 +194,6 @@ class Hosts:
                 Line(self._voicewell).asks("POST", path=STRIPE_PATH, body=called.body, headers=called.headers)
             )
             told += not isinstance(answer, Failed) and answer.status_code == httpx2.codes.OK
-            await self._clock.sleep(5)
+            await self._clock.sleep(timedelta(seconds=5))
         host.gets(given, at=self._clock.now())
         host.pays(read_any_version(called.body.decode(), Payment).id)

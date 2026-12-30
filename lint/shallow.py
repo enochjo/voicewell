@@ -86,7 +86,10 @@ def _unread(files: Sequence[TypedFile], used_by_name: AbstractSet[str]) -> Itera
             known = set[str]() if is_a_port(made) else used_by_name
             for name, line in members_of(made):
                 if (f"{module_of(file.path)}.{made.name}", name) not in read and name not in known:
-                    yield f"{file.path}:{line}: unread: Nothing but a test reads {name} of {made.name}. Take it out"
+                    yield (
+                        f"{file.path}:{line}: unread: Nothing but a test asks for {name} of {made.name}. If you have just "
+                        "stopped asking for it, see that what it did is still done. Then take it out"
+                    )
 
 
 def _is_all_ours(file: TypedFile, made: ast.ClassDef) -> bool:

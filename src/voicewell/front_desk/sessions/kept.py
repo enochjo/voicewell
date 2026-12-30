@@ -29,6 +29,7 @@ from voicewell.front_desk.sessions.start_logs import StartLogs
 from voicewell.gpus import SESSIONS, Card, MayEnd, MayRent
 from voicewell.shared.clock import Clock
 from voicewell.shared.desk_link import GuestKey, HostKey, PageKey
+from voicewell.shared.keys import Key
 from voicewell.shared.names import MadeName
 from voicewell.shared.wire import written
 
@@ -40,7 +41,7 @@ FIRST_START_SECONDS = 3 * 60
 class Session:
     number: SessionNumber
     name: str
-    secret: str
+    secret: Key
     host_key: HostKey
     guest_key: GuestKey
     host: AccountId
@@ -52,7 +53,7 @@ class Session:
 class _Row:
     number: SessionNumber
     name: str
-    secret: str
+    secret: Key
     host_key: HostKey
     guest_key: GuestKey
     host: AccountId
@@ -155,8 +156,10 @@ class KeptSessions:
     def with_guest_key(self, guest_key: GuestKey) -> Session | None:
         return self._first("SELECT * FROM sessions WHERE guest_key = ?", guest_key)
 
-    def carrying(self, secret: str) -> Session | None:
-        return self._first("SELECT * FROM sessions WHERE secret = ? AND stage ->> 'kind' != 'gone'", secret)
+    def carrying(self, secret: Key) -> Session | None:
+        return self._first(
+            "SELECT * FROM sessions WHERE secret = ? AND stage ->> 'kind' != 'gone'", secret.in_the_clear
+        )
 
     def on_the_way_or_live(self) -> list[Session]:
         return [_read(row) for row in self._rows_not_gone() if takes_up_a_room(stage_saved(row.stage))]

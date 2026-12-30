@@ -26,6 +26,7 @@ only_tells = [
 "voicewell.front_desk.credits.stripe.Payment" = ["voicewell.front_desk.credits.stripe.adapter", "only what Stripe signed says that somebody paid"]
 "voicewell.front_desk.groups.MayJoin" = ["voicewell.front_desk.sessions.life", "a Group is joined only while its session is Live"]
 "voicewell.shared.desk_link.Orders" = ["voicewell.front_desk.sessions.life voicewell.shared.desk_link.adapter", "a session ends when it is told to, so its Stage says when"]
+"voicewell.front_desk.sessions.life.events.GpuEnded" = ["voicewell.front_desk.sessions.working.Rentals.end", "a GPU said to have ended is never looked at again, and is paid for until it stops by itself"]
 
 [for_good]
 "voicewell.gpus.MayEnd" = "a GPU that may go may go ever after"

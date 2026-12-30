@@ -102,8 +102,8 @@ def test_reads(note: Note, teller: Teller) -> None:
 
 
 def test_an_interface_shows_nothing_that_no_caller_needs() -> None:
-    assert [line.rsplit(". ", 1)[0] for line in shallows(typed(_placed(_BY_TYPE)), shell="")] == [
-        "src/voicewell/bank/__init__.py:11: unread: Nothing but a test reads unread of Note",
+    assert [line.partition(". ")[0] for line in shallows(typed(_placed(_BY_TYPE)), shell="")] == [
+        "src/voicewell/bank/__init__.py:11: unread: Nothing but a test asks for unread of Note",
         "src/voicewell/bank/__init__.py:16: passed-on: shows_a_hidden_file only passes its call on to bank.till.counted",
         "src/voicewell/bank/__init__.py:26: passed-on: passes_on only passes its call on to bank.Vault.taken",
         "src/voicewell/bank/__init__.py:29: passed-on: passes_on_by_another_name only passes its call on to bank.Vault.taken",

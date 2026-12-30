@@ -11,6 +11,8 @@ from pathlib import Path
 
 from lint.files import TOP, is_generated, listed
 from lint.left_off import BEGINS, LEFT_OFF, LET_BE, WHY
+from lint.let_off import ACCEPTED, LET_OFF
+from lint.who_reaches_what import REASONS, TABLE
 
 _FEWEST_WORDS = 5
 _RUFF, _BIOME, _KNIP = "lint/ruff.toml", "lint/biome-settings.json", "lint/knip.json"
@@ -49,9 +51,12 @@ def main() -> int:
 
 def _unexplained() -> Iterator[str]:
     settings = (TOP / _RUFF).read_text() + (TOP / _BIOME).read_text()
-    for why in (*WHY, *BEGINS.values(), *LET_BE.values()):
+    given = [(_REASONS, why, why) for why in (*WHY, *BEGINS.values(), *LET_BE.values())]
+    given += [(str(LET_OFF), named, why) for reasons in ACCEPTED.values() for named, why in reasons.items()]
+    given += [(TABLE, named, why) for named, why in REASONS.items()]
+    for file, named, why in given:
         if len(set(re.findall(r"[^\W\d_]{2,}", why.lower()))) < _FEWEST_WORDS:
-            yield f"{_at(_REASONS, of=why)}: exceptions.reason: This doesn't say why. Say what is lost by keeping the rule"
+            yield f"{_at(file, of=named)}: exceptions.reason: This doesn't say why. Say what is lost by keeping the rule"
     for names in WHY.values():
         for name in names:
             if f'"{name}"' not in settings:

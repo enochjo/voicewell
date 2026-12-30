@@ -35,6 +35,7 @@ from voicewell.shared.clock.adapter import SystemClock
 from voicewell.shared.desk_link import DeskEnd
 from voicewell.shared.home_shelf import HomeShelf
 from voicewell.shared.home_shelf.adapter import TigrisHomeShelf
+from voicewell.shared.keys import Key
 from voicewell.shared.settings import log_to_output, read_settings
 
 PHONE_PAGE = Path(__file__).resolve().parents[3] / "phone_page/dist"
@@ -112,15 +113,15 @@ def assembled(outside: Outside) -> FrontDesk:
 
 @dataclass(frozen=True)
 class _FrontDeskSettings:
-    runpod_api_key: str
+    runpod_api_key: Key
     google_client_id: str
     owner_email: str
-    stripe_secret_key: str
-    stripe_webhook_secret: str
-    cloudflare_api_token: str
+    stripe_secret_key: Key
+    stripe_webhook_secret: Key
+    cloudflare_api_token: Key
     tigris_home_bucket: str
     tigris_home_key_id: str
-    tigris_home_secret: str
+    tigris_home_secret: Key
 
 
 def real_outside(made: Callable[[], httpx2.AsyncBaseTransport]) -> Outside:

@@ -26,7 +26,7 @@ def test_scripts_gpus_ends_any_gpu_but_a_live_sessions() -> None:
         awaited(
             runpod.rent(name, A_CARD, start_script="", settings={}, stop_at=clock.now() + timedelta(minutes=stops_at))
         )
-    awaited(clock.sleep(90 * 60))
+    awaited(clock.sleep(timedelta(minutes=90)))
 
     live, stopped, benchmark = run("list").splitlines()
     assert f"{SESSIONS}1: running" in live

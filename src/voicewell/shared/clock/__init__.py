@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Protocol
 
 __all__ = ["Clock", "MachineClock"]
@@ -7,7 +7,7 @@ __all__ = ["Clock", "MachineClock"]
 class Clock(Protocol):
     def now(self) -> datetime: ...
 
-    async def sleep(self, seconds: float) -> None: ...
+    async def sleep(self, lasts: timedelta) -> None: ...
 
 
 class MachineClock(Protocol):

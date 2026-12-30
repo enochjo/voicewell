@@ -1,5 +1,5 @@
 from collections.abc import Awaitable
-from datetime import datetime
+from datetime import datetime, timedelta
 from decimal import Decimal
 
 import httpx2
@@ -66,7 +66,7 @@ class Asking:
 
     async def insisted[Asked: Record, Answer: Record](self, ask: Ask[Asked, Answer], asked: Asked) -> Answer:
         while isinstance(answer := await self.asked(ask, asked), Failed):
-            await self._story.clock.sleep(2)
+            await self._story.clock.sleep(timedelta(seconds=2))
         return answer
 
     async def asked[Asked: Record, Answer: Record](self, ask: Ask[Asked, Answer], asked: Asked) -> Answer | Failed:

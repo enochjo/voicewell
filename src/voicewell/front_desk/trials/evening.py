@@ -75,7 +75,7 @@ class Evening(FakedVoicewell):
         self.story.tell("everyone goes home, and nothing fails any more")
         self._luck.calm = True
         self.stripe.answers_again()
-        await self._clock.sleep(timedelta(hours=4).total_seconds())
+        await self._clock.sleep(timedelta(hours=4))
         await self._check.everything(self._hosts.every)
         if left := self.owner_runs("voices"):
             self.story.fault(f"every Account is deleted, and there is still {left}")
@@ -84,34 +84,34 @@ class Evening(FakedVoicewell):
         random = self._luck.random
         while True:
             await self.opens()
-            await self._clock.sleep(random.expovariate(1 / self._luck.stays_up))
+            await self._clock.sleep(timedelta(seconds=random.expovariate(1 / self._luck.stays_up)))
             if self._luck.calm:
                 return
             await self.closes()
             down = random.uniform(1, 40) if self._luck.happens(chance=0.7) else random.uniform(40, 400)
             self._luck.goes_out(down)
             self.story.tell(f"the Front desk stops for {down:.0f} s")
-            await self._clock.sleep(down)
+            await self._clock.sleep(timedelta(seconds=down))
             self.story.tell("the Front desk is up again")
 
     async def _suppliers(self) -> None:
         random = self._luck.random
         while True:
-            await self._clock.sleep(random.expovariate(1 / 2400))
+            await self._clock.sleep(timedelta(seconds=random.expovariate(1 / 2400)))
             if self._luck.calm:
                 return
             random.choice((self.stripe.goes_out_of_reach, self.stripe.loses_its_answers))()
             away = random.uniform(5, 360)
             self._luck.runpod_goes_out(away)
             self.story.tell(f"RunPod and Stripe are out of reach for {away:.0f} s")
-            await self._clock.sleep(away)
+            await self._clock.sleep(timedelta(seconds=away))
             self.stripe.answers_again()
 
     @override
     async def carried(self, request: httpx2.Request) -> httpx2.Response:
         asked_lost, answer_lost = (self._luck.loses_an_ask() for _ in range(2))
         if not self.is_open or asked_lost:
-            await self._clock.sleep(self._luck.random.choice((0.1, 10)))
+            await self._clock.sleep(timedelta(seconds=self._luck.random.choice((0.1, 10))))
             raise httpx2.ConnectError("the ask was lost")
         asked_at = self._clock.now()
         answer = await tried(super().carried(request), if_it_fails=f"the Front desk failed {request.url.path}")

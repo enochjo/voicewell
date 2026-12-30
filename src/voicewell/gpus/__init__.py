@@ -7,9 +7,10 @@ from decimal import Decimal
 
 from voicewell.gpus.code import packed_code, packed_code_with
 from voicewell.gpus.runpod import (
+    ANTHROPIC_KEY_HELD,
+    HUGGING_FACE_KEY_HELD,
     Card,
     GpuState,
-    HeldByRunPod,
     NoLog,
     NoneFree,
     Refused,
@@ -23,6 +24,7 @@ from voicewell.shared.shipped import shipped_beside
 from voicewell.shared.tasks import WentWrong
 
 __all__ = [
+    "ANTHROPIC_KEY_HELD",
     "ENDS_ITSELF_AFTER",
     "LEFT_OUT_FOR",
     "SESSIONS",
@@ -31,7 +33,6 @@ __all__ = [
     "GpuJob",
     "GpuState",
     "Gpus",
-    "HeldByRunPod",
     "MayEnd",
     "MayRent",
     "NoGpu",
@@ -141,7 +142,7 @@ class Gpus:
             name,
             card,
             start_script=_GPU_SCRIPT + job.start_script,
-            settings={**job.settings, **as_environment(settings), "HF_TOKEN": HeldByRunPod.HUGGING_FACE_KEY},
+            settings={**job.settings, **as_environment(settings), "HF_TOKEN": HUGGING_FACE_KEY_HELD},
             stop_at=now + _LONGEST_RUN,
         )
         match await _answered(asked, if_not=f"RunPod didn't say that it rented a GPU for {name}"):
@@ -171,7 +172,7 @@ class Gpus:
                 return gpu
             if self._clock.now() >= until:
                 return NoGpu(None)
-            await self._clock.sleep(_LOOKED_FOR_EVERY.total_seconds())
+            await self._clock.sleep(_LOOKED_FOR_EVERY)
 
     async def named(self, name: str) -> RentedGpu | None:
         return next((gpu for gpu in await self._runpod.rented() if gpu.name == name), None)
@@ -196,7 +197,7 @@ class Gpus:
                 missing_since = missing_since or now
                 if ended or now - missing_since >= LEFT_OUT_FOR:
                     return
-            await self._clock.sleep(_ASKED_AGAIN_AFTER.total_seconds())
+            await self._clock.sleep(_ASKED_AGAIN_AFTER)
 
     async def _end_every(self, may: MayEnd) -> int:
         found = [gpu for gpu in await self._runpod.rented() if gpu.name == may.gpu]

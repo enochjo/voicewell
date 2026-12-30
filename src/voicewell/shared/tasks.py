@@ -2,6 +2,7 @@ import asyncio
 import logging
 from collections.abc import Awaitable, Callable, Collection, Coroutine, Sequence
 from dataclasses import dataclass
+from datetime import timedelta
 
 __all__ = [
     "Failed",
@@ -57,9 +58,9 @@ async def tried[T](work: Awaitable[T], *, if_it_fails: str) -> T | Failed:
         return Failed()
 
 
-async def within[T](work: Awaitable[T], seconds: float | None) -> T | OutOfTime:
+async def within[T](work: Awaitable[T], lasts: timedelta | None) -> T | OutOfTime:
     try:
-        return await asyncio.wait_for(work, seconds)
+        return await asyncio.wait_for(work, None if lasts is None else lasts.total_seconds())
     except TimeoutError:
         return OutOfTime()
 

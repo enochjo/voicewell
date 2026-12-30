@@ -8,7 +8,7 @@ from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
-from typing import ClassVar, NoReturn, Protocol, assert_never
+from typing import ClassVar, Literal, NoReturn, Protocol, assert_never
 
 from typing_extensions import TypeForm
 
@@ -26,6 +26,7 @@ from voicewell.shared.wire.shapes import (
     fields_of,
     kind_of,
     may_be_none,
+    named,
     records_in,
 )
 
@@ -115,7 +116,7 @@ def _held_in(said: bytes | str | Unread) -> object:
 def read_rows[One](found: sqlite3.Cursor, a: type[One]) -> list[One]:
     names = [str(column[0]) for column in found.description]
     if missing := fields_of(a).keys() - names:
-        raise ValueError(f"no column gives {', '.join(sorted(missing))} of {a.__name__}")
+        raise ValueError(f"no column gives {named(missing)} of {a.__name__}")
     return [read_by_name(dict(zip(names, row, strict=True)), a) for row in found]
 
 
@@ -204,7 +205,7 @@ def _read_whole(holds: OrNone | Records, value: object, record: _ReadsARecord) -
 def _one_of(words: Sequence[str], value: object) -> str:
     if isinstance(value, str) and value in words:
         return value
-    raise ValueError(f"{value!r} is none of {', '.join(words)}")
+    raise ValueError(f"a {type(value).__name__} is none of {named(words)}")
 
 
 def _each(value: object) -> Sequence[object]:
@@ -215,15 +216,15 @@ def _named(value: object) -> Mapping[str, object]:
     return value if isinstance(value, dict) else _refused(value, "held by name")
 
 
-def _refused(value: object, wanted: str) -> NoReturn:
-    raise ValueError(f"{value!r} isn't {wanted}")
+def _refused(value: object, wanted: Literal["a list", "held by name"]) -> NoReturn:
+    raise ValueError(f"a {type(value).__name__} isn't {wanted}")
 
 
 def _exactly[One](records: tuple[type[One], ...], value: object) -> One:
     told = _told_by_its_kind(records, value)
     record, given = told.record, told.given
     if given.keys() != fields_beside_a_kind(record).keys():
-        raise ValueError(f"{kind_of(record)} doesn't have the fields {', '.join(given)}")
+        raise ValueError(f"{kind_of(record)} doesn't have the fields {named(given)}")
     return record(**_held_by(record, given, _exactly))
 
 
@@ -232,7 +233,7 @@ def _any_version[One](records: tuple[type[One], ...], value: object) -> One:
     record, given = told.record, told.given
     fields = fields_beside_a_kind(record)
     if missing := [name for name, field in fields.items() if name not in given and not field.has_default]:
-        raise ValueError(f"{kind_of(record)} has no {', '.join(missing)}")
+        raise ValueError(f"{kind_of(record)} has no {named(missing)}")
     return record(**_held_by(record, given, _any_version))
 
 
@@ -242,7 +243,7 @@ def _told_by_its_kind[One](records: tuple[type[One], ...], value: object) -> _To
     for record in records:
         if kind_of(record) == kind:
             return _Told(record, given)
-    raise ValueError(f"{kind!r} is none of {', '.join(map(kind_of, records))}")
+    raise ValueError(f"its kind is none of {named(map(kind_of, records))}")
 
 
 def _held_by(record: type, given: Mapping[str, object], reads: _ReadsARecord) -> dict[str, object]:
@@ -255,7 +256,7 @@ def _answer[One](records: tuple[type[One], ...], value: object) -> One:
     for name, field in fields_of(record).items():
         spelled = name if name in given else _in_camel_case(name)
         if spelled not in given and not may_be_none(field.holds):
-            raise ValueError(f"{kind_of(record)} has no {name}")
+            raise ValueError(f"{kind_of(record)} has no {named([name])}")
         held[name] = _read(field.holds, given.get(spelled), _answer)
     return record(**held)
 

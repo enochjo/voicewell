@@ -3,15 +3,19 @@ from collections.abc import Iterator, Sequence
 from dataclasses import dataclass
 
 from mypy.nodes import TypeInfo
+from mypy.types import Instance, Type
 
 from lint.breach import Breach
 from lint.constants import FEWEST_WORDS_THAT_TELL, settled, texts_in
 from lint.origins import given_to
 from lint.rules import is_test, stands_in
-from lint.typed import FUNCTIONS, TypedFile, is_a_log_line
+from lint.typed import FUNCTIONS, TypedFile, everything_in, is_a_log_line, values_in
 from lint.unions import is_a_record
 
 _WENT_WRONG = "voicewell.shared.tasks.WentWrong"
+_LOGS_WHAT_FAILED = "voicewell.shared.tasks.tried"
+_SAY_IT_FAILED = frozenset({_LOGS_WHAT_FAILED, "voicewell.shared.tasks.within"})
+_ASKS_NOT_WHETHER_IT_FAILED = frozenset({"bool", "format", "len", "list", "print", "repr", "str", "sum"})
 _GOES_ELSEWHERE = (ast.Return, ast.Raise, ast.Continue, ast.Break)
 
 
@@ -39,6 +43,73 @@ def troubles_hidden(files: Sequence[TypedFile]) -> Iterator[Breach]:
                     "must know"
                 )
                 yield Breach("failures", file.path, hiding.at.lineno, f"{file.module}: {about}", says)
+
+
+def failures_taken_for_answers(files: Sequence[TypedFile]) -> Iterator[Breach]:
+    for file in files:
+        for node in file.nodes if not is_test(file.path) else ():
+            says = _taken_for_an_answer(file, node) if isinstance(node, ast.expr) else None
+            if isinstance(node, ast.expr) and says is not None:
+                what = ast.unparse(node)
+                yield Breach("failures", file.path, node.lineno, f"{file.module}: {what}", f"{what} {says}")
+
+
+def _taken_for_an_answer(file: TypedFile, node: ast.expr) -> str | None:
+    held = file.type_of(node)
+    call = node.value if isinstance(node, ast.Await) else node
+    may_be_one = held is not None and (
+        _may_be_one(held)
+        or (isinstance(call, ast.Call) and node is not call and file.asked(call.func) in _SAY_IT_FAILED)
+    )
+    if held is None or not (may_be_one or any(map(_may_be_one, _inside(held)))):
+        return None
+    is_one_of_many = not may_be_one
+    holder = file.holders[node]
+    match holder:
+        case ast.Expr():
+            if isinstance(node, ast.Await) and _is_logged_and_last(file, node.value, holder):
+                return None
+            return "says whether it went wrong, and nobody looks. Meet each way with a match, or return it to whoever asked"
+        case ast.If(test=test) | ast.While(test=test) | ast.IfExp(test=test) if test is node and not is_one_of_many:
+            return "may say that it went wrong, which counts as true here. Ask with isinstance whether it failed"
+        case (
+            ast.BoolOp()
+            | ast.UnaryOp(op=ast.Not())
+            | ast.FormattedValue()
+            | ast.Compare(ops=[ast.Eq() | ast.NotEq() | ast.In() | ast.NotIn(), *_])
+        ) if not is_one_of_many:
+            return "may say that it went wrong, and here that passes for an answer. Ask with isinstance whether it failed first"
+        case ast.Call(func=asked) if node is not asked and not is_one_of_many and _takes_anything(file, asked):
+            return f"may say that it went wrong, and {ast.unparse(asked)} takes it for an answer. Meet that first, with a match"
+        case _:
+            return None
+
+
+def _inside(held: Type) -> Iterator[Type]:
+    for value in everything_in(held, into_functions=False):
+        if isinstance(value, Instance) and value.type.fullname != "typing.Coroutine":
+            yield from value.args
+
+
+def _may_be_one(held: Type) -> bool:
+    values = list(values_in(held))
+    wrong = [value for value in values if isinstance(value, Instance) and says_it_went_wrong(value.type)]
+    return 0 < len(wrong) < len(values)
+
+
+def _is_logged_and_last(file: TypedFile, waited: ast.expr, step: ast.Expr) -> bool:
+    if not isinstance(waited, ast.Call) or file.asked(waited.func) != _LOGS_WHAT_FAILED:
+        return False
+    body = getattr(file.holders[step], "body", [])
+    return isinstance(body, list) and body[-1:] == [step]
+
+
+def _takes_anything(file: TypedFile, asked: ast.expr) -> bool:
+    return (
+        isinstance(asked, ast.Name)
+        and asked.id in _ASKS_NOT_WHETHER_IT_FAILED
+        and not file.asked(asked).startswith("voicewell.")
+    )
 
 
 def says_it_went_wrong(made: TypeInfo) -> bool:

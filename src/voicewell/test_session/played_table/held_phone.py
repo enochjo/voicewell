@@ -4,6 +4,7 @@ import math
 from array import array
 from collections.abc import AsyncGenerator, Callable, Coroutine
 from contextlib import asynccontextmanager
+from datetime import timedelta
 
 import numpy as np
 import numpy.typing as npt
@@ -86,7 +87,7 @@ class HeldPhone:
         async with self._let_in.result().records(rate=_RATE, at=self._clock_offset + tapped_at) as send:
             for turn in itertools.count(math.floor(round(tapped_at / _SENDS_EVERY_SECONDS, 6)) + 1):
                 at = turn * _SENDS_EVERY_SECONDS
-                await self._clock.sleep(at - self._clock.elapsed())
+                await self._clock.sleep(timedelta(seconds=at - self._clock.elapsed()))
                 heard = math.floor((at - tapped_at) * _RATE)
                 await send(array("h", hears(tapped_at + np.arange(sent, heard) / _RATE).tobytes()))
                 sent = heard

@@ -50,13 +50,20 @@ def _told_as_nothing(file: TypedFile, node: ast.AST) -> Iterator[Breach]:
             yield from _met(file, node)
             yield from _logged_without_the_failure(file, node)
             yield from _hides_every_kind(file, node)
-        case ast.Expr():
-            yield from _dropped(file, node)
         case ast.If() | ast.IfExp() | ast.While():
             yield from _only_logged(file, node)
-            yield from _taken_for_true(file, node.test)
         case ast.Assign():
             yield from _never_looked_at(file, node)
+        case ast.FunctionDef(name="__exit__") | ast.AsyncFunctionDef(name="__aexit__") if (
+            node.returns is None or ast.unparse(node.returns) != "None"
+        ):
+            says = f"What fails inside this `with` can end here, unheard. Have it give back None. {_INSTEAD}"
+            yield _breach(file, node.lineno, what=node.name, says=says)
+        case ast.Raise(exc=ast.expr() as raised, cause=ast.Constant(value=None)) if "SystemExit" not in ast.unparse(
+            raised
+        ):
+            says = "`from None` drops why it failed, and the log needs that. Say `from` the failure that was caught"
+            yield _breach(file, node.lineno, what="from None", says=says)
         case ast.keyword(arg="return_exceptions" as named) if file.module != _TASKS:
             says = "This lets each task fail unheard. Wait for them with every_one_done(), from shared/tasks.py"
             yield _breach(file, node.lineno, what=named, says=says)
@@ -88,7 +95,7 @@ def _ends_of(file: TypedFile, body: Sequence[ast.stmt]) -> Iterator[ast.stmt]:
             yield from (end for part in (one, other) for end in _ends_of(file, part) if not isinstance(end, ast.Return))
         case ast.With(body=inner) | ast.AsyncWith(body=inner):
             yield from (end for end in _ends_of(file, inner) if not isinstance(end, ast.Return))
-        case ast.Expr(value=ast.Call(func=asked)) if _never_returns(file, asked):
+        case ast.Expr(value=ast.Call(func=asked)) if never_returns(file, asked):
             pass
         case _:
             yield last
@@ -105,7 +112,7 @@ def _up_to(file: TypedFile, node: ast.AST, step: ast.stmt) -> Iterator[ast.AST]:
             return
 
 
-def _never_returns(file: TypedFile, asked: ast.expr) -> bool:
+def never_returns(file: TypedFile, asked: ast.expr) -> bool:
     held = file.type_of(asked)
     one = held.items[0] if isinstance(held, Overloaded) else held
     return isinstance(one, CallableType) and isinstance(get_proper_type(one.ret_type), UninhabitedType)
@@ -155,24 +162,6 @@ def _logs_trouble(file: TypedFile, step: ast.stmt) -> bool:
             return False
 
 
-def _taken_for_true(file: TypedFile, test: ast.expr) -> Iterator[Breach]:
-    for part in test.values if isinstance(test, ast.BoolOp) else [test]:
-        asked = part.operand if isinstance(part, ast.UnaryOp) else part
-        if any(map(says_it_went_wrong, file.classes_of(asked))):
-            says = f"{ast.unparse(asked)} may say that it went wrong, which counts as true. Ask with isinstance whether it failed"
-            yield _breach(file, asked.lineno, what="taken for true", says=says)
-
-
-def _dropped(file: TypedFile, step: ast.Expr) -> Iterator[Breach]:
-    if any(map(says_it_went_wrong, file.classes_of(step.value))) and not _is_last(file, step):
-        what = ast.unparse(step.value.value if isinstance(step.value, ast.Await) else step.value)
-        says = (
-            f"{what.partition('(')[0]} says here whether it failed, and what follows is done either way. Look at what it "
-            "gives, or do nothing after it"
-        )
-        yield _breach(file, step.lineno, what="dropped", says=says)
-
-
 def _in_a_librarys_name(file: TypedFile, raised: ast.expr) -> Iterator[Breach]:
     failure = raised.func if isinstance(raised, ast.Call) else raised
     named, imported = ast.unparse(failure).partition(".")[0], imported_into(file)
@@ -197,20 +186,6 @@ def _never_looked_at(file: TypedFile, step: ast.Assign) -> Iterator[Breach]:
             yield _breach(file, step.lineno, what=target.id, says=says)
 
 
-def _is_last(file: TypedFile, step: ast.stmt) -> bool:
-    match file.holders[step]:
-        case (
-            ast.FunctionDef(body=body)
-            | ast.AsyncFunctionDef(body=body)
-            | ast.While(body=body)
-            | ast.For(body=body)
-            | ast.AsyncFor(body=body)
-        ):
-            return body[-1] is step
-        case _:
-            return False
-
-
 def _logged_without_the_failure(file: TypedFile, handler: ast.ExceptHandler) -> Iterator[Breach]:
     if any(isinstance(node, ast.Raise) for node in ast.walk(handler)):
         return
@@ -227,7 +202,7 @@ def _hides_every_kind(file: TypedFile, handler: ast.ExceptHandler) -> Iterator[B
     is_told = any(
         isinstance(node, ast.Raise)
         or (isinstance(node, ast.Name) and node.id == handler.name)
-        or (isinstance(node, ast.Call) and (_says_the_failure(node, handler.name) or _never_returns(file, node.func)))
+        or (isinstance(node, ast.Call) and (_says_the_failure(node, handler.name) or never_returns(file, node.func)))
         for node in inside
     )
     if caught & _OF_EVERY_KIND and not is_told:

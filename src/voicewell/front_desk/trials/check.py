@@ -130,7 +130,7 @@ class Check:
         if not isinstance(shown, asks.AccountShown):
             self._story.fault(f"{host.person.name} still can't be refunded")
             return
-        await self._story.clock.sleep(60)
+        await self._story.clock.sleep(timedelta(seconds=60))
         refunded = sum(cents for payment in host.payments for cents in self._voicewell.stripe.refunds.get(payment, ()))
         if cents_in(shown.credits) != host.given - paid - refunded:
             self._story.fault(

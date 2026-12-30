@@ -8,7 +8,8 @@ from decimal import Decimal
 
 import httpx2
 
-from voicewell.gpus.runpod import Card, GpuState, NoLog, NoneFree, Refused, RentedGpu, RunPodFailed
+from voicewell.gpus.runpod import Card, GpuId, GpuState, NoLog, NoneFree, Refused, RentedGpu, RunPodFailed
+from voicewell.shared.keys import Key
 from voicewell.shared.tasks import OutOfTime, within
 from voicewell.shared.web import Json, Site, key_header
 from voicewell.shared.wire import Unreadable, read_answer
@@ -32,8 +33,8 @@ _ENDED = "TERMINATED"
 _NONE_FREE = "no longer any instances available"
 _ANSWERS_WITHIN = timedelta(seconds=40)
 _RUNPOD_LOG_LINES = 5000
-_RUNPOD_LOG_QUIET_SECONDS = 0.5
-_RUNPOD_LOG_SECONDS = 5
+_RUNPOD_LOG_QUIET_FOR = timedelta(seconds=0.5)
+_RUNPOD_LOG_WITHIN = timedelta(seconds=5)
 
 
 def runpod_with_the_clouds_key() -> "RunPodAdapter":
@@ -66,7 +67,7 @@ class _PodsGpu:
 
 @dataclass(frozen=True)
 class _Pod:
-    id: str
+    id: GpuId
     name: str
     status: str
     gpu: _PodsGpu | None
@@ -82,7 +83,7 @@ class _Pods:
 
 @dataclass(frozen=True)
 class _PodMade:
-    id: str
+    id: GpuId
 
 
 @dataclass(frozen=True)
@@ -92,7 +93,7 @@ class _Logged:
 
 
 class RunPodAdapter:
-    def __init__(self, api_key: str | None, made: Callable[[], httpx2.AsyncBaseTransport]) -> None:
+    def __init__(self, api_key: Key | None, made: Callable[[], httpx2.AsyncBaseTransport]) -> None:
         headers = {} if api_key is None else key_header(api_key)
         self._runpod = Site(_API, made, headers, _ANSWERS_WITHIN)
 
@@ -112,7 +113,7 @@ class RunPodAdapter:
 
     async def rent(
         self, name: str, card: Card, *, start_script: str, settings: Mapping[str, str], stop_at: datetime
-    ) -> str | NoneFree:
+    ) -> GpuId | NoneFree:
         pod = {
             "name": name,
             "image": _TEMPLATE_IMAGE,
@@ -150,7 +151,7 @@ class RunPodAdapter:
                 if pod.status != _ENDED and pod.gpu is not None
             ]
 
-    async def log(self, gpu: str) -> str | NoLog:
+    async def log(self, gpu: GpuId) -> str | NoLog:
         said = list[str]()
 
         async def heard() -> None:
@@ -160,16 +161,16 @@ class RunPodAdapter:
 
         with _failing_as_the_port_says():
             try:
-                done = await within(heard(), _RUNPOD_LOG_SECONDS)
+                done = await within(heard(), _RUNPOD_LOG_WITHIN)
             except httpx2.HTTPStatusError as failed:
                 if failed.response.status_code != httpx2.codes.NOT_FOUND:
                     raise
                 return NoLog()
         if isinstance(done, OutOfTime):
-            log.info("The RunPod log of %s is read no further than %s seconds of it", gpu, _RUNPOD_LOG_SECONDS)
+            log.info("The RunPod log of %s is read no further than %s of it", gpu, _RUNPOD_LOG_WITHIN)
         return "".join(said) if said else NoLog()
 
-    async def end(self, gpu: str) -> None:
+    async def end(self, gpu: GpuId) -> None:
         with _failing_as_the_port_says():
             await self._runpod.take_away(f"/pods/{gpu}")
 
@@ -192,20 +193,20 @@ def _state(status: str) -> GpuState:
     return _STATES[status]
 
 
-async def _lines_until_quiet(lines: AsyncIterator[str], gpu: str) -> AsyncGenerator[str, None]:
-    quiet_after_seconds: float | None = None
+async def _lines_until_quiet(lines: AsyncIterator[str], gpu: GpuId) -> AsyncGenerator[str, None]:
+    quiet_after: timedelta | None = None
     while True:
-        text = await within(anext(lines, None), quiet_after_seconds)
+        text = await within(anext(lines, None), quiet_after)
         if text is None or isinstance(text, OutOfTime):
             return
         if text.startswith("data:") and not isinstance(
             event := _event_in(text.removeprefix("data:"), gpu=gpu), Unreadable
         ):
             yield f"{event.source.capitalize()}: {event.line}\n"
-            quiet_after_seconds = _RUNPOD_LOG_QUIET_SECONDS
+            quiet_after = _RUNPOD_LOG_QUIET_FOR
 
 
-def _event_in(text: str, *, gpu: str) -> _Logged | Unreadable:
+def _event_in(text: str, *, gpu: GpuId) -> _Logged | Unreadable:
     try:
         return read_answer(text, _Logged)
     except ValueError as wrong:

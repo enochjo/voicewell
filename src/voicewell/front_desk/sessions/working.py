@@ -40,12 +40,12 @@ from voicewell.front_desk.sessions.life import (
     tells_why_it_failed,
 )
 from voicewell.gpus import (
+    ANTHROPIC_KEY_HELD,
     ENDS_ITSELF_AFTER,
     SESSIONS,
     GpuJob,
     Gpus,
     GpuState,
-    HeldByRunPod,
     MayEnd,
     NoGpu,
     NoLog,
@@ -53,6 +53,7 @@ from voicewell.gpus import (
 )
 from voicewell.shared.clock import Clock
 from voicewell.shared.desk_link import CODE_PATH, SessionOrder
+from voicewell.shared.keys import Key
 from voicewell.shared.settings import as_environment
 from voicewell.shared.shipped import shipped_beside
 from voicewell.shared.tasks import Failed, Work, first_done, tried
@@ -67,7 +68,7 @@ _SESSION_SCRIPT = shipped_beside(__file__, name="start.sh")
 
 @dataclass(frozen=True)
 class StartSettings:
-    tunnel_token: str
+    tunnel_token: Key
     stays_seconds_after_failing: int
 
 
@@ -92,7 +93,7 @@ class Rentals:
             host_key=session.host_key,
             guest_key=session.guest_key,
             end_by=self._clock.now() + ENDS_ITSELF_AFTER,
-            anthropic_api_key=HeldByRunPod.ANTHROPIC_KEY,
+            anthropic_api_key=ANTHROPIC_KEY_HELD,
         )
         settings = {
             **as_environment(order),
@@ -124,9 +125,10 @@ class Rentals:
     async def log_of(self, session: Session) -> str | NoLog:
         return await self._gpus.log(session.name)
 
-    async def end(self, may: MayEnd) -> None:
+    async def end(self, may: MayEnd) -> GpuEnded:
         await self._gpus.end(may)
         await self._remove_tunnel(may)
+        return GpuEnded()
 
     async def end_strays(self, strays: Callable[[Sequence[str]], Sequence[MayEnd]]) -> None:
         for sweep in (self._sweep_gpus, self._sweep_tunnels):
@@ -201,7 +203,7 @@ class Working:
         return again
 
     async def _until(self, moment: datetime, alarm: asyncio.Event) -> None:
-        await first_done(self._clock.sleep(max(0, (moment - self._clock.now()).total_seconds())), alarm.wait())
+        await first_done(self._clock.sleep(max(timedelta(), moment - self._clock.now())), alarm.wait())
         alarm.clear()
 
     def _answered(self, session: Session, rental: RentedGpu | NoGpu | None) -> Stage:
@@ -246,8 +248,7 @@ class Working:
 
     async def _end(self, session: Session, may: MayEnd) -> Stage:
         await self._keep_start_log(session)
-        await self._rentals.end(may)
-        return self._changed(session, GpuEnded())
+        return self._changed(session, await self._rentals.end(may))
 
     async def _keep_start_log(self, session: Session) -> None:
         if not tells_why_it_failed(self._kept.stage_of(session.number)):
@@ -261,7 +262,7 @@ class Working:
     async def _sweep_regularly(self) -> None:
         while True:
             await self._rentals.end_strays(self._strays)
-            await self._clock.sleep(_SWEPT_EVERY.total_seconds())
+            await self._clock.sleep(_SWEPT_EVERY)
 
     def _strays(self, listed: Sequence[str]) -> Sequence[MayEnd]:
         may_go = map(self._kept.stray_may_go, listed)

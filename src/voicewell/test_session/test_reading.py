@@ -14,6 +14,7 @@ from voicewell.shared.anthropic.adapter import AnthropicAdapter
 from voicewell.shared.anthropic.fake import FakeAnthropic
 from voicewell.shared.clock.fake import SteppedClock
 from voicewell.shared.desk_link.fake import FakeFrontDesk
+from voicewell.shared.keys import Key
 from voicewell.test_session.playing import (
     ENGLISH,
     EVERY_PHONE,
@@ -531,7 +532,7 @@ def noting(sent: MutableSequence[str]) -> Callable[[SteppedClock], HaikuWriter]:
 
 
 def over_the_web(answer: Callable[[httpx2.Request], httpx2.Response]) -> Callable[[SteppedClock], HaikuWriter]:
-    return lambda clock: HaikuWriter(AnthropicAdapter("key", clock, made=lambda: httpx2.MockTransport(answer)))
+    return lambda clock: HaikuWriter(AnthropicAdapter(Key("key"), clock, made=lambda: httpx2.MockTransport(answer)))
 
 
 def haikus_answer(why_it_stopped: str, form: Mapping[str, object], *, tokens: tuple[int, int]) -> httpx2.Response:

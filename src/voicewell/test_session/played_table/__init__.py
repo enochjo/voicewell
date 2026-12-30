@@ -9,6 +9,7 @@ from voicewell.session.writer import Writer
 from voicewell.shared.clock.fake import SteppedClock
 from voicewell.shared.desk_link import GuestKey, HostKey, SessionOrder
 from voicewell.shared.desk_link.fake import FakeFrontDesk
+from voicewell.shared.keys import Key
 from voicewell.shared.languages import Language
 from voicewell.shared.tasks import started
 from voicewell.test_session.played_table.held_phone import HeldPhone
@@ -61,4 +62,6 @@ class Table:
 
 
 def an_order(*, end_by: datetime = _FAR_OFF, front_desk_address: str = "https://front-desk.played") -> SessionOrder:
-    return SessionOrder("session-secret", front_desk_address, HostKey("host-key"), GuestKey("guest-key"), end_by, "")
+    return SessionOrder(
+        Key("session-secret"), front_desk_address, HostKey("host-key"), GuestKey("guest-key"), end_by, Key("")
+    )

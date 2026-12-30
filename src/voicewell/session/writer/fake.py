@@ -1,5 +1,6 @@
 import asyncio
 from collections.abc import Callable, Mapping
+from datetime import timedelta
 
 from voicewell.session.writer import ToRead, ToTranslate
 from voicewell.shared.anthropic import HaikuFailed
@@ -37,7 +38,7 @@ class FakeWriter:
 
     async def _answers(self, request: ToRead | ToTranslate, delay: float) -> None:
         await asyncio.sleep(0)
-        await self._clock.sleep(delay)
+        await self._clock.sleep(timedelta(seconds=delay))
         if self._fails(request):
             raise HaikuFailed("the fake Haiku gave no answer")
         self.used = self.used.and_more(_TOKENS_READ, output_tokens=_TOKENS_WRITTEN)

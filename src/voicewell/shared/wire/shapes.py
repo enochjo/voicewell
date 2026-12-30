@@ -4,7 +4,7 @@ import math
 import re
 import types
 import typing
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
@@ -12,9 +12,15 @@ from enum import IntEnum
 from itertools import chain
 from typing import NewType, TypeAliasType, Union
 
+from voicewell.shared.keys import Key
+
 
 def kind_of(record: type) -> str:
     return re.sub(r"(?<!^)(?=[A-Z])", "_", record.__name__).lower()
+
+
+def named(fields: Iterable[str]) -> str:
+    return ", ".join(sorted(fields))
 
 
 type Holds = Plain | Words | Records | List | ByName | OrNone
@@ -58,36 +64,32 @@ def _text(value: object) -> str:
     if isinstance(value, str):
         value.encode()
         return value
-    raise ValueError(f"{value!r} isn't text")
+    raise ValueError(f"a {type(value).__name__} isn't text")
 
 
 def _number(value: object) -> float:
     if isinstance(value, bool) or not isinstance(value, int | float) or not math.isfinite(value):
-        raise ValueError(f"{value!r} isn't a number")
+        raise ValueError(f"this {type(value).__name__} isn't a number")
     return float(value)
-
-
-def _not_whole(value: object) -> ValueError:
-    return ValueError(f"{value!r} isn't a whole number")
 
 
 def _whole_number(value: object) -> int:
     number = _number(value)
     if not number.is_integer():
-        raise _not_whole(value)
+        raise ValueError("this number isn't a whole number")
     return value if isinstance(value, int) else int(number)
 
 
 def _whole_number_in(text: str) -> int:
     if not text.isdecimal():
-        raise _not_whole(text)
+        raise ValueError("this text isn't a whole number")
     return int(text)
 
 
 def _yes_or_no(value: object) -> bool:
     if isinstance(value, bool):
         return value
-    raise ValueError(f"{value!r} isn't yes or no")
+    raise ValueError(f"a {type(value).__name__} isn't yes or no")
 
 
 def _exact_number(value: object) -> Decimal:
@@ -99,7 +101,7 @@ def _exact_number(value: object) -> Decimal:
 def _time(value: object) -> datetime:
     read = datetime.fromisoformat(_text(value))
     if read.tzinfo is None:
-        raise ValueError(f"{value!r} has no time zone")
+        raise ValueError("a time has no time zone")
     return read.astimezone(UTC)
 
 
@@ -112,6 +114,7 @@ _PLAIN: Mapping[object, Plain] = {
     int: Plain(_whole_number, _whole_number_in, "a whole number", named="whole_number", schema=_WHOLE_NUMBER),
     bool: Plain(_yes_or_no, str, "yes or no", named="yes_or_no", schema={"type": "boolean"}),
     Decimal: Plain(_exact_number, str, "a number", named="text", schema=_TEXT),
+    Key: Plain(lambda value: Key(_text(value)), str, "text", named="text", schema=_TEXT),
     datetime: Plain(_time, str, "a time", named="text", schema=_TEXT),
     timedelta: Plain(
         lambda value: timedelta(seconds=_number(value)), float, "a number", named="number", schema=_NUMBER
@@ -165,7 +168,7 @@ def _one_of(each: Sequence[Holds]) -> Holds:
     words = [one.words for one in each if isinstance(one, Words)]
     if len(words) == len(each):
         return Words(tuple(chain.from_iterable(words)))
-    raise TypeError(f"no record can hold any one of {each}")
+    raise TypeError("no record can hold any one of these")
 
 
 def may_be_none(holds: Holds) -> bool:

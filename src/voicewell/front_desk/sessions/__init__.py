@@ -45,6 +45,7 @@ from voicewell.shared.desk_link import (
     VoiceChange,
     VoiceForgotten,
 )
+from voicewell.shared.keys import Key
 from voicewell.shared.names import MadeName
 
 __all__ = [
@@ -125,7 +126,7 @@ class _CallingIn:
         self._alarms = alarms
         self._groups = groups
 
-    def carrying(self, session_secret: str) -> Session | None:
+    def carrying(self, session_secret: Key) -> Session | None:
         return self._kept.carrying(session_secret)
 
     def may_have_the_code(self, session: Session) -> bool:

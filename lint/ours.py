@@ -21,7 +21,7 @@ from lint.import_graph import misplaced
 from lint.one_place import kept_twice
 from lint.python_shapes import misshapes
 from lint.rules import comments_below_the_top, is_test, refusals, stands_in
-from lint.settings import settings_loosened
+from lint.settings import limits_raised, settings_loosened, settings_nobody_lists
 from lint.shell import shell_past_its_job
 from lint.sizes import too_large
 from lint.waiting import asks_over_and_over
@@ -39,7 +39,8 @@ def _breaches() -> Iterator[str]:
     written = {path: body.decode() for path, body in held.items() if b"\0" not in body}
     for path, body in written.items():
         yield from refusals(path, body)
-    yield from settings_loosened()
+    yield from (*settings_loosened(), *settings_nobody_lists(every))
+    yield from limits_raised({str(path): body for path, body in written.items()})
     yield from addresses_kept_twice(written)
     yield from misnamed(written, glossary=written[GLOSSARY])
     for path in filter(is_generated, every):

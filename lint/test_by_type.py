@@ -8,6 +8,8 @@ from lint.breach import Breach, unless_accepted
 from lint.by_type import breaches_by_type
 from lint.catch_all import catch_alls
 from lint.lasting import lasting_in
+from lint.let_off import let_off_for
+from lint.outside import doors_opened
 from lint.typed import typed
 from lint.unions import Classes
 from lint.what_changes import what_changes
@@ -181,6 +183,32 @@ def test_a_refusal_that_is_caught_at_once_refuses_nothing() -> None:
 def test_a_check_of_syntax_may_pass_over_the_kinds_it_isnt_about() -> None:
     body = "match node:\n    case ast.Name():\n        pass\n    case _:\n        pass"
     assert list(catch_alls({PurePath("lint/a.py"): body})) == []
+
+
+@pytest.mark.parametrize(
+    ("times", "path", "body"),
+    [
+        (1, "scripts/checks/idle.py", "from voicewell.shared.web import Site\n_SITE = Site()"),
+        (1, "src/voicewell/shop/told.py", "from voicewell.shared.web import Site\n_SITE = Site()"),
+        (0, "src/voicewell/shop/adapter.py", "from voicewell.shared.web import Site\n_SITE = Site()"),
+        (
+            1,
+            "src/voicewell/shop/told.py",
+            "from starlette.routing import Route\ndef go() -> object:\n    return Route('/a')",
+        ),
+        (1, "src/voicewell/shop/told.py", "import httpx2\n_ASKS = httpx2.AsyncClient()"),
+    ],
+)
+def test_a_door_opens_for_those_it_is_for(times: int, path: str, body: str) -> None:
+    said = doors_opened(typed({PurePath(name): text for name, text in {**_RIGHT, path: body}.items()}))
+    assert [breach.rule for breach in said if str(breach.path) == path] == ["doors"] * times
+
+
+def test_an_exception_covers_one_place_once() -> None:
+    accepted = next(iter(let_off_for("breaches")))
+    rule, _, rest = accepted.partition(": ")
+    elsewhere = Breach(rule, PurePath("src/voicewell/__init__.py"), 1, rest.partition(" in ")[0], "again")
+    assert str(elsewhere) in set(unless_accepted([elsewhere]))
 
 
 def test_what_stands_beside_a_machine_decides_too() -> None:

@@ -10,6 +10,7 @@ from lint.typed import FUNCTIONS, TypedFile, called, values_in
 from lint.unions import answer_of
 
 _OURS = "voicewell."
+_ASKS_BY_ADDRESS = "voicewell.shared.web.Site."
 _HOLD_WHAT_THEY_ARE_GIVEN = frozenset(
     {
         "builtins.dict",
@@ -105,7 +106,11 @@ def _handed_over(file: TypedFile, node: ast.AST) -> Iterator[tuple[ast.expr, Typ
 def _given_to_a_function(file: TypedFile, call: ast.Call, asked: ast.expr) -> Iterator[tuple[ast.expr, Type, str]]:
     held = file.type_of(asked)
     one = held.items[0] if isinstance(held, Overloaded) else held
-    if not isinstance(one, CallableType) or not _is_ours(file, one, asked):
+    if (
+        not isinstance(one, CallableType)
+        or not _is_ours(file, one, asked)
+        or file.asked(asked).startswith(_ASKS_BY_ADDRESS)
+    ):
         return
     for place, given in enumerate(call.args):
         taken = one.argument_by_position(place)

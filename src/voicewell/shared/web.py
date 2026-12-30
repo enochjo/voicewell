@@ -5,6 +5,7 @@ from datetime import timedelta
 
 import httpx2
 
+from voicewell.shared.keys import Key
 from voicewell.shared.tasks import WentWrong
 from voicewell.shared.wire import Unread
 
@@ -92,13 +93,13 @@ class Site:
         )
 
 
-def key_header(key: str) -> dict[str, str]:
-    return {"Authorization": f"{_SHOWS_A_KEY}{key}"}
+def key_header(key: Key) -> dict[str, str]:
+    return {"Authorization": f"{_SHOWS_A_KEY}{key.in_the_clear}"}
 
 
-def key_shown(headers: Mapping[str, str]) -> str | None:
+def key_shown(headers: Mapping[str, str]) -> Key | None:
     shown = headers.get("Authorization")
-    return None if shown is None else shown.removeprefix(_SHOWS_A_KEY)
+    return None if shown is None else Key(shown.removeprefix(_SHOWS_A_KEY))
 
 
 def _accepted(answer: httpx2.Response) -> httpx2.Response:

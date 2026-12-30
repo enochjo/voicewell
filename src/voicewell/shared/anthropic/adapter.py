@@ -8,6 +8,7 @@ import httpx2
 from voicewell.shared.anthropic import HaikuFailed, ToFillIn
 from voicewell.shared.clock import Clock
 from voicewell.shared.desk_link import HAIKU, HaikuUse
+from voicewell.shared.keys import Key
 from voicewell.shared.tasks import WentWrong
 from voicewell.shared.web import Json, Site
 from voicewell.shared.wire import Unread, json_schema, read_answer
@@ -48,8 +49,10 @@ class _NoAnswer(WentWrong):
 
 
 class AnthropicAdapter:
-    def __init__(self, api_key: str, clock: Clock, *, made: Callable[[], httpx2.AsyncBaseTransport]) -> None:
-        self._anthropic = Site(_API, made, {"x-api-key": api_key, "anthropic-version": _API_VERSION}, _ANSWERS_WITHIN)
+    def __init__(self, api_key: Key, clock: Clock, *, made: Callable[[], httpx2.AsyncBaseTransport]) -> None:
+        self._anthropic = Site(
+            _API, made, {"x-api-key": api_key.in_the_clear, "anthropic-version": _API_VERSION}, _ANSWERS_WITHIN
+        )
         self._clock = clock
         self.used = HaikuUse(HAIKU, 0, output_tokens=0)
 
@@ -79,7 +82,7 @@ class AnthropicAdapter:
             log.warning("Haiku gave no answer on try %d: %s", tried, answer.why)
             if answer.ask_again_in_seconds is None:
                 raise HaikuFailed(f"Haiku gave no answer: {answer.why}")
-            await self._clock.sleep(answer.ask_again_in_seconds)
+            await self._clock.sleep(timedelta(seconds=answer.ask_again_in_seconds))
         raise AssertionError("the last try never asks again")
 
     async def _asked(self, request: Json, tried: int) -> Unread | _NoAnswer:

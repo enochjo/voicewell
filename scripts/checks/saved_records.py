@@ -10,6 +10,7 @@ from collections.abc import Set as AbstractSet
 from checkout import ROOT, SEAM_TEST, kept_files
 
 from voicewell.shared import desk_link
+from voicewell.shared.keys import Key
 from voicewell.shared.wire import kind_of, read_any_version
 
 _LIST = ROOT / "scripts/checks/saved_records.txt"
@@ -54,7 +55,7 @@ def _held(hint: object) -> Iterator[object]:
     elif typing.get_origin(hint) is tuple:
         yield from _held(typing.get_args(hint)[0])
     else:
-        yield hint
+        yield str if hint is Key else hint
 
 
 def _said_of(record: type) -> Iterator[str]:
