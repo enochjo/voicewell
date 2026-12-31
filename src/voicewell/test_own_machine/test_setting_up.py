@@ -9,8 +9,8 @@ from voicewell.own_machine.command import set_up
 from voicewell.own_machine.hardware import Gpu, NoGpu
 from voicewell.own_machine.hardware.adapter import ThisMachinesHardware
 from voicewell.own_machine.hardware.fake import FakeHardware
-from voicewell.own_machine.key_store import KeyStore
-from voicewell.own_machine.key_store.fake import FakeKeyStore, NoKeyStore
+from voicewell.own_machine.key_store import CantKeepKeys, KeyStore
+from voicewell.own_machine.key_store.fake import FakeKeyStore
 from voicewell.own_machine.settings import Settings
 from voicewell.own_machine.terminal.fake import FakeTerminal
 from voicewell.own_machine.translator_key import with_its_key
@@ -84,7 +84,8 @@ def test_haikus_key_is_typed_once_unseen_and_kept_in_no_file(tmp_path: Path) -> 
 
 
 def test_without_a_password_store_the_key_is_asked_for_as_voicewell_starts(tmp_path: Path) -> None:
-    keys = NoKeyStore()
+    keys = FakeKeyStore()
+    keys.trouble = CantKeepKeys("This machine has no password store.")
     haiku = _set_up(tmp_path, *[_ENTER] * 3, "haiku", keys=keys)
     assert "no password store" in haiku.shown
     assert _translated_by(tmp_path, keys, _ENTER, "sk-ant-1") == Haiku("sk-ant-1")
