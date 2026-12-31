@@ -17,15 +17,7 @@ _GROUP = 64
 _CONVOLUTION_GUARD = 1e-5
 
 type _Linear = Callable[[mx.array], mx.array]
-
-
-@dataclass(frozen=True)
-class _Bits:
-    ears: int | None
-    llm: int | None
-
-
-_BITS: Mapping[Precision, _Bits] = {"half": _Bits(None, None), "8-bit": _Bits(8, 8), "4-bit": _Bits(8, 4)}
+_BITS: Mapping[Precision, int | None] = {"half": None, "8-bit": 8, "4-bit": 4}
 
 
 @dataclass(frozen=True)
@@ -65,7 +57,7 @@ class _WholeShape:
 class AppleEncoder:
     def __init__(self, folder: str, *, precision: Precision) -> None:
         weights, shape = _Weights(folder), read_others(_config(folder), _EncoderShape)
-        bits = _BITS[precision].ears
+        bits = _BITS[precision]
         self._ears = _Ears(weights, shape.audio_config, bits=bits)
         self._head = weights.linear("ctc_head", bits=bits)
 
@@ -77,15 +69,15 @@ class AppleLlm:
     def __init__(self, folder: str, *, precision: Precision) -> None:
         weights, shape = _Weights(folder), read_others(_config(folder), _WholeShape)
         llm, self._shape, bits = "model.language_model", shape.text_config, _BITS[precision]
-        self._ears = _Ears(weights, shape.audio_config, bits=bits.ears)
-        self._projection = weights.linear("model.multi_modal_projector", bits=bits.ears)
+        self._ears = _Ears(weights, shape.audio_config, bits=bits)
+        self._projection = weights.linear("model.multi_modal_projector", bits=bits)
         self._letters = weights.plain(f"{llm}.embed_tokens.weight")
         self._layers = [
-            _LlmLayer(weights, f"{llm}.layers.{number}", self._shape, bits=bits.llm)
+            _LlmLayer(weights, f"{llm}.layers.{number}", self._shape, bits=bits)
             for number in range(self._shape.num_hidden_layers)
         ]
         self._norm = weights.plain(f"{llm}.norm.weight")
-        self._head = weights.linear("lm_head", bits=bits.llm)
+        self._head = weights.linear("lm_head", bits=bits)
 
     def __call__(self, sound: torch.Tensor) -> "_Remembered":
         nothing = mx.zeros((1, self._shape.num_attention_heads, 0, self._shape.head_dim), dtype=_NUMBERS)

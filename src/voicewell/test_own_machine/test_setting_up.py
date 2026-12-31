@@ -25,15 +25,14 @@ def _set_up(
     folder: Path,
     *answers: str,
     on: Gpu = _CARD,
-    ask: bool = False,
 ) -> FakeTerminal:
     terminal = FakeTerminal(answers)
-    set_up(folder, terminal, FakeHardware(on), ask=ask)
+    set_up(folder, terminal, FakeHardware(on))
     return terminal
 
 
 def _kept(folder: Path) -> Settings:
-    return settings.read(folder / settings.FILE_NAME)
+    return settings.read(folder / settings.FILE_NAME).settings
 
 
 def test_enter_all_the_way_gives_the_usual_models_and_no_translator(tmp_path: Path) -> None:
@@ -60,7 +59,7 @@ def test_4_bits_are_offered_on_a_mac_alone(tmp_path: Path) -> None:
     _set_up(tmp_path, *[_ENTER] * 2, "4-bit", _ENTER, on=_MAC)
     assert _kept(tmp_path).precision == "4-bit"
 
-    _set_up(tmp_path, *[_ENTER] * 2, "4-bit", "8-bit", _ENTER, on=_CARD, ask=True)
+    _set_up(tmp_path, *[_ENTER] * 2, "4-bit", "8-bit", _ENTER, on=_CARD)
     assert _kept(tmp_path).precision == "8-bit"
 
 
@@ -90,22 +89,20 @@ def test_every_translators_answers_are_kept_so_enter_brings_them_back(tmp_path: 
     models = [_ENTER] * 3
     server = OpenAiCompatible("http://10.0.0.7:8000/v1", "gemma", "sk-own")
     _set_up(tmp_path, *models, "haiku", "sk-ant-1")
-    _set_up(tmp_path, *models, "local", server.address, server.model, "sk-own", ask=True)
-    _set_up(tmp_path, *models, "none", ask=True)
+    _set_up(tmp_path, *models, "local", server.address, server.model, "sk-own")
+    _set_up(tmp_path, *models, "none")
 
-    _set_up(tmp_path, *models, "haiku", _ENTER, ask=True)
+    _set_up(tmp_path, *models, "haiku", _ENTER)
     assert _kept(tmp_path).translator == Haiku("sk-ant-1")
 
-    _set_up(tmp_path, *models, "local", *[_ENTER] * 3, ask=True)
+    _set_up(tmp_path, *models, "local", *[_ENTER] * 3)
     assert _kept(tmp_path).translator == server
 
 
-def test_it_asks_once_then_only_when_told_to_with_the_last_answers_as_they_stand(tmp_path: Path) -> None:
+def test_each_start_asks_again_and_enter_keeps_the_last_answer(tmp_path: Path) -> None:
     _set_up(tmp_path, "1B", "1B", _ENTER, "haiku", "sk-ant-1")
-    unasked = _set_up(tmp_path)
-    _set_up(tmp_path, "3B", *[_ENTER] * 4, ask=True)
+    _set_up(tmp_path, "3B", *[_ENTER] * 4)
 
-    assert "--ask" in unasked.shown
     assert _kept(tmp_path) == Settings(SpeechModels("3B", "1B"), "half", Haiku("sk-ant-1"), ())
 
 
@@ -115,7 +112,6 @@ def test_a_machine_with_no_gpu_to_use_is_told_so_before_any_question(tmp_path: P
             tmp_path,
             FakeTerminal([]),
             FakeHardware(NoGpu("There is no card here.")),
-            ask=False,
         )
 
 
@@ -132,7 +128,7 @@ def test_a_machine_that_can_not_run_the_models_is_told_what_is_needed_before_any
     tmp_path: Path, machine: Machine, told: str
 ) -> None:
     with pytest.raises(SystemExit, match=told):
-        set_up(tmp_path, FakeTerminal([]), ThisMachinesHardware(machine), ask=False)
+        set_up(tmp_path, FakeTerminal([]), ThisMachinesHardware(machine))
 
 
 @pytest.mark.parametrize("release", ["14.0", "26.2"])
@@ -141,7 +137,6 @@ def test_a_mac_with_macos_14_or_later_is_asked_the_questions(tmp_path: Path, rel
         tmp_path,
         FakeTerminal([_ENTER] * 4),
         ThisMachinesHardware(Machine("macOS", release, "arm64")),
-        ask=False,
     )
 
     assert _kept(tmp_path).precision == "8-bit"
@@ -162,17 +157,14 @@ def test_a_slip_in_the_file_is_told_with_what_is_allowed_there(
     file = tmp_path / settings.FILE_NAME
     file.write_text(f"# edited by hand\nTRANSLATOR=none\n{line}\n")
 
-    with pytest.raises(SystemExit) as stopped_with:
-        settings.read(file)
-
-    said = str(stopped_with.value)
+    said = _set_up(tmp_path, *[_ENTER] * 7).shown
     assert [words for words in told if words not in said] == []
 
 
 def test_with_a_slip_in_the_file_the_questions_start_from_the_rest_of_it(tmp_path: Path) -> None:
     file = tmp_path / settings.FILE_NAME
     file.write_text("CTC=2B\nLLM=300M\nTRANSLATOR=local\nSERVER_ADDRESS=localhost\nSERVER_MODEL=gemma\nCTCS=3B\n")
-    terminal = _set_up(tmp_path, *[_ENTER] * 7, ask=True)
+    terminal = _set_up(tmp_path, *[_ENTER] * 7)
 
     assert _kept(tmp_path) == Settings(
         SpeechModels("3B", "300M"),

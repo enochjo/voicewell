@@ -93,7 +93,7 @@ def main() -> None:
     log_to_output(logging.WARNING)
     folder = private_folder(settings.OWN_FOLDER)
     file = folder / settings.FILE_NAME
-    chosen = settings.read(file)
+    chosen = settings.read(file).settings
     clock = SystemClock()
     listening = listens_for_phones()
     reached = OnTheWifi(folder / "certificates", ThisMachinesNetwork(), clock, port=port_of(listening))
@@ -160,8 +160,8 @@ def _loaded(speech_models: SpeechModels, precision: Precision) -> Listener:
         return GpuListener(speech_models, precision)
     except ModelsDontFit:
         sys.exit(
-            f"{named} don't fit in this machine's free graphics memory. Close other programs that use it, or choose "
-            "smaller models or fewer bits with scripts/run-at-home --ask."
+            f"{named} don't fit in this machine's free graphics memory. Close other programs that use it, or run "
+            "scripts/run-at-home again and choose smaller models or fewer bits."
         )
     except OSError as failed:
         why = str(failed).strip().partition("\n")[0]

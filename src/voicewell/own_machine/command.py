@@ -17,9 +17,9 @@ from voicewell.shared.translator import Haiku, NoTranslator, OpenAiCompatible, T
 
 __all__ = ["set_up", "withdraw_the_host_link"]
 
-_PRECISIONS: Mapping[GpuMaker, Mapping[Precision, str]] = {
-    "NVIDIA": {"half": "half", "8-bit": "8-bit"},
-    "Apple": {"half": "half", "8-bit": "8-bit", "4-bit": "4-bit (the encoders stay at 8-bit)"},
+_PRECISIONS: Mapping[GpuMaker, Sequence[Precision]] = {
+    "NVIDIA": ("half", "8-bit"),
+    "Apple": ("half", "8-bit", "4-bit"),
 }
 _AT_FIRST: Mapping[GpuMaker, Settings] = {
     "NVIDIA": Settings(SpeechModels(), "half", NoTranslator(), ()),
@@ -33,13 +33,11 @@ _ABOUT_TRANSLATORS: Mapping[TranslatorName, str] = {
 
 
 class _Asked(argparse.Namespace):
-    ask: bool
     new_host_link: bool
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(prog="scripts/run-at-home", description="Runs Voicewell on this machine.")
-    parser.add_argument("--ask", action="store_true", help="ask the setup questions again")
     parser.add_argument(
         "--new-host-link",
         action="store_true",
@@ -48,7 +46,7 @@ def main() -> None:
     asked = parser.parse_args(namespace=_Asked())
     try:
         folder, terminal = private_folder(settings.OWN_FOLDER), ThisTerminal()
-        set_up(folder, terminal, ThisMachinesHardware(this_machine()), ask=asked.ask)
+        set_up(folder, terminal, ThisMachinesHardware(this_machine()))
         if asked.new_host_link:
             withdraw_the_host_link(folder, terminal)
     except KeyboardInterrupt:
@@ -57,19 +55,15 @@ def main() -> None:
         sys.exit("\nThe setup questions need someone to answer them. Run this in a terminal.")
 
 
-def set_up(folder: Path, terminal: Terminal, hardware: Hardware, *, ask: bool) -> None:
+def set_up(folder: Path, terminal: Terminal, hardware: Hardware) -> None:
     gpu = hardware.gpu()
     if isinstance(gpu, NoGpu):
         sys.exit(gpu.why)
     file = folder / settings.FILE_NAME
-    if file.exists() and not ask:
-        settings.read(file)
-        terminal.say(f"Using your answers kept in {file}. To change them: scripts/run-at-home --ask")
-        return
     terminal.say(f"Voicewell will run on {gpu.name}. Press Enter to take what is in [brackets].")
     asked = _asked(terminal, gpu, _last_answers(terminal, file) if file.exists() else _AT_FIRST[gpu.made_by])
     settings.write(asked, file)
-    terminal.say(f"\nKept in {file}, which only you can read. You can change it there too.")
+    terminal.say(f"\nKept in {file}, which only you can read.")
 
 
 def withdraw_the_host_link(folder: Path, terminal: Terminal) -> None:
@@ -78,7 +72,7 @@ def withdraw_the_host_link(folder: Path, terminal: Terminal) -> None:
 
 
 def _last_answers(terminal: Terminal, file: Path) -> Settings:
-    kept = settings.as_far_as_it_reads(file)
+    kept = settings.read(file)
     if kept.mistakes:
         terminal.say(f"\n{file} had mistakes, so the usual is offered in their place: {'; '.join(kept.mistakes)}.")
     return kept.settings
@@ -93,7 +87,7 @@ def _asked(terminal: Terminal, gpu: Gpu, before: Settings) -> Settings:
     )
     offered = _PRECISIONS[gpu.made_by]
     usual = before.precision if before.precision in offered else _AT_FIRST[gpu.made_by].precision
-    precision = _one_of(terminal, f"Precision, {', '.join(offered.values())}", [*offered], before=usual)
+    precision = _one_of(terminal, f"Precision, {', '.join(offered)}", offered, before=usual)
     translator, kept = _translator(terminal, before), (before.translator, *before.unused)
     unused = tuple(each for each in kept if not isinstance(each, (NoTranslator, type(translator))))
     return Settings(sizes, precision, translator, unused)

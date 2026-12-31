@@ -35,8 +35,7 @@ async def answers_or_stops(
     if (no_answer := await translator.made_ready()) is not None:
         sys.exit(
             f"Nothing would be translated. {_why(no_answer, choice)}\n"
-            f"The settings are in {file}. Correct them there or with scripts/run-at-home --ask, and run "
-            "scripts/run-at-home again. To go on without translation, set TRANSLATOR=none."
+            f"Your answers are in {file}. Run scripts/run-at-home again to correct them, or to go on with no translator."
         )
 
 

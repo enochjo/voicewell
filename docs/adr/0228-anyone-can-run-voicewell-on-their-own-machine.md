@@ -8,7 +8,7 @@
 - **All it keeps is in one folder**, `own-machine/`.
 - **Later starts need no internet**, bar a Translator (ADR 229).
 - **Phones get the home network's address**, never a VPN's.
-- **Setting up keeps every answer**, even for another Translator, and gives no advice. Enter takes the last answer.
+- **Each start asks**, and Enter takes the last answer. All are kept, even for another Translator. It gives no advice.
 
 We rejected:
 

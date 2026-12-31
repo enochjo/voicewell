@@ -92,7 +92,7 @@ def test_voicewell_stops_and_says_what_to_correct_if_nothing_would_be_translated
         _started_with(*translated_by, tmp_path)
 
     said = str(stopped_with.value)
-    assert [words for words in (*told, str(tmp_path / "settings.txt"), "TRANSLATOR=none") if words not in said] == []
+    assert [words for words in (*told, str(tmp_path / "settings.txt"), "no translator") if words not in said] == []
     assert "a-key" not in said
 
 

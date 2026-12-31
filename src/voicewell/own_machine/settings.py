@@ -1,4 +1,3 @@
-import sys
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, fields
 from pathlib import Path
@@ -16,7 +15,6 @@ __all__ = [
     "USUAL_SERVER",
     "Settings",
     "TranslatorName",
-    "as_far_as_it_reads",
     "is_web_address",
     "name_of",
     "read",
@@ -31,12 +29,12 @@ FILE_NAME = "settings.txt"
 
 _FILE = """\
 # How Voicewell runs on this machine. Only you can read this file.
-# Change what you like and run scripts/run-at-home again, or have it ask with scripts/run-at-home --ask.
+# Each start offers these answers again.
 
 # The size of each speech model: {SIZES}.
 CTC={CTC}
 LLM={LLM}
-# half or 8-bit, and on a Mac also 4-bit, which leaves the encoders at 8-bit.
+# half or 8-bit, and on a Mac also 4-bit.
 PRECISION={PRECISION}
 
 # Who translates and cleans up: haiku, local or none. What the others need can stay here too.
@@ -130,17 +128,7 @@ _NAMES = frozenset(
 )
 
 
-def read(file: Path) -> Settings:
-    kept = as_far_as_it_reads(file)
-    if kept.mistakes:
-        sys.exit(
-            f"{file} can't be used: {'; '.join(kept.mistakes)}. Correct it there, or be asked again with "
-            "scripts/run-at-home --ask."
-        )
-    return kept.settings
-
-
-def as_far_as_it_reads(file: Path) -> _AsKept:
+def read(file: Path) -> _AsKept:
     found = _said_in(file)
     said, mistakes = found.settings, _mistakes(found.settings)
     for name in mistakes:

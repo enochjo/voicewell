@@ -18,7 +18,7 @@ Phones warn that they don't know your machine. Go on to the page all the same.
 
 The sound stays between the phones and your machine. To translate, the words go to Anthropic with your own key, or to a language model you run yourself.
 
-To change your answers, run `scripts/run-at-home --ask`.
+Each start asks again, and Enter keeps your last answer.
 
 ## Contributing
 
