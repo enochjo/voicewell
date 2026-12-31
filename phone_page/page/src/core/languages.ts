@@ -1,4 +1,4 @@
-import { type LanguageCode, targetLanguageDeviceTags, targetLanguages } from "../wire/session_messages";
+import { type LanguageCode, readableLanguageDeviceTags, targetLanguages } from "../wire/session_messages";
 import type { LanguageHappening } from "./happening";
 import { type PageHeld, pageIn } from "./held";
 import { hasJoined, type Invited } from "./place";
@@ -31,14 +31,8 @@ export function speaking(language: LanguageCode): Effect {
 }
 
 export function readableOf(deviceLanguages: readonly string[]): LanguageCode | null {
-  for (const tag of deviceLanguages) {
-    const language = tag.split("-")[0]?.toLowerCase();
-    const found = READABLE.find((code) => targetLanguageDeviceTags[code] === language);
-    if (found !== undefined) {
-      return found;
-    }
-  }
-  return null;
+  const setTo = deviceLanguages[0]?.split("-")[0]?.toLowerCase();
+  return READABLE.find((code) => readableLanguageDeviceTags[code] === setTo) ?? null;
 }
 
 export function chosen(speaks: LanguageCode | null): LanguageCode {

@@ -10,20 +10,22 @@ __all__ = ["LANGUAGES", "READABLE", "SPEAKABLE", "Language", "LanguageCode", "ma
 type LanguageCode = Literal[
     "eng_Latn",
     "spa_Latn",
+    "zho_Hans",
+    "jpn_Jpan",
+    "kor_Hang",
+    "khm_Khmr",
+    "arb_Arab",
+    "rus_Cyrl",
+    "fra_Latn",
+    "ukr_Cyrl",
     "por_Latn",
     "ita_Latn",
-    "fra_Latn",
     "ind_Latn",
     "deu_Latn",
-    "arb_Arab",
-    "zho_Hans",
-    "kor_Hang",
-    "jpn_Jpan",
     "hin_Deva",
     "ben_Beng",
     "swh_Latn",
     "yor_Latn",
-    "khm_Khmr",
 ]
 
 
@@ -35,27 +37,30 @@ class Language:
     english_name: str
 
 
-LANGUAGES: Mapping[LanguageCode, Language] = {
-    language.code: language
-    for language in (
-        Language("eng_Latn", "en", "English", "English"),
-        Language("spa_Latn", "es", "Español", "Spanish"),
-        Language("por_Latn", "pt", "Português", "Portuguese"),
-        Language("ita_Latn", "it", "Italiano", "Italian"),
-        Language("fra_Latn", "fr", "Français", "French"),
-        Language("ind_Latn", "id", "Bahasa Indonesia", "Indonesian"),
-        Language("deu_Latn", "de", "Deutsch", "German"),
-        Language("arb_Arab", "ar", "العربية", "Arabic"),
-        Language("zho_Hans", "zh", "中文", "Chinese"),
-        Language("kor_Hang", "ko", "한국어", "Korean"),
-        Language("jpn_Jpan", "ja", "日本語", "Japanese"),
-        Language("hin_Deva", "hi", "हिन्दी", "Hindi"),
-        Language("ben_Beng", "bn", "বাংলা", "Bengali"),
-        Language("swh_Latn", "sw", "Kiswahili", "Swahili"),
-        Language("yor_Latn", "yo", "Yorùbá", "Yoruba"),
-        Language("khm_Khmr", "km", "ខ្មែរ", "Khmer"),
-    )
-}
+_OFFERED = (
+    Language("eng_Latn", "en", "English", "English"),
+    Language("spa_Latn", "es", "Español", "Spanish"),
+    Language("zho_Hans", "zh", "中文", "Chinese"),
+    Language("jpn_Jpan", "ja", "日本語", "Japanese"),
+    Language("kor_Hang", "ko", "한국어", "Korean"),
+    Language("khm_Khmr", "km", "ខ្មែរ", "Khmer"),
+    Language("arb_Arab", "ar", "العربية", "Arabic"),
+    Language("rus_Cyrl", "ru", "Русский", "Russian"),
+    Language("fra_Latn", "fr", "Français", "French"),
+    Language("ukr_Cyrl", "uk", "Українська", "Ukrainian"),
+)
+_NO_LONGER_OFFERED = (
+    Language("por_Latn", "pt", "Português", "Portuguese"),
+    Language("ita_Latn", "it", "Italiano", "Italian"),
+    Language("ind_Latn", "id", "Bahasa Indonesia", "Indonesian"),
+    Language("deu_Latn", "de", "Deutsch", "German"),
+    Language("hin_Deva", "hi", "हिन्दी", "Hindi"),
+    Language("ben_Beng", "bn", "বাংলা", "Bengali"),
+    Language("swh_Latn", "sw", "Kiswahili", "Swahili"),
+    Language("yor_Latn", "yo", "Yorùbá", "Yoruba"),
+)
+
+LANGUAGES: Mapping[LanguageCode, Language] = {language.code: language for language in (*_OFFERED, *_NO_LONGER_OFFERED)}
 
 assert set(LANGUAGES) == set(typing.get_args(LanguageCode.__value__)), "each code has its Language, and only those"
 
@@ -65,7 +70,7 @@ _LETTERS_WHEN_SPOKEN: Mapping[LanguageCode, str] = {
     "khm_Khmr": r"\u1780-\u17ff",
 }
 
-READABLE = tuple(LANGUAGES)
+READABLE = tuple(language.code for language in _OFFERED)
 SPEAKABLE = tuple(_LETTERS_WHEN_SPOKEN)
 
 

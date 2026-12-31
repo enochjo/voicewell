@@ -22,8 +22,8 @@ if __name__ == "__main__":
         "TEXT_PATH": TEXT_PATH,
         "AUDIO_PATH": AUDIO_PATH,
         "toPhone": ToPhone,
-        "targetLanguages": {code: LANGUAGES[code].own_name for code in READABLE},
-        "targetLanguageDeviceTags": {code: LANGUAGES[code].device_tag for code in READABLE},
+        "targetLanguages": {code: LANGUAGES[code].own_name for code in LANGUAGES},
+        "readableLanguageDeviceTags": {code: LANGUAGES[code].device_tag for code in READABLE},
     }
     keep_generated(
         {

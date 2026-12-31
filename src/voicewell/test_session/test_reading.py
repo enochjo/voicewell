@@ -294,13 +294,21 @@ class TestReading:
             guest = await a_guest(session, "spa_Latn")
             await guest.choose("kor_Hang")
             await the_host_hearing(session, script, seconds=66)
-            await a_guest(session, "deu_Latn", name="third")
+            await a_guest(session, "rus_Cyrl", name="third")
             await guest.choose("spa_Latn")
             await session.play_for(0.5)
-            await guest.choose("deu_Latn")
+            await guest.choose("rus_Cyrl")
             await session.play_for(3)
 
-            assert shown(guest) == ["[deu_Latn] WE WILL MEET IN THE HALL"]
+            assert shown(guest) == ["[rus_Cyrl] WE WILL MEET IN THE HALL"]
+
+    @played
+    async def test_a_page_from_before_a_language_stopped_being_offered_still_reads_in_it(self) -> None:
+        script = [Said("Ann", 1.0, "we will meet", EVERY_PHONE)]
+        async with a_session(script) as session:
+            host = await the_host_hearing(session, script, seconds=6, reads="por_Latn")
+
+            assert shown(host) == ["[por_Latn] WE WILL MEET"]
 
     @played
     async def test_a_caption_that_fails_only_after_its_sentence_went_on_is_tried_again_too(self) -> None:

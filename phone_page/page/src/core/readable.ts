@@ -1,7 +1,9 @@
-import { type LanguageCode, targetLanguages } from "../wire/session_messages";
+import { readableLanguageDeviceTags } from "../wire/session_messages";
 
-export function isReadable(code: unknown): code is LanguageCode {
-  return typeof code === "string" && Object.hasOwn(targetLanguages, code);
+type ReadableCode = keyof typeof readableLanguageDeviceTags;
+
+export function isReadable(code: unknown): code is ReadableCode {
+  return typeof code === "string" && Object.hasOwn(readableLanguageDeviceTags, code);
 }
 
-export const READABLE = Object.keys(targetLanguages).filter(isReadable);
+export const READABLE = Object.keys(readableLanguageDeviceTags).filter(isReadable);
