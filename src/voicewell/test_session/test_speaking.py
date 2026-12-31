@@ -576,14 +576,22 @@ class TestOnAMachineThatFellBehind:
             assert host.screen.bubbles[0].heard == "one two three four five six seven eight"
 
     @played
-    async def test_live_words_are_worked_out_again_only_once_more_is_heard(self) -> None:
-        script = [Said("Ann", 1.0, "one two three four five six seven eight nine ten", EVERY_PHONE)]
+    async def test_live_words_show_while_some_phone_always_has_sound_waiting(self) -> None:
+        script = [Said("Ann", 2.0, "one two three four five six seven eight nine ten", EVERY_PHONE)]
         listener = FakeListener(script)
-        listener.has_time_for_live = asyncio.Semaphore(9)
         async with a_session(listener) as session:
-            host = await the_host_hearing(session, script, seconds=5)
+            host = await the_host(session)
+            guests = [await a_guest(session, name=name) for name in ("guest 1", "guest 2", "guest 3")]
+            for phone in (host, *guests):
+                await phone.tap(sound_at(script, "any"))
+                await session.play_for(0.18)
+            listener.has_time_to_hear = asyncio.Semaphore(0)
+            while session.now < 6:
+                await session.play_for(0.2)
+                if listener.has_time_to_hear.locked():
+                    listener.has_time_to_hear.release()
 
-            assert host.screen.bubbles[0].heard == "one two three four five six seven eight"
+            assert host.screen.bubbles[0].heard.startswith("one two three four five")
 
 
 def sound_held() -> int:

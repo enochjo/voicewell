@@ -81,6 +81,10 @@ class Recordings:
             for said in recording.ended(step, chance):
                 yield from self._ended(said)
 
+    def caught_up_with_the_ear(self, just_heard: Sequence[DiarizerStep]) -> bool:
+        ear = self._ear
+        return ear is not None and ear.caught_up and any(step.recording == ear.id for step in just_heard)
+
     def to_show(self, *, is_shown: Callable[[TurnId], bool]) -> list[StillTalking]:
         numbered = [(self._number(said), said) for said in self._open_on_the_ear]
         return [
@@ -91,7 +95,7 @@ class Recordings:
             and (is_shown(turn) or all(is_shown(each.turn) or each.turn > turn for each in self._to_settle))
         ]
 
-    def next_to_settle(self) -> Ended | None:
+    def skip_to_next_to_settle(self) -> Ended | None:
         carrying_on = {self._numbers.get(said.turn) for recording in self._going.values() for said in recording.open}
         while self._to_settle:
             turn, *later = (each.turn for each in self._to_settle)

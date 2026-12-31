@@ -6,6 +6,8 @@ If someone else on that Phone talked for 0.15 seconds in the gap, the turn ends 
 
 Somebody talks when the Diarizer's chances together say so, even if it can't tell who. In a short reply it often can't, which looked like silence. This gave 218 of 240 turns a cut of their own, against 198.
 
+On a machine that has fallen behind, a pause whose speaker has already carried on isn't settled, as the next one settles all of it.
+
 Cutting for good at each pause was tried. That gave scraps.
 
 We accept three costs. Short pieces tell voices apart less well: two alike were shown as one in a made Room. A caption can change once more after it is first read. And two people talking at the same instant can't be parted on one Phone.

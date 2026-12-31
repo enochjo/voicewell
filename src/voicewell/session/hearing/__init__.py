@@ -89,18 +89,16 @@ class Hearing:
         while True:
             await self._handed_in.wait()
             self._handed_in.clear()
-            heard_more = False
             while steps := self._recordings.next_steps():
                 await self._hear(steps)
-                heard_more = True
             self._sort_out(self._recordings.every_step_heard(now=self._now()))
-            if heard_more:
-                await self._show_live()
             self._rest_if_done()
 
     async def _hear(self, steps: Sequence[DiarizerStep]) -> None:
         chances = await self._listener.who_talks(steps)
         self._sort_out(self._recordings.heard(steps, chances, now=self._now()))
+        if self._recordings.caught_up_with_the_ear(steps):
+            await self._show_live()
 
     def _sort_out(self, gone: Iterable[TurnGone]) -> None:
         for turn in gone:
@@ -119,7 +117,7 @@ class Hearing:
         while True:
             await self._ended_some.wait()
             self._ended_some.clear()
-            while (ended := self._recordings.next_to_settle()) is not None:
+            while (ended := self._recordings.skip_to_next_to_settle()) is not None:
                 self._take(await self._settled(ended))
                 self._recordings.settled_the_next()
             self._rest_if_done()
