@@ -37,10 +37,6 @@ class GpuListener:
     def streaming(self) -> Streaming:
         return self._diarizer.streaming
 
-    @property
-    def catches_up_first(self) -> bool:
-        return self._gpu.falls_behind
-
     async def who_talks(self, steps: Sequence[DiarizerStep]) -> list[torch.Tensor]:
         return await asyncio.to_thread(self._diarizer, steps)
 

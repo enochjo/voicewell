@@ -110,7 +110,6 @@ class FakeListener:
         self.streaming = Streaming(
             frame_samples=160, frames_per_step=48, first_chunk=10_280, chunk=10_640, reach_back=256
         )
-        self.catches_up_first = False
         self._script = script
         self._fails_from = fails_from
         self._phones: dict[str, str] = {}

@@ -89,12 +89,13 @@ class Hearing:
         while True:
             await self._handed_in.wait()
             self._handed_in.clear()
+            heard_more = False
             while steps := self._recordings.next_steps():
                 await self._hear(steps)
-                while self._listener.catches_up_first and (waiting := self._recordings.next_steps()):
-                    await self._hear(waiting)
-                await self._show_live()
+                heard_more = True
             self._sort_out(self._recordings.every_step_heard(now=self._now()))
+            if heard_more:
+                await self._show_live()
             self._rest_if_done()
 
     async def _hear(self, steps: Sequence[DiarizerStep]) -> None:
@@ -124,7 +125,7 @@ class Hearing:
             self._rest_if_done()
 
     def _next_to_settle(self) -> Ended | None:
-        return self._recordings.next_to_settle(only_if_over=self._listener.catches_up_first)
+        return self._recordings.next_to_settle(only_if_over=False)
 
     async def _settled(self, ended: Ended) -> SettledTurn | TurnGone:
         heard = await self._listener.settled(ended.clearest_first)
