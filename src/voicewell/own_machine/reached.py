@@ -1,13 +1,15 @@
 import sys
 from collections.abc import Sequence
+from itertools import count
 from pathlib import Path
 from typing import Protocol
 
 from voicewell.own_machine.certificates import Certificates
 from voicewell.own_machine.network import HOME_NETWORKS, Link, Network
 from voicewell.shared.clock import Clock
+from voicewell.shared.serving import Listening, PortTaken, listens, listens_to_phones
 
-__all__ = ["AtOwnAddress", "OnTheWifi", "Reached"]
+__all__ = ["AtOwnAddress", "OnTheWifi", "Reached", "free_port", "listens_for"]
 
 _JOINS_ONLY_TWO = 31
 
@@ -60,6 +62,33 @@ class OnTheWifi:
         self._found = _reached_by_phones(self._network.links()) or was
         self.certificates.serve(self._found)
         return self._found[0] != was[0]
+
+
+def listens_for(own_address: str | None, port: int) -> Listening:
+    opened = _opened(own_address, port)
+    if isinstance(opened, PortTaken):
+        sys.exit(f"{opened} Or have Voicewell take another port with scripts/run-at-home --ask.")
+    return opened
+
+
+def free_port(usual: int, own_address: str | None) -> int:
+    return next(port for port in count(usual) if _is_free(port, own_address))
+
+
+def _is_free(port: int, own_address: str | None) -> bool:
+    opened = _opened(own_address, port)
+    if isinstance(opened, PortTaken):
+        return False
+    for each in opened:
+        each.close()
+    return True
+
+
+def _opened(own_address: str | None, port: int) -> Listening | PortTaken:
+    try:
+        return listens_to_phones(port) if own_address is None else listens(port)
+    except PortTaken as taken:
+        return taken
 
 
 def _reached_by_phones(links: Sequence[Link]) -> Sequence[str]:

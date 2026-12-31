@@ -17,48 +17,36 @@ type Listening = Sequence[socket.socket]
 
 _CLOSES_WITHIN_SECONDS = 10
 _WAITS_FOR_GOODBYES_SECONDS = 1
-_LAST_PORT = 65535
+
+
+class PortTaken(SystemExit):
+    def __init__(self, port: int) -> None:
+        super().__init__(
+            f"Port {port} is already in use. Stop whatever holds it: sudo lsof -nP -iTCP:{port} -sTCP:LISTEN shows what."
+        )
 
 
 def listens(port: int) -> Listening:
-    first = _listens_at("127.0.0.1", port)
+    first = _listens_at("127.0.0.1", port, socket.AF_INET)
     return [first, *_listens_on_ipv6(port_of([first]))]
 
 
 def listens_to_phones(port: int) -> Listening:
-    return [_listens_at("", port)]
+    return [_listens_at("", port, socket.AF_INET)]
 
 
-def free_port(usual: int) -> int:
-    return next(port for port in range(usual, _LAST_PORT + 1) if _is_free(port))
-
-
-def _is_free(port: int) -> bool:
+def _listens_at(host: str, port: int, family: socket.AddressFamily) -> socket.socket:
     try:
-        for host in ("", "127.0.0.1"):
-            socket.create_server((host, port)).close()
+        return socket.create_server((host, port), family=family)
     except OSError as error:
         if error.errno != errno.EADDRINUSE:
             raise
-        return False
-    return True
-
-
-def _listens_at(host: str, port: int) -> socket.socket:
-    try:
-        return socket.create_server((host, port))
-    except OSError as error:
-        if error.errno != errno.EADDRINUSE:
-            raise
-        raise SystemExit(
-            f"Port {port} is already in use. Choose another, or stop whatever holds it: "
-            f"sudo lsof -nP -iTCP:{port} -sTCP:LISTEN shows what."
-        ) from None
+        raise PortTaken(port) from None
 
 
 def _listens_on_ipv6(port: int) -> Listening:
     try:
-        return [socket.create_server(("::1", port), family=socket.AF_INET6)]
+        return [_listens_at("::1", port, socket.AF_INET6)]
     except OSError as error:
         if error.errno not in {errno.EAFNOSUPPORT, errno.EADDRNOTAVAIL}:
             raise

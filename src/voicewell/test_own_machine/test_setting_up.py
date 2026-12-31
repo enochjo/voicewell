@@ -1,7 +1,8 @@
 import re
 import socket
 import stat
-from collections.abc import Mapping
+from collections.abc import Callable, Iterator, Mapping
+from dataclasses import dataclass
 from pathlib import Path
 
 import pytest
@@ -11,10 +12,11 @@ from voicewell.own_machine.command import set_up
 from voicewell.own_machine.hardware import Gpu, NoGpu
 from voicewell.own_machine.hardware.adapter import ThisMachinesHardware
 from voicewell.own_machine.hardware.fake import FakeHardware
+from voicewell.own_machine.reached import free_port, listens_for
 from voicewell.own_machine.settings import Settings
 from voicewell.own_machine.terminal.fake import FakeTerminal
 from voicewell.shared.machines import Machine
-from voicewell.shared.serving import free_port, listens_to_phones, port_of
+from voicewell.shared.serving import port_of
 from voicewell.shared.speech_models import Precision, SpeechModels
 from voicewell.shared.translator import Haiku, NoTranslator, OpenAiCompatible
 
@@ -22,12 +24,33 @@ _CARD = Gpu("NVIDIA", "NVIDIA GeForce RTX 4090", 24)
 _MAC = Gpu("Apple", "this Mac", 8)
 _ENTER = ""
 _ONLY_ITS_OWNER_READS = 0o600
-_ANOTHER_PORT = 8444
+_USUAL_PORT, _NEXT_PORT, _THE_ONE_AFTER = 8443, 8444, 8445
+_OWN_ADDRESS = "https://home.example.com"
 
 
-def _set_up(folder: Path, *answers: str, on: Gpu = _CARD, ask: bool = False, port: int = 8443) -> FakeTerminal:
+@dataclass(frozen=True)
+class _Held:
+    own_address: str | None
+    port: int
+
+
+def _every_port_is_free(usual: int, _own_address: str | None) -> int:
+    return usual
+
+
+def _phones_find_it_taken(usual: int, own_address: str | None) -> int:
+    return usual + 1 if own_address is None else usual
+
+
+def _set_up(
+    folder: Path,
+    *answers: str,
+    on: Gpu = _CARD,
+    ask: bool = False,
+    finds: Callable[[int, str | None], int] = _every_port_is_free,
+) -> FakeTerminal:
     terminal = FakeTerminal(answers)
-    set_up(folder, terminal, FakeHardware(on), ask=ask, port=port)
+    set_up(folder, terminal, FakeHardware(on), ask=ask, free_port=finds)
     return terminal
 
 
@@ -84,22 +107,42 @@ def test_a_kept_precision_that_the_machine_lacks_stops_the_start_and_isnt_offere
     assert _kept(tmp_path).precision == "8-bit"
 
 
-@pytest.mark.parametrize("held_at", ["", "127.0.0.1"])
-def test_a_port_that_another_program_holds_is_passed_over(held_at: str) -> None:
-    with socket.create_server((held_at, 0)) as held:
-        taken = port_of([held])
-
-        chosen = free_port(taken)
-
-        assert chosen > taken
-        for each in listens_to_phones(chosen):
-            each.close()
+@pytest.fixture(params=[(None, ""), (_OWN_ADDRESS, "127.0.0.1"), (_OWN_ADDRESS, "::1")], ids=str)
+def held(request: pytest.FixtureRequest) -> Iterator[_Held]:
+    own_address, held_at = request.param
+    family = socket.AF_INET6 if held_at == "::1" else socket.AF_INET
+    with socket.create_server((held_at, 0), family=family) as other_program:
+        yield _Held(own_address, port_of([other_program]))
 
 
-def test_the_port_found_free_at_setup_is_kept(tmp_path: Path) -> None:
-    _set_up(tmp_path, *[_ENTER] * 5, port=_ANOTHER_PORT)
+def test_a_port_that_another_program_holds_is_passed_over(held: _Held) -> None:
+    chosen = free_port(held.port, held.own_address)
 
-    assert _kept(tmp_path).port == _ANOTHER_PORT
+    assert chosen > held.port
+    for each in listens_for(held.own_address, chosen):
+        each.close()
+
+
+def test_a_start_on_a_taken_port_is_told_how_to_get_another(held: _Held) -> None:
+    with pytest.raises(SystemExit, match=rf"{held.port}(.|\n)*--ask"):
+        listens_for(held.own_address, held.port)
+
+
+def test_a_taken_port_gives_way_to_a_free_one_that_is_shown_and_kept(tmp_path: Path) -> None:
+    first = _set_up(tmp_path, *[_ENTER] * 5, finds=_phones_find_it_taken)
+    again = _set_up(tmp_path, *[_ENTER] * 5, ask=True, finds=_phones_find_it_taken)
+    _set_up(tmp_path, *[_ENTER] * 5, ask=True)
+
+    assert str(_NEXT_PORT) in first.shown
+    assert str(_THE_ONE_AFTER) in again.shown
+    assert _kept(tmp_path).port == _THE_ONE_AFTER
+
+
+def test_an_own_address_goes_on_leading_to_its_port_though_only_phones_would_find_it_taken(tmp_path: Path) -> None:
+    _set_up(tmp_path, *[_ENTER] * 4, _OWN_ADDRESS)
+    _set_up(tmp_path, *[_ENTER] * 5, ask=True, finds=_phones_find_it_taken)
+
+    assert _kept(tmp_path).port == _USUAL_PORT
 
 
 def test_haikus_key_is_typed_unseen_and_kept_where_only_its_owner_can_read_it(tmp_path: Path) -> None:
@@ -168,7 +211,13 @@ def test_it_asks_once_then_only_when_told_to_with_the_last_answers_as_they_stand
 
 def test_a_machine_with_no_gpu_to_use_is_told_so_before_any_question(tmp_path: Path) -> None:
     with pytest.raises(SystemExit, match="no card"):
-        set_up(tmp_path, FakeTerminal([]), FakeHardware(NoGpu("There is no card here.")), ask=False, port=8443)
+        set_up(
+            tmp_path,
+            FakeTerminal([]),
+            FakeHardware(NoGpu("There is no card here.")),
+            ask=False,
+            free_port=_every_port_is_free,
+        )
 
 
 @pytest.mark.parametrize(
@@ -184,7 +233,7 @@ def test_a_machine_that_can_not_run_the_models_is_told_what_is_needed_before_any
     tmp_path: Path, machine: Machine, told: str
 ) -> None:
     with pytest.raises(SystemExit, match=told):
-        set_up(tmp_path, FakeTerminal([]), ThisMachinesHardware(machine), ask=False, port=8443)
+        set_up(tmp_path, FakeTerminal([]), ThisMachinesHardware(machine), ask=False, free_port=_every_port_is_free)
 
 
 @pytest.mark.parametrize("release", ["14.0", "26.2"])
@@ -194,7 +243,7 @@ def test_a_mac_with_macos_14_or_later_is_asked_the_questions(tmp_path: Path, rel
         FakeTerminal([_ENTER] * 5),
         ThisMachinesHardware(Machine("macOS", release, "arm64")),
         ask=False,
-        port=8443,
+        free_port=_every_port_is_free,
     )
 
     assert _kept(tmp_path).precision == "8-bit"

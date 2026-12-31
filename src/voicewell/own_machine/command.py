@@ -9,11 +9,11 @@ from voicewell.own_machine.hardware import Gpu, Hardware, NoGpu
 from voicewell.own_machine.hardware.adapter import ThisMachinesHardware
 from voicewell.own_machine.host_link import make_a_new_secret
 from voicewell.own_machine.private_files import private_folder
+from voicewell.own_machine.reached import free_port
 from voicewell.own_machine.settings import USUAL_SERVER, Settings, TranslatorName, own_address, server_address
 from voicewell.own_machine.terminal import Terminal
 from voicewell.own_machine.terminal.adapter import ThisTerminal
 from voicewell.shared.machines import GpuMaker, this_machine
-from voicewell.shared.serving import free_port
 from voicewell.shared.speech_models import CTC, ModelSize, Precision, SpeechModels
 from voicewell.shared.translator import Haiku, NoTranslator, OpenAiCompatible, TranslatorChoice
 
@@ -63,7 +63,7 @@ def main() -> None:
     asked = parser.parse_args(namespace=_Asked())
     try:
         folder, terminal = private_folder(settings.OWN_FOLDER), ThisTerminal()
-        set_up(folder, terminal, ThisMachinesHardware(this_machine()), ask=asked.ask, port=free_port(settings.PORT))
+        set_up(folder, terminal, ThisMachinesHardware(this_machine()), ask=asked.ask, free_port=free_port)
         if asked.new_host_link:
             withdraw_the_host_link(folder, terminal)
     except KeyboardInterrupt:
@@ -72,7 +72,9 @@ def main() -> None:
         sys.exit("\nThe setup questions need someone to answer them. Run this in a terminal.")
 
 
-def set_up(folder: Path, terminal: Terminal, hardware: Hardware, *, ask: bool, port: int) -> None:
+def set_up(
+    folder: Path, terminal: Terminal, hardware: Hardware, *, ask: bool, free_port: Callable[[int, str | None], int]
+) -> None:
     gpu = hardware.gpu()
     if isinstance(gpu, NoGpu):
         sys.exit(gpu.why)
@@ -85,9 +87,11 @@ def set_up(folder: Path, terminal: Terminal, hardware: Hardware, *, ask: bool, p
         f"Voicewell will run on {gpu.name}, with {gpu.memory_gb} GB of memory. What is said is heard and written down "
         "here, on this machine. Press Enter to take what is in [brackets]."
     )
-    settings.write(
-        _asked(terminal, gpu, _last_answers(terminal, file) if file.exists() else _at_first(gpu, port)), file
-    )
+    asked = _asked(terminal, gpu, _last_answers(terminal, file) if file.exists() else _at_first(gpu))
+    port = free_port(asked.port, asked.own_address)
+    if port != asked.port:
+        terminal.say(f"\nAnother program uses port {asked.port}, so Voicewell will use port {port}.")
+    settings.write(replace(asked, port=port), file)
     terminal.say(f"\nKept in {file}, which only you can read. You can change it there too.")
 
 
@@ -115,9 +119,9 @@ def _last_answers(terminal: Terminal, file: Path) -> Settings:
     return kept.settings
 
 
-def _at_first(gpu: Gpu, port: int) -> Settings:
+def _at_first(gpu: Gpu) -> Settings:
     models = _usual_that_fit(gpu) or _BEST_FIRST[gpu.made_by][-1]
-    return Settings(models.sizes, models.precision, NoTranslator(), own_address=None, port=port)
+    return Settings(models.sizes, models.precision, NoTranslator(), own_address=None, port=settings.PORT)
 
 
 def _usual_that_fit(gpu: Gpu) -> _Models | None:

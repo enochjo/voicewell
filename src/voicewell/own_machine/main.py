@@ -18,7 +18,7 @@ from voicewell.own_machine import settings
 from voicewell.own_machine.host_link import secret_of_the_host_link
 from voicewell.own_machine.network.adapter import ThisMachinesNetwork
 from voicewell.own_machine.private_files import private_folder
-from voicewell.own_machine.reached import AtOwnAddress, OnTheWifi, Reached
+from voicewell.own_machine.reached import AtOwnAddress, OnTheWifi, Reached, listens_for
 from voicewell.own_machine.sessions import Hears, OneAtATime
 from voicewell.own_machine.settings import Settings
 from voicewell.own_machine.terminal.adapter import ThisTerminal
@@ -31,7 +31,7 @@ from voicewell.session.writer import Writer
 from voicewell.session.writer.adapter import PromptingWriter
 from voicewell.shared.clock import Clock
 from voicewell.shared.clock.adapter import SystemClock
-from voicewell.shared.serving import listens, listens_to_phones, serving
+from voicewell.shared.serving import serving
 from voicewell.shared.settings import log_to_output
 from voicewell.shared.speech_models import Precision, SpeechModels
 from voicewell.shared.tasks import started
@@ -97,7 +97,7 @@ def main() -> None:
     file = folder / settings.FILE_NAME
     chosen = settings.read(file)
     clock = SystemClock()
-    listening = listens_to_phones(chosen.port) if chosen.own_address is None else listens(chosen.port)
+    listening = listens_for(chosen.own_address, chosen.port)
     reached = _reached(chosen, folder, clock)
     listener = _loaded(chosen.speech_models, chosen.precision)
     translator = _translator(chosen.translator, clock, file)
