@@ -31,9 +31,22 @@ from voicewell.shared.settings import log_to_output, read_settings
 
 GIFT = Decimal("5.00")
 _CARDS = (
+    Card("NVIDIA RTX 2000 Ada Generation", Decimal("0.24"), 16, "NVIDIA"),
     Card("NVIDIA RTX A4000", Decimal("0.25"), 16, "NVIDIA"),
-    Card("NVIDIA RTX A5000", Decimal("0.28"), 24, "NVIDIA"),
-    Card("NVIDIA A40", Decimal("0.60"), 48, "NVIDIA"),
+    Card("NVIDIA RTX A4500", Decimal("0.25"), 20, "NVIDIA"),
+    Card("NVIDIA RTX A5000", Decimal("0.27"), 24, "NVIDIA"),
+    Card("NVIDIA RTX 4000 Ada Generation", Decimal("0.28"), 20, "NVIDIA"),
+    Card("NVIDIA GeForce RTX 3090", Decimal("0.50"), 24, "NVIDIA"),
+    Card("NVIDIA RTX PRO 4000 Blackwell", Decimal("0.57"), 24, "NVIDIA"),
+    Card("NVIDIA A40", Decimal("0.59"), 48, "NVIDIA"),
+    Card("NVIDIA L4", Decimal("0.69"), 24, "NVIDIA"),
+    Card("NVIDIA RTX A6000", Decimal("0.69"), 48, "NVIDIA"),
+    Card("NVIDIA RTX PRO 6000 Blackwell Server Edition MIG 1g.24gb", Decimal("0.69"), 24, "NVIDIA"),
+    Card("NVIDIA RTX PRO 4500 Blackwell", Decimal("0.72"), 32, "NVIDIA"),
+    Card("NVIDIA L40", Decimal("0.82"), 48, "NVIDIA"),
+    Card("NVIDIA GeForce RTX 4090", Decimal("0.89"), 24, "NVIDIA"),
+    Card("NVIDIA RTX PRO 5000 Blackwell", Decimal("0.96"), 48, "NVIDIA"),
+    Card("NVIDIA GeForce RTX 5090", Decimal("1.12"), 32, "NVIDIA"),
 )
 
 GOOGLES_SCRIPT = b"https://accounts.google.com/gsi/client"

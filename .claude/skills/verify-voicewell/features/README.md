@@ -35,4 +35,4 @@ Each file has a title, a paragraph on what a person sees, and four sections: `Su
 
 ## Not in the map
 
-`scripts/picture` opens these: "Credits low", "All rooms busy", "Start failed", "More Groups than fit", "Voices", "Models", "Scrolled up", which has Latest, "Start at home", "Signed out at home", "Privacy at home", and, in "A whole session as a Guest", a refused mic, a lost connection and a blocked Google. Nothing here pays at Stripe's checkout, gets a refund, or uses Share link, which opens the phone's own sheet. Nor does anything tap Cancel while a session starts: the faked start is over before a tap can land.
+`scripts/picture` opens these: "Credits low", "All rooms busy", "Start failed", "More Groups than fit", "Voices", "Models", "Models with its Cards", "Scrolled up", which has Latest, "Start at home", "Signed out at home", "Privacy at home", and, in "A whole session as a Guest", a refused mic, a lost connection and a blocked Google. Nothing here pays at Stripe's checkout, gets a refund, or uses Share link, which opens the phone's own sheet. Nor does anything tap Cancel while a session starts: the faked start is over before a tap can land.

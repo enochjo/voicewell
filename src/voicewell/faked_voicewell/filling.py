@@ -36,8 +36,9 @@ _FAINTEST_BUBBLE = 4
 _LAID_OUT = """() => {
   const page = document.scrollingElement;
   const named = (box) => box.className || box.id || box.localName;
+  const isShut = (part) => part.inert && part.clientHeight === 0;
   const large = [document.body, ...document.body.querySelectorAll("*")].filter(
-    (box) => box !== page && (box.clientWidth >= innerWidth * 0.95 || box.clientHeight >= innerHeight * 0.6),
+    (box) => box !== page && !isShut(box.parentElement) && (box.clientWidth >= innerWidth * 0.95 || box.clientHeight >= innerHeight * 0.6),
   );
   const holdsMore = (box) => box.scrollHeight > box.clientHeight + 1;
   const flows = (box, how) => how.test(getComputedStyle(box).overflowY);
