@@ -22,7 +22,7 @@ __all__ = ["set_up", "withdraw_the_host_link"]
 
 _ABOUT_TRANSLATORS: Mapping[TranslatorName, str] = {
     "haiku": "Claude Haiku, with your own Anthropic key.",
-    "local": "An LLM you run yourself, such as with Ollama, at any address that speaks OpenAI's API.",
+    "local": "A model you run yourself, such as with Ollama, at any address that speaks OpenAI's API.",
     "none": "The words stay as the speech models write them.",
 }
 

@@ -38,7 +38,7 @@ PRECISION={PRECISION}
 # Who translates and cleans up: haiku, local or none.
 TRANSLATOR={TRANSLATOR}
 
-# For local: an LLM you run yourself, at any address that speaks OpenAI's API.
+# For local: a model you run yourself, at any address that speaks OpenAI's API.
 SERVER_ADDRESS={SERVER_ADDRESS}
 SERVER_MODEL={SERVER_MODEL}
 """
