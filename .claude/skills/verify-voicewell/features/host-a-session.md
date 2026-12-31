@@ -24,7 +24,7 @@ Preconditions: the baseline.
 `$verify drive <run> host-a-session < .claude/skills/verify-voicewell/features/host-a-session.steps`
 
 - **Models (`host.models`).** `ann taps 7B` takes the count from 15 graphics cards to 11, and `2-models` lists those, cheapest first. The Receipt then says CTC 7B.
-- **Start (`host.start`).** `ann taps Start session`, and `3-before-joining` offers Join session, and nothing else to join by.
+- **Start (`host.start`).** `ann taps Start session`, and `3-before-joining` has Starting and Cancel, or Join session if it is ready by then. `ann taps Join session` gets her in.
 - **Invite (`host.invite`).** `ann taps Copy link`, then `ben follows ann`. Ann's Menu says `2 here`.
 - **End (`host.end`).** `owner runs sessions` lists Book club before `ann taps End for everyone`, and nothing after. `8-guest-told` tells Ben that the session has ended.
 - **Receipt (`host.receipt`).** `7-receipt` and `owner runs receipts ann@voicewell.test` have the same card, prices, tokens and Credits.
