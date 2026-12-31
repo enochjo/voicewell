@@ -53,15 +53,16 @@ class _Norm:
 
 class _Weights:
     def __init__(self, folder: Path) -> None:
-        self._kept: Mapping[str, mx.array] = mx.load(str(folder / "model.safetensors"))
+        self._kept: dict[str, mx.array] = mx.load(str(folder / "model.safetensors"))
 
     def plain(self, name: str) -> mx.array:
-        weight = self._kept[name].astype(_NUMBERS)
+        weight = self._kept.pop(name).astype(_NUMBERS)
         mx.eval(weight)
+        mx.clear_cache()
         return weight
 
     def linear(self, name: str, *, bits: int) -> _Linear:
-        packed, scales, offsets = mx.quantize(self._kept[f"{name}.weight"], group_size=_GROUP, bits=bits)
+        packed, scales, offsets = mx.quantize(self._kept.pop(f"{name}.weight"), group_size=_GROUP, bits=bits)
         scales, offsets = scales.astype(_NUMBERS), offsets.astype(_NUMBERS)
         mx.eval(packed, scales, offsets)
         mx.clear_cache()

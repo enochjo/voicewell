@@ -34,10 +34,9 @@ class Gpu:
                 self.gives_back_memory()
 
 
-def _empty_both_caches() -> None:
+def _empty_apples_cache() -> None:
     import mlx.core as mx
 
-    torch.mps.empty_cache()
     mx.clear_cache()
 
 
@@ -49,13 +48,14 @@ def gpu_here() -> Gpu:
                 nvidia, scores_ctc=nvidia, attention="sdpa", threads=None, falls_behind=False, gives_back_memory=None
             )
         case "Apple" if torch.backends.mps.is_available():
+            processor = torch.device("cpu")
             return Gpu(
-                torch.device("mps"),
-                scores_ctc=torch.device("cpu"),
-                attention="eager",
+                processor,
+                scores_ctc=processor,
+                attention="sdpa",
                 threads=ThreadPoolExecutor(max_workers=1),
                 falls_behind=True,
-                gives_back_memory=_empty_both_caches,
+                gives_back_memory=_empty_apples_cache,
             )
         case _:
             sys.exit(f"{NEEDS}. PyTorch finds neither here, and the models never run on a CPU.")

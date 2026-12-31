@@ -1,3 +1,4 @@
+import asyncio
 import math
 import os
 import sys
@@ -38,7 +39,7 @@ class GpuListener:
         return self._gpu.falls_behind
 
     async def who_talks(self, steps: Sequence[DiarizerStep]) -> list[torch.Tensor]:
-        return await self._gpu.does(self._diarizer, steps)
+        return await asyncio.to_thread(self._diarizer, steps)
 
     async def live(self, stretches: Sequence[Stretch]) -> list[HeardLive | None]:
         return await self._gpu.does(self._live, stretches)
