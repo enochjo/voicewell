@@ -1,11 +1,13 @@
+import { mayBuy } from "./account";
 import type { Happening } from "./happening";
 import { menuOf } from "./menu";
 import type { PlaceOf, RecorderPart } from "./place";
+import type { SignInState } from "./sign_in";
 
 export interface ProblemShown {
   readonly kind: "credits" | "mic";
   readonly line: string;
-  readonly button: { readonly label: string; readonly tapped: Happening | null };
+  readonly button: { readonly label: string; readonly tapped: Happening | null } | null;
 }
 
 type WhyOff = Extract<RecorderPart, { readonly kind: "off_but_wanted" }>["why"];
@@ -18,12 +20,14 @@ const MIC_LINES: Readonly<Record<WhyOff, string>> = {
   stopped: MIC_OFF,
 };
 
-export function problemsShown(place: PlaceOf<"in_session">): readonly ProblemShown[] {
+export function problemsShown(place: PlaceOf<"in_session">, signIn: SignInState): readonly ProblemShown[] {
   const { creditsLow, recorder } = place;
   const low: ProblemShown = {
     kind: "credits",
     line: "Credits are running low. The session ends when they run out.",
-    button: { label: "Buy Credits", tapped: menuOf(place) === null ? null : { kind: "buy_credits_tapped" } },
+    button: cantBuy(signIn)
+      ? null
+      : { label: "Buy Credits", tapped: menuOf(place) === null ? null : { kind: "buy_credits_tapped" } },
   };
   const micProblem = (why: WhyOff): ProblemShown => ({
     kind: "mic",
@@ -32,3 +36,5 @@ export function problemsShown(place: PlaceOf<"in_session">): readonly ProblemSho
   });
   return [...(creditsLow ? [low] : []), ...(recorder.kind === "off_but_wanted" ? [micProblem(recorder.why)] : [])];
 }
+
+const cantBuy = (signIn: SignInState) => signIn.kind === "signed_in" && signIn.money !== null && !mayBuy(signIn.money);

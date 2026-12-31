@@ -2,9 +2,11 @@ import { Fragment, useRef } from "react";
 import {
   type AccountPanelShown,
   accountShown,
+  type BuyingShown,
   type ChosenVoiceShown,
   latestReceiptShown,
   type MoneyShown,
+  type RefundShown,
 } from "../core/account";
 import type { Happened, Happening } from "../core/happening";
 import type { PageHeld } from "../core/held";
@@ -12,12 +14,21 @@ import type { ReceiptShown } from "../core/receipt";
 import type { OpenShown } from "../core/start";
 import { useKeptUntilGone } from "../look/hooks/kept_until_gone";
 import { FOLDS } from "../look/motion";
-import { CreditsIcon, PersonIcon, ReceiptIcon, RefundIcon, SignOutIcon, TrashIcon, VoicesIcon } from "../parts/icons";
+import {
+  CreditsIcon,
+  GetsIcon,
+  PersonIcon,
+  ReceiptIcon,
+  RefundIcon,
+  SignOutIcon,
+  TrashIcon,
+  VoicesIcon,
+} from "../parts/icons";
 import { Choice, Choices, DangerButton, QuietButton } from "../parts/parts";
-import { RowSays, type RowShown, Rows } from "../parts/rows";
+import { RowLine, RowSays, type RowShown, Rows } from "../parts/rows";
 import { usePage } from "../world/page_given";
 import { useBroughtIntoView } from "./hooks/brought_into_view";
-import { ReceiptInShort, timeShown } from "./receipt";
+import { ReceiptPaper, timeShown } from "./receipt";
 import "./account.css";
 
 export function Balance({ open }: { readonly open: boolean }) {
@@ -53,7 +64,7 @@ export function Account({ open }: { readonly open: OpenShown["row"] }) {
       : [
           creditsRowOf(money, { kind: "account_row_tapped", row: "credits" }),
           ...(latest === null ? [] : [receiptRow(latest)]),
-          refundRow(money, happened),
+          ...(money.refund === null ? [] : [refundRow(money.refund, happened)]),
         ];
   const ownRows = [
     signOutRow,
@@ -63,21 +74,24 @@ export function Account({ open }: { readonly open: OpenShown["row"] }) {
   return <Rows open={shown.open} folds={FOLDS} cards={[moneyRows, ownRows].filter((card) => card.length > 0)} />;
 }
 
-function refundRow({ refund }: MoneyShown, happened: Happened): RowShown<"refund"> {
+function refundRow({ refundable, says, ready }: RefundShown, happened: Happened): RowShown<"refund"> {
   return {
     name: "refund",
     icon: <RefundIcon />,
     label: "Refund",
     danger: false,
-    end: null,
+    end: refundable,
     opens: (
-      <RowSays line={refund.line} note={refund.note}>
-        {refund.button === null ? null : (
-          <DangerButton onClick={refund.button.ready ? () => happened({ kind: "refund_tapped" }) : null}>
-            {refund.button.says}
+      <>
+        <div className="refund-says" role="status">
+          {says === null ? null : <p className="quiet-line">{says}</p>}
+        </div>
+        {refundable === null ? null : (
+          <DangerButton onClick={ready ? () => happened({ kind: "refund_tapped" }) : null}>
+            Refund {refundable}
           </DangerButton>
         )}
-      </RowSays>
+      </>
     ),
     tapped: { kind: "account_row_tapped", row: "refund" },
   };
@@ -112,7 +126,7 @@ function receiptRow(receipt: ReceiptShown): RowShown<"receipt"> {
     label: "Latest receipt",
     danger: false,
     end: receipt.total,
-    opens: <ReceiptInShort receipt={receipt} />,
+    opens: <ReceiptPaper receipt={receipt} />,
     tapped: { kind: "account_row_tapped", row: "receipt" },
   };
 }
@@ -209,25 +223,25 @@ function creditsRowOf(money: MoneyShown, tapped: Happening): RowShown<"credits">
     label: "Credits",
     danger: false,
     end: money.credits,
-    opens: <BuyCredits money={money} />,
-    tapped,
+    opens: money.buying === null ? null : <BuyCredits buying={money.buying} />,
+    tapped: money.buying === null ? null : tapped,
   };
 }
 
-function BuyCredits({ money: { buys, buyLine, buyNote } }: { readonly money: MoneyShown }) {
+function BuyCredits({ buying: { offers, terms, note } }: { readonly buying: BuyingShown }) {
   const { happened } = usePage();
   return (
-    <RowSays line={buyLine} note={buyNote}>
-      {buys.length === 0 ? null : (
-        <div className="buys">
-          {buys.map(({ pays, gets }, offer) => (
-            <QuietButton key={pays} onClick={() => happened({ kind: "buy_tapped", offer })}>
-              {pays}
-              <span className="buy-gets">get {gets}</span>
-            </QuietButton>
-          ))}
-        </div>
-      )}
-    </RowSays>
+    <>
+      <div className="buys">
+        {offers.map(({ pays, gets }, offer) => (
+          <QuietButton key={pays} onClick={() => happened({ kind: "buy_tapped", offer })}>
+            <span className="buy">
+              <span className="buy-pays">{pays}</span> <GetsIcon /> <span className="buy-gets">{gets}</span>
+            </span>
+          </QuietButton>
+        ))}
+      </div>
+      <RowLine line={terms} note={note} />
+    </>
   );
 }

@@ -22,6 +22,7 @@ _STANDARD_FEE_SHARE = Decimal("0.029")
 _STANDARD_FEE = Cents(30)
 _CUT_SHARE = Decimal("0.10")
 _REFUND_AGAIN_EVERY = timedelta(hours=1)
+_REFUND_REACHES_THE_CARD_IN = timedelta(days=10)
 
 
 @dataclass(frozen=True)
@@ -37,6 +38,7 @@ class Statement:
     unspent_gifts: str
     refundable: str | None
     refunded: str | None
+    refund_days: int
     refunds_waiting: tuple[RefundWaiting, ...]
     receipts: tuple[Receipt, ...]
     buy_offers: tuple[BuyOffer, ...]
@@ -87,22 +89,21 @@ class Credits:
 
     def statement(self, account: AccountId) -> Statement:
         held = self._ledger.held(account)
-        refundable, refunded = self._ledger.refundable(account), self._ledger.refunded(account)
+        refundable = self._ledger.refundable(account)
+        refunded = self._ledger.refunded(account, since=self._clock.now() - _REFUND_REACHES_THE_CARD_IN)
         return Statement(
             credits=str(held.credits),
             unspent_gifts=str(held.gifts),
             refundable=str(refundable) if refundable != NOTHING else None,
             refunded=str(refunded) if refunded != NOTHING else None,
+            refund_days=_REFUND_REACHES_THE_CARD_IN.days,
             refunds_waiting=tuple(
                 RefundWaiting(refund.payment, str(refund.amount), refund.taken_at)
                 for refund in self._ledger.refunds_taken_from(account)
             ),
             receipts=self._tabs.receipts(account),
             buy_offers=_buy_offers(),
-            buy_terms=(
-                f"Stripe takes {_STANDARD_FEE_SHARE:.1%} and {_STANDARD_FEE}, then Voicewell takes "
-                f"{_CUT_SHARE:.0%} of the rest."
-            ),
+            buy_terms=f"After Stripe's fee and Voicewell's {_CUT_SHARE:.0%}",
             real_money=not self._stripe.test_mode,
         )
 

@@ -201,14 +201,14 @@ export function askingAccount(mark: SignInMark | null): AskEffect {
   return asking({ kind: "see_account", sign_in: mark });
 }
 
-function refundSays(refund: RowAsk, { refunded }: Money): string | null {
-  if (refunded !== null && (refund === null || refund === "unreached")) {
-    return `Your last refund, ${refunded}, goes back to the card you paid with. This can take 10 days.`;
-  }
-  return rowSays(refund, "Asking for your refund.");
+function refundSays(refund: RowAsk, { refundable, refunded, refund_days }: Money): string | null {
+  const wasMade = refund === null || (refund === "unreached" && refundable === null);
+  return refunded !== null && wasMade
+    ? `${refunded} refunded. It can take up to ${refund_days} days.`
+    : rowSays(refund, null);
 }
 
-function rowSays(ask: RowAsk, whileAsking: string): string | null {
+function rowSays(ask: RowAsk, whileAsking: string | null): string | null {
   switch (ask) {
     case null:
       return null;
@@ -230,14 +230,20 @@ export interface AccountPanelShown {
 
 export interface MoneyShown {
   readonly credits: string;
-  readonly buys: Money["buy_offers"];
-  readonly buyLine: string;
-  readonly buyNote: string | null;
-  readonly refund: {
-    readonly line: string;
-    readonly note: string | null;
-    readonly button: { readonly says: string; readonly ready: boolean } | null;
-  };
+  readonly buying: BuyingShown | null;
+  readonly refund: RefundShown | null;
+}
+
+export interface BuyingShown {
+  readonly offers: Money["buy_offers"];
+  readonly terms: string;
+  readonly note: string | null;
+}
+
+export interface RefundShown {
+  readonly refundable: string | null;
+  readonly says: string | null;
+  readonly ready: boolean;
 }
 
 export interface ChosenVoiceShown {
@@ -313,19 +319,15 @@ function deletingDoes(money: Money | null): string {
 }
 
 function moneyShown(money: Money, { buyNote, refund }: Account): MoneyShown {
-  const { credits, buy_offers: buys, buy_terms, refundable } = money;
+  const { credits, buy_offers: offers, buy_terms: terms, refundable, refunded } = money;
   return {
     credits,
-    buys,
-    buyLine: buys.length === 0 ? "Buying Credits isn't open to your Account yet." : `Buy Credits. ${buy_terms}`,
-    buyNote,
-    refund: {
-      line:
-        refundable === null
-          ? "You have no purchased Credits to refund."
-          : `${refundable} goes back to your card. This can't be undone.`,
-      note: refundSays(refund, money),
-      button: refundable === null ? null : { says: `Refund ${refundable}`, ready: refund !== "asking" },
-    },
+    buying: mayBuy(money) ? { offers, terms, note: buyNote } : null,
+    refund:
+      refundable === null && refunded === null
+        ? null
+        : { refundable, says: refundSays(refund, money), ready: refund !== "asking" },
   };
 }
+
+export const mayBuy = ({ buy_offers }: Money) => buy_offers.length > 0;

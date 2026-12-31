@@ -64,6 +64,8 @@ class Receipt:
     credits_after: str
     out_of_credits: bool
     speech_models: SpeechModels | None = None
+    input_cost: str | None = None
+    output_cost: str | None = None
 
 
 @dataclass(frozen=True)
@@ -77,6 +79,7 @@ class Money:
     credits: str
     refundable: str | None
     refunded: str | None
+    refund_days: int
     receipts: tuple[Receipt, ...]
     buy_offers: tuple[BuyOffer, ...]
     buy_terms: str
