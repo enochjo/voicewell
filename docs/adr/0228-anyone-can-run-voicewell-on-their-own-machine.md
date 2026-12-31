@@ -4,10 +4,11 @@
 
 - **The Host link signs in**, once the server says so. The Front desk never does, so a crafted link does nothing there. A new link shuts out the old.
 - **An Account's money and Members are each there or not**, and the page draws from that. The server says where sound goes.
-- **The machine is its own certificate authority**, as phones give the mic only over HTTPS. The authority can vouch only for home networks' addresses. We send no HSTS, which would forbid passing the warning.
-- **All it keeps is in one folder**, `own-machine/`.
+- **The machine is its own certificate authority**, and can vouch only for home networks' addresses. We send no HSTS, which would forbid passing the warning.
+- **API keys are in the Keychain** or Linux's password store, never a file. Without one, each start asks.
+- **All else it keeps is in one folder**, `own-machine/`.
 - **Later starts need no internet**, bar a Translator (ADR 229).
-- **Phones get the home network's address**, never a VPN's.
+- **Phones get the home network's address**, no VPN's.
 - **Each start asks**, and Enter takes the last answer. All are kept, even for another Translator. It gives no advice.
 
 We rejected:

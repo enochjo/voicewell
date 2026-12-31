@@ -62,11 +62,11 @@ def _why(no_answer: NoAnswer, choice: Haiku | OpenAiCompatible) -> str:
 def _named(choice: Haiku | OpenAiCompatible) -> _ToCheck:
     match choice:
         case Haiku():
-            return _ToCheck("Anthropic", "ANTHROPIC_API_KEY", "for a newer Voicewell", "the internet connection")
+            return _ToCheck("Anthropic", "your Anthropic API key", "for a newer Voicewell", "the internet connection")
         case OpenAiCompatible(address):
             return _ToCheck(
                 f"The server at {address}",
-                "SERVER_KEY",
+                "its API key",
                 "SERVER_MODEL and SERVER_ADDRESS",
                 "that it is running, and SERVER_ADDRESS",
             )

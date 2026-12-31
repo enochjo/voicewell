@@ -61,12 +61,17 @@ def as_environment(settings: _Settings) -> dict[str, str]:
 
 
 def _as_text(value: object) -> str:
+    if value is None:
+        return ""
     return value.isoformat() if isinstance(value, datetime) else str(value)
 
 
 def _value(name: str, hint: object, environment: Mapping[str, str]) -> object:
+    may_be_blank = hint == str | None
     if not (text := environment.get(name, "").strip()):
-        return _Problem(f"{name} is missing")
+        return None if may_be_blank else _Problem(f"{name} is missing")
+    if may_be_blank:
+        return text
     holds = hint.__supertype__ if isinstance(hint, typing.NewType) else hint
     holds = holds.__value__ if isinstance(holds, typing.TypeAliasType) else holds
     if typing.get_origin(holds) is typing.Literal:

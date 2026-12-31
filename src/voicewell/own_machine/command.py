@@ -1,19 +1,22 @@
 import argparse
 import sys
 from collections.abc import Callable, Mapping, Sequence
+from dataclasses import replace
 from pathlib import Path
 
 from voicewell.own_machine import settings
 from voicewell.own_machine.hardware import Gpu, Hardware, NoGpu
 from voicewell.own_machine.hardware.adapter import ThisMachinesHardware
 from voicewell.own_machine.host_link import make_a_new_secret
+from voicewell.own_machine.key_store import KeyStore
+from voicewell.own_machine.key_store.adapter import ThisMachinesKeyStore
 from voicewell.own_machine.private_files import private_folder
-from voicewell.own_machine.settings import USUAL_SERVER, Settings, TranslatorName, is_web_address
+from voicewell.own_machine.settings import USUAL, Settings, TranslatorName, is_web_address
 from voicewell.own_machine.terminal import Terminal
 from voicewell.own_machine.terminal.adapter import ThisTerminal
+from voicewell.own_machine.translator_key import ANTHROPIC, ask_and_keep
 from voicewell.shared.machines import GpuMaker, this_machine
-from voicewell.shared.speech_models import CTC, ModelSize, Precision, SpeechModels
-from voicewell.shared.translator import Haiku, NoTranslator, OpenAiCompatible, TranslatorChoice
+from voicewell.shared.speech_models import CTC, ModelSize, Precision
 
 __all__ = ["set_up", "withdraw_the_host_link"]
 
@@ -22,8 +25,8 @@ _PRECISIONS: Mapping[GpuMaker, Sequence[Precision]] = {
     "Apple": ("half", "8-bit", "4-bit"),
 }
 _AT_FIRST: Mapping[GpuMaker, Settings] = {
-    "NVIDIA": Settings(SpeechModels(), "half", NoTranslator(), ()),
-    "Apple": Settings(SpeechModels("300M", "300M"), "8-bit", NoTranslator(), ()),
+    "NVIDIA": USUAL,
+    "Apple": replace(USUAL, ctc="300M", llm="300M", precision="8-bit"),
 }
 _ABOUT_TRANSLATORS: Mapping[TranslatorName, str] = {
     "haiku": "Claude Haiku, with your own Anthropic key.",
@@ -46,7 +49,7 @@ def main() -> None:
     asked = parser.parse_args(namespace=_Asked())
     try:
         folder, terminal = private_folder(settings.OWN_FOLDER), ThisTerminal()
-        set_up(folder, terminal, ThisMachinesHardware(this_machine()))
+        set_up(folder, terminal, ThisMachinesHardware(this_machine()), keys=ThisMachinesKeyStore())
         if asked.new_host_link:
             withdraw_the_host_link(folder, terminal)
     except KeyboardInterrupt:
@@ -55,15 +58,15 @@ def main() -> None:
         sys.exit("\nThe setup questions need someone to answer them. Run this in a terminal.")
 
 
-def set_up(folder: Path, terminal: Terminal, hardware: Hardware) -> None:
+def set_up(folder: Path, terminal: Terminal, hardware: Hardware, *, keys: KeyStore) -> None:
     gpu = hardware.gpu()
     if isinstance(gpu, NoGpu):
         sys.exit(gpu.why)
     file = folder / settings.FILE_NAME
     terminal.say(f"Voicewell will run on {gpu.name}. Press Enter to take what is in [brackets].")
-    asked = _asked(terminal, gpu, _last_answers(terminal, file) if file.exists() else _AT_FIRST[gpu.made_by])
-    settings.write(asked, file)
-    terminal.say(f"\nKept in {file}, which only you can read.")
+    before = _last_answers(terminal, file) if file.exists() else _AT_FIRST[gpu.made_by]
+    settings.write(_translator(terminal, keys, _speech_models(terminal, gpu, before)), file)
+    terminal.say(f"\nYour choices are kept in {file}.")
 
 
 def withdraw_the_host_link(folder: Path, terminal: Terminal) -> None:
@@ -78,19 +81,15 @@ def _last_answers(terminal: Terminal, file: Path) -> Settings:
     return kept.settings
 
 
-def _asked(terminal: Terminal, gpu: Gpu, before: Settings) -> Settings:
+def _speech_models(terminal: Terminal, gpu: Gpu, before: Settings) -> Settings:
     terminal.say(
         "\nSpeech models\nThe CTC writes the words while someone talks, and the LLM corrects them at each pause."
     )
-    sizes = SpeechModels(
-        _size(terminal, "CTC", before.speech_models.ctc), _size(terminal, "LLM", before.speech_models.llm)
-    )
+    ctc, llm = _size(terminal, "CTC", before.ctc), _size(terminal, "LLM", before.llm)
     offered = _PRECISIONS[gpu.made_by]
     usual = before.precision if before.precision in offered else _AT_FIRST[gpu.made_by].precision
     precision = _one_of(terminal, f"Precision, {', '.join(offered)}", offered, before=usual)
-    translator, kept = _translator(terminal, before), (before.translator, *before.unused)
-    unused = tuple(each for each in kept if not isinstance(each, (NoTranslator, type(translator))))
-    return Settings(sizes, precision, translator, unused)
+    return replace(before, ctc=ctc, llm=llm, precision=precision)
 
 
 def _size(terminal: Terminal, of: str, before: ModelSize) -> ModelSize:
@@ -108,33 +107,24 @@ def _one_of[Choice: str](terminal: Terminal, question: str, choices: Sequence[Ch
         terminal.say(f"Answer with one of {', '.join(choices)}.")
 
 
-def _translator(terminal: Terminal, before: Settings) -> TranslatorChoice:
-    kept = (before.translator, *before.unused)
+def _translator(terminal: Terminal, keys: KeyStore, before: Settings) -> Settings:
     terminal.say("\nTranslator\nIt translates, and it adds capitals and punctuation.")
     for name, about in _ABOUT_TRANSLATORS.items():
         terminal.say(f"  {name:<7} {about}")
     while True:
-        match _one_of(terminal, "Who translates", [*_ABOUT_TRANSLATORS], before=settings.name_of(before.translator)):
-            case "haiku":
-                last = next((each.anthropic_api_key for each in kept if isinstance(each, Haiku)), None)
-                if key := _key(terminal, "Your Anthropic API key", before=last):
-                    return Haiku(key)
-                terminal.say("Haiku needs a key. You can make one at https://platform.claude.com.")
-            case "local":
-                return _server(terminal, next((each for each in kept if isinstance(each, OpenAiCompatible)), None))
-            case "none":
-                return NoTranslator()
+        chosen = _one_of(terminal, "Who translates", [*_ABOUT_TRANSLATORS], before=before.translator)
+        if chosen == "local":
+            before = _server(terminal, before)
+            ask_and_keep(terminal, keys, before.server_address)
+        if chosen != "haiku" or ask_and_keep(terminal, keys, ANTHROPIC):
+            return replace(before, translator=chosen)
+        terminal.say("Haiku needs a key. You can make one at https://platform.claude.com.")
 
 
-def _key(terminal: Terminal, name: str, *, before: str | None) -> str | None:
-    return terminal.ask_unseen(f"{name}: ").strip() or before
-
-
-def _server(terminal: Terminal, before: OpenAiCompatible | None) -> OpenAiCompatible:
-    was = before or OpenAiCompatible(USUAL_SERVER, "", None)
-    address = _text(terminal, "Its address", before=was.address, works=is_web_address)
-    model = _text(terminal, "The model's name there", before=was.model, works=bool)
-    return OpenAiCompatible(address, model, _key(terminal, "Its API key", before=was.api_key))
+def _server(terminal: Terminal, before: Settings) -> Settings:
+    address = _text(terminal, "Its address", before=before.server_address, works=is_web_address)
+    model = _text(terminal, "The model's name there", before=before.server_model or "", works=bool)
+    return replace(before, server_address=address, server_model=model)
 
 
 def _text(terminal: Terminal, name: str, *, before: str, works: Callable[[str], bool]) -> str:

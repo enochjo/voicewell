@@ -36,10 +36,11 @@ exhaustive = true
 layers = [
     "start",
     "main | command",
+    "translator_key",
     "host_link | settings | translator_ready | website",
     "reached | sessions | where_sound_goes",
     "certificates",
-    "hardware | network | private_files | qr_code | terminal",
+    "hardware | key_store | network | private_files | qr_code | terminal",
 ]
 
 [[tool.importlinter.contracts]]

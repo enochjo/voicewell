@@ -1,35 +1,31 @@
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass, fields
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Literal
 from urllib.parse import urlsplit
 
 from voicewell.own_machine.private_files import write_privately
 from voicewell.shared.settings import as_environment, mistakes_in, read_settings
-from voicewell.shared.speech_models import CTC, Precision, SpeechModels
-from voicewell.shared.translator import Haiku, NoTranslator, OpenAiCompatible, TranslatorChoice
+from voicewell.shared.speech_models import CTC, ModelSize, Precision, SpeechModels
 
 __all__ = [
     "FILE_NAME",
     "OWN_FOLDER",
-    "USUAL_SERVER",
+    "USUAL",
     "Settings",
     "TranslatorName",
     "is_web_address",
-    "name_of",
     "read",
     "write",
 ]
 
 type TranslatorName = Literal["haiku", "local", "none"]
 
-USUAL_SERVER = "http://localhost:11434/v1"
 OWN_FOLDER = Path(__file__).resolve().parents[3] / "own-machine"
 FILE_NAME = "settings.txt"
 
 _FILE = """\
-# How Voicewell runs on this machine. Only you can read this file.
-# Each start offers these answers again.
+# How Voicewell runs on this machine. Each start offers these answers again.
 
 # The size of each speech model: {SIZES}.
 CTC={CTC}
@@ -37,50 +33,27 @@ LLM={LLM}
 # half or 8-bit, and on a Mac also 4-bit.
 PRECISION={PRECISION}
 
-# Who translates and cleans up: haiku, local or none. What the others need can stay here too.
+# Who translates and cleans up: haiku, local or none.
 TRANSLATOR={TRANSLATOR}
 
-# For haiku: your own Anthropic key.
-ANTHROPIC_API_KEY={ANTHROPIC_API_KEY}
-
-# For local: an LLM you run yourself, at any address that speaks OpenAI's API. The key is none if it needs none.
+# For local: an LLM you run yourself, at any address that speaks OpenAI's API.
 SERVER_ADDRESS={SERVER_ADDRESS}
 SERVER_MODEL={SERVER_MODEL}
-SERVER_KEY={SERVER_KEY}
 """
 
 
 @dataclass(frozen=True)
 class Settings:
-    speech_models: SpeechModels
+    ctc: ModelSize
+    llm: ModelSize
     precision: Precision
-    translator: TranslatorChoice
-    unused: Sequence[Haiku | OpenAiCompatible]
-
-
-@dataclass(frozen=True)
-class _LoadedAt:
-    precision: Precision
-
-
-@dataclass(frozen=True)
-class _WhoTranslates:
     translator: TranslatorName
-
-
-@dataclass(frozen=True)
-class _ServersAddress:
     server_address: str
+    server_model: str | None
 
-
-@dataclass(frozen=True)
-class _ServersModel:
-    server_model: str
-
-
-@dataclass(frozen=True)
-class _ServersKey:
-    server_key: str
+    @property
+    def speech_models(self) -> SpeechModels:
+        return SpeechModels(self.ctc, self.llm)
 
 
 @dataclass(frozen=True)
@@ -95,6 +68,17 @@ class _Said:
     strays: Sequence[str]
 
 
+USUAL = Settings(
+    ctc=SpeechModels.ctc,
+    llm=SpeechModels.llm,
+    precision="half",
+    translator="none",
+    server_address="http://localhost:11434/v1",
+    server_model=None,
+)
+_USUAL_LINES = as_environment(USUAL)
+
+
 def is_web_address(said: str) -> bool:
     try:
         parts = urlsplit(said)
@@ -104,43 +88,22 @@ def is_web_address(said: str) -> bool:
     return reaches and not any(map(str.isspace, said))
 
 
-_NO_KEY = "none"
-_LEFT_OUT: Mapping[str, str] = {
-    **as_environment(_LoadedAt("half")),
-    **as_environment(_ServersKey(_NO_KEY)),
-}
-_NO_TRANSLATOR: Mapping[str, str] = as_environment(_WhoTranslates("none"))
-_USUAL: Mapping[str, str] = {
-    **_LEFT_OUT,
-    **as_environment(SpeechModels()),
-    **_NO_TRANSLATOR,
-    **as_environment(_ServersAddress(USUAL_SERVER)),
-}
-_ALWAYS = (SpeechModels, _LoadedAt, _WhoTranslates)
-_FOR_TRANSLATOR: Mapping[str, Sequence[type[Haiku | _ServersAddress | _ServersModel | _ServersKey]]] = {
-    "haiku": (Haiku,),
-    "local": (_ServersAddress, _ServersModel, _ServersKey),
-}
-_NAMES = frozenset(
-    field.name.upper()
-    for record in (*_ALWAYS, *(record for records in _FOR_TRANSLATOR.values() for record in records))
-    for field in fields(record)
-)
-
-
 def read(file: Path) -> _AsKept:
     found = _said_in(file)
-    said, mistakes = found.settings, _mistakes(found.settings)
-    for name in mistakes:
-        said = {**said, **({name: _USUAL[name]} if _USUAL.get(name) else _NO_TRANSLATOR)}
-    settings = Settings(
-        read_settings(said, SpeechModels),
-        read_settings(said, _LoadedAt).precision,
-        _translator(said),
-        unused=_unused(said),
-    )
-    strays = [f"it has a line that is no setting of Voicewell's: {stray}" for stray in found.strays]
-    return _AsKept(settings, [*strays, *mistakes.values()])
+    unread = mistakes_in({**_USUAL_LINES, **found.settings}, Settings)
+    right = {name: value for name, value in found.settings.items() if name not in unread}
+    settings = read_settings({**_USUAL_LINES, **right}, Settings)
+    mistakes = [
+        *(f"it has a line that is no setting of Voicewell's: {stray}" for stray in found.strays),
+        *unread.values(),
+    ]
+    if not is_web_address(settings.server_address):
+        mistakes.append(f"SERVER_ADDRESS isn't an address such as {USUAL.server_address}")
+        settings = replace(settings, server_address=USUAL.server_address)
+    if settings.translator == "local" and settings.server_model is None:
+        mistakes.append("TRANSLATOR is local, but SERVER_MODEL is missing")
+        settings = replace(settings, translator=USUAL.translator)
+    return _AsKept(settings, mistakes)
 
 
 def _said_in(file: Path) -> _Said:
@@ -150,83 +113,14 @@ def _said_in(file: Path) -> _Said:
         if not line or line.startswith("#"):
             continue
         name, equals, value = line.partition("=")
-        if equals and name.strip() in _NAMES:
+        if equals and name.strip() in _USUAL_LINES:
             said[name.strip()] = value.strip().strip("\"'")
         else:
             strays.append(name.strip())
-    return _Said({**_LEFT_OUT, **{name: value for name, value in said.items() if value}}, strays)
-
-
-def _mistakes(said: Mapping[str, str]) -> Mapping[str, str]:
-    records = (*_ALWAYS, *_FOR_TRANSLATOR.get(said.get("TRANSLATOR", ""), ()))
-    unread = {name: told for record in records for name, told in mistakes_in(said, record).items()}
-    return {**unread, **(_unworkable_address(said) if _ServersAddress in records else {})}
-
-
-def _unworkable_address(said: Mapping[str, str]) -> Mapping[str, str]:
-    if mistakes_in(said, _ServersAddress):
-        return {}
-    server = read_settings(said, _ServersAddress)
-    if is_web_address(server.server_address):
-        return {}
-    return {name: f"{name} isn't an address such as {USUAL_SERVER}" for name in as_environment(server)}
-
-
-def _translator(said: Mapping[str, str]) -> TranslatorChoice:
-    match read_settings(said, _WhoTranslates).translator:
-        case "haiku":
-            return read_settings(said, Haiku)
-        case "local":
-            address = read_settings(said, _ServersAddress).server_address
-            model = read_settings(said, _ServersModel).server_model
-            key = read_settings(said, _ServersKey).server_key
-            return OpenAiCompatible(address, model, None if key == _NO_KEY else key)
-        case "none":
-            return NoTranslator()
-
-
-def _unused(said: Mapping[str, str]) -> Sequence[Haiku | OpenAiCompatible]:
-    others = [{**said, "TRANSLATOR": name} for name in _FOR_TRANSLATOR if name != said["TRANSLATOR"]]
-    kept = [_translator(other) for other in others if not _mistakes(other)]
-    return tuple(each for each in kept if not isinstance(each, NoTranslator))
+    return _Said({name: value for name, value in said.items() if value}, strays)
 
 
 def write(settings: Settings, file: Path) -> None:
-    said = {
-        **as_environment(settings.speech_models),
-        **as_environment(_LoadedAt(settings.precision)),
-        **{name: value for each in settings.unused for name, value in _as_said(each).items()},
-        **_as_said(settings.translator),
-    }
     *smaller, biggest = CTC
-    filled_in = _FILE.format(
-        **{**dict.fromkeys(_NAMES, ""), **_LEFT_OUT, **said},
-        SIZES=f"{', '.join(smaller)} or {biggest}",
-    )
+    filled_in = _FILE.format(**as_environment(settings), SIZES=f"{', '.join(smaller)} or {biggest}")
     write_privately(file, filled_in.encode())
-
-
-def name_of(translator: TranslatorChoice) -> TranslatorName:
-    match translator:
-        case Haiku():
-            return "haiku"
-        case OpenAiCompatible():
-            return "local"
-        case NoTranslator():
-            return "none"
-
-
-def _as_said(translator: TranslatorChoice) -> Mapping[str, str]:
-    named = as_environment(_WhoTranslates(name_of(translator)))
-    match translator:
-        case Haiku():
-            return {**named, **as_environment(translator)}
-        case OpenAiCompatible(address, model, api_key):
-            return {
-                **named,
-                **as_environment(_ServersAddress(address)),
-                **as_environment(_ServersModel(model)),
-                **as_environment(_ServersKey(api_key or _NO_KEY)),
-            }
-        case NoTranslator():
-            return named
