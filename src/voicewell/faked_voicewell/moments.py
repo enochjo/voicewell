@@ -46,7 +46,7 @@ _MANY_GROUPS = (
     "Flatmates",
     "Office",
 )
-_VOICES: Mapping[str, Sequence[str]] = {
+_REMEMBERED: Mapping[str, Sequence[str]] = {
     GROUP: ("Ann", "Bob", "Cho", "민준", "Alexandria Papadopoulos-Montgomery"),
     "Neighbours of the old harbour on Saturdays": (
         "Dana",
@@ -214,13 +214,36 @@ async def _group_panel(voicewell: ServedVoicewell, phone: HeldPhone) -> AsyncGen
 
 
 @asynccontextmanager
-async def _voices(voicewell: ServedVoicewell, phone: HeldPhone) -> AsyncGenerator[None, None]:
-    for group in await _has_groups(voicewell, *_VOICES):
-        voicewell.remembers(group, _VOICES[group.name])
+async def _groups_remember(voicewell: ServedVoicewell, phone: HeldPhone, *groups: str) -> AsyncGenerator[None, None]:
+    for group in await _has_groups(voicewell, *groups):
+        voicewell.remembers(group, _REMEMBERED[group.name])
     await signs_in(voicewell, phone)
     await phone.taps(f"Account, ${GIFT}")
-    await phone.sees("Voices")
     yield
+
+
+@asynccontextmanager
+async def _remembered_people(voicewell: ServedVoicewell, phone: HeldPhone) -> AsyncGenerator[None, None]:
+    async with _groups_remember(voicewell, phone, *_REMEMBERED):
+        await phone.taps("Remembered people")
+        await phone.sees("Delete Bob")
+        yield
+
+
+@asynccontextmanager
+async def _which_one_is_you(voicewell: ServedVoicewell, phone: HeldPhone) -> AsyncGenerator[None, None]:
+    async with _groups_remember(voicewell, phone, GROUP):
+        await phone.taps("Delete Account")
+        await phone.taps("Bob")
+        yield
+
+
+@asynccontextmanager
+async def _which_ones_are_you(voicewell: ServedVoicewell, phone: HeldPhone) -> AsyncGenerator[None, None]:
+    async with _groups_remember(voicewell, phone, *_REMEMBERED):
+        await phone.taps("Delete Account")
+        await phone.sees("Which one is you?")
+        yield
 
 
 @asynccontextmanager
@@ -248,7 +271,7 @@ async def _has_groups(voicewell: ServedVoicewell, *names: str) -> list[Group]:
 async def _start_at_home(voicewell: ServedAtHome, phone: HeldPhone) -> AsyncGenerator[None, None]:
     ann = voicewell.someone(ANN)
     ann.opens_the_host_link(voicewell.host_link)
-    voicewell.remembers(await ann.makes(GROUP), _VOICES[GROUP])
+    voicewell.remembers(await ann.makes(GROUP), _REMEMBERED[GROUP])
     await opens(voicewell, phone, voicewell.host_link.removeprefix(voicewell.address))
     await phone.sees(GROUP)
     yield
@@ -303,7 +326,9 @@ MOMENTS: Mapping[str, _Opened] = {
     "Group panel": _on_the_website(_group_panel),
     "More Groups than fit": _on_the_website(_many_groups),
     "Account": _on_the_website(_account),
-    "Voices": _on_the_website(_voices),
+    "Remembered people": _on_the_website(_remembered_people),
+    "Which one is you": _on_the_website(_which_one_is_you),
+    "Which one is you, in two Groups": _on_the_website(_which_ones_are_you),
     "Start at home": _at_home(_start_at_home),
     "Signed out at home": _at_home(_signed_out_at_home),
     "Privacy at home": _at_home(_privacy_at_home),

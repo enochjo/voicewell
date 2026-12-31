@@ -103,9 +103,7 @@ export type AccountHappening =
   | { readonly kind: "buy_tapped"; readonly offer: number }
   | { readonly kind: "refund_tapped" }
   | { readonly kind: "delete_account_tapped" }
-  | { readonly kind: "voice_tapped"; readonly voice: VoiceInGroup }
-  | { readonly kind: "whose_voice_tapped" }
-  | { readonly kind: "delete_voice_tapped" }
+  | { readonly kind: "own_voice_tapped"; readonly voice: VoiceInGroup }
   | GroupChosen
   | { readonly kind: "model_size_chosen"; readonly of: ModelKind; readonly size: ModelSize }
   | { readonly kind: "group_named"; readonly name: string };

@@ -1,4 +1,4 @@
-import type { Member, Receipt, StartStage, YourSession } from "../wire/front_desk_asks";
+import type { Member, Receipt, StartStage, VoiceInGroup, YourSession } from "../wire/front_desk_asks";
 import type { GuestKey, HostKey, SessionKey } from "../wire/keys";
 import type { AudioKey, Bubble, LanguageCode, TurnId, VoiceNumber } from "../wire/session_messages";
 
@@ -29,12 +29,11 @@ interface InSession extends OfSession {
 
 export type StartOpen = "groups" | "new_group" | "languages" | "account" | "models";
 
-export type AccountRow = "credits" | "receipt" | "refund" | "voices" | "delete_account";
+export type AccountRow = "credits" | "receipt" | "refund" | "remembered" | "delete_account";
 
-export interface Removable {
-  readonly kind: "remove_member" | "leave_group" | "delete_group";
-  readonly member: Member;
-}
+export type Removable =
+  | { readonly kind: "remove_member" | "leave_group" | "delete_group"; readonly member: Member }
+  | { readonly kind: "delete_voice"; readonly voice: VoiceInGroup };
 
 interface Removal {
   readonly of: Removable;

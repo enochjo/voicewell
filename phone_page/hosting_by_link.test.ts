@@ -5,6 +5,7 @@ import type { Happening } from "./page/src/core/happening";
 import type { PageHeld } from "./page/src/core/held";
 import { forgetting, keeping } from "./page/src/core/kept";
 import { menuShown } from "./page/src/core/menu";
+import { rememberedShown } from "./page/src/core/remembered";
 import { openShown, startShown } from "./page/src/core/start";
 import { type PageStep, pageAfter } from "./page/src/core/whole_page";
 import type { SignInMark } from "./page/src/wire/front_desk_asks";
@@ -30,7 +31,6 @@ import {
   seeNobodys,
   seeReceipt,
   signedOut,
-  something,
   startAnswered,
   told,
   trial,
@@ -167,17 +167,11 @@ describe("Hosting by the Host link", () => {
 
   test("with no money and no Members, neither is spoken of, and a voice can only be deleted", () => {
     const signedIn = pageAfter(opened(FRONT_DESK, [], { signIn: SAMS_SIGN_IN }).page, alone).page;
-    const tapped = pageAfter(signedIn, { kind: "voice_tapped", voice: annsVoice }).page;
 
     expect(accountShown(signedIn)).toMatchObject({ money: null, deletion: null });
     expect(latestReceiptShown(signedIn, inSeoul)).toBeNull();
     expect(openShown(pageAfter(signedIn, { kind: "panel_tapped", opens: "groups" }).page).leaf).toBeNull();
-    expect(accountShown(tapped)?.voices[0]?.voices[0]?.chosen).toEqual({
-      line: something,
-      note: null,
-      claim: null,
-      ready: true,
-    });
+    expect(rememberedShown(signedIn)).toMatchObject([{ name: "Ann", removal: { stage: "offered" } }]);
   });
 
   test("the Menu offers its Host no Credits, and a Guest no Membership", () => {

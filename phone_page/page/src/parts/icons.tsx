@@ -39,7 +39,7 @@ export const GetsIcon = () => <ArrowRight {...light} aria-hidden={false} aria-la
 export const LatestIcon = () => <ArrowDown {...small} />;
 export const TrashIcon = () => <Trash {...light} />;
 export const InviteIcon = () => <UserPlus {...light} />;
-export const VoicesIcon = () => <UserSound {...light} />;
+export const RememberedIcon = () => <UserSound {...light} />;
 export const RefundIcon = () => <ArrowCounterClockwise {...light} />;
 export const SignOutIcon = () => <SignOut {...light} />;
 export const SpeechModelsIcon = () => <Waveform {...light} />;

@@ -1,8 +1,8 @@
 import { useRef } from "react";
 import type { NameShown, RemovalShown } from "../core/removal";
-import { RemoveIcon } from "../parts/icons";
 import { usePage } from "../world/page_given";
 import { useUntilTapped } from "./hooks/until_tapped";
+import { RemoveIcon } from "./icons";
 import "./removal.css";
 
 export function NamesWithX({ names }: { readonly names: readonly NameShown[] }) {

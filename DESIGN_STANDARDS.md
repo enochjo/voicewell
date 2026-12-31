@@ -16,9 +16,9 @@ Every change to the Phone page's look is reviewed against these rules. A reviewe
 
 ## Meaning
 
-★ **What can be tapped looks tappable** (Norman, *The Design of Everyday Things*, signifiers). A button has a shape. A choice in the heading is large blue words with a down arrow in a light circle, and words there that aren't a choice are black with no arrow. An opened row keeps its weight, and only its arrow turns. A choice along a scale, such as a Size, is a sliding switch: a white piece on a grey track, moved by a tap or a finger to the size chosen, whose words are blue. Nothing tappable is bare words or an unmarked area, and nothing that can't be tapped looks as if it can.
+★ **What can be tapped looks tappable** (Norman, *The Design of Everyday Things*, signifiers). A button has a shape. A choice in the heading is large blue words with a down arrow in a light circle, and words there that aren't a choice are black with no arrow. An opened row keeps its weight, and only its arrow turns. A choice along a scale, such as a Size, is a sliding switch: a white piece on a grey track, moved by a tap or a finger to the size chosen, whose words are blue. Someone's name that can be chosen is a white pill, blue once chosen. Nothing tappable is bare words or an unmarked area, and nothing that can't be tapped looks as if it can.
 
-★ **Removing takes two taps, and no explanation.** The first tap on a name's X, or on a red row such as Leave Group, turns it into a red button that says what it does, such as "Remove Ida". The second does it. A tap on anything else puts it back.
+★ **Removing takes two taps, and no explanation.** The first tap on a name's X, or on a red row such as Leave Group, turns it into a red button that says what it does, such as "Remove Ida" or "Delete Sam". The second does it. A tap on anything else puts it back.
 
 ★ **Each colour means one thing, and never alone.** A colour keeps one meaning everywhere, such as red for danger only, and everything without a meaning is neutral. What a colour says is also said by a word or mark, for readers who can't tell colours apart (WCAG 2.2, 1.4.1 "Use of Color").
 

@@ -2,9 +2,9 @@ import { membersShown } from "../core/members";
 import { useKeptUntilGone } from "../look/hooks/kept_until_gone";
 import { FOLDS } from "../look/motion";
 import { SignOutIcon, TrashIcon } from "../parts/icons";
+import { NamesWithX, RemovalNote, RemoveButton } from "../parts/removal";
 import { Rows } from "../parts/rows";
 import { usePage } from "../world/page_given";
-import { NamesWithX, RemovalNote, RemoveButton } from "./removal";
 import "./members.css";
 
 export function Members() {

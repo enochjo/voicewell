@@ -172,7 +172,7 @@ _Avoid_: Speaker, cluster
 The name someone gives a **Voice**. Two **Voices** given one name become one.
 
 **Enrolled voice**:
-A named voice a **Group** keeps between sessions, once someone chooses to remember it. A **Member** can say that one is their own, and it then goes with their **Account**. Those of someone's own machine are kept only there.
+A named voice a **Group** keeps between sessions, once someone chooses to remember it. Start calls them Remembered people. Whoever deletes their **Account** can say which are their own, and those go with it. Those of someone's own machine are kept only there.
 
 ### What was said
 

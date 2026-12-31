@@ -151,9 +151,10 @@
   --buy-least: max(7em, 40%);
   --buy-columns: minmax(0, 5fr) 1.53em minmax(3.6em, 7fr);
   --buy-arrow: 1.06em;
-  --voices-apart: var(--space-m);
-  --voices-group-gap: 4px;
-  --chosen-voice-in: var(--space-s) 0 var(--space-m);
+  --which-is-you: 8px 0;
+  --which-group-gap: 6px;
+  --which-groups-apart: 14px;
+  --name-pick-in: 16px;
   --about-section-gap: 26px;
   --balance-in: 14px;
   --balance-gap: var(--space-s);

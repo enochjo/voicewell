@@ -1,9 +1,8 @@
 import { Fragment, useRef } from "react";
 import {
-  type AccountPanelShown,
   accountShown,
   type BuyingShown,
-  type ChosenVoiceShown,
+  type DeletionShown,
   latestReceiptShown,
   type MoneyShown,
   type RefundShown,
@@ -11,6 +10,8 @@ import {
 import type { Happened, Happening } from "../core/happening";
 import type { PageHeld } from "../core/held";
 import type { ReceiptShown } from "../core/receipt";
+import { rememberedShown } from "../core/remembered";
+import type { NameShown } from "../core/removal";
 import type { OpenShown } from "../core/start";
 import { useKeptUntilGone } from "../look/hooks/kept_until_gone";
 import { FOLDS } from "../look/motion";
@@ -20,11 +21,12 @@ import {
   PersonIcon,
   ReceiptIcon,
   RefundIcon,
+  RememberedIcon,
   SignOutIcon,
   TrashIcon,
-  VoicesIcon,
 } from "../parts/icons";
-import { Choice, Choices, DangerButton, QuietButton } from "../parts/parts";
+import { DangerButton, QuietButton } from "../parts/parts";
+import { NamesWithX } from "../parts/removal";
 import { RowLine, RowSays, type RowShown, Rows } from "../parts/rows";
 import { usePage } from "../world/page_given";
 import { useBroughtIntoView } from "./hooks/brought_into_view";
@@ -52,23 +54,25 @@ export function Account({ open }: { readonly open: OpenShown["row"] }) {
   const { happened, page, world } = usePage();
   const signedInTo = accountShown(page);
   const latestReceipt = latestReceiptShown(page, timeShown(world));
-  const [shown] = useKeptUntilGone(signedInTo === null ? null : { account: signedInTo, latest: latestReceipt, open });
+  const people = rememberedShown(page);
+  const [shown] = useKeptUntilGone(
+    signedInTo === null ? null : { account: signedInTo, latest: latestReceipt, people, open },
+  );
   if (shown === null) {
     return null;
   }
-  const { account, latest } = shown;
-  const { money, voices, deletion } = account;
+  const { money, deletion } = shown.account;
   const moneyRows =
     money === null
       ? []
       : [
           creditsRowOf(money, { kind: "account_row_tapped", row: "credits" }),
-          ...(latest === null ? [] : [receiptRow(latest)]),
+          ...(shown.latest === null ? [] : [receiptRow(shown.latest)]),
           ...(money.refund === null ? [] : [refundRow(money.refund, happened)]),
         ];
   const ownRows = [
     signOutRow,
-    ...(voices.length === 0 ? [] : [voicesRow(account)]),
+    ...(shown.people.length === 0 ? [] : [rememberedRow(shown.people)]),
     ...(deletion === null ? [] : [deleteRow(deletion, shown.open === "delete_account")]),
   ];
   return <Rows open={shown.open} folds={FOLDS} cards={[moneyRows, ownRows].filter((card) => card.length > 0)} />;
@@ -131,68 +135,21 @@ function receiptRow(receipt: ReceiptShown): RowShown<"receipt"> {
   };
 }
 
-function voicesRow(account: AccountPanelShown): RowShown<"voices"> {
+function rememberedRow(people: readonly NameShown[]): RowShown<"remembered"> {
   return {
-    name: "voices",
-    icon: <VoicesIcon />,
-    label: "Voices",
+    name: "remembered",
+    icon: <RememberedIcon />,
+    label: "Remembered people",
     danger: false,
     end: null,
-    opens: <Voices account={account} />,
-    tapped: { kind: "account_row_tapped", row: "voices" },
+    opens: <NamesWithX names={people} />,
+    tapped: { kind: "account_row_tapped", row: "remembered" },
   };
 }
 
-function Voices({ account: { voicesLine, voices } }: { readonly account: AccountPanelShown }) {
-  const { happened } = usePage();
-  return (
-    <RowSays line={voicesLine} note={null}>
-      {voices.map(({ group, voices: groupsVoices }) => (
-        <section key={group.id} className="groups-voices" aria-label={group.name}>
-          <h2 className="voices-group made-name">{group.name}</h2>
-          <Choices>
-            {groupsVoices.map(({ voice, chosen }) => (
-              <Fragment key={voice.id}>
-                <Choice
-                  madeName={true}
-                  is={chosen === null ? "another" : "chosen"}
-                  onClick={() => happened({ kind: "voice_tapped", voice })}
-                >
-                  {voice.name}
-                </Choice>
-                {chosen === null ? null : <ChosenVoice chosen={chosen} />}
-              </Fragment>
-            ))}
-          </Choices>
-        </section>
-      ))}
-    </RowSays>
-  );
-}
-
-function ChosenVoice({ chosen: { line, note, claim, ready } }: { readonly chosen: ChosenVoiceShown }) {
-  const { happened } = usePage();
-  const offered = useRef<HTMLDivElement>(null);
-  useBroughtIntoView(offered, true);
-  return (
-    <div className="chosen-voice" ref={offered}>
-      <RowSays line={line} note={note}>
-        {claim === null ? null : (
-          <QuietButton onClick={ready ? () => happened({ kind: "whose_voice_tapped" }) : null}>{claim}</QuietButton>
-        )}
-        <DangerButton onClick={ready ? () => happened({ kind: "delete_voice_tapped" }) : null}>
-          Delete voice
-        </DangerButton>
-      </RowSays>
-    </div>
-  );
-}
-
-type DeletionShown = NonNullable<AccountPanelShown["deletion"]>;
-
 function Deletion({
   open,
-  deletion: { line, note, ready },
+  deletion: { line, note, ready, whichIsYou },
 }: {
   readonly open: boolean;
   readonly deletion: DeletionShown;
@@ -203,11 +160,42 @@ function Deletion({
   return (
     <div ref={says}>
       <RowSays line={line} note={note}>
+        {whichIsYou.length === 0 ? null : <WhichIsYou groups={whichIsYou} ready={ready} />}
         <DangerButton onClick={ready ? () => happened({ kind: "delete_account_tapped" }) : null}>
           Delete Account
         </DangerButton>
       </RowSays>
     </div>
+  );
+}
+
+function WhichIsYou({ groups, ready }: { readonly groups: DeletionShown["whichIsYou"]; readonly ready: boolean }) {
+  const { happened } = usePage();
+  return (
+    <section className="which-is-you">
+      <h2>Which one is you?</h2>
+      {groups.map(({ id, heading, people }) => (
+        <Fragment key={id}>
+          {heading === null ? null : <h3 className="quiet-line made-name">{heading}</h3>}
+          <div className="names">
+            {people.map(({ voice, isYou }) => (
+              <button
+                key={voice.id}
+                type="button"
+                className="name-pick"
+                aria-pressed={isYou}
+                disabled={!ready}
+                onClick={() => happened({ kind: "own_voice_tapped", voice })}
+              >
+                <span className="made-name" data-widest={voice.name}>
+                  {voice.name}
+                </span>
+              </button>
+            ))}
+          </div>
+        </Fragment>
+      ))}
+    </section>
   );
 }
 

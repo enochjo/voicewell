@@ -1,0 +1,53 @@
+max opens /
+max taps Continue with a fake Google
+max taps a new Group
+max types Tennis
+max taps Create
+max taps Start session
+max taps Join session
+max taps Copy link
+liv follows max
+liv taps Join session
+liv taps Menu
+liv taps Mic On
+liv taps Become a Member
+liv taps Continue with a fake Google
+liv confirms Become a Member
+liv sees You're a Member of Tennis
+max taps Name Voice 1
+max taps Their name
+max types Liv
+max taps Remember this voice
+max taps Save
+max taps Name Voice 2
+max taps Their name
+max types Cat
+max taps Remember this voice
+max taps Save
+max sees Name Cat
+max taps Menu
+max taps End session
+max taps End for everyone
+max sees Credits left
+owner runs voices
+liv taps Go to Start
+liv taps Account, $5.00
+liv taps Delete Account
+liv sees Which one is you?
+liv pictures 1-which-one
+liv taps Liv
+liv pictures 2-tapped
+liv confirms Delete Account
+liv sees Continue with a fake Google
+owner runs voices
+owner runs accounts
+max reloads
+max taps Account, $5.00
+max taps Remembered people
+max pictures 3-one-kept
+max taps Delete Cat
+max pictures 4-deleting
+max taps Delete Cat
+max loses Remembered people
+max pictures 5-nobody-left
+owner runs voices

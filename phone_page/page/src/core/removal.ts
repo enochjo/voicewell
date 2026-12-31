@@ -25,8 +25,9 @@ export const removalHandlers: Handlers<RemovalHappening> = {
       : unchanged(place),
 };
 
-export const removalAnswers: AnswerHandlers<"remove_member", Place, Step> = {
+export const removalAnswers: AnswerHandlers<"remove_member" | "delete_voice", Place, Step> = {
   remove_member: removalAnswered,
+  delete_voice: removalAnswered,
 };
 
 function removalAnswered(place: Place, answer: object | null): Step {
@@ -35,11 +36,23 @@ function removalAnswered(place: Place, answer: object | null): Step {
     : unchanged(place);
 }
 
-function askedFor({ kind, member: { group, account } }: Removable, { sign_in }: SignedIn): Asked<"remove_member"> {
-  return { kind: "remove_member", sign_in, group, account, group_may_go: kind === "delete_group" };
+function askedFor(of: Removable, { sign_in }: SignedIn): Asked<"remove_member" | "delete_voice"> {
+  switch (of.kind) {
+    case "delete_voice":
+      return { kind: "delete_voice", sign_in, group: of.voice.group, voice: of.voice.id };
+    case "remove_member":
+    case "leave_group":
+    case "delete_group": {
+      const { group, account } = of.member;
+      return { kind: "remove_member", sign_in, group, account, group_may_go: of.kind === "delete_group" };
+    }
+  }
 }
 
 function isSame(one: Removable, other: Removable): boolean {
+  if (one.kind === "delete_voice") {
+    return other.kind === "delete_voice" && one.voice.group === other.voice.group && one.voice.id === other.voice.id;
+  }
   return (
     one.kind === other.kind && one.member.group === other.member.group && one.member.account === other.member.account
   );
@@ -64,10 +77,12 @@ export function removalShown({ removal }: PlaceOf<"start">, of: Removable): Remo
   return { of, says: removes(of), stage: unreached ? "waiting" : stage, note: unreached ? UNREACHED : null };
 }
 
-function removes({ kind, member }: Removable): string {
-  switch (kind) {
+function removes(of: Removable): string {
+  switch (of.kind) {
+    case "delete_voice":
+      return `Delete ${of.voice.name}`;
     case "remove_member":
-      return `Remove ${member.name}`;
+      return `Remove ${of.member.name}`;
     case "leave_group":
       return "Leave Group";
     case "delete_group":
