@@ -2,27 +2,16 @@ import errno
 import sys
 from collections.abc import Sequence
 from pathlib import Path
-from typing import Protocol
 
 from voicewell.own_machine.certificates import Certificates
 from voicewell.own_machine.network import HOME_NETWORKS, Link, Network
 from voicewell.shared.clock import Clock
 from voicewell.shared.serving import Listening, listens_to_phones
 
-__all__ = ["OnTheWifi", "Reached", "listens_for_phones"]
+__all__ = ["OnTheWifi", "listens_for_phones"]
 
 _USUAL_PORT = 8443
 _JOINS_ONLY_TWO = 31
-
-
-class Reached(Protocol):
-    @property
-    def addresses(self) -> Sequence[str]: ...
-
-    @property
-    def certificates(self) -> Certificates: ...
-
-    def has_moved(self) -> bool: ...
 
 
 class OnTheWifi:

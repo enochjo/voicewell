@@ -51,7 +51,7 @@ from voicewell.hosting.page_asks import (
     answered,
 )
 from voicewell.hosting.phone_page import MOST_BYTES_ASKED, PageReaches, guarded
-from voicewell.own_machine.reached import Reached
+from voicewell.own_machine.reached import OnTheWifi
 from voicewell.own_machine.sessions import OneAtATime
 
 __all__ = ["Website"]
@@ -69,7 +69,7 @@ class Website:
         self,
         groups: Groups,
         sessions: OneAtATime,
-        reached: Reached,
+        reached: OnTheWifi,
         *,
         secret: SignInMark,
         phone_page: Path,

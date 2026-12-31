@@ -20,7 +20,7 @@ from voicewell.own_machine.host_link import secret_of_the_host_link
 from voicewell.own_machine.key_store.adapter import ThisMachinesKeyStore
 from voicewell.own_machine.network.adapter import ThisMachinesNetwork
 from voicewell.own_machine.private_files import private_folder
-from voicewell.own_machine.reached import OnTheWifi, Reached, listens_for_phones
+from voicewell.own_machine.reached import OnTheWifi, listens_for_phones
 from voicewell.own_machine.sessions import Hears, OneAtATime
 from voicewell.own_machine.terminal.adapter import ThisTerminal
 from voicewell.own_machine.translator_key import with_its_key
@@ -51,7 +51,7 @@ class Outside:
     listener: Listener
     writer: Writer | NoTranslator
     clock: Clock
-    reached: Reached
+    reached: OnTheWifi
     folder: Path
     phone_page: Path
 
@@ -61,7 +61,7 @@ class OwnMachine:
     groups: Groups
     sessions: OneAtATime
     web_app: ASGIApp
-    reached: Reached
+    reached: OnTheWifi
     secret: SignInMark
 
     @property

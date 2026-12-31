@@ -36,5 +36,5 @@ async def _serve(port: int) -> None:
 
 async def _serve_at_home(port: int) -> None:
     async with served_at_home(port, _CONVERSATION, kept_in=None) as voicewell:
-        print(f"Open {voicewell.machine.host_link} to host. Ctrl-C stops it.", flush=True)
+        print(f"Open {voicewell.host_link} to host. Ctrl-C stops it.", flush=True)
         await asyncio.Event().wait()
