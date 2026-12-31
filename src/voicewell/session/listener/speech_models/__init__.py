@@ -1,6 +1,6 @@
 import functools
-from collections.abc import Callable, Mapping, Sequence
-from dataclasses import dataclass
+from collections.abc import Awaitable, Callable, Mapping, Sequence
+from dataclasses import dataclass, replace
 from typing import Protocol
 
 import numpy as np
@@ -8,14 +8,29 @@ import numpy.typing as npt
 import torch
 from transformers import AutoConfig, AutoProcessor, BatchFeature, PreTrainedTokenizerBase
 
+from voicewell.session.ids import TurnId
 from voicewell.session.listener import RATE, HeardAs, as_heard
 from voicewell.session.listener.model_files import model_folder
 from voicewell.shared.languages import SPEAKABLE, LanguageCode, may_be_heard
 from voicewell.shared.speech_models import CTC, LLM, SpeechModel, SpeechModels
 
-__all__ = ["Encoder", "Letters", "Llm", "LoadedSpeechModels", "Memory", "Read", "WordsHeard", "load_speech_models"]
+__all__ = [
+    "Does",
+    "Encoder",
+    "Letters",
+    "Llm",
+    "LoadedSpeechModels",
+    "Memory",
+    "Read",
+    "WordsHeard",
+    "load_speech_models",
+]
 
 _MOST_CORRECTIONS = 12
+_READS_AHEAD = 16
+_SAMPLES_A_FRAME = RATE // 50
+_HEARD_AGAIN = 2 * 50
+_HEARD_AROUND = 3 * 50
 _THE_END = "</s>"
 _NO_FIT = 10_000.0
 _HOPELESSLY_WORSE = 100.0
@@ -41,17 +56,21 @@ class Read:
 @dataclass(frozen=True)
 class WordsHeard:
     hearings: Sequence[HeardAs]
-    judged: Callable[[Sequence[_WrittenIn]], Sequence[HeardAs]]
+    judged: Callable[[Sequence[_WrittenIn]], Awaitable[Sequence[HeardAs]]]
+
+
+class Does(Protocol):
+    async def __call__[A, B](self, work: Callable[[A], B], on: A) -> B: ...
 
 
 def load_speech_models(
-    models: SpeechModels, *, encoder: Callable[[str], Encoder], llm: Callable[[str], Llm]
+    models: SpeechModels, does: Does, *, encoder: Callable[[str], Encoder], llm: Callable[[str], Llm]
 ) -> "LoadedSpeechModels":
     ctc_folder, llm_folder = _folder(CTC[models.ctc]), _folder(LLM[models.llm])
     letters = _letters_in(
         llm_folder, blank=AutoConfig.from_pretrained(ctc_folder, local_files_only=True).blank_token_id
     )
-    return LoadedSpeechModels(encoder(ctc_folder), llm(llm_folder), letters)
+    return LoadedSpeechModels(encoder(ctc_folder), llm(llm_folder), letters, does=does)
 
 
 class Letters:
@@ -79,20 +98,20 @@ class Letters:
 
 
 class LoadedSpeechModels:
-    def __init__(self, encoder: Encoder, llm: Llm, letters: Letters) -> None:
+    def __init__(self, encoder: Encoder, llm: Llm, letters: Letters, *, does: Does) -> None:
+        self._does = does
         self._ctc = _Ctc(encoder, letters)
+        self.live = _Live(self._ctc, letters)
         self._llm = _Corrector(llm, letters)
 
-    def live(self, sounds: Sequence[torch.Tensor]) -> list[str]:
-        return [self._ctc.written(chances) for chances in self._ctc.chances(sounds)]
-
-    def settled(self, clearest_first: Sequence[torch.Tensor]) -> WordsHeard | None:
-        through_each = [self._ctc.chances([sound])[0] for sound in clearest_first]
-        chances, (drafts, *of_others) = through_each[0], [*map(self._ctc.in_each_language, through_each)]
+    async def settled(self, clearest_first: Sequence[torch.Tensor]) -> WordsHeard | None:
+        clearest, *others = [await self._does(self._ctc.drafted, sound) for sound in clearest_first]
+        chances, drafts, of_others = clearest.chances, clearest.drafts, [each.drafts for each in others]
         if not any(as_heard(words) for written in (drafts, *of_others) for words in written.values()):
             return None
-        heard, likely = self._llm.hears(clearest_first[0]), self._ctc.likely(chances, drafts)
-        corrected = {language: self._llm.corrected(heard, drafts[language], language) for language in likely}
+        heard = await self._does(self._llm.hears, clearest_first[0])
+        likely = await self._does(functools.partial(self._ctc.likely, chances), drafts)
+        corrected = {language: await self._corrected(heard, drafts[language], language) for language in likely}
         said = {
             (language, words): None
             for written in (drafts, corrected, *of_others)
@@ -100,17 +119,48 @@ class LoadedSpeechModels:
             if language in (likely or SPEAKABLE) and as_heard(words)
         }
         judged = functools.partial(self._judged, chances=chances, heard=heard)
-        return WordsHeard(judged([*said]), judged)
+        return WordsHeard(await judged([*said]), judged)
 
-    @torch.inference_mode()
-    def _judged(self, said: Sequence[_WrittenIn], *, chances: torch.Tensor, heard: "_HeardByLlm") -> Sequence[HeardAs]:
+    async def _corrected(self, heard: "_HeardByLlm", draft: str, language: LanguageCode) -> str:
+        reading = self._llm.begins(heard, draft, language)
+        while isinstance(reading, _Reading):
+            reading = await self._does(self._llm.reads_on, reading)
+        return reading
+
+    async def _judged(
+        self, said: Sequence[_WrittenIn], *, chances: torch.Tensor, heard: "_HeardByLlm"
+    ) -> Sequence[HeardAs]:
         plain = [(language, as_heard(words)) for language, words in said]
-        by_ctc = self._ctc.fits(chances, [words for _, words in plain])
-        by_llm = [self._llm.fit(heard, words, language) for language, words in plain]
+        by_ctc = await self._does(functools.partial(self._ctc.fits, chances), [words for _, words in plain])
+        by_llm = [await self._does(functools.partial(self._llm.fit, heard), each) for each in plain]
         return [
             HeardAs(language, words, (one + other) / 2)
             for (language, words), one, other in zip(said, by_ctc, by_llm, strict=True)
         ]
+
+
+class _Live:
+    def __init__(self, ctc: "_Ctc", letters: Letters) -> None:
+        self._ctc = ctc
+        self._letters = letters
+        self._certain: Mapping[TurnId, Sequence[int]] = {}
+
+    def __call__(self, lines: Mapping[TurnId, torch.Tensor]) -> Mapping[TurnId, str]:
+        certain = {turn: self._certain.get(turn, ()) for turn in lines}
+        starts = {turn: max(0, len(frames) - _HEARD_AROUND) for turn, frames in certain.items()}
+        newest = [sound[starts[turn] * _SAMPLES_A_FRAME :] for turn, sound in lines.items()]
+        heard = dict[TurnId, list[int]]()
+        for turn, sound, chances in zip(lines, newest, self._ctc.chances(newest), strict=True):
+            frames = self._ctc.each_frame(chances[: len(sound) // _SAMPLES_A_FRAME], never=self._letters.never_heard)
+            heard[turn] = [*certain[turn], *frames.tolist()[len(certain[turn]) - starts[turn] :]]
+        self._certain = {turn: frames[:-_HEARD_AGAIN] for turn, frames in heard.items()}
+        return {turn: self._ctc.written(torch.tensor(frames)) for turn, frames in heard.items()}
+
+
+@dataclass(frozen=True)
+class _InEachLanguage:
+    chances: torch.Tensor
+    drafts: Mapping[LanguageCode, str]
 
 
 class _Ctc:
@@ -121,11 +171,12 @@ class _Ctc:
     def chances(self, sounds: Sequence[torch.Tensor]) -> Sequence[torch.Tensor]:
         return self._encoder([*map(_even, sounds)])
 
-    def written(self, chances: torch.Tensor) -> str:
-        return self._likeliest(chances, never=self._letters.never_heard)
-
-    def in_each_language(self, chances: torch.Tensor) -> dict[LanguageCode, str]:
-        return {language: self._likeliest(chances, never=never) for language, never in self._letters.never_in.items()}
+    def drafted(self, sound: torch.Tensor) -> _InEachLanguage:
+        (chances,) = self.chances([sound])
+        never_in = self._letters.never_in.items()
+        return _InEachLanguage(
+            chances, {language: self._likeliest(chances, never=never) for language, never in never_in}
+        )
 
     def likely(self, chances: torch.Tensor, drafts: Mapping[LanguageCode, str]) -> Sequence[LanguageCode]:
         heard = {language: words for language, draft in drafts.items() if (words := as_heard(draft))}
@@ -148,13 +199,33 @@ class _Ctc:
         return fits
 
     def _likeliest(self, chances: torch.Tensor, *, never: Sequence[int]) -> str:
-        return self._letters.written(torch.unique_consecutive(_without(never, chances).argmax(dim=-1)).tolist())
+        return self.written(self.each_frame(chances, never=never))
+
+    def each_frame(self, chances: torch.Tensor, *, never: Sequence[int]) -> torch.Tensor:
+        return _without(never, chances).argmax(dim=-1)
+
+    def written(self, frames: torch.Tensor) -> str:
+        return self._letters.written(torch.unique_consecutive(frames).tolist())
 
 
 class _HeardByLlm:
     def __init__(self, memory: Memory) -> None:
         self.memory = memory
         self.fits = dict[tuple[LanguageCode, tuple[int, ...]], float]()
+
+
+@dataclass(frozen=True)
+class _Reading:
+    heard: _HeardByLlm
+    language: LanguageCode
+    draft: Sequence[int]
+    memory: Memory
+    unread: Sequence[int]
+    expected: Sequence[int]
+    ahead: int
+    agreed: Sequence[int]
+    fit: float
+    corrections: int
 
 
 class _Corrector:
@@ -165,31 +236,51 @@ class _Corrector:
     def hears(self, sound: torch.Tensor) -> _HeardByLlm:
         return _HeardByLlm(self._llm(_even(sound)))
 
-    def corrected(self, heard: _HeardByLlm, draft: str, language: LanguageCode) -> str:
-        first, never = self._letters.spelled(draft), self._letters.never_in[language]
-        memory, agreed, fit = heard.memory, list[int](), 0.0
-        unread: Sequence[int] = self._letters.asks[language]
-        expected: Sequence[int] = first
-        for _ in range(_MOST_CORRECTIONS):
-            read = memory.reads([*unread, *expected])
-            chances = _chances_after(unread, read)
-            likeliest: list[int] = _without(never, chances).argmax(dim=-1).tolist()
-            told = [*expected, self._letters.ends]
-            heard.fits[language, (*agreed, *expected)] = fit + _chance_of(told, chances)
-            differs = next((n for n, letter in enumerate(told) if likeliest[n] != letter), None)
-            if differs is None:
-                break
-            agreed += expected[:differs]
-            if likeliest[differs] == self._letters.ends:
-                return self._letters.written(agreed)
-            unread = [likeliest[differs]]
-            fit += _chance_of([*expected[:differs], *unread], chances[: differs + 1])
-            memory = read.memory.without(last=len(expected) - differs)
-            agreed += unread
-            expected = _what_follows(agreed, draft=first)
-        return self._letters.written([*agreed, *expected])
+    def begins(self, heard: _HeardByLlm, draft: str, language: LanguageCode) -> "_Reading | str":
+        first = self._letters.spelled(draft)
+        return _Reading(
+            heard,
+            language,
+            draft=first,
+            memory=heard.memory,
+            unread=self._letters.asks[language],
+            expected=first,
+            ahead=len(first),
+            agreed=(),
+            fit=0.0,
+            corrections=0,
+        )
 
-    def fit(self, heard: _HeardByLlm, words: str, language: LanguageCode) -> float:
+    def reads_on(self, so_far: _Reading) -> "_Reading | str":
+        expected, ends = so_far.expected[: so_far.ahead], self._letters.ends
+        told = [*so_far.expected, ends][: so_far.ahead + 1]
+        read = so_far.memory.reads([*so_far.unread, *expected])
+        chances = _chances_after(so_far.unread, read)
+        if told[-1] == ends:
+            whole = (*so_far.agreed, *expected)
+            so_far.heard.fits[so_far.language, whole] = so_far.fit + _chance_of(told, chances)
+        likeliest: list[int] = _without(self._letters.never_in[so_far.language], chances).argmax(dim=-1).tolist()
+        differs = next((n for n, letter in enumerate(told) if likeliest[n] != letter), len(expected))
+        agreed, letter = [*so_far.agreed, *expected[:differs]], likeliest[differs]
+        if letter == ends:
+            return self._letters.written(agreed)
+        agreed.append(letter)
+        further = replace(
+            so_far,
+            memory=read.memory.without(last=len(expected) - differs),
+            unread=[letter],
+            agreed=agreed,
+            fit=so_far.fit + _chance_of([*expected[:differs], letter], chances[: differs + 1]),
+        )
+        if letter == told[differs]:
+            return replace(further, expected=so_far.expected[len(told) :], ahead=2 * so_far.ahead)
+        follows = _what_follows(agreed, draft=so_far.draft)
+        if so_far.corrections + 1 == _MOST_CORRECTIONS:
+            return self._letters.written([*agreed, *follows])
+        return replace(further, expected=follows, ahead=_READS_AHEAD, corrections=so_far.corrections + 1)
+
+    def fit(self, heard: _HeardByLlm, said: _WrittenIn) -> float:
+        language, words = said
         asks, spelled = self._letters.asks[language], tuple(self._letters.spelled(words))
         if (language, spelled) not in heard.fits:
             chances = _chances_after(asks, heard.memory.reads([*asks, *spelled]))

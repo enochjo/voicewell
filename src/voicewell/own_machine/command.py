@@ -117,7 +117,7 @@ def _translator(terminal: Terminal, before: Settings) -> TranslatorChoice:
         match _one_of(terminal, "Who translates", [*_ABOUT_TRANSLATORS], before=settings.name_of(before.translator)):
             case "haiku":
                 last = next((each.anthropic_api_key for each in kept if isinstance(each, Haiku)), None)
-                if key := _key(terminal, "Your Anthropic key", before=last):
+                if key := _key(terminal, "Your Anthropic API key", before=last):
                     return Haiku(key)
                 terminal.say("Haiku needs a key. You can make one at https://platform.claude.com.")
             case "local":
@@ -127,15 +127,14 @@ def _translator(terminal: Terminal, before: Settings) -> TranslatorChoice:
 
 
 def _key(terminal: Terminal, name: str, *, before: str | None) -> str | None:
-    enter = "none" if before is None else "the one kept"
-    return terminal.ask_unseen(f"{name}, not shown as you type [{enter}]: ").strip() or before
+    return terminal.ask_unseen(f"{name}: ").strip() or before
 
 
 def _server(terminal: Terminal, before: OpenAiCompatible | None) -> OpenAiCompatible:
     was = before or OpenAiCompatible(USUAL_SERVER, "", None)
     address = _text(terminal, "Its address", before=was.address, works=is_web_address)
     model = _text(terminal, "The model's name there", before=was.model, works=bool)
-    return OpenAiCompatible(address, model, _key(terminal, "Its key", before=was.api_key))
+    return OpenAiCompatible(address, model, _key(terminal, "Its API key", before=was.api_key))
 
 
 def _text(terminal: Terminal, name: str, *, before: str, works: Callable[[str], bool]) -> str:

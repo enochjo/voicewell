@@ -11,7 +11,7 @@ import numpy as np
 import numpy.typing as npt
 import torch
 
-from voicewell.session.ids import AudioKey
+from voicewell.session.ids import AudioKey, TurnId
 from voicewell.session.listener import (
     DiarizerStep,
     HeardAs,
@@ -137,12 +137,13 @@ class FakeListener:
         await self.has_time_to_hear.acquire()
         return [self._chances(step) for step in steps]
 
-    async def live(self, stretches: Sequence[Stretch]) -> list[HeardLive | None]:
+    async def live(self, talking: Mapping[TurnId, Stretch]) -> Mapping[TurnId, HeardLive]:
         await self.has_time_for_live.acquire()
-        return [
-            HeardLive(words, self._voiceprint(stretch)) if (words := self._words(stretch)) else None
-            for stretch in stretches
-        ]
+        return {
+            turn: HeardLive(words, self._voiceprint(stretch))
+            for turn, stretch in talking.items()
+            if (words := self._words(stretch))
+        }
 
     async def settled(self, clearest_first: Sequence[Stretch]) -> "_HeardInTheScript | None":
         await self.has_time_to_settle.acquire()

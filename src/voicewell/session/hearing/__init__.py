@@ -109,9 +109,8 @@ class Hearing:
         talking = self._recordings.to_show(is_shown=self._is_shown)
         if not talking:
             return
-        for each, heard in zip(talking, await self._listener.live([each.sound for each in talking]), strict=True):
-            if heard is not None:
-                self._take(LiveTurn(each.turn, each.sound.seconds_alone, heard))
+        for turn, heard in (await self._listener.live(talking)).items():
+            self._take(LiveTurn(turn, talking[turn].seconds_alone, heard))
 
     async def _settle(self) -> None:
         while True:

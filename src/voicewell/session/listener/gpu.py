@@ -32,7 +32,7 @@ class Gpu:
     threads: Executor | None
 
     async def does[A, B](self, work: Callable[[A], B], on: A) -> B:
-        return await asyncio.get_running_loop().run_in_executor(self.threads, work, on)
+        return await asyncio.get_running_loop().run_in_executor(self.threads, torch.inference_mode()(work), on)
 
 
 def gpu_here(precision: Precision) -> Gpu:

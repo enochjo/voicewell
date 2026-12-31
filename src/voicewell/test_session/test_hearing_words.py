@@ -1,5 +1,7 @@
+import asyncio
 from collections.abc import Callable, Mapping, Sequence
 from collections.abc import Set as AbstractSet
+from concurrent.futures import ThreadPoolExecutor
 from functools import partial
 from pathlib import Path
 
@@ -7,6 +9,7 @@ import pytest
 import torch
 from transformers import OmniASRConfig, OmniASRCTCConfig, OmniASRForConditionalGeneration, OmniASRForCTC
 
+from voicewell.session.ids import TurnId
 from voicewell.session.listener import HeardAs
 from voicewell.session.listener.speech_models import Llm, LoadedSpeechModels, WordsHeard
 from voicewell.session.listener.speech_models.apple import AppleEncoder, AppleLlm
@@ -18,8 +21,13 @@ from voicewell.shared.speech_models import Precision
 CPU = torch.device("cpu")
 
 
+async def does[A, B](work: Callable[[A], B], on: A) -> B:
+    return await asyncio.to_thread(work, on)
+
+
 def settled(models: FakeSpeechModels) -> WordsHeard | None:
-    return LoadedSpeechModels(models.encoder, models.llm, models.letters).settled(models.sounds)
+    loaded = LoadedSpeechModels(models.encoder, models.llm, models.letters, does=does)
+    return asyncio.run(loaded.settled(models.sounds))
 
 
 def words_heard(models: FakeSpeechModels) -> WordsHeard:
@@ -68,13 +76,64 @@ class TestSettlingOnWords:
 
         assert settled(models) is None
 
+    def test_putting_letters_right_in_a_long_line_reads_little_of_it_again(self) -> None:
+        said = "we will meet in the hall tomorrow and then we will eat before the train leaves for the coast"
+        drafted = said.replace("will", "wil").replace("train", "trane")
+        models = FakeSpeechModels(Drafted(drafted), llm_hears={"eng_Latn": said})
+
+        assert fittest(words_heard(models).hearings) == said
+        assert models.letters_read < 3 * len(said)
+
+    def test_live_words_dont_wait_until_a_line_is_settled(self) -> None:
+        models = FakeSpeechModels(Drafted("we wil eet"), llm_hears={"eng_Latn": "we will meet"})
+        done = list[str]()
+
+        async def both() -> None:
+            one_at_a_time = ThreadPoolExecutor(max_workers=1)
+
+            async def in_turn[A, B](work: Callable[[A], B], on: A) -> B:
+                return await asyncio.get_running_loop().run_in_executor(one_at_a_time, work, on)
+
+            loaded = LoadedSpeechModels(models.encoder, models.llm, models.letters, does=in_turn)
+
+            async def settles() -> None:
+                await loaded.settled(models.sounds)
+                done.append("settled")
+
+            async def shows_live() -> None:
+                await in_turn(loaded.live, {TurnId(1): models.sounds[0]})
+                done.append("live")
+
+            await asyncio.gather(settles(), shows_live())
+
+        asyncio.run(both())
+
+        assert done == ["live", "settled"]
+
     def test_a_suggested_reading_is_judged_by_how_well_it_fits_the_sound(self) -> None:
         heard = words_heard(FakeSpeechModels(Drafted("we will meet"), llm_hears={"eng_Latn": "we will meet"}))
 
-        meet, eat = heard.judged([("eng_Latn", "We will meet."), ("eng_Latn", "We will eat.")])
+        async def judged() -> Sequence[HeardAs]:
+            return await heard.judged([("eng_Latn", "We will meet."), ("eng_Latn", "We will eat.")])
+
+        meet, eat = asyncio.run(judged())
 
         assert meet.words == "We will meet."
         assert meet.fit > eat.fit + 10
+
+
+class TestLiveWords:
+    def test_a_long_line_reads_whole_though_only_its_last_seconds_are_heard_again(self) -> None:
+        said = "we will meet in the hall tomorrow and then we will eat before the train leaves for the coast"
+        models = FakeSpeechModels(Drafted(said), llm_hears={})
+        line = models.spoken(said)
+        loaded = LoadedSpeechModels(models.hears_tones, models.llm, models.letters, does=does)
+        turn = TurnId(1)
+
+        shown = [loaded.live({turn: line[:until]})[turn] for until in (*range(16_000, len(line), 8_000), len(line))]
+
+        assert shown[-1] == said
+        assert max(models.seconds_heard) < len(line) / 16_000 / 2
 
 
 VOCABULARY = 64
