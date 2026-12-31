@@ -201,6 +201,21 @@ class TestTalkingAtLength:
             assert [words.lower() for words in shown(host)] == [f"{LONG} then it rained for days.", "how awful."]
 
     @played
+    async def test_words_answered_before_a_slow_reading_ends_a_very_long_bubble_stay_above_the_answer(self) -> None:
+        run_on, more = " ".join(NEVER_PAUSING.split()[:42]), "nobody spoke of it since"
+        run_on_said = Said("Ann", 1.0, run_on, EVERY_PHONE, parts_words=True)
+        more_said = Said("Ann", run_on_said.end + 0.6, more, EVERY_PHONE)
+        script = [run_on_said, more_said, Said("Bob", more_said.end + 0.6, "how awful", EVERY_PHONE)]
+        last = run_on.split()[-1]
+        ends_once = functools.partial(
+            FakeWriter, delay=7, suggests=lambda request: (request.hearings[0].replace(last, f"{last}."),)
+        )
+        async with a_session(script, writer=ends_once) as session:
+            host = await the_host_hearing(session, script, seconds=45)
+
+            assert " ".join(shown(host)) == f"{run_on}. {more} how awful"
+
+    @played
     async def test_long_talk_stays_in_one_bubble_at_a_pause_in_a_sentence_read_without_marks(self) -> None:
         async with a_session(LONG_THEN_MORE) as session:
             host = await the_host_hearing(session, LONG_THEN_MORE, seconds=18)

@@ -183,13 +183,12 @@ class Turns:
 
     def _end_of(self, last: Phrase, pause: float, *, then: PhraseId) -> End | None:
         so_far = [said for said in self._settled_in(last.turn) if said.heard.id <= last.heard.id]
-        if ends_with_a_pause(so_far, pause=pause) and not self._was_answered(last.turn, already_with=then):
-            return End(last.heard.id, last.chosen.words)
-        return longest_it_may_be(so_far)
-
-    def _was_answered(self, turn: TurnId, *, already_with: PhraseId) -> bool:
-        said = self._phrases.get(already_with)
-        return said is not None and said.turn == turn < max(self._turns)
+        after_the_last = End(last.heard.id, last.chosen.words)
+        end = after_the_last if ends_with_a_pause(so_far, pause=pause) else longest_it_may_be(so_far)
+        if end is None or last.turn == max(self._turns):
+            return end
+        already = self._phrases.get(then)
+        return after_the_last if already is None or already.turn != last.turn else None
 
     def _ends(self, turn: TurnId, end: End, *, then: PhraseId) -> TurnId:
         parted = self._phrases[end.phrase]
