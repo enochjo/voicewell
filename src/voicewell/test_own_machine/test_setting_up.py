@@ -1,4 +1,5 @@
 import re
+import socket
 import stat
 from pathlib import Path
 
@@ -12,6 +13,7 @@ from voicewell.own_machine.hardware.fake import FakeHardware
 from voicewell.own_machine.settings import Settings
 from voicewell.own_machine.terminal.fake import FakeTerminal
 from voicewell.shared.machines import Machine
+from voicewell.shared.serving import free_port, listens_to_phones, port_of
 from voicewell.shared.speech_models import SpeechModels
 from voicewell.shared.translator import Haiku, NoTranslator, OpenAiCompatible
 
@@ -19,11 +21,14 @@ _CARD = NvidiaCard("NVIDIA GeForce RTX 4090", 24)
 _MAC = AppleSilicon("this Mac", 16)
 _ENTER = ""
 _ONLY_ITS_OWNER_READS = 0o600
+_ANOTHER_PORT = 8444
 
 
-def _set_up(folder: Path, *answers: str, on: NvidiaCard | AppleSilicon = _CARD, ask: bool = False) -> FakeTerminal:
+def _set_up(
+    folder: Path, *answers: str, on: NvidiaCard | AppleSilicon = _CARD, ask: bool = False, port: int = 8443
+) -> FakeTerminal:
     terminal = FakeTerminal(answers)
-    set_up(folder, terminal, FakeHardware(on), ask=ask)
+    set_up(folder, terminal, FakeHardware(on), ask=ask, port=port)
     return terminal
 
 
@@ -41,6 +46,23 @@ def test_a_mac_is_offered_the_smallest_models_in_8_bits(tmp_path: Path) -> None:
     _set_up(tmp_path, *[_ENTER] * 5, on=_MAC)
 
     assert (_kept(tmp_path).speech_models, _kept(tmp_path).precision) == (SpeechModels("300M", "300M"), "8-bit")
+
+
+def test_a_port_that_another_program_holds_is_passed_over() -> None:
+    with socket.create_server(("", 0)) as held:
+        taken = port_of([held])
+
+        chosen = free_port(taken)
+
+        assert chosen > taken
+        for each in listens_to_phones(chosen):
+            each.close()
+
+
+def test_the_port_found_free_at_setup_is_kept(tmp_path: Path) -> None:
+    _set_up(tmp_path, *[_ENTER] * 5, port=_ANOTHER_PORT)
+
+    assert _kept(tmp_path).port == _ANOTHER_PORT
 
 
 def test_haikus_key_is_typed_unseen_and_kept_where_only_its_owner_can_read_it(tmp_path: Path) -> None:
@@ -109,7 +131,7 @@ def test_it_asks_once_then_only_when_told_to_with_the_last_answers_as_they_stand
 
 def test_a_machine_with_no_gpu_to_use_is_told_so_before_any_question(tmp_path: Path) -> None:
     with pytest.raises(SystemExit, match="no card"):
-        set_up(tmp_path, FakeTerminal([]), FakeHardware(NoGpu("There is no card here.")), ask=False)
+        set_up(tmp_path, FakeTerminal([]), FakeHardware(NoGpu("There is no card here.")), ask=False, port=8443)
 
 
 @pytest.mark.parametrize(
@@ -125,12 +147,18 @@ def test_a_machine_that_can_not_run_the_models_is_told_what_is_needed_before_any
     tmp_path: Path, machine: Machine, told: str
 ) -> None:
     with pytest.raises(SystemExit, match=told):
-        set_up(tmp_path, FakeTerminal([]), ThisMachinesHardware(machine), ask=False)
+        set_up(tmp_path, FakeTerminal([]), ThisMachinesHardware(machine), ask=False, port=8443)
 
 
 @pytest.mark.parametrize("release", ["14.0", "26.2"])
 def test_a_mac_with_macos_14_or_later_is_asked_the_questions(tmp_path: Path, release: str) -> None:
-    set_up(tmp_path, FakeTerminal([_ENTER] * 5), ThisMachinesHardware(Machine("macOS", release, "arm64")), ask=False)
+    set_up(
+        tmp_path,
+        FakeTerminal([_ENTER] * 5),
+        ThisMachinesHardware(Machine("macOS", release, "arm64")),
+        ask=False,
+        port=8443,
+    )
 
     assert _kept(tmp_path).precision == "8-bit"
 

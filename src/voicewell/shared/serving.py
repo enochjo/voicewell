@@ -17,6 +17,7 @@ type Listening = Sequence[socket.socket]
 
 _CLOSES_WITHIN_SECONDS = 10
 _WAITS_FOR_GOODBYES_SECONDS = 1
+_LAST_PORT = 65535
 
 
 def listens(port: int) -> Listening:
@@ -28,6 +29,20 @@ def listens_to_phones(port: int) -> Listening:
     return [_listens_at("", port)]
 
 
+def free_port(usual: int) -> int:
+    return next(port for port in range(usual, _LAST_PORT + 1) if _is_free(port))
+
+
+def _is_free(port: int) -> bool:
+    try:
+        socket.create_server(("", port)).close()
+    except OSError as error:
+        if error.errno != errno.EADDRINUSE:
+            raise
+        return False
+    return True
+
+
 def _listens_at(host: str, port: int) -> socket.socket:
     try:
         return socket.create_server((host, port))
@@ -35,7 +50,8 @@ def _listens_at(host: str, port: int) -> socket.socket:
         if error.errno != errno.EADDRINUSE:
             raise
         raise SystemExit(
-            f"Port {port} is already in use. Stop whatever holds it: lsof -nP -iTCP:{port} -sTCP:LISTEN shows what."
+            f"Port {port} is already in use. Choose another, or stop whatever holds it: "
+            f"sudo lsof -nP -iTCP:{port} -sTCP:LISTEN shows what."
         ) from None
 
 
