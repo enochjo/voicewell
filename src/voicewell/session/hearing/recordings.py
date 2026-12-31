@@ -2,7 +2,7 @@ import itertools
 import math
 from array import array
 from collections import deque
-from collections.abc import Callable, Iterator, Mapping, Sequence
+from collections.abc import Callable, Collection, Iterator, Mapping, Sequence
 from dataclasses import dataclass, replace
 
 import torch
@@ -12,8 +12,8 @@ from voicewell.session.hearing.talk import SHORTEST_SECONDS
 from voicewell.session.ids import PhraseId
 from voicewell.session.listener import DiarizerStep, RecordingId, Streaming, Stretch
 
-_CLEARER_BY_DECIBELS = 4.0
 _HEARD_ALREADY = 0.2
+_WORTH_HEARING_SECONDS = 0.5
 _MOST_RECORDINGS = 3
 _SHOWN_AFTER_SECONDS = 0.8
 
@@ -44,9 +44,16 @@ class PhraseGone:
 
 
 @dataclass(frozen=True)
-class _GaveWay:
-    said: Speech
-    to: frozenset[PhraseKey]
+class _Heard:
+    since: float
+    to: float
+    by: PhraseKey
+
+
+@dataclass(frozen=True)
+class _News:
+    parts: Sequence[Speech]
+    end_heard_as: PhraseKey | None
 
 
 class Recordings:
@@ -55,7 +62,7 @@ class Recordings:
         self._going: dict[RecordingId, Recording] = {}
         self._ear: Recording | None = None
         self._counted: dict[PhraseKey, Speech] = {}
-        self._gave_way: dict[PhraseKey, _GaveWay] = {}
+        self._waiting: dict[PhraseKey, Speech] = {}
         self._heard_as: dict[PhraseKey, PhraseKey] = {}
         self._numbers: dict[PhraseKey, PhraseId] = {}
         self._to_settle = deque[Ended]()
@@ -75,7 +82,7 @@ class Recordings:
 
     def let_go(self) -> None:
         self._ear = None
-        for held in (self._going, self._counted, self._gave_way):
+        for held in (self._going, self._counted, self._waiting):
             held.clear()
 
     def next_steps(self) -> list[DiarizerStep]:
@@ -90,18 +97,23 @@ class Recordings:
         for recording, step, chance in sorted(heard, key=lambda each: each[0] is not self._ear):
             for said in recording.ended(step, chance):
                 yield from self._ended(said)
+        yield from self._look_again_at_what_waits()
 
     def caught_up_with_the_ear(self, just_heard: Sequence[DiarizerStep]) -> bool:
         ear = self._ear
         return ear is not None and ear.caught_up and any(step.recording == ear.id for step in just_heard)
 
     def to_show(self, *, is_shown: Callable[[PhraseId], bool]) -> Mapping[PhraseId, Talking]:
-        numbered = [(self._number(said.key), said) for said in self._open_on_the_ear]
+        news = [self._news_in(said, heard=self._counted.values()) for said in self._open_on_the_ear]
+        numbered = [
+            (self._number(each.parts[-1].key), each.parts[-1])
+            for each in news
+            if each.parts and each.end_heard_as is None
+        ]
         return {
             phrase: Talking(self._carries_on(said), said.recording.stretch(said))
             for phrase, said in numbered
             if said.seconds >= (_SHOWN_AFTER_SECONDS if said.after is None else SHORTEST_SECONDS)
-            and self._heard_already(said, self._open_on_the_ear) is None
             and all(is_shown(each.phrase) for each in self._to_settle if each.phrase < phrase)
         }
 
@@ -111,36 +123,47 @@ class Recordings:
     def settled_the_next(self) -> None:
         self._to_settle.popleft()
 
-    def every_step_heard(self, *, now: float) -> Iterator[PhraseGone]:
-        for recording in [recording for recording in self._going.values() if recording.left]:
-            for said in recording.rest():
-                yield from self._ended(said)
+    def every_step_heard(self) -> Iterator[PhraseGone]:
+        over = [recording for recording in self._going.values() if recording.left]
+        for recording in over:
             del self._going[recording.id]
-            if recording is self._ear:
-                self._ear = None
-        still_open = {said.key for recording in self._keeping_up(now) for said in recording.open}
-        for each in list(self._gave_way.values()):
-            if still_open.isdisjoint(each.to):
-                yield from self._ended(each.said)
+            for said in recording.open:
+                if said.seconds >= SHORTEST_SECONDS:
+                    yield from self._ended(said)
+        if over:
+            yield from self._look_again_at_what_waits()
         self._forget_what_every_recording_is_past()
 
-    def _keeping_up(self, now: float) -> Sequence[Recording]:
-        return [recording for recording in self._going.values() if recording.keeps_up(now)]
+    def _look_again_at_what_waits(self) -> Iterator[PhraseGone]:
+        for said in list(self._waiting.values()):
+            yield from self._ended(said)
 
     def _choose_the_ear(self, now: float) -> Iterator[PhraseGone]:
-        before, may_be = self._ear, self._keeping_up(now)
+        before, may_be = self._ear, [recording for recording in self._going.values() if recording.keeps_up(now)]
         self._ear = before if before in may_be else None
         clearest = max(may_be, key=lambda each: each.clearness.decibels, default=None)
-        if clearest is not None and (
-            self._ear is None or clearest.clearness.decibels > self._ear.clearness.decibels + _CLEARER_BY_DECIBELS
-        ):
+        if clearest is not None and (self._ear is None or clearest.clearness.is_well_above(self._ear.clearness)):
             self._ear = clearest
         if before is not None and before is not self._ear:
-            yield from (self._gone(said) for said in before.open)
+            yield from self._look_again_at_what_waits()
+            for said in before.open:
+                yield from self._hand_over(said)
+
+    def _hand_over(self, said: Speech) -> Iterator[PhraseGone]:
+        news = self._news_in(said, heard=self._counted_or_open_on_the_ear)
+        if news.parts and news.end_heard_as is not None:
+            for front in said.recording.cut(said, at=news.parts[-1].to):
+                yield from self._ended(front)
+        elif not said.recording.left:
+            yield self._gone(said)
 
     @property
     def _open_on_the_ear(self) -> Sequence[Speech]:
         return () if self._ear is None else self._ear.open
+
+    @property
+    def _counted_or_open_on_the_ear(self) -> Sequence[Speech]:
+        return [*self._counted.values(), *(replace(said, to=math.inf) for said in self._open_on_the_ear)]
 
     def _number(self, key: PhraseKey) -> PhraseId:
         return self._numbers.setdefault(key, PhraseId(len(self._numbers) + 1))
@@ -154,31 +177,45 @@ class Recordings:
         return PhraseGone(self._number(said.key), self._carries_on(said))
 
     def _ended(self, said: Speech) -> Iterator[PhraseGone]:
-        self._gave_way.pop(said.key, None)
-        heard_as = self._heard_already(said, self._open_on_the_ear)
-        if heard_as is None:
+        self._waiting.pop(said.key, None)
+        news = self._news_in(said, heard=self._counted.values())
+        beside_the_ear = self._news_in(said, heard=self._counted_or_open_on_the_ear)
+        if beside_the_ear.parts and said.after not in self._waiting:
+            self._counts(news.parts)
+        else:
+            if news.parts:
+                self._waiting[said.key] = said
+            news = beside_the_ear
+            yield self._gone(said)
+        if news.end_heard_as is None:
             self._heard_as.pop(said.key, None)
-            self._counted[said.key] = said
-            self._gave_way = {key: each for key, each in self._gave_way.items() if said.key not in each.to}
-            self._to_settle.append(
-                Ended(self._number(said.key), self._carries_on(said), self._through_the_clearest(said))
-            )
-            return
-        self._heard_as[said.key] = heard_as
-        if self._heard_already(said, ()) is None:
-            self._gave_way[said.key] = _GaveWay(said, frozenset(other.key for other in self._open_on_the_ear))
-        yield self._gone(said)
+        else:
+            self._heard_as[said.key] = news.end_heard_as
 
-    def _heard_already(self, said: Speech, still_open: Sequence[Speech]) -> PhraseKey | None:
-        around = replace(said, since=said.since - PHONES_APART_SECONDS, to=said.to + PHONES_APART_SECONDS)
-        near: dict[Recording, list[Speech]] = {}
-        for other in (*self._counted.values(), *still_open):
-            if other.recording is not said.recording and _shared(other, around):
-                near.setdefault(other.recording, []).append(other)
-        heard = sum(_seconds_heard(said, recording, phrases) for recording, phrases in near.items())
-        if heard <= _HEARD_ALREADY * said.seconds:
-            return None
-        return max((other for others in near.values() for other in others), key=lambda each: _shared(each, said)).key
+    def _counts(self, parts: Sequence[Speech]) -> None:
+        for part in parts:
+            self._counted[part.key] = part
+            self._to_settle.append(
+                Ended(self._number(part.key), self._carries_on(part), self._through_the_clearest(part))
+            )
+
+    def _news_in(self, said: Speech, *, heard: Collection[Speech]) -> _News:
+        parts, since, after = list[tuple[float, float, PhraseKey | None]](), said.since, None
+        for each in sorted(_heard_of(said, heard), key=lambda each: each.since):
+            if each.since - since >= _WORTH_HEARING_SECONDS:
+                parts.append((since, each.since, after))
+            if each.to > since:
+                since, after = each.to, each.by
+        if said.to - since >= _WORTH_HEARING_SECONDS or since == said.since:
+            parts.append((since, said.to, after))
+            after = None
+        return _News(
+            [
+                said.part(first, to=last, after=before, parts_to_come=len(parts) - number)
+                for number, (first, last, before) in enumerate(parts, start=1)
+            ],
+            after,
+        )
 
     def _through_the_clearest(self, said: Speech) -> Sequence[Stretch]:
         heard = [(said.recording, said.recording.stretch(said))] + [
@@ -190,15 +227,34 @@ class Recordings:
         return [stretch for _, stretch in clearest_first[:_MOST_RECORDINGS]]
 
     def _forget_what_every_recording_is_past(self) -> None:
-        since = min((recording.past for recording in self._going.values()), default=math.inf)
+        waiting = self._waiting.values()
+        since = min(
+            [*(each.past for each in self._going.values()), *(said.since for said in waiting)], default=math.inf
+        )
         self._counted = {key: said for key, said in self._counted.items() if said.to >= since - PHONES_APART_SECONDS}
         for recording in self._going.values():
-            recording.forget_before(since)
+            recording.forget_before(
+                since,
+                still_needed=min((said.since for said in waiting if said.recording is recording), default=math.inf),
+            )
 
 
-def _seconds_heard(said: Speech, recording: Recording, phrases: Sequence[Speech]) -> float:
-    if (late := recording.late(said)) is not None:
-        return sum(_shared(said.later_by(late), phrase) for phrase in phrases)
+def _heard_of(said: Speech, heard: Collection[Speech]) -> Iterator[_Heard]:
+    around = replace(said, since=said.since - PHONES_APART_SECONDS, to=said.to + PHONES_APART_SECONDS)
+    near: dict[Recording, list[Speech]] = {}
+    for other in heard:
+        if other.recording is not said.recording and _shared(other, around):
+            near.setdefault(other.recording, []).append(other)
+    for recording, phrases in near.items():
+        if (late := recording.late(said)) is not None:
+            for phrase in phrases:
+                if _shared(said.later_by(late), phrase):
+                    yield _Heard(phrase.since - late, phrase.to - late, phrase.key)
+        elif _heard_at_once(said, phrases) > _HEARD_ALREADY * said.seconds:
+            yield _Heard(said.since, said.to, max(phrases, key=lambda each: _shared(each, said)).key)
+
+
+def _heard_at_once(said: Speech, phrases: Sequence[Speech]) -> float:
     return sum(_shared(said, one, other) for one, other in itertools.combinations(phrases, 2))
 
 

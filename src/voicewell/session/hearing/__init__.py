@@ -93,7 +93,7 @@ class Hearing:
             self._handed_in.clear()
             while steps := self._recordings.next_steps():
                 await self._hear(steps)
-            self._sort_out(self._recordings.every_step_heard(now=self._now()))
+            self._sort_out(self._recordings.every_step_heard())
             self._rest_if_done()
 
     async def _hear(self, steps: Sequence[DiarizerStep]) -> None:

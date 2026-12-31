@@ -41,23 +41,26 @@ class Sound:
     def between(self, start: int, *, end: int) -> torch.Tensor:
         return self._kept[max(0, start - self._kept_from) : max(0, end - self._kept_from)]
 
+    def holds(self, since: float, *, to: float) -> bool:
+        return self.time(self._kept_from) <= since and to <= self.time(self.end)
+
     def heard(self, since: float, *, to: float) -> Piece:
         return Piece(self._kept, self.time(self._kept_from)).within(since, to=to)
 
     def loudness(self, since: float, *, to: float) -> torch.Tensor:
-        return self._loudness.between(self._place(since), end=self._place(to))
+        return self._loudness.between(self.place(since), end=self.place(to))
 
-    def quietest(self, start: int, *, end: int) -> int:
-        return self._loudness.quietest(start, end=end)
+    def quietest(self, since: float, *, to: float) -> float:
+        return self.time(self._loudness.quietest(self.place(since), end=self.place(to)))
 
     def forget_before(self, time: float, *, loudness_before: float) -> None:
-        self._loudness.forget_before(self._place(loudness_before))
-        place = self._place(time)
+        self._loudness.forget_before(self.place(loudness_before))
+        place = self.place(time)
         if place > self._kept_from:
             self._kept = self._kept[place - self._kept_from :].clone()
             self._kept_from = place
 
-    def _place(self, time: float) -> int:
+    def place(self, time: float) -> int:
         return round((time - self._starts_at) * RATE)
 
 
