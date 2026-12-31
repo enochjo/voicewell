@@ -38,12 +38,7 @@ export function GoogleButton({ shown: { clientId, stage } }: { readonly shown: G
   return stage === "offered" ? (
     <div ref={drawn} className="google-button" />
   ) : (
-    <>
-      <p className="quiet-line" role="status">
-        Google's sign-in button couldn't load.
-      </p>
-      <QuietButton onClick={() => happened({ kind: "google_again_tapped" })}>Try again</QuietButton>
-    </>
+    <QuietButton onClick={() => happened({ kind: "google_again_tapped" })}>Try again</QuietButton>
   );
 }
 

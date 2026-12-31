@@ -7,6 +7,7 @@ import {
   IdentificationBadge,
   Microphone,
   MicrophoneSlash,
+  Question,
   Receipt,
   SignOut,
   StopCircle,
@@ -23,6 +24,8 @@ const light = { weight: "light", className: "icon", "aria-hidden": true } as con
 const small = { ...light, weight: "bold" } as const;
 
 export const FoldIcon = () => <CaretDown {...light} />;
+export const PickIcon = () => <CaretDown {...small} />;
+export const AboutIcon = () => <Question {...light} />;
 export const LanguageIcon = () => <Translate {...light} />;
 export const TranslatedIcon = () => <Translate {...light} />;
 export const MicIcon = () => <Microphone {...light} />;

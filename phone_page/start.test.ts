@@ -116,7 +116,7 @@ describe("Making a Group", () => {
 
     expect(startShown(none)).toMatchObject({
       group: { opens: "new_group" },
-      problem: something,
+      problem: null,
       button: { kind: "start", ready: false },
     });
     expect(pageAfter(none, { kind: "group_named", name: "   " }).effects).toEqual([]);
@@ -191,12 +191,11 @@ describe("Why a session couldn't start", () => {
     const noGroups = pageAfter(busy, answered(seeAccount, samsAccount({ groups: [] }))).page;
     const again = pageAfter(unmade, { kind: "start_tapped", key: HOST_KEY, at: 0 }).page;
     const busyAgain = startAnswered(again, everyRoomBusy).page;
-    const [failed, unreached, first] = [busy, unmade, noGroups].map((page) => startShown(page).problem);
+    const [failed, unreached, withNoGroup] = [busy, unmade, noGroups].map((page) => startShown(page).problem);
 
     expect(unreached).toEqual(something);
     expect(unreached).not.toBe(failed);
-    expect(first).toBe(startShown(signedInAsSam({ groups: [] }).page).problem);
-    expect(first).not.toBe(failed);
+    expect(withNoGroup).toBeNull();
     expect(startShown(pageAfter(noGroups, answered(seeAccount, samsAccount())).page).problem).toBe(failed);
     expect(startShown(busyAgain).problem).toBe(failed);
   });
@@ -233,7 +232,7 @@ describe("Signing in", () => {
     });
   });
 
-  test("a Google button that couldn't load says so and is offered again on a tap, at Start or in a session", () => {
+  test("a Google button that couldn't load is offered again on a tap, at Start or in a session", () => {
     const guests = pageAfter(guestRecording(), answered(seeNobodys, signedOut)).page;
 
     for (const [page, buttonOn] of [

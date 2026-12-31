@@ -2,9 +2,10 @@ import { useRef } from "react";
 import { Account, Balance } from "../account/account";
 import { languageShown } from "../core/languages";
 import { groupsShown, openShown, type StartShown, startShown } from "../core/start";
+import { useFolding } from "../look/motion";
 import { useFieldLetGo } from "../parts/hooks/field_let_go";
 import { Choice, Choices, GoogleButton, LanguageChoices, MainButton, NameField, QuietButton } from "../parts/parts";
-import { Pick, SentenceLine, SentencePlace } from "../parts/sentence";
+import { Named, Pick, SentenceLine, SentencePlace } from "../parts/sentence";
 import { clock } from "../world/clock";
 import { usePage } from "../world/page_given";
 import { useFieldReady } from "./hooks/field_ready";
@@ -17,31 +18,18 @@ export function Start() {
   const { happened, page } = usePage();
   const { group, speaks, problem, button } = startShown(page);
   const { panel: open, leaf, row } = openShown(page);
-  const opens = group?.opens ?? null;
   const { chosen, making } = groupsShown(page);
-  const groupTapped = opens === null ? null : () => happened({ kind: "panel_tapped", opens });
+  const folding = useFolding(leaf, { groups: chosen, new_group: chosen, languages: languageShown(page) });
   return (
     <SentencePlace
       corner={<Balance open={open === "account"} />}
       sentence={
         <>
-          <SentenceLine>Start a session with</SentenceLine>
-          {group === null ? (
-            <SentenceLine>anyone, reading in </SentenceLine>
-          ) : (
-            <SentenceLine>
-              <Pick madeName={true} open={group.open} onClick={groupTapped}>
-                {group.name}
-              </Pick>
-              <span className="sentence-words">, reading in </span>
-            </SentenceLine>
-          )}
-          <SentenceLine>
-            <Pick
-              madeName={false}
-              open={open === "languages"}
-              onClick={() => happened({ kind: "panel_tapped", opens: "languages" })}
-            >
+          <SentenceLine words="Start a session with">
+            <WithWhom group={group} />
+          </SentenceLine>
+          <SentenceLine words="reading in">
+            <Pick open={open === "languages"} onClick={() => happened({ kind: "panel_tapped", opens: "languages" })}>
               {speaks}
             </Pick>
           </SentenceLine>
@@ -49,10 +37,11 @@ export function Start() {
       }
       line={problem}
       button={<StartButton button={button} />}
+      folds={folding.folds}
     >
       <Panel
         open={leaf}
-        chosen={{ groups: chosen, new_group: chosen, languages: languageShown(page) }}
+        folding={folding}
         holds={{
           groups: <Groups />,
           new_group: <NewGroup open={open === "new_group"} making={making} />,
@@ -63,6 +52,21 @@ export function Start() {
         }}
       />
     </SentencePlace>
+  );
+}
+
+function WithWhom({ group }: { readonly group: StartShown["group"] }) {
+  const { happened } = usePage();
+  if (group === null) {
+    return <Named>anyone</Named>;
+  }
+  const { name, opens, open } = group;
+  return opens === null ? (
+    <Named>{name}</Named>
+  ) : (
+    <Pick open={open} onClick={() => happened({ kind: "panel_tapped", opens })}>
+      {name}
+    </Pick>
   );
 }
 

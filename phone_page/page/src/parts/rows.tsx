@@ -74,9 +74,7 @@ function Row({
         onClick={onClick}
       >
         {icon}
-        <span className="row-label" data-strongest={label}>
-          {label}
-        </span>
+        <span className="row-label">{label}</span>
         {end === null ? null : <span className="row-end">{end}</span>}
         {opens === null ? null : (
           <span className="row-fold" ref={fold}>

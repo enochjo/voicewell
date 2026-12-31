@@ -8,6 +8,7 @@ html {
   font-size: var(--text-root);
   background: var(--page);
   overscroll-behavior: none;
+  scroll-padding: var(--page-top) 0 var(--place-bottom);
 }
 body {
   margin: 0;

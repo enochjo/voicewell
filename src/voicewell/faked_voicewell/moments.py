@@ -173,7 +173,7 @@ async def _invited(voicewell: ServedVoicewell, phone: HeldPhone) -> AsyncGenerat
     await host.signs_in()
     started = await host.starts(await host.makes(GROUP))
     await opens(voicewell, phone, f"/#key={started.guest_key}")
-    await phone.sees(f"Join {GROUP}")
+    await phone.sees(GROUP)
     yield
 
 

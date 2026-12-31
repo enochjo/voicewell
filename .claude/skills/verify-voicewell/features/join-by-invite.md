@@ -20,7 +20,7 @@ Preconditions: the baseline.
 
 `$verify drive <run> join-by-invite < .claude/skills/verify-voicewell/features/join-by-invite.steps`
 
-- **Invited (`join.invited`).** `dan follows cho`, and `1-invited` says Join Choir.
+- **Invited (`join.invited`).** `dan follows cho`, and `1-invited` has Choir large beneath Join, as words and not a button.
 - **Language (`join.language`).** `dan taps English`, then `dan taps 한국어`. Dan then reads `[kor_Hang] YES, I THINK WE ARE ALL HERE.`
 - **With a mic (`join.with-mic`).** `dan taps Join session`. The microphone on the Menu's tab is green in `4-reading-korean`. Cho's and Eli's mics are off, so the captions come through Dan's.
 - **Without one (`join.without-mic`).** Eli reads the same words in English. `eli taps Mic Off` says where sound goes, and turns nothing on: `6-told-where-sound-goes` still has `Mic Off`.

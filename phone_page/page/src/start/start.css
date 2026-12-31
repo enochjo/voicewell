@@ -24,11 +24,5 @@
   gap: var(--space-s);
 }
 .groups-list {
-  max-height: round(down, var(--panel-room) - var(--groups-around), var(--choice));
   margin: var(--groups-in);
-  overflow-x: clip;
-  overflow-y: auto;
-}
-.groups-list::-webkit-scrollbar {
-  display: none;
 }

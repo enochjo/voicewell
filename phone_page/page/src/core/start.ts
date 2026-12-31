@@ -104,7 +104,7 @@ export function startShown(page: PageHeld): StartShown {
   return {
     group: groupPicked(place, signIn),
     speaks: spokenOn(place.speaks),
-    problem: inTheWay(place, signIn) ?? place.problem,
+    problem: problemShown(place, signIn),
     button: buttonOffered(place, signIn),
   };
 }
@@ -141,6 +141,11 @@ function buttonOffered({ speaks, cancelling: ending }: PlaceOf<"start">, signIn:
 const OPEN_THE_HOST_LINK =
   "To start a session, open the Host link shown on the computer that runs Voicewell. To join one, open its Invite link.";
 
+function problemShown(place: PlaceOf<"start">, signIn: SignInState): string | null {
+  const needsGroup = signIn.kind === "signed_in" && signIn.group === null;
+  return inTheWay(place, signIn) ?? (needsGroup ? null : place.problem);
+}
+
 function inTheWay(place: PlaceOf<"start">, signIn: SignInState): string | null {
   if (place.cancelling !== null) {
     return "Ending your last session.";
@@ -160,10 +165,7 @@ function missingToStart({ speaks }: PlaceOf<"start">, { newGroup, group }: Signe
   if (newGroup === "unreached") {
     return UNREACHED;
   }
-  if (group === null) {
-    return "Create a Group first.";
-  }
-  return speaks === null ? CHOOSE_FIRST : null;
+  return group !== null && speaks === null ? CHOOSE_FIRST : null;
 }
 
 export function groupsShown(page: PageHeld): {

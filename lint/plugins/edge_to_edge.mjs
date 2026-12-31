@@ -2,8 +2,6 @@ import stylelint from "stylelint";
 
 const APPROVED = {
   scrolls: {
-    ".panel-leaf.open": "what an open panel holds can be too long for it",
-    ".groups-list": "a person's Groups can be too many for the panel",
     ".menu-list": "the Menu is pinned, and its rows can be too many for it",
   },
   pinned: {

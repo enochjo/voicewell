@@ -44,6 +44,12 @@ const startAskedOn = (page: PageHeld) =>
   );
 
 describe("Choosing the speech models", () => {
+  test("Start has no Models until there is a Group to start a session for", () => {
+    const [none, some] = [signedInAsSam({ groups: [] }).page, samsPage()].map(offeredTo).map(openShown);
+
+    expect([none?.leaf, some?.leaf]).toEqual([null, "models"]);
+  });
+
   test("Models shows today's pair closed, and what the pair chosen costs, and may at most, once open", () => {
     const page = offeredTo(samsPage());
     const open = pageAfter(page, { kind: "panel_tapped", opens: "models" });

@@ -71,7 +71,7 @@ const KINDS = [
 
 export function speechModelsShown(page: PageHeld): SpeechModelsShown | null {
   const { signIn } = pageIn(page);
-  if (signIn.kind !== "signed_in" || signIn.offered === null) {
+  if (signIn.kind !== "signed_in" || signIn.group === null || signIn.offered === null) {
     return null;
   }
   const { speechModels, offered } = signIn;

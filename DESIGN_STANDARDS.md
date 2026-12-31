@@ -4,19 +4,19 @@ Every change to the Phone page's look is reviewed against these rules. A reviewe
 
 ## Look
 
-★ **Space shows what belongs together.** The gap between groups is a clear step larger than the gap inside one (Refactoring UI, "Layout and spacing": start with too much white space).
+★ **Space shows what belongs together.** The gap between groups is a clear step larger than the gap inside one (Refactoring UI, "Layout and spacing": start with too much white space). Inside a group it is 4 to 8 px, or 12 between words and the control they explain, and between groups 20 to 28. Where one box holds two jobs, a hairline parts them.
 
-★ **One grid per screen.** Everything on a screen lines up on the same few lines, and things of the same kind share one. Words in rows line up with words, and icons with icons. A title starts where what it heads starts. Lining up with another kind's line isn't enough (Refactoring UI, "Layout and spacing").
+★ **One grid per screen.** Everything on a screen lines up on the same few lines, and things of the same kind share one. Words in rows line up with words, and icons with icons. On a 393 px wide phone, the page's edge is at 20, what a box holds at 34, and words beside an icon at 68, with the first two mirrored on the right. A title starts where what it heads starts. Lining up with another kind's line isn't enough (Refactoring UI, "Layout and spacing").
 
 ★ **Nested corners are concentric.** A rounded shape inside another has the outer shape's corner minus the gap between them.
 
-★ **The page fills the whole screen.** What scrolls runs on under the clock and Safari's controls, from the top of the screen to its bottom, and no blank strip or fade covers it on the way. Only a list too long for its room scrolls inside itself. Only the Menu, the naming card and the "Latest" button are pinned, clear of Safari's controls. Nothing ends in a visible cut, a shadow included (the owner, 22 December 2026; ADR 194 for where Safari cuts).
+★ **The page fills the whole screen.** What scrolls runs on under the clock and Safari's controls, from the top of the screen to its bottom, and no blank strip or fade covers it on the way. A panel that opens makes the page longer. Only the Menu's list scrolls inside itself, when it is too long for the screen. Only the Menu, the naming card and the "Latest" button are pinned, clear of Safari's controls. Nothing ends in a visible cut, a shadow included (the owner, 22 December 2026; ADR 194 for where Safari cuts).
 
 **Same job, same look.** Two things that do the same job look and behave the same everywhere. A better look replaces the old one everywhere, or isn't brought in. Google's sign-in button is the one that looks like Google's, not like the page's.
 
 ## Meaning
 
-★ **What can be tapped looks tappable** (Norman, *The Design of Everyday Things*, signifiers). A button has a shape. Nothing tappable is bare words or an unmarked area, and nothing that can't be tapped looks as if it can.
+★ **What can be tapped looks tappable** (Norman, *The Design of Everyday Things*, signifiers). A button has a shape. A choice in the heading is large blue words with a down arrow in a light circle, and words there that aren't a choice are black with no arrow. An opened row keeps its weight, and only its arrow turns. Nothing tappable is bare words or an unmarked area, and nothing that can't be tapped looks as if it can.
 
 ★ **Each colour means one thing, and never alone.** A colour keeps one meaning everywhere, such as red for danger only, and everything without a meaning is neutral. What a colour says is also said by a word or mark, for readers who can't tell colours apart (WCAG 2.2, 1.4.1 "Use of Color").
 

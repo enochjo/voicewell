@@ -36,6 +36,12 @@
   margin: 0;
   color: var(--dim);
   font-size: var(--text-small);
+  line-height: var(--line-small);
+}
+.hairline {
+  margin: var(--hairline-above) 0 var(--hairline-below);
+  border: none;
+  border-top: var(--hairline);
 }
 .field {
   box-sizing: border-box;
@@ -63,7 +69,6 @@
   min-height: var(--choice);
   border-radius: var(--choice-r);
   padding: 0 var(--choice-in);
-  font-size: var(--text-control);
   text-align: center;
 }
 .choice.chosen {

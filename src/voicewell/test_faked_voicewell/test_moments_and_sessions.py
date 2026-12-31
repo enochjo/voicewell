@@ -138,7 +138,7 @@ def test_a_guest_gets_past_a_refused_mic_a_lost_session_and_a_blocked_google(eng
     assert "Good morning." in talking
     assert "Connection lost" in connection_lost
     assert "has ended" in ended
-    assert "couldn't load" in google_blocked
+    assert "Try again" in google_blocked
     assert "Start a session" in start
     assert "[kor_Hang] GOOD MORNING." in session.other_phone.captions
     assert session.other_phone.screen.ended
