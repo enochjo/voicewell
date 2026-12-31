@@ -21,16 +21,26 @@ class Gpu:
     attention: Literal["sdpa", "eager"]
     threads: Executor | None
     spares_the_llm: bool
+    gives_back_memory: Callable[[], None] | None
 
     async def does[A, B](self, work: Callable[[A], B], on: A) -> B:
-        return await asyncio.get_running_loop().run_in_executor(self.threads, work, on)
+        return await asyncio.get_running_loop().run_in_executor(self.threads, self._done, work, on)
+
+    def _done[A, B](self, work: Callable[[A], B], on: A) -> B:
+        try:
+            return work(on)
+        finally:
+            if self.gives_back_memory is not None:
+                self.gives_back_memory()
 
 
 def gpu_here() -> Gpu:
     match gpu_made_by(this_machine()):
         case "NVIDIA" if torch.cuda.is_available():
             nvidia = torch.device("cuda")
-            return Gpu(nvidia, scores_ctc=nvidia, attention="sdpa", threads=None, spares_the_llm=False)
+            return Gpu(
+                nvidia, scores_ctc=nvidia, attention="sdpa", threads=None, spares_the_llm=False, gives_back_memory=None
+            )
         case "Apple" if torch.backends.mps.is_available():
             return Gpu(
                 torch.device("mps"),
@@ -38,6 +48,7 @@ def gpu_here() -> Gpu:
                 attention="eager",
                 threads=ThreadPoolExecutor(max_workers=1),
                 spares_the_llm=True,
+                gives_back_memory=torch.mps.empty_cache,
             )
         case _:
             sys.exit(f"{NEEDS}. PyTorch finds neither here, and the models never run on a CPU.")
