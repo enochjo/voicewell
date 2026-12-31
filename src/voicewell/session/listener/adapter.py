@@ -10,7 +10,7 @@ import torch
 from voicewell.session.listener import DiarizerStep, HeardAs, HeardLive, Streaming, Stretch
 from voicewell.session.listener.diarizer import Diarizer
 from voicewell.session.listener.gpu import Gpu, gpu_here, has_to_fit
-from voicewell.session.listener.speech_models import LoadedSpeechModels, WordsHeard
+from voicewell.session.listener.speech_models import WordsHeard, speech_models_on
 from voicewell.shared.languages import LanguageCode
 from voicewell.shared.speech_models import Precision, SpeechModels
 from voicewell.shared.voiceprints import VoiceprintModel
@@ -25,7 +25,7 @@ class GpuListener:
         if sys.platform == "linux":
             torch.set_num_threads(_cores_offered())
         with has_to_fit():
-            self._words = LoadedSpeechModels(speech_models, precision, self._gpu)
+            self._words = speech_models_on(self._gpu, speech_models, precision)
             self._diarizer = Diarizer(self._gpu)
             self._voiceprint = VoiceprintModel(self._gpu.device)
 

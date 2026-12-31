@@ -1,5 +1,5 @@
 version = 1
-revision = 3
+revision = 5
 requires-python = "==3.12.*"
 resolution-markers = [
     "platform_machine == 'arm64' and sys_platform == 'darwin'",
@@ -33,9 +33,9 @@ dependencies = [
     { name = "psutil" },
     { name = "pyyaml" },
     { name = "safetensors" },
-    { name = "torch", version = "2.8.0", source = { registry = "https://pypi.org/simple" }, marker = "sys_platform != 'linux' or (extra == 'group-9-voicewell-torch-cpu' and extra == 'group-9-voicewell-torch-cuda') or (extra != 'group-9-voicewell-torch-cpu' and extra != 'group-9-voicewell-torch-cuda')" },
+    { name = "torch", version = "2.8.0", source = { registry = "https://pypi.org/simple" }, marker = "sys_platform != 'linux' or (extra != 'group-9-voicewell-torch-cpu' and extra != 'group-9-voicewell-torch-cuda') or (extra == 'group-9-voicewell-torch-cpu' and extra == 'group-9-voicewell-torch-cuda')" },
     { name = "torch", version = "2.8.0+cpu", source = { registry = "https://download.pytorch.org/whl/cpu" }, marker = "(sys_platform == 'linux' and extra == 'group-9-voicewell-torch-cpu') or (extra == 'group-9-voicewell-torch-cpu' and extra == 'group-9-voicewell-torch-cuda')" },
-    { name = "torch", version = "2.8.0+cu128", source = { registry = "https://download.pytorch.org/whl/cu128" }, marker = "(sys_platform == 'linux' and extra == 'group-9-voicewell-torch-cuda') or (extra == 'group-9-voicewell-torch-cpu' and extra == 'group-9-voicewell-torch-cuda')" },
+    { name = "torch", version = "2.8.0+cu128", source = { registry = "https://download.pytorch.org/whl/cu128" }, marker = "(sys_platform == 'linux' or extra == 'group-9-voicewell-torch-cpu') and extra == 'group-9-voicewell-torch-cuda'" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/62/dd/14c28a3918ae4d3e40d87e2edcb8737731e52c57f28f0980bb780f50dad6/accelerate-1.16.0.tar.gz", hash = "sha256:43c446b9affb145220946a63fe32e14e968fcfca645d25b5f1f3fdbc375657ae", size = 424969, upload-time = "2026-11-16T21:00:38.494Z" }
 wheels = [
@@ -147,7 +147,7 @@ name = "cffi"
 version = "2.1.1"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "pycparser", marker = "implementation_name != 'PyPy' or (extra == 'group-9-voicewell-torch-cpu' and extra == 'group-9-voicewell-torch-cuda')" },
+    { name = "pycparser", marker = "implementation_name != 'PyPy'" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/9e/ef/008a1939e372c06329a3fce4279c02f328488f3526744906eeec3da7ad5f/cffi-2.1.1.tar.gz", hash = "sha256:dd31f52ea1086513bb9df30f8fcee9b8918323ae067a3d5b78bc826a000712be", size = 530807, upload-time = "2026-08-03T21:21:18.939Z" }
 wheels = [
@@ -170,7 +170,7 @@ name = "cryptography"
 version = "51.0.1"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "cffi", marker = "platform_python_implementation != 'PyPy' or (extra == 'group-9-voicewell-torch-cpu' and extra == 'group-9-voicewell-torch-cuda')" },
+    { name = "cffi", marker = "platform_python_implementation != 'PyPy'" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/e5/a7/3c9b78fd33e9c264b88fb9233dba784eb3516c892386b404f93e4cb5c68b/cryptography-51.0.1.tar.gz", hash = "sha256:1f763c5bcb70bd3edcf94ba085ea576de3e1f8ca77703b7c06838a67762d7483", size = 909613, upload-time = "2026-12-04T04:10:42.507Z" }
 wheels = [
@@ -415,6 +415,29 @@ wheels = [
 ]
 
 [[package]]
+name = "mlx"
+version = "0.33.0"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "mlx-metal" },
+]
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/8a/c0/3a36d97dac560ffd1fb7d36d4ffd702c1808881fb0a2b9dedeede2f2aadb/mlx-0.33.0-cp312-cp312-macosx_15_0_arm64.whl", hash = "sha256:974ab0b9e187299e15bae3d12faf7978d6980e062e4df0bceb66fdb7981144ce", size = 688576, upload-time = "2026-12-18T07:27:23.401Z" },
+    { url = "https://files.pythonhosted.org/packages/e1/1d/07fa0b9571a0514e7894c35db0ee01c5ff86bad408fa923d9b962e2258d5/mlx-0.33.0-cp312-cp312-macosx_26_0_arm64.whl", hash = "sha256:ee09bb5d64c33fac8fbd19dbe3ce5af2f97eedd9bf1402ad0fda36cf6dc887f5", size = 688611, upload-time = "2026-12-18T07:27:24.964Z" },
+    { url = "https://files.pythonhosted.org/packages/b5/6e/ecc57f56a3fa9f0426c63aaa1def2e02d27a26fb43c24fec349ea479f48e/mlx-0.33.0-cp312-cp312-macosx_27_0_arm64.whl", hash = "sha256:a5bfc218a80489e212fbb80759775671f40faf520176df9369ee72070ef03b6f", size = 688610, upload-time = "2026-12-18T07:27:26.681Z" },
+]
+
+[[package]]
+name = "mlx-metal"
+version = "0.33.0"
+source = { registry = "https://pypi.org/simple" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/40/38/cf323af2368b4475c7d61fec941e39c7d70f5c0f1d2908abbb3ee32209a7/mlx_metal-0.33.0-py3-none-macosx_15_0_arm64.whl", hash = "sha256:fa23fed91f314ab5582aafc3aef731d16b4f0ac311322363fa604817cdbaa193", size = 46719870, upload-time = "2026-12-18T07:26:58.334Z" },
+    { url = "https://files.pythonhosted.org/packages/ca/61/cf1053951a27d0026b634f4ad46b860ff082404c44836e24a6af7ea80d0e/mlx_metal-0.33.0-py3-none-macosx_26_0_arm64.whl", hash = "sha256:a9d7fdb8586e99280ab25e3d9b978a00951f8147e8f23e2cec54c85bbd299fb7", size = 82398488, upload-time = "2026-12-18T07:27:01.706Z" },
+    { url = "https://files.pythonhosted.org/packages/e6/a0/07d860dc4c2a7502c8620a454975095e5423c3fa5686d9cbf69cb9698a11/mlx_metal-0.33.0-py3-none-macosx_27_0_arm64.whl", hash = "sha256:badd3decd5bbd9ddd905a6f35e5ac6111a72a43294acd0679b5414ab9dafc6e0", size = 83275527, upload-time = "2026-12-18T07:27:05.074Z" },
+]
+
+[[package]]
 name = "mpmath"
 version = "1.3.0"
 source = { registry = "https://pypi.org/simple" }
@@ -429,7 +452,7 @@ version = "2.4.1"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "ast-serialize" },
-    { name = "librt", marker = "platform_python_implementation != 'PyPy' or (extra == 'group-9-voicewell-torch-cpu' and extra == 'group-9-voicewell-torch-cuda')" },
+    { name = "librt", marker = "platform_python_implementation != 'PyPy'" },
     { name = "mypy-extensions" },
     { name = "pathspec" },
     { name = "typing-extensions" },
@@ -639,12 +662,12 @@ dependencies = [
     { name = "numpy" },
     { name = "pydub" },
     { name = "soundfile" },
-    { name = "torch", version = "2.8.0", source = { registry = "https://pypi.org/simple" }, marker = "sys_platform != 'linux' or (extra == 'group-9-voicewell-torch-cpu' and extra == 'group-9-voicewell-torch-cuda') or (extra != 'group-9-voicewell-torch-cpu' and extra != 'group-9-voicewell-torch-cuda')" },
+    { name = "torch", version = "2.8.0", source = { registry = "https://pypi.org/simple" }, marker = "sys_platform != 'linux' or (extra != 'group-9-voicewell-torch-cpu' and extra != 'group-9-voicewell-torch-cuda') or (extra == 'group-9-voicewell-torch-cpu' and extra == 'group-9-voicewell-torch-cuda')" },
     { name = "torch", version = "2.8.0+cpu", source = { registry = "https://download.pytorch.org/whl/cpu" }, marker = "(sys_platform == 'linux' and extra == 'group-9-voicewell-torch-cpu') or (extra == 'group-9-voicewell-torch-cpu' and extra == 'group-9-voicewell-torch-cuda')" },
-    { name = "torch", version = "2.8.0+cu128", source = { registry = "https://download.pytorch.org/whl/cu128" }, marker = "(sys_platform == 'linux' and extra == 'group-9-voicewell-torch-cuda') or (extra == 'group-9-voicewell-torch-cpu' and extra == 'group-9-voicewell-torch-cuda')" },
-    { name = "torchaudio", version = "2.8.0", source = { registry = "https://pypi.org/simple" }, marker = "sys_platform != 'linux' or (extra == 'group-9-voicewell-torch-cpu' and extra == 'group-9-voicewell-torch-cuda') or (extra != 'group-9-voicewell-torch-cpu' and extra != 'group-9-voicewell-torch-cuda')" },
+    { name = "torch", version = "2.8.0+cu128", source = { registry = "https://download.pytorch.org/whl/cu128" }, marker = "(sys_platform == 'linux' or extra == 'group-9-voicewell-torch-cpu') and extra == 'group-9-voicewell-torch-cuda'" },
+    { name = "torchaudio", version = "2.8.0", source = { registry = "https://pypi.org/simple" }, marker = "sys_platform != 'linux' or (extra != 'group-9-voicewell-torch-cpu' and extra != 'group-9-voicewell-torch-cuda') or (extra == 'group-9-voicewell-torch-cpu' and extra == 'group-9-voicewell-torch-cuda')" },
     { name = "torchaudio", version = "2.8.0+cpu", source = { registry = "https://download.pytorch.org/whl/cpu" }, marker = "(sys_platform == 'linux' and extra == 'group-9-voicewell-torch-cpu') or (extra == 'group-9-voicewell-torch-cpu' and extra == 'group-9-voicewell-torch-cuda')" },
-    { name = "torchaudio", version = "2.8.0+cu128", source = { registry = "https://download.pytorch.org/whl/cu128" }, marker = "(sys_platform == 'linux' and extra == 'group-9-voicewell-torch-cuda') or (extra == 'group-9-voicewell-torch-cpu' and extra == 'group-9-voicewell-torch-cuda')" },
+    { name = "torchaudio", version = "2.8.0+cu128", source = { registry = "https://download.pytorch.org/whl/cu128" }, marker = "(sys_platform == 'linux' or extra == 'group-9-voicewell-torch-cpu') and extra == 'group-9-voicewell-torch-cuda'" },
     { name = "transformers" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/b7/2f/a8a85e78f8e695df12fbe4a17bfad2e73f7cf60b568d2de833b4c9df3db0/omnivoice-0.2.1.tar.gz", hash = "sha256:b55e5078a371f45ec72443b5cdafe4a87fd0c5c27056fbab113d8cccceff5c7c", size = 119568, upload-time = "2026-07-16T04:48:05.284Z" }
@@ -1037,10 +1060,10 @@ resolution-markers = [
     "platform_machine == 'x86_64' and sys_platform == 'linux'",
 ]
 dependencies = [
-    { name = "filelock", marker = "sys_platform != 'linux' or (extra == 'group-9-voicewell-torch-cpu' and extra == 'group-9-voicewell-torch-cuda') or (extra != 'group-9-voicewell-torch-cpu' and extra != 'group-9-voicewell-torch-cuda')" },
-    { name = "fsspec", marker = "sys_platform != 'linux' or (extra == 'group-9-voicewell-torch-cpu' and extra == 'group-9-voicewell-torch-cuda') or (extra != 'group-9-voicewell-torch-cpu' and extra != 'group-9-voicewell-torch-cuda')" },
-    { name = "jinja2", marker = "sys_platform != 'linux' or (extra == 'group-9-voicewell-torch-cpu' and extra == 'group-9-voicewell-torch-cuda') or (extra != 'group-9-voicewell-torch-cpu' and extra != 'group-9-voicewell-torch-cuda')" },
-    { name = "networkx", marker = "sys_platform != 'linux' or (extra == 'group-9-voicewell-torch-cpu' and extra == 'group-9-voicewell-torch-cuda') or (extra != 'group-9-voicewell-torch-cpu' and extra != 'group-9-voicewell-torch-cuda')" },
+    { name = "filelock", marker = "sys_platform != 'linux' or (extra != 'group-9-voicewell-torch-cpu' and extra != 'group-9-voicewell-torch-cuda') or (extra == 'group-9-voicewell-torch-cpu' and extra == 'group-9-voicewell-torch-cuda')" },
+    { name = "fsspec", marker = "sys_platform != 'linux' or (extra != 'group-9-voicewell-torch-cpu' and extra != 'group-9-voicewell-torch-cuda') or (extra == 'group-9-voicewell-torch-cpu' and extra == 'group-9-voicewell-torch-cuda')" },
+    { name = "jinja2", marker = "sys_platform != 'linux' or (extra != 'group-9-voicewell-torch-cpu' and extra != 'group-9-voicewell-torch-cuda') or (extra == 'group-9-voicewell-torch-cpu' and extra == 'group-9-voicewell-torch-cuda')" },
+    { name = "networkx", marker = "sys_platform != 'linux' or (extra != 'group-9-voicewell-torch-cpu' and extra != 'group-9-voicewell-torch-cuda') or (extra == 'group-9-voicewell-torch-cpu' and extra == 'group-9-voicewell-torch-cuda')" },
     { name = "nvidia-cublas-cu12", marker = "(sys_platform == 'linux' and extra != 'group-9-voicewell-torch-cpu' and extra != 'group-9-voicewell-torch-cuda') or (extra == 'group-9-voicewell-torch-cpu' and extra == 'group-9-voicewell-torch-cuda')" },
     { name = "nvidia-cuda-cupti-cu12", marker = "(sys_platform == 'linux' and extra != 'group-9-voicewell-torch-cpu' and extra != 'group-9-voicewell-torch-cuda') or (extra == 'group-9-voicewell-torch-cpu' and extra == 'group-9-voicewell-torch-cuda')" },
     { name = "nvidia-cuda-nvrtc-cu12", marker = "(sys_platform == 'linux' and extra != 'group-9-voicewell-torch-cpu' and extra != 'group-9-voicewell-torch-cuda') or (extra == 'group-9-voicewell-torch-cpu' and extra == 'group-9-voicewell-torch-cuda')" },
@@ -1055,10 +1078,10 @@ dependencies = [
     { name = "nvidia-nccl-cu12", marker = "(sys_platform == 'linux' and extra != 'group-9-voicewell-torch-cpu' and extra != 'group-9-voicewell-torch-cuda') or (extra == 'group-9-voicewell-torch-cpu' and extra == 'group-9-voicewell-torch-cuda')" },
     { name = "nvidia-nvjitlink-cu12", marker = "(sys_platform == 'linux' and extra != 'group-9-voicewell-torch-cpu' and extra != 'group-9-voicewell-torch-cuda') or (extra == 'group-9-voicewell-torch-cpu' and extra == 'group-9-voicewell-torch-cuda')" },
     { name = "nvidia-nvtx-cu12", marker = "(sys_platform == 'linux' and extra != 'group-9-voicewell-torch-cpu' and extra != 'group-9-voicewell-torch-cuda') or (extra == 'group-9-voicewell-torch-cpu' and extra == 'group-9-voicewell-torch-cuda')" },
-    { name = "setuptools", marker = "sys_platform != 'linux' or (extra == 'group-9-voicewell-torch-cpu' and extra == 'group-9-voicewell-torch-cuda') or (extra != 'group-9-voicewell-torch-cpu' and extra != 'group-9-voicewell-torch-cuda')" },
-    { name = "sympy", marker = "sys_platform != 'linux' or (extra == 'group-9-voicewell-torch-cpu' and extra == 'group-9-voicewell-torch-cuda') or (extra != 'group-9-voicewell-torch-cpu' and extra != 'group-9-voicewell-torch-cuda')" },
+    { name = "setuptools", marker = "sys_platform != 'linux' or (extra != 'group-9-voicewell-torch-cpu' and extra != 'group-9-voicewell-torch-cuda') or (extra == 'group-9-voicewell-torch-cpu' and extra == 'group-9-voicewell-torch-cuda')" },
+    { name = "sympy", marker = "sys_platform != 'linux' or (extra != 'group-9-voicewell-torch-cpu' and extra != 'group-9-voicewell-torch-cuda') or (extra == 'group-9-voicewell-torch-cpu' and extra == 'group-9-voicewell-torch-cuda')" },
     { name = "triton", marker = "(sys_platform == 'linux' and extra != 'group-9-voicewell-torch-cpu' and extra != 'group-9-voicewell-torch-cuda') or (extra == 'group-9-voicewell-torch-cpu' and extra == 'group-9-voicewell-torch-cuda')" },
-    { name = "typing-extensions", marker = "sys_platform != 'linux' or (extra == 'group-9-voicewell-torch-cpu' and extra == 'group-9-voicewell-torch-cuda') or (extra != 'group-9-voicewell-torch-cpu' and extra != 'group-9-voicewell-torch-cuda')" },
+    { name = "typing-extensions", marker = "sys_platform != 'linux' or (extra != 'group-9-voicewell-torch-cpu' and extra != 'group-9-voicewell-torch-cuda') or (extra == 'group-9-voicewell-torch-cpu' and extra == 'group-9-voicewell-torch-cuda')" },
 ]
 wheels = [
     { url = "https://files.pythonhosted.org/packages/99/a8/6acf48d48838fb8fe480597d98a0668c2beb02ee4755cc136de92a0a956f/torch-2.8.0-cp312-cp312-manylinux_2_28_x86_64.whl", hash = "sha256:b2aca0939fb7e4d842561febbd4ffda67a8e958ff725c1c27e244e85e982173c", size = 887913624, upload-time = "2025-08-06T14:56:44.33Z" },
@@ -1093,28 +1116,28 @@ resolution-markers = [
     "platform_machine == 'x86_64' and sys_platform == 'linux'",
 ]
 dependencies = [
-    { name = "filelock", marker = "(sys_platform == 'linux' and extra == 'group-9-voicewell-torch-cuda') or (extra == 'group-9-voicewell-torch-cpu' and extra == 'group-9-voicewell-torch-cuda')" },
-    { name = "fsspec", marker = "(sys_platform == 'linux' and extra == 'group-9-voicewell-torch-cuda') or (extra == 'group-9-voicewell-torch-cpu' and extra == 'group-9-voicewell-torch-cuda')" },
-    { name = "jinja2", marker = "(sys_platform == 'linux' and extra == 'group-9-voicewell-torch-cuda') or (extra == 'group-9-voicewell-torch-cpu' and extra == 'group-9-voicewell-torch-cuda')" },
-    { name = "networkx", marker = "(sys_platform == 'linux' and extra == 'group-9-voicewell-torch-cuda') or (extra == 'group-9-voicewell-torch-cpu' and extra == 'group-9-voicewell-torch-cuda')" },
-    { name = "nvidia-cublas-cu12", marker = "(sys_platform == 'linux' and extra == 'group-9-voicewell-torch-cuda') or (extra == 'group-9-voicewell-torch-cpu' and extra == 'group-9-voicewell-torch-cuda')" },
-    { name = "nvidia-cuda-cupti-cu12", marker = "(sys_platform == 'linux' and extra == 'group-9-voicewell-torch-cuda') or (extra == 'group-9-voicewell-torch-cpu' and extra == 'group-9-voicewell-torch-cuda')" },
-    { name = "nvidia-cuda-nvrtc-cu12", marker = "(sys_platform == 'linux' and extra == 'group-9-voicewell-torch-cuda') or (extra == 'group-9-voicewell-torch-cpu' and extra == 'group-9-voicewell-torch-cuda')" },
-    { name = "nvidia-cuda-runtime-cu12", marker = "(sys_platform == 'linux' and extra == 'group-9-voicewell-torch-cuda') or (extra == 'group-9-voicewell-torch-cpu' and extra == 'group-9-voicewell-torch-cuda')" },
-    { name = "nvidia-cudnn-cu12", marker = "(sys_platform == 'linux' and extra == 'group-9-voicewell-torch-cuda') or (extra == 'group-9-voicewell-torch-cpu' and extra == 'group-9-voicewell-torch-cuda')" },
-    { name = "nvidia-cufft-cu12", marker = "(sys_platform == 'linux' and extra == 'group-9-voicewell-torch-cuda') or (extra == 'group-9-voicewell-torch-cpu' and extra == 'group-9-voicewell-torch-cuda')" },
-    { name = "nvidia-cufile-cu12", marker = "(sys_platform == 'linux' and extra == 'group-9-voicewell-torch-cuda') or (extra == 'group-9-voicewell-torch-cpu' and extra == 'group-9-voicewell-torch-cuda')" },
-    { name = "nvidia-curand-cu12", marker = "(sys_platform == 'linux' and extra == 'group-9-voicewell-torch-cuda') or (extra == 'group-9-voicewell-torch-cpu' and extra == 'group-9-voicewell-torch-cuda')" },
-    { name = "nvidia-cusolver-cu12", marker = "(sys_platform == 'linux' and extra == 'group-9-voicewell-torch-cuda') or (extra == 'group-9-voicewell-torch-cpu' and extra == 'group-9-voicewell-torch-cuda')" },
-    { name = "nvidia-cusparse-cu12", marker = "(sys_platform == 'linux' and extra == 'group-9-voicewell-torch-cuda') or (extra == 'group-9-voicewell-torch-cpu' and extra == 'group-9-voicewell-torch-cuda')" },
-    { name = "nvidia-cusparselt-cu12", marker = "(sys_platform == 'linux' and extra == 'group-9-voicewell-torch-cuda') or (extra == 'group-9-voicewell-torch-cpu' and extra == 'group-9-voicewell-torch-cuda')" },
-    { name = "nvidia-nccl-cu12", marker = "(sys_platform == 'linux' and extra == 'group-9-voicewell-torch-cuda') or (extra == 'group-9-voicewell-torch-cpu' and extra == 'group-9-voicewell-torch-cuda')" },
-    { name = "nvidia-nvjitlink-cu12", marker = "(sys_platform == 'linux' and extra == 'group-9-voicewell-torch-cuda') or (extra == 'group-9-voicewell-torch-cpu' and extra == 'group-9-voicewell-torch-cuda')" },
-    { name = "nvidia-nvtx-cu12", marker = "(sys_platform == 'linux' and extra == 'group-9-voicewell-torch-cuda') or (extra == 'group-9-voicewell-torch-cpu' and extra == 'group-9-voicewell-torch-cuda')" },
-    { name = "setuptools", marker = "(sys_platform == 'linux' and extra == 'group-9-voicewell-torch-cuda') or (extra == 'group-9-voicewell-torch-cpu' and extra == 'group-9-voicewell-torch-cuda')" },
-    { name = "sympy", marker = "(sys_platform == 'linux' and extra == 'group-9-voicewell-torch-cuda') or (extra == 'group-9-voicewell-torch-cpu' and extra == 'group-9-voicewell-torch-cuda')" },
-    { name = "triton", marker = "(sys_platform == 'linux' and extra == 'group-9-voicewell-torch-cuda') or (extra == 'group-9-voicewell-torch-cpu' and extra == 'group-9-voicewell-torch-cuda')" },
-    { name = "typing-extensions", marker = "(sys_platform == 'linux' and extra == 'group-9-voicewell-torch-cuda') or (extra == 'group-9-voicewell-torch-cpu' and extra == 'group-9-voicewell-torch-cuda')" },
+    { name = "filelock", marker = "(sys_platform == 'linux' or extra == 'group-9-voicewell-torch-cpu') and extra == 'group-9-voicewell-torch-cuda'" },
+    { name = "fsspec", marker = "(sys_platform == 'linux' or extra == 'group-9-voicewell-torch-cpu') and extra == 'group-9-voicewell-torch-cuda'" },
+    { name = "jinja2", marker = "(sys_platform == 'linux' or extra == 'group-9-voicewell-torch-cpu') and extra == 'group-9-voicewell-torch-cuda'" },
+    { name = "networkx", marker = "(sys_platform == 'linux' or extra == 'group-9-voicewell-torch-cpu') and extra == 'group-9-voicewell-torch-cuda'" },
+    { name = "nvidia-cublas-cu12", marker = "(sys_platform == 'linux' or extra == 'group-9-voicewell-torch-cpu') and extra == 'group-9-voicewell-torch-cuda'" },
+    { name = "nvidia-cuda-cupti-cu12", marker = "(sys_platform == 'linux' or extra == 'group-9-voicewell-torch-cpu') and extra == 'group-9-voicewell-torch-cuda'" },
+    { name = "nvidia-cuda-nvrtc-cu12", marker = "(sys_platform == 'linux' or extra == 'group-9-voicewell-torch-cpu') and extra == 'group-9-voicewell-torch-cuda'" },
+    { name = "nvidia-cuda-runtime-cu12", marker = "(sys_platform == 'linux' or extra == 'group-9-voicewell-torch-cpu') and extra == 'group-9-voicewell-torch-cuda'" },
+    { name = "nvidia-cudnn-cu12", marker = "(sys_platform == 'linux' or extra == 'group-9-voicewell-torch-cpu') and extra == 'group-9-voicewell-torch-cuda'" },
+    { name = "nvidia-cufft-cu12", marker = "(sys_platform == 'linux' or extra == 'group-9-voicewell-torch-cpu') and extra == 'group-9-voicewell-torch-cuda'" },
+    { name = "nvidia-cufile-cu12", marker = "(sys_platform == 'linux' or extra == 'group-9-voicewell-torch-cpu') and extra == 'group-9-voicewell-torch-cuda'" },
+    { name = "nvidia-curand-cu12", marker = "(sys_platform == 'linux' or extra == 'group-9-voicewell-torch-cpu') and extra == 'group-9-voicewell-torch-cuda'" },
+    { name = "nvidia-cusolver-cu12", marker = "(sys_platform == 'linux' or extra == 'group-9-voicewell-torch-cpu') and extra == 'group-9-voicewell-torch-cuda'" },
+    { name = "nvidia-cusparse-cu12", marker = "(sys_platform == 'linux' or extra == 'group-9-voicewell-torch-cpu') and extra == 'group-9-voicewell-torch-cuda'" },
+    { name = "nvidia-cusparselt-cu12", marker = "(sys_platform == 'linux' or extra == 'group-9-voicewell-torch-cpu') and extra == 'group-9-voicewell-torch-cuda'" },
+    { name = "nvidia-nccl-cu12", marker = "(sys_platform == 'linux' or extra == 'group-9-voicewell-torch-cpu') and extra == 'group-9-voicewell-torch-cuda'" },
+    { name = "nvidia-nvjitlink-cu12", marker = "(sys_platform == 'linux' or extra == 'group-9-voicewell-torch-cpu') and extra == 'group-9-voicewell-torch-cuda'" },
+    { name = "nvidia-nvtx-cu12", marker = "(sys_platform == 'linux' or extra == 'group-9-voicewell-torch-cpu') and extra == 'group-9-voicewell-torch-cuda'" },
+    { name = "setuptools", marker = "(sys_platform == 'linux' or extra == 'group-9-voicewell-torch-cpu') and extra == 'group-9-voicewell-torch-cuda'" },
+    { name = "sympy", marker = "(sys_platform == 'linux' or extra == 'group-9-voicewell-torch-cpu') and extra == 'group-9-voicewell-torch-cuda'" },
+    { name = "triton", marker = "(sys_platform == 'linux' or extra == 'group-9-voicewell-torch-cpu') and extra == 'group-9-voicewell-torch-cuda'" },
+    { name = "typing-extensions", marker = "(sys_platform == 'linux' or extra == 'group-9-voicewell-torch-cpu') and extra == 'group-9-voicewell-torch-cuda'" },
 ]
 wheels = [
     { url = "https://download-r2.pytorch.org/whl/cu128/torch-2.8.0%2Bcu128-cp312-cp312-manylinux_2_28_x86_64.whl", hash = "sha256:4354fc05bb79b208d6995a04ca1ceef6a9547b1c4334435574353d381c55087c", upload-time = "2025-10-01T23:51:02Z" },
@@ -1129,7 +1152,7 @@ resolution-markers = [
     "platform_machine == 'x86_64' and sys_platform == 'linux'",
 ]
 dependencies = [
-    { name = "torch", version = "2.8.0", source = { registry = "https://pypi.org/simple" }, marker = "sys_platform != 'linux' or (extra == 'group-9-voicewell-torch-cpu' and extra == 'group-9-voicewell-torch-cuda') or (extra != 'group-9-voicewell-torch-cpu' and extra != 'group-9-voicewell-torch-cuda')" },
+    { name = "torch", version = "2.8.0", source = { registry = "https://pypi.org/simple" }, marker = "sys_platform != 'linux' or (extra != 'group-9-voicewell-torch-cpu' and extra != 'group-9-voicewell-torch-cuda') or (extra == 'group-9-voicewell-torch-cpu' and extra == 'group-9-voicewell-torch-cuda')" },
 ]
 wheels = [
     { url = "https://files.pythonhosted.org/packages/ac/cc/c2e2a3eb6ee956f73c68541e439916f8146170ea9cc61e72adea5c995312/torchaudio-2.8.0-cp312-cp312-macosx_11_0_arm64.whl", hash = "sha256:ddef94bf181e6447cbb05f38beaca8f6c5bb8d2b9ddced1aa3452025b9fc70d3", size = 1856736, upload-time = "2025-08-06T14:58:36.3Z" },
@@ -1158,7 +1181,7 @@ resolution-markers = [
     "platform_machine == 'x86_64' and sys_platform == 'linux'",
 ]
 dependencies = [
-    { name = "torch", version = "2.8.0+cu128", source = { registry = "https://download.pytorch.org/whl/cu128" }, marker = "(sys_platform == 'linux' and extra == 'group-9-voicewell-torch-cuda') or (extra == 'group-9-voicewell-torch-cpu' and extra == 'group-9-voicewell-torch-cuda')" },
+    { name = "torch", version = "2.8.0+cu128", source = { registry = "https://download.pytorch.org/whl/cu128" }, marker = "(sys_platform == 'linux' or extra == 'group-9-voicewell-torch-cpu') and extra == 'group-9-voicewell-torch-cuda'" },
 ]
 wheels = [
     { url = "https://download-r2.pytorch.org/whl/cu128/torchaudio-2.8.0%2Bcu128-cp312-cp312-manylinux_2_28_x86_64.whl", hash = "sha256:145b8a0c21cfcaa1705c67173c5d439087e0e120d5da9bc344746f937901d243", upload-time = "2025-08-05T20:12:07Z" },
@@ -1284,6 +1307,7 @@ wheels = [
 name = "voicewell"
 version = "0.1.0"
 source = { editable = "." }
+default-groups = ["benchmark", "dev", "front-desk", "own-machine", "session", "torch-cpu"]
 
 [package.dev-dependencies]
 benchmark = [
@@ -1315,6 +1339,7 @@ own-machine = [
     { name = "cryptography" },
     { name = "httpx2" },
     { name = "ifaddr" },
+    { name = "mlx", marker = "sys_platform != 'linux'" },
     { name = "numpy" },
     { name = "segno" },
     { name = "starlette" },
@@ -1342,10 +1367,10 @@ torch-cpu = [
     { name = "torchaudio", version = "2.8.0+cpu", source = { registry = "https://download.pytorch.org/whl/cpu" }, marker = "(sys_platform == 'linux' and extra == 'group-9-voicewell-torch-cpu') or (extra == 'group-9-voicewell-torch-cpu' and extra == 'group-9-voicewell-torch-cuda')" },
 ]
 torch-cuda = [
-    { name = "torch", version = "2.8.0", source = { registry = "https://pypi.org/simple" }, marker = "(sys_platform != 'linux' and extra == 'group-9-voicewell-torch-cuda') or (extra == 'group-9-voicewell-torch-cpu' and extra == 'group-9-voicewell-torch-cuda')" },
-    { name = "torch", version = "2.8.0+cu128", source = { registry = "https://download.pytorch.org/whl/cu128" }, marker = "(sys_platform == 'linux' and extra == 'group-9-voicewell-torch-cuda') or (extra == 'group-9-voicewell-torch-cpu' and extra == 'group-9-voicewell-torch-cuda')" },
-    { name = "torchaudio", version = "2.8.0", source = { registry = "https://pypi.org/simple" }, marker = "(sys_platform != 'linux' and extra == 'group-9-voicewell-torch-cuda') or (extra == 'group-9-voicewell-torch-cpu' and extra == 'group-9-voicewell-torch-cuda')" },
-    { name = "torchaudio", version = "2.8.0+cu128", source = { registry = "https://download.pytorch.org/whl/cu128" }, marker = "(sys_platform == 'linux' and extra == 'group-9-voicewell-torch-cuda') or (extra == 'group-9-voicewell-torch-cpu' and extra == 'group-9-voicewell-torch-cuda')" },
+    { name = "torch", version = "2.8.0", source = { registry = "https://pypi.org/simple" }, marker = "(sys_platform != 'linux' or extra == 'group-9-voicewell-torch-cpu') and extra == 'group-9-voicewell-torch-cuda'" },
+    { name = "torch", version = "2.8.0+cu128", source = { registry = "https://download.pytorch.org/whl/cu128" }, marker = "(sys_platform == 'linux' or extra == 'group-9-voicewell-torch-cpu') and extra == 'group-9-voicewell-torch-cuda'" },
+    { name = "torchaudio", version = "2.8.0", source = { registry = "https://pypi.org/simple" }, marker = "(sys_platform != 'linux' or extra == 'group-9-voicewell-torch-cpu') and extra == 'group-9-voicewell-torch-cuda'" },
+    { name = "torchaudio", version = "2.8.0+cu128", source = { registry = "https://download.pytorch.org/whl/cu128" }, marker = "(sys_platform == 'linux' or extra == 'group-9-voicewell-torch-cpu') and extra == 'group-9-voicewell-torch-cuda'" },
 ]
 voices = [
     { name = "omnivoice" },
@@ -1383,6 +1408,7 @@ own-machine = [
     { name = "cryptography", specifier = "==51.0.1" },
     { name = "httpx2", specifier = "==2.16.2" },
     { name = "ifaddr", specifier = "==0.2.0" },
+    { name = "mlx", marker = "sys_platform == 'darwin'", specifier = "==0.33.0" },
     { name = "numpy", specifier = "==2.5.5" },
     { name = "segno", specifier = "==1.6.6" },
     { name = "starlette", specifier = "==1.10.0" },

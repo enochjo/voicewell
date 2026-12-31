@@ -34,6 +34,13 @@ class Gpu:
                 self.gives_back_memory()
 
 
+def _empty_both_caches() -> None:
+    import mlx.core as mx
+
+    torch.mps.empty_cache()
+    mx.clear_cache()
+
+
 def gpu_here() -> Gpu:
     match gpu_made_by(this_machine()):
         case "NVIDIA" if torch.cuda.is_available():
@@ -48,7 +55,7 @@ def gpu_here() -> Gpu:
                 attention="eager",
                 threads=ThreadPoolExecutor(max_workers=1),
                 falls_behind=True,
-                gives_back_memory=torch.mps.empty_cache,
+                gives_back_memory=_empty_both_caches,
             )
         case _:
             sys.exit(f"{NEEDS}. PyTorch finds neither here, and the models never run on a CPU.")

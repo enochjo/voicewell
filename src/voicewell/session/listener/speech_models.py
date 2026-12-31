@@ -1,18 +1,18 @@
-import copy
 import functools
+from abc import ABC, abstractmethod
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
-from typing import Protocol
+from typing import TYPE_CHECKING, Protocol, override
 
 import numpy as np
 import numpy.typing as npt
 import torch
 from transformers import (
+    AutoConfig,
     AutoModelForCTC,
     AutoModelForMultimodalLM,
     AutoProcessor,
     BatchFeature,
-    DynamicCache,
     PreTrainedTokenizerBase,
 )
 
@@ -22,6 +22,9 @@ from voicewell.session.listener.gpu import Gpu
 from voicewell.session.listener.model_files import model_folder
 from voicewell.shared.languages import SPEAKABLE, LanguageCode, may_be_heard
 from voicewell.shared.speech_models import CTC, CTC_LOSES_CLEAN_SOUND, LLM, Precision, SpeechModel, SpeechModels
+
+if TYPE_CHECKING:
+    from voicewell.session.listener.apple import Heard
 
 _MOST_CORRECTIONS = 12
 _HISS = 0.01
@@ -33,11 +36,14 @@ _HALF_PRECISION = torch.bfloat16
 type _WrittenIn = tuple[LanguageCode, str]
 
 
+def speech_models_on(gpu: Gpu, models: SpeechModels, precision: Precision) -> "LoadedSpeechModels | _OnApple":
+    return _OnApple(models, gpu) if gpu.falls_behind else LoadedSpeechModels(models, precision, gpu)
+
+
 class LoadedSpeechModels:
     def __init__(self, models: SpeechModels, precision: Precision, gpu: Gpu) -> None:
         self._ctc = _Ctc(CTC[models.ctc], precision, gpu, loses_clean_sound=models.ctc in CTC_LOSES_CLEAN_SOUND)
         self._llm = _Llm(LLM[models.llm], precision, gpu)
-        self._spares_the_llm = gpu.falls_behind
 
     def live(self, sounds: Sequence[torch.Tensor]) -> list[str]:
         return self._ctc.written(self._ctc.chances(sounds))
@@ -45,29 +51,21 @@ class LoadedSpeechModels:
     def settled(self, clearest_first: Sequence[torch.Tensor]) -> "WordsHeard":
         chances, *through_others = (self._ctc.chances([sound])[0] for sound in clearest_first)
         asked, drafts = self._llm.asked(clearest_first[0]), self._ctc.in_each_language(chances)
-        languages = self._likely(chances, drafts) if self._spares_the_llm else SPEAKABLE
         said = [
             (language, words)
             for written in (
                 drafts,
-                {} if self._ctc.nothing_was_said(drafts) else self._llm.corrected(asked, drafts, languages),
+                {} if self._ctc.nothing_was_said(drafts) else self._llm.corrected(asked, drafts),
                 *map(self._ctc.in_each_language, through_others),
             )
             for language, words in written.items()
-            if language in languages and as_heard(words)
+            if as_heard(words)
         ]
         judged = functools.partial(self._judged, chances=chances, asked=asked)
         return WordsHeard(judged(said) if said else (), judged)
 
-    def _likely(self, chances: torch.Tensor, drafts: Mapping[LanguageCode, str]) -> Sequence[LanguageCode]:
-        heard = {language: words for language, draft in drafts.items() if (words := as_heard(draft))}
-        if not heard:
-            return SPEAKABLE
-        fits = dict(zip(heard, self._ctc.fits(chances, [*heard.values()]).tolist(), strict=True))
-        return [language for language, fit in fits.items() if fit > max(fits.values()) - _HOPELESSLY_WORSE]
-
     @torch.inference_mode()
-    def _judged(self, said: Sequence[_WrittenIn], *, chances: torch.Tensor, asked: "_Asked") -> Sequence[HeardAs]:
+    def _judged(self, said: Sequence[_WrittenIn], *, chances: torch.Tensor, asked: torch.Tensor) -> Sequence[HeardAs]:
         heard = [(language, as_heard(words)) for language, words in said]
         fits: list[float] = (
             (self._ctc.fits(chances, [words for _, words in heard]) + self._llm.fits(asked, heard)) / 2
@@ -81,6 +79,52 @@ class WordsHeard:
     judged: Callable[[Sequence[_WrittenIn]], Sequence[HeardAs]]
 
 
+class _OnApple:
+    def __init__(self, models: SpeechModels, gpu: Gpu) -> None:
+        self._ctc = _AppleCtc(CTC[models.ctc], gpu, loses_clean_sound=models.ctc in CTC_LOSES_CLEAN_SOUND)
+        self._llm = _CorrectsOnApple(LLM[models.llm])
+
+    def live(self, sounds: Sequence[torch.Tensor]) -> list[str]:
+        return [self._ctc.written(self._ctc.chances([sound]))[0] for sound in sounds]
+
+    def settled(self, clearest_first: Sequence[torch.Tensor]) -> "WordsHeard":
+        chances, *through_others = (self._ctc.chances([sound])[0] for sound in clearest_first)
+        drafts = self._ctc.in_each_language(chances)
+        languages = self._likely(chances, drafts)
+        asked = self._llm.asked(clearest_first[0], languages)
+        said = {
+            (language, words): None
+            for written in (
+                drafts,
+                {} if self._ctc.nothing_was_said(drafts) else self._llm.corrected(asked, drafts),
+                *map(self._ctc.in_each_language, through_others),
+            )
+            for language, words in written.items()
+            if language in asked and as_heard(words)
+        }
+        judged = functools.partial(self._judged, chances=chances, asked=asked)
+        return WordsHeard(judged([*said]) if said else (), judged)
+
+    def _likely(self, chances: torch.Tensor, drafts: Mapping[LanguageCode, str]) -> Sequence[LanguageCode]:
+        heard = {language: words for language, draft in drafts.items() if (words := as_heard(draft))}
+        if not heard:
+            return SPEAKABLE
+        fits = dict(zip(heard, self._ctc.fits(chances, [*heard.values()]).tolist(), strict=True))
+        return [language for language, fit in fits.items() if fit > max(fits.values()) - _HOPELESSLY_WORSE]
+
+    @torch.inference_mode()
+    def _judged(
+        self, said: Sequence[_WrittenIn], *, chances: torch.Tensor, asked: "Mapping[LanguageCode, Heard]"
+    ) -> Sequence[HeardAs]:
+        heard = [(language, as_heard(words)) for language, words in said]
+        by_ctc = self._ctc.fits(chances, [words for _, words in heard]).tolist()
+        by_llm = [self._llm.fit(asked[language], words) for language, words in heard]
+        return [
+            HeardAs(language, words, (one + other) / 2)
+            for (language, words), one, other in zip(said, by_ctc, by_llm, strict=True)
+        ]
+
+
 class _WordsProcessor(Protocol):
     tokenizer: PreTrainedTokenizerBase
 
@@ -91,17 +135,12 @@ class _WordsProcessor(Protocol):
     ) -> BatchFeature: ...
 
 
-class _Ctc:
-    def __init__(self, model: SpeechModel, precision: Precision, gpu: Gpu, *, loses_clean_sound: bool) -> None:
-        self._device, self._scores = gpu.device, gpu.scores_ctc
-        folder = model_folder(model.name, revision=model.revision)
+class _Letters(ABC):
+    def __init__(self, folder: str, *, on: torch.device, scores: torch.device, loses_clean_sound: bool) -> None:
+        self._device, self._scores = on, scores
         self._processor = _processor(folder)
-        self._model = AutoModelForCTC.from_pretrained(
-            folder, local_files_only=True, dtype=_HALF_PRECISION, attn_implementation=gpu.attention
-        )
-        _put_on(gpu, self._model, precision)
         self._loses_clean_sound = loses_clean_sound
-        self._blank: int = self._model.config.blank_token_id
+        self._blank: int = AutoConfig.from_pretrained(folder).blank_token_id
         self._silent = {*self._processor.tokenizer.all_special_ids, self._blank}
         self._letters = _letters(self._processor.tokenizer)
         self._places = _places(self._letters)
@@ -143,12 +182,8 @@ class _Ctc:
         ]
         return torch.where(torch.tensor(fuller, device=self._device)[:, None, None], hissing, as_is)
 
-    def _heard(self, sounds: Sequence[torch.Tensor]) -> torch.Tensor:
-        inputs = self._processor(
-            [sound.numpy() for sound in sounds], sampling_rate=RATE, return_tensors="pt", padding=True
-        )
-        chances: torch.Tensor = self._model(**inputs.to(self._device, dtype=_HALF_PRECISION)).logits.float()
-        return chances
+    @abstractmethod
+    def _heard(self, sounds: Sequence[torch.Tensor]) -> torch.Tensor: ...
 
     def _likeliest(self, chances: torch.Tensor, *, never: Sequence[int]) -> str:
         allowed = chances.clone()
@@ -157,23 +192,72 @@ class _Ctc:
         return "".join(self._letters[token] for token in tokens if token not in self._silent).strip()
 
 
-@dataclass(frozen=True)
-class _Asked:
-    in_each_language: torch.Tensor
-    heard_before: DynamicCache | None
-    places_before: int
+class _Ctc(_Letters):
+    def __init__(self, model: SpeechModel, precision: Precision, gpu: Gpu, *, loses_clean_sound: bool) -> None:
+        folder = model_folder(model.name, revision=model.revision)
+        super().__init__(folder, on=gpu.device, scores=gpu.scores_ctc, loses_clean_sound=loses_clean_sound)
+        self._model = AutoModelForCTC.from_pretrained(
+            folder, local_files_only=True, dtype=_HALF_PRECISION, attn_implementation=gpu.attention
+        )
+        _put_on(gpu, self._model, precision)
 
-    def heard_for(self, rows: int) -> DynamicCache | None:
-        if self.heard_before is None:
-            return None
-        heard = copy.deepcopy(self.heard_before)
-        heard.batch_repeat_interleave(rows)
-        return heard
+    @override
+    def _heard(self, sounds: Sequence[torch.Tensor]) -> torch.Tensor:
+        inputs = self._processor(
+            [sound.numpy() for sound in sounds], sampling_rate=RATE, return_tensors="pt", padding=True
+        )
+        chances: torch.Tensor = self._model(**inputs.to(self._device, dtype=_HALF_PRECISION)).logits.float()
+        return chances
+
+
+class _AppleCtc(_Letters):
+    def __init__(self, model: SpeechModel, gpu: Gpu, *, loses_clean_sound: bool) -> None:
+        from voicewell.session.listener.apple import AppleEncoder
+
+        folder = model_folder(model.name, revision=model.revision)
+        super().__init__(folder, on=gpu.scores_ctc, scores=gpu.scores_ctc, loses_clean_sound=loses_clean_sound)
+        self._encoder = AppleEncoder(folder)
+
+    @override
+    def _heard(self, sounds: Sequence[torch.Tensor]) -> torch.Tensor:
+        return torch.stack(self._encoder(sounds))
+
+
+class _CorrectsOnApple:
+    def __init__(self, model: SpeechModel) -> None:
+        from voicewell.session.listener.apple import AppleLlm
+
+        folder = model_folder(model.name, revision=model.revision)
+        self._processor = _processor(folder)
+        letters = _letters(self._processor.tokenizer)
+        self._letters, self._places = letters, _places(letters)
+        ends = self._processor.tokenizer.convert_tokens_to_ids(_THE_END)
+        assert isinstance(ends, int), "one token ends what is written"
+        never_in = {language: _never_heard(letters, languages=(language,)) for language in SPEAKABLE}
+        self._model = AppleLlm(folder, never_in=never_in, ends=ends)
+
+    def asked(self, sound: torch.Tensor, languages: Sequence[LanguageCode]) -> "Mapping[LanguageCode, Heard]":
+        prompts = self._processor.apply_transcription_request([sound.numpy()] * len(languages), language=languages)
+        return dict(zip(languages, self._model.heard(sound, prompts["input_ids"].tolist()), strict=True))
+
+    def corrected(
+        self, asked: "Mapping[LanguageCode, Heard]", drafts: Mapping[LanguageCode, str]
+    ) -> dict[LanguageCode, str]:
+        return {language: self._corrected(heard, drafts[language], language) for language, heard in asked.items()}
+
+    def _corrected(self, heard: "Heard", draft: str, language: LanguageCode) -> str:
+        first = _spelled(draft, self._places)
+        follows = functools.partial(_what_follows, draft=first)
+        written = self._model.corrected(heard, first, language, most=_MOST_CORRECTIONS, follows=follows)
+        return "".join(self._letters[letter] for letter in written).strip()
+
+    def fit(self, heard: "Heard", words: str) -> float:
+        return max(self._model.fit(heard, _spelled(words, self._places)), -_NO_FIT)
 
 
 class _Llm:
     def __init__(self, model: SpeechModel, precision: Precision, gpu: Gpu) -> None:
-        self._device, self._hears_once = gpu.device, gpu.falls_behind
+        self._device = gpu.device
         folder = model_folder(model.name, revision=model.revision)
         self._processor = _processor(folder)
         self._model = AutoModelForMultimodalLM.from_pretrained(
@@ -191,31 +275,23 @@ class _Llm:
             self._never_in[row, _never_heard(letters, languages=(language,))] = True
         self._never_in = self._never_in.to(gpu.device)
 
-    def asked(self, sound: torch.Tensor) -> _Asked:
+    def asked(self, sound: torch.Tensor) -> torch.Tensor:
         inputs = self._processor.apply_transcription_request([sound.numpy()] * len(SPEAKABLE), language=list(SPEAKABLE))
         inputs = inputs.to(self._device, dtype=_HALF_PRECISION)
         places = inputs["input_ids"]
         heard = self._model.get_audio_features(inputs["input_values"][:1], inputs["padding_mask"][:1]).pooler_output
         asked: torch.Tensor = self._model.get_input_embeddings()(places)
-        is_sound = places == self._model.config.audio_token_id
-        asked[is_sound] = heard.repeat(len(SPEAKABLE), 1).to(asked.dtype)
-        if not self._hears_once:
-            return _Asked(asked, heard_before=None, places_before=0)
-        sound_ends = int(is_sound[0].nonzero()[-1]) + 1
-        before = DynamicCache(config=self._model.config.text_config)
-        self._model.model.language_model(inputs_embeds=asked[:1, :sound_ends], past_key_values=before, use_cache=True)
-        return _Asked(asked, before, sound_ends)
+        asked[places == self._model.config.audio_token_id] = heard.repeat(len(SPEAKABLE), 1).to(asked.dtype)
+        return asked
 
-    def corrected(
-        self, asked: _Asked, drafts: Mapping[LanguageCode, str], languages: Sequence[LanguageCode]
-    ) -> dict[LanguageCode, str]:
+    def corrected(self, asked: torch.Tensor, drafts: Mapping[LanguageCode, str]) -> dict[LanguageCode, str]:
         first = [_spelled(drafts[language], self._places) for language in SPEAKABLE]
-        written, unfinished = [list(each) for each in first], set(map(SPEAKABLE.index, languages))
+        written, unfinished = [list(each) for each in first], set(range(len(first)))
         for _ in range(_MOST_CORRECTIONS):
             rows = sorted(unfinished)
             if not rows:
                 break
-            chances = self._chances(asked, rows, [written[row] for row in rows])
+            chances = self._chances(asked[rows], [written[row] for row in rows])
             chances.masked_fill_(self._never_in[rows][:, None], -torch.inf)
             for row, likeliest in zip(rows, chances.argmax(dim=-1).tolist(), strict=True):
                 draft = [*written[row], self._ends]
@@ -229,12 +305,12 @@ class _Llm:
                     so_far = [*written[row][:agreed], likeliest[agreed]]
                     written[row] = [*so_far, *_what_follows(so_far, draft=first[row])]
         words = ["".join(self._letters[letter] for letter in each).strip() for each in written]
-        return {language: words[SPEAKABLE.index(language)] for language in languages}
+        return dict(zip(SPEAKABLE, words, strict=True))
 
-    def fits(self, asked: _Asked, said: Sequence[_WrittenIn]) -> torch.Tensor:
+    def fits(self, asked: torch.Tensor, said: Sequence[_WrittenIn]) -> torch.Tensor:
         rows = [SPEAKABLE.index(language) for language, _ in said]
         spelled = [_spelled(words, self._places) for _, words in said]
-        chances = self._chances(asked, rows, spelled)
+        chances = self._chances(asked[rows], spelled)
         ends = torch.tensor([len(each) for each in spelled], device=self._device)
         words = torch.nn.utils.rnn.pad_sequence(
             [torch.tensor([*each, self._ends]) for each in spelled], batch_first=True
@@ -244,20 +320,15 @@ class _Llm:
         fits: torch.Tensor = (each_letter * is_said).sum(dim=1).clamp(min=-_NO_FIT).cpu()
         return fits
 
-    def _chances(self, asked: _Asked, rows: Sequence[int], spelled: Sequence[Sequence[int]]) -> torch.Tensor:
+    def _chances(self, asked: torch.Tensor, spelled: Sequence[Sequence[int]]) -> torch.Tensor:
         words = torch.nn.utils.rnn.pad_sequence([torch.tensor(each) for each in spelled], batch_first=True)
         lengths = torch.tensor([len(each) for each in spelled], device=self._device)
-        prompts = asked.in_each_language[list(rows)]
-        heard = torch.cat(
-            [prompts[:, asked.places_before :], self._model.get_input_embeddings()(words.to(self._device))], dim=1
-        )
-        places = torch.arange(asked.places_before + heard.shape[1], device=self._device)
-        is_there = places[None] < prompts.shape[1] + lengths[:, None]
+        heard = torch.cat([asked, self._model.get_input_embeddings()(words.to(self._device))], dim=1)
+        is_there = torch.arange(heard.shape[1], device=self._device)[None] < asked.shape[1] + lengths[:, None]
         logits = self._model(
             inputs_embeds=heard,
             attention_mask=is_there.long(),
-            past_key_values=asked.heard_for(len(rows)),
-            use_cache=asked.heard_before is not None,
+            use_cache=False,
             logits_to_keep=words.shape[1] + 1,
         ).logits
         chances: torch.Tensor = logits.float().log_softmax(dim=-1)
