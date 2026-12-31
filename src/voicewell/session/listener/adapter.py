@@ -17,6 +17,7 @@ from voicewell.shared.speech_models import Precision, SpeechModels
 from voicewell.shared.voiceprints import VoiceprintModel
 
 _LOUDEST = 0.5
+_CORES_LEAVING_SOME_FOR_OTHERS = 2
 _CGROUPS = Path("/sys/fs/cgroup")
 
 
@@ -25,6 +26,8 @@ class GpuListener:
         self._gpu = gpu_here()
         if sys.platform == "linux":
             torch.set_num_threads(_cores_offered())
+        elif self._gpu.falls_behind:
+            torch.set_num_threads(_CORES_LEAVING_SOME_FOR_OTHERS)
         with has_to_fit():
             self._words = speech_models_on(self._gpu, speech_models, precision)
             self._diarizer = Diarizer(self._gpu)

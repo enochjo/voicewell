@@ -22,6 +22,9 @@ from voicewell.session.listener.model_files import model_folder
 _MODEL = "nvidia/Nemotron-3-Diarization"
 _MODEL_REVISION = "52a432672732425e4c19765b9fec9b5810e6f4ba"
 _MODEL_MODE = "very_low_latency"
+_CHEAPER_MODE = "low_latency"
+_CHEAPER_FRAMES_KEPT = 40
+_CHEAPER_VOICES_KEPT = 188
 _LOG_GUARD = 2**-24
 
 
@@ -36,7 +39,11 @@ class Diarizer:
         self._remembering: Nemotron3DiarizationStreamingConfig = diarizer.config.streaming_config
         made: Callable[[str], Nemotron3DiarizationProcessor] = AutoProcessor.from_pretrained
         processor = made(folder)
-        processor.set_streaming_mode(_MODEL_MODE)
+        processor.set_streaming_mode(_CHEAPER_MODE if gpu.falls_behind else _MODEL_MODE)
+        if gpu.falls_behind:
+            self._remembering.fifo_length = _CHEAPER_FRAMES_KEPT
+            self._remembering.speaker_cache_update_period = _CHEAPER_FRAMES_KEPT
+            self._remembering.speaker_cache_length = _CHEAPER_VOICES_KEPT
         self._chunk_frames: int = processor.num_mel_frames_per_step // processor.subsampling_factor
         self.streaming = Streaming(
             frame_samples=processor.feature_extractor.hop_length,
