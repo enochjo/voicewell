@@ -130,6 +130,8 @@ def a_sound(seconds: float) -> torch.Tensor:
 
 ON_NVIDIA = partial(NvidiaLlm, precision="half", device=PROCESSOR)
 ON_NVIDIA_IN_8_BITS = partial(NvidiaLlm, precision="8-bit", device=PROCESSOR)
+ON_A_MAC = partial(AppleLlm, precision="8-bit")
+ON_A_MAC_IN_4_BITS = partial(AppleLlm, precision="4-bit")
 
 
 class TestEachMachinesArithmetic:
@@ -144,15 +146,16 @@ class TestEachMachinesArithmetic:
 
         assert torch.allclose(on_a_mac, on_nvidia, atol=0.1)
 
+    @pytest.mark.parametrize("loaded", [ON_A_MAC, ON_A_MAC_IN_4_BITS])
     @torch.inference_mode()
-    def test_a_mac_reads_after_a_sound_as_nvidia_does(self, llm_folder: str) -> None:
+    def test_a_mac_reads_after_a_sound_as_nvidia_does(self, llm_folder: str, loaded: Callable[[str], Llm]) -> None:
         on_nvidia, on_a_mac = (
-            llm(a_sound(1.0)).reads([5, 6, 7, 8]).comes_next for llm in (ON_NVIDIA(llm_folder), AppleLlm(llm_folder))
+            llm(llm_folder)(a_sound(1.0)).reads([5, 6, 7, 8]).comes_next for llm in (ON_NVIDIA, loaded)
         )
 
         assert torch.allclose(on_a_mac, on_nvidia, atol=0.1)
 
-    @pytest.mark.parametrize("loaded", [ON_NVIDIA, ON_NVIDIA_IN_8_BITS, AppleLlm])
+    @pytest.mark.parametrize("loaded", [ON_NVIDIA, ON_NVIDIA_IN_8_BITS, ON_A_MAC, ON_A_MAC_IN_4_BITS])
     @torch.inference_mode()
     def test_going_back_to_a_letter_reads_on_as_if_the_rest_was_never_read(
         self, llm_folder: str, loaded: Callable[[str], Llm]

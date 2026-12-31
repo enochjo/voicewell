@@ -62,6 +62,7 @@ def _of_its_own(cache: Cache) -> Cache:
 
 
 def _put_on(device: torch.device, model: torch.nn.Module, precision: Precision) -> None:
+    assert precision != "4-bit", "setting up offers 4 bits only on a Mac"
     if precision == "8-bit":
         put_in_eight_bits(model)
     model.to(device).eval()

@@ -169,8 +169,8 @@ def _loaded(speech_models: SpeechModels, precision: Precision) -> Listener:
         return GpuListener(speech_models, precision)
     except ModelsDontFit:
         sys.exit(
-            f"{named} don't fit in this machine's free graphics memory. Close other programs that use it. If the "
-            "models aren't yet the smallest, 300M in 8 bits, choose smaller ones with scripts/run-at-home --ask."
+            f"{named} don't fit in this machine's free graphics memory. Close other programs that use it, or choose "
+            "smaller models or fewer bits with scripts/run-at-home --ask."
         )
     except OSError as failed:
         why = str(failed).strip().partition("\n")[0]

@@ -8,8 +8,4 @@ Someone at home may have only a Mac, so the Listener runs there too. A CPU alone
 
 Languages are asked about one after another. The sound is read only once for all, so a batch would save little.
 
-On NVIDIA the Speech models run at half precision or in 8 bits: whole numbers with a scale for each row. That took the 300M pair from 6.2 GB to 4.0, with the same words for three clips. On a Mac, MLX holds the encoders in 8 bits and the LLM's letters in 4, whichever was chosen.
-
-The 8-bit layer is ours. We rejected torchao, which must keep step with PyTorch; optimum-quanto, last released in March 2025; and PyTorch's hidden 8-bit multiplication, which doesn't work on NVIDIA.
-
 The cost: two arithmetic parts must hear alike. Tests hold them against each other with small made-up models.

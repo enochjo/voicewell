@@ -1,7 +1,7 @@
 import os
 import subprocess
 
-from voicewell.own_machine.hardware import AppleSilicon, Gpu, NoGpu, NvidiaCard
+from voicewell.own_machine.hardware import Gpu, NoGpu
 from voicewell.shared.machines import NEEDS, Machine, gpu_made_by
 
 __all__ = ["ThisMachinesHardware"]
@@ -18,7 +18,7 @@ class ThisMachinesHardware:
         match gpu_made_by(self._machine):
             case "Apple":
                 memory_bytes = os.sysconf("SC_PHYS_PAGES") * os.sysconf("SC_PAGE_SIZE")
-                return AppleSilicon("this Mac", round(memory_bytes / 2**30))
+                return Gpu("Apple", "this Mac", round(memory_bytes / 2**30))
             case "NVIDIA":
                 return _nvidia_card()
             case None:
@@ -26,7 +26,7 @@ class ThisMachinesHardware:
                 return NoGpu(f"{NEEDS}. This is {here.system} {here.release} on {here.processor}.")
 
 
-def _nvidia_card() -> NvidiaCard | NoGpu:
+def _nvidia_card() -> Gpu | NoGpu:
     try:
         said = subprocess.run(
             _ASKS_THE_DRIVER, capture_output=True, text=True, check=True, timeout=_ANSWERS_WITHIN_SECONDS
@@ -36,4 +36,4 @@ def _nvidia_card() -> NvidiaCard | NoGpu:
     if not (cards := said.strip().splitlines()):
         return NoGpu(f"{NEEDS}. NVIDIA's driver is here, but finds no card.")
     name, _, megabytes = cards[0].rpartition(",")
-    return NvidiaCard(name.strip(), round(int(megabytes) / 1024))
+    return Gpu("NVIDIA", name.strip(), round(int(megabytes) / 1024))

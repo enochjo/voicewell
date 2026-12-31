@@ -54,7 +54,7 @@ def gpu_here(precision: Precision) -> Gpu:
 
             return Gpu(
                 encoder=AppleEncoder,
-                llm=AppleLlm,
+                llm=partial(AppleLlm, precision=precision),
                 others_on=torch.device("cpu"),
                 diarizer=FOR_A_PROCESSOR,
                 cores=_CORES_LEAVING_SOME_FOR_OTHERS,

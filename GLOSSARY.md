@@ -127,7 +127,7 @@ _Avoid_: LLM for Haiku, which only suggests and translates
 How big one of the **Speech models** is: 300M, 1B, 3B or 7B. Unless the **Host** chooses, it is 3B for the CTC and 1B for the LLM.
 
 **Precision**:
-How finely the numbers in the **Speech models** are kept: half precision, as always on voicewell.stream, or 8 bits, which takes less memory.
+How finely the numbers in the **Speech models** are kept. Fewer bits take less memory. An NVIDIA card offers half precision, as always on voicewell.stream, or 8 bits. A Mac offers 8 bits, or 4 for most of the LLM.
 _Avoid_: Quantization, compression
 
 **Diarizer**:

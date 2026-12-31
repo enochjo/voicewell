@@ -6,7 +6,7 @@ from typing import Literal
 __all__ = ["CTC", "LLM", "ModelSize", "Precision", "SpeechModel", "SpeechModels"]
 
 type ModelSize = Literal["300M", "1B", "3B", "7B"]
-type Precision = Literal["half", "8-bit"]
+type Precision = Literal["half", "8-bit", "4-bit"]
 
 
 @dataclass(frozen=True)
@@ -15,6 +15,12 @@ class SpeechModel:
     revision: str
     memory_gb: int
     download_gb: float
+
+
+@dataclass(frozen=True)
+class _Saved:
+    of_download: float
+    besides_gb: float
 
 
 CTC: Mapping[ModelSize, SpeechModel] = {
@@ -29,7 +35,11 @@ LLM: Mapping[ModelSize, SpeechModel] = {
     "3B": SpeechModel("hf-audio/omniasr-llm-3b-v2", "ae9ee892e18bcef11e4a67face0e79500ecd55d8", 10, 17.6),
     "7B": SpeechModel("hf-audio/omniasr-llm-7b-v2", "fb443900ac5b6eb2596459d3499657eb28690801", 17, 31.2),
 }
-_SAVED_OF_DOWNLOAD: Mapping[Precision, float] = {"half": 0.0, "8-bit": 0.24}
+_SAVED: Mapping[Precision, _Saved] = {
+    "half": _Saved(of_download=0, besides_gb=0),
+    "8-bit": _Saved(of_download=0.24, besides_gb=0),
+    "4-bit": _Saved(of_download=0.24, besides_gb=0.6),
+}
 _OTHER_MODELS_MEMORY_GB = 2
 _EVERYTHING_ELSE_DISK_GB = 28
 
@@ -47,7 +57,8 @@ class SpeechModels:
     def memory_gb_by_precision(self) -> Mapping[Precision, int]:
         at_half = CTC[self.ctc].memory_gb + LLM[self.llm].memory_gb + _OTHER_MODELS_MEMORY_GB
         return {
-            precision: math.ceil(at_half - self.download_gb * saved) for precision, saved in _SAVED_OF_DOWNLOAD.items()
+            precision: math.ceil(at_half - self.download_gb * saved.of_download - saved.besides_gb)
+            for precision, saved in _SAVED.items()
         }
 
     @property

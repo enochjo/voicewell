@@ -2,7 +2,7 @@ import sys
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, fields
 from pathlib import Path
-from typing import Literal, get_args
+from typing import Literal
 from urllib.parse import SplitResult, urlsplit
 
 from voicewell.own_machine.private_files import write_privately
@@ -15,7 +15,6 @@ __all__ = [
     "FILE_NAME",
     "OWN_FOLDER",
     "PORT",
-    "PRECISIONS",
     "USUAL_SERVER",
     "WIFI",
     "Settings",
@@ -30,7 +29,6 @@ __all__ = [
 
 type TranslatorName = Literal["haiku", "server", "none"]
 
-PRECISIONS: Sequence[Precision] = get_args(Precision.__value__)
 WIFI = "wifi"
 PORT = 8443
 EXAMPLE_ADDRESS = "https://voicewell.example.com"
@@ -45,7 +43,7 @@ _FILE = """\
 # The size of each speech model: {SIZES}.
 CTC={CTC}
 LLM={LLM}
-# half, or 8-bit, which takes less memory.
+# half, 8-bit or 4-bit. Fewer bits take less memory. Not every machine offers all three.
 PRECISION={PRECISION}
 
 # Who translates: haiku, server or none.

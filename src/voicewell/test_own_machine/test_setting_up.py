@@ -1,32 +1,31 @@
 import re
 import socket
 import stat
+from collections.abc import Mapping
 from pathlib import Path
 
 import pytest
 
 from voicewell.own_machine import settings
 from voicewell.own_machine.command import set_up
-from voicewell.own_machine.hardware import AppleSilicon, NoGpu, NvidiaCard
+from voicewell.own_machine.hardware import Gpu, NoGpu
 from voicewell.own_machine.hardware.adapter import ThisMachinesHardware
 from voicewell.own_machine.hardware.fake import FakeHardware
 from voicewell.own_machine.settings import Settings
 from voicewell.own_machine.terminal.fake import FakeTerminal
 from voicewell.shared.machines import Machine
 from voicewell.shared.serving import free_port, listens_to_phones, port_of
-from voicewell.shared.speech_models import SpeechModels
+from voicewell.shared.speech_models import Precision, SpeechModels
 from voicewell.shared.translator import Haiku, NoTranslator, OpenAiCompatible
 
-_CARD = NvidiaCard("NVIDIA GeForce RTX 4090", 24)
-_MAC = AppleSilicon("this Mac", 16)
+_CARD = Gpu("NVIDIA", "NVIDIA GeForce RTX 4090", 24)
+_MAC = Gpu("Apple", "this Mac", 8)
 _ENTER = ""
 _ONLY_ITS_OWNER_READS = 0o600
 _ANOTHER_PORT = 8444
 
 
-def _set_up(
-    folder: Path, *answers: str, on: NvidiaCard | AppleSilicon = _CARD, ask: bool = False, port: int = 8443
-) -> FakeTerminal:
+def _set_up(folder: Path, *answers: str, on: Gpu = _CARD, ask: bool = False, port: int = 8443) -> FakeTerminal:
     terminal = FakeTerminal(answers)
     set_up(folder, terminal, FakeHardware(on), ask=ask, port=port)
     return terminal
@@ -46,6 +45,43 @@ def test_a_mac_is_offered_the_smallest_models_in_8_bits(tmp_path: Path) -> None:
     _set_up(tmp_path, *[_ENTER] * 5, on=_MAC)
 
     assert (_kept(tmp_path).speech_models, _kept(tmp_path).precision) == (SpeechModels("300M", "300M"), "8-bit")
+
+
+@pytest.mark.parametrize(
+    ("on", "sizes", "offered"),
+    [
+        (_CARD, ("3B", "1B"), {"half": 16, "8-bit": 11}),
+        (_CARD, ("300M", "300M"), {"half": 9, "8-bit": 8}),
+        (_MAC, ("300M", "300M"), {"8-bit": 8, "4-bit": 7}),
+    ],
+)
+def test_each_machine_offers_its_own_precisions_with_the_memory_each_takes(
+    tmp_path: Path, *, on: Gpu, sizes: tuple[str, str], offered: Mapping[Precision, int]
+) -> None:
+    terminal = _set_up(tmp_path, *sizes, *[_ENTER] * 3, on=on)
+
+    (question,) = [line for line in terminal.shown.splitlines() if line.startswith("Precision")]
+    told = re.findall(r"(half|\d-bit)\D+(\d+) GB", question)
+    assert {precision: int(needs) for precision, needs in told} == offered
+
+
+@pytest.mark.parametrize(("on", "lacks", "has"), [(_CARD, "4-bit", "8-bit"), (_MAC, "half", "4-bit")])
+def test_a_precision_that_the_machine_lacks_is_asked_for_again(
+    tmp_path: Path, *, on: Gpu, lacks: Precision, has: Precision
+) -> None:
+    _set_up(tmp_path, "300M", "300M", lacks, has, _ENTER, _ENTER, on=on)
+
+    assert _kept(tmp_path).precision == has
+
+
+def test_a_kept_precision_that_the_machine_lacks_stops_the_start_and_isnt_offered_again(tmp_path: Path) -> None:
+    _set_up(tmp_path, "300M", "300M", "half", _ENTER, _ENTER)
+
+    with pytest.raises(SystemExit, match=r"PRECISION(.|\n)*8-bit(.|\n)*4-bit(.|\n)*--ask"):
+        _set_up(tmp_path, on=_MAC)
+    _set_up(tmp_path, *[_ENTER] * 5, on=_MAC, ask=True)
+
+    assert _kept(tmp_path).precision == "8-bit"
 
 
 def test_a_port_that_another_program_holds_is_passed_over() -> None:
@@ -100,7 +136,7 @@ def test_models_too_big_for_the_machine_are_chosen_again_unless_wanted_all_the_s
 
 
 def test_enter_all_the_way_ends_on_a_card_too_small_for_any_models(tmp_path: Path) -> None:
-    terminal = _set_up(tmp_path, *[_ENTER] * 5, on=NvidiaCard("NVIDIA GeForce GTX 1060", 6))
+    terminal = _set_up(tmp_path, *[_ENTER] * 5, on=Gpu("NVIDIA", "NVIDIA GeForce GTX 1060", 6))
 
     assert terminal.shown.count("Even the smallest") == 1
     assert (_kept(tmp_path).speech_models, _kept(tmp_path).precision) == (SpeechModels("300M", "300M"), "8-bit")

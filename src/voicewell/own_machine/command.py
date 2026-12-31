@@ -5,14 +5,14 @@ from dataclasses import dataclass, replace
 from pathlib import Path
 
 from voicewell.own_machine import settings
-from voicewell.own_machine.hardware import AppleSilicon, Gpu, Hardware, NoGpu
+from voicewell.own_machine.hardware import Gpu, Hardware, NoGpu
 from voicewell.own_machine.hardware.adapter import ThisMachinesHardware
 from voicewell.own_machine.host_link import make_a_new_secret
 from voicewell.own_machine.private_files import private_folder
 from voicewell.own_machine.settings import USUAL_SERVER, Settings, TranslatorName, own_address, server_address
 from voicewell.own_machine.terminal import Terminal
 from voicewell.own_machine.terminal.adapter import ThisTerminal
-from voicewell.shared.machines import this_machine
+from voicewell.shared.machines import GpuMaker, this_machine
 from voicewell.shared.serving import free_port
 from voicewell.shared.speech_models import CTC, ModelSize, Precision, SpeechModels
 from voicewell.shared.translator import Haiku, NoTranslator, OpenAiCompatible, TranslatorChoice
@@ -40,8 +40,11 @@ class _Models:
         return self.sizes.memory_gb_by_precision[self.precision]
 
 
-_SMALLEST = _Models(SpeechModels("300M", "300M"), "8-bit")
-_FIRST_CHOICES = (_Models(SpeechModels(), "half"), replace(_SMALLEST, precision="half"), _SMALLEST)
+_SMALLEST = SpeechModels("300M", "300M")
+_BEST_FIRST: Mapping[GpuMaker, Sequence[_Models]] = {
+    "NVIDIA": (_Models(SpeechModels(), "half"), _Models(_SMALLEST, "half"), _Models(_SMALLEST, "8-bit")),
+    "Apple": (_Models(_SMALLEST, "8-bit"), _Models(_SMALLEST, "4-bit")),
+}
 
 
 class _Asked(argparse.Namespace):
@@ -75,7 +78,7 @@ def set_up(folder: Path, terminal: Terminal, hardware: Hardware, *, ask: bool, p
         sys.exit(gpu.why)
     file = folder / settings.FILE_NAME
     if file.exists() and not ask:
-        settings.read(file)
+        _stop_unless_offered(settings.read(file).precision, gpu, file)
         terminal.say(f"Running as {file} says. To be asked again: scripts/run-at-home --ask")
         return
     terminal.say(
@@ -93,6 +96,18 @@ def withdraw_the_host_link(folder: Path, terminal: Terminal) -> None:
     terminal.say("The old Host link opens nothing now, on any phone. The new one is shown once Voicewell is on.")
 
 
+def _stop_unless_offered(precision: Precision, gpu: Gpu, file: Path) -> None:
+    if precision not in (offered := _precisions(gpu)):
+        sys.exit(
+            f"{file} can't be used: on {gpu.name}, PRECISION is {' or '.join(offered)}, and not {precision}. Correct "
+            "it there, or be asked again with scripts/run-at-home --ask."
+        )
+
+
+def _precisions(gpu: Gpu) -> Sequence[Precision]:
+    return [*dict.fromkeys(models.precision for models in _BEST_FIRST[gpu.made_by])]
+
+
 def _last_answers(terminal: Terminal, file: Path) -> Settings:
     kept = settings.as_far_as_it_reads(file)
     if kept.mistakes:
@@ -101,13 +116,12 @@ def _last_answers(terminal: Terminal, file: Path) -> Settings:
 
 
 def _at_first(gpu: Gpu, port: int) -> Settings:
-    models = _usual_that_fit(gpu) or _SMALLEST
+    models = _usual_that_fit(gpu) or _BEST_FIRST[gpu.made_by][-1]
     return Settings(models.sizes, models.precision, NoTranslator(), own_address=None, port=port)
 
 
 def _usual_that_fit(gpu: Gpu) -> _Models | None:
-    offered = (_SMALLEST,) if isinstance(gpu, AppleSilicon) else _FIRST_CHOICES
-    return next((models for models in offered if models.needs_gb <= gpu.memory_gb), None)
+    return next((models for models in _BEST_FIRST[gpu.made_by] if models.needs_gb <= gpu.memory_gb), None)
 
 
 def _asked(terminal: Terminal, gpu: Gpu, before: Settings) -> Settings:
@@ -125,32 +139,35 @@ def _models(terminal: Terminal, gpu: Gpu, before: _Models) -> _Models:
     terminal.say(
         "\nSpeech models\n"
         "The CTC writes the words while someone talks, and the LLM corrects them at each pause. Bigger ones need more "
-        "memory and a longer first download. In 8 bits they take less memory than at half precision."
+        "memory and a longer first download. The fewer bits their numbers are kept in, the less memory they take."
     )
     fitting = _usual_that_fit(gpu)
     if fitting is None:
+        smallest = _BEST_FIRST[gpu.made_by][-1]
         terminal.say(
-            f"Even the smallest, in 8 bits, need about {_SMALLEST.needs_gb} GB of memory, and {gpu.name} has "
-            f"{gpu.memory_gb} GB, so whichever you choose may not start."
+            f"Even the smallest, at {smallest.precision} precision, need about {smallest.needs_gb} GB of memory, and "
+            f"{gpu.name} has {gpu.memory_gb} GB, so whichever you choose may be slow or not start."
         )
-    offered = before
+    precisions = _precisions(gpu)
+    offered = before if before.precision in precisions else replace(before, precision=precisions[0])
     while True:
-        chosen = _chosen(terminal, offered)
+        chosen = _chosen(terminal, offered, precisions)
         if fitting is None or chosen.needs_gb <= gpu.memory_gb or _wanted_all_the_same(terminal, gpu, chosen):
             return chosen
         offered = fitting
 
 
-def _chosen(terminal: Terminal, offered: _Models) -> _Models:
+def _chosen(terminal: Terminal, offered: _Models, precisions: Sequence[Precision]) -> _Models:
     sizes = SpeechModels(_size(terminal, "CTC", offered.sizes.ctc), _size(terminal, "LLM", offered.sizes.llm))
-    question = f"Precision, {' or '.join(settings.PRECISIONS)}"
-    return _Models(sizes, _one_of(terminal, question, settings.PRECISIONS, before=offered.precision))
+    needs = [f"{each} (about {_Models(sizes, each).needs_gb} GB of memory)" for each in precisions]
+    question = f"Precision, {' or '.join(needs)}"
+    return _Models(sizes, _one_of(terminal, question, precisions, before=offered.precision))
 
 
 def _wanted_all_the_same(terminal: Terminal, gpu: Gpu, chosen: _Models) -> bool:
     terminal.say(
         f"CTC {chosen.sizes.ctc} and LLM {chosen.sizes.llm} need about {chosen.needs_gb} GB of memory, and {gpu.name} "
-        f"has {gpu.memory_gb} GB, so they may not start."
+        f"has {gpu.memory_gb} GB, so they may be slow or not start."
     )
     return terminal.ask("Use them all the same? y or n [n]: ").strip().lower() in _YES
 

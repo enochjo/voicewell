@@ -1,4 +1,4 @@
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -7,6 +7,7 @@ import numpy as np
 import torch
 
 from voicewell.session.listener.speech_models import Read
+from voicewell.shared.speech_models import Precision
 from voicewell.shared.wire import read_others
 
 __all__ = ["AppleEncoder", "AppleLlm"]
@@ -14,7 +15,7 @@ __all__ = ["AppleEncoder", "AppleLlm"]
 _NUMBERS = mx.float16
 _GROUP = 64
 _EARS_BITS = 8
-_LLM_BITS = 4
+_LLM_BITS: Mapping[Precision, int] = {"8-bit": 8, "4-bit": 4}
 _CONVOLUTION_GUARD = 1e-5
 
 
@@ -63,17 +64,18 @@ class AppleEncoder:
 
 
 class AppleLlm:
-    def __init__(self, folder: str) -> None:
+    def __init__(self, folder: str, *, precision: Precision) -> None:
         weights, shape = _Weights(folder), read_others(_config(folder), _WholeShape)
-        llm, self._shape = "model.language_model", shape.text_config
+        llm, self._shape, bits = "model.language_model", shape.text_config, _LLM_BITS[precision]
         self._ears = _Ears(weights, shape.audio_config)
         self._projection = weights.linear("model.multi_modal_projector", bits=_EARS_BITS)
         self._letters = weights.plain(f"{llm}.embed_tokens.weight")
         self._layers = [
-            _LlmLayer(weights, f"{llm}.layers.{number}", self._shape) for number in range(self._shape.num_hidden_layers)
+            _LlmLayer(weights, f"{llm}.layers.{number}", self._shape, bits=bits)
+            for number in range(self._shape.num_hidden_layers)
         ]
         self._norm = weights.plain(f"{llm}.norm.weight")
-        self._head = weights.linear("lm_head", bits=_LLM_BITS)
+        self._head = weights.linear("lm_head", bits=bits)
 
     def __call__(self, sound: torch.Tensor) -> "_Remembered":
         nothing = mx.zeros((1, self._shape.num_attention_heads, 0, self._shape.head_dim), dtype=_NUMBERS)
@@ -132,15 +134,13 @@ class _Passed:
 
 
 class _LlmLayer:
-    def __init__(self, weights: "_Weights", at: str, shape: _LlmShape) -> None:
+    def __init__(self, weights: "_Weights", at: str, shape: _LlmShape, *, bits: int) -> None:
         self._shape = shape
         self._norm = weights.plain(f"{at}.input_layernorm.weight")
-        self._attention = _Attention(
-            weights, f"{at}.self_attn", out="o", bits=_LLM_BITS, heads=shape.num_attention_heads
-        )
+        self._attention = _Attention(weights, f"{at}.self_attn", out="o", bits=bits, heads=shape.num_attention_heads)
         self._feed_norm = weights.plain(f"{at}.post_attention_layernorm.weight")
         self._gate, self._widen, self._narrow = (
-            weights.linear(f"{at}.mlp.{part}_proj", bits=_LLM_BITS) for part in ("gate", "up", "down")
+            weights.linear(f"{at}.mlp.{part}_proj", bits=bits) for part in ("gate", "up", "down")
         )
 
     def __call__(self, states: mx.array, before: _Kept) -> _Passed:
