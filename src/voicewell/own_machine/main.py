@@ -77,10 +77,10 @@ class OwnMachine:
         )
         return (
             "\nVoicewell is on. Ctrl-C ends it.\n"
-            "Phones warn that they don't know this machine. Go on to the page all the same. If a phone then can't join, "
-            f"let it trust this machine: {first}/about/ says how.\n"
+            "Your phone will show a security warning. Continue to the page. If a phone then can't join, let it trust this "
+            f"machine: {first}/about/ says how.\n"
             f"{told_of_others}"
-            "The Host link is yours alone: whoever has it can host, and see your Groups. Guests join by the Invite link.\n"
+            "Keep the Host link to yourself. Whoever has it can host and see your Groups. Guests join by the Invite link.\n"
             "To host, scan this with your phone, or open the Host link on it:\n\n"
             f"{_drawn(self.host_link)}\n\n  {self.host_link}"
         )

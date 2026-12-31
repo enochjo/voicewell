@@ -22,10 +22,10 @@ ann taps Menu
 ann sees 2 here
 ann pictures 5-menu
 ann taps End session
-ann sees This ends it for everyone.
+ann sees End for everyone
 ann pictures 6-ending
 ann taps End for everyone
-ann sees Here's your receipt.
+ann sees Credits left
 ann pictures 7-receipt
 ben sees The session has ended.
 ben pictures 8-guest-told

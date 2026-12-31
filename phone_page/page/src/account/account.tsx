@@ -177,7 +177,7 @@ function ChosenVoice({ chosen: { line, note, claim, ready } }: { readonly chosen
 type DeletionShown = NonNullable<AccountPanelShown["deletion"]>;
 
 const DELETING_DOES =
-  "Your bought Credits go back to your card. Voices you said are yours go too, and so do Groups with no other Member. Delete any other voice under Voices first. Records of payments and sessions stay, with the Group's name but not yours. This can't be undone.";
+  "Bought Credits go back to your card. Voices you said are yours are deleted, and so are Groups with no other Member. Delete other voices under Voices first. Payment and session records keep the Group's name, not yours. This can't be undone.";
 
 function Deletion({ open, deletion: { note, ready } }: { readonly open: boolean; readonly deletion: DeletionShown }) {
   const { happened } = usePage();

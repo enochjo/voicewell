@@ -31,8 +31,6 @@ export function ReceiptPaper({ receipt: shown }: { readonly receipt: ReceiptShow
       <Rule double={true} />
       <Line kind="figure" of="Credits before" is={shown.credits_before} />
       <Line kind="figure" of="Credits left" is={shown.credits_after} />
-      <Rule double={false} />
-      <p className="receipt-middle">Thank you for using Voicewell!</p>
     </section>
   );
 }

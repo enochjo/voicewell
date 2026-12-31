@@ -26,7 +26,7 @@ async def answers_or_stops(
 ) -> None:
     match choice:
         case Haiku():
-            terminal.say("Asking Claude Haiku for one short translation, to see that your key works.")
+            terminal.say("Checking your Anthropic key with one short translation.")
         case OpenAiCompatible(address, model):
             terminal.say(
                 f"Waiting for {model} at {address} to translate something short. If it has to be loaded first, that can "

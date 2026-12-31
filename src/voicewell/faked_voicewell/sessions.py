@@ -92,7 +92,7 @@ async def _ends_for_everyone(playing: _Playing) -> None:
 
 
 async def _reads_the_receipt(playing: _Playing) -> None:
-    await playing.phone.sees("Here's your receipt.")
+    await playing.phone.sees("Credits left")
     await playing.phone.sees("$5.00")
     await playing.pictured("host-6-receipt")
     await playing.phone.swipes_down()

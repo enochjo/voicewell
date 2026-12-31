@@ -250,9 +250,5 @@ function TurnOnMic({ asks }: { readonly asks: string }) {
 
 function EndSession() {
   const { happened } = usePage();
-  return (
-    <RowSays line="This ends it for everyone." note={null}>
-      <DangerButton onClick={() => happened({ kind: "end_confirmed" })}>End for everyone</DangerButton>
-    </RowSays>
-  );
+  return <DangerButton onClick={() => happened({ kind: "end_confirmed" })}>End for everyone</DangerButton>;
 }

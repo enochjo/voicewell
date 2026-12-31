@@ -26,6 +26,9 @@ _ABOUT_TRANSLATORS: Mapping[TranslatorName, str] = {
     "none": "The words stay as the speech models write them.",
 }
 
+_A_WEB_ADDRESS = "Enter a full web address, starting with http:// or https://."
+_A_MODEL = "Enter the model's name."
+
 
 class _Asked(argparse.Namespace):
     new_host_link: bool
@@ -47,7 +50,7 @@ def main() -> None:
     except KeyboardInterrupt:
         sys.exit("\nThe answers you gave are kept.")
     except EOFError:
-        sys.exit("\nThe setup questions need someone to answer them. Run this in a terminal.")
+        sys.exit("\nThe setup asks questions, so run this in a terminal.")
 
 
 def set_up(folder: Path, terminal: Terminal, hardware: Hardware, *, keys: KeyStore) -> None:
@@ -55,10 +58,10 @@ def set_up(folder: Path, terminal: Terminal, hardware: Hardware, *, keys: KeySto
     if isinstance(gpu, NoGpu):
         sys.exit(gpu.why)
     file = folder / settings.FILE_NAME
-    terminal.say(f"Voicewell will run on {gpu.name}. Press Enter to take what is in [brackets].")
+    terminal.say(f"Voicewell will run on {gpu.name}. Press Enter to accept the answer in [brackets].")
     last = settings.last_answers(file, gpu.made_by)
     if last.mistakes:
-        terminal.say(f"\n{file} had mistakes, so the usual is offered in their place: {'; '.join(last.mistakes)}.")
+        terminal.say(f"\n{file} had mistakes, so defaults are offered in their place: {'; '.join(last.mistakes)}.")
     for answered in _answers(terminal, keys, gpu, before=last.settings):
         settings.write(answered, file)
     terminal.say(f"\nYour choices are kept in {file}.")
@@ -66,7 +69,7 @@ def set_up(folder: Path, terminal: Terminal, hardware: Hardware, *, keys: KeySto
 
 def withdraw_the_host_link(folder: Path, terminal: Terminal) -> None:
     make_a_new_secret(folder)
-    terminal.say("The old Host link opens nothing now, on any phone. The new one is shown once Voicewell is on.")
+    terminal.say("The old Host link no longer works. The new one is shown once Voicewell is on.")
 
 
 def _answers(terminal: Terminal, keys: KeyStore, gpu: Gpu, *, before: Settings) -> Iterator[Settings]:
@@ -85,7 +88,7 @@ def _answers(terminal: Terminal, keys: KeyStore, gpu: Gpu, *, before: Settings) 
 
 
 def _translators_answers(terminal: Terminal, keys: KeyStore, *, before: Settings) -> Iterator[Settings]:
-    terminal.say("\nTranslator\nIt translates, and it adds capitals and punctuation.")
+    terminal.say("\nTranslator\nIt also adds capitals and punctuation.")
     for name, about in _ABOUT_TRANSLATORS.items():
         terminal.say(f"  {name:<7} {about}")
     while True:
@@ -99,10 +102,14 @@ def _translators_answers(terminal: Terminal, keys: KeyStore, *, before: Settings
                     return
                 terminal.say("Haiku needs a key. You can make one at https://platform.claude.com.")
             case "local":
-                address = _text(terminal, "Its address", before=now.server_address, works=is_web_address)
+                address = _text(
+                    terminal, "Its address", before=now.server_address, works=is_web_address, needs=_A_WEB_ADDRESS
+                )
                 now = replace(now, server_address=address)
                 yield now
-                model = _text(terminal, "The model's name there", before=now.server_model or "", works=bool)
+                model = _text(
+                    terminal, "The model's name there", before=now.server_model or "", works=bool, needs=_A_MODEL
+                )
                 yield replace(now, server_model=model)
                 ask_and_keep(terminal, keys, key_of_server(address))
                 return
@@ -125,8 +132,8 @@ def _one_of[Choice: str](terminal: Terminal, question: str, choices: Sequence[Ch
         terminal.say(f"Answer with one of {', '.join(choices)}.")
 
 
-def _text(terminal: Terminal, name: str, *, before: str, works: Callable[[str], bool]) -> str:
+def _text(terminal: Terminal, name: str, *, before: str, works: Callable[[str], bool], needs: str) -> str:
     enter = f" [{before}]" if before else ""
     while not works(said := terminal.ask(f"{name}{enter}: ").strip() or before):
-        terminal.say(f"That can't be {name.lower()}.")
+        terminal.say(needs)
     return said

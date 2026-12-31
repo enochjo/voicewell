@@ -40,7 +40,7 @@ fay pictures 7-language-changed
 fay taps Menu
 fay taps End session
 fay taps End for everyone
-fay sees Here's your receipt.
+fay sees Credits left
 fay taps Start another session
 fay taps Start session
 fay taps Join session
@@ -50,4 +50,4 @@ fay pictures 8-remembered
 fay taps Menu
 fay taps End session
 fay taps End for everyone
-fay sees Here's your receipt.
+fay sees Credits left

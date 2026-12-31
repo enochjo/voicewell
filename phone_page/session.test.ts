@@ -290,14 +290,13 @@ describe("Ending a session", () => {
     expect(over.effects).toContainEqual(asking(seeReceipt));
     expect(notYet.effects).toEqual([asking(seeReceipt, 0.5)]);
     expect(unreached.effects).toEqual([asking(seeReceipt, 2)]);
-    expect(endOn(unreached.page).receipt).toMatchObject({ stage: "preparing" });
-    expect(endOn(slow).receipt).toMatchObject({ stage: "slow" });
+    expect(endOn(unreached.page).receipt?.told).toMatchObject({ stage: "preparing" });
+    expect(endOn(slow).receipt?.told).toMatchObject({ stage: "slow" });
     expect(kept.effects.filter(({ kind }) => kind === "ask_front_desk")).toEqual([]);
-    expect(endOn(kept.page).receipt).toMatchObject({ stage: "come", came: aReceipt });
-    expect(endOn(kept.page, false).receipt).toMatchObject({ stage: "preparing" });
+    expect(endOn(kept.page).receipt).toMatchObject({ told: null, came: aReceipt });
+    expect(endOn(kept.page, false).receipt).toMatchObject({ told: { stage: "preparing" }, came: null });
     const ranOut = receiptCame(over.page, { ...aReceipt, out_of_credits: true }).page;
-    expect(endOn(ranOut).receipt).toMatchObject({ stage: "come" });
-    expect(endOn(ranOut).receipt?.says).not.toBe(endOn(kept.page).receipt?.says);
+    expect(endOn(ranOut).receipt).toMatchObject({ told: { stage: "come" }, came: {} });
   });
 
   test("Start another session goes to Start, which waits until the last session is known to be over", () => {

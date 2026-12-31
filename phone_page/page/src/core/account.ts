@@ -253,8 +253,8 @@ interface GroupsVoicesShown {
 }
 
 const CLAIMING: Readonly<Record<Whose, { readonly line: string; readonly claim: string | null }>> = {
-  nobodys: { line: "If it's yours, say so, and deleting your Account deletes it too.", claim: "This is my voice" },
-  yours: { line: "This is your voice. Deleting your Account deletes it too.", claim: "This isn't my voice" },
+  nobodys: { line: "Say it's yours, and deleting your Account deletes it too.", claim: "This is my voice" },
+  yours: { line: "Deleting your Account deletes it too.", claim: "This isn't my voice" },
   someones: { line: "Someone else said this is their voice.", claim: null },
 };
 

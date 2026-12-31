@@ -122,7 +122,7 @@ def test_a_host_whose_phone_refuses_storage_holds_a_whole_session_with_a_guest(e
     assert "Copy link" in inviting
     assert "We're here." in talking
     assert "End session" in menu
-    assert "receipt" in receipt
+    assert "Credits left" in receipt
     assert "Good morning." in reading_back
     assert session.other_phone.captions == ("[kor_Hang] GOOD MORNING.", "[kor_Hang] WE'RE HERE.")
     assert session.other_phone.screen.ended

@@ -93,14 +93,13 @@ export function conversationTold(place: PlaceOf<"in_session">, message: Conversa
     case "not_translated":
       return changed(place, (conversation) => ({
         translated: false,
-        notes: noted(conversation, "This session isn't translated. Everyone reads the words as they were spoken."),
+        notes: noted(conversation, "This session isn't translated."),
       }));
     case "voices_not_read":
       return changed(place, (conversation) => ({
         notes: noted(
           conversation,
-          "Voices couldn't be loaded, so this session won't recognise or remember anyone. Captions carry on, and " +
-            "nothing needs doing.",
+          "Voices couldn't be loaded, so this session won't recognise or remember anyone. Captions still work.",
         ),
       }));
     case "bubble":
@@ -170,7 +169,7 @@ export interface ConversationShown {
 
 export function conversationShown(conversation: ConversationPart): ConversationShown {
   return {
-    listening: conversation.bubbles.length === 0 ? "Listening. Captions show here as people speak." : null,
+    listening: conversation.bubbles.length === 0 ? "Listening." : null,
     feed: feedShown(conversation),
   };
 }

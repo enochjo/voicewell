@@ -139,7 +139,7 @@ function buttonOffered({ speaks, cancelling: ending }: PlaceOf<"start">, signIn:
 }
 
 const OPEN_THE_HOST_LINK =
-  "To start a session, open the Host link. It's shown on the computer that runs Voicewell. To join one, open its Invite link.";
+  "To start a session, open the Host link shown on the computer that runs Voicewell. To join one, open its Invite link.";
 
 function inTheWay(place: PlaceOf<"start">, signIn: SignInState): string | null {
   if (place.cancelling !== null) {

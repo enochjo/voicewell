@@ -37,8 +37,7 @@ function afterAsked(answer: AnswerTo<"become_a_member"> | null): Membership {
   }
 }
 
-const OFFER =
-  "Become a Member to host this Group's sessions too. You don't need to be one for the Group to remember your voice.";
+const OFFER = "Members can host this Group's sessions. The Group can remember your voice either way.";
 
 type MembershipButton = GoogleButtonShown | { readonly kind: "become_a_member"; readonly ready: boolean };
 

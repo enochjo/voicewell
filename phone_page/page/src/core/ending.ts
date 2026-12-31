@@ -92,13 +92,19 @@ export function lettingGoOf(place: PlaceOf<"joining" | "in_session">): readonly 
   return [{ kind: "let_go", connection: "text" }, ...(mic ? [{ kind: "let_go", connection: "audio" } as const] : [])];
 }
 
-export type ReceiptToldShown =
-  | { readonly stage: "preparing" | "slow"; readonly says: string }
-  | { readonly stage: "come"; readonly says: string; readonly came: ReceiptShown };
+export interface ToldShown {
+  readonly stage: "preparing" | "slow" | "come";
+  readonly says: string;
+}
+
+interface HostsReceiptShown {
+  readonly told: ToldShown | null;
+  readonly came: ReceiptShown | null;
+}
 
 interface EndedShown {
   readonly line: string;
-  readonly receipt: ReceiptToldShown | null;
+  readonly receipt: HostsReceiptShown | null;
 }
 
 export function endedShown(page: PageHeld, read: boolean, time: TimeShown): EndedShown {
@@ -116,23 +122,28 @@ export function endedShown(page: PageHeld, read: boolean, time: TimeShown): Ende
   }
 }
 
-function receiptTold({ endedHere, receipt }: Hosted, time: TimeShown): ReceiptToldShown | null {
+function receiptTold({ endedHere, receipt }: Hosted, time: TimeShown): HostsReceiptShown | null {
   if (receipt === null) {
     return null;
   }
   if (typeof receipt === "object") {
-    const says = receipt.out_of_credits ? "Your Credits ran out. Here's your receipt." : "Here's your receipt.";
-    return { stage: "come", says, came: receiptShown(receipt, time) };
+    return {
+      told: receipt.out_of_credits ? { stage: "come", says: "Your Credits ran out." } : null,
+      came: receiptShown(receipt, time),
+    };
   }
   switch (receipt) {
     case "preparing":
-      return { stage: "preparing", says: "Preparing your receipt." };
+      return { told: { stage: "preparing", says: "Preparing your receipt." }, came: null };
     case "slow":
       return {
-        stage: "slow",
-        says: endedHere
-          ? "This is taking longer than usual. Keep this page open until the session has ended."
-          : "Your receipt is taking longer than usual. Once it's ready, it's in your Account too.",
+        told: {
+          stage: "slow",
+          says: endedHere
+            ? "This is taking longer than usual. Keep this page open until the session has ended."
+            : "Your receipt is taking longer than usual. Once it's ready, it's in your Account too.",
+        },
+        came: null,
       };
   }
 }
@@ -143,6 +154,6 @@ export const ENDED_LINE = "The session has ended.";
 
 const ENDED_LINES = {
   started: ENDED_LINE,
-  ended: "The Host ended the session before it started. They can start another.",
+  ended: "The Host ended the session before it started.",
   failed: "The session couldn't start. The Host can try again.",
 } as const;

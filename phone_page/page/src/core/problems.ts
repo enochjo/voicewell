@@ -10,11 +10,10 @@ export interface ProblemShown {
 
 type WhyOff = Extract<RecorderPart, { readonly kind: "off_but_wanted" }>["why"];
 
-const MIC_OFF = "Your mic is off, so nobody can read what you say.";
+const MIC_OFF = "Your mic is off.";
 
 const MIC_LINES: Readonly<Record<WhyOff, string>> = {
-  not_allowed:
-    "Your browser isn't allowed to use the mic, so nobody can read what you say. Allow it when you're asked, or in the browser's settings.",
+  not_allowed: "Your browser isn't allowed to use the mic. Allow it when you're asked, or in the browser's settings.",
   failed: MIC_OFF,
   stopped: MIC_OFF,
 };
