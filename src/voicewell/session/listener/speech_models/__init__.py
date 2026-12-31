@@ -103,7 +103,7 @@ class LoadedSpeechModels:
         return WordsHeard(judged([*said]), judged)
 
     @torch.inference_mode()
-    def _judged(self, said: Sequence[_WrittenIn], *, chances: torch.Tensor, heard: Memory) -> Sequence[HeardAs]:
+    def _judged(self, said: Sequence[_WrittenIn], *, chances: torch.Tensor, heard: "_HeardByLlm") -> Sequence[HeardAs]:
         plain = [(language, as_heard(words)) for language, words in said]
         by_ctc = self._ctc.fits(chances, [words for _, words in plain])
         by_llm = [self._llm.fit(heard, words, language) for language, words in plain]
@@ -151,40 +151,50 @@ class _Ctc:
         return self._letters.written(torch.unique_consecutive(_without(never, chances).argmax(dim=-1)).tolist())
 
 
+class _HeardByLlm:
+    def __init__(self, memory: Memory) -> None:
+        self.memory = memory
+        self.fits = dict[tuple[LanguageCode, tuple[int, ...]], float]()
+
+
 class _Corrector:
     def __init__(self, llm: Llm, letters: Letters) -> None:
         self._llm = llm
         self._letters = letters
 
-    def hears(self, sound: torch.Tensor) -> Memory:
-        return self._llm(_even(sound))
+    def hears(self, sound: torch.Tensor) -> _HeardByLlm:
+        return _HeardByLlm(self._llm(_even(sound)))
 
-    def corrected(self, heard: Memory, draft: str, language: LanguageCode) -> str:
+    def corrected(self, heard: _HeardByLlm, draft: str, language: LanguageCode) -> str:
         first, never = self._letters.spelled(draft), self._letters.never_in[language]
-        agreed = list[int]()
+        memory, agreed, fit = heard.memory, list[int](), 0.0
         unread: Sequence[int] = self._letters.asks[language]
         expected: Sequence[int] = first
         for _ in range(_MOST_CORRECTIONS):
-            read = heard.reads([*unread, *expected])
-            likeliest: list[int] = _without(never, read.comes_next[len(unread) - 1 :]).argmax(dim=-1).tolist()
+            read = memory.reads([*unread, *expected])
+            chances = read.comes_next[len(unread) - 1 :].log_softmax(dim=-1)
+            likeliest: list[int] = _without(never, chances).argmax(dim=-1).tolist()
             told = [*expected, self._letters.ends]
+            heard.fits[language, (*agreed, *expected)] = fit + _chance_of(told, chances)
             differs = next((n for n, letter in enumerate(told) if likeliest[n] != letter), None)
             if differs is None:
                 break
             agreed += expected[:differs]
             if likeliest[differs] == self._letters.ends:
                 return self._letters.written(agreed)
-            heard = read.memory.without(last=len(expected) - differs)
             unread = [likeliest[differs]]
+            fit += _chance_of([*expected[:differs], *unread], chances[: differs + 1])
+            memory = read.memory.without(last=len(expected) - differs)
             agreed += unread
             expected = _what_follows(agreed, draft=first)
         return self._letters.written([*agreed, *expected])
 
-    def fit(self, heard: Memory, words: str, language: LanguageCode) -> float:
-        asks, spelled = self._letters.asks[language], self._letters.spelled(words)
-        chances = heard.reads([*asks, *spelled]).comes_next[len(asks) - 1 :].log_softmax(dim=-1)
-        letters = torch.tensor([*spelled, self._letters.ends], device=chances.device)
-        return max(float(chances.gather(-1, letters[:, None]).sum()), -_NO_FIT)
+    def fit(self, heard: _HeardByLlm, words: str, language: LanguageCode) -> float:
+        asks, spelled = self._letters.asks[language], tuple(self._letters.spelled(words))
+        if (language, spelled) not in heard.fits:
+            chances = heard.memory.reads([*asks, *spelled]).comes_next[len(asks) - 1 :].log_softmax(dim=-1)
+            heard.fits[language, spelled] = _chance_of([*spelled, self._letters.ends], chances)
+        return max(heard.fits[language, spelled], -_NO_FIT)
 
 
 class _WordsProcessor(Protocol):
@@ -236,6 +246,10 @@ def _without(never: Sequence[int], chances: torch.Tensor) -> torch.Tensor:
     allowed = chances.clone()
     allowed[:, never] = -torch.inf
     return allowed
+
+
+def _chance_of(letters: Sequence[int], chances: torch.Tensor) -> float:
+    return float(chances.gather(-1, torch.tensor([*letters], device=chances.device)[:, None]).sum())
 
 
 def _what_follows(so_far: Sequence[int], *, draft: Sequence[int]) -> Sequence[int]:
