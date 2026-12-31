@@ -1,8 +1,6 @@
 import re
-import socket
 import stat
-from collections.abc import Callable, Iterator, Mapping
-from dataclasses import dataclass
+from collections.abc import Mapping
 from pathlib import Path
 
 import pytest
@@ -12,11 +10,9 @@ from voicewell.own_machine.command import set_up
 from voicewell.own_machine.hardware import Gpu, NoGpu
 from voicewell.own_machine.hardware.adapter import ThisMachinesHardware
 from voicewell.own_machine.hardware.fake import FakeHardware
-from voicewell.own_machine.reached import free_port, listens_for
 from voicewell.own_machine.settings import Settings
 from voicewell.own_machine.terminal.fake import FakeTerminal
 from voicewell.shared.machines import Machine
-from voicewell.shared.serving import port_of
 from voicewell.shared.speech_models import Precision, SpeechModels
 from voicewell.shared.translator import Haiku, NoTranslator, OpenAiCompatible
 
@@ -24,22 +20,6 @@ _CARD = Gpu("NVIDIA", "NVIDIA GeForce RTX 4090", 24)
 _MAC = Gpu("Apple", "this Mac", 8)
 _ENTER = ""
 _ONLY_ITS_OWNER_READS = 0o600
-_USUAL_PORT, _NEXT_PORT, _THE_ONE_AFTER = 8443, 8444, 8445
-_OWN_ADDRESS = "https://home.example.com"
-
-
-@dataclass(frozen=True)
-class _Held:
-    own_address: str | None
-    port: int
-
-
-def _every_port_is_free(usual: int, _own_address: str | None) -> int:
-    return usual
-
-
-def _phones_find_it_taken(usual: int, own_address: str | None) -> int:
-    return usual + 1 if own_address is None else usual
 
 
 def _set_up(
@@ -47,10 +27,9 @@ def _set_up(
     *answers: str,
     on: Gpu = _CARD,
     ask: bool = False,
-    finds: Callable[[int, str | None], int] = _every_port_is_free,
 ) -> FakeTerminal:
     terminal = FakeTerminal(answers)
-    set_up(folder, terminal, FakeHardware(on), ask=ask, free_port=finds)
+    set_up(folder, terminal, FakeHardware(on), ask=ask)
     return terminal
 
 
@@ -61,7 +40,7 @@ def _kept(folder: Path) -> Settings:
 def test_enter_all_the_way_gives_the_usual_models_no_translator_and_the_wifi(tmp_path: Path) -> None:
     _set_up(tmp_path, *[_ENTER] * 5)
 
-    assert _kept(tmp_path) == Settings(SpeechModels("3B", "1B"), "half", NoTranslator(), own_address=None, port=8443)
+    assert _kept(tmp_path) == Settings(SpeechModels("3B", "1B"), "half", NoTranslator(), own_address=None)
 
 
 def test_a_mac_is_offered_the_smallest_models_in_8_bits(tmp_path: Path) -> None:
@@ -97,54 +76,6 @@ def test_a_precision_that_the_machine_lacks_is_asked_for_again(
     assert _kept(tmp_path).precision == has
 
 
-def test_a_kept_precision_that_the_machine_lacks_stops_the_start_and_isnt_offered_again(tmp_path: Path) -> None:
-    _set_up(tmp_path, "300M", "300M", "half", _ENTER, _ENTER)
-
-    with pytest.raises(SystemExit, match=r"PRECISION(.|\n)*8-bit(.|\n)*4-bit(.|\n)*--ask"):
-        _set_up(tmp_path, on=_MAC)
-    _set_up(tmp_path, *[_ENTER] * 5, on=_MAC, ask=True)
-
-    assert _kept(tmp_path).precision == "8-bit"
-
-
-@pytest.fixture(params=[(None, ""), (_OWN_ADDRESS, "127.0.0.1"), (_OWN_ADDRESS, "::1")], ids=str)
-def held(request: pytest.FixtureRequest) -> Iterator[_Held]:
-    own_address, held_at = request.param
-    family = socket.AF_INET6 if held_at == "::1" else socket.AF_INET
-    with socket.create_server((held_at, 0), family=family) as other_program:
-        yield _Held(own_address, port_of([other_program]))
-
-
-def test_a_port_that_another_program_holds_is_passed_over(held: _Held) -> None:
-    chosen = free_port(held.port, held.own_address)
-
-    assert chosen > held.port
-    for each in listens_for(held.own_address, chosen):
-        each.close()
-
-
-def test_a_start_on_a_taken_port_is_told_how_to_get_another(held: _Held) -> None:
-    with pytest.raises(SystemExit, match=rf"{held.port}(.|\n)*--ask"):
-        listens_for(held.own_address, held.port)
-
-
-def test_a_taken_port_gives_way_to_a_free_one_that_is_shown_and_kept(tmp_path: Path) -> None:
-    first = _set_up(tmp_path, *[_ENTER] * 5, finds=_phones_find_it_taken)
-    again = _set_up(tmp_path, *[_ENTER] * 5, ask=True, finds=_phones_find_it_taken)
-    _set_up(tmp_path, *[_ENTER] * 5, ask=True)
-
-    assert str(_NEXT_PORT) in first.shown
-    assert str(_THE_ONE_AFTER) in again.shown
-    assert _kept(tmp_path).port == _THE_ONE_AFTER
-
-
-def test_an_own_address_goes_on_leading_to_its_port_though_only_phones_would_find_it_taken(tmp_path: Path) -> None:
-    _set_up(tmp_path, *[_ENTER] * 4, _OWN_ADDRESS)
-    _set_up(tmp_path, *[_ENTER] * 5, ask=True, finds=_phones_find_it_taken)
-
-    assert _kept(tmp_path).port == _USUAL_PORT
-
-
 def test_haikus_key_is_typed_unseen_and_kept_where_only_its_owner_can_read_it(tmp_path: Path) -> None:
     terminal = _set_up(
         tmp_path, "1B", "300M", "8-bit", "haiku", _ENTER, "haiku", "sk-ant-1", "https://home.example.com/"
@@ -152,7 +83,7 @@ def test_haikus_key_is_typed_unseen_and_kept_where_only_its_owner_can_read_it(tm
 
     file = tmp_path / settings.FILE_NAME
     assert _kept(tmp_path) == Settings(
-        SpeechModels("1B", "300M"), "8-bit", Haiku("sk-ant-1"), own_address="https://home.example.com", port=8443
+        SpeechModels("1B", "300M"), "8-bit", Haiku("sk-ant-1"), own_address="https://home.example.com"
     )
     assert terminal.asked_unseen == ["", "sk-ant-1"]
     assert "sk-ant-1" not in terminal.shown
@@ -206,7 +137,7 @@ def test_it_asks_once_then_only_when_told_to_with_the_last_answers_as_they_stand
     _set_up(tmp_path, "3B", *[_ENTER] * 5, ask=True)
 
     assert "--ask" in unasked.shown
-    assert _kept(tmp_path) == Settings(SpeechModels("3B", "1B"), "half", Haiku("sk-ant-1"), own_address=None, port=8443)
+    assert _kept(tmp_path) == Settings(SpeechModels("3B", "1B"), "half", Haiku("sk-ant-1"), own_address=None)
 
 
 def test_a_machine_with_no_gpu_to_use_is_told_so_before_any_question(tmp_path: Path) -> None:
@@ -216,7 +147,6 @@ def test_a_machine_with_no_gpu_to_use_is_told_so_before_any_question(tmp_path: P
             FakeTerminal([]),
             FakeHardware(NoGpu("There is no card here.")),
             ask=False,
-            free_port=_every_port_is_free,
         )
 
 
@@ -233,7 +163,7 @@ def test_a_machine_that_can_not_run_the_models_is_told_what_is_needed_before_any
     tmp_path: Path, machine: Machine, told: str
 ) -> None:
     with pytest.raises(SystemExit, match=told):
-        set_up(tmp_path, FakeTerminal([]), ThisMachinesHardware(machine), ask=False, free_port=_every_port_is_free)
+        set_up(tmp_path, FakeTerminal([]), ThisMachinesHardware(machine), ask=False)
 
 
 @pytest.mark.parametrize("release", ["14.0", "26.2"])
@@ -243,7 +173,6 @@ def test_a_mac_with_macos_14_or_later_is_asked_the_questions(tmp_path: Path, rel
         FakeTerminal([_ENTER] * 5),
         ThisMachinesHardware(Machine("macOS", release, "arm64")),
         ask=False,
-        free_port=_every_port_is_free,
     )
 
     assert _kept(tmp_path).precision == "8-bit"
@@ -257,9 +186,7 @@ def test_a_mac_with_macos_14_or_later_is_asked_the_questions(tmp_path: Path, rel
         ("OWN_ADDRESS=http://home.example.com", ("OWN_ADDRESS", "wifi", "https://")),
         ("OWN_ADDRESS=https://[", ("OWN_ADDRESS", "wifi", "https://")),
         ("TRANSLATOR=server\nSERVER_MODEL=gemma\nSERVER_ADDRESS=localhost:11434/v1", ("SERVER_ADDRESS",)),
-        ("PORT=99999", ("PORT", "1024", "65535")),
         ("CTCS=3B", ("CTCS",)),
-        ("PORT=many", ("PORT",)),
     ],
 )
 def test_a_slip_in_the_file_is_told_with_what_is_allowed_there(
@@ -277,9 +204,7 @@ def test_a_slip_in_the_file_is_told_with_what_is_allowed_there(
 
 def test_with_a_slip_in_the_file_the_questions_start_from_the_rest_of_it(tmp_path: Path) -> None:
     file = tmp_path / settings.FILE_NAME
-    file.write_text(
-        "CTC=2B\nLLM=300M\nTRANSLATOR=server\nSERVER_ADDRESS=localhost\nSERVER_MODEL=gemma\nPORT=99999\nCTCS=3B\n"
-    )
+    file.write_text("CTC=2B\nLLM=300M\nTRANSLATOR=server\nSERVER_ADDRESS=localhost\nSERVER_MODEL=gemma\nCTCS=3B\n")
     terminal = _set_up(tmp_path, *[_ENTER] * 8, ask=True)
 
     assert _kept(tmp_path) == Settings(
@@ -287,11 +212,10 @@ def test_with_a_slip_in_the_file_the_questions_start_from_the_rest_of_it(tmp_pat
         "half",
         OpenAiCompatible("http://localhost:11434/v1", "gemma", None),
         own_address=None,
-        port=8443,
     )
     (told,) = [line for line in terminal.shown.splitlines() if "CTCS" in line]
     assert str(file) in told
-    assert {"CTC", "SERVER_ADDRESS", "PORT"} <= set(re.findall(r"\w+", told))
+    assert {"CTC", "SERVER_ADDRESS"} <= set(re.findall(r"\w+", told))
 
 
 def test_an_address_that_can_not_work_is_asked_for_again(tmp_path: Path) -> None:

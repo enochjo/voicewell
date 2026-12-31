@@ -31,7 +31,7 @@ from voicewell.session.writer import Writer
 from voicewell.session.writer.adapter import PromptingWriter
 from voicewell.shared.clock import Clock
 from voicewell.shared.clock.adapter import SystemClock
-from voicewell.shared.serving import serving
+from voicewell.shared.serving import port_of, serving
 from voicewell.shared.settings import log_to_output
 from voicewell.shared.speech_models import Precision, SpeechModels
 from voicewell.shared.tasks import started
@@ -97,8 +97,9 @@ def main() -> None:
     file = folder / settings.FILE_NAME
     chosen = settings.read(file)
     clock = SystemClock()
-    listening = listens_for(chosen.own_address, chosen.port)
-    reached = _reached(chosen, folder, clock)
+    listening = listens_for(chosen.own_address)
+    port = port_of(listening)
+    reached = _reached(chosen, folder, clock, port=port)
     listener = _loaded(chosen.speech_models, chosen.precision)
     translator = _translator(chosen.translator, clock, file)
     writer = NoTranslator() if translator is None else PromptingWriter(translator)
@@ -107,8 +108,8 @@ def main() -> None:
     async def served() -> None:
         tls = None if reached.certificates is None else reached.certificates.serves
         async with serving(machine.web_app, listening, tls=tls):
-            _tell(machine, chosen)
-            following = [started(each) for each in _following(machine, chosen, clock, translator=translator)]
+            _tell(machine, port)
+            following = [started(each) for each in _following(machine, port, clock, translator=translator)]
             try:
                 await asyncio.Event().wait()
             finally:
@@ -137,25 +138,25 @@ def _translator(choice: TranslatorChoice, clock: Clock, file: Path) -> Translato
 
 
 def _following(
-    machine: OwnMachine, chosen: Settings, clock: Clock, *, translator: Translator | None
+    machine: OwnMachine, port: int, clock: Clock, *, translator: Translator | None
 ) -> Iterator[Coroutine[object, object, None]]:
-    yield _follow_the_network(machine, chosen, clock)
+    yield _follow_the_network(machine, port, clock)
     if translator is not None:
         yield keep_ready(translator, machine.sessions, clock)
 
 
-async def _follow_the_network(machine: OwnMachine, chosen: Settings, clock: Clock) -> None:
+async def _follow_the_network(machine: OwnMachine, port: int, clock: Clock) -> None:
     while True:
         await clock.sleep(_LOOKS_AGAIN_AFTER_SECONDS)
         if machine.reached.has_moved():
             print("\nThis machine's address on the Wi-Fi has changed.")
-            _tell(machine, chosen)
+            _tell(machine, port)
 
 
-def _reached(chosen: Settings, folder: Path, clock: Clock) -> Reached:
+def _reached(chosen: Settings, folder: Path, clock: Clock, *, port: int) -> Reached:
     if chosen.own_address is not None:
         return AtOwnAddress(chosen.own_address)
-    return OnTheWifi(folder / "certificates", ThisMachinesNetwork(), clock, port=chosen.port)
+    return OnTheWifi(folder / "certificates", ThisMachinesNetwork(), clock, port=port)
 
 
 def _loaded(speech_models: SpeechModels, precision: Precision) -> Listener:
@@ -177,12 +178,12 @@ def _loaded(speech_models: SpeechModels, precision: Precision) -> Listener:
         sys.exit(f"The speech models couldn't be downloaded or read. Check the internet connection. {why}")
 
 
-def _tell(machine: OwnMachine, chosen: Settings) -> None:
+def _tell(machine: OwnMachine, port: int) -> None:
     link, address = machine.host_link, machine.reached.addresses[0]
     print("\nVoicewell is on. Ctrl-C ends it.")
-    if chosen.own_address is None:
+    if machine.reached.certificates is not None:
         print(
-            f"If a phone can't reach the page at all, let port {chosen.port} through this machine's firewall. On a Mac, "
+            f"If a phone can't reach the page at all, let port {port} through this machine's firewall. On a Mac, "
             "allow incoming connections when it asks."
         )
         print(
@@ -190,7 +191,7 @@ def _tell(machine: OwnMachine, chosen: Settings) -> None:
             f"let it trust this machine: {address}/about/ says how."
         )
     else:
-        print(f"{address} has to lead to http://127.0.0.1:{chosen.port}, on this machine.")
+        print(f"{address} has to lead to http://127.0.0.1:{port}, on this machine.")
     if others := machine.other_host_links:
         print("If your phone can't open the link below, this machine has others:\n\n  " + "\n  ".join(others) + "\n")
     print("The Host link is yours alone: whoever has it can host, and see your Groups. Guests join by the Invite link.")

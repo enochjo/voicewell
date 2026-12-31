@@ -19,34 +19,18 @@ _CLOSES_WITHIN_SECONDS = 10
 _WAITS_FOR_GOODBYES_SECONDS = 1
 
 
-class PortTaken(SystemExit):
-    def __init__(self, port: int) -> None:
-        super().__init__(
-            f"Port {port} is already in use. Stop whatever holds it: sudo lsof -nP -iTCP:{port} -sTCP:LISTEN shows what."
-        )
-
-
 def listens(port: int) -> Listening:
-    first = _listens_at("127.0.0.1", port, socket.AF_INET)
+    first = socket.create_server(("127.0.0.1", port))
     return [first, *_listens_on_ipv6(port_of([first]))]
 
 
 def listens_to_phones(port: int) -> Listening:
-    return [_listens_at("", port, socket.AF_INET)]
-
-
-def _listens_at(host: str, port: int, family: socket.AddressFamily) -> socket.socket:
-    try:
-        return socket.create_server((host, port), family=family)
-    except OSError as error:
-        if error.errno != errno.EADDRINUSE:
-            raise
-        raise PortTaken(port) from None
+    return [socket.create_server(("", port))]
 
 
 def _listens_on_ipv6(port: int) -> Listening:
     try:
-        return [_listens_at("::1", port, socket.AF_INET6)]
+        return [socket.create_server(("::1", port), family=socket.AF_INET6)]
     except OSError as error:
         if error.errno not in {errno.EAFNOSUPPORT, errno.EADDRNOTAVAIL}:
             raise

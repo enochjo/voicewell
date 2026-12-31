@@ -14,7 +14,6 @@ __all__ = [
     "EXAMPLE_ADDRESS",
     "FILE_NAME",
     "OWN_FOLDER",
-    "PORT",
     "USUAL_SERVER",
     "WHERE_4_BIT",
     "WIFI",
@@ -31,7 +30,6 @@ __all__ = [
 type TranslatorName = Literal["haiku", "server", "none"]
 
 WIFI = "wifi"
-PORT = 8443
 WHERE_4_BIT = "only for the part of the LLM that writes"
 EXAMPLE_ADDRESS = "https://voicewell.example.com"
 USUAL_SERVER = "http://localhost:11434/v1"
@@ -61,9 +59,6 @@ SERVER_KEY={SERVER_KEY}
 
 # How phones connect: wifi, or this machine's own HTTPS address, such as Tailscale's.
 OWN_ADDRESS={OWN_ADDRESS}
-
-# The port Voicewell listens on, from {LOWEST_PORT} to {HIGHEST_PORT}.
-PORT={PORT}
 """
 
 
@@ -73,7 +68,6 @@ class Settings:
     precision: Precision
     translator: TranslatorChoice
     own_address: str | None
-    port: int
 
 
 @dataclass(frozen=True)
@@ -100,7 +94,6 @@ class _ServersKey:
 @dataclass(frozen=True)
 class _HowReached:
     own_address: str
-    port: int
 
 
 @dataclass(frozen=True)
@@ -144,19 +137,11 @@ def _web_address(said: str) -> SplitResult:
     return parts
 
 
-def _port(said: str) -> int:
-    port = int(said)
-    if not _LOWEST_PORT <= port <= _HIGHEST_PORT:
-        raise ValueError(said)
-    return port
-
-
-_LOWEST_PORT, _HIGHEST_PORT = 1024, 65535
 _NO_KEY = "none"
 _LEFT_OUT: Mapping[str, str] = {
     **as_environment(_LoadedAt("half")),
     **as_environment(_ServersKey(_NO_KEY)),
-    **as_environment(_HowReached(WIFI, PORT)),
+    **as_environment(_HowReached(WIFI)),
 }
 _NO_TRANSLATOR: Mapping[str, str] = as_environment(_WhoTranslates("none"))
 _USUAL: Mapping[str, str] = {
@@ -168,7 +153,6 @@ _USUAL: Mapping[str, str] = {
 _MUST_WORK: Mapping[str, _MustWork] = {
     "server_address": _MustWork(server_address, f"isn't an address such as {USUAL_SERVER}"),
     "own_address": _MustWork(own_address, f"is neither {WIFI} nor an address such as {EXAMPLE_ADDRESS}"),
-    "port": _MustWork(_port, f"isn't a whole number from {_LOWEST_PORT} to {_HIGHEST_PORT}"),
 }
 _ALWAYS = (SpeechModels, _LoadedAt, _WhoTranslates, _HowReached)
 _FOR_TRANSLATOR: Mapping[str, Sequence[type[Haiku | _Server | _ServersKey]]] = {
@@ -197,13 +181,11 @@ def as_far_as_it_reads(file: Path) -> _AsKept:
     said, mistakes = found.settings, _mistakes(found.settings)
     for name in mistakes:
         said = {**said, **({name: _USUAL[name]} if _USUAL.get(name) else _NO_TRANSLATOR)}
-    reached = read_settings(said, _HowReached)
     settings = Settings(
         read_settings(said, SpeechModels),
         read_settings(said, _LoadedAt).precision,
         _translator(said),
-        own_address=own_address(reached.own_address),
-        port=reached.port,
+        own_address=own_address(read_settings(said, _HowReached).own_address),
     )
     strays = [f"it has a line that is no setting of Voicewell's: {stray}" for stray in found.strays]
     return _AsKept(settings, [*strays, *mistakes.values()])
@@ -256,20 +238,17 @@ def _translator(said: Mapping[str, str]) -> TranslatorChoice:
 
 
 def write(settings: Settings, file: Path) -> None:
-    reached = _HowReached(settings.own_address or WIFI, settings.port)
     said = {
         **as_environment(settings.speech_models),
         **as_environment(_LoadedAt(settings.precision)),
         **_as_said(settings.translator),
-        **as_environment(reached),
+        **as_environment(_HowReached(settings.own_address or WIFI)),
     }
     *smaller, biggest = CTC
     filled_in = _FILE.format(
         **{**dict.fromkeys(_NAMES, ""), **_LEFT_OUT, **said},
         SIZES=f"{', '.join(smaller)} or {biggest}",
         WHERE_4_BIT=WHERE_4_BIT,
-        LOWEST_PORT=_LOWEST_PORT,
-        HIGHEST_PORT=_HIGHEST_PORT,
     )
     write_privately(file, filled_in.encode())
 
