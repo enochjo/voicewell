@@ -17,9 +17,14 @@ from voicewell.shared.languages import LanguageCode
 PROCESSOR = torch.device("cpu")
 
 
-def settled(models: FakeSpeechModels) -> WordsHeard:
-    loaded = LoadedSpeechModels(models.encoder, models.llm, models.letters)
-    return loaded.settled(models.sounds)
+def settled(models: FakeSpeechModels) -> WordsHeard | None:
+    return LoadedSpeechModels(models.encoder, models.llm, models.letters).settled(models.sounds)
+
+
+def words_heard(models: FakeSpeechModels) -> WordsHeard:
+    heard = settled(models)
+    assert heard is not None
+    return heard
 
 
 def fittest(hearings: Sequence[HeardAs]) -> str:
@@ -37,7 +42,7 @@ class TestSettlingOnWords:
         ],
     )
     def test_what_the_first_model_misheard_the_second_puts_right(self, drafted: str, said: str) -> None:
-        heard = settled(FakeSpeechModels(Drafted(drafted), llm_hears={"eng_Latn": said}))
+        heard = words_heard(FakeSpeechModels(Drafted(drafted), llm_hears={"eng_Latn": said}))
 
         assert fittest(heard.hearings) == said
 
@@ -47,7 +52,7 @@ class TestSettlingOnWords:
     ) -> None:
         drafted = Drafted("i am sorry", or_else="아이 앰 쏘리요", less_sure_by=less_sure_by)
 
-        heard = settled(FakeSpeechModels(drafted, llm_hears={"eng_Latn": "i am sorry", "kor_Hang": "아이 앰 쏘리"}))
+        heard = words_heard(FakeSpeechModels(drafted, llm_hears={"eng_Latn": "i am sorry", "kor_Hang": "아이 앰 쏘리"}))
 
         assert {hearing.language for hearing in heard.hearings} == languages
         assert fittest(heard.hearings) == "i am sorry"
@@ -56,15 +61,15 @@ class TestSettlingOnWords:
     def test_words_that_only_another_phone_caught_are_offered_too(self, drafted: str) -> None:
         models = FakeSpeechModels(Drafted(drafted), Drafted("we will meet"), llm_hears={"eng_Latn": "we will meat"})
 
-        assert "we will meet" in [hearing.words for hearing in settled(models).hearings]
+        assert "we will meet" in [hearing.words for hearing in words_heard(models).hearings]
 
     def test_nothing_is_made_up_where_the_first_model_hears_nothing(self) -> None:
         models = FakeSpeechModels(Drafted(""), llm_hears={"eng_Latn": "thank you"})
 
-        assert not settled(models).hearings
+        assert settled(models) is None
 
     def test_a_suggested_reading_is_judged_by_how_well_it_fits_the_sound(self) -> None:
-        heard = settled(FakeSpeechModels(Drafted("we will meet"), llm_hears={"eng_Latn": "we will meet"}))
+        heard = words_heard(FakeSpeechModels(Drafted("we will meet"), llm_hears={"eng_Latn": "we will meet"}))
 
         meet, eat = heard.judged([("eng_Latn", "We will meet."), ("eng_Latn", "We will eat.")])
 

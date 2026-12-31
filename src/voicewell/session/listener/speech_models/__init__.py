@@ -86,19 +86,21 @@ class LoadedSpeechModels:
     def live(self, sounds: Sequence[torch.Tensor]) -> list[str]:
         return [self._ctc.written(chances) for chances in self._ctc.chances(sounds)]
 
-    def settled(self, clearest_first: Sequence[torch.Tensor]) -> WordsHeard:
-        chances, *through_others = (self._ctc.chances([sound])[0] for sound in clearest_first)
-        drafts, heard = self._ctc.in_each_language(chances), self._llm.hears(clearest_first[0])
-        likely = self._ctc.likely(chances, drafts)
+    def settled(self, clearest_first: Sequence[torch.Tensor]) -> WordsHeard | None:
+        through_each = [self._ctc.chances([sound])[0] for sound in clearest_first]
+        chances, (drafts, *of_others) = through_each[0], [*map(self._ctc.in_each_language, through_each)]
+        if not any(as_heard(words) for written in (drafts, *of_others) for words in written.values()):
+            return None
+        heard, likely = self._llm.hears(clearest_first[0]), self._ctc.likely(chances, drafts)
         corrected = {language: self._llm.corrected(heard, drafts[language], language) for language in likely}
         said = {
             (language, words): None
-            for written in (drafts, corrected, *map(self._ctc.in_each_language, through_others))
+            for written in (drafts, corrected, *of_others)
             for language, words in written.items()
             if language in (likely or SPEAKABLE) and as_heard(words)
         }
         judged = functools.partial(self._judged, chances=chances, heard=heard)
-        return WordsHeard(judged([*said]) if said else (), judged)
+        return WordsHeard(judged([*said]), judged)
 
     @torch.inference_mode()
     def _judged(self, said: Sequence[_WrittenIn], *, chances: torch.Tensor, heard: Memory) -> Sequence[HeardAs]:

@@ -48,7 +48,7 @@ class GpuListener:
     @torch.inference_mode()
     def _settled(self, clearest_first: Sequence[Stretch]) -> "_HeardOnTheGpu | None":
         words = self._words.settled([_as_loud(stretch.whole.samples) for stretch in clearest_first])
-        return _HeardOnTheGpu(words, self._how_it_sounds(clearest_first), self._gpu) if words.hearings else None
+        return None if words is None else _HeardOnTheGpu(words, self._how_it_sounds(clearest_first), self._gpu)
 
     def _how_it_sounds(self, through_each: Sequence[Stretch]) -> tuple[float, ...]:
         voices = [self._voiceprint(_as_loud(stretch.voice).to(self._gpu.others_on)) for stretch in through_each]
