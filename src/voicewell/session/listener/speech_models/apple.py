@@ -1,13 +1,13 @@
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Literal
 
 import mlx.core as mx
 import numpy as np
 import torch
 
 from voicewell.session.listener.speech_models import Read
-from voicewell.shared.speech_models import Precision
 from voicewell.shared.wire import read_others
 
 __all__ = ["AppleEncoder", "AppleLlm"]
@@ -15,8 +15,10 @@ __all__ = ["AppleEncoder", "AppleLlm"]
 _NUMBERS = mx.float16
 _GROUP = 64
 _EARS_BITS = 8
-_LLM_BITS: Mapping[Precision, int] = {"8-bit": 8, "4-bit": 4}
 _CONVOLUTION_GUARD = 1e-5
+
+type _ApplePrecision = Literal["8-bit", "4-bit"]
+_LLM_BITS: Mapping[_ApplePrecision, int] = {"8-bit": 8, "4-bit": 4}
 
 
 @dataclass(frozen=True)
@@ -64,7 +66,7 @@ class AppleEncoder:
 
 
 class AppleLlm:
-    def __init__(self, folder: str, *, precision: Precision) -> None:
+    def __init__(self, folder: str, *, precision: _ApplePrecision) -> None:
         weights, shape = _Weights(folder), read_others(_config(folder), _WholeShape)
         llm, self._shape, bits = "model.language_model", shape.text_config, _LLM_BITS[precision]
         self._ears = _Ears(weights, shape.audio_config)

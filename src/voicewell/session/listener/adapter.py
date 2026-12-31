@@ -21,8 +21,8 @@ class GpuListener:
         torch.set_num_threads(self._gpu.cores)
         with has_to_fit():
             self._words = load_speech_models(speech_models, encoder=self._gpu.encoder, llm=self._gpu.llm)
-            self._diarizer = Diarizer(self._gpu.diarizer, self._gpu.others_on)
-            self._voiceprint = VoiceprintModel(self._gpu.others_on)
+            self._diarizer = Diarizer(self._gpu.diarizer, self._gpu.voices_on)
+            self._voiceprint = VoiceprintModel(self._gpu.voices_on)
 
     @property
     def streaming(self) -> Streaming:
@@ -51,7 +51,7 @@ class GpuListener:
         return None if words is None else _HeardOnTheGpu(words, self._how_it_sounds(clearest_first), self._gpu)
 
     def _how_it_sounds(self, through_each: Sequence[Stretch]) -> tuple[float, ...]:
-        voices = [self._voiceprint(_as_loud(stretch.voice).to(self._gpu.others_on)) for stretch in through_each]
+        voices = [self._voiceprint(_as_loud(stretch.voice).to(self._gpu.voices_on)) for stretch in through_each]
         voice = torch.nn.functional.normalize(torch.stack(voices), dim=1).mean(dim=0)
         return tuple(voice.tolist())
 

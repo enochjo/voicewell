@@ -30,7 +30,7 @@ class DiarizerSettings:
 
 
 AS_MADE = DiarizerSettings("very_low_latency", Nemotron3DiarizationStreamingConfig())
-FOR_A_PROCESSOR = DiarizerSettings(
+FOR_A_CPU = DiarizerSettings(
     "low_latency",
     Nemotron3DiarizationStreamingConfig(fifo_length=40, speaker_cache_update_period=40, speaker_cache_length=188),
 )

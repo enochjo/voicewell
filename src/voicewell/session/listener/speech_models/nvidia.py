@@ -1,21 +1,23 @@
 import copy
 from collections.abc import Sequence
 from dataclasses import dataclass
+from typing import Literal
 
 import torch
 from transformers import AutoModelForCTC, AutoModelForMultimodalLM, Cache, OmniASRForConditionalGeneration
 
 from voicewell.session.listener.speech_models import Read
 from voicewell.session.listener.speech_models.eight_bits import put_in_eight_bits
-from voicewell.shared.speech_models import Precision
 
 __all__ = ["NvidiaEncoder", "NvidiaLlm"]
 
 _NUMBERS = torch.bfloat16
 
+type _NvidiaPrecision = Literal["half", "8-bit"]
+
 
 class NvidiaEncoder:
-    def __init__(self, folder: str, *, precision: Precision, device: torch.device) -> None:
+    def __init__(self, folder: str, *, precision: _NvidiaPrecision, device: torch.device) -> None:
         self._model = AutoModelForCTC.from_pretrained(folder, local_files_only=True, dtype=_NUMBERS)
         _put_on(device, self._model, precision)
 
@@ -30,7 +32,7 @@ class NvidiaEncoder:
 
 
 class NvidiaLlm:
-    def __init__(self, folder: str, *, precision: Precision, device: torch.device) -> None:
+    def __init__(self, folder: str, *, precision: _NvidiaPrecision, device: torch.device) -> None:
         self._model = AutoModelForMultimodalLM.from_pretrained(folder, local_files_only=True, dtype=_NUMBERS)
         _put_on(device, self._model, precision)
 
@@ -61,8 +63,7 @@ def _of_its_own(cache: Cache) -> Cache:
     return another
 
 
-def _put_on(device: torch.device, model: torch.nn.Module, precision: Precision) -> None:
-    assert precision != "4-bit", "setting up offers 4 bits only on a Mac"
+def _put_on(device: torch.device, model: torch.nn.Module, precision: _NvidiaPrecision) -> None:
     if precision == "8-bit":
         put_in_eight_bits(model)
     model.to(device).eval()

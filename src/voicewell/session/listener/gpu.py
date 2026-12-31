@@ -12,7 +12,7 @@ from pathlib import Path
 import torch
 
 from voicewell.session.listener import ModelsDontFit
-from voicewell.session.listener.diarizer import AS_MADE, FOR_A_PROCESSOR, DiarizerSettings
+from voicewell.session.listener.diarizer import AS_MADE, FOR_A_CPU, DiarizerSettings
 from voicewell.session.listener.speech_models import Encoder, Llm
 from voicewell.shared.machines import NEEDS, gpu_made_by, this_machine
 from voicewell.shared.speech_models import Precision
@@ -26,7 +26,7 @@ _CGROUPS = Path("/sys/fs/cgroup")
 class Gpu:
     encoder: Callable[[str], Encoder]
     llm: Callable[[str], Llm]
-    others_on: torch.device
+    voices_on: torch.device
     diarizer: DiarizerSettings
     cores: int
     threads: Executor | None
@@ -36,29 +36,27 @@ class Gpu:
 
 
 def gpu_here(precision: Precision) -> Gpu:
-    match gpu_made_by(this_machine()):
-        case "NVIDIA" if torch.cuda.is_available():
+    match gpu_made_by(this_machine()), precision:
+        case "NVIDIA", "half" | "8-bit" as offered if torch.cuda.is_available():
             from voicewell.session.listener.speech_models.nvidia import NvidiaEncoder, NvidiaLlm
 
             card = torch.device("cuda")
             return Gpu(
-                encoder=partial(NvidiaEncoder, precision=precision, device=card),
-                llm=partial(NvidiaLlm, precision=precision, device=card),
-                others_on=card,
+                encoder=partial(NvidiaEncoder, precision=offered, device=card),
+                llm=partial(NvidiaLlm, precision=offered, device=card),
+                voices_on=card,
                 diarizer=AS_MADE,
                 cores=_cores_offered(),
                 threads=None,
             )
-        case "Apple":
+        case "Apple", "8-bit" | "4-bit" as offered:
             from voicewell.session.listener.speech_models.apple import AppleEncoder, AppleLlm
-
-            assert precision != "half", "a Mac is never offered half precision"
 
             return Gpu(
                 encoder=AppleEncoder,
-                llm=partial(AppleLlm, precision=precision),
-                others_on=torch.device("cpu"),
-                diarizer=FOR_A_PROCESSOR,
+                llm=partial(AppleLlm, precision=offered),
+                voices_on=torch.device("cpu"),
+                diarizer=FOR_A_CPU,
                 cores=_CORES_LEAVING_SOME_FOR_OTHERS,
                 threads=ThreadPoolExecutor(max_workers=1),
             )
