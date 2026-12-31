@@ -26,22 +26,20 @@ ida sees Start a session with
 ida pictures 4-on-her-start
 hal taps Start another session
 hal taps Chess
-hal taps See Members
+hal sees Leave Group
 hal pictures 5-members
-hal taps ida
-hal sees ida won't see Chess
+hal taps Remove ida
 hal pictures 6-removing
-hal taps Remove from Group
-hal loses Remove from Group
+hal taps Remove ida
+hal sees Delete Group
 hal pictures 7-removed
 ida reloads
 ida sees a new Group
 ida pictures 8-gone-from-her-start
-hal taps Leave Group
-hal sees You're its last Member
-hal pictures 9-leaving
+hal taps Delete Group
+hal pictures 9-deleting
 owner runs voices
-hal confirms Leave Group
+hal taps Delete Group
 hal sees a new Group
 hal pictures 10-left
 owner runs voices

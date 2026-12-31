@@ -10,13 +10,15 @@ Every change to the Phone page's look is reviewed against these rules. A reviewe
 
 ★ **Nested corners are concentric.** A rounded shape inside another has the outer shape's corner minus the gap between them.
 
-★ **The page fills the whole screen.** What scrolls runs on under the clock and Safari's controls, from the top of the screen to its bottom, and no blank strip or fade covers it on the way. A panel that opens makes the page longer. Only the Menu's list scrolls inside itself, when it is too long for the screen. Only the Menu, the naming card and the "Latest" button are pinned, clear of Safari's controls. Nothing ends in a visible cut, a shadow included (the owner, 22 December 2026; ADR 194 for where Safari cuts).
+★ **The page fills the whole screen.** What scrolls runs on under the clock and Safari's controls, from the top of the screen to its bottom, and no blank strip or fade covers it on the way. A panel that opens makes the page longer. Only the Menu's list scrolls inside itself, when it is too long for the screen, and only the row of other Groups swipes sideways, fading out at the screen's edge. Only the Menu, the naming card and the "Latest" button are pinned, clear of Safari's controls. Nothing ends in a visible cut, a shadow included (the owner, 22 December 2026; ADR 194 for where Safari cuts).
 
 **Same job, same look.** Two things that do the same job look and behave the same everywhere. A better look replaces the old one everywhere, or isn't brought in. Google's sign-in button is the one that looks like Google's, not like the page's.
 
 ## Meaning
 
 ★ **What can be tapped looks tappable** (Norman, *The Design of Everyday Things*, signifiers). A button has a shape. A choice in the heading is large blue words with a down arrow in a light circle, and words there that aren't a choice are black with no arrow. An opened row keeps its weight, and only its arrow turns. Nothing tappable is bare words or an unmarked area, and nothing that can't be tapped looks as if it can.
+
+★ **Removing takes two taps, and no explanation.** The first tap on a name's X, or on a red row such as Leave Group, turns it into a red button that says what it does, such as "Remove Ida". The second does it. A tap on anything else puts it back.
 
 ★ **Each colour means one thing, and never alone.** A colour keeps one meaning everywhere, such as red for danger only, and everything without a meaning is neutral. What a colour says is also said by a word or mark, for readers who can't tell colours apart (WCAG 2.2, 1.4.1 "Use of Color").
 

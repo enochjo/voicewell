@@ -1,8 +1,8 @@
-import type { AccountId, Group, Member, ModelSize, VoiceInGroup } from "../wire/front_desk_asks";
+import type { Group, ModelSize, VoiceInGroup } from "../wire/front_desk_asks";
 import type { HostKey } from "../wire/keys";
 import type { LanguageCode, TurnId } from "../wire/session_messages";
 import type { Answered } from "./front_desk";
-import type { AccountRow, MenuRow, StartOpen } from "./place";
+import type { AccountRow, MenuRow, Removable, StartOpen } from "./place";
 import type { ModelKind } from "./sign_in";
 
 export type Connection = "text" | "audio";
@@ -16,7 +16,7 @@ export type PlaceHappening =
   | Answered
   | LanguageHappening
   | StartHappening
-  | MembersHappening
+  | RemovalHappening
   | JoiningHappening
   | MicHappening
   | ConversationHappening
@@ -40,9 +40,9 @@ export type StartHappening =
   | { readonly kind: "account_row_tapped"; readonly row: AccountRow }
   | GroupChosen;
 
-export type MembersHappening =
-  | { readonly kind: "member_tapped"; readonly account: AccountId }
-  | { readonly kind: "remove_member_tapped"; readonly member: Member };
+export type RemovalHappening =
+  | { readonly kind: "removal_tapped"; readonly of: Removable }
+  | { readonly kind: "elsewhere_tapped" };
 
 export type JoiningHappening =
   | { readonly kind: "start_tapped"; readonly key: HostKey; readonly at: number }

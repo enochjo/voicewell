@@ -10,11 +10,11 @@ import { hostLinkIn, invitationHandlers } from "./invitation";
 import { joiningAnswers, joiningHandlers, letIn, opened } from "./joining";
 import { readKept } from "./kept";
 import { languageHandlers, readableOf } from "./languages";
-import { membersAnswers, membersHandlers } from "./members";
 import { membershipAnswers, membershipHandlers } from "./membership";
 import { menuHandlers } from "./menu";
 import { micHandlers } from "./mic";
 import type { Place } from "./place";
+import { removalAnswers, removalHandlers } from "./removal";
 import type { SignInState } from "./sign_in";
 import { checking, signInHandlers } from "./signing_in";
 import { askingForSpeechModels } from "./speech_models";
@@ -101,7 +101,6 @@ function openOn(place: Place): readonly ("account" | "refund" | "credits" | "gro
       return place.row === "refund" ? ["account", "refund"] : ["account"];
     case "groups":
     case "new_group":
-    case "members":
       return ["groups"];
     case "languages":
     case "models":
@@ -114,7 +113,7 @@ const allOver = (place: Place) => place.kind === "start" && place.cancelling ===
 
 const PLACE_ANSWERS = {
   ...startAnswers,
-  ...membersAnswers,
+  ...removalAnswers,
   ...joiningAnswers,
   ...endingAnswers,
   ...membershipAnswers,
@@ -123,7 +122,7 @@ const PLACE_ANSWERS = {
 const PLACE_HANDLERS: Handlers<PlaceHappening> = {
   ...languageHandlers,
   ...startHandlers,
-  ...membersHandlers,
+  ...removalHandlers,
   ...joiningHandlers,
   ...micHandlers,
   ...conversationHandlers,

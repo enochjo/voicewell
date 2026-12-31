@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 import type { PageHeld } from "./page/src/core/held";
-import { membersShown } from "./page/src/core/members";
+import { type MembersShown, membersShown } from "./page/src/core/members";
 import { groupsShown, openShown, startShown } from "./page/src/core/start";
 import { pageAfter } from "./page/src/core/whole_page";
 import type { Member, SignInMark } from "./page/src/wire/front_desk_asks";
@@ -40,26 +40,35 @@ const bob = { kind: "member", group: trial.id, account: accountId(8), name: "Bob
 const members = [me, bob, meInTheClub];
 const remove = ({ group, account }: Member, group_may_go = false) =>
   ({ kind: "remove_member", sign_in: SAMS_SIGN_IN, group, account, group_may_go }) as const;
-const tapSeeMembers = { kind: "panel_tapped", opens: "members" } as const;
+const tapGroup = { kind: "panel_tapped", opens: "groups" } as const;
 const seen = (standing: Partial<Standing> = {}) =>
-  pageAfter(signedInAsSam({ members, ...standing }).page, tapSeeMembers).page;
-const membersOn = (page: PageHeld) => membersShown(page) ?? [];
-const tapped = (page: PageHeld, { account }: Member) => pageAfter(page, { kind: "member_tapped", account }).page;
-const removed = (page: PageHeld, whose: Member) =>
-  pageAfter(tapped(page, whose), { kind: "remove_member_tapped", member: whose });
+  pageAfter(signedInAsSam({ members, ...standing }).page, tapGroup).page;
+const panelOn = (page: PageHeld): MembersShown => {
+  const shown = membersShown(page);
+  if (shown === null) {
+    throw new Error("The page shows no Members");
+  }
+  return shown;
+};
+const removalOf = (page: PageHeld, { account }: Member) => {
+  const { others, own } = panelOn(page);
+  return others.find(({ id }) => id === account)?.removal ?? own;
+};
+const tapped = (page: PageHeld, whose: Member) =>
+  pageAfter(page, { kind: "removal_tapped", of: removalOf(page, whose).of });
+const elsewhere = (page: PageHeld) => pageAfter(page, { kind: "elsewhere_tapped" }).page;
+const removed = (page: PageHeld, whose: Member) => tapped(tapped(page, whose).page, whose);
 
 describe("A Group's Members", () => {
-  test("each Member of the chosen Group shows by name, with what removing them or leaving will do", () => {
+  test("the chosen Group's other Members show by name, and the person may leave", () => {
     const page = seen();
-    const [mine, bobs] = membersOn(page);
 
-    expect(openShown(page).panel).toBe("members");
-    expect(membersOn(page)).toHaveLength(2);
-    expect(bobs).toMatchObject({ ...bob, line: expect.stringContaining("Bob"), note: null, ready: true });
-    expect(mine).toMatchObject({ ...me, line: something, note: null, ready: true });
-    expect(membersOn(pageAfter(page, tapSeeMembers).page)).toEqual([]);
-    expect(openShown(tapped(page, bob)).member).toBe(bob.account);
-    expect(openShown(tapped(tapped(page, bob), bob)).member).toBeNull();
+    expect(openShown(page)).toMatchObject({ panel: "groups", leaf: "groups" });
+    expect(panelOn(page)).toMatchObject({
+      others: [{ name: "Bob", removal: { stage: "offered", note: null } }],
+      own: { of: { kind: "leave_group" }, stage: "offered", note: null },
+    });
+    expect(membersShown(pageAfter(page, tapGroup).page)).toBeNull();
   });
 
   test("a Group just made is asked for at once, so it stays chosen and its Members can be seen", () => {
@@ -74,43 +83,57 @@ describe("A Group's Members", () => {
     const known = pageAfter(made.page, answered(seeAccount, samsAccount({ groups, members: itsMembers }))).page;
 
     expect(made.effects).toEqual([asking(seeAccount)]);
-    expect(groupsShown(made.page).members).toBe("no_group");
-    expect(groupsShown(known).members).toBe("ready");
+    expect(openShown(pageAfter(made.page, tapGroup).page)).toMatchObject({ panel: "groups", leaf: null });
     expect(startShown(made.page)).toMatchObject({ group: { name: "Choir" }, button: { ready: true } });
-    expect(groupsShown(known)).toMatchObject({
-      groups: [{ chosen: false }, { chosen: false }, { ...choir, chosen: true }],
-      making: false,
+    expect(groupsShown(known).making).toBe(false);
+    expect(groupsShown(pageAfter(known, tapGroup).page).others).toEqual([trial, bookClub]);
+    expect(panelOn(pageAfter(known, tapGroup).page)).toMatchObject({
+      others: [],
+      own: { of: { kind: "delete_group" } },
     });
-    expect(membersOn(pageAfter(known, tapSeeMembers).page)).toMatchObject([{ name: "Sam", you: true }]);
   });
 });
 
 describe("Removing a Member", () => {
-  test("a Member removed goes from the Group, which stays open on those left", () => {
-    const asked = removed(seen(), bob);
-    const gone = pageAfter(asked.page, answered(remove(bob), samsAccount({ members: [me, meInTheClub] }))).page;
+  test("one tap only asks for a second, and the second removes that Member, with the panel still open", () => {
+    const once = tapped(seen(), bob);
+    const twice = tapped(once.page, bob);
+    const gone = pageAfter(twice.page, answered(remove(bob), samsAccount({ members: [me, meInTheClub] }))).page;
 
-    expect(asked.effects).toEqual([asking(remove(bob))]);
-    expect(membersOn(asked.page)).toMatchObject([{ note: null }, { note: something, ready: false }]);
-    expect(membersOn(gone)).toMatchObject([{ ...me, note: null, ready: true }]);
-    expect(openShown(gone)).toMatchObject({ panel: "members", member: null });
+    expect(once.effects).toEqual([]);
+    expect(removalOf(once.page, bob)).toMatchObject({ stage: "waiting", says: expect.stringContaining("Bob") });
+    expect(twice.effects).toEqual([asking(remove(bob))]);
+    expect(removalOf(twice.page, bob).stage).toBe("asking");
+    expect(tapped(twice.page, bob).effects).toEqual([]);
+    expect(panelOn(gone).others).toEqual([]);
+    expect(openShown(gone).panel).toBe("groups");
   });
 
-  test("a removal that gets no answer says so on that Member's row, and may be tapped again", () => {
-    const lost = pageAfter(removed(seen(), bob).page, answered(remove(bob), null));
-    const onAnother = pageAfter(tapped(removed(seen(), bob).page, me), answered(remove(bob), null)).page;
+  test("a tap on anything else puts back what waited for its second tap", () => {
+    const once = tapped(seen(), bob).page;
+    const leaving = tapped(once, me).page;
+
+    expect(elsewhere(once)).toEqual(seen());
+    expect(tapped(elsewhere(once), bob).effects).toEqual([]);
+    expect([removalOf(leaving, bob).stage, removalOf(leaving, me).stage]).toEqual(["offered", "waiting"]);
+  });
+
+  test("a removal that gets no answer says so, and one more tap tries it again", () => {
+    const asked = removed(seen(), bob).page;
+    const lost = pageAfter(elsewhere(asked), answered(remove(bob), null));
+    const wentThrough = pageAfter(lost.page, answered(seeAccount, samsAccount({ members: [me, meInTheClub] }))).page;
 
     expect(lost.effects).toEqual([asking(seeAccount)]);
-    expect(membersOn(lost.page)).toMatchObject([{ note: null }, { note: something, ready: true }]);
-    expect(membersOn(onAnother)).toMatchObject([{ note: null }, { note: null }]);
-    expect(pageAfter(lost.page, { kind: "remove_member_tapped", member: bob }).effects).toEqual([asking(remove(bob))]);
-    const wentThrough = pageAfter(lost.page, answered(seeAccount, samsAccount({ members: [me, meInTheClub] }))).page;
-    expect(membersOn(wentThrough)).toHaveLength(1);
+    expect(removalOf(lost.page, bob)).toMatchObject({ stage: "waiting", note: something });
+    expect(removalOf(lost.page, me)).toMatchObject({ stage: "offered", note: null });
+    expect(tapped(lost.page, bob).effects).toEqual([asking(remove(bob))]);
+    expect(removalOf(elsewhere(lost.page), bob)).toMatchObject({ stage: "offered", note: null });
+    expect(panelOn(wentThrough).others).toEqual([]);
   });
 
   test("someone removed while looking at a Group's Members sees the Group go, not another's Members", () => {
     const after = pageAfter(
-      tapped(seen(), bob),
+      tapped(seen(), bob).page,
       answered(seeAccount, samsAccount({ groups: [bookClub], members: [meInTheClub] })),
     ).page;
 
@@ -120,29 +143,25 @@ describe("Removing a Member", () => {
 });
 
 describe("Leaving a Group", () => {
-  test("the last Member is told that leaving does more than it does for others, and only then may the Group go", () => {
-    const shut = pageAfter(seen(), { kind: "group_chosen", group: bookClub }).page;
-    const chosen = pageAfter(shut, tapSeeMembers).page;
-    const shared = seen({ members: [meInTheClub, { ...bob, group: bookClub.id }], groups: [bookClub] });
-    const [others] = membersOn(shared);
-    const [last] = membersOn(chosen);
+  test("leaving takes two taps, and only the last Member's deletes the Group", () => {
+    const last = seen({ groups: [bookClub], members: [meInTheClub] });
 
-    expect(last).toMatchObject({ ...meInTheClub, line: something });
-    expect(last?.line).not.toBe(others?.line);
-    expect(removed(chosen, meInTheClub).effects).toEqual([asking(remove(meInTheClub, true))]);
+    expect(tapped(seen(), me).effects).toEqual([]);
     expect(removed(seen(), me).effects).toEqual([asking(remove(me, false))]);
+    expect(panelOn(last).own.of.kind).toBe("delete_group");
+    expect(tapped(last, meInTheClub).effects).toEqual([]);
+    expect(removed(last, meInTheClub).effects).toEqual([asking(remove(meInTheClub, true))]);
   });
 
-  test("whoever became the last Member unseen stays, is told so, and leaves with another tap", () => {
-    const asked = removed(seen(), me).page;
-    const kept = pageAfter(asked, answered(remove(me), samsAccount({ members: [me, meInTheClub] }))).page;
-    const [before] = membersOn(asked);
-    const [now] = membersOn(kept);
+  test("whoever became the last Member unseen stays, and deletes the Group only with two more taps", () => {
+    const alone = samsAccount({ members: [me, meInTheClub] });
+    const kept = pageAfter(removed(seen(), me).page, answered(remove(me), alone)).page;
+    const whileWaiting = pageAfter(tapped(seen(), me).page, answered(seeAccount, alone)).page;
 
-    expect(openShown(kept)).toMatchObject({ panel: "members", member: me.account });
-    expect(now).toMatchObject({ ready: true });
-    expect(now?.line).not.toBe(before?.line);
-    expect(pageAfter(kept, { kind: "remove_member_tapped", member: me }).effects).toEqual([asking(remove(me, true))]);
+    for (const page of [kept, whileWaiting]) {
+      expect(panelOn(page).own).toMatchObject({ of: { kind: "delete_group" }, stage: "offered" });
+      expect(removed(page, me).effects).toEqual([asking(remove(me, true))]);
+    }
   });
 
   test("whoever leaves a Group starts with another, or with a new one when it was their only one", () => {
