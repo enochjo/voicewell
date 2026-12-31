@@ -136,8 +136,8 @@ class _WordsProcessor(Protocol):
 
 
 class _Letters(ABC):
-    def __init__(self, folder: str, *, on: torch.device, scores: torch.device, loses_clean_sound: bool) -> None:
-        self._device, self._scores = on, scores
+    def __init__(self, folder: str, *, on: torch.device, loses_clean_sound: bool) -> None:
+        self._device = on
         self._processor = _processor(folder)
         self._loses_clean_sound = loses_clean_sound
         self._blank: int = AutoConfig.from_pretrained(folder).blank_token_id
@@ -161,9 +161,9 @@ class _Letters(ABC):
         allowed[:, self._never_heard] = -torch.inf
         spelled = [_spelled(words, self._places) for words in said]
         losses = torch.nn.functional.ctc_loss(
-            allowed.log_softmax(dim=-1).to(self._scores)[:, None].expand(-1, len(said), -1),
+            allowed.log_softmax(dim=-1)[:, None].expand(-1, len(said), -1),
             torch.nn.utils.rnn.pad_sequence([torch.tensor(each) for each in spelled], batch_first=True).to(
-                self._scores
+                chances.device
             ),
             torch.full((len(said),), len(chances)),
             torch.tensor([len(each) for each in spelled]),
@@ -195,10 +195,8 @@ class _Letters(ABC):
 class _Ctc(_Letters):
     def __init__(self, model: SpeechModel, precision: Precision, gpu: Gpu, *, loses_clean_sound: bool) -> None:
         folder = model_folder(model.name, revision=model.revision)
-        super().__init__(folder, on=gpu.device, scores=gpu.scores_ctc, loses_clean_sound=loses_clean_sound)
-        self._model = AutoModelForCTC.from_pretrained(
-            folder, local_files_only=True, dtype=_HALF_PRECISION, attn_implementation=gpu.attention
-        )
+        super().__init__(folder, on=gpu.device, loses_clean_sound=loses_clean_sound)
+        self._model = AutoModelForCTC.from_pretrained(folder, local_files_only=True, dtype=_HALF_PRECISION)
         _put_on(gpu, self._model, precision)
 
     @override
@@ -215,7 +213,7 @@ class _AppleCtc(_Letters):
         from voicewell.session.listener.apple import AppleEncoder
 
         folder = model_folder(model.name, revision=model.revision)
-        super().__init__(folder, on=gpu.scores_ctc, scores=gpu.scores_ctc, loses_clean_sound=loses_clean_sound)
+        super().__init__(folder, on=gpu.device, loses_clean_sound=loses_clean_sound)
         self._encoder = AppleEncoder(folder)
 
     @override
@@ -260,9 +258,7 @@ class _Llm:
         self._device = gpu.device
         folder = model_folder(model.name, revision=model.revision)
         self._processor = _processor(folder)
-        self._model = AutoModelForMultimodalLM.from_pretrained(
-            folder, local_files_only=True, dtype=_HALF_PRECISION, attn_implementation=gpu.attention
-        )
+        self._model = AutoModelForMultimodalLM.from_pretrained(folder, local_files_only=True, dtype=_HALF_PRECISION)
         _put_on(gpu, self._model, precision)
         letters = _letters(self._processor.tokenizer)
         self._places = _places(letters)

@@ -4,7 +4,6 @@ from collections.abc import Callable, Generator
 from concurrent.futures import Executor, ThreadPoolExecutor
 from contextlib import contextmanager
 from dataclasses import dataclass
-from typing import Literal
 
 import torch
 
@@ -17,8 +16,6 @@ _SAID_WITHOUT_A_TYPE = "out of memory"
 @dataclass(frozen=True)
 class Gpu:
     device: torch.device
-    scores_ctc: torch.device
-    attention: Literal["sdpa", "eager"]
     threads: Executor | None
     falls_behind: bool
     gives_back_memory: Callable[[], None] | None
@@ -43,22 +40,16 @@ def _empty_apples_cache() -> None:
 def gpu_here() -> Gpu:
     match gpu_made_by(this_machine()):
         case "NVIDIA" if torch.cuda.is_available():
-            nvidia = torch.device("cuda")
+            return Gpu(torch.device("cuda"), threads=None, falls_behind=False, gives_back_memory=None)
+        case "Apple":
             return Gpu(
-                nvidia, scores_ctc=nvidia, attention="sdpa", threads=None, falls_behind=False, gives_back_memory=None
-            )
-        case "Apple" if torch.backends.mps.is_available():
-            processor = torch.device("cpu")
-            return Gpu(
-                processor,
-                scores_ctc=processor,
-                attention="sdpa",
+                torch.device("cpu"),
                 threads=ThreadPoolExecutor(max_workers=1),
                 falls_behind=True,
                 gives_back_memory=_empty_apples_cache,
             )
         case _:
-            sys.exit(f"{NEEDS}. PyTorch finds neither here, and the models never run on a CPU.")
+            sys.exit(f"{NEEDS}. PyTorch finds no NVIDIA card here, and the models never run on a CPU.")
 
 
 @contextmanager
