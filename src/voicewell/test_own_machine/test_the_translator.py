@@ -13,7 +13,8 @@ from starlette.types import Message
 from voicewell.hosting.groups import AccountId
 from voicewell.hosting.page_asks import KEY_BYTES, SEE_ACCOUNT, Hosting, SeeAccount
 from voicewell.own_machine.main import Outside, OwnMachine, assembled
-from voicewell.own_machine.reached import AtOwnAddress
+from voicewell.own_machine.network.fake import FakeNetwork
+from voicewell.own_machine.reached import OnTheWifi
 from voicewell.own_machine.terminal.fake import FakeTerminal
 from voicewell.own_machine.translator_ready import answers_or_stops, keep_ready
 from voicewell.session.listener.fake import FakeListener
@@ -200,9 +201,8 @@ async def _at_home(choice: OpenAiCompatible, folder: Path) -> AsyncGenerator[_At
     clock = SteppedClock()
     server = _LoadsOnDemand(clock)
     translator = translator_of(choice, clock, made=lambda: httpx2.MockTransport(server.answer))
-    outside = Outside(
-        FakeListener([]), PromptingWriter(translator), clock, AtOwnAddress("https://a.test"), folder, folder
-    )
+    reached = OnTheWifi(folder / "certificates", FakeNetwork("192.168.1.5"), clock, port=8443)
+    outside = Outside(FakeListener([]), PromptingWriter(translator), clock, reached, folder, folder)
     machine = assembled(outside, choice)
     kept = started(keep_ready(translator, machine.sessions, clock))
     try:

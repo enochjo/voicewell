@@ -13,6 +13,7 @@ from voicewell.session.listener.speech_models.apple import AppleEncoder, AppleLl
 from voicewell.session.listener.speech_models.fake import Drafted, FakeSpeechModels
 from voicewell.session.listener.speech_models.nvidia import NvidiaEncoder, NvidiaLlm
 from voicewell.shared.languages import LanguageCode
+from voicewell.shared.speech_models import Precision
 
 CPU = torch.device("cpu")
 
@@ -129,23 +130,28 @@ def a_sound(seconds: float) -> torch.Tensor:
 
 ON_NVIDIA = partial(NvidiaLlm, precision="half", device=CPU)
 ON_NVIDIA_IN_8_BITS = partial(NvidiaLlm, precision="8-bit", device=CPU)
-ON_A_MAC = partial(AppleLlm, precision="8-bit")
+ON_A_MAC_IN_HALF = partial(AppleLlm, precision="half")
+ON_A_MAC_IN_8_BITS = partial(AppleLlm, precision="8-bit")
 ON_A_MAC_IN_4_BITS = partial(AppleLlm, precision="4-bit")
 
 
 class TestEachMachinesArithmetic:
+    @pytest.mark.parametrize("precision", ["half", "8-bit", "4-bit"])
     @torch.inference_mode()
-    def test_a_mac_hears_a_sound_as_nvidia_does(self, ctc_folder: str) -> None:
+    def test_a_mac_hears_a_sound_as_nvidia_does(self, ctc_folder: str, precision: Precision) -> None:
         sound = a_sound(1.0)
 
         (on_nvidia,), (on_a_mac,) = (
             encoder([sound])
-            for encoder in (NvidiaEncoder(ctc_folder, precision="half", device=CPU), AppleEncoder(ctc_folder))
+            for encoder in (
+                NvidiaEncoder(ctc_folder, precision="half", device=CPU),
+                AppleEncoder(ctc_folder, precision=precision),
+            )
         )
 
         assert torch.allclose(on_a_mac, on_nvidia, atol=0.1)
 
-    @pytest.mark.parametrize("loaded", [ON_A_MAC, ON_A_MAC_IN_4_BITS])
+    @pytest.mark.parametrize("loaded", [ON_A_MAC_IN_HALF, ON_A_MAC_IN_8_BITS, ON_A_MAC_IN_4_BITS])
     @torch.inference_mode()
     def test_a_mac_reads_after_a_sound_as_nvidia_does(self, llm_folder: str, loaded: Callable[[str], Llm]) -> None:
         on_nvidia, on_a_mac = (
@@ -154,7 +160,9 @@ class TestEachMachinesArithmetic:
 
         assert torch.allclose(on_a_mac, on_nvidia, atol=0.1)
 
-    @pytest.mark.parametrize("loaded", [ON_NVIDIA, ON_NVIDIA_IN_8_BITS, ON_A_MAC, ON_A_MAC_IN_4_BITS])
+    @pytest.mark.parametrize(
+        "loaded", [ON_NVIDIA, ON_NVIDIA_IN_8_BITS, ON_A_MAC_IN_HALF, ON_A_MAC_IN_8_BITS, ON_A_MAC_IN_4_BITS]
+    )
     @torch.inference_mode()
     def test_going_back_to_a_letter_reads_on_as_if_the_rest_was_never_read(
         self, llm_folder: str, loaded: Callable[[str], Llm]

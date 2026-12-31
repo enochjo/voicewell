@@ -10,7 +10,6 @@ __all__ = ["Gpu", "Hardware", "NoGpu"]
 class Gpu:
     made_by: GpuMaker
     name: str
-    memory_gb: int
 
 
 @dataclass(frozen=True)

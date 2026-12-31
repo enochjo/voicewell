@@ -174,7 +174,7 @@ class _Rental:
         haiku = as_environment(HaikuSettings(HeldByRunPod.ANTHROPIC_KEY)) if self._errand.asks_haiku else {}
         return GpuJob(
             self._name,
-            GpuNeeds(_LOADED.memory_gb_by_precision["half"], _LOADED.disk_gb),
+            GpuNeeds(_LOADED.memory_gb, _LOADED.disk_gb),
             code_address=shelf.link_to_read(self._code, lasts),
             code_headers={},
             start_script=_START_SCRIPT,

@@ -40,7 +40,7 @@ from voicewell.hosting.page_asks import (
 from voicewell.own_machine.command import withdraw_the_host_link
 from voicewell.own_machine.main import Outside, assembled
 from voicewell.own_machine.network.fake import FakeNetwork
-from voicewell.own_machine.reached import AtOwnAddress, OnTheWifi
+from voicewell.own_machine.reached import OnTheWifi
 from voicewell.own_machine.terminal.fake import FakeTerminal
 from voicewell.played_phone import Phone
 from voicewell.session.listener.fake import FakeListener
@@ -149,25 +149,11 @@ async def test_nothing_is_said_of_money_members_or_google(tmp_path: Path) -> Non
 )
 def test_everyone_is_told_where_their_words_go(tmp_path: Path, translator: TranslatorChoice, words_go: str) -> None:
     clock = SystemClock()
-    outside = Outside(FakeListener([]), NoTranslator(), clock, AtOwnAddress("https://a.test"), tmp_path, tmp_path)
+    reached = OnTheWifi(tmp_path / "certificates", FakeNetwork("192.168.1.5"), clock, port=8443)
+    outside = Outside(FakeListener([]), NoTranslator(), clock, reached, tmp_path, tmp_path)
 
     told = assembled(outside, translator).sessions.sound_goes
     assert [each for each in ("Anthropic", "llm.example.com", "may send", "no further") if each in told] == [words_go]
-
-
-@pytest.mark.parametrize(
-    ("own_address", "is_told"), [("https://a.test", True), (None, False)], ids=["an address of one's own", "the Wi-Fi"]
-)
-def test_everyone_is_told_if_a_service_on_the_way_may_hear_and_read(
-    tmp_path: Path, own_address: str | None, *, is_told: bool
-) -> None:
-    on_the_wifi = OnTheWifi(tmp_path / "certificates", FakeNetwork("192.168.1.5"), SystemClock(), port=8443)
-    reached = on_the_wifi if own_address is None else AtOwnAddress(own_address)
-    outside = Outside(FakeListener([]), NoTranslator(), SystemClock(), reached, tmp_path, tmp_path)
-
-    sound_goes = assembled(outside, NoTranslator()).sessions.sound_goes
-
-    assert ("Cloudflare Tunnel" in sound_goes) == is_told
 
 
 @at_home

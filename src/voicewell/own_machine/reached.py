@@ -7,9 +7,9 @@ from typing import Protocol
 from voicewell.own_machine.certificates import Certificates
 from voicewell.own_machine.network import HOME_NETWORKS, Link, Network
 from voicewell.shared.clock import Clock
-from voicewell.shared.serving import Listening, listens, listens_to_phones
+from voicewell.shared.serving import Listening, listens_to_phones
 
-__all__ = ["AtOwnAddress", "OnTheWifi", "Reached", "listens_for"]
+__all__ = ["OnTheWifi", "Reached", "listens_for_phones"]
 
 _USUAL_PORT = 8443
 _JOINS_ONLY_TWO = 31
@@ -20,28 +20,12 @@ class Reached(Protocol):
     def addresses(self) -> Sequence[str]: ...
 
     @property
-    def certificates(self) -> Certificates | None: ...
-
-    @property
-    def may_be_overheard(self) -> bool: ...
+    def certificates(self) -> Certificates: ...
 
     def has_moved(self) -> bool: ...
 
 
-class AtOwnAddress:
-    certificates = None
-    may_be_overheard = True
-
-    def __init__(self, address: str) -> None:
-        self.addresses = (address,)
-
-    def has_moved(self) -> bool:
-        return False
-
-
 class OnTheWifi:
-    may_be_overheard = False
-
     def __init__(self, folder: Path, network: Network, clock: Clock, *, port: int) -> None:
         self._network = network
         self._port = port
@@ -49,8 +33,7 @@ class OnTheWifi:
         self._found = _reached_by_phones(network.links())
         if not self._found:
             sys.exit(
-                "This machine has no address on a home network, so phones can't reach it. Connect it to your Wi-Fi, or "
-                "give it an HTTPS address of its own with scripts/run-at-home --ask."
+                "This machine has no address on a home network, so phones can't reach it. Connect it to your Wi-Fi."
             )
         self.certificates.serve(self._found)
 
@@ -65,11 +48,11 @@ class OnTheWifi:
         return self._found[0] != was[0]
 
 
-def listens_for(own_address: str | None) -> Listening:
-    opens, port = listens_to_phones if own_address is None else listens, _USUAL_PORT
+def listens_for_phones() -> Listening:
+    port = _USUAL_PORT
     while True:
         try:
-            return opens(port)
+            return listens_to_phones(port)
         except OSError as error:
             if error.errno != errno.EADDRINUSE:
                 raise

@@ -1,6 +1,5 @@
 import re
 import stat
-from collections.abc import Mapping
 from pathlib import Path
 
 import pytest
@@ -16,8 +15,8 @@ from voicewell.shared.machines import Machine
 from voicewell.shared.speech_models import Precision, SpeechModels
 from voicewell.shared.translator import Haiku, NoTranslator, OpenAiCompatible
 
-_CARD = Gpu("NVIDIA", "NVIDIA GeForce RTX 4090", 24)
-_MAC = Gpu("Apple", "this Mac", 8)
+_CARD = Gpu("NVIDIA", "NVIDIA GeForce RTX 4090")
+_MAC = Gpu("Apple", "this Mac")
 _ENTER = ""
 _ONLY_ITS_OWNER_READS = 0o600
 
@@ -37,107 +36,77 @@ def _kept(folder: Path) -> Settings:
     return settings.read(folder / settings.FILE_NAME)
 
 
-def test_enter_all_the_way_gives_the_usual_models_no_translator_and_the_wifi(tmp_path: Path) -> None:
-    _set_up(tmp_path, *[_ENTER] * 5)
+def test_enter_all_the_way_gives_the_usual_models_and_no_translator(tmp_path: Path) -> None:
+    _set_up(tmp_path, *[_ENTER] * 4)
 
-    assert _kept(tmp_path) == Settings(SpeechModels("3B", "1B"), "half", NoTranslator(), own_address=None)
+    assert _kept(tmp_path) == Settings(SpeechModels("3B", "1B"), "half", NoTranslator(), ())
 
 
 def test_a_mac_is_offered_the_smallest_models_in_8_bits(tmp_path: Path) -> None:
-    _set_up(tmp_path, *[_ENTER] * 5, on=_MAC)
+    _set_up(tmp_path, *[_ENTER] * 4, on=_MAC)
 
     assert (_kept(tmp_path).speech_models, _kept(tmp_path).precision) == (SpeechModels("300M", "300M"), "8-bit")
 
 
-@pytest.mark.parametrize(
-    ("on", "sizes", "offered"),
-    [
-        (_CARD, ("3B", "1B"), {"half": 16, "8-bit": 11}),
-        (_CARD, ("300M", "300M"), {"half": 9, "8-bit": 8}),
-        (_MAC, ("300M", "300M"), {"8-bit": 8, "4-bit": 7}),
-    ],
-)
-def test_each_machine_offers_its_own_precisions_with_the_memory_each_takes(
-    tmp_path: Path, *, on: Gpu, sizes: tuple[str, str], offered: Mapping[Precision, int]
-) -> None:
-    terminal = _set_up(tmp_path, *sizes, *[_ENTER] * 3, on=on)
+@pytest.mark.parametrize("on", [_CARD, _MAC])
+@pytest.mark.parametrize("precision", ["half", "8-bit"])
+def test_any_size_and_precision_offered_is_taken_as_chosen(tmp_path: Path, *, on: Gpu, precision: Precision) -> None:
+    _set_up(tmp_path, "7B", "7B", precision, _ENTER, on=on)
 
-    (question,) = [line for line in terminal.shown.splitlines() if line.startswith("Precision")]
-    told = re.findall(r"(half|\d-bit)\D+(\d+) GB", question)
-    assert {precision: int(needs) for precision, needs in told} == offered
+    assert _kept(tmp_path) == Settings(SpeechModels("7B", "7B"), precision, NoTranslator(), ())
 
 
-@pytest.mark.parametrize(("on", "lacks", "has"), [(_CARD, "4-bit", "8-bit"), (_MAC, "half", "4-bit")])
-def test_a_precision_that_the_machine_lacks_is_asked_for_again(
-    tmp_path: Path, *, on: Gpu, lacks: Precision, has: Precision
-) -> None:
-    _set_up(tmp_path, "300M", "300M", lacks, has, _ENTER, _ENTER, on=on)
+def test_4_bits_are_offered_on_a_mac_alone(tmp_path: Path) -> None:
+    _set_up(tmp_path, *[_ENTER] * 2, "4-bit", _ENTER, on=_MAC)
+    assert _kept(tmp_path).precision == "4-bit"
 
-    assert _kept(tmp_path).precision == has
+    _set_up(tmp_path, *[_ENTER] * 2, "4-bit", "8-bit", _ENTER, on=_CARD, ask=True)
+    assert _kept(tmp_path).precision == "8-bit"
 
 
 def test_haikus_key_is_typed_unseen_and_kept_where_only_its_owner_can_read_it(tmp_path: Path) -> None:
-    terminal = _set_up(
-        tmp_path, "1B", "300M", "8-bit", "haiku", _ENTER, "haiku", "sk-ant-1", "https://home.example.com/"
-    )
+    terminal = _set_up(tmp_path, "1B", "300M", "8-bit", "haiku", _ENTER, "haiku", "sk-ant-1")
 
     file = tmp_path / settings.FILE_NAME
-    assert _kept(tmp_path) == Settings(
-        SpeechModels("1B", "300M"), "8-bit", Haiku("sk-ant-1"), own_address="https://home.example.com"
-    )
+    assert _kept(tmp_path) == Settings(SpeechModels("1B", "300M"), "8-bit", Haiku("sk-ant-1"), ())
     assert terminal.asked_unseen == ["", "sk-ant-1"]
     assert "sk-ant-1" not in terminal.shown
-    assert re.search(r"\bword.*Anthropic", terminal.shown)
     assert stat.S_IMODE(file.stat().st_mode) == _ONLY_ITS_OWNER_READS
 
 
 def test_a_server_of_ones_own_needs_an_address_and_a_model_but_no_key(tmp_path: Path) -> None:
-    _set_up(tmp_path, _ENTER, _ENTER, _ENTER, "local", "localhost", _ENTER, _ENTER, "gemma", _ENTER, "wifi")
+    _set_up(tmp_path, _ENTER, _ENTER, _ENTER, "local", "localhost", _ENTER, _ENTER, "gemma", _ENTER)
 
     assert _kept(tmp_path).translator == OpenAiCompatible("http://localhost:11434/v1", "gemma", None)
 
 
 def test_an_answer_that_is_none_of_those_offered_is_asked_for_again(tmp_path: Path) -> None:
-    _set_up(tmp_path, "2B", "7b", _ENTER, "4-bit", "8-BIT", "yes", "NONE", "http://plain.example.com", "wifi", on=_CARD)
+    _set_up(tmp_path, "2B", "7b", _ENTER, "4-bit", "8-BIT", "yes", "NONE")
 
     assert _kept(tmp_path).speech_models == SpeechModels("7B", "1B")
 
 
-def test_models_too_big_for_the_machine_are_chosen_again_unless_wanted_all_the_same(tmp_path: Path) -> None:
-    terminal = _set_up(tmp_path, "7B", "7B", _ENTER, _ENTER, "7B", "7B", _ENTER, "y", _ENTER, _ENTER)
+def test_every_translators_answers_are_kept_so_enter_brings_them_back(tmp_path: Path) -> None:
+    models = [_ENTER] * 3
+    server = OpenAiCompatible("http://10.0.0.7:8000/v1", "gemma", "sk-own")
+    _set_up(tmp_path, *models, "haiku", "sk-ant-1")
+    _set_up(tmp_path, *models, "local", server.address, server.model, "sk-own", ask=True)
+    _set_up(tmp_path, *models, "none", ask=True)
 
-    assert re.search(r"\b34 GB.*\b24 GB", terminal.shown)
-    assert _kept(tmp_path).speech_models == SpeechModels("7B", "7B")
+    _set_up(tmp_path, *models, "haiku", _ENTER, ask=True)
+    assert _kept(tmp_path).translator == Haiku("sk-ant-1")
 
-
-def test_enter_all_the_way_ends_on_a_card_too_small_for_any_models(tmp_path: Path) -> None:
-    terminal = _set_up(tmp_path, *[_ENTER] * 5, on=Gpu("NVIDIA", "NVIDIA GeForce GTX 1060", 6))
-
-    assert terminal.shown.count("Even the smallest") == 1
-    assert (_kept(tmp_path).speech_models, _kept(tmp_path).precision) == (SpeechModels("300M", "300M"), "8-bit")
-
-
-def test_kept_models_too_big_for_the_card_give_way_to_ones_that_fit(tmp_path: Path) -> None:
-    _set_up(tmp_path, "7B", "7B", _ENTER, "y", _ENTER, _ENTER)
-    _set_up(tmp_path, *[_ENTER] * 9, ask=True)
-
-    assert _kept(tmp_path).speech_models == SpeechModels("3B", "1B")
-
-
-def test_whoever_gives_an_address_of_their_own_is_told_first_who_may_hear_on_the_way(tmp_path: Path) -> None:
-    terminal = _set_up(tmp_path, *[_ENTER] * 5)
-
-    before_the_question = terminal.shown.partition("wifi, or an address")[0]
-    assert "Cloudflare Tunnel" in before_the_question
+    _set_up(tmp_path, *models, "local", *[_ENTER] * 3, ask=True)
+    assert _kept(tmp_path).translator == server
 
 
 def test_it_asks_once_then_only_when_told_to_with_the_last_answers_as_they_stand(tmp_path: Path) -> None:
-    _set_up(tmp_path, "1B", "1B", _ENTER, "haiku", "sk-ant-1", _ENTER)
+    _set_up(tmp_path, "1B", "1B", _ENTER, "haiku", "sk-ant-1")
     unasked = _set_up(tmp_path)
-    _set_up(tmp_path, "3B", *[_ENTER] * 5, ask=True)
+    _set_up(tmp_path, "3B", *[_ENTER] * 4, ask=True)
 
     assert "--ask" in unasked.shown
-    assert _kept(tmp_path) == Settings(SpeechModels("3B", "1B"), "half", Haiku("sk-ant-1"), own_address=None)
+    assert _kept(tmp_path) == Settings(SpeechModels("3B", "1B"), "half", Haiku("sk-ant-1"), ())
 
 
 def test_a_machine_with_no_gpu_to_use_is_told_so_before_any_question(tmp_path: Path) -> None:
@@ -170,7 +139,7 @@ def test_a_machine_that_can_not_run_the_models_is_told_what_is_needed_before_any
 def test_a_mac_with_macos_14_or_later_is_asked_the_questions(tmp_path: Path, release: str) -> None:
     set_up(
         tmp_path,
-        FakeTerminal([_ENTER] * 5),
+        FakeTerminal([_ENTER] * 4),
         ThisMachinesHardware(Machine("macOS", release, "arm64")),
         ask=False,
     )
@@ -183,8 +152,6 @@ def test_a_mac_with_macos_14_or_later_is_asked_the_questions(tmp_path: Path, rel
     [
         ("CTC=2B", ("CTC", "300M", "1B", "3B", "7B")),
         ("TRANSLATOR=haiku", ("ANTHROPIC_API_KEY",)),
-        ("OWN_ADDRESS=http://home.example.com", ("OWN_ADDRESS", "wifi", "https://")),
-        ("OWN_ADDRESS=https://[", ("OWN_ADDRESS", "wifi", "https://")),
         ("TRANSLATOR=local\nSERVER_MODEL=gemma\nSERVER_ADDRESS=localhost:11434/v1", ("SERVER_ADDRESS",)),
         ("CTCS=3B", ("CTCS",)),
     ],
@@ -205,13 +172,13 @@ def test_a_slip_in_the_file_is_told_with_what_is_allowed_there(
 def test_with_a_slip_in_the_file_the_questions_start_from_the_rest_of_it(tmp_path: Path) -> None:
     file = tmp_path / settings.FILE_NAME
     file.write_text("CTC=2B\nLLM=300M\nTRANSLATOR=local\nSERVER_ADDRESS=localhost\nSERVER_MODEL=gemma\nCTCS=3B\n")
-    terminal = _set_up(tmp_path, *[_ENTER] * 8, ask=True)
+    terminal = _set_up(tmp_path, *[_ENTER] * 7, ask=True)
 
     assert _kept(tmp_path) == Settings(
         SpeechModels("3B", "300M"),
         "half",
         OpenAiCompatible("http://localhost:11434/v1", "gemma", None),
-        own_address=None,
+        (),
     )
     (told,) = [line for line in terminal.shown.splitlines() if "CTCS" in line]
     assert str(file) in told
@@ -219,9 +186,6 @@ def test_with_a_slip_in_the_file_the_questions_start_from_the_rest_of_it(tmp_pat
 
 
 def test_an_address_that_can_not_work_is_asked_for_again(tmp_path: Path) -> None:
-    _set_up(
-        tmp_path, *[_ENTER] * 3, "local", "http://[", "http://my server", _ENTER, "gemma", _ENTER, "https://[", "WiFi"
-    )
+    _set_up(tmp_path, *[_ENTER] * 3, "local", "http://[", "http://my server", _ENTER, "gemma", _ENTER)
 
     assert _kept(tmp_path).translator == OpenAiCompatible("http://localhost:11434/v1", "gemma", None)
-    assert _kept(tmp_path).own_address is None

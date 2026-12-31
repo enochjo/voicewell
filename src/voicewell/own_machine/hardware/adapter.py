@@ -1,4 +1,3 @@
-import os
 import subprocess
 
 from voicewell.own_machine.hardware import Gpu, NoGpu
@@ -6,7 +5,7 @@ from voicewell.shared.machines import NEEDS, Machine, gpu_made_by
 
 __all__ = ["ThisMachinesHardware"]
 
-_ASKS_THE_DRIVER = ("nvidia-smi", "--query-gpu=name,memory.total", "--format=csv,noheader,nounits")
+_ASKS_THE_DRIVER = ("nvidia-smi", "--query-gpu=name", "--format=csv,noheader")
 _ANSWERS_WITHIN_SECONDS = 30
 
 
@@ -17,8 +16,7 @@ class ThisMachinesHardware:
     def gpu(self) -> Gpu | NoGpu:
         match gpu_made_by(self._machine):
             case "Apple":
-                memory_bytes = os.sysconf("SC_PHYS_PAGES") * os.sysconf("SC_PAGE_SIZE")
-                return Gpu("Apple", "this Mac", round(memory_bytes / 2**30))
+                return Gpu("Apple", "this Mac")
             case "NVIDIA":
                 return _nvidia_card()
             case None:
@@ -35,5 +33,4 @@ def _nvidia_card() -> Gpu | NoGpu:
         return NoGpu(f"{NEEDS}. NVIDIA's driver doesn't answer here: `nvidia-smi` has to work first.")
     if not (cards := said.strip().splitlines()):
         return NoGpu(f"{NEEDS}. NVIDIA's driver is here, but finds no card.")
-    name, _, megabytes = cards[0].rpartition(",")
-    return Gpu("NVIDIA", name.strip(), round(int(megabytes) / 1024))
+    return Gpu("NVIDIA", cards[0].strip())

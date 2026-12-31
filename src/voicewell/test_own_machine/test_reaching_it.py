@@ -16,7 +16,7 @@ from starlette.websockets import WebSocket
 
 from voicewell.own_machine.network import Link
 from voicewell.own_machine.network.fake import FakeNetwork
-from voicewell.own_machine.reached import OnTheWifi, listens_for
+from voicewell.own_machine.reached import OnTheWifi, listens_for_phones
 from voicewell.shared.clock import Clock
 from voicewell.shared.clock.adapter import SystemClock
 from voicewell.shared.clock.fake import SettlingLoop, SteppedClock
@@ -37,12 +37,11 @@ def _reached(folder: Path, network: FakeNetwork, clock: Clock | None = None) -> 
     return OnTheWifi(folder / "certificates", network, clock or SteppedClock(), port=8443)
 
 
-@pytest.mark.parametrize("own_address", [None, "https://home.example.com"])
-def test_it_listens_on_the_next_port_while_another_program_holds_one(own_address: str | None) -> None:
+def test_it_listens_on_the_next_port_while_another_program_holds_one() -> None:
     ports = []
     with contextlib.ExitStack() as held:
         for _ in range(2):
-            listening = listens_for(own_address)
+            listening = listens_for_phones()
             for each in listening:
                 held.enter_context(each)
             ports.append(port_of(listening))

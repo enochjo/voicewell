@@ -1,24 +1,31 @@
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Literal
 
 import mlx.core as mx
 import numpy as np
 import torch
 
 from voicewell.session.listener.speech_models import Read
+from voicewell.shared.speech_models import Precision
 from voicewell.shared.wire import read_others
 
 __all__ = ["AppleEncoder", "AppleLlm"]
 
 _NUMBERS = mx.float16
 _GROUP = 64
-_EARS_BITS = 8
 _CONVOLUTION_GUARD = 1e-5
 
-type _ApplePrecision = Literal["8-bit", "4-bit"]
-_LLM_BITS: Mapping[_ApplePrecision, int] = {"8-bit": 8, "4-bit": 4}
+type _Linear = Callable[[mx.array], mx.array]
+
+
+@dataclass(frozen=True)
+class _Bits:
+    ears: int | None
+    llm: int | None
+
+
+_BITS: Mapping[Precision, _Bits] = {"half": _Bits(None, None), "8-bit": _Bits(8, 8), "4-bit": _Bits(8, 4)}
 
 
 @dataclass(frozen=True)
@@ -56,28 +63,29 @@ class _WholeShape:
 
 
 class AppleEncoder:
-    def __init__(self, folder: str) -> None:
+    def __init__(self, folder: str, *, precision: Precision) -> None:
         weights, shape = _Weights(folder), read_others(_config(folder), _EncoderShape)
-        self._ears = _Ears(weights, shape.audio_config)
-        self._head = weights.linear("ctc_head", bits=_EARS_BITS)
+        bits = _BITS[precision].ears
+        self._ears = _Ears(weights, shape.audio_config, bits=bits)
+        self._head = weights.linear("ctc_head", bits=bits)
 
     def __call__(self, sounds: Sequence[torch.Tensor]) -> Sequence[torch.Tensor]:
         return [_as_torch(self._head(self._ears(sound))[0]) for sound in sounds]
 
 
 class AppleLlm:
-    def __init__(self, folder: str, *, precision: _ApplePrecision) -> None:
+    def __init__(self, folder: str, *, precision: Precision) -> None:
         weights, shape = _Weights(folder), read_others(_config(folder), _WholeShape)
-        llm, self._shape, bits = "model.language_model", shape.text_config, _LLM_BITS[precision]
-        self._ears = _Ears(weights, shape.audio_config)
-        self._projection = weights.linear("model.multi_modal_projector", bits=_EARS_BITS)
+        llm, self._shape, bits = "model.language_model", shape.text_config, _BITS[precision]
+        self._ears = _Ears(weights, shape.audio_config, bits=bits.ears)
+        self._projection = weights.linear("model.multi_modal_projector", bits=bits.ears)
         self._letters = weights.plain(f"{llm}.embed_tokens.weight")
         self._layers = [
-            _LlmLayer(weights, f"{llm}.layers.{number}", self._shape, bits=bits)
+            _LlmLayer(weights, f"{llm}.layers.{number}", self._shape, bits=bits.llm)
             for number in range(self._shape.num_hidden_layers)
         ]
         self._norm = weights.plain(f"{llm}.norm.weight")
-        self._head = weights.linear("lm_head", bits=bits)
+        self._head = weights.linear("lm_head", bits=bits.llm)
 
     def __call__(self, sound: torch.Tensor) -> "_Remembered":
         nothing = mx.zeros((1, self._shape.num_attention_heads, 0, self._shape.head_dim), dtype=_NUMBERS)
@@ -136,7 +144,7 @@ class _Passed:
 
 
 class _LlmLayer:
-    def __init__(self, weights: "_Weights", at: str, shape: _LlmShape, *, bits: int) -> None:
+    def __init__(self, weights: "_Weights", at: str, shape: _LlmShape, *, bits: int | None) -> None:
         self._shape = shape
         self._norm = weights.plain(f"{at}.input_layernorm.weight")
         self._attention = _Attention(weights, f"{at}.self_attn", out="o", bits=bits, heads=shape.num_attention_heads)
@@ -166,19 +174,20 @@ class _LlmLayer:
 
 
 class _Ears:
-    def __init__(self, weights: "_Weights", shape: _EarsShape) -> None:
+    def __init__(self, weights: "_Weights", shape: _EarsShape, *, bits: int | None) -> None:
         tower = "model.audio_tower"
         self._convolutions = [
             _Convolution(weights, f"{tower}.subsampling.conv_layers.{number}", stride)
             for number, stride in enumerate(shape.conv_stride)
         ]
         self._norm_before = weights.norm(f"{tower}.subsampling.layer_norm", shape.layer_norm_eps)
-        self._projection = weights.linear(f"{tower}.subsampling.projection", bits=_EARS_BITS)
+        self._projection = weights.linear(f"{tower}.subsampling.projection", bits=bits)
         self._places = weights.kernel(f"{tower}.encode_positions.conv.weight")
         self._places_bias = weights.plain(f"{tower}.encode_positions.conv.bias")
         self._place_groups = shape.num_conv_pos_embedding_groups
         self._layers = [
-            _EarsLayer(weights, f"{tower}.layers.{number}", shape) for number in range(shape.num_hidden_layers)
+            _EarsLayer(weights, f"{tower}.layers.{number}", shape, bits=bits)
+            for number in range(shape.num_hidden_layers)
         ]
         self._norm_after = weights.norm(f"{tower}.layer_norm", shape.layer_norm_eps)
 
@@ -206,14 +215,12 @@ class _Convolution:
 
 
 class _EarsLayer:
-    def __init__(self, weights: "_Weights", at: str, shape: _EarsShape) -> None:
+    def __init__(self, weights: "_Weights", at: str, shape: _EarsShape, *, bits: int | None) -> None:
         self._norm = weights.norm(f"{at}.layer_norm", shape.layer_norm_eps)
-        self._attention = _Attention(
-            weights, f"{at}.attention", out="out", bits=_EARS_BITS, heads=shape.num_attention_heads
-        )
+        self._attention = _Attention(weights, f"{at}.attention", out="out", bits=bits, heads=shape.num_attention_heads)
         self._feed_norm = weights.norm(f"{at}.final_layer_norm", shape.layer_norm_eps)
-        self._widen = weights.linear(f"{at}.feed_forward.intermediate_dense", bits=_EARS_BITS)
-        self._narrow = weights.linear(f"{at}.feed_forward.output_dense", bits=_EARS_BITS)
+        self._widen = weights.linear(f"{at}.feed_forward.intermediate_dense", bits=bits)
+        self._narrow = weights.linear(f"{at}.feed_forward.output_dense", bits=bits)
 
     def __call__(self, states: mx.array) -> mx.array:
         attended = states + self._attention(self._attention.heads(self._norm(states)), mask=None)
@@ -228,7 +235,7 @@ class _Heads:
 
 
 class _Attention:
-    def __init__(self, weights: "_Weights", at: str, *, out: str, bits: int, heads: int) -> None:
+    def __init__(self, weights: "_Weights", at: str, *, out: str, bits: int | None, heads: int) -> None:
         self._query, self._key, self._value, self._out = (
             weights.linear(f"{at}.{part}_proj", bits=bits) for part in ("q", "k", "v", out)
         )
@@ -247,7 +254,17 @@ class _Attention:
 
 
 @dataclass(frozen=True)
-class _Linear:
+class _WholeLinear:
+    weight: mx.array
+    bias: mx.array | None
+
+    def __call__(self, states: mx.array) -> mx.array:
+        written = states @ self.weight.T
+        return written if self.bias is None else written + self.bias
+
+
+@dataclass(frozen=True)
+class _QuantizedLinear:
     weight: mx.array
     scales: mx.array
     offsets: mx.array
@@ -289,12 +306,14 @@ class _Weights:
         mx.eval(weight)
         return weight
 
-    def linear(self, name: str, *, bits: int) -> _Linear:
+    def linear(self, name: str, *, bits: int | None) -> _Linear:
+        bias = self.plain(f"{name}.bias") if f"{name}.bias" in self._unread else None
+        if bits is None:
+            return _WholeLinear(self.plain(f"{name}.weight"), bias)
         packed, scales, offsets = mx.quantize(self._unread.pop(f"{name}.weight"), group_size=_GROUP, bits=bits)
         scales, offsets = scales.astype(_NUMBERS), offsets.astype(_NUMBERS)
         mx.eval(packed, scales, offsets)
-        bias = f"{name}.bias"
-        return _Linear(packed, scales, offsets, self.plain(bias) if bias in self._unread else None, bits)
+        return _QuantizedLinear(packed, scales, offsets, bias, bits)
 
     def norm(self, name: str, guard: float) -> _Norm:
         return _Norm(self.plain(f"{name}.weight"), self.plain(f"{name}.bias"), guard)

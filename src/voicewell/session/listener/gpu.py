@@ -49,12 +49,12 @@ def gpu_here(precision: Precision) -> Gpu:
                 cores=_cores_offered(),
                 threads=None,
             )
-        case "Apple", "8-bit" | "4-bit" as offered:
+        case "Apple", _:
             from voicewell.session.listener.speech_models.apple import AppleEncoder, AppleLlm
 
             return Gpu(
-                encoder=AppleEncoder,
-                llm=partial(AppleLlm, precision=offered),
+                encoder=partial(AppleEncoder, precision=precision),
+                llm=partial(AppleLlm, precision=precision),
                 voices_on=torch.device("cpu"),
                 diarizer=FOR_A_CPU,
                 cores=_CORES_LEAVING_SOME_FOR_OTHERS,

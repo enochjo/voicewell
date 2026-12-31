@@ -13,7 +13,8 @@ from voicewell.hosting.groups import Group
 from voicewell.hosting.page_asks import START_SESSION, Hosting
 from voicewell.hosting.phone_page import PHONE_PAGE
 from voicewell.own_machine.main import Outside, OwnMachine, assembled
-from voicewell.own_machine.reached import AtOwnAddress
+from voicewell.own_machine.network.fake import FakeNetwork
+from voicewell.own_machine.reached import OnTheWifi
 from voicewell.session.listener.fake import FakeListener
 from voicewell.session.writer.fake import FakeWriter
 from voicewell.shared.clock import Clock
@@ -27,6 +28,17 @@ from voicewell.shared.wire import read_exactly
 __all__ = ["ServedAtHome", "served_at_home"]
 
 
+class _AtLocalhost(OnTheWifi):
+    def __init__(self, address: str, folder: Path, clock: Clock) -> None:
+        super().__init__(folder / "certificates", FakeNetwork("192.168.1.5"), clock, port=443)
+        self._address = address
+
+    @property
+    @override
+    def addresses(self) -> Sequence[str]:
+        return (self._address,)
+
+
 class ServedAtHome(OnPhones):
     def __init__(self, clock: Clock, folder: Path, address: str, *, conversation: Sequence[tuple[str, str]]) -> None:
         super().__init__(clock, address, conversation)
@@ -36,7 +48,7 @@ class ServedAtHome(OnPhones):
             FakeListener(self._script.said),
             FakeWriter(clock, delay=0),
             self._sessions_clock,
-            AtOwnAddress(address),
+            _AtLocalhost(address, folder, clock),
             folder,
             PHONE_PAGE,
         )
