@@ -44,6 +44,7 @@ class Recording:
         self.id = recording_id
         self.clearness = Clearness()
         self.left = False
+        self.caught_up = True
         self._streaming = streaming
         self._sound = Sound(rate)
         self._turns = TurnsInARecording(streaming)
@@ -66,6 +67,7 @@ class Recording:
         if step.stop > self._sound.end:
             return None
         self._next_frame += self._streaming.frames_per_step
+        self.caught_up = self._streaming.step(self._next_frame).stop > self._sound.end
         samples = self._sound.between(step.start, end=step.stop)
         return DiarizerStep(self.id, samples, frame, self._time(frame), self._so_far)
 

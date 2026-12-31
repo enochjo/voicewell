@@ -1,13 +1,17 @@
 # 227. The Listener runs on an NVIDIA GPU or a Mac
 
-Someone at home may have only a Mac, so the Listener runs on Apple's GPU too. A CPU is too slow. `src/voicewell/shared/machines.py` says which machines will do, and others are refused before any download. `src/voicewell/session/listener/gpu.py` holds what differs between the two:
+Someone at home may have only a Mac, so the Listener runs there too. A CPU alone is too slow. `src/voicewell/shared/machines.py` says which machines will do. `src/voicewell/session/listener/gpu.py` picks what differs:
 
-- **CTC's score of some words** has no Apple version in PyTorch 2.8, so that step runs on the CPU.
-- **Apple's built-in attention** reportedly looks ahead at later letters at half precision. The models use Transformers' plain attention there.
-- **Two threads on Apple's GPU** can crash the program, so all work runs on one.
+- **The Speech models' arithmetic** is PyTorch on NVIDIA and MLX on a Mac, where PyTorch settled turns about 40 seconds late. The rules stand once above both.
+- **The Diarizer and voiceprints** use a Mac's processor, and there the Diarizer looks less often and remembers less.
+- **Two threads in MLX** can crash the program, so on a Mac the Speech models keep to one.
 
-The Speech models run at half precision, as always on voicewell.stream, or in 8 bits. There, weights are whole numbers with a scale for each row, turned back as each layer is used. A model is loaded at half precision and then made smaller, so it never takes the memory of its full download. On an NVIDIA GPU, that took the 300M pair from 6.2 GB to 4.0, with the same words for three clips.
+Talk without a pause fills lines of 14 seconds, and an M1 fell further behind with each. So:
 
-That layer is ours. We rejected torchao, which does the same sum but must keep step with PyTorch; optimum-quanto, last released in March 2025; and both Transformers' Metal quantizing and PyTorch's hidden 8-bit multiplication, as neither works on NVIDIA.
+- **Live words hear only the newest seconds again**, with 3 before them. On 70 seconds of known text, 39 letters were wrong, against 40 when the whole line was heard.
+- **After a correction the LLM reads 16 letters on**, then twice as many while it agrees.
+- **A line settles in short steps**, so live words get in between.
 
-The cost: this hasn't run on a real Mac, so its speed is unknown.
+Languages are asked about one after another. The sound is read only once for all, so a batch would save little.
+
+The cost: on a Mac the Diarizer cuts turns a quarter of a second later, and two arithmetic parts must hear alike. Tests hold them against each other with small made-up models.

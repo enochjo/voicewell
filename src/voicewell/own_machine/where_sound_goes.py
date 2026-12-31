@@ -6,14 +6,9 @@ from voicewell.shared.translator import Haiku, NoTranslator, OpenAiCompatible, T
 
 __all__ = ["where_sound_goes_at_home"]
 
-_ON_THE_WAY = (
-    " If a service such as a Cloudflare Tunnel carries this page, it can hear the sound and read the words too."
-)
 
-
-def where_sound_goes_at_home(translator: TranslatorChoice, *, may_be_overheard: bool) -> str:
-    told = where_sound_goes("the Host's own computer", words_go=_words_go(translator))
-    return f"{told}{_ON_THE_WAY}" if may_be_overheard else told
+def where_sound_goes_at_home(translator: TranslatorChoice) -> str:
+    return where_sound_goes("the Host's own computer", words_go=_words_go(translator))
 
 
 def _words_go(translator: TranslatorChoice) -> str:

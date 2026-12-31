@@ -1,3 +1,4 @@
+import asyncio
 import gc
 from collections.abc import Mapping, Sequence
 
@@ -6,7 +7,7 @@ import numpy.typing as npt
 import pytest
 import torch
 
-from voicewell.session.listener.fake import Said, sound_at
+from voicewell.session.listener.fake import FakeListener, Said, sound_at
 from voicewell.test_session.playing import (
     EVERY_PHONE,
     MINUTE,
@@ -537,6 +538,60 @@ class TestSpeaking:
             await session.play_for(11)
 
             assert sound_held() - before >= TEN_SECONDS_OF_SPEECH_BYTES
+
+
+class TestOnAMachineThatFellBehind:
+    @played
+    @pytest.mark.parametrize("still_talking_or_done_at", [8, 12])
+    async def test_who_carries_on_before_their_first_words_are_settled_is_settled_once_and_whole(
+        self, still_talking_or_done_at: int
+    ) -> None:
+        script = [
+            Said("Ann", 1.0, "shall we start", EVERY_PHONE),
+            Said("Ben", 4.0, "we will meet", EVERY_PHONE),
+            Said("Ben", 6.7, "in the hall tomorrow at nine", EVERY_PHONE),
+        ]
+        listener = FakeListener(script)
+        listener.has_time_to_settle = asyncio.Semaphore(0)
+        async with a_session(listener) as session:
+            host = await the_host_hearing(session, script, seconds=still_talking_or_done_at, reads="kor_Hang")
+            listener.has_time_to_settle.release()
+            await session.play_for(4)
+            listener.has_time_to_settle.release()
+            await session.play_for(1)
+
+            assert shown(host) == ["[kor_Hang] SHALL WE START", "[kor_Hang] WE WILL MEET IN THE HALL TOMORROW AT NINE"]
+
+    @played
+    async def test_live_words_catch_up_at_once_with_all_that_was_said_meanwhile(self) -> None:
+        script = [Said("Ann", 1.0, "one two three four five six seven eight nine ten", EVERY_PHONE)]
+        listener = FakeListener(script)
+        listener.has_time_for_live = asyncio.Semaphore(0)
+        async with a_session(listener) as session:
+            host = await the_host_hearing(session, script, seconds=5)
+            for _ in range(2):
+                listener.has_time_for_live.release()
+            await session.play_for(0.1)
+
+            assert host.screen.bubbles[0].heard == "one two three four five six seven eight"
+
+    @played
+    async def test_live_words_show_while_some_phone_always_has_sound_waiting(self) -> None:
+        script = [Said("Ann", 2.0, "one two three four five six seven eight nine ten", EVERY_PHONE)]
+        listener = FakeListener(script)
+        async with a_session(listener) as session:
+            host = await the_host(session)
+            guests = [await a_guest(session, name=name) for name in ("guest 1", "guest 2", "guest 3")]
+            for phone in (host, *guests):
+                await phone.tap(sound_at(script, "any"))
+                await session.play_for(0.18)
+            listener.has_time_to_hear = asyncio.Semaphore(0)
+            for _ in range(25):
+                await session.play_for(0.2)
+                if listener.has_time_to_hear.locked():
+                    listener.has_time_to_hear.release()
+
+            assert host.screen.bubbles[0].heard == "one two three four five six"
 
 
 def sound_held() -> int:

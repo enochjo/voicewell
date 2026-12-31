@@ -36,10 +36,11 @@ exhaustive = true
 layers = [
     "start",
     "main | command",
+    "translator_key",
     "host_link | settings | translator_ready | website",
     "reached | sessions | where_sound_goes",
     "certificates",
-    "hardware | network | private_files | terminal",
+    "hardware | key_store | network | private_files | terminal",
 ]
 
 [[tool.importlinter.contracts]]
@@ -99,7 +100,7 @@ name = "What is shared imports one way"
 type = "layers"
 containers = ["voicewell.shared"]
 exhaustive = true
-layers = ["translator", "desk_link | home_shelf", "machine_memory | serving | settings | wire", "clock | languages | locks | machines | speech_models | tasks | voiceprints"]
+layers = ["translator", "desk_link | home_shelf", "machine_memory | serving | settings | speech_models | wire", "clock | languages | locks | machines | tasks | voiceprints"]
 
 [[tool.importlinter.contracts]]
 name = "The Benchmark imports one way"

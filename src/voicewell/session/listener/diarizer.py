@@ -16,27 +16,38 @@ from transformers.models.nemotron3_diarization.processing_nemotron3_diarization 
 )
 
 from voicewell.session.listener import DiarizerStep, RememberedWhileHeld, Streaming
-from voicewell.session.listener.gpu import Gpu
 from voicewell.session.listener.model_files import model_folder
 
 _MODEL = "nvidia/Nemotron-3-Diarization"
 _MODEL_REVISION = "52a432672732425e4c19765b9fec9b5810e6f4ba"
-_MODEL_MODE = "very_low_latency"
 _LOG_GUARD = 2**-24
 
 
+@dataclass(frozen=True)
+class DiarizerSettings:
+    mode: str
+    remembering: Nemotron3DiarizationStreamingConfig
+
+
+AS_MADE = DiarizerSettings("very_low_latency", Nemotron3DiarizationStreamingConfig())
+FOR_A_CPU = DiarizerSettings(
+    "low_latency",
+    Nemotron3DiarizationStreamingConfig(fifo_length=40, speaker_cache_update_period=40, speaker_cache_length=188),
+)
+
+
 class Diarizer:
-    def __init__(self, gpu: Gpu) -> None:
+    def __init__(self, settings: DiarizerSettings, device: torch.device) -> None:
         folder = model_folder(_MODEL, revision=_MODEL_REVISION)
         diarizer = AutoModelForAudioFrameClassification.from_pretrained(
-            folder, local_files_only=True, dtype=torch.float32, attn_implementation=gpu.attention
+            folder, local_files_only=True, dtype=torch.float32
         )
-        diarizer.to(gpu.device).eval()
+        diarizer.to(device).eval()
         self._model: Nemotron3DiarizationForAudioFrameClassification = diarizer
-        self._remembering: Nemotron3DiarizationStreamingConfig = diarizer.config.streaming_config
+        self._remembering = settings.remembering
         made: Callable[[str], Nemotron3DiarizationProcessor] = AutoProcessor.from_pretrained
         processor = made(folder)
-        processor.set_streaming_mode(_MODEL_MODE)
+        processor.set_streaming_mode(settings.mode)
         self._chunk_frames: int = processor.num_mel_frames_per_step // processor.subsampling_factor
         self.streaming = Streaming(
             frame_samples=processor.feature_extractor.hop_length,
@@ -45,7 +56,7 @@ class Diarizer:
             chunk=processor.num_samples_per_audio_chunk,
             reach_back=-processor.audio_chunk_start(0),
         )
-        self._view = _View(processor, gpu.device)
+        self._view = _View(processor, device)
         self._memories = WeakKeyDictionary[RememberedWhileHeld, Nemotron3DiarizationSpeakerCache]()
 
     @torch.inference_mode()

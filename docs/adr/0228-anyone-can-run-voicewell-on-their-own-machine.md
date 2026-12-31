@@ -3,13 +3,13 @@
 `src/voicewell/own_machine/` is a program beside the Front desk. It serves the same Phone page and runs one session at a time. What both share is in `src/voicewell/hosting/`.
 
 - **The Host link signs in**, once the server says so. The Front desk never does, so a crafted link does nothing there. A new link shuts out the old.
-- **An Account's money and Members are each there or not**, and the page draws from that. It never asks where it runs. The server says where sound goes.
-- **The machine is its own certificate authority**, as phones give the mic only over HTTPS. The authority can vouch only for home networks' addresses. We send no HSTS, which would forbid passing the warning.
-- **Someone with an HTTPS address uses that instead.** Phones say that a service carrying it can hear all.
-- **All it keeps is in one folder**, `own-machine/`.
+- **An Account's money and Members are each there or not**, and the page draws from that. The server says where sound goes.
+- **The machine is its own certificate authority**, and can vouch only for home networks' addresses. We send no HSTS, which would forbid passing the warning.
+- **API keys are in the Keychain** or Linux's password store, never a file. Without one, each start asks.
+- **All else it keeps is in one folder**, `own-machine/`.
 - **Later starts need no internet**, bar a Translator (ADR 229).
-- **Phones get the home network's address**, never a VPN's.
-- **Enter alone chooses no Translator.**
+- **Phones get the home network's address**, no VPN's.
+- **Each start asks**. Enter takes the last answer, each kept at once, even for another Translator. It gives no advice.
 
 We rejected:
 

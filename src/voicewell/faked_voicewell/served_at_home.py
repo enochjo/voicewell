@@ -13,7 +13,8 @@ from voicewell.hosting.groups import Group
 from voicewell.hosting.page_asks import START_SESSION, Hosting
 from voicewell.hosting.phone_page import PHONE_PAGE
 from voicewell.own_machine.main import Outside, OwnMachine, assembled
-from voicewell.own_machine.reached import AtOwnAddress
+from voicewell.own_machine.network.fake import FakeNetwork
+from voicewell.own_machine.reached import OnTheWifi
 from voicewell.session.listener.fake import FakeListener
 from voicewell.session.writer.fake import FakeWriter
 from voicewell.shared.clock import Clock
@@ -32,17 +33,23 @@ class ServedAtHome(OnPhones):
         super().__init__(clock, address, conversation)
         self._script = Script(clock)
         self._sessions_clock = SkippingClock(clock)
+        reached = OnTheWifi(folder / "certificates", FakeNetwork("192.168.1.5"), clock, port=443)
+        self._on_the_wifi, self._here = (each.removeprefix("http") for each in (reached.addresses[0], address))
         outside = Outside(
             FakeListener(self._script.said),
             FakeWriter(clock, delay=0),
             self._sessions_clock,
-            AtOwnAddress(address),
+            reached,
             folder,
             PHONE_PAGE,
         )
         self.machine: OwnMachine = assembled(outside, Haiku("no-key"))
         self._room = Room(self.machine.web_app, self._sessions_clock, self._script)
         self._web = httpx2.ASGITransport(self.machine.web_app)
+
+    @property
+    def host_link(self) -> str:
+        return self.machine.host_link.replace(self._on_the_wifi, self._here)
 
     @override
     async def _voicewell_answers(self, phone: str, request: Request) -> httpx2.Response:
@@ -53,7 +60,11 @@ class ServedAtHome(OnPhones):
             begun = read_exactly(answer.text, START_SESSION.answers)
             if isinstance(begun, Hosting) and begun.host_key in (await request.body()).decode():
                 self._script.begins_again()
-        return answer
+        return httpx2.Response(
+            answer.status_code,
+            headers={name: value.replace(self._on_the_wifi, self._here) for name, value in answer.headers.items()},
+            content=answer.content.replace(self._on_the_wifi.encode(), self._here.encode()),
+        )
 
     def remembers(self, group: Group, people: Sequence[str]) -> None:
         remember(self.machine.groups, group, people)

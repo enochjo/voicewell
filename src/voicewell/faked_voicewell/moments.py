@@ -276,9 +276,9 @@ async def _has_groups(voicewell: ServedVoicewell, *names: str) -> list[Group]:
 @asynccontextmanager
 async def _start_at_home(voicewell: ServedAtHome, phone: HeldPhone) -> AsyncGenerator[None, None]:
     ann = voicewell.someone(ANN)
-    ann.opens_the_host_link(voicewell.machine.host_link)
+    ann.opens_the_host_link(voicewell.host_link)
     voicewell.remembers(await ann.makes(GROUP), _VOICES[GROUP])
-    await opens(voicewell, phone, voicewell.machine.host_link.removeprefix(voicewell.address))
+    await opens(voicewell, phone, voicewell.host_link.removeprefix(voicewell.address))
     await phone.sees(GROUP)
     yield
 

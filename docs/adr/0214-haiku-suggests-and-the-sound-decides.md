@@ -2,7 +2,7 @@
 
 The speech models know what a turn sounded like, and the Translator knows what people say. Here it was Haiku (ADR 226). At each pause:
 
-1. CTC writes the turn down through up to three Phones, once in the letters of each language spoken. The LLM corrects the clearest Phone's drafts wherever it hears something else.
+1. CTC writes the turn down through up to three Phones, once in each language's letters. The LLM corrects the clearest Phone's drafts that fit within 100 nats of the best.
 2. Both models score how well each hearing fits the sound. The best-fitting language is taken, after adding up how much worse each language fitted all that Voice said before, up to 50 nats.
 3. The Translator suggests three readings in it, or none for a cough, which then goes.
 4. Both models score those too. A reading wins unless it fits worse than the best hearing by over a nat a letter.

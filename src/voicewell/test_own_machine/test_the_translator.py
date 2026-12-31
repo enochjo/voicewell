@@ -13,7 +13,8 @@ from starlette.types import Message
 from voicewell.hosting.groups import AccountId
 from voicewell.hosting.page_asks import KEY_BYTES, SEE_ACCOUNT, Hosting, SeeAccount
 from voicewell.own_machine.main import Outside, OwnMachine, assembled
-from voicewell.own_machine.reached import AtOwnAddress
+from voicewell.own_machine.network.fake import FakeNetwork
+from voicewell.own_machine.reached import OnTheWifi
 from voicewell.own_machine.terminal.fake import FakeTerminal
 from voicewell.own_machine.translator_ready import answers_or_stops, keep_ready
 from voicewell.session.listener.fake import FakeListener
@@ -78,8 +79,8 @@ def test_the_terminal_says_what_is_waited_for_and_goes_on_once_it_answers(tmp_pa
         ((_OLLAMA, _refusing(404, 'model "gemma3:4b" not found')), ("gemma3:4b", "SERVER_MODEL")),
         ((_OLLAMA, _refusing(200, "<html>A router's page</html>")), ("SERVER_ADDRESS",)),
         ((_OLLAMA, _refusing(500, "model requires more system memory")), ("more system memory",)),
-        ((_PAID, _refusing(401, "wrong key a-key")), ("SERVER_KEY",)),
-        ((Haiku("sk-ant-1"), _refusing(401, "invalid x-api-key")), ("ANTHROPIC_API_KEY",)),
+        ((_PAID, _refusing(401, "wrong key a-key")), ("its API key",)),
+        ((Haiku("sk-ant-1"), _refusing(401, "invalid x-api-key")), ("your Anthropic API key",)),
         ((Haiku("sk-ant-1"), _refusing(400, "Your credit balance is too low")), ("credit balance is too low",)),
         ((Haiku("sk-ant-1"), _unreachable), ("Anthropic", "internet")),
     ],
@@ -91,7 +92,7 @@ def test_voicewell_stops_and_says_what_to_correct_if_nothing_would_be_translated
         _started_with(*translated_by, tmp_path)
 
     said = str(stopped_with.value)
-    assert [words for words in (*told, str(tmp_path / "settings.txt"), "TRANSLATOR=none") if words not in said] == []
+    assert [words for words in (*told, str(tmp_path / "settings.txt"), "no translator") if words not in said] == []
     assert "a-key" not in said
 
 
@@ -200,9 +201,8 @@ async def _at_home(choice: OpenAiCompatible, folder: Path) -> AsyncGenerator[_At
     clock = SteppedClock()
     server = _LoadsOnDemand(clock)
     translator = translator_of(choice, clock, made=lambda: httpx2.MockTransport(server.answer))
-    outside = Outside(
-        FakeListener([]), PromptingWriter(translator), clock, AtOwnAddress("https://a.test"), folder, folder
-    )
+    reached = OnTheWifi(folder / "certificates", FakeNetwork("192.168.1.5"), clock, port=8443)
+    outside = Outside(FakeListener([]), PromptingWriter(translator), clock, reached, folder, folder)
     machine = assembled(outside, choice)
     kept = started(keep_ready(translator, machine.sessions, clock))
     try:

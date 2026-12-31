@@ -1,6 +1,7 @@
 import asyncio
 import functools
 import math
+import sys
 import zlib
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, replace
@@ -10,7 +11,7 @@ import numpy as np
 import numpy.typing as npt
 import torch
 
-from voicewell.session.ids import AudioKey
+from voicewell.session.ids import AudioKey, TurnId
 from voicewell.session.listener import (
     DiarizerStep,
     HeardAs,
@@ -37,6 +38,7 @@ _MISFIT_PER_LETTER = -3.0
 _FITS_A_LITTLE_WORSE = -5.0
 _TORN_BETWEEN_TWO = 0.4
 _TORN_SECONDS = 0.4
+_ALL_THE_TIME = asyncio.Semaphore(sys.maxsize)
 
 
 @dataclass(frozen=True)
@@ -114,6 +116,7 @@ class FakeListener:
         self._fails_from = fails_from
         self._phones: dict[str, str] = {}
         self.answers = True
+        self.has_time_to_hear = self.has_time_for_live = self.has_time_to_settle = _ALL_THE_TIME
         self._remembered = WeakSet[RememberedWhileHeld]()
 
     @property
@@ -131,15 +134,19 @@ class FakeListener:
             self._remembered.add(step.so_far)
         if not self.answers:
             await asyncio.Event().wait()
+        await self.has_time_to_hear.acquire()
         return [self._chances(step) for step in steps]
 
-    async def live(self, stretches: Sequence[Stretch]) -> list[HeardLive | None]:
-        return [
-            HeardLive(words, self._voiceprint(stretch)) if (words := self._words(stretch)) else None
-            for stretch in stretches
-        ]
+    async def live(self, talking: Mapping[TurnId, Stretch]) -> Mapping[TurnId, HeardLive]:
+        await self.has_time_for_live.acquire()
+        return {
+            turn: HeardLive(words, self._voiceprint(stretch))
+            for turn, stretch in talking.items()
+            if (words := self._words(stretch))
+        }
 
     async def settled(self, clearest_first: Sequence[Stretch]) -> "_HeardInTheScript | None":
+        await self.has_time_to_settle.acquire()
         said = self._words(clearest_first[0])
         if not said:
             return None

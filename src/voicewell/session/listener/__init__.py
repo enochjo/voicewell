@@ -1,11 +1,11 @@
 import unicodedata
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, replace
 from typing import Protocol, Self
 
 import torch
 
-from voicewell.session.ids import AudioKey
+from voicewell.session.ids import AudioKey, TurnId
 from voicewell.shared.languages import SPEAKABLE, LanguageCode, may_be_heard
 from voicewell.shared.voiceprints import RATE
 
@@ -136,7 +136,7 @@ class Listener(Protocol):
 
     async def who_talks(self, steps: Sequence[DiarizerStep]) -> list[torch.Tensor]: ...
 
-    async def live(self, stretches: Sequence[Stretch]) -> list[HeardLive | None]: ...
+    async def live(self, talking: Mapping[TurnId, Stretch]) -> Mapping[TurnId, HeardLive]: ...
 
     async def settled(self, clearest_first: Sequence[Stretch]) -> Heard | None: ...
 

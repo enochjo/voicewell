@@ -20,23 +20,12 @@ _WAITS_FOR_GOODBYES_SECONDS = 1
 
 
 def listens(port: int) -> Listening:
-    first = _listens_at("127.0.0.1", port)
+    first = socket.create_server(("127.0.0.1", port))
     return [first, *_listens_on_ipv6(port_of([first]))]
 
 
 def listens_to_phones(port: int) -> Listening:
-    return [_listens_at("", port)]
-
-
-def _listens_at(host: str, port: int) -> socket.socket:
-    try:
-        return socket.create_server((host, port))
-    except OSError as error:
-        if error.errno != errno.EADDRINUSE:
-            raise
-        raise SystemExit(
-            f"Port {port} is already in use. Stop whatever holds it: lsof -nP -iTCP:{port} -sTCP:LISTEN shows what."
-        ) from None
+    return [socket.create_server(("", port))]
 
 
 def _listens_on_ipv6(port: int) -> Listening:

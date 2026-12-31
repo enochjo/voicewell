@@ -2,8 +2,9 @@ import asyncio
 import logging
 import signal
 import sys
-from collections.abc import Coroutine, Iterator, Sequence
+from collections.abc import Coroutine, Iterator
 from dataclasses import dataclass
+from itertools import batched
 from pathlib import Path
 
 import httpx2
@@ -16,14 +17,15 @@ from voicewell.hosting.page_asks import HOST_LINK_MARK, SignInMark
 from voicewell.hosting.phone_page import PHONE_PAGE
 from voicewell.own_machine import settings
 from voicewell.own_machine.host_link import secret_of_the_host_link
+from voicewell.own_machine.key_store.adapter import ThisMachinesKeyStore
 from voicewell.own_machine.network.adapter import ThisMachinesNetwork
 from voicewell.own_machine.private_files import private_folder
-from voicewell.own_machine.reached import AtOwnAddress, OnTheWifi, Reached
+from voicewell.own_machine.reached import OnTheWifi, listens_for_phones
 from voicewell.own_machine.sessions import Hears, OneAtATime
-from voicewell.own_machine.settings import Settings
 from voicewell.own_machine.terminal.adapter import ThisTerminal
+from voicewell.own_machine.translator_key import with_its_key
 from voicewell.own_machine.translator_ready import answers_or_stops, keep_ready
-from voicewell.own_machine.website import CERTIFICATE_PATH, Website
+from voicewell.own_machine.website import Website
 from voicewell.own_machine.where_sound_goes import where_sound_goes_at_home
 from voicewell.session.listener import Listener, ModelsDontFit
 from voicewell.session.listener.adapter import GpuListener
@@ -31,7 +33,7 @@ from voicewell.session.writer import Writer
 from voicewell.session.writer.adapter import PromptingWriter
 from voicewell.shared.clock import Clock
 from voicewell.shared.clock.adapter import SystemClock
-from voicewell.shared.serving import listens, listens_to_phones, serving
+from voicewell.shared.serving import port_of, serving
 from voicewell.shared.settings import log_to_output
 from voicewell.shared.speech_models import Precision, SpeechModels
 from voicewell.shared.tasks import started
@@ -41,6 +43,7 @@ from voicewell.shared.translator.adapter import translator_of
 __all__ = ["Outside", "OwnMachine", "assembled"]
 
 _LOOKS_AGAIN_AFTER_SECONDS = 10
+_LIGHT, _DARK = 231, 16
 
 
 @dataclass(frozen=True)
@@ -48,7 +51,7 @@ class Outside:
     listener: Listener
     writer: Writer | NoTranslator
     clock: Clock
-    reached: Reached
+    reached: OnTheWifi
     folder: Path
     phone_page: Path
 
@@ -58,7 +61,7 @@ class OwnMachine:
     groups: Groups
     sessions: OneAtATime
     web_app: ASGIApp
-    reached: Reached
+    reached: OnTheWifi
     secret: SignInMark
 
     @property
@@ -66,8 +69,21 @@ class OwnMachine:
         return self._host_link_at(self.reached.addresses[0])
 
     @property
-    def other_host_links(self) -> Sequence[str]:
-        return [self._host_link_at(address) for address in self.reached.addresses[1:]]
+    def how_to_reach_it(self) -> str:
+        first, *others = self.reached.addresses
+        other_links = "".join(f"\n  {self._host_link_at(address)}" for address in others)
+        told_of_others = (
+            f"If your phone can't open the link below, this machine has others:\n{other_links}\n\n" if others else ""
+        )
+        return (
+            "\nVoicewell is on. Ctrl-C ends it.\n"
+            "Phones warn that they don't know this machine. Go on to the page all the same. If a phone then can't join, "
+            f"let it trust this machine: {first}/about/ says how.\n"
+            f"{told_of_others}"
+            "The Host link is yours alone: whoever has it can host, and see your Groups. Guests join by the Invite link.\n"
+            "To host, scan this with your phone, or open the Host link on it:\n\n"
+            f"{_drawn(self.host_link)}\n\n  {self.host_link}"
+        )
 
     def _host_link_at(self, address: str) -> str:
         return f"{address}/#{HOST_LINK_MARK}={self.secret}"
@@ -79,8 +95,7 @@ def assembled(outside: Outside, translator: TranslatorChoice) -> OwnMachine:
     groups, reached = Groups(database), outside.reached
     secret = secret_of_the_host_link(outside.folder)
     hears = Hears(outside.listener, outside.writer, outside.clock)
-    sound_goes = where_sound_goes_at_home(translator, may_be_overheard=reached.may_be_overheard)
-    sessions = OneAtATime(groups, hears, sound_goes=sound_goes)
+    sessions = OneAtATime(groups, hears, sound_goes=where_sound_goes_at_home(translator))
     website = Website(
         groups,
         sessions,
@@ -96,19 +111,19 @@ def main() -> None:
     folder = private_folder(settings.OWN_FOLDER)
     file = folder / settings.FILE_NAME
     chosen = settings.read(file)
+    choice = with_its_key(chosen, ThisTerminal(), ThisMachinesKeyStore())
     clock = SystemClock()
-    listening = listens_to_phones(chosen.port) if chosen.own_address is None else listens(chosen.port)
-    reached = _reached(chosen, folder, clock)
+    listening = listens_for_phones()
+    reached = OnTheWifi(folder / "certificates", ThisMachinesNetwork(), clock, port=port_of(listening))
     listener = _loaded(chosen.speech_models, chosen.precision)
-    translator = _translator(chosen.translator, clock, file)
+    translator = _translator(choice, clock, file)
     writer = NoTranslator() if translator is None else PromptingWriter(translator)
-    machine = assembled(Outside(listener, writer, clock, reached, folder, PHONE_PAGE), chosen.translator)
+    machine = assembled(Outside(listener, writer, clock, reached, folder, PHONE_PAGE), choice)
 
     async def served() -> None:
-        tls = None if reached.certificates is None else reached.certificates.serves
-        async with serving(machine.web_app, listening, tls=tls):
-            _tell(machine, chosen)
-            following = [started(each) for each in _following(machine, chosen, clock, translator=translator)]
+        async with serving(machine.web_app, listening, tls=reached.certificates.serves):
+            print(machine.how_to_reach_it, flush=True)
+            following = [started(each) for each in _following(machine, clock, translator=translator)]
             try:
                 await asyncio.Event().wait()
             finally:
@@ -137,25 +152,19 @@ def _translator(choice: TranslatorChoice, clock: Clock, file: Path) -> Translato
 
 
 def _following(
-    machine: OwnMachine, chosen: Settings, clock: Clock, *, translator: Translator | None
+    machine: OwnMachine, clock: Clock, *, translator: Translator | None
 ) -> Iterator[Coroutine[object, object, None]]:
-    yield _follow_the_network(machine, chosen, clock)
+    yield _follow_the_network(machine, clock)
     if translator is not None:
         yield keep_ready(translator, machine.sessions, clock)
 
 
-async def _follow_the_network(machine: OwnMachine, chosen: Settings, clock: Clock) -> None:
+async def _follow_the_network(machine: OwnMachine, clock: Clock) -> None:
     while True:
         await clock.sleep(_LOOKS_AGAIN_AFTER_SECONDS)
         if machine.reached.has_moved():
             print("\nThis machine's address on the Wi-Fi has changed.")
-            _tell(machine, chosen)
-
-
-def _reached(chosen: Settings, folder: Path, clock: Clock) -> Reached:
-    if chosen.own_address is not None:
-        return AtOwnAddress(chosen.own_address)
-    return OnTheWifi(folder / "certificates", ThisMachinesNetwork(), clock, port=chosen.port)
+            print(machine.how_to_reach_it, flush=True)
 
 
 def _loaded(speech_models: SpeechModels, precision: Precision) -> Listener:
@@ -169,31 +178,23 @@ def _loaded(speech_models: SpeechModels, precision: Precision) -> Listener:
         return GpuListener(speech_models, precision)
     except ModelsDontFit:
         sys.exit(
-            f"{named} don't fit in this machine's free graphics memory. Close other programs that use it. If the "
-            "models aren't yet the smallest, 300M in 8 bits, choose smaller ones with scripts/run-at-home --ask."
+            f"{named} don't fit in this machine's free graphics memory. Close other programs that use it, or run "
+            "scripts/run-at-home again and choose smaller models or fewer bits."
         )
     except OSError as failed:
         why = str(failed).strip().partition("\n")[0]
         sys.exit(f"The speech models couldn't be downloaded or read. Check the internet connection. {why}")
 
 
-def _tell(machine: OwnMachine, chosen: Settings) -> None:
-    link, address = machine.host_link, machine.reached.addresses[0]
-    print("\nVoicewell is on. Ctrl-C ends it.")
-    if chosen.own_address is None:
-        print(
-            f"If a phone can't reach the page at all, let port {chosen.port} through this machine's firewall. On a Mac, "
-            "allow incoming connections when it asks."
-        )
-        print(
-            "Phones warn that they don't know this machine. Go on to the page all the same. If a phone then can't join, "
-            f"let it trust this machine: open {address}{CERTIFICATE_PATH} on it. The README says how."
-        )
-    else:
-        print(f"{address} has to lead to http://127.0.0.1:{chosen.port}, on this machine.")
-    if others := machine.other_host_links:
-        print("If your phone can't open the link below, this machine has others:\n\n  " + "\n  ".join(others) + "\n")
-    print("The Host link is yours alone: whoever has it can host, and see your Groups. Guests join by the Invite link.")
-    print("To host, scan this with your phone, or open the Host link on it:\n")
-    segno.make(link).terminal(compact=True)
-    print(f"\n  {link}", flush=True)
+def _drawn(link: str) -> str:
+    rows = [*segno.make(link).matrix_iter()]
+    lines = [zip(upper, lower, strict=True) for upper, lower in batched([*rows, bytes(len(rows))], 2)]
+    return "\n".join("".join(_cell(upper, below=lower) for upper, lower in line) + "\033[0m" for line in lines)
+
+
+def _cell(upper: int, *, below: int) -> str:
+    return f"\033[48;5;{_colour(upper)};38;5;{_colour(below)}m▄"
+
+
+def _colour(module: int) -> int:
+    return _DARK if module else _LIGHT

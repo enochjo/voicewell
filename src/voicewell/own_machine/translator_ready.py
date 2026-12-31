@@ -35,8 +35,7 @@ async def answers_or_stops(
     if (no_answer := await translator.made_ready()) is not None:
         sys.exit(
             f"Nothing would be translated. {_why(no_answer, choice)}\n"
-            f"The settings are in {file}. Correct them there or with scripts/run-at-home --ask, and run "
-            "scripts/run-at-home again. To go on without translation, set TRANSLATOR=none."
+            f"Your answers are in {file}. Run scripts/run-at-home again to correct them, or to go on with no translator."
         )
 
 
@@ -63,11 +62,11 @@ def _why(no_answer: NoAnswer, choice: Haiku | OpenAiCompatible) -> str:
 def _named(choice: Haiku | OpenAiCompatible) -> _ToCheck:
     match choice:
         case Haiku():
-            return _ToCheck("Anthropic", "ANTHROPIC_API_KEY", "for a newer Voicewell", "the internet connection")
+            return _ToCheck("Anthropic", "your Anthropic API key", "for a newer Voicewell", "the internet connection")
         case OpenAiCompatible(address):
             return _ToCheck(
                 f"The server at {address}",
-                "SERVER_KEY",
+                "its API key",
                 "SERVER_MODEL and SERVER_ADDRESS",
                 "that it is running, and SERVER_ADDRESS",
             )

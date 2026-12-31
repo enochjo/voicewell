@@ -1,22 +1,15 @@
 from dataclasses import dataclass
 from typing import Protocol
 
-__all__ = ["AppleSilicon", "Gpu", "Hardware", "NoGpu", "NvidiaCard"]
+from voicewell.shared.machines import GpuMaker
+
+__all__ = ["Gpu", "Hardware", "NoGpu"]
 
 
 @dataclass(frozen=True)
-class NvidiaCard:
+class Gpu:
+    made_by: GpuMaker
     name: str
-    memory_gb: int
-
-
-@dataclass(frozen=True)
-class AppleSilicon:
-    name: str
-    memory_gb: int
-
-
-type Gpu = NvidiaCard | AppleSilicon
 
 
 @dataclass(frozen=True)
