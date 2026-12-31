@@ -10,7 +10,7 @@ from results import COULDNT_RUN
 from voicewell.faked_voicewell.browser import BrowserPhone, DoesNotFillTheScreen, Engine, browser_phone
 from voicewell.faked_voicewell.filling import Fault
 from voicewell.faked_voicewell.held_phone import FromTheTab, NoPhone
-from voicewell.faked_voicewell.moments import GROUP, MOMENTS, Scrolled, pictured
+from voicewell.faked_voicewell.moments import ANN, GROUP, MOMENTS, Scrolled, pictured
 from voicewell.faked_voicewell.sessions import played
 
 _CIRCLE_MOVES_PX = 14
@@ -112,6 +112,21 @@ def test_the_lists_of_languages_and_groups_open(engine: Engine) -> None:
     assert groups >= {"Family", "Work", "Neighbours", "Choir"}
     assert languages >= {"한국어", "Español"}
     assert guests_languages >= {"한국어", "Español"}
+
+
+def test_a_button_below_the_screen_is_swiped_to_and_tapped(engine: Engine) -> None:
+    async def started(phone: BrowserPhone) -> list[set[str]]:
+        async with MOMENTS["Models with its Cards"](phone) as voicewell:
+            before = await voicewell.shown_on(ANN)
+            await phone.taps("Start session")
+            await phone.sees("Join session")
+            after = await voicewell.shown_on(ANN)
+        return [{thing["says"] for thing in shown.things} for shown in (before, after)]
+
+    before, after = shown_on(engine, started)
+
+    assert "Start session" not in before
+    assert "Copy link" in after
 
 
 def test_a_language_chosen_while_the_menus_list_still_opens_leaves_nothing_drawn_over_the_menu(

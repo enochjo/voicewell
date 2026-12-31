@@ -46,20 +46,13 @@
   };
   const isOnTheScreen = ({ left, right, top, bottom }) =>
     right > left && bottom > top && bottom > -PAGE_STARTS && top < innerHeight + PAGE_STARTS;
-  const hideFromTaps = ({ kind, node, shows }) => {
-    if (kind === "control") {
-      node.ariaHidden = shows ? null : "true";
-    }
-  };
   const things = () => {
     const count = {};
     const found = [];
     for (const drawn of [...document.querySelectorAll("#page *")].filter(isDrawn).flatMap(drawnBy)) {
       const { kind, node, says, measured } = drawn;
       const { left, right, top, bottom } = edgesShown(node);
-      const shows = isOnTheScreen({ left, right, top, bottom });
-      hideFromTaps({ kind, node, shows });
-      if (shows) {
+      if (isOnTheScreen({ left, right, top, bottom })) {
         count[kind] = (count[kind] ?? 0) + 1;
         const at = { left, top: top + PAGE_STARTS, right, bottom: bottom + PAGE_STARTS };
         const id = `${kind}-${count[kind]}`;
