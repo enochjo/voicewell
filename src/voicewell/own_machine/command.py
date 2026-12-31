@@ -163,7 +163,8 @@ def _models(terminal: Terminal, gpu: Gpu, before: _Models) -> _Models:
 
 def _chosen(terminal: Terminal, offered: _Models, precisions: Sequence[Precision]) -> _Models:
     sizes = SpeechModels(_size(terminal, "CTC", offered.sizes.ctc), _size(terminal, "LLM", offered.sizes.llm))
-    needs = [f"{each} (about {_Models(sizes, each).needs_gb} GB of memory)" for each in precisions]
+    only = {"4-bit": f"{settings.WHERE_4_BIT}, "}
+    needs = [f"{each} ({only.get(each, '')}about {_Models(sizes, each).needs_gb} GB of memory)" for each in precisions]
     question = f"Precision, {' or '.join(needs)}"
     return _Models(sizes, _one_of(terminal, question, precisions, before=offered.precision))
 

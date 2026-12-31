@@ -16,6 +16,7 @@ __all__ = [
     "OWN_FOLDER",
     "PORT",
     "USUAL_SERVER",
+    "WHERE_4_BIT",
     "WIFI",
     "Settings",
     "TranslatorName",
@@ -31,6 +32,7 @@ type TranslatorName = Literal["haiku", "server", "none"]
 
 WIFI = "wifi"
 PORT = 8443
+WHERE_4_BIT = "only for the part of the LLM that writes"
 EXAMPLE_ADDRESS = "https://voicewell.example.com"
 USUAL_SERVER = "http://localhost:11434/v1"
 OWN_FOLDER = Path(__file__).resolve().parents[3] / "own-machine"
@@ -43,7 +45,7 @@ _FILE = """\
 # The size of each speech model: {SIZES}.
 CTC={CTC}
 LLM={LLM}
-# half, 8-bit or 4-bit. Fewer bits take less memory. Not every machine offers all three.
+# half, 8-bit or 4-bit ({WHERE_4_BIT}). Fewer bits take less memory. Not every machine offers all three.
 PRECISION={PRECISION}
 
 # Who translates: haiku, server or none.
@@ -265,6 +267,7 @@ def write(settings: Settings, file: Path) -> None:
     filled_in = _FILE.format(
         **{**dict.fromkeys(_NAMES, ""), **_LEFT_OUT, **said},
         SIZES=f"{', '.join(smaller)} or {biggest}",
+        WHERE_4_BIT=WHERE_4_BIT,
         LOWEST_PORT=_LOWEST_PORT,
         HIGHEST_PORT=_HIGHEST_PORT,
     )
