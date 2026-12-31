@@ -22,7 +22,7 @@ interface SessionShown {
 }
 
 export function sessionShown(page: PageHeld): SessionShown {
-  const { place } = pageIn(page);
+  const { place, signIn } = pageIn(page);
   const inSession = place.kind === "in_session";
   const startWaits = startWaitedOn(place);
   const conversation = startWaits ? null : conversationOn(place);
@@ -33,7 +33,7 @@ export function sessionShown(page: PageHeld): SessionShown {
     startWaits,
     conversation: conversation === null ? null : conversationShown(conversation),
     voicesNameable: inSession,
-    problems: inSession ? problemsShown(place) : null,
+    problems: inSession ? problemsShown(place, signIn) : null,
     ended: place.kind === "session_ended",
   };
 }

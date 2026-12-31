@@ -90,14 +90,12 @@
   --font-page: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   --font-receipt: ui-monospace, "SF Mono", Menlo, monospace;
   --line-receipt: round(1.5em, 1px);
-  --line-receipt-rule: round(1.17em, 1px);
   --text-sentence: min(2.235em, 9.7vw);
   --text-input: max(16px, 1em);
   --line: 1.35;
   --line-small: 1.43;
   --line-sentence: 1.16;
   --line-sentence-words: 1.41;
-  --line-buy: 1.2;
   --line-value: 1.15;
   --sentence-letter-spacing: -0.02em;
   --receipt-letter-spacing: 4px;
@@ -142,8 +140,9 @@
   --card-price: 3.4em;
   --row-under-in: 2px 0 22px;
   --row-under-in-last: 2px 0 8px;
-  --buy-gap: 6px;
-  --buy-least: clamp(4.2em, (17em - 100%) * 99, 45%);
+  --buy-least: max(7em, 40%);
+  --buy-columns: minmax(0, 5fr) 1.53em minmax(3.6em, 7fr);
+  --buy-arrow: 1.06em;
   --voices-apart: var(--space-m);
   --voices-group-gap: 4px;
   --chosen-voice-in: var(--space-s) 0 var(--space-m);
@@ -151,10 +150,11 @@
   --balance-in: 14px;
   --balance-gap: var(--space-s);
 
-  --receipt-in: 12px 10px;
+  --receipt-in: 14px;
   --receipt-gap: 8px;
-  --receipt-halves: 18px;
-  --receipt-half-least: min(100%, 11em);
+  --receipt-rule-gap: 6px;
+  --receipt-rule: 1px dashed var(--ink);
+  --receipt-rule-double: 3px double var(--ink);
   --seam: 1px;
 
   --over-in: 16px;
@@ -371,8 +371,8 @@
   --edge-top: 16px;
   --edge-bottom: 14px;
   --line-receipt: round(1.36em, 1px);
-  --line-receipt-rule: round(0.92em, 1px);
   --receipt-in: 6px 10px;
+  --receipt-rule-gap: 3px;
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -40,7 +40,7 @@ describe("Buying Credits", () => {
     { kind: "buy_offer", pays: "$5", gets: "$4.10" },
     { kind: "buy_offer", pays: "$10", gets: "$8.47" },
   ] as const;
-  const buy_terms = "Stripe takes its fee, then Voicewell takes 10%.";
+  const buy_terms = "After Stripe's fee and Voicewell's 10%";
   const buying = signedInAsSam({ buy_offers, buy_terms }).page;
   const buy = (offer: number) => ({ kind: "buy", sign_in: SAMS_SIGN_IN, offer }) as const;
   const tapped = pageAfter(buying, { kind: "buy_tapped", offer: 1 });
@@ -49,13 +49,13 @@ describe("Buying Credits", () => {
     const address = "https://checkout.stripe.test/1";
     const checkout = pageAfter(tapped.page, answered(buy(1), { kind: "checkout_opened", address }));
 
-    expect(accountShown(buying)?.money).toMatchObject({
-      buys: [
+    expect(accountShown(buying)?.money?.buying).toEqual({
+      offers: [
         { kind: "buy_offer", pays: "$5", gets: "$4.10" },
         { kind: "buy_offer", pays: "$10", gets: "$8.47" },
       ],
-      buyLine: expect.stringContaining(buy_terms),
-      buyNote: null,
+      terms: buy_terms,
+      note: null,
     });
     expect(tapped.effects).toEqual([asking(buy(1))]);
     expect(checkout.effects).toEqual([{ kind: "open_checkout", address }]);
@@ -65,8 +65,15 @@ describe("Buying Credits", () => {
     const unreached = pageAfter(tapped.page, answered(buy(1), null));
 
     expect(unreached.effects).toEqual([{ kind: "close_checkout" }]);
-    expect(accountShown(unreached.page)?.money).toMatchObject({ buyNote: something });
+    expect(accountShown(unreached.page)?.money?.buying).toMatchObject({ terms: buy_terms, note: something });
     expect(pageAfter(unreached.page, { kind: "buy_tapped", offer: 0 }).effects).toHaveLength(1);
+  });
+
+  test("someone who may not buy yet sees their Credits with nothing to open", () => {
+    expect(accountShown(signedInAsSam({ credits: "$5.00" }).page)?.money).toMatchObject({
+      credits: "$5.00",
+      buying: null,
+    });
   });
 });
 
@@ -78,33 +85,48 @@ describe("Refunds", () => {
   const refundAfter = (...happenings: readonly Happening[]) =>
     accountShown(onAccount(...happenings).page)?.money?.refund;
 
-  test("Refund says what goes back to the card, then that it has, with the Credits left", () => {
-    const made = onAccount(tap, answered(refund, once));
-    const theAmount = expect.stringContaining("$8.47");
+  const theAmount = expect.stringContaining("$8.47");
 
-    expect(refundAfter()).toEqual({ line: theAmount, note: null, button: { says: theAmount, ready: true } });
+  test("the row offers what can be refunded, then says how much was and how long it can take", () => {
+    const made = onAccount(tap, answered(refund, once));
+
+    expect(refundAfter()).toEqual({ refundable: "$8.47", says: null, ready: true });
     expect(onAccount(tap).effects).toEqual([asking(refund)]);
-    expect(refundAfter(tap)).toMatchObject({ note: something, button: { ready: false } });
+    expect(refundAfter(tap)).toEqual({ refundable: "$8.47", says: null, ready: false });
     expect(accountShown(made.page)?.money).toMatchObject({
       credits: "$5.00",
-      refund: { line: expect.not.stringContaining("$"), note: theAmount, button: null },
+      refund: { refundable: null, says: expect.stringMatching(/\$8\.47.*10 days/) },
+    });
+  });
+
+  test("with nothing to refund and nothing on its way there is no row", () => {
+    expect(refundAfter(accountOfSam({ refundable: null, refunded: null }))).toBeNull();
+  });
+
+  test("Credits bought while a refund is on its way can be refunded too", () => {
+    expect(refundAfter(accountOfSam({ refundable: "$4.10", refunded: "$8.47" }))).toEqual({
+      refundable: "$4.10",
+      says: theAmount,
+      ready: true,
     });
   });
 
   test("a refund is refused while hosting, saying why until the Account is opened again", () => {
     const refused = answered(refund, whileHosting);
 
-    expect(refundAfter(tap, refused)).toMatchObject({ note: something, button: { ready: true } });
-    expect(refundAfter(tap, refused)?.note).not.toBe(refundAfter(tap, answered(refund, null))?.note);
+    expect(refundAfter(tap, refused)).toEqual({ refundable: "$8.47", says: something, ready: true });
+    expect(refundAfter(tap, refused)?.says).not.toBe(refundAfter(tap, answered(refund, null))?.says);
     expect(refundAfter(tap, refused, { kind: "panel_tapped", opens: "account" })).toEqual(refundAfter());
   });
 
   test("a refund with no answer says so and may be tapped again, unless the Account says it was made", () => {
     const lost = answered(refund, null);
+    const another = accountOfSam({ refundable: "$4.10", refunded: "$8.47" });
 
     expect(onAccount(tap, lost).effects).toEqual([askingTheAccount]);
-    expect(refundAfter(tap, lost, accountOfSam({}))).toMatchObject({ note: something, button: { ready: true } });
+    expect(refundAfter(tap, lost, accountOfSam({}))).toEqual({ refundable: "$8.47", says: something, ready: true });
     expect(refundAfter(tap, lost, refunded)).toEqual(refundAfter(refunded));
+    expect(refundAfter(another, tap, lost, another)?.says).not.toEqual(theAmount);
   });
 });
 

@@ -14,9 +14,7 @@ from typing import Concatenate, Protocol, override
 import httpx2
 
 from voicewell.front_desk.accounts.google import GoogleAccount
-from voicewell.front_desk.credits.stripe.fake import StripesCall
 from voicewell.front_desk.faked import FakedVoicewell, Line
-from voicewell.front_desk.main import STRIPE_PATH
 from voicewell.front_desk.website import asks
 from voicewell.gpus import Card
 from voicewell.gpus.runpod.fake import FakeGpu
@@ -84,9 +82,6 @@ class Voicewell(FakedVoicewell):
 
     async def until(self, minutes: int, *, seconds: int = 0) -> None:
         await self.clock.run_on((at(minutes, seconds=seconds) - self.clock.now()).total_seconds())
-
-    async def told_by_stripe(self, called: StripesCall) -> int:
-        return (await Line(self).asks("POST", path=STRIPE_PATH, body=called.body, headers=called.headers)).status_code
 
     async def fetches_the_code(self, secret: SessionSecret) -> httpx2.Response:
         return await Line(self).asks("GET", path=CODE_PATH, body=b"", headers=secret_header(secret))
@@ -302,6 +297,8 @@ def a_receipt(ended_at: datetime, **figures: object) -> dict[str, object]:
         "output_tokens": 0,
         "output_price": "$0.50",
         "translation_cost": "$0.00",
+        "input_cost": "$0.00",
+        "output_cost": "$0.00",
         "out_of_credits": False,
         "speech_models": {"ctc": "3B", "llm": "1B"},
     } | figures

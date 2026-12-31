@@ -40,6 +40,7 @@ import {
   readyToRecord,
   recording,
   saidBy,
+  samsAccount,
   seeAccount,
   seeReceipt,
   settingUpFor,
@@ -103,8 +104,18 @@ describe("Inviting people", () => {
 });
 
 describe("Low Credits", () => {
-  test("the Host's page says so while they are low, and Buy Credits opens them", () => {
+  const buy_offers = [{ kind: "buy_offer", pays: "$5", gets: "$4.10" }] as const;
+
+  test("a Host who may not buy Credits yet is told they are low, with no button that leads nowhere", () => {
     const low = told(hostRecording().page, [{ kind: "hosts_credits", low: true }]).page;
+
+    expect(wrongOn(low)).toEqual(["credits"]);
+    expect(() => putRight(low)).toThrow();
+  });
+
+  test("the Host's page says so while they are low, and Buy Credits opens them", () => {
+    const hosting = told(hostRecording().page, [{ kind: "hosts_credits", low: true }]).page;
+    const low = pageAfter(hosting, answered(seeAccount, samsAccount({ buy_offers }))).page;
 
     expect(wrongOn(low)).toEqual(["credits"]);
     const buying = putRight(low);
@@ -313,14 +324,11 @@ describe("Ending a session", () => {
 
   test("a Receipt says when the session was in the phone's own time zone", () => {
     expect(receiptShown(aReceipt, inSeoul)).toMatchObject({
-      when: "12/18/2026, 12:00 – 1:16 PM",
+      when: "12/18/2026, 12:00 PM",
       startUp: expect.stringContaining("2 min"),
       session: expect.stringContaining("74 min"),
       tokensIn: "6,000,000",
       tokensOut: "460,000",
     });
-    expect(receiptShown({ ...aReceipt, ended_at: "2026-12-18T15:30:00+00:00" }, inSeoul).when).toBe(
-      "12/18/2026, 12:00 PM – 12:30 AM",
-    );
   });
 });

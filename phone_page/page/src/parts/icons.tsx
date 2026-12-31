@@ -1,6 +1,7 @@
 import {
   ArrowCounterClockwise,
   ArrowDown,
+  ArrowRight,
   CaretDown,
   CaretLeft,
   Coins,
@@ -32,6 +33,7 @@ export const MicIcon = () => <Microphone {...light} />;
 export const TabMicIcon = () => <Microphone {...small} />;
 export const TabMicOffIcon = () => <MicrophoneSlash {...small} />;
 export const TabArrowIcon = () => <CaretLeft {...small} />;
+export const GetsIcon = () => <ArrowRight {...light} aria-hidden={false} aria-label="gets" role="img" />;
 export const LatestIcon = () => <ArrowDown {...small} />;
 export const TrashIcon = () => <Trash {...light} />;
 export const InviteIcon = () => <UserPlus {...light} />;

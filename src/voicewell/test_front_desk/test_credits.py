@@ -106,6 +106,34 @@ async def test_a_refund_returns_the_unspent_bought_credits_newest_purchase_first
 
 
 @on_an_evening
+async def test_a_refund_is_shown_until_it_has_had_time_to_reach_the_card(v: Voicewell) -> None:
+    page = await v.signed_in("Sam")
+    await buys(v, page, 1, fee_cents=59)
+    await page.refunds()
+    await buys(v, page, 0, fee_cents=45)
+    money = money_in(await page.account())
+    assert (money.refundable, money.refunded, money.refund_days) == ("$4.10", "$8.47", 10)
+
+    await v.passes(minutes=9 * 24 * 60)
+    assert money_in(await page.account()).refunded == "$8.47"
+    await v.passes(minutes=24 * 60)
+    assert money_in(await page.account()).refunded is None
+
+
+@on_an_evening
+async def test_what_the_tokens_cost_adds_up_to_the_translation(v: Voicewell) -> None:
+    host = await v.host()
+    await host.starts(FIRST)
+    await v.until(5)
+    v.sessions[0].haiku = HaikuUse(HAIKU, 240_000, 22_000)
+    v.sessions[0].ends()
+    await v.until(6)
+
+    (receipt,) = money_in(await host.account()).receipts
+    assert (receipt.input_cost, receipt.output_cost, receipt.translation_cost) == ("$0.02", "$0.02", "$0.04")
+
+
+@on_an_evening
 async def test_what_a_session_gives_back_goes_to_bought_credits_first_then_gifts(v: Voicewell) -> None:
     host = await v.host(gift="0.20")
     await buys(v, host, 1, fee_cents=59)

@@ -28,18 +28,21 @@ function Problem({
   readonly going: boolean;
   readonly gone: () => void;
 }) {
-  const { happened } = usePage();
   const drawn = useRef<HTMLDivElement>(null);
   useChanged(drawn, { look: "opacity", ...GOES, there: going ? gone : null }, going);
-  const { tapped } = button;
   return (
     <div className={going ? "problem going" : "problem"} inert={going} ref={drawn} {...markedAs("problem")}>
       <VoicewellsBubble rises={true}>
         <div className="voicewell-says" role="status">
           <p>{line}</p>
-          <QuietButton onClick={tapped === null ? null : () => happened(tapped)}>{button.label}</QuietButton>
+          {button === null ? null : <ProblemsButton button={button} />}
         </div>
       </VoicewellsBubble>
     </div>
   );
+}
+
+function ProblemsButton({ button: { label, tapped } }: { readonly button: NonNullable<ProblemShown["button"]> }) {
+  const { happened } = usePage();
+  return <QuietButton onClick={tapped === null ? null : () => happened(tapped)}>{label}</QuietButton>;
 }

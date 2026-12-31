@@ -45,3 +45,6 @@
   border-radius: var(--round);
   background: var(--accent);
 }
+.ended-sheet > .receipt {
+  margin-top: var(--space-s);
+}

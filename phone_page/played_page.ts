@@ -275,7 +275,7 @@ export const wrongOn = (page: PageHeld) => problemsOn(page).map(({ kind }) => ki
 export const micLineOn = (page: PageHeld) => problemsOn(page).find(({ kind }) => kind === "mic")?.line ?? null;
 
 export function putRight(page: PageHeld): PageStep {
-  const tapped = problemsOn(page).find(({ button }) => button.tapped !== null)?.button.tapped;
+  const tapped = problemsOn(page).find(({ button }) => button?.tapped)?.button?.tapped;
   if (!tapped) {
     throw new Error("Voicewell offers no button to tap");
   }
@@ -312,6 +312,8 @@ export const aReceipt = {
   credits_after: "$12.40",
   out_of_credits: false,
   speech_models: { kind: "speech_models", ctc: "3B", llm: "1B" },
+  input_cost: "$0.60",
+  output_cost: "$0.23",
 } as const;
 
 export type Standing = Omit<AccountShown, "money"> & Omit<Money, "kind">;
@@ -329,6 +331,7 @@ export function samsAccount(standing: Partial<Standing> = {}): AccountShown {
       credits: credits ?? "$5.25",
       refundable: refundable ?? null,
       refunded: refunded ?? null,
+      refund_days: 10,
       receipts: receipts ?? [],
       buy_offers: buy_offers ?? [],
       buy_terms: buy_terms ?? "",
