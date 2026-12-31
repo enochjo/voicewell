@@ -6,7 +6,7 @@ One writer holds the prompts, and a Translator only fills in a form. Asking agai
 
 Servers differ in what they take. So the first question asks for a JSON schema, a limit and no reasoning, and what a server refuses by name isn't sent again. The schema is also in the instructions, and the answer is found among any thinking or code fence.
 
-A slow server loses captions, never the session. After 8 seconds readers are left with the words as heard, though a later caption still shows. After 60 the question is dropped, so work on old turns doesn't pile up.
+A slow server loses captions, never the session. After 8 seconds readers are left with the words as heard, though a later caption still shows. After 60 a question is dropped, and once replaced it is withdrawn, so old work doesn't pile up.
 
 With no Translator, each turn is settled by its sound and stands as written at once, in every language. Each Phone says once that the session isn't translated.
 

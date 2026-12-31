@@ -149,10 +149,10 @@ class Turns:
         if was is not None and was.turn != live.turn:
             self._look_again(was.turn)
 
-    def _sounds_like(self, turn: TurnId) -> None:
-        if phrases := self._settled_in(turn):
-            seconds = np.array([phrase.heard.seconds_alone for phrase in phrases])
-            sound = direction(seconds @ np.array([phrase.heard.heard.voiceprint for phrase in phrases]))
+    def _sounds_like(self, turn: TurnId, *newest: SettledPhrase) -> None:
+        if phrases := [*(said.heard for said in self._settled_in(turn)), *newest]:
+            seconds = np.array([phrase.seconds_alone for phrase in phrases])
+            sound = direction(seconds @ np.array([phrase.heard.voiceprint for phrase in phrases]))
             self._voices.heard(turn, tuple(sound.tolist()), float(seconds.sum()), settled=True)
 
     def _settled_in(self, turn: TurnId) -> Sequence[Phrase]:
@@ -249,25 +249,22 @@ class Turns:
         hearings = fittest_first(what.heard.hearings)
         misfits, turn = misfits_of(hearings), self._turn_of(what)
         was = self._phrases.get(what.id)
-        so_far = [said.misfits for said in self._settled_in(turn)]
-        if so_far and are_in_other_languages(misfits, together(so_far)):
-            turn = self._begun_by(what.id, after="")
-        self._phrases[what.id] = Phrase(
-            turn, what, hearings, misfits, as_heard(hearings, language=hearings[0].language, may_change=False)
-        )
-        self._sounds_like(turn)
-        phrases = self._settled_in(turn)
+        so_far = self._settled_in(turn)
+        if so_far and are_in_other_languages(misfits, together([said.misfits for said in so_far])):
+            turn, so_far = self._begun_by(what.id, after=""), []
+        self._sounds_like(turn, what)
         language = likeliest_language(
-            together([said.misfits for said in phrases]),
-            habits=self._habits_of(self._voices.who_said(turn), before=turn),
+            together([*(said.misfits for said in so_far), misfits]),
+            habits=self._habits_of(self._voices.who_said(turn), leaving_out=turn),
         )
-        for said in phrases:
-            is_newest = said.heard.id == what.id
-            if is_newest or said.chosen.language != language:
+        for said in so_far:
+            if said.chosen.language != language:
                 self._choose_no_more(said.heard.id)
-                may_change = is_newest and self._asks.writer is not None
-                chosen = as_heard(heard_in(language, said.hearings), language=language, may_change=may_change)
+                chosen = as_heard(heard_in(language, said.hearings), language=language, may_change=False)
                 self._phrases[said.heard.id] = replace(said, chosen=chosen)
+        may_change = self._asks.writer is not None
+        chosen = as_heard(heard_in(language, hearings), language=language, may_change=may_change)
+        self._phrases[what.id] = Phrase(turn, what, hearings, misfits, chosen)
         self._look_again(turn)
         if was is not None and was.turn != turn:
             self._look_again(was.turn)
@@ -292,27 +289,23 @@ class Turns:
         )
         self._choosing[choice.phrase.id] = _Choosing(choice, withdraw, is_late=False)
 
-    def _is_late(self, choice: _Choice, *, is_late: bool) -> None:
-        phrase = choice.phrase.id
-        self._choosing[phrase] = replace(self._choosing[phrase], is_late=is_late)
-
     def _choose_no_more(self, phrase: PhraseId) -> None:
         if (choosing := self._choosing.pop(phrase, None)) is not None:
             choosing.withdraw()
 
-    def _habits_of(self, voice: VoiceNumber | None, *, before: TurnId) -> Misfits:
+    def _habits_of(self, voice: VoiceNumber | None, *, leaving_out: TurnId) -> Misfits:
         return together(
             [
                 now.settled.misfits
                 for turn, now in self._turns.items()
-                if turn != before and now.settled is not None and self._voices.who_said(turn) == voice
+                if turn != leaving_out and now.settled is not None and self._voices.who_said(turn) == voice
             ]
         )
 
     def _left_as_heard(self, choice: _Choice) -> None:
         said = self._still_open(choice)
         if said is not None:
-            self._is_late(choice, is_late=True)
+            self._choosing[choice.phrase.id] = replace(self._choosing[choice.phrase.id], is_late=True)
             self._now_chosen(choice, said, replace(said.chosen, may_change=False))
 
     def _still_open(self, choice: _Choice) -> Phrase | None:
@@ -342,7 +335,7 @@ class Turns:
         among = [*choice.earlier.values(), choice.hearings[0].words]
         shared = [words for reading in readings or () if (words := shared_out(reading, among)) is not None]
         newest = [*dict.fromkeys(words[-1] for words in shared if words[-1])]
-        self._is_late(choice, is_late=False)
+        self._choosing[choice.phrase.id] = replace(self._choosing[choice.phrase.id], is_late=False)
         if newest:
             then = partial(self._decided, choice, shared)
             self._asks.judged(choice.phrase.heard, newest, language=said.chosen.language, then=then)
@@ -357,14 +350,16 @@ class Turns:
             return
         best_read = max(read or (), key=_worth_as_read, default=hearings[0])
         best = best_read if _worth_as_read(best_read) >= hearings[0].fit else hearings[0]
-        is_read_later = said.chosen.read_with is not None and letters(said.chosen.words) == letters(best.words)
+        words, read_with = best.words, None if best is hearings[0] else choice.phrase.id
+        if said.chosen.read_with is not None and letters(said.chosen.words) == letters(best.words):
+            words, read_with = said.chosen.words, said.chosen.read_with
         chosen = Chosen(
             said.chosen.language,
-            said.chosen.words if is_read_later else best.words,
+            words,
             or_perhaps(best, fittest_first([*(read or ()), *hearings])),
             sure=is_sure(best),
             may_change=False,
-            read_with=said.chosen.read_with if is_read_later else None if best is hearings[0] else choice.phrase.id,
+            read_with=read_with,
         )
         del self._choosing[choice.phrase.id]
         written = next((words for words in shared if words[-1] == best.words), ())
@@ -372,17 +367,11 @@ class Turns:
         self._now_chosen(choice, said, chosen)
 
     def _write_alike(self, choice: _Choice, written: Sequence[str]) -> None:
+        turn = self._phrases[choice.phrase.id].turn
         for phrase, words in zip(choice.earlier, written, strict=False):
             said = self._phrases.get(phrase)
-            if (
-                not isinstance(said, Phrase)
-                or said.turn != self._phrases[choice.phrase.id].turn
-                or letters(words) != letters(said.chosen.words)
-            ):
-                continue
-            if said.chosen.read_with is None or said.chosen.read_with < choice.phrase.id:
-                chosen = replace(said.chosen, words=words, read_with=choice.phrase.id)
-                self._phrases[phrase] = replace(said, chosen=chosen)
+            if isinstance(said, Phrase) and said.turn == turn:
+                self._phrases[phrase] = said.written_as(words, read_with=choice.phrase.id)
 
     def _before(self, turn: TurnId) -> tuple[Said, ...]:
         before = sorted(

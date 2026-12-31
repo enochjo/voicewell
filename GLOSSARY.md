@@ -157,7 +157,7 @@ What someone says in one breath, which the **Speech models** hear once. Readers 
 _Avoid_: Segment, chunk
 
 **Turn**:
-One person's thought, made of one or more **Phrases**. It ends when they rest or someone else speaks. A long one ends with a sentence.
+One person's thought, made of one or more **Phrases**. It ends when they rest or someone else speaks. A long one ends with a sentence, or between two **Phrases** if none has ended.
 
 ### Who said it
 
