@@ -72,10 +72,8 @@ describe("Starting a session", () => {
     const chosen = pageAfter(open.page, { kind: "group_chosen", group: trial }).page;
 
     expect(open.effects).toEqual([asking(seeAccount)]);
-    expect(groupsShown(listed).groups).toEqual([
-      { ...trial, chosen: false },
-      { ...bookClub, chosen: true },
-    ]);
+    expect(groupsShown(open.page).others).toEqual([trial]);
+    expect(groupsShown(tapped(chosen, "groups").page).others).toEqual([bookClub]);
     expect(openShown(chosen).panel).toBeNull();
     expect(startedOn(chosen)).toEqual(startingWith(1));
   });
@@ -156,7 +154,7 @@ describe("Start's panel", () => {
       startShown(
         panels.reduce<PageHeld>((soFar, opens) => pageAfter(soFar, { kind: "panel_tapped", opens }).page, samsPage()),
       ).group?.open;
-    expect([groupOpenAfter(), groupOpenAfter("groups"), groupOpenAfter("groups", "members")]).toEqual([
+    expect([groupOpenAfter(), groupOpenAfter("groups"), groupOpenAfter("groups", "new_group")]).toEqual([
       false,
       true,
       true,

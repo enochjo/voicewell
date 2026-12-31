@@ -208,7 +208,7 @@ function refundSays(refund: RowAsk, { refundable, refunded, refund_days }: Money
     : rowSays(refund, null);
 }
 
-export function rowSays(ask: RowAsk, whileAsking: string | null): string | null {
+function rowSays(ask: RowAsk, whileAsking: string | null): string | null {
   switch (ask) {
     case null:
       return null;

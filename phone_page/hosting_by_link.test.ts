@@ -5,7 +5,7 @@ import type { Happening } from "./page/src/core/happening";
 import type { PageHeld } from "./page/src/core/held";
 import { forgetting, keeping } from "./page/src/core/kept";
 import { menuShown } from "./page/src/core/menu";
-import { groupsShown, startShown } from "./page/src/core/start";
+import { openShown, startShown } from "./page/src/core/start";
 import { type PageStep, pageAfter } from "./page/src/core/whole_page";
 import type { SignInMark } from "./page/src/wire/front_desk_asks";
 import { named } from "./page/src/wire/read";
@@ -171,7 +171,7 @@ describe("Hosting by the Host link", () => {
 
     expect(accountShown(signedIn)).toMatchObject({ money: null, deletion: null });
     expect(latestReceiptShown(signedIn, inSeoul)).toBeNull();
-    expect(groupsShown(signedIn).members).toBeNull();
+    expect(openShown(pageAfter(signedIn, { kind: "panel_tapped", opens: "groups" }).page).leaf).toBeNull();
     expect(accountShown(tapped)?.voices[0]?.voices[0]?.chosen).toEqual({
       line: something,
       note: null,

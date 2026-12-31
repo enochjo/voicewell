@@ -1,0 +1,47 @@
+@import "../look/tokens.css";
+
+.names {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-s);
+}
+.name {
+  display: flex;
+  align-items: center;
+  gap: var(--name-x-gap);
+  box-sizing: border-box;
+  max-width: 100%;
+  height: var(--name);
+  border-radius: var(--round);
+  padding: 0 var(--name-in-end) 0 var(--name-in);
+  background: var(--surface);
+}
+.name-x {
+  display: grid;
+  flex: none;
+  place-items: center;
+  position: relative;
+  width: var(--name-x);
+  height: var(--name-x);
+  border-radius: var(--round);
+  background: var(--panel);
+}
+.name-x::before {
+  content: "";
+  position: absolute;
+  inset: var(--name-x-tap-room);
+}
+.name-x > .icon {
+  width: var(--name-x-icon);
+  height: var(--name-x-icon);
+}
+.names > .button {
+  width: auto;
+  max-width: 100%;
+  min-height: var(--name);
+  border-radius: var(--round);
+  padding: 0 var(--name-in);
+}
+.removal-note {
+  margin: var(--removal-note);
+}

@@ -4,13 +4,14 @@ import { languageShown } from "../core/languages";
 import { groupsShown, openShown, type StartShown, startShown } from "../core/start";
 import { useFolding } from "../look/motion";
 import { useFieldLetGo } from "../parts/hooks/field_let_go";
-import { Choice, Choices, GoogleButton, LanguageChoices, MainButton, NameField, QuietButton } from "../parts/parts";
+import { GoogleButton, LanguageChoices, MainButton, NameField, QuietButton } from "../parts/parts";
 import { Named, Pick, SentenceLine, SentencePlace } from "../parts/sentence";
 import { clock } from "../world/clock";
 import { usePage } from "../world/page_given";
 import { useFieldReady } from "./hooks/field_ready";
 import { Members } from "./members";
 import { Models } from "./models";
+import { BelowOtherGroups } from "./other_groups";
 import { Panel } from "./panel";
 import "./start.css";
 
@@ -19,7 +20,7 @@ export function Start() {
   const { group, speaks, problem, button } = startShown(page);
   const { panel: open, leaf, row, cards } = openShown(page);
   const { chosen, making } = groupsShown(page);
-  const folding = useFolding(leaf, { groups: chosen, new_group: chosen, languages: languageShown(page) });
+  const folding = useFolding(leaf, { new_group: chosen, languages: languageShown(page) });
   return (
     <SentencePlace
       corner={<Balance open={open === "account"} />}
@@ -39,18 +40,19 @@ export function Start() {
       button={<StartButton button={button} />}
       folds={folding.folds}
     >
-      <Panel
-        open={leaf}
-        folding={folding}
-        holds={{
-          groups: <Groups />,
-          new_group: <NewGroup open={open === "new_group"} making={making} />,
-          members: <Members />,
-          account: <Account open={row} />,
-          languages: <LanguageChoices page={page} />,
-          models: <Models open={open === "models"} listed={cards} />,
-        }}
-      />
+      <BelowOtherGroups folds={folding.folds}>
+        <Panel
+          open={leaf}
+          folding={folding}
+          holds={{
+            groups: <Members />,
+            new_group: <NewGroup open={open === "new_group"} making={making} />,
+            account: <Account open={row} />,
+            languages: <LanguageChoices page={page} />,
+            models: <Models open={open === "models"} listed={cards} />,
+          }}
+        />
+      </BelowOtherGroups>
     </SentencePlace>
   );
 }
@@ -88,39 +90,6 @@ function StartButton({ button }: { readonly button: StartShown["button"] }) {
   }
 }
 
-function Groups() {
-  const { happened, page } = usePage();
-  const { groups, members } = groupsShown(page);
-  return (
-    <div className="groups">
-      <div className="groups-list">
-        <Choices>
-          {groups.map(({ chosen, ...group }) => (
-            <Choice
-              key={group.id}
-              madeName={true}
-              is={chosen ? "chosen" : "another"}
-              onClick={() => happened({ kind: "group_chosen", group })}
-            >
-              {group.name}
-            </Choice>
-          ))}
-        </Choices>
-      </div>
-      <div className="groups-buttons">
-        {members === null ? null : (
-          <QuietButton
-            onClick={members === "ready" ? () => happened({ kind: "panel_tapped", opens: "members" }) : null}
-          >
-            See Members
-          </QuietButton>
-        )}
-        <QuietButton onClick={() => happened({ kind: "panel_tapped", opens: "new_group" })}>+ Create Group</QuietButton>
-      </div>
-    </div>
-  );
-}
-
 function NewGroup({ open, making }: { readonly open: boolean; readonly making: boolean }) {
   const { happened } = usePage();
   const field = useRef<HTMLInputElement>(null);
@@ -135,7 +104,7 @@ function NewGroup({ open, making }: { readonly open: boolean; readonly making: b
         create();
       }}
     >
-      <NameField field={field} label="Name of the Group" name="" />
+      <NameField field={field} label="Group name" name="" />
       <QuietButton onClick={making ? null : create}>Create</QuietButton>
     </form>
   );

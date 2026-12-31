@@ -193,7 +193,23 @@ async def _many_groups(voicewell: ServedVoicewell, phone: HeldPhone) -> AsyncGen
     await _has_groups(voicewell, *_MANY_GROUPS)
     await signs_in(voicewell, phone)
     await phone.taps(_MANY_GROUPS[0])
-    await phone.sees("Create Group")
+    await phone.sees("New Group")
+    yield
+
+
+@asynccontextmanager
+async def _group_panel(voicewell: ServedVoicewell, phone: HeldPhone) -> AsyncGenerator[None, None]:
+    tennis, *_ = await _has_groups(voicewell, "Tennis", "Film night", GROUP, "Family", "Neighbours", "Choir")
+    ann = voicewell.someone(ANN)
+    await ann.signs_in()
+    started = await ann.starts(tennis)
+    for name in ("ida", "bob"):
+        member = voicewell.someone(name)
+        await member.signs_in()
+        await member.becomes_a_member(started.guest_key)
+    await signs_in(voicewell, phone)
+    await phone.taps(tennis.name)
+    await phone.sees("Remove ida")
     yield
 
 
@@ -284,6 +300,7 @@ MOMENTS: Mapping[str, _Opened] = {
     "Scrolled up": _on_the_website(_scrolled_up),
     "Credits low": _on_the_website(_credits_low),
     "Start failed": _on_the_website(_start_failed),
+    "Group panel": _on_the_website(_group_panel),
     "More Groups than fit": _on_the_website(_many_groups),
     "Account": _on_the_website(_account),
     "Voices": _on_the_website(_voices),

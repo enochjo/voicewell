@@ -8,6 +8,7 @@ import {
   IdentificationBadge,
   Microphone,
   MicrophoneSlash,
+  Plus,
   Question,
   Receipt,
   SignOut,
@@ -18,6 +19,7 @@ import {
   UserPlus,
   UserSound,
   Waveform,
+  X,
 } from "@phosphor-icons/react";
 
 const light = { weight: "light", className: "icon", "aria-hidden": true } as const;
@@ -42,6 +44,8 @@ export const RefundIcon = () => <ArrowCounterClockwise {...light} />;
 export const SignOutIcon = () => <SignOut {...light} />;
 export const SpeechModelsIcon = () => <Waveform {...light} />;
 export const PersonIcon = () => <User {...light} />;
+export const NewGroupIcon = () => <Plus {...light} />;
+export const RemoveIcon = () => <X {...small} />;
 
 export const ReceiptIcon = () => <Receipt {...light} />;
 export const CreditsIcon = () => <Coins {...light} />;

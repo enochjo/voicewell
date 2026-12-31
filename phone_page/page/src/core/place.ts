@@ -1,7 +1,6 @@
-import type { AccountId, Receipt, StartStage, YourSession } from "../wire/front_desk_asks";
+import type { Member, Receipt, StartStage, YourSession } from "../wire/front_desk_asks";
 import type { GuestKey, HostKey, SessionKey } from "../wire/keys";
 import type { AudioKey, Bubble, LanguageCode, TurnId, VoiceNumber } from "../wire/session_messages";
-import type { RowAsk } from "./sign_in";
 
 export type Place = AtStart | StartingUp | Joining | InSession | Ended;
 
@@ -28,9 +27,19 @@ interface InSession extends OfSession {
   readonly membership: Membership | null;
 }
 
-export type StartOpen = "groups" | "new_group" | "members" | "languages" | "account" | "models";
+export type StartOpen = "groups" | "new_group" | "languages" | "account" | "models";
 
 export type AccountRow = "credits" | "receipt" | "refund" | "voices" | "delete_account";
+
+export interface Removable {
+  readonly kind: "remove_member" | "leave_group" | "delete_group";
+  readonly member: Member;
+}
+
+interface Removal {
+  readonly of: Removable;
+  readonly stage: "waiting" | "asking" | "unreached";
+}
 
 export interface AtStart {
   readonly kind: "start";
@@ -38,7 +47,7 @@ export interface AtStart {
   readonly problem: string | null;
   readonly open: StartOpen | null;
   readonly row: AccountRow | null;
-  readonly member: { readonly account: AccountId; readonly ask: Exclude<RowAsk, "hosting"> } | null;
+  readonly removal: Removal | null;
   readonly cards: boolean;
   readonly cancelling: HostKey | null;
 }
