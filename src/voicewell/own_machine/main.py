@@ -15,12 +15,14 @@ from voicewell.hosting.page_asks import HOST_LINK_MARK, SignInMark
 from voicewell.hosting.phone_page import PHONE_PAGE
 from voicewell.own_machine import settings
 from voicewell.own_machine.host_link import secret_of_the_host_link
+from voicewell.own_machine.key_store.adapter import ThisMachinesKeyStore
 from voicewell.own_machine.network.adapter import ThisMachinesNetwork
 from voicewell.own_machine.private_files import private_folder
 from voicewell.own_machine.qr_code import drawn
 from voicewell.own_machine.reached import OnTheWifi, Reached, listens_for_phones
 from voicewell.own_machine.sessions import Hears, OneAtATime
 from voicewell.own_machine.terminal.adapter import ThisTerminal
+from voicewell.own_machine.translator_key import with_its_key
 from voicewell.own_machine.translator_ready import answers_or_stops, keep_ready
 from voicewell.own_machine.website import Website
 from voicewell.own_machine.where_sound_goes import where_sound_goes_at_home
@@ -94,13 +96,14 @@ def main() -> None:
     folder = private_folder(settings.OWN_FOLDER)
     file = folder / settings.FILE_NAME
     chosen = settings.read(file).settings
+    choice = with_its_key(chosen, ThisTerminal(), ThisMachinesKeyStore())
     clock = SystemClock()
     listening = listens_for_phones()
     reached = OnTheWifi(folder / "certificates", ThisMachinesNetwork(), clock, port=port_of(listening))
     listener = _loaded(chosen.speech_models, chosen.precision)
-    translator = _translator(chosen.translator, clock, file)
+    translator = _translator(choice, clock, file)
     writer = NoTranslator() if translator is None else PromptingWriter(translator)
-    machine = assembled(Outside(listener, writer, clock, reached, folder, PHONE_PAGE), chosen.translator)
+    machine = assembled(Outside(listener, writer, clock, reached, folder, PHONE_PAGE), choice)
 
     async def served() -> None:
         async with serving(machine.web_app, listening, tls=reached.certificates.serves):

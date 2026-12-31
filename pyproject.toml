@@ -41,6 +41,7 @@ own-machine = [
     { include-group = "session" },
     "cryptography==51.0.1",
     "ifaddr==0.2.0",
+    "keyring==25.7.0",
     "segno==1.6.6",
     "mlx==0.33.0 ; sys_platform == 'darwin'",
 ]
@@ -137,6 +138,7 @@ interfaces = [
     "voicewell.own_machine.qr_code",
     "voicewell.own_machine.reached",
     "voicewell.own_machine.settings",
+    "voicewell.own_machine.translator_key",
     "voicewell.own_machine.translator_ready",
     "voicewell.shared.*",
     "voicewell.faked_voicewell.*",
