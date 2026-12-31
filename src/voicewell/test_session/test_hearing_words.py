@@ -17,8 +17,8 @@ from voicewell.shared.languages import LanguageCode
 PROCESSOR = torch.device("cpu")
 
 
-def settled(models: FakeSpeechModels, *, loses_clean_sound: bool = False) -> WordsHeard:
-    loaded = LoadedSpeechModels(models.encoder, models.llm, models.letters, loses_clean_sound=loses_clean_sound)
+def settled(models: FakeSpeechModels) -> WordsHeard:
+    loaded = LoadedSpeechModels(models.encoder, models.llm, models.letters)
     return loaded.settled(models.sounds)
 
 
@@ -52,15 +52,16 @@ class TestSettlingOnWords:
         assert {hearing.language for hearing in heard.hearings} == languages
         assert fittest(heard.hearings) == "i am sorry"
 
-    def test_words_that_only_another_phone_caught_are_offered_too(self) -> None:
-        models = FakeSpeechModels(Drafted("we will"), Drafted("we will meet"), llm_hears={"eng_Latn": "we will meat"})
+    @pytest.mark.parametrize("drafted", ["we will", ""])
+    def test_words_that_only_another_phone_caught_are_offered_too(self, drafted: str) -> None:
+        models = FakeSpeechModels(Drafted(drafted), Drafted("we will meet"), llm_hears={"eng_Latn": "we will meat"})
 
         assert "we will meet" in [hearing.words for hearing in settled(models).hearings]
 
     def test_nothing_is_made_up_where_the_first_model_hears_nothing(self) -> None:
         models = FakeSpeechModels(Drafted(""), llm_hears={"eng_Latn": "thank you"})
 
-        assert not settled(models, loses_clean_sound=True).hearings
+        assert not settled(models).hearings
 
     def test_a_suggested_reading_is_judged_by_how_well_it_fits_the_sound(self) -> None:
         heard = settled(FakeSpeechModels(Drafted("we will meet"), llm_hears={"eng_Latn": "we will meet"}))

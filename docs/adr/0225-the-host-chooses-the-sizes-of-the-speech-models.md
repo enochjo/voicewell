@@ -8,7 +8,7 @@ The Host chooses 300M, 1B, 3B or 7B for each of the CTC and the LLM, in any mix,
 | 3B + 1B | 3 | 0 | 12.8 GB |
 | 7B + 7B | 0 | 0 | 32.0 GB |
 
-`src/voicewell/shared/speech_models.py` holds each Size's pinned revision, memory and download. The same code runs all, but for the smallest CTC (ADR 230).
+`src/voicewell/shared/speech_models.py` holds each Size's pinned revision, memory and download. The same code runs all.
 
 - **Whoever rents a GPU says how much memory and disk its job needs**, from that table.
 - **A start fails after 10 minutes**, and a minute later for each 3 GB that a pair downloads beyond the usual one. The Host needs Credits for all of them.

@@ -11,12 +11,11 @@ from transformers import AutoConfig, AutoProcessor, BatchFeature, PreTrainedToke
 from voicewell.session.listener import RATE, HeardAs, as_heard
 from voicewell.session.listener.model_files import model_folder
 from voicewell.shared.languages import SPEAKABLE, LanguageCode, may_be_heard
-from voicewell.shared.speech_models import CTC, CTC_LOSES_CLEAN_SOUND, LLM, SpeechModel, SpeechModels
+from voicewell.shared.speech_models import CTC, LLM, SpeechModel, SpeechModels
 
 __all__ = ["Encoder", "Letters", "Llm", "LoadedSpeechModels", "Memory", "Read", "WordsHeard", "load_speech_models"]
 
 _MOST_CORRECTIONS = 12
-_HISS = 0.01
 _THE_END = "</s>"
 _NO_FIT = 10_000.0
 _HOPELESSLY_WORSE = 100.0
@@ -52,9 +51,7 @@ def load_speech_models(
     letters = _letters_in(
         llm_folder, blank=AutoConfig.from_pretrained(ctc_folder, local_files_only=True).blank_token_id
     )
-    return LoadedSpeechModels(
-        encoder(ctc_folder), llm(llm_folder), letters, loses_clean_sound=models.ctc in CTC_LOSES_CLEAN_SOUND
-    )
+    return LoadedSpeechModels(encoder(ctc_folder), llm(llm_folder), letters)
 
 
 class Letters:
@@ -82,8 +79,8 @@ class Letters:
 
 
 class LoadedSpeechModels:
-    def __init__(self, encoder: Encoder, llm: Llm, letters: Letters, *, loses_clean_sound: bool) -> None:
-        self._ctc = _Ctc(encoder, letters, loses_clean_sound=loses_clean_sound)
+    def __init__(self, encoder: Encoder, llm: Llm, letters: Letters) -> None:
+        self._ctc = _Ctc(encoder, letters)
         self._llm = _Corrector(llm, letters)
 
     def live(self, sounds: Sequence[torch.Tensor]) -> list[str]:
@@ -93,16 +90,12 @@ class LoadedSpeechModels:
         chances, *through_others = (self._ctc.chances([sound])[0] for sound in clearest_first)
         drafts, heard = self._ctc.in_each_language(chances), self._llm.hears(clearest_first[0])
         likely = self._ctc.likely(chances, drafts)
-        corrected = (
-            {}
-            if self._ctc.nothing_was_said(drafts)
-            else {language: self._llm.corrected(heard, drafts[language], language) for language in likely}
-        )
+        corrected = {language: self._llm.corrected(heard, drafts[language], language) for language in likely}
         said = {
             (language, words): None
             for written in (drafts, corrected, *map(self._ctc.in_each_language, through_others))
             for language, words in written.items()
-            if language in likely and as_heard(words)
+            if language in (likely or SPEAKABLE) and as_heard(words)
         }
         judged = functools.partial(self._judged, chances=chances, heard=heard)
         return WordsHeard(judged([*said]) if said else (), judged)
@@ -119,19 +112,12 @@ class LoadedSpeechModels:
 
 
 class _Ctc:
-    def __init__(self, encoder: Encoder, letters: Letters, *, loses_clean_sound: bool) -> None:
+    def __init__(self, encoder: Encoder, letters: Letters) -> None:
         self._encoder = encoder
         self._letters = letters
-        self._loses_clean_sound = loses_clean_sound
 
     def chances(self, sounds: Sequence[torch.Tensor]) -> Sequence[torch.Tensor]:
-        if not self._loses_clean_sound:
-            return self._encoder([*map(_even, sounds)])
-        heard = self._encoder([*map(_even, sounds), *(_even(_with_hiss(sound)) for sound in sounds)])
-        return [
-            max(either, key=lambda chances: len("".join(self.written(chances).split())))
-            for either in zip(heard[: len(sounds)], heard[len(sounds) :], strict=True)
-        ]
+        return self._encoder([*map(_even, sounds)])
 
     def written(self, chances: torch.Tensor) -> str:
         return self._likeliest(chances, never=self._letters.never_heard)
@@ -139,13 +125,10 @@ class _Ctc:
     def in_each_language(self, chances: torch.Tensor) -> dict[LanguageCode, str]:
         return {language: self._likeliest(chances, never=never) for language, never in self._letters.never_in.items()}
 
-    def nothing_was_said(self, drafts: Mapping[LanguageCode, str]) -> bool:
-        return self._loses_clean_sound and not any(map(as_heard, drafts.values()))
-
     def likely(self, chances: torch.Tensor, drafts: Mapping[LanguageCode, str]) -> Sequence[LanguageCode]:
         heard = {language: words for language, draft in drafts.items() if (words := as_heard(draft))}
         if not heard:
-            return SPEAKABLE
+            return ()
         fits = dict(zip(heard, self.fits(chances, [*heard.values()]), strict=True))
         return [language for language, fit in fits.items() if fit > max(fits.values()) - _HOPELESSLY_WORSE]
 
@@ -245,10 +228,6 @@ def _never_heard(tokens: Sequence[str], *, languages: Sequence[LanguageCode]) ->
 
 def _even(sound: torch.Tensor) -> torch.Tensor:
     return (sound - sound.mean()) / (sound.var(correction=0) + _LEVEL_GUARD).sqrt()
-
-
-def _with_hiss(sound: torch.Tensor) -> torch.Tensor:
-    return sound + _HISS * torch.randn(len(sound), generator=torch.Generator().manual_seed(0))
 
 
 def _without(never: Sequence[int], chances: torch.Tensor) -> torch.Tensor:
