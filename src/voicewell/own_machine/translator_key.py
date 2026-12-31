@@ -17,7 +17,7 @@ def ask_and_keep(terminal: Terminal, keys: KeyStore, whom: str) -> bool:
     if isinstance(kept, CantKeepKeys):
         terminal.say(f"{kept.why} Voicewell will ask for the API key as it starts.")
     else:
-        terminal.say(f"The key is kept in {keys.called}, not in a file.")
+        terminal.say(f"The key is kept in {keys.called}.")
     return True
 
 
