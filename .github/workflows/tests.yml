@@ -56,6 +56,14 @@ jobs:
   phones:
     needs: changed
     if: ${{ needs.changed.outputs.what != 'documents' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        half:
+          - files: src/voicewell/test_faked_voicewell/test_[!m]*.py
+            pictures: pictures-while-following
+          - files: src/voicewell/test_faked_voicewell/test_m*.py
+            pictures: pictures
     runs-on: ubuntu-24.04
     container: mcr.microsoft.com/playwright:v${{ needs.changed.outputs.playwright }}-noble
     timeout-minutes: 15
@@ -68,14 +76,16 @@ jobs:
 
       - name: Run the Held phone's Tests in Android's and Safari's browser engines
         shell: bash
+        env:
+          FILES: ${{ matrix.half.files }}
         run: |
           git config --global --add safe.directory "$PWD"
-          time uv run --locked python scripts/running_tests/check_runs.py tests src/voicewell/test_faked_voicewell/test_*.py
+          time uv run --locked python scripts/running_tests/check_runs.py tests $FILES
 
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: ${{ !cancelled() }}
         with:
-          name: pictures
+          name: ${{ matrix.half.pictures }}
           path: phone_page/pictures
 
   tests:
