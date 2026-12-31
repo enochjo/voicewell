@@ -1,4 +1,5 @@
 import re
+from collections.abc import Sequence
 from pathlib import Path
 
 import pytest
@@ -21,6 +22,7 @@ _CARD = Gpu("NVIDIA", "NVIDIA GeForce RTX 4090")
 _MAC = Gpu("Apple", "this Mac")
 _ENTER = ""
 _OLLAMA = "http://localhost:11434/v1"
+_LAN = "http://10.0.0.7/v1"
 
 
 def _set_up(
@@ -134,6 +136,29 @@ def test_each_start_asks_again_and_enter_keeps_the_last_answer(tmp_path: Path) -
     assert _kept(tmp_path) == Settings("3B", "1B", "half", "local", "http://10.0.0.7/v1", "gemma")
 
 
+@pytest.mark.parametrize(
+    ("answers", "kept"),
+    [
+        (("7B",), Settings("7B", "1B", "half", "none", _OLLAMA, None)),
+        (("7B", "3B", "8-bit"), Settings("7B", "3B", "8-bit", "none", _OLLAMA, None)),
+        (("7B", "3B", "8-bit", "haiku"), Settings("7B", "3B", "8-bit", "haiku", _OLLAMA, None)),
+        (("7B", "3B", "8-bit", "local"), Settings("7B", "3B", "8-bit", "local", _OLLAMA, None)),
+        (("7B", "3B", "8-bit", "local", _LAN), Settings("7B", "3B", "8-bit", "local", _LAN, None)),
+        (("7B", "3B", "8-bit", "local", _LAN, "gemma"), Settings("7B", "3B", "8-bit", "local", _LAN, "gemma")),
+    ],
+)
+def test_a_setup_cut_short_keeps_every_answer_given_and_the_next_one_offers_them(
+    tmp_path: Path, answers: Sequence[str], kept: Settings
+) -> None:
+    with pytest.raises(EOFError):
+        _set_up(tmp_path, *answers)
+    assert _kept(tmp_path) == kept
+
+    with pytest.raises(EOFError):
+        _set_up(tmp_path, *[_ENTER] * len(answers))
+    assert _kept(tmp_path) == kept
+
+
 def test_a_machine_with_no_gpu_to_use_is_told_so_before_any_question(tmp_path: Path) -> None:
     with pytest.raises(SystemExit, match="no card"):
         set_up(
@@ -176,7 +201,6 @@ def test_a_mac_with_macos_14_or_later_is_asked_the_questions(tmp_path: Path, rel
     ("line", "told"),
     [
         ("CTC=2B", ("CTC", "300M", "1B", "3B", "7B")),
-        ("TRANSLATOR=local", ("SERVER_MODEL",)),
         ("TRANSLATOR=local\nSERVER_MODEL=gemma\nSERVER_ADDRESS=localhost:11434/v1", ("SERVER_ADDRESS",)),
         ("CTCS=3B", ("CTCS",)),
         ("PRECISION=4-bit", ("PRECISION", "half", "8-bit")),

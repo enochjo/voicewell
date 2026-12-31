@@ -30,7 +30,7 @@ def with_its_key(chosen: Settings, terminal: Terminal, keys: KeyStore) -> Transl
             return Haiku(key)
         case "local":
             address, model = chosen.server_address, chosen.server_model
-            assert model is not None, "settings.read takes no local LLM without its name"
+            assert model is not None, "the setup asks until the model is named"
             return OpenAiCompatible(address, model, _key(terminal, keys, address) or None)
         case "none":
             return NoTranslator()

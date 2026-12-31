@@ -115,9 +115,6 @@ def last_answers(file: Path, made_by: GpuMaker) -> LastAnswers:
     if not is_web_address(settings.server_address):
         mistakes.append(f"SERVER_ADDRESS isn't an address such as {at_first.server_address}")
         settings = replace(settings, server_address=at_first.server_address)
-    if settings.translator == "local" and settings.server_model is None:
-        mistakes.append("TRANSLATOR is local, but SERVER_MODEL is missing")
-        settings = replace(settings, translator=at_first.translator)
     return LastAnswers(settings, mistakes)
 
 
