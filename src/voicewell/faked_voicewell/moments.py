@@ -124,6 +124,8 @@ _VOICES: Mapping[str, Sequence[str]] = {
 }
 _CARD = Card("NVIDIA RTX A5000", Decimal("0.96"), 24, "NVIDIA")
 _LEFT = Decimal("0.08")
+_STRIPES_FEE_CENTS = 59
+_BOUGHT = Decimal("8.47")
 
 
 async def opens(voicewell: OnPhones, phone: HeldPhone, page: str) -> None:
@@ -267,6 +269,21 @@ async def _voices(voicewell: ServedVoicewell, phone: HeldPhone) -> AsyncGenerato
     yield
 
 
+@asynccontextmanager
+async def _account(voicewell: ServedVoicewell, phone: HeldPhone) -> AsyncGenerator[None, None]:
+    voicewell.stripe.test_mode = False
+    ann = voicewell.someone(ANN)
+    await ann.signs_in()
+    started = await ann.starts(await ann.makes(GROUP))
+    async with ann.joins(started.host_key, language=_ENGLISH):
+        await ann.ends(started)
+    await voicewell.told_by_stripe(voicewell.stripe.pay(await ann.opens_checkout(1), _STRIPES_FEE_CENTS))
+    await signs_in(voicewell, phone)
+    await phone.taps(f"Account, ${GIFT + _BOUGHT}")
+    await phone.sees("Latest receipt")
+    yield
+
+
 async def _has_groups(voicewell: ServedVoicewell, *names: str) -> list[Group]:
     ann = voicewell.someone(ANN)
     await ann.signs_in()
@@ -330,6 +347,7 @@ MOMENTS: Mapping[str, _Opened] = {
     "All rooms busy": _on_the_website(_all_rooms_busy),
     "Start failed": _on_the_website(_start_failed),
     "More Groups than fit": _on_the_website(_many_groups),
+    "Account": _on_the_website(_account),
     "Voices": _on_the_website(_voices),
     "Start at home": _at_home(_start_at_home),
     "Signed out at home": _at_home(_signed_out_at_home),

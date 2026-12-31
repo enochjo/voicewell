@@ -136,13 +136,12 @@ class Ledger:
     def refundable(self, account: AccountId) -> Cents:
         return sum((due.amount for due in self._refunds_due(account)), NOTHING)
 
-    def refunded(self, account: AccountId) -> Cents:
+    def refunded(self, account: AccountId, *, since: datetime) -> Cents:
         (cents,) = self._database.read(
-            "SELECT -COALESCE(SUM(cents), 0) FROM ledger WHERE account = ? AND kind = 'refunded' AND id > "
-            "(SELECT MAX(id) FROM ledger WHERE account = ? AND kind = 'bought')",
+            "SELECT -COALESCE(SUM(cents), 0) FROM ledger WHERE account = ? AND kind = 'refunded' AND at > ?",
             int,
             account,
-            account,
+            since,
         )
         return Cents(cents)
 

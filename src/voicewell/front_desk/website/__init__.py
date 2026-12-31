@@ -217,6 +217,7 @@ class Website:
                 money.credits,
                 money.refundable,
                 money.refunded,
+                money.refund_days,
                 money.receipts,
                 money.buy_offers if self._may_buy(account, money) else (),
                 money.buy_terms,

@@ -56,6 +56,7 @@ export interface Money {
   readonly credits: string;
   readonly refundable: string | null;
   readonly refunded: string | null;
+  readonly refund_days: number;
   readonly receipts: readonly Receipt[];
   readonly buy_offers: readonly BuyOffer[];
   readonly buy_terms: string;
@@ -83,6 +84,8 @@ export interface Receipt {
   readonly credits_after: string;
   readonly out_of_credits: boolean;
   readonly speech_models: SpeechModels | null;
+  readonly input_cost: string | null;
+  readonly output_cost: string | null;
 }
 
 export interface SpeechModels {
@@ -310,8 +313,8 @@ const records: Records = {
   group: {"id": "whole number", "name": "text"},
   member: {"group": "whole number", "account": "whole number", "name": "text", "you": "yes or no"},
   voice_in_group: {"group": "whole number", "id": "text", "name": "text", "whose": {"words": ["yours", "someones", "nobodys"]}},
-  money: {"credits": "text", "refundable": {"orNone": "text"}, "refunded": {"orNone": "text"}, "receipts": {"list": {"records": ["receipt"]}}, "buy_offers": {"list": {"records": ["buy_offer"]}}, "buy_terms": "text"},
-  receipt: {"group": "text", "started_at": "text", "ended_at": "text", "graphics_card": "text", "hourly_price": "text", "start_up_minutes": "whole number", "start_up_cost": "text", "session_minutes": "whole number", "session_cost": "text", "translator": "text", "input_tokens": "whole number", "input_price": "text", "output_tokens": "whole number", "output_price": "text", "translation_cost": "text", "total": "text", "credits_before": "text", "credits_after": "text", "out_of_credits": "yes or no", "speech_models": {"orNone": {"records": ["speech_models"]}}},
+  money: {"credits": "text", "refundable": {"orNone": "text"}, "refunded": {"orNone": "text"}, "refund_days": "whole number", "receipts": {"list": {"records": ["receipt"]}}, "buy_offers": {"list": {"records": ["buy_offer"]}}, "buy_terms": "text"},
+  receipt: {"group": "text", "started_at": "text", "ended_at": "text", "graphics_card": "text", "hourly_price": "text", "start_up_minutes": "whole number", "start_up_cost": "text", "session_minutes": "whole number", "session_cost": "text", "translator": "text", "input_tokens": "whole number", "input_price": "text", "output_tokens": "whole number", "output_price": "text", "translation_cost": "text", "total": "text", "credits_before": "text", "credits_after": "text", "out_of_credits": "yes or no", "speech_models": {"orNone": {"records": ["speech_models"]}}, "input_cost": {"orNone": "text"}, "output_cost": {"orNone": "text"}},
   speech_models: {"ctc": {"words": ["300M", "1B", "3B", "7B"]}, "llm": {"words": ["300M", "1B", "3B", "7B"]}},
   buy_offer: {"pays": "text", "gets": "text"},
   signed_out: {"signs_in": {"records": ["by_google", "by_host_link"]}},

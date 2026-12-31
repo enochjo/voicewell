@@ -69,6 +69,8 @@ async def test_a_host_pays_for_each_minute_begun_and_all_of_haiku_once_until_the
         session_cost="$0.08",
         input_tokens=3_000_000,
         output_tokens=600_000,
+        input_cost="$0.30",
+        output_cost="$0.30",
         translation_cost="$0.60",
         total="$0.72",
         credits_before="$5.00",
@@ -80,7 +82,19 @@ async def test_a_host_pays_for_each_minute_begun_and_all_of_haiku_once_until_the
     assert (money_in(account).credits, [asdict(shown) for shown in money_in(account).receipts]) == ("$4.28", [receipt])
     assert (v.runpod.still_rented, v.cloudflare.tunnels) == ([], {})
     owners = v.owner_runs("receipts", "enoch@voicewell.test")
-    assert amounts(owners) == ["$0.60", "$0.04", "$0.08", "$0.10", "$0.50", "$0.60", "$0.72", "$5.00", "$4.28"]
+    assert amounts(owners) == [
+        "$0.60",
+        "$0.04",
+        "$0.08",
+        "$0.10",
+        "$0.30",
+        "$0.50",
+        "$0.30",
+        "$0.60",
+        "$0.72",
+        "$5.00",
+        "$4.28",
+    ]
     assert all(tokens in owners for tokens in ("3,000,000", "600,000"))
 
 

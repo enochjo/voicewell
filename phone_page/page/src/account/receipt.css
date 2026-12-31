@@ -1,21 +1,15 @@
 @import "../look/tokens.css";
 
 .receipt {
-  margin-top: var(--space-s);
   border-radius: var(--receipt-r);
   padding: var(--receipt-in);
   background: var(--surface);
   font-family: var(--font-receipt);
 }
-.receipt > p,
-.receipt-short p {
+.receipt > p {
   margin: 0;
-  line-height: var(--line-receipt);
-}
-.receipt > p,
-.receipt-rule,
-.receipt-short {
   font-size: var(--text-receipt);
+  line-height: var(--line-receipt);
 }
 .receipt-middle,
 .receipt-name {
@@ -45,20 +39,9 @@
   font-size: var(--text-receipt-total);
 }
 .receipt-rule {
-  overflow: hidden;
-  height: var(--line-receipt-rule);
-  line-height: var(--line-receipt-rule);
-  text-align: center;
-  word-break: break-all;
+  margin: var(--receipt-rule-gap) 0;
+  border-top: var(--receipt-rule);
 }
-.receipt-rule::after {
-  content: "------------------------------------------------------------";
-}
-.receipt-rule.double::after {
-  content: "============================================================";
-}
-.receipt-short {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(var(--receipt-half-least), 1fr));
-  gap: 0 var(--receipt-halves);
+.receipt-rule.double {
+  border-top: var(--receipt-rule-double);
 }

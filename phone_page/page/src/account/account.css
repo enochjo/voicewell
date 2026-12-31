@@ -23,16 +23,32 @@
 .buys {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(var(--buy-least), 1fr));
-  gap: var(--buy-gap);
+  gap: var(--space-s);
+  margin-bottom: var(--space-s);
 }
 .buys > .quiet-button {
   padding: 0;
-  line-height: var(--line-buy);
 }
-.buy-gets {
-  display: block;
-  font-size: var(--text-caption);
+.buy {
+  display: grid;
+  grid-template-columns: var(--buy-columns);
+  align-items: center;
+  white-space: nowrap;
+}
+.buy > .buy-pays {
+  text-align: end;
+}
+.buy > .icon {
+  justify-self: center;
+  width: var(--buy-arrow);
+  height: var(--buy-arrow);
+}
+.buy > .buy-gets {
   font-weight: var(--weight-plain);
+  text-align: start;
+}
+.refund-says:not(:last-child) > p {
+  margin-bottom: var(--space-m);
 }
 .groups-voices + .groups-voices {
   margin-top: var(--voices-apart);

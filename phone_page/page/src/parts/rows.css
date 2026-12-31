@@ -73,7 +73,8 @@
   white-space: normal;
   word-break: keep-all;
 }
-.row-end:not(:last-child) {
+.row-end:not(:last-child),
+div.row-head > .row-end {
   margin-right: calc(var(--space-s) + var(--icon-fold));
 }
 .row-end > * {
