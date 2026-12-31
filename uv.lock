@@ -419,12 +419,26 @@ name = "mlx"
 version = "0.33.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "mlx-metal" },
+    { name = "mlx-metal", marker = "sys_platform != 'linux'" },
 ]
 wheels = [
     { url = "https://files.pythonhosted.org/packages/8a/c0/3a36d97dac560ffd1fb7d36d4ffd702c1808881fb0a2b9dedeede2f2aadb/mlx-0.33.0-cp312-cp312-macosx_15_0_arm64.whl", hash = "sha256:974ab0b9e187299e15bae3d12faf7978d6980e062e4df0bceb66fdb7981144ce", size = 688576, upload-time = "2026-12-18T07:27:23.401Z" },
     { url = "https://files.pythonhosted.org/packages/e1/1d/07fa0b9571a0514e7894c35db0ee01c5ff86bad408fa923d9b962e2258d5/mlx-0.33.0-cp312-cp312-macosx_26_0_arm64.whl", hash = "sha256:ee09bb5d64c33fac8fbd19dbe3ce5af2f97eedd9bf1402ad0fda36cf6dc887f5", size = 688611, upload-time = "2026-12-18T07:27:24.964Z" },
     { url = "https://files.pythonhosted.org/packages/b5/6e/ecc57f56a3fa9f0426c63aaa1def2e02d27a26fb43c24fec349ea479f48e/mlx-0.33.0-cp312-cp312-macosx_27_0_arm64.whl", hash = "sha256:a5bfc218a80489e212fbb80759775671f40faf520176df9369ee72070ef03b6f", size = 688610, upload-time = "2026-12-18T07:27:26.681Z" },
+    { url = "https://files.pythonhosted.org/packages/da/cc/357b2aab466d3d52f6a5979164833140af584f428846a922021037ba531b/mlx-0.33.0-cp312-cp312-manylinux_2_39_x86_64.whl", hash = "sha256:178e7ce4a3d64fbd42569f2361fdb266b1715b0644c9534518bddb85338a0a60", size = 809401, upload-time = "2026-12-18T07:27:29.943Z" },
+]
+
+[package.optional-dependencies]
+cpu = [
+    { name = "mlx-cpu", marker = "sys_platform == 'linux'" },
+]
+
+[[package]]
+name = "mlx-cpu"
+version = "0.33.0"
+source = { registry = "https://pypi.org/simple" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/d8/31/4311fcbe4b38122a7b5f629d0bb9b1d95ca71bfbadfbc0803189425439b4/mlx_cpu-0.33.0-py3-none-manylinux_2_39_x86_64.whl", hash = "sha256:58875848bc088c200cf72d50263553f936a1d46fe2a775c3355804de20a7f3db", size = 11122851, upload-time = "2026-12-18T07:27:11.307Z" },
 ]
 
 [[package]]
@@ -1318,6 +1332,7 @@ benchmark = [
 dev = [
     { name = "boto3-stubs", extra = ["s3"] },
     { name = "import-linter" },
+    { name = "mlx", extra = ["cpu"] },
     { name = "mypy" },
     { name = "nodejs-wheel" },
     { name = "pillow" },
@@ -1387,6 +1402,7 @@ benchmark = [
 dev = [
     { name = "boto3-stubs", extras = ["s3"], specifier = "==1.44.13" },
     { name = "import-linter", specifier = "==2.6" },
+    { name = "mlx", extras = ["cpu"], specifier = "==0.33.0" },
     { name = "mypy", specifier = "==2.4.1" },
     { name = "nodejs-wheel", specifier = "==24.19.0" },
     { name = "pillow", specifier = "==13.0.0" },

@@ -1,52 +1,64 @@
 import asyncio
+import math
+import os
 import sys
 from collections.abc import Callable, Generator
 from concurrent.futures import Executor, ThreadPoolExecutor
 from contextlib import contextmanager
 from dataclasses import dataclass
+from functools import partial
+from pathlib import Path
 
 import torch
 
 from voicewell.session.listener import ModelsDontFit
+from voicewell.session.listener.diarizer import AS_MADE, FOR_A_PROCESSOR, DiarizerSettings
+from voicewell.session.listener.speech_models import Encoder, Llm
 from voicewell.shared.machines import NEEDS, gpu_made_by, this_machine
+from voicewell.shared.speech_models import Precision
 
 _SAID_WITHOUT_A_TYPE = "out of memory"
+_CORES_LEAVING_SOME_FOR_OTHERS = 2
+_CGROUPS = Path("/sys/fs/cgroup")
 
 
 @dataclass(frozen=True)
 class Gpu:
-    device: torch.device
+    encoder: Callable[[str], Encoder]
+    llm: Callable[[str], Llm]
+    others_on: torch.device
+    diarizer: DiarizerSettings
+    cores: int
     threads: Executor | None
-    falls_behind: bool
-    gives_back_memory: Callable[[], None] | None
 
     async def does[A, B](self, work: Callable[[A], B], on: A) -> B:
-        return await asyncio.get_running_loop().run_in_executor(self.threads, self._done, work, on)
-
-    def _done[A, B](self, work: Callable[[A], B], on: A) -> B:
-        try:
-            return work(on)
-        finally:
-            if self.gives_back_memory is not None:
-                self.gives_back_memory()
+        return await asyncio.get_running_loop().run_in_executor(self.threads, work, on)
 
 
-def _empty_apples_cache() -> None:
-    import mlx.core as mx
-
-    mx.clear_cache()
-
-
-def gpu_here() -> Gpu:
+def gpu_here(precision: Precision) -> Gpu:
     match gpu_made_by(this_machine()):
         case "NVIDIA" if torch.cuda.is_available():
-            return Gpu(torch.device("cuda"), threads=None, falls_behind=False, gives_back_memory=None)
-        case "Apple":
+            from voicewell.session.listener.speech_models.nvidia import NvidiaEncoder, NvidiaLlm
+
+            card = torch.device("cuda")
             return Gpu(
-                torch.device("cpu"),
+                encoder=partial(NvidiaEncoder, precision=precision, device=card),
+                llm=partial(NvidiaLlm, precision=precision, device=card),
+                others_on=card,
+                diarizer=AS_MADE,
+                cores=_cores_offered(),
+                threads=None,
+            )
+        case "Apple":
+            from voicewell.session.listener.speech_models.apple import AppleEncoder, AppleLlm
+
+            return Gpu(
+                encoder=AppleEncoder,
+                llm=AppleLlm,
+                others_on=torch.device("cpu"),
+                diarizer=FOR_A_PROCESSOR,
+                cores=_CORES_LEAVING_SOME_FOR_OTHERS,
                 threads=ThreadPoolExecutor(max_workers=1),
-                falls_behind=True,
-                gives_back_memory=_empty_apples_cache,
             )
         case _:
             sys.exit(f"{NEEDS}. PyTorch finds no NVIDIA card here, and the models never run on a CPU.")
@@ -60,3 +72,16 @@ def has_to_fit() -> Generator[None]:
         if isinstance(failed, torch.OutOfMemoryError) or _SAID_WITHOUT_A_TYPE in str(failed):
             raise ModelsDontFit from failed
         raise
+
+
+def _cores_offered() -> int:
+    limits = [len(os.sched_getaffinity(0))]
+    for v2 in _CGROUPS.glob("cpu.max"):
+        quota, period = v2.read_text().split()
+        if quota != "max":
+            limits.append(math.floor(int(quota) / int(period)))
+    for v1 in _CGROUPS.glob("*/cpu.cfs_quota_us"):
+        microseconds = int(v1.read_text())
+        if microseconds > 0:
+            limits.append(math.floor(microseconds / int((v1.parent / "cpu.cfs_period_us").read_text())))
+    return min(limits)

@@ -58,6 +58,7 @@ dev = [
     "pillow==13.0.0",
     "playwright==1.63.0",
     "vulture==2.16",
+    "mlx[cpu]==0.33.0",
 ]
 torch-cpu = [
     "torch==2.8.0",
@@ -143,6 +144,7 @@ interfaces = [
     "voicewell.front_desk.website.asks",
     "voicewell.session.ids",
     "voicewell.session.messages",
+    "voicewell.session.listener.speech_models.*",
     "voicewell.**.adapter",
     "voicewell.**.fake",
 ]
