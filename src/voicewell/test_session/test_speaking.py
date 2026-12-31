@@ -586,12 +586,12 @@ class TestOnAMachineThatFellBehind:
                 await phone.tap(sound_at(script, "any"))
                 await session.play_for(0.18)
             listener.has_time_to_hear = asyncio.Semaphore(0)
-            while session.now < 6:
+            for _ in range(25):
                 await session.play_for(0.2)
                 if listener.has_time_to_hear.locked():
                     listener.has_time_to_hear.release()
 
-            assert host.screen.bubbles[0].heard.startswith("one two three four five")
+            assert host.screen.bubbles[0].heard == "one two three four five six"
 
 
 def sound_held() -> int:

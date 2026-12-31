@@ -44,6 +44,7 @@ class Recording:
         self.id = recording_id
         self.clearness = Clearness()
         self.left = False
+        self.caught_up = True
         self._streaming = streaming
         self._sound = Sound(rate)
         self._turns = TurnsInARecording(streaming)
@@ -60,16 +61,13 @@ class Recording:
     def keeps_up(self, now: float) -> bool:
         return now - self._heard_until < _KEEPS_UP_WITHIN_SECONDS
 
-    @property
-    def caught_up(self) -> bool:
-        return self._streaming.step(self._next_frame).stop > self._sound.end
-
     def next_step(self) -> DiarizerStep | None:
-        if self.caught_up:
-            return None
         frame = self._next_frame
         step = self._streaming.step(frame)
+        if step.stop > self._sound.end:
+            return None
         self._next_frame += self._streaming.frames_per_step
+        self.caught_up = self._streaming.step(self._next_frame).stop > self._sound.end
         samples = self._sound.between(step.start, end=step.stop)
         return DiarizerStep(self.id, samples, frame, self._time(frame), self._so_far)
 
