@@ -73,7 +73,7 @@ What the **Phone page** calls a person's own **Target language**.
 ### Renting a GPU
 
 **Card**:
-A kind of GPU that RunPod rents out, with its memory and its price an hour. A session needs one with room for its **Speech models**.
+A kind of GPU that RunPod rents out, with its memory and its price an hour. A session needs one with room for its **Speech models**. The **Phone page** calls it a graphics card.
 
 ### People and money
 
@@ -120,7 +120,7 @@ _Avoid_: Bill, invoice
 The models that hear a session: the two **Speech models** give the words, one is the **Diarizer**, and one says how each voice sounds.
 
 **Speech models**:
-The two Omnilingual models that write a session's words: the CTC writes them while someone talks, and the LLM corrects them at each pause. The **Host** chooses a **Size** for each. Start and the **Receipt** call them Models.
+The two Omnilingual models that write a session's words: the CTC writes them while someone talks, and the LLM corrects them at each pause. The **Host** chooses a **Size** for each. Start and the **Receipt** call them Models, and Start calls the CTC Live and the LLM Corrected.
 _Avoid_: LLM for Haiku, which only suggests and translates
 
 **Size**:

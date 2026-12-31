@@ -4,7 +4,6 @@ from collections.abc import AsyncGenerator, Callable, Coroutine, Sequence
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from datetime import datetime, timedelta
-from decimal import Decimal
 from pathlib import Path
 
 from voicewell.front_desk.ids import SessionNumber
@@ -81,8 +80,8 @@ class Rentals:
         )
         return await self._gpus.rent(job, why_not)
 
-    async def expected_prices(self, each: Sequence[SpeechModels]) -> list[Decimal | None]:
-        return await self._gpus.expected_prices([_needs(speech_models) for speech_models in each])
+    async def cards_for(self, each: Sequence[SpeechModels]) -> list[list[Card]]:
+        return await self._gpus.cards_for([_needs(speech_models) for speech_models in each])
 
     def address(self, session: Session) -> str:
         return self._cloudflare.address(session.name)

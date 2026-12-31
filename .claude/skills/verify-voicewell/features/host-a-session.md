@@ -4,6 +4,7 @@ Someone signed in starts a session with one of their Groups, brings people in wi
 
 ## Sub-features
 
+- `host.models`: the Host chooses the Sizes of the Speech models, and sees which Cards can run the two.
 - `host.start`: Start session leads to a session that the Host can join.
 - `host.invite`: the Host copies an Invite link that lets a Guest in.
 - `host.end`: ending it tells every phone, and leaves the room free for another session.
@@ -22,6 +23,7 @@ Preconditions: the baseline.
 
 `$verify drive <run> host-a-session < .claude/skills/verify-voicewell/features/host-a-session.steps`
 
+- **Models (`host.models`).** `ann taps 7B` takes the count from 15 graphics cards to 11, and `2-models` lists those, cheapest first. The Receipt then says CTC 7B.
 - **Start (`host.start`).** `ann taps Start session`, and `3-before-joining` offers Join session and Join without mic.
 - **Invite (`host.invite`).** `ann taps Copy link`, then `ben follows ann`. Ann's Menu says `2 here`.
 - **End (`host.end`).** `owner runs sessions` lists Book club before `ann taps End for everyone`, and nothing after. `8-guest-told` tells Ben that the session has ended.

@@ -149,15 +149,23 @@ async def copies_key(voicewell: OnPhones, phone: HeldPhone) -> GuestKey:
 async def _start(voicewell: ServedVoicewell, phone: HeldPhone) -> AsyncGenerator[None, None]:
     await _has_groups(voicewell, GROUP)
     await signs_in(voicewell, phone)
-    await phone.sees("CTC 3B, LLM 1B")
+    await phone.sees("Meta Omnilingual")
     yield
 
 
 @asynccontextmanager
 async def _models(voicewell: ServedVoicewell, phone: HeldPhone) -> AsyncGenerator[None, None]:
     async with _start(voicewell, phone):
-        await phone.taps("Models CTC 3B, LLM 1B")
-        await phone.sees("plus translation")
+        await phone.taps("Models Meta Omnilingual")
+        await phone.sees("The cheapest available card is used.")
+        yield
+
+
+@asynccontextmanager
+async def _models_with_cards(voicewell: ServedVoicewell, phone: HeldPhone) -> AsyncGenerator[None, None]:
+    async with _models(voicewell, phone):
+        await phone.taps("15 graphics cards from $0.24")
+        await phone.sees("RTX PRO 5000")
         yield
 
 
@@ -338,6 +346,7 @@ def _at_home(moment: Callable[[ServedAtHome, HeldPhone], AbstractAsyncContextMan
 MOMENTS: Mapping[str, _Opened] = {
     "Start": _on_the_website(_start),
     "Models": _on_the_website(_models),
+    "Models with its Cards": _on_the_website(_models_with_cards),
     "Session ready": _on_the_website(_session_ready),
     "You're invited": _on_the_website(_invited),
     "In session": _on_the_website(_in_session),

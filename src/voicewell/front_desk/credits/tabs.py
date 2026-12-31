@@ -7,6 +7,7 @@ from decimal import ROUND_CEILING, ROUND_HALF_UP, Decimal
 from voicewell.front_desk.credits.cents import Cents
 from voicewell.front_desk.credits.ledger import Ledger
 from voicewell.front_desk.ids import SessionNumber
+from voicewell.gpus import card_shown
 from voicewell.hosting.database import Database
 from voicewell.hosting.groups import AccountId
 from voicewell.hosting.page_asks import Receipt
@@ -112,7 +113,7 @@ class Tabs:
                 group=tab.group,
                 started_at=cost.rented_at,
                 ended_at=ended_at,
-                graphics_card=cost.card.removeprefix("NVIDIA "),
+                graphics_card=card_shown(cost.card),
                 hourly_price=str(_whole_cents(cost.dollars_per_hour * 100)),
                 start_up_minutes=figures.start_up_minutes,
                 start_up_cost=str(figures.start_up),
