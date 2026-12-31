@@ -128,16 +128,22 @@ class SeeSpeechModels(BySomeoneSignedIn):
 
 
 @dataclass(frozen=True)
-class PricedSpeechModels:
+class CardOffered:
+    name: str
+    memory_gb: int
+    hourly_price: str
+
+
+@dataclass(frozen=True)
+class PairOffered:
     speech_models: SpeechModels
-    hourly_price: str | None
+    cards: tuple[CardOffered, ...]
 
 
 @dataclass(frozen=True)
 class SpeechModelsOffered:
     usual: SpeechModels
-    highest_hourly_price: str
-    pairs: tuple[PricedSpeechModels, ...]
+    pairs: tuple[PairOffered, ...]
 
 
 @dataclass(frozen=True)

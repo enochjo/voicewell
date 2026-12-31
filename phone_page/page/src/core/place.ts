@@ -39,6 +39,7 @@ export interface AtStart {
   readonly open: StartOpen | null;
   readonly row: AccountRow | null;
   readonly member: { readonly account: AccountId; readonly ask: Exclude<RowAsk, "hosting"> } | null;
+  readonly cards: boolean;
   readonly cancelling: HostKey | null;
 }
 

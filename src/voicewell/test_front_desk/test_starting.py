@@ -12,7 +12,16 @@ from voicewell.front_desk.faked import money_in
 from voicewell.gpus import Card
 from voicewell.gpus.runpod.fake import FakeGpu, Trouble
 from voicewell.hosting import page_asks
-from voicewell.hosting.page_asks import AllRoomsBusy, Hosting, OnItsWay, Ready, SessionOver, StartFailed, Visiting
+from voicewell.hosting.page_asks import (
+    AllRoomsBusy,
+    CardOffered,
+    Hosting,
+    OnItsWay,
+    Ready,
+    SessionOver,
+    StartFailed,
+    Visiting,
+)
 from voicewell.shared.desk_link import HostKey, SessionSecret
 from voicewell.shared.settings import read_settings
 from voicewell.shared.speech_models import SpeechModels
@@ -75,29 +84,48 @@ async def test_the_sizes_a_host_chose_are_loaded_on_a_card_with_room_for_them_an
 
 
 @on_an_evening
-async def test_each_pair_of_sizes_is_offered_at_its_cheapest_price_beside_the_most_any_may_cost(v: Voicewell) -> None:
+async def test_each_pair_of_sizes_is_offered_with_the_cards_that_can_run_it_cheapest_first(v: Voicewell) -> None:
     host = await v.host()
     v.runpod.offers(
-        Card("NVIDIA RTX A4000", Decimal("0.25"), 16, "NVIDIA"),
-        A5000,
         Card("NVIDIA A40", Decimal("0.70"), 48, "NVIDIA"),
+        Card("NVIDIA GeForce RTX 3090", Decimal("0.50"), 24, "NVIDIA"),
+        Card("NVIDIA RTX 2000 Ada Generation", Decimal("0.24"), 16, "NVIDIA"),
+        Card("NVIDIA RTX PRO 5000 Blackwell", Decimal("1.0001"), 48, "NVIDIA"),
+        Card("NVIDIA RTX A2000", Decimal("0.12"), 6, "NVIDIA"),
+        Card("AMD Radeon PRO W7800", Decimal("0.20"), 32, "AMD"),
     )
     offered = await speech_models_offered_to(host)
-    prices = {(pair.speech_models.ctc, pair.speech_models.llm): pair.hourly_price for pair in offered.pairs}
+    cards = {(pair.speech_models.ctc, pair.speech_models.llm): pair.cards for pair in offered.pairs}
+    ada, rtx_3090, a40 = (
+        CardOffered("RTX 2000 Ada", 16, "$0.24"),
+        CardOffered("RTX 3090", 24, "$0.50"),
+        CardOffered("A40", 48, "$0.70"),
+    )
     assert offered.usual == SpeechModels("3B", "1B")
-    assert offered.highest_hourly_price == "$1.00"
-    assert len(prices) == 4 * 4
-    assert [prices[pair] for pair in (("300M", "300M"), ("3B", "1B"), ("3B", "3B"), ("7B", "7B"))] == [
-        "$0.25",
-        "$0.25",
-        "$0.60",
-        "$0.70",
-    ]
+    assert len(cards) == 4 * 4
+    assert cards["3B", "1B"] == (ada, rtx_3090, a40)
+    assert cards["3B", "3B"] == (rtx_3090, a40)
+    assert cards["7B", "7B"] == (a40,)
+
+
+@on_an_evening
+async def test_cards_that_look_the_same_to_a_host_are_listed_once(v: Voicewell) -> None:
+    host = await v.host()
+    v.runpod.offers(
+        Card("NVIDIA RTX PRO 6000 Blackwell Server Edition MIG 1g.24gb", Decimal("0.690"), 24, "NVIDIA"),
+        Card("NVIDIA RTX PRO 6000 Blackwell Workstation Edition MIG 1g.24gb", Decimal("0.691"), 24, "NVIDIA"),
+        Card("NVIDIA RTX PRO 6000 Blackwell Server Edition MIG 2g.48gb", Decimal("0.90"), 48, "NVIDIA"),
+    )
+    offered = await speech_models_offered_to(host)
+    assert offered.pairs[0].cards == (
+        CardOffered("RTX PRO 6000 MIG", 24, "$0.69"),
+        CardOffered("RTX PRO 6000 MIG", 48, "$0.90"),
+    )
 
 
 @pytest.mark.parametrize("runpod", ["out of reach", "slow"])
 @on_an_evening
-async def test_sizes_can_be_chosen_and_started_though_runpod_gives_no_price(v: Voicewell, runpod: str) -> None:
+async def test_sizes_can_be_chosen_and_started_though_runpod_gives_no_catalog(v: Voicewell, runpod: str) -> None:
     host = await v.host()
     if runpod == "slow":
         v.runpod.takes(lambda ask: 60 if ask == "cards" else 0)
@@ -105,7 +133,7 @@ async def test_sizes_can_be_chosen_and_started_though_runpod_gives_no_price(v: V
         v.runpod.meets(lambda _ask: Trouble.NOT_REACHED)
     offering = started(speech_models_offered_to(host))
     await v.passes(seconds=6)
-    assert {pair.hourly_price for pair in offering.result().pairs} == {None}
+    assert {pair.cards for pair in offering.result().pairs} == {()}
 
     v.runpod.meets(lambda _ask: None)
     assert isinstance(await host.starts(FIRST, SpeechModels("300M", "300M")), Hosting)

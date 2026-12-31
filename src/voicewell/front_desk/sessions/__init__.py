@@ -3,7 +3,7 @@ from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from datetime import datetime
-from decimal import ROUND_HALF_UP, Decimal
+from decimal import ROUND_HALF_UP
 from typing import Literal
 
 from voicewell.front_desk.credits import Cents, Tabs
@@ -12,15 +12,16 @@ from voicewell.front_desk.sessions import life
 from voicewell.front_desk.sessions.kept import FIRST_START_SECONDS, KeptSessions, Session
 from voicewell.front_desk.sessions.life import Leaving, Live, Over, Renting, SettingUp
 from voicewell.front_desk.sessions.working import Alarms, Rentals, StartSettings, Working
-from voicewell.gpus import HIGHEST_DOLLARS_PER_HOUR, NO_GPU_AVAILABLE
+from voicewell.gpus import NO_GPU_AVAILABLE, Card, card_shown
 from voicewell.hosting.database import Database
 from voicewell.hosting.groups import AccountId, Group, Groups
 from voicewell.hosting.letting_in import let_in
 from voicewell.hosting.page_asks import (
     AllRoomsBusy,
+    CardOffered,
     Hosting,
     OnItsWay,
-    PricedSpeechModels,
+    PairOffered,
     Ready,
     Receipt,
     SessionOver,
@@ -135,14 +136,12 @@ class Sessions:
 
     async def speech_models_offered(self) -> SpeechModelsOffered:
         pairs = [SpeechModels(ctc, llm) for ctc, llm in itertools.product(CTC, LLM)]
-        prices = await self._rentals.expected_prices(pairs)
-        highest_hourly_price = _hourly_price(HIGHEST_DOLLARS_PER_HOUR)
+        cards_for_each = await self._rentals.cards_for(pairs)
         return SpeechModelsOffered(
             SpeechModels(),
-            highest_hourly_price,
             pairs=tuple(
-                PricedSpeechModels(pair, None if price is None else _hourly_price(price))
-                for pair, price in zip(pairs, prices, strict=True)
+                PairOffered(pair, tuple(dict.fromkeys(_offered(card) for card in cards)))
+                for pair, cards in zip(pairs, cards_for_each, strict=True)
             ),
         )
 
@@ -216,8 +215,9 @@ class Sessions:
         self._alarms.ring(number)
 
 
-def _hourly_price(dollars: Decimal) -> str:
-    return str(Cents.rounded(dollars * 100, ROUND_HALF_UP))
+def _offered(card: Card) -> CardOffered:
+    hourly_price = Cents.rounded(card.dollars_per_hour * 100, ROUND_HALF_UP)
+    return CardOffered(card_shown(card.name), card.memory_gb, str(hourly_price))
 
 
 def _yours(session: Session, key: SessionKey) -> YourSession:

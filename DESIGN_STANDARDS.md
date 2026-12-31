@@ -16,7 +16,7 @@ Every change to the Phone page's look is reviewed against these rules. A reviewe
 
 ## Meaning
 
-★ **What can be tapped looks tappable** (Norman, *The Design of Everyday Things*, signifiers). A button has a shape. A choice in the heading is large blue words with a down arrow in a light circle, and words there that aren't a choice are black with no arrow. An opened row keeps its weight, and only its arrow turns. Nothing tappable is bare words or an unmarked area, and nothing that can't be tapped looks as if it can.
+★ **What can be tapped looks tappable** (Norman, *The Design of Everyday Things*, signifiers). A button has a shape. A choice in the heading is large blue words with a down arrow in a light circle, and words there that aren't a choice are black with no arrow. An opened row keeps its weight, and only its arrow turns. A choice along a scale, such as a Size, is a sliding switch: a white piece on a grey track, moved by a tap or a finger to the size chosen, whose words are blue. Nothing tappable is bare words or an unmarked area, and nothing that can't be tapped looks as if it can.
 
 ★ **Each colour means one thing, and never alone.** A colour keeps one meaning everywhere, such as red for danger only, and everything without a meaning is neutral. What a colour says is also said by a word or mark, for readers who can't tell colours apart (WCAG 2.2, 1.4.1 "Use of Color").
 

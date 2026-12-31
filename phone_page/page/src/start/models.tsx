@@ -1,13 +1,13 @@
-import { type SizesShown, speechModelsShown } from "../core/speech_models";
+import { type CardsShown, speechModelsShown } from "../core/speech_models";
 import { useKeptUntilGone } from "../look/hooks/kept_until_gone";
 import { FOLDS } from "../look/motion";
 import { SpeechModelsIcon } from "../parts/icons";
-import { Choice } from "../parts/parts";
-import { RowSays, Rows } from "../parts/rows";
+import { Rows } from "../parts/rows";
 import { usePage } from "../world/page_given";
 import "./models.css";
+import { SizeSwitch } from "./size_switch";
 
-export function Models({ open }: { readonly open: boolean }) {
+export function Models({ open, listed }: { readonly open: boolean; readonly listed: boolean }) {
   const { page } = usePage();
   const [shown] = useKeptUntilGone(speechModelsShown(page));
   if (shown === null) {
@@ -26,14 +26,14 @@ export function Models({ open }: { readonly open: boolean }) {
             danger: false,
             end: shown.named,
             opens: (
-              <RowSays line="Smaller models start faster. Bigger ones need a bigger graphics card." note={null}>
-                {shown.kinds.map((of) => (
-                  <Sizes key={of.kind} of={of} />
-                ))}
-                <p className="quiet-line" role="status">
-                  {shown.price}
-                </p>
-              </RowSays>
+              <>
+                <div className="sizes">
+                  {shown.kinds.map((of) => (
+                    <SizeSwitch key={of.kind} of={of} />
+                  ))}
+                </div>
+                {shown.cards === null ? null : <Cards shown={shown.cards} listed={listed} />}
+              </>
             ),
             tapped: { kind: "panel_tapped", opens: "models" },
           },
@@ -43,21 +43,41 @@ export function Models({ open }: { readonly open: boolean }) {
   );
 }
 
-function Sizes({ of: { kind, name, sizes } }: { readonly of: SizesShown }) {
-  const { happened } = usePage();
+function Cards({ shown: { counted, from, each }, listed }: { readonly shown: CardsShown; readonly listed: boolean }) {
   return (
-    <fieldset className="sizes" aria-label={name}>
-      <span className="sizes-name">{name}</span>
-      {sizes.map((each) => (
-        <Choice
-          key={each.size}
-          madeName={false}
-          is={each.chosen ? "chosen" : "another"}
-          onClick={() => happened({ kind: "model_size_chosen", of: kind, size: each.size })}
-        >
-          {each.size}
-        </Choice>
-      ))}
-    </fieldset>
+    <>
+      <hr className="hairline" />
+      <Rows
+        open={listed ? "cards" : null}
+        folds={FOLDS}
+        cards={[
+          [
+            {
+              name: "cards",
+              icon: null,
+              label: counted,
+              danger: false,
+              end: from,
+              opens: (
+                <ul className="cards">
+                  {each.map(({ name, memory_gb, hourly_price }) => (
+                    <li key={`${name} ${memory_gb} ${hourly_price}`} className="card">
+                      <span>{name}</span>
+                      <span className="card-memory">{memory_gb} GB</span>
+                      <span className="card-price">{hourly_price}</span>
+                    </li>
+                  ))}
+                </ul>
+              ),
+              tapped: { kind: "cards_tapped" },
+            },
+          ],
+        ]}
+      />
+      <p className="said-aloud" role="status">
+        {counted}, {from}
+      </p>
+      <p className="quiet-line">The cheapest available card is used.</p>
+    </>
   );
 }

@@ -38,6 +38,7 @@ export interface LanguageHappening {
 export type StartHappening =
   | { readonly kind: "panel_tapped"; readonly opens: StartOpen }
   | { readonly kind: "account_row_tapped"; readonly row: AccountRow }
+  | { readonly kind: "cards_tapped" }
   | GroupChosen;
 
 export type MembersHappening =
