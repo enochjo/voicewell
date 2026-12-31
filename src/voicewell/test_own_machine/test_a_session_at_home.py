@@ -65,7 +65,7 @@ def at_home(test: Callable[[Path], Coroutine[object, object, None]]) -> Callable
 
 def _host_of(voicewell: ServedAtHome) -> Someone:
     host = voicewell.someone("host")
-    host.opens_the_host_link(voicewell.machine.host_link)
+    host.opens_the_host_link(voicewell.host_link)
     return host
 
 
@@ -162,10 +162,10 @@ async def test_each_group_keeps_its_own_voices_through_a_restart(tmp_path: Path)
         host = _host_of(voicewell)
         family, choir = await host.makes("Family"), await host.makes("Choir")
         await _ann_is_remembered(voicewell, host, await host.starts(family))
-        link = voicewell.machine.host_link.partition("#")[2]
+        link = voicewell.host_link.partition("#")[2]
 
     async with served_at_home(0, [], kept_in=tmp_path) as voicewell:
-        assert voicewell.machine.host_link.partition("#")[2] == link
+        assert voicewell.host_link.partition("#")[2] == link
         assert await _names_known(voicewell) == [(family.id, "Ann")]
         host = _host_of(voicewell)
         for group, knows_ann in ((family, True), (choir, False)):

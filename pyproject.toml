@@ -136,7 +136,6 @@ interfaces = [
     "voicewell.front_desk.sessions",
     "voicewell.front_desk.trials",
     "voicewell.hosting.*",
-    "voicewell.own_machine.qr_code",
     "voicewell.own_machine.reached",
     "voicewell.own_machine.settings",
     "voicewell.own_machine.translator_key",

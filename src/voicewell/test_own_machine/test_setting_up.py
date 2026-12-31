@@ -1,4 +1,5 @@
 import re
+from collections.abc import Sequence
 from pathlib import Path
 
 import pytest
@@ -8,8 +9,8 @@ from voicewell.own_machine.command import set_up
 from voicewell.own_machine.hardware import Gpu, NoGpu
 from voicewell.own_machine.hardware.adapter import ThisMachinesHardware
 from voicewell.own_machine.hardware.fake import FakeHardware
-from voicewell.own_machine.key_store import KeyStore
-from voicewell.own_machine.key_store.fake import FakeKeyStore, NoKeyStore
+from voicewell.own_machine.key_store import CantKeepKeys, KeyStore
+from voicewell.own_machine.key_store.fake import FakeKeyStore
 from voicewell.own_machine.settings import Settings
 from voicewell.own_machine.terminal.fake import FakeTerminal
 from voicewell.own_machine.translator_key import with_its_key
@@ -21,6 +22,7 @@ _CARD = Gpu("NVIDIA", "NVIDIA GeForce RTX 4090")
 _MAC = Gpu("Apple", "this Mac")
 _ENTER = ""
 _OLLAMA = "http://localhost:11434/v1"
+_LAN = "http://10.0.0.7/v1"
 
 
 def _set_up(
@@ -35,7 +37,7 @@ def _set_up(
 
 
 def _kept(folder: Path) -> Settings:
-    return settings.read(folder / settings.FILE_NAME).settings
+    return settings.read(folder / settings.FILE_NAME)
 
 
 def _translated_by(folder: Path, keys: KeyStore, *answers: str) -> TranslatorChoice:
@@ -82,7 +84,8 @@ def test_haikus_key_is_typed_once_unseen_and_kept_in_no_file(tmp_path: Path) -> 
 
 
 def test_without_a_password_store_the_key_is_asked_for_as_voicewell_starts(tmp_path: Path) -> None:
-    keys = NoKeyStore()
+    keys = FakeKeyStore()
+    keys.trouble = CantKeepKeys("This machine has no password store.")
     haiku = _set_up(tmp_path, *[_ENTER] * 3, "haiku", keys=keys)
     assert "no password store" in haiku.shown
     assert _translated_by(tmp_path, keys, _ENTER, "sk-ant-1") == Haiku("sk-ant-1")
@@ -134,6 +137,29 @@ def test_each_start_asks_again_and_enter_keeps_the_last_answer(tmp_path: Path) -
     assert _kept(tmp_path) == Settings("3B", "1B", "half", "local", "http://10.0.0.7/v1", "gemma")
 
 
+@pytest.mark.parametrize(
+    ("answers", "kept"),
+    [
+        (("7B",), Settings("7B", "1B", "half", "none", _OLLAMA, None)),
+        (("7B", "3B", "8-bit"), Settings("7B", "3B", "8-bit", "none", _OLLAMA, None)),
+        (("7B", "3B", "8-bit", "haiku"), Settings("7B", "3B", "8-bit", "haiku", _OLLAMA, None)),
+        (("7B", "3B", "8-bit", "local"), Settings("7B", "3B", "8-bit", "local", _OLLAMA, None)),
+        (("7B", "3B", "8-bit", "local", _LAN), Settings("7B", "3B", "8-bit", "local", _LAN, None)),
+        (("7B", "3B", "8-bit", "local", _LAN, "gemma"), Settings("7B", "3B", "8-bit", "local", _LAN, "gemma")),
+    ],
+)
+def test_a_setup_cut_short_keeps_every_answer_given_and_the_next_one_offers_them(
+    tmp_path: Path, answers: Sequence[str], kept: Settings
+) -> None:
+    with pytest.raises(EOFError):
+        _set_up(tmp_path, *answers)
+    assert _kept(tmp_path) == kept
+
+    with pytest.raises(EOFError):
+        _set_up(tmp_path, *[_ENTER] * len(answers))
+    assert _kept(tmp_path) == kept
+
+
 def test_a_machine_with_no_gpu_to_use_is_told_so_before_any_question(tmp_path: Path) -> None:
     with pytest.raises(SystemExit, match="no card"):
         set_up(
@@ -176,9 +202,9 @@ def test_a_mac_with_macos_14_or_later_is_asked_the_questions(tmp_path: Path, rel
     ("line", "told"),
     [
         ("CTC=2B", ("CTC", "300M", "1B", "3B", "7B")),
-        ("TRANSLATOR=local", ("SERVER_MODEL",)),
         ("TRANSLATOR=local\nSERVER_MODEL=gemma\nSERVER_ADDRESS=localhost:11434/v1", ("SERVER_ADDRESS",)),
         ("CTCS=3B", ("CTCS",)),
+        ("PRECISION=4-bit", ("PRECISION", "half", "8-bit")),
     ],
 )
 def test_a_slip_in_the_file_is_told_with_what_is_allowed_there(
@@ -200,6 +226,13 @@ def test_with_a_slip_in_the_file_the_questions_start_from_the_rest_of_it(tmp_pat
     (told,) = [line for line in terminal.shown.splitlines() if "CTCS" in line]
     assert str(file) in told
     assert {"CTC", "SERVER_ADDRESS"} <= set(re.findall(r"\w+", told))
+
+
+def test_a_mac_is_offered_what_suits_a_mac_for_a_missing_or_wrong_line(tmp_path: Path) -> None:
+    (tmp_path / settings.FILE_NAME).write_text("CTC=2B\nTRANSLATOR=none\n")
+    _set_up(tmp_path, *[_ENTER] * 4, on=_MAC)
+
+    assert _kept(tmp_path) == Settings("300M", "300M", "8-bit", "none", _OLLAMA, None)
 
 
 def test_an_address_that_can_not_work_is_asked_for_again(tmp_path: Path) -> None:

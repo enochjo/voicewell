@@ -1,6 +1,6 @@
 import argparse
 import sys
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Iterator, Mapping, Sequence
 from dataclasses import replace
 from pathlib import Path
 
@@ -11,26 +11,18 @@ from voicewell.own_machine.host_link import make_a_new_secret
 from voicewell.own_machine.key_store import KeyStore
 from voicewell.own_machine.key_store.adapter import ThisMachinesKeyStore
 from voicewell.own_machine.private_files import private_folder
-from voicewell.own_machine.settings import USUAL, Settings, TranslatorName, is_web_address
+from voicewell.own_machine.settings import Settings, TranslatorName, is_web_address
 from voicewell.own_machine.terminal import Terminal
 from voicewell.own_machine.terminal.adapter import ThisTerminal
-from voicewell.own_machine.translator_key import ANTHROPIC, ask_and_keep
-from voicewell.shared.machines import GpuMaker, this_machine
-from voicewell.shared.speech_models import CTC, ModelSize, Precision
+from voicewell.own_machine.translator_key import ANTHROPICS_KEY, ask_and_keep, key_of_server
+from voicewell.shared.machines import this_machine
+from voicewell.shared.speech_models import CTC, PRECISIONS, ModelSize
 
 __all__ = ["set_up", "withdraw_the_host_link"]
 
-_PRECISIONS: Mapping[GpuMaker, Sequence[Precision]] = {
-    "NVIDIA": ("half", "8-bit"),
-    "Apple": ("half", "8-bit", "4-bit"),
-}
-_AT_FIRST: Mapping[GpuMaker, Settings] = {
-    "NVIDIA": USUAL,
-    "Apple": replace(USUAL, ctc="300M", llm="300M", precision="8-bit"),
-}
 _ABOUT_TRANSLATORS: Mapping[TranslatorName, str] = {
     "haiku": "Claude Haiku, with your own Anthropic key.",
-    "local": "An LLM you run yourself, such as with Ollama, at any address that speaks OpenAI's API.",
+    "local": "A model you run yourself, such as with Ollama, at any address that speaks OpenAI's API.",
     "none": "The words stay as the speech models write them.",
 }
 
@@ -53,7 +45,7 @@ def main() -> None:
         if asked.new_host_link:
             withdraw_the_host_link(folder, terminal)
     except KeyboardInterrupt:
-        sys.exit("\nNothing was changed.")
+        sys.exit("\nThe answers you gave are kept.")
     except EOFError:
         sys.exit("\nThe setup questions need someone to answer them. Run this in a terminal.")
 
@@ -64,8 +56,11 @@ def set_up(folder: Path, terminal: Terminal, hardware: Hardware, *, keys: KeySto
         sys.exit(gpu.why)
     file = folder / settings.FILE_NAME
     terminal.say(f"Voicewell will run on {gpu.name}. Press Enter to take what is in [brackets].")
-    before = _last_answers(terminal, file) if file.exists() else _AT_FIRST[gpu.made_by]
-    settings.write(_translator(terminal, keys, _speech_models(terminal, gpu, before)), file)
+    last = settings.last_answers(file, gpu.made_by)
+    if last.mistakes:
+        terminal.say(f"\n{file} had mistakes, so the usual is offered in their place: {'; '.join(last.mistakes)}.")
+    for answered in _answers(terminal, keys, gpu, before=last.settings):
+        settings.write(answered, file)
     terminal.say(f"\nYour choices are kept in {file}.")
 
 
@@ -74,22 +69,45 @@ def withdraw_the_host_link(folder: Path, terminal: Terminal) -> None:
     terminal.say("The old Host link opens nothing now, on any phone. The new one is shown once Voicewell is on.")
 
 
-def _last_answers(terminal: Terminal, file: Path) -> Settings:
-    kept = settings.read(file)
-    if kept.mistakes:
-        terminal.say(f"\n{file} had mistakes, so the usual is offered in their place: {'; '.join(kept.mistakes)}.")
-    return kept.settings
-
-
-def _speech_models(terminal: Terminal, gpu: Gpu, before: Settings) -> Settings:
+def _answers(terminal: Terminal, keys: KeyStore, gpu: Gpu, *, before: Settings) -> Iterator[Settings]:
     terminal.say(
         "\nSpeech models\nThe CTC writes the words while someone talks, and the LLM corrects them at each pause."
     )
-    ctc, llm = _size(terminal, "CTC", before.ctc), _size(terminal, "LLM", before.llm)
-    offered = _PRECISIONS[gpu.made_by]
-    usual = before.precision if before.precision in offered else _AT_FIRST[gpu.made_by].precision
-    precision = _one_of(terminal, f"Precision, {', '.join(offered)}", offered, before=usual)
-    return replace(before, ctc=ctc, llm=llm, precision=precision)
+    now = replace(before, ctc=_size(terminal, "CTC", before.ctc))
+    yield now
+    now = replace(now, llm=_size(terminal, "LLM", before.llm))
+    yield now
+    offered = PRECISIONS[gpu.made_by]
+    precision = _one_of(terminal, f"Precision, {', '.join(offered)}", offered, before=before.precision)
+    now = replace(now, precision=precision)
+    yield now
+    yield from _translators_answers(terminal, keys, before=now)
+
+
+def _translators_answers(terminal: Terminal, keys: KeyStore, *, before: Settings) -> Iterator[Settings]:
+    terminal.say("\nTranslator\nIt translates, and it adds capitals and punctuation.")
+    for name, about in _ABOUT_TRANSLATORS.items():
+        terminal.say(f"  {name:<7} {about}")
+    while True:
+        now = replace(
+            before, translator=_one_of(terminal, "Who translates", [*_ABOUT_TRANSLATORS], before=before.translator)
+        )
+        yield now
+        match now.translator:
+            case "haiku":
+                if ask_and_keep(terminal, keys, ANTHROPICS_KEY):
+                    return
+                terminal.say("Haiku needs a key. You can make one at https://platform.claude.com.")
+            case "local":
+                address = _text(terminal, "Its address", before=now.server_address, works=is_web_address)
+                now = replace(now, server_address=address)
+                yield now
+                model = _text(terminal, "The model's name there", before=now.server_model or "", works=bool)
+                yield replace(now, server_model=model)
+                ask_and_keep(terminal, keys, key_of_server(address))
+                return
+            case "none":
+                return
 
 
 def _size(terminal: Terminal, of: str, before: ModelSize) -> ModelSize:
@@ -105,26 +123,6 @@ def _one_of[Choice: str](terminal: Terminal, question: str, choices: Sequence[Ch
         if answer in named:
             return named[answer]
         terminal.say(f"Answer with one of {', '.join(choices)}.")
-
-
-def _translator(terminal: Terminal, keys: KeyStore, before: Settings) -> Settings:
-    terminal.say("\nTranslator\nIt translates, and it adds capitals and punctuation.")
-    for name, about in _ABOUT_TRANSLATORS.items():
-        terminal.say(f"  {name:<7} {about}")
-    while True:
-        chosen = _one_of(terminal, "Who translates", [*_ABOUT_TRANSLATORS], before=before.translator)
-        if chosen == "local":
-            before = _server(terminal, before)
-            ask_and_keep(terminal, keys, before.server_address)
-        if chosen != "haiku" or ask_and_keep(terminal, keys, ANTHROPIC):
-            return replace(before, translator=chosen)
-        terminal.say("Haiku needs a key. You can make one at https://platform.claude.com.")
-
-
-def _server(terminal: Terminal, before: Settings) -> Settings:
-    address = _text(terminal, "Its address", before=before.server_address, works=is_web_address)
-    model = _text(terminal, "The model's name there", before=before.server_model or "", works=bool)
-    return replace(before, server_address=address, server_model=model)
 
 
 def _text(terminal: Terminal, name: str, *, before: str, works: Callable[[str], bool]) -> str:

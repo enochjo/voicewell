@@ -1,20 +1,22 @@
-from collections.abc import Mapping, Sequence
-from dataclasses import dataclass, replace
+from collections.abc import Iterable, Mapping, Sequence
+from dataclasses import dataclass, fields, replace
 from pathlib import Path
 from typing import Literal
 from urllib.parse import urlsplit
 
 from voicewell.own_machine.private_files import write_privately
+from voicewell.shared.machines import GpuMaker
 from voicewell.shared.settings import as_environment, mistakes_in, read_settings
-from voicewell.shared.speech_models import CTC, ModelSize, Precision, SpeechModels
+from voicewell.shared.speech_models import CTC, PRECISIONS, ModelSize, Precision, SpeechModels
 
 __all__ = [
     "FILE_NAME",
     "OWN_FOLDER",
-    "USUAL",
+    "LastAnswers",
     "Settings",
     "TranslatorName",
     "is_web_address",
+    "last_answers",
     "read",
     "write",
 ]
@@ -30,13 +32,13 @@ _FILE = """\
 # The size of each speech model: {SIZES}.
 CTC={CTC}
 LLM={LLM}
-# half or 8-bit, and on a Mac also 4-bit.
+# On NVIDIA {NVIDIA}. On Apple {APPLE}.
 PRECISION={PRECISION}
 
 # Who translates and cleans up: haiku, local or none.
 TRANSLATOR={TRANSLATOR}
 
-# For local: an LLM you run yourself, at any address that speaks OpenAI's API.
+# For local: a model you run yourself, at any address that speaks OpenAI's API.
 SERVER_ADDRESS={SERVER_ADDRESS}
 SERVER_MODEL={SERVER_MODEL}
 """
@@ -57,7 +59,7 @@ class Settings:
 
 
 @dataclass(frozen=True)
-class _AsKept:
+class LastAnswers:
     settings: Settings
     mistakes: Sequence[str]
 
@@ -68,7 +70,7 @@ class _Said:
     strays: Sequence[str]
 
 
-USUAL = Settings(
+_ON_NVIDIA = Settings(
     ctc=SpeechModels.ctc,
     llm=SpeechModels.llm,
     precision="half",
@@ -76,7 +78,10 @@ USUAL = Settings(
     server_address="http://localhost:11434/v1",
     server_model=None,
 )
-_USUAL_LINES = as_environment(USUAL)
+_AT_FIRST: Mapping[GpuMaker, Settings] = {
+    "NVIDIA": _ON_NVIDIA,
+    "Apple": replace(_ON_NVIDIA, ctc="300M", llm="300M", precision="8-bit"),
+}
 
 
 def is_web_address(said: str) -> bool:
@@ -88,32 +93,40 @@ def is_web_address(said: str) -> bool:
     return reaches and not any(map(str.isspace, said))
 
 
-def read(file: Path) -> _AsKept:
-    found = _said_in(file)
-    unread = mistakes_in({**_USUAL_LINES, **found.settings}, Settings)
+def read(file: Path) -> Settings:
+    return read_settings(_said_in(file).settings, Settings)
+
+
+def last_answers(file: Path, made_by: GpuMaker) -> LastAnswers:
+    at_first = _AT_FIRST[made_by]
+    if not file.exists():
+        return LastAnswers(at_first, mistakes=())
+    found, usual = _said_in(file), as_environment(at_first)
+    unread = mistakes_in({**usual, **found.settings}, Settings)
     right = {name: value for name, value in found.settings.items() if name not in unread}
-    settings = read_settings({**_USUAL_LINES, **right}, Settings)
+    settings = read_settings({**usual, **right}, Settings)
     mistakes = [
         *(f"it has a line that is no setting of Voicewell's: {stray}" for stray in found.strays),
         *unread.values(),
     ]
+    if settings.precision not in PRECISIONS[made_by]:
+        mistakes.append(f"PRECISION isn't one of {', '.join(PRECISIONS[made_by])}")
+        settings = replace(settings, precision=at_first.precision)
     if not is_web_address(settings.server_address):
-        mistakes.append(f"SERVER_ADDRESS isn't an address such as {USUAL.server_address}")
-        settings = replace(settings, server_address=USUAL.server_address)
-    if settings.translator == "local" and settings.server_model is None:
-        mistakes.append("TRANSLATOR is local, but SERVER_MODEL is missing")
-        settings = replace(settings, translator=USUAL.translator)
-    return _AsKept(settings, mistakes)
+        mistakes.append(f"SERVER_ADDRESS isn't an address such as {at_first.server_address}")
+        settings = replace(settings, server_address=at_first.server_address)
+    return LastAnswers(settings, mistakes)
 
 
 def _said_in(file: Path) -> _Said:
+    names = {field.name.upper() for field in fields(Settings)}
     lines = [line.strip() for line in file.read_text(encoding="utf-8").splitlines()]
     said, strays = {}, []
     for line in lines:
         if not line or line.startswith("#"):
             continue
         name, equals, value = line.partition("=")
-        if equals and name.strip() in _USUAL_LINES:
+        if equals and name.strip() in names:
             said[name.strip()] = value.strip().strip("\"'")
         else:
             strays.append(name.strip())
@@ -121,6 +134,10 @@ def _said_in(file: Path) -> _Said:
 
 
 def write(settings: Settings, file: Path) -> None:
-    *smaller, biggest = CTC
-    filled_in = _FILE.format(**as_environment(settings), SIZES=f"{', '.join(smaller)} or {biggest}")
-    write_privately(file, filled_in.encode())
+    offered = {maker.upper(): _either(precisions) for maker, precisions in PRECISIONS.items()}
+    write_privately(file, _FILE.format(**as_environment(settings), **offered, SIZES=_either(CTC)).encode())
+
+
+def _either(words: Iterable[str]) -> str:
+    *others, last = words
+    return f"{', '.join(others)} or {last}"
