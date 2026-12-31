@@ -1,10 +1,10 @@
 # Coding standards
 
-**Words.** A **module** hides a job behind its **interface**, which is all a caller must know to use it. A **port** is the interface to one outside system, such as Stripe or the clock. Its **adapter** reaches the real system, and its **fake** stands in for it in tests. A **program** is a whole with an interface of its own, such as the Front desk, a session, the Benchmark, a JS package, a command or a script; the modules inside one aren't programs. Product concepts use the words of `GLOSSARY.md`.
+**Words.** A **module** hides a job behind its **interface**, which is all a caller must know to use it. A **port** is the interface to one outside system, such as Stripe or the clock. Its **adapter** reaches the real system, and its **fake** stands in for it in tests. A **program** is a whole with an interface of its own, such as the Front desk, a session, the Benchmark, a JS package, a command or a script. The modules inside one aren't programs. Product concepts use the words of `GLOSSARY.md`.
 
 ## Must fix
 
-**1. Keep each design decision in one module.** A format, a rule of the product or a stored layout that two modules know must be changed in both, and one gets forgotten. Split code by what it knows, not by the order its steps run in. The same goes for a fact that changes while the app runs: one place keeps it, and everything else asks for it or is told. For example, only the Front desk keeps how far a session has got, and the Phone page asks.
+**1. Keep each design decision in one module.** A format, a rule of the product or a stored layout that two modules know must be changed in both. Split code by what it knows, not by the order its steps run in. The same goes for a fact that changes while the app runs: one place keeps it, and everything else asks for it or is told. For example, only the Front desk keeps how far a session has got, and the Phone page asks.
 *Breach:* the same message shape or rule written in two modules; a constant that must be kept equal to another; two places that each keep the same changing fact, with code to bring them back in step.
 
 **2. Make modules deep.** A module does a whole job behind a small interface, so a reader learns little to use much. Merge one that shows about as much as it hides into the module that uses it. Offer a name because callers need the job, never so that a test can reach it.
@@ -13,24 +13,24 @@
 **3. Pull complexity downwards.** A module settles its own hard cases, because a case left to callers is settled again by each of them, differently. Prefer a required input, or two functions, to an optional input that changes what a function does.
 *Breach:* an option whose right value only the module knows; two callers handling one call's result the same way.
 
-**4. Handle only the cases that happen.** Every special case is one more path to read and to break. Add a guard, fallback or re-check only when a person would see, hear, lose or pay something without it, and say what in the pull request. First try to shape the code so that the case can't arise.
+**4. Handle only the cases that happen.** Add a guard, fallback or re-check only when a person would see, hear, lose or pay something without it, and say what in the pull request. First try to shape the code so that the case can't arise.
 *Breach:* a branch for a situation nobody has met; a value checked again after the module that owns it checked it; a test of an edge case that a better shape would remove.
 
-**5. Define errors out of existence.** The fewer failures an interface has, the less every caller must handle. In order of preference: make the ask succeed when its goal already holds; recover inside the module; catch at one place, at the top of the request or task; raise, only when the caller can act on it. Assert what correct code can't reach. Whoever starts a task keeps hold of it, so its failure isn't lost.
+**5. Define errors out of existence.** In order of preference: make the ask succeed when its goal already holds; recover inside the module; catch at one place, at the top of the request or task; raise, only when the caller can act on it. Assert what correct code can't reach. Whoever starts a task keeps hold of it, so its failure isn't lost.
 *Breach:* a failure whose callers only log it or pass it on; the same handler around one call in several places; a default that hides a failure.
 
-**6. Test what a person or caller would notice.** Such a test fails when a promise breaks, and keeps passing when only the inside changes. Give each behaviour one test, named as a short sentence that says it, with its expected answers written out by hand. See a new test fail before you count on it, and say in the pull request how you did. Money and rented GPUs always keep their tests. What the Benchmark measures is left to it.
+**6. Test what a person or caller would notice.** A test keeps passing when only the inside changes. Give each behaviour one test, named as a short sentence that says it, with its expected answers written out by hand. See a new test fail before you count on it, and say in the pull request how you did. Money and rented GPUs always keep their tests. What the Benchmark measures is left to it.
 *Breach:* a test that passes when nothing was measured; one that checks which calls were made, or exact wording; a second test of a behaviour that has one; an answer worked out the way the code does.
 
-**7. Put a file in the narrowest folder that holds everything that uses it.** Its path then tells a reader what a change to it can reach. Name the folder for its job. Move a file to a shared folder only once a second user exists (ADR 195).
+**7. Put a file in the narrowest folder that holds everything that uses it.** Name the folder for its job. Move a file to a shared folder only once a second user exists (ADR 195).
 *Breach:* a new file added to a folder that already holds several jobs, when it belongs to only one of them; a folder made for a single file; a folder whose name says nothing its parent's didn't.
 
 ## Fix or explain
 
-**8. Make illegal states impossible to write.** What the types refuse needs no check and no test. Name every option of a fixed set, with no catch-all.
+**8. Make illegal states impossible to write.** Name every option of a fixed set, with no catch-all.
 *Breach:* two flags that must change together; a field that means something only when another is set; state read back from words shown to a person.
 
-**9. Do the same thing the same way.** A reader who has seen one then knows them all. A better way replaces the old one everywhere, or isn't brought in.
+**9. Do the same thing the same way.** A better way replaces the old one everywhere, or isn't brought in.
 *Breach:* a second way to name, retry, wait or report a failure beside the one the code has.
 
 **10. Hand outside systems in.** A `main` or the Benchmark gives each module its ports, so that a fake can take a real system's place. A port has one adapter for each kind of outside system behind it, what they share written once, and at most one fake, all beside it in the module that owns it. Fake only what lies outside the program under test.
@@ -39,13 +39,13 @@
 **11. Decide in a functional core, and act in a thin shell.** On the Phone page, pure code turns messages and taps into what to show and do, and the views only draw it and report taps. In every other program, what decides is told what happened and hands back what to ask, and the shell does the waiting (ADR 217). Such code can be read alone and tried in every order of events. Let a handler change what is known, and work out what follows from that in one place.
 *Breach:* a view that decides what to ask for, or when; a handler that lists by itself who must be told or asked.
 
-**12. Use a token for the job it names.** A value in the Phone page's look comes from the token in `phone_page/page/src/look/tokens.css` named for that job, so that changing one job changes only that job. A job with no token gets a new one. Google's sign-in button keeps Google's own look.
+**12. Use a token for the job it names.** A value in the Phone page's look comes from the token in `phone_page/page/src/look/tokens.css` named for that job. A job with no token gets a new one. Google's sign-in button keeps Google's own look.
 *Breach:* a token borrowed because its value happens to match.
 
-**13. Test a program through its interface, in one file or folder beside it.** Its tests then show how it is used, and its inside stays free to change. Group each feature's tests together. Code kept for tests that isn't a fake is a program of its own (ADR 193).
+**13. Test a program through its interface, in one file or folder beside it.** Group each feature's tests together. Code kept for tests that isn't a fake is a program of its own (ADR 193).
 *Breach:* a test filed with another program's.
 
-**14. Fix breaches, never list them.** A list of known breaches only grows. The exception is one the owner has accepted, listed beside its check with the reason.
+**14. Fix breaches, never list them.** The exception is one the owner has accepted, listed beside its check with the reason.
 *Breach:* a list of failures to be fixed later.
 
 ## Where these come from

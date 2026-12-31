@@ -14,4 +14,4 @@ We rejected:
 - **Listing models or counting tokens**, though free. One loads nothing, and the other misses an account without credit.
 - **`keep_alive` in each question.** Only new versions of Ollama read it there, and it holds memory after Voicewell stops.
 
-The cost: with a Translator on the internet, Voicewell doesn't start offline. A slow model let go can miss a session's first turns.
+With a Translator on the internet, Voicewell doesn't start offline. A slow model let go can miss a session's first turns.

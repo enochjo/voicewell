@@ -17,4 +17,4 @@ By that test we rejected these:
 
 We also rejected rules that follow a value through the code to close every way round, as each one closed shows the next.
 
-The cost: a value from outside must be named first.
+The cost is that a value from outside must be named first.

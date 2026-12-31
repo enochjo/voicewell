@@ -16,4 +16,8 @@
 
 So the first Enter on a Mac takes 8 bits. The gain in words from half is too small to tell from chance on that Mac, and one with more memory may not swap. Larger Sizes aren't measured there.
 
-NVIDIA's 8-bit layer is ours. We rejected torchao, which must keep step with PyTorch; optimum-quanto, last released in March 2025; and PyTorch's hidden 8-bit multiplication, which doesn't work on NVIDIA.
+NVIDIA's 8-bit layer is ours. We rejected:
+
+- **torchao**, which must keep step with PyTorch.
+- **optimum-quanto**, last released in March 2025.
+- **PyTorch's hidden 8-bit multiplication**, which doesn't work on NVIDIA.

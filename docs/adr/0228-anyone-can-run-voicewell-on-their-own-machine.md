@@ -9,13 +9,13 @@
 - **All else it keeps is in one folder**, `own-machine/`.
 - **Later starts need no internet**, bar a Translator (ADR 229).
 - **Phones get the home network's address**, no VPN's.
-- **Each start asks**. Enter takes the last answer, each kept at once, even for another Translator. It gives no advice.
+- **Each start asks.** Enter takes the last answer, each kept at once, even for another Translator. It gives no advice.
 
 We rejected:
 
 - **The whole Front desk, with RunPod and Stripe switched off.** Most of it is rented GPUs and money.
-- **An "at home" flag on the page**.
+- **An "at home" flag on the page.**
 - **A tunnel**, as the sound passes through someone else.
 - **Plain HTTP**, as no phone gives it the mic.
 
-The cost: phones show a warning, and some iPhones must trust the certificate. A Group can't be deleted there yet, only its voices.
+Phones show a warning, and some iPhones must trust the certificate. A Group can't be deleted there yet, only its voices.
