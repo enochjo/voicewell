@@ -20,6 +20,7 @@ class Gpu:
     scores_ctc: torch.device
     attention: Literal["sdpa", "eager"]
     threads: Executor | None
+    spares_the_llm: bool
 
     async def does[A, B](self, work: Callable[[A], B], on: A) -> B:
         return await asyncio.get_running_loop().run_in_executor(self.threads, work, on)
@@ -29,13 +30,14 @@ def gpu_here() -> Gpu:
     match gpu_made_by(this_machine()):
         case "NVIDIA" if torch.cuda.is_available():
             nvidia = torch.device("cuda")
-            return Gpu(nvidia, scores_ctc=nvidia, attention="sdpa", threads=None)
+            return Gpu(nvidia, scores_ctc=nvidia, attention="sdpa", threads=None, spares_the_llm=False)
         case "Apple" if torch.backends.mps.is_available():
             return Gpu(
                 torch.device("mps"),
                 scores_ctc=torch.device("cpu"),
                 attention="eager",
                 threads=ThreadPoolExecutor(max_workers=1),
+                spares_the_llm=True,
             )
         case _:
             sys.exit(f"{NEEDS}. PyTorch finds neither here, and the models never run on a CPU.")
