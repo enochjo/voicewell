@@ -14,7 +14,7 @@ from voicewell.own_machine.private_files import private_folder
 from voicewell.own_machine.settings import Settings, TranslatorName, is_web_address
 from voicewell.own_machine.terminal import Terminal
 from voicewell.own_machine.terminal.adapter import ThisTerminal
-from voicewell.own_machine.translator_key import ANTHROPIC, ask_and_keep
+from voicewell.own_machine.translator_key import ANTHROPICS_KEY, ask_and_keep, key_of_server
 from voicewell.shared.machines import this_machine
 from voicewell.shared.speech_models import CTC, PRECISIONS, ModelSize
 
@@ -95,7 +95,7 @@ def _translators_answers(terminal: Terminal, keys: KeyStore, *, before: Settings
         yield now
         match now.translator:
             case "haiku":
-                if ask_and_keep(terminal, keys, ANTHROPIC):
+                if ask_and_keep(terminal, keys, ANTHROPICS_KEY):
                     return
                 terminal.say("Haiku needs a key. You can make one at https://platform.claude.com.")
             case "local":
@@ -104,7 +104,7 @@ def _translators_answers(terminal: Terminal, keys: KeyStore, *, before: Settings
                 yield now
                 model = _text(terminal, "The model's name there", before=now.server_model or "", works=bool)
                 yield replace(now, server_model=model)
-                ask_and_keep(terminal, keys, address)
+                ask_and_keep(terminal, keys, key_of_server(address))
                 return
             case "none":
                 return
