@@ -117,8 +117,8 @@ async def test_whoever_opens_the_host_link_hosts_and_a_guest_reads_along_in_thei
             await _ends(hosts)
             await guests.sees_it_end()
 
-        assert hosts.captions == ("good morning everyone shall we start",)
-        assert guests.captions == ("[kor_Hang] GOOD MORNING EVERYONE SHALL WE START",)
+        assert hosts.captions == ("good morning everyone", "shall we start")
+        assert guests.captions == ("[kor_Hang] GOOD MORNING EVERYONE", "[kor_Hang] SHALL WE START")
 
 
 @at_home
