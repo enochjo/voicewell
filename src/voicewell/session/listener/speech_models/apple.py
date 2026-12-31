@@ -56,10 +56,9 @@ class _WholeShape:
 
 class AppleEncoder:
     def __init__(self, folder: str, *, precision: Precision) -> None:
-        weights, shape = _Weights(folder), read_others(_config(folder), _EncoderShape)
-        bits = _BITS[precision]
-        self._ears = _Ears(weights, shape.audio_config, bits=bits)
-        self._head = weights.linear("ctc_head", bits=bits)
+        weights, shape = _Weights(folder, _BITS[precision]), read_others(_config(folder), _EncoderShape)
+        self._ears = _Ears(weights, shape.audio_config)
+        self._head = weights.linear("ctc_head")
 
     def __call__(self, sounds: Sequence[torch.Tensor]) -> Sequence[torch.Tensor]:
         return [_as_torch(self._head(self._ears(sound))[0]) for sound in sounds]
@@ -67,17 +66,16 @@ class AppleEncoder:
 
 class AppleLlm:
     def __init__(self, folder: str, *, precision: Precision) -> None:
-        weights, shape = _Weights(folder), read_others(_config(folder), _WholeShape)
-        llm, self._shape, bits = "model.language_model", shape.text_config, _BITS[precision]
-        self._ears = _Ears(weights, shape.audio_config, bits=bits)
-        self._projection = weights.linear("model.multi_modal_projector", bits=bits)
+        weights, shape = _Weights(folder, _BITS[precision]), read_others(_config(folder), _WholeShape)
+        llm, self._shape = "model.language_model", shape.text_config
+        self._ears = _Ears(weights, shape.audio_config)
+        self._projection = weights.linear("model.multi_modal_projector")
         self._letters = weights.plain(f"{llm}.embed_tokens.weight")
         self._layers = [
-            _LlmLayer(weights, f"{llm}.layers.{number}", self._shape, bits=bits)
-            for number in range(self._shape.num_hidden_layers)
+            _LlmLayer(weights, f"{llm}.layers.{number}", self._shape) for number in range(self._shape.num_hidden_layers)
         ]
         self._norm = weights.plain(f"{llm}.norm.weight")
-        self._head = weights.linear("lm_head", bits=bits)
+        self._head = weights.linear("lm_head")
 
     def __call__(self, sound: torch.Tensor) -> "_Remembered":
         nothing = mx.zeros((1, self._shape.num_attention_heads, 0, self._shape.head_dim), dtype=_NUMBERS)
@@ -136,13 +134,13 @@ class _Passed:
 
 
 class _LlmLayer:
-    def __init__(self, weights: "_Weights", at: str, shape: _LlmShape, *, bits: int | None) -> None:
+    def __init__(self, weights: "_Weights", at: str, shape: _LlmShape) -> None:
         self._shape = shape
         self._norm = weights.plain(f"{at}.input_layernorm.weight")
-        self._attention = _Attention(weights, f"{at}.self_attn", out="o", bits=bits, heads=shape.num_attention_heads)
+        self._attention = _Attention(weights, f"{at}.self_attn", out="o", heads=shape.num_attention_heads)
         self._feed_norm = weights.plain(f"{at}.post_attention_layernorm.weight")
         self._gate, self._widen, self._narrow = (
-            weights.linear(f"{at}.mlp.{part}_proj", bits=bits) for part in ("gate", "up", "down")
+            weights.linear(f"{at}.mlp.{part}_proj") for part in ("gate", "up", "down")
         )
 
     def __call__(self, states: mx.array, before: _Kept) -> _Passed:
@@ -166,20 +164,19 @@ class _LlmLayer:
 
 
 class _Ears:
-    def __init__(self, weights: "_Weights", shape: _EarsShape, *, bits: int | None) -> None:
+    def __init__(self, weights: "_Weights", shape: _EarsShape) -> None:
         tower = "model.audio_tower"
         self._convolutions = [
             _Convolution(weights, f"{tower}.subsampling.conv_layers.{number}", stride)
             for number, stride in enumerate(shape.conv_stride)
         ]
         self._norm_before = weights.norm(f"{tower}.subsampling.layer_norm", shape.layer_norm_eps)
-        self._projection = weights.linear(f"{tower}.subsampling.projection", bits=bits)
+        self._projection = weights.linear(f"{tower}.subsampling.projection")
         self._places = weights.kernel(f"{tower}.encode_positions.conv.weight")
         self._places_bias = weights.plain(f"{tower}.encode_positions.conv.bias")
         self._place_groups = shape.num_conv_pos_embedding_groups
         self._layers = [
-            _EarsLayer(weights, f"{tower}.layers.{number}", shape, bits=bits)
-            for number in range(shape.num_hidden_layers)
+            _EarsLayer(weights, f"{tower}.layers.{number}", shape) for number in range(shape.num_hidden_layers)
         ]
         self._norm_after = weights.norm(f"{tower}.layer_norm", shape.layer_norm_eps)
 
@@ -207,12 +204,12 @@ class _Convolution:
 
 
 class _EarsLayer:
-    def __init__(self, weights: "_Weights", at: str, shape: _EarsShape, *, bits: int | None) -> None:
+    def __init__(self, weights: "_Weights", at: str, shape: _EarsShape) -> None:
         self._norm = weights.norm(f"{at}.layer_norm", shape.layer_norm_eps)
-        self._attention = _Attention(weights, f"{at}.attention", out="out", bits=bits, heads=shape.num_attention_heads)
+        self._attention = _Attention(weights, f"{at}.attention", out="out", heads=shape.num_attention_heads)
         self._feed_norm = weights.norm(f"{at}.final_layer_norm", shape.layer_norm_eps)
-        self._widen = weights.linear(f"{at}.feed_forward.intermediate_dense", bits=bits)
-        self._narrow = weights.linear(f"{at}.feed_forward.output_dense", bits=bits)
+        self._widen = weights.linear(f"{at}.feed_forward.intermediate_dense")
+        self._narrow = weights.linear(f"{at}.feed_forward.output_dense")
 
     def __call__(self, states: mx.array) -> mx.array:
         attended = states + self._attention(self._attention.heads(self._norm(states)), mask=None)
@@ -227,9 +224,9 @@ class _Heads:
 
 
 class _Attention:
-    def __init__(self, weights: "_Weights", at: str, *, out: str, bits: int | None, heads: int) -> None:
+    def __init__(self, weights: "_Weights", at: str, *, out: str, heads: int) -> None:
         self._query, self._key, self._value, self._out = (
-            weights.linear(f"{at}.{part}_proj", bits=bits) for part in ("q", "k", "v", out)
+            weights.linear(f"{at}.{part}_proj") for part in ("q", "k", "v", out)
         )
         self._heads = heads
 
@@ -287,7 +284,8 @@ class _Norm:
 
 
 class _Weights:
-    def __init__(self, folder: str) -> None:
+    def __init__(self, folder: str, bits: int | None) -> None:
+        self._bits = bits
         mx.set_cache_limit(0)
         unread = mx.load(str(Path(folder) / "model.safetensors"))
         assert isinstance(unread, dict), "each weight in the file has a name"
@@ -298,14 +296,14 @@ class _Weights:
         mx.eval(weight)
         return weight
 
-    def linear(self, name: str, *, bits: int | None) -> _Linear:
+    def linear(self, name: str) -> _Linear:
         bias = self.plain(f"{name}.bias") if f"{name}.bias" in self._unread else None
-        if bits is None:
+        if self._bits is None:
             return _WholeLinear(self.plain(f"{name}.weight"), bias)
-        packed, scales, offsets = mx.quantize(self._unread.pop(f"{name}.weight"), group_size=_GROUP, bits=bits)
+        packed, scales, offsets = mx.quantize(self._unread.pop(f"{name}.weight"), group_size=_GROUP, bits=self._bits)
         scales, offsets = scales.astype(_NUMBERS), offsets.astype(_NUMBERS)
         mx.eval(packed, scales, offsets)
-        return _QuantizedLinear(packed, scales, offsets, bias, bits)
+        return _QuantizedLinear(packed, scales, offsets, bias, self._bits)
 
     def norm(self, name: str, guard: float) -> _Norm:
         return _Norm(self.plain(f"{name}.weight"), self.plain(f"{name}.bias"), guard)
