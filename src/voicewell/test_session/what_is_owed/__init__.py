@@ -1,8 +1,8 @@
-from collections import Counter
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
+from collections.abc import Set as AbstractSet
+from dataclasses import dataclass
 
-from voicewell.session.ids import TurnId
-from voicewell.session.messages import CaughtUp, HostsCredits, PeopleHere
+from voicewell.session.ids import PhraseId, TurnId
 from voicewell.shared.languages import SPEAKABLE, LanguageCode
 from voicewell.test_session.played_orders import (
     NAME_ELSEWHERE,
@@ -21,92 +21,107 @@ from voicewell.test_session.played_orders import (
     Leaves,
     Moment,
     Names,
-    PlayedPhone,
+    Question,
     ReadingOf,
     Settles,
     TimePasses,
     TranslationOf,
-    phrases_in,
 )
-from voicewell.test_session.what_is_owed.reader import Reader
-from voicewell.test_session.what_is_owed.sentences import GIVEN_UP_ON_AFTER_SECONDS, Sentences
+from voicewell.test_session.what_is_owed.reader import OwedToReader, Reader
 from voicewell.test_session.what_is_owed.translations import Translations
+from voicewell.test_session.what_is_owed.what_was_said import GIVEN_UP_ON_AFTER_SECONDS, WhatWasSaid
 
-__all__ = ["FORGETS_A_LANGUAGE_AFTER_SECONDS", "GIVEN_UP_ON_AFTER_SECONDS", "WhatIsOwed"]
+__all__ = ["FORGETS_A_LANGUAGE_AFTER_SECONDS", "GIVEN_UP_ON_AFTER_SECONDS", "Owed", "OwedToReader", "WhatIsOwed"]
 
 FORGETS_A_LANGUAGE_AFTER_SECONDS = 60.0
 _ENDS_LEFT_EMPTY_SECONDS = 300.0
-_MOST_STILL_ASKED = 2
 _HOST = "a"
 
 
-class NamesGiven:
+@dataclass(frozen=True)
+class Owed:
+    is_over: bool
+    host: str
+    credits_low: bool
+    readers: Mapping[str, OwedToReader]
+    newcomer: str | None
+    from_the_start: AbstractSet[str]
+    names: Mapping[TurnId, AbstractSet[str | None]]
+    name_to_keep: str | None
+    newly_asked: Sequence[Question]
+    may_be_asked: AbstractSet[Question]
+    left_waiting: AbstractSet[PhraseId]
+
+
+class _NamesGiven:
     def __init__(self) -> None:
-        self._to_be_kept: str | None = None
+        self.to_be_kept: str | None = None
         self._named: set[TurnId] = set()
 
-    def follow(self, moment: Moment) -> None:
+    def after(self, moment: Moment) -> Mapping[TurnId, AbstractSet[str | None]]:
         event = moment.event
         if isinstance(event, Names):
-            self._to_be_kept = event.name if event.remember else None
+            self.to_be_kept = event.name if event.remember else None
             self._named.add(event.turn)
-            for phone in moment.phones.values():
-                assert _name_over(phone, event.turn) == event.name, f"{phone.audio_key} doesn't read a name just given"
-        elif isinstance(event, IsAnswered) and event.how == "was renamed elsewhere":
-            if event.question == KeepingOf(self._to_be_kept or "") and len(self._named) == 1:
-                (turn,) = self._named
-                for phone in moment.phones.values():
-                    shown = _name_over(phone, turn)
-                    assert shown in {None, NAME_ELSEWHERE}, f"{phone.audio_key} still reads the old name {shown}"
-            self._to_be_kept = None
-
-    def check_that_all_are_kept(self, kept: Sequence[str]) -> None:
-        assert self._to_be_kept is None or self._to_be_kept in kept, f"the name {self._to_be_kept} is never kept"
+            return {event.turn: {event.name}}
+        if isinstance(event, IsAnswered) and event.how == "was renamed elsewhere":
+            is_the_only_one = event.question == KeepingOf(self.to_be_kept or "") and len(self._named) == 1
+            self.to_be_kept = None
+            return {turn: {None, NAME_ELSEWHERE} for turn in self._named if is_the_only_one}
+        return {}
 
 
 class WhatIsOwed:
     def __init__(self) -> None:
-        self._sentences = Sentences()
-        self._translations = Translations(self._sentences)
-        self._names = NamesGiven()
+        self._said = WhatWasSaid()
+        self._translations = Translations(self._said)
+        self._names = _NamesGiven()
         self._readers: dict[str, Reader] = {}
         self._from_the_start: set[str] = set()
         self._asked: Sequence[Asked] = ()
-        self._carried_on: TurnId | None = None
         self._unread_seconds: dict[str, float] = {}
         self._empty_seconds = 0.0
         self._credits_low = False
         self._is_over = False
 
-    def sees(self, moment: Moment) -> None:
-        self._takes_in_what_was_said(moment)
-        self._takes_in_what_was_done(moment)
+    def after(self, moment: Moment) -> Owed:
+        carried_on = self._takes_in_what_was_said(moment)
+        newcomer = self._takes_in_what_was_done(moment)
         self._takes_in_a_translation(moment)
-        self._names.follow(moment)
-        for asked in moment.asked:
-            if asked not in self._asked:
-                self._is_asked(asked)
+        names, may_be_asked = self._names.after(moment), self._may_be_asked()
+        newly_asked = [asked for asked in moment.asked if asked not in self._asked]
+        for asked in newly_asked:
+            self._is_asked(asked)
         self._asked = moment.asked
-        self._check(moment)
+        return Owed(
+            self._is_over,
+            _HOST,
+            self._credits_low,
+            {
+                name: reader.owed(self._translations, carried_on=carried_on, is_over=self._is_over)
+                for name, reader in self._readers.items()
+            },
+            newcomer,
+            {*self._from_the_start},
+            names,
+            self._names.to_be_kept,
+            [asked.question for asked in newly_asked],
+            may_be_asked,
+            set() if self._is_over else self._said.left_waiting(moment.asked),
+        )
 
-    def sees_all_go_well(self, moment: Moment) -> None:
-        assert not moment.asked, "the session still asks, though all it asked is answered"
-        assert moment.all_saved, "a voice is never saved"
-        self._names.check_that_all_are_kept(moment.names_kept)
-
-    def _takes_in_what_was_said(self, moment: Moment) -> None:
+    def _takes_in_what_was_said(self, moment: Moment) -> TurnId | None:
         read = {language for language in SPEAKABLE if self._is_read(language)}
         event = moment.event
         more = event.phrase if isinstance(event, IsSaid | Settles) else None
-        is_new = more is not None and not self._sentences.was_heard(more)
-        changed = self._sentences.follow(moment)
-        self._carried_on = self._sentences.phrases[more].turn if more is not None and is_new else None
-        for turn in changed:
+        is_new = more is not None and not self._said.was_heard(more)
+        for turn in self._said.follow(moment):
             self._translations.follow(turn, read=read)
             for reader in self._readers.values():
-                reader.follows(turn, is_gone=turn not in self._sentences.now)
+                reader.follows(turn, is_gone=turn not in self._said.turns)
+        return self._said.phrases[more].turn if more is not None and is_new else None
 
-    def _takes_in_what_was_done(self, moment: Moment) -> None:
+    def _takes_in_what_was_done(self, moment: Moment) -> str | None:
         match moment.event:
             case Arrives(name):
                 self._readers[name] = Reader(moment.phones[name])
@@ -115,7 +130,7 @@ class WhatIsOwed:
                 self._from_the_start.discard(name)
                 self._reads_no_more(self._readers.pop(name).language)
             case Chooses(name, language):
-                self._chooses(name, language=language)
+                return self._chooses(name, language=language)
             case EndsIt() | FrontDeskEndsIt():
                 self._is_over |= moment.event in {EndsIt(_HOST), FrontDeskEndsIt()}
             case CreditsAre(low):
@@ -125,6 +140,7 @@ class WhatIsOwed:
                 self._time_passes(seconds)
             case IsSaid() | Settles() | Goes() | IsAnswered() | Names():
                 pass
+        return None
 
     def _takes_in_a_translation(self, moment: Moment) -> None:
         if moment.answered is not None and isinstance(moment.event, IsAnswered):
@@ -149,7 +165,7 @@ class WhatIsOwed:
         if language is not None and not self._is_read(language):
             self._unread_seconds[language] = 0.0
 
-    def _chooses(self, name: str, *, language: LanguageCode) -> None:
+    def _chooses(self, name: str, *, language: LanguageCode) -> str | None:
         reader = self._readers[name]
         before = reader.language
         if not self._is_read(language):
@@ -158,72 +174,35 @@ class WhatIsOwed:
             coming = {
                 turn for other in SPEAKABLE if self._is_read(other) for turn in self._translations.coming_in(other)
             }
-            self._translations.are_followed(coming | self._sentences.still_changing, into=language)
-        if before is None:
-            reader.begins(language, self._translations.known_in(language))
-            if not self._sentences.anything_was_said:
-                self._from_the_start.add(name)
-        else:
-            reader.changes_to(language, self._translations, is_over=self._is_over)
+            self._translations.are_followed(coming | self._said.still_changing, into=language)
+        reader.chooses(language, self._translations, is_over=self._is_over)
         self._reads_no_more(before)
         self._unread_seconds.pop(language, None)
+        if before is None and not self._said.anything_was_said:
+            self._from_the_start.add(name)
+        return name if before is None else None
+
+    def _may_be_asked(self) -> AbstractSet[Question]:
+        if self._is_over:
+            return set()
+        translations = {
+            question
+            for language in SPEAKABLE
+            for turn in self._said.turns
+            if self._is_waited_for(turn, language)
+            for question in self._translations.may_be_asked(language, turn)
+        }
+        return self._said.may_be_asked() | translations
+
+    def _is_waited_for(self, turn: TurnId, language: LanguageCode) -> bool:
+        readers = [each for each in self._readers.values() if each.language == language]
+        return language in self._unread_seconds or any(reader.waits_for(turn) for reader in readers)
 
     def _is_asked(self, asked: Asked) -> None:
         match asked.question:
             case ReadingOf() | JudgingOf():
-                assert not self._is_over, "a sentence is looked into after the end"
-                self._sentences.are_looked_into(asked)
+                self._said.is_looked_into(asked)
             case TranslationOf() as translation:
-                assert not self._is_over, "Haiku is asked for a caption after the end"
-                readers = [each for each in self._readers.values() if each.language == translation.into]
-                turn = self._sentences.settled_as(translation.words)
-                assert turn is not None, f"Haiku is asked for {translation}, which is no Turn as it stands"
-                is_wanted = any(reader.waits_for(turn) for reader in readers)
-                was_just_left = translation.into in self._unread_seconds
-                assert is_wanted or was_just_left, f"Haiku is asked for {translation}, which nobody waits for"
-                self._translations.is_asked(asked, of=translation, turn=turn)
+                self._translations.is_asked(asked, of=translation)
             case KeepingOf() | Forgetting():
                 pass
-
-    def _check(self, moment: Moment) -> None:
-        assert moment.is_over == self._is_over, "the session goes on" if self._is_over else "it ended for no reason"
-        if not self._is_over:
-            self._sentences.check_that_each_settles(moment.asked)
-        for name, reader in self._readers.items():
-            self._check_what_is_told(name, reader)
-            reader.check(self._translations, carried_on=self._carried_on, is_over=self._is_over)
-            reader.check_that_nothing_said_is_missing(self._sentences.phrases.values())
-        translations = [asked.question for asked in moment.asked if isinstance(asked.question, TranslationOf)]
-        out = Counter((each.into, min(phrases_in(each.words))) for each in translations)
-        assert max(out.values(), default=0) <= _MOST_STILL_ASKED, (
-            f"Haiku is still asked what a newer question replaced: {out}"
-        )
-        for turn in self._sentences.now:
-            seen_by = [reader.phone for reader in self._readers.values() if turn in reader.shown]
-            told = {(phone.screen.said_by.get(turn), _name_over(phone, turn)) for phone in seen_by}
-            assert len(told) <= 1, f"two Phones disagree on who said turn {turn}"
-        for newcomer in [reader for reader in self._readers.values() if reader.is_new]:
-            newcomer.is_new = False
-            read = newcomer.phone.read_as_it_caught_up
-            assert read == len(newcomer.shown), f"{newcomer.phone.audio_key} caught up before it had read all"
-            self._check_the_order(newcomer)
-
-    def _check_what_is_told(self, name: str, reader: Reader) -> None:
-        told = reader.phone.last_told
-        here, caught_up = PeopleHere(len(self._readers)), None if reader.language is None else CaughtUp()
-        credits_are = HostsCredits(self._credits_low) if name == _HOST else None
-        assert told.get(PeopleHere) == here, f"{name} was last told {told.get(PeopleHere)}, not {here}"
-        assert told.get(CaughtUp) == caught_up, f"{name} was last told {told.get(CaughtUp)}, not {caught_up}"
-        assert told.get(HostsCredits) == credits_are, f"{name} was last told {told.get(HostsCredits)}"
-        assert reader.phone.screen.ended == self._is_over, f"{name} isn't told how the session stands"
-
-    def _check_the_order(self, newcomer: Reader) -> None:
-        for name in self._from_the_start:
-            theirs = [turn for turn in self._readers[name].shown if turn in newcomer.shown]
-            newcomers = [turn for turn in newcomer.shown if turn in self._readers[name].shown]
-            assert theirs == newcomers, f"{newcomer.phone.audio_key} reads the turns in another order than {name}"
-
-
-def _name_over(phone: PlayedPhone, turn: TurnId) -> str | None:
-    voice = phone.screen.said_by.get(turn)
-    return None if voice is None else phone.screen.names.get(voice)

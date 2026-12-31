@@ -13,7 +13,7 @@ from voicewell.test_session.played_orders import (
     phrases_in,
     translated,
 )
-from voicewell.test_session.what_is_owed.sentences import GIVEN_UP_ON_AFTER_SECONDS, Sentences, Turn
+from voicewell.test_session.what_is_owed.what_was_said import GIVEN_UP_ON_AFTER_SECONDS, Turn, WhatWasSaid
 
 __all__ = ["Translations"]
 
@@ -32,14 +32,14 @@ class Translation:
 
 
 class Translations:
-    def __init__(self, sentences: Sentences) -> None:
-        self._sentences = sentences
+    def __init__(self, said: WhatWasSaid) -> None:
+        self._said = said
         self._latest: dict[tuple[LanguageCode, TurnId], Translation] = {}
         self._came: dict[tuple[LanguageCode, TurnId], Came] = {}
         self._followed_in: set[tuple[LanguageCode, TurnId]] = set()
 
     def follow(self, turn: TurnId, *, read: AbstractSet[LanguageCode]) -> None:
-        now = self._sentences.now.get(turn)
+        now = self._said.turns.get(turn)
         if now is None:
             self._latest = {key: latest for key, latest in self._latest.items() if key[1] != turn}
             self._came = {key: came for key, came in self._came.items() if key[1] != turn}
@@ -49,19 +49,19 @@ class Translations:
         already = {key for key, came in self._came.items() if key[1] == turn and came.letters == now.letters}
         self._latest = {key: latest for key, latest in self._latest.items() if key not in already}
 
-    def is_asked(self, asked: Asked, *, of: TranslationOf, turn: TurnId) -> None:
-        key, now = (of.into, turn), self._sentences.now[turn]
-        latest = self._latest.get(key)
-        came = self._came.get(key)
-        assert came is None or came.letters != now.letters, f"Haiku is asked for {of}, which came already"
-        if latest is not None and latest.letters == now.letters:
-            assert latest.stands != "asked", f"Haiku is asked for {of} twice at once"
-            assert latest.stands == "wanted anew", f"Haiku is asked again for {of}, given up on already"
-        self._latest[key] = Translation(asked, now.letters)
+    def may_be_asked(self, into: LanguageCode, turn: TurnId) -> AbstractSet[TranslationOf]:
+        if self._stands(turn, into) is not None:
+            return set()
+        return {TranslationOf(self._said.turns[turn].stands, into)}
+
+    def is_asked(self, asked: Asked, *, of: TranslationOf) -> None:
+        for turn, now in self._said.turns.items():
+            if now.stands == of.words:
+                self._latest[of.into, turn] = Translation(asked, now.letters)
 
     def come(self, of: TranslationOf) -> None:
         translated_letters = Turn(phrases_in(of.words), (), may_change=False).letters
-        for turn, now in self._sentences.now.items():
+        for turn, now in self._said.turns.items():
             key = of.into, turn
             latest = self._latest.get(key)
             if latest is not None and latest.letters == translated_letters:
@@ -84,7 +84,7 @@ class Translations:
 
     def _comes_to_nothing(self, key: tuple[LanguageCode, TurnId], latest: Translation) -> None:
         self._latest[key] = replace(latest, stands="given up on")
-        now, came = self._sentences.now[key[1]].letters, self._came.get(key)
+        now, came = self._said.turns[key[1]].letters, self._came.get(key)
         if came is not None and latest.letters == now and came.letters.items().isdisjoint(now.items()):
             del self._came[key]
 
@@ -103,7 +103,7 @@ class Translations:
         return {
             turn
             for (into, turn), latest in self._latest.items()
-            if into == language and latest.stands == "asked" and latest.letters == self._sentences.now[turn].letters
+            if into == language and latest.stands == "asked" and latest.letters == self._said.turns[turn].letters
         }
 
     def is_left_unfinished(self, turn: TurnId, *, into: LanguageCode, is_over: bool) -> bool:
@@ -114,7 +114,7 @@ class Translations:
         return self.words_kept(turn, language, is_over=is_over) if is_asked_for or is_over else None
 
     def words_kept(self, turn: TurnId, language: LanguageCode, *, is_over: bool) -> Bubble | None:
-        now = self._sentences.now.get(turn)
+        now = self._said.turns.get(turn)
         if now is None:
             return None
         progress = self._progress(turn, language, is_over=is_over)
@@ -128,13 +128,13 @@ class Translations:
         return Bubble(turn, caption, None if language == SPOKEN else now.words, progress)
 
     def _progress(self, turn: TurnId, language: LanguageCode, *, is_over: bool) -> Progress:
-        now, stands = self._sentences.now[turn], self._stands(turn, language)
+        now, stands = self._said.turns[turn], self._stands(turn, language)
         if is_over:
             return "written" if stands == "written" and not now.being_said else "not_captioned"
         return "on_its_way" if stands is None or now.may_change else stands
 
     def _stands(self, turn: TurnId, language: LanguageCode) -> Progress | None:
-        now, latest = self._sentences.now.get(turn), self._latest.get((language, turn))
+        now, latest = self._said.turns.get(turn), self._latest.get((language, turn))
         if now is None or not now.settled:
             return "on_its_way"
         came = self._came.get((language, turn))

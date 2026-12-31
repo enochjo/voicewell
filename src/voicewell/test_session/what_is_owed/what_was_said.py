@@ -11,12 +11,14 @@ from voicewell.test_session.played_orders import (
     EndsIt,
     FrontDeskEndsIt,
     Goes,
+    How,
     IsAnswered,
     IsSaid,
     JudgingOf,
     Leaves,
     Moment,
     Names,
+    Question,
     ReadingOf,
     Settles,
     TimePasses,
@@ -24,10 +26,11 @@ from voicewell.test_session.played_orders import (
     read_as,
 )
 
-__all__ = ["GIVEN_UP_ON_AFTER_SECONDS", "Phrase", "Sentences", "Turn"]
+__all__ = ["GIVEN_UP_ON_AFTER_SECONDS", "Turn", "WhatWasSaid"]
 
 GIVEN_UP_ON_AFTER_SECONDS = 8.0
-_A_LONG_TURN_SECONDS = 8.0
+_ENDS_WITH_A_SENTENCE_AFTER_SECONDS = 8.0
+_ENDS_ANYWHERE_AFTER_SECONDS = 20.0
 
 
 @dataclass(frozen=True)
@@ -36,7 +39,7 @@ class Phrase:
     words: str
     is_live: bool
     may_change: bool
-    is_long: bool
+    seconds: float
     is_read: bool
 
 
@@ -59,9 +62,9 @@ class Turn:
         return " ".join([*self.settled.values(), *self.being_said])
 
 
-class Sentences:
+class WhatWasSaid:
     def __init__(self) -> None:
-        self.now: dict[TurnId, Turn] = {}
+        self.turns: dict[TurnId, Turn] = {}
         self.phrases: dict[PhraseId, Phrase] = {}
         self._carries_on: dict[PhraseId, PhraseId | None] = {}
         self._looked_into: list[Asked] = []
@@ -77,23 +80,29 @@ class Sentences:
 
     @property
     def still_changing(self) -> AbstractSet[TurnId]:
-        return {turn for turn, now in self.now.items() if now.may_change}
+        return {turn for turn, now in self.turns.items() if now.may_change}
 
-    def settled_as(self, words: str) -> TurnId | None:
-        return next((turn for turn, now in self.now.items() if now.stands == words), None)
+    def may_be_asked(self) -> AbstractSet[Question]:
+        asked = {_phrase_of(each.question) for each in self._looked_into}
+        judgings = {JudgingOf(phrase, phrases_in(read)[phrase]) for phrase, read in self._read.items()}
+        readings = {
+            ReadingOf(phrase, self._up_to(phrase))
+            for phrase, said in self.phrases.items()
+            if said.may_change and not said.is_live and phrase not in asked
+        }
+        return readings | (judgings - {each.question for each in self._looked_into})
 
-    def are_looked_into(self, asked: Asked) -> None:
-        question = asked.question
-        assert isinstance(question, ReadingOf | JudgingOf), "only a Phrase is looked into"
-        said = self.phrases[question.phrase]
-        if isinstance(question, ReadingOf):
-            settled = self.now[said.turn].settled
-            so_far = " ".join(words for phrase, words in settled.items() if phrase <= question.phrase)
-            assert question.words == so_far, f"{question} is asked, where {so_far} was said"
-        else:
-            read = phrases_in(self._read[question.phrase])[question.phrase]
-            assert question.words == read, f"{question} is asked, where {read} was read"
+    def _up_to(self, phrase: PhraseId) -> str:
+        settled = self.turns[self.phrases[phrase].turn].settled
+        return " ".join(words for each, words in settled.items() if each <= phrase)
+
+    def is_looked_into(self, asked: Asked) -> None:
         self._looked_into.append(asked)
+
+    def left_waiting(self, asked: Sequence[Asked]) -> AbstractSet[PhraseId]:
+        looked_into = {_phrase_of(each.question) for each in self._looked_into if each in asked}
+        waiting = {phrase for phrase, said in self.phrases.items() if said.may_change and not said.is_live}
+        return waiting - looked_into
 
     def follow(self, moment: Moment) -> AbstractSet[TurnId]:
         match moment.event:
@@ -101,8 +110,8 @@ class Sentences:
                 return self._becomes(phrase, self._as_said(event))
             case Goes(phrase):
                 return self._becomes(phrase, None)
-            case IsAnswered() if moment.answered in self._looked_into:
-                return self._is_found(moment.event)
+            case IsAnswered(ReadingOf() | JudgingOf() as question, how) if moment.answered in self._looked_into:
+                return self._is_found(question, how)
             case TimePasses():
                 return self._left_as_heard(moment.asked)
             case (
@@ -113,9 +122,8 @@ class Sentences:
     def _as_said(self, event: IsSaid | Settles) -> Phrase:
         self._carries_on[event.phrase] = event.carries_on
         turn = self._turn_of(event.phrase)
-        is_live = isinstance(event, IsSaid)
-        is_long = isinstance(event, Settles) and event.seconds >= _A_LONG_TURN_SECONDS
-        return Phrase(turn, event.words, is_live=is_live, may_change=True, is_long=is_long, is_read=False)
+        is_live, seconds = (True, 0.0) if isinstance(event, IsSaid) else (False, event.seconds)
+        return Phrase(turn, event.words, is_live=is_live, may_change=True, seconds=seconds, is_read=False)
 
     def _turn_of(self, phrase: PhraseId) -> TurnId:
         before = self._carries_on[phrase]
@@ -132,8 +140,9 @@ class Sentences:
     def _ended_a_turn(self, last: Phrase) -> bool:
         if last.is_live or last.may_change:
             return False
-        is_long = any(each.is_long for each in self.phrases.values() if each.turn == last.turn and not each.is_live)
-        return is_long and (not last.is_read or last.words.endswith("."))
+        seconds = max(each.seconds for each in self.phrases.values() if each.turn == last.turn)
+        may_be_over = not last.is_read or last.words.endswith(".")
+        return seconds >= (_ENDS_WITH_A_SENTENCE_AFTER_SECONDS if may_be_over else _ENDS_ANYWHERE_AFTER_SECONDS)
 
     def _left_as_heard(self, asked: Sequence[Asked]) -> AbstractSet[TurnId]:
         late = [each for each in self._looked_into if each in asked and each.seconds >= GIVEN_UP_ON_AFTER_SECONDS]
@@ -141,24 +150,26 @@ class Sentences:
         left = [phrase for phrase in phrases if self.phrases[phrase].may_change]
         return {turn for phrase in left for turn in self._stays(phrase, self.phrases[phrase].words)}
 
-    def _is_found(self, answer: IsAnswered) -> AbstractSet[TurnId]:
-        question, how = answer.question, answer.how
-        assert isinstance(question, ReadingOf | JudgingOf), "only a Phrase is looked into"
+    def _is_found(self, question: ReadingOf | JudgingOf, how: How) -> AbstractSet[TurnId]:
         if how in {"confirms the words", "finds other words"}:
             self._read[question.phrase] = read_as(question.words, how)
             return set()
         if how == "finds no words":
             return self._becomes(question.phrase, None)
-        self._looked_into = [asked for asked in self._looked_into if _phrase_of(asked) != question.phrase]
+        read = self._read.pop(question.phrase, "")
+        self._are_looked_into_no_more(question.phrase)
         if how == "fails":
             return self._stays(question.phrase, self.phrases[question.phrase].words)
-        for phrase, words in phrases_in(self._read[question.phrase]).items():
+        turn = self.phrases[question.phrase].turn
+        for phrase, words in phrases_in(read).items():
             said = self.phrases.get(phrase)
-            is_beside = said is not None and said.turn == self.phrases[question.phrase].turn
-            if said is not None and is_beside and _letters(said.words) == _letters(words):
+            if said is not None and said.turn == turn and _letters(said.words) == _letters(words):
                 self.phrases[phrase] = replace(said, words=words, is_read=True)
         self.phrases[question.phrase] = replace(self.phrases[question.phrase], is_read=True)
         return self._stays(question.phrase, question.words)
+
+    def _are_looked_into_no_more(self, phrase: PhraseId) -> None:
+        self._looked_into = [asked for asked in self._looked_into if _phrase_of(asked.question) != phrase]
 
     def _stays(self, phrase: PhraseId, words: str) -> AbstractSet[TurnId]:
         self.phrases[phrase] = replace(self.phrases[phrase], words=words, may_change=False)
@@ -172,15 +183,16 @@ class Sentences:
         was = self.phrases.pop(phrase, None)
         if now is not None:
             self.phrases[phrase] = now
-        self._looked_into = [asked for asked in self._looked_into if _phrase_of(asked) != phrase]
+        self._read.pop(phrase, None)
+        self._are_looked_into_no_more(phrase)
         return self._look_again() | {each.turn for each in (was, now) if each is not None}
 
     def _look_again(self) -> AbstractSet[TurnId]:
-        before, turns = self.now, dict[TurnId, list[PhraseId]]()
+        before, turns = self.turns, dict[TurnId, list[PhraseId]]()
         for phrase, said in sorted(self.phrases.items()):
             turns.setdefault(said.turn, []).append(phrase)
-        self.now = {turn: self._as_one(phrases) for turn, phrases in turns.items()}
-        return {turn for turn in before.keys() | self.now.keys() if before.get(turn) != self.now.get(turn)}
+        self.turns = {turn: self._as_one(phrases) for turn, phrases in turns.items()}
+        return {turn for turn in before.keys() | self.turns.keys() if before.get(turn) != self.turns.get(turn)}
 
     def _as_one(self, phrases: Sequence[PhraseId]) -> Turn:
         said = {phrase: self.phrases[phrase] for phrase in phrases}
@@ -190,15 +202,10 @@ class Sentences:
             may_change=any(each.may_change for each in said.values()),
         )
 
-    def check_that_each_settles(self, asked: Sequence[Asked]) -> None:
-        looked_into = {_phrase_of(each) for each in self._looked_into if each in asked}
-        for phrase, now in self.phrases.items():
-            assert now.is_live or not now.may_change or phrase in looked_into, f"Phrase {phrase} never settles"
-
 
 def _letters(words: str) -> str:
     return words.lower().rstrip(".")
 
 
-def _phrase_of(asked: Asked) -> PhraseId | None:
-    return asked.question.phrase if isinstance(asked.question, ReadingOf | JudgingOf) else None
+def _phrase_of(question: Question) -> PhraseId | None:
+    return question.phrase if isinstance(question, ReadingOf | JudgingOf) else None
