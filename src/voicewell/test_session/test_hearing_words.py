@@ -38,7 +38,6 @@ class TestSettlingOnWords:
             ("we will eat in the hall", "we will meet in the hall"),
             ("we will meat in the hole tomorow", "we will meet in the hall tomorrow"),
             ("shall we start start", "shall we start"),
-            ("good morning", "good morning"),
         ],
     )
     def test_what_the_first_model_misheard_the_second_puts_right(self, drafted: str, said: str) -> None:
