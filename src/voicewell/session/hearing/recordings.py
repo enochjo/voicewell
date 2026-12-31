@@ -93,9 +93,12 @@ class Recordings:
 
     def next_to_settle(self) -> Ended | None:
         carrying_on = {self._numbers.get(said.turn) for recording in self._going.values() for said in recording.open}
-        while self._to_settle and self._to_settle[0].turn in carrying_on:
+        while self._to_settle:
+            turn, *later = (each.turn for each in self._to_settle)
+            if turn not in carrying_on and turn not in later:
+                return self._to_settle[0]
             self._to_settle.popleft()
-        return self._to_settle[0] if self._to_settle else None
+        return None
 
     def settled_the_next(self) -> None:
         self._to_settle.popleft()

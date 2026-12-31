@@ -17,7 +17,7 @@ from voicewell.session.listener.speech_models import Encoder, Llm
 from voicewell.shared.machines import NEEDS, gpu_made_by, this_machine
 from voicewell.shared.speech_models import Precision
 
-_SAID_WITHOUT_A_TYPE = "out of memory"
+_SAID_WITHOUT_A_TYPE = ("out of memory", "malloc", "Insufficient Memory")
 _CORES_LEAVING_SOME_FOR_OTHERS = 2
 _CGROUPS = Path("/sys/fs/cgroup")
 
@@ -52,6 +52,8 @@ def gpu_here(precision: Precision) -> Gpu:
         case "Apple":
             from voicewell.session.listener.speech_models.apple import AppleEncoder, AppleLlm
 
+            assert precision != "half", "a Mac is never offered half precision"
+
             return Gpu(
                 encoder=AppleEncoder,
                 llm=partial(AppleLlm, precision=precision),
@@ -69,7 +71,7 @@ def has_to_fit() -> Generator[None]:
     try:
         yield
     except RuntimeError as failed:
-        if isinstance(failed, torch.OutOfMemoryError) or _SAID_WITHOUT_A_TYPE in str(failed):
+        if isinstance(failed, torch.OutOfMemoryError) or any(said in str(failed) for said in _SAID_WITHOUT_A_TYPE):
             raise ModelsDontFit from failed
         raise
 

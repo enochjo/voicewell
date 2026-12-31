@@ -542,7 +542,10 @@ class TestSpeaking:
 
 class TestOnAMachineThatFellBehind:
     @played
-    async def test_who_carries_on_before_their_first_words_are_settled_is_settled_once_and_whole(self) -> None:
+    @pytest.mark.parametrize("still_talking_or_done_at", [8, 12])
+    async def test_who_carries_on_before_their_first_words_are_settled_is_settled_once_and_whole(
+        self, still_talking_or_done_at: int
+    ) -> None:
         script = [
             Said("Ann", 1.0, "shall we start", EVERY_PHONE),
             Said("Ben", 4.0, "we will meet", EVERY_PHONE),
@@ -551,7 +554,7 @@ class TestOnAMachineThatFellBehind:
         listener = FakeListener(script)
         listener.has_time_to_settle = asyncio.Semaphore(0)
         async with a_session(listener) as session:
-            host = await the_host_hearing(session, script, seconds=8, reads="kor_Hang")
+            host = await the_host_hearing(session, script, seconds=still_talking_or_done_at, reads="kor_Hang")
             listener.has_time_to_settle.release()
             await session.play_for(4)
             listener.has_time_to_settle.release()

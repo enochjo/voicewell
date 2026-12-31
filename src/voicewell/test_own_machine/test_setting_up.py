@@ -84,8 +84,9 @@ def test_a_kept_precision_that_the_machine_lacks_stops_the_start_and_isnt_offere
     assert _kept(tmp_path).precision == "8-bit"
 
 
-def test_a_port_that_another_program_holds_is_passed_over() -> None:
-    with socket.create_server(("", 0)) as held:
+@pytest.mark.parametrize("held_at", ["", "127.0.0.1"])
+def test_a_port_that_another_program_holds_is_passed_over(held_at: str) -> None:
+    with socket.create_server((held_at, 0)) as held:
         taken = port_of([held])
 
         chosen = free_port(taken)

@@ -35,7 +35,8 @@ def free_port(usual: int) -> int:
 
 def _is_free(port: int) -> bool:
     try:
-        socket.create_server(("", port)).close()
+        for host in ("", "127.0.0.1"):
+            socket.create_server((host, port)).close()
     except OSError as error:
         if error.errno != errno.EADDRINUSE:
             raise

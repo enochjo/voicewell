@@ -77,7 +77,7 @@ async def bench_command(arguments: Sequence[str], outside: Outside) -> None:
             "make rooms and play them, on a GPU it rents and deletes",
             scripts,
         ),
-        ("play", _play, "play rooms through a real session, on this machine's GPU", rooms),
+        ("play", _play, "play rooms through a real session, on this machine's NVIDIA GPU", rooms),
         ("read", _read, "have fresh readers say what they understood of rooms once played", rooms),
     ):
         one = jobs.add_parser(name, help=does)

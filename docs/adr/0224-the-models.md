@@ -8,4 +8,4 @@ The Host chooses a Size for each of the two (ADR 225). The times above are those
 
 While someone talks, CTC may write only the letters of the languages a session hears (ADR 171). Before that, short Khmer turns came out in Thai or Vietnamese letters.
 
-NVIDIA's Nemotron 3 Diarization tells who talks when, half a second at a time. Three quarters of a second at a time cut turns no better and later. WeSpeaker ResNet34-LM says how a voice sounds, and on voicewell.stream Claude Haiku 5.5 is the Translator, with reasoning off to keep the wait down.
+NVIDIA's Nemotron 3 Diarization tells who talks when, on an NVIDIA GPU half a second at a time. Three quarters of a second at a time cut turns no better and later. WeSpeaker ResNet34-LM says how a voice sounds, and on voicewell.stream Claude Haiku 5.5 is the Translator, with reasoning off to keep the wait down.
