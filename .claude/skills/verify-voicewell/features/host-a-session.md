@@ -30,6 +30,7 @@ Preconditions: the baseline.
 ## Gotchas
 
 - `owner runs sessions` lists only sessions that are starting or live. An empty list doesn't prove that the GPU is gone, which may take 30 seconds more.
-- A session of a few seconds costs less than a cent, so the Receipt says $0.00 and Credits stay $5.00. That doesn't prove the sums: `scripts/test src/voicewell/test_front_desk/test_credits.py` does.
+- A session of a few seconds costs less than a cent, so the Receipt says $0.00 and Credits stay $5.00. That doesn't prove the sums: `scripts/test src/voicewell/test_front_desk/test_sessions.py` does.
 - Copy link says Copied for two seconds only.
+- Under Invite people in the Menu, use `confirms Copy link`: the first Copy link is in the Bubble behind, and `taps` gets stuck on it.
 - The page writes times as the browser's zone has them, and the owner's commands in UTC.
