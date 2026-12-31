@@ -118,10 +118,13 @@ class Hearing:
         while True:
             await self._ended_some.wait()
             self._ended_some.clear()
-            while (ended := self._recordings.next_to_settle()) is not None:
+            while (ended := self._next_to_settle()) is not None:
                 self._take(await self._settled(ended))
                 self._recordings.settled_the_next()
             self._rest_if_done()
+
+    def _next_to_settle(self) -> Ended | None:
+        return self._recordings.next_to_settle(only_if_over=self._listener.catches_up_first)
 
     async def _settled(self, ended: Ended) -> SettledTurn | TurnGone:
         heard = await self._listener.settled(ended.clearest_first)

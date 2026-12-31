@@ -91,7 +91,13 @@ class Recordings:
             and (is_shown(turn) or all(is_shown(each.turn) or each.turn > turn for each in self._to_settle))
         ]
 
-    def next_to_settle(self) -> Ended | None:
+    def next_to_settle(self, *, only_if_over: bool) -> Ended | None:
+        if only_if_over:
+            carrying_on = {
+                self._numbers.get(said.turn) for recording in self._going.values() for said in recording.open
+            }
+            while self._to_settle and self._to_settle[0].turn in carrying_on:
+                self._to_settle.popleft()
         return self._to_settle[0] if self._to_settle else None
 
     def settled_the_next(self) -> None:

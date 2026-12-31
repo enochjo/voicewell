@@ -16,6 +16,7 @@ _GROUP = 64
 _EARS_BITS = 8
 _LLM_BITS = 4
 _NORMALIZED_GUARD = 1e-5
+_SPARE_BYTES = 256 * 2**20
 
 type _KeptSound = Sequence[tuple[mx.array, mx.array]]
 
@@ -53,6 +54,7 @@ class _Norm:
 
 class _Weights:
     def __init__(self, folder: Path) -> None:
+        mx.set_cache_limit(_SPARE_BYTES)
         self._kept: dict[str, mx.array] = mx.load(str(folder / "model.safetensors"))
 
     def plain(self, name: str) -> mx.array:
