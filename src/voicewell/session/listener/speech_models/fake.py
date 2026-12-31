@@ -1,6 +1,6 @@
 import itertools
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 
 import torch
 
@@ -16,13 +16,12 @@ _RATHER_SILENCE = 1.0
 @dataclass(frozen=True)
 class Drafted:
     words: str
-    or_else: str = ""
-    less_sure_by: float = 0.0
+    less_sure_of: Mapping[str, float] = field(default_factory=dict)
 
 
 class FakeSpeechModels:
     def __init__(self, *drafted: Drafted, llm_hears: Mapping[LanguageCode, str]) -> None:
-        said = "".join([*(each.words + each.or_else for each in drafted), *llm_hears.values(), " "])
+        said = "".join([*(each.words + "".join(each.less_sure_of) for each in drafted), *llm_hears.values(), " "])
         self._tokens = ["<s>", "</s>", *(f"<{language}>" for language in SPEAKABLE), *sorted(set(said))]
         self._drafted = drafted
         self._llm_hears = llm_hears
@@ -49,13 +48,14 @@ class FakeSpeechModels:
 
     def _chances(self, drafted: Drafted) -> torch.Tensor:
         frames = [self._surest({_SILENCE: _SURE})]
-        for letter, other in itertools.zip_longest(drafted.words, drafted.or_else):
-            sure = {_SILENCE: _RATHER_SILENCE}
-            if other is not None:
-                sure[self._tokens.index(other)] = _SURE - drafted.less_sure_by
-            if letter is not None:
-                sure[self._tokens.index(letter)] = _SURE
-            frames += [self._surest(sure), self._surest({_SILENCE: _SURE})]
+        less_sure = {**drafted.less_sure_of, drafted.words: 0.0}
+        for letters in itertools.zip_longest(*less_sure):
+            sure = {
+                self._tokens.index(letter): _SURE - by
+                for letter, by in zip(letters, less_sure.values(), strict=True)
+                if letter is not None
+            }
+            frames += [self._surest({_SILENCE: _RATHER_SILENCE, **sure}), self._surest({_SILENCE: _SURE})]
         return torch.stack(frames)
 
     def _surest(self, sure: Mapping[int, float]) -> torch.Tensor:

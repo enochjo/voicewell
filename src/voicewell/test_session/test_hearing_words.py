@@ -14,7 +14,7 @@ from voicewell.session.listener.speech_models.fake import Drafted, FakeSpeechMod
 from voicewell.session.listener.speech_models.nvidia import NvidiaEncoder, NvidiaLlm
 from voicewell.shared.languages import LanguageCode
 
-PROCESSOR = torch.device("cpu")
+CPU = torch.device("cpu")
 
 
 def settled(models: FakeSpeechModels) -> WordsHeard | None:
@@ -50,7 +50,7 @@ class TestSettlingOnWords:
     def test_a_language_that_hardly_fits_the_sound_isnt_offered(
         self, less_sure_by: float, languages: AbstractSet[LanguageCode]
     ) -> None:
-        drafted = Drafted("i am sorry", or_else="아이 앰 쏘리요", less_sure_by=less_sure_by)
+        drafted = Drafted("i am sorry", less_sure_of={"아이 앰 쏘리요": less_sure_by})
 
         heard = words_heard(FakeSpeechModels(drafted, llm_hears={"eng_Latn": "i am sorry", "kor_Hang": "아이 앰 쏘리"}))
 
@@ -128,8 +128,8 @@ def a_sound(seconds: float) -> torch.Tensor:
     return torch.randn(int(seconds * 16_000), generator=torch.Generator().manual_seed(1))
 
 
-ON_NVIDIA = partial(NvidiaLlm, precision="half", device=PROCESSOR)
-ON_NVIDIA_IN_8_BITS = partial(NvidiaLlm, precision="8-bit", device=PROCESSOR)
+ON_NVIDIA = partial(NvidiaLlm, precision="half", device=CPU)
+ON_NVIDIA_IN_8_BITS = partial(NvidiaLlm, precision="8-bit", device=CPU)
 ON_A_MAC = partial(AppleLlm, precision="8-bit")
 ON_A_MAC_IN_4_BITS = partial(AppleLlm, precision="4-bit")
 
@@ -141,7 +141,7 @@ class TestEachMachinesArithmetic:
 
         (on_nvidia,), (on_a_mac,) = (
             encoder([sound])
-            for encoder in (NvidiaEncoder(ctc_folder, precision="half", device=PROCESSOR), AppleEncoder(ctc_folder))
+            for encoder in (NvidiaEncoder(ctc_folder, precision="half", device=CPU), AppleEncoder(ctc_folder))
         )
 
         assert torch.allclose(on_a_mac, on_nvidia, atol=0.1)
