@@ -172,7 +172,7 @@ class _Corrector:
         expected: Sequence[int] = first
         for _ in range(_MOST_CORRECTIONS):
             read = memory.reads([*unread, *expected])
-            chances = read.comes_next[len(unread) - 1 :].log_softmax(dim=-1)
+            chances = _chances_after(unread, read)
             likeliest: list[int] = _without(never, chances).argmax(dim=-1).tolist()
             told = [*expected, self._letters.ends]
             heard.fits[language, (*agreed, *expected)] = fit + _chance_of(told, chances)
@@ -192,7 +192,7 @@ class _Corrector:
     def fit(self, heard: _HeardByLlm, words: str, language: LanguageCode) -> float:
         asks, spelled = self._letters.asks[language], tuple(self._letters.spelled(words))
         if (language, spelled) not in heard.fits:
-            chances = heard.memory.reads([*asks, *spelled]).comes_next[len(asks) - 1 :].log_softmax(dim=-1)
+            chances = _chances_after(asks, heard.memory.reads([*asks, *spelled]))
             heard.fits[language, spelled] = _chance_of([*spelled, self._letters.ends], chances)
         return max(heard.fits[language, spelled], -_NO_FIT)
 
@@ -246,6 +246,10 @@ def _without(never: Sequence[int], chances: torch.Tensor) -> torch.Tensor:
     allowed = chances.clone()
     allowed[:, never] = -torch.inf
     return allowed
+
+
+def _chances_after(asked: Sequence[int], read: Read) -> torch.Tensor:
+    return read.comes_next[len(asked) - 1 :].log_softmax(dim=-1)
 
 
 def _chance_of(letters: Sequence[int], chances: torch.Tensor) -> float:
