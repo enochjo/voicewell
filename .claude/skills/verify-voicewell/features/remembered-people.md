@@ -1,6 +1,6 @@
 # Remembered people
 
-A Group remembers the voices people chose to keep. Any Member can delete one. Someone deleting their Account is asked which one is them, and only what they tap goes with it.
+A Group remembers the people someone named. Any Member can delete one. Someone deleting their Account is asked which one is them, and only what they tap goes with it.
 
 ## Sub-features
 

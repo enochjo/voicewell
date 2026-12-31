@@ -111,7 +111,7 @@ describe("Refusing the mic", () => {
   test("whoever refuses it still gets in and reads, and Mic in the Menu asks for it again at once", () => {
     for (const { page: ready } of [guestChoosing(), hostInSession()]) {
       const asked = pageAfter(ready, { kind: "join_tapped" }).page;
-      const refused = pageAfter(asked, { kind: "recorder_failed", why: "not_allowed" }).page;
+      const refused = pageAfter(asked, { kind: "recorder_failed" }).page;
       const reads = told(refused, [caughtUp, bubbleOf({ id: 1, caption: "좋은" })]).page;
       const out = pageAfter(reads, { kind: "menu_pulled", out: true }).page;
       const again = pageAfter(out, { kind: "mic_tapped" });
@@ -189,8 +189,6 @@ describe("Losing the connection", () => {
     expect(feedOf(conversationOn(back)).slice(0, 2)).toEqual(["좋은 아침", "안녕"]);
     expect(wrongOn(back)).toEqual(["mic"]);
     expect(putRight(back).effects).toEqual([askingForTheMic]);
-    const quiet = progressed(dropped(readyToRecord().page).page, guestsWayIn);
-    expect(wrongOn(told(quiet.page, [letInAgain]).page)).toEqual([]);
   });
 
   test("a phone that had yet to join stays on You're invited or gets Join session again", () => {

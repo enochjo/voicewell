@@ -164,7 +164,7 @@ async def conversing(phone: BrowserPhone, *, already: int) -> AsyncGenerator[Con
         started = await host.starts(await host.makes(GROUP))
         await opens(voicewell, phone, f"/#key={started.guest_key}")
         await phone.taps("Join session")
-        await phone.sees("Listening.")
+        await phone.sees("Menu")
         for number in range(already):
             conversation.is_told(says(number, more=0))
             conversation.is_told(_voice_of(says(number, more=0)))

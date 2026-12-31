@@ -13,8 +13,8 @@ Someone signed in starts a session with one of their Groups, brings people in wi
 ## How to get to it (user POV)
 
 - Start, signed in, with a Group chosen: Start session.
-- The end of a session: Start another session, which leads back to Start.
-- To invite: Copy link, Share link or the QR code, in Voicewell's first Bubble or under Invite people in the Menu.
+- The end of a session: Done, which leads back to Start.
+- To invite: Copy link, Share link or the QR code, in Voicewell's first Bubble or under Invite in the Menu.
 - To end: the Menu, End session, then End for everyone.
 
 ## Driving it with verify

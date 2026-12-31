@@ -16,16 +16,16 @@ ida taps Become a Member
 ida pictures 2-offered
 ida taps Continue with a fake Google
 ida confirms Become a Member
-ida sees You're a Member of Chess
+ida sees You're a Member now
 ida pictures 3-a-member
 hal taps Menu
 hal taps End session
 hal taps End for everyone
-ida sees The session has ended.
-ida taps Go to Start
+ida sees Session ended
+ida taps Done
 ida sees Start a session with
 ida pictures 4-on-her-start
-hal taps Start another session
+hal taps Done
 hal taps Chess
 hal sees Leave Group
 hal pictures 5-members

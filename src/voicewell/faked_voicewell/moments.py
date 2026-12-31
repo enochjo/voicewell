@@ -135,7 +135,6 @@ async def _in_session(voicewell: ServedVoicewell, phone: HeldPhone) -> AsyncGene
         await phone.taps("Join session")
         key = await copies_key(voicewell, phone)
         async with voicewell.someone("bob").joins(key, language=KOREAN):
-            await phone.sees("Someone joined")
             for speaker, words in SAID:
                 voicewell.says(speaker, words=words)
             await phone.sees(SAID[-1][1])
@@ -153,7 +152,7 @@ async def _long_session(voicewell: ServedVoicewell, phone: HeldPhone) -> AsyncGe
         await phone.taps("Join session")
         await phone.sees(SAID_AT_LENGTH[-1][1])
         await phone.taps("Name Voice 1")
-        await phone.taps("Their name")
+        await phone.taps("Name")
         await phone.types("Ann")
         await phone.taps("Save")
         for speaker, words in THEN_SAID:
@@ -172,10 +171,11 @@ async def _scrolled_up(voicewell: ServedVoicewell, phone: HeldPhone) -> AsyncGen
 
 @asynccontextmanager
 async def _credits_low(voicewell: ServedVoicewell, phone: HeldPhone) -> AsyncGenerator[None, None]:
+    voicewell.stripe.test_mode = False
     voicewell.runpod.offers(_CARD)
     async with _in_session(voicewell, phone):
         voicewell.owner_runs("take-back", email_of(ANN), str(GIFT - _LEFT), "to run low")
-        await phone.sees_within(90, "Credits are running low")
+        await phone.sees_within(90, "Buy Credits")
         yield
 
 

@@ -34,7 +34,7 @@
   opacity: 0;
 }
 .naming-card > h2 {
-  margin: 0 0 var(--title-gap);
+  margin: 0;
   font-size: var(--text-title);
   font-weight: var(--weight-strong);
 }
@@ -44,8 +44,6 @@
   -webkit-line-clamp: 2;
   overflow: hidden;
   overflow-wrap: anywhere;
-  margin: 0;
-  color: var(--dim);
 }
 .naming-card > .field {
   margin: var(--field-gap);
@@ -56,11 +54,7 @@
   justify-content: space-between;
   width: 100%;
   min-height: var(--naming-remember);
-}
-.naming-keeps {
-  margin: 0 0 var(--space-m);
-  color: var(--dim);
-  font-size: var(--text-small);
+  margin-bottom: var(--naming-save-gap);
 }
 .naming-card > .field:focus {
   border: var(--field-line-typing);

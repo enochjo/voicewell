@@ -25,7 +25,7 @@ export const endingHandlers: Handlers<EndingHappening> = {
     place.kind === "session_ended" && place.was.kind === "hosted" && place.was.receipt === "preparing"
       ? { place: { ...place, was: { ...place.was, receipt: "slow" } }, effects: [] }
       : unchanged(place),
-  start_another_tapped: (place) => {
+  done_tapped: (place) => {
     assertShowing(place, "session_ended");
     const { speaks, was } = place;
     if (was.kind !== "hosted") {
@@ -117,7 +117,7 @@ export function endedShown(page: PageHeld, read: boolean, time: TimeShown): Ende
     case "hosted": {
       const told: Hosted = read || cameOf(was) === null ? was : { ...was, receipt: "preparing" };
       const ending = told.endedHere && typeof told.receipt === "string";
-      return { line: ending ? "Ending the session." : ENDED_LINE, receipt: receiptTold(told, time) };
+      return { line: ending ? "Ending session" : ENDED_LINE, receipt: receiptTold(told, time) };
     }
   }
 }
@@ -140,8 +140,8 @@ function receiptTold({ endedHere, receipt }: Hosted, time: TimeShown): HostsRece
         told: {
           stage: "slow",
           says: endedHere
-            ? "This is taking longer than usual. Keep this page open until the session has ended."
-            : "Your receipt is taking longer than usual. Once it's ready, it's in your Account too.",
+            ? "Keep this page open until the session has ended."
+            : "Your receipt will be in your Account.",
         },
         came: null,
       };
@@ -150,10 +150,10 @@ function receiptTold({ endedHere, receipt }: Hosted, time: TimeShown): HostsRece
 
 const cameOf = ({ receipt }: Hosted): Receipt | null => (typeof receipt === "string" ? null : receipt);
 
-export const ENDED_LINE = "The session has ended.";
+export const ENDED_LINE = "Session ended";
 
 const ENDED_LINES = {
   started: ENDED_LINE,
   ended: "The Host ended the session before it started.",
-  failed: "The session couldn't start. The Host can try again.",
+  failed: "The session couldn't start.",
 } as const;

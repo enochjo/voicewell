@@ -203,7 +203,7 @@ describe("Becoming a member", () => {
     expect(memberOn(inIt)).toMatchObject({ note: null, button: { kind: "become_a_member", ready: true } });
     expect(asked.effects).toEqual([asking(join)]);
     expect(memberOn(asked.page)).toMatchObject({ note: something, button: { ready: false } });
-    expect(memberOn(joined)).toMatchObject({ note: expect.stringContaining("Book club"), button: null });
+    expect(memberOn(joined)).toMatchObject({ note: something, button: null });
     expect(memberOn(hostRecording().page)).toBeNull();
   });
 
@@ -225,7 +225,7 @@ describe("Becoming a member", () => {
     for (const page of [wasThere, whileAsking, opensLate]) {
       expect(memberOn(page)).toBeNull();
       expect(endOn(page)).toEqual({ line: something, receipt: null });
-      expect(startShown(pageAfter(page, { kind: "start_another_tapped" }).page)).toMatchObject({ problem: null });
+      expect(startShown(pageAfter(page, { kind: "done_tapped" }).page)).toMatchObject({ problem: null });
     }
   });
 

@@ -18,7 +18,6 @@ import {
   conversationOn,
   coveredOn,
   doneWithBytes,
-  dropped,
   endIt,
   endOn,
   feedOf,
@@ -29,12 +28,10 @@ import {
   hostRecording,
   hostStarting,
   hostStartingUp,
-  hostsWayIn,
   INVITE_LINK,
   inSeoul,
   inviteOn,
-  letInAgain,
-  micLineOn,
+  linesOn,
   progressed,
   putRight,
   readyToRecord,
@@ -127,36 +124,21 @@ describe("Low Credits", () => {
 });
 
 describe("Recording", () => {
-  const failed = (why: "not_allowed" | "failed") =>
-    pageAfter(pageAfter(hostInSession().page, { kind: "join_tapped" }).page, {
-      kind: "recorder_failed",
-      why,
-    }).page;
+  const refused = () =>
+    pageAfter(pageAfter(hostInSession().page, { kind: "join_tapped" }).page, { kind: "recorder_failed" }).page;
 
-  test("a phone that refuses the mic offers a button that asks for it again", () => {
-    const refused = failed("not_allowed");
-    const tapped = putRight(refused);
+  test("a phone that refuses the mic offers only a button that asks for it again", () => {
+    const tapped = putRight(refused());
 
-    expect(wrongOn(refused)).toEqual(["mic"]);
-    expect(menuShown(refused)?.micOn).toBe(false);
-    expect(startUpShown(refused, 0)).toBeNull();
+    expect(wrongOn(refused())).toEqual(["mic"]);
+    expect(linesOn(refused())).toEqual([null]);
+    expect(menuShown(refused())?.micOn).toBe(false);
+    expect(startUpShown(refused(), 0)).toBeNull();
     expect(tapped.effects).toMatchObject([{ kind: "record" }]);
     expect(wrongOn(recording(tapped.page).page)).toEqual([]);
   });
 
-  test("a mic that isn't allowed has words of its own, kept through a lost connection, and no other failure has", () => {
-    const backIn = (page: PageHeld) => told(progressed(dropped(page).page, hostsWayIn).page, [letInAgain]).page;
-    const stopped = pageAfter(hostRecording().page, { kind: "recorder_stopped" }).page;
-    const notAllowed = micLineOn(failed("not_allowed"));
-
-    expect(micLineOn(backIn(failed("not_allowed")))).toBe(notAllowed);
-    for (const page of [failed("failed"), stopped, backIn(hostRecording().page)]) {
-      expect(wrongOn(page)).toEqual(["mic"]);
-      expect(micLineOn(page)).not.toBe(notAllowed);
-    }
-  });
-
-  test("a phone that stops the mic, as for a call, ends the Recording and says so, and a tap starts a new one", () => {
+  test("a phone that stops the mic, as for a call, ends the Recording and offers the mic again, and a tap starts a new one", () => {
     const stopped = pageAfter(hostRecording().page, { kind: "recorder_stopped" });
     const tapped = putRight(stopped.page);
     const again = pageAfter(tapped.page, { kind: "recorder_started", rate: 48_000, at: 90 });
@@ -176,6 +158,7 @@ describe("Recording", () => {
     expect(tapped.effects).toEqual([askingForTheMic]);
     expect(off.effects).toEqual([{ kind: "let_go", connection: "audio" }]);
     expect([tapped.page, off.page].map((page) => menuShown(page)?.micOn)).toEqual([true, false]);
+    expect([tapped.page, off.page].map(wrongOn)).toEqual([[], ["mic"]]);
   });
 
   test("the session is told the Phone's rate and clock first, then hears each stretch", () => {
@@ -210,19 +193,19 @@ describe("The Menu", () => {
 
   const offering = (...rows: readonly MenuRow[]) => rows.map((name) => expect.objectContaining({ name }));
 
-  test("offers the Host and a Guest what each may do, under the Group's name and how many are here", () => {
+  test("offers the Host and a Guest what each may do, with End session apart, under the Group's name and how many are here", () => {
     const here = told(hostRecording().page, [{ kind: "people_here", count: 2 }]);
 
     expect(menuShown(here.page)).toEqual({
       out: false,
       group: "Book club",
-      status: expect.stringContaining("2"),
+      status: "2 here",
       speaks: "English",
       micOn: true,
-      rows: offering("language", "mic", "invite", "credits", "end"),
+      rows: [offering("language", "mic", "invite", "credits"), offering("end")],
       open: null,
     });
-    expect(menuShown(guestRecording())?.rows).toEqual(offering("language", "mic", "invite", "member"));
+    expect(menuShown(guestRecording())?.rows).toEqual([offering("language", "mic", "invite", "member")]);
   });
 
   test("only a session that has been joined has one, until it ends", () => {
@@ -309,9 +292,9 @@ describe("Ending a session", () => {
     expect(endOn(ranOut).receipt).toMatchObject({ told: { stage: "come" }, came: {} });
   });
 
-  test("Start another session goes to Start, which waits until the last session is known to be over", () => {
-    const kept = pageAfter(receiptCame(hostsEnded().page).page, { kind: "start_another_tapped" });
-    const early = pageAfter(hostsEnded().page, { kind: "start_another_tapped" });
+  test("Done goes to Start, which waits until the last session is known to be over", () => {
+    const kept = pageAfter(receiptCame(hostsEnded().page).page, { kind: "done_tapped" });
+    const early = pageAfter(hostsEnded().page, { kind: "done_tapped" });
 
     expect(startShown(kept.page)).toMatchObject({ problem: null, button: { ready: true } });
     expect(early.effects).toEqual([asking(endIt)]);

@@ -54,7 +54,7 @@ const tapped = (page: PageHeld, opens: StartOpen) => pageAfter(page, { kind: "pa
 const tappedRow = (page: PageHeld, row: AccountRow) => pageAfter(page, { kind: "account_row_tapped", row });
 
 describe("Starting a session", () => {
-  test("a returning Host starts with one tap for the remembered Group and My language", () => {
+  test("a returning Host starts with one tap for the remembered Group and language", () => {
     const { page } = signedInAsSam({}, { lastStart });
 
     expect(startShown(page)).toEqual({
@@ -326,7 +326,7 @@ describe("Back at Start", () => {
     const guests = told(guestRecording(), [{ kind: "session_ended" }]).page;
     const cancelled = pageAfter(hostStartingUp().page, { kind: "cancel_tapped" });
     const confirmed = pageAfter(cancelled.page, answered(endIt, { kind: "billing_stopped" }));
-    const another = { kind: "start_another_tapped" } as const;
+    const another = { kind: "done_tapped" } as const;
 
     expect(pageAfter(kept, another).effects).toEqual([asking(seeAccount)]);
     expect(pageAfter(guests, another).effects).toEqual([{ kind: "leave_link" }]);

@@ -65,10 +65,7 @@ _Avoid_: Bucket
 What one **Phone** hears from the tap that turns its mic on until the mic goes off. If the phone itself stops the mic, as for a call, that ends the Recording too, and the next tap begins another.
 
 **Target language**:
-The language a person reads a session in.
-
-**My language**:
-What the **Phone page** calls a person's own **Target language**.
+The language a person reads a session in. The **Phone page** calls it Language.
 
 ### Renting a GPU
 
@@ -172,7 +169,7 @@ _Avoid_: Speaker, cluster
 The name someone gives a **Voice**. Two **Voices** given one name become one.
 
 **Enrolled voice**:
-A named voice a **Group** keeps between sessions, once someone chooses to remember it. Start calls them Remembered people. Whoever deletes their **Account** can say which are their own, and those go with it. Those of someone's own machine are kept only there.
+A named voice a **Group** keeps between sessions. Naming a **Voice** makes one, unless “Remember this person” is switched off. Start calls them Remembered people. Whoever deletes their **Account** can say which are their own, and those go with it. Those of someone's own machine are kept only there.
 
 ### What was said
 

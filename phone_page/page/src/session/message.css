@@ -24,6 +24,7 @@
 }
 .message.voicewell > .bubble {
   flex: 1;
+  padding-bottom: var(--voicewell-in-bottom);
 }
 .speaker {
   color: var(--speaker-ink, inherit);
@@ -79,8 +80,11 @@ button.circle::after {
 .voicewell-says {
   display: flex;
   flex-direction: column;
-  gap: var(--space-s);
+  gap: var(--space-m);
 }
 .voicewell-says > p {
   margin: 0;
+}
+.voicewell-says > .button:first-child {
+  margin-top: var(--space-s);
 }

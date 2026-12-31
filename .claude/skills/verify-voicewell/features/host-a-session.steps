@@ -36,7 +36,7 @@ ann pictures 6-ending
 ann taps End for everyone
 ann sees Credits left
 ann pictures 7-receipt
-ben sees The session has ended.
+ben sees Session ended
 ben pictures 8-guest-told
 owner runs sessions
 owner runs receipts ann@voicewell.test

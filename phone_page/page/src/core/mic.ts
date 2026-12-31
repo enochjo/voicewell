@@ -21,14 +21,14 @@ export const micHandlers: Handlers<MicHappening> = {
       ],
     };
   },
-  recorder_failed: (place, { why }) => {
+  recorder_failed: (place) => {
     assertRecorder(place, "record_starting");
-    return { place: { ...place, recorder: { kind: "off_but_wanted", why } }, effects: [] };
+    return { place: { ...place, recorder: { kind: "off" } }, effects: [] };
   },
   recorder_stopped: (place) => {
     assertRecorder(place, "recording");
     return {
-      place: { ...place, recorder: { kind: "off_but_wanted", why: "stopped" } },
+      place: { ...place, recorder: { kind: "off" } },
       effects: [{ kind: "let_go", connection: "audio" }],
     };
   },
@@ -41,14 +41,13 @@ export const micHandlers: Handlers<MicHappening> = {
     switch (place.recorder.kind) {
       case "waiting":
         throw new Error("The person tapped Mic before joining");
-      case "ready":
-      case "off_but_wanted":
+      case "off":
         return startRecording(place);
       case "record_starting":
         return unchanged(place);
       case "recording":
         return {
-          place: { ...place, recorder: { kind: "ready" } },
+          place: { ...place, recorder: { kind: "off" } },
           effects: [{ kind: "let_go", connection: "audio" }],
         };
     }

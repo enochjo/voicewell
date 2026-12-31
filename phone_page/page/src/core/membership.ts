@@ -31,13 +31,13 @@ function afterAsked(answer: AnswerTo<"become_a_member"> | null): Membership {
     case "membership_refused":
       return { kind: "refused", why: answer.why };
     case "became_a_member":
-      return { kind: "member", group: answer.group.name };
+      return { kind: "member" };
     case "signed_out":
       return { kind: "offered" };
   }
 }
 
-const OFFER = "Members can host this Group's sessions. The Group can remember your voice either way.";
+const OFFER = "Host sessions with this Group.";
 
 type MembershipButton = GoogleButtonShown | { readonly kind: "become_a_member"; readonly ready: boolean };
 
@@ -76,7 +76,7 @@ function noteOn(membership: Membership): string | null {
     case "refused":
       return membership.why;
     case "member":
-      return `You're a Member of ${membership.group}. It's on your Start now.`;
+      return "You're a Member now.";
   }
 }
 

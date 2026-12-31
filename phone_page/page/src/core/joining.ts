@@ -223,7 +223,7 @@ function afterClosed(place: Place, connection: Connection): Step {
   }
   const { speaks, session, invited, copying } = place;
   const recorder = place.kind === "joining" ? (place.lost ?? { kind: "waiting" }) : place.recorder;
-  const lost = micWanted(recorder) ? ({ kind: "off_but_wanted", why: "stopped" } as const) : recorder;
+  const lost = micWanted(recorder) ? ({ kind: "off" } as const) : recorder;
   const again = waitingOn(startingUp({ speaks, session, invited, copying, lost }), ASKED_AGAIN_AFTER_SECONDS);
   return { place: again.place, effects: [...lettingGoOf(place), ...again.effects] };
 }

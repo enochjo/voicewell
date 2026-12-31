@@ -183,11 +183,11 @@ function MenuCard({
           <h2 className="made-name" id={title}>
             {shown.group}
           </h2>
-          <p className="menu-status">{shown.status}</p>
+          <p className="quiet-line menu-status">{shown.status}</p>
           <Rows
             open={shown.open}
             folds={folds}
-            cards={[shown.rows.flatMap((row) => rowOf(row, shown, { drawnFrom, now: page }))]}
+            cards={shown.rows.map((rows) => rows.flatMap((row) => rowOf(row, shown, { drawnFrom, now: page })))}
           />
         </div>
       </div>
@@ -207,14 +207,14 @@ function rowOf(
     case "language":
       return row({
         icon: <LanguageIcon />,
-        label: "My language",
+        label: "Language",
         end: speaks,
         opens: <LanguageChoices page={drawnFrom} />,
       });
     case "mic":
       return row({ icon: <MicIcon />, label: "Mic", end: <MicSwitch on={micOn} />, opens: null });
     case "invite":
-      return row({ icon: <InviteIcon />, label: "Invite people", end: null, opens: <InviteLink page={drawnFrom} /> });
+      return row({ icon: <InviteIcon />, label: "Invite", end: null, opens: <InviteLink page={drawnFrom} /> });
     case "credits":
       return creditsRow(now, tapped);
     case "end":

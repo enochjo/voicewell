@@ -114,11 +114,11 @@
   --pick-arrow-icon: 0.42em;
   --pick-arrow-gap: 0.26em;
   --pick-arrow-sits: -0.026em;
-  --message-gap: var(--space-m);
+  --message-gap: 16px;
   --run-gap: 4px;
   --bubble-in-side: 14px;
   --bubble-in-bottom: 10px;
-  --start-up-in-bottom: 14px;
+  --voicewell-in-bottom: 14px;
   --bubble-in: 9px var(--bubble-in-side) var(--bubble-in-bottom);
   --told-gap: 4px;
   --panel-in-end: 6px;
@@ -167,10 +167,10 @@
   --seam: 1px;
 
   --over-in: 16px;
-  --title-gap: 4px;
-  --field-gap: var(--space-m) 0 var(--space-s);
+  --field-gap: 16px 0 4px;
   --naming-remember: var(--row);
-  --naming-card: 270px;
+  --naming-save-gap: 16px;
+  --naming-card: 290px;
   --grown-from: 0.06;
   --circle-tap-room: -6px;
 
@@ -181,7 +181,10 @@
 
   --menu-card: 318px;
   --menu-in-top: 20px;
-  --menu-in: var(--menu-in-top) 18px;
+  --menu-in: var(--menu-in-top) 18px 14px;
+  --menu-title-after: 14px;
+  --menu-parts-apart: 10px;
+  --menu-row-under-in: 2px 0 12px;
   --menu-tab-wide: 16px;
   --menu-tab-high: 84px;
   --menu-tab-room: -10px 0 -10px -14px;
@@ -193,8 +196,8 @@
     var(--menu-in-top) +
     (var(--text-title) + var(--text-small)) *
     var(--line) +
-    var(--space-s) +
-    4 *
+    var(--menu-title-after) +
+    3 *
     var(--row)
   );
 
@@ -263,7 +266,7 @@
   --unseen: 1px;
   --unseen-cut: inset(50%);
   --waiting-dot: 9px;
-  --start-up-lap: calc(var(--bubble-r) - var(--bubble-in-bottom));
+  --start-up-lap: calc(var(--bubble-r) - var(--voicewell-in-bottom));
   --start-up-words: calc(var(--button) - var(--bar-high) - var(--space-s));
   --cue-wide: 2px;
   --cue-high: 1em;

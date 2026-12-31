@@ -27,9 +27,9 @@ export function Ending({ comes }: { readonly comes: boolean }) {
   return (
     <div {...markedAs("ending")}>
       <VoicewellsBubble rises={comes}>
-        <div className="voicewell-says ended-guest" role="status">
+        <div className="voicewell-says" role="status">
           <p>{line}</p>
-          <MainButton onClick={() => happened({ kind: "start_another_tapped" })}>Go to Start</MainButton>
+          <MainButton onClick={() => happened({ kind: "done_tapped" })}>Done</MainButton>
         </div>
       </VoicewellsBubble>
     </div>
@@ -52,7 +52,7 @@ function HostsEnding({ comes }: { readonly comes: boolean }) {
           {receipt?.came ? <ReceiptPaper receipt={receipt.came} /> : null}
         </div>
         <div className="ended-foot" {...markedAs("foot")}>
-          <MainButton onClick={() => happened({ kind: "start_another_tapped" })}>Start another session</MainButton>
+          <MainButton onClick={() => happened({ kind: "done_tapped" })}>Done</MainButton>
         </div>
       </Message>
     </div>

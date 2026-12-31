@@ -21,9 +21,8 @@ fay sees Yes, I think we are all here.
 fay pictures 3-unnamed
 fay taps Name Voice 2
 fay sees Who is this?
-fay taps Their name
+fay taps Name
 fay types Bob
-fay taps Remember this voice
 fay pictures 4-naming
 owner runs voices
 fay taps Save
@@ -34,9 +33,8 @@ gil sees Name Bob
 gil pictures 6-named-for-others
 owner runs voices
 fay taps Menu
-fay taps My language English
+fay taps Language English
 fay taps 한국어
-fay sees You now speak 한국어.
 fay sees [kor_Hang]
 fay taps Menu
 fay pictures 7-language-changed
@@ -44,7 +42,7 @@ fay taps Menu
 fay taps End session
 fay taps End for everyone
 fay sees Credits left
-fay taps Start another session
+fay taps Done
 fay taps Start session
 fay taps Join session
 fay sees Name Bob

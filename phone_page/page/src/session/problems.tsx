@@ -34,7 +34,7 @@ function Problem({
     <div className={going ? "problem going" : "problem"} inert={going} ref={drawn} {...markedAs("problem")}>
       <VoicewellsBubble rises={true}>
         <div className="voicewell-says" role="status">
-          <p>{line}</p>
+          {line === null ? null : <p>{line}</p>}
           {button === null ? null : <ProblemsButton button={button} />}
         </div>
       </VoicewellsBubble>

@@ -110,6 +110,8 @@ function hostingForFree() {
   return recording(pageAfter(told(joining, [letIn]).page, { kind: "join_tapped" }).page).page;
 }
 
+const rowsOn = (page: PageHeld) => menuShown(page)?.rows.map((rows) => rows.map(({ name }) => name));
+
 describe("Hosting by the Host link", () => {
   test("opening it signs in for good, once Voicewell says that people sign in by it", () => {
     const linked = opened(HOST_LINK);
@@ -177,14 +179,14 @@ describe("Hosting by the Host link", () => {
   test("the Menu offers its Host no Credits, and a Guest no Membership", () => {
     const guest = pageAfter(guestRecording(), answered(seeNobodys, byHostLink)).page;
 
-    expect(menuShown(hostingForFree())?.rows.map(({ name }) => name)).toEqual(["language", "mic", "invite", "end"]);
-    expect(menuShown(guest)?.rows.map(({ name }) => name)).toEqual(["language", "mic", "invite"]);
+    expect(rowsOn(hostingForFree())).toEqual([["language", "mic", "invite"], ["end"]]);
+    expect(rowsOn(guest)).toEqual([["language", "mic", "invite"]]);
     expect(memberOn(guest)).toBeNull();
   });
 
   test("a session that costs nothing ends without a receipt, asked for or awaited", () => {
     const ended = pageAfter(hostingForFree(), { kind: "end_confirmed" });
-    const another = pageAfter(ended.page, { kind: "start_another_tapped" });
+    const another = pageAfter(ended.page, { kind: "done_tapped" });
 
     expect(endOn(ended.page)).toEqual({ line: endedForAGuest, receipt: null });
     expect(ended.effects).toContainEqual(asking(endIt));

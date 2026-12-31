@@ -84,28 +84,21 @@ interface Joining extends OnTheWay, OfSession {
 
 export type RecorderPart =
   | { readonly kind: "waiting" }
-  | { readonly kind: "ready" }
+  | { readonly kind: "off" }
   | { readonly kind: "record_starting" }
-  | { readonly kind: "off_but_wanted"; readonly why: "not_allowed" | "failed" | "stopped" }
   | { readonly kind: "recording" };
 
 export interface ConversationPart {
   readonly bubbles: readonly Bubble[];
   readonly saidBy: ReadonlyMap<TurnId, VoiceNumber | null>;
   readonly names: ReadonlyMap<VoiceNumber, string>;
-  readonly notes: readonly Note[];
   readonly naming: Naming | null;
   readonly caughtUp: boolean;
   readonly translated: boolean;
+  readonly voicesRead: boolean;
   readonly corrections: number;
   readonly justCorrected: ReadonlyMap<TurnId, number>;
   readonly originalsShown: ReadonlySet<TurnId>;
-}
-
-export interface Note {
-  readonly id: number;
-  readonly after: number;
-  readonly text: string;
 }
 
 export interface Naming {
@@ -124,7 +117,7 @@ export type Membership =
   | { readonly kind: "offered" }
   | { readonly kind: "asking" }
   | { readonly kind: "refused"; readonly why: string }
-  | { readonly kind: "member"; readonly group: string };
+  | { readonly kind: "member" };
 
 interface Ended {
   readonly kind: "session_ended";

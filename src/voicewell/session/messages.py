@@ -90,16 +90,6 @@ class PeopleHere:
     count: int
 
 
-type LanguageChange = Literal["joined", "left", "changed"]
-
-
-@dataclass(frozen=True)
-class LanguagesChanged:
-    change: LanguageChange
-    language: LanguageCode
-    yours: bool
-
-
 @dataclass(frozen=True)
 class NotTranslated:
     pass
@@ -128,7 +118,6 @@ type ToPhone = (
     | VoiceNamed
     | CaughtUp
     | PeopleHere
-    | LanguagesChanged
     | NotTranslated
     | VoicesNotRead
     | HostsCredits

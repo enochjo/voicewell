@@ -42,7 +42,7 @@ export interface TappedToRecord {
 
 export type AudioKey = Named<string, "AudioKey">;
 
-export type ToPhone = LetIn | Bubble | BubbleGone | SaidBy | VoiceNamed | CaughtUp | PeopleHere | LanguagesChanged | NotTranslated | VoicesNotRead | HostsCredits | SessionEnded;
+export type ToPhone = LetIn | Bubble | BubbleGone | SaidBy | VoiceNamed | CaughtUp | PeopleHere | NotTranslated | VoicesNotRead | HostsCredits | SessionEnded;
 
 export interface LetIn {
   readonly kind: "let_in";
@@ -87,15 +87,6 @@ export interface PeopleHere {
   readonly count: number;
 }
 
-export interface LanguagesChanged {
-  readonly kind: "languages_changed";
-  readonly change: LanguageChange;
-  readonly language: LanguageCode;
-  readonly yours: boolean;
-}
-
-export type LanguageChange = "joined" | "left" | "changed";
-
 export interface NotTranslated {
   readonly kind: "not_translated";
 }
@@ -121,7 +112,6 @@ const records: Records = {
   voice_named: {"voice": "whole number", "name": "text"},
   caught_up: {},
   people_here: {"count": "whole number"},
-  languages_changed: {"change": {"words": ["joined", "left", "changed"]}, "language": {"words": ["eng_Latn", "spa_Latn", "zho_Hans", "jpn_Jpan", "kor_Hang", "khm_Khmr", "arb_Arab", "rus_Cyrl", "fra_Latn", "ukr_Cyrl", "por_Latn", "ita_Latn", "ind_Latn", "deu_Latn", "hin_Deva", "ben_Beng", "swh_Latn", "yor_Latn"]}, "yours": "yes or no"},
   not_translated: {},
   voices_not_read: {},
   hosts_credits: {"low": "yes or no"},
@@ -132,7 +122,7 @@ export const TEXT_PATH = "/phone";
 
 export const AUDIO_PATH = "/phone/audio";
 
-export const toPhone = oneOf<ToPhone>(records, ["let_in", "bubble", "bubble_gone", "said_by", "voice_named", "caught_up", "people_here", "languages_changed", "not_translated", "voices_not_read", "hosts_credits", "session_ended"]);
+export const toPhone = oneOf<ToPhone>(records, ["let_in", "bubble", "bubble_gone", "said_by", "voice_named", "caught_up", "people_here", "not_translated", "voices_not_read", "hosts_credits", "session_ended"]);
 
 export const targetLanguages = {
   "eng_Latn": "English",

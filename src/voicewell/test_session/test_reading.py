@@ -6,7 +6,7 @@ import httpx2
 import pytest
 
 from voicewell.session.listener.fake import Said, sound_at
-from voicewell.session.messages import EndSession, LanguagesChanged
+from voicewell.session.messages import EndSession
 from voicewell.session.writer import ToRead, ToTranslate, Writer
 from voicewell.session.writer.adapter import PromptingWriter, writer_of
 from voicewell.session.writer.fake import FakeWriter
@@ -24,7 +24,6 @@ from voicewell.test_session.playing import (
     shown,
     the_host,
     the_host_hearing,
-    told,
     who_said,
 )
 
@@ -452,25 +451,6 @@ class TestReading:
                 ["좋은 아침입니다."],
                 ["អរុណសួស្តី។"],
             )
-
-    @played
-    async def test_everyone_is_told_when_the_languages_people_speak_here_change(self) -> None:
-        async with a_session() as session:
-            host, guest = await the_host(session), await a_guest(session, "kor_Hang")
-            third = await a_guest(session, "kor_Hang", name="third")
-            await third.leave()
-            await guest.choose("spa_Latn")
-            await guest.leave()
-
-            assert told(host, LanguagesChanged) == [
-                LanguagesChanged("joined", "kor_Hang", yours=False),
-                LanguagesChanged("changed", "spa_Latn", yours=False),
-                LanguagesChanged("left", "spa_Latn", yours=False),
-            ]
-            assert told(guest, LanguagesChanged) == [
-                LanguagesChanged("joined", "kor_Hang", yours=True),
-                LanguagesChanged("changed", "spa_Latn", yours=True),
-            ]
 
 
 class TestWhatAnthropicIsSent:

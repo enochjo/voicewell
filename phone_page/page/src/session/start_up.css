@@ -3,13 +3,13 @@
 .start-up {
   position: relative;
   z-index: var(--layer-under);
-  margin: calc(-1 * var(--start-up-lap)) calc(-1 * var(--bubble-in-side)) calc(-1 * var(--bubble-in-bottom));
+  margin: calc(-1 * var(--start-up-lap)) calc(-1 * var(--bubble-in-side)) calc(-1 * var(--voicewell-in-bottom));
   pointer-events: none;
 }
 .start-up-surface {
   box-sizing: border-box;
   overflow: hidden;
-  padding: calc(var(--start-up-lap) + var(--space-l)) var(--bubble-in-side) var(--start-up-in-bottom);
+  padding: calc(var(--start-up-lap) + var(--space-l)) var(--bubble-in-side) var(--voicewell-in-bottom);
   border-bottom-left-radius: var(--bubble-r);
   border-bottom-right-radius: var(--bubble-r);
   background: var(--bubble);

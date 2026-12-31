@@ -63,7 +63,7 @@ const UNREACHED = "Trying to reach Voicewell";
 
 const STARTING = "Starting";
 
-const LOST = "Connection lost. Reconnecting.";
+const LOST = "Reconnecting";
 
 const ON_PACE_UNTIL = 0.8;
 const FILLED_AT_MOST = 0.95;

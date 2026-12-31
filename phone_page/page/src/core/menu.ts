@@ -35,7 +35,7 @@ export interface MenuShown {
   readonly status: string;
   readonly speaks: string;
   readonly micOn: boolean;
-  readonly rows: readonly MenuRowShown[];
+  readonly rows: readonly (readonly MenuRowShown[])[];
   readonly open: MenuRow | null;
 }
 
@@ -43,31 +43,31 @@ export function menuShown(page: PageHeld): MenuShown | null {
   const shown = menuOf(pageIn(page).place);
   return shown === null || membershipShown(page) !== null
     ? shown
-    : { ...shown, rows: shown.rows.filter(({ name }) => name !== "member") };
+    : { ...shown, rows: shown.rows.map((rows) => rows.filter(({ name }) => name !== "member")) };
 }
 
 export function menuOf(place: Place): MenuShown | null {
   if (place.kind !== "in_session" || place.recorder.kind === "waiting") {
     return null;
   }
-  const { here } = place;
-  const doing = place.conversation.translated ? "Translating" : "Listening";
   return {
     out: place.menu.out,
     group: place.session.group_name,
-    status: here === 0 ? doing : `${doing} · ${here} here`,
+    status: `${place.here} here`,
     speaks: place.speaks === null ? "Choose one" : nameOf(place.speaks),
     micOn: micWanted(place.recorder),
     rows:
       place.session.kind === "hosting"
         ? [
-            opening("language"),
-            micRow,
-            opening("invite"),
-            ...(place.session.costs_credits ? [opening("credits")] : []),
-            opening("end"),
+            [
+              opening("language"),
+              micRow,
+              opening("invite"),
+              ...(place.session.costs_credits ? [opening("credits")] : []),
+            ],
+            [opening("end")],
           ]
-        : [opening("language"), micRow, opening("invite"), opening("member")],
+        : [[opening("language"), micRow, opening("invite"), opening("member")]],
     open: place.menu.row,
   };
 }

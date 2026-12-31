@@ -16,7 +16,7 @@ import { type PageStep, pageAfter, pageOpened } from "./page/src/core/whole_page
 import type { AccountId, AccountShown, GroupId, Money, SignInMark, VoiceId } from "./page/src/wire/front_desk_asks";
 import type { GuestKey, HostKey } from "./page/src/wire/keys";
 import { named } from "./page/src/wire/read";
-import type { AudioKey, LanguagesChanged, TurnId } from "./page/src/wire/session_messages";
+import type { AudioKey, TurnId } from "./page/src/wire/session_messages";
 import { clock } from "./page/src/world/clock";
 
 export const FRONT_DESK = "https://voicewell.test/";
@@ -229,16 +229,14 @@ export function saidBy(voice: number | null, ...bubbles: readonly number[]) {
   return { kind: "said_by", voice, bubbles };
 }
 
-export function languagesChanged(changed: Omit<LanguagesChanged, "kind">) {
-  return { kind: "languages_changed", ...changed };
-}
-
 export function feedOf(conversation: ConversationShown | null): readonly string[] {
   if (conversation === null) {
     throw new Error("The page shows no feed");
   }
-  return conversation.feed.map((item) => (item.kind === "note" ? item.text : item.bubble.words));
+  return conversation.feed.map(({ bubble }) => bubble.words);
 }
+
+export const noticesOf = (page: PageHeld) => conversationOf(page).notices;
 
 export function invitedOn(page: PageHeld) {
   const shown = pageShown(page);
@@ -272,7 +270,7 @@ function problemsOn(page: PageHeld): readonly ProblemShown[] {
 
 export const wrongOn = (page: PageHeld) => problemsOn(page).map(({ kind }) => kind);
 
-export const micLineOn = (page: PageHeld) => problemsOn(page).find(({ kind }) => kind === "mic")?.line ?? null;
+export const linesOn = (page: PageHeld) => problemsOn(page).map(({ line }) => line);
 
 export function putRight(page: PageHeld): PageStep {
   const tapped = problemsOn(page).find(({ button }) => button?.tapped)?.button?.tapped;
