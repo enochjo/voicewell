@@ -36,7 +36,7 @@ class GpuListener:
         return await asyncio.to_thread(self._diarizer, steps)
 
     async def live(self, talking: Mapping[PhraseId, Stretch]) -> Mapping[PhraseId, HeardLive]:
-        lines = {phrase: _as_loud(stretch.whole.samples) for phrase, stretch in talking.items()}
+        sounds = {phrase: _as_loud(stretch.whole.samples) for phrase, stretch in talking.items()}
         return {
             phrase: HeardLive(
                 words,
@@ -44,7 +44,7 @@ class GpuListener:
                     self._how_it_sounds, [talking[phrase].voice[-_GUESSES_WHO_BY_SECONDS * RATE :]]
                 ),
             )
-            for phrase, words in (await self._gpu.does(self._words.live, lines)).items()
+            for phrase, words in (await self._gpu.does(self._words.live, sounds)).items()
             if words
         }
 

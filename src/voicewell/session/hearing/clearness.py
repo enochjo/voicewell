@@ -1,3 +1,5 @@
+from typing import Self
+
 import torch
 
 from voicewell.session.listener import RATE
@@ -5,6 +7,8 @@ from voicewell.session.listener import RATE
 _FRAME = RATE // 50
 _FRAMES_REMEMBERED = 15 * 50
 _QUIETEST = 1e-4
+_CLEARER_BY_DECIBELS = 4.0
+_TELLS_HOW_CLEAR_FRAMES = 2 * 50
 
 
 class Clearness:
@@ -22,6 +26,10 @@ class Clearness:
     @property
     def decibels(self) -> float:
         return self._above_the_quiet(self._loudness.quantile(0.9)) if len(self._loudness) else 0.0
+
+    def is_well_above(self, other: Self) -> bool:
+        tells = len(self._loudness) >= _TELLS_HOW_CLEAR_FRAMES
+        return tells and self.decibels > other.decibels + _CLEARER_BY_DECIBELS
 
     def of(self, samples: torch.Tensor) -> float:
         return self._above_the_quiet(samples.square().mean().sqrt())

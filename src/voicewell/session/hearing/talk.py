@@ -28,7 +28,7 @@ class Talk:
 
 
 class Quietest(Protocol):
-    def __call__(self, start: int, *, end: int) -> int: ...
+    def __call__(self, first: int, *, last: int) -> int: ...
 
 
 class PhrasesInARecording:
@@ -80,8 +80,11 @@ class PhrasesInARecording:
                 parts.append((frame, frame + 1))
         return tuple(parts)
 
-    def rest(self) -> list[Talk]:
-        return [each for talk in self.open for each in self._end(talk)]
+    def cut(self, speaker: int, *, at: int) -> list[Talk]:
+        talk = self._open[speaker]
+        ended = self._end(replace(talk, last=at, is_cut=True))
+        self._open[speaker] = Talk(speaker, at, talk.last, self._before.get(speaker), is_cut=False)
+        return ended
 
     def _ended(self, speaker: int, frames: Sequence[int], *, heard_to: int) -> Iterator[Talk]:
         for frame in frames:
@@ -91,7 +94,7 @@ class PhrasesInARecording:
             talk = replace(self._open.get(speaker) or self._begun(speaker, at=frame), last=frame + 1)
             self._open[speaker] = talk
             if self._lasts(talk) >= _LONGEST_SECONDS:
-                yield from self._cut(talk)
+                yield from self.cut(speaker, at=self._quietest_lately(talk))
         talk = self._open.get(speaker)
         if talk is not None and self._paused(talk, by=heard_to):
             yield from self._end(talk)
@@ -105,12 +108,9 @@ class PhrasesInARecording:
         )
         return Talk(speaker, at, at, before if carries_on else None, is_cut=False)
 
-    def _cut(self, talk: Talk) -> Iterator[Talk]:
+    def _quietest_lately(self, talk: Talk) -> int:
         since = talk.last - round((talk.last - talk.first) * _CUT_WITHIN_THE_LAST_SECONDS / self._lasts(talk))
-        samples = self._streaming.frame_samples
-        at = self._quietest(since * samples, end=talk.last * samples) // samples
-        yield from self._end(replace(talk, last=at, is_cut=True))
-        self._open[talk.speaker] = Talk(talk.speaker, at, talk.last, self._before[talk.speaker], is_cut=False)
+        return self._quietest(since, last=talk.last)
 
     def _paused(self, talk: Talk, *, by: int) -> bool:
         return self._seconds(talk.last, to=by) >= _PAUSE_SECONDS
@@ -123,11 +123,12 @@ class PhrasesInARecording:
             if speaker != talk.speaker
         )
 
-    def _end(self, talk: Talk) -> Iterator[Talk]:
+    def _end(self, talk: Talk) -> list[Talk]:
         del self._open[talk.speaker]
-        if self._lasts(talk) >= SHORTEST_SECONDS:
-            self._before[talk.speaker] = replace(talk, after=None)
-            yield talk
+        if self._lasts(talk) < SHORTEST_SECONDS:
+            return []
+        self._before[talk.speaker] = replace(talk, after=None)
+        return [talk]
 
     def _lasts(self, talk: Talk) -> float:
         return self._seconds(talk.first, to=talk.last)

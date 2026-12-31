@@ -1,6 +1,6 @@
 # 224. The models
 
-Meta's Omnilingual family alone turns speech into words, in every language, so a new language never needs another speech model. It hears twice. The CTC writes the words while someone talks. At each pause it writes a draft of the whole turn, the LLM corrects it, and both then judge what the Translator makes of it (ADR 214).
+Meta's Omnilingual family alone turns speech into words, in every language, so a new language never needs another speech model. It hears twice. The CTC writes the words while someone talks. As each Phrase ends it writes a draft of that Phrase alone, the LLM corrects it, and both then judge what the Translator makes of it (ADRs 214 and 233).
 
 The LLM never writes a turn by itself. That took 1.1 seconds, and rambled in the wrong languages. Correcting CTC's draft takes a few passes: 0.4 seconds with LLM 1B, for the same words. It is stopped after 12 corrections, which only a draft in the wrong language needs. If CTC wrote nothing, it isn't asked (ADR 230).
 
