@@ -158,9 +158,13 @@ class _Asked:
         then: Callable[[Answer | None], None],
         *,
         if_late: Callable[[], None],
-    ) -> None:
-        answered = in_time(then, if_late=if_late, after=partial(self._after, self.captioning))
-        self.captioning.start(self._answered(ask, answered))
+    ) -> Callable[[], object]:
+        return in_time(
+            lambda answered: self.captioning.start(self._answered(ask, answered)),
+            then,
+            if_late=if_late,
+            after=partial(self._after, self.captioning),
+        )
 
     def judged(
         self,
@@ -207,10 +211,10 @@ class _AskedOfTheWriter:
 
     def readings(
         self, request: ToRead, then: Callable[[tuple[str, ...] | None], None], *, if_late: Callable[[], None]
-    ) -> None:
-        self._asked.captioned(lambda: self._writer.readings(request), then, if_late=if_late)
+    ) -> Callable[[], object]:
+        return self._asked.captioned(lambda: self._writer.readings(request), then, if_late=if_late)
 
     def translated(
         self, request: ToTranslate, then: Callable[[str | None], None], *, if_late: Callable[[], None]
-    ) -> None:
-        self._asked.captioned(lambda: self._writer.translated(request), then, if_late=if_late)
+    ) -> Callable[[], object]:
+        return self._asked.captioned(lambda: self._writer.translated(request), then, if_late=if_late)

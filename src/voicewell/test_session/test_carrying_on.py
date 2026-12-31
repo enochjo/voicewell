@@ -143,6 +143,28 @@ class TestCarryingOnAfterAPause:
             assert shown(host) == ["[kor_Hang] WE WILL MEET in the hall tomorrow at nine (not captioned)"]
 
     @played
+    async def test_a_translation_already_read_stays_though_its_newest_words_were_misheard_and_cant_be_translated(
+        self,
+    ) -> None:
+        script = [
+            Said("Ann", 1.0, "we will talk", EVERY_PHONE),
+            Said("Ann", 3.5, "in the hall and meet", EVERY_PHONE, misheard_as="in the hall and meat"),
+        ]
+
+        def suggests(request: ToRead) -> tuple[str, ...]:
+            return tuple(words.replace("meat", "meet") for words in request.hearings)
+
+        def fails(request: ToRead | ToTranslate) -> bool:
+            return isinstance(request, ToTranslate) and request.said.words.endswith("meet")
+
+        writer = functools.partial(FakeWriter, delay=0.3, suggests=suggests, fails=fails)
+        async with a_session(script, writer=writer) as session:
+            host = await the_host_hearing(session, script, seconds=12, reads="kor_Hang")
+
+            assert shown(host) == ["[kor_Hang] WE WILL TALK IN THE HALL AND MEAT (not captioned)"]
+            assert host.screen.bubbles[0].heard == "we will talk in the hall and meet"
+
+    @played
     async def test_who_changes_my_language_in_a_pause_reads_the_rest_of_the_sentence(self) -> None:
         script = [
             Said("Ann", 1.0, "we will meet", EVERY_PHONE),
@@ -194,12 +216,12 @@ class TestCarryingOnAfterAPause:
     @pytest.mark.parametrize(
         ("first", "then", "read_as", "shows"),
         [
-            ("see you tomorrow", "hm", "See you tomorrow.", "See you tomorrow."),
+            ("see you tomorrow", "hm", "See you tomorrow.", "see you tomorrow hm"),
             ("won", "derful day", "Wonderful day.", "won derful day"),
         ],
     )
     @played
-    async def test_a_reading_of_the_whole_never_doubles_or_keeps_what_it_leaves_out(
+    async def test_a_reading_of_the_whole_never_doubles_or_loses_what_was_heard(
         self, *, first: str, then: str, read_as: str, shows: str
     ) -> None:
         begins = Said("Ann", 1.0, first, EVERY_PHONE)

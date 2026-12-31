@@ -1,3 +1,4 @@
+from collections import Counter
 from collections.abc import Sequence
 
 from voicewell.session.ids import TurnId
@@ -25,6 +26,7 @@ from voicewell.test_session.played_orders import (
     Settles,
     TimePasses,
     TranslationOf,
+    phrases_in,
 )
 from voicewell.test_session.what_is_owed.reader import Reader
 from voicewell.test_session.what_is_owed.sentences import GIVEN_UP_ON_AFTER_SECONDS, Sentences
@@ -34,6 +36,7 @@ __all__ = ["FORGETS_A_LANGUAGE_AFTER_SECONDS", "GIVEN_UP_ON_AFTER_SECONDS", "Wha
 
 FORGETS_A_LANGUAGE_AFTER_SECONDS = 60.0
 _ENDS_LEFT_EMPTY_SECONDS = 300.0
+_MOST_STILL_ASKED = 2
 _HOST = "a"
 
 
@@ -190,6 +193,11 @@ class WhatIsOwed:
             self._check_what_is_told(name, reader)
             reader.check(self._translations, carried_on=self._carried_on, is_over=self._is_over)
             reader.check_that_nothing_said_is_missing(self._sentences.phrases.values())
+        translations = [asked.question for asked in moment.asked if isinstance(asked.question, TranslationOf)]
+        out = Counter((each.into, min(phrases_in(each.words))) for each in translations)
+        assert max(out.values(), default=0) <= _MOST_STILL_ASKED, (
+            f"Haiku is still asked what a newer question replaced: {out}"
+        )
         for turn in self._sentences.now:
             seen_by = [reader.phone for reader in self._readers.values() if turn in reader.shown]
             told = {(phone.screen.said_by.get(turn), _name_over(phone, turn)) for phone in seen_by}

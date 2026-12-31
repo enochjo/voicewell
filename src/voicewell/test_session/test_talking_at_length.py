@@ -1,10 +1,14 @@
 import functools
+import itertools
+import string
+from collections.abc import Callable
 
 import pytest
 
 from voicewell.session.listener.fake import Said, sound_at
-from voicewell.session.writer import ToRead
+from voicewell.session.writer import ToRead, Writer
 from voicewell.session.writer.fake import FakeWriter
+from voicewell.shared.clock.fake import SteppedClock
 from voicewell.shared.translator import NoTranslator
 from voicewell.test_session.playing import (
     EVERY_PHONE,
@@ -22,6 +26,24 @@ LONG_THEN_MORE = (
     Said("Ann", 1.0, LONG, EVERY_PHONE, parts_words=True),
     Said("Ann", 10.4, "then it rained for days", EVERY_PHONE),
 )
+NEVER_PAUSING = " ".join(
+    f"word{one}{other}" for one, other in itertools.product("abcdefghi", string.ascii_lowercase[:20])
+)
+NEVER_PAUSING_SECONDS = 91
+MOST_WORDS_IN_A_BUBBLE = 56
+WRITES_WORDS_A_SECOND = 25.0
+
+
+def in_sentences_of_12_words(request: ToRead) -> tuple[str, ...]:
+    ends = NEVER_PAUSING.split()[11::12]
+    return tuple(
+        " ".join(f"{word}." if word in ends else word for word in words.replace(".", "").split())
+        for words in request.hearings
+    )
+
+
+def as_one_sentence(request: ToRead, *, ending: str) -> tuple[str, ...]:
+    return tuple(f"{words.replace(ending, '').capitalize()}{ending}" for words in request.hearings)
 
 
 class TestTalkingAtLength:
@@ -49,9 +71,7 @@ class TestTalkingAtLength:
     async def test_long_talk_goes_on_in_a_new_bubble_only_once_a_sentence_ended(
         self, ending: str, goes_on: str, bubbles: int
     ) -> None:
-        def suggests(request: ToRead) -> tuple[str, ...]:
-            return tuple(f"{words.replace(ending, '').capitalize()}{ending}" for words in request.hearings)
-
+        suggests = functools.partial(as_one_sentence, ending=ending)
         async with a_session(
             LONG_THEN_MORE, writer=functools.partial(FakeWriter, delay=0.3, suggests=suggests)
         ) as session:
@@ -73,16 +93,74 @@ class TestTalkingAtLength:
             assert all_words(host) == f"{LONG} then it rained for days"
             assert len(shown(host)) == bubbles
 
+    @pytest.mark.parametrize("delay", [0.3, 3.0])
     @played
-    async def test_long_talk_waits_for_a_slow_translator_only_until_what_follows_has_settled(self) -> None:
-        async with a_session(LONG_THEN_MORE, writer=functools.partial(FakeWriter, delay=30)) as session:
-            host = await the_host_hearing(session, LONG_THEN_MORE, seconds=12)
+    async def test_who_never_pauses_goes_on_in_a_new_bubble_after_a_sentence(self, delay: float) -> None:
+        script = [Said("Ann", 1.0, NEVER_PAUSING, EVERY_PHONE, parts_words=True)]
+        marking = functools.partial(FakeWriter, delay=delay, suggests=in_sentences_of_12_words)
+        async with a_session(script, writer=marking) as session:
+            host = await the_host_hearing(session, script, seconds=NEVER_PAUSING_SECONDS + 15)
 
-            assert shown(host) == [f"{LONG} then it …"]
+            assert all_words(host).replace(".", "") == NEVER_PAUSING
+            assert all(words.endswith(".") for words in shown(host))
+            assert max(len(words.split()) for words in shown(host)) <= MOST_WORDS_IN_A_BUBBLE
 
-            await session.play_for(4)
+    @pytest.mark.parametrize(
+        "writer",
+        [functools.partial(FakeWriter, delay=0.3), functools.partial(FakeWriter, delay=30), lambda _: NoTranslator()],
+        ids=["no marks", "a Translator that hangs", "no Translator"],
+    )
+    @played
+    async def test_who_never_pauses_goes_on_in_a_new_bubble_though_nobody_knows_where_a_sentence_ends(
+        self, writer: Callable[[SteppedClock], Writer | NoTranslator]
+    ) -> None:
+        script = [Said("Ann", 1.0, NEVER_PAUSING, EVERY_PHONE, parts_words=True)]
+        async with a_session(script, writer=writer) as session:
+            host = await the_host_hearing(session, script, seconds=NEVER_PAUSING_SECONDS + 15)
 
-            assert shown(host) == [f"{LONG} …", "then it rained for days …"]
+            assert all_words(host) == NEVER_PAUSING
+            assert max(len(words.split()) for words in shown(host)) <= MOST_WORDS_IN_A_BUBBLE
+
+    @played
+    async def test_a_translator_that_answers_one_question_at_a_time_keeps_up_with_who_never_pauses(self) -> None:
+        def one_at_a_time(clock: SteppedClock) -> FakeWriter:
+            writer = FakeWriter(clock, 0.0, suggests=in_sentences_of_12_words)
+            writer.words_a_second = WRITES_WORDS_A_SECOND
+            return writer
+
+        script = [Said("Ann", 1.0, NEVER_PAUSING, EVERY_PHONE, parts_words=True)]
+        async with a_session(script, writer=one_at_a_time) as session:
+            host = await the_host_hearing(session, script, seconds=NEVER_PAUSING_SECONDS + 15, reads="kor_Hang")
+
+            assert all_words(host).replace("[kor_Hang] ", "").replace(".", "") == NEVER_PAUSING.upper()
+
+    @pytest.mark.parametrize(("ending", "goes_on", "bubbles"), [(".", ". then", 2), (",", " then", 1)])
+    @played
+    async def test_long_talk_waits_for_a_slow_translator_to_say_whether_its_sentence_ended(
+        self, ending: str, goes_on: str, bubbles: int
+    ) -> None:
+        suggests = functools.partial(as_one_sentence, ending=ending)
+        async with a_session(
+            LONG_THEN_MORE, writer=functools.partial(FakeWriter, delay=5, suggests=suggests)
+        ) as session:
+            host = await the_host_hearing(session, LONG_THEN_MORE, seconds=14)
+
+            assert len(shown(host)) == 1
+            assert all_words(host).endswith("nobody else then it rained for days …")
+
+            await session.play_for(8)
+
+            assert all_words(host) == f"{LONG.capitalize()}{goes_on} it rained for days{ending}"
+            assert len(shown(host)) == bubbles
+
+    @played
+    async def test_words_that_someone_has_answered_never_move_below_the_answer(self) -> None:
+        suggests = functools.partial(as_one_sentence, ending=".")
+        script = [*LONG_THEN_MORE, Said("Bob", 13.0, "how awful", EVERY_PHONE)]
+        async with a_session(script, writer=functools.partial(FakeWriter, delay=5, suggests=suggests)) as session:
+            host = await the_host_hearing(session, script, seconds=25)
+
+            assert [words.lower() for words in shown(host)] == [f"{LONG} then it rained for days.", "how awful."]
 
     @played
     async def test_long_talk_stays_in_one_bubble_at_a_pause_in_a_sentence_read_without_marks(self) -> None:

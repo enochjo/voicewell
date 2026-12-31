@@ -5,24 +5,24 @@ from itertools import accumulate, pairwise
 
 from voicewell.session.listener import as_heard
 
-__all__ = ["ends_a_sentence", "letters", "shared_out"]
+__all__ = ["finished", "letters", "shared_out"]
 
 _KHMER_LETTER = r"\u1780-\u17b3"
 _MAY_END_A_WORD = re.compile(
     rf"[{_KHMER_LETTER}](?:\u17d2[{_KHMER_LETTER}]|[^\s{_KHMER_LETTER}])*|[^\s{_KHMER_LETTER}]+"
 )
 _ENDS_A_SENTENCE = (".", "?", "!", "。", "？", "！", "។", "៕")
+_SENTENCES_END = re.compile(rf"(?<!\.\.)(?:{'|'.join(map(re.escape, _ENDS_A_SENTENCE))})[\"'”’)»]*(?!\S)")
 _LETTERS_OFF_A_WORDS_END = 1
-_AFTER_THE_END = "\"'”’)»"
 
 
 def letters(words: str) -> str:
     return as_heard(words).replace(" ", "").replace("'", "")
 
 
-def ends_a_sentence(words: str) -> bool:
-    ending = words.rstrip(_AFTER_THE_END)
-    return ending.endswith(_ENDS_A_SENTENCE) and not ending.endswith("...")
+def finished(words: str) -> str:
+    end = max((end.end() for end in _SENTENCES_END.finditer(words)), default=0)
+    return words[:end] if letters(words[end:]) else words
 
 
 def shared_out(words: str, among: Sequence[str]) -> Sequence[str] | None:

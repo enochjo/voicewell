@@ -43,10 +43,17 @@ class _Asking:
         return self.stands == "came_to_nothing" and self.question.about.end == now.end
 
 
+@dataclass(frozen=True, eq=False)
+class _StillOut:
+    question: _Question
+    withdraw: Callable[[], object]
+
+
 @dataclass(frozen=True)
 class _Caption:
     last: _Written | None
     asked: _Asking | None
+    still_out: tuple[_StillOut, ...]
 
     def _asked_of(self, now: Settled) -> _Asking | None:
         return self.asked if self.asked is not None and self.asked.question.about.same_words_as(now) else None
@@ -68,19 +75,31 @@ class _Caption:
         asked = self._asked_of(now)
         return asked is not None and asked.stands == "asked"
 
+    def asks(self, question: _Question, withdraw: Callable[[], object]) -> "_Caption":
+        still_worth_reading = [each for each in self.still_out if question.about.goes_on_from(each.question.about)]
+        return replace(
+            self,
+            asked=_Asking(question, "asked"),
+            still_out=(*still_worth_reading[:1], _StillOut(question, withdraw)),
+        )
+
+    def is_answered(self, question: _Question) -> "_Caption":
+        return replace(self, still_out=tuple(each for each in self.still_out if each.question is not question))
+
     def came(self, about: Settled, words: str, *, now: Settled | None) -> "_Caption":
         if self._asked_of(about) is not None:
-            return _Caption(_Written(about, words), None)
-        adds = self.last is None or about.phrases.keys() > self.last.of.phrases.keys()
+            return _Caption(_Written(about, words), None, ())
         still_stands = now is not None and now.goes_on_from(about)
-        return replace(self, last=_Written(about, words)) if adds and still_stands else self
+        return replace(self, last=_Written(about, words)) if still_stands else self
 
     def came_to_nothing(self, question: _Question, now: Settled | None) -> "_Caption":
         if self.asked is None or self.asked.question is not question:
             return self
         asked = _Asking(question, "came_to_nothing")
-        stands = self.last is not None and now is not None and now.goes_on_from(self.last.of)
-        return _Caption(self.last if stands or now is None or not asked.is_given_up_on(now) else None, asked)
+        if now is None or not asked.is_given_up_on(now):
+            return replace(self, asked=asked)
+        still_reads = self.last is not None and now.keeps_some_of(self.last.of)
+        return replace(self, last=self.last if still_reads else None, asked=asked)
 
     def for_new_readers(self) -> "_Caption":
         if self.asked is None or self.asked.stands == "asked":
@@ -88,7 +107,7 @@ class _Caption:
         return replace(self, asked=replace(self.asked, stands="wanted_anew"))
 
 
-_NOTHING_YET = _Caption(None, None)
+_NOTHING_YET = _Caption(None, None, ())
 
 
 class _BubblesRead:
@@ -177,7 +196,7 @@ class Captions:
     def changed(self, turn: TurnId) -> None:
         if self._turns.now(turn) is None:
             for captions in self._in.values():
-                captions.pop(turn, None)
+                _withdraw(captions.pop(turn, _NOTHING_YET).still_out)
             for bubbles in self._readers.values():
                 bubbles.drop(turn)
             return
@@ -232,18 +251,23 @@ class Captions:
             return
         writer = self._asks.writer
         if writer is None or now.language == language:
-            captions[turn] = _Caption(_Written(now, now.said.words), None)
+            self._becomes(language, turn, _Caption(_Written(now, now.said.words), None, ()))
         elif caption.last is not None and caption.is_of(now):
-            captions[turn] = _Caption(_Written(now, caption.last.words), None)
+            self._becomes(language, turn, _Caption(_Written(now, caption.last.words), None, ()))
         elif caption.is_to_be_asked(now) and self._is_waited_for(turn, language) and not self._session.is_over:
             question = _Question(language, turn, now)
-            captions[turn] = replace(caption, asked=_Asking(question, "asked"))
-            self._ask(writer, question)
+            self._becomes(language, turn, caption.asks(question, self._ask(writer, question)))
 
-    def _ask(self, writer: AsksWriter, question: _Question) -> None:
+    def _becomes(self, language: LanguageCode, turn: TurnId, caption: _Caption) -> None:
+        was, self._in[language][turn] = self._in[language][turn], caption
+        _withdraw([each for each in was.still_out if each not in caption.still_out])
+
+    def _ask(self, writer: AsksWriter, question: _Question) -> Callable[[], object]:
         language, turn, about = question.into, question.turn, question.about
 
         def answered(words: str | None) -> None:
+            if turn in self._in[language]:
+                self._in[language][turn] = self._in[language][turn].is_answered(question)
             if words is None:
                 nothing_came()
             else:
@@ -255,12 +279,12 @@ class Captions:
             self._now(language, turn, lambda caption: caption.came_to_nothing(question, now))
 
         request = ToTranslate(language, about.said, about.or_perhaps, about.before)
-        writer.translated(request, answered, if_late=nothing_came)
+        return writer.translated(request, answered, if_late=nothing_came)
 
     def _now(self, language: LanguageCode, turn: TurnId, become: Callable[[_Caption], _Caption]) -> None:
         captions = self._in[language]
         if turn in captions:
-            captions[turn] = become(captions[turn])
+            self._becomes(language, turn, become(captions[turn]))
             self._bring_up_to_date([turn], [language])
 
     def _progress(self, language: LanguageCode, turn: TurnId) -> Progress:
@@ -282,6 +306,11 @@ class Captions:
         caption = _joined(last.words, since, now.being_said) + (_NOT_SURE if in_doubt else "")
         as_spoken = self._asks.writer is None or last.of.language == language
         return Bubble(turn, caption, None if as_spoken else heard, progress)
+
+
+def _withdraw(questions: Iterable[_StillOut]) -> None:
+    for each in questions:
+        each.withdraw()
 
 
 def _joined(*words: str) -> str:

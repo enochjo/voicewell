@@ -63,13 +63,12 @@ class Translations:
         translated_letters = Turn(phrases_in(of.words), (), may_change=False).letters
         for turn, now in self._sentences.now.items():
             key = of.into, turn
-            latest, came = self._latest.get(key), self._came.get(key)
+            latest = self._latest.get(key)
             if latest is not None and latest.letters == translated_letters:
                 self._came[key] = Came(translated_letters, of.words)
                 del self._latest[key]
                 continue
-            still_stands = key in self._followed_in and translated_letters.items() <= now.letters.items()
-            if still_stands and (came is None or came.letters.keys() < translated_letters.keys()):
+            if key in self._followed_in and translated_letters.items() <= now.letters.items():
                 self._came[key] = Came(translated_letters, of.words)
 
     def fail(self, asked: Asked) -> None:
@@ -86,7 +85,7 @@ class Translations:
     def _comes_to_nothing(self, key: tuple[LanguageCode, TurnId], latest: Translation) -> None:
         self._latest[key] = replace(latest, stands="given up on")
         now, came = self._sentences.now[key[1]].letters, self._came.get(key)
-        if came is not None and latest.letters == now and not came.letters.items() <= now.items():
+        if came is not None and latest.letters == now and came.letters.items().isdisjoint(now.items()):
             del self._came[key]
 
     def are_wanted_again(self, language: LanguageCode) -> None:

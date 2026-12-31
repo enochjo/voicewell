@@ -48,17 +48,21 @@ class HeldAsks:
 
     def readings(
         self, request: ToRead, then: Callable[[tuple[str, ...] | None], None], *, if_late: Callable[[], None]
-    ) -> None:
+    ) -> Callable[[], object]:
         likeliest = request.hearings[-1]
-        answered = in_time(then, if_late=if_late, after=self._limit)
-        self._hold(
-            ReadingOf(_newest_in(likeliest), likeliest),
-            {
-                "confirms the words": partial(answered, (read_as(likeliest, "confirms the words"),)),
-                "finds other words": partial(answered, (read_as(likeliest, "finds other words"),)),
-                "finds no words": partial(answered, ()),
-                "fails": partial(answered, None),
-            },
+        return in_time(
+            lambda answered: self._hold(
+                ReadingOf(_newest_in(likeliest), likeliest),
+                {
+                    "confirms the words": partial(answered, (read_as(likeliest, "confirms the words"),)),
+                    "finds other words": partial(answered, (read_as(likeliest, "finds other words"),)),
+                    "finds no words": partial(answered, ()),
+                    "fails": partial(answered, None),
+                },
+            ),
+            then,
+            if_late=if_late,
+            after=self._limit,
         )
 
     def judged(
@@ -79,15 +83,19 @@ class HeldAsks:
 
     def translated(
         self, request: ToTranslate, then: Callable[[str | None], None], *, if_late: Callable[[], None]
-    ) -> None:
+    ) -> Callable[[], object]:
         words = request.said.words
-        answered = in_time(then, if_late=if_late, after=self._limit)
-        self._hold(
-            TranslationOf(words, request.into),
-            {
-                "is translated": partial(answered, translated(words, into=request.into)),
-                "fails": partial(answered, None),
-            },
+        return in_time(
+            lambda answered: self._hold(
+                TranslationOf(words, request.into),
+                {
+                    "is translated": partial(answered, translated(words, into=request.into)),
+                    "fails": partial(answered, None),
+                },
+            ),
+            then,
+            if_late=if_late,
+            after=self._limit,
         )
 
     def keep_voice(self, voice: EnrolledVoice, then: Callable[[EnrolledVoice | VoiceForgotten | None], None]) -> None:
@@ -144,8 +152,14 @@ class HeldAsks:
         if timer in self._timers:
             self._timers.remove(timer)
 
-    def _hold(self, question: Question, may_answer: Mapping[How, Callable[[], None]]) -> None:
-        self.held.append(Asked(question, may_answer))
+    def _hold(self, question: Question, may_answer: Mapping[How, Callable[[], None]]) -> Callable[[], object]:
+        asked = Asked(question, may_answer)
+        self.held.append(asked)
+        return partial(self._let_go, asked)
+
+    def _let_go(self, asked: Asked) -> None:
+        if asked in self.held:
+            self.held.remove(asked)
 
 
 def translated(words: str, *, into: LanguageCode) -> str:

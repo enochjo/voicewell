@@ -112,25 +112,26 @@ class Sentences:
 
     def _as_said(self, event: IsSaid | Settles) -> Phrase:
         self._carries_on[event.phrase] = event.carries_on
-        turn = self._turn_of(event.phrase, is_live=isinstance(event, IsSaid))
+        turn = self._turn_of(event.phrase)
         is_live = isinstance(event, IsSaid)
         is_long = isinstance(event, Settles) and event.seconds >= _A_LONG_TURN_SECONDS
         return Phrase(turn, event.words, is_live=is_live, may_change=True, is_long=is_long, is_read=False)
 
-    def _turn_of(self, phrase: PhraseId, *, is_live: bool) -> TurnId:
+    def _turn_of(self, phrase: PhraseId) -> TurnId:
         before = self._carries_on[phrase]
         while before is not None and before not in self.phrases:
             before = self._carries_on[before]
         if before is None:
             return self.phrases[phrase].turn if phrase in self.phrases else self._begun_by(phrase)
         last = self.phrases[before]
-        waits_to_know = last.is_live or (last.may_change and is_live)
-        return self._begun_by(phrase) if self._ended_a_turn(last) and not waits_to_know else last.turn
+        return self._begun_by(phrase) if self._ended_a_turn(last) else last.turn
 
     def _begun_by(self, phrase: PhraseId) -> TurnId:
         return self._begun.setdefault(phrase, TurnId(len(self._begun) + 1))
 
     def _ended_a_turn(self, last: Phrase) -> bool:
+        if last.is_live or last.may_change:
+            return False
         is_long = any(each.is_long for each in self.phrases.values() if each.turn == last.turn and not each.is_live)
         return is_long and (not last.is_read or last.words.endswith("."))
 
@@ -153,7 +154,8 @@ class Sentences:
             return self._stays(question.phrase, self.phrases[question.phrase].words)
         for phrase, words in phrases_in(self._read[question.phrase]).items():
             said = self.phrases.get(phrase)
-            if said is not None and _letters(said.words) == _letters(words):
+            is_beside = said is not None and said.turn == self.phrases[question.phrase].turn
+            if said is not None and is_beside and _letters(said.words) == _letters(words):
                 self.phrases[phrase] = replace(said, words=words, is_read=True)
         self.phrases[question.phrase] = replace(self.phrases[question.phrase], is_read=True)
         return self._stays(question.phrase, question.words)
@@ -161,9 +163,9 @@ class Sentences:
     def _stays(self, phrase: PhraseId, words: str) -> AbstractSet[TurnId]:
         self.phrases[phrase] = replace(self.phrases[phrase], words=words, may_change=False)
         turn = self.phrases[phrase].turn
-        for other, said in self.phrases.items():
-            if said.is_live and said.turn == turn:
-                self.phrases[other] = replace(said, turn=self._turn_of(other, is_live=True))
+        for other, said in sorted(self.phrases.items()):
+            if other > phrase and said.turn == turn:
+                self.phrases[other] = replace(said, turn=self._turn_of(other))
         return self._look_again() | {turn}
 
     def _becomes(self, phrase: PhraseId, now: Phrase | None) -> AbstractSet[TurnId]:
