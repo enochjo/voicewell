@@ -1,4 +1,5 @@
 import logging
+import re
 from collections.abc import Awaitable, Callable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
@@ -22,7 +23,6 @@ from voicewell.shared.tasks import first_done, started
 
 __all__ = [
     "ENDS_ITSELF_AFTER",
-    "HIGHEST_DOLLARS_PER_HOUR",
     "LEFT_OUT_FOR",
     "SESSIONS",
     "Card",
@@ -35,6 +35,7 @@ __all__ = [
     "NoGpu",
     "RentedGpu",
     "RunPodFailed",
+    "card_shown",
     "packed_code",
     "packed_code_with",
 ]
@@ -47,11 +48,14 @@ _LONGEST_RUN = timedelta(hours=2)
 ENDS_ITSELF_AFTER = _LONGEST_RUN - timedelta(minutes=5)
 LEFT_OUT_FOR = timedelta(minutes=2)
 
-HIGHEST_DOLLARS_PER_HOUR = Decimal("1.00")
+_HIGHEST_DOLLARS_PER_HOUR = Decimal("1.00")
 _MAKER = "NVIDIA"
+_LEFT_OUT_OF_A_NAME = re.compile(
+    r"\b(?:NVIDIA|GeForce|Generation|Blackwell|(?:Server|Workstation) Edition|\d+g\.\d+gb)\b"
+)
 _ASKED_AGAIN_AFTER = timedelta(seconds=30)
 _LOOKED_FOR_EVERY = timedelta(seconds=10)
-_PRICED_WITHIN = timedelta(seconds=5)
+_LISTED_WITHIN = timedelta(seconds=5)
 
 
 @dataclass(frozen=True)
@@ -131,13 +135,13 @@ class Gpus:
             case gpu:
                 return RentedGpu(gpu, job.name, GpuState.WAITING, card.name, card.dollars_per_hour, now)
 
-    async def expected_prices(self, needs: Sequence[GpuNeeds]) -> list[Decimal | None]:
-        asking = started(_answered(self._runpod.cards(), if_not="RunPod didn't say what its Cards cost now"))
-        await first_done(asking, self._clock.sleep(_PRICED_WITHIN.total_seconds()))
+    async def cards_for(self, needs: Sequence[GpuNeeds]) -> list[list[Card]]:
+        asking = started(_answered(self._runpod.cards(), if_not="RunPod didn't say which Cards it offers now"))
+        await first_done(asking, self._clock.sleep(_LISTED_WITHIN.total_seconds()))
         cards = asking.result() if asking.done() else ()
         asking.cancel()
         offered = () if isinstance(cards, _Unanswered) else cards
-        return [next((card.dollars_per_hour for card in self._fitting(each, offered)), None) for each in needs]
+        return [self._fitting(each, offered) for each in needs]
 
     def _fitting(self, needs: GpuNeeds, cards: Sequence[Card]) -> list[Card]:
         disk = self._runpod.disk_dollars_per_gb_hour * needs.disk_gb
@@ -145,7 +149,7 @@ class Gpus:
         allowed = (
             card
             for card in whole
-            if card.dollars_per_hour <= HIGHEST_DOLLARS_PER_HOUR
+            if card.dollars_per_hour <= _HIGHEST_DOLLARS_PER_HOUR
             and card.memory_gb >= needs.memory_gb
             and card.maker == _MAKER
         )
@@ -193,6 +197,10 @@ class Gpus:
         for gpu in found:
             await self._runpod.end(gpu.gpu)
         return len(found)
+
+
+def card_shown(name: str) -> str:
+    return " ".join(_LEFT_OUT_OF_A_NAME.sub("", name).split())
 
 
 async def _answered[T](ask: Awaitable[T], *, if_not: str) -> T | _Unanswered:

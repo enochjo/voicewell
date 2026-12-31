@@ -144,14 +144,20 @@ export interface SeeSpeechModels {
 export interface SpeechModelsOffered {
   readonly kind: "speech_models_offered";
   readonly usual: SpeechModels;
-  readonly highest_hourly_price: string;
-  readonly pairs: readonly PricedSpeechModels[];
+  readonly pairs: readonly PairOffered[];
 }
 
-export interface PricedSpeechModels {
-  readonly kind: "priced_speech_models";
+export interface PairOffered {
+  readonly kind: "pair_offered";
   readonly speech_models: SpeechModels;
-  readonly hourly_price: string | null;
+  readonly cards: readonly CardOffered[];
+}
+
+export interface CardOffered {
+  readonly kind: "card_offered";
+  readonly name: string;
+  readonly memory_gb: number;
+  readonly hourly_price: string;
 }
 
 export interface SpeechModelsNotOffered {
@@ -322,8 +328,9 @@ const records: Records = {
   group_made: {"group": {"records": ["group"]}},
   delete_voice: {"sign_in": "text", "group": "whole number", "voice": "text"},
   see_speech_models: {"sign_in": "text"},
-  speech_models_offered: {"usual": {"records": ["speech_models"]}, "highest_hourly_price": "text", "pairs": {"list": {"records": ["priced_speech_models"]}}},
-  priced_speech_models: {"speech_models": {"records": ["speech_models"]}, "hourly_price": {"orNone": "text"}},
+  speech_models_offered: {"usual": {"records": ["speech_models"]}, "pairs": {"list": {"records": ["pair_offered"]}}},
+  pair_offered: {"speech_models": {"records": ["speech_models"]}, "cards": {"list": {"records": ["card_offered"]}}},
+  card_offered: {"name": "text", "memory_gb": "whole number", "hourly_price": "text"},
   speech_models_not_offered: {},
   start_session: {"sign_in": "text", "group": "whole number", "host_key": "text", "speech_models": {"orNone": {"records": ["speech_models"]}}},
   hosting: {"host_key": "text", "guest_key": "text", "group_name": "text", "sound_goes": "text", "costs_credits": "yes or no"},

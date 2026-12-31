@@ -48,6 +48,7 @@ export interface AtStart {
   readonly open: StartOpen | null;
   readonly row: AccountRow | null;
   readonly removal: Removal | null;
+  readonly cards: boolean;
   readonly cancelling: HostKey | null;
 }
 

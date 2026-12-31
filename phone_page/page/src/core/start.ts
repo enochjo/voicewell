@@ -20,7 +20,7 @@ import { speechModelsShown } from "./speech_models";
 import { assertShowing, type Handlers, type Step, unchanged } from "./step";
 
 export function atStart({ speaks, problem }: Pick<AtStart, "speaks" | "problem">): AtStart {
-  return { kind: "start", speaks, problem, open: null, row: null, removal: null, cancelling: null };
+  return { kind: "start", speaks, problem, open: null, row: null, removal: null, cards: false, cancelling: null };
 }
 
 export function cancelling(speaks: LanguageCode | null, hostKey: HostKey): Step {
@@ -39,6 +39,10 @@ export const startHandlers: Handlers<StartHappening> = {
   account_row_tapped: (place, { row }) => {
     assertShowing(place, "start");
     return { place: { ...place, row: place.row === row ? null : row }, effects: [] };
+  },
+  cards_tapped: (place) => {
+    assertShowing(place, "start");
+    return { place: { ...place, cards: !place.cards }, effects: [] };
   },
   group_chosen: (place) => {
     assertShowing(place, "start");
@@ -78,11 +82,12 @@ export interface OpenShown {
   readonly panel: StartOpen | null;
   readonly leaf: StartOpen | null;
   readonly row: AccountRow | null;
+  readonly cards: boolean;
 }
 
 export function openShown(page: PageHeld): OpenShown {
-  const { open, row } = placeIn(page, "start");
-  return { panel: open, leaf: leafOpen(page, open), row };
+  const { open, row, cards } = placeIn(page, "start");
+  return { panel: open, leaf: leafOpen(page, open), row, cards };
 }
 
 function leafOpen(page: PageHeld, open: StartOpen | null): StartOpen | null {

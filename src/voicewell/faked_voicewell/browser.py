@@ -87,6 +87,7 @@ class BrowserPhone:
             .or_(on.get_by_role("link", name=name, exact=True))
             .or_(on.get_by_role("textbox", name=name, exact=True))
             .or_(on.get_by_role("switch", name=name, exact=True))
+            .or_(on.get_by_role("radio", name=name, exact=True))
         )
         try:
             await (await self._brought_into_view(named)).tap()

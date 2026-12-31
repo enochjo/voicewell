@@ -7,6 +7,12 @@ ann types Book club
 ann taps Create
 ann sees Start session
 ann pictures 2-ready-to-start
+ann taps Models Meta Omnilingual
+ann sees 15 graphics cards
+ann taps 7B
+ann sees 11 graphics cards
+ann taps 11 graphics cards from $0.27
+ann pictures 2-models
 ann taps Start session
 ann sees Join without mic
 ann pictures 3-before-joining

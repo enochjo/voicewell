@@ -8,6 +8,7 @@ from pathlib import Path
 
 from voicewell.faked_voicewell.held_phone import PICTURES, FromTheTab, HeldPhone
 from voicewell.faked_voicewell.on_phones import OnPhones, Shown
+from voicewell.faked_voicewell.said import SAID, SAID_AT_LENGTH, THEN_SAID
 from voicewell.faked_voicewell.served import GIFT, ServedVoicewell, email_of, served
 from voicewell.faked_voicewell.served_at_home import ServedAtHome, served_at_home
 from voicewell.gpus import Card
@@ -19,66 +20,6 @@ ANN = "ann"
 GROUP = "Book club"
 KOREAN: LanguageCode = "kor_Hang"
 _ENGLISH: LanguageCode = "eng_Latn"
-_SAID = (
-    ("Ann", "Good morning everyone, shall we start?"),
-    ("Bob", "Yes, I think we are all here."),
-    ("Ann", "The train was late again this morning."),
-)
-_SAID_AT_LENGTH = (
-    ("Ann", "Good morning everyone, shall we start?"),
-    ("Bob", "Yes, I think we are all here."),
-    ("Cho", "Almost, Dana is parking the car."),
-    ("Ann", "Then let us begin with the book."),
-    ("Bob", "I finished it on the train yesterday."),
-    (
-        "Ann",
-        (
-            "Wonderful, because this chapter surprised me. Everything the grandmother remembered about the village "
-            "turned out to belong to somebody else, and nobody had ever corrected her."
-        ),
-    ),
-    (
-        "Ann",
-        (
-            "Her daughter understood immediately, of course, but she waited until the funeral before saying anything "
-            "to the neighbours."
-        ),
-    ),
-    ("Ann", "That silence felt more honest than the apology."),
-    ("Cho", "I cried at that part."),
-    ("Bob", "Me too."),
-    (
-        "Cho",
-        (
-            "Although the translation sometimes sounded uncomfortable, especially whenever the brothers argued "
-            "about their inheritance beside the harbour."
-        ),
-    ),
-    ("Ann", "Which translation did you read?"),
-    ("Cho", "The older one, from the library."),
-    ("Bob", "Mine was the newer one."),
-    (
-        "Bob",
-        (
-            "Comparing them would be interesting, because the opening paragraph describes completely different "
-            "weather, and afterwards the whole conversation seems friendlier."
-        ),
-    ),
-    (
-        "Bob",
-        "Even the grandmother laughs there, which I never expected after reading your version of it.",
-    ),
-    ("Bob", "You will see, it changes everything about her."),
-    ("Ann", "Let us compare them next week."),
-    ("Cho", "Good idea."),
-    ("Bob", "I can bring both."),
-    ("Ann", "Perfect, thank you Bob."),
-    ("Cho", "Who is choosing the next book?"),
-)
-_THEN_SAID = (
-    ("Bob", "It is my turn, I believe."),
-    ("Ann", "Then surprise us again."),
-)
 _MANY_GROUPS = (
     "Family",
     "Work",
@@ -147,15 +88,23 @@ async def copies_key(voicewell: OnPhones, phone: HeldPhone) -> GuestKey:
 async def _start(voicewell: ServedVoicewell, phone: HeldPhone) -> AsyncGenerator[None, None]:
     await _has_groups(voicewell, GROUP)
     await signs_in(voicewell, phone)
-    await phone.sees("CTC 3B, LLM 1B")
+    await phone.sees("Meta Omnilingual")
     yield
 
 
 @asynccontextmanager
 async def _models(voicewell: ServedVoicewell, phone: HeldPhone) -> AsyncGenerator[None, None]:
     async with _start(voicewell, phone):
-        await phone.taps("Models CTC 3B, LLM 1B")
-        await phone.sees("plus translation")
+        await phone.taps("Models Meta Omnilingual")
+        await phone.sees("The cheapest available card is used.")
+        yield
+
+
+@asynccontextmanager
+async def _models_with_cards(voicewell: ServedVoicewell, phone: HeldPhone) -> AsyncGenerator[None, None]:
+    async with _models(voicewell, phone):
+        await phone.taps("15 graphics cards from $0.24")
+        await phone.sees("RTX PRO 5000")
         yield
 
 
@@ -185,9 +134,9 @@ async def _in_session(voicewell: ServedVoicewell, phone: HeldPhone) -> AsyncGene
         key = await copies_key(voicewell, phone)
         async with voicewell.someone("bob").joins(key, language=KOREAN):
             await phone.sees("Someone joined")
-            for speaker, words in _SAID:
+            for speaker, words in SAID:
                 voicewell.says(speaker, words=words)
-            await phone.sees(_SAID[-1][1])
+            await phone.sees(SAID[-1][1])
             yield
 
 
@@ -197,17 +146,17 @@ async def _long_session(voicewell: ServedVoicewell, phone: HeldPhone) -> AsyncGe
     await host.signs_in()
     started = await host.starts(await host.makes(GROUP))
     async with host.joins(started.host_key, language=_ENGLISH) as hosts_phone:
-        await voicewell.says_at_once(_SAID_AT_LENGTH, hosts_phone)
+        await voicewell.says_at_once(SAID_AT_LENGTH, hosts_phone)
         await opens(voicewell, phone, f"/#key={started.guest_key}")
         await phone.taps("Join session")
-        await phone.sees(_SAID_AT_LENGTH[-1][1])
+        await phone.sees(SAID_AT_LENGTH[-1][1])
         await phone.taps("Name Voice 1")
         await phone.taps("Their name")
         await phone.types("Ann")
         await phone.taps("Save")
-        for speaker, words in _THEN_SAID:
+        for speaker, words in THEN_SAID:
             voicewell.says(speaker, words=words)
-        await phone.sees(_THEN_SAID[-1][1])
+        await phone.sees(THEN_SAID[-1][1])
         yield
 
 
@@ -337,6 +286,7 @@ def _at_home(moment: Callable[[ServedAtHome, HeldPhone], AbstractAsyncContextMan
 MOMENTS: Mapping[str, _Opened] = {
     "Start": _on_the_website(_start),
     "Models": _on_the_website(_models),
+    "Models with its Cards": _on_the_website(_models_with_cards),
     "Session ready": _on_the_website(_session_ready),
     "You're invited": _on_the_website(_invited),
     "In session": _on_the_website(_in_session),

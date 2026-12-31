@@ -26,6 +26,7 @@
   --dim: #686c75;
   --separator: rgba(20, 25, 40, 0.12);
   --track: #dfe2ea;
+  --on-track: #444851;
   --disabled: #dfe2ea;
   --bar-rest: #d4d6dc;
 
@@ -44,6 +45,7 @@
   --veil: rgb(0 0 0 / var(--dimmed-by));
   --page-dimmed: color-mix(in srgb, #000 var(--dimmed-by), var(--page));
   --over-shadow: 0 6px 28px rgba(0, 0, 0, 0.2);
+  --size-thumb-shadow: 0 1px 4px rgba(0, 0, 0, 0.16);
   --menu-shadow: drop-shadow(-6px 0 14px rgba(0, 0, 0, 0.2));
   --menu-shadow-room: 36px;
   --latest-shadow: 0 1px 10px rgba(0, 0, 0, 0.2);
@@ -139,7 +141,12 @@
   --swiped-end: 44px;
   --swiped-fades: linear-gradient(90deg, transparent, #000 var(--page-left), #000 calc(100% - 56px), transparent);
   --choice-in: 4px;
-  --sizes-name: 2.8em;
+  --sizes-in: 10px 0;
+  --sizes-apart: 28px;
+  --size-words-gap: 4px;
+  --size-track-in: 3px;
+  --card-memory: 3em;
+  --card-price: 3.4em;
   --row-under-in: 2px 0 22px;
   --row-under-in-last: 2px 0 8px;
   --buy-gap: 6px;
@@ -209,6 +216,7 @@
   --hairline: 1px solid var(--separator);
   --hairline-above: 14px;
   --hairline-below: 6px;
+  --focus-line: 2px solid var(--accent);
   --field-line: 1.5px solid var(--separator);
   --field-line-typing: 1.5px solid var(--accent);
 
@@ -223,6 +231,7 @@
   --qr-r: 12px;
   --glow-r: 4px;
   --choice-r: 12px;
+  --size-track-r: 12px;
   --receipt-r: 10px;
   --menu-tab-r: 10px 0 0 10px;
   --round: 999px;
@@ -236,6 +245,8 @@
   --name: 40px;
   --name-x: 28px;
   --name-x-icon: 12px;
+  --size-track: 44px;
+  --card-row: 40px;
   --head: 38px;
   --row: 44px;
   --icon: 22px;
@@ -247,6 +258,8 @@
   --icon-fold: 15px;
   --value-least: min-content;
   --qr: 132px;
+  --unseen: 1px;
+  --unseen-cut: inset(50%);
   --waiting-dot: 9px;
   --start-up-lap: calc(var(--bubble-r) - var(--bubble-in-bottom));
   --start-up-words: 36px;
@@ -303,6 +316,8 @@
 
   --turned-over: 180deg;
   --own-size: 100%;
+  --two-along: 200%;
+  --three-along: 300%;
 
   --ease-folding: cubic-bezier(0.4, 0, 0.2, 1);
   --ease-gently: ease;
@@ -355,6 +370,8 @@
   --head: 34px;
   --row: 40px;
   --choice: 34px;
+  --sizes-apart: 20px;
+  --size-track: 40px;
   --panel-in-end: 4px;
   --card-gap: 16px;
   --row-under-in: 0 0 14px;
