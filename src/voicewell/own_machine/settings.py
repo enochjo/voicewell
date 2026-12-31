@@ -27,7 +27,7 @@ __all__ = [
     "write",
 ]
 
-type TranslatorName = Literal["haiku", "server", "none"]
+type TranslatorName = Literal["haiku", "local", "none"]
 
 WIFI = "wifi"
 WHERE_4_BIT = "only for the part of the LLM that writes"
@@ -46,13 +46,13 @@ LLM={LLM}
 # half, 8-bit or 4-bit ({WHERE_4_BIT}). Fewer bits take less memory. Not every machine offers all three.
 PRECISION={PRECISION}
 
-# Who translates: haiku, server or none.
+# Who translates: haiku, local or none.
 TRANSLATOR={TRANSLATOR}
 
 # For haiku: your own Anthropic key.
 ANTHROPIC_API_KEY={ANTHROPIC_API_KEY}
 
-# For server: any that speaks OpenAI's API. The key is none if it needs none.
+# For local: an LLM you run yourself, at any address that speaks OpenAI's API. The key is none if it needs none.
 SERVER_ADDRESS={SERVER_ADDRESS}
 SERVER_MODEL={SERVER_MODEL}
 SERVER_KEY={SERVER_KEY}
@@ -157,7 +157,7 @@ _MUST_WORK: Mapping[str, _MustWork] = {
 _ALWAYS = (SpeechModels, _LoadedAt, _WhoTranslates, _HowReached)
 _FOR_TRANSLATOR: Mapping[str, Sequence[type[Haiku | _Server | _ServersKey]]] = {
     "haiku": (Haiku,),
-    "server": (_Server, _ServersKey),
+    "local": (_Server, _ServersKey),
 }
 _NAMES = frozenset(
     field.name.upper()
@@ -229,7 +229,7 @@ def _translator(said: Mapping[str, str]) -> TranslatorChoice:
     match read_settings(said, _WhoTranslates).translator:
         case "haiku":
             return read_settings(said, Haiku)
-        case "server":
+        case "local":
             server = read_settings(said, _Server)
             key = read_settings(said, _ServersKey).server_key
             return OpenAiCompatible(server.server_address, server.server_model, None if key == _NO_KEY else key)
@@ -258,7 +258,7 @@ def name_of(translator: TranslatorChoice) -> TranslatorName:
         case Haiku():
             return "haiku"
         case OpenAiCompatible():
-            return "server"
+            return "local"
         case NoTranslator():
             return "none"
 

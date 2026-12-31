@@ -7,7 +7,6 @@ from dataclasses import dataclass
 from pathlib import Path
 
 import httpx2
-import segno
 from starlette.types import ASGIApp
 
 from voicewell.hosting.database import Database
@@ -18,6 +17,7 @@ from voicewell.own_machine import settings
 from voicewell.own_machine.host_link import secret_of_the_host_link
 from voicewell.own_machine.network.adapter import ThisMachinesNetwork
 from voicewell.own_machine.private_files import private_folder
+from voicewell.own_machine.qr_code import drawn
 from voicewell.own_machine.reached import AtOwnAddress, OnTheWifi, Reached, listens_for
 from voicewell.own_machine.sessions import Hears, OneAtATime
 from voicewell.own_machine.settings import Settings
@@ -196,5 +196,5 @@ def _tell(machine: OwnMachine, port: int) -> None:
         print("If your phone can't open the link below, this machine has others:\n\n  " + "\n  ".join(others) + "\n")
     print("The Host link is yours alone: whoever has it can host, and see your Groups. Guests join by the Invite link.")
     print("To host, scan this with your phone, or open the Host link on it:\n")
-    segno.make(link).terminal(compact=True)
+    print(drawn(link))
     print(f"\n  {link}", flush=True)

@@ -39,7 +39,7 @@ layers = [
     "host_link | settings | translator_ready | website",
     "reached | sessions | where_sound_goes",
     "certificates",
-    "hardware | network | private_files | terminal",
+    "hardware | network | private_files | qr_code | terminal",
 ]
 
 [[tool.importlinter.contracts]]

@@ -92,7 +92,7 @@ def test_haikus_key_is_typed_unseen_and_kept_where_only_its_owner_can_read_it(tm
 
 
 def test_a_server_of_ones_own_needs_an_address_and_a_model_but_no_key(tmp_path: Path) -> None:
-    _set_up(tmp_path, _ENTER, _ENTER, _ENTER, "server", "localhost", _ENTER, _ENTER, "gemma", _ENTER, "wifi")
+    _set_up(tmp_path, _ENTER, _ENTER, _ENTER, "local", "localhost", _ENTER, _ENTER, "gemma", _ENTER, "wifi")
 
     assert _kept(tmp_path).translator == OpenAiCompatible("http://localhost:11434/v1", "gemma", None)
 
@@ -185,7 +185,7 @@ def test_a_mac_with_macos_14_or_later_is_asked_the_questions(tmp_path: Path, rel
         ("TRANSLATOR=haiku", ("ANTHROPIC_API_KEY",)),
         ("OWN_ADDRESS=http://home.example.com", ("OWN_ADDRESS", "wifi", "https://")),
         ("OWN_ADDRESS=https://[", ("OWN_ADDRESS", "wifi", "https://")),
-        ("TRANSLATOR=server\nSERVER_MODEL=gemma\nSERVER_ADDRESS=localhost:11434/v1", ("SERVER_ADDRESS",)),
+        ("TRANSLATOR=local\nSERVER_MODEL=gemma\nSERVER_ADDRESS=localhost:11434/v1", ("SERVER_ADDRESS",)),
         ("CTCS=3B", ("CTCS",)),
     ],
 )
@@ -204,7 +204,7 @@ def test_a_slip_in_the_file_is_told_with_what_is_allowed_there(
 
 def test_with_a_slip_in_the_file_the_questions_start_from_the_rest_of_it(tmp_path: Path) -> None:
     file = tmp_path / settings.FILE_NAME
-    file.write_text("CTC=2B\nLLM=300M\nTRANSLATOR=server\nSERVER_ADDRESS=localhost\nSERVER_MODEL=gemma\nCTCS=3B\n")
+    file.write_text("CTC=2B\nLLM=300M\nTRANSLATOR=local\nSERVER_ADDRESS=localhost\nSERVER_MODEL=gemma\nCTCS=3B\n")
     terminal = _set_up(tmp_path, *[_ENTER] * 8, ask=True)
 
     assert _kept(tmp_path) == Settings(
@@ -220,7 +220,7 @@ def test_with_a_slip_in_the_file_the_questions_start_from_the_rest_of_it(tmp_pat
 
 def test_an_address_that_can_not_work_is_asked_for_again(tmp_path: Path) -> None:
     _set_up(
-        tmp_path, *[_ENTER] * 3, "server", "http://[", "http://my server", _ENTER, "gemma", _ENTER, "https://[", "WiFi"
+        tmp_path, *[_ENTER] * 3, "local", "http://[", "http://my server", _ENTER, "gemma", _ENTER, "https://[", "WiFi"
     )
 
     assert _kept(tmp_path).translator == OpenAiCompatible("http://localhost:11434/v1", "gemma", None)

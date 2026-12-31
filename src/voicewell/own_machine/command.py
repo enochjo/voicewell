@@ -20,9 +20,9 @@ __all__ = ["set_up", "withdraw_the_host_link"]
 
 _ABOUT_TRANSLATORS: Mapping[TranslatorName, str] = {
     "haiku": "Claude Haiku, paid for with your own Anthropic key. Every word spoken goes to Anthropic.",
-    "server": (
-        "Any server that speaks OpenAI's API, on this machine or elsewhere. Every word spoken goes to it,\n"
-        "          and it may send them on, as Ollama's cloud models do."
+    "local": (
+        "An LLM you run yourself, such as with Ollama. Any address that speaks OpenAI's API will do.\n"
+        "          Every word spoken goes to it, and it may send them on, as Ollama's cloud models do."
     ),
     "none": "No words are sent anywhere to be translated. Everyone reads them as they were spoken.",
 }
@@ -78,7 +78,10 @@ def set_up(folder: Path, terminal: Terminal, hardware: Hardware, *, ask: bool) -
     file = folder / settings.FILE_NAME
     if file.exists() and not ask:
         settings.read(file)
-        terminal.say(f"Running as {file} says. To be asked again: scripts/run-at-home --ask")
+        terminal.say(
+            f"Using your answers kept in {file}. To change the speech models, who translates or how phones connect: "
+            "scripts/run-at-home --ask"
+        )
         return
     terminal.say(
         f"Voicewell will run on {gpu.name}, with {gpu.memory_gb} GB of memory. What is said is heard and written down "
@@ -188,7 +191,7 @@ def _translator(terminal: Terminal, before: TranslatorChoice) -> TranslatorChoic
                 if key := _key(terminal, "Your Anthropic key", before=kept):
                     return Haiku(key)
                 terminal.say("Haiku needs a key. You can make one at https://platform.claude.com.")
-            case "server":
+            case "local":
                 return _server(terminal, before if isinstance(before, OpenAiCompatible) else None)
             case "none":
                 return NoTranslator()
