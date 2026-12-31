@@ -7,8 +7,7 @@ from typing import Literal, Protocol
 from voicewell.session.asks import Asks, AsksWriter, ItsSession
 from voicewell.session.ids import TurnId
 from voicewell.session.messages import Bubble, BubbleGone, Progress
-from voicewell.session.spoken_words import said_since
-from voicewell.session.turns import Settled, StillSaid, Turns
+from voicewell.session.turns import Settled, TurnNow, Turns
 from voicewell.session.writer import ToTranslate
 from voicewell.shared.languages import LanguageCode
 
@@ -69,14 +68,19 @@ class _Caption:
         asked = self._asked_of(now)
         return asked is not None and asked.stands == "asked"
 
-    def came(self, about: Settled, words: str) -> "_Caption":
-        return self if self._asked_of(about) is None else _Caption(_Written(about, words), None)
+    def came(self, about: Settled, words: str, *, now: Settled | None) -> "_Caption":
+        if self._asked_of(about) is not None:
+            return _Caption(_Written(about, words), None)
+        adds = self.last is None or about.phrases.keys() > self.last.of.phrases.keys()
+        still_stands = now is not None and now.goes_on_from(about)
+        return replace(self, last=_Written(about, words)) if adds and still_stands else self
 
-    def came_to_nothing(self, question: _Question, now: Settled | StillSaid | None) -> "_Caption":
+    def came_to_nothing(self, question: _Question, now: Settled | None) -> "_Caption":
         if self.asked is None or self.asked.question is not question:
             return self
         asked = _Asking(question, "came_to_nothing")
-        return _Caption(None if isinstance(now, Settled) and asked.is_given_up_on(now) else self.last, asked)
+        stands = self.last is not None and now is not None and now.goes_on_from(self.last.of)
+        return _Caption(self.last if stands or now is None or not asked.is_given_up_on(now) else None, asked)
 
     def for_new_readers(self) -> "_Caption":
         if self.asked is None or self.asked.stands == "asked":
@@ -200,9 +204,18 @@ class Captions:
             for language, captions in self._in.items()
             if self._is_read(language)
             for turn, caption in captions.items()
-            if isinstance(now := self._turns.now(turn), Settled) and caption.is_coming(now)
+            if (now := self._settled(turn)) is not None and caption.is_coming(now)
         }
         return coming.union(self._turns.still_changing())
+
+    def _settled(self, turn: TurnId) -> Settled | None:
+        now = self._turns.now(turn)
+        return None if now is None else now.settled
+
+    def _shown_of(self, turn: TurnId) -> TurnNow:
+        now = self._turns.now(turn)
+        assert now is not None, "a Bubble goes with its turn"
+        return now
 
     def _bring_up_to_date(self, turns: Sequence[TurnId], languages: Iterable[LanguageCode]) -> None:
         for language in languages:
@@ -213,15 +226,15 @@ class Captions:
                 bubbles.show(turn, partial(self._bubble, turn))
 
     def _caption(self, language: LanguageCode, turn: TurnId) -> None:
-        captions, now = self._in[language], self._turns.now(turn)
+        captions, now = self._in[language], self._settled(turn)
         caption = captions.get(turn)
-        if caption is None or not isinstance(now, Settled):
+        if caption is None or now is None:
             return
         writer = self._asks.writer
         if writer is None or now.language == language:
             captions[turn] = _Caption(_Written(now, now.said.words), None)
-        elif caption.is_of(now):
-            captions[turn] = replace(caption, asked=None)
+        elif caption.last is not None and caption.is_of(now):
+            captions[turn] = _Caption(_Written(now, caption.last.words), None)
         elif caption.is_to_be_asked(now) and self._is_waited_for(turn, language) and not self._session.is_over:
             question = _Question(language, turn, now)
             captions[turn] = replace(caption, asked=_Asking(question, "asked"))
@@ -234,10 +247,11 @@ class Captions:
             if words is None:
                 nothing_came()
             else:
-                self._now(language, turn, lambda caption: caption.came(about, words))
+                now = self._settled(turn)
+                self._now(language, turn, lambda caption: caption.came(about, words, now=now))
 
         def nothing_came() -> None:
-            now = self._turns.now(turn)
+            now = self._settled(turn)
             self._now(language, turn, lambda caption: caption.came_to_nothing(question, now))
 
         request = ToTranslate(language, about.said, about.or_perhaps, about.before)
@@ -250,23 +264,28 @@ class Captions:
             self._bring_up_to_date([turn], [language])
 
     def _progress(self, language: LanguageCode, turn: TurnId) -> Progress:
-        now = self._turns.now(turn)
-        progress = self._in[language][turn].progress(now) if isinstance(now, Settled) else "on_its_way"
+        now = self._shown_of(turn)
+        settled = None if now.being_said else now.settled
+        progress = "on_its_way" if settled is None else self._in[language][turn].progress(settled)
         if self._session.is_over:
             return "written" if progress == "written" else "not_captioned"
-        return "on_its_way" if isinstance(now, StillSaid) or now is None or now.may_change else progress
+        return "on_its_way" if now.may_change else progress
 
     def _bubble(self, turn: TurnId, language: LanguageCode) -> Bubble:
-        now, last, progress = self._turns.now(turn), self._in[language][turn].last, self._progress(language, turn)
-        assert now is not None, "a Bubble goes with its turn"
-        heard = now.words if isinstance(now, StillSaid) else now.said.words
-        since = None if last is None else said_since(last.of.said.words, now=heard)
-        if last is None or since is None:
+        now, last, progress = self._shown_of(turn), self._in[language][turn].last, self._progress(language, turn)
+        settled = now.settled
+        heard = _joined("" if settled is None else settled.said.words, now.being_said)
+        since = None if last is None or settled is None else settled.said_since(last.of)
+        if last is None or settled is None or since is None:
             return Bubble(turn, "", heard, progress)
-        in_doubt = progress == "written" and isinstance(now, Settled) and not now.sure
-        caption = f"{last.words} {since}".strip() + (_NOT_SURE if in_doubt else "")
+        in_doubt = progress == "written" and not settled.sure
+        caption = _joined(last.words, since, now.being_said) + (_NOT_SURE if in_doubt else "")
         as_spoken = self._asks.writer is None or last.of.language == language
         return Bubble(turn, caption, None if as_spoken else heard, progress)
+
+
+def _joined(*words: str) -> str:
+    return " ".join(each for each in words if each)
 
 
 def _gives_way(bubble: Bubble, *, to: Bubble) -> bool:

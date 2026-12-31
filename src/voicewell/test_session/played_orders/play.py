@@ -7,8 +7,8 @@ from functools import partial
 
 from voicewell.played_phone import Screen
 from voicewell.session.conversation import Conversation
-from voicewell.session.hearing import LiveTurn, SettledTurn, TurnGone
-from voicewell.session.ids import AudioKey, TurnId
+from voicewell.session.hearing import CarriesOn, LivePhrase, PhraseGone, SettledPhrase
+from voicewell.session.ids import AudioKey, PhraseId
 from voicewell.session.listener import HeardAs, HeardLive
 from voicewell.session.messages import CaughtUp, EndSession, FromPhoneLetIn, LanguageChosen, NameVoice, ToPhone
 from voicewell.shared.desk_link import Orders
@@ -28,7 +28,6 @@ from voicewell.test_session.played_orders.events import (
     Names,
     Question,
     Settles,
-    SettlesWithMore,
     TimePasses,
 )
 from voicewell.test_session.played_orders.held_asks import Asked, HeldAsks
@@ -38,17 +37,20 @@ SPOKEN: LanguageCode = "eng_Latn"
 _ENOUGH_EVENTS = 100
 _LONGER_THAN_ANYONE_WAITS_SECONDS = 600.0
 _WHEN = datetime(2026, 1, 1, tzinfo=UTC)
+_PAUSE_SECONDS = 0.5
 
 type _Events = Iterator[tuple[Event, Callable[[], None]]]
 
 
 @dataclass(frozen=True)
 class Cast:
-    turns: int
+    speakers: int
+    phrases: int
     phones: tuple[str, ...]
     languages: tuple[LanguageCode, ...]
     names: tuple[str, ...]
     translated: bool
+    phrase_seconds: float = 1.0
 
 
 @dataclass(frozen=True)
@@ -96,17 +98,18 @@ class Play:
         self._asks = HeldAsks(has_a_writer=cast.translated)
         self._conversation = Conversation(self._order.keys, (), self._asks)
         self._phones: dict[str, PlayedPhone] = {}
-        self._said: set[TurnId] = set()
-        self._settled = Counter[TurnId]()
-        self._live: set[TurnId] = set()
+        self._carries_on: dict[PhraseId, PhraseId | None] = {}
+        self._last_said_live: dict[PhraseId, str] = {}
+        self._live: set[PhraseId] = set()
+        self._gone: set[PhraseId] = set()
         self._credits_low = False
 
-    def may_happen(self) -> Mapping[Event, Callable[[], None]]:
-        return dict(self._events())
+    def may_happen(self) -> Sequence[Event]:
+        return [event for event, _ in self._events()]
 
     def happens(self, event: Event) -> Moment:
         asked = self._asked_by(event) if isinstance(event, IsAnswered) else None
-        self.may_happen()[event]()
+        next(happen for each, happen in self._events() if each == event)()
         return Moment(
             event,
             asked,
@@ -118,12 +121,12 @@ class Play:
         )
 
     def all_goes_well(self) -> Iterator[Event]:
-        for turn in () if self._conversation.is_over else sorted(self._live):
-            yield Settles(turn, _words(turn))
+        for phrase in () if self._conversation.is_over else sorted(self._live):
+            yield self._settling(phrase, before=self._carries_on[phrase])
         for _ in range(_ENOUGH_EVENTS):
-            answers = [event for event in self.may_happen() if isinstance(event, IsAnswered)]
-            if answers:
-                yield answers[0]
+            answer = next((event for _, event in self._answers()), None)
+            if answer is not None:
+                yield answer
             elif not self._conversation.all_saved:
                 yield TimePasses(min(self._asks.moments))
 
@@ -158,33 +161,64 @@ class Play:
         asked.may_answer[event.how]()
 
     def _somebody_talks(self) -> _Events:
-        for turn in map(TurnId, range(1, self._cast.turns + 1)):
-            words, more = _words(turn), f"{_words(turn)} and more"
-            if turn in self._live:
-                yield Settles(turn, words), partial(self._settles, turn, words)
-                yield SettlesWithMore(turn, more), partial(self._settles, turn, more)
-                yield Goes(turn), partial(self._goes, turn)
-            elif turn <= len(self._said) + 1:
-                says = more if turn in self._said else words
-                yield IsSaid(turn, says), partial(self._is_said, turn, says)
+        carried_on = set(self._carries_on.values())
+        for phrase, before in self._carries_on.items():
+            if phrase in self._live | self._gone:
+                yield from self._is_heard(phrase, before=before, is_over=phrase in carried_on)
+            if phrase in self._live:
+                yield Goes(phrase), partial(self._goes, phrase)
+        if (newest := len(self._carries_on) + 1) <= self._cast.phrases:
+            speakers = sum(before is None for before in self._carries_on.values())
+            somebody_new = [None] if speakers < self._cast.speakers else []
+            for before in [*somebody_new, *(each for each in self._carries_on if each not in carried_on)]:
+                yield from self._is_heard(PhraseId(newest), before=before, is_over=False)
 
-    def _is_said(self, turn: TurnId, words: str) -> None:
-        self._said.add(turn)
-        self._live.add(turn)
-        self._conversation.turns.heard(LiveTurn(turn, 1.0, HeardLive(words, _sound(turn))))
+    def _is_heard(self, phrase: PhraseId, *, before: PhraseId | None, is_over: bool) -> _Events:
+        if not is_over:
+            words = _words(phrase)
+            says = IsSaid(phrase, f"{words} and more" if self._last_said_live.get(phrase) == words else words, before)
+            yield says, partial(self._is_said, says)
+        if not self._is_still_said(before):
+            settling = self._settling(phrase, before=before)
+            yield settling, partial(self._settles, settling)
 
-    def _settles(self, turn: TurnId, words: str) -> None:
-        self._live.discard(turn)
-        self._settled[turn] += 1
-        self._asks.are_words_of(turn, words)
-        heard = _MadeUpHeard((HeardAs(SPOKEN, words, -1.0),), _sound(turn))
+    def _is_still_said(self, phrase: PhraseId | None) -> bool:
+        while phrase in self._gone:
+            phrase = self._carries_on[phrase]
+        return phrase in self._live
+
+    def _settling(self, phrase: PhraseId, *, before: PhraseId | None) -> Settles:
+        return Settles(phrase, _words(phrase), before, self._cast.phrase_seconds)
+
+    def _is_said(self, says: IsSaid) -> None:
+        phrase = says.phrase
+        self._carries_on[phrase] = says.carries_on
+        self._last_said_live[phrase] = says.words
+        self._gone.discard(phrase)
+        self._live.add(phrase)
+        live = HeardLive(says.words, self._sound(phrase))
+        self._conversation.turns.heard(LivePhrase(phrase, _after(says.carries_on), 1.0, live))
+
+    def _settles(self, settling: Settles) -> None:
+        phrase, seconds = settling.phrase, settling.seconds
+        self._carries_on[phrase] = settling.carries_on
+        self._gone.discard(phrase)
+        self._live.discard(phrase)
+        heard = _MadeUpHeard((HeardAs(SPOKEN, settling.words, -1.0),), self._sound(phrase))
+        start = _WHEN + timedelta(seconds=phrase * seconds)
         self._conversation.turns.heard(
-            SettledTurn(turn, 1.0, heard, _WHEN, _WHEN + timedelta(seconds=self._settled[turn]))
+            SettledPhrase(phrase, _after(settling.carries_on), 1.0, heard, start, start + timedelta(seconds=seconds))
         )
 
-    def _goes(self, turn: TurnId) -> None:
-        self._live.discard(turn)
-        self._conversation.turns.heard(TurnGone(turn))
+    def _goes(self, phrase: PhraseId) -> None:
+        self._live.discard(phrase)
+        self._gone.add(phrase)
+        self._conversation.turns.heard(PhraseGone(phrase, _after(self._carries_on[phrase])))
+
+    def _sound(self, phrase: PhraseId) -> tuple[float, ...]:
+        while (before := self._carries_on[phrase]) is not None:
+            phrase = before
+        return (1.0, 0.0) if phrase % 2 else (0.0, 1.0)
 
     def _credits_are(self, *, low: bool) -> None:
         self._credits_low = low
@@ -221,9 +255,9 @@ class Play:
         self._conversation.phones.left(self._phones.pop(name))
 
 
-def _words(turn: TurnId) -> str:
-    return f"point {turn}"
+def _words(phrase: PhraseId) -> str:
+    return f"point {phrase}"
 
 
-def _sound(turn: TurnId) -> tuple[float, ...]:
-    return (1.0, 0.0) if turn % 2 else (0.0, 1.0)
+def _after(phrase: PhraseId | None) -> CarriesOn | None:
+    return None if phrase is None else CarriesOn(phrase, _PAUSE_SECONDS)

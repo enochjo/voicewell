@@ -28,11 +28,11 @@ from voicewell.test_session.playing import (
     who_said,
 )
 
-GOES_ON = (Said("Ann", 1.0, "we will meet", EVERY_PHONE), Said("Ann", 3.6, "...", EVERY_PHONE))
+GOES_ON = (Said("Ann", 1.0, "we will meet", EVERY_PHONE), Said("Ann", 3.6, "there", EVERY_PHONE))
 
 
 def fails_until_it_goes_on(request: ToRead | ToTranslate) -> bool:
-    return isinstance(request, ToTranslate) and not request.said.words.endswith("...")
+    return isinstance(request, ToTranslate) and not request.said.words.endswith("there")
 
 
 class TestReading:
@@ -308,7 +308,7 @@ class TestReading:
         async with a_session(GOES_ON, writer=slow) as session:
             host = await the_host_hearing(session, GOES_ON, seconds=14, reads="kor_Hang")
 
-            assert shown(host) == ["[kor_Hang] WE WILL MEET ..."]
+            assert shown(host) == ["[kor_Hang] WE WILL MEET THERE"]
 
     @played
     async def test_a_translation_that_breaks_down_leaves_the_words_as_heard(self) -> None:
@@ -337,7 +337,7 @@ class TestReading:
             writers[0].delay = 0.3
             await session.play_for(9)
 
-            assert shown(host) == ["[kor_Hang] WE WILL MEET ..."]
+            assert shown(host) == ["[kor_Hang] WE WILL MEET THERE"]
 
     @played
     async def test_a_finished_caption_stays_until_the_one_in_the_new_language_comes(self) -> None:

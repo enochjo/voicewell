@@ -82,6 +82,7 @@ layers = [
     "captions | group_voices",
     "turns",
     "asks",
+    "spoken_language",
     "hearing | spoken_words | writer",
     "listener | messages | voices",
     "ids",

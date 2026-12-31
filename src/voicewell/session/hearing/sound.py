@@ -47,6 +47,9 @@ class Sound:
     def loudness(self, since: float, *, to: float) -> torch.Tensor:
         return self._loudness.between(self._place(since), end=self._place(to))
 
+    def quietest(self, start: int, *, end: int) -> int:
+        return self._loudness.quietest(start, end=end)
+
     def forget_before(self, time: float, *, loudness_before: float) -> None:
         self._loudness.forget_before(self._place(loudness_before))
         place = self._place(time)

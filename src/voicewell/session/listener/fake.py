@@ -11,8 +11,9 @@ import numpy as np
 import numpy.typing as npt
 import torch
 
-from voicewell.session.ids import AudioKey, TurnId
+from voicewell.session.ids import AudioKey, PhraseId
 from voicewell.session.listener import (
+    RATE,
     DiarizerStep,
     HeardAs,
     HeardLive,
@@ -25,8 +26,11 @@ from voicewell.session.listener import (
 from voicewell.shared.languages import SPEAKABLE, LanguageCode, may_be_heard
 
 _WORD_SECONDS = 0.5
-_INTO_A_WORD_SECONDS = 0.125
-_TELLS_A_WORD_SECONDS = 0.25
+_BETWEEN_WORDS_SECONDS = 0.04
+_SOFTER = 0.1
+_INTO_A_WORD = 0.25
+_TELLS_A_WORD = 0.5
+_HALF_A_SAMPLE = 0.5 / RATE
 _SOUND = 0.01
 _REAL_SPEAKERS = 8
 _SOUND_RATE = 48_000
@@ -53,10 +57,12 @@ class Said:
     unlike_everyone: bool = False
     diarizer_is_torn: bool = False
     diarizer_is_torn_at: float | None = None
+    lasts: float | None = None
+    parts_words: bool = False
 
     @property
     def end(self) -> float:
-        return self.at + len(self.words.split()) * _WORD_SECONDS
+        return self.at + (len(self.words.split()) * _WORD_SECONDS if self.lasts is None else self.lasts)
 
     def loudness(self, recording: str) -> float:
         return self.heard_by.get(recording, 0) if isinstance(self.heard_by, Mapping) else self.heard_by
@@ -72,7 +78,14 @@ def sound_at(
         for said in script:
             if loudness := said.loudness(recording):
                 talking = (times >= said.at) & (times < said.end)
-                sound += talking * loudness * _voice(f"{said.speaker} {said.words}", times - said.at)
+                ends_a_word = (times - said.at) % _WORD_SECONDS >= _WORD_SECONDS - _BETWEEN_WORDS_SECONDS
+                softer = said.parts_words & ends_a_word
+                sound += (
+                    talking
+                    * loudness
+                    * torch.where(softer, _SOFTER, 1.0)
+                    * _voice(f"{said.speaker} {said.words}", times - said.at)
+                )
         return (sound * 32767).round().short().numpy()
 
     return hears
@@ -137,11 +150,11 @@ class FakeListener:
         await self.has_time_to_hear.acquire()
         return [self._chances(step) for step in steps]
 
-    async def live(self, talking: Mapping[TurnId, Stretch]) -> Mapping[TurnId, HeardLive]:
+    async def live(self, talking: Mapping[PhraseId, Stretch]) -> Mapping[PhraseId, HeardLive]:
         await self.has_time_for_live.acquire()
         return {
-            turn: HeardLive(words, self._voiceprint(stretch))
-            for turn, stretch in talking.items()
+            phrase: HeardLive(words, self._voiceprint(stretch))
+            for phrase, stretch in talking.items()
             if (words := self._words(stretch))
         }
 
@@ -204,18 +217,17 @@ class FakeListener:
 
     def _words(self, stretch: Stretch) -> str:
         words = [
-            (said.at + number * _WORD_SECONDS, word)
+            (said.at + number * _WORD_SECONDS, word, _WORD_SECONDS if said.lasts is None else said.lasts)
             for said in self._lines(stretch.recording)
             for number, word in enumerate(said.words.split())
         ]
-        return " ".join(word for start, word in sorted(words) if self._sounds(stretch, start))
+        return " ".join(word for start, word, lasts in sorted(words) if self._sounds(stretch, start, lasts=lasts))
 
     @staticmethod
-    def _sounds(stretch: Stretch, start: float) -> bool:
-        middle = stretch.whole.within(
-            start + _INTO_A_WORD_SECONDS, to=start + _INTO_A_WORD_SECONDS + _TELLS_A_WORD_SECONDS
-        )
-        return middle.seconds >= _TELLS_A_WORD_SECONDS and bool(middle.samples.square().mean().sqrt() >= _SOUND)
+    def _sounds(stretch: Stretch, start: float, *, lasts: float) -> bool:
+        since, seconds = start + lasts * _INTO_A_WORD, lasts * _TELLS_A_WORD
+        middle = stretch.whole.within(since, to=since + seconds)
+        return middle.seconds >= seconds - _HALF_A_SAMPLE and bool(middle.samples.square().mean().sqrt() >= _SOUND)
 
 
 @dataclass(frozen=True)

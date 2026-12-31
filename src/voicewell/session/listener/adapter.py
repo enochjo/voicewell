@@ -4,7 +4,7 @@ from dataclasses import dataclass
 
 import torch
 
-from voicewell.session.ids import TurnId
+from voicewell.session.ids import PhraseId
 from voicewell.session.listener import RATE, DiarizerStep, HeardAs, HeardLive, Streaming, Stretch
 from voicewell.session.listener.diarizer import Diarizer
 from voicewell.session.listener.gpu import gpu_here, has_to_fit
@@ -35,14 +35,16 @@ class GpuListener:
     async def who_talks(self, steps: Sequence[DiarizerStep]) -> list[torch.Tensor]:
         return await asyncio.to_thread(self._diarizer, steps)
 
-    async def live(self, talking: Mapping[TurnId, Stretch]) -> Mapping[TurnId, HeardLive]:
-        lines = {turn: _as_loud(stretch.whole.samples) for turn, stretch in talking.items()}
+    async def live(self, talking: Mapping[PhraseId, Stretch]) -> Mapping[PhraseId, HeardLive]:
+        lines = {phrase: _as_loud(stretch.whole.samples) for phrase, stretch in talking.items()}
         return {
-            turn: HeardLive(
+            phrase: HeardLive(
                 words,
-                await asyncio.to_thread(self._how_it_sounds, [talking[turn].voice[-_GUESSES_WHO_BY_SECONDS * RATE :]]),
+                await asyncio.to_thread(
+                    self._how_it_sounds, [talking[phrase].voice[-_GUESSES_WHO_BY_SECONDS * RATE :]]
+                ),
             )
-            for turn, words in (await self._gpu.does(self._words.live, lines)).items()
+            for phrase, words in (await self._gpu.does(self._words.live, lines)).items()
             if words
         }
 

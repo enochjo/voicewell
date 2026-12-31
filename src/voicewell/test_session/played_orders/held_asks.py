@@ -1,9 +1,10 @@
+import re
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import replace
 from functools import partial
 
 from voicewell.session.asks import in_time
-from voicewell.session.ids import TurnId
+from voicewell.session.ids import PhraseId
 from voicewell.session.listener import Heard, HeardAs
 from voicewell.session.writer import ToRead, ToTranslate
 from voicewell.shared.desk_link import EnrolledVoice, VoiceForgotten, VoiceId
@@ -42,25 +43,19 @@ class HeldAsks:
         self.writer = self if has_a_writer else None
         self.held: list[Asked] = []
         self.kept: dict[VoiceId, EnrolledVoice] = {}
-        self._said_in: dict[str, TurnId] = {}
         self._timers: list[_Timer] = []
         self._limits: list[Callable[[], object]] = []
-
-    def are_words_of(self, turn: TurnId, words: str) -> None:
-        self._said_in[words] = turn
 
     def readings(
         self, request: ToRead, then: Callable[[tuple[str, ...] | None], None], *, if_late: Callable[[], None]
     ) -> None:
         likeliest = request.hearings[-1]
-        other, turn = likeliest.replace("point", "joint"), self._said_in[likeliest]
-        self.are_words_of(turn, other)
         answered = in_time(then, if_late=if_late, after=self._limit)
         self._hold(
-            ReadingOf(turn, likeliest),
+            ReadingOf(_newest_in(likeliest), likeliest),
             {
-                "confirms the words": partial(answered, (likeliest,)),
-                "finds other words": partial(answered, (other,)),
+                "confirms the words": partial(answered, (read_as(likeliest, "confirms the words"),)),
+                "finds other words": partial(answered, (read_as(likeliest, "finds other words"),)),
                 "finds no words": partial(answered, ()),
                 "fails": partial(answered, None),
             },
@@ -75,7 +70,7 @@ class HeldAsks:
         then: Callable[[Sequence[HeardAs] | None], None],
     ) -> None:
         self._hold(
-            JudgingOf(self._said_in[readings[0]], readings[0]),
+            JudgingOf(_newest_in(readings[0]), readings[0]),
             {
                 "is judged": partial(then, [HeardAs(language, words, 0.0) for words in readings]),
                 "fails": partial(then, None),
@@ -88,7 +83,7 @@ class HeldAsks:
         words = request.said.words
         answered = in_time(then, if_late=if_late, after=self._limit)
         self._hold(
-            TranslationOf(self._said_in[words], words, request.into),
+            TranslationOf(words, request.into),
             {
                 "is translated": partial(answered, translated(words, into=request.into)),
                 "fails": partial(answered, None),
@@ -155,3 +150,17 @@ class HeldAsks:
 
 def translated(words: str, *, into: LanguageCode) -> str:
     return f"[{into}] {words}"
+
+
+def read_as(words: str, how: How) -> str:
+    if how == "finds other words":
+        return " ".join(f"joint {phrase}" for phrase in phrases_in(words))
+    return " ".join(f"{each.rstrip('.').capitalize()}." for each in phrases_in(words).values())
+
+
+def phrases_in(words: str) -> Mapping[PhraseId, str]:
+    return {PhraseId(int(each[1])): each[0] for each in re.finditer(r"\w+ (\d+)\.?", words)}
+
+
+def _newest_in(words: str) -> PhraseId:
+    return [*phrases_in(words)][-1]

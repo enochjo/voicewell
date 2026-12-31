@@ -13,6 +13,7 @@ _LOUDEST_DECIBELS = 20.0
 _QUIETEST = 1e-9
 _SILENCE = 10 * math.log10(_QUIETEST)
 _SAME_SPEECH = 0.5
+_A_MOMENT = 5
 
 
 class Loudness:
@@ -41,6 +42,11 @@ class Loudness:
         if first < last:
             heard[:, first - since : last - since] = self._kept[:, first - self._kept_from : last - self._kept_from]
         return heard
+
+    def quietest(self, start: int, *, end: int) -> int:
+        power = (10 ** (self.between(start, end=end) / 10)).sum(dim=0)
+        moments = power.unfold(0, _A_MOMENT, 1).sum(dim=1)
+        return (start // _STEP + int(moments.argmin())) * _STEP + _A_MOMENT * _STEP // 2
 
     def forget_before(self, place: int) -> None:
         step = place // _STEP

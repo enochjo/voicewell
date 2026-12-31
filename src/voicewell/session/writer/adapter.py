@@ -12,7 +12,7 @@ from voicewell.shared.translator.adapter import translator_of
 
 __all__ = ["PromptingWriter", "writer_of"]
 
-_MOST_TOKENS = 1024
+_MOST_TOKENS = 4096
 _READ = """\
 People in one room talk with each other, each in their own language. Speech recognisers wrote down the newest turn, \
 spoken in {language}, by sound alone. They mishear: a word may be swapped for one that sounds alike, letters may be \
@@ -23,6 +23,8 @@ there. They differ where the hearings leave doubt: a word that sounds alike, a n
 Every word must come from the sound of the hearings. The conversation only helps to choose between words that sound \
 alike: never repeat, finish or answer it, and add nothing. One or two words stay one or two words. Write numbers in \
 words, as spoken. Use capitals and punctuation, with a question mark for a question.
+People pause in the middle of a sentence, so the turn may not be over yet. End it with a full stop or question mark \
+only if its last sentence is complete; otherwise end it with a comma or with nothing.
 Only if the hearings are plainly no words at all, such as a cough or "hm", give no reading."""
 _TRANSLATE = """\
 You interpret for people in one room who speak different languages. Say the newest turn in {language}, just as that \

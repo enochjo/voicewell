@@ -24,11 +24,10 @@ from voicewell.test_session.played_orders.events import (
     Question,
     ReadingOf,
     Settles,
-    SettlesWithMore,
     TimePasses,
     TranslationOf,
 )
-from voicewell.test_session.played_orders.held_asks import NAME_ELSEWHERE, Asked, translated
+from voicewell.test_session.played_orders.held_asks import NAME_ELSEWHERE, Asked, phrases_in, read_as, translated
 from voicewell.test_session.played_orders.play import SPOKEN, Cast, Moment, Play, PlayedPhone
 from voicewell.test_session.played_orders.shape import shape_of
 
@@ -56,13 +55,14 @@ __all__ = [
     "PlayedPhone",
     "ReadingOf",
     "Settles",
-    "SettlesWithMore",
     "TimePasses",
     "TranslationOf",
     "Tried",
     "Watcher",
     "every_order",
+    "phrases_in",
     "random_orders",
+    "read_as",
     "translated",
 ]
 

@@ -1,7 +1,7 @@
 from dataclasses import dataclass
 from typing import Literal
 
-from voicewell.session.ids import TurnId
+from voicewell.session.ids import PhraseId, TurnId
 from voicewell.shared.languages import LanguageCode
 
 type How = Literal[
@@ -19,19 +19,18 @@ type How = Literal[
 
 @dataclass(frozen=True)
 class ReadingOf:
-    turn: TurnId
+    phrase: PhraseId
     words: str
 
 
 @dataclass(frozen=True)
 class JudgingOf:
-    turn: TurnId
+    phrase: PhraseId
     words: str
 
 
 @dataclass(frozen=True)
 class TranslationOf:
-    turn: TurnId
     words: str
     into: LanguageCode
 
@@ -51,25 +50,22 @@ type Question = ReadingOf | JudgingOf | TranslationOf | KeepingOf | Forgetting
 
 @dataclass(frozen=True)
 class IsSaid:
-    turn: TurnId
+    phrase: PhraseId
     words: str
+    carries_on: PhraseId | None = None
 
 
 @dataclass(frozen=True)
 class Settles:
-    turn: TurnId
+    phrase: PhraseId
     words: str
-
-
-@dataclass(frozen=True)
-class SettlesWithMore:
-    turn: TurnId
-    words: str
+    carries_on: PhraseId | None = None
+    seconds: float = 1.0
 
 
 @dataclass(frozen=True)
 class Goes:
-    turn: TurnId
+    phrase: PhraseId
 
 
 @dataclass(frozen=True)
@@ -127,7 +123,6 @@ class EndsIt:
 type Event = (
     IsSaid
     | Settles
-    | SettlesWithMore
     | Goes
     | IsAnswered
     | TimePasses

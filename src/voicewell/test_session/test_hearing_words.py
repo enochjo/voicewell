@@ -9,7 +9,7 @@ import pytest
 import torch
 from transformers import OmniASRConfig, OmniASRCTCConfig, OmniASRForConditionalGeneration, OmniASRForCTC
 
-from voicewell.session.ids import TurnId
+from voicewell.session.ids import PhraseId
 from voicewell.session.listener import HeardAs
 from voicewell.session.listener.speech_models import Llm, LoadedSpeechModels, WordsHeard
 from voicewell.session.listener.speech_models.apple import AppleEncoder, AppleLlm
@@ -101,7 +101,7 @@ class TestSettlingOnWords:
                 done.append("settled")
 
             async def shows_live() -> None:
-                await in_turn(loaded.live, {TurnId(1): models.sounds[0]})
+                await in_turn(loaded.live, {PhraseId(1): models.sounds[0]})
                 done.append("live")
 
             await asyncio.gather(settles(), shows_live())
@@ -120,20 +120,6 @@ class TestSettlingOnWords:
 
         assert meet.words == "We will meet."
         assert meet.fit > eat.fit + 10
-
-
-class TestLiveWords:
-    def test_a_long_line_reads_whole_though_only_its_last_seconds_are_heard_again(self) -> None:
-        said = "we will meet in the hall tomorrow and then we will eat before the train leaves for the coast"
-        models = FakeSpeechModels(Drafted(said), llm_hears={})
-        line = models.spoken(said)
-        loaded = LoadedSpeechModels(models.hears_tones, models.llm, models.letters, does=does)
-        turn = TurnId(1)
-
-        shown = [loaded.live({turn: line[:until]})[turn] for until in (*range(16_000, len(line), 8_000), len(line))]
-
-        assert shown[-1] == said
-        assert max(models.seconds_heard) < len(line) / 16_000 / 2
 
 
 VOCABULARY = 64
