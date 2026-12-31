@@ -35,7 +35,7 @@ def _set_up(
 
 
 def _kept(folder: Path) -> Settings:
-    return settings.read(folder / settings.FILE_NAME).settings
+    return settings.read(folder / settings.FILE_NAME)
 
 
 def _translated_by(folder: Path, keys: KeyStore, *answers: str) -> TranslatorChoice:
@@ -179,6 +179,7 @@ def test_a_mac_with_macos_14_or_later_is_asked_the_questions(tmp_path: Path, rel
         ("TRANSLATOR=local", ("SERVER_MODEL",)),
         ("TRANSLATOR=local\nSERVER_MODEL=gemma\nSERVER_ADDRESS=localhost:11434/v1", ("SERVER_ADDRESS",)),
         ("CTCS=3B", ("CTCS",)),
+        ("PRECISION=4-bit", ("PRECISION", "half", "8-bit")),
     ],
 )
 def test_a_slip_in_the_file_is_told_with_what_is_allowed_there(
@@ -200,6 +201,13 @@ def test_with_a_slip_in_the_file_the_questions_start_from_the_rest_of_it(tmp_pat
     (told,) = [line for line in terminal.shown.splitlines() if "CTCS" in line]
     assert str(file) in told
     assert {"CTC", "SERVER_ADDRESS"} <= set(re.findall(r"\w+", told))
+
+
+def test_a_mac_is_offered_what_suits_a_mac_for_a_missing_or_wrong_line(tmp_path: Path) -> None:
+    (tmp_path / settings.FILE_NAME).write_text("CTC=2B\nTRANSLATOR=none\n")
+    _set_up(tmp_path, *[_ENTER] * 4, on=_MAC)
+
+    assert _kept(tmp_path) == Settings("300M", "300M", "8-bit", "none", _OLLAMA, None)
 
 
 def test_an_address_that_can_not_work_is_asked_for_again(tmp_path: Path) -> None:

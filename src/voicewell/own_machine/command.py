@@ -11,19 +11,15 @@ from voicewell.own_machine.host_link import make_a_new_secret
 from voicewell.own_machine.key_store import KeyStore
 from voicewell.own_machine.key_store.adapter import ThisMachinesKeyStore
 from voicewell.own_machine.private_files import private_folder
-from voicewell.own_machine.settings import USUAL, Settings, TranslatorName, is_web_address
+from voicewell.own_machine.settings import Settings, TranslatorName, is_web_address
 from voicewell.own_machine.terminal import Terminal
 from voicewell.own_machine.terminal.adapter import ThisTerminal
 from voicewell.own_machine.translator_key import ANTHROPIC, ask_and_keep
-from voicewell.shared.machines import GpuMaker, this_machine
+from voicewell.shared.machines import this_machine
 from voicewell.shared.speech_models import CTC, PRECISIONS, ModelSize
 
 __all__ = ["set_up", "withdraw_the_host_link"]
 
-_AT_FIRST: Mapping[GpuMaker, Settings] = {
-    "NVIDIA": USUAL,
-    "Apple": replace(USUAL, ctc="300M", llm="300M", precision="8-bit"),
-}
 _ABOUT_TRANSLATORS: Mapping[TranslatorName, str] = {
     "haiku": "Claude Haiku, with your own Anthropic key.",
     "local": "An LLM you run yourself, such as with Ollama, at any address that speaks OpenAI's API.",
@@ -60,8 +56,10 @@ def set_up(folder: Path, terminal: Terminal, hardware: Hardware, *, keys: KeySto
         sys.exit(gpu.why)
     file = folder / settings.FILE_NAME
     terminal.say(f"Voicewell will run on {gpu.name}. Press Enter to take what is in [brackets].")
-    before = _last_answers(terminal, file) if file.exists() else _AT_FIRST[gpu.made_by]
-    settings.write(_translator(terminal, keys, _speech_models(terminal, gpu, before)), file)
+    last = settings.last_answers(file, gpu.made_by)
+    if last.mistakes:
+        terminal.say(f"\n{file} had mistakes, so the usual is offered in their place: {'; '.join(last.mistakes)}.")
+    settings.write(_translator(terminal, keys, _speech_models(terminal, gpu, last.settings)), file)
     terminal.say(f"\nYour choices are kept in {file}.")
 
 
@@ -70,21 +68,13 @@ def withdraw_the_host_link(folder: Path, terminal: Terminal) -> None:
     terminal.say("The old Host link opens nothing now, on any phone. The new one is shown once Voicewell is on.")
 
 
-def _last_answers(terminal: Terminal, file: Path) -> Settings:
-    kept = settings.read(file)
-    if kept.mistakes:
-        terminal.say(f"\n{file} had mistakes, so the usual is offered in their place: {'; '.join(kept.mistakes)}.")
-    return kept.settings
-
-
 def _speech_models(terminal: Terminal, gpu: Gpu, before: Settings) -> Settings:
     terminal.say(
         "\nSpeech models\nThe CTC writes the words while someone talks, and the LLM corrects them at each pause."
     )
     ctc, llm = _size(terminal, "CTC", before.ctc), _size(terminal, "LLM", before.llm)
     offered = PRECISIONS[gpu.made_by]
-    usual = before.precision if before.precision in offered else _AT_FIRST[gpu.made_by].precision
-    precision = _one_of(terminal, f"Precision, {', '.join(offered)}", offered, before=usual)
+    precision = _one_of(terminal, f"Precision, {', '.join(offered)}", offered, before=before.precision)
     return replace(before, ctc=ctc, llm=llm, precision=precision)
 
 

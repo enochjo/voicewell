@@ -95,7 +95,7 @@ def main() -> None:
     log_to_output(logging.WARNING)
     folder = private_folder(settings.OWN_FOLDER)
     file = folder / settings.FILE_NAME
-    chosen = settings.read(file).settings
+    chosen = settings.read(file)
     choice = with_its_key(chosen, ThisTerminal(), ThisMachinesKeyStore())
     clock = SystemClock()
     listening = listens_for_phones()
