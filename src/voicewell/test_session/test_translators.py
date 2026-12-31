@@ -13,7 +13,7 @@ from voicewell.session.writer.adapter import writer_of
 from voicewell.shared.clock.fake import SteppedClock
 from voicewell.shared.desk_link import NO_HAIKU
 from voicewell.shared.desk_link.fake import FakeFrontDesk
-from voicewell.shared.languages import SPEAKABLE
+from voicewell.shared.languages import SPEAKABLE, LanguageCode
 from voicewell.shared.translator import NoTranslator, OpenAiCompatible
 from voicewell.test_session.played_orders import (
     Cast,
@@ -51,6 +51,23 @@ class TestAnOpenAiCompatibleServer:
         assert {str(each.url) for each in asked} == {"http://127.0.0.1:11434/v1/chat/completions"}
         assert all("authorization" not in each.headers for each in asked)
         assert {json.loads(each.content)["model"] for each in asked} == {"qwen3:8b"}
+
+    @pytest.mark.parametrize(
+        ("reads", "named", "caption"),
+        [("rus_Cyrl", "russian", "Доброе утро"), ("ukr_Cyrl", "ukrainian", "Доброго ранку")],
+    )
+    @played
+    async def test_it_translates_into_russian_and_ukrainian(
+        self, reads: LanguageCode, named: str, caption: str
+    ) -> None:
+        asked: list[httpx2.Request] = []
+        writer = written_by(AT_HOME, says({named: caption}, asked, wrapped="{}"))
+        async with a_session(GOOD_MORNING, writer=writer) as session:
+            host = await the_host_hearing(session, GOOD_MORNING, seconds=30, reads=reads)
+
+            assert shown(host) == [caption]
+
+        assert any(f"Say the newest turn in {named.capitalize()}" in each.content.decode() for each in asked)
 
     @pytest.mark.parametrize(
         "wrapped",
@@ -191,13 +208,17 @@ def written_by(
 
 
 def says_in_korean(asked: MutableSequence[httpx2.Request], wrapped: str) -> Callable[[httpx2.Request], httpx2.Response]:
+    return says({"korean": "좋은 아침입니다"}, asked, wrapped=wrapped)
+
+
+def says(
+    translated: Mapping[str, str], asked: MutableSequence[httpx2.Request], *, wrapped: str
+) -> Callable[[httpx2.Request], httpx2.Response]:
     def answer(request: httpx2.Request) -> httpx2.Response:
         asked.append(request)
         is_to_read = b"readings" in request.content
         form: Mapping[str, object] = (
-            {"readings": ["Good morning everyone."]}
-            if is_to_read
-            else {"english": "Good morning.", "korean": "좋은 아침입니다"}
+            {"readings": ["Good morning everyone."]} if is_to_read else {"english": "Good morning.", **translated}
         )
         said = wrapped.replace("{}", json.dumps(form, ensure_ascii=False))
         return httpx2.Response(200, json={"choices": [{"finish_reason": "stop", "message": {"content": said}}]})

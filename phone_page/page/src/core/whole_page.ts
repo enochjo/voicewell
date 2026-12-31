@@ -37,7 +37,8 @@ export function pageOpened({ address, languages, kept: text }: PageOpening): Pag
   const hostLink = hostLinkIn(address);
   const { signIn, effects } = checking(kept, hostLink);
   const linked: readonly Effect[] = hostLink === null ? [] : [{ kind: "leave_link" }];
-  const placed = opened(address, kept.lastStart?.speaks ?? readableOf(languages), kept.key);
+  const speaks = kept.lastStart === null ? readableOf(languages) : kept.lastStart.speaks;
+  const placed = opened(address, speaks, kept.key);
   return { page: sealed({ place: placed.place, signIn }), effects: [...linked, ...effects, ...placed.effects] };
 }
 

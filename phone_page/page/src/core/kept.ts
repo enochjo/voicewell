@@ -9,7 +9,7 @@ export interface Kept {
   readonly key: SessionKey | null;
   readonly lastStart: {
     readonly group: Group;
-    readonly speaks: LanguageCode;
+    readonly speaks: LanguageCode | null;
     readonly speechModels: SpeechModels | null;
   } | null;
 }
@@ -40,10 +40,13 @@ export function readKept(text: string | null): Kept {
   return {
     signIn: typeof signIn === "string" ? named<SignInMark>(signIn) : null,
     key: typeof key === "string" ? named<SessionKey>(key) : null,
-    lastStart:
-      isOne(group, aGroup) && isReadable(speaks)
-        ? { group, speaks, speechModels: isOne(speechModels, someSpeechModels) ? speechModels : null }
-        : null,
+    lastStart: isOne(group, aGroup)
+      ? {
+          group,
+          speaks: isReadable(speaks) ? speaks : null,
+          speechModels: isOne(speechModels, someSpeechModels) ? speechModels : null,
+        }
+      : null,
   };
 }
 

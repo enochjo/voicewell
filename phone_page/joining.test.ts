@@ -102,7 +102,7 @@ describe("Joining a session", () => {
   });
 
   test("a phone whose language Voicewell doesn't read can't join until one is chosen", () => {
-    const { page } = guestChoosing(["xx-XX"]);
+    const { page } = guestChoosing(["pt-BR", "pt", "en-US", "en"]);
     const chosen = pageAfter(page, { kind: "speaks_chosen", language: "eng_Latn" }).page;
 
     expect(invitedOn(page)).toMatchObject({ line: something, ready: false });

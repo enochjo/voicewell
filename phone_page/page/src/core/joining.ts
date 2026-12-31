@@ -130,7 +130,14 @@ export function opened(address: string, speaks: LanguageCode | null, key: Kept["
   }
   return key === null
     ? { place: atStart({ speaks, problem: null }), effects: [] }
-    : waitingOn(startingUp({ speaks, session: { kind: "kept_key", key } }), 0);
+    : waitingOn(
+        startingUp({
+          speaks,
+          session: { kind: "kept_key", key },
+          invited: speaks === null ? { choosing: false } : null,
+        }),
+        0,
+      );
 }
 
 function startingUp(knows: Pick<StartingUp, "speaks" | "session"> & Partial<StartingUp>): StartingUp {
