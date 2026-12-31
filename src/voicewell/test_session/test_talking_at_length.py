@@ -1,5 +1,6 @@
 import functools
 import itertools
+import re
 import string
 from collections.abc import Callable
 
@@ -104,6 +105,19 @@ class TestTalkingAtLength:
             assert all_words(host).replace(".", "") == NEVER_PAUSING
             assert all(words.endswith(".") for words in shown(host))
             assert max(len(words.split()) for words in shown(host)) <= MOST_WORDS_IN_A_BUBBLE
+
+    @played
+    async def test_a_title_before_a_name_ends_no_bubble(self) -> None:
+        said = " ".join(f"{' '.join(words)} mr" for words in itertools.batched(NEVER_PAUSING.split(), 5))
+        script = [Said("Ann", 1.0, said, EVERY_PHONE, parts_words=True)]
+        with_titles = functools.partial(
+            FakeWriter, delay=0.3, suggests=lambda request: (re.sub(r"\bmr\b", "Mr.", request.hearings[0]),)
+        )
+        async with a_session(script, writer=with_titles) as session:
+            host = await the_host_hearing(session, script, seconds=60)
+
+            assert len(shown(host)) > 1
+            assert not any(words.endswith("Mr.") for words in shown(host)[:-1])
 
     @pytest.mark.parametrize(
         "writer",

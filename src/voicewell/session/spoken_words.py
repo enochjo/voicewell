@@ -12,7 +12,9 @@ _MAY_END_A_WORD = re.compile(
     rf"[{_KHMER_LETTER}](?:\u17d2[{_KHMER_LETTER}]|[^\s{_KHMER_LETTER}])*|[^\s{_KHMER_LETTER}]+"
 )
 _ENDS_A_SENTENCE = (".", "?", "!", "。", "？", "！", "។", "៕")
-_SENTENCES_END = re.compile(rf"(?<!\.\.)(?:{'|'.join(map(re.escape, _ENDS_A_SENTENCE))})[\"'”’)»]*(?!\S)")
+_TITLES = ("Mr", "Mrs", "Ms", "Dr", "St")
+_NO_TITLE = "".join(rf"(?<!\b{title}\.)" for title in _TITLES)
+_SENTENCES_END = re.compile(rf"(?<!\.\.)(?:{'|'.join(map(re.escape, _ENDS_A_SENTENCE))}){_NO_TITLE}[\"'”’)»]*(?!\S)")
 _LETTERS_OFF_A_WORDS_END = 1
 
 
