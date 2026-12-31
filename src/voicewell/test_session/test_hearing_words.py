@@ -1,0 +1,162 @@
+from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Set as AbstractSet
+from functools import partial
+from pathlib import Path
+
+import pytest
+import torch
+from transformers import OmniASRConfig, OmniASRCTCConfig, OmniASRForConditionalGeneration, OmniASRForCTC
+
+from voicewell.session.listener import HeardAs
+from voicewell.session.listener.speech_models import Llm, LoadedSpeechModels, WordsHeard
+from voicewell.session.listener.speech_models.apple import AppleEncoder, AppleLlm
+from voicewell.session.listener.speech_models.fake import Drafted, FakeSpeechModels
+from voicewell.session.listener.speech_models.nvidia import NvidiaEncoder, NvidiaLlm
+from voicewell.shared.languages import LanguageCode
+
+PROCESSOR = torch.device("cpu")
+
+
+def settled(models: FakeSpeechModels, *, loses_clean_sound: bool = False) -> WordsHeard:
+    loaded = LoadedSpeechModels(models.encoder, models.llm, models.letters, loses_clean_sound=loses_clean_sound)
+    return loaded.settled(models.sounds)
+
+
+def fittest(hearings: Sequence[HeardAs]) -> str:
+    return max(hearings, key=lambda heard: heard.fit).words
+
+
+class TestSettlingOnWords:
+    @pytest.mark.parametrize(
+        ("drafted", "said"),
+        [
+            ("we will eat in the hall", "we will meet in the hall"),
+            ("we will meat in the hole tomorow", "we will meet in the hall tomorrow"),
+            ("shall we start start", "shall we start"),
+            ("good morning", "good morning"),
+        ],
+    )
+    def test_what_the_first_model_misheard_the_second_puts_right(self, drafted: str, said: str) -> None:
+        heard = settled(FakeSpeechModels(Drafted(drafted), llm_hears={"eng_Latn": said}))
+
+        assert fittest(heard.hearings) == said
+
+    @pytest.mark.parametrize(("less_sure_by", "languages"), [(0.5, {"eng_Latn", "kor_Hang"}), (15.0, {"eng_Latn"})])
+    def test_a_language_that_hardly_fits_the_sound_isnt_offered(
+        self, less_sure_by: float, languages: AbstractSet[LanguageCode]
+    ) -> None:
+        drafted = Drafted("i am sorry", or_else="아이 앰 쏘리요", less_sure_by=less_sure_by)
+
+        heard = settled(FakeSpeechModels(drafted, llm_hears={"eng_Latn": "i am sorry", "kor_Hang": "아이 앰 쏘리"}))
+
+        assert {hearing.language for hearing in heard.hearings} == languages
+        assert fittest(heard.hearings) == "i am sorry"
+
+    def test_words_that_only_another_phone_caught_are_offered_too(self) -> None:
+        models = FakeSpeechModels(Drafted("we will"), Drafted("we will meet"), llm_hears={"eng_Latn": "we will meat"})
+
+        assert "we will meet" in [hearing.words for hearing in settled(models).hearings]
+
+    def test_nothing_is_made_up_where_the_first_model_hears_nothing(self) -> None:
+        models = FakeSpeechModels(Drafted(""), llm_hears={"eng_Latn": "thank you"})
+
+        assert not settled(models, loses_clean_sound=True).hearings
+
+    def test_a_suggested_reading_is_judged_by_how_well_it_fits_the_sound(self) -> None:
+        heard = settled(FakeSpeechModels(Drafted("we will meet"), llm_hears={"eng_Latn": "we will meet"}))
+
+        meet, eat = heard.judged([("eng_Latn", "We will meet."), ("eng_Latn", "We will eat.")])
+
+        assert meet.words == "We will meet."
+        assert meet.fit > eat.fit + 10
+
+
+VOCABULARY = 64
+EARS: Mapping[str, object] = {
+    "hidden_size": 128,
+    "intermediate_size": 128,
+    "num_attention_heads": 2,
+    "num_hidden_layers": 2,
+    "conv_dim": [64] * 7,
+    "num_conv_pos_embeddings": 16,
+    "num_conv_pos_embedding_groups": 2,
+}
+READER: Mapping[str, object] = {
+    "model_type": "llama",
+    "vocab_size": VOCABULARY,
+    "hidden_size": 128,
+    "intermediate_size": 128,
+    "num_attention_heads": 2,
+    "num_key_value_heads": 2,
+    "head_dim": 64,
+    "num_hidden_layers": 2,
+}
+
+
+def with_weights_that_4_bits_hold_exactly(model: OmniASRForCTC | OmniASRForConditionalGeneration, folder: Path) -> str:
+    chosen = torch.Generator().manual_seed(0)
+    for layer in model.modules():
+        if isinstance(layer, torch.nn.Linear):
+            steps = torch.randint(-8, 8, layer.weight.shape, generator=chosen)
+            steps[:, ::64], steps[:, 1::64] = -8, 7
+            layer.weight.data = steps / 64
+    model.save_pretrained(folder)
+    return str(folder)
+
+
+@pytest.fixture
+def ctc_folder(tmp_path: Path) -> str:
+    torch.manual_seed(0)
+    config = OmniASRCTCConfig(audio_config=dict(EARS), vocab_size=VOCABULARY)
+    return with_weights_that_4_bits_hold_exactly(OmniASRForCTC(config), tmp_path)
+
+
+@pytest.fixture
+def llm_folder(tmp_path: Path) -> str:
+    torch.manual_seed(0)
+    config = OmniASRConfig(audio_config=dict(EARS), text_config=dict(READER))
+    return with_weights_that_4_bits_hold_exactly(OmniASRForConditionalGeneration(config), tmp_path)
+
+
+def a_sound(seconds: float) -> torch.Tensor:
+    return torch.randn(int(seconds * 16_000), generator=torch.Generator().manual_seed(1))
+
+
+ON_NVIDIA = partial(NvidiaLlm, precision="half", device=PROCESSOR)
+ON_NVIDIA_IN_8_BITS = partial(NvidiaLlm, precision="8-bit", device=PROCESSOR)
+
+
+class TestEachMachinesArithmetic:
+    @torch.inference_mode()
+    def test_a_mac_hears_a_sound_as_nvidia_does(self, ctc_folder: str) -> None:
+        sound = a_sound(1.0)
+
+        (on_nvidia,), (on_a_mac,) = (
+            encoder([sound])
+            for encoder in (NvidiaEncoder(ctc_folder, precision="half", device=PROCESSOR), AppleEncoder(ctc_folder))
+        )
+
+        assert torch.allclose(on_a_mac, on_nvidia, atol=0.1)
+
+    @torch.inference_mode()
+    def test_a_mac_reads_after_a_sound_as_nvidia_does(self, llm_folder: str) -> None:
+        on_nvidia, on_a_mac = (
+            llm(a_sound(1.0)).reads([5, 6, 7, 8]).comes_next for llm in (ON_NVIDIA(llm_folder), AppleLlm(llm_folder))
+        )
+
+        assert torch.allclose(on_a_mac, on_nvidia, atol=0.1)
+
+    @pytest.mark.parametrize("loaded", [ON_NVIDIA, ON_NVIDIA_IN_8_BITS, AppleLlm])
+    @torch.inference_mode()
+    def test_going_back_to_a_letter_reads_on_as_if_the_rest_was_never_read(
+        self, llm_folder: str, loaded: Callable[[str], Llm]
+    ) -> None:
+        heard = loaded(llm_folder)(a_sound(1.0))
+        at_once = heard.reads([5, 6, 7, 8]).comes_next
+        misread = heard.reads([5, 9, 10]).memory
+
+        corrected = misread.without(last=2).reads([6, 7, 8]).comes_next
+
+        assert torch.allclose(corrected, at_once[1:], atol=0.1)
+        assert torch.equal(heard.reads([5, 6, 7, 8]).comes_next, at_once)
+        assert not torch.allclose(misread.reads([6, 7, 8]).comes_next, at_once[1:], atol=0.1)
