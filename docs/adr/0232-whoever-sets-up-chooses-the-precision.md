@@ -1,6 +1,6 @@
 # 232. Whoever sets up chooses the Precision
 
-`src/voicewell/own_machine/command.py` offers every Precision built for a machine, and says nothing of whether it fits.
+`src/voicewell/own_machine/command.py` offers every Precision built for a machine, and says nothing of whether it fits. `src/voicewell/shared/speech_models.py` lists them.
 
 **An NVIDIA card** has half precision and 8 bits. 8 bits took the 300M pair from 6.2 GB to 4.0, with the same words for three clips.
 

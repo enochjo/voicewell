@@ -16,14 +16,10 @@ from voicewell.own_machine.terminal import Terminal
 from voicewell.own_machine.terminal.adapter import ThisTerminal
 from voicewell.own_machine.translator_key import ANTHROPIC, ask_and_keep
 from voicewell.shared.machines import GpuMaker, this_machine
-from voicewell.shared.speech_models import CTC, ModelSize, Precision
+from voicewell.shared.speech_models import CTC, PRECISIONS, ModelSize
 
 __all__ = ["set_up", "withdraw_the_host_link"]
 
-_PRECISIONS: Mapping[GpuMaker, Sequence[Precision]] = {
-    "NVIDIA": ("half", "8-bit"),
-    "Apple": ("half", "8-bit", "4-bit"),
-}
 _AT_FIRST: Mapping[GpuMaker, Settings] = {
     "NVIDIA": USUAL,
     "Apple": replace(USUAL, ctc="300M", llm="300M", precision="8-bit"),
@@ -86,7 +82,7 @@ def _speech_models(terminal: Terminal, gpu: Gpu, before: Settings) -> Settings:
         "\nSpeech models\nThe CTC writes the words while someone talks, and the LLM corrects them at each pause."
     )
     ctc, llm = _size(terminal, "CTC", before.ctc), _size(terminal, "LLM", before.llm)
-    offered = _PRECISIONS[gpu.made_by]
+    offered = PRECISIONS[gpu.made_by]
     usual = before.precision if before.precision in offered else _AT_FIRST[gpu.made_by].precision
     precision = _one_of(terminal, f"Precision, {', '.join(offered)}", offered, before=usual)
     return replace(before, ctc=ctc, llm=llm, precision=precision)

@@ -36,20 +36,23 @@ class Gpu:
 
 
 def gpu_here(precision: Precision) -> Gpu:
-    match gpu_made_by(this_machine()), precision:
-        case "NVIDIA", "half" | "8-bit" as offered if torch.cuda.is_available():
+    match gpu_made_by(this_machine()):
+        case "NVIDIA":
+            if not torch.cuda.is_available():
+                sys.exit(f"{NEEDS}. PyTorch finds no NVIDIA card here, and the models never run on a CPU.")
+            assert precision != "4-bit", "an NVIDIA card is offered only its own Precisions"
             from voicewell.session.listener.speech_models.nvidia import NvidiaEncoder, NvidiaLlm
 
             card = torch.device("cuda")
             return Gpu(
-                encoder=partial(NvidiaEncoder, precision=offered, device=card),
-                llm=partial(NvidiaLlm, precision=offered, device=card),
+                encoder=partial(NvidiaEncoder, precision=precision, device=card),
+                llm=partial(NvidiaLlm, precision=precision, device=card),
                 voices_on=card,
                 diarizer=AS_MADE,
                 cores=_cores_offered(),
                 threads=None,
             )
-        case "Apple", _:
+        case "Apple":
             from voicewell.session.listener.speech_models.apple import AppleEncoder, AppleLlm
 
             return Gpu(
@@ -60,8 +63,8 @@ def gpu_here(precision: Precision) -> Gpu:
                 cores=_CORES_LEAVING_SOME_FOR_OTHERS,
                 threads=ThreadPoolExecutor(max_workers=1),
             )
-        case _:
-            sys.exit(f"{NEEDS}. PyTorch finds no NVIDIA card here, and the models never run on a CPU.")
+        case None:
+            sys.exit(f"{NEEDS}.")
 
 
 @contextmanager

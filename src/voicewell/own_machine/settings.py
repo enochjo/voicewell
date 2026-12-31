@@ -1,4 +1,4 @@
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Literal
@@ -6,7 +6,7 @@ from urllib.parse import urlsplit
 
 from voicewell.own_machine.private_files import write_privately
 from voicewell.shared.settings import as_environment, mistakes_in, read_settings
-from voicewell.shared.speech_models import CTC, ModelSize, Precision, SpeechModels
+from voicewell.shared.speech_models import CTC, PRECISIONS, ModelSize, Precision, SpeechModels
 
 __all__ = [
     "FILE_NAME",
@@ -30,7 +30,7 @@ _FILE = """\
 # The size of each speech model: {SIZES}.
 CTC={CTC}
 LLM={LLM}
-# half or 8-bit, and on a Mac also 4-bit.
+# On NVIDIA {NVIDIA}. On Apple {APPLE}.
 PRECISION={PRECISION}
 
 # Who translates and cleans up: haiku, local or none.
@@ -121,6 +121,10 @@ def _said_in(file: Path) -> _Said:
 
 
 def write(settings: Settings, file: Path) -> None:
-    *smaller, biggest = CTC
-    filled_in = _FILE.format(**as_environment(settings), SIZES=f"{', '.join(smaller)} or {biggest}")
-    write_privately(file, filled_in.encode())
+    offered = {maker.upper(): _either(precisions) for maker, precisions in PRECISIONS.items()}
+    write_privately(file, _FILE.format(**as_environment(settings), **offered, SIZES=_either(CTC)).encode())
+
+
+def _either(words: Iterable[str]) -> str:
+    *others, last = words
+    return f"{', '.join(others)} or {last}"

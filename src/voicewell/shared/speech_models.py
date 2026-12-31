@@ -1,12 +1,20 @@
 import math
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
-from typing import Literal
+from typing import Literal, get_args
 
-__all__ = ["CTC", "LLM", "ModelSize", "Precision", "SpeechModel", "SpeechModels"]
+from voicewell.shared.machines import GpuMaker
+
+__all__ = ["CTC", "LLM", "PRECISIONS", "ModelSize", "NvidiaPrecision", "Precision", "SpeechModel", "SpeechModels"]
 
 type ModelSize = Literal["300M", "1B", "3B", "7B"]
+type NvidiaPrecision = Literal["half", "8-bit"]
 type Precision = Literal["half", "8-bit", "4-bit"]
+
+PRECISIONS: Mapping[GpuMaker, Sequence[Precision]] = {
+    "NVIDIA": get_args(NvidiaPrecision.__value__),
+    "Apple": get_args(Precision.__value__),
+}
 
 
 @dataclass(frozen=True)
