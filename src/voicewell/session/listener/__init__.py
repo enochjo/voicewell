@@ -10,6 +10,7 @@ from voicewell.shared.languages import SPEAKABLE, LanguageCode, may_be_heard
 from voicewell.shared.voiceprints import RATE
 
 __all__ = [
+    "HOPELESSLY_WORSE",
     "RATE",
     "DiarizerStep",
     "Heard",
@@ -25,6 +26,7 @@ __all__ = [
     "as_heard",
 ]
 
+HOPELESSLY_WORSE = 100.0
 _TELLS_A_VOICE_SECONDS = 0.4
 
 

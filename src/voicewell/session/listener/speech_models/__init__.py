@@ -9,7 +9,7 @@ import torch
 from transformers import AutoConfig, AutoProcessor, BatchFeature, PreTrainedTokenizerBase
 
 from voicewell.session.ids import PhraseId
-from voicewell.session.listener import RATE, HeardAs, as_heard
+from voicewell.session.listener import HOPELESSLY_WORSE, RATE, HeardAs, as_heard
 from voicewell.session.listener.model_files import model_folder
 from voicewell.shared.languages import SPEAKABLE, LanguageCode, may_be_heard
 from voicewell.shared.speech_models import CTC, LLM, SpeechModel, SpeechModels
@@ -31,7 +31,6 @@ _READS_AHEAD = 16
 _SAMPLES_A_FRAME = RATE // 50
 _THE_END = "</s>"
 _NO_FIT = 10_000.0
-_HOPELESSLY_WORSE = 100.0
 _LEVEL_GUARD = 1e-5
 
 type _WrittenIn = tuple[LanguageCode, str]
@@ -171,7 +170,7 @@ class _Ctc:
         if not heard:
             return ()
         fits = dict(zip(heard, self.fits(chances, [*heard.values()]), strict=True))
-        return [language for language, fit in fits.items() if fit > max(fits.values()) - _HOPELESSLY_WORSE]
+        return [language for language, fit in fits.items() if fit > max(fits.values()) - HOPELESSLY_WORSE]
 
     def fits(self, chances: torch.Tensor, said: Sequence[str]) -> list[float]:
         spelled = [torch.tensor(self._letters.spelled(words)) for words in said]
