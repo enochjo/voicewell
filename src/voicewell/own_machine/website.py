@@ -54,9 +54,9 @@ from voicewell.hosting.phone_page import MOST_BYTES_ASKED, PageReaches, guarded
 from voicewell.own_machine.reached import Reached
 from voicewell.own_machine.sessions import OneAtATime
 
-__all__ = ["CERTIFICATE_PATH", "Website"]
+__all__ = ["Website"]
 
-CERTIFICATE_PATH = "/voicewell.crt"
+_CERTIFICATE_PATH = "/voicewell.crt"
 _THE_HOST = AccountId(1)
 _ABOUT = (Path(__file__).parent / "about.html").read_text()
 _TRUST = (Path(__file__).parent / "trust.html").read_text()
@@ -161,13 +161,13 @@ class Website:
             .replace("{sound_goes}", html.escape(self._sessions.sound_goes, quote=False))
             .replace(
                 "{trust}",
-                "" if self._reached.certificates is None else _TRUST.replace("{certificate}", CERTIFICATE_PATH),
+                "" if self._reached.certificates is None else _TRUST.replace("{certificate}", _CERTIFICATE_PATH),
             )
         )
 
     def _certificate_to_trust(self) -> Iterator[BaseRoute]:
         if (certificates := self._reached.certificates) is not None:
-            yield Route(CERTIFICATE_PATH, functools.partial(self._hand_out, certificates.authority))
+            yield Route(_CERTIFICATE_PATH, functools.partial(self._hand_out, certificates.authority))
 
     async def _hand_out(self, certificate: bytes, _request: Request) -> Response:
         return Response(certificate, media_type="application/x-x509-ca-cert")

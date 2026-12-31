@@ -23,7 +23,7 @@ from voicewell.own_machine.sessions import Hears, OneAtATime
 from voicewell.own_machine.settings import Settings
 from voicewell.own_machine.terminal.adapter import ThisTerminal
 from voicewell.own_machine.translator_ready import answers_or_stops, keep_ready
-from voicewell.own_machine.website import CERTIFICATE_PATH, Website
+from voicewell.own_machine.website import Website
 from voicewell.own_machine.where_sound_goes import where_sound_goes_at_home
 from voicewell.session.listener import Listener, ModelsDontFit
 from voicewell.session.listener.adapter import GpuListener
@@ -187,7 +187,7 @@ def _tell(machine: OwnMachine, chosen: Settings) -> None:
         )
         print(
             "Phones warn that they don't know this machine. Go on to the page all the same. If a phone then can't join, "
-            f"let it trust this machine: open {address}{CERTIFICATE_PATH} on it. The README says how."
+            f"let it trust this machine: {address}/about/ says how."
         )
     else:
         print(f"{address} has to lead to http://127.0.0.1:{chosen.port}, on this machine.")
