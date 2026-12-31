@@ -20,7 +20,7 @@ class Gpu:
     scores_ctc: torch.device
     attention: Literal["sdpa", "eager"]
     threads: Executor | None
-    spares_the_llm: bool
+    falls_behind: bool
     gives_back_memory: Callable[[], None] | None
 
     async def does[A, B](self, work: Callable[[A], B], on: A) -> B:
@@ -39,7 +39,7 @@ def gpu_here() -> Gpu:
         case "NVIDIA" if torch.cuda.is_available():
             nvidia = torch.device("cuda")
             return Gpu(
-                nvidia, scores_ctc=nvidia, attention="sdpa", threads=None, spares_the_llm=False, gives_back_memory=None
+                nvidia, scores_ctc=nvidia, attention="sdpa", threads=None, falls_behind=False, gives_back_memory=None
             )
         case "Apple" if torch.backends.mps.is_available():
             return Gpu(
@@ -47,7 +47,7 @@ def gpu_here() -> Gpu:
                 scores_ctc=torch.device("cpu"),
                 attention="eager",
                 threads=ThreadPoolExecutor(max_workers=1),
-                spares_the_llm=True,
+                falls_behind=True,
                 gives_back_memory=torch.mps.empty_cache,
             )
         case _:

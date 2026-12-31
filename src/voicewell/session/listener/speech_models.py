@@ -37,7 +37,7 @@ class LoadedSpeechModels:
     def __init__(self, models: SpeechModels, precision: Precision, gpu: Gpu) -> None:
         self._ctc = _Ctc(CTC[models.ctc], precision, gpu, loses_clean_sound=models.ctc in CTC_LOSES_CLEAN_SOUND)
         self._llm = _Llm(LLM[models.llm], precision, gpu)
-        self._spares_the_llm = gpu.spares_the_llm
+        self._spares_the_llm = gpu.falls_behind
 
     def live(self, sounds: Sequence[torch.Tensor]) -> list[str]:
         return self._ctc.written(self._ctc.chances(sounds))
@@ -173,7 +173,7 @@ class _Asked:
 
 class _Llm:
     def __init__(self, model: SpeechModel, precision: Precision, gpu: Gpu) -> None:
-        self._device, self._hears_once = gpu.device, gpu.spares_the_llm
+        self._device, self._hears_once = gpu.device, gpu.falls_behind
         folder = model_folder(model.name, revision=model.revision)
         self._processor = _processor(folder)
         self._model = AutoModelForMultimodalLM.from_pretrained(
