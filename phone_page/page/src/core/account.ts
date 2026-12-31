@@ -225,7 +225,7 @@ export interface AccountPanelShown {
   readonly money: MoneyShown | null;
   readonly voicesLine: string;
   readonly voices: readonly GroupsVoicesShown[];
-  readonly deletion: { readonly note: string | null; readonly ready: boolean } | null;
+  readonly deletion: { readonly line: string; readonly note: string | null; readonly ready: boolean } | null;
 }
 
 export interface MoneyShown {
@@ -300,8 +300,16 @@ export function accountShown(page: PageHeld): AccountPanelShown | null {
     money: money === null ? null : moneyShown(money, signIn),
     voicesLine: `Your Groups know these people by voice. Tap one ${mayClaim ? "to say it's you, or " : ""}to delete it for good.`,
     voices: voicesShown(signIn),
-    deletion: mayClaim ? { note: rowSays(deletion, "Deleting your Account."), ready: deletion !== "asking" } : null,
+    deletion: mayClaim
+      ? { line: deletingDoes(money), note: rowSays(deletion, "Deleting your Account."), ready: deletion !== "asking" }
+      : null,
   };
+}
+
+function deletingDoes(money: Money | null): string {
+  const refundable = money?.refundable ?? null;
+  const refunds = refundable === null ? "" : ` Your remaining ${refundable} will be refunded to your card.`;
+  return `Your account and personal information will be deleted.${refunds} This can't be undone.`;
 }
 
 function moneyShown(money: Money, { buyNote, refund }: Account): MoneyShown {
@@ -314,8 +322,8 @@ function moneyShown(money: Money, { buyNote, refund }: Account): MoneyShown {
     refund: {
       line:
         refundable === null
-          ? "You have no unused bought Credits to refund. Gifts are never refunded."
-          : `${refundable} goes back to your card. Gifts are never refunded. This can't be undone.`,
+          ? "You have no purchased Credits to refund."
+          : `${refundable} goes back to your card. This can't be undone.`,
       note: refundSays(refund, money),
       button: refundable === null ? null : { says: `Refund ${refundable}`, ready: refund !== "asking" },
     },

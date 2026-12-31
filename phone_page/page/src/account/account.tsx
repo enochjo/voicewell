@@ -176,16 +176,19 @@ function ChosenVoice({ chosen: { line, note, claim, ready } }: { readonly chosen
 
 type DeletionShown = NonNullable<AccountPanelShown["deletion"]>;
 
-const DELETING_DOES =
-  "Bought Credits go back to your card. Voices you said are yours are deleted, and so are Groups with no other Member. Delete other voices under Voices first. Payment and session records keep the Group's name, not yours. This can't be undone.";
-
-function Deletion({ open, deletion: { note, ready } }: { readonly open: boolean; readonly deletion: DeletionShown }) {
+function Deletion({
+  open,
+  deletion: { line, note, ready },
+}: {
+  readonly open: boolean;
+  readonly deletion: DeletionShown;
+}) {
   const { happened } = usePage();
   const says = useRef<HTMLDivElement>(null);
   useBroughtIntoView(says, open);
   return (
     <div ref={says}>
-      <RowSays line={DELETING_DOES} note={note}>
+      <RowSays line={line} note={note}>
         <DangerButton onClick={ready ? () => happened({ kind: "delete_account_tapped" }) : null}>
           Delete Account
         </DangerButton>

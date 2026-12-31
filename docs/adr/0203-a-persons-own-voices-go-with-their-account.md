@@ -6,4 +6,4 @@ Whose a voice is has a table of its own. A session saves the whole voice each ti
 
 The id of a deleted voice is kept, and nothing else of it. A session whose first save was kept, but whose answer was lost, asks again as if the voice were new, and only that id tells the Front desk not to save it again.
 
-Payments, Receipts and the records of sessions stay after an Account is deleted, under its old number, without the person's name or email. They show what each Host paid and why, and the session records are the evidence for the Receipts, so they stay as long as those do. They keep the Group's name, which people make up and may hold a name, so the words beside Delete Account say so.
+Payments, Receipts and the records of sessions stay after an Account is deleted, under its old number, without the person's name or email. They show what each Host paid and why, and the session records are the evidence for the Receipts, so they stay as long as those do. They keep the Group's name, which people make up and may hold a name, so the privacy page says so.

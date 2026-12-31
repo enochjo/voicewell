@@ -191,10 +191,18 @@ describe("Deleting an Account", () => {
     const deleted = onAccount({ kind: "panel_tapped", opens: "account" }, tap, answered(deletion, signedOut));
 
     expect(onAccount(tap).effects).toEqual([asking(deletion)]);
-    expect(deletionAfter(tap)).toEqual({ note: something, ready: false });
+    expect(deletionAfter(tap)).toEqual({ line: something, note: something, ready: false });
     expect(deleted.effects).toEqual([keeping({ signIn: null })]);
     expect(startShown(deleted.page).button).toEqual({ kind: "google", clientId: "client-1", stage: "offered" });
     expect(openShown(deleted.page).panel).toBeNull();
+  });
+
+  test("whoever has Credits to refund is told how much before deleting, and nobody else is promised any", () => {
+    const told = (refundable: string | null) =>
+      accountShown(onAccount(accountOfSam({ refundable })).page)?.deletion?.line;
+
+    expect(told("$8.47")).toContain("$8.47");
+    expect(told(null)).not.toMatch(/refund|\$/);
   });
 
   test("an Account that couldn't be deleted says why, and may be deleted again", () => {
@@ -202,8 +210,8 @@ describe("Deleting an Account", () => {
     const unreached = deletionAfter(tap, answered(deletion, null), accountOfSam({}));
 
     expect([refused, unreached]).toEqual([
-      { note: something, ready: true },
-      { note: something, ready: true },
+      { line: something, note: something, ready: true },
+      { line: something, note: something, ready: true },
     ]);
     expect(refused?.note).not.toBe(unreached?.note);
   });
