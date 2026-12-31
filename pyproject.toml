@@ -144,7 +144,8 @@ interfaces = [
     "voicewell.front_desk.website.asks",
     "voicewell.session.ids",
     "voicewell.session.messages",
-    "voicewell.session.listener.speech_models.*",
+    "voicewell.session.listener.speech_models.apple",
+    "voicewell.session.listener.speech_models.nvidia",
     "voicewell.**.adapter",
     "voicewell.**.fake",
 ]
