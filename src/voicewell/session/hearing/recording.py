@@ -44,7 +44,7 @@ class Speech:
     def seconds(self) -> float:
         return self.to - self.since
 
-    def part(self, since: float, *, to: float, after: PhraseKey | None, parts_to_come: int) -> Self:
+    def part(self, since: float, *, to: float, after: PhraseKey | None) -> Self:
         starts_later, ends_sooner = since > self.since, to < self.to
         if starts_later:
             since = self.recording.sound.quietest(
@@ -56,7 +56,6 @@ class Speech:
             )
         return replace(
             self,
-            key=replace(self.key, parts_to_come=parts_to_come),
             after=after if starts_later else self.after,
             pause=0.0 if starts_later else self.pause,
             since=since,
@@ -67,6 +66,9 @@ class Speech:
             starts_at_a_cut=starts_later or self.starts_at_a_cut,
             ends_at_a_cut=ends_sooner or self.ends_at_a_cut,
         )
+
+    def with_parts_to_come(self, parts_to_come: int) -> Self:
+        return replace(self, key=replace(self.key, parts_to_come=parts_to_come))
 
     def later_by(self, seconds: float) -> Self:
         alone = tuple((since + seconds, to + seconds) for since, to in self.alone)

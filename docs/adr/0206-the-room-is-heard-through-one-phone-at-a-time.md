@@ -2,7 +2,7 @@
 
 A session listens through the Ear, the Phone on which speech stands out most from the quiet over the last 15 seconds. It changes only for one 4 dB clearer and 2 seconds old, or when it stops or falls behind.
 
-Every Recording has its own Diarizer, and cuts the same talk into Phrases at its own moments. So what others cover with the same speech is taken off, and the rest counts if it lasts half a second. It waits while the Ear still hears all of it. If the speech differs, it is dropped only when the other Phone heard two people at once for a fifth of it.
+Every Recording has its own Diarizer, and cuts the same talk into Phrases at its own moments. So what others cover with the same speech is taken off, and the rest counts if it lasts 0.4 seconds. It waits while the Ear still hears all of it. If the speech differs, it is dropped only when the other Phone heard two people at once for a fifth of it.
 
 As Phones may be half a second late, the Phrase's sound is slid up to 0.6 seconds along the other's, comparing how loud 20 bands are, where both have sound. Where they are at least 0.5 alike, both heard the same speech.
 

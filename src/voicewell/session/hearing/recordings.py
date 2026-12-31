@@ -13,7 +13,7 @@ from voicewell.session.ids import PhraseId
 from voicewell.session.listener import DiarizerStep, RecordingId, Streaming, Stretch
 
 _HEARD_ALREADY = 0.2
-_WORTH_HEARING_SECONDS = 0.5
+_WORTH_HEARING_SECONDS = 0.4
 _MOST_RECORDINGS = 3
 _SHOWN_AFTER_SECONDS = 0.8
 
@@ -200,21 +200,19 @@ class Recordings:
             )
 
     def _news_in(self, said: Speech, *, heard: Collection[Speech]) -> _News:
-        parts, since, after = list[tuple[float, float, PhraseKey | None]](), said.since, None
-        for each in sorted(_heard_of(said, heard), key=lambda each: each.since):
-            if each.since - since >= _WORTH_HEARING_SECONDS:
-                parts.append((since, each.since, after))
+        heard_of_it = sorted(_heard_of(said, heard), key=lambda each: each.since)
+        if not heard_of_it:
+            return _News([said], None)
+        parts, since, after = list[Speech](), said.since, None
+        for each in heard_of_it:
+            parts += _worth_hearing(said, since, to=each.since, after=after)
             if each.to > since:
                 since, after = each.to, each.by
-        if said.to - since >= _WORTH_HEARING_SECONDS or since == said.since:
-            parts.append((since, said.to, after))
-            after = None
+        last = _worth_hearing(said, since, to=said.to, after=after)
+        parts += last
         return _News(
-            [
-                said.part(first, to=last, after=before, parts_to_come=len(parts) - number)
-                for number, (first, last, before) in enumerate(parts, start=1)
-            ],
-            after,
+            [part.with_parts_to_come(len(parts) - number) for number, part in enumerate(parts, start=1)],
+            None if last else after,
         )
 
     def _through_the_clearest(self, said: Speech) -> Sequence[Stretch]:
@@ -237,6 +235,13 @@ class Recordings:
                 since,
                 still_needed=min((said.since for said in waiting if said.recording is recording), default=math.inf),
             )
+
+
+def _worth_hearing(said: Speech, since: float, *, to: float, after: PhraseKey | None) -> Sequence[Speech]:
+    if to - since < _WORTH_HEARING_SECONDS:
+        return ()
+    part = said.part(since, to=to, after=after)
+    return (part,) if part.seconds >= _WORTH_HEARING_SECONDS else ()
 
 
 def _heard_of(said: Speech, heard: Collection[Speech]) -> Iterator[_Heard]:
